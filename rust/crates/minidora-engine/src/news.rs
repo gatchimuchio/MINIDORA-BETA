@@ -157,7 +157,19 @@ impl<'a> NewsAction<'a> {
             Err(error) => return Err(error),
             Ok(mut candidates) => {
                 window.prioritize_candidates(publisher, &mut candidates, self.topic);
-                for candidate in candidates.into_iter().take(candidate_limit) {
+                let mut attempted = 0;
+                for candidate in candidates {
+                    // Listing dates guide retrieval only; article bodies remain
+                    // the evidence for an answer. Skip known out-of-window
+                    // candidates so an old feed item cannot consume the shared
+                    // evidence budget before another publisher is checked.
+                    if window.candidate_in_window(publisher, &candidate) == Some(false) {
+                        continue;
+                    }
+                    if attempted >= candidate_limit {
+                        break;
+                    }
+                    attempted += 1;
                     let article = (|| {
                         if !publisher.valid_article_uri(&candidate.uri) {
                             return Err(failure(
@@ -235,6 +247,9 @@ impl<'a> NewsAction<'a> {
                         }
                         Err(error) => return Err(error),
                     }
+                }
+                if attempted == 0 {
+                    review.unavailable("NEWS_LISTING_NO_WINDOW_MATCH");
                 }
             }
         }
@@ -326,23 +341,11 @@ impl NewsWindow {
         candidates: &mut [NewsCandidate],
         topic: Option<&str>,
     ) {
-        if topic.is_none() && matches!(self.period, NewsPeriod::Today | NewsPeriod::Latest) {
-            return;
-        }
         let topic = topic.map(normalize);
         // These hints choose a bounded fetch order. Only article body evidence
         // can satisfy the publication-window and topic checks.
         candidates.sort_by_key(|candidate| {
-            let in_window = match publisher {
-                NewsPublisher::Nhk => candidate
-                    .feed_pub_date
-                    .as_deref()
-                    .and_then(listed_publication_time)
-                    .map(|time| (self.start_unix_ms..=self.end_unix_ms).contains(&time)),
-                NewsPublisher::Sankei => listed_sankei_day(&candidate.uri)
-                    .map(|start| start <= self.end_unix_ms && start + DAY_MS > self.start_unix_ms),
-            };
-            let date = match in_window {
+            let date = match self.candidate_in_window(publisher, candidate) {
                 Some(true) => 0,
                 None => 1,
                 Some(false) => 2,
@@ -355,6 +358,23 @@ impl NewsWindow {
             });
             (date, !title_matches)
         });
+    }
+
+    fn candidate_in_window(
+        &self,
+        publisher: NewsPublisher,
+        candidate: &NewsCandidate,
+    ) -> Option<bool> {
+        match publisher {
+            NewsPublisher::Nhk => candidate
+                .feed_pub_date
+                .as_deref()
+                .and_then(listed_publication_time)
+                .map(|time| (self.start_unix_ms..=self.end_unix_ms).contains(&time)),
+            NewsPublisher::Sankei => listed_sankei_day(&candidate.uri).map(|start| {
+                start <= self.end_unix_ms && start.saturating_add(DAY_MS) > self.start_unix_ms
+            }),
+        }
     }
 
     fn label(&self) -> &'static str {
@@ -542,6 +562,10 @@ impl NewsReview {
             Some("NEWS_PUBLICATION_OUTSIDE_WINDOW") => (
                 "調べた記事に指定時間内と確認できる掲載がありませんでした。",
                 "The articles checked contained no confirmed publication within the requested time window.",
+            ),
+            Some("NEWS_LISTING_NO_WINDOW_MATCH") => (
+                "公開記事一覧に指定時間内の候補がありませんでした（記事本文は未確認です）。",
+                "The public article list had no candidates dated in the requested time window; article bodies were not checked.",
             ),
             Some("NEWS_PUBLICATION_UNKNOWN" | "NEWS_ARTICLE_PUBLICATION_UNAVAILABLE") => (
                 "記事の掲載日時を確認できませんでした。",
