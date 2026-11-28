@@ -4569,6 +4569,21 @@ pub(crate) fn assertion_source_evidence(
     }))
 }
 
+pub(crate) fn uses_english_assertion(bundle: &InputBundle) -> bool {
+    let Intent::Assert { proposition } = &bundle.meaning.intent else {
+        return false;
+    };
+    if bundle.meaning.source_kind != "USER_REQUEST"
+        || bundle.meaning.parser_version != PARSER_VERSION
+    {
+        return false;
+    }
+    english_assertion_source_roles(&bundle.request.text, proposition)
+        .ok()
+        .flatten()
+        .is_some_and(|roles| roles == bundle.meaning.source_roles)
+}
+
 fn has_token_boundaries(haystack: &str, start: usize, end: usize, needle: &str) -> bool {
     let bytes = haystack.as_bytes();
     let needle = needle.as_bytes();

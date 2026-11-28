@@ -2655,6 +2655,7 @@ impl CalculationMeaningPlan {
                 dependencies: Vec::new(),
                 fragments,
             }],
+            locale: String::new(),
             max_output_bytes,
             max_tokens: language::MAX_EXACT_FIELD_GENERATION_TOKENS,
         })
@@ -3551,6 +3552,7 @@ impl ConversationMeaningPlan {
                 dependencies: Vec::new(),
                 fragments,
             }],
+            locale: String::new(),
             max_output_bytes: budget.min(language::MAX_EXACT_FIELD_GENERATION_BYTES),
             max_tokens: language::MAX_EXACT_FIELD_GENERATION_TOKENS,
         })
@@ -6175,6 +6177,8 @@ fn generated_artifact_kind(adaptation: Option<&RuleGrammarAdaptation>) -> &'stat
 struct CoreRelationMeaningPlan {
     schema: String,
     id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    locale: String,
     purpose: language::MeaningCompositionPurpose,
     format: language::MeaningCompositionFormat,
     style: language::MeaningCompositionStyle,
@@ -6216,7 +6220,12 @@ impl RelationMeaningGrammar {
     fn fragments(
         self,
         meaning: &CoreSemanticMeaning,
+        locale: &str,
+        source_surface: Option<&str>,
     ) -> Result<Vec<language::MeaningGrammarFragment>> {
+        if locale == "en" {
+            return english_relation_meaning_fragments(meaning, source_surface);
+        }
         match self {
             Self::Legacy => core_semantic_meaning_fragments(meaning),
             Self::LinkedClauses => linked_relation_meaning_fragments(meaning),
@@ -6232,6 +6241,8 @@ struct CoreSemanticMeaningUnit {
     meaning: CoreSemanticMeaning,
     evidence_ids: Vec<String>,
     dependencies: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_surface: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -12077,10 +12088,26 @@ impl Engine {
         let english_analysis = matches!(&goal.intent, Intent::AnalyzeAttachments { .. })
             && input::uses_english_attached_analysis(&bundle);
         let english_statistics = input::uses_english_statistics_output(&bundle);
+        let english_relation_assertion = english
+            && goal.output_path.is_none()
+            && bundle.request.attachments.is_empty()
+            && input::uses_english_assertion(&bundle);
+        let english_relation_explanation = english
+            && goal.output_path.is_none()
+            && bundle.request.attachments.is_empty()
+            && bundle.request.purpose.is_none()
+            && bundle.request.context_ref.is_none()
+            && matches!(
+                &goal.intent,
+                Intent::AskWhy { proposition } if proposition.predicate == "is"
+            )
+            && input::uses_generated_relation_explanation(&bundle.meaning);
         let english_output = english
             && (matches!(&goal.intent, Intent::IndependentRequests { .. })
                 || english_analysis
                 || english_statistics
+                || english_relation_assertion
+                || english_relation_explanation
                 || is_message_intent(&goal.intent)
                     && matches!(
                         bundle.meaning.parser_version.as_str(),
@@ -16019,7 +16046,7 @@ impl Engine {
                     &fingerprint,
                     source_evidence,
                 )?;
-                units = premise_registration_units(&fact);
+                units = premise_registration_units(&fact, &request.locale);
                 if multiple_conditions && units.join("\n").len() > goal.budget.max_evidence_bytes {
                     return self.stop(
                         &mut state,
@@ -16212,7 +16239,7 @@ impl Engine {
                     &fingerprint,
                     source_evidence,
                 )?;
-                units = contextual_assertion_units(&prior.id, &fact);
+                units = contextual_assertion_units(&prior.id, &fact, &request.locale);
                 if after_correction {
                     if base_revision.checked_add(1) != Some(memory.revision) || !fact.valid {
                         return Err(correction_context_mismatch());
@@ -17036,15 +17063,24 @@ impl Engine {
                 match answer.status.as_str() {
                     "SUPPORTED" | "CONTRADICTED" => {}
                     "CONFLICT" => {
+                        let message = if english {
+                            format!(
+                                "The saved records contain both positive and negative support for {} in scope {}. I will not choose one arbitrarily.",
+                                english_proposition_display(proposition),
+                                proposition.scope
+                            )
+                        } else {
+                            format!(
+                                "範囲「{}」の「{}」に肯定と否定の根拠があります。一方を恣意的に採用しません。",
+                                proposition.scope,
+                                describe(proposition)
+                            )
+                        };
                         return self.stop(
                             &mut state,
                             Lifecycle::Suspend,
                             "CONFLICTING_PREMISES",
-                            &format!(
-                                "範囲「{}」の「{}」に肯定と否定の根拠があります。一方を恣意的に採用しません。",
-                                proposition.scope,
-                                describe(proposition)
-                            ),
+                            &message,
                         );
                     }
                     _ => {
@@ -17104,6 +17140,7 @@ impl Engine {
                         &answer,
                         &answer_dependencies,
                         RelationMeaningGrammar::LinkedClauses,
+                        &request.locale,
                     ) {
                         Ok(value) => value,
                         Err(error) => {
@@ -19623,13 +19660,21 @@ impl Engine {
         out_of_scope: &[Fact],
         missing_message: &str,
     ) -> Result<ResultRecord> {
+        let english = state
+            .bundle
+            .as_ref()
+            .is_some_and(|bundle| supports_english_output_locale(&bundle.request.locale));
         if out_of_scope.is_empty() {
-            return self.stop(
-                state,
-                Lifecycle::Suspend,
-                "MISSING_PREMISES",
-                missing_message,
-            );
+            let message = if english {
+                format!(
+                    "No active premise or supported inference supports {} in scope {}.",
+                    english_proposition_display(proposition),
+                    proposition.scope
+                )
+            } else {
+                missing_message.to_owned()
+            };
+            return self.stop(state, Lifecycle::Suspend, "MISSING_PREMISES", &message);
         }
 
         result
@@ -19642,10 +19687,18 @@ impl Engine {
             state,
             Lifecycle::Suspend,
             "OUT_OF_SCOPE",
-            &format!(
-                "範囲「{}」には適用できる直接前提がなく、同一命題の直接記録は別scopeにあります。根拠IDを依存記録へ保持しました。",
-                proposition.scope
-            ),
+            &if english {
+                format!(
+                    "No direct premise for {} is recorded in scope {}. A matching premise exists in another scope, and its record IDs remain linked.",
+                    english_proposition_display(proposition),
+                    proposition.scope
+                )
+            } else {
+                format!(
+                    "範囲「{}」には適用できる直接前提がなく、同一命題の直接記録は別scopeにあります。根拠IDを依存記録へ保持しました。",
+                    proposition.scope
+                )
+            },
         )
     }
     fn suspend_redirect_retry(
@@ -23082,7 +23135,7 @@ fn rule_grammar_documents(
         let grammar = RelationMeaningGrammar::from_plan(current)?;
         let mut documents = Vec::new();
         for meaning in retained_rules {
-            for fragment in grammar.fragments(meaning)? {
+            for fragment in grammar.fragments(meaning, &current.locale, None)? {
                 match fragment {
                     language::MeaningGrammarFragment::Literal { value } => documents.push(value),
                     language::MeaningGrammarFragment::ExactField { .. } => {}
@@ -23282,6 +23335,7 @@ pub(crate) fn verify_generated_why_computation(
             answer,
             &dependencies,
             grammar,
+            &artifact.relation_meaning_plan.locale,
         )? == artifact.relation_meaning_plan)
     };
     let (current_memory, current_answer) = proofs.current;
@@ -23714,6 +23768,7 @@ fn relation_atomic_meaning_plan(
     answer: &relations::QueryOutcome,
     proof_dependencies: &[String],
     grammar: RelationMeaningGrammar,
+    output_locale: &str,
 ) -> Result<CoreRelationMeaningPlan> {
     use language::{
         MeaningCompositionFormat, MeaningCompositionPurpose, MeaningCompositionStyle, MeaningRole,
@@ -23761,6 +23816,16 @@ fn relation_atomic_meaning_plan(
         let fingerprint = identity(&("core-relation-content-unit-v2", kind, source))?;
         Ok(format!("{kind}_{}", &fingerprint[..40]))
     };
+    let locale = if supports_english_output_locale(output_locale) {
+        "en"
+    } else if output_locale.is_empty() || supports_japanese_output_locale(output_locale) {
+        ""
+    } else {
+        return Err(failure(
+            "DIRECT_LOCALE_UNSUPPORTED",
+            "relation meaning plans support Japanese or English output",
+        ));
+    };
     let mut units = Vec::<CoreSemanticMeaningUnit>::new();
     let mut rule_units = BTreeMap::<String, String>::new();
     let mut derived_fact_unit_ids = Vec::new();
@@ -23769,6 +23834,11 @@ fn relation_atomic_meaning_plan(
         "claim",
         &identity(&(asked, explained, answer.status.as_str()))?,
     )?;
+    let claim_surface = if locale == "en" {
+        target_facts.iter().find_map(english_fact_source_surface)
+    } else {
+        None
+    };
     units.push(CoreSemanticMeaningUnit {
         id: claim_id.clone(),
         role: MeaningRole::Claim,
@@ -23780,6 +23850,7 @@ fn relation_atomic_meaning_plan(
         },
         evidence_ids: target_facts.iter().map(|fact| fact.id.clone()).collect(),
         dependencies: Vec::new(),
+        source_surface: claim_surface,
     });
 
     for condition in &answer.condition_evaluations {
@@ -23805,6 +23876,7 @@ fn relation_atomic_meaning_plan(
             },
             evidence_ids: condition.dependencies.clone(),
             dependencies: vec![claim_id.clone()],
+            source_surface: None,
         });
     }
 
@@ -23850,6 +23922,11 @@ fn relation_atomic_meaning_plan(
             },
             evidence_ids: vec![fact.id.clone()],
             dependencies: Vec::new(),
+            source_surface: if locale == "en" {
+                english_fact_source_surface(fact)
+            } else {
+                None
+            },
         });
     }
 
@@ -23909,6 +23986,7 @@ fn relation_atomic_meaning_plan(
             },
             evidence_ids,
             dependencies,
+            source_surface: None,
         });
     }
 
@@ -23941,6 +24019,7 @@ fn relation_atomic_meaning_plan(
             },
             evidence_ids: vec![reference.clone()],
             dependencies,
+            source_surface: None,
         });
     }
 
@@ -23958,6 +24037,7 @@ fn relation_atomic_meaning_plan(
         },
         evidence_ids: Vec::new(),
         dependencies: limitation_dependencies,
+        source_surface: None,
     });
 
     let represented = units
@@ -23974,6 +24054,7 @@ fn relation_atomic_meaning_plan(
     let mut plan = CoreRelationMeaningPlan {
         schema: grammar.schema().into(),
         id: String::new(),
+        locale: locale.into(),
         purpose: MeaningCompositionPurpose::Explain,
         format: MeaningCompositionFormat::Paragraph,
         style: MeaningCompositionStyle::Neutral,
@@ -23991,7 +24072,7 @@ fn relation_atomic_meaning_plan(
 }
 
 fn relation_meaning_plan_id(plan: &CoreRelationMeaningPlan) -> Result<String> {
-    identity(&(
+    let meaning = (
         plan.schema.as_str(),
         plan.purpose,
         plan.format,
@@ -24004,7 +24085,16 @@ fn relation_meaning_plan_id(plan: &CoreRelationMeaningPlan) -> Result<String> {
         &plan.units,
         &plan.required_units,
         &plan.dependencies,
-    ))
+    );
+    if plan.locale.is_empty() && plan.units.iter().all(|unit| unit.source_surface.is_none()) {
+        identity(&meaning)
+    } else {
+        identity(&(
+            "core-relation-meaning-plan-language-v1",
+            plan.locale.as_str(),
+            meaning,
+        ))
+    }
 }
 
 fn relation_meaning_plan_to_composition_request(
@@ -24141,15 +24231,31 @@ fn relation_meaning_plan_to_generation_request(
                 role: unit.role,
                 evidence_ids: unit.evidence_ids.clone(),
                 dependencies: unit.dependencies.clone(),
-                semantic_sha256: identity(&(
-                    "core-semantic-meaning-unit-v1",
-                    &unit.id,
-                    unit.role,
+                semantic_sha256: if let Some(source_surface) = &unit.source_surface {
+                    identity(&(
+                        "core-semantic-meaning-unit-source-surface-v1",
+                        &unit.id,
+                        unit.role,
+                        &unit.meaning,
+                        &unit.evidence_ids,
+                        &unit.dependencies,
+                        source_surface,
+                    ))?
+                } else {
+                    identity(&(
+                        "core-semantic-meaning-unit-v1",
+                        &unit.id,
+                        unit.role,
+                        &unit.meaning,
+                        &unit.evidence_ids,
+                        &unit.dependencies,
+                    ))?
+                },
+                fragments: grammar.fragments(
                     &unit.meaning,
-                    &unit.evidence_ids,
-                    &unit.dependencies,
-                ))?,
-                fragments: grammar.fragments(&unit.meaning)?,
+                    &plan.locale,
+                    unit.source_surface.as_deref(),
+                )?,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -24165,6 +24271,7 @@ fn relation_meaning_plan_to_generation_request(
         format: plan.format,
         style: plan.style,
         units,
+        locale: plan.locale.clone(),
         max_output_bytes,
         max_tokens: max_output_bytes,
     })
@@ -24304,6 +24411,321 @@ fn append_unclassified_proposition_surface(
             &["肯定されています", "肯定関係です"]
         },
     ));
+}
+
+fn append_english_proposition_surface(
+    fragments: &mut Vec<language::MeaningGrammarFragment>,
+    proposition: &Proposition,
+    slot_prefix: &str,
+    source_surface: Option<&str>,
+) -> Result<()> {
+    use language::MeaningGrammarFragment::{ExactField, Literal};
+
+    if let Some(source_surface) = source_surface {
+        fragments.push(ExactField {
+            value: source_surface.to_owned(),
+        });
+    } else if proposition.predicate == "is" {
+        let subject = english_relation_term(&proposition.subject);
+        let object = english_relation_term(&proposition.object);
+        fragments.push(ExactField {
+            value: subject.clone(),
+        });
+        fragments.push(Literal {
+            value: if proposition.negative {
+                format!(" {} not ", english_copula(&subject))
+            } else {
+                format!(" {} ", english_copula(&subject))
+            },
+        });
+        let article = if object.starts_with(['$', '?']) {
+            ""
+        } else {
+            english_indefinite_article(&object)
+        };
+        if !article.is_empty() {
+            fragments.push(Literal {
+                value: format!("{article} "),
+            });
+        }
+        fragments.push(ExactField { value: object });
+    } else {
+        return Err(failure(
+            "ENGLISH_RELATION_RENDER_UNAVAILABLE",
+            "the verified relation uses a predicate without an English realization",
+        ));
+    }
+
+    if let Some(time) = &proposition.temporal_scope {
+        fragments.push(Literal {
+            value: format!(" during {time}"),
+        });
+    }
+    if !proposition.condition_refs.is_empty() {
+        fragments.push(Literal {
+            value: format!(
+                " (when conditions {} hold)",
+                proposition
+                    .condition_refs
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        });
+    }
+    let _ = slot_prefix;
+    Ok(())
+}
+
+fn english_relation_term(value: &str) -> String {
+    value
+        .strip_prefix("$x")
+        .map(|_| "X".to_owned())
+        .unwrap_or_else(|| value.to_owned())
+}
+
+fn english_copula(subject: &str) -> &'static str {
+    match subject.trim().to_ascii_lowercase().as_str() {
+        "i" => "am",
+        "you" | "we" | "they" => "are",
+        _ => "is",
+    }
+}
+
+fn english_indefinite_article(object: &str) -> &'static str {
+    let word = object.trim().to_ascii_lowercase();
+    if word.starts_with("a ") || word.starts_with("an ") || word.starts_with("the ") {
+        return "";
+    }
+    if ["hour", "honest", "honor", "heir"]
+        .iter()
+        .any(|prefix| word.starts_with(prefix))
+    {
+        return "an";
+    }
+    let first = word
+        .chars()
+        .find(|character| character.is_ascii_alphabetic());
+    if matches!(first, Some('a' | 'e' | 'i' | 'o'))
+        || (first == Some('u')
+            && !["uni", "use", "user", "euro"]
+                .iter()
+                .any(|prefix| word.starts_with(prefix)))
+    {
+        "an"
+    } else {
+        "a"
+    }
+}
+
+fn english_relation_meaning_fragments(
+    meaning: &CoreSemanticMeaning,
+    source_surface: Option<&str>,
+) -> Result<Vec<language::MeaningGrammarFragment>> {
+    use language::MeaningGrammarFragment::Literal;
+    let mut fragments = Vec::new();
+    match meaning {
+        CoreSemanticMeaning::Claim {
+            asked,
+            conclusion,
+            answer_status,
+            guarantee,
+        } => {
+            if answer_status == "CONTRADICTED" {
+                fragments.push(grammar_choice(
+                    "claim_opening",
+                    &[
+                        "The saved records do not support",
+                        "The active records do not support",
+                    ],
+                ));
+                fragments.push(Literal { value: " ".into() });
+                append_english_proposition_surface(&mut fragments, asked, "asked", None)?;
+                fragments.push(Literal {
+                    value: "; instead, they support ".into(),
+                });
+            } else {
+                let openings: &[&str] = match guarantee {
+                    Guarantee::UserPremise => {
+                        &["The saved premise says", "The stored premise states"]
+                    }
+                    Guarantee::Derived => &[
+                        "The saved premises and rules imply",
+                        "Applying the saved rules gives",
+                    ],
+                    _ => &["The saved evidence supports", "The active records support"],
+                };
+                fragments.push(grammar_choice("claim_opening", openings));
+                fragments.push(Literal { value: " ".into() });
+            }
+            append_english_proposition_surface(
+                &mut fragments,
+                conclusion,
+                "conclusion",
+                source_surface,
+            )?;
+            if conclusion.scope != "default" {
+                fragments.push(Literal {
+                    value: format!(" (scope: {})", conclusion.scope),
+                });
+            }
+            fragments.push(Literal { value: ".".into() });
+        }
+        CoreSemanticMeaning::Condition { evaluation } => {
+            if evaluation.status != ConditionStatus::True {
+                return Err(failure(
+                    "CONDITION_NOT_SATISFIED",
+                    "English semantic generation requires every applicability condition to be true",
+                ));
+            }
+            fragments.push(Literal {
+                value: format!(
+                    "The applicability condition {} is true.",
+                    evaluation.condition_id
+                ),
+            });
+        }
+        CoreSemanticMeaning::Fact {
+            proposition,
+            guarantee: Guarantee::UserPremise,
+            record_id,
+            record_dependencies,
+        } if record_dependencies.is_empty() => {
+            fragments.push(grammar_choice(
+                "fact_opening",
+                &[
+                    "The proof uses the directly supplied premise",
+                    "The proof includes the premise",
+                ],
+            ));
+            fragments.push(Literal { value: " ".into() });
+            append_english_proposition_surface(
+                &mut fragments,
+                proposition,
+                "fact",
+                source_surface,
+            )?;
+            if proposition.scope != "default" {
+                fragments.push(Literal {
+                    value: format!(" (scope: {})", proposition.scope),
+                });
+            }
+            fragments.push(Literal {
+                value: format!(" (premise ID: {record_id})."),
+            });
+        }
+        CoreSemanticMeaning::Fact {
+            proposition,
+            guarantee: Guarantee::Derived,
+            record_id,
+            ..
+        } => {
+            fragments.push(Literal {
+                value: "An intermediate relation in the proof is ".into(),
+            });
+            append_english_proposition_surface(
+                &mut fragments,
+                proposition,
+                "fact",
+                source_surface,
+            )?;
+            if proposition.scope != "default" {
+                fragments.push(Literal {
+                    value: format!(" (scope: {})", proposition.scope),
+                });
+            }
+            fragments.push(Literal {
+                value: format!(" (derivation ID: {record_id})."),
+            });
+        }
+        CoreSemanticMeaning::Fact { .. } => {
+            return Err(failure(
+                "CONTENT_PROOF_MAPPING",
+                "a semantic fact unit has no supported provenance role",
+            ));
+        }
+        CoreSemanticMeaning::Rule {
+            record_dependencies,
+            record_id,
+            composed: true,
+            ..
+        } => {
+            if record_dependencies.len() != 2 {
+                return Err(failure(
+                    "CONTENT_PROOF_MAPPING",
+                    "a composed semantic rule must retain exactly two parent rule IDs",
+                ));
+            }
+            fragments.push(Literal {
+                value: format!(
+                    "The proof used a composed rule (rule ID: {record_id}; parent rule IDs: {}).",
+                    record_dependencies.join(", ")
+                ),
+            });
+        }
+        CoreSemanticMeaning::Rule {
+            premises,
+            conclusion,
+            record_id,
+            composed: false,
+            ..
+        } if !premises.is_empty() => {
+            fragments.push(grammar_choice(
+                "rule_opening",
+                &["A saved rule says that", "The saved rule states that"],
+            ));
+            fragments.push(Literal {
+                value: " if ".into(),
+            });
+            for (index, premise) in premises.iter().enumerate() {
+                if index > 0 {
+                    fragments.push(Literal {
+                        value: if index + 1 == premises.len() {
+                            " and "
+                        } else {
+                            ", "
+                        }
+                        .into(),
+                    });
+                }
+                append_english_proposition_surface(&mut fragments, premise, "rule_premise", None)?;
+            }
+            fragments.push(Literal {
+                value: ", then ".into(),
+            });
+            append_english_proposition_surface(
+                &mut fragments,
+                conclusion,
+                "rule_conclusion",
+                None,
+            )?;
+            fragments.push(Literal {
+                value: format!(" (rule ID: {record_id})."),
+            });
+        }
+        CoreSemanticMeaning::Rule { .. } => {
+            return Err(failure(
+                "CONTENT_PROOF_MAPPING",
+                "a saved rule meaning has no premise",
+            ));
+        }
+        CoreSemanticMeaning::ProofReference { record_id } => {
+            fragments.push(Literal {
+                value: format!("The proof references record ID {record_id}."),
+            });
+        }
+        CoreSemanticMeaning::Limitation { scope } => {
+            fragments.push(Literal {
+                value: if scope == "default" {
+                    "This explanation uses only active saved records. It does not verify the statement against the real world.".into()
+                } else {
+                    format!("This explanation is limited to active saved records in scope {scope}. It does not verify the statement against the real world.")
+                },
+            });
+        }
+    }
+    Ok(fragments)
 }
 
 fn core_semantic_meaning_fragments(
@@ -24893,6 +25315,7 @@ fn validate_relation_meaning_adoption(input: RelationMeaningAdoptionInput<'_>) -
         answer,
         &dependencies,
         RelationMeaningGrammar::LinkedClauses,
+        &plan.locale,
     )?;
     let expected_request =
         relation_meaning_plan_to_generation_request(plan, request.max_output_bytes)?;
@@ -25600,6 +26023,7 @@ fn comparison_generation_request(
         format: plan.format.unwrap_or(MeaningCompositionFormat::Bullets),
         style: MeaningCompositionStyle::Neutral,
         units,
+        locale: String::new(),
         max_output_bytes,
         max_tokens: max_output_bytes,
     })
@@ -26919,7 +27343,98 @@ fn relation_registration_stop(
     })
 }
 
-pub(crate) fn premise_registration_units(fact: &Fact) -> Vec<String> {
+fn single_source_role_span<'a>(
+    evidence: &'a SealedSourceEvidence,
+    suffix: &str,
+) -> Option<&'a SourceSpan> {
+    let mut matches = evidence
+        .source_roles
+        .iter()
+        .filter(|(role, _)| role.ends_with(suffix))
+        .flat_map(|(_, spans)| spans.iter());
+    let span = matches.next()?;
+    matches.next().is_none().then_some(span)
+}
+
+fn english_fact_source_surface(fact: &Fact) -> Option<String> {
+    if fact.proposition.predicate != "is" {
+        return None;
+    }
+    let evidence = fact.source_evidence.as_ref()?;
+    let subject = single_source_role_span(evidence, "/subject")?;
+    let predicate = single_source_role_span(evidence, "/predicate")?;
+    let object = single_source_role_span(evidence, "/object")?;
+    let article = single_source_role_span(evidence, "/article");
+    let negation = single_source_role_span(evidence, "/negation");
+    if !subject.text.eq_ignore_ascii_case(&fact.proposition.subject)
+        || !matches!(predicate.text.to_ascii_lowercase().as_str(), "is" | "are")
+        || !object.text.eq_ignore_ascii_case(&fact.proposition.object)
+        || fact.proposition.negative != negation.is_some()
+        || article
+            .is_some_and(|span| !matches!(span.text.to_ascii_lowercase().as_str(), "a" | "an"))
+        || negation.is_some_and(|span| !span.text.eq_ignore_ascii_case("not"))
+    {
+        return None;
+    }
+    let mut surface = format!("{} {}", subject.text, predicate.text);
+    if let Some(negation) = negation {
+        surface.push(' ');
+        surface.push_str(&negation.text);
+    }
+    if let Some(article) = article {
+        surface.push(' ');
+        surface.push_str(&article.text);
+    }
+    surface.push(' ');
+    surface.push_str(&object.text);
+    Some(surface)
+}
+
+fn english_fact_surface(fact: &Fact) -> String {
+    english_fact_source_surface(fact)
+        .unwrap_or_else(|| english_proposition_display(&fact.proposition))
+}
+
+fn english_proposition_display(proposition: &Proposition) -> String {
+    let subject = english_relation_term(&proposition.subject);
+    let object = english_relation_term(&proposition.object);
+    if proposition.predicate != "is" {
+        return format!(
+            "the relation between {subject} and {object} with predicate {}",
+            proposition.predicate
+        );
+    }
+    let mut surface = format!("{subject} {}", english_copula(&subject));
+    if proposition.negative {
+        surface.push_str(" not");
+    }
+    surface.push(' ');
+    if !object.starts_with(['$', '?']) {
+        let article = english_indefinite_article(&object);
+        if !article.is_empty() {
+            surface.push_str(article);
+            surface.push(' ');
+        }
+    }
+    surface.push_str(&object);
+    surface
+}
+
+pub(crate) fn premise_registration_units(fact: &Fact, locale: &str) -> Vec<String> {
+    if supports_english_output_locale(locale) {
+        let scope = if fact.proposition.scope == "default" {
+            "the default scope".to_owned()
+        } else {
+            format!("scope {}", fact.proposition.scope)
+        };
+        return vec![
+            format!("Saved premise: {}.", english_fact_surface(fact)),
+            format!("Premise ID: {}", fact.id),
+            format!(
+                "Scope: {scope}. You supplied this premise; its truth in the real world has not been verified."
+            ),
+        ];
+    }
     vec![
         format!("前提を保存しました: {}。", describe(&fact.proposition)),
         format!("前提ID: {}", fact.id),
@@ -26929,13 +27444,20 @@ pub(crate) fn premise_registration_units(fact: &Fact) -> Vec<String> {
 
 pub(crate) const CORRECTION_ASSERTION_PREDICATE: &str = "CORRECTION_CONTEXT_PREMISE_V1";
 
-pub(crate) fn contextual_assertion_units(prior_id: &str, fact: &Fact) -> Vec<String> {
+pub(crate) fn contextual_assertion_units(prior_id: &str, fact: &Fact, locale: &str) -> Vec<String> {
     let proposition = &fact.proposition;
-    let mut units = vec![format!(
-        "直前結果 {prior_id} の関係根拠を再確認し、主語「{}」とscope「{}」を復元しました。",
-        proposition.subject, proposition.scope
-    )];
-    units.extend(premise_registration_units(fact));
+    let mut units = if supports_english_output_locale(locale) {
+        vec![format!(
+            "I checked the evidence in prior result {prior_id} and restored the subject {} in scope {}.",
+            proposition.subject, proposition.scope
+        )]
+    } else {
+        vec![format!(
+            "直前結果 {prior_id} の関係根拠を再確認し、主語「{}」とscope「{}」を復元しました。",
+            proposition.subject, proposition.scope
+        )]
+    };
+    units.extend(premise_registration_units(fact, locale));
     units
 }
 

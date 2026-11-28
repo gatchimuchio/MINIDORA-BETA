@@ -1349,6 +1349,8 @@ pub struct MeaningGenerationRequest {
     pub format: MeaningCompositionFormat,
     pub style: MeaningCompositionStyle,
     pub units: Vec<MeaningGrammarUnit>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub locale: String,
     pub max_output_bytes: usize,
     pub max_tokens: usize,
 }
@@ -1699,11 +1701,56 @@ fn validate_meaning_request(
 fn meaning_connectors(
     role: MeaningRole,
     style: MeaningCompositionStyle,
+    locale: &str,
 ) -> &'static [&'static str] {
     use MeaningRole::{
         Body, Claim, Commonality, Conclusion, Detail, Difference, Evidence, Example, Limitation,
         Opening, Rule, SubjectA, SubjectB,
     };
+    if matches!(locale, "en" | "en-US") {
+        return match (style, role) {
+            (MeaningCompositionStyle::Concise, Opening) => &["First, ", "To begin, "],
+            (MeaningCompositionStyle::Concise, Claim) => &["In short, ", "The key point is: "],
+            (MeaningCompositionStyle::Concise, Evidence) => {
+                &[" Evidence: ", " Supporting record: "]
+            }
+            (MeaningCompositionStyle::Concise, Rule) => &[" Rule used: ", " Under the rule: "],
+            (MeaningCompositionStyle::Concise, Detail) => &[" More specifically, ", " In detail, "],
+            (MeaningCompositionStyle::Concise, Example) => &[" For example, ", " For instance, "],
+            (MeaningCompositionStyle::Concise, SubjectA) => &["First, ", "To start, "],
+            (MeaningCompositionStyle::Concise, SubjectB) => {
+                &["By contrast, ", "On the other hand, "]
+            }
+            (MeaningCompositionStyle::Concise, Commonality) => &["Likewise, ", "Similarly, "],
+            (MeaningCompositionStyle::Concise, Difference) => {
+                &["The difference is: ", "By comparison, "]
+            }
+            (MeaningCompositionStyle::Concise, Body) => &["Also, ", "In addition, "],
+            (MeaningCompositionStyle::Concise, Conclusion) => &["In summary, ", "To sum up, "],
+            (MeaningCompositionStyle::Concise, Limitation) => &[" Scope: ", " Limit: "],
+            (MeaningCompositionStyle::Neutral, Opening) => &["To start, ", "First, "],
+            (MeaningCompositionStyle::Neutral, Claim) => &["The main point is: ", "In short, "],
+            (MeaningCompositionStyle::Neutral, Evidence) => {
+                &[" Evidence: ", " Supporting record: "]
+            }
+            (MeaningCompositionStyle::Neutral, Rule) => {
+                &["The rule used is: ", "Under the saved rule: "]
+            }
+            (MeaningCompositionStyle::Neutral, Detail) => &["More specifically, ", "In detail, "],
+            (MeaningCompositionStyle::Neutral, Example) => &["For example, ", "For instance, "],
+            (MeaningCompositionStyle::Neutral, SubjectA) => &["First, ", "To begin, "],
+            (MeaningCompositionStyle::Neutral, SubjectB) => {
+                &["By contrast, ", "On the other hand, "]
+            }
+            (MeaningCompositionStyle::Neutral, Commonality) => &["Likewise, ", "Similarly, "],
+            (MeaningCompositionStyle::Neutral, Difference) => {
+                &["The difference is: ", "By comparison, "]
+            }
+            (MeaningCompositionStyle::Neutral, Body) => &["Also, ", "Furthermore, "],
+            (MeaningCompositionStyle::Neutral, Conclusion) => &["In short, ", "To sum up, "],
+            (MeaningCompositionStyle::Neutral, Limitation) => &[" Scope: ", " Limit: "],
+        };
+    }
     match (style, role) {
         (MeaningCompositionStyle::Concise, Opening) => &["まず、"],
         (MeaningCompositionStyle::Concise, Claim) => &["要点として、"],
@@ -2078,7 +2125,7 @@ pub fn compose_typed_meaning(
     ] {
         for role in lexicon_roles {
             training_documents.extend(
-                meaning_connectors(role, style)
+                meaning_connectors(role, style, "")
                     .iter()
                     .map(|value| (*value).to_owned()),
             );
@@ -2163,7 +2210,7 @@ pub fn compose_typed_meaning(
                 if request.format == MeaningCompositionFormat::Bullets || steps.is_empty() {
                     vec![String::new()]
                 } else {
-                    meaning_connectors(unit.role, request.style)
+                    meaning_connectors(unit.role, request.style, "")
                         .iter()
                         .map(|connector| (*connector).to_owned())
                         .collect()
@@ -2904,7 +2951,7 @@ fn meaning_generation_training_documents(
         MeaningRole::Limitation,
     ] {
         documents.extend(
-            meaning_connectors(role, request.style)
+            meaning_connectors(role, request.style, &request.locale)
                 .iter()
                 .map(|value| (*value).to_owned()),
         );
@@ -2999,7 +3046,7 @@ pub(crate) fn generate_semantic_meaning_with_rules_until(
                 decoder.emit_choice(
                     &unit.id,
                     usize::MAX,
-                    &meaning_connectors(unit.role, request.style)
+                    &meaning_connectors(unit.role, request.style, &request.locale)
                         .iter()
                         .map(|value| (*value).to_owned())
                         .collect::<Vec<_>>(),

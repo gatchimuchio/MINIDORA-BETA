@@ -2852,7 +2852,7 @@ fn verify_multi_condition_premise(
         .find(|fact| fact.id == id)
         .ok_or_else(invalid)?;
     let evidence = crate::input::assertion_source_evidence(bundle)?.ok_or_else(invalid)?;
-    let units = crate::core::premise_registration_units(fact);
+    let units = crate::core::premise_registration_units(fact, &bundle.request.locale);
     if &fact.proposition != proposition
         || fact.source_input != source
         || fact.source_evidence.as_ref() != Some(&evidence)
@@ -2935,7 +2935,7 @@ fn verify_correction_assertion(
     let adopted = store
         .load_memory_revision(actor, revision)?
         .ok_or_else(invalid)?;
-    let units = crate::core::contextual_assertion_units(&prior.id, &fact);
+    let units = crate::core::contextual_assertion_units(&prior.id, &fact, &bundle.request.locale);
     if expected_memory != adopted
         || expected_memory.revision != revision
         || !fact.valid

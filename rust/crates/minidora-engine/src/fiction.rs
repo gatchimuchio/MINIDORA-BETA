@@ -208,6 +208,7 @@ impl FictionMeaningPlan {
                 semantic_sha256: identity(&(ARTIFACT_KIND, self))?,
                 fragments,
             }],
+            locale: String::new(),
             max_output_bytes: budget.min(MAX_EXACT_FIELD_GENERATION_BYTES),
             max_tokens: MAX_EXACT_FIELD_GENERATION_TOKENS,
         })
