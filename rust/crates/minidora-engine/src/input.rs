@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::{canonical_combining_class, compose};
 
-pub const PARSER_VERSION: &str = "declarative-ja-en-v89-sealed-relation-boundary";
+pub const PARSER_VERSION: &str = "declarative-ja-en-v90-opaque-coordinated-object";
 const LOCAL_CONVERSATION_PARSER_VERSION: &str = "declarative-ja-v155-local-conversation";
 pub(crate) const WEB_QUESTION_PARSER_VERSION: &str = "declarative-ja-v156-web-question";
 const WEB_RESEARCH_PARSER_VERSION: &str = "declarative-ja-v238-compare-web-research";
@@ -13193,8 +13193,10 @@ const JAPANESE_NEGATIVE_COPULAS: [&str; 5] = [
     "でない",
 ];
 
+// The object remains one opaque phrase; internal particles such as `に` and
+// attributive forms containing `が` are not promoted to separate relations.
 fn valid_japanese_copular_object(object: &str) -> bool {
-    !object.contains(['を', 'は', 'が', 'に', '。', '、', '!', '！', '?', '？'])
+    !object.contains(['を', 'は', '。', '、', '!', '！', '?', '？'])
 }
 
 /// Bounded copular and Japanese transitive relations, not a claim of general
@@ -13268,8 +13270,12 @@ pub fn parse_proposition(text: &str, variables: bool) -> Result<Option<Propositi
     {
         object = value.into();
     }
+    // The proposition model has no internal conjunction semantics. Keep a
+    // conjunction inside the object as one exact phrase instead of rejecting
+    // or splitting it into additional premises; coordinated subjects remain
+    // unresolved because their scope is ambiguous here.
     if subject.contains(['と', '、', ',', ';', '；', '\n', '\r'])
-        || object.contains(['と', 'で', ';', '；', '\n', '\r'])
+        || object.contains(['で', ';', '；', '\n', '\r'])
     {
         return Ok(None);
     }
