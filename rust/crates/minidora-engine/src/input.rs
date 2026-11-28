@@ -18,11 +18,12 @@ pub(crate) const WEB_RESEARCH_DIVERSE_PARSER_VERSION: &str =
     "declarative-ja-en-v1-distinct-publishers-web-research";
 const STATISTICS_GOAL_PARSER_VERSION: &str = "declarative-ja-v218-statistics-goal";
 pub(crate) const BILINGUAL_STATISTICS_PARSER_VERSION: &str = "declarative-ja-en-v1-statistics-goal";
-pub(crate) const LOCAL_FIRST_TOPIC_PARSER_VERSION: &str = "declarative-ja-v216-local-first-topic";
+pub(crate) const LOCAL_FIRST_TOPIC_PARSER_VERSION: &str =
+    "declarative-ja-v217-local-first-natural-topic-question";
 pub(crate) const AUTONOMOUS_TOPIC_WEB_PARSER_VERSION: &str =
-    "declarative-ja-v217-autonomous-topic-web";
+    "declarative-ja-v218-autonomous-topic-web-natural-question";
 pub(crate) const AUTONOMOUS_TOPIC_WEB_ENGLISH_PARSER_VERSION: &str =
-    "declarative-en-v1-autonomous-topic-web";
+    "declarative-en-v2-autonomous-topic-web-natural-question";
 pub(crate) const PARTIAL_WEB_CANDIDATE_FOLLOWUP_PARSER_VERSION: &str =
     "declarative-ja-v180-partial-web-candidate-followup";
 pub(crate) const CONTEXTUAL_ASSERTION_RELATION_QUERY_PARSER_VERSION: &str =
@@ -6580,15 +6581,24 @@ fn premise_correction_intent(text: &str) -> Result<Option<Intent>> {
     }))
 }
 
-/// Only a bare named topic in a plain Japanese request is eligible for
-/// Core's local-first decision. An inspect request for private or contextual
-/// information keeps its existing local meaning with no implicit egress.
+/// Only a single public named topic in a plain Japanese definition or meaning
+/// question is eligible for Core's local-first decision. Private or contextual
+/// questions keep their existing local meaning with no implicit egress.
 fn local_first_topic_span(text: &str) -> Result<Option<SourceSpan>> {
     let statement = terminal_trim(text);
-    let Some(captures) = regex(
-        r"^(.+?)(?:(?:とは|って)(?:何|なに)(?:ですか|でしょうか|なの|か)?|について教えてください)$",
-    )?
-    .captures(statement) else {
+    let patterns = [
+        r"^(.+?)(?:(?:とは|って)(?:何(?:のこと)?|なに|どういう(?:意味|こと|もの)?|どんな(?:もの|こと|人)?|誰|だれ)(?:ですか|でしょうか|です|なの|か)?|は(?:何(?:のこと)?|なに|どういう(?:意味|こと|もの)?|どんな(?:もの|こと|人)?|誰|だれ)(?:ですか|でしょうか|です|なの|か)?)$",
+        r"^(.+?)の意味(?:は)?(?:何|なに)?(?:ですか|でしょうか|です|なの|か)?$",
+        r"^(.+?)について教えてください$",
+    ];
+    let mut captures = None;
+    for pattern in patterns {
+        if let Some(found) = regex(pattern)?.captures(statement) {
+            captures = Some(found);
+            break;
+        }
+    }
+    let Some(captures) = captures else {
         return Ok(None);
     };
     let matched = captures
@@ -6624,10 +6634,15 @@ fn english_local_first_topic_span(text: &str) -> Result<Option<SourceSpan>> {
         return Ok(None);
     }
     let statement = terminal_trim(text);
-    let Some(captures) = regex(r"(?i)^what (?:is|are) (.+)$")?.captures(statement) else {
+    let Some(captures) =
+        regex(r"(?i)^(?:(?:what|who) (?:is|are) (.+)|what does (.+) mean)$")?.captures(statement)
+    else {
         return Ok(None);
     };
-    let matched = captures.get(1).expect("English definition has a subject");
+    let matched = captures
+        .get(1)
+        .or_else(|| captures.get(2))
+        .expect("English topic question has a subject");
     let topic = matched.as_str().trim();
     if text.chars().any(char::is_control)
         || !(2..=80).contains(&topic.len())
@@ -6647,6 +6662,14 @@ fn english_local_first_topic_span(text: &str) -> Result<Option<SourceSpan>> {
                 | "her"
                 | "their"
                 | "its"
+                | "i"
+                | "me"
+                | "we"
+                | "you"
+                | "he"
+                | "she"
+                | "it"
+                | "they"
                 | "this"
                 | "that"
                 | "these"
@@ -6659,6 +6682,10 @@ fn english_local_first_topic_span(text: &str) -> Result<Option<SourceSpan>> {
                 | "current"
                 | "today"
                 | "yesterday"
+                | "tomorrow"
+                | "tonight"
+                | "now"
+                | "recent"
                 | "private"
                 | "confidential"
                 | "internal"
@@ -6744,8 +6771,31 @@ fn nonpublic_web_topic(topic: &str) -> bool {
             "あなた",
             "君",
             "ミニドラ",
+            "今日",
+            "きょう",
+            "昨日",
+            "きのう",
+            "明日",
+            "あした",
+            "今",
+            "いま",
+            "今朝",
+            "今夜",
+            "今週",
+            "先週",
+            "今月",
+            "今年",
+            "最近",
+            "直近",
             "この",
             "その",
+            "あの",
+            "これ",
+            "それ",
+            "あれ",
+            "ここ",
+            "そこ",
+            "あそこ",
             "前回",
             "前の",
             "直前",
@@ -6909,6 +6959,17 @@ fn inspect_premises_intent(text: &str) -> Result<Option<Intent>> {
                     .into(),
             }));
         }
+    }
+
+    if let Some(topic) = local_first_topic_span(text)? {
+        return Ok(Some(Intent::InspectPremises {
+            subject: topic.text,
+        }));
+    }
+    if let Some(topic) = english_local_first_topic_span(text)? {
+        return Ok(Some(Intent::InspectPremises {
+            subject: topic.text,
+        }));
     }
 
     // These ordinary definitional forms query actor-scoped declared memory.
