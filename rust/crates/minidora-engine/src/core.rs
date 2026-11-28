@@ -7274,10 +7274,23 @@ fn premise_inventory_conversational_answer(
                 "The Japanese premise saved in this conversation says, “{japanese_claim}。” I have not independently checked it against an external source."
             ));
         }
+        let article = fact
+            .source_evidence
+            .as_ref()
+            .and_then(|evidence| evidence.source_roles.get("/Assert/proposition/article"))
+            .filter(|spans| spans.len() == 1)
+            .and_then(|spans| spans.first())
+            .and_then(|span| match span.text.to_ascii_lowercase().as_str() {
+                "a" => Some("a"),
+                "an" => Some("an"),
+                _ => None,
+            })
+            .map_or_else(String::new, |article| format!("{article} "));
         let claim = format!(
-            "{} is {}{}",
+            "{} is {}{}{}",
             proposition.subject,
             if proposition.negative { "not " } else { "" },
+            article,
             proposition.object
         );
         let (opening, disclosure) = match fact.guarantee {
@@ -12301,6 +12314,9 @@ impl Engine {
                 // Premise inspection reads only actor-scoped saved records;
                 // its English surface does not imply an open-world lookup.
                 || matches!(&goal.intent, Intent::InspectPremises { .. })
+                // A bounded English stop is still a valid response when the
+                // input could not be mapped to a supported operation.
+                || matches!(&goal.intent, Intent::Unknown { .. })
                 || english_local_topic
                 || matches!(
                     bundle.meaning.parser_version.as_str(),
@@ -18942,11 +18958,17 @@ impl Engine {
                 );
             }
             Intent::Unknown { reason } => {
+                let message = if supports_english_output_locale(&request.locale) {
+                    "I couldn't confidently determine what you meant, so I paused this request. Please restate the result you want, including the relevant subject and any conditions."
+                        .to_string()
+                } else {
+                    format!("入力を確定できないため保留しました。{reason}")
+                };
                 return self.stop(
                     &mut state,
                     Lifecycle::Suspend,
                     "CAPABILITY_UNAVAILABLE",
-                    &format!("入力を確定できないため保留しました。{reason}"),
+                    &message,
                 );
             }
             Intent::Cancel => unreachable!("handled before computation"),

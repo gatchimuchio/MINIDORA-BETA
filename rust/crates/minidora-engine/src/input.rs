@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::{canonical_combining_class, compose};
 
-pub const PARSER_VERSION: &str = "declarative-ja-en-v90-opaque-coordinated-object";
+pub const PARSER_VERSION: &str = "declarative-ja-en-v91-bounded-between-object";
 const LOCAL_CONVERSATION_PARSER_VERSION: &str = "declarative-ja-v155-local-conversation";
 pub(crate) const WEB_QUESTION_PARSER_VERSION: &str = "declarative-ja-v156-web-question";
 const WEB_RESEARCH_PARSER_VERSION: &str = "declarative-ja-v238-compare-web-research";
@@ -13182,7 +13182,52 @@ fn japanese_transitive_proposition(text: &str) -> Result<Option<(String, String,
 }
 
 fn has_unsupported_single_relation_qualifier(text: &str) -> Result<bool> {
-    Ok(regex(r"(?:すべて|全て|任意|一部|少なくとも|たいてい|通常|常に|必ず|かもしれ|とは限ら|じゃなく|ではなく|でなく|だけ|のみ|以外|かつ|且つ|および|及び|または|あるいは|もしくは|ただし|しかし|もし|なら|場合|時点|以前|以後|以降|現在|過去|将来|昨日|今日|明日|今朝|今夜|昨夜|今週|先週|来週|先月|今月|来月|さっき|まで|から|[0-9]+[年月日])|(?i:\b(?:all|every|any|some|might|may|and|or|but|unless|if|then|when|before|after|currently|yesterday|today|tomorrow|never|always|only|except|please|also)\b)")?.is_match(text))
+    if regex(r"(?:すべて|全て|任意|一部|少なくとも|たいてい|通常|常に|必ず|かもしれ|とは限ら|じゃなく|ではなく|でなく|だけ|のみ|以外|かつ|且つ|および|及び|または|あるいは|もしくは|ただし|しかし|もし|なら|場合|時点|以前|以後|以降|現在|過去|将来|昨日|今日|明日|今朝|今夜|昨夜|今週|先週|来週|先月|今月|来月|さっき|まで|から|[0-9]+[年月日])|(?i:\b(?:all|every|any|some|might|may|or|but|unless|if|then|when|before|after|currently|yesterday|today|tomorrow|never|always|only|except|please|also)\b)")?.is_match(text)
+    {
+        return Ok(true);
+    }
+
+    let conjunctions = regex(r"(?i)\band\b")?.find_iter(text).collect::<Vec<_>>();
+    if conjunctions.is_empty() {
+        return Ok(false);
+    }
+    if conjunctions.len() != 1 {
+        return Ok(true);
+    }
+
+    // Keep a single, explicitly scoped "between A and B" phrase as one opaque
+    // object value. Other English coordination stays unresolved because this
+    // proposition model does not represent clause or subject conjunctions.
+    let Some(relation) = regex(r"(?i)^(.+?)\s+(is|are)\s+(not\s+)?(.+)$")?.captures(text) else {
+        return Ok(true);
+    };
+    let subject = relation.get(1).expect("relation subject exists");
+    let object = relation.get(4).expect("relation object exists");
+    let conjunction = conjunctions[0];
+    if conjunction.start() < object.start()
+        || regex(r"(?i)\b(?:is|are)\b")?.find_iter(text).count() != 1
+        || regex(r"(?i)\bbetween\b")?
+            .find_iter(object.as_str())
+            .count()
+            != 1
+        || regex(r"(?i)\band\b")?
+            .find(object.as_str())
+            .is_none_or(|found| object.start() + found.start() != conjunction.start())
+        || subject.as_str().contains(['\n', '\r'])
+    {
+        return Ok(true);
+    }
+
+    let after_conjunction = text
+        .get(conjunction.end()..)
+        .unwrap_or_default()
+        .trim_start();
+    if regex(r"(?i)^(?:not|also|is|are|was|were|has|have|had|do|does|did|can|could|will|would|should|must|might|may|shall|i|you|he|she|it|we|they|this|that|these|those)\b")?
+        .is_match(after_conjunction)
+    {
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 const JAPANESE_NEGATIVE_COPULAS: [&str; 5] = [
