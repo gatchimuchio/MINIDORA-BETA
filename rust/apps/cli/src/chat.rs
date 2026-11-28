@@ -196,6 +196,7 @@ fn show_result(engine: &Engine, options: &Options, result: &ResultRecord) -> io:
     }
     if let Some(reason) = &result.reason {
         match reason.split_once(": ") {
+            Some(("CAPABILITY_UNAVAILABLE", _)) => {}
             Some((code, message)) if message == result.text => eprintln!("{code}"),
             _ => eprintln!("{reason}"),
         }

@@ -18961,8 +18961,10 @@ impl Engine {
                 let message = if supports_english_output_locale(&request.locale) {
                     "I couldn't confidently determine what you meant, so I paused this request. Please restate the result you want, including the relevant subject and any conditions."
                         .to_string()
-                } else {
+                } else if has_japanese_text(reason) && !is_parser_diagnostic(reason) {
                     format!("入力を確定できないため保留しました。{reason}")
+                } else {
+                    "依頼の意図を特定できず、保留しました。何について、どんな結果がほしいかを、対象や条件と一緒に言い換えてください。".into()
                 };
                 return self.stop(
                     &mut state,
@@ -20015,6 +20017,25 @@ pub(crate) fn supports_japanese_output_locale(locale: &str) -> bool {
 
 pub(crate) fn supports_english_output_locale(locale: &str) -> bool {
     matches!(locale, "en" | "en-US")
+}
+
+fn has_japanese_text(text: &str) -> bool {
+    text.chars().any(|character| {
+        ('\u{3040}'..='\u{30ff}').contains(&character)
+            || ('\u{3400}'..='\u{9fff}').contains(&character)
+    })
+}
+
+fn is_parser_diagnostic(reason: &str) -> bool {
+    let reason = reason.to_ascii_lowercase();
+    [
+        "grammar",
+        "interpretation",
+        "unambiguous",
+        "semantic verification",
+    ]
+    .iter()
+    .any(|marker| reason.contains(marker))
 }
 
 fn plain_calculation(bundle: &InputBundle) -> bool {
