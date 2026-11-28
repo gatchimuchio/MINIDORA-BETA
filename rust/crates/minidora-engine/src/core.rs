@@ -14228,12 +14228,7 @@ impl Engine {
                                 provider.host()
                             )
                         };
-                        return self.stop(
-                            &mut state,
-                            Lifecycle::Suspend,
-                            &code,
-                            &message,
-                        );
+                        return self.stop(&mut state, Lifecycle::Suspend, &code, &message);
                     }
                     Err(Error::Contract { code, message }) => {
                         let message = if english {

@@ -9887,9 +9887,16 @@ fn reason_question_topic(text: &str) -> Option<SourceSpan> {
     let body = trimmed
         .trim_end_matches(['。', '.', '！', '!', '？', '?'])
         .trim_end();
-    let (cue, rest) = ["どういう理由で", "どんな理由で", "どうして", "なぜ", "何故", "なんで"]
-        .into_iter()
-        .find_map(|cue| body.strip_prefix(cue).map(|rest| (cue, rest)))?;
+    let (cue, rest) = [
+        "どういう理由で",
+        "どんな理由で",
+        "どうして",
+        "なぜ",
+        "何故",
+        "なんで",
+    ]
+    .into_iter()
+    .find_map(|cue| body.strip_prefix(cue).map(|rest| (cue, rest)))?;
     let rest_leading = rest.len() - rest.trim_start().len();
     let mut topic = rest.trim_start().trim_end();
     let mut question_form = marked;
