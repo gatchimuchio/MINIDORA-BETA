@@ -14216,15 +14216,23 @@ impl Engine {
                     Err(Error::Contract { code, .. })
                         if code == ports::READ_PERMISSION_REQUIRED =>
                     {
+                        let message = if english {
+                            format!(
+                                "Public-source lookup requires read permission for {}. Allow it with --allow-read-host at startup.",
+                                provider.host()
+                            )
+                        } else {
+                            format!(
+                                "Web資料を取得するには接続先 {} の読み取り許可が必要です。起動時に --allow-read-host {} を指定してください。",
+                                provider.host(),
+                                provider.host()
+                            )
+                        };
                         return self.stop(
                             &mut state,
                             Lifecycle::Suspend,
                             &code,
-                            if english {
-                                "Public-source lookup requires read permission for en.wikipedia.org."
-                            } else {
-                                "許可された接続先の範囲では、Web資料を取得できません。ローカルでの対話は続けられます。"
-                            },
+                            &message,
                         );
                     }
                     Err(Error::Contract { code, message }) => {

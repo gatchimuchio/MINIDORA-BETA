@@ -10,7 +10,7 @@ use unicode_normalization::char::{canonical_combining_class, compose};
 
 pub const PARSER_VERSION: &str = "declarative-ja-en-v91-bounded-between-object";
 const LOCAL_CONVERSATION_PARSER_VERSION: &str = "declarative-ja-v155-local-conversation";
-pub(crate) const WEB_QUESTION_PARSER_VERSION: &str = "declarative-ja-v156-web-question";
+pub(crate) const WEB_QUESTION_PARSER_VERSION: &str = "declarative-ja-v157-web-question";
 const WEB_RESEARCH_PARSER_VERSION: &str = "declarative-ja-v238-compare-web-research";
 pub(crate) const WEB_RESEARCH_V2_PARSER_VERSION: &str =
     "declarative-ja-en-v1-authored-web-research";
@@ -4816,6 +4816,14 @@ fn source_role_spans(text: &str, intent: &Intent) -> Result<BTreeMap<String, Vec
         && let Some(span) = local_first_topic_span(text)?.filter(|span| &span.text == topic)
     {
         return Ok(BTreeMap::from([(role.into(), vec![span])]));
+    }
+    if let Intent::AskWeb {
+        topic,
+        elevation_in_kilometres: false,
+    } = intent
+        && let Some(span) = reason_question_topic(text).filter(|span| &span.text == topic)
+    {
+        return Ok(BTreeMap::from([("/AskWeb/topic".into(), vec![span])]));
     }
     if let Intent::AskWeb {
         topic,
@@ -9822,6 +9830,12 @@ pub(crate) fn verify_web_research_input(bundle: &InputBundle) -> Result<()> {
 }
 
 fn web_question_intent(statement: &str) -> Option<Intent> {
+    if let Some(topic) = reason_question_topic(statement) {
+        return Some(Intent::AskWeb {
+            topic: topic.text,
+            elevation_in_kilometres: false,
+        });
+    }
     let (topic, elevation_in_kilometres) = if let Some(topic) =
         statement.strip_suffix("の標高を出典付きで調べてキロメートルに換算して")
     {
@@ -9864,6 +9878,54 @@ fn web_question_intent(statement: &str) -> Option<Intent> {
         topic: topic.into(),
         elevation_in_kilometres,
     })
+}
+
+fn reason_question_topic(text: &str) -> Option<SourceSpan> {
+    let leading = text.len() - text.trim_start().len();
+    let trimmed = text.trim();
+    let marked = trimmed.ends_with(['?', '？']);
+    let body = trimmed
+        .trim_end_matches(['。', '.', '！', '!', '？', '?'])
+        .trim_end();
+    let (cue, rest) = ["どういう理由で", "どんな理由で", "どうして", "なぜ", "何故", "なんで"]
+        .into_iter()
+        .find_map(|cue| body.strip_prefix(cue).map(|rest| (cue, rest)))?;
+    let rest_leading = rest.len() - rest.trim_start().len();
+    let mut topic = rest.trim_start().trim_end();
+    let mut question_form = marked;
+    for ending in [
+        "なのでしょうか",
+        "なんでしょうか",
+        "んでしょうか",
+        "なのですか",
+        "なんですか",
+        "んですか",
+        "のですか",
+        "ですか",
+        "ますか",
+        "でしょうか",
+        "なのか",
+        "のか",
+        "かな",
+        "か",
+        "の",
+    ] {
+        if let Some(stem) = topic.strip_suffix(ending) {
+            topic = stem.trim_end();
+            question_form = true;
+            break;
+        }
+    }
+    if !question_form
+        || !bounded_web_topic(topic)
+        || starts_quoted_source(topic)
+        || nonpublic_web_topic(topic)
+        || topic.contains('@')
+    {
+        return None;
+    }
+    let start = leading + cue.len() + rest_leading;
+    source_span_at(text, start, start + topic.len())
 }
 
 const WEB_FRESHNESS_PROPERTIES: &[&str] = &[
