@@ -616,6 +616,19 @@ pub enum ConversationEventKind {
     Feeling,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ConversationQuestionKind {
+    SeekNextStep,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConversationQuestion {
+    pub kind: ConversationQuestionKind,
+    pub source: SourceSpan,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConversationEvent {
@@ -625,6 +638,8 @@ pub struct ConversationEvent {
     pub greeting: Option<SourceSpan>,
     pub kind: ConversationEventKind,
     pub negative: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<ConversationQuestion>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

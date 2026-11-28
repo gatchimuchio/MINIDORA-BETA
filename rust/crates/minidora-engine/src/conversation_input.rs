@@ -1,6 +1,9 @@
 //! Finite conversation event reports. Spans always point into the submitted turn.
 
-use minidora_domain::{ConversationEvent, ConversationEventKind, Intent, Proposition, SourceSpan};
+use minidora_domain::{
+    ConversationEvent, ConversationEventKind, ConversationQuestion, ConversationQuestionKind,
+    Intent, Proposition, SourceSpan,
+};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -80,7 +83,11 @@ static PREDICATES: LazyLock<Vec<Predicate>> = LazyLock::new(|| {
             ],
         ),
         (Movement, Kuru, &["来る", "くる"]),
-        (Difficulty, Godan, &["困る", "迷う", "つまずく", "躓く"]),
+        (
+            Difficulty,
+            Godan,
+            &["困る", "迷う", "悩む", "つまずく", "躓く"],
+        ),
         (Difficulty, Ichidan, &["遅れる", "間違える"]),
         (Difficulty, Suru, &["苦労する", "失敗する"]),
         (
@@ -177,6 +184,23 @@ static PREDICATES: LazyLock<Vec<Predicate>> = LazyLock::new(|| {
                 (format!("{past_stem}{connective}いませんでした"), true),
                 (format!("{past_stem}{connective}いた"), false),
                 (format!("{past_stem}{connective}いなかった"), true),
+            ] {
+                forms.push(Predicate {
+                    surface,
+                    kind,
+                    negative,
+                });
+            }
+            let ongoing = format!("{past_stem}{connective}");
+            for (surface, negative) in [
+                (format!("{ongoing}いる"), false),
+                (format!("{ongoing}います"), false),
+                (format!("{ongoing}いない"), true),
+                (format!("{ongoing}いません"), true),
+                (format!("{ongoing}る"), false),
+                (format!("{ongoing}ます"), false),
+                (format!("{ongoing}ない"), true),
+                (format!("{ongoing}ません"), true),
             ] {
                 forms.push(Predicate {
                     surface,
@@ -392,7 +416,7 @@ fn admits_leading_clause(clause: &str) -> bool {
                 .any(|ending| clause.ends_with(ending)))
 }
 
-pub(crate) fn parse(text: &str) -> Option<ConversationEvent> {
+fn parse_report(text: &str) -> Option<ConversationEvent> {
     if text.chars().any(char::is_control) {
         return None;
     }
@@ -447,7 +471,95 @@ pub(crate) fn parse(text: &str) -> Option<ConversationEvent> {
         greeting,
         kind,
         negative,
+        question: None,
     })
+}
+
+fn asks_for_next_step(question: &str) -> bool {
+    let mut question = question
+        .trim()
+        .trim_end_matches(['？', '?', '！', '!', '。'])
+        .trim_end();
+    for ending in [
+        "でしょうか",
+        "ですかね",
+        "ですか",
+        "だろうか",
+        "かな",
+        "のか",
+        "か",
+        "の",
+    ] {
+        if let Some(stem) = question.strip_suffix(ending) {
+            question = stem.trim_end();
+            break;
+        }
+    }
+    [
+        "どうしたらいい",
+        "どうしたらよい",
+        "どうすればいい",
+        "どうすればよい",
+        "何をしたらいい",
+        "何をすればいい",
+    ]
+    .iter()
+    .any(|ending| question.ends_with(ending))
+}
+
+fn next_step_question_ranges(text: &str) -> Option<(usize, usize, usize, usize)> {
+    let leading = text.len() - text.trim_start().len();
+    let body = text.trim();
+    let delimiter = body.rfind('。')?;
+    let report = &body[..delimiter];
+    let question = &body[delimiter + '。'.len_utf8()..];
+    let report_start = report.len() - report.trim_start().len();
+    let report_end = report.trim_end().len();
+    let question_start = question.len() - question.trim_start().len();
+    let question_end = question.trim_end().len();
+    if report_start >= report_end || question_start >= question_end {
+        return None;
+    }
+    let question = &question[question_start..question_end];
+    asks_for_next_step(question).then_some((
+        leading + report_start,
+        leading + report_end,
+        leading + delimiter + '。'.len_utf8() + question_start,
+        leading + delimiter + '。'.len_utf8() + question_end,
+    ))
+}
+
+fn shift_source_span(span: &mut SourceSpan, offset: usize) {
+    span.start += offset;
+    span.end += offset;
+}
+
+pub(crate) fn parse(text: &str) -> Option<ConversationEvent> {
+    if text.chars().any(char::is_control) {
+        return None;
+    }
+    let Some((report_start, report_end, question_start, question_end)) =
+        next_step_question_ranges(text)
+    else {
+        return parse_report(text);
+    };
+    let mut event = parse_report(&text[report_start..report_end])?;
+    if event.kind != ConversationEventKind::Difficulty || event.negative {
+        return None;
+    }
+    shift_source_span(&mut event.report, report_start);
+    shift_source_span(&mut event.predicate, report_start);
+    if let Some(target) = event.target.as_mut() {
+        shift_source_span(target, report_start);
+    }
+    if let Some(greeting) = event.greeting.as_mut() {
+        shift_source_span(greeting, report_start);
+    }
+    event.question = Some(ConversationQuestion {
+        kind: ConversationQuestionKind::SeekNextStep,
+        source: source_span(text, question_start, &text[question_start..question_end]),
+    });
+    Some(event)
 }
 
 const ENGLISH_TOPIC_SWITCH: &str = r"by +the +way|on +another +note|changing +the +subject";
@@ -807,6 +919,7 @@ pub(crate) fn parse_english(text: &str) -> Option<ConversationEvent> {
             .map(|value| source_span(text, start + value.start(), value.as_str())),
         kind,
         negative,
+        question: None,
     })
 }
 

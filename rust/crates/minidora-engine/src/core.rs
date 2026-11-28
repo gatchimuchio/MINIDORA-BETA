@@ -2851,9 +2851,17 @@ impl ConversationFocus {
             .any(|ending| remark.ends_with(ending))
         {
             Self::Preference
-        } else if ["難し", "むずかし", "苦手", "困って", "うまくいか"]
-            .into_iter()
-            .any(|cue| remark.contains(cue))
+        } else if [
+            "難し",
+            "むずかし",
+            "苦手",
+            "困って",
+            "悩ん",
+            "迷っ",
+            "うまくいか",
+        ]
+        .into_iter()
+        .any(|cue| remark.contains(cue))
         {
             Self::Challenge
         } else if remark
@@ -2976,20 +2984,71 @@ fn conversation_event_fragments(
             },
         ]);
     }
+    if event
+        .question
+        .as_ref()
+        .is_some_and(|question| question.kind == ConversationQuestionKind::SeekNextStep)
+    {
+        fragments.extend(conversation_next_step_fragments(event));
+    } else {
+        fragments.extend([
+            Literal {
+                value: "「".into()
+            },
+            ExactField {
+                value: event.report.text.clone(),
+            },
+            Literal {
+                value: "」というお話ですね。".into(),
+            },
+        ]);
+        fragments.push(Literal {
+            value: conversation_event_question(event, false).into(),
+        });
+    }
+    fragments
+}
+
+fn conversation_next_step_fragments(
+    event: &ConversationEvent,
+) -> Vec<language::MeaningGrammarFragment> {
+    use language::MeaningGrammarFragment::{Choice, ExactField, Literal};
+
+    let mut fragments = Vec::new();
+    if let Some(target) = &event.target {
+        fragments.extend([
+            ExactField {
+                value: target.text.clone(),
+            },
+            Literal {
+                value: "の悩みなら、".into(),
+            },
+        ]);
+    } else {
+        fragments.push(Literal {
+            value: "悩みは、".into(),
+        });
+    }
     fragments.extend([
-        Literal {
-            value: "「".into()
+        Choice {
+            slot: "conversation_advice_order".into(),
+            alternatives: vec!["まず".into(), "最初に".into()],
         },
-        ExactField {
-            value: event.report.text.clone(),
+        Choice {
+            slot: "conversation_advice_focus".into(),
+            alternatives: vec!["困っている場面".into(), "負担に感じている出来事".into()],
         },
         Literal {
-            value: "」というお話ですね。".into(),
+            value: "を一つ選び、起きた事実と望む状態を分けて書き出すと、次の一歩を考えやすくなります。具体的には、".into(),
+        },
+        Choice {
+            slot: "conversation_advice_question".into(),
+            alternatives: vec!["どんな場面".into(), "どの部分".into()],
+        },
+        Literal {
+            value: "が一番気になっていますか？".into(),
         },
     ]);
-    fragments.push(Literal {
-        value: conversation_event_question(event, false).into(),
-    });
     fragments
 }
 
@@ -3593,6 +3652,35 @@ impl ConversationMeaningPlan {
             return fragments;
         }
         if let Some(reply) = self.reply.as_ref() {
+            if self.opening.event.as_ref().is_some_and(|event| {
+                event
+                    .question
+                    .as_ref()
+                    .is_some_and(|question| question.kind == ConversationQuestionKind::SeekNextStep)
+            }) {
+                fragments.clear();
+                fragments.extend([
+                    Literal {
+                        value: "なるほど、「".into(),
+                    },
+                    ExactField {
+                        value: self.opening.topic.text.clone(),
+                    },
+                    Literal {
+                        value: "」の悩みは「".into(),
+                    },
+                    ExactField {
+                        value: reply.remark.text.clone(),
+                    },
+                    Literal {
+                        value: "」ということなんですね。".into(),
+                    },
+                    Literal {
+                        value: reply.focus.question().into(),
+                    },
+                ]);
+                return fragments;
+            }
             fragments.extend([
                 Literal {
                     value: "」の話で「".into(),

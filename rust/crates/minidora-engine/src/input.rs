@@ -617,6 +617,13 @@ fn named_conversation_intent(
             ("report", Some(&mut report.report)),
             ("predicate", Some(&mut report.predicate)),
             ("target", report.target.as_mut()),
+            (
+                "question",
+                report
+                    .question
+                    .as_mut()
+                    .map(|question| &mut question.source),
+            ),
         ] {
             if let Some(span) = span {
                 span.start += remark.start;
@@ -4804,6 +4811,10 @@ fn source_role_spans(text: &str, intent: &Intent) -> Result<BTreeMap<String, Vec
             (
                 "/ReportConversationEvent/event/greeting",
                 event.greeting.as_ref(),
+            ),
+            (
+                "/ReportConversationEvent/event/question",
+                event.question.as_ref().map(|question| &question.source),
             ),
         ] {
             if let Some(span) = span {
@@ -11045,10 +11056,27 @@ fn conversation_sentence(text: &str) -> &str {
 }
 
 fn conversation_remark(text: &str, remark: &str, start: usize) -> Result<Option<SourceSpan>> {
-    let Some(stem) = ["ませんでした", "ました", "でした"]
-        .into_iter()
-        .find_map(|ending| remark.strip_suffix(ending))
-    else {
+    let Some(stem) = [
+        "ませんでした",
+        "だと思います",
+        "だと思う",
+        "と思います",
+        "と思う",
+        "でした",
+        "ました",
+        "ません",
+        "でしょう",
+        "です",
+        "ます",
+        "だよ",
+        "だね",
+        "かな",
+        "かも",
+        "ない",
+        "だ",
+    ]
+    .into_iter()
+    .find_map(|ending| remark.strip_suffix(ending)) else {
         return Ok(None);
     };
     if stem.is_empty()
