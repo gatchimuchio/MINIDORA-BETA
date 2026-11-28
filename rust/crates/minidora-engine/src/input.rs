@@ -200,6 +200,8 @@ pub(crate) const LISTED_RULE_SOURCE_PARSER_VERSION: &str =
     "declarative-ja-en-v143-listed-rule-source";
 pub(crate) const PREVIOUS_RESULT_LINE_SUMMARY_PARSER_VERSION: &str =
     "declarative-ja-en-v144-previous-result-line-summary";
+const CONTEXTUAL_RESULT_OPERATION_PARSER_VERSION: &str =
+    "contextual-ja-en-v1-result-extractive-operation";
 const PREVIOUS_RULE_SOURCE_LABEL: &str = "前の回答で使った規則の出典";
 const LISTED_RULE_SOURCE_LABEL: &str = "一覧の規則の出典";
 const SEARCH_FALLBACK_PARSER_VERSION: &str = "declarative-ja-en-v93-search-fallback";
@@ -2303,6 +2305,12 @@ fn seal_existing_input(
             }
         } else {
             let mut intent = interpret(&request.text)?;
+            if matches!(intent, Intent::Unknown { .. })
+                && previous.is_some_and(|result| result.lifecycle == Lifecycle::Commit)
+                && let Some(operation) = contextual_result_operation(&request.text)
+            {
+                intent = operation.intent();
+            }
             if matches!(intent, Intent::AskCurrentNews { .. })
                 && crate::news_input::parse_user(&request.text).is_none()
             {
@@ -2808,6 +2816,11 @@ fn seal_existing_input(
         Intent::InspectPreviousComposedRuleSource => PREVIOUS_COMPOSED_RULE_SOURCE_PARSER_VERSION,
         Intent::ListPreviousRules => PREVIOUS_RULE_LIST_PARSER_VERSION,
         Intent::AskListedRuleSource { .. } => LISTED_RULE_SOURCE_PARSER_VERSION,
+        Intent::ExplainPrevious | Intent::SummarizePreviousResult { .. }
+            if contextual_result_operation(&request.text).is_some() =>
+        {
+            CONTEXTUAL_RESULT_OPERATION_PARSER_VERSION
+        }
         Intent::SummarizePreviousResultLines { .. } => PREVIOUS_RESULT_LINE_SUMMARY_PARSER_VERSION,
         Intent::InspectConditionSource { .. } => CONDITION_SOURCE_PARSER_VERSION,
         Intent::InspectConditionSourceByDefinition { .. } => {
@@ -11484,6 +11497,112 @@ fn previous_result_line_summary_intent(text: &str) -> Result<Option<Intent>> {
         .map(|captures| Intent::SummarizePreviousResultLines {
             limit: summary_line_limit(&captures[2], captures.get(1).is_some()),
         }))
+}
+
+#[derive(Clone, Copy)]
+enum ContextualResultOperation {
+    Explain,
+    SelectSalientContent,
+}
+
+impl ContextualResultOperation {
+    fn intent(self) -> Intent {
+        match self {
+            Self::Explain => Intent::ExplainPrevious,
+            Self::SelectSalientContent => Intent::SummarizePreviousResult {
+                max_sentences: None,
+                max_chars: None,
+            },
+        }
+    }
+}
+
+/// Resolve an object-omitted operation against the committed result already
+/// selected by Core. This is deliberately source-agnostic: the same semantic
+/// operation applies to any eligible result with a sealed render artifact.
+fn contextual_result_operation(text: &str) -> Option<ContextualResultOperation> {
+    let statement = terminal_trim(text);
+    if statement.is_empty()
+        || statement.len() > 160
+        || statement.chars().any(|character| character.is_control())
+    {
+        return None;
+    }
+    let normalized = statement.nfkc().collect::<String>();
+    let compact = normalized
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect::<String>();
+    if let Some(operation) = japanese_contextual_command(&compact) {
+        return Some(operation);
+    }
+
+    let english = normalized
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase();
+    let english = english.strip_prefix("please ").unwrap_or(&english);
+    let english = english.strip_suffix(" please").unwrap_or(english);
+    return match english {
+        "explain" | "elaborate" | "expand" | "clarify" => Some(ContextualResultOperation::Explain),
+        "pick up" | "pick out" | "pull out" | "extract" | "highlight" | "select" | "summarize"
+        | "summarise" | "condense" | "shorten" | "list key points" | "give key points" => {
+            Some(ContextualResultOperation::SelectSalientContent)
+        }
+        _ => None,
+    };
+}
+
+fn japanese_contextual_command(compact: &str) -> Option<ContextualResultOperation> {
+    static REQUEST_MOOD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?:して|って|んで|て)(?:ください|下さい|いただけますか|もらえますか|くれませんか|くれ|ね|よ)?$|(?:しろ|せよ)$",
+        )
+        .expect("Japanese request mood grammar")
+    });
+    const FOCUS_PREFIXES: &[&str] = &[
+        "要点だけを",
+        "ポイントだけを",
+        "大事な点だけを",
+        "重要な点だけを",
+        "要点を",
+        "ポイントを",
+        "大事な点を",
+        "重要な点を",
+        "要点だけ",
+        "ポイントだけ",
+        "要点",
+        "ポイント",
+    ];
+    const EXTRACTIVE_VERB_STEMS: &[&str] = &[
+        "ピックアップ",
+        "選び出",
+        "選",
+        "抜き出",
+        "取り出",
+        "取り上げ",
+        "拾い上げ",
+        "拾",
+        "抽出",
+        "要約",
+        "まとめ",
+        "挙げ",
+    ];
+
+    let stem = REQUEST_MOOD.replace(compact, "");
+    let stem = stem.as_ref();
+    let operation = FOCUS_PREFIXES
+        .iter()
+        .find_map(|prefix| stem.strip_prefix(prefix))
+        .unwrap_or(stem);
+    if EXTRACTIVE_VERB_STEMS.iter().any(|verb| operation == *verb) {
+        return Some(ContextualResultOperation::SelectSalientContent);
+    }
+    if matches!(operation, "説明" | "解説" | "詳しく") {
+        return Some(ContextualResultOperation::Explain);
+    }
+    None
 }
 
 fn summary_line_limit(count: &str, at_most: bool) -> SummaryLineLimit {
