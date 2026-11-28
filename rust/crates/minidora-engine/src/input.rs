@@ -1523,6 +1523,8 @@ pub(crate) const NEWS_EXPLANATION_PARSER_VERSION: &str = "declarative-ja-v222-ne
 const NEWS_EXPLANATION_EN_PARSER_VERSION: &str = "declarative-ja-en-v1-news-explanation";
 pub(crate) const PREVIOUS_STOP_EXPLANATION_PARSER_VERSION: &str =
     "declarative-ja-v236-previous-stop-explanation";
+pub(crate) const PREVIOUS_STOP_EXPLANATION_EN_PARSER_VERSION: &str =
+    "declarative-en-v1-v237-previous-stop-explanation";
 pub(crate) const COMPOUND_EXPLANATION_PARSER_VERSION: &str = "compound-explanation-ja-en-v1";
 const COMPOUND_EXPLANATION_ITEM_ROLE: &str = "/ExplainPrevious/item";
 
@@ -1544,6 +1546,36 @@ fn asks_contextual_clarification(text: &str) -> bool {
 
 fn asks_with_question_mark(text: &str) -> bool {
     matches!(text.trim(), "?" | "？")
+}
+
+fn asks_contextual_clarification_english(text: &str) -> bool {
+    matches!(
+        terminal_trim(text)
+            .replace('’', "'")
+            .to_ascii_lowercase()
+            .as_str(),
+        "what do you mean"
+            | "what do you mean by that"
+            | "what does that mean"
+            | "what does this mean"
+            | "can you explain"
+            | "can you explain that"
+            | "could you explain"
+            | "could you explain that"
+            | "please explain that"
+            | "can you clarify"
+            | "can you clarify that"
+            | "could you clarify"
+            | "could you clarify that"
+    )
+}
+
+pub(crate) fn is_previous_stop_explanation_version(version: &str, locale: &str) -> bool {
+    match locale {
+        "en" | "en-US" => version == PREVIOUS_STOP_EXPLANATION_EN_PARSER_VERSION,
+        "ja" | "ja-JP" => version == PREVIOUS_STOP_EXPLANATION_PARSER_VERSION,
+        _ => false,
+    }
 }
 
 pub(crate) fn asks_to_clarify_news_status(text: &str) -> bool {
@@ -2340,9 +2372,18 @@ fn seal_existing_input(
                     );
                 }
             }
-            if matches!(request.locale.as_str(), "ja" | "ja-JP") && previous.is_some() {
+            if matches!(request.locale.as_str(), "ja" | "ja-JP" | "en" | "en-US")
+                && previous.is_some()
+            {
+                let english = matches!(request.locale.as_str(), "en" | "en-US");
+                let previous_is_suspended =
+                    previous.is_some_and(|result| result.lifecycle == Lifecycle::Suspend);
                 if matches!(intent, Intent::Unknown { .. })
-                    && asks_with_question_mark(&request.text)
+                    && (asks_with_question_mark(&request.text)
+                        && (!english || previous_is_suspended)
+                        || english
+                            && previous_is_suspended
+                            && asks_contextual_clarification_english(&request.text))
                 {
                     intent = Intent::ExplainPrevious;
                 }
@@ -2562,6 +2603,9 @@ fn seal_existing_input(
     });
     let parser_version = match &intent {
         Intent::IndependentRequests { .. } => crate::composition::PARSER_VERSION,
+        Intent::ExplainPreviousStop if matches!(request.locale.as_str(), "en" | "en-US") => {
+            PREVIOUS_STOP_EXPLANATION_EN_PARSER_VERSION
+        }
         Intent::ExplainPreviousStop => PREVIOUS_STOP_EXPLANATION_PARSER_VERSION,
         Intent::ExplainPrevious
             if matches!(

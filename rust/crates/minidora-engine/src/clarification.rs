@@ -42,7 +42,10 @@ pub(crate) fn explain_previous_stop(
     let case = &state.case_id;
     if request.actor_id != *actor
         || request.case_id != *case
-        || bundle.meaning.parser_version != input::PREVIOUS_STOP_EXPLANATION_PARSER_VERSION
+        || !input::is_previous_stop_explanation_version(
+            &bundle.meaning.parser_version,
+            &request.locale,
+        )
     {
         return Err(invalid());
     }
@@ -95,7 +98,11 @@ pub(crate) fn explain_previous_stop(
         .and_then(|reason| reason.split_once(": "))
         .filter(|(code, detail)| !code.is_empty() && !detail.trim().is_empty())
         .ok_or_else(invalid)?;
-    let units = stop_explanation(code, detail);
+    let units = stop_explanation(
+        code,
+        detail,
+        matches!(request.locale.as_str(), "en" | "en-US"),
+    );
     let source_bytes = canonical(&StopEvidence {
         kind: "minidora.previous-stop.v1",
         result_id: &prior.id,
@@ -120,7 +127,44 @@ pub(crate) fn explain_previous_stop(
     })
 }
 
-fn stop_explanation(code: &str, detail: &str) -> Vec<String> {
+fn stop_explanation(code: &str, detail: &str, english: bool) -> Vec<String> {
+    if english {
+        let mut units = vec!["The previous request is on hold.".into()];
+        match code {
+            "CAPABILITY_UNAVAILABLE" => {
+                units.push(
+                    "I couldn't determine what you wanted me to do from that request.".into(),
+                );
+                units.push("Please state the topic and what you'd like me to do with it.".into());
+            }
+            "WRITE_PERMISSION_MISSING" => {
+                units.push("I don't have permission to write to the requested location.".into());
+            }
+            crate::ports::READ_PERMISSION_REQUIRED => {
+                units.push("I don't have permission to read the requested source.".into());
+            }
+            "MISSING_PREMISES" if detail.to_ascii_lowercase().contains("english wikipedia") => {
+                units.push("I couldn't find a saved fact for the question. Looking it up requires permission to read en.wikipedia.org.".into());
+            }
+            "MISSING_PREMISES" => {
+                units.push("I couldn't find a saved fact or a verified proof that answers the previous question.".into());
+            }
+            "ACTION_BUDGET_EXHAUSTED" | "RESOURCE_LIMIT" => {
+                units.push("The request reached an operation or evidence limit before it could be completed.".into());
+            }
+            "DEADLINE" => {
+                units.push("The request exceeded its allowed processing time.".into());
+            }
+            "NEWS_PARTIALLY_CONFIRMED" => {
+                units.push("I could confirm only part of the requested news sources, so I left the answer incomplete.".into());
+            }
+            _ => {
+                units.push("I can't give a reliable explanation of the recorded stop reason yet. Try rephrasing the request or ask about a specific part.".into());
+            }
+        }
+        return units;
+    }
+
     let mut units = vec!["前の依頼は保留になっています。".into()];
     match code {
         "CAPABILITY_UNAVAILABLE" => {

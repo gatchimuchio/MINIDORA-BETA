@@ -12205,6 +12205,7 @@ impl Engine {
                     )
                 || input::uses_english_conversation_event(&bundle)
                 || input::uses_english_current_news(&bundle)
+                || matches!(&goal.intent, Intent::ExplainPreviousStop)
                 || english_local_topic
                 || matches!(
                     bundle.meaning.parser_version.as_str(),

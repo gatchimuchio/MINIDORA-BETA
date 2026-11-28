@@ -5588,7 +5588,10 @@ fn inspect(
     const PREVIOUS_STOP_MISMATCH: &str = "RECOVERY_PREVIOUS_STOP_MISMATCH";
     let requires_previous_stop = matches!(goal.intent, Intent::ExplainPreviousStop);
     if requires_previous_stop
-        != (bundle.meaning.parser_version == crate::input::PREVIOUS_STOP_EXPLANATION_PARSER_VERSION)
+        != crate::input::is_previous_stop_explanation_version(
+            &bundle.meaning.parser_version,
+            &bundle.request.locale,
+        )
         || requires_previous_stop
             != (goal.required_predicates.first().map(String::as_str)
                 == Some(crate::clarification::PREDICATE))
