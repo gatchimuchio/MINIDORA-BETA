@@ -7226,6 +7226,98 @@ pub(crate) fn premise_inventory_units<'a>(
         .chain(fact_lines)
 }
 
+/// Produce a direct conversational surface only when one saved copular
+/// premise answers the subject query without hidden scope, time, conditions or
+/// conflict. The proof-oriented units remain in ContentPlan::required_units;
+/// this surface is an answer projection of the same retained fact.
+fn premise_inventory_conversational_answer(
+    subject: &str,
+    inventory: &relations::RelationInventory,
+    english: bool,
+) -> Option<String> {
+    if inventory.has_conflict || inventory.facts.len() != 1 {
+        return None;
+    }
+    let fact = inventory.facts.first()?;
+    let proposition = &fact.proposition;
+    if proposition.subject != subject
+        || proposition.predicate != "is"
+        || proposition.scope != "default"
+        || proposition.temporal_scope.is_some()
+        || !proposition.condition_refs.is_empty()
+        || inventory.contested_fact_ids.contains(&fact.id)
+        || !matches!(fact.guarantee, Guarantee::UserPremise | Guarantee::Derived)
+    {
+        return None;
+    }
+
+    if english {
+        let contains_japanese = proposition
+            .subject
+            .chars()
+            .chain(proposition.object.chars())
+            .any(
+                |character| matches!(character, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'),
+            );
+        if fact.guarantee == Guarantee::UserPremise && contains_japanese {
+            let japanese_claim = format!(
+                "{}は{}{}",
+                proposition.subject,
+                proposition.object,
+                if proposition.negative {
+                    "ではありません"
+                } else {
+                    "です"
+                }
+            );
+            return Some(format!(
+                "The Japanese premise saved in this conversation says, “{japanese_claim}。” I have not independently checked it against an external source."
+            ));
+        }
+        let claim = format!(
+            "{} is {}{}",
+            proposition.subject,
+            if proposition.negative { "not " } else { "" },
+            proposition.object
+        );
+        let (opening, disclosure) = match fact.guarantee {
+            Guarantee::UserPremise => (
+                "Based on what you shared, ",
+                "I have not independently checked this against an external source.",
+            ),
+            Guarantee::Derived => (
+                "The saved premises and rules imply that ",
+                "This is an inference from the saved conversation, not an externally verified fact.",
+            ),
+            _ => return None,
+        };
+        Some(format!("{opening}{claim}. {disclosure}"))
+    } else {
+        let claim = format!(
+            "{}は{}{}",
+            proposition.subject,
+            proposition.object,
+            if proposition.negative {
+                "ではありません"
+            } else {
+                "です"
+            }
+        );
+        let (opening, disclosure) = match fact.guarantee {
+            Guarantee::UserPremise => (
+                "会話で共有された前提では、",
+                "会話内の記録に基づく回答で、外部の情報源による事実確認はしていません。",
+            ),
+            Guarantee::Derived => (
+                "保存された前提と規則から導くと、",
+                "会話内の前提と規則に基づく推論で、外部の事実確認はしていません。",
+            ),
+            _ => return None,
+        };
+        Some(format!("{opening}{claim}。{disclosure}"))
+    }
+}
+
 fn relation_profile_answer_from_inventory(
     subject: &str,
     inventory: relations::RelationInventory,
@@ -12206,6 +12298,9 @@ impl Engine {
                 || input::uses_english_conversation_event(&bundle)
                 || input::uses_english_current_news(&bundle)
                 || matches!(&goal.intent, Intent::ExplainPreviousStop)
+                // Premise inspection reads only actor-scoped saved records;
+                // its English surface does not imply an open-world lookup.
+                || matches!(&goal.intent, Intent::InspectPremises { .. })
                 || english_local_topic
                 || matches!(
                     bundle.meaning.parser_version.as_str(),
@@ -17502,6 +17597,13 @@ impl Engine {
                     }
                     Err(error) => return Err(error),
                 };
+
+                // Retain the exact provenance projection as required units,
+                // while allowing the existing Core generation path to emit
+                // a direct answer for a single unambiguous saved premise.
+                approved_surfaces =
+                    premise_inventory_conversational_answer(subject, &inventory, english)
+                        .map(|surface| vec![surface]);
 
                 let mut evidence_bytes = 0usize;
                 for (index, line) in
