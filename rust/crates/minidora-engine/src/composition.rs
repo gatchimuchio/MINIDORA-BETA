@@ -446,7 +446,7 @@ pub(crate) fn live_read_count(bundle: &InputBundle, items: &[IndependentRequest]
 fn generated_items_enabled(bundle: &InputBundle) -> bool {
     matches!(
         bundle.meaning.parser_version.as_str(),
-        GENERATED_PARSER_VERSION | INLINE_PARSER_VERSION
+        PARSER_VERSION | GENERATED_PARSER_VERSION | INLINE_PARSER_VERSION
     )
 }
 
@@ -500,7 +500,9 @@ fn delivery_items(bundle: &InputBundle) -> Result<&[IndependentRequest]> {
         GENERATED_PARSER_VERSION => {
             input::generated_independent_input(request)?.as_ref() == Some(bundle)
         }
-        INLINE_PARSER_VERSION => input::inline_compound_input(request)?.as_ref() == Some(bundle),
+        INLINE_PARSER_VERSION => {
+            input::legacy_inline_compound_input(request)?.as_ref() == Some(bundle)
+        }
         ATTACHED_PARSER_VERSION => {
             input::validate_request_attachments(request)?;
             input::attached_independent_input(request)?.as_ref() == Some(bundle)

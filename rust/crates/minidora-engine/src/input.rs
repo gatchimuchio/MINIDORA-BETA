@@ -1912,16 +1912,7 @@ pub(crate) fn seal_with_source_context(
     previous: Option<&ResultRecord>,
     source_context: Option<SourceContext>,
 ) -> Result<InputBundle> {
-    let sealed = seal_existing_input(request, previous, source_context)?;
-    if !matches!(sealed.meaning.intent, Intent::Unknown { .. }) || !bilingual_text_scope(request) {
-        return Ok(sealed);
-    }
-    let inline = if previous.is_none() && source_context.is_none() {
-        seal_inline_candidate(request)?
-    } else {
-        inline_compound_input(request)?
-    };
-    Ok(inline.unwrap_or(sealed))
+    seal_existing_input(request, previous, source_context)
 }
 
 fn seal_existing_input(
@@ -10036,7 +10027,10 @@ fn unavailable_web_freshness() -> Intent {
 }
 
 pub(crate) fn parse_independent_requests(text: &str) -> Result<Option<Intent>> {
-    crate::composition::parse(text, interpret_single)
+    if let Some(intent) = crate::composition::parse(text, interpret_single)? {
+        return Ok(Some(intent));
+    }
+    crate::composition::parse_inline(text, interpret_single)
 }
 
 /// Seal a generation-only item exactly as an ordinary request would be sealed.
@@ -10119,19 +10113,12 @@ pub(crate) fn generated_independent_input(
     )
 }
 
-pub(crate) fn inline_compound_input(request: &RequestEnvelope) -> Result<Option<InputBundle>> {
-    if !bilingual_text_scope(request)
-        || !matches!(
-            seal_existing_input(request, None, None)?.meaning.intent,
-            Intent::Unknown { .. }
-        )
-    {
+pub(crate) fn legacy_inline_compound_input(
+    request: &RequestEnvelope,
+) -> Result<Option<InputBundle>> {
+    if !bilingual_text_scope(request) {
         return Ok(None);
     }
-    seal_inline_candidate(request)
-}
-
-fn seal_inline_candidate(request: &RequestEnvelope) -> Result<Option<InputBundle>> {
     let english_output = crate::core::supports_english_output_locale(&request.locale);
     let parsed = crate::composition::parse_inline(&request.text, |item| {
         lower_plain_compound_item(request, item, english_output)
@@ -10139,7 +10126,7 @@ fn seal_inline_candidate(request: &RequestEnvelope) -> Result<Option<InputBundle
     seal_plain_compound(request, parsed, crate::composition::INLINE_PARSER_VERSION)
 }
 
-fn supports_local_inline_item(intent: &Intent, english_output: bool) -> bool {
+fn supports_legacy_inline_item(intent: &Intent, english_output: bool) -> bool {
     crate::language::CalculationAction::bind(intent).is_some()
         || crate::math::ProbabilityAction::bind(intent).is_some()
         || matches!(intent, Intent::DescribeStatistics { .. })
@@ -10169,7 +10156,7 @@ fn seal_plain_compound(
         let source_roles = if let Some(leaf) = generated_independent_leaf(request, item)? {
             has_generation = true;
             leaf.meaning.source_roles
-        } else if inline && !supports_local_inline_item(&item.intent, english_output) {
+        } else if inline && !supports_legacy_inline_item(&item.intent, english_output) {
             // Prose must resolve every clause before any clause may execute.
             return Ok(None);
         } else if matches!(item.intent.as_ref(), Intent::DescribeStatistics { .. })
