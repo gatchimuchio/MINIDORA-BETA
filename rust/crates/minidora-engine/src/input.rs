@@ -11234,6 +11234,9 @@ fn interpret_single(text: &str) -> Result<Intent> {
             Intent::Assert { proposition }
         });
     }
+    if let Some(topic) = crate::conversation_input::spontaneous_topic(text) {
+        return Ok(Intent::OpenConversationTopic { topic });
+    }
     Ok(Intent::Unknown { reason: "no unambiguous interpretation in the supported arithmetic, copular relation, context, source or JSON grammar".into() })
 }
 
@@ -11341,17 +11344,23 @@ fn explicit_conversation_intent(text: &str) -> Result<Option<Intent>> {
 
 fn interpret_conversation_reply(text: &str, intent: Intent) -> Result<Intent> {
     let sentence = conversation_sentence(text);
-    if !matches!(intent, Intent::Unknown { .. })
+    let spontaneous_opening = matches!(
+        &intent,
+        Intent::OpenConversationTopic { topic }
+            if crate::conversation_input::spontaneous_topic(text).as_ref() == Some(topic)
+    );
+    if (!matches!(intent, Intent::Unknown { .. }) && !spontaneous_opening)
         || text.chars().any(char::is_control)
         || sentence.starts_with("その話だけど")
     {
         return Ok(intent);
     }
+    let remark = conversation_remark(text, sentence, text.len() - text.trim_start().len())?
+        .or_else(|| crate::conversation_input::spontaneous_topic(text));
     Ok(
-        conversation_remark(text, sentence, text.len() - text.trim_start().len())?
-            .map_or(intent, |remark| Intent::RespondOnConversationTopic {
-                remark,
-            }),
+        remark.map_or(intent, |remark| Intent::RespondOnConversationTopic {
+            remark,
+        }),
     )
 }
 

@@ -345,6 +345,17 @@ fn finite_predicate(report: &str) -> Option<(&str, ConversationEventKind, bool)>
     morphology_predicate(report)
 }
 
+fn japanese_morphology() -> Option<&'static JPreprocess<DefaultTokenizer>> {
+    JAPANESE_MORPHOLOGY
+        .get_or_init(|| {
+            let dictionary = SystemDictionaryConfig::Bundled(JPreprocessDictionaryKind::NaistJdic)
+                .load()
+                .ok()?;
+            Some(JPreprocess::with_dictionaries(dictionary, None))
+        })
+        .as_ref()
+}
+
 /// Use the bundled dictionary to recognize an otherwise unfamiliar inflected
 /// predicate. The finite verb table above only gives well-known predicates a
 /// more specific conversational class; it no longer defines which verbs can
@@ -365,14 +376,7 @@ fn morphology_predicate(report: &str) -> Option<(&str, ConversationEventKind, bo
     {
         return None;
     }
-    let morphology = JAPANESE_MORPHOLOGY
-        .get_or_init(|| {
-            let dictionary = SystemDictionaryConfig::Bundled(JPreprocessDictionaryKind::NaistJdic)
-                .load()
-                .ok()?;
-            Some(JPreprocess::with_dictionaries(dictionary, None))
-        })
-        .as_ref()?;
+    let morphology = japanese_morphology()?;
     let nodes = morphology.text_to_njd(report).ok()?.nodes;
     let mut ranges = Vec::with_capacity(nodes.len());
     let mut cursor = 0;
@@ -388,7 +392,11 @@ fn morphology_predicate(report: &str) -> Option<(&str, ConversationEventKind, bo
         cursor = end;
         ranges.push(Some(start..end));
         let pos = node.get_pos().to_string();
-        if pos.starts_with("動詞") || pos.starts_with("形容詞") {
+        if pos.starts_with("動詞")
+            || pos.starts_with("形容詞")
+            || pos.contains("形状詞")
+            || pos.contains("形容動詞")
+        {
             predicate_index = Some(index);
         }
     }
@@ -407,12 +415,67 @@ fn morphology_predicate(report: &str) -> Option<(&str, ConversationEventKind, bo
     let negative = ["ませんでした", "ません", "なかった", "ない", "ぬ", "ず"]
         .iter()
         .any(|ending| report.ends_with(ending));
-    let kind = if predicate.get_pos().to_string().starts_with("形容詞") {
+    let pos = predicate.get_pos().to_string();
+    let kind = if pos.starts_with("形容詞") || pos.contains("形状詞") || pos.contains("形容動詞")
+    {
         Feeling
     } else {
         Activity
     };
     Some((&report[start..], kind, negative))
+}
+
+/// Preserve an otherwise unclassified, short natural-language fragment as a
+/// conversation topic. This is a structural fallback for open-vocabulary
+/// dialogue; imperative turns, questions, quoted data and multi-clause input
+/// remain on their existing typed paths or stop as unresolved.
+pub(crate) fn spontaneous_topic(text: &str) -> Option<SourceSpan> {
+    if text.chars().any(char::is_control)
+        || text.contains(['\r', '\n', '?', '？', '「', '」', '『', '』', '"', '\''])
+    {
+        return None;
+    }
+    let trimmed = text.trim();
+    let start = text.len() - text.trim_start().len();
+    let body = trimmed.trim_end_matches(['。', '！', '!']).trim_end();
+    if body.is_empty()
+        || body.chars().count() > 80
+        || body.contains(['。', '！', '!'])
+        || !REPORT.is_match(body)
+        || body.contains("://")
+        || body.split_whitespace().count() > 12
+        || body.chars().all(|character| character.is_ascii_digit())
+    {
+        return None;
+    }
+
+    if body.is_ascii() {
+        if !body.chars().any(char::is_alphabetic) {
+            return None;
+        }
+    } else {
+        let morphology = japanese_morphology()?;
+        let nodes = morphology.text_to_njd(body).ok()?.nodes;
+        let mut has_content = false;
+        for node in &nodes {
+            let pos = node.get_pos().to_string();
+            if pos.starts_with("名詞")
+                || pos.starts_with("形容詞")
+                || pos.starts_with("副詞")
+                || pos.starts_with("感動詞")
+            {
+                has_content = true;
+            }
+            if pos.starts_with("動詞") || node.get_cform().to_string().starts_with("命令") {
+                return None;
+            }
+        }
+        if !has_content {
+            return None;
+        }
+    }
+
+    Some(source_span(text, start, body))
 }
 
 fn target_before_predicate(head: &str) -> Option<(usize, &str)> {
