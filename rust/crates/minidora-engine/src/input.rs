@@ -202,6 +202,8 @@ pub(crate) const PREVIOUS_RESULT_LINE_SUMMARY_PARSER_VERSION: &str =
     "declarative-ja-en-v144-previous-result-line-summary";
 const CONTEXTUAL_RESULT_OPERATION_PARSER_VERSION: &str =
     "contextual-ja-en-v1-result-extractive-operation";
+const CONTEXTUAL_PARTIAL_RESULT_OPERATION_PARSER_VERSION: &str =
+    "contextual-ja-en-v2-partial-result-extractive-operation";
 const PREVIOUS_RULE_SOURCE_LABEL: &str = "前の回答で使った規則の出典";
 const LISTED_RULE_SOURCE_LABEL: &str = "一覧の規則の出典";
 const SEARCH_FALLBACK_PARSER_VERSION: &str = "declarative-ja-en-v93-search-fallback";
@@ -2306,7 +2308,7 @@ fn seal_existing_input(
         } else {
             let mut intent = interpret(&request.text)?;
             if matches!(intent, Intent::Unknown { .. })
-                && previous.is_some_and(|result| result.lifecycle == Lifecycle::Commit)
+                && previous.is_some_and(can_apply_contextual_result_operation)
                 && let Some(operation) = contextual_result_operation(&request.text)
             {
                 intent = operation.intent();
@@ -2534,8 +2536,10 @@ fn seal_existing_input(
     if matches!(
         intent,
         Intent::SummarizePreviousResult { .. } | Intent::SummarizePreviousResultLines { .. }
-    ) && previous.is_none_or(|result| result.lifecycle != Lifecycle::Commit)
-    {
+    ) && previous.is_none_or(|result| {
+        result.lifecycle != Lifecycle::Commit
+            && !is_contextual_partial_result_summary(&request.text, &intent, Some(result))
+    }) {
         unresolved
             .push("no actual committed previous result is available for summarization".into());
     }
@@ -2816,6 +2820,11 @@ fn seal_existing_input(
         Intent::InspectPreviousComposedRuleSource => PREVIOUS_COMPOSED_RULE_SOURCE_PARSER_VERSION,
         Intent::ListPreviousRules => PREVIOUS_RULE_LIST_PARSER_VERSION,
         Intent::AskListedRuleSource { .. } => LISTED_RULE_SOURCE_PARSER_VERSION,
+        Intent::SummarizePreviousResult { .. }
+            if is_contextual_partial_result_summary(&request.text, &intent, previous) =>
+        {
+            CONTEXTUAL_PARTIAL_RESULT_OPERATION_PARSER_VERSION
+        }
         Intent::ExplainPrevious | Intent::SummarizePreviousResult { .. }
             if contextual_result_operation(&request.text).is_some() =>
         {
@@ -11526,9 +11535,9 @@ impl ContextualResultOperation {
     }
 }
 
-/// Resolve an object-omitted operation against the committed result already
-/// selected by Core. This is deliberately source-agnostic: the same semantic
-/// operation applies to any eligible result with a sealed render artifact.
+/// Resolve an object-omitted operation against the result already selected by
+/// Core. A suspended source is eligible only when it has a rendered partial
+/// result; Core revalidates the exact plan and render before using it.
 fn contextual_result_operation(text: &str) -> Option<ContextualResultOperation> {
     let statement = terminal_trim(text);
     if statement.is_empty()
@@ -11561,6 +11570,37 @@ fn contextual_result_operation(text: &str) -> Option<ContextualResultOperation> 
         }
         _ => None,
     };
+}
+
+fn can_apply_contextual_result_operation(result: &ResultRecord) -> bool {
+    result.lifecycle == Lifecycle::Commit || has_rendered_partial_result(result)
+}
+
+pub(crate) fn has_rendered_partial_result(result: &ResultRecord) -> bool {
+    if result.lifecycle != Lifecycle::Suspend || result.guarantee == Guarantee::Unknown {
+        return false;
+    }
+    let (Some(plan), Some(render)) = (&result.content_plan, &result.render) else {
+        return false;
+    };
+    plan.text == result.text && crate::core::validate_render(plan, render)
+}
+
+fn is_contextual_partial_result_summary(
+    text: &str,
+    intent: &Intent,
+    previous: Option<&ResultRecord>,
+) -> bool {
+    matches!(intent, Intent::SummarizePreviousResult { .. })
+        && matches!(
+            contextual_result_operation(text),
+            Some(ContextualResultOperation::SelectSalientContent)
+        )
+        && previous.is_some_and(has_rendered_partial_result)
+}
+
+pub(crate) fn is_contextual_partial_result_operation_version(version: &str) -> bool {
+    version == CONTEXTUAL_PARTIAL_RESULT_OPERATION_PARSER_VERSION
 }
 
 fn japanese_contextual_command(compact: &str) -> Option<ContextualResultOperation> {

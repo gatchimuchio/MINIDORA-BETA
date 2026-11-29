@@ -118,6 +118,8 @@ pub(crate) struct PreviousResultSummaryArtifact {
     pub source_content_plan_id: String,
     pub source_render_sha256: String,
     pub source_text_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_lifecycle: Option<Lifecycle>,
     pub summary_unit_sha256: String,
     pub summary: ExtractiveSummaryCandidates,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2019,6 +2021,7 @@ pub(crate) fn summarize_previous_result_with_limits(
         &plan.id,
         &render.actual_sha256,
         &source.text,
+        (source.lifecycle == Lifecycle::Suspend).then_some(Lifecycle::Suspend),
         limits,
         fiction
             .as_ref()
@@ -2041,6 +2044,7 @@ pub(crate) fn summarize_branch_answer(
         source_content_plan_id,
         source_render_sha256,
         source_text,
+        None,
         PreviousResultSummaryLimits::Lines(limit),
         SummaryBoundaries::BranchAnswer { quotes },
     )
@@ -2052,6 +2056,7 @@ fn summarize_result(
     source_content_plan_id: &str,
     source_render_sha256: &str,
     source_text: &str,
+    source_lifecycle: Option<Lifecycle>,
     limits: PreviousResultSummaryLimits,
     boundaries: SummaryBoundaries<'_>,
 ) -> Result<PreviousResultSummaryArtifact> {
@@ -2131,6 +2136,7 @@ fn summarize_result(
         source_content_plan_id: source_content_plan_id.into(),
         source_render_sha256: source_render_sha256.into(),
         source_text_sha256: summary.source_text_sha256.clone(),
+        source_lifecycle,
         summary_unit_sha256: String::new(),
         summary,
         line_limit,
@@ -2147,6 +2153,12 @@ impl PreviousResultSummaryArtifact {
     pub(crate) fn output_unit(&self) -> String {
         if self.line_limit.is_some() {
             return self.summary.text.clone();
+        }
+        if self.source_lifecycle == Some(Lifecycle::Suspend) {
+            return format!(
+                "前回の未完了結果に表示された範囲からの抽出候補（結果ID: {}）。\n{}",
+                self.source_result_id, self.summary.text
+            );
         }
         format!(
             "{PREVIOUS_RESULT_SUMMARY_HEADER}（結果ID: {}）。\n{}",
@@ -2203,7 +2215,15 @@ pub(crate) fn verify_retained_previous_result_summary(
             "exact source result is not retained",
         )
     })?;
-    if source.id != source_result_id || source.lifecycle != Lifecycle::Commit {
+    let contextual_partial_source = crate::input::is_contextual_partial_result_operation_version(
+        &bundle.meaning.parser_version,
+    ) && matches!(
+        bundle.meaning.intent,
+        Intent::SummarizePreviousResult { .. }
+    ) && crate::input::has_rendered_partial_result(source);
+    if source.id != source_result_id
+        || source.lifecycle != Lifecycle::Commit && !contextual_partial_source
+    {
         return Err(failure(
             "RECOVERY_RESULT_SUMMARY_CONTEXT_MISMATCH",
             "summary source is not the same committed prior result",
@@ -2293,6 +2313,7 @@ pub(crate) fn verify_retained_previous_result_summary(
         &source_plan.id,
         &source_render.actual_sha256,
         &source.text,
+        (source.lifecycle == Lifecycle::Suspend).then_some(Lifecycle::Suspend),
         limits,
         fiction
             .as_ref()

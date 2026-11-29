@@ -11645,7 +11645,16 @@ impl Engine {
         let previous_result_summary = if let Some(limits) =
             crate::text_summary::PreviousResultSummaryLimits::from_intent(&bundle.meaning.intent)
         {
-            let Some(prior) = previous.filter(|prior| prior.lifecycle == Lifecycle::Commit) else {
+            let contextual_partial_summary = input::is_contextual_partial_result_operation_version(
+                &bundle.meaning.parser_version,
+            ) && matches!(
+                bundle.meaning.intent,
+                Intent::SummarizePreviousResult { .. }
+            );
+            let Some(prior) = previous.filter(|prior| {
+                prior.lifecycle == Lifecycle::Commit
+                    || contextual_partial_summary && input::has_rendered_partial_result(prior)
+            }) else {
                 return self.stop(
                     &mut state,
                     Lifecycle::Suspend,
