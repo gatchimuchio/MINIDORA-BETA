@@ -1,10 +1,17 @@
 # MINIDORA-BETA — HDS-Driven Execution Engine
 
-**Engine Beta 1 · `minidora-notnn==0.6.0b1` · English-first documentation**
+**Two independent implementations, frozen on their own versions**
+
+| Implementation | Version and entry point |
+|---|---|
+| Rust BETA · frozen 2026-11-29 JST | [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29) · workspace `0.7.0-alpha.11` · [launch and scope](rust/README.md) |
+| Python Beta 1 · original frozen distribution | `minidora-notnn==0.6.0b1` · [install and run](#install-and-run) · [release manifest](RELEASE_MANIFEST.json) |
+
+Rust uses its Cargo workspace in `rust/` and an independent durable store. The Python package uses `src/` and its own runtime and dependencies. Each keeps its own source, interfaces, history and artifacts.
 
 MINIDORA is a general-purpose **execution engine organized around HDS-driven input, core execution, and output**. The engine is not defined by being a large language model (LLM) or a chatbot. Language generation and conversational applications are possible uses of an engine, not the entire scope of this repository.
 
-This is an independently isolated beta of the public implementation from [NOTNN-LLM-MINIDORA](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA), pinned to upstream commit [`9307d7e`](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA/commit/9307d7e2b1799750ecef1957d85128fcbe403d02). **The implementation and public API names remain Japanese by design.** The documentation is provided in English for international reviewers.
+The Python Beta 1 distribution was isolated from the public implementation from [NOTNN-LLM-MINIDORA](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA), pinned to upstream commit [`9307d7e`](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA/commit/9307d7e2b1799750ecef1957d85128fcbe403d02). **The implementation and public API names remain Japanese by design.** The documentation is provided in English for international reviewers.
 
 > **Scope:** "General-purpose engine" describes the architecture and intended reuse; it is **not** an experimentally established claim of AGI, universal language understanding, or performance parity with any LLM. English documentation does **not** establish English-language input quality.
 
@@ -12,9 +19,9 @@ This is an independently isolated beta of the public implementation from [NOTNN-
 
 | If you want to… | Read |
 |---|---|
-| Start the Rust development build or use its Native API | [Windows で Rust 版を起動](#windows-で-rust-版を起動), [Linux build evidence](rust/README.md#linux-v5-実行版と引渡し), and [Native API](rust/README.md#標準api) |
+| Start the frozen Rust build or use its Native API | [Windows で Rust 版を起動](#windows-で-rust-版を起動), [Linux build evidence](rust/README.md#linux-v5-実行版と引渡し), and [Native API](rust/README.md#標準api) |
 | Explore the **R2 logical successor design, rejected R1 audit and remaining source/evidence gates** | [Whole-system redesign register](docs/redesign/README.md) |
-| Follow the **current Japanese-base MINIDORA STANDARD BETA v6.3 plan** | [2026-11-29 requirements, design, implementation schedule, Codex order and work instructions](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md), [root AGENTS](AGENTS.md) and [development history](開発正本履歴.md) |
+| Read the Rust freeze record and earlier construction documents | [Development history](開発正本履歴.md), [v6.3 requirements, design, schedule and orders](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md), and [AGENTS](AGENTS.md) |
 | Understand the engine without reading Japanese | [English onboarding guide](docs/ENGLISH_ONBOARDING.md) |
 | See the public interface and Japanese-to-English API glossary | [API and terminology guide](docs/API_GUIDE.md) |
 | Check what passed, under what conditions | [Beta acceptance evidence](BETA_READINESS.md) |
@@ -42,7 +49,7 @@ Rustup、MSVC向けC++ビルドツール、Windows SDKを用意してくださ�
 
 ## R2 logical design and separate Rust construction
 
-The Rust successor under [rust/](rust/README.md) is governed by the [2026-11-29 MINIDORA STANDARD BETA v6.3 documents](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md). The target is ordinary bilingual chat with natural request understanding, context and useful results through one shared meaning-to-Core path: conversation, questions, explanations, summaries, translation, drafting, comparison, organization, simple reasoning and calculation. It is not a request to reproduce the GPT-4 product or add a route for every phrase. The v6.3 construction is in progress; reading the plan or building one example does not mean the whole target is complete. The frozen Python beta and original source remain unchanged.
+Rust BETA is frozen at the implementation state of [1b843fa](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1b843fa6bb6fabcc63e1f3fa34fd7a66d0a5880f) with a documentation-only freeze commit. The [v6.3 construction plan](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md) is retained as history. Work ended with P20–P60 incomplete, including general bilingual dialogue, consolidation of the remaining input paths, the full user handoff and the Hugging Face Space.
 
 The historical [R2 logical redesign](docs/redesign/01_SYSTEM_SPECIFICATION.md) followed rejection of the earlier R1 architecture review and was later used by the D2/D3-C construction contract. Its 93 obligations, inherited source census and accumulated evidence remain available as **dated design and audit history**, with no retroactive deletion or transfer of old acceptance to the new Rust beta. The frozen Python `0.6.0b1` distribution and its scoped acceptance record remain a distinct, unchanged artifact.
 
@@ -51,13 +58,13 @@ The historical [R2 logical redesign](docs/redesign/01_SYSTEM_SPECIFICATION.md) f
 - [Verification contract](docs/redesign/05_VERIFICATION_AND_EVIDENCE.md) and [historical decision record](docs/redesign/06_LINEAGE_AND_DECISIONS.md): keep observed baseline, old experiments, proposals and current results distinct.
 - [R1 audit correction ledger](docs/redesign/07_R1_AUDIT_CLOSURE.md) and [test-file census](docs/redesign/09_TEST_CENSUS.tsv): 22 named findings with correction/evidence separation and 359 upstream/147 beta test path identities.
 
-**R2 remains a logical design contract**, not by itself a change to the frozen `0.6.0b1` runtime or a claim that every listed ability is implemented or accepted. The Rust alpha is an **independently evidenced, still incomplete implementation**, not the frozen beta distribution or an accepted release. The original NOTNN-LLM-MINIDORA repository is used as read-only source evidence and is not changed by this work.
+**R2 remains a logical design contract**, not by itself a change to the frozen `0.6.0b1` runtime or a claim that every listed ability is implemented or accepted. The Rust snapshot preserves its own limited implementation evidence and has a separate version and Git tag. The original NOTNN-LLM-MINIDORA repository is used as read-only source evidence and is not changed by this work.
 
 ### Broader source capability inventory
 
 The inherited public source contains named implementations/interfaces for language processing, calculation, relations, structured documents, browser/reference acquisition, scientific capabilities, code, writing, conversation, memory, goal execution, trace and replay. **Source presence is not the same as verified availability through a general user request.** The redesign register accounts for those areas and for external speech, image, video, translation, software and tool adapters without attributing provider performance to the beta engine.
 
-## Three machines, three responsibilities
+## Python Beta 1
 
 | Machine | Public Python entry point | Owns | Does not own |
 |---|---|---|---|
@@ -67,7 +74,7 @@ The inherited public source contains named implementations/interfaces for langua
 
 The public beta facade, **`minidora.engine_beta.ミニドラβ実行機`**, connects these existing machines in order. It does not replace them or duplicate their decision cycles. This facade accepts **general text input**; specialized selection/relation APIs continue to exist separately.
 
-## Install and run
+### Install and run
 
 Requires Python **3.11+**. The scoped acceptance evidence was gathered on **Linux/Python 3.12**.
 
@@ -124,7 +131,7 @@ print(result.表現.本文)
 
 The logical input key is `(案件ID, 入力ID, 入力版)` — case ID, input ID, input version. A beta facade instance rejects a second execution with the same key; retrieve a completed result through `結果を参照`, or explicitly increment `入力版` for a new attempt. This guarantee is **in-memory within one instance**; it does not survive process restarts. `実行()` does **not** send output to an external system.
 
-## Preservation and verification
+### Preservation and verification
 
 - **414/414 upstream public source paths preserved.** At historical beta extraction: 413 byte-identical, one modified engine source, plus two beta entry points. In the **current GitHub English-documentation tree**, `src/README.md` also differs from the upstream blob: **412 byte-identical + one modified engine file + one translated documentation file + two beta entry points**. These are distinct snapshot comparisons, not contradictory engine-change counts.
 - **313 selected regression tests passed** (Linux/Python 3.12, 2026-11-03). This is not a claim that all upstream tests passed; 147 test files were included in the beta bundle.
@@ -133,7 +140,7 @@ The logical input key is `(案件ID, 入力ID, 入力版)` — case ID, input ID
 
 Read [SOURCE_LOCK.md](SOURCE_LOCK.md), [BETA_READINESS.md](BETA_READINESS.md), [RELEASE_MANIFEST.json](RELEASE_MANIFEST.json), and [DOCS_REVISION.md](DOCS_REVISION.md) before making byte-for-byte claims.
 
-## What this beta does not establish
+### What Python Beta 1 does not establish
 
 - Universal general reasoning, arbitrary-language performance, AGI, or LLM-equivalent output quality.
 - A full run of the upstream public test suite or fresh GPQA/other benchmark scores.

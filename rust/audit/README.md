@@ -2,7 +2,7 @@
 
 This directory records the identity and availability of the public predecessor population. It does **not** certify semantic inheritance or Rust acceptance. AST declarations, file presence and matching hashes are metadata evidence only.
 
-The current Japanese-base Rust construction documents are [MINIDORA STANDARD BETA BUILD-v5](construction/MB-BUILD-20261124-V5-STANDARD/README.md) and [the version register](construction/README.md), with [root AGENTS](../../AGENTS.md). This directory remains a historical source/identity/requirement and observed-evidence inventory, not a claim that the current v5 engine is complete. The previous `50f6514` v4 limited CLI/API/binary record cannot substitute for local Japanese multi-turn chat, Core-initiated permitted web retrieval, specialist Port connections and clone startup. Historical D2/D3-C QC/QA obligations are not active v5 BUILD completion conditions; keep prior data unchanged.
+The Rust BETA is [frozen](../README.md). The [v6.3 documents](construction/MB-BUILD-20261129-V6-3-STANDARD/README.md), the [version register](construction/README.md) and the following evidence remain historical records. The freeze and stopped stages are recorded in [the development history](../../開発正本履歴.md#2026-11-29-rust版betaの凍結固定).
 
 The baseline is `gatchimuchio/MINIDORA-BETA` at `1c546e77007afa0a9eeb3a44f07da99d84c383eb`. The upstream extraction reference is `gatchimuchio/NOTNN-LLM-MINIDORA` at `9307d7e2b1799750ecef1957d85128fcbe403d02`. The original checkout, release manifest and historical checksums are unchanged.
 

@@ -1,10 +1,22 @@
-# MINIDORA Rust successor
+# MINIDORA Rust BETA (frozen)
 
-`0.7.0-alpha.11` is an independently versioned Rust development implementation of the public input → Core → output execution route. It contains bounded mathematical, declared-relation, Core-evaluated condition definitions, temporal-scope, Japanese meaning-comparison, durable-state, source-reading and exact-file-output mechanisms. It is **not an accepted implementation of all 93 capability obligations**. The [implementation status](audit/IMPLEMENTATION_STATUS.md) and [full obligations](audit/implementation-obligations.md) keep missing evidence and functionality visible; they do not reduce the requested scope.
+**Frozen on 2026-11-29 JST.** Git tag [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29). The runtime retains workspace version `0.7.0-alpha.11`. The implementation baseline is `1b843fa6bb6fabcc63e1f3fa34fd7a66d0a5880f`. See the [freeze record](../開発正本履歴.md#2026-11-29-rust版betaの凍結固定).
 
-The frozen Python `minidora-notnn==0.6.0b1`, its public Japanese identifiers, release records and original distribution hashes remain unchanged. This workspace lives entirely under `rust/`. Its records use the separate schema `minidora-rust/0.7.0-alpha.11`; they are not a silent migration of the beta's saved data or duplicate-input guarantees. Alpha 11 is incompatible with alpha 7 through alpha 10 Rust store metadata: ordinary opens return `SCHEMA_MISMATCH` and leave legacy files unchanged. The explicit `migrate` command verifies and upgrades alpha 7, alpha 8, alpha 9 or alpha 10 metadata while preserving old immutable records. Alpha 11 adds versioned Core condition semantics; legacy `condition_refs` remain present, and references without definitions evaluate to `UNKNOWN`.
+## Launch the frozen Rust snapshot
 
-**Current BUILD authority (2026-11-24):** [MINIDORA STANDARD BETA BUILD-v5 requirements, design, implementation schedule and work order](audit/construction/MB-BUILD-20261124-V5-STANDARD/README.md) together with [root AGENTS.md](../AGENTS.md). The BUILD integrates local Japanese conversation, durable state, specialist operations and permissioned Web retrieval under the same non-neural Rust Core. The `50f6514` record below describes the earlier scoped BUILD-v4 observation.
+Use Rustup and the pinned Rust/Cargo `1.99.1` from `rust/rust-toolchain.toml`. The launchers use `rust/Cargo.lock`. First launch may download the toolchain and dependencies. Windows requires the MSVC C++ build tools and Windows SDK. Linux requires the native build dependencies described below.
+
+```powershell
+.\start-minidora.cmd
+```
+
+On Linux, run `./start-minidora.sh` from the source root. The default local state directory is `rust/.data/standard-beta`. Enter `19*7` for a calculation, `/status` for session information, or `/exit` to quit. Use the same `--db`, `--actor` and `--case` to reopen a conversation. Local chat uses no external AI key. Web reading depends on explicit host permission.
+
+The [Native API](#標準api), local CLI, session storage, bounded arithmetic and relation queries, and supported document and source operations are present. They work within the input and permission bounds documented below. P10 recorded Japanese and English single and compound arithmetic. The English request `Translate "Good morning." into Japanese` returned `SUSPEND / CAPABILITY_UNAVAILABLE`. Full bilingual dialogue, the remaining path consolidation and the Space handoff were unfinished when v6.3 P20–P60 stopped.
+
+The frozen Python `minidora-notnn==0.6.0b1` retains its own source, distribution and public API. Rust uses the separate state schema `minidora-rust/0.7.0-alpha.11`. Older Rust alpha 7–10 stores return `SCHEMA_MISMATCH` on ordinary open and can be handled with the explicit Rust `migrate` command described below.
+
+The following sections retain dated prior builds, examples, and their evidence. See the [v6.3 history](audit/construction/README.md) and [implementation status records](audit/IMPLEMENTATION_STATUS.md).
 
 ## Linux v5 実行版と引渡し
 
