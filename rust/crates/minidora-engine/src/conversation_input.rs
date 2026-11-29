@@ -1,16 +1,21 @@
 //! Finite conversation event reports. Spans always point into the submitted turn.
 
+use jpreprocess::{
+    DefaultTokenizer, JPreprocess, SystemDictionaryConfig, kind::JPreprocessDictionaryKind,
+};
 use minidora_domain::{
     ConversationEvent, ConversationEventKind, ConversationQuestion, ConversationQuestionKind,
     Intent, Proposition, SourceSpan,
 };
 use regex::Regex;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use ConversationEventKind::{Activity, Difficulty, Discovery, Feeling, Movement, Observation};
 
 const SALUTATIONS: &[&str] = &["おはようございます", "こんにちは", "こんばんは", "おはよう"];
 const POLITE_PAST_ENDINGS: &[&str] = &["ませんでした", "ました"];
+
+static JAPANESE_MORPHOLOGY: OnceLock<Option<JPreprocess<DefaultTokenizer>>> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 enum Inflection {
@@ -337,7 +342,77 @@ fn finite_predicate(report: &str) -> Option<(&str, ConversationEventKind, bool)>
             return Some((&report[start..], Activity, *suffix == "ませんでした"));
         }
     }
-    None
+    morphology_predicate(report)
+}
+
+/// Use the bundled dictionary to recognize an otherwise unfamiliar inflected
+/// predicate. The finite verb table above only gives well-known predicates a
+/// more specific conversational class; it no longer defines which verbs can
+/// enter the shared conversation path.
+fn morphology_predicate(report: &str) -> Option<(&str, ConversationEventKind, bool)> {
+    if [
+        "て",
+        "で",
+        "なら",
+        "ならば",
+        "れば",
+        "たら",
+        "ください",
+        "下さい",
+    ]
+    .iter()
+    .any(|ending| report.ends_with(ending))
+    {
+        return None;
+    }
+    let morphology = JAPANESE_MORPHOLOGY
+        .get_or_init(|| {
+            let dictionary = SystemDictionaryConfig::Bundled(JPreprocessDictionaryKind::NaistJdic)
+                .load()
+                .ok()?;
+            Some(JPreprocess::with_dictionaries(dictionary, None))
+        })
+        .as_ref()?;
+    let nodes = morphology.text_to_njd(report).ok()?.nodes;
+    let mut ranges = Vec::with_capacity(nodes.len());
+    let mut cursor = 0;
+    let mut predicate_index = None;
+    for (index, node) in nodes.iter().enumerate() {
+        let surface = node.get_string();
+        if surface.is_empty() {
+            ranges.push(None);
+            continue;
+        }
+        let start = cursor + report.get(cursor..)?.find(surface)?;
+        let end = start + surface.len();
+        cursor = end;
+        ranges.push(Some(start..end));
+        let pos = node.get_pos().to_string();
+        if pos.starts_with("動詞") || pos.starts_with("形容詞") {
+            predicate_index = Some(index);
+        }
+    }
+    let index = predicate_index?;
+    let predicate = &nodes[index];
+    if predicate.get_cform().to_string().starts_with("命令") {
+        return None;
+    }
+    if nodes[index + 1..].iter().any(|node| {
+        let pos = node.get_pos().to_string();
+        !(pos.starts_with("助動詞") || pos.starts_with("助詞") || pos.starts_with("記号"))
+    }) {
+        return None;
+    }
+    let start = ranges.get(index)?.as_ref()?.start;
+    let negative = ["ませんでした", "ません", "なかった", "ない", "ぬ", "ず"]
+        .iter()
+        .any(|ending| report.ends_with(ending));
+    let kind = if predicate.get_pos().to_string().starts_with("形容詞") {
+        Feeling
+    } else {
+        Activity
+    };
+    Some((&report[start..], kind, negative))
 }
 
 fn target_before_predicate(head: &str) -> Option<(usize, &str)> {
@@ -714,14 +789,31 @@ fn english_predicate(clause: &str) -> Option<(usize, ConversationEventKind, bool
         || never.unwrap_or(clause).trim_start(),
         |boundary| &clause[boundary.end()..],
     );
-    let (form, kind) = ENGLISH_PREDICATES
+    let known = ENGLISH_PREDICATES
         .iter()
         .flat_map(|(kind, forms)| forms.iter().map(move |(base, past)| (kind, base, past)))
         .filter_map(|(kind, base, past)| {
             let form = if auxiliary.is_some() { base } else { past };
             english_word_prefix(verb, form).map(|_| (*form, *kind))
         })
-        .max_by_key(|(form, _)| form.len())?;
+        .max_by_key(|(form, _)| form.len());
+    let (form, kind) = if let Some((form, kind)) = known {
+        (form, kind)
+    } else {
+        let first = verb.split_ascii_whitespace().next()?;
+        let token_end = first.len();
+        let rest = verb.get(token_end..)?.trim_start();
+        let inflected = first.to_ascii_lowercase();
+        let morphology_marked = inflected.ends_with("ed") || inflected.ends_with("ing");
+        let supported_auxiliary = auxiliary.is_some() || never.is_some();
+        if !morphology_marked
+            && !supported_auxiliary
+            && (rest.is_empty() || inflected.ends_with("ly") || english_target(rest).is_none())
+        {
+            return None;
+        }
+        (first, Activity)
+    };
     Some((
         clause.len() - verb.len() + form.len(),
         kind,
