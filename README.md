@@ -4,14 +4,14 @@
 
 | Implementation | Version and entry point |
 |---|---|
-| Rust BETA · frozen 2026-11-29 JST | [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29) · workspace `0.7.0-alpha.11` · [launch and scope](rust/README.md) |
+| Rust BETA · frozen 2026-11-29 JST | [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29) · workspace `0.7.0-alpha.11` · [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) |
 | Python Beta 1 · original frozen distribution | `minidora-notnn==0.6.0b1` · [install and run](#install-and-run) · [release manifest](RELEASE_MANIFEST.json) |
 
 Rust uses its Cargo workspace in `rust/` and an independent durable store. The Python package uses `src/` and its own runtime and dependencies. Each keeps its own source, interfaces, history and artifacts.
 
 MINIDORA is a general-purpose **execution engine organized around HDS-driven input, core execution, and output**. The engine is not defined by being a large language model (LLM) or a chatbot. Language generation and conversational applications are possible uses of an engine, not the entire scope of this repository.
 
-The Python Beta 1 distribution was isolated from the public implementation from [NOTNN-LLM-MINIDORA](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA), pinned to upstream commit [`9307d7e`](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA/commit/9307d7e2b1799750ecef1957d85128fcbe403d02). **The implementation and public API names remain Japanese by design.** The documentation is provided in English for international reviewers.
+The Python Beta 1 distribution was derived from the public implementation of [NOTNN-LLM-MINIDORA](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA), pinned to upstream commit [`9307d7e`](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA/commit/9307d7e2b1799750ecef1957d85128fcbe403d02). **The implementation and public API names remain Japanese by design.** The documentation is provided in English for international reviewers.
 
 > **Scope:** "General-purpose engine" describes the architecture and intended reuse; it is **not** an experimentally established claim of AGI, universal language understanding, or performance parity with any LLM. English documentation does **not** establish English-language input quality.
 
@@ -19,12 +19,13 @@ The Python Beta 1 distribution was isolated from the public implementation from 
 
 | If you want to… | Read |
 |---|---|
-| Start the frozen Rust build or use its Native API | [Windows で Rust 版を起動](#windows-で-rust-版を起動), [Linux build evidence](rust/README.md#linux-v5-実行版と引渡し), and [Native API](rust/README.md#標準api) |
+| Start the frozen Rust build | [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) · [日本語の Windows 手順](#windows-で-rust-版を起動) · [Native API](rust/README.md#標準api) |
+| Install the original Python Beta 1 | [Python installation and examples](#install-and-run) |
 | Explore the **R2 logical successor design, rejected R1 audit and remaining source/evidence gates** | [Whole-system redesign register](docs/redesign/README.md) |
 | Read the Rust freeze record and earlier construction documents | [Development history](開発正本履歴.md), [v6.3 requirements, design, schedule and orders](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md), and [AGENTS](AGENTS.md) |
 | Understand the engine without reading Japanese | [English onboarding guide](docs/ENGLISH_ONBOARDING.md) |
 | See the public interface and Japanese-to-English API glossary | [API and terminology guide](docs/API_GUIDE.md) |
-| Check what passed, under what conditions | [Beta acceptance evidence](BETA_READINESS.md) |
+| Find the Python Beta 1 acceptance evidence | [Dated Python Beta 1 results](BETA_READINESS.md) |
 | Understand the immutable beta distribution vs. later documentation | [Repository lock](REPOSITORY_LOCK.md) and [Documentation revision](DOCS_REVISION.md) |
 | Contribute without altering the baseline | [Contributing](CONTRIBUTING.md) and [Agent instructions](AGENTS.md) |
 | Review publication and licensing restrictions | [Publication boundary](PUBLICATION_BOUNDARY.md), [LICENSE](LICENSE), [NOTICE](NOTICE) |
@@ -33,7 +34,7 @@ The Python Beta 1 distribution was isolated from the public implementation from 
 
 Rustup、MSVC向けC++ビルドツール、Windows SDKを用意してください。このソースの `rust/rust-toolchain.toml` はRust 1.99.1を指定し、`rust/Cargo.lock` は依存を固定しています。初回はツールチェーンと依存の取得やビルドに時間がかかります。
 
-手元のソースのルートをPowerShellで開き、次を実行します。ローカル会話に外部AIのAPIキーは不要です。
+[固定タグ](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29)のソースを取得し、そのルートをPowerShellで開きます。次のコマンドで起動できます。ローカル会話に外部AIのAPIキーは不要です。
 
 ```powershell
 .\start-minidora.cmd

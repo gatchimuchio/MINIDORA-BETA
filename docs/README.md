@@ -4,12 +4,12 @@ This directory is the English public navigation layer. Runtime implementation an
 
 | Topic | Start here | Claim boundary |
 |---|---|---|
-| Installing and examining frozen beta1 | [English onboarding](ENGLISH_ONBOARDING.md) | Controlled sample and selected regressions only |
+| Installing and examining the original Python Beta 1 | [English onboarding](ENGLISH_ONBOARDING.md) | Controlled sample and selected regressions only |
 | Japanese public API names and external use | [API and terminology](API_GUIDE.md) | Explanatory mapping, not translated runtime symbols |
-| Entire future redesign from first principles | [Whole-system redesign](redesign/README.md) | Design candidate, not implemented release |
+| Earlier whole-system redesign | [Historical design register](redesign/README.md) | Design record |
 | Every capability and missing acceptance route | [Capability register](redesign/02_CAPABILITY_REGISTER.md) | Status labels do not imply general E2E success |
-| Decided successor architecture | [Single normative system specification](redesign/01_SYSTEM_SPECIFICATION.md) | Sole R2 logical contract; does not itself authorize implementation or establish acceptance |
-| Frozen Rust BETA and earlier construction plans | [Rust launch and scope](../rust/README.md), [construction history](../rust/audit/construction/README.md) and [dated observations](../rust/audit/IMPLEMENTATION_STATUS.md) | Frozen source snapshot. The v6.3 implementation plan ended unfinished. |
+| Historical R2 specification | [System specification](redesign/01_SYSTEM_SPECIFICATION.md) | R2 logical contract retained as a design record |
+| Frozen Rust BETA and earlier construction plans | [Rust Windows and Linux quickstart](../rust/README.md#launch-the-frozen-rust-snapshot), [construction history](../rust/audit/construction/README.md) and [historical implementation observations](../rust/audit/IMPLEMENTATION_STATUS.md) | Frozen source snapshot. The v6.3 implementation plan ended unfinished. |
 | Independent evidence and dated history | [Verification contract](redesign/05_VERIFICATION_AND_EVIDENCE.md), [lineage](redesign/06_LINEAGE_AND_DECISIONS.md) | Historical results not promoted to beta/future scores |
 | Release preservation, publication and contribution | [Source lock](../SOURCE_LOCK.md), [acceptance](../BETA_READINESS.md), [docs revision](../DOCS_REVISION.md), [publication boundary](../PUBLICATION_BOUNDARY.md), [contributing](../CONTRIBUTING.md) | Original frozen artifacts unaffected by documentation |
 
