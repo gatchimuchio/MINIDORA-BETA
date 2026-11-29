@@ -10043,7 +10043,22 @@ impl Engine {
                     .or_else(|| s.prior_results.get(requested))
             })
         } else {
-            latest.as_ref().and_then(|s| s.result.as_ref())
+            latest.as_ref().and_then(|case| {
+                case.result
+                    .as_ref()
+                    .filter(|result| result.lifecycle == Lifecycle::Commit)
+                    .or_else(|| {
+                        // A suspended or failed follow-up can retain the exact
+                        // committed result it meant to operate on. Continue
+                        // from that binding instead of treating the suspended
+                        // result as the conversation's new target.
+                        let referenced =
+                            case.bundle.as_ref()?.meaning.context_result_ref.as_ref()?;
+                        case.prior_results
+                            .get(referenced)
+                            .filter(|result| result.lifecycle == Lifecycle::Commit)
+                    })
+            })
         };
         if let Some(source) = previous
             && !self
