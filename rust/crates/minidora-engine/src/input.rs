@@ -2308,8 +2308,9 @@ fn seal_existing_input(
         } else {
             let mut intent = interpret(&request.text)?;
             if matches!(intent, Intent::Unknown { .. })
-                && previous.is_some_and(can_apply_contextual_result_operation)
                 && let Some(operation) = contextual_result_operation(&request.text)
+                && previous
+                    .is_some_and(|result| can_apply_contextual_result_operation(result, operation))
             {
                 intent = operation.intent();
             }
@@ -11572,8 +11573,13 @@ fn contextual_result_operation(text: &str) -> Option<ContextualResultOperation> 
     };
 }
 
-fn can_apply_contextual_result_operation(result: &ResultRecord) -> bool {
-    result.lifecycle == Lifecycle::Commit || has_rendered_partial_result(result)
+fn can_apply_contextual_result_operation(
+    result: &ResultRecord,
+    operation: ContextualResultOperation,
+) -> bool {
+    result.lifecycle == Lifecycle::Commit
+        || matches!(operation, ContextualResultOperation::SelectSalientContent)
+            && has_rendered_partial_result(result)
 }
 
 pub(crate) fn has_rendered_partial_result(result: &ResultRecord) -> bool {
