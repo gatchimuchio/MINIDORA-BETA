@@ -14,7 +14,7 @@ This is an independently isolated beta of the public implementation from [NOTNN-
 |---|---|
 | Start the Rust development build or use its Native API | [Windows で Rust 版を起動](#windows-で-rust-版を起動), [Linux build evidence](rust/README.md#linux-v5-実行版と引渡し), and [Native API](rust/README.md#標準api) |
 | Explore the **R2 logical successor design, rejected R1 audit and remaining source/evidence gates** | [Whole-system redesign register](docs/redesign/README.md) |
-| Follow the **current Japanese-base MINIDORA STANDARD BETA BUILD plan** | [2026-11-24 BUILD-v5 requirements, design, implementation schedule and Codex order](rust/audit/construction/MB-BUILD-20261124-V5-STANDARD/README.md), [root AGENTS](AGENTS.md) and [dated implementation history](rust/audit/IMPLEMENTATION_STATUS.md) |
+| Follow the **current Japanese-base MINIDORA STANDARD BETA v6.3 plan** | [2026-11-29 requirements, design, implementation schedule, Codex order and work instructions](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md), [root AGENTS](AGENTS.md) and [development history](開発正本履歴.md) |
 | Understand the engine without reading Japanese | [English onboarding guide](docs/ENGLISH_ONBOARDING.md) |
 | See the public interface and Japanese-to-English API glossary | [API and terminology guide](docs/API_GUIDE.md) |
 | Check what passed, under what conditions | [Beta acceptance evidence](BETA_READINESS.md) |
@@ -42,7 +42,7 @@ Rustup、MSVC向けC++ビルドツール、Windows SDKを用意してくださ�
 
 ## R2 logical design and separate Rust construction
 
-The Rust successor under [`rust/`](rust/README.md) is now governed by the [2026-11-24 MINIDORA STANDARD BETA BUILD-v5 documents](rust/audit/construction/MB-BUILD-20261124-V5-STANDARD/README.md). The goal is an **independent locally runnable non-neural AI**, started simply after cloning, with multi-turn Japanese chat, Core-governed generation/memory/adaptation, explicitly authorized autonomous web discovery and real source-body retrieval, inherited math/document/code functions callable through the ordinary route, and a versioned reusable native/CLI API. Prior BUILD-v4 limited CLI/API/file-action observations and the `50f6514` source/README freeze **do not establish this v5 completion**. Compilation and actual end-to-end usage of the required built features belong to BUILD. Independent QC/QA, benchmarking/GPQA and distribution are outside the current request.
+The Rust successor under [rust/](rust/README.md) is governed by the [2026-11-29 MINIDORA STANDARD BETA v6.3 documents](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md). The target is ordinary bilingual chat with natural request understanding, context and useful results through one shared meaning-to-Core path: conversation, questions, explanations, summaries, translation, drafting, comparison, organization, simple reasoning and calculation. It is not a request to reproduce the GPT-4 product or add a route for every phrase. The v6.3 construction is in progress; reading the plan or building one example does not mean the whole target is complete. The frozen Python beta and original source remain unchanged.
 
 The historical [R2 logical redesign](docs/redesign/01_SYSTEM_SPECIFICATION.md) followed rejection of the earlier R1 architecture review and was later used by the D2/D3-C construction contract. Its 93 obligations, inherited source census and accumulated evidence remain available as **dated design and audit history**, with no retroactive deletion or transfer of old acceptance to the new Rust beta. The frozen Python `0.6.0b1` distribution and its scoped acceptance record remain a distinct, unchanged artifact.
 
@@ -51,7 +51,7 @@ The historical [R2 logical redesign](docs/redesign/01_SYSTEM_SPECIFICATION.md) f
 - [Verification contract](docs/redesign/05_VERIFICATION_AND_EVIDENCE.md) and [historical decision record](docs/redesign/06_LINEAGE_AND_DECISIONS.md): keep observed baseline, old experiments, proposals and current results distinct.
 - [R1 audit correction ledger](docs/redesign/07_R1_AUDIT_CLOSURE.md) and [test-file census](docs/redesign/09_TEST_CENSUS.tsv): 22 named findings with correction/evidence separation and 359 upstream/147 beta test path identities.
 
-**R2 remains a logical design contract**, not by itself a change to the frozen `0.6.0b1` runtime or a claim that every listed ability is implemented or accepted. The Rust alpha is an **independently evidenced, still incomplete implementation**, not the frozen beta distribution or an accepted release. The upstream repository is used for read-only evidence and is not changed by this work.
+**R2 remains a logical design contract**, not by itself a change to the frozen `0.6.0b1` runtime or a claim that every listed ability is implemented or accepted. The Rust alpha is an **independently evidenced, still incomplete implementation**, not the frozen beta distribution or an accepted release. The original NOTNN-LLM-MINIDORA repository is used as read-only source evidence and is not changed by this work.
 
 ### Broader source capability inventory
 
