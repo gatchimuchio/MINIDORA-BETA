@@ -277,11 +277,12 @@ static bool write_proposition(MdWriter *w, const MdJson *j, int block, bool engl
 
 enum { MAX_BLOCK_DEPTH = 12, TEXT_CAP = MD_WIRE_CAP * 2 };
 
-static bool write_equation(MdWriter *w, const MdJson *j, int block) {
+static bool write_equation(MdWriter *w, const MdJson *j, int block, bool english) {
     const char *op = string_field(j,block,"演算");
     if (!op) return false;
+    bool whole = !strcmp(op,"全体量");
     const char *sign = !strcmp(op,"加算") ? " + " : !strcmp(op,"減算") ? " − " :
-                       !strcmp(op,"乗算") ? " × " : NULL;
+                       !strcmp(op,"乗算") ? " × " : whole ? (english ? " (including " : "（うち ") : NULL;
     int args = md_json_get(j,block,"被演算子");
     if (!sign || !node_is(j,args,MD_JSON_ARRAY)) return false;
     size_t count = 0, limit = !strcmp(op,"加算") ? MD_QUANTITY_TERM_LIMIT : 2u;
@@ -292,8 +293,9 @@ static bool write_equation(MdWriter *w, const MdJson *j, int block) {
         ++count;
     }
     if (count < 2u) return false;
-    md_write(w," = ");
-    return render_value(w,j,md_json_get(j,block,"結果"));
+    if (whole) md_write(w,english ? ")" : "）");
+    else md_write(w," = ");
+    return whole ? w->ok : render_value(w,j,md_json_get(j,block,"結果"));
 }
 
 static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int value,
@@ -401,7 +403,7 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         return value_type && !strcmp(value_type,"数量") ? render_quantity(w,j,block,value,english) :
                                                          render_value(w,j,value);
     }
-    if (!strcmp(type,"式")) return write_equation(w,j,block);
+    if (!strcmp(type,"式")) return write_equation(w,j,block,english);
     if (!strcmp(type,"条件")) return write_condition(w,j,block,english);
     if (!strcmp(type,"命題")) return write_proposition(w,j,block,english);
     if (!strcmp(type,"出典")) return write_source(w,j,block,english);
@@ -890,6 +892,9 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"CONDITIONS_OR_CONSTRAINTS_NOT_BOUND"))
         return md_copy(english ? "The required conditions or constraints are unresolved." :
                                  "条件または制約が未解決のため、結果を確定できません。");
+    if (!strcmp(reason,"QUANTITY_RELATION_CONFLICT"))
+        return md_copy(english ? "The specified part is larger than the stated whole." :
+                                 "示された部分の数量が全体の数量を超えています。");
     if (!strcmp(reason,"EXACT_INTEGER_RANGE_EXCEEDED"))
         return md_copy(english ? "The result exceeds the supported exact integer range." :
                                  "正確に扱える整数範囲を超えました。");

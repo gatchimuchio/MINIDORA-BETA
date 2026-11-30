@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY } Operation;
+typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
 
 typedef struct {
     int atom;
@@ -207,6 +207,11 @@ static bool checked_calculation(Operation op, int64_t a, int64_t b, int64_t *out
 
 static bool fold_calculation(Operation op, const int64_t *args, size_t arity, int64_t *out) {
     if (arity < 2u || (arity > 2u && op != OP_ADD)) return false;
+    if (op == OP_WHOLE) {
+        if (args[1] < 0 || args[0] < args[1]) return false;
+        *out = args[0];
+        return true;
+    }
     int64_t value = args[0];
     for (size_t i = 1; i < arity; ++i)
         if (!checked_calculation(op,value,args[i],&value)) return false;
@@ -249,9 +254,10 @@ typedef struct {
     bool language_partial, language_unresolved;
     const char *content_id, *locale, *language_data, *draft_basis;
     size_t observation_begin, observation_end;
-    const char *quantity_unit, *counted_subject;
+    const char *quantity_unit, *counted_subject, *quantity_operation;
     size_t counted_subject_length;
-    int quantity_ranges, counted_range;
+    int quantity_ranges, counted_range, quantity_relation;
+    bool quantity_conflict;
     char quantity_premises[4096], quantity_label[257], quantity_owner[MD_ID_LIMIT+1];
     const MdGrounding *explanation;
     char explanation_concept[MD_ID_LIMIT+1];
@@ -331,6 +337,14 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,",\"表示制約\":{\"言語\":");
         md_quote_n(w,d->locale,strlen(d->locale));
         md_write(w,"}");
+    }
+    if (d->quantity_operation) {
+        md_write(w,",\"数量演算\":");
+        md_quote_n(w,d->quantity_operation,strlen(d->quantity_operation));
+        if (d->quantity_relation >= 0) {
+            md_write(w,",\"数量関係\":");
+            md_write_json(w,request,d->quantity_relation);
+        }
     }
     if (d->quantity_unit) {
         if (d->quantity_premises[0]) {
@@ -573,7 +587,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -784,14 +798,17 @@ static bool valid_quantity_arity(const RequestContext *ctx, size_t arity) {
     return arity == 2u || (ctx->dialogue_r21 && arity > 2u && arity <= MD_SURFACE_QUANTITY_LIMIT);
 }
 
-static bool additive_quantity(const RequestContext *ctx, const MdJson *j, int constraint,
-                              Operation operation, int operands, const int64_t *args, size_t arity,
-                              DecisionDetails *d) {
-    if (!ctx->dialogue_r15 || operation != OP_ADD || !valid_quantity_arity(ctx,arity)) return false;
+static bool bind_quantity(const RequestContext *ctx, const MdJson *j, int constraint,
+                          Operation operation, int operands, const int64_t *args, size_t arity,
+                          DecisionDetails *d) {
+    bool derived = ctx->dialogue_r30 && (operation == OP_SUBTRACT || operation == OP_WHOLE);
+    if (!ctx->dialogue_r15 || (operation != OP_ADD && !derived) || !valid_quantity_arity(ctx,arity)) return false;
     int units = field(j,constraint,"数量単位"), ranges = field(j,constraint,"数量根拠");
     int subject = field(j,constraint,"計数対象");
-    int groups = field(j,constraint,"数量群");
-    if (!object_size(j,constraint,2u+(subject >= 0 ? 1u : 0u)+(groups >= 0 ? 1u : 0u)) ||
+    int groups = field(j,constraint,"数量群"), relation = field(j,constraint,"数量関係");
+    if ((derived && arity != 2u) || (relation >= 0 && (!derived || subject < 0)) ||
+        (operation == OP_WHOLE && relation < 0)) return false;
+    if (!object_size(j,constraint,2u+(subject >= 0 ? 1u : 0u)+(groups >= 0 ? 1u : 0u)+(relation >= 0 ? 1u : 0u)) ||
         !kind(j,units,MD_JSON_ARRAY) || !kind(j,ranges,MD_JSON_ARRAY) ||
         children(j,units) != arity || children(j,ranges) != arity ||
         (arity > 2u && (subject < 0 || groups < 0)) ||
@@ -805,7 +822,8 @@ static bool additive_quantity(const RequestContext *ctx, const MdJson *j, int co
     int group = groups >= 0 ? j->nodes[groups].child : -1;
     size_t begins[MD_SURFACE_QUANTITY_LIMIT], ends[MD_SURFACE_QUANTITY_LIMIT];
     for (size_t i = 0; i < arity; ++i) {
-        if (args[i] < 0 || !str_is(j,unit,unit_id) || !str_is(j,field(j,arg,"種別"),"整数") ||
+        if (((!derived || relation >= 0) && args[i] < 0) ||
+            !str_is(j,unit,unit_id) || !str_is(j,field(j,arg,"種別"),"整数") ||
             !span_value(j,range,ctx->source,ctx->source_len,&begins[i],&ends[i]) ||
             begins[i] < ctx->begin || ends[i] > ctx->end) return false;
         for (size_t previous = 0; previous < i; ++previous)
@@ -827,6 +845,19 @@ static bool additive_quantity(const RequestContext *ctx, const MdJson *j, int co
         d->counted_subject = ctx->source+begin;
         d->counted_subject_length = end-begin;
         d->counted_range = subject;
+    }
+    if (relation >= 0) {
+        int name = field(j,relation,"種類"), place = field(j,relation,"範囲");
+        int position = field(j,relation,"原文位置");
+        size_t begin, end;
+        if ((!str_is(j,name,"全体部分") && (operation != OP_SUBTRACT || !str_is(j,name,"取出し"))) ||
+            !object_size(j,relation,2u+(place >= 0 ? 1u : 0u)) ||
+            !span_value(j,position,ctx->source,ctx->source_len,&begin,&end) ||
+            begin < ctx->begin || end > ctx->end ||
+            (place >= 0 && (!span_value(j,place,ctx->source,ctx->source_len,&begin,&end) ||
+                            begin < ctx->begin || end > ctx->end))) return false;
+        d->quantity_relation = relation;
+        d->quantity_conflict = args[1] > args[0];
     }
     d->quantity_unit = unit_id;
     d->quantity_ranges = ranges;
@@ -1046,7 +1077,8 @@ static void write_arithmetic_operation(MdWriter *w, const MdJson *request, int o
     int64_t number;
     if (!md_integer_term(decision,result,&number)) return;
     int name = field(request,op,"演算");
-    if (!str_is(request,name,"加算") && !str_is(request,name,"減算") && !str_is(request,name,"乗算")) return;
+    if (!str_is(request,name,"加算") && !str_is(request,name,"減算") &&
+        !str_is(request,name,"乗算") && !str_is(request,name,"全体量")) return;
     int operands = field(request,op,"被演算子");
     if (!kind(request,operands,MD_JSON_ARRAY)) return;
     size_t arity = children(request,operands);
@@ -1397,7 +1429,11 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
         if (detail) {
             MdStatus status = write_scoped_explanation_basis(&w,ctx,prior,request,&saved,body,selected);
             if (status != MD_OK) return status;
-        } else write_arithmetic_proof(&w,prior,&saved,result);
+        } else {
+            int proof_value = ctx->dialogue_r30 && str_is(&saved,field(&saved,result,"種別"),"数量") ?
+                              field(&saved,result,"値") : result;
+            write_arithmetic_proof(&w,prior,&saved,proof_value);
+        }
         md_write(&w,",{\"種別\":\"出典\",\"名称\":");
         md_quote_n(&w,selected,strlen(selected));
         md_write(&w,"}");
@@ -2702,7 +2738,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R26) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R27) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R28) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R29)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R29) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R30)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -2827,23 +2864,32 @@ static bool corrected_quantity(const MdJson *j, int root) {
            (str_is(j,reason,"EXACT_QUANTITY_RESULT") || str_is(j,reason,"EXACT_QUANTITY_CORRECTED"));
 }
 
-static bool selected_quantity(const MdJson *j, int leaf, const char *wanted) {
-    return corrected_quantity(j,leaf) && (!wanted || str_is(j,field(j,leaf,"識別"),wanted));
+typedef enum { QUANTITY_ACTIVE, QUANTITY_CONTEXT, QUANTITY_TOTAL } QuantitySelection;
+
+static unsigned quantity_match(const MdJson *j, int leaf, const char *wanted, QuantitySelection selection) {
+    if (wanted && !str_is(j,field(j,leaf,"識別"),wanted)) return 0;
+    if (selection == QUANTITY_ACTIVE) return corrected_quantity(j,leaf);
+    int operation = field(j,field(j,leaf,"本体"),"数量演算");
+    bool difference = str_is(j,operation,"減算");
+    if (corrected_quantity(j,leaf))
+        return selection == QUANTITY_TOTAL && !difference ? 2u : 1u;
+    return difference || str_is(j,operation,"全体量");
 }
 
 /* A missing implicit result cannot cross a topic boundary. A caller with an
    explicit judgment ID still needs a scoped, active result in this topic. */
 static QuantityLookup lookup_quantity(const RequestContext *ctx, const char *wanted,
-                                      bool include_parts, MdJson *result,
+                                      bool include_parts, QuantitySelection selection, MdJson *result,
                                       const MdRecorded **owner, int *selected) {
+    bool typed = selection != QUANTITY_ACTIVE;
     size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
     for (size_t i = include_parts ? ctx->part_count : 0; ctx->parts && i != 0; --i) {
         const MdRecorded *part = &ctx->parts[i-1];
         const char *wire = md_record_wire(part);
-        if (!part->active || !wire || !strcmp(part->id,ctx->jid)) continue;
+        if ((!part->active && !typed) || part->cancelled || !wire || !strcmp(part->id,ctx->jid)) continue;
         if (!md_json_parse(result,wire,strlen(wire)) || !header(result,"判断",part->id,ctx->scope))
             return QUANTITY_INVALID;
-        if (selected_quantity(result,0,wanted)) {
+        if (quantity_match(result,0,wanted,selection)) {
             *owner = part;
             *selected = 0;
             return QUANTITY_FOUND;
@@ -2853,19 +2899,27 @@ static QuantityLookup lookup_quantity(const RequestContext *ctx, const char *wan
         const MdRecorded *record = &ctx->records[i-1];
         if (record->topic_break) break;
         const char *wire = md_record_wire(record);
-        if (!record->active || record->kind != MD_SAVE_JUDGMENT || !wire) continue;
+        if ((!record->active && !typed) || record->cancelled || record->kind != MD_SAVE_JUDGMENT || !wire) continue;
         if (!md_json_parse(result,wire,strlen(wire)) || !header(result,"判断",record->id,ctx->scope))
             return QUANTITY_INVALID;
-        int leaf = selected_quantity(result,0,wanted) ? 0 : -1;
+        unsigned best = quantity_match(result,0,wanted,selection);
+        int leaf = best ? 0 : -1;
+        bool ambiguous = false;
         int parts = md_judgment_parts(result,0);
         if (parts >= 0)
             for (int i_part = result->nodes[parts].child; i_part >= 0; i_part = result->nodes[i_part].next) {
                 int part = field(result,i_part,"判断");
-                if (!selected_quantity(result,part,wanted)) continue;
-                if (leaf >= 0) return QUANTITY_AMBIGUOUS;
-                leaf = part;
+                unsigned match = quantity_match(result,part,wanted,selection);
+                if (match == 0 || match < best) continue;
+                if (match == best) ambiguous = true;
+                else {
+                    best = match;
+                    leaf = part;
+                    ambiguous = false;
+                }
             }
         if (leaf >= 0) {
+            if (ambiguous) return QUANTITY_AMBIGUOUS;
             *owner = record;
             *selected = leaf;
             return QUANTITY_FOUND;
@@ -3075,9 +3129,10 @@ static MdStatus correct_quantity(const RequestContext *ctx, const MdJson *j, int
     const MdRecorded *owner = NULL;
     MdJson prior;
     int leaf;
-    QuantityLookup lookup = lookup_quantity(ctx,wanted,false,&prior,&owner,&leaf);
+    QuantitySelection search = ctx->dialogue_r30 && !wanted ? QUANTITY_CONTEXT : QUANTITY_ACTIVE;
+    QuantityLookup lookup = lookup_quantity(ctx,wanted,false,search,&prior,&owner,&leaf);
     if (lookup == QUANTITY_INVALID) return MD_ERROR;
-    if (lookup != QUANTITY_FOUND) {
+    if (lookup != QUANTITY_FOUND || !owner->active) {
         *reason = lookup == QUANTITY_AMBIGUOUS ? "DIALOGUE_CORRECTION_AMBIGUOUS" :
                                                "DIALOGUE_CORRECTION_TARGET_MISSING";
         return MD_OK;
@@ -3143,19 +3198,31 @@ static MdStatus correct_quantity(const RequestContext *ctx, const MdJson *j, int
     return MD_OK;
 }
 
-static MdStatus redisplay_quantity(const RequestContext *ctx, DecisionDetails *d, const char **reason) {
+static MdStatus redisplay_quantity(const RequestContext *ctx, const char *wanted,
+                                    DecisionDetails *d, const char **reason) {
     const MdRecorded *owner = NULL;
     MdJson saved;
     int leaf;
-    QuantityLookup outcome = lookup_quantity(ctx,NULL,true,&saved,&owner,&leaf);
+    QuantitySelection selection = ctx->dialogue_r30 ? QUANTITY_TOTAL : QUANTITY_ACTIVE;
+    QuantityLookup outcome = lookup_quantity(ctx,wanted,true,selection,&saved,&owner,&leaf);
     if (outcome == QUANTITY_INVALID) return MD_ERROR;
     if (outcome != QUANTITY_FOUND) {
-        *reason = outcome == QUANTITY_AMBIGUOUS ? "DIALOGUE_CORRECTION_AMBIGUOUS" : "CHAT_TARGET_MISSING";
+        if (outcome == QUANTITY_AMBIGUOUS) *reason = "DIALOGUE_CORRECTION_AMBIGUOUS";
+        else *reason = preserve_chat_dependency(ctx,wanted,d) ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING";
         return MD_OK;
     }
     const char *id = identifier_node(&saved,field(&saved,leaf,"識別"));
     if (!id) return MD_ERROR;
     int body = field(&saved,leaf,"本体"), result = field(&saved,body,"成果");
+    memcpy(d->quantity_owner,id,strlen(id)+1);
+    if (ctx->dialogue_r30) {
+        bool available = owner->active && corrected_quantity(&saved,leaf);
+        if (!available || str_is(&saved,field(&saved,body,"数量演算"),"減算")) {
+            use_judgment(d,d->quantity_owner);
+            *reason = wanted && !available ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING";
+            return MD_OK;
+        }
+    }
     int title = field(&saved,field(&saved,body,"計数対象"),"表記");
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
     md_write(&w,"{\"種別\":\"値\",\"値\":");
@@ -3166,7 +3233,6 @@ static MdStatus redisplay_quantity(const RequestContext *ctx, DecisionDetails *d
     }
     md_write(&w,"}");
     if (!w.ok) return MD_ERROR;
-    memcpy(d->quantity_owner,id,strlen(id)+1);
     use_judgment(d,d->quantity_owner);
     d->content_id = d->quantity_owner;
     *reason = "CHAT_REDISPLAYED";
@@ -3207,16 +3273,18 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     if ((redisplay || explain || history_json) && (str_is(j,type,"判断") ||
         (bound_judgment && (str_is(j,type,"未確定") || missing_detail)))) {
         int id = field(j,target,"識別"), expected = field(j,target,"成果操作");
+        bool total = ctx->dialogue_r16 && redisplay && str_is(j,expected,"数量合計");
         if (!object_size(j,target,1u+(id >= 0 ? 1u : 0u)+(expected >= 0 ? 1u : 0u)) ||
-            (expected >= 0 && (!ctx->dialogue_r14 || id >= 0 || !nonempty_string(j,expected))) ||
+            (expected >= 0 && (!ctx->dialogue_r14 || (id >= 0 && !(ctx->dialogue_r30 && total)) ||
+                               !nonempty_string(j,expected))) ||
             (id >= 0 && (!nonempty_string(j,id) ||
              !md_identifier(j->nodes[id].text,j->nodes[id].text_len)))) return MD_REJECTED;
         if (history_json && !object_size(j,display,1)) {
             *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
             return MD_OK;
         }
-        if (ctx->dialogue_r16 && redisplay && !bound_judgment && str_is(j,expected,"数量合計"))
-            return redisplay_quantity(ctx,details,reason);
+        if (total && (ctx->dialogue_r30 || !bound_judgment))
+            return redisplay_quantity(ctx,id >= 0 ? j->nodes[id].text : NULL,details,reason);
         return chat_history(ctx,j,id >= 0 ? j->nodes[id].text : bound_judgment ? ctx->bound_id : NULL,
                             expected >= 0 ? j->nodes[expected].text : NULL,explain,history_json,detail,details,reason);
     }
@@ -4380,7 +4448,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r29 = str_is(&j,version,MD_INPUT_VERSION_C50_R29);
+    bool dialogue_r30 = str_is(&j,version,MD_INPUT_VERSION_C50_R30);
+    bool dialogue_r29 = dialogue_r30 || str_is(&j,version,MD_INPUT_VERSION_C50_R29);
     bool dialogue_r28 = dialogue_r29 || str_is(&j,version,MD_INPUT_VERSION_C50_R28);
     bool dialogue_r27 = dialogue_r28 || str_is(&j,version,MD_INPUT_VERSION_C50_R27);
     bool dialogue_r26 = dialogue_r27 || str_is(&j,version,MD_INPUT_VERSION_C50_R26);
@@ -4511,7 +4580,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27, .dialogue_r28 = dialogue_r28, .dialogue_r29 = dialogue_r29,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27, .dialogue_r28 = dialogue_r28, .dialogue_r29 = dialogue_r29, .dialogue_r30 = dialogue_r30,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
@@ -4531,6 +4600,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     if (str_is(j,op_name,"加算")) operation = OP_ADD;
     else if (str_is(j,op_name,"減算")) operation = OP_SUBTRACT;
     else if (str_is(j,op_name,"乗算")) operation = OP_MULTIPLY;
+    else if (context->dialogue_r30 && str_is(j,op_name,"全体量")) operation = OP_WHOLE;
     int operands = field(j,op,"被演算子");
     int64_t args[MD_SURFACE_QUANTITY_LIMIT] = {0};
     size_t arity = 0;
@@ -4538,6 +4608,12 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     size_t explicit_count = 0;
     DecisionDetails details = {0};
     details.blocks = context->blocks;
+    details.quantity_relation = -1;
+    if (context->dialogue_r30 && (operation == OP_SUBTRACT || operation == OP_WHOLE) &&
+        kind(j,field(j,constraint,"数量単位"),MD_JSON_ARRAY)) {
+        details.quantity_operation = j->nodes[op_name].text;
+        change->track_judgment = true;
+    }
     details.answer = context->answer;
     details.answer_origin = context->answer_origin;
     details.corrected_id = context->corrected_id;
@@ -4714,9 +4790,12 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         reason = "CONDITION_FALSE";
     } else if (truth != MD_TRUTH_TRUE) {
         reason = truth == MD_TRUTH_CONFLICT ? "CONDITION_CONFLICT" : "CONDITION_UNKNOWN";
-    } else if ((children(j,constraint) != 0 || arity > 2u) &&
-               !additive_quantity(context,j,constraint,operation,operands,args,arity,&details)) {
+    } else if ((children(j,constraint) != 0 || arity > 2u || operation == OP_WHOLE) &&
+               !bind_quantity(context,j,constraint,operation,operands,args,arity,&details)) {
         reason = "CONDITIONS_OR_CONSTRAINTS_NOT_BOUND";
+    } else if (details.quantity_conflict) {
+        status = "局所停止";
+        reason = "QUANTITY_RELATION_CONFLICT";
     } else if (reply || topic || correction) {
         if (!str_is(j,purpose,"会話状態") || !str_is(j,target,"処理参照")) return MD_REJECTED;
         int selected = field(j,op,"選択");

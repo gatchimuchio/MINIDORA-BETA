@@ -30,6 +30,10 @@ typedef struct {
     const char *unit_id;
 } MdSurfaceOperand;
 
+typedef enum {
+    MD_SURFACE_QUANTITY_NONE, MD_SURFACE_QUANTITY_SUBSET, MD_SURFACE_QUANTITY_REMOVAL
+} MdSurfaceQuantityRelation;
+
 #define MD_SURFACE_QUANTITY_LIMIT MD_QUANTITY_TERM_LIMIT
 
 typedef struct {
@@ -48,7 +52,8 @@ typedef struct {
     MdSurfaceTargetKind object_kind, comparison_kind;
     MdSurfaceSpan comparison, focus;
     MdSurfaceSpan counted_target;
-    MdSurfaceSpan quantity_selector;
+    MdSurfaceSpan quantity_selector, quantity_relation_span, quantity_scope;
+    MdSurfaceQuantityRelation quantity_relation;
     bool persist_quantity_groups, quantity_story;
     const char *output_locale, *output_format, *style, *amount_kind, *referenced_operation;
     size_t amount;
@@ -79,6 +84,7 @@ bool md_surface_parse_dialogue_r18(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r19(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r20(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r21(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r30(const char *text, size_t bytes, MdSurfaceDocument *out);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 
