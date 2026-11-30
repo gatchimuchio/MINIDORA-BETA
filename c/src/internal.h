@@ -12,6 +12,16 @@
 #define MD_MAX_ANSWERS 4
 #define MD_QUANTITY_TERM_LIMIT 8
 #define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
+#define MD_CHECKSUM64_INITIAL UINT64_C(14695981039346656037)
+
+/* Checks consistency when replay regenerates a record. */
+static inline uint64_t md_checksum64_update(uint64_t value, const char *bytes, size_t size) {
+    for (size_t i = 0; i < size; ++i) {
+        value ^= (unsigned char)bytes[i];
+        value *= UINT64_C(1099511628211);
+    }
+    return value;
+}
 
 typedef struct {
     char actor[MD_ID_LIMIT + 1];

@@ -772,9 +772,11 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                         !strcmp(version,MD_INPUT_VERSION_C50_R28) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R29) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R30) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R31);
+                        !strcmp(version,MD_INPUT_VERSION_C50_R31) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R32);
     bool typed_quantities = !strcmp(version,MD_INPUT_VERSION_C50_R30) ||
-                            !strcmp(version,MD_INPUT_VERSION_C50_R31);
+                            !strcmp(version,MD_INPUT_VERSION_C50_R31) ||
+                            !strcmp(version,MD_INPUT_VERSION_C50_R32);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,typed_quantities,&deps[i]))
             return MD_REJECTED;
@@ -857,7 +859,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R31 ? MD_INPUT_VERSION_C50_R31 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R32 ? MD_INPUT_VERSION_C50_R32 :
+                                           grammar == MD_INPUT_C50_R31 ? MD_INPUT_VERSION_C50_R31 :
                                            grammar == MD_INPUT_C50_R30 ? MD_INPUT_VERSION_C50_R30 :
                                            grammar == MD_INPUT_C50_R29 ? MD_INPUT_VERSION_C50_R29 :
                                            grammar == MD_INPUT_C50_R28 ? MD_INPUT_VERSION_C50_R28 :
@@ -927,6 +930,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R31,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R32,input);
 }
 

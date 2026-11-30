@@ -1,5 +1,5 @@
 #include "knowledge.h"
-#include "../common/json.h"
+#include "../internal.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -223,16 +223,6 @@ static uint64_t little_endian(const unsigned char *bytes, size_t size)
     return value;
 }
 
-static uint64_t checksum64(const char *bytes, size_t size)
-{
-    uint64_t value = UINT64_C(14695981039346656037);
-    for (size_t i = 0; i < size; ++i) {
-        value ^= (unsigned char)bytes[i];
-        value *= UINT64_C(1099511628211);
-    }
-    return value;
-}
-
 static MdKnowledgeStatus read_index(MdKnowledge *knowledge, size_t index, IndexRow *row)
 {
     unsigned char bytes[INDEX_ENTRY_SIZE];
@@ -246,7 +236,7 @@ static MdKnowledgeStatus read_index(MdKnowledge *knowledge, size_t index, IndexR
     uint64_t offset = little_endian(bytes + 3 * KEY_SIZE, 8);
     uint64_t length = little_endian(bytes + 3 * KEY_SIZE + 8, 4);
     row->checksum = little_endian(bytes + 3 * KEY_SIZE + 12, 8);
-    if (checksum64((const char *)bytes, INDEX_FIELDS_SIZE) !=
+    if (md_checksum64_update(MD_CHECKSUM64_INITIAL, (const char *)bytes, INDEX_FIELDS_SIZE) !=
         little_endian(bytes + INDEX_FIELDS_SIZE, 8) ||
         !key_valid(row->concept) || !key_valid(row->relation) || !key_valid(row->id) ||
         (index < knowledge->evidence_count && strcmp(row->concept, CONDITION_CONCEPT) == 0) ||
@@ -392,7 +382,7 @@ static MdKnowledgeStatus visit_row(MdKnowledge *knowledge, const IndexRow *row,
         fread(bytes, 1, row->length + 1, knowledge->data) != row->length + 1) {
         return MD_KNOW_IO;
     }
-    if (bytes[row->length] != '\n' || checksum64(bytes, row->length) != row->checksum ||
+    if (bytes[row->length] != '\n' || md_checksum64_update(MD_CHECKSUM64_INITIAL, bytes, row->length) != row->checksum ||
         memchr(bytes, '\n', row->length) != NULL || memchr(bytes, '\r', row->length) != NULL ||
         memchr(bytes, '\0', row->length) != NULL) return MD_KNOW_INVALID;
     bytes[row->length] = '\0';

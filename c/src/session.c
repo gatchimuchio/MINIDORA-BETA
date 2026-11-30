@@ -8,12 +8,14 @@
 #include "core/relation.h"
 #include "input/input.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define MD_RECHECK_VERSION "0.1.0-dev.C20.r3"
 #define MD_DEPENDENCY_VERSION "0.1.0-dev.C50.r5"
+#define MD_COMPACT_RECHECK_VERSION MD_INPUT_VERSION_C50_R32
 
 typedef struct {
     char *origin, *request;
@@ -22,6 +24,8 @@ typedef struct {
 typedef struct {
     char *effective[MD_MAX_TURNS];
     bool adopted[MD_MAX_TURNS];
+    bool unavailable[MD_MAX_TURNS];
+    bool has_effect;
 } MdRecheckPlan;
 
 typedef struct {
@@ -637,6 +641,20 @@ void md_write_json(MdWriter *w, const MdJson *j, int at) {
     }
 }
 
+static const char *const recheck_required[] = {"状態","採否","理由"};
+
+static bool recheck_fields(MdJson *j, const char *wire, int *body, int *dependencies) {
+    if (!md_json_parse(j,wire,strlen(wire))) return false;
+    *body = md_json_get(j,0,"本体");
+    *dependencies = md_json_get(j,0,"依存");
+    if (*dependencies < 0 || j->nodes[*dependencies].kind != MD_JSON_ARRAY) return false;
+    for (size_t i = 0; i < sizeof recheck_required / sizeof recheck_required[0]; ++i) {
+        int key = md_json_get(j,*body,recheck_required[i]);
+        if (key < 0 || j->nodes[key].kind != MD_JSON_STRING) return false;
+    }
+    return true;
+}
+
 static bool recheck_result(MdWriter *w, const char *id, const char *decision) {
     md_write(w,"{");
     field_string(w,"対象ID",id);
@@ -647,18 +665,14 @@ static bool recheck_result(MdWriter *w, const char *id, const char *decision) {
     }
 
     MdJson j;
-    if (!md_json_parse(&j,decision,strlen(decision))) return false;
-    int body = md_json_get(&j,0,"本体");
-    static const char *const required[] = {"状態","採否","理由"};
+    int body, dependencies;
+    if (!recheck_fields(&j,decision,&body,&dependencies)) return false;
     static const char *const optional[] = {"条件評価","成果"};
-    for (size_t i = 0; i < sizeof required / sizeof required[0]; ++i) {
-        int key = md_json_get(&j,body,required[i]);
-        if (key < 0 || j.nodes[key].kind != MD_JSON_STRING) return false;
+    for (size_t i = 0; i < sizeof recheck_required / sizeof recheck_required[0]; ++i) {
+        int key = md_json_get(&j,body,recheck_required[i]);
         md_write(w,",");
-        field_string(w,required[i],j.nodes[key].text);
+        field_string(w,recheck_required[i],j.nodes[key].text);
     }
-    int dependencies = md_json_get(&j,0,"依存");
-    if (dependencies < 0 || j.nodes[dependencies].kind != MD_JSON_ARRAY) return false;
     md_write(w,",\"依存\":");
     md_write_json(w,&j,dependencies);
     for (size_t i = 0; i < sizeof optional / sizeof optional[0]; ++i) {
@@ -807,9 +821,9 @@ static bool mark_related_judgments(const MdSession *s, size_t turn, const MdChan
     return true;
 }
 
-static bool rechecks(MdWriter *w, const MdSession *s, size_t turn, const MdChange *change,
-                     const MdInput *input, const bool invalid[MD_MAX_TURNS],
-                     MdRecheckPlan *plan) {
+static bool plan_rechecks(const MdSession *s, size_t turn, const MdChange *change,
+                          const MdInput *input, const bool invalid[MD_MAX_TURNS],
+                          MdRecheckPlan *plan) {
     MdRecorded prospective[MD_MAX_TURNS];
     memcpy(prospective,s->records,sizeof prospective);
     for (size_t i = 0; i < s->accepted_turns; ++i) {
@@ -820,9 +834,7 @@ static bool rechecks(MdWriter *w, const MdSession *s, size_t turn, const MdChang
     if (change->kind == MD_SAVE_EVIDENCE)
         add_prospective_evidence(&prospective[turn-1],change,input);
 
-    md_write(w,",\"再評価\":[");
-    bool first = true;
-    for (size_t i = 0; i < s->accepted_turns && w->ok; ++i) {
+    for (size_t i = 0; i < s->accepted_turns; ++i) {
         const MdRecorded *record = &s->records[i];
         if (!invalid[i] || record->kind != MD_SAVE_JUDGMENT ||
             (change->kind == MD_CANCEL_RECORD && !strcmp(record->id,change->id))) continue;
@@ -830,21 +842,20 @@ static bool rechecks(MdWriter *w, const MdSession *s, size_t turn, const MdChang
         MdChange outcome = {0};
         MdStatus status = evaluate_saved(s,i,prospective,turn,NULL,NULL,decision,&outcome);
         if (status != MD_OK && status != MD_REJECTED) return false;
-        if (status == MD_OK) {
-            if (outcome.kind != MD_KEEP_STATE &&
-                (outcome.kind != MD_SAVE_JUDGMENT || strcmp(outcome.id,record->id))) return false;
-            plan->effective[i] = md_copy(decision);
-            if (!plan->effective[i]) return false;
-            plan->adopted[i] = outcome.kind == MD_SAVE_JUDGMENT;
-            prospective[i].effective_wire = plan->effective[i];
-            prospective[i].active = plan->adopted[i];
+        plan->has_effect |= outcome.effect != MD_EFFECT_NONE || outcome.fetch_web;
+        if (status == MD_REJECTED) {
+            plan->unavailable[i] = true;
+            continue;
         }
-        if (!first) md_write(w,",");
-        first = false;
-        if (!recheck_result(w,record->id,status == MD_OK ? decision : NULL)) return false;
+        if (outcome.kind != MD_KEEP_STATE &&
+            (outcome.kind != MD_SAVE_JUDGMENT || strcmp(outcome.id,record->id))) return false;
+        plan->effective[i] = md_copy(decision);
+        if (!plan->effective[i]) return false;
+        plan->adopted[i] = outcome.kind == MD_SAVE_JUDGMENT;
+        prospective[i].effective_wire = plan->effective[i];
+        prospective[i].active = plan->adopted[i];
     }
-    md_write(w,"]");
-    return w->ok;
+    return true;
 }
 
 static bool add_changed_id(MdChangedJudgments *changed, const char *id) {
@@ -1008,16 +1019,73 @@ static bool converged_rechecks(const MdSession *s, size_t turn, const MdInput *i
     return true;
 }
 
-static bool write_converged_rechecks(MdWriter *w, const MdSession *s, const MdRecheckPlan *plan) {
+static bool write_planned_rechecks(MdWriter *w, const MdSession *s, const MdRecheckPlan *plan) {
     md_write(w,",\"再評価\":[");
     bool first = true;
     for (size_t i = 0; i < s->accepted_turns && w->ok; ++i) {
-        if (!plan->effective[i]) continue;
+        if (!plan->effective[i] && !plan->unavailable[i]) continue;
         if (!first) md_write(w,",");
         first = false;
         if (!recheck_result(w,s->records[i].id,plan->effective[i])) return false;
     }
     md_write(w,"]");
+    return w->ok;
+}
+
+static bool dependent_invalidation(const MdChange *change, const char *id) {
+    return strcmp(id,change->id) && strcmp(id,change->replaces);
+}
+
+static bool write_compact_rechecks(MdWriter *w, const MdSession *s, const MdChange *change,
+                                   const MdRecheckPlan *plan, const bool *invalid) {
+    uint64_t checksum = md_checksum64_update(MD_CHECKSUM64_INITIAL,s->scope.actor,strlen(s->scope.actor)+1);
+    checksum = md_checksum64_update(checksum,s->scope.conversation,strlen(s->scope.conversation)+1);
+    md_write(w,",\"再評価\":{\"対象ID列\":[");
+    bool first = true;
+    for (size_t i = 0; i < s->accepted_turns && w->ok; ++i) {
+        const char *wire = plan->effective[i];
+        if (!wire && !plan->unavailable[i]) continue;
+        const char *id = s->records[i].id;
+        size_t id_size = strlen(id);
+        if (!md_identifier(id,id_size)) return false;
+        if (wire) {
+            MdJson j;
+            int body, dependencies;
+            if (!recheck_fields(&j,wire,&body,&dependencies)) return false;
+            const char *result_id = text_field(&j,0,"識別");
+            if (!result_id || strcmp(result_id,id)) return false;
+        }
+        if (!first) md_write(w,",");
+        first = false;
+        md_quote_n(w,id,id_size);
+
+        /* IDs and exact wires are NUL-terminated, with one adoption byte per entry. */
+        char adopted = !wire ? '-' : plan->adopted[i] ? '1' : '0';
+        checksum = md_checksum64_update(checksum,id,id_size+1);
+        checksum = md_checksum64_update(checksum,&adopted,1);
+        checksum = md_checksum64_update(checksum,wire ? wire : "",wire ? strlen(wire)+1 : 1);
+    }
+    md_write(w,"]");
+    bool invalidations = false;
+    if (invalid) {
+        md_write(w,",\"失効ID列\":[");
+        for (size_t i = 0; i < s->accepted_turns && w->ok; ++i) {
+            const char *id = s->records[i].id;
+            if (!invalid[i] || !dependent_invalidation(change,id)) continue;
+            size_t id_size = strlen(id);
+            if (!md_identifier(id,id_size)) return false;
+            if (invalidations) md_write(w,",");
+            invalidations = true;
+            md_quote_n(w,id,id_size);
+        }
+        md_write(w,"]");
+    }
+    if ((first && !invalidations) || !w->ok) return false;
+    char encoded[17];
+    if (snprintf(encoded,sizeof encoded,"%016" PRIx64,checksum) != 16) return false;
+    md_write(w,",");
+    field_string(w,"照合値",encoded);
+    md_write(w,"}");
     return w->ok;
 }
 
@@ -1064,9 +1132,11 @@ static bool condition_rechecks(MdWriter *w, const MdSession *s, size_t turn,
     return !first && w->ok;
 }
 
-static bool state_delta(const MdSession *s, size_t turn, const MdChange *change,
+typedef enum { DELTA_INVALID, DELTA_READY, DELTA_CAPACITY } MdDeltaStatus;
+
+static MdDeltaStatus state_delta(const MdSession *s, size_t turn, const MdChange *change,
                         const MdInput *input, bool invalid[MD_MAX_TURNS], bool refresh, bool converged,
-                        MdRecheckPlan *plan, char out[MD_WIRE_CAP]) {
+                        MdRecheckPlan *plan, bool compact, char out[MD_WIRE_CAP]) {
     char sid[MD_ID_LIMIT+1], oid[MD_ID_LIMIT+1], rid[MD_ID_LIMIT+1], jid[MD_ID_LIMIT+1],
          pid[MD_ID_LIMIT+1];
     const char *input_prefix = change->kind == MD_SAVE_CONDITION ? "condition" :
@@ -1075,12 +1145,12 @@ static bool state_delta(const MdSession *s, size_t turn, const MdChange *change,
                              change->kind == MD_SAVE_EVIDENCE ? "根拠" : "要求";
     if (!md_make_id(sid,"state",turn) || !md_make_id(oid,"origin",turn) ||
         !md_make_id(rid,input_prefix,turn) ||
-        !md_make_id(jid,"judgment",turn) || !md_make_id(pid,"process",turn)) return false;
+        !md_make_id(jid,"judgment",turn) || !md_make_id(pid,"process",turn)) return DELTA_INVALID;
     char header[96];
     int n = snprintf(header,sizeof(header),
                      "\"旧世代\":%zu,\"新世代\":%zu,",
                      s->generation,s->generation + (change->kind != MD_KEEP_STATE ? 1u : 0u));
-    if (n < 0 || (size_t)n >= sizeof(header)) return false;
+    if (n < 0 || (size_t)n >= sizeof(header)) return DELTA_INVALID;
     MdWriter w = {out,0,MD_WIRE_CAP,true};
     md_record_start(&w,"状態差",sid,&s->scope);
     md_write(&w,"\"依存\":[");
@@ -1094,7 +1164,8 @@ static bool state_delta(const MdSession *s, size_t turn, const MdChange *change,
     field_string(&w,"処理ID",pid);
     md_write(&w,",");
     field_string(&w,"更新根拠",jid);
-    md_write(&w,converged ? ",\"能力版\":\"" MD_DEPENDENCY_VERSION "\",\"更新\":[" :
+    md_write(&w,compact ? ",\"能力版\":\"" MD_COMPACT_RECHECK_VERSION "\",\"更新\":[" :
+                converged ? ",\"能力版\":\"" MD_DEPENDENCY_VERSION "\",\"更新\":[" :
                 refresh ? ",\"能力版\":\"" MD_RECHECK_VERSION "\",\"更新\":[" :
                 change->relation_revision ? ",\"能力版\":\"0.1.0-dev.C20.r2\",\"更新\":[" :
                                             ",\"能力版\":\"0.1.0-dev.C20\",\"更新\":[");
@@ -1124,7 +1195,8 @@ static bool state_delta(const MdSession *s, size_t turn, const MdChange *change,
     } else if (!converged && (refresh || change->kind == MD_CANCEL_RECORD || change->replaces[0])) {
         bool first = change->kind == MD_CANCEL_RECORD;
         for (size_t i = 0; i < s->accepted_turns; ++i)
-            if (invalid[i] && strcmp(s->records[i].id,change->replaces)) {
+            if (invalid[i] && strcmp(s->records[i].id,change->replaces) &&
+                (!compact || !dependent_invalidation(change,s->records[i].id))) {
             if (!first) md_write(&w,",");
             first = false;
             md_write(&w,"{");
@@ -1135,28 +1207,31 @@ static bool state_delta(const MdSession *s, size_t turn, const MdChange *change,
         }
     }
     md_write(&w,"]");
-    if (converged) {
-        if (!write_converged_rechecks(&w,s,plan)) return false;
+    if (compact) {
+        if (!write_compact_rechecks(&w,s,change,plan,converged ? NULL : invalid)) return DELTA_INVALID;
+    } else if (converged) {
+        if (!write_planned_rechecks(&w,s,plan)) return w.ok ? DELTA_INVALID : DELTA_CAPACITY;
     } else if (change->kind == MD_REVISE_JUDGMENT) {
-        if (!condition_rechecks(&w,s,turn,&change->condition_revision,invalid,plan)) return false;
+        if (!condition_rechecks(&w,s,turn,&change->condition_revision,invalid,plan)) return DELTA_INVALID;
     } else if (refresh) {
-        if (!rechecks(&w,s,turn,change,input,invalid,plan)) return false;
+        if (!write_planned_rechecks(&w,s,plan)) return w.ok ? DELTA_INVALID : DELTA_CAPACITY;
     } else if (change->replaces[0] && !legacy_rechecks(&w,s,turn,change,input,invalid)) {
-        return false;
+        return DELTA_INVALID;
     }
     md_write(&w,"}}");
-    if (!w.ok) return false;
+    if (!w.ok) return DELTA_CAPACITY;
     if (refresh) {
         /* Do not append a delta that this JSONL reader cannot replay. */
         MdJson valid;
-        if (!md_json_parse(&valid,out,w.len)) return false;
+        if (!md_json_parse(&valid,out,w.len)) return DELTA_CAPACITY;
     }
-    return true;
+    return DELTA_READY;
 }
 
 static MdStatus session_step(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
-                             const char *document, const char *source, MdResult *out) {
+                             const char *document, const char *source, bool compact_replay,
+                             MdResult *out) {
     if (!out) return MD_ERROR;
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
@@ -1218,7 +1293,17 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
         for (size_t i = 0; i < s->accepted_turns && !converged; ++i) converged = invalid[i];
         refresh = converged;
     }
-    if (!state_delta(s,turn,&change,&input,invalid,refresh,converged,&recheck_plan,delta)) {
+    bool prepared = refresh && !converged && change.kind != MD_REVISE_JUDGMENT;
+    MdDeltaStatus serialized = DELTA_INVALID;
+    if (!prepared || plan_rechecks(s,turn,&change,&input,invalid,&recheck_plan))
+        serialized = state_delta(s,turn,&change,&input,invalid,refresh,converged,
+                                 &recheck_plan,false,delta);
+    if (serialized == DELTA_CAPACITY && (converged || prepared) && !recheck_plan.has_effect &&
+        change.effect == MD_EFFECT_NONE &&
+        !change.fetch_web && (grammar >= MD_INPUT_C50_R32 || compact_replay))
+        serialized = state_delta(s,turn,&change,&input,invalid,refresh,converged,
+                                 &recheck_plan,true,delta);
+    if (serialized != DELTA_READY) {
         release_rechecks(&recheck_plan);
         if (refresh || deactivate)
             return line_error(out,s->english ? "The state change could not be recorded. State unchanged." :
@@ -1369,7 +1454,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R31,NULL,NULL,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R32,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1378,7 +1463,7 @@ MdStatus md_session_submit_document(MdSession *s, const char *label, const char 
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
     if (!label) return MD_REJECTED;
-    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,out);
+    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,false,out);
 }
 
 static bool replay_group(void *context, const char *origin, const char *request,
@@ -1440,6 +1525,7 @@ static bool replay_group(void *context, const char *origin, const char *request,
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R29)) grammar = MD_INPUT_C50_R29;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R30)) grammar = MD_INPUT_C50_R30;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R31)) grammar = MD_INPUT_C50_R31;
+        else if (!strcmp(version,MD_INPUT_VERSION_C50_R32)) grammar = MD_INPUT_C50_R32;
         else return false;
     }
 
@@ -1447,12 +1533,17 @@ static bool replay_group(void *context, const char *origin, const char *request,
      * path, then bind every record before attaching it to the live session. */
     /* This marker selects only the historical recheck behavior. Exact
        comparison of all four recomputed records still validates the input. */
-    s->dependency_replay = strstr(delta,",\"能力版\":\"" MD_DEPENDENCY_VERSION "\",\"更新\":[") != NULL;
+    bool compact = strstr(delta,",\"能力版\":\"" MD_COMPACT_RECHECK_VERSION "\",\"更新\":[") != NULL;
+    /* Structured input and bare arithmetic can have no recorded input grammar. */
+    bool compact_replay = compact && grammar == MD_INPUT_LEGACY && !document;
+    s->dependency_replay = (compact && (grammar >= MD_INPUT_C50_R32 || compact_replay)) ||
+        strstr(delta,",\"能力版\":\"" MD_DEPENDENCY_VERSION "\",\"更新\":[") != NULL;
     s->legacy_rechecks = !s->dependency_replay &&
                         strstr(delta,",\"能力版\":\"" MD_RECHECK_VERSION "\",\"更新\":[") == NULL;
     MdResult out;
     s->replaying_effects = true;
-    MdStatus st = session_step(s,text->text,text->text_len,structured,decision,grammar,document,source,&out);
+    MdStatus st = session_step(s,text->text,text->text_len,structured,decision,grammar,document,source,
+                               compact_replay,&out);
     s->replaying_effects = false;
     s->dependency_replay = false;
     s->legacy_rechecks = false;

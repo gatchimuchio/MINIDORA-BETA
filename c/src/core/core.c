@@ -2749,7 +2749,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R28) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R29) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R30) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R31)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R31) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R32)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -4468,7 +4469,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r31 = str_is(&j,version,MD_INPUT_VERSION_C50_R31);
+    bool dialogue_r31 = str_is(&j,version,MD_INPUT_VERSION_C50_R31) ||
+                        str_is(&j,version,MD_INPUT_VERSION_C50_R32);
     bool dialogue_r30 = dialogue_r31 || str_is(&j,version,MD_INPUT_VERSION_C50_R30);
     bool dialogue_r29 = dialogue_r30 || str_is(&j,version,MD_INPUT_VERSION_C50_R29);
     bool dialogue_r28 = dialogue_r29 || str_is(&j,version,MD_INPUT_VERSION_C50_R28);
