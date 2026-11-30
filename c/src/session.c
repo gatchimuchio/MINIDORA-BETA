@@ -1369,7 +1369,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R22,NULL,NULL,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R23,NULL,NULL,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1431,6 +1431,7 @@ static bool replay_group(void *context, const char *origin, const char *request,
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R20)) grammar = MD_INPUT_C50_R20;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R21)) grammar = MD_INPUT_C50_R21;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R22)) grammar = MD_INPUT_C50_R22;
+        else if (!strcmp(version,MD_INPUT_VERSION_C50_R23)) grammar = MD_INPUT_C50_R23;
         else return false;
     }
 
@@ -1540,4 +1541,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.22 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.23 (JSONL 1)"; }

@@ -573,7 +573,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -859,8 +859,8 @@ static void quote_source_ranges(MdWriter *w, const MdJson *record, size_t begin,
     md_write(w,"]");
 }
 
-static void quote_block(MdWriter *w, const char *text, size_t begin, size_t end,
-                        const char *id, const char *source, bool literal, const MdJson *original) {
+static void quote_fields(MdWriter *w, const char *text, size_t begin, size_t end,
+                         const char *id, const char *source, bool literal, const MdJson *original) {
     md_write(w,"{\"種別\":\"引用\",\"本文\":");
     md_quote_n(w,text+begin,end-begin);
     md_write(w,",\"資料ID\":");
@@ -874,7 +874,13 @@ static void quote_block(MdWriter *w, const char *text, size_t begin, size_t end,
         md_quote_n(w,source,strlen(source));
     }
     quote_source_ranges(w,original,begin,end);
-    md_write(w,literal ? ",\"認識種別\":\"観測\"}" : ",\"認識種別\":\"資料記載\"}");
+    md_write(w,literal ? ",\"認識種別\":\"観測\"" : ",\"認識種別\":\"資料記載\"");
+}
+
+static void quote_block(MdWriter *w, const char *text, size_t begin, size_t end,
+                        const char *id, const char *source, bool literal, const MdJson *original) {
+    quote_fields(w,text,begin,end,id,source,literal,original);
+    md_write(w,"}");
 }
 
 static MdStatus find_document(const RequestContext *ctx, const char *id, MdJson *saved,
@@ -1693,6 +1699,11 @@ static void write_language_result_path(MdWriter *w, const ChatSource *source) {
     md_write_json(w,record,id);
     md_write(w,",\"原文位置\":");
     md_write_json(w,record,span);
+    int equivalents = field(record,source->origin_block,"同内容の原文位置");
+    if (kind(record,equivalents,MD_JSON_ARRAY)) {
+        md_write(w,",\"同内容の原文位置\":");
+        md_write_json(w,record,equivalents);
+    }
     if (nonempty_string(record,url)) {
         md_write(w,",\"出所\":");
         md_write_json(w,record,url);
@@ -2424,7 +2435,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R19) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R20) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R21) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R22)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R22) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R23)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -2467,6 +2479,24 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
     return status;
 }
 
+static void quote_summary(MdWriter *w, const ChatSource *source, MdChatSpan selected,
+                          const MdChatSpan *equivalents, size_t equivalent_count) {
+    quote_fields(w,source->text,selected.begin,selected.end,source->id,source->citation,
+                 source->literal,source->literal ? NULL : &source->saved);
+    if (equivalent_count) {
+        md_write(w,",\"同内容の原文位置\":[");
+        for (size_t i = 0; i < equivalent_count; ++i) {
+            char range[80];
+            int n = snprintf(range,sizeof(range),"%s{\"開始\":%zu,\"終了\":%zu}",
+                             i ? "," : "",equivalents[i].begin,equivalents[i].end);
+            if (n < 1 || (size_t)n >= sizeof(range)) { w->ok = false; return; }
+            md_write(w,range);
+        }
+        md_write(w,"]");
+    }
+    md_write(w,"}");
+}
+
 static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int target,
                               MdChatOperation operation, size_t limit, bool table, bool json,
                               const char *topic, size_t topic_length, DecisionDetails *d, const char **reason) {
@@ -2474,9 +2504,13 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
     MdStatus resolved = chat_source(ctx,j,target,&source,d,reason);
     if (resolved != MD_OK || !source.text) return resolved;
 
-    MdChatResult selected;
-    MdChatStatus found = md_chat_select(operation,source.text,source.length,source.begin,source.end,
-                                       topic,topic_length,limit,&selected);
+    MdChatSummary summary = {0};
+    MdChatResult *selected = &summary.selected;
+    MdChatStatus found = ctx->dialogue_r23 && operation == MD_CHAT_SUMMARY
+        ? md_chat_summarize_semantic(source.text,source.length,source.begin,source.end,
+                                     topic,topic_length,limit,&summary)
+        : md_chat_select(operation,source.text,source.length,source.begin,source.end,
+                         topic,topic_length,limit,selected);
     if (found != MD_CHAT_FOUND) {
         *reason = found == MD_CHAT_LIMIT ? "CHAT_RESOURCE_LIMIT" : "CHAT_NO_EXTRACT";
         return MD_OK;
@@ -2485,22 +2519,24 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
     md_write(&w,json ? "{\"種別\":\"JSON\",\"値\":{\"項目\":[" :
                 table ? "{\"種別\":\"表\",\"見出し\":[\"抜粋\"],\"行\":[" :
                         "{\"種別\":\"一覧\",\"項目\":[");
-    for (size_t i = 0; i < selected.count; ++i) {
+    size_t equivalent_offset = 0;
+    for (size_t i = 0; i < selected->count; ++i) {
         if (i) md_write(&w,",");
         if (table) md_write(&w,"[");
-        quote_block(&w,source.text,selected.spans[i].begin,selected.spans[i].end,source.id,
-                    source.citation,source.literal,source.literal ? NULL : &source.saved);
+        quote_summary(&w,&source,selected->spans[i],summary.equivalents + equivalent_offset,
+                      summary.equivalent_count[i]);
+        equivalent_offset += summary.equivalent_count[i];
         if (table) md_write(&w,"]");
     }
     if (json) {
-        md_write(&w,selected.more ? "],\"未表示あり\":true}}" : "],\"未表示あり\":false}}");
+        md_write(&w,selected->more ? "],\"未表示あり\":true}}" : "],\"未表示あり\":false}}");
     } else md_write(&w,"]}");
     if (!w.ok || w.len > MD_WIRE_CAP-1200) {
         d->quote[0] = '\0';
         *reason = "CHAT_RESOURCE_LIMIT";
     } else {
         d->content_id = source.id;
-        d->partial_selection = selected.more;
+        d->partial_selection = selected->more;
         *reason = "CHAT_EXTRACTED";
     }
     return MD_OK;
@@ -4078,7 +4114,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r22 = str_is(&j,version,MD_INPUT_VERSION_C50_R22);
+    bool dialogue_r23 = str_is(&j,version,MD_INPUT_VERSION_C50_R23);
+    bool dialogue_r22 = dialogue_r23 || str_is(&j,version,MD_INPUT_VERSION_C50_R22);
     bool dialogue_r21 = dialogue_r22 || str_is(&j,version,MD_INPUT_VERSION_C50_R21);
     bool dialogue_r20 = dialogue_r21 || str_is(&j,version,MD_INPUT_VERSION_C50_R20);
     bool dialogue_r19 = dialogue_r20 || str_is(&j,version,MD_INPUT_VERSION_C50_R19);
@@ -4202,7 +4239,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);

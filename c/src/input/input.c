@@ -719,7 +719,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                         !strcmp(version,MD_INPUT_VERSION_C50_R19) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R20) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R21) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R22);
+                        !strcmp(version,MD_INPUT_VERSION_C50_R22) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R23);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,&deps[i])) return MD_REJECTED;
     input->source = source;
@@ -801,7 +802,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R22 ? MD_INPUT_VERSION_C50_R22 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R23 ? MD_INPUT_VERSION_C50_R23 :
+                                           grammar == MD_INPUT_C50_R22 ? MD_INPUT_VERSION_C50_R22 :
                                            grammar == MD_INPUT_C50_R21 ? MD_INPUT_VERSION_C50_R21 :
                                            grammar == MD_INPUT_C50_R20 ? MD_INPUT_VERSION_C50_R20 :
                                            grammar == MD_INPUT_C50_R19 ? MD_INPUT_VERSION_C50_R19 :
@@ -860,6 +862,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R22,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R23,input);
 }
 

@@ -3444,15 +3444,6 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     }
 }
 
-static bool paragraph_break(const char *source, size_t begin, size_t end) {
-    unsigned lines = 0;
-    for (size_t i = begin; i < end; ++i) {
-        if (source[i] == '\n' && i > begin && source[i-1] == '\r') continue;
-        if ((source[i] == '\n' || source[i] == '\r') && ++lines > 1) return true;
-    }
-    return false;
-}
-
 static const Entity *previous_topic(const Discourse *discourse) {
     const Entity *subject = NULL;
     for (size_t i = 0; i < discourse->count; ++i) {
@@ -4348,7 +4339,7 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
     for (size_t i = 0; i < passages.count; ++i) {
         MdChatSpan span = passages.spans[i];
         Slice text = slice(source+span.begin,span.end-span.begin);
-        if ((discourse.count || discourse.saturated) && paragraph_break(source,discourse.source.end,span.begin))
+        if ((discourse.count || discourse.saturated) && md_chat_paragraph_break(source,discourse.source.end,span.begin))
             reset_discourse(&discourse);
         Sentence sentence;
         bool english;
@@ -5096,7 +5087,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         piece->source = sentences.spans[i];
         Slice original = slice(source+piece->source.begin,piece->source.end-piece->source.begin);
         if ((discourse.count || discourse.saturated) &&
-            paragraph_break(source,discourse.source.end,piece->source.begin)) reset_discourse(&discourse);
+            md_chat_paragraph_break(source,discourse.source.end,piece->source.begin)) reset_discourse(&discourse);
         Sentence sentence;
         bool english_parsed;
         ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,

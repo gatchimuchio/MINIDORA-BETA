@@ -1,9 +1,10 @@
 #include "chat.h"
 #include "../internal.h"
+#include "language.h"
 
 #include <string.h>
 
-enum { PASSAGE_LIMIT = 128, TERM_CAPACITY = MD_TEXT_LIMIT, FOCUS_LIMIT = 24, GROUP_LIMIT = 16 };
+enum { TERM_CAPACITY = MD_TEXT_LIMIT, FOCUS_LIMIT = 24, GROUP_LIMIT = 16 };
 
 typedef struct {
     MdChatSpan span;
@@ -142,7 +143,7 @@ static bool punctuation(uint32_t ch) {
 static bool save_passage(const char *text, size_t begin, size_t end, Passage *p, size_t *count) {
     MdChatSpan range = trim(text,begin,end);
     if (range.begin == range.end) return true;
-    if (*count == PASSAGE_LIMIT) return false;
+    if (*count == MD_CHAT_PASSAGE_LIMIT) return false;
     p[(*count)++].span = range;
     return true;
 }
@@ -174,6 +175,15 @@ static bool passages(const char *text, size_t begin, size_t end, bool lines, Pas
         }
     }
     return save_passage(text,start,end,all,count);
+}
+
+bool md_chat_paragraph_break(const char *source, size_t begin, size_t end) {
+    unsigned lines = 0;
+    for (size_t i = begin; i < end; ++i) {
+        if (source[i] == '\n' && i > begin && source[i-1] == '\r') continue;
+        if ((source[i] == '\n' || source[i] == '\r') && ++lines > 1) return true;
+    }
+    return false;
 }
 
 static bool phrase_at(const char *text, MdChatSpan range, const char *topic, MdChatSpan focus) {
@@ -251,13 +261,57 @@ static bool duplicate(const char *text, const Passage *all, size_t count, size_t
     return false;
 }
 
-static void summarize(const char *text, Passage *all, size_t count, Terms *index, size_t limit) {
+typedef struct {
+    uint64_t fingerprint;
+    size_t representative;
+    bool covered;
+} SummaryGroup;
+
+static uint64_t meaning_fingerprint(const MdLanguageMeaning *meaning) {
+    uint64_t fingerprint = UINT64_C(14695981039346656037) ^ (uint64_t)meaning->negative;
+    for (const unsigned char *p = (const unsigned char *)meaning->key; *p; ++p)
+        fingerprint = (fingerprint ^ *p) * UINT64_C(1099511628211);
+    return fingerprint ? fingerprint : 1u;
+}
+
+static void group_meanings(const char *text, const Passage *all, size_t count, SummaryGroup *groups) {
+    size_t scope_begin = 0;
+    for (size_t i = 0; i < count; ++i) {
+        groups[i].representative = i;
+        MdChatSpan current = all[i].span;
+        if (i && md_chat_paragraph_break(text,all[i-1].span.end,current.begin)) scope_begin = i;
+        MdLanguageMeaning meaning;
+        if (!md_language_meaning(text+current.begin,current.end-current.begin,&meaning)) {
+            scope_begin = i+1;
+            continue;
+        }
+        groups[i].fingerprint = meaning_fingerprint(&meaning);
+        for (size_t k = scope_begin; k < i; ++k) {
+            if (groups[k].representative != k || groups[k].fingerprint != groups[i].fingerprint) continue;
+            MdChatSpan peer = all[k].span;
+            MdLanguageMeaning other;
+            /* The fingerprint only narrows candidates. A full proof is
+               required before folding two original passages together. */
+            if (md_language_meaning(text+peer.begin,peer.end-peer.begin,&other) &&
+                meaning.negative == other.negative && !strcmp(meaning.key,other.key)) {
+                groups[i].representative = k;
+                break;
+            }
+        }
+    }
+}
+
+static bool summarize(const char *text, Passage *all, size_t count, size_t limit, SummaryGroup *groups) {
+    Terms index = {0};
+    for (size_t i = 0; i < count; ++i)
+        if (!index_passage(text,&all[i],i+1,&index)) return false;
     for (size_t i = 0; i < limit; ++i) {
         size_t best = count;
         unsigned best_score = 0;
         for (size_t p = 0; p < count; ++p) {
-            if (!all[p].matches || all[p].selected || duplicate(text,all,count,p)) continue;
-            unsigned score = weight(index,&all[p]);
+            if (!all[p].matches || all[p].selected) continue;
+            if (groups ? groups[groups[p].representative].covered : duplicate(text,all,count,p)) continue;
+            unsigned score = weight(&index,&all[p]);
             if (best == count || score > best_score) {
                 best = p;
                 best_score = score;
@@ -265,14 +319,16 @@ static void summarize(const char *text, Passage *all, size_t count, Terms *index
         }
         if (best == count) break;
         all[best].selected = true;
+        if (groups) groups[groups[best].representative].covered = true;
         for (size_t t = all[best].term_begin; t < all[best].term_end; ++t)
-            index->terms[index->links[t]].displayed = true;
+            index.terms[index.links[t]].displayed = true;
     }
+    return true;
 }
 
-MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_t length,
-                            size_t begin, size_t end, const char *topic, size_t topic_length,
-                            size_t limit, MdChatResult *out) {
+static MdChatStatus select_passages(MdChatOperation operation, const char *source, size_t length,
+                                    size_t begin, size_t end, const char *topic, size_t topic_length,
+                                    size_t limit, MdChatResult *out, MdChatSummary *semantic) {
     if (!out) return MD_CHAT_INVALID;
     *out = (MdChatResult){0};
     if (!(operation == MD_CHAT_SUMMARY || operation == MD_CHAT_EXTRACT || operation == MD_CHAT_LINES) ||
@@ -292,7 +348,7 @@ MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_
         words[word_count++] = word;
     }
 
-    Passage all[PASSAGE_LIMIT] = {0};
+    Passage all[MD_CHAT_PASSAGE_LIMIT] = {0};
     size_t count = 0, hits = 0;
     if (!passages(source,begin,end,operation == MD_CHAT_LINES,all,&count)) return MD_CHAT_LIMIT;
     for (size_t i = 0; i < count; ++i) {
@@ -300,16 +356,43 @@ MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_
         if (all[i].matches) ++hits;
     }
     if (!hits) return MD_CHAT_NOT_FOUND;
+    SummaryGroup groups[MD_CHAT_PASSAGE_LIMIT] = {0};
     if (operation == MD_CHAT_SUMMARY) {
-        Terms index = {0};
-        for (size_t i = 0; i < count; ++i)
-            if (!index_passage(source,&all[i],i+1,&index)) return MD_CHAT_LIMIT;
-        summarize(source,all,count,&index,limit);
+        if (semantic) group_meanings(source,all,count,groups);
+        if (!summarize(source,all,count,limit,semantic ? groups : NULL)) return MD_CHAT_LIMIT;
     }
+    size_t equivalents = 0;
     for (size_t i = 0; i < count && out->count < limit; ++i) {
-        if (operation == MD_CHAT_SUMMARY ? all[i].selected : all[i].matches)
-            out->spans[out->count++] = all[i].span;
+        if (!(operation == MD_CHAT_SUMMARY ? all[i].selected : all[i].matches)) continue;
+        size_t choice = out->count++;
+        out->spans[choice] = all[i].span;
+        if (!semantic) continue;
+        for (size_t k = 0; k < count; ++k) {
+            if (k == i || groups[k].representative != groups[i].representative) continue;
+            semantic->equivalents[equivalents++] = all[k].span;
+            ++semantic->equivalent_count[choice];
+        }
     }
-    out->more = hits > out->count;
+    if (!semantic) out->more = hits > out->count;
+    else for (size_t i = 0; i < count; ++i) {
+        if (all[i].matches && !groups[groups[i].representative].covered) {
+            out->more = true;
+            break;
+        }
+    }
     return MD_CHAT_FOUND;
+}
+
+MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_t length,
+                            size_t begin, size_t end, const char *topic, size_t topic_length,
+                            size_t limit, MdChatResult *out) {
+    return select_passages(operation,source,length,begin,end,topic,topic_length,limit,out,NULL);
+}
+
+MdChatStatus md_chat_summarize_semantic(const char *source, size_t length, size_t begin, size_t end,
+                                       const char *topic, size_t topic_length, size_t limit,
+                                       MdChatSummary *out) {
+    if (!out) return MD_CHAT_INVALID;
+    *out = (MdChatSummary){0};
+    return select_passages(MD_CHAT_SUMMARY,source,length,begin,end,topic,topic_length,limit,&out->selected,out);
 }
