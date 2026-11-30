@@ -381,9 +381,10 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         write_label(w,certainty,english,evidence_labels,sizeof(evidence_labels) / sizeof(*evidence_labels));
         md_write(w,english ? "] " : "］");
     }
-    if (!strcmp(type,"文")) {
+    if (!strcmp(type,"文") || !strcmp(type,"部分文")) {
         const char *text = string_field(j,block,"本文");
         if (!text) return false;
+        if (!strcmp(type,"部分文")) md_write(w,english ? "[Partial translation] " : "［部分訳］ ");
         write_display(w,text,DISPLAY_PROSE,false);
         return w->ok;
     }

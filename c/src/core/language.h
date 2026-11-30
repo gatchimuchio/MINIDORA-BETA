@@ -5,6 +5,7 @@
 
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_PIECE_CAP 1024
+#define MD_LANGUAGE_TERM_LIMIT 8
 
 typedef enum { MD_LANGUAGE_TRANSLATE, MD_LANGUAGE_DRAFT, MD_LANGUAGE_POLISH, MD_LANGUAGE_REWRITE } MdLanguageOperation;
 typedef enum {
@@ -42,6 +43,7 @@ typedef struct {
     bool predicative_aspect; /* Interpret predicative change, persistence, and location. */
     bool verbal_aspect; /* Distinguish verbal activity, result states, and durative states. */
     bool locative_references; /* Bind case-marked places to an established antecedent. */
+    bool partial_nominals; /* Quote a case-bound noun whose translation is unresolved. */
 } MdLanguageOptions;
 
 typedef enum {
@@ -120,6 +122,17 @@ typedef enum {
 
 const char *md_language_link_word(MdLanguageLink link, bool english);
 
+typedef enum {
+    MD_LANGUAGE_TERM_SUBJECT, MD_LANGUAGE_TERM_OBJECT, MD_LANGUAGE_TERM_RECIPIENT,
+    MD_LANGUAGE_TERM_DESTINATION, MD_LANGUAGE_TERM_SITE, MD_LANGUAGE_TERM_LOCATION,
+    MD_LANGUAGE_TERM_ATTACHMENT
+} MdLanguageTermRole;
+
+typedef struct {
+    MdChatSpan source;
+    MdLanguageTermRole role;
+} MdLanguageTerm;
+
 typedef struct {
     MdChatSpan source;
     char text[MD_LANGUAGE_PIECE_CAP];
@@ -131,6 +144,8 @@ typedef struct {
     MdChatSpan tense_basis; /* Supporting interval or event in the original text. */
     MdLanguageLink leading_link;
     MdChatSpan link_source; /* Source connector before this translated or unresolved clause. */
+    size_t term_count;
+    MdLanguageTerm terms[MD_LANGUAGE_TERM_LIMIT];
 } MdLanguagePiece;
 
 typedef struct {

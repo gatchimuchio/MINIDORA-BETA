@@ -264,7 +264,7 @@ typedef struct {
     size_t adjective_count;
     size_t discourse_identity;
     const char *antecedent_identity;
-    bool ambiguous_reference;
+    bool ambiguous_reference, held_label;
 } Nominal;
 
 typedef enum { NOMINAL_SIMPLE, NOMINAL_GENITIVE, NOMINAL_OF } NominalRelation;
@@ -3104,10 +3104,10 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
     }
     if (!has_noun(e)) return;
     if (en) {
-        const char *word = e->sense ? e->sense->english : e->lexical.entry ? e->lexical.english :
+        const char *word = e->held_label ? NULL : e->sense ? e->sense->english : e->lexical.entry ? e->lexical.english :
                            e->plural && e->noun->plural ? e->noun->plural : e->noun->en;
         char plural[NOUN_KEY_CAP];
-        if (e->sense && e->plural) {
+        if (!e->held_label && e->sense && e->plural) {
             const char *inflected = NULL;
             if (e->noun_morphology && !e->japanese_source && e->surface.bytes &&
                 e->surface.bytes < sizeof(plural)) {
@@ -3127,7 +3127,7 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             word = inflected;
         }
         const char *article = e->possessor ? e->possessor->possessive : NULL;
-        const char *article_next = e->adjective_count ? e->adjectives[0]->en : word;
+        const char *article_next = e->adjective_count ? e->adjectives[0]->en : word ? word : "term";
         switch (e->determiner) {
         case DET_DEFINITE: article = "the"; break;
         case DET_INDEFINITE: article = strchr("aeiou",fold((unsigned char)article_next[0])) ? "an" : "a"; break;
@@ -3150,7 +3150,11 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             english_word(w,e->adjectives[i]->en,first && !article && i == 0);
             md_write(w," ");
         }
-        english_word(w,word,first && !article && !e->adjective_count);
+        if (e->held_label) {
+            md_write(w,"“");
+            write_slice(w,e->surface);
+            md_write(w,"”");
+        } else english_word(w,word,first && !article && !e->adjective_count);
     } else {
         const char *prefix = NULL;
         switch (e->determiner) {
@@ -3167,7 +3171,11 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
         } else if (prefix) md_write(w,prefix);
         if (e->plural) md_write(w,"複数の");
         for (size_t i = 0; i < e->adjective_count; ++i) md_write(w,e->adjectives[i]->ja);
-        md_write(w,e->sense ? e->sense->japanese : e->lexical.entry ? e->lexical.japanese : e->noun->ja);
+        if (e->held_label) {
+            md_write(w,"「");
+            write_slice(w,e->surface);
+            md_write(w,"」");
+        } else md_write(w,e->sense ? e->sense->japanese : e->lexical.entry ? e->lexical.japanese : e->noun->ja);
     }
 }
 
@@ -3180,7 +3188,7 @@ static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, boo
         Nominal head = e->head;
         if (e->relation == NOMINAL_OF && head.determiner == DET_DEFINITE) head.determiner = DET_NONE;
         write_nominal(w,&head,false,object,false,false);
-    } else if (e->relation == NOMINAL_OF || e->definite_reference ||
+    } else if (e->relation == NOMINAL_OF || e->definite_reference || e->related.held_label ||
                (e->head.determiner != DET_NONE && e->head.determiner != DET_DEFINITE)) {
         write_nominal(w,&e->head,true,object,first,false);
         md_write(w," of ");
@@ -3723,6 +3731,7 @@ typedef struct {
     const char *sentence_text;
     size_t sentence_begin;
     bool scoped, grounded, sense_alignment, equivalent_labels;
+    MdLanguagePiece *partial_nominals;
 } ReferenceUse;
 
 static ReferentIdentity reference_identity(const ReferenceUse *used) {
@@ -4124,6 +4133,53 @@ static bool resolve_predicative_sense(Clause *c, bool english) {
     return true;
 }
 
+static bool term_role_evidence(const Nominal *nominal, RoleConstraint allowed) {
+    /* Rendering a refined argument may depend on which specific sense it has. */
+    if (allowed.subtypes) return false;
+    unsigned types = allowed.types & ~MD_SEM_OTHER;
+    for (size_t i = 0; i < nominal->candidates.count; ++i) {
+        const MdSense *reading = &nominal->candidates.items[i];
+        if (reading_match(reading,allowed) != ROLE_MATCH) continue;
+        unsigned lexical = md_senses_role_types(reading) & ~MD_SEM_OTHER;
+        unsigned taxonomic = md_senses_alignment_role_types(reading) & ~MD_SEM_OTHER;
+        if (!types && (lexical | taxonomic)) return true;
+        /* The coarse WordNet animal class also includes animal body parts. */
+        if (((lexical & ~MD_SEM_ANIMAL) | taxonomic) & types) return true;
+    }
+    return false;
+}
+
+static MdLanguageTermRole term_role(const Clause *c, size_t index) {
+    if (index == 0) return MD_LANGUAGE_TERM_SUBJECT;
+    if (index == 1) return MD_LANGUAGE_TERM_OBJECT;
+    if (index == 3 || c->adjunct == ARG_SITE) return MD_LANGUAGE_TERM_SITE;
+    if (c->place || (c->verbal_kind == VERBAL_DURATIVE_STATE && linked_place(c,c->adjunct)))
+        return MD_LANGUAGE_TERM_LOCATION;
+    return c->adjunct == ARG_RECIPIENT ? MD_LANGUAGE_TERM_RECIPIENT : MD_LANGUAGE_TERM_DESTINATION;
+}
+
+static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLanguageTermRole role,
+                               Slice clause, ReferenceUse *used) {
+    MdLanguagePiece *piece = used->partial_nominals;
+    Slice raw = nominal->surface;
+    if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT || nominal->opaque ||
+        nominal->pronoun || nominal->name.bytes || nominal->ambiguous_reference || !raw.bytes ||
+        nominal->expressed_determiner == DET_THIS || nominal->expressed_determiner == DET_THAT ||
+        third_person_reference(nominal->possessor) ||
+        raw.text < clause.text || raw.text+raw.bytes > clause.text+clause.bytes ||
+        !term_role_evidence(nominal,allowed)) return false;
+    size_t begin = used->sentence_begin + (size_t)(raw.text-used->sentence_text);
+    MdLanguageTerm term = {{begin,begin+raw.bytes},role};
+    size_t at = piece->term_count++;
+    while (at && piece->terms[at-1u].source.begin > begin) {
+        piece->terms[at] = piece->terms[at-1u];
+        --at;
+    }
+    piece->terms[at] = term;
+    nominal->held_label = true;
+    return true;
+}
+
 static bool result_subject_proved(const Clause *clause) {
     if (clause->verbal_kind != VERBAL_RESULT_STATE) return true;
     const Entity *subject = &clause->subject;
@@ -4162,12 +4218,16 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
             Entity anchor = {.head=entity->related};
             RoleConstraint association = {0};
             bool known = resolve_nominal_label(&anchor.head,association,source_english,c,used);
-            if (!ground_description(&anchor,discourse,source_english,association,known,used)) return false;
+            if (!ground_description(&anchor,discourse,source_english,association,known,used) &&
+                !hold_nominal_label(&anchor.head,association,MD_LANGUAGE_TERM_ATTACHMENT,node->raw,used))
+                return false;
             entity->related = anchor.head;
         }
         bool selected = resolve_nominal_label(&entity->head,allowed[role],source_english,c,used);
         if (used->grounded) {
-            if (!ground_description(entity,discourse,source_english,allowed[role],selected,used)) return false;
+            if (!ground_description(entity,discourse,source_english,allowed[role],selected,used) &&
+                !hold_nominal_label(&entity->head,allowed[role],term_role(c,role),node->raw,used))
+                return false;
         } else if (!selected) {
             const Referent *known = stated_referent(entity,discourse,source_english,allowed[role]);
             if (!known) return false;
@@ -4250,8 +4310,10 @@ static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *disc
                            sentence->nodes[node->second].source.text;
     size_t preceding = qualifier_first ? node->first : node->second;
     size_t following = qualifier_first ? node->second : node->first;
+    size_t held_before = used->partial_nominals ? used->partial_nominals->term_count : 0u;
     if (!resolve_tree(sentence,preceding,discourse,english,true,used)) return false;
-    if (!asserted_branch(sentence,preceding))
+    if (!asserted_branch(sentence,preceding) ||
+        (used->partial_nominals && used->partial_nominals->term_count != held_before))
         return resolve_tree(sentence,following,discourse,english,true,used);
     return resolve_after_assertion(sentence,preceding,following,discourse,english,used);
 }
@@ -4305,6 +4367,24 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     if (!parsed) return false;
     const Discourse *context = discourse->english == *english ? discourse : NULL;
     return resolve_discourse(sentence,context,*english,used);
+}
+
+static bool parse_partial_nominals(Slice source, const MdLanguageOptions *options, const Discourse *discourse,
+                                   bool *english, ReferenceUse *used, Sentence *sentence, MdLanguagePiece *piece) {
+    if (!options->partial_nominals || options->keep_source_language || !options->grounded_references ||
+        options->opaque_nouns || options->draft_literal) return false;
+    ReferenceUse partial = {.sentence_text=source.text,.sentence_begin=piece->source.begin,
+        .scoped=options->aspectual,.grounded=options->grounded_references,
+        .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+        .partial_nominals=piece};
+    if (!parse_document_sentence(source,options,discourse,english,&partial,sentence) ||
+        *english == options->english || !piece->term_count ||
+        !sentence_number_supported(sentence,options->english)) {
+        piece->term_count = 0;
+        return false;
+    }
+    *used = partial;
+    return true;
 }
 
 static bool parse_label(Slice label, bool *has_name) {
@@ -5303,7 +5383,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
     MdLanguageOptions presentation = *options;
     if (options->keep_source_language) presentation.english = english;
     MdLanguagePiece staged[MD_LANGUAGE_PIECE_LIMIT] = {0};
-    size_t written = 0, unresolved = 0;
+    size_t written = 0, unresolved = 0, generated = 0;
     for (size_t i = 0; i < count; ++i) {
         const PartialOperand *part = &parts[i];
         bool operand_english;
@@ -5316,23 +5396,31 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
                              .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
         /* Parse each operand without a borrowed subject or sibling references.
            The intact tree has already established the scope and clause mood. */
-        if (!parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) ||
-            operand_english != english || sentence.nodes[0].mood != part->mood ||
-            !resolve_discourse(&sentence,NULL,operand_english,&used) ||
-            !sentence_number_supported(&sentence,presentation.english)) {
+        bool exact = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
+                     operand_english == english && sentence.nodes[0].mood == part->mood &&
+                     resolve_discourse(&sentence,NULL,operand_english,&used) &&
+                     sentence_number_supported(&sentence,presentation.english);
+        if (!exact) {
             ++unresolved;
-            continue;
+            Discourse isolated = {0};
+            if (!parse_partial_nominals(part->raw,options,&isolated,&operand_english,&used,&sentence,piece) ||
+                operand_english != english || sentence.nodes[0].mood != part->mood) {
+                piece->term_count = 0;
+                continue;
+            }
         }
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
         write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,true,true);
         if (!writer.ok || writer.len > 4096-*total-written) return false;
         written += writer.len;
-        piece->resolved = piece->analysis_complete = true;
+        ++generated;
+        piece->resolved = true;
+        piece->analysis_complete = exact;
         piece->has_proper_name = sentence_has_proper_name(&sentence);
         piece->antecedent_clause = used.clause;
         piece->tense_basis = used.tense_basis;
     }
-    if (!unresolved || unresolved == count) return false;
+    if (!unresolved || !generated) return false;
     for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
     out->unresolved += unresolved;
     *total += written;
@@ -5378,6 +5466,8 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
             reset_discourse(&discourse);
             continue;
         }
+        if (!known && operation == MD_LANGUAGE_TRANSLATE)
+            known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,&sentence,piece);
         ++out->count;
         if (options->discourse) {
             if (known) {
@@ -5388,7 +5478,8 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
                     piece->leading_link = MD_LANGUAGE_LINK_THEN;
                     piece->link_source = absolute_span(source,used.transition);
                 }
-                remember_sentence(&discourse,&sentence,piece->source,english_parsed,reference_identity(&used));
+                if (piece->term_count) reset_discourse(&discourse);
+                else remember_sentence(&discourse,&sentence,piece->source,english_parsed,reference_identity(&used));
             } else {
                 reset_discourse(&discourse);
             }
@@ -5419,10 +5510,13 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         if (!w.ok || w.len > 4096-total) return MD_LANGUAGE_LIMIT;
         total += w.len;
         piece->resolved = true;
-        piece->analysis_complete = known && !adds_heading;
+        piece->analysis_complete = known && !adds_heading && !piece->term_count;
         piece->has_proper_name = known && sentence_has_proper_name(&sentence);
+        if (piece->term_count) ++out->unresolved;
     }
     if (!out->unresolved) return MD_LANGUAGE_COMPLETE;
-    return out->unresolved == out->count ? MD_LANGUAGE_UNSUPPORTED : MD_LANGUAGE_PARTIAL;
+    for (size_t i = 0; i < out->count; ++i)
+        if (out->pieces[i].resolved) return MD_LANGUAGE_PARTIAL;
+    return MD_LANGUAGE_UNSUPPORTED;
 }
 
