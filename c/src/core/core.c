@@ -238,6 +238,9 @@ typedef struct {
     bool partial_selection;
     bool language_partial, language_unresolved;
     const char *content_id, *locale, *language_data;
+    const char *quantity_unit, *counted_subject;
+    size_t counted_subject_length;
+    int quantity_ranges, counted_range;
     const MdGrounding *explanation;
     char explanation_concept[MD_ID_LIMIT+1];
     const char *question_type, *answer, *answer_origin;
@@ -262,6 +265,19 @@ static const char *effective_condition(const DecisionDetails *details, const MdJ
         }
     return id && details && details->condition_to && !strcmp(id,details->condition_from) ?
            details->condition_to : id;
+}
+
+static void write_exact_value(MdWriter *w, const DecisionDetails *d,
+                              const char *decimal, size_t length) {
+    const char *unit = d ? d->quantity_unit : NULL;
+    if (unit) {
+        md_write(w,"{\"種別\":\"数量\",\"単位ID\":");
+        md_quote_n(w,unit,strlen(unit));
+        md_write(w,",\"値\":");
+    }
+    md_write(w,"{\"種別\":\"整数\",\"値\":");
+    md_quote_n(w,decimal,length);
+    md_write(w,unit ? "}}" : "}");
 }
 
 static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *value,
@@ -304,6 +320,17 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_quote_n(w,d->locale,strlen(d->locale));
         md_write(w,"}");
     }
+    if (d->quantity_unit) {
+        md_write(w,",\"数量根拠\":");
+        md_write_json(w,request,d->quantity_ranges);
+        if (d->counted_subject) {
+            md_write(w,",\"計数対象\":{\"表記\":");
+            md_quote_n(w,d->counted_subject,d->counted_subject_length);
+            md_write(w,",\"原文位置\":");
+            md_write_json(w,request,d->counted_range);
+            md_write(w,"}");
+        }
+    }
     if (d->language_data) {
         md_write(w,",\"言語資材版\":");
         md_quote_n(w,d->language_data,strlen(d->language_data));
@@ -320,9 +347,13 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,d->quote);
         md_write(w,"]");
     } else if (d->blocks && value) {
-        md_write(w,",\"成果ブロック\":[{\"種別\":\"値\",\"値\":{\"種別\":\"整数\",\"値\":");
-        md_quote_n(w,decimal,(size_t)decimal_size);
-        md_write(w,"}}]");
+        md_write(w,",\"成果ブロック\":[{\"種別\":\"値\",\"値\":");
+        write_exact_value(w,d,decimal,(size_t)decimal_size);
+        if (d->counted_subject) {
+            md_write(w,",\"計数対象\":");
+            md_quote_n(w,d->counted_subject,d->counted_subject_length);
+        }
+        md_write(w,"}]");
     } else if (d->blocks && relation && relation->result.truth != MD_TRUTH_UNKNOWN) {
         md_write(w,",\"成果ブロック\":[{\"種別\":\"命題\",\"命題\":");
         if (!md_rel_write_goal(w,request,relation->atom)) w->ok = false;
@@ -470,9 +501,8 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     } else if (value) {
         decimal_size = snprintf(decimal,sizeof(decimal),"%" PRId64,*value);
         if (decimal_size < 0 || (size_t)decimal_size >= sizeof(decimal)) return false;
-        md_write(&w,",\"成果\":{\"種別\":\"整数\",\"値\":");
-        md_quote_n(&w,decimal,(size_t)decimal_size);
-        md_write(&w,"}");
+        md_write(&w,",\"成果\":");
+        write_exact_value(&w,details,decimal,(size_t)decimal_size);
     } else if (relation && adopted) {
         md_write(&w,relation->result.truth == MD_TRUTH_TRUE ?
                      ",\"成果\":{\"種別\":\"命題支持\",\"値\":\"真\"}" :
@@ -520,7 +550,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -544,6 +574,14 @@ static bool adopted_integer(const MdJson *j, int root, int64_t *out) {
            str_is(j,field(j,body,"状態"),"回答確定") &&
            str_is(j,field(j,body,"採否"),"採用") &&
            md_integer_term(j,field(j,body,"成果"),out);
+}
+
+static bool adopted_quantity(const MdJson *j, int root) {
+    int body = field(j,root,"本体");
+    return str_is(j,field(j,root,"種別"),"判断") &&
+           str_is(j,field(j,body,"状態"),"回答確定") &&
+           str_is(j,field(j,body,"採否"),"採用") &&
+           str_is(j,field(j,field(j,body,"成果"),"種別"),"数量");
 }
 
 static size_t parent_length(const char *id) {
@@ -684,16 +722,24 @@ static bool contextual_candidates(const RequestContext *ctx, DecisionDetails *d,
             d->choice_count = 1;
             return true;
         }
+        /* A typed previous amount is still the prior result, even when this
+           integer operation cannot consume it. Do not substitute an older integer. */
+        if (ctx->dialogue_r15 && adopted_quantity(&j,0)) return true;
         int result = field(&j,field(&j,0,"本体"),"成果");
         int parts = field(&j,result,"部分");
         if (!str_is(&j,field(&j,result,"種別"),"複合結果") || !kind(&j,parts,MD_JSON_ARRAY)) continue;
         for (int p = j.nodes[parts].child; p >= 0; p = j.nodes[p].next) {
             int child = field(&j,p,"判断");
             int id = field(&j,child,"識別");
-            if (!adopted_integer(&j,child,&ignored)) continue;
+            bool quantity = ctx->dialogue_r15 && adopted_quantity(&j,child);
+            if (!quantity && !adopted_integer(&j,child,&ignored)) continue;
             if (!nonempty_string(&j,id) || !md_identifier(j.nodes[id].text,j.nodes[id].text_len))
                 return false;
             if (consumed_in_group(&j,parts,j.nodes[id].text)) continue;
+            if (quantity) {
+                d->choice_count = 0;
+                return true;
+            }
             if (d->choice_count == CONTEXT_CHOICES) return false;
             memcpy(d->choices[d->choice_count++],j.nodes[id].text,j.nodes[id].text_len+1);
         }
@@ -709,6 +755,40 @@ static bool span_value(const MdJson *j, int span, const char *text, size_t n,
            nonnegative_index(j,field(j,span,"終了"),n,end) &&
            *begin < *end && ((unsigned char)text[*begin] & 0xc0u) != 0x80u &&
            (*end == n || ((unsigned char)text[*end] & 0xc0u) != 0x80u);
+}
+
+static bool additive_quantity(const RequestContext *ctx, const MdJson *j, int constraint,
+                              Operation operation, int operands, const int64_t args[2],
+                              DecisionDetails *d) {
+    if (!ctx->dialogue_r15 || operation != OP_ADD || args[0] < 0 || args[1] < 0) return false;
+    int units = field(j,constraint,"数量単位"), ranges = field(j,constraint,"数量根拠");
+    int subject = field(j,constraint,"計数対象");
+    if (!object_size(j,constraint,subject >= 0 ? 3u : 2u) || !kind(j,units,MD_JSON_ARRAY) ||
+        !kind(j,ranges,MD_JSON_ARRAY) || children(j,units) != 2 || children(j,ranges) != 2) return false;
+    int unit = j->nodes[units].child;
+    if (!nonempty_string(j,unit) || !md_identifier(j->nodes[unit].text,j->nodes[unit].text_len) ||
+        str_is(j,unit,"kilo-unspecified") || !str_is(j,j->nodes[unit].next,j->nodes[unit].text)) return false;
+    int range = j->nodes[ranges].child, arg = j->nodes[operands].child;
+    size_t begins[2], ends[2];
+    for (int i = 0; i < 2; ++i) {
+        if (!str_is(j,field(j,arg,"種別"),"整数") ||
+            !span_value(j,range,ctx->source,ctx->source_len,&begins[i],&ends[i]) ||
+            begins[i] < ctx->begin || ends[i] > ctx->end) return false;
+        range = j->nodes[range].next;
+        arg = j->nodes[arg].next;
+    }
+    if (begins[0] < ends[1] && begins[1] < ends[0]) return false;
+    if (subject >= 0) {
+        size_t begin, end;
+        if (!span_value(j,subject,ctx->source,ctx->source_len,&begin,&end) ||
+            begin < ctx->begin || end > ctx->end) return false;
+        d->counted_subject = ctx->source+begin;
+        d->counted_subject_length = end-begin;
+        d->counted_range = subject;
+    }
+    d->quantity_unit = j->nodes[unit].text;
+    d->quantity_ranges = ranges;
+    return true;
 }
 
 static void quote_source_ranges(MdWriter *w, const MdJson *record, size_t begin, size_t end) {
@@ -2312,8 +2392,20 @@ static void compare_cell(MdWriter *w, const char *value) {
     md_write(w,"}");
 }
 
+static void comparison_label(MdWriter *w, const char *meaning, const char *localized,
+                             bool english, bool canonical) {
+    if (!canonical) {
+        compare_cell(w,english ? localized : meaning);
+        return;
+    }
+    md_write(w,"{\"種別\":\"ラベル\",\"値\":");
+    md_quote_n(w,meaning,strlen(meaning));
+    md_write(w,"}");
+}
+
 static void compare_rows(MdWriter *w, const ChatSource *left, const MdChatResult *a,
-                         const ChatSource *right, const MdChatResult *b, bool english) {
+                         const ChatSource *right, const MdChatResult *b, bool english,
+                         bool canonical) {
     bool matched[MD_CHAT_RESULT_LIMIT] = {0};
     bool first = true;
     for (size_t i = 0; i < a->count; ++i) {
@@ -2328,8 +2420,9 @@ static void compare_rows(MdWriter *w, const ChatSource *left, const MdChatResult
         if (!first) md_write(w,",");
         first = false;
         md_write(w,"[");
-        compare_cell(w,peer < b->count ? (english ? "Shared" : "共通") :
-                                        (english ? "Left only" : "左のみ"));
+        bool shared = peer < b->count;
+        comparison_label(w,shared ? "共通" : "左のみ",shared ? "Shared" : "Left only",
+                         english,canonical);
         md_write(w,",");
         quote_block(w,left->text,a->spans[i].begin,a->spans[i].end,left->id,left->citation,
                     left->literal,left->literal ? NULL : &left->saved);
@@ -2345,7 +2438,7 @@ static void compare_rows(MdWriter *w, const ChatSource *left, const MdChatResult
         if (!first) md_write(w,",");
         first = false;
         md_write(w,"[");
-        compare_cell(w,english ? "Right only" : "右のみ");
+        comparison_label(w,"右のみ","Right only",english,canonical);
         md_write(w,",");
         compare_cell(w,"—");
         md_write(w,",");
@@ -2397,11 +2490,11 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
         return MD_OK;
     }
     if (x.more || y.more) { *reason = "CHAT_RESOURCE_LIMIT"; return MD_OK; }
-    bool english = str_is(j,lang,"en");
+    bool english = !ctx->dialogue_r15 && str_is(j,lang,"en");
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
     md_write(&w,english ? "{\"種別\":\"表\",\"見出し\":[\"Exact line comparison\",\"Left\",\"Right\"],\"行\":[" :
                          "{\"種別\":\"表\",\"見出し\":[\"行の完全一致\",\"左\",\"右\"],\"行\":[");
-    compare_rows(&w,&a,&x,&b,&y,english);
+    compare_rows(&w,&a,&x,&b,&y,english,ctx->dialogue_r15);
     md_write(&w,"]}");
     if (!w.ok || w.len > MD_WIRE_CAP-1200) {
         d->quote[0] = '\0';
@@ -2529,6 +2622,88 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
     md_write(&w,"}");
     if (!w.ok) return MD_ERROR;
     *reason = thanks ? "CHAT_ACKNOWLEDGEMENT" : "CHAT_GREETING";
+    return MD_OK;
+}
+
+static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int op,
+                                 DecisionDetails *d, const char **reason) {
+    int target = field(j,op,"参照"), display = field(j,op,"表示"), lang = field(j,display,"言語");
+    size_t begin, end;
+    if (!object_size(j,op,4) || !object_size(j,target,2) ||
+        !str_is(j,field(j,target,"種別"),"原文") || !object_size(j,display,1) ||
+        !span_value(j,field(j,target,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
+        begin < ctx->begin || end != ctx->end) return MD_REJECTED;
+
+    MdLanguageObservation observation;
+    if (!md_language_observe(ctx->source+begin,end-begin,NULL,&observation) ||
+        !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
+
+    /* Invite the speaker to elaborate on what they brought up.
+       The observation is scoped to this response. It creates no fact about a person. */
+    static const struct {
+        MdLanguageObservationKind kind;
+        const char *en, *ja;
+    } openings[] = {
+        {MD_LANGUAGE_STATE_WELLBEING,
+         "Would it help to talk about how you've been feeling physically?",
+         "体の調子について、気になることがあれば聞かせてください。"},
+        {MD_LANGUAGE_STATE_MOOD,
+         "Would you like to talk about what brought up that feeling?",
+         "その気持ちについて、話せるところから聞かせてください。"},
+        {MD_LANGUAGE_STATE_WORKLOAD,
+         "Would you like to talk through what's been on your mind about your schedule?",
+         "予定や抱えていることを、一緒に整理しましょうか？"},
+        {MD_LANGUAGE_STATE_READINESS,
+         "What are you getting ready for?",
+         "何に向けた準備か、よければ聞かせてください。"}
+    };
+    char message[640] = "";
+    MdWriter reply = {message,0,sizeof(message),true};
+    bool english = observation.source_english;
+    const char *opening = NULL;
+    for (size_t i = 0; i < sizeof openings / sizeof openings[0]; ++i) {
+        if (openings[i].kind != observation.kind) continue;
+        opening = english ? openings[i].en : openings[i].ja;
+        break;
+    }
+    if (!opening || !observation.state_english) return MD_ERROR;
+
+    if (observation.negative) {
+        if (english) {
+            md_write(&reply,"You said you ");
+            md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ? "didn't feel " :
+                           observation.tense == MD_LANGUAGE_TENSE_FUTURE ? "won't feel " : "don't feel ");
+            md_write(&reply,observation.state_english);
+            md_write(&reply,". ");
+        }
+        opening = english ? "Is there anything about how you do feel that you'd like to share?" :
+                            "どんな調子か、もう少し聞いてもいいですか？";
+    } else if (observation.tense == MD_LANGUAGE_TENSE_FUTURE) {
+        opening = english ? "What are you expecting from that situation?" :
+                            "これからのことについて、よければもう少し聞かせてください。";
+    } else if (english) {
+        md_write(&reply,"You mentioned feeling ");
+        md_write(&reply,observation.state_english);
+        md_write(&reply,". ");
+    } else if (observation.kind == MD_LANGUAGE_STATE_WELLBEING &&
+               (!strcmp(observation.state,"疲労") || !strcmp(observation.state,"眠気"))) {
+        opening = observation.tense == MD_LANGUAGE_TENSE_PAST ?
+                  "疲れのこと、話したいことがあれば聞かせてください。" :
+                  "少し休める時間はありそうですか？ 話したいことがあれば聞かせてください。";
+    } else if (observation.kind == MD_LANGUAGE_STATE_MOOD &&
+               (!strcmp(observation.state,"喜び") || !strcmp(observation.state,"安心"))) {
+        opening = "よかったですね。どんなことがあったのか、よければ聞かせてください。";
+    }
+    md_write(&reply,opening);
+    if (!reply.ok) return MD_ERROR;
+
+    d->locale = j->nodes[lang].text;
+    MdWriter w = {d->quote,0,sizeof(d->quote),true};
+    md_write(&w,"{\"種別\":\"文\",\"本文\":");
+    md_quote_n(&w,message,reply.len);
+    md_write(&w,"}");
+    if (!w.ok) return MD_ERROR;
+    *reason = "CHAT_OBSERVATION";
     return MD_OK;
 }
 
@@ -2874,7 +3049,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r14 = str_is(&j,version,MD_INPUT_VERSION_C50_R14);
+    bool dialogue_r15 = str_is(&j,version,MD_INPUT_VERSION_C50_R15);
+    bool dialogue_r14 = dialogue_r15 || str_is(&j,version,MD_INPUT_VERSION_C50_R14);
     bool dialogue_r13 = dialogue_r14 || str_is(&j,version,MD_INPUT_VERSION_C50_R13);
     bool dialogue_r12 = dialogue_r13 || str_is(&j,version,MD_INPUT_VERSION_C50_R12);
     bool dialogue_r11 = dialogue_r12 || str_is(&j,version,MD_INPUT_VERSION_C50_R11);
@@ -2987,6 +3163,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r8 = dialogue_r8, .dialogue_r9 = dialogue_r9, .dialogue_r10 = dialogue_r10,
         .dialogue_r11 = dialogue_r11, .dialogue_r12 = dialogue_r12, .dialogue_r13 = dialogue_r13,
         .dialogue_r14 = dialogue_r14,
+        .dialogue_r15 = dialogue_r15,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
@@ -3184,7 +3361,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         reason = "CONDITION_FALSE";
     } else if (truth != MD_TRUTH_TRUE) {
         reason = truth == MD_TRUTH_CONFLICT ? "CONDITION_CONFLICT" : "CONDITION_UNKNOWN";
-    } else if (children(j,constraint) != 0) {
+    } else if (children(j,constraint) != 0 &&
+               !additive_quantity(context,j,constraint,operation,operands,args,&details)) {
         reason = "CONDITIONS_OR_CONSTRAINTS_NOT_BOUND";
     } else if (reply || topic || correction) {
         if (!str_is(j,purpose,"会話状態") || !str_is(j,target,"処理参照")) return MD_REJECTED;
@@ -3214,15 +3392,17 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         }
         bool topical = anchor.length || (context->dialogue && topic_action &&
                                          str_is(j,field(j,ref,"種別"),"話題"));
-        bool social = context->dialogue && (str_is(j,verb,"挨拶") ||
-                      (context->dialogue_r13 && str_is(j,verb,"感謝")));
-        MdStatus outcome = social ? chat_greeting(context,j,op,&details,&reason) :
+        bool observation = context->dialogue_r15 && str_is(j,verb,"近況共有");
+        bool greeting = context->dialogue && (str_is(j,verb,"挨拶") ||
+                         (context->dialogue_r13 && str_is(j,verb,"感謝")));
+        MdStatus outcome = observation ? chat_observation(context,j,op,&details,&reason) :
+                           greeting ? chat_greeting(context,j,op,&details,&reason) :
                            topical ? evaluate_topic(context,j,op,&anchor,concept,relation_key,&grounded,&explanation,&details,&reason) :
                            context->dialogue && str_is(j,verb,"比較") ?
                                evaluate_comparison(context,j,op,&details,&reason) :
                                evaluate_chat(context,j,op,&details,&reason);
         if (outcome != MD_OK) return outcome;
-        if (social) {
+        if (observation || greeting) {
             status = "応答";
         } else if (grounded.adopted || (details.quote[0] && !details.language_unresolved)) {
             status = details.language_partial ? "部分確定" : "回答確定";
@@ -3327,7 +3507,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         reason = "EXACT_INTEGER_RANGE_EXCEEDED";
     } else {
         status = "回答確定";
-        reason = "EXACT_INTEGER_RESULT";
+        reason = details.quantity_unit ? "EXACT_QUANTITY_RESULT" : "EXACT_INTEGER_RESULT";
         adopted_value = &value;
         change->kind = MD_SAVE_JUDGMENT;
         memcpy(change->id,jid,strlen(jid)+1);

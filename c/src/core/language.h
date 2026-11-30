@@ -35,7 +35,41 @@ typedef struct {
     bool transport_entry; /* Resolve a common boarding event before choosing its target-language form. */
     bool composite_predicates; /* Analyze lexical complements and inflection separately. */
     bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
+    bool observations; /* Parse the state lexicon only for an observation request. */
 } MdLanguageOptions;
+
+typedef enum {
+    MD_LANGUAGE_SUBJECT_UNSTATED,
+    MD_LANGUAGE_SUBJECT_SPEAKER,
+    MD_LANGUAGE_SUBJECT_SPEAKER_GROUP
+} MdLanguageObservationSubject;
+
+typedef enum {
+    MD_LANGUAGE_STATE_WELLBEING,
+    MD_LANGUAGE_STATE_MOOD,
+    MD_LANGUAGE_STATE_WORKLOAD,
+    MD_LANGUAGE_STATE_READINESS
+} MdLanguageObservationKind;
+
+typedef enum {
+    MD_LANGUAGE_TENSE_PRESENT, MD_LANGUAGE_TENSE_PAST, MD_LANGUAGE_TENSE_FUTURE
+} MdLanguageObservationTense;
+
+typedef struct {
+    MdLanguageObservationSubject subject;
+    MdLanguageObservationKind kind;
+    MdLanguageObservationTense tense;
+    const char *state, *time; /* Stable Japanese labels. An absent time is NULL. */
+    const char *state_english; /* Canonical English adjective for the same state. */
+    bool negative, source_english;
+    MdChatSpan source, subject_source, predicate_source, time_source;
+} MdLanguageObservation;
+
+/* Recognize a self state in one declarative statement. Missing Japanese
+   subjects remain unspecified. NULL options use the current state grammar.
+   All ranges index the source's UTF-8 bytes. */
+bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
+                         MdLanguageObservation *out);
 
 typedef enum {
     MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN

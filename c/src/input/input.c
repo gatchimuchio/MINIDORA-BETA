@@ -533,6 +533,21 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_write(w,"]");
         first = false;
     }
+    if (clause->left.quantity_span.end && clause->right.quantity_span.end) {
+        if (!first) md_write(w,",");
+        md_write(w,"\"数量根拠\":[");
+        span_json(w,clause->left.quantity_span);
+        md_write(w,",");
+        span_json(w,clause->right.quantity_span);
+        md_write(w,"]");
+        first = false;
+    }
+    if (clause->counted_target.end) {
+        if (!first) md_write(w,",");
+        md_write(w,"\"計数対象\":");
+        span_json(w,clause->counted_target);
+        first = false;
+    }
     if (clause->time_kind) {
         if (!first) md_write(w,",");
         md_write(w,"\"時点\":{\"識別\":");
@@ -625,7 +640,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
         !md_make_id(pid,"process",turn) || !document->count || document->count > MD_SURFACE_CLAUSES)
         return MD_ERROR;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
-    bool chat_results = !strcmp(version,MD_INPUT_VERSION_C50_R14);
+    bool chat_results = !strcmp(version,MD_INPUT_VERSION_C50_R14) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R15);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,&deps[i])) return MD_REJECTED;
     input->source = source;
@@ -707,7 +723,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R14 ? MD_INPUT_VERSION_C50_R14 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R15 ? MD_INPUT_VERSION_C50_R15 :
+                                           grammar == MD_INPUT_C50_R14 ? MD_INPUT_VERSION_C50_R14 :
                                            grammar == MD_INPUT_C50_R13 ? MD_INPUT_VERSION_C50_R13 :
                                            grammar == MD_INPUT_C50_R12 ? MD_INPUT_VERSION_C50_R12 :
                                            grammar == MD_INPUT_C50_R11 ? MD_INPUT_VERSION_C50_R11 :
@@ -727,7 +744,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
+                (grammar == MD_INPUT_C50_R15 ? md_surface_parse_dialogue_r15(source,n,&document) :
+                 grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
                  grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
                  grammar >= MD_INPUT_C50_R11 ? md_surface_parse_dialogue_r11(source,n,&document) :
                                                md_surface_parse_dialogue_r4(source,n,&document)))
@@ -751,6 +769,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R14,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R15,input);
 }
 

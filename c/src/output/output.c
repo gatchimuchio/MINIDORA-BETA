@@ -46,6 +46,37 @@ static bool render_value(MdWriter *w, const MdJson *j, int node) {
     return w->ok;
 }
 
+static bool render_quantity(MdWriter *w, const MdJson *j, int block, int value, bool english) {
+    const char *unit = string_field(j,value,"単位ID");
+    int amount = md_json_get(j,value,"値");
+    const char *type = string_field(j,amount,"種別");
+    if (!unit || !type || (strcmp(type,"整数") && strcmp(type,"有理数") && strcmp(type,"有限十進")))
+        return false;
+    static const struct { const char *id, *ja, *en; } labels[] = {
+        {"item","個","items"}, {"flat-item","枚","items"}, {"long-item","本","items"},
+        {"volume","冊","volumes"}, {"person","人","people"},
+        {"second","秒","s"}, {"minute","分","min"}, {"hour","時間","h"},
+        {"yen","円","yen"}, {"dollar","ドル","dollars"}
+    };
+    const char *label = unit;
+    bool suffix = false;
+    for (size_t i = 0; i < sizeof labels / sizeof *labels; ++i) {
+        if (strcmp(unit,labels[i].id)) continue;
+        label = english ? labels[i].en : labels[i].ja;
+        suffix = !english;
+        break;
+    }
+    if (english && !strcmp(unit,"item")) {
+        const char *target = string_field(j,block,"計数対象");
+        size_t length = target ? strspn(target,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") : 0;
+        if (length && !target[length]) label = target;
+    }
+    if (!render_value(w,j,amount)) return false;
+    if (!suffix) md_write(w," ");
+    write_display(w,label,DISPLAY_INLINE,false);
+    return w->ok;
+}
+
 static bool node_is(const MdJson *j, int node, MdJsonKind kind) {
     return node >= 0 && j->nodes[node].kind == kind;
 }
@@ -241,8 +272,12 @@ static bool write_sequence(MdWriter *w, const MdJson *j, int array, bool english
     return w->ok;
 }
 
+static const LocalLabel table_labels[] = {
+    {"抜粋","Passage"}, {"行の完全一致","Exact line comparison"}, {"左","Left"}, {"右","Right"},
+    {"共通","Shared"}, {"左のみ","Left only"}, {"右のみ","Right only"}
+};
+
 static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {
-    static const LocalLabel table_labels[] = {{"抜粋","Passage"}};
     int header = md_json_get(j,block,"見出し"), rows = md_json_get(j,block,"行");
     if (!node_is(j,header,MD_JSON_ARRAY) || !node_is(j,rows,MD_JSON_ARRAY)) return false;
     size_t columns = 0;
@@ -308,9 +343,18 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         write_display(w,text,DISPLAY_PROSE,false);
         return w->ok;
     }
+    if (!strcmp(type,"ラベル")) {
+        const char *label = string_field(j,block,"値");
+        if (!label) return false;
+        write_label(w,label,english,table_labels,sizeof(table_labels)/sizeof(*table_labels));
+        return w->ok;
+    }
     if (!strcmp(type,"値")) {
         int value = md_json_get(j,block,"値"), query = md_json_get(j,block,"知識照会");
-        return query >= 0 ? render_knowledge_value(w,j,query,value,english) : render_value(w,j,value);
+        if (query >= 0) return render_knowledge_value(w,j,query,value,english);
+        const char *value_type = string_field(j,value,"種別");
+        return value_type && !strcmp(value_type,"数量") ? render_quantity(w,j,block,value,english) :
+                                                         render_value(w,j,value);
     }
     if (!strcmp(type,"式")) return write_equation(w,j,block);
     if (!strcmp(type,"条件")) return write_condition(w,j,block,english);

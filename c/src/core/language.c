@@ -121,7 +121,8 @@ static const Predicate predicates[] = {
 };
 
 typedef enum { TIME_NONE, TIME_NOW, TIME_TODAY, TIME_YESTERDAY, TIME_TOMORROW,
-               TIME_EVERY_DAY, TIME_LAST_WEEK, TIME_THIS_WEEK, TIME_NEXT_WEEK, TIME_YET } Time;
+               TIME_EVERY_DAY, TIME_LAST_WEEK, TIME_THIS_WEEK, TIME_NEXT_WEEK, TIME_YET,
+               TIME_RECENTLY, TIME_LATELY } Time;
 typedef enum { TIME_UNBOUNDED, TIME_DAY, TIME_WEEK } TimeUnit;
 typedef struct { const char *en, *ja; TimeUnit unit; int displacement; } TimeWord;
 static const TimeWord times[] = {
@@ -130,10 +131,43 @@ static const TimeWord times[] = {
     {"yesterday","昨日",TIME_DAY,-1},{"tomorrow","明日",TIME_DAY,1},
     {"every day","毎日",TIME_UNBOUNDED,0},
     {"last week","先週",TIME_WEEK,-1},{"this week","今週",TIME_WEEK,0},
-    {"next week","来週",TIME_WEEK,1},{"yet","まだ",TIME_UNBOUNDED,0}
+    {"next week","来週",TIME_WEEK,1},{"yet","まだ",TIME_UNBOUNDED,0},
+    {"recently","最近",TIME_UNBOUNDED,0},{"lately","最近",TIME_UNBOUNDED,0}
 };
 
 typedef struct { const char *en, *ja; } Modifier;
+typedef struct {
+    Modifier adjective;
+    const Verb *japanese_verb;
+    MdLanguageObservationKind kind;
+    const char *state;
+} StateWord;
+
+static const Verb fatigue_state = {.ja="疲れる",.conjugation=V_ICHIDAN,.flags=VB_ACTIVITY};
+static const Verb relief_state = {.ja="ほっとする",.conjugation=V_SURU,.flags=VB_ACTIVITY};
+static const Verb irritation_state = {.ja="いらいらする",.conjugation=V_SURU,.flags=VB_ACTIVITY};
+
+static const StateWord state_words[] = {
+    {{"tired",NULL},&fatigue_state,MD_LANGUAGE_STATE_WELLBEING,"疲労"},
+    {{"exhausted",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"疲労"},
+    {{"well","元気な"},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気"},
+    {{"fine",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気"},
+    {{"okay",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気"},
+    {{"sleepy","眠い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"眠気"},
+    {{"unwell","具合が悪い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"体調不良"},
+    {{"sick","体調が悪い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"体調不良"},
+    {{"worried","心配な"},NULL,MD_LANGUAGE_STATE_MOOD,"不安"},
+    {{"anxious","不安な"},NULL,MD_LANGUAGE_STATE_MOOD,"不安"},
+    {{"sad","悲しい"},NULL,MD_LANGUAGE_STATE_MOOD,"悲しみ"},
+    {{"happy","うれしい"},NULL,MD_LANGUAGE_STATE_MOOD,"喜び"},
+    {{"glad","嬉しい"},NULL,MD_LANGUAGE_STATE_MOOD,"喜び"},
+    {{"relieved",NULL},&relief_state,MD_LANGUAGE_STATE_MOOD,"安心"},
+    {{"lonely","寂しい"},NULL,MD_LANGUAGE_STATE_MOOD,"孤独"},
+    {{"irritated",NULL},&irritation_state,MD_LANGUAGE_STATE_MOOD,"いらだち"},
+    {{"busy",NULL},NULL,MD_LANGUAGE_STATE_WORKLOAD,"忙しさ"},
+    {{"ready",NULL},NULL,MD_LANGUAGE_STATE_READINESS,"準備"}
+};
+
 static const Modifier adjectives[] = {
     {"new","新しい"},{"old","古い"},{"important","重要な"},{"safe","安全な"},
     {"dangerous","危険な"},{"simple","簡単な"},{"difficult","難しい"},
@@ -177,8 +211,10 @@ typedef struct {
     const char *site_link;
     const char *topic_location_particle;
     Slice finite_surface;
+    Slice time_surface;
     const Predicate *predicate;
     const Modifier *quality;
+    const StateWord *state_word;
     Time time;
     Tense tense;
     Mood mood;
@@ -187,6 +223,7 @@ typedef struct {
     bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool composite_predicates, site_topic;
+    bool observations;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis;
     const Modifier *manner;
@@ -215,7 +252,7 @@ static Slice trim(Slice s) {
 const char *md_language_time_label(const char *text, size_t bytes, bool english) {
     if (!text || !bytes) return NULL;
     Slice label = trim(slice(text,bytes));
-    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+    for (size_t i = 1; i < TIME_RECENTLY; ++i)
         if (folded(label,times[i].en) || exact(label,times[i].ja))
             return english ? times[i].en : times[i].ja;
     return NULL;
@@ -233,6 +270,10 @@ static bool consume_prefix(Slice *s, const char *prefix) {
     s->text += n;
     s->bytes -= n;
     return true;
+}
+
+static bool time_available(Time time, bool observations) {
+    return observations || time < TIME_RECENTLY;
 }
 static bool has_noun(const Entity *e) { return e->noun || e->lexical.entry || e->sense || e->candidates.count || e->opaque; }
 static bool present(const Entity *e) { return has_noun(e) || e->pronoun || e->name.bytes; }
@@ -424,7 +465,20 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
     for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
         if (en ? folded(s,object ? pronouns[i].object : pronouns[i].en) : exact(s,pronouns[i].ja)) {
             if (determiner != DET_NONE) return false;
-            *e = (Entity){.pronoun=&pronouns[i],.plural=pronouns[i].plural,.japanese_source=!en};
+            *e = (Entity){.pronoun=&pronouns[i],.plural=pronouns[i].plural,.japanese_source=!en,
+                          .surface=grammar->observations ? s : (Slice){0}};
+            return true;
+        }
+    }
+    if (grammar->observations && !en && determiner == DET_NONE) {
+        static const struct { const char *word; size_t pronoun; } spoken_subjects[] = {
+            {"わたし",P_I},{"僕",P_I},{"ぼく",P_I},{"俺",P_I},{"おれ",P_I},
+            {"わたしたち",P_WE},{"私達",P_WE},{"僕たち",P_WE},{"僕達",P_WE},{"俺たち",P_WE}
+        };
+        for (size_t i = 0; i < sizeof(spoken_subjects)/sizeof(*spoken_subjects); ++i) {
+            if (!exact(s,spoken_subjects[i].word)) continue;
+            const Pronoun *subject = &pronouns[spoken_subjects[i].pronoun];
+            *e = (Entity){.pronoun=subject,.plural=subject->plural,.japanese_source=true,.surface=s};
             return true;
         }
     }
@@ -738,13 +792,15 @@ static void japanese_te_form(char out[96], const Verb *verb) {
     memcpy(out+bytes-strlen("た"),!strcmp(ending,"だ") ? "で" : "て",sizeof("て"));
 }
 
+static const char *japanese_progressive_suffix(Tense tense, bool neg, bool polite) {
+    if (polite) return tense == PAST ? (neg ? "いませんでした" : "いました") : (neg ? "いません" : "います");
+    return tense == PAST ? (neg ? "いなかった" : "いた") : (neg ? "いない" : "いる");
+}
+
 static void japanese_progressive(char out[96], const Verb *verb, Tense tense, bool neg, bool polite) {
     japanese_te_form(out,verb);
     MdWriter writer = {out,strlen(out),96,true};
-    const char *ending;
-    if (polite) ending = tense == PAST ? (neg ? "いませんでした" : "いました") : (neg ? "いません" : "います");
-    else ending = tense == PAST ? (neg ? "いなかった" : "いた") : (neg ? "いない" : "いる");
-    md_write(&writer,ending);
+    md_write(&writer,japanese_progressive_suffix(tense,neg,polite));
 }
 
 static void japanese_ability(char out[96], const Verb *verb, bool neg, bool polite) {
@@ -1134,9 +1190,11 @@ static size_t english_front_site(Slice *tokens, size_t n, Clause *c) {
     return 0;
 }
 
-static bool token_time(Slice *tokens, size_t n, bool leading, bool semantic, size_t *used, Time *time) {
+static bool token_time(Slice *tokens, size_t n, bool leading, const MdLanguageOptions *options,
+                       size_t *used, Time *time) {
     for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
-        if (i == TIME_YET && (!semantic || leading)) continue;
+        if (!time_available((Time)i,options->observations) ||
+            (i == TIME_YET && (!options->semantic_roles || leading))) continue;
         const char *t = times[i].en, *split = strchr(t,' ');
         size_t width = split ? 2u : 1u;
         if (width >= n) continue;
@@ -1237,7 +1295,63 @@ static bool consume_not(Slice *tokens, size_t n, size_t *at, bool *negative) {
     return true;
 }
 
+static const StateWord *state_word(Slice word) {
+    for (size_t i = 0; i < sizeof(state_words)/sizeof(*state_words); ++i)
+        if (folded(word,state_words[i].adjective.en)) return &state_words[i];
+    return NULL;
+}
+
+static const char *shortened_copula(Slice token, const Clause *c, Entity *subject) {
+    static const struct { const char *plain, *curved, *carrier; } forms[] = {
+        {"'m","’m","am"},{"'re","’re","are"},{"'s","’s","is"}
+    };
+    for (size_t i = 0; i < sizeof(forms)/sizeof(*forms); ++i) {
+        Slice base = token;
+        if (!(consume_suffix(&base,forms[i].plain) || consume_suffix(&base,forms[i].curved))) continue;
+        if (noun_value(base,true,false,DET_NONE,c,false,subject) && subject->pronoun &&
+            !strcmp(copula(subject,PRESENT),forms[i].carrier)) return forms[i].carrier;
+    }
+    return NULL;
+}
+
+static bool english_state(Slice *tokens, size_t n, Clause *c) {
+    const char *contracted = shortened_copula(tokens[0],c,&c->subject);
+    size_t at = contracted ? 1u : 0u;
+    if (!contracted && (!entity_prefix(tokens,n,&at,false,c,&c->subject) || at == n)) return false;
+    if (c->subject.pronoun != &pronouns[P_I] && c->subject.pronoun != &pronouns[P_WE]) return false;
+    const char *start = contracted ? c->subject.surface.text+c->subject.surface.bytes : tokens[at].text;
+    bool third = false, simple = false;
+    const char *be = contracted;
+    if (contracted || clause_auxiliary(tokens[at],c,&third,&simple,&be)) {
+        if (!contracted) ++at;
+        if (c->ability || (be && strcmp(be,copula(&c->subject,c->tense))) ||
+            (simple && third != third_singular(&c->subject)) ||
+            !consume_not(tokens,n,&at,&c->negative)) return false;
+        if (be) {
+            if (at < n && folded(tokens[at],"feeling")) ++at;
+        } else {
+            if (at == n || !(folded(tokens[at],"feel") ||
+                (c->tense == FUTURE && folded(tokens[at],"be")))) return false;
+            ++at;
+        }
+    } else {
+        static const Verb feel = {.en="feel",.past="felt"};
+        char finite[32];
+        english_finite(finite,&feel,PRESENT,third_singular(&c->subject));
+        if (folded(tokens[at],feel.past)) c->tense = PAST;
+        else if (!folded(tokens[at],finite)) return false;
+        ++at;
+    }
+    if (!c->negative && at+1 < n &&
+        (folded(tokens[at],"very") || folded(tokens[at],"really") ||
+         folded(tokens[at],"quite") || folded(tokens[at],"rather"))) ++at;
+    if (at+1 != n || !(c->state_word = state_word(tokens[at]))) return false;
+    c->finite_surface = slice(start,(size_t)(tokens[at].text-start)+tokens[at].bytes);
+    return true;
+}
+
 static bool parse_english_copula(Slice *tokens, size_t n, bool question, Clause *c) {
+    if (c->observations) return !question && english_state(tokens,n,c);
     size_t at = 0;
     Slice carrier;
     if (question) {
@@ -1395,19 +1509,28 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     size_t n = english_tokens(s,tokens), width = 0;
     if (!n) return false;
     Time time = TIME_NONE;
+    Slice time_surface = {0};
     Slice *start = tokens;
-    bool fronted_time = token_time(tokens,n,true,o->semantic_roles,&width,&time);
+    bool fronted_time = token_time(tokens,n,true,o,&width,&time);
     if (fronted_time) {
+        if (o->observations) {
+            Slice last = tokens[width-1];
+            (void)consume_suffix(&last,",");
+            time_surface = slice(tokens[0].text,(size_t)(last.text-tokens[0].text)+last.bytes);
+        }
         n -= width;
         start += width;
-    } else if (token_time(tokens,n,false,o->semantic_roles,&width,&time)) {
+    } else if (token_time(tokens,n,false,o,&width,&time)) {
+        if (o->observations)
+            time_surface = slice(tokens[n-width].text,(size_t)(tokens[n-1].text-tokens[n-width].text)+tokens[n-1].bytes);
         n -= width;
     } else if (shared && shared->fronted_time) {
         time = shared->time;
         fronted_time = true;
     }
     if (!n) return false;
-    Clause frame = {.time=time,.extended=o->extended,.contextual=o->contextual,
+    Clause frame = {.time=time,.time_surface=time_surface,.observations=o->observations,
+                    .extended=o->extended,.contextual=o->contextual,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
                     .composite_predicates=o->composite_predicates,
@@ -1432,6 +1555,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     }
     if (!found || (time == TIME_YET && !c.negative) || (c.mood != DIRECTIVE &&
         ((past_time(time) && c.tense != PAST) || (future_time(time) && c.tense == PAST)))) return false;
+    if (o->observations && future_time(time) && c.tense != FUTURE) return false;
     if (future_time(time) && c.tense == PRESENT && c.mood != DIRECTIVE) c.tense = FUTURE;
     *out = c;
     return true;
@@ -1460,15 +1584,34 @@ static bool japanese_arguments(Slice s, Clause *c) {
     if (!s.bytes) return clause_roles_match(c);
     if (!c->verb && !c->semantic_roles) return false;
     if (c->aspectual && !c->time) {
+        size_t longest = 0;
+        if (c->observations) {
+            for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
+                size_t width = strlen(times[i].ja);
+                if (width > longest && particle_at(s,0,times[i].ja)) longest = width;
+            }
+        }
         for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
             Slice rest = s;
-            if (!consume_prefix(&rest,times[i].ja)) continue;
+            size_t width = strlen(times[i].ja);
+            if (!time_available((Time)i,c->observations) || (longest && width != longest) ||
+                !consume_prefix(&rest,times[i].ja)) continue;
+            if (c->observations) (void)consume_prefix(&rest,"は");
             (void)consume_prefix(&rest,"、");
             Clause trial = *c;
             trial.time = (Time)i;
+            if (c->observations) trial.time_surface = slice(s.text,width);
             if (!japanese_arguments(rest,&trial)) continue;
             *c = trial;
             return true;
+        }
+    }
+    if (c->observations && !c->negative && c->finite_surface.bytes) {
+        static const char *const degree[] = {"とても","かなり","すごく","本当に","ほんとに"};
+        for (size_t i = 0; i < sizeof(degree)/sizeof(*degree); ++i) {
+            if (!exact(s,degree[i])) continue;
+            c->finite_surface = slice(s.text,(size_t)(c->finite_surface.text-s.text)+c->finite_surface.bytes);
+            return clause_roles_match(c);
         }
     }
     if (c->extended && !c->manner && !c->negative) {
@@ -1581,7 +1724,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
     }
     if (consume_suffix(&s,"か")) question = true;
     Time time = TIME_NONE;
-    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+    for (size_t i = 1; !o->observations && i < TIME_RECENTLY; ++i)
         if ((i != TIME_YET || o->semantic_roles) && consume_prefix(&s,times[i].ja)) {
             (void)consume_prefix(&s,"、");
             time = (Time)i;
@@ -1592,12 +1735,18 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
     bool found = false, ambiguous = false;
     unsigned best_missing = 0;
     Clause winner = {0};
-    for (size_t type = 0; type < (o->semantic_roles ? 3u : 2u); ++type) {
+    for (size_t type = 0; type < (o->observations ? 4u : o->semantic_roles ? 3u : 2u); ++type) {
+        if (o->observations && (type == 0 || type == 2)) continue;
         size_t n = type == 0 ? verb_count : type == 1 ? sizeof(predicates)/sizeof(*predicates) :
-                                                       sizeof(adjectives)/sizeof(*adjectives);
+                    type == 2 ? sizeof(adjectives)/sizeof(*adjectives) : sizeof(state_words)/sizeof(*state_words);
         for (size_t entry = 0; entry < n; ++entry) {
-            unsigned forms = type == 0 && o->aspectual ? 40u :
-                             type == 0 && o->semantic_roles ? 24u : type == 0 && !question ? 10u : 8u;
+            const StateWord *observation = type == 3 ? &state_words[entry] : NULL;
+            if (observation && !observation->japanese_verb && !observation->adjective.ja) continue;
+            if (o->observations && type == 1 &&
+                !state_word(slice(predicates[entry].en,strlen(predicates[entry].en)))) continue;
+            const Verb *verb = type == 0 ? &inventory[entry] : observation ? observation->japanese_verb : NULL;
+            unsigned forms = verb && o->aspectual ? 40u :
+                             verb && o->semantic_roles ? 24u : verb && !question ? 10u : 8u;
             for (unsigned form = 0; form < forms; ++form) {
                 if (form >= 24u && form < 32u) continue;
                 if ((form & 8u) && (question || form >= 10u)) continue;
@@ -1606,6 +1755,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 Clause c = {0};
                 c.explicit_hypothesis = hypothetical;
                 c.time = time;
+                c.observations = o->observations;
                 c.extended = o->extended;
                 c.contextual = o->contextual;
                 c.lexical_entities = o->discourse;
@@ -1626,13 +1776,16 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.mood = (form & 8u) ? DIRECTIVE : question ? QUESTION : STATEMENT;
                 char finite[96];
                 const char *ending;
-                if (type == 0) {
-                    c.verb = &inventory[entry];
+                c.state_word = observation;
+                if (verb) {
+                    c.verb = verb;
                     if (!verb_available(&c,c.verb,false) ||
                         (ambient_clause(&c) && (c.mood == DIRECTIVE || c.ability)) ||
                         (c.progressive && !(c.verb->flags & VB_ACTIVITY))) continue;
                 } else if (type == 1) {
                     c.predicate = &predicates[entry];
+                } else if (observation) {
+                    c.quality = &observation->adjective;
                 } else {
                     c.quality = predicate_quality(&adjectives[entry]);
                     if (!c.quality) continue;
@@ -1657,6 +1810,16 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 bool matched = consume_suffix(&prefix,ending);
                 if (!matched && inflected && alternate_japanese_condition(finite,dependent))
                     matched = consume_suffix(&prefix,finite);
+                if (!matched && o->observations && observation && c.mood == STATEMENT) {
+                    if (c.progressive) {
+                        const char *standard = japanese_progressive_suffix(c.tense,c.negative,polite);
+                        (void)replace_japanese_ending(finite,standard,standard+strlen("い"));
+                        matched = consume_suffix(&prefix,finite);
+                    } else if (c.quality && !polite && !c.negative && c.tense == PRESENT &&
+                               replace_japanese_ending(finite,"だ","")) {
+                        matched = consume_suffix(&prefix,finite);
+                    }
+                }
                 if (!matched) {
                     if (!c.semantic_roles || dependent != JOIN_AFTER || !c.verb ||
                         c.tense != PAST || c.negative || c.mood != STATEMENT || polite || c.ability || c.progressive)
@@ -1664,12 +1827,12 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     japanese_te_form(finite,c.verb);
                     if (!consume_suffix(&prefix,finite)) continue;
                 }
-                if (o->composite_predicates)
+                if (o->composite_predicates || o->observations)
                     c.finite_surface = slice(prefix.text+prefix.bytes,s.bytes-prefix.bytes);
                 if (!japanese_participants(prefix,ambient_clause(&c) ? NULL : shared,&c) ||
                     (ambient_clause(&c) && present(&c.subject)) ||
                     (c.time == TIME_YET && !c.negative) ||
-                    (c.progressive && c.negative && !inflected && c.time != TIME_NOW)) continue;
+                    (c.progressive && c.negative && !inflected && c.time != TIME_NOW && !observation)) continue;
                 if (inflected) {
                     c.tense = past_time(c.time) ? PAST : PRESENT;
                     if (c.ability && c.tense == PAST) continue;
@@ -1678,6 +1841,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                         continue;
                 } else {
                     if (c.mood != DIRECTIVE && past_time(c.time) && c.tense != PAST) continue;
+                    if (o->observations && future_time(c.time) && c.tense == PAST) continue;
                     if (c.mood != DIRECTIVE && future_time(c.time) && c.tense == PRESENT)
                         c.tense = FUTURE;
                 }
@@ -3333,7 +3497,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
 static bool parse_label(Slice label, bool *has_name) {
     label = trim(label);
     if (!label.bytes) return false;
-    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+    for (size_t i = 1; i < TIME_RECENTLY; ++i)
         if (folded(label,times[i].en) || exact(label,times[i].ja)) return true;
     const Clause grammar = {.extended=true,.contextual=true};
     Entity entity;
@@ -3534,6 +3698,55 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
     return (MdChatSpan){start,start+part.bytes};
 }
 
+bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
+                         MdLanguageObservation *out) {
+    if (!out) return false;
+    *out = (MdLanguageObservation){0};
+    if (!source || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
+    MdChatResult fragments;
+    if (md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,1,&fragments) != MD_CHAT_FOUND ||
+        fragments.count != 1 || fragments.more) return false;
+    Slice input = trim(slice(source,bytes));
+    MdChatSpan span = absolute_span(source,input);
+    if (fragments.spans[0].begin != span.begin || fragments.spans[0].end != span.end) return false;
+
+    MdLanguageOptions grammar = options ? *options : (MdLanguageOptions){
+        .extended=true,.contextual=true,.semantic_roles=true,.aspectual=true,
+        .reader_commas=true,.conditional_inflection=true,.composite_predicates=true
+    };
+    grammar.observations = true;
+    grammar.opaque_nouns = false;
+    Sentence sentence;
+    bool english;
+    if (!parse_bilingual_sentence(input,&grammar,&english,&sentence) || sentence.count != 1) return false;
+    const SentenceNode *node = &sentence.nodes[0];
+    const Clause *c = &node->clause;
+    if (node->grouped || node->opaque || c->mood != STATEMENT || c->ability ||
+        present(&c->object) || present(&c->location) || present(&c->site) || c->manner ||
+        !c->finite_surface.bytes) return false;
+    const StateWord *word = c->state_word;
+    if (!word && c->predicate) word = state_word(slice(c->predicate->en,strlen(c->predicate->en)));
+    if (!word) return false;
+
+    MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_UNSTATED;
+    if (c->subject.pronoun == &pronouns[P_I]) subject = MD_LANGUAGE_SUBJECT_SPEAKER;
+    else if (c->subject.pronoun == &pronouns[P_WE]) subject = MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+    else if (english || present(&c->subject)) return false;
+    MdLanguageObservationTense tense = c->tense == PAST ? MD_LANGUAGE_TENSE_PAST :
+                                       c->tense == FUTURE ? MD_LANGUAGE_TENSE_FUTURE : MD_LANGUAGE_TENSE_PRESENT;
+    *out = (MdLanguageObservation){.subject=subject,.kind=word->kind,.state=word->state,.tense=tense,
+        .time=c->time ? times[c->time].ja : NULL,.negative=c->negative,.source_english=english,
+        .source=span,.predicate_source=absolute_span(source,c->finite_surface)};
+    for (size_t i = 0; i < sizeof(state_words)/sizeof(*state_words); ++i) {
+        if (strcmp(state_words[i].state,word->state)) continue;
+        out->state_english = state_words[i].adjective.en;
+        break;
+    }
+    if (c->subject.surface.bytes) out->subject_source = absolute_span(source,c->subject.surface);
+    if (c->time_surface.bytes) out->time_source = absolute_span(source,c->time_surface);
+    return true;
+}
+
 static bool translate_partial(const char *source, Slice original, const MdLanguageOptions *options,
                               size_t reserved, MdLanguageResult *out, size_t *total) {
     size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
@@ -3595,7 +3808,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
                                       MdLanguageResult *out) {
     if (!out) return MD_LANGUAGE_INVALID;
     *out = (MdLanguageResult){0};
-    if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options ||
+    if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options || options->observations ||
         !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
         !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
     bool contextual_draft = options->audience || options->purpose || options->deadline;
