@@ -239,6 +239,7 @@ typedef struct {
     bool partial_selection;
     bool language_partial, language_unresolved;
     const char *content_id, *locale, *language_data, *draft_basis;
+    size_t observation_begin, observation_end;
     const char *quantity_unit, *counted_subject;
     size_t counted_subject_length;
     int quantity_ranges, counted_range;
@@ -563,7 +564,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -2199,7 +2200,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                       (str_is(&origin,version,MD_INPUT_VERSION_C50_R14) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R15) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R16) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R17)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R17) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R18)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -3073,18 +3075,38 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
     return MD_OK;
 }
 
+static bool conversation_source(const RequestContext *ctx, const MdJson *j, int op, int *lang,
+                                size_t *begin, size_t *end) {
+    int target = field(j,op,"参照"), display = field(j,op,"表示");
+    *lang = field(j,display,"言語");
+    return object_size(j,op,4) && object_size(j,target,2) &&
+           str_is(j,field(j,target,"種別"),"原文") && object_size(j,display,1) &&
+           span_value(j,field(j,target,"原文位置"),ctx->source,ctx->source_len,begin,end) &&
+           *begin >= ctx->begin && *end == ctx->end;
+}
+
+static bool write_conversation_origin(MdWriter *w, const char *origin, size_t begin, size_t end) {
+    char position[92];
+    int n = snprintf(position,sizeof(position),",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",begin,end);
+    if (n < 1 || (size_t)n >= sizeof(position)) return false;
+    md_write(w,",\"資料ID\":");
+    md_quote_n(w,origin,strlen(origin));
+    md_write(w,position);
+    return w->ok;
+}
+
+
 static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int op,
                                  DecisionDetails *d, const char **reason) {
-    int target = field(j,op,"参照"), display = field(j,op,"表示"), lang = field(j,display,"言語");
+    int lang;
     size_t begin, end;
-    if (!object_size(j,op,4) || !object_size(j,target,2) ||
-        !str_is(j,field(j,target,"種別"),"原文") || !object_size(j,display,1) ||
-        !span_value(j,field(j,target,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
-        begin < ctx->begin || end != ctx->end) return MD_REJECTED;
+    if (!conversation_source(ctx,j,op,&lang,&begin,&end)) return MD_REJECTED;
 
     MdLanguageObservation observation;
-    if (!md_language_observe(ctx->source+begin,end-begin,NULL,&observation) ||
-        !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
+    const char *source = ctx->source+begin;
+    bool recognized = ctx->dialogue_r18 ? md_language_observe_dialogue(source,end-begin,&observation) :
+                                        md_language_observe(source,end-begin,NULL,&observation);
+    if (!recognized || !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
 
     /* Invite the speaker to elaborate on what they brought up.
        The observation is scoped to this response. It creates no fact about a person. */
@@ -3149,10 +3171,236 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
     md_write(&w,"{\"種別\":\"文\",\"本文\":");
     md_quote_n(&w,message,reply.len);
+    if (ctx->dialogue_r18 && !write_conversation_origin(&w,ctx->oid,begin,end)) return MD_ERROR;
+    d->observation_begin = begin;
+    d->observation_end = end;
     md_write(&w,"}");
     if (!w.ok) return MD_ERROR;
     *reason = "CHAT_OBSERVATION";
     return MD_OK;
+}
+
+static void conversation_excerpt(char out[257], const char *source, size_t bytes) {
+    if (!bytes || bytes >= 257u) return;
+    if (source[bytes-1] == '.' || source[bytes-1] == '!') --bytes;
+    else if (bytes >= sizeof("。")-1u &&
+             !memcmp(source+bytes-(sizeof("。")-1u),"。",sizeof("。")-1u)) bytes -= sizeof("。")-1u;
+    memcpy(out,source,bytes);
+    out[bytes] = '\0';
+}
+
+typedef struct {
+    const char *judgment, *label, *english_label;
+    char origin[MD_ID_LIMIT+1], excerpt[257];
+    size_t begin, end;
+    bool activity, negative, ambiguous;
+} ConversationReport;
+
+static bool is_conversation_report(const MdJson *j, int body) {
+    int reason = field(j,body,"理由");
+    return str_is(j,field(j,body,"状態"),"応答") &&
+           (str_is(j,reason,"CHAT_OBSERVATION") || str_is(j,reason,"CHAT_ACTIVITY"));
+}
+
+static int conversation_report_body(const MdJson *j) {
+    int body = field(j,0,"本体");
+    if (is_conversation_report(j,body)) return body;
+    int parts = md_judgment_parts(j,0);
+    if (parts < 0) return -1;
+    int first = -1;
+    for (int p = j->nodes[parts].child; p >= 0; p = j->nodes[p].next) {
+        int candidate = field(j,field(j,p,"判断"),"本体");
+        if (!is_conversation_report(j,candidate)) continue;
+        if (first >= 0) return -2;
+        first = candidate;
+    }
+    return first;
+}
+
+static bool describe_report(const MdJson *j, int body, const char *source, size_t bytes,
+                            const char *origin, const char *judgment, ConversationReport *report) {
+    int blocks = field(j,body,"成果ブロック");
+    if (!kind(j,blocks,MD_JSON_ARRAY) || children(j,blocks) != 1) return false;
+    int block = j->nodes[blocks].child;
+    bool legacy = field(j,block,"資料ID") < 0;
+    if (!origin || !str_is(j,field(j,legacy ? body : block,legacy ? "原文参照" : "資料ID"),origin) ||
+        !span_value(j,field(j,legacy ? body : block,"原文位置"),source,bytes,
+                    &report->begin,&report->end)) return false;
+    const char *text = source+report->begin;
+    size_t length = report->end-report->begin;
+    report->activity = str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY");
+    if (report->activity) {
+        MdLanguageInteraction event;
+        if (!md_language_interact(text,length,NULL,&event) ||
+            event.kind != MD_LANGUAGE_INTERACTION_ACTIVITY) return false;
+    } else {
+        MdLanguageObservation state;
+        if (!md_language_observe_dialogue(text,length,&state)) return false;
+        report->label = state.state;
+        report->english_label = state.state_english;
+        report->negative = state.negative;
+    }
+    conversation_excerpt(report->excerpt,text,length);
+    memcpy(report->origin,origin,strlen(origin)+1);
+    report->judgment = judgment;
+    return true;
+}
+
+static bool archived_observation_report(const RequestContext *ctx, const MdRecorded *record,
+                                        ConversationReport *report) {
+    MdJson origin;
+    const char *wire = record->observation_origin;
+    if (!md_json_parse(&origin,wire,strlen(wire))) return false;
+    const char *id = identifier_node(&origin,field(&origin,0,"識別"));
+    int raw = field(&origin,field(&origin,0,"本体"),"原文");
+    if (!id || !header(&origin,"原文",id,ctx->scope) || !nonempty_string(&origin,raw) ||
+        record->observation_begin >= record->observation_end ||
+        record->observation_end > origin.nodes[raw].text_len || !record->observation_id[0]) return false;
+    const char *text = origin.nodes[raw].text+record->observation_begin;
+    size_t length = record->observation_end-record->observation_begin;
+    MdLanguageObservation state;
+    if (!md_language_observe(text,length,NULL,&state)) return false;
+
+    report->judgment = record->observation_id;
+    memcpy(report->origin,id,strlen(id)+1);
+    report->begin = record->observation_begin;
+    report->end = record->observation_end;
+    report->label = state.state;
+    report->english_label = state.state_english;
+    report->negative = state.negative;
+    conversation_excerpt(report->excerpt,text,length);
+    return true;
+}
+
+static MdStatus recent_conversation_report(const RequestContext *ctx, ConversationReport *report) {
+    MdJson saved;
+    size_t nearest = 0;
+    for (size_t i = 0; i < ctx->part_count; ++i) {
+        const MdRecorded *prior = &ctx->parts[i];
+        const char *wire = md_record_wire(prior);
+        if (prior->cancelled || !wire) continue;
+        if (!md_json_parse(&saved,wire,strlen(wire)) ||
+            !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
+        int body = conversation_report_body(&saved);
+        if (body < 0) continue;
+        ConversationReport candidate = {0};
+        if (!describe_report(&saved,body,ctx->source,ctx->source_len,ctx->oid,prior->id,&candidate))
+            return MD_ERROR;
+        if (candidate.end <= ctx->begin && candidate.end > nearest) {
+            *report = candidate;
+            nearest = candidate.end;
+        }
+    }
+    if (nearest) return MD_OK;
+
+    size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
+    for (size_t i = visible; i != 0; --i) {
+        const MdRecorded *prior = &ctx->records[i-1];
+        if (prior->topic_break) break;
+        if (!prior->cancelled && prior->observation_origin)
+            return archived_observation_report(ctx,prior,report) ? MD_OK : MD_ERROR;
+        const char *wire = md_record_wire(prior);
+        if (prior->cancelled || prior->kind != MD_SAVE_JUDGMENT || !wire || !prior->origin_wire) continue;
+        if (!md_json_parse(&saved,wire,strlen(wire)) ||
+            !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
+        int body = conversation_report_body(&saved);
+        if (body == -2) { report->ambiguous = true; return MD_OK; }
+        if (body < 0) {
+            if (prior->active) break;
+            continue;
+        }
+        MdJson origin;
+        if (!md_json_parse(&origin,prior->origin_wire,strlen(prior->origin_wire))) return MD_ERROR;
+        const char *id = identifier_node(&origin,field(&origin,0,"識別"));
+        int raw = field(&origin,field(&origin,0,"本体"),"原文");
+        if (!id || !header(&origin,"原文",id,ctx->scope) || !nonempty_string(&origin,raw)) return MD_ERROR;
+        if (!describe_report(&saved,body,origin.nodes[raw].text,origin.nodes[raw].text_len,id,prior->id,report))
+            *report = (ConversationReport){0};
+        return MD_OK;
+    }
+    return MD_OK;
+}
+
+static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int op,
+                                 MdLanguageInteractionKind expected, DecisionDetails *d,
+                                 const char **reason) {
+    int lang;
+    size_t begin, end;
+    MdLanguageInteraction act;
+    if (!conversation_source(ctx,j,op,&lang,&begin,&end) ||
+        !md_language_interact(ctx->source+begin,end-begin,NULL,&act) || act.kind != expected ||
+        !str_is(j,lang,act.source_english ? "en" : "ja")) return MD_REJECTED;
+    const bool english = act.source_english;
+    d->locale = j->nodes[lang].text;
+    ConversationReport report = {0};
+    if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN) {
+        MdStatus read = recent_conversation_report(ctx,&report);
+        if (read != MD_OK) return read;
+        if (report.judgment && (act.topic == MD_LANGUAGE_TOPIC_EXPLICIT ||
+            (act.topic == MD_LANGUAGE_TOPIC_STATE && report.activity) ||
+            (act.topic == MD_LANGUAGE_TOPIC_ACTIVITY && !report.activity)))
+            report = (ConversationReport){.ambiguous = true};
+    }
+
+    const char *prompt;
+    char text[800] = {0};
+    MdWriter message = {text,0,sizeof(text),true};
+    if (act.kind == MD_LANGUAGE_INTERACTION_CHECKIN) {
+        prompt = english ? "I’m here and ready to talk. How are things going for you?" :
+                           "お話しできます。最近はいかがですか？";
+        *reason = "CHAT_CHECKIN";
+    } else if (act.kind == MD_LANGUAGE_INTERACTION_ACTIVITY) {
+        char excerpt[257] = {0};
+        conversation_excerpt(excerpt,ctx->source+begin,end-begin);
+        if (excerpt[0]) {
+            md_write(&message,english ? "You mentioned “" : "「");
+            md_write(&message,excerpt);
+            md_write(&message,english ? "”. " : "」ということですね。");
+        }
+        prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
+            (english ? "How did it go? Tell me what you’d like to talk about." :
+                       "どうでしたか？ 話したいところから聞かせてください。") :
+            (english ? "How is it going? I can listen if you’d like to talk about it." :
+                       "どんな様子ですか？ 話したいことがあれば聞かせてください。");
+        *reason = "CHAT_ACTIVITY";
+    } else if (report.judgment) {
+        const char *label = english ? report.english_label : report.label;
+        if ((report.activity || report.negative) && report.excerpt[0]) {
+            md_write(&message,english ? "Earlier you said “" : "先ほどの「");
+            md_write(&message,report.excerpt);
+            md_write(&message,english ? "”. " : "」のお話ですね。");
+        } else if (!report.activity && !report.negative && label) {
+            md_write(&message,english ? "You mentioned feeling " : "先ほどの「");
+            md_write(&message,label);
+            md_write(&message,english ? ". " : "」のお話ですね。");
+        }
+        prompt = report.activity ?
+            (english ? "Which part would you like to talk about?" :
+                       "どのあたりから話しましょうか？") :
+            (english ? "What would you like to tell me about how you’ve been feeling?" :
+                       "そのときのこと、話せるところから聞かせてください。");
+        use_judgment(d,report.judgment);
+        *reason = "CHAT_CONTINUED";
+    } else {
+        prompt = report.ambiguous ?
+            (english ? "Which earlier topic would you like to talk about?" :
+                       "どの話題を続けたいですか？") :
+            (english ? "I’m listening. What would you like to talk about?" :
+                       "聞かせてください。どんなことから話しましょうか？");
+        *reason = "CHAT_CONTINUATION_NEEDS_TOPIC";
+    }
+    md_write(&message,prompt);
+    if (!message.ok) return MD_ERROR;
+
+    MdWriter output = {d->quote,0,sizeof(d->quote),true};
+    md_write(&output,"{\"種別\":\"文\",\"本文\":");
+    md_quote_n(&output,text,message.len);
+    if (report.judgment && !write_conversation_origin(&output,report.origin,report.begin,report.end))
+        return MD_ERROR;
+    if (act.kind == MD_LANGUAGE_INTERACTION_ACTIVITY &&
+        !write_conversation_origin(&output,ctx->oid,begin,end)) return MD_ERROR;
+    md_write(&output,"}");
+    return output.ok ? MD_OK : MD_ERROR;
 }
 
 static bool question_id(const char *judgment, char out[MD_ID_LIMIT+1]) {
@@ -3497,7 +3745,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r17 = str_is(&j,version,MD_INPUT_VERSION_C50_R17);
+    bool dialogue_r18 = str_is(&j,version,MD_INPUT_VERSION_C50_R18);
+    bool dialogue_r17 = dialogue_r18 || str_is(&j,version,MD_INPUT_VERSION_C50_R17);
     bool dialogue_r16 = dialogue_r17 || str_is(&j,version,MD_INPUT_VERSION_C50_R16);
     bool dialogue_r15 = dialogue_r16 || str_is(&j,version,MD_INPUT_VERSION_C50_R15);
     bool dialogue_r14 = dialogue_r15 || str_is(&j,version,MD_INPUT_VERSION_C50_R14);
@@ -3616,6 +3865,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
+        .dialogue_r18 = dialogue_r18,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
@@ -3857,15 +4107,27 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         bool observation = context->dialogue_r15 && str_is(j,verb,"近況共有");
         bool greeting = context->dialogue && (str_is(j,verb,"挨拶") ||
                          (context->dialogue_r13 && str_is(j,verb,"感謝")));
+        bool checkin = context->dialogue_r18 && str_is(j,verb,"近況照会");
+        bool listen = context->dialogue_r18 && str_is(j,verb,"会話継続");
+        bool activity = context->dialogue_r18 && str_is(j,verb,"活動共有");
         MdStatus outcome = observation ? chat_observation(context,j,op,&details,&reason) :
                            greeting ? chat_greeting(context,j,op,&details,&reason) :
+                           (checkin || listen || activity) ? chat_interaction(context,j,op,
+                               checkin ? MD_LANGUAGE_INTERACTION_CHECKIN : listen ?
+                               MD_LANGUAGE_INTERACTION_LISTEN : MD_LANGUAGE_INTERACTION_ACTIVITY,
+                               &details,&reason) :
                            topical ? evaluate_topic(context,j,op,&anchor,concept,relation_key,&grounded,&explanation,&details,&reason) :
                            context->dialogue && str_is(j,verb,"比較") ?
                                evaluate_comparison(context,j,op,&details,&reason) :
                                evaluate_chat(context,j,op,&details,&reason);
         if (outcome != MD_OK) return outcome;
-        if (observation || greeting) {
+        if (observation || greeting || checkin || listen || activity) {
             status = "応答";
+            if (observation) {
+                change->observation_begin = details.observation_begin;
+                change->observation_end = details.observation_end;
+            }
+            if (context->dialogue_r18 && (observation || activity)) change->track_judgment = true;
         } else if (grounded.adopted || (details.quote[0] && !details.language_unresolved)) {
             status = details.language_partial ? "部分確定" : "回答確定";
             change->kind = MD_SAVE_JUDGMENT;
@@ -4103,7 +4365,7 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
             }
     }
     size_t remaining = n;
-    size_t adopted = 0;
+    size_t adopted = 0, responded = 0;
     bool unresolved_cycle = false;
     bool used[MD_MAX_TURNS];
     memcpy(used,domain->used,sizeof(used));
@@ -4167,6 +4429,8 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
             }
             results[i].active = branch.kind == MD_SAVE_JUDGMENT;
             if (results[i].active) ++adopted;
+            else if (context->dialogue_r18 && str_is(&response,field(&response,field(&response,0,"本体"),"状態"),"応答"))
+                ++responded;
             --remaining;
         }
         if (remaining == before) {
@@ -4193,9 +4457,11 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
     }
     md_write(&w,"],\"本体\":{\"処理ID\":");
     md_quote_n(&w,context->pid,strlen(context->pid));
-    md_write(&w,adopted == n ? ",\"状態\":\"回答確定\",\"採否\":\"採用\"" :
-                adopted != 0 ? ",\"状態\":\"部分確定\",\"採否\":\"条件付き\"" :
-                                ",\"状態\":\"確認待ち\",\"採否\":\"未確定\"");
+    const size_t completed = adopted+responded;
+    md_write(&w,responded == n ? ",\"状態\":\"応答\",\"採否\":\"未確定\"" :
+                completed == n ? ",\"状態\":\"回答確定\",\"採否\":\"採用\"" :
+                completed != 0 ? ",\"状態\":\"部分確定\",\"採否\":\"条件付き\"" :
+                                 ",\"状態\":\"確認待ち\",\"採否\":\"未確定\"");
     md_write(&w,",\"理由\":\"COMPOUND_RESULT\",\"原文参照\":");
     md_quote_n(&w,context->oid,strlen(context->oid));
     char span[70];

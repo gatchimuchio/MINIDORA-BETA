@@ -696,7 +696,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     bool chat_results = !strcmp(version,MD_INPUT_VERSION_C50_R14) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R15) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R16) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R17);
+                        !strcmp(version,MD_INPUT_VERSION_C50_R17) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R18);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,&deps[i])) return MD_REJECTED;
     input->source = source;
@@ -778,7 +779,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R17 ? MD_INPUT_VERSION_C50_R17 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R18 ? MD_INPUT_VERSION_C50_R18 :
+                                           grammar == MD_INPUT_C50_R17 ? MD_INPUT_VERSION_C50_R17 :
                                            grammar == MD_INPUT_C50_R16 ? MD_INPUT_VERSION_C50_R16 :
                                            grammar == MD_INPUT_C50_R15 ? MD_INPUT_VERSION_C50_R15 :
                                            grammar == MD_INPUT_C50_R14 ? MD_INPUT_VERSION_C50_R14 :
@@ -801,7 +803,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar == MD_INPUT_C50_R17 ? md_surface_parse_dialogue_r17(source,n,&document) :
+                (grammar == MD_INPUT_C50_R18 ? md_surface_parse_dialogue_r18(source,n,&document) :
+                 grammar == MD_INPUT_C50_R17 ? md_surface_parse_dialogue_r17(source,n,&document) :
                  grammar == MD_INPUT_C50_R16 ? md_surface_parse_dialogue_r16(source,n,&document) :
                  grammar == MD_INPUT_C50_R15 ? md_surface_parse_dialogue_r15(source,n,&document) :
                  grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
@@ -828,6 +831,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R17,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R18,input);
 }
 

@@ -40,7 +40,7 @@ typedef struct {
     MdSurfaceReference document_reference;
     MdSurfaceSpan span, temporal;
     const char *time_kind;
-    bool after_previous, condition_exception;
+    bool after_previous, condition_exception, conversational_followup;
     MdSurfaceTargetKind object_kind, comparison_kind;
     MdSurfaceSpan comparison, focus;
     MdSurfaceSpan counted_target;
@@ -71,6 +71,7 @@ bool md_surface_parse_dialogue_r14(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r15(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r16(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r17(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r18(const char *text, size_t bytes, MdSurfaceDocument *out);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 

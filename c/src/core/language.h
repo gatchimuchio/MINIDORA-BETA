@@ -38,12 +38,14 @@ typedef struct {
     bool observations; /* Parse the state lexicon only for an observation request. */
     bool nominal_relations; /* Enable a single explicit nominal attachment. */
     bool draft_literal; /* Internal syntax proof for same-language reporting. */
+    bool interaction_activity; /* Keep raw clause positions for dialogue recognition. */
 } MdLanguageOptions;
 
 typedef enum {
     MD_LANGUAGE_SUBJECT_UNSTATED,
     MD_LANGUAGE_SUBJECT_SPEAKER,
-    MD_LANGUAGE_SUBJECT_SPEAKER_GROUP
+    MD_LANGUAGE_SUBJECT_SPEAKER_GROUP,
+    MD_LANGUAGE_SUBJECT_ADDRESSEE
 } MdLanguageObservationSubject;
 
 typedef enum {
@@ -72,6 +74,33 @@ typedef struct {
    All ranges index the source's UTF-8 bytes. */
 bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
                          MdLanguageObservation *out);
+bool md_language_observe_dialogue(const char *source, size_t bytes, MdLanguageObservation *out);
+
+typedef enum {
+    MD_LANGUAGE_INTERACTION_CHECKIN,
+    MD_LANGUAGE_INTERACTION_LISTEN,
+    MD_LANGUAGE_INTERACTION_ACTIVITY
+} MdLanguageInteractionKind;
+
+typedef enum {
+    MD_LANGUAGE_TOPIC_ANY, MD_LANGUAGE_TOPIC_STATE, MD_LANGUAGE_TOPIC_ACTIVITY,
+    MD_LANGUAGE_TOPIC_EXPLICIT
+} MdLanguageInteractionTopic;
+
+typedef struct {
+    MdLanguageInteractionKind kind;
+    MdLanguageObservationSubject subject;
+    MdLanguageObservationTense tense;
+    const char *time, *label, *label_english;
+    bool source_english;
+    MdChatSpan source, subject_source, term_source, time_source;
+    MdLanguageInteractionTopic topic;
+} MdLanguageInteraction;
+
+/* Recognize one direct dialogue act. Unexpressed source spans are empty.
+   A referential term reports the source phrase without resolving it. */
+bool md_language_interact(const char *source, size_t bytes, const MdLanguageOptions *options,
+                          MdLanguageInteraction *out);
 
 typedef enum {
     MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN

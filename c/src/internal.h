@@ -70,7 +70,9 @@ typedef struct {
     MdChangeKind kind;
     bool active;
     const char *effective_wire;
-    const char *request_wire, *origin_wire;
+    const char *request_wire, *origin_wire, *observation_origin;
+    char observation_id[MD_ID_LIMIT+1];
+    size_t observation_begin, observation_end;
     char answers[MD_MAX_ANSWERS][MD_ID_LIMIT+1];
     size_t answer_count;
     bool topic_break;
@@ -89,6 +91,7 @@ typedef struct {
     char replaces[MD_ID_LIMIT + 1];
     bool relation_revision;
     bool track_judgment, topic_break;
+    size_t observation_begin, observation_end;
     char answers[MD_MAX_ANSWERS][MD_ID_LIMIT+1];
     size_t answer_count;
     MdEffectCommand effect;

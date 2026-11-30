@@ -1261,22 +1261,22 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     formed.origin_wire = md_copy(input.origin);
     formed.state_wire = md_copy(delta);
     bool store_judgment = change.kind == MD_SAVE_JUDGMENT || change.track_judgment;
+    bool retain_observation = !store_judgment && change.observation_end > change.observation_begin;
     bool store_wire = store_judgment || change.kind == MD_SAVE_CONDITION || change.kind == MD_SAVE_EVIDENCE;
     char *next = store_wire ? md_copy(store_judgment ? result : input.request) : NULL;
     char saved_id[MD_ID_LIMIT+1];
-    if (store_judgment) {
+    if (store_judgment || retain_observation) {
         if (!md_make_id(saved_id,"judgment",turn)) saved_id[0] = '\0';
     } else {
         memcpy(saved_id,change.id,strlen(change.id)+1);
     }
     MdRetainedInput retain = {0};
-    if (store_judgment) {
-        retain.origin = md_copy(input.origin);
-        retain.request = md_copy(input.request);
-    }
+    if (store_judgment || retain_observation) retain.origin = md_copy(input.origin);
+    if (store_judgment) retain.request = md_copy(input.request);
     if (!formed.text || !formed.wire || !formed.input_wire || !formed.origin_wire ||
         !formed.state_wire || (store_wire && !next) ||
-        (store_judgment && (!retain.origin || !retain.request || !saved_id[0])) ||
+        ((store_judgment || retain_observation) && (!retain.origin || !saved_id[0])) ||
+        (store_judgment && !retain.request) ||
         (change.fetch_web && (!web_url || !web_grant))) {
         md_result_release(&formed);
         free(next);
@@ -1312,6 +1312,13 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
         memcpy(r->answers,change.answers,sizeof(r->answers));
         r->kind = store_judgment ? MD_SAVE_JUDGMENT : change.kind;
         r->active = change.kind != MD_KEEP_STATE;
+    }
+    if (retain_observation) {
+        MdRecorded *r = &s->records[turn-1];
+        r->observation_origin = retain.origin;
+        memcpy(r->observation_id,saved_id,strlen(saved_id)+1);
+        r->observation_begin = change.observation_begin;
+        r->observation_end = change.observation_end;
     }
     s->records[turn-1].condition_revision = change.condition_revision;
     s->retained[turn-1] = retain;
@@ -1362,7 +1369,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R17,NULL,NULL,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R18,NULL,NULL,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1419,6 +1426,7 @@ static bool replay_group(void *context, const char *origin, const char *request,
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R15)) grammar = MD_INPUT_C50_R15;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R16)) grammar = MD_INPUT_C50_R16;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R17)) grammar = MD_INPUT_C50_R17;
+        else if (!strcmp(version,MD_INPUT_VERSION_C50_R18)) grammar = MD_INPUT_C50_R18;
         else return false;
     }
 
@@ -1528,4 +1536,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.17 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.18 (JSONL 1)"; }
