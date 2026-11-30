@@ -33,6 +33,8 @@ typedef struct {
     bool conditional_inflection; /* Resolve Japanese conditional inflections in the shared clause tree. */
     bool argument_subtypes; /* Refine coarse argument classes with independently attested concepts. */
     bool transport_entry; /* Resolve a common boarding event before choosing its target-language form. */
+    bool composite_predicates; /* Analyze lexical complements and inflection separately. */
+    bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
 } MdLanguageOptions;
 
 typedef enum {

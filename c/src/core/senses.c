@@ -26,6 +26,7 @@ typedef struct {
 #include "../../data/language/senses-alignment.inc"
 #include "../../data/language/senses-fine-roles.inc"
 #include "../../data/language/senses-entry-roles.inc"
+#include "../../data/language/senses-equivalence.inc"
 
 #define ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -35,6 +36,9 @@ _Static_assert(ELEMENTS(md_sense_alignment) == (ELEMENTS(md_sense_rows) + 31u) /
                "reviewed alignment must match the frozen sense row layout");
 _Static_assert(ELEMENTS(md_sense_alignment_role_proof) == ELEMENTS(md_sense_alignment),
                "reviewed role proof must match the frozen sense row layout");
+_Static_assert(ELEMENTS(md_sense_equivalence_grounded) == ELEMENTS(md_sense_alignment),
+               "equivalence evidence must match the frozen sense row layout");
+_Static_assert(ELEMENTS(md_sense_en) <= UINT16_MAX, "English heading index must fit MdSenseSet");
 
 static const char *lexeme(uint32_t offset) {
     return md_sense_text[offset / MD_SENSE_BLOCK] + offset % MD_SENSE_BLOCK;
@@ -206,10 +210,92 @@ MdSenseSet md_senses_lookup(bool english, const char *text, size_t bytes) {
             result.count = row->count;
             result.incomplete_types = row->incomplete_types;
             result.incomplete = row->incomplete_types != 0;
+            if (english) result.english_heading = (uint16_t)(middle + 1u);
             break;
         }
     }
     return result;
+}
+
+typedef struct {
+    uint32_t ids[MD_SENSE_SET_MAX_CONCEPTS];
+    size_t count;
+    uint32_t types;
+} MdConceptList;
+
+static bool remember_concept(MdConceptList *list, uint32_t synset, uint32_t types, uint32_t allowed) {
+    if (allowed && !(types & allowed)) return true;
+    size_t at = 0;
+    while (at < list->count && list->ids[at] < synset) ++at;
+    if (at < list->count && list->ids[at] == synset) return true;
+    if (list->count == ELEMENTS(list->ids)) return false;
+    memmove(list->ids + at + 1u, list->ids + at, (list->count - at) * sizeof(list->ids[0]));
+    list->ids[at] = synset;
+    ++list->count;
+    list->types |= types;
+    return true;
+}
+
+static bool gap_relevant(uint32_t missing_types, uint32_t allowed) {
+    return missing_types && (!allowed || (missing_types & (allowed | MD_SEM_OTHER)));
+}
+
+static bool closed_concepts(MdSenseSet set, uint32_t allowed, MdConceptList *list) {
+    if (set.incomplete || !set.count) return false;
+    if (set.english_heading) {
+        const uint32_t key = set.english_heading - 1u;
+        const uint32_t gap = fine_lookup(md_sense_english_gaps, ELEMENTS(md_sense_english_gaps), key, 12u);
+        if (gap_relevant(gap & UINT32_C(0xfff), allowed)) return false;
+    }
+    list->count = 0;
+    list->types = 0;
+    for (size_t i = 0; i < set.count; ++i) {
+        const MdSense *reading = &set.items[i];
+        const uint32_t at = (uint32_t)(reading - md_sense_rows);
+        const bool grounded = (md_sense_equivalence_grounded[at / 32u] >> (at % 32u)) & 1u;
+        if (!grounded) return false;
+        if (reading->synset && ((reading->flags & MD_SENSE_EXACT) || md_senses_aligned(reading))) {
+            if (!remember_concept(list, reading->synset, reading->types, allowed)) return false;
+            continue;
+        }
+        const uint32_t group = reading->synset ? 0u : entry_lookup(
+            md_sense_equivalence_groups, ELEMENTS(md_sense_equivalence_groups), at);
+        if (!group) {
+            if (gap_relevant(reading->types, allowed)) return false;
+            continue;
+        }
+        const uint32_t start = group >> 8u, end = start + (group & UINT32_C(0xff));
+        for (uint32_t item = start; item < end; ++item) {
+            const uint32_t packed = md_sense_equivalence_members[item];
+            const uint32_t types = UINT32_C(1) << (packed & UINT32_C(0xf));
+            if (!remember_concept(list, packed >> 4u, types, allowed)) return false;
+        }
+    }
+    return list->count != 0;
+}
+
+const MdSense *md_senses_equivalent_label(MdSenseSet source, bool english, uint32_t allowed_types,
+                                         uint32_t *matched_types) {
+    if (matched_types) *matched_types = 0;
+    MdConceptList meaning;
+    if (english != (source.english_heading != 0) || !closed_concepts(source, allowed_types, &meaning))
+        return NULL;
+    for (size_t i = 0; i < source.count; ++i) {
+        const MdSense *reading = &source.items[i];
+        if (allowed_types && !(reading->types & allowed_types)) continue;
+        const char *label = english ? reading->japanese : reading->english;
+        const MdSenseSet target = md_senses_lookup(!english, label, strlen(label));
+        MdConceptList inverse;
+        if (!closed_concepts(target, allowed_types, &inverse) || meaning.count != inverse.count ||
+            memcmp(meaning.ids, inverse.ids, meaning.count * sizeof(meaning.ids[0])) != 0) continue;
+        if (matched_types) *matched_types = meaning.types;
+        return reading;
+    }
+    return NULL;
+}
+
+const char *md_senses_equivalence_version(void) {
+    return MD_SENSE_EQUIVALENCE_EDITION;
 }
 
 static const char *noun_form(uint32_t offset) {

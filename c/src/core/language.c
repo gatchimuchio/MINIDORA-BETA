@@ -48,6 +48,19 @@ enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
 enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
        VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16,
        VB_ENTRY_ENCLOSED = 32, VB_ENTRY_MOUNTED = 64 };
+enum { VB_PARTS_SHIFT = 7 };
+typedef enum { PARTS_NONE, PARTS_MAKE_IN_TIME, PARTS_ARRIVE_IN_TIME, PARTS_HAND_OVER } PredicatePartsId;
+typedef struct {
+    const char *before[4], *after[4];
+    bool separable;
+} PredicateParts;
+static const PredicateParts predicate_parts[] = {
+    [PARTS_NONE] = {{NULL},{NULL},false},
+    [PARTS_MAKE_IN_TIME] = {{"it","in","time"},{NULL},false},
+    [PARTS_ARRIVE_IN_TIME] = {{NULL},{"in","time"},false},
+    [PARTS_HAND_OVER] = {{"over"},{NULL},true}
+};
+#define VERB_PARTS(id) ((unsigned)(id) << VB_PARTS_SHIFT)
 typedef struct {
     const char *en, *past, *ja;
     Conjugation conjugation;
@@ -86,6 +99,11 @@ static const Verb verbs[] = {
 
 #undef LEGACY_VERB
 #include "verb_frames.inc"
+#undef VERB_PARTS
+
+static const PredicateParts *verb_parts(const Verb *verb) {
+    return &predicate_parts[verb->flags >> VB_PARTS_SHIFT];
+}
 
 typedef struct {
     const char *en, *ja, *past, *negative, *past_negative, *polite, *polite_past;
@@ -157,6 +175,8 @@ typedef struct {
     Entity subject, object, location, site;
     const Verb *verb;
     const char *site_link;
+    const char *topic_location_particle;
+    Slice finite_surface;
     const Predicate *predicate;
     const Modifier *quality;
     Time time;
@@ -166,6 +186,7 @@ typedef struct {
     bool negative;
     bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
+    bool composite_predicates, site_topic;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis;
     const Modifier *manner;
@@ -920,6 +941,7 @@ static const Verb *clause_verbs(const Clause *c, size_t *count) {
 
 static bool verb_available(const Clause *clause, const Verb *verb, bool english) {
     return (clause->aspectual || !(verb->flags & VB_NEW)) &&
+           (clause->composite_predicates || !(verb->flags >> VB_PARTS_SHIFT)) &&
            (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) || (clause->transport_entry && english));
 }
 
@@ -954,7 +976,8 @@ static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, C
     return true;
 }
 
-static bool english_arguments_parse(Slice *tokens, size_t n, size_t at, Clause *c) {
+static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
+                                    const char *displaced_particle, Clause *c) {
     const Verb *v = c->verb;
     if (v->double_object) {
         bool linked = false;
@@ -969,8 +992,19 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at, Clause *
     if (at < n && (v->roles & ARG_DIRECT) &&
         !(v->link && *v->link && folded(tokens[at],v->link))) {
         if (v->object_link && !folded(tokens[at++],v->object_link)) return false;
-        if (!entity_prefix(tokens,n,&at,true,c,&c->object)) return false;
+        size_t boundary = n;
+        if (displaced_particle) {
+            boundary = at;
+            while (boundary < n && !folded(tokens[boundary],displaced_particle)) ++boundary;
+            if (boundary == n) return false;
+        }
+        if (!entity_prefix(tokens,boundary,&at,true,c,&c->object)) return false;
+        if (displaced_particle) {
+            if (at != boundary) return false;
+            ++at;
+        }
     }
+    if (displaced_particle && !present(&c->object)) return false;
     if (at < n) {
         if (!v->link || (*v->link && !folded(tokens[at++],v->link))) return false;
         c->adjunct = linked_role(v);
@@ -979,18 +1013,12 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at, Clause *
     return !missing_roles(c) && clause_roles_match(c);
 }
 
-static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
-    if (c->extended && at < n) {
-        const Modifier *last = manner_english(tokens[n-1]);
-        if (last) {
-            if (c->manner || c->negative) return false;
-            c->manner = last;
-            --n;
-        }
-    }
-    if (!c->semantic_roles) return english_arguments_parse(tokens,n,at,c);
+static bool english_argument_groups(Slice *tokens, size_t n, size_t at,
+                                    const char *displaced_particle, Clause *c) {
+    if (!c->semantic_roles) return english_arguments_parse(tokens,n,at,displaced_particle,c);
     Clause regular = *c;
-    if (english_arguments_parse(tokens,n,at,&regular) && !(regular.adjunct == ARG_SITE && present(&regular.site))) {
+    if (english_arguments_parse(tokens,n,at,displaced_particle,&regular) &&
+        !(regular.adjunct == ARG_SITE && present(&regular.site))) {
         *c = regular;
         return true;
     }
@@ -1004,7 +1032,7 @@ static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
         if (!english_site(tokens,n,i+1,link,&trial)) continue;
         Slice last = i > at ? tokens[i-1] : (Slice){0};
         bool separated = i > at && consume_suffix(&tokens[i-1],",");
-        bool parsed = english_arguments_parse(tokens,i,at,&trial);
+        bool parsed = english_arguments_parse(tokens,i,at,displaced_particle,&trial);
         if (i > at) tokens[i-1] = last;
         /* An unmarked phrase after a linked nominal may qualify that nominal. */
         if (!parsed || trial.adjunct == ARG_SITE || (trial.adjunct && !separated)) continue;
@@ -1014,6 +1042,48 @@ static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
     }
     if (found) *c = winner;
     return found;
+}
+
+static size_t predicate_word_count(const char *const *words) {
+    size_t count = 0;
+    while (words[count]) ++count;
+    return count;
+}
+
+static bool predicate_words_match(const Slice *tokens, const char *const *words) {
+    for (size_t i = 0; words[i]; ++i)
+        if (!folded(tokens[i],words[i])) return false;
+    return true;
+}
+
+static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
+    if (c->extended && at < n) {
+        const Modifier *last = manner_english(tokens[n-1]);
+        if (last) {
+            if (c->manner || c->negative) return false;
+            c->manner = last;
+            --n;
+        }
+    }
+    if (!(c->verb->flags >> VB_PARTS_SHIFT)) return english_argument_groups(tokens,n,at,NULL,c);
+    const PredicateParts *parts = verb_parts(c->verb);
+    size_t before = predicate_word_count(parts->before), after = predicate_word_count(parts->after);
+    if (after > n-at || !predicate_words_match(tokens+n-after,parts->after)) return false;
+    n -= after;
+    Clause attached = *c;
+    bool adjacent = before <= n-at && predicate_words_match(tokens+at,parts->before) &&
+                    english_argument_groups(tokens,n,at+before,NULL,&attached) &&
+                    (!parts->separable || !attached.object.pronoun);
+    if (!parts->separable) {
+        if (adjacent) *c = attached;
+        return adjacent;
+    }
+    /* A direct object can intervene only for an explicitly separable particle. */
+    Clause separated = *c;
+    bool split = english_argument_groups(tokens,n,at,parts->before[0],&separated);
+    if (adjacent == split) return false;
+    *c = adjacent ? attached : separated;
+    return true;
 }
 
 enum { MAX_TOKENS = 40 };
@@ -1340,6 +1410,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     Clause frame = {.time=time,.extended=o->extended,.contextual=o->contextual,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
+                    .composite_predicates=o->composite_predicates,
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
                     .mood=question ? QUESTION : STATEMENT};
@@ -1434,6 +1505,12 @@ static bool japanese_arguments(Slice s, Clause *c) {
             else if (role == ARG_SUBJECT) trial.subject = argument;
             else if (role == ARG_DIRECT) trial.object = argument;
             else { trial.location = argument; trial.adjunct = role; }
+            if (c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
+                particle_at(s,after,"は")) {
+                if (site) trial.site_topic = true;
+                else trial.topic_location_particle = p->text;
+                after += strlen("は");
+            }
             Slice rest = after_japanese_constituent(slice(s.text+after,s.bytes-after),&trial);
             if (japanese_arguments(rest,&trial)) {
                 *c = trial;
@@ -1535,6 +1612,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.semantic_roles = o->semantic_roles;
                 c.argument_subtypes = o->argument_subtypes;
                 c.transport_entry = c.japanese_entry = o->transport_entry;
+                c.composite_predicates = o->composite_predicates;
                 c.aspectual = o->aspectual;
                 c.noun_morphology = o->noun_morphology;
                 c.opaque_nouns = o->opaque_nouns;
@@ -1586,6 +1664,8 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     japanese_te_form(finite,c.verb);
                     if (!consume_suffix(&prefix,finite)) continue;
                 }
+                if (o->composite_predicates)
+                    c.finite_surface = slice(prefix.text+prefix.bytes,s.bytes-prefix.bytes);
                 if (!japanese_participants(prefix,ambient_clause(&c) ? NULL : shared,&c) ||
                     (ambient_clause(&c) && present(&c.subject)) ||
                     (c.time == TIME_YET && !c.negative) ||
@@ -1717,15 +1797,15 @@ static Join read_join(Slice s, size_t at, bool english, const MdLanguageOptions 
     return JOIN_NONE;
 }
 
-/* A surface shared by a particle with a pause and a connector must pass
-   the whole sentence grammar under exactly one interpretation. */
 enum { READER_COMMA_LIMIT = 4 };
-typedef struct { const char *at; bool particle; } ReaderCommaChoice;
 typedef struct {
-    ReaderCommaChoice choices[READER_COMMA_LIMIT];
-    const char *pending;
+    Slice surface;
+    bool contained, needs_finite;
+} BoundaryChoice;
+typedef struct {
+    BoundaryChoice choices[READER_COMMA_LIMIT], pending;
     size_t count;
-} ReaderCommas;
+} LanguageBoundaries;
 
 static bool relation_overlaps_particle(Slice source, size_t at, size_t width) {
     for (size_t i = 0; i < sizeof(argument_particles)/sizeof(*argument_particles); ++i) {
@@ -1738,7 +1818,7 @@ static bool relation_overlaps_particle(Slice source, size_t at, size_t width) {
 }
 
 static bool sentence_split(Slice s, bool english, const MdLanguageOptions *options,
-                           ReaderCommas *commas, SentenceSplit *split) {
+                           LanguageBoundaries *boundaries, SentenceSplit *split) {
     size_t expected[LANGUAGE_GROUP_LIMIT], depth = 0;
     bool mixed = false;
     split->first_comma = s.bytes;
@@ -1787,14 +1867,20 @@ static bool sentence_split(Slice s, bool english, const MdLanguageOptions *optio
             ++at;
             continue;
         }
-        if (commas && relation_overlaps_particle(s,at,width)) {
+        /* Unpunctuated temporal surfaces can also be part of an inflected
+           predicate. Either interpretation must satisfy the full tree grammar. */
+        bool temporal_overlap = !english && options->composite_predicates &&
+                                (ordered_time(join) || join == JOIN_WHILE) &&
+                                !(width >= strlen("、") && particle_at(s,at+width-strlen("、"),"、")) &&
+                                !particle_at(s,at+width,"、");
+        if (boundaries && (temporal_overlap || relation_overlaps_particle(s,at,width))) {
             size_t choice = 0;
-            while (choice < commas->count && commas->choices[choice].at != s.text+at) ++choice;
-            if (choice == commas->count) {
-                commas->pending = s.text+at;
+            while (choice < boundaries->count && boundaries->choices[choice].surface.text != s.text+at) ++choice;
+            if (choice == boundaries->count) {
+                boundaries->pending = (BoundaryChoice){.surface=slice(s.text+at,width),.needs_finite=temporal_overlap};
                 return false;
             }
-            if (commas->choices[choice].particle) {
+            if (boundaries->choices[choice].contained) {
                 at += width;
                 continue;
             }
@@ -1962,6 +2048,7 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
     return (Clause){.extended=options->extended,.contextual=options->contextual,.aspectual=options->aspectual,
                     .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
+                    .composite_predicates=options->composite_predicates,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
                     .reader_commas=options->reader_commas};
 }
@@ -2052,13 +2139,26 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
     return false;
 }
 
+static bool prove_contained_boundaries(Slice leaf, Slice finite, const LanguageBoundaries *boundaries) {
+    if (!boundaries) return true;
+    for (size_t i = 0; i < boundaries->count; ++i) {
+        const BoundaryChoice *choice = &boundaries->choices[i];
+        const char *start = choice->surface.text;
+        if (!choice->contained || !choice->needs_finite ||
+            start < leaf.text || start >= leaf.text+leaf.bytes) continue;
+        if (!finite.bytes || start < finite.text || start+choice->surface.bytes > finite.text+finite.bytes)
+            return false;
+    }
+    return true;
+}
+
 static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Join dependent,
                            const Clause *shared, bool sentence_question, unsigned depth,
-                           bool opaque_scope, ReaderCommas *commas, Sentence *sentence) {
+                           bool opaque_scope, LanguageBoundaries *boundaries, Sentence *sentence) {
     s = trim(s);
     if (!s.bytes || depth > LANGUAGE_GROUP_LIMIT || sentence->count == LANGUAGE_NODE_LIMIT) return false;
     SentenceSplit split = {0};
-    if (o->extended && !sentence_split(s,english,o,commas,&split)) return false;
+    if (o->extended && !sentence_split(s,english,o,boundaries,&split)) return false;
     Slice grouped = s;
     (void)consume_suffix(&grouped,english ? "." : "。");
     if (o->extended && !split.lead && split.group_end == grouped.bytes) {
@@ -2068,7 +2168,7 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
             if (language_groups[i].quote || !consume_prefix(&s,language_groups[i].open)) continue;
             if (!consume_suffix(&s,language_groups[i].close)) return false;
             size_t grouped_node = sentence->count;
-            if (!parse_sentence(s,english,o,dependent,shared,sentence_question,depth+1,opaque_scope,commas,sentence))
+            if (!parse_sentence(s,english,o,dependent,shared,sentence_question,depth+1,opaque_scope,boundaries,sentence))
                 return false;
             sentence->nodes[grouped_node].raw = raw;
             sentence->nodes[grouped_node].grouped = true;
@@ -2093,7 +2193,7 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
             node->opaque = found;
         }
         node->mood = node->clause.mood;
-        return found;
+        return found && prove_contained_boundaries(s,node->clause.finite_surface,boundaries);
     }
     node->join = split.lead ? split.lead : split.join;
     node->condition_form = split.condition_form;
@@ -2132,12 +2232,12 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
     node->first = sentence->count;
     Join qualifier_form = node->condition_form ? node->condition_form : subordinate ? node->join : JOIN_NONE;
     if (!parse_sentence(first,english,o,qualifier_form,
-                        subordinate ? NULL : shared,false,depth+1,child_opaque,commas,sentence)) return false;
+                        subordinate ? NULL : shared,false,depth+1,child_opaque,boundaries,sentence)) return false;
     node->second = sentence->count;
     const SentenceNode *preceding = &sentence->nodes[node->first];
     shared = !preceding->opaque && o->contextual && (english || !o->aspectual) ?
              shared_predicate_subject(preceding,node->join,english) : NULL;
-    if (!parse_sentence(second,english,o,dependent,shared,sentence_question,depth+1,child_opaque,commas,sentence))
+    if (!parse_sentence(second,english,o,dependent,shared,sentence_question,depth+1,child_opaque,boundaries,sentence))
         return false;
     if (node->condition_form) {
         const SentenceNode *main = &sentence->nodes[node->second];
@@ -2171,39 +2271,39 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
     return subordinate ? first_mood == STATEMENT : first_mood == node->mood && node->mood != QUESTION;
 }
 
-static bool explore_reader_commas(Slice source, const MdLanguageOptions *options,
-                                 ReaderCommas *commas, Sentence *trial, Sentence *winner) {
-    if (commas->count == READER_COMMA_LIMIT) return false;
-    ReaderCommaChoice *choice = &commas->choices[commas->count++];
-    choice->at = commas->pending;
+static bool explore_boundaries(Slice source, const MdLanguageOptions *options,
+                               LanguageBoundaries *boundaries, Sentence *trial, Sentence *winner) {
+    if (boundaries->count == READER_COMMA_LIMIT) return false;
+    BoundaryChoice *choice = &boundaries->choices[boundaries->count++];
+    *choice = boundaries->pending;
 
     bool unique = true;
     for (unsigned candidate = 0; candidate < 2u; ++candidate) {
-        choice->particle = candidate != 0;
-        commas->pending = NULL;
+        choice->contained = candidate != 0;
+        boundaries->pending = (BoundaryChoice){0};
         trial->count = 0;
-        if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,commas,trial)) {
+        if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,boundaries,trial)) {
             if (winner->count) { unique = false; break; }
             winner->count = trial->count;
             memcpy(winner->nodes,trial->nodes,trial->count*sizeof(*trial->nodes));
-        } else if (commas->pending && !explore_reader_commas(source,options,commas,trial,winner)) {
+        } else if (boundaries->pending.surface.text && !explore_boundaries(source,options,boundaries,trial,winner)) {
             unique = false;
             break;
         }
     }
-    --commas->count;
+    --boundaries->count;
     return unique;
 }
 
 static bool parse_japanese_sentence(Slice source, const MdLanguageOptions *options,
                                     Sentence *sentence) {
-    ReaderCommas commas = {0};
+    LanguageBoundaries boundaries = {0};
     if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,
-                       options->reader_commas ? &commas : NULL,sentence)) return true;
-    if (!commas.pending) return false;
+                       options->reader_commas || options->composite_predicates ? &boundaries : NULL,sentence)) return true;
+    if (!boundaries.pending.surface.text) return false;
     Sentence trial;
     sentence->count = 0;
-    return explore_reader_commas(source,options,&commas,&trial,sentence) && sentence->count != 0;
+    return explore_boundaries(source,options,&boundaries,&trial,sentence) && sentence->count != 0;
 }
 
 static bool entity_has_proper_name(const Entity *e) {
@@ -2341,25 +2441,54 @@ static void word_space(MdWriter *w, const char *word) {
     md_write(w,word);
 }
 
+/* Keep the complete complement sequence together for multiword predicates.
+   The Japanese topic remains recorded on its grammatical argument. */
+static bool english_fronted_link(const Clause *c) {
+    return c->topic_location_particle && !(c->verb->flags >> VB_PARTS_SHIFT);
+}
+
+static bool topic_strands_link(const Clause *c) {
+    return (c->verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) != 0;
+}
+
 static void english_arguments(MdWriter *w, const Clause *c) {
+    const PredicateParts *parts = verb_parts(c->verb);
+    bool separate = parts->separable && c->object.pronoun != NULL;
+    if (!separate)
+        for (size_t i = 0; parts->before[i]; ++i) word_space(w,parts->before[i]);
     if (present(&c->object)) {
         if (c->verb->object_link) word_space(w,c->verb->object_link);
         md_write(w," ");
         write_entity(w,&c->object,true,true,false);
     }
-    if (present(&c->location)) {
+    if (separate) word_space(w,parts->before[0]);
+    bool fronted = english_fronted_link(c);
+    if (present(&c->location) && (!fronted || topic_strands_link(c))) {
         if (*c->verb->link) word_space(w,c->verb->link);
-        md_write(w," ");
-        write_entity(w,&c->location,true,true,false);
+        if (!fronted) {
+            md_write(w," ");
+            write_entity(w,&c->location,true,true,false);
+        }
     }
+    for (size_t i = 0; parts->after[i]; ++i) word_space(w,parts->after[i]);
+}
+
+static void write_english_topic(MdWriter *w, const Entity *entity, const char *link, bool first) {
+    if (link && *link) {
+        english_word(w,link,first);
+        md_write(w," ");
+    }
+    write_entity(w,entity,true,true,first && (!link || !*link));
+    md_write(w,", ");
 }
 
 static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions *o, bool first) {
-    if (c->fronted_site) {
-        english_word(w,c->site_link,first);
-        md_write(w," ");
-        write_entity(w,&c->site,true,true,false);
-        md_write(w,", ");
+    if (english_fronted_link(c)) {
+        write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first);
+        first = false;
+    }
+    if (c->fronted_site || c->site_topic) {
+        write_english_topic(w,&c->site,c->site_link,first);
         first = false;
     }
     if (c->mood == DIRECTIVE) {
@@ -2396,7 +2525,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
             english_arguments(w,c);
         }
     }
-    if (present(&c->site) && !c->fronted_site) {
+    if (present(&c->site) && !c->fronted_site && !c->site_topic) {
         word_space(w,c->site_link);
         md_write(w," ");
         write_entity(w,&c->site,true,true,false);
@@ -2421,11 +2550,12 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     }
     if (present(&c->site)) {
         write_entity(w,&c->site,false,true,false);
-        md_write(w,"で");
+        md_write(w,c->site_topic ? "では" : "で");
     }
     if (present(&c->location)) {
         write_entity(w,&c->location,false,true,false);
-        md_write(w,c->adjunct == ARG_SITE ? "で" : "に");
+        md_write(w,c->topic_location_particle ? c->topic_location_particle : c->adjunct == ARG_SITE ? "で" : "に");
+        if (c->topic_location_particle) md_write(w,"は");
     }
     if (present(&c->object)) {
         write_entity(w,&c->object,false,true,false);
@@ -2463,7 +2593,10 @@ static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
         if (!root) md_write(w,o->english ? "(" : "（");
         if (o->english && subordinate) {
             english_word(w,join_words[node->join].en,first);
-            md_write(w," ");
+            const SentenceNode *qualifier = &s->nodes[node->first];
+            bool topic = qualifier->join == JOIN_NONE &&
+                         (english_fronted_link(&qualifier->clause) || qualifier->clause.site_topic);
+            md_write(w,topic ? ", " : " ");
         }
         Join qualifier = node->condition_form ? node->condition_form : subordinate ? node->join : JOIN_NONE;
         write_sentence(w,s,node->first,o,qualifier,first && !subordinate,false);
@@ -2727,7 +2860,7 @@ typedef struct {
     Slice transition;
     const char *sentence_text;
     size_t sentence_begin;
-    bool scoped, grounded, sense_alignment;
+    bool scoped, grounded, sense_alignment, equivalent_labels;
 } ReferenceUse;
 
 static ReferentIdentity reference_identity(const ReferenceUse *used) {
@@ -2784,7 +2917,17 @@ static bool reversible_label(const MdSense *reading, RoleConstraint allowed, boo
     return covered;
 }
 
-static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment) {
+static unsigned entry_concept_types(uint32_t concept, RoleConstraint allowed) {
+    unsigned supported = md_senses_synset_entry_roles(concept,NULL);
+    if (!(supported & allowed.subtypes)) return 0;
+    /* The frozen conveyance, boarding and enclosure classes are artifacts.
+       The mounting projection additionally includes animals. */
+    if (supported & (MD_FINE_CONVEYANCE|MD_FINE_BOARDABLE|MD_FINE_ENTERABLE)) return MD_SEM_ARTIFACT;
+    return supported & MD_FINE_MOUNTABLE ? MD_SEM_ARTIFACT|MD_SEM_ANIMAL : 0u;
+}
+
+static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment,
+                         bool preserve_role_types) {
     if (e->opaque) return false;
     const MdSenseSet *readings = &e->candidates;
     if (e->sense || !readings->count) {
@@ -2843,6 +2986,10 @@ static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool r
     if (!first || !has_role_evidence || (!same_output && (!same_concept || !proved))) return false;
     e->sense = same_concept && proved ? proved : first;
     e->sense_established = same_concept && proved && proved->synset;
+    if (preserve_role_types && same_concept && first_concept && !e->sense->synset && allowed.subtypes) {
+        unsigned proved_types = entry_concept_types(first_concept,allowed);
+        if (proved_types) types = proved_types;
+    }
     e->sense_types = types;
     return true;
 }
@@ -3040,7 +3187,18 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
         Entity *entity = roles[role];
         bool selected = !c->semantic_roles || select_sense(entity,allowed[role],source_english,c->aspectual,
-                                                         used->sense_alignment);
+                                                          used->sense_alignment,c->composite_predicates);
+        if (!selected && used->equivalent_labels && !entity->opaque && !entity->sense && !allowed[role].subtypes) {
+            uint32_t matched_types;
+            const MdSense *label = md_senses_equivalent_label(entity->candidates,source_english,
+                                                             allowed[role].types,&matched_types);
+            if (label) {
+                entity->sense = label;
+                entity->sense_established = false;
+                entity->sense_types = matched_types;
+                selected = true;
+            }
+        }
         if (used->grounded) {
             if (!ground_description(entity,discourse,source_english,allowed[role],selected,used)) return false;
         } else if (!selected) {
@@ -3406,7 +3564,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         if (part->connector.bytes) piece->link_source = absolute_span(source,part->connector);
         ReferenceUse used = {.sentence_text=part->raw.text,.sentence_begin=piece->source.begin,
                              .scoped=options->aspectual,.grounded=options->grounded_references,
-                             .sense_alignment=options->sense_alignment};
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
         /* Parse each operand without a borrowed subject or sibling references.
            The intact tree has already established the scope and clause mood. */
         if (!parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) ||
@@ -3460,7 +3618,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         bool english_parsed;
         ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
                              .scoped=options->aspectual,.grounded=options->grounded_references,
-                             .sense_alignment=options->sense_alignment};
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
         bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,&sentence);
         if (known && !sentence_number_supported(&sentence,
                                                 options->keep_source_language ? english_parsed : options->english))

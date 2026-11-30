@@ -44,6 +44,7 @@ typedef struct {
     size_t count;
     uint32_t incomplete_types; /* Classes of withheld alternatives. OTHER means unclassified. */
     bool incomplete;
+    uint16_t english_heading; /* Frozen English index position plus one, or zero. */
 } MdSenseSet;
 
 /* Returned readings and strings are shared immutable data with static lifetime. */
@@ -81,6 +82,13 @@ uint32_t md_senses_entry_roles_for(const MdSense *reading, uint32_t allowed, uin
 uint32_t md_senses_entry_concept_for(const MdSense *reading, uint32_t allowed);
 uint32_t md_senses_synset_entry_roles(uint32_t synset, uint32_t *excluded);
 const char *md_senses_entry_version(void);
+
+/* Choose an existing target label whose complete concept set equals the
+   source's under the same coarse role. Use only the label and matched_types
+   from the result. This does not establish the identity of a referent. */
+const MdSense *md_senses_equivalent_label(MdSenseSet source, bool english, uint32_t allowed_types,
+                                         uint32_t *matched_types);
+const char *md_senses_equivalence_version(void);
 
 /* Look up a documented English noun form or its reverse. Returns the
    number of distinct attested alternatives. A unique result points to

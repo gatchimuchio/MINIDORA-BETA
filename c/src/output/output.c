@@ -95,15 +95,17 @@ typedef struct {
     const char *meaning, *en;
 } LocalLabel;
 
-static void write_label(MdWriter *w, const char *value, bool english, const LocalLabel *labels,
-                        size_t length) {
+static const char *localized_label(const char *value, bool english, const LocalLabel *labels,
+                                   size_t length) {
     if (english)
         for (size_t i = 0; i < length; ++i)
-            if (!strcmp(value,labels[i].meaning)) {
-                md_write(w,labels[i].en);
-                return;
-            }
-    write_display(w,value,DISPLAY_INLINE,false);
+            if (!strcmp(value,labels[i].meaning)) return labels[i].en;
+    return value;
+}
+
+static void write_label(MdWriter *w, const char *value, bool english, const LocalLabel *labels,
+                        size_t length) {
+    write_display(w,localized_label(value,english,labels,length),DISPLAY_INLINE,false);
 }
 
 static const LocalLabel evidence_labels[] = {
@@ -240,6 +242,7 @@ static bool write_sequence(MdWriter *w, const MdJson *j, int array, bool english
 }
 
 static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {
+    static const LocalLabel table_labels[] = {{"抜粋","Passage"}};
     int header = md_json_get(j,block,"見出し"), rows = md_json_get(j,block,"行");
     if (!node_is(j,header,MD_JSON_ARRAY) || !node_is(j,rows,MD_JSON_ARRAY)) return false;
     size_t columns = 0;
@@ -247,7 +250,7 @@ static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, u
         const char *label = node_string(j,field);
         if (!label) return false;
         md_write(w,"| ");
-        write_display(w,label,DISPLAY_INLINE,true);
+        write_display(w,localized_label(label,english,table_labels,sizeof(table_labels)/sizeof(*table_labels)),DISPLAY_INLINE,true);
         md_write(w," ");
         ++columns;
     }

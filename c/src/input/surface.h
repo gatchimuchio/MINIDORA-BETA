@@ -41,7 +41,7 @@ typedef struct {
     bool after_previous, condition_exception;
     MdSurfaceTargetKind object_kind, comparison_kind;
     MdSurfaceSpan comparison, focus;
-    const char *output_locale, *output_format, *style, *amount_kind;
+    const char *output_locale, *output_format, *style, *amount_kind, *referenced_operation;
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;
     MdSurfaceSpan message, action, correction_judgment;
@@ -61,6 +61,7 @@ bool md_surface_parse_dialogue_r3(const char *text, size_t bytes, MdSurfaceDocum
 bool md_surface_parse_dialogue_r4(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r11(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r13(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r14(const char *text, size_t bytes, MdSurfaceDocument *out);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 

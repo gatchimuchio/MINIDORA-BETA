@@ -71,3 +71,15 @@ p8 は、p7 にある移動手段と `board` の区別を保持し、`get into` 
 ```text
 python -B data/language/build_entry_roles.py wnjpn-ok.tab.gz --jmdict JMdict_b_NG.gz --wordnet WNdb-3.0.tar.gz --output <生成先ディレクトリ>
 ```
+
+## 訳語が保持する名詞の語義集合
+
+p9 は、原文の名詞と訳語を同じ格の型で照合します。両方の語義候補を固定原本の範囲で列挙でき、残る WordNet 名詞概念の集合が一致する場合にその訳語を使えます。例えば `density` に複数の概念が残っているときは、同じ集合を表す「密度」を選べます。異なる概念を含む「濃度」は集合が一致しません。照合結果は訳語と残存する型の根拠として使います。文をまたぐ照応で個体や語義を一つに決める根拠には使えません。
+
+英語見出しは WordNet の `index.noun` に載る同表記の全概念を照合します。日本語見出しは JMdict の名詞語義・表記制限と p3 の未収録情報を使用します。各行は粗い型だけで候補を捨てていないことを確認し、単一の概念には p3 の確定フラグまたは日本語 WordNet の人手確認済み対訳を要求します。複数の概念をまとめた行は全候補に人手確認済み対訳が必要です。未収録の語義がある場合や、根拠の足りない候補が格の型に残る場合は、訳語の集合を確定しません。
+
+生成時に p3 を再生成し、固定済みの p3 から p8 の依存資材を照合します。概念一覧は複数候補行の証拠だけを収録します。見出し、単一概念、既存の訳語は p3 のデータを参照します。 [語義集合の台帳](senses-equivalence-manifest.json)
+
+```text
+python -B data/language/build_sense_equivalence.py wnjpn-ok.tab.gz --jmdict JMdict_b_NG.gz --wordnet WNdb-3.0.tar.gz --output <生成先ディレクトリ>
+```

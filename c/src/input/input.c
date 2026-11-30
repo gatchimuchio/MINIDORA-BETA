@@ -185,6 +185,7 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
 typedef struct {
     const char *inline_id[2];
     char previous[MD_ID_LIMIT+1];
+    bool chat_result, missing_result;
 } SurfaceDependencies;
 
 static void span_json(MdWriter *w, MdSurfaceSpan span) {
@@ -199,16 +200,47 @@ static bool part_name(char id[24], size_t part) {
     return n > 0 && n < 24;
 }
 
-static bool surface_dependencies(const MdSurface *clause, const char *source, size_t turn,
-                                  size_t part, SurfaceDependencies *deps) {
+static bool result_part_id(SurfaceDependencies *deps, size_t turn, size_t part) {
+    char name[24];
+    if (!part_name(name,part)) return false;
+    int n = snprintf(deps->previous,sizeof(deps->previous),"judgment-%zu.%s",turn,name);
+    return n > 0 && (size_t)n < sizeof(deps->previous);
+}
+
+static bool chat_consumes_result(const MdSurface *clause) {
+    const char *op = clause->operation;
+    return clause->kind == MD_SURFACE_CHAT && op &&
+           (!strcmp(op,"翻訳") || !strcmp(op,"推敲") || !strcmp(op,"書換え") ||
+            !strcmp(op,"再表示") || !strcmp(op,"形式変換"));
+}
+
+static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
+                                  size_t part, bool chat_results, SurfaceDependencies *deps) {
     *deps = (SurfaceDependencies){0};
-    if (clause->kind != MD_SURFACE_ARITHMETIC) return true;
-    if (part) {
-        char prior[24];
-        if (!part_name(prior,part-1)) return false;
-        int n = snprintf(deps->previous,sizeof(deps->previous),"judgment-%zu.%s",turn,prior);
-        if (n <= 0 || (size_t)n >= sizeof(deps->previous)) return false;
+    const MdSurface *clause = &doc->clauses[part];
+    if (chat_results && part && chat_consumes_result(clause) &&
+        clause->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT && clause->object.end &&
+        (clause->after_previous || clause->referenced_operation)) {
+        int selected = (int)part-1;
+        if (clause->referenced_operation) {
+            selected = -1;
+            for (size_t i = 0; i < part; ++i) {
+                const MdSurface *prior = &doc->clauses[i];
+                if (prior->kind != MD_SURFACE_CHAT || !prior->operation ||
+                    strcmp(prior->operation,clause->referenced_operation)) continue;
+                if (selected >= 0) { selected = -1; break; }
+                selected = (int)i;
+            }
+        }
+        if (selected < 0) {
+            deps->missing_result = clause->referenced_operation != NULL;
+            return true;
+        }
+        deps->chat_result = true;
+        return result_part_id(deps,turn,(size_t)selected);
     }
+    if (clause->kind != MD_SURFACE_ARITHMETIC) return true;
+    if (part && !result_part_id(deps,turn,part-1)) return false;
     const MdSurfaceOperand *args[] = {&clause->left,&clause->right};
     for (size_t i = 0; i < 2; ++i) {
         const MdSurfaceOperand *arg = args[i];
@@ -237,6 +269,13 @@ static void write_dependencies(MdWriter *w, const MdSurface *clause,
         md_quote_n(w,origin,strlen(origin));
         md_write(w,"}");
         first = false;
+    }
+    if (deps->chat_result) {
+        if (!first) md_write(w,",");
+        first = false;
+        md_write(w,"{\"役割\":\"判断\",\"対象ID\":");
+        md_quote_n(w,deps->previous,strlen(deps->previous));
+        md_write(w,"}");
     }
     size_t previous_length = 0;
     for (size_t i = 0; i < 2; ++i) {
@@ -348,11 +387,22 @@ static void write_dialogue_op(MdWriter *w, const char *source, const MdSurface *
     }
 }
 
-static void write_chat_operation(MdWriter *w, const char *source, const MdSurface *clause) {
+static void write_chat_operation(MdWriter *w, const char *source, const MdSurface *clause,
+                                 const SurfaceDependencies *deps) {
     md_write(w,"\"目的\":\"会話応答\",\"対象\":\"意味対象\",\"操作\":{\"演算\":\"会話\",\"機能\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
     md_write(w,",\"参照\":");
-    write_chat_target(w,source,clause->object_kind,clause->object);
+    if (deps->chat_result) {
+        md_write(w,"{\"種別\":\"判断\",\"識別\":");
+        md_quote_n(w,deps->previous,strlen(deps->previous));
+        md_write(w,"}");
+    } else if (deps->missing_result) {
+        md_write(w,"{\"種別\":\"成果未確定\"}");
+    } else if (clause->referenced_operation) {
+        md_write(w,"{\"種別\":\"判断\",\"成果操作\":");
+        md_quote_n(w,clause->referenced_operation,strlen(clause->referenced_operation));
+        md_write(w,"}");
+    } else write_chat_target(w,source,clause->object_kind,clause->object);
     if (clause->comparison_kind != MD_SURFACE_TARGET_NONE) {
         md_write(w,",\"比較先\":");
         write_chat_target(w,source,clause->comparison_kind,clause->comparison);
@@ -434,7 +484,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         write_name(w,source,clause->object);
         md_write(w,clause->negative_relation ? "}},\"極性\":\"否定\"}" : "}},\"極性\":\"肯定\"}");
     } else if (clause->kind == MD_SURFACE_CHAT) {
-        write_chat_operation(w,source,clause);
+        write_chat_operation(w,source,clause,deps);
     } else if (clause->kind == MD_SURFACE_DIALOGUE) {
         write_dialogue_op(w,source,clause);
     } else if (clause->kind == MD_SURFACE_DOCUMENT) {
@@ -575,8 +625,9 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
         !md_make_id(pid,"process",turn) || !document->count || document->count > MD_SURFACE_CLAUSES)
         return MD_ERROR;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
+    bool chat_results = !strcmp(version,MD_INPUT_VERSION_C50_R14);
     for (size_t i = 0; i < document->count; ++i)
-        if (!surface_dependencies(&document->clauses[i],source,turn,i,&deps[i])) return MD_REJECTED;
+        if (!surface_dependencies(document,source,turn,i,chat_results,&deps[i])) return MD_REJECTED;
     input->source = source;
     input->source_len = n;
     input->rechecking = false;
@@ -656,7 +707,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R13 ? MD_INPUT_VERSION_C50_R13 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R14 ? MD_INPUT_VERSION_C50_R14 :
+                                           grammar == MD_INPUT_C50_R13 ? MD_INPUT_VERSION_C50_R13 :
                                            grammar == MD_INPUT_C50_R12 ? MD_INPUT_VERSION_C50_R12 :
                                            grammar == MD_INPUT_C50_R11 ? MD_INPUT_VERSION_C50_R11 :
                                            grammar == MD_INPUT_C50_R10 ? MD_INPUT_VERSION_C50_R10 :
@@ -675,7 +727,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
+                (grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
+                 grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
                  grammar >= MD_INPUT_C50_R11 ? md_surface_parse_dialogue_r11(source,n,&document) :
                                                md_surface_parse_dialogue_r4(source,n,&document)))
                 return prepare_surface(scope,turn,source,n,&document,dialogue_version,input);
@@ -698,6 +751,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R13,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R14,input);
 }
 
