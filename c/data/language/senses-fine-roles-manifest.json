@@ -1,0 +1,51 @@
+{
+  "projection": "jmdict-b-ng/2026-11-30/96fea84f5c201a256f962f7e1495c463e7fc022b46880bbde210419c7359715b/noun-p7",
+  "base_alignment_projection": "jmdict-b-ng/2026-11-30/58850e31a8d83be85274972eb39629dff4c2113810b9285be95fe1214ad15970/noun-p6",
+  "base_alignment_index_sha256": "77e7a46b5b941dfbac7c46f552afdb9b8dbe5952bcfaf18e39b1d5e88c039569",
+  "base_rows": 201409,
+  "wordnet_sha256": "658b1ba191f5f98c2e9bae3e25c186013158f30ef779f191d2a44e5d25046dc8",
+  "reviewed_source_sha256": "770a3779425b8565d52db9900b49f2ded6526f71b3b996b8f78fb58b5cf52459",
+  "reviewed_license_sha256": "6db402a0e02a4f28313d5e49af791ba1a1a80f70c175ac3310aeefd3c3e8c761",
+  "conveyance_root": [
+    3100490,
+    "conveyance"
+  ],
+  "wordnet_board_verb": "02018049-v",
+  "boardable_roots": [
+    [
+      4019101,
+      "public transport"
+    ],
+    [
+      2959942,
+      "railcar"
+    ],
+    [
+      4530566,
+      "vessel"
+    ],
+    [
+      2686568,
+      "aircraft"
+    ]
+  ],
+  "boardable_exclusions": [
+    [
+      3245889,
+      "pilotless aircraft"
+    ]
+  ],
+  "noun_synsets": 82115,
+  "conveyance_synsets": 575,
+  "boardable_synsets": 297,
+  "group_rows_with_fine_evidence": 21809,
+  "group_evidence_counts": {
+    "1": 1,
+    "3": 15,
+    "8": 76,
+    "9": 39,
+    "12": 21678
+  },
+  "index_sha256": "3768c813ac10af7aa6a3d25d3e9a1774f48d1564b1139cd33f3db6c2e892ac1a",
+  "index_bytes": 1312341
+}

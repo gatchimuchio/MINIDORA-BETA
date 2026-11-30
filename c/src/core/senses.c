@@ -19,6 +19,7 @@ typedef struct {
 #include "../../data/language/senses-roles.inc"
 #include "../../data/language/senses-morphology.inc"
 #include "../../data/language/senses-alignment.inc"
+#include "../../data/language/senses-fine-roles.inc"
 
 #define ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -63,6 +64,45 @@ uint32_t md_senses_alignment_role_types(const MdSense *reading) {
 
 const char *md_senses_alignment_version(void) {
     return MD_SENSE_ALIGNMENT_EDITION;
+}
+
+static uint32_t fine_lookup(const uint32_t *index, size_t count, uint32_t key, unsigned shift) {
+    size_t first = 0;
+    while (first < count) {
+        const size_t middle = first + (count - first) / 2;
+        const uint32_t packed = index[middle], current = packed >> shift;
+        if (key < current) count = middle;
+        else if (key > current) first = middle + 1;
+        else return packed;
+    }
+    return 0;
+}
+
+uint32_t md_senses_synset_fine_roles(uint32_t synset, uint32_t *excluded) {
+    const uint32_t roles = MD_FINE_CONVEYANCE | MD_FINE_BOARDABLE;
+    const uint32_t row = fine_lookup(md_fine_synsets, ELEMENTS(md_fine_synsets), synset, 2u);
+    const uint32_t supported = row & roles;
+    if (excluded) *excluded = row ? roles & ~supported : 0;
+    return supported;
+}
+
+uint32_t md_senses_fine_roles(const MdSense *reading, uint32_t *excluded) {
+    if (excluded) *excluded = 0;
+    if (!reading) return 0;
+    if (reading->synset) {
+        if ((reading->flags & MD_SENSE_EXACT) || md_senses_aligned(reading))
+            return md_senses_synset_fine_roles(reading->synset, excluded);
+        return 0;
+    }
+    const uint32_t roles = MD_FINE_CONVEYANCE | MD_FINE_BOARDABLE;
+    const uint32_t at = (uint32_t)(reading - md_sense_rows);
+    const uint32_t row = fine_lookup(md_fine_groups, ELEMENTS(md_fine_groups), at, 4u);
+    if (excluded) *excluded = (row >> 2u) & roles;
+    return row & roles;
+}
+
+const char *md_senses_fine_version(void) {
+    return MD_SENSE_FINE_EDITION;
 }
 
 static bool lookup_key(char key[MD_SENSE_MAX_KEY + 1u], bool english, const char *text, size_t bytes) {

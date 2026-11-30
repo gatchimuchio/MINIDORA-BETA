@@ -22,6 +22,11 @@ enum {
 
 enum { MD_SENSE_EXACT = 1u << 0 };
 
+enum {
+    MD_FINE_CONVEYANCE = 1u << 0,
+    MD_FINE_BOARDABLE = 1u << 1
+};
+
 typedef struct {
     const char *english;
     const char *japanese;
@@ -55,6 +60,13 @@ bool md_senses_aligned(const MdSense *reading);
    WordNet ancestry. Returns zero when the type evidence is unavailable. */
 uint32_t md_senses_alignment_role_types(const MdSense *reading);
 const char *md_senses_alignment_version(void);
+
+/* Supported and excluded masks are disjoint. An unset bit in both is unknown.
+   The reading must come from md_senses_lookup. A synset must use WordNet 3.0
+   noun offsets, and the caller must establish its identity independently. */
+uint32_t md_senses_fine_roles(const MdSense *reading, uint32_t *excluded);
+uint32_t md_senses_synset_fine_roles(uint32_t synset, uint32_t *excluded);
+const char *md_senses_fine_version(void);
 
 /* Look up a documented English noun form or its reverse. Returns the
    number of distinct attested alternatives. A unique result points to

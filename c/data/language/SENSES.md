@@ -49,3 +49,13 @@ p6 は、p3 が保持する WordNet 3.0 の名詞 synset と、日本語 WordNet
 ```text
 python -B data/language/build_sense_alignment.py wnjpn-ok.tab.gz --jmdict JMdict_b_NG.gz --wordnet WNdb-3.0.tar.gz --output <生成先ディレクトリ>
 ```
+
+## 乗り物と搭乗先の格根拠
+
+p7 は、WordNet 3.0 の名詞上位語関係で、移動手段と `board` の搭乗先に使える概念を判定します。搭乗先の範囲は、WordNet の `board` 語義 `02018049-v` を基に、公共輸送、鉄道車両、水上船舶、航空機の下位概念に設定しています。無操縦航空機の枝は搭乗先の範囲から外れます。概念が確定した場合は、その範囲に属するかを返します。この範囲は当該の述語語義に適用し、個別の物体の状態や搭乗できる権限を判定しません。
+
+既存候補の語義が確定している行は、概念IDで同じ索引を参照します。複数語義をまとめた行は、粗い型の一致で候補を落としておらず、日本語WordNetの人手確認が候補に対応する場合に、全候補に共通する格根拠だけを返します。競合する判定と根拠の欠けた候補は未確認です。p3からp6までを固定し、p3の行を再生成して照合した上で別の索引を作成します。 [格根拠の台帳](senses-fine-roles-manifest.json)
+
+```text
+python -B data/language/build_fine_roles.py wnjpn-ok.tab.gz --jmdict JMdict_b_NG.gz --wordnet WNdb-3.0.tar.gz --output <生成先ディレクトリ>
+```

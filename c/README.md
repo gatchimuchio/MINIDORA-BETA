@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C50-C60.11` (`C50.r11`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C50-C60.12` (`C50.r12`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -20,7 +20,7 @@ Run `sh build.sh` from this directory with a C17 compiler. The executable is `bu
 
 ## Development status
 
-The Windows CLI handles local arithmetic, grounded knowledge, and supported Japanese and English conversation, translation, and drafting. Translation can return supported passages with the original text of unresolved passages. Drafts can ask for missing content and resume from the question ID. General conversation work (C50) is in progress. Unsupported syntax and ambiguous meanings can be left unresolved.
+The Windows CLI handles local arithmetic, grounded knowledge, and supported Japanese and English conversation, translation, and drafting. Translation can return supported passages with the original text of unresolved passages. Predicate argument constraints help distinguish passenger transport from other objects and recover a unique, supported participant from earlier sentences. Drafts can ask for missing content and resume from the question ID. General conversation work (C50) is in progress. Unsupported syntax and ambiguous meanings can be left unresolved.
 
 The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
 

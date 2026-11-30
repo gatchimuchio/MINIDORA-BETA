@@ -215,7 +215,7 @@ def match_readings(glosses, words, classes, ancestors, member_of, named_taxa):
 
 
 def collect(path, words, classes, parents, memberships, named_taxa, other_pos,
-            sense_writings=None):
+            sense_writings=None, grouped_concepts=None):
     en, ja = defaultdict(list), defaultdict(list)
     withheld_en, missing_ja = defaultdict(set), defaultdict(int)
     counts = Counter()
@@ -287,12 +287,16 @@ def collect(path, words, classes, parents, memberships, named_taxa, other_pos,
                             synset = next(iter(alternatives)) if len(alternatives) == 1 else 0
                             flags = SENSE_EXACT if exact else 0
                             en[key].append((key, ja_target, mask, number, synset, order, flags, priority))
+                            if grouped_concepts is not None and role_grounded and not synset:
+                                grouped_concepts[key, ja_target, mask, number, order].update(alternatives)
                     all_offsets = set().union(*(offsets for offsets, _ in matched.values()))
                     mask = class_union(classes, all_offsets)
                     if role_grounded and not mask & OTHER:
                         role_types[number, order] = mask
                     synset = next(iter(all_offsets)) if len(all_offsets) == 1 else 0
                     flags = SENSE_EXACT if synset and all(exact for _, exact in matched.values()) else 0
+                    if grouped_concepts is not None and role_grounded and not synset:
+                        grouped_concepts[first, ja_target, mask, number, order].update(all_offsets)
                     for form in ja_forms:
                         ja[form].append((first, ja_target, mask, number, synset, order, flags, priority))
                 else:

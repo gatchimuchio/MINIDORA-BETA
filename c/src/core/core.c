@@ -512,7 +512,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -1659,7 +1659,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     int lang = field(j,display,"言語"), count = field(j,display,"量");
     int unit = field(j,display,"量種別"), format = field(j,display,"形式");
     int style = field(j,display,"文体"), composition = field(j,op,"作文");
-    if (ctx->dialogue_r10) d->language_data = md_senses_alignment_version();
+    if (ctx->dialogue_r12) d->language_data = md_senses_fine_version();
+    else if (ctx->dialogue_r10) d->language_data = md_senses_alignment_version();
     else if (ctx->dialogue_r8) d->language_data = md_senses_morphology_version();
     else if (ctx->dialogue_r7) d->language_data = md_senses_role_version();
     else if (ctx->dialogue_r6) d->language_data = md_senses_version();
@@ -1758,7 +1759,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         .partial_clauses = ctx->dialogue_r8, .noun_morphology = ctx->dialogue_r8,
         .grounded_references = ctx->dialogue_r9, .mixed_script_nominals = ctx->dialogue_r9,
         .temporal_evidence = ctx->dialogue_r10, .reader_commas = ctx->dialogue_r10,
-        .sense_alignment = ctx->dialogue_r10, .conditional_inflection = ctx->dialogue_r11
+        .sense_alignment = ctx->dialogue_r10, .conditional_inflection = ctx->dialogue_r11,
+        .argument_subtypes = ctx->dialogue_r12
     };
     int type = field(j,target,"種別");
     if (ctx->dialogue_r4 && operation == MD_LANGUAGE_DRAFT &&
@@ -2618,7 +2620,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r11 = str_is(&j,version,MD_INPUT_VERSION_C50_R11);
+    bool dialogue_r12 = str_is(&j,version,MD_INPUT_VERSION_C50_R12);
+    bool dialogue_r11 = dialogue_r12 || str_is(&j,version,MD_INPUT_VERSION_C50_R11);
     bool dialogue_r10 = dialogue_r11 || str_is(&j,version,MD_INPUT_VERSION_C50_R10);
     bool dialogue_r9 = dialogue_r10 || str_is(&j,version,MD_INPUT_VERSION_C50_R9);
     bool dialogue_r8 = dialogue_r9 || str_is(&j,version,MD_INPUT_VERSION_C50_R8);
@@ -2725,7 +2728,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .source = input->source, .source_len = source_len, .blocks = blocks,
         .web_access = input->web_access, .dialogue = dialogue, .dialogue_r3 = dialogue_r3,
         .dialogue_r4 = dialogue_r4, .dialogue_r5 = dialogue_r5, .dialogue_r6 = dialogue_r6, .dialogue_r7 = dialogue_r7,
-        .dialogue_r8 = dialogue_r8, .dialogue_r9 = dialogue_r9, .dialogue_r10 = dialogue_r10, .dialogue_r11 = dialogue_r11,
+        .dialogue_r8 = dialogue_r8, .dialogue_r9 = dialogue_r9, .dialogue_r10 = dialogue_r10,
+        .dialogue_r11 = dialogue_r11, .dialogue_r12 = dialogue_r12,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);

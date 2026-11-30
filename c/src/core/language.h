@@ -31,6 +31,7 @@ typedef struct {
     bool reader_commas; /* Allow a pause after a parsed Japanese constituent. */
     bool sense_alignment; /* Confirm lexical correspondences against independent bilingual evidence. */
     bool conditional_inflection; /* Resolve Japanese conditional inflections in the shared clause tree. */
+    bool argument_subtypes; /* Refine coarse argument classes with independently attested concepts. */
 } MdLanguageOptions;
 
 typedef enum {

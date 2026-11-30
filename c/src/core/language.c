@@ -10,25 +10,26 @@ typedef struct {
     const char *en, *plural, *ja;
     bool participant, person;
     unsigned types;
+    uint32_t synset;
 } Noun;
 static const Noun nouns[] = {
-    {"book","books","本",false,false,MD_SEM_ARTIFACT},{"letter","letters","手紙",false,false,MD_SEM_ARTIFACT},{"report","reports","報告書",false,false,MD_SEM_ARTIFACT},
-    {"file","files","ファイル",false,false,MD_SEM_ARTIFACT},{"document","documents","資料",false,false,MD_SEM_ARTIFACT},{"message","messages","メッセージ",false,false,MD_SEM_ABSTRACT},
-    {"door","doors","ドア",false,false,MD_SEM_ARTIFACT},{"window","windows","窓",false,false,MD_SEM_ARTIFACT},{"room","rooms","部屋",false,false,MD_SEM_LOCATION},
-    {"school","schools","学校",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION},{"office","offices","事務所",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION},{"project","projects","計画",false,false,MD_SEM_ABSTRACT},
-    {"meeting","meetings","会議",false,false,MD_SEM_EVENT},{"work",NULL,"仕事",false,false,MD_SEM_ABSTRACT},{"task","tasks","作業",false,false,MD_SEM_ABSTRACT},
-    {"schedule","schedules","予定表",false,false,MD_SEM_ARTIFACT},{"plan","plans","計画案",false,false,MD_SEM_ABSTRACT},{"result","results","結果",false,false,MD_SEM_ABSTRACT},
-    {"contract","contracts","契約書",false,false,MD_SEM_ARTIFACT},{"ticket","tickets","切符",false,false,MD_SEM_ARTIFACT},{"information",NULL,"情報",false,false,MD_SEM_ABSTRACT},
-    {"problem","problems","問題",false,false,MD_SEM_ABSTRACT},{"question","questions","質問",false,false,MD_SEM_ABSTRACT},{"answer","answers","答え",false,false,MD_SEM_ABSTRACT},
-    {"device","devices","装置",true,false,MD_SEM_ARTIFACT},{"data",NULL,"データ",false,false,MD_SEM_ABSTRACT},{"station","stations","駅",false,false,MD_SEM_LOCATION},
-    {"team","teams","チーム",true,false,MD_SEM_ORGANIZATION},{"person","people","人",true,true,MD_SEM_PERSON},{"friend","friends","友人",true,true,MD_SEM_PERSON},
-    {"teacher","teachers","先生",true,true,MD_SEM_PERSON},{"student","students","学生",true,true,MD_SEM_PERSON},{"doctor","doctors","医師",true,true,MD_SEM_PERSON},
-    {"child","children","子ども",true,true,MD_SEM_PERSON},{"employee","employees","社員",true,true,MD_SEM_PERSON},{"patient","patients","患者",true,true,MD_SEM_PERSON},
-    {"dog","dogs","犬",true,false,MD_SEM_ANIMAL},{"cat","cats","猫",true,false,MD_SEM_ANIMAL},{"water",NULL,"水",false,false,MD_SEM_SUBSTANCE},{"coffee",NULL,"コーヒー",false,false,MD_SEM_SUBSTANCE},
-    {"tea",NULL,"お茶",false,false,MD_SEM_SUBSTANCE},{"food",NULL,"食べ物",false,false,MD_SEM_FOOD},{"breakfast",NULL,"朝食",false,false,MD_SEM_EVENT},
-    {"lunch",NULL,"昼食",false,false,MD_SEM_EVENT},{"dinner",NULL,"夕食",false,false,MD_SEM_EVENT},{"road","roads","道路",false,false,MD_SEM_ARTIFACT},
-    {"package","packages","荷物",false,false,MD_SEM_ARTIFACT},{"bus","buses","バス",true,false,MD_SEM_ARTIFACT},{"train","trains","電車",true,false,MD_SEM_ARTIFACT},
-    {"language","languages","言語",false,false,MD_SEM_ABSTRACT},{"English",NULL,"英語",false,false,MD_SEM_ABSTRACT},{"Japanese",NULL,"日本語",false,false,MD_SEM_ABSTRACT}
+    {"book","books","本",false,false,MD_SEM_ARTIFACT,2870092},{"letter","letters","手紙",false,false,MD_SEM_ARTIFACT,6624161},{"report","reports","報告書",false,false,MD_SEM_ARTIFACT,7218470},
+    {"file","files","ファイル",false,false,MD_SEM_ARTIFACT,6508816},{"document","documents","資料",false,false,MD_SEM_ARTIFACT,6470073},{"message","messages","メッセージ",false,false,MD_SEM_ABSTRACT,0},
+    {"door","doors","ドア",false,false,MD_SEM_ARTIFACT,3221720},{"window","windows","窓",false,false,MD_SEM_ARTIFACT,4587648},{"room","rooms","部屋",false,false,MD_SEM_LOCATION,0},
+    {"school","schools","学校",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"office","offices","事務所",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"project","projects","計画",false,false,MD_SEM_ABSTRACT,0},
+    {"meeting","meetings","会議",false,false,MD_SEM_EVENT,0},{"work",NULL,"仕事",false,false,MD_SEM_ABSTRACT,0},{"task","tasks","作業",false,false,MD_SEM_ABSTRACT,0},
+    {"schedule","schedules","予定表",false,false,MD_SEM_ARTIFACT,6495328},{"plan","plans","計画案",false,false,MD_SEM_ABSTRACT,0},{"result","results","結果",false,false,MD_SEM_ABSTRACT,0},
+    {"contract","contracts","契約書",false,false,MD_SEM_ARTIFACT,6520944},{"ticket","tickets","切符",false,false,MD_SEM_ARTIFACT,6518719},{"information",NULL,"情報",false,false,MD_SEM_ABSTRACT,0},
+    {"problem","problems","問題",false,false,MD_SEM_ABSTRACT,0},{"question","questions","質問",false,false,MD_SEM_ABSTRACT,0},{"answer","answers","答え",false,false,MD_SEM_ABSTRACT,0},
+    {"device","devices","装置",true,false,MD_SEM_ARTIFACT,0},{"data",NULL,"データ",false,false,MD_SEM_ABSTRACT,0},{"station","stations","駅",false,false,MD_SEM_LOCATION,0},
+    {"team","teams","チーム",true,false,MD_SEM_ORGANIZATION,0},{"person","people","人",true,true,MD_SEM_PERSON,0},{"friend","friends","友人",true,true,MD_SEM_PERSON,0},
+    {"teacher","teachers","先生",true,true,MD_SEM_PERSON,0},{"student","students","学生",true,true,MD_SEM_PERSON,0},{"doctor","doctors","医師",true,true,MD_SEM_PERSON,0},
+    {"child","children","子ども",true,true,MD_SEM_PERSON,0},{"employee","employees","社員",true,true,MD_SEM_PERSON,0},{"patient","patients","患者",true,true,MD_SEM_PERSON,0},
+    {"dog","dogs","犬",true,false,MD_SEM_ANIMAL,0},{"cat","cats","猫",true,false,MD_SEM_ANIMAL,0},{"water",NULL,"水",false,false,MD_SEM_SUBSTANCE,0},{"coffee",NULL,"コーヒー",false,false,MD_SEM_SUBSTANCE,0},
+    {"tea",NULL,"お茶",false,false,MD_SEM_SUBSTANCE,0},{"food",NULL,"食べ物",false,false,MD_SEM_FOOD,0},{"breakfast",NULL,"朝食",false,false,MD_SEM_EVENT,0},
+    {"lunch",NULL,"昼食",false,false,MD_SEM_EVENT,0},{"dinner",NULL,"夕食",false,false,MD_SEM_EVENT,0},{"road","roads","道路",false,false,MD_SEM_ARTIFACT,4096066},
+    {"package","packages","荷物",false,false,MD_SEM_ARTIFACT,3871083},{"bus","buses","バス",true,false,MD_SEM_ARTIFACT,2924116},{"train","trains","電車",true,false,MD_SEM_ARTIFACT,4468005},
+    {"language","languages","言語",false,false,MD_SEM_ABSTRACT,0},{"English",NULL,"英語",false,false,MD_SEM_ABSTRACT,0},{"Japanese",NULL,"日本語",false,false,MD_SEM_ABSTRACT,0}
 };
 
 typedef struct { const char *en, *object, *possessive, *ja; bool plural; } Pronoun;
@@ -44,7 +45,8 @@ typedef enum {
 } Conjugation;
 enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16 };
 enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
-enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4 };
+enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
+       VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16 };
 typedef struct {
     const char *en, *past, *ja;
     Conjugation conjugation;
@@ -162,7 +164,7 @@ typedef struct {
     unsigned adjunct;
     bool negative;
     bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
-    bool mixed_script_nominals, reader_commas;
+    bool mixed_script_nominals, reader_commas, argument_subtypes;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis;
     const Modifier *manner;
@@ -390,7 +392,7 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
     for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
         if (en ? folded(s,object ? pronouns[i].object : pronouns[i].en) : exact(s,pronouns[i].ja)) {
             if (determiner != DET_NONE) return false;
-            *e = (Entity){.pronoun=&pronouns[i],.plural=pronouns[i].plural};
+            *e = (Entity){.pronoun=&pronouns[i],.plural=pronouns[i].plural,.japanese_source=!en};
             return true;
         }
     }
@@ -812,13 +814,70 @@ static bool fits_role(const Entity *e, unsigned allowed) {
     return (types & (allowed|MD_SEM_OTHER)) != 0;
 }
 
+typedef struct { unsigned types, artifact_subtype; } RoleConstraint;
+typedef enum { ROLE_EXCLUDED, ROLE_UNPROVED, ROLE_MATCH } RoleMatch;
+
+static RoleConstraint clause_argument(const Clause *clause, size_t role) {
+    if (role == 3) return (RoleConstraint){PLACE_TYPES,0};
+    const Verb *verb = clause->semantic_roles ? clause->verb : NULL;
+    if (!verb) return (RoleConstraint){0,0};
+    unsigned flags = clause->argument_subtypes ? verb->flags : 0u;
+    if (role == 0)
+        return (RoleConstraint){verb->subject_types,flags & VB_SUBJECT_CONVEYANCE ? MD_FINE_CONVEYANCE : 0u};
+    if (role == 1) return (RoleConstraint){verb->object_types,0};
+    return (RoleConstraint){verb->link_types,flags & VB_LINK_BOARDABLE ? MD_FINE_BOARDABLE : 0u};
+}
+
+static RoleMatch subtype_match(RoleConstraint allowed, unsigned supported, unsigned excluded) {
+    if (supported & allowed.artifact_subtype) return ROLE_MATCH;
+    return excluded & allowed.artifact_subtype ? ROLE_EXCLUDED : ROLE_UNPROVED;
+}
+
+static RoleMatch reading_match(const MdSense *reading, RoleConstraint allowed) {
+    unsigned matching = reading->types & allowed.types;
+    if (!allowed.types) return ROLE_MATCH;
+    if (!matching) return reading->types & MD_SEM_OTHER ?
+                          (allowed.artifact_subtype ? ROLE_UNPROVED : ROLE_MATCH) : ROLE_EXCLUDED;
+    if (!allowed.artifact_subtype || (matching & ~MD_SEM_ARTIFACT)) return ROLE_MATCH;
+    uint32_t excluded = 0;
+    unsigned supported = md_senses_fine_roles(reading,&excluded);
+    return subtype_match(allowed,supported,excluded);
+}
+
+static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
+    if (!fits_role(entity,allowed.types)) return ROLE_EXCLUDED;
+    if (!allowed.artifact_subtype || !present(entity)) return ROLE_MATCH;
+    /* The Japanese plural personal form carries information that English
+       'they' does not supply before an antecedent is established. */
+    if (entity->japanese_source && entity->pronoun == &pronouns[P_THEY])
+        return (allowed.types & MD_SEM_PERSON) ? ROLE_MATCH : ROLE_EXCLUDED;
+    unsigned matching = entity_types(entity) & allowed.types;
+    if (entity->noun) {
+        if (matching & ~MD_SEM_ARTIFACT) return ROLE_MATCH;
+        uint32_t excluded = 0;
+        unsigned supported = md_senses_synset_fine_roles(entity->noun->synset,&excluded);
+        return subtype_match(allowed,supported,excluded);
+    }
+    if (entity->sense_established && entity->sense) return reading_match(entity->sense,allowed);
+    const MdSenseSet *candidates = &entity->candidates;
+    RoleMatch first = ROLE_UNPROVED;
+    if (!candidates->count) return (matching & ~MD_SEM_ARTIFACT) ? ROLE_MATCH : ROLE_UNPROVED;
+    if (candidates->incomplete && (!candidates->incomplete_types ||
+        (candidates->incomplete_types & (allowed.types|MD_SEM_OTHER)))) return ROLE_UNPROVED;
+    for (size_t i = 0; i < candidates->count; ++i) {
+        RoleMatch result = reading_match(&candidates->items[i],allowed);
+        if (result == ROLE_UNPROVED || (i && result != first)) return ROLE_UNPROVED;
+        first = result;
+    }
+    return first;
+}
+
 static bool clause_roles_match(const Clause *clause) {
-    const Verb *verb = clause->verb;
     return !clause->semantic_roles ||
-           (fits_role(&clause->site,PLACE_TYPES) && (!verb ||
-            (fits_role(&clause->subject,verb->subject_types) &&
-             fits_role(&clause->object,verb->object_types) &&
-             fits_role(&clause->location,verb->link_types))));
+           (argument_match(&clause->site,clause_argument(clause,3)) != ROLE_EXCLUDED &&
+            argument_match(&clause->subject,clause_argument(clause,0)) != ROLE_EXCLUDED &&
+            argument_match(&clause->object,clause_argument(clause,1)) != ROLE_EXCLUDED &&
+            argument_match(&clause->location,clause_argument(clause,2)) != ROLE_EXCLUDED);
 }
 
 static unsigned missing_roles(const Clause *c) {
@@ -1248,6 +1307,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     if (!n) return false;
     Clause frame = {.time=time,.extended=o->extended,.contextual=o->contextual,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
+                    .argument_subtypes=o->argument_subtypes,
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
                     .mood=question ? QUESTION : STATEMENT};
@@ -1441,6 +1501,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.contextual = o->contextual;
                 c.lexical_entities = o->discourse;
                 c.semantic_roles = o->semantic_roles;
+                c.argument_subtypes = o->argument_subtypes;
                 c.aspectual = o->aspectual;
                 c.noun_morphology = o->noun_morphology;
                 c.opaque_nouns = o->opaque_nouns;
@@ -1867,6 +1928,7 @@ static bool opaque_english_predicate(Slice word) {
 static Clause opaque_grammar(const MdLanguageOptions *options) {
     return (Clause){.extended=options->extended,.contextual=options->contextual,.aspectual=options->aspectual,
                     .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
+                    .argument_subtypes=options->argument_subtypes,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
                     .reader_commas=options->reader_commas};
 }
@@ -2608,17 +2670,17 @@ static bool referent_compatible(const Entity *candidate, const Entity *reference
 }
 
 static const Referent *compatible_referent(const Discourse *discourse, const Entity *reference,
-                                           const Entity *exclude, unsigned allowed) {
+                                           const Entity *exclude, RoleConstraint allowed) {
     const Referent *matched = NULL;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
         if (!referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
-            !fits_role(&candidate->entity,allowed)) continue;
+            argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
         if (matched) return NULL;
         matched = candidate;
     }
-    if (matched && reference->pronoun == &pronouns[P_IT] &&
-        referent_kind(&matched->entity) != REFERENT_THING) return NULL;
+    if (matched && (argument_match(&matched->entity,allowed) != ROLE_MATCH ||
+        (reference->pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
     return matched;
 }
 
@@ -2645,7 +2707,7 @@ static void use_reference(ReferenceUse *used, MdChatSpan source) {
 }
 
 static bool competing_clause(const Sentence *sentence, size_t current, const Entity *reference,
-                             const Entity *exclude, const Entity *matched, unsigned allowed,
+                             const Entity *exclude, const Entity *matched, RoleConstraint allowed,
                              ReferentIdentity identity) {
     /* New mentions in a compound are outside the preceding sentence's binding.
        Their presence makes an otherwise unique preceding candidate insufficient. */
@@ -2656,28 +2718,39 @@ static bool competing_clause(const Sentence *sentence, size_t current, const Ent
         for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
             const Entity *entity = roles[j];
             if (entity->pronoun || same_referent(matched,entity,identity)) continue;
-            if (referent_compatible(entity,reference,exclude,identity) && fits_role(entity,allowed)) return true;
+            if (referent_compatible(entity,reference,exclude,identity) &&
+                argument_match(entity,allowed) != ROLE_EXCLUDED) return true;
         }
     }
     return false;
 }
 
-static bool select_sense(Entity *e, unsigned allowed, bool english, bool role_evidence, bool alignment) {
+static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment) {
     if (e->opaque) return false;
     const MdSenseSet *readings = &e->candidates;
-    if (e->sense || !readings->count) return fits_role(e,allowed);
+    if (e->sense || !readings->count) {
+        RoleMatch match = argument_match(e,allowed);
+        /* Preserve an explicit name verbatim when the frame admits both
+           ordinary participants and a qualified artifact class. The name
+           remains unproved for subsequent inference or reference binding. */
+        bool literal_name = e->name.bytes && (allowed.types & ~MD_SEM_ARTIFACT);
+        return match == ROLE_MATCH || (match == ROLE_UNPROVED &&
+                                      (literal_name || third_person_reference(e->pronoun)));
+    }
     if (readings->incomplete &&
-        (!allowed || !readings->incomplete_types || (readings->incomplete_types & (allowed|MD_SEM_OTHER))))
-        return false;
+        (!allowed.types || !readings->incomplete_types ||
+         (readings->incomplete_types & (allowed.types|MD_SEM_OTHER)))) return false;
     const MdSense *first = NULL, *proved = NULL, *aligned = NULL;
-    bool same_output = true, same_concept = true, has_role_evidence = !allowed;
+    bool same_output = true, same_concept = true, has_role_evidence = !allowed.types;
     unsigned types = 0;
     for (size_t i = 0; i < readings->count; ++i) {
         const MdSense *reading = &readings->items[i];
-        if (allowed && !(reading->types & (allowed|MD_SEM_OTHER))) continue;
-        if (reading->types & allowed) {
+        RoleMatch match = reading_match(reading,allowed);
+        if (match == ROLE_EXCLUDED) continue;
+        if (match == ROLE_UNPROVED) return false;
+        if (reading->types & allowed.types) {
             unsigned proved_types = role_evidence ? md_senses_role_types(reading) : 0u;
-            if ((reading->flags & MD_SENSE_EXACT) || (proved_types && !(proved_types & ~allowed)))
+            if ((reading->flags & MD_SENSE_EXACT) || (proved_types && !(proved_types & ~allowed.types)))
                 has_role_evidence = true;
         }
         if (!first) first = reading;
@@ -2689,7 +2762,7 @@ static bool select_sense(Entity *e, unsigned allowed, bool english, bool role_ev
         }
         if (!proved && reading->synset && (reading->flags & MD_SENSE_EXACT)) proved = reading;
         if (alignment && !aligned && reading->synset && md_senses_aligned(reading) &&
-            (!allowed || (md_senses_alignment_role_types(reading) & reading->types & allowed)))
+            (!allowed.types || (md_senses_alignment_role_types(reading) & reading->types & allowed.types)))
             aligned = reading;
         types |= reading->types;
     }
@@ -2707,7 +2780,7 @@ static bool select_sense(Entity *e, unsigned allowed, bool english, bool role_ev
 }
 
 static const Referent *stated_referent(const Entity *e, const Discourse *discourse,
-                                       bool english, unsigned allowed) {
+                                       bool english, RoleConstraint allowed) {
     if (!discourse || !e->candidates.count || e->possessor ||
         (e->determiner != DET_DEFINITE && e->determiner != DET_THIS && e->determiner != DET_THAT))
         return NULL;
@@ -2716,7 +2789,7 @@ static const Referent *stated_referent(const Entity *e, const Discourse *discour
         const Referent *prior = &discourse->items[i];
         const MdSense *sense = prior->entity.sense;
         if (!sense || !prior->entity.sense_established ||
-            prior->entity.plural != e->plural || !fits_role(&prior->entity,allowed)) continue;
+            prior->entity.plural != e->plural || argument_match(&prior->entity,allowed) != ROLE_MATCH) continue;
         Slice raw = prior->entity.surface;
         if (e->surface.bytes != raw.bytes) continue;
         size_t pos = 0;
@@ -2734,7 +2807,7 @@ static const Referent *stated_referent(const Entity *e, const Discourse *discour
 /* A description may narrow the antecedent's modifiers. The reverse would
    assign an attribute to an earlier mention without evidence. */
 static bool matching_description(const Entity *stated, const Entity *prior, bool english,
-                                 unsigned allowed, bool alignment, const MdSense **reading) {
+                                 RoleConstraint allowed, bool alignment, const MdSense **reading) {
     if (stated->plural != prior->plural || stated->possessor != prior->possessor) return false;
     for (size_t i = 0; i < stated->adjective_count; ++i) {
         size_t j = 0;
@@ -2757,10 +2830,11 @@ static bool matching_description(const Entity *stated, const Entity *prior, bool
        label. Its own dictionary reading must independently attest that concept. */
     for (size_t i = 0; i < stated->candidates.count; ++i) {
         const MdSense *candidate = &stated->candidates.items[i];
-        if (candidate->synset != synset || (allowed && !(candidate->types & allowed))) continue;
+        if (candidate->synset != synset || (allowed.types && !(candidate->types & allowed.types)) ||
+            reading_match(candidate,allowed) != ROLE_MATCH) continue;
         if (!(candidate->flags & MD_SENSE_EXACT) &&
             (!alignment || !md_senses_aligned(candidate) ||
-             (allowed && !(md_senses_alignment_role_types(candidate) & candidate->types & allowed)))) continue;
+             (allowed.types && !(md_senses_alignment_role_types(candidate) & candidate->types & allowed.types)))) continue;
         *reading = candidate;
         return true;
     }
@@ -2768,7 +2842,7 @@ static bool matching_description(const Entity *stated, const Entity *prior, bool
 }
 
 static bool ground_description(Entity *entity, const Discourse *discourse, bool english,
-                               unsigned allowed, bool selected, ReferenceUse *used) {
+                               RoleConstraint allowed, bool selected, ReferenceUse *used) {
     if (!discourse || !entity->surface.bytes || third_person_reference(entity->possessor) ||
         entity->determiner == DET_INDEFINITE || entity->determiner == DET_ONE ||
         (english && entity->determiner == DET_NONE && !entity->possessor)) return selected;
@@ -2777,7 +2851,7 @@ static bool ground_description(Entity *entity, const Discourse *discourse, bool 
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
         const MdSense *reading = NULL;
-        if (!fits_role(&candidate->entity,allowed) ||
+        if (argument_match(&candidate->entity,allowed) != ROLE_MATCH ||
             !matching_description(entity,&candidate->entity,english,allowed,used->sense_alignment,&reading) ||
             (!selected && !reading)) continue;
         if (match) {
@@ -2813,7 +2887,7 @@ typedef struct {
     unsigned matches;
 } OmissionSearch;
 
-static void search_omissions(const Discourse *discourse, Entity **roles, const unsigned *allowed,
+static void search_omissions(const Discourse *discourse, Entity **roles, const RoleConstraint *allowed,
                              unsigned missing, size_t role, OmissionSearch *search) {
     while (role < 3 && !(missing & (1u << role))) ++role;
     if (role == 3) {
@@ -2824,8 +2898,8 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const u
     for (size_t i = 0; i < discourse->count && search->matches < 2; ++i) {
         const Referent *candidate = &discourse->items[i];
         const Entity *entity = &candidate->entity;
-        if (!fits_role(entity,allowed[role])) continue;
-        if (!role && !allowed[role] && !candidate->subject && !participant_in_context(entity)) continue;
+        if (argument_match(entity,allowed[role]) == ROLE_EXCLUDED) continue;
+        if (!role && !allowed[role].types && !candidate->subject && !participant_in_context(entity)) continue;
         bool repeated = false;
         for (size_t j = 0; j < 3; ++j) {
             const Entity *other = search->current[j] ? &search->current[j]->entity : roles[j];
@@ -2838,7 +2912,7 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const u
     }
 }
 
-static bool bind_omissions(Clause *clause, Entity **roles, const unsigned *allowed,
+static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint *allowed,
                            const Discourse *discourse, ReferenceUse *used) {
     unsigned absent = missing_roles(clause);
     unsigned link = clause->verb ? linked_role(clause->verb) : 0;
@@ -2849,7 +2923,11 @@ static bool bind_omissions(Clause *clause, Entity **roles, const unsigned *allow
     OmissionSearch search = {0};
     search_omissions(discourse,roles,allowed,missing,0,&search);
     if (search.matches != 1) return false;
-    if (search.result[0] && !allowed[0] && !search.result[0]->subject) return false;
+    if (search.result[0] && !allowed[0].types && !search.result[0]->subject) return false;
+    /* An unresolved concept still competes during search. Only a unique
+       assignment across all candidates can be bound, with proof for each role. */
+    for (size_t i = 0; i < 3; ++i)
+        if (search.result[i] && argument_match(&search.result[i]->entity,allowed[i]) != ROLE_MATCH) return false;
     for (size_t i = 0; i < 3; ++i) {
         if (!search.result[i]) continue;
         bind_referent(roles[i],search.result[i],used);
@@ -2869,12 +2947,9 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     }
     Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
     const Entity *subject = roles[0];
-    unsigned allowed[] = {0,0,0,PLACE_TYPES};
-    if (c->semantic_roles && c->verb) {
-        allowed[0] = c->verb->subject_types;
-        allowed[1] = c->verb->object_types;
-        allowed[2] = c->verb->link_types;
-    }
+    RoleConstraint allowed[sizeof(roles)/sizeof(*roles)];
+    for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role)
+        allowed[role] = clause_argument(c,role);
     for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
         Entity *entity = roles[role];
         bool selected = !c->semantic_roles || select_sense(entity,allowed[role],source_english,c->aspectual,
@@ -2894,7 +2969,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         if (entity->anaphoric_surface || !third_person_reference(pronoun)) continue;
         if (discourse && discourse->saturated) return false;
         if (!discourse || !discourse->count) {
-            if (pronoun == &pronouns[P_IT]) return false;
+            if (pronoun == &pronouns[P_IT] || argument_match(entity,allowed[role]) != ROLE_MATCH) return false;
             continue;
         }
         const Entity *exclude = role ? subject : NULL;
