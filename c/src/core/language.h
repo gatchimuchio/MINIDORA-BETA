@@ -103,6 +103,15 @@ typedef struct {
 bool md_language_interact(const char *source, size_t bytes, const MdLanguageOptions *options,
                           MdLanguageInteraction *out);
 
+typedef struct {
+    char key[1024];
+    bool negative;
+} MdLanguageMeaning;
+
+/* The key represents the content of one resolved statement. It does not
+   identify a real-world individual or assert the statement's truth. */
+bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
+
 typedef enum {
     MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN
 } MdLanguageLink;

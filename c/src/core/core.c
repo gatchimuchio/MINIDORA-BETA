@@ -573,7 +573,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -1321,6 +1321,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
         (str_is(&saved,prior_reason,"CHAT_LANGUAGE_PARTIAL") ||
          str_is(&saved,prior_reason,"CHAT_REDISPLAYED") ||
          (detail && explainable_leaf(&saved,leaf)) ||
+         (ctx->dialogue_r22 && str_is(&saved,prior_reason,"CHAT_COMPARED_PARTIAL")) ||
          (ctx->dialogue_r11 && str_is(&saved,prior_reason,"CHAT_DRAFT_MESSAGE_REQUIRED")));
     if ((!str_is(&saved,state,"回答確定") && !partial_language) ||
         (json && (partial_language || !str_is(&saved,field(&saved,body,"採否"),"採用") ||
@@ -2422,7 +2423,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R18) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R19) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R20) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R21)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R21) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R22)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -3128,6 +3130,95 @@ static void compare_rows(MdWriter *w, const ChatSource *left, const MdChatResult
     }
 }
 
+typedef struct {
+    const ChatSource *source;
+    MdChatResult passages;
+    MdLanguageMeaning meaning[MD_CHAT_RESULT_LIMIT];
+    bool known, unknown;
+} ComparisonSide;
+
+static bool comparison_passages(const ChatSource *source, ComparisonSide *side) {
+    side->source = source;
+    if (md_chat_select(MD_CHAT_EXTRACT,source->text,source->length,source->begin,source->end,
+                       NULL,0,MD_CHAT_RESULT_LIMIT,&side->passages) != MD_CHAT_FOUND) return false;
+    for (size_t i = 0; i < side->passages.count; ++i) {
+        MdChatSpan span = side->passages.spans[i];
+        bool known = md_language_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]);
+        if (!known) side->meaning[i] = (MdLanguageMeaning){0};
+        side->known |= known;
+        side->unknown |= !known;
+    }
+    return true;
+}
+
+typedef enum { COMPARE_NONE, COMPARE_TEXT, COMPARE_POLARITY, COMPARE_CONTENT } ComparisonMatch;
+
+static ComparisonMatch compare_passages(const ComparisonSide *left, size_t a,
+                                          const ComparisonSide *right, size_t b) {
+    const MdLanguageMeaning *l = &left->meaning[a], *r = &right->meaning[b];
+    if (l->key[0] && r->key[0] && !strcmp(l->key,r->key))
+        return l->negative == r->negative ? COMPARE_CONTENT : COMPARE_POLARITY;
+    return equal_chat_span(left->source,left->passages.spans[a],right->source,right->passages.spans[b]) ?
+           COMPARE_TEXT : COMPARE_NONE;
+}
+
+static void write_comparison_passage(MdWriter *w, const ComparisonSide *side, size_t at) {
+    if (at >= side->passages.count) { compare_cell(w,"—"); return; }
+    const ChatSource *source = side->source;
+    MdChatSpan span = side->passages.spans[at];
+    quote_block(w,source->text,span.begin,span.end,source->id,source->citation,
+                source->literal,source->literal ? NULL : &source->saved);
+}
+
+static void write_meaning_row(MdWriter *w, bool *first, const char *category,
+                              const ComparisonSide *left, size_t a, const ComparisonSide *right, size_t b) {
+    if (!*first) md_write(w,",");
+    *first = false;
+    md_write(w,"[");
+    comparison_label(w,category,NULL,false,true);
+    md_write(w,",");
+    write_comparison_passage(w,left,a);
+    md_write(w,",");
+    write_comparison_passage(w,right,b);
+    md_write(w,"]");
+}
+
+static const char *meaning_category(ComparisonMatch match, bool unknown, const char *only) {
+    if (match == COMPARE_CONTENT) return "内容一致";
+    if (match == COMPARE_POLARITY) return "肯否の違い";
+    if (match == COMPARE_TEXT) return "表記一致";
+    return unknown ? "比較不能" : only;
+}
+
+static void compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const ComparisonSide *right) {
+    bool used[MD_CHAT_RESULT_LIMIT] = {0};
+    bool first = true;
+    for (size_t i = 0; i < left->passages.count; ++i) {
+        size_t peer = right->passages.count;
+        ComparisonMatch best = COMPARE_NONE;
+        for (size_t k = 0; k < right->passages.count; ++k) {
+            ComparisonMatch match = compare_passages(left,i,right,k);
+            if (match > best) { peer = k; best = match; }
+            if (best == COMPARE_CONTENT) break;
+        }
+        const char *category = meaning_category(best,!left->meaning[i].key[0] || right->unknown,"左のみ");
+        if (best != COMPARE_NONE) used[peer] = true;
+        write_meaning_row(w,&first,category,left,i,right,peer);
+    }
+    for (size_t k = 0; k < right->passages.count; ++k) {
+        if (used[k]) continue;
+        size_t peer = left->passages.count;
+        ComparisonMatch best = COMPARE_NONE;
+        for (size_t i = 0; i < left->passages.count; ++i) {
+            ComparisonMatch match = compare_passages(left,i,right,k);
+            if (match > best) { peer = i; best = match; }
+            if (best == COMPARE_CONTENT) break;
+        }
+        const char *category = meaning_category(best,!right->meaning[k].key[0] || left->unknown,"右のみ");
+        write_meaning_row(w,&first,category,left,peer,right,k);
+    }
+}
+
 static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, int op,
                                     DecisionDetails *d, const char **reason) {
     int display = field(j,op,"表示"), lang = field(j,display,"言語"), format = field(j,display,"形式");
@@ -3163,25 +3254,37 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     d->other_document = d->document_id;
     d->document_id = left_id;
     if (st != MD_OK || !b.text) { d->comparison_slot = 2; return st; }
-    MdChatResult x, y;
-    if (md_chat_select(MD_CHAT_LINES,a.text,a.length,a.begin,a.end,NULL,0,MD_CHAT_RESULT_LIMIT,&x) != MD_CHAT_FOUND ||
-        md_chat_select(MD_CHAT_LINES,b.text,b.length,b.begin,b.end,NULL,0,MD_CHAT_RESULT_LIMIT,&y) != MD_CHAT_FOUND) {
+    ComparisonSide semantics[2] = {0};
+    bool semantic = ctx->dialogue_r22 && comparison_passages(&a,&semantics[0]) &&
+                    comparison_passages(&b,&semantics[1]) && (semantics[0].known || semantics[1].known);
+    MdChatResult x = {0}, y = {0};
+    if (!semantic && (md_chat_select(MD_CHAT_LINES,a.text,a.length,a.begin,a.end,NULL,0,MD_CHAT_RESULT_LIMIT,&x) != MD_CHAT_FOUND ||
+        md_chat_select(MD_CHAT_LINES,b.text,b.length,b.begin,b.end,NULL,0,MD_CHAT_RESULT_LIMIT,&y) != MD_CHAT_FOUND)) {
         *reason = "CHAT_COMPARISON_UNAVAILABLE";
         return MD_OK;
     }
-    if (x.more || y.more) { *reason = "CHAT_RESOURCE_LIMIT"; return MD_OK; }
+    if (x.more || y.more || (semantic && (semantics[0].passages.more || semantics[1].passages.more))) {
+        *reason = "CHAT_RESOURCE_LIMIT";
+        return MD_OK;
+    }
     bool english = !ctx->dialogue_r15 && str_is(j,lang,"en");
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
-    md_write(&w,english ? "{\"種別\":\"表\",\"見出し\":[\"Exact line comparison\",\"Left\",\"Right\"],\"行\":[" :
-                         "{\"種別\":\"表\",\"見出し\":[\"行の完全一致\",\"左\",\"右\"],\"行\":[");
-    compare_rows(&w,&a,&x,&b,&y,english,ctx->dialogue_r15);
+    if (semantic) {
+        md_write(&w,"{\"種別\":\"表\",\"見出し\":[\"意味内容の比較\",\"左\",\"右\"],\"行\":[");
+        compare_meaning_rows(&w,&semantics[0],&semantics[1]);
+    } else {
+        md_write(&w,english ? "{\"種別\":\"表\",\"見出し\":[\"Exact line comparison\",\"Left\",\"Right\"],\"行\":[" :
+                             "{\"種別\":\"表\",\"見出し\":[\"行の完全一致\",\"左\",\"右\"],\"行\":[");
+        compare_rows(&w,&a,&x,&b,&y,english,ctx->dialogue_r15);
+    }
     md_write(&w,"]}");
     if (!w.ok || w.len > MD_WIRE_CAP-1200) {
         d->quote[0] = '\0';
         *reason = "CHAT_RESOURCE_LIMIT";
     } else {
         d->content_id = ctx->jid;
-        *reason = "CHAT_COMPARED";
+        d->language_partial = semantic && (semantics[0].unknown || semantics[1].unknown);
+        *reason = d->language_partial ? "CHAT_COMPARED_PARTIAL" : "CHAT_COMPARED";
     }
     return MD_OK;
 }
@@ -3975,7 +4078,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r21 = str_is(&j,version,MD_INPUT_VERSION_C50_R21);
+    bool dialogue_r22 = str_is(&j,version,MD_INPUT_VERSION_C50_R22);
+    bool dialogue_r21 = dialogue_r22 || str_is(&j,version,MD_INPUT_VERSION_C50_R21);
     bool dialogue_r20 = dialogue_r21 || str_is(&j,version,MD_INPUT_VERSION_C50_R20);
     bool dialogue_r19 = dialogue_r20 || str_is(&j,version,MD_INPUT_VERSION_C50_R19);
     bool dialogue_r18 = dialogue_r19 || str_is(&j,version,MD_INPUT_VERSION_C50_R18);
@@ -4098,7 +4202,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);

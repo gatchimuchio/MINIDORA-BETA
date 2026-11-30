@@ -278,7 +278,9 @@ static bool write_sequence(MdWriter *w, const MdJson *j, int array, bool english
 
 static const LocalLabel table_labels[] = {
     {"抜粋","Passage"}, {"行の完全一致","Exact line comparison"}, {"左","Left"}, {"右","Right"},
-    {"共通","Shared"}, {"左のみ","Left only"}, {"右のみ","Right only"}
+    {"共通","Shared"}, {"左のみ","Left only"}, {"右のみ","Right only"},
+    {"意味内容の比較","Meaning comparison"}, {"内容一致","Same content"},
+    {"肯否の違い","Polarity differs"}, {"表記一致","Exact wording"}, {"比較不能","Cannot compare"}
 };
 
 static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {

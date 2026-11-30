@@ -2,6 +2,7 @@
 #include "lexicon.h"
 #include "senses.h"
 #include "../internal.h"
+#include <stdio.h>
 #include <string.h>
 
 /* Lexical entries denote roles shared by the two grammars. Inflection,
@@ -223,7 +224,7 @@ typedef struct {
     Slice surface;
     const Pronoun *pronoun, *possessor, *anaphoric_surface;
     Slice name;
-    Determiner determiner;
+    Determiner determiner, expressed_determiner;
     bool plural, japanese_source, sense_established, noun_morphology, opaque;
     unsigned sense_types;
     const Modifier *adjectives[ADJECTIVE_LIMIT];
@@ -244,7 +245,7 @@ typedef struct {
     Entity subject, object, location, site;
     const Verb *verb;
     const char *site_link;
-    const char *topic_location_particle;
+    const char *topic_location_particle, *location_marker;
     Slice finite_surface;
     Slice time_surface;
     Slice interaction_subject, interaction_object;
@@ -643,6 +644,7 @@ static bool japanese_nominal(Slice s, bool object, bool case_marked, const Claus
             !(consume_suffix(&bare,"さん") || consume_suffix(&bare,"氏"))) return false;
     }
     e->possessor = possessor;
+    e->expressed_determiner = d;
     if (possessor) e->determiner = DET_NONE;
     if (plural) e->plural = true;
     for (size_t i = 0; i < count; ++i) e->adjectives[i] = modifiers[i];
@@ -734,6 +736,7 @@ static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool obj
          !(grammar->semantic_roles && plural_det && out->candidates.count))) return false;
     if (grammar->semantic_roles && plural_det) out->plural = true;
     out->possessor = possessor;
+    out->expressed_determiner = d;
     for (size_t i = 0; i < used; ++i) out->adjectives[i] = modifiers[i];
     out->adjective_count = used;
     *cursor += consumed;
@@ -1951,6 +1954,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
             else {
                 trial.location = argument;
                 trial.adjunct = role;
+                trial.location_marker = p->text;
                 if (c->place) trial.place = i == 0 ? PLACE_WITHIN : PLACE_AT;
             }
             if (!c->place && c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
@@ -4385,6 +4389,157 @@ static bool conversation_utterance(const char *source, size_t bytes, Slice *inpu
     *input = trim(slice(source,bytes));
     *span = absolute_span(source,*input);
     return fragments.spans[0].begin == span->begin && fragments.spans[0].end == span->end;
+}
+
+static void meaning_number(MdWriter *writer, unsigned value) {
+    char text[24];
+    int bytes = snprintf(text,sizeof(text),",%u",value);
+    if (bytes < 0 || (size_t)bytes >= sizeof(text)) writer->ok = false;
+    else md_write(writer,text);
+}
+
+static bool meaning_nominal(MdWriter *writer, const Nominal *nominal, bool english) {
+    Determiner determiner = nominal->expressed_determiner;
+    if (nominal->opaque || nominal->pronoun || nominal->possessor || nominal->anaphoric_surface ||
+        nominal->ambiguous_reference || determiner == DET_THIS || determiner == DET_THAT) return false;
+    if (nominal->name.bytes) {
+        if (determiner != DET_NONE || nominal->plural || nominal->adjective_count) return false;
+        Slice name = nominal->name;
+        if (!consume_suffix(&name,"さん")) (void)consume_suffix(&name,"氏");
+        md_write(writer,"[\"name\",");
+        md_quote_n(writer,name.text,name.bytes);
+        md_write(writer,"]");
+        return writer->ok;
+    }
+    unsigned concept = nominal->noun ? nominal->noun->synset :
+                       nominal->sense_established && nominal->sense ? nominal->sense->synset : 0u;
+    if (!concept && !nominal->noun) return false;
+    NounNumber number = NUMBER_UNSPECIFIED;
+    if (nominal->plural) number = NUMBER_PLURAL;
+    else if (determiner == DET_ONE || determiner == DET_INDEFINITE) number = NUMBER_SINGULAR;
+    else if (!nominal->noun || nominal->noun->plural) {
+        if (!english) return false;
+        const char *base = NULL;
+        if (nominal->surface.bytes &&
+            md_senses_english_bases(nominal->surface.text,nominal->surface.bytes,&base) == 1u &&
+            folded(nominal->surface,base)) return false;
+        number = NUMBER_SINGULAR;
+    }
+    md_write(writer,concept ? "[\"concept\"" : "[\"noun\"");
+    meaning_number(writer,concept ? concept : (unsigned)(nominal->noun-nouns));
+    meaning_number(writer,determiner);
+    meaning_number(writer,number);
+    for (size_t i = 0; i < nominal->adjective_count; ++i) {
+        const Modifier *modifier = nominal->adjectives[i];
+        /* An attributive sense needs the same evidence as its predicative
+           use when the vocabulary records more than one reading. */
+        const PredicativeSense *typed = NULL;
+        for (size_t j = 0; j < sizeof(predicative_senses)/sizeof(*predicative_senses); ++j) {
+            const PredicativeSense *sense = &predicative_senses[j];
+            if (!strcmp(modifier->en,sense->surface.en) && !strcmp(modifier->ja,sense->surface.ja)) {
+                typed = sense;
+                break;
+            }
+        }
+        if (typed) {
+            Clause reading = {.subject={.head=*nominal},.predicative_sense=typed};
+            if (!resolve_predicative_sense(&reading,english) || reading.predicative_sense != typed)
+                return false;
+        }
+        md_write(writer,",");
+        md_quote_n(writer,modifier->ja,strlen(modifier->ja));
+    }
+    md_write(writer,"]");
+    return writer->ok;
+}
+
+static bool meaning_entity(MdWriter *writer, const Entity *entity, bool english) {
+    if (!present(entity)) {
+        md_write(writer,",null");
+        return writer->ok;
+    }
+    md_write(writer,",[");
+    if (!meaning_nominal(writer,&entity->head,english)) return false;
+    meaning_number(writer,entity->relation);
+    if (entity->relation != NOMINAL_SIMPLE) {
+        md_write(writer,",");
+        if (!meaning_nominal(writer,&entity->related,english)) return false;
+    }
+    md_write(writer,"]");
+    return writer->ok;
+}
+
+bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
+    if (!out) return false;
+    *out = (MdLanguageMeaning){0};
+    Slice input;
+    MdChatSpan span;
+    if (!conversation_utterance(source,bytes,&input,&span)) return false;
+    for (size_t at = 0; at < input.bytes; ++at)
+        for (size_t i = 0; i < sizeof(language_groups)/sizeof(*language_groups); ++i)
+            if (language_groups[i].quote && (particle_at(input,at,language_groups[i].open) ||
+                                           particle_at(input,at,language_groups[i].close))) return false;
+
+    const MdLanguageOptions grammar = {
+        .extended=true,.contextual=true,.discourse=true,.semantic_roles=true,.aspectual=true,
+        .noun_morphology=true,.grounded_references=true,.temporal_evidence=true,.reader_commas=true,
+        .sense_alignment=true,.conditional_inflection=true,.argument_subtypes=true,
+        .transport_entry=true,.composite_predicates=true,.nominal_relations=true,
+        .predicative_aspect=true
+    };
+    Sentence sentence;
+    bool english;
+    if (!parse_bilingual_sentence(input,&grammar,&english,&sentence) || sentence.count != 1) return false;
+    const SentenceNode *node = &sentence.nodes[0];
+    const Clause *clause = &node->clause;
+    if (node->grouped || node->opaque || node->mood != STATEMENT || clause->ambiguous_tense ||
+        clause->ability || clause->explicit_hypothesis ||
+        (clause->time != TIME_NONE && clause->time != TIME_EVERY_DAY) ||
+        (!english && clause->tense == PRESENT && clause->time == TIME_NONE && !clause->progressive &&
+         (clause->verb || clause->state_aspect == STATE_CHANGE))) return false;
+    ReferenceUse used = {.sentence_text=input.text,.sentence_begin=span.begin,
+                         .scoped=true,.grounded=true,.sense_alignment=true};
+    if (!resolve_discourse(&sentence,NULL,english,&used) || used.previous.end || used.clause.end ||
+        used.tense_basis.end) return false;
+
+    MdLanguageMeaning result = {.negative=clause->negative};
+    MdWriter writer = {result.key,0,sizeof(result.key),true};
+    if (clause->verb) {
+        md_write(&writer,"[\"verb\"");
+        meaning_number(&writer,(unsigned)(clause->verb-contextual_verbs));
+    } else if (clause->place) {
+        md_write(&writer,"[\"place\"");
+        meaning_number(&writer,clause->place);
+    } else {
+        const char *quality = clause->predicate ? clause->predicate->ja :
+                              clause->quality ? clause->quality->ja : NULL;
+        if (!quality) return false;
+        md_write(&writer,"[\"quality\",");
+        md_quote_n(&writer,quality,strlen(quality));
+    }
+    meaning_number(&writer,clause->tense);
+    meaning_number(&writer,clause->state_aspect);
+    meaning_number(&writer,clause->progressive);
+    meaning_number(&writer,clause->time);
+    meaning_number(&writer,clause->place ? 0u : clause->adjunct);
+    meaning_number(&writer,clause->site_topic);
+    meaning_number(&writer,clause->topic_location_particle != NULL);
+    meaning_number(&writer,clause->location_marker && !strcmp(clause->location_marker,"へ"));
+    const char *modifiers[] = {clause->site_link,clause->manner ? clause->manner->ja : NULL};
+    for (size_t i = 0; i < sizeof(modifiers)/sizeof(*modifiers); ++i) {
+        if (!modifiers[i]) md_write(&writer,",null");
+        else {
+            md_write(&writer,",");
+            md_quote_n(&writer,modifiers[i],strlen(modifiers[i]));
+        }
+    }
+    const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
+    for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i)
+        if (!meaning_entity(&writer,roles[i],english)) return false;
+    md_write(&writer,"]");
+    if (!writer.ok) return false;
+    *out = result;
+    return true;
 }
 
 static const MdLanguageOptions observation_grammar = {
