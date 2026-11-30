@@ -573,7 +573,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -1430,6 +1430,12 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
 }
 
 typedef struct {
+    const char *path;
+    MdChatSpan span;
+    int origin;
+} LanguageSourceMap;
+
+typedef struct {
     MdJson saved;
     const char *text, *id, *citation;
     size_t length, begin, end;
@@ -1437,6 +1443,8 @@ typedef struct {
     const char *result_path;
     const MdJson *origin_record;
     int origin_block;
+    const LanguageSourceMap *language_sources;
+    size_t language_source_count, language_source_index;
 } ChatSource;
 
 static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int target,
@@ -1719,7 +1727,73 @@ static void write_language_result_path(MdWriter *w, const ChatSource *source) {
         md_write(w,",\"出所\":");
         md_write_json(w,record,url);
     }
+    if (source->language_sources) {
+        int origin = source->language_sources[source->language_source_index].origin;
+        int origin_id = field(record,origin,"資料ID"), origin_span = field(record,origin,"原文位置");
+        if (nonempty_string(record,origin_id) && kind(record,origin_span,MD_JSON_OBJECT) &&
+            !str_is(record,id,record->nodes[origin_id].text)) {
+            md_write(w,",\"原資料\":{\"資料ID\":");
+            md_write_json(w,record,origin_id);
+            md_write(w,",\"原文位置\":");
+            md_write_json(w,record,origin_span);
+            md_write(w,"}");
+        }
+    }
     md_write(w,"}");
+}
+
+static bool language_local_span(const ChatSource *source, MdChatSpan *span) {
+    if (!source->language_sources) return true;
+    if (source->language_source_index >= source->language_source_count) return false;
+    MdChatSpan block = source->language_sources[source->language_source_index].span;
+    if (span->begin < block.begin || span->end > block.end || span->begin >= span->end) return false;
+    span->begin -= block.begin;
+    span->end -= block.begin;
+    return true;
+}
+
+static void write_language_span(MdWriter *w, const char *key, MdChatSpan span) {
+    char position[96];
+    int n = snprintf(position,sizeof(position),",\"%s\":{\"開始\":%zu,\"終了\":%zu}",
+                     key,span.begin,span.end);
+    if (n < 1 || (size_t)n >= sizeof(position)) { w->ok = false; return; }
+    md_write(w,position);
+}
+
+static void write_language_basis(MdWriter *w, const ChatSource *source, const MdLanguagePiece *piece) {
+    struct { const char *position, *kind; MdChatSpan span; } basis[] = {
+        {"先行文位置","先行文",piece->antecedent},
+        {"先行節位置","先行節",piece->antecedent_clause},
+        {"時制根拠位置","時制根拠",piece->tense_basis}
+    };
+    bool external[sizeof basis/sizeof *basis] = {0};
+    for (size_t i = 0; i < sizeof basis/sizeof *basis; ++i) {
+        if (!basis[i].span.end) continue;
+        MdChatSpan local = basis[i].span;
+        if (language_local_span(source,&local)) write_language_span(w,basis[i].position,local);
+        else external[i] = true;
+    }
+    bool output = false;
+    for (size_t i = 0; i < sizeof basis/sizeof *basis; ++i) {
+        if (!external[i]) continue;
+        bool found = false;
+        for (size_t k = 0; k < source->language_source_count; ++k) {
+            const LanguageSourceMap *block = &source->language_sources[k];
+            size_t begin = basis[i].span.begin > block->span.begin ? basis[i].span.begin : block->span.begin;
+            size_t end = basis[i].span.end < block->span.end ? basis[i].span.end : block->span.end;
+            if (begin >= end) continue;
+            md_write(w,output ? "," : ",\"再処理根拠\":[");
+            md_write(w,"{\"種別\":");
+            md_quote_n(w,basis[i].kind,strlen(basis[i].kind));
+            md_write(w,",\"成果位置\":");
+            md_quote_n(w,block->path,strlen(block->path));
+            write_language_span(w,"原文位置",(MdChatSpan){begin-block->span.begin,end-block->span.begin});
+            md_write(w,"}");
+            output = found = true;
+        }
+        if (!found) { w->ok = false; return; }
+    }
+    if (output) md_write(w,"]");
 }
 
 static void write_language_connector(MdWriter *w, const ChatSource *source,
@@ -1733,24 +1807,27 @@ static void write_language_connector(MdWriter *w, const ChatSource *source,
     }
     const char *relation = piece->leading_link == MD_LANGUAGE_LINK_AND ? "並列" :
                            piece->leading_link == MD_LANGUAGE_LINK_BUT ? "対比" : "順序";
-    char span[96];
-    int n = snprintf(span,sizeof(span),",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}",
-                     piece->link_source.begin,piece->link_source.end);
-    if (n < 1 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
+    MdChatSpan position = piece->link_source;
+    if (!language_local_span(source,&position)) { w->ok = false; return; }
     md_write(w,",\"接続\":{\"関係\":");
     md_quote_n(w,relation,strlen(relation));
     md_write(w,",\"資料ID\":");
     md_quote_n(w,source->id,strlen(source->id));
-    md_write(w,span);
+    write_language_span(w,"原文位置",position);
+    md_write(w,"}");
 }
 
 static void language_block(MdWriter *w, const ChatSource *source, const MdLanguagePiece *piece,
                             const MdJson *prior, int connector) {
-    size_t begin = piece->source.begin, end = piece->source.end;
+    MdChatSpan position = piece->source;
+    if (!language_local_span(source,&position)) { w->ok = false; return; }
+    size_t begin = position.begin, end = position.end;
+    const char *text = source->language_sources
+        ? source->text+source->language_sources[source->language_source_index].span.begin : source->text;
     const MdJson *record = source->literal || source->derived ? NULL : &source->saved;
     if (!piece->resolved) {
         md_write(w,"{\"種別\":\"未変換\",\"原文\":");
-        quote_block(w,source->text,begin,end,source->id,source->citation,source->literal,record);
+        quote_block(w,text,begin,end,source->id,source->citation,source->literal,record);
         write_language_result_path(w,source);
         write_language_connector(w,source,piece,prior,connector);
         md_write(w,"}");
@@ -1761,28 +1838,8 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
     md_write(w,",\"資料ID\":");
     md_quote_n(w,source->id,strlen(source->id));
     write_language_result_path(w,source);
-    char span[96];
-    int n = snprintf(span,sizeof(span),",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",begin,end);
-    if (n < 1 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
-    md_write(w,span);
-    if (piece->antecedent.end) {
-        n = snprintf(span,sizeof(span),",\"先行文位置\":{\"開始\":%zu,\"終了\":%zu}",
-                     piece->antecedent.begin,piece->antecedent.end);
-        if (n < 1 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
-        md_write(w,span);
-    }
-    if (piece->antecedent_clause.end) {
-        n = snprintf(span,sizeof(span),",\"先行節位置\":{\"開始\":%zu,\"終了\":%zu}",
-                     piece->antecedent_clause.begin,piece->antecedent_clause.end);
-        if (n < 1 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
-        md_write(w,span);
-    }
-    if (piece->tense_basis.end) {
-        n = snprintf(span,sizeof(span),",\"時制根拠位置\":{\"開始\":%zu,\"終了\":%zu}",
-                     piece->tense_basis.begin,piece->tense_basis.end);
-        if (n < 1 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
-        md_write(w,span);
-    }
+    write_language_span(w,"原文位置",position);
+    write_language_basis(w,source,piece);
     if (source->citation) {
         md_write(w,",\"出所\":");
         md_quote_n(w,source->citation,strlen(source->citation));
@@ -1796,6 +1853,7 @@ typedef struct {
     MdWriter *wire;
     const MdLanguageOptions *options;
     const LanguageProhibition *prohibition;
+    const RequestContext *restore_context;
     MdLanguageOperation operation;
     const char *source_id;
     size_t output_count, text_count, unknown, chars;
@@ -1811,6 +1869,19 @@ static bool projection_separator(LanguageProjection *p) {
     if (p->output_count == MD_LANGUAGE_PIECE_LIMIT) return false;
     if (p->output_count++) md_write(p->wire,",");
     return p->wire->ok;
+}
+
+static const char *project_language_piece(LanguageProjection *p, const ChatSource *source,
+                                           const MdLanguagePiece *piece, const MdJson *j, int connector) {
+    const char *violation = language_prohibition_failure(p->prohibition,piece);
+    if (violation) return violation;
+    if (!projection_separator(p)) return "CHAT_RESOURCE_LIMIT";
+    if (piece->resolved) {
+        ++p->text_count;
+        p->chars += scalar_count(piece->text);
+    } else ++p->unknown;
+    language_block(p->wire,source,piece,j,connector);
+    return p->wire->ok ? NULL : "CHAT_RESOURCE_LIMIT";
 }
 
 static const char *project_language_text(LanguageProjection *p, const MdJson *j, int block,
@@ -1841,17 +1912,139 @@ static const char *project_language_text(LanguageProjection *p, const MdJson *j,
         language_block(p->wire,&source,&unparsed,j,connector);
     }
     for (size_t i = 0; i < result.count; ++i) {
-        const MdLanguagePiece *piece = &result.pieces[i];
-        const char *violation = language_prohibition_failure(p->prohibition,piece);
-        if (violation) return violation;
-        if (!projection_separator(p)) return "CHAT_RESOURCE_LIMIT";
-        if (piece->resolved) {
-            ++p->text_count;
-            p->chars += scalar_count(piece->text);
-        } else ++p->unknown;
-        language_block(p->wire,&source,piece,j,i ? -1 : connector);
+        const char *failure = project_language_piece(p,&source,&result.pieces[i],j,i ? -1 : connector);
+        if (failure) return failure;
     }
     return p->wire->ok ? NULL : "CHAT_RESOURCE_LIMIT";
+}
+
+typedef struct {
+    char text[MD_TEXT_LIMIT+1u];
+    char paths[MD_LANGUAGE_PIECE_LIMIT][192];
+    int blocks[MD_LANGUAGE_PIECE_LIMIT];
+    LanguageSourceMap map[MD_LANGUAGE_PIECE_LIMIT];
+    size_t count, bytes;
+} LanguageRun;
+
+static int language_block_origin(const MdJson *j, int block) {
+    if (!str_is(j,field(j,block,"種別"),"文") || !nonempty_string(j,field(j,block,"本文")) ||
+        field(j,block,"接続") >= 0) return -1;
+    int translated = field(j,block,"変換元");
+    if (translated < 0) return block;
+    int root = field(j,translated,"原資料");
+    return root >= 0 ? root : translated;
+}
+
+static const char *language_origin_source(const RequestContext *ctx, const char *id,
+                                           MdJson *archive, size_t *length) {
+    if (!strcmp(id,ctx->oid)) {
+        *length = ctx->source_len;
+        return ctx->source;
+    }
+    if (!strncmp(id,"origin-",7u)) {
+        size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1u;
+        for (size_t turn = visible; turn != 0; --turn) {
+            char expected[MD_ID_LIMIT+1];
+            if (!md_make_id(expected,"origin",turn) || strcmp(expected,id)) continue;
+            const MdRecorded *record = &ctx->records[turn-1u];
+            const char *wire = record->origin_wire;
+            if (!record->active || !wire || !md_json_parse(archive,wire,strlen(wire)) ||
+                !header(archive,"原文",id,ctx->scope)) return NULL;
+            int raw = field(archive,field(archive,0,"本体"),"原文");
+            if (!kind(archive,raw,MD_JSON_STRING)) return NULL;
+            *length = archive->nodes[raw].text_len;
+            return archive->nodes[raw].text;
+        }
+        return NULL;
+    }
+    MdDocumentView document;
+    const MdRecorded *record;
+    if (find_document(ctx,id,archive,&document,&record) != MD_OK || !record || !record->active)
+        return NULL;
+    *length = document.text->text_len;
+    return document.text->text;
+}
+
+static bool language_gap(const char *text, size_t begin, size_t end) {
+    if (begin > end || md_chat_paragraph_break(text,begin,end)) return false;
+    if (begin == end) return true;
+    size_t length = end-begin;
+    MdChatResult gap;
+    return md_chat_select(MD_CHAT_LINES,text+begin,length,0,length,NULL,0,1,&gap) == MD_CHAT_NOT_FOUND;
+}
+
+static void collect_language_run(LanguageRun *run, const RequestContext *ctx, const MdJson *j,
+                                 int first, size_t ordinal, const char *parent, const char *key) {
+    int origin = language_block_origin(j,first);
+    const char *id = identifier_node(j,field(j,origin,"資料ID"));
+    if (!id) return;
+    MdJson archive;
+    size_t source_length;
+    const char *source = language_origin_source(ctx,id,&archive,&source_length);
+    if (!source) return;
+    size_t previous_end = 0;
+    for (int block = first; block >= 0 && run->count < MD_LANGUAGE_PIECE_LIMIT;
+         block = j->nodes[block].next, ++ordinal) {
+        origin = language_block_origin(j,block);
+        size_t begin, end;
+        if (origin < 0 || !str_is(j,field(j,origin,"資料ID"),id) ||
+            !span_value(j,field(j,origin,"原文位置"),source,source_length,&begin,&end) ||
+            (run->count && !language_gap(source,previous_end,begin))) break;
+
+        const MdJsonNode *text = &j->nodes[field(j,block,"本文")];
+        size_t separator = run->count != 0u;
+        size_t at = run->count;
+        if (separator + text->text_len > MD_TEXT_LIMIT - run->bytes ||
+            !projection_path(run->paths[at],parent,key,ordinal)) break;
+        if (separator) run->text[run->bytes++] = '\n';
+        size_t start = run->bytes;
+        memcpy(run->text+start,text->text,text->text_len);
+        run->bytes += text->text_len;
+        run->text[run->bytes] = '\0';
+        run->blocks[at] = block;
+        run->map[at] = (LanguageSourceMap){.path=run->paths[at],.span={start,run->bytes},.origin=origin};
+        ++run->count;
+        previous_end = end;
+    }
+}
+
+static size_t language_run_piece(const LanguageRun *run, MdChatSpan piece) {
+    for (size_t i = 0; i < run->count; ++i) {
+        MdChatSpan span = run->map[i].span;
+        if (piece.begin >= span.begin && piece.begin < piece.end && piece.end <= span.end) return i;
+    }
+    return run->count;
+}
+
+static const char *project_language_run(LanguageProjection *p, const MdJson *j, int first, size_t ordinal,
+                                        const char *parent, const char *key, size_t *consumed) {
+    LanguageRun run = {0};
+    collect_language_run(&run,p->restore_context,j,first,ordinal,parent,key);
+    if (run.count < 2) return NULL;
+    MdLanguageResult result = {0};
+    MdLanguageStatus status = md_language_generate(p->operation,run.text,run.bytes,0,run.bytes,p->options,&result);
+    if (status == MD_LANGUAGE_LIMIT || status == MD_LANGUAGE_INVALID) return NULL;
+    bool included[MD_LANGUAGE_PIECE_LIMIT] = {false};
+    size_t indices[MD_LANGUAGE_PIECE_LIMIT];
+    for (size_t i = 0; i < result.count; ++i) {
+        size_t index = language_run_piece(&run,result.pieces[i].source);
+        if (index == run.count) return NULL;
+        indices[i] = index;
+        included[index] = true;
+    }
+    for (size_t i = 0; i < run.count; ++i)
+        if (!included[i]) return NULL;
+    for (size_t i = 0; i < result.count; ++i) {
+        size_t index = indices[i];
+        ChatSource source = {.text=run.text,.id=p->source_id,.length=run.bytes,.end=run.bytes,.derived=true,
+            .shared_result=p->shared_result,.result_path=run.map[index].path,.origin_record=j,
+            .origin_block=run.blocks[index],.language_sources=run.map,
+            .language_source_count=run.count,.language_source_index=index};
+        const char *failure = project_language_piece(p,&source,&result.pieces[i],j,-1);
+        if (failure) return failure;
+    }
+    *consumed = run.count;
+    return NULL;
 }
 
 static const char *project_language_blocks(LanguageProjection *p, const MdJson *j, int blocks,
@@ -1860,6 +2053,18 @@ static const char *project_language_blocks(LanguageProjection *p, const MdJson *
     if (depth > 3) return "CHAT_RESOURCE_LIMIT";
     size_t ordinal = 0;
     for (int i = j->nodes[blocks].child; i >= 0; i = j->nodes[i].next, ++ordinal) {
+        if (p->restore_context && j->nodes[i].next >= 0) {
+            size_t consumed = 0;
+            const char *failure = project_language_run(p,j,i,ordinal,parent,key,&consumed);
+            if (failure) return failure;
+            if (consumed) {
+                while (--consumed) {
+                    i = j->nodes[i].next;
+                    ++ordinal;
+                }
+                continue;
+            }
+        }
         char path[192];
         if (!projection_path(path,parent,key,ordinal)) return "CHAT_RESOURCE_LIMIT";
         int type = field(j,i,"種別");
@@ -2323,7 +2528,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         (str_is(j,type,"判断") || (ctx->bound_id && !ctx->bound_document && str_is(j,type,"未確定")))) {
         if (locale) d->locale = locale;
         LanguageProjection projection = {
-            .options = &options, .prohibition = &prohibition, .operation = operation, .bullet = bullet
+            .options = &options, .prohibition = &prohibition, .operation = operation, .bullet = bullet,
+            .restore_context = ctx->dialogue_r27 ? ctx : NULL
         };
         return rewrite_judgment(ctx,j,target,&projection,limit,characters,d,reason);
     }
@@ -2453,7 +2659,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R23) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R24) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R25) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R26)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R26) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R27)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -4131,7 +4338,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r26 = str_is(&j,version,MD_INPUT_VERSION_C50_R26);
+    bool dialogue_r27 = str_is(&j,version,MD_INPUT_VERSION_C50_R27);
+    bool dialogue_r26 = dialogue_r27 || str_is(&j,version,MD_INPUT_VERSION_C50_R26);
     bool dialogue_r25 = dialogue_r26 || str_is(&j,version,MD_INPUT_VERSION_C50_R25);
     bool dialogue_r24 = dialogue_r25 || str_is(&j,version,MD_INPUT_VERSION_C50_R24);
     bool dialogue_r23 = dialogue_r24 || str_is(&j,version,MD_INPUT_VERSION_C50_R23);
@@ -4259,7 +4467,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
