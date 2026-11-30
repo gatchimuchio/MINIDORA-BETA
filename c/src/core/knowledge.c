@@ -1,5 +1,6 @@
 #include "knowledge.h"
 #include "../internal.h"
+#include "condition.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -29,6 +30,7 @@ struct MdKnowledge {
     FILE *data;
     FILE *index;
     FILE *aliases;
+    FILE *quantities;
     size_t count;
     size_t evidence_count;
     size_t data_size;
@@ -196,6 +198,7 @@ MdKnowledge *md_knowledge_open(const char *utf8_pack_dir)
         return NULL;
     }
     knowledge->aliases = open_pack_file(utf8_pack_dir, "aliases.tsv");
+    knowledge->quantities = open_pack_file(utf8_pack_dir, "quantities.tsv");
     return knowledge;
 }
 
@@ -205,6 +208,7 @@ void md_knowledge_close(MdKnowledge *knowledge)
     if (knowledge->data != NULL) (void)fclose(knowledge->data);
     if (knowledge->index != NULL) (void)fclose(knowledge->index);
     if (knowledge->aliases != NULL) (void)fclose(knowledge->aliases);
+    if (knowledge->quantities != NULL) (void)fclose(knowledge->quantities);
     free(knowledge);
 }
 
@@ -486,21 +490,37 @@ static bool complete_alias_line(char *line)
     return !strchr(line,'\r');
 }
 
-static bool read_topic_choices(MdKnowledge *knowledge, const char *topic,
-                               const char *purpose, TopicChoices *out)
+static bool alias_header(FILE *file, const char *format, const char *expected_generation, long *length)
 {
-    FILE *file = knowledge->aliases;
     if (fseek(file,0,SEEK_END) != 0) return false;
-    long length = ftell(file);
-    if (length <= 0 || length > ALIAS_FILE_LIMIT || fseek(file,0,SEEK_SET) != 0) return false;
+    *length = ftell(file);
+    if (*length <= 0 || *length > ALIAS_FILE_LIMIT || fseek(file,0,SEEK_SET) != 0) return false;
     char line[ALIAS_LINE_LIMIT];
     if (!fgets(line,sizeof line,file) || !complete_alias_line(line)) return false;
     char *generation = strchr(line,'\t');
     if (!generation) return false;
     *generation++ = '\0';
-    if (strcmp(line,"minidora-topic-alias-v1") || strcmp(generation,knowledge->generation)) return false;
+    return !strcmp(line,format) && !strcmp(generation,expected_generation);
+}
 
-    const char *bare = bare_topic(topic);
+static bool match_topic_alias(const char *topic, const char *label, const char *id, char resolved[KEY_SIZE])
+{
+    char normalized[ALIAS_TEXT_LIMIT + 1];
+    if (!topic_key(label,strlen(label),normalized) || strcmp(normalized,label)) return false;
+    if (!strcmp(topic,label) || !strcmp(bare_topic(topic),label)) {
+        if (resolved[0] && strcmp(resolved,id)) return false;
+        memcpy(resolved,id,strlen(id)+1);
+    }
+    return true;
+}
+
+static bool read_topic_choices(MdKnowledge *knowledge, const char *topic,
+                               const char *purpose, TopicChoices *out)
+{
+    FILE *file = knowledge->aliases;
+    long length;
+    if (!alias_header(file,"minidora-topic-alias-v1",knowledge->generation,&length)) return false;
+    char line[ALIAS_LINE_LIMIT];
     size_t rows = 0;
     while (fgets(line,sizeof line,file)) {
         if (++rows > ALIAS_ROWS_LIMIT || !complete_alias_line(line)) return false;
@@ -512,22 +532,39 @@ static bool read_topic_choices(MdKnowledge *knowledge, const char *topic,
         *id++ = '\0';
         if (!key_valid(id)) return false;
         if (!strcmp(line,"alias")) {
-            char normalized[ALIAS_TEXT_LIMIT + 1];
-            if (!topic_key(label,strlen(label),normalized) || strcmp(normalized,label)) return false;
-            if (!strcmp(topic,label) || !strcmp(bare,label)) {
-                if (out->alias[0] && strcmp(out->alias,id)) return false;
-                memcpy(out->alias,id,strlen(id)+1);
-            }
+            if (!match_topic_alias(topic,label,id,out->alias)) return false;
         } else if (!strcmp(line,"role")) {
             if (!legacy_topic_role(label)) return false;
-            if (strcmp(purpose,label)) continue;
+            if (!purpose || strcmp(purpose,label)) continue;
             if (out->count == ALIAS_ROLES_LIMIT) return false;
             for (size_t i = 0; i < out->count; ++i)
                 if (!strcmp(out->roles[i],id)) return false;
             memcpy(out->roles[out->count++],id,strlen(id)+1);
         } else return false;
     }
-    return feof(file) && !ferror(file) && ftell(file) == length && out->count != 0;
+    return feof(file) && !ferror(file) && ftell(file) == length && (!purpose || out->count != 0);
+}
+
+static bool exact_topic(MdKnowledge *knowledge, const char *topic, size_t length,
+                        const char *normalized, const char *alias, char concept[KEY_SIZE])
+{
+    const char *direct = bare_topic(normalized);
+    char exact[KEY_SIZE] = {0};
+    if (length < sizeof exact) {
+        memcpy(exact,topic,length);
+        if (key_valid(exact)) direct = exact;
+    }
+    const char *selected = alias;
+    if (key_valid(direct)) {
+        MdKnowledgeStatus exists = indexed_topic(knowledge,direct,NULL);
+        if (exists == MD_KNOW_OK) {
+            if (*selected && strcmp(selected,direct)) return false;
+            selected = direct;
+        } else if (exists != MD_KNOW_UNKNOWN) return false;
+    }
+    if (!*selected) return false;
+    memcpy(concept,selected,strlen(selected)+1);
+    return true;
 }
 
 bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
@@ -548,21 +585,8 @@ bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length
         choices.count = 1;
     }
 
-    const char *direct = bare_topic(normalized);
-    char exact[KEY_SIZE] = {0};
-    if (length < sizeof exact) {
-        memcpy(exact,topic,length);
-        if (key_valid(exact)) direct = exact;
-    }
-    const char *selected = choices.alias;
-    if (key_valid(direct)) {
-        MdKnowledgeStatus exists = indexed_topic(knowledge,direct,NULL);
-        if (exists == MD_KNOW_OK) {
-            if (*selected && strcmp(selected,direct)) return false;
-            selected = direct;
-        } else if (exists != MD_KNOW_UNKNOWN) return false;
-    }
-    if (!*selected) return false;
+    char selected[KEY_SIZE];
+    if (!exact_topic(knowledge,topic,length,normalized,choices.alias,selected)) return false;
     bool mechanism = strict_mechanism && !strcmp(purpose,"仕組み");
     for (size_t i = 0; i < choices.count; ++i) {
         const char *role = choices.roles[i];
@@ -577,6 +601,113 @@ bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length
         if (status != MD_KNOW_UNKNOWN) return false;
     }
     return false;
+}
+
+typedef struct {
+    char relation[KEY_SIZE], unit[KEY_SIZE];
+} QuantityRole;
+
+static bool quantity_topic_key(const char *topic, size_t length, char out[ALIAS_TEXT_LIMIT+1])
+{
+    if (!topic || !length || length > ALIAS_TEXT_LIMIT) return false;
+    char folded[ALIAS_TEXT_LIMIT];
+    size_t size = 0;
+    for (size_t i = 0; i < length; ++i) {
+        const unsigned char *p = (const unsigned char *)topic+i;
+        if (length-i >= 3 && p[0] == 0xefu && p[1] == 0xbcu && p[2] >= 0x90u && p[2] <= 0x99u) {
+            folded[size++] = (char)('0' + (p[2]-0x90u));
+            i += 2;
+        } else folded[size++] = topic[i];
+    }
+    return topic_key(folded,size,out);
+}
+
+static bool read_quantity_roles(MdKnowledge *knowledge, const char *topic, const char *property,
+                                char alias[KEY_SIZE], QuantityRole roles[ALIAS_ROLES_LIMIT], size_t *count)
+{
+    FILE *file = knowledge->quantities;
+    long length;
+    if (!alias_header(file,"minidora-quantity-alias-v1",knowledge->generation,&length)) return false;
+    char line[ALIAS_LINE_LIMIT];
+    size_t rows = 0;
+    while (fgets(line,sizeof line,file)) {
+        if (++rows > ALIAS_ROWS_LIMIT || !complete_alias_line(line)) return false;
+        char *label = strchr(line,'\t');
+        if (!label) return false;
+        *label++ = '\0';
+        char *id = strchr(label,'\t');
+        if (!id) return false;
+        *id++ = '\0';
+        if (!strcmp(line,"alias")) {
+            if (!key_valid(id) || !match_topic_alias(topic,label,id,alias)) return false;
+        } else if (!strcmp(line,"count")) {
+            char *unit = strchr(id,'\t');
+            if (!unit) return false;
+            *unit++ = '\0';
+            char normalized[ALIAS_TEXT_LIMIT + 1];
+            if (!topic_key(label,strlen(label),normalized) || strcmp(normalized,label) ||
+                !key_valid(id) || (strcmp(unit,"-") && !key_valid(unit))) return false;
+            if (strcmp(label,property)) continue;
+            if (*count == ALIAS_ROLES_LIMIT) return false;
+            for (size_t i = 0; i < *count; ++i)
+                if (!strcmp(roles[i].relation,id)) return false;
+            QuantityRole *role = &roles[(*count)++];
+            memcpy(role->relation,id,strlen(id)+1);
+            if (strcmp(unit,"-")) memcpy(role->unit,unit,strlen(unit)+1);
+        } else return false;
+    }
+    return feof(file) && !ferror(file) && ftell(file) == length && *count != 0;
+}
+
+bool md_knowledge_quantity_topic(MdKnowledge *knowledge, const char *topic, size_t topic_length,
+                                 const char *property, size_t property_length,
+                                 char concept[64], char relation[64], char unit[64])
+{
+    if (!concept || !relation || !unit) return false;
+    concept[0] = relation[0] = unit[0] = '\0';
+    char normalized[ALIAS_TEXT_LIMIT+1], counted[ALIAS_TEXT_LIMIT+1];
+    if (!knowledge || !knowledge->quantities || !quantity_topic_key(topic,topic_length,normalized) ||
+        !topic_key(property,property_length,counted)) return false;
+
+    TopicChoices choices = {0};
+    QuantityRole roles[ALIAS_ROLES_LIMIT] = {0};
+    size_t count = 0;
+    if (knowledge->aliases && !read_topic_choices(knowledge,normalized,NULL,&choices)) return false;
+    if (!read_quantity_roles(knowledge,normalized,counted,choices.alias,roles,&count)) return false;
+    char selected[KEY_SIZE];
+    if (!exact_topic(knowledge,topic,topic_length,normalized,choices.alias,selected)) return false;
+    const QuantityRole *match = NULL;
+    for (size_t i = 0; i < count; ++i) {
+        MdKnowledgeStatus status = indexed_topic(knowledge,selected,roles[i].relation);
+        if (status == MD_KNOW_OK) {
+            if (match) return false;
+            match = &roles[i];
+        } else if (status != MD_KNOW_UNKNOWN) return false;
+    }
+    if (!match) return false;
+    memcpy(concept,selected,strlen(selected)+1);
+    memcpy(relation,match->relation,strlen(match->relation)+1);
+    memcpy(unit,match->unit,strlen(match->unit)+1);
+    return true;
+}
+
+bool md_knowledge_quantity_value(const char *value, const char *unit)
+{
+    MdJson j;
+    if (!value || !unit || !md_json_parse(&j,value,strlen(value))) return false;
+    int amount = 0;
+    if (*unit) {
+        if (!field_is(&j,0,"種別","数量") || !field_is(&j,0,"単位ID",unit)) return false;
+        amount = field_object(&j,0,"値");
+        if (amount < 0) return false;
+    }
+    int64_t integer;
+    if (md_integer_term(&j,amount,&integer)) return integer >= 0;
+    if (!*unit || !field_is(&j,amount,"種別","有理数")) return false;
+    const char *numerator = field_text(&j,amount,"分子"), *denominator = field_text(&j,amount,"分母");
+    return numerator && *numerator && denominator && *denominator && *denominator != '0' &&
+           strspn(numerator,"0123456789") == strlen(numerator) &&
+           strspn(denominator,"0123456789") == strlen(denominator);
 }
 
 static MdKnowledgeStatus lookup(MdKnowledge *knowledge, const char *concept,

@@ -195,6 +195,7 @@ MdStatus md_ground_knowledge(MdKnowledge *pack, const MdJson *request, int opera
     grounding->concept = fields[0];
     grounding->relation = fields[1];
     grounding->generation = fields[2] ? fields[2] : (pack ? md_knowledge_generation(pack) : NULL);
+    grounding->conditions_unresolved = false;
     Candidates items = {0};
     items.grounding = grounding;
     items.pack = pack;
@@ -219,6 +220,7 @@ MdStatus md_ground_knowledge(MdKnowledge *pack, const MdJson *request, int opera
                             status == MD_KNOW_OUT_OF_SCOPE && items.condition_unknown ?
                                 "KNOWLEDGE_CONDITIONS_UNRESOLVED" : reason(status);
         grounding->adopted = status == MD_KNOW_OK && !items.conflict && items.matches != 0;
+        grounding->conditions_unresolved = items.condition_unknown;
     }
     md_write(&items.sources,"]");
     if (!items.sources.ok) {

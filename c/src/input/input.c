@@ -5,6 +5,52 @@
 #include <stdio.h>
 #include <string.h>
 
+static const char *const input_versions[] = {
+    [MD_INPUT_C40_R1] = MD_INPUT_VERSION,
+    [MD_INPUT_C40_R2] = MD_INPUT_VERSION_R2,
+    [MD_INPUT_C50_R1] = MD_INPUT_VERSION_C50,
+    [MD_INPUT_C50_R2] = MD_INPUT_VERSION_C50_R2,
+    [MD_INPUT_C50_R3] = MD_INPUT_VERSION_C50_R3,
+    [MD_INPUT_C50_R4] = MD_INPUT_VERSION_C50_R4,
+    [MD_INPUT_C50_R5] = MD_INPUT_VERSION_C50_R5,
+    [MD_INPUT_C50_R6] = MD_INPUT_VERSION_C50_R6,
+    [MD_INPUT_C50_R7] = MD_INPUT_VERSION_C50_R7,
+    [MD_INPUT_C50_R8] = MD_INPUT_VERSION_C50_R8,
+    [MD_INPUT_C50_R9] = MD_INPUT_VERSION_C50_R9,
+    [MD_INPUT_C50_R10] = MD_INPUT_VERSION_C50_R10,
+    [MD_INPUT_C50_R11] = MD_INPUT_VERSION_C50_R11,
+    [MD_INPUT_C50_R12] = MD_INPUT_VERSION_C50_R12,
+    [MD_INPUT_C50_R13] = MD_INPUT_VERSION_C50_R13,
+    [MD_INPUT_C50_R14] = MD_INPUT_VERSION_C50_R14,
+    [MD_INPUT_C50_R15] = MD_INPUT_VERSION_C50_R15,
+    [MD_INPUT_C50_R16] = MD_INPUT_VERSION_C50_R16,
+    [MD_INPUT_C50_R17] = MD_INPUT_VERSION_C50_R17,
+    [MD_INPUT_C50_R18] = MD_INPUT_VERSION_C50_R18,
+    [MD_INPUT_C50_R19] = MD_INPUT_VERSION_C50_R19,
+    [MD_INPUT_C50_R20] = MD_INPUT_VERSION_C50_R20,
+    [MD_INPUT_C50_R21] = MD_INPUT_VERSION_C50_R21,
+    [MD_INPUT_C50_R22] = MD_INPUT_VERSION_C50_R22,
+    [MD_INPUT_C50_R23] = MD_INPUT_VERSION_C50_R23,
+    [MD_INPUT_C50_R24] = MD_INPUT_VERSION_C50_R24,
+    [MD_INPUT_C50_R25] = MD_INPUT_VERSION_C50_R25,
+    [MD_INPUT_C50_R26] = MD_INPUT_VERSION_C50_R26,
+    [MD_INPUT_C50_R27] = MD_INPUT_VERSION_C50_R27,
+    [MD_INPUT_C50_R28] = MD_INPUT_VERSION_C50_R28,
+    [MD_INPUT_C50_R29] = MD_INPUT_VERSION_C50_R29,
+    [MD_INPUT_C50_R30] = MD_INPUT_VERSION_C50_R30,
+    [MD_INPUT_C50_R31] = MD_INPUT_VERSION_C50_R31,
+    [MD_INPUT_C50_R32] = MD_INPUT_VERSION_C50_R32,
+    [MD_INPUT_C50_R33] = MD_INPUT_VERSION_C50_R33,
+    [MD_INPUT_C50_R34] = MD_INPUT_VERSION_C50_R34,
+};
+
+MdInputGrammar md_input_grammar_from_version(const char *version) {
+    if (version)
+        for (size_t i = MD_INPUT_C40_R1; i < sizeof input_versions/sizeof *input_versions; ++i)
+            if (input_versions[i] && !strcmp(version,input_versions[i])) return (MdInputGrammar)i;
+    return MD_INPUT_LEGACY;
+}
+
 static bool is_space(char c) { return c == ' ' || c == '\t'; }
 static bool digit(char c) { return c >= '0' && c <= '9'; }
 
@@ -583,6 +629,12 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                      ",\"数量目標\":{\"種別\":\"残数\",\"原文位置\":" :
                      ",\"数量目標\":{\"種別\":\"合計\",\"原文位置\":");
             span_json(w,clause->unresolved_quantity_span);
+            if (clause->quantity_property.end) {
+                md_write(w,",\"性質位置\":");
+                span_json(w,clause->quantity_property);
+                md_write(w,",\"範囲位置\":");
+                span_json(w,clause->quantity_topic);
+            }
             md_write(w,"}");
         }
     }
@@ -749,36 +801,15 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
 }
 
 static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                const MdSurfaceDocument *document, const char *version, MdInput *input) {
+                                const MdSurfaceDocument *document, MdInputGrammar grammar, MdInput *input) {
+    const char *version = input_versions[grammar];
     char oid[MD_ID_LIMIT+1], qid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn) || !md_make_id(qid,"request",turn) ||
         !md_make_id(pid,"process",turn) || !document->count || document->count > MD_SURFACE_CLAUSES)
         return MD_ERROR;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
-    bool chat_results = !strcmp(version,MD_INPUT_VERSION_C50_R14) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R15) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R16) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R17) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R18) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R19) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R20) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R21) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R22) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R23) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R24) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R25) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R26) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R27) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R28) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R29) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R30) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R31) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R32) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R33);
-    bool typed_quantities = !strcmp(version,MD_INPUT_VERSION_C50_R30) ||
-                            !strcmp(version,MD_INPUT_VERSION_C50_R31) ||
-                            !strcmp(version,MD_INPUT_VERSION_C50_R32) ||
-                            !strcmp(version,MD_INPUT_VERSION_C50_R33);
+    bool chat_results = grammar >= MD_INPUT_C50_R14;
+    bool typed_quantities = grammar >= MD_INPUT_C50_R30;
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,typed_quantities,&deps[i]))
             return MD_REJECTED;
@@ -861,36 +892,7 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R33 ? MD_INPUT_VERSION_C50_R33 :
-                                           grammar == MD_INPUT_C50_R32 ? MD_INPUT_VERSION_C50_R32 :
-                                           grammar == MD_INPUT_C50_R31 ? MD_INPUT_VERSION_C50_R31 :
-                                           grammar == MD_INPUT_C50_R30 ? MD_INPUT_VERSION_C50_R30 :
-                                           grammar == MD_INPUT_C50_R29 ? MD_INPUT_VERSION_C50_R29 :
-                                           grammar == MD_INPUT_C50_R28 ? MD_INPUT_VERSION_C50_R28 :
-                                           grammar == MD_INPUT_C50_R27 ? MD_INPUT_VERSION_C50_R27 :
-                                           grammar == MD_INPUT_C50_R26 ? MD_INPUT_VERSION_C50_R26 :
-                                           grammar == MD_INPUT_C50_R25 ? MD_INPUT_VERSION_C50_R25 :
-                                           grammar == MD_INPUT_C50_R24 ? MD_INPUT_VERSION_C50_R24 :
-                                           grammar == MD_INPUT_C50_R23 ? MD_INPUT_VERSION_C50_R23 :
-                                           grammar == MD_INPUT_C50_R22 ? MD_INPUT_VERSION_C50_R22 :
-                                           grammar == MD_INPUT_C50_R21 ? MD_INPUT_VERSION_C50_R21 :
-                                           grammar == MD_INPUT_C50_R20 ? MD_INPUT_VERSION_C50_R20 :
-                                           grammar == MD_INPUT_C50_R19 ? MD_INPUT_VERSION_C50_R19 :
-                                           grammar == MD_INPUT_C50_R18 ? MD_INPUT_VERSION_C50_R18 :
-                                           grammar == MD_INPUT_C50_R17 ? MD_INPUT_VERSION_C50_R17 :
-                                           grammar == MD_INPUT_C50_R16 ? MD_INPUT_VERSION_C50_R16 :
-                                           grammar == MD_INPUT_C50_R15 ? MD_INPUT_VERSION_C50_R15 :
-                                           grammar == MD_INPUT_C50_R14 ? MD_INPUT_VERSION_C50_R14 :
-                                           grammar == MD_INPUT_C50_R13 ? MD_INPUT_VERSION_C50_R13 :
-                                           grammar == MD_INPUT_C50_R12 ? MD_INPUT_VERSION_C50_R12 :
-                                           grammar == MD_INPUT_C50_R11 ? MD_INPUT_VERSION_C50_R11 :
-                                           grammar == MD_INPUT_C50_R10 ? MD_INPUT_VERSION_C50_R10 :
-                                           grammar == MD_INPUT_C50_R9 ? MD_INPUT_VERSION_C50_R9 :
-                                           grammar == MD_INPUT_C50_R8 ? MD_INPUT_VERSION_C50_R8 :
-                                           grammar == MD_INPUT_C50_R7 ? MD_INPUT_VERSION_C50_R7 :
-                                           grammar == MD_INPUT_C50_R6 ? MD_INPUT_VERSION_C50_R6 :
-                                           grammar == MD_INPUT_C50_R5 ? MD_INPUT_VERSION_C50_R5 :
-                                                                        MD_INPUT_VERSION_C50_R4;
+            const char *dialogue_version = input_versions[grammar];
             if (grammar >= MD_INPUT_C50_R5) {
                 MdSurfaceCondition expression;
                 MdSurfaceConditionStatus parsed = md_surface_condition(source,n,&expression);
@@ -900,7 +902,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C50_R33 ? md_surface_parse_dialogue_r33(source,n,&document) :
+                (grammar >= MD_INPUT_C50_R34 ? md_surface_parse_dialogue_r34(source,n,&document) :
+                 grammar >= MD_INPUT_C50_R33 ? md_surface_parse_dialogue_r33(source,n,&document) :
                  grammar >= MD_INPUT_C50_R31 ? md_surface_parse_dialogue_r31(source,n,&document) :
                  grammar == MD_INPUT_C50_R30 ? md_surface_parse_dialogue_r30(source,n,&document) :
                  grammar >= MD_INPUT_C50_R21 ? md_surface_parse_dialogue_r21(source,n,&document) :
@@ -914,19 +917,17 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
                  grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
                  grammar >= MD_INPUT_C50_R11 ? md_surface_parse_dialogue_r11(source,n,&document) :
                                                md_surface_parse_dialogue_r4(source,n,&document)))
-                return prepare_surface(scope,turn,source,n,&document,dialogue_version,input);
+                return prepare_surface(scope,turn,source,n,&document,grammar,input);
             if ((grammar == MD_INPUT_C50_R3 && md_surface_parse_dialogue_r3(source,n,&document)) ||
                 (grammar == MD_INPUT_C50_R2 && md_surface_parse_dialogue(source,n,&document)))
-                return prepare_surface(scope,turn,source,n,&document,
-                                       grammar == MD_INPUT_C50_R3 ? MD_INPUT_VERSION_C50_R3 :
-                                                                    MD_INPUT_VERSION_C50_R2,input);
+                return prepare_surface(scope,turn,source,n,&document,grammar,input);
             if (grammar == MD_INPUT_C50_R1 && md_surface_parse_chat(source,n,&document)) {
                 for (size_t i = 0; i < document.count; ++i)
                     if (document.clauses[i].kind == MD_SURFACE_CHAT)
-                        return prepare_surface(scope,turn,source,n,&document,MD_INPUT_VERSION_C50,input);
+                        return prepare_surface(scope,turn,source,n,&document,grammar,input);
             }
             if (md_surface_parse_document(source,n,&document))
-                return prepare_surface(scope,turn,source,n,&document,MD_INPUT_VERSION_R2,input);
+                return prepare_surface(scope,turn,source,n,&document,MD_INPUT_C40_R2,input);
         }
     }
     return prepare(scope,turn,source,n,structured,grammar != MD_INPUT_LEGACY,input);
@@ -934,6 +935,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R33,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R34,input);
 }
 

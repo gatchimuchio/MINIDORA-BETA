@@ -1454,7 +1454,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R33,NULL,NULL,false,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R34,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1492,42 +1492,8 @@ static bool replay_group(void *context, const char *origin, const char *request,
     if (md_json_get(&j,origin_body,"入力版") >= 0) {
         const char *version = text_field(&j,origin_body,"入力版");
         if (!version || document || structured) return false;
-        if (!strcmp(version,MD_INPUT_VERSION)) grammar = MD_INPUT_C40_R1;
-        else if (!strcmp(version,MD_INPUT_VERSION_R2)) grammar = MD_INPUT_C40_R2;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50)) grammar = MD_INPUT_C50_R1;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R2)) grammar = MD_INPUT_C50_R2;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R3)) grammar = MD_INPUT_C50_R3;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R4)) grammar = MD_INPUT_C50_R4;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R5)) grammar = MD_INPUT_C50_R5;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R6)) grammar = MD_INPUT_C50_R6;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R7)) grammar = MD_INPUT_C50_R7;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R8)) grammar = MD_INPUT_C50_R8;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R9)) grammar = MD_INPUT_C50_R9;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R10)) grammar = MD_INPUT_C50_R10;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R11)) grammar = MD_INPUT_C50_R11;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R12)) grammar = MD_INPUT_C50_R12;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R13)) grammar = MD_INPUT_C50_R13;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R14)) grammar = MD_INPUT_C50_R14;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R15)) grammar = MD_INPUT_C50_R15;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R16)) grammar = MD_INPUT_C50_R16;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R17)) grammar = MD_INPUT_C50_R17;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R18)) grammar = MD_INPUT_C50_R18;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R19)) grammar = MD_INPUT_C50_R19;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R20)) grammar = MD_INPUT_C50_R20;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R21)) grammar = MD_INPUT_C50_R21;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R22)) grammar = MD_INPUT_C50_R22;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R23)) grammar = MD_INPUT_C50_R23;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R24)) grammar = MD_INPUT_C50_R24;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R25)) grammar = MD_INPUT_C50_R25;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R26)) grammar = MD_INPUT_C50_R26;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R27)) grammar = MD_INPUT_C50_R27;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R28)) grammar = MD_INPUT_C50_R28;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R29)) grammar = MD_INPUT_C50_R29;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R30)) grammar = MD_INPUT_C50_R30;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R31)) grammar = MD_INPUT_C50_R31;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R32)) grammar = MD_INPUT_C50_R32;
-        else if (!strcmp(version,MD_INPUT_VERSION_C50_R33)) grammar = MD_INPUT_C50_R33;
-        else return false;
+        grammar = md_input_grammar_from_version(version);
+        if (grammar == MD_INPUT_LEGACY) return false;
     }
 
     /* The journal is still detached. Recompute through the same input/core
@@ -1641,4 +1607,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.28 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.34 (JSONL 1)"; }

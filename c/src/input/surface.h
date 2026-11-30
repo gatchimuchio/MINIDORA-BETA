@@ -59,7 +59,7 @@ typedef struct {
     MdSurfaceSpan quantity_selector, quantity_relation_span, quantity_scope;
     MdSurfaceQuantityRelation quantity_relation;
     MdSurfaceQuantityGoal unresolved_quantity_goal;
-    MdSurfaceSpan unresolved_quantity_span;
+    MdSurfaceSpan unresolved_quantity_span, quantity_property, quantity_topic;
     bool persist_quantity_groups, quantity_story;
     const char *output_locale, *output_format, *style, *amount_kind, *referenced_operation;
     size_t amount;
@@ -93,6 +93,7 @@ bool md_surface_parse_dialogue_r21(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r30(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 

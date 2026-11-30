@@ -594,7 +594,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -1325,6 +1325,24 @@ static MdStatus write_scoped_explanation_basis(MdWriter *w, const RequestContext
     return MD_OK;
 }
 
+static void write_history_sources(MdWriter *w, const MdJson *j, int query) {
+    int candidates = field(j,query,"候補");
+    if (!kind(j,candidates,MD_JSON_ARRAY)) return;
+    for (int i = j->nodes[candidates].child; i >= 0; i = j->nodes[i].next) {
+        if (!str_is(j,field(j,i,"適用"),"適用")) continue;
+        int source = field(j,i,"出所"), url = field(j,source,"URL");
+        if (!nonempty_string(j,url)) continue;
+        md_write(w,",{\"種別\":\"出典\",\"URL\":");
+        md_write_json(w,j,url);
+        int location = field(j,source,"箇所");
+        if (nonempty_string(j,location)) {
+            md_write(w,",\"箇所\":");
+            md_write_json(w,j,location);
+        }
+        md_write(w,"}");
+    }
+}
+
 static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
                               bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
     id = chat_recheck_target(ctx,id,details);
@@ -1416,22 +1434,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
             md_write(&w,str_is(&saved,sign,"真") ? ",\"支持\":\"支持\"}" : ",\"支持\":\"反証\"}");
         }
     }
-    int knowledge = field(&saved,knowledge_query,"候補");
-    if (kind(&saved,knowledge,MD_JSON_ARRAY)) {
-        for (int i = saved.nodes[knowledge].child; i >= 0; i = saved.nodes[i].next) {
-            if (!str_is(&saved,field(&saved,i,"適用"),"適用")) continue;
-            int source = field(&saved,i,"出所"), url = field(&saved,source,"URL");
-            if (!nonempty_string(&saved,url)) continue;
-            md_write(&w,",{\"種別\":\"出典\",\"URL\":");
-            md_write_json(&w,&saved,url);
-            int location = field(&saved,source,"箇所");
-            if (nonempty_string(&saved,location)) {
-                md_write(&w,",\"箇所\":");
-                md_write_json(&w,&saved,location);
-            }
-            md_write(&w,"}");
-        }
-    }
+    write_history_sources(&w,&saved,knowledge_query);
     if (explain) {
         if (detail) {
             MdStatus status = write_scoped_explanation_basis(&w,ctx,prior,request,&saved,body,selected);
@@ -2732,28 +2735,9 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
     int conditions = field(&request,branch,"条件参照");
     int origin_body = field(&origin,0,"本体"), source = field(&origin,origin_body,"原文");
     int version = field(&origin,origin_body,"入力版");
-    bool supported = str_is(&origin,version,MD_INPUT_VERSION_C50_R13) ||
-                     (ctx->dialogue_r17 &&
-                      (str_is(&origin,version,MD_INPUT_VERSION_C50_R14) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R15) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R16) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R17) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R18) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R19) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R20) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R21) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R22) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R23) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R24) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R25) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R26) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R27) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R28) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R29) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R30) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R31) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R32) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R33)));
+    MdInputGrammar archived = nonempty_string(&origin,version) ?
+        md_input_grammar_from_version(origin.nodes[version].text) : MD_INPUT_LEGACY;
+    bool supported = archived == MD_INPUT_C50_R13 || (ctx->dialogue_r17 && archived >= MD_INPUT_C50_R14);
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -2884,9 +2868,20 @@ static bool pending_quantity_goal(const MdJson *j, int leaf) {
     return kind(j,field(j,field(j,leaf,"本体"),"数量目標"),MD_JSON_OBJECT);
 }
 
-static unsigned quantity_match(const MdJson *j, int leaf, const char *wanted, QuantitySelection selection) {
+static bool known_counted_topic(const MdJson *j, int leaf) {
+    int body = field(j,leaf,"本体");
+    return str_is(j,field(j,body,"状態"),"回答確定") &&
+           str_is(j,field(j,body,"採否"),"採用") &&
+           str_is(j,field(j,body,"理由"),"KNOWLEDGE_SELECTED") &&
+           str_is(j,field(j,field(j,body,"数量目標"),"種別"),"合計") &&
+           kind(j,field(j,body,"知識照会"),MD_JSON_OBJECT);
+}
+
+static unsigned quantity_match(const MdJson *j, int leaf, const char *wanted, QuantitySelection selection,
+                               bool counted_topics) {
     if (wanted && !str_is(j,field(j,leaf,"識別"),wanted)) return 0;
     if (selection == QUANTITY_ACTIVE) return corrected_quantity(j,leaf);
+    if (counted_topics && selection == QUANTITY_TOTAL && known_counted_topic(j,leaf)) return 2u;
     int operation = field(j,field(j,leaf,"本体"),"数量演算");
     bool difference = str_is(j,operation,"減算");
     if (corrected_quantity(j,leaf))
@@ -2907,7 +2902,7 @@ static QuantityLookup lookup_quantity(const RequestContext *ctx, const char *wan
         if ((!part->active && !typed) || part->cancelled || !wire || !strcmp(part->id,ctx->jid)) continue;
         if (!md_json_parse(result,wire,strlen(wire)) || !header(result,"判断",part->id,ctx->scope))
             return QUANTITY_INVALID;
-        if (quantity_match(result,0,wanted,selection)) {
+        if (quantity_match(result,0,wanted,selection,ctx->dialogue_r34)) {
             *owner = part;
             *selected = 0;
             return QUANTITY_FOUND;
@@ -2920,15 +2915,16 @@ static QuantityLookup lookup_quantity(const RequestContext *ctx, const char *wan
         if ((!record->active && !typed) || record->cancelled || record->kind != MD_SAVE_JUDGMENT || !wire) continue;
         if (!md_json_parse(result,wire,strlen(wire)) || !header(result,"判断",record->id,ctx->scope))
             return QUANTITY_INVALID;
-        unsigned best = quantity_match(result,0,wanted,selection);
+        unsigned best = quantity_match(result,0,wanted,selection,ctx->dialogue_r34);
         int leaf = best ? 0 : -1;
         bool ambiguous = false;
         int parts = md_judgment_parts(result,0);
         if (parts >= 0)
             for (int i_part = result->nodes[parts].child; i_part >= 0; i_part = result->nodes[i_part].next) {
                 int part = field(result,i_part,"判断");
-                unsigned match = quantity_match(result,part,wanted,selection);
-                if (match && typed && !wanted && pending_quantity_goal(result,part)) {
+                unsigned match = quantity_match(result,part,wanted,selection,ctx->dialogue_r34);
+                if (match && typed && !wanted && pending_quantity_goal(result,part) &&
+                    (!ctx->dialogue_r34 || !known_counted_topic(result,part))) {
                     best = match;
                     leaf = part;
                     ambiguous = false;
@@ -3239,8 +3235,9 @@ static MdStatus redisplay_quantity(const RequestContext *ctx, const char *wanted
     if (!id) return MD_ERROR;
     int body = field(&saved,leaf,"本体"), result = field(&saved,body,"成果");
     memcpy(d->quantity_owner,id,strlen(id)+1);
+    bool counted_topic = ctx->dialogue_r34 && known_counted_topic(&saved,leaf);
     if (ctx->dialogue_r30) {
-        bool available = owner->active && corrected_quantity(&saved,leaf);
+        bool available = owner->active && (counted_topic || corrected_quantity(&saved,leaf));
         if (!available || str_is(&saved,field(&saved,body,"数量演算"),"減算")) {
             use_judgment(d,d->quantity_owner);
             *reason = wanted && !available ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING";
@@ -3248,14 +3245,21 @@ static MdStatus redisplay_quantity(const RequestContext *ctx, const char *wanted
         }
     }
     int title = field(&saved,field(&saved,body,"計数対象"),"表記");
+    int grounding = field(&saved,body,"知識照会");
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
+    if (counted_topic) md_write(&w,"{\"種別\":\"一覧\",\"項目\":[");
     md_write(&w,"{\"種別\":\"値\",\"値\":");
     md_write_json(&w,&saved,result);
     if (nonempty_string(&saved,title)) {
         md_write(&w,",\"計数対象\":");
         md_write_json(&w,&saved,title);
     }
+    if (counted_topic) write_history_knowledge(&w,&saved,grounding);
     md_write(&w,"}");
+    if (counted_topic) {
+        write_history_sources(&w,&saved,grounding);
+        md_write(&w,"]}");
+    }
     if (!w.ok) return MD_ERROR;
     use_judgment(d,d->quantity_owner);
     d->content_id = d->quantity_owner;
@@ -3379,6 +3383,23 @@ static MdStatus context_topic(const RequestContext *ctx, TopicAnchor *topic) {
     return MD_OK;
 }
 
+static MdStatus ground_topic(MdKnowledge *knowledge, const char *concept, const char *relation,
+                             MdGrounding *grounded) {
+    char wire[256];
+    MdWriter w = {wire,0,sizeof(wire),true};
+    md_write(&w,"{\"演算\":\"知識参照\",\"概念ID\":");
+    md_quote_n(&w,concept,strlen(concept));
+    md_write(&w,",\"関係ID\":");
+    md_quote_n(&w,relation,strlen(relation));
+    md_write(&w,"}");
+    MdJson query;
+    if (!w.ok || !md_json_parse(&query,wire,w.len)) return MD_ERROR;
+    MdStatus result = md_ground_knowledge(knowledge,&query,0,grounded);
+    grounded->concept = concept;
+    grounded->relation = relation;
+    return result;
+}
+
 static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int op,
                                const TopicAnchor *topic, char concept[64], char relation[64],
                                MdGrounding *grounded, MdGrounding *explanation,
@@ -3414,18 +3435,7 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         *reason = "KNOWLEDGE_TOPIC_UNAVAILABLE";
         return MD_OK;
     }
-    char wire[256];
-    MdWriter w = {wire,0,sizeof(wire),true};
-    md_write(&w,"{\"演算\":\"知識参照\",\"概念ID\":");
-    md_quote_n(&w,concept,strlen(concept));
-    md_write(&w,",\"関係ID\":");
-    md_quote_n(&w,relation,strlen(relation));
-    md_write(&w,"}");
-    MdJson query;
-    if (!w.ok || !md_json_parse(&query,wire,w.len)) return MD_ERROR;
-    MdStatus st = md_ground_knowledge(ctx->knowledge,&query,0,grounded);
-    grounded->concept = concept;
-    grounded->relation = relation;
+    MdStatus st = ground_topic(ctx->knowledge,concept,relation,grounded);
     *reason = grounded->reason;
     if (st != MD_OK || !ctx->dialogue_r13 || !grounded->adopted ||
         (strcmp(relation,"contributing-cause") && strcmp(relation,"prior-process"))) return st;
@@ -3436,7 +3446,9 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
     if (!md_json_parse(&value,grounded->value,strlen(grounded->value))) return MD_ERROR;
     int id = field(&value,0,"識別");
     if (!str_is(&value,field(&value,0,"種別"),"概念") || !nonempty_string(&value,id)) return MD_OK;
-    w = (MdWriter){wire,0,sizeof(wire),true};
+    char wire[256];
+    MdWriter w = {wire,0,sizeof(wire),true};
+    MdJson query;
     md_write(&w,"{\"演算\":\"知識参照\",\"関係ID\":\"definition\",\"概念ID\":");
     md_quote_n(&w,value.nodes[id].text,value.nodes[id].text_len);
     md_write(&w,"}");
@@ -3451,6 +3463,29 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         explanation->relation = "definition";
         if (!md_json_parse(&value,explanation->value,strlen(explanation->value))) return MD_ERROR;
         if (str_is(&value,field(&value,0,"種別"),"定義")) details->explanation = explanation;
+    }
+    return MD_OK;
+}
+
+static MdStatus evaluate_counted_topic(const RequestContext *ctx,
+                                       size_t scope_begin, size_t scope_end,
+                                       size_t property_begin, size_t property_end,
+                                       char concept[64], char relation[64],
+                                       MdGrounding *grounded, const char **reason) {
+    char unit[64];
+    if (!ctx->knowledge ||
+        !md_knowledge_quantity_topic(ctx->knowledge,ctx->source+scope_begin,scope_end-scope_begin,
+                                     ctx->source+property_begin,property_end-property_begin,
+                                     concept,relation,unit)) return MD_OK;
+    MdStatus result = ground_topic(ctx->knowledge,concept,relation,grounded);
+    if (result != MD_OK) return result;
+    *reason = grounded->reason;
+    if (grounded->adopted && grounded->conditions_unresolved) {
+        grounded->adopted = false;
+        *reason = "KNOWLEDGE_CONDITIONS_UNRESOLVED";
+    } else if (grounded->adopted && !md_knowledge_quantity_value(grounded->value,unit)) {
+        grounded->adopted = false;
+        *reason = "QUANTITY_PREMISE_REQUIRED";
     }
     return MD_OK;
 }
@@ -3531,13 +3566,15 @@ typedef struct {
     bool known, unknown;
 } ComparisonSide;
 
-static bool comparison_passages(const ChatSource *source, ComparisonSide *side) {
+static bool comparison_passages(const ChatSource *source, bool qualified, ComparisonSide *side) {
     side->source = source;
     if (md_chat_select(MD_CHAT_EXTRACT,source->text,source->length,source->begin,source->end,
                        NULL,0,MD_CHAT_RESULT_LIMIT,&side->passages) != MD_CHAT_FOUND) return false;
     for (size_t i = 0; i < side->passages.count; ++i) {
         MdChatSpan span = side->passages.spans[i];
-        bool known = md_language_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]);
+        bool known = qualified ?
+            md_language_comparison_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]) :
+            md_language_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]);
         if (!known) side->meaning[i] = (MdLanguageMeaning){0};
         side->known |= known;
         side->unknown |= !known;
@@ -3545,13 +3582,23 @@ static bool comparison_passages(const ChatSource *source, ComparisonSide *side) 
     return true;
 }
 
-typedef enum { COMPARE_NONE, COMPARE_TEXT, COMPARE_POLARITY, COMPARE_CONTENT } ComparisonMatch;
+typedef enum {
+    COMPARE_NONE, COMPARE_QUALIFIED_POLARITY, COMPARE_QUALIFIED_CONTENT, COMPARE_TEXT,
+    COMPARE_POLARITY, COMPARE_CONTENT
+} ComparisonMatch;
 
 static ComparisonMatch compare_passages(const ComparisonSide *left, size_t a,
-                                          const ComparisonSide *right, size_t b) {
+                                          const ComparisonSide *right, size_t b, bool qualified) {
     const MdLanguageMeaning *l = &left->meaning[a], *r = &right->meaning[b];
-    if (l->key[0] && r->key[0] && !strcmp(l->key,r->key))
+    MdLanguageMeaningMatch meaning = MD_LANGUAGE_MEANING_DIFFERENT;
+    if (l->key[0] && r->key[0]) {
+        if (qualified) meaning = md_language_match_meanings(l,r);
+        else if (!strcmp(l->key,r->key)) meaning = MD_LANGUAGE_MEANING_EQUAL;
+    }
+    if (meaning == MD_LANGUAGE_MEANING_EQUAL)
         return l->negative == r->negative ? COMPARE_CONTENT : COMPARE_POLARITY;
+    if (meaning == MD_LANGUAGE_MEANING_QUALIFIED)
+        return l->negative == r->negative ? COMPARE_QUALIFIED_CONTENT : COMPARE_QUALIFIED_POLARITY;
     return equal_chat_span(left->source,left->passages.spans[a],right->source,right->passages.spans[b]) ?
            COMPARE_TEXT : COMPARE_NONE;
 }
@@ -3580,23 +3627,28 @@ static void write_meaning_row(MdWriter *w, bool *first, const char *category,
 static const char *meaning_category(ComparisonMatch match, bool unknown, const char *only) {
     if (match == COMPARE_CONTENT) return "内容一致";
     if (match == COMPARE_POLARITY) return "肯否の違い";
+    if (match == COMPARE_QUALIFIED_CONTENT) return "述語と役割は一致・一部条件は未確定";
+    if (match == COMPARE_QUALIFIED_POLARITY) return "肯否の違い・一部条件は未確定";
     if (match == COMPARE_TEXT) return "表記一致";
     return unknown ? "比較不能" : only;
 }
 
-static void compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const ComparisonSide *right) {
+static bool compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const ComparisonSide *right,
+                                 bool qualified) {
+    bool partial = false;
     bool used[MD_CHAT_RESULT_LIMIT] = {0};
     bool first = true;
     for (size_t i = 0; i < left->passages.count; ++i) {
         size_t peer = right->passages.count;
         ComparisonMatch best = COMPARE_NONE;
         for (size_t k = 0; k < right->passages.count; ++k) {
-            ComparisonMatch match = compare_passages(left,i,right,k);
+            ComparisonMatch match = compare_passages(left,i,right,k,qualified);
             if (match > best) { peer = k; best = match; }
             if (best == COMPARE_CONTENT) break;
         }
         const char *category = meaning_category(best,!left->meaning[i].key[0] || right->unknown,"左のみ");
         if (best != COMPARE_NONE) used[peer] = true;
+        partial |= best == COMPARE_QUALIFIED_CONTENT || best == COMPARE_QUALIFIED_POLARITY;
         write_meaning_row(w,&first,category,left,i,right,peer);
     }
     for (size_t k = 0; k < right->passages.count; ++k) {
@@ -3604,13 +3656,15 @@ static void compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const 
         size_t peer = left->passages.count;
         ComparisonMatch best = COMPARE_NONE;
         for (size_t i = 0; i < left->passages.count; ++i) {
-            ComparisonMatch match = compare_passages(left,i,right,k);
+            ComparisonMatch match = compare_passages(left,i,right,k,qualified);
             if (match > best) { peer = i; best = match; }
             if (best == COMPARE_CONTENT) break;
         }
         const char *category = meaning_category(best,!right->meaning[k].key[0] || left->unknown,"右のみ");
+        partial |= best == COMPARE_QUALIFIED_CONTENT || best == COMPARE_QUALIFIED_POLARITY;
         write_meaning_row(w,&first,category,left,peer,right,k);
     }
+    return partial;
 }
 
 static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, int op,
@@ -3649,8 +3703,9 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     d->document_id = left_id;
     if (st != MD_OK || !b.text) { d->comparison_slot = 2; return st; }
     ComparisonSide semantics[2] = {0};
-    bool semantic = ctx->dialogue_r22 && comparison_passages(&a,&semantics[0]) &&
-                    comparison_passages(&b,&semantics[1]) && (semantics[0].known || semantics[1].known);
+    bool semantic = ctx->dialogue_r22 && comparison_passages(&a,ctx->dialogue_r34,&semantics[0]) &&
+                    comparison_passages(&b,ctx->dialogue_r34,&semantics[1]) &&
+                    (semantics[0].known || semantics[1].known);
     MdChatResult x = {0}, y = {0};
     if (!semantic && (md_chat_select(MD_CHAT_LINES,a.text,a.length,a.begin,a.end,NULL,0,MD_CHAT_RESULT_LIMIT,&x) != MD_CHAT_FOUND ||
         md_chat_select(MD_CHAT_LINES,b.text,b.length,b.begin,b.end,NULL,0,MD_CHAT_RESULT_LIMIT,&y) != MD_CHAT_FOUND)) {
@@ -3663,9 +3718,10 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     }
     bool english = !ctx->dialogue_r15 && str_is(j,lang,"en");
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
+    bool qualified = false;
     if (semantic) {
         md_write(&w,"{\"種別\":\"表\",\"見出し\":[\"意味内容の比較\",\"左\",\"右\"],\"行\":[");
-        compare_meaning_rows(&w,&semantics[0],&semantics[1]);
+        qualified = compare_meaning_rows(&w,&semantics[0],&semantics[1],ctx->dialogue_r34);
     } else {
         md_write(&w,english ? "{\"種別\":\"表\",\"見出し\":[\"Exact line comparison\",\"Left\",\"Right\"],\"行\":[" :
                              "{\"種別\":\"表\",\"見出し\":[\"行の完全一致\",\"左\",\"右\"],\"行\":[");
@@ -3677,7 +3733,7 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
         *reason = "CHAT_RESOURCE_LIMIT";
     } else {
         d->content_id = ctx->jid;
-        d->language_partial = semantic && (semantics[0].unknown || semantics[1].unknown);
+        d->language_partial = semantic && (qualified || semantics[0].unknown || semantics[1].unknown);
         *reason = d->language_partial ? "CHAT_COMPARED_PARTIAL" : "CHAT_COMPARED";
     }
     return MD_OK;
@@ -4472,40 +4528,41 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r33 = str_is(&j,version,MD_INPUT_VERSION_C50_R33);
-    bool dialogue_r31 = dialogue_r33 || str_is(&j,version,MD_INPUT_VERSION_C50_R31) ||
-                        str_is(&j,version,MD_INPUT_VERSION_C50_R32);
-    bool dialogue_r30 = dialogue_r31 || str_is(&j,version,MD_INPUT_VERSION_C50_R30);
-    bool dialogue_r29 = dialogue_r30 || str_is(&j,version,MD_INPUT_VERSION_C50_R29);
-    bool dialogue_r28 = dialogue_r29 || str_is(&j,version,MD_INPUT_VERSION_C50_R28);
-    bool dialogue_r27 = dialogue_r28 || str_is(&j,version,MD_INPUT_VERSION_C50_R27);
-    bool dialogue_r26 = dialogue_r27 || str_is(&j,version,MD_INPUT_VERSION_C50_R26);
-    bool dialogue_r25 = dialogue_r26 || str_is(&j,version,MD_INPUT_VERSION_C50_R25);
-    bool dialogue_r24 = dialogue_r25 || str_is(&j,version,MD_INPUT_VERSION_C50_R24);
-    bool dialogue_r23 = dialogue_r24 || str_is(&j,version,MD_INPUT_VERSION_C50_R23);
-    bool dialogue_r22 = dialogue_r23 || str_is(&j,version,MD_INPUT_VERSION_C50_R22);
-    bool dialogue_r21 = dialogue_r22 || str_is(&j,version,MD_INPUT_VERSION_C50_R21);
-    bool dialogue_r20 = dialogue_r21 || str_is(&j,version,MD_INPUT_VERSION_C50_R20);
-    bool dialogue_r19 = dialogue_r20 || str_is(&j,version,MD_INPUT_VERSION_C50_R19);
-    bool dialogue_r18 = dialogue_r19 || str_is(&j,version,MD_INPUT_VERSION_C50_R18);
-    bool dialogue_r17 = dialogue_r18 || str_is(&j,version,MD_INPUT_VERSION_C50_R17);
-    bool dialogue_r16 = dialogue_r17 || str_is(&j,version,MD_INPUT_VERSION_C50_R16);
-    bool dialogue_r15 = dialogue_r16 || str_is(&j,version,MD_INPUT_VERSION_C50_R15);
-    bool dialogue_r14 = dialogue_r15 || str_is(&j,version,MD_INPUT_VERSION_C50_R14);
-    bool dialogue_r13 = dialogue_r14 || str_is(&j,version,MD_INPUT_VERSION_C50_R13);
-    bool dialogue_r12 = dialogue_r13 || str_is(&j,version,MD_INPUT_VERSION_C50_R12);
-    bool dialogue_r11 = dialogue_r12 || str_is(&j,version,MD_INPUT_VERSION_C50_R11);
-    bool dialogue_r10 = dialogue_r11 || str_is(&j,version,MD_INPUT_VERSION_C50_R10);
-    bool dialogue_r9 = dialogue_r10 || str_is(&j,version,MD_INPUT_VERSION_C50_R9);
-    bool dialogue_r8 = dialogue_r9 || str_is(&j,version,MD_INPUT_VERSION_C50_R8);
-    bool dialogue_r7 = dialogue_r8 || str_is(&j,version,MD_INPUT_VERSION_C50_R7);
-    bool dialogue_r6 = dialogue_r7 || str_is(&j,version,MD_INPUT_VERSION_C50_R6);
-    bool dialogue_r5 = dialogue_r6 || str_is(&j,version,MD_INPUT_VERSION_C50_R5);
-    bool dialogue_r4 = dialogue_r5 || str_is(&j,version,MD_INPUT_VERSION_C50_R4);
-    bool dialogue_r3 = dialogue_r4 || str_is(&j,version,MD_INPUT_VERSION_C50_R3);
-    bool dialogue = dialogue_r3 || str_is(&j,version,MD_INPUT_VERSION_C50_R2);
-    bool blocks = dialogue || str_is(&j,field(&j,body,"入力版"),MD_INPUT_VERSION_R2) ||
-                  str_is(&j,field(&j,body,"入力版"),MD_INPUT_VERSION_C50);
+    MdInputGrammar grammar = nonempty_string(&j,version) ?
+        md_input_grammar_from_version(j.nodes[version].text) : MD_INPUT_LEGACY;
+    bool dialogue_r34 = grammar >= MD_INPUT_C50_R34;
+    bool dialogue_r33 = grammar >= MD_INPUT_C50_R33;
+    bool dialogue_r31 = grammar >= MD_INPUT_C50_R31;
+    bool dialogue_r30 = grammar >= MD_INPUT_C50_R30;
+    bool dialogue_r29 = grammar >= MD_INPUT_C50_R29;
+    bool dialogue_r28 = grammar >= MD_INPUT_C50_R28;
+    bool dialogue_r27 = grammar >= MD_INPUT_C50_R27;
+    bool dialogue_r26 = grammar >= MD_INPUT_C50_R26;
+    bool dialogue_r25 = grammar >= MD_INPUT_C50_R25;
+    bool dialogue_r24 = grammar >= MD_INPUT_C50_R24;
+    bool dialogue_r23 = grammar >= MD_INPUT_C50_R23;
+    bool dialogue_r22 = grammar >= MD_INPUT_C50_R22;
+    bool dialogue_r21 = grammar >= MD_INPUT_C50_R21;
+    bool dialogue_r20 = grammar >= MD_INPUT_C50_R20;
+    bool dialogue_r19 = grammar >= MD_INPUT_C50_R19;
+    bool dialogue_r18 = grammar >= MD_INPUT_C50_R18;
+    bool dialogue_r17 = grammar >= MD_INPUT_C50_R17;
+    bool dialogue_r16 = grammar >= MD_INPUT_C50_R16;
+    bool dialogue_r15 = grammar >= MD_INPUT_C50_R15;
+    bool dialogue_r14 = grammar >= MD_INPUT_C50_R14;
+    bool dialogue_r13 = grammar >= MD_INPUT_C50_R13;
+    bool dialogue_r12 = grammar >= MD_INPUT_C50_R12;
+    bool dialogue_r11 = grammar >= MD_INPUT_C50_R11;
+    bool dialogue_r10 = grammar >= MD_INPUT_C50_R10;
+    bool dialogue_r9 = grammar >= MD_INPUT_C50_R9;
+    bool dialogue_r8 = grammar >= MD_INPUT_C50_R8;
+    bool dialogue_r7 = grammar >= MD_INPUT_C50_R7;
+    bool dialogue_r6 = grammar >= MD_INPUT_C50_R6;
+    bool dialogue_r5 = grammar >= MD_INPUT_C50_R5;
+    bool dialogue_r4 = grammar >= MD_INPUT_C50_R4;
+    bool dialogue_r3 = grammar >= MD_INPUT_C50_R3;
+    bool dialogue = grammar >= MD_INPUT_C50_R2;
+    bool blocks = grammar >= MD_INPUT_C40_R2;
     if (source_len != input->source_len || memcmp(j.nodes[raw].text,input->source,source_len))
         return MD_ERROR;
     if (!md_json_parse(&j,input->request,strlen(input->request))) return MD_REJECTED;
@@ -4607,7 +4664,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27, .dialogue_r28 = dialogue_r28, .dialogue_r29 = dialogue_r29, .dialogue_r30 = dialogue_r30, .dialogue_r31 = dialogue_r31, .dialogue_r33 = dialogue_r33,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27, .dialogue_r28 = dialogue_r28, .dialogue_r29 = dialogue_r29, .dialogue_r30 = dialogue_r30, .dialogue_r31 = dialogue_r31, .dialogue_r33 = dialogue_r33, .dialogue_r34 = dialogue_r34,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
@@ -4637,16 +4694,26 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     details.blocks = context->blocks;
     details.quantity_relation = -1;
     int pending_quantity = field(j,op,"数量目標");
+    size_t property_begin = 0, property_end = 0, scope_begin = 0, scope_end = 0;
     if (pending_quantity >= 0) {
         int goal = field(j,pending_quantity,"種別");
         int position = field(j,pending_quantity,"原文位置");
+        int property = field(j,pending_quantity,"性質位置"), scope_position = field(j,pending_quantity,"範囲位置");
+        bool scoped = property >= 0 || scope_position >= 0;
         size_t goal_begin, goal_end;
         if (!context->dialogue_r31 || !str_is(j,op_name,"未解決") ||
             !str_is(j,purpose,"意味の確定") || !str_is(j,target,"未確定") ||
-            !object_size(j,op,2) || !object_size(j,pending_quantity,2) ||
+            !object_size(j,op,2) || !object_size(j,pending_quantity,scoped ? 4u : 2u) ||
             (!str_is(j,goal,"残数") && !str_is(j,goal,"合計")) ||
             !span_value(j,position,context->source,context->source_len,&goal_begin,&goal_end) ||
             goal_begin < begin || goal_end > end)
+            return MD_REJECTED;
+        if (scoped && (!context->dialogue_r34 || !str_is(j,goal,"合計") ||
+            !span_value(j,property,context->source,context->source_len,&property_begin,&property_end) ||
+            !span_value(j,scope_position,context->source,context->source_len,&scope_begin,&scope_end) ||
+            property_begin < goal_begin || property_end > goal_end ||
+            scope_begin < goal_begin || scope_end > goal_end ||
+            (property_begin < scope_end && scope_begin < property_end)))
             return MD_REJECTED;
         details.quantity_goal = j->nodes[goal].text;
         details.quantity_goal_range = position;
@@ -5007,6 +5074,18 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     } else if (operation == OP_UNKNOWN) {
         reason = details.quantity_goal ? "QUANTITY_PREMISE_REQUIRED" :
                  str_is(j,op_name,"未解決") ? "MEANING_NOT_BOUND" : "OPERATION_NOT_AVAILABLE";
+        if (property_end) {
+            MdStatus result = evaluate_counted_topic(context,scope_begin,scope_end,property_begin,property_end,
+                                                     concept,relation_key,&grounded,&reason);
+            if (result != MD_OK) return result;
+            if (!strcmp(reason,"KNOWLEDGE_READ_FAILED")) status = "失敗";
+            if (!strcmp(reason,"KNOWLEDGE_RESOURCE_LIMIT")) status = "局所停止";
+            if (grounded.adopted) {
+                status = "回答確定";
+                change->kind = MD_SAVE_JUDGMENT;
+                memcpy(change->id,jid,strlen(jid)+1);
+            }
+        }
     } else if (!fold_calculation(operation,args,arity,&value)) {
         status = "局所停止";
         reason = "EXACT_INTEGER_RANGE_EXCEEDED";

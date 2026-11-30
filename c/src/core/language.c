@@ -327,6 +327,19 @@ static Slice trim(Slice s) {
     return s;
 }
 
+unsigned md_language_known_noun_types(const char *text, size_t bytes) {
+    if (!text || !bytes) return 0;
+    Slice label = trim(slice(text,bytes));
+    unsigned types = 0;
+    for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
+        const Noun *noun = &nouns[i];
+        if (!exact(label,noun->ja) && !folded(label,noun->en) && !folded(label,noun->plural)) continue;
+        if (types && types != noun->types) return 0;
+        types = noun->types;
+    }
+    return types;
+}
+
 const char *md_language_time_label(const char *text, size_t bytes, bool english) {
     if (!text || !bytes) return NULL;
     Slice label = trim(slice(text,bytes));
@@ -4859,7 +4872,10 @@ static void meaning_number(MdWriter *writer, unsigned value) {
     else md_write(writer,text);
 }
 
-static bool meaning_nominal(MdWriter *writer, const Nominal *nominal, bool english) {
+enum { MEANING_NUMBER_UNSTATED = NUMBER_PLURAL + 1 };
+
+static bool meaning_nominal(MdWriter *writer, const Nominal *nominal, bool english,
+                            MdLanguageMeaning *comparison) {
     Determiner determiner = nominal->expressed_determiner;
     if (nominal->opaque || nominal->pronoun || nominal->possessor || nominal->anaphoric_surface ||
         nominal->ambiguous_reference || determiner == DET_THIS || determiner == DET_THAT) return false;
@@ -4875,21 +4891,34 @@ static bool meaning_nominal(MdWriter *writer, const Nominal *nominal, bool engli
     unsigned concept = nominal->noun ? nominal->noun->synset :
                        nominal->sense_established && nominal->sense ? nominal->sense->synset : 0u;
     if (!concept && !nominal->noun) return false;
-    NounNumber number = NUMBER_UNSPECIFIED;
+    unsigned number = NUMBER_UNSPECIFIED;
     if (nominal->plural) number = NUMBER_PLURAL;
-    else if (determiner == DET_ONE || determiner == DET_INDEFINITE) number = NUMBER_SINGULAR;
-    else if (!nominal->noun || nominal->noun->plural) {
-        if (!english) return false;
-        const char *base = NULL;
-        if (nominal->surface.bytes &&
-            md_senses_english_bases(nominal->surface.text,nominal->surface.bytes,&base) == 1u &&
-            folded(nominal->surface,base)) return false;
+    else if (determiner == DET_ONE || (determiner == DET_INDEFINITE && (english || !comparison)))
         number = NUMBER_SINGULAR;
+    else if (!nominal->noun || nominal->noun->plural) {
+        if (english) {
+            const char *base = NULL;
+            if (nominal->surface.bytes &&
+                md_senses_english_bases(nominal->surface.text,nominal->surface.bytes,&base) == 1u &&
+                folded(nominal->surface,base)) return false;
+            number = NUMBER_SINGULAR;
+        } else {
+            if (!comparison) return false;
+            number = MEANING_NUMBER_UNSTATED;
+        }
     }
     md_write(writer,concept ? "[\"concept\"" : "[\"noun\"");
     meaning_number(writer,concept ? concept : (unsigned)(nominal->noun-nouns));
-    meaning_number(writer,determiner);
-    meaning_number(writer,number);
+    if (comparison) {
+        if (comparison->qualification_count == MD_LANGUAGE_MEANING_NOMINALS) return false;
+        comparison->qualifications[comparison->qualification_count++] = (MdLanguageNominalQualification){
+            .determiner=(unsigned char)determiner,.number=(unsigned char)number,
+            .determiner_unstated=!english && determiner == DET_NONE
+        };
+    } else {
+        meaning_number(writer,determiner);
+        meaning_number(writer,number);
+    }
     for (size_t i = 0; i < nominal->adjective_count; ++i) {
         const Modifier *modifier = nominal->adjectives[i];
         /* An attributive sense needs the same evidence as its predicative
@@ -4914,23 +4943,23 @@ static bool meaning_nominal(MdWriter *writer, const Nominal *nominal, bool engli
     return writer->ok;
 }
 
-static bool meaning_entity(MdWriter *writer, const Entity *entity, bool english) {
+static bool meaning_entity(MdWriter *writer, const Entity *entity, bool english, MdLanguageMeaning *comparison) {
     if (!present(entity)) {
         md_write(writer,",null");
         return writer->ok;
     }
     md_write(writer,",[");
-    if (!meaning_nominal(writer,&entity->head,english)) return false;
+    if (!meaning_nominal(writer,&entity->head,english,comparison)) return false;
     meaning_number(writer,entity->relation);
     if (entity->relation != NOMINAL_SIMPLE) {
         md_write(writer,",");
-        if (!meaning_nominal(writer,&entity->related,english)) return false;
+        if (!meaning_nominal(writer,&entity->related,english,comparison)) return false;
     }
     md_write(writer,"]");
     return writer->ok;
 }
 
-bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
+static bool language_meaning(const char *source, size_t bytes, bool comparison, MdLanguageMeaning *out) {
     if (!out) return false;
     *out = (MdLanguageMeaning){0};
     Slice input;
@@ -4946,7 +4975,7 @@ bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *ou
         .noun_morphology=true,.grounded_references=true,.temporal_evidence=true,.reader_commas=true,
         .sense_alignment=true,.conditional_inflection=true,.argument_subtypes=true,
         .transport_entry=true,.composite_predicates=true,.nominal_relations=true,
-        .predicative_aspect=true
+        .predicative_aspect=true,.strict_role_proof=comparison
     };
     Sentence sentence;
     bool english;
@@ -4996,11 +5025,38 @@ bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *ou
     }
     const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
     for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i)
-        if (!meaning_entity(&writer,roles[i],english)) return false;
+        if (!meaning_entity(&writer,roles[i],english,comparison ? &result : NULL)) return false;
     md_write(&writer,"]");
     if (!writer.ok) return false;
     *out = result;
     return true;
+}
+
+bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
+    return language_meaning(source,bytes,false,out);
+}
+
+bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
+    return language_meaning(source,bytes,true,out);
+}
+
+MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right) {
+    if (!left || !right || !left->key[0] || !right->key[0] || strcmp(left->key,right->key) ||
+        left->qualification_count != right->qualification_count ||
+        left->qualification_count > MD_LANGUAGE_MEANING_NOMINALS) return MD_LANGUAGE_MEANING_DIFFERENT;
+    bool qualified = false;
+    for (size_t i = 0; i < left->qualification_count; ++i) {
+        MdLanguageNominalQualification a = left->qualifications[i], b = right->qualifications[i];
+        bool number_open = a.number == MEANING_NUMBER_UNSTATED || b.number == MEANING_NUMBER_UNSTATED;
+        bool determiner_open = a.determiner_unstated || b.determiner_unstated;
+        if ((a.number != b.number && !number_open) || (a.determiner != b.determiner && !determiner_open))
+            return MD_LANGUAGE_MEANING_DIFFERENT;
+        /* Matching bare non-count terms leaves the same reference form.
+           A counted term or a supplied determination requires comparison. */
+        qualified |= number_open || (determiner_open &&
+                     (a.determiner != b.determiner || a.number != NUMBER_UNSPECIFIED || b.number != NUMBER_UNSPECIFIED));
+    }
+    return qualified ? MD_LANGUAGE_MEANING_QUALIFIED : MD_LANGUAGE_MEANING_EQUAL;
 }
 
 static const MdLanguageOptions observation_grammar = {

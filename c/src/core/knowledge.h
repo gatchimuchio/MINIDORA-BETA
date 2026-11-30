@@ -35,6 +35,14 @@ bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length
                         const char *purpose, bool strict_mechanism,
                         char concept[64], char relation[64]);
 
+/* Resolve an exact scope and counted property to a unique indexed relation.
+   An empty unit means scalar cardinality. A nonempty unit must agree with
+   the adopted quantity's unit. The core still decides evidence applicability. */
+bool md_knowledge_quantity_topic(MdKnowledge *knowledge, const char *topic, size_t topic_length,
+                                 const char *property, size_t property_length,
+                                 char concept[64], char relation[64], char unit[64]);
+bool md_knowledge_quantity_value(const char *value, const char *unit);
+
 /* A null generation selects the loaded generation. A null domain selects
    "general". A record with explicit dates needs an as_of date (YYYY-MM-DD).
    One or more applicable records yields OK; consult each candidate's status. */

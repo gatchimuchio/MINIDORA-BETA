@@ -7,7 +7,7 @@ typedef struct {
     const char *concept, *relation, *generation, *reason;
     char sources[4096];
     char value[1536];
-    bool adopted;
+    bool adopted, conditions_unresolved;
 } MdGrounding;
 
 MdStatus md_ground_knowledge(MdKnowledge *pack, const MdJson *request, int operation,

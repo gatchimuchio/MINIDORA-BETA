@@ -109,14 +109,38 @@ typedef struct {
 bool md_language_interact(const char *source, size_t bytes, const MdLanguageOptions *options,
                           MdLanguageInteraction *out);
 
+#define MD_LANGUAGE_MEANING_NOMINALS 8
+
+typedef struct {
+    unsigned char determiner, number;
+    bool determiner_unstated;
+} MdLanguageNominalQualification;
+
 typedef struct {
     char key[1024];
     bool negative;
+    size_t qualification_count;
+    MdLanguageNominalQualification qualifications[MD_LANGUAGE_MEANING_NOMINALS];
 } MdLanguageMeaning;
+
+typedef enum {
+    MD_LANGUAGE_MEANING_DIFFERENT,
+    MD_LANGUAGE_MEANING_QUALIFIED,
+    MD_LANGUAGE_MEANING_EQUAL
+} MdLanguageMeaningMatch;
 
 /* The key represents the content of one resolved statement. It does not
    identify a real-world individual or assert the statement's truth. */
 bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
+
+/* Comparison keeps unavailable nominal specifications separate from the
+   proven proposition. Matching reports coverage without comparing polarity. */
+bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
+MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right);
+
+/* Type mask for a whole built-in noun label. Unrecognized or conflicting
+   entries return zero. A returned mask can still contain several role types. */
+unsigned md_language_known_noun_types(const char *text, size_t bytes);
 
 typedef enum {
     MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN
