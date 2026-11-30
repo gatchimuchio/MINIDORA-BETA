@@ -254,7 +254,7 @@ typedef struct {
     const char *condition_owner;
     bool track_condition_dependencies;
     size_t comparison_slot;
-    char question[MD_ID_LIMIT+1], recheck_target[MD_ID_LIMIT+1];
+    char question[MD_ID_LIMIT+1], recheck_target[MD_ID_LIMIT+1], explanation_target[MD_ID_LIMIT+1];
 } DecisionDetails;
 
 static const char *effective_condition(const DecisionDetails *details, const MdJson *j,
@@ -564,7 +564,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -1020,25 +1020,30 @@ static bool preserve_chat_dependency(const RequestContext *ctx, const char *id, 
     return true;
 }
 
-static void write_arithmetic_proof(MdWriter *w, const MdRecorded *record,
-                                   const MdJson *decision, int result) {
+static void write_arithmetic_operation(MdWriter *w, const MdJson *request, int op,
+                                       const MdJson *decision, int result) {
     int64_t number;
-    if (!record->request_wire || !md_integer_term(decision,result,&number)) return;
-    MdJson j;
-    if (!md_json_parse(&j,record->request_wire,strlen(record->request_wire))) return;
-    int op = field(&j,field(&j,0,"本体"),"操作"), name = field(&j,op,"演算");
-    if (!str_is(&j,name,"加算") && !str_is(&j,name,"減算") && !str_is(&j,name,"乗算")) return;
-    int operands = field(&j,op,"被演算子");
-    if (!kind(&j,operands,MD_JSON_ARRAY) || children(&j,operands) != 2) return;
-    for (int a = j.nodes[operands].child; a >= 0; a = j.nodes[a].next)
-        if (!md_integer_term(&j,a,&number)) return;
+    if (!md_integer_term(decision,result,&number)) return;
+    int name = field(request,op,"演算");
+    if (!str_is(request,name,"加算") && !str_is(request,name,"減算") && !str_is(request,name,"乗算")) return;
+    int operands = field(request,op,"被演算子");
+    if (!kind(request,operands,MD_JSON_ARRAY) || children(request,operands) != 2) return;
+    for (int a = request->nodes[operands].child; a >= 0; a = request->nodes[a].next)
+        if (!md_integer_term(request,a,&number)) return;
     md_write(w,",{\"種別\":\"式\",\"演算\":");
-    md_write_json(w,&j,name);
+    md_write_json(w,request,name);
     md_write(w,",\"被演算子\":");
-    md_write_json(w,&j,operands);
+    md_write_json(w,request,operands);
     md_write(w,",\"結果\":");
     md_write_json(w,decision,result);
     md_write(w,"}");
+}
+
+static void write_arithmetic_proof(MdWriter *w, const MdRecorded *record,
+                                   const MdJson *decision, int result) {
+    MdJson request;
+    if (record->request_wire && md_json_parse(&request,record->request_wire,strlen(record->request_wire)))
+        write_arithmetic_operation(w,&request,field(&request,field(&request,0,"本体"),"操作"),decision,result);
 }
 
 static const char *history_document(const RequestContext *ctx, const MdRecorded *prior) {
@@ -1078,36 +1083,175 @@ static void write_history_knowledge(MdWriter *w, const MdJson *j, int query) {
 }
 
 
-static void finish_chat_history(const MdRecorded *prior, const MdWriter *writer, bool partial,
+static void finish_chat_history(const char *prior, const MdWriter *writer, bool partial,
                                 DecisionDetails *details, const char **reason) {
     if (!writer->ok || writer->len > MD_WIRE_CAP-1200) {
         details->quote[0] = '\0';
         *reason = "CHAT_RESOURCE_LIMIT";
     } else {
-        use_judgment(details,prior->id);
-        details->content_id = prior->id;
+        use_judgment(details,prior);
+        details->content_id = prior;
         details->language_partial = partial;
         *reason = "CHAT_REDISPLAYED";
     }
 }
 
-static MdStatus chat_history(const RequestContext *ctx, const char *id, const char *expected,
-                              bool explain, bool json, DecisionDetails *details, const char **reason) {
+/* A request for further detail refers to a result in the immediately
+   preceding turn or a specifically named judgment in this conversation. */
+static const MdRecorded *explanation_record(const RequestContext *ctx, const char *id) {
+    if (!id) {
+        size_t visible = chat_judgment_horizon(ctx,NULL);
+        if (!visible) return NULL;
+        const MdRecorded *prior = &ctx->records[visible-1];
+        return prior->active && !prior->topic_break && !prior->cancelled &&
+               prior->kind == MD_SAVE_JUDGMENT ? prior : NULL;
+    }
+    const MdRecorded *prior = latest_judgment(ctx,id);
+    if (prior) return !prior->cancelled ? prior : NULL;
+    size_t size = parent_length(id);
+    if (!id[size]) return NULL;
+    char parent[MD_ID_LIMIT+1];
+    memcpy(parent,id,size);
+    parent[size] = '\0';
+    prior = latest_judgment(ctx,parent);
+    return prior && !prior->cancelled ? prior : NULL;
+}
+
+static bool explainable_leaf(const MdJson *j, int leaf) {
+    int body = field(j,leaf,"本体"), state = field(j,body,"状態"), adoption = field(j,body,"採否");
+    if (str_is(j,state,"回答確定")) return str_is(j,adoption,"採用");
+    int blocks = field(j,body,"成果ブロック");
+    return str_is(j,state,"部分確定") && str_is(j,adoption,"条件付き") &&
+           kind(j,blocks,MD_JSON_ARRAY) && children(j,blocks);
+}
+
+static int explanation_leaf(const MdJson *j, const char *id, DecisionDetails *details) {
+    bool explicit_child = id && !str_is(j,field(j,0,"識別"),id);
+    int parts = md_judgment_parts(j,0);
+    if (parts < 0) return !explicit_child && explainable_leaf(j,0) ? 0 : -1;
+    int leaf = -1;
+    for (int p = j->nodes[parts].child; p >= 0; p = j->nodes[p].next) {
+        int candidate = field(j,p,"判断");
+        const char *candidate_id = identifier_node(j,field(j,candidate,"識別"));
+        if (!candidate_id || !explainable_leaf(j,candidate)) continue;
+        if (explicit_child) {
+            if (!strcmp(candidate_id,id)) return candidate;
+            continue;
+        }
+        if (details->choice_count == CONTEXT_CHOICES) break;
+        memcpy(details->choices[details->choice_count++],candidate_id,strlen(candidate_id)+1u);
+        leaf = candidate;
+    }
+    if (details->choice_count > 1) { details->context_ambiguous = true; return -1; }
+    details->choice_count = 0;
+    return leaf;
+}
+
+static int explanation_operation(const MdJson *request, const char *id) {
+    int op = field(request,field(request,0,"本体"),"操作");
+    const char *part = strchr(id,'.');
+    if (!part) return op;
+    int parts = field(request,op,"部分");
+    if (!kind(request,parts,MD_JSON_ARRAY)) return -1;
+    for (int i = request->nodes[parts].child; i >= 0; i = request->nodes[i].next)
+        if (str_is(request,field(request,i,"部分ID"),part+1)) return field(request,i,"操作");
+    return -1;
+}
+
+static MdStatus write_scoped_explanation_basis(MdWriter *w, const RequestContext *ctx, const MdRecorded *record,
+                                               const MdJson *request, const MdJson *saved, int body, const char *id) {
+    const bool local = local_chat_result(ctx,id) != NULL;
+    const char *origin = identifier_node(saved,field(saved,body,"原文参照"));
+    int result = field(saved,body,"成果");
+    if (str_is(saved,field(saved,result,"種別"),"数量")) result = field(saved,result,"値");
+    const char *source = local ? ctx->source : NULL;
+    size_t n = local ? ctx->source_len : 0u;
+    MdJson archive;
+    if (!local) {
+        if (record->request_wire) {
+            if (!md_json_parse(&archive,record->request_wire,strlen(record->request_wire)) ||
+                !scope_matches(&archive,field(&archive,0,"範囲"),ctx->scope)) return MD_ERROR;
+            write_arithmetic_operation(w,&archive,explanation_operation(&archive,id),saved,result);
+        }
+        if (record->origin_wire) {
+            if (!origin || !md_json_parse(&archive,record->origin_wire,strlen(record->origin_wire)) ||
+                !header(&archive,"原文",origin,ctx->scope)) return MD_ERROR;
+            int raw = field(&archive,field(&archive,0,"本体"),"原文");
+            if (!kind(&archive,raw,MD_JSON_STRING)) return MD_ERROR;
+            source = archive.nodes[raw].text;
+            n = archive.nodes[raw].text_len;
+        }
+    } else {
+        if (!origin || strcmp(origin,ctx->oid)) return MD_ERROR;
+        write_arithmetic_operation(w,request,explanation_operation(request,id),saved,result);
+    }
+    int explanation = field(saved,body,"説明根拠");
+    int value = field(saved,explanation,"成果"), grounding = field(saved,explanation,"知識照会");
+    if (kind(saved,value,MD_JSON_OBJECT) && kind(saved,grounding,MD_JSON_OBJECT)) {
+        md_write(w,",{\"種別\":\"値\",\"値\":");
+        md_write_json(w,saved,value);
+        write_history_knowledge(w,saved,grounding);
+        md_write(w,"}");
+    }
+    if (source) {
+        size_t begin, end;
+        int range = field(saved,body,"原文位置");
+        if (!span_value(saved,range,source,n,&begin,&end)) return MD_ERROR;
+        if (end > begin && end-begin <= 768u) {
+            md_write(w,",");
+            quote_block(w,source,begin,end,origin,NULL,true,NULL);
+        } else if (end > begin) {
+            md_write(w,",{\"種別\":\"出典\",\"名称\":");
+            md_quote_n(w,origin,strlen(origin));
+            md_write(w,",\"原文位置\":");
+            md_write_json(w,saved,range);
+            md_write(w,"}");
+        }
+    }
+    return MD_OK;
+}
+
+static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
+                              bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
     id = chat_recheck_target(ctx,id,details);
-    bool known = preserve_chat_dependency(ctx,id,details);
-    const MdRecorded *prior = id || !expected ? latest_judgment(ctx,id) : latest_typed_result(ctx,expected);
-    if (!prior) { *reason = known ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING"; return MD_OK; }
+    bool known = !detail && preserve_chat_dependency(ctx,id,details);
+    const MdRecorded *prior = detail ? explanation_record(ctx,id) :
+                              id || !expected ? latest_judgment(ctx,id) : latest_typed_result(ctx,expected);
+    if (!prior) {
+        if (detail) known = preserve_chat_dependency(ctx,id,details);
+        *reason = known ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING";
+        return MD_OK;
+    }
     MdJson saved;
     const char *wire = md_record_wire(prior);
     if (!md_json_parse(&saved,wire,strlen(wire)) || !header(&saved,"判断",prior->id,ctx->scope))
         return MD_ERROR;
-    int body = field(&saved,0,"本体");
+    int leaf = detail ? explanation_leaf(&saved,id,details) : 0;
+    if (leaf < 0) {
+        if (id) (void)preserve_chat_dependency(ctx,id,details);
+        *reason = details->context_ambiguous ? "CONTEXT_REFERENCE_AMBIGUOUS" : "CHAT_TARGET_PARTIAL";
+        return MD_OK;
+    }
+    const char *selected = prior->id;
+    if (detail) {
+        const char *leaf_id = identifier_node(&saved,field(&saved,leaf,"識別"));
+        if (!leaf_id) return MD_ERROR;
+        memcpy(details->explanation_target,leaf_id,strlen(leaf_id)+1u);
+        selected = details->explanation_target;
+    }
+    int body = field(&saved,leaf,"本体");
     int state = field(&saved,body,"状態"), prior_reason = field(&saved,body,"理由");
+    if (detail && str_is(&saved,prior_reason,"CHAT_EXPLANATION_READY")) {
+        use_judgment(details,selected);
+        *reason = "CHAT_EXPLANATION_FOCUS_REQUIRED";
+        return MD_OK;
+    }
     int blocks = field(&saved,body,"成果ブロック"), result = field(&saved,body,"成果");
     bool partial_language = ctx->dialogue_r8 && str_is(&saved,state,"部分確定") &&
         kind(&saved,blocks,MD_JSON_ARRAY) && children(&saved,blocks) &&
         (str_is(&saved,prior_reason,"CHAT_LANGUAGE_PARTIAL") ||
          str_is(&saved,prior_reason,"CHAT_REDISPLAYED") ||
+         (detail && explainable_leaf(&saved,leaf)) ||
          (ctx->dialogue_r11 && str_is(&saved,prior_reason,"CHAT_DRAFT_MESSAGE_REQUIRED")));
     if ((!str_is(&saved,state,"回答確定") && !partial_language) ||
         (json && (partial_language || !str_is(&saved,field(&saved,body,"採否"),"採用") ||
@@ -1123,7 +1267,7 @@ static MdStatus chat_history(const RequestContext *ctx, const char *id, const ch
             object_size(&saved,value,2) && kind(&saved,field(&saved,value,"項目"),MD_JSON_ARRAY) &&
             kind(&saved,field(&saved,value,"未表示あり"),MD_JSON_FALSE)) {
             md_write_json(&w,&saved,block);
-            finish_chat_history(prior,&w,false,details,reason);
+            finish_chat_history(prior->id,&w,false,details,reason);
             return MD_OK;
         }
     }
@@ -1174,15 +1318,19 @@ static MdStatus chat_history(const RequestContext *ctx, const char *id, const ch
         }
     }
     if (explain) {
-        write_arithmetic_proof(&w,prior,&saved,result);
+        if (detail) {
+            MdStatus status = write_scoped_explanation_basis(&w,ctx,prior,request,&saved,body,selected);
+            if (status != MD_OK) return status;
+        } else write_arithmetic_proof(&w,prior,&saved,result);
         md_write(&w,",{\"種別\":\"出典\",\"名称\":");
-        md_quote_n(&w,prior->id,strlen(prior->id));
+        md_quote_n(&w,selected,strlen(selected));
         md_write(&w,"}");
-        int deps = field(&saved,0,"依存");
+        int deps = field(&saved,leaf,"依存");
         if (kind(&saved,deps,MD_JSON_ARRAY)) {
             for (int i = saved.nodes[deps].child; i >= 0; i = saved.nodes[i].next) {
                 int role = field(&saved,i,"役割"), item = field(&saved,i,"対象ID");
-                if (!nonempty_string(&saved,item) || str_is(&saved,role,"原文")) continue;
+                if (!nonempty_string(&saved,item) || str_is(&saved,role,"原文") ||
+                    (detail && str_is(&saved,role,"要求"))) continue;
                 md_write(&w,",{\"種別\":\"出典\",\"名称\":");
                 md_write_json(&w,&saved,item);
                 md_write(&w,"}");
@@ -1200,7 +1348,8 @@ static MdStatus chat_history(const RequestContext *ctx, const char *id, const ch
         }
         md_write(&w,"}");
     } else md_write(&w,"]}");
-    finish_chat_history(prior,&w,partial_language,details,reason);
+    finish_chat_history(selected,&w,partial_language,details,reason);
+    if (detail && details->quote[0]) *reason = "CHAT_EXPLANATION_READY";
     return MD_OK;
 }
 
@@ -2202,7 +2351,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R16) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R17) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R18) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R19)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R19) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R20)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -2668,11 +2818,14 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     int type = field(j,target,"種別");
     bool redisplay = str_is(j,action,"再表示");
     bool explain = str_is(j,action,"説明") || str_is(j,action,"理由");
+    bool detail = ctx->dialogue_r20 && str_is(j,action,"説明") && str_is(j,field(j,display,"文体"),"詳細");
     bool history_json = ctx->dialogue_r13 && str_is(j,action,"形式変換") &&
                         str_is(j,field(j,display,"形式"),"JSON");
     bool bound_judgment = ctx->bound_id && !ctx->bound_document;
+    bool missing_detail = detail && str_is(j,type,"成果未確定");
+    if (missing_detail && !bound_judgment) { *reason = "CHAT_TARGET_MISSING"; return MD_OK; }
     if ((redisplay || explain || history_json) && (str_is(j,type,"判断") ||
-        (bound_judgment && str_is(j,type,"未確定")))) {
+        (bound_judgment && (str_is(j,type,"未確定") || missing_detail)))) {
         int id = field(j,target,"識別"), expected = field(j,target,"成果操作");
         if (!object_size(j,target,1u+(id >= 0 ? 1u : 0u)+(expected >= 0 ? 1u : 0u)) ||
             (expected >= 0 && (!ctx->dialogue_r14 || id >= 0 || !nonempty_string(j,expected))) ||
@@ -2684,8 +2837,8 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         }
         if (ctx->dialogue_r16 && redisplay && !bound_judgment && str_is(j,expected,"数量合計"))
             return redisplay_quantity(ctx,details,reason);
-        return chat_history(ctx,id >= 0 ? j->nodes[id].text : bound_judgment ? ctx->bound_id : NULL,
-                            expected >= 0 ? j->nodes[expected].text : NULL,explain,history_json,details,reason);
+        return chat_history(ctx,j,id >= 0 ? j->nodes[id].text : bound_judgment ? ctx->bound_id : NULL,
+                            expected >= 0 ? j->nodes[expected].text : NULL,explain,history_json,detail,details,reason);
     }
     if (str_is(j,action,"要約") || str_is(j,action,"項目抽出") ||
         str_is(j,action,"整理") || str_is(j,action,"形式変換")) {
@@ -3746,7 +3899,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r19 = str_is(&j,version,MD_INPUT_VERSION_C50_R19);
+    bool dialogue_r20 = str_is(&j,version,MD_INPUT_VERSION_C50_R20);
+    bool dialogue_r19 = dialogue_r20 || str_is(&j,version,MD_INPUT_VERSION_C50_R19);
     bool dialogue_r18 = dialogue_r19 || str_is(&j,version,MD_INPUT_VERSION_C50_R18);
     bool dialogue_r17 = dialogue_r18 || str_is(&j,version,MD_INPUT_VERSION_C50_R17);
     bool dialogue_r16 = dialogue_r17 || str_is(&j,version,MD_INPUT_VERSION_C50_R16);
@@ -3867,7 +4021,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
@@ -4098,8 +4252,10 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         int verb = field(j,op,"機能"), ref = field(j,op,"参照");
         bool topic_action = str_is(j,verb,"定義") || str_is(j,verb,"説明") ||
                             str_is(j,verb,"理由") || str_is(j,verb,"仕組み");
+        bool explanation_followup = context->dialogue_r20 && str_is(j,verb,"説明") &&
+                                    str_is(j,field(j,field(j,op,"表示"),"文体"),"詳細");
         TopicAnchor anchor = {0};
-        if (context->dialogue_r3 && topic_action && !context->bound_id && !context->changed_judgments &&
+        if (!explanation_followup && context->dialogue_r3 && topic_action && !context->bound_id && !context->changed_judgments &&
             str_is(j,field(j,ref,"種別"),"判断") && field(j,ref,"識別") < 0) {
             MdStatus looked_up = context_topic(context,&anchor);
             if (looked_up != MD_OK) return looked_up;
@@ -4123,6 +4279,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                                evaluate_comparison(context,j,op,&details,&reason) :
                                evaluate_chat(context,j,op,&details,&reason);
         if (outcome != MD_OK) return outcome;
+        if (explanation_followup) change->track_judgment = true;
         if (observation || greeting || checkin || listen || activity) {
             status = "応答";
             if (observation) {

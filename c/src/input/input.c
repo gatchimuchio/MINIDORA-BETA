@@ -207,11 +207,15 @@ static bool result_part_id(SurfaceDependencies *deps, size_t turn, size_t part) 
     return n > 0 && (size_t)n < sizeof(deps->previous);
 }
 
+static bool detailed_explanation(const MdSurface *clause) {
+    return clause->operation && clause->style && !strcmp(clause->operation,"説明") && !strcmp(clause->style,"詳細");
+}
+
 static bool chat_consumes_result(const MdSurface *clause) {
     const char *op = clause->operation;
     return clause->kind == MD_SURFACE_CHAT && op &&
            (!strcmp(op,"翻訳") || !strcmp(op,"推敲") || !strcmp(op,"書換え") ||
-            !strcmp(op,"再表示") || !strcmp(op,"形式変換"));
+            !strcmp(op,"再表示") || !strcmp(op,"形式変換") || detailed_explanation(clause));
 }
 
 static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
@@ -229,9 +233,14 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
             return result_part_id(deps,turn,i-1);
         }
     }
+    bool details = detailed_explanation(clause);
+    if (chat_results && details && part > 1 && !clause->after_previous && !clause->referenced_operation) {
+        deps->missing_result = true;
+        return true;
+    }
     if (chat_results && part && chat_consumes_result(clause) &&
-        clause->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT && clause->object.end &&
-        (clause->after_previous || clause->referenced_operation)) {
+        clause->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT && (clause->object.end || details) &&
+        (clause->after_previous || clause->referenced_operation || details)) {
         int selected = (int)part-1;
         if (clause->referenced_operation) {
             selected = -1;
@@ -698,7 +707,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                         !strcmp(version,MD_INPUT_VERSION_C50_R16) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R17) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R18) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R19);
+                        !strcmp(version,MD_INPUT_VERSION_C50_R19) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R20);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,&deps[i])) return MD_REJECTED;
     input->source = source;
@@ -780,7 +790,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R19 ? MD_INPUT_VERSION_C50_R19 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R20 ? MD_INPUT_VERSION_C50_R20 :
+                                           grammar == MD_INPUT_C50_R19 ? MD_INPUT_VERSION_C50_R19 :
                                            grammar == MD_INPUT_C50_R18 ? MD_INPUT_VERSION_C50_R18 :
                                            grammar == MD_INPUT_C50_R17 ? MD_INPUT_VERSION_C50_R17 :
                                            grammar == MD_INPUT_C50_R16 ? MD_INPUT_VERSION_C50_R16 :
@@ -805,7 +816,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar == MD_INPUT_C50_R19 ? md_surface_parse_dialogue_r19(source,n,&document) :
+                (grammar == MD_INPUT_C50_R20 ? md_surface_parse_dialogue_r20(source,n,&document) :
+                 grammar == MD_INPUT_C50_R19 ? md_surface_parse_dialogue_r19(source,n,&document) :
                  grammar == MD_INPUT_C50_R18 ? md_surface_parse_dialogue_r18(source,n,&document) :
                  grammar == MD_INPUT_C50_R17 ? md_surface_parse_dialogue_r17(source,n,&document) :
                  grammar == MD_INPUT_C50_R16 ? md_surface_parse_dialogue_r16(source,n,&document) :
@@ -834,6 +846,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R19,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R20,input);
 }
 

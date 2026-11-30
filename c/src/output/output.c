@@ -760,6 +760,9 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"CHAT_TARGET_MISSING"))
         return md_copy(english ? "Which document, text, or preceding result should I use?" :
                                  "どの資料、文章、または前の結果を使いますか？");
+    if (!strcmp(reason,"CHAT_EXPLANATION_FOCUS_REQUIRED"))
+        return md_copy(english ? "Which part of that explanation would you like me to expand?" :
+                                 "どの部分をもう少し詳しく説明しましょうか？");
     if (!strcmp(reason,"CHAT_TARGET_PARTIAL"))
         return md_copy(english ? "The referenced result is only partially resolved." :
                                  "参照した結果には未確定の部分があります。");
