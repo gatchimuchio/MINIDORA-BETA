@@ -1,0 +1,9 @@
+MINIDORA C17 — bundled data and attribution
+
+MINIDORA software and documentation follow ../LICENSE. Third-party data is governed by the applicable upstream terms.
+
+- JMdict, Electronic Dictionary Research and Development Group (EDRDG). The lexical and bilingual sense projections incorporate JMdict data, including the derived lookup tables and their associated evidence tables. See data/language/EDRDG-LICENSE.html, data/language/CC-BY-SA-4.0.txt, and the manifests for attribution, upstream terms, and changes.
+- WordNet 3.0, Princeton University. See data/language/WORDNET-3.0-LICENSE.txt and data/language/SENSES.md for the lexical evidence, role types, and noun morphology.
+- Japanese WordNet 1.1, National Institute of Information and Communications Technology (NICT). See data/language/WORDNET-JA-LICENSE.txt and data/language/senses-alignment-manifest.json for the reviewed bilingual alignment data.
+- Unicode 15.0.0 character properties. See data/language/UNICODE-LICENSE.txt for the character range table.
+- The bundled knowledge pack records its sources per entry. See data/knowledge/README.md and data/knowledge/manifest.json.

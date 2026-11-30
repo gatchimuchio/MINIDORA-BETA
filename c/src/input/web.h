@@ -1,0 +1,56 @@
+#ifndef MINIDORA_WEB_H
+#define MINIDORA_WEB_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#define MD_WEB_URL_LIMIT 1024
+#define MD_WEB_HOST_LIMIT 253
+#define MD_WEB_BODY_LIMIT 3072
+#define MD_WEB_MEDIA_LIMIT 24
+
+typedef enum {
+    MD_WEB_OK,
+    MD_WEB_DENIED,
+    MD_WEB_UNAVAILABLE,
+    MD_WEB_TIMEOUT,
+    MD_WEB_NETWORK,
+    MD_WEB_HTTP,
+    MD_WEB_REDIRECT,
+    MD_WEB_MEDIA,
+    MD_WEB_LIMIT,
+    MD_WEB_EMPTY,
+    MD_WEB_INVALID
+} MdWebStatus;
+
+typedef struct {
+    MdWebStatus status;
+    unsigned http_status;
+    unsigned system_error;
+    char stage[24];
+    char final_url[MD_WEB_URL_LIMIT + 1];
+    char media_type[MD_WEB_MEDIA_LIMIT + 1];
+    char retrieved_at[21];
+    char content_sha256[65];
+    char body[MD_WEB_BODY_LIMIT + 1];
+    size_t body_size;
+} MdWebResult;
+
+/* Lexical check only. The configured host must be an exact DNS name. The
+   fetch independently resolves, checks and pins the public peer address. */
+bool md_web_url_allowed(const char *url, const char *allowed_host);
+
+/* The host ignores ASCII case, implicit and explicit 443 are equivalent, and
+   a missing path is "/" even before a query. Other path/query bytes must match. */
+bool md_web_same_resource(const char *a, const char *b, const char *allowed_host);
+
+/* Only an OK result exposes complete UTF-8 entity bytes. Their range is
+   [0, body_size) in the HTTP entity, after transport framing. Redirects
+   are not followed. If known, response metadata is retained on failure. */
+MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out);
+
+bool md_web_media_supported(const char *media_type);
+
+bool md_web_body_sha256(const char *body, size_t n, char out[65]);
+
+#endif

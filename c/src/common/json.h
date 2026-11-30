@@ -1,0 +1,45 @@
+#ifndef MINIDORA_COMMON_JSON_H
+#define MINIDORA_COMMON_JSON_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#define MD_JSON_LIMIT 8192
+#define MD_JSON_NODES 512
+
+typedef enum MdJsonKind {
+    MD_JSON_OBJECT,
+    MD_JSON_ARRAY,
+    MD_JSON_STRING,
+    MD_JSON_NUMBER,
+    MD_JSON_TRUE,
+    MD_JSON_FALSE,
+    MD_JSON_NULL
+} MdJsonKind;
+
+typedef struct MdJsonNode {
+    MdJsonKind kind;
+    int child, next;
+    const char *key, *text;
+    size_t key_len, text_len;
+} MdJsonNode;
+
+typedef struct MdJson {
+    MdJsonNode nodes[MD_JSON_NODES];
+    char arena[MD_JSON_LIMIT + MD_JSON_NODES * 2 + 1];
+    size_t count, used;
+} MdJson;
+
+/* A successful parse has root 0. Links of -1 are absent. Key, string and
+   number bytes live in the given MdJson until it is parsed into again.
+   Decoded strings may contain NUL. Use their recorded lengths. */
+bool md_json_parse(MdJson *json, const char *input, size_t size);
+int md_json_get(const MdJson *json, int obj, const char *key);
+bool md_utf8_valid(const char *data, size_t size);
+
+/* Append a complete JSON string and a trailing NUL. Source and destination
+   must not overlap. On failure neither buffer nor position changes. */
+bool md_json_quote(char *dst, size_t cap, size_t *position, const char *text,
+                   size_t bytes);
+
+#endif

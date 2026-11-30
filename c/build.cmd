@@ -1,0 +1,32 @@
+@echo off
+setlocal enableextensions disabledelayedexpansion
+pushd "%~dp0" || exit /b 1
+
+where cl.exe >nul 2>nul
+if not errorlevel 1 goto build
+
+set "vswhere=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%vswhere%" goto no_compiler
+set "vsinstall="
+for /f "usebackq delims=" %%i in (`"%vswhere%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "vsinstall=%%i"
+if not defined vsinstall goto no_compiler
+if not exist "%vsinstall%\Common7\Tools\VsDevCmd.bat" goto no_compiler
+call "%vsinstall%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul
+if errorlevel 1 goto failed
+
+:build
+if not exist "build\." mkdir "build"
+pushd "build" || goto failed
+cl.exe /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /I..\src /Fe:minidora.exe ^
+    ..\src\main.c ..\src\session.c ..\src\common\json.c ^
+    ..\src\input\input.c ..\src\input\surface.c ..\src\input\web.c ..\src\core\core.c ..\src\core\condition.c ..\src\core\relation.c ..\src\core\journal.c ..\src\core\effect.c ..\src\core\knowledge.c ..\src\core\grounding.c ..\src\core\document.c ..\src\core\web_receipt.c ..\src\core\web_query.c ..\src\input\web_content.c ..\src\core\chat.c ..\src\core\language.c ..\src\core\lexicon.c ..\src\core\senses.c ..\src\core\composition.c ..\src\output\output.c
+set "build_status=%errorlevel%"
+popd
+popd
+exit /b %build_status%
+
+:no_compiler
+>&2 echo Building MiniDora requires MSVC and the Windows SDK.
+:failed
+popd
+exit /b 1

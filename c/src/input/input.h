@@ -1,0 +1,31 @@
+#ifndef MINIDORA_INPUT_H
+#define MINIDORA_INPUT_H
+
+#include "../internal.h"
+
+#define MD_INPUT_VERSION "0.1.0-dev.C40.r1"
+#define MD_INPUT_VERSION_R2 "0.1.0-dev.C40.r2"
+#define MD_INPUT_VERSION_C50 "0.1.0-dev.C50.r1"
+#define MD_INPUT_VERSION_C50_R2 "0.1.0-dev.C50.r2"
+#define MD_INPUT_VERSION_C50_R3 "0.1.0-dev.C50.r3"
+#define MD_INPUT_VERSION_C50_R4 "0.1.0-dev.C50.r4"
+#define MD_INPUT_VERSION_C50_R5 "0.1.0-dev.C50.r5"
+#define MD_INPUT_VERSION_C50_R6 "0.1.0-dev.C50.r6"
+#define MD_INPUT_VERSION_C50_R7 "0.1.0-dev.C50.r7"
+#define MD_INPUT_VERSION_C50_R8 "0.1.0-dev.C50.r8"
+#define MD_INPUT_VERSION_C50_R9 "0.1.0-dev.C50.r9"
+#define MD_INPUT_VERSION_C50_R10 "0.1.0-dev.C50.r10"
+#define MD_INPUT_VERSION_C50_R11 "0.1.0-dev.C50.r11"
+
+typedef enum {
+    MD_INPUT_LEGACY, MD_INPUT_C40_R1, MD_INPUT_C40_R2,
+    MD_INPUT_C50_R1, MD_INPUT_C50_R2, MD_INPUT_C50_R3, MD_INPUT_C50_R4, MD_INPUT_C50_R5,
+    MD_INPUT_C50_R6, MD_INPUT_C50_R7, MD_INPUT_C50_R8, MD_INPUT_C50_R9, MD_INPUT_C50_R10, MD_INPUT_C50_R11
+} MdInputGrammar;
+
+MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
+                                  bool structured, MdInputGrammar grammar, MdInput *input);
+MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
+                                   const char *source, size_t n, MdInput *input);
+
+#endif

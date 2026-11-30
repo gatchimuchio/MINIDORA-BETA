@@ -1,0 +1,3335 @@
+#include "language.h"
+#include "lexicon.h"
+#include "senses.h"
+#include "../internal.h"
+#include <string.h>
+
+/* Lexical entries denote roles shared by the two grammars. Inflection,
+   argument placement, polarity and temporal qualification are compositional. */
+typedef struct {
+    const char *en, *plural, *ja;
+    bool participant, person;
+    unsigned types;
+} Noun;
+static const Noun nouns[] = {
+    {"book","books","本",false,false,MD_SEM_ARTIFACT},{"letter","letters","手紙",false,false,MD_SEM_ARTIFACT},{"report","reports","報告書",false,false,MD_SEM_ARTIFACT},
+    {"file","files","ファイル",false,false,MD_SEM_ARTIFACT},{"document","documents","資料",false,false,MD_SEM_ARTIFACT},{"message","messages","メッセージ",false,false,MD_SEM_ABSTRACT},
+    {"door","doors","ドア",false,false,MD_SEM_ARTIFACT},{"window","windows","窓",false,false,MD_SEM_ARTIFACT},{"room","rooms","部屋",false,false,MD_SEM_LOCATION},
+    {"school","schools","学校",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION},{"office","offices","事務所",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION},{"project","projects","計画",false,false,MD_SEM_ABSTRACT},
+    {"meeting","meetings","会議",false,false,MD_SEM_EVENT},{"work",NULL,"仕事",false,false,MD_SEM_ABSTRACT},{"task","tasks","作業",false,false,MD_SEM_ABSTRACT},
+    {"schedule","schedules","予定表",false,false,MD_SEM_ARTIFACT},{"plan","plans","計画案",false,false,MD_SEM_ABSTRACT},{"result","results","結果",false,false,MD_SEM_ABSTRACT},
+    {"contract","contracts","契約書",false,false,MD_SEM_ARTIFACT},{"ticket","tickets","切符",false,false,MD_SEM_ARTIFACT},{"information",NULL,"情報",false,false,MD_SEM_ABSTRACT},
+    {"problem","problems","問題",false,false,MD_SEM_ABSTRACT},{"question","questions","質問",false,false,MD_SEM_ABSTRACT},{"answer","answers","答え",false,false,MD_SEM_ABSTRACT},
+    {"device","devices","装置",true,false,MD_SEM_ARTIFACT},{"data",NULL,"データ",false,false,MD_SEM_ABSTRACT},{"station","stations","駅",false,false,MD_SEM_LOCATION},
+    {"team","teams","チーム",true,false,MD_SEM_ORGANIZATION},{"person","people","人",true,true,MD_SEM_PERSON},{"friend","friends","友人",true,true,MD_SEM_PERSON},
+    {"teacher","teachers","先生",true,true,MD_SEM_PERSON},{"student","students","学生",true,true,MD_SEM_PERSON},{"doctor","doctors","医師",true,true,MD_SEM_PERSON},
+    {"child","children","子ども",true,true,MD_SEM_PERSON},{"employee","employees","社員",true,true,MD_SEM_PERSON},{"patient","patients","患者",true,true,MD_SEM_PERSON},
+    {"dog","dogs","犬",true,false,MD_SEM_ANIMAL},{"cat","cats","猫",true,false,MD_SEM_ANIMAL},{"water",NULL,"水",false,false,MD_SEM_SUBSTANCE},{"coffee",NULL,"コーヒー",false,false,MD_SEM_SUBSTANCE},
+    {"tea",NULL,"お茶",false,false,MD_SEM_SUBSTANCE},{"food",NULL,"食べ物",false,false,MD_SEM_FOOD},{"breakfast",NULL,"朝食",false,false,MD_SEM_EVENT},
+    {"lunch",NULL,"昼食",false,false,MD_SEM_EVENT},{"dinner",NULL,"夕食",false,false,MD_SEM_EVENT},{"road","roads","道路",false,false,MD_SEM_ARTIFACT},
+    {"package","packages","荷物",false,false,MD_SEM_ARTIFACT},{"bus","buses","バス",true,false,MD_SEM_ARTIFACT},{"train","trains","電車",true,false,MD_SEM_ARTIFACT},
+    {"language","languages","言語",false,false,MD_SEM_ABSTRACT},{"English",NULL,"英語",false,false,MD_SEM_ABSTRACT},{"Japanese",NULL,"日本語",false,false,MD_SEM_ABSTRACT}
+};
+
+typedef struct { const char *en, *object, *possessive, *ja; bool plural; } Pronoun;
+enum { P_I, P_YOU, P_HE, P_SHE, P_IT, P_WE, P_THEY };
+static const Pronoun pronouns[] = {
+    {"I","me","my","私",false},{"you","you","your","あなた",true},{"he","him","his","彼",false},
+    {"she","her","her","彼女",false},{"it","it","its","それ",false},{"we","us","our","私たち",true},
+    {"they","them","their","彼ら",true}
+};
+
+typedef enum {
+    V_U, V_KU, V_GU, V_SU, V_TSU, V_NU, V_BU, V_MU, V_RU, V_ICHIDAN, V_SURU, V_KURU, V_IKU
+} Conjugation;
+enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16 };
+enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
+enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4 };
+typedef struct {
+    const char *en, *past, *ja;
+    Conjugation conjugation;
+    unsigned roles;
+    const char *link;
+    unsigned required, subject_types, object_types, link_types;
+    const char *object_link;
+    bool double_object;
+    unsigned flags;
+} Verb;
+#define LEGACY_VERB(en, past, ja, conjugation, roles, link) \
+    {en,past,ja,conjugation,roles,link,0,0,0,0,NULL,false,0}
+
+static const Verb verbs[] = {
+    LEGACY_VERB("read","read","読む",V_MU,ARG_DIRECT,NULL),LEGACY_VERB("write","wrote","書く",V_KU,ARG_DIRECT,NULL),
+    LEGACY_VERB("send","sent","送る",V_RU,ARG_DIRECT|ARG_RECIPIENT,"to"),LEGACY_VERB("receive","received","受け取る",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("open","opened","開ける",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("close","closed","閉める",V_ICHIDAN,ARG_DIRECT,NULL),
+    LEGACY_VERB("start","started","始める",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("finish","finished","終える",V_ICHIDAN,ARG_DIRECT,NULL),
+    LEGACY_VERB("check","checked","確認する",V_SURU,ARG_DIRECT,NULL),LEGACY_VERB("prepare","prepared","準備する",V_SURU,ARG_DIRECT,NULL),
+    LEGACY_VERB("submit","submitted","提出する",V_SURU,ARG_DIRECT,NULL),LEGACY_VERB("review","reviewed","見直す",V_SU,ARG_DIRECT,NULL),
+    LEGACY_VERB("answer","answered","答える",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("ask","asked","尋ねる",V_ICHIDAN,ARG_DIRECT,NULL),
+    LEGACY_VERB("join","joined","参加する",V_SURU,ARG_DESTINATION,""),LEGACY_VERB("attend","attended","出席する",V_SURU,ARG_DESTINATION,""),
+    LEGACY_VERB("buy","bought","買う",V_U,ARG_DIRECT,NULL),LEGACY_VERB("sell","sold","売る",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("use","used","使う",V_U,ARG_DIRECT,NULL),LEGACY_VERB("make","made","作る",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("test","tested","試す",V_SU,ARG_DIRECT,NULL),LEGACY_VERB("measure","measured","測る",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("study","studied","勉強する",V_SURU,ARG_DIRECT,NULL),LEGACY_VERB("learn","learned","学ぶ",V_BU,ARG_DIRECT,NULL),
+    LEGACY_VERB("eat","ate","食べる",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("drink","drank","飲む",V_MU,ARG_DIRECT,NULL),
+    LEGACY_VERB("see","saw","見る",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("meet","met","会う",V_U,ARG_RECIPIENT,""),
+    LEGACY_VERB("go","went","行く",V_IKU,ARG_DESTINATION,"to"),LEGACY_VERB("come","came","来る",V_KURU,ARG_DESTINATION,"to"),
+    LEGACY_VERB("arrive","arrived","到着する",V_SURU,ARG_DESTINATION,"at"),LEGACY_VERB("leave","left","出発する",V_SURU,0,NULL),
+    LEGACY_VERB("wait","waited","待つ",V_TSU,ARG_SITE,"at"),LEGACY_VERB("work","worked","働く",V_KU,ARG_SITE,"at"),
+    LEGACY_VERB("walk","walked","歩く",V_KU,ARG_SITE,"at"),LEGACY_VERB("run","ran","走る",V_RU,ARG_SITE,"at"),
+    LEGACY_VERB("sleep","slept","眠る",V_RU,0,NULL),LEGACY_VERB("live","lived","住む",V_MU,ARG_DESTINATION,"in"),
+    LEGACY_VERB("increase","increased","増える",V_ICHIDAN,0,NULL),LEGACY_VERB("decrease","decreased","減る",V_RU,0,NULL)
+};
+
+#undef LEGACY_VERB
+#include "verb_frames.inc"
+
+typedef struct {
+    const char *en, *ja, *past, *negative, *past_negative, *polite, *polite_past;
+} Predicate;
+static const Predicate predicates[] = {
+    {"ready","準備ができている","準備ができていた","準備ができていない","準備ができていなかった","準備ができています","準備ができていました"},
+    {"important","重要だ","重要だった","重要ではない","重要ではなかった","重要です","重要でした"},
+    {"safe","安全だ","安全だった","安全ではない","安全ではなかった","安全です","安全でした"},
+    {"dangerous","危険だ","危険だった","危険ではない","危険ではなかった","危険です","危険でした"},
+    {"busy","忙しい","忙しかった","忙しくない","忙しくなかった","忙しいです","忙しかったです"},
+    {"easy","簡単だ","簡単だった","簡単ではない","簡単ではなかった","簡単です","簡単でした"},
+    {"difficult","難しい","難しかった","難しくない","難しくなかった","難しいです","難しかったです"},
+    {"new","新しい","新しかった","新しくない","新しくなかった","新しいです","新しかったです"},
+    {"cold","冷たい","冷たかった","冷たくない","冷たくなかった","冷たいです","冷たかったです"}
+};
+
+typedef enum { TIME_NONE, TIME_NOW, TIME_TODAY, TIME_YESTERDAY, TIME_TOMORROW,
+               TIME_EVERY_DAY, TIME_LAST_WEEK, TIME_THIS_WEEK, TIME_NEXT_WEEK, TIME_YET } Time;
+typedef enum { TIME_UNBOUNDED, TIME_DAY, TIME_WEEK } TimeUnit;
+typedef struct { const char *en, *ja; TimeUnit unit; int displacement; } TimeWord;
+static const TimeWord times[] = {
+    {NULL,NULL,TIME_UNBOUNDED,0},
+    {"now","今",TIME_DAY,0},{"today","今日",TIME_DAY,0},
+    {"yesterday","昨日",TIME_DAY,-1},{"tomorrow","明日",TIME_DAY,1},
+    {"every day","毎日",TIME_UNBOUNDED,0},
+    {"last week","先週",TIME_WEEK,-1},{"this week","今週",TIME_WEEK,0},
+    {"next week","来週",TIME_WEEK,1},{"yet","まだ",TIME_UNBOUNDED,0}
+};
+
+typedef struct { const char *en, *ja; } Modifier;
+static const Modifier adjectives[] = {
+    {"new","新しい"},{"old","古い"},{"important","重要な"},{"safe","安全な"},
+    {"dangerous","危険な"},{"simple","簡単な"},{"difficult","難しい"},
+    {"large","大きい"},{"small","小さい"},{"long","長い"},{"short","短い"},
+    {"red","赤い"},{"blue","青い"},{"cold","冷たい"},{"warm","温かい"}
+};
+static const Modifier manners[] = {
+    {"carefully","慎重に"},{"slowly","ゆっくり"},{"quickly","素早く"},{"quietly","静かに"},
+    {"accurately","正確に"},{"immediately","すぐに"},{"together","一緒に"},{"again","再び"}
+};
+enum { ADJECTIVE_LIMIT = 3 };
+
+typedef enum { DET_NONE, DET_DEFINITE, DET_INDEFINITE, DET_THIS, DET_THAT, DET_ONE } Determiner;
+typedef enum { PRESENT, PAST, FUTURE } Tense;
+typedef enum { STATEMENT, QUESTION, DIRECTIVE } Mood;
+typedef enum { JOIN_NONE, JOIN_AND, JOIN_OR, JOIN_BUT, JOIN_THEN,
+               JOIN_IF, JOIN_CAUSE, JOIN_WHEN, JOIN_CONCESSION, JOIN_BEFORE, JOIN_AFTER, JOIN_WHILE,
+               FORM_TARA, FORM_BA } Join;
+typedef struct { const char *text; size_t bytes; } Slice;
+typedef struct {
+    const Noun *noun;
+    MdLexiconMatch lexical;
+    MdSenseSet candidates;
+    const MdSense *sense;
+    Slice surface;
+    const Pronoun *pronoun, *possessor, *anaphoric_surface;
+    Slice name;
+    Determiner determiner;
+    bool plural, japanese_source, sense_established, noun_morphology, opaque;
+    unsigned sense_types;
+    const Modifier *adjectives[ADJECTIVE_LIMIT];
+    size_t adjective_count;
+    size_t discourse_identity;
+    const char *antecedent_identity;
+    bool ambiguous_reference;
+} Entity;
+
+typedef struct {
+    Entity subject, object, location, site;
+    const Verb *verb;
+    const char *site_link;
+    const Predicate *predicate;
+    const Modifier *quality;
+    Time time;
+    Tense tense;
+    Mood mood;
+    unsigned adjunct;
+    bool negative;
+    bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
+    bool mixed_script_nominals, reader_commas;
+    bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
+    bool temporal_evidence, ambiguous_tense, explicit_hypothesis;
+    const Modifier *manner;
+} Clause;
+
+static unsigned fold(unsigned ch) { return ch >= 'A' && ch <= 'Z' ? ch + 'a' - 'A' : ch; }
+
+static Slice slice(const char *s, size_t n) { return (Slice){s,n}; }
+static bool exact(Slice s, const char *key) {
+    return key && s.bytes == strlen(key) && !memcmp(s.text,key,s.bytes);
+}
+static bool folded(Slice s, const char *key) {
+    if (!key || s.bytes != strlen(key)) return false;
+    for (size_t i = 0; i < s.bytes; ++i)
+        if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
+    return true;
+}
+static bool blank(unsigned char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; }
+
+static Slice trim(Slice s) {
+    while (s.bytes && blank((unsigned char)s.text[0])) { ++s.text; --s.bytes; }
+    while (s.bytes && blank((unsigned char)s.text[s.bytes-1])) --s.bytes;
+    return s;
+}
+static bool consume_suffix(Slice *s, const char *suffix) {
+    size_t n = strlen(suffix);
+    if (s->bytes < n || memcmp(s->text+s->bytes-n,suffix,n)) return false;
+    s->bytes -= n;
+    return true;
+}
+static bool consume_prefix(Slice *s, const char *prefix) {
+    size_t n = strlen(prefix);
+    if (s->bytes < n || memcmp(s->text,prefix,n)) return false;
+    s->text += n;
+    s->bytes -= n;
+    return true;
+}
+static bool has_noun(const Entity *e) { return e->noun || e->lexical.entry || e->sense || e->candidates.count || e->opaque; }
+static bool present(const Entity *e) { return has_noun(e) || e->pronoun || e->name.bytes; }
+
+/* Novel names are preserved at explicitly quoted name slots or when they
+   are identifiable as an address/name. Unknown common words hold the clause. */
+static bool name_span(Slice s) {
+    Slice inner = s;
+    if (consume_prefix(&inner,"\"")) return consume_suffix(&inner,"\"") && inner.bytes != 0;
+    if (consume_prefix(&inner,"「")) return consume_suffix(&inner,"」") && inner.bytes != 0;
+    if (consume_suffix(&inner,"さん") || consume_suffix(&inner,"氏")) return inner.bytes != 0;
+    if (!s.bytes || s.text[0] < 'A' || s.text[0] > 'Z') return false;
+    for (size_t i = 1; i < s.bytes; ++i) {
+        unsigned ch = fold((unsigned char)s.text[i]);
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_'))
+            return false;
+    }
+    return true;
+}
+
+enum { NOUN_KEY_CAP = 128 };
+typedef enum { NUMBER_UNSPECIFIED, NUMBER_SINGULAR, NUMBER_PLURAL } NounNumber;
+
+static void english_plural(char out[NOUN_KEY_CAP], const char *base) {
+    size_t n = strlen(base);
+    if (!n || n >= NOUN_KEY_CAP-3) { out[0] = '\0'; return; }
+    memcpy(out,base,n+1);
+    char last = base[n-1], before = n > 1 ? base[n-2] : '\0';
+    if (last == 'y' && !strchr("aeiou",before)) memcpy(out+n-1,"ies",4);
+    else if (last == 's' || last == 'x' || last == 'z' ||
+             (last == 'h' && (before == 'c' || before == 's'))) memcpy(out+n,"es",3);
+    else memcpy(out+n,"s",2);
+}
+
+static uint32_t unanimous_concept(MdSenseSet readings) {
+    if (!readings.count || readings.incomplete) return 0;
+    uint32_t synset = readings.items[0].synset;
+    bool established = false;
+    for (size_t i = 0; i < readings.count; ++i) {
+        if (readings.items[i].synset != synset) return 0;
+        if (readings.items[i].flags & MD_SENSE_EXACT) established = true;
+    }
+    return established ? synset : 0;
+}
+
+static bool compatible_readings(MdSenseSet selected, MdSenseSet alternative) {
+    if (!alternative.count && !alternative.incomplete) return true;
+    uint32_t concept = unanimous_concept(selected);
+    return concept && concept == unanimous_concept(alternative);
+}
+
+static MdSenseSet regular_plural_readings(const char *word, size_t length) {
+    if (length < 3 || word[length-1] != 's') return (MdSenseSet){0};
+    char form[NOUN_KEY_CAP];
+    MdSenseSet readings = {0};
+    const size_t endings[] = {1,2,3};
+    for (size_t i = 0; i < sizeof(endings)/sizeof(*endings); ++i) {
+        if (i == 1 && word[length-2] != 'e') continue;
+        if (i == 2 && memcmp(word+length-3,"ies",3)) continue;
+        size_t prefix = length-endings[i];
+        char lemma[NOUN_KEY_CAP];
+        memcpy(lemma,word,prefix);
+        if (i == 2) lemma[prefix++] = 'y';
+        lemma[prefix] = '\0';
+        english_plural(form,lemma);
+        if (strcmp(form,word)) continue;
+        MdSenseSet candidate = md_senses_lookup(true,lemma,prefix);
+        if (!candidate.count && !candidate.incomplete) continue;
+        if (readings.count || readings.incomplete)
+            return (MdSenseSet){.incomplete=true,.incomplete_types=MD_SEM_OTHER};
+        readings = candidate;
+    }
+    return readings;
+}
+
+static MdSenseSet noun_readings(Slice s, bool english, bool morphology, NounNumber number, bool *plural) {
+    if (!english) return md_senses_lookup(false,s.text,s.bytes);
+    if (!s.bytes || s.bytes >= NOUN_KEY_CAP-3) return (MdSenseSet){0};
+    char word[NOUN_KEY_CAP];
+    size_t length = 0;
+    for (size_t i = 0; i < s.bytes; ++i) {
+        unsigned char next = (unsigned char)s.text[i];
+        if (blank(next)) {
+            if (length && word[length-1] != ' ') word[length++] = ' ';
+        } else {
+            word[length++] = (char)fold(next);
+        }
+    }
+    word[length] = '\0';
+    MdSenseSet exact_readings = md_senses_lookup(true,word,length);
+    if (morphology) {
+        const char *base = NULL;
+        size_t versions = md_senses_english_bases(word,length,&base);
+        if (versions) {
+            if (versions == 1 && base) {
+                if (!strcmp(base,word)) {
+                    if (number == NUMBER_SINGULAR ||
+                        compatible_readings(exact_readings,regular_plural_readings(word,length))) {
+                        *plural = number == NUMBER_PLURAL;
+                        return exact_readings;
+                    }
+                } else if (number != NUMBER_SINGULAR) {
+                    MdSenseSet based = md_senses_lookup(true,base,strlen(base));
+                    /* Explicit plurality cannot choose between distinct
+                       meanings of a surface, regular form and irregular form. */
+                    if ((based.count || based.incomplete) &&
+                        compatible_readings(based,exact_readings) &&
+                        compatible_readings(based,regular_plural_readings(word,length))) {
+                        *plural = true;
+                        return based;
+                    }
+                }
+            }
+            return (MdSenseSet){.incomplete=true,.incomplete_types=MD_SEM_OTHER};
+        }
+    }
+    if (exact_readings.count || exact_readings.incomplete) return exact_readings;
+    MdSenseSet readings = regular_plural_readings(word,length);
+    *plural = readings.count != 0 || readings.incomplete;
+    return readings;
+}
+
+static uint32_t opaque_rune(const unsigned char **cursor) {
+    const unsigned char *p = *cursor;
+    uint32_t ch = *p++;
+    if (ch >= 0x80u) {
+        unsigned tails = ch < 0xe0u ? 1u : ch < 0xf0u ? 2u : 3u;
+        ch &= 0x7fu >> (tails+1u);
+        while (tails--) ch = (ch<<6) | (*p++ & 0x3fu);
+    }
+    *cursor = p;
+    return ch;
+}
+
+static bool opaque_word(Slice value, bool english, bool hiragana) {
+    if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
+    const unsigned char *p = (const unsigned char *)value.text;
+    const unsigned char *end = p+value.bytes;
+    while (p < end) {
+        uint32_t ch = opaque_rune(&p);
+        if (english) {
+            if (ch > 0x7fu || fold(ch) < 'a' || fold(ch) > 'z') return false;
+            continue;
+        }
+        if (!((hiragana && ch >= 0x3041u && ch <= 0x3096u) ||
+              (ch >= 0x30a1u && ch <= 0x30fau) || ch == 0x30fcu ||
+              (ch >= 0x3400u && ch <= 0x4dbfu) || (ch >= 0x4e00u && ch <= 0x9fffu) ||
+              (ch >= 0x20000u && ch <= 0x323afu))) return false;
+    }
+    return true;
+}
+
+typedef enum { WORD_OTHER, WORD_LETTER, WORD_DECIMAL, WORD_MARK } WordKind;
+
+static WordKind word_character(uint32_t codepoint) {
+    static const struct { uint32_t first, last; WordKind kind; } ranges[] = {
+#include "../../data/language/word-characters.inc"
+    };
+    size_t low = 0, high = sizeof(ranges)/sizeof(*ranges);
+    while (low < high) {
+        size_t at = low+(high-low)/2;
+        if (codepoint < ranges[at].first) high = at;
+        else if (codepoint > ranges[at].last) low = at+1;
+        else return ranges[at].kind;
+    }
+    return WORD_OTHER;
+}
+
+static bool opaque_japanese_noun(Slice value) {
+    if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
+    const unsigned char *start = (const unsigned char *)value.text;
+    const unsigned char *end = start+value.bytes;
+    bool letter = false;
+    for (const unsigned char *p = start; p < end;) {
+        bool first = p == start;
+        uint32_t ch = opaque_rune(&p);
+        /* Hiragana can contain case markers and other grammatical boundaries. */
+        if (ch >= 0x3041u && ch <= 0x3096u) return false;
+        WordKind kind = word_character(ch);
+        if (kind == WORD_OTHER || (first && kind == WORD_MARK)) return false;
+        letter |= kind == WORD_LETTER;
+    }
+    return letter;
+}
+
+static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
+                       const Clause *grammar, bool plural_hint, Entity *e) {
+    if (!s.bytes) return false;
+    for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
+        if (en ? folded(s,object ? pronouns[i].object : pronouns[i].en) : exact(s,pronouns[i].ja)) {
+            if (determiner != DET_NONE) return false;
+            *e = (Entity){.pronoun=&pronouns[i],.plural=pronouns[i].plural};
+            return true;
+        }
+    }
+    for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
+        bool plural = en && folded(s,nouns[i].plural);
+        if (plural || (en ? folded(s,nouns[i].en) : exact(s,nouns[i].ja))) {
+            if (plural && (determiner == DET_INDEFINITE || determiner == DET_ONE)) return false;
+            if (!en && determiner == DET_NONE && nouns[i].plural) determiner = DET_DEFINITE;
+            *e = (Entity){.noun=&nouns[i],.determiner=determiner,.plural=plural,
+                          .surface=grammar->semantic_roles ? s : (Slice){0}};
+            return true;
+        }
+    }
+    if (grammar->semantic_roles) {
+        bool plural = false;
+        NounNumber number = plural_hint ? NUMBER_PLURAL :
+                            determiner == DET_ONE || determiner == DET_INDEFINITE ||
+                            determiner == DET_THIS || determiner == DET_THAT ? NUMBER_SINGULAR :
+                            NUMBER_UNSPECIFIED;
+        MdSenseSet readings = noun_readings(s,en,grammar->noun_morphology,number,&plural);
+        if (readings.count) {
+            if (plural && (determiner == DET_INDEFINITE || determiner == DET_ONE)) return false;
+            *e = (Entity){.candidates=readings,.determiner=determiner,.plural=plural,.surface=s,
+                          .japanese_source=!en,.noun_morphology=grammar->noun_morphology};
+            return true;
+        }
+        if (grammar->opaque_nouns && determiner != DET_NONE && opaque_word(s,en,false)) {
+            *e = (Entity){.opaque=true,.surface=s,.determiner=determiner,.plural=plural_hint};
+            return true;
+        }
+        if (readings.incomplete) return false;
+    } else if (grammar->lexical_entities) {
+        MdLexiconMatch match;
+        const MdLexiconStatus status = md_lexicon_lookup(
+            en ? MD_LEXICON_ENGLISH : MD_LEXICON_JAPANESE,
+            MD_LEXICON_NOUN,s.text,s.bytes,&match);
+        /* Use the supplied number. Japanese definiteness does not resolve
+           number for English, and the dictionary carries no number feature. */
+        if (status == MD_LEXICON_MATCH && object &&
+            (determiner == DET_ONE || (en && (determiner == DET_DEFINITE ||
+                                             determiner == DET_NONE)))) {
+            *e = (Entity){.lexical=match,.determiner=determiner};
+            return true;
+        }
+        if (status != MD_LEXICON_UNKNOWN) return false;
+    }
+    if (determiner != DET_NONE || !name_span(s)) return false;
+    *e = (Entity){.name=s};
+    return true;
+}
+
+static const Modifier *adjective_english(Slice word) {
+    for (size_t i = 0; i < sizeof(adjectives)/sizeof(*adjectives); ++i)
+        if (folded(word,adjectives[i].en)) return &adjectives[i];
+    return NULL;
+}
+
+static const Modifier *adjective_japanese(Slice *s) {
+    for (size_t i = 0; i < sizeof(adjectives)/sizeof(*adjectives); ++i)
+        if (consume_prefix(s,adjectives[i].ja)) {
+            *s = trim(*s);
+            return &adjectives[i];
+        }
+    return NULL;
+}
+
+static bool single_quoted_name(Slice name) {
+    static const char *const open[] = {"\"","「"};
+    static const char *const close[] = {"\"","」"};
+    for (size_t i = 0; i < sizeof(open)/sizeof(*open); ++i) {
+        if (!consume_prefix(&name,open[i])) continue;
+        if (!consume_suffix(&name,close[i])) return false;
+        size_t n = strlen(close[i]);
+        for (size_t at = 0; at+n <= name.bytes; ++at)
+            if (!memcmp(name.text+at,close[i],n)) return false;
+        return true;
+    }
+    return true;
+}
+
+static const Pronoun *consume_possessor(Slice *s, bool english) {
+    for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
+        const Pronoun *p = &pronouns[i];
+        if (english) {
+            if (folded(*s,p->possessive)) return p;
+        } else {
+            Slice rest = *s;
+            if (consume_prefix(&rest,p->ja) && consume_prefix(&rest,"の")) {
+                *s = trim(rest);
+                return p;
+            }
+        }
+    }
+    return NULL;
+}
+
+static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause *grammar, Entity *e) {
+    s = trim(s);
+    const Pronoun *possessor = grammar->contextual ? consume_possessor(&s,false) : NULL;
+    Determiner d = possessor ? DET_NONE : consume_prefix(&s,"その") ? DET_DEFINITE : consume_prefix(&s,"ある") ? DET_INDEFINITE :
+                   consume_prefix(&s,"この") ? DET_THIS : consume_prefix(&s,"あの") ? DET_THAT : DET_NONE;
+    if (grammar->lexical_entities && d == DET_NONE && !possessor &&
+        (consume_prefix(&s,"一つの") || consume_prefix(&s,"1つの") || consume_prefix(&s,"１つの")))
+        d = DET_ONE;
+    bool plural = consume_prefix(&s,"複数の");
+    if (plural && d == DET_ONE) return false;
+    const Modifier *modifiers[ADJECTIVE_LIMIT];
+    size_t count = 0;
+    while (grammar->extended && count < ADJECTIVE_LIMIT && (modifiers[count] = adjective_japanese(&s))) ++count;
+    if (!noun_value(s,false,object,d,grammar,plural,e)) {
+        if (!case_marked || !grammar->mixed_script_nominals || !grammar->opaque_nouns ||
+            !opaque_japanese_noun(s)) return false;
+        /* The adjacent particle proves this syntactic slot; the token has no adopted meaning. */
+        *e = (Entity){.opaque=true,.surface=s,.determiner=d};
+    }
+    if ((plural && !e->candidates.count && (!e->noun || !e->noun->plural) &&
+         !(grammar->mixed_script_nominals && e->opaque)) ||
+        ((count || possessor) && !has_noun(e))) return false;
+    if (grammar->extended && e->name.bytes && !single_quoted_name(e->name)) {
+        Slice bare = e->name;
+        if (!grammar->semantic_roles ||
+            !(consume_suffix(&bare,"さん") || consume_suffix(&bare,"氏"))) return false;
+    }
+    e->possessor = possessor;
+    if (possessor) e->determiner = DET_NONE;
+    if (plural) e->plural = true;
+    for (size_t i = 0; i < count; ++i) e->adjectives[i] = modifiers[i];
+    e->adjective_count = count;
+    return true;
+}
+
+static bool entity_prefix(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
+                          Entity *out) {
+    if (*cursor >= count) return false;
+    Slice s = terms[*cursor];
+    const Pronoun *possessor = grammar->contextual ? consume_possessor(&s,true) : NULL;
+    bool plural_det = folded(s,"these") || folded(s,"those");
+    Determiner d = folded(s,"the") ? DET_DEFINITE : folded(s,"a") || folded(s,"an") ? DET_INDEFINITE :
+                   folded(s,"this") || folded(s,"these") ? DET_THIS :
+                   folded(s,"that") || folded(s,"those") ? DET_THAT : DET_NONE;
+    if (grammar->lexical_entities && d == DET_NONE && folded(s,"one")) d = DET_ONE;
+    if (possessor || d != DET_NONE) {
+        if (++*cursor >= count) return false;
+        s = terms[*cursor];
+    }
+    const Modifier *modifiers[ADJECTIVE_LIMIT];
+    size_t used = 0;
+    while (grammar->extended && used < ADJECTIVE_LIMIT && (modifiers[used] = adjective_english(s))) {
+        if (++*cursor >= count) return false;
+        s = terms[*cursor];
+        ++used;
+    }
+    bool demonstrative = d == DET_THIS || d == DET_THAT;
+    size_t consumed = 1;
+    bool matched = false;
+    if (grammar->semantic_roles) {
+        size_t max_width = count-*cursor;
+        if (max_width > 6) max_width = 6;
+        for (size_t width = max_width; width > 1; --width) {
+            Slice last = terms[*cursor+width-1];
+            Slice first = slice(s.text,(size_t)(last.text-s.text)+last.bytes);
+            if (!noun_value(first,true,object,d,grammar,plural_det,out) || !out->candidates.count) continue;
+            matched = true;
+            consumed = width;
+            break;
+        }
+    } else if (grammar->lexical_entities && object && count-*cursor > 1 &&
+        (!grammar->verb || !grammar->verb->link || grammar->adjunct)) {
+        Slice last = terms[count-1];
+        Slice phrase = slice(s.text,(size_t)(last.text-s.text)+last.bytes);
+        matched = noun_value(phrase,true,object,d,grammar,plural_det,out) && out->lexical.entry;
+        if (matched) consumed = count-*cursor;
+    }
+    if ((!matched && !noun_value(s,true,object,d,grammar,plural_det,out)) ||
+        (plural_det && !out->plural && (grammar->noun_morphology || !out->candidates.count)) ||
+        ((used || possessor) && !has_noun(out)) ||
+        (grammar->contextual && demonstrative && plural_det != out->plural &&
+         !(grammar->semantic_roles && plural_det && out->candidates.count))) return false;
+    if (grammar->semantic_roles && plural_det) out->plural = true;
+    out->possessor = possessor;
+    for (size_t i = 0; i < used; ++i) out->adjectives[i] = modifiers[i];
+    out->adjective_count = used;
+    *cursor += consumed;
+    return true;
+}
+
+static bool third_singular(const Entity *e) {
+    return !e->plural && e->pronoun != &pronouns[P_I];
+}
+
+static void english_finite(char out[32], const Verb *verb, Tense tense, bool third) {
+    if (tense == PAST) {
+        memcpy(out,verb->past,strlen(verb->past)+1);
+        return;
+    }
+    size_t n = strlen(verb->en);
+    memcpy(out,verb->en,n+1);
+    if (tense != PRESENT || !third) return;
+    char last = out[n-1], before = n > 1 ? out[n-2] : '\0';
+    if (last == 'y' && !strchr("aeiou",before)) memcpy(out+n-1,"ies",4);
+    else if (last == 's' || last == 'x' || last == 'z' || last == 'o' ||
+             (last == 'h' && (before == 'c' || before == 's'))) memcpy(out+n,"es",3);
+    else memcpy(out+n,"s",2);
+}
+
+static void english_progressive(char out[32], const Verb *verb) {
+    const char *base = verb->en;
+    size_t n = strlen(base);
+    memcpy(out,base,n);
+    if (n >= 2 && base[n-2] == 'i' && base[n-1] == 'e') {
+        memcpy(out+n-2,"ying",5);
+        return;
+    }
+    if (n >= 2 && base[n-1] == 'e' && !strchr("eoy",base[n-2])) --n;
+    else if (n >= 3 && !strchr("aeiouwxy",base[n-1]) &&
+             strchr("aeiou",base[n-2]) && !strchr("aeiou",base[n-3])) {
+        bool regular_double = strlen(verb->past) == n+3 && !memcmp(verb->past,base,n) &&
+                              verb->past[n] == base[n-1] && !strcmp(verb->past+n+1,"ed");
+        size_t vowels = 0;
+        for (size_t i = 0; i < n; ++i)
+            if (strchr("aeiou",base[i]) && (!i || !strchr("aeiou",base[i-1]))) ++vowels;
+        if (regular_double || vowels == 1) { out[n] = base[n-1]; ++n; }
+    }
+    memcpy(out+n,"ing",4);
+}
+
+static const struct { const char *ending, *a, *i, *ta, *te, *e; } japanese_forms[] = {
+    {"う","わ","い","った","って","え"},{"く","か","き","いた","いて","け"},
+    {"ぐ","が","ぎ","いだ","いで","げ"},{"す","さ","し","した","して","せ"},
+    {"つ","た","ち","った","って","て"},{"ぬ","な","に","んだ","んで","ね"},
+    {"ぶ","ば","び","んだ","んで","べ"},{"む","ま","み","んだ","んで","め"},
+    {"る","ら","り","った","って","れ"},{"る","","","た","て","れ"},
+    {"する","し","し","した","して","すれ"},{"来る","来","来","来た","来て","来れ"},
+    {"く","か","き","った","って","け"}
+};
+
+static void japanese_finite(char out[96], const Verb *verb, Tense tense, bool neg, bool polite, Mood mood) {
+    MdWriter w = {out,0,96,true};
+    const char *ending = japanese_forms[verb->conjugation].ending;
+    if (mood != DIRECTIVE && !polite && !neg && tense != PAST) {
+        md_write(&w,verb->ja);
+        return;
+    }
+    size_t stem = strlen(verb->ja) - strlen(ending);
+    memcpy(out,verb->ja,stem);
+    out[stem] = '\0';
+    w.len = stem;
+    if (mood == DIRECTIVE && !neg) {
+        md_write(&w,japanese_forms[verb->conjugation].te);
+        md_write(&w,"ください");
+    } else if (polite && mood != DIRECTIVE) {
+        md_write(&w,japanese_forms[verb->conjugation].i);
+        md_write(&w,tense == PAST ? neg ? "ませんでした" : "ました" : neg ? "ません" : "ます");
+    } else if (neg) {
+        md_write(&w,verb->conjugation == V_KURU ? "来" : japanese_forms[verb->conjugation].a);
+        md_write(&w,mood == DIRECTIVE ? "ないでください" : tense == PAST ? "なかった" : "ない");
+    } else md_write(&w,japanese_forms[verb->conjugation].ta);
+}
+
+
+static const char *copula(const Entity *e, Tense tense) {
+    if (tense == PAST) return e->plural ? "were" : "was";
+    return e->pronoun == &pronouns[P_I] ? "am" : e->plural ? "are" : "is";
+}
+
+static const char *japanese_predicate(const Predicate *p, Tense tense, bool neg, bool polite,
+                                     char scratch[96]) {
+    if (neg) {
+        const char *base = tense == PAST ? p->past_negative : p->negative;
+        if (!polite) return base;
+        MdWriter w = {scratch,0,96,true};
+        md_write(&w,base);
+        md_write(&w,"です");
+        return scratch;
+    }
+    if (polite) return tense == PAST ? p->polite_past : p->polite;
+    return tense == PAST ? p->past : p->ja;
+}
+
+static const Modifier *predicate_quality(const Modifier *m) {
+    if (!m) return NULL;
+    for (size_t i = 0; i < sizeof(predicates)/sizeof(*predicates); ++i)
+        if (!strcmp(m->en,predicates[i].en)) return NULL;
+    return m;
+}
+
+static void japanese_quality(char out[96], const Modifier *quality, Tense tense,
+                             bool neg, bool polite, Join dependent) {
+    Slice stem = slice(quality->ja,strlen(quality->ja));
+    bool inflecting = consume_suffix(&stem,"い");
+    if (!inflecting) (void)consume_suffix(&stem,"な");
+    memcpy(out,stem.text,stem.bytes);
+    out[stem.bytes] = '\0';
+    MdWriter writer = {out,stem.bytes,96,true};
+    if (inflecting) {
+        md_write(&writer,tense == PAST ? neg ? "くなかった" : "かった" : neg ? "くない" : "い");
+        if (polite) md_write(&writer,"です");
+    } else {
+        const char *ending = tense == PAST ? neg ? "ではなかった" : polite ? "でした" : "だった" :
+                             neg ? "ではない" : polite ? "です" :
+                             dependent == JOIN_IF ? "" : dependent > JOIN_IF ? "な" : "だ";
+        md_write(&writer,ending);
+        if (neg && polite) md_write(&writer,"です");
+    }
+}
+
+static void japanese_te_form(char out[96], const Verb *verb) {
+    japanese_finite(out,verb,PAST,false,false,STATEMENT);
+    size_t bytes = strlen(out);
+    const char *ending = out+bytes-strlen("た");
+    memcpy(out+bytes-strlen("た"),!strcmp(ending,"だ") ? "で" : "て",sizeof("て"));
+}
+
+static void japanese_progressive(char out[96], const Verb *verb, Tense tense, bool neg, bool polite) {
+    japanese_te_form(out,verb);
+    MdWriter writer = {out,strlen(out),96,true};
+    const char *ending;
+    if (polite) ending = tense == PAST ? (neg ? "いませんでした" : "いました") : (neg ? "いません" : "います");
+    else ending = tense == PAST ? (neg ? "いなかった" : "いた") : (neg ? "いない" : "いる");
+    md_write(&writer,ending);
+}
+
+static void japanese_ability(char out[96], const Verb *verb, bool neg, bool polite) {
+    Slice base = slice(verb->ja,strlen(verb->ja));
+    bool compound = verb->conjugation == V_SURU && consume_suffix(&base,"する");
+    memcpy(out,base.text,base.bytes);
+    out[base.bytes] = '\0';
+    MdWriter writer = {out,base.bytes,96,true};
+    if (!compound) md_write(&writer,"ことが");
+    md_write(&writer,neg ? polite ? "できません" : "できない" : polite ? "できます" : "できる");
+}
+
+static bool inflected_condition(Join form) { return form == FORM_TARA || form == FORM_BA; }
+
+static bool replace_japanese_ending(char out[96], const char *ending, const char *replacement) {
+    Slice prefix = slice(out,strlen(out));
+    if (!consume_suffix(&prefix,ending)) return false;
+    size_t bytes = strlen(replacement);
+    if (prefix.bytes + bytes >= 96u) return false;
+    memcpy(out+prefix.bytes,replacement,bytes+1);
+    return true;
+}
+
+/* Return the predicative part before -ra or -ba. The -ta form used
+   to construct -tara places no past-time assertion in the clause. */
+static bool japanese_conditional(char out[96], const Clause *c, Join form, bool polite) {
+    Tense shape = form == FORM_TARA ? PAST : PRESENT;
+    if (c->predicate) {
+        const char *word = japanese_predicate(c->predicate,shape,c->negative,polite,out);
+        if (word != out) memcpy(out,word,strlen(word)+1);
+    } else if (c->quality) {
+        japanese_quality(out,c->quality,shape,c->negative,polite,JOIN_NONE);
+    } else if (c->progressive) {
+        japanese_progressive(out,c->verb,shape,c->negative,polite);
+    } else if (c->ability) {
+        japanese_ability(out,c->verb,c->negative,polite);
+        if (form == FORM_TARA) {
+            return polite
+                ? replace_japanese_ending(out,c->negative ? "ません" : "ます",
+                                           c->negative ? "ませんでした" : "ました")
+                : replace_japanese_ending(out,c->negative ? "ない" : "る",
+                                           c->negative ? "なかった" : "た");
+        }
+    } else {
+        if (!c->verb) return false;
+        japanese_finite(out,c->verb,shape,c->negative,polite,STATEMENT);
+        if (form == FORM_BA && !c->negative) {
+            Conjugation group = c->verb->conjugation;
+            return replace_japanese_ending(out,japanese_forms[group].ending,japanese_forms[group].e);
+        }
+    }
+    if (form == FORM_TARA) {
+        Slice text = slice(out,strlen(out));
+        return consume_suffix(&text,"た") || consume_suffix(&text,"だ");
+    }
+    if (c->negative) {
+        return replace_japanese_ending(out,"ではない","でなけれ") ||
+               replace_japanese_ending(out,"ない","なけれ");
+    }
+    /* Non-verbal predicates use a copular or adjectival ending. The
+       progressive and ability auxiliaries here have an ichidan ending. */
+    return replace_japanese_ending(out,"だ","であれ") ||
+           replace_japanese_ending(out,"る","れ") ||
+           replace_japanese_ending(out,"い","けれ");
+}
+
+static bool alternate_japanese_condition(char out[96], Join form) {
+    if (form == FORM_TARA) return replace_japanese_ending(out,"ではなかった","でなかった");
+    return replace_japanese_ending(out,"であれ","なら") ||
+           replace_japanese_ending(out,"でなけれ","ではなけれ");
+}
+
+static bool ambient_clause(const Clause *c) {
+    return c->verb && (c->verb->flags & VB_AMBIENT) != 0u;
+}
+
+static unsigned linked_role(const Verb *verb) {
+    return verb->roles & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE);
+}
+
+static unsigned entity_types(const Entity *entity) {
+    if (entity->sense) return entity->sense_types;
+    if (entity->noun) return entity->noun->types;
+    if (entity->candidates.count) {
+        unsigned types = entity->candidates.incomplete_types;
+        for (size_t i = 0; i < entity->candidates.count; ++i) types |= entity->candidates.items[i].types;
+        return types;
+    }
+    if (entity->pronoun && entity->pronoun != &pronouns[P_IT] &&
+        entity->pronoun != &pronouns[P_THEY]) return MD_SEM_PERSON;
+    Slice name = entity->name;
+    if (consume_suffix(&name,"さん") || consume_suffix(&name,"氏")) return MD_SEM_PERSON;
+    return MD_SEM_OTHER;
+}
+
+static bool fits_role(const Entity *e, unsigned allowed) {
+    if (!allowed || !present(e)) return true;
+    unsigned types = entity_types(e);
+    return (types & (allowed|MD_SEM_OTHER)) != 0;
+}
+
+static bool clause_roles_match(const Clause *clause) {
+    const Verb *verb = clause->verb;
+    return !clause->semantic_roles ||
+           (fits_role(&clause->site,PLACE_TYPES) && (!verb ||
+            (fits_role(&clause->subject,verb->subject_types) &&
+             fits_role(&clause->object,verb->object_types) &&
+             fits_role(&clause->location,verb->link_types))));
+}
+
+static unsigned missing_roles(const Clause *c) {
+    unsigned supplied = (present(&c->object) ? ARG_DIRECT : 0u) | c->adjunct;
+    return c->verb ? c->verb->required & ~supplied : 0;
+}
+
+static const Verb *clause_verbs(const Clause *c, size_t *count) {
+    *count = c->semantic_roles ? sizeof(contextual_verbs)/sizeof(*contextual_verbs) :
+                                 sizeof(verbs)/sizeof(*verbs);
+    return c->semantic_roles ? contextual_verbs : verbs;
+}
+
+static const Modifier *manner_english(Slice word) {
+    for (size_t i = 0; i < sizeof(manners)/sizeof(*manners); ++i)
+        if (exact(word,manners[i].en)) return &manners[i];
+    return NULL;
+}
+
+static int english_double_object(Slice *tokens, size_t n, size_t at, Clause *c) {
+    for (size_t boundary = at+1; boundary < n; ++boundary) {
+        size_t recipient = at, object = boundary;
+        Clause trial = *c;
+        trial.adjunct = ARG_RECIPIENT;
+        if (!entity_prefix(tokens,boundary,&recipient,true,&trial,&trial.location) ||
+            recipient != boundary || !entity_prefix(tokens,n,&object,true,&trial,&trial.object) ||
+            object != n || !clause_roles_match(&trial)) continue;
+        if (c->adjunct) return -1;
+        *c = trial;
+    }
+    return c->adjunct ? 1 : 0;
+}
+
+static const char *english_site_link(Slice word) {
+    return folded(word,"at") ? "at" : folded(word,"in") ? "in" : NULL;
+}
+
+static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, Clause *c) {
+    if (present(&c->site) || !entity_prefix(tokens,n,&at,true,c,&c->site) || at != n ||
+        !fits_role(&c->site,PLACE_TYPES)) return false;
+    c->site_link = link;
+    return true;
+}
+
+static bool english_arguments_parse(Slice *tokens, size_t n, size_t at, Clause *c) {
+    const Verb *v = c->verb;
+    if (v->double_object) {
+        bool linked = false;
+        for (size_t i = at; i < n; ++i) if (folded(tokens[i],v->link)) linked = true;
+        if (!linked && n-at > 1) {
+            Clause trial = *c;
+            int parsed = english_double_object(tokens,n,at,&trial);
+            if (parsed < 0) return false;
+            if (parsed > 0) { *c = trial; return true; }
+        }
+    }
+    if (at < n && (v->roles & ARG_DIRECT) &&
+        !(v->link && *v->link && folded(tokens[at],v->link))) {
+        if (v->object_link && !folded(tokens[at++],v->object_link)) return false;
+        if (!entity_prefix(tokens,n,&at,true,c,&c->object)) return false;
+    }
+    if (at < n) {
+        if (!v->link || (*v->link && !folded(tokens[at++],v->link))) return false;
+        c->adjunct = linked_role(v);
+        if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
+    }
+    return !missing_roles(c) && clause_roles_match(c);
+}
+
+static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
+    if (c->extended && at < n) {
+        const Modifier *last = manner_english(tokens[n-1]);
+        if (last) {
+            if (c->manner || c->negative) return false;
+            c->manner = last;
+            --n;
+        }
+    }
+    if (!c->semantic_roles) return english_arguments_parse(tokens,n,at,c);
+    Clause regular = *c;
+    if (english_arguments_parse(tokens,n,at,&regular) && !(regular.adjunct == ARG_SITE && present(&regular.site))) {
+        *c = regular;
+        return true;
+    }
+    if (present(&c->site)) return false;
+    bool found = false;
+    Clause winner = {0};
+    for (size_t i = at; i < n; ++i) {
+        const char *link = english_site_link(tokens[i]);
+        if (!link) continue;
+        Clause trial = *c;
+        if (!english_site(tokens,n,i+1,link,&trial)) continue;
+        Slice last = i > at ? tokens[i-1] : (Slice){0};
+        bool separated = i > at && consume_suffix(&tokens[i-1],",");
+        bool parsed = english_arguments_parse(tokens,i,at,&trial);
+        if (i > at) tokens[i-1] = last;
+        /* An unmarked phrase after a linked nominal may qualify that nominal. */
+        if (!parsed || trial.adjunct == ARG_SITE || (trial.adjunct && !separated)) continue;
+        if (found) return false;
+        winner = trial;
+        found = true;
+    }
+    if (found) *c = winner;
+    return found;
+}
+
+enum { MAX_TOKENS = 40 };
+
+static size_t english_tokens(Slice sentence, Slice tokens[MAX_TOKENS]) {
+    size_t n = 0;
+    while ((sentence = trim(sentence)).bytes) {
+        if (n == MAX_TOKENS) return 0;
+        size_t width = 0;
+        if (sentence.text[0] == '"') {
+            width = 1;
+            while (width < sentence.bytes && sentence.text[width] != '"') ++width;
+            if (width == sentence.bytes) return 0;
+            ++width;
+        } else if (sentence.bytes >= strlen("「") && !memcmp(sentence.text,"「",strlen("「"))) {
+            width = strlen("「");
+            while (width+strlen("」") <= sentence.bytes &&
+                   memcmp(sentence.text+width,"」",strlen("」"))) ++width;
+            if (width+strlen("」") > sentence.bytes) return 0;
+            width += strlen("」");
+        } else {
+            while (width < sentence.bytes && !blank((unsigned char)sentence.text[width])) ++width;
+        }
+        if (width < sentence.bytes && !blank((unsigned char)sentence.text[width])) return 0;
+        tokens[n++] = slice(sentence.text,width);
+        sentence.text += width;
+        sentence.bytes -= width;
+    }
+    return n;
+}
+
+static size_t english_front_site(Slice *tokens, size_t n, Clause *c) {
+    const char *link = n ? english_site_link(tokens[0]) : NULL;
+    if (!link) return 0;
+    for (size_t i = 1; i+1 < n; ++i) {
+        Slice saved = tokens[i];
+        if (!consume_suffix(&tokens[i],",")) continue;
+        Clause trial = *c;
+        bool parsed = english_site(tokens,i+1,1,link,&trial);
+        tokens[i] = saved;
+        if (parsed) {
+            trial.fronted_site = true;
+            *c = trial;
+            return i+1;
+        }
+        break;
+    }
+    return 0;
+}
+
+static bool token_time(Slice *tokens, size_t n, bool leading, bool semantic, size_t *used, Time *time) {
+    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
+        if (i == TIME_YET && (!semantic || leading)) continue;
+        const char *t = times[i].en, *split = strchr(t,' ');
+        size_t width = split ? 2u : 1u;
+        if (width >= n) continue;
+        size_t at = leading ? 0 : n-width;
+        Slice a = tokens[at], b = tokens[at+width-1];
+        if (leading) {
+            (void)consume_suffix(&b,",");
+            a = width == 1 ? b : a;
+        }
+        Slice first = slice(t,split ? (size_t)(split-t) : strlen(t));
+        if (a.bytes != first.bytes) continue;
+        bool same = true;
+        for (size_t x = 0; x < first.bytes; ++x)
+            if (fold((unsigned char)a.text[x]) != (unsigned char)first.text[x]) same = false;
+        if (same && (width == 1 || folded(b,split+1))) {
+            *used = width;
+            *time = (Time)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool past_time(Time time) { return time == TIME_YESTERDAY || time == TIME_LAST_WEEK; }
+static bool future_time(Time time) { return time == TIME_TOMORROW || time == TIME_NEXT_WEEK; }
+
+/* Compare relative date intervals without consulting today's date. It is
+   contradictory only if no weekday and no day within either interval fit. */
+static bool ordered_intervals(Time earlier, Time later) {
+    const TimeWord *first = &times[earlier], *second = &times[later];
+    if (first->unit == TIME_UNBOUNDED || second->unit == TIME_UNBOUNDED) return true;
+    for (int weekday = 0; weekday < 7; ++weekday) {
+        int earliest = first->unit == TIME_DAY ? first->displacement : 7*first->displacement-weekday;
+        int latest = second->unit == TIME_DAY ? second->displacement : 7*second->displacement-weekday+6;
+        if (earliest <= latest) return true;
+    }
+    return false;
+}
+
+static bool auxiliary(Slice token, Tense *tense, bool *neg, bool *third, bool *simple) {
+    *neg = false;
+    *third = false;
+    *simple = false;
+    if (folded(token,"will") || folded(token,"won't")) {
+        *tense = FUTURE;
+        *neg = folded(token,"won't");
+        return true;
+    }
+    if (folded(token,"did") || folded(token,"didn't")) {
+        *tense = PAST;
+        *neg = folded(token,"didn't");
+        return true;
+    }
+    if (folded(token,"does") || folded(token,"doesn't") || folded(token,"do") || folded(token,"don't")) {
+        *tense = PRESENT;
+        *third = folded(token,"does") || folded(token,"doesn't");
+        *neg = folded(token,"doesn't") || folded(token,"don't");
+        *simple = true;
+        return true;
+    }
+    return false;
+}
+
+static bool clause_auxiliary(Slice token, Clause *c, bool *third, bool *simple, const char **be) {
+    if (c->aspectual) {
+        static const struct { const char *plain, *negative; Tense tense; } carriers[] = {
+            {"am",NULL,PRESENT},{"is","isn't",PRESENT},{"are","aren't",PRESENT},
+            {"was","wasn't",PAST},{"were","weren't",PAST}
+        };
+        for (size_t i = 0; i < sizeof(carriers)/sizeof(*carriers); ++i) {
+            bool negated = folded(token,carriers[i].negative);
+            if (!negated && !folded(token,carriers[i].plain)) continue;
+            c->tense = carriers[i].tense;
+            c->progressive = true;
+            c->negative = negated;
+            *be = carriers[i].plain;
+            *third = *simple = false;
+            return true;
+        }
+    }
+    if (c->semantic_roles && (folded(token,"can") || folded(token,"cannot") || folded(token,"can't"))) {
+        c->tense = PRESENT;
+        c->negative = !folded(token,"can");
+        c->ability = true;
+        *third = false;
+        *simple = false;
+        return true;
+    }
+    return auxiliary(token,&c->tense,&c->negative,third,simple);
+}
+
+static bool consume_not(Slice *tokens, size_t n, size_t *at, bool *negative) {
+    if (*at < n && folded(tokens[*at],"not")) {
+        if (*negative) return false;
+        *negative = true;
+        ++*at;
+    }
+    return true;
+}
+
+static bool parse_english_copula(Slice *tokens, size_t n, bool question, Clause *c) {
+    size_t at = 0;
+    Slice carrier;
+    if (question) {
+        carrier = tokens[at++];
+        if (!entity_prefix(tokens,n,&at,false,c,&c->subject)) return false;
+    } else {
+        if ((!present(&c->subject) && !entity_prefix(tokens,n,&at,false,c,&c->subject)) || at == n)
+            return false;
+        carrier = tokens[at++];
+    }
+    if (folded(carrier,copula(&c->subject,PRESENT))) c->tense = PRESENT;
+    else if (folded(carrier,copula(&c->subject,PAST))) c->tense = PAST;
+    else return false;
+    if (!consume_not(tokens,n,&at,&c->negative) || at+1 != n) return false;
+    for (size_t i = 0; i < sizeof(predicates)/sizeof(*predicates); ++i)
+        if (folded(tokens[at],predicates[i].en)) {
+            c->predicate = &predicates[i];
+            return true;
+        }
+    if (c->semantic_roles) c->quality = predicate_quality(adjective_english(tokens[at]));
+    return c->quality != NULL;
+}
+
+static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Clause *shared,
+                               Clause *c) {
+    size_t at = 0;
+    Slice form;
+    bool has_aux = false, aux_third = false, simple = false;
+    const char *be = NULL;
+    if (question) {
+        if (!clause_auxiliary(tokens[at++],c,&aux_third,&simple,&be) ||
+            !entity_prefix(tokens,n,&at,false,c,&c->subject)) return false;
+        has_aux = true;
+    } else {
+        if ((!present(&c->subject) && !entity_prefix(tokens,n,&at,false,c,&c->subject)) || at == n)
+            return false;
+        if (clause_auxiliary(tokens[at],c,&aux_third,&simple,&be)) {
+            has_aux = true;
+            ++at;
+        } else if (shared && shared->future_auxiliary && !shared->negative) {
+            c->tense = FUTURE;
+            has_aux = true;
+        }
+    }
+    if (has_aux && ((be && strcmp(be,copula(&c->subject,c->tense))) ||
+        (simple && aux_third != third_singular(&c->subject)) ||
+        !consume_not(tokens,n,&at,&c->negative))) return false;
+    c->future_auxiliary = has_aux && c->tense == FUTURE;
+    if (at == n) return false;
+    if (c->extended && (c->manner = manner_english(tokens[at]))) {
+        if (c->negative || ++at == n) return false;
+    }
+    form = tokens[at++];
+    if (!c->manner && has_aux && !c->progressive && !c->ability && folded(form,"be") && at+1 == n) {
+        for (size_t i = 0; i < sizeof(predicates)/sizeof(*predicates); ++i)
+            if (folded(tokens[at],predicates[i].en)) {
+                c->predicate = &predicates[i];
+                return true;
+            }
+        if (c->semantic_roles && (c->quality = predicate_quality(adjective_english(tokens[at]))))
+            return true;
+    }
+    if (c->aspectual && c->future_auxiliary && folded(form,"be") && at < n) {
+        c->progressive = true;
+        form = tokens[at++];
+    }
+    size_t count;
+    const Verb *inventory = clause_verbs(c,&count);
+    Clause winner = {0};
+    for (size_t i = 0; i < count; ++i) {
+        Clause trial = *c;
+        trial.verb = &inventory[i];
+        if (!trial.aspectual && (trial.verb->flags & VB_NEW)) continue;
+        if (ambient_clause(&trial) &&
+            (trial.ability || trial.subject.pronoun != &pronouns[P_IT])) continue;
+        if (trial.progressive) {
+            if (!(trial.verb->flags & VB_ACTIVITY)) continue;
+            char form_ing[32];
+            english_progressive(form_ing,trial.verb);
+            if (!folded(form,form_ing)) continue;
+        } else if (has_aux) {
+            if (!folded(form,trial.verb->en)) continue;
+        } else {
+            char finite[32];
+            english_finite(finite,trial.verb,PRESENT,third_singular(&trial.subject));
+            bool present_form = folded(form,finite), past_form = folded(form,trial.verb->past);
+            if (!(present_form || past_form)) continue;
+            if (shared && shared->verb && shared->negative && folded(form,trial.verb->en)) return false;
+            if (present_form && past_form) {
+                if (!trial.temporal_evidence && !trial.time) return false;
+                /* Today, this week and habitual periods can include the past
+                   and the present. They do not determine this finite form. */
+                trial.ambiguous_tense = trial.temporal_evidence && trial.time != TIME_NOW &&
+                                        !past_time(trial.time) && !future_time(trial.time);
+            }
+            trial.tense = past_form && (!present_form || past_time(trial.time)) ? PAST : PRESENT;
+        }
+        if (!trial.semantic_roles) {
+            *c = trial;
+            return english_tail(tokens,n,at,c);
+        }
+        if (ambient_clause(&trial)) trial.subject = (Entity){0};
+        if (!english_tail(tokens,n,at,&trial)) continue;
+        if (winner.verb) return false;
+        winner = trial;
+    }
+    if (!winner.verb) return false;
+    *c = winner;
+    return true;
+}
+
+static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
+    size_t at = folded(tokens[0],"please") ? 1u : 0u;
+    if (at == n) return false;
+    if (folded(tokens[at],"don't")) c->negative = true, ++at;
+    if (at+1 < n && folded(tokens[at],"do") && folded(tokens[at+1],"not")) {
+        c->negative = true;
+        at += 2;
+    }
+    if (at == n) return false;
+    if (c->extended && (c->manner = manner_english(tokens[at]))) {
+        if (c->negative || ++at == n) return false;
+    }
+    Slice form = tokens[at++];
+    size_t count;
+    const Verb *inventory = clause_verbs(c,&count);
+    Clause winner = {0};
+    for (size_t i = 0; i < count; ++i) {
+        if (!folded(form,inventory[i].en) || (inventory[i].flags & VB_AMBIENT) ||
+            (!c->aspectual && (inventory[i].flags & VB_NEW))) continue;
+        Clause trial = *c;
+        trial.verb = &inventory[i];
+        trial.mood = DIRECTIVE;
+        if (!trial.semantic_roles) {
+            *c = trial;
+            return english_tail(tokens,n,at,c);
+        }
+        if (!english_tail(tokens,n,at,&trial)) continue;
+        if (winner.verb) return false;
+        winner = trial;
+    }
+    if (!winner.verb) return false;
+    *c = winner;
+    return true;
+}
+
+static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *shared,
+                          bool sentence_question, Clause *out) {
+    bool question = consume_suffix(&s,"?") || sentence_question;
+    if (question && shared) return false;
+    if (!question) {
+        if (!consume_suffix(&s,".")) (void)consume_suffix(&s,"!");
+    }
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(s,tokens), width = 0;
+    if (!n) return false;
+    Time time = TIME_NONE;
+    Slice *start = tokens;
+    bool fronted_time = token_time(tokens,n,true,o->semantic_roles,&width,&time);
+    if (fronted_time) {
+        n -= width;
+        start += width;
+    } else if (token_time(tokens,n,false,o->semantic_roles,&width,&time)) {
+        n -= width;
+    } else if (shared && shared->fronted_time) {
+        time = shared->time;
+        fronted_time = true;
+    }
+    if (!n) return false;
+    Clause frame = {.time=time,.extended=o->extended,.contextual=o->contextual,
+                    .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
+                    .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
+                    .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
+                    .mood=question ? QUESTION : STATEMENT};
+    if (o->semantic_roles) {
+        size_t site = english_front_site(start,n,&frame);
+        start += site;
+        n -= site;
+    }
+    if (shared) frame.subject = shared->subject;
+    Clause c = frame;
+    bool found = parse_english_copula(start,n,question,&c);
+    if (!found) {
+        c = frame;
+        found = parse_english_verb(start,n,question,shared,&c);
+    }
+    if (!found && !question && !shared) {
+        c = frame;
+        found = parse_directive(start,n,&c);
+    }
+    if (!found || (time == TIME_YET && !c.negative) || (c.mood != DIRECTIVE &&
+        ((past_time(time) && c.tense != PAST) || (future_time(time) && c.tense == PAST)))) return false;
+    if (future_time(time) && c.tense == PRESENT && c.mood != DIRECTIVE) c.tense = FUTURE;
+    *out = c;
+    return true;
+}
+
+typedef struct { const char *text; unsigned role; } Particle;
+static const Particle argument_particles[] = {
+    {"を",ARG_DIRECT},{"に",ARG_DESTINATION|ARG_RECIPIENT},{"へ",ARG_DESTINATION},{"で",ARG_SITE},
+    {"は",ARG_SUBJECT},{"が",ARG_SUBJECT}
+};
+
+static bool particle_at(Slice s, size_t at, const char *key) {
+    size_t n = strlen(key);
+    return n <= s.bytes-at && !memcmp(s.text+at,key,n);
+}
+
+static Slice after_japanese_constituent(Slice rest, const Clause *c) {
+    if (!c->reader_commas) return rest;
+    rest = trim(rest);
+    (void)consume_prefix(&rest,"、");
+    return rest;
+}
+
+static bool japanese_arguments(Slice s, Clause *c) {
+    s = trim(s);
+    if (!s.bytes) return clause_roles_match(c);
+    if (!c->verb && !c->semantic_roles) return false;
+    if (c->aspectual && !c->time) {
+        for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
+            Slice rest = s;
+            if (!consume_prefix(&rest,times[i].ja)) continue;
+            (void)consume_prefix(&rest,"、");
+            Clause trial = *c;
+            trial.time = (Time)i;
+            if (!japanese_arguments(rest,&trial)) continue;
+            *c = trial;
+            return true;
+        }
+    }
+    if (c->extended && !c->manner && !c->negative) {
+        for (size_t i = 0; i < sizeof(manners)/sizeof(*manners); ++i) {
+            Slice rest = s;
+            if (!consume_prefix(&rest,manners[i].ja)) continue;
+            Clause trial = *c;
+            trial.manner = &manners[i];
+            if (!japanese_arguments(after_japanese_constituent(rest,&trial),&trial)) continue;
+            *c = trial;
+            return true;
+        }
+    }
+    for (size_t i = 0; i < sizeof(argument_particles)/sizeof(*argument_particles); ++i) {
+        const Particle *p = &argument_particles[i];
+        unsigned role = (c->verb ? c->verb->roles : 0u) & p->role;
+        bool site = c->semantic_roles && p->role == ARG_SITE && !role;
+        if (site) {
+            if (present(&c->site)) continue;
+            role = ARG_SITE;
+        } else if (c->semantic_roles && p->role == ARG_SUBJECT) {
+            if (present(&c->subject) || c->mood == DIRECTIVE) continue;
+            role = ARG_SUBJECT;
+        } else if (!role || (role == ARG_DIRECT ? present(&c->object) : c->adjunct != 0) ||
+                   (role == ARG_SITE && present(&c->site))) continue;
+        for (size_t at = 1; at < s.bytes; ++at) {
+            Entity argument;
+            if (!particle_at(s,at,p->text) ||
+                !japanese_entity(slice(s.text,at),role != ARG_SUBJECT,true,c,&argument))
+                continue;
+            size_t after = at+strlen(p->text);
+            Clause trial = *c;
+            if (site) { trial.site = argument; trial.site_link = "at"; }
+            else if (role == ARG_SUBJECT) trial.subject = argument;
+            else if (role == ARG_DIRECT) trial.object = argument;
+            else { trial.location = argument; trial.adjunct = role; }
+            Slice rest = after_japanese_constituent(slice(s.text+after,s.bytes-after),&trial);
+            if (japanese_arguments(rest,&trial)) {
+                *c = trial;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool japanese_participants(Slice s, const Clause *shared, Clause *c) {
+    static const char *const markers[] = {"は","が"};
+    s = trim(s);
+    if (c->semantic_roles) {
+        if (!japanese_arguments(s,c)) return false;
+        if (shared && c->mood == STATEMENT && !present(&c->subject)) c->subject = shared->subject;
+        return clause_roles_match(c);
+    }
+    if (c->mood == DIRECTIVE) return japanese_arguments(s,c);
+    for (size_t i = 0; i < sizeof(markers)/sizeof(*markers); ++i) {
+        size_t n = strlen(markers[i]);
+        for (size_t at = 1; at < s.bytes; ++at) {
+            Entity subject;
+            if (!particle_at(s,at,markers[i]) || !japanese_entity(slice(s.text,at),false,true,c,&subject))
+                continue;
+            Clause trial = *c;
+            trial.subject = subject;
+            Slice rest = after_japanese_constituent(slice(s.text+at+n,s.bytes-at-n),&trial);
+            if (japanese_arguments(rest,&trial)) {
+                *c = trial;
+                return true;
+            }
+        }
+    }
+    if (c->mood != STATEMENT || (!shared && !c->semantic_roles)) return false;
+    if (shared) c->subject = shared->subject;
+    return japanese_arguments(s,c);
+}
+
+static bool ordered_time(Join join) { return join == JOIN_BEFORE || join == JOIN_AFTER; }
+
+static Tense japanese_relative_tense(Join join) { return join == JOIN_BEFORE ? PRESENT : PAST; }
+
+static const char *dependent_predicate(const Predicate *p, Join join, const char *normal,
+                                       char scratch[96]) {
+    Slice stem = slice(p->ja,strlen(p->ja));
+    if (join < JOIN_IF || normal != p->ja || !consume_suffix(&stem,"だ")) return normal;
+    memcpy(scratch,stem.text,stem.bytes);
+    const char *ending = join == JOIN_IF ? "" : "な";
+    memcpy(scratch+stem.bytes,ending,strlen(ending)+1);
+    return scratch;
+}
+
+static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join dependent,
+                           const Clause *shared, Clause *out) {
+    Slice s = input;
+    bool inflected = inflected_condition(dependent);
+    bool hypothetical = o->conditional_inflection && (dependent == JOIN_IF || inflected) &&
+                        consume_prefix(&s,"もし");
+    if (hypothetical) {
+        s = trim(s);
+        (void)consume_prefix(&s,"、");
+        s = trim(s);
+    }
+    bool question = consume_suffix(&s,"？") || consume_suffix(&s,"?");
+    if (!question) {
+        if (!consume_suffix(&s,"。") && !consume_suffix(&s,"！")) (void)consume_suffix(&s,".");
+    }
+    if (consume_suffix(&s,"か")) question = true;
+    Time time = TIME_NONE;
+    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+        if ((i != TIME_YET || o->semantic_roles) && consume_prefix(&s,times[i].ja)) {
+            (void)consume_prefix(&s,"、");
+            time = (Time)i;
+            break;
+        }
+    size_t verb_count;
+    const Verb *inventory = clause_verbs(&(Clause){.semantic_roles=o->semantic_roles},&verb_count);
+    bool found = false, ambiguous = false;
+    unsigned best_missing = 0;
+    Clause winner = {0};
+    for (size_t type = 0; type < (o->semantic_roles ? 3u : 2u); ++type) {
+        size_t n = type == 0 ? verb_count : type == 1 ? sizeof(predicates)/sizeof(*predicates) :
+                                                       sizeof(adjectives)/sizeof(*adjectives);
+        for (size_t entry = 0; entry < n; ++entry) {
+            unsigned forms = type == 0 && o->aspectual ? 40u :
+                             type == 0 && o->semantic_roles ? 24u : type == 0 && !question ? 10u : 8u;
+            for (unsigned form = 0; form < forms; ++form) {
+                if (form >= 24u && form < 32u) continue;
+                if ((form & 8u) && (question || form >= 10u)) continue;
+                if ((form & 16u) && (form & 2u)) continue;
+                if (inflected && ((form & 10u) || (dependent == FORM_BA && (form & 4u)))) continue;
+                Clause c = {0};
+                c.explicit_hypothesis = hypothetical;
+                c.time = time;
+                c.extended = o->extended;
+                c.contextual = o->contextual;
+                c.lexical_entities = o->discourse;
+                c.semantic_roles = o->semantic_roles;
+                c.aspectual = o->aspectual;
+                c.noun_morphology = o->noun_morphology;
+                c.opaque_nouns = o->opaque_nouns;
+                c.mixed_script_nominals = o->mixed_script_nominals;
+                c.reader_commas = o->reader_commas;
+                c.tense = (form & 2u) ? PAST : PRESENT;
+                c.negative = (form & 1u) != 0;
+                c.ability = (form & 16u) != 0;
+                c.progressive = (form & 32u) != 0;
+                bool polite = (form & 4u) != 0;
+                c.mood = (form & 8u) ? DIRECTIVE : question ? QUESTION : STATEMENT;
+                char finite[96];
+                const char *ending;
+                if (type == 0) {
+                    c.verb = &inventory[entry];
+                    if ((!c.aspectual && (c.verb->flags & VB_NEW)) ||
+                        (ambient_clause(&c) && (c.mood == DIRECTIVE || c.ability)) ||
+                        (c.progressive && !(c.verb->flags & VB_ACTIVITY))) continue;
+                } else if (type == 1) {
+                    c.predicate = &predicates[entry];
+                } else {
+                    c.quality = predicate_quality(&adjectives[entry]);
+                    if (!c.quality) continue;
+                }
+
+                if (inflected) {
+                    if (c.mood != STATEMENT || !japanese_conditional(finite,&c,dependent,polite)) continue;
+                    ending = finite;
+                } else if (c.verb) {
+                    if (c.progressive) japanese_progressive(finite,c.verb,c.tense,c.negative,polite);
+                    else if (c.ability) japanese_ability(finite,c.verb,c.negative,polite);
+                    else japanese_finite(finite,c.verb,c.tense,c.negative,polite,c.mood);
+                    ending = finite;
+                } else if (c.predicate) {
+                    ending = japanese_predicate(c.predicate,c.tense,c.negative,polite,finite);
+                    ending = dependent_predicate(c.predicate,dependent,ending,finite);
+                } else {
+                    japanese_quality(finite,c.quality,c.tense,c.negative,polite,dependent);
+                    ending = finite;
+                }
+                Slice prefix = s;
+                bool matched = consume_suffix(&prefix,ending);
+                if (!matched && inflected && alternate_japanese_condition(finite,dependent))
+                    matched = consume_suffix(&prefix,finite);
+                if (!matched) {
+                    if (!c.semantic_roles || dependent != JOIN_AFTER || !c.verb ||
+                        c.tense != PAST || c.negative || c.mood != STATEMENT || polite || c.ability || c.progressive)
+                        continue;
+                    japanese_te_form(finite,c.verb);
+                    if (!consume_suffix(&prefix,finite)) continue;
+                }
+                if (!japanese_participants(prefix,ambient_clause(&c) ? NULL : shared,&c) ||
+                    (ambient_clause(&c) && present(&c.subject)) ||
+                    (c.time == TIME_YET && !c.negative) ||
+                    (c.progressive && c.negative && !inflected && c.time != TIME_NOW)) continue;
+                if (inflected) {
+                    c.tense = past_time(c.time) ? PAST : PRESENT;
+                    if (c.ability && c.tense == PAST) continue;
+                } else if (ordered_time(dependent)) {
+                    if (!c.verb || c.negative || c.progressive || c.tense != japanese_relative_tense(dependent))
+                        continue;
+                } else {
+                    if (c.mood != DIRECTIVE && past_time(c.time) && c.tense != PAST) continue;
+                    if (c.mood != DIRECTIVE && future_time(c.time) && c.tense == PRESENT)
+                        c.tense = FUTURE;
+                }
+                if (!o->semantic_roles) {
+                    *out = c;
+                    return true;
+                }
+                if (found && winner.verb == c.verb && winner.predicate == c.predicate &&
+                    winner.quality == c.quality && winner.tense == c.tense &&
+                    winner.negative == c.negative && winner.mood == c.mood && winner.ability == c.ability &&
+                    winner.progressive == c.progressive)
+                    continue;
+                unsigned absent = missing_roles(&c);
+                unsigned missing = (c.mood != DIRECTIVE && !ambient_clause(&c) && !present(&c.subject) ? 1u : 0u) +
+                                   ((absent & ARG_DIRECT) ? 1u : 0u) +
+                                   ((absent & ~ARG_DIRECT) ? 1u : 0u);
+                if (!found || missing < best_missing) {
+                    winner = c;
+                    found = true;
+                    best_missing = missing;
+                    ambiguous = false;
+                } else if (missing == best_missing) {
+                    ambiguous = true;
+                }
+            }
+        }
+    }
+    if (found && !ambiguous) *out = winner;
+    return found && !ambiguous;
+}
+
+
+/* Each dependent relation stores its qualifier first, regardless of surface order.
+   Unmarked mixtures of relations are held because their scope is underdetermined. */
+static const struct { const char *en, *ja, *separator, *ja_alternate; } join_words[] = {
+    {NULL,NULL,NULL,NULL},
+    {"and","、そして",", and ",NULL},{"or","、または"," or ",NULL},
+    {"but","が、",", but ",NULL},{"then","、それから",", then ",NULL},
+    {"if","なら、",NULL,NULL},{"because","ので、",NULL,NULL},
+    {"when","とき、",NULL,NULL},{"although","のに、",NULL,NULL},
+    {"before","前に、",NULL,"前、"},{"after","後に、",NULL,"後で"},
+    {"while","間に、",NULL,"間、"}
+};
+
+enum { LANGUAGE_NODE_LIMIT = 15, LANGUAGE_GROUP_LIMIT = 8 };
+typedef struct {
+    Clause clause;
+    Slice source, raw, connector, tense_basis;
+    Join join, condition_form;
+    size_t first, second;
+    Mood mood;
+    bool grouped, opaque;
+} SentenceNode;
+typedef struct {
+    SentenceNode nodes[LANGUAGE_NODE_LIMIT];
+    size_t count;
+} Sentence;
+
+static const struct { const char *open, *close; bool quote; } language_groups[] = {
+    {"(",")",false},{"（","）",false},{"[","]",false},{"［","］",false},
+    {"「","」",true},{"『","』",true},{"\"","\"",true},{"“","”",true}
+};
+
+typedef struct {
+    Join join, lead, condition_form;
+    size_t begin, end, first_comma, group_end;
+    bool reason_first;
+} SentenceSplit;
+
+static Join japanese_condition_form(Slice source, size_t at) {
+    size_t bytes = strlen("た");
+    if (at >= bytes && particle_at(source,at,"ら、") &&
+        (particle_at(source,at-bytes,"た") || particle_at(source,at-bytes,"だ"))) return FORM_TARA;
+    return particle_at(source,at,"ば、") ? FORM_BA : JOIN_NONE;
+}
+
+static bool english_boundary(Slice s, size_t at) {
+    return at == s.bytes || blank((unsigned char)s.text[at]) || s.text[at] == ',';
+}
+
+static Join read_join(Slice s, size_t at, bool english, const MdLanguageOptions *options, size_t *width) {
+    if (english && at && !english_boundary(s,at-1)) return JOIN_NONE;
+    if (english && s.bytes-at >= 8 && folded(slice(s.text+at,8),"and then") &&
+        english_boundary(s,at+8)) {
+        *width = 8;
+        return JOIN_THEN;
+    }
+    if (!english && options->semantic_roles && particle_at(s,at,"後、")) {
+        *width = strlen("後");
+        return JOIN_AFTER;
+    }
+    if (!english && options->semantic_roles && at >= strlen("て") && particle_at(s,at,"から、") &&
+        (!memcmp(s.text+at-strlen("て"),"て",strlen("て")) ||
+         !memcmp(s.text+at-strlen("で"),"で",strlen("で")))) {
+        *width = strlen("から");
+        return JOIN_AFTER;
+    }
+    size_t last = options->aspectual ? JOIN_WHILE : options->discourse ? JOIN_AFTER : JOIN_CONCESSION;
+    for (size_t i = JOIN_AND; i <= last; ++i) {
+        const char *word = english ? join_words[i].en : join_words[i].ja;
+        size_t n = strlen(word);
+        if (!english && (ordered_time((Join)i) || i == JOIN_WHILE)) {
+            const char *alternate = join_words[i].ja_alternate;
+            if (particle_at(s,at,alternate)) {
+                *width = strlen(alternate);
+                return (Join)i;
+            }
+            n -= strlen("、");
+        }
+        if (n > s.bytes-at) continue;
+        if (english ? folded(slice(s.text+at,n),word) && english_boundary(s,at+n) :
+                      !memcmp(s.text+at,word,n)) {
+            *width = n;
+            return (Join)i;
+        }
+    }
+    return JOIN_NONE;
+}
+
+/* A surface shared by a particle with a pause and a connector must pass
+   the whole sentence grammar under exactly one interpretation. */
+enum { READER_COMMA_LIMIT = 4 };
+typedef struct { const char *at; bool particle; } ReaderCommaChoice;
+typedef struct {
+    ReaderCommaChoice choices[READER_COMMA_LIMIT];
+    const char *pending;
+    size_t count;
+} ReaderCommas;
+
+static bool relation_overlaps_particle(Slice source, size_t at, size_t width) {
+    for (size_t i = 0; i < sizeof(argument_particles)/sizeof(*argument_particles); ++i) {
+        const char *particle = argument_particles[i].text;
+        size_t bytes = strlen(particle);
+        if (bytes + strlen("、") == width && particle_at(source,at,particle) &&
+            particle_at(source,at+bytes,"、")) return true;
+    }
+    return false;
+}
+
+static bool sentence_split(Slice s, bool english, const MdLanguageOptions *options,
+                           ReaderCommas *commas, SentenceSplit *split) {
+    size_t expected[LANGUAGE_GROUP_LIMIT], depth = 0;
+    bool mixed = false;
+    split->first_comma = s.bytes;
+    for (size_t at = 0; at < s.bytes;) {
+        if (depth) {
+            size_t kind = expected[depth-1];
+            const char *close = language_groups[kind].close;
+            if (particle_at(s,at,close)) {
+                at += strlen(close);
+                if (!--depth && !split->group_end) split->group_end = at;
+                continue;
+            }
+            if (language_groups[kind].quote) {
+                ++at;
+                continue;
+            }
+        }
+        size_t group = 0;
+        for (; group < sizeof(language_groups)/sizeof(*language_groups); ++group)
+            if (particle_at(s,at,language_groups[group].open)) break;
+        if (group != sizeof(language_groups)/sizeof(*language_groups)) {
+            if (depth == LANGUAGE_GROUP_LIMIT) return false;
+            expected[depth++] = group;
+            at += strlen(language_groups[group].open);
+            continue;
+        }
+        if (depth) {
+            ++at;
+            continue;
+        }
+        if (s.text[at] == ',' && split->first_comma == s.bytes) split->first_comma = at;
+        size_t width = 0;
+        bool reason_first = false;
+        if (english && options->aspectual && at && s.bytes-at >= 2 &&
+            folded(slice(s.text+at,2),"so") && english_boundary(s,at+2)) {
+            size_t before = at;
+            while (before && blank((unsigned char)s.text[before-1])) --before;
+            reason_first = before > 0 && s.text[before-1] == ',';
+        }
+        Join form = !english && options->conditional_inflection ? japanese_condition_form(s,at) : JOIN_NONE;
+        Join join = reason_first ? JOIN_CAUSE : form != JOIN_NONE ? JOIN_IF :
+                    read_join(s,at,english,options,&width);
+        if (reason_first) width = 2;
+        else if (form != JOIN_NONE) width = strlen("ら、");
+        if (join == JOIN_NONE) {
+            ++at;
+            continue;
+        }
+        if (commas && relation_overlaps_particle(s,at,width)) {
+            size_t choice = 0;
+            while (choice < commas->count && commas->choices[choice].at != s.text+at) ++choice;
+            if (choice == commas->count) {
+                commas->pending = s.text+at;
+                return false;
+            }
+            if (commas->choices[choice].particle) {
+                at += width;
+                continue;
+            }
+        }
+        if (!at && english && join >= JOIN_IF) {
+            split->lead = join;
+        } else if (split->join == JOIN_NONE) {
+            split->join = join;
+            split->begin = at;
+            split->end = at+width;
+            split->reason_first = reason_first;
+            split->condition_form = form;
+        } else if (join != split->join || (join != JOIN_AND && join != JOIN_OR && join != JOIN_THEN)) {
+            mixed = true;
+        }
+        at += width;
+    }
+    return !depth && (split->lead || !mixed);
+}
+
+static Slice before_join(Slice s, size_t at) {
+    Slice left = trim(slice(s.text,at));
+    (void)consume_suffix(&left,",");
+    return trim(left);
+}
+
+static bool participant_in_context(const Entity *entity) {
+    return entity->name.bytes || entity->pronoun || entity->possessor || entity->lexical.entry ||
+           (entity->sense && (entity->sense_types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ORGANIZATION))) ||
+           (entity->noun && entity->noun->participant);
+}
+
+static const Clause *shared_predicate_subject(const SentenceNode *left, Join join, bool english) {
+    if (left->join || left->mood != STATEMENT || !present(&left->clause.subject) || join >= JOIN_IF)
+        return NULL;
+    const Clause *clause = &left->clause;
+    if (english) return clause;
+    /* Additive and sequential coordination can inherit a sole local topic.
+       Other participant roles keep an omitted subject unresolved. */
+    if ((join != JOIN_AND && join != JOIN_THEN) || clause->subject.possessor ||
+        participant_in_context(&clause->object) || participant_in_context(&clause->location))
+        return NULL;
+    return clause;
+}
+
+static bool principal_tense(const Sentence *sentence, size_t index, Tense *tense) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) {
+        if (node->clause.ambiguous_tense) return false;
+        *tense = node->clause.tense;
+        return true;
+    }
+    if (!principal_tense(sentence,node->second,tense)) return false;
+    if (node->join >= JOIN_IF) return true;
+    Tense other;
+    return principal_tense(sentence,node->first,&other) && other == *tense;
+}
+
+static void set_tense_from(SentenceNode *node, Tense tense, Slice basis) {
+    node->clause.tense = tense;
+    node->clause.ambiguous_tense = false;
+    node->tense_basis = basis;
+}
+
+/* Only an asserted, completed past event sets a past sequence. */
+static bool historical_event(const SentenceNode *node) {
+    const Clause *event = &node->clause;
+    return node->join == JOIN_NONE && event->verb && event->mood == STATEMENT &&
+           !event->ambiguous_tense && event->tense == PAST &&
+           !event->negative && !event->ability && !event->progressive;
+}
+
+static bool inherit_sequence_tense(SentenceNode *next, Slice basis) {
+    if (next->join != JOIN_NONE || next->mood != STATEMENT ||
+        !next->clause.ambiguous_tense || next->clause.time != TIME_NONE) return false;
+    set_tense_from(next,PAST,basis);
+    return true;
+}
+
+static bool ordered_events(const SentenceNode *earlier, const SentenceNode *later) {
+    if (earlier->join || later->join) return true;
+    const Clause *a = &earlier->clause, *b = &later->clause;
+    return ordered_intervals(a->time,b->time) &&
+           (a->ambiguous_tense || b->ambiguous_tense || a->tense != FUTURE || b->tense != PAST);
+}
+
+static bool normalize_temporal_anchor(Sentence *sentence, const SentenceNode *relation, bool english) {
+    SentenceNode *anchor = &sentence->nodes[relation->first];
+    SentenceNode *main = &sentence->nodes[relation->second];
+    Clause *event = &anchor->clause;
+    /* A clause describing a stated event supplies a boundary. An unfulfilled
+       event, a state, and an unspecified combination need a richer time model. */
+    if (anchor->join || !event->verb || event->mood != STATEMENT || event->negative ||
+        event->future_auxiliary || event->ability || event->progressive) return false;
+    if (english && relation->join == JOIN_BEFORE && historical_event(anchor) &&
+        main->join == JOIN_NONE && main->mood == STATEMENT && main->clause.ambiguous_tense &&
+        main->clause.time == TIME_NONE)
+        set_tense_from(main,PAST,anchor->source);
+    Tense tense;
+    if (!principal_tense(sentence,relation->second,&tense)) return false;
+    Tense anchored = past_time(event->time) ? PAST : future_time(event->time) ? PRESENT :
+                     tense == PAST ? PAST : PRESENT;
+    if (event->ambiguous_tense) {
+        /* An event before a known past event must also be past. The reverse
+           ordering leaves open whether the other event has happened yet. */
+        if (!english || relation->join != JOIN_AFTER || tense != PAST ||
+            event->time != TIME_NONE || !historical_event(main)) return false;
+        set_tense_from(anchor,PAST,main->source);
+    }
+    if (english && event->tense != anchored &&
+        !(event->tense == FUTURE && future_time(event->time))) return false;
+    event->tense = anchored;
+    return true;
+}
+
+static bool normalize_overlap(Sentence *sentence, const SentenceNode *relation, bool english) {
+    SentenceNode *anchor = &sentence->nodes[relation->first];
+    SentenceNode *main = &sentence->nodes[relation->second];
+    Clause *event = &anchor->clause;
+    const Clause *concurrent = &main->clause;
+    /* A positive activity in progress supplies the interval; "while" can
+       otherwise express contrast, and a state does not establish this reading. */
+    if (anchor->join || main->join || !event->progressive || !concurrent->verb ||
+        event->mood != STATEMENT || concurrent->mood != STATEMENT ||
+        event->negative || concurrent->negative || concurrent->ability ||
+        event->tense == FUTURE || concurrent->tense == FUTURE ||
+        (event->time && concurrent->time && event->time != concurrent->time) ||
+        (concurrent->time == TIME_NOW && event->tense == PAST)) return false;
+    if (concurrent->ambiguous_tense)
+        set_tense_from(main,event->tense,anchor->source);
+    if (event->time == TIME_NOW && concurrent->tense != PRESENT) return false;
+    if (event->tense == concurrent->tense) return true;
+    /* Japanese relative nonpast can describe an activity underway at a
+       past main event. An explicitly past qualifier cannot move forward. */
+    if (english || event->tense != PRESENT || concurrent->tense != PAST) return false;
+    event->tense = PAST;
+    return true;
+}
+
+static bool independent_join(Join join) {
+    return join == JOIN_AND || join == JOIN_BUT || join == JOIN_THEN;
+}
+
+static bool folded_ending(Slice word, const char *ending) {
+    size_t bytes = strlen(ending);
+    return word.bytes > bytes && folded(slice(word.text+word.bytes-bytes,bytes),ending);
+}
+
+static bool opaque_english_predicate(Slice word) {
+    static const char *const function_words[] = {
+        "a","an","the","this","that","these","those","of","with","without","through","by","for","to","at","in",
+        "as","unless","until","since","once","though","whereas","where","when","whenever","wherever","provided",
+        "lest","otherwise","however","therefore","rather","even","only","not","nor","yes","no","so","yet",
+        "what","who","whom","whose","which","why","how"
+    };
+    if (!opaque_word(word,true,false)) return false;
+    for (size_t i = JOIN_AND; i <= JOIN_WHILE; ++i)
+        if (folded(word,join_words[i].en)) return false;
+    for (size_t i = 0; i < sizeof(function_words)/sizeof(*function_words); ++i)
+        if (folded(word,function_words[i])) return false;
+    return true;
+}
+
+static Clause opaque_grammar(const MdLanguageOptions *options) {
+    return (Clause){.extended=options->extended,.contextual=options->contextual,.aspectual=options->aspectual,
+                    .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
+                    .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
+                    .reader_commas=options->reader_commas};
+}
+
+static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    if (!consume_suffix(&raw,".")) (void)consume_suffix(&raw,"!");
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(raw,tokens), at = 0;
+    if (!n) return false;
+
+    Clause clause = opaque_grammar(options);
+    if (entity_prefix(tokens,n,&at,false,&clause,&clause.subject) && at < n) {
+        bool third, present_form;
+        const char *be = NULL;
+        bool aux = clause_auxiliary(tokens[at],&clause,&third,&present_form,&be);
+        if (aux) {
+            ++at;
+            if ((be && strcmp(be,copula(&clause.subject,clause.tense))) ||
+                (present_form && third != third_singular(&clause.subject)) ||
+                !consume_not(tokens,n,&at,&clause.negative)) return false;
+        }
+        if (at < n && opaque_english_predicate(tokens[at])) {
+            Slice verb = tokens[at++];
+            bool past = folded_ending(verb,"ed");
+            bool finite = past || (third_singular(&clause.subject) && folded_ending(verb,"s"));
+            if ((aux && (!clause.progressive || folded_ending(verb,"ing"))) || (!aux && finite)) {
+                if (!aux && past) clause.tense = PAST;
+                if (at < n && (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n))
+                    return false;
+                *out = clause;
+                return true;
+            }
+        }
+    }
+
+    clause = opaque_grammar(options);
+    clause.mood = DIRECTIVE;
+    at = folded(tokens[0],"please") ? 1u : 0u;
+    bool marked = at != 0;
+    if (at < n && folded(tokens[at],"don't")) {
+        clause.negative = true;
+        ++at;
+    } else if (at+1 < n && folded(tokens[at],"do") && folded(tokens[at+1],"not")) {
+        clause.negative = true;
+        at += 2;
+    }
+    if (at == n || !opaque_english_predicate(tokens[at++])) return false;
+    if (at < n) {
+        if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) return false;
+        if (!marked && !clause.negative &&
+            clause.object.determiner == DET_NONE && !clause.object.possessor) return false;
+    } else if (!marked && !clause.negative) return false;
+    *out = clause;
+    return true;
+}
+
+static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    static const Verb slots = {.roles=ARG_DIRECT};
+    static const char *const finite[] = {
+        "ました","ません","した","なかった","ます","ない","った","いた","んだ","いだ","た","る","く","す"
+    };
+    if (!consume_suffix(&raw,"。") && !consume_suffix(&raw,"！")) (void)consume_suffix(&raw,".");
+    for (size_t at = 0; at < raw.bytes; ++at) {
+        if (((unsigned char)raw.text[at] & 0xc0u) == 0x80u) continue;
+        Slice prefix = slice(raw.text,at);
+        Slice verb = trim(slice(raw.text+at,raw.bytes-at));
+        if (!opaque_word(verb,false,true)) continue;
+        Slice ending = verb;
+        bool directive = (consume_suffix(&ending,"てください") || consume_suffix(&ending,"でください")) &&
+                         ending.bytes != 0;
+        bool framed = false;
+        for (size_t i = 0; !directive && !framed && i < sizeof(finite)/sizeof(*finite); ++i) {
+            ending = verb;
+            framed = consume_suffix(&ending,finite[i]) && ending.bytes != 0;
+        }
+        if (!directive && !framed) continue;
+
+        Clause clause = opaque_grammar(options);
+        clause.verb = &slots;
+        clause.mood = directive ? DIRECTIVE : STATEMENT;
+        if (!prefix.bytes || !japanese_arguments(prefix,&clause)) continue;
+        if (!directive && !present(&clause.subject)) continue;
+        if (directive && !present(&clause.object)) continue;
+        clause.verb = NULL;
+        *out = clause;
+        return true;
+    }
+    return false;
+}
+
+static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Join dependent,
+                           const Clause *shared, bool sentence_question, unsigned depth,
+                           bool opaque_scope, ReaderCommas *commas, Sentence *sentence) {
+    s = trim(s);
+    if (!s.bytes || depth > LANGUAGE_GROUP_LIMIT || sentence->count == LANGUAGE_NODE_LIMIT) return false;
+    SentenceSplit split = {0};
+    if (o->extended && !sentence_split(s,english,o,commas,&split)) return false;
+    Slice grouped = s;
+    (void)consume_suffix(&grouped,english ? "." : "。");
+    if (o->extended && !split.lead && split.group_end == grouped.bytes) {
+        Slice raw = s;
+        s = grouped;
+        for (size_t i = 0; i < sizeof(language_groups)/sizeof(*language_groups); ++i) {
+            if (language_groups[i].quote || !consume_prefix(&s,language_groups[i].open)) continue;
+            if (!consume_suffix(&s,language_groups[i].close)) return false;
+            size_t grouped_node = sentence->count;
+            if (!parse_sentence(s,english,o,dependent,shared,sentence_question,depth+1,opaque_scope,commas,sentence))
+                return false;
+            sentence->nodes[grouped_node].raw = raw;
+            sentence->nodes[grouped_node].grouped = true;
+            return true;
+        }
+        if (o->opaque_nouns) s = raw;
+    }
+    SentenceNode *node = &sentence->nodes[sentence->count++];
+    *node = (SentenceNode){.source=s,.raw=s};
+    if (!(split.lead || split.join)) {
+        bool found;
+        if (english) {
+            found = parse_english(s,o,NULL,sentence_question,&node->clause);
+            if (shared && (!found || node->clause.mood == DIRECTIVE) &&
+                parse_english(s,o,shared,sentence_question,&node->clause)) found = true;
+        } else {
+            found = parse_japanese(s,o,dependent,shared,&node->clause);
+        }
+        if (!found && opaque_scope && !sentence_question && !inflected_condition(dependent)) {
+            found = english ? opaque_english_clause(s,o,&node->clause) :
+                              opaque_japanese_clause(s,o,&node->clause);
+            node->opaque = found;
+        }
+        node->mood = node->clause.mood;
+        return found;
+    }
+    node->join = split.lead ? split.lead : split.join;
+    node->condition_form = split.condition_form;
+    Slice first, second;
+    if (split.lead) {
+        size_t begin = strlen(join_words[node->join].en);
+        if (split.first_comma <= begin || split.first_comma == s.bytes) return false;
+        first = slice(s.text+begin,split.first_comma-begin);
+        second = slice(s.text+split.first_comma+1,s.bytes-split.first_comma-1);
+    } else {
+        node->connector = slice(s.text+split.begin,split.end-split.begin);
+        first = before_join(s,split.begin);
+        second = slice(s.text+split.end,s.bytes-split.end);
+        if (!english) (void)consume_prefix(&second,"、");
+        if (english && node->join >= JOIN_IF && !split.reason_first) {
+            if (consume_suffix(&second,"?")) {
+                if (!ordered_time(node->join)) return false;
+                sentence_question = true;
+            }
+            (void)consume_suffix(&second,".");
+            (void)consume_suffix(&second,"!");
+            Slice main = first;
+            first = second;
+            second = main;
+        }
+    }
+    bool subordinate = node->join >= JOIN_IF;
+    bool child_opaque = false;
+    if (o->opaque_nouns && independent_join(node->join)) {
+        Slice boundary = trim(slice(s.text,split.begin));
+        child_opaque = !english || consume_suffix(&boundary,",");
+    } else if (opaque_scope && (node->join == JOIN_IF || node->join == JOIN_OR)) {
+        /* A quoted or grouped logical scope stays atomic when shown as raw. */
+        child_opaque = true;
+    }
+    node->first = sentence->count;
+    Join qualifier_form = node->condition_form ? node->condition_form : subordinate ? node->join : JOIN_NONE;
+    if (!parse_sentence(first,english,o,qualifier_form,
+                        subordinate ? NULL : shared,false,depth+1,child_opaque,commas,sentence)) return false;
+    node->second = sentence->count;
+    const SentenceNode *preceding = &sentence->nodes[node->first];
+    shared = !preceding->opaque && o->contextual && (english || !o->aspectual) ?
+             shared_predicate_subject(preceding,node->join,english) : NULL;
+    if (!parse_sentence(second,english,o,dependent,shared,sentence_question,depth+1,child_opaque,commas,sentence))
+        return false;
+    if (node->condition_form) {
+        const SentenceNode *main = &sentence->nodes[node->second];
+        Tense tense;
+        /* An affirmative past result can report an actual sequence. The
+           conditional suffix alone does not decide that reading. */
+        if (main->opaque || (main->mood != DIRECTIVE &&
+                             (!principal_tense(sentence,node->second,&tense) || tense == PAST)))
+            return false;
+    }
+    if (ordered_time(node->join)) {
+        const SentenceNode *qualifier = &sentence->nodes[node->first];
+        const SentenceNode *main = &sentence->nodes[node->second];
+        if (o->temporal_evidence &&
+            !(node->join == JOIN_BEFORE ? ordered_events(main,qualifier) : ordered_events(qualifier,main)))
+            return false;
+        if (!normalize_temporal_anchor(sentence,node,english)) return false;
+    }
+    if (node->join == JOIN_WHILE && !normalize_overlap(sentence,node,english)) return false;
+    if (o->temporal_evidence && node->join == JOIN_THEN) {
+        SentenceNode *earlier = &sentence->nodes[node->first];
+        SentenceNode *later = &sentence->nodes[node->second];
+        if (!ordered_events(earlier,later)) return false;
+        if (english && historical_event(earlier))
+            (void)inherit_sequence_tense(later,earlier->source);
+        if (english && historical_event(later))
+            (void)inherit_sequence_tense(earlier,later->source);
+    }
+    Mood first_mood = sentence->nodes[node->first].mood;
+    node->mood = sentence->nodes[node->second].mood;
+    return subordinate ? first_mood == STATEMENT : first_mood == node->mood && node->mood != QUESTION;
+}
+
+static bool explore_reader_commas(Slice source, const MdLanguageOptions *options,
+                                 ReaderCommas *commas, Sentence *trial, Sentence *winner) {
+    if (commas->count == READER_COMMA_LIMIT) return false;
+    ReaderCommaChoice *choice = &commas->choices[commas->count++];
+    choice->at = commas->pending;
+
+    bool unique = true;
+    for (unsigned candidate = 0; candidate < 2u; ++candidate) {
+        choice->particle = candidate != 0;
+        commas->pending = NULL;
+        trial->count = 0;
+        if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,commas,trial)) {
+            if (winner->count) { unique = false; break; }
+            winner->count = trial->count;
+            memcpy(winner->nodes,trial->nodes,trial->count*sizeof(*trial->nodes));
+        } else if (commas->pending && !explore_reader_commas(source,options,commas,trial,winner)) {
+            unique = false;
+            break;
+        }
+    }
+    --commas->count;
+    return unique;
+}
+
+static bool parse_japanese_sentence(Slice source, const MdLanguageOptions *options,
+                                    Sentence *sentence) {
+    ReaderCommas commas = {0};
+    if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,
+                       options->reader_commas ? &commas : NULL,sentence)) return true;
+    if (!commas.pending) return false;
+    Sentence trial;
+    sentence->count = 0;
+    return explore_reader_commas(source,options,&commas,&trial,sentence) && sentence->count != 0;
+}
+
+static bool entity_has_proper_name(const Entity *e) {
+    /* Only the lexical names of languages start in upper case. */
+    return e->name.bytes || (e->noun && e->noun->en[0] != (char)fold((unsigned char)e->noun->en[0]));
+}
+
+static bool sentence_has_proper_name(const Sentence *sentence) {
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const Clause *c = &sentence->nodes[i].clause;
+        if (entity_has_proper_name(&c->subject) || entity_has_proper_name(&c->object) ||
+            entity_has_proper_name(&c->location) || entity_has_proper_name(&c->site)) return true;
+    }
+    return false;
+}
+
+static bool sentence_number_supported(const Sentence *sentence, bool english) {
+    if (!english) return true;
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join != JOIN_NONE) continue;
+        const Clause *c = &node->clause;
+        const Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
+        for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
+            const Entity *e = roles[j];
+            if (!e->noun_morphology || !e->sense || !e->plural || !e->japanese_source) continue;
+            const char *form = NULL;
+            const char *base = e->sense->english;
+            if (md_senses_english_plurals(base,strlen(base),&form) > 1) return false;
+        }
+    }
+    return true;
+}
+
+static void write_slice(MdWriter *w, Slice s) {
+    if (!w->ok || s.bytes >= w->cap-w->len) {
+        w->ok = false;
+        return;
+    }
+    memcpy(w->buf+w->len,s.text,s.bytes);
+    w->len += s.bytes;
+    w->buf[w->len] = '\0';
+}
+
+static void english_word(MdWriter *w, const char *word, bool capital) {
+    if (capital && *word >= 'a' && *word <= 'z') {
+        char first[2] = {(char)(*word-'a'+'A'),'\0'};
+        md_write(w,first);
+        ++word;
+    }
+    md_write(w,word);
+}
+
+static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, bool first) {
+    const Pronoun *pronoun = e->anaphoric_surface ? e->anaphoric_surface : e->pronoun;
+    if (pronoun) {
+        if (en) english_word(w,object ? pronoun->object : pronoun->en,first);
+        else md_write(w,pronoun->ja);
+        return;
+    }
+    if (e->name.bytes) {
+        write_slice(w,e->name);
+        return;
+    }
+    if (!has_noun(e)) return;
+    if (en) {
+        const char *word = e->sense ? e->sense->english : e->lexical.entry ? e->lexical.english :
+                           e->plural && e->noun->plural ? e->noun->plural : e->noun->en;
+        char plural[NOUN_KEY_CAP];
+        if (e->sense && e->plural) {
+            const char *inflected = NULL;
+            if (e->noun_morphology && !e->japanese_source && e->surface.bytes &&
+                e->surface.bytes < sizeof(plural)) {
+                memcpy(plural,e->surface.text,e->surface.bytes);
+                plural[e->surface.bytes] = '\0';
+                inflected = plural;
+            } else if (e->noun_morphology &&
+                       md_senses_english_plurals(word,strlen(word),&inflected) > 1) {
+                w->ok = false;
+                return;
+            }
+            if (!inflected) {
+                english_plural(plural,word);
+                if (!plural[0]) { w->ok = false; return; }
+                inflected = plural;
+            }
+            word = inflected;
+        }
+        const char *article = e->possessor ? e->possessor->possessive : NULL;
+        const char *article_next = e->adjective_count ? e->adjectives[0]->en : word;
+        switch (e->determiner) {
+        case DET_DEFINITE: article = "the"; break;
+        case DET_INDEFINITE: article = strchr("aeiou",fold((unsigned char)article_next[0])) ? "an" : "a"; break;
+        case DET_THIS: article = e->plural ? "these" : "this"; break;
+        case DET_THAT: article = e->plural ? "those" : "that"; break;
+        case DET_ONE: article = "one"; break;
+        default:
+            if (!article && e->sense && e->japanese_source && !e->plural &&
+                (e->sense_types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ARTIFACT|MD_SEM_LOCATION|
+                                   MD_SEM_ORGANIZATION|MD_SEM_EVENT|MD_SEM_BODY|MD_SEM_PLANT)))
+                article = "the";
+            break;
+        }
+        if (article) {
+            english_word(w,article,first);
+            md_write(w," ");
+        }
+        for (size_t i = 0; i < e->adjective_count; ++i) {
+            english_word(w,e->adjectives[i]->en,first && !article && i == 0);
+            md_write(w," ");
+        }
+        english_word(w,word,first && !article && !e->adjective_count);
+    } else {
+        const char *prefix = NULL;
+        switch (e->determiner) {
+        case DET_DEFINITE: prefix = "その"; break;
+        case DET_INDEFINITE: prefix = "ある"; break;
+        case DET_THIS: prefix = "この"; break;
+        case DET_THAT: prefix = "あの"; break;
+        case DET_ONE: prefix = "一つの"; break;
+        default: break;
+        }
+        if (e->possessor) {
+            md_write(w,e->possessor->ja);
+            md_write(w,"の");
+        } else if (prefix) md_write(w,prefix);
+        if (e->plural) md_write(w,"複数の");
+        for (size_t i = 0; i < e->adjective_count; ++i) md_write(w,e->adjectives[i]->ja);
+        md_write(w,e->sense ? e->sense->japanese : e->lexical.entry ? e->lexical.japanese : e->noun->ja);
+    }
+}
+
+static void word_space(MdWriter *w, const char *word) {
+    md_write(w," ");
+    md_write(w,word);
+}
+
+static void english_arguments(MdWriter *w, const Clause *c) {
+    if (present(&c->object)) {
+        if (c->verb->object_link) word_space(w,c->verb->object_link);
+        md_write(w," ");
+        write_entity(w,&c->object,true,true,false);
+    }
+    if (present(&c->location)) {
+        if (*c->verb->link) word_space(w,c->verb->link);
+        md_write(w," ");
+        write_entity(w,&c->location,true,true,false);
+    }
+}
+
+static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions *o, bool first) {
+    if (c->fronted_site) {
+        english_word(w,c->site_link,first);
+        md_write(w," ");
+        write_entity(w,&c->site,true,true,false);
+        md_write(w,", ");
+        first = false;
+    }
+    if (c->mood == DIRECTIVE) {
+        /* An explicit instruction stays an instruction. */
+        bool first_verb = first && !o->polite && !c->negative;
+        if (o->polite) md_write(w,first ? "Please " : "please ");
+        if (c->negative) md_write(w,first && !o->polite ? "Do not " : "do not ");
+        english_word(w,c->verb->en,first_verb);
+        english_arguments(w,c);
+    } else {
+        bool question = c->mood == QUESTION;
+        const char *aux = c->ability ? "can" : c->tense == FUTURE ? "will" :
+                          (c->predicate || c->quality || c->progressive) ? copula(&c->subject,c->tense) :
+                          (question || c->negative) ? c->tense == PAST ? "did" :
+                              third_singular(&c->subject) ? "does" : "do" : NULL;
+        if (question && aux) {
+            english_word(w,aux,first);
+            md_write(w," ");
+        }
+        if (ambient_clause(c)) english_word(w,"it",first && !question);
+        else write_entity(w,&c->subject,true,false,first && !question);
+        if (!question && aux) word_space(w,aux);
+        if (c->negative) word_space(w,"not");
+        if (c->predicate || c->quality) {
+            if (c->tense == FUTURE) word_space(w,"be");
+            word_space(w,c->predicate ? c->predicate->en : c->quality->en);
+        } else {
+            char finite[32];
+            if (c->progressive) {
+                if (c->tense == FUTURE) word_space(w,"be");
+                english_progressive(finite,c->verb);
+            } else english_finite(finite,c->verb,aux ? PRESENT : c->tense,aux ? false : third_singular(&c->subject));
+            word_space(w,finite);
+            english_arguments(w,c);
+        }
+    }
+    if (present(&c->site) && !c->fronted_site) {
+        word_space(w,c->site_link);
+        md_write(w," ");
+        write_entity(w,&c->site,true,true,false);
+    }
+    if (c->manner) word_space(w,c->manner->en);
+    if (c->time) word_space(w,times[c->time].en);
+}
+
+static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions *o,
+                           Join dependent) {
+    bool temporal = ordered_time(dependent);
+    if (c->explicit_hypothesis) md_write(w,"もし、");
+    if (!temporal && c->tense == FUTURE && !future_time(c->time)) {
+        md_write(w,"今後");
+        if (c->time) md_write(w,"は");
+    }
+    if (c->time) md_write(w,times[c->time].ja);
+    if (c->time || (!temporal && c->tense == FUTURE)) md_write(w,"、");
+    if (present(&c->subject)) {
+        write_entity(w,&c->subject,false,false,false);
+        md_write(w,temporal || dependent == JOIN_WHILE ? "が" : "は");
+    }
+    if (present(&c->site)) {
+        write_entity(w,&c->site,false,true,false);
+        md_write(w,"で");
+    }
+    if (present(&c->location)) {
+        write_entity(w,&c->location,false,true,false);
+        md_write(w,c->adjunct == ARG_SITE ? "で" : "に");
+    }
+    if (present(&c->object)) {
+        write_entity(w,&c->object,false,true,false);
+        md_write(w,"を");
+    }
+    if (c->manner) md_write(w,c->manner->ja);
+    char finite[96];
+    bool polite = o->polite && dependent < JOIN_IF;
+    if (inflected_condition(dependent)) {
+        if (!japanese_conditional(finite,c,dependent,false)) w->ok = false;
+        else md_write(w,finite);
+    } else if (c->predicate) {
+        const char *word = japanese_predicate(c->predicate,c->tense,c->negative,polite,finite);
+        md_write(w,dependent_predicate(c->predicate,dependent,word,finite));
+    } else if (c->quality) {
+        japanese_quality(finite,c->quality,c->tense,c->negative,polite,dependent);
+        md_write(w,finite);
+    } else {
+        Tense tense = temporal ? japanese_relative_tense(dependent) : c->tense;
+        if (c->progressive) japanese_progressive(finite,c->verb,tense,c->negative,polite);
+        else if (c->ability) japanese_ability(finite,c->verb,c->negative,polite);
+        else japanese_finite(finite,c->verb,tense,c->negative,polite,c->mood);
+        md_write(w,finite);
+    }
+}
+
+static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
+                           const MdLanguageOptions *o, Join dependent, bool first, bool root) {
+    const SentenceNode *node = &s->nodes[index];
+    if (node->join == JOIN_NONE) {
+        if (o->english) write_english(w,&node->clause,o,first);
+        else write_japanese(w,&node->clause,o,dependent);
+    } else {
+        bool subordinate = node->join >= JOIN_IF;
+        if (!root) md_write(w,o->english ? "(" : "（");
+        if (o->english && subordinate) {
+            english_word(w,join_words[node->join].en,first);
+            md_write(w," ");
+        }
+        Join qualifier = node->condition_form ? node->condition_form : subordinate ? node->join : JOIN_NONE;
+        write_sentence(w,s,node->first,o,qualifier,first && !subordinate,false);
+        md_write(w,o->english ? subordinate ? ", " : join_words[node->join].separator :
+                   node->condition_form == FORM_TARA ? "ら、" :
+                   node->condition_form == FORM_BA ? "ば、" : join_words[node->join].ja);
+        write_sentence(w,s,node->second,o,dependent,false,false);
+        if (!root) md_write(w,o->english ? ")" : "）");
+    }
+    if (!root) return;
+    if (o->english) md_write(w,node->mood == QUESTION ? "?" : ".");
+    else if (node->mood == QUESTION) md_write(w,o->polite ? "か？" : "？");
+    else md_write(w,"。");
+}
+
+static bool safe_label(const char *s) {
+    if (!s) return true;
+    size_t n = strlen(s);
+    if (!n || n > 256 || !md_utf8_valid(s,n)) return false;
+    for (size_t i = 0; i < n; ++i)
+        if ((unsigned char)s[i] < 0x20u || (unsigned char)s[i] == 0x7fu) return false;
+    return true;
+}
+
+static bool safe_source(const char *s, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char ch = (unsigned char)s[i];
+        if ((ch < 0x20u && !blank(ch)) || ch == 0x7fu) return false;
+    }
+    return true;
+}
+
+static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *options,
+                                    bool *english, Sentence *sentence) {
+    sentence->count = 0;
+    *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence);
+    if (*english) return true;
+    sentence->count = 0;
+    return parse_japanese_sentence(source,options,sentence);
+}
+
+enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
+typedef enum { IDENTITY_LEGACY, IDENTITY_OCCURRENCE, IDENTITY_DESCRIPTION } ReferentIdentity;
+typedef struct {
+    Entity entity;
+    MdChatSpan source;
+    bool subject;
+} Referent;
+typedef struct {
+    Referent items[REFERENT_LIMIT];
+    size_t count;
+    MdChatSpan source;
+    bool english, saturated, past_event;
+    Time event_time;
+    ReferentIdentity identity;
+} Discourse;
+
+static unsigned referent_kind(const Entity *entity) {
+    const Pronoun *p = entity->anaphoric_surface ? entity->anaphoric_surface : entity->pronoun;
+    if (p && p != &pronouns[P_IT] && p != &pronouns[P_THEY]) return REFERENT_PERSON;
+    if (entity->noun) return entity->noun->person ? REFERENT_PERSON : REFERENT_THING;
+    if (entity->sense && !(entity->sense_types & MD_SEM_OTHER))
+        return (entity->sense_types & MD_SEM_PERSON ? REFERENT_PERSON : 0u) |
+               (entity->sense_types & ~MD_SEM_PERSON ? REFERENT_THING : 0u);
+    Slice name = entity->name;
+    if (consume_suffix(&name,"さん") || consume_suffix(&name,"氏")) return REFERENT_PERSON;
+    return REFERENT_PERSON | REFERENT_THING;
+}
+
+static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity identity) {
+    if (identity == IDENTITY_DESCRIPTION) {
+        const char *a_origin = a->antecedent_identity ? a->antecedent_identity : a->surface.text;
+        const char *b_origin = b->antecedent_identity ? b->antecedent_identity : b->surface.text;
+        if (a_origin && a_origin == b_origin) return true;
+        if (a->name.bytes)
+            return a->name.bytes == b->name.bytes && !memcmp(a->name.text,b->name.text,a->name.bytes);
+        return a->pronoun && a->pronoun == b->pronoun;
+    }
+    if (identity == IDENTITY_OCCURRENCE && a->surface.bytes && a->surface.text == b->surface.text &&
+        a->surface.bytes == b->surface.bytes) return true;
+    if (a->discourse_identity && b->discourse_identity)
+        return a->discourse_identity == b->discourse_identity;
+    if (a->name.bytes)
+        return a->name.bytes == b->name.bytes && !memcmp(a->name.text,b->name.text,a->name.bytes);
+    if (a->surface.bytes && b->surface.bytes && a->plural == b->plural &&
+        a->determiner == DET_DEFINITE && b->determiner == DET_DEFINITE) {
+        if (a->noun && a->noun == b->noun) return true;
+        if (a->sense_established && b->sense_established &&
+            a->sense->synset == b->sense->synset) return true;
+    }
+    return a->pronoun && a->pronoun == b->pronoun;
+}
+
+static void remember_referent(Discourse *discourse, const Entity *entity, bool subject) {
+    if (!present(entity) || entity->ambiguous_reference || discourse->saturated) return;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        Referent *known = &discourse->items[i];
+        if (!same_referent(&known->entity,entity,discourse->identity)) continue;
+        known->subject = known->subject || subject;
+        if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
+        const Pronoun *surface = entity->anaphoric_surface;
+        if (surface) known->entity.anaphoric_surface = surface;
+        return;
+    }
+    if (discourse->count == REFERENT_LIMIT) {
+        discourse->count = 0;
+        discourse->saturated = true;
+        return;
+    }
+    Referent *added = &discourse->items[discourse->count++];
+    *added = (Referent){.entity=*entity,.source=discourse->source,.subject=subject};
+    added->entity.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
+}
+
+static void reset_discourse(Discourse *discourse) {
+    discourse->count = 0;
+    discourse->saturated = false;
+    discourse->past_event = false;
+}
+
+static void remember_clause(Discourse *discourse, const Clause *clause) {
+    const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
+    for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i) {
+        remember_referent(discourse,roles[i],i == 0);
+        const Pronoun *possessor = roles[i]->possessor;
+        if (possessor) {
+            Entity owner = {.pronoun=possessor,.plural=possessor->plural};
+            remember_referent(discourse,&owner,false);
+        }
+    }
+}
+
+static bool asserted_join(Join join) {
+    return join == JOIN_AND || join == JOIN_BUT || join == JOIN_THEN ||
+           join == JOIN_CAUSE || join == JOIN_AFTER || join == JOIN_WHEN || join == JOIN_WHILE;
+}
+
+static bool past_branch(const Sentence *sentence, size_t index) {
+    Tense tense;
+    return principal_tense(sentence,index,&tense) && tense == PAST;
+}
+
+static bool factual_relation(const Sentence *sentence, const SentenceNode *node) {
+    if (!asserted_join(node->join) || node->mood != STATEMENT) return false;
+    if (node->join == JOIN_AFTER || node->join == JOIN_WHEN || node->join == JOIN_WHILE)
+        return past_branch(sentence,node->first) && past_branch(sentence,node->second);
+    Tense first, second;
+    return principal_tense(sentence,node->first,&first) && first != FUTURE &&
+           principal_tense(sentence,node->second,&second) && second != FUTURE;
+}
+
+static bool asserted_branch(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    const Clause *c = &node->clause;
+    if (node->join == JOIN_NONE)
+        return node->mood == STATEMENT && !c->negative && c->tense != FUTURE && !c->ability;
+    return factual_relation(sentence,node) && asserted_branch(sentence,node->first) &&
+           asserted_branch(sentence,node->second);
+}
+
+static void remember_sentence(Discourse *discourse, const Sentence *sentence,
+                              MdChatSpan source, bool english, ReferentIdentity identity) {
+    bool scoped = identity != IDENTITY_LEGACY;
+    if (discourse->english != english) reset_discourse(discourse);
+    if (scoped && !asserted_branch(sentence,0)) {
+        reset_discourse(discourse);
+        return;
+    }
+    for (size_t i = 0; !scoped && i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join != JOIN_NONE) {
+            if (node->join == JOIN_AND || node->join == JOIN_BUT || node->join == JOIN_THEN) continue;
+        } else if (node->mood == STATEMENT && !node->clause.negative && node->clause.tense != FUTURE) {
+            continue;
+        }
+        reset_discourse(discourse);
+        return;
+    }
+    discourse->source = source;
+    discourse->english = english;
+    discourse->past_event = english && historical_event(&sentence->nodes[0]);
+    discourse->event_time = discourse->past_event ? sentence->nodes[0].clause.time : TIME_NONE;
+    discourse->identity = identity;
+    for (size_t i = 0; i < discourse->count; ++i) discourse->items[i].subject = false;
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join == JOIN_NONE) remember_clause(discourse,&node->clause);
+    }
+}
+
+static bool paragraph_break(const char *source, size_t begin, size_t end) {
+    unsigned lines = 0;
+    for (size_t i = begin; i < end; ++i) {
+        if (source[i] == '\n' && i > begin && source[i-1] == '\r') continue;
+        if ((source[i] == '\n' || source[i] == '\r') && ++lines > 1) return true;
+    }
+    return false;
+}
+
+static const Entity *previous_topic(const Discourse *discourse) {
+    const Entity *subject = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *referent = &discourse->items[i];
+        if (!referent->subject) continue;
+        if (subject) return NULL;
+        subject = &referent->entity;
+    }
+    if (!subject) return NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Entity *competitor = &discourse->items[i].entity;
+        if (competitor == subject) continue;
+        if (participant_in_context(subject) ? participant_in_context(competitor) :
+            (referent_kind(competitor) & REFERENT_THING) != 0u) return NULL;
+    }
+    return subject;
+}
+
+static bool third_person_reference(const Pronoun *pronoun) {
+    return pronoun == &pronouns[P_HE] || pronoun == &pronouns[P_SHE] ||
+           pronoun == &pronouns[P_IT] || pronoun == &pronouns[P_THEY];
+}
+
+static bool referent_compatible(const Entity *candidate, const Entity *reference,
+                                const Entity *exclude, ReferentIdentity identity) {
+    if (!present(candidate) ||
+        (exclude && (exclude == candidate || same_referent(exclude,candidate,identity))))
+        return false;
+    const Pronoun *pronoun = reference->pronoun;
+    unsigned kinds = pronoun == &pronouns[P_IT] ? REFERENT_THING :
+                     pronoun == &pronouns[P_THEY] ? REFERENT_PERSON | REFERENT_THING : REFERENT_PERSON;
+    const Pronoun *surface = candidate->anaphoric_surface ?
+                             candidate->anaphoric_surface : candidate->pronoun;
+    return (!surface || third_person_reference(surface)) && candidate->plural == reference->plural &&
+           (referent_kind(candidate) & kinds) != 0u &&
+           !(surface == &pronouns[P_HE] && pronoun == &pronouns[P_SHE]) &&
+           !(surface == &pronouns[P_SHE] && pronoun == &pronouns[P_HE]);
+}
+
+static const Referent *compatible_referent(const Discourse *discourse, const Entity *reference,
+                                           const Entity *exclude, unsigned allowed) {
+    const Referent *matched = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        if (!referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
+            !fits_role(&candidate->entity,allowed)) continue;
+        if (matched) return NULL;
+        matched = candidate;
+    }
+    if (matched && reference->pronoun == &pronouns[P_IT] &&
+        referent_kind(&matched->entity) != REFERENT_THING) return NULL;
+    return matched;
+}
+
+static void include_reference(MdChatSpan *reference, MdChatSpan source) {
+    if (!reference->end || source.begin < reference->begin) reference->begin = source.begin;
+    if (source.end > reference->end) reference->end = source.end;
+}
+
+typedef struct {
+    MdChatSpan previous, clause, tense_basis;
+    Slice transition;
+    const char *sentence_text;
+    size_t sentence_begin;
+    bool scoped, grounded, sense_alignment;
+} ReferenceUse;
+
+static ReferentIdentity reference_identity(const ReferenceUse *used) {
+    return used->grounded ? IDENTITY_DESCRIPTION : used->scoped ? IDENTITY_OCCURRENCE : IDENTITY_LEGACY;
+}
+
+static void use_reference(ReferenceUse *used, MdChatSpan source) {
+    MdChatSpan *span = used->scoped && source.begin >= used->sentence_begin ? &used->clause : &used->previous;
+    include_reference(span,source);
+}
+
+static bool competing_clause(const Sentence *sentence, size_t current, const Entity *reference,
+                             const Entity *exclude, const Entity *matched, unsigned allowed,
+                             ReferentIdentity identity) {
+    /* New mentions in a compound are outside the preceding sentence's binding.
+       Their presence makes an otherwise unique preceding candidate insufficient. */
+    for (size_t i = 0; i < sentence->count; ++i) {
+        if (i == current || sentence->nodes[i].join != JOIN_NONE) continue;
+        const Clause *c = &sentence->nodes[i].clause;
+        const Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
+        for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
+            const Entity *entity = roles[j];
+            if (entity->pronoun || same_referent(matched,entity,identity)) continue;
+            if (referent_compatible(entity,reference,exclude,identity) && fits_role(entity,allowed)) return true;
+        }
+    }
+    return false;
+}
+
+static bool select_sense(Entity *e, unsigned allowed, bool english, bool role_evidence, bool alignment) {
+    if (e->opaque) return false;
+    const MdSenseSet *readings = &e->candidates;
+    if (e->sense || !readings->count) return fits_role(e,allowed);
+    if (readings->incomplete &&
+        (!allowed || !readings->incomplete_types || (readings->incomplete_types & (allowed|MD_SEM_OTHER))))
+        return false;
+    const MdSense *first = NULL, *proved = NULL, *aligned = NULL;
+    bool same_output = true, same_concept = true, has_role_evidence = !allowed;
+    unsigned types = 0;
+    for (size_t i = 0; i < readings->count; ++i) {
+        const MdSense *reading = &readings->items[i];
+        if (allowed && !(reading->types & (allowed|MD_SEM_OTHER))) continue;
+        if (reading->types & allowed) {
+            unsigned proved_types = role_evidence ? md_senses_role_types(reading) : 0u;
+            if ((reading->flags & MD_SENSE_EXACT) || (proved_types && !(proved_types & ~allowed)))
+                has_role_evidence = true;
+        }
+        if (!first) first = reading;
+        else {
+            const char *a = english ? first->japanese : first->english;
+            const char *b = english ? reading->japanese : reading->english;
+            same_output = same_output && !strcmp(a,b);
+            same_concept = same_concept && first->synset && first->synset == reading->synset;
+        }
+        if (!proved && reading->synset && (reading->flags & MD_SENSE_EXACT)) proved = reading;
+        if (alignment && !aligned && reading->synset && md_senses_aligned(reading) &&
+            (!allowed || (md_senses_alignment_role_types(reading) & reading->types & allowed)))
+            aligned = reading;
+        types |= reading->types;
+    }
+    /* Independent translation evidence can choose a rendering for one
+       surviving concept. It cannot eliminate a competing concept. */
+    if (same_concept && aligned) {
+        has_role_evidence = true;
+        if (!proved) proved = aligned;
+    }
+    if (!first || !has_role_evidence || (!same_output && (!same_concept || !proved))) return false;
+    e->sense = same_concept && proved ? proved : first;
+    e->sense_established = same_concept && proved != NULL;
+    e->sense_types = types;
+    return true;
+}
+
+static const Referent *stated_referent(const Entity *e, const Discourse *discourse,
+                                       bool english, unsigned allowed) {
+    if (!discourse || !e->candidates.count || e->possessor ||
+        (e->determiner != DET_DEFINITE && e->determiner != DET_THIS && e->determiner != DET_THAT))
+        return NULL;
+    const Referent *match = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *prior = &discourse->items[i];
+        const MdSense *sense = prior->entity.sense;
+        if (!sense || !prior->entity.sense_established ||
+            prior->entity.plural != e->plural || !fits_role(&prior->entity,allowed)) continue;
+        Slice raw = prior->entity.surface;
+        if (e->surface.bytes != raw.bytes) continue;
+        size_t pos = 0;
+        for (; pos < raw.bytes; ++pos) {
+            unsigned a = (unsigned char)raw.text[pos], b = (unsigned char)e->surface.text[pos];
+            if (english ? fold(a) != fold(b) : a != b) break;
+        }
+        if (pos != raw.bytes) continue;
+        if (match) return NULL;
+        match = prior;
+    }
+    return match;
+}
+
+/* A description may narrow the antecedent's modifiers. The reverse would
+   assign an attribute to an earlier mention without evidence. */
+static bool matching_description(const Entity *stated, const Entity *prior, bool english,
+                                 unsigned allowed, bool alignment, const MdSense **reading) {
+    if (stated->plural != prior->plural || stated->possessor != prior->possessor) return false;
+    for (size_t i = 0; i < stated->adjective_count; ++i) {
+        size_t j = 0;
+        while (j < prior->adjective_count && stated->adjectives[i] != prior->adjectives[j]) ++j;
+        if (j == prior->adjective_count) return false;
+    }
+    if (stated->noun) return stated->noun == prior->noun;
+    if (!prior->sense_established) return false;
+    uint32_t synset = prior->sense->synset;
+    if (stated->sense_established) return stated->sense->synset == synset;
+    if (stated->determiner != DET_THIS && stated->determiner != DET_THAT) {
+        Slice a = stated->surface, b = prior->surface;
+        if (!a.bytes || a.bytes != b.bytes) return false;
+        for (size_t i = 0; i < a.bytes; ++i) {
+            unsigned left = (unsigned char)a.text[i], right = (unsigned char)b.text[i];
+            if (english ? fold(left) != fold(right) : left != right) return false;
+        }
+    }
+    /* A demonstrative can point to an established concept under a different
+       label. Its own dictionary reading must independently attest that concept. */
+    for (size_t i = 0; i < stated->candidates.count; ++i) {
+        const MdSense *candidate = &stated->candidates.items[i];
+        if (candidate->synset != synset || (allowed && !(candidate->types & allowed))) continue;
+        if (!(candidate->flags & MD_SENSE_EXACT) &&
+            (!alignment || !md_senses_aligned(candidate) ||
+             (allowed && !(md_senses_alignment_role_types(candidate) & candidate->types & allowed)))) continue;
+        *reading = candidate;
+        return true;
+    }
+    return false;
+}
+
+static bool ground_description(Entity *entity, const Discourse *discourse, bool english,
+                               unsigned allowed, bool selected, ReferenceUse *used) {
+    if (!discourse || !entity->surface.bytes || third_person_reference(entity->possessor) ||
+        entity->determiner == DET_INDEFINITE || entity->determiner == DET_ONE ||
+        (english && entity->determiner == DET_NONE && !entity->possessor)) return selected;
+    const Referent *match = NULL;
+    const MdSense *matched_reading = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        const MdSense *reading = NULL;
+        if (!fits_role(&candidate->entity,allowed) ||
+            !matching_description(entity,&candidate->entity,english,allowed,used->sense_alignment,&reading) ||
+            (!selected && !reading)) continue;
+        if (match) {
+            /* The description can still be rendered as written, but it
+               adds no independently identified referent to later sentences. */
+            entity->ambiguous_reference = true;
+            return selected;
+        }
+        match = candidate;
+        matched_reading = reading;
+    }
+    if (!match) return selected;
+    const Entity *prior = &match->entity;
+    entity->antecedent_identity = prior->antecedent_identity ? prior->antecedent_identity : prior->surface.text;
+    if (!selected) {
+        entity->sense = matched_reading;
+        entity->sense_established = true;
+        entity->sense_types = matched_reading->types;
+        use_reference(used,match->source);
+    }
+    return true;
+}
+
+static void bind_referent(Entity *entity, const Referent *antecedent, ReferenceUse *used) {
+    *entity = antecedent->entity;
+    if (used->grounded && (entity->determiner == DET_INDEFINITE || entity->determiner == DET_ONE))
+        entity->determiner = DET_DEFINITE;
+    use_reference(used,antecedent->source);
+}
+
+typedef struct {
+    const Referent *current[3], *result[3];
+    unsigned matches;
+} OmissionSearch;
+
+static void search_omissions(const Discourse *discourse, Entity **roles, const unsigned *allowed,
+                             unsigned missing, size_t role, OmissionSearch *search) {
+    while (role < 3 && !(missing & (1u << role))) ++role;
+    if (role == 3) {
+        for (size_t i = 0; i < 3; ++i) search->result[i] = search->current[i];
+        ++search->matches;
+        return;
+    }
+    for (size_t i = 0; i < discourse->count && search->matches < 2; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        const Entity *entity = &candidate->entity;
+        if (!fits_role(entity,allowed[role])) continue;
+        if (!role && !allowed[role] && !candidate->subject && !participant_in_context(entity)) continue;
+        bool repeated = false;
+        for (size_t j = 0; j < 3; ++j) {
+            const Entity *other = search->current[j] ? &search->current[j]->entity : roles[j];
+            if (j != role && same_referent(entity,other,discourse->identity)) repeated = true;
+        }
+        if (repeated) continue;
+        search->current[role] = candidate;
+        search_omissions(discourse,roles,allowed,missing,role+1,search);
+        search->current[role] = NULL;
+    }
+}
+
+static bool bind_omissions(Clause *clause, Entity **roles, const unsigned *allowed,
+                           const Discourse *discourse, ReferenceUse *used) {
+    unsigned absent = missing_roles(clause);
+    unsigned link = clause->verb ? linked_role(clause->verb) : 0;
+    unsigned missing = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
+                       (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
+    if (!missing) return true;
+    if (!discourse || discourse->saturated) return false;
+    OmissionSearch search = {0};
+    search_omissions(discourse,roles,allowed,missing,0,&search);
+    if (search.matches != 1) return false;
+    if (search.result[0] && !allowed[0] && !search.result[0]->subject) return false;
+    for (size_t i = 0; i < 3; ++i) {
+        if (!search.result[i]) continue;
+        bind_referent(roles[i],search.result[i],used);
+        if (i == 2) clause->adjunct = link;
+    }
+    return true;
+}
+
+static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *discourse,
+                           bool source_english, ReferenceUse *used) {
+    SentenceNode *node = &sentence->nodes[index];
+    Clause *c = &node->clause;
+    if (c->ambiguous_tense) return false;
+    if (node->tense_basis.bytes) {
+        size_t begin = used->sentence_begin + (size_t)(node->tense_basis.text-used->sentence_text);
+        include_reference(&used->tense_basis,(MdChatSpan){begin,begin+node->tense_basis.bytes});
+    }
+    Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
+    const Entity *subject = roles[0];
+    unsigned allowed[] = {0,0,0,PLACE_TYPES};
+    if (c->semantic_roles && c->verb) {
+        allowed[0] = c->verb->subject_types;
+        allowed[1] = c->verb->object_types;
+        allowed[2] = c->verb->link_types;
+    }
+    for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
+        Entity *entity = roles[role];
+        bool selected = !c->semantic_roles || select_sense(entity,allowed[role],source_english,c->aspectual,
+                                                         used->sense_alignment);
+        if (used->grounded) {
+            if (!ground_description(entity,discourse,source_english,allowed[role],selected,used)) return false;
+        } else if (!selected) {
+            const Referent *known = stated_referent(entity,discourse,source_english,allowed[role]);
+            if (!known) return false;
+            entity->sense = known->entity.sense;
+            entity->sense_established = true;
+            entity->sense_types = known->entity.sense_types;
+            entity->discourse_identity = known->entity.discourse_identity;
+            use_reference(used,known->source);
+        }
+        const Pronoun *pronoun = entity->pronoun;
+        if (entity->anaphoric_surface || !third_person_reference(pronoun)) continue;
+        if (discourse && discourse->saturated) return false;
+        if (!discourse || !discourse->count) {
+            if (pronoun == &pronouns[P_IT]) return false;
+            continue;
+        }
+        const Entity *exclude = role ? subject : NULL;
+        const Referent *antecedent = compatible_referent(discourse,entity,exclude,allowed[role]);
+        if (!antecedent || competing_clause(sentence,index,entity,exclude,&antecedent->entity,
+                                           allowed[role],reference_identity(used)))
+            return false;
+        bind_referent(entity,antecedent,used);
+        /* Personal pronouns carry perspective and gender in the source.
+           Realize an inanimate reference as its identified noun instead. */
+        entity->anaphoric_surface = referent_kind(&antecedent->entity) != REFERENT_THING ?
+                                    pronoun : NULL;
+        if (!role) subject = &antecedent->entity;
+    }
+    if (c->semantic_roles && !bind_omissions(c,roles,allowed,discourse,used)) return false;
+    return true;
+}
+
+static void remember_branch(Discourse *discourse, const Sentence *sentence, size_t index,
+                            const ReferenceUse *used) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join != JOIN_NONE) {
+        remember_branch(discourse,sentence,node->first,used);
+        remember_branch(discourse,sentence,node->second,used);
+        return;
+    }
+    size_t begin = used->sentence_begin + (size_t)(node->source.text-used->sentence_text);
+    discourse->source = (MdChatSpan){begin,begin+node->source.bytes};
+    remember_clause(discourse,&node->clause);
+}
+
+static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
+                         bool english, bool flow, ReferenceUse *used);
+
+static bool resolve_after_assertion(Sentence *sentence, size_t preceding, size_t following,
+                                    const Discourse *discourse, bool english, ReferenceUse *used) {
+    Discourse context = {0};
+    if (discourse) context = *discourse;
+    context.english = english;
+    context.identity = reference_identity(used);
+    for (size_t i = 0; i < context.count; ++i) context.items[i].subject = false;
+    remember_branch(&context,sentence,preceding,used);
+    return resolve_tree(sentence,following,&context,english,true,used);
+}
+
+static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
+                         bool english, bool flow, ReferenceUse *used) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) return resolve_clause(sentence,index,discourse,english,used);
+    flow = flow && factual_relation(sentence,node);
+    if (!flow)
+        return resolve_tree(sentence,node->first,discourse,english,false,used) &&
+               resolve_tree(sentence,node->second,discourse,english,false,used);
+    /* The tree stores a qualifier first. References follow source order. */
+    bool qualifier_first = sentence->nodes[node->first].source.text <
+                           sentence->nodes[node->second].source.text;
+    size_t preceding = qualifier_first ? node->first : node->second;
+    size_t following = qualifier_first ? node->second : node->first;
+    if (!resolve_tree(sentence,preceding,discourse,english,true,used)) return false;
+    if (!asserted_branch(sentence,preceding))
+        return resolve_tree(sentence,following,discourse,english,true,used);
+    return resolve_after_assertion(sentence,preceding,following,discourse,english,used);
+}
+
+static bool resolve_discourse(Sentence *sentence, const Discourse *discourse, bool source_english,
+                              ReferenceUse *used) {
+    if (used->scoped) return resolve_tree(sentence,0,discourse,source_english,true,used);
+    for (size_t i = 0; i < sentence->count; ++i)
+        if (sentence->nodes[i].join == JOIN_NONE &&
+            !resolve_clause(sentence,i,discourse,source_english,used)) return false;
+    return true;
+}
+
+static bool parse_document_sentence(Slice source, const MdLanguageOptions *options,
+                                    const Discourse *discourse, bool *english, ReferenceUse *used,
+                                    Sentence *sentence) {
+    bool parsed = parse_bilingual_sentence(source,options,english,sentence);
+    size_t marker = 0;
+    if (!parsed && options->temporal_evidence && discourse->past_event &&
+        read_join(source,0,true,options,&marker) == JOIN_THEN) {
+        Slice rest = trim(slice(source.text+marker,source.bytes-marker));
+        (void)consume_prefix(&rest,",");
+        sentence->count = 0;
+        if (parse_sentence(rest,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence) &&
+            sentence->nodes[0].join == JOIN_NONE && sentence->nodes[0].mood == STATEMENT &&
+            ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time)) {
+            if (inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
+                include_reference(&used->tense_basis,discourse->source);
+            used->transition = slice(source.text,marker);
+            use_reference(used,discourse->source);
+            *english = parsed = true;
+        }
+    }
+    if (!options->discourse) return parsed;
+    if (!options->semantic_roles && !parsed && discourse->count && !discourse->english) {
+        const Entity *topic = previous_topic(discourse);
+        if (topic) {
+            Clause shared = {.subject=*topic}, trial;
+            if (parse_japanese(source,options,JOIN_NONE,&shared,&trial) &&
+                (trial.predicate || participant_in_context(&trial.subject))) {
+                sentence->nodes[0] = (SentenceNode){.clause=trial,.mood=trial.mood};
+                sentence->count = 1;
+                /* An inherited literal pronoun is already bound to its topic. */
+                sentence->nodes[0].clause.subject.anaphoric_surface =
+                    topic->anaphoric_surface ? topic->anaphoric_surface : topic->pronoun;
+                use_reference(used,discourse->source);
+                parsed = true;
+            }
+        }
+    }
+    if (!parsed) return false;
+    const Discourse *context = discourse->english == *english ? discourse : NULL;
+    return resolve_discourse(sentence,context,*english,used);
+}
+
+static bool parse_label(Slice label, bool *has_name) {
+    label = trim(label);
+    if (!label.bytes) return false;
+    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+        if (folded(label,times[i].en) || exact(label,times[i].ja)) return true;
+    const Clause grammar = {.extended=true,.contextual=true};
+    Entity entity;
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(label,tokens);
+    for (unsigned form = 0; form < 2; ++form) {
+        size_t cursor = 0;
+        if ((entity_prefix(tokens,n,&cursor,form != 0,&grammar,&entity) && cursor == n) ||
+            japanese_entity(label,form != 0,false,&grammar,&entity)) {
+            *has_name = entity_has_proper_name(&entity);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool md_language_check_names(const char *field, size_t bytes, bool message, bool *has_name) {
+    if (!has_name) return false;
+    *has_name = false;
+    if (!field || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(field,bytes) ||
+        !md_utf8_valid(field,bytes)) return false;
+    if (!message) return parse_label(slice(field,bytes),has_name);
+    MdChatResult source;
+    if (md_chat_select(MD_CHAT_EXTRACT,field,bytes,0,bytes,NULL,0,MD_LANGUAGE_PIECE_LIMIT,&source)
+        != MD_CHAT_FOUND || source.more) return false;
+    const MdLanguageOptions grammar = {.extended=true,.contextual=true};
+    bool complete = true;
+    for (size_t i = 0; i < source.count; ++i) {
+        MdChatSpan span = source.spans[i];
+        Sentence sentence;
+        bool english;
+        if (parse_bilingual_sentence(slice(field+span.begin,span.end-span.begin),&grammar,
+                                     &english,&sentence)) {
+            *has_name = *has_name || sentence_has_proper_name(&sentence);
+        } else {
+            complete = false;
+        }
+    }
+    return complete;
+}
+
+static int language_hint(Slice s) {
+    const unsigned char *text = (const unsigned char *)s.text;
+    bool latin = false;
+    for (size_t i = 0; i < s.bytes;) {
+        uint32_t ch = text[i++];
+        if (ch >= 0x80u) {
+            unsigned width = ch < 0xe0u ? 2u : ch < 0xf0u ? 3u : 4u;
+            ch &= 0x7fu >> width;
+            for (unsigned part = 1; part < width; ++part) ch = (ch<<6)|(text[i++]&0x3fu);
+        }
+        if ((ch >= 0x3041u && ch <= 0x30ffu) || (ch >= 0x3400u && ch <= 0x9fffu) ||
+            (ch >= 0x20000u && ch <= 0x323afu)) return 0;
+        if ((fold(ch) >= 'a' && fold(ch) <= 'z') ||
+            (ch >= 0xc0u && ch <= 0x24fu && ch != 0xd7u && ch != 0xf7u)) latin = true;
+    }
+    return latin ? 1 : -1;
+}
+
+int md_language_locale_hint(const char *field, size_t bytes) {
+    if (!field || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(field,bytes) ||
+        !md_utf8_valid(field,bytes)) return -1;
+    return language_hint(slice(field,bytes));
+}
+
+static void header_line(MdWriter *w, const char *label, const char *data, bool concise) {
+    if (!data) return;
+    if (w->len && concise) md_write(w," / ");
+    md_write(w,label);
+    md_write(w,data);
+    if (!concise) md_write(w,"\n");
+}
+
+static void draft_heading(MdWriter *w, const MdLanguageOptions *o) {
+    header_line(w,o->english ? "To " : "宛先 ",o->audience,o->concise);
+    header_line(w,o->english ? "Subject " : "件名 ",o->purpose,o->concise);
+    const char *deadline = o->deadline;
+    if (deadline && o->deadline_kind) {
+        for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+            if (!strcmp(o->deadline_kind,times[i].en)) {
+                deadline = o->english ? times[i].en : times[i].ja;
+                break;
+            }
+    }
+    header_line(w,o->english ? "Due " : "期限 ",deadline,o->concise);
+    if (w->len) md_write(w,o->concise ? "\n\n" : "\n");
+}
+
+/* Conservative editorial changes only touch spacing outside quotations.
+   Punctuation, spellings, and content of the evidence remain available. */
+static void polish_space(MdWriter *w, Slice s) {
+    static const char *const open[] = {"\"","“","「","『"};
+    static const char *const close[] = {"\"","”","」","』"};
+    const char *expected[16];
+    size_t depth = 0;
+    bool pending = false;
+    for (size_t at = 0; at < s.bytes && w->ok;) {
+        Slice rest = slice(s.text+at,s.bytes-at);
+        size_t width = 1;
+        if (depth && consume_prefix(&rest,expected[depth-1])) {
+            width = strlen(expected[--depth]);
+        } else {
+            for (size_t i = 0; i < sizeof(open)/sizeof(*open); ++i) {
+                if (!consume_prefix(&rest,open[i])) continue;
+                if (depth == sizeof(expected)/sizeof(*expected)) {
+                    write_slice(w,slice(s.text+at,s.bytes-at));
+                    return;
+                }
+                expected[depth++] = close[i];
+                width = strlen(open[i]);
+                break;
+            }
+        }
+        unsigned char ch = (unsigned char)s.text[at];
+        if (!depth && blank(ch)) {
+            pending = true;
+            ++at;
+            continue;
+        }
+        if (pending && ch != ',' && ch != '.' && ch != '!' && ch != '?' && ch != ';' && w->len)
+            md_write(w," ");
+        pending = false;
+        write_slice(w,slice(s.text+at,width));
+        at += width;
+    }
+}
+
+typedef struct {
+    Slice raw, connector;
+    MdLanguageLink leading_link;
+    Mood mood;
+} PartialOperand;
+
+static MdLanguageLink independent_link(Join join) {
+    switch (join) {
+    case JOIN_AND: return MD_LANGUAGE_LINK_AND;
+    case JOIN_BUT: return MD_LANGUAGE_LINK_BUT;
+    case JOIN_THEN: return MD_LANGUAGE_LINK_THEN;
+    default: return MD_LANGUAGE_LINK_NONE;
+    }
+}
+
+const char *md_language_link_word(MdLanguageLink link, bool english) {
+    switch (link) {
+    case MD_LANGUAGE_LINK_AND: return english ? "And" : "そして";
+    case MD_LANGUAGE_LINK_BUT: return english ? "But" : "しかし";
+    case MD_LANGUAGE_LINK_THEN: return english ? "Then" : "それから";
+    default: return NULL;
+    }
+}
+
+static bool collect_operands(const Sentence *sentence, size_t index, Join outer, bool english,
+                             Slice connector, MdLanguageLink leading, PartialOperand *parts,
+                             size_t *count, size_t capacity) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (!node->grouped && node->join == outer) {
+        const SentenceNode *left = &sentence->nodes[node->first];
+        if (english && outer != JOIN_BUT && !left->grouped && left->join == JOIN_NONE &&
+            left->clause.negative) {
+            /* Without a marked boundary, the negation may cover both operands. */
+            Slice prefix = trim(slice(node->source.text,(size_t)(node->connector.text-node->source.text)));
+            if (!consume_suffix(&prefix,",")) return false;
+        }
+        return collect_operands(sentence,node->first,outer,english,connector,leading,parts,count,capacity) &&
+               collect_operands(sentence,node->second,outer,english,node->connector,
+                                independent_link(outer),parts,count,capacity);
+    }
+    if (*count == capacity) return false;
+    parts[(*count)++] = (PartialOperand){node->raw,connector,leading,node->mood};
+    return true;
+}
+
+static MdChatSpan absolute_span(const char *source, Slice part) {
+    size_t start = (size_t)(part.text-source);
+    return (MdChatSpan){start,start+part.bytes};
+}
+
+static bool translate_partial(const char *source, Slice original, const MdLanguageOptions *options,
+                              size_t reserved, MdLanguageResult *out, size_t *total) {
+    size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
+    if (capacity < 2) return false;
+    bool english;
+    Sentence sentence;
+    MdLanguageOptions structural = *options;
+    structural.opaque_nouns = true;
+    if (!parse_bilingual_sentence(original,&structural,&english,&sentence)) return false;
+    const SentenceNode *root = &sentence.nodes[0];
+    if (root->grouped || independent_link(root->join) == MD_LANGUAGE_LINK_NONE) return false;
+
+    PartialOperand parts[MD_LANGUAGE_PIECE_LIMIT];
+    size_t count = 0;
+    if (!collect_operands(&sentence,0,root->join,english,(Slice){0},MD_LANGUAGE_LINK_NONE,
+                          parts,&count,capacity)) return false;
+
+    MdLanguageOptions presentation = *options;
+    if (options->keep_source_language) presentation.english = english;
+    MdLanguagePiece staged[MD_LANGUAGE_PIECE_LIMIT] = {0};
+    size_t written = 0, unresolved = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const PartialOperand *part = &parts[i];
+        bool operand_english;
+        MdLanguagePiece *piece = &staged[i];
+        piece->source = absolute_span(source,part->raw);
+        piece->leading_link = part->leading_link;
+        if (part->connector.bytes) piece->link_source = absolute_span(source,part->connector);
+        ReferenceUse used = {.sentence_text=part->raw.text,.sentence_begin=piece->source.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment};
+        /* Parse each operand without a borrowed subject or sibling references.
+           The intact tree has already established the scope and clause mood. */
+        if (!parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) ||
+            operand_english != english || sentence.nodes[0].mood != part->mood ||
+            !resolve_discourse(&sentence,NULL,operand_english,&used) ||
+            !sentence_number_supported(&sentence,presentation.english)) {
+            ++unresolved;
+            continue;
+        }
+        MdWriter writer = {piece->text,0,sizeof(piece->text),true};
+        write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,true,true);
+        if (!writer.ok || writer.len > 4096-*total-written) return false;
+        written += writer.len;
+        piece->resolved = piece->analysis_complete = true;
+        piece->has_proper_name = sentence_has_proper_name(&sentence);
+        piece->antecedent_clause = used.clause;
+        piece->tense_basis = used.tense_basis;
+    }
+    if (!unresolved || unresolved == count) return false;
+    for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
+    out->unresolved += unresolved;
+    *total += written;
+    return true;
+}
+
+MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char *source, size_t length,
+                                      size_t begin, size_t end, const MdLanguageOptions *options,
+                                      MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options ||
+        !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
+        !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+    bool contextual_draft = options->audience || options->purpose || options->deadline;
+    MdChatResult sentences;
+    MdChatStatus selected = md_chat_select(MD_CHAT_EXTRACT,source,length,begin,end,NULL,0,
+                                           MD_LANGUAGE_PIECE_LIMIT,&sentences);
+    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+    if (selected == MD_CHAT_LIMIT || sentences.more) return MD_LANGUAGE_LIMIT;
+    if (selected != MD_CHAT_FOUND) return MD_LANGUAGE_UNSUPPORTED;
+    size_t total = 0;
+    bool heading = false;
+    Discourse discourse = {0};
+    for (size_t i = 0; i < sentences.count; ++i) {
+        MdLanguagePiece *piece = &out->pieces[out->count];
+        piece->source = sentences.spans[i];
+        Slice original = slice(source+piece->source.begin,piece->source.end-piece->source.begin);
+        if ((discourse.count || discourse.saturated) &&
+            paragraph_break(source,discourse.source.end,piece->source.begin)) reset_discourse(&discourse);
+        Sentence sentence;
+        bool english_parsed;
+        ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment};
+        bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,&sentence);
+        if (known && !sentence_number_supported(&sentence,
+                                                options->keep_source_language ? english_parsed : options->english))
+            known = false;
+        if (!known && operation == MD_LANGUAGE_TRANSLATE && options->partial_clauses &&
+            translate_partial(source,original,options,sentences.count-i-1,out,&total)) {
+            reset_discourse(&discourse);
+            continue;
+        }
+        ++out->count;
+        if (options->discourse) {
+            if (known) {
+                piece->antecedent = used.previous;
+                piece->antecedent_clause = used.clause;
+                piece->tense_basis = used.tense_basis;
+                if (used.transition.bytes) {
+                    piece->leading_link = MD_LANGUAGE_LINK_THEN;
+                    piece->link_source = absolute_span(source,used.transition);
+                }
+                remember_sentence(&discourse,&sentence,piece->source,english_parsed,reference_identity(&used));
+            } else {
+                reset_discourse(&discourse);
+            }
+        }
+        int source_language = known ? (int)english_parsed : language_hint(original);
+        MdLanguageOptions presentation = *options;
+        if (options->keep_source_language && source_language >= 0) presentation.english = source_language != 0;
+        bool same_language = (int)presentation.english == source_language;
+        bool copy_edit = (operation == MD_LANGUAGE_POLISH ||
+                          (operation == MD_LANGUAGE_DRAFT && contextual_draft)) &&
+                         same_language && (!options->polite || known);
+        bool can_generate = (known && operation != MD_LANGUAGE_DRAFT) || copy_edit ||
+                            (known && operation == MD_LANGUAGE_DRAFT && contextual_draft);
+        if (!can_generate) {
+            ++out->unresolved;
+            continue;
+        }
+        MdWriter w = {piece->text,0,sizeof(piece->text),true};
+        bool adds_heading = operation == MD_LANGUAGE_DRAFT && !heading;
+        if (adds_heading) {
+            draft_heading(&w,&presentation);
+            heading = true;
+        }
+        if (copy_edit && (!known || !options->polite)) {
+            if (operation == MD_LANGUAGE_DRAFT) write_slice(&w,original);
+            else polish_space(&w,original);
+        } else write_sentence(&w,&sentence,0,&presentation,JOIN_NONE,true,true);
+        if (!w.ok || w.len > 4096-total) return MD_LANGUAGE_LIMIT;
+        total += w.len;
+        piece->resolved = true;
+        piece->analysis_complete = known && !adds_heading;
+        piece->has_proper_name = known && sentence_has_proper_name(&sentence);
+    }
+    if (!out->unresolved) return MD_LANGUAGE_COMPLETE;
+    return out->unresolved == out->count ? MD_LANGUAGE_UNSUPPORTED : MD_LANGUAGE_PARTIAL;
+}
+

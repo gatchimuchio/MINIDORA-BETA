@@ -1,0 +1,25 @@
+{
+  "projection": "jmdict-b-ng/2026-11-30/8947eafba11a0d0f1bd6c141ef47958be743b99bc236ea7434e84671882821ad/noun-p1",
+  "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
+  "xml_version": "1.10",
+  "compressed_sha256": "c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbe78d38dbc0",
+  "english_noun_validation": {
+    "source": "https://wordnetcode.princeton.edu/3.0/WNdb-3.0.tar.gz",
+    "version": "3.0",
+    "compressed_sha256": "658b1ba191f5f98c2e9bae3e25c186013158f30ef779f191d2a44e5d25046dc8",
+    "index_entries": 80330
+  },
+  "index_sha256": "fd809393520403586b5be5af983d804999d20540191be1777b11bb42e9a9149d",
+  "index_bytes": 3363297,
+  "coverage": {
+    "bidirectional_senses": 314,
+    "en_ambiguous": 20837,
+    "en_not_projected": 14715,
+    "en_unique": 314,
+    "entries": 212025,
+    "ja_ambiguous": 21408,
+    "ja_not_projected": 33456,
+    "ja_unique": 537,
+    "noun_senses_examined": 209092
+  }
+}

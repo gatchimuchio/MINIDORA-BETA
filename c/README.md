@@ -1,0 +1,27 @@
+# MINIDORA C17
+
+Development snapshot `0.1.0-dev.C50-C60.11` (`C50.r11`). The C17 implementation has its own build, CLI, and conversation state.
+
+## Windows
+
+Use Visual Studio 2022 Build Tools with MSVC and the Windows SDK. From this directory in PowerShell:
+
+```powershell
+.\build.cmd
+.\build\minidora.exe --version
+'13 * 17' | .\build\minidora.exe
+```
+
+Run the executable without arguments for the interactive CLI. Input and JSONL use UTF-8. Use `--lang en` for English output and `--output jsonl` for decision records. Pass `--state conversation.jsonl` to save and resume a conversation. Use `--knowledge .\data\knowledge` for the bundled source-linked knowledge pack.
+
+## POSIX
+
+Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. This snapshot was verified on Windows.
+
+## Development status
+
+The Windows CLI handles local arithmetic, grounded knowledge, and supported Japanese and English conversation, translation, and drafting. Translation can return supported passages with the original text of unresolved passages. Drafts can ask for missing content and resume from the question ID. General conversation work (C50) is in progress. Unsupported syntax and ambiguous meanings can be left unresolved.
+
+The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
+
+日本語の入力にも対応しています。たとえば `「先生が本を読んだら、学生は手紙を書く。」を英語に翻訳して` を通常のCLIで試せます。

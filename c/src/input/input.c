@@ -1,0 +1,696 @@
+#include "input.h"
+#include "surface.h"
+#include "../core/document.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static bool is_space(char c) { return c == ' ' || c == '\t'; }
+static bool digit(char c) { return c >= '0' && c <= '9'; }
+
+static size_t decimal(const char *s, size_t n, size_t *p, char canonical[22]) {
+    while (*p < n && is_space(s[*p])) ++*p;
+    bool neg = false;
+    if (*p < n && (s[*p] == '-' || s[*p] == '+')) neg = s[(*p)++] == '-';
+    size_t first = *p;
+    while (*p < n && digit(s[*p])) ++*p;
+    if (first == *p) return 0;
+    while (first < *p - 1 && s[first] == '0') ++first;
+    size_t len = *p - first;
+    if (len > 19) return 0;
+    if (len == 1 && s[first] == '0') neg = false;
+    size_t off = neg ? 1u : 0u;
+    if (neg) canonical[0] = '-';
+    memcpy(canonical + off, s + first, len);
+    canonical[off + len] = '\0';
+    return off + len;
+}
+
+/* Expression grammar for C10: two signed decimal integers and one operator.
+ * Its surface syntax has no role in choosing or adopting the result. */
+static const char *parse_expression(const char *s, size_t n, char left[22], char right[22]) {
+    size_t p = 0;
+    if (!decimal(s, n, &p, left)) return NULL;
+    while (p < n && is_space(s[p])) ++p;
+    if (p == n) return NULL;
+    const char *op;
+    switch (s[p++]) {
+        case '+': op = "加算"; break;
+        case '-': op = "減算"; break;
+        case '*': op = "乗算"; break;
+        default: return NULL;
+    }
+    if (!decimal(s, n, &p, right)) return NULL;
+    while (p < n && is_space(s[p])) ++p;
+    return p == n ? op : NULL;
+}
+
+static void write_span(MdWriter *w, const char *source, MdSurfaceSpan span) {
+    md_quote_n(w, source+span.begin, span.end-span.begin);
+}
+
+static void write_operand(MdWriter *w, const char *source, const MdSurfaceOperand *operand) {
+    if (operand->reference.end) {
+        md_write(w, "{\"種別\":\"判断参照\",\"識別\":");
+        write_span(w, source, operand->reference);
+    } else {
+        md_write(w, "{\"種別\":\"整数\",\"値\":");
+        md_quote_n(w, operand->integer, strlen(operand->integer));
+    }
+    md_write(w, "}");
+}
+
+static void write_relation(MdWriter *w, const char *source, const MdSurface *surface) {
+    md_write(w, ",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\",\"識別\":");
+    write_span(w, source, surface->subject);
+    md_write(w, "},\"object\":{\"種別\":\"概念\",\"識別\":");
+    write_span(w, source, surface->object);
+    md_write(w, surface->negative_relation ? "}},\"極性\":\"否定\"}" : "}},\"極性\":\"肯定\"}");
+}
+
+static void write_constraints(MdWriter *w, const char *source, const MdSurface *surface) {
+    md_write(w, "{");
+    bool first = true;
+    if (surface->negative_request) {
+        md_write(w, "\"操作否定\":true");
+        first = false;
+    }
+    if (surface->unresolved_condition.end) {
+        if (!first) md_write(w, ",");
+        md_write(w, "\"未解決条件\":");
+        write_span(w, source, surface->unresolved_condition);
+        first = false;
+    }
+    if (surface->left.unit.end || surface->right.unit.end) {
+        if (!first) md_write(w, ",");
+        md_write(w, "\"数量単位\":[");
+        if (surface->left.unit.end) write_span(w, source, surface->left.unit);
+        else md_write(w, "null");
+        md_write(w, ",");
+        if (surface->right.unit.end) write_span(w, source, surface->right.unit);
+        else md_write(w, "null");
+        md_write(w, "]");
+    }
+    md_write(w, "}");
+}
+
+static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
+                        bool structured, bool use_current, MdInput *input) {
+    if (!source || n == 0 || n > (structured ? MD_RECORD_LIMIT : MD_TEXT_LIMIT) ||
+        !md_utf8_valid(source, n) || memchr(source, '\0', n) || memchr(source, '\r', n) ||
+        memchr(source, '\n', n) ||
+        (n >= 3 && memcmp(source, "\xef\xbb\xbf", 3) == 0)) return MD_REJECTED;
+    input->rechecking = false;
+    input->effect_access = NULL;
+    input->knowledge = NULL;
+    input->web_access = NULL;
+    input->source = source;
+    input->source_len = n;
+    char oid[MD_ID_LIMIT + 1], qid[MD_ID_LIMIT + 1], pid[MD_ID_LIMIT + 1];
+    if (!md_make_id(oid,"origin",turn) || !md_make_id(qid,"request",turn) ||
+        !md_make_id(pid,"process",turn)) return MD_ERROR;
+
+    MdSurface surface = {0};
+    bool extended = false;
+    if (!structured) {
+        surface.operation = parse_expression(source,n,surface.left.integer,surface.right.integer);
+        if (surface.operation) surface.kind = MD_SURFACE_ARITHMETIC;
+        else if (use_current) extended = md_surface_parse(source,n,&surface);
+    }
+    MdWriter origin = {input->origin, 0, sizeof(input->origin), true};
+    md_record_start(&origin, "原文", oid, scope);
+    md_write(&origin, "\"本体\":{\"主体\":");
+    md_quote_n(&origin, scope->actor, strlen(scope->actor));
+    md_write(&origin, structured ? ",\"入力種別\":\"構造入力\",\"原文\":" :
+                                   ",\"入力種別\":\"自然文\",\"原文\":");
+    md_quote_n(&origin, source, n);
+    if (extended) md_write(&origin, ",\"入力版\":\"" MD_INPUT_VERSION "\"");
+    md_write(&origin, "}}");
+    if (!origin.ok) return MD_REJECTED;
+
+    if (structured) {
+        memcpy(input->request, source, n);
+        input->request[n] = '\0';
+        return MD_OK;
+    }
+    char end[32];
+    int length = snprintf(end, sizeof(end), "%zu", n);
+    if (length < 1 || (size_t)length >= sizeof(end)) return MD_ERROR;
+    MdWriter request = {input->request, 0, sizeof(input->request), true};
+    md_record_start(&request, "要求", qid, scope);
+    md_write(&request, "\"依存\":[{\"役割\":\"原文\",\"対象ID\":");
+    md_quote_n(&request, oid, strlen(oid));
+    md_write(&request, "}");
+    MdSurfaceSpan reference = surface.left.reference.end ? surface.left.reference : surface.right.reference;
+    if (reference.end) {
+        md_write(&request, ",{\"役割\":\"判断\",\"対象ID\":");
+        write_span(&request, source, reference);
+        md_write(&request, "}");
+    }
+    md_write(&request, "],\"本体\":{\"処理ID\":");
+    md_quote_n(&request, pid, strlen(pid));
+    md_write(&request, ",\"原文参照\":");
+    md_quote_n(&request, oid, strlen(oid));
+    md_write(&request, ",\"主語\":");
+    md_quote_n(&request, scope->actor, strlen(scope->actor));
+    const char *kind;
+    if (surface.kind == MD_SURFACE_ARITHMETIC) {
+        md_write(&request, ",\"目的\":\"算術結果\",\"対象\":\"整数\",\"操作\":{\"演算\":");
+        kind = surface.operation;
+    } else if (surface.kind == MD_SURFACE_RELATION) {
+        md_write(&request, ",\"目的\":\"関係の判断\",\"対象\":\"命題\",\"操作\":{\"演算\":");
+        kind = "関係照会";
+    } else {
+        md_write(&request, ",\"目的\":\"意味の確定\",\"対象\":\"未確定\",\"操作\":{\"演算\":");
+        kind = "未解決";
+    }
+    md_quote_n(&request, kind, strlen(kind));
+    if (surface.kind == MD_SURFACE_ARITHMETIC) {
+        md_write(&request, ",\"被演算子\":[");
+        write_operand(&request, source, &surface.left);
+        md_write(&request, ",");
+        write_operand(&request, source, &surface.right);
+        md_write(&request, "]");
+    } else if (surface.kind == MD_SURFACE_RELATION) write_relation(&request, source, &surface);
+    md_write(&request, "},\"条件参照\":[");
+    if (surface.condition.end) write_span(&request, source, surface.condition);
+    md_write(&request, "],\"制約\":");
+    write_constraints(&request, source, &surface);
+    md_write(&request, ",\"原文位置\":{\"開始\":0,\"終了\":");
+    md_write(&request, end);
+    md_write(&request, "}}}");
+    return request.ok ? MD_OK : MD_ERROR;
+}
+
+typedef struct {
+    const char *inline_id[2];
+    char previous[MD_ID_LIMIT+1];
+} SurfaceDependencies;
+
+static void span_json(MdWriter *w, MdSurfaceSpan span) {
+    char position[72];
+    int written = snprintf(position,sizeof(position),"{\"開始\":%zu,\"終了\":%zu}",span.begin,span.end);
+    if (written < 1 || (size_t)written >= sizeof(position)) w->ok = false;
+    else md_write(w,position);
+}
+
+static bool part_name(char id[24], size_t part) {
+    int n = snprintf(id,24,"part-%zu",part+1);
+    return n > 0 && n < 24;
+}
+
+static bool surface_dependencies(const MdSurface *clause, const char *source, size_t turn,
+                                  size_t part, SurfaceDependencies *deps) {
+    *deps = (SurfaceDependencies){0};
+    if (clause->kind != MD_SURFACE_ARITHMETIC) return true;
+    if (part) {
+        char prior[24];
+        if (!part_name(prior,part-1)) return false;
+        int n = snprintf(deps->previous,sizeof(deps->previous),"judgment-%zu.%s",turn,prior);
+        if (n <= 0 || (size_t)n >= sizeof(deps->previous)) return false;
+    }
+    const MdSurfaceOperand *args[] = {&clause->left,&clause->right};
+    for (size_t i = 0; i < 2; ++i) {
+        const MdSurfaceOperand *arg = args[i];
+        if (arg->reference_kind == MD_SURFACE_REFERENCE_ID) {
+            if (!md_identifier(source+arg->reference.begin,arg->reference.end-arg->reference.begin))
+                return false;
+            deps->inline_id[i] = source+arg->reference.begin;
+        } else if (part && arg->reference_kind == MD_SURFACE_REFERENCE_LATEST) {
+            deps->inline_id[i] = deps->previous;
+        }
+    }
+    return true;
+}
+
+static size_t reference_length(const MdSurfaceOperand *arg, const char *id) {
+    return arg->reference_kind == MD_SURFACE_REFERENCE_ID ?
+           arg->reference.end-arg->reference.begin : strlen(id);
+}
+
+static void write_dependencies(MdWriter *w, const MdSurface *clause,
+                               const SurfaceDependencies *deps, const char *origin) {
+    md_write(w,"[");
+    bool first = true;
+    if (origin) {
+        md_write(w,"{\"役割\":\"原文\",\"対象ID\":");
+        md_quote_n(w,origin,strlen(origin));
+        md_write(w,"}");
+        first = false;
+    }
+    size_t previous_length = 0;
+    for (size_t i = 0; i < 2; ++i) {
+        const char *id = deps->inline_id[i];
+        if (!id) continue;
+        size_t len = reference_length(i ? &clause->right : &clause->left,id);
+        if (i && len == previous_length && !memcmp(deps->inline_id[0],id,len)) continue;
+        if (!first) md_write(w,",");
+        first = false;
+        md_write(w,"{\"役割\":\"判断\",\"対象ID\":");
+        md_quote_n(w,id,len);
+        md_write(w,"}");
+        previous_length = len;
+    }
+    md_write(w,"]");
+}
+
+static void write_new_operand(MdWriter *w, const MdSurfaceOperand *arg, const char *selected) {
+    if (selected) {
+        md_write(w,"{\"種別\":\"判断参照\",\"識別\":");
+        md_quote_n(w,selected,reference_length(arg,selected));
+        md_write(w,"}");
+    } else if (arg->reference_kind == MD_SURFACE_REFERENCE_LATEST) {
+        md_write(w,"{\"種別\":\"文脈参照\",\"対象\":\"直近の結果\"}");
+    } else {
+        md_write(w,"{\"種別\":\"整数\",\"値\":");
+        md_quote_n(w,arg->integer,strlen(arg->integer));
+        md_write(w,"}");
+    }
+}
+
+static void write_name(MdWriter *w, const char *source, MdSurfaceSpan span) {
+    size_t n = span.end-span.begin;
+    md_write(w,md_identifier(source+span.begin,n) ? ",\"識別\":" : ",\"表記\":");
+    write_span(w,source,span);
+}
+
+static void write_chat_target(MdWriter *w, const char *source, MdSurfaceTargetKind type,
+                               MdSurfaceSpan span) {
+    switch (type) {
+    case MD_SURFACE_TARGET_DOCUMENT_ID:
+    case MD_SURFACE_TARGET_LATEST_DOCUMENT:
+        md_write(w,"{\"種別\":\"資料\"");
+        break;
+    case MD_SURFACE_TARGET_JUDGMENT_ID:
+    case MD_SURFACE_TARGET_LATEST_JUDGMENT:
+        md_write(w,"{\"種別\":\"判断\"");
+        break;
+    case MD_SURFACE_TARGET_CONDITION_ID:
+        md_write(w,"{\"種別\":\"条件\"");
+        break;
+    case MD_SURFACE_TARGET_TEXT:
+        md_write(w,"{\"種別\":\"原文\",\"原文位置\":");
+        span_json(w,span);
+        md_write(w,"}");
+        return;
+    case MD_SURFACE_TARGET_TOPIC:
+        md_write(w,"{\"種別\":\"話題\",\"原文位置\":");
+        span_json(w,span);
+        md_write(w,"}");
+        return;
+    default:
+        md_write(w,"{\"種別\":\"未確定\"}");
+        return;
+    }
+    if (type == MD_SURFACE_TARGET_DOCUMENT_ID || type == MD_SURFACE_TARGET_JUDGMENT_ID ||
+        type == MD_SURFACE_TARGET_CONDITION_ID) {
+        md_write(w,",\"識別\":");
+        write_span(w,source,span);
+    }
+    md_write(w,"}");
+}
+
+static bool write_count(MdWriter *w, size_t value) {
+    char text[32];
+    int n = snprintf(text,sizeof(text),"%zu",value);
+    if (n <= 0 || (size_t)n >= sizeof(text)) {
+        w->ok = false;
+        return false;
+    }
+    md_write(w,text);
+    return w->ok;
+}
+
+static void write_dialogue_op(MdWriter *w, const char *source, const MdSurface *clause) {
+    md_write(w,"\"目的\":\"会話状態\",\"対象\":\"処理参照\",\"操作\":{\"演算\":");
+    md_quote_n(w,clause->operation,strlen(clause->operation));
+    if (clause->question.end) {
+        md_write(w,",\"質問ID\":");
+        write_span(w,source,clause->question);
+    }
+    if (clause->selection) {
+        md_write(w,",\"番号\":");
+        (void)write_count(w,clause->selection);
+    }
+    md_write(w,",\"選択\":");
+    if (clause->output_locale) {
+        md_write(w,"{\"種別\":\"言語\",\"値\":");
+        md_quote_n(w,clause->output_locale,strlen(clause->output_locale));
+        md_write(w,"}");
+    } else write_chat_target(w,source,clause->object_kind,clause->object);
+    if (clause->comparison_kind != MD_SURFACE_TARGET_NONE) {
+        md_write(w,",\"元対象\":");
+        write_chat_target(w,source,clause->comparison_kind,clause->comparison);
+    }
+    if (clause->correction_judgment.end) {
+        md_write(w,",\"判断ID\":");
+        write_span(w,source,clause->correction_judgment);
+    }
+}
+
+static void write_chat_operation(MdWriter *w, const char *source, const MdSurface *clause) {
+    md_write(w,"\"目的\":\"会話応答\",\"対象\":\"意味対象\",\"操作\":{\"演算\":\"会話\",\"機能\":");
+    md_quote_n(w,clause->operation,strlen(clause->operation));
+    md_write(w,",\"参照\":");
+    write_chat_target(w,source,clause->object_kind,clause->object);
+    if (clause->comparison_kind != MD_SURFACE_TARGET_NONE) {
+        md_write(w,",\"比較先\":");
+        write_chat_target(w,source,clause->comparison_kind,clause->comparison);
+    }
+    md_write(w,",\"表示\":{");
+    const struct { const char *key, *value; } display[] = {
+        {"言語",clause->output_locale},{"形式",clause->output_format},
+        {"文体",clause->style},{"量種別",clause->amount_kind}
+    };
+    bool first = true;
+    for (size_t i = 0; i < sizeof display / sizeof display[0]; ++i) {
+        if (!display[i].value) continue;
+        if (!first) md_write(w,",");
+        first = false;
+        md_quote_n(w,display[i].key,strlen(display[i].key));
+        md_write(w,":");
+        md_quote_n(w,display[i].value,strlen(display[i].value));
+    }
+    if (clause->amount) {
+        char count[32];
+        int n = snprintf(count,sizeof(count),"%zu",(size_t)clause->amount);
+        if (n <= 0 || (size_t)n >= sizeof(count)) {
+            w->ok = false;
+            return;
+        }
+        if (!first) md_write(w,",");
+        md_write(w,"\"量\":");
+        md_write(w,count);
+    }
+    if (clause->audience.end || clause->deadline.end || clause->purpose.end || clause->prohibition.end ||
+        clause->message.end || clause->action.end || clause->draft_format) {
+        md_write(w,"},\"作文\":{");
+        const struct { const char *key; MdSurfaceSpan span; } roles[] = {
+            {"読者",clause->audience},{"期限",clause->deadline},{"目的",clause->purpose},
+            {"禁止事項",clause->prohibition},{"伝達内容",clause->message},{"依頼行動",clause->action}
+        };
+        bool first_role = true;
+        for (size_t i = 0; i < sizeof roles / sizeof roles[0]; ++i) {
+            if (!roles[i].span.end) continue;
+            if (!first_role) md_write(w,",");
+            first_role = false;
+            md_quote_n(w,roles[i].key,strlen(roles[i].key));
+            md_write(w,":");
+            span_json(w,roles[i].span);
+        }
+        if (clause->draft_format) {
+            if (!first_role) md_write(w,",");
+            first_role = false;
+            md_write(w,"\"文書形式\":");
+            md_quote_n(w,clause->draft_format,strlen(clause->draft_format));
+        }
+        if (clause->deadline_kind) {
+            if (!first_role) md_write(w,",");
+            md_write(w,"\"期限区分\":");
+            md_quote_n(w,clause->deadline_kind,strlen(clause->deadline_kind));
+        }
+    }
+    md_write(w,"}");
+}
+
+static void write_clause(MdWriter *w, const char *source, const MdSurface *clause,
+                         const SurfaceDependencies *deps) {
+    if (clause->kind == MD_SURFACE_ARITHMETIC) {
+        md_write(w,"\"目的\":\"算術結果\",\"対象\":\"整数\",\"操作\":{\"演算\":");
+        md_quote_n(w,clause->operation,strlen(clause->operation));
+        md_write(w,",\"被演算子\":[");
+        write_new_operand(w,&clause->left,deps->inline_id[0]);
+        md_write(w,",");
+        write_new_operand(w,&clause->right,deps->inline_id[1]);
+        md_write(w,"]");
+    } else if (clause->kind == MD_SURFACE_RELATION) {
+        md_write(w,"\"目的\":\"関係の判断\",\"対象\":\"命題\",\"操作\":{\"演算\":\"関係照会\",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\"");
+        write_name(w,source,clause->subject);
+        md_write(w,"},\"object\":{\"種別\":\"概念\"");
+        write_name(w,source,clause->object);
+        md_write(w,clause->negative_relation ? "}},\"極性\":\"否定\"}" : "}},\"極性\":\"肯定\"}");
+    } else if (clause->kind == MD_SURFACE_CHAT) {
+        write_chat_operation(w,source,clause);
+    } else if (clause->kind == MD_SURFACE_DIALOGUE) {
+        write_dialogue_op(w,source,clause);
+    } else if (clause->kind == MD_SURFACE_DOCUMENT) {
+        md_write(w,"\"目的\":\"引用\",\"対象\":\"資料\",\"操作\":{\"演算\":\"引用\",\"選択\":");
+        if (clause->document_reference == MD_SURFACE_REFERENCE_ID) {
+            md_write(w,"\"識別\",\"対象ID\":");
+            write_span(w,source,clause->object);
+        } else if (clause->document_reference == MD_SURFACE_REFERENCE_LATEST) {
+            md_write(w,"\"直近\"");
+        } else {
+            md_write(w,"\"原文\",\"資料位置\":");
+            span_json(w,clause->object);
+        }
+    } else {
+        md_write(w,"\"目的\":\"意味の確定\",\"対象\":\"未確定\",\"操作\":{\"演算\":\"未解決\"");
+    }
+    md_write(w,"},\"条件参照\":[");
+    if (clause->condition.end) {
+        if (clause->condition_exception) md_write(w,"{\"識別\":");
+        write_span(w,source,clause->condition);
+        if (clause->condition_exception) md_write(w,",\"否定\":true}");
+    }
+    md_write(w,"],\"制約\":{");
+    bool first = true;
+    if (clause->negative_request) {
+        md_write(w,"\"操作否定\":true");
+        first = false;
+    }
+    if (clause->unresolved_condition.end) {
+        if (!first) md_write(w,",");
+        md_write(w,clause->condition_exception ? "\"未解決例外\":" : "\"未解決条件\":");
+        write_span(w,source,clause->unresolved_condition);
+        first = false;
+    }
+    if (clause->left.unit.end || clause->right.unit.end) {
+        if (!first) md_write(w,",");
+        md_write(w,"\"数量単位\":[");
+        const MdSurfaceOperand *operands[] = {&clause->left,&clause->right};
+        for (size_t i = 0; i < 2; ++i) {
+            const MdSurfaceOperand *term = operands[i];
+            if (i) md_write(w,",");
+            if (!term->unit.end) md_write(w,"null");
+            else if (term->unit_id) md_quote_n(w,term->unit_id,strlen(term->unit_id));
+            else write_span(w,source,term->unit);
+        }
+        md_write(w,"]");
+        first = false;
+    }
+    if (clause->time_kind) {
+        if (!first) md_write(w,",");
+        md_write(w,"\"時点\":{\"識別\":");
+        md_quote_n(w,clause->time_kind,strlen(clause->time_kind));
+        md_write(w,",\"原文位置\":");
+        span_json(w,clause->temporal);
+        md_write(w,"}");
+    }
+    md_write(w,"},\"原文位置\":");
+    span_json(w,clause->span);
+}
+
+static void write_origin_text(MdWriter *w, const MdScope *scope, const char *mode,
+                               const char *text, size_t length) {
+    md_write(w,"\"本体\":{\"主体\":");
+    md_quote_n(w,scope->actor,strlen(scope->actor));
+    md_write(w,",\"入力種別\":");
+    md_quote_n(w,mode,strlen(mode));
+    md_write(w,",\"原文\":");
+    md_quote_n(w,text,length);
+}
+
+static void write_condition_term(MdWriter *w, const char *source, const MdSurfaceOperand *term) {
+    if (term->reference.end) {
+        md_write(w,"{\"種別\":\"根拠参照\",\"識別\":");
+        write_span(w,source,term->reference);
+    } else {
+        md_write(w,"{\"種別\":\"整数\",\"値\":");
+        md_quote_n(w,term->integer,strlen(term->integer));
+    }
+    md_write(w,"}");
+}
+
+static void write_condition_expression(MdWriter *w, const char *source,
+                                        const MdSurfaceCondition *condition, size_t index) {
+    static const char *const operators[] = {
+        [MD_PREDICATE_EQUAL]="等値",[MD_PREDICATE_LESS]="未満",[MD_PREDICATE_AT_MOST]="以下",
+        [MD_PREDICATE_GREATER]="超過",[MD_PREDICATE_AT_LEAST]="以上",[MD_PREDICATE_EXISTS]="存在",
+        [MD_PREDICATE_NOT]="否定",[MD_PREDICATE_AND]="論理積",[MD_PREDICATE_OR]="論理和"
+    };
+    const MdSurfaceConditionNode *node = &condition->nodes[index];
+    const char *operation = operators[node->kind];
+    md_write(w,"{\"演算\":");
+    md_quote_n(w,operation,strlen(operation));
+    if (node->kind == MD_PREDICATE_AND || node->kind == MD_PREDICATE_OR) {
+        md_write(w,",\"項\":[");
+        write_condition_expression(w,source,condition,node->left);
+        md_write(w,",");
+        write_condition_expression(w,source,condition,node->right);
+        md_write(w,"]");
+    } else if (node->kind == MD_PREDICATE_NOT) {
+        md_write(w,",\"項\":");
+        write_condition_expression(w,source,condition,node->left);
+    } else if (node->kind == MD_PREDICATE_EXISTS) {
+        md_write(w,",\"項\":");
+        write_condition_term(w,source,&node->first);
+    } else {
+        md_write(w,",\"左\":");
+        write_condition_term(w,source,&node->first);
+        md_write(w,",\"右\":");
+        write_condition_term(w,source,&node->second);
+    }
+    md_write(w,"}");
+}
+
+static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char *source, size_t n,
+                                   const MdSurfaceCondition *condition, const char *version, MdInput *input) {
+    char oid[MD_ID_LIMIT+1], cid[MD_ID_LIMIT+1];
+    if (!md_make_id(oid,"origin",turn) || !md_make_id(cid,"condition",turn)) return MD_ERROR;
+    *input = (MdInput){.source=source,.source_len=n};
+    MdWriter origin = {input->origin,0,sizeof(input->origin),true};
+    md_record_start(&origin,"原文",oid,scope);
+    write_origin_text(&origin,scope,"自然文",source,n);
+    md_write(&origin,",\"入力版\":");
+    md_quote_n(&origin,version,strlen(version));
+    md_write(&origin,"}}");
+
+    MdWriter record = {input->request,0,sizeof(input->request),true};
+    md_record_start(&record,"条件",cid,scope);
+    md_write(&record,"\"本体\":{\"式\":");
+    write_condition_expression(&record,source,condition,condition->root);
+    md_write(&record,"}}");
+    return origin.ok && record.ok ? MD_OK : MD_REJECTED;
+}
+
+static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *source, size_t n,
+                                const MdSurfaceDocument *document, const char *version, MdInput *input) {
+    char oid[MD_ID_LIMIT+1], qid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
+    if (!md_make_id(oid,"origin",turn) || !md_make_id(qid,"request",turn) ||
+        !md_make_id(pid,"process",turn) || !document->count || document->count > MD_SURFACE_CLAUSES)
+        return MD_ERROR;
+    SurfaceDependencies deps[MD_SURFACE_CLAUSES];
+    for (size_t i = 0; i < document->count; ++i)
+        if (!surface_dependencies(&document->clauses[i],source,turn,i,&deps[i])) return MD_REJECTED;
+    input->source = source;
+    input->source_len = n;
+    input->rechecking = false;
+    input->effect_access = NULL;
+    input->knowledge = NULL;
+    input->web_access = NULL;
+    MdWriter origin = {input->origin,0,sizeof(input->origin),true};
+    md_record_start(&origin,"原文",oid,scope);
+    write_origin_text(&origin,scope,"自然文",source,n);
+    md_write(&origin,",\"入力版\":");
+    md_quote_n(&origin,version,strlen(version));
+    md_write(&origin,"}}");
+    MdWriter w = {input->request,0,sizeof(input->request),true};
+    md_record_start(&w,"要求",qid,scope);
+    md_write(&w,"\"依存\":");
+    const SurfaceDependencies empty = {0};
+    write_dependencies(&w,&document->clauses[0],document->count == 1 ? &deps[0] : &empty,oid);
+    md_write(&w,",\"本体\":{\"処理ID\":");
+    md_quote_n(&w,pid,strlen(pid));
+    md_write(&w,",\"原文参照\":");
+    md_quote_n(&w,oid,strlen(oid));
+    md_write(&w,",\"主語\":");
+    md_quote_n(&w,scope->actor,strlen(scope->actor));
+    md_write(&w,",");
+    if (document->count == 1) {
+        write_clause(&w,source,&document->clauses[0],&deps[0]);
+    } else {
+        md_write(&w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\",\"部分\":[");
+        for (size_t i = 0; i < document->count; ++i) {
+            char part[24];
+            if (!part_name(part,i)) return MD_ERROR;
+            if (i) md_write(&w,",");
+            md_write(&w,"{\"部分ID\":");
+            md_quote_n(&w,part,strlen(part));
+            md_write(&w,",\"依存\":");
+            write_dependencies(&w,&document->clauses[i],&deps[i],NULL);
+            md_write(&w,",");
+            write_clause(&w,source,&document->clauses[i],&deps[i]);
+            if (document->clauses[i].after_previous) md_write(&w,",\"順序\":\"前の部分の後\"");
+            md_write(&w,"}");
+        }
+        md_write(&w,"]},\"条件参照\":[],\"制約\":{},\"原文位置\":");
+        span_json(&w,(MdSurfaceSpan){0,n});
+    }
+    md_write(&w,"}}");
+    return w.ok && origin.ok ? MD_OK : MD_REJECTED;
+}
+
+MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
+                                   const char *source, size_t n, MdInput *input) {
+    if (!md_document_encode(scope,turn,label,citation,source,n,input->request)) return MD_REJECTED;
+    char oid[MD_ID_LIMIT+1];
+    if (!md_make_id(oid,"origin",turn)) return MD_ERROR;
+    input->source = source;
+    input->source_len = n;
+    input->rechecking = false;
+    input->effect_access = NULL;
+    input->knowledge = NULL;
+    input->web_access = NULL;
+    MdWriter w = {input->origin,0,sizeof(input->origin),true};
+    md_record_start(&w,"原文",oid,scope);
+    write_origin_text(&w,scope,"資料本文",source,n);
+    md_write(&w,",\"資料名称\":");
+    md_quote_n(&w,label,strlen(label));
+    if (citation) {
+        md_write(&w,",\"出所\":");
+        md_quote_n(&w,citation,strlen(citation));
+    }
+    md_write(&w,"}}");
+    return w.ok ? MD_OK : MD_REJECTED;
+}
+
+MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
+                                  bool structured, MdInputGrammar grammar, MdInput *input) {
+    if (grammar >= MD_INPUT_C40_R2 && !structured && source && n && n <= MD_TEXT_LIMIT &&
+        md_utf8_valid(source,n) && !memchr(source,'\0',n) && !memchr(source,'\r',n) &&
+        !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
+        char left[22], right[22];
+        if (!parse_expression(source,n,left,right)) {
+            const char *dialogue_version = grammar == MD_INPUT_C50_R11 ? MD_INPUT_VERSION_C50_R11 :
+                                           grammar == MD_INPUT_C50_R10 ? MD_INPUT_VERSION_C50_R10 :
+                                           grammar == MD_INPUT_C50_R9 ? MD_INPUT_VERSION_C50_R9 :
+                                           grammar == MD_INPUT_C50_R8 ? MD_INPUT_VERSION_C50_R8 :
+                                           grammar == MD_INPUT_C50_R7 ? MD_INPUT_VERSION_C50_R7 :
+                                           grammar == MD_INPUT_C50_R6 ? MD_INPUT_VERSION_C50_R6 :
+                                           grammar == MD_INPUT_C50_R5 ? MD_INPUT_VERSION_C50_R5 :
+                                                                        MD_INPUT_VERSION_C50_R4;
+            if (grammar >= MD_INPUT_C50_R5) {
+                MdSurfaceCondition expression;
+                MdSurfaceConditionStatus parsed = md_surface_condition(source,n,&expression);
+                if (parsed == MD_SURFACE_CONDITION)
+                    return prepare_condition(scope,turn,source,n,&expression,dialogue_version,input);
+                if (parsed == MD_SURFACE_INVALID_CONDITION) return MD_REJECTED;
+            }
+            MdSurfaceDocument document = {0};
+            if (grammar >= MD_INPUT_C50_R4 &&
+                (grammar == MD_INPUT_C50_R11 ? md_surface_parse_dialogue_r11(source,n,&document) :
+                                               md_surface_parse_dialogue_r4(source,n,&document)))
+                return prepare_surface(scope,turn,source,n,&document,dialogue_version,input);
+            if ((grammar == MD_INPUT_C50_R3 && md_surface_parse_dialogue_r3(source,n,&document)) ||
+                (grammar == MD_INPUT_C50_R2 && md_surface_parse_dialogue(source,n,&document)))
+                return prepare_surface(scope,turn,source,n,&document,
+                                       grammar == MD_INPUT_C50_R3 ? MD_INPUT_VERSION_C50_R3 :
+                                                                    MD_INPUT_VERSION_C50_R2,input);
+            if (grammar == MD_INPUT_C50_R1 && md_surface_parse_chat(source,n,&document)) {
+                for (size_t i = 0; i < document.count; ++i)
+                    if (document.clauses[i].kind == MD_SURFACE_CHAT)
+                        return prepare_surface(scope,turn,source,n,&document,MD_INPUT_VERSION_C50,input);
+            }
+            if (md_surface_parse_document(source,n,&document))
+                return prepare_surface(scope,turn,source,n,&document,MD_INPUT_VERSION_R2,input);
+        }
+    }
+    return prepare(scope,turn,source,n,structured,grammar != MD_INPUT_LEGACY,input);
+}
+
+MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
+                          bool structured, MdInput *input) {
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R11,input);
+}
+

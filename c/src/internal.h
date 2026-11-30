@@ -1,0 +1,144 @@
+#ifndef MD_INTERNAL_H
+#define MD_INTERNAL_H
+
+#include "md.h"
+#include "common/json.h"
+#include "input/web.h"
+#include <stdint.h>
+
+#define MD_ID_LIMIT 64
+#define MD_MAX_TURNS 128
+#define MD_TEXT_LIMIT 4096
+#define MD_MAX_ANSWERS 4
+#define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
+
+typedef struct {
+    char actor[MD_ID_LIMIT + 1];
+    char conversation[MD_ID_LIMIT + 1];
+} MdScope;
+
+typedef enum { MD_EFFECT_NONE, MD_EFFECT_SEND, MD_EFFECT_LOOKUP, MD_EFFECT_CANCEL } MdEffectCommand;
+#define MD_EFFECT_BOUNDARY_CAP 96
+#define MD_EFFECT_CONTENT_CAP 2049
+
+typedef struct {
+    const char *id;
+    const char *boundary;
+} MdEffectAccess;
+
+typedef struct MdKnowledge MdKnowledge;
+
+typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY } MdWebMode;
+
+typedef struct {
+    const char *id, *host, *cached_document, *url;
+    char evaluated_at[21];
+    bool pending, rich;
+} MdWebAccess;
+
+typedef struct {
+    char origin[MD_WIRE_CAP];
+    char request[MD_WIRE_CAP];
+    const char *source;
+    size_t source_len;
+    bool rechecking;
+    const MdEffectAccess *effect_access;
+    MdKnowledge *knowledge;
+    const MdWebAccess *web_access;
+} MdInput;
+
+typedef enum { MD_KEEP_STATE, MD_SAVE_JUDGMENT, MD_SAVE_CONDITION, MD_SAVE_EVIDENCE,
+               MD_CANCEL_RECORD, MD_REVISE_JUDGMENT } MdChangeKind;
+
+typedef struct {
+    char leaf[MD_ID_LIMIT+1], from[MD_ID_LIMIT+1], to[MD_ID_LIMIT+1];
+} MdConditionRevision;
+
+#define MD_COMPOUND_LIMIT 4
+#define MD_CHANGED_JUDGMENTS (MD_MAX_TURNS * (MD_COMPOUND_LIMIT + 1))
+
+typedef struct {
+    char ids[MD_CHANGED_JUDGMENTS][MD_ID_LIMIT+1];
+    size_t revision[MD_CHANGED_JUDGMENTS];
+    size_t count, current, after;
+    bool dependency_roles_only;
+} MdChangedJudgments;
+
+typedef struct {
+    char id[MD_ID_LIMIT + 1];
+    const char *wire;
+    MdChangeKind kind;
+    bool active;
+    const char *effective_wire;
+    const char *request_wire, *origin_wire;
+    char answers[MD_MAX_ANSWERS][MD_ID_LIMIT+1];
+    size_t answer_count;
+    bool topic_break;
+    size_t replacement_turn;
+    bool cancelled;
+    MdConditionRevision condition_revision;
+} MdRecorded;
+
+static inline const char *md_record_wire(const MdRecorded *r) {
+    return r->effective_wire ? r->effective_wire : r->wire;
+}
+
+typedef struct {
+    MdChangeKind kind;
+    char id[MD_ID_LIMIT + 1];
+    char replaces[MD_ID_LIMIT + 1];
+    bool relation_revision;
+    bool track_judgment, topic_break;
+    char answers[MD_MAX_ANSWERS][MD_ID_LIMIT+1];
+    size_t answer_count;
+    MdEffectCommand effect;
+    const MdEffectAccess *effect_access;
+    char effect_payload[MD_EFFECT_CONTENT_CAP];
+    const MdWebAccess *web;
+    bool fetch_web;
+    MdWebMode web_mode;
+    char web_url[MD_WEB_URL_LIMIT+1];
+    MdConditionRevision condition_revision;
+} MdChange;
+
+typedef struct {
+    char *buf;
+    size_t len, cap;
+    bool ok;
+} MdWriter;
+
+static inline void md_write(MdWriter *w, const char *s) {
+    if (!w->ok) return;
+    while (*s != '\0') {
+        if (w->len + 1 >= w->cap) { w->ok = false; break; }
+        w->buf[w->len++] = *s++;
+    }
+    w->buf[w->len] = '\0';
+}
+
+static inline void md_quote_n(MdWriter *w, const char *s, size_t n) {
+    if (w->ok) w->ok = md_json_quote(w->buf, w->cap, &w->len, s, n);
+}
+
+void md_write_json(MdWriter *w, const MdJson *j, int node);
+
+bool md_identifier(const char *s, size_t n);
+bool md_make_id(char out[MD_ID_LIMIT + 1], const char *prefix, size_t turn);
+char *md_copy(const char *s);
+void md_record_start(MdWriter *w, const char *kind, const char *id, const MdScope *scope);
+MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n, bool structured,
+                          MdInput *input);
+MdStatus md_core_step(const MdScope *scope, size_t turn, const MdInput *input, const MdRecorded *records,
+                      char decision[MD_WIRE_CAP], MdChange *change);
+MdStatus md_core_evaluate(const MdScope *scope, size_t turn, const MdInput *input,
+                          const MdRecorded *records, size_t count, char decision[MD_WIRE_CAP],
+                          MdChange *change);
+MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *input,
+                            const MdRecorded *records, size_t count, const char *prior,
+                            const MdChangedJudgments *changed, char decision[MD_WIRE_CAP],
+                            MdChange *change);
+bool md_judgment_affected(const MdJson *j, int root, const MdChangedJudgments *changed);
+int md_judgment_parts(const MdJson *j, int root);
+char *md_output_render(const char *decision, bool english);
+
+#endif

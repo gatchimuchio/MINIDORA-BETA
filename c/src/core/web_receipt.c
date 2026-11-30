@@ -1,0 +1,237 @@
+#include "web_receipt.h"
+#include "web_query.h"
+
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+
+static const char *const statuses[] = {
+    "本文取得済","不許可","未接続","期限超過","通信失敗","HTTP失敗",
+    "転送不許可","媒体未対応","上限超過","本文不在","本文不正"
+};
+
+const char *md_web_status_label(MdWebStatus status) {
+    return (unsigned)status < sizeof statuses / sizeof statuses[0] ? statuses[status] : NULL;
+}
+
+static void item(MdWriter *w, const char *name, const char *value) {
+    md_quote_n(w,name,strlen(name));
+    md_write(w,":");
+    md_quote_n(w,value,strlen(value));
+}
+
+static bool diagnostic_stage(const char *stage) {
+    const char *const expected[] = {"authority","platform","dns","peer","session","connect","request",
+                                    "request-options","send","headers","metadata","body","digest","deadline"};
+    for (size_t i = 0; i < sizeof expected / sizeof expected[0]; ++i)
+        if (!strcmp(stage,expected[i])) return true;
+    return false;
+}
+
+static bool unsigned_field(const MdJson *j, int at, unsigned maximum, unsigned *out) {
+    if (at < 0 || j->nodes[at].kind != MD_JSON_NUMBER) return false;
+    unsigned value = 0;
+    for (size_t i = 0; i < j->nodes[at].text_len; ++i) {
+        char c = j->nodes[at].text[i];
+        if (c < '0' || c > '9') return false;
+        unsigned digit = (unsigned)(c-'0');
+        if (digit > maximum || value > (maximum-digit)/10u) return false;
+        value = value*10u+digit;
+    }
+    *out = value;
+    return true;
+}
+
+static bool result_fields(const MdWebResult *r) {
+    if (!md_web_status_label(r->status) || r->http_status > 599 ||
+        r->body_size > MD_WEB_BODY_LIMIT ||
+        (r->stage[0] && !diagnostic_stage(r->stage)) || (!r->stage[0] && r->system_error) ||
+        (r->status == MD_WEB_OK && r->stage[0]) ||
+        (r->retrieved_at[0] && !md_web_stamp_valid(r->retrieved_at))) return false;
+    if (r->status != MD_WEB_OK) return r->body_size == 0 && !r->content_sha256[0];
+    if (!r->body_size || r->http_status != 200 || !r->final_url[0] || !r->retrieved_at[0] ||
+        strlen(r->content_sha256) != 64) return false;
+    if (!md_web_media_supported(r->media_type)) return false;
+    for (size_t i = 0; i < r->body_size; ++i)
+        if ((unsigned char)r->body[i] < 0x20u && r->body[i] != '\r' && r->body[i] != '\n' && r->body[i] != '\t')
+            return false;
+    char digest[65];
+    return md_web_body_sha256(r->body,r->body_size,digest) && !strcmp(digest,r->content_sha256);
+}
+
+void md_web_observe(MdWebObservation *o, const char *host) {
+    o->interpreted = o->response.status;
+    if (o->response.status == MD_WEB_OK)
+        o->interpreted = md_web_content(&o->response,host,&o->content);
+}
+
+bool md_web_has_material(const MdWebObservation *o, MdWebMode mode) {
+    return mode == MD_WEB_SOURCE && o->interpreted == MD_WEB_OK && o->content.text_size != 0;
+}
+
+static const char *observed_status(const MdWebObservation *o, MdWebMode mode) {
+    if (o->interpreted != MD_WEB_OK) return md_web_status_label(o->interpreted);
+    if (mode == MD_WEB_DISCOVERY) return o->content.candidate_count ? "候補のみ" : "候補不在";
+    return o->content.text_size ? "本文取得済" : "本文不在";
+}
+
+static void candidate_records(MdWriter *w, const MdWebContent *c) {
+    md_write(w,c->candidate_limit ? ",\"候補制限\":true,\"候補\":[" : ",\"候補制限\":false,\"候補\":[");
+    for (size_t i = 0; i < c->candidate_count; ++i) {
+        const MdWebCandidate *candidate = &c->candidates[i];
+        char index[128];
+        int n = snprintf(index,sizeof(index),"%s{\"番号\":%zu,\"原典位置\":{\"開始\":%zu,\"終了\":%zu},",
+                         i ? "," : "",i+1,candidate->begin,candidate->end);
+        if (n <= 0 || (size_t)n >= sizeof(index)) { w->ok = false; return; }
+        md_write(w,index);
+        item(w,"URL",candidate->url);
+        md_write(w,","); item(w,"名称",candidate->label);
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
+void md_web_write_spans(MdWriter *w, const MdWebContent *c) {
+    md_write(w,"[");
+    for (size_t i = 0; i < c->span_count; ++i) {
+        const MdWebSpan *s = &c->spans[i];
+        char numbers[192];
+        int n = snprintf(numbers,sizeof(numbers),"%s{\"開始\":%zu,\"終了\":%zu,\"本文開始\":%zu,\"本文終了\":%zu}",
+                         i ? "," : "",s->begin,s->end,s->text_begin,s->text_end);
+        if (n <= 0 || (size_t)n >= sizeof(numbers)) { w->ok = false; return; }
+        md_write(w,numbers);
+    }
+    md_write(w,"]");
+}
+
+static void observed_metadata(MdWriter *w, const MdWebContent *c) {
+    if (c->published[0]) {
+        md_write(w,",\"情報時点\":");
+        md_quote_n(w,c->published,strlen(c->published));
+        char span[112];
+        int n = snprintf(span,sizeof(span),",\"時点位置\":{\"開始\":%zu,\"終了\":%zu}",
+                         c->published_begin,c->published_end);
+        if (n <= 0 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
+        md_write(w,span);
+    } else md_write(w,",\"情報時点\":null");
+    if (c->version[0]) {
+        md_write(w,","); item(w,"資料版",c->version);
+        char span[112];
+        int n = snprintf(span,sizeof(span),",\"版位置\":{\"開始\":%zu,\"終了\":%zu}",
+                         c->version_begin,c->version_end);
+        if (n <= 0 || (size_t)n >= sizeof(span)) { w->ok = false; return; }
+        md_write(w,span);
+    }
+}
+
+bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
+                            const char *url, const char *host, const MdWebObservation *o,
+                            const MdWebReceiptPolicy *policy, char wire[MD_WIRE_CAP]) {
+    const MdWebResult *r = &o->response;
+    char rid[MD_ID_LIMIT+1], intent[MD_ID_LIMIT+1];
+    if (!result_fields(r) ||
+        (r->final_url[0] && !md_web_same_resource(r->final_url,url,host)) ||
+        !md_make_id(rid,"web-receipt",turn) || !md_make_id(intent,"judgment",turn)) return false;
+    MdWriter w = {wire,0,MD_WIRE_CAP,true};
+    md_record_start(&w,"作用結果",rid,scope);
+    md_write(&w,"\"依存\":[{\"役割\":\"作用意図\",");
+    item(&w,"対象ID",intent);
+    md_write(&w,"}],\"本体\":{");
+    item(&w,"手段",MD_WEB_METHOD);
+    md_write(&w,","); item(&w,"作用ID",id);
+    md_write(&w,","); item(&w,"許可ホスト",host);
+    md_write(&w,","); item(&w,"要求URL",url);
+    md_write(&w,","); item(&w,"最終URL",r->final_url);
+    md_write(&w,","); item(&w,"結果状態",policy->rich ? observed_status(o,policy->mode) : md_web_status_label(r->status));
+    md_write(&w,","); item(&w,"取得時点",r->retrieved_at);
+    md_write(&w,","); item(&w,"資料種別",r->media_type);
+    char position[128];
+    int n = snprintf(position,sizeof(position),",\"HTTP状態\":%u",r->http_status);
+    if (n <= 0 || (size_t)n >= sizeof(position)) return false;
+    md_write(&w,position);
+    if (policy->rich) {
+        md_write(&w,policy->mode == MD_WEB_DISCOVERY ? ",\"観測版\":2,\"探索\":true" : ",\"観測版\":2");
+        observed_metadata(&w,&o->content);
+    } else md_write(&w,",\"情報時点\":null");
+    if (r->stage[0]) {
+        md_write(&w,",");
+        item(&w,"取得段階",r->stage);
+        n = snprintf(position,sizeof(position),",\"技術コード\":%u",r->system_error);
+        if (n <= 0 || (size_t)n >= sizeof(position)) return false;
+        md_write(&w,position);
+    }
+    if (r->status == MD_WEB_OK) {
+        char evidence[MD_ID_LIMIT+1];
+        if (!md_make_id(evidence,"evidence",turn)) return false;
+        if (!policy->rich || md_web_has_material(o,policy->mode)) {
+            md_write(&w,",");
+            item(&w,"資料ID",evidence);
+        }
+        n = snprintf(position,sizeof(position),policy->rich ?
+                     ",\"受領範囲\":{\"開始\":0,\"終了\":%zu}," :
+                     ",\"本文位置\":{\"開始\":0,\"終了\":%zu},",r->body_size);
+        if (n <= 0 || (size_t)n >= sizeof(position)) return false;
+        md_write(&w,position);
+        item(&w,"内容SHA256",r->content_sha256);
+        md_write(&w,policy->rich ? ",\"受領原文\":" : ",\"本文\":");
+        md_quote_n(&w,r->body,r->body_size);
+        if (policy->rich && policy->mode == MD_WEB_DISCOVERY &&
+            o->interpreted == MD_WEB_OK) candidate_records(&w,&o->content);
+        if (policy->rich && md_web_has_material(o,policy->mode)) {
+            md_write(&w,",\"抽出本文\":");
+            md_quote_n(&w,o->content.text,o->content.text_size);
+            md_write(&w,",\"原典対応\":");
+            md_web_write_spans(&w,&o->content);
+            if (policy->previous_evidence && policy->previous_hash) {
+                md_write(&w,",\"比較\":{");
+                item(&w,"前資料ID",policy->previous_evidence);
+                md_write(&w,",");
+                item(&w,"関係",strcmp(policy->previous_hash,r->content_sha256) ? "内容変更" : "同一内容");
+                md_write(&w,"}");
+            }
+        }
+    }
+    md_write(&w,"}}");
+    return w.ok;
+}
+
+static bool field_copy(const MdJson *j, int body, const char *name,
+                       char *out, size_t cap, size_t *size) {
+    int k = md_json_get(j,body,name);
+    if (k < 0 || j->nodes[k].kind != MD_JSON_STRING || j->nodes[k].text_len >= cap ||
+        memchr(j->nodes[k].text,'\0',j->nodes[k].text_len)) return false;
+    memcpy(out,j->nodes[k].text,j->nodes[k].text_len+1);
+    if (size) *size = j->nodes[k].text_len;
+    return true;
+}
+
+bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
+                            const char *url, const char *host, const char *wire,
+                            const MdWebReceiptPolicy *policy, MdWebObservation *o) {
+    MdJson j;
+    if (!md_json_parse(&j,wire,strlen(wire))) return false;
+    *o = (MdWebObservation){0};
+    MdWebResult *r = &o->response;
+    int body = md_json_get(&j,0,"本体"), http = md_json_get(&j,body,"HTTP状態");
+    char label[48];
+    if (!field_copy(&j,body,"結果状態",label,sizeof(label),NULL) ||
+        !field_copy(&j,body,"最終URL",r->final_url,sizeof(r->final_url),NULL) ||
+        !field_copy(&j,body,"取得時点",r->retrieved_at,sizeof(r->retrieved_at),NULL) ||
+        !field_copy(&j,body,"資料種別",r->media_type,sizeof(r->media_type),NULL) ||
+        !unsigned_field(&j,http,599,&r->http_status)) return false;
+    int stage = md_json_get(&j,body,"取得段階"), code = md_json_get(&j,body,"技術コード");
+    if ((stage >= 0 || code >= 0) &&
+        (!field_copy(&j,body,"取得段階",r->stage,sizeof(r->stage),NULL) ||
+         !unsigned_field(&j,code,UINT_MAX,&r->system_error))) return false;
+    unsigned status = 0;
+    while (status < sizeof statuses / sizeof statuses[0] && strcmp(label,statuses[status])) ++status;
+    if (policy->rich && md_json_get(&j,body,"受領原文") >= 0) status = MD_WEB_OK;
+    if (status >= sizeof statuses / sizeof statuses[0]) return false;
+    r->status = (MdWebStatus)status;
+    if (r->status == MD_WEB_OK &&
+        (!field_copy(&j,body,policy->rich ? "受領原文" : "本文",r->body,sizeof(r->body),&r->body_size) ||
+         !field_copy(&j,body,"内容SHA256",r->content_sha256,sizeof(r->content_sha256),NULL))) return false;
+    md_web_observe(o,host);
+    char canonical[MD_WIRE_CAP];
+    return md_web_receipt_encode(scope,turn,id,url,host,o,policy,canonical) && !strcmp(wire,canonical);
+}

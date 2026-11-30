@@ -1,0 +1,75 @@
+#ifndef MD_LANGUAGE_H
+#define MD_LANGUAGE_H
+
+#include "chat.h"
+
+#define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
+#define MD_LANGUAGE_PIECE_CAP 1024
+
+typedef enum { MD_LANGUAGE_TRANSLATE, MD_LANGUAGE_DRAFT, MD_LANGUAGE_POLISH, MD_LANGUAGE_REWRITE } MdLanguageOperation;
+typedef enum {
+    MD_LANGUAGE_COMPLETE, MD_LANGUAGE_PARTIAL, MD_LANGUAGE_UNSUPPORTED,
+    MD_LANGUAGE_LIMIT, MD_LANGUAGE_INVALID
+} MdLanguageStatus;
+
+typedef struct {
+    bool english, polite, concise;
+    const char *purpose, *audience, *deadline;
+    bool keep_source_language;
+    const char *deadline_kind;
+    bool extended; /* Enable the versioned compound grammar and modifiers. */
+    bool contextual; /* Enable shared subjects and possessive noun phrases. */
+    bool discourse; /* Enable R5 reference resolution and fixed lexical arguments. */
+    bool semantic_roles; /* Enable R6 shared sense candidates and argument constraints. */
+    bool aspectual; /* Enable R7 aspect and clause-local context. */
+    bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
+    bool noun_morphology; /* Enable R8 WordNet nominal inflections. */
+    bool opaque_nouns; /* Recognize nominal positions in a structural probe only. */
+    bool grounded_references; /* Distinguish lexical descriptions from discourse identity. */
+    bool mixed_script_nominals; /* Mixed-script case-marked nominals in a structural probe. */
+    bool temporal_evidence; /* Resolve ambiguous finite morphology from time and event relations. */
+    bool reader_commas; /* Allow a pause after a parsed Japanese constituent. */
+    bool sense_alignment; /* Confirm lexical correspondences against independent bilingual evidence. */
+    bool conditional_inflection; /* Resolve Japanese conditional inflections in the shared clause tree. */
+} MdLanguageOptions;
+
+typedef enum {
+    MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN
+} MdLanguageLink;
+
+const char *md_language_link_word(MdLanguageLink link, bool english);
+
+typedef struct {
+    MdChatSpan source;
+    char text[MD_LANGUAGE_PIECE_CAP];
+    bool resolved;
+    /* A raw edit or caller-supplied heading may contain unanalyzed text. */
+    bool analysis_complete, has_proper_name;
+    MdChatSpan antecedent; /* Source range covering the preceding sentences used for a reference. */
+    MdChatSpan antecedent_clause; /* Earlier asserted clause within the source sentence. */
+    MdChatSpan tense_basis; /* Supporting interval or event in the original text. */
+    MdLanguageLink leading_link;
+    MdChatSpan link_source; /* Source connector before this translated or unresolved clause. */
+} MdLanguagePiece;
+
+typedef struct {
+    size_t count, unresolved;
+    MdLanguagePiece pieces[MD_LANGUAGE_PIECE_LIMIT];
+} MdLanguageResult;
+
+/* The result's spans index the input UTF-8 bytes, including unresolved
+   passages. Purpose, audience and deadline are supplied labels, not facts
+   inferred by the generator. The caller owns the source and all options. */
+MdLanguageStatus md_language_generate(MdLanguageOperation op, const char *source, size_t length,
+                                      size_t begin, size_t end, const MdLanguageOptions *options,
+                                      MdLanguageResult *out);
+
+/* An analyzed field is a whole noun phrase, time expression, or message.
+   A partial analysis may still positively identify a proper name. */
+bool md_language_check_names(const char *field, size_t bytes, bool message, bool *has_name);
+
+/* Script-based hint only. Returns 0 for Japanese, 1 for English, and -1 if unknown. */
+int md_language_locale_hint(const char *field, size_t bytes);
+
+#endif
+

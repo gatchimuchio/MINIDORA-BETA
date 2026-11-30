@@ -1,0 +1,828 @@
+#include "../internal.h"
+#include "../core/language.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *string_field(const MdJson *j, int object, const char *name) {
+    int i = md_json_get(j,object,name);
+    if (i < 0 || j->nodes[i].kind != MD_JSON_STRING) return NULL;
+    const MdJsonNode *s = &j->nodes[i];
+    return memchr(s->text,'\0',s->text_len) ? NULL : s->text;
+}
+
+typedef enum { DISPLAY_INLINE, DISPLAY_QUOTATION, DISPLAY_PROSE } DisplayMode;
+
+static void write_display(MdWriter *w, const char *text, DisplayMode layout, bool cell);
+
+static bool render_value(MdWriter *w, const MdJson *j, int node) {
+    const char *type = string_field(j,node,"種別");
+    if (!type) return false;
+    if (!strcmp(type,"数量")) {
+        const char *unit = string_field(j,node,"単位ID");
+        int number = md_json_get(j,node,"値");
+        /* The quantity schema admits one numeric value and one unit. */
+        const char *number_type = string_field(j,number,"種別");
+        if (!unit || !number_type || (strcmp(number_type,"整数") && strcmp(number_type,"有理数") && strcmp(number_type,"有限十進")) ||
+            !render_value(w,j,number)) return false;
+        md_write(w," ");
+        write_display(w,unit,DISPLAY_INLINE,false);
+        return w->ok;
+    }
+    if (!strcmp(type,"有理数")) {
+        const char *num = string_field(j,node,"分子"), *den = string_field(j,node,"分母");
+        if (!num || !den) return false;
+        write_display(w,num,DISPLAY_INLINE,false);
+        md_write(w,"/");
+        write_display(w,den,DISPLAY_INLINE,false);
+        return w->ok;
+    }
+    const char *key = !strcmp(type,"概念") ? "識別" :
+                      (!strcmp(type,"整数") || !strcmp(type,"定義") || !strcmp(type,"有限十進")) ? "値" : NULL;
+    const char *value = key ? string_field(j,node,key) : NULL;
+    if (!value) return false;
+    write_display(w,value,DISPLAY_INLINE,false);
+    return w->ok;
+}
+
+static bool node_is(const MdJson *j, int node, MdJsonKind kind) {
+    return node >= 0 && j->nodes[node].kind == kind;
+}
+
+static const char *node_string(const MdJson *j, int node) {
+    if (!node_is(j,node,MD_JSON_STRING)) return NULL;
+    const MdJsonNode *value = &j->nodes[node];
+    return memchr(value->text,'\0',value->text_len) ? NULL : value->text;
+}
+
+static const char *number_text(const MdJson *j, int node) {
+    if (!node_is(j,node,MD_JSON_NUMBER)) return NULL;
+    const char *text = j->nodes[node].text;
+    return strlen(text) != strspn(text,"0123456789") ? NULL : text;
+}
+
+/* Display controls as visible escapes without touching the source or its byte
+   offsets. Quoted material may span lines, each inside the quote marker. */
+static void write_display(MdWriter *w, const char *text, DisplayMode layout, bool cell) {
+    const unsigned char *p = (const unsigned char *)text;
+    for (; *p && w->ok; ++p) {
+        unsigned ch = *p;
+        bool c1 = ch == 0xc2 && p[1] >= 0x80 && p[1] <= 0x9f;
+        if (c1) ch = *++p;
+        if (layout != DISPLAY_INLINE && ch == '\n') {
+            md_write(w,layout == DISPLAY_QUOTATION ? "\n> " : "\n");
+        } else if (cell && ch == '|') {
+            md_write(w,"\\|");
+        } else if (ch == '\n') {
+            md_write(w,"\\n");
+        } else if (ch == '\r') {
+            md_write(w,"\\r");
+        } else if (ch == '\t') {
+            md_write(w,"\\t");
+        } else if (ch < 0x20 || ch == 0x7f || c1) {
+            char encoded[7];
+            (void)snprintf(encoded,sizeof(encoded),"\\u%04x",ch);
+            md_write(w,encoded);
+        } else {
+            const char unit[] = {(char)ch,'\0'};
+            md_write(w,unit);
+        }
+    }
+}
+
+typedef struct {
+    const char *meaning, *en;
+} LocalLabel;
+
+static void write_label(MdWriter *w, const char *value, bool english, const LocalLabel *labels,
+                        size_t length) {
+    if (english)
+        for (size_t i = 0; i < length; ++i)
+            if (!strcmp(value,labels[i].meaning)) {
+                md_write(w,labels[i].en);
+                return;
+            }
+    write_display(w,value,DISPLAY_INLINE,false);
+}
+
+static const LocalLabel evidence_labels[] = {
+    {"観測","observed"}, {"資料記載","stated in source"}, {"導出","derived"}, {"推定","estimated"},
+    {"仮定","assumed"}, {"未知","unknown"}, {"確定","confirmed"}, {"未確認","unverified"}
+};
+
+static const LocalLabel result_states[] = {
+    {"回答確定","complete"}, {"確認待ち","pending clarification"}, {"部分確定","partially complete"},
+    {"局所停止","stopped"}, {"失敗","failed"}, {"継続","in progress"}
+};
+
+static bool write_source(MdWriter *w, const MdJson *j, int source, bool english) {
+    bool any = false;
+    const char *const fields[] = {"資料ID","名称","箇所","URL"};
+    for (size_t i = 0; i < sizeof(fields) / sizeof(*fields); ++i) {
+        const char *value = string_field(j,source,fields[i]);
+        if (!value || !*value) continue;
+        md_write(w,any ? " " : english ? "Source " : "出典 ");
+        write_display(w,value,DISPLAY_INLINE,false);
+        any = true;
+    }
+    return any;
+}
+
+static bool write_quote(MdWriter *w, const MdJson *j, int block, bool english) {
+    const char *text = string_field(j,block,"本文"), *id = string_field(j,block,"資料ID");
+    int origin = md_json_get(j,block,"原文位置");
+    const char *start = number_text(j,md_json_get(j,origin,"開始"));
+    const char *end = number_text(j,md_json_get(j,origin,"終了"));
+    const char *source = string_field(j,block,"出所");
+    if (!text || !id || !*id || !start || !end) return false;
+    md_write(w,english ? "Quotation from " : "資料の引用 ");
+    write_display(w,id,DISPLAY_INLINE,false);
+    md_write(w,english ? " bytes [" : " バイト [");
+    md_write(w,start);
+    md_write(w,", ");
+    md_write(w,end);
+    md_write(w,")");
+    if (source) {
+        md_write(w," ");
+        write_display(w,source,DISPLAY_INLINE,false);
+    }
+    int citation = md_json_get(j,block,"出典");
+    if (citation >= 0) {
+        md_write(w,"\n");
+        if (!write_source(w,j,citation,english)) return false;
+    }
+    md_write(w,"\n> ");
+    write_display(w,text,DISPLAY_QUOTATION,false);
+    return w->ok;
+}
+
+static bool write_condition(MdWriter *w, const MdJson *j, int block, bool english) {
+    static const LocalLabel labels[] = {
+        {"真","satisfied"}, {"偽","unsatisfied"}, {"矛盾","conflicting"}, {"未知","unknown"},
+        {"成立","satisfied"}, {"不成立","unsatisfied"}, {"競合","conflicting"}
+    };
+    const char *id = string_field(j,block,"識別"), *value = string_field(j,block,"評価");
+    if (!value) return false;
+    md_write(w,english ? "Condition" : "条件");
+    if (id) {
+        md_write(w," ");
+        write_display(w,id,DISPLAY_INLINE,false);
+    }
+    md_write(w,english ? ": " : "：");
+    write_label(w,value,english,labels,sizeof(labels) / sizeof(*labels));
+    return w->ok;
+}
+
+static bool write_proposition(MdWriter *w, const MdJson *j, int block, bool english) {
+    static const LocalLabel labels[] = {
+        {"支持","supported"}, {"反証","refuted"}, {"競合","conflicting"}, {"未知","unknown"}
+    };
+    int atom = md_json_get(j,block,"命題"), roles = md_json_get(j,atom,"役割");
+    const char *relation = string_field(j,atom,"関係"), *polarity = string_field(j,atom,"極性");
+    const char *verdict = string_field(j,block,"支持");
+    if (!relation || !polarity || !node_is(j,roles,MD_JSON_OBJECT) || !verdict ||
+        (strcmp(polarity,"肯定") && strcmp(polarity,"否定"))) return false;
+    md_write(w,english ? "Relation " : "関係 ");
+    if (!strcmp(polarity,"否定")) md_write(w,english ? "not " : "否定 ");
+    write_display(w,relation,DISPLAY_INLINE,false);
+    md_write(w,english ? " (" : "（");
+    for (int role = j->nodes[roles].child; role >= 0; role = j->nodes[role].next) {
+        if (role != j->nodes[roles].child) md_write(w,english ? ", " : "、");
+        write_display(w,j->nodes[role].key,DISPLAY_INLINE,false);
+        md_write(w,"=");
+        const char *term = string_field(j,role,"表記");
+        if (term) write_display(w,term,DISPLAY_INLINE,false);
+        else if (!render_value(w,j,role)) {
+            term = string_field(j,role,"識別");
+            if (!term) return false;
+            write_display(w,term,DISPLAY_INLINE,false);
+        }
+    }
+    md_write(w,english ? "): " : "）：");
+    write_label(w,verdict,english,labels,sizeof(labels) / sizeof(*labels));
+    return w->ok;
+}
+
+enum { MAX_BLOCK_DEPTH = 12, TEXT_CAP = MD_WIRE_CAP * 2 };
+
+static bool write_equation(MdWriter *w, const MdJson *j, int block) {
+    const char *op = string_field(j,block,"演算");
+    if (!op) return false;
+    const char *sign = !strcmp(op,"加算") ? " + " : !strcmp(op,"減算") ? " − " :
+                       !strcmp(op,"乗算") ? " × " : NULL;
+    int args = md_json_get(j,block,"被演算子");
+    if (!sign || !node_is(j,args,MD_JSON_ARRAY)) return false;
+    int left = j->nodes[args].child, right = left < 0 ? -1 : j->nodes[left].next;
+    if (right < 0 || j->nodes[right].next >= 0 || !render_value(w,j,left)) return false;
+    md_write(w,sign);
+    if (!render_value(w,j,right)) return false;
+    md_write(w," = ");
+    return render_value(w,j,md_json_get(j,block,"結果"));
+}
+
+static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int value,
+                                   bool english);
+static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth);
+
+static bool write_sequence(MdWriter *w, const MdJson *j, int array, bool english, bool list,
+                           unsigned depth) {
+    if (!node_is(j,array,MD_JSON_ARRAY) || j->nodes[array].child < 0) return false;
+    for (int block = j->nodes[array].child; block >= 0; block = j->nodes[block].next) {
+        if (block != j->nodes[array].child) md_write(w,"\n");
+        if (list) {
+            for (unsigned indent = 1; indent < depth; ++indent) md_write(w,"  ");
+            md_write(w,"- ");
+        }
+        if (!write_block(w,j,block,english,depth)) return false;
+    }
+    return w->ok;
+}
+
+static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {
+    int header = md_json_get(j,block,"見出し"), rows = md_json_get(j,block,"行");
+    if (!node_is(j,header,MD_JSON_ARRAY) || !node_is(j,rows,MD_JSON_ARRAY)) return false;
+    size_t columns = 0;
+    for (int field = j->nodes[header].child; field >= 0; field = j->nodes[field].next) {
+        const char *label = node_string(j,field);
+        if (!label) return false;
+        md_write(w,"| ");
+        write_display(w,label,DISPLAY_INLINE,true);
+        md_write(w," ");
+        ++columns;
+    }
+    if (columns == 0) return false;
+    md_write(w,"|\n");
+    for (size_t i = 0; i < columns; ++i) md_write(w,"| --- ");
+    md_write(w,"|");
+    for (int row = j->nodes[rows].child; row >= 0; row = j->nodes[row].next) {
+        if (!node_is(j,row,MD_JSON_ARRAY)) return false;
+        md_write(w,"\n");
+        size_t cells = 0;
+        for (int cell = j->nodes[row].child; cell >= 0; cell = j->nodes[cell].next) {
+            char value[TEXT_CAP] = "";
+            MdWriter item = {value,0,sizeof(value),true};
+            if (!write_block(&item,j,cell,english,depth)) {
+                if (!item.ok) w->ok = false;
+                return false;
+            }
+            md_write(w,"| ");
+            write_display(w,value,DISPLAY_INLINE,true);
+            md_write(w," ");
+            ++cells;
+        }
+        if (cells != columns) return false;
+        md_write(w,"|");
+    }
+    return w->ok;
+}
+
+static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {
+    if (depth > MAX_BLOCK_DEPTH) return false;
+    const char *type = string_field(j,block,"種別");
+    if (!type) return false;
+    const char *relation = string_field(j,md_json_get(j,block,"接続"),"関係");
+    if (relation) {
+        MdLanguageLink link = !strcmp(relation,"並列") ? MD_LANGUAGE_LINK_AND :
+                              !strcmp(relation,"対比") ? MD_LANGUAGE_LINK_BUT :
+                              !strcmp(relation,"順序") ? MD_LANGUAGE_LINK_THEN : MD_LANGUAGE_LINK_NONE;
+        const char *word = md_language_link_word(link,english);
+        if (word) {
+            md_write(w,word);
+            md_write(w,"\n");
+        }
+    }
+    const char *certainty = string_field(j,block,"認識種別");
+    if (!certainty) certainty = string_field(j,block,"確実性");
+    if (certainty) {
+        md_write(w,english ? "[" : "［");
+        write_label(w,certainty,english,evidence_labels,sizeof(evidence_labels) / sizeof(*evidence_labels));
+        md_write(w,english ? "] " : "］");
+    }
+    if (!strcmp(type,"文")) {
+        const char *text = string_field(j,block,"本文");
+        if (!text) return false;
+        write_display(w,text,DISPLAY_PROSE,false);
+        return w->ok;
+    }
+    if (!strcmp(type,"値")) {
+        int value = md_json_get(j,block,"値"), query = md_json_get(j,block,"知識照会");
+        return query >= 0 ? render_knowledge_value(w,j,query,value,english) : render_value(w,j,value);
+    }
+    if (!strcmp(type,"式")) return write_equation(w,j,block);
+    if (!strcmp(type,"条件")) return write_condition(w,j,block,english);
+    if (!strcmp(type,"命題")) return write_proposition(w,j,block,english);
+    if (!strcmp(type,"出典")) return write_source(w,j,block,english);
+    if (!strcmp(type,"引用")) return write_quote(w,j,block,english);
+    if (!strcmp(type,"未変換")) {
+        md_write(w,english ? "Source passage left unresolved\n" : "変換できなかった原文\n");
+        int original = md_json_get(j,block,"原文");
+        return write_quote(w,j,original,english);
+    }
+    if (!strcmp(type,"一覧")) return write_sequence(w,j,md_json_get(j,block,"項目"),english,true,depth + 1);
+    if (!strcmp(type,"表")) return write_table(w,j,block,english,depth + 1);
+    return false;
+}
+
+static bool display_limit(const MdJson *j, int body, size_t *limit) {
+    *limit = TEXT_CAP - 1;
+    int node = md_json_get(j,md_json_get(j,body,"表示制約"),"最大バイト");
+    if (node < 0) return true;
+    const char *text = number_text(j,node);
+    if (!text) return false;
+    size_t value = 0;
+    for (; *text; ++text) {
+        size_t digit = (size_t)(*text - '0');
+        if (value > (*limit - digit) / 10) return true;
+        value = value * 10 + digit;
+    }
+    *limit = value;
+    return true;
+}
+
+static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
+    char text[TEXT_CAP] = "";
+    MdWriter w = {text,0,sizeof(text),true};
+    size_t limit;
+    if (!display_limit(j,body,&limit)) return NULL;
+    if (strcmp(state,"回答確定")) {
+        md_write(&w,english ? "Status: " : "状態：");
+        write_label(&w,state,english,result_states,sizeof(result_states) / sizeof(*result_states));
+        md_write(&w,"\n");
+    }
+    bool valid = write_sequence(&w,j,blocks,english,false,0);
+    const char *selection = string_field(j,body,"選択範囲");
+    if (selection && !strcmp(selection,"一部"))
+        md_write(&w,english ? "\nSelected passages from the source." : "\n資料から選んだ箇所を示しています。");
+    if (!w.ok || w.len > limit)
+        return md_copy(english ? "The complete result does not fit the text limit." :
+                                 "意味と根拠を保ったまま指定の表示上限には収まりません。");
+    return valid ? md_copy(text) : NULL;
+}
+
+
+
+typedef struct {
+    const char *generation, *evidence, *original, *english;
+} LocalizedDefinition;
+
+static const LocalizedDefinition localized_definitions[] = {
+#include "../../data/knowledge/presentation_en.inc"
+};
+
+static const char *lookup_definition(const char *generation, const char *evidence,
+                                     const char *original) {
+    if (!evidence) return NULL;
+    for (size_t i = 0; i < sizeof localized_definitions / sizeof *localized_definitions; ++i) {
+        const LocalizedDefinition *row = &localized_definitions[i];
+        if (!strcmp(row->generation,generation) && !strcmp(row->evidence,evidence) &&
+            !strcmp(row->original,original)) return row->english;
+    }
+    return NULL;
+}
+
+static const char *english_definition(const MdJson *j, int query, const char *original) {
+    const char *generation = string_field(j,query,"知識世代");
+    int candidates = md_json_get(j,query,"候補");
+    if (!generation || !node_is(j,candidates,MD_JSON_ARRAY)) return NULL;
+    const char *selected = NULL;
+    for (int i = j->nodes[candidates].child; i >= 0; i = j->nodes[i].next) {
+        const char *applies = string_field(j,i,"適用");
+        if (!applies || strcmp(applies,"適用")) continue;
+        const char *text = lookup_definition(generation,string_field(j,i,"識別"),original);
+        if (!text || (selected && strcmp(selected,text))) return NULL;
+        selected = text;
+    }
+    return selected;
+}
+
+static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int value,
+                                   bool english) {
+    const char *type = string_field(j,value,"種別");
+    if (!english || !type || strcmp(type,"定義")) return render_value(w,j,value);
+    const char *original = string_field(j,value,"値");
+    if (!original) return false;
+    const char *localized = english_definition(j,query,original);
+    if (!localized) md_write(w,"[Original definition. English display unavailable.] ");
+    write_display(w,localized ? localized : original,DISPLAY_INLINE,false);
+    return w->ok;
+}
+
+
+static char *render_knowledge(const MdJson *j, int body, bool english, const char *reason) {
+    if (!strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE"))
+        return md_copy(english ? "The knowledge pack has no available entry for this topic and request." :
+                                 "この話題と依頼に合う基盤知識の項目が見つかりません。");
+    if (!strcmp(reason,"KNOWLEDGE_UNKNOWN"))
+        return md_copy(english ? "The knowledge pack has no matching entry." :
+                                 "基盤知識に該当する項目がありません。");
+    if (!strcmp(reason,"KNOWLEDGE_EXPIRED"))
+        return md_copy(english ? "The available entries had already expired at the given date." :
+                                 "指定時点では、該当する根拠が失効しています。");
+    if (!strcmp(reason,"KNOWLEDGE_OUT_OF_SCOPE"))
+        return md_copy(english ? "The available entries do not apply at the given date or scope." :
+                                 "該当する根拠は、指定時点または適用域の範囲外です。");
+    if (!strcmp(reason,"KNOWLEDGE_NOT_CONFIGURED"))
+        return md_copy(english ? "This session has no configured knowledge pack." :
+                                 "この会話には基盤知識の資材が設定されていません。");
+    if (!strcmp(reason,"KNOWLEDGE_GENERATION_UNAVAILABLE"))
+        return md_copy(english ? "The requested knowledge generation is unavailable." :
+                                 "指定した基盤知識の世代を利用できません。");
+    if (!strcmp(reason,"KNOWLEDGE_CONDITIONS_UNRESOLVED"))
+        return md_copy(english ? "The available evidence has unresolved applicability conditions." :
+                                 "基盤知識の根拠を適用する条件が確定していません。");
+    if (!strcmp(reason,"KNOWLEDGE_CONFLICT"))
+        return md_copy(english ? "The applicable knowledge entries disagree." :
+                                 "適用できる基盤知識の根拠が一致しません。");
+    if (!strcmp(reason,"KNOWLEDGE_RESOURCE_LIMIT"))
+        return md_copy(english ? "This lookup exceeded the knowledge resource limit." :
+                                 "基盤知識の照会が処理上限に達しました。");
+    if (strcmp(reason,"KNOWLEDGE_SELECTED"))
+        return md_copy(english ? "The knowledge pack could not be read for this lookup." :
+                                 "照会に必要な基盤知識の資材を読み取れませんでした。");
+
+    int query = md_json_get(j,body,"知識照会");
+    const char *concept = string_field(j,query,"概念ID"), *relation = string_field(j,query,"関係ID");
+    int sources = md_json_get(j,query,"候補");
+    if (!concept || !relation || sources < 0 || j->nodes[sources].kind != MD_JSON_ARRAY) return NULL;
+    char text[8192] = "";
+    MdWriter w = {text,0,sizeof(text),true};
+    md_write(&w,concept);
+    md_write(&w,english ? " / " : " ／ ");
+    md_write(&w,relation);
+    md_write(&w,english ? ": " : "：");
+    if (!render_knowledge_value(&w,j,query,md_json_get(j,body,"成果"),english)) return NULL;
+    for (int i = j->nodes[sources].child; i >= 0; i = j->nodes[i].next) {
+        const char *applies = string_field(j,i,"適用");
+        if (!applies || strcmp(applies,"適用")) continue;
+        int citation = md_json_get(j,i,"出所");
+        const char *location = string_field(j,citation,"箇所"), *url = string_field(j,citation,"URL");
+        if (!url) return NULL;
+        md_write(&w,english ? "\nSource " : "\n出典 ");
+        if (location) {
+            md_write(&w,location);
+            md_write(&w," ");
+        }
+        md_write(&w,url);
+    }
+    return w.ok ? md_copy(text) : NULL;
+}
+
+static char *render_relation(const MdJson *j, int body, bool english, bool supported) {
+    int atom = md_json_get(j,body,"照会命題");
+    const char *predicate = string_field(j,atom,"関係");
+    const char *polarity = string_field(j,atom,"極性");
+    int roles = md_json_get(j,atom,"役割");
+    if (!predicate || !polarity || roles < 0 || j->nodes[roles].kind != MD_JSON_OBJECT) return NULL;
+    char text[2048] = "";
+    MdWriter w = {text,0,sizeof(text),true};
+    const char *subject = string_field(j,md_json_get(j,roles,"subject"),"識別");
+    const char *concept = string_field(j,md_json_get(j,roles,"object"),"識別");
+    if (!subject) subject = string_field(j,md_json_get(j,roles,"subject"),"表記");
+    if (!concept) concept = string_field(j,md_json_get(j,roles,"object"),"表記");
+    if (!strcmp(predicate,"is-a") && subject && concept) {
+        bool member = supported == !strcmp(polarity,"肯定");
+        md_write(&w,english ? "Under the conversation's assumptions, " : "この会話の仮定では、");
+        write_display(&w,subject,DISPLAY_INLINE,false);
+        md_write(&w,english ? (member ? " belongs to the category " : " does not belong to the category ") : "は");
+        write_display(&w,concept,DISPLAY_INLINE,false);
+        md_write(&w,english ? "." : member ? "に該当します。" : "に該当しません。");
+        return w.ok ? md_copy(text) : NULL;
+    }
+    md_write(&w,english ? "The conversation's assumptions support " : "この会話の仮定は、");
+    if (english && !supported) md_write(&w,"the opposite of ");
+    if (strcmp(polarity,"肯定")) md_write(&w,english ? "not " : "否定 ");
+    md_write(&w,predicate);
+    md_write(&w,english ? " (" : "（");
+    for (int i = j->nodes[roles].child; i >= 0; i = j->nodes[i].next) {
+        if (i != j->nodes[roles].child) md_write(&w,english ? ", " : "、");
+        const char *value = string_field(j,i,"識別");
+        if (!value) value = string_field(j,i,"表記");
+        if (!value) value = string_field(j,i,"値");
+        if (!value) return NULL;
+        write_display(&w,j->nodes[i].key,DISPLAY_INLINE,false);
+        md_write(&w,"=");
+        write_display(&w,value,DISPLAY_INLINE,false);
+    }
+    md_write(&w,english ? ")." : supported ? "）を支持します。" : "）の反対を支持します。");
+    return w.ok ? md_copy(text) : NULL;
+}
+
+static char *render_body(const MdJson *j, int body, bool english);
+
+static char *render_compound(const MdJson *j, int body, bool english) {
+    int result = md_json_get(j,body,"成果");
+    int parts = md_json_get(j,result,"部分");
+    if (parts < 0 || j->nodes[parts].kind != MD_JSON_ARRAY) return NULL;
+    char buf[2048];
+    size_t len = 0;
+    for (int k = j->nodes[parts].child; k >= 0; k = j->nodes[k].next) {
+        const char *name = string_field(j,k,"部分ID");
+        int child = md_json_get(j,md_json_get(j,k,"判断"),"本体");
+        const char *reason = string_field(j,child,"理由");
+        if (!name || !reason || !strcmp(reason,"COMPOUND_RESULT")) return NULL;
+        char *text = render_body(j,child,english);
+        if (!text) return NULL;
+        int n = snprintf(buf+len,sizeof(buf)-len,"%s%s%s%s",len ? "\n" : "",name,
+                         english ? ": " : "：",text);
+        free(text);
+        if (n <= 0 || (size_t)n >= sizeof(buf)-len) return NULL;
+        len += (size_t)n;
+    }
+    return len ? md_copy(buf) : NULL;
+}
+
+static char *render_ambiguous_reference(const MdJson *j, int body, bool english, bool pending) {
+    char text[MD_WIRE_CAP] = "";
+    MdWriter w = {text,0,sizeof(text),true};
+    if (pending) md_write(&w,english ? "More than one question is pending. Include the question ID in your reply." :
+                                       "未回答の質問が複数あります。返答するときは質問IDも指定してください。");
+    else md_write(&w,english ? "The reference matches multiple results. Which result did you mean?" :
+                               "指示語に当てはまる結果が複数あります。どの結果を指していますか。");
+    int candidates = md_json_get(j,body,"参照候補");
+    if (node_is(j,candidates,MD_JSON_ARRAY) && j->nodes[candidates].child >= 0) {
+        md_write(&w,english ? "\nCandidates: " : "\n候補：");
+        for (int i = j->nodes[candidates].child; i >= 0; i = j->nodes[i].next) {
+            const char *id = node_string(j,i);
+            if (!id) return NULL;
+            if (i != j->nodes[candidates].child) md_write(&w,english ? ", " : "、");
+            write_display(&w,id,DISPLAY_INLINE,false);
+        }
+    }
+    return w.ok ? md_copy(text) : NULL;
+}
+
+static char *render_dialogue_question(const MdJson *j, int question, bool english) {
+    const char *id = string_field(j,question,"識別");
+    const char *type = string_field(j,question,"対象種別");
+    int choices = md_json_get(j,question,"候補");
+    if (!id || !type || !node_is(j,choices,MD_JSON_ARRAY)) return NULL;
+    char text[MD_WIRE_CAP] = "";
+    MdWriter w = {text,0,sizeof(text),true};
+    if (!strcmp(type,"資料"))
+        md_write(&w,english ? "Which source document should I use?" : "どの資料を使いますか？");
+    else if (!strcmp(type,"判断"))
+        md_write(&w,english ? "Which earlier result should I use?" : "どの前の結果を使いますか？");
+    else if (!strcmp(type,"言語"))
+        md_write(&w,english ? "Which language should I translate into?" : "何語に翻訳しますか？");
+    else if (!strcmp(type,"文章"))
+        md_write(&w,english ? "What should this draft communicate?" : "この文書で何を伝えますか？");
+    else md_write(&w,english ? "Which item are you referring to?" : "どの対象を指していますか？");
+    md_write(&w,english ? "\nQuestion ID " : "\n質問ID ");
+    write_display(&w,id,DISPLAY_INLINE,false);
+    size_t number = 0;
+    for (int i = j->nodes[choices].child; i >= 0; i = j->nodes[i].next) {
+        const char *name = node_string(j,i);
+        if (!name) return NULL;
+        char ordinal[32];
+        int length = snprintf(ordinal,sizeof(ordinal),"\n%zu. ",++number);
+        if (length < 1 || (size_t)length >= sizeof(ordinal)) return NULL;
+        md_write(&w,ordinal);
+        if (!strcmp(type,"言語") && (!strcmp(name,"ja") || !strcmp(name,"en")))
+            name = !strcmp(name,"ja") ? (english ? "Japanese" : "日本語") : (english ? "English" : "英語");
+        write_display(&w,name,DISPLAY_INLINE,false);
+    }
+    return w.ok ? md_copy(text) : NULL;
+}
+
+static char *render_body(const MdJson *j, int body, bool english) {
+    const char *state = string_field(j,body,"状態");
+    const char *reason = string_field(j,body,"理由");
+    if (!state || !reason) return NULL;
+    const char *locale = string_field(j,md_json_get(j,body,"表示制約"),"言語");
+    if (locale && (!strcmp(locale,"en") || !strcmp(locale,"ja"))) english = !strcmp(locale,"en");
+    int blocks = md_json_get(j,body,"成果ブロック");
+    int question = md_json_get(j,body,"質問");
+    if (blocks >= 0) {
+        char *result = render_blocks(j,body,blocks,state,english);
+        if (!result || question < 0) return result;
+        char *prompt = render_dialogue_question(j,question,english);
+        if (!prompt) { free(result); return NULL; }
+        size_t bytes = strlen(result)+strlen(prompt)+3u;
+        char *combined = malloc(bytes);
+        if (combined) (void)snprintf(combined,bytes,"%s\n\n%s",result,prompt);
+        free(prompt);
+        free(result);
+        return combined;
+    }
+    if (question >= 0) return render_dialogue_question(j,question,english);
+    if (!strcmp(reason,"DIALOGUE_MULTIPLE_QUESTIONS"))
+        return render_ambiguous_reference(j,body,english,true);
+    if (!strcmp(reason,"DIALOGUE_QUESTION_MISSING"))
+        return md_copy(english ? "No pending question matches this reply." :
+                                 "この返答に対応する未回答の質問が見つかりません。");
+    if (!strcmp(reason,"DIALOGUE_CORRECTION_UNCHANGED"))
+        return md_copy(english ? "The original and replacement references are the same." :
+                                 "差し替え前と差し替え後の参照先が同じです。");
+    if (!strcmp(reason,"DIALOGUE_CORRECTION_TARGET_MISSING"))
+        return md_copy(english ? "The replacement or the result to revise is unavailable in this conversation." :
+                                 "差し替え先、または訂正する結果をこの会話で特定できません。");
+    if (!strcmp(reason,"DIALOGUE_CORRECTION_AMBIGUOUS"))
+        return md_copy(english ? "Several results use that reference. Which result should be revised?" :
+                                 "同じ参照先を使った結果が複数あります。どの結果を訂正しますか？");
+    if (!strcmp(reason,"DIALOGUE_CORRECTION_UNAVAILABLE"))
+        return md_copy(english ? "This result could not be recomputed with the replacement." :
+                                 "指定の参照先に差し替えて、この結果を再計算できません。");
+    if (!strcmp(reason,"CHAT_COMPARISON_UNAVAILABLE"))
+        return md_copy(english ? "There is no supported common basis for comparing these inputs." :
+                                 "指定された対象を比較できる共通の基準が見つかりません。");
+    if (!strcmp(reason,"DIALOGUE_SELECTION_INVALID"))
+        return md_copy(english ? "That choice is unavailable for this question." :
+                                 "その選択肢はこの質問には使えません。");
+    if (!strcmp(reason,"DIALOGUE_TOPIC_CHANGED"))
+        return md_copy(english ? "The conversation has moved to a new topic." :
+                                 "新しい話題に切り替えました。");
+    if (!strcmp(reason,"DIALOGUE_TOPIC_IN_GROUP"))
+        return md_copy(english ? "A topic change needs its own request." :
+                                 "話題の切り替えは一つの依頼として指定してください。");
+    if (!strcmp(reason,"CHAT_LANGUAGE_REQUIRED"))
+        return md_copy(english ? "Which language should I translate into?" : "何語に翻訳しますか？");
+    if (!strcmp(reason,"CHAT_DRAFT_TRANSLATION_REQUIRED"))
+        return md_copy(english ? "I could not translate the supplied message into the requested language." :
+                                 "指定された言語に伝達内容を翻訳できませんでした。");
+    if (!strcmp(reason,"CHAT_DRAFT_CONTEXT_REQUIRED"))
+        return md_copy(english ? "What is the draft for, or who will read it?" :
+                                 "起草する文の目的、または読者を教えてください。");
+    if (!strcmp(reason,"CHAT_PROHIBITION_UNSUPPORTED"))
+        return md_copy(english ? "I could not verify that the requested exclusion is satisfied." :
+                                 "指定された禁止事項を満たせるか確認できません。");
+    if (!strcmp(reason,"CHAT_PROHIBITION_CONFLICT"))
+        return md_copy(english ? "The requested exclusion conflicts with the text to be preserved." :
+                                 "変更せずに残す必要がある内容と、指定の禁止事項が競合しています。");
+    if (!strcmp(reason,"CHAT_LANGUAGE_INPUT_INVALID"))
+        return md_copy(english ? "This text cannot be used for the requested language operation." :
+                                 "この本文は指定された言語操作の入力として扱えません。");
+    if (!strcmp(reason,"CHAT_LANGUAGE_UNSUPPORTED"))
+        return md_copy(english ? "No passage could be converted with the supported language rules." :
+                                 "現在の言語規則で変換できる箇所がありません。");
+    if (!strcmp(reason,"CHAT_TARGET_UNSUPPORTED"))
+        return md_copy(english ? "This result does not identify a single passage the operation can use." :
+                                 "参照した結果から、この操作に使う一つの文章を確定できません。");
+    if (!strcmp(reason,"WEB_SELECTION_UNAVAILABLE"))
+        return md_copy(english ? "That candidate is not available in the permitted discovery results." :
+                                 "許可範囲の探索結果にその候補がありません。");
+    if (!strcmp(reason,"WEB_NOT_ALLOWED"))
+        return md_copy(english ? "This request has no grant for that web host." : "この取得先ホストは許可されていません。");
+    if (!strcmp(reason,"WEB_OUTCOME_UNKNOWN"))
+        return md_copy(english ? "The previous acquisition outcome is unknown. No new request was issued." :
+                                 "前回の取得結果が不明です。再取得は行いませんでした。");
+    if (!strcmp(reason,"WEB_CACHED"))
+        return md_copy(english ? "The acquired source in this conversation was reused." :
+                                 "会話内で取得済みの資料を参照しました。");
+    if (!strcmp(reason,"CHAT_TARGET_MISSING"))
+        return md_copy(english ? "Which document, text, or preceding result should I use?" :
+                                 "どの資料、文章、または前の結果を使いますか？");
+    if (!strcmp(reason,"CHAT_TARGET_PARTIAL"))
+        return md_copy(english ? "The referenced result is only partially resolved." :
+                                 "参照した結果には未確定の部分があります。");
+    if (!strcmp(reason,"CHAT_CONSTRAINT_UNAVAILABLE") || !strcmp(reason,"CHAT_RESOURCE_LIMIT"))
+        return md_copy(english ? "The requested presentation or amount exceeded the supported range." :
+                                 "指定された形式または分量は、現在扱える範囲を超えています。");
+    if (!strcmp(reason,"CHAT_NO_EXTRACT"))
+        return md_copy(english ? "No complete passage fits the request." :
+                                 "依頼に合うまとまった箇所を見つけられません。");
+    if (!strcmp(reason,"WEB_CLAIM_REGISTERED"))
+        return md_copy(english ? "The source's explicit claim was recorded with its source and conditions." :
+                                 "取得資料の明示された主張を、原典位置と適用条件付きで記録しました。");
+    if (!strcmp(reason,"DOCUMENT_REGISTERED"))
+        return md_copy(english ? "The document is available as source material." : "資料を参照できるように登録しました。");
+    if (!strcmp(reason,"DOCUMENT_NOT_AVAILABLE"))
+        return md_copy(english ? "There is no matching document to cite." : "照会対象の資料を特定できません。");
+    if (!strcmp(reason,"CONTEXT_REFERENCE_UNAVAILABLE"))
+        return md_copy(english ? "No available result matches that reference." : "その指示語が示す利用可能な結果がありません。");
+    if (!strcmp(reason,"CONTEXT_REFERENCE_AMBIGUOUS"))
+        return render_ambiguous_reference(j,body,english,false);
+    if (!strncmp(reason,"KNOWLEDGE_",10)) return render_knowledge(j,body,english,reason);
+    if (!strcmp(reason,"EFFECT_AUTHORITY_REQUIRED"))
+        return md_copy(english ? "The action has no grant for the configured outbox and conversation." :
+                                 "この作用を行う出力先と会話の許可を確認できません。");
+    if (!strcmp(reason,"COMPOUND_RESULT")) return render_compound(j,body,english);
+    if (!strcmp(reason,"DEPENDENCY_UNAVAILABLE"))
+        return md_copy(english ? "The preceding result is unavailable." :
+                                 "先に必要な結果が確定していないため、保留します。");
+    if (!strcmp(reason,"RELATION_MATERIAL_REGISTERED"))
+        return md_copy(english ? "Relation or rule registered as a conversation assumption." :
+                                 "関係または規則を、この会話の仮定として登録しました。");
+    if (!strcmp(reason,"ASSUMPTION_CORRECTED"))
+        return md_copy(english ? "Correction recorded and its dependent judgments reviewed." :
+                                 "訂正を記録し、依存する判断を見直しました。");
+    if (!strcmp(reason,"RELATION_SUPPORTED") || !strcmp(reason,"RELATION_REFUTED"))
+        return render_relation(j,body,english,!strcmp(reason,"RELATION_SUPPORTED"));
+    if (!strcmp(reason,"RELATION_CONFLICT"))
+        return md_copy(english ? "Equally ranked proofs disagree. The relation remains unresolved." :
+                                 "同じ優先度で相反する根拠があるため、この関係の判断を保留します。");
+    if (!strcmp(reason,"RELATION_UNKNOWN"))
+        return md_copy(english ? "The conversation has no applicable proof for this relation." :
+                                 "この会話には、この関係を判断できる根拠がありません。");
+    if (!strcmp(reason,"RELATION_RESOURCE_LIMIT"))
+        return md_copy(english ? "Relation inference reached the resource limit." :
+                                 "関係の推論が処理上限に達しました。");
+    if (!strcmp(reason,"ASSUMPTION_REGISTERED"))
+        return md_copy(english ? "Assumption registered for this conversation." :
+                                 "この会話の仮定として登録しました。");
+    if (!strcmp(reason,"CONDITION_REGISTERED")) {
+        int result = md_json_get(j,body,"成果");
+        const char *id = string_field(j,result,"識別");
+        if (!id) return md_copy(english ? "Condition registered." : "条件式を登録しました。");
+        char rendered[MD_ID_LIMIT+96];
+        int n = snprintf(rendered,sizeof(rendered),english ? "Condition %s registered." : "条件式 %s を登録しました。",id);
+        if (n < 0 || (size_t)n >= sizeof(rendered)) return NULL;
+        return md_copy(rendered);
+    }
+    if (!strcmp(reason,"RECORD_CANCELLED"))
+        return md_copy(english ? "Record and dependent effects cancelled." :
+                                 "記録を取り消し、依存する結果を失効させました。");
+    if (!strcmp(reason,"CONDITION_FALSE"))
+        return md_copy(english ? "The condition was not satisfied." : "条件が成立しなかったため、結果を採用しません。");
+    if (!strcmp(reason,"CONDITION_UNKNOWN"))
+        return md_copy(english ? "Evidence for the condition is missing." : "条件の根拠が不足しているため保留しました。");
+    if (!strcmp(reason,"CONDITION_CONFLICT"))
+        return md_copy(english ? "Conflicting evidence prevents a decision." : "条件の根拠が競合しているため保留しました。");
+    if (!strcmp(state,"回答確定")) {
+        int result = md_json_get(j,body,"成果");
+        const char *type = string_field(j,result,"種別");
+        const char *value = string_field(j,result,"値");
+        if (!type || strcmp(type,"整数") || !value) return NULL;
+        char rendered[96];
+        int n = snprintf(rendered,sizeof(rendered),english ? "Result: %s" : "結果は%sです。",value);
+        if (n < 0 || (size_t)n >= sizeof(rendered)) return NULL;
+        return md_copy(rendered);
+    }
+    if (!strcmp(reason,"MEANING_NOT_BOUND"))
+        return md_copy(english ? "I could not bind this input to a supported operation." :
+                                 "この入力を、現在使える意味操作に結び付けられませんでした。");
+    if (!strcmp(reason,"CONDITIONS_OR_CONSTRAINTS_NOT_BOUND"))
+        return md_copy(english ? "The required conditions or constraints are unresolved." :
+                                 "条件または制約が未解決のため、結果を確定できません。");
+    if (!strcmp(reason,"EXACT_INTEGER_RANGE_EXCEEDED"))
+        return md_copy(english ? "The result exceeds the supported exact integer range." :
+                                 "正確に扱える整数範囲を超えました。");
+    return md_copy(english ? "This operation is unavailable in this build." :
+                             "この構築版では、その操作は利用できません。");
+}
+
+static char *render_web(const MdJson *j, int body, bool english) {
+    const char *status = string_field(j,body,"結果状態");
+    if (!status) return NULL;
+    if (!strcmp(status,"候補のみ")) {
+        char list[MD_WIRE_CAP] = "";
+        MdWriter w = {list,0,sizeof(list),true};
+        md_write(&w,english ? "Candidates discovered.\n" : "原典候補を表示します。\n");
+        int entries = md_json_get(j,body,"候補");
+        if (!node_is(j,entries,MD_JSON_ARRAY)) return NULL;
+        for (int i = j->nodes[entries].child; i >= 0; i = j->nodes[i].next) {
+            const char *number = number_text(j,md_json_get(j,i,"番号"));
+            const char *url = string_field(j,i,"URL"), *name = string_field(j,i,"名称");
+            if (!number || !url) return NULL;
+            md_write(&w,number);
+            md_write(&w,". ");
+            if (name && *name) {
+                write_display(&w,name,false,false);
+                md_write(&w," ");
+            }
+            write_display(&w,url,false,false);
+            md_write(&w,"\n");
+        }
+        return w.ok ? md_copy(list) : NULL;
+    }
+    const char *source = string_field(j,body,"最終URL");
+    const char *requested = string_field(j,body,"要求URL");
+    if (!source || !*source) source = requested;
+    if (!source) return NULL;
+    const char *document = string_field(j,body,"資料ID");
+    const char *message = english ?
+        (!strcmp(status,"本文取得済") ? "Retrieved source text." :
+         !strcmp(status,"未接続") ? "The web transport is unavailable." :
+         !strcmp(status,"期限超過") ? "The acquisition deadline expired." :
+         !strcmp(status,"通信失敗") ? "The connection failed." :
+         !strcmp(status,"HTTP失敗") ? "The server did not return a successful document." :
+         !strcmp(status,"不許可") || !strcmp(status,"転送不許可") ? "The destination is outside the permitted acquisition." :
+         !strcmp(status,"上限超過") ? "The source exceeded the acquisition limit." :
+         "No supported complete source text was acquired.") : status;
+    char text[2000];
+    int n = snprintf(text,sizeof(text),"%s %s%s%s",message,source,document ? " " : "",document ? document : "");
+    return n >= 0 && (size_t)n < sizeof(text) ? md_copy(text) : NULL;
+}
+
+char *md_output_render(const char *decision, bool english) {
+    MdJson j;
+    if (!md_json_parse(&j,decision,strlen(decision))) return NULL;
+    const char *kind = string_field(&j,0,"種別");
+    int v = md_json_get(&j,0,"版");
+    int body = md_json_get(&j,0,"本体");
+    if (!kind || v < 0 || j.nodes[v].kind != MD_JSON_NUMBER ||
+        strcmp(j.nodes[v].text,"1") || body < 0 || j.nodes[body].kind != MD_JSON_OBJECT) return NULL;
+    if (!strcmp(kind,"判断")) return render_body(&j,body,english);
+    if (strcmp(kind,"作用結果")) return NULL;
+    const char *method = string_field(&j,body,"手段");
+    if (method && !strcmp(method,"https-get.v1")) return render_web(&j,body,english);
+    const char *result = string_field(&j,body,"結果状態"), *id = string_field(&j,body,"作用ID");
+    if (!result || !id) return NULL;
+    const char *format = !strcmp(result,"成功") ? (english ? "Action succeeded (%s)." : "作用が成功しました（%s）。") :
+                         !strcmp(result,"失敗") ? (english ? "Action failed (%s)." : "作用が失敗しました（%s）。") :
+                         !strcmp(result,"取消") ? (english ? "Action cancelled (%s)." : "作用を取り消しました（%s）。") :
+                         (english ? "The effect outcome is unknown (%s)." : "作用の結果は不明です（%s）。");
+    char text[192];
+    int n = snprintf(text,sizeof(text),format,id);
+    return n >= 0 && (size_t)n < sizeof(text) ? md_copy(text) : NULL;
+}

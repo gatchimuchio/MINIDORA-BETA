@@ -1,0 +1,81 @@
+{
+  "projection": "jmdict-b-ng/2026-11-30/58850e31a8d83be85274972eb39629dff4c2113810b9285be95fe1214ad15970/noun-p6",
+  "base_morphology_projection": "jmdict-b-ng/2026-11-30/0fe1b013b054acaf17d323b94df77875850f66e0adcac9190b077b8ada2e24ba/noun-p5",
+  "base_morphology_index_sha256": "ef63b277e1e83a3c7f9006cdce996085eaeebdd17369d0a01d92fb9ea7cf78b8",
+  "base_index_sha256": "a82bd6a4d148363b465e36b3e132347a30b8bcabe4c3aebd8c08de6aef9e07d5",
+  "base_rows": 201409,
+  "source": "https://github.com/bond-lab/wnja/releases/download/v1.1/wnjpn-ok.tab.gz",
+  "source_release": "Japanese WordNet 1.1",
+  "source_sha256": "770a3779425b8565d52db9900b49f2ded6526f71b3b996b8f78fb58b5cf52459",
+  "source_label": "hand",
+  "license_source": "https://bond-lab.github.io/wnja/license.txt",
+  "license_sha256": "6db402a0e02a4f28313d5e49af791ba1a1a80f70c175ac3310aeefd3c3e8c761",
+  "reviewed_noun_pairs": 74566,
+  "aligned_rows": 33337,
+  "aligned_without_exact_flag": 5155,
+  "aligned_with_taxonomy_role_proof": 28051,
+  "role_roots": [
+    {
+      "type_mask": 1,
+      "label": "person",
+      "synset": "00007846"
+    },
+    {
+      "type_mask": 2,
+      "label": "animal",
+      "synset": "00015388"
+    },
+    {
+      "type_mask": 4,
+      "label": "artifact",
+      "synset": "00021939"
+    },
+    {
+      "type_mask": 8,
+      "label": "location",
+      "synset": "00027167"
+    },
+    {
+      "type_mask": 16,
+      "label": "substance",
+      "synset": "00019613"
+    },
+    {
+      "type_mask": 16,
+      "label": "substance",
+      "synset": "00020090"
+    },
+    {
+      "type_mask": 32,
+      "label": "abstraction",
+      "synset": "00002137"
+    },
+    {
+      "type_mask": 128,
+      "label": "organization",
+      "synset": "08008335"
+    },
+    {
+      "type_mask": 256,
+      "label": "food",
+      "synset": "00021265"
+    },
+    {
+      "type_mask": 512,
+      "label": "event",
+      "synset": "00029378"
+    },
+    {
+      "type_mask": 1024,
+      "label": "body part",
+      "synset": "05220461"
+    },
+    {
+      "type_mask": 2048,
+      "label": "plant",
+      "synset": "00017222"
+    }
+  ],
+  "index_sha256": "77e7a46b5b941dfbac7c46f552afdb9b8dbe5952bcfaf18e39b1d5e88c039569",
+  "index_bytes": 159264
+}

@@ -1,11 +1,12 @@
 # MINIDORA-BETA — HDS-Driven Execution Engine
 
-**Two independent implementations, frozen on their own versions**
+**Independent implementations**
 
 | Implementation | Version and entry point |
 |---|---|
 | Rust BETA · frozen 2026-11-29 JST | [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29) · workspace `0.7.0-alpha.11` · [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) |
 | Python Beta 1 · original frozen distribution | `minidora-notnn==0.6.0b1` · [install and run](#install-and-run) · [release manifest](RELEASE_MANIFEST.json) |
+| C17 BETA · development snapshot | [C50.r11 source and quickstart](c/README.md) |
 
 Rust uses its Cargo workspace in `rust/` and an independent durable store. The Python package uses `src/` and its own runtime and dependencies. Each keeps its own source, interfaces, history and artifacts.
 

@@ -1,0 +1,31 @@
+{
+  "projection": "jmdict-b-ng/2026-11-30/a45fdfe2a902305d72f131358ebeeb8b155189fc271092b057cf1a6f578d5b5a/noun-p3",
+  "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
+  "xml_version": "1.10",
+  "compressed_sha256": "c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbe78d38dbc0",
+  "wordnet": {
+    "source": "https://wordnetcode.princeton.edu/3.0/WNdb-3.0.tar.gz",
+    "version": "3.0",
+    "compressed_sha256": "658b1ba191f5f98c2e9bae3e25c186013158f30ef779f191d2a44e5d25046dc8",
+    "noun_synsets": 82115,
+    "common_noun_labels": 77596
+  },
+  "index_sha256": "a82bd6a4d148363b465e36b3e132347a30b8bcabe4c3aebd8c08de6aef9e07d5",
+  "index_bytes": 32572005,
+  "coverage": {
+    "bilingual_jmdict_senses": 67126,
+    "compiled_candidate_rows": 201409,
+    "en_ambiguous": 18816,
+    "en_candidate_rows": 128679,
+    "en_incomplete": 1926,
+    "en_keys": 33347,
+    "en_max_candidates": 180,
+    "entries": 212025,
+    "ja_ambiguous": 13877,
+    "ja_candidate_rows": 149756,
+    "ja_incomplete": 275883,
+    "ja_keys": 380085,
+    "ja_max_candidates": 36,
+    "noun_senses_examined": 206290
+  }
+}

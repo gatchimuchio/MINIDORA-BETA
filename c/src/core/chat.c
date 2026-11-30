@@ -1,0 +1,315 @@
+#include "chat.h"
+#include "../internal.h"
+
+#include <string.h>
+
+enum { PASSAGE_LIMIT = 128, TERM_CAPACITY = MD_TEXT_LIMIT, FOCUS_LIMIT = 24, GROUP_LIMIT = 16 };
+
+typedef struct {
+    MdChatSpan span;
+    size_t term_begin, term_end;
+    bool selected, matches;
+} Passage;
+
+typedef struct {
+    MdChatSpan example;
+    size_t last_passage;
+    unsigned coverage;
+    bool displayed;
+} Term;
+
+typedef struct {
+    size_t terms_used, links_used;
+    Term terms[TERM_CAPACITY];
+    size_t links[TERM_CAPACITY];
+} Terms;
+
+typedef enum { GAP, LATIN, HAN, HIRAGANA, KATAKANA, LETTERS } Script;
+
+static uint32_t rune(const char *text, size_t *at) {
+    const unsigned char *p = (const unsigned char *)text + *at;
+    uint32_t ch = *p;
+    ++*at;
+    if (ch < 0x80) return ch;
+    unsigned width = ch < 0xe0 ? 2u : ch < 0xf0 ? 3u : 4u;
+    ch &= 0x7fu >> width;
+    for (unsigned i = 1; i < width; ++i) ch = (ch << 6) | (p[i] & 0x3fu);
+    *at += width - 1u;
+    return ch;
+}
+
+static bool space(uint32_t ch) {
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == 0x3000;
+}
+
+static unsigned lower_ascii(unsigned ch) {
+    return ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch;
+}
+
+static bool alnum_ascii(unsigned ch) {
+    ch = lower_ascii(ch);
+    return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_';
+}
+
+static Script script(uint32_t ch) {
+    if (alnum_ascii(ch) || (ch >= 0xc0 && ch <= 0x24f && ch != 0xd7 && ch != 0xf7)) return LATIN;
+    if ((ch >= 0x3400 && ch <= 0x9fff) || (ch >= 0x20000 && ch <= 0x323af)) return HAN;
+    if (ch >= 0x3041 && ch <= 0x309f) return HIRAGANA;
+    if (ch >= 0x30a1 && ch <= 0x30ff && ch != 0x30fb) return KATAKANA;
+    if ((ch >= 0x370 && ch <= 0x52f) || (ch >= 0xac00 && ch <= 0xd7a3)) return LETTERS;
+    return GAP;
+}
+
+static bool equal_folded(const char *a, size_t an, const char *b, size_t bn) {
+    if (an != bn) return false;
+    for (size_t i = 0; i < an; ++i)
+        if (lower_ascii((unsigned char)a[i]) != lower_ascii((unsigned char)b[i])) return false;
+    return true;
+}
+
+static bool grammatical_word(const char *text, size_t n) {
+    static const char *const words[] = {
+        "a","an","and","are","as","at","be","but","by","for","from","has","have","in","is","it",
+        "of","on","or","that","the","these","this","those","to","was","were","will","with",
+        "です","ます","でした","ました","しかし","また","について"
+    };
+    for (size_t i = 0; i < sizeof(words)/sizeof(*words); ++i)
+        if (equal_folded(text,n,words[i],strlen(words[i]))) return true;
+    return false;
+}
+
+static bool token(const char *text, size_t length, size_t *cursor, MdChatSpan *span) {
+    while (*cursor < length) {
+        size_t begin = *cursor, end = begin;
+        Script kind = script(rune(text,&end));
+        *cursor = end;
+        if (kind == GAP) continue;
+        size_t chars = 1;
+        for (size_t next = end; next < length; next = end) {
+            if (script(rune(text,&next)) != kind) break;
+            end = next;
+            ++chars;
+            if (kind == HAN) break;
+        }
+        /* Overlap Han pairs so a term can cross an unknown word boundary. */
+        if (kind != HAN) *cursor = end;
+        if ((kind == HIRAGANA && chars == 1) || grammatical_word(text+begin,end-begin)) continue;
+        *span = (MdChatSpan){begin,end};
+        return true;
+    }
+    return false;
+}
+
+static bool bounds(const char *text, size_t length, size_t begin, size_t end) {
+    return begin < end && end <= length && ((unsigned char)text[begin] & 0xc0u) != 0x80u &&
+           (end == length || ((unsigned char)text[end] & 0xc0u) != 0x80u);
+}
+
+static MdChatSpan trim(const char *text, size_t begin, size_t end) {
+    size_t first = end, last = end;
+    for (size_t at = begin; at < end;) {
+        size_t before = at;
+        if (space(rune(text,&at))) continue;
+        if (first == end) first = before;
+        last = at;
+    }
+    return (MdChatSpan){first,last};
+}
+
+static uint32_t closing(uint32_t ch) {
+    switch (ch) {
+    case '"': return '"';
+    case '(': return ')';
+    case '[': return ']';
+    case '{': return '}';
+    case 0x2018: return 0x2019;
+    case 0x201c: return 0x201d;
+    case 0xff08: return 0xff09;
+    case 0x3008: return 0x3009;
+    case 0x300a: return 0x300b;
+    case 0x300c: return 0x300d;
+    case 0x300e: return 0x300f;
+    case 0x3010: return 0x3011;
+    default: return 0;
+    }
+}
+
+static bool punctuation(uint32_t ch) {
+    return ch == '.' || ch == '!' || ch == '?' || ch == 0x3002 || ch == 0xff01 || ch == 0xff1f ||
+           ch == 0xff0e;
+}
+
+static bool save_passage(const char *text, size_t begin, size_t end, Passage *p, size_t *count) {
+    MdChatSpan range = trim(text,begin,end);
+    if (range.begin == range.end) return true;
+    if (*count == PASSAGE_LIMIT) return false;
+    p[(*count)++].span = range;
+    return true;
+}
+
+static bool passages(const char *text, size_t begin, size_t end, bool lines, Passage *all, size_t *count) {
+    uint32_t groups[GROUP_LIMIT] = {0};
+    size_t depth = 0, start = begin;
+    for (size_t at = begin; at < end;) {
+        size_t before = at;
+        uint32_t ch = rune(text,&at);
+        size_t look = at;
+        uint32_t following = look < end ? rune(text,&look) : 0;
+        bool boundary = false;
+        if (lines) boundary = ch == '\r' || ch == '\n';
+        else if ((ch == '\n' || ch == '\r') && !depth) boundary = true;
+        else if (depth && ch == groups[depth-1]) --depth;
+        else if (closing(ch)) {
+            if (depth == GROUP_LIMIT) return false;
+            groups[depth++] = closing(ch);
+        } else if (!depth && punctuation(ch)) {
+            /* Dots within tokens and terminators within quotations or
+               parentheses cannot end the outer sentence. */
+            bool terminator = ch != '.' || !following || space(following);
+            boundary = terminator && !punctuation(following);
+        }
+        if (boundary) {
+            if (!save_passage(text,start,ch == '\n' || ch == '\r' ? before : at,all,count)) return false;
+            start = at;
+        }
+    }
+    return save_passage(text,start,end,all,count);
+}
+
+static bool phrase_at(const char *text, MdChatSpan range, const char *topic, MdChatSpan focus) {
+    size_t n = focus.end - focus.begin;
+    if (n > range.end - range.begin) return false;
+    const char *key = topic+focus.begin;
+    for (size_t at = range.begin; at <= range.end-n; ++at) {
+        if (((unsigned char)text[at] & 0xc0u) == 0x80u) continue;
+        if (alnum_ascii((unsigned char)key[0]) && at > range.begin &&
+            alnum_ascii((unsigned char)text[at-1])) continue;
+        if (alnum_ascii((unsigned char)key[n-1]) && at+n < range.end &&
+            alnum_ascii((unsigned char)text[at+n])) continue;
+        if (equal_folded(text+at,n,key,n)) return true;
+    }
+    return false;
+}
+
+static bool match_topic(const char *text, MdChatSpan range, const char *topic, MdChatSpan focus,
+                        const MdChatSpan *words, size_t count) {
+    if (focus.begin == focus.end) return true;
+    if (phrase_at(text,range,topic,focus)) return true;
+    if (count <= 1) return false;
+    for (size_t i = 0; i < count; ++i)
+        if (!phrase_at(text,range,topic,words[i])) return false;
+    return true;
+}
+
+static size_t find_term(const char *text, const Terms *index, MdChatSpan span) {
+    for (size_t i = 0; i < index->terms_used; ++i) {
+        MdChatSpan example = index->terms[i].example;
+        if (equal_folded(text+span.begin,span.end-span.begin,
+                         text+example.begin,example.end-example.begin)) return i;
+    }
+    return index->terms_used;
+}
+
+static bool index_passage(const char *text, Passage *p, size_t number, Terms *index) {
+    p->term_begin = index->links_used;
+    size_t at = p->span.begin;
+    MdChatSpan lexeme;
+    while (token(text,p->span.end,&at,&lexeme)) {
+        size_t slot = find_term(text,index,lexeme);
+        if (slot == index->terms_used) {
+            if (slot == TERM_CAPACITY) return false;
+            index->terms[index->terms_used++] = (Term){lexeme,0,0,false};
+        }
+        Term *item = &index->terms[slot];
+        if (item->last_passage == number) continue;
+        if (index->links_used == TERM_CAPACITY) return false;
+        item->last_passage = number;
+        ++item->coverage;
+        index->links[index->links_used++] = slot;
+    }
+    p->term_end = index->links_used;
+    return true;
+}
+
+static unsigned weight(const Terms *index, const Passage *p) {
+    unsigned score = 0;
+    for (size_t i = p->term_begin; i < p->term_end; ++i) {
+        const Term *term = &index->terms[index->links[i]];
+        if (!term->displayed) score += term->coverage > 1u ? 2u * term->coverage : 1u;
+    }
+    size_t count = p->term_end - p->term_begin;
+    return (unsigned)(256u * score / (count + 3u));
+}
+
+static bool duplicate(const char *text, const Passage *all, size_t count, size_t candidate) {
+    MdChatSpan span = all[candidate].span;
+    for (size_t i = 0; i < count; ++i) {
+        MdChatSpan other = all[i].span;
+        if (all[i].selected && equal_folded(text+span.begin,span.end-span.begin,
+                                            text+other.begin,other.end-other.begin)) return true;
+    }
+    return false;
+}
+
+static void summarize(const char *text, Passage *all, size_t count, Terms *index, size_t limit) {
+    for (size_t i = 0; i < limit; ++i) {
+        size_t best = count;
+        unsigned best_score = 0;
+        for (size_t p = 0; p < count; ++p) {
+            if (!all[p].matches || all[p].selected || duplicate(text,all,count,p)) continue;
+            unsigned score = weight(index,&all[p]);
+            if (best == count || score > best_score) {
+                best = p;
+                best_score = score;
+            }
+        }
+        if (best == count) break;
+        all[best].selected = true;
+        for (size_t t = all[best].term_begin; t < all[best].term_end; ++t)
+            index->terms[index->links[t]].displayed = true;
+    }
+}
+
+MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_t length,
+                            size_t begin, size_t end, const char *topic, size_t topic_length,
+                            size_t limit, MdChatResult *out) {
+    if (!out) return MD_CHAT_INVALID;
+    *out = (MdChatResult){0};
+    if (!(operation == MD_CHAT_SUMMARY || operation == MD_CHAT_EXTRACT || operation == MD_CHAT_LINES) ||
+        !source || length > MD_TEXT_LIMIT || !bounds(source,length,begin,end) ||
+        !md_utf8_valid(source,length) || memchr(source,'\0',length) ||
+        (!topic && topic_length) || (topic &&
+         (topic_length > MD_TEXT_LIMIT || !md_utf8_valid(topic,topic_length) || memchr(topic,'\0',topic_length))))
+        return MD_CHAT_INVALID;
+    if (limit > MD_CHAT_RESULT_LIMIT) return MD_CHAT_LIMIT;
+    if (!limit) limit = operation == MD_CHAT_SUMMARY ? 3u : MD_CHAT_RESULT_LIMIT;
+    MdChatSpan focus = topic ? trim(topic,0,topic_length) : (MdChatSpan){0,0};
+    MdChatSpan words[FOCUS_LIMIT];
+    MdChatSpan word;
+    size_t word_count = 0, cursor = focus.begin;
+    while (topic && token(topic,focus.end,&cursor,&word)) {
+        if (word_count == FOCUS_LIMIT) return MD_CHAT_LIMIT;
+        words[word_count++] = word;
+    }
+
+    Passage all[PASSAGE_LIMIT] = {0};
+    size_t count = 0, hits = 0;
+    if (!passages(source,begin,end,operation == MD_CHAT_LINES,all,&count)) return MD_CHAT_LIMIT;
+    for (size_t i = 0; i < count; ++i) {
+        all[i].matches = match_topic(source,all[i].span,topic,focus,words,word_count);
+        if (all[i].matches) ++hits;
+    }
+    if (!hits) return MD_CHAT_NOT_FOUND;
+    if (operation == MD_CHAT_SUMMARY) {
+        Terms index = {0};
+        for (size_t i = 0; i < count; ++i)
+            if (!index_passage(source,&all[i],i+1,&index)) return MD_CHAT_LIMIT;
+        summarize(source,all,count,&index,limit);
+    }
+    for (size_t i = 0; i < count && out->count < limit; ++i) {
+        if (operation == MD_CHAT_SUMMARY ? all[i].selected : all[i].matches)
+            out->spans[out->count++] = all[i].span;
+    }
+    out->more = hits > out->count;
+    return MD_CHAT_FOUND;
+}

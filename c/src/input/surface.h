@@ -1,0 +1,87 @@
+#ifndef MINIDORA_INPUT_SURFACE_H
+#define MINIDORA_INPUT_SURFACE_H
+
+#include "../internal.h"
+
+typedef struct { size_t begin, end; } MdSurfaceSpan;
+
+typedef enum {
+    MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
+    MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE
+} MdSurfaceKind;
+typedef enum {
+    MD_SURFACE_REFERENCE_NONE, MD_SURFACE_REFERENCE_ID, MD_SURFACE_REFERENCE_LATEST
+} MdSurfaceReference;
+
+typedef enum {
+    MD_SURFACE_TARGET_NONE, MD_SURFACE_TARGET_TEXT, MD_SURFACE_TARGET_TOPIC,
+    MD_SURFACE_TARGET_DOCUMENT_ID, MD_SURFACE_TARGET_LATEST_DOCUMENT,
+    MD_SURFACE_TARGET_JUDGMENT_ID, MD_SURFACE_TARGET_LATEST_JUDGMENT,
+    MD_SURFACE_TARGET_CONDITION_ID
+} MdSurfaceTargetKind;
+
+typedef struct {
+    char integer[22];
+    MdSurfaceSpan reference;
+    MdSurfaceSpan unit;
+    MdSurfaceReference reference_kind;
+    const char *unit_id;
+} MdSurfaceOperand;
+
+typedef struct {
+    MdSurfaceKind kind;
+    const char *operation;
+    MdSurfaceOperand left, right;
+    MdSurfaceSpan subject, object;
+    MdSurfaceSpan condition, unresolved_condition;
+    bool negative_relation, negative_request;
+    MdSurfaceReference document_reference;
+    MdSurfaceSpan span, temporal;
+    const char *time_kind;
+    bool after_previous, condition_exception;
+    MdSurfaceTargetKind object_kind, comparison_kind;
+    MdSurfaceSpan comparison;
+    const char *output_locale, *output_format, *style, *amount_kind;
+    size_t amount;
+    MdSurfaceSpan question, audience, deadline, purpose, prohibition;
+    MdSurfaceSpan message, action, correction_judgment;
+    const char *deadline_kind, *draft_format;
+    size_t selection;
+} MdSurface;
+
+#define MD_SURFACE_CLAUSES 4
+typedef struct { MdSurface clauses[MD_SURFACE_CLAUSES]; size_t count; } MdSurfaceDocument;
+
+/* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */
+bool md_surface_parse(const char *text, size_t bytes, MdSurface *out);
+bool md_surface_parse_document(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_chat(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r3(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r4(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r11(const char *text, size_t bytes, MdSurfaceDocument *out);
+
+enum { MD_SURFACE_CONDITION_LIMIT = 24 };
+
+typedef enum {
+    MD_PREDICATE_EQUAL, MD_PREDICATE_LESS, MD_PREDICATE_AT_MOST,
+    MD_PREDICATE_GREATER, MD_PREDICATE_AT_LEAST, MD_PREDICATE_EXISTS,
+    MD_PREDICATE_NOT, MD_PREDICATE_AND, MD_PREDICATE_OR
+} MdSurfacePredicate;
+
+typedef struct {
+    MdSurfacePredicate kind;
+    size_t left, right;
+    MdSurfaceOperand first, second;
+} MdSurfaceConditionNode;
+
+typedef struct {
+    size_t count, root;
+    MdSurfaceConditionNode nodes[MD_SURFACE_CONDITION_LIMIT];
+} MdSurfaceCondition;
+
+typedef enum { MD_SURFACE_NO_CONDITION, MD_SURFACE_INVALID_CONDITION, MD_SURFACE_CONDITION } MdSurfaceConditionStatus;
+
+MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, MdSurfaceCondition *out);
+
+#endif

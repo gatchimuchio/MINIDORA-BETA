@@ -1,0 +1,48 @@
+#ifndef MINIDORA_KNOWLEDGE_H
+#define MINIDORA_KNOWLEDGE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct MdKnowledge MdKnowledge;
+typedef enum MdKnowledgeStatus {
+    MD_KNOW_OK,
+    MD_KNOW_UNKNOWN,
+    MD_KNOW_EXPIRED,
+    MD_KNOW_OUT_OF_SCOPE,
+    MD_KNOW_IO,
+    MD_KNOW_INVALID,
+    MD_KNOW_LIMIT
+} MdKnowledgeStatus;
+
+/* JSON bytes are available during this call only. Byte offsets start at zero
+   in base.jsonl and lengths exclude the trailing LF. Returning false stops the
+   lookup with MD_KNOW_LIMIT. Do not use earlier callbacks on a lookup error. */
+typedef bool (*MdKnowledgeVisit)(void *context, const char *jsonl,
+                                 size_t byte_offset, size_t byte_length,
+                                 MdKnowledgeStatus applicability);
+
+/* Read the pack metadata and retain read-only streams until close. The same
+   instance belongs to one session and must not be used concurrently. */
+MdKnowledge *md_knowledge_open(const char *utf8_pack_dir);
+void md_knowledge_close(MdKnowledge *knowledge);
+const char *md_knowledge_generation(const MdKnowledge *knowledge);
+
+/* Resolve a bounded exact topic and purpose to indexed vocabulary. This
+   selects a relation key only; the subsequent lookup checks evidence. */
+bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
+                        const char *purpose, char concept[64], char relation[64]);
+
+/* A null generation selects the loaded generation. A null domain selects
+   "general". A record with explicit dates needs an as_of date (YYYY-MM-DD).
+   One or more applicable records yields OK; consult each candidate's status. */
+MdKnowledgeStatus md_knowledge_lookup(
+    MdKnowledge *knowledge, const char *concept, const char *relation,
+    const char *generation, const char *as_of, const char *domain,
+    MdKnowledgeVisit visit, void *context);
+MdKnowledgeStatus md_knowledge_lookup_id(
+    MdKnowledge *knowledge, const char *id, const char *generation,
+    const char *as_of, const char *domain,
+    MdKnowledgeVisit visit, void *context);
+
+#endif
