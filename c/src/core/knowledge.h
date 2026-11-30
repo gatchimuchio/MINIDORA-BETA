@@ -28,10 +28,12 @@ MdKnowledge *md_knowledge_open(const char *utf8_pack_dir);
 void md_knowledge_close(MdKnowledge *knowledge);
 const char *md_knowledge_generation(const MdKnowledge *knowledge);
 
-/* Resolve a bounded exact topic and purpose to indexed vocabulary. This
+/* Resolve a bounded exact topic and purpose to indexed vocabulary. Strict
+   mechanism queries require a causal, procedural, or rule relation. This
    selects a relation key only; the subsequent lookup checks evidence. */
 bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
-                        const char *purpose, char concept[64], char relation[64]);
+                        const char *purpose, bool strict_mechanism,
+                        char concept[64], char relation[64]);
 
 /* A null generation selects the loaded generation. A null domain selects
    "general". A record with explicit dates needs an as_of date (YYYY-MM-DD).

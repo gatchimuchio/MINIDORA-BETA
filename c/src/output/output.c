@@ -319,6 +319,12 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         int original = md_json_get(j,block,"原文");
         return write_quote(w,j,original,english);
     }
+    if (!strcmp(type,"JSON")) {
+        int value = md_json_get(j,block,"値");
+        if (!node_is(j,value,MD_JSON_ARRAY) && !node_is(j,value,MD_JSON_OBJECT)) return false;
+        md_write_json(w,j,value);
+        return w->ok;
+    }
     if (!strcmp(type,"一覧")) return write_sequence(w,j,md_json_get(j,block,"項目"),english,true,depth + 1);
     if (!strcmp(type,"表")) return write_table(w,j,block,english,depth + 1);
     return false;
@@ -345,14 +351,17 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     MdWriter w = {text,0,sizeof(text),true};
     size_t limit;
     if (!display_limit(j,body,&limit)) return NULL;
-    if (strcmp(state,"回答確定")) {
+    if (strcmp(state,"回答確定") && strcmp(state,"応答")) {
         md_write(&w,english ? "Status: " : "状態：");
         write_label(&w,state,english,result_states,sizeof(result_states) / sizeof(*result_states));
         md_write(&w,"\n");
     }
     bool valid = write_sequence(&w,j,blocks,english,false,0);
     const char *selection = string_field(j,body,"選択範囲");
-    if (selection && !strcmp(selection,"一部"))
+    int one = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    const char *type = string_field(j,one,"種別");
+    bool json = type && !strcmp(type,"JSON") && j->nodes[one].next < 0;
+    if (!json && selection && !strcmp(selection,"一部"))
         md_write(&w,english ? "\nSelected passages from the source." : "\n資料から選んだ箇所を示しています。");
     if (!w.ok || w.len > limit)
         return md_copy(english ? "The complete result does not fit the text limit." :
@@ -409,6 +418,34 @@ static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int 
 }
 
 
+static bool write_knowledge_sources(MdWriter *w, const MdJson *j, int sources, int shown, bool english) {
+    if (!node_is(j,sources,MD_JSON_ARRAY)) return false;
+    for (int i = j->nodes[sources].child; i >= 0; i = j->nodes[i].next) {
+        const char *applies = string_field(j,i,"適用");
+        if (!applies || strcmp(applies,"適用")) continue;
+        int citation = md_json_get(j,i,"出所");
+        const char *location = string_field(j,citation,"箇所"), *url = string_field(j,citation,"URL");
+        if (!url) return false;
+        bool duplicate = false;
+        for (int p = shown < 0 ? -1 : j->nodes[shown].child; p >= 0; p = j->nodes[p].next) {
+            const char *status = string_field(j,p,"適用");
+            int earlier = md_json_get(j,p,"出所");
+            const char *prior_url = string_field(j,earlier,"URL"), *prior_location = string_field(j,earlier,"箇所");
+            if (status && !strcmp(status,"適用") && prior_url && !strcmp(url,prior_url) &&
+                ((!location && !prior_location) || (location && prior_location && !strcmp(location,prior_location))))
+                duplicate = true;
+        }
+        if (duplicate) continue;
+        md_write(w,english ? "\nSource " : "\n出典 ");
+        if (location) {
+            md_write(w,location);
+            md_write(w," ");
+        }
+        md_write(w,url);
+    }
+    return w->ok;
+}
+
 static char *render_knowledge(const MdJson *j, int body, bool english, const char *reason) {
     if (!strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE"))
         return md_copy(english ? "The knowledge pack has no available entry for this topic and request." :
@@ -447,25 +484,26 @@ static char *render_knowledge(const MdJson *j, int body, bool english, const cha
     if (!concept || !relation || sources < 0 || j->nodes[sources].kind != MD_JSON_ARRAY) return NULL;
     char text[8192] = "";
     MdWriter w = {text,0,sizeof(text),true};
-    md_write(&w,concept);
-    md_write(&w,english ? " / " : " ／ ");
-    md_write(&w,relation);
-    md_write(&w,english ? ": " : "：");
-    if (!render_knowledge_value(&w,j,query,md_json_get(j,body,"成果"),english)) return NULL;
-    for (int i = j->nodes[sources].child; i >= 0; i = j->nodes[i].next) {
-        const char *applies = string_field(j,i,"適用");
-        if (!applies || strcmp(applies,"適用")) continue;
-        int citation = md_json_get(j,i,"出所");
-        const char *location = string_field(j,citation,"箇所"), *url = string_field(j,citation,"URL");
-        if (!url) return NULL;
-        md_write(&w,english ? "\nSource " : "\n出典 ");
-        if (location) {
-            md_write(&w,location);
-            md_write(&w," ");
-        }
-        md_write(&w,url);
+    int explanation = md_json_get(j,body,"説明根拠");
+    int detail_query = md_json_get(j,explanation,"知識照会");
+    if (explanation >= 0) {
+        bool cause = !strcmp(relation,"contributing-cause");
+        md_write(&w,english ? (cause ? "A contributing process is the following.\n" :
+                                      "The source identifies the following earlier process.\n") :
+                              (cause ? "寄与する過程の一つです。\n" :
+                                       "資料に記載されている先行過程です。\n"));
+        if (!render_knowledge_value(&w,j,detail_query,md_json_get(j,explanation,"成果"),english)) return NULL;
+    } else {
+        md_write(&w,concept);
+        md_write(&w,english ? " / " : " ／ ");
+        md_write(&w,relation);
+        md_write(&w,english ? ": " : "：");
+        if (!render_knowledge_value(&w,j,query,md_json_get(j,body,"成果"),english)) return NULL;
     }
-    return w.ok ? md_copy(text) : NULL;
+    if (!write_knowledge_sources(&w,j,sources,-1,english) ||
+        (explanation >= 0 && !write_knowledge_sources(&w,j,md_json_get(j,detail_query,"候補"),sources,english)))
+        return NULL;
+    return md_copy(text);
 }
 
 static char *render_relation(const MdJson *j, int body, bool english, bool supported) {

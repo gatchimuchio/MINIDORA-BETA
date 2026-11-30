@@ -46,7 +46,8 @@ typedef enum {
 enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16 };
 enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
 enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
-       VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16 };
+       VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16,
+       VB_ENTRY_ENCLOSED = 32, VB_ENTRY_MOUNTED = 64 };
 typedef struct {
     const char *en, *past, *ja;
     Conjugation conjugation;
@@ -164,7 +165,7 @@ typedef struct {
     unsigned adjunct;
     bool negative;
     bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
-    bool mixed_script_nominals, reader_commas, argument_subtypes;
+    bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis;
     const Modifier *manner;
@@ -189,6 +190,16 @@ static Slice trim(Slice s) {
     while (s.bytes && blank((unsigned char)s.text[s.bytes-1])) --s.bytes;
     return s;
 }
+
+const char *md_language_time_label(const char *text, size_t bytes, bool english) {
+    if (!text || !bytes) return NULL;
+    Slice label = trim(slice(text,bytes));
+    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+        if (folded(label,times[i].en) || exact(label,times[i].ja))
+            return english ? times[i].en : times[i].ja;
+    return NULL;
+}
+
 static bool consume_suffix(Slice *s, const char *suffix) {
     size_t n = strlen(suffix);
     if (s->bytes < n || memcmp(s->text+s->bytes-n,suffix,n)) return false;
@@ -814,54 +825,70 @@ static bool fits_role(const Entity *e, unsigned allowed) {
     return (types & (allowed|MD_SEM_OTHER)) != 0;
 }
 
-typedef struct { unsigned types, artifact_subtype; } RoleConstraint;
+typedef struct { unsigned types, refined_types, subtypes; } RoleConstraint;
 typedef enum { ROLE_EXCLUDED, ROLE_UNPROVED, ROLE_MATCH } RoleMatch;
 
 static RoleConstraint clause_argument(const Clause *clause, size_t role) {
-    if (role == 3) return (RoleConstraint){PLACE_TYPES,0};
+    if (role == 3) return (RoleConstraint){.types=PLACE_TYPES};
     const Verb *verb = clause->semantic_roles ? clause->verb : NULL;
-    if (!verb) return (RoleConstraint){0,0};
+    if (!verb) return (RoleConstraint){0};
     unsigned flags = clause->argument_subtypes ? verb->flags : 0u;
     if (role == 0)
-        return (RoleConstraint){verb->subject_types,flags & VB_SUBJECT_CONVEYANCE ? MD_FINE_CONVEYANCE : 0u};
-    if (role == 1) return (RoleConstraint){verb->object_types,0};
-    return (RoleConstraint){verb->link_types,flags & VB_LINK_BOARDABLE ? MD_FINE_BOARDABLE : 0u};
+        return (RoleConstraint){verb->subject_types,MD_SEM_ARTIFACT,
+                                (flags & VB_SUBJECT_CONVEYANCE) ? MD_FINE_CONVEYANCE : 0u};
+    if (role == 1) return (RoleConstraint){.types=verb->object_types};
+    unsigned types = verb->link_types;
+    if (flags & VB_LINK_BOARDABLE) {
+        if (clause->japanese_entry)
+            return (RoleConstraint){types|MD_SEM_ANIMAL,MD_SEM_ARTIFACT|MD_SEM_ANIMAL,
+                                    MD_FINE_BOARDABLE|MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE};
+        return (RoleConstraint){types,MD_SEM_ARTIFACT,MD_FINE_BOARDABLE};
+    }
+    if (flags & VB_ENTRY_ENCLOSED)
+        return (RoleConstraint){types,MD_SEM_ARTIFACT,MD_FINE_ENTERABLE};
+    if (flags & VB_ENTRY_MOUNTED)
+        return (RoleConstraint){types,MD_SEM_ARTIFACT|MD_SEM_ANIMAL,MD_FINE_MOUNTABLE|MD_FINE_BOARDABLE};
+    return (RoleConstraint){.types=types};
 }
 
 static RoleMatch subtype_match(RoleConstraint allowed, unsigned supported, unsigned excluded) {
-    if (supported & allowed.artifact_subtype) return ROLE_MATCH;
-    return excluded & allowed.artifact_subtype ? ROLE_EXCLUDED : ROLE_UNPROVED;
+    if (supported & allowed.subtypes) return ROLE_MATCH;
+    return (excluded & allowed.subtypes) == allowed.subtypes ? ROLE_EXCLUDED : ROLE_UNPROVED;
 }
 
 static RoleMatch reading_match(const MdSense *reading, RoleConstraint allowed) {
     unsigned matching = reading->types & allowed.types;
     if (!allowed.types) return ROLE_MATCH;
     if (!matching) return reading->types & MD_SEM_OTHER ?
-                          (allowed.artifact_subtype ? ROLE_UNPROVED : ROLE_MATCH) : ROLE_EXCLUDED;
-    if (!allowed.artifact_subtype || (matching & ~MD_SEM_ARTIFACT)) return ROLE_MATCH;
+                          (allowed.subtypes ? ROLE_UNPROVED : ROLE_MATCH) : ROLE_EXCLUDED;
+    if (!allowed.subtypes || (matching & ~allowed.refined_types)) return ROLE_MATCH;
     uint32_t excluded = 0;
-    unsigned supported = md_senses_fine_roles(reading,&excluded);
+    unsigned supported = allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE) ?
+                         md_senses_entry_roles_for(reading,allowed.subtypes,&excluded) :
+                         md_senses_fine_roles(reading,&excluded);
     return subtype_match(allowed,supported,excluded);
 }
 
 static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
     if (!fits_role(entity,allowed.types)) return ROLE_EXCLUDED;
-    if (!allowed.artifact_subtype || !present(entity)) return ROLE_MATCH;
+    if (!allowed.subtypes || !present(entity)) return ROLE_MATCH;
     /* The Japanese plural personal form carries information that English
        'they' does not supply before an antecedent is established. */
     if (entity->japanese_source && entity->pronoun == &pronouns[P_THEY])
         return (allowed.types & MD_SEM_PERSON) ? ROLE_MATCH : ROLE_EXCLUDED;
     unsigned matching = entity_types(entity) & allowed.types;
     if (entity->noun) {
-        if (matching & ~MD_SEM_ARTIFACT) return ROLE_MATCH;
+        if (matching & ~allowed.refined_types) return ROLE_MATCH;
         uint32_t excluded = 0;
-        unsigned supported = md_senses_synset_fine_roles(entity->noun->synset,&excluded);
+        unsigned supported = allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE) ?
+                             md_senses_synset_entry_roles(entity->noun->synset,&excluded) :
+                             md_senses_synset_fine_roles(entity->noun->synset,&excluded);
         return subtype_match(allowed,supported,excluded);
     }
     if (entity->sense_established && entity->sense) return reading_match(entity->sense,allowed);
     const MdSenseSet *candidates = &entity->candidates;
     RoleMatch first = ROLE_UNPROVED;
-    if (!candidates->count) return (matching & ~MD_SEM_ARTIFACT) ? ROLE_MATCH : ROLE_UNPROVED;
+    if (!candidates->count) return (matching & ~allowed.refined_types) ? ROLE_MATCH : ROLE_UNPROVED;
     if (candidates->incomplete && (!candidates->incomplete_types ||
         (candidates->incomplete_types & (allowed.types|MD_SEM_OTHER)))) return ROLE_UNPROVED;
     for (size_t i = 0; i < candidates->count; ++i) {
@@ -889,6 +916,11 @@ static const Verb *clause_verbs(const Clause *c, size_t *count) {
     *count = c->semantic_roles ? sizeof(contextual_verbs)/sizeof(*contextual_verbs) :
                                  sizeof(verbs)/sizeof(*verbs);
     return c->semantic_roles ? contextual_verbs : verbs;
+}
+
+static bool verb_available(const Clause *clause, const Verb *verb, bool english) {
+    return (clause->aspectual || !(verb->flags & VB_NEW)) &&
+           (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) || (clause->transport_entry && english));
 }
 
 static const Modifier *manner_english(Slice word) {
@@ -1208,7 +1240,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
     for (size_t i = 0; i < count; ++i) {
         Clause trial = *c;
         trial.verb = &inventory[i];
-        if (!trial.aspectual && (trial.verb->flags & VB_NEW)) continue;
+        if (!verb_available(&trial,trial.verb,true)) continue;
         if (ambient_clause(&trial) &&
             (trial.ability || trial.subject.pronoun != &pronouns[P_IT])) continue;
         if (trial.progressive) {
@@ -1265,7 +1297,7 @@ static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
     Clause winner = {0};
     for (size_t i = 0; i < count; ++i) {
         if (!folded(form,inventory[i].en) || (inventory[i].flags & VB_AMBIENT) ||
-            (!c->aspectual && (inventory[i].flags & VB_NEW))) continue;
+            !verb_available(c,&inventory[i],true)) continue;
         Clause trial = *c;
         trial.verb = &inventory[i];
         trial.mood = DIRECTIVE;
@@ -1307,7 +1339,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     if (!n) return false;
     Clause frame = {.time=time,.extended=o->extended,.contextual=o->contextual,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
-                    .argument_subtypes=o->argument_subtypes,
+                    .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
                     .mood=question ? QUESTION : STATEMENT};
@@ -1502,6 +1534,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.lexical_entities = o->discourse;
                 c.semantic_roles = o->semantic_roles;
                 c.argument_subtypes = o->argument_subtypes;
+                c.transport_entry = c.japanese_entry = o->transport_entry;
                 c.aspectual = o->aspectual;
                 c.noun_morphology = o->noun_morphology;
                 c.opaque_nouns = o->opaque_nouns;
@@ -1517,7 +1550,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 const char *ending;
                 if (type == 0) {
                     c.verb = &inventory[entry];
-                    if ((!c.aspectual && (c.verb->flags & VB_NEW)) ||
+                    if (!verb_available(&c,c.verb,false) ||
                         (ambient_clause(&c) && (c.mood == DIRECTIVE || c.ability)) ||
                         (c.progressive && !(c.verb->flags & VB_ACTIVITY))) continue;
                 } else if (type == 1) {
@@ -1928,7 +1961,7 @@ static bool opaque_english_predicate(Slice word) {
 static Clause opaque_grammar(const MdLanguageOptions *options) {
     return (Clause){.extended=options->extended,.contextual=options->contextual,.aspectual=options->aspectual,
                     .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
-                    .argument_subtypes=options->argument_subtypes,
+                    .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
                     .reader_commas=options->reader_commas};
 }
@@ -2725,6 +2758,32 @@ static bool competing_clause(const Sentence *sentence, size_t current, const Ent
     return false;
 }
 
+static uint32_t role_concept(const MdSense *reading, RoleConstraint allowed) {
+    if (reading->synset) return reading->synset;
+    return (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) ?
+            md_senses_entry_concept_for(reading,allowed.subtypes) : 0;
+}
+
+/* A narrower target label can preserve an established meaning through the
+   same argument constraints, even when another synonym also names other concepts. */
+static bool reversible_label(const MdSense *reading, RoleConstraint allowed, bool english) {
+    uint32_t concept = role_concept(reading,allowed);
+    if (!concept) return false;
+    const char *label = english ? reading->japanese : reading->english;
+    MdSenseSet reverse = md_senses_lookup(!english,label,strlen(label));
+    if (reverse.incomplete && (!reverse.incomplete_types ||
+        (reverse.incomplete_types & (allowed.types|MD_SEM_OTHER)))) return false;
+    bool covered = false;
+    for (size_t i = 0; i < reverse.count; ++i) {
+        const MdSense *other = &reverse.items[i];
+        RoleMatch result = reading_match(other,allowed);
+        if (result == ROLE_EXCLUDED) continue;
+        if (result != ROLE_MATCH || role_concept(other,allowed) != concept) return false;
+        covered = true;
+    }
+    return covered;
+}
+
 static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment) {
     if (e->opaque) return false;
     const MdSenseSet *readings = &e->candidates;
@@ -2733,34 +2792,42 @@ static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool r
         /* Preserve an explicit name verbatim when the frame admits both
            ordinary participants and a qualified artifact class. The name
            remains unproved for subsequent inference or reference binding. */
-        bool literal_name = e->name.bytes && (allowed.types & ~MD_SEM_ARTIFACT);
+        bool literal_name = e->name.bytes && (allowed.types & ~allowed.refined_types);
         return match == ROLE_MATCH || (match == ROLE_UNPROVED &&
                                       (literal_name || third_person_reference(e->pronoun)));
     }
     if (readings->incomplete &&
         (!allowed.types || !readings->incomplete_types ||
          (readings->incomplete_types & (allowed.types|MD_SEM_OTHER)))) return false;
-    const MdSense *first = NULL, *proved = NULL, *aligned = NULL;
+    const MdSense *first = NULL, *proved = NULL, *aligned = NULL, *reversible = NULL;
     bool same_output = true, same_concept = true, has_role_evidence = !allowed.types;
+    uint32_t first_concept = 0;
     unsigned types = 0;
     for (size_t i = 0; i < readings->count; ++i) {
         const MdSense *reading = &readings->items[i];
         RoleMatch match = reading_match(reading,allowed);
         if (match == ROLE_EXCLUDED) continue;
         if (match == ROLE_UNPROVED) return false;
+        uint32_t concept = role_concept(reading,allowed);
+        bool conditioned = concept && !reading->synset;
+        if (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) has_role_evidence = true;
         if (reading->types & allowed.types) {
             unsigned proved_types = role_evidence ? md_senses_role_types(reading) : 0u;
             if ((reading->flags & MD_SENSE_EXACT) || (proved_types && !(proved_types & ~allowed.types)))
                 has_role_evidence = true;
         }
-        if (!first) first = reading;
+        if (!first) { first = reading; first_concept = concept; }
         else {
             const char *a = english ? first->japanese : first->english;
             const char *b = english ? reading->japanese : reading->english;
             same_output = same_output && !strcmp(a,b);
-            same_concept = same_concept && first->synset && first->synset == reading->synset;
+            same_concept = same_concept && first_concept && first_concept == concept;
         }
-        if (!proved && reading->synset && (reading->flags & MD_SENSE_EXACT)) proved = reading;
+        if ((!proved || !proved->synset) && reading->synset && (reading->flags & MD_SENSE_EXACT)) proved = reading;
+        if (!proved && conditioned) proved = reading;
+        if (!reversible && (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) &&
+            (conditioned || (reading->flags & MD_SENSE_EXACT) || (alignment && md_senses_aligned(reading))) &&
+            reversible_label(reading,allowed,english)) reversible = reading;
         if (alignment && !aligned && reading->synset && md_senses_aligned(reading) &&
             (!allowed.types || (md_senses_alignment_role_types(reading) & reading->types & allowed.types)))
             aligned = reading;
@@ -2772,9 +2839,10 @@ static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool r
         has_role_evidence = true;
         if (!proved) proved = aligned;
     }
+    if (same_concept && reversible) proved = reversible;
     if (!first || !has_role_evidence || (!same_output && (!same_concept || !proved))) return false;
     e->sense = same_concept && proved ? proved : first;
-    e->sense_established = same_concept && proved != NULL;
+    e->sense_established = same_concept && proved && proved->synset;
     e->sense_types = types;
     return true;
 }
@@ -2936,6 +3004,25 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     return true;
 }
 
+static bool choose_entry_rendering(Clause *clause) {
+    if (!clause->japanese_entry || !clause->verb || !(clause->verb->flags & VB_LINK_BOARDABLE)) return true;
+    Clause candidate = *clause;
+    candidate.japanese_entry = false;
+    if (argument_match(&clause->location,clause_argument(&candidate,2)) == ROLE_MATCH) return true;
+    const Verb *selected = NULL;
+    for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
+        const Verb *verb = &contextual_verbs[i];
+        if (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED))) continue;
+        candidate.verb = verb;
+        if (argument_match(&clause->location,clause_argument(&candidate,2)) != ROLE_MATCH) continue;
+        if (selected) return false;
+        selected = verb;
+    }
+    if (!selected) return false;
+    clause->verb = selected;
+    return true;
+}
+
 static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *discourse,
                            bool source_english, ReferenceUse *used) {
     SentenceNode *node = &sentence->nodes[index];
@@ -2985,7 +3072,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         if (!role) subject = &antecedent->entity;
     }
     if (c->semantic_roles && !bind_omissions(c,roles,allowed,discourse,used)) return false;
-    return true;
+    return choose_entry_rendering(c);
 }
 
 static void remember_branch(Discourse *discourse, const Sentence *sentence, size_t index,
@@ -3105,12 +3192,35 @@ static bool parse_label(Slice label, bool *has_name) {
     return false;
 }
 
-bool md_language_check_names(const char *field, size_t bytes, bool message, bool *has_name) {
+/* A definite or indefinite lowercase noun phrase can be checked from the
+   frozen common-noun dictionary. Unknown spellings or missing alternatives
+   do not establish the absence of a restricted name. */
+static bool confirmed_common_label(Slice text) {
+    for (size_t i = 0; i < text.bytes; ++i) {
+        unsigned char c = (unsigned char)text.text[i];
+        if (!(c >= 'a' && c <= 'z') && c != ' ' && c != '-') return false;
+    }
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(text,tokens), cursor = 0;
+    Clause grammar = {.extended=true,.contextual=true,.semantic_roles=true,.noun_morphology=true};
+    Entity entity;
+    if (n < 2 || (!folded(tokens[0],"the") && !folded(tokens[0],"a") && !folded(tokens[0],"an")) ||
+        !entity_prefix(tokens,n,&cursor,false,&grammar,&entity) || cursor != n ||
+        entity_has_proper_name(&entity) || !entity.candidates.count || entity.candidates.incomplete) return false;
+    for (size_t i = 0; i < entity.candidates.count; ++i) {
+        const MdSense *reading = &entity.candidates.items[i];
+        if (!(reading->types & ~MD_SEM_OTHER) || (reading->types & MD_SEM_OTHER)) return false;
+    }
+    return true;
+}
+
+bool md_language_check_names(const char *field, size_t bytes, bool message, bool grounded_labels, bool *has_name) {
     if (!has_name) return false;
     *has_name = false;
     if (!field || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(field,bytes) ||
         !md_utf8_valid(field,bytes)) return false;
-    if (!message) return parse_label(slice(field,bytes),has_name);
+    if (!message) return parse_label(slice(field,bytes),has_name) ||
+                         (grounded_labels && confirmed_common_label(slice(field,bytes)));
     MdChatResult source;
     if (md_chat_select(MD_CHAT_EXTRACT,field,bytes,0,bytes,NULL,0,MD_LANGUAGE_PIECE_LIMIT,&source)
         != MD_CHAT_FOUND || source.more) return false;

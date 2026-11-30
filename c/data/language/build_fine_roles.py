@@ -20,35 +20,39 @@ BOARD_ROOTS = ((4019101, "public transport"), (2959942, "railcar"),
 BOARD_EXCLUSIONS = ((3245889, "pilotless aircraft"),)
 
 
-def verified_classes(words, parents):
+def taxonomy_children(parents):
     children = defaultdict(list)
     for sid, bases in parents.items():
         for parent in bases:
             children[parent].append(sid)
+    return children
 
-    def descendants(roots):
-        result = set()
-        for sid, label in roots:
-            if sid not in words.get(label, ()):
-                raise ValueError(f"fine-role root is missing: {label!r} ({sid:08d})")
-            pending = [sid]
-            while pending:
-                item = pending.pop()
-                if item not in result:
-                    result.add(item)
-                    pending.extend(children.get(item, ()))
-        return result
 
-    conveyance = descendants((CONVEYANCE_ROOT,))
-    boardable = descendants(BOARD_ROOTS) - descendants(BOARD_EXCLUSIONS)
+def descendants(words, children, roots):
+    result = set()
+    for sid, label in roots:
+        if sid not in words.get(label, ()):
+            raise ValueError(f"fine-role root is missing: {label!r} ({sid:08d})")
+        pending = [sid]
+        while pending:
+            item = pending.pop()
+            if item not in result:
+                result.add(item)
+                pending.extend(children.get(item, ()))
+    return result
+
+
+def verified_classes(words, parents):
+    children = taxonomy_children(parents)
+    conveyance = descendants(words, children, (CONVEYANCE_ROOT,))
+    boardable = descendants(words, children, BOARD_ROOTS) - descendants(words, children, BOARD_EXCLUSIONS)
     if not boardable <= conveyance:
         raise ValueError("boarding class includes a non-conveyance synset")
     return conveyance, boardable
 
 
-def noun_group_proof(rows, pool, groups, writings, reviewed, roles):
+def reviewed_group_choices(rows, pool, groups, writings, reviewed):
     spellings = {offset: form for form, offset in pool.offsets.items()}
-    results = []
     for i, (en, ja, types, entry, sid, sense, _) in enumerate(rows):
         if sid:
             continue
@@ -57,13 +61,19 @@ def noun_group_proof(rows, pool, groups, writings, reviewed, roles):
         if not alternatives:
             continue
         forms = (japanese, *writings.get((entry, sense), ()))
-        if not any(alternatives.intersection(reviewed.get(form, ())) for form in forms):
-            continue
-        shared, possible = ALL_ROLES, 0
+        corroborated = set().union(*(alternatives.intersection(reviewed.get(form, ())) for form in forms))
+        if corroborated:
+            yield i, alternatives, corroborated
+
+
+def noun_group_proof(choices, classify):
+    results = []
+    for i, alternatives, _ in choices:
+        shared, excluded = ALL_ROLES, ALL_ROLES
         for concept in alternatives:
-            shared &= roles[concept]
-            possible |= roles[concept]
-        excluded = ALL_ROLES & ~possible
+            supports, excludes = classify(concept)
+            shared &= supports
+            excluded &= excludes
         if shared or excluded:
             results.append((i << 4) | (excluded << 2) | shared)
     return results
@@ -76,6 +86,29 @@ def emit(stream, name, values):
     stream.write("};\n")
 
 
+def verify_fine_dependencies(frozen):
+    base, morphology = verify_dependencies(frozen)
+    alignment_path = frozen / "senses-alignment.inc"
+    alignment = json.loads((frozen / "senses-alignment-manifest.json").read_bytes())
+    if (alignment["base_morphology_projection"] != morphology["projection"] or
+            alignment["base_morphology_index_sha256"] != morphology["index_sha256"] or
+            alignment["base_index_sha256"] != base["index_sha256"] or
+            sha256(alignment_path.read_bytes()).hexdigest() != alignment["index_sha256"]):
+        raise ValueError("frozen alignment does not match its dependencies")
+    return base, alignment
+
+
+def replay_noun_rows(jmdict, wordnet, frozen, base):
+    groups, writings = defaultdict(set), {}
+    edition, en, ja, missing_en, missing_ja, counts, _ = collect(
+        jmdict, *wordnet, sense_writings=writings, grouped_concepts=groups)
+    pool, rows, ranges = StringPool(), [], {}
+    en_index = index(en, missing_en, pool, rows, ranges, counts, "en")
+    ja_index = index(ja, missing_ja, pool, rows, ranges, counts, "ja")
+    verify_frozen_index(frozen, base, base["projection"], pool, rows, en_index, ja_index)
+    return edition, pool, rows, groups, writings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reviewed", type=Path)
@@ -85,14 +118,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
 
-    base, morphology = verify_dependencies(args.frozen)
-    alignment_path = args.frozen / "senses-alignment.inc"
-    alignment = json.loads((args.frozen / "senses-alignment-manifest.json").read_bytes())
-    if (alignment["base_morphology_projection"] != morphology["projection"] or
-            alignment["base_morphology_index_sha256"] != morphology["index_sha256"] or
-            alignment["base_index_sha256"] != base["index_sha256"] or
-            sha256(alignment_path.read_bytes()).hexdigest() != alignment["index_sha256"]):
-        raise ValueError("frozen alignment does not match its dependencies")
+    base, alignment = verify_fine_dependencies(args.frozen)
 
     checked_digest(args.jmdict, base["compressed_sha256"])
     wn_sha = checked_digest(args.wordnet, base["wordnet"]["compressed_sha256"])
@@ -107,17 +133,12 @@ def main():
                   (BOARDABLE if sid in boardable else 0) for sid in parents}
     reviewed = load_reviewed(args.reviewed, classes)
 
-    groups, writings = defaultdict(set), {}
-    edition, en, ja, missing_en, missing_ja, counts, _ = collect(
-        args.jmdict, *wordnet, sense_writings=writings, grouped_concepts=groups)
-    pool, rows, ranges = StringPool(), [], {}
-    en_index = index(en, missing_en, pool, rows, ranges, counts, "en")
-    ja_index = index(ja, missing_ja, pool, rows, ranges, counts, "ja")
-    verify_frozen_index(args.frozen, base, base["projection"], pool, rows, en_index, ja_index)
+    edition, pool, rows, groups, writings = replay_noun_rows(args.jmdict, wordnet, args.frozen, base)
     if len(rows) != alignment["base_rows"] or max(roles) >= (1 << 30) or len(rows) >= (1 << 28):
         raise ValueError("fine role record layout exceeded its range")
     synsets = [(sid << 2) | mask for sid, mask in sorted(roles.items())]
-    row_proof = noun_group_proof(rows, pool, groups, writings, reviewed, roles)
+    row_proof = noun_group_proof(reviewed_group_choices(rows, pool, groups, writings, reviewed),
+                                 lambda sid: (roles[sid], ALL_ROLES & ~roles[sid]))
     if not row_proof:
         raise ValueError("no frozen noun groups had reviewed fine-role proof")
 

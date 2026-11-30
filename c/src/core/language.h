@@ -32,6 +32,7 @@ typedef struct {
     bool sense_alignment; /* Confirm lexical correspondences against independent bilingual evidence. */
     bool conditional_inflection; /* Resolve Japanese conditional inflections in the shared clause tree. */
     bool argument_subtypes; /* Refine coarse argument classes with independently attested concepts. */
+    bool transport_entry; /* Resolve a common boarding event before choosing its target-language form. */
 } MdLanguageOptions;
 
 typedef enum {
@@ -67,7 +68,10 @@ MdLanguageStatus md_language_generate(MdLanguageOperation op, const char *source
 
 /* An analyzed field is a whole noun phrase, time expression, or message.
    A partial analysis may still positively identify a proper name. */
-bool md_language_check_names(const char *field, size_t bytes, bool message, bool *has_name);
+bool md_language_check_names(const char *field, size_t bytes, bool message, bool grounded_labels, bool *has_name);
+
+/* Return the target-language label for a known relative time expression. */
+const char *md_language_time_label(const char *text, size_t bytes, bool english);
 
 /* Script-based hint only. Returns 0 for Japanese, 1 for English, and -1 if unknown. */
 int md_language_locale_hint(const char *field, size_t bytes);

@@ -24,7 +24,9 @@ enum { MD_SENSE_EXACT = 1u << 0 };
 
 enum {
     MD_FINE_CONVEYANCE = 1u << 0,
-    MD_FINE_BOARDABLE = 1u << 1
+    MD_FINE_BOARDABLE = 1u << 1,
+    MD_FINE_ENTERABLE = 1u << 2,
+    MD_FINE_MOUNTABLE = 1u << 3
 };
 
 typedef struct {
@@ -67,6 +69,18 @@ const char *md_senses_alignment_version(void);
 uint32_t md_senses_fine_roles(const MdSense *reading, uint32_t *excluded);
 uint32_t md_senses_synset_fine_roles(uint32_t synset, uint32_t *excluded);
 const char *md_senses_fine_version(void);
+
+/* Return the p7 classes and entry complement evidence from p8. Bits absent
+   from both masks are unknown. The same identity requirements apply. */
+uint32_t md_senses_entry_roles(const MdSense *reading, uint32_t *excluded);
+/* Resolve additional entry roles within the supplied allowed roles when
+   every remaining alternative has that evidence. Exclusions stay universal. */
+uint32_t md_senses_entry_roles_for(const MdSense *reading, uint32_t allowed, uint32_t *excluded);
+/* Return a reviewed concept for a grouped row only when it is the sole
+   supported alternative in the supplied frame. The row stays immutable. */
+uint32_t md_senses_entry_concept_for(const MdSense *reading, uint32_t allowed);
+uint32_t md_senses_synset_entry_roles(uint32_t synset, uint32_t *excluded);
+const char *md_senses_entry_version(void);
 
 /* Look up a documented English noun form or its reverse. Returns the
    number of distinct attested alternatives. A unique result points to

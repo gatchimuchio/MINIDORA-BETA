@@ -15,11 +15,17 @@ typedef struct {
     uint32_t count;
 } MdNounFormIndex;
 
+typedef struct {
+    uint32_t key;
+    uint32_t value;
+} MdEntryRecord;
+
 #include "../../data/language/senses.inc"
 #include "../../data/language/senses-roles.inc"
 #include "../../data/language/senses-morphology.inc"
 #include "../../data/language/senses-alignment.inc"
 #include "../../data/language/senses-fine-roles.inc"
+#include "../../data/language/senses-entry-roles.inc"
 
 #define ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -103,6 +109,70 @@ uint32_t md_senses_fine_roles(const MdSense *reading, uint32_t *excluded) {
 
 const char *md_senses_fine_version(void) {
     return MD_SENSE_FINE_EDITION;
+}
+
+uint32_t md_senses_synset_entry_roles(uint32_t synset, uint32_t *excluded) {
+    const uint32_t entries = MD_FINE_ENTERABLE | MD_FINE_MOUNTABLE;
+    uint32_t fine_excluded;
+    const uint32_t fine = md_senses_synset_fine_roles(synset, &fine_excluded);
+    if (excluded) *excluded = fine_excluded;
+    if (!fine && !fine_excluded) return 0;
+    const uint32_t row = fine_lookup(md_entry_synsets, ELEMENTS(md_entry_synsets), synset, 4u);
+    if (excluded) *excluded |= row ? row & entries : entries;
+    return fine | ((row << 2u) & entries);
+}
+
+uint32_t md_senses_entry_roles(const MdSense *reading, uint32_t *excluded) {
+    if (excluded) *excluded = 0;
+    if (!reading) return 0;
+    if (reading->synset) {
+        if ((reading->flags & MD_SENSE_EXACT) || md_senses_aligned(reading))
+            return md_senses_synset_entry_roles(reading->synset, excluded);
+        return 0;
+    }
+    const uint32_t entries = MD_FINE_ENTERABLE | MD_FINE_MOUNTABLE;
+    uint32_t fine_excluded;
+    const uint32_t fine = md_senses_fine_roles(reading, &fine_excluded);
+    const uint32_t at = (uint32_t)(reading - md_sense_rows);
+    const uint32_t row = fine_lookup(md_entry_groups, ELEMENTS(md_entry_groups), at, 4u);
+    if (excluded) *excluded = fine_excluded | (row & entries);
+    return fine | ((row << 2u) & entries);
+}
+
+static uint32_t entry_lookup(const MdEntryRecord *records, size_t end, uint32_t key) {
+    size_t first = 0;
+    while (first < end) {
+        const size_t middle = first + (end - first) / 2;
+        const MdEntryRecord *row = &records[middle];
+        if (key < row->key) end = middle;
+        else if (key > row->key) first = middle + 1;
+        else return row->value;
+    }
+    return 0;
+}
+
+uint32_t md_senses_entry_roles_for(const MdSense *reading, uint32_t allowed, uint32_t *excluded) {
+    const uint32_t entries = MD_FINE_BOARDABLE | MD_FINE_ENTERABLE | MD_FINE_MOUNTABLE;
+    const uint32_t choice = (allowed & entries) >> 1u;
+    const uint32_t supported = md_senses_entry_roles(reading, excluded);
+    if (!choice || !reading || reading->synset) return supported;
+
+    const uint32_t index = (uint32_t)(reading - md_sense_rows);
+    const uint32_t options = entry_lookup(md_entry_conditions, ELEMENTS(md_entry_conditions), index);
+    return supported | (((options >> ((choice - 1u) * 3u)) << 1u) & entries);
+}
+
+uint32_t md_senses_entry_concept_for(const MdSense *reading, uint32_t allowed) {
+    const uint32_t entries = MD_FINE_BOARDABLE | MD_FINE_ENTERABLE | MD_FINE_MOUNTABLE;
+    const uint32_t choice = (allowed & entries) >> 1u;
+    if (!choice || !reading || reading->synset) return 0;
+
+    const uint32_t index = (uint32_t)(reading - md_sense_rows);
+    return entry_lookup(md_entry_concepts, ELEMENTS(md_entry_concepts), (index << 3u) | choice);
+}
+
+const char *md_senses_entry_version(void) {
+    return MD_SENSE_ENTRY_EDITION;
 }
 
 static bool lookup_key(char key[MD_SENSE_MAX_KEY + 1u], bool english, const char *text, size_t bytes) {

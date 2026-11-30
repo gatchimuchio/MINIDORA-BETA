@@ -541,7 +541,8 @@ static bool read_topic_choices(MdKnowledge *knowledge, const char *topic,
 }
 
 bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
-                        const char *purpose, char concept[64], char relation[64])
+                        const char *purpose, bool strict_mechanism,
+                        char concept[64], char relation[64])
 {
     if (!concept || !relation) return false;
     concept[0] = '\0';
@@ -572,8 +573,11 @@ bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length
         } else if (exists != MD_KNOW_UNKNOWN) return false;
     }
     if (!*selected) return false;
+    bool mechanism = strict_mechanism && !strcmp(purpose,"仕組み");
     for (size_t i = 0; i < choices.count; ++i) {
         const char *role = choices.roles[i];
+        if (mechanism && strcmp(role,"contributing-cause") &&
+            strcmp(role,"prior-process") && strcmp(role,"leap-rule")) continue;
         MdKnowledgeStatus status = indexed_topic(knowledge,selected,role);
         if (status == MD_KNOW_OK) {
             memcpy(concept,selected,strlen(selected)+1);
