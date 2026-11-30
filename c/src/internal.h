@@ -10,6 +10,7 @@
 #define MD_MAX_TURNS 128
 #define MD_TEXT_LIMIT 4096
 #define MD_MAX_ANSWERS 4
+#define MD_QUANTITY_TERM_LIMIT 8
 #define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
 
 typedef struct {

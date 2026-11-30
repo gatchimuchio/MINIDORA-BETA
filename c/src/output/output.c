@@ -246,10 +246,14 @@ static bool write_equation(MdWriter *w, const MdJson *j, int block) {
                        !strcmp(op,"乗算") ? " × " : NULL;
     int args = md_json_get(j,block,"被演算子");
     if (!sign || !node_is(j,args,MD_JSON_ARRAY)) return false;
-    int left = j->nodes[args].child, right = left < 0 ? -1 : j->nodes[left].next;
-    if (right < 0 || j->nodes[right].next >= 0 || !render_value(w,j,left)) return false;
-    md_write(w,sign);
-    if (!render_value(w,j,right)) return false;
+    size_t count = 0, limit = !strcmp(op,"加算") ? MD_QUANTITY_TERM_LIMIT : 2u;
+    for (int value = j->nodes[args].child; value >= 0; value = j->nodes[value].next) {
+        if (count >= limit) return false;
+        if (count) md_write(w,sign);
+        if (!render_value(w,j,value)) return false;
+        ++count;
+    }
+    if (count < 2u) return false;
     md_write(w," = ");
     return render_value(w,j,md_json_get(j,block,"結果"));
 }
