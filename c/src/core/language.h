@@ -41,6 +41,7 @@ typedef struct {
     bool interaction_activity; /* Keep raw clause positions for dialogue recognition. */
     bool predicative_aspect; /* Interpret predicative change, persistence, and location. */
     bool verbal_aspect; /* Distinguish verbal activity, result states, and durative states. */
+    bool locative_references; /* Bind case-marked places to an established antecedent. */
 } MdLanguageOptions;
 
 typedef enum {

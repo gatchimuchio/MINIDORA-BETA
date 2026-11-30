@@ -243,6 +243,7 @@ typedef enum { DET_NONE, DET_DEFINITE, DET_INDEFINITE, DET_THIS, DET_THAT, DET_O
 typedef enum { PRESENT, PAST, FUTURE } Tense;
 typedef enum { STATE_STATIC, STATE_CHANGE, STATE_PERSIST } PredicativeAspect;
 typedef enum { PLACE_NONE, PLACE_AT, PLACE_WITHIN } PositionalRelation;
+typedef enum { LOCATIVE_NONE, LOCATIVE_SITE, LOCATIVE_LOCATION } LocativeReference;
 typedef enum { STATEMENT, QUESTION, DIRECTIVE } Mood;
 typedef enum { JOIN_NONE, JOIN_AND, JOIN_OR, JOIN_BUT, JOIN_THEN,
                JOIN_IF, JOIN_CAUSE, JOIN_WHEN, JOIN_CONCESSION, JOIN_BEFORE, JOIN_AFTER, JOIN_WHILE,
@@ -288,6 +289,7 @@ typedef struct {
     PredicativeAspect state_aspect;
     VerbalAspect verbal_kind;
     PositionalRelation place;
+    LocativeReference locative;
     unsigned placement_subject_types;
     Time time;
     Tense tense;
@@ -296,7 +298,8 @@ typedef struct {
     bool negative;
     bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
-    bool composite_predicates, site_topic, verbal_aspect;
+    bool composite_predicates, site_topic, verbal_aspect, locative_references;
+    bool stated_location, stated_site;
     bool observations, nominal_relations, interaction_activity, dialogue_references;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
@@ -1216,6 +1219,21 @@ static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
     return nominal_argument_match(&entity->head,allowed);
 }
 
+static bool linked_place(const Clause *c, unsigned role) {
+    if (c->place) return true;
+    if (role == ARG_SITE) return true;
+    return role == ARG_DESTINATION && c->verb &&
+           (c->verb->link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT)) &&
+           !(c->verb->flags & (VB_LINK_BOARDABLE|VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED));
+}
+
+static bool locative_uncontested(const Clause *c) {
+    if (c->locative == LOCATIVE_LOCATION) return !present(&c->location) && !present(&c->site);
+    if (c->locative == LOCATIVE_SITE)
+        return !present(&c->site) && (!linked_place(c,c->adjunct) || !present(&c->location));
+    return true;
+}
+
 static bool clause_roles_match(const Clause *clause) {
     return !clause->semantic_roles ||
            (argument_match(&clause->site,clause_argument(clause,3)) != ROLE_EXCLUDED &&
@@ -1307,7 +1325,8 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
     }
     if (displaced_particle && !present(&c->object)) return false;
     if (at < n) {
-        if (!v->link || (*v->link && !folded(tokens[at++],v->link))) return false;
+        if (c->locative == LOCATIVE_LOCATION || !v->link ||
+            (*v->link && !folded(tokens[at++],v->link))) return false;
         c->adjunct = linked_role(v);
         if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
     }
@@ -1317,6 +1336,23 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
 static bool english_argument_groups(Slice *tokens, size_t n, size_t at,
                                     const char *displaced_particle, Clause *c) {
     if (!c->semantic_roles) return english_arguments_parse(tokens,n,at,displaced_particle,c);
+    if (c->locative_references && at < n && folded(tokens[n-1],"there")) {
+        unsigned role = linked_role(c->verb);
+        if (c->locative || present(&c->site) || role == ARG_RECIPIENT) return false;
+        Clause trial = *c;
+        if (linked_place(&trial,role)) {
+            trial.locative = LOCATIVE_LOCATION;
+            trial.adjunct = role;
+        } else {
+            if (role == ARG_DESTINATION) return false;
+            trial.locative = LOCATIVE_SITE;
+            trial.site_link = "at";
+        }
+        if (!english_arguments_parse(tokens,n-1,at,displaced_particle,&trial) ||
+            !locative_uncontested(&trial)) return false;
+        *c = trial;
+        return true;
+    }
     Clause regular = *c;
     if (english_arguments_parse(tokens,n,at,displaced_particle,&regular) &&
         !(regular.adjunct == ARG_SITE && present(&regular.site))) {
@@ -1648,7 +1684,16 @@ static bool english_verbal_result(Slice word, Clause *c) {
 }
 
 static bool english_predicative_complement(Slice *tokens, size_t n, size_t at, Clause *c) {
-    if (at+1 == n) return english_verbal_result(tokens[at],c) || english_predicative(tokens[at],c);
+    if (at+1 == n) {
+        if (c->locative_references && folded(tokens[at],"there")) {
+            if (c->locative || present(&c->site)) return false;
+            c->place = PLACE_AT;
+            c->placement_subject_types = POSITION_ANIMATE | POSITION_PHYSICAL;
+            c->locative = LOCATIVE_LOCATION;
+            return true;
+        }
+        return english_verbal_result(tokens[at],c) || english_predicative(tokens[at],c);
+    }
     if (!c->predicative_aspect || at+1 >= n || present(&c->site)) return false;
     PositionalRelation relation = folded(tokens[at],"at") ? PLACE_AT :
                                   folded(tokens[at],"in") ? PLACE_WITHIN : PLACE_NONE;
@@ -1889,12 +1934,20 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
                     .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
-                    .mood=question ? QUESTION : STATEMENT};
-    if (o->semantic_roles) {
+                    .locative_references=o->locative_references,.mood=question ? QUESTION : STATEMENT};
+    if (o->locative_references && !question && n > 2u && folded(start[0],"there,")) {
+        frame.locative = LOCATIVE_SITE;
+        frame.site_link = "at";
+        frame.fronted_site = true;
+        ++start;
+        --n;
+    } else if (o->semantic_roles) {
         size_t site = english_front_site(start,n,&frame);
         start += site;
         n -= site;
     }
+    size_t subject_at = question ? 1u : 0u;
+    if (!n || (o->locative_references && subject_at < n && folded(start[subject_at],"there"))) return false;
     if (shared) frame.subject = shared->subject;
     Clause c = frame;
     bool found = parse_english_copula(start,n,question,&c);
@@ -1906,7 +1959,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
         c = frame;
         found = parse_directive(start,n,&c);
     }
-    if (!found || (time == TIME_YET && !c.negative) || (c.mood != DIRECTIVE &&
+    if (!found || !locative_uncontested(&c) || (time == TIME_YET && !c.negative) || (c.mood != DIRECTIVE &&
         ((past_time(time) && c.tense != PAST) || (future_time(time) && c.tense == PAST)))) return false;
     if (o->observations && future_time(time) && c.tense != FUTURE) return false;
     if (future_time(time) && c.tense == PRESENT && c.mood != DIRECTIVE) c.tense = FUTURE;
@@ -1994,7 +2047,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
         unsigned role = (c->place ? ARG_DESTINATION : c->verb ? c->verb->roles : 0u) & p->role;
         bool site = c->semantic_roles && p->role == ARG_SITE && !role;
         if (site) {
-            if (present(&c->site)) continue;
+            if (present(&c->site) || c->locative == LOCATIVE_SITE) continue;
             role = ARG_SITE;
         } else if (c->semantic_roles && p->role == ARG_SUBJECT) {
             if (present(&c->subject) || c->mood == DIRECTIVE) continue;
@@ -2002,14 +2055,21 @@ static bool japanese_arguments(Slice s, Clause *c) {
         } else if (!role || (role == ARG_DIRECT ? present(&c->object) : c->adjunct != 0) ||
                    (role == ARG_SITE && present(&c->site))) continue;
         for (size_t at = 1; at < s.bytes; ++at) {
-            Entity argument;
+            Entity argument = {0};
             if (!particle_at(s,at,p->text)) continue;
             Slice raw = trim(slice(s.text,at));
-            if (c->dialogue_references && role == ARG_DIRECT && japanese_dialogue_reference(raw,NULL))
-                argument = (Entity){.head={.opaque=true,.surface=raw}};
-            else if (!japanese_entity(slice(s.text,at),role != ARG_SUBJECT,true,c,&argument)) continue;
             size_t after = at+strlen(p->text);
             Clause trial = *c;
+            if (c->locative_references && exact(raw,"そこ")) {
+                if (c->locative || (role != ARG_SITE && role != ARG_DESTINATION) || !linked_place(c,role) ||
+                    (c->place && i == 0)) continue;
+                /* Clause-initial そこで also introduces a consequence. */
+                if (role == ARG_SITE && !present(&c->subject) && !present(&c->object) &&
+                    !c->adjunct && !c->time && !c->manner) continue;
+                trial.locative = site ? LOCATIVE_SITE : LOCATIVE_LOCATION;
+            } else if (c->dialogue_references && role == ARG_DIRECT && japanese_dialogue_reference(raw,NULL)) {
+                argument = (Entity){.head={.opaque=true,.surface=raw}};
+            } else if (!japanese_entity(slice(s.text,at),role != ARG_SUBJECT,true,c,&argument)) continue;
             if (site) { trial.site = argument; trial.site_link = "at"; }
             else if (role == ARG_SUBJECT) {
                 trial.subject = argument;
@@ -2046,7 +2106,7 @@ static bool japanese_participants(Slice s, const Clause *shared, Clause *c) {
     if (c->semantic_roles) {
         if (!japanese_arguments(s,c)) return false;
         if (shared && c->mood == STATEMENT && !present(&c->subject)) c->subject = shared->subject;
-        return clause_roles_match(c);
+        return clause_roles_match(c) && locative_uncontested(c);
     }
     if (c->mood == DIRECTIVE) return japanese_arguments(s,c);
     for (size_t i = 0; i < sizeof(markers)/sizeof(*markers); ++i) {
@@ -2160,6 +2220,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.composite_predicates = o->composite_predicates;
                 c.aspectual = o->aspectual;
                 c.verbal_aspect = o->verbal_aspect;
+                c.locative_references = o->locative_references;
                 c.noun_morphology = o->noun_morphology;
                 c.opaque_nouns = o->opaque_nouns;
                 c.mixed_script_nominals = o->mixed_script_nominals;
@@ -2250,7 +2311,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     c.finite_surface = slice(prefix.text+prefix.bytes,s.bytes-prefix.bytes);
                 if (!japanese_participants(prefix,ambient_clause(&c) ? NULL : shared,&c) ||
                     (c.verbal_kind == VERBAL_RESULT_STATE && c.manner) ||
-                    (c.place && !present(&c.location)) ||
+                    (c.place && !present(&c.location) && c.locative != LOCATIVE_LOCATION) ||
                     (ambient_clause(&c) && present(&c.subject)) ||
                     (c.time == TIME_YET && !c.negative) ||
                     (c.progressive && c.negative && c.verbal_kind != VERBAL_RESULT_STATE &&
@@ -3159,7 +3220,9 @@ static void english_arguments(MdWriter *w, const Clause *c) {
     }
     if (separate) word_space(w,parts->before[0]);
     bool fronted = english_fronted_link(c);
-    if (present(&c->location) && (!fronted || topic_strands_link(c))) {
+    if (c->locative == LOCATIVE_LOCATION) {
+        if (!fronted) word_space(w,"there");
+    } else if (present(&c->location) && (!fronted || topic_strands_link(c))) {
         if (*c->verb->link) word_space(w,c->verb->link);
         if (!fronted) {
             md_write(w," ");
@@ -3180,11 +3243,19 @@ static void write_english_topic(MdWriter *w, const Entity *entity, const char *l
 
 static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions *o, bool first) {
     if (english_fronted_link(c)) {
-        write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first);
+        if (c->locative == LOCATIVE_LOCATION) {
+            english_word(w,"there",first);
+            md_write(w,", ");
+        } else write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first);
         first = false;
     }
-    if (c->fronted_site || c->site_topic) {
-        write_english_topic(w,&c->site,c->site_link,first);
+    bool front_site = c->fronted_site || c->site_topic ||
+                      (c->locative == LOCATIVE_SITE && c->verb && linked_role(c->verb) == ARG_RECIPIENT);
+    if (front_site) {
+        if (c->locative == LOCATIVE_SITE) {
+            english_word(w,"there",first);
+            md_write(w,", ");
+        } else write_english_topic(w,&c->site,c->site_link,first);
         first = false;
     }
     if (c->mood == DIRECTIVE) {
@@ -3213,9 +3284,12 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (c->negative) word_space(w,"not");
         if (c->place) {
             if (c->tense == FUTURE) word_space(w,"be");
-            word_space(w,c->place == PLACE_WITHIN ? "in" : "at");
-            md_write(w," ");
-            write_entity(w,&c->location,true,true,false);
+            if (c->locative == LOCATIVE_LOCATION) word_space(w,"there");
+            else {
+                word_space(w,c->place == PLACE_WITHIN ? "in" : "at");
+                md_write(w," ");
+                write_entity(w,&c->location,true,true,false);
+            }
         } else if (c->predicate || c->quality) {
             if (static_state) {
                 if (c->tense == FUTURE) word_space(w,"be");
@@ -3239,10 +3313,13 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
             english_arguments(w,c);
         }
     }
-    if (present(&c->site) && !c->fronted_site && !c->site_topic) {
-        word_space(w,c->site_link);
-        md_write(w," ");
-        write_entity(w,&c->site,true,true,false);
+    if (present(&c->site) && !front_site) {
+        if (c->locative == LOCATIVE_SITE) word_space(w,"there");
+        else {
+            word_space(w,c->site_link);
+            md_write(w," ");
+            write_entity(w,&c->site,true,true,false);
+        }
     }
     if (c->manner) word_space(w,c->manner->en);
     if (c->time) word_space(w,times[c->time].en);
@@ -3263,13 +3340,17 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         md_write(w,temporal || dependent == JOIN_WHILE ? "が" : "は");
     }
     if (present(&c->site)) {
-        write_entity(w,&c->site,false,true,false);
+        if (c->locative == LOCATIVE_SITE) md_write(w,"そこ");
+        else write_entity(w,&c->site,false,true,false);
         md_write(w,c->site_topic ? "では" : "で");
     }
     if (present(&c->location)) {
-        write_entity(w,&c->location,false,true,false);
+        if (c->locative == LOCATIVE_LOCATION) md_write(w,"そこ");
+        else write_entity(w,&c->location,false,true,false);
+        bool directional_reference = c->locative == LOCATIVE_LOCATION && c->location_marker &&
+                                     !strcmp(c->location_marker,"へ");
         md_write(w,c->place == PLACE_WITHIN ? "の中に" : c->topic_location_particle ? c->topic_location_particle :
-                   c->adjunct == ARG_SITE ? "で" : "に");
+                   c->adjunct == ARG_SITE ? "で" : directional_reference ? "へ" : "に");
         if (c->topic_location_particle) md_write(w,"は");
     }
     if (present(&c->object)) {
@@ -3366,14 +3447,14 @@ enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
 typedef enum { IDENTITY_LEGACY, IDENTITY_OCCURRENCE, IDENTITY_DESCRIPTION } ReferentIdentity;
 typedef struct {
     Entity entity;
-    MdChatSpan source;
-    bool subject, anchor_only;
+    MdChatSpan source, place_source;
+    bool subject, anchor_only, place_description_matches;
 } Referent;
 typedef struct {
     Referent items[REFERENT_LIMIT];
     size_t count;
     MdChatSpan source;
-    bool english, saturated, past_event;
+    bool english, saturated, past_event, ambiguous_place;
     Time event_time;
     ReferentIdentity identity;
 } Discourse;
@@ -3429,14 +3510,53 @@ static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity ide
             (a->relation == NOMINAL_SIMPLE || b->relation == NOMINAL_SIMPLE)));
 }
 
-static void remember_referent(Discourse *discourse, const Entity *entity, bool subject, bool anchor_only) {
-    if (!present(entity) || entity->head.ambiguous_reference || discourse->saturated) return;
+static bool same_place_description(const Entity *a, const Entity *b) {
+    if (a->relation != b->relation || !same_attachment(a,b) ||
+        a->head.possessor != b->head.possessor || a->head.plural != b->head.plural ||
+        a->head.adjective_count != b->head.adjective_count) return false;
+    for (size_t i = 0; i < a->head.adjective_count; ++i)
+        if (a->head.adjectives[i] != b->head.adjectives[i]) return false;
+    if (a->head.noun && a->head.noun == b->head.noun) return true;
+    if (a->head.name.bytes || b->head.name.bytes)
+        return a->head.name.bytes && same_nominal(&a->head,&b->head,IDENTITY_DESCRIPTION);
+    if (a->head.sense_established && b->head.sense_established)
+        return a->head.sense->synset == b->head.sense->synset;
+    Slice first = a->head.surface, second = b->head.surface;
+    return first.bytes && first.bytes == second.bytes && !memcmp(first.text,second.text,first.bytes);
+}
+
+static bool explicit_place_identity(const Entity *entity) {
+    Determiner determiner = entity->head.expressed_determiner;
+    return determiner == DET_DEFINITE || determiner == DET_THIS || determiner == DET_THAT ||
+           entity->head.possessor || entity->relation != NOMINAL_SIMPLE ||
+           nominal_has_proper_name(&entity->head);
+}
+
+static void remember_place(Discourse *discourse, Referent *referent, const Entity *stated) {
+    bool same_description = same_place_description(&referent->entity,stated);
+    if (referent->place_source.end && (!referent->place_description_matches ||
+                                      !same_description || !explicit_place_identity(stated))) {
+        discourse->ambiguous_place = true;
+        return;
+    }
+    referent->place_description_matches = same_description;
+    referent->place_source = discourse->source;
+}
+
+static void remember_referent(Discourse *discourse, const Entity *entity, bool subject, bool anchor_only,
+                              bool place) {
+    if (!present(entity) || discourse->saturated) return;
+    if (entity->head.ambiguous_reference) {
+        if (place) discourse->ambiguous_place = true;
+        return;
+    }
     for (size_t i = 0; i < discourse->count; ++i) {
         Referent *known = &discourse->items[i];
         if (!same_referent(&known->entity,entity,discourse->identity)) continue;
         known->subject = known->subject || subject;
         known->anchor_only = known->anchor_only && anchor_only;
         if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
+        if (place) remember_place(discourse,known,entity);
         const Pronoun *surface = entity->head.anaphoric_surface;
         if (surface) known->entity.head.anaphoric_surface = surface;
         return;
@@ -3448,6 +3568,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, bool s
     }
     Referent *added = &discourse->items[discourse->count++];
     *added = (Referent){.entity=*entity,.source=discourse->source,.subject=subject,.anchor_only=anchor_only};
+    if (place) remember_place(discourse,added,entity);
     added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
 }
 
@@ -3455,20 +3576,26 @@ static void reset_discourse(Discourse *discourse) {
     discourse->count = 0;
     discourse->saturated = false;
     discourse->past_event = false;
+    discourse->ambiguous_place = false;
+}
+
+static bool place_argument(const Clause *clause, size_t role) {
+    return role == 3 || (role == 2 && linked_place(clause,clause->adjunct));
 }
 
 static void remember_clause(Discourse *discourse, const Clause *clause) {
     const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
     for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i) {
-        remember_referent(discourse,roles[i],i == 0,false);
+        bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
+        remember_referent(discourse,roles[i],i == 0,false,stated_place);
         const Pronoun *possessor = roles[i]->head.possessor;
         if (possessor) {
             Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
-            remember_referent(discourse,&owner,false,false);
+            remember_referent(discourse,&owner,false,false,false);
         }
         if (roles[i]->relation != NOMINAL_SIMPLE) {
             Entity anchor = {.head=roles[i]->related};
-            remember_referent(discourse,&anchor,false,true);
+            remember_referent(discourse,&anchor,false,true,false);
         }
     }
 }
@@ -3846,6 +3973,48 @@ static void bind_referent(Entity *entity, const Referent *antecedent, ReferenceU
     use_reference(used,antecedent->source);
 }
 
+static bool bind_place_reference(const Sentence *sentence, size_t index, Clause *c,
+                                 const Discourse *discourse, ReferenceUse *used) {
+    if (!c->locative) return true;
+    if (!discourse || discourse->saturated || discourse->ambiguous_place || !locative_uncontested(c))
+        return false;
+
+    size_t role = c->locative == LOCATIVE_LOCATION ? 2u : 3u;
+    RoleConstraint allowed = clause_argument(c,role);
+    const Referent *match = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        if (candidate->anchor_only || !candidate->place_source.end ||
+            argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
+        if (match) return false;
+        match = candidate;
+    }
+    if (!match) return false;
+    unsigned types = entity_types(&match->entity.head);
+    if (types & MD_SEM_LOCATION) types &= ~MD_SEM_ORGANIZATION;
+    if (!types || !allowed.types || (types & ~allowed.types) ||
+        argument_match(&match->entity,allowed) != ROLE_MATCH) return false;
+
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join == JOIN_IF || node->join == JOIN_OR) return false;
+        if (i == index || node->join != JOIN_NONE) continue;
+        const Clause *other = &node->clause;
+        const Entity *mentions[] = {&other->location,&other->site};
+        for (size_t j = 0; j < sizeof mentions/sizeof *mentions; ++j) {
+            const Entity *entity = mentions[j];
+            if (!place_argument(other,j+2u) || !present(entity) ||
+                same_referent(&match->entity,entity,discourse->identity)) continue;
+            if (argument_match(entity,allowed) != ROLE_EXCLUDED) return false;
+        }
+    }
+
+    Referent place = *match;
+    place.source = place.place_source;
+    bind_referent(role == 2 ? &c->location : &c->site,&place,used);
+    return true;
+}
+
 typedef struct {
     const Referent *current[3], *result[3];
     unsigned matches;
@@ -3974,6 +4143,10 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     SentenceNode *node = &sentence->nodes[index];
     Clause *c = &node->clause;
     if (c->ambiguous_tense) return false;
+    if (c->locative_references) {
+        c->stated_location = place_argument(c,2) && present(&c->location) && !c->location.head.pronoun;
+        c->stated_site = present(&c->site) && !c->site.head.pronoun;
+    }
     if (node->tense_basis.bytes) {
         size_t begin = used->sentence_begin + (size_t)(node->tense_basis.text-used->sentence_text);
         include_reference(&used->tense_basis,(MdChatSpan){begin,begin+node->tense_basis.bytes});
@@ -4023,6 +4196,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
                                     pronoun : NULL;
         if (!role) subject = &antecedent->entity;
     }
+    if (!bind_place_reference(sentence,index,c,discourse,used)) return false;
     if (c->semantic_roles && !bind_omissions(c,roles,allowed,discourse,used)) return false;
     if (!result_subject_proved(c)) return false;
     if (c->place) {
