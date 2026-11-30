@@ -162,15 +162,45 @@ static bool write_source(MdWriter *w, const MdJson *j, int source, bool english)
     return any;
 }
 
-static bool write_byte_span(MdWriter *w, const MdJson *j, int span) {
-    const char *start = number_text(j,md_json_get(j,span,"開始"));
-    const char *end = number_text(j,md_json_get(j,span,"終了"));
+static bool write_byte_range(MdWriter *w, const char *start, const char *end) {
     if (!start || !end) return false;
     md_write(w,"[");
     md_write(w,start);
     md_write(w,", ");
     md_write(w,end);
     md_write(w,")");
+    return w->ok;
+}
+
+static bool write_byte_span(MdWriter *w, const MdJson *j, int span) {
+    return write_byte_range(w,number_text(j,md_json_get(j,span,"開始")),
+                           number_text(j,md_json_get(j,span,"終了")));
+}
+
+static bool write_equivalent_ranges(MdWriter *w, const MdJson *j, int block, bool english) {
+    int legacy = md_json_get(j,block,"同内容の原文位置");
+    int compact = md_json_get(j,block,"同内容の範囲列");
+    if (legacy >= 0 && compact >= 0) return false;
+    int equivalents = compact >= 0 ? compact : legacy;
+    if (equivalents < 0) return true;
+    if (!node_is(j,equivalents,MD_JSON_ARRAY)) return false;
+
+    md_write(w,english ? "\nEquivalent source bytes " : "\n同内容の原文バイト ");
+    int first = j->nodes[equivalents].child;
+    for (int item = first; item >= 0; item = j->nodes[item].next) {
+        if (item != first) md_write(w,", ");
+        if (compact < 0) {
+            if (!write_byte_span(w,j,item)) return false;
+            continue;
+        }
+        int next = j->nodes[item].next;
+        const char *start = number_text(j,item), *end = number_text(j,next);
+        if (!start || !end) return false;
+        size_t start_digits = strlen(start), end_digits = strlen(end);
+        if (start_digits > end_digits || (start_digits == end_digits && strcmp(start,end) >= 0) ||
+            !write_byte_range(w,start,end)) return false;
+        item = next;
+    }
     return w->ok;
 }
 
@@ -192,17 +222,7 @@ static bool write_quote(MdWriter *w, const MdJson *j, int block, bool english) {
         md_write(w,"\n");
         if (!write_source(w,j,citation,english)) return false;
     }
-    int equivalents = md_json_get(j,block,"同内容の原文位置");
-    if (equivalents >= 0) {
-        if (j->nodes[equivalents].kind != MD_JSON_ARRAY) return false;
-        md_write(w,english ? "\nEquivalent source bytes " : "\n同内容の原文バイト ");
-        bool first = true;
-        for (int item = j->nodes[equivalents].child; item >= 0; item = j->nodes[item].next) {
-            if (!first) md_write(w,", ");
-            if (!write_byte_span(w,j,item)) return false;
-            first = false;
-        }
-    }
+    if (!write_equivalent_ranges(w,j,block,english)) return false;
     md_write(w,"\n> ");
     write_display(w,text,DISPLAY_QUOTATION,false);
     return w->ok;
@@ -623,7 +643,7 @@ static char *render_compound(const MdJson *j, int body, bool english) {
     int result = md_json_get(j,body,"成果");
     int parts = md_json_get(j,result,"部分");
     if (parts < 0 || j->nodes[parts].kind != MD_JSON_ARRAY) return NULL;
-    char buf[2048];
+    char buf[TEXT_CAP];
     size_t len = 0;
     for (int k = j->nodes[parts].child; k >= 0; k = j->nodes[k].next) {
         const char *name = string_field(j,k,"部分ID");
