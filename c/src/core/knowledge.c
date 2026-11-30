@@ -567,6 +567,67 @@ static bool exact_topic(MdKnowledge *knowledge, const char *topic, size_t length
     return true;
 }
 
+/* Spellings missing from the topic pack's ordinary definition aliases.
+ * They only identify a unit; an applicable ratio still has to be proved. */
+typedef struct { const char *id, *symbol, *alternate, *ja, *en, *plural; } UnitName;
+static const UnitName unit_names[] = {
+    {"unit.metre","m",NULL,"メートル","metre","metres"},
+    {"unit.kilometre","km",NULL,NULL,NULL,NULL},
+    {"unit.centimetre","cm",NULL,NULL,NULL,NULL},
+    {"unit.millimetre","mm",NULL,NULL,NULL,NULL},
+    {"unit.gram","g",NULL,"グラム","gram","grams"},
+    {"unit.kilogram","kg",NULL,"キログラム","kilogram","kilograms"},
+    {"unit.tonne","t",NULL,NULL,NULL,NULL},
+    {"unit.milligram","mg",NULL,NULL,NULL,NULL},
+    {"unit.second","s",NULL,NULL,NULL,NULL},
+    {"unit.minute","min",NULL,NULL,NULL,NULL},
+    {"unit.hour","h",NULL,NULL,NULL,NULL},
+    {"unit.day","d",NULL,NULL,NULL,NULL},
+    {"unit.millisecond","ms",NULL,NULL,NULL,NULL},
+    {"unit.litre","L","l",NULL,NULL,NULL},
+    {"unit.millilitre","mL","ml",NULL,NULL,NULL},
+    {"unit.hectare","ha",NULL,NULL,NULL,NULL},
+    {"unit.square-metre","m²","m2","平方メートル","square metre","square metres"},
+    {"unit.cubic-centimetre","cm³","cm3","立方センチメートル","cubic centimetre","cubic centimetres"},
+};
+
+const char *md_knowledge_unit_symbol(const char *id)
+{
+    for (size_t i = 0; i < sizeof unit_names/sizeof *unit_names; ++i)
+        if (!strcmp(unit_names[i].id,id)) return unit_names[i].symbol;
+    return id;
+}
+
+bool md_knowledge_unit(MdKnowledge *knowledge, const char *text, size_t length, char concept[64])
+{
+    char alias[ALIAS_TEXT_LIMIT+1];
+    if (!knowledge || !concept || !topic_key(text,length,alias)) return false;
+    for (size_t i = 0; i < sizeof unit_names/sizeof *unit_names; ++i) {
+        const UnitName *name = &unit_names[i];
+        const char *const symbols[] = {name->symbol,name->alternate};
+        for (size_t k = 0; k < sizeof symbols/sizeof *symbols; ++k) {
+            const char *symbol = symbols[k];
+            if (symbol && strlen(symbol) == length && !memcmp(symbol,text,length)) {
+                memcpy(concept,name->id,strlen(name->id)+1u);
+                return true;
+            }
+        }
+        const char *const labels[] = {name->ja,name->en,name->plural};
+        for (size_t k = 0; k < sizeof labels/sizeof *labels; ++k)
+            if (labels[k] && !strcmp(alias,labels[k])) {
+                memcpy(concept,name->id,strlen(name->id)+1u);
+                return true;
+            }
+    }
+    if (!strcmp(alias,"meter") || !strcmp(alias,"meters")) {
+        memcpy(concept,"unit.metre",sizeof "unit.metre");
+        return true;
+    }
+    TopicChoices choices = {0};
+    return (!knowledge->aliases || read_topic_choices(knowledge,alias,NULL,&choices)) &&
+           exact_topic(knowledge,text,length,alias,choices.alias,concept) && !strncmp(concept,"unit.",5u);
+}
+
 bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
                         const char *purpose, bool strict_mechanism,
                         char concept[64], char relation[64])

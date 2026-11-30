@@ -7,7 +7,8 @@ typedef struct { size_t begin, end; } MdSurfaceSpan;
 
 typedef enum {
     MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
-    MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE
+    MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE, MD_SURFACE_CONVERSION, MD_SURFACE_WEB_SOURCE, MD_SURFACE_EXACT_CALCULATION,
+    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV
 } MdSurfaceKind;
 typedef enum {
     MD_SURFACE_REFERENCE_NONE, MD_SURFACE_REFERENCE_ID, MD_SURFACE_REFERENCE_LATEST
@@ -60,6 +61,9 @@ typedef struct {
     MdSurfaceQuantityRelation quantity_relation;
     MdSurfaceQuantityGoal unresolved_quantity_goal;
     MdSurfaceSpan unresolved_quantity_span, quantity_property, quantity_topic;
+    MdSurfaceSpan conversion_amount, conversion_from, conversion_to;
+    MdSurfaceSpan exact_operands[MD_SURFACE_QUANTITY_LIMIT];
+    size_t exact_count;
     bool persist_quantity_groups, quantity_story;
     const char *output_locale, *output_format, *style, *amount_kind, *referenced_operation;
     size_t amount;
@@ -94,6 +98,8 @@ bool md_surface_parse_dialogue_r30(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_number_text(const char *raw, size_t length, char out[192]);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 

@@ -19,7 +19,7 @@ if not exist "build\." mkdir "build"
 pushd "build" || goto failed
 cl.exe /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /I..\src /Fe:minidora.exe ^
     ..\src\main.c ..\src\session.c ..\src\common\json.c ^
-    ..\src\input\input.c ..\src\input\surface.c ..\src\input\web.c ..\src\core\core.c ..\src\core\condition.c ..\src\core\relation.c ..\src\core\journal.c ..\src\core\effect.c ..\src\core\knowledge.c ..\src\core\grounding.c ..\src\core\document.c ..\src\core\web_receipt.c ..\src\core\web_query.c ..\src\input\web_content.c ..\src\core\chat.c ..\src\core\language.c ..\src\core\lexicon.c ..\src\core\senses.c ..\src\core\composition.c ..\src\output\output.c
+    ..\src\input\input.c ..\src\input\surface.c ..\src\input\web.c ..\src\core\core.c ..\src\core\condition.c ..\src\core\relation.c ..\src\core\journal.c ..\src\core\effect.c ..\src\core\knowledge.c ..\src\core\grounding.c ..\src\core\special_math.c ..\src\core\special_csv.c ..\src\core\document.c ..\src\core\web_receipt.c ..\src\core\web_query.c ..\src\input\web_content.c ..\src\core\chat.c ..\src\core\language.c ..\src\core\lexicon.c ..\src\core\senses.c ..\src\core\composition.c ..\src\output\output.c
 set "build_status=%errorlevel%"
 popd
 popd

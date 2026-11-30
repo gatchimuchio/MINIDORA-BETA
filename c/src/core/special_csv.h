@@ -1,0 +1,49 @@
+#ifndef MD_SPECIAL_CSV_H
+#define MD_SPECIAL_CSV_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#define MD_CSV_ROW_LIMIT 4097u
+#define MD_CSV_COLUMN_LIMIT 128u
+#define MD_CSV_CELL_LIMIT 16384u
+#define MD_CSV_SOURCE_LIMIT 1048576u
+
+typedef enum {
+    MD_CSV_OK, MD_CSV_INVALID, MD_CSV_NOT_RECTANGULAR,
+    MD_CSV_LIMIT, MD_CSV_NO_MEMORY
+} MdCsvStatus;
+
+typedef enum {
+    MD_CSV_EMPTY, MD_CSV_TEXT, MD_CSV_INTEGER_TEXT,
+    MD_CSV_DECIMAL_TEXT, MD_CSV_RATIONAL_TEXT
+} MdCsvKind;
+
+typedef struct {
+    size_t begin, end, decoded_bytes;
+    MdCsvKind kind;
+    bool quoted;
+} MdCsvCell;
+
+typedef struct {
+    const char *source;
+    size_t length, begin, end;
+    size_t rows, columns, fault;
+    MdCsvCell *cells;
+} MdCsvTable;
+
+/* RFC 4180 quoting with CRLF or LF records, UTF-8, an optional initial
+   BOM and literal tabs. The table borrows the source until release.
+   Release the table before reusing its output parameter. Row 0 is an ordinary row.
+   Cell ranges are absolute bytes [begin,end), including outer quotes.
+   Kinds describe spellings. A consumer chooses whether a value is numeric
+   in its operation and can always recover the exact decoded text. */
+MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
+                         size_t end, MdCsvTable *out);
+const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column);
+/* The destination has room for decoded_bytes + 1 and is separate from the source. */
+bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell,
+                   char *out, size_t cap);
+void md_csv_release(MdCsvTable *table);
+
+#endif

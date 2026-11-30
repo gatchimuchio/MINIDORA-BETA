@@ -1249,7 +1249,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     MdEffectAccess access = {0};
     MdJson access_json;
     char fresh[MD_ID_LIMIT+1];
-    if (st == MD_OK && structured && (replay_decision || s->effect_port)) {
+    if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1) && (replay_decision || s->effect_port)) {
         if (!inspect_access(s,replay_decision ? replay_decision : input.request,&access,&access_json,fresh))
             return replay_decision ? MD_REJECTED : MD_ERROR;
         if (access.id) input.effect_access = &access;
@@ -1257,7 +1257,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     MdWebAccess web_access = {0};
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
     char web_requested[MD_DOCUMENT_SOURCE_LIMIT+1];
-    if (st == MD_OK && structured) {
+    if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1)) {
         if (!inspect_web_access(s,input.request,replay_decision,&web_access,web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;
         if (web_access.id) input.web_access = &web_access;
@@ -1454,7 +1454,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R34,NULL,NULL,false,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R1,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1607,4 +1607,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C50-C60.34 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.1 (JSONL 1)"; }

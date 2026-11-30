@@ -1,5 +1,6 @@
 #include "../internal.h"
 #include "../core/language.h"
+#include "../core/knowledge.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +72,8 @@ static bool render_quantity(MdWriter *w, const MdJson *j, int block, int value, 
         size_t length = target ? strspn(target,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") : 0;
         if (length && !target[length]) label = target;
     }
+    int capability = md_json_get(j,block,"専門能力");
+    if (capability >= 0) label = md_knowledge_unit_symbol(unit);
     if (!render_value(w,j,amount)) return false;
     if (!suffix) md_write(w," ");
     write_display(w,label,DISPLAY_INLINE,false);
@@ -333,7 +336,9 @@ static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, u
         const char *label = node_string(j,field);
         if (!label) return false;
         md_write(w,"| ");
-        write_display(w,localized_label(label,english,table_labels,sizeof(table_labels)/sizeof(*table_labels)),DISPLAY_INLINE,true);
+        bool verbatim = node_is(j,md_json_get(j,block,"見出し原文"),MD_JSON_TRUE);
+        write_display(w,verbatim ? label : localized_label(label,english,table_labels,
+                      sizeof(table_labels)/sizeof(*table_labels)),DISPLAY_INLINE,true);
         md_write(w," ");
         ++columns;
     }
@@ -832,6 +837,52 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english ? "No available result matches that reference." : "その指示語が示す利用可能な結果がありません。");
     if (!strcmp(reason,"CONTEXT_REFERENCE_AMBIGUOUS"))
         return render_ambiguous_reference(j,body,english,false);
+    if (!strcmp(reason,"EFFECT_SEPARATE_REQUEST_REQUIRED"))
+        return md_copy(english ? "Request the local save in its own turn after the result is available." :
+                                 "成果が確定したあと、保存を単独の入力で指定してください。");
+    if (!strcmp(reason,"EFFECT_RESULT_LIMIT"))
+        return md_copy(english ? "The selected result exceeds the authorized save size." :
+                                 "指定した成果が保存できるサイズの上限を超えました。");
+    if (!strcmp(reason,"EFFECT_RESULT_UNAVAILABLE"))
+        return md_copy(english ? "The selected result is unavailable for saving in this conversation." :
+                                 "この会話で保存可能な確定成果を特定できませんでした。");
+    if (!strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO"))
+        return md_copy(english ? "The divisor is zero." : "0で割ることはできません。");
+    if (!strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT"))
+        return md_copy(english ? "The exact calculation exceeded the processing limit." :
+                                 "正確な計算に必要な処理量が上限を超えました。");
+    if (!strcmp(reason,"ARITHMETIC_NUMBER_UNAVAILABLE"))
+        return md_copy(english ? "One of the inputs could not be read as an exact number." :
+                                 "指定された値の一部を正確な数として読み取れませんでした。");
+    if (!strcmp(reason,"CSV_RESOURCE_LIMIT"))
+        return md_copy(english ? "The CSV exceeds the table output limit." :
+                                 "CSVは表として出力できる上限を超えています。");
+    if (!strcmp(reason,"CSV_NOT_RECTANGULAR"))
+        return md_copy(english ? "The CSV rows have different numbers of columns." :
+                                 "CSVの行によって列数が異なります。");
+    if (!strcmp(reason,"CSV_INVALID"))
+        return md_copy(english ? "The selected material is not valid CSV." :
+                                 "選んだ資料を有効なCSVとして解析できませんでした。");
+    if (!strcmp(reason,"CSV_READ_FAILED"))
+        return md_copy(english ? "CSV processing failed." : "CSVの処理に失敗しました。");
+    if (!strcmp(reason,"CONVERSION_SOURCE_NOT_FOUND"))
+        return md_copy(english ? "The specified quantity was not found in the selected material." :
+                                 "指定した数量は、その資料の中に確認できませんでした。");
+    if (!strcmp(reason,"CONVERSION_SOURCE_AMBIGUOUS"))
+        return md_copy(english ? "The specified quantity has several occurrences in the material." :
+                                 "指定した数量が資料内に複数あります。該当箇所を絞ってください。");
+    if (!strcmp(reason,"CONVERSION_DIMENSIONS_DIFFER"))
+        return md_copy(english ? "The two units have no verified common dimension." :
+                                 "両方の単位に共通する換算根拠を確認できませんでした。");
+    if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT"))
+        return md_copy(english ? "The exact conversion exceeded the processing limit." :
+                                 "正確な換算に必要な処理量が上限を超えました。");
+    if (!strcmp(reason,"CONVERSION_NUMBER_UNAVAILABLE"))
+        return md_copy(english ? "The value could not be read as an exact number." :
+                                 "指定された値を正確な数として読み取れませんでした。");
+    if (!strncmp(reason,"CONVERSION_",11))
+        return md_copy(english ? "No applicable exact conversion was confirmed for the specified units." :
+                                 "指定された単位の組み合わせに適用できる正確な換算を確認できませんでした。");
     if (!strncmp(reason,"KNOWLEDGE_",10)) return render_knowledge(j,body,english,reason);
     if (!strcmp(reason,"EFFECT_AUTHORITY_REQUIRED"))
         return md_copy(english ? "The action has no grant for the configured outbox and conversation." :

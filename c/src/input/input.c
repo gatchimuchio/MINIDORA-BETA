@@ -42,6 +42,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R32] = MD_INPUT_VERSION_C50_R32,
     [MD_INPUT_C50_R33] = MD_INPUT_VERSION_C50_R33,
     [MD_INPUT_C50_R34] = MD_INPUT_VERSION_C50_R34,
+    [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -611,6 +612,37 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         write_chat_operation(w,source,clause,deps);
     } else if (clause->kind == MD_SURFACE_DIALOGUE) {
         write_dialogue_op(w,source,clause);
+    } else if (clause->kind == MD_SURFACE_EXACT_CALCULATION) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"数値\",\"操作\":{\"演算\":\"厳密計算\",\"計算種別\":");
+        md_quote_n(w,clause->operation,strlen(clause->operation));
+        md_write(w,",\"数値位置列\":[");
+        for (size_t i = 0; i < clause->exact_count; ++i) {
+            if (i) md_write(w,",");
+            span_json(w,clause->exact_operands[i]);
+        }
+        md_write(w,"]");
+    } else if (clause->kind == MD_SURFACE_CSV) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"CSV構造化\",\"形式\":");
+        md_quote_n(w,clause->output_format,strlen(clause->output_format));
+        md_write(w,",\"参照\":");
+        write_chat_target(w,source,clause->object_kind,clause->object);
+    } else if (clause->kind == MD_SURFACE_SAVE_RESULT) {
+        md_write(w,"\"目的\":\"外部作用\",\"対象\":\"出力受渡し\",\"操作\":{\"演算\":\"作用送出\",\"保存成果\":");
+        write_chat_target(w,source,clause->object_kind,clause->object);
+    } else if (clause->kind == MD_SURFACE_WEB_SOURCE) {
+        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"URL\":");
+        write_span(w,source,clause->object);
+    } else if (clause->kind == MD_SURFACE_CONVERSION) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"数量\",\"操作\":{\"演算\":\"単位換算\",\"数値位置\":");
+        span_json(w,clause->conversion_amount);
+        md_write(w,",\"元単位位置\":");
+        span_json(w,clause->conversion_from);
+        md_write(w,",\"換算先位置\":");
+        span_json(w,clause->conversion_to);
+        if (clause->object_kind != MD_SURFACE_TARGET_NONE) {
+            md_write(w,",\"参照\":");
+            write_chat_target(w,source,clause->object_kind,clause->object);
+        }
     } else if (clause->kind == MD_SURFACE_DOCUMENT) {
         md_write(w,"\"目的\":\"引用\",\"対象\":\"資料\",\"操作\":{\"演算\":\"引用\",\"選択\":");
         if (clause->document_reference == MD_SURFACE_REFERENCE_ID) {
@@ -902,7 +934,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C50_R34 ? md_surface_parse_dialogue_r34(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R1 ? md_surface_parse_c70(source,n,&document) :
+                 grammar >= MD_INPUT_C50_R34 ? md_surface_parse_dialogue_r34(source,n,&document) :
                  grammar >= MD_INPUT_C50_R33 ? md_surface_parse_dialogue_r33(source,n,&document) :
                  grammar >= MD_INPUT_C50_R31 ? md_surface_parse_dialogue_r31(source,n,&document) :
                  grammar == MD_INPUT_C50_R30 ? md_surface_parse_dialogue_r30(source,n,&document) :
@@ -935,6 +968,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R34,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R1,input);
 }
 
