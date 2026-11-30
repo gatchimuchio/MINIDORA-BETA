@@ -9,7 +9,7 @@
 typedef enum { MD_LANGUAGE_TRANSLATE, MD_LANGUAGE_DRAFT, MD_LANGUAGE_POLISH, MD_LANGUAGE_REWRITE } MdLanguageOperation;
 typedef enum {
     MD_LANGUAGE_COMPLETE, MD_LANGUAGE_PARTIAL, MD_LANGUAGE_UNSUPPORTED,
-    MD_LANGUAGE_LIMIT, MD_LANGUAGE_INVALID
+    MD_LANGUAGE_LIMIT, MD_LANGUAGE_INVALID, MD_LANGUAGE_CONSTRAINT
 } MdLanguageStatus;
 
 typedef struct {
@@ -37,6 +37,7 @@ typedef struct {
     bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
     bool observations; /* Parse the state lexicon only for an observation request. */
     bool nominal_relations; /* Enable a single explicit nominal attachment. */
+    bool draft_literal; /* Internal syntax proof for same-language reporting. */
 } MdLanguageOptions;
 
 typedef enum {
@@ -102,6 +103,11 @@ typedef struct {
 MdLanguageStatus md_language_generate(MdLanguageOperation op, const char *source, size_t length,
                                       size_t begin, size_t end, const MdLanguageOptions *options,
                                       MdLanguageResult *out);
+
+/* Render the supplied propositional body with an optional exact sentence
+   count. Failure leaves no generated body. Source ranges remain in UTF-8. */
+MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,
+                                        const MdLanguageOptions *options, MdLanguageResult *out);
 
 /* An analyzed field is a whole noun phrase, time expression, or message.
    A partial analysis may still positively identify a proper name. */

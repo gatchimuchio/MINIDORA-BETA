@@ -1,7 +1,7 @@
 #ifndef MD_COMPOSITION_H
 #define MD_COMPOSITION_H
 
-#include <stdbool.h>
+#include "language.h"
 
 #define MD_COMPOSITION_CAP 2048
 
@@ -10,13 +10,17 @@ typedef enum {
 } MdCompositionFormat;
 
 typedef enum {
-    MD_COMPOSE_COMPLETE, MD_COMPOSE_NEEDS_CONTENT, MD_COMPOSE_LIMIT, MD_COMPOSE_INVALID
+    MD_COMPOSE_COMPLETE, MD_COMPOSE_NEEDS_CONTENT, MD_COMPOSE_LIMIT, MD_COMPOSE_INVALID,
+    MD_COMPOSE_CONSTRAINT, MD_COMPOSE_UNSUPPORTED_CONTENT
 } MdCompositionStatus;
 
 typedef struct {
     bool english, polite, concise, preview;
     MdCompositionFormat format;
     const char *audience, *purpose, *deadline, *deadline_kind, *action, *message;
+    size_t sentences;
+    bool analyze_message;
+    const MdLanguageOptions *grammar;
 } MdCompositionInput;
 
 /* These fields come from explicit user input or a resolved reply. An action

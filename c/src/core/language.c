@@ -2017,6 +2017,11 @@ static bool english_boundary(Slice s, size_t at) {
 
 static Join read_join(Slice s, size_t at, bool english, const MdLanguageOptions *options, size_t *width) {
     if (english && at && !english_boundary(s,at-1)) return JOIN_NONE;
+    if (!english && options->draft_literal && at >= strlen("こと") &&
+        particle_at(s,at-strlen("こと"),"ことと")) {
+        *width = strlen("と");
+        return JOIN_AND;
+    }
     if (english && s.bytes-at >= 8 && folded(slice(s.text+at,8),"and then") &&
         english_boundary(s,at+8)) {
         *width = 8;
@@ -2397,6 +2402,65 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
     return false;
 }
 
+static bool draft_literal_english(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    if (!consume_suffix(&raw,".")) (void)consume_suffix(&raw,"!");
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(raw,tokens), at = 0, width = 0;
+    if (!n) return false;
+    Clause clause = opaque_grammar(options);
+    if (token_time(tokens,n,true,options,&width,&clause.time)) {
+        at += width;
+        clause.fronted_time = true;
+    } else if (token_time(tokens,n,false,options,&width,&clause.time)) n -= width;
+    if (at >= n) return false;
+    Slice last = tokens[n-1];
+    if (at+1 < n && (folded(last,"later") || folded(last,"earlier") || folded(last,"soon"))) --n;
+    bool no_subject = folded(tokens[at],"no");
+    if (no_subject) tokens[at] = slice("the",3);
+    if (!entity_prefix(tokens,n,&at,false,&clause,&clause.subject) || at == n) return false;
+    Slice carrier = tokens[at++];
+    bool passive_perfect = folded(carrier,"have") || folded(carrier,"has") || folded(carrier,"had");
+    if (passive_perfect) {
+        if ((!folded(carrier,"had") && folded(carrier,"has") != third_singular(&clause.subject)) ||
+            !consume_not(tokens,n,&at,&clause.negative) || at == n ||
+            !folded(tokens[at++],"been") || at == n || !folded_ending(tokens[at],"ed"))
+            return false;
+        clause.tense = folded(carrier,"had") ? PAST : PRESENT;
+    } else {
+        bool third, simple;
+        const char *be = NULL;
+        if (!clause_auxiliary(carrier,&clause,&third,&simple,&be) || be || clause.ability ||
+            (simple && third != third_singular(&clause.subject)) ||
+            !consume_not(tokens,n,&at,&clause.negative) || at == n) return false;
+    }
+    Slice complement = tokens[at++];
+    if (!opaque_english_predicate(complement)) return false;
+    if (!passive_perfect) {
+        size_t count;
+        const Verb *verbs_for_clause = clause_verbs(&clause,&count);
+        bool base = false;
+        for (size_t i = 0; i < count; ++i)
+            if (verb_available(&clause,&verbs_for_clause[i],true) &&
+                folded(complement,verbs_for_clause[i].en)) {
+                base = true;
+                break;
+            }
+        if (!base) return false;
+    }
+    if (at < n && (passive_perfect || !entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n))
+        return false;
+    clause.negative |= no_subject;
+    *out = clause;
+    return true;
+}
+
+static bool draft_literal_japanese(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    if (!consume_suffix(&raw,"。") && !consume_suffix(&raw,"！")) (void)consume_suffix(&raw,".");
+    if (!consume_suffix(&raw,"こと")) return false;
+    raw = trim(raw);
+    return opaque_japanese_clause(raw,options,out) && out->mood == STATEMENT;
+}
+
 static bool prove_contained_boundaries(Slice leaf, Slice finite, const LanguageBoundaries *boundaries) {
     if (!boundaries) return true;
     for (size_t i = 0; i < boundaries->count; ++i) {
@@ -2417,6 +2481,7 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
     if (!s.bytes || depth > LANGUAGE_GROUP_LIMIT || sentence->count == LANGUAGE_NODE_LIMIT) return false;
     SentenceSplit split = {0};
     if (o->extended && !sentence_split(s,english,o,boundaries,&split)) return false;
+    if (o->draft_literal && (split.lead || (split.join && split.join != JOIN_AND))) return false;
     Slice grouped = s;
     (void)consume_suffix(&grouped,english ? "." : "。");
     if (o->extended && !split.lead && split.group_end == grouped.bytes) {
@@ -2445,7 +2510,11 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
         } else {
             found = parse_japanese(s,o,dependent,shared,&node->clause);
         }
-        if (!found && opaque_scope && !sentence_question && !inflected_condition(dependent)) {
+        if (!found && o->draft_literal && !sentence_question) {
+            found = english ? draft_literal_english(s,o,&node->clause) :
+                              draft_literal_japanese(s,o,&node->clause);
+            node->opaque = found;
+        } else if (!found && opaque_scope && !sentence_question && !inflected_condition(dependent)) {
             found = english ? opaque_english_clause(s,o,&node->clause) :
                               opaque_japanese_clause(s,o,&node->clause);
             node->opaque = found;
@@ -2493,7 +2562,7 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
                         subordinate ? NULL : shared,false,depth+1,child_opaque,boundaries,sentence)) return false;
     node->second = sentence->count;
     const SentenceNode *preceding = &sentence->nodes[node->first];
-    shared = !preceding->opaque && o->contextual && (english || !o->aspectual) ?
+    shared = !o->draft_literal && !preceding->opaque && o->contextual && (english || !o->aspectual) ?
              shared_predicate_subject(preceding,node->join,english) : NULL;
     if (!parse_sentence(second,english,o,dependent,shared,sentence_question,depth+1,child_opaque,boundaries,sentence))
         return false;
@@ -3842,18 +3911,21 @@ const char *md_language_link_word(MdLanguageLink link, bool english) {
     }
 }
 
+static bool separated_operands(const Sentence *sentence, const SentenceNode *node, bool english) {
+    const SentenceNode *left = &sentence->nodes[node->first];
+    if (!english || node->join == JOIN_BUT || left->grouped || left->join != JOIN_NONE ||
+        !left->clause.negative) return true;
+    /* Without a marked boundary, the negation may cover both operands. */
+    Slice prefix = trim(slice(node->source.text,(size_t)(node->connector.text-node->source.text)));
+    return consume_suffix(&prefix,",");
+}
+
 static bool collect_operands(const Sentence *sentence, size_t index, Join outer, bool english,
                              Slice connector, MdLanguageLink leading, PartialOperand *parts,
                              size_t *count, size_t capacity) {
     const SentenceNode *node = &sentence->nodes[index];
     if (!node->grouped && node->join == outer) {
-        const SentenceNode *left = &sentence->nodes[node->first];
-        if (english && outer != JOIN_BUT && !left->grouped && left->join == JOIN_NONE &&
-            left->clause.negative) {
-            /* Without a marked boundary, the negation may cover both operands. */
-            Slice prefix = trim(slice(node->source.text,(size_t)(node->connector.text-node->source.text)));
-            if (!consume_suffix(&prefix,",")) return false;
-        }
+        if (!separated_operands(sentence,node,english)) return false;
         return collect_operands(sentence,node->first,outer,english,connector,leading,parts,count,capacity) &&
                collect_operands(sentence,node->second,outer,english,node->connector,
                                 independent_link(outer),parts,count,capacity);
@@ -3866,6 +3938,140 @@ static bool collect_operands(const Sentence *sentence, size_t index, Join outer,
 static MdChatSpan absolute_span(const char *source, Slice part) {
     size_t start = (size_t)(part.text-source);
     return (MdChatSpan){start,start+part.bytes};
+}
+
+static bool draft_has_local_time(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) return node->clause.time != TIME_NONE;
+    return node->join == JOIN_AND && draft_has_local_time(sentence,node->first) &&
+           draft_has_local_time(sentence,node->second);
+}
+
+static bool draft_separates_addition(const Sentence *sentence, const SentenceNode *node, bool english) {
+    if (node->join != JOIN_AND || node->grouped || !separated_operands(sentence,node,english)) return false;
+    const SentenceNode *left = &sentence->nodes[node->first];
+    if (left->grouped || left->join != JOIN_NONE || !left->clause.time) return true;
+    bool leading = left->clause.fronted_time ||
+                   (!english && particle_at(trim(left->source),0,times[left->clause.time].ja));
+    /* A fronted time may govern the full coordination. An independent
+       realization needs time evidence for the following statements too. */
+    return !leading || draft_has_local_time(sentence,node->second);
+}
+
+static void write_literal_report(MdWriter *writer, Slice raw, bool english, bool polite, bool introduction) {
+    raw = trim(raw);
+    bool terminal = consume_suffix(&raw,english ? "." : "。");
+    bool exclamation = consume_suffix(&raw,english ? "!" : "！");
+    if (!english) {
+        write_slice(writer,raw);
+        if (!consume_suffix(&raw,"こと")) md_write(writer,"こと");
+        md_write(writer,polite ? "をお知らせいたします。" : "をお知らせします。");
+        return;
+    }
+    bool lower = false;
+    if (introduction) {
+        static const char *const common_initials[] = {"the","a","an","no","this","these","that","those",
+                                                     "today","yesterday","tomorrow"};
+        size_t end = 0;
+        while (end < raw.bytes && raw.text[end] != ',' && !blank((unsigned char)raw.text[end])) ++end;
+        Slice word = slice(raw.text,end);
+        for (size_t i = 0; i < sizeof(common_initials)/sizeof(*common_initials); ++i)
+            lower |= folded(word,common_initials[i]);
+    }
+    unsigned ch = (unsigned char)raw.text[0];
+    if ((introduction && lower && ch >= 'A' && ch <= 'Z') ||
+        (!introduction && ch >= 'a' && ch <= 'z')) {
+        char first[2] = {(char)(introduction ? fold(ch) : ch-'a'+'A'),'\0'};
+        md_write(writer,first);
+        ++raw.text;
+        --raw.bytes;
+    }
+    write_slice(writer,raw);
+    md_write(writer,exclamation && !terminal ? "!" : ".");
+}
+
+static bool draft_body_node(const char *source, const Sentence *sentence, size_t index, bool source_english,
+                            const MdLanguageOptions *options, const ReferenceUse *used, bool literal, size_t *extra,
+                            MdLanguageResult *out) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (*extra && draft_separates_addition(sentence,node,source_english)) {
+        --*extra;
+        return draft_body_node(source,sentence,node->first,source_english,options,used,literal,extra,out) &&
+               draft_body_node(source,sentence,node->second,source_english,options,used,literal,extra,out);
+    }
+    if (out->count == MD_LANGUAGE_PIECE_LIMIT) return false;
+    bool introduction = !out->count && options->english && options->polite;
+    MdLanguagePiece *piece = &out->pieces[out->count++];
+    piece->source = absolute_span(source,node->raw);
+    piece->antecedent = used->previous;
+    piece->antecedent_clause = used->clause;
+    piece->tense_basis = used->tense_basis;
+    if (index == 0 && used->transition.bytes) {
+        piece->leading_link = MD_LANGUAGE_LINK_THEN;
+        piece->link_source = absolute_span(source,used->transition);
+    }
+    piece->has_proper_name = !literal && sentence_has_proper_name(sentence);
+    MdWriter writer = {piece->text,0,sizeof(piece->text),true};
+    if (introduction) md_write(&writer,"Please note that ");
+    if (literal) write_literal_report(&writer,node->raw,source_english,options->polite,introduction);
+    else write_sentence(&writer,sentence,index,options,JOIN_NONE,!introduction,true);
+    piece->resolved = writer.ok;
+    piece->analysis_complete = writer.ok && !literal;
+    return writer.ok;
+}
+
+MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,
+                                       const MdLanguageOptions *options, MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (!source || !bytes || bytes > MD_TEXT_LIMIT || !options || options->observations || options->draft_literal ||
+        (options->semantic_roles && !options->discourse) ||
+        !safe_source(source,bytes)) return MD_LANGUAGE_INVALID;
+    if (sentences > MD_LANGUAGE_PIECE_LIMIT) return MD_LANGUAGE_LIMIT;
+    MdChatResult passages;
+    MdChatStatus selected = md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,
+                                           MD_LANGUAGE_PIECE_LIMIT,&passages);
+    if (selected == MD_CHAT_LIMIT || passages.more) return MD_LANGUAGE_LIMIT;
+    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+    if (selected != MD_CHAT_FOUND) return MD_LANGUAGE_UNSUPPORTED;
+
+    MdLanguageResult result = {0};
+    Discourse discourse = {0};
+    size_t extra = sentences > passages.count ? sentences-passages.count : 0;
+    for (size_t i = 0; i < passages.count; ++i) {
+        MdChatSpan span = passages.spans[i];
+        Slice text = slice(source+span.begin,span.end-span.begin);
+        if ((discourse.count || discourse.saturated) && paragraph_break(source,discourse.source.end,span.begin))
+            reset_discourse(&discourse);
+        Sentence sentence;
+        bool english;
+        ReferenceUse used = {.sentence_text=text.text,.sentence_begin=span.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
+        bool literal = false;
+        if (!parse_document_sentence(text,options,&discourse,&english,&used,&sentence) ||
+            sentence.nodes[0].mood != STATEMENT || !sentence_number_supported(&sentence,options->english)) {
+            MdLanguageOptions shape = *options;
+            shape.draft_literal = shape.opaque_nouns = true;
+            sentence.count = 0;
+            english = options->english;
+            bool proved = english ? parse_sentence(text,true,&shape,JOIN_NONE,NULL,false,0,false,NULL,&sentence) :
+                                      parse_japanese_sentence(text,&shape,&sentence);
+            if (!proved || sentence.nodes[0].mood != STATEMENT) return MD_LANGUAGE_UNSUPPORTED;
+            /* Only the authored text is realized. The shape pass cannot
+               establish an identity, sense, or antecedent. */
+            used = (ReferenceUse){0};
+            reset_discourse(&discourse);
+            literal = true;
+        }
+        if (!draft_body_node(source,&sentence,0,english,options,&used,literal,&extra,&result))
+            return MD_LANGUAGE_LIMIT;
+        if (!literal && options->discourse)
+            remember_sentence(&discourse,&sentence,span,english,reference_identity(&used));
+    }
+    if (sentences && (extra || result.count != sentences)) return MD_LANGUAGE_CONSTRAINT;
+    *out = result;
+    return MD_LANGUAGE_COMPLETE;
 }
 
 bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
@@ -3979,6 +4185,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
     if (!out) return MD_LANGUAGE_INVALID;
     *out = (MdLanguageResult){0};
     if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options || options->observations ||
+        options->draft_literal ||
         !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
         !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
     bool contextual_draft = options->audience || options->purpose || options->deadline;

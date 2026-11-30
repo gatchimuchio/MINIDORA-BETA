@@ -29,7 +29,7 @@ typedef struct {
     const Token *tokens;
     size_t at, end;
     bool enhanced, implicit_result, chat, dialogue, dialogue_r3, dialogue_r4, draft_suffixes, dialogue_r13, dialogue_r14;
-    bool dialogue_r15, dialogue_r16;
+    bool dialogue_r15, dialogue_r16, dialogue_r17;
 } Cursor;
 
 enum { TOKEN_LIMIT = 128 };
@@ -1312,13 +1312,18 @@ static bool set_role(MdSurface *out, ComposeRole role, Cursor value)
     if (span->end) return false;
     for (size_t i = value.at; i < value.end; ++i) {
         TokenKind kind = value.tokens[i].kind;
-        if (kind == SEPARATOR || kind == STOP || kind == QUERY || kind == IF || kind == UNLESS ||
-            (kind == THEN && !(relative && i == value.at)) ||
+        /* In reported text an interior か can belong to an inflection.
+           The report grammar, rather than the request scanner, decides its role. */
+        bool embedded_kana = value.dialogue_r17 && out->draft_reported && role == ROLE_MESSAGE &&
+                             kind == QUERY && i+1 < value.end && token_is(&value,i,"か");
+        if (kind == SEPARATOR || kind == STOP || (kind == QUERY && !embedded_kana) ||
+            kind == IF || kind == UNLESS || (kind == THEN && !(relative && i == value.at)) ||
             kind == ALSO || kind == GUARD_END) return false;
     }
     bool one = value.end-value.at == 1;
     const Token *first = &value.tokens[value.at];
-    if ((role == ROLE_MESSAGE || role == ROLE_ACTION) && (!one || first->kind != QUOTE)) return false;
+    if ((role == ROLE_ACTION || (role == ROLE_MESSAGE && !out->draft_reported)) &&
+        (!one || first->kind != QUOTE)) return false;
     *span = one && first->kind == QUOTE ? first->span :
             (MdSurfaceSpan){first->extent.begin,value.tokens[value.end-1].extent.end};
     if (span->begin == span->end) return false;
@@ -1417,7 +1422,161 @@ static const char *draft_format(Cursor c)
     MdSurfaceSpan span = {c.tokens[c.at].extent.begin,c.tokens[c.end-1].extent.end};
     for (size_t i = 0; i < sizeof(formats)/sizeof(*formats); ++i)
         if (same_word(c.source+span.begin,span.end-span.begin,formats[i].term)) return formats[i].format;
+    if (c.dialogue_r17 && (same_word(c.source+span.begin,span.end-span.begin,"文面") ||
+        same_word(c.source+span.begin,span.end-span.begin,"文案") ||
+        same_word(c.source+span.begin,span.end-span.begin,"文章"))) return "文面";
     return NULL;
+}
+
+static bool take_word(Cursor *c, const char *word);
+static bool take_phrase(Cursor *c, const char *phrase);
+
+static bool draft_sentence_amount(Cursor *cursor, size_t *amount)
+{
+    Cursor c = *cursor;
+    if (c.at == c.end) return false;
+    MdSurfaceSpan first = c.tokens[c.at].span;
+    static const char suffix[] = "-sentence";
+    size_t n = first.end-first.begin;
+    if (n > sizeof suffix-1 && same_word(c.source+first.end-(sizeof suffix-1),
+        sizeof suffix-1,suffix)) {
+        uint64_t count;
+        if (!number_token(c.source+first.begin,n-(sizeof suffix-1),&count) || !count) return false;
+        *amount = (size_t)count;
+        ++c.at;
+    } else {
+        if (!chat_amount(&c,amount) || c.end-c.at < 2 ||
+            c.tokens[c.at].span.begin != first.end || !take_word(&c,"-") ||
+            c.tokens[c.at-1].span.end != c.tokens[c.at].span.begin ||
+            !take_word(&c,"sentence")) return false;
+    }
+    *cursor = c;
+    return true;
+}
+
+static bool draft_head(Cursor *cursor, MdSurface *out)
+{
+    Cursor c = *cursor;
+    (void)take(&c,ARTICLE);
+    (void)take(&c,DEFINITE);
+    bool changed = false;
+    for (;;) {
+        if (take_word(&c,"polite") || take_word(&c,"formal")) {
+            if (!set_modifier(&out->style,"丁寧")) return false;
+        } else {
+            size_t amount;
+            if (!draft_sentence_amount(&c,&amount)) break;
+            if ((out->amount && out->amount != amount) || !set_modifier(&out->amount_kind,"文"))
+                return false;
+            out->amount = amount;
+        }
+        changed = true;
+    }
+    if (changed) *cursor = c;
+    return true;
+}
+
+static bool report_directive(Cursor c)
+{
+    (void)take(&c,PLEASE);
+    if (take(&c,AUXILIARY)) (void)take(&c,YOU);
+    (void)take(&c,PLEASE);
+    TokenKind kind = peek(&c);
+    if (kind == CHAT_ACTION || kind == CALCULATE || kind == NOWANT || kind == WHAT ||
+        kind == WHAT_IS || kind == HOW || kind == WHY) return true;
+    static const char *const directives[] = {
+        "send","publish","submit","post","forward","email","avoid","omit"
+    };
+    for (size_t i = 0; i < sizeof directives / sizeof *directives; ++i)
+        if (token_is(&c,c.at,directives[i])) return true;
+    return false;
+}
+
+static bool draft_body_role(Cursor c, MdSurface *out)
+{
+    if (peek(&c) != QUOTE || c.end-c.at != 1u) {
+        if (c.end-c.at < 2u) return false;
+        for (size_t i = c.at; i < c.end; ++i) {
+            TokenKind kind = c.tokens[i].kind;
+            if (kind == QUOTE) return false;
+            if (i == c.at || c.tokens[i-1].kind == COMMA || c.tokens[i-1].kind == AND) {
+                Cursor term = c;
+                term.at = i;
+                if (report_directive(term)) return false;
+            }
+        }
+        out->draft_reported = true;
+    }
+    return set_role(out,ROLE_MESSAGE,c);
+}
+
+static bool english_draft(Cursor c, MdSurface *out)
+{
+    MdSurface trial = *out;
+    if (!draft_head(&c,&trial)) return false;
+    for (size_t i = c.at+1; i < c.end; ++i) {
+        if (!token_is(&c,i,"saying") && !token_is(&c,i,"stating") && !token_is(&c,i,"reporting"))
+            continue;
+        Cursor head = c, body = c;
+        head.end = i;
+        body.at = i+1;
+        (void)take_word(&body,"that");
+        if (!composition_arguments(&head,&trial) ||
+            !(trial.draft_format = draft_format(head)) || !draft_body_role(body,&trial)) return false;
+        *out = trial;
+        return true;
+    }
+    if (!composition_arguments(&c,&trial) || !(trial.draft_format = draft_format(c))) return false;
+    *out = trial;
+    return true;
+}
+
+static bool japanese_draft(Cursor c, MdSurface *out)
+{
+    if (c.at == c.end) return false;
+    Cursor frame = c, content = c;
+    if (frame.tokens[frame.end-1].kind == OBJECT) --frame.end;
+    else if (token_is(&frame,frame.end-1,"に")) --frame.end;
+    for (size_t i = frame.at+1; i < frame.end; ++i) {
+        if (frame.tokens[i].kind != OBJECT) continue;
+        content.end = i;
+        bool quoted = peek(&content) == QUOTE;
+        if (quoted && content.end-content.at > 1u) {
+            Cursor label = content;
+            ++label.at;
+            if ((!take_phrase(&label,"という内容") && !take_phrase(&label,"との内容")) ||
+                label.at != label.end) continue;
+            content.end = content.at+1;
+        } else if (!quoted && !token_is(&content,content.end-1,"こと")) continue;
+        Cursor recipient = frame;
+        recipient.at = i+1;
+        (void)take(&recipient,COMMA);
+        for (size_t j = recipient.at+1; j < frame.end; ++j) {
+            if (frame.tokens[j].kind != TO && frame.tokens[j].kind != SUFFIX_AUDIENCE) continue;
+            Cursor audience = recipient, tail = frame;
+            audience.end = j;
+            tail.at = j+1;
+            if (frame.tokens[j].kind == SUFFIX_AUDIENCE) (void)take_phrase(&tail,"の");
+            (void)take(&tail,COMMA);
+            MdSurface trial = *out;
+            if (!set_role(&trial,ROLE_AUDIENCE,audience) || !draft_body_role(content,&trial)) continue;
+            if (take_phrase(&tail,"丁寧な") && !set_modifier(&trial.style,"丁寧")) continue;
+            for (size_t k = tail.at; k < tail.end; ++k) {
+                Cursor modifiers = tail, doc = tail;
+                modifiers.end = k;
+                doc.at = k;
+                bool report = take_phrase(&doc,"知らせる") || take_phrase(&doc,"伝える") ||
+                              take_phrase(&doc,"報告する") || take_phrase(&doc,"案内する");
+                if (!report && frame.tokens[j].kind != SUFFIX_AUDIENCE) continue;
+                MdSurface formatted = trial;
+                if (!(formatted.draft_format = draft_format(doc)) || !chat_modifiers(modifiers,&formatted))
+                    continue;
+                *out = formatted;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 static bool extraction_focus(Cursor c, MdSurfaceSpan *span) {
@@ -1550,6 +1709,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
 
 static bool chat_body(Cursor c, MdSurface *out)
 {
+    if (c.dialogue_r17 && !strcmp(out->operation,"起草") && english_draft(c,out)) return true;
     for (size_t i = c.at; i < c.end; ++i) {
         TokenKind kind = c.tokens[i].kind;
         if (kind != MOD_STYLE && kind != MOD_IN && kind != MOD_AS && kind != TO && kind != AGAIN &&
@@ -1582,6 +1742,7 @@ static bool chat_suffix(Cursor c, MdSurface *out)
     const Token *verb = &c.tokens[--c.end];
     if ((unsigned char)c.source[verb->span.begin] < 0x80u) return false;
     out->operation = verb->value;
+    if (c.dialogue_r17 && !strcmp(out->operation,"起草") && japanese_draft(c,out)) return true;
     if (c.at < c.end && c.tokens[c.end-1].kind == TERM_OF) --c.end;
     if (object_and_modifiers(c,out,false)) return true;
     for (size_t i = c.at; i < c.end; ++i)
@@ -2247,7 +2408,7 @@ bool md_surface_parse(const char *text, size_t bytes, MdSurface *out)
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,false,false,false,false,false,false);
     if (!count) return false;
-    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false};
+    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false,false};
     MdSurface trial = {0};
     if (!qualified_clause(input,bytes,&trial)) return false;
     *out = trial;
@@ -2332,6 +2493,7 @@ static bool clause_boundary(const Cursor *c, size_t at, Boundary *out)
     if (kind == COMMA || kind == STOP) {
         if (numeric_punctuation(c,at)) return false;
     }
+    if (c->dialogue_r17 && kind == COMMA && token_is(c,right,"and")) ++right;
     if (kind == QUERY && token_is(c,at,"か")) return false;
     bool punctuated = kind == STOP || kind == QUERY;
     bool ordered = kind == THEN;
@@ -2349,6 +2511,120 @@ static bool clause_boundary(const Cursor *c, size_t at, Boundary *out)
     if (right >= c->end) return false;
     *out = (Boundary){punctuated ? at+1 : at,right,ordered,weak,punctuated || kind == SEPARATOR};
     return true;
+}
+
+static bool draft_quote_boundary(const Cursor *c, size_t at)
+{
+    const Token *token = &c->tokens[at];
+    if (token->kind != QUOTE || token->span.begin == token->span.end ||
+        token->extent.end == c->tokens[at+1].extent.begin) return false;
+    const char ending = c->source[token->span.end-1];
+    if (ending == '.' || ending == '!' || ending == '?') return true;
+    size_t bytes = token->span.end-token->span.begin;
+    const char *tail = c->source+token->span.end;
+    return bytes >= 3u && (!memcmp(tail-3,"。",3u) || !memcmp(tail-3,"！",3u) ||
+                          !memcmp(tail-3,"？",3u));
+}
+
+static bool draft_style_directive(Cursor *cursor, MdSurface *meta)
+{
+    Cursor c = *cursor;
+    const char *style = NULL;
+    if (take_word(&c,"keep") || take_word(&c,"use") || take_word(&c,"make")) {
+        bool reference = take(&c,ANAPHOR);
+        if (!reference) (void)take(&c,ARTICLE);
+        if (take_word(&c,"polite") || take_word(&c,"formal")) style = "丁寧";
+        else if (take_word(&c,"concise") || take_word(&c,"brief")) style = "簡潔";
+        else if (take_word(&c,"plain") || take_word(&c,"simple")) style = "平易";
+        if (!reference && !take_word(&c,"tone") && !take_word(&c,"style")) return false;
+    } else if (peek(&c) == MOD_STYLE && (unsigned char)c.source[c.tokens[c.at].span.begin] >= 0x80u) {
+        style = c.tokens[c.at++].value;
+        (void)take_phrase(&c,"してください");
+    } else if (take_phrase(&c,"丁寧な")) {
+        if ((!take_phrase(&c,"文体") && !take_phrase(&c,"口調")) || !take_phrase(&c,"にして"))
+            return false;
+        style = "丁寧";
+    }
+    if (!style || !set_modifier(&meta->style,style)) return false;
+    *cursor = c;
+    return true;
+}
+
+static bool draft_prohibition_directive(Cursor *cursor, MdSurface *meta)
+{
+    Cursor c = *cursor, literal = c;
+    if (take_word(&c,"avoid") || take_word(&c,"omit") ||
+        ((take(&c,NOWANT) || (take(&c,DO) && take(&c,NOT))) && take_word(&c,"use"))) {
+        (void)take(&c,DEFINITE);
+        bool named = take_word(&c,"word") || take_word(&c,"term") || take_word(&c,"phrase");
+        if (peek(&c) != QUOTE && (!named || peek(&c) != NAME)) return false;
+        literal.at = c.at++;
+        literal.end = c.at;
+        meta->draft_literal_word = peek(&literal) != QUOTE;
+    } else {
+        c = literal;
+        bool quoted = take(&c,QUOTE);
+        if (!quoted) {
+            /* Only text explicitly introduced as a lexical item is a literal prohibition. */
+            while (peek(&c) == NAME) ++c.at;
+            if (c.at == literal.at) return false;
+        }
+        literal.end = c.at;
+        bool named = take_phrase(&c,"という言葉") || take_phrase(&c,"という表現") ||
+                     take_phrase(&c,"という語");
+        if (!quoted && !named) return false;
+        if ((!take(&c,OBJECT) && !take(&c,TOPIC)) ||
+            (!take_phrase(&c,"使わないで") && !take_phrase(&c,"使用しないで"))) return false;
+        meta->draft_literal_word = !quoted;
+    }
+    if (!set_role(meta,ROLE_PROHIBITION,literal)) return false;
+    *cursor = c;
+    return true;
+}
+
+static bool draft_metadata(Cursor c, MdSurface *meta)
+{
+    while (c.at < c.end && c.tokens[c.end-1].kind == STOP) --c.end;
+    if (c.at < c.end && c.tokens[c.end-1].kind == PLEASE) --c.end;
+    (void)take(&c,PLEASE);
+    if (!draft_style_directive(&c,meta) && !draft_prohibition_directive(&c,meta)) return false;
+    while (take(&c,AND) || take(&c,COMMA)) {
+        if (!draft_style_directive(&c,meta) && !draft_prohibition_directive(&c,meta)) return false;
+    }
+    return c.at == c.end;
+}
+
+static void attach_draft_metadata(Cursor *tail, MdSurface *draft, Boundary *continuation)
+{
+    while (tail->at < tail->end && !continuation->ordered) {
+        Cursor segment = *tail;
+        Boundary boundary = {0};
+        size_t next = tail->end;
+        size_t i = tail->at+1;
+        for (; i <= tail->end; ++i) {
+            if (i < tail->end && (i+1 == tail->end || !clause_boundary(tail,i,&boundary))) continue;
+            segment.end = i == tail->end ? i : boundary.left_end;
+            MdSurface meta = {0};
+            if (!draft_metadata(segment,&meta)) continue;
+            if (i < tail->end) {
+                next = boundary.right_begin;
+                *continuation = boundary;
+            }
+            MdSurfaceSpan span = {tail->tokens[tail->at].extent.begin,tail->tokens[segment.end-1].extent.end};
+            if ((meta.style && !set_modifier(&draft->style,meta.style)) ||
+                (meta.prohibition.end && draft->prohibition.end)) draft->unresolved_condition = span;
+            else if (meta.prohibition.end) {
+                draft->prohibition = meta.prohibition;
+                draft->draft_literal_word = meta.draft_literal_word;
+            }
+            if (!draft->draft_meta.end) draft->draft_meta.begin = span.begin;
+            draft->draft_meta.end = span.end;
+            draft->span.end = span.end;
+            break;
+        }
+        if (i > tail->end) break;
+        tail->at = next;
+    }
 }
 
 static MdSurface unresolved(Cursor c, bool ordered)
@@ -2375,11 +2651,18 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
     for (int attempt = 0; attempt < (c.dialogue_r16 ? 2 : 1); ++attempt) {
         for (size_t i = c.at+1; i+1 < c.end; ++i) {
             Boundary boundary;
-            if (!clause_boundary(&c,i,&boundary)) continue;
+            bool quoted_boundary = false;
+            if (!clause_boundary(&c,i,&boundary)) {
+                if (!c.dialogue_r17 || !draft_quote_boundary(&c,i)) continue;
+                quoted_boundary = true;
+                boundary = (Boundary){i+1,i+1,false,true,false};
+            }
             Cursor left = c, right = c;
             left.end = boundary.left_end;
             right.at = boundary.right_begin;
             bool recognized = spanned_clause(left,ordered,&part);
+            if (quoted_boundary && (!recognized || part.kind != MD_SURFACE_CHAT ||
+                strcmp(part.operation,"起草"))) continue;
             if (c.dialogue_r16 && recognized != (attempt == 0)) continue;
             if (!recognized && (boundary.weak || !allow_unknown || peek(&c) == IF ||
                                 peek(&c) == UNLESS)) continue;
@@ -2388,8 +2671,12 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
                ambiguous scope unresolved instead of dropping its constraint. */
             if (recognized && !boundary.closes_scope && (part.negative_request || part.condition.end ||
                 part.unresolved_condition.end || part.temporal.end)) continue;
+            if (c.dialogue_r17 && recognized && part.kind == MD_SURFACE_CHAT &&
+                !strcmp(part.operation,"起草"))
+                attach_draft_metadata(&right,&part,&boundary);
             out->clauses[used] = recognized ? part : unresolved(left,ordered);
             out->count = used+1;
+            if (right.at == right.end) return true;
             if (partition(right,boundary.ordered,known || recognized,!boundary.weak,out,budget))
                 return true;
             out->count = used;
@@ -2402,13 +2689,14 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
 
 static bool parse_document(const char *text, size_t bytes, bool chat, bool dialogue,
                            bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
-                           bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16, MdSurfaceDocument *out)
+                           bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
+                           bool dialogue_r17, MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,true,chat,dialogue,dialogue_r3,dialogue_r4,dialogue_r13);
     if (!count) return false;
     Cursor input = {text,tokens,0,count,true,false,chat,dialogue,dialogue_r3,dialogue_r4,
-                    draft_suffixes,dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16};
+                    draft_suffixes,dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16,dialogue_r17};
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (!partition(input,false,false,true,&result,&budget)) return false;
@@ -2418,52 +2706,57 @@ static bool parse_document(const char *text, size_t bytes, bool chat, bool dialo
 
 bool md_surface_parse_document(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_chat(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r3(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r4(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r11(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r13(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r14(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r15(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r16(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,false,out);
+}
+
+bool md_surface_parse_dialogue_r17(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,out);
 }
 
 typedef struct {
@@ -2627,7 +2920,7 @@ MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, Md
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,true,true,true,true,true,false);
     if (!count) return MD_SURFACE_NO_CONDITION;
-    Cursor c = {text,tokens,0,count,true,false,true,true,true,true,false,false,false,false,false};
+    Cursor c = {text,tokens,0,count,true,false,true,true,true,true,false,false,false,false,false,false};
     if (c.end && c.tokens[c.end-1].kind == STOP) --c.end;
     MdSurfaceSpan quoted = {0};
     if (!condition_intent(&c,&quoted)) return MD_SURFACE_NO_CONDITION;

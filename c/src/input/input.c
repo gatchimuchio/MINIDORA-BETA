@@ -467,7 +467,7 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
         md_write(w,count);
     }
     if (clause->audience.end || clause->deadline.end || clause->purpose.end || clause->prohibition.end ||
-        clause->message.end || clause->action.end || clause->draft_format) {
+        clause->message.end || clause->action.end || clause->draft_format || clause->draft_meta.end) {
         md_write(w,"},\"作文\":{");
         const struct { const char *key; MdSurfaceSpan span; } roles[] = {
             {"読者",clause->audience},{"期限",clause->deadline},{"目的",clause->purpose},
@@ -490,8 +490,22 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
         }
         if (clause->deadline_kind) {
             if (!first_role) md_write(w,",");
+            first_role = false;
             md_write(w,"\"期限区分\":");
             md_quote_n(w,clause->deadline_kind,strlen(clause->deadline_kind));
+        }
+        if (clause->draft_reported || clause->draft_literal_word || clause->draft_meta.end) {
+            if (!first_role) md_write(w,",");
+            if (clause->draft_reported) md_write(w,"\"伝達形式\":\"報告\"");
+            if (clause->draft_literal_word) {
+                if (clause->draft_reported) md_write(w,",");
+                md_write(w,"\"禁止形式\":\"語\"");
+            }
+            if (clause->draft_meta.end) {
+                if (clause->draft_reported || clause->draft_literal_word) md_write(w,",");
+                md_write(w,"\"付帯指示位置\":");
+                span_json(w,clause->draft_meta);
+            }
         }
     }
     md_write(w,"}");
@@ -681,7 +695,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
     bool chat_results = !strcmp(version,MD_INPUT_VERSION_C50_R14) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R15) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R16);
+                        !strcmp(version,MD_INPUT_VERSION_C50_R16) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R17);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,&deps[i])) return MD_REJECTED;
     input->source = source;
@@ -763,7 +778,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R16 ? MD_INPUT_VERSION_C50_R16 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R17 ? MD_INPUT_VERSION_C50_R17 :
+                                           grammar == MD_INPUT_C50_R16 ? MD_INPUT_VERSION_C50_R16 :
                                            grammar == MD_INPUT_C50_R15 ? MD_INPUT_VERSION_C50_R15 :
                                            grammar == MD_INPUT_C50_R14 ? MD_INPUT_VERSION_C50_R14 :
                                            grammar == MD_INPUT_C50_R13 ? MD_INPUT_VERSION_C50_R13 :
@@ -785,7 +801,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar == MD_INPUT_C50_R16 ? md_surface_parse_dialogue_r16(source,n,&document) :
+                (grammar == MD_INPUT_C50_R17 ? md_surface_parse_dialogue_r17(source,n,&document) :
+                 grammar == MD_INPUT_C50_R16 ? md_surface_parse_dialogue_r16(source,n,&document) :
                  grammar == MD_INPUT_C50_R15 ? md_surface_parse_dialogue_r15(source,n,&document) :
                  grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
                  grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
@@ -811,6 +828,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R16,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R17,input);
 }
 
