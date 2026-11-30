@@ -36,6 +36,7 @@ typedef struct {
     bool composite_predicates; /* Analyze lexical complements and inflection separately. */
     bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
     bool observations; /* Parse the state lexicon only for an observation request. */
+    bool nominal_relations; /* Enable a single explicit nominal attachment. */
 } MdLanguageOptions;
 
 typedef enum {

@@ -203,6 +203,13 @@ typedef struct {
     size_t discourse_identity;
     const char *antecedent_identity;
     bool ambiguous_reference;
+} Nominal;
+
+typedef enum { NOMINAL_SIMPLE, NOMINAL_GENITIVE, NOMINAL_OF } NominalRelation;
+typedef struct {
+    Nominal head, related;
+    NominalRelation relation;
+    bool definite_reference;
 } Entity;
 
 typedef struct {
@@ -223,7 +230,7 @@ typedef struct {
     bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool composite_predicates, site_topic;
-    bool observations;
+    bool observations, nominal_relations;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis;
     const Modifier *manner;
@@ -275,8 +282,8 @@ static bool consume_prefix(Slice *s, const char *prefix) {
 static bool time_available(Time time, bool observations) {
     return observations || time < TIME_RECENTLY;
 }
-static bool has_noun(const Entity *e) { return e->noun || e->lexical.entry || e->sense || e->candidates.count || e->opaque; }
-static bool present(const Entity *e) { return has_noun(e) || e->pronoun || e->name.bytes; }
+static bool has_noun(const Nominal *e) { return e->noun || e->lexical.entry || e->sense || e->candidates.count || e->opaque; }
+static bool present(const Entity *e) { return has_noun(&e->head) || e->head.pronoun || e->head.name.bytes; }
 
 /* Novel names are preserved at explicitly quoted name slots or when they
    are identifiable as an address/name. Unknown common words hold the clause. */
@@ -460,12 +467,12 @@ static bool opaque_japanese_noun(Slice value) {
 }
 
 static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
-                       const Clause *grammar, bool plural_hint, Entity *e) {
+                       const Clause *grammar, bool plural_hint, Nominal *e) {
     if (!s.bytes) return false;
     for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
         if (en ? folded(s,object ? pronouns[i].object : pronouns[i].en) : exact(s,pronouns[i].ja)) {
             if (determiner != DET_NONE) return false;
-            *e = (Entity){.pronoun=&pronouns[i],.plural=pronouns[i].plural,.japanese_source=!en,
+            *e = (Nominal){.pronoun=&pronouns[i],.plural=pronouns[i].plural,.japanese_source=!en,
                           .surface=grammar->observations ? s : (Slice){0}};
             return true;
         }
@@ -478,7 +485,7 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
         for (size_t i = 0; i < sizeof(spoken_subjects)/sizeof(*spoken_subjects); ++i) {
             if (!exact(s,spoken_subjects[i].word)) continue;
             const Pronoun *subject = &pronouns[spoken_subjects[i].pronoun];
-            *e = (Entity){.pronoun=subject,.plural=subject->plural,.japanese_source=true,.surface=s};
+            *e = (Nominal){.pronoun=subject,.plural=subject->plural,.japanese_source=true,.surface=s};
             return true;
         }
     }
@@ -487,7 +494,7 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
         if (plural || (en ? folded(s,nouns[i].en) : exact(s,nouns[i].ja))) {
             if (plural && (determiner == DET_INDEFINITE || determiner == DET_ONE)) return false;
             if (!en && determiner == DET_NONE && nouns[i].plural) determiner = DET_DEFINITE;
-            *e = (Entity){.noun=&nouns[i],.determiner=determiner,.plural=plural,
+            *e = (Nominal){.noun=&nouns[i],.determiner=determiner,.plural=plural,
                           .surface=grammar->semantic_roles ? s : (Slice){0}};
             return true;
         }
@@ -501,12 +508,12 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
         MdSenseSet readings = noun_readings(s,en,grammar->noun_morphology,number,&plural);
         if (readings.count) {
             if (plural && (determiner == DET_INDEFINITE || determiner == DET_ONE)) return false;
-            *e = (Entity){.candidates=readings,.determiner=determiner,.plural=plural,.surface=s,
+            *e = (Nominal){.candidates=readings,.determiner=determiner,.plural=plural,.surface=s,
                           .japanese_source=!en,.noun_morphology=grammar->noun_morphology};
             return true;
         }
         if (grammar->opaque_nouns && determiner != DET_NONE && opaque_word(s,en,false)) {
-            *e = (Entity){.opaque=true,.surface=s,.determiner=determiner,.plural=plural_hint};
+            *e = (Nominal){.opaque=true,.surface=s,.determiner=determiner,.plural=plural_hint};
             return true;
         }
         if (readings.incomplete) return false;
@@ -520,13 +527,13 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
         if (status == MD_LEXICON_MATCH && object &&
             (determiner == DET_ONE || (en && (determiner == DET_DEFINITE ||
                                              determiner == DET_NONE)))) {
-            *e = (Entity){.lexical=match,.determiner=determiner};
+            *e = (Nominal){.lexical=match,.determiner=determiner};
             return true;
         }
         if (status != MD_LEXICON_UNKNOWN) return false;
     }
     if (determiner != DET_NONE || !name_span(s)) return false;
-    *e = (Entity){.name=s};
+    *e = (Nominal){.name=s};
     return true;
 }
 
@@ -575,7 +582,7 @@ static const Pronoun *consume_possessor(Slice *s, bool english) {
     return NULL;
 }
 
-static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause *grammar, Entity *e) {
+static bool japanese_nominal(Slice s, bool object, bool case_marked, const Clause *grammar, Nominal *e) {
     s = trim(s);
     const Pronoun *possessor = grammar->contextual ? consume_possessor(&s,false) : NULL;
     Determiner d = possessor ? DET_NONE : consume_prefix(&s,"その") ? DET_DEFINITE : consume_prefix(&s,"ある") ? DET_INDEFINITE :
@@ -592,7 +599,7 @@ static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause
         if (!case_marked || !grammar->mixed_script_nominals || !grammar->opaque_nouns ||
             !opaque_japanese_noun(s)) return false;
         /* The adjacent particle proves this syntactic slot; the token has no adopted meaning. */
-        *e = (Entity){.opaque=true,.surface=s,.determiner=d};
+        *e = (Nominal){.opaque=true,.surface=s,.determiner=d};
     }
     if ((plural && !e->candidates.count && (!e->noun || !e->noun->plural) &&
          !(grammar->mixed_script_nominals && e->opaque)) ||
@@ -610,8 +617,43 @@ static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause
     return true;
 }
 
-static bool entity_prefix(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
-                          Entity *out) {
+static bool attachable_nominal(const Nominal *nominal) {
+    return has_noun(nominal) || nominal->name.bytes;
+}
+
+static bool japanese_attachment(const Nominal *nominal) {
+    if (!nominal->name.bytes) return has_noun(nominal);
+    Slice name = nominal->name;
+    if (consume_prefix(&name,"「") || consume_prefix(&name,"\"")) return true;
+    if (!consume_suffix(&name,"さん")) (void)consume_suffix(&name,"氏");
+    /* A bare name inside an attachment must not consume case-marked terms. */
+    return opaque_japanese_noun(name);
+}
+
+static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause *grammar, Entity *out) {
+    *out = (Entity){0};
+    if (japanese_nominal(s,object,case_marked,grammar,&out->head)) return true;
+    if (!grammar->nominal_relations) return false;
+    const size_t marker = strlen("の");
+    Entity candidate = {0};
+    for (size_t i = 1; i+marker < s.bytes; ++i) {
+        Slice after = slice(s.text+i,s.bytes-i);
+        if (!consume_prefix(&after,"の")) continue;
+        Entity trial = {.relation=NOMINAL_GENITIVE};
+        if (!japanese_nominal(slice(s.text,i),true,case_marked,grammar,&trial.related) ||
+            !japanese_attachment(&trial.related) ||
+            !japanese_nominal(after,object,case_marked,grammar,&trial.head) ||
+            !has_noun(&trial.head) || trial.head.possessor) continue;
+        if (candidate.relation != NOMINAL_SIMPLE) return false;
+        candidate = trial;
+    }
+    if (candidate.relation == NOMINAL_SIMPLE) return false;
+    *out = candidate;
+    return true;
+}
+
+static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
+                            Nominal *out) {
     if (*cursor >= count) return false;
     Slice s = terms[*cursor];
     const Pronoun *possessor = grammar->contextual ? consume_possessor(&s,true) : NULL;
@@ -665,8 +707,53 @@ static bool entity_prefix(Slice *terms, size_t count, size_t *cursor, bool objec
     return true;
 }
 
+static bool english_genitive_marker(Slice *term, bool *bare) {
+    if (consume_suffix(term,"'s") || consume_suffix(term,"’s")) {
+        *bare = false;
+        return term->bytes != 0;
+    }
+    if (consume_suffix(term,"'") || consume_suffix(term,"’")) {
+        *bare = true;
+        return term->bytes && fold((unsigned char)term->text[term->bytes-1]) == 's';
+    }
+    return false;
+}
+
+static bool entity_prefix(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
+                          Entity *out) {
+    *out = (Entity){0};
+    if (!grammar->nominal_relations) return english_nominal(terms,count,cursor,object,grammar,&out->head);
+    const size_t begin = *cursor;
+    for (size_t i = begin; i+1 < count && i-begin < 8; ++i) {
+        Slice saved = terms[i], base = saved;
+        bool bare;
+        if (!english_genitive_marker(&base,&bare)) continue;
+        Entity trial = {.relation=NOMINAL_GENITIVE};
+        size_t next = begin;
+        terms[i] = base;
+        bool found = english_nominal(terms,i+1,&next,true,grammar,&trial.related);
+        terms[i] = saved;
+        if (!found || next != i+1 || !attachable_nominal(&trial.related) ||
+            (bare && !trial.related.plural && !trial.related.name.bytes)) continue;
+        if (!english_nominal(terms,count,&next,object,grammar,&trial.head) ||
+            !has_noun(&trial.head) || trial.head.possessor || trial.head.determiner != DET_NONE) continue;
+        *out = trial;
+        *cursor = next;
+        return true;
+    }
+    if (!english_nominal(terms,count,cursor,object,grammar,&out->head)) return false;
+    if (*cursor == count || !has_noun(&out->head) || out->head.possessor ||
+        !folded(terms[*cursor],"of")) return true;
+    size_t next = *cursor+1;
+    if (!english_nominal(terms,count,&next,true,grammar,&out->related) ||
+        !attachable_nominal(&out->related)) return false;
+    out->relation = NOMINAL_OF;
+    *cursor = next;
+    return true;
+}
+
 static bool third_singular(const Entity *e) {
-    return !e->plural && e->pronoun != &pronouns[P_I];
+    return !e->head.plural && e->head.pronoun != &pronouns[P_I];
 }
 
 static void english_finite(char out[32], const Verb *verb, Tense tense, bool third) {
@@ -740,8 +827,8 @@ static void japanese_finite(char out[96], const Verb *verb, Tense tense, bool ne
 
 
 static const char *copula(const Entity *e, Tense tense) {
-    if (tense == PAST) return e->plural ? "were" : "was";
-    return e->pronoun == &pronouns[P_I] ? "am" : e->plural ? "are" : "is";
+    if (tense == PAST) return e->head.plural ? "were" : "was";
+    return e->head.pronoun == &pronouns[P_I] ? "am" : e->head.plural ? "are" : "is";
 }
 
 static const char *japanese_predicate(const Predicate *p, Tense tense, bool neg, bool polite,
@@ -881,7 +968,7 @@ static unsigned linked_role(const Verb *verb) {
     return verb->roles & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE);
 }
 
-static unsigned entity_types(const Entity *entity) {
+static unsigned entity_types(const Nominal *entity) {
     if (entity->sense) return entity->sense_types;
     if (entity->noun) return entity->noun->types;
     if (entity->candidates.count) {
@@ -896,8 +983,8 @@ static unsigned entity_types(const Entity *entity) {
     return MD_SEM_OTHER;
 }
 
-static bool fits_role(const Entity *e, unsigned allowed) {
-    if (!allowed || !present(e)) return true;
+static bool fits_role(const Nominal *e, unsigned allowed) {
+    if (!allowed || (!attachable_nominal(e) && !e->pronoun)) return true;
     unsigned types = entity_types(e);
     return (types & (allowed|MD_SEM_OTHER)) != 0;
 }
@@ -946,9 +1033,9 @@ static RoleMatch reading_match(const MdSense *reading, RoleConstraint allowed) {
     return subtype_match(allowed,supported,excluded);
 }
 
-static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
+static RoleMatch nominal_argument_match(const Nominal *entity, RoleConstraint allowed) {
     if (!fits_role(entity,allowed.types)) return ROLE_EXCLUDED;
-    if (!allowed.subtypes || !present(entity)) return ROLE_MATCH;
+    if (!allowed.subtypes || (!attachable_nominal(entity) && !entity->pronoun)) return ROLE_MATCH;
     /* The Japanese plural personal form carries information that English
        'they' does not supply before an antecedent is established. */
     if (entity->japanese_source && entity->pronoun == &pronouns[P_THEY])
@@ -974,6 +1061,10 @@ static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
         first = result;
     }
     return first;
+}
+
+static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
+    return nominal_argument_match(&entity->head,allowed);
 }
 
 static bool clause_roles_match(const Clause *clause) {
@@ -1027,7 +1118,7 @@ static const char *english_site_link(Slice word) {
 
 static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, Clause *c) {
     if (present(&c->site) || !entity_prefix(tokens,n,&at,true,c,&c->site) || at != n ||
-        !fits_role(&c->site,PLACE_TYPES)) return false;
+        !fits_role(&c->site.head,PLACE_TYPES)) return false;
     c->site_link = link;
     return true;
 }
@@ -1129,7 +1220,7 @@ static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
     Clause attached = *c;
     bool adjacent = before <= n-at && predicate_words_match(tokens+at,parts->before) &&
                     english_argument_groups(tokens,n,at+before,NULL,&attached) &&
-                    (!parts->separable || !attached.object.pronoun);
+                    (!parts->separable || !attached.object.head.pronoun);
     if (!parts->separable) {
         if (adjacent) *c = attached;
         return adjacent;
@@ -1308,7 +1399,7 @@ static const char *shortened_copula(Slice token, const Clause *c, Entity *subjec
     for (size_t i = 0; i < sizeof(forms)/sizeof(*forms); ++i) {
         Slice base = token;
         if (!(consume_suffix(&base,forms[i].plain) || consume_suffix(&base,forms[i].curved))) continue;
-        if (noun_value(base,true,false,DET_NONE,c,false,subject) && subject->pronoun &&
+        if (noun_value(base,true,false,DET_NONE,c,false,&subject->head) && subject->head.pronoun &&
             !strcmp(copula(subject,PRESENT),forms[i].carrier)) return forms[i].carrier;
     }
     return NULL;
@@ -1318,8 +1409,8 @@ static bool english_state(Slice *tokens, size_t n, Clause *c) {
     const char *contracted = shortened_copula(tokens[0],c,&c->subject);
     size_t at = contracted ? 1u : 0u;
     if (!contracted && (!entity_prefix(tokens,n,&at,false,c,&c->subject) || at == n)) return false;
-    if (c->subject.pronoun != &pronouns[P_I] && c->subject.pronoun != &pronouns[P_WE]) return false;
-    const char *start = contracted ? c->subject.surface.text+c->subject.surface.bytes : tokens[at].text;
+    if (c->subject.head.pronoun != &pronouns[P_I] && c->subject.head.pronoun != &pronouns[P_WE]) return false;
+    const char *start = contracted ? c->subject.head.surface.text+c->subject.head.surface.bytes : tokens[at].text;
     bool third = false, simple = false;
     const char *be = contracted;
     if (contracted || clause_auxiliary(tokens[at],c,&third,&simple,&be)) {
@@ -1426,7 +1517,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
         trial.verb = &inventory[i];
         if (!verb_available(&trial,trial.verb,true)) continue;
         if (ambient_clause(&trial) &&
-            (trial.ability || trial.subject.pronoun != &pronouns[P_IT])) continue;
+            (trial.ability || trial.subject.head.pronoun != &pronouns[P_IT])) continue;
         if (trial.progressive) {
             if (!(trial.verb->flags & VB_ACTIVITY)) continue;
             char form_ing[32];
@@ -1530,6 +1621,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     }
     if (!n) return false;
     Clause frame = {.time=time,.time_surface=time_surface,.observations=o->observations,
+                    .nominal_relations=o->nominal_relations,
                     .extended=o->extended,.contextual=o->contextual,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
@@ -1756,6 +1848,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.explicit_hypothesis = hypothetical;
                 c.time = time;
                 c.observations = o->observations;
+                c.nominal_relations = o->nominal_relations;
                 c.extended = o->extended;
                 c.contextual = o->contextual;
                 c.lexical_entities = o->discourse;
@@ -2072,9 +2165,9 @@ static Slice before_join(Slice s, size_t at) {
 }
 
 static bool participant_in_context(const Entity *entity) {
-    return entity->name.bytes || entity->pronoun || entity->possessor || entity->lexical.entry ||
-           (entity->sense && (entity->sense_types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ORGANIZATION))) ||
-           (entity->noun && entity->noun->participant);
+    return entity->head.name.bytes || entity->head.pronoun || entity->head.possessor || entity->head.lexical.entry ||
+           (entity->head.sense && (entity->head.sense_types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ORGANIZATION))) ||
+           (entity->head.noun && entity->head.noun->participant);
 }
 
 static const Clause *shared_predicate_subject(const SentenceNode *left, Join join, bool english) {
@@ -2084,7 +2177,7 @@ static const Clause *shared_predicate_subject(const SentenceNode *left, Join joi
     if (english) return clause;
     /* Additive and sequential coordination can inherit a sole local topic.
        Other participant roles keep an omitted subject unresolved. */
-    if ((join != JOIN_AND && join != JOIN_THEN) || clause->subject.possessor ||
+    if ((join != JOIN_AND && join != JOIN_THEN) || clause->subject.head.possessor ||
         participant_in_context(&clause->object) || participant_in_context(&clause->location))
         return NULL;
     return clause;
@@ -2213,6 +2306,7 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                     .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .composite_predicates=options->composite_predicates,
+                    .nominal_relations=options->nominal_relations,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
                     .reader_commas=options->reader_commas};
 }
@@ -2263,7 +2357,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     if (at < n) {
         if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) return false;
         if (!marked && !clause.negative &&
-            clause.object.determiner == DET_NONE && !clause.object.possessor) return false;
+            clause.object.head.determiner == DET_NONE && !clause.object.head.possessor) return false;
     } else if (!marked && !clause.negative) return false;
     *out = clause;
     return true;
@@ -2470,9 +2564,13 @@ static bool parse_japanese_sentence(Slice source, const MdLanguageOptions *optio
     return explore_boundaries(source,options,&boundaries,&trial,sentence) && sentence->count != 0;
 }
 
-static bool entity_has_proper_name(const Entity *e) {
+static bool nominal_has_proper_name(const Nominal *e) {
     /* Only the lexical names of languages start in upper case. */
     return e->name.bytes || (e->noun && e->noun->en[0] != (char)fold((unsigned char)e->noun->en[0]));
+}
+
+static bool entity_has_proper_name(const Entity *e) {
+    return nominal_has_proper_name(&e->head) || nominal_has_proper_name(&e->related);
 }
 
 static bool sentence_has_proper_name(const Sentence *sentence) {
@@ -2492,11 +2590,14 @@ static bool sentence_number_supported(const Sentence *sentence, bool english) {
         const Clause *c = &node->clause;
         const Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
         for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
-            const Entity *e = roles[j];
-            if (!e->noun_morphology || !e->sense || !e->plural || !e->japanese_source) continue;
-            const char *form = NULL;
-            const char *base = e->sense->english;
-            if (md_senses_english_plurals(base,strlen(base),&form) > 1) return false;
+            const Nominal *terms[] = {&roles[j]->head,&roles[j]->related};
+            for (size_t k = 0; k < sizeof(terms)/sizeof(*terms); ++k) {
+                const Nominal *e = terms[k];
+                if (!e->noun_morphology || !e->sense || !e->plural || !e->japanese_source) continue;
+                const char *form = NULL;
+                const char *base = e->sense->english;
+                if (md_senses_english_plurals(base,strlen(base),&form) > 1) return false;
+            }
         }
     }
     return true;
@@ -2521,7 +2622,8 @@ static void english_word(MdWriter *w, const char *word, bool capital) {
     md_write(w,word);
 }
 
-static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, bool first) {
+static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, bool first,
+                          bool genitive_head) {
     const Pronoun *pronoun = e->anaphoric_surface ? e->anaphoric_surface : e->pronoun;
     if (pronoun) {
         if (en) english_word(w,object ? pronoun->object : pronoun->en,first);
@@ -2571,6 +2673,7 @@ static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, boo
                 article = "the";
             break;
         }
+        if (genitive_head) article = NULL;
         if (article) {
             english_word(w,article,first);
             md_write(w," ");
@@ -2600,6 +2703,28 @@ static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, boo
     }
 }
 
+static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, bool first) {
+    if (e->relation == NOMINAL_SIMPLE || e->head.anaphoric_surface) {
+        write_nominal(w,&e->head,en,object,first,false);
+    } else if (!en) {
+        write_nominal(w,&e->related,false,false,false,false);
+        md_write(w,"の");
+        Nominal head = e->head;
+        if (e->relation == NOMINAL_OF && head.determiner == DET_DEFINITE) head.determiner = DET_NONE;
+        write_nominal(w,&head,false,object,false,false);
+    } else if (e->relation == NOMINAL_OF || e->definite_reference ||
+               (e->head.determiner != DET_NONE && e->head.determiner != DET_DEFINITE)) {
+        write_nominal(w,&e->head,true,object,first,false);
+        md_write(w," of ");
+        write_nominal(w,&e->related,true,true,false,false);
+    } else {
+        write_nominal(w,&e->related,true,false,first,false);
+        bool suffix_s = w->ok && w->len && fold((unsigned char)w->buf[w->len-1]) == 's';
+        md_write(w,e->related.plural && suffix_s ? "' " : "'s ");
+        write_nominal(w,&e->head,true,object,false,true);
+    }
+}
+
 static void word_space(MdWriter *w, const char *word) {
     md_write(w," ");
     md_write(w,word);
@@ -2617,7 +2742,7 @@ static bool topic_strands_link(const Clause *c) {
 
 static void english_arguments(MdWriter *w, const Clause *c) {
     const PredicateParts *parts = verb_parts(c->verb);
-    bool separate = parts->separable && c->object.pronoun != NULL;
+    bool separate = parts->separable && c->object.head.pronoun != NULL;
     if (!separate)
         for (size_t i = 0; parts->before[i]; ++i) word_space(w,parts->before[i]);
     if (present(&c->object)) {
@@ -2807,7 +2932,7 @@ typedef enum { IDENTITY_LEGACY, IDENTITY_OCCURRENCE, IDENTITY_DESCRIPTION } Refe
 typedef struct {
     Entity entity;
     MdChatSpan source;
-    bool subject;
+    bool subject, anchor_only;
 } Referent;
 typedef struct {
     Referent items[REFERENT_LIMIT];
@@ -2819,18 +2944,18 @@ typedef struct {
 } Discourse;
 
 static unsigned referent_kind(const Entity *entity) {
-    const Pronoun *p = entity->anaphoric_surface ? entity->anaphoric_surface : entity->pronoun;
+    const Pronoun *p = entity->head.anaphoric_surface ? entity->head.anaphoric_surface : entity->head.pronoun;
     if (p && p != &pronouns[P_IT] && p != &pronouns[P_THEY]) return REFERENT_PERSON;
-    if (entity->noun) return entity->noun->person ? REFERENT_PERSON : REFERENT_THING;
-    if (entity->sense && !(entity->sense_types & MD_SEM_OTHER))
-        return (entity->sense_types & MD_SEM_PERSON ? REFERENT_PERSON : 0u) |
-               (entity->sense_types & ~MD_SEM_PERSON ? REFERENT_THING : 0u);
-    Slice name = entity->name;
+    if (entity->head.noun) return entity->head.noun->person ? REFERENT_PERSON : REFERENT_THING;
+    if (entity->head.sense && !(entity->head.sense_types & MD_SEM_OTHER))
+        return (entity->head.sense_types & MD_SEM_PERSON ? REFERENT_PERSON : 0u) |
+               (entity->head.sense_types & ~MD_SEM_PERSON ? REFERENT_THING : 0u);
+    Slice name = entity->head.name;
     if (consume_suffix(&name,"さん") || consume_suffix(&name,"氏")) return REFERENT_PERSON;
     return REFERENT_PERSON | REFERENT_THING;
 }
 
-static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity identity) {
+static bool same_nominal(const Nominal *a, const Nominal *b, ReferentIdentity identity) {
     if (identity == IDENTITY_DESCRIPTION) {
         const char *a_origin = a->antecedent_identity ? a->antecedent_identity : a->surface.text;
         const char *b_origin = b->antecedent_identity ? b->antecedent_identity : b->surface.text;
@@ -2854,15 +2979,31 @@ static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity ide
     return a->pronoun && a->pronoun == b->pronoun;
 }
 
-static void remember_referent(Discourse *discourse, const Entity *entity, bool subject) {
-    if (!present(entity) || entity->ambiguous_reference || discourse->saturated) return;
+static bool same_attachment(const Entity *a, const Entity *b) {
+    if (a->relation == NOMINAL_SIMPLE || b->relation == NOMINAL_SIMPLE) return a->relation == b->relation;
+    if (a->related.plural != b->related.plural || a->related.possessor != b->related.possessor) return false;
+    if (a->related.surface.bytes && a->related.surface.text == b->related.surface.text &&
+        a->related.surface.bytes == b->related.surface.bytes) return true;
+    return !a->related.ambiguous_reference && !b->related.ambiguous_reference &&
+           same_nominal(&a->related,&b->related,IDENTITY_DESCRIPTION);
+}
+
+static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity identity) {
+    return same_nominal(&a->head,&b->head,identity) &&
+           (same_attachment(a,b) || (identity == IDENTITY_DESCRIPTION &&
+            (a->relation == NOMINAL_SIMPLE || b->relation == NOMINAL_SIMPLE)));
+}
+
+static void remember_referent(Discourse *discourse, const Entity *entity, bool subject, bool anchor_only) {
+    if (!present(entity) || entity->head.ambiguous_reference || discourse->saturated) return;
     for (size_t i = 0; i < discourse->count; ++i) {
         Referent *known = &discourse->items[i];
         if (!same_referent(&known->entity,entity,discourse->identity)) continue;
         known->subject = known->subject || subject;
+        known->anchor_only = known->anchor_only && anchor_only;
         if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
-        const Pronoun *surface = entity->anaphoric_surface;
-        if (surface) known->entity.anaphoric_surface = surface;
+        const Pronoun *surface = entity->head.anaphoric_surface;
+        if (surface) known->entity.head.anaphoric_surface = surface;
         return;
     }
     if (discourse->count == REFERENT_LIMIT) {
@@ -2871,8 +3012,8 @@ static void remember_referent(Discourse *discourse, const Entity *entity, bool s
         return;
     }
     Referent *added = &discourse->items[discourse->count++];
-    *added = (Referent){.entity=*entity,.source=discourse->source,.subject=subject};
-    added->entity.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
+    *added = (Referent){.entity=*entity,.source=discourse->source,.subject=subject,.anchor_only=anchor_only};
+    added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
 }
 
 static void reset_discourse(Discourse *discourse) {
@@ -2884,11 +3025,15 @@ static void reset_discourse(Discourse *discourse) {
 static void remember_clause(Discourse *discourse, const Clause *clause) {
     const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
     for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i) {
-        remember_referent(discourse,roles[i],i == 0);
-        const Pronoun *possessor = roles[i]->possessor;
+        remember_referent(discourse,roles[i],i == 0,false);
+        const Pronoun *possessor = roles[i]->head.possessor;
         if (possessor) {
-            Entity owner = {.pronoun=possessor,.plural=possessor->plural};
-            remember_referent(discourse,&owner,false);
+            Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
+            remember_referent(discourse,&owner,false,false);
+        }
+        if (roles[i]->relation != NOMINAL_SIMPLE) {
+            Entity anchor = {.head=roles[i]->related};
+            remember_referent(discourse,&anchor,false,true);
         }
     }
 }
@@ -2988,12 +3133,12 @@ static bool referent_compatible(const Entity *candidate, const Entity *reference
     if (!present(candidate) ||
         (exclude && (exclude == candidate || same_referent(exclude,candidate,identity))))
         return false;
-    const Pronoun *pronoun = reference->pronoun;
+    const Pronoun *pronoun = reference->head.pronoun;
     unsigned kinds = pronoun == &pronouns[P_IT] ? REFERENT_THING :
                      pronoun == &pronouns[P_THEY] ? REFERENT_PERSON | REFERENT_THING : REFERENT_PERSON;
-    const Pronoun *surface = candidate->anaphoric_surface ?
-                             candidate->anaphoric_surface : candidate->pronoun;
-    return (!surface || third_person_reference(surface)) && candidate->plural == reference->plural &&
+    const Pronoun *surface = candidate->head.anaphoric_surface ?
+                             candidate->head.anaphoric_surface : candidate->head.pronoun;
+    return (!surface || third_person_reference(surface)) && candidate->head.plural == reference->head.plural &&
            (referent_kind(candidate) & kinds) != 0u &&
            !(surface == &pronouns[P_HE] && pronoun == &pronouns[P_SHE]) &&
            !(surface == &pronouns[P_SHE] && pronoun == &pronouns[P_HE]);
@@ -3010,7 +3155,7 @@ static const Referent *compatible_referent(const Discourse *discourse, const Ent
         matched = candidate;
     }
     if (matched && (argument_match(&matched->entity,allowed) != ROLE_MATCH ||
-        (reference->pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
+        (reference->head.pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
     return matched;
 }
 
@@ -3046,10 +3191,14 @@ static bool competing_clause(const Sentence *sentence, size_t current, const Ent
         const Clause *c = &sentence->nodes[i].clause;
         const Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
         for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
-            const Entity *entity = roles[j];
-            if (entity->pronoun || same_referent(matched,entity,identity)) continue;
-            if (referent_compatible(entity,reference,exclude,identity) &&
-                argument_match(entity,allowed) != ROLE_EXCLUDED) return true;
+            Entity anchor = {.head=roles[j]->related};
+            const Entity *mentions[] = {roles[j],&anchor};
+            for (size_t k = 0; k < sizeof(mentions)/sizeof(*mentions); ++k) {
+                const Entity *entity = mentions[k];
+                if (entity->head.pronoun || same_referent(matched,entity,identity)) continue;
+                if (referent_compatible(entity,reference,exclude,identity) &&
+                    argument_match(entity,allowed) != ROLE_EXCLUDED) return true;
+            }
         }
     }
     return false;
@@ -3090,12 +3239,12 @@ static unsigned entry_concept_types(uint32_t concept, RoleConstraint allowed) {
     return supported & MD_FINE_MOUNTABLE ? MD_SEM_ARTIFACT|MD_SEM_ANIMAL : 0u;
 }
 
-static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment,
+static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment,
                          bool preserve_role_types) {
     if (e->opaque) return false;
     const MdSenseSet *readings = &e->candidates;
     if (e->sense || !readings->count) {
-        RoleMatch match = argument_match(e,allowed);
+        RoleMatch match = nominal_argument_match(e,allowed);
         /* Preserve an explicit name verbatim when the frame admits both
            ordinary participants and a qualified artifact class. The name
            remains unproved for subsequent inference or reference binding. */
@@ -3160,20 +3309,21 @@ static bool select_sense(Entity *e, RoleConstraint allowed, bool english, bool r
 
 static const Referent *stated_referent(const Entity *e, const Discourse *discourse,
                                        bool english, RoleConstraint allowed) {
-    if (!discourse || !e->candidates.count || e->possessor ||
-        (e->determiner != DET_DEFINITE && e->determiner != DET_THIS && e->determiner != DET_THAT))
+    if (!discourse || !e->head.candidates.count || e->head.possessor ||
+        (e->head.determiner != DET_DEFINITE && e->head.determiner != DET_THIS && e->head.determiner != DET_THAT))
         return NULL;
     const Referent *match = NULL;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *prior = &discourse->items[i];
-        const MdSense *sense = prior->entity.sense;
-        if (!sense || !prior->entity.sense_established ||
-            prior->entity.plural != e->plural || argument_match(&prior->entity,allowed) != ROLE_MATCH) continue;
-        Slice raw = prior->entity.surface;
-        if (e->surface.bytes != raw.bytes) continue;
+        const MdSense *sense = prior->entity.head.sense;
+        if (!sense || !prior->entity.head.sense_established ||
+            prior->entity.head.plural != e->head.plural || !same_attachment(e,&prior->entity) ||
+            argument_match(&prior->entity,allowed) != ROLE_MATCH) continue;
+        Slice raw = prior->entity.head.surface;
+        if (e->head.surface.bytes != raw.bytes) continue;
         size_t pos = 0;
         for (; pos < raw.bytes; ++pos) {
-            unsigned a = (unsigned char)raw.text[pos], b = (unsigned char)e->surface.text[pos];
+            unsigned a = (unsigned char)raw.text[pos], b = (unsigned char)e->head.surface.text[pos];
             if (english ? fold(a) != fold(b) : a != b) break;
         }
         if (pos != raw.bytes) continue;
@@ -3187,18 +3337,19 @@ static const Referent *stated_referent(const Entity *e, const Discourse *discour
    assign an attribute to an earlier mention without evidence. */
 static bool matching_description(const Entity *stated, const Entity *prior, bool english,
                                  RoleConstraint allowed, bool alignment, const MdSense **reading) {
-    if (stated->plural != prior->plural || stated->possessor != prior->possessor) return false;
-    for (size_t i = 0; i < stated->adjective_count; ++i) {
+    if (stated->head.plural != prior->head.plural || stated->head.possessor != prior->head.possessor ||
+        (stated->relation != NOMINAL_SIMPLE && !same_attachment(stated,prior))) return false;
+    for (size_t i = 0; i < stated->head.adjective_count; ++i) {
         size_t j = 0;
-        while (j < prior->adjective_count && stated->adjectives[i] != prior->adjectives[j]) ++j;
-        if (j == prior->adjective_count) return false;
+        while (j < prior->head.adjective_count && stated->head.adjectives[i] != prior->head.adjectives[j]) ++j;
+        if (j == prior->head.adjective_count) return false;
     }
-    if (stated->noun) return stated->noun == prior->noun;
-    if (!prior->sense_established) return false;
-    uint32_t synset = prior->sense->synset;
-    if (stated->sense_established) return stated->sense->synset == synset;
-    if (stated->determiner != DET_THIS && stated->determiner != DET_THAT) {
-        Slice a = stated->surface, b = prior->surface;
+    if (stated->head.noun) return stated->head.noun == prior->head.noun;
+    if (!prior->head.sense_established) return false;
+    uint32_t synset = prior->head.sense->synset;
+    if (stated->head.sense_established) return stated->head.sense->synset == synset;
+    if (stated->head.determiner != DET_THIS && stated->head.determiner != DET_THAT) {
+        Slice a = stated->head.surface, b = prior->head.surface;
         if (!a.bytes || a.bytes != b.bytes) return false;
         for (size_t i = 0; i < a.bytes; ++i) {
             unsigned left = (unsigned char)a.text[i], right = (unsigned char)b.text[i];
@@ -3207,8 +3358,8 @@ static bool matching_description(const Entity *stated, const Entity *prior, bool
     }
     /* A demonstrative can point to an established concept under a different
        label. Its own dictionary reading must independently attest that concept. */
-    for (size_t i = 0; i < stated->candidates.count; ++i) {
-        const MdSense *candidate = &stated->candidates.items[i];
+    for (size_t i = 0; i < stated->head.candidates.count; ++i) {
+        const MdSense *candidate = &stated->head.candidates.items[i];
         if (candidate->synset != synset || (allowed.types && !(candidate->types & allowed.types)) ||
             reading_match(candidate,allowed) != ROLE_MATCH) continue;
         if (!(candidate->flags & MD_SENSE_EXACT) &&
@@ -3222,9 +3373,12 @@ static bool matching_description(const Entity *stated, const Entity *prior, bool
 
 static bool ground_description(Entity *entity, const Discourse *discourse, bool english,
                                RoleConstraint allowed, bool selected, ReferenceUse *used) {
-    if (!discourse || !entity->surface.bytes || third_person_reference(entity->possessor) ||
-        entity->determiner == DET_INDEFINITE || entity->determiner == DET_ONE ||
-        (english && entity->determiner == DET_NONE && !entity->possessor)) return selected;
+    if (!discourse || !entity->head.surface.bytes || third_person_reference(entity->head.possessor) ||
+        entity->head.determiner == DET_INDEFINITE || entity->head.determiner == DET_ONE ||
+        (english && entity->head.determiner == DET_NONE && !entity->head.possessor &&
+         entity->relation == NOMINAL_SIMPLE) ||
+        (entity->relation != NOMINAL_SIMPLE &&
+         (entity->related.determiner == DET_INDEFINITE || entity->related.determiner == DET_ONE))) return selected;
     const Referent *match = NULL;
     const MdSense *matched_reading = NULL;
     for (size_t i = 0; i < discourse->count; ++i) {
@@ -3236,7 +3390,7 @@ static bool ground_description(Entity *entity, const Discourse *discourse, bool 
         if (match) {
             /* The description can still be rendered as written, but it
                adds no independently identified referent to later sentences. */
-            entity->ambiguous_reference = true;
+            entity->head.ambiguous_reference = true;
             return selected;
         }
         match = candidate;
@@ -3244,11 +3398,11 @@ static bool ground_description(Entity *entity, const Discourse *discourse, bool 
     }
     if (!match) return selected;
     const Entity *prior = &match->entity;
-    entity->antecedent_identity = prior->antecedent_identity ? prior->antecedent_identity : prior->surface.text;
+    entity->head.antecedent_identity = prior->head.antecedent_identity ? prior->head.antecedent_identity : prior->head.surface.text;
     if (!selected) {
-        entity->sense = matched_reading;
-        entity->sense_established = true;
-        entity->sense_types = matched_reading->types;
+        entity->head.sense = matched_reading;
+        entity->head.sense_established = true;
+        entity->head.sense_types = matched_reading->types;
         use_reference(used,match->source);
     }
     return true;
@@ -3256,8 +3410,13 @@ static bool ground_description(Entity *entity, const Discourse *discourse, bool 
 
 static void bind_referent(Entity *entity, const Referent *antecedent, ReferenceUse *used) {
     *entity = antecedent->entity;
-    if (used->grounded && (entity->determiner == DET_INDEFINITE || entity->determiner == DET_ONE))
-        entity->determiner = DET_DEFINITE;
+    if (used->grounded && (entity->head.determiner == DET_INDEFINITE || entity->head.determiner == DET_ONE))
+        entity->head.determiner = DET_DEFINITE;
+    if (used->grounded && entity->relation != NOMINAL_SIMPLE &&
+        (entity->related.determiner == DET_INDEFINITE || entity->related.determiner == DET_ONE)) {
+        entity->definite_reference = true;
+        if (entity->head.determiner == DET_NONE) entity->head.determiner = DET_DEFINITE;
+    }
     use_reference(used,antecedent->source);
 }
 
@@ -3276,6 +3435,8 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
     }
     for (size_t i = 0; i < discourse->count && search->matches < 2; ++i) {
         const Referent *candidate = &discourse->items[i];
+        /* A nominal attachment is not an unexpressed participant of another event. */
+        if (candidate->anchor_only) continue;
         const Entity *entity = &candidate->entity;
         if (argument_match(entity,allowed[role]) == ROLE_EXCLUDED) continue;
         if (!role && !allowed[role].types && !candidate->subject && !participant_in_context(entity)) continue;
@@ -3334,6 +3495,20 @@ static bool choose_entry_rendering(Clause *clause) {
     return true;
 }
 
+static bool resolve_nominal_label(Nominal *nominal, RoleConstraint allowed, bool english,
+                                  const Clause *clause, const ReferenceUse *used) {
+    if (!clause->semantic_roles || select_sense(nominal,allowed,english,clause->aspectual,
+                                                used->sense_alignment,clause->composite_predicates)) return true;
+    if (!used->equivalent_labels || nominal->opaque || nominal->sense || allowed.subtypes) return false;
+    uint32_t types;
+    const MdSense *label = md_senses_equivalent_label(nominal->candidates,english,allowed.types,&types);
+    if (!label) return false;
+    nominal->sense = label;
+    nominal->sense_established = false;
+    nominal->sense_types = types;
+    return true;
+}
+
 static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *discourse,
                            bool source_english, ReferenceUse *used) {
     SentenceNode *node = &sentence->nodes[index];
@@ -3350,32 +3525,27 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         allowed[role] = clause_argument(c,role);
     for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
         Entity *entity = roles[role];
-        bool selected = !c->semantic_roles || select_sense(entity,allowed[role],source_english,c->aspectual,
-                                                          used->sense_alignment,c->composite_predicates);
-        if (!selected && used->equivalent_labels && !entity->opaque && !entity->sense && !allowed[role].subtypes) {
-            uint32_t matched_types;
-            const MdSense *label = md_senses_equivalent_label(entity->candidates,source_english,
-                                                             allowed[role].types,&matched_types);
-            if (label) {
-                entity->sense = label;
-                entity->sense_established = false;
-                entity->sense_types = matched_types;
-                selected = true;
-            }
+        if (entity->relation != NOMINAL_SIMPLE) {
+            Entity anchor = {.head=entity->related};
+            RoleConstraint association = {0};
+            bool known = resolve_nominal_label(&anchor.head,association,source_english,c,used);
+            if (!ground_description(&anchor,discourse,source_english,association,known,used)) return false;
+            entity->related = anchor.head;
         }
+        bool selected = resolve_nominal_label(&entity->head,allowed[role],source_english,c,used);
         if (used->grounded) {
             if (!ground_description(entity,discourse,source_english,allowed[role],selected,used)) return false;
         } else if (!selected) {
             const Referent *known = stated_referent(entity,discourse,source_english,allowed[role]);
             if (!known) return false;
-            entity->sense = known->entity.sense;
-            entity->sense_established = true;
-            entity->sense_types = known->entity.sense_types;
-            entity->discourse_identity = known->entity.discourse_identity;
+            entity->head.sense = known->entity.head.sense;
+            entity->head.sense_established = true;
+            entity->head.sense_types = known->entity.head.sense_types;
+            entity->head.discourse_identity = known->entity.head.discourse_identity;
             use_reference(used,known->source);
         }
-        const Pronoun *pronoun = entity->pronoun;
-        if (entity->anaphoric_surface || !third_person_reference(pronoun)) continue;
+        const Pronoun *pronoun = entity->head.pronoun;
+        if (entity->head.anaphoric_surface || !third_person_reference(pronoun)) continue;
         if (discourse && discourse->saturated) return false;
         if (!discourse || !discourse->count) {
             if (pronoun == &pronouns[P_IT] || argument_match(entity,allowed[role]) != ROLE_MATCH) return false;
@@ -3389,7 +3559,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         bind_referent(entity,antecedent,used);
         /* Personal pronouns carry perspective and gender in the source.
            Realize an inanimate reference as its identified noun instead. */
-        entity->anaphoric_surface = referent_kind(&antecedent->entity) != REFERENT_THING ?
+        entity->head.anaphoric_surface = referent_kind(&antecedent->entity) != REFERENT_THING ?
                                     pronoun : NULL;
         if (!role) subject = &antecedent->entity;
     }
@@ -3482,8 +3652,8 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                 sentence->nodes[0] = (SentenceNode){.clause=trial,.mood=trial.mood};
                 sentence->count = 1;
                 /* An inherited literal pronoun is already bound to its topic. */
-                sentence->nodes[0].clause.subject.anaphoric_surface =
-                    topic->anaphoric_surface ? topic->anaphoric_surface : topic->pronoun;
+                sentence->nodes[0].clause.subject.head.anaphoric_surface =
+                    topic->head.anaphoric_surface ? topic->head.anaphoric_surface : topic->head.pronoun;
                 use_reference(used,discourse->source);
                 parsed = true;
             }
@@ -3528,9 +3698,9 @@ static bool confirmed_common_label(Slice text) {
     Entity entity;
     if (n < 2 || (!folded(tokens[0],"the") && !folded(tokens[0],"a") && !folded(tokens[0],"an")) ||
         !entity_prefix(tokens,n,&cursor,false,&grammar,&entity) || cursor != n ||
-        entity_has_proper_name(&entity) || !entity.candidates.count || entity.candidates.incomplete) return false;
-    for (size_t i = 0; i < entity.candidates.count; ++i) {
-        const MdSense *reading = &entity.candidates.items[i];
+        entity_has_proper_name(&entity) || !entity.head.candidates.count || entity.head.candidates.incomplete) return false;
+    for (size_t i = 0; i < entity.head.candidates.count; ++i) {
+        const MdSense *reading = &entity.head.candidates.items[i];
         if (!(reading->types & ~MD_SEM_OTHER) || (reading->types & MD_SEM_OTHER)) return false;
     }
     return true;
@@ -3729,8 +3899,8 @@ bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptio
     if (!word) return false;
 
     MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_UNSTATED;
-    if (c->subject.pronoun == &pronouns[P_I]) subject = MD_LANGUAGE_SUBJECT_SPEAKER;
-    else if (c->subject.pronoun == &pronouns[P_WE]) subject = MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+    if (c->subject.head.pronoun == &pronouns[P_I]) subject = MD_LANGUAGE_SUBJECT_SPEAKER;
+    else if (c->subject.head.pronoun == &pronouns[P_WE]) subject = MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
     else if (english || present(&c->subject)) return false;
     MdLanguageObservationTense tense = c->tense == PAST ? MD_LANGUAGE_TENSE_PAST :
                                        c->tense == FUTURE ? MD_LANGUAGE_TENSE_FUTURE : MD_LANGUAGE_TENSE_PRESENT;
@@ -3742,7 +3912,7 @@ bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptio
         out->state_english = state_words[i].adjective.en;
         break;
     }
-    if (c->subject.surface.bytes) out->subject_source = absolute_span(source,c->subject.surface);
+    if (c->subject.head.surface.bytes) out->subject_source = absolute_span(source,c->subject.head.surface);
     if (c->time_surface.bytes) out->time_source = absolute_span(source,c->time_surface);
     return true;
 }

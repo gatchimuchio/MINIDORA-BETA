@@ -702,6 +702,9 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"DIALOGUE_CORRECTION_TARGET_MISSING"))
         return md_copy(english ? "The replacement or the result to revise is unavailable in this conversation." :
                                  "差し替え先、または訂正する結果をこの会話で特定できません。");
+    if (!strcmp(reason,"DIALOGUE_CORRECTION_PREMISE_CONFLICT"))
+        return md_copy(english ? "The stated previous amount differs from the amount recorded for that group." :
+                                 "指定された訂正前の数量が、この群の記録と一致しません。");
     if (!strcmp(reason,"DIALOGUE_CORRECTION_AMBIGUOUS"))
         return md_copy(english ? "Several results use that reference. Which result should be revised?" :
                                  "同じ参照先を使った結果が複数あります。どの結果を訂正しますか？");
