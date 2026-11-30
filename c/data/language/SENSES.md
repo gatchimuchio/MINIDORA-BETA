@@ -83,3 +83,13 @@ p9 は、原文の名詞と訳語を同じ格の型で照合します。両方�
 ```text
 python -B data/language/build_sense_equivalence.py wnjpn-ok.tab.gz --jmdict JMdict_b_NG.gz --wordnet WNdb-3.0.tar.gz --output <生成先ディレクトリ>
 ```
+
+## 名詞概念の格根拠
+
+p10 は WordNet 3.0 の上位語関係から名詞概念の格根拠を取得します。例えば体の部位が動物の語彙分類に含まれていても、部位を動物として扱う根拠には使いません。訳語を選ぶ根拠と、名詞の概念が格に適合する根拠は別々に照合します。概念が特定できず、語彙分類の中に許容・不許容の両方があり得る場合は、その分類だけでは格を確定しません。
+
+JMdict と WordNet 3.0 の原本および p3、p6、p7、p9 の固定索引の SHA-256 を照合します。82,115 個の名詞概念のキーが p7 と順番まで一致することを確認し、続く同じ格の値をまとめて記録します。複数概念をまとめた行は p3 と同じ順序で再生成して、元から語義の分類に独立根拠がある行を調べます。候補すべてに同じ祖先の型が得られた場合に、その行に共通する格根拠だけを記録します。個別の概念や訳語を追加する根拠には使いません。 [WordNet の帰属とライセンス](WORDNET-3.0-LICENSE.txt) [格根拠の台帳](senses-taxonomy-manifest.json)
+
+```text
+python -B data/language/build_sense_taxonomy.py WNdb-3.0.tar.gz --jmdict JMdict_b_NG.gz --output <生成先ディレクトリ>
+```

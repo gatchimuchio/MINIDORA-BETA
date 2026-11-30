@@ -44,6 +44,7 @@ typedef struct {
     bool verbal_aspect; /* Distinguish verbal activity, result states, and durative states. */
     bool locative_references; /* Bind case-marked places to an established antecedent. */
     bool partial_nominals; /* Quote a case-bound noun whose translation is unresolved. */
+    bool strict_role_proof; /* Check attested noun concepts against the required role types. */
 } MdLanguageOptions;
 
 typedef enum {

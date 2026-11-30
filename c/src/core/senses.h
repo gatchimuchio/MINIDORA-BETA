@@ -87,8 +87,16 @@ const char *md_senses_entry_version(void);
    source's under the same coarse role. Use only the label and matched_types
    from the result. This does not establish the identity of a referent. */
 const MdSense *md_senses_equivalent_label(MdSenseSet source, bool english, uint32_t allowed_types,
-                                         uint32_t *matched_types);
+                                         bool strict_role_proof, uint32_t *matched_types);
 const char *md_senses_equivalence_version(void);
+
+/* Independently attested WordNet ancestry for a verified noun synset.
+   Zero provides no classification, including for an unknown synset. */
+uint32_t md_senses_synset_role_types(uint32_t synset);
+uint32_t md_senses_reading_taxonomy(const MdSense *reading);
+uint32_t md_senses_reconcile_role_types(uint32_t coarse, uint32_t taxonomy);
+bool md_senses_role_needs_taxonomy(uint32_t coarse, uint32_t allowed);
+const char *md_senses_taxonomy_version(void);
 
 /* Look up a documented English noun form or its reverse. Returns the
    number of distinct attested alternatives. A unique result points to

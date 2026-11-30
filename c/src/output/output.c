@@ -892,6 +892,9 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"CONDITIONS_OR_CONSTRAINTS_NOT_BOUND"))
         return md_copy(english ? "The required conditions or constraints are unresolved." :
                                  "条件または制約が未解決のため、結果を確定できません。");
+    if (!strcmp(reason,"QUANTITY_PREMISE_REQUIRED"))
+        return md_copy(english ? "I couldn't establish the premises or scope needed to answer this quantity question." :
+                                 "この数量の答えに必要な前提や対象範囲を確定できませんでした。");
     if (!strcmp(reason,"QUANTITY_RELATION_CONFLICT"))
         return md_copy(english ? "The specified part is larger than the stated whole." :
                                  "示された部分の数量が全体の数量を超えています。");

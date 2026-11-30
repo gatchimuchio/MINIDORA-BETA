@@ -225,23 +225,28 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     const MdSurface *clause = &doc->clauses[part];
     if (chat_results && clause->referenced_operation && !strcmp(clause->referenced_operation,"数量合計")) {
         deps->typed_quantity = typed_quantities;
-        size_t difference = part;
+        size_t unresolved = part;
         for (size_t i = part; i; --i) {
             const MdSurface *prior = &doc->clauses[i-1];
+            if (prior->unresolved_quantity_goal != MD_SURFACE_QUANTITY_GOAL_NONE) {
+                deps->chat_result = true;
+                return result_part_id(deps,turn,i-1u);
+            }
             bool quantity = prior->quantity_selector.end ||
                             (prior->kind == MD_SURFACE_ARITHMETIC && prior->left.quantity_span.end &&
                              prior->right.quantity_span.end);
             if (!quantity) continue;
-            if (typed_quantities && prior->kind == MD_SURFACE_ARITHMETIC && !strcmp(prior->operation,"減算")) {
-                if (difference == part) difference = i-1u;
+            if (typed_quantities && prior->kind == MD_SURFACE_ARITHMETIC &&
+                !strcmp(prior->operation,"減算")) {
+                if (unresolved == part) unresolved = i-1u;
                 continue;
             }
             deps->chat_result = true;
             return result_part_id(deps,turn,i-1);
         }
-        if (difference != part) {
+        if (unresolved != part) {
             deps->chat_result = true;
-            return result_part_id(deps,turn,difference);
+            return result_part_id(deps,turn,unresolved);
         }
     }
     bool details = detailed_explanation(clause);
@@ -573,6 +578,13 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         }
     } else {
         md_write(w,"\"目的\":\"意味の確定\",\"対象\":\"未確定\",\"操作\":{\"演算\":\"未解決\"");
+        if (clause->unresolved_quantity_goal != MD_SURFACE_QUANTITY_GOAL_NONE) {
+            md_write(w,clause->unresolved_quantity_goal == MD_SURFACE_QUANTITY_GOAL_REMAINDER ?
+                     ",\"数量目標\":{\"種別\":\"残数\",\"原文位置\":" :
+                     ",\"数量目標\":{\"種別\":\"合計\",\"原文位置\":");
+            span_json(w,clause->unresolved_quantity_span);
+            md_write(w,"}");
+        }
     }
     md_write(w,"},\"条件参照\":[");
     if (clause->condition.end) {
@@ -584,6 +596,11 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     bool first = true;
     if (clause->negative_request) {
         md_write(w,"\"操作否定\":true");
+        first = false;
+    }
+    if (clause->quantity_selector.end && clause->negative_relation) {
+        if (!first) md_write(w,",");
+        md_write(w,"\"数量前提否定\":true");
         first = false;
     }
     if (clause->unresolved_condition.end) {
@@ -754,8 +771,10 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                         !strcmp(version,MD_INPUT_VERSION_C50_R27) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R28) ||
                         !strcmp(version,MD_INPUT_VERSION_C50_R29) ||
-                        !strcmp(version,MD_INPUT_VERSION_C50_R30);
-    bool typed_quantities = !strcmp(version,MD_INPUT_VERSION_C50_R30);
+                        !strcmp(version,MD_INPUT_VERSION_C50_R30) ||
+                        !strcmp(version,MD_INPUT_VERSION_C50_R31);
+    bool typed_quantities = !strcmp(version,MD_INPUT_VERSION_C50_R30) ||
+                            !strcmp(version,MD_INPUT_VERSION_C50_R31);
     for (size_t i = 0; i < document->count; ++i)
         if (!surface_dependencies(document,source,turn,i,chat_results,typed_quantities,&deps[i]))
             return MD_REJECTED;
@@ -838,7 +857,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
-            const char *dialogue_version = grammar == MD_INPUT_C50_R30 ? MD_INPUT_VERSION_C50_R30 :
+            const char *dialogue_version = grammar == MD_INPUT_C50_R31 ? MD_INPUT_VERSION_C50_R31 :
+                                           grammar == MD_INPUT_C50_R30 ? MD_INPUT_VERSION_C50_R30 :
                                            grammar == MD_INPUT_C50_R29 ? MD_INPUT_VERSION_C50_R29 :
                                            grammar == MD_INPUT_C50_R28 ? MD_INPUT_VERSION_C50_R28 :
                                            grammar == MD_INPUT_C50_R27 ? MD_INPUT_VERSION_C50_R27 :
@@ -874,7 +894,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C50_R30 ? md_surface_parse_dialogue_r30(source,n,&document) :
+                (grammar >= MD_INPUT_C50_R31 ? md_surface_parse_dialogue_r31(source,n,&document) :
+                 grammar == MD_INPUT_C50_R30 ? md_surface_parse_dialogue_r30(source,n,&document) :
                  grammar >= MD_INPUT_C50_R21 ? md_surface_parse_dialogue_r21(source,n,&document) :
                  grammar == MD_INPUT_C50_R20 ? md_surface_parse_dialogue_r20(source,n,&document) :
                  grammar == MD_INPUT_C50_R19 ? md_surface_parse_dialogue_r19(source,n,&document) :
@@ -906,6 +927,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R30,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C50_R31,input);
 }
 
