@@ -32,7 +32,7 @@ typedef struct {
     size_t at, end;
     bool enhanced, implicit_result, chat, dialogue, dialogue_r3, dialogue_r4, draft_suffixes, dialogue_r13, dialogue_r14;
     bool dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r30;
-    bool dialogue_r31, quantity_shape;
+    bool dialogue_r31, quantity_shape, dialogue_r33;
 } Cursor;
 
 enum { TOKEN_LIMIT = 128 };
@@ -2334,8 +2334,10 @@ static bool english_total(Cursor facts, Cursor question, QuantityStory *story)
     size_t head = question.at;
     if (!english_count_head(&question,&story->target)) return false;
     const char *asked_unit = unit_id(&question,head);
-    if (take_word(&question,"are") && !take_word(&question,"there")) return false;
-    if (!take_word(&question,"altogether") &&
+    bool count = take_word(&question,"are");
+    if (count && !take_word(&question,"there")) return false;
+    bool plain = question.dialogue_r33 && count && question.at == question.end;
+    if (!plain && !take_word(&question,"altogether") &&
         (!take_word(&question,"in") || !take_word(&question,"total"))) return false;
     if (question.at != question.end) return false;
     bool existential = take_word(&facts,"there");
@@ -2370,6 +2372,19 @@ static bool japanese_quantity_nominal(Cursor *c, const char *particle, MdSurface
     return take_word(c,particle);
 }
 
+static bool japanese_counted_subject(Cursor *c, MdSurfaceSpan *name)
+{
+    if (!take_word(c,"この")) (void)take_word(c,"その");
+    Cursor subject = *c;
+    if (!japanese_quantity_nominal(&subject,"は",name)) {
+        subject = *c;
+        if (!japanese_quantity_nominal(&subject,"が",name)) return false;
+    }
+    (void)take(&subject,COMMA);
+    *c = subject;
+    return true;
+}
+
 static bool japanese_count_unit(Cursor *c, MdSurfaceSpan *span, const char **id)
 {
     const char *unit = unit_id(c,c->at);
@@ -2377,6 +2392,29 @@ static bool japanese_count_unit(Cursor *c, MdSurfaceSpan *span, const char **id)
     *span = c->tokens[c->at++].span;
     *id = unit;
     return true;
+}
+
+static const char *japanese_counter_question(Cursor *q)
+{
+    Cursor trial = *q;
+    if (!take_word(&trial,"何")) return NULL;
+    MdSurfaceSpan unit;
+    const char *id;
+    if (!japanese_count_unit(&trial,&unit,&id)) return NULL;
+    *q = trial;
+    return id;
+}
+
+static bool japanese_inventory_predicate(Cursor *c, bool *past);
+
+static bool japanese_count_question_end(Cursor q, bool allow_past)
+{
+    if (q.at == q.end) return true;
+    bool past;
+    if (!take_word(&q,"です") && (!japanese_inventory_predicate(&q,&past) || (!allow_past && past)))
+        return false;
+    (void)take_word(&q,"か");
+    return q.at == q.end;
 }
 
 static bool japanese_count_amount(Cursor *c, MdSurfaceOperand *amount)
@@ -2444,21 +2482,25 @@ static bool quantity_enumeration(Cursor *facts, bool use_japanese, QuantityStory
 
 static bool japanese_total(Cursor facts, Cursor question, QuantityStory *story)
 {
-    if (!take_phrase(&question,"合わせて") && !take_phrase(&question,"あわせて") &&
-        !take_phrase(&question,"全部で") && !take_phrase(&question,"合計で") &&
-        !take_phrase(&question,"合計")) return false;
-    (void)take(&question,COMMA);
-    (void)take(&question,TOPIC);
-    if (!take_word(&question,"何")) return false;
-    MdSurfaceSpan asked;
-    const char *asked_unit;
-    if (!japanese_count_unit(&question,&asked,&asked_unit)) return false;
-    if (take_word(&question,"です")) (void)take_word(&question,"か");
-    if (question.at != question.end || !quantity_enumeration(&facts,true,story)) return false;
+    bool explicit_total = take_phrase(&question,"合わせて") || take_phrase(&question,"あわせて") ||
+                          take_phrase(&question,"全部で") || take_phrase(&question,"合計で") ||
+                          take_phrase(&question,"合計");
+    MdSurfaceSpan target = {0};
+    if (explicit_total) {
+        (void)take(&question,COMMA);
+        (void)take(&question,TOPIC);
+    } else if (!question.dialogue_r33 || !japanese_counted_subject(&question,&target)) return false;
+    const char *asked_unit = japanese_counter_question(&question);
+    if (!asked_unit) return false;
+    if (explicit_total) {
+        if (take_word(&question,"です")) (void)take_word(&question,"か");
+        if (question.at != question.end) return false;
+    } else if (!japanese_count_question_end(question,false)) return false;
+    if (!quantity_enumeration(&facts,true,story)) return false;
     if (!take_phrase(&facts,"あります") && !take_phrase(&facts,"います") &&
         !take_phrase(&facts,"です")) return false;
     if (facts.at != facts.end) return false;
-    story->target = story->groups[0].head;
+    story->target = target.end ? target : story->groups[0].head;
     for (size_t i = 0; i < story->count; ++i) {
         const QuantityGroup *group = &story->groups[i];
         if (strcmp(group->amount.unit_id,asked_unit) ||
@@ -2881,6 +2923,14 @@ static bool japanese_scope(Cursor *c, const char *particle, MdSurfaceSpan *scope
     return true;
 }
 
+static bool japanese_inventory_predicate(Cursor *c, bool *past)
+{
+    static const char *const before[] = {"ありました","あった","いました","いた","入っていました","入っていた"};
+    static const char *const now[] = {"あります","ある","います","いる","入っています","入っている"};
+    *past = quantity_word_one_of(c,before,sizeof before/sizeof *before,true);
+    return *past || quantity_word_one_of(c,now,sizeof now/sizeof *now,true);
+}
+
 static bool japanese_inventory(Cursor c, bool joined, QuantityRelation *story)
 {
     Cursor trial = c;
@@ -2893,11 +2943,8 @@ static bool japanese_inventory(Cursor c, bool joined, QuantityRelation *story)
     if (!story->whole.head.end && !japanese_quantity_group(&c,&story->whole)) return false;
     if (story->whole.color || story->whole.additional ||
         !quantity_noun(c.source,story->whole.head,false)) return false;
-    static const char *const before[] = {"ありました","あった","いました","いた","入っていました","入っていた"};
-    static const char *const now[] = {"あります","ある","います","いる","入っています","入っている"};
     static const char *const connective[] = {"あり","おり","いて","入っていて"};
-    story->past = quantity_word_one_of(&c,before,sizeof before/sizeof *before,true);
-    if (story->past || quantity_word_one_of(&c,now,sizeof now/sizeof *now,true)) return c.at == c.end;
+    if (japanese_inventory_predicate(&c,&story->past)) return c.at == c.end;
     story->time_open = joined && quantity_word_one_of(&c,connective,sizeof connective/sizeof *connective,true);
     return story->time_open && c.at == c.end;
 }
@@ -3003,10 +3050,8 @@ static MdSurfaceQuantityGoal japanese_quantity_goal_prefix(Cursor *q)
 
 static const char *japanese_count_question_unit(Cursor *q)
 {
-    if (!take_word(q,"何")) return NULL;
-    MdSurfaceSpan unit;
-    const char *id;
-    if (!japanese_count_unit(q,&unit,&id)) return NULL;
+    const char *id = japanese_counter_question(q);
+    if (!id) return NULL;
     if (take_word(q,"です")) (void)take_word(q,"か");
     return id;
 }
@@ -3372,7 +3417,7 @@ bool md_surface_parse(const char *text, size_t bytes, MdSurface *out)
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,false,false,false,false,false,false);
     if (!count) return false;
-    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false};
+    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false};
     MdSurface trial = {0};
     if (!qualified_clause(input,bytes,&trial)) return false;
     *out = trial;
@@ -3647,10 +3692,48 @@ static bool unresolved_english_inclusion(Cursor *q)
     return true;
 }
 
+static bool english_count_scope(Cursor *q, bool allow_time)
+{
+    Cursor trial = *q;
+    bool place = take_word(&trial,"in") || take_word(&trial,"on") || take_word(&trial,"at");
+    if (!place && (!allow_time || (!take_word(&trial,"after") && !take_word(&trial,"before")))) return false;
+    (void)take(&trial,ANAPHOR);
+    MdSurfaceSpan scope;
+    if (!english_scope(&trial,&scope,true)) return false;
+    *q = trial;
+    return true;
+}
+
+static void extend_english_count_head(Cursor *q, MdSurfaceSpan *target)
+{
+    Cursor trial = *q;
+    for (size_t i = 0; i < 2u && !english_count_question_predicate(&trial); ++i) {
+        if (token_is(&trial,trial.at,"in")) break;
+        MdSurfaceSpan word;
+        if (!english_scope_word(&trial,&word)) break;
+        Cursor following = trial;
+        (void)english_count_scope(&following,true);
+        if (english_count_question_predicate(&following) && quantity_noun(q->source,word,true)) {
+            *q = trial;
+            target->end = word.end;
+            break;
+        }
+    }
+}
+
+static bool plain_english_count_question(Cursor q, bool existential)
+{
+    bool timed = existential && take(&q,TEMPORAL);
+    if (!english_count_scope(&q,existential) && !existential) return false;
+    if (!timed) (void)take(&q,TEMPORAL);
+    return q.at == q.end;
+}
+
 static MdSurfaceQuantityGoal unresolved_english_goal(Cursor q)
 {
     MdSurfaceSpan target = {0};
     if (!english_count_question_head(&q,&target)) return MD_SURFACE_QUANTITY_GOAL_NONE;
+    if (q.dialogue_r33 && target.end) extend_english_count_head(&q,&target);
     Cursor scoped = q;
     if (target.end && unresolved_english_scope(&scoped) && english_count_question_predicate(&scoped))
         q = scoped;
@@ -3663,8 +3746,15 @@ static MdSurfaceQuantityGoal unresolved_english_goal(Cursor q)
             MdSurfaceSpan property;
             if (!english_count_head(&q,&property)) return MD_SURFACE_QUANTITY_GOAL_NONE;
         } else {
-            if ((copula && !take_word(&q,"there")) || !english_total_marker(&q) ||
-                !unresolved_english_inclusion(&q)) return MD_SURFACE_QUANTITY_GOAL_NONE;
+            bool existential = copula && take_word(&q,"there");
+            Cursor explicit_total = q;
+            if ((copula && !existential) || !english_total_marker(&explicit_total) ||
+                !unresolved_english_inclusion(&explicit_total)) {
+                if (q.dialogue_r33 && target.end && copula && plain_english_count_question(q,existential))
+                    return MD_SURFACE_QUANTITY_GOAL_TOTAL;
+                return MD_SURFACE_QUANTITY_GOAL_NONE;
+            }
+            q = explicit_total;
             goal = MD_SURFACE_QUANTITY_GOAL_TOTAL;
         }
     }
@@ -3687,17 +3777,32 @@ static bool unresolved_japanese_property(Cursor *q)
     return false;
 }
 
+static bool plain_japanese_count_question(Cursor q)
+{
+    MdSurfaceSpan name;
+    if (!japanese_counted_subject(&q,&name) ||
+        (!japanese_counter_question(&q) && !take_word(&q,"いくつ") && !take_word(&q,"幾つ"))) return false;
+    return japanese_count_question_end(q,true);
+}
+
 static MdSurfaceQuantityGoal unresolved_japanese_goal(Cursor q)
 {
     MdSurfaceSpan scope, name;
     Cursor local = q;
-    if (japanese_scope(&local,"に",&scope) || japanese_quantity_nominal(&local,"に",&scope))
+    if (q.dialogue_r33 && !take_word(&local,"この")) (void)take_word(&local,"その");
+    if (japanese_scope(&local,"に",&scope) || japanese_quantity_nominal(&local,"に",&scope)) {
+        if (q.dialogue_r33) {
+            (void)take(&local,TOPIC);
+            (void)take(&local,COMMA);
+        }
         q = local;
+    }
     MdSurfaceQuantityGoal goal = japanese_quantity_goal_prefix(&q);
     if (goal == MD_SURFACE_QUANTITY_GOAL_NONE) {
         if (unresolved_japanese_property(&q))
             goal = MD_SURFACE_QUANTITY_GOAL_REMAINDER;
         else {
+            if (q.dialogue_r33 && plain_japanese_count_question(q)) return MD_SURFACE_QUANTITY_GOAL_TOTAL;
             static const char *const remaining[] = {"残っています","残っている","残りました","残る"};
             if (!japanese_quantity_nominal(&q,"は",&name) || !japanese_count_question_unit(&q) ||
                 !quantity_word_one_of(&q,remaining,sizeof remaining/sizeof *remaining,true))
@@ -3913,14 +4018,16 @@ static bool parse_document(const char *text, size_t bytes, bool chat, bool dialo
                            bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
                            bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
                            bool dialogue_r17, bool dialogue_r18, bool dialogue_r19, bool dialogue_r20,
-                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, MdSurfaceDocument *out)
+                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, bool dialogue_r33,
+                           MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,true,chat,dialogue,dialogue_r3,dialogue_r4,dialogue_r13);
     if (!count) return false;
     Cursor input = {text,tokens,0,count,true,false,chat,dialogue,dialogue_r3,dialogue_r4,
                     draft_suffixes,dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16,
-                    dialogue_r17,dialogue_r18,dialogue_r19,dialogue_r20,dialogue_r21,dialogue_r30,dialogue_r31,false};
+                    dialogue_r17,dialogue_r18,dialogue_r19,dialogue_r20,dialogue_r21,dialogue_r30,dialogue_r31,
+                    false,dialogue_r33};
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (!partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) return false;
@@ -3930,87 +4037,92 @@ static bool parse_document(const char *text, size_t bytes, bool chat, bool dialo
 
 bool md_surface_parse_document(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_chat(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r3(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r4(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r11(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r13(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r14(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r15(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r16(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r17(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r18(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r19(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r20(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r21(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r30(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,out);
+}
+
+bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,out);
 }
 
 typedef struct {
@@ -4174,7 +4286,7 @@ MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, Md
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,true,true,true,true,true,false);
     if (!count) return MD_SURFACE_NO_CONDITION;
-    Cursor c = {text,tokens,0,count,true,false,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false};
+    Cursor c = {text,tokens,0,count,true,false,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false};
     if (c.end && c.tokens[c.end-1].kind == STOP) --c.end;
     MdSurfaceSpan quoted = {0};
     if (!condition_intent(&c,&quoted)) return MD_SURFACE_NO_CONDITION;

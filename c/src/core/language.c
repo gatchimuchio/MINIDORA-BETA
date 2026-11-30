@@ -278,6 +278,7 @@ typedef struct {
     Entity subject, object, location, site;
     const Verb *verb;
     const char *site_link;
+    const char *passive_participle;
     const char *topic_location_particle, *location_marker;
     Slice finite_surface;
     Slice time_surface;
@@ -3073,6 +3074,12 @@ static bool sentence_has_proper_name(const Sentence *sentence) {
     return false;
 }
 
+static bool sentence_unexpressed_agent(const Sentence *sentence) {
+    for (size_t i = 0; i < sentence->count; ++i)
+        if (sentence->nodes[i].clause.passive_participle) return true;
+    return false;
+}
+
 static bool sentence_number_supported(const Sentence *sentence, bool english) {
     if (!english) return true;
     for (size_t i = 0; i < sentence->count; ++i) {
@@ -3241,10 +3248,11 @@ static bool topic_strands_link(const Clause *c) {
 
 static void english_arguments(MdWriter *w, const Clause *c) {
     const PredicateParts *parts = verb_parts(c->verb);
-    bool separate = parts->separable && c->object.head.pronoun != NULL;
+    bool after_verb = !c->passive_participle && present(&c->object);
+    bool separate = parts->separable && after_verb && c->object.head.pronoun != NULL;
     if (!separate)
         for (size_t i = 0; parts->before[i]; ++i) word_space(w,parts->before[i]);
-    if (present(&c->object)) {
+    if (after_verb) {
         if (c->verb->object_link) word_space(w,c->verb->object_link);
         md_write(w," ");
         write_entity(w,&c->object,true,true,false);
@@ -3261,6 +3269,24 @@ static void english_arguments(MdWriter *w, const Clause *c) {
         }
     }
     for (size_t i = 0; parts->after[i]; ++i) word_space(w,parts->after[i]);
+}
+
+static void write_passive_patient(MdWriter *w, const Entity *patient, bool first) {
+    Entity surface = *patient;
+    Nominal *head = &surface.head;
+    /* Use the same count-noun realization when the dictionary candidate and
+       the existing nominal inventory identify the same concept and label. */
+    if (!head->held_label && !head->plural && head->determiner == DET_NONE && !head->possessor &&
+        head->sense && head->sense_established && head->sense->synset) {
+        for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
+            if (nouns[i].plural && nouns[i].synset == head->sense->synset &&
+                !strcmp(nouns[i].en,head->sense->english)) {
+                head->determiner = DET_DEFINITE;
+                break;
+            }
+        }
+    }
+    write_entity(w,&surface,true,false,first);
 }
 
 static void write_english_topic(MdWriter *w, const Entity *entity, const char *link, bool first) {
@@ -3295,6 +3321,11 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (o->polite) md_write(w,first ? "Please " : "please ");
         if (c->negative) md_write(w,first && !o->polite ? "Do not " : "do not ");
         english_word(w,c->verb->en,first_verb);
+        english_arguments(w,c);
+    } else if (c->passive_participle) {
+        write_passive_patient(w,&c->object,first);
+        word_space(w,copula(&c->object,c->tense));
+        word_space(w,c->passive_participle);
         english_arguments(w,c);
     } else {
         bool question = c->mood == QUESTION;
@@ -3654,7 +3685,8 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
     const SentenceNode *node = &sentence->nodes[index];
     const Clause *c = &node->clause;
     if (node->join == JOIN_NONE)
-        return node->mood == STATEMENT && !c->negative && c->tense != FUTURE && !c->ability;
+        return node->mood == STATEMENT && !c->negative && c->tense != FUTURE && !c->ability &&
+               !c->passive_participle;
     return factual_relation(sentence,node) && asserted_branch(sentence,node->first) &&
            asserted_branch(sentence,node->second);
 }
@@ -3753,7 +3785,7 @@ typedef struct {
     Slice transition;
     const char *sentence_text;
     size_t sentence_begin;
-    bool scoped, grounded, sense_alignment, equivalent_labels;
+    bool scoped, grounded, sense_alignment, equivalent_labels, unexpressed_agent;
     MdLanguagePiece *partial_nominals;
 } ReferenceUse;
 
@@ -4109,6 +4141,55 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     return true;
 }
 
+static const char *english_participle(const Verb *verb) {
+    static const struct { const char *base, *past, *participle; } irregular[] = {
+        {"break","broke","broken"},{"bring","brought","brought"},{"buy","bought","bought"},
+        {"choose","chose","chosen"},{"drink","drank","drunk"},{"eat","ate","eaten"},
+        {"find","found","found"},{"forget","forgot","forgotten"},{"give","gave","given"},
+        {"lend","lent","lent"},{"make","made","made"},{"pay","paid","paid"},
+        {"read","read","read"},{"see","saw","seen"},{"sell","sold","sold"},
+        {"send","sent","sent"},{"show","showed","shown"},{"take","took","taken"},
+        {"teach","taught","taught"},{"tell","told","told"},
+        {"understand","understood","understood"},{"write","wrote","written"}
+    };
+    for (size_t i = 0; i < sizeof(irregular)/sizeof(*irregular); ++i)
+        if (!strcmp(verb->en,irregular[i].base) && !strcmp(verb->past,irregular[i].past))
+            return irregular[i].participle;
+    size_t bytes = strlen(verb->past);
+    return bytes >= 2u && !strcmp(verb->past+bytes-2u,"ed") ? verb->past : NULL;
+}
+
+static bool agentless_event_shape(const SentenceNode *node) {
+    const Clause *clause = &node->clause;
+    const Verb *verb = clause->verb;
+    return historical_event(node) && verb && (verb->roles & ARG_DIRECT) && !verb->object_link &&
+           !missing_roles(clause) && !present(&clause->subject) && present(&clause->object) &&
+           clause->time != TIME_EVERY_DAY;
+}
+
+static bool choose_unexpressed_agent(SentenceNode *node, Entity **roles, const RoleConstraint *allowed,
+                                     const Discourse *discourse) {
+    if (!agentless_event_shape(node) || (discourse && discourse->saturated)) return false;
+    for (size_t role = 1; role < 4; ++role) {
+        const Entity *entity = roles[role];
+        if (!present(entity)) continue;
+        const Nominal *head = &entity->head;
+        if (head->opaque || (allowed[role].types && !head->held_label &&
+            (!(entity_types(head) & allowed[role].types & ~MD_SEM_OTHER) ||
+             argument_match(entity,allowed[role]) != ROLE_MATCH))) return false;
+    }
+
+    const char *participle = english_participle(node->clause.verb);
+    if (!participle) return false;
+    /* A bare form shared by the result-state grammar can describe a state
+       instead of the source event. */
+    for (size_t i = 0; i < sizeof(verb_aspects)/sizeof(*verb_aspects); ++i)
+        if (verb_aspects[i].english_state && !strcmp(verb_aspects[i].english_state,participle))
+            return false;
+    node->clause.passive_participle = participle;
+    return true;
+}
+
 static bool choose_entry_rendering(Clause *clause) {
     if (!clause->japanese_entry || !clause->verb || !(clause->verb->flags & VB_LINK_BOARDABLE)) return true;
     Clause candidate = *clause;
@@ -4224,7 +4305,7 @@ static bool result_subject_proved(const Clause *clause) {
 }
 
 static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *discourse,
-                           bool source_english, ReferenceUse *used) {
+                           bool source_english, bool factual, ReferenceUse *used) {
     SentenceNode *node = &sentence->nodes[index];
     Clause *c = &node->clause;
     if (c->ambiguous_tense) return false;
@@ -4286,7 +4367,10 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         if (!role) subject = &antecedent->entity;
     }
     if (!bind_place_reference(sentence,index,c,discourse,used)) return false;
-    if (c->semantic_roles && !bind_omissions(c,roles,allowed,discourse,used)) return false;
+    if (c->semantic_roles && !bind_omissions(c,roles,allowed,discourse,used) &&
+        !(used->unexpressed_agent && !source_english && factual &&
+          choose_unexpressed_agent(node,roles,allowed,discourse)))
+        return false;
     if (!result_subject_proved(c)) return false;
     if (c->place) {
         unsigned types = entity_types(&c->subject.head);
@@ -4329,7 +4413,7 @@ static bool resolve_after_assertion(Sentence *sentence, size_t preceding, size_t
 static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
                          bool english, bool flow, ReferenceUse *used) {
     const SentenceNode *node = &sentence->nodes[index];
-    if (node->join == JOIN_NONE) return resolve_clause(sentence,index,discourse,english,used);
+    if (node->join == JOIN_NONE) return resolve_clause(sentence,index,discourse,english,flow,used);
     flow = flow && factual_relation(sentence,node);
     if (!flow)
         return resolve_tree(sentence,node->first,discourse,english,false,used) &&
@@ -4352,7 +4436,7 @@ static bool resolve_discourse(Sentence *sentence, const Discourse *discourse, bo
     if (used->scoped) return resolve_tree(sentence,0,discourse,source_english,true,used);
     for (size_t i = 0; i < sentence->count; ++i)
         if (sentence->nodes[i].join == JOIN_NONE &&
-            !resolve_clause(sentence,i,discourse,source_english,used)) return false;
+            !resolve_clause(sentence,i,discourse,source_english,false,used)) return false;
     return true;
 }
 
@@ -4405,6 +4489,7 @@ static bool parse_partial_nominals(Slice source, const MdLanguageOptions *option
     ReferenceUse partial = {.sentence_text=source.text,.sentence_begin=piece->source.begin,
         .scoped=options->aspectual,.grounded=options->grounded_references,
         .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+        .unexpressed_agent=options->unexpressed_agent && options->english,
         .partial_nominals=piece};
     if (!parse_document_sentence(source,options,discourse,english,&partial,sentence) ||
         *english == options->english || !piece->term_count ||
@@ -5393,7 +5478,8 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
 }
 
 static bool translate_partial(const char *source, Slice original, const MdLanguageOptions *options,
-                              size_t reserved, MdLanguageResult *out, size_t *total) {
+                              const Discourse *discourse, size_t reserved, MdLanguageResult *out,
+                              size_t *total) {
     size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
     if (capacity < 2) return false;
     bool english;
@@ -5422,17 +5508,29 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         if (part->connector.bytes) piece->link_source = absolute_span(source,part->connector);
         ReferenceUse used = {.sentence_text=part->raw.text,.sentence_begin=piece->source.begin,
                              .scoped=options->aspectual,.grounded=options->grounded_references,
-                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
-        /* Parse each operand without a borrowed subject or sibling references.
-           The intact tree has already established the scope and clause mood. */
-        bool exact = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
-                     operand_english == english && sentence.nodes[0].mood == part->mood &&
-                     resolve_discourse(&sentence,NULL,operand_english,&used) &&
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+                             .unexpressed_agent=options->unexpressed_agent && options->english &&
+                                                  !options->keep_source_language};
+        bool parsed = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
+                      operand_english == english && sentence.nodes[0].mood == part->mood;
+        const Discourse *context = NULL;
+        /* Only the first separated operand can use proven earlier sentences
+           before considering an unexpressed agent. No operand sees a sibling. */
+        if (parsed && i == 0 && used.unexpressed_agent && !operand_english && !discourse->english &&
+            (discourse->count || discourse->saturated)) {
+            for (size_t node = 0; node < sentence.count; ++node)
+                if (agentless_event_shape(&sentence.nodes[node])) {
+                    context = discourse;
+                    break;
+                }
+        }
+        bool exact = parsed && resolve_discourse(&sentence,context,operand_english,&used) &&
                      sentence_number_supported(&sentence,presentation.english);
         if (!exact) {
             ++unresolved;
             Discourse isolated = {0};
-            if (!parse_partial_nominals(part->raw,options,&isolated,&operand_english,&used,&sentence,piece) ||
+            if (!parse_partial_nominals(part->raw,options,context ? context : &isolated,
+                                        &operand_english,&used,&sentence,piece) ||
                 operand_english != english || sentence.nodes[0].mood != part->mood) {
                 piece->term_count = 0;
                 continue;
@@ -5446,6 +5544,8 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         piece->resolved = true;
         piece->analysis_complete = exact;
         piece->has_proper_name = sentence_has_proper_name(&sentence);
+        piece->unexpressed_agent = sentence_unexpressed_agent(&sentence);
+        piece->antecedent = used.previous;
         piece->antecedent_clause = used.clause;
         piece->tense_basis = used.tense_basis;
     }
@@ -5485,13 +5585,15 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         bool english_parsed;
         ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
                              .scoped=options->aspectual,.grounded=options->grounded_references,
-                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+                             .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
+                                                  options->english && !options->keep_source_language};
         bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,&sentence);
         if (known && !sentence_number_supported(&sentence,
                                                 options->keep_source_language ? english_parsed : options->english))
             known = false;
         if (!known && operation == MD_LANGUAGE_TRANSLATE && options->partial_clauses &&
-            translate_partial(source,original,options,sentences.count-i-1,out,&total)) {
+            translate_partial(source,original,options,&discourse,sentences.count-i-1,out,&total)) {
             reset_discourse(&discourse);
             continue;
         }
@@ -5541,6 +5643,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         piece->resolved = true;
         piece->analysis_complete = known && !adds_heading && !piece->term_count;
         piece->has_proper_name = known && sentence_has_proper_name(&sentence);
+        piece->unexpressed_agent = known && sentence_unexpressed_agent(&sentence);
         if (piece->term_count) ++out->unresolved;
     }
     if (!out->unresolved) return MD_LANGUAGE_COMPLETE;

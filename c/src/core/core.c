@@ -594,7 +594,7 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
-    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31;
+    bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33;
     const char *answer, *answer_origin, *bound_id;
     bool bound_document;
     size_t bound_slot;
@@ -1920,6 +1920,7 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
     write_language_result_path(w,source);
     write_language_span(w,"原文位置",position);
     write_language_basis(w,source,piece);
+    if (piece->unexpressed_agent) md_write(w,",\"動作主\":\"原文で省略\"");
     write_language_terms(w,source,piece,text);
     if (source->citation) {
         md_write(w,",\"出所\":");
@@ -2554,7 +2555,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         .nominal_relations = ctx->dialogue_r16, .predicative_aspect = ctx->dialogue_r19,
         .verbal_aspect = ctx->dialogue_r25, .locative_references = ctx->dialogue_r26,
         .partial_nominals = ctx->dialogue_r28,
-        .strict_role_proof = ctx->dialogue_r31
+        .strict_role_proof = ctx->dialogue_r31,
+        .unexpressed_agent = ctx->dialogue_r33
     };
     int type = field(j,target,"種別");
     if (ctx->dialogue_r4 && operation == MD_LANGUAGE_DRAFT &&
@@ -2750,7 +2752,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R29) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R30) ||
                        str_is(&origin,version,MD_INPUT_VERSION_C50_R31) ||
-                       str_is(&origin,version,MD_INPUT_VERSION_C50_R32)));
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R32) ||
+                       str_is(&origin,version,MD_INPUT_VERSION_C50_R33)));
     if (!str_is(&request,field(&request,op,"機能"),"起草") ||
         !kind(&request,conditions,MD_JSON_ARRAY) || request.nodes[conditions].child >= 0 ||
         !object_size(&request,field(&request,branch,"制約"),0) ||
@@ -4469,7 +4472,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     if (!kind(&j,raw,MD_JSON_STRING) || !str_is(&j,field(&j,body,"主体"),scope->actor)) return MD_ERROR;
     size_t source_len = j.nodes[raw].text_len;
     int version = field(&j,body,"入力版");
-    bool dialogue_r31 = str_is(&j,version,MD_INPUT_VERSION_C50_R31) ||
+    bool dialogue_r33 = str_is(&j,version,MD_INPUT_VERSION_C50_R33);
+    bool dialogue_r31 = dialogue_r33 || str_is(&j,version,MD_INPUT_VERSION_C50_R31) ||
                         str_is(&j,version,MD_INPUT_VERSION_C50_R32);
     bool dialogue_r30 = dialogue_r31 || str_is(&j,version,MD_INPUT_VERSION_C50_R30);
     bool dialogue_r29 = dialogue_r30 || str_is(&j,version,MD_INPUT_VERSION_C50_R29);
@@ -4603,7 +4607,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .dialogue_r15 = dialogue_r15,
         .dialogue_r16 = dialogue_r16,
         .dialogue_r17 = dialogue_r17,
-        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27, .dialogue_r28 = dialogue_r28, .dialogue_r29 = dialogue_r29, .dialogue_r30 = dialogue_r30, .dialogue_r31 = dialogue_r31,
+        .dialogue_r18 = dialogue_r18, .dialogue_r19 = dialogue_r19, .dialogue_r20 = dialogue_r20, .dialogue_r21 = dialogue_r21, .dialogue_r22 = dialogue_r22, .dialogue_r23 = dialogue_r23, .dialogue_r24 = dialogue_r24, .dialogue_r25 = dialogue_r25, .dialogue_r26 = dialogue_r26, .dialogue_r27 = dialogue_r27, .dialogue_r28 = dialogue_r28, .dialogue_r29 = dialogue_r29, .dialogue_r30 = dialogue_r30, .dialogue_r31 = dialogue_r31, .dialogue_r33 = dialogue_r33,
         .prior_judgment = prior, .changed_judgments = changed
     };
     return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);

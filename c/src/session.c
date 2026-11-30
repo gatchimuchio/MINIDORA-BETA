@@ -1454,7 +1454,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R32,NULL,NULL,false,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C50_R33,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1526,6 +1526,7 @@ static bool replay_group(void *context, const char *origin, const char *request,
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R30)) grammar = MD_INPUT_C50_R30;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R31)) grammar = MD_INPUT_C50_R31;
         else if (!strcmp(version,MD_INPUT_VERSION_C50_R32)) grammar = MD_INPUT_C50_R32;
+        else if (!strcmp(version,MD_INPUT_VERSION_C50_R33)) grammar = MD_INPUT_C50_R33;
         else return false;
     }
 

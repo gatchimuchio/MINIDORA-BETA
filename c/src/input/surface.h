@@ -92,6 +92,7 @@ bool md_surface_parse_dialogue_r20(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r21(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r30(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 

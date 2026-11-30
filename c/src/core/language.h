@@ -45,6 +45,7 @@ typedef struct {
     bool locative_references; /* Bind case-marked places to an established antecedent. */
     bool partial_nominals; /* Quote a case-bound noun whose translation is unresolved. */
     bool strict_role_proof; /* Check attested noun concepts against the required role types. */
+    bool unexpressed_agent; /* Translate an established event whose Japanese agent is unstated. */
 } MdLanguageOptions;
 
 typedef enum {
@@ -140,6 +141,7 @@ typedef struct {
     bool resolved;
     /* A raw edit or caller-supplied heading may contain unanalyzed text. */
     bool analysis_complete, has_proper_name;
+    bool unexpressed_agent; /* The source leaves the agent unstated; no actor was resolved. */
     MdChatSpan antecedent; /* Source range covering the preceding sentences used for a reference. */
     MdChatSpan antecedent_clause; /* Earlier asserted clause within the source sentence. */
     MdChatSpan tense_basis; /* Supporting interval or event in the original text. */
