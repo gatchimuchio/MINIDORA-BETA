@@ -29,7 +29,7 @@ typedef struct {
     const Token *tokens;
     size_t at, end;
     bool enhanced, implicit_result, chat, dialogue, dialogue_r3, dialogue_r4, draft_suffixes, dialogue_r13, dialogue_r14;
-    bool dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18;
+    bool dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19;
 } Cursor;
 
 enum { TOKEN_LIMIT = 128 };
@@ -1712,8 +1712,58 @@ static bool chat_targets(Cursor c, MdSurface *out)
     return chat_target(c,&out->object,&out->object_kind,topic_action(out->operation));
 }
 
+static bool display_colon(const Cursor *c, size_t at)
+{
+    return token_is(c,at,":") || token_is(c,at,"：");
+}
+
+static Cursor display_prefix(Cursor c)
+{
+    if (!take(&c,ANAPHOR)) return c;
+    TokenKind noun = peek(&c);
+    if (noun == DOCUMENT || noun == RESULT || noun == CHAT_ACTION) {
+        Cursor named = c;
+        const Token *head = &named.tokens[named.at++];
+        if (take(&named,OBJECT) || (unsigned char)c.source[head->span.begin] < 0x80u) return named;
+    }
+    (void)take(&c,OBJECT);
+    return c;
+}
+
+static bool display_start(TokenKind kind)
+{
+    return kind == MOD_STYLE || kind == MOD_IN || kind == MOD_AS || kind == TO ||
+           kind == MOD_FORMAT || kind == MOD_LANGUAGE || kind == MOD_BULLET || kind == AGAIN ||
+           kind == NUMBER || kind == NUMBER_WORD;
+}
+
+static bool chat_delimited_target(Cursor modifiers, Cursor target, MdSurface *out)
+{
+    MdSurface trial = *out;
+    while (modifiers.at < modifiers.end && modifiers.tokens[modifiers.end-1].kind == PLEASE)
+        --modifiers.end;
+    if (!display_start(peek(&modifiers)) || target.end-target.at != 1u || peek(&target) != QUOTE ||
+        !chat_modifiers(modifiers,&trial) ||
+        !(trial.output_locale || trial.output_format || trial.style || trial.amount) ||
+        !chat_targets(target,&trial)) return false;
+    *out = trial;
+    return true;
+}
+
 static bool chat_body(Cursor c, MdSurface *out)
 {
+    if (c.dialogue_r19) {
+        Cursor prefix = display_prefix(c);
+        if (display_start(peek(&prefix))) {
+            for (size_t at = prefix.at+1; at < c.end; ++at) {
+                if (!display_colon(&c,at)) continue;
+                Cursor target = c;
+                prefix.end = at;
+                target.at = at+1;
+                return chat_delimited_target(prefix,target,out);
+            }
+        }
+    }
     if (c.dialogue_r17 && !strcmp(out->operation,"起草") && english_draft(c,out)) return true;
     for (size_t i = c.at; i < c.end; ++i) {
         TokenKind kind = c.tokens[i].kind;
@@ -1743,6 +1793,19 @@ static bool object_and_modifiers(Cursor c, MdSurface *out, bool require_modifier
 
 static bool chat_suffix(Cursor c, MdSurface *out)
 {
+    if (c.dialogue_r19 && c.end-c.at >= 4u && display_colon(&c,c.end-2)) {
+        Cursor prefix = display_prefix(c), target = c;
+        prefix.end = c.end-2;
+        while (prefix.at < prefix.end && prefix.tokens[prefix.end-1].kind == PLEASE) --prefix.end;
+        target.at = c.end-1;
+        if (prefix.at < prefix.end && prefix.tokens[prefix.end-1].kind == CHAT_ACTION) {
+            const Token *verb = &prefix.tokens[--prefix.end];
+            if ((unsigned char)c.source[verb->span.begin] >= 0x80u) {
+                out->operation = verb->value;
+                return chat_delimited_target(prefix,target,out);
+            }
+        }
+    }
     if (c.at == c.end || c.tokens[c.end-1].kind != CHAT_ACTION) return false;
     const Token *verb = &c.tokens[--c.end];
     if ((unsigned char)c.source[verb->span.begin] < 0x80u) return false;
@@ -2413,7 +2476,7 @@ bool md_surface_parse(const char *text, size_t bytes, MdSurface *out)
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,false,false,false,false,false,false);
     if (!count) return false;
-    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false,false,false};
+    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false,false,false,false};
     MdSurface trial = {0};
     if (!qualified_clause(input,bytes,&trial)) return false;
     *out = trial;
@@ -2758,13 +2821,14 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
 static bool parse_document(const char *text, size_t bytes, bool chat, bool dialogue,
                            bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
                            bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
-                           bool dialogue_r17, bool dialogue_r18, MdSurfaceDocument *out)
+                           bool dialogue_r17, bool dialogue_r18, bool dialogue_r19, MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,true,chat,dialogue,dialogue_r3,dialogue_r4,dialogue_r13);
     if (!count) return false;
     Cursor input = {text,tokens,0,count,true,false,chat,dialogue,dialogue_r3,dialogue_r4,
-                    draft_suffixes,dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16,dialogue_r17,dialogue_r18};
+                    draft_suffixes,dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16,
+                    dialogue_r17,dialogue_r18,dialogue_r19};
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (!partition(input,false,false,true,&result,&budget)) return false;
@@ -2774,62 +2838,67 @@ static bool parse_document(const char *text, size_t bytes, bool chat, bool dialo
 
 bool md_surface_parse_document(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,false,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,false,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_chat(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,false,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,false,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,false,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,false,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r3(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,false,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,false,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r4(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,false,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,false,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r11(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,false,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,false,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r13(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,false,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,false,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r14(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,false,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,false,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r15(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,false,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,false,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r16(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,false,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,false,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r17(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,false,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,false,false,out);
 }
 
 bool md_surface_parse_dialogue_r18(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,false,out);
+}
+
+bool md_surface_parse_dialogue_r19(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,out);
 }
 
 typedef struct {
@@ -2993,7 +3062,7 @@ MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, Md
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,true,true,true,true,true,false);
     if (!count) return MD_SURFACE_NO_CONDITION;
-    Cursor c = {text,tokens,0,count,true,false,true,true,true,true,false,false,false,false,false,false,false};
+    Cursor c = {text,tokens,0,count,true,false,true,true,true,true,false,false,false,false,false,false,false,false};
     if (c.end && c.tokens[c.end-1].kind == STOP) --c.end;
     MdSurfaceSpan quoted = {0};
     if (!condition_intent(&c,&quoted)) return MD_SURFACE_NO_CONDITION;

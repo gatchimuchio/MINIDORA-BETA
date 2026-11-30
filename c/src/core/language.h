@@ -39,6 +39,7 @@ typedef struct {
     bool nominal_relations; /* Enable a single explicit nominal attachment. */
     bool draft_literal; /* Internal syntax proof for same-language reporting. */
     bool interaction_activity; /* Keep raw clause positions for dialogue recognition. */
+    bool predicative_aspect; /* Interpret predicative change, persistence, and location. */
 } MdLanguageOptions;
 
 typedef enum {
