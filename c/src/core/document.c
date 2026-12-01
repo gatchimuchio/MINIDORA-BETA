@@ -39,7 +39,7 @@ static bool valid_view(const MdDocumentView *d) {
            d->text && safe_text(d->text->text,d->text->text_len,MD_DOCUMENT_LIMIT,true);
 }
 
-static bool positive_index(const MdJson *j, int value, size_t limit, size_t *number)
+static bool bounded_index(const MdJson *j, int value, size_t limit, size_t *number)
 {
     if (value < 0 || j->nodes[value].kind != MD_JSON_NUMBER) return false;
     *number = 0;
@@ -48,10 +48,38 @@ static bool positive_index(const MdJson *j, int value, size_t limit, size_t *num
         unsigned char c = (unsigned char)input->text[i];
         if (c < '0' || c > '9') return false;
         size_t digit = (size_t)(c-'0');
-        if (*number > (limit-digit)/10u) return false;
+        if (digit > limit || *number > (limit-digit)/10u) return false;
         *number = *number*10u+digit;
     }
-    return *number != 0;
+    return true;
+}
+
+static bool positive_index(const MdJson *j,int value,size_t limit,size_t *number)
+{
+    return bounded_index(j,value,limit,number) && *number;
+}
+
+static bool read_ocr_layout(const MdJson *j,int obj,MdOcrLayout *layout)
+{
+    int rows = md_json_get(j,obj,"行");
+    if (!positive_index(j,md_json_get(j,obj,"幅"),MD_OCR_SIDE,&layout->width) ||
+        !positive_index(j,md_json_get(j,obj,"高さ"),MD_OCR_SIDE,&layout->height) ||
+        rows < 0 || j->nodes[rows].kind != MD_JSON_ARRAY) return false;
+    for (int row=j->nodes[rows].child;row>=0;row=j->nodes[row].next) {
+        if (layout->count == MD_OCR_LINES || j->nodes[row].kind != MD_JSON_ARRAY) return false;
+        MdOcrLine *p = &layout->line[layout->count];
+        size_t *const dest[] = {&p->begin,&p->end,&p->x,&p->y,&p->width,&p->height};
+        int n = j->nodes[row].child;
+        for (size_t k=0;k<6u;++k) {
+            if (!bounded_index(j,n,k<2u ? MD_DOCUMENT_LIMIT : MD_OCR_SIDE,dest[k])) return false;
+            n = j->nodes[n].next;
+        }
+        if (n>=0 || p->begin != (layout->count ? layout->line[layout->count-1u].end+1u : 0u) ||
+            p->end <= p->begin || !p->width || !p->height || p->x+p->width > layout->width ||
+            p->y+p->height > layout->height) return false;
+        ++layout->count;
+    }
+    return layout->count != 0u;
 }
 
 bool md_document_projection_read(const MdJson *j, int node, MdDocumentProjection *out)
@@ -59,15 +87,20 @@ bool md_document_projection_read(const MdJson *j, int node, MdDocumentProjection
     const MdJsonNode *part = string_value(j,md_json_get(j,node,"シート"));
     const MdJsonNode *sha = string_value(j,md_json_get(j,node,"内容SHA256"));
     bool pdf = equals(j,node,"形式","PDF");
-    if (!(pdf || equals(j,node,"形式","XLSX")) || fields(j,node) != (pdf ? 3u : 7u) ||
-        (!pdf && (!part || !safe_text(part->text,part->text_len,MD_DOCUMENT_LABEL_LIMIT,false))) ||
+    bool ocr = equals(j,node,"形式","PDF-OCR") || equals(j,node,"形式","IMAGE-OCR");
+    bool ocr_page = equals(j,node,"形式","PDF-OCR");
+    bool xlsx = equals(j,node,"形式","XLSX");
+    if (!(pdf || ocr || xlsx) || fields(j,node) != (ocr ? (ocr_page ? 6u : 5u) : pdf ? 3u : 7u) ||
+        (xlsx && (!part || !safe_text(part->text,part->text_len,MD_DOCUMENT_LABEL_LIMIT,false))) ||
         !sha || sha->text_len != 64u) return false;
     for (size_t i = 0; i < sha->text_len; ++i) {
         char c = sha->text[i];
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
     }
     *out = (MdDocumentProjection){.sha256=sha->text};
-    if (pdf) return positive_index(j,md_json_get(j,node,"ページ"),64u,&out->page_number);
+    if (ocr && !read_ocr_layout(j,node,&out->ocr)) return false;
+    if (ocr && !ocr_page) return true;
+    if (pdf || ocr_page) return positive_index(j,md_json_get(j,node,"ページ"),64u,&out->page_number);
     const char *const anchors[] = {"開始行","開始列","終了行","終了列"};
     size_t *const positions[] = {&out->first_row,&out->first_column,&out->last_row,&out->last_column};
     for (size_t i = 0; i < 4u; ++i)
@@ -80,6 +113,26 @@ bool md_document_projection_read(const MdJson *j, int node, MdDocumentProjection
 
 void md_document_projection_write(MdWriter *w, const MdDocumentProjection *p)
 {
+    if (p->ocr.count) {
+        char segment[180];
+        md_write(w,p->page_number ? "{\"形式\":\"PDF-OCR\",\"ページ\":" : "{\"形式\":\"IMAGE-OCR\"");
+        if (p->page_number) {
+            snprintf(segment,sizeof segment,"%zu",p->page_number);
+            md_write(w,segment);
+        }
+        snprintf(segment,sizeof segment,",\"幅\":%zu,\"高さ\":%zu,\"行\":[",p->ocr.width,p->ocr.height);
+        md_write(w,segment);
+        for (size_t i=0;i<p->ocr.count;++i) {
+            const MdOcrLine *l = &p->ocr.line[i];
+            snprintf(segment,sizeof segment,"%s[%zu,%zu,%zu,%zu,%zu,%zu]",i ? "," : "",
+                     l->begin,l->end,l->x,l->y,l->width,l->height);
+            md_write(w,segment);
+        }
+        md_write(w,"],\"内容SHA256\":");
+        md_quote_n(w,p->sha256,strlen(p->sha256));
+        md_write(w,"}");
+        return;
+    }
     if (p->page_number) {
         char page[88];
         int n = snprintf(page,sizeof page,"{\"形式\":\"PDF\",\"ページ\":%zu,\"内容SHA256\":",p->page_number);
@@ -107,12 +160,21 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
         !equals(j,body,"認識種別","資料記載") || fields(j,body) != (web ? 4u : 3u)) return false;
     int source = md_json_get(j,doc,"出所");
     d->projection = md_json_get(j,doc,"資料構造");
-    MdDocumentProjection projection;
+    MdDocumentProjection projection = {0};
     if (d->projection >= 0 && (web || !md_document_projection_read(j,d->projection,&projection)))
         return false;
     d->label = string_value(j,md_json_get(j,doc,"名称"));
     d->text = string_value(j,md_json_get(j,doc,"本文"));
     d->source = string_value(j,source);
+    if (d->projection >= 0 && projection.ocr.count) {
+        if (!d->text) return false;
+        for (size_t i=0;i<projection.ocr.count;++i) {
+            MdOcrLine *line = &projection.ocr.line[i];
+            if (line->end > d->text->text_len || (line->begin && d->text->text[line->begin-1u] != '\n') ||
+                memchr(d->text->text+line->begin,'\n',line->end-line->begin) ||
+                (i+1u == projection.ocr.count && line->end != d->text->text_len)) return false;
+        }
+    }
     const MdJsonNode *media = string_value(j,md_json_get(j,doc,"媒体"));
     return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u) &&
            (equals(j,doc,"媒体","text/plain") || (web && media && md_web_media_supported(media->text))) &&
@@ -138,7 +200,7 @@ bool md_document_encode(const MdScope *scope, size_t turn, const char *label, co
         md_quote_n(&w,source,source_n);
     }
     if (projection) {
-        if ((!projection->part && !projection->page_number) || !projection->sha256) return false;
+        if ((!projection->part && !projection->page_number && !projection->ocr.count) || !projection->sha256 || projection->ocr.count > MD_OCR_LINES) return false;
         md_write(&w,",\"資料構造\":");
         md_document_projection_write(&w,projection);
     }

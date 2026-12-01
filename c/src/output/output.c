@@ -1,5 +1,6 @@
 #include "../internal.h"
 #include "../core/language.h"
+#include "../core/document.h"
 #include "../core/knowledge.h"
 
 #include <stdio.h>
@@ -234,6 +235,21 @@ static bool write_quote(MdWriter *w, const MdJson *j, int block, bool english) {
                          (english ? " / Worksheet " : " / シート "));
         write_display(w,page ? page : sheet,DISPLAY_INLINE,false);
     }
+    MdDocumentProjection layout;
+    if (projection >= 0 && md_document_projection_read(j,projection,&layout) && layout.ocr.count) {
+        const char *a = number_text(j,md_json_get(j,origin,"開始"));
+        const char *b = number_text(j,md_json_get(j,origin,"終了"));
+        if (!a || !b) return false;
+        unsigned long begin = strtoul(a,NULL,10), end = strtoul(b,NULL,10);
+        for (size_t i=0;i<layout.ocr.count;++i) {
+            const MdOcrLine *line = &layout.ocr.line[i];
+            if (line->end <= begin || line->begin >= end) continue;
+            char coords[144];
+            snprintf(coords,sizeof coords,english ? " / OCR line %zu (%zu,%zu) %zux%zu px" :
+                     " / OCR %zu行目 左上(%zu,%zu) 幅%zu 高さ%zu px",i+1u,line->x,line->y,line->width,line->height);
+            md_write(w,coords);
+        }
+    }
     md_write(w,"\n> ");
     write_display(w,text,DISPLAY_QUOTATION,false);
     return w->ok;
@@ -376,6 +392,48 @@ static bool write_table(MdWriter *w, const MdJson *j, int block, bool english, u
     return w->ok;
 }
 
+static void write_discourse_reference(MdWriter *w, const char *value, bool english) {
+    md_write(w,english ? "“" : "「");
+    write_display(w,value,DISPLAY_INLINE,false);
+    md_write(w,english ? "”" : "」");
+}
+
+static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool english) {
+    int frame = md_json_get(j,block,"会話記述");
+    const char *act = string_field(j,block,"発話行為");
+    const char *topic = string_field(j,frame,"話題");
+    const char *focus = string_field(j,frame,"焦点");
+    const char *previous = string_field(j,frame,"前焦点");
+    const char *statement = string_field(j,frame,"発話");
+    if (!act || !topic || !focus || !statement) return false;
+    if (!strcmp(act,"選択") || !strcmp(act,"活動")) {
+        bool selected = !strcmp(act,"選択");
+        if (english) md_write(w,selected ? "You mentioned " : "You said ");
+        else if (selected) md_write(w,"先ほどの発言は");
+        write_discourse_reference(w,statement,english);
+        if (selected) md_write(w,english ? "." : "です。");
+        else md_write(w,english ? ". Which part would you like to discuss?" :
+                                "と話してくれましたね。どのあたりをもう少し話したいですか？");
+    } else if (!strcmp(act,"相談")) {
+        if (english) md_write(w,"For ");
+        write_discourse_reference(w,topic,english);
+        md_write(w,english ? ", start with one recent situation. What happened, and what would you like to change?" :
+                            "について、最近の場面を一つ選んでみましょう。何が起きて、どう変わるとよさそうですか？");
+    } else if (!strcmp(act,"焦点") && previous) {
+        if (english) md_write(w,"For ");
+        write_discourse_reference(w,topic,english);
+        if (strcmp(topic,previous)) {
+            md_write(w,english ? ", you previously mentioned " : "の相談で、先ほどの");
+            write_discourse_reference(w,previous,english);
+            md_write(w,english ? " and then " : "に続いて");
+        } else md_write(w,english ? ", you mentioned " : "の中でも");
+        write_discourse_reference(w,focus,english);
+        md_write(w,english ? ". What happened in one specific situation?" :
+                            "が気になっているのですね。具体的な場面を一つ教えてください。");
+    } else return false;
+    return w->ok;
+}
+
 static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {
     if (depth > MAX_BLOCK_DEPTH) return false;
     const char *type = string_field(j,block,"種別");
@@ -398,6 +456,7 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         write_label(w,certainty,english,evidence_labels,sizeof(evidence_labels) / sizeof(*evidence_labels));
         md_write(w,english ? "] " : "］");
     }
+    if (!strcmp(type,"会話")) return write_discourse(w,j,block,english);
     if (!strcmp(type,"文") || !strcmp(type,"部分文")) {
         const char *text = string_field(j,block,"本文");
         if (!text) return false;
@@ -470,6 +529,68 @@ static bool display_limit(const MdJson *j, int body, size_t *limit) {
     return true;
 }
 
+static bool write_news(MdWriter *w, const MdJson *j, int blocks, bool english)
+{
+    int block = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int value = md_json_get(j,block,"値"), articles = md_json_get(j,value,"記事");
+    if (block < 0 || j->nodes[block].next >= 0 || !node_is(j,articles,MD_JSON_ARRAY) ||
+        j->nodes[articles].child < 0) return false;
+    unsigned number = 0;
+    for (int i = j->nodes[articles].child; i >= 0; i = j->nodes[i].next) {
+        int excerpt = md_json_get(j,i,"本文抜粋");
+        const char *published = string_field(j,i,"掲載日時"), *source = string_field(j,excerpt,"出所");
+        const char *text = string_field(j,excerpt,"本文");
+        if (!published || !source || !text) return false;
+        char label[20];
+        int n = snprintf(label,sizeof label,"%u. ",++number);
+        if (n <= 0 || (size_t)n >= sizeof label) return false;
+        if (number > 1u) md_write(w,"\n\n");
+        md_write(w,label);
+        write_display(w,text,DISPLAY_QUOTATION,false);
+        md_write(w,english ? "\n   Published " : "\n   掲載 ");
+        write_display(w,published,DISPLAY_INLINE,false);
+        md_write(w,"  ");
+        write_display(w,source,DISPLAY_INLINE,false);
+    }
+    return w->ok;
+}
+
+static bool write_purpose_review(MdWriter *w, const MdJson *j, int blocks, bool english) {
+    int block = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int value = md_json_get(j,block,"値"), docs = md_json_get(j,value,"資料");
+    const char *purpose = string_field(j,value,"用途"), *query = string_field(j,value,"検索語");
+    if (block < 0 || j->nodes[block].next >= 0 || !purpose || !query ||
+        !node_is(j,docs,MD_JSON_ARRAY) || j->nodes[docs].child < 0) return false;
+    md_write(w,english ? "Profile " : "用途 ");
+    write_display(w,purpose,DISPLAY_INLINE,false);
+    if (*query) {
+        md_write(w,english ? " — search for " : "　検索語 ");
+        write_display(w,query,DISPLAY_INLINE,false);
+    }
+    for (int doc = j->nodes[docs].child; doc >= 0; doc = j->nodes[doc].next) {
+        int excerpts = md_json_get(j,doc,"抜粋"), more = md_json_get(j,doc,"続き");
+        md_write(w,"\n\n");
+        if (!write_source(w,j,doc,english) || !node_is(j,excerpts,MD_JSON_ARRAY) ||
+            (!node_is(j,more,MD_JSON_TRUE) && !node_is(j,more,MD_JSON_FALSE))) return false;
+        if (j->nodes[excerpts].child < 0)
+            md_write(w,english ? "\nNo matching passages." : "\n該当する箇所はありません。");
+        for (int item = j->nodes[excerpts].child; item >= 0; item = j->nodes[item].next) {
+            const char *line = number_text(j,md_json_get(j,item,"行"));
+            const char *text = string_field(j,item,"本文");
+            if (!line || !text) return false;
+            md_write(w,english ? "\nLine " : "\n");
+            md_write(w,line);
+            md_write(w,english ? ", bytes " : " 行目、原文バイト ");
+            if (!write_byte_span(w,j,item)) return false;
+            md_write(w,"\n");
+            write_display(w,text,DISPLAY_QUOTATION,false);
+        }
+        if (node_is(j,more,MD_JSON_TRUE))
+            md_write(w,english ? "\nAdditional passages omitted." : "\nこのほかにも該当する箇所があります。");
+    }
+    return w->ok;
+}
+
 static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
     char text[TEXT_CAP] = "";
     MdWriter w = {text,0,sizeof(text),true};
@@ -480,7 +601,11 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
         write_label(&w,state,english,result_states,sizeof(result_states) / sizeof(*result_states));
         md_write(&w,"\n");
     }
-    bool valid = write_sequence(&w,j,blocks,english,false,0);
+    const char *id = string_field(j,md_json_get(j,body,"専門能力"),"識別");
+    bool valid;
+    if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);
+    else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);
+    else valid = write_sequence(&w,j,blocks,english,false,0);
     const char *selection = string_field(j,body,"選択範囲");
     int one = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
     const char *type = string_field(j,one,"種別");
@@ -883,6 +1008,8 @@ static char *render_body(const MdJson *j, int body, bool english) {
     static const struct { const char *reason, *en, *ja; } specialized_errors[] = {
         {"NEWS_RESULT_UNAVAILABLE","There is no available article list in this conversation.",
          "この会話で参照できる記事一覧がありません。"},
+        {"CONVERSATION_PREMISE_NEGATED","You negated the premise. What would you like help with?",
+                                            "その状況には当てはまらないのですね。相談したい内容を教えてください。"},
         {"NEWS_ARTICLE_NUMBER_REQUIRED","Choose an article number from the results.",
          "記事一覧から読む記事の番号を指定してください。"},
         {"NEWS_ARTICLE_NOT_FOUND","The selected article number is absent.",

@@ -2,11 +2,13 @@
 #define MD_DOCUMENT_H
 
 #include "../internal.h"
+#include "../common/ocr_layout.h"
 #include "web_receipt.h"
 
 typedef struct {
     const char *part, *sha256;
     size_t first_row, first_column, last_row, last_column, page_number;
+    MdOcrLayout ocr;
 } MdDocumentProjection;
 
 typedef struct {

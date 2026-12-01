@@ -372,8 +372,8 @@ static bool link_url(const MdWebResult *response, const char *host, Range source
 {
     char href[MD_WEB_URL_LIMIT + 1];
     Text buffer = {href, sizeof href, 0, false};
-    source = trim(response->body, source);
-    return decode_text(response->body, source, &buffer, NULL) && buffer.size != 0 &&
+    source = trim(md_web_entity(response), source);
+    return decode_text(md_web_entity(response), source, &buffer, NULL) && buffer.size != 0 &&
            resolve(response->final_url, host, href, url);
 }
 
@@ -536,6 +536,27 @@ static void html_metadata(const char *raw, Token t, MdWebContent *out,
     }
 }
 
+/* Article metadata is evidence only. Accept a publisher's typed JSON-LD article,
+   never a date attached to an unrelated resource on the page. */
+static void article_date(const char *raw, Range script, MdWebContent *out, bool *conflict)
+{
+    if (script.end-script.begin > MD_JSON_LIMIT) return;
+    MdJson j;
+    MdJsonSpan spans[MD_JSON_NODES];
+    if (!md_json_parse_document(&j,raw+script.begin,script.end-script.begin,spans)) return;
+    int type = md_json_get(&j,0,"@type"), date = md_json_get(&j,0,"datePublished");
+    if (type < 0 || date < 0 || j.nodes[type].kind != MD_JSON_STRING ||
+        j.nodes[date].kind != MD_JSON_STRING) return;
+    static const char *const types[] = {"NewsArticle","Article","ReportageNewsArticle","BlogPosting"};
+    for (size_t i = 0; i < sizeof types/sizeof *types; ++i) {
+        if (strcmp(j.nodes[type].text,types[i])) continue;
+        Range value = {script.begin+spans[date].begin+1u,script.begin+spans[date].end-1u};
+        metadata(raw,value,out->published,sizeof out->published,&out->published_begin,
+                 &out->published_end,conflict,true);
+        return;
+    }
+}
+
 typedef struct {
     char url[MD_WEB_URL_LIMIT + 1], label[129];
     Text text;
@@ -556,12 +577,13 @@ static void close_anchor(Anchor *a, MdWebContent *out, const char *host, size_t 
 static MdWebStatus html(const MdWebResult *response, const char *host, size_t at,
                          MdWebContent *out)
 {
-    const char *raw = response->body;
+    const char *raw = md_web_entity(response);
     const size_t size = response->body_size;
     char line[MD_WEB_BODY_LIMIT + 1];
     Text block = {line, sizeof line, 0, false};
     Range block_source = {0, 0}, hidden = {0, 0};
     size_t hidden_level = 0;
+    bool extended = size > MD_WEB_BODY_LIMIT, paragraph = false, main_region = false;
     bool head = false, date_conflict = false, version_conflict = false;
     Anchor anchor = {0};
     for (; at < size;) {
@@ -571,7 +593,17 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
         if (t.kind == TOKEN_IGNORE || t.kind == TOKEN_CDATA) continue;
         if (t.kind == TOKEN_TEXT) {
             if (!head && hidden_level == 0) {
-                if (!decode_text(raw, t.source, &block, &block_source)) return MD_WEB_LIMIT;
+                if (!extended) {
+                    if (!decode_text(raw,t.source,&block,&block_source)) return MD_WEB_LIMIT;
+                } else if (main_region && paragraph && out->span_count < 4u &&
+                           out->text_size < 1500u && block.size < 450u) {
+                    Range part = t.source;
+                    if (part.end-part.begin > 450u-block.size) {
+                        part.end = part.begin+450u-block.size;
+                        while (part.end > part.begin && ((unsigned char)raw[part.end] & 0xc0u) == 0x80u) --part.end;
+                    }
+                    if (!decode_text(raw,part,&block,&block_source)) return MD_WEB_LIMIT;
+                }
                 if (anchor.valid && !anchor.label_long &&
                     !decode_text(raw, t.source, &anchor.text, NULL)) anchor.label_long = true;
             }
@@ -580,6 +612,10 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
         if (!t.closing && raw_element(raw, t.name)) {
             size_t close = raw_close(raw, size, at, t.name);
             if (close == size) break;
+            Range type;
+            if (extended && is_name(raw,t.name,"script") && attribute(raw,t,"type",&type) &&
+                is_name(raw,trim(raw,type),"application/ld+json"))
+                article_date(raw,(Range){at,close},out,&date_conflict);
             Token ending = next_token(raw, size, close);
             if (ending.kind != TOKEN_TAG || !ending.closing) return MD_WEB_INVALID;
             at = ending.source.end;
@@ -606,6 +642,11 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
         }
         if (!t.closing) html_metadata(raw, t, out, &date_conflict, &version_conflict);
         if (head) continue;
+        if (extended) {
+            if (is_name(raw,t.name,"main") || is_name(raw,t.name,"article")) main_region = !t.closing;
+            if (is_name(raw,t.name,"p")) paragraph = !t.closing;
+            if (t.closing && (is_name(raw,t.name,"main") || is_name(raw,t.name,"article"))) paragraph = false;
+        }
         if (block_element(raw, t.name) && !flush(out, &block, &block_source)) return MD_WEB_LIMIT;
         if (is_name(raw, t.name, "a")) {
             close_anchor(&anchor, out, host, t.closing ? t.source.end : t.source.begin);
@@ -633,18 +674,18 @@ static Range local_name(const char *raw, Range name)
     return name;
 }
 
-typedef enum { FEED_NONE, FEED_TITLE, FEED_URL, FEED_DATE } FeedField;
+typedef enum { FEED_NONE, FEED_TITLE, FEED_URL, FEED_DATE, FEED_ITEM_DATE } FeedField;
 
 static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at,
                          MdWebContent *out, bool atom)
 {
-    const char *raw = response->body;
+    const char *raw = md_web_entity(response);
     const size_t size = response->body_size;
     Range stack[32], field_source = {0, 0};
     size_t depth = 0, item_depth = 0, field_depth = 0, first_candidate = 0;
     size_t link_begin = 0;
     bool root = false, closed = false, field_long = false, date_conflict = false;
-    char label[129] = {0};
+    char label[129] = {0}, published[80] = {0};
     char value[MD_WEB_URL_LIMIT + 1], url[MD_WEB_URL_LIMIT + 1];
     Text contents = {value, sizeof value, 0, false};
     FeedField field = FEED_NONE;
@@ -676,6 +717,8 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
                         memcpy(label, value, contents.size + 1);
                     } else if (field == FEED_URL && resolve(response->final_url, host, value, url)) {
                         (void)candidate(out, host, url, (Range){link_begin, at});
+                    } else if (field == FEED_ITEM_DATE && contents.size < sizeof published) {
+                        memcpy(published,value,contents.size+1u);
                     } else if (field == FEED_DATE) {
                         metadata(raw, field_source, out->published, sizeof out->published,
                                  &out->published_begin, &out->published_end, &date_conflict, false);
@@ -685,8 +728,9 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
                 field_depth = 0;
             }
             if (item_depth == depth) {
-                for (size_t i = first_candidate; label[0] != '\0' && i < out->candidate_count; ++i) {
-                    memcpy(out->candidates[i].label, label, strlen(label) + 1);
+                for (size_t i = first_candidate; i < out->candidate_count; ++i) {
+                    if (label[0]) memcpy(out->candidates[i].label,label,strlen(label)+1u);
+                    memcpy(out->candidates[i].published,published,strlen(published)+1u);
                 }
                 item_depth = 0;
             }
@@ -707,6 +751,7 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
             continue;
         }
         if (field == FEED_NONE && item && is_name(raw, name, "title")) field = FEED_TITLE;
+        else if (field == FEED_NONE && item && is_name(raw,name,atom ? "published" : "pubDate")) field = FEED_ITEM_DATE;
         else if (field == FEED_NONE && item && !atom && is_name(raw, name, "link")) field = FEED_URL;
         else if (field == FEED_NONE && !atom && depth == 2 &&
                  is_name(raw, local_name(raw, stack[1]), "channel") &&
@@ -725,7 +770,7 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
               is_name(raw, name, "item")))) {
             item_depth = depth + 1;
             first_candidate = out->candidate_count;
-            label[0] = '\0';
+            label[0] = published[0] = '\0';
         }
         stack[depth++] = t.name;
     }
@@ -742,20 +787,39 @@ MdWebStatus md_web_content(const MdWebResult *response, const char *allowed_host
     if (!md_web_url_allowed(response->final_url, allowed_host)) return MD_WEB_DENIED;
     const size_t size = response->body_size;
     if (size == 0) return MD_WEB_EMPTY;
-    if (size > MD_WEB_BODY_LIMIT || memchr(response->body, '\0', size) != NULL ||
-        !md_utf8_valid(response->body, size)) return MD_WEB_INVALID;
+    if (size > MD_WEB_ENTITY_LIMIT || !md_web_entity(response) || memchr(md_web_entity(response), '\0', size) != NULL ||
+        !md_utf8_valid(md_web_entity(response), size)) return MD_WEB_INVALID;
     const char *media = response->media_type;
-    size_t at = size >= 3 && memcmp(response->body, "\xef\xbb\xbf", 3) == 0 ? 3u : 0u;
+    size_t at = size >= 3 && memcmp(md_web_entity(response), "\xef\xbb\xbf", 3) == 0 ? 3u : 0u;
     MdWebStatus status;
     if (strcmp(media, "text/html") == 0) {
         status = html(response, allowed_host, at, out);
     } else if (strcmp(media, "application/atom+xml") == 0 ||
                strcmp(media, "application/rss+xml") == 0) {
         status = feed(response, allowed_host, at, out, strcmp(media, "application/atom+xml") == 0);
+    } else if (!strcmp(media,"application/xml") || !strcmp(media,"text/xml")) {
+        const char *raw = md_web_entity(response);
+        size_t scan = at;
+        bool atom = false, recognized = false;
+        while (scan < size) {
+            Token root = next_token(raw,size,scan);
+            scan = root.source.end;
+            if (root.kind == TOKEN_IGNORE || (root.kind == TOKEN_TEXT && trim(raw,root.source).begin == root.source.end)) continue;
+            if (root.kind == TOKEN_TAG && !root.closing) {
+                Range name = local_name(raw,root.name);
+                atom = is_name(raw,name,"feed");
+                recognized = atom || is_name(raw,name,"rss");
+            }
+            break;
+        }
+        status = recognized ? feed(response,allowed_host,at,out,atom) : MD_WEB_MEDIA;
     } else if (strcmp(media, "text/plain") == 0 || strcmp(media, "application/json") == 0) {
-        memcpy(out->text, response->body, size);
-        out->text_size = size;
-        out->spans[out->span_count++] = (MdWebSpan){0, size, 0, size};
+        if (size > MD_WEB_BODY_LIMIT && !strcmp(media,"application/json")) return MD_WEB_LIMIT;
+        size_t bytes = size > MD_WEB_BODY_LIMIT ? 1500u : size;
+        while (bytes < size && ((unsigned char)md_web_entity(response)[bytes] & 0xc0u) == 0x80u) --bytes;
+        memcpy(out->text,md_web_entity(response),bytes);
+        out->text_size = bytes;
+        out->spans[out->span_count++] = (MdWebSpan){0,bytes,0,bytes};
         status = MD_WEB_OK;
     } else {
         status = MD_WEB_MEDIA;

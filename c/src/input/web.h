@@ -7,6 +7,7 @@
 #define MD_WEB_URL_LIMIT 1024
 #define MD_WEB_HOST_LIMIT 253
 #define MD_WEB_BODY_LIMIT 3072
+#define MD_WEB_ENTITY_LIMIT (1024u * 1024u)
 #define MD_WEB_MEDIA_LIMIT 24
 
 typedef enum {
@@ -33,7 +34,9 @@ typedef struct {
     char retrieved_at[21];
     char content_sha256[65];
     char body[MD_WEB_BODY_LIMIT + 1];
-    size_t body_size;
+    size_t body_size, byte_limit;
+    /* Caller-owned acquisition workspace, used only for entities above the inline limit. */
+    char *extended;
 } MdWebResult;
 
 /* Lexical check only. The configured host must be an exact DNS name. The
@@ -48,6 +51,12 @@ bool md_web_same_resource(const char *a, const char *b, const char *allowed_host
    [0, body_size) in the HTTP entity, after transport framing. Redirects
    are not followed. If known, response metadata is retained on failure. */
 MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out);
+
+MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdWebResult *out,
+                                  char *workspace, size_t byte_limit);
+static inline const char *md_web_entity(const MdWebResult *r) {
+    return r->body_size > MD_WEB_BODY_LIMIT ? r->extended : r->body;
+}
 
 bool md_web_media_supported(const char *media_type);
 

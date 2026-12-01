@@ -912,6 +912,77 @@ static void japanese_finite(char out[96], const Verb *verb, Tense tense, bool ne
 }
 
 
+typedef struct { const char *term; unsigned groups; } EventSpelling;
+static const EventSpelling event_spellings[] = {
+#include "../../data/language/activity_verbs.inc"
+};
+
+static bool event_spelling(const char *key, unsigned group)
+{
+    size_t low=0, high=sizeof event_spellings/sizeof *event_spellings;
+    while (low<high) {
+        size_t middle=low+(high-low)/2u;
+        int order=strcmp(key,event_spellings[middle].term);
+        if (!order) return (event_spellings[middle].groups & (1u<<group))!=0;
+        if (order<0) high=middle;
+        else low=middle+1u;
+    }
+    return false;
+}
+
+/* Only a recognized inflection and dictionary class license a Japanese event.
+ * The lexical lookup asserts no verb sense or unexpressed argument. */
+static bool event_stem(Slice source, size_t stem_end, unsigned group, size_t *begin)
+{
+    const char *ending=japanese_forms[group].ending;
+    size_t ending_size=strlen(ending);
+    static const char *const particles[]={"は","が","を","に","へ","と","で","も","から","まで","、"," "};
+    for (size_t at=stem_end>80u ? stem_end-80u : 0u; at<=stem_end; ++at) {
+        if (at && (((unsigned char)source.text[at] & 0xc0u)==0x80u)) continue;
+        bool boundary=at==0;
+        for (size_t i=0; !boundary && i<sizeof particles/sizeof *particles; ++i) {
+            size_t n=strlen(particles[i]);
+            boundary=n<=at && !memcmp(source.text+at-n,particles[i],n);
+        }
+        if (!boundary) continue;
+        char lemma[96];
+        size_t n=stem_end-at;
+        memcpy(lemma,source.text+at,n);
+        memcpy(lemma+n,ending,ending_size+1u);
+        if (event_spelling(lemma,group)) { *begin=at; return true; }
+    }
+    return false;
+}
+
+static bool event_ja_predicate(Slice text, size_t *begin, bool *negative)
+{
+    enum { FORM_PLAIN, FORM_TE, FORM_A, FORM_I, FORM_PAST };
+    static const struct { const char *suffix; unsigned form; bool negative; } endings[]={
+        {"いませんでした",FORM_TE,true},{"いなかった",FORM_TE,true},{"いません",FORM_TE,true},
+        {"いました",FORM_TE,false},{"いない",FORM_TE,true},{"います",FORM_TE,false},
+        {"いた",FORM_TE,false},{"いる",FORM_TE,false},{"ませんでした",FORM_I,true},
+        {"なかった",FORM_A,true},{"ません",FORM_I,true},{"ました",FORM_I,false},
+        {"ない",FORM_A,true},{"ます",FORM_I,false},{"",FORM_PAST,false},{"",FORM_PLAIN,false}
+    };
+    for (size_t i=0; i<sizeof endings/sizeof *endings; ++i) {
+        size_t tail=strlen(endings[i].suffix);
+        if (text.bytes<tail || memcmp(text.text+text.bytes-tail,endings[i].suffix,tail)) continue;
+        for (unsigned group=0; group<sizeof japanese_forms/sizeof *japanese_forms; ++group) {
+            const char *v=endings[i].form==FORM_TE ? japanese_forms[group].te :
+                          endings[i].form==FORM_A ? japanese_forms[group].a :
+                          endings[i].form==FORM_I ? japanese_forms[group].i :
+                          endings[i].form==FORM_PAST ? japanese_forms[group].ta : japanese_forms[group].ending;
+            size_t n=strlen(v);
+            if (tail+n>text.bytes || memcmp(text.text+text.bytes-tail-n,v,n)) continue;
+            if (event_stem(text,text.bytes-tail-n,group,begin)) {
+                *negative=endings[i].negative;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static const char *copula(const Entity *e, Tense tense) {
     if (tense == PAST) return e->head.plural ? "were" : "was";
     return e->head.pronoun == &pronouns[P_I] ? "am" : e->head.plural ? "are" : "is";
@@ -5465,6 +5536,103 @@ static bool japanese_interaction(Slice text, Interaction *out) {
     if (consume_suffix(&text,"か")) question = true;
     text = trim(text);
     return (question && japanese_checkin(text,out)) || japanese_conversation(text,question,out);
+}
+
+static bool next_step_question(Slice q)
+{
+    q=trim(q);
+    if (!consume_suffix(&q,"？")) (void)consume_suffix(&q,"?");
+    if (consume_prefix(&q,"どう")) {
+        if (!consume_prefix(&q,"すれば") && !consume_prefix(&q,"したら")) return false;
+        if (!consume_prefix(&q,"いい") && !consume_prefix(&q,"よい") && !consume_prefix(&q,"良い")) return false;
+        (void)consume_prefix(&q,"です");
+        (void)consume_prefix(&q,"か");
+        (void)consume_prefix(&q,"な");
+        return !q.bytes;
+    }
+    Slice words[MAX_TOKENS];
+    size_t n=english_tokens(q,words);
+    return (n==4u || n==5u) && folded(words[0],"what") &&
+           (folded(words[1],"should") || folded(words[1],"can")) &&
+           (folded(words[2],"i") || folded(words[2],"we")) && folded(words[3],"do") &&
+           (n==4u || folded(words[4],"next"));
+}
+
+static bool event_english_predicate(Slice text, MdChatSpan *span, bool *negative)
+{
+    Slice words[MAX_TOKENS];
+    size_t n=english_tokens(text,words), i=1u;
+    if (n<2u || (!folded(words[0],"i") && !folded(words[0],"we"))) return false;
+    bool past_aux=folded(words[i],"did");
+    bool auxiliary=folded(words[i],"am") || folded(words[i],"are") || folded(words[i],"was") ||
+                   folded(words[i],"were") || folded(words[i],"did");
+    if (auxiliary && ++i==n) return false;
+    *negative=auxiliary && folded(words[i],"not");
+    if (*negative && ++i==n) return false;
+    Slice stem=words[i];
+    bool past=consume_suffix(&stem,"ed"), progressive=!past && consume_suffix(&stem,"ing");
+    if ((auxiliary && !past_aux && !progressive) || (!auxiliary && !past) ||
+        (past_aux && (!*negative || past || progressive))) return false;
+    if (stem.bytes<2u) return false;
+    for (size_t k=0;k<stem.bytes;++k) {
+        char c=stem.text[k];
+        if (!((c>='a' && c<='z') || (c>='A' && c<='Z'))) return false;
+    }
+    *span=absolute_span(text.text,words[i]);
+    return true;
+}
+
+bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
+{
+    if (!out || !source || bytes>800u || !safe_source(source,bytes)) return false;
+    *out=(MdDialogueEvent){0};
+    MdChatResult fragments;
+    if (md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,2,&fragments)!=MD_CHAT_FOUND ||
+        fragments.more || !fragments.count || fragments.count>2u) return false;
+    bool consult=fragments.count==2u;
+    if (consult) {
+        out->question=fragments.spans[1];
+        if (!next_step_question(slice(source+out->question.begin,out->question.end-out->question.begin))) return false;
+    }
+    MdChatSpan first=fragments.spans[0];
+    Slice statement=trim(slice(source+first.begin,first.end-first.begin));
+    if (!consume_suffix(&statement,"。")) (void)consume_suffix(&statement,".");
+    if (!statement.bytes) return false;
+    out->statement=absolute_span(source,statement);
+    out->act=consult ? MD_EVENT_ADVICE : MD_EVENT_ACTIVITY;
+    MdChatSpan pred;
+    if (event_english_predicate(statement,&pred,&out->negative)) {
+        out->english=true;
+        out->predicate=(MdChatSpan){out->statement.begin+pred.begin,out->statement.begin+pred.end};
+        out->focus=out->statement;
+        return true;
+    }
+    size_t start;
+    if (event_ja_predicate(statement,&start,&out->negative)) {
+        out->predicate=(MdChatSpan){out->statement.begin+start,out->statement.end};
+        out->focus=out->statement;
+        /* Prefer the nearest locative or object as an explicit topic label,
+           preserving the entire proposition separately. */
+        Slice prefix=trim(slice(statement.text,start));
+        if (consume_suffix(&prefix,"で") || consume_suffix(&prefix,"を") || consume_suffix(&prefix,"に")) {
+            size_t begin=0;
+            for (size_t i=0;i+3u<=prefix.bytes;++i)
+                if (!memcmp(prefix.text+i,"、",3u) || !memcmp(prefix.text+i,"は",3u))
+                    begin=i+3u;
+            Slice focus=trim(slice(prefix.text+begin,prefix.bytes-begin));
+            if (focus.bytes) out->focus=absolute_span(source,focus);
+        }
+        return true;
+    }
+    if (consult || !consume_suffix(&statement,"です") || !statement.bytes || statement.bytes>150u) return false;
+    /* This is only a possible nominal answer; the core requires a pending focus. */
+    for (size_t i=0;i<statement.bytes;++i) {
+        unsigned char c=(unsigned char)statement.text[i];
+        if (c<128u && !(c==' ' || (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9'))) return false;
+    }
+    out->act=MD_EVENT_FOCUS;
+    out->focus=absolute_span(source,statement);
+    return true;
 }
 
 static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {

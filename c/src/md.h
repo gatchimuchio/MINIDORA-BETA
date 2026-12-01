@@ -28,11 +28,25 @@ MdSession *md_session_open_with_state(const char *actor, const char *conversatio
                                       const char *utf8_path);
 MdSession *md_session_open_configured(const char *actor, const char *conversation, const char *locale,
                                       const char *utf8_state, const char *utf8_knowledge_directory);
+bool md_session_set_web_budget(MdSession *session, size_t bytes);
+bool md_session_set_news_feed(MdSession *session, const char *https_url);
 bool md_session_grant_web_host(MdSession *session, const char *host);
+MdSession *md_session_open_existing(const char *actor, const char *conversation, const char *locale,
+                                    const char *utf8_state, const char *utf8_knowledge_directory);
+bool md_session_fork(MdSession *source, const char *new_case, const char *new_path,
+                     const char *result_id, char marker[MD_RECORD_LIMIT+1]);
+typedef bool (*MdHistoryVisitor)(void *context, bool inherited, const char *origin,
+                                 const char *decision, const char *rendered);
+const char *md_session_branch_info(const MdSession *session);
+bool md_session_history(MdSession *session, bool inherited, size_t page, const char *result_id,
+                        MdHistoryVisitor visit, void *context);
 bool md_session_grant_effect_outbox(MdSession *session, const char *existing_local_directory);
 MdStatus md_session_step(MdSession *session, const char *input, size_t n, bool structured, MdResult *result);
 MdStatus md_session_submit_document(MdSession *session, const char *label, const char *source,
                                     const char *text, size_t bytes, MdResult *result);
+/* Render a stored, currently adopted answer using the session output language.
+   On success the caller frees text. An unavailable or stale ID is rejected. */
+MdStatus md_session_answer_text(const MdSession *session, const char *judgment_id, char resolved[65], char **text);
 void md_result_release(MdResult *result);
 void md_session_close(MdSession *session);
 const char *md_version(void);

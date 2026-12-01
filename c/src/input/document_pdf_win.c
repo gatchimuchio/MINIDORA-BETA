@@ -1,4 +1,6 @@
 #include "document_pdf_win.h"
+#include "document_ocr_win.h"
+#include "../core/graphics_codec.h"
 
 #include "../common/json.h"
 
@@ -25,6 +27,7 @@ static bool page_selector(const char *text,unsigned *page)
 #include <windows.h>
 #include <stdint.h>
 #include <wchar.h>
+#include <math.h>
 
 #define PDF_PATH_LIMIT 32768u
 #define PDF_DLL_SIZE 7846912u
@@ -40,6 +43,9 @@ static const char pdf_library_sha256[] =
 
 typedef struct {
     unsigned magic, page;
+    bool image;
+    char assets[1024];
+    MdOcrLayout ocr;
     size_t bytes;
     unsigned completed;
     MdMediaStatus status;
@@ -60,6 +66,11 @@ typedef struct {
     void (WINAPI *close_page)(void *);
     void *(WINAPI *load_text)(void *);
     void (WINAPI *close_text)(void *);
+    float (WINAPI *width)(void *);
+    float (WINAPI *height)(void *);
+    void *(WINAPI *bitmap)(int,int,int,void *,int);
+    void (WINAPI *free_bitmap)(void *);
+    void (WINAPI *render)(void *,void *,int,int,int,int,int,int);
     int (WINAPI *count_chars)(void *);
     int (WINAPI *map_error)(void *,int);
     int (WINAPI *get_text)(void *,int,int,unsigned short *);
@@ -84,6 +95,11 @@ static bool load_functions(HMODULE module,PdfLibrary *api)
     PDF_SYMBOL(close_page,"FPDF_ClosePage");
     PDF_SYMBOL(load_text,"FPDFText_LoadPage");
     PDF_SYMBOL(close_text,"FPDFText_ClosePage");
+    PDF_SYMBOL(width,"FPDF_GetPageWidthF");
+    PDF_SYMBOL(height,"FPDF_GetPageHeightF");
+    PDF_SYMBOL(bitmap,"FPDFBitmap_CreateEx");
+    PDF_SYMBOL(free_bitmap,"FPDFBitmap_Destroy");
+    PDF_SYMBOL(render,"FPDF_RenderPageBitmap");
     PDF_SYMBOL(count_chars,"FPDFText_CountChars");
     PDF_SYMBOL(map_error,"FPDFText_HasUnicodeMapError");
     PDF_SYMBOL(get_text,"FPDFText_GetText");
@@ -127,6 +143,51 @@ done:
     return module;
 }
 
+/* Composite transparent pixels against white before legacy grayscale OCR. */
+static MdMediaStatus read_image(PdfExchange *box)
+{
+    MdGraphicsRaster raster={0};
+    MdGraphicsStatus rc=md_graphics_decode(box->data,box->bytes,&raster);
+    if (rc!=MD_GRAPHICS_OK) return rc==MD_GRAPHICS_LIMIT ? MD_MEDIA_LIMIT : MD_MEDIA_INVALID;
+    for (size_t i=0;i<raster.width*raster.height;++i) {
+        const unsigned char *p=raster.pixels+4u*i;
+        unsigned luma=(77u*p[0]+150u*p[1]+29u*p[2]+128u)/256u;
+        raster.pixels[i]=(unsigned char)((p[3]*luma+(255u-p[3])*255u+127u)/255u);
+    }
+    MdMediaStatus status=md_ocr_grayscale(box->assets,raster.pixels,raster.width,raster.height,
+                                          box->text,&box->result_bytes,&box->ocr);
+    free(raster.pixels);
+    return status;
+}
+
+static MdMediaStatus read_scanned_page(PdfLibrary *api,void *page,PdfExchange *box)
+{
+    double w=api->width(page),h=api->height(page);
+    if (!isfinite(w) || !isfinite(h) || w<=0 || h<=0) return MD_MEDIA_INVALID;
+    /* Aim at 288 dpi, reducing both axes together for the bounded page raster. */
+    double longer=w>h ? w : h;
+    double scale=longer>450.0 ? 1800.0/longer : 4.0;
+    int width=(int)(w*scale+0.5),height=(int)(h*scale+0.5);
+    if (width<1 || height<1 || width>1800 || height>1800) return MD_MEDIA_LIMIT;
+    int stride=(width+3)&~3;
+    size_t bytes=(size_t)stride*(size_t)height;
+    unsigned char *gray=malloc(bytes);
+    if (!gray) return MD_MEDIA_LIMIT;
+    memset(gray,255,bytes);
+    void *bitmap=api->bitmap(width,height,1,gray,stride); /* FPDFBitmap_Gray */
+    MdMediaStatus status=MD_MEDIA_INVALID;
+    if (bitmap) {
+        api->render(bitmap,page,0,0,width,height,0,8); /* FPDF_GRAYSCALE */
+        api->free_bitmap(bitmap);
+        if (stride!=width) for (int y=1;y<height;++y)
+            memmove(gray+(size_t)y*(size_t)width,gray+(size_t)y*(size_t)stride,(size_t)width);
+        status=md_ocr_grayscale(box->assets,gray,(size_t)width,(size_t)height,
+                                box->text,&box->result_bytes,&box->ocr);
+    }
+    free(gray);
+    return status;
+}
+
 static MdMediaStatus read_page(PdfLibrary *api,void *document,PdfExchange *box)
 {
     int pages = api->count(document);
@@ -166,6 +227,10 @@ static MdMediaStatus read_page(PdfLibrary *api,void *document,PdfExchange *box)
     outcome = MD_MEDIA_OK;
 done:
     if (text) api->close_text(text);
+    if (outcome==MD_MEDIA_NO_TEXT && box->assets[0]) {
+        outcome=read_scanned_page(api,page,box);
+        if (outcome==MD_MEDIA_OK) box->result_page=chosen;
+    }
     api->close_page(page);
     return outcome;
 }
@@ -173,7 +238,9 @@ done:
 static MdMediaStatus pdf_worker_read(PdfExchange *box)
 {
     if (box->bytes < 5 || box->bytes > MD_MEDIA_INPUT_LIMIT || box->page > PDF_PAGE_LIMIT ||
-        memcmp(box->data,"%PDF-",5)) return MD_MEDIA_INVALID;
+        !memchr(box->assets,0,sizeof box->assets)) return MD_MEDIA_INVALID;
+    if (box->image) return box->assets[0] && !box->page ? read_image(box) : MD_MEDIA_INVALID;
+    if (memcmp(box->data,"%PDF-",5)) return MD_MEDIA_INVALID;
     HMODULE module = pinned_library();
     if (!module) return MD_MEDIA_UNAVAILABLE;
     PdfLibrary api;
@@ -271,7 +338,7 @@ static MdMediaStatus run_worker(HANDLE mapping,PdfExchange *box)
         JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
         JOB_OBJECT_LIMIT_PROCESS_MEMORY;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    limits.ProcessMemoryLimit = PDF_WORK_MEMORY;
+    limits.ProcessMemoryLimit = box->assets[0] ? 384u*1024u*1024u : PDF_WORK_MEMORY;
     MdMediaStatus status = MD_MEDIA_UNAVAILABLE;
     PROCESS_INFORMATION process = {0};
     if (!SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof(limits)) ||
@@ -280,7 +347,7 @@ static MdMediaStatus run_worker(HANDLE mapping,PdfExchange *box)
         (void)TerminateProcess(process.hProcess,MD_ERROR);
         goto done;
     }
-    DWORD wait = WaitForSingleObject(process.hProcess,PDF_WORK_TIME_MS);
+    DWORD wait = WaitForSingleObject(process.hProcess,box->assets[0] ? 20000u : PDF_WORK_TIME_MS);
     if (wait == WAIT_TIMEOUT) {
         (void)TerminateJobObject(job,MD_ERROR);
         status = MD_MEDIA_LIMIT;
@@ -297,8 +364,9 @@ done:
     return status;
 }
 
-static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,MdMediaDocument *out)
+static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,bool image,const char *assets,MdMediaDocument *out)
 {
+    if (assets && (!*assets || strlen(assets)>=sizeof(((PdfExchange *)0)->assets))) return MD_MEDIA_UNAVAILABLE;
     SECURITY_ATTRIBUTES access = {sizeof(access),NULL,TRUE};
     HANDLE mapping = CreateFileMappingW(INVALID_HANDLE_VALUE,&access,PAGE_READWRITE,0,sizeof(PdfExchange),NULL);
     if (!mapping) return MD_MEDIA_UNAVAILABLE;
@@ -308,17 +376,21 @@ static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,MdMedi
         box->magic = PDF_EXCHANGE_MAGIC;
         box->bytes = bytes;
         box->page = page;
+        box->image = image;
+        if (assets) memcpy(box->assets,assets,strlen(assets)+1u);
         memcpy(box->data,data,bytes);
         status = run_worker(mapping,box);
         if (status == MD_MEDIA_OK) {
             if (!box->result_bytes || box->result_bytes > MD_DOCUMENT_LIMIT ||
-                !box->result_page || box->result_page > PDF_PAGE_LIMIT ||
+                (image ? (!box->ocr.count || box->result_page) : !box->result_page) ||
+                box->ocr.count>MD_OCR_LINES || box->result_page > PDF_PAGE_LIMIT ||
                 (page && box->result_page != page) || box->text[box->result_bytes] ||
                 memchr(box->text,'\0',box->result_bytes) || !md_utf8_valid(box->text,box->result_bytes) ||
                 !md_document_media_sha256(data,bytes,out->raw_sha256)) status = MD_MEDIA_INVALID;
             else {
                 out->bytes = box->result_bytes;
                 out->page_number = box->result_page;
+                out->ocr = box->ocr;
                 memcpy(out->text,box->text,out->bytes+1);
             }
         }
@@ -338,14 +410,17 @@ int md_document_pdf_worker(const char *handle_text)
 }
 #endif
 
-MdMediaStatus md_document_pdf_extract(const void *data,size_t bytes,const char *part,MdMediaDocument *out)
+MdMediaStatus md_document_raster_read(const void *data,size_t bytes,const char *part,bool image,
+                                      const char *assets,MdMediaDocument *out)
 {
     unsigned page;
     if (!out || !data || bytes < 5 || bytes > MD_MEDIA_INPUT_LIMIT || !page_selector(part,&page))
         return MD_MEDIA_INVALID;
 #if defined(_WIN32) && defined(_WIN64)
-    return read_pdf(data,bytes,page,out);
+    return read_pdf(data,bytes,page,image,assets,out);
 #else
+    (void)image;
+    (void)assets;
     return MD_MEDIA_UNAVAILABLE;
 #endif
 }

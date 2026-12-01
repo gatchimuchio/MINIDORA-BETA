@@ -109,6 +109,15 @@ typedef struct {
 bool md_language_interact(const char *source, size_t bytes, const MdLanguageOptions *options,
                           MdLanguageInteraction *out);
 
+typedef enum { MD_EVENT_ACTIVITY, MD_EVENT_ADVICE, MD_EVENT_FOCUS } MdDialogueAct;
+typedef struct {
+    MdDialogueAct act;
+    MdChatSpan focus, predicate, statement, question;
+    bool negative, english;
+} MdDialogueEvent;
+
+bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
+
 #define MD_LANGUAGE_MEANING_NOMINALS 8
 
 typedef struct {

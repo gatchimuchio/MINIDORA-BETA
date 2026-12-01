@@ -1,4 +1,5 @@
 #include "web.h"
+#include "../common/artifact.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -133,7 +134,7 @@ bool md_web_media_supported(const char *media_type)
 {
     static const char *const supported[] = {
         "text/plain", "application/json", "text/html", "application/atom+xml",
-        "application/rss+xml"
+        "application/rss+xml", "application/xml", "text/xml"
     };
     if (media_type == NULL) return false;
     for (size_t i = 0; i < sizeof supported / sizeof supported[0]; ++i) {
@@ -570,7 +571,7 @@ static MdWebStatus response_headers(HINTERNET request, const WebAddress *expecte
         for (const wchar_t *at = header; *at != L'\0'; ++at) {
             if (*at < L'0' || *at > L'9') return MD_WEB_INVALID;
             bytes = 10 * bytes + (size_t)(*at - L'0');
-            if (bytes > MD_WEB_BODY_LIMIT) return MD_WEB_LIMIT;
+            if (bytes > result->byte_limit) return MD_WEB_LIMIT;
         }
         *expected_size = bytes;
     }
@@ -592,35 +593,18 @@ static bool entity_text(const char *body, size_t bytes, bool ascii_only, bool ma
     return true;
 }
 
-bool md_web_body_sha256(const char *body, size_t n, char out[65])
-{
-    if (out == NULL) return false;
-    out[0] = '\0';
-    if (body == NULL || n > MD_WEB_BODY_LIMIT) return false;
-    BCRYPT_ALG_HANDLE alg = NULL;
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0) < 0) return false;
-    unsigned char hash[32];
-    NTSTATUS status = BCryptHash(alg, NULL, 0, (unsigned char *)body, (ULONG)n, hash, sizeof hash);
-    (void)BCryptCloseAlgorithmProvider(alg, 0);
-    if (status < 0) return false;
-    const char hex[] = "0123456789abcdef";
-    for (size_t i = 0; i < sizeof hash; ++i) {
-        out[2 * i] = hex[hash[i] >> 4];
-        out[2 * i + 1] = hex[hash[i] & 0x0f];
-    }
-    out[64] = '\0';
-    return true;
-}
-
 static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG deadline,
                                  size_t expected, bool ascii_only, MdWebResult *result)
 {
     size_t count = 0;
-    while (count <= MD_WEB_BODY_LIMIT) {
+    size_t limit = result->byte_limit;
+    char *body = result->extended ? result->extended : result->body;
+    while (count <= limit) {
         if (GetTickCount64() >= deadline) {
             return failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
         }
-        DWORD capacity = (DWORD)(MD_WEB_BODY_LIMIT + 1 - count);
+        size_t capacity_bytes = limit + 1u - count;
+        DWORD capacity = (DWORD)(capacity_bytes < sizeof async->chunk ? capacity_bytes : sizeof async->chunk);
         if (!WinHttpReadData(request, async->chunk, capacity, NULL)) {
             unsigned error = GetLastError();
             return failure(result, api_error(error), "body", error);
@@ -629,22 +613,23 @@ static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG de
                                              deadline, "body", result);
         if (status != MD_WEB_OK) return status;
         const size_t amount = async->amount;
-        if (amount > capacity || count + amount > MD_WEB_BODY_LIMIT) return MD_WEB_LIMIT;
+        if (amount > capacity || count + amount > limit) return MD_WEB_LIMIT;
         if (amount == 0) {
             if (expected != SIZE_MAX && count != expected) return MD_WEB_INVALID;
             if (count == 0) return MD_WEB_EMPTY;
             bool markup = strcmp(result->media_type, "text/plain") != 0 &&
                           strcmp(result->media_type, "application/json") != 0;
-            if (!entity_text(result->body, count, ascii_only, markup)) return MD_WEB_INVALID;
-            if (!md_web_body_sha256(result->body, count, result->content_sha256)) {
+            if (!entity_text(body, count, ascii_only, markup)) return MD_WEB_INVALID;
+            if (!md_web_body_sha256(body, count, result->content_sha256)) {
                 return failure(result, MD_WEB_INVALID, "digest", 0);
             }
             if (!set_time(result)) return failure(result, MD_WEB_INVALID, "metadata", 0);
-            result->body[count] = '\0';
+            body[count] = '\0';
+            if (result->extended && count <= MD_WEB_BODY_LIMIT) memcpy(result->body,body,count+1u);
             result->body_size = count;
             return MD_WEB_OK;
         }
-        memcpy(result->body + count, async->chunk, amount);
+        memcpy(body + count, async->chunk, amount);
         count += amount;
     }
     return MD_WEB_LIMIT;
@@ -773,20 +758,20 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
     if (session != NULL) (void)WinHttpCloseHandle(session);
     return status;
 }
-#else
+#endif
 bool md_web_body_sha256(const char *body, size_t n, char out[65])
 {
-    (void)body;
-    (void)n;
-    if (out != NULL) out[0] = '\0';
-    return false;
+    return n <= MD_WEB_ENTITY_LIMIT && md_artifact_sha256(body,n,out);
 }
-#endif
 
-MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out)
+MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdWebResult *out,
+                                  char *workspace, size_t byte_limit)
 {
     if (out == NULL) return MD_WEB_INVALID;
     *out = (MdWebResult){0};
+    if (!byte_limit || byte_limit > (workspace ? MD_WEB_ENTITY_LIMIT : MD_WEB_BODY_LIMIT)) return MD_WEB_INVALID;
+    out->extended = workspace;
+    out->byte_limit = byte_limit;
     WebAddress parsed;
     MdWebStatus status;
     if (!address(url, allowed_host, &parsed)) {
@@ -805,4 +790,9 @@ MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult 
     }
     out->status = status;
     return status;
+}
+
+MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out)
+{
+    return md_web_fetch_extended(url,allowed_host,out,NULL,MD_WEB_BODY_LIMIT);
 }

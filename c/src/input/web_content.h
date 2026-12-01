@@ -13,7 +13,7 @@ typedef struct {
 
 typedef struct {
     char url[MD_WEB_URL_LIMIT + 1];
-    char label[129];
+    char label[129], published[80];
     size_t begin, end;
 } MdWebCandidate;
 

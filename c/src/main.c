@@ -3,8 +3,12 @@
 #endif
 
 #include "md.h"
+#include "input/web.h"
+#include "output/speech.h"
+#include "input/voice.h"
 #include "common/json.h"
 #include "core/document.h"
+#include "core/purpose.h"
 #include "input/document_media.h"
 #include "input/document_pdf_win.h"
 
@@ -315,9 +319,16 @@ static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT +
 static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
-           put_line(stream, "                [--state FILE] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]") &&
-           put_line(stream, "                [--document FILE [--document-sheet NAME | --document-page N] [--source URI]] ...") &&
+           put_line(stream, "                [--state FILE] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST] [--news-feed URL] [--web-max-bytes N]") &&
+           put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N] [--source URI]] ...") &&
+           put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
+           put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
            put_line(stream, "       minidora --version") &&
+           put_line(stream, "       minidora --profiles EXISTING_DIR [--profile-wasm] [--document FILE] [--state FILE]") &&
+           put_line(stream, "       /profile save NAME summarize|find \"phrase\" [+save] [+web=HOST] [+wasm]") &&
+           put_line(stream, "       /profile use NAME | /profile run | /profile off") &&
+           put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
+           put_line(stream, "       minidora --state FILE --case ID [--history own|inherited [--page N] | --result ID | --branch-info]") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
            put_line(stream, "--document registers a bounded local text, worksheet, PDF page, image or WASM source.") &&
@@ -357,6 +368,138 @@ typedef struct {
     MdMediaDocument media;
 } Attachment;
 
+static MdStatus speak_result(const MdSession *session,const char *id,const char *locale,bool trace)
+{
+#ifdef _WIN32
+    if (output_console) {
+#else
+    if (isatty(STDOUT_FILENO)) {
+#endif
+        (void)put_line(stderr,diagnostic(locale,"WAVの受け取り先を標準出力に接続してください。",
+                                         "Redirect standard output to receive the WAV."));
+        return MD_REJECTED;
+    }
+    char *text=NULL, voice[256], resolved[65];
+    unsigned char *wave=NULL;
+    size_t bytes=0;
+    MdStatus status=md_session_answer_text(session,id,resolved,&text);
+    if (status==MD_OK) status=md_speech_wave(text,!strcmp(locale,"en"),&wave,&bytes,voice);
+    if (status==MD_OK && (fwrite(wave,1,bytes,stdout)!=bytes || fflush(stdout)!=0)) status=MD_ERROR;
+    if (status==MD_OK && trace) {
+        char report[1024], hash[65], text_hash[65], size[32];
+        MdWriter writer={report,0,sizeof report,true};
+        if (!md_artifact_sha256(wave,bytes,hash) || !md_artifact_sha256(text,strlen(text),text_hash)) status=MD_ERROR;
+        else {
+            md_write(&writer,"{\"種別\":\"音声出力\",\"元判断\":"); md_quote_n(&writer,resolved,strlen(resolved));
+            md_write(&writer,",\"音声\":"); md_quote_n(&writer,voice,strlen(voice));
+            md_write(&writer,",\"本文SHA256\":"); md_quote_n(&writer,text_hash,64);
+            md_write(&writer,",\"WAV_SHA256\":"); md_quote_n(&writer,hash,64);
+            snprintf(size,sizeof size,"%zu",bytes);
+            md_write(&writer,",\"バイト数\":"); md_write(&writer,size); md_write(&writer,"}");
+            if (!writer.ok || !put_line(stderr,report)) status=MD_ERROR;
+        }
+    } else if (status!=MD_OK) {
+        (void)put_line(stderr,diagnostic(locale,"元判断の確定、対応する音声、またはWAV出力を確認できませんでした。",
+                                         "A confirmed answer, supported voice or WAV output was unavailable."));
+    }
+    free(wave); free(text);
+    return status;
+}
+
+static bool print_history(void *context,bool inherited,const char *origin,const char *decision,
+                          const char *rendered)
+{
+    bool json=*(const bool *)context;
+    if (json) {
+        const char *start=inherited ? "{\"区分\":\"継承\",\"原文\":" : "{\"区分\":\"自身\",\"原文\":";
+        return write_bytes(stdout,start,strlen(start)) && write_bytes(stdout,origin,strlen(origin)) &&
+               write_bytes(stdout,",\"判断\":",strlen(",\"判断\":")) &&
+               write_bytes(stdout,decision,strlen(decision)) && put_line(stdout,"}");
+    }
+    MdJson j;
+    if (!md_json_parse(&j,decision,strlen(decision))) return false;
+    int id=md_json_get(&j,0,"識別");
+    return id>=0 && j.nodes[id].kind==MD_JSON_STRING &&
+           write_bytes(stdout,j.nodes[id].text,j.nodes[id].text_len) &&
+           write_bytes(stdout,"  ",2) && put_line(stdout,rendered);
+}
+
+typedef struct {
+    MdPurpose profile;
+    bool selected, held, allow_wasm;
+    char ids[MD_PURPOSE_DOCUMENTS][MD_ID_LIMIT+1];
+} PurposeChoice;
+
+static bool take_word(char **cursor,char **word)
+{
+    char *p=*cursor;
+    while (*p==' ' || *p=='\t') ++p;
+    if (!*p) { *cursor=p; *word=NULL; return true; }
+    bool quoted=*p=='"';
+    if (quoted) ++p;
+    *word=p;
+    while (*p && (quoted ? *p!='"' : *p!=' ' && *p!='\t')) ++p;
+    if (quoted && (!*p || (p[1] && p[1]!=' ' && p[1]!='\t'))) return false;
+    if (*p) *p++='\0';
+    *cursor=p;
+    return **word!='\0';
+}
+
+static bool profile_command(MdSession *s,PurposeChoice *choice,const char *directory,const char *actor,
+                            const Attachment *attachments,size_t count,char *command,const char *locale)
+{
+    char *action,*name,*task,*arg;
+    if (!take_word(&command,&action)) return false;
+    if (!action) return put_line(stderr,choice->selected ? choice->profile.name :
+                                     diagnostic(locale,"用途は未選択です。","No profile selected."));
+    choice->selected=false; choice->held=true;
+    md_session_restrict_purpose(s,NULL,false);
+    if (!take_word(&command,&name)) return false;
+    if (!strcmp(action,"off")) {
+        if (name) return false;
+        choice->held=false;
+        return put_line(stderr,diagnostic(locale,"用途の選択を解除しました。","Profile cleared."));
+    }
+    if (!name || strlen(name)>=sizeof choice->profile.name || !take_word(&command,&task)) return false;
+    MdPurpose *p=&choice->profile;
+    if (!strcmp(action,"use")) {
+        if (task || !md_purpose_load(directory,actor,name,p)) return false;
+        choice->selected=true; choice->held=false;
+        md_session_restrict_purpose(s,p,choice->allow_wasm);
+        return put_line(stderr,p->name) && put_line(stderr,p->version);
+    }
+    if (strcmp(action,"save") || !task || !count || count>MD_PURPOSE_DOCUMENTS) return false;
+    memset(p,0,sizeof *p);
+    memcpy(p->name,name,strlen(name)+1);
+    if (!strcmp(task,"find")) {
+        if (!take_word(&command,&arg) || !arg || strlen(arg)>=sizeof p->query) return false;
+        memcpy(p->query,arg,strlen(arg)+1);
+    } else if (strcmp(task,"summarize")) return false;
+    while (take_word(&command,&arg)) {
+        if (!arg) break;
+        if (!strcmp(arg,"+save") && !p->write_files) p->write_files=true;
+        else if (!strcmp(arg,"+wasm") && !p->wasm) p->wasm=true;
+        else if (!strncmp(arg,"+web=",5) && arg[5] && strlen(arg+5)<=MD_WEB_HOST_LIMIT &&
+                 p->host_count<MD_PURPOSE_HOSTS)
+            memcpy(p->hosts[p->host_count++],arg+5,strlen(arg+5)+1);
+        else return false;
+    }
+    if (arg) return false;
+    MdScope neutral={0};
+    memcpy(neutral.actor,actor,strlen(actor)+1); memcpy(neutral.conversation,"profile",8);
+    for (size_t i=0;i<count;++i) {
+        const Attachment *a=&attachments[i];
+        MdDocumentProjection projection={a->media.part,a->media.raw_sha256,a->media.first_row,
+            a->media.first_column,a->media.last_row,a->media.last_column,a->media.page_number,a->media.ocr};
+        if (!md_document_encode(&neutral,i+1,a->label,a->source,a->media.text,a->media.bytes,
+                                a->media.kind==MD_MEDIA_TEXT?NULL:&projection,p->documents[i])) return false;
+        ++p->count;
+    }
+    if (!md_purpose_save(directory,actor,p)) return false;
+    choice->held=false;
+    return put_line(stderr,p->name) && put_line(stderr,p->version);
+}
+
 static int run_cli(int argc, char **argv)
 {
     if (argc == 3 && !strcmp(argv[1],"--pdf-worker"))
@@ -365,11 +508,19 @@ static int run_cli(int argc, char **argv)
     const char *conversation = "default";
     const char *locale = "ja";
     const char *state_path = NULL;
+    const char *profiles=NULL;
+    bool profile_wasm=false;
+    const char *fork_case=NULL, *fork_path=NULL, *at_result=NULL, *history=NULL, *result_id=NULL;
+    size_t page=0;
+    bool branch_info=false;
     const char *effect_outbox = NULL;
-    const char *web_host = NULL;
+    const char *web_host = NULL, *news_feed = NULL;
+    size_t web_bytes = 0;
     const char *output_format = NULL;
+    const char *speech_id = NULL, *asr_assets = NULL, *wave_input = NULL;
     const char *knowledge_dir = NULL;
     const char *leading_source = NULL;
+    const char *ocr_assets = NULL;
     Attachment attachments[8] = {0};
     size_t document_count = 0;
     bool structured = false;
@@ -390,12 +541,38 @@ static int run_cli(int argc, char **argv)
             structured = true;
         } else if (strcmp(arg, "--trace") == 0) {
             trace = true;
+        } else if (i+1<argc && !fork_case && !strcmp(arg,"--fork-case")) {
+            fork_case=argv[++i];
+        } else if (i+1<argc && !profiles && !strcmp(arg,"--profiles")) {
+            profiles=argv[++i];
+        } else if (!profile_wasm && !strcmp(arg,"--profile-wasm")) {
+            profile_wasm=true;
+        } else if (i+1<argc && !fork_path && !strcmp(arg,"--fork-state")) {
+            fork_path=argv[++i];
+        } else if (i+1<argc && !at_result && !strcmp(arg,"--at-result")) {
+            at_result=argv[++i];
+        } else if (i+1<argc && !history && !strcmp(arg,"--history")) {
+            history=argv[++i];
+        } else if (i+1<argc && !result_id && !strcmp(arg,"--result")) {
+            result_id=argv[++i];
+        } else if (!branch_info && !strcmp(arg,"--branch-info")) {
+            branch_info=true;
+        } else if (i+1<argc && !page && !strcmp(arg,"--page")) {
+            const char *value=argv[++i];
+            if (!*value || strlen(value)>8 || strspn(value,"0123456789")!=strlen(value) ||
+                !(page=(size_t)strtoul(value,NULL,10))) return MD_REJECTED;
         } else if (i + 1 < argc && strcmp(arg, "--actor") == 0) {
             actor = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--case") == 0) {
             conversation = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--lang") == 0) {
             locale = argv[++i];
+        } else if (i + 1 < argc && !asr_assets && !strcmp(arg,"--asr-assets")) {
+            asr_assets=argv[++i];
+        } else if (i + 1 < argc && !wave_input && !strcmp(arg,"--listen")) {
+            wave_input=argv[++i];
+        } else if (i + 1 < argc && !speech_id && !strcmp(arg,"--speak-result")) {
+            speech_id=argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--output") == 0) {
             output_format = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--state") == 0) {
@@ -404,8 +581,21 @@ static int run_cli(int argc, char **argv)
             knowledge_dir = argv[++i];
         } else if (i + 1 < argc && !web_host && strcmp(arg,"--allow-web") == 0) {
             web_host = argv[++i];
+        } else if (i+1 < argc && !news_feed && !strcmp(arg,"--news-feed")) {
+            news_feed = argv[++i];
+        } else if (i+1 < argc && !web_bytes && !strcmp(arg,"--web-max-bytes")) {
+            const char *limit = argv[++i];
+            if (!*limit) return MD_REJECTED;
+            for (; *limit; ++limit) {
+                if (*limit < '0' || *limit > '9') return MD_REJECTED;
+                web_bytes = 10u*web_bytes+(size_t)(*limit-'0');
+                if (web_bytes > MD_WEB_ENTITY_LIMIT) return MD_REJECTED;
+            }
+            if (!web_bytes) return MD_REJECTED;
         } else if (i + 1 < argc && strcmp(arg, "--effect-outbox") == 0) {
             effect_outbox = argv[++i];
+        } else if (i + 1 < argc && !ocr_assets && !strcmp(arg,"--ocr-assets")) {
+            ocr_assets = argv[++i];
         } else if (i + 1 < argc && document_count < sizeof attachments/sizeof *attachments &&
                    !strcmp(arg, "--document")) {
             attachments[document_count].path = argv[++i];
@@ -431,10 +621,51 @@ static int run_cli(int argc, char **argv)
         return MD_ERROR;
     }
 
+    if ((profile_wasm && !profiles) || (profiles && (structured || speech_id || wave_input))) {
+        (void)usage(stderr); return MD_REJECTED;
+    }
+    if (fork_case || fork_path || at_result || history || result_id || branch_info || page) {
+        unsigned modes=(fork_case!=NULL)+(history!=NULL)+(result_id!=NULL)+(branch_info?1u:0u);
+        if (!state_path || modes!=1 || ((fork_case==NULL)!=(fork_path==NULL)) ||
+            (at_result && !fork_case) || (page && !history) || structured || trace ||
+            (history && strcmp(history,"own") && strcmp(history,"inherited")) ||
+            speech_id || asr_assets || wave_input || document_count || leading_source || ocr_assets ||
+            effect_outbox || web_host || news_feed || profiles) {
+            (void)usage(stderr);
+            return MD_REJECTED;
+        }
+        MdSession *prior=md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir);
+        bool json=output_format && !strcmp(output_format,"jsonl");
+        bool ok=false;
+        if (prior && fork_case) {
+            char marker[MD_RECORD_LIMIT+1];
+            ok=md_session_fork(prior,fork_case,fork_path,at_result,marker) && put_line(stdout,marker);
+        } else if (prior && branch_info) {
+            const char *marker=md_session_branch_info(prior);
+            ok=put_line(stdout,marker ? marker : "null");
+        } else if (prior) {
+            ok=md_session_history(prior,history && !strcmp(history,"inherited"),page?page:1,
+                                  result_id,print_history,&json);
+        }
+        md_session_close(prior);
+        if (!ok) (void)put_line(stderr,diagnostic(locale,
+            "指定の会話・確定結果・履歴または新規の分岐先を確認できませんでした。",
+            "Could not verify the case, committed result, history or new branch destination."));
+        return ok ? MD_OK : MD_REJECTED;
+    }
     if ((effect_outbox || web_host) && !state_path) {
         (void)put_line(stderr,diagnostic(locale,"作用には会話の保存先が必要です。",
                                           "Effects require a session journal."));
         return MD_ERROR;
+    }
+    if ((asr_assets==NULL)!=(wave_input==NULL) || (wave_input && (speech_id || structured))) {
+        (void)usage(stderr);
+        return MD_REJECTED;
+    }
+    if (speech_id && (!state_path || !md_identifier(speech_id,strlen(speech_id)) ||
+                       structured || output_format || document_count || effect_outbox || web_host)) {
+        (void)usage(stderr);
+        return MD_REJECTED;
     }
     if (leading_source && !document_count) {
         (void)usage(stderr);
@@ -461,7 +692,7 @@ static int run_cli(int argc, char **argv)
         size_t length = 0;
         MdStatus status = read_document(a->path,original,&length);
         MdMediaStatus media = status == MD_OK ?
-                              md_document_media_extract(a->label,original,length,a->part,&a->media) :
+                              md_document_media_read(a->label,original,length,a->part,ocr_assets,&a->media) :
                               MD_MEDIA_INVALID;
         free(original);
         if (media == MD_MEDIA_OK && a->part && a->page != (a->media.kind == MD_MEDIA_PDF))
@@ -478,6 +709,9 @@ static int run_cli(int argc, char **argv)
             else if (media == MD_MEDIA_PART_NOT_FOUND)
                 (void)put_line(stderr,diagnostic(locale,"指定したシートまたはページは資料にありません。",
                                                   "The requested worksheet or page is absent."));
+            else if (media == MD_MEDIA_NO_TEXT)
+                (void)put_line(stderr,diagnostic(locale,"資料から引用可能な文字を読み取れませんでした。",
+                                                  "No readable text was found in this document."));
             else if (media == MD_MEDIA_ENCRYPTED)
                 (void)put_line(stderr,diagnostic(locale,"暗号化された資料は本文を読み込めません。",
                                                   "The encrypted document could not be read."));
@@ -491,16 +725,34 @@ static int run_cli(int argc, char **argv)
         }
     }
 
-    MdSession *session = md_session_open_configured(actor,conversation,locale,state_path,knowledge_dir);
+    MdSession *session = speech_id ? md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir) :
+                                    md_session_open_configured(actor,conversation,locale,state_path,knowledge_dir);
     if (session == NULL) {
         (void)put_line(stderr, diagnostic(locale, "会話を開始できません。",
                                           "The session could not be opened."));
         return MD_ERROR;
     }
 
+    if (speech_id) {
+        MdStatus status=speak_result(session,speech_id,locale,trace);
+        md_session_close(session);
+        return status;
+    }
     if (web_host && !md_session_grant_web_host(session,web_host)) {
         (void)put_line(stderr,diagnostic(locale,"ウェブ取得先のホストを設定できませんでした。",
                                           "The web acquisition host could not be configured."));
+        md_session_close(session);
+        return MD_ERROR;
+    }
+    if (web_bytes && !md_session_set_web_budget(session,web_bytes)) {
+        (void)put_line(stderr,diagnostic(locale,"ウェブ取得枠には許可ホストが必要です。",
+                                         "A web acquisition budget requires a granted host."));
+        md_session_close(session);
+        return MD_ERROR;
+    }
+    if (news_feed && !md_session_set_news_feed(session,news_feed)) {
+        (void)put_line(stderr,diagnostic(locale,"ニュースの一覧URLは許可ホストに属するHTTPS URLを指定してください。",
+                                         "The news listing requires an HTTPS URL on the granted host."));
         md_session_close(session);
         return MD_ERROR;
     }
@@ -517,7 +769,7 @@ static int run_cli(int argc, char **argv)
         MdResult result = {0};
         MdDocumentProjection p = {
             a->media.part,a->media.raw_sha256,a->media.first_row,a->media.first_column,
-            a->media.last_row,a->media.last_column,a->media.page_number
+            a->media.last_row,a->media.last_column,a->media.page_number,a->media.ocr
         };
         MdStatus status = a->media.kind != MD_MEDIA_TEXT ?
             md_session_submit_projected(session,a->label,a->source,a->media.text,a->media.bytes,&p,&result) :
@@ -530,6 +782,24 @@ static int run_cli(int argc, char **argv)
         }
     }
 
+    if (wave_input) {
+        MdUtterance utterance;
+        MdResult result={0};
+        MdStatus status=md_voice_recognize(asr_assets,wave_input,&utterance);
+        if (status==MD_OK) {
+            status=md_session_submit_voice(session,&utterance,&result);
+            if (!report_result(&result,status,trace,output_json,locale)) status=MD_ERROR;
+            md_result_release(&result);
+        } else {
+            (void)put_line(stderr,diagnostic(locale,"WAVまたは固定認識資材を確認できず、音声入力を保留しました。",
+                                              "The WAV or pinned recognition assets could not produce an utterance."));
+        }
+        if (status!=MD_OK) {md_session_close(session);return status;}
+    }
+
+    PurposeChoice *choice=profiles ? calloc(1,sizeof *choice) : NULL;
+    if (profiles && !choice) { md_session_close(session); return MD_ERROR; }
+    if (choice) choice->allow_wasm=profile_wasm;
     int exit_status = MD_OK;
     char line[MD_RECORD_LIMIT + 2];
     for (;;) {
@@ -565,8 +835,29 @@ static int run_cli(int argc, char **argv)
             continue;
         }
 
+        bool purpose_request=choice && md_purpose_request(line);
+        if (choice && !purpose_request && !strncmp(line,"/profile",8) &&
+            (!line[8] || line[8]==' ' || line[8]=='\t')) {
+            if (!profile_command(session,choice,profiles,actor,attachments,document_count,line+8,locale)) {
+                choice->selected=false;
+                choice->held=true;
+                md_session_restrict_purpose(session,NULL,false);
+                (void)put_line(stderr,diagnostic(locale,"用途を確定できません。選び直すか /profile off で解除してください。",
+                                                  "Profile unresolved. Select a saved profile or use /profile off."));
+                exit_status=MD_REJECTED;
+            }
+            continue;
+        }
+        if (choice && (choice->held || (purpose_request && !choice->selected))) {
+            (void)put_line(stderr,diagnostic(locale,"用途未確定のため送信を保留しました。","Input held until profile selection."));
+            exit_status=MD_REJECTED; continue;
+        }
         MdResult result = {0};
-        MdStatus status = md_session_step(session, line, length, structured, &result);
+        MdStatus status;
+        if (purpose_request) {
+            status=md_session_use_documents(session,&choice->profile,choice->ids) ?
+                md_session_run_purpose(session,&choice->profile,choice->ids,line,&result) : MD_REJECTED;
+        } else status = md_session_step(session, line, length, structured, &result);
         bool written = report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);
         if (!written || status == MD_ERROR) {
@@ -579,6 +870,7 @@ static int run_cli(int argc, char **argv)
     }
 
     md_session_close(session);
+    free(choice);
     return exit_status;
 }
 

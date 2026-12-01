@@ -126,6 +126,41 @@ bool md_web_publication_time(const char *stamp, int64_t *seconds)
     return *seconds >= 0;
 }
 
+bool md_web_feed_time(const char *stamp, int64_t *seconds)
+{
+    if (md_web_publication_time(stamp,seconds)) return true;
+    /* RSS uses RFC 822 dates. Unsupported forms remain undated candidates. */
+    if (!stamp || !*stamp) return false;
+    const char *start = strchr(stamp,',');
+    if (start && start != stamp+3) return false;
+    start = start ? start+1 : stamp;
+    while (*start == ' ') ++start;
+    char parts[5][9] = {{0}};
+    for (unsigned i = 0; i < 5u; ++i) {
+        size_t n = strcspn(start," ");
+        if (!n || n >= sizeof parts[i]) return false;
+        memcpy(parts[i],start,n);
+        start += n;
+        while (*start == ' ') ++start;
+    }
+    const char *day=parts[0], *month=parts[1], *year=parts[2], *clock=parts[3], *zone=parts[4];
+    if (*start || strlen(day)>2u || strlen(year)!=4u || strlen(clock)!=8u || strlen(month)!=3u)
+        return false;
+    static const char *const months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+    size_t m = 0;
+    while (m < 12u && strcmp(months[m],month)) ++m;
+    if (m == 12u) return false;
+    char offset[7] = "Z";
+    if (strcmp(zone,"GMT") && strcmp(zone,"UT") && strcmp(zone,"UTC")) {
+        if (strlen(zone)!=5u || (zone[0]!='+' && zone[0]!='-')) return false;
+        memcpy(offset,zone,3u); offset[3]=':'; memcpy(offset+4,zone+3,3u);
+    }
+    char iso[34];
+    int n = snprintf(iso,sizeof iso,"%s-%02u-%s%sT%s%s",year,(unsigned)m+1u,
+                     day[1] ? "" : "0",day,clock,offset);
+    return n>0 && (size_t)n<sizeof iso && md_web_publication_time(iso,seconds);
+}
+
 bool md_web_japan_day(const char *iso_date, int64_t *day)
 {
     if (!iso_date || strlen(iso_date) != 10u) return false;

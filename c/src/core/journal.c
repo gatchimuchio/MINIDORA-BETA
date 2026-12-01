@@ -11,7 +11,10 @@
 #endif
 
 #include "journal.h"
+#include "../input/web.h"
 #include "../md.h"
+#include "../common/artifact.h"
+#include "effect.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -31,6 +34,7 @@
 enum { GROUP_LIMIT = 128, RECEIPT_LIMIT = GROUP_LIMIT * 2,
        RECORDS_PER_GROUP = 4, READ_BUFFER_SIZE = 4096 };
 static const char receipt_prefix[] = "{\"版\":1,\"種別\":\"作用結果\",";
+static const char fork_prefix[] = "{\"版\":1,\"種別\":\"会話分岐\",";
 
 struct MdJournal {
 #ifdef _WIN32
@@ -40,6 +44,9 @@ struct MdJournal {
     int new_parent;
 #endif
     size_t groups;
+    size_t starts[GROUP_LIMIT], ends[GROUP_LIMIT], forks;
+    const char *memory;
+    size_t memory_size, memory_pos;
     size_t receipts;
     size_t bytes;
     bool replay_started;
@@ -47,7 +54,7 @@ struct MdJournal {
 };
 
 #ifdef _WIN32
-static bool open_file(MdJournal *journal, const char *path)
+static bool open_file(MdJournal *journal, const char *path, bool existing_only)
 {
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path,
                                      -1, NULL, 0);
@@ -64,7 +71,7 @@ static bool open_file(MdJournal *journal, const char *path)
         return false;
     }
     HANDLE file = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE,
-                              FILE_SHARE_READ, NULL, OPEN_ALWAYS,
+                              FILE_SHARE_READ, NULL, existing_only ? OPEN_EXISTING : OPEN_ALWAYS,
                               FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     free(wide);
     if (file == INVALID_HANDLE_VALUE) {
@@ -140,7 +147,7 @@ static bool lock_writer(int fd)
     return status == 0;
 }
 
-static bool open_file(MdJournal *journal, const char *path)
+static bool open_file(MdJournal *journal, const char *path, bool existing_only)
 {
     char *copy = strdup(path);
     if (copy == NULL) {
@@ -167,7 +174,7 @@ static bool open_file(MdJournal *journal, const char *path)
     struct stat existing;
     bool create = false;
     if (fstatat(parent, name, &existing, AT_SYMLINK_NOFOLLOW) < 0) {
-        if (errno != ENOENT) {
+        if (errno != ENOENT || existing_only) {
             close(parent);
             free(copy);
             return false;
@@ -297,7 +304,13 @@ enum { READ_EOF = -1, READ_ERROR = -2 };
 static int next_byte(Reader *reader)
 {
     if (reader->next == reader->used) {
-        if (!read_file(reader->journal, reader->buffer, sizeof(reader->buffer),
+        if (reader->journal->memory) {
+            MdJournal *j=reader->journal;
+            size_t remaining=j->memory_size-j->memory_pos;
+            reader->used=remaining<sizeof(reader->buffer) ? remaining : sizeof(reader->buffer);
+            memcpy(reader->buffer,j->memory+j->memory_pos,reader->used);
+            j->memory_pos+=reader->used;
+        } else if (!read_file(reader->journal, reader->buffer, sizeof(reader->buffer),
                        &reader->used)) {
             return READ_ERROR;
         }
@@ -332,27 +345,118 @@ static LineStatus read_line(Reader *reader, char *line)
     }
 }
 
-MdJournal *md_journal_open(const char *utf8_path)
+static MdJournal *open_journal(const char *utf8_path, bool existing_only)
 {
     if (utf8_path == NULL || *utf8_path == '\0') {
         return NULL;
     }
     MdJournal *journal = calloc(1, sizeof(*journal));
-    if (journal != NULL && !open_file(journal, utf8_path)) {
+    if (journal != NULL && !open_file(journal, utf8_path, existing_only)) {
         free(journal);
         journal = NULL;
     }
     return journal;
 }
 
+MdJournal *md_journal_open(const char *utf8_path) { return open_journal(utf8_path,false); }
+MdJournal *md_journal_open_existing(const char *utf8_path) { return open_journal(utf8_path,true); }
+
 static bool finish_replay(MdJournal *journal, size_t consumed)
 {
-    if (!file_size_matches(journal, consumed)) {
+    if (journal->memory ? journal->memory_size != consumed : !file_size_matches(journal, consumed)) {
         return false;
     }
     journal->bytes = consumed;
     journal->append_allowed = true;
     return true;
+}
+
+/* Read from the locked file, preserving the buffered replay/append cursor. */
+static bool copy_range(MdJournal *journal, size_t offset, char *out, size_t length)
+{
+    if (journal->memory) {
+        if (offset>journal->memory_size || length>journal->memory_size-offset) return false;
+        memcpy(out,journal->memory+offset,length);
+        return true;
+    }
+#ifdef _WIN32
+    LARGE_INTEGER zero = {0}, current, start;
+    start.QuadPart = (LONGLONG)offset;
+    if (!SetFilePointerEx(journal->file,zero,&current,FILE_CURRENT) ||
+        !SetFilePointerEx(journal->file,start,NULL,FILE_BEGIN)) return false;
+    size_t copied = 0;
+    while (copied < length) {
+        size_t count;
+        if (!read_file(journal,(unsigned char *)out+copied,length-copied,&count) || !count) break;
+        copied += count;
+    }
+    return SetFilePointerEx(journal->file,current,NULL,FILE_BEGIN) && copied == length;
+#else
+    for (size_t copied=0; copied < length;) {
+        ssize_t count = pread(journal->file,out+copied,length-copied,(off_t)(offset+copied));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        copied += (size_t)count;
+    }
+    return true;
+#endif
+}
+
+char *md_journal_prefix(MdJournal *journal, size_t turn, size_t *length)
+{
+    if (!journal || !turn || turn > journal->groups || !length) return NULL;
+    *length = journal->ends[turn-1];
+    char *copy = malloc(*length);
+    if (copy && !copy_range(journal,0,copy,*length)) { free(copy); return NULL; }
+    return copy;
+}
+
+bool md_journal_result(MdJournal *journal, size_t turn, char *origin, char *decision)
+{
+    if (!journal || !turn || turn > journal->groups || !origin || !decision) return false;
+    char frame[RECORDS_PER_GROUP*(MD_RECORD_LIMIT+1)];
+    size_t start = journal->starts[turn-1];
+    size_t length = journal->ends[turn-1]-start;
+    if (length > sizeof frame) length = sizeof frame;
+    if (!copy_range(journal,start,frame,length)) return false;
+    const char *p=frame, *end=frame+length;
+    for (unsigned i=0; i<3; ++i) {
+        const char *next=memchr(p,'\n',(size_t)(end-p));
+        if (!next || (size_t)(next-p)>MD_RECORD_LIMIT) return false;
+        if (i != 1) {
+            char *out=i==0 ? origin : decision;
+            memcpy(out,p,(size_t)(next-p));
+            out[next-p]='\0';
+        }
+        p=next+1;
+    }
+    return true;
+}
+
+static const char segment_prefix[] = "{\"ウェブ原文断片\":\"";
+
+static bool replay_segmented(Reader *reader, char *line, MdJournalReplay callback, void *context)
+{
+    char *entity = malloc(MD_WEB_ENTITY_LIMIT+1u);
+    if (!entity) return false;
+    size_t used = 0, chunk = MD_ARTIFACT_LIMIT;
+    bool ok = false;
+    do {
+        size_t start = sizeof segment_prefix-1u, length = strlen(line), bytes;
+        if (chunk != MD_ARTIFACT_LIMIT || length <= start+2u || strcmp(line+length-2u,"\"}") ||
+            !md_artifact_decode(line+start,length-start-2u,entity+used,MD_WEB_ENTITY_LIMIT-used,&bytes) ||
+            memchr(entity+used,0,bytes)) break;
+        used += bytes;
+        chunk = bytes;
+        if (read_line(reader,line) != LINE_COMPLETE) break;
+        if (!strncmp(line,receipt_prefix,sizeof receipt_prefix-1u)) {
+            entity[used] = '\0';
+            ok = used > MD_WEB_BODY_LIMIT && callback(context,NULL,NULL,line,entity);
+            break;
+        }
+    } while (!strncmp(line,segment_prefix,sizeof segment_prefix-1u));
+    free(entity);
+    return ok;
 }
 
 bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
@@ -367,21 +471,54 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
     char lines[RECORDS_PER_GROUP][MD_RECORD_LIMIT + 1];
 
     for (;;) {
+        size_t begin = reader.consumed;
         LineStatus first = read_line(&reader,lines[0]);
         if (first == LINE_EOF) return finish_replay(journal,reader.consumed);
         if (first != LINE_COMPLETE) return false;
+        if (!strncmp(lines[0],fork_prefix,sizeof(fork_prefix)-1)) {
+            if (!journal->groups || journal->forks >= GROUP_LIMIT ||
+                journal->ends[journal->groups-1] != begin) return false;
+            size_t size;
+            char hash[65];
+            char *prefix=md_journal_prefix(journal,journal->groups,&size);
+            bool valid=prefix && md_artifact_sha256(prefix,size,hash) &&
+                       callback(context,NULL,hash,lines[0],NULL);
+            free(prefix);
+            if (!valid) return false;
+            ++journal->forks;
+            continue;
+        }
+        if (!strncmp(lines[0],segment_prefix,sizeof segment_prefix-1u)) {
+            if (journal->receipts >= RECEIPT_LIMIT || !replay_segmented(&reader,lines[0],callback,context))
+                return false;
+            ++journal->receipts;
+            if (journal->groups) journal->ends[journal->groups-1u] = reader.consumed;
+            continue;
+        }
         if (!strncmp(lines[0],receipt_prefix,sizeof(receipt_prefix)-1)) {
             if (journal->receipts >= RECEIPT_LIMIT ||
                 !callback(context,NULL,NULL,lines[0],NULL)) return false;
             ++journal->receipts;
+            if (journal->groups) journal->ends[journal->groups-1] = reader.consumed;
             continue;
         }
         if (journal->groups >= GROUP_LIMIT) return false;
         for (size_t i = 1; i < RECORDS_PER_GROUP; ++i)
             if (read_line(&reader,lines[i]) != LINE_COMPLETE) return false;
         if (!callback(context,lines[0],lines[1],lines[2],lines[3])) return false;
+        journal->starts[journal->groups] = begin;
+        journal->ends[journal->groups] = reader.consumed;
         ++journal->groups;
     }
+}
+
+bool md_journal_replay_prefix(const char *bytes, size_t length, MdJournalReplay callback,void *context)
+{
+    if (!bytes || !length) return false;
+    MdJournal memory={0};
+    memory.memory=bytes;
+    memory.memory_size=length;
+    return md_journal_replay(&memory,callback,context);
 }
 
 static bool record_length(const char *record, size_t *length)
@@ -432,9 +569,45 @@ bool md_journal_append(MdJournal *journal, const char *origin, const char *reque
                        const char *decision, const char *delta)
 {
     const char *records[] = {origin,request,decision,delta};
+    size_t start = journal ? journal->bytes : 0;
     if (!journal || journal->groups >= GROUP_LIMIT ||
         !append_frame(journal,records,RECORDS_PER_GROUP)) return false;
-    ++journal->groups;
+    journal->starts[journal->groups] = start;
+    journal->ends[journal->groups++] = journal->bytes;
+    return true;
+}
+
+bool md_journal_append_web_receipt(MdJournal *j, const char *receipt, const char *entity, size_t bytes)
+{
+    if (!entity || bytes <= MD_WEB_BODY_LIMIT) return md_journal_append_receipt(j,receipt);
+    size_t receipt_size;
+    if (!j || !j->append_allowed || j->receipts >= RECEIPT_LIMIT || bytes > MD_WEB_ENTITY_LIMIT ||
+        !record_length(receipt,&receipt_size) || strncmp(receipt,receipt_prefix,sizeof receipt_prefix-1u))
+        return false;
+    size_t chunks = (bytes+MD_ARTIFACT_LIMIT-1u)/MD_ARTIFACT_LIMIT;
+    size_t cap = chunks*(sizeof segment_prefix+MD_ARTIFACT_ENCODED_CAP+3u)+receipt_size+1u;
+    char *frame = malloc(cap);
+    if (!frame) return false;
+    size_t used = 0;
+    for (size_t i = 0; i < bytes; i += MD_ARTIFACT_LIMIT) {
+        size_t length = bytes-i < MD_ARTIFACT_LIMIT ? bytes-i : MD_ARTIFACT_LIMIT;
+        memcpy(frame+used,segment_prefix,sizeof segment_prefix-1u);
+        used += sizeof segment_prefix-1u;
+        if (!md_artifact_encode(entity+i,length,frame+used)) { free(frame); return false; }
+        used += strlen(frame+used);
+        memcpy(frame+used,"\"}\n",3u);
+        used += 3u;
+    }
+    memcpy(frame+used,receipt,receipt_size);
+    used += receipt_size;
+    frame[used++] = '\n';
+    bool ok = file_size_matches(j,j->bytes) && write_file(j,frame,used) && sync_file(j) &&
+              file_size_matches(j,j->bytes+used);
+    free(frame);
+    if (!ok) { j->append_allowed = false; return false; }
+    j->bytes += used;
+    ++j->receipts;
+    if (j->groups) j->ends[j->groups-1u] = j->bytes;
     return true;
 }
 
@@ -444,6 +617,7 @@ bool md_journal_append_receipt(MdJournal *journal, const char *receipt)
         strncmp(receipt,receipt_prefix,sizeof(receipt_prefix)-1) ||
         !append_frame(journal,&receipt,1)) return false;
     ++journal->receipts;
+    if (journal->groups) journal->ends[journal->groups-1] = journal->bytes;
     return true;
 }
 
@@ -453,4 +627,90 @@ void md_journal_close(MdJournal *journal)
         close_file(journal);
         free(journal);
     }
+}
+
+/* Commit the complete snapshot under a new name. Never expose a replayable
+ * prefix at the destination if staging stops before the branch marker. */
+bool md_journal_publish_snapshot(const char *path, const char *bytes, size_t length,
+                             const char *marker)
+{
+    size_t marker_length;
+    if (!path || !*path || !bytes || !length || !record_length(marker,&marker_length))
+        return false;
+    char nonce[65];
+    if (!md_effect_id(nonce)) return false;
+    size_t n = strlen(path);
+    if (n > SIZE_MAX-strlen(nonce)-3) return false;
+    char *temporary = malloc(n+strlen(nonce)+3);
+    if (!temporary) return false;
+    memcpy(temporary,path,n);
+    temporary[n]='.';
+    memcpy(temporary+n+1,nonce,strlen(nonce)+1);
+    bool ok=false;
+    MdJournal stage = {0};
+#ifdef _WIN32
+    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,temporary,-1,NULL,0);
+    wchar_t *tmp=count>0 ? malloc((size_t)count*sizeof(*tmp)) : NULL;
+    wchar_t *dest=count>0 ? malloc((size_t)count*sizeof(*dest)) : NULL;
+    if (tmp && dest && MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,temporary,-1,tmp,count) &&
+        MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,dest,count)) {
+        stage.file=CreateFileW(tmp,GENERIC_WRITE|DELETE,FILE_SHARE_DELETE,NULL,CREATE_NEW,
+                               FILE_ATTRIBUTE_NORMAL,NULL);
+        if (stage.file!=INVALID_HANDLE_VALUE) {
+            ok=write_file(&stage,bytes,length) && write_file(&stage,marker,marker_length) &&
+               write_file(&stage,"\n",1) && sync_file(&stage) &&
+               MoveFileExW(tmp,dest,MOVEFILE_WRITE_THROUGH);
+            if (!ok) {
+                FILE_DISPOSITION_INFO discard={TRUE};
+                (void)SetFileInformationByHandle(stage.file,FileDispositionInfo,&discard,sizeof discard);
+            }
+            CloseHandle(stage.file);
+        }
+    }
+    free(tmp); free(dest);
+#else
+    char *dir=strdup(path);
+    if (dir) {
+        char *slash=strrchr(dir,'/');
+        if (slash) *slash='\0';
+        int parent=open(slash ? (*dir ? dir : "/") : ".",O_RDONLY|O_CLOEXEC|O_DIRECTORY);
+        const char *target=slash ? strrchr(path,'/')+1 : path;
+        const char *name=strrchr(temporary,'/');
+        name=name ? name+1 : temporary;
+        if (parent>=0 && *target) {
+            stage.file=openat(parent,name,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+            if (stage.file>=0) {
+                ok=write_file(&stage,bytes,length) && write_file(&stage,marker,marker_length) &&
+                   write_file(&stage,"\n",1) && sync_fd(stage.file) &&
+                   linkat(parent,name,parent,target,0)==0;
+                if (unlinkat(parent,name,0)!=0 || !sync_fd(parent)) ok=false;
+                if (close(stage.file)!=0) ok=false;
+            }
+        }
+        if (parent>=0) close(parent);
+        free(dir);
+    }
+#endif
+    free(temporary);
+    return ok;
+}
+
+char *md_journal_read_snapshot(const char *path,size_t limit,size_t *bytes)
+{
+    MdJournal *reader=md_journal_open_existing(path);
+    if (!reader || !bytes || limit==SIZE_MAX) { md_journal_close(reader); return NULL; }
+    char *data=malloc(limit+1);
+    size_t total=0;
+    while (data && total<=limit) {
+        size_t n;
+        if (!read_file(reader,(unsigned char *)data+total,limit+1-total,&n)) {
+            free(data); data=NULL; break;
+        }
+        if (!n) break;
+        total+=n;
+    }
+    if (data && total<=limit && file_size_matches(reader,total)) { data[total]='\0'; *bytes=total; }
+    else { free(data); data=NULL; }
+    md_journal_close(reader);
+    return data;
 }

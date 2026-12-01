@@ -2,6 +2,7 @@
 #define MD_JOURNAL_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 typedef struct MdJournal MdJournal;
 
@@ -14,11 +15,21 @@ typedef bool (*MdJournalReplay)(void *context, const char *origin,
                                 const char *delta);
 
 MdJournal *md_journal_open(const char *utf8_path);
+MdJournal *md_journal_open_existing(const char *utf8_path);
+
+/* Immutable bytes up to the selected complete turn, including its receipts. */
+char *md_journal_prefix(MdJournal *journal, size_t turn, size_t *length);
+bool md_journal_result(MdJournal *journal, size_t turn, char *origin, char *decision);
+bool md_journal_publish_snapshot(const char *path, const char *bytes, size_t length,
+                             const char *marker);
+char *md_journal_read_snapshot(const char *path,size_t limit,size_t *bytes);
 
 /* A journal must replay successfully once, including an empty journal,
  * before append. A false return can follow a valid committed prefix. */
 bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
                        void *context);
+bool md_journal_replay_prefix(const char *bytes, size_t length, MdJournalReplay callback,
+                              void *context);
 
 /* Append the caller's validated records, with the state delta last. False
  * never authorizes success; an I/O error disables further appends. */
@@ -26,6 +37,10 @@ bool md_journal_append(MdJournal *journal, const char *origin,
                        const char *request, const char *decision,
                        const char *delta);
 
+/* For a segmented web receipt, replay supplies the complete UTF-8 entity in
+ * delta, paired only with its terminal receipt. */
+bool md_journal_append_web_receipt(MdJournal *journal, const char *receipt,
+                                   const char *entity, size_t bytes);
 bool md_journal_append_receipt(MdJournal *journal, const char *receipt);
 
 void md_journal_close(MdJournal *journal);

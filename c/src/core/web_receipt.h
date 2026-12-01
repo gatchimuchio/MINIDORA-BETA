@@ -28,6 +28,6 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
                             const MdWebReceiptPolicy *policy, char wire[MD_WIRE_CAP]);
 bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
                             const char *url, const char *host, const char *wire,
-                            const MdWebReceiptPolicy *policy, MdWebObservation *observation);
+                            const MdWebReceiptPolicy *policy, const char *entity, MdWebObservation *observation);
 
 #endif

@@ -734,6 +734,12 @@ bool md_document_media_sha256(const void *data,size_t bytes,char out[65])
 MdMediaStatus md_document_media_extract(const char *label,const void *data,size_t bytes,
                                         const char *part,MdMediaDocument *out)
 {
+    return md_document_media_read(label,data,bytes,part,NULL,out);
+}
+
+MdMediaStatus md_document_media_read(const char *label,const void *data,size_t bytes,const char *part,
+                                     const char *ocr_assets,MdMediaDocument *out)
+{
     if (!out) return MD_MEDIA_INVALID;
     *out = (MdMediaDocument){0};
     if (!label || !*label || !data || !bytes) return MD_MEDIA_INVALID;
@@ -743,7 +749,7 @@ MdMediaStatus md_document_media_extract(const char *label,const void *data,size_
     if (label_suffix(label,".pdf")) {
         out->kind = MD_MEDIA_PDF;
         if (bytes < 5 || memcmp(data,"%PDF-",5)) return MD_MEDIA_INVALID;
-        MdMediaStatus status = md_document_pdf_extract(data,bytes,part,out);
+        MdMediaStatus status = md_document_raster_read(data,bytes,part,false,ocr_assets,out);
         if (status != MD_MEDIA_OK) *out = (MdMediaDocument){.kind=MD_MEDIA_PDF};
         return status;
     }
@@ -762,6 +768,12 @@ MdMediaStatus md_document_media_extract(const char *label,const void *data,size_
     MdArtifactFormat format = label_suffix(label,".png") ? MD_ARTIFACT_PNG :
                               label_suffix(label,".jpg") || label_suffix(label,".jpeg") ? MD_ARTIFACT_JPEG :
                               label_suffix(label,".wasm") ? MD_ARTIFACT_WASM : MD_ARTIFACT_TEXT;
+    if (ocr_assets && (format == MD_ARTIFACT_PNG || format == MD_ARTIFACT_JPEG)) {
+        /* Check just the type signature here; the bounded decoder checks the full stream. */
+        if (part || bytes < 8u || !md_artifact_valid(format,data,8u)) return MD_MEDIA_INVALID;
+        out->kind = MD_MEDIA_IMAGE_OCR;
+        return md_document_raster_read(data,bytes,NULL,true,ocr_assets,out);
+    }
     if (format != MD_ARTIFACT_TEXT) {
         if (part || bytes > (MD_DOCUMENT_LIMIT-168u)/4u*3u) return MD_MEDIA_LIMIT;
         char encoded[MD_ARTIFACT_ENCODED_CAP], digest[65];

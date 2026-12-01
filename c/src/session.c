@@ -1,5 +1,7 @@
 #include "internal.h"
 #include "core/journal.h"
+#include "core/purpose.h"
+#include "input/voice.h"
 #include "core/document.h"
 #include "core/web_receipt.h"
 #include "core/web_query.h"
@@ -55,7 +57,17 @@ typedef struct {
 
 struct MdSession {
     MdScope scope;
+    const MdVoiceOrigin *voice_origin;
+    size_t voice_turn;
     size_t accepted_turns;
+    size_t inherited_turns;
+    char *branch_info;
+    const MdPurpose *purpose;
+    const char *purpose_utterance;
+    bool purpose_wasm_granted;
+    char *ancestors[MD_MAX_TURNS];
+    size_t ancestor_count;
+    bool committed[MD_MAX_TURNS], cancelled_head;
     size_t generation;
     bool english;
     MdJournal *journal;
@@ -69,6 +81,8 @@ struct MdSession {
     MdEffectRecord effects[MD_MAX_TURNS];
     size_t effect_count, receipt_count;
     char web_host[MD_WEB_HOST_LIMIT+1];
+    char news_feed[MD_WEB_URL_LIMIT+1];
+    size_t web_byte_limit;
     MdWebAttempt web[MD_MAX_TURNS];
 };
 
@@ -188,7 +202,7 @@ static bool inspect_access(MdSession *s, const char *intent_wire, MdEffectAccess
     }
     int op = md_json_get(j,md_json_get(j,0,"本体"),"操作");
     const char *method = text_field(j,op,"演算");
-    if (!method || !s->journal || !s->effect_port) return true;
+    if (!method || !s->journal || !s->effect_port || (s->purpose && !s->purpose->write_files)) return true;
     const char *boundary = md_effect_boundary(s->effect_port);
     if (!strcmp(method,"作用送出")) {
         if (!md_effect_id(fresh)) return false;
@@ -314,7 +328,7 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
                                MdWebAccess *access, char fresh[MD_ID_LIMIT+1],
                                char host[MD_WEB_HOST_LIMIT+1], char saved_id[MD_ID_LIMIT+1],
                                char requested[MD_DOCUMENT_SOURCE_LIMIT+1]) {
-    if (!replay && (!s->journal || !s->web_host[0])) return true;
+    if (!replay && (!s->journal || !s->web_host[0] || !md_purpose_host(s->purpose,s->web_host))) return true;
     MdJson j;
     if (!md_json_parse(&j,request,strlen(request))) return false;
     int op = md_json_get(&j,md_json_get(&j,0,"本体"),"操作");
@@ -431,14 +445,14 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
     }
 }
 
-static bool replay_web_result(MdSession *s, const char *wire, const char *id) {
+static bool replay_web_result(MdSession *s, const char *wire, const char *id, const char *entity) {
     for (size_t i = 0; i < s->accepted_turns; ++i) {
         MdWebAttempt *attempt = &s->web[i];
         if (!attempt->url || strcmp(attempt->id,id)) continue;
         MdWebReceiptPolicy policy = web_policy(s,i+1,attempt);
         MdWebObservation observation;
         if (attempt->completed ||
-            !md_web_receipt_decode(&s->scope,i+1,id,attempt->url,attempt->host,wire,&policy,&observation))
+            !md_web_receipt_decode(&s->scope,i+1,id,attempt->url,attempt->host,wire,&policy,entity,&observation))
             return false;
         char *material;
         MdWebCandidate *candidates;
@@ -454,7 +468,10 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     MdWebAttempt *attempt = &s->web[turn-1];
     MdWebReceiptPolicy policy = web_policy(s,turn,attempt);
     MdWebObservation observation = {0};
-    observation.response.status = md_web_fetch(attempt->url,attempt->host,&observation.response);
+    size_t byte_limit = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
+    char *entity = malloc(byte_limit+1u);
+    if (!entity) return MD_ERROR;
+    observation.response.status = md_web_fetch_extended(attempt->url,attempt->host,&observation.response,entity,byte_limit);
     md_web_observe(&observation,attempt->host,attempt->mode);
     char *material;
     MdWebCandidate *candidates;
@@ -474,9 +491,12 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
         memset(&observation.content,0,sizeof(observation.content));
         md_web_observe(&observation,attempt->host,attempt->mode);
         if (!md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
-                                   &observation,&policy,receipt)) return MD_ERROR;
+                                   &observation,&policy,receipt)) { free(entity); return MD_ERROR; }
     }
-    if (!md_journal_append_receipt(s->journal,receipt)) {
+    bool recorded = md_journal_append_web_receipt(s->journal,receipt,entity,observation.response.body_size);
+    free(entity);
+    observation.response.extended = NULL;
+    if (!recorded) {
         free(material);
         free(candidates);
         return line_error(out,s->english ? "The acquisition outcome was not recorded." :
@@ -637,7 +657,7 @@ static bool read_origin(MdJson *j, const char *wire, const MdJsonNode **text,
     if (t < 0 || mode < 0 || j->nodes[t].kind != MD_JSON_STRING ||
         j->nodes[mode].kind != MD_JSON_STRING ||
         memchr(j->nodes[mode].text,'\0',j->nodes[mode].text_len)) return false;
-    *structured = !strcmp(j->nodes[mode].text,"構造入力");
+    *structured = !strcmp(j->nodes[mode].text,"構造入力") || !strcmp(j->nodes[mode].text,"用途入力");
     if (!*structured && strcmp(j->nodes[mode].text,"自然文") &&
         strcmp(j->nodes[mode].text,"資料本文")) return false;
     *text = &j->nodes[t];
@@ -1281,6 +1301,33 @@ static bool relative_news(const MdJson *request, int op)
     return false;
 }
 
+static bool voice_origin_write(MdInput *input,const MdVoiceOrigin *voice)
+{
+    if (strlen(voice->sha256)!=64 || strspn(voice->sha256,"0123456789abcdef")!=64 ||
+        !voice->frames || voice->frames>MD_ASR_MAX_FRAMES) return false;
+    size_t end=strlen(input->origin);
+    if (end<2 || strcmp(input->origin+end-2,"}}")) return false;
+    char *tail=input->origin+end-2;
+    size_t room=sizeof input->origin-end+2;
+    int n=snprintf(tail,room,",\"音声入力\":{\"認識版\":\"" MD_ASR_MODEL "\",\"原音SHA256\":\"%s\","
+                   "\"標本化周波数\":16000,\"開始フレーム\":0,\"終了フレーム\":%u}}}",
+                   voice->sha256,voice->frames);
+    return n>0 && (size_t)n<room;
+}
+
+static bool executes_wasm(const MdJson *j,int op)
+{
+    const char *name=text_field(j,op,"演算");
+    if (!name) return false;
+    if (!strcmp(name,"WASM実行")) return true;
+    if (strcmp(name,"複合")) return false;
+    int parts=md_json_get(j,op,"部分");
+    if (parts<0 || j->nodes[parts].kind!=MD_JSON_ARRAY) return false;
+    for (int i=j->nodes[parts].child;i>=0;i=j->nodes[i].next)
+        if (executes_wasm(j,md_json_get(j,i,"操作"))) return true;
+    return false;
+}
+
 static MdStatus session_step(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
                              const char *document, const char *source, const MdDocumentProjection *projection,
@@ -1294,10 +1341,34 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
                           "会話の記録上限に達しました。",MD_REJECTED);
 
     size_t turn = s->accepted_turns + 1;
-    MdInput input;
-    MdStatus st = document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,&input) :
-                             md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,&input);
+    MdInput input={0};
+    MdStatus st;
+    if (s->purpose_utterance) {
+        char oid[MD_ID_LIMIT+1];
+        input.source=s->purpose_utterance;
+        input.source_len=strlen(input.source);
+        if (!structured || document || !input.source_len || input.source_len>MD_TEXT_LIMIT ||
+            !md_purpose_request(input.source) || n>=sizeof input.request || !md_make_id(oid,"origin",turn))
+            return MD_REJECTED;
+        memcpy(input.request,text,n); input.request[n]='\0';
+        MdWriter w={input.origin,0,sizeof input.origin,true};
+        md_record_start(&w,"原文",oid,&s->scope);
+        md_write(&w,"\"本体\":{"); field_string(&w,"主体",s->scope.actor);
+        md_write(&w,",\"入力種別\":\"用途入力\","); field_string(&w,"原文",input.source);
+        md_write(&w,",\"入力版\":\"" MD_INPUT_VERSION_C70_R4 "\"}}");
+        st=w.ok?MD_OK:MD_REJECTED;
+    } else st=document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,&input) :
+                         md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,&input);
+    if (st==MD_OK && s->voice_origin && s->voice_turn==turn &&
+        (document || structured || !voice_origin_write(&input,s->voice_origin))) return MD_REJECTED;
     input.knowledge = s->knowledge;
+    if (st==MD_OK && !replay_decision && s->purpose && !s->purpose_wasm_granted) {
+        MdJson j;
+        if (!md_json_parse(&j,input.request,strlen(input.request))) return MD_REJECTED;
+        if (executes_wasm(&j,md_json_get(&j,md_json_get(&j,0,"本体"),"操作")))
+            return line_error(out,s->english ? "WASM execution needs the profile and current execution grant." :
+                              "WASMの実行には用途と今回の実行許可の両方が必要です。",MD_REJECTED);
+    }
     input.reference_time = NULL;
     char reference_time[21];
     if (st == MD_OK && grammar >= MD_INPUT_C70_R3 && strstr(input.request,"ニュース本文選択")) {
@@ -1505,6 +1576,13 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     release_rechecks(&recheck_plan);
     if (change.kind != MD_KEEP_STATE) ++s->generation;
     s->accepted_turns = turn;
+    MdJson judgment;
+    if (md_json_parse(&judgment,result,strlen(result))) {
+        int b=md_json_get(&judgment,0,"本体");
+        const char *state=text_field(&judgment,b,"状態"), *adoption=text_field(&judgment,b,"採否");
+        s->committed[turn-1]=state && !strcmp(state,"回答確定") && adoption && !strcmp(adoption,"採用");
+        s->cancelled_head=state && !strcmp(state,"取消");
+    }
     *out = formed;
     if (change.fetch_web) {
         MdWebAttempt *attempt = &s->web[turn-1];
@@ -1535,8 +1613,111 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     return MD_OK;
 }
 
-MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R4,NULL,NULL,NULL,false,out);
+/* Build the next typed operation using the same request, judgment and receipt
+ * path as a user-selected source. The listing identifies each candidate. */
+static MdStatus news_acquire(MdSession *s, const MdWebAttempt *listing, size_t ordinal)
+{
+    size_t turn = s->accepted_turns+1u;
+    char request[MD_WIRE_CAP], qid[MD_ID_LIMIT+1], oid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
+    if (!md_make_id(qid,"request",turn) || !md_make_id(oid,"origin",turn) ||
+        !md_make_id(pid,"process",turn)) return MD_ERROR;
+    MdWriter w = {request,0,sizeof request,true};
+    md_record_start(&w,"要求",qid,&s->scope);
+    md_write(&w,"\"依存\":[");
+    emit_dependency(&w,"原文",oid);
+    md_write(&w,"],\"本体\":{");
+    field_string(&w,"処理ID",pid);
+    md_write(&w,","); field_string(&w,"原文参照",oid);
+    md_write(&w,","); field_string(&w,"主語",s->scope.actor);
+    md_write(&w,","); field_string(&w,"目的",listing ? "原典の取得" : "原典候補の探索");
+    md_write(&w,",\"対象\":\"公開資料\",\"操作\":{");
+    size_t begin = w.len;
+    field_string(&w,"演算",listing ? "ウェブ取得" : "ウェブ候補探索");
+    if (listing) {
+        char number[16];
+        int length = snprintf(number,sizeof number,"%zu",ordinal);
+        if (length <= 0 || (size_t)length >= sizeof number) return MD_ERROR;
+        md_write(&w,",\"既取得可\":true,\"鮮度秒\":900,\"候補選択\":{");
+        field_string(&w,"作用ID",listing->id);
+        md_write(&w,",\"番号\":"); md_write(&w,number); md_write(&w,"}");
+    } else {
+        md_write(&w,","); field_string(&w,"URL",s->news_feed);
+    }
+    char tail[128];
+    int length = snprintf(tail,sizeof tail,"},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}}",begin,w.len);
+    if (length <= 0 || (size_t)length >= sizeof tail) return MD_ERROR;
+    md_write(&w,tail);
+    if (!w.ok) return MD_ERROR;
+    MdResult result = {0};
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,&result);
+    md_result_release(&result);
+    return status;
+}
+
+static bool needs_news_sources(const MdResult *result, int64_t *day)
+{
+    MdJson j;
+    if (!result->wire || !md_json_parse(&j,result->wire,strlen(result->wire))) return false;
+    int body = md_json_get(&j,0,"本体");
+    const char *reason = text_field(&j,body,"理由");
+    if (!reason || strcmp(reason,"NEWS_NO_VERIFIED_ARTICLE")) return false;
+    int64_t now;
+    bool clock = md_web_publication_time(text_field(&j,body,"日時基準"),&now);
+    if (!md_json_parse(&j,result->input_wire,strlen(result->input_wire))) return false;
+    int op = md_json_get(&j,md_json_get(&j,0,"本体"),"操作");
+    const char *period = text_field(&j,op,"対象日");
+    if (!period) return false;
+    if (!strcmp(period,"当日") || !strcmp(period,"前日")) {
+        if (!clock) return false;
+        *day = (now+32400)/86400 - (!strcmp(period,"前日") ? 1 : 0);
+        return true;
+    }
+    return md_web_japan_day(period,day);
+}
+
+MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
+{
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,out);
+    int64_t target_day;
+    if (status != MD_OK || structured || !s->news_feed[0] || !md_purpose_host(s->purpose,s->web_host) ||
+        !needs_news_sources(out,&target_day) ||
+        s->accepted_turns+3u > MD_MAX_TURNS) return status;
+    size_t at = s->accepted_turns;
+    status = news_acquire(s,NULL,0);
+    if (status != MD_OK) return status;
+    const MdWebAttempt *listing = &s->web[at];
+    bool acquired = false;
+    size_t attempts = 0;
+    for (unsigned pass = 0; pass < 2u; ++pass) {
+        for (size_t i = 0; i < listing->candidate_count && attempts < 3u && s->accepted_turns+2u <= MD_MAX_TURNS; ++i) {
+            int64_t offered;
+            bool dated = md_web_feed_time(listing->candidates[i].published,&offered);
+            if ((pass == 0u) != dated || (dated && (offered+32400)/86400 != target_day)) continue;
+            size_t index = s->accepted_turns;
+            status = news_acquire(s,listing,i+1u);
+            if (status != MD_OK) return status;
+            ++attempts;
+            if (s->records[index].kind == MD_SAVE_EVIDENCE && s->records[index].active) acquired = true;
+        }
+    }
+    if (!acquired) return MD_OK;
+    MdResult answer = {0};
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,&answer);
+    if (status == MD_OK) { md_result_release(out); *out = answer; }
+    else md_result_release(&answer);
+    return status;
+}
+
+MdStatus md_session_submit_voice(MdSession *s,const MdUtterance *utterance,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !utterance || s->voice_origin) return MD_ERROR;
+    s->voice_origin=&utterance->origin;
+    s->voice_turn=s->accepted_turns+1;
+    MdStatus result=md_session_step(s,utterance->text,strlen(utterance->text),false,out);
+    s->voice_origin=NULL;
+    return result;
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1556,6 +1737,190 @@ MdStatus md_session_submit_projected(MdSession *s, const char *label, const char
     return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,projection,false,out);
 }
 
+/* Only contract headers change scope in the child's working view. Original
+ * inputs, quoted user JSON, document contents and the journal stay intact. */
+static bool mark_case_headers(const MdJson *j,int root,const MdScope *source,bool edits[MD_JSON_NODES])
+{
+    int scope=md_json_get(j,root,"範囲");
+    const char *actor=text_field(j,scope,"主体"), *conversation=text_field(j,scope,"会話");
+    if (!actor || strcmp(actor,source->actor) || !conversation || strcmp(conversation,source->conversation))
+        return false;
+    edits[md_json_get(j,scope,"会話")]=true;
+    const char *kind=text_field(j,root,"種別");
+    if (kind && !strcmp(kind,"判断")) {
+        int result=md_json_get(j,md_json_get(j,root,"本体"),"成果");
+        const char *type=text_field(j,result,"種別");
+        if (type && !strcmp(type,"複合結果")) {
+            int parts=md_json_get(j,result,"部分");
+            if (parts<0 || j->nodes[parts].kind!=MD_JSON_ARRAY) return false;
+            for (int i=j->nodes[parts].child;i>=0;i=j->nodes[i].next) {
+                int child=md_json_get(j,i,"判断");
+                if (child<0 || !mark_case_headers(j,child,source,edits)) return false;
+            }
+        }
+    }
+    return true;
+}
+
+static char *project_case(const char *wire,const MdScope *source,const char *target)
+{
+    MdJson j;
+    MdJsonSpan spans[MD_JSON_NODES];
+    bool edits[MD_JSON_NODES]={false};
+    size_t n=strlen(wire);
+    if (!md_json_parse_document(&j,wire,n,spans) || !mark_case_headers(&j,0,source,edits))
+        return NULL;
+    char buffer[MD_WIRE_CAP];
+    size_t last=0, used=0;
+    for (size_t i=0;i<j.count;++i) {
+        if (!edits[i]) continue;
+        size_t begin=spans[i].begin, end=spans[i].end;
+        if (begin<last || end<begin || end>n || begin-last>=sizeof(buffer)-used) return NULL;
+        memcpy(buffer+used,wire+last,begin-last);
+        used+=begin-last;
+        if (!md_json_quote(buffer,sizeof(buffer),&used,target,strlen(target))) return NULL;
+        last=end;
+    }
+    if (n-last>=sizeof(buffer)-used) return NULL;
+    memcpy(buffer+used,wire+last,n-last+1);
+    return md_copy(buffer);
+}
+
+static bool replace_case_wire(const char **wire,const MdScope *source,const char *target)
+{
+    if (!*wire) return true;
+    char *projected=project_case(*wire,source,target);
+    if (!projected) return false;
+    free((void *)*wire);
+    *wire=projected;
+    return true;
+}
+
+static bool enter_branch(MdSession *s,const char *target)
+{
+    if (s->ancestor_count>=MD_MAX_TURNS) return false;
+    for (size_t i=0;i<s->ancestor_count;++i)
+        if (!strcmp(s->ancestors[i],target)) return false;
+    char *parent=md_copy(s->scope.conversation);
+    if (!parent) return false;
+    s->ancestors[s->ancestor_count++]=parent;
+    for (size_t i=0;i<s->accepted_turns;++i) {
+        MdRecorded *r=&s->records[i];
+        MdRetainedInput *retained=&s->retained[i];
+        if (!replace_case_wire(&r->wire,&s->scope,target) ||
+            !replace_case_wire(&r->effective_wire,&s->scope,target)) return false;
+        if (retained->origin) {
+            char *projected=project_case(retained->origin,&s->scope,target);
+            if (!projected) return false;
+            free(retained->origin);
+            retained->origin=projected;
+            if (r->origin_wire) r->origin_wire=projected;
+            if (r->observation_origin) r->observation_origin=projected;
+        }
+        if (retained->request) {
+            char *projected=project_case(retained->request,&s->scope,target);
+            if (!projected) return false;
+            free(retained->request);
+            retained->request=projected;
+            r->request_wire=projected;
+        }
+        /* Captured documents are evidence. Network attempts and file receipts
+         * are never capabilities in the new case, even with a later grant. */
+        free(s->web[i].url); free(s->web[i].host); free(s->web[i].candidates);
+        s->web[i]=(MdWebAttempt){0};
+    }
+    for (size_t i=0;i<s->effect_count;++i) free(s->effects[i].payload);
+    memset(s->effects,0,s->effect_count*sizeof(*s->effects));
+    s->effect_count=0; s->receipt_count=0;
+    s->inherited_turns=s->accepted_turns;
+    memcpy(s->scope.conversation,target,strlen(target)+1);
+    return true;
+}
+
+static bool branch_marker(const MdScope *source,const char *target,size_t turn,
+                          const char *hash,char out[MD_WIRE_CAP])
+{
+    char anchor[MD_ID_LIMIT+1];
+    if (!md_make_id(anchor,"judgment",turn) || !target || !md_identifier(target,strlen(target)) ||
+        !strcmp(source->conversation,target)) return false;
+    MdWriter w={out,0,MD_WIRE_CAP,true};
+    md_record_start(&w,"会話分岐",anchor,source);
+    md_write(&w,"\"本体\":{");
+    field_string(&w,"分岐先",target);
+    md_write(&w,",");
+    field_string(&w,"状態SHA256",hash);
+    md_write(&w,"}}");
+    return w.ok;
+}
+
+void md_session_restrict_purpose(MdSession *s,const MdPurpose *p,bool allow_wasm)
+{
+    if (s) { s->purpose=p; s->purpose_wasm_granted=p && p->wasm && allow_wasm; }
+}
+
+bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOSE_DOCUMENTS][MD_ID_LIMIT+1])
+{
+    if (!s || !p || !p->count || p->count>MD_PURPOSE_DOCUMENTS) return false;
+    size_t missing=0;
+    for (size_t i=0;i<p->count;++i) {
+        MdJson j; MdDocumentView doc; MdDocumentProjection projection;
+        if (!md_json_parse(&j,p->documents[i],strlen(p->documents[i])) || !md_document_read(&j,&doc) ||
+            (doc.projection>=0 && !md_document_projection_read(&j,doc.projection,&projection))) return false;
+        ids[i][0]='\0';
+        for (size_t k=0;k<s->accepted_turns;++k) {
+            const MdRecorded *r=&s->records[k];
+            if (!r->active || r->kind!=MD_SAVE_EVIDENCE || !r->wire) continue;
+            char candidate[MD_WIRE_CAP];
+            if (md_document_encode(&s->scope,k+1,doc.label->text,doc.source?doc.source->text:NULL,
+                                   doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,candidate) &&
+                !strcmp(candidate,r->wire)) { memcpy(ids[i],r->id,strlen(r->id)+1); break; }
+        }
+        if (!ids[i][0]) ++missing;
+    }
+    if (s->accepted_turns+missing>=MD_MAX_TURNS) return false;
+    for (size_t i=0;i<p->count;++i) {
+        if (ids[i][0]) continue;
+        MdJson j; MdDocumentView doc; MdDocumentProjection projection; MdResult result={0};
+        if (!md_json_parse(&j,p->documents[i],strlen(p->documents[i])) || !md_document_read(&j,&doc) ||
+            (doc.projection>=0 && !md_document_projection_read(&j,doc.projection,&projection))) return false;
+        MdStatus status=session_step(s,doc.text->text,doc.text->text_len,false,NULL,MD_INPUT_C40_R2,
+                                     doc.label->text,doc.source?doc.source->text:NULL,
+                                     doc.projection>=0?&projection:NULL,false,&result);
+        md_result_release(&result);
+        if (status!=MD_OK || !md_make_id(ids[i],"evidence",s->accepted_turns)) return false;
+    }
+    return true;
+}
+
+MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURPOSE_DOCUMENTS][MD_ID_LIMIT+1],
+                                const char *utterance,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !p || s->purpose!=p || !utterance || !*utterance) return MD_REJECTED;
+    char header[MD_WIRE_CAP],wire[MD_WIRE_CAP],qid[65],oid[65],pid[65];
+    size_t turn=s->accepted_turns+1;
+    if (!md_purpose_header(s->scope.actor,p,header) || !md_make_id(qid,"request",turn) ||
+        !md_make_id(oid,"origin",turn) || !md_make_id(pid,"process",turn)) return MD_REJECTED;
+    MdWriter w={wire,0,sizeof wire,true};
+    md_record_start(&w,"要求",qid,&s->scope);
+    md_write(&w,"\"依存\":["); emit_dependency(&w,"原文",oid);
+    md_write(&w,"],\"本体\":{"); field_string(&w,"処理ID",pid); md_write(&w,",");
+    field_string(&w,"原文参照",oid); md_write(&w,","); field_string(&w,"主語",s->scope.actor);
+    md_write(&w,",\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"用途資料\",");
+    field_string(&w,"発話",utterance); md_write(&w,","); field_string(&w,"用途版",p->version);
+    md_write(&w,",\"設定\":"); md_write(&w,header); md_write(&w,",\"資料\":[");
+    for (size_t i=0;i<p->count;++i) { if (i) md_write(&w,","); md_quote_n(&w,ids[i],strlen(ids[i])); }
+    char end[100];
+    snprintf(end,sizeof end,"]},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":0,\"終了\":%zu}}}",strlen(utterance));
+    md_write(&w,end);
+    if (!w.ok) return MD_REJECTED;
+    s->purpose_utterance=utterance;
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,out);
+    s->purpose_utterance=NULL;
+    return status;
+}
+
 static bool replay_group(void *context, const char *origin, const char *request,
                          const char *decision, const char *delta) {
     MdSession *s = context;
@@ -1563,13 +1928,30 @@ static bool replay_group(void *context, const char *origin, const char *request,
     if (!origin) {
         if (!md_json_parse(&j,decision,strlen(decision))) return false;
         int b = md_json_get(&j,0,"本体");
+        const char *kind=text_field(&j,0,"種別");
+        if (request && kind && !strcmp(kind,"会話分岐")) {
+            const char *target=text_field(&j,b,"分岐先");
+            char expected[MD_WIRE_CAP];
+            if (s->accepted_turns<=s->inherited_turns || !s->committed[s->accepted_turns-1] ||
+                !branch_marker(&s->scope,target,s->accepted_turns,request,expected) ||
+                strcmp(expected,decision) || !enter_branch(s,target)) return false;
+            free(s->branch_info);
+            s->branch_info=md_copy(decision);
+            return s->branch_info!=NULL;
+        }
         const char *method = text_field(&j,b,"手段"), *id = text_field(&j,b,"作用ID");
-        if (method && !strcmp(method,MD_WEB_METHOD)) return id && replay_web_result(s,decision,id);
-        return replay_receipt(s,decision);
+        if (method && !strcmp(method,MD_WEB_METHOD)) return id && replay_web_result(s,decision,id,delta);
+        return !delta && replay_receipt(s,decision);
     }
     const MdJsonNode *text;
     bool structured;
     if (!read_origin(&j,origin,&text,&structured)) return false;
+    if (!s->accepted_turns) {
+        int scope=md_json_get(&j,0,"範囲");
+        const char *actor=text_field(&j,scope,"主体"), *name=text_field(&j,scope,"会話");
+        if (!actor || strcmp(actor,s->scope.actor) || !name || !md_identifier(name,strlen(name))) return false;
+        memcpy(s->scope.conversation,name,strlen(name)+1);
+    }
     int origin_body = md_json_get(&j,0,"本体");
     MdInputGrammar grammar = MD_INPUT_LEGACY;
     const char *document = NULL, *source = NULL;
@@ -1601,9 +1983,26 @@ static bool replay_group(void *context, const char *origin, const char *request,
     s->legacy_rechecks = !s->dependency_replay &&
                         strstr(delta,",\"能力版\":\"" MD_RECHECK_VERSION "\",\"更新\":[") == NULL;
     MdResult out;
+    MdVoiceOrigin voice={0};
+    int audio=md_json_get(&j,origin_body,"音声入力");
+    if (audio>=0) {
+        const char *digest=text_field(&j,audio,"原音SHA256");
+        int frames=md_json_get(&j,audio,"終了フレーム");
+        if (document || structured || !digest || strlen(digest)!=64 || frames<0 ||
+            j.nodes[frames].kind!=MD_JSON_NUMBER || j.nodes[frames].text_len>6) return false;
+        memcpy(voice.sha256,digest,65);
+        voice.frames=(unsigned)strtoul(j.nodes[frames].text,NULL,10);
+        s->voice_origin=&voice;
+        s->voice_turn=s->accepted_turns+1;
+    }
     s->replaying_effects = true;
-    MdStatus st = session_step(s,text->text,text->text_len,structured,decision,grammar,document,source,
+    bool purpose=mode && !strcmp(mode,"用途入力");
+    if (purpose) s->purpose_utterance=text->text;
+    MdStatus st = session_step(s,purpose?request:text->text,purpose?strlen(request):text->text_len,
+                               structured,decision,grammar,document,source,
                                projected >= 0 ? &projection : NULL,compact_replay,&out);
+    s->purpose_utterance=NULL;
+    s->voice_origin=NULL;
     s->replaying_effects = false;
     s->dependency_replay = false;
     s->legacy_rechecks = false;
@@ -1614,8 +2013,8 @@ static bool replay_group(void *context, const char *origin, const char *request,
     return matches;
 }
 
-MdSession *md_session_open_configured(const char *actor, const char *conversation, const char *locale,
-                                      const char *utf8_path, const char *knowledge_dir) {
+static MdSession *open_configured(const char *actor, const char *conversation, const char *locale,
+                                  const char *utf8_path, const char *knowledge_dir, bool existing) {
     MdSession *s = md_session_open(actor,conversation,locale);
     if (!s) return NULL;
     if (knowledge_dir) {
@@ -1626,14 +2025,89 @@ MdSession *md_session_open_configured(const char *actor, const char *conversatio
         }
     }
     if (!utf8_path) return s;
-    MdJournal *journal = md_journal_open(utf8_path);
-    if (!journal || !md_journal_replay(journal,replay_group,s)) {
+    MdJournal *journal = existing ? md_journal_open_existing(utf8_path) : md_journal_open(utf8_path);
+    if (!journal || !md_journal_replay(journal,replay_group,s) ||
+        strcmp(s->scope.conversation,conversation)) {
         md_journal_close(journal);
         md_session_close(s);
         return NULL;
     }
     s->journal = journal;
     return s;
+}
+
+MdSession *md_session_open_configured(const char *actor,const char *conversation,const char *locale,
+                                      const char *state,const char *knowledge) {
+    return open_configured(actor,conversation,locale,state,knowledge,false);
+}
+
+MdSession *md_session_open_existing(const char *actor,const char *conversation,const char *locale,
+                                    const char *state,const char *knowledge) {
+    return state ? open_configured(actor,conversation,locale,state,knowledge,true) : NULL;
+}
+
+static size_t history_turn(const MdSession *s,const char *result_id)
+{
+    if (!result_id) return s->accepted_turns;
+    for (size_t i=1;i<=s->accepted_turns;++i) {
+        char id[MD_ID_LIMIT+1];
+        if (md_make_id(id,"judgment",i) && !strcmp(id,result_id)) return i;
+    }
+    return 0;
+}
+
+const char *md_session_branch_info(const MdSession *s) { return s ? s->branch_info : NULL; }
+
+bool md_session_fork(MdSession *s,const char *target,const char *path,const char *result_id,
+                     char marker[MD_RECORD_LIMIT+1])
+{
+    if (!s || !s->journal || !path || !marker || !target || !md_identifier(target,strlen(target)) ||
+        !strcmp(s->scope.conversation,target) || s->cancelled_head) return false;
+    size_t turn=history_turn(s,result_id);
+    if (turn<=s->inherited_turns || !s->committed[turn-1]) return false;
+    size_t bytes;
+    char hash[65];
+    char *prefix=md_journal_prefix(s->journal,turn,&bytes);
+    bool valid=prefix && md_artifact_sha256(prefix,bytes,hash) &&
+               branch_marker(&s->scope,target,turn,hash,marker);
+    /* Validate the complete destination projection before making it visible.
+     * A longer case name may make an inherited record unrepresentable. */
+    MdSession *preview=valid ? md_session_open(s->scope.actor,s->scope.conversation,s->english?"en":"ja") : NULL;
+    if (preview) {
+        preview->knowledge=s->knowledge;
+        valid=md_journal_replay_prefix(prefix,bytes,replay_group,preview) &&
+              !strcmp(preview->scope.conversation,s->scope.conversation) &&
+              replay_group(preview,NULL,hash,marker,NULL);
+        preview->knowledge=NULL;
+        md_session_close(preview);
+    } else valid=false;
+    bool ok=valid && md_journal_publish_snapshot(path,prefix,bytes,marker);
+    free(prefix);
+    return ok;
+}
+
+bool md_session_history(MdSession *s,bool inherited,size_t page,const char *result_id,
+                        MdHistoryVisitor visit,void *context)
+{
+    if (!s || !s->journal || !visit || !page) return false;
+    size_t first=inherited ? 1 : s->inherited_turns+1;
+    size_t last=inherited ? s->inherited_turns : s->accepted_turns;
+    if (result_id) {
+        first=last=history_turn(s,result_id);
+        if (!last || (last<=s->inherited_turns && !s->committed[last-1])) return false;
+    }
+    size_t position=0;
+    for (size_t i=last;i>=first && i>0;--i) {
+        if (!result_id && inherited && !s->committed[i-1]) continue;
+        if (position++/20+1 != page) continue;
+        char origin[MD_WIRE_CAP], decision[MD_WIRE_CAP];
+        if (!md_journal_result(s->journal,i,origin,decision)) return false;
+        char *rendered=md_output_render(decision,s->english);
+        bool ok=rendered && visit(context,i<=s->inherited_turns,origin,decision,rendered);
+        free(rendered);
+        if (!ok) return false;
+    }
+    return true;
 }
 
 MdSession *md_session_open_with_state(const char *actor, const char *conversation, const char *locale,
@@ -1649,6 +2123,25 @@ bool md_session_grant_web_host(MdSession *s, const char *host) {
     if (written <= 0 || (size_t)written >= sizeof(probe) || !md_web_url_allowed(probe,host))
         return false;
     memcpy(s->web_host,host,strlen(host)+1);
+    static const char *const listings[] = {"https://news.web.nhk/n-data/conf/na/rss/cat0.xml",
+                                          "https://www.sankei.com/flash/"};
+    for (size_t i = 0; i < sizeof listings/sizeof *listings; ++i)
+        if (md_web_url_allowed(listings[i],host)) return md_session_set_news_feed(s,listings[i]);
+    return true;
+}
+
+bool md_session_set_web_budget(MdSession *s, size_t bytes)
+{
+    if (!s || !s->journal || !s->web_host[0] || !bytes || bytes > MD_WEB_ENTITY_LIMIT) return false;
+    s->web_byte_limit = bytes;
+    return true;
+}
+
+bool md_session_set_news_feed(MdSession *s, const char *url)
+{
+    if (!s || !s->journal || !s->web_host[0] || !md_web_url_allowed(url,s->web_host) ||
+        strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return false;
+    memcpy(s->news_feed,url,strlen(url)+1u);
     return true;
 }
 
@@ -1683,6 +2176,8 @@ void md_result_release(MdResult *r) {
 
 void md_session_close(MdSession *s) {
     if (s) {
+        free(s->branch_info);
+        for (size_t i=0;i<s->ancestor_count;++i) free(s->ancestors[i]);
         md_journal_close(s->journal);
         md_effect_close(s->effect_port);
         md_knowledge_close(s->knowledge);
@@ -1700,4 +2195,32 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.4 (JSONL 1)"; }
+MdStatus md_session_answer_text(const MdSession *session, const char *judgment_id, char resolved[65], char **text)
+{
+    if (!text) return MD_ERROR;
+    *text=NULL;
+    if (!session || !judgment_id || !resolved) return MD_ERROR;
+    resolved[0]='\0';
+    char last[MD_ID_LIMIT+1];
+    if (!strcmp(judgment_id,"last")) {
+        if (!session->accepted_turns || !md_make_id(last,"judgment",session->accepted_turns)) return MD_REJECTED;
+        judgment_id=last;
+    }
+    for (size_t i=0;i<session->accepted_turns;++i) {
+        const MdRecorded *record=&session->records[i];
+        if (!record->active || record->cancelled || record->replacement_turn ||
+            record->kind!=MD_SAVE_JUDGMENT || strcmp(record->id,judgment_id)) continue;
+        const char *wire=md_record_wire(record);
+        MdJson json;
+        if (!wire || !md_json_parse(&json,wire,strlen(wire))) return MD_ERROR;
+        int body=md_json_get(&json,0,"本体");
+        const char *state=text_field(&json,body,"状態"), *adoption=text_field(&json,body,"採否");
+        if (!state || !adoption || strcmp(state,"回答確定") || strcmp(adoption,"採用")) return MD_REJECTED;
+        memcpy(resolved,record->id,strlen(record->id)+1);
+        *text=md_output_render(wire,session->english);
+        return *text && **text ? MD_OK : MD_ERROR;
+    }
+    return MD_REJECTED;
+}
+
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.5 (JSONL 1)"; }

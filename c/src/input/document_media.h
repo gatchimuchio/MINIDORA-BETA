@@ -2,6 +2,7 @@
 #define MD_DOCUMENT_MEDIA_H
 
 #include "../md.h"
+#include "../common/ocr_layout.h"
 
 #define MD_MEDIA_INPUT_LIMIT 192000u
 
@@ -11,7 +12,7 @@ typedef enum {
     MD_MEDIA_UNAVAILABLE, MD_MEDIA_ENCRYPTED
 } MdMediaStatus;
 
-typedef enum { MD_MEDIA_TEXT, MD_MEDIA_XLSX, MD_MEDIA_PDF } MdMediaKind;
+typedef enum { MD_MEDIA_TEXT, MD_MEDIA_XLSX, MD_MEDIA_PDF, MD_MEDIA_IMAGE_OCR } MdMediaKind;
 
 typedef struct {
     MdMediaKind kind;
@@ -21,6 +22,7 @@ typedef struct {
     size_t first_row, first_column, last_row, last_column;
     size_t page_number;
     char raw_sha256[65];
+    MdOcrLayout ocr;
 } MdMediaDocument;
 
 /* Decode a caller-authorized, bounded local snapshot in memory. XLSX text
@@ -28,6 +30,8 @@ typedef struct {
    projection's origin plus its zero-based CSV row and column. */
 MdMediaStatus md_document_media_extract(const char *label, const void *data, size_t bytes,
                                         const char *part, MdMediaDocument *out);
+MdMediaStatus md_document_media_read(const char *label,const void *data,size_t bytes,const char *part,
+                                     const char *ocr_assets,MdMediaDocument *out);
 bool md_document_media_sha256(const void *data,size_t bytes,char out[65]);
 
 #endif

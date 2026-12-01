@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.4` (`C70.r4`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.5` (`C70.r5`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -44,9 +44,9 @@ Historical compatibility remains in progress. The default finite code grammar ev
 
 ## Sources, documents and scientific models
 
-`Search Wikipedia for Earth.` and `Open candidate 1.` use separate authorized requests. A candidate receipt does not contain article text. On the Wikipedia route the second request retrieves a bounded introduction. Use `--state FILE --allow-web en.wikipedia.org` for this example. Typed Crossref and Europe PMC metadata requests use the same per-host acquisition boundary and return candidates when the service is reachable. Dated news requests filter previously acquired HTML by its recorded publication timestamp in Japan time. Selection and follow-up do not issue another request.
+`Search Wikipedia for Earth.` and `Open candidate 1.` use separate authorized requests. A candidate receipt does not contain article text. On the Wikipedia route the second request retrieves a bounded introduction. Use `--state FILE --allow-web en.wikipedia.org` for this example. Typed Crossref and Europe PMC metadata requests use the same per-host acquisition boundary and return candidates when the service is reachable. Dated news requests can reuse previously acquired HTML or acquire articles from a configured feed. The publication timestamp in the article determines its Japan date.
 
-Repeat `--document FILE` to register up to eight documents with individual evidence IDs. On Windows an XLSX input may use `--document-sheet NAME` and is projected into the shared table operations with worksheet coordinates. A text-layer PDF may use `--document-page N` and provides its page number and source digest. Use `Find "term" in the document.` for exact source ranges. Unsupported PDF layouts, scans without text, encrypted inputs, and formula cells return a bounded refusal.
+Repeat `--document FILE` to register up to eight documents with individual evidence IDs. On Windows an XLSX input may use `--document-sheet NAME` and is projected into the shared table operations with worksheet coordinates. A text-layer PDF may use `--document-page N` and provides its page number and source digest. Use `Find "term" in the document.` for exact source ranges. A scan can use the optional OCR reader described below. Unsupported PDF layouts, encrypted inputs and unsupported formula cells return a bounded refusal.
 
 Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfium.dll` from NuGet `bblanchon.PDFium.Win32` version `160.0.8165` alongside the executable. The binary digest is `31d249b8535dd5f351ae7f4b714dc4bb1d76b6069b321a309bc99271dd65f566`. The application does not download the dependency and checks the pinned file before a bounded worker loads it. XLSX uses Windows system libraries.
 
@@ -63,6 +63,30 @@ Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfi
 `Inspect wasm evidence-1` and `Run wasm evidence-1` use a registered `.wasm` file. The bounded C interpreter has virtual input, output and declared files. Execution observes guest exits and traps. `Compile CSV to WASM evidence-1 with 「{"群列":"region","実行":true}」` runs a grouped count. Omit `実行` to generate a module, then run the result in the same conversation to reconstruct and verify its input from the saved source.
 
 `Save judgment-N.` writes an accepted PNG, SVG, WASM or CSV artifact only when the session has `--state FILE --effect-outbox DIR`. The effect receipt gives the byte count and SHA-256. Artifacts in judgment records are bounded to 4096 bytes. Local binary attachments must fit the smaller document record limit.
+
+## 会話で試す
+
+Windowsで今日のニュースを聞くには、`build\minidora.exe --state news.jsonl --allow-web news.web.nhk` を起動し、`今日のニュースは？` と入力します。記事の掲載日時、引用箇所、出典URLを確認できます。同じ会話を開き直し、`記事1を選んで` と入力すると、保存した記事を参照できます。
+
+日常会話では活動の対象と肯否、相談の話題と焦点を保存します。たとえば仕事の相談を始め、何について困っているかを短く答えた後、同じ `--actor`、`--case`、`--state` で続きを話せます。会話履歴は `--history own`、特定の結果は `--result judgment-N` で確認できます。
+
+## Conversation history and profiles
+
+`--state FILE --case parent --fork-case child --fork-state NEWFILE --at-result judgment-3` starts a branch at a confirmed result. Open the new file with `--case child`. Use `--history own`, `--history inherited` or `--branch-info` to inspect it. File and web grants belong to the current session.
+
+Start with `--profiles EXISTING_DIRECTORY --document FILE`. In the chat, `/profile save review find "deadline"` saves the current document snapshot and search task for this actor. Select it using `/profile use review`, run it using `/profile run`, then leave the profile using `/profile off`. Profile resource limits apply together with the grants supplied at startup.
+
+## News and source reuse
+
+On Windows, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader follows candidates from the authorized feed, checks the publication time in each article and returns excerpts with links. Use `--news-feed HTTPS_URL` to choose another feed on the same authorized host. `--web-max-bytes N` sets the per-response byte limit up to 1 MiB. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
+
+## Local OCR and speech on Windows
+
+For image or scanned-PDF text use `--ocr-assets ABSOLUTE_DIR --document FILE`; select a PDF page with `--document-page N`. The result records text ranges, the original file digest, page and pixel rectangles. OCR accepts PNG/JPEG or a rendered PDF page within the reader's limits. PDF rendering also needs the pinned PDFium DLL described above. Place the 33 Windows x64 DLLs from Tesseract 5.5.3.20260724 in `bin/` under the OCR directory and the Japanese legacy recognition model in `tessdata/jpn.traineddata`. The model SHA-256 is `6f416b902d129d8cc28e99c33244034b1cf52549e8560f6320b06d317852159a`. [Japanese model at the pinned tessdata revision](https://github.com/tesseract-ocr/tessdata/blob/590567f20dc044f6948a8e2c61afc714c360ad0e/jpn.traineddata)
+
+`--asr-assets DIRECTORY --listen FILE.wav --state chat.jsonl` submits one local Japanese utterance, then accepts typed follow-ups. Supply the Windows decoder, two configuration files and four model files in their original layout. The local decoder verifies their digests. Input is mono 16 kHz signed 16-bit PCM, up to ten seconds. The journal records the recognition model, waveform digest, frame range and transcript. [Pinned Julius dictation kit](https://github.com/julius-speech/dictation-kit/tree/1ceb4dec245ef482918ca33c55c71d383dce145e)
+
+To render a confirmed answer, redirect the WAV byte stream to a file. For example, in Windows Command Prompt run `build\minidora.exe --state chat.jsonl --speak-result last --trace > answer.wav`. An explicit result such as `judgment-3` also works. This renderer uses a local Microsoft desktop voice for the selected output language (`ja` or `en`) and returns mono 48 kHz 16-bit audio. The trace on standard error identifies the source result, voice, text digest and WAV digest.
 
 The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
 

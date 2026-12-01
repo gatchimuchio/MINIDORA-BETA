@@ -861,6 +861,63 @@ static bool collinear_relativity(Model *model, int data, MdWriter *writer)
     return writer->ok;
 }
 
+/* Compare invariant energy s = 2 E1 E2 (1 - cos(theta)) with the
+   final system's rest energy squared. The caller supplies all rest energies. */
+static bool photon_energy(Model *model,int node,const char **base,Scalar *energy)
+{
+    static const struct { const char *unit,*base; Scalar scale; } units[] = {
+        {"unit.joule","unit.joule",{"1"}}, {"unit.kilojoule","unit.joule",{"1000"}},
+        {"unit.electronvolt","unit.electronvolt",{"1"}},
+        {"unit.kiloelectronvolt","unit.electronvolt",{"1000"}},
+        {"unit.megaelectronvolt","unit.electronvolt",{"1000000"}},
+        {"unit.gigaelectronvolt","unit.electronvolt",{"1000000000"}},
+        {"unit.teraelectronvolt","unit.electronvolt",{"1000000000000"}}
+    };
+    Quantity q;
+    if (!model_quantity(model,node,&q)) return false;
+    for (size_t i=0;i<sizeof units/sizeof *units;++i) {
+        if (strcmp(q.unit,units[i].unit)) continue;
+        if (*base && strcmp(*base,units[i].base)) return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+        *base=units[i].base;
+        *energy=q.value;
+        return !strcmp(q.unit,*base) || prefix_factor(model,energy,q.unit,*base,&units[i].scale);
+    }
+    return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+}
+
+static bool two_photon_threshold(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *j=model->input;
+    int masses=md_json_get(j,data,"生成粒子の静止エネルギー");
+    if (!model_shape(model,data,MD_JSON_OBJECT,4u) || !node_kind(j,masses,MD_JSON_ARRAY) ||
+        !size_of(j,masses)) return model_stop(model,"SCIENCE_INPUT_INVALID");
+    if (size_of(j,masses)>32u) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    const char *unit=NULL;
+    Scalar target,cosine,angular,lower,total=zero,denom,numerator,threshold;
+    if (!photon_energy(model,md_json_get(j,data,"標的光子エネルギー"),&unit,&target) ||
+        !model_number(model,md_json_get(j,data,"交差角の余弦"),&cosine) ||
+        !scalar_op(&angular,&one,&cosine,MD_MATH_SUBTRACT) ||
+        !scalar_op(&lower,&one,&cosine,MD_MATH_ADD) ||
+        !model_domain(model,scalar_positive(&target) && scalar_positive(&angular) && lower.text[0]!='-'))
+        return false;
+    for (int n=j->nodes[masses].child;n>=0;n=j->nodes[n].next) {
+        Scalar rest;
+        if (!photon_energy(model,n,&unit,&rest) || !model_domain(model,rest.text[0]!='-') ||
+            !scalar_op(&total,&total,&rest,MD_MATH_ADD)) return false;
+    }
+    if (!model_domain(model,scalar_positive(&total)) ||
+        !scalar_op(&numerator,&total,&total,MD_MATH_MULTIPLY) ||
+        !scalar_op(&denom,&target,&angular,MD_MATH_MULTIPLY) ||
+        !scalar_op(&denom,&denom,&denom,MD_MATH_ADD) ||
+        !scalar_op(&threshold,&numerator,&denom,MD_MATH_DIVIDE)) return false;
+    md_write(writer,",\"入射光子の閾エネルギー\":");
+    write_quantity(writer,&threshold,unit);
+    md_write(writer,",\"終状態の静止エネルギー和\":");
+    write_quantity(writer,&total,unit);
+    md_write(writer,",\"式\":\"(Σ mᵢc²)²/[2 E₂ (1−cos θ)]\"");
+    return writer->ok;
+}
+
 static bool exponential_waiting(Model *model, int data, MdWriter *writer)
 {
     const MdJson *json = model->input;
@@ -1161,6 +1218,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         bool (*evaluate)(Model *, int, MdWriter *);
     } models[] = {
         {"共線相対論","同一慣性系の共線速度。必要な静止エネルギー比には共通の基準を使う。",collinear_relativity},
+        {"二光子反応閾値","真空中の二光子衝突。閾値で終状態粒子は重心系に対して静止。指定したエネルギーは同一単位系。",two_photon_threshold},
         {"指数待ち時間","一定の発生率を持つ指数待ち時間。観測確率は観測間隔中の少なくとも一回の発生確率。",exponential_waiting},
         {"分光連星質量比","二体ケプラー軌道の二重線分光連星。二系の離心率と軌道傾斜角が等しい。",spectroscopic_mass_ratio},
         {"完全中和","入力が示す当量数で完全に中和し、指定モル反応熱を使う。混合や希釈の熱は含めない。",neutralization},

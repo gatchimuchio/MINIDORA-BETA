@@ -160,7 +160,7 @@ MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *co
     if (type < 0 || strcmp(response->media_type,"application/json")) return MD_WEB_MEDIA;
     MdJson json;
     MdJsonSpan locations[MD_JSON_NODES];
-    if (!md_json_parse_document(&json,response->body,response->body_size,locations))
+    if (response->body_size > MD_WEB_BODY_LIMIT || !md_json_parse_document(&json,response->body,response->body_size,locations))
         return MD_WEB_INVALID;
     int rows = type <= MD_CATALOG_WIKIPEDIA_JA ? md_json_get(&json,0,"pages") :
                type == MD_CATALOG_CROSSREF ?

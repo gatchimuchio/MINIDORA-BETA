@@ -19,3 +19,12 @@
 ```text
 python data/language/build_lexicon.py JMdict_b_NG.gz --sha256 <JMdictの固定SHA-256> --wordnet WNdb-3.0.tar.gz --wordnet-sha256 <WordNetの固定SHA-256> --output <生成先ディレクトリ>
 ```
+
+
+### 活動報告の動詞活用
+
+`activity_verbs.inc` は同じ EDRDG JMdict Basic NG 原本から動詞の表記・読みと活用型を抽出した派生データです。名詞投影と同じ CC BY-SA 4.0 を適用します。意味分類や個別会話例は含んでいません。入力に現れた述語の語形と肯否を照合します。原本の圧縮SHA-256は `manifest.json` の `compressed_sha256` です。
+
+```sh
+python data/language/build_activity_verbs.py JMdict_b_NG.gz data/language/activity_verbs.inc
+```

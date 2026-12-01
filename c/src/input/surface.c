@@ -5299,6 +5299,29 @@ bool md_surface_parse_c70_r4(const char *text, size_t bytes, MdSurfaceDocument *
     return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,4,out);
 }
 
+bool md_surface_parse_c70_r5(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    bool existing = md_surface_parse_c70_r4(text,bytes,out);
+    bool pickup = existing && out->count == 1 && out->clauses[0].kind == MD_SURFACE_NEWS_ARTICLE &&
+                  out->clauses[0].selection == 0;
+    if (existing && !pickup) return true;
+    MdDialogueEvent event={0};
+    if (!pickup && !md_language_event(text,bytes,&event)) return false;
+    *out = (MdSurfaceDocument){0};
+    out->count = 1;
+    MdSurface *clause = out->clauses;
+    clause->kind = MD_SURFACE_EVENT;
+    clause->span = (MdSurfaceSpan){0,bytes};
+    if (pickup) { clause->operation = "選択"; return true; }
+    clause->operation = event.act == MD_EVENT_ADVICE ? "相談" : event.act == MD_EVENT_FOCUS ? "焦点" : "活動";
+    clause->negative_relation = event.negative;
+    clause->subject = (MdSurfaceSpan){event.statement.begin,event.statement.end};
+    clause->focus = (MdSurfaceSpan){event.focus.begin,event.focus.end};
+    clause->action = (MdSurfaceSpan){event.predicate.begin,event.predicate.end};
+    clause->question = (MdSurfaceSpan){event.question.begin,event.question.end};
+    return true;
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;
