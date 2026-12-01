@@ -3,6 +3,7 @@
 
 #include "md.h"
 #include "common/json.h"
+#include "common/artifact.h"
 #include "input/web.h"
 #include <stdint.h>
 
@@ -109,7 +110,9 @@ typedef struct {
     size_t answer_count;
     MdEffectCommand effect;
     const MdEffectAccess *effect_access;
-    char effect_payload[MD_EFFECT_CONTENT_CAP];
+    MdArtifactFormat effect_format;
+    size_t effect_bytes;
+    char effect_payload[MD_ARTIFACT_LIMIT+1u];
     const MdWebAccess *web;
     bool fetch_web;
     MdWebMode web_mode;

@@ -52,4 +52,10 @@ MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, 
 MdStatus md_math_linear_system(const MdJson *request, int coefficients, int constants,
                                MdMathResult *result);
 
+/* The chart uses an exact mean and an independent finite display scale. Scale
+   compares each exact value to the largest magnitude and truncates geometry
+   toward zero at one thousandth of that magnitude. */
+MdStatus md_math_mean_values(size_t count,MdMathReadValue read,void *context,MdMathResult *result);
+MdStatus md_math_signed_scale(size_t count,MdMathReadValue read,void *context,int *permille);
+
 #endif

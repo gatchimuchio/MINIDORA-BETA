@@ -431,7 +431,22 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
     if (!strcmp(type,"JSON")) {
         int value = md_json_get(j,block,"値");
         if (!node_is(j,value,MD_JSON_ARRAY) && !node_is(j,value,MD_JSON_OBJECT)) return false;
-        md_write_json(w,j,value);
+        int artifact = md_json_get(j,value,"成果資材");
+        if (artifact >= 0) {
+            const char *format = string_field(j,artifact,"形式");
+            const char *bytes = number_text(j,md_json_get(j,artifact,"バイト数"));
+            const char *hash = string_field(j,artifact,"SHA256");
+            if (!format || !bytes || !hash) return false;
+            const char *status = string_field(j,value,"実行状態");
+            if (status) { md_write(w,status); md_write(w,"\n"); }
+            md_write(w,format);
+            md_write(w,english ? " artifact (" : " の成果物（");
+            md_write(w,bytes);
+            md_write(w,english ? " bytes)\nSHA-256 " : " バイト）\nSHA-256 ");
+            md_write(w,hash);
+            md_write(w,english ? "\nUse 'Save the result' to save it to an authorized outbox." :
+                                 "\n許可済みの保存先へ出力するには「この結果を保存して」と入力してください。");
+        } else md_write_json(w,j,value);
         return w->ok;
     }
     if (!strcmp(type,"一覧")) return write_sequence(w,j,md_json_get(j,block,"項目"),english,true,depth + 1);
@@ -948,6 +963,30 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english ? "No applicable exact conversion was confirmed for the specified units." :
                                  "指定された単位の組み合わせに適用できる正確な換算を確認できませんでした。");
     if (!strncmp(reason,"KNOWLEDGE_",10)) return render_knowledge(j,body,english,reason);
+    if (!strcmp(reason,"ARITHMETIC_RESULT_UNAVAILABLE"))
+        return md_copy(english ? "The referenced result has no selected exact scalar." :
+                                 "参照先に、計算に使える確定した数値がありません。");
+    if (!strcmp(reason,"ARITHMETIC_RESULT_AMBIGUOUS"))
+        return md_copy(english ? "Several results are available. Specify the judgment to use." :
+                                 "使える判断が複数あります。使う判断のIDを指定してください。");
+    if (!strcmp(reason,"ARTIFACT_SOURCE_UNAVAILABLE"))
+        return md_copy(english ? "Specify an available asset or an accepted result in this conversation." :
+                                 "利用できる資料か、この会話で確定した成果物を指定してください。");
+    if (!strcmp(reason,"GRAPHICS_INPUT_INVALID") || !strcmp(reason,"GRAPHICS_FORMAT_UNAVAILABLE"))
+        return md_copy(english ? "The supplied image, chart data or geometry could not be processed." :
+                                 "画像形式、表データ、または指定した描画範囲を処理できませんでした。");
+    if (!strcmp(reason,"WASM_CAPABILITY_DENIED"))
+        return md_copy(english ? "The module requests an operation outside the virtual execution boundary." :
+                                 "このモジュールには仮想実行の許可範囲を超える操作があります。");
+    if (!strcmp(reason,"WASM_INPUT_UNAVAILABLE"))
+        return md_copy(english ? "The original CSV input for this module is unavailable or no longer matches." :
+                                 "元のCSV資料に戻れないか、集計時の入力と一致しません。" );
+    if (!strcmp(reason,"WASM_MODULE_INVALID") || !strcmp(reason,"WASM_CSV_INVALID"))
+        return md_copy(english ? "The WASM module or its CSV input is invalid." :
+                                 "WASMモジュールまたはCSV入力を処理できませんでした。");
+    if (!strcmp(reason,"DECISION_RESULT_UNAVAILABLE") || !strcmp(reason,"DECISION_INPUT_INVALID"))
+        return md_copy(english ? "Specify a usable definition or an earlier result of the same operation." :
+                                 "処理に使う定義か、同じ処理の前の結果を指定してください。");
     if (!strcmp(reason,"EFFECT_AUTHORITY_REQUIRED"))
         return md_copy(english ? "The action has no grant for the configured outbox and conversation." :
                                  "この作用を行う出力先と会話の許可を確認できません。");

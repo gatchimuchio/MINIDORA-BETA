@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.3` (`C70.r3`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.4` (`C70.r4`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -51,6 +51,18 @@ Repeat `--document FILE` to register up to eight documents with individual evide
 Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfium.dll` from NuGet `bblanchon.PDFium.Win32` version `160.0.8165` alongside the executable. The binary digest is `31d249b8535dd5f351ae7f4b714dc4bb1d76b6069b321a309bc99271dd65f566`. The application does not download the dependency and checks the pinned file before a bounded worker loads it. XLSX uses Windows system libraries.
 
 `Classify the complex matrix in`, `Calculate the spectral probability from`, and `Apply the scientific model in` select pure C operations on a referenced structured document. Scientific outputs retain exact terms, declared assumptions, and applicable unit evidence. The finite code grammar supports generation and verification of typed expressions or supported statement sequences without a Python runtime.
+
+## Exact result reuse, planning, images and WASM
+
+`1/3 + 1/3. Then multiply the result by 3.` uses the exact previously accepted value. Name an earlier judgment or select a typed scalar with `Multiply the result at 「/結果/平均」 by 6.` when the prior result is a descriptive statistics result.
+
+`Plan work 「{"工程":[{"識別":"a","所要分":10}],"期限分":20,"人数":1}」` checks a bounded plan. `Revise work plan 「{"期限分":8}」` applies an update to the previous plan. `Compare options` uses a definition with explicit candidates, prerequisites and ordered criteria.
+
+`Draw image 「{"幅":8,"高さ":6,"背景":"#112233ff","図形":[]}」` produces a PNG. `Edit image evidence-1 with 「{"x":1,"y":1,"幅":3,"高さ":2,"色":"#ff0000ff"}」` fills a rectangle on a registered PNG or a JPEG on Windows. `Chart CSV evidence-1 with 「{"群列":"region","値列":"score","題名":"Scores"}」` creates an SVG of group means.
+
+`Inspect wasm evidence-1` and `Run wasm evidence-1` use a registered `.wasm` file. The bounded C interpreter has virtual input, output and declared files. Execution observes guest exits and traps. `Compile CSV to WASM evidence-1 with 「{"群列":"region","実行":true}」` runs a grouped count. Omit `実行` to generate a module, then run the result in the same conversation to reconstruct and verify its input from the saved source.
+
+`Save judgment-N.` writes an accepted PNG, SVG, WASM or CSV artifact only when the session has `--state FILE --effect-outbox DIR`. The effect receipt gives the byte count and SHA-256. Artifacts in judgment records are bounded to 4096 bytes. Local binary attachments must fit the smaller document record limit.
 
 The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
 

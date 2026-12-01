@@ -1179,3 +1179,71 @@ MdStatus md_math_calculate(const MdJson *request, int operands, MdMathOperation 
     result->reason = result->adopted ? "EXACT_RATIONAL_RESULT" : "ARITHMETIC_RESOURCE_LIMIT";
     return MD_OK;
 }
+
+MdStatus md_math_mean_values(size_t count,MdMathReadValue read,void *context,MdMathResult *result)
+{
+    if (!read || !result) return MD_REJECTED;
+    *result = (MdMathResult){0};
+    if (!count) return math_stop(result,"STATISTICS_EMPTY");
+    if (count > STATISTICS_VALUE_LIMIT) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    TextValues source = {read,context};
+    Rational mean = small_number(0);
+    for (size_t i=0;i<count;++i) {
+        Rational value;
+        NumberStatus status = read_text_term(&source,i,&value);
+        if (status == NUMBER_INVALID) return math_stop(result,"STATISTICS_VALUE_INVALID");
+        if (status != NUMBER_OK || !sum(&mean,&value,false))
+            return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    }
+    Rational divisor = small_number((uint32_t)count);
+    if (!scale(&mean,&divisor,true) || !number_json(&mean,result->value,sizeof result->value))
+        return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    memcpy(result->evidence,"[]",3);
+    result->adopted = true;
+    result->reason = "EXACT_RATIONAL_RESULT";
+    return MD_OK;
+}
+
+static bool scaled_magnitude(const Rational *value,const Rational *maximum,int *out)
+{
+    *out = 0;
+    if (!value->numerator.used) return true;
+    Natural left = value->numerator, unit = value->denominator;
+    if (!multiply(&left,&maximum->denominator) || !accumulate(&left,1000,0) ||
+        !multiply(&unit,&maximum->numerator)) return false;
+    uint32_t low = 0, high = 1001;
+    while (high-low > 1u) {
+        uint32_t middle = low+(high-low)/2u;
+        Natural compared = unit;
+        if (!accumulate(&compared,middle,0)) return false;
+        if (compare(&compared,&left) > 0) high = middle;
+        else low = middle;
+    }
+    *out = value->negative ? -(int)low : (int)low;
+    return true;
+}
+
+MdStatus md_math_signed_scale(size_t count,MdMathReadValue read,void *context,int *permille)
+{
+    if (!read || !count || count > STATISTICS_VALUE_LIMIT || !permille) return MD_REJECTED;
+    Rational *values = malloc(count*sizeof(*values));
+    if (!values) return MD_ERROR;
+    Rational maximum = small_number(0);
+    TextValues source = {read,context};
+    MdStatus status = read_terms(count,read_text_term,&source,values) == NUMBER_OK ? MD_OK : MD_REJECTED;
+    if (status == MD_OK) {
+        for (size_t i=0;i<count;++i) {
+            Rational magnitude = values[i];
+            magnitude.negative = false;
+            if (rational_order(&magnitude,&maximum) > 0) maximum = magnitude;
+        }
+        for (size_t i=0;i<count;++i) {
+            if (!scaled_magnitude(&values[i],&maximum,&permille[i])) {
+                status = MD_REJECTED;
+                break;
+            }
+        }
+    }
+    free(values);
+    return status;
+}

@@ -57,9 +57,10 @@ static void hex_bytes(char *out, const unsigned char *bytes, size_t count)
     out[count * 2] = '\0';
 }
 
-static bool target_name(char out[NAME_CAP], const char *id)
+static bool target_name(char out[NAME_CAP], const char *id, MdArtifactFormat format)
 {
-    if (id == NULL) return false;
+    const char *suffix = md_artifact_suffix(format);
+    if (!id || !suffix) return false;
     size_t n = 0;
     for (; n <= ID_LIMIT && id[n] != '\0'; ++n) {
         unsigned char c = (unsigned char)id[n];
@@ -72,15 +73,10 @@ static bool target_name(char out[NAME_CAP], const char *id)
     /* An ASCII hex name avoids path syntax and case-folding aliases. */
     memcpy(out, "effect-", 7);
     hex_bytes(out + 7, (const unsigned char *)id, n);
-    memcpy(out + 7 + n * 2, ".utf8", sizeof(".utf8"));
+    memcpy(out + 7 + n * 2, suffix, strlen(suffix)+1u);
     return true;
 }
 
-static bool valid_payload(const char *payload, size_t length)
-{
-    return payload != NULL && length != 0 && length <= (size_t)MD_RECORD_LIMIT &&
-           memchr(payload, '\0', length) == NULL && md_utf8_valid(payload, length);
-}
 
 #ifdef _WIN32
 static bool system_random(unsigned char bytes[NONCE_SIZE])
@@ -460,20 +456,20 @@ bool md_effect_id(char out[65])
 }
 
 MdEffectStatus md_effect_dispatch(MdEffectPort *port, const char *effect_id,
-                                  const char *payload, size_t length)
+                                  MdArtifactFormat format, const char *payload, size_t length)
 {
     char name[NAME_CAP];
-    if (port == NULL || !target_name(name, effect_id) || !valid_payload(payload, length)) {
+    if (!port || !target_name(name,effect_id,format) || !md_artifact_valid(format,payload,length)) {
         return MD_EFFECT_FAILED;
     }
     return dispatch_target(port, name, payload, length);
 }
 
 MdEffectStatus md_effect_reconcile(MdEffectPort *port, const char *effect_id,
-                                   const char *payload, size_t length)
+                                   MdArtifactFormat format, const char *payload, size_t length)
 {
     char name[NAME_CAP];
-    if (port == NULL || !target_name(name, effect_id) || !valid_payload(payload, length)) {
+    if (!port || !target_name(name,effect_id,format) || !md_artifact_valid(format,payload,length)) {
         return MD_EFFECT_UNKNOWN;
     }
     return inspect_target(port, name, payload, length);

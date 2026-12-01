@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include "../common/artifact.h"
 
 typedef struct MdEffectPort MdEffectPort;
 typedef enum {
@@ -25,11 +26,11 @@ bool md_effect_id(char out[65]);
  * payload. Dispatch creates one new file, never replaces an existing target.
  * Cancellation is a core state transition before dispatch, not a file action. */
 MdEffectStatus md_effect_dispatch(MdEffectPort *port, const char *effect_id,
-                                  const char *payload, size_t length);
+                                  MdArtifactFormat format, const char *payload, size_t length);
 
 /* Inspect only. A missing, unreadable or different target is unknown;
  * reconciliation never creates, changes or redispatches anything. */
 MdEffectStatus md_effect_reconcile(MdEffectPort *port, const char *effect_id,
-                                   const char *payload, size_t length);
+                                   MdArtifactFormat format, const char *payload, size_t length);
 
 #endif

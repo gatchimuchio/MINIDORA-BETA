@@ -32,6 +32,8 @@ typedef struct {
     char id[MD_ID_LIMIT+1];
     char boundary[MD_EFFECT_BOUNDARY_CAP];
     char *payload;
+    MdArtifactFormat format;
+    size_t bytes;
     size_t turn;
     size_t lookup_turn;
     size_t read_turn;
@@ -221,10 +223,20 @@ static bool make_receipt(const MdSession *s, const MdEffectRecord *record,
     field_string(&w,"作用ID",record->id);
     md_write(&w,",");
     field_string(&w,"権限境界",record->boundary);
-    md_write(&w,",\"手段\":\"local-create-utf8.v1\",");
+    md_write(&w,",");
+    field_string(&w,"手段",md_artifact_method(record->format));
+    md_write(&w,",");
     field_string(&w,"結果状態",effect_statuses[status]);
     md_write(&w,",");
     field_string(&w,"観測区分",effect_observations[observation]);
+    if (record->format != MD_ARTIFACT_TEXT) {
+        char count[64], hash[65];
+        int n = snprintf(count,sizeof count,",\"バイト数\":%zu,",record->bytes);
+        if (n < 1 || (size_t)n >= sizeof count || !md_artifact_sha256(record->payload,record->bytes,hash))
+            return false;
+        md_write(&w,count);
+        field_string(&w,"SHA256",hash);
+    }
     md_write(&w,"}}");
     return w.ok;
 }
@@ -266,9 +278,9 @@ static MdStatus observe_effect(MdSession *s, MdEffectRecord *record,
     MdEffectStatus status = record->status;
     if (record->cancelled) status = MD_EFFECT_CANCELLED;
     else if (mode == EFFECT_DISPATCHED)
-        status = md_effect_dispatch(s->effect_port,record->id,record->payload,strlen(record->payload));
+        status = md_effect_dispatch(s->effect_port,record->id,record->format,record->payload,record->bytes);
     else if (status == MD_EFFECT_UNKNOWN)
-        status = md_effect_reconcile(s->effect_port,record->id,record->payload,strlen(record->payload));
+        status = md_effect_reconcile(s->effect_port,record->id,record->format,record->payload,record->bytes);
     if (mode == EFFECT_RECOVERED && status == MD_EFFECT_UNKNOWN) return MD_OK;
     char wire[MD_WIRE_CAP];
     if (!make_receipt(s,record,status,mode,wire) || !md_journal_append_receipt(s->journal,wire)) {
@@ -1376,6 +1388,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 
     MdEffectRecord *effect = NULL;
     char *new_payload = NULL;
+    size_t payload_bytes = 0;
     char *web_url = NULL, *web_grant = NULL;
     if (change.effect != MD_EFFECT_NONE) {
         effect = effect_record(s,access.id);
@@ -1385,10 +1398,14 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
                 return MD_REJECTED;
             }
         } else {
-            if (effect || s->effect_count >= MD_MAX_TURNS || !(new_payload = md_copy(change.effect_payload))) {
+            payload_bytes = change.effect_format == MD_ARTIFACT_TEXT ? strlen(change.effect_payload) :
+                                                                         change.effect_bytes;
+            if (effect || s->effect_count >= MD_MAX_TURNS || !(new_payload = malloc(payload_bytes+1u))) {
                 release_rechecks(&recheck_plan);
                 return MD_ERROR;
             }
+            memcpy(new_payload,change.effect_payload,payload_bytes);
+            new_payload[payload_bytes] = '\0';
             effect = &s->effects[s->effect_count];
         }
     }
@@ -1503,6 +1520,8 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
             memcpy(effect->id,access.id,strlen(access.id)+1);
             memcpy(effect->boundary,access.boundary,strlen(access.boundary)+1);
             effect->payload = new_payload;
+            effect->format = change.effect_format;
+            effect->bytes = payload_bytes;
             effect->turn = turn;
             effect->cancelled = change.effect == MD_EFFECT_CANCEL;
             effect->status = MD_EFFECT_UNKNOWN;
@@ -1517,7 +1536,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R3,NULL,NULL,NULL,false,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R4,NULL,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1565,9 +1584,9 @@ static bool replay_group(void *context, const char *origin, const char *request,
     } else if (projected >= 0) return false;
     if (md_json_get(&j,origin_body,"入力版") >= 0) {
         const char *version = text_field(&j,origin_body,"入力版");
-        if (!version || document || structured) return false;
+        if (!version || document) return false;
         grammar = md_input_grammar_from_version(version);
-        if (grammar == MD_INPUT_LEGACY) return false;
+        if (grammar == MD_INPUT_LEGACY || (structured && grammar < MD_INPUT_C70_R4)) return false;
     }
 
     /* The journal is still detached. Recompute through the same input/core
@@ -1681,4 +1700,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.3 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.4 (JSONL 1)"; }

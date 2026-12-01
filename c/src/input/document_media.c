@@ -1,9 +1,11 @@
 #include "document_media.h"
+#include "../common/artifact.h"
 #include "document_pdf_win.h"
 
 #include "../common/json.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -755,9 +757,23 @@ MdMediaStatus md_document_media_extract(const char *label,const void *data,size_
         return MD_MEDIA_UNAVAILABLE;
 #endif
     }
-    if (label_suffix(label,".xls") || label_suffix(label,".xlsm") || label_suffix(label,".xlsb") ||
-        label_suffix(label,".png") || label_suffix(label,".jpg") || label_suffix(label,".jpeg"))
+    if (label_suffix(label,".xls") || label_suffix(label,".xlsm") || label_suffix(label,".xlsb"))
         return MD_MEDIA_UNSUPPORTED;
+    MdArtifactFormat format = label_suffix(label,".png") ? MD_ARTIFACT_PNG :
+                              label_suffix(label,".jpg") || label_suffix(label,".jpeg") ? MD_ARTIFACT_JPEG :
+                              label_suffix(label,".wasm") ? MD_ARTIFACT_WASM : MD_ARTIFACT_TEXT;
+    if (format != MD_ARTIFACT_TEXT) {
+        if (part || bytes > (MD_DOCUMENT_LIMIT-168u)/4u*3u) return MD_MEDIA_LIMIT;
+        char encoded[MD_ARTIFACT_ENCODED_CAP], digest[65];
+        if (!md_artifact_valid(format,data,bytes) || !md_artifact_encode(data,bytes,encoded) ||
+            !md_artifact_sha256(data,bytes,digest)) return MD_MEDIA_INVALID;
+        int n = snprintf(out->text,sizeof out->text,
+                         "{\"形式\":\"%s\",\"バイト数\":%zu,\"SHA256\":\"%s\",\"Base64\":\"%s\"}",
+                         md_artifact_name(format),bytes,digest,encoded);
+        if (n < 1 || (size_t)n >= sizeof out->text) return MD_MEDIA_LIMIT;
+        out->bytes = (size_t)n;
+        return MD_MEDIA_OK;
+    }
     if (part) return MD_MEDIA_INVALID;
     if (bytes > MD_DOCUMENT_LIMIT) return MD_MEDIA_LIMIT;
     if (memchr(data,'\0',bytes) || !md_utf8_valid(data,bytes)) return MD_MEDIA_INVALID;

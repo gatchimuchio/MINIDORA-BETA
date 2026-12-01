@@ -3482,12 +3482,15 @@ static bool unit_span(Cursor c, MdSurfaceSpan *unit)
     return unit->end-unit->begin <= 64u;
 }
 
+static bool document_operand(MdSurfaceTargetKind kind)
+{
+    return kind == MD_SURFACE_TARGET_DOCUMENT_ID || kind == MD_SURFACE_TARGET_LATEST_DOCUMENT ||
+           kind == MD_SURFACE_TARGET_TEXT;
+}
+
 static bool conversion_document(Cursor c, MdSurface *out)
 {
-    return chat_target(c,&out->object,&out->object_kind,false) &&
-           (out->object_kind == MD_SURFACE_TARGET_DOCUMENT_ID ||
-            out->object_kind == MD_SURFACE_TARGET_LATEST_DOCUMENT ||
-            out->object_kind == MD_SURFACE_TARGET_TEXT);
+    return chat_target(c,&out->object,&out->object_kind,false) && document_operand(out->object_kind);
 }
 
 static bool english_conversion(Cursor c, MdSurface *out)
@@ -3679,6 +3682,71 @@ static bool exact_average(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool exact_reference(Cursor c, MdSurface *out)
+{
+    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
+        --c.end;
+    (void)take(&c,PLEASE);
+    static const struct { const char *verb, *link, *operation; } forms[] = {
+        {"add","to","加算"}, {"subtract","from","減算"},
+        {"multiply","by","乗算"}, {"divide","by","除算"}
+    };
+    Cursor args = c;
+    size_t form = 0;
+    while (form < sizeof forms/sizeof *forms && !take_word(&args,forms[form].verb)) ++form;
+    MdSurfaceSpan target = {0}, value = {0}, pointer = {0};
+    MdSurfaceTargetKind type = MD_SURFACE_TARGET_NONE;
+    const char *operation = NULL;
+    if (form < sizeof forms/sizeof *forms) {
+        bool number_first = form < 2u;
+        Cursor left = args;
+        while (args.at < args.end && !take_word(&args,forms[form].link)) ++args.at;
+        if (args.at == args.end) return false;
+        left.end = args.at-1u;
+        Cursor selection = number_first ? args : left;
+        Cursor operand = number_first ? left : args;
+        if (selection.end-selection.at >= 3u && selection.tokens[selection.end-1u].kind == QUOTE) {
+            Cursor selector = selection;
+            selector.at = selector.end-2u;
+            if (take_word(&selector,"at")) {
+                pointer = selector.tokens[selector.at].span;
+                if (pointer.end-pointer.begin > 256u || pointer.end <= pointer.begin) return false;
+                selection.end -= 2u;
+            }
+        }
+        (void)take(&selection,DEFINITE);
+        if (selection.end-selection.at == 1u && take(&selection,RESULT)) {
+            type = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            target = selection.tokens[selection.at-1u].span;
+        } else if (!chat_target(selection,&target,&type,false)) return false;
+        if (!numeric_amount(&operand,&value,true) || operand.at != operand.end) return false;
+        operation = forms[form].operation;
+    } else {
+        Cursor selection = c;
+        while (c.at < c.end && !take_word(&c,"を")) ++c.at;
+        if (c.at == c.end) return false;
+        selection.end = c.at-1u;
+        if (!chat_target(selection,&target,&type,false) || !numeric_amount(&c,&value,true)) return false;
+        if (take_word(&c,"倍")) operation = "乗算";
+        else if (take_word(&c,"で") && (take_phrase(&c,"割って") || take_phrase(&c,"割る")))
+            operation = "除算";
+        if (!operation) return false;
+        (void)take_phrase(&c,"にして");
+        (void)take_phrase(&c,"して");
+        if (c.at != c.end) return false;
+    }
+    if (type != MD_SURFACE_TARGET_JUDGMENT_ID && type != MD_SURFACE_TARGET_LATEST_JUDGMENT)
+        return false;
+    out->kind = MD_SURFACE_EXACT_CALCULATION;
+    out->operation = operation;
+    out->object_kind = type;
+    out->object = target;
+    out->exact_count = 1;
+    out->exact_operands[0] = value;
+    out->fields[0] = pointer;
+    return true;
+}
+
 static bool exact_calculation(Cursor c, MdSurface *out)
 {
     while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
@@ -3794,7 +3862,10 @@ static bool csv_request(Cursor c, MdSurface *out)
             }
         }
     }
-    if (!format || !conversion_document(source,out)) return false;
+    if (!format || !chat_target(source,&out->object,&out->object_kind,false)) return false;
+    if (!document_operand(out->object_kind) &&
+        !(c.c70 >= 4 && (out->object_kind == MD_SURFACE_TARGET_JUDGMENT_ID ||
+                         out->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT))) return false;
     out->kind = MD_SURFACE_CSV;
     out->output_format = format;
     return true;
@@ -4256,11 +4327,60 @@ static bool specialized_code_request(Cursor c, MdSurface *out)
     return false;
 }
 
+static bool typed_model_request(Cursor c,MdSurface *out)
+{
+    static const struct { const char *en, *ja, *operation, *field; bool source; } modes[] = {
+        {"plan work","工程計画","工程計画","定義",false},
+        {"compare options","候補比較","候補比較","定義",false},
+        {"revise work plan","工程計画を変更","工程計画","差替え",false},
+        {"revise option comparison","候補比較を変更","候補比較","差替え",false},
+        {"draw image","画像描画","画像描画","定義",false},
+        {"edit image","画像塗り替え","画像塗り替え","定義",true},
+        {"chart csv","CSV図表","CSV図表","定義",true},
+        {"inspect wasm","WASM読取","WASM読取",NULL,true},
+        {"run wasm","WASM実行","WASM実行","定義",true},
+        {"compile csv to wasm","WASM CSV集計","WASM CSV集計","定義",true}
+    };
+    for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
+        Cursor data = c;
+        if (!take_specialized_phrase(&data,modes[i].en) && !take_phrase(&data,modes[i].ja))
+            continue;
+        (void)take_word(&data,"from");
+        MdSurface candidate = *out;
+        if (modes[i].source) {
+            Cursor target = data;
+            bool options = modes[i].field && (specialized_document_before(&data,"with",&candidate,false) ||
+                                               specialized_document_before(&data,"設定",&candidate,false));
+            if (!options) {
+                data = target;
+                if (!specialized_target(data,&candidate)) continue;
+                data.at = data.end;
+            }
+        }
+        if (data.at != data.end) {
+            if (!modes[i].field || !specialized_quote(&data,&candidate.fields[0]) || data.at != data.end)
+                continue;
+            MdSurfaceSpan json = candidate.fields[0];
+            MdJson value;
+            if (!md_json_parse(&value,data.source+json.begin,json.end-json.begin) ||
+                value.nodes[0].kind != MD_JSON_OBJECT) continue;
+        } else if (!modes[i].source || (modes[i].field && strcmp(modes[i].operation,"WASM実行")))
+            continue;
+        candidate.kind = MD_SURFACE_TYPED_MODEL;
+        candidate.operation = modes[i].operation;
+        candidate.output_format = modes[i].field;
+        *out = candidate;
+        return true;
+    }
+    return false;
+}
+
 static bool specialized_request(Cursor c, MdSurface *out)
 {
     while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
                            c.tokens[c.end-1u].kind == QUERY)) --c.end;
     (void)take(&c,PLEASE);
+    if (c.c70 >= 4 && typed_model_request(c,out)) return true;
     MdSurface search = *out;
     if (c.c70 >= 3 && document_search_request(c,&search)) {
         search.kind = MD_SURFACE_SPECIALIZED;
@@ -4288,7 +4408,8 @@ static bool clause(Cursor c, MdSurface *out)
                        article_followup_request(c,out))) return true;
     if (c.c70 >= 2 && specialized_request(c,out)) return true;
     if (c.c70 && (explicit_web_source(c,out) || conversion_request(c,out) ||
-                  exact_calculation(c,out) || save_result_request(c,out) || csv_request(c,out))) return true;
+                  (c.c70 >= 4 && exact_reference(c,out)) || exact_calculation(c,out) ||
+                  save_result_request(c,out) || csv_request(c,out))) return true;
     if (c.dialogue_r30 && quantity_relation_story(c,out)) return true;
     if (c.dialogue_r15 && quantity_story(c,out)) return true;
     MdSurface trial = *out;
@@ -5171,6 +5292,11 @@ bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *
 bool md_surface_parse_c70_r3(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
     return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,3,out);
+}
+
+bool md_surface_parse_c70_r4(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,4,out);
 }
 
 typedef struct {

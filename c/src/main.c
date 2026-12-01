@@ -320,7 +320,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --version") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
-           put_line(stream, "--document registers local UTF-8 text or a supported worksheet before reading requests.") &&
+           put_line(stream, "--document registers a bounded local text, worksheet, PDF page, image or WASM source.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
            put_line(stream, "--trace writes decision records to stderr.");
 }
