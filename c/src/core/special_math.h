@@ -18,6 +18,10 @@ typedef enum {
 /* Produce an exact numeric term from ASCII integer, decimal or fraction text. */
 bool md_math_amount_from_text(const char *text, size_t length, char value[256]);
 
+/* Write a reduced exact term from a numeric literal, including scientific
+   notation. Use 1536 bytes for the full supported numeric range. */
+bool md_math_canonicalize_text(const char *text, size_t bytes, char *output, size_t capacity);
+
 /* Convert an exact numeric term using applicable, same-generation unit ratios.
    The result includes the typed quantity and the verified ratios used. */
 MdStatus md_math_convert(MdKnowledge *pack, const MdJson *request, int amount,
@@ -27,5 +31,25 @@ MdStatus md_math_convert(MdKnowledge *pack, const MdJson *request, int amount,
    The result is a scalar in the same exact-term contract. */
 MdStatus md_math_calculate(const MdJson *request, int operands, MdMathOperation operation,
                            MdMathResult *result);
+/* The binary operations also accept exact ASCII numeric literals. */
+MdStatus md_math_calculate_text_pair(const char *left, size_t left_bytes, const char *right,
+                                     size_t right_bytes, MdMathOperation operation, MdMathResult *result);
+
+typedef bool (*MdMathReadValue)(void *context, size_t index, const char **text, size_t *bytes);
+
+/* Supplied values have one common unit or are unitless. A text value is valid
+   until the next call to read. A one-value sample has no sample variance. */
+MdStatus md_math_statistics(size_t count, MdMathReadValue read, void *context, MdMathResult *result);
+MdStatus md_math_statistics_json(const MdJson *request, int values, MdMathResult *result);
+
+/* Pass -1 for outcomes to normalize weights alone, or -1 for event to
+   compute expectation and variance. An event array selects exact membership. */
+MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, int event,
+                              MdMathResult *result);
+
+/* Coefficient rows are ordered by variable column. Constants form a flat
+   vector with one exact right-hand side per equation. */
+MdStatus md_math_linear_system(const MdJson *request, int coefficients, int constants,
+                               MdMathResult *result);
 
 #endif

@@ -14,6 +14,7 @@
 #include "relation.h"
 #include "special_math.h"
 #include "special_csv.h"
+#include "special_code.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -889,7 +890,8 @@ static bool bind_quantity(const RequestContext *ctx, const MdJson *j, int constr
     return true;
 }
 
-static void quote_source_ranges(MdWriter *w, const MdJson *record, size_t begin, size_t end) {
+static void quote_source_ranges(MdWriter *w, const MdJson *record, size_t begin, size_t end,
+                                bool exact_identity) {
     if (!record) return;
     int root = field(record,0,"本体"), acquired = field(record,root,"取得"), maps = field(record,acquired,"原典対応");
     if (!kind(record,maps,MD_JSON_ARRAY)) return;
@@ -905,6 +907,12 @@ static void quote_source_ranges(MdWriter *w, const MdJson *record, size_t begin,
             return;
         }
         if (finish <= begin || end <= start) continue;
+        if (exact_identity && finish-start == raw_end-raw_begin) {
+            size_t overlap_begin = begin > start ? begin : start;
+            size_t overlap_end = end < finish ? end : finish;
+            raw_end = raw_begin+overlap_end-start;
+            raw_begin += overlap_begin-start;
+        }
         char position[104];
         int n = snprintf(position,sizeof(position),"%s{\"開始\":%zu,\"終了\":%zu}",
                          first ? "" : ",",raw_begin,raw_end);
@@ -929,7 +937,7 @@ static void quote_fields(MdWriter *w, const char *text, size_t begin, size_t end
         md_write(w,",\"出所\":");
         md_quote_n(w,source,strlen(source));
     }
-    quote_source_ranges(w,original,begin,end);
+    quote_source_ranges(w,original,begin,end,false);
     md_write(w,literal ? ",\"認識種別\":\"観測\"" : ",\"認識種別\":\"資料記載\"");
 }
 
@@ -1503,7 +1511,7 @@ typedef struct {
     MdJson saved;
     const char *text, *id, *citation;
     size_t length, begin, end;
-    bool literal, derived, prefer_result, shared_result;
+    bool literal, derived, prefer_result, shared_result, prefer_code;
     const char *result_path;
     const MdJson *origin_record;
     int origin_block;
@@ -1550,7 +1558,7 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
         bool known = preserve_chat_dependency(ctx,id,d);
         const MdRecorded *prior = latest_judgment(ctx,id);
         if (!prior) { *reason = known ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING"; return MD_OK; }
-        if (source->prefer_result) {
+        if (source->prefer_result || source->prefer_code) {
             const char *wire = md_record_wire(prior);
             MdJson *record = &source->saved;
             if (!md_json_parse(record,wire,strlen(wire)) || !header(record,"判断",prior->id,ctx->scope))
@@ -1567,7 +1575,15 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
                 kind(record,list,MD_JSON_ARRAY) && children(record,list) == 1)
                 block = record->nodes[list].child;
             int type = field(record,block,"種別"), text = field(record,block,"本文");
-            if ((!str_is(record,type,"文") && !str_is(record,type,"引用")) || !nonempty_string(record,text)) {
+            if (source->prefer_code) {
+                int capability = field(record,body,"専門能力");
+                int value = field(record,block,"値");
+                text = str_is(record,field(record,capability,"識別"),"finite-function-generation") &&
+                       str_is(record,type,"JSON") ? field(record,field(record,value,"結果"),"コード") : -1;
+            } else if (!str_is(record,type,"文") && !str_is(record,type,"引用")) {
+                text = -1;
+            }
+            if (!nonempty_string(record,text)) {
                 *reason = "CHAT_TARGET_UNSUPPORTED";
                 return MD_OK;
             }
@@ -2136,6 +2152,567 @@ static MdStatus evaluate_csv(const RequestContext *ctx, const MdJson *j, int op,
     return MD_OK;
 }
 
+static bool specialized_inputs(const RequestContext *ctx, const MdJson *j, int op,
+                               MdChatSpan spans[2], size_t *count)
+{
+    int list = field(j,op,"入力位置列");
+    if (!kind(j,list,MD_JSON_ARRAY)) return false;
+    *count = children(j,list);
+    if (!*count || *count > 2u) return false;
+    size_t previous = ctx->begin, index = 0;
+    for (int i = j->nodes[list].child; i >= 0; i = j->nodes[i].next) {
+        size_t begin, end;
+        if (!object_size(j,i,2) ||
+            !nonnegative_index(j,field(j,i,"開始"),ctx->source_len,&begin) ||
+            !nonnegative_index(j,field(j,i,"終了"),ctx->source_len,&end) ||
+            begin < previous || end < begin || end > ctx->end ||
+            !md_utf8_valid(ctx->source+begin,end-begin)) return false;
+        spans[index++] = (MdChatSpan){begin,end};
+        previous = end;
+    }
+    return true;
+}
+
+static MdStatus complete_specialized_block(const RequestContext *ctx, DecisionDetails *details,
+                                            MdMathResult *result, MdWriter *w,
+                                            const char **reason, const char *success)
+{
+    MdJson check;
+    if (!w->ok || w->len > MD_WIRE_CAP-1800u ||
+        !md_json_parse(&check,details->quote,w->len) || check.count > MD_JSON_NODES-70u) {
+        details->quote[0] = '\0';
+        *reason = "SPECIALIZED_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    details->content_id = ctx->jid;
+    result->adopted = true;
+    *reason = success;
+    return MD_OK;
+}
+
+static void write_specialized_origin(MdWriter *w, const ChatSource *source,
+                                      size_t begin, size_t end)
+{
+    md_write(w,"{\"資料ID\":");
+    md_quote_n(w,source->id,strlen(source->id));
+    if (source->citation) {
+        md_write(w,",\"出所\":");
+        md_quote_n(w,source->citation,strlen(source->citation));
+    }
+    write_language_span(w,"原文位置",(MdChatSpan){begin,end});
+    const MdJson *record = &source->saved;
+    if (!source->literal && !source->derived) {
+        int receipt = field(record,field(record,0,"本体"),"取得");
+        int digest = field(record,receipt,"内容SHA256");
+        if (nonempty_string(record,digest)) {
+            md_write(w,",\"内容SHA256\":");
+            md_write_json(w,record,digest);
+        }
+        int document = field(record,field(record,0,"本体"),"資料");
+        int media = field(record,document,"媒体");
+        bool identity = str_is(record,media,"text/plain") || str_is(record,media,"application/json");
+        quote_source_ranges(w,record,begin,end,identity);
+    }
+    md_write(w,"}");
+}
+
+static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson *j, int op,
+                                        DecisionDetails *details, MdMathResult *result,
+                                        const char **reason)
+{
+    MdChatSpan inputs[2];
+    size_t count;
+    int mode = field(j,op,"計算種別"), target = field(j,op,"参照");
+    if (!specialized_inputs(ctx,j,op,inputs,&count) || !kind(j,target,MD_JSON_OBJECT) ||
+        !object_size(j,op,2u+count) || (count == 1u) != (mode < 0))
+        return MD_REJECTED;
+    ChatSource source = {0};
+    MdStatus status = chat_source(ctx,j,target,&source,details,reason);
+    if (status != MD_OK || !source.text) return status;
+    MdJson document;
+    MdJsonSpan positions[MD_JSON_NODES];
+    if (!md_json_parse_document(&document,source.text+source.begin,
+                                source.end-source.begin,positions)) {
+        *reason = "JSON_SOURCE_INVALID";
+        return MD_OK;
+    }
+    const char *path = ctx->source+inputs[0].begin;
+    size_t bytes = inputs[0].end-inputs[0].begin;
+    /* ASCII double quotes use JSON string escapes. Other quote styles
+       carry the pointer literally. */
+    MdJson escaped;
+    if (inputs[0].begin > ctx->begin && inputs[0].end < ctx->end &&
+        path[-1] == '"' && path[bytes] == '"') {
+        if (!md_json_parse_document(&escaped,path-1,bytes+2u,NULL) ||
+            escaped.nodes[0].kind != MD_JSON_STRING) {
+            *reason = "JSON_POINTER_INVALID";
+            return MD_OK;
+        }
+        path = escaped.nodes[0].text;
+        bytes = escaped.nodes[0].text_len;
+    }
+    int selected;
+    MdJsonPointerStatus pointer = md_json_pointer(&document,path,bytes,&selected);
+    if (pointer != MD_POINTER_OK) {
+        *reason = pointer == MD_POINTER_INVALID ? "JSON_POINTER_INVALID" : "JSON_POINTER_NOT_FOUND";
+        return MD_OK;
+    }
+    if (mode >= 0) {
+        static const char *const operations[] = {"加算","減算","乗算","除算"};
+        size_t operation = 0;
+        while (operation < sizeof operations/sizeof *operations && !str_is(j,mode,operations[operation]))
+            ++operation;
+        if (operation == sizeof operations/sizeof *operations) return MD_REJECTED;
+        if (document.nodes[selected].kind != MD_JSON_NUMBER) {
+            *reason = "JSON_POINTER_NOT_NUMERIC";
+            return MD_OK;
+        }
+        char right[192];
+        if (!md_surface_number_text(ctx->source+inputs[1].begin,
+                                    inputs[1].end-inputs[1].begin,right)) {
+            *reason = "ARITHMETIC_NUMBER_UNAVAILABLE";
+            return MD_OK;
+        }
+        const MdJsonNode *left = &document.nodes[selected];
+        status = md_math_calculate_text_pair(left->text,left->text_len,right,strlen(right),
+                                             (MdMathOperation)operation,result);
+        if (status != MD_OK) return status;
+        *reason = result->reason;
+        if (!result->adopted) return MD_OK;
+        result->adopted = false;
+    }
+
+    MdWriter w = {details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"ポインター\":");
+    md_quote_n(&w,path,bytes);
+    md_write(&w,",\"選択値\":");
+    md_write_json(&w,&document,selected);
+    if (document.nodes[selected].kind == MD_JSON_STRING ||
+        document.nodes[selected].kind == MD_JSON_NUMBER) {
+        md_write(&w,",\"原表記\":");
+        md_quote_n(&w,source.text+source.begin+positions[selected].begin,
+                    positions[selected].end-positions[selected].begin);
+    }
+    if (mode >= 0) {
+        md_write(&w,",\"計算結果\":");
+        md_write(&w,result->value);
+    }
+    md_write(&w,",\"根拠\":");
+    write_specialized_origin(&w,&source,source.begin+positions[selected].begin,
+                             source.begin+positions[selected].end);
+    md_write(&w,"}}");
+    return complete_specialized_block(ctx,details,result,&w,reason,
+                                      mode >= 0 ? "JSON_POINTER_CALCULATED" : "JSON_POINTER_SELECTED");
+}
+
+static const char *csv_extended_failure(MdCsvStatus status)
+{
+    switch (status) {
+    case MD_CSV_NOT_RECTANGULAR: return "CSV_NOT_RECTANGULAR";
+    case MD_CSV_LIMIT: return "CSV_RESOURCE_LIMIT";
+    case MD_CSV_NO_MEMORY: return "CSV_READ_FAILED";
+    case MD_CSV_COLUMN_NOT_FOUND: return "CSV_COLUMN_NOT_FOUND";
+    case MD_CSV_DUPLICATE_COLUMN: return "CSV_DUPLICATE_COLUMN";
+    case MD_CSV_DUPLICATE_KEY: return "CSV_DUPLICATE_KEY";
+    case MD_CSV_EMPTY_DATA: return "CSV_EMPTY_DATA";
+    default: return "CSV_INVALID";
+    }
+}
+
+typedef struct {
+    const MdCsvTable *table;
+    const size_t *rows;
+    size_t column;
+    MdKnowledge *knowledge;
+    char unit[64];
+    char converted[1536];
+    char text[MD_JSON_LIMIT+1u];
+    const char *reason;
+    char ratio_units[4][64];
+    size_t ratio_count;
+    MdWriter *ratios;
+} CsvValues;
+
+static bool csv_number_cell(CsvValues *values, size_t index, size_t *bytes,
+                             char unit[64], char term[1536])
+{
+    const MdCsvCell *cell = md_csv_cell(values->table,values->rows[index],values->column);
+    if (!cell || !md_csv_decode(values->table,cell,values->text,sizeof values->text)) return false;
+    unit[0] = '\0';
+    *bytes = cell->decoded_bytes;
+    if (md_math_canonicalize_text(values->text,*bytes,term,1536u)) return true;
+    size_t end = *bytes;
+    while (end && (values->text[end-1u] == ' ' || values->text[end-1u] == '\t')) --end;
+    for (size_t split = end; split > 1u && end-split < 63u;) {
+        --split;
+        const char *tail = values->text+split;
+        if (*tail == ' ' || *tail == '\t' || ((unsigned char)*tail & 0xc0u) == 0x80u)
+            continue;
+        if (md_knowledge_unit(values->knowledge,tail,end-split,unit) &&
+            md_math_canonicalize_text(values->text,split,term,1536u)) {
+            *bytes = split;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool csv_group_unit(CsvValues *values, size_t count)
+{
+    bool mixed = false;
+    for (size_t i = 0; i < count; ++i) {
+        size_t bytes;
+        char unit[64], term[1536];
+        if (!csv_number_cell(values,i,&bytes,unit,term)) {
+            values->reason = "STATISTICS_VALUE_INVALID";
+            return false;
+        }
+        if (!i) memcpy(values->unit,unit,strlen(unit)+1u);
+        else if ((unit[0] == '\0') != (values->unit[0] == '\0')) {
+            values->reason = "CSV_STATISTICS_UNIT_MISMATCH";
+            return false;
+        } else if (strcmp(unit,values->unit)) mixed = true;
+    }
+    if (mixed) memcpy(values->unit,"unit.metre",sizeof "unit.metre");
+    return true;
+}
+
+static bool csv_math_value(void *context, size_t index, const char **text, size_t *bytes)
+{
+    CsvValues *values = context;
+    char unit[64], term[1536];
+    if (!csv_number_cell(values,index,bytes,unit,term)) return false;
+    *text = values->text;
+    if (!strcmp(unit,values->unit)) return true;
+
+    MdJson exact;
+    MdMathResult converted = {0};
+    if (!md_json_parse(&exact,term,strlen(term)) ||
+        md_math_convert(values->knowledge,&exact,0,unit,values->unit,&converted) != MD_OK)
+        return false;
+    if (!converted.adopted) {
+        values->reason = converted.reason;
+        return false;
+    }
+    if (!md_json_parse(&exact,converted.value,strlen(converted.value))) return false;
+    int amount = field(&exact,0,"値"), number = field(&exact,amount,"値");
+    if (nonempty_string(&exact,number)) {
+        *bytes = exact.nodes[number].text_len;
+        if (*bytes >= sizeof values->converted) return false;
+        memcpy(values->converted,exact.nodes[number].text,*bytes);
+    } else {
+        int numerator = field(&exact,amount,"分子"), denominator = field(&exact,amount,"分母");
+        if (!nonempty_string(&exact,numerator) || !nonempty_string(&exact,denominator)) return false;
+        int n = snprintf(values->converted,sizeof values->converted,"%s/%s",
+                         exact.nodes[numerator].text,exact.nodes[denominator].text);
+        if (n <= 0 || (size_t)n >= sizeof values->converted) return false;
+        *bytes = (size_t)n;
+    }
+    *text = values->converted;
+
+    size_t seen = 0;
+    while (seen < values->ratio_count && strcmp(values->ratio_units[seen],unit)) ++seen;
+    if (seen == values->ratio_count) {
+        if (seen == sizeof values->ratio_units/sizeof *values->ratio_units) {
+            values->reason = "SPECIALIZED_RESOURCE_LIMIT";
+            return false;
+        }
+        if (seen) md_write(values->ratios,",");
+        md_write(values->ratios,converted.evidence);
+        memcpy(values->ratio_units[values->ratio_count++],unit,strlen(unit)+1u);
+        if (!values->ratios->ok) {
+            values->reason = "SPECIALIZED_RESOURCE_LIMIT";
+            return false;
+        }
+    }
+    return true;
+}
+
+static void write_csv_cell_range(MdWriter *w, const MdCsvCell *cell)
+{
+    char span[64];
+    int n = cell ? snprintf(span,sizeof span,"[%zu,%zu]",cell->begin,cell->end) : -1;
+    if (n <= 0 || (size_t)n >= sizeof span) { w->ok = false; return; }
+    md_write(w,span);
+}
+
+static MdStatus write_csv_groups(MdWriter *w, const MdCsvTable *table, size_t key, size_t value,
+                                 MdKnowledge *knowledge, const char **reason)
+{
+    MdCsvGroups groups = {0};
+    MdCsvStatus status = md_csv_group(table,key,&groups);
+    if (status != MD_CSV_OK) { *reason = csv_extended_failure(status); return MD_OK; }
+    MdStatus evaluated = MD_OK;
+    md_write(w,",\"群\":[");
+    for (size_t i = 0; w->ok && i < groups.count; ++i) {
+        const MdCsvGroup *group = &groups.groups[i];
+        char proof[MD_WIRE_CAP];
+        MdWriter ratios = {proof,0,sizeof proof,true};
+        CsvValues values = {.table=table,.rows=groups.rows+group->offset,.column=value,
+                            .knowledge=knowledge,.ratios=&ratios};
+        if (!csv_group_unit(&values,group->count)) {
+            *reason = values.reason;
+            break;
+        }
+        MdMathResult stats = {0};
+        evaluated = md_math_statistics(group->count,csv_math_value,&values,&stats);
+        if (evaluated != MD_OK || !stats.adopted) {
+            *reason = values.reason ? values.reason : stats.reason;
+            break;
+        }
+        const MdCsvCell *label = md_csv_cell(table,values.rows[0],key);
+        if (!label || !md_csv_decode(table,label,values.text,sizeof values.text)) {
+            w->ok = false;
+            break;
+        }
+        if (i) md_write(w,",");
+        md_write(w,"{\"キー\":");
+        md_quote_n(w,values.text,label->decoded_bytes);
+        md_write(w,",\"統計\":");
+        md_write(w,stats.value);
+        if (values.unit[0]) {
+            md_write(w,",\"単位ID\":");
+            md_quote_n(w,values.unit,strlen(values.unit));
+            md_write(w,",\"分散の単位指数\":2");
+        }
+        if (ratios.len) {
+            md_write(w,",\"換算根拠\":[");
+            md_write(w,proof);
+            md_write(w,"]");
+        }
+        md_write(w,",\"キーと値の原文位置列\":[");
+        for (size_t k = 0; w->ok && k < group->count; ++k) {
+            if (k) md_write(w,",");
+            md_write(w,"[");
+            write_csv_cell_range(w,md_csv_cell(table,values.rows[k],key));
+            md_write(w,",");
+            write_csv_cell_range(w,md_csv_cell(table,values.rows[k],value));
+            md_write(w,"]");
+        }
+        md_write(w,"]}");
+    }
+    md_write(w,"]");
+    md_csv_groups_release(&groups);
+    return evaluated;
+}
+
+static void write_csv_unmatched(MdWriter *w, const MdCsvTable *table, const size_t *rows,
+                                size_t count, size_t key)
+{
+    md_write(w,"[");
+    for (size_t i = 0; w->ok && i < count; ++i) {
+        if (i) md_write(w,",");
+        md_write(w,"{\"行\":");
+        write_csv_row(w,table,rows[i],false);
+        md_write(w,",\"キー位置\":");
+        write_csv_cell_range(w,md_csv_cell(table,rows[i],key));
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
+static void write_csv_join(MdWriter *w, const MdCsvTable *left, size_t left_key,
+                            const MdCsvTable *right, size_t right_key, const char **reason)
+{
+    MdCsvJoin join = {0};
+    MdCsvStatus status = md_csv_inner_join(left,left_key,right,right_key,&join);
+    if (status != MD_CSV_OK) { *reason = csv_extended_failure(status); return; }
+    md_write(w,",\"見出し\":[");
+    write_csv_row(w,left,0,false);
+    md_write(w,",");
+    write_csv_row(w,right,0,false);
+    md_write(w,"],\"結合行\":[");
+    for (size_t i = 0; w->ok && i < join.count; ++i) {
+        const MdCsvPair *pair = &join.pairs[i];
+        if (i) md_write(w,",");
+        md_write(w,"{\"左\":");
+        write_csv_row(w,left,pair->left_row,false);
+        md_write(w,",\"右\":");
+        write_csv_row(w,right,pair->right_row,false);
+        md_write(w,",\"左右キー位置\":[");
+        write_csv_cell_range(w,md_csv_cell(left,pair->left_row,left_key));
+        md_write(w,",");
+        write_csv_cell_range(w,md_csv_cell(right,pair->right_row,right_key));
+        md_write(w,"]}");
+    }
+    md_write(w,"],\"左未結合\":");
+    write_csv_unmatched(w,left,join.unmatched_left,join.unmatched_left_count,left_key);
+    md_write(w,",\"右未結合\":");
+    write_csv_unmatched(w,right,join.unmatched_right,join.unmatched_right_count,right_key);
+    md_csv_join_release(&join);
+}
+
+static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j, int op,
+                                      DecisionDetails *details, MdMathResult *result, const char **reason)
+{
+    bool grouped = str_is(j,field(j,op,"演算"),"CSV集計");
+    MdChatSpan inputs[2];
+    size_t count;
+    int left_ref = field(j,op,"参照"), right_ref = field(j,op,"比較参照");
+    if (!specialized_inputs(ctx,j,op,inputs,&count) ||
+        !object_size(j,op,grouped ? 3u : 4u) || !kind(j,left_ref,MD_JSON_OBJECT) ||
+        (grouped ? count != 2u : !kind(j,right_ref,MD_JSON_OBJECT))) return MD_REJECTED;
+    if (count == 1u) inputs[1] = inputs[0];
+    ChatSource left = {0}, right = {0};
+    MdStatus resolved = chat_source(ctx,j,left_ref,&left,details,reason);
+    if (resolved != MD_OK || !left.text) return resolved;
+    if (!grouped) {
+        resolved = chat_source(ctx,j,right_ref,&right,details,reason);
+        if (resolved != MD_OK || !right.text) return resolved;
+        details->document_id = left.literal ? NULL : left.id;
+        details->other_document = right.literal ? NULL : right.id;
+    }
+
+    MdCsvTable a = {0}, b = {0};
+    size_t cols[2];
+    MdCsvStatus status = md_csv_parse(left.text,left.length,left.begin,left.end,&a);
+    if (status == MD_CSV_OK && !grouped)
+        status = md_csv_parse(right.text,right.length,right.begin,right.end,&b);
+    for (size_t i = 0; i < 2u && status == MD_CSV_OK; ++i)
+        status = md_csv_column(i == 0 || grouped ? &a : &b,ctx->source+inputs[i].begin,
+                               inputs[i].end-inputs[i].begin,&cols[i]);
+
+    MdWriter w = {details->quote,0,sizeof details->quote,true};
+    if (status == MD_CSV_OK && grouped && cols[0] == cols[1]) {
+        *reason = "CSV_STATISTICS_SAME_COLUMN";
+        status = MD_CSV_INVALID;
+    } else if (status != MD_CSV_OK) {
+        *reason = csv_extended_failure(status);
+    } else {
+        md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"根拠\":[");
+        write_specialized_origin(&w,&left,a.begin,a.end);
+        if (!grouped) {
+            md_write(&w,",");
+            write_specialized_origin(&w,&right,b.begin,b.end);
+        }
+        md_write(&w,"],\"指定列\":[");
+        md_quote_n(&w,ctx->source+inputs[0].begin,inputs[0].end-inputs[0].begin);
+        md_write(&w,",");
+        md_quote_n(&w,ctx->source+inputs[1].begin,inputs[1].end-inputs[1].begin);
+        md_write(&w,"]");
+        *reason = NULL;
+        if (grouped) resolved = write_csv_groups(&w,&a,cols[0],cols[1],ctx->knowledge,reason);
+        else write_csv_join(&w,&a,cols[0],&b,cols[1],reason);
+        md_write(&w,"}}");
+    }
+    md_csv_release(&b);
+    md_csv_release(&a);
+    if (resolved != MD_OK) return resolved;
+    if (*reason) {
+        details->quote[0] = '\0';
+        return MD_OK;
+    }
+    return complete_specialized_block(ctx,details,result,&w,reason,
+                                      grouped ? "CSV_GROUPED" : "CSV_JOINED");
+}
+
+static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const MdJson *j, int op,
+                                              DecisionDetails *details, MdMathResult *result,
+                                              const char **reason)
+{
+    int name = field(j,op,"演算"), ref = field(j,op,"参照");
+    if (!object_size(j,op,2) || !kind(j,ref,MD_JSON_OBJECT)) return MD_REJECTED;
+    ChatSource source = {0};
+    MdStatus status = chat_source(ctx,j,ref,&source,details,reason);
+    if (status != MD_OK || !source.text) return status;
+    MdJson data;
+    if (!md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
+        *reason = "JSON_SOURCE_INVALID";
+        return MD_OK;
+    }
+    if (str_is(j,name,"記述統計")) {
+        bool array = kind(&data,0,MD_JSON_ARRAY);
+        int values = array ? 0 : field(&data,0,"数値");
+        status = (array || object_size(&data,0,1)) && values >= 0 ?
+                 md_math_statistics_json(&data,values,result) : MD_REJECTED;
+    } else if (str_is(j,name,"有限分布")) {
+        int weights = field(&data,0,"重み"), values = field(&data,0,"値");
+        int event = field(&data,0,"事象値");
+        size_t fields = 1u+(values >= 0 ? 1u : 0u)+(event >= 0 ? 1u : 0u);
+        status = object_size(&data,0,fields) && weights >= 0 && (event < 0 || values >= 0) ?
+                 md_math_distribution(&data,weights,values,event,result) : MD_REJECTED;
+    } else {
+        int matrix = field(&data,0,"係数"), constants = field(&data,0,"定数");
+        status = object_size(&data,0,2) && matrix >= 0 && constants >= 0 ?
+                 md_math_linear_system(&data,matrix,constants,result) : MD_REJECTED;
+    }
+    if (status == MD_REJECTED) {
+        *reason = "ANALYSIS_INPUT_INVALID";
+        return MD_OK;
+    }
+    if (status != MD_OK) return status;
+    *reason = result->reason;
+    if (!result->adopted) return MD_OK;
+    result->adopted = false;
+    MdWriter w = {details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
+    md_write(&w,result->value);
+    if (result->evidence[0] && strcmp(result->evidence,"[]")) {
+        md_write(&w,",\"検算\":");
+        md_write(&w,result->evidence);
+    }
+    md_write(&w,",\"根拠\":");
+    write_specialized_origin(&w,&source,source.begin,source.end);
+    md_write(&w,"}}");
+    return complete_specialized_block(ctx,details,result,&w,reason,result->reason);
+}
+
+static MdStatus evaluate_specialized_code(const RequestContext *ctx, const MdJson *j, int op,
+                                          DecisionDetails *details, MdMathResult *result,
+                                          const char **reason)
+{
+    int name = field(j,op,"演算"), ref = field(j,op,"参照"), options = field(j,op,"比較参照");
+    MdCodeOperation mode = str_is(j,name,"関数読取") ? MD_CODE_INSPECT :
+                           str_is(j,name,"関数評価") ? MD_CODE_EVALUATE :
+                           str_is(j,name,"関数生成") ? MD_CODE_GENERATE : MD_CODE_VERIFY;
+    bool generate = mode == MD_CODE_GENERATE;
+    bool has_options = mode != MD_CODE_INSPECT && !generate;
+    if (!object_size(j,op,has_options ? 3u : 2u) || !kind(j,ref,MD_JSON_OBJECT) ||
+        (has_options && !kind(j,options,MD_JSON_OBJECT))) return MD_REJECTED;
+    ChatSource source = {.prefer_code=!generate}, input = {0};
+    MdStatus status = chat_source(ctx,j,ref,&source,details,reason);
+    if (status != MD_OK || !source.text) return status;
+    MdJson data;
+    if (has_options) {
+        status = chat_source(ctx,j,options,&input,details,reason);
+        if (status != MD_OK || !input.text) return status;
+        details->document_id = source.literal || source.derived ? NULL : source.id;
+        details->other_document = input.literal ? NULL : input.id;
+        if (!md_json_parse_document(&data,input.text+input.begin,input.end-input.begin,NULL)) {
+            *reason = "CODE_ARGUMENTS_INVALID";
+            return MD_OK;
+        }
+    }
+    if (generate &&
+        !md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
+        *reason = "CODE_ARGUMENTS_INVALID";
+        return MD_OK;
+    }
+    MdCodeResult code = {0};
+    status = md_code_run(generate ? NULL : source.text+source.begin,
+                         generate ? 0u : source.end-source.begin,
+                         has_options || generate ? &data : NULL,
+                         has_options || generate ? 0 : -1,mode,&code);
+    if (status != MD_OK) return status;
+    *reason = code.reason;
+    if (!code.adopted) return MD_OK;
+    MdWriter w = {details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
+    md_write(&w,code.value);
+    if (code.evidence[0]) {
+        md_write(&w,",\"検算\":");
+        md_write(&w,code.evidence);
+    }
+    md_write(&w,",\"原文\":[");
+    write_specialized_origin(&w,&source,source.begin,source.end);
+    if (has_options) {
+        md_write(&w,",");
+        write_specialized_origin(&w,&input,input.begin,input.end);
+    }
+    md_write(&w,"]}}");
+    return complete_specialized_block(ctx,details,result,&w,reason,code.reason);
+}
+
 typedef MdStatus (*SpecializedEvaluator)(const RequestContext *, const MdJson *, int,
                                           DecisionDetails *, MdMathResult *, const char **);
 typedef struct {
@@ -2148,7 +2725,17 @@ typedef struct {
 static const SpecializedCapability specialized_capabilities[] = {
     {"単位換算","数量","unit-conversion","1",evaluate_unit_conversion},
     {"厳密計算","数値","exact-rational-arithmetic","1",evaluate_exact_calculation},
-    {"CSV構造化","資料","csv-structure","1",evaluate_csv}
+    {"CSV構造化","資料","csv-structure","1",evaluate_csv},
+    {"JSON値選択","資料","json-pointer","1",evaluate_json_selection},
+    {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
+    {"CSV内部結合","資料","csv-inner-join","1",evaluate_csv_extended},
+    {"記述統計","資料","exact-statistics","1",evaluate_specialized_analysis},
+    {"有限分布","資料","exact-finite-distribution","1",evaluate_specialized_analysis},
+    {"連立一次方程式","資料","exact-linear-system","1",evaluate_specialized_analysis},
+    {"関数読取","資料","finite-function-inspection","1",evaluate_specialized_code},
+    {"関数評価","資料","finite-function-evaluation","1",evaluate_specialized_code},
+    {"関数検算","資料","finite-function-verification","1",evaluate_specialized_code},
+    {"関数生成","資料","finite-function-generation","1",evaluate_specialized_code}
 };
 
 static const SpecializedCapability *select_specialized(const MdJson *j, int name, bool c70)
@@ -2282,7 +2869,7 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
         md_write(w,",\"出所\":");
         md_quote_n(w,source->citation,strlen(source->citation));
     }
-    quote_source_ranges(w,record,begin,end);
+    quote_source_ranges(w,record,begin,end,false);
     write_language_connector(w,source,piece,prior,connector);
     md_write(w,"}");
 }
@@ -5459,7 +6046,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             change->kind = MD_SAVE_JUDGMENT;
             memcpy(change->id,jid,strlen(jid)+1);
         } else if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT") ||
-                   !strcmp(reason,"CSV_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO"))
+                   !strcmp(reason,"CSV_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO") ||
+                   !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT") || !strcmp(reason,"CODE_RESOURCE_LIMIT"))
             status = "局所停止";
         else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED")) status = "失敗";
     } else if (knowledge) {

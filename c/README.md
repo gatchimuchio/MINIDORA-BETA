@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.1` (`C70.r1`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.2` (`C70.r2`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -31,6 +31,15 @@ An explicit request such as `Fetch "https://host/path".` uses the existing HTTPS
 
 `Save judgment-N.` writes an accepted result as UTF-8 JSON in the configured local outbox when started with `--state FILE --effect-outbox DIR`. The save has its own recorded receipt and uses a generated filename in that directory. Bounded inputs and results can be declined when a required source, unit relation, or capacity is unavailable.
 
+
+
+Use `Read JSON pointer "/items/0/amount" from the document and multiply it by 2.` to select a JSON value and calculate with it. The result retains the original number spelling and byte range. For an HTTPS source with an unchanged text body, it also gives the corresponding original response range and content hash.
+
+`Group the CSV in the document by "team" and summarize "score".` computes exact count, sum, average, median, min, max and variances. It uses applicable unit ratios for mixed lengths. `Join the CSV in evidence-1 with evidence-3 on "id".` matches decoded keys, retains source locations and lists unmatched rows. Duplicate join keys are held for clarification.
+
+The same CLI handles exact statistics over a JSON numeric array and finite distributions or linear systems from structured source data. `Generate a function from 「{"specification":{"name":"step","parameters":["x"],"expression":"x * 2 + 1"}}」.` generates a function with a bounded expression. `Evaluate the function judgment-1 with 「{"arguments":{"x":3}}」.` refers to that result. The C runtime reads and evaluates this subset of Python syntax locally. Generation reports verification as pending. Verification tests only the specified cases.
+
+Historical compatibility remains in progress. The current function grammar uses signed 64-bit integers and a single return expression.
 
 The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
 

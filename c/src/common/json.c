@@ -9,6 +9,8 @@ typedef struct Parser {
     MdJson *json;
     const char *input;
     size_t size, at;
+    MdJsonSpan *spans;
+    bool document;
 } Parser;
 
 bool md_utf8_valid(const char *data, size_t size)
@@ -78,7 +80,8 @@ static bool take(Parser *p, char expected)
 
 static void skip_spaces(Parser *p)
 {
-    while (peek(p) == ' ' || peek(p) == '\t') {
+    while (peek(p) == ' ' || peek(p) == '\t' ||
+           (p->document && (peek(p) == '\r' || peek(p) == '\n'))) {
         ++p->at;
     }
 }
@@ -330,7 +333,7 @@ static bool read_collection(Parser *p, MdJsonNode *parent, unsigned depth)
     }
 }
 
-static int read_value(Parser *p, unsigned depth)
+static int read_value_content(Parser *p, unsigned depth)
 {
     if (depth >= MD_JSON_DEPTH || p->json->count == MD_JSON_NODES) {
         return -1;
@@ -365,7 +368,16 @@ static int read_value(Parser *p, unsigned depth)
     }
 }
 
-bool md_json_parse(MdJson *json, const char *input, size_t size)
+static int read_value(Parser *p, unsigned depth)
+{
+    size_t begin = p->at;
+    int value = read_value_content(p,depth);
+    if (value >= 0 && p->spans) p->spans[value] = (MdJsonSpan){begin,p->at};
+    return value;
+}
+
+static bool parse(MdJson *json, const char *input, size_t size,
+                  MdJsonSpan *spans, bool document)
 {
     if (json == NULL) {
         return false;
@@ -373,12 +385,13 @@ bool md_json_parse(MdJson *json, const char *input, size_t size)
     json->count = 0;
     json->used = 0;
     if (size == 0 || size > MD_JSON_LIMIT || !md_utf8_valid(input, size) ||
-        memchr(input, '\n', size) != NULL || memchr(input, '\r', size) != NULL) {
+        (!document && (memchr(input, '\n', size) != NULL || memchr(input, '\r', size) != NULL))) {
         return false;
     }
-    Parser p = { .json = json, .input = input, .size = size, .at = 0 };
+    Parser p = {.json=json,.input=input,.size=size,.spans=spans,.document=document};
+    if (document && size >= 3u && !memcmp(input,"\xef\xbb\xbf",3u)) p.at = 3u;
     skip_spaces(&p);
-    if (peek(&p) == '{' && read_value(&p, 0) == 0) {
+    if ((document || peek(&p) == '{') && read_value(&p,0) == 0) {
         skip_spaces(&p);
         if (p.at == size) {
             return true;
@@ -387,6 +400,60 @@ bool md_json_parse(MdJson *json, const char *input, size_t size)
     json->count = 0;
     json->used = 0;
     return false;
+}
+
+bool md_json_parse(MdJson *json, const char *input, size_t size)
+{
+    return parse(json,input,size,NULL,false);
+}
+
+bool md_json_parse_document(MdJson *json, const char *input, size_t size,
+                           MdJsonSpan spans[MD_JSON_NODES])
+{
+    return parse(json,input,size,spans,true);
+}
+
+MdJsonPointerStatus md_json_pointer(const MdJson *json, const char *path,
+                                    size_t length, int *selected)
+{
+    *selected = -1;
+    if (!json || !json->count || length > MD_JSON_LIMIT || !md_utf8_valid(path,length) ||
+        (length && path[0] != '/')) return MD_POINTER_INVALID;
+    for (size_t i = 0; i < length; ++i) {
+        if (path[i] != '~') continue;
+        if (++i == length || (path[i] != '0' && path[i] != '1')) return MD_POINTER_INVALID;
+    }
+    int current = 0;
+    for (size_t at = 0; at < length;) {
+        char token[MD_JSON_LIMIT];
+        size_t n = 0;
+        ++at;
+        while (at < length && path[at] != '/') {
+            char c = path[at++];
+            if (c == '~') c = path[at++] == '0' ? '~' : '/';
+            token[n++] = c;
+        }
+        const MdJsonNode *parent = &json->nodes[current];
+        current = parent->child;
+        if (parent->kind == MD_JSON_OBJECT) {
+            for (; current >= 0; current = json->nodes[current].next) {
+                const MdJsonNode *member = &json->nodes[current];
+                if (member->key_len == n && memcmp(member->key,token,n) == 0) break;
+            }
+        } else if (parent->kind == MD_JSON_ARRAY) {
+            if (n == 1 && token[0] == '-') return MD_POINTER_MISSING;
+            if (!n || (n > 1 && token[0] == '0')) return MD_POINTER_INVALID;
+            size_t index = 0;
+            for (size_t i = 0; i < n; ++i) {
+                if (!digit(token[i])) return MD_POINTER_INVALID;
+                if (index < MD_JSON_NODES) index = index*10u + (size_t)(token[i]-'0');
+            }
+            for (; index && current >= 0; --index) current = json->nodes[current].next;
+        }
+        if (current < 0) return MD_POINTER_MISSING;
+    }
+    *selected = current;
+    return MD_POINTER_OK;
 }
 
 int md_json_get(const MdJson *json, int obj, const char *key)

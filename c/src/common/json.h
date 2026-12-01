@@ -34,6 +34,13 @@ typedef struct MdJson {
    number bytes live in the given MdJson until it is parsed into again.
    Decoded strings may contain NUL. Use their recorded lengths. */
 bool md_json_parse(MdJson *json, const char *input, size_t size);
+typedef struct { size_t begin, end; } MdJsonSpan;
+/* Parse a document with any JSON root and record raw value ranges. */
+bool md_json_parse_document(MdJson *json, const char *input, size_t size,
+                            MdJsonSpan spans[MD_JSON_NODES]);
+typedef enum { MD_POINTER_OK, MD_POINTER_INVALID, MD_POINTER_MISSING } MdJsonPointerStatus;
+MdJsonPointerStatus md_json_pointer(const MdJson *json, const char *path,
+                                    size_t length, int *selected);
 int md_json_get(const MdJson *json, int obj, const char *key);
 bool md_utf8_valid(const char *data, size_t size);
 

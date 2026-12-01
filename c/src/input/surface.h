@@ -8,7 +8,7 @@ typedef struct { size_t begin, end; } MdSurfaceSpan;
 typedef enum {
     MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
     MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE, MD_SURFACE_CONVERSION, MD_SURFACE_WEB_SOURCE, MD_SURFACE_EXACT_CALCULATION,
-    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV
+    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV, MD_SURFACE_SPECIALIZED
 } MdSurfaceKind;
 typedef enum {
     MD_SURFACE_REFERENCE_NONE, MD_SURFACE_REFERENCE_ID, MD_SURFACE_REFERENCE_LATEST
@@ -72,6 +72,7 @@ typedef struct {
     bool draft_reported, draft_literal_word;
     const char *deadline_kind, *draft_format;
     size_t selection;
+    MdSurfaceSpan fields[2];
 } MdSurface;
 
 #define MD_SURFACE_CLAUSES 4
@@ -99,6 +100,7 @@ bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_number_text(const char *raw, size_t length, char out[192]);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };

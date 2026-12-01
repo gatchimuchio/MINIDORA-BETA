@@ -11,7 +11,8 @@
 
 typedef enum {
     MD_CSV_OK, MD_CSV_INVALID, MD_CSV_NOT_RECTANGULAR,
-    MD_CSV_LIMIT, MD_CSV_NO_MEMORY
+    MD_CSV_LIMIT, MD_CSV_NO_MEMORY, MD_CSV_COLUMN_NOT_FOUND,
+    MD_CSV_DUPLICATE_COLUMN, MD_CSV_DUPLICATE_KEY, MD_CSV_EMPTY_DATA
 } MdCsvStatus;
 
 typedef enum {
@@ -45,5 +46,42 @@ const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column)
 bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell,
                    char *out, size_t cap);
 void md_csv_release(MdCsvTable *table);
+
+typedef struct {
+    size_t offset, count;
+} MdCsvGroup;
+
+typedef struct {
+    size_t count, row_count;
+    MdCsvGroup *groups;
+    size_t *rows;
+} MdCsvGroups;
+
+typedef struct {
+    size_t left_row, right_row;
+} MdCsvPair;
+
+typedef struct {
+    size_t count, unmatched_left_count, unmatched_right_count;
+    MdCsvPair *pairs;
+    size_t *unmatched_left, *unmatched_right;
+} MdCsvJoin;
+
+/* These operations use row 0 as a unique header. Keys are exact decoded UTF-8
+   bytes, including empty values. Use md_csv_cell on the corresponding input
+   table to retrieve the original positions for any returned data row. */
+MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
+                          size_t bytes, size_t *column);
+/* Groups and member rows follow first appearance. A header alone has no data. */
+MdCsvStatus md_csv_group(const MdCsvTable *table, size_t key_column,
+                         MdCsvGroups *out);
+void md_csv_groups_release(MdCsvGroups *groups);
+/* Key columns have nonempty headers and unique data keys on both sides.
+   Pairs follow left row order; each unmatched list follows its source order.
+   Join and group outputs must be released before reuse. */
+MdCsvStatus md_csv_inner_join(const MdCsvTable *left, size_t left_key,
+                              const MdCsvTable *right, size_t right_key,
+                              MdCsvJoin *out);
+void md_csv_join_release(MdCsvJoin *join);
 
 #endif

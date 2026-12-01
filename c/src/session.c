@@ -235,7 +235,7 @@ static bool replay_receipt(MdSession *s, const char *wire) {
         (mode == EFFECT_DISPATCHED && (s->accepted_turns != record->turn || record->read_turn)) ||
         (mode == EFFECT_INSPECTED && (record->lookup_turn != s->accepted_turns ||
                                      record->read_turn == record->lookup_turn)) ||
-        (mode != EFFECT_DISPATCHED && record->status != MD_EFFECT_UNKNOWN && status != record->status) ||
+        (mode != EFFECT_DISPATCHED && record->status != MD_EFFECT_UNKNOWN && (MdEffectStatus)status != record->status) ||
         (mode != EFFECT_DISPATCHED && !record->cancelled && status == MD_EFFECT_FAILED &&
          record->status != MD_EFFECT_FAILED) ||
         (mode == EFFECT_RECOVERED && (record->status != MD_EFFECT_UNKNOWN || status == MD_EFFECT_UNKNOWN)))
@@ -1454,7 +1454,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R1,NULL,NULL,false,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R2,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1607,4 +1607,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.1 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.2 (JSONL 1)"; }

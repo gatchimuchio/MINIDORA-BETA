@@ -32,7 +32,8 @@ typedef struct {
     size_t at, end;
     bool enhanced, implicit_result, chat, dialogue, dialogue_r3, dialogue_r4, draft_suffixes, dialogue_r13, dialogue_r14;
     bool dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r30;
-    bool dialogue_r31, quantity_shape, dialogue_r33, dialogue_r34, c70;
+    bool dialogue_r31, quantity_shape, dialogue_r33, dialogue_r34;
+    unsigned c70;
 } Cursor;
 
 enum { TOKEN_LIMIT = 128 };
@@ -3797,8 +3798,236 @@ static bool csv_request(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool specialized_quote(Cursor *c, MdSurfaceSpan *span)
+{
+    if (c->at == c->end || c->tokens[c->at].kind != QUOTE) return false;
+    *span = c->tokens[c->at++].span;
+    return true;
+}
+
+static bool take_specialized_phrase(Cursor *c, const char *phrase)
+{
+    if (!letter((unsigned char)phrase[0])) return take_phrase(c,phrase);
+    Cursor rest = *c;
+    const char *part = phrase;
+    while (*part) {
+        char word[32];
+        size_t bytes = strcspn(part," ");
+        if (bytes >= sizeof word) return false;
+        memcpy(word,part,bytes);
+        word[bytes] = '\0';
+        if (!take_word(&rest,word)) return false;
+        part += bytes;
+        if (*part) ++part;
+    }
+    *c = rest;
+    return true;
+}
+
+static bool specialized_target(Cursor c, MdSurface *out)
+{
+    return chat_target(c,&out->object,&out->object_kind,false);
+}
+
+static bool specialized_document_before(Cursor *c, const char *marker,
+                                         MdSurface *out, bool comparison)
+{
+    for (size_t i = c->at+1u; i < c->end; ++i) {
+        Cursor tail = *c;
+        tail.at = i;
+        if (!take_specialized_phrase(&tail,marker)) continue;
+        Cursor source = *c;
+        source.end = i;
+        MdSurface target = {0};
+        if (!specialized_target(source,&target)) continue;
+        if (comparison) {
+            out->comparison = target.object;
+            out->comparison_kind = target.object_kind;
+        } else {
+            out->object = target.object;
+            out->object_kind = target.object_kind;
+        }
+        *c = tail;
+        return true;
+    }
+    return false;
+}
+
+static bool json_pointer_request(Cursor c, MdSurface *out)
+{
+    bool use_english = take_specialized_phrase(&c,"read json pointer") ||
+                       take_specialized_phrase(&c,"select json pointer");
+    if (!use_english && !specialized_document_before(&c,"のJSONポインター",out,false))
+        return false;
+    if (!specialized_quote(&c,&out->fields[0])) return false;
+    out->amount = 1;
+    if (use_english) {
+        if (!take_word(&c,"from") && !take_word(&c,"in")) return false;
+        if (!specialized_document_before(&c,"and",out,false)) {
+            if (!conversion_document(c,out)) return false;
+            c.at = c.end;
+        }
+    } else {
+        if (!take_phrase(&c,"を読んで") && !take_phrase(&c,"を取得して") &&
+            !take_phrase(&c,"を読み")) return false;
+        if (c.at < c.end && c.tokens[c.at].kind == COMMA) ++c.at;
+    }
+    if (c.at < c.end) {
+        if (use_english) {
+            static const struct { const char *verb, *mode; bool applies_to; } verbs[] = {
+                {"add","加算",false}, {"subtract","減算",false},
+                {"multiply","乗算",true}, {"divide","除算",true}
+            };
+            for (size_t i = 0; i < sizeof verbs/sizeof *verbs; ++i) {
+                if (!take_word(&c,verbs[i].verb)) continue;
+                if (verbs[i].applies_to) {
+                    (void)take_word(&c,"it");
+                    if (!take_word(&c,"by")) return false;
+                }
+                out->referenced_operation = verbs[i].mode;
+                break;
+            }
+        }
+        if (!numeric_amount(&c,&out->fields[1],true)) return false;
+        if (!use_english) {
+            static const struct { const char *verb, *mode; } verbs[] = {
+                {"を足して","加算"}, {"を引いて","減算"}, {"を掛けて","乗算"},
+                {"で割って","除算"}, {"倍して","乗算"}
+            };
+            for (size_t i = 0; i < sizeof verbs/sizeof *verbs; ++i)
+                if (take_phrase(&c,verbs[i].verb)) {
+                    out->referenced_operation = verbs[i].mode;
+                    break;
+                }
+        }
+        if (!out->referenced_operation) return false;
+        out->amount = 2;
+    }
+    out->operation = "JSON値選択";
+    return c.at == c.end;
+}
+
+static bool csv_extended_request(Cursor c, MdSurface *out)
+{
+    bool group = take_word(&c,"group"), use_english = group || take_word(&c,"join");
+    if (use_english) {
+        (void)take(&c,DEFINITE);
+        if (!take_word(&c,"csv") || !take_word(&c,"in") ||
+            !specialized_document_before(&c,group ? "by" : "with",out,false))
+            return false;
+        if (!group && !specialized_document_before(&c,"on",out,true)) return false;
+    } else {
+        if (!specialized_document_before(&c,"のCSVを",out,false)) return false;
+        group = c.at < c.end && c.tokens[c.at].kind == QUOTE;
+        if (!group && !specialized_document_before(&c,"と",out,true)) return false;
+    }
+    if (!specialized_quote(&c,&out->fields[0])) return false;
+    if (group) {
+        if (use_english) {
+            if (!take_specialized_phrase(&c,"and summarize")) return false;
+        } else {
+            if (!take_phrase(&c,"でまとめ")) return false;
+            if (c.at < c.end && c.tokens[c.at].kind == COMMA) ++c.at;
+        }
+        if (!specialized_quote(&c,&out->fields[1])) return false;
+    } else if (use_english && take_word(&c,"and")) {
+        if (!specialized_quote(&c,&out->fields[1])) return false;
+        out->amount = 2;
+    }
+    if (!use_english && !(group ? take_phrase(&c,"を集計して") :
+                             take_phrase(&c,"で結合して"))) return false;
+    out->operation = group ? "CSV集計" : "CSV内部結合";
+    if (out->amount == 0) out->amount = group ? 2u : 1u;
+    return c.at == c.end;
+}
+
+static bool specialized_analysis_request(Cursor c, MdSurface *out)
+{
+    static const struct { const char *en, *ja, *operation; } modes[] = {
+        {"calculate statistics from","の統計を計算して","記述統計"},
+        {"calculate a finite distribution from","の有限分布を計算して","有限分布"},
+        {"solve the linear system in","の連立一次方程式を解いて","連立一次方程式"}
+    };
+    for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
+        Cursor rest = c;
+        if (take_specialized_phrase(&rest,modes[i].en) && conversion_document(rest,out)) {
+            out->operation = modes[i].operation;
+            return true;
+        }
+        rest = c;
+        if (specialized_document_before(&rest,modes[i].ja,out,false) && rest.at == rest.end) {
+            out->operation = modes[i].operation;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool specialized_code_request(Cursor c, MdSurface *out)
+{
+    static const struct { const char *en, *ja, *operation; bool input; } modes[] = {
+        {"inspect","を読んで","関数読取",false},
+        {"evaluate","を評価して","関数評価",true},
+        {"verify","を検算して","関数検算",true},
+        {"generate","を生成して","関数生成",false}
+    };
+    for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
+        Cursor rest = c;
+        if (take_word(&rest,modes[i].en)) {
+            (void)take(&rest,DEFINITE);
+            (void)take(&rest,ARTICLE);
+            if (!take_word(&rest,"function")) continue;
+            if (modes[i].input) {
+                if (!specialized_document_before(&rest,"with",out,false)) continue;
+                MdSurface options = {0};
+                if (!conversion_document(rest,&options)) continue;
+                out->comparison = options.object;
+                out->comparison_kind = options.object_kind;
+            } else {
+                (void)take_word(&rest,"from");
+                if (!specialized_target(rest,out)) continue;
+            }
+        } else {
+            rest = c;
+            if (!take_phrase(&rest,"関数")) continue;
+            if (modes[i].input) {
+                if (!specialized_document_before(&rest,"を",out,false) ||
+                    !(specialized_document_before(&rest,modes[i].ja,out,true) ||
+                      (i == 1u && specialized_document_before(&rest,"で評価して",out,true)) ||
+                      (i == 2u && specialized_document_before(&rest,"で検算して",out,true))) ||
+                    rest.at != rest.end) continue;
+            } else if (!specialized_document_before(&rest,modes[i].ja,out,false) ||
+                       rest.at != rest.end) continue;
+        }
+        out->operation = modes[i].operation;
+        return true;
+    }
+    return false;
+}
+
+static bool specialized_request(Cursor c, MdSurface *out)
+{
+    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
+                           c.tokens[c.end-1u].kind == QUERY)) --c.end;
+    (void)take(&c,PLEASE);
+    static bool (*const requests[])(Cursor,MdSurface *) = {
+        json_pointer_request, csv_extended_request, specialized_analysis_request,
+        specialized_code_request
+    };
+    for (size_t i = 0; i < sizeof requests/sizeof *requests; ++i) {
+        MdSurface candidate = *out;
+        if (requests[i](c,&candidate)) {
+            candidate.kind = MD_SURFACE_SPECIALIZED;
+            *out = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool clause(Cursor c, MdSurface *out)
 {
+    if (c.c70 >= 2 && specialized_request(c,out)) return true;
     if (c.c70 && (explicit_web_source(c,out) || conversion_request(c,out) ||
                   exact_calculation(c,out) || save_result_request(c,out) || csv_request(c,out))) return true;
     if (c.dialogue_r30 && quantity_relation_story(c,out)) return true;
@@ -3889,7 +4118,7 @@ bool md_surface_parse(const char *text, size_t bytes, MdSurface *out)
     Token tokens[TOKEN_LIMIT];
     size_t count = tokenize(text,bytes,tokens,false,false,false,false,false,false);
     if (!count) return false;
-    Cursor input = {text,tokens,0,count,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false};
+    Cursor input = {.source=text,.tokens=tokens,.end=count};
     MdSurface trial = {0};
     if (!qualified_clause(input,bytes,&trial)) return false;
     *out = trial;
@@ -4558,7 +4787,7 @@ static bool parse_document(const char *text, size_t bytes, bool chat, bool dialo
                            bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
                            bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
                            bool dialogue_r17, bool dialogue_r18, bool dialogue_r19, bool dialogue_r20,
-                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, bool dialogue_r33, bool dialogue_r34, bool c70,
+                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, bool dialogue_r33, bool dialogue_r34, unsigned c70,
                            MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
@@ -4672,7 +4901,12 @@ bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocu
 
 bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,out);
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,1,out);
+}
+
+bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,2,out);
 }
 
 typedef struct {

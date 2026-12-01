@@ -183,24 +183,24 @@ static const Verb reassurance_state = {.ja="安心する",.conjugation=V_SURU,.f
 static const Verb irritation_state = {.ja="いらいらする",.conjugation=V_SURU,.flags=VB_ACTIVITY};
 
 static const StateWord state_words[] = {
-    {{"tired",NULL},&fatigue_state,MD_LANGUAGE_STATE_WELLBEING,"疲労"},
-    {{"exhausted",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"疲労"},
-    {{"well","元気な"},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気"},
-    {{"fine",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気"},
-    {{"okay",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気"},
-    {{"sleepy","眠い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"眠気"},
-    {{"unwell","具合が悪い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"体調不良"},
-    {{"sick","体調が悪い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"体調不良"},
-    {{"worried","心配な"},NULL,MD_LANGUAGE_STATE_MOOD,"不安"},
-    {{"anxious","不安な"},NULL,MD_LANGUAGE_STATE_MOOD,"不安"},
-    {{"sad","悲しい"},NULL,MD_LANGUAGE_STATE_MOOD,"悲しみ"},
-    {{"happy","うれしい"},NULL,MD_LANGUAGE_STATE_MOOD,"喜び"},
-    {{"glad","嬉しい"},NULL,MD_LANGUAGE_STATE_MOOD,"喜び"},
+    {{"tired",NULL},&fatigue_state,MD_LANGUAGE_STATE_WELLBEING,"疲労",NULL},
+    {{"exhausted",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"疲労",NULL},
+    {{"well","元気な"},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気",NULL},
+    {{"fine",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気",NULL},
+    {{"okay",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"元気",NULL},
+    {{"sleepy","眠い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"眠気",NULL},
+    {{"unwell","具合が悪い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"体調不良",NULL},
+    {{"sick","体調が悪い"},NULL,MD_LANGUAGE_STATE_WELLBEING,"体調不良",NULL},
+    {{"worried","心配な"},NULL,MD_LANGUAGE_STATE_MOOD,"不安",NULL},
+    {{"anxious","不安な"},NULL,MD_LANGUAGE_STATE_MOOD,"不安",NULL},
+    {{"sad","悲しい"},NULL,MD_LANGUAGE_STATE_MOOD,"悲しみ",NULL},
+    {{"happy","うれしい"},NULL,MD_LANGUAGE_STATE_MOOD,"喜び",NULL},
+    {{"glad","嬉しい"},NULL,MD_LANGUAGE_STATE_MOOD,"喜び",NULL},
     {{"relieved",NULL},&relief_state,MD_LANGUAGE_STATE_MOOD,"安心",&reassurance_state},
-    {{"lonely","寂しい"},NULL,MD_LANGUAGE_STATE_MOOD,"孤独"},
-    {{"irritated",NULL},&irritation_state,MD_LANGUAGE_STATE_MOOD,"いらだち"},
-    {{"busy",NULL},NULL,MD_LANGUAGE_STATE_WORKLOAD,"忙しさ"},
-    {{"ready",NULL},NULL,MD_LANGUAGE_STATE_READINESS,"準備"}
+    {{"lonely","寂しい"},NULL,MD_LANGUAGE_STATE_MOOD,"孤独",NULL},
+    {{"irritated",NULL},&irritation_state,MD_LANGUAGE_STATE_MOOD,"いらだち",NULL},
+    {{"busy",NULL},NULL,MD_LANGUAGE_STATE_WORKLOAD,"忙しさ",NULL},
+    {{"ready",NULL},NULL,MD_LANGUAGE_STATE_READINESS,"準備",NULL}
 };
 
 static const Modifier adjectives[] = {

@@ -857,6 +857,50 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"CSV_RESOURCE_LIMIT"))
         return md_copy(english ? "The CSV exceeds the table output limit." :
                                  "CSVは表として出力できる上限を超えています。");
+    static const struct { const char *reason, *en, *ja; } specialized_errors[] = {
+        {"SPECIALIZED_RESOURCE_LIMIT","The result and its evidence exceed the output limit.",
+         "結果と根拠を合わせると、出力できる上限を超えます。"},
+        {"JSON_SOURCE_INVALID","The selected material could not be read as a JSON document.",
+         "指定した資料をJSONとして読み取れませんでした。"},
+        {"JSON_POINTER_INVALID","The JSON pointer syntax is invalid.",
+         "JSONポインターの記法を確認してください。"},
+        {"JSON_POINTER_NOT_FOUND","No value exists at that JSON pointer.",
+         "指定したJSONポインターに値がありません。"},
+        {"JSON_POINTER_NOT_NUMERIC","The selected JSON value is not a number.",
+         "指定位置にあるJSON値は数値型ではありません。"},
+        {"CSV_COLUMN_NOT_FOUND","A specified column header is missing.",
+         "指定した列の見出しがありません。"},
+        {"CSV_DUPLICATE_COLUMN","The CSV contains duplicate column headers.",
+         "CSVに同じ見出しの列があります。"},
+        {"CSV_DUPLICATE_KEY","A join key appears more than once in one source.",
+         "同じ資料に結合キーが重複しています。"},
+        {"CSV_STATISTICS_UNIT_MISMATCH","Unitless and measured values are mixed in one group.",
+         "同じグループに単位のない値と単位付きの値が混在しています。"},
+        {"CSV_STATISTICS_SAME_COLUMN","Choose distinct columns for grouping and numeric values.",
+         "グループ分けと数値集計には別の列を指定してください。"},
+        {"CSV_EMPTY_DATA","There are no data rows to summarize.",
+         "集計できるデータ行がありません。"},
+        {"ANALYSIS_INPUT_INVALID","The referenced data does not have the requested numeric structure.",
+         "資料に必要な数値配列や行列がありません。"},
+        {"STATISTICS_VALUE_INVALID","One of the values could not be read as an exact number.",
+         "正確な数として読み取れない値があります。"},
+        {"STATISTICS_EMPTY","There are no values to summarize.","集計する値がありません。"},
+        {"LINEAR_SHAPE_INVALID","The coefficient matrix and constants have inconsistent shapes.",
+         "係数行列と定数列の形が一致していません。"},
+        {"LINEAR_VALUE_INVALID","A coefficient or constant is not an exact number.",
+         "正確な数として読み取れない係数または定数があります。"},
+        {"CODE_ARGUMENTS_INVALID","The function input does not match the requested operation.",
+         "関数の引数、検算例、または生成仕様が指定形式に合いません。"},
+        {"CODE_UNSUPPORTED","This function uses syntax outside the finite function grammar.",
+         "指定された関数は有限関数として扱える文法の範囲外です。"},
+        {"CODE_DOMAIN_ERROR","The function could not be evaluated for these arguments.",
+         "指定された引数では関数の値を計算できません。"},
+        {"CODE_RESOURCE_LIMIT","The function evaluation reached its processing limit.",
+         "関数の処理量が上限に達しました。"}
+    };
+    for (size_t i = 0; i < sizeof specialized_errors/sizeof *specialized_errors; ++i)
+        if (!strcmp(reason,specialized_errors[i].reason))
+            return md_copy(english ? specialized_errors[i].en : specialized_errors[i].ja);
     if (!strcmp(reason,"CSV_NOT_RECTANGULAR"))
         return md_copy(english ? "The CSV rows have different numbers of columns." :
                                  "CSVの行によって列数が異なります。");

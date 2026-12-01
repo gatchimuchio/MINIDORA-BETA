@@ -198,3 +198,242 @@ void md_csv_release(MdCsvTable *table) {
         *table = (MdCsvTable){0};
     }
 }
+
+typedef struct {
+    const char *text;
+    size_t bytes, position;
+} CsvKey;
+
+typedef struct {
+    CsvKey *keys;
+    char *decoded;
+    size_t count;
+} CsvIndex;
+
+static int compare_key(const CsvKey *left, const CsvKey *right) {
+    size_t common = left->bytes < right->bytes ? left->bytes : right->bytes;
+    int order = memcmp(left->text,right->text,common);
+    if (order) return order;
+    return (left->bytes > right->bytes)-(left->bytes < right->bytes);
+}
+
+static int compare_positioned_key(const void *a, const void *b) {
+    const CsvKey *left = a, *right = b;
+    int order = compare_key(left,right);
+    if (order) return order;
+    return (left->position > right->position)-(left->position < right->position);
+}
+
+static void index_release(CsvIndex *index) {
+    free(index->keys);
+    free(index->decoded);
+    *index = (CsvIndex){0};
+}
+
+static bool indexed_table_valid(const MdCsvTable *table) {
+    return table && table->source && table->cells && table->rows && table->columns &&
+        table->rows <= MD_CSV_ROW_LIMIT && table->columns <= MD_CSV_COLUMN_LIMIT &&
+        table->rows*table->columns <= MD_CSV_CELL_LIMIT && table->begin < table->end &&
+        table->end <= table->length && table->end-table->begin <= MD_CSV_SOURCE_LIMIT;
+}
+
+static const MdCsvCell *indexed_cell(const MdCsvTable *table, bool header,
+                                    size_t column, size_t at) {
+    return header ? md_csv_cell(table,0,at) : md_csv_cell(table,at+1,column);
+}
+
+static MdCsvStatus build_index(const MdCsvTable *table, bool header,
+                               size_t column, CsvIndex *out) {
+    if (!indexed_table_valid(table) || (!header && column >= table->columns))
+        return MD_CSV_INVALID;
+    size_t count = header ? table->columns : table->rows-1;
+    if (!count) return MD_CSV_OK;
+    size_t source_bytes = table->end-table->begin, remaining = source_bytes;
+    for (size_t i=0;i<count;++i) {
+        const MdCsvCell *cell = indexed_cell(table,header,column,i);
+        if (cell->decoded_bytes > remaining) return MD_CSV_INVALID;
+        remaining -= cell->decoded_bytes;
+    }
+    size_t bytes = source_bytes-remaining+count;
+    CsvIndex index = {malloc(count*sizeof(*index.keys)),malloc(bytes),count};
+    if (!index.keys || !index.decoded) {
+        index_release(&index);
+        return MD_CSV_NO_MEMORY;
+    }
+    char *destination = index.decoded;
+    for (size_t i=0;i<count;++i) {
+        const MdCsvCell *cell = indexed_cell(table,header,column,i);
+        if (!md_csv_decode(table,cell,destination,cell->decoded_bytes+1)) {
+            index_release(&index);
+            return MD_CSV_INVALID;
+        }
+        index.keys[i] = (CsvKey){destination,cell->decoded_bytes,header ? i : i+1};
+        destination += cell->decoded_bytes+1;
+    }
+    qsort(index.keys,count,sizeof(*index.keys),compare_positioned_key);
+    *out = index;
+    return MD_CSV_OK;
+}
+
+static bool has_duplicate_key(const CsvIndex *index) {
+    for (size_t i=1;i<index->count;++i)
+        if (!compare_key(index->keys+i-1,index->keys+i)) return true;
+    return false;
+}
+
+static MdCsvStatus build_header_index(const MdCsvTable *table, CsvIndex *index) {
+    MdCsvStatus status = build_index(table,true,0,index);
+    if (status == MD_CSV_OK && has_duplicate_key(index)) status = MD_CSV_DUPLICATE_COLUMN;
+    return status;
+}
+
+static MdCsvStatus check_header(const MdCsvTable *table, size_t key, bool require_name) {
+    if (!indexed_table_valid(table) || key >= table->columns) return MD_CSV_INVALID;
+    CsvIndex index = {0};
+    MdCsvStatus status = build_header_index(table,&index);
+    index_release(&index);
+    if (status == MD_CSV_OK && require_name && !md_csv_cell(table,0,key)->decoded_bytes)
+        status = MD_CSV_INVALID;
+    return status;
+}
+
+MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
+                          size_t bytes, size_t *column) {
+    if (!name || !column || bytes > MD_CSV_SOURCE_LIMIT) return MD_CSV_INVALID;
+    CsvIndex header = {0};
+    MdCsvStatus status = build_header_index(table,&header);
+    if (status == MD_CSV_OK) {
+        CsvKey requested = {name,bytes,0};
+        status = MD_CSV_COLUMN_NOT_FOUND;
+        for (size_t i=0;i<header.count;++i) {
+            if (compare_key(&requested,&header.keys[i])) continue;
+            *column = header.keys[i].position;
+            status = MD_CSV_OK;
+            break;
+        }
+    }
+    index_release(&header);
+    return status;
+}
+
+MdCsvStatus md_csv_group(const MdCsvTable *table, size_t key_column, MdCsvGroups *out) {
+    if (!out) return MD_CSV_INVALID;
+    *out = (MdCsvGroups){0};
+    MdCsvStatus status = check_header(table,key_column,false);
+    if (status != MD_CSV_OK) return status;
+    if (table->rows == 1) return MD_CSV_EMPTY_DATA;
+
+    CsvIndex index = {0};
+    status = build_index(table,false,key_column,&index);
+    if (status != MD_CSV_OK) return status;
+    MdCsvGroup *runs = calloc(index.count,sizeof(*runs));
+    MdCsvGroups groups = {.row_count=index.count};
+    if (!runs) {
+        status = MD_CSV_NO_MEMORY;
+        goto done;
+    }
+    for (size_t start=0;start<index.count;) {
+        const CsvKey *key = &index.keys[start];
+        size_t end = start+1;
+        while (end < index.count && !compare_key(key,&index.keys[end])) ++end;
+        runs[key->position-1] = (MdCsvGroup){start,end-start};
+        ++groups.count;
+        start = end;
+    }
+    groups.groups = malloc(groups.count*sizeof(*groups.groups));
+    groups.rows = malloc(groups.row_count*sizeof(*groups.rows));
+    if (!groups.groups || !groups.rows) {
+        status = MD_CSV_NO_MEMORY;
+        goto done;
+    }
+    size_t offset = 0, group = 0;
+    for (size_t i=0;i<index.count;++i) {
+        const MdCsvGroup *run = &runs[i];
+        if (!run->count) continue;
+        groups.groups[group++] = (MdCsvGroup){offset,run->count};
+        for (size_t j=0;j<run->count;++j)
+            groups.rows[offset++] = index.keys[run->offset+j].position;
+    }
+done:
+    free(runs);
+    index_release(&index);
+    if (status == MD_CSV_OK) *out = groups;
+    else md_csv_groups_release(&groups);
+    return status;
+}
+
+void md_csv_groups_release(MdCsvGroups *groups) {
+    if (!groups) return;
+    free(groups->groups);
+    free(groups->rows);
+    *groups = (MdCsvGroups){0};
+}
+
+static MdCsvStatus join_indices(const CsvIndex *left, const CsvIndex *right,
+                                MdCsvJoin *out) {
+    if (has_duplicate_key(left) || has_duplicate_key(right)) return MD_CSV_DUPLICATE_KEY;
+    if (!left->count && !right->count) return MD_CSV_OK;
+    size_t *matched = calloc(left->count+right->count,sizeof(*matched));
+    if (!matched) return MD_CSV_NO_MEMORY;
+    size_t *left_match = matched, *right_match = matched+left->count;
+    MdCsvJoin join = {0};
+    size_t i = 0, j = 0;
+    while (i < left->count && j < right->count) {
+        const CsvKey *l = &left->keys[i], *r = &right->keys[j];
+        int order = compare_key(l,r);
+        if (!order) {
+            left_match[l->position-1] = r->position;
+            right_match[r->position-1] = l->position;
+            ++join.count;
+        }
+        if (order <= 0) ++i;
+        if (order >= 0) ++j;
+    }
+    join.unmatched_left_count = left->count-join.count;
+    join.unmatched_right_count = right->count-join.count;
+    if (join.count) join.pairs = malloc(join.count*sizeof(*join.pairs));
+    if (join.unmatched_left_count)
+        join.unmatched_left = malloc(join.unmatched_left_count*sizeof(*join.unmatched_left));
+    if (join.unmatched_right_count)
+        join.unmatched_right = malloc(join.unmatched_right_count*sizeof(*join.unmatched_right));
+    if ((join.count && !join.pairs) || (join.unmatched_left_count && !join.unmatched_left) ||
+        (join.unmatched_right_count && !join.unmatched_right)) {
+        free(matched);
+        md_csv_join_release(&join);
+        return MD_CSV_NO_MEMORY;
+    }
+    size_t pair = 0, unmatched = 0;
+    for (i=0;i<left->count;++i) {
+        if (left_match[i]) join.pairs[pair++] = (MdCsvPair){i+1,left_match[i]};
+        else join.unmatched_left[unmatched++] = i+1;
+    }
+    unmatched = 0;
+    for (j=0;j<right->count;++j)
+        if (!right_match[j]) join.unmatched_right[unmatched++] = j+1;
+    free(matched);
+    *out = join;
+    return MD_CSV_OK;
+}
+
+MdCsvStatus md_csv_inner_join(const MdCsvTable *left, size_t left_key,
+                              const MdCsvTable *right, size_t right_key, MdCsvJoin *out) {
+    if (!out) return MD_CSV_INVALID;
+    *out = (MdCsvJoin){0};
+    MdCsvStatus status = check_header(left,left_key,true);
+    if (status == MD_CSV_OK) status = check_header(right,right_key,true);
+    CsvIndex l = {0}, r = {0};
+    if (status == MD_CSV_OK) status = build_index(left,false,left_key,&l);
+    if (status == MD_CSV_OK) status = build_index(right,false,right_key,&r);
+    if (status == MD_CSV_OK) status = join_indices(&l,&r,out);
+    index_release(&l);
+    index_release(&r);
+    return status;
+}
+
+void md_csv_join_release(MdCsvJoin *join) {
+    if (!join) return;
+    free(join->pairs);
+    free(join->unmatched_left);
+    free(join->unmatched_right);
+    *join = (MdCsvJoin){0};
+}
