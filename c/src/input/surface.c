@@ -1,4 +1,6 @@
 #include "surface.h"
+#include "web_catalog.h"
+#include "../core/web_query.h"
 #include "quantity.h"
 #include "../core/language.h"
 #include "../core/lexicon.h"
@@ -3824,6 +3826,164 @@ static bool take_specialized_phrase(Cursor *c, const char *phrase)
     return true;
 }
 
+static bool web_query_span(Cursor c, MdSurfaceSpan *out)
+{
+    if (c.at == c.end) return false;
+    if (c.end-c.at == 1u && c.tokens[c.at].kind == QUOTE) {
+        *out = c.tokens[c.at].span;
+        return out->end > out->begin;
+    }
+    *out = (MdSurfaceSpan){c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
+    return true;
+}
+
+static bool web_catalog_request(Cursor c, MdSurface *out)
+{
+    static const struct { const char *en, *ja; MdWebCatalog catalog; } names[] = {
+        {"wikipedia","ウィキペディア",MD_CATALOG_WIKIPEDIA_EN},
+        {"crossref","Crossref",MD_CATALOG_CROSSREF},
+        {"europe pmc","Europe PMC",MD_CATALOG_EUROPE_PMC}
+    };
+    Cursor start = c;
+    bool use_english = take_word(&start,"search");
+    for (size_t i = 0; i < sizeof names/sizeof *names; ++i) {
+        MdWebCatalog catalog = names[i].catalog;
+        MdSurfaceSpan span = {0};
+        if (use_english) {
+            Cursor query = start;
+            bool use_japanese_wiki = i == 0 && take_word(&query,"japanese");
+            if (!take_specialized_phrase(&query,names[i].en) ||
+                !take_word(&query,"for") || !web_query_span(query,&span)) continue;
+            if (use_japanese_wiki) catalog = MD_CATALOG_WIKIPEDIA_JA;
+        } else {
+            bool matched = false;
+            for (size_t j = c.at+1u; j < c.end; ++j) {
+                Cursor verb = c, query = c;
+                verb.at = j;
+                if (!take_phrase(&verb,"を")) continue;
+                if (!(take_specialized_phrase(&verb,names[i].ja) ||
+                      take_specialized_phrase(&verb,names[i].en)) ||
+                    !take_phrase(&verb,"で") ||
+                    !(take_phrase(&verb,"検索してください") || take_phrase(&verb,"検索して")) ||
+                    verb.at != verb.end) continue;
+                query.end = j;
+                if (!web_query_span(query,&span)) return false;
+                matched = true;
+                break;
+            }
+            if (!matched) continue;
+            if (i == 0) catalog = MD_CATALOG_WIKIPEDIA_JA;
+        }
+        char url[MD_WEB_URL_LIMIT+1];
+        if (!md_web_catalog_request(catalog,c.source+span.begin,span.end-span.begin,url))
+            return false;
+        out->kind = MD_SURFACE_WEB_CATALOG;
+        out->object = span;
+        out->selection = (size_t)catalog;
+        return true;
+    }
+    return false;
+}
+
+static bool web_candidate_request(Cursor c, MdSurface *out)
+{
+    bool use_english = take_word(&c,"open") || take_word(&c,"fetch");
+    if (use_english) (void)take(&c,DEFINITE);
+    if (use_english ? !(take_word(&c,"candidate") || take_specialized_phrase(&c,"search result")) :
+                      !take_phrase(&c,"候補")) return false;
+    MdSurfaceSpan span;
+    char value[192];
+    if (!numeric_amount(&c,&span,false) ||
+        !md_surface_number_text(c.source+span.begin,span.end-span.begin,value) ||
+        value[0] < '1' || value[0] > '8' || value[1]) return false;
+    if (!use_english && !(take_phrase(&c,"を開いて") || take_phrase(&c,"を取得して")))
+        return false;
+    if (c.at != c.end) return false;
+    out->kind = MD_SURFACE_WEB_CANDIDATE;
+    out->selection = (size_t)(value[0]-'0');
+    return true;
+}
+
+static bool saved_news_request(Cursor c, MdSurface *out)
+{
+    static const struct { const char *en, *ja, *mode; } periods[] = {
+        {"today's news","今日のニュース","当日"},
+        {"yesterday's news","昨日のニュース","前日"}
+    };
+    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
+        --c.end;
+    (void)take(&c,PLEASE);
+    (void)(take_word(&c,"show") || take_specialized_phrase(&c,"what is") ||
+           take_specialized_phrase(&c,"what are"));
+    for (size_t i = 0; i < sizeof periods/sizeof *periods; ++i) {
+        Cursor rest = c;
+        if (!(take_specialized_phrase(&rest,periods[i].en) || take_phrase(&rest,periods[i].ja)))
+            continue;
+        (void)take_phrase(&rest,"は");
+        (void)take_phrase(&rest,"を教えて");
+        if (rest.at != rest.end) continue;
+        out->kind = MD_SURFACE_SAVED_NEWS;
+        out->operation = periods[i].mode;
+        return true;
+    }
+    if (c.at == c.end) return false;
+    size_t end = c.tokens[c.at].extent.begin+10u, split = c.at;
+    while (split < c.end && c.tokens[split].extent.end < end) ++split;
+    if (split == c.end || c.tokens[split].extent.end != end) return false;
+    char date[11];
+    size_t begin = c.tokens[c.at].extent.begin;
+    memcpy(date,c.source+begin,10u);
+    date[10] = '\0';
+    int64_t day;
+    if (!md_web_japan_day(date,&day)) return false;
+    c.at = split+1u;
+    if (!take_phrase(&c,"のニュース")) return false;
+    (void)take_phrase(&c,"は");
+    (void)take_phrase(&c,"を教えて");
+    if (c.at != c.end) return false;
+    out->kind = MD_SURFACE_SAVED_NEWS;
+    out->object = (MdSurfaceSpan){begin,end};
+    return true;
+}
+
+static bool article_followup_request(Cursor c, MdSurface *out)
+{
+    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
+        --c.end;
+    (void)take(&c,PLEASE);
+    bool use_english = take_word(&c,"select") || take_word(&c,"show");
+    (void)(use_english && take(&c,DEFINITE));
+    if (use_english ? !take_word(&c,"article") : !take_phrase(&c,"記事")) {
+        if (!use_english && take_phrase(&c,"ピックアップして") && c.at == c.end) {
+            out->kind = MD_SURFACE_NEWS_ARTICLE;
+            return true;
+        }
+        return false;
+    }
+    MdSurfaceSpan span;
+    char rank[192];
+    size_t ordinal = 0;
+    if (numeric_amount(&c,&span,false)) {
+        if (!md_surface_number_text(c.source+span.begin,span.end-span.begin,rank) ||
+            rank[0] < '1' || rank[0] > '8' || rank[1]) return false;
+        ordinal = (size_t)(rank[0]-'0');
+    }
+    if (!use_english && !(take_phrase(&c,"を詳しく教えて") || take_phrase(&c,"を選んで") ||
+                         take_phrase(&c,"を取り出して"))) return false;
+    if (c.at != c.end) return false;
+    out->kind = MD_SURFACE_NEWS_ARTICLE;
+    out->selection = ordinal;
+    return true;
+}
+
+static bool web_dialogue_request(Cursor c, MdSurface *out)
+{
+    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
+                           c.tokens[c.end-1u].kind == QUERY)) --c.end;
+    (void)take(&c,PLEASE);
+    return web_catalog_request(c,out) || web_candidate_request(c,out);
+}
+
 static bool specialized_target(Cursor c, MdSurface *out)
 {
     return chat_target(c,&out->object,&out->object_kind,false);
@@ -3941,14 +4101,39 @@ static bool csv_extended_request(Cursor c, MdSurface *out)
     return c.at == c.end;
 }
 
+static bool document_search_request(Cursor c, MdSurface *out)
+{
+    bool use_english = take_word(&c,"find") || take_specialized_phrase(&c,"search for");
+    if (use_english) {
+        if (!specialized_quote(&c,&out->fields[0]) ||
+            !take_word(&c,"in") || !conversion_document(c,out)) return false;
+    } else {
+        if (!specialized_document_before(&c,"から",out,false) ||
+            !specialized_quote(&c,&out->fields[0]) ||
+            !(take_phrase(&c,"を探してください") || take_phrase(&c,"を探して")) ||
+            c.at != c.end) return false;
+    }
+    if (out->fields[0].begin == out->fields[0].end) return false;
+    out->operation = "資料内検索";
+    out->amount = 1u;
+    return true;
+}
+
 static bool specialized_analysis_request(Cursor c, MdSurface *out)
 {
-    static const struct { const char *en, *ja, *operation; } modes[] = {
-        {"calculate statistics from","の統計を計算して","記述統計"},
-        {"calculate a finite distribution from","の有限分布を計算して","有限分布"},
-        {"solve the linear system in","の連立一次方程式を解いて","連立一次方程式"}
+    static const struct { const char *en, *ja, *operation; unsigned revision; } modes[] = {
+        {"calculate statistics from","の統計を計算して","記述統計",2},
+        {"calculate a finite distribution from","の有限分布を計算して","有限分布",2},
+        {"solve the linear system in","の連立一次方程式を解いて","連立一次方程式",2},
+        {"classify the complex matrix in","の複素行列を判定して","複素行列判定",3},
+        {"check density similarity in","の密度行列の変換保存を検証して","密度行列の変換保存",3},
+        {"calculate the quantum expectation from","の量子期待値を計算して","量子期待値",3},
+        {"calculate the projection probability from","の量子射影確率を計算して","量子射影確率",3},
+        {"calculate the spectral probability from","の固有空間確率を計算して","固有空間確率",3},
+        {"apply the scientific model in","の科学モデルを計算して","科学モデル計算",3}
     };
     for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
+        if (c.c70 < modes[i].revision) continue;
         Cursor rest = c;
         if (take_specialized_phrase(&rest,modes[i].en) && conversion_document(rest,out)) {
             out->operation = modes[i].operation;
@@ -3963,8 +4148,74 @@ static bool specialized_analysis_request(Cursor c, MdSurface *out)
     return false;
 }
 
+static bool function_expression_request(Cursor c, MdSurface *out)
+{
+    MdSurfaceSpan expression = {0}, signature = {0};
+    Cursor head = c;
+    bool use_english = take_word(&head,"create") || take_word(&head,"generate");
+    if (use_english) {
+        (void)take(&head,ARTICLE);
+        (void)take(&head,DEFINITE);
+        if (!take_specialized_phrase(&head,"python function")) return false;
+        size_t first = head.at;
+        while (head.at < head.end && !token_is(&head,head.at,"returning")) ++head.at;
+        if (head.at == first || head.at == head.end) return false;
+        signature = (MdSurfaceSpan){head.tokens[first].extent.begin,head.tokens[head.at-1u].extent.end};
+        ++head.at;
+        if (!specialized_quote(&head,&expression) || head.at != head.end) return false;
+    } else {
+        if (!take_word(&head,"python") || !take_phrase(&head,"で") ||
+            !specialized_quote(&head,&expression) || !take_phrase(&head,"を返す関数")) return false;
+        size_t first = head.at;
+        while (head.at < head.end) {
+            Cursor suffix = head;
+            if ((take_phrase(&suffix,"を作ってください") || take_phrase(&suffix,"を作って") ||
+                 take_phrase(&suffix,"を生成してください") || take_phrase(&suffix,"を生成して")) &&
+                suffix.at == suffix.end) break;
+            ++head.at;
+        }
+        if (head.at == first || head.at == head.end) return false;
+        signature = (MdSurfaceSpan){head.tokens[first].extent.begin,head.tokens[head.at-1u].extent.end};
+    }
+    if (expression.begin == expression.end) return false;
+    out->operation = "関数生成";
+    out->object_kind = MD_SURFACE_TARGET_TEXT;
+    out->object = expression;
+    out->fields[0] = signature;
+    out->amount = 1u;
+    return true;
+}
+
+static bool function_check_request(Cursor c, MdSurface *out)
+{
+    if (!(take_phrase(&c,"前に作ったコードで") || take_phrase(&c,"生成した関数で") ||
+          take_phrase(&c,"その関数で"))) return false;
+    if (c.at < c.end && c.tokens[c.at].kind == COMMA) ++c.at;
+    size_t first = c.at;
+    for (size_t i = first+1u; i < c.end; ++i) {
+        Cursor expected = c;
+        expected.at = i;
+        if (!take_phrase(&expected,"の結果が")) continue;
+        MdSurfaceSpan value;
+        if (!numeric_amount(&expected,&value,false) ||
+            !(take_phrase(&expected,"になるか確認してください") ||
+              take_phrase(&expected,"になるか確認して") ||
+              take_phrase(&expected,"になるか検算して")) ||
+            expected.at != expected.end) return false;
+        out->kind = MD_SURFACE_SPECIALIZED;
+        out->operation = "関数検算";
+        out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        out->fields[0] = (MdSurfaceSpan){c.tokens[first].extent.begin,c.tokens[i-1u].extent.end};
+        out->fields[1] = value;
+        out->amount = 2u;
+        return true;
+    }
+    return false;
+}
+
 static bool specialized_code_request(Cursor c, MdSurface *out)
 {
+    if (c.c70 >= 3 && (function_expression_request(c,out) || function_check_request(c,out))) return true;
     static const struct { const char *en, *ja, *operation; bool input; } modes[] = {
         {"inspect","を読んで","関数読取",false},
         {"evaluate","を評価して","関数評価",true},
@@ -4010,6 +4261,12 @@ static bool specialized_request(Cursor c, MdSurface *out)
     while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
                            c.tokens[c.end-1u].kind == QUERY)) --c.end;
     (void)take(&c,PLEASE);
+    MdSurface search = *out;
+    if (c.c70 >= 3 && document_search_request(c,&search)) {
+        search.kind = MD_SURFACE_SPECIALIZED;
+        *out = search;
+        return true;
+    }
     static bool (*const requests[])(Cursor,MdSurface *) = {
         json_pointer_request, csv_extended_request, specialized_analysis_request,
         specialized_code_request
@@ -4027,6 +4284,8 @@ static bool specialized_request(Cursor c, MdSurface *out)
 
 static bool clause(Cursor c, MdSurface *out)
 {
+    if (c.c70 >= 3 && (web_dialogue_request(c,out) || saved_news_request(c,out) ||
+                       article_followup_request(c,out))) return true;
     if (c.c70 >= 2 && specialized_request(c,out)) return true;
     if (c.c70 && (explicit_web_source(c,out) || conversion_request(c,out) ||
                   exact_calculation(c,out) || save_result_request(c,out) || csv_request(c,out))) return true;
@@ -4907,6 +5166,11 @@ bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out
 bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
     return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,2,out);
+}
+
+bool md_surface_parse_c70_r3(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,3,out);
 }
 
 typedef struct {

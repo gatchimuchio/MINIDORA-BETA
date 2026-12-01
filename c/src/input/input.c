@@ -1,4 +1,5 @@
 #include "input.h"
+#include "web_catalog.h"
 #include "surface.h"
 #include "../core/document.h"
 
@@ -44,6 +45,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R34] = MD_INPUT_VERSION_C50_R34,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
+    [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -651,6 +653,25 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     } else if (clause->kind == MD_SURFACE_SAVE_RESULT) {
         md_write(w,"\"目的\":\"外部作用\",\"対象\":\"出力受渡し\",\"操作\":{\"演算\":\"作用送出\",\"保存成果\":");
         write_chat_target(w,source,clause->object_kind,clause->object);
+    } else if (clause->kind == MD_SURFACE_NEWS_ARTICLE) {
+        char number[2] = {(char)('0'+clause->selection),'\0'};
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"ニュース記事照会\",\"番号\":");
+        md_write(w,number);
+    } else if (clause->kind == MD_SURFACE_SAVED_NEWS) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"ニュース本文選択\",\"対象日\":");
+        if (clause->operation) md_quote_n(w,clause->operation,strlen(clause->operation));
+        else write_span(w,source,clause->object);
+    } else if (clause->kind == MD_SURFACE_WEB_CATALOG) {
+        char url[MD_WEB_URL_LIMIT+1u];
+        if (!md_web_catalog_request((MdWebCatalog)clause->selection,source+clause->object.begin,
+                                    clause->object.end-clause->object.begin,url)) { w->ok = false; return; }
+        md_write(w,"\"目的\":\"原典候補の探索\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"書誌候補探索\",\"URL\":");
+        md_quote_n(w,url,strlen(url));
+    } else if (clause->kind == MD_SURFACE_WEB_CANDIDATE) {
+        char number[2] = {(char)('0'+clause->selection),'\0'};
+        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"候補選択\":{\"直近\":true,\"番号\":");
+        md_write(w,number);
+        md_write(w,"}");
     } else if (clause->kind == MD_SURFACE_WEB_SOURCE) {
         md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"URL\":");
         write_span(w,source,clause->object);
@@ -916,8 +937,9 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
 }
 
 MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
-                                   const char *source, size_t n, MdInput *input) {
-    if (!md_document_encode(scope,turn,label,citation,source,n,input->request)) return MD_REJECTED;
+                                   const char *source, size_t n, const MdDocumentProjection *projection,
+                                   MdInput *input) {
+    if (!md_document_encode(scope,turn,label,citation,source,n,projection,input->request)) return MD_REJECTED;
     char oid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn)) return MD_ERROR;
     input->source = source;
@@ -934,6 +956,10 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
     if (citation) {
         md_write(&w,",\"出所\":");
         md_quote_n(&w,citation,strlen(citation));
+    }
+    if (projection) {
+        md_write(&w,",\"資料構造\":");
+        md_document_projection_write(&w,projection);
     }
     md_write(&w,"}}");
     return w.ok ? MD_OK : MD_REJECTED;
@@ -956,7 +982,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R2 ? md_surface_parse_c70_r2(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R3 ? md_surface_parse_c70_r3(source,n,&document) :
+                 grammar == MD_INPUT_C70_R2 ? md_surface_parse_c70_r2(source,n,&document) :
                  grammar == MD_INPUT_C70_R1 ? md_surface_parse_c70(source,n,&document) :
                  grammar >= MD_INPUT_C50_R34 ? md_surface_parse_dialogue_r34(source,n,&document) :
                  grammar >= MD_INPUT_C50_R33 ? md_surface_parse_dialogue_r33(source,n,&document) :
@@ -991,6 +1018,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R2,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R3,input);
 }
 

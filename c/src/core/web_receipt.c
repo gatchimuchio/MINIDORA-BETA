@@ -1,4 +1,5 @@
 #include "web_receipt.h"
+#include "../input/web_catalog.h"
 #include "web_query.h"
 
 #include <limits.h>
@@ -59,10 +60,11 @@ static bool result_fields(const MdWebResult *r) {
     return md_web_body_sha256(r->body,r->body_size,digest) && !strcmp(digest,r->content_sha256);
 }
 
-void md_web_observe(MdWebObservation *o, const char *host) {
+void md_web_observe(MdWebObservation *o, const char *host, MdWebMode mode) {
     o->interpreted = o->response.status;
     if (o->response.status == MD_WEB_OK)
-        o->interpreted = md_web_content(&o->response,host,&o->content);
+        o->interpreted = mode == MD_WEB_CATALOG ? md_web_catalog_content(&o->response,&o->content) :
+                         md_web_content(&o->response,host,&o->content);
 }
 
 bool md_web_has_material(const MdWebObservation *o, MdWebMode mode) {
@@ -71,7 +73,7 @@ bool md_web_has_material(const MdWebObservation *o, MdWebMode mode) {
 
 static const char *observed_status(const MdWebObservation *o, MdWebMode mode) {
     if (o->interpreted != MD_WEB_OK) return md_web_status_label(o->interpreted);
-    if (mode == MD_WEB_DISCOVERY) return o->content.candidate_count ? "候補のみ" : "候補不在";
+    if (mode != MD_WEB_SOURCE) return o->content.candidate_count ? "候補のみ" : "候補不在";
     return o->content.text_size ? "本文取得済" : "本文不在";
 }
 
@@ -150,7 +152,8 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
     if (n <= 0 || (size_t)n >= sizeof(position)) return false;
     md_write(&w,position);
     if (policy->rich) {
-        md_write(&w,policy->mode == MD_WEB_DISCOVERY ? ",\"観測版\":2,\"探索\":true" : ",\"観測版\":2");
+        md_write(&w,policy->mode == MD_WEB_SOURCE ? ",\"観測版\":2" : ",\"観測版\":2,\"探索\":true");
+        if (policy->mode == MD_WEB_CATALOG) md_write(&w,",\"書誌候補\":true");
         observed_metadata(&w,&o->content);
     } else md_write(&w,",\"情報時点\":null");
     if (r->stage[0]) {
@@ -175,7 +178,7 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
         item(&w,"内容SHA256",r->content_sha256);
         md_write(&w,policy->rich ? ",\"受領原文\":" : ",\"本文\":");
         md_quote_n(&w,r->body,r->body_size);
-        if (policy->rich && policy->mode == MD_WEB_DISCOVERY &&
+        if (policy->rich && policy->mode != MD_WEB_SOURCE &&
             o->interpreted == MD_WEB_OK) candidate_records(&w,&o->content);
         if (policy->rich && md_web_has_material(o,policy->mode)) {
             md_write(&w,",\"抽出本文\":");
@@ -231,7 +234,7 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
     if (r->status == MD_WEB_OK &&
         (!field_copy(&j,body,policy->rich ? "受領原文" : "本文",r->body,sizeof(r->body),&r->body_size) ||
          !field_copy(&j,body,"内容SHA256",r->content_sha256,sizeof(r->content_sha256),NULL))) return false;
-    md_web_observe(o,host);
+    md_web_observe(o,host,policy->mode);
     char canonical[MD_WIRE_CAP];
     return md_web_receipt_encode(scope,turn,id,url,host,o,policy,canonical) && !strcmp(wire,canonical);
 }

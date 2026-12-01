@@ -5,12 +5,25 @@
 #include "web_receipt.h"
 
 typedef struct {
+    const char *part, *sha256;
+    size_t first_row, first_column, last_row, last_column, page_number;
+} MdDocumentProjection;
+
+typedef struct {
     const MdJsonNode *label, *source, *text;
+    int projection;
 } MdDocumentView;
+
+bool md_document_projection_read(const MdJson *record, int node, MdDocumentProjection *projection);
+void md_document_projection_write(MdWriter *writer, const MdDocumentProjection *projection);
+MdStatus md_session_submit_projected(MdSession *session, const char *label, const char *source,
+                                     const char *text, size_t bytes, const MdDocumentProjection *projection,
+                                     MdResult *result);
 
 bool md_document_read(const MdJson *record, MdDocumentView *document);
 bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
-                        const char *text, size_t n, char wire[MD_WIRE_CAP]);
+                        const char *text, size_t n, const MdDocumentProjection *projection,
+                        char wire[MD_WIRE_CAP]);
 
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
                              const char *host, const MdWebObservation *observation, bool rich,

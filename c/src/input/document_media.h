@@ -1,0 +1,33 @@
+#ifndef MD_DOCUMENT_MEDIA_H
+#define MD_DOCUMENT_MEDIA_H
+
+#include "../md.h"
+
+#define MD_MEDIA_INPUT_LIMIT 192000u
+
+typedef enum {
+    MD_MEDIA_OK, MD_MEDIA_INVALID, MD_MEDIA_UNSUPPORTED, MD_MEDIA_LIMIT,
+    MD_MEDIA_PART_REQUIRED, MD_MEDIA_PART_NOT_FOUND, MD_MEDIA_NO_TEXT,
+    MD_MEDIA_UNAVAILABLE, MD_MEDIA_ENCRYPTED
+} MdMediaStatus;
+
+typedef enum { MD_MEDIA_TEXT, MD_MEDIA_XLSX, MD_MEDIA_PDF } MdMediaKind;
+
+typedef struct {
+    MdMediaKind kind;
+    char part[MD_DOCUMENT_LABEL_LIMIT+1];
+    char text[MD_DOCUMENT_LIMIT+1];
+    size_t bytes;
+    size_t first_row, first_column, last_row, last_column;
+    size_t page_number;
+    char raw_sha256[65];
+} MdMediaDocument;
+
+/* Decode a caller-authorized, bounded local snapshot in memory. XLSX text
+   is RFC 4180 CSV for one worksheet. The original 1-based cell is the
+   projection's origin plus its zero-based CSV row and column. */
+MdMediaStatus md_document_media_extract(const char *label, const void *data, size_t bytes,
+                                        const char *part, MdMediaDocument *out);
+bool md_document_media_sha256(const void *data,size_t bytes,char out[65]);
+
+#endif

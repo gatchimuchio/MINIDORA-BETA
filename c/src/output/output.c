@@ -226,6 +226,14 @@ static bool write_quote(MdWriter *w, const MdJson *j, int block, bool english) {
         if (!write_source(w,j,citation,english)) return false;
     }
     if (!write_equivalent_ranges(w,j,block,english)) return false;
+    int projection = md_json_get(j,block,"資料構造");
+    const char *page = number_text(j,md_json_get(j,projection,"ページ"));
+    const char *sheet = string_field(j,projection,"シート");
+    if (page || sheet) {
+        md_write(w,page ? (english ? " / Page " : " / ページ ") :
+                         (english ? " / Worksheet " : " / シート "));
+        write_display(w,page ? page : sheet,DISPLAY_INLINE,false);
+    }
     md_write(w,"\n> ");
     write_display(w,text,DISPLAY_QUOTATION,false);
     return w->ok;
@@ -858,6 +866,18 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english ? "The CSV exceeds the table output limit." :
                                  "CSVは表として出力できる上限を超えています。");
     static const struct { const char *reason, *en, *ja; } specialized_errors[] = {
+        {"NEWS_RESULT_UNAVAILABLE","There is no available article list in this conversation.",
+         "この会話で参照できる記事一覧がありません。"},
+        {"NEWS_ARTICLE_NUMBER_REQUIRED","Choose an article number from the results.",
+         "記事一覧から読む記事の番号を指定してください。"},
+        {"NEWS_ARTICLE_NOT_FOUND","The selected article number is absent.",
+         "指定された番号の記事がありません。"},
+        {"NEWS_NO_VERIFIED_ARTICLE","No acquired article in this conversation has a verified publication timestamp for that day in Japan.",
+         "この会話で取得済みの本文に、日本時間の指定日に掲載されたと確認できる記事はありません。"},
+        {"NEWS_CLOCK_UNAVAILABLE","The date of this request could not be established.",
+         "依頼時点の日付を確定できませんでした。"},
+        {"NEWS_DATE_INVALID","Use a valid publication date.",
+         "掲載日を有効な日付で指定してください。"},
         {"SPECIALIZED_RESOURCE_LIMIT","The result and its evidence exceed the output limit.",
          "結果と根拠を合わせると、出力できる上限を超えます。"},
         {"JSON_SOURCE_INVALID","The selected material could not be read as a JSON document.",

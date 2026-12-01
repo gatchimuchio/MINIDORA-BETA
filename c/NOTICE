@@ -7,3 +7,12 @@ MINIDORA software and documentation follow ../LICENSE. Third-party data is gover
 - Japanese WordNet 1.1, National Institute of Information and Communications Technology (NICT). See data/language/WORDNET-JA-LICENSE.txt and data/language/senses-alignment-manifest.json for the reviewed bilingual alignment data. The transport-role projections are documented in data/language/senses-fine-roles-manifest.json and data/language/senses-entry-roles-manifest.json. The bilingual equivalence projection is documented in data/language/senses-equivalence-manifest.json.
 - Unicode 15.0.0 character properties. See data/language/UNICODE-LICENSE.txt for the character range table.
 - The bundled knowledge pack records its sources per entry. See data/knowledge/README.md and data/knowledge/manifest.json.
+
+Code identifier tables use the Unicode Character Database 15.0.0
+(https://www.unicode.org/Public/zipped/15.0.0/UCD.zip).
+See data/language/UNICODE-15-LICENSE.txt for the Unicode license.
+
+Optional Windows PDF processing uses the separately installed PDFium
+library. The library is not included here. See
+https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE
+and the package notices for the pinned DLL.

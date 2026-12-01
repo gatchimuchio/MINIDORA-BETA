@@ -35,11 +35,12 @@ typedef enum { MD_EFFECT_NONE, MD_EFFECT_SEND, MD_EFFECT_LOOKUP, MD_EFFECT_CANCE
 typedef struct {
     const char *id;
     const char *boundary;
+    bool replay_preflight;
 } MdEffectAccess;
 
 typedef struct MdKnowledge MdKnowledge;
 
-typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY } MdWebMode;
+typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY, MD_WEB_CATALOG } MdWebMode;
 
 typedef struct {
     const char *id, *host, *cached_document, *url;
@@ -56,6 +57,7 @@ typedef struct {
     const MdEffectAccess *effect_access;
     MdKnowledge *knowledge;
     const MdWebAccess *web_access;
+    const char *reference_time;
 } MdInput;
 
 typedef enum { MD_KEEP_STATE, MD_SAVE_JUDGMENT, MD_SAVE_CONDITION, MD_SAVE_EVIDENCE,

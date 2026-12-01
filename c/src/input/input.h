@@ -2,6 +2,7 @@
 #define MINIDORA_INPUT_H
 
 #include "../internal.h"
+#include "../core/document.h"
 
 #define MD_INPUT_VERSION "0.1.0-dev.C40.r1"
 #define MD_INPUT_VERSION_R2 "0.1.0-dev.C40.r2"
@@ -41,13 +42,14 @@
 #define MD_INPUT_VERSION_C50_R34 "0.1.0-dev.C50.r34"
 #define MD_INPUT_VERSION_C70_R1 "0.1.0-dev.C70.r1"
 #define MD_INPUT_VERSION_C70_R2 "0.1.0-dev.C70.r2"
+#define MD_INPUT_VERSION_C70_R3 "0.1.0-dev.C70.r3"
 
 typedef enum {
     MD_INPUT_LEGACY, MD_INPUT_C40_R1, MD_INPUT_C40_R2,
     MD_INPUT_C50_R1, MD_INPUT_C50_R2, MD_INPUT_C50_R3, MD_INPUT_C50_R4, MD_INPUT_C50_R5,
     MD_INPUT_C50_R6, MD_INPUT_C50_R7, MD_INPUT_C50_R8, MD_INPUT_C50_R9, MD_INPUT_C50_R10, MD_INPUT_C50_R11, MD_INPUT_C50_R12, MD_INPUT_C50_R13, MD_INPUT_C50_R14,
     MD_INPUT_C50_R15, MD_INPUT_C50_R16, MD_INPUT_C50_R17, MD_INPUT_C50_R18, MD_INPUT_C50_R19,
-    MD_INPUT_C50_R20, MD_INPUT_C50_R21, MD_INPUT_C50_R22, MD_INPUT_C50_R23, MD_INPUT_C50_R24, MD_INPUT_C50_R25, MD_INPUT_C50_R26, MD_INPUT_C50_R27, MD_INPUT_C50_R28, MD_INPUT_C50_R29, MD_INPUT_C50_R30, MD_INPUT_C50_R31, MD_INPUT_C50_R32, MD_INPUT_C50_R33, MD_INPUT_C50_R34, MD_INPUT_C70_R1, MD_INPUT_C70_R2
+    MD_INPUT_C50_R20, MD_INPUT_C50_R21, MD_INPUT_C50_R22, MD_INPUT_C50_R23, MD_INPUT_C50_R24, MD_INPUT_C50_R25, MD_INPUT_C50_R26, MD_INPUT_C50_R27, MD_INPUT_C50_R28, MD_INPUT_C50_R29, MD_INPUT_C50_R30, MD_INPUT_C50_R31, MD_INPUT_C50_R32, MD_INPUT_C50_R33, MD_INPUT_C50_R34, MD_INPUT_C70_R1, MD_INPUT_C70_R2, MD_INPUT_C70_R3
 } MdInputGrammar;
 
 MdInputGrammar md_input_grammar_from_version(const char *version);
@@ -55,6 +57,7 @@ MdInputGrammar md_input_grammar_from_version(const char *version);
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
                                   bool structured, MdInputGrammar grammar, MdInput *input);
 MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
-                                   const char *source, size_t n, MdInput *input);
+                                   const char *source, size_t n, const MdDocumentProjection *projection,
+                                   MdInput *input);
 
 #endif

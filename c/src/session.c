@@ -163,11 +163,25 @@ static bool inspect_access(MdSession *s, const char *intent_wire, MdEffectAccess
     if (s->replaying_effects) {
         int b = md_json_get(j,0,"本体");
         const char *id = text_field(j,b,"作用ID"), *boundary = text_field(j,b,"権限境界");
-        if (!id && !boundary) return true;
+        int preflight_node = md_json_get(j,b,"保存許可境界");
+        const char *checked = text_field(j,b,"保存許可境界");
+        if (preflight_node >= 0 && (!checked || id || boundary)) return false;
+        if (!id && !boundary) {
+            const char *reason = text_field(j,b,"理由");
+            bool stopped_export = reason && (!strcmp(reason,"EFFECT_RESULT_LIMIT") ||
+                                             !strcmp(reason,"EFFECT_RESULT_UNAVAILABLE"));
+            if (checked && (!stopped_export || strlen(checked) >= MD_EFFECT_BOUNDARY_CAP ||
+                strspn(checked,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") != strlen(checked)))
+                return false;
+            /* Older journals recorded the stopped export but omitted the
+               preflight observation. Recompute only a stopping decision. */
+            if (stopped_export) *access = (MdEffectAccess){.boundary=checked,.replay_preflight=true};
+            return true;
+        }
         if (!effect_id_valid(id) || !boundary || strlen(boundary) >= MD_EFFECT_BOUNDARY_CAP ||
             strspn(boundary,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") != strlen(boundary))
             return false;
-        *access = (MdEffectAccess){id,boundary};
+        *access = (MdEffectAccess){.id=id,.boundary=boundary};
         return true;
     }
     int op = md_json_get(j,md_json_get(j,0,"本体"),"操作");
@@ -176,11 +190,11 @@ static bool inspect_access(MdSession *s, const char *intent_wire, MdEffectAccess
     const char *boundary = md_effect_boundary(s->effect_port);
     if (!strcmp(method,"作用送出")) {
         if (!md_effect_id(fresh)) return false;
-        *access = (MdEffectAccess){fresh,boundary};
+        *access = (MdEffectAccess){.id=fresh,.boundary=boundary};
     } else if (!strcmp(method,"作用照合")) {
         MdEffectRecord *existing = effect_record(s,text_field(j,op,"作用ID"));
         if (existing && !strcmp(existing->boundary,boundary))
-            *access = (MdEffectAccess){existing->id,existing->boundary};
+            *access = (MdEffectAccess){.id=existing->id,.boundary=existing->boundary};
     }
     return true;
 }
@@ -271,12 +285,15 @@ static MdStatus observe_effect(MdSession *s, MdEffectRecord *record,
 }
 
 static const char *selected_web_url(const MdSession *s, const MdWebQuery *query) {
-    if (!query->index_id) return query->url;
-    for (size_t i = 0; i < s->accepted_turns; ++i) {
-        const MdWebAttempt *a = &s->web[i];
-        if (a->url && a->mode == MD_WEB_DISCOVERY && a->completed &&
-            !strcmp(a->id,query->index_id) && query->candidate <= a->candidate_count)
-            return a->candidates[query->candidate-1].url;
+    if (!query->index_id && !query->latest_catalog) return query->url;
+    for (size_t i = s->accepted_turns; i != 0; --i) {
+        const MdWebAttempt *a = &s->web[i-1];
+        if (query->latest_catalog && s->records[i-1].topic_break) break;
+        if (!a->url || a->mode == MD_WEB_SOURCE) continue;
+        if (query->index_id && strcmp(a->id,query->index_id)) continue;
+        /* A newer search with no usable candidates cannot resolve into an older one. */
+        return a->completed && query->candidate <= a->candidate_count ?
+               a->candidates[query->candidate-1].url : NULL;
     }
     return NULL;
 }
@@ -375,7 +392,7 @@ static bool prepare_web_record(const MdSession *s, size_t turn, const MdWebAttem
         *material = md_copy(wire);
         return *material != NULL;
     }
-    if (!attempt->rich || attempt->mode != MD_WEB_DISCOVERY ||
+    if (!attempt->rich || attempt->mode == MD_WEB_SOURCE ||
         observation->interpreted != MD_WEB_OK || !observation->content.candidate_count) return true;
     *candidate_count = observation->content.candidate_count;
     *candidates = malloc(*candidate_count * sizeof(**candidates));
@@ -426,7 +443,7 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     MdWebReceiptPolicy policy = web_policy(s,turn,attempt);
     MdWebObservation observation = {0};
     observation.response.status = md_web_fetch(attempt->url,attempt->host,&observation.response);
-    md_web_observe(&observation,attempt->host);
+    md_web_observe(&observation,attempt->host,attempt->mode);
     char *material;
     MdWebCandidate *candidates;
     size_t count;
@@ -443,7 +460,7 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
         observation.response.body_size = 0;
         observation.response.content_sha256[0] = '\0';
         memset(&observation.content,0,sizeof(observation.content));
-        md_web_observe(&observation,attempt->host);
+        md_web_observe(&observation,attempt->host,attempt->mode);
         if (!md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
                                    &observation,&policy,receipt)) return MD_ERROR;
     }
@@ -707,6 +724,10 @@ static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *r
     original.rechecking = true;
     original.effect_access = NULL;
     original.web_access = NULL;
+    original.reference_time = NULL;
+    MdJson clock_reference;
+    if (prior_wire && strstr(prior_wire,"日時基準") && md_json_parse(&clock_reference,prior_wire,strlen(prior_wire)))
+        original.reference_time = text_field(&clock_reference,md_json_get(&clock_reference,0,"本体"),"日時基準");
     original.knowledge = s->knowledge;
     return md_core_reevaluate(&s->scope,i+1,&original,records,count,prior_wire,changed,decision,outcome);
 }
@@ -1228,9 +1249,30 @@ static MdDeltaStatus state_delta(const MdSession *s, size_t turn, const MdChange
     return DELTA_READY;
 }
 
+static bool relative_news(const MdJson *request, int op)
+{
+    const char *name = text_field(request,op,"演算");
+    if (!name) return false;
+    if (!strcmp(name,"ニュース本文選択")) {
+        const char *period = text_field(request,op,"対象日");
+        return period && (!strcmp(period,"当日") || !strcmp(period,"前日"));
+    }
+    if (strcmp(name,"複合")) return false;
+    int items = md_json_get(request,op,"部分");
+    if (items < 0 || request->nodes[items].kind != MD_JSON_ARRAY) return false;
+    for (int i = request->nodes[items].child; i >= 0; i = request->nodes[i].next) {
+        int child = md_json_get(request,i,"操作");
+        const char *child_name = text_field(request,child,"演算");
+        if (child_name && !strcmp(child_name,"ニュース本文選択") && relative_news(request,child))
+            return true;
+    }
+    return false;
+}
+
 static MdStatus session_step(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
-                             const char *document, const char *source, bool compact_replay,
+                             const char *document, const char *source, const MdDocumentProjection *projection,
+                             bool compact_replay,
                              MdResult *out) {
     if (!out) return MD_ERROR;
     *out = (MdResult){0};
@@ -1241,9 +1283,30 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 
     size_t turn = s->accepted_turns + 1;
     MdInput input;
-    MdStatus st = document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,&input) :
+    MdStatus st = document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,&input) :
                              md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,&input);
     input.knowledge = s->knowledge;
+    input.reference_time = NULL;
+    char reference_time[21];
+    if (st == MD_OK && grammar >= MD_INPUT_C70_R3 && strstr(input.request,"ニュース本文選択")) {
+        MdJson request_record;
+        if (!md_json_parse(&request_record,input.request,strlen(input.request))) return MD_ERROR;
+        int op = md_json_get(&request_record,md_json_get(&request_record,0,"本体"),"操作");
+        if (relative_news(&request_record,op)) {
+            if (replay_decision) {
+                MdJson replay_record;
+                if (!md_json_parse(&replay_record,replay_decision,strlen(replay_decision))) return MD_REJECTED;
+                const char *stored = text_field(&replay_record,md_json_get(&replay_record,0,"本体"),"日時基準");
+                if (stored) {
+                    if (!md_web_stamp_valid(stored)) return MD_REJECTED;
+                    memcpy(reference_time,stored,sizeof reference_time);
+                    input.reference_time = reference_time;
+                }
+            } else if (md_web_clock(reference_time)) {
+                input.reference_time = reference_time;
+            }
+        }
+    }
     char result[MD_WIRE_CAP], delta[MD_WIRE_CAP];
     MdChange change = {0};
     MdEffectAccess access = {0};
@@ -1252,7 +1315,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1) && (replay_decision || s->effect_port)) {
         if (!inspect_access(s,replay_decision ? replay_decision : input.request,&access,&access_json,fresh))
             return replay_decision ? MD_REJECTED : MD_ERROR;
-        if (access.id) input.effect_access = &access;
+        if (access.id || access.replay_preflight) input.effect_access = &access;
     }
     MdWebAccess web_access = {0};
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
@@ -1454,7 +1517,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 }
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out) {
-    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R2,NULL,NULL,false,out);
+    return session_step(s,text,n,structured,NULL,MD_INPUT_C70_R3,NULL,NULL,NULL,false,out);
 }
 
 MdStatus md_session_submit_document(MdSession *s, const char *label, const char *source,
@@ -1463,7 +1526,15 @@ MdStatus md_session_submit_document(MdSession *s, const char *label, const char 
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
     if (!label) return MD_REJECTED;
-    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,false,out);
+    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,NULL,false,out);
+}
+
+MdStatus md_session_submit_projected(MdSession *s, const char *label, const char *source,
+                                     const char *text, size_t n, const MdDocumentProjection *projection,
+                                     MdResult *out)
+{
+    if (!label || !projection) return MD_REJECTED;
+    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,projection,false,out);
 }
 
 static bool replay_group(void *context, const char *origin, const char *request,
@@ -1483,12 +1554,15 @@ static bool replay_group(void *context, const char *origin, const char *request,
     int origin_body = md_json_get(&j,0,"本体");
     MdInputGrammar grammar = MD_INPUT_LEGACY;
     const char *document = NULL, *source = NULL;
+    MdDocumentProjection projection;
+    int projected = md_json_get(&j,origin_body,"資料構造");
     const char *mode = text_field(&j,origin_body,"入力種別");
     if (mode && !strcmp(mode,"資料本文")) {
         document = text_field(&j,origin_body,"資料名称");
         source = text_field(&j,origin_body,"出所");
-        if (!document) return false;
-    }
+        if (!document || (projected >= 0 && !md_document_projection_read(&j,projected,&projection)))
+            return false;
+    } else if (projected >= 0) return false;
     if (md_json_get(&j,origin_body,"入力版") >= 0) {
         const char *version = text_field(&j,origin_body,"入力版");
         if (!version || document || structured) return false;
@@ -1510,7 +1584,7 @@ static bool replay_group(void *context, const char *origin, const char *request,
     MdResult out;
     s->replaying_effects = true;
     MdStatus st = session_step(s,text->text,text->text_len,structured,decision,grammar,document,source,
-                               compact_replay,&out);
+                               projected >= 0 ? &projection : NULL,compact_replay,&out);
     s->replaying_effects = false;
     s->dependency_replay = false;
     s->legacy_rechecks = false;
@@ -1607,4 +1681,4 @@ void md_session_close(MdSession *s) {
     }
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.2 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.3 (JSONL 1)"; }

@@ -7,13 +7,15 @@ typedef struct {
     MdWebMode mode;
     const char *url, *index_id;
     unsigned candidate, maximum_age;
-    bool reuse, has_age;
+    bool reuse, has_age, latest_catalog;
 } MdWebQuery;
 
 /* Selection is either an HTTPS URL or a numbered member of an observation. */
 bool md_web_query_read(const MdJson *json, int operation, MdWebQuery *query);
 bool md_web_operation(const char *name);
 bool md_web_clock(char stamp[21]);
+bool md_web_publication_time(const char *stamp, int64_t *seconds);
+bool md_web_japan_day(const char *iso_date, int64_t *day);
 bool md_web_stamp_valid(const char *stamp);
 bool md_web_fresh(const char *recorded, const char *evaluated, unsigned maximum);
 

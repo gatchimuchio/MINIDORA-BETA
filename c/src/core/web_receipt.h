@@ -20,7 +20,7 @@ typedef struct {
 
 
 const char *md_web_status_label(MdWebStatus status);
-void md_web_observe(MdWebObservation *observation, const char *host);
+void md_web_observe(MdWebObservation *observation, const char *host, MdWebMode mode);
 bool md_web_has_material(const MdWebObservation *observation, MdWebMode mode);
 void md_web_write_spans(MdWriter *writer, const MdWebContent *content);
 bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,

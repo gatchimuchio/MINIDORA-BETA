@@ -4,6 +4,9 @@
 
 #include "md.h"
 #include "common/json.h"
+#include "core/document.h"
+#include "input/document_media.h"
+#include "input/document_pdf_win.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -254,7 +257,7 @@ static HANDLE open_document(const char *path)
 }
 #endif
 
-static MdStatus read_document(const char *path, char text[MD_DOCUMENT_LIMIT + 1],
+static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT + 1],
                               size_t *size)
 {
 #ifdef _WIN32
@@ -269,9 +272,9 @@ static MdStatus read_document(const char *path, char text[MD_DOCUMENT_LIMIT + 1]
         !(info.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
                                  FILE_ATTRIBUTE_DEVICE)) &&
         GetFileSizeEx(file, &length)) {
-        if (length.QuadPart <= 0 || length.QuadPart > MD_DOCUMENT_LIMIT) {
+        if (length.QuadPart <= 0 || length.QuadPart > MD_MEDIA_INPUT_LIMIT) {
             status = MD_REJECTED;
-        } else if (ReadFile(file, text, MD_DOCUMENT_LIMIT + 1, &count, NULL) &&
+        } else if (ReadFile(file, text, MD_MEDIA_INPUT_LIMIT + 1, &count, NULL) &&
                    (LONGLONG)count == length.QuadPart) {
             *size = (size_t)count;
             status = MD_OK;
@@ -286,11 +289,11 @@ static MdStatus read_document(const char *path, char text[MD_DOCUMENT_LIMIT + 1]
     MdStatus status = MD_ERROR;
     size_t total = 0;
     if (fstat(file, &info) == 0 && S_ISREG(info.st_mode)) {
-        if (info.st_size <= 0 || info.st_size > MD_DOCUMENT_LIMIT) {
+        if (info.st_size <= 0 || info.st_size > MD_MEDIA_INPUT_LIMIT) {
             status = MD_REJECTED;
         } else {
-            while (total <= MD_DOCUMENT_LIMIT) {
-                ssize_t count = read(file, text + total, MD_DOCUMENT_LIMIT + 1 - total);
+            while (total <= MD_MEDIA_INPUT_LIMIT) {
+                ssize_t count = read(file, text + total, MD_MEDIA_INPUT_LIMIT + 1 - total);
                 if (count < 0 && errno == EINTR) continue;
                 if (count < 0) break;
                 if (count == 0) {
@@ -305,7 +308,6 @@ static MdStatus read_document(const char *path, char text[MD_DOCUMENT_LIMIT + 1]
     if (status != MD_OK) return status;
     *size = total;
 #endif
-    if (!document_text_valid(text, *size, true)) return MD_REJECTED;
     text[*size] = '\0';
     return MD_OK;
 }
@@ -314,11 +316,11 @@ static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
            put_line(stream, "                [--state FILE] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]") &&
-           put_line(stream, "                [--document FILE [--source URI]]") &&
+           put_line(stream, "                [--document FILE [--document-sheet NAME | --document-page N] [--source URI]] ...") &&
            put_line(stream, "       minidora --version") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
-           put_line(stream, "--document registers a local UTF-8 document before reading requests.") &&
+           put_line(stream, "--document registers local UTF-8 text or a supported worksheet before reading requests.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
            put_line(stream, "--trace writes decision records to stderr.");
 }
@@ -349,8 +351,16 @@ static bool report_result(const MdResult *result, MdStatus status, bool trace,
     return response != NULL && put_line(stdout, response);
 }
 
+typedef struct {
+    const char *path, *source, *part, *label;
+    bool page;
+    MdMediaDocument media;
+} Attachment;
+
 static int run_cli(int argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[1],"--pdf-worker"))
+        return md_document_pdf_worker(argv[2]);
     const char *actor = "local";
     const char *conversation = "default";
     const char *locale = "ja";
@@ -359,8 +369,9 @@ static int run_cli(int argc, char **argv)
     const char *web_host = NULL;
     const char *output_format = NULL;
     const char *knowledge_dir = NULL;
-    const char *document_path = NULL;
-    const char *document_source = NULL;
+    const char *leading_source = NULL;
+    Attachment attachments[8] = {0};
+    size_t document_count = 0;
     bool structured = false;
     bool trace = false;
 
@@ -395,18 +406,27 @@ static int run_cli(int argc, char **argv)
             web_host = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--effect-outbox") == 0) {
             effect_outbox = argv[++i];
-        } else if (i + 1 < argc && document_path == NULL && !strcmp(arg, "--document")) {
-            document_path = argv[++i];
-        } else if (i + 1 < argc && document_source == NULL && !strcmp(arg, "--source")) {
-            document_source = argv[++i];
+        } else if (i + 1 < argc && document_count < sizeof attachments/sizeof *attachments &&
+                   !strcmp(arg, "--document")) {
+            attachments[document_count].path = argv[++i];
+            if (document_count == 0) attachments[0].source = leading_source;
+            ++document_count;
+        } else if (i + 1 < argc && !strcmp(arg,"--source") &&
+                   !(document_count ? attachments[document_count-1u].source : leading_source)) {
+            const char *attribution = argv[++i];
+            if (document_count) attachments[document_count-1u].source = attribution;
+            else leading_source = attribution;
+        } else if (i + 1 < argc && document_count && !attachments[document_count-1u].part &&
+                   (!strcmp(arg,"--document-sheet") || !strcmp(arg,"--document-page"))) {
+            attachments[document_count-1u].part = argv[++i];
+            attachments[document_count-1u].page = !strcmp(arg,"--document-page");
         } else {
             (void)usage(stderr);
             return MD_ERROR;
         }
     }
     if ((strcmp(locale,"ja") && strcmp(locale,"en")) ||
-        (output_format && strcmp(output_format,"text") && strcmp(output_format,"jsonl")) ||
-        (document_source != NULL && document_path == NULL)) {
+        (output_format && strcmp(output_format,"text") && strcmp(output_format,"jsonl"))) {
         (void)usage(stderr);
         return MD_ERROR;
     }
@@ -416,31 +436,58 @@ static int run_cli(int argc, char **argv)
                                           "Effects require a session journal."));
         return MD_ERROR;
     }
-    const char *label = NULL;
-    char document[MD_DOCUMENT_LIMIT + 1];
-    size_t document_size = 0;
-    if (document_path != NULL) {
-        label = document_label(document_path);
-        size_t label_size = strlen(label);
-        size_t source_size = document_source != NULL ? strlen(document_source) : 0;
-        if (label_size == 0 || label_size > MD_DOCUMENT_LABEL_LIMIT ||
-            !document_text_valid(label,label_size,false) ||
-            (document_source != NULL &&
-             (source_size == 0 || source_size > MD_DOCUMENT_SOURCE_LIMIT ||
-              !document_text_valid(document_source,source_size,false)))) {
-            (void)put_line(stderr,diagnostic(locale,"資料名または出典の指定が不正です。",
-                                              "The document name or source is invalid."));
+    if (leading_source && !document_count) {
+        (void)usage(stderr);
+        return MD_ERROR;
+    }
+    for (size_t i = 0; i < document_count; ++i) {
+        Attachment *a = &attachments[i];
+        a->label = document_label(a->path);
+        size_t label_size = strlen(a->label);
+        size_t source_size = a->source ? strlen(a->source) : 0;
+        size_t part_size = a->part ? strlen(a->part) : 0;
+        if (!label_size || label_size > MD_DOCUMENT_LABEL_LIMIT ||
+            !document_text_valid(a->label,label_size,false) ||
+            (a->source && (!source_size || source_size > MD_DOCUMENT_SOURCE_LIMIT ||
+                           !document_text_valid(a->source,source_size,false))) ||
+            (a->part && (!part_size || part_size > MD_DOCUMENT_LABEL_LIMIT ||
+                          !document_text_valid(a->part,part_size,false)))) {
+            (void)put_line(stderr,diagnostic(locale,"資料名・シート名または出典の指定が不正です。",
+                                              "The document name, worksheet name or source is invalid."));
             return MD_REJECTED;
         }
-        MdStatus status = read_document(document_path,document,&document_size);
-        if (status != MD_OK) {
-            const char *message = status == MD_REJECTED
-                ? diagnostic(locale,"資料には上限内のBOMなしUTF-8テキストを指定してください。",
-                             "The document must be nonempty UTF-8 text within the byte limit, without a BOM.")
-                : diagnostic(locale,"資料ファイルを読み取れませんでした。",
-                             "The document file could not be read.");
-            (void)put_line(stderr,message);
-            return status;
+        char *original = malloc(MD_MEDIA_INPUT_LIMIT+1u);
+        if (!original) return MD_ERROR;
+        size_t length = 0;
+        MdStatus status = read_document(a->path,original,&length);
+        MdMediaStatus media = status == MD_OK ?
+                              md_document_media_extract(a->label,original,length,a->part,&a->media) :
+                              MD_MEDIA_INVALID;
+        free(original);
+        if (media == MD_MEDIA_OK && a->part && a->page != (a->media.kind == MD_MEDIA_PDF))
+            media = MD_MEDIA_INVALID;
+        if (status != MD_OK || media != MD_MEDIA_OK) {
+            if (status == MD_ERROR) {
+                (void)put_line(stderr,diagnostic(locale,"資料ファイルを読み取れませんでした。",
+                                                  "The document file could not be read."));
+                return status;
+            }
+            if (media == MD_MEDIA_PART_REQUIRED)
+                (void)put_line(stderr,diagnostic(locale,"--document-sheet または --document-page で対象を指定してください。",
+                                                  "Select the worksheet or page with --document-sheet or --document-page."));
+            else if (media == MD_MEDIA_PART_NOT_FOUND)
+                (void)put_line(stderr,diagnostic(locale,"指定したシートまたはページは資料にありません。",
+                                                  "The requested worksheet or page is absent."));
+            else if (media == MD_MEDIA_ENCRYPTED)
+                (void)put_line(stderr,diagnostic(locale,"暗号化された資料は本文を読み込めません。",
+                                                  "The encrypted document could not be read."));
+            else if (media == MD_MEDIA_UNAVAILABLE || media == MD_MEDIA_UNSUPPORTED)
+                (void)put_line(stderr,diagnostic(locale,"この実行環境では資料形式を読み込めません。",
+                                                  "The document format is unavailable in this build."));
+            else
+                (void)put_line(stderr,diagnostic(locale,"資料の内容が不正か、読み取り範囲の上限を超えています。",
+                                                  "The document is invalid or exceeds the supported limits."));
+            return MD_REJECTED;
         }
     }
 
@@ -465,10 +512,16 @@ static int run_cli(int argc, char **argv)
     }
 
     bool output_json = output_format ? !strcmp(output_format,"jsonl") : structured;
-    if (document_path != NULL) {
+    for (size_t i = 0; i < document_count; ++i) {
+        const Attachment *a = &attachments[i];
         MdResult result = {0};
-        MdStatus status = md_session_submit_document(session,label,document_source,document,
-                                                      document_size,&result);
+        MdDocumentProjection p = {
+            a->media.part,a->media.raw_sha256,a->media.first_row,a->media.first_column,
+            a->media.last_row,a->media.last_column,a->media.page_number
+        };
+        MdStatus status = a->media.kind != MD_MEDIA_TEXT ?
+            md_session_submit_projected(session,a->label,a->source,a->media.text,a->media.bytes,&p,&result) :
+            md_session_submit_document(session,a->label,a->source,a->media.text,a->media.bytes,&result);
         bool written = report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);
         if (!written || status != MD_OK) {

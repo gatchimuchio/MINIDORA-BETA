@@ -16,5 +16,8 @@ typedef struct {
  * This module reads and evaluates a finite Python-syntax data grammar. */
 MdStatus md_code_run(const char *source, size_t source_bytes, const MdJson *input,
                      int options, MdCodeOperation operation, MdCodeResult *result);
+MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJson *input,
+                             int options, MdCodeOperation operation, unsigned revision,
+                             MdCodeResult *result);
 
 #endif

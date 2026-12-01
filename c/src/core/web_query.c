@@ -1,4 +1,5 @@
 #include "web_query.h"
+#include "../input/web_catalog.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -33,14 +34,16 @@ static bool unsigned_value(const MdJson *j, int node, unsigned max, unsigned *ou
 }
 
 bool md_web_operation(const char *name) {
-    return name && (!strcmp(name,"ウェブ取得") || !strcmp(name,"ウェブ候補探索"));
+    return name && (!strcmp(name,"ウェブ取得") || !strcmp(name,"ウェブ候補探索") ||
+                    !strcmp(name,"書誌候補探索"));
 }
 
 bool md_web_query_read(const MdJson *j, int op, MdWebQuery *q) {
     *q = (MdWebQuery){0};
     const char *operation = string_value(j,op,"演算");
     if (!md_web_operation(operation)) return false;
-    q->mode = !strcmp(operation,"ウェブ候補探索") ? MD_WEB_DISCOVERY : MD_WEB_SOURCE;
+    q->mode = !strcmp(operation,"書誌候補探索") ? MD_WEB_CATALOG :
+              !strcmp(operation,"ウェブ候補探索") ? MD_WEB_DISCOVERY : MD_WEB_SOURCE;
     int url = md_json_get(j,op,"URL"), choice = md_json_get(j,op,"候補選択");
     int reuse = md_json_get(j,op,"既取得可"), age = md_json_get(j,op,"鮮度秒");
     if ((url >= 0) == (choice >= 0) ||
@@ -48,11 +51,15 @@ bool md_web_query_read(const MdJson *j, int op, MdWebQuery *q) {
     if (choice >= 0) {
         if (q->mode != MD_WEB_SOURCE || fields(j,choice) != 2) return false;
         q->index_id = string_value(j,choice,"作用ID");
-        if (!q->index_id || !md_identifier(q->index_id,strlen(q->index_id)) ||
+        int latest = md_json_get(j,choice,"直近");
+        q->latest_catalog = latest >= 0 && j->nodes[latest].kind == MD_JSON_TRUE;
+        if (!!q->index_id == q->latest_catalog ||
+            (q->index_id && !md_identifier(q->index_id,strlen(q->index_id))) ||
             !unsigned_value(j,md_json_get(j,choice,"番号"),8,&q->candidate) || !q->candidate) return false;
     } else {
         q->url = string_value(j,op,"URL");
-        if (!q->url || strlen(q->url) > MD_DOCUMENT_SOURCE_LIMIT) return false;
+        if (!q->url || strlen(q->url) > MD_DOCUMENT_SOURCE_LIMIT ||
+            (q->mode == MD_WEB_CATALOG && !md_web_catalog_url(q->url))) return false;
     }
     if (reuse >= 0) {
         if (q->mode != MD_WEB_SOURCE ||
@@ -88,6 +95,46 @@ static bool timestamp(const char *s, int64_t *out) {
     for (unsigned at = 1; at < month; ++at) days += days_per_month[at-1];
     if (month > 2 && leap(year)) ++days;
     *out = (days+day-1)*86400 + (int64_t)hours*3600 + (int64_t)minutes*60+seconds;
+    return true;
+}
+
+bool md_web_publication_time(const char *stamp, int64_t *seconds)
+{
+    size_t n = stamp ? strlen(stamp) : 0;
+    if (n < 20u || n > 40u) return false;
+    char utc[21];
+    memcpy(utc,stamp,19u);
+    utc[19] = 'Z';
+    utc[20] = '\0';
+    if (!timestamp(utc,seconds)) return false;
+    size_t i = 19u;
+    if (stamp[i] == '.') {
+        ++i;
+        size_t begin = i;
+        while (i < n && stamp[i] >= '0' && stamp[i] <= '9') ++i;
+        if (i == begin) return false;
+    }
+    if (i+1u == n && stamp[i] == 'Z') return true;
+    if (n-i != 6u || (stamp[i] != '+' && stamp[i] != '-') || stamp[i+3u] != ':')
+        return false;
+    for (size_t digit = 1u; digit < 6u; ++digit)
+        if (digit != 3u && (stamp[i+digit] < '0' || stamp[i+digit] > '9')) return false;
+    unsigned hour = pair(stamp+i+1u), minute = pair(stamp+i+4u);
+    if (hour > 23u || minute > 59u) return false;
+    int64_t shift = (int64_t)hour*3600 + (int64_t)minute*60;
+    *seconds += stamp[i] == '+' ? -shift : shift;
+    return *seconds >= 0;
+}
+
+bool md_web_japan_day(const char *iso_date, int64_t *day)
+{
+    if (!iso_date || strlen(iso_date) != 10u) return false;
+    char midnight[21];
+    memcpy(midnight,iso_date,10u);
+    memcpy(midnight+10,"T00:00:00Z",11u);
+    int64_t offset;
+    if (!timestamp(midnight,&offset)) return false;
+    *day = offset/86400;
     return true;
 }
 

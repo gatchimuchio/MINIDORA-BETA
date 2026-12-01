@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.2` (`C70.r2`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.3` (`C70.r3`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -39,7 +39,18 @@ Use `Read JSON pointer "/items/0/amount" from the document and multiply it by 2.
 
 The same CLI handles exact statistics over a JSON numeric array and finite distributions or linear systems from structured source data. `Generate a function from 「{"specification":{"name":"step","parameters":["x"],"expression":"x * 2 + 1"}}」.` generates a function with a bounded expression. `Evaluate the function judgment-1 with 「{"arguments":{"x":3}}」.` refers to that result. The C runtime reads and evaluates this subset of Python syntax locally. Generation reports verification as pending. Verification tests only the specified cases.
 
-Historical compatibility remains in progress. The current function grammar uses signed 64-bit integers and a single return expression.
+Historical compatibility remains in progress. The default finite code grammar evaluates signed magnitudes up to 256 bits, typed collections, bounded statements, and function verification. Earlier saved conversations retain their recorded evaluation grammar.
+
+
+## Sources, documents and scientific models
+
+`Search Wikipedia for Earth.` and `Open candidate 1.` use separate authorized requests. A candidate receipt does not contain article text. On the Wikipedia route the second request retrieves a bounded introduction. Use `--state FILE --allow-web en.wikipedia.org` for this example. Typed Crossref and Europe PMC metadata requests use the same per-host acquisition boundary and return candidates when the service is reachable. Dated news requests filter previously acquired HTML by its recorded publication timestamp in Japan time. Selection and follow-up do not issue another request.
+
+Repeat `--document FILE` to register up to eight documents with individual evidence IDs. On Windows an XLSX input may use `--document-sheet NAME` and is projected into the shared table operations with worksheet coordinates. A text-layer PDF may use `--document-page N` and provides its page number and source digest. Use `Find "term" in the document.` for exact source ranges. Unsupported PDF layouts, scans without text, encrypted inputs, and formula cells return a bounded refusal.
+
+Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfium.dll` from NuGet `bblanchon.PDFium.Win32` version `160.0.8165` alongside the executable. The binary digest is `31d249b8535dd5f351ae7f4b714dc4bb1d76b6069b321a309bc99271dd65f566`. The application does not download the dependency and checks the pinned file before a bounded worker loads it. XLSX uses Windows system libraries.
+
+`Classify the complex matrix in`, `Calculate the spectral probability from`, and `Apply the scientific model in` select pure C operations on a referenced structured document. Scientific outputs retain exact terms, declared assumptions, and applicable unit evidence. The finite code grammar supports generation and verification of typed expressions or supported statement sequences without a Python runtime.
 
 The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
 
