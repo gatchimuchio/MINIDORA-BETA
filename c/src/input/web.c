@@ -1,4 +1,5 @@
-#include "web.h"
+#include "web_transport.h"
+#include "../common/json.h"
 #include "../common/artifact.h"
 
 #include <stdint.h>
@@ -143,12 +144,48 @@ bool md_web_media_supported(const char *media_type)
     return false;
 }
 
-static MdWebStatus failure(MdWebResult *result, MdWebStatus status, const char *stage,
+MdWebStatus md_web_transport_failure(MdWebResult *result, MdWebStatus status, const char *stage,
                            unsigned code)
 {
     memcpy(result->stage, stage, strlen(stage) + 1);
     result->system_error = code;
     return status;
+}
+
+bool md_web_public_ipv4(const unsigned char *p)
+{
+    return p[0] != 0 && p[0] != 10 && p[0] != 127 && p[0] < 224 &&
+           !(p[0] == 100 && p[1] >= 64 && p[1] <= 127) &&
+           !(p[0] == 169 && p[1] == 254) &&
+           !(p[0] == 172 && p[1] >= 16 && p[1] <= 31) &&
+           !(p[0] == 192 && ((p[1] == 0 && (p[2] == 0 || p[2] == 2)) ||
+                            (p[1] == 88 && p[2] == 99) || p[1] == 168)) &&
+           !(p[0] == 198 && (p[1] == 18 || p[1] == 19 || (p[1] == 51 && p[2] == 100))) &&
+           !(p[0] == 203 && p[1] == 0 && p[2] == 113);
+}
+
+bool md_web_public_ipv6(const unsigned char *p)
+{
+    return (p[0] & 0xe0) == 0x20 &&
+           !(p[0] == 0x20 && p[1] == 0x01 &&
+             (p[2] <= 1 || (p[2] == 0x0d && p[3] == 0xb8))) &&
+           !(p[0] == 0x20 && p[1] == 0x02) &&
+           !(p[0] == 0x3f && p[1] == 0xff && (p[2] & 0xf0) == 0);
+}
+
+bool md_web_entity_text(const char *body, size_t bytes, bool ascii_only, bool markup)
+{
+    if (!md_utf8_valid(body, bytes) ||
+        (!markup && bytes >= 3 && memcmp(body, "\xef\xbb\xbf", 3) == 0)) return false;
+    for (size_t i = 0; i < bytes; ++i) {
+        unsigned char ch = (unsigned char)body[i];
+        if ((ascii_only && ch >= 128) ||
+            (ch < 32 && ch != '\r' && ch != '\n' && ch != '\t')) return false;
+        if (ch == 127 || (ch == 0xc2 && i + 1 < bytes &&
+                         (unsigned char)body[i + 1] >= 0x80 &&
+                         (unsigned char)body[i + 1] <= 0x9f)) return false;
+    }
+    return true;
 }
 
 #ifdef _WIN32
@@ -165,53 +202,21 @@ static MdWebStatus failure(MdWebResult *result, MdWebStatus status, const char *
 #include <stdlib.h>
 #include <wchar.h>
 
-#include "../common/json.h"
-
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "bcrypt.lib")
-
-#define WEB_TOTAL_MS 10000
-#define WEB_DNS_SECONDS 2
-#define WEB_CONNECT_MS 3000
-#define WEB_IDLE_MS 2500
-#define WEB_RESPONSE_LIMIT 8192
-#define WEB_PEER_LIMIT 32
-
-/* The allowed host string remains the WinHTTP TLS and HTTP authority. These
-   restrictions are on the socket peer selected from its DNS answers. */
-static bool public_ipv4(const unsigned char *p)
-{
-    return p[0] != 0 && p[0] != 10 && p[0] != 127 && p[0] < 224 &&
-           !(p[0] == 100 && p[1] >= 64 && p[1] <= 127) &&
-           !(p[0] == 169 && p[1] == 254) &&
-           !(p[0] == 172 && p[1] >= 16 && p[1] <= 31) &&
-           !(p[0] == 192 && ((p[1] == 0 && (p[2] == 0 || p[2] == 2)) ||
-                            (p[1] == 88 && p[2] == 99) || p[1] == 168)) &&
-           !(p[0] == 198 && (p[1] == 18 || p[1] == 19 || (p[1] == 51 && p[2] == 100))) &&
-           !(p[0] == 203 && p[1] == 0 && p[2] == 113);
-}
-
-static bool public_ipv6(const unsigned char *p)
-{
-    return (p[0] & 0xe0) == 0x20 &&
-           !(p[0] == 0x20 && p[1] == 0x01 &&
-             (p[2] <= 1 || (p[2] == 0x0d && p[3] == 0xb8))) &&
-           !(p[0] == 0x20 && p[1] == 0x02) &&
-           !(p[0] == 0x3f && p[1] == 0xff && (p[2] & 0xf0) == 0);
-}
 
 static bool public_peer(const SOCKADDR *peer)
 {
     if (peer->sa_family == AF_INET) {
         const SOCKADDR_IN *v4 = (const SOCKADDR_IN *)peer;
         return ntohs(v4->sin_port) == 443 &&
-               public_ipv4((const unsigned char *)&v4->sin_addr);
+               md_web_public_ipv4((const unsigned char *)&v4->sin_addr);
     }
     if (peer->sa_family == AF_INET6) {
         const SOCKADDR_IN6 *v6 = (const SOCKADDR_IN6 *)peer;
         return ntohs(v6->sin6_port) == 443 && v6->sin6_scope_id == 0 &&
-               public_ipv6((const unsigned char *)&v6->sin6_addr);
+               md_web_public_ipv6((const unsigned char *)&v6->sin6_addr);
     }
     return false;
 }
@@ -263,18 +268,18 @@ static MdWebStatus resolve_peer(const wchar_t *host, SOCKADDR_STORAGE *peer,
 {
     WSADATA ws;
     int started = WSAStartup(MAKEWORD(2, 2), &ws);
-    if (started != 0) return failure(result, MD_WEB_UNAVAILABLE, "dns", (unsigned)started);
+    if (started != 0) return md_web_transport_failure(result, MD_WEB_UNAVAILABLE, "dns", (unsigned)started);
     DnsLookup *lookup = calloc(1, sizeof *lookup);
     if (lookup == NULL) {
         (void)WSACleanup();
-        return failure(result, MD_WEB_NETWORK, "dns", ERROR_NOT_ENOUGH_MEMORY);
+        return md_web_transport_failure(result, MD_WEB_NETWORK, "dns", ERROR_NOT_ENOUGH_MEMORY);
     }
     lookup->ready = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (lookup->ready == NULL) {
         unsigned error = GetLastError();
         (void)WSACleanup();
         free(lookup);
-        return failure(result, MD_WEB_NETWORK, "dns", error);
+        return md_web_transport_failure(result, MD_WEB_NETWORK, "dns", error);
     }
     /* DNS owns one reference on WSA_IO_PENDING. A timed-out caller can
        cancel and return while its storage and Winsock remain live. */
@@ -300,7 +305,7 @@ static MdWebStatus resolve_peer(const wchar_t *host, SOCKADDR_STORAGE *peer,
     }
     if (error != 0) {
         release_lookup(lookup);
-        return failure(result, error == WSAETIMEDOUT || error == WSA_E_CANCELLED
+        return md_web_transport_failure(result, error == WSAETIMEDOUT || error == WSA_E_CANCELLED
                        ? MD_WEB_TIMEOUT : MD_WEB_NETWORK, "dns", (unsigned)error);
     }
 
@@ -332,10 +337,10 @@ static MdWebStatus resolve_peer(const wchar_t *host, SOCKADDR_STORAGE *peer,
             ? (const void *)&((const SOCKADDR_IN *)peer)->sin_addr
             : (const void *)&((const SOCKADDR_IN6 *)peer)->sin6_addr;
         if (InetNtopW(peer->ss_family, bytes, ip, INET6_ADDRSTRLEN) == NULL) {
-            status = failure(result, MD_WEB_NETWORK, "peer", (unsigned)WSAGetLastError());
+            status = md_web_transport_failure(result, MD_WEB_NETWORK, "peer", (unsigned)WSAGetLastError());
         }
     } else {
-        status = failure(result, status, "peer", 0);
+        status = md_web_transport_failure(result, status, "peer", 0);
     }
     release_lookup(lookup);
     return status;
@@ -397,17 +402,17 @@ static MdWebStatus await_operation(WebAsync *async, DWORD expected, ULONGLONG de
                                     const char *stage, MdWebResult *result)
 {
     ULONGLONG now = GetTickCount64();
-    if (now >= deadline) return failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
+    if (now >= deadline) return md_web_transport_failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
     DWORD waited = WaitForSingleObject(async->ready, (DWORD)(deadline - now));
     if (waited == WAIT_TIMEOUT || GetTickCount64() >= deadline) {
-        return failure(result, MD_WEB_TIMEOUT, stage, WAIT_TIMEOUT);
+        return md_web_transport_failure(result, MD_WEB_TIMEOUT, stage, WAIT_TIMEOUT);
     }
-    if (waited != WAIT_OBJECT_0) return failure(result, MD_WEB_NETWORK, stage, GetLastError());
+    if (waited != WAIT_OBJECT_0) return md_web_transport_failure(result, MD_WEB_NETWORK, stage, GetLastError());
     if (async->notification == WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) {
-        return failure(result, api_error(async->error), stage, async->error);
+        return md_web_transport_failure(result, api_error(async->error), stage, async->error);
     }
     return async->notification == expected ? MD_WEB_OK :
-        failure(result, MD_WEB_NETWORK, stage, ERROR_WINHTTP_INCORRECT_HANDLE_STATE);
+        md_web_transport_failure(result, MD_WEB_NETWORK, stage, ERROR_WINHTTP_INCORRECT_HANDLE_STATE);
 }
 
 static bool request_controls(HINTERNET request, const wchar_t *ip)
@@ -518,29 +523,29 @@ static MdWebStatus response_headers(HINTERNET request, const WebAddress *expecte
     confirmed.cbSize = sizeof confirmed;
     DWORD size = sizeof confirmed;
     if (!WinHttpQueryOption(request, WINHTTP_OPTION_CONNECTION_INFO, &confirmed, &size)) {
-        return failure(result, MD_WEB_NETWORK, "peer", GetLastError());
+        return md_web_transport_failure(result, MD_WEB_NETWORK, "peer", GetLastError());
     }
     if (!same_peer((const SOCKADDR *)&confirmed.RemoteAddress, (const SOCKADDR *)peer)) {
-        return failure(result, MD_WEB_DENIED, "peer", 0);
+        return md_web_transport_failure(result, MD_WEB_DENIED, "peer", 0);
     }
     wchar_t final[MD_WEB_URL_LIMIT + 1];
     size = sizeof final;
     if (!WinHttpQueryOption(request, WINHTTP_OPTION_URL, final, &size)) {
         unsigned error = GetLastError();
-        return failure(result, error == ERROR_INSUFFICIENT_BUFFER ? MD_WEB_LIMIT : MD_WEB_NETWORK,
+        return md_web_transport_failure(result, error == ERROR_INSUFFICIENT_BUFFER ? MD_WEB_LIMIT : MD_WEB_NETWORK,
                        "metadata", error);
     }
     if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, final, -1, result->final_url,
                              (int)sizeof result->final_url, NULL, NULL)) {
         unsigned error = GetLastError();
         result->final_url[0] = '\0';
-        return failure(result, MD_WEB_INVALID, "metadata", error);
+        return md_web_transport_failure(result, MD_WEB_INVALID, "metadata", error);
     }
     WebAddress actual;
     if (!address(result->final_url, expected->host, &actual) ||
         !same_object(actual.object, expected->object)) {
         result->final_url[0] = '\0';
-        return failure(result, MD_WEB_DENIED, "metadata", 0);
+        return md_web_transport_failure(result, MD_WEB_DENIED, "metadata", 0);
     }
 
     DWORD code = 0;
@@ -548,9 +553,9 @@ static MdWebStatus response_headers(HINTERNET request, const WebAddress *expecte
     if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                              WINHTTP_HEADER_NAME_BY_INDEX, &code, &size,
                              WINHTTP_NO_HEADER_INDEX)) {
-        return failure(result, MD_WEB_NETWORK, "metadata", GetLastError());
+        return md_web_transport_failure(result, MD_WEB_NETWORK, "metadata", GetLastError());
     }
-    if (!set_time(result)) return failure(result, MD_WEB_INVALID, "metadata", 0);
+    if (!set_time(result)) return md_web_transport_failure(result, MD_WEB_INVALID, "metadata", 0);
     result->http_status = (unsigned)code;
     if (code >= 300 && code < 400) return MD_WEB_REDIRECT;
     if (code == 204 || code == 205) return MD_WEB_EMPTY;
@@ -581,21 +586,6 @@ static MdWebStatus response_headers(HINTERNET request, const WebAddress *expecte
     return MD_WEB_OK;
 }
 
-static bool entity_text(const char *body, size_t bytes, bool ascii_only, bool markup)
-{
-    if (!md_utf8_valid(body, bytes) ||
-        (!markup && bytes >= 3 && memcmp(body, "\xef\xbb\xbf", 3) == 0)) return false;
-    for (size_t i = 0; i < bytes; ++i) {
-        unsigned char ch = (unsigned char)body[i];
-        if ((ascii_only && ch >= 128) ||
-            (ch < 32 && ch != '\r' && ch != '\n' && ch != '\t')) return false;
-        if (ch == 127 || (ch == 0xc2 && i + 1 < bytes &&
-                         (unsigned char)body[i + 1] >= 0x80 &&
-                         (unsigned char)body[i + 1] <= 0x9f)) return false;
-    }
-    return true;
-}
-
 static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG deadline,
                                  size_t expected, bool ascii_only, MdWebResult *result)
 {
@@ -604,7 +594,7 @@ static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG de
     char *body = result->extended ? result->extended : result->body;
     while (count <= limit) {
         if (GetTickCount64() >= deadline) {
-            return failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
+            return md_web_transport_failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
         }
         size_t capacity_bytes = limit-count;
         DWORD capacity = (DWORD)(capacity_bytes < sizeof async->chunk ? capacity_bytes : sizeof async->chunk);
@@ -612,7 +602,7 @@ static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG de
                                   WinHttpQueryDataAvailable(request,NULL);
         if (!started) {
             unsigned error = GetLastError();
-            return failure(result,api_error(error),"body",error);
+            return md_web_transport_failure(result,api_error(error),"body",error);
         }
         DWORD notification = capacity ? WINHTTP_CALLBACK_STATUS_READ_COMPLETE : WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE;
         MdWebStatus status = await_operation(async,notification,deadline,"body",result);
@@ -625,11 +615,11 @@ static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG de
             if (count == 0) return MD_WEB_EMPTY;
             bool markup = strcmp(result->media_type, "text/plain") != 0 &&
                           strcmp(result->media_type, "application/json") != 0;
-            if (!entity_text(body, count, ascii_only, markup)) return MD_WEB_INVALID;
+            if (!md_web_entity_text(body, count, ascii_only, markup)) return MD_WEB_INVALID;
             if (!md_web_body_sha256(body, count, result->content_sha256)) {
-                return failure(result, MD_WEB_INVALID, "digest", 0);
+                return md_web_transport_failure(result, MD_WEB_INVALID, "digest", 0);
             }
-            if (!set_time(result)) return failure(result, MD_WEB_INVALID, "metadata", 0);
+            if (!set_time(result)) return md_web_transport_failure(result, MD_WEB_INVALID, "metadata", 0);
             body[count] = '\0';
             if (result->extended && count <= MD_WEB_BODY_LIMIT) memcpy(result->body,body,count+1u);
             result->body_size = count;
@@ -646,10 +636,10 @@ static MdWebStatus request_https(HINTERNET request, const WebAddress *address,
                                   ULONGLONG deadline, MdWebResult *result)
 {
     if (!request_controls(request, ip)) {
-        return failure(result, MD_WEB_UNAVAILABLE, "request-options", GetLastError());
+        return md_web_transport_failure(result, MD_WEB_UNAVAILABLE, "request-options", GetLastError());
     }
     WebAsync *async = calloc(1, sizeof *async);
-    if (async == NULL) return failure(result, MD_WEB_NETWORK, "request", ERROR_NOT_ENOUGH_MEMORY);
+    if (async == NULL) return md_web_transport_failure(result, MD_WEB_NETWORK, "request", ERROR_NOT_ENOUGH_MEMORY);
     async->references = 1;
     async->ready = CreateEventW(NULL, FALSE, FALSE, NULL);
     if (async->ready == NULL ||
@@ -659,28 +649,28 @@ static MdWebStatus request_https(HINTERNET request, const WebAddress *address,
             WINHTTP_CALLBACK_FLAG_HANDLES, 0) == WINHTTP_INVALID_STATUS_CALLBACK) {
         unsigned error = GetLastError();
         async_release(async);
-        return failure(result, MD_WEB_NETWORK, "request", error);
+        return md_web_transport_failure(result, MD_WEB_NETWORK, "request", error);
     }
 
     DWORD_PTR context = (DWORD_PTR)async;
     (void)InterlockedIncrement(&async->references);
     MdWebStatus status;
     if (!WinHttpSetOption(request, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof context)) {
-        status = failure(result, MD_WEB_NETWORK, "request", GetLastError());
+        status = md_web_transport_failure(result, MD_WEB_NETWORK, "request", GetLastError());
         async_release(async);
     } else if (GetTickCount64() >= deadline) {
-        status = failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
+        status = md_web_transport_failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
     } else if (!WinHttpSendRequest(request, L"Accept-Encoding: identity\r\n", (DWORD)-1,
                                     WINHTTP_NO_REQUEST_DATA, 0, 0, context)) {
         unsigned error = GetLastError();
-        status = failure(result, api_error(error), "send", error);
+        status = md_web_transport_failure(result, api_error(error), "send", error);
     } else {
         status = await_operation(async, WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE,
                                  deadline, "send", result);
         if (status == MD_WEB_OK) {
             if (!WinHttpReceiveResponse(request, NULL)) {
                 unsigned error = GetLastError();
-                status = failure(result, api_error(error), "headers", error);
+                status = md_web_transport_failure(result, api_error(error), "headers", error);
             } else {
                 status = await_operation(async, WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE,
                                          deadline, "headers", result);
@@ -691,12 +681,12 @@ static MdWebStatus request_https(HINTERNET request, const WebAddress *address,
             bool ascii_only = false;
             status = response_headers(request, address, peer, result, &expected, &ascii_only);
             if (status != MD_WEB_OK && !result->stage[0]) {
-                status = failure(result, status, "metadata", 0);
+                status = md_web_transport_failure(result, status, "metadata", 0);
             }
             if (status == MD_WEB_OK) {
                 status = receive_body(request, async, deadline, expected, ascii_only, result);
                 if (status != MD_WEB_OK && !result->stage[0]) {
-                    status = failure(result, status, "body", 0);
+                    status = md_web_transport_failure(result, status, "body", 0);
                 }
             }
         }
@@ -723,7 +713,7 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
     MdWebStatus status = resolve_peer(host, &peer, ip, result);
     HINTERNET session = NULL, connection = NULL, request = NULL;
     if (status == MD_WEB_OK && GetTickCount64() >= deadline) {
-        status = failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
+        status = md_web_transport_failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
     }
     if (status == MD_WEB_OK) {
         session = WinHttpOpen(L"MiniDora/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY,
@@ -740,7 +730,7 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
                              &drain_limit, sizeof drain_limit) ||
             !WinHttpSetOption(session, WINHTTP_OPTION_CONNECT_RETRIES,
                              &connect_retries, sizeof connect_retries)) {
-            status = failure(result, MD_WEB_UNAVAILABLE, "session", GetLastError());
+            status = md_web_transport_failure(result, MD_WEB_UNAVAILABLE, "session", GetLastError());
         } else {
             connection = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
             if (connection != NULL) {
@@ -755,7 +745,7 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
                 status = request_https(request, parsed, &peer, ip, deadline, result);
             } else {
                 unsigned error = GetLastError();
-                status = failure(result, api_error(error), connection ? "request" : "connect", error);
+                status = md_web_transport_failure(result, api_error(error), connection ? "request" : "connect", error);
             }
         }
     }
@@ -781,12 +771,14 @@ MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdW
     WebAddress parsed;
     MdWebStatus status;
     if (!address(url, allowed_host, &parsed)) {
-        status = failure(out, MD_WEB_DENIED, "authority", 0);
+        status = md_web_transport_failure(out, MD_WEB_DENIED, "authority", 0);
     } else {
 #ifdef _WIN32
         status = fetch_https(&parsed, out);
+#elif defined(MD_USE_LIBCURL)
+        status = md_web_posix_fetch(url,parsed.host,out);
 #else
-        status = failure(out, MD_WEB_UNAVAILABLE, "platform", 0);
+        status = md_web_transport_failure(out, MD_WEB_UNAVAILABLE, "platform", 0);
 #endif
     }
     if (status != MD_WEB_OK) {

@@ -50,6 +50,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R4] = MD_INPUT_VERSION_C70_R4,
     [MD_INPUT_C70_R5] = MD_INPUT_VERSION_C70_R5,
     [MD_INPUT_C70_R6] = MD_INPUT_VERSION_C70_R6,
+    [MD_INPUT_C70_R7] = MD_INPUT_VERSION_C70_R7,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -638,7 +639,11 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         }
         md_write(w,"]");
     } else if (clause->kind == MD_SURFACE_RELATION) {
-        md_write(w,"\"目的\":\"関係の判断\",\"対象\":\"命題\",\"操作\":{\"演算\":\"関係照会\",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\"");
+        md_write(w,"\"目的\":\"関係の判断\",\"対象\":\"命題\",\"操作\":{\"演算\":");
+        const char *act=clause->operation;
+        if (!act || (strcmp(act,"前提提示") && strcmp(act,"代名詞提示") && strcmp(act,"代名詞照会"))) act="関係照会";
+        md_quote_n(w,act,strlen(act));
+        md_write(w,",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\"");
         write_name(w,source,clause->subject);
         md_write(w,"},\"object\":{\"種別\":\"概念\"");
         write_name(w,source,clause->object);
@@ -685,6 +690,16 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
             md_write(w,":");
             md_write_json(w,&json,0);
         }
+    } else if (clause->kind==MD_SURFACE_SPANISH) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"短文多言語訳\",\"文体\":");
+        md_quote_n(w,clause->style,strlen(clause->style));
+        if (clause->referenced_operation) {
+            md_write(w,",\"選択\":");md_quote_n(w,clause->referenced_operation,strlen(clause->referenced_operation));
+        } else {
+            md_write(w,",\"翻訳元\":");md_quote_n(w,clause->output_format,strlen(clause->output_format));
+            md_write(w,",\"翻訳先\":");md_quote_n(w,clause->output_locale,strlen(clause->output_locale));
+            md_write(w,",\"原文位置\":");span_json(w,clause->object);
+        }
     } else if (clause->kind == MD_SURFACE_FIELD_REVIEW) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"資料項目比較\",\"選択\":");
         md_write(w,clause->after_previous ? "\"前回比較\"" : "\"添付資料\"");
@@ -723,10 +738,44 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     } else if (clause->kind == MD_SURFACE_SAVE_RESULT) {
         md_write(w,"\"目的\":\"外部作用\",\"対象\":\"出力受渡し\",\"操作\":{\"演算\":\"作用送出\",\"保存成果\":");
         write_chat_target(w,source,clause->object_kind,clause->object);
+    } else if (clause->kind == MD_SURFACE_FICTION) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"文章\",\"操作\":{\"演算\":");
+        md_write(w,clause->conversational_followup ? "\"創作文数変更\"" : "\"短編創作\"");
+        md_write(w,",\"条件\":{");
+        if (clause->fiction.issue) {
+            md_write(w,"\"不足\":");
+            md_quote_n(w,clause->fiction.issue,strlen(clause->fiction.issue));
+        } else if (clause->conversational_followup) {
+            char count[2]={(char)('0'+clause->fiction.sentences),0};
+            md_write(w,"\"文数\":"); md_write(w,count);
+        } else {
+            const char *keys[]={"ジャンル","調子","読者","文体"};
+            const char *values[]={clause->fiction.genre,clause->fiction.tone,clause->fiction.audience,clause->fiction.voice};
+            for (size_t i=0;i<4u;++i) {
+                if (i) md_write(w,",");
+                md_quote_n(w,keys[i],strlen(keys[i])); md_write(w,":");
+                md_quote_n(w,values[i],strlen(values[i]));
+            }
+            char number[8];
+            snprintf(number,sizeof number,"%u",(unsigned)clause->fiction.sentences);
+            md_write(w,",\"文数\":"); md_write(w,number);
+            if (clause->fiction.protagonist.end) { md_write(w,",\"主人公位置\":"); span_json(w,clause->fiction.protagonist); }
+            if (clause->fiction.setting.end) { md_write(w,",\"舞台位置\":"); span_json(w,clause->fiction.setting); }
+            md_write(w,",\"道具位置\":[");
+            for (size_t i=0;i<clause->fiction.prop_count;++i) {
+                if (i) md_write(w,",");
+                span_json(w,clause->fiction.props[i]);
+            }
+            md_write(w,"]");
+        }
+        md_write(w,"}");
     } else if (clause->kind == MD_SURFACE_EVENT) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"会話文脈\",\"操作\":{\"演算\":\"会話文脈更新\",\"発話行為\":");
         md_quote_n(w,clause->operation,strlen(clause->operation));
-        if (clause->focus.end) {
+        if (!strcmp(clause->operation,"話題復帰") || !strcmp(clause->operation,"話題開始")) {
+            md_write(w,",\"話題位置\":"); span_json(w,clause->focus);
+            if (clause->message.end) { md_write(w,",\"付記位置\":"); span_json(w,clause->message); }
+        } else if (clause->focus.end) {
             md_write(w,",\"焦点位置\":"); span_json(w,clause->focus);
             md_write(w,",\"発話位置\":"); span_json(w,clause->subject);
             if (clause->action.end) { md_write(w,",\"述語位置\":"); span_json(w,clause->action); }
@@ -1062,7 +1111,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R6 ? md_surface_parse_c70_r6(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R7 ? md_surface_parse_c70_r7(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R6 ? md_surface_parse_c70_r6(source,n,&document) :
                  grammar >= MD_INPUT_C70_R5 ? md_surface_parse_c70_r5(source,n,&document) :
                  grammar >= MD_INPUT_C70_R4 ? md_surface_parse_c70_r4(source,n,&document) :
                  grammar == MD_INPUT_C70_R3 ? md_surface_parse_c70_r3(source,n,&document) :
@@ -1101,6 +1151,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R6,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R7,input);
 }
 

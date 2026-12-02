@@ -1,0 +1,946 @@
+#include "spanish.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Lexical correspondences of the frozen short-notice vocabulary. */
+typedef struct {
+    const char *ja, *en, *enplural, *es, *esplural;
+    bool feminine;
+} Noun;
+static const Noun nouns[] = {
+    {"図書館", "library", "libraries", "biblioteca", "bibliotecas", true},
+    {"博物館", "museum", "museums", "museo", "museos", false},
+    {"美術館", "gallery", "galleries", "galería", "galerías", true},
+    {"駅", "station", "stations", "estación", "estaciones", true},
+    {"店", "store", "stores", "tienda", "tiendas", true},
+    {"売店", "shop", "shops", "quiosco", "quioscos", false},
+    {"事務所", "office", "offices", "oficina", "oficinas", true},
+    {"学校", "school", "schools", "escuela", "escuelas", true},
+    {"部屋", "room", "rooms", "sala", "salas", true},
+    {"会場", "venue", "venues", "recinto", "recintos", false},
+    {"ホール", "hall", "halls", "auditorio", "auditorios", false},
+    {"ゲート", "gate", "gates", "portal", "portales", false},
+    {"ドア", "door", "doors", "puerta", "puertas", true},
+    {"会議", "meeting", "meetings", "reunión", "reuniones", true},
+    {"イベント", "event", "events", "evento", "eventos", false},
+    {"授業", "class", "classes", "clase", "clases", true},
+    {"レッスン", "lesson", "lessons", "lección", "lecciones", true},
+    {"講習会", "workshop", "workshops", "taller", "talleres", false},
+    {"展示会", "exhibition", "exhibitions", "exposición", "exposiciones", true},
+    {"講演", "lecture", "lectures", "conferencia", "conferencias", true},
+    {"セッション", "session", "sessions", "sesión", "sesiones", true},
+    {"コンサート", "concert", "concerts", "concierto", "conciertos", false},
+    {"電車", "train", "trains", "tren", "trenes", false},
+    {"バス", "bus", "buses", "autobús", "autobuses", false},
+    {"便", "flight", "flights", "vuelo", "vuelos", false},
+    {"受付", "registration", "registrations", "inscripción", "inscripciones", true},
+    {"サービス", "service", "services", "servicio", "servicios", false},
+    {"チケット", "ticket", "tickets", "entrada", "entradas", true},
+    {"本", "book", "books", "libro", "libros", false},
+    {"鍵", "key", "keys", "llave", "llaves", true},
+    {"用紙", "form", "forms", "formulario", "formularios", false},
+    {"書類", "document", "documents", "documento", "documentos", false},
+    {"かばん", "bag", "bags", "bolsa", "bolsas", true},
+    {"品物", "item", "items", "artículo", "artículos", false},
+    {"機材", "equipment", "equipment", "equipo", "equipos", false},
+    {"申請", "application", "applications", "solicitud", "solicitudes", true},
+    {"職員", "staff member", "staff members", "miembro del personal", "miembros del personal", false},
+    {"価格", "price", "prices", "precio", "precios", false},
+    {"合計", "total", "totals", "total", "totales", false},
+    {"料金", "fee", "fees", "tarifa", "tarifas", true},
+    {"重さ", "weight", "weights", "peso", "pesos", false},
+    {"距離", "distance", "distances", "distancia", "distancias", true},
+};
+
+typedef enum { JA, EN, ES } Locale;
+typedef enum { PRESENT, PAST, FUTURE, ABILITY } Tense;
+typedef struct {
+    const Noun *noun;
+    int pronoun;
+    bool plural, indefinite;
+    char name[81];
+} Nominal;
+typedef struct {
+    const char *base, *third, *past, *es, *changed, *ja, *plain;
+    bool object;
+} Verb;
+enum {
+    BRING,
+    OPEN,
+    CLOSE,
+    START,
+    END,
+    ARRIVE,
+    LEAVE,
+    RETURN,
+    ACCEPT,
+    CANCEL,
+    POSTPONE,
+    ATTEND,
+    CONTINUE,
+    RESUME,
+    BE
+};
+static const Verb verbs[] = {
+    {"bring", "brings", "brought", "traer", "", "持参", "持参する", true},
+    {"open", "opens", "opened", "abrir", "", "開館", "開く", false},
+    {"close", "closes", "closed", "cerrar", "cierr", "閉館", "閉まる", false},
+    {"start", "starts", "started", "empezar", "empiez", "開始", "始まる", false},
+    {"end", "ends", "ended", "terminar", "", "終了", "終わる", false},
+    {"arrive", "arrives", "arrived", "llegar", "", "到着", "着く", false},
+    {"leave", "leaves", "left", "salir", "", "出発", "出る", false},
+    {"return", "returns", "returned", "devolver", "devuelv", "返却", "返す", true},
+    {"accept", "accepts", "accepted", "aceptar", "", "受理", "受け付ける", true},
+    {"cancel", "cancels", "cancelled", "cancelar", "", "中止", "中止する", true},
+    {"postpone", "postpones", "postponed", "aplazar", "", "延期", "延期する", true},
+    {"attend", "attends", "attended", "asistir", "", "出席", "出席する", true},
+    {"continue", "continues", "continued", "continuar", "continú", "継続", "続く", false},
+    {"resume", "resumes", "resumed", "reanudar", "", "再開", "再開する", false},
+    {"be", "is", "was", "ser", "", "", "", false}};
+static const char *const pronouns[][3] = {
+    {"私", "I", "yo"},  {"あなた", "you", "tú"}, {"私たち", "we", "nosotros"}, {"彼ら", "they", "ellos"},
+    {"彼", "he", "él"}, {"彼女", "she", "ella"}, {"それ", "it", "ello"}};
+static const char *const days[][3] = {{"今日", "today", "hoy"},
+                                      {"昨日", "yesterday", "ayer"},
+                                      {"明日", "tomorrow", "mañana"},
+                                      {"明後日", "the day after tomorrow", "pasado mañana"},
+                                      {"一昨日", "the day before yesterday", "anteayer"}};
+typedef struct {
+    const char *ja, *en, *ens, *es, *ess;
+} Unit;
+static const Unit units[] = {{"円", "yen", "yen", "yen", "yenes"},
+                             {"ドル", "dollar", "dollars", "dólar", "dólares"},
+                             {"kg", "kg", "kg", "kg", "kg"},
+                             {"g", "g", "g", "g", "g"},
+                             {"m", "m", "m", "m", "m"},
+                             {"km", "km", "km", "km", "km"},
+                             {"%", "%", "%", "%", "%"},
+                             {"人", "person", "people", "persona", "personas"}};
+typedef struct {
+    Nominal subj, obj;
+    int verb, day, hour, minute, unit;
+    char amount[32];
+    Tense tense;
+    bool negative, polite;
+} Notice;
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+static bool ascii_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+static unsigned char lower(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32u : c; }
+static void strip(char *s)
+{
+    size_t a = 0, n = strlen(s);
+    while (a < n && ascii_space(s[a]))
+        ++a;
+    while (n > a && ascii_space(s[n - 1]))
+        --n;
+    memmove(s, s + a, n - a);
+    s[n - a] = '\0';
+}
+static bool equiv(const char *a, const char *b, size_t n)
+{
+    for (size_t i = 0; i < n; ++i)
+        if (lower((unsigned char)a[i]) != lower((unsigned char)b[i]))
+            return false;
+    return true;
+}
+static bool term(const char *a, const char *b) { return strlen(a) == strlen(b) && equiv(a, b, strlen(b)); }
+static bool cut(char *s, const char *p, bool word)
+{
+    size_t n = strlen(p);
+    if (strlen(s) < n || !equiv(s, p, n) || (word && s[n] && !ascii_space(s[n]) && s[n] != ','))
+        return false;
+    memmove(s, s + n, strlen(s + n) + 1);
+    strip(s);
+    return true;
+}
+static bool exact_cpy(char *dest, size_t cap, const char *s, size_t n)
+{
+    if (n >= cap)
+        return false;
+    memcpy(dest, s, n);
+    dest[n] = '\0';
+    return true;
+}
+static int person(const Nominal *n, bool polite)
+{
+    if (n->pronoun == 1)
+        return 0;
+    if (n->pronoun == 2)
+        return polite ? 2 : 1;
+    if (n->pronoun == 3)
+        return 3;
+    return n->plural || n->pronoun == 4 ? 4 : 2;
+}
+static bool proper_name(const char *s)
+{
+    size_t n = strlen(s);
+    unsigned char c = (unsigned char)s[0];
+    if (!n || n > 80 ||
+        !((c >= 'A' && c <= 'Z') ||
+          (c == 0xc3u && (unsigned char)s[1] >= 0x80u && (unsigned char)s[1] <= 0x9eu)))
+        return false;
+    for (size_t i = 0; i < n; ++i) {
+        c = (unsigned char)s[i];
+        if (c < 128 && !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '\''))
+            return false;
+    }
+    return true;
+}
+static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool *polite)
+{
+    if (subject) {
+        if (l == ES && cut(s, "usted", true)) {
+            out->pronoun = 2;
+            *polite = true;
+            return true;
+        }
+        size_t match = COUNT(pronouns), longest = 0, length = strlen(s);
+        for (size_t i = 0; i < COUNT(pronouns); ++i) {
+            const char *p = pronouns[i][l];
+            size_t n = strlen(p);
+            if (n > longest && n <= length && equiv(s, p, n) && (l == JA || !s[n] || ascii_space(s[n]))) {
+                match = i;
+                longest = n;
+            }
+        }
+        if (match < COUNT(pronouns)) {
+            out->pronoun = (int)match + 1;
+            if (l == ES && match == 1)
+                *polite = false;
+            return cut(s, pronouns[match][l], l != JA);
+        }
+    }
+    int article = -1;
+    if (l == ES) {
+        static const char *const articles[] = {"el", "la", "los", "las", "un", "una", "unos", "unas"};
+        for (size_t i = 0; i < COUNT(articles); ++i)
+            if (cut(s, articles[i], true)) {
+                article = (int)i;
+                break;
+            }
+    } else if (l == EN) {
+        if (cut(s, "the", true))
+            article = 0;
+        else if (cut(s, "an", true) || cut(s, "a", true))
+            article = 4;
+    }
+    bool pl = l == JA && cut(s, "複数の", false);
+    for (size_t i = 0; i < COUNT(nouns); ++i) {
+        const Noun *k = &nouns[i];
+        if (l == ES && article >= 0 && (bool)(article % 2) != k->feminine)
+            continue;
+        for (int many = 0; many <= 1; ++many) {
+            if (l == ES && article >= 0 && ((article % 4) >= 2) != (many != 0))
+                continue;
+            if (l == JA && many)
+                continue;
+            const char *v = l == JA   ? k->ja
+                            : l == EN ? (many ? k->enplural : k->en)
+                                      : (many ? k->esplural : k->es);
+            if (!cut(s, v, l != JA))
+                continue;
+            out->noun = k;
+            out->plural = pl || many;
+            out->indefinite = article >= 4;
+            return true;
+        }
+    }
+    if (article >= 0 || pl || !subject)
+        return false;
+    size_t n = strcspn(s, " ,\t");
+    if (!exact_cpy(out->name, sizeof out->name, s, n) || !proper_name(out->name))
+        return false;
+    return cut(s, out->name, l != JA);
+}
+static void show_nominal(const Nominal *n, Locale l, bool polite, char out[160])
+{
+    if (n->pronoun) {
+        snprintf(out, 160, "%s",
+                 l == ES && n->pronoun == 2 && polite ? "usted" : pronouns[n->pronoun - 1][l]);
+        return;
+    }
+    if (!n->noun) {
+        snprintf(out, 160, "%s", n->name);
+        return;
+    }
+    const Noun *k = n->noun;
+    if (l == JA) {
+        snprintf(out, 160, "%s%s", n->plural ? "複数の" : "", k->ja);
+        return;
+    }
+    const char *article = l == EN ? (n->indefinite ? (n->plural                   ? "some"
+                                                      : strchr("aeiou", k->en[0]) ? "an"
+                                                                                  : "a")
+                                                   : "the")
+                          : n->indefinite
+                              ? (n->plural ? (k->feminine ? "unas" : "unos") : (k->feminine ? "una" : "un"))
+                              : (n->plural ? (k->feminine ? "las" : "los") : (k->feminine ? "la" : "el"));
+    snprintf(out, 160, "%s %s", article,
+             l == ES ? (n->plural ? k->esplural : k->es) : (n->plural ? k->enplural : k->en));
+}
+static void spanish_verb(const Notice *c, bool polite, char out[128])
+{
+    const Verb *v = &verbs[c->verb];
+    int p = person(&c->subj, polite);
+    size_t n = strlen(v->es) - 2;
+    const char *pre = c->negative ? "no " : "", *stem = v->es, *end = "";
+    static const char *const prs[][5] = {
+        {"o", "as", "a", "amos", "an"}, {"o", "es", "e", "emos", "en"}, {"o", "es", "e", "imos", "en"}};
+    static const char *const past[][5] = {{"é", "aste", "ó", "amos", "aron"},
+                                          {"í", "iste", "ió", "imos", "ieron"}};
+    static const char *const future[] = {"é", "ás", "á", "emos", "án"}, *const can[] = {"puedo", "puedes",
+                                                                                        "puede", "podemos",
+                                                                                        "pueden"};
+    static const char *const be[] = {"soy", "eres", "es", "somos", "son"}, *const was[] = {"fui", "fuiste",
+                                                                                           "fue", "fuimos",
+                                                                                           "fueron"};
+    static const char *const brought[] = {"traje", "trajiste", "trajo", "trajimos", "trajeron"},
+                             *const ref[] = {"me ", "te ", "se ", "nos ", "se "};
+    int group = v->es[n] == 'a' ? 0 : v->es[n] == 'e' ? 1 : 2;
+    if (c->tense == ABILITY) {
+        snprintf(out, 128, "%s%s %s", pre, can[p], v->es);
+        return;
+    }
+    if (c->tense == FUTURE) {
+        stem = c->verb == LEAVE ? "saldr" : v->es;
+        n = strlen(stem);
+        end = future[p];
+    } else if (c->verb == BE || (c->verb == BRING && c->tense == PAST)) {
+        stem = c->verb == BRING ? brought[p] : c->tense == PAST ? was[p] : be[p];
+        n = strlen(stem);
+    } else if (c->tense == PRESENT) {
+        if (p == 0 && c->verb == LEAVE)
+            stem = "salg";
+        else if (p == 0 && c->verb == BRING)
+            stem = "traig";
+        else if (p != 3 && *v->changed)
+            stem = v->changed;
+        if (stem != v->es)
+            n = strlen(stem);
+        end = prs[group][p];
+    } else {
+        if (p == 0 && c->verb == START)
+            stem = "empec";
+        else if (p == 0 && c->verb == ARRIVE)
+            stem = "llegu";
+        else if (p == 0 && c->verb == POSTPONE)
+            stem = "aplac";
+        if (stem != v->es)
+            n = strlen(stem);
+        end = past[group == 0 ? 0 : 1][p];
+    }
+    snprintf(out, 128, "%s%s%.*s%s", pre, c->verb == RESUME ? ref[p] : "", (int)n, stem, end);
+}
+static void english_verb(const Notice *c, bool plain, char out[128])
+{
+    const Verb *v = &verbs[c->verb];
+    int p = person(&c->subj, false);
+    const char *aux = "", *base = v->base, *neg = "";
+    if (c->tense == FUTURE)
+        aux = "will";
+    else if (c->tense == ABILITY)
+        aux = "can";
+    else if (c->verb == BE) {
+        aux = c->tense == PAST ? (p == 0 || p == 2 ? "was" : "were")
+                               : (p == 0   ? "am"
+                                  : p == 2 ? "is"
+                                           : "are");
+        base = "";
+    } else if (c->negative)
+        aux = c->tense == PAST ? "did" : p == 2 ? "does" : "do";
+    else
+        base = c->tense == PAST ? v->past : p == 2 ? v->third : v->base;
+    if (c->negative) {
+        neg = plain && strcmp(aux, "am") ? "n't" : " not";
+        if (plain && !strcmp(aux, "will"))
+            aux = "wo";
+        if (plain && !strcmp(aux, "can"))
+            aux = "ca";
+        if (!plain && !strcmp(aux, "can"))
+            neg = "not";
+    }
+    snprintf(out, 128, "%s%s%s%s", aux, neg, *aux && *base ? " " : "", base);
+}
+static void japanese_verb(const Notice *c, bool polite, char out[128])
+{
+    const Verb *v = &verbs[c->verb];
+    if (c->verb == BE) {
+        const char *s = c->tense == PAST ? (c->negative ? (polite ? "ではありませんでした" : "ではなかった")
+                                                        : (polite ? "でした" : "だった"))
+                                         : (c->negative ? (polite ? "ではありません" : "ではない")
+                                                        : (polite ? "です" : "だ"));
+        snprintf(out, 128, "%s", s);
+        return;
+    }
+    const char *form =
+        c->tense == ABILITY
+            ? (c->negative ? (polite ? "できません" : "できない") : (polite ? "できます" : "できる"))
+        : c->tense == PAST
+            ? (c->negative ? (polite ? "しませんでした" : "しなかった") : (polite ? "しました" : "した"))
+            : (c->negative ? (polite ? "しません" : "しない") : (polite ? "します" : "する"));
+    snprintf(out, 128, "%s%s", v->ja, form);
+}
+
+static bool digit(char c) { return c >= '0' && c <= '9'; }
+static void erase(char *s, size_t at, size_t n)
+{
+    memmove(s + at, s + at + n, strlen(s + at + n) + 1);
+    size_t k = 0;
+    for (size_t i = 0; s[i]; ++i)
+        if (!ascii_space(s[i]) || (k && s[k - 1] != ' '))
+            s[k++] = ascii_space(s[i]) ? ' ' : s[i];
+    s[k] = '\0';
+    strip(s);
+}
+static bool bounded_word(const char *s, size_t at, const char *word)
+{
+    size_t n = strlen(word);
+    return (!at || ascii_space(s[at - 1]) || s[at - 1] == ',') && strlen(s + at) >= n &&
+           equiv(s + at, word, n) && (!s[at + n] || ascii_space(s[at + n]) || s[at + n] == ',');
+}
+static bool number2(const char *s, size_t *n, int *value)
+{
+    if (!digit(*s))
+        return false;
+    *n = digit(s[1]) ? 2u : 1u;
+    *value = s[0] - '0';
+    if (*n == 2)
+        *value = *value * 10 + (s[1] - '0');
+    return !digit(s[*n]);
+}
+static bool clock_at(const char *s, Locale l, size_t *used, int *hh, int *mm)
+{
+    size_t i = 0, k;
+    int hour, minute = 0;
+    int halfday = -1;
+    if (l == JA && (!strncmp(s, "午前", strlen("午前")) || !strncmp(s, "午後", strlen("午後")))) {
+        halfday = !strncmp(s, "午後", strlen("午後"));
+        i = strlen("午前");
+    } else if (l != JA) {
+        const char *prefix = l == ES ? "a las " : "at ";
+        if (strlen(s) >= strlen(prefix) && equiv(s, prefix, strlen(prefix)))
+            i = strlen(prefix);
+        else if (l == ES && strlen(s) >= 5 && equiv(s, "a la ", 5))
+            i = 5;
+        else
+            return false;
+    }
+    if (!number2(s + i, &k, &hour))
+        return false;
+    i += k;
+    if (l == JA) {
+        if (strncmp(s + i, "時", 3))
+            return false;
+        i += 3;
+        if (number2(s + i, &k, &minute)) {
+            i += k;
+            if (strncmp(s + i, "分", 3))
+                return false;
+            i += 3;
+        }
+        if (!strncmp(s + i, "半", 3) && !minute) {
+            i += 3;
+            minute = 30;
+        }
+        if (!strncmp(s + i, "に", 3))
+            i += 3;
+        if (halfday >= 0) {
+            if (!hour || hour > 12)
+                return false;
+            hour = hour % 12 + halfday * 12;
+        }
+    } else {
+        if (s[i] == ':') {
+            ++i;
+            if (!number2(s + i, &k, &minute) || k != 2)
+                return false;
+            i += k;
+        }
+        const char *const modifiers[] = {" AM",          " PM",          " de la mañana",
+                                         " de la tarde", " de la noche", " del mediodía"};
+        for (size_t m = 0; m < COUNT(modifiers); ++m) {
+            size_t n = strlen(modifiers[m]);
+            if (strlen(s + i) < n || !equiv(s + i, modifiers[m], n))
+                continue;
+            if (hour < 1 || hour > 12)
+                return false;
+            if (m == 0 || m == 2) {
+                if (hour == 12)
+                    hour = 0;
+            } else if (m == 4) {
+                if (hour == 12)
+                    hour = 0;
+                else
+                    hour += 12;
+            } else if (hour < 12)
+                hour += 12;
+            i += n;
+            break;
+        }
+        if (s[i] && !ascii_space(s[i]) && s[i] != ',')
+            return false;
+    }
+    if (hour > 23 || minute > 59)
+        return false;
+    *hh = hour;
+    *mm = minute;
+    *used = i;
+    return true;
+}
+static bool timing(char *s, Locale l, Notice *c)
+{
+    c->day = -1;
+    c->hour = -1;
+    /* Parse clocks before day words so Spanish AM expressions remain whole. */
+    for (size_t i = 0; s[i];) {
+        size_t used = 0;
+        int h, m;
+        if ((l == JA || !i || ascii_space(s[i - 1])) && clock_at(s + i, l, &used, &h, &m)) {
+            if (c->hour >= 0)
+                return false;
+            c->hour = h;
+            c->minute = m;
+            if (s[i + used] == ',')
+                ++used;
+            erase(s, i, used);
+            i = 0;
+        } else
+            ++i;
+    }
+    for (size_t i = 0; s[i];) {
+        bool removed = false;
+        for (size_t d = 0; d < COUNT(days); ++d) {
+            const char *word = days[d][l];
+            size_t n = strlen(word);
+            if (l == JA ? (strncmp(s + i, word, n) != 0) : !bounded_word(s, i, word))
+                continue;
+            if (c->day >= 0)
+                return false;
+            c->day = (int)d;
+            if (s[i + n] == ',')
+                ++n;
+            erase(s, i, n);
+            removed = true;
+            i = 0;
+            break;
+        }
+        if (!removed)
+            ++i;
+    }
+    return true;
+}
+static bool amount(char *s, Locale l, Notice *c)
+{
+    if (l == ES)
+        (void)cut(s, "de", true);
+    size_t i = 0;
+    if (s[i] == '-' || s[i] == '+')
+        ++i;
+    size_t first = i;
+    while (digit(s[i]))
+        ++i;
+    if (first == i)
+        return false;
+    if (s[i] == '.' || (l == ES && s[i] == ',')) {
+        ++i;
+        size_t a = i;
+        while (digit(s[i]))
+            ++i;
+        if (i == a)
+            return false;
+    }
+    if (!exact_cpy(c->amount, sizeof c->amount, s, i))
+        return false;
+    for (size_t k = 0; k < i; ++k)
+        if (c->amount[k] == ',')
+            c->amount[k] = '.';
+    memmove(s, s + i, strlen(s + i) + 1);
+    strip(s);
+    for (size_t k = 0; k < COUNT(units); ++k) {
+        const Unit *u = &units[k];
+        if (!term(s, l == JA   ? u->ja
+                     : l == ES ? u->es
+                               : u->en) &&
+            !term(s, l == JA   ? u->ja
+                     : l == ES ? u->ess
+                               : u->ens))
+            continue;
+        c->unit = (int)k;
+        return true;
+    }
+    return false;
+}
+static void predicate(const Notice *c, Locale l, bool polite, char out[128])
+{
+    if (l == ES)
+        spanish_verb(c, polite, out);
+    else if (l == JA)
+        japanese_verb(c, polite, out);
+    else
+        english_verb(c, !polite, out);
+}
+static bool japanese_form(const char *s, const Notice *c, bool polite)
+{
+    char form[128];
+    japanese_verb(c, polite, form);
+    if (term(s, form))
+        return true;
+    const char *lemma = verbs[c->verb].plain;
+    if (c->tense == PRESENT && !c->negative && !polite && *lemma && term(s, lemma))
+        return true;
+    /* Facility nouns use a lexicalized action with the same inflection. */
+    if (c->verb == OPEN || c->verb == CLOSE) {
+        const char *const alt[] = {c->verb == OPEN ? "開店" : "閉店", c->verb == OPEN ? "開場" : "閉場"};
+        for (size_t i = 0; i < COUNT(alt); ++i) {
+            char contracted[128];
+            snprintf(contracted, sizeof contracted, "%s%s", alt[i], form + strlen(verbs[c->verb].ja));
+            if (term(s, contracted))
+                return true;
+        }
+    }
+    return false;
+}
+static bool parse_clause(const char *source, Locale l, Notice *out)
+{
+    char s[768];
+    if (!exact_cpy(s, sizeof s, source, strlen(source)))
+        return false;
+    Notice basis = {0};
+    basis.unit = -1;
+    basis.polite = true;
+    strip(s);
+    if (!timing(s, l, &basis))
+        return false;
+    if (l == JA) {
+        char *topic = strstr(s, "は");
+        if (!topic)
+            return false;
+        *topic = '\0';
+        char nom[160];
+        if (!exact_cpy(nom, sizeof nom, s, strlen(s)) ||
+            !nominal(nom, JA, &basis.subj, true, &basis.polite) || *nom)
+            return false;
+        memmove(s, topic + 3, strlen(topic + 3) + 1);
+    } else if (!nominal(s, l, &basis.subj, true, &basis.polite))
+        return false;
+    bool found = false;
+    for (size_t v = 0; v < COUNT(verbs); ++v) {
+        for (int t = PRESENT; t <= ABILITY; ++t) {
+            if ((l == JA && t == FUTURE) ||
+                ((basis.day == 1 || basis.day == 4) && t != PAST && t != ABILITY) ||
+                ((basis.day == 2 || basis.day == 3) && t == PAST))
+                continue;
+            if (v == BE && t == ABILITY)
+                continue;
+            for (int neg = 0; neg <= 1; ++neg)
+                for (int style = 0; style <= 1; ++style) {
+                    Notice c = basis;
+                    c.verb = (int)v;
+                    c.tense = (Tense)t;
+                    c.negative = neg != 0;
+                    if (l == ES && basis.subj.pronoun == 2 && basis.polite != (style != 0))
+                        continue;
+                    c.polite = l == ES ? basis.polite : style != 0;
+                    char rest[768], form[128];
+                    memcpy(rest, s, strlen(s) + 1);
+                    if (l == JA) {
+                        if (verbs[v].object) {
+                            char *object = strstr(rest, "を");
+                            if (!object)
+                                continue;
+                            *object = '\0';
+                            char obj[160];
+                            if (!exact_cpy(obj, sizeof obj, rest, strlen(rest)) ||
+                                !nominal(obj, JA, &c.obj, false, &c.polite) || *obj)
+                                continue;
+                            memmove(rest, object + 3, strlen(object + 3) + 1);
+                        } else if (v == BE) {
+                            japanese_verb(&c, style != 0, form);
+                            size_t n = strlen(rest), m = strlen(form);
+                            if (m > n || strcmp(rest + n - m, form))
+                                continue;
+                            rest[n - m] = '\0';
+                            if (!amount(rest, JA, &c))
+                                continue;
+                            rest[0] = '\0';
+                        }
+                        if (v != BE && !japanese_form(rest, &c, style != 0))
+                            continue;
+                    } else {
+                        predicate(&c, l, style != 0, form);
+                        if (!cut(rest, form, true))
+                            continue;
+                        if (v == BE) {
+                            if (!amount(rest, l, &c))
+                                continue;
+                        } else if (verbs[v].object) {
+                            if (l == ES && v == ATTEND)
+                                (void)cut(rest, "a", true);
+                            if (!nominal(rest, l, &c.obj, false, &c.polite) || *rest)
+                                continue;
+                        } else if (*rest)
+                            continue;
+                    }
+                    if (found &&
+                        (out->verb != c.verb || out->tense != c.tense || out->negative != c.negative))
+                        return false;
+                    if (!found || (style && l != ES))
+                        *out = c;
+                    found = true;
+                }
+        }
+    }
+    return found;
+}
+static bool render(const Notice *c, Locale l, const char *style, bool initial, MdWriter *w)
+{
+    bool polite = strcmp(style, "plain") && (!strcmp(style, "polite") || c->polite);
+    char subject[160], object[160] = "", verb[128], clock[80] = "", amount_text[96] = "";
+    show_nominal(&c->subj, l, polite, subject);
+    predicate(c, l, polite, verb);
+    if (verbs[c->verb].object)
+        show_nominal(&c->obj, l, polite, object);
+    if (c->hour >= 0) {
+        if (l == JA) {
+            if (c->minute)
+                snprintf(clock, sizeof clock, "%d時%d分に", c->hour, c->minute);
+            else
+                snprintf(clock, sizeof clock, "%d時に", c->hour);
+        } else {
+            int h = l == EN ? (c->hour % 12 == 0 ? 12 : c->hour % 12) : c->hour;
+            char hs[20];
+            if (c->minute)
+                snprintf(hs, sizeof hs, "%d:%02d", h, c->minute);
+            else
+                snprintf(hs, sizeof hs, "%d", h);
+            snprintf(clock, sizeof clock, "%s%s%s",
+                     l == EN        ? "at "
+                     : c->hour == 1 ? "a la "
+                                    : "a las ",
+                     hs,
+                     l == ES        ? ""
+                     : c->hour < 12 ? " AM"
+                                    : " PM");
+        }
+    }
+    if (c->unit >= 0) {
+        char v[32];
+        memcpy(v, c->amount, strlen(c->amount) + 1);
+        if (l == ES)
+            for (size_t i = 0; v[i]; ++i)
+                if (v[i] == '.')
+                    v[i] = ',';
+        const Unit *u = &units[c->unit];
+        bool one = !strcmp(v, "1");
+        snprintf(amount_text, sizeof amount_text, "%s%s%s", v, l == JA ? "" : " ",
+                 l == JA   ? u->ja
+                 : l == ES ? (one ? u->es : u->ess)
+                           : (one ? u->en : u->ens));
+    }
+    const char *day = c->day >= 0 ? days[c->day][l] : "";
+    if (l == JA) {
+        md_write(w, subject);
+        md_write(w, "は");
+        md_write(w, day);
+        md_write(w, clock);
+        md_write(w, amount_text);
+        if (*object) {
+            md_write(w, object);
+            md_write(w, "を");
+        }
+        md_write(w, verb);
+        md_write(w, "。");
+    } else {
+        if (initial && subject[0] >= 'a' && subject[0] <= 'z')
+            subject[0] = (char)(subject[0] - 32);
+        md_write(w, subject);
+        md_write(w, " ");
+        md_write(w, verb);
+        if (*object) {
+            md_write(w, l == ES && c->verb == ATTEND ? " a " : " ");
+            md_write(w, object);
+        }
+        if (*amount_text) {
+            md_write(w, l == ES ? " de " : " ");
+            md_write(w, amount_text);
+        }
+        if (*day) {
+            md_write(w, " ");
+            md_write(w, day);
+        }
+        if (*clock) {
+            md_write(w, " ");
+            md_write(w, clock);
+        }
+        md_write(w, ".");
+    }
+    return w->ok;
+}
+
+typedef struct {
+    int weather; /* 1 is rain and 2 is snow. Zero uses the parsed notice. */
+    bool present, negative;
+    Notice notice;
+    char source[768];
+} Condition;
+
+static const char *const weather[][3][2] = {
+    {{"雨が降る", "雨が降らない"}, {"it rains", "it does not rain"}, {"llueve", "no llueve"}},
+    {{"雪が降る", "雪が降らない"}, {"it snows", "it does not snow"}, {"nieva", "no nieva"}}};
+
+static bool read_condition(char *clause, Locale l, Condition *c)
+{
+    strip(clause);
+    char *separator;
+    size_t skip;
+    if (l == JA) {
+        const char *const markers[] = {"場合は、", "場合、", "なら、"};
+        separator = NULL;
+        skip = 0;
+        for (size_t i = 0; i < COUNT(markers); ++i) {
+            separator = strstr(clause, markers[i]);
+            if (separator) {
+                skip = strlen(markers[i]);
+                break;
+            }
+        }
+        if (!separator)
+            return true;
+    } else {
+        if (!cut(clause, l == ES ? "si" : "if", true))
+            return true;
+        separator = strchr(clause, ',');
+        if (!separator)
+            return false;
+        skip = 1;
+    }
+    c->present = true;
+    if (!exact_cpy(c->source, sizeof c->source, clause, (size_t)(separator - clause)))
+        return false;
+    strip(c->source);
+    memmove(clause, separator + skip, strlen(separator + skip) + 1);
+    strip(clause);
+    for (size_t i = 0; i < COUNT(weather); ++i)
+        for (int neg = 0; neg < 2; ++neg)
+            if (term(c->source, weather[i][l][neg])) {
+                c->weather = (int)i + 1;
+                c->negative = neg != 0;
+                return true;
+            }
+    return parse_clause(c->source, l, &c->notice) && c->notice.tense != FUTURE;
+}
+
+static bool write_condition(const Condition *c, Locale l, const char *style, MdWriter *w)
+{
+    if (!c->present)
+        return true;
+    if (l != JA)
+        md_write(w, l == EN ? "If " : "Si ");
+    if (c->weather)
+        md_write(w, weather[c->weather - 1][l][c->negative]);
+    else {
+        char body[768];
+        MdWriter nested = {body, 0, sizeof body, true};
+        if (!render(&c->notice, l, l == JA ? "plain" : style, false, &nested))
+            return false;
+        size_t punct = l == JA ? strlen("。") : 1;
+        if (nested.len < punct)
+            return false;
+        body[nested.len - punct] = '\0';
+        if (l == JA && c->notice.verb == BE && c->notice.tense == PRESENT && !c->notice.negative) {
+            /* A nominal clause uses the attributive copula before 場合. */
+            size_t n = strlen(body), end = strlen("だ");
+            if (n < end || strcmp(body + n - end, "だ"))
+                return false;
+            body[n - end] = '\0';
+            md_write(w, body);
+            md_write(w, "の");
+        } else
+            md_write(w, body);
+    }
+    md_write(w, l == JA ? "場合は、" : ", ");
+    return w->ok;
+}
+
+bool md_spanish_translate(const char *src, size_t bytes, const char *from, const char *to, const char *style,
+                          char *out, size_t cap, MdWriter *basis)
+{
+    Locale l = !strcmp(from, "ja") ? JA : !strcmp(from, "en") ? EN : ES;
+    Locale target = !strcmp(to, "ja") ? JA : !strcmp(to, "en") ? EN : ES;
+    MdWriter w = {out, 0, cap, true};
+    out[0] = '\0';
+    md_write(basis, "[");
+    size_t count = 0;
+    for (size_t at = 0; at < bytes;) {
+        while (at < bytes && ascii_space(src[at]))
+            ++at;
+        if (at == bytes)
+            break;
+        size_t start = at;
+        while (at < bytes) {
+            if (src[at] == '.' && !(at > start && at + 1 < bytes && digit(src[at - 1]) && digit(src[at + 1])))
+                break;
+            if (bytes - at >= 3 && !memcmp(src + at, "。", 3))
+                break;
+            ++at;
+        }
+        char clause[768];
+        Notice c = {0};
+        Condition condition = {0};
+        if (count >= 8 || at == start || !exact_cpy(clause, sizeof clause, src + start, at - start) ||
+            !read_condition(clause, l, &condition) || !parse_clause(clause, l, &c))
+            return false;
+        if (count) {
+            if (target != JA)
+                md_write(&w, " ");
+            md_write(basis, ",");
+        }
+        if (!write_condition(&condition, target, style, &w) ||
+            !render(&c, target, style, !condition.present, &w))
+            return false;
+        char meta[170];
+        snprintf(meta, sizeof meta, "{\"開始\":%zu,\"終了\":%zu,\"述語\":\"%s\",\"時制\":\"%s\",\"否定\":%s",
+                 start, at, verbs[c.verb].base,
+                 c.tense == PAST      ? "過去"
+                 : c.tense == ABILITY ? "可能"
+                 : c.tense == FUTURE  ? "未来"
+                                      : "非過去",
+                 c.negative ? "true" : "false");
+        md_write(basis, meta);
+        if (condition.present) {
+            md_write(basis, ",\"条件節\":");
+            md_quote_n(basis, condition.source, strlen(condition.source));
+        }
+        char role[160];
+        show_nominal(&c.subj, EN, true, role);
+        md_write(basis, ",\"主語\":");
+        md_quote_n(basis, role, strlen(role));
+        if (verbs[c.verb].object) {
+            show_nominal(&c.obj, EN, true, role);
+            md_write(basis, ",\"対象\":");
+            md_quote_n(basis, role, strlen(role));
+        }
+        if (c.day >= 0) {
+            md_write(basis, ",\"相対日\":");
+            md_quote_n(basis, days[c.day][JA], strlen(days[c.day][JA]));
+        }
+        if (c.hour >= 0) {
+            snprintf(meta, sizeof meta, ",\"時\":%d,\"分\":%d", c.hour, c.minute);
+            md_write(basis, meta);
+        }
+        if (c.unit >= 0) {
+            md_write(basis, ",\"数量\":");
+            md_quote_n(basis, c.amount, strlen(c.amount));
+            md_write(basis, ",\"単位\":");
+            md_quote_n(basis, units[c.unit].en, strlen(units[c.unit].en));
+        }
+        md_write(basis, "}");
+        ++count;
+        if (at < bytes)
+            at += src[at] == '.' ? 1u : 3u;
+    }
+    md_write(basis, "]");
+    return count > 0 && w.ok && basis->ok;
+}

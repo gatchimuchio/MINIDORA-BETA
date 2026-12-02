@@ -411,7 +411,19 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     const char *previous = string_field(j,frame,"前焦点");
     const char *statement = string_field(j,frame,"発話");
     if (!act || !topic || !focus || !statement) return false;
-    if (!strcmp(act,"選択") || !strcmp(act,"活動")) {
+    if (!strcmp(act,"話題復帰") || !strcmp(act,"話題開始")) {
+        const char *remark=string_field(j,frame,"付記");
+        bool resumed=!strcmp(act,"話題復帰");
+        if (english) md_write(w,resumed ? "Earlier you said " : "Let's talk about ");
+        write_discourse_reference(w,statement,english);
+        md_write(w,english ? "." : resumed ? "と話していましたね。" : "について話しましょう。");
+        if (remark) {
+            if (english) md_write(w," You just added ");
+            else md_write(w,"今回は");
+            write_discourse_reference(w,remark,english);
+            md_write(w,english ? "." : "と付け加えました。");
+        }
+    } else if (!strcmp(act,"選択") || !strcmp(act,"活動")) {
         bool selected = !strcmp(act,"選択");
         if (english) md_write(w,selected ? "You mentioned " : "You said ");
         else if (selected) md_write(w,"先ほどの発言は");
@@ -460,6 +472,12 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         md_write(w,english ? "[" : "［");
         write_label(w,certainty,english,evidence_labels,sizeof(evidence_labels) / sizeof(*evidence_labels));
         md_write(w,english ? "] " : "］");
+    }
+    if (!strcmp(type,"創作")) {
+        const char *text=string_field(j,block,english ? "英語本文" : "本文");
+        if (!text) return false;
+        write_display(w,text,DISPLAY_PROSE,false);
+        return w->ok;
     }
     if (!strcmp(type,"会話")) return write_discourse(w,j,block,english);
     if (!strcmp(type,"文") || !strcmp(type,"部分文")) {
@@ -680,6 +698,12 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     const char *id = string_field(j,md_json_get(j,body,"専門能力"),"識別");
     bool valid;
     if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);
+    else if (id && !strcmp(id,"short-notice-translation")) {
+        int block=node_is(j,blocks,MD_JSON_ARRAY)?j->nodes[blocks].child:-1;
+        const char *translation=string_field(j,md_json_get(j,block,"値"),"訳文");
+        valid=translation!=NULL;
+        if(valid) write_display(&w,translation,DISPLAY_QUOTATION,false);
+    }
     else if (id && !strcmp(id,"document-field-review")) valid = write_field_review(&w,j,blocks,english);
     else if (id && !strcmp(id,"finite-function-boundary-repair")) valid = write_code_repair(&w,j,blocks,english);
     else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);
@@ -1057,6 +1081,10 @@ static char *render_body(const MdJson *j, int body, bool english) {
                                  "取得資料の明示された主張を、原典位置と適用条件付きで記録しました。");
     if (!strcmp(reason,"DOCUMENT_REGISTERED"))
         return md_copy(english ? "The document is available as source material." : "資料を参照できるように登録しました。");
+    if (!strcmp(reason,"TRANSLATION_PRIOR_REQUIRED"))
+        return md_copy(english ? "This conversation has no matching confirmed translation to revise." : "この会話で文体を変える確定訳を特定できません。");
+    if (!strcmp(reason,"TRANSLATION_UNRESOLVED"))
+        return md_copy(english ? "I could not establish the meaning of the full source text." : "対応する語義と文型から原文全体の意味を確定できません。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_PAIR_REQUIRED"))
         return md_copy(english ? "Attach the two documents to compare in this conversation." : "この会話に比較する資料を2件添付してください。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_PAIR_AMBIGUOUS"))
@@ -1065,6 +1093,24 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english ? "There is no earlier document comparison in this topic." : "この話題に以前の資料比較はありません。");
     if (!strcmp(reason,"DOCUMENT_NOT_AVAILABLE"))
         return md_copy(english ? "There is no matching document to cite." : "照会対象の資料を特定できません。");
+    if (!strcmp(reason,"FICTION_SOURCE_UNAVAILABLE"))
+        return md_copy(english ? "Which story would you like to revise? This topic has no saved story brief." :
+                               "どの物語を書き直しますか。この話題には再利用できる物語の設定がありません。");
+    if (!strcmp(reason,"FICTION_CONSTRAINT_UNRESOLVED"))
+        return md_copy(english ? "Which story constraints should I use? I can use one protagonist, one setting, up to three props, and one to eight sentences." :
+                    "物語の条件を確認させてください。主人公と舞台は各一つ、小道具は三つまで、本文は一文から八文で指定できます。");
+    if (!strcmp(reason,"DIALOGUE_TOPIC_NOT_FOUND"))
+        return md_copy(english ? "I couldn't find that topic in the confirmed statements in this conversation." :
+                                 "この会話で確定した発言には、指定された話題が見つかりませんでした。");
+    if (!strcmp(reason,"DISCOURSE_RELATION_SUBJECT_UNRESOLVED"))
+        return md_copy(english ? "Which subject does the pronoun refer to? Give the name in your premise or question." :
+                                 "その代名詞が指す対象を特定できません。前提や質問に対象の名前を添えてください。");
+    if (!strcmp(reason,"DIALOGUE_TOPIC_AMBIGUOUS"))
+        return md_copy(english ? "Several earlier statements match. Quote the full statement you want to return to." :
+                                 "この話題に合う発言が複数あります。戻りたい発言の全文を「」に入れて指定してください。");
+    if (!strcmp(reason,"DIALOGUE_TOPIC_SELECTOR_INCOMPLETE") || !strcmp(reason,"DIALOGUE_TOPIC_REMARK_LIMIT"))
+        return md_copy(english ? "Give the topic name and put any new remark after it in a short sentence." :
+                                 "戻りたい話題の名前を指定してください。付け加える内容があれば、その後に短い文で書いてください。");
     if (!strcmp(reason,"CONTEXT_REFERENCE_UNAVAILABLE"))
         return md_copy(english ? "No available result matches that reference." : "その指示語が示す利用可能な結果がありません。");
     if (!strcmp(reason,"CONTEXT_REFERENCE_AMBIGUOUS"))

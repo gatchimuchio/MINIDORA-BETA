@@ -1397,6 +1397,8 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
         st=w.ok?MD_OK:MD_REJECTED;
     } else st=document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,&input) :
                          md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,&input);
+    if (st==MD_OK && !document && !structured && grammar>=MD_INPUT_C70_R7)
+        st=md_core_bind_discourse(&s->scope,turn,s->records,&input);
     if (st==MD_OK && s->voice_origin && s->voice_turn==turn &&
         (document || structured || !voice_origin_write(&input,s->voice_origin))) return MD_REJECTED;
     input.knowledge = s->knowledge;
@@ -1690,7 +1692,7 @@ static MdStatus news_acquire(MdSession *s, const char *feed, const MdWebAttempt 
     if (!w.ok) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,&result);
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R7,NULL,NULL,NULL,false,&result);
     s->news_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
@@ -1768,7 +1770,7 @@ static void order_news_candidates(NewsReview *review, int64_t day) {
 
 MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R7,NULL,NULL,NULL,false,out);
     int64_t target_day;
     char clock[21];
     if (status != MD_OK || structured || !s->news_feed_count || !news_window(out,&target_day,clock))
@@ -1804,7 +1806,7 @@ MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structur
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R7,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2182,7 +2184,7 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R7,NULL,NULL,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
@@ -2598,4 +2600,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.6 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.7 (JSONL 1)"; }

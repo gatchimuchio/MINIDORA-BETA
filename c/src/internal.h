@@ -149,6 +149,7 @@ MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source,
                           MdInput *input);
 MdStatus md_core_step(const MdScope *scope, size_t turn, const MdInput *input, const MdRecorded *records,
                       char decision[MD_WIRE_CAP], MdChange *change);
+MdStatus md_core_bind_discourse(const MdScope *scope,size_t turn,const MdRecorded *records,MdInput *input);
 MdStatus md_core_evaluate(const MdScope *scope, size_t turn, const MdInput *input,
                           const MdRecorded *records, size_t count, char decision[MD_WIRE_CAP],
                           MdChange *change);

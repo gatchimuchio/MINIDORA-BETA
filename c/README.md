@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.6` (`C70.r6`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.7` (`C70.r7`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -16,7 +16,13 @@ Run the executable without arguments for the interactive CLI. Input and JSONL us
 
 ## POSIX
 
-Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. This snapshot was verified on Windows.
+Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. Linux HTTPS uses libcurl 8.5 or later and the system CA store. Install the development package for the system C compiler before building. Windows uses WinHTTP.
+
+## Conversation history and short texts
+
+- Name a previously discussed topic to revisit it, even after unrelated calculations. For example, `さっきの虫の声の話に戻るけど、今朝は聞こえませんでした。` links the new remark to an earlier matching report in the same conversation. If multiple reports fit, the response asks which one you mean.
+- `短い童話を書いて。主人公は澪。舞台は岬。小道具は鈴。読者は幼児。本文は三文。` composes a labeled fictional narrative from the specified brief. `その物語を二文にして` changes its length. A brief supports one to eight sentences and up to three props. The JSONL result contains the plot, ordered events, source references and text.
+- `「図書館は明日9時30分に開館しません。」をスペイン語に翻訳して` translates a supported short sentence. `Haz esa traducción más informal.` revises the register of the earlier translation in the same conversation. Unsupported words and unresolved tense are reported.
 
 ## Development status
 
@@ -78,7 +84,7 @@ Start with `--profiles EXISTING_DIRECTORY --document FILE`. In the chat, `/profi
 
 ## News and source reuse
 
-On Windows, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader follows candidates from the authorized feed, checks the publication time in each article and returns excerpts with links. Repeat `--allow-web HOST` and `--news-feed HTTPS_URL` to include multiple sources. Every feed and article must match an authorized host. Each news request shares a total budget of up to 2,000,000 bytes, with at most 1,500,000 bytes per news response. Use `--web-max-bytes N` to lower the budget. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
+On Windows or a Linux build with HTTPS enabled, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader follows candidates from the authorized feed, checks the publication time in each article and returns excerpts with links. Repeat `--allow-web HOST` and `--news-feed HTTPS_URL` to include multiple sources. Every feed and article must match an authorized host. Each news request shares a total budget of up to 2,000,000 bytes, with at most 1,500,000 bytes per news response. Use `--web-max-bytes N` to lower the budget. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
 
 ## Retrying a request
 

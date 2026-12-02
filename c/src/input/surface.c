@@ -5395,6 +5395,197 @@ bool md_surface_parse_c70_r5(const char *text,size_t bytes,MdSurfaceDocument *ou
 
 static bool phrase_is(const char *input,size_t n,const char *phrase);
 
+static size_t dialogue_prefix(const char *text,MdSurfaceSpan s,const char *const *forms,size_t count)
+{
+    for (size_t i=0;i<count;++i) {
+        size_t n=strlen(forms[i]);
+        if (n<=s.end-s.begin && phrase_is(text+s.begin,n,forms[i])) return n;
+    }
+    return 0;
+}
+
+static MdSurfaceSpan dialogue_trim(const char *text,MdSurfaceSpan s)
+{
+    while (s.begin<s.end) {
+        if (text[s.begin]==' ') ++s.begin;
+        else if (s.end-s.begin>=3 && !memcmp(text+s.begin,"　",3)) s.begin+=3;
+        else break;
+    }
+    while (s.end>s.begin) {
+        if (text[s.end-1]==' ') --s.end;
+        else if (s.end-s.begin>=3 && !memcmp(text+s.end-3,"　",3)) s.end-=3;
+        else break;
+    }
+    return s;
+}
+
+static bool class_term(const char *s,MdSurfaceSpan span)
+{
+    if (span.end<=span.begin || span.end-span.begin>MD_ID_LIMIT) return false;
+    for (size_t i=span.begin;i<span.end;++i) {
+        unsigned char c=(unsigned char)s[i];
+        if (c<128 && !((c>='A'&&c<='Z') || (c>='a'&&c<='z') || (c>='0'&&c<='9') || c=='-' || c=='_')) return false;
+        static const char *const forbidden[]={"は","を","が","、","。","？","！","「","」","：","　"};
+        if (dialogue_prefix(s,(MdSurfaceSpan){i,span.end},forbidden,sizeof forbidden/sizeof *forbidden)) return false;
+    }
+    return true;
+}
+
+/* A definite class statement from the speaker is a premise. Restrict this
+ * grammar to explicit nominal terms; an event, advice or a compound clause
+ * belongs to its own grammar. */
+static bool discourse_class(const char *s,MdSurfaceSpan line,MdSurfaceDocument *out)
+{
+    MdSurfaceSpan original=line;
+    static const char *const stops[]={"。","？","?",".","!"};
+    bool qmark=false;
+    for (size_t k=0;k<sizeof stops/sizeof *stops;++k) {
+        size_t n=strlen(stops[k]);
+        if (n<=line.end-line.begin && !memcmp(s+line.end-n,stops[k],n)) {
+            qmark=k==1 || k==2;line.end-=n;break;
+        }
+    }
+    static const char *const ja_end[]={"ではありませんか","じゃありませんか","ではないですか","ではありません","じゃありません","ではないです","ですか","です"};
+    MdSurfaceSpan subject={0,0},object={0,0};
+    bool negative=false,query=false;
+    for (size_t i=0;i<sizeof ja_end/sizeof *ja_end;++i) {
+        size_t n=strlen(ja_end[i]);
+        if (n>=line.end-line.begin || memcmp(s+line.end-n,ja_end[i],n)) continue;
+        negative=i<6;query=i<3 || i==6 || qmark;
+        size_t stop=line.end-n;
+        for (size_t k=line.begin;k+3<stop;++k) if (!memcmp(s+k,"は",3)) {
+            subject=(MdSurfaceSpan){line.begin,k};object=(MdSurfaceSpan){k+3,stop};break;
+        }
+        break;
+    }
+    if (!subject.end) {
+        static const char *const copulas[]={" is not an "," is not a "," is an "," is a "};
+        static const char *const articles[]={" not an "," not a "," an "," a "};
+        query=dialogue_prefix(s,line,(const char *const[]){"is "},1)!=0;
+        if (qmark && !query) return false;
+        if (query) line.begin+=3;
+        for (size_t i=line.begin+1;i<line.end;++i) {
+            for (size_t k=0;k<4;++k) {
+                const char *form=query ? articles[k] : copulas[k];
+                if (!dialogue_prefix(s,(MdSurfaceSpan){i,line.end},&form,1)) continue;
+                subject=(MdSurfaceSpan){line.begin,i};object=(MdSurfaceSpan){i+strlen(form),line.end};
+                negative=k<2;break;
+            }
+            if (subject.end) break;
+        }
+    }
+    if (!class_term(s,subject) || !class_term(s,object)) return false;
+    static const char *const anaphors[]={"それ","it"};
+    bool pronoun=false;
+    for (size_t i=0;i<2;++i) if (phrase_is(s+subject.begin,subject.end-subject.begin,anaphors[i])) pronoun=true;
+    *out=(MdSurfaceDocument){0};out->count=1;
+    out->clauses[0]=(MdSurface){.kind=MD_SURFACE_RELATION,.span=original,.subject=subject,.object=object,
+        .negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
+                                                     (pronoun ? "代名詞提示" : "前提提示")};
+    return true;
+}
+
+/* A topic selector and the optional new remark are distinct source ranges.
+ * Recognized but incomplete transitions are held instead of recorded as events. */
+bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    static const char *const return_en[]={"let's go back to ","let us go back to ","let's return to ","go back to ","return to ","back to "};
+    static const char *const open_en[]={"let's talk about ","let us talk about "};
+    static const char *const earlier[]={"さきほどの","先ほどの","先程の","さっきの","この前の","前回の","以前の","前の","先ほど話した","先程話した","さっき話した","この前話した","以前に話した","前に話した"};
+    static const char *const return_ja[]={"の話題に戻","の話に戻"};
+    static const char *const open_ja[]={"の話をしましょう","の話をしよう","について話しましょう","について話そう"};
+    static const char *const transitions[]={"るんだけど","るんですけど","るのですが","るけど","りますが","ってもいいですか","ってください","りたいです","りましょう","りたい","れますか","ろう","ります","って","る"};
+    static const char *const punctuation[]={"、","，",",","。","．",".","！","!","？","?"};
+    static const char *const vague[]={"こ","そ","あ","ど","例","別","さっき","先ほど","前","it","that","this","the subject","the topic"};
+    static const char *const left_quotes[]={"「","『","“","\""};
+    static const char *const right_quotes[]={"」","』","”","\""};
+    if (!text || !out || !bytes || bytes>4096) return false;
+    for (size_t i=0;i<bytes;++i) if ((unsigned char)text[i]<32) return false;
+    MdSurfaceSpan s=dialogue_trim(text,(MdSurfaceSpan){0,bytes}), remark={0,0};
+    size_t head=dialogue_prefix(text,s,return_en,sizeof return_en/sizeof *return_en);
+    bool opening=false;
+    if (!head) { head=dialogue_prefix(text,s,open_en,sizeof open_en/sizeof *open_en); opening=head!=0; }
+    bool en=head!=0;
+    if (!en) head=dialogue_prefix(text,s,earlier,sizeof earlier/sizeof *earlier);
+    s.begin+=head; s=dialogue_trim(text,s);
+    size_t q=0, nq=sizeof left_quotes/sizeof *left_quotes;
+    for (;q<nq;++q) if (dialogue_prefix(text,s,&left_quotes[q],1)) break;
+    bool quoted=q<nq;
+    MdSurfaceSpan name=s;
+    if (quoted) name.begin+=strlen(left_quotes[q]);
+    size_t at=name.begin,marker=0;
+    for (;at<s.end;++at) {
+        MdSurfaceSpan tail={at,s.end};
+        if (quoted) { if (dialogue_prefix(text,tail,&right_quotes[q],1)) break; continue; }
+        if (en && dialogue_prefix(text,tail,punctuation,sizeof punctuation/sizeof *punctuation)) break;
+        if (!en && (dialogue_prefix(text,tail,return_ja,2) || dialogue_prefix(text,tail,open_ja,4))) break;
+    }
+    name.end=at;
+    if (quoted) {
+        if (at==s.end) {
+            bool transition=en;
+            for (size_t k=name.begin;!transition && k<s.end;++k)
+                transition=dialogue_prefix(text,(MdSurfaceSpan){k,s.end},return_ja,2)!=0;
+            if (!transition) return false;
+            *out=(MdSurfaceDocument){0};out->count=1;
+            out->clauses[0]=(MdSurface){.kind=MD_SURFACE_EVENT,.operation="話題指定未確定",.span={0,bytes}};
+            return true;
+        }
+        at+=strlen(right_quotes[q]);
+    }
+    MdSurfaceSpan tail=dialogue_trim(text,(MdSurfaceSpan){at,s.end});
+    bool valid=true,requires_remark=false;
+    if (!en) {
+        marker=dialogue_prefix(text,tail,return_ja,2);
+        if (!marker) { marker=dialogue_prefix(text,tail,open_ja,4); opening=marker!=0; }
+        if (!marker) {
+            if (!discourse_class(text,dialogue_trim(text,(MdSurfaceSpan){0,bytes}),out)) return false;
+            /* The copula alone cannot choose between a class premise, a
+             * knowledge question, or another previously defined operation.
+             * Only fill an unbound clause or bind a typed relation subject. */
+            MdSurfaceDocument previous;
+            if (!md_surface_parse_c70_r6(text,bytes,&previous)) return true;
+            if (previous.count!=1) return false;
+            const MdSurface *known=previous.clauses;
+            if (known->kind==MD_SURFACE_RELATION)
+                return out->clauses[0].operation && !strcmp(out->clauses[0].operation,"代名詞照会");
+            return known->kind==MD_SURFACE_EVENT && known->operation && !strcmp(known->operation,"焦点");
+        }
+        tail.begin+=marker;
+        if (!opening) {
+            size_t verb=dialogue_prefix(text,tail,transitions,sizeof transitions/sizeof *transitions);
+            valid=verb!=0;
+            requires_remark=dialogue_prefix(text,tail,transitions,5)!=0;
+            tail.begin+=verb;
+        }
+    }
+    tail=dialogue_trim(text,tail);
+    if (tail.begin<tail.end) {
+        size_t delim=dialogue_prefix(text,tail,punctuation,sizeof punctuation/sizeof *punctuation);
+        if (!delim) valid=false;
+        requires_remark|=dialogue_prefix(text,tail,punctuation,3)!=0;
+        tail.begin+=delim; remark=dialogue_trim(text,tail);
+    }
+    if (remark.begin==remark.end) remark=(MdSurfaceSpan){0,0};
+    name=dialogue_trim(text,name);
+    size_t chars=0;
+    for (size_t i=name.begin;i<name.end;++i) {
+        if (((unsigned char)text[i]&0xc0u)!=0x80u) ++chars;
+        if (!quoted && (dialogue_prefix(text,(MdSurfaceSpan){i,name.end},punctuation,sizeof punctuation/sizeof *punctuation) ||
+                        dialogue_prefix(text,(MdSurfaceSpan){i,name.end},left_quotes,nq) ||
+                        dialogue_prefix(text,(MdSurfaceSpan){i,name.end},right_quotes,nq))) valid=false;
+    }
+    for (size_t i=0;!quoted && i<sizeof vague/sizeof *vague;++i)
+        if (phrase_is(text+name.begin,name.end-name.begin,vague[i])) valid=false;
+    valid=valid && chars && chars<=96 && (!requires_remark || remark.end) && (!opening || !remark.end);
+    *out=(MdSurfaceDocument){0};
+    out->count=1;
+    out->clauses[0]=(MdSurface){.kind=MD_SURFACE_EVENT,.span={0,bytes},
+        .operation=valid ? (opening ? "話題開始" : "話題復帰") : "話題指定未確定",
+        .focus=valid ? name : (MdSurfaceSpan){0,0},.message=remark};
+    return true;
+}
+
 bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     /* A function and its cases can be supplied as one JSON document, including
@@ -5417,6 +5608,12 @@ bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *ou
         }
     }
     return parse_recent(text,bytes,6,out);
+}
+
+bool md_surface_parse_c70_r7(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return md_surface_named_return(text,bytes,out) || md_surface_spanish(text,bytes,out) ||
+           md_surface_fiction(text,bytes,out) || md_surface_parse_c70_r6(text,bytes,out);
 }
 
 typedef struct {
