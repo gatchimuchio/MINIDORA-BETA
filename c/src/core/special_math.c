@@ -774,7 +774,10 @@ typedef struct {
 typedef struct {
     const MdJson *json;
     int next;
+    bool scalar_expressions;
 } JsonValues;
+
+static NumberStatus read_constant_expression(const char *text, size_t bytes, Rational *value);
 
 static NumberStatus read_text_term(void *context, size_t index, Rational *value)
 {
@@ -792,9 +795,13 @@ static NumberStatus read_json_term(void *context, size_t index, Rational *value)
     int node = values->next;
     values->next = values->json->nodes[node].next;
     const MdJsonNode *item = &values->json->nodes[node];
-    NumberStatus status = item->kind == MD_JSON_NUMBER ?
-                          read_value_literal(item->text,item->text_len,value) :
-                          read_number(values->json,node,value);
+    NumberStatus status;
+    if (item->kind == MD_JSON_STRING && values->scalar_expressions)
+        status = read_constant_expression(item->text,item->text_len,value);
+    else if (item->kind == MD_JSON_NUMBER)
+        status = read_value_literal(item->text,item->text_len,value);
+    else
+        status = read_number(values->json,node,value);
     return status == NUMBER_OK && !reduce(value) ? NUMBER_LIMIT : status;
 }
 
@@ -884,14 +891,15 @@ MdStatus md_math_statistics(size_t count, MdMathReadValue read, void *context, M
 MdStatus md_math_statistics_json(const MdJson *request, int values, MdMathResult *result)
 {
     if (!result || !array_node(request,values)) return MD_REJECTED;
-    JsonValues input = {request,request->nodes[values].child};
+    JsonValues input = {request,request->nodes[values].child,false};
     return calculate_statistics(array_count(request,values),read_json_term,&input,result);
 }
 
-static NumberStatus read_array(const MdJson *request, int array, size_t count, Rational *values)
+static NumberStatus read_array(const MdJson *request, int array, size_t count,
+                               bool scalar_expressions, Rational *values)
 {
     if (!count) return NUMBER_OK;
-    JsonValues input = {request,request->nodes[array].child};
+    JsonValues input = {request,request->nodes[array].child,scalar_expressions};
     return read_terms(count,read_json_term,&input,values);
 }
 
@@ -969,6 +977,12 @@ static bool write_distribution(size_t count, const Rational *weights, const Rati
 MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, int event,
                               MdMathResult *result)
 {
+    return md_math_distribution_inputs(request,weights,outcomes,event,false,result);
+}
+
+MdStatus md_math_distribution_inputs(const MdJson *request, int weights, int outcomes, int event,
+                                     bool scalar_expressions, MdMathResult *result)
+{
     if (!result || !array_node(request,weights) ||
         (outcomes != -1 && !array_node(request,outcomes)) ||
         (event != -1 && (outcomes == -1 || !array_node(request,event)))) return MD_REJECTED;
@@ -984,9 +998,9 @@ MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, 
     if (!values) return MD_ERROR;
     Rational *outcome_values = outcomes == -1 ? NULL : values+count;
     Rational *event_values = event == -1 ? NULL : values+count+outcome_count;
-    NumberStatus w = read_array(request,weights,count,values);
-    NumberStatus o = read_array(request,outcomes,outcome_count,outcome_values);
-    NumberStatus e = read_array(request,event,event_count,event_values);
+    NumberStatus w = read_array(request,weights,count,scalar_expressions,values);
+    NumberStatus o = read_array(request,outcomes,outcome_count,scalar_expressions,outcome_values);
+    NumberStatus e = read_array(request,event,event_count,scalar_expressions,event_values);
     const char *reason = NULL;
     Rational total = small_number(0);
     if (w == NUMBER_INVALID || o == NUMBER_INVALID || e == NUMBER_INVALID) reason = "DISTRIBUTION_VALUE_INVALID";
@@ -1162,6 +1176,12 @@ static bool write_linear(size_t rows, size_t columns, const Rational *original, 
 MdStatus md_math_linear_system(const MdJson *request, int coefficients, int constants,
                                MdMathResult *result)
 {
+    return md_math_linear_system_inputs(request,coefficients,constants,false,result);
+}
+
+MdStatus md_math_linear_system_inputs(const MdJson *request, int coefficients, int constants,
+                                      bool scalar_expressions, MdMathResult *result)
+{
     if (!result || !array_node(request,coefficients) || !array_node(request,constants)) return MD_REJECTED;
     *result = (MdMathResult){0};
     size_t rows = array_count(request,coefficients);
@@ -1176,7 +1196,7 @@ MdStatus md_math_linear_system(const MdJson *request, int coefficients, int cons
     Rational *original = calloc(rows*(columns+1u)+rows*width,sizeof *original);
     if (!original) return MD_ERROR;
     Rational *matrix = original+rows*(columns+1u);
-    JsonValues right = {request,request->nodes[constants].child};
+    JsonValues right = {request,request->nodes[constants].child,scalar_expressions};
     const char *reason = NULL;
     for (size_t row = 0; row < rows; ++row) {
         if (!array_node(request,first) || array_count(request,first) != columns) {
@@ -1184,7 +1204,7 @@ MdStatus md_math_linear_system(const MdJson *request, int coefficients, int cons
             break;
         }
         Rational *equation = original+row*(columns+1u);
-        NumberStatus left_status = read_array(request,first,columns,equation);
+        NumberStatus left_status = read_array(request,first,columns,scalar_expressions,equation);
         NumberStatus right_status = read_json_term(&right,row,&equation[columns]);
         if (left_status == NUMBER_INVALID || right_status == NUMBER_INVALID) {
             reason = "LINEAR_VALUE_INVALID";
@@ -1313,7 +1333,8 @@ MdStatus md_math_signed_scale(size_t count,MdMathReadValue read,void *context,in
 enum { ALGEBRA_VARIABLES=8, ALGEBRA_TERMS=256, ALGEBRA_INTERMEDIATE=512,
        ALGEBRA_DEGREE=64, ALGEBRA_NODES=512, ALGEBRA_DEPTH=32,
        ALGEBRA_BYTES=8192, ALGEBRA_COEFFICIENT_WORDS=32,
-       ALGEBRA_SOLVER_WORDS=128, ALGEBRA_OPERATIONS=100000 };
+       ALGEBRA_SOLVER_WORDS=128, ALGEBRA_OPERATIONS=100000,
+       SCALAR_BYTES=1024, SCALAR_EXPONENT=1024 };
 
 typedef struct { const char *text; size_t bytes; } AlgebraName;
 typedef struct { unsigned char exponents[ALGEBRA_VARIABLES]; Rational coefficient; } AlgebraTerm;
@@ -1323,7 +1344,7 @@ typedef struct {
     AlgebraName names[ALGEBRA_VARIABLES];
     size_t name_count, nodes, operations;
     const char *reason;
-    bool allocation_failed;
+    bool allocation_failed, scalar;
 } AlgebraWork;
 
 typedef struct { AlgebraWork *work; const char *at, *end; } AlgebraParser;
@@ -1374,6 +1395,11 @@ static bool polynomial_reserve(AlgebraWork *work, Polynomial *polynomial)
     return true;
 }
 
+static size_t polynomial_coefficient_words(const AlgebraWork *work)
+{
+    return work->scalar ? TERM_WORDS : ALGEBRA_COEFFICIENT_WORDS;
+}
+
 static bool polynomial_insert(AlgebraWork *work, Polynomial *polynomial, AlgebraTerm term)
 {
     if (!term.coefficient.numerator.used) return true;
@@ -1385,7 +1411,8 @@ static bool polynomial_insert(AlgebraWork *work, Polynomial *polynomial, Algebra
         else if (order>0) first=mid+1u;
         else {
             Rational *coefficient=&polynomial->terms[mid].coefficient;
-            if (!algebra_arithmetic(work,coefficient,&term.coefficient,MD_MATH_ADD,ALGEBRA_COEFFICIENT_WORDS))
+            if (!algebra_arithmetic(work,coefficient,&term.coefficient,MD_MATH_ADD,
+                                    polynomial_coefficient_words(work)))
                 return false;
             if (!coefficient->numerator.used) {
                 --polynomial->count;
@@ -1434,7 +1461,7 @@ static bool polynomial_multiply(AlgebraWork *work, Polynomial *left, const Polyn
             }
             ok=(degree<=ALGEBRA_DEGREE || algebra_fail(work,algebra_limit)) &&
                algebra_arithmetic(work,&term.coefficient,&right->terms[j].coefficient,
-                                  MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS) &&
+                                  MD_MATH_MULTIPLY,polynomial_coefficient_words(work)) &&
                polynomial_insert(work,&product,term);
         }
     }
@@ -1453,7 +1480,7 @@ static bool polynomial_divide(AlgebraWork *work, Polynomial *left, const Polynom
     if (!right->count) return algebra_fail(work,algebra_zero_divisor);
     for (size_t i=0;i<left->count;++i) {
         if (!algebra_arithmetic(work,&left->terms[i].coefficient,&right->terms[0].coefficient,
-                                 MD_MATH_DIVIDE,ALGEBRA_COEFFICIENT_WORDS)) return false;
+                                 MD_MATH_DIVIDE,polynomial_coefficient_words(work))) return false;
     }
     return true;
 }
@@ -1580,6 +1607,7 @@ static bool parse_polynomial_atom(AlgebraParser *parser, unsigned depth, Polynom
     if (parser->at==parser->end) return algebra_fail(parser->work,algebra_invalid);
     AlgebraTerm term={0};
     if (algebra_name_start((unsigned char)*parser->at)) {
+        if (parser->work->scalar) return algebra_fail(parser->work,algebra_invalid);
         AlgebraName name;
         size_t index;
         if (!algebra_read_name(parser,&name) || !algebra_symbol(parser->work,name,&index)) return false;
@@ -1602,8 +1630,9 @@ static bool parse_polynomial_atom(AlgebraParser *parser, unsigned depth, Polynom
         if (status!=NUMBER_OK)
             return algebra_fail(parser->work,status==NUMBER_LIMIT ? algebra_limit : algebra_invalid);
         Rational *value=&term.coefficient;
-        if (!reduce(value) || value->numerator.used>ALGEBRA_COEFFICIENT_WORDS ||
-            value->denominator.used>ALGEBRA_COEFFICIENT_WORDS) return algebra_fail(parser->work,algebra_limit);
+        size_t words=polynomial_coefficient_words(parser->work);
+        if (!reduce(value) || value->numerator.used>words || value->denominator.used>words)
+            return algebra_fail(parser->work,algebra_limit);
     }
     return polynomial_insert(parser->work,out,term);
 }
@@ -1627,6 +1656,35 @@ static bool parse_polynomial_exponent(AlgebraParser *parser, unsigned depth, uns
     return true;
 }
 
+static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polynomial *out);
+
+static bool parse_scalar_power(AlgebraParser *parser, unsigned depth, Polynomial *base)
+{
+    AlgebraWork *work=parser->work;
+    Polynomial exponent={0};
+    bool ok=parse_polynomial_unary(parser,depth,&exponent);
+    if (ok && !exponent.count) {
+        ok=base->count ? polynomial_power(work,base,0) : algebra_fail(work,algebra_invalid);
+    } else if (ok) {
+        const Rational *rhs=&exponent.terms[0].coefficient;
+        if (!one(&rhs->denominator)) ok=algebra_fail(work,algebra_invalid);
+        else if (rhs->numerator.used!=1u || rhs->numerator.words[0]>SCALAR_EXPONENT)
+            ok=algebra_fail(work,algebra_limit);
+        else if (!base->count && rhs->negative) ok=algebra_fail(work,algebra_zero_divisor);
+        else {
+            if (rhs->negative) {
+                Rational *value=&base->terms[0].coefficient;
+                Natural numerator=value->numerator;
+                value->numerator=value->denominator;
+                value->denominator=numerator;
+            }
+            ok=polynomial_power(work,base,rhs->numerator.words[0]);
+        }
+    }
+    polynomial_release(&exponent);
+    return ok;
+}
+
 static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polynomial *out)
 {
     if (!algebra_node(parser,depth)) return false;
@@ -1644,9 +1702,27 @@ static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polyno
     if (power) parser->at+=2;
     else power=algebra_take(parser,'^');
     if (!power) return true;
+    if (!algebra_node(parser,depth)) return false;
+    if (parser->work->scalar) return parse_scalar_power(parser,depth+1u,out);
     unsigned exponent;
-    return algebra_node(parser,depth) && parse_polynomial_exponent(parser,depth+1u,&exponent) &&
+    return parse_polynomial_exponent(parser,depth+1u,&exponent) &&
            polynomial_power(parser->work,out,exponent);
+}
+
+static bool scalar_remainder(AlgebraWork *work, Polynomial *left, const Polynomial *right)
+{
+    if (!right->count) return algebra_fail(work,algebra_zero_divisor);
+    const Rational *divisor=&right->terms[0].coefficient;
+    if (!one(&divisor->denominator)) return algebra_fail(work,algebra_invalid);
+    if (!left->count) return true;
+    Rational *value=&left->terms[0].coefficient;
+    if (!one(&value->denominator)) return algebra_fail(work,algebra_invalid);
+    Natural quotient, remainder;
+    if (!algebra_step(work) || !quotient_remainder(&value->numerator,&divisor->numerator,&quotient,&remainder))
+        return algebra_fail(work,algebra_limit);
+    if (remainder.used) value->numerator=remainder;
+    else left->count=0;
+    return true;
 }
 
 static bool parse_polynomial_product(AlgebraParser *parser, unsigned depth, Polynomial *out)
@@ -1655,11 +1731,16 @@ static bool parse_polynomial_product(AlgebraParser *parser, unsigned depth, Poly
     for (;;) {
         algebra_skip_space(parser);
         if (parser->end-parser->at>=2 && parser->at[0]=='*' && parser->at[1]=='*') return true;
-        bool divide=algebra_take(parser,'/');
-        if (!divide && !algebra_take(parser,'*')) return true;
+        bool remainder=parser->work->scalar && algebra_take(parser,'%');
+        bool divide=!remainder && algebra_take(parser,'/');
+        if (!remainder && !divide && !algebra_take(parser,'*')) return true;
         Polynomial right={0};
         bool ok=algebra_node(parser,depth) && parse_polynomial_unary(parser,depth,&right);
-        if (ok) ok=divide ? polynomial_divide(parser->work,out,&right) : polynomial_multiply(parser->work,out,&right);
+        if (ok) {
+            if (remainder) ok=scalar_remainder(parser->work,out,&right);
+            else if (divide) ok=polynomial_divide(parser->work,out,&right);
+            else ok=polynomial_multiply(parser->work,out,&right);
+        }
         polynomial_release(&right);
         if (!ok) return false;
     }
@@ -1698,6 +1779,18 @@ static bool read_polynomial(AlgebraWork *work, const char *text, size_t bytes, P
     if (!parse_polynomial_expression(&parser,0,out)) return false;
     algebra_skip_space(&parser);
     return parser.at==parser.end || algebra_fail(work,algebra_invalid);
+}
+
+static NumberStatus read_constant_expression(const char *text, size_t bytes, Rational *value)
+{
+    if (bytes>SCALAR_BYTES) return NUMBER_LIMIT;
+    AlgebraWork work={.scalar=true};
+    Polynomial polynomial={0};
+    bool ok=read_polynomial(&work,text,bytes,&polynomial);
+    if (ok) *value=polynomial.count ? polynomial.terms[0].coefficient : small_number(0);
+    polynomial_release(&polynomial);
+    if (ok) return NUMBER_OK;
+    return work.allocation_failed || work.reason==algebra_limit ? NUMBER_LIMIT : NUMBER_INVALID;
 }
 
 typedef struct { AlgebraName name; Rational value; } AlgebraBinding;

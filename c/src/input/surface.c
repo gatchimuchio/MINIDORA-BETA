@@ -6465,6 +6465,194 @@ bool md_surface_parse_c70_r18(const char *text,size_t bytes,MdSurfaceDocument *o
     return algebra_request(text,bytes,out) || md_surface_parse_c70_r17(text,bytes,out);
 }
 
+static bool analysis_take(const char *text,MdSurfaceSpan *raw,const char *phrase)
+{
+    size_t bytes=strlen(phrase);
+    if (raw->end-raw->begin<bytes || !phrase_is(text+raw->begin,bytes,phrase)) return false;
+    raw->begin+=bytes;
+    return true;
+}
+
+static bool analysis_array(const char *text,MdSurfaceSpan *raw,unsigned max_depth,MdSurfaceSpan *field)
+{
+    *raw=algebra_trim(text,*raw);
+    if (raw->begin==raw->end || text[raw->begin]!='[') return false;
+    unsigned depth=0;
+    bool quoted=false, escaped=false;
+    for (size_t at=raw->begin;at<raw->end;++at) {
+        char ch=text[at];
+        if (quoted) {
+            if (!escaped && ch=='"') quoted=false;
+            escaped=!escaped && ch=='\\';
+        } else if (ch=='"') quoted=true;
+        else if (ch=='[') {
+            if (++depth>max_depth) return false;
+        } else if (ch==']') {
+            if (--depth==0u) {
+                *field=(MdSurfaceSpan){raw->begin,at+1u};
+                raw->begin=at+1u;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool analysis_label(const char *text,MdSurfaceSpan *raw,const char *label,bool ja_form)
+{
+    *raw=algebra_trim(text,*raw);
+    if (!analysis_take(text,raw,label) || raw->begin==raw->end ||
+        (!ja_form && !algebra_gap(text,raw->begin,raw->end) && text[raw->begin]!=':')) return false;
+    *raw=algebra_trim(text,*raw);
+    (void)analysis_take(text,raw,":");
+    return true;
+}
+
+static bool analysis_digit(char ch)
+{
+    return ch>='0' && ch<='9';
+}
+
+static bool analysis_number(const char *text,MdSurfaceSpan *raw,MdSurfaceSpan *field)
+{
+    *raw=algebra_trim(text,*raw);
+    size_t start=raw->begin, at=start, end=raw->end;
+    if (at<end && text[at]=='-') ++at;
+    if (at==end || !analysis_digit(text[at])) return false;
+    if (text[at++]!='0') while (at<end && analysis_digit(text[at])) ++at;
+    if (at<end && text[at]=='.') {
+        size_t fraction=++at;
+        while (at<end && analysis_digit(text[at])) ++at;
+        if (at==fraction) return false;
+    }
+    if (at<end && (text[at]=='e' || text[at]=='E')) {
+        ++at;
+        if (at<end && (text[at]=='+' || text[at]=='-')) ++at;
+        size_t exponent=at;
+        while (at<end && analysis_digit(text[at])) ++at;
+        if (at==exponent) return false;
+    }
+    *field=(MdSurfaceSpan){start,at};
+    raw->begin=at;
+    return true;
+}
+
+static bool analysis_list(const char *text,MdSurfaceSpan *raw,MdSurfaceSpan *field)
+{
+    if (!analysis_number(text,raw,field)) return false;
+    for (;;) {
+        *raw=algebra_trim(text,*raw);
+        if (!(analysis_take(text,raw,",") || analysis_take(text,raw,"、") || analysis_take(text,raw,"，")))
+            return true;
+        MdSurfaceSpan next;
+        if (!analysis_number(text,raw,&next)) return false;
+        field->end=next.end;
+    }
+}
+
+static bool analysis_ending(const char *text,MdSurfaceSpan raw,const char *verb)
+{
+    raw=algebra_trim(text,raw);
+    if (!analysis_take(text,&raw,verb)) return false;
+    (void)analysis_take(text,&raw,"ください");
+    return raw.begin==raw.end;
+}
+
+static bool analysis_conversational(const char *text,MdSurfaceSpan raw,MdSurface *clause)
+{
+    const char *start=text+raw.begin;
+    size_t bytes=raw.end-raw.begin;
+    if (memchr(start,'\r',bytes) || memchr(start,'\n',bytes)) return false;
+    if (analysis_take(text,&raw,"値が")) {
+        if (!analysis_list(text,&raw,&clause->fields[0]) || !analysis_take(text,&raw,"で")) return false;
+        raw=algebra_trim(text,raw);
+        if (analysis_take(text,&raw,"、")) raw=algebra_trim(text,raw);
+        if (!analysis_take(text,&raw,"重みが") || !analysis_list(text,&raw,&clause->fields[1]) ||
+            !analysis_ending(text,raw,"のときの期待値を求めて")) return false;
+        clause->amount=2u;
+        clause->referenced_operation="列挙";
+        return true;
+    }
+    if (!analysis_take(text,&raw,"前回の分布で")) return false;
+    raw=algebra_trim(text,raw);
+    if (analysis_take(text,&raw,"、")) raw=algebra_trim(text,raw);
+    if (!analysis_take(text,&raw,"値が") || !analysis_number(text,&raw,&clause->fields[0]) ||
+        !analysis_ending(text,raw,"になる確率を求めて")) return false;
+    clause->amount=1u;
+    clause->referenced_operation="前回分布";
+    clause->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    return true;
+}
+
+typedef enum { ANALYSIS_SYSTEM, ANALYSIS_WEIGHTS, ANALYSIS_MOMENTS, ANALYSIS_EVENT } AnalysisArrayForm;
+
+static bool analysis_bracket_fields(const char *text,MdSurfaceSpan raw,AnalysisArrayForm form,
+                                     bool ja_form,MdSurface *clause)
+{
+    raw=algebra_trim(text,raw);
+    if (analysis_take(text,&raw,":") || analysis_take(text,&raw,"：")) raw=algebra_trim(text,raw);
+    if (!analysis_array(text,&raw,form==ANALYSIS_SYSTEM ? 2u : 1u,&clause->fields[0])) return false;
+    clause->amount=1u;
+    if (form==ANALYSIS_SYSTEM) {
+        raw=algebra_trim(text,raw);
+        if (!analysis_take(text,&raw,"=") || !analysis_array(text,&raw,1u,&clause->fields[1])) return false;
+        clause->operation="連立一次方程式";
+        clause->amount=2u;
+        raw=algebra_trim(text,raw);
+        size_t tail=raw.end-raw.begin;
+        return !tail || analysis_ending(text,raw,"を解いて") ||
+               phrase_is(text+raw.begin,tail,"を求めて") || phrase_is(text+raw.begin,tail,"を解け");
+    }
+    if (form==ANALYSIS_MOMENTS || form==ANALYSIS_EVENT) {
+        if (!analysis_label(text,&raw,ja_form ? "重み" : "weights",ja_form) ||
+            !analysis_array(text,&raw,1u,&clause->fields[1])) return false;
+        clause->amount=2u;
+        if (form==ANALYSIS_EVENT) {
+            if (!analysis_label(text,&raw,ja_form ? "事象値" : "values",ja_form) ||
+                !analysis_array(text,&raw,1u,&clause->fields[2])) return false;
+            clause->amount=3u;
+        }
+    }
+    if (ja_form) return analysis_ending(text,raw,form==ANALYSIS_WEIGHTS ? "を正規化して" : "を計算して");
+    return algebra_trim(text,raw).begin==raw.end;
+}
+
+static bool analysis_bracket_request(const char *text,MdSurfaceSpan raw,MdSurface *clause)
+{
+    static const struct { const char *head; AnalysisArrayForm form; bool ja_form; } shapes[]={
+        {"連立方程式",ANALYSIS_SYSTEM,true},{"linear system",ANALYSIS_SYSTEM,false},
+        {"確率分布",ANALYSIS_WEIGHTS,true},{"normalize-probabilities",ANALYSIS_WEIGHTS,false},
+        {"期待値",ANALYSIS_MOMENTS,true},{"expected-value",ANALYSIS_MOMENTS,false},
+        {"事象確率",ANALYSIS_EVENT,true},{"event-probability",ANALYSIS_EVENT,false}
+    };
+    for (size_t i=0;i<sizeof shapes/sizeof *shapes;++i)
+        if (analysis_take(text,&raw,shapes[i].head))
+            return analysis_bracket_fields(text,raw,shapes[i].form,shapes[i].ja_form,clause);
+    return false;
+}
+
+static bool analysis_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
+        return false;
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    while (algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,".") ||
+           algebra_tail(text,&raw,"！") || algebra_tail(text,&raw,"!") ||
+           algebra_tail(text,&raw,"？") || algebra_tail(text,&raw,"?")) {}
+    MdSurface clause={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation="有限分布",
+                      .referenced_operation="配列",.object_kind=MD_SURFACE_TARGET_TEXT};
+    if (!analysis_bracket_request(text,raw,&clause) && !analysis_conversational(text,raw,&clause)) return false;
+    if (clause.object_kind==MD_SURFACE_TARGET_TEXT)
+        clause.object=(MdSurfaceSpan){clause.fields[0].begin,clause.fields[clause.amount-1u].end};
+    *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
+    return true;
+}
+
+bool md_surface_parse_c70_r19(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return analysis_request(text,bytes,out) || md_surface_parse_c70_r18(text,bytes,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

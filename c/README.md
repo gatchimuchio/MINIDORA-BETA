@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.18` (`C70.r18`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.19` (`C70.r19`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -245,4 +245,12 @@ Examples of ordinary requests:
 - `solve-quadratic x^2-3*x+2=0`
 
 The C17 algebra evaluator uses exact rational coefficients. Results keep the applied values, normalized terms, operation, and relevant verification data. In the same conversation, `詳しく説明して` can re-evaluate the immediately preceding algebra operation from its saved input and display the supporting details. Unsupported forms and exhausted processing limits return an explicit status.
+
+
+
+## Direct exact analysis
+
+`連立方程式 [[2,1],[1,-1]] = [5,1]` solves the system with exact coefficients and shows its verification. `expected-value [0,4] weights [3,1]` returns expectation and variance. Direct requests can also normalize a weight array or evaluate membership in an event. Array numbers and quoted constant expressions use exact arithmetic.
+
+After an in-topic distribution with specified values, `前回の分布で、値が4になる確率を求めて` uses the saved values and weights, with a dependency on that judgment. `詳しく説明して` recalculates a direct report from the saved input.
 

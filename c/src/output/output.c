@@ -1644,6 +1644,8 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "係数行列と定数列の形が一致していません。"},
         {"LINEAR_VALUE_INVALID","A coefficient or constant is not an exact number.",
          "正確な数として読み取れない係数または定数があります。"},
+        {"DISTRIBUTION_PRIOR_UNAVAILABLE","There is no available previous distribution with values in this topic.",
+                                          "この話題には、値を含む利用可能な前回の分布がありません。"},
         {"ALGEBRA_INPUT_INVALID","The expression or its operand is invalid.",
                                   "数式または演算の指定を読み取れません。"},
         {"ALGEBRA_RESOURCE_LIMIT","The exact calculation or its proof reached the processing limit.",

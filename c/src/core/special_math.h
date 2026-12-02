@@ -64,11 +64,16 @@ MdStatus md_math_statistics_json(const MdJson *request, int values, MdMathResult
    compute expectation and variance. An event array selects exact membership. */
 MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, int event,
                               MdMathResult *result);
+/* Natural requests can opt in to exact constant expressions in string leaves. */
+MdStatus md_math_distribution_inputs(const MdJson *request, int weights, int outcomes, int event,
+                                     bool scalar_expressions, MdMathResult *result);
 
 /* Coefficient rows are ordered by variable column. Constants form a flat
    vector with one exact right-hand side per equation. */
 MdStatus md_math_linear_system(const MdJson *request, int coefficients, int constants,
                                MdMathResult *result);
+MdStatus md_math_linear_system_inputs(const MdJson *request, int coefficients, int constants,
+                                      bool scalar_expressions, MdMathResult *result);
 
 /* The chart uses an exact mean and an independent finite display scale. Scale
    compares each exact value to the largest magnitude and truncates geometry
