@@ -288,6 +288,7 @@ typedef struct {
     size_t relation_count;
     bool relation_used[MD_MAX_TURNS];
     char explanation_concept[MD_ID_LIMIT+1], speech_source[MD_ID_LIMIT+1];
+    char numeric_judgment_id[MD_ID_LIMIT+1];
     const char *question_type, *answer, *answer_origin;
     const char *other_document, *corrected_id;
     const char *condition_from, *condition_to;
@@ -665,12 +666,14 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
                     details && details->quote[0] ? ",\"成果\":{\"種別\":\"資料引用\",\"識別\":" :
                     !strcmp(reason,"DOCUMENT_REGISTERED") ? ",\"成果\":{\"種別\":\"資料登録\",\"識別\":" :
                     !strcmp(reason,"WEB_CLAIM_REGISTERED") ? ",\"成果\":{\"種別\":\"資料主張登録\",\"識別\":" :
-                    !strcmp(reason,"WEB_CACHED") ? ",\"成果\":{\"種別\":\"取得資料参照\",\"識別\":" :
+                    (!strcmp(reason,"WEB_CACHED") || !strcmp(reason,"WEB_COMPOUND_ACQUIRED")) ?
+                        ",\"成果\":{\"種別\":\"取得資料参照\",\"識別\":" :
                     change->kind == MD_SAVE_CONDITION ? ",\"成果\":{\"種別\":\"条件登録\",\"識別\":" :
                     change->kind == MD_SAVE_EVIDENCE ? ",\"成果\":{\"種別\":\"仮定登録\",\"識別\":" :
                                                        ",\"成果\":{\"種別\":\"記録取消\",\"識別\":");
         const char *result_id = details && details->content_id ? details->content_id :
-                                details && (details->quote[0] || !strcmp(reason,"WEB_CACHED")) ?
+                                details && (details->quote[0] || !strcmp(reason,"WEB_CACHED") ||
+                                !strcmp(reason,"WEB_COMPOUND_ACQUIRED")) ?
                                 (details->document_id ? details->document_id : oid) : change->id;
         md_quote_n(&w,result_id,strlen(result_id));
         md_write(&w,"}");
@@ -715,11 +718,13 @@ typedef struct {
     size_t source_len;
     bool blocks;
     const MdWebAccess *web_access;
+    const MdCompoundWeb *compound_web;
+    size_t compound_slot;
     const MdWebDisclosure *web_disclosure;
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49;
     const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
@@ -1071,10 +1076,18 @@ static void quote_block(MdWriter *w, const char *text, size_t begin, size_t end,
     md_write(w,"}");
 }
 
+static size_t visible_history(const RequestContext *ctx,const char *id)
+{
+    size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
+    if (!id && ctx->compound_web && ctx->compound_web->plan_turn <= visible)
+        visible = ctx->compound_web->plan_turn-1u;
+    return visible;
+}
+
 static MdStatus find_document(const RequestContext *ctx, const char *id, MdJson *saved,
                               MdDocumentView *document, const MdRecorded **selected) {
     *selected = NULL;
-    size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
+    size_t visible = visible_history(ctx,id);
     for (size_t i = visible; i != 0; --i) {
         const MdRecorded *r = &ctx->records[i-1];
         if (!id && ctx->dialogue && r->topic_break) break;
@@ -1163,7 +1176,7 @@ static MdStatus make_quote(const RequestContext *ctx, const MdJson *j, int op,
 
 static size_t chat_judgment_horizon(const RequestContext *ctx, const char *id) {
     if (ctx->dialogue_r5 && id && ctx->changed_judgments) return ctx->count;
-    return ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
+    return visible_history(ctx,id);
 }
 
 static const MdRecorded *local_chat_result(const RequestContext *ctx, const char *id) {
@@ -1317,8 +1330,13 @@ static const char *history_document(const RequestContext *ctx, const MdRecorded 
             !str_is(&j,type,"取得資料参照")) return NULL;
         int id = field(&j,result,"識別");
         if (!nonempty_string(&j,id)) return NULL;
-        const MdRecorded *r = record_by_id(ctx->records,ctx->count,j.nodes[id].text);
-        if (!r || r >= prior) return NULL;
+        size_t before = ctx->count;
+        /* A compound part is earlier in the dependency order, but is not
+           an element of the conversation's record array. */
+        for (size_t i=0;i<ctx->count;++i)
+            if (&ctx->records[i]==prior) { before=i; break; }
+        const MdRecorded *r = record_by_id(ctx->records,before,j.nodes[id].text);
+        if (!r || !r->active) return NULL;
         if (r->kind == MD_SAVE_EVIDENCE) return r->id;
         prior = r;
     }
@@ -2057,12 +2075,37 @@ static bool exact_scalar(const MdJson *j, int node)
            str_is(j,type,"有理数") && object_size(j,node,3);
 }
 
+static MdStatus exact_json_operand(const MdJsonNode *number, const MdJson *saved,
+                                   int selection, const char *judgment, const char *path,
+                                   MdWriter *request, MdWriter *evidence, const char **reason)
+{
+    md_write(request,number->text);
+    md_write(evidence,"[{\"判断ID\":");
+    md_quote_n(evidence,judgment,strlen(judgment));
+    md_write(evidence,",\"ポインター\":");
+    md_quote_n(evidence,path,strlen(path));
+    md_write(evidence,",\"原表記\":");
+    md_quote_n(evidence,number->text,number->text_len);
+    int origin = field(saved,selection,"根拠");
+    if (!strcmp(path,"/選択値") && kind(saved,origin,MD_JSON_OBJECT)) {
+        md_write(evidence,",\"根拠\":");
+        md_write_json(evidence,saved,origin);
+    }
+    md_write(evidence,"}]");
+    *reason = request->ok && evidence->ok ? NULL : "ARITHMETIC_RESOURCE_LIMIT";
+    return MD_OK;
+}
+
 static MdStatus exact_result_operand(const RequestContext *ctx, const MdJson *j, int ref,
-                                     DecisionDetails *details, MdWriter *request,
+                                     DecisionDetails *details, MdWriter *request, MdWriter *evidence,
                                      const char **reason)
 {
     int id = field(j,ref,"識別"), path = field(j,ref,"ポインター");
     const char *wanted = identifier_node(j,id);
+    if (ctx->c70_r49 && object_size(j,ref,1u) && str_is(j,field(j,ref,"種別"),"未確定")) {
+        *reason = "ARITHMETIC_RESULT_UNAVAILABLE";
+        return MD_OK;
+    }
     if (!ctx->c70_r4 || !object_size(j,ref,1u+(size_t)(id >= 0)+(size_t)(path >= 0)) ||
         !str_is(j,field(j,ref,"種別"),"判断") || (id >= 0 && !wanted) ||
         (path >= 0 && (!nonempty_string(j,path) || j->nodes[path].text_len > 256u)))
@@ -2085,6 +2128,10 @@ static MdStatus exact_result_operand(const RequestContext *ctx, const MdJson *j,
     }
     const char *used = identifier_node(&saved,field(&saved,leaf,"識別"));
     if (!used) return MD_ERROR;
+    if (ctx->c70_r49) {
+        memcpy(details->numeric_judgment_id,used,strlen(used)+1u);
+        used = details->numeric_judgment_id;
+    }
     use_judgment(details,used);
     int body = field(&saved,leaf,"本体");
     if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
@@ -2094,22 +2141,36 @@ static MdStatus exact_result_operand(const RequestContext *ctx, const MdJson *j,
     int candidate = field(&saved,body,"成果");
     if ((path >= 0 || !exact_scalar(&saved,candidate)) &&
         kind(&saved,blocks,MD_JSON_ARRAY) && children(&saved,blocks) == 1u) {
-        candidate = field(&saved,saved.nodes[blocks].child,"値");
+        int block = saved.nodes[blocks].child;
+        candidate = field(&saved,block,"値");
+        bool json = ctx->c70_r49 && str_is(&saved,field(&saved,block,"種別"),"JSON");
+        bool selection = json && str_is(&saved,field(&saved,body,"理由"),"JSON_POINTER_SELECTED");
         if (path >= 0) {
             /* The selector addresses exposed result data within the block. */
-            char block[MD_WIRE_CAP];
-            MdWriter value = {block,0,sizeof(block),true};
+            char projection[MD_WIRE_CAP];
+            MdWriter value = {projection,0,sizeof projection,true};
             MdJson projected;
             if (candidate < 0) return MD_OK;
             md_write_json(&value,&saved,candidate);
-            if (!value.ok || !md_json_parse(&projected,block,value.len)) return MD_ERROR;
+            if (!value.ok || !md_json_parse(&projected,projection,value.len)) return MD_ERROR;
             int choice = -1;
             MdJsonPointerStatus found =
                 md_json_pointer(&projected,j->nodes[path].text,j->nodes[path].text_len,&choice);
-            if (found != MD_POINTER_OK || !exact_scalar(&projected,choice)) return MD_OK;
+            if (found != MD_POINTER_OK) return MD_OK;
+            if (json && kind(&projected,choice,MD_JSON_NUMBER))
+                return exact_json_operand(&projected.nodes[choice],&saved,
+                                          selection && str_is(j,path,"/選択値") ? candidate : -1,
+                                          used,j->nodes[path].text,request,evidence,reason);
+            if (!exact_scalar(&projected,choice)) return MD_OK;
             md_write_json(request,&projected,choice);
             *reason = NULL;
             return request->ok ? MD_OK : MD_ERROR;
+        }
+        if (selection && kind(&saved,field(&saved,candidate,"数値限定"),MD_JSON_TRUE)) {
+            int number = field(&saved,candidate,"選択値");
+            if (kind(&saved,number,MD_JSON_NUMBER))
+                return exact_json_operand(&saved.nodes[number],&saved,candidate,used,"/選択値",
+                                          request,evidence,reason);
         }
     } else if (path >= 0) return MD_OK;
     if (!exact_scalar(&saved,candidate)) return MD_OK;
@@ -2139,9 +2200,11 @@ static MdStatus evaluate_exact_calculation(const RequestContext *ctx, const MdJs
 
     char arithmetic[MD_QUANTITY_TERM_LIMIT*256u+1536u];
     MdWriter request = {arithmetic,0,sizeof(arithmetic),true};
+    char proof[sizeof result->evidence];
+    MdWriter evidence = {proof,0,sizeof proof,true};
     md_write(&request,"{\"数値\":[");
     if (ref >= 0) {
-        MdStatus state = exact_result_operand(ctx,j,ref,details,&request,reason);
+        MdStatus state = exact_result_operand(ctx,j,ref,details,&request,&evidence,reason);
         if (state != MD_OK || *reason) return state;
     }
     size_t last = ctx->begin;
@@ -2166,6 +2229,10 @@ static MdStatus evaluate_exact_calculation(const RequestContext *ctx, const MdJs
     if (state != MD_OK) return state;
     *reason = result->reason;
     if (!result->adopted) return MD_OK;
+    if (evidence.len) {
+        memcpy(result->evidence,proof,evidence.len+1u);
+        details->math_evidence_key = "計算根拠";
+    }
     MdWriter block = {details->quote,0,sizeof(details->quote),true};
     md_write(&block,"{\"種別\":\"値\",\"値\":");
     md_write(&block,result->value);
@@ -2844,9 +2911,10 @@ static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson 
 {
     MdChatSpan inputs[2];
     size_t count;
-    int mode = field(j,op,"計算種別"), target = field(j,op,"参照");
+    int mode = field(j,op,"計算種別"), target = field(j,op,"参照"), numeric = field(j,op,"数値限定");
     if (!specialized_inputs(ctx,j,op,inputs,&count) || !kind(j,target,MD_JSON_OBJECT) ||
-        !object_size(j,op,2u+count) || (count == 1u) != (mode < 0))
+        !object_size(j,op,2u+count+(size_t)(numeric >= 0)) || (count == 1u) != (mode < 0) ||
+        (numeric >= 0 && (!ctx->c70_r49 || !kind(j,numeric,MD_JSON_TRUE))))
         return MD_REJECTED;
     ChatSource source = {0};
     MdStatus status = chat_source(ctx,j,target,&source,details,reason);
@@ -2879,6 +2947,10 @@ static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson 
         *reason = pointer == MD_POINTER_INVALID ? "JSON_POINTER_INVALID" : "JSON_POINTER_NOT_FOUND";
         return MD_OK;
     }
+    if (mode < 0 && numeric >= 0 && document.nodes[selected].kind != MD_JSON_NUMBER) {
+        *reason = "JSON_POINTER_NOT_NUMERIC";
+        return MD_OK;
+    }
     if (mode >= 0) {
         static const char *const operations[] = {"加算","減算","乗算","除算"};
         size_t operation = 0;
@@ -2909,6 +2981,7 @@ static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson 
     md_quote_n(&w,path,bytes);
     md_write(&w,",\"選択値\":");
     md_write_json(&w,&document,selected);
+    if (numeric >= 0) md_write(&w,",\"数値限定\":true");
     if (document.nodes[selected].kind == MD_JSON_STRING ||
         document.nodes[selected].kind == MD_JSON_NUMBER) {
         md_write(&w,",\"原表記\":");
@@ -13813,7 +13886,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .effect_access = input->effect_access, .knowledge = input->knowledge,
         .jid = jid, .qid = qid, .pid = pid, .oid = oid, .begin = begin, .end = end, .turn = turn,
         .source = input->source, .source_len = source_len, .blocks = blocks,
-        .web_access = input->web_access, .web_disclosure = input->web_disclosure, .reference_time = input->reference_time, .dialogue = dialogue, .dialogue_r3 = dialogue_r3,
+        .web_access = input->web_access, .compound_web = input->compound_web,
+        .web_disclosure = input->web_disclosure, .reference_time = input->reference_time, .dialogue = dialogue, .dialogue_r3 = dialogue_r3,
         .dialogue_r4 = dialogue_r4, .dialogue_r5 = dialogue_r5, .dialogue_r6 = dialogue_r6, .dialogue_r7 = dialogue_r7,
         .dialogue_r8 = dialogue_r8, .dialogue_r9 = dialogue_r9, .dialogue_r10 = dialogue_r10,
         .dialogue_r11 = dialogue_r11, .dialogue_r12 = dialogue_r12, .dialogue_r13 = dialogue_r13,
@@ -13860,6 +13934,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r46 = grammar >= MD_INPUT_C70_R46,
         .c70_r47 = grammar >= MD_INPUT_C70_R47, .speech_port=input->speech_port,
         .c70_r48 = grammar >= MD_INPUT_C70_R48,
+        .c70_r49 = grammar >= MD_INPUT_C70_R49,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
@@ -14045,6 +14120,13 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         const char *id = identifier_node(j,field(j,field(j,op,"数値参照"),"識別"));
         if (id) explicit_prior[explicit_count++] = id;
     }
+    if (specialized && context->c70_r49 && str_is(j,op_name,"JSON値選択")) {
+        int reference = field(j,op,"参照");
+        if (str_is(j,field(j,reference,"種別"),"判断")) {
+            const char *id = identifier_node(j,field(j,reference,"識別"));
+            if (id) explicit_prior[explicit_count++] = id;
+        }
+    }
     if (chat && context->dialogue_r14 && kind(j,deps,MD_JSON_ARRAY)) {
         int named = field(j,field(j,op,"参照"),"識別");
         const char *id = identifier_node(j,named);
@@ -14207,7 +14289,24 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             !str_is(j,purpose,query_action.mode != MD_WEB_SOURCE ? "原典候補の探索" : "原典の取得"))
             return MD_REJECTED;
         const MdWebAccess *access = context->web_access;
-        if (context->parts || !access || !md_web_url_allowed(access->url,access->host)) {
+        const MdCompoundWeb *compound_web = context->parts ? context->compound_web : NULL;
+        if (compound_web && query_action.mode==MD_WEB_SOURCE && query_action.url) {
+            const MdCompoundSource *source = &compound_web->sources[context->compound_slot];
+            const MdRecorded *evidence=source->document ?
+                                       record_by_id(records,count,source->document) : NULL;
+            if (evidence && evidence->active && evidence->kind==MD_SAVE_EVIDENCE) {
+                details.document_id = source->document;
+                status = "回答確定";
+                reason = source->reason && !strcmp(source->reason,"WEB_CACHED") ?
+                         "WEB_CACHED" : "WEB_COMPOUND_ACQUIRED";
+                change->kind = MD_SAVE_JUDGMENT;
+                memcpy(change->id,jid,strlen(jid)+1);
+            } else {
+                status = "局所停止";
+                reason = source->document ? "WEB_SOURCE_UNAVAILABLE" : source->reason ? source->reason :
+                         compound_web->plan_turn == context->turn ? "WEB_SOURCE_REQUIRED" : "WEB_NOT_ALLOWED";
+            }
+        } else if (context->parts || !access || !md_web_url_allowed(access->url,access->host)) {
             reason = (query_action.index_id || query_action.latest_catalog) ?
                      "WEB_SELECTION_UNAVAILABLE" : "WEB_NOT_ALLOWED";
             status = "局所停止";
@@ -14706,7 +14805,10 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
     CompoundPart parts[MD_COMPOUND_LIMIT] = {0};
     MdRecorded results[MD_COMPOUND_LIMIT] = {0};
     bool arbitrate = context->dialogue_r29 && !context->prior_judgment && !context->changed_judgments &&
-                     !context->rechecking && !context->answer && !context->bound_condition;
+                     !context->rechecking && !context->answer && !context->bound_condition &&
+                     !context->compound_web;
+    bool planning = context->compound_web && context->compound_web->plan_turn==context->turn;
+    bool acquiring = false;
     MdJson old;
     int old_parts = -1;
     if (context->prior_judgment) {
@@ -14770,6 +14872,7 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
             RequestContext child = *context;
             child.parts = results;
             child.part_count = n;
+            child.compound_slot = i;
             child.jid = results[i].id;
             child.pid = p->process;
             child.begin = p->begin;
@@ -14840,6 +14943,8 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
                 }
             }
             if (!retained) p->changed = strcmp(previous,p->wire) != 0;
+            if (planning && str_is(&response,field(&response,field(&response,0,"本体"),"理由"),
+                                   "WEB_SOURCE_REQUIRED")) acquiring = true;
             collect_dependencies(&response,0,context,used);
             results[i].wire = p->wire;
             results[i].kind = branch.kind;
@@ -14864,6 +14969,12 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
         (!arbitrate || !select_compound_parts(context,j,conditions,details,parts,results,n,
                                              used,&adopted,decision))) return MD_REJECTED;
     change->track_judgment = true;
+    /* The validated plan is durable. Its evaluated partials are not a second
+       answer and do not update the conversation before acquisition. */
+    if (acquiring) {
+        *change = (MdChange){.track_judgment = true};
+        return MD_OK;
+    }
     if (adopted) {
         change->kind = MD_SAVE_JUDGMENT;
         memcpy(change->id,context->jid,strlen(context->jid)+1);

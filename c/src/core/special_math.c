@@ -1463,7 +1463,10 @@ MdStatus md_math_calculate(const MdJson *request, int operands, MdMathOperation 
     bool limited = false;
     for (int n = request->nodes[operands].child; n >= 0; n = request->nodes[n].next) {
         if (count == MD_QUANTITY_TERM_LIMIT) return MD_REJECTED;
-        NumberStatus status = read_number(request,n,&terms[count++]);
+        const MdJsonNode *term = &request->nodes[n];
+        NumberStatus status = term->kind == MD_JSON_NUMBER ?
+            read_value_literal(term->text,term->text_len,&terms[count]) : read_number(request,n,&terms[count]);
+        ++count;
         if (status == NUMBER_INVALID) return MD_REJECTED;
         limited |= status == NUMBER_LIMIT;
     }

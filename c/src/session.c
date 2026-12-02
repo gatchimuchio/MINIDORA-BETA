@@ -35,6 +35,10 @@ typedef struct {
 } MdRecheckPlan;
 
 typedef struct {
+    size_t plan, part, bytes;
+} MdCompoundFrame;
+
+typedef struct {
     char id[MD_ID_LIMIT+1];
     char boundary[MD_EFFECT_BOUNDARY_CAP];
     char *payload;
@@ -60,6 +64,8 @@ typedef struct {
     MdWebCandidate *candidates;
     size_t candidate_count, entity_bytes;
     char published[41];
+    MdCompoundFrame compound;
+    const char *compound_reason, *compound_document;
 } MdWebAttempt;
 
 enum { ADMISSION_LIMIT=MD_MAX_TURNS*2, RESPONSE_LIMIT=MD_MAX_TURNS*3 };
@@ -87,6 +93,7 @@ struct MdSession {
     MdScope scope;
     const MdVoiceOrigin *voice_origin;
     size_t voice_turn;
+    MdCompoundFrame compound;
     size_t accepted_turns;
     size_t inherited_turns;
     char *branch_info;
@@ -104,6 +111,7 @@ struct MdSession {
     MdBinaryOutput binary_output;
     const MdJournalBlob *replay_output;
     const char *replay_presentation_locale;
+    const char *replay_request;
     MdActorMemory *actor_memory;
     MdActorLease *actor_lease;
     char actor_views[MD_MAX_TURNS][MD_ACTOR_VIEW];
@@ -454,27 +462,64 @@ static const char *granted_web_host(const MdSession *s, const char *url) {
     return NULL;
 }
 
-/* Rewrite only the derived public action. The sealed user original is
-   preserved, and a rejected action never creates an encoded outbound URL
-   in a new intent, receipt or diagnostic. */
-static bool protect_web_request(MdSession *s,MdInput *input,const MdWebDisclosure *policy) {
+static bool web_withheld(const MdSession *s,const MdJson *j,int op,const MdWebDisclosure *policy)
+{
+    MdWebQuery query;
+    if (op<0 || !md_web_query_read(j,op,&query)) return false;
+    const MdWebCandidate *item=selected_web_candidate(s,&query);
+    const char *url=item ? item->url : query.url;
+    return url && (!md_private_allows(policy,url,true) ||
+                   (item && !md_private_allows(policy,item->label,false)));
+}
+
+static bool withhold_web_operation(MdInput *input,MdJsonSpan span)
+{
+    const char safe[]="{\"演算\":\"公開送信保留\"}";
+    size_t start=span.begin,stop=span.end,rest=strlen(input->request+stop)+1u;
+    if (start+sizeof safe-1u+rest>sizeof input->request) return false;
+    memmove(input->request+start+sizeof safe-1u,input->request+stop,rest);
+    memcpy(input->request+start,safe,sizeof safe-1u);
+    return true;
+}
+
+static int compound_parts(const MdJson *request);
+
+/* Rewrite derived public operations in reverse span order. User originals
+   stay in the journal; withheld URLs do not survive in derived requests. */
+static bool protect_web_request(const MdSession *s,MdInput *input,const MdWebDisclosure *policy,bool compound)
+{
     if (!strstr(input->request,"公開資料")) return true;
     MdJson j;
     MdJsonSpan spans[MD_JSON_NODES];
     if (!md_json_parse_document(&j,input->request,strlen(input->request),spans)) return false;
     int body=md_json_get(&j,0,"本体"),op=md_json_get(&j,body,"操作");
-    MdWebQuery query;
-    if (op<0 || !md_web_query_read(&j,op,&query)) return true;
-    const MdWebCandidate *item=selected_web_candidate(s,&query);
-    const char *url=item ? item->url : query.url;
-    if (!url || (md_private_allows(policy,url,true) &&
-                 (!item || md_private_allows(policy,item->label,false)))) return true;
-    const char safe[]="{\"演算\":\"公開送信保留\"}";
-    size_t start=spans[op].begin,stop=spans[op].end,rest=strlen(input->request+stop)+1u;
-    if (start+sizeof safe-1u+rest>sizeof input->request) return false;
-    memmove(input->request+start+sizeof safe-1u,input->request+stop,rest);
-    memcpy(input->request+start,safe,sizeof safe-1u);
-    return true;
+    int parts=compound ? compound_parts(&j) : -1;
+    if (parts<0) return !web_withheld(s,&j,op,policy) || withhold_web_operation(input,spans[op]);
+    MdJson saved;
+    int prior=-1;
+    if (policy->replay) {
+        if (!s->replay_request || !md_json_parse(&saved,s->replay_request,strlen(s->replay_request)))
+            return false;
+        int array=compound_parts(&saved);
+        if (array<0) return false;
+        prior=saved.nodes[array].child;
+    }
+    MdJsonSpan blocked[MD_COMPOUND_LIMIT];
+    size_t count=0, fields=0;
+    for (int item=j.nodes[parts].child;item>=0;item=j.nodes[item].next) {
+        if (++fields>MD_COMPOUND_LIMIT) return false;
+        int child=md_json_get(&j,item,"操作");
+        MdWebDisclosure branch=*policy;
+        if (policy->replay) {
+            if (prior<0) return false;
+            const char *name=text_field(&saved,md_json_get(&saved,prior,"操作"),"演算");
+            branch.withheld=name && !strcmp(name,"公開送信保留");
+            prior=saved.nodes[prior].next;
+        }
+        if (web_withheld(s,&j,child,&branch)) blocked[count++]=spans[child];
+    }
+    while (count) if (!withhold_web_operation(input,blocked[--count])) return false;
+    return prior<0;
 }
 
 static bool inspect_web_access(const MdSession *s, const char *request, const char *replay,
@@ -591,6 +636,11 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
     attempt->candidates = candidates;
     attempt->candidate_count = count;
     attempt->entity_bytes = o->response.bytes_read;
+    if (attempt->compound.plan) {
+        attempt->compound_reason = o->response.status==MD_WEB_LIMIT || o->interpreted==MD_WEB_LIMIT ?
+                                   "WEB_RESOURCE_LIMIT" : o->response.http_status==429u ?
+                                   "WEB_RATE_LIMIT" : "WEB_SOURCE_UNAVAILABLE";
+    }
     memcpy(attempt->retrieved_at,o->response.retrieved_at,sizeof(attempt->retrieved_at));
     memcpy(attempt->published,o->content.published,sizeof(attempt->published));
     if (material) {
@@ -600,6 +650,7 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
         r->wire = material;
         r->kind = MD_SAVE_EVIDENCE;
         r->active = true;
+        if (attempt->compound.plan) attempt->compound_document=r->id;
         ++s->generation;
     }
 }
@@ -897,6 +948,40 @@ static bool recheck_result(MdWriter *w, const char *id, const char *decision) {
     return w->ok;
 }
 
+static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
+
+static bool restore_compound_sources(const char *wire,size_t plan,const MdRecorded *records,size_t count,
+                                     MdCompoundWeb *web,bool *pending)
+{
+    MdJson judgment;
+    if (!wire || !md_json_parse(&judgment,wire,strlen(wire))) return false;
+    int array=md_judgment_parts(&judgment,0);
+    if (array<0) return false;
+    size_t slot=0;
+    web->plan_turn=plan;
+    for (int item=judgment.nodes[array].child;item>=0;item=judgment.nodes[item].next) {
+        if (slot==MD_COMPOUND_LIMIT) return false;
+        MdCompoundSource *source=&web->sources[slot++];
+        int decision=md_json_get(&judgment,item,"判断");
+        int body=md_json_get(&judgment,decision,"本体");
+        const char *why=text_field(&judgment,body,"理由");
+        if (why && !strcmp(why,"WEB_SOURCE_REQUIRED")) *pending=true;
+        int result=md_json_get(&judgment,body,"成果");
+        const char *type=text_field(&judgment,result,"種別");
+        if (type && !strcmp(type,"取得資料参照")) {
+            const char *id=text_field(&judgment,result,"識別");
+            if (!id) return false;
+            source->reason=why && !strcmp(why,"WEB_CACHED") ? "WEB_CACHED" : "WEB_SOURCE_UNAVAILABLE";
+            for (size_t i=0;i<count;++i)
+                if (records[i].kind==MD_SAVE_EVIDENCE && !strcmp(records[i].id,id)) {
+                    source->document=records[i].id;
+                    break;
+                }
+        }
+    }
+    return true;
+}
+
 static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *records, size_t count,
                                const char *prior_wire, const MdChangedJudgments *changed,
                                char decision[MD_WIRE_CAP], MdChange *outcome) {
@@ -917,6 +1002,21 @@ static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *r
     original.rechecking = true;
     original.effect_access = NULL;
     original.web_access = NULL;
+    MdCompoundWeb compound={0};
+    int marker=md_json_get(&origin,md_json_get(&origin,0,"本体"),"複合取得");
+    if (!structured && marker>=0) {
+        unsigned plan;
+        bool pending=false;
+        const char *frozen=s->records[i].wire;
+        if (!admission_number(&origin,marker,"計画",&plan) || !plan || plan>i+1u ||
+            !restore_compound_sources(frozen,plan,records,count,&compound,&pending)) return MD_ERROR;
+        if (plan==i+1u && pending) {
+            memcpy(decision,frozen,strlen(frozen)+1u);
+            *outcome=(MdChange){.track_judgment=true};
+            return MD_OK;
+        }
+        if (plan<i+1u) original.compound_web=&compound;
+    }
     original.reference_time = NULL;
     MdJson clock_reference;
     if (prior_wire && strstr(prior_wire,"日時基準") && md_json_parse(&clock_reference,prior_wire,strlen(prior_wire)))
@@ -1710,6 +1810,134 @@ typedef struct {
     const unsigned *confidence;
 } DocumentInput;
 
+static int request_operation(const MdJson *request)
+{
+    return md_json_get(request,md_json_get(request,0,"本体"),"操作");
+}
+
+static int compound_parts(const MdJson *request)
+{
+    int op=request_operation(request);
+    const char *name=text_field(request,op,"演算");
+    int parts=name && !strcmp(name,"複合") ? md_json_get(request,op,"部分") : -1;
+    return parts>=0 && request->nodes[parts].kind==MD_JSON_ARRAY ? parts : -1;
+}
+
+static size_t compound_source_count(const char *wire)
+{
+    MdJson request;
+    if (!md_json_parse(&request,wire,strlen(wire))) return 0;
+    int parts=compound_parts(&request);
+    if (parts<0) return 0;
+    size_t count=0;
+    for (int item=request.nodes[parts].child;item>=0;item=request.nodes[item].next) {
+        MdWebQuery query;
+        if (md_web_query_read(&request,md_json_get(&request,item,"操作"),&query) &&
+            query.mode==MD_WEB_SOURCE && query.url) ++count;
+    }
+    return count;
+}
+
+typedef struct {
+    MdJson request;
+    int operations[MD_COMPOUND_LIMIT];
+    size_t next, remaining;
+    MdCompoundWeb web;
+} MdCompoundProgress;
+
+/* Walk the sealed plan and its contiguous source turns. Each successful part
+   is bound to that turn's verified receipt, irrespective of other documents. */
+static bool compound_progress(const MdSession *s,size_t plan,MdCompoundProgress *progress)
+{
+    if (!plan || plan>s->accepted_turns) return false;
+    const MdCompoundFrame *pin=&s->web[plan-1u].compound;
+    const MdRecorded *record=&s->records[plan-1u];
+    if (pin->plan!=plan || pin->part || !record->request_wire || !record->wire ||
+        !md_json_parse(&progress->request,record->request_wire,strlen(record->request_wire))) return false;
+    MdJson judgment;
+    if (!md_json_parse(&judgment,record->wire,strlen(record->wire))) return false;
+    int request=compound_parts(&progress->request), parts=md_judgment_parts(&judgment,0);
+    if (request<0 || parts<0) return false;
+    progress->web.plan_turn=plan;
+    progress->remaining=pin->bytes;
+    size_t next_turn=plan;
+    int operation=progress->request.nodes[request].child;
+    size_t slot=0;
+    for (int item=judgment.nodes[parts].child;item>=0;item=judgment.nodes[item].next) {
+        if (operation<0 || slot==MD_COMPOUND_LIMIT) return false;
+        int decision=md_json_get(&judgment,item,"判断");
+        const char *reason=text_field(&judgment,md_json_get(&judgment,decision,"本体"),"理由");
+        int op=md_json_get(&progress->request,operation,"操作");
+        progress->operations[slot]=op;
+        operation=progress->request.nodes[operation].next;
+        ++slot;
+        if (!reason || strcmp(reason,"WEB_SOURCE_REQUIRED")) continue;
+        MdCompoundSource *source=&progress->web.sources[slot-1u];
+        if (!progress->remaining) { source->reason="WEB_RESOURCE_LIMIT"; continue; }
+        if (next_turn==s->accepted_turns) { progress->next=slot; break; }
+        const MdWebAttempt *attempt=&s->web[next_turn++];
+        if (attempt->compound.plan!=plan || attempt->compound.part!=slot ||
+            attempt->compound.bytes!=pin->bytes || attempt->entity_bytes>progress->remaining)
+            return false;
+        progress->remaining-=attempt->entity_bytes;
+        source->document=attempt->compound_document;
+        source->reason=attempt->compound_reason;
+    }
+    return next_turn==s->accepted_turns;
+}
+
+static bool same_compound_operation(const MdJson *expected,int op,const char *wire)
+{
+    MdJson request;
+    if (!md_json_parse(&request,wire,strlen(wire))) return false;
+    int actual=request_operation(&request);
+    if (op<0 || actual<0) return false;
+    char left[MD_WIRE_CAP], right[MD_WIRE_CAP];
+    MdWriter a={left,0,sizeof left,true}, b={right,0,sizeof right,true};
+    md_write_json(&a,expected,op);
+    md_write_json(&b,&request,actual);
+    return a.ok && b.ok && !strcmp(left,right);
+}
+
+static bool compound_frame_write(MdInput *input,const MdCompoundFrame *frame)
+{
+    size_t len=strlen(input->origin);
+    if (len<2u || strcmp(input->origin+len-2u,"}}")) return false;
+    int size=snprintf(input->origin+len-2u,sizeof input->origin-len+2u,
+                      ",\"複合取得\":{\"計画\":%zu,\"部分\":%zu,\"予算\":%zu}}}",
+                      frame->plan,frame->part,frame->bytes);
+    return size>0 && (size_t)size<sizeof input->origin-len+2u;
+}
+
+static bool prepare_compound_web(const MdSession *s,size_t turn,MdCompoundFrame *frame,
+                                 MdInput *input,MdCompoundWeb *web)
+{
+    if (frame->plan==turn) {
+        if (frame->part || !compound_source_count(input->request)) return false;
+        web->plan_turn=turn;
+        input->compound_web=web;
+    } else {
+        MdCompoundProgress progress={0};
+        if (frame->bytes!=s->web[frame->plan-1u].compound.bytes ||
+            !compound_progress(s,frame->plan,&progress) || progress.next!=frame->part)
+            return false;
+        if (frame->part) {
+            if (!same_compound_operation(&progress.request,progress.operations[frame->part-1u],input->request))
+                return false;
+        } else {
+            MdJson origin;
+            const MdJsonNode *text;
+            bool structured;
+            if (!read_origin(&origin,s->records[frame->plan-1u].origin_wire,&text,&structured) ||
+                structured || text->text_len!=input->source_len ||
+                memcmp(text->text,input->source,input->source_len)) return false;
+            *web=progress.web;
+            input->compound_web=web;
+        }
+    }
+    return compound_frame_write(input,frame);
+}
+
 static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
                              const DocumentInput *document, bool compact_replay, MdResult *out) {
@@ -1776,7 +2004,21 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         disclosure.withheld=why && !strcmp(why,"WEB_DISCLOSURE_WITHHELD");
     }
     input.web_disclosure=&disclosure;
-    if (st==MD_OK && grammar>=MD_INPUT_C70_R8 && !protect_web_request(s,&input,&disclosure)) return MD_ERROR;
+    bool compound_sources=grammar>=MD_INPUT_C70_R49 && !structured && !document;
+    MdCompoundFrame frame=s->compound;
+    MdCompoundWeb compound_web={0};
+    if (frame.part && (st!=MD_OK || grammar<MD_INPUT_C70_R49 || !structured || document ||
+        !frame.plan || frame.plan>=turn || frame.part>MD_COMPOUND_LIMIT ||
+        !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
+    if (st==MD_OK && grammar>=MD_INPUT_C70_R8 &&
+        !protect_web_request(s,&input,&disclosure,compound_sources)) return MD_ERROR;
+    if (st==MD_OK && compound_sources && !frame.plan && !replay_decision && s->journal) {
+        size_t sources=compound_source_count(input.request);
+        if (sources && turn+sources+1u<=MD_MAX_TURNS)
+            frame=(MdCompoundFrame){turn,0,s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT};
+    }
+    if (frame.plan && !frame.part && (st!=MD_OK || !compound_sources ||
+        !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
     input.reference_time = NULL;
     char reference_time[21];
     if (st==MD_OK && ((grammar>=MD_INPUT_C70_R3 && strstr(input.request,"ニュース本文選択")) ||
@@ -2049,6 +2291,20 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (change.kind != MD_KEEP_STATE) ++s->generation;
     s->accepted_turns = turn;
     int body=md_json_get(&judgment,0,"本体");
+    if (frame.plan) {
+        MdWebAttempt *stage=&s->web[turn-1u];
+        stage->compound=frame;
+        if (frame.part) {
+            const char *reason=text_field(&judgment,body,"理由");
+            stage->compound_reason=reason && !strcmp(reason,"WEB_DISCLOSURE_WITHHELD") ? "WEB_DISCLOSURE_WITHHELD" :
+                                   reason && !strcmp(reason,"WEB_NOT_ALLOWED") ? "WEB_NOT_ALLOWED" :
+                                   "WEB_OUTCOME_UNKNOWN";
+            if (web_access.cached_document && reason && !strcmp(reason,"WEB_CACHED")) {
+                stage->compound_reason="WEB_CACHED";
+                stage->compound_document=web_access.cached_document;
+            }
+        }
+    }
     const char *state=text_field(&judgment,body,"状態"), *adoption=text_field(&judgment,body,"採否");
     s->committed[turn-1]=state && !strcmp(state,"回答確定") && adoption && !strcmp(adoption,"採用");
     s->cancelled_head=state && !strcmp(state,"取消");
@@ -2141,6 +2397,47 @@ static bool finish_session_request(MdWriter *w, size_t begin)
     if (length<=0 || (size_t)length>=sizeof tail) return false;
     md_write(w,tail);
     return w->ok;
+}
+
+static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
+                                        size_t plan,MdResult *out)
+{
+    size_t budget=s->web[plan-1u].compound.bytes;
+    for (;;) {
+        MdCompoundProgress progress={0};
+        if (!compound_progress(s,plan,&progress)) return MD_ERROR;
+        if (!progress.next) break;
+        const MdJson *request=&progress.request;
+        int operation=progress.operations[progress.next-1u];
+        char wire[MD_WIRE_CAP];
+        MdWriter writer={wire,0,sizeof wire,true};
+        if (!start_session_request(&writer,&s->scope,s->accepted_turns+1u,"原典の取得","公開資料"))
+            return MD_ERROR;
+        size_t begin=writer.len;
+        for (int field=request->nodes[operation].child;field>=0;field=request->nodes[field].next) {
+            if (writer.len!=begin) md_write(&writer,",");
+            md_quote_n(&writer,request->nodes[field].key,request->nodes[field].key_len);
+            md_write(&writer,":");
+            md_write_json(&writer,request,field);
+        }
+        if (!finish_session_request(&writer,begin)) return MD_ERROR;
+        MdResult source={0};
+        s->news_request_limit=progress.remaining;
+        s->compound=(MdCompoundFrame){plan,progress.next,budget};
+        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R49,NULL,false,&source);
+        s->compound=(MdCompoundFrame){0};
+        s->news_request_limit=0;
+        md_result_release(&source);
+        if (status!=MD_OK) return status;
+    }
+    if (s->accepted_turns==plan) return MD_OK;
+    MdResult composed={0};
+    s->compound=(MdCompoundFrame){plan,0,budget};
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R49,NULL,false,&composed);
+    s->compound=(MdCompoundFrame){0};
+    if (status==MD_OK) { md_result_release(out); *out=composed; }
+    else md_result_release(&composed);
+    return status;
 }
 
 /* Build the next typed operation using the same request, judgment and receipt
@@ -2319,7 +2616,6 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     return status;
 }
 
-static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
 
 static MdStatus recheck_research(MdSession *s, const char *prior, const char *evidence, MdResult *out)
 {
@@ -2440,7 +2736,15 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R48,NULL,false,out);
+    size_t plan=s ? s->accepted_turns+1u : 0;
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R49,NULL,false,out);
+    if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
+        status=finish_compound_sources(s,text,n,plan,out);
+        if (status==MD_OK) return status;
+        md_result_release(out);
+        return line_error(out,s->english ? "The compound result could not be completed. Check the recorded history." :
+            "複合依頼の結果を確定できませんでした。記録した履歴を確認してください。",status);
+    }
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
@@ -2480,7 +2784,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R48,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R49,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -3072,6 +3376,17 @@ static bool replay_records(void *context, const char *origin, const char *reques
         if (!n || text->text_len!=n || memcmp(text->text,binary_wire,n)) return false;
     }
 
+    MdCompoundFrame frame={0};
+    int compound=md_json_get(&j,origin_body,"複合取得");
+    if (compound>=0) {
+        unsigned plan, part, bytes;
+        if (grammar<MD_INPUT_C70_R49 || document || j.nodes[compound].kind!=MD_JSON_OBJECT ||
+            !admission_number(&j,compound,"計画",&plan) || !plan || plan>s->accepted_turns+1u ||
+            !admission_number(&j,compound,"部分",&part) || part>MD_COMPOUND_LIMIT ||
+            !admission_number(&j,compound,"予算",&bytes) || !bytes || bytes>MD_WEB_ENTITY_LIMIT)
+            return false;
+        frame=(MdCompoundFrame){plan,part,bytes};
+    }
     const char *presentation_locale=NULL;
     if (md_json_get(&j,origin_body,"表示言語")>=0) {
         presentation_locale=text_field(&j,origin_body,"表示言語");
@@ -3115,12 +3430,16 @@ static bool replay_records(void *context, const char *origin, const char *reques
     s->replay_output=manifest ? NULL : blob;
     s->replay_presentation_locale=presentation_locale;
     s->replaying_effects = true;
+    s->replay_request=request;
     bool purpose=mode && !strcmp(mode,"用途入力");
     if (purpose) s->purpose_utterance=text->text;
     const DocumentInput submission={.label=document,.source=source,.projection=projected>=0?&projection:NULL,
                                     .confidence=attributed?&confidence:NULL};
+    s->compound=frame;
     MdStatus st = session_step(s,purpose?request:text->text,purpose?strlen(request):text->text_len,
                                structured,decision,grammar,document?&submission:NULL,compact_replay,&out);
+    s->compound=(MdCompoundFrame){0};
+    s->replay_request=NULL;
     s->purpose_utterance=NULL;
     s->voice_origin=NULL;
     s->replaying_effects = false;
@@ -3501,4 +3820,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.48 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.49 (JSONL 1)"; }

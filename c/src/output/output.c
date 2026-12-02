@@ -2399,6 +2399,18 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     if (!strcmp(reason,"WEB_CACHED"))
         return md_copy(english ? "The acquired source in this conversation was reused." :
                                  "会話内で取得済みの資料を参照しました。");
+    if (!strcmp(reason,"WEB_COMPOUND_ACQUIRED"))
+        return md_copy(english ? "The source was acquired for this request." : "この依頼の資料を取得しました。");
+    if (!strcmp(reason,"WEB_SOURCE_REQUIRED"))
+        return md_copy(english ? "Acquisition is required to continue this part." :
+                                 "この項目を進めるには原典の取得が必要です。");
+    if (!strcmp(reason,"WEB_RESOURCE_LIMIT"))
+        return md_copy(english ? "The acquisition reached its data limit." : "取得できるデータ量の上限に達しました。");
+    if (!strcmp(reason,"WEB_RATE_LIMIT"))
+        return md_copy(english ? "The source declined the request because of its rate limit." :
+                                 "取得先のアクセス回数制限により保留しました。");
+    if (!strcmp(reason,"WEB_SOURCE_UNAVAILABLE"))
+        return md_copy(english ? "No usable source was acquired." : "使える原典を取得できませんでした。");
     if (!strcmp(reason,"CHAT_TARGET_MISSING"))
         return md_copy(english ? "Which document, text, or preceding result should I use?" :
                                  "どの資料、文章、または前の結果を使いますか？");

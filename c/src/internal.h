@@ -12,6 +12,7 @@
 #define MD_MAX_TURNS 128
 #define MD_TEXT_LIMIT 4096
 #define MD_MAX_ANSWERS 4
+#define MD_COMPOUND_LIMIT 4
 #define MD_QUANTITY_TERM_LIMIT 8
 #define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
 #define MD_CHECKSUM64_INITIAL UINT64_C(14695981039346656037)
@@ -73,6 +74,15 @@ typedef struct {
 } MdWebAccess;
 
 typedef struct {
+    const char *document, *reason;
+} MdCompoundSource;
+
+typedef struct {
+    size_t plan_turn;
+    MdCompoundSource sources[MD_COMPOUND_LIMIT];
+} MdCompoundWeb;
+
+typedef struct {
     struct MdChoiceMemo *choice_memo;
     char origin[MD_WIRE_CAP];
     char request[MD_WIRE_CAP];
@@ -82,6 +92,7 @@ typedef struct {
     const MdEffectAccess *effect_access;
     MdKnowledge *knowledge;
     const MdWebAccess *web_access;
+    const MdCompoundWeb *compound_web;
     const MdWebDisclosure *web_disclosure;
     const char *reference_time;
     const char *actor_view;
@@ -96,7 +107,6 @@ typedef struct {
     char leaf[MD_ID_LIMIT+1], from[MD_ID_LIMIT+1], to[MD_ID_LIMIT+1];
 } MdConditionRevision;
 
-#define MD_COMPOUND_LIMIT 4
 #define MD_CHANGED_JUDGMENTS (MD_MAX_TURNS * (MD_COMPOUND_LIMIT + 1))
 
 typedef struct {

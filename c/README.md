@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.48` (input contract `C70.r48`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.49` (input contract `C70.r49`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -503,3 +503,7 @@ On Windows, use a compatible installed speech voice. With `--state FILE --effect
 ### Scientific choices with incomplete premises
 
 Load the bundled local knowledge pack with `--knowledge data/knowledge`. For supported scientific models, a question can retain its observed values and conditions needed to compute a choice. Conditional candidates remain distinct from an adopted result. Exact expression comparison can distinguish a constant from a variable-dependent option within the supported polynomial and monomial-denominator scope.
+
+### Acquire and calculate in one request
+
+Use `--multiline` to submit a UTF-8 bullet list through standard input. A source acquisition, JSON Pointer selection, and exact calculation can share one request. The selected result retains the document ID, source URL, digest, and original byte position. HTTPS acquisition uses the selected host grant, the public-peer check, and the data budget. A failed acquisition holds its dependent parts while independent work can complete. Reading saved history does not repeat acquisition. The ordinary output size limit still applies to exports.

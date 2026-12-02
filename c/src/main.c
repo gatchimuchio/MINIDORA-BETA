@@ -146,25 +146,29 @@ static int read_unit(bool *failed)
     return unit;
 }
 
-/* Read one physical record. Allow one additional unit for the CR in CRLF. */
-static LineStatus read_line(char bytes[MD_RECORD_LIMIT + 2], size_t *length)
+/* Read a physical line or one complete request, excluding its final line ending. */
+static LineStatus read_request(char bytes[MD_RECORD_LIMIT + 2], size_t *length,
+                               bool multiline)
 {
     size_t count = 0;
     size_t discarded = 0;
+    size_t limit = (size_t)MD_RECORD_LIMIT + (multiline ? 1u : 0u);
     bool too_long = false;
     bool failed = false;
-    int last = 0;
+    int last = 0, before_last = 0;
 #ifdef _WIN32
-    wchar_t wide[MD_RECORD_LIMIT + 1];
+    wchar_t wide[MD_RECORD_LIMIT + 2];
 #endif
     int unit;
-    while ((unit = read_unit(&failed)) != EOF && unit != '\n') {
-        if (count > (size_t)MD_RECORD_LIMIT) {
+    while ((unit = read_unit(&failed)) != EOF && (multiline || unit != '\n')) {
+        if (count > limit) {
+            if (multiline) return LINE_TOO_LONG;
             too_long = true;
             /* Stop an unterminated oversized stream instead of draining it forever. */
             if (++discarded == (size_t)MD_RECORD_LIMIT * 4u) return LINE_DISCARD_LIMIT;
             continue;
         }
+        before_last = last;
         last = unit;
 #ifdef _WIN32
         if (input_console != NULL) {
@@ -181,7 +185,10 @@ static LineStatus read_line(char bytes[MD_RECORD_LIMIT + 2], size_t *length)
     if (unit == EOF && count == 0) {
         return LINE_EOF;
     }
-    if (unit == '\n' && count != 0 && last == '\r') {
+    if (multiline && last == '\n') {
+        --count;
+        if (before_last == '\r') --count;
+    } else if (unit == '\n' && count != 0 && last == '\r') {
         --count;
     }
     if (too_long || count > (size_t)MD_RECORD_LIMIT) {
@@ -204,7 +211,7 @@ static LineStatus read_line(char bytes[MD_RECORD_LIMIT + 2], size_t *length)
         count = (size_t)encoded;
     }
 #endif
-    if (memchr(bytes, '\0', count) != NULL) {
+    if (memchr(bytes, '\0', count) != NULL || (multiline && !md_utf8_valid(bytes,count))) {
         return LINE_INVALID;
     }
     bytes[count] = '\0';
@@ -301,7 +308,7 @@ static MdStatus read_document(const char *path,char *text,size_t limit,size_t *s
 
 static bool usage(FILE *stream)
 {
-    return put_line(stream, "Usage: minidora [--jsonl] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
+    return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
            put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
@@ -309,7 +316,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
            put_line(stream, "       minidora --state FILE --read-binary-result last|JUDGMENT_ID > output.bin") &&
            put_line(stream, "       minidora --version") &&
-           put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N]  (one input line)") &&
+           put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N] [--multiline]") &&
            put_line(stream, "       minidora --state FILE --lookup-input ID [--input-version N]") &&
            put_line(stream, "       minidora --profiles EXISTING_DIR [--profile-wasm] [--document FILE] [--state FILE]") &&
            put_line(stream, "       /profile save NAME summarize|find \"phrase\" [+save] [+web=HOST] [+wasm]") &&
@@ -317,6 +324,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
            put_line(stream, "       minidora --state FILE --case ID [--history own|inherited [--page N] | --result ID | --branch-info]") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
+           put_line(stream, "--multiline reads standard input through EOF as one UTF-8 request.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
            put_line(stream, "--document registers local text, worksheet, PDF page, image, WASM or .bin data.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
@@ -565,6 +573,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     size_t document_count = 0;
     size_t part_count = 0;
     bool structured = false;
+    bool multiline = false;
     bool trace = false;
 
     if (!configure_streams()) {
@@ -580,6 +589,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         if (strcmp(arg, "--jsonl") == 0) {
             structured = true;
+        } else if (strcmp(arg, "--multiline") == 0) {
+            multiline = true;
         } else if (strcmp(arg, "--trace") == 0) {
             trace = true;
         } else if (i+1<argc && !input_id && !strcmp(arg,"--input-id")) {
@@ -692,6 +703,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
     bool stored=state_path || actor_root;
     bool keyed=input_id || lookup_input;
+    if (multiline && (structured || lookup_input || profiles || speech_id || binary_result ||
+        wave_input || fork_case || fork_path || at_result || history || result_id || branch_info || page)) {
+        (void)put_line(stderr,diagnostic(locale,"--multiline は標準入力から一つの自然文依頼を受け付けます。",
+                                          "--multiline requires one natural-language request on standard input."));
+        return MD_REJECTED;
+    }
     if (binary_result && (!stored || !md_identifier(binary_result,strlen(binary_result)) ||
         structured || keyed || input_version || supplied_turn || fork_case || fork_path || at_result ||
         history || result_id || branch_info || page || speech_id || asr_assets || wave_input ||
@@ -865,9 +882,23 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             parts[part_count++]=(AttachedPart){.attachment=a,.media=&decoded[n]};
     }
 
-    char keyed_line[MD_RECORD_LIMIT+2];
-    size_t keyed_length=0;
-    if (input_id && (read_line(keyed_line,&keyed_length)!=LINE_OK || !keyed_length)) return MD_REJECTED;
+    char line[MD_RECORD_LIMIT+2];
+    size_t initial_length=0;
+    if (input_id || multiline) {
+        LineStatus read_status=read_request(line,&initial_length,multiline);
+        if (read_status!=LINE_OK || !initial_length) {
+            if (!multiline) return MD_REJECTED;
+            const char *message=read_status==LINE_TOO_LONG ?
+                diagnostic(locale,"入力が上限を超えました。","The input exceeds the record limit.") :
+                read_status==LINE_INVALID ?
+                diagnostic(locale,"入力の符号化が不正です。","The input has invalid encoding.") :
+                read_status==LINE_IO_ERROR ?
+                diagnostic(locale,"入力を読み取れません。","The input stream could not be read.") :
+                diagnostic(locale,"標準入力に依頼がありません。","Standard input contained no request.");
+            if (!put_line(stderr,message) || read_status==LINE_IO_ERROR) return MD_ERROR;
+            return MD_REJECTED;
+        }
+    }
     MdSession *session = actor_root ? md_session_open_actor_memory(actor,conversation,locale,actor_root,knowledge_dir,
                                                      lookup_input!=NULL || speech_id!=NULL || binary_result!=NULL,keyed) :
                          keyed ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
@@ -929,7 +960,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         unsigned version=input_version?input_version:1u;
         MdStatus status=lookup_input ? md_session_lookup_input(session,lookup_input,version,&result) :
                          md_session_step_keyed(session,input_id,version,supplied_turn?expected_turn:MD_CURRENT_TURN,
-                                               keyed_line,keyed_length,structured,&result);
+                                               line,initial_length,structured,&result);
         bool written=report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);md_session_close(session);
         return written?status:MD_ERROR;
@@ -979,10 +1010,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     if (profiles && !choice) { md_session_close(session); return MD_ERROR; }
     if (choice) choice->allow_wasm=profile_wasm;
     int exit_status = MD_OK;
-    char line[MD_RECORD_LIMIT + 2];
     for (;;) {
-        size_t length = 0;
-        LineStatus read_status = read_line(line, &length);
+        size_t length = initial_length;
+        LineStatus read_status = multiline ? LINE_OK : read_request(line,&length,false);
         if (read_status == LINE_EOF) {
             break;
         }
@@ -1045,6 +1075,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         if (status == MD_REJECTED) {
             exit_status = MD_REJECTED;
         }
+        if (multiline) break;
     }
 
     md_session_close(session);
