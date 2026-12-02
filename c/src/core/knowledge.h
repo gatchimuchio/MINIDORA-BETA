@@ -45,6 +45,7 @@ bool md_knowledge_quantity_value(const char *value, const char *unit);
 
 /* Identify a unit from a complete spelling. Conversion still requires a verified ratio. */
 bool md_knowledge_unit(MdKnowledge *knowledge, const char *text, size_t length, char concept[64]);
+bool md_knowledge_table_unit(MdKnowledge *knowledge,const char *text,size_t length,char out[64]);
 const char *md_knowledge_unit_symbol(const char *concept);
 
 /* A null generation selects the loaded generation. A null domain selects

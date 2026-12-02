@@ -137,8 +137,72 @@ static bool field_line(const char *s, size_t begin, size_t end, const char *labe
     return true;
 }
 
-void md_document_field(const char *text,size_t bytes,const char *label,size_t length,
-                       MdFieldObservation *out)
+static const char *const field_binding_labels[]={"対象","候補","名称","Candidate","Option","Name"};
+
+typedef struct { char fence; size_t width; bool comment; } FieldEnclosure;
+
+static bool field_visible_line(const char *text,size_t a,size_t b,FieldEnclosure *state)
+{
+    size_t run=0;
+    if (a<b && (text[a]=='`' || text[a]=='~')) while (a+run<b && text[a+run]==text[a]) ++run;
+    if (!state->comment && run>=3u && (!state->fence ||
+        (text[a]==state->fence && run>=state->width && a+run==b))) {
+        state->fence=state->fence ? 0 : text[a];
+        state->width=run;
+        return false;
+    }
+    if (state->fence) return false;
+    bool visible=!state->comment;
+    for (size_t i=a;i<b;++i) {
+        if (b-i>=4 && !memcmp(text+i,"<!--",4)) {state->comment=true;visible=false;i+=3;}
+        else if (b-i>=3 && !memcmp(text+i,"-->",3)) {state->comment=false;visible=false;i+=2;}
+    }
+    return visible;
+}
+
+typedef struct {
+    FieldEnclosure enclosure;
+    size_t subject_heading;
+    bool subject_paragraph;
+} DirectFieldScope;
+
+static bool direct_field_line(const char *text,size_t begin,size_t end,const char *label,
+                              size_t length,DirectFieldScope *scope)
+{
+    size_t a=begin,b=end;
+    trim_field(text,&a,&b);
+    if (!scope->enclosure.fence && !scope->enclosure.comment && a<b &&
+        (text[a]=='>' || (b-a>=3u && !memcmp(text+a,"＞",3)))) return false;
+    if (!field_visible_line(text,a,b,&scope->enclosure)) return false;
+    if (a==b) {scope->subject_paragraph=false;return false;}
+
+    size_t title=a;
+    while (title<b && text[title]=='#') ++title;
+    size_t heading=title-a;
+    if (heading>6u || !field_space(text+title,b-title)) heading=0;
+    if (heading) {
+        if (heading<=scope->subject_heading) scope->subject_heading=0;
+        scope->subject_paragraph=false;
+        trim_field(text,&title,&b);
+    }
+    for (size_t i=0;i<sizeof field_binding_labels/sizeof *field_binding_labels;++i) {
+        const char *key=field_binding_labels[i];
+        size_t width=strlen(key);
+        if (!heading && width==length && !memcmp(key,label,length)) continue;
+        MdFieldWitness binding={0};
+        bool named=field_line(text,begin,end,key,width,&binding);
+        if (!named && heading && b-title>width && !memcmp(text+title,key,width) &&
+            field_space(text+title+width,b-title-width)) named=true;
+        if (!named) continue;
+        if (!heading) scope->subject_paragraph=true;
+        else if (!scope->subject_heading) scope->subject_heading=heading;
+        return false;
+    }
+    return !scope->subject_heading && !scope->subject_paragraph;
+}
+
+static void scan_document_field(const char *text,size_t bytes,const char *label,size_t length,
+                                MdFieldObservation *out,DirectFieldScope *scope)
 {
     memset(out,0,sizeof *out);
     bool have_value=false;
@@ -147,7 +211,8 @@ void md_document_field(const char *text,size_t bytes,const char *label,size_t le
         size_t end=start;
         while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
         MdFieldWitness item={line,start,end,0,0};
-        if (field_line(text,start,end,label,length,&item)) {
+        if ((!scope || direct_field_line(text,start,end,label,length,scope)) &&
+            field_line(text,start,end,label,length,&item)) {
             bool gap=item.value_end==item.value_begin;
             size_t width=item.value_end-item.value_begin;
             bool differs=!gap && have_value && (width!=first.value_end-first.value_begin ||
@@ -166,42 +231,43 @@ void md_document_field(const char *text,size_t bytes,const char *label,size_t le
     }
 }
 
+void md_document_field(const char *text,size_t bytes,const char *label,size_t length,
+                       MdFieldObservation *out)
+{
+    scan_document_field(text,bytes,label,length,out,NULL);
+}
+
+void md_document_direct_field(const char *text,size_t bytes,const char *label,size_t length,
+                              MdFieldObservation *out)
+{
+    DirectFieldScope scope={0};
+    scan_document_field(text,bytes,label,length,out,&scope);
+}
+
 bool md_document_bound_field(const char *text,size_t bytes,const char *subject,const char *label,
                              MdBoundFieldObservation *out)
 {
-    static const char *const keys[]={"対象","候補","名称","Candidate","Option","Name"};
     memset(out,0,sizeof *out);
-    for (size_t k=0;k<sizeof keys/sizeof *keys;++k)
-        if (!strcmp(label,keys[k])) return false;
+    for (size_t k=0;k<sizeof field_binding_labels/sizeof *field_binding_labels;++k)
+        if (!strcmp(label,field_binding_labels[k])) return false;
     enum { UNBOUND, SELECTED, OTHER } scope=UNBOUND;
     MdFieldWitness binding={0};
-    bool named=false, comment=false;
-    char fence=0;
-    size_t fence_length=0;
+    bool named=false;
+    FieldEnclosure enclosure={0};
     size_t width=strlen(label), name=strlen(subject);
     for (size_t start=0,line=1;start<bytes;++line) {
         size_t end=start;
         while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
         size_t a=start,b=end;
         trim_field(text,&a,&b);
-        size_t run=0;
-        if (a<b && (text[a]=='`'||text[a]=='~')) while (a+run<b && text[a+run]==text[a]) ++run;
-        if (!comment && run>=3u && (!fence || (text[a]==fence && run>=fence_length && a+run==b))) {
-            fence=fence ? 0 : text[a];
-            fence_length=run;
-            scope=UNBOUND;
-        } else if (!fence) {
-            bool visible=!comment;
-            for (size_t i=a;i<b;++i) {
-                if (b-i>=4 && !memcmp(text+i,"<!--",4)) {comment=true;visible=false;i+=3;}
-                else if (b-i>=3 && !memcmp(text+i,"-->",3)) {comment=false;visible=false;i+=2;}
-            }
+        if (field_visible_line(text,a,b,&enclosure)) {
             MdFieldWitness item={line,start,end,0,0};
             bool is_binding=false;
-            for (size_t k=0;visible && k<sizeof keys/sizeof *keys;++k)
-                if (field_line(text,start,end,keys[k],strlen(keys[k]),&item)) {is_binding=true;break;}
-            if (!visible) scope=UNBOUND;
-            else if (is_binding) {
+            for (size_t k=0;k<sizeof field_binding_labels/sizeof *field_binding_labels;++k) {
+                const char *key=field_binding_labels[k];
+                if (field_line(text,start,end,key,strlen(key),&item)) {is_binding=true;break;}
+            }
+            if (is_binding) {
                 size_t first=item.value_begin,last=item.value_end;
                 if (last-first>=6 && !memcmp(text+first,"「",3) && !memcmp(text+last-3,"」",3)) {first+=3;last-=3;}
                 scope=last==first ? UNBOUND : last-first==name && !memcmp(text+first,subject,name) ? SELECTED : OTHER;
@@ -222,7 +288,7 @@ bool md_document_bound_field(const char *text,size_t bytes,const char *subject,c
                     if (!labeled) scope=UNBOUND;
                 }
             }
-        }
+        } else scope=UNBOUND;
         start=end;
         if (start<bytes && text[start]=='\r') ++start;
         if (start<bytes && text[start]=='\n') ++start;

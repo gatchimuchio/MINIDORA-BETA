@@ -2178,7 +2178,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R44,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R45,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2199,7 +2199,7 @@ static MdStatus recheck_research(MdSession *s, const char *prior, const char *ev
     field_string(&w,"識別",evidence);
     md_write(&w,"}");
     if (!finish_session_request(&w,begin)) return MD_ERROR;
-    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R44,NULL,false,out);
+    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R45,NULL,false,out);
 }
 
 /* The decision identifies which exact spans of the original input may be
@@ -2305,7 +2305,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R44,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R45,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
@@ -2345,7 +2345,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R44,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R45,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -3359,4 +3359,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.44 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.45 (JSONL 1)"; }

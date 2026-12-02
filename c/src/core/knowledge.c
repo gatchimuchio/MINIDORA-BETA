@@ -628,6 +628,17 @@ bool md_knowledge_unit(MdKnowledge *knowledge, const char *text, size_t length, 
            exact_topic(knowledge,text,length,alias,choices.alias,concept) && !strncmp(concept,"unit.",5u);
 }
 
+bool md_knowledge_table_unit(MdKnowledge *knowledge,const char *text,size_t length,char out[64])
+{
+    /* Recognize the currency label for same-unit table arithmetic. */
+    if ((length==3u && !memcmp(text,"JPY",3u)) ||
+        (length==sizeof "円"-1u && !memcmp(text,"円",length))) {
+        memcpy(out,"JPY",sizeof "JPY");
+        return true;
+    }
+    return md_knowledge_unit(knowledge,text,length,out);
+}
+
 bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
                         const char *purpose, bool strict_mechanism,
                         char concept[64], char relation[64])

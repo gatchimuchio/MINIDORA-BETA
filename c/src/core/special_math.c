@@ -1489,28 +1489,42 @@ MdStatus md_math_calculate(const MdJson *request, int operands, MdMathOperation 
     return MD_OK;
 }
 
-MdStatus md_math_mean_values(size_t count,MdMathReadValue read,void *context,MdMathResult *result)
+static MdStatus math_aggregate(size_t count,MdMathReadValue read,void *context,bool mean,
+                               MdMathResult *result)
 {
     if (!read || !result) return MD_REJECTED;
     *result = (MdMathResult){0};
     if (!count) return math_stop(result,"STATISTICS_EMPTY");
     if (count > STATISTICS_VALUE_LIMIT) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
     TextValues source = {read,context};
-    Rational mean = small_number(0);
+    Rational total = small_number(0);
     for (size_t i=0;i<count;++i) {
         Rational value;
         NumberStatus status = read_text_term(&source,i,&value);
         if (status == NUMBER_INVALID) return math_stop(result,"STATISTICS_VALUE_INVALID");
-        if (status != NUMBER_OK || !sum(&mean,&value,false))
+        if (status != NUMBER_OK || !sum(&total,&value,false))
             return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
     }
-    Rational divisor = small_number((uint32_t)count);
-    if (!scale(&mean,&divisor,true) || !number_json(&mean,result->value,sizeof result->value))
+    if (mean) {
+        Rational divisor = small_number((uint32_t)count);
+        if (!scale(&total,&divisor,true)) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    }
+    if (!number_json(&total,result->value,sizeof result->value))
         return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
     memcpy(result->evidence,"[]",3);
     result->adopted = true;
     result->reason = "EXACT_RATIONAL_RESULT";
     return MD_OK;
+}
+
+MdStatus md_math_mean_values(size_t count,MdMathReadValue read,void *context,MdMathResult *result)
+{
+    return math_aggregate(count,read,context,true,result);
+}
+
+MdStatus md_math_sum_values(size_t count,MdMathReadValue read,void *context,MdMathResult *result)
+{
+    return math_aggregate(count,read,context,false,result);
 }
 
 static bool scaled_magnitude(const Rational *value,const Rational *maximum,int *out)

@@ -52,7 +52,7 @@ typedef struct {
     char *decoded;
     size_t decoded_size;
     MdCsvSpan *row_spans;
-    bool compare_profile;
+    bool compare_profile, sparse_headers;
 } MdCsvTable;
 
 /* RFC 4180 quoting with CRLF or LF records, UTF-8, an optional initial

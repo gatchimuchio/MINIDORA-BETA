@@ -489,6 +489,121 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     return w->ok;
 }
 
+static bool write_document_table_evidence(MdWriter *w,const MdJson *j,int evidence,bool english)
+{
+    if (!node_is(j,evidence,MD_JSON_ARRAY)) return false;
+    for (int i=j->nodes[evidence].child;i>=0;i=j->nodes[i].next) {
+        int ref=md_json_get(j,i,"参照"), projection=md_json_get(j,ref,"資料構造");
+        const char *source=string_field(j,ref,"出所");
+        const char *page=number_text(j,md_json_get(j,projection,"ページ"));
+        const char *line=number_text(j,md_json_get(j,i,"行"));
+        const char *excerpt=string_field(j,i,"本文");
+        md_write(w,"\n");
+        if (!write_source(w,j,ref,english)) return false;
+        if (source && *source) {
+            md_write(w," ");
+            write_display(w,source,DISPLAY_INLINE,false);
+        }
+        if (page) {
+            md_write(w,english ? " / page " : " / ページ ");
+            md_write(w,page);
+        }
+        if (line) {
+            md_write(w,english ? " / line " : " / 行 ");
+            md_write(w,line);
+        }
+        int span=md_json_get(j,ref,"原文位置");
+        if (span>=0) {
+            md_write(w,english ? " / bytes " : " / バイト ");
+            if (!write_byte_span(w,j,span)) return false;
+        }
+        if (excerpt && *excerpt) {
+            md_write(w,"\n> ");
+            write_display(w,excerpt,DISPLAY_QUOTATION,false);
+        }
+    }
+    return w->ok;
+}
+
+static bool write_document_table_sum(MdWriter *w,const MdJson *j,int value,bool english)
+{
+    int condition=md_json_get(j,value,"資料条件"), columns=md_json_get(j,value,"指定列");
+    const char *scope=string_field(j,value,"集計範囲"), *outcome=string_field(j,value,"集計結果");
+    const char *field=string_field(j,condition,"項目"), *state=string_field(j,condition,"状態");
+    if (!scope || !outcome || !field || !state || !node_is(j,columns,MD_JSON_ARRAY)) return false;
+    int first=j->nodes[columns].child;
+    if (first<0) return false;
+    const char *filter_column=node_string(j,first), *amount_column=node_string(j,j->nodes[first].next);
+    if (!filter_column || !amount_column) return false;
+    bool filtered=!strcmp(scope,"資料条件による絞込");
+    if (filtered!=(!strcmp(state,"確定")) || (!filtered && strcmp(scope,"条件なしの独立集計")))
+        return false;
+    if (filtered) {
+        const char *filter=string_field(j,condition,"値");
+        if (!filter || !*filter) return false;
+        md_write(w,english ? "Filtered by " : "絞り込み条件 ");
+        write_display(w,filter_column,DISPLAY_INLINE,false);
+        md_write(w," = ");
+        write_display(w,filter,DISPLAY_INLINE,false);
+        md_write(w,english ? " (document field " : "（資料の項目 ");
+        write_display(w,field,DISPLAY_INLINE,false);
+        md_write(w,english ? ")" : "）");
+    } else {
+        static const struct { const char *state,*ja,*en; } reasons[]={
+            {"競合","資料間で値が競合しています。","The documents give conflicting values."},
+            {"読み取り不能","該当する資料を読み取れませんでした。","The relevant source could not be read."},
+            {"項目なし","資料に該当項目の記載がありません。","The field does not appear in the documents."},
+            {"資料なし","条件を確認できる資料がありません。","No source document is available for the condition."},
+            {"項目未確定","資料の項目の値を確定できません。","The document field has no confirmed value."}
+        };
+        const char *why=NULL;
+        for (size_t i=0;i<sizeof reasons/sizeof *reasons;++i) {
+            if (strcmp(state,reasons[i].state)) continue;
+            why=english ? reasons[i].en : reasons[i].ja;
+            break;
+        }
+        if (!why) return false;
+        md_write(w,english ? "Independent total across all attached rows.\nDocument field " :
+                             "添付表全体の独立集計です。\n資料の項目 ");
+        write_display(w,field,DISPLAY_INLINE,false);
+        md_write(w,english ? ". " : "。");
+        md_write(w,why);
+    }
+
+    md_write(w,"\n");
+    if (!strcmp(outcome,"合計")) {
+        md_write(w,english ? "Sum of " : "合計 ");
+        write_display(w,amount_column,DISPLAY_INLINE,false);
+        md_write(w," = ");
+        if (!render_value(w,j,md_json_get(j,value,"合計"))) return false;
+        const char *unit=string_field(j,value,"単位ID");
+        if (unit) {
+            md_write(w," ");
+            write_display(w,md_knowledge_unit_symbol(unit),DISPLAY_INLINE,false);
+        }
+    } else if (!strcmp(outcome,"一致行なし")) {
+        md_write(w,english ? "There are zero matching rows." : "一致する行は0件です。");
+    } else if (!strcmp(outcome,"空欄のみ")) {
+        md_write(w,english ? "The selected numeric column contains only blanks." :
+                             "対象行の数値列は空欄だけです。");
+    } else return false;
+
+    static const struct { const char *key,*ja,*en; } counts[]={
+        {"資料数","資料 ","Documents "},{"全行数","全行 ","All rows "},
+        {"対象行数","対象行 ","Selected rows "},{"数値件数","数値 ","Numeric values "},
+        {"空欄件数","空欄 ","Blanks "}
+    };
+    md_write(w,"\n");
+    for (size_t i=0;i<sizeof counts/sizeof *counts;++i) {
+        const char *count=number_text(j,md_json_get(j,value,counts[i].key));
+        if (!count) return false;
+        if (i) md_write(w,english ? ", " : "、");
+        md_write(w,english ? counts[i].en : counts[i].ja);
+        md_write(w,count);
+    }
+    return write_document_table_evidence(w,j,md_json_get(j,condition,"根拠"),english);
+}
+
 static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth) {
     if (depth > MAX_BLOCK_DEPTH) return false;
     const char *type = string_field(j,block,"種別");
@@ -600,6 +715,8 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
     if (!strcmp(type,"JSON")) {
         int value = md_json_get(j,block,"値");
         if (!node_is(j,value,MD_JSON_ARRAY) && !node_is(j,value,MD_JSON_OBJECT)) return false;
+        if (md_json_get(j,value,"資料条件")>=0 && md_json_get(j,value,"集計範囲")>=0)
+            return write_document_table_sum(w,j,value,english);
         int artifact = md_json_get(j,value,"成果資材");
         if (artifact >= 0) {
             const char *format = string_field(j,artifact,"形式");

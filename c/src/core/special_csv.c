@@ -427,15 +427,16 @@ static MdCsvStatus build_index(const MdCsvTable *table, bool header,
     return MD_CSV_OK;
 }
 
-static bool has_duplicate_key(const CsvIndex *index) {
+static bool has_duplicate_key(const CsvIndex *index,bool ignore_empty) {
     for (size_t i=1;i<index->count;++i)
-        if (!compare_key(index->keys+i-1,index->keys+i)) return true;
+        if ((!ignore_empty || index->keys[i].bytes) &&
+            !compare_key(index->keys+i-1,index->keys+i)) return true;
     return false;
 }
 
 static MdCsvStatus build_header_index(const MdCsvTable *table, CsvIndex *index) {
     MdCsvStatus status = build_index(table,true,0,index);
-    if (status == MD_CSV_OK && has_duplicate_key(index)) status = MD_CSV_DUPLICATE_COLUMN;
+    if (status == MD_CSV_OK && has_duplicate_key(index,table->sparse_headers)) status = MD_CSV_DUPLICATE_COLUMN;
     return status;
 }
 
@@ -685,6 +686,7 @@ static MdCsvStatus find_column(const CsvIndex *header, const char *name, size_t 
 MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
                           size_t bytes, size_t *column) {
     if (!name || !column || bytes > MD_CSV_SOURCE_LIMIT) return MD_CSV_INVALID;
+    if (table && table->sparse_headers && !bytes) return MD_CSV_COLUMN_NOT_FOUND;
     CsvIndex header = {0};
     MdCsvStatus status = build_header_index(table,&header);
     if (status == MD_CSV_OK) status = find_column(&header,name,bytes,column);
@@ -923,7 +925,7 @@ void md_csv_groups_release(MdCsvGroups *groups) {
 
 static MdCsvStatus join_indices(const CsvIndex *left, const CsvIndex *right,
                                 MdCsvJoin *out) {
-    if (has_duplicate_key(left) || has_duplicate_key(right)) return MD_CSV_DUPLICATE_KEY;
+    if (has_duplicate_key(left,false) || has_duplicate_key(right,false)) return MD_CSV_DUPLICATE_KEY;
     if (!left->count && !right->count) return MD_CSV_OK;
     size_t *matched = calloc(left->count+right->count,sizeof(*matched));
     if (!matched) return MD_CSV_NO_MEMORY;

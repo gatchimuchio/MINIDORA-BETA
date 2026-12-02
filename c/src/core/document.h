@@ -44,6 +44,9 @@ typedef struct {
 /* Ranges address the retained UTF-8 text (page text for projected documents). */
 void md_document_field(const char *text, size_t bytes, const char *label, size_t length,
                        MdFieldObservation *result);
+/* Inspect direct document-level records only. Ranges address the retained UTF-8 text. */
+void md_document_direct_field(const char *text, size_t bytes, const char *label, size_t length,
+                              MdFieldObservation *result);
 /* Bind each observed field to its explicitly named subject and record both locations. */
 enum { MD_BOUND_FIELD_WITNESSES = 16 };
 typedef struct {

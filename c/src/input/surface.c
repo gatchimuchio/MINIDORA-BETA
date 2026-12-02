@@ -4211,6 +4211,14 @@ static bool json_pointer_request(Cursor c, MdSurface *out)
     return c.at == c.end;
 }
 
+static bool japanese_filtered_sum_tail(Cursor *c,MdSurfaceSpan *amount)
+{
+    if (!(take_phrase(c,"絞り") || take_phrase(c,"絞って"))) return false;
+    (void)take(c,COMMA);
+    return specialized_quote(c,amount) &&
+           (take_phrase(c,"を合計してください") || take_phrase(c,"を合計して")) && c->at==c->end;
+}
+
 static bool filtered_table_sum_request(Cursor c,MdSurface *out)
 {
     if (c.c70 < 9) return false;
@@ -4227,17 +4235,61 @@ static bool filtered_table_sum_request(Cursor c,MdSurface *out)
             if (!specialized_quote(&c,&out->comparison) || !take_phrase(&c,"で添付表の") ||
                 !specialized_quote(&c,&out->fields[0]) || !take_phrase(&c,"を")) return false;
         }
-        if (!(take_phrase(&c,"絞り") || take_phrase(&c,"絞って"))) return false;
-        (void)take(&c,COMMA);
-        if (!specialized_quote(&c,&out->fields[1]) ||
-            !(take_phrase(&c,"を合計してください") || take_phrase(&c,"を合計して")) ||
-            c.at!=c.end) return false;
+        if (!japanese_filtered_sum_tail(&c,&out->fields[1])) return false;
         out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
         out->referenced_operation="添付集合";
     }
     out->operation="CSV集計";
     out->comparison_kind=MD_SURFACE_TARGET_TEXT;
     out->amount=2u;
+    return true;
+}
+
+static const char *document_sum_medium(Cursor *c,bool in_english)
+{
+    if (in_english) {
+        (void)take(c,DEFINITE);
+        if (!take_word(c,"attached")) return NULL;
+        if (take_word(c,"csv")) return "CSV";
+        if (take_word(c,"table") || take_word(c,"tables")) return "表";
+        if (take_word(c,"excel") || take_word(c,"xlsx")) return "XLSX";
+        return NULL;
+    }
+    if (take_phrase(c,"で添付表の")) return "表";
+    if (!take_phrase(c,"で添付")) return NULL;
+    const char *medium=take_word(c,"csv") ? "CSV" :
+                       (take_word(c,"excel") || take_word(c,"xlsx")) ? "XLSX" : NULL;
+    return medium && take_phrase(c,"の") ? medium : NULL;
+}
+
+static bool document_table_sum_request(Cursor c,MdSurface *out)
+{
+    while (c.at<c.end && (c.tokens[c.end-1u].kind==STOP ||
+                         c.tokens[c.end-1u].kind==QUERY)) --c.end;
+    (void)take(&c,PLEASE);
+    if (take_word(&c,"sum")) {
+        if (!specialized_quote(&c,&out->fields[1]) || !take_word(&c,"across")) return false;
+        out->document_media=document_sum_medium(&c,true);
+        if (!out->document_media || !take_word(&c,"where") ||
+            !specialized_quote(&c,&out->fields[0]) || !take_word(&c,"equals") ||
+            !take_word(&c,"field") || !specialized_quote(&c,&out->fields[2]) ||
+            !take_word(&c,"in")) return false;
+        (void)take(&c,DEFINITE);
+        if (!take_specialized_phrase(&c,"attached document") || c.at!=c.end) return false;
+    } else {
+        if (!(take_phrase(&c,"添付資料の") || take_phrase(&c,"添付した資料の")) ||
+            !specialized_quote(&c,&out->fields[2])) return false;
+        out->document_media=document_sum_medium(&c,false);
+        if (!out->document_media || !specialized_quote(&c,&out->fields[0]) ||
+            !take_phrase(&c,"を") || !japanese_filtered_sum_tail(&c,&out->fields[1])) return false;
+    }
+    for (size_t i=0;i<3u;++i)
+        if (out->fields[i].begin>=out->fields[i].end) return false;
+    out->kind=MD_SURFACE_SPECIALIZED;
+    out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+    out->referenced_operation="添付集合";
+    out->operation="CSV集計";
+    out->amount=3u;
     return true;
 }
 
@@ -7603,6 +7655,20 @@ bool md_surface_parse_c70_r42(const char *text,size_t bytes,MdSurfaceDocument *o
     MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes}};
     if (!table_compare_pair(text,raw,true,&request)) return md_surface_parse_c70_r36(text,bytes,out);
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r45(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    MdSurface request={.span={0,bytes}};
+    if (!count || !document_table_sum_request(c,&request))
+        return md_surface_parse_c70_r42(text,bytes,out);
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
 }

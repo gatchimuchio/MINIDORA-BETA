@@ -51,6 +51,7 @@ typedef struct {
     MdSurfaceSpan condition, unresolved_condition;
     bool negative_relation, negative_request;
     MdSurfaceReference document_reference;
+    const char *document_media;
     MdSurfaceSpan span, temporal;
     const char *time_kind;
     bool after_previous, condition_exception, conversational_followup;
@@ -136,6 +137,7 @@ bool md_surface_parse_c70_r32(const char *text, size_t bytes, MdSurfaceDocument 
 bool md_surface_parse_c70_r35(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r36(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r42(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r45(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);

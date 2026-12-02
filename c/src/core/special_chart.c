@@ -61,18 +61,6 @@ static void text_bounds(const char *text,size_t n,size_t *first,size_t *last)
     }
 }
 
-static bool unit_id(const Observations *source,const char *text,size_t length,char out[64])
-{
-    /* Japanese yen's displayed label is a currency identity. It does not
-       supply or imply an exchange rate. */
-    if ((length == 3 && !memcmp(text,"JPY",3)) ||
-        (length == sizeof "円"-1u && !memcmp(text,"円",length))) {
-        memcpy(out,"JPY",sizeof "JPY");
-        return true;
-    }
-    return md_knowledge_unit(source->knowledge,text,length,out);
-}
-
 static MdGraphicsStatus read_cell(Observations *source,size_t row,char unit[64],
                                   const char **text,size_t *bytes,char typed[1536])
 {
@@ -93,7 +81,7 @@ static MdGraphicsStatus read_cell(Observations *source,size_t row,char unit[64],
         --split;
         if (((unsigned char)source->text[split]&0xc0u) == 0x80u ||
             whitespace(source->text+split,end-split)) continue;
-        if (!unit_id(source,source->text+split,end-split,unit)) continue;
+        if (!md_knowledge_table_unit(source->knowledge,source->text+split,end-split,unit)) continue;
         size_t first,last;
         text_bounds(*text,split-start,&first,&last);
         if (md_math_canonicalize_text(*text+first,last-first,typed,1536u)) {
