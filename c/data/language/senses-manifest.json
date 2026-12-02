@@ -12,6 +12,10 @@
   },
   "index_sha256": "a82bd6a4d148363b465e36b3e132347a30b8bcabe4c3aebd8c08de6aef9e07d5",
   "index_bytes": 32572005,
+  "storage": {
+    "sha256": "4f4ba8ac1a03ac9218500069294eb9581a370fb4249ac470f63dcec17c1c5a2d",
+    "bytes": 32572006
+  },
   "coverage": {
     "bilingual_jmdict_senses": 67126,
     "compiled_candidate_rows": 201409,

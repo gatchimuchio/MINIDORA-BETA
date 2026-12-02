@@ -49,6 +49,10 @@ static const char *lexeme(uint32_t offset) {
     return md_sense_text[offset / MD_SENSE_BLOCK] + offset % MD_SENSE_BLOCK;
 }
 
+const char *md_senses_label(const MdSense *reading, bool english) {
+    return lexeme(english ? reading->english_offset : reading->japanese_offset);
+}
+
 const char *md_senses_version(void) {
     return MD_SENSE_EDITION;
 }
@@ -349,7 +353,7 @@ const MdSense *md_senses_equivalent_label(MdSenseSet source, bool english, uint3
         const MdSense *reading = &source.items[i];
         uint32_t taxonomy = strict_role_proof ? md_senses_reading_taxonomy(reading) : 0u;
         if (allowed_types && !(md_senses_reconcile_role_types(reading->types,taxonomy) & allowed_types)) continue;
-        const char *label = english ? reading->japanese : reading->english;
+        const char *label = md_senses_label(reading, !english);
         const MdSenseSet target = md_senses_lookup(!english, label, strlen(label));
         MdConceptList inverse;
         if (!closed_concepts(target,allowed_types,strict_role_proof,&inverse) || meaning.count != inverse.count ||

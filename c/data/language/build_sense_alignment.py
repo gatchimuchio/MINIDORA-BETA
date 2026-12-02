@@ -13,6 +13,7 @@ from build_lexicon import StringPool, checked_digest
 from build_senses import (
     ABSTRACT, ANIMAL, ARTIFACT, BODY, EVENT, FOOD, LOCATION, ORGANIZATION, PERSON,
     PLANT, SENSE_EXACT, SUBSTANCE, collect, index, load_wordnet, verify_frozen_index,
+    verify_index_file,
 )
 
 
@@ -60,9 +61,7 @@ def verify_dependencies(directory):
     for suffix in ("", "-roles", "-morphology"):
         stem = directory / ("senses" + suffix)
         manifest = json.loads(stem.with_name(stem.name + "-manifest.json").read_bytes())
-        resource = stem.with_suffix(".inc")
-        if sha256(resource.read_bytes()).hexdigest() != manifest["index_sha256"]:
-            raise ValueError(f"frozen noun dependency digest mismatch: {resource.name}")
+        verify_index_file(stem.with_suffix(".inc"), manifest)
         manifests.append(manifest)
     base, role, morphology = manifests
     if (role["base_projection"] != base["projection"] or

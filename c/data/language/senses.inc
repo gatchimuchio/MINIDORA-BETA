@@ -53705,7 +53705,7 @@ static const char *const md_sense_text[] = {
     md_sense_text_776,md_sense_text_777,md_sense_text_778,md_sense_text_779,md_sense_text_780,md_sense_text_781,md_sense_text_782,md_sense_text_783,
     md_sense_text_784,md_sense_text_785,
 };
-#define MD_SREF(block,offset) (md_sense_text_##block+(offset))
+#define MD_SREF(block,offset) ((block)*MD_SENSE_BLOCK+(offset))
 static const MdSense md_sense_rows[] = {
     {MD_SREF(0,0),MD_SREF(0,2),32u,2029720u,6831177u,1u,1u},
     {MD_SREF(0,0),MD_SREF(0,6),32u,2594000u,6831177u,1u,1u},

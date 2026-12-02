@@ -9,7 +9,7 @@ import re
 import tarfile
 
 from build_lexicon import BLOCK, KEY_BYTES, StringPool, checked_digest, emit_rows
-from build_senses import literal
+from build_senses import literal, verify_index_file
 
 
 SOURCE = "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz"
@@ -102,8 +102,7 @@ def main():
             p4["base_index_sha256"] != p3["index_sha256"]):
         raise ValueError("noun sense and role evidence manifests disagree")
     for file, manifest in (("senses.inc", p3), ("senses-roles.inc", p4)):
-        if sha256((args.frozen / file).read_bytes()).hexdigest() != manifest["index_sha256"]:
-            raise ValueError(f"frozen projection digest mismatch: {file}")
+        verify_index_file(args.frozen / file, manifest)
     frozen_sha = checked_digest(args.wordnet_db, p3["wordnet"]["compressed_sha256"])
     raw, database_matches = match_database(args.full_release, args.wordnet_db)
     raw_sha = sha256(raw).hexdigest()

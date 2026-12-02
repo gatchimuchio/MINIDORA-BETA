@@ -30,8 +30,8 @@ enum {
 };
 
 typedef struct {
-    const char *english;
-    const char *japanese;
+    uint32_t english_offset;
+    uint32_t japanese_offset;
     uint32_t types;
     uint32_t entry;
     uint32_t synset; /* Single WordNet 3.0 noun offset, or zero while alternatives remain. */
@@ -49,6 +49,8 @@ typedef struct {
 
 /* Returned readings and strings are shared immutable data with static lifetime. */
 MdSenseSet md_senses_lookup(bool english, const char *text, size_t bytes);
+/* Return the label in the selected language for a row from md_senses_lookup. */
+const char *md_senses_label(const MdSense *reading, bool english);
 const char *md_senses_version(void);
 /* Return the immutable public noun heading, excluding known person and
    organization readings. No user text is retained or returned. */

@@ -34,6 +34,8 @@ NARROW_USAGE = {
 MAX_PROJECTION_BYTES = 40_000_000
 TAXON_RANK = r"(?:order|suborder|superfamily|family|subfamily|genus|subgenus|class|subclass|phylum|subphylum)"
 SENSE_EXACT = 1
+CANONICAL_LABEL_REFERENCE = "#define MD_SREF(block,offset) (md_sense_text_##block+(offset))\n"
+OFFSET_LABEL_REFERENCE = "#define MD_SREF(block,offset) ((block)*MD_SENSE_BLOCK+(offset))\n"
 
 
 def archive_member(archive, name, limit):
@@ -351,7 +353,7 @@ def literal(value):
     return json.dumps(value, ensure_ascii=False)[:-1].replace("?", "\\?") + '\\000"'
 
 
-def emit(out, version, pool, readings, en, ja):
+def emit(out, version, pool, readings, en, ja, *, label_reference=OFFSET_LABEL_REFERENCE):
     out.write("/* Generated JMdict and WordNet data. See SENSES.md. */\n")
     out.write(f'#define MD_SENSE_EDITION "{version}"\n#define MD_SENSE_BLOCK {BLOCK}u\n')
     out.write(f"#define MD_SENSE_MAX_KEY {KEY_BYTES}u\n")
@@ -363,7 +365,8 @@ def emit(out, version, pool, readings, en, ja):
     out.write("static const char *const md_sense_text[] = {\n")
     for n in range(0, len(pool.blocks), 8):
         out.write("    " + ",".join(f"md_sense_text_{i}" for i in range(n, min(n + 8, len(pool.blocks)))) + ",\n")
-    out.write("};\n#define MD_SREF(block,offset) (md_sense_text_##block+(offset))\n")
+    out.write("};\n")
+    out.write(label_reference)
     out.write("static const MdSense md_sense_rows[] = {\n")
     for en_offset, ja_offset, types, entry, sid, sense, flags in readings:
         e = f"MD_SREF({en_offset // BLOCK},{en_offset % BLOCK})"
@@ -385,17 +388,34 @@ class DigestWriter:
         self.bytes += len(data)
 
 
+def canonical_index(data):
+    # Preserve the noun-p3 identity used to bind row-indexed evidence.
+    reference = OFFSET_LABEL_REFERENCE.encode("ascii")
+    if data.count(reference) != 1:
+        raise ValueError("expected one offset label declaration in the noun index")
+    return data.replace(reference, CANONICAL_LABEL_REFERENCE.encode("ascii"), 1)
+
+
+def verify_index_file(path, manifest):
+    data = path.read_bytes()
+    if "storage" in manifest:
+        storage = manifest["storage"]
+        if len(data) != storage["bytes"] or sha256(data).hexdigest() != storage["sha256"]:
+            raise ValueError(f"frozen projection storage mismatch: {path.name}")
+        data = canonical_index(data)
+    if len(data) != manifest["index_bytes"] or sha256(data).hexdigest() != manifest["index_sha256"]:
+        raise ValueError(f"frozen projection digest mismatch: {path.name}")
+
+
 def verify_frozen_index(frozen_dir, frozen, base_version, pool, rows, en, ja):
     # Sidecars address the frozen row sequence. Verify the complete replay.
     base = DigestWriter()
-    emit(base, base_version, pool, rows, en, ja)
+    emit(base, base_version, pool, rows, en, ja, label_reference=CANONICAL_LABEL_REFERENCE)
     frozen_sha = base.digest.hexdigest()
     if (frozen["projection"] != base_version or frozen["index_bytes"] != base.bytes or
             frozen["index_sha256"] != frozen_sha):
         raise ValueError("regenerated row layout does not match the frozen noun index")
-    base_path = frozen_dir / "senses.inc"
-    if base_path.stat().st_size != base.bytes or sha256(base_path.read_bytes()).hexdigest() != frozen_sha:
-        raise ValueError("frozen noun index does not match its manifest")
+    verify_index_file(frozen_dir / "senses.inc", frozen)
     return frozen_sha
 
 
@@ -465,14 +485,17 @@ def main():
     path = args.output / "senses.inc"
     with path.open("w", encoding="utf-8", newline="\n") as out:
         emit(out, version, pool, rows, en_index, ja_index)
-    if path.stat().st_size > MAX_PROJECTION_BYTES:
+    data = path.read_bytes()
+    if len(data) > MAX_PROJECTION_BYTES:
         raise ValueError("generated noun data exceeded its build limit")
+    canonical = canonical_index(data)
     manifest = {
         "projection": version,
         "source": SOURCE, "xml_version": "1.10", "compressed_sha256": digest,
         "wordnet": {"source": WORDNET, "version": "3.0", "compressed_sha256": wn_digest,
                     "noun_synsets": len(classes), "common_noun_labels": len(words)},
-        "index_sha256": sha256(path.read_bytes()).hexdigest(), "index_bytes": path.stat().st_size,
+        "index_sha256": sha256(canonical).hexdigest(), "index_bytes": len(canonical),
+        "storage": {"sha256": sha256(data).hexdigest(), "bytes": len(data)},
         "coverage": dict(sorted(counts.items())),
     }
     (args.output / "senses-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n",

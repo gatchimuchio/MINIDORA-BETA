@@ -3196,7 +3196,7 @@ static bool sentence_number_supported(const Sentence *sentence, bool english) {
                 const Nominal *e = terms[k];
                 if (!e->noun_morphology || !e->sense || !e->plural || !e->japanese_source) continue;
                 const char *form = NULL;
-                const char *base = e->sense->english;
+                const char *base = md_senses_label(e->sense, true);
                 if (md_senses_english_plurals(base,strlen(base),&form) > 1) return false;
             }
         }
@@ -3237,7 +3237,7 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
     }
     if (!has_noun(e)) return;
     if (en) {
-        const char *word = e->held_label ? NULL : e->sense ? e->sense->english : e->lexical.entry ? e->lexical.english :
+        const char *word = e->held_label ? NULL : e->sense ? md_senses_label(e->sense, true) : e->lexical.entry ? e->lexical.english :
                            e->plural && e->noun->plural ? e->noun->plural : e->noun->en;
         char plural[NOUN_KEY_CAP];
         if (!e->held_label && e->sense && e->plural) {
@@ -3308,7 +3308,7 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             md_write(w,"「");
             write_slice(w,e->surface);
             md_write(w,"」");
-        } else md_write(w,e->sense ? e->sense->japanese : e->lexical.entry ? e->lexical.japanese : e->noun->ja);
+        } else md_write(w,e->sense ? md_senses_label(e->sense, false) : e->lexical.entry ? e->lexical.japanese : e->noun->ja);
     }
 }
 
@@ -3383,7 +3383,7 @@ static void write_passive_patient(MdWriter *w, const Entity *patient, bool first
         head->sense && head->sense_established && head->sense->synset) {
         for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
             if (nouns[i].plural && nouns[i].synset == head->sense->synset &&
-                !strcmp(nouns[i].en,head->sense->english)) {
+                !strcmp(nouns[i].en,md_senses_label(head->sense, true))) {
                 head->determiner = DET_DEFINITE;
                 break;
             }
@@ -3935,7 +3935,7 @@ static uint32_t role_concept(const MdSense *reading, RoleConstraint allowed) {
 static bool reversible_label(const MdSense *reading, RoleConstraint allowed, bool english) {
     uint32_t concept = role_concept(reading,allowed);
     if (!concept) return false;
-    const char *label = english ? reading->japanese : reading->english;
+    const char *label = md_senses_label(reading, !english);
     MdSenseSet reverse = md_senses_lookup(!english,label,strlen(label));
     if (reverse.incomplete && (!reverse.incomplete_types ||
         (reverse.incomplete_types & (allowed.types|MD_SEM_OTHER)))) return false;
@@ -3998,8 +3998,8 @@ static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool 
         }
         if (!first) { first = reading; first_concept = concept; }
         else {
-            const char *a = english ? first->japanese : first->english;
-            const char *b = english ? reading->japanese : reading->english;
+            const char *a = md_senses_label(first, !english);
+            const char *b = md_senses_label(reading, !english);
             same_output = same_output && !strcmp(a,b);
             same_concept = same_concept && first_concept && first_concept == concept;
         }
