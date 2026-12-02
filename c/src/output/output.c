@@ -1770,6 +1770,8 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "掲載日を有効な日付で指定してください。"},
         {"RELATION_DOCUMENT_UNAVAILABLE","Attach every named source in this conversation and specify one for the question.",
          "指定した資料をこの会話に添付し、問いの対象となる資料を指定してください。"},
+        {"RELATION_DOCUMENT_FORMULA_UNSUPPORTED","A quantified statement in the document could not be interpreted. No verdict was adopted from a subset of the document.",
+         "資料の量化を含む記載を解釈できず、本文の一部から結論を出すことは保留しました。"},
         {"RELATION_DOCUMENT_FORMAL_UNREAD","Every selected premise document must contain interpretable text with a compatible scope.",
                                             "選択した前提資料をすべて解釈できませんでした。本文と識別の宣言を確認してください。"},
         {"RELATION_DOCUMENT_UNIQUE_AMBIGUOUS","More than one text document is available. Specify its name.",

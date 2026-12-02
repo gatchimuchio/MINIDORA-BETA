@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.25` (`C70.r25`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.26` (`C70.r26`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -323,3 +323,17 @@ When the proof exceeds the standard decision size, retrieve the complete
 one-line UTF-8 report with `--state FILE --read-binary-result JUDGMENT_ID`.
 The decision contains its SHA-256 and size. Input and result admission apply
 separate resource limits.
+
+
+## Two variables in document reasoning
+
+A selected document can contain a rule such as
+`すべてのxについて（すべてのyについて（接続(x,y)ならば許可(x,y)））`.
+With a premise such as `接続(装置A,装置B)`, ask
+`資料「手順」をもとに、許可(装置A,装置B)かどうか説明して`.
+Source ranges identify the rule and the matching premises.
+
+A question may nest existential and universal quantifiers. Their order
+matters. Asking whether everyone is connected to someone differs from asking
+whether there is one person to whom everyone is connected. A counterexample
+requires explicit evidence. A missing premise leaves the result undetermined.

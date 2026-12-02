@@ -117,10 +117,12 @@ typedef struct {
 /* Review explicitly declared grounded routes with the exact queried head.
    Candidate offsets and lengths select normalized antecedent JSON in antecedents.
    Candidate proofs stay within this scope and never introduce premises. An
-   incomplete optional review preserves the definitive document verdict. */
+   incomplete optional review preserves the definitive document verdict.
+   quantifier_depth selects unquantified, one-binder or two-binder evaluation
+   (0, 1 or 2). Material and proof assumptions stay local to this review. */
 MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
                                            const MdRelDocumentPremise *items, size_t count,
-                                           bool allow_quantifiers, bool allow_nullary, MdRelDocumentReview *out);
+                                           unsigned quantifier_depth, bool allow_nullary, MdRelDocumentReview *out);
 
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {

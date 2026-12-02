@@ -6,10 +6,11 @@
 
 enum { FIELD_LIMIT = 64, DOCUMENT_LIMIT = 16000, PASSAGE_LIMIT = 64,
        GROUP_LIMIT = 32, FORMULA_LIMIT = 4096, FORMULA_DEPTH = 12,
-       ROLE_LIMIT = 4, HEAD_LIMIT = 8, LABEL_LIMIT = 80,
+       ROLE_LIMIT = 4, HEAD_LIMIT = 8, LABEL_LIMIT = 80, QUANTIFIER_LIMIT = 2,
        UNBOUND_SUBJECT = MD_REL_DOC_LOCAL_NAME_CAP, BOUND_VARIABLE };
 
 typedef struct { const char *text; size_t bytes; } Slice;
+typedef struct { Slice names[QUANTIFIER_LIMIT]; unsigned count; } Bindings;
 typedef struct { size_t offset, width; unsigned tag; } Cut;
 
 typedef enum { NO_CUT, CUT_FOUND, BAD_GROUP } CutStatus;
@@ -364,10 +365,11 @@ typedef struct {
 } GroundStatement;
 
 static unsigned role_index(const MdRelDocHeader *header, MdRelDocLocalNames *names,
-                           Slice variable, Slice name, bool delimited)
+                           const Bindings *bindings, Slice name, bool delimited)
 {
+    for (unsigned i=0;bindings && i<bindings->count;++i)
+        if (bindings->names[i].bytes && equal(bindings->names[i],name)) return BOUND_VARIABLE+i;
     if (names) {
-        if (variable.bytes && equal(variable,name)) return BOUND_VARIABLE;
         if (!label_valid(name,true,header->attribution && delimited)) return UNBOUND_SUBJECT;
         char tuple[(LABEL_LIMIT*4u)*2u+72u], key[65];
         MdWriter w={tuple,0,sizeof tuple,true};
@@ -511,7 +513,7 @@ static bool function_parts(Slice formula, Slice *name, Slice *args)
 }
 
 static bool function_arguments(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice args,
-                               Slice variable, GroundAtom *out)
+                               const Bindings *bindings, GroundAtom *out)
 {
     if (!args.bytes) return true;
     static const char *const separators[]={",","、","，"};
@@ -522,7 +524,7 @@ static bool function_arguments(const MdRelDocHeader *header, MdRelDocLocalNames 
         status=cut_at(args,separators,sizeof separators/sizeof *separators,&cut);
         if (status==BAD_GROUP) return false;
         size_t end=status==CUT_FOUND ? cut.offset : args.bytes;
-        unsigned index=role_index(header,names,variable,trim(section(args,0,end)),true);
+        unsigned index=role_index(header,names,bindings,trim(section(args,0,end)),true);
         if (index==UNBOUND_SUBJECT) return false;
         out->roles[out->count++]=index;
         if (status==CUT_FOUND) args=section(args,end+cut.width,args.bytes);
@@ -614,7 +616,12 @@ bool md_rel_doc_set_premise_scope(MdRelDocHeader *header, const char digest[65])
 
 void md_rel_doc_enable_quantification(MdRelDocHeader *header)
 {
-    if (header && header->local) header->quantified=true;
+    if (header && header->local && !header->quantifier_depth) header->quantifier_depth=1u;
+}
+
+void md_rel_doc_enable_multiple_quantification(MdRelDocHeader *header)
+{
+    if (header) header->quantifier_depth=QUANTIFIER_LIMIT;
 }
 
 void md_rel_doc_enable_nullary(MdRelDocHeader *header)
@@ -628,7 +635,7 @@ void md_rel_doc_enable_attribution(MdRelDocHeader *header)
 }
 
 static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice formula,
-                      bool bare, unsigned prior, bool implicit, Slice time, Slice variable,
+                      bool bare, unsigned prior, bool implicit, Slice time, const Bindings *bindings,
                       unsigned depth, GroundAtom *out)
 {
     if (depth>FORMULA_DEPTH) return false;
@@ -636,11 +643,11 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
     if (!formula.bytes) return false;
     Slice inside;
     if (group_body(formula,&inside))
-        return read_atom(header,names,inside,bare,prior,implicit,time,variable,depth+1u,out);
+        return read_atom(header,names,inside,bare,prior,implicit,time,bindings,depth+1u,out);
     Slice tail=formula;
     if (remove_prefix(&tail,"否定")) {
         if (!group_body(trim(tail),&inside) ||
-            !read_atom(header,names,inside,bare,prior,implicit,time,variable,depth+1u,out)) return false;
+            !read_atom(header,names,inside,bare,prior,implicit,time,bindings,depth+1u,out)) return false;
         out->negative=!out->negative;
         return true;
     }
@@ -648,13 +655,13 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
     CutStatus qualified=time_qualifier(header,formula,&inside,&nested_time);
     if (qualified==BAD_GROUP || (qualified==CUT_FOUND && time.bytes)) return false;
     if (qualified==CUT_FOUND)
-        return read_atom(header,names,inside,bare,prior,implicit,nested_time,variable,depth+1u,out);
+        return read_atom(header,names,inside,bare,prior,implicit,nested_time,bindings,depth+1u,out);
     *out=(GroundAtom){0};
     Slice function_name,args;
     bool explicit_functions=names && header->nullary;
     if (explicit_functions && function_parts(formula,&function_name,&args) &&
         predicate_key(function_name,NULL,time,true,out->relation))
-        return function_arguments(header,names,args,variable,out);
+        return function_arguments(header,names,args,bindings,out);
 
     static const char *const particles[]={"は","が"};
     Cut topic;
@@ -664,12 +671,12 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
     Slice predicate=formula;
     if (status==CUT_FOUND) {
         Slice name=trim(section(formula,0,topic.offset));
-        subject=is_anaphor(name) ? prior : role_index(header,names,variable,name,false);
+        subject=is_anaphor(name) ? prior : role_index(header,names,bindings,name,false);
         predicate=section(formula,topic.offset+topic.width,formula.bytes);
     } else {
         if (!explicit_functions && function_parts(formula,&function_name,&args) && args.bytes &&
             predicate_key(function_name,NULL,time,names!=NULL,out->relation) &&
-            function_arguments(header,names,args,variable,out)) return true;
+            function_arguments(header,names,args,bindings,out)) return true;
         if (explicit_functions && (!implicit || prior==UNBOUND_SUBJECT || !bare) &&
             ascii_identifier(formula,true))
             return predicate_key(formula,NULL,time,true,out->relation);
@@ -680,6 +687,12 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
     out->roles[0]=subject;
     out->has_subject=true;
     return true;
+}
+
+static const char *bound_identifier(unsigned slot)
+{
+    static const char *const names[QUANTIFIER_LIMIT]={"q0","q1"};
+    return names[slot];
 }
 
 static uint32_t write_atom(MdWriter *w, const MdRelDocHeader *header, const GroundAtom *atom)
@@ -693,7 +706,11 @@ static uint32_t write_atom(MdWriter *w, const MdRelDocHeader *header, const Grou
         unsigned alias=atom->roles[i];
         if (i) md_write(w,",");
         md_write(w,keys[i]);
-        if (alias==BOUND_VARIABLE) md_write(w,":{\"種別\":\"束縛変数\",\"識別\":\"q0\"}");
+        if (alias>=BOUND_VARIABLE) {
+            md_write(w,":{\"種別\":\"束縛変数\",\"識別\":");
+            md_quote_n(w,bound_identifier(alias-BOUND_VARIABLE),2u);
+            md_write(w,"}");
+        }
         else {
             if (!header->local) mask|=UINT32_C(1)<<alias;
             md_write(w,":{\"種別\":\"対象\",\"識別\":");
@@ -717,7 +734,7 @@ MdRelDocStatus md_rel_doc_goal(const MdRelDocHeader *header, const char *text, s
     formula=trim(formula);
     (void)remove_suffix(&formula,"。");
     GroundAtom atom;
-    if (!read_atom(header,NULL,formula,false,UNBOUND_SUBJECT,false,(Slice){0},(Slice){0},0,&atom))
+    if (!read_atom(header,NULL,formula,false,UNBOUND_SUBJECT,false,(Slice){0},NULL,0,&atom))
         return MD_REL_DOC_INCOMPLETE;
     MdWriter w={wire,0,MD_REL_DOC_WIRE_CAP,true};
     *alias_mask=write_atom(&w,header,&atom);
@@ -757,7 +774,7 @@ static bool read_conjunction(const MdRelDocHeader *header, Slice formula, bool b
     if (status==BAD_GROUP) return false;
     if (status==NO_CUT) {
         if (*used==capacity || !read_atom(header,NULL,formula,bare,prior,implicit,
-                                          (Slice){0},(Slice){0},0,&atoms[*used]))
+                                          (Slice){0},NULL,0,&atoms[*used]))
             return false;
         ++*used;
         return true;
@@ -868,14 +885,14 @@ typedef struct {
     GroundAtom atom;
     Slice binding;
     int children[GROUND_CHILD_LIMIT];
-    unsigned count, subject;
+    unsigned count, subject, binder;
 } GroundNode;
 
 typedef struct {
     GroundNode nodes[GROUND_NODE_LIMIT];
     size_t used;
     int root;
-    bool limited, exception_only;
+    bool limited, exception_only, unsupported_quantified_material;
 } GroundFormula;
 
 static int formula_node(GroundFormula *out, GroundLogic logic)
@@ -914,8 +931,42 @@ static bool quantifier_logic(GroundLogic logic)
 
 typedef struct { GroundLogic logic; Slice variable, body, category; } QuantifierParts;
 
-static CutStatus quantifier_parts(Slice text, QuantifierParts *out)
+static bool remove_english_word(Slice *text, const char *word)
 {
+    size_t width=strlen(word);
+    if (text->bytes<=width) return false;
+    for (size_t i=0;i<width;++i) {
+        char ch=text->text[i];
+        if (ch>='A' && ch<='Z') ch=(char)(ch-'A'+'a');
+        if (ch!=word[i]) return false;
+    }
+    if (!blank(codepoint(text->text,&width))) return false;
+    *text=trim(section(*text,width,text->bytes));
+    return true;
+}
+
+static CutStatus english_quantifier(Slice text, QuantifierParts *out)
+{
+    bool all=remove_english_word(&text,"for");
+    if (all) {
+        if (!remove_english_word(&text,"all")) return NO_CUT;
+    } else {
+        (void)remove_english_word(&text,"there");
+        if (!remove_english_word(&text,"exists")) return NO_CUT;
+    }
+    Slice variable,body;
+    if (!function_parts(text,&variable,&body) || !body.bytes ||
+        !ascii_identifier(variable,false)) return BAD_GROUP;
+    *out=(QuantifierParts){.logic=all ? GROUND_ALL : GROUND_EXISTS,.variable=variable,.body=body};
+    return CUT_FOUND;
+}
+
+static CutStatus quantifier_parts(Slice text, bool multiple, QuantifierParts *out)
+{
+    if (multiple) {
+        CutStatus status=english_quantifier(text,out);
+        if (status!=NO_CUT) return status;
+    }
     bool all=remove_prefix(&text,"すべての") || remove_prefix(&text,"全ての");
     bool some=!all && remove_prefix(&text,"一部の");
     if (!all && !some && !remove_prefix(&text,"ある")) return NO_CUT;
@@ -940,7 +991,7 @@ static CutStatus quantifier_parts(Slice text, QuantifierParts *out)
     return CUT_FOUND;
 }
 
-static int quantifier_node(GroundFormula *out, GroundLogic logic, Slice binding, int body)
+static int quantifier_node(GroundFormula *out, GroundLogic logic, Slice binding, unsigned binder, int body)
 {
     if (body<0) return -1;
     int index=formula_node(out,logic);
@@ -948,15 +999,17 @@ static int quantifier_node(GroundFormula *out, GroundLogic logic, Slice binding,
     /* A binder's body never becomes the discourse antecedent. */
     out->nodes[index].subject=UNBOUND_SUBJECT;
     out->nodes[index].binding=binding;
+    out->nodes[index].binder=binder;
     return index;
 }
 
-static int categorical_body(const QuantifierParts *parts, Slice time, GroundFormula *out)
+static int categorical_body(const QuantifierParts *parts, Slice time, bool local,
+                            unsigned binder, GroundFormula *out)
 {
-    GroundAtom category={.roles={BOUND_VARIABLE},.count=1u};
-    GroundAtom property={.roles={BOUND_VARIABLE},.count=1u};
-    if (!predicate_key(parts->category,NULL,time,true,category.relation) ||
-        !state_predicate(parts->body,false,true,time,true,&property)) return -1;
+    GroundAtom category={.roles={BOUND_VARIABLE+binder},.count=1u};
+    GroundAtom property={.roles={BOUND_VARIABLE+binder},.count=1u};
+    if (!predicate_key(parts->category,NULL,time,local,category.relation) ||
+        !state_predicate(parts->body,false,true,time,local,&property)) return -1;
     /* The ordinary negative universal can describe either every member's
        negation or a counterexample. Only explicit scope selects one. */
     if (parts->logic==GROUND_ALL && property.negative) return -1;
@@ -971,7 +1024,7 @@ static int categorical_body(const QuantifierParts *parts, Slice time, GroundForm
 }
 
 static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice text,
-                             bool bare, unsigned prior, bool implicit, Slice time, Slice variable,
+                             bool bare, unsigned prior, bool implicit, Slice time, const Bindings *bindings,
                              unsigned depth, GroundFormula *out);
 
 static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, const GroundFormula *formula,
@@ -1052,7 +1105,7 @@ static bool attribution_key(const MdRelDocHeader *header, const GroundFormula *f
 }
 
 static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *names,
-                            const AttributionParts *parts, Slice time, Slice variable,
+                            const AttributionParts *parts, Slice time, const Bindings *bindings,
                             unsigned depth, GroundFormula *out)
 {
     size_t saved_names=names->count, count=0;
@@ -1066,7 +1119,7 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
             break;
         }
         int index=read_formula_node(header,names,clause,false,UNBOUND_SUBJECT,false,
-                                    (Slice){0},(Slice){0},depth+1u,out);
+                                    (Slice){0},NULL,depth+1u,out);
         if (index<0) {
             status=BAD_GROUP;
             break;
@@ -1091,7 +1144,7 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
        individuals or discourse antecedents of the enclosing document. */
     names->count=saved_names;
     if (root<0) return -1;
-    claim.roles[0]=role_index(header,names,variable,parts->speaker,true);
+    claim.roles[0]=role_index(header,names,bindings,parts->speaker,true);
     if (claim.roles[0]==UNBOUND_SUBJECT) return -1;
     int index=formula_node(out,GROUND_ATOM);
     if (index>=0) out->nodes[index].atom=claim;
@@ -1099,7 +1152,7 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
 }
 
 static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice text,
-                             bool bare, unsigned prior, bool implicit, Slice time, Slice variable,
+                             bool bare, unsigned prior, bool implicit, Slice time, const Bindings *bindings,
                              unsigned depth, GroundFormula *out)
 {
     if (depth>FORMULA_DEPTH) { out->limited=true; return -1; }
@@ -1107,17 +1160,17 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     if (!text.bytes) return -1;
     Slice inner;
     if (group_body(text,&inner))
-        return read_formula_node(header,names,inner,bare,prior,implicit,time,variable,depth+1u,out);
+        return read_formula_node(header,names,inner,bare,prior,implicit,time,bindings,depth+1u,out);
     ImplicationParts implication;
     CutStatus status=implication_parts(text,true,&implication);
     if (status==BAD_GROUP) return -1;
     if (status==CUT_FOUND) {
         /* Parse the syntactic order first so a local omission can inherit
            the subject even when a necessary condition reverses the arrow. */
-        int left=read_formula_node(header,names,implication.first,true,prior,implicit,time,variable,depth+1u,out);
+        int left=read_formula_node(header,names,implication.first,true,prior,implicit,time,bindings,depth+1u,out);
         if (left<0) return -1;
         int right=read_formula_node(header,names,implication.second,implication.necessary,
-                                    out->nodes[left].subject,true,time,variable,depth+1u,out);
+            out->nodes[left].subject,true,time,bindings,depth+1u,out);
         int index=formula_node(out,GROUND_IF);
         if (right<0 || index<0) return -1;
         GroundNode *node=&out->nodes[index];
@@ -1138,7 +1191,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
             size_t end=status==CUT_FOUND ? cut.offset : text.bytes;
             bool member_bare=bare || (status==CUT_FOUND && cut.tag<2u);
             int child=read_formula_node(header,names,section(text,0,end),member_bare,prior,implicit,
-                                        time,variable,depth+1u,out);
+                                        time,bindings,depth+1u,out);
             if (!formula_append(out,node,child)) return -1;
             if (status==NO_CUT) return index;
             text=continuation(section(text,end+cut.width,text.bytes));
@@ -1151,7 +1204,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     Slice negative=text;
     if (remove_prefix(&negative,"否定")) {
         if (!group_body(trim(negative),&inner)) return -1;
-        int child=read_formula_node(header,names,inner,bare,prior,implicit,time,variable,depth+1u,out);
+        int child=read_formula_node(header,names,inner,bare,prior,implicit,time,bindings,depth+1u,out);
         int index=formula_node(out,GROUND_NOT);
         if (index<0 || !formula_append(out,&out->nodes[index],child)) return -1;
         return index;
@@ -1161,28 +1214,38 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     if (status==BAD_GROUP || (status==CUT_FOUND && time.bytes)) return -1;
     if (status==CUT_FOUND)
         return read_formula_node(header,names,inner,bare,names ? UNBOUND_SUBJECT : prior,
-                                 !names && implicit,nested_time,variable,depth+1u,out);
-    if (header->quantified) {
+                                 !names && implicit,nested_time,bindings,depth+1u,out);
+    if (header->quantifier_depth) {
         QuantifierParts quantifier;
-        status=quantifier_parts(text,&quantifier);
-        if (status==BAD_GROUP || (status==CUT_FOUND && variable.bytes)) return -1;
+        status=quantifier_parts(text,header->quantifier_depth>1u,&quantifier);
+        if (status==BAD_GROUP) return -1;
         if (status==CUT_FOUND) {
-            int body=quantifier.category.bytes ? categorical_body(&quantifier,time,out) :
+            Bindings nested=bindings ? *bindings : (Bindings){0};
+            unsigned slot=nested.count;
+            for (unsigned i=0;i<slot;++i)
+                if (quantifier.variable.bytes && nested.names[i].bytes &&
+                    equal(quantifier.variable,nested.names[i])) return -1;
+            if (slot>=header->quantifier_depth || slot>=QUANTIFIER_LIMIT) {
+                if (header->quantifier_depth>1u) out->limited=true;
+                return -1;
+            }
+            nested.names[nested.count++]=quantifier.variable;
+            int body=quantifier.category.bytes ? categorical_body(&quantifier,time,names!=NULL,slot,out) :
                 read_formula_node(header,names,quantifier.body,false,UNBOUND_SUBJECT,false,time,
-                                  quantifier.variable,depth+1u,out);
-            return quantifier_node(out,quantifier.logic,quantifier.variable,body);
+                                  &nested,depth+1u,out);
+            return quantifier_node(out,quantifier.logic,quantifier.variable,slot,body);
         }
     }
     if (header->attribution && names) {
         AttributionParts report;
         status=attribution_parts(text,&report);
         if (status==BAD_GROUP) return -1;
-        if (status==CUT_FOUND) return read_attribution(header,names,&report,time,variable,depth,out);
+        if (status==CUT_FOUND) return read_attribution(header,names,&report,time,bindings,depth,out);
     }
     int index=formula_node(out,GROUND_ATOM);
     if (index<0) return -1;
     GroundNode *node=&out->nodes[index];
-    if (!read_atom(header,names,text,bare,prior,implicit,time,variable,0,&node->atom)) return -1;
+    if (!read_atom(header,names,text,bare,prior,implicit,time,bindings,0,&node->atom)) return -1;
     if (node->atom.count==1u && (!names || node->atom.has_subject)) node->subject=node->atom.roles[0];
     return index;
 }
@@ -1217,7 +1280,7 @@ static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, co
     md_quote_n(w,op,strlen(op));
     if (bound) {
         md_write(w,",\"変数\":");
-        Slice name=quoted ? node->binding : (Slice){"q0",2u};
+        Slice name=quoted ? node->binding : (Slice){bound_identifier(node->binder),2u};
         md_quote_n(w,name.bytes ? name.text : "",name.bytes);
     }
     md_write(w,",\"対象\":[");
@@ -1250,22 +1313,27 @@ static bool quantifier_body_shape(const GroundFormula *formula, const GroundNode
         index=body->children[0];
         body=&formula->nodes[index];
     }
+    if (quantifier_logic(body->logic))
+        return universal && ((body->logic==GROUND_ALL)!=negative) &&
+               quantifier_body_shape(formula,body,negative);
     bool rule=universal && !negative && body->logic==GROUND_IF;
     return document_shape(formula,index,rule,negative);
 }
 
-static bool goal_shape(const GroundFormula *formula, int index, bool negative, bool outer)
+static bool goal_shape(const GroundFormula *formula, int index, bool negative, bool outer, bool multiple)
 {
     const GroundNode *node=&formula->nodes[index];
     if (node->logic==GROUND_ATOM) return true;
-    if (node->logic==GROUND_NOT) return goal_shape(formula,node->children[0],!negative,outer);
-    if (quantifier_logic(node->logic)) return outer && quantifier_body_shape(formula,node,negative);
+    if (node->logic==GROUND_NOT) return goal_shape(formula,node->children[0],!negative,outer,multiple);
+    if (quantifier_logic(node->logic))
+        return multiple ? goal_shape(formula,node->children[0],negative,true,multiple) :
+                          outer && quantifier_body_shape(formula,node,negative);
     if (node->logic==GROUND_IF)
         return (negative || document_shape(formula,node->children[0],false,false)) &&
-               goal_shape(formula,node->children[0],false,false) &&
-               goal_shape(formula,node->children[1],negative,false);
+               goal_shape(formula,node->children[0],false,false,multiple) &&
+               goal_shape(formula,node->children[1],negative,false,multiple);
     for (size_t i=0;i<node->count;++i)
-        if (!goal_shape(formula,node->children[i],negative,false)) return false;
+        if (!goal_shape(formula,node->children[i],negative,false,multiple)) return false;
     return true;
 }
 
@@ -1282,9 +1350,11 @@ MdRelDocStatus md_rel_doc_formula_goal(MdRelDocHeader *header, const char *text,
     (void)remove_suffix(&input,"。");
     GroundFormula formula={0};
     MdRelDocLocalNames *names=header->local ? &header->names : NULL;
-    formula.root=read_formula_node(header,names,input,false,UNBOUND_SUBJECT,false,(Slice){0},(Slice){0},0,&formula);
+    formula.root=read_formula_node(header,names,input,false,UNBOUND_SUBJECT,false,(Slice){0},NULL,0,&formula);
     if (formula.root<0) return formula.limited || (names && names->full) ? MD_REL_DOC_LIMIT : MD_REL_DOC_INCOMPLETE;
-    if (!goal_shape(&formula,formula.root,false,true) || !goal_shape(&formula,formula.root,true,true))
+    bool multiple=header->quantifier_depth>1u;
+    if (!goal_shape(&formula,formula.root,false,true,multiple) ||
+        !goal_shape(&formula,formula.root,true,true,multiple))
         return MD_REL_DOC_INCOMPLETE;
     if (names && names->count>MD_REL_DOC_LOCAL_NAME_LIMIT) return MD_REL_DOC_LIMIT;
     MdWriter w={wire,0,MD_REL_DOC_WIRE_CAP,true};
@@ -1310,7 +1380,7 @@ static bool read_exception(const MdRelDocHeader *header, Slice formula, GroundSt
     if (exclusion) {
         *out=(GroundStatement){0};
         if (!read_atom(header,NULL,formula,true,UNBOUND_SUBJECT,false,
-                       (Slice){0},(Slice){0},0,&out->before[0])) return false;
+                       (Slice){0},NULL,0,&out->before[0])) return false;
         out->count_before=1u;
         return true;
     }
@@ -1365,14 +1435,26 @@ static bool document_shape(const GroundFormula *formula, int index, bool rules, 
     return true;
 }
 
+static bool formula_contains_quantifier(const GroundFormula *formula, int index)
+{
+    const GroundNode *node=&formula->nodes[index];
+    if (quantifier_logic(node->logic)) return true;
+    for (size_t i=0;i<node->count;++i)
+        if (formula_contains_quantifier(formula,node->children[i])) return true;
+    return false;
+}
+
 static bool read_formula_material(const MdRelDocHeader *header, MdRelDocLocalNames *names,
                                    Slice text, unsigned prior, bool exception, GroundFormula *out)
 {
     *out=(GroundFormula){.root=-1};
     if (!formula_size(text) || (exception && !exception_parts(&text,&out->exception_only))) return false;
     size_t names_before=names ? names->count : 0u;
-    out->root=read_formula_node(header,names,text,out->exception_only,prior,false,(Slice){0},(Slice){0},0,out);
-    bool usable=out->root>=0 && document_shape(out,out->root,!out->exception_only,false) &&
+    out->root=read_formula_node(header,names,text,out->exception_only,prior,false,(Slice){0},NULL,0,out);
+    bool valid_shape=out->root>=0 && document_shape(out,out->root,!out->exception_only,false);
+    if (!valid_shape && out->root>=0 && header->quantifier_depth>1u)
+        out->unsupported_quantified_material=formula_contains_quantifier(out,out->root);
+    bool usable=valid_shape &&
                 (!exception || out->exception_only || out->nodes[out->root].logic==GROUND_IF);
     if (!usable && names) names->count=names_before;
     return usable;
@@ -1386,6 +1468,7 @@ static int copy_formula_node(GroundFormula *to, const GroundFormula *from, int i
     GroundNode *copy=&to->nodes[at];
     copy->atom=node->atom;
     copy->binding=node->binding;
+    copy->binder=node->binder;
     copy->subject=node->subject;
     for (size_t i=0;i<node->count;++i) {
         int child=copy_formula_node(to,from,node->children[i]);
@@ -1418,6 +1501,14 @@ static bool read_material(const MdRelDocHeader *header, MdRelDocLocalNames *name
     if (formulas) return read_formula_material(header,names,text,prior,exception,&out->expression);
     return exception ? read_exception(header,text,&out->relations) :
                        read_statement(header,text,prior,&out->relations);
+}
+
+static MdRelDocStatus material_failure(const DocumentStatement *statement, bool formulas)
+{
+    if (!formulas) return MD_REL_DOC_OK;
+    if (statement->expression.limited) return MD_REL_DOC_LIMIT;
+    if (statement->expression.unsupported_quantified_material) return MD_REL_DOC_INVALID;
+    return MD_REL_DOC_OK;
 }
 
 static bool join_exception(DocumentStatement *base, const DocumentStatement *exception, bool formulas)
@@ -1471,6 +1562,9 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
                 if (!emit_material(header,&pending,formulas,(MdJsonSpan){saved.begin,witness.end},visit,context) ||
                     !emit_material(header,&exception,formulas,witness,visit,context)) return MD_REL_DOC_LIMIT;
             } else {
+                MdRelDocStatus failure=material_failure(&exception,formulas);
+                if (failure==MD_REL_DOC_OK && saved.end) failure=material_failure(&pending,formulas);
+                if (failure!=MD_REL_DOC_OK) return failure;
                 *skipped+=saved.end ? 2u : 1u;
                 if (names && saved.end) names->count=names_before_pending;
             }
@@ -1500,6 +1594,9 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
                     !emit_material(header,&exception,formulas,position(header->source,exception_text),visit,context))
                     return MD_REL_DOC_LIMIT;
             } else {
+                MdRelDocStatus failure=material_failure(&pending,formulas);
+                if (failure==MD_REL_DOC_OK) failure=material_failure(&exception,formulas);
+                if (failure!=MD_REL_DOC_OK) return failure;
                 ++*skipped;
                 if (names) names->count=names_before_pending;
             }
@@ -1513,7 +1610,8 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
             saved=witness;
             subject=material_subject(&pending,formulas);
         } else {
-            if (formulas && pending.expression.limited) return MD_REL_DOC_LIMIT;
+            MdRelDocStatus failure=material_failure(&pending,formulas);
+            if (failure!=MD_REL_DOC_OK) return failure;
             if (names && names->full) return MD_REL_DOC_LIMIT;
             ++*skipped;
             subject=UNBOUND_SUBJECT;
