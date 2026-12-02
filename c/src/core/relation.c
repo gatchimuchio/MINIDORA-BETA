@@ -1114,8 +1114,9 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
     if (status == MD_REL_OK) {
         for (size_t i = 0; i < query_count; ++i) {
             const Fact *support, *refutation;
+            const Atom *goal = &goals[i];
             MdRelSourceResult *out = &results[i];
-            out->truth = selected_facts(&closure, &goals[i], &support, &refutation);
+            out->truth = selected_facts(&closure, goal, &support, &refutation);
             if (support) {
                 out->support_facts = support->source_facts;
                 memcpy(out->support_used, support->used, sizeof out->support_used);
@@ -1123,6 +1124,14 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
             if (refutation) {
                 out->refutation_facts = refutation->source_facts;
                 memcpy(out->refutation_used, refutation->used, sizeof out->refutation_used);
+            }
+            for (size_t k = 0; k < fact_count; ++k) {
+                const Fact *source = &sources[k];
+                if (!same_atom(&source->atom, goal, false)) continue;
+                if (source->atom.positive == goal->positive)
+                    out->direct_support_facts |= source->source_facts;
+                else
+                    out->direct_refutation_facts |= source->source_facts;
             }
         }
     }

@@ -2547,7 +2547,7 @@ static EvidenceCopula evidence_property_question(ScienceSpan stem, ScienceSpan *
     return EVIDENCE_NO_COPULA;
 }
 
-static bool evidence_which_question(ScienceSpan stem, bool *negative)
+static bool evidence_which_question(ScienceSpan stem,bool conversational,bool *negative)
 {
     static const struct { const char *text; bool negative; } japanese[] = {
         {"どの記述が正しいですか",false}, {"正しい記述はどれですか",false},
@@ -2556,6 +2556,21 @@ static bool evidence_which_question(ScienceSpan stem, bool *negative)
         {"どの記述が誤りですか",true}, {"誤っている記述はどれですか",true},
         {"次のうち誤っているものはどれですか",true}
     };
+    if (conversational) {
+        ScienceSpan phrase=stem;
+        if (!evidence_suffix(&phrase,"でしょうか") && !evidence_suffix(&phrase,"ですか"))
+            (void)evidence_suffix(&phrase,"か");
+        bool inverted=evidence_suffix(&phrase,"正しくない") || evidence_suffix(&phrase,"誤り") ||
+                      evidence_suffix(&phrase,"間違っている");
+        if ((inverted || evidence_suffix(&phrase,"正しい")) && evidence_suffix(&phrase,"が")) {
+            static const char *const choices[]={"どちら","どれ","どっち","どの選択肢"};
+            for (size_t i=0;i<sizeof choices/sizeof *choices;++i)
+                if ((size_t)(phrase.end-phrase.begin)==strlen(choices[i]) && choice_prefix(phrase,choices[i])) {
+                    *negative=inverted;
+                    return true;
+                }
+        }
+    }
     if (evidence_word(&stem,"which")) {
         if (evidence_word(&stem,"of")) {
             if (evidence_word(&stem,"the")) {
@@ -2903,7 +2918,7 @@ static MdJsonSpan evidence_position(const char *base, ScienceSpan span)
     return (MdJsonSpan){(size_t)(span.begin-base),(size_t)(span.end-base)};
 }
 
-static bool evidence_prepare(const char *text, size_t bytes, bool relations, MdScienceEvidenceQuestion *out)
+static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool conversational,MdScienceEvidenceQuestion *out)
 {
     if (!out) return false;
     *out=(MdScienceEvidenceQuestion){0};
@@ -2946,7 +2961,7 @@ static bool evidence_prepare(const char *text, size_t bytes, bool relations, MdS
         }
         return true;
     }
-    if (!evidence_which_question(stem,&out->negative_question)) return true;
+    if (!evidence_which_question(stem,conversational,&out->negative_question)) return true;
     bool common=true;
     ScienceSpan first={0};
     for (size_t i=0;i<count;++i) {
@@ -2970,12 +2985,13 @@ static bool evidence_prepare(const char *text, size_t bytes, bool relations, MdS
 
 bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out)
 {
-    return evidence_prepare(text,bytes,false,out);
+    return evidence_prepare(text,bytes,false,false,out);
 }
 
-bool md_science_evidence_prepare_relations(const char *text, size_t bytes, MdScienceEvidenceQuestion *out)
+bool md_science_evidence_prepare_relations(const char *text,size_t bytes,bool conversational,
+                                           MdScienceEvidenceQuestion *out)
 {
-    return evidence_prepare(text,bytes,true,out);
+    return evidence_prepare(text,bytes,true,conversational,out);
 }
 
 typedef struct {

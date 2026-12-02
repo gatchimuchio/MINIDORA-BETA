@@ -50,6 +50,9 @@ bool md_web_url_allowed(const char *url, const char *allowed_host);
    a missing path is "/" even before a query. Other path/query bytes must match. */
 bool md_web_same_resource(const char *a, const char *b, const char *allowed_host);
 
+/* Lexical HTTPS identity for already declared citations. This makes no request. */
+bool md_web_resource_key(const char *url, char key[MD_WEB_URL_LIMIT + 1]);
+
 /* Only an OK result exposes complete UTF-8 entity bytes. Their range is
    [0, body_size) in the HTTP entity, after transport framing. Redirects
    are not followed. If known, response metadata is retained on failure. */

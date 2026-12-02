@@ -51,7 +51,8 @@ typedef struct { MdJsonSpan support, refutation; } MdScienceEvidenceMatch;
    an exact question range with the declared subject. Compilation may succeed
    while individual options remain incomparable. */
 bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out);
-bool md_science_evidence_prepare_relations(const char *text, size_t bytes, MdScienceEvidenceQuestion *out);
+bool md_science_evidence_prepare_relations(const char *text,size_t bytes,bool conversational,
+                                           MdScienceEvidenceQuestion *out);
 
 /* An extracted fact is valid only during the callback. The UTF-8 byte span
    identifies the complete standalone declaration in the caller's document. */

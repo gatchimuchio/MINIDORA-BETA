@@ -3,6 +3,7 @@
 #include "../common/artifact.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef struct {
@@ -26,7 +27,7 @@ static bool digit(char ch)
     return ch >= '0' && ch <= '9';
 }
 
-static bool host_name(const char *host, size_t length)
+static bool host_name(const char *host,size_t length,bool public_host)
 {
     if (length < 3 || length > MD_WEB_HOST_LIMIT) return false;
     size_t label = 0, dots = 0;
@@ -45,6 +46,7 @@ static bool host_name(const char *host, size_t length)
         last_has_letter |= letter(ch);
     }
     if (label == 0 || host[length - 1] == '-' || dots == 0 || !last_has_letter) return false;
+    if (!public_host) return true;
     const char *top = host + length - label;
     const char *const blocked[] = {
         "local", "localhost", "lan", "home", "internal", "test",
@@ -87,14 +89,14 @@ static bool valid_object(const char *object)
     return true;
 }
 
-static bool address(const char *url, const char *allowed_host, WebAddress *out)
+static bool parse_address(const char *url,const char *allowed_host,bool public_host,WebAddress *out)
 {
     if (url == NULL || allowed_host == NULL || strlen(url) > MD_WEB_URL_LIMIT ||
         strncmp(url, "https://", 8) != 0) return false;
     const char *host = url + 8;
     const size_t length = strcspn(host, ":/?#");
-    if (!host_name(host, length) || strlen(allowed_host) != length ||
-        !host_name(allowed_host, length)) return false;
+    if (!host_name(host,length,public_host) || strlen(allowed_host)!=length ||
+        !host_name(allowed_host,length,public_host)) return false;
     for (size_t i = 0; i < length; ++i) {
         if (ascii_lower(host[i]) != ascii_lower(allowed_host[i])) return false;
         out->host[i] = ascii_lower(host[i]);
@@ -111,10 +113,30 @@ static bool address(const char *url, const char *allowed_host, WebAddress *out)
     return true;
 }
 
+static bool address(const char *url,const char *allowed_host,WebAddress *out)
+{
+    return parse_address(url,allowed_host,true,out);
+}
+
 bool md_web_url_allowed(const char *url, const char *allowed_host)
 {
     WebAddress parsed;
     return address(url, allowed_host, &parsed);
+}
+
+bool md_web_resource_key(const char *url,char key[MD_WEB_URL_LIMIT + 1])
+{
+    if (!url || !key || strncmp(url,"https://",8u)) return false;
+    const char *name=url+8;
+    size_t bytes=strcspn(name,":/?#");
+    if (!bytes || bytes>MD_WEB_HOST_LIMIT) return false;
+    char host[MD_WEB_HOST_LIMIT+1];
+    memcpy(host,name,bytes); host[bytes]='\0';
+    WebAddress parsed;
+    if (!parse_address(url,host,false,&parsed)) return false;
+    const char *separator=parsed.object[0]=='/' ? "" : "/";
+    int used=snprintf(key,MD_WEB_URL_LIMIT+1,"https://%s%s%s",parsed.host,separator,parsed.object);
+    return used>=0 && (size_t)used<=MD_WEB_URL_LIMIT;
 }
 
 static bool same_object(const char *a, const char *b)
@@ -198,7 +220,6 @@ bool md_web_entity_text(const char *body, size_t bytes, bool ascii_only, bool ma
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
 

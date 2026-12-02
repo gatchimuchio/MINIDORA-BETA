@@ -781,6 +781,51 @@ static bool write_choice_citation(MdWriter *w,const MdJson *j,int evidence)
     return w->ok;
 }
 
+static bool write_choice_proof(MdWriter *w,const MdJson *j,int evidence)
+{
+    int facts=md_json_get(j,evidence,"関係根拠");
+    if (facts<0) return write_choice_citation(w,j,evidence);
+    if (!node_is(j,facts,MD_JSON_ARRAY) || j->nodes[facts].child<0) return false;
+    for (int fact=j->nodes[facts].child;fact>=0;fact=j->nodes[fact].next) {
+        if (fact!=j->nodes[facts].child) md_write(w,", ");
+        if (!write_choice_citation(w,j,fact)) return false;
+    }
+    return w->ok;
+}
+
+static bool write_independent_sources(MdWriter *w,const MdJson *j,int candidates,bool english)
+{
+    if (!node_is(j,candidates,MD_JSON_ARRAY)) return false;
+    for (int c=j->nodes[candidates].child;c>=0;c=j->nodes[c].next) {
+        const char *label=string_field(j,c,"記号");
+        const char *count=number_text(j,md_json_get(j,c,"独立支持数"));
+        int documents=md_json_get(j,c,"独立根拠"), opposite=md_json_get(j,c,"反証");
+        if (!label || !count) return false;
+        md_write(w,"\n");
+        if (documents>=0) {
+            if (!node_is(j,documents,MD_JSON_ARRAY) || j->nodes[documents].child<0) return false;
+            md_write(w,english ? "Direct support " : "直接支持 ");
+            write_display(w,label,DISPLAY_INLINE,false);
+            md_write(w," ("); md_write(w,count); md_write(w,english ? " sources) " : " 件) ");
+            for (int doc=j->nodes[documents].child;doc>=0;doc=j->nodes[doc].next) {
+                if (doc!=j->nodes[documents].child) md_write(w,", ");
+                if (!write_choice_citation(w,j,doc)) return false;
+            }
+        } else if (opposite<0) {
+            md_write(w,english ? "Unconfirmed " : "未確認 ");
+            write_display(w,label,DISPLAY_INLINE,false);
+        }
+        if (opposite>=0) {
+            if (documents>=0) md_write(w,"\n");
+            md_write(w,english ? "Refutation " : "反証 ");
+            write_display(w,label,DISPLAY_INLINE,false);
+            md_write(w," ");
+            if (!write_choice_proof(w,j,opposite)) return false;
+        }
+    }
+    return w->ok;
+}
+
 static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int blocks,bool english)
 {
     int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
@@ -791,12 +836,13 @@ static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int block
     md_write(w,label);
     md_write(w,") ");
     write_display(w,option,DISPLAY_QUOTATION,false);
+    const char *mode=string_field(j,saved,"候補判定");
+    if (mode && !strcmp(mode,"独立資料")) return write_independent_sources(w,j,candidates,english);
     for (int c=j->nodes[candidates].child;c>=0;c=j->nodes[c].next) {
         const char *candidate=string_field(j,c,"記号");
         if (!candidate) return false;
         bool selected=!strcmp(label,candidate);
         int evidence=md_json_get(j,c,selected ? "支持" : "反証");
-        const char *mode=string_field(j,saved,"候補判定");
         md_write(w,"\n");
         if (evidence<0 && !selected && mode && !strcmp(mode,"関係")) {
             md_write(w,english ? "Unconfirmed " : "未確認 ");
@@ -806,16 +852,7 @@ static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int block
         md_write(w,english ? (selected ? "Support " : "Refutation ") : (selected ? "支持 " : "反証 "));
         write_display(w,candidate,DISPLAY_INLINE,false);
         md_write(w," ");
-        int facts=md_json_get(j,evidence,"関係根拠");
-        if (facts<0) {
-            if (!write_choice_citation(w,j,evidence)) return false;
-            continue;
-        }
-        if (!node_is(j,facts,MD_JSON_ARRAY) || j->nodes[facts].child<0) return false;
-        for (int fact=j->nodes[facts].child;fact>=0;fact=j->nodes[fact].next) {
-            if (fact!=j->nodes[facts].child) md_write(w,", ");
-            if (!write_choice_citation(w,j,fact)) return false;
-        }
+        if (!write_choice_proof(w,j,evidence)) return false;
     }
     return w->ok;
 }
@@ -1200,6 +1237,17 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (relation>=0) return render_document_relation(j,relation,english);
     int blocks = md_json_get(j,body,"成果ブロック");
     int question = md_json_get(j,body,"質問");
+    int saved_choice=md_json_get(j,body,"選択問題");
+    const char *choice_mode=string_field(j,saved_choice,"候補判定");
+    if (blocks<0 && choice_mode && !strcmp(choice_mode,"独立資料")) {
+        char note[TEXT_CAP]="";
+        MdWriter w={note,0,sizeof note,true};
+        if (!strcmp(reason,"RESEARCH_EVIDENCE_CONFLICT"))
+            md_write(&w,english ? "The available evidence leaves competing claims." : "資料の根拠が競合するため、候補を確定できません。");
+        else md_write(&w,english ? "More independent evidence is needed to select a choice." :
+                                   "候補を選ぶには、別の出所から直接裏付ける資料が必要です。");
+        return write_independent_sources(&w,j,md_json_get(j,saved_choice,"候補"),english) ? md_copy(note) : NULL;
+    }
     if (blocks >= 0) {
         char *result = render_blocks(j,body,blocks,state,english);
         if (!result || question < 0) return result;

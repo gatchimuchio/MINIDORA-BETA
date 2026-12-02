@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.13` (`C70.r13`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.14` (`C70.r14`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -198,4 +198,12 @@ MiniDora evaluates supported relations and paths using the same rules as other c
 Attach the named text files to the same conversation. In each file, declare the identity system, point in time, applicability conditions and the identifier of each local name before the claims. A document can contain a stated condition for another claim. For example, `資料「観測」と「規則」を結び付けて、資料「規則」の「装置Bは稼働する」かどうか説明して` selects `観測.txt` and `規則.txt` and reads the name 装置B in `規則.txt`.
 
 The evaluation combines matching identifiers only within the same declared scope. Source statement and declaration byte ranges are kept separately. It can return support, refutation, a conflict or insufficient evidence. The result applies to the selected documents and does not grant external action permission.
+
+
+
+## Corroborating choices with direct sources
+
+Attach materials with their source names or use `--source URI` to supply an attribution. Use `Corroborate the choices in "Which statement is true? A) Alpha uses an engine. B) Alpha uses a stone.".` The evaluator matches the relation, both roles and the statement polarity. Complete statements require at least two distinct source attributions. A relation lookup with a missing endpoint can be supported by one appropriate source. Similar support for multiple choices remains unresolved.
+
+The result records the source count and the original byte ranges of up to three corroborating statements per choice. Copies registered under one attribution count once. Equivalent HTTPS host spellings, default ports and fragments belong to the same citation. `Recheck the choices.` uses the original question and updated case materials.
 

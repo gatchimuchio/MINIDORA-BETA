@@ -6096,7 +6096,7 @@ bool md_surface_parse_c70_r10(const char *text,size_t bytes,MdSurfaceDocument *o
            parse_c70_r8(text,bytes,10u,out);
 }
 
-static bool research_choice_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool research_choice_request(const char *text,size_t bytes,bool allow_corroboration,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t n=tokenize(text,bytes,tokens,true,true,true,true,true,true);
@@ -6105,15 +6105,18 @@ static bool research_choice_request(const char *text,size_t bytes,MdSurfaceDocum
     Cursor input={.source=text,.tokens=tokens,.end=n};
     Cursor c=input;
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="根拠選択判定",.span={0,bytes}};
-    bool public_lookup=take_specialized_phrase(&c,"research the choices in");
-    if (public_lookup || take_specialized_phrase(&c,"assess the choices in")) {
+    bool corroborate=allow_corroboration && take_specialized_phrase(&c,"corroborate the choices in");
+    bool public_lookup=!corroborate && take_specialized_phrase(&c,"research the choices in");
+    if (corroborate || public_lookup || take_specialized_phrase(&c,"assess the choices in")) {
         if (!conversion_document(c,&request) ||
             (public_lookup && request.object_kind!=MD_SURFACE_TARGET_TEXT)) return false;
     } else {
         c=input;
         if (specialized_quote(&c,&request.object) &&
             ((public_lookup=take_phrase(&c,"の選択肢を公開資料で調べて")) ||
-             take_phrase(&c,"の選択肢を根拠で判定して")) && c.at==c.end) {
+             take_phrase(&c,"の選択肢を根拠で判定して") ||
+             (corroborate=allow_corroboration && take_phrase(&c,"の選択肢を独立資料で裏付けて"))) &&
+             c.at==c.end) {
             request.object_kind=MD_SURFACE_TARGET_TEXT;
         } else {
             c=input;
@@ -6135,9 +6138,10 @@ static bool research_choice_request(const char *text,size_t bytes,MdSurfaceDocum
             if (c.at!=c.end) return false;
             request.operation="根拠選択再判断";
             public_lookup=false;
+            corroborate=false;
         }
     }
-    request.referenced_operation=public_lookup ? "公開照会" : NULL;
+    request.referenced_operation=public_lookup ? "公開照会" : corroborate ? "独立資料" : NULL;
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
 }
@@ -6161,11 +6165,16 @@ static bool hypothesis_request(const char *text,size_t bytes,MdSurfaceDocument *
     return true;
 }
 
-bool md_surface_parse_c70_r11(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool parse_c70_research(const char *text,size_t bytes,bool allow_corroboration,MdSurfaceDocument *out)
 {
-    return research_choice_request(text,bytes,out) || hypothesis_request(text,bytes,out) ||
+    return research_choice_request(text,bytes,allow_corroboration,out) || hypothesis_request(text,bytes,out) ||
            guidance_change_request(text,bytes,out) ||
            compound_completion_request(text,bytes,out) || parse_c70_r8(text,bytes,11u,out);
+}
+
+bool md_surface_parse_c70_r11(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_c70_research(text,bytes,false,out);
 }
 
 static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -6213,7 +6222,12 @@ static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDoc
 
 bool md_surface_parse_c70_r13(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,out) || md_surface_parse_c70_r11(text,bytes,out);
+    return document_relation_request(text,bytes,out) || parse_c70_research(text,bytes,false,out);
+}
+
+bool md_surface_parse_c70_r14(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return document_relation_request(text,bytes,out) || parse_c70_research(text,bytes,true,out);
 }
 
 typedef struct {

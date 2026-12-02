@@ -59,12 +59,14 @@ typedef struct { const char *wire; size_t bytes, record; } MdRelSourceFact;
 typedef struct {
     MdTruth truth;
     uint64_t support_facts, refutation_facts;
+    uint64_t direct_support_facts, direct_refutation_facts;
     bool support_used[MD_MAX_TURNS], refutation_used[MD_MAX_TURNS];
 } MdRelSourceResult;
 
 /* The caller owns scope and the source spans supporting grounded input atoms.
    Evaluation admits no new state. Fact-mask bit i identifies facts[i]. Each
-   surviving sign keeps one proof and its participating records, including rules. */
+   surviving sign keeps one proof and its participating records, including rules.
+   The direct masks give all exact source matches before priority resolution. */
 MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query_count,
                                    const MdRelSourceFact *facts, size_t fact_count,
                                    const MdRecorded *records, size_t record_count,
