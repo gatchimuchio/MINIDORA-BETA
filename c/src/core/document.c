@@ -149,10 +149,10 @@ void md_document_field(const char *text,size_t bytes,const char *label,size_t le
     }
 }
 
-static bool valid_view(const MdDocumentView *d) {
+static bool valid_view(const MdDocumentView *d,bool empty_page) {
     return d->label && safe_text(d->label->text,d->label->text_len,MD_DOCUMENT_LABEL_LIMIT,false) &&
            (!d->source || safe_text(d->source->text,d->source->text_len,MD_DOCUMENT_SOURCE_LIMIT,false)) &&
-           d->text && safe_text(d->text->text,d->text->text_len,MD_DOCUMENT_LIMIT,true);
+           d->text && (empty_page || safe_text(d->text->text,d->text->text_len,MD_DOCUMENT_LIMIT,true));
 }
 
 static bool bounded_index(const MdJson *j, int value, size_t limit, size_t *number)
@@ -280,7 +280,10 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     if (d->projection >= 0 && (web || !md_document_projection_read(j,d->projection,&projection)))
         return false;
     d->label = string_value(j,md_json_get(j,doc,"名称"));
-    d->text = string_value(j,md_json_get(j,doc,"本文"));
+    int content=md_json_get(j,doc,"本文");
+    bool empty_page=projection.page_number && !projection.ocr.count &&
+        content>=0 && j->nodes[content].kind==MD_JSON_STRING && !j->nodes[content].text_len;
+    d->text=empty_page ? &j->nodes[content] : string_value(j,content);
     d->source = string_value(j,source);
     if (d->projection >= 0 && projection.ocr.count) {
         if (!d->text) return false;
@@ -294,16 +297,18 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     const MdJsonNode *media = string_value(j,md_json_get(j,doc,"媒体"));
     return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u) &&
            (equals(j,doc,"媒体","text/plain") || (web && media && md_web_media_supported(media->text))) &&
-           (source < 0 || d->source) && valid_view(d);
+           (source < 0 || d->source) && valid_view(d,empty_page);
 }
 
 bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
                         const char *text, size_t n, const MdDocumentProjection *projection,
                         char wire[MD_WIRE_CAP]) {
     size_t label_n = label ? strlen(label) : 0, source_n = source ? strlen(source) : 0;
+    bool empty_page=projection && projection->page_number && !projection->ocr.count &&
+        text && !n && !text[0];
     if (!safe_text(label,label_n,MD_DOCUMENT_LABEL_LIMIT,false) ||
         (source && !safe_text(source,source_n,MD_DOCUMENT_SOURCE_LIMIT,false)) ||
-        !safe_text(text,n,MD_DOCUMENT_LIMIT,true)) return false;
+        (!empty_page && !safe_text(text,n,MD_DOCUMENT_LIMIT,true))) return false;
     char id[MD_ID_LIMIT+1];
     if (!md_make_id(id,"evidence",turn)) return false;
     MdWriter w = {wire,0,MD_WIRE_CAP,true};

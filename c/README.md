@@ -1,8 +1,8 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.8` (`C70.r8`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.9` (`C70.r9`). The C17 implementation has its own build, CLI, and conversation state.
 
-C70 implementation work ended with this snapshot. The C70 acceptance criteria remain unmet. Known gaps include translation coverage, aggregation across spreadsheet tables, and full-document OCR.
+C70 implementation resumed in `0.1.0-dev.C70.9`. Acceptance of the full set of inherited capabilities remains open.
 
 ## Windows
 
@@ -135,3 +135,16 @@ To render a confirmed answer, redirect the WAV byte stream to a file. For exampl
 The normal CLI runs without an external language model. See the [repository license](../LICENSE), [C data notices](NOTICE), and [bundled language data](data/language/README.md).
 
 日本語の入力にも対応しています。たとえば `「先生が本を読んだら、学生は手紙を書く。」を英語に翻訳して` を通常のCLIで試せます。
+
+
+## Document collections
+
+On Windows, register a PDF with `--document report.pdf --document-page all` to read all pages within the attachment budget. For scanned pages add the pinned `--ocr-assets` directory. Each page has its own evidence ID, the original file digest and page number. OCR evidence includes line coordinates. Use `Find "term" in the attached documents.` to locate matches across the registered pages and text attachments.
+
+Register each desired XLSX worksheet with `--document book.xlsx --document-sheet SHEET` or add CSV files with `--document`. Use `Group the CSV in the attached tables by "group" and summarize "value".` to aggregate compatible columns across the attached tables. The result records each member's source and original positions.
+
+## Binary input and science choices
+
+Register a WASM module and binary standard input using `--document echo.wasm --document input.bin`. Each attachment can carry up to 65,536 bytes. If the input was registered as `evidence-2`, enter `Run wasm evidence-1 with 「{"標準入力資料":"evidence-2","出力記録":"stdout"}」`. With `--state run.jsonl`, reopen the saved case and use `--read-binary-result last` to retrieve the exact retained bytes. Select one output using `stdout`, `stderr`, or a declared virtual filename. Binary inputs and retained outputs carry byte counts and SHA-256 digests, while large streams are previewed in ordinary text and JSONL results. The finite interpreter keeps the virtual I/O restrictions and the existing inline artifact limit.
+
+`Solve the scientific choices in “For a memoryless waiting time, the probability in the next 1 hour is 25%. What is the probability in the next 2 hours? A) 5% B) 43.75% C) 75%”.` uses the exact result of a supported model to select a unique labeled choice. The result cites the choice span and the calculation. Missing model assumptions and conflicting exact choices leave the decision unresolved.

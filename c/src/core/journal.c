@@ -493,27 +493,40 @@ bool md_journal_result(MdJournal *journal,size_t turn,char *origin,char *decisio
 }
 
 static const char segment_prefix[] = "{\"ウェブ原文断片\":\"";
+static const char binary_prefix[] = "{\"添付資材断片\":\"";
 
-static bool replay_segmented(Reader *reader, char *line, MdJournalReplay callback, void *context)
+/* Decode a text or binary segment run, leaving the first following record in
+ * line. Completeness is checked by the enclosing record and its digest. */
+static bool read_segments(Reader *reader,char *line,const char *prefix,
+                          char *data,size_t cap,size_t *bytes,size_t *record_start)
+{
+    const size_t start = strlen(prefix);
+    size_t used = 0, chunk = MD_ARTIFACT_LIMIT;
+    do {
+        size_t length = strlen(line);
+        if (chunk != MD_ARTIFACT_LIMIT || length <= start+2u || strcmp(line+length-2u,"\"}") ||
+            !md_artifact_decode(line+start,length-start-2u,data+used,cap-used,&chunk))
+            return false;
+        used += chunk;
+        *record_start = reader->consumed;
+        if (read_line(reader,line) != LINE_COMPLETE) return false;
+    } while (!strncmp(line,prefix,start));
+    *bytes = used;
+    return true;
+}
+
+static bool replay_segmented(Reader *reader,char *line,MdJournalReplay callback,void *context)
 {
     char *entity = malloc(MD_WEB_ENTITY_LIMIT+1u);
     if (!entity) return false;
-    size_t used = 0, chunk = MD_ARTIFACT_LIMIT;
-    bool ok = false;
-    do {
-        size_t start = sizeof segment_prefix-1u, length = strlen(line), bytes;
-        if (chunk != MD_ARTIFACT_LIMIT || length <= start+2u || strcmp(line+length-2u,"\"}") ||
-            !md_artifact_decode(line+start,length-start-2u,entity+used,MD_WEB_ENTITY_LIMIT-used,&bytes) ||
-            memchr(entity+used,0,bytes)) break;
-        used += bytes;
-        chunk = bytes;
-        if (read_line(reader,line) != LINE_COMPLETE) break;
-        if (!strncmp(line,receipt_prefix,sizeof receipt_prefix-1u)) {
-            entity[used] = '\0';
-            ok = used > MD_WEB_BODY_LIMIT && callback(context,NULL,NULL,line,entity);
-            break;
-        }
-    } while (!strncmp(line,segment_prefix,sizeof segment_prefix-1u));
+    size_t bytes=0, start;
+    bool ok = read_segments(reader,line,segment_prefix,entity,MD_WEB_ENTITY_LIMIT,&bytes,&start) &&
+              bytes > MD_WEB_BODY_LIMIT && !memchr(entity,0,bytes) &&
+              !strncmp(line,receipt_prefix,sizeof receipt_prefix-1u);
+    if (ok) {
+        entity[bytes] = '\0';
+        ok = callback(context,NULL,NULL,line,entity,NULL);
+    }
     free(entity);
     return ok;
 }
@@ -535,7 +548,7 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         if (first == LINE_EOF) return finish_replay(journal,reader.consumed);
         if (first != LINE_COMPLETE) return false;
         if (!strncmp(lines[0],admission_prefix,sizeof admission_prefix-1)) {
-            if (!callback(context,NULL,lines[0],NULL,NULL)) return false;
+            if (!callback(context,NULL,lines[0],NULL,NULL,NULL)) return false;
             if (journal->groups && strstr(lines[0],",\"結果SHA256\":"))
                 journal->ends[journal->groups-1]=reader.consumed;
             continue;
@@ -547,7 +560,7 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
             char hash[65];
             char *prefix=md_journal_prefix(journal,journal->groups,&size);
             bool valid=prefix && md_artifact_sha256(prefix,size,hash) &&
-                       callback(context,NULL,hash,lines[0],NULL);
+                       callback(context,NULL,hash,lines[0],NULL,NULL);
             free(prefix);
             if (!valid) return false;
             ++journal->forks;
@@ -562,15 +575,27 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         }
         if (!strncmp(lines[0],receipt_prefix,sizeof(receipt_prefix)-1)) {
             if (journal->receipts >= RECEIPT_LIMIT ||
-                !callback(context,NULL,NULL,lines[0],NULL)) return false;
+                !callback(context,NULL,NULL,lines[0],NULL,NULL)) return false;
             ++journal->receipts;
             if (journal->groups) journal->ends[journal->groups-1] = reader.consumed;
             continue;
         }
         if (journal->groups >= GROUP_LIMIT) return false;
-        for (size_t i = 1; i < RECORDS_PER_GROUP; ++i)
-            if (read_line(&reader,lines[i]) != LINE_COMPLETE) return false;
-        if (!callback(context,lines[0],lines[1],lines[2],lines[3])) return false;
+        char *data = NULL;
+        MdJournalBlob blob = {0};
+        bool valid = true;
+        if (!strncmp(lines[0],binary_prefix,sizeof binary_prefix-1u)) {
+            data = malloc(MD_BINARY_DOCUMENT_LIMIT);
+            valid = data && read_segments(&reader,lines[0],binary_prefix,data,
+                                          MD_BINARY_DOCUMENT_LIMIT,&blob.size,&begin);
+            blob.data = data;
+        }
+        for (size_t i=1; valid && i<RECORDS_PER_GROUP; ++i)
+            valid = read_line(&reader,lines[i]) == LINE_COMPLETE;
+        if (valid) valid = callback(context,lines[0],lines[1],lines[2],lines[3],
+                                    data ? &blob : NULL);
+        free(data);
+        if (!valid) return false;
         journal->starts[journal->groups] = begin;
         journal->ends[journal->groups] = reader.consumed;
         ++journal->groups;
@@ -648,35 +673,64 @@ bool md_journal_append_admission(MdJournal *journal,const char *record,bool ends
     return true;
 }
 
-bool md_journal_append_web_receipt(MdJournal *j, const char *receipt, const char *entity, size_t bytes)
+static bool append_segments(MdJournal *j,const char *prefix,const void *data,size_t bytes,
+                            const char *const *records,size_t count,size_t *record_start)
 {
-    if (!entity || bytes <= MD_WEB_BODY_LIMIT) return md_journal_append_receipt(j,receipt);
-    size_t receipt_size;
-    if (!j || !j->append_allowed || j->receipts >= RECEIPT_LIMIT || bytes > MD_WEB_ENTITY_LIMIT ||
-        !record_length(receipt,&receipt_size) || strncmp(receipt,receipt_prefix,sizeof receipt_prefix-1u))
-        return false;
+    if (!j || !j->append_allowed || !data || !bytes || count > RECORDS_PER_GROUP) return false;
     size_t chunks = (bytes+MD_ARTIFACT_LIMIT-1u)/MD_ARTIFACT_LIMIT;
-    size_t cap = chunks*(sizeof segment_prefix+MD_ARTIFACT_ENCODED_CAP+3u)+receipt_size+1u;
+    size_t prefix_len=strlen(prefix), lengths[RECORDS_PER_GROUP];
+    size_t cap = chunks*(prefix_len+MD_ARTIFACT_ENCODED_CAP+3u);
+    for (size_t i=0; i<count; ++i) {
+        if (!record_length(records[i],&lengths[i])) return false;
+        cap += lengths[i]+1u;
+    }
     char *frame = malloc(cap);
     if (!frame) return false;
     size_t used = 0;
     for (size_t i = 0; i < bytes; i += MD_ARTIFACT_LIMIT) {
         size_t length = bytes-i < MD_ARTIFACT_LIMIT ? bytes-i : MD_ARTIFACT_LIMIT;
-        memcpy(frame+used,segment_prefix,sizeof segment_prefix-1u);
-        used += sizeof segment_prefix-1u;
-        if (!md_artifact_encode(entity+i,length,frame+used)) { free(frame); return false; }
+        memcpy(frame+used,prefix,prefix_len);
+        used += prefix_len;
+        if (!md_artifact_encode((const char *)data+i,length,frame+used)) { free(frame); return false; }
         used += strlen(frame+used);
         memcpy(frame+used,"\"}\n",3u);
         used += 3u;
     }
-    memcpy(frame+used,receipt,receipt_size);
-    used += receipt_size;
-    frame[used++] = '\n';
+    *record_start = j->bytes+used;
+    for (size_t i=0; i<count; ++i) {
+        memcpy(frame+used,records[i],lengths[i]);
+        used += lengths[i];
+        frame[used++] = '\n';
+    }
     bool ok = file_size_matches(j,j->bytes) && write_file(j,frame,used) && sync_file(j) &&
               file_size_matches(j,j->bytes+used);
     free(frame);
     if (!ok) { j->append_allowed = false; return false; }
     j->bytes += used;
+    return true;
+}
+
+bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
+                            const char *decision,const char *delta,const MdJournalBlob *blob)
+{
+    const char *records[]={origin,request,decision,delta};
+    size_t start;
+    if (!j || !blob || blob->size > MD_BINARY_DOCUMENT_LIMIT || j->groups >= GROUP_LIMIT ||
+        !append_segments(j,binary_prefix,blob->data,blob->size,records,RECORDS_PER_GROUP,&start))
+        return false;
+    j->starts[j->groups] = start;
+    j->ends[j->groups++] = j->bytes;
+    return true;
+}
+
+bool md_journal_append_web_receipt(MdJournal *j,const char *receipt,const char *entity,size_t bytes)
+{
+    if (!entity || bytes <= MD_WEB_BODY_LIMIT) return md_journal_append_receipt(j,receipt);
+    size_t start;
+    if (!j || j->receipts >= RECEIPT_LIMIT || bytes > MD_WEB_ENTITY_LIMIT || !receipt ||
+        strncmp(receipt,receipt_prefix,sizeof receipt_prefix-1u) ||
+        !append_segments(j,segment_prefix,entity,bytes,&receipt,1u,&start))
+        return false;
     ++j->receipts;
     if (j->groups) j->ends[j->groups-1u] = j->bytes;
     return true;
@@ -709,10 +763,12 @@ bool md_journal_frame_digest(const char *a,const char *b,const char *c,const cha
 }
 
 typedef struct {size_t count,turns;const char *const *digests;} FrameProbe;
-static bool probe_group(void *context,const char *a,const char *b,const char *c,const char *d)
+static bool probe_group(void *context,const char *a,const char *b,const char *c,const char *d,
+                        const MdJournalBlob *blob)
 {
     FrameProbe *p=context;
     if(!a || ++p->count>p->turns || !p->digests[p->count-1])return true;
+    if (blob) return false;
     char hash[65];
     return md_journal_frame_digest(a,b,c,d,hash) && !strcmp(hash,p->digests[p->count-1]);
 }

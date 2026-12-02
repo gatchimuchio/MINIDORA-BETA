@@ -296,9 +296,9 @@ static bool clock_value(const char **s, Locale l, MdNoticeTime *v)
         if (l == ES) {
             if (!spanish_meridian(&p, h, m, &meridian))
                 return false;
-        } else if (token(&p, " AM"))
+        } else if (token(&p, " A.M.") || token(&p, " A.M") || token(&p, " AM"))
             meridian = MD_AM;
-        else if (token(&p, " PM"))
+        else if (token(&p, " P.M.") || token(&p, " P.M") || token(&p, " PM"))
             meridian = MD_PM;
     }
     if (m >= 60 || h > 24 || (h == 24 && m) || (meridian != MD_UNSPECIFIED && (h < 1 || h > 12)))

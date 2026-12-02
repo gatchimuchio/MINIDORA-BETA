@@ -41,6 +41,7 @@ typedef struct {
 } MdEffectAccess;
 
 typedef struct MdKnowledge MdKnowledge;
+typedef struct { void *data; size_t size; } MdBinaryOutput;
 
 typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY, MD_WEB_CATALOG } MdWebMode;
 
@@ -62,6 +63,7 @@ typedef struct {
     const MdWebDisclosure *web_disclosure;
     const char *reference_time;
     const char *actor_view;
+    MdBinaryOutput *binary_output;
 } MdInput;
 
 typedef enum { MD_KEEP_STATE, MD_SAVE_JUDGMENT, MD_SAVE_CONDITION, MD_SAVE_EVIDENCE,
@@ -86,6 +88,9 @@ typedef struct {
     const char *wire;
     MdChangeKind kind;
     bool active;
+    const void *binary;
+    size_t binary_size;
+    bool binary_wasm;
     const char *effective_wire;
     const char *request_wire, *origin_wire, *observation_origin;
     char observation_id[MD_ID_LIMIT+1];

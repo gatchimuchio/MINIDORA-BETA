@@ -6,6 +6,7 @@
 
 #define MD_RECORD_LIMIT 8192
 #define MD_DOCUMENT_LIMIT 3072
+#define MD_BINARY_DOCUMENT_LIMIT 65536u
 #define MD_DOCUMENT_LABEL_LIMIT 255
 #define MD_DOCUMENT_SOURCE_LIMIT 512
 
@@ -53,6 +54,11 @@ MdStatus md_session_step_keyed(MdSession *session,const char *id,unsigned versio
 MdStatus md_session_lookup_input(MdSession *session,const char *id,unsigned version,MdResult *result);
 MdStatus md_session_submit_document(MdSession *session, const char *label, const char *source,
                                     const char *text, size_t bytes, MdResult *result);
+MdStatus md_session_submit_binary(MdSession *session, const char *label, const char *source,
+                                  const void *data, size_t bytes, bool wasm, MdResult *result);
+/* The bytes belong to the session and are valid until the session closes. */
+bool md_session_binary_result(const MdSession *session,const char *result_id,
+                              const void **data,size_t *bytes);
 /* Render a stored, currently adopted answer using the session output language.
    On success the caller frees text. An unavailable or stale ID is rejected. */
 MdStatus md_session_answer_text(const MdSession *session, const char *judgment_id, char resolved[65], char **text);

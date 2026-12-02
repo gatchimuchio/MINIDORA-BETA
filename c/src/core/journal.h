@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 typedef struct MdJournal MdJournal;
+typedef struct { const void *data; size_t size; } MdJournalBlob;
 
 /* Each callback receives one full group. It must validate types, scope,
  * references and the terminal state delta before exposing recovered state.
@@ -12,7 +13,7 @@ typedef struct MdJournal MdJournal;
  * The strings belong to replay and are valid only during the callback. */
 typedef bool (*MdJournalReplay)(void *context, const char *origin,
                                 const char *request, const char *decision,
-                                const char *delta);
+                                const char *delta, const MdJournalBlob *blob);
 
 MdJournal *md_journal_open(const char *utf8_path);
 MdJournal *md_journal_open_existing(const char *utf8_path);
@@ -40,6 +41,9 @@ bool md_journal_replay_prefix(const char *bytes, size_t length, MdJournalReplay 
 bool md_journal_append(MdJournal *journal, const char *origin,
                        const char *request, const char *decision,
                        const char *delta);
+bool md_journal_append_blob(MdJournal *journal, const char *origin,
+                            const char *request, const char *decision,
+                            const char *delta, const MdJournalBlob *blob);
 
 /* For a segmented web receipt, replay supplies the complete UTF-8 entity in
  * delta, paired only with its terminal receipt. */

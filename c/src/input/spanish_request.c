@@ -4,15 +4,26 @@
 typedef struct {
     const char *s;
     size_t b, e;
+    bool unicode;
 } Phrase;
 static unsigned char fold(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32u : c; }
-static bool same(const char *s, size_t n, const char *word)
+static unsigned char latin_fold(unsigned char c)
+{
+    return c >= 0x80u && c <= 0x9eu && c != 0x97u ? c + 32u : c;
+}
+static bool same(const char *s, size_t n, const char *word, bool unicode)
 {
     if (strlen(word) != n)
         return false;
-    for (size_t i = 0; i < n; ++i)
-        if (fold((unsigned char)s[i]) != fold((unsigned char)word[i]))
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char lhs = (unsigned char)s[i], rhs = (unsigned char)word[i];
+        if (unicode && i && (unsigned char)s[i - 1] == 0xc3u && (unsigned char)word[i - 1] == 0xc3u) {
+            lhs = latin_fold(lhs);
+            rhs = latin_fold(rhs);
+        }
+        if (fold(lhs) != fold(rhs))
             return false;
+    }
     return true;
 }
 static void trim(Phrase *v)
@@ -25,7 +36,7 @@ static void trim(Phrase *v)
 static bool take(Phrase *v, const char *word, bool back)
 {
     size_t n = strlen(word);
-    if (n > v->e - v->b || !same(v->s + (back ? v->e - n : v->b), n, word))
+    if (n > v->e - v->b || !same(v->s + (back ? v->e - n : v->b), n, word, v->unicode))
         return false;
     if (back)
         v->e -= n;
@@ -43,6 +54,28 @@ static const char *lang(Phrase *v, bool back)
         if (take(v, w[i][0], back))
             return w[i][1];
     return NULL;
+}
+static const char *register_word(Phrase q)
+{
+    const char *style = NULL;
+    if (take(&q, "formal", false) || take(&q, "polite", false) || take(&q, "丁寧", false) ||
+        take(&q, "敬体", false))
+        style = "polite";
+    else if (take(&q, "informal", false) || take(&q, "casual", false) || take(&q, "plain", false) ||
+             take(&q, "less formal", false) || take(&q, "くだけた文体", false) || take(&q, "常体", false))
+        style = "plain";
+    return q.b == q.e ? style : NULL;
+}
+static const char *initial_register(Phrase *head)
+{
+    if (head->b == head->e)
+        return "preserve";
+    Phrase q = *head;
+    if (!(take(&q, "en un tono ", false) || take(&q, "en tono ", false) ||
+          take(&q, "in a ", false) || take(&q, "in ", false)))
+        return NULL;
+    (void)(take(&q, " style", true) || take(&q, " tone", true));
+    return register_word(q);
 }
 static bool revision(Phrase q, MdSurface *op)
 {
@@ -91,22 +124,17 @@ static bool revision(Phrase q, MdSurface *op)
     }
     if (!scope)
         return false;
-    if (take(&q, "formal", false) || take(&q, "polite", false) || take(&q, "丁寧", false) ||
-        take(&q, "敬体", false))
-        op->style = "polite";
-    else if (take(&q, "informal", false) || take(&q, "casual", false) || take(&q, "plain", false) ||
-             take(&q, "less formal", false) || take(&q, "くだけた文体", false) || take(&q, "常体", false))
-        op->style = "plain";
-    else
+    op->style = register_word(q);
+    if (!op->style)
         return false;
     op->referenced_operation = scope;
-    return q.b == q.e;
+    return true;
 }
-bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out)
+static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out, bool rich)
 {
     if (!text || !bytes || !out)
         return false;
-    Phrase v = {text, 0, bytes};
+    Phrase v = {text, 0, bytes, rich};
     trim(&v);
     Phrase cmd = v;
     (void)(take(&cmd, "。", true) || take(&cmd, ".", true) || take(&cmd, "?", true));
@@ -114,14 +142,14 @@ bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out)
     op.kind = MD_SURFACE_SPANISH;
     op.span = (MdSurfaceSpan){v.b, v.e};
     if (!revision(cmd, &op)) {
-        const char *from = NULL, *to = NULL;
+        const char *from = NULL, *to = NULL, *style = "preserve";
         Phrase content = v;
         bool bound = false;
         size_t sep = v.b;
         while (sep < v.e && text[sep] != ':' && !(v.e - sep >= 3 && !memcmp(text + sep, "：", 3)))
             ++sep;
         if (sep < v.e) {
-            Phrase head = {text, v.b, sep};
+            Phrase head = {text, v.b, sep, rich};
             trim(&head);
             if (take(&head, "translate ", false)) {
                 from = "en";
@@ -148,10 +176,12 @@ bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out)
                 if (!take(&head, "に翻訳して", false) && !take(&head, "に訳して", false))
                     to = NULL;
             }
-            if (from && to && head.b == head.e) {
+            const char *chosen = rich ? initial_register(&head) : head.b == head.e ? "preserve" : NULL;
+            if (from && to && chosen) {
                 content.b = sep + (text[sep] == ':' ? 1 : 3);
                 trim(&content);
                 bound = true;
+                style = chosen;
             }
         }
         if (!bound) {
@@ -178,9 +208,17 @@ bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out)
         op.object = (MdSurfaceSpan){content.b, content.e};
         op.output_locale = to;
         op.output_format = from;
-        op.style = "preserve";
+        op.style = style;
     }
     out->count = 1;
     out->clauses[0] = op;
     return true;
+}
+bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return span_request(text, bytes, out, false);
+}
+bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return span_request(text, bytes, out, true);
 }

@@ -259,7 +259,9 @@ static bool finalize(MdActorLease *l,bool committed,const char *stored) {
     l->staged=false;l->prepared=false;return true;
 }
 
-static bool read_entry(void *context,const char *a,const char *b,const char *c,const char *d) {
+static bool read_entry(void *context,const char *a,const char *b,const char *c,const char *d,
+                       const MdJournalBlob *blob) {
+    if (blob) return false;
     MdActorLease *l=context;
     MdJson j,k;
     if(!a && !b && c && !d) {

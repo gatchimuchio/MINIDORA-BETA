@@ -81,7 +81,9 @@ enum {
     ATTEND,
     CONTINUE,
     RESUME,
-    BE
+    BE,
+    RAIN,
+    SNOW
 };
 static const Verb verbs[] = {
     {"bring", "brings", "brought", "traer", "", "持参", "持参する", true},
@@ -98,7 +100,9 @@ static const Verb verbs[] = {
     {"attend", "attends", "attended", "asistir", "", "出席", "出席する", true},
     {"continue", "continues", "continued", "continuar", "continú", "継続", "続く", false},
     {"resume", "resumes", "resumed", "reanudar", "", "再開", "再開する", false},
-    {"be", "is", "was", "ser", "", "", "", false}};
+    {"be", "is", "was", "ser", "", "", "", false},
+    {"rain", "rains", "rained", "llover", "lluev", "", "", false},
+    {"snow", "snows", "snowed", "nevar", "niev", "", "", false}};
 static const char *const pronouns[][3] = {
     {"私", "I", "yo"},  {"あなた", "you", "tú"}, {"私たち", "we", "nosotros"}, {"彼ら", "they", "ellos"},
     {"彼", "he", "él"}, {"彼女", "she", "ella"}, {"それ", "it", "ello"}};
@@ -121,7 +125,7 @@ static const Unit units[] = {{"円", "yen", "yen", "yen", "yenes"},
 typedef struct {
     Nominal subj, obj;
     MdNoticeTime temporal;
-    bool extended;
+    bool extended, strict;
     int verb, day, hour, minute, unit;
     char amount[32];
     Tense tense;
@@ -130,6 +134,8 @@ typedef struct {
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 static bool ascii_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 static unsigned char lower(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32u : c; }
+static bool latin_upper(unsigned char c) { return c >= 0x80u && c <= 0x9eu && c != 0x97u; }
+static bool is_weather(int verb) { return verb == RAIN || verb == SNOW; }
 static void strip(char *s)
 {
     size_t a = 0, n = strlen(s);
@@ -140,23 +146,34 @@ static void strip(char *s)
     memmove(s, s + a, n - a);
     s[n - a] = '\0';
 }
-static bool equiv(const char *a, const char *b, size_t n)
+static bool equiv_mode(const char *a, const char *b, size_t n, bool unicode)
 {
-    for (size_t i = 0; i < n; ++i)
-        if (lower((unsigned char)a[i]) != lower((unsigned char)b[i]))
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char first = (unsigned char)a[i], second = (unsigned char)b[i];
+        if (unicode && i && (unsigned char)a[i - 1] == 0xc3u && (unsigned char)b[i - 1] == 0xc3u) {
+            if (latin_upper(first))
+                first = (unsigned char)(first + 32u);
+            if (latin_upper(second))
+                second = (unsigned char)(second + 32u);
+        }
+        if (lower(first) != lower(second))
             return false;
+    }
     return true;
 }
+static bool equiv(const char *a, const char *b, size_t n) { return equiv_mode(a, b, n, false); }
 static bool term(const char *a, const char *b) { return strlen(a) == strlen(b) && equiv(a, b, strlen(b)); }
-static bool cut(char *s, const char *p, bool word)
+static bool cut_mode(char *s, const char *p, bool word, bool unicode)
 {
     size_t n = strlen(p);
-    if (strlen(s) < n || !equiv(s, p, n) || (word && s[n] && !ascii_space(s[n]) && s[n] != ','))
+    if (strlen(s) < n || !equiv_mode(s, p, n, unicode) ||
+        (word && s[n] && !ascii_space(s[n]) && s[n] != ','))
         return false;
     memmove(s, s + n, strlen(s + n) + 1);
     strip(s);
     return true;
 }
+static bool cut(char *s, const char *p, bool word) { return cut_mode(s, p, word, false); }
 static bool exact_cpy(char *dest, size_t cap, const char *s, size_t n)
 {
     if (n >= cap)
@@ -190,7 +207,66 @@ static bool proper_name(const char *s)
     }
     return true;
 }
-static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool extended, bool *polite)
+static bool upper_initial(const char *s, size_t n)
+{
+    unsigned char c = (unsigned char)s[0];
+    return (c >= 'A' && c <= 'Z') || (n >= 2 && c == 0xc3u && latin_upper((unsigned char)s[1]));
+}
+static bool name_word(const char *s, size_t n)
+{
+    if (!upper_initial(s, n))
+        return false;
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if ((lower(c) >= 'a' && lower(c) <= 'z') || c == '-' || c == '\'')
+            continue;
+        if (c == 0xc3u && i + 1 < n) {
+            unsigned char trail = (unsigned char)s[i + 1];
+            if (latin_upper(trail) || (trail >= 0xa0u && trail <= 0xbfu && trail != 0xb7u)) {
+                ++i;
+                continue;
+            }
+        }
+        if (c == 0xe2u && n - i >= 3 && !memcmp(s + i, "’", 3)) {
+            i += 2;
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+static size_t name_span(const char *s, Locale l, bool whole)
+{
+    static const char *const connectors[] = {"de", "del", "la", "las", "los", "y"};
+    static const char *const reserved[] = {"el", "la", "los", "las", "un", "una", "unos", "unas", "si", "no"};
+    size_t i = 0, last = 0;
+    for (size_t words = 0; words < 5 && s[i]; ++words) {
+        size_t n = strcspn(s + i, " ,\t\r\n");
+        if (!n || i + n >= sizeof(((Nominal *)0)->name))
+            break;
+        if (!words && l == ES)
+            for (size_t k = 0; k < COUNT(reserved); ++k)
+                if (strlen(reserved[k]) == n && equiv(s, reserved[k], n))
+                    return 0;
+        if (name_word(s + i, n))
+            last = i + n;
+        else {
+            bool link = false;
+            if (words && l == ES)
+                for (size_t k = 0; k < COUNT(connectors); ++k)
+                    if (strlen(connectors[k]) == n && !memcmp(s + i, connectors[k], n))
+                        link = true;
+            if (!link)
+                break;
+        }
+        i += n;
+        while (ascii_space(s[i]))
+            ++i;
+    }
+    return whole && s[last] ? 0 : last;
+}
+static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool extended, bool strict,
+                    bool contracted, bool *polite)
 {
     if (subject) {
         if (l == ES && cut(s, "usted", true)) {
@@ -202,7 +278,8 @@ static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool extended
         for (size_t i = 0; i < COUNT(pronouns); ++i) {
             const char *p = pronouns[i][l];
             size_t n = strlen(p);
-            if (n > longest && n <= length && equiv(s, p, n) && (l == JA || !s[n] || ascii_space(s[n]))) {
+            if (n > longest && n <= length && equiv_mode(s, p, n, strict) &&
+                (l == JA || !s[n] || ascii_space(s[n]))) {
                 match = i;
                 longest = n;
             }
@@ -211,11 +288,11 @@ static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool extended
             out->pronoun = (int)match + 1;
             if (l == ES && match == 1)
                 *polite = false;
-            return cut(s, pronouns[match][l], l != JA);
+            return cut_mode(s, pronouns[match][l], l != JA, strict);
         }
     }
-    int article = -1;
-    if (l == ES) {
+    int article = contracted ? 0 : -1;
+    if (l == ES && !contracted) {
         static const char *const articles[] = {"el", "la", "los", "las", "un", "una", "unos", "unas"};
         for (size_t i = 0; i < COUNT(articles); ++i)
             if (cut(s, articles[i], true)) {
@@ -243,8 +320,10 @@ static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool extended
             const char *v = l == JA   ? k->ja
                             : l == EN ? (many ? k->enplural : k->en)
                                       : (many ? k->esplural : k->es);
-            if (!cut(s, v, l != JA))
+            if (!cut_mode(s, v, l != JA, strict))
                 continue;
+            if (strict && l == ES && article < 0 && !many && strcmp(k->en, k->enplural))
+                return false;
             out->noun = k;
             out->bare = extended && article < 0 && (l != JA || !subject);
             out->plural = pl || many || (l == JA && out->bare && k->generic_object_plural);
@@ -252,8 +331,14 @@ static bool nominal(char *s, Locale l, Nominal *out, bool subject, bool extended
             return true;
         }
     }
-    if (article >= 0 || pl || !subject)
+    if (article >= 0 || pl || (!subject && !strict))
         return false;
+    if (strict) {
+        size_t n = name_span(s, l, !subject || l == JA);
+        if (!n || !exact_cpy(out->name, sizeof out->name, s, n))
+            return false;
+        return cut_mode(s, out->name, l != JA, true);
+    }
     size_t n = strcspn(s, " ,\t");
     if (!exact_cpy(out->name, sizeof out->name, s, n) || !proper_name(out->name))
         return false;
@@ -375,6 +460,15 @@ static void english_verb(const Notice *c, bool plain, char out[128])
 static void japanese_verb(const Notice *c, bool polite, char out[128])
 {
     const Verb *v = &verbs[c->verb];
+    if (is_weather(c->verb)) {
+        const char *form;
+        if (c->tense == PAST)
+            form = c->negative ? (polite ? "降りませんでした" : "降らなかった") : (polite ? "降りました" : "降った");
+        else
+            form = c->negative ? (polite ? "降りません" : "降らない") : (polite ? "降ります" : "降る");
+        snprintf(out, 128, "%s", form);
+        return;
+    }
     if (c->verb == BE) {
         const char *s = c->tense == PAST ? (c->negative ? (polite ? "ではありませんでした" : "ではなかった")
                                                         : (polite ? "でした" : "だった"))
@@ -589,6 +683,13 @@ static bool amount(char *s, Locale l, Notice *c)
     strip(s);
     for (size_t k = 0; k < COUNT(units); ++k) {
         const Unit *u = &units[k];
+        if (c->strict && l == ES) {
+            const char *label = !strcmp(c->amount, "1") ? u->es : u->ess;
+            if (strlen(s) != strlen(label) || !equiv_mode(s, label, strlen(label), true))
+                continue;
+            c->unit = (int)k;
+            return true;
+        }
         if (!term(s, l == JA   ? u->ja
                      : l == ES ? u->es
                                : u->en) &&
@@ -631,7 +732,11 @@ static bool japanese_form(const char *s, const Notice *c, bool polite)
     }
     return false;
 }
-static bool parse_clause(const char *source, Locale l, bool extended, Notice *out)
+static bool temporal_complement(const Notice *notice)
+{
+    return notice->temporal.date != MD_DATE_NONE || notice->temporal.time != MD_TIME_NONE;
+}
+static bool parse_clause(const char *source, Locale l, bool extended, bool strict, Notice *out)
 {
     char s[768];
     if (!exact_cpy(s, sizeof s, source, strlen(source)))
@@ -639,30 +744,69 @@ static bool parse_clause(const char *source, Locale l, bool extended, Notice *ou
     Notice basis = {0};
     basis.unit = -1;
     basis.extended = extended;
+    basis.strict = strict;
     basis.polite = true;
     strip(s);
     if (!timing(s, l, &basis))
         return false;
-    if (l == JA) {
+    int japanese_weather = -1;
+    bool impersonal = false, climate_nominal = false;
+    if (strict && l == JA) {
+        char *climate = s;
+        if (temporal_complement(&basis) && !strncmp(climate, "は", 3))
+            climate += 3;
+        if (cut(climate, "雨が", false))
+            japanese_weather = RAIN;
+        else if (cut(climate, "雪が", false))
+            japanese_weather = SNOW;
+        else if (cut(climate, "雨", false)) {
+            japanese_weather = RAIN;
+            climate_nominal = true;
+        } else if (cut(climate, "雪", false)) {
+            japanese_weather = SNOW;
+            climate_nominal = true;
+        }
+        if (japanese_weather >= 0 && climate != s)
+            memmove(s, climate, strlen(climate) + 1);
+    }
+    if (japanese_weather >= 0) {
+        basis.subj.pronoun = 7;
+    } else if (l == JA) {
         char *topic = strstr(s, "は");
         if (!topic)
             return false;
         *topic = '\0';
         char nom[160];
         if (!exact_cpy(nom, sizeof nom, s, strlen(s)) ||
-            !nominal(nom, JA, &basis.subj, true, extended, &basis.polite) || *nom)
+            !nominal(nom, JA, &basis.subj, true, extended, strict, false, &basis.polite) || *nom)
             return false;
         memmove(s, topic + 3, strlen(topic + 3) + 1);
-    } else if (!nominal(s, l, &basis.subj, true, extended, &basis.polite))
-        return false;
+    } else if (!nominal(s, l, &basis.subj, true, extended, strict, false, &basis.polite) || (strict && !*s)) {
+        if (!strict || l != ES)
+            return false;
+        /* A Spanish impersonal clause starts directly at the predicate. */
+        if (!exact_cpy(s, sizeof s, source, strlen(source)))
+            return false;
+        strip(s);
+        memset(&basis.temporal, 0, sizeof basis.temporal);
+        if (!timing(s, l, &basis))
+            return false;
+        basis.subj = (Nominal){.pronoun = 7};
+        impersonal = true;
+    }
     bool found = false;
-    for (size_t v = 0; v < COUNT(verbs); ++v) {
+    for (size_t v = 0; v < (strict ? COUNT(verbs) : (size_t)RAIN); ++v) {
+        bool weather_verb = is_weather((int)v);
+        if ((impersonal && !weather_verb) || (l == ES && !impersonal && weather_verb) ||
+            (l == EN && weather_verb && basis.subj.pronoun != 7) ||
+            (l == JA && (japanese_weather >= 0 ? (int)v != japanese_weather : weather_verb)))
+            continue;
         for (int t = PRESENT; t <= ABILITY; ++t) {
             if ((l == JA && t == FUTURE) ||
                 ((basis.day == 1 || basis.day == 4) && t != PAST && t != ABILITY) ||
                 ((basis.day == 2 || basis.day == 3) && t == PAST))
                 continue;
-            if (v == BE && t == ABILITY)
+            if ((v == BE || weather_verb) && t == ABILITY)
                 continue;
             for (int neg = 0; neg <= 1; ++neg)
                 for (int style = 0; style <= 1; ++style) {
@@ -677,13 +821,14 @@ static bool parse_clause(const char *source, Locale l, bool extended, Notice *ou
                     memcpy(rest, s, strlen(s) + 1);
                     if (l == JA) {
                         if (verbs[v].object) {
-                            char *object = strstr(rest, "を");
+                            const char *particle = strict && v == ATTEND ? "に" : "を";
+                            char *object = strstr(rest, particle);
                             if (!object)
                                 continue;
                             *object = '\0';
                             char obj[160];
                             if (!exact_cpy(obj, sizeof obj, rest, strlen(rest)) ||
-                                !nominal(obj, JA, &c.obj, false, extended, &c.polite) || *obj)
+                                !nominal(obj, JA, &c.obj, false, extended, strict, false, &c.polite) || *obj)
                                 continue;
                             memmove(rest, object + 3, strlen(object + 3) + 1);
                         } else if (v == BE) {
@@ -692,23 +837,37 @@ static bool parse_clause(const char *source, Locale l, bool extended, Notice *ou
                             if (m > n || strcmp(rest + n - m, form))
                                 continue;
                             rest[n - m] = '\0';
-                            if (!amount(rest, JA, &c))
+                            if (!(strict && !*rest && temporal_complement(&c)) && !amount(rest, JA, &c))
                                 continue;
                             rest[0] = '\0';
                         }
-                        if (v != BE && !japanese_form(rest, &c, style != 0))
-                            continue;
+                        if (v != BE) {
+                            Notice form_notice = c;
+                            if (climate_nominal) {
+                                if (c.negative)
+                                    continue;
+                                form_notice.verb = BE;
+                            }
+                            if (!japanese_form(rest, &form_notice, style != 0))
+                                continue;
+                        }
                     } else {
                         predicate(&c, l, style != 0, form);
-                        if (!cut(rest, form, true))
+                        if (!cut_mode(rest, form, true, strict))
                             continue;
                         if (v == BE) {
-                            if (!amount(rest, l, &c))
+                            if (!(strict && !*rest && temporal_complement(&c)) &&
+                                ((strict && l == ES && temporal_complement(&c)) || !amount(rest, l, &c)))
                                 continue;
                         } else if (verbs[v].object) {
-                            if (l == ES && v == ATTEND)
-                                (void)cut(rest, "a", true);
-                            if (!nominal(rest, l, &c.obj, false, extended, &c.polite) || *rest)
+                            bool contracted = false;
+                            if (l == ES && v == ATTEND) {
+                                contracted = strict && cut(rest, "al", true);
+                                if (!contracted && !cut(rest, "a", true) && strict)
+                                    continue;
+                            }
+                            if (!nominal(rest, l, &c.obj, false, extended, strict, contracted, &c.polite) ||
+                                *rest)
                                 continue;
                         } else if (*rest)
                             continue;
@@ -724,12 +883,16 @@ static bool parse_clause(const char *source, Locale l, bool extended, Notice *ou
     }
     return found;
 }
-static bool render(const Notice *c, Locale l, const char *style, bool initial, bool end_sentence, MdWriter *w)
+static bool render(const Notice *c, Locale l, const char *style, bool initial, bool end_sentence,
+                   bool condition, MdWriter *w)
 {
     bool polite = strcmp(style, "plain") && (!strcmp(style, "polite") || c->polite);
     char subject[160], object[160] = "", verb[128], clock[96] = "", amount_text[96] = "", date[96];
     show_nominal(&c->subj, l, polite, subject);
-    predicate(c, l, polite, verb);
+    Notice view = *c;
+    if (l != JA && !condition && is_weather(c->verb) && c->tense == PRESENT && (c->day == 2 || c->day == 3))
+        view.tense = FUTURE;
+    predicate(&view, l, polite, verb);
     if (verbs[c->verb].object)
         show_nominal(&c->obj, l, polite, object);
     if (c->hour >= 0) {
@@ -775,27 +938,43 @@ static bool render(const Notice *c, Locale l, const char *style, bool initial, b
         day = date;
     }
     if (l == JA) {
-        md_write(w, subject);
-        md_write(w, "は");
+        if (!is_weather(c->verb)) {
+            md_write(w, subject);
+            md_write(w, "は");
+        }
         md_write(w, day);
         md_write(w, clock);
         md_write(w, amount_text);
         if (*object) {
             md_write(w, object);
-            md_write(w, "を");
+            md_write(w, c->strict && c->verb == ATTEND ? "に" : "を");
         }
+        if (is_weather(c->verb))
+            md_write(w, c->verb == RAIN ? "雨が" : "雪が");
         md_write(w, verb);
         if (end_sentence)
             md_write(w, "。");
     } else {
-        if (initial && subject[0] >= 'a' && subject[0] <= 'z')
-            subject[0] = (char)(subject[0] - 32);
-        md_write(w, subject);
-        md_write(w, " ");
+        if (l != ES || !is_weather(c->verb)) {
+            if (initial && subject[0] >= 'a' && subject[0] <= 'z')
+                subject[0] = (char)(subject[0] - 32);
+            else if (initial && c->strict && (unsigned char)subject[0] == 0xc3u &&
+                     (unsigned char)subject[1] >= 0xa0u && (unsigned char)subject[1] <= 0xbeu &&
+                     (unsigned char)subject[1] != 0xb7u)
+                subject[1] = (char)((unsigned char)subject[1] - 32u);
+            md_write(w, subject);
+            md_write(w, " ");
+        } else if (initial && verb[0] >= 'a' && verb[0] <= 'z')
+            verb[0] = (char)(verb[0] - 32);
         md_write(w, verb);
         if (*object) {
-            md_write(w, l == ES && c->verb == ATTEND ? " a " : " ");
-            md_write(w, object);
+            if (l == ES && c->verb == ATTEND && c->strict && !strncmp(object, "el ", 3)) {
+                md_write(w, " al ");
+                md_write(w, object + 3);
+            } else {
+                md_write(w, l == ES && c->verb == ATTEND ? " a " : " ");
+                md_write(w, object);
+            }
         }
         if (*amount_text) {
             md_write(w, l == ES ? " de " : " ");
@@ -817,7 +996,7 @@ static bool render(const Notice *c, Locale l, const char *style, bool initial, b
 
 typedef struct {
     int weather; /* 1 is rain and 2 is snow. Zero uses the parsed notice. */
-    bool present, negative;
+    bool present, negative, inverted;
     Notice notice;
     char source[768];
 } Condition;
@@ -826,7 +1005,7 @@ static const char *const weather[][3][2] = {
     {{"雨が降る", "雨が降らない"}, {"it rains", "it does not rain"}, {"llueve", "no llueve"}},
     {{"雪が降る", "雪が降らない"}, {"it snows", "it does not snow"}, {"nieva", "no nieva"}}};
 
-static bool read_condition(char *clause, Locale l, bool extended, Condition *c)
+static bool read_condition(char *clause, Locale l, bool extended, bool strict, Condition *c)
 {
     strip(clause);
     char *separator;
@@ -845,7 +1024,10 @@ static bool read_condition(char *clause, Locale l, bool extended, Condition *c)
         if (!separator)
             return true;
     } else {
-        if (!cut(clause, l == ES ? "si" : "if", true))
+        bool found = cut(clause, l == ES ? "si" : "if", true);
+        if (strict && l == EN && !found)
+            c->inverted = cut(clause, "unless", true);
+        if (!found && !c->inverted)
             return true;
         separator = strchr(clause, ',');
         if (!separator)
@@ -862,10 +1044,21 @@ static bool read_condition(char *clause, Locale l, bool extended, Condition *c)
         for (int neg = 0; neg < 2; ++neg)
             if (term(c->source, weather[i][l][neg])) {
                 c->weather = (int)i + 1;
-                c->negative = neg != 0;
+                c->negative = (neg != 0) != c->inverted;
                 return true;
             }
-    return parse_clause(c->source, l, extended, &c->notice) && c->notice.tense != FUTURE;
+    if (strict && l == JA) {
+        const char *const names[] = {"雨", "雪"};
+        for (size_t i = 0; i < COUNT(names); ++i)
+            if (term(c->source, names[i])) {
+                c->weather = (int)i + 1;
+                return true;
+            }
+    }
+    if (!parse_clause(c->source, l, extended, strict, &c->notice) || c->notice.tense == FUTURE)
+        return false;
+    c->notice.negative = c->notice.negative != c->inverted;
+    return true;
 }
 
 static bool write_condition(const Condition *c, Locale l, const char *style, MdWriter *w)
@@ -879,7 +1072,7 @@ static bool write_condition(const Condition *c, Locale l, const char *style, MdW
     else {
         char body[768];
         MdWriter nested = {body, 0, sizeof body, true};
-        if (!render(&c->notice, l, l == JA ? "plain" : style, false, true, &nested))
+        if (!render(&c->notice, l, l == JA ? "plain" : style, false, true, true, &nested))
             return false;
         size_t punct = l == JA ? strlen("。") : 1;
         if (nested.len < punct)
@@ -963,6 +1156,8 @@ static void write_clause_basis(const Notice *c, size_t start, size_t at, const C
     if (condition && condition->present) {
         md_write(basis, ",\"条件節\":");
         md_quote_n(basis, condition->source, strlen(condition->source));
+        if (condition->inverted)
+            md_write(basis, ",\"条件反転\":true");
     }
     char role[160];
     show_nominal(&c->subj, EN, true, role);
@@ -994,8 +1189,42 @@ static void write_clause_basis(const Notice *c, size_t start, size_t at, const C
     md_write(basis, "}");
 }
 
+static bool sentence_period(const char *src, size_t start, size_t at, size_t size, Locale l, bool strict)
+{
+    if (at > start && at + 1 < size && digit(src[at - 1]) && digit(src[at + 1]))
+        return false;
+    if (!strict || l != EN)
+        return true;
+    bool first_dot = at > start && at + 1 < size && lower((unsigned char)src[at + 1]) == 'm' &&
+                     (lower((unsigned char)src[at - 1]) == 'a' || lower((unsigned char)src[at - 1]) == 'p') &&
+                     (at - start == 1 || ascii_space(src[at - 2]));
+    if (first_dot && (at + 2 == size || src[at + 2] == '.' || ascii_space(src[at + 2])))
+        return false;
+    bool second_dot = at - start >= 3 && lower((unsigned char)src[at - 1]) == 'm' && src[at - 2] == '.' &&
+                      (lower((unsigned char)src[at - 3]) == 'a' || lower((unsigned char)src[at - 3]) == 'p') &&
+                      (at - start == 3 || ascii_space(src[at - 4]));
+    if (second_dot && at + 1 < size) {
+        if (src[at + 1] == ',')
+            return false;
+        size_t next = at + 1;
+        while (next < size && ascii_space(src[next]))
+            ++next;
+        char tail[768];
+        MdNoticeTime time = {0};
+        size_t n = size - next;
+        if (n >= sizeof tail)
+            n = sizeof tail - 1;
+        (void)exact_cpy(tail, sizeof tail, src + next, n);
+        tail[strcspn(tail, ".")] = '\0';
+        if (md_notice_time_read(tail, l, &time) ||
+            (n >= 4 && (equiv(tail, "and ", 4) || equiv(tail, "but ", 4))))
+            return false;
+    }
+    return true;
+}
+
 bool md_spanish_translate(const char *src, size_t bytes, const char *from, const char *to, const char *style,
-                          bool extended, char *out, size_t cap, MdWriter *basis)
+                          bool extended, bool strict, char *out, size_t cap, MdWriter *basis)
 {
     Locale l = !strcmp(from, "ja") ? JA : !strcmp(from, "en") ? EN : ES;
     Locale target = !strcmp(to, "ja") ? JA : !strcmp(to, "en") ? EN : ES;
@@ -1009,8 +1238,17 @@ bool md_spanish_translate(const char *src, size_t bytes, const char *from, const
         if (at == bytes)
             break;
         size_t start = at;
+        size_t marker_begin = start, marker_size = 0;
+        if (strict && start + 2 <= bytes && (src[start] == '-' || src[start] == '*') &&
+            ascii_space(src[start + 1])) {
+            at += 2;
+            marker_size = 2;
+            while (at < bytes && ascii_space(src[at]))
+                ++at;
+            start = at;
+        }
         while (at < bytes) {
-            if (src[at] == '.' && !(at > start && at + 1 < bytes && digit(src[at - 1]) && digit(src[at + 1])))
+            if (src[at] == '.' && sentence_period(src, start, at, bytes, l, strict))
                 break;
             if (bytes - at >= 3 && !memcmp(src + at, "。", 3))
                 break;
@@ -1019,27 +1257,31 @@ bool md_spanish_translate(const char *src, size_t bytes, const char *from, const
         char clause[768];
         Notice c = {0}, second = {0};
         Condition condition = {0};
-        if (count >= 8 || at == start || !exact_cpy(clause, sizeof clause, src + start, at - start) ||
-            !read_condition(clause, l, extended, &condition))
+        if ((!strict && count >= 8) || at == start || !exact_cpy(clause, sizeof clause, src + start, at - start) ||
+            !read_condition(clause, l, extended, strict, &condition))
             return false;
         char *tail = NULL;
         size_t right_start = 0;
         Connector joined = extended ? split_join(clause, l, &tail, &right_start) : SINGLE;
         size_t left_end = strlen(clause);
-        if (!parse_clause(clause, l, extended, &c) ||
-            (joined != SINGLE && (condition.present || !parse_clause(tail, l, extended, &second))))
+        if (!parse_clause(clause, l, extended, strict, &c) ||
+            (joined != SINGLE && (condition.present || !parse_clause(tail, l, extended, strict, &second))))
             return false;
         if (count) {
             if (target != JA)
                 md_write(&w, " ");
             md_write(basis, ",");
         }
+        if (marker_size) {
+            char marker[3] = {src[marker_begin], ' ', '\0'};
+            md_write(&w, marker);
+        }
         if (!write_condition(&condition, target, style, &w) ||
-            !render(&c, target, style, !condition.present, joined == SINGLE, &w))
+            !render(&c, target, style, !condition.present, joined == SINGLE, false, &w))
             return false;
         if (joined != SINGLE) {
             md_write(&w, separator(joined, target, &second, style));
-            if (!render(&second, target, style, false, true, &w))
+            if (!render(&second, target, style, false, true, false, &w))
                 return false;
         }
         write_clause_basis(&c, start, joined == SINGLE ? at : start + left_end, &condition, SINGLE, basis);

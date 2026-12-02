@@ -5,6 +5,7 @@
 #include "../common/ocr_layout.h"
 
 #define MD_MEDIA_INPUT_LIMIT 192000u
+#define MD_MEDIA_PART_LIMIT 64u
 
 typedef enum {
     MD_MEDIA_OK, MD_MEDIA_INVALID, MD_MEDIA_UNSUPPORTED, MD_MEDIA_LIMIT,
@@ -32,6 +33,11 @@ MdMediaStatus md_document_media_extract(const char *label, const void *data, siz
                                         const char *part, MdMediaDocument *out);
 MdMediaStatus md_document_media_read(const char *label,const void *data,size_t bytes,const char *part,
                                      const char *ocr_assets,MdMediaDocument *out);
+/* A numeric PDF selector reads one page. "all" reads a PDF's pages in order
+   from a single snapshot, returning a projection per page. */
+MdMediaStatus md_document_media_read_parts(const char *label,const void *data,size_t bytes,
+                                          const char *part,const char *ocr_assets,
+                                          MdMediaDocument *out,size_t capacity,size_t *count);
 bool md_document_media_sha256(const void *data,size_t bytes,char out[65]);
 
 #endif

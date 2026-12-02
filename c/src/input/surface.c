@@ -4061,6 +4061,19 @@ static bool specialized_target(Cursor c, MdSurface *out)
     return chat_target(c,&out->object,&out->object_kind,false);
 }
 
+static bool attached_collection(Cursor c,bool tables,MdSurface *out)
+{
+    if (c.c70 < 9) return false;
+    (void)take(&c,DEFINITE);
+    (void)take_word(&c,"all");
+    bool selected = tables ? (take_specialized_phrase(&c,"attached tables") || take_phrase(&c,"添付表")) :
+        (take_specialized_phrase(&c,"attached documents") || take_phrase(&c,"添付資料"));
+    if (!selected || c.at != c.end) return false;
+    out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+    out->referenced_operation="添付集合";
+    return true;
+}
+
 static bool specialized_document_before(Cursor *c, const char *marker,
                                          MdSurface *out, bool comparison)
 {
@@ -4139,15 +4152,57 @@ static bool json_pointer_request(Cursor c, MdSurface *out)
     return c.at == c.end;
 }
 
+static bool filtered_table_sum_request(Cursor c,MdSurface *out)
+{
+    if (c.c70 < 9) return false;
+    if (take_word(&c,"sum")) {
+        if (!specialized_quote(&c,&out->fields[1]) || !take_word(&c,"for") ||
+            !specialized_quote(&c,&out->comparison) || !take_word(&c,"in") ||
+            !specialized_quote(&c,&out->fields[0]) || !take_word(&c,"across") ||
+            !attached_collection(c,true,out)) return false;
+    } else {
+        if (take_phrase(&c,"添付表の")) {
+            if (!specialized_quote(&c,&out->fields[0]) || !take_phrase(&c,"を") ||
+                !specialized_quote(&c,&out->comparison) || !take_phrase(&c,"で")) return false;
+        } else {
+            if (!specialized_quote(&c,&out->comparison) || !take_phrase(&c,"で添付表の") ||
+                !specialized_quote(&c,&out->fields[0]) || !take_phrase(&c,"を")) return false;
+        }
+        if (!(take_phrase(&c,"絞り") || take_phrase(&c,"絞って"))) return false;
+        (void)take(&c,COMMA);
+        if (!specialized_quote(&c,&out->fields[1]) ||
+            !(take_phrase(&c,"を合計してください") || take_phrase(&c,"を合計して")) ||
+            c.at!=c.end) return false;
+        out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+        out->referenced_operation="添付集合";
+    }
+    out->operation="CSV集計";
+    out->comparison_kind=MD_SURFACE_TARGET_TEXT;
+    out->amount=2u;
+    return true;
+}
+
 static bool csv_extended_request(Cursor c, MdSurface *out)
 {
     bool group = take_word(&c,"group"), use_english = group || take_word(&c,"join");
     if (use_english) {
         (void)take(&c,DEFINITE);
-        if (!take_word(&c,"csv") || !take_word(&c,"in") ||
-            !specialized_document_before(&c,group ? "by" : "with",out,false))
-            return false;
+        if (!take_word(&c,"csv") || !take_word(&c,"in")) return false;
+        bool collection=false;
+        if (group && c.c70 >= 9) {
+            size_t split=c.at;
+            while (split<c.end && !token_is(&c,split,"by")) ++split;
+            Cursor prefix=c;
+            prefix.end=split;
+            collection=split<c.end && attached_collection(prefix,true,out);
+            if (collection) c.at=split+1u;
+        }
+        if (!collection && !specialized_document_before(&c,group ? "by" : "with",out,false)) return false;
         if (!group && !specialized_document_before(&c,"on",out,true)) return false;
+    } else if (c.c70 >= 9 && take_phrase(&c,"添付表を")) {
+        out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+        out->referenced_operation="添付集合";
+        group=true;
     } else {
         if (!specialized_document_before(&c,"のCSVを",out,false)) return false;
         group = c.at < c.end && c.tokens[c.at].kind == QUOTE;
@@ -4178,11 +4233,18 @@ static bool document_search_request(Cursor c, MdSurface *out)
     bool use_english = take_word(&c,"find") || take_specialized_phrase(&c,"search for");
     if (use_english) {
         if (!specialized_quote(&c,&out->fields[0]) ||
-            !take_word(&c,"in") || !conversion_document(c,out)) return false;
+            !take_word(&c,"in") || (!conversion_document(c,out) && !attached_collection(c,false,out))) return false;
     } else {
-        if (!specialized_document_before(&c,"から",out,false) ||
-            !specialized_quote(&c,&out->fields[0]) ||
-            !(take_phrase(&c,"を探してください") || take_phrase(&c,"を探して")) ||
+        Cursor left=c;
+        if (c.c70 >= 9 && (take_phrase(&left,"添付資料から") || take_phrase(&left,"添付した資料から"))) {
+            out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+            out->referenced_operation="添付集合";
+            c=left;
+        } else if (!specialized_document_before(&c,"から",out,false)) return false;
+        if (!specialized_quote(&c,&out->fields[0]) ||
+            !(take_phrase(&c,"を探してください") || take_phrase(&c,"を探して") ||
+              (c.c70 >= 9 && (take_phrase(&c,"が書かれた箇所を探してください") ||
+                              take_phrase(&c,"が書かれた箇所を探して")))) ||
             c.at != c.end) return false;
     }
     if (out->fields[0].begin == out->fields[0].end) return false;
@@ -4202,7 +4264,8 @@ static bool specialized_analysis_request(Cursor c, MdSurface *out)
         {"calculate the quantum expectation from","の量子期待値を計算して","量子期待値",3},
         {"calculate the projection probability from","の量子射影確率を計算して","量子射影確率",3},
         {"calculate the spectral probability from","の固有空間確率を計算して","固有空間確率",3},
-        {"apply the scientific model in","の科学モデルを計算して","科学モデル計算",3}
+        {"apply the scientific model in","の科学モデルを計算して","科学モデル計算",3},
+        {"solve the scientific choices in","の科学選択肢を判定して","科学選択判定",9}
     };
     for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
         if (c.c70 < modes[i].revision) continue;
@@ -4455,7 +4518,7 @@ static bool specialized_request(Cursor c, MdSurface *out)
         return true;
     }
     static bool (*const requests[])(Cursor,MdSurface *) = {
-        json_pointer_request, csv_extended_request, specialized_analysis_request,
+        json_pointer_request, filtered_table_sum_request, csv_extended_request, specialized_analysis_request,
         specialized_code_request
     };
     for (size_t i = 0; i < sizeof requests/sizeof *requests; ++i) {
@@ -5642,7 +5705,7 @@ bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *ou
     return true;
 }
 
-bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool parse_c70_r6(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
     /* A function and its cases can be supplied as one JSON document, including
      * escaped newlines in a quoted code string. Retain its exact source span. */
@@ -5663,7 +5726,12 @@ bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *ou
             return true;
         }
     }
-    return parse_recent(text,bytes,6,out);
+    return parse_recent(text,bytes,revision,out);
+}
+
+bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_c70_r6(text,bytes,6u,out);
 }
 
 /* A format request binds the previous judgment. The noun that names a
@@ -5743,7 +5811,7 @@ bool md_surface_parse_c70_r7(const char *text,size_t bytes,MdSurfaceDocument *ou
            md_surface_fiction(text,bytes,out) || md_surface_parse_c70_r6(text,bytes,out);
 }
 
-bool md_surface_parse_c70_r8(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool parse_c70_r8(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
     const char *object=memchr(text,'{',bytes);
     if (object) {
@@ -5765,7 +5833,21 @@ bool md_surface_parse_c70_r8(const char *text,size_t bytes,MdSurfaceDocument *ou
             return true;
         }
     }
-    return md_surface_evidence_request(text,bytes,out) || md_surface_parse_c70_r7(text,bytes,out);
+    return md_surface_evidence_request(text,bytes,out) ||
+           md_surface_named_return(text,bytes,out) ||
+           (revision>=9u && md_surface_spanish_r9(text,bytes,out)) ||
+           md_surface_spanish(text,bytes,out) || md_surface_fiction(text,bytes,out) ||
+           parse_c70_r6(text,bytes,revision>=9u ? revision : 6u,out);
+}
+
+bool md_surface_parse_c70_r8(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_c70_r8(text,bytes,8u,out);
+}
+
+bool md_surface_parse_c70_r9(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_c70_r8(text,bytes,9u,out);
 }
 
 typedef struct {
