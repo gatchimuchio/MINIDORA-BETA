@@ -706,7 +706,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -1533,6 +1533,7 @@ static MdStatus explain_table_join_record(const MdRecorded *prior,
                                            const MdJson *saved,int body,DecisionDetails *details,
                                            const char **reason);
 static bool table_diff_id(const char *capability);
+static bool json_table_query_id(const char *capability);
 static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *prior,bool changes_only,
                                   DecisionDetails *details,const char **reason);
 
@@ -1603,6 +1604,13 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
     MdWriter w = {details->quote,0,sizeof(details->quote),true};
     if (json && kind(&saved,blocks,MD_JSON_ARRAY) && children(&saved,blocks) == 1) {
         int block = saved.nodes[blocks].child, value = field(&saved,block,"値");
+        const char *capability=identifier_node(&saved,field(&saved,field(&saved,body,"専門能力"),"識別"));
+        if (ctx->c70_r36 && leaf==0 && json_table_query_id(capability) &&
+            str_is(&saved,field(&saved,block,"種別"),"JSON") && kind(&saved,value,MD_JSON_OBJECT)) {
+            md_write_json(&w,&saved,block);
+            finish_chat_history(prior->id,&w,false,details,reason);
+            return MD_OK;
+        }
         if (str_is(&saved,field(&saved,block,"種別"),"JSON") &&
             object_size(&saved,value,2) && kind(&saved,field(&saved,value,"項目"),MD_JSON_ARRAY) &&
             kind(&saved,field(&saved,value,"未表示あり"),MD_JSON_FALSE)) {
@@ -4453,6 +4461,444 @@ static MdStatus evaluate_json_document_analysis(const RequestContext *ctx,const 
     }
     free(document.nodes); free(document.spans); free(document.key_spans); free(document.arena);
     return status;
+}
+
+typedef enum {
+    JSON_TABLE_SELECT, JSON_TABLE_PROJECT, JSON_TABLE_FILTER,
+    JSON_TABLE_ASCENDING, JSON_TABLE_DESCENDING, JSON_TABLE_COUNT
+} JsonTableOperation;
+
+typedef struct {
+    const char *name, *capability, *success, *missing;
+    JsonTableOperation operation;
+} JsonTableCapability;
+
+static const JsonTableCapability json_table_queries[]={
+    {"JSON表列選択","json-table-select","JSON_TABLE_SELECTED","JSON_TABLE_SELECT_COLUMN",JSON_TABLE_SELECT},
+    {"JSON表列抽出","json-table-project","JSON_TABLE_PROJECTED","JSON_TABLE_PROJECT_COLUMN",JSON_TABLE_PROJECT},
+    {"JSON表行選択","json-table-filter","JSON_TABLE_FILTERED","JSON_TABLE_FILTER_COLUMN",JSON_TABLE_FILTER},
+    {"JSON表昇順整列","json-table-sort-ascending","JSON_TABLE_SORTED","JSON_TABLE_SORT_COLUMN",JSON_TABLE_ASCENDING},
+    {"JSON表降順整列","json-table-sort-descending","JSON_TABLE_SORTED","JSON_TABLE_SORT_COLUMN",JSON_TABLE_DESCENDING},
+    {"JSON表件数集計","json-table-count-by","JSON_TABLE_COUNTED","JSON_TABLE_GROUP_COLUMN",JSON_TABLE_COUNT},
+};
+
+static bool json_table_query_id(const char *capability)
+{
+    if (!capability) return false;
+    for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i)
+        if (!strcmp(capability,json_table_queries[i].capability)) return true;
+    return !strcmp(capability,"json-table-to-csv");
+}
+
+typedef struct {
+    const MdCsvTable *table;
+    const size_t *rows;
+    size_t count, columns[MD_CSV_COMPARE_COLUMN_LIMIT], column_count;
+    char *decoded;
+    size_t decoded_capacity;
+} JsonTableView;
+
+static bool table_query_argument(const RequestContext *ctx,MdChatSpan span,MdJson *decoded,CsvName *name)
+{
+    const char *text=ctx->source+span.begin;
+    size_t size=span.end-span.begin;
+    if (size>=2u && text[0]=='"') {
+        if (!md_json_parse_document(decoded,text,size,NULL) || !kind(decoded,0,MD_JSON_STRING)) return false;
+        *name=(CsvName){decoded->nodes[0].text,decoded->nodes[0].text_len};
+        return true;
+    }
+    const size_t quote=sizeof("「")-1u;
+    if (size<2u*quote || memcmp(text,"「",quote) || memcmp(text+size-quote,"」",quote)) return false;
+    *name=(CsvName){text+quote,size-2u*quote};
+    return true;
+}
+
+static MdCsvStatus table_query_columns(JsonTableView *view,const MdJson *names,const CsvName *column)
+{
+    view->column_count=0;
+    if (column) {
+        MdCsvStatus status=md_csv_column(view->table,column->text,column->size,view->columns);
+        if (status==MD_CSV_OK) view->column_count=1;
+        return status;
+    }
+    for (int item=names->nodes[0].child;item>=0;item=names->nodes[item].next) {
+        const MdJsonNode *key=&names->nodes[item];
+        size_t col;
+        MdCsvStatus status=md_csv_column(view->table,key->text,key->text_len,&col);
+        if (status!=MD_CSV_OK) return status;
+        for (size_t k=0;k<view->column_count;++k)
+            if (view->columns[k]==col) return MD_CSV_DUPLICATE_COLUMN;
+        view->columns[view->column_count++]=col;
+    }
+    return MD_CSV_OK;
+}
+
+static void write_query_cell(MdWriter *w,const JsonTableView *view,size_t row,size_t col)
+{
+    const MdCsvCell *cell=md_csv_cell(view->table,row,col);
+    if (!cell) { w->ok=false; return; }
+    write_join_cell(w,view->table,cell,NULL,view->decoded,view->decoded_capacity);
+}
+
+static void write_query_row(MdWriter *w,const JsonTableView *view,size_t row)
+{
+    md_write(w,"[");
+    for (size_t i=0;i<view->column_count && w->ok;++i) {
+        if (i) md_write(w,",");
+        write_query_cell(w,view,row,view->columns[i]);
+    }
+    md_write(w,"]");
+}
+
+static void write_query_columns(MdWriter *w,const JsonTableView *view)
+{
+    md_write(w,",\"列位置\":[");
+    for (size_t i=0;i<view->column_count && w->ok;++i) {
+        size_t col=view->columns[i];
+        const MdCsvCell *header=md_csv_cell(view->table,0,col);
+        if (!header) { w->ok=false; return; }
+        if (i) md_write(w,",");
+        md_write(w,"["); write_join_size(w,col);
+        md_write(w,","); write_join_size(w,header->begin);
+        md_write(w,","); write_join_size(w,header->end);
+        md_write(w,"]");
+    }
+    md_write(w,"]");
+}
+
+static void write_query_row_locations(MdWriter *w,const JsonTableView *view)
+{
+    md_write(w,",\"行位置\":[");
+    for (size_t i=0;i<view->count && w->ok;++i) {
+        size_t row=view->rows ? view->rows[i] : i+1u, begin,end;
+        if (!md_csv_row_span(view->table,row,&begin,&end)) { w->ok=false; return; }
+        if (i) md_write(w,",");
+        md_write(w,"["); write_join_size(w,row-1u);
+        md_write(w,","); write_join_size(w,begin);
+        md_write(w,","); write_join_size(w,end);
+        md_write(w,",[");
+        for (size_t col=0;col<view->column_count && w->ok;++col) {
+            const MdCsvCell *cell=md_csv_cell(view->table,row,view->columns[col]);
+            if (!cell) { w->ok=false; return; }
+            if (col) md_write(w,",");
+            write_diff_range(w,cell->begin,cell->end);
+        }
+        md_write(w,"]]");
+    }
+    md_write(w,"]");
+}
+
+static void write_query_groups(MdWriter *w,const JsonTableView *view,const MdCsvGroups *groups)
+{
+    md_write(w,",\"群\":[");
+    for (size_t i=0;i<groups->count && w->ok;++i) {
+        MdCsvGroup group=groups->groups[i];
+        const size_t *rows=groups->rows+group.offset;
+        if (i) md_write(w,",");
+        md_write(w,"{\"値\":"); write_query_cell(w,view,rows[0],view->columns[0]);
+        md_write(w,",\"件数\":"); write_join_size(w,group.count);
+        JsonTableView members=*view;
+        members.rows=rows;
+        members.count=group.count;
+        write_query_row_locations(w,&members);
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
+static void write_query_filter(MdWriter *w,const JsonTableView *view,size_t column,const CsvName *match)
+{
+    md_write(w,",\"選択条件\":{\"列\":"); write_join_size(w,column);
+    md_write(w,",\"値\":"); md_quote_n(w,match->text,match->size);
+    md_write(w,"},\"照合\":[");
+    size_t selected=0;
+    for (size_t row=1;row<view->table->rows && w->ok;++row) {
+        const MdCsvCell *cell=md_csv_cell(view->table,row,column);
+        if (!cell) { w->ok=false; return; }
+        bool included=selected<view->count && view->rows[selected]==row;
+        if (included) ++selected;
+        if (row>1u) md_write(w,",");
+        md_write(w,"["); write_join_size(w,row-1u);
+        md_write(w,included ? ",true," : ",false,"); write_join_size(w,cell->begin);
+        md_write(w,","); write_join_size(w,cell->end);
+        md_write(w,"]");
+    }
+    md_write(w,"]");
+}
+
+static void write_query_result(MdWriter *w,const JsonTableView *view,const JsonTableCapability *query,
+                                size_t key,const CsvName *match,const MdCsvGroups *groups)
+{
+    if (query->operation==JSON_TABLE_SELECT) {
+        md_write(w,",\"列名\":"); write_query_cell(w,view,0,view->columns[0]);
+        md_write(w,",\"values\":[");
+        for (size_t i=0;i<view->count && w->ok;++i) {
+            if (i) md_write(w,",");
+            write_query_cell(w,view,i+1u,view->columns[0]);
+        }
+    } else if (query->operation==JSON_TABLE_COUNT) {
+        write_query_groups(w,view,groups);
+        return;
+    } else {
+        md_write(w,",\"表\":{\"columns\":"); write_query_row(w,view,0);
+        md_write(w,",\"rows\":[");
+        for (size_t i=0;i<view->count && w->ok;++i) {
+            if (i) md_write(w,",");
+            write_query_row(w,view,view->rows ? view->rows[i] : i+1u);
+        }
+    }
+    md_write(w,"]");
+    if (query->operation!=JSON_TABLE_SELECT) md_write(w,"}");
+    write_query_row_locations(w,view);
+    if (query->operation==JSON_TABLE_FILTER) write_query_filter(w,view,key,match);
+    else if (query->operation==JSON_TABLE_ASCENDING || query->operation==JSON_TABLE_DESCENDING) {
+        md_write(w,",\"整列条件\":{\"列\":"); write_join_size(w,key);
+        md_write(w,query->operation==JSON_TABLE_ASCENDING ? ",\"方向\":\"ascending\"}" :
+                                                          ",\"方向\":\"descending\"}");
+    }
+}
+
+static MdStatus publish_json_table_query(const RequestContext *ctx,const ChatSource *source,JsonTableView *view,
+                                        const JsonTableCapability *query,size_t key,const CsvName *match,
+                                        const MdCsvGroups *groups,DecisionDetails *details,
+                                        MdMathResult *result,const char **reason)
+{
+    char digest[65];
+    if (!md_artifact_sha256(source->text+source->begin,source->end-source->begin,digest)) return MD_ERROR;
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    view->decoded_capacity=source->end-source->begin+1u;
+    view->decoded=malloc(view->decoded_capacity);
+    if (!view->decoded) { free(payload); return MD_ERROR; }
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    write_document_report_head(&report,ctx);
+    size_t start=report.len;
+    md_write(&report,"{\"処理\":"); md_quote_n(&report,query->name,strlen(query->name));
+    md_write(&report,",\"件数\":"); write_join_size(&report,view->count);
+    md_write(&report,",\"根拠\":"); write_specialized_origin_sealed(&report,source,source->begin,source->end,digest);
+    size_t summary=report.len;
+    write_query_columns(&report,view);
+    write_query_result(&report,view,query,key,match,groups);
+    md_write(&report,"}");
+    free(view->decoded);
+    if (!report.ok || report.len-start>MD_JSON_DIFF_REPORT_LIMIT) {
+        free(payload);
+        *reason="JSON_TABLE_OUTPUT_LIMIT";
+        return MD_OK;
+    }
+    return publish_document_output(ctx,report,start,summary,"json-table-query.jsonl",query->success,details,result,reason);
+}
+
+static MdStatus evaluate_json_table_query(const RequestContext *ctx,const MdJson *j,int op,
+                                          DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    if (!ctx->c70_r36) return MD_REJECTED;
+    const JsonTableCapability *query=NULL;
+    for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i)
+        if (str_is(j,field(j,op,"演算"),json_table_queries[i].name)) { query=&json_table_queries[i]; break; }
+    if (!query) return MD_REJECTED;
+    int mode=field(j,op,"計算種別"), ref=field(j,op,"参照"), type=field(j,ref,"種別");
+    bool named=str_is(j,mode,"資料名"), project=query->operation==JSON_TABLE_PROJECT;
+    bool filter=query->operation==JSON_TABLE_FILTER;
+    bool sort=query->operation==JSON_TABLE_ASCENDING || query->operation==JSON_TABLE_DESCENDING;
+    size_t count;
+    MdChatSpan args[2];
+    if (!object_size(j,op,3u+(size_t)named) || (mode>=0 && !named) ||
+        !(str_is(j,type,"資料") || str_is(j,type,"原文")) ||
+        !input_spans(ctx,j,op,args,2u,&count) || count!=1u+(size_t)filter) return MD_REJECTED;
+    MdJson names, decoded_match;
+    CsvName column={0},match={0};
+    if (project) {
+        if (!md_json_parse_document(&names,ctx->source+args[0].begin,args[0].end-args[0].begin,NULL) ||
+            !kind(&names,0,MD_JSON_ARRAY) || !children(&names,0) ||
+            children(&names,0)>MD_CSV_COMPARE_COLUMN_LIMIT) {
+            *reason="JSON_TABLE_PROJECT_COLUMNS"; return MD_OK;
+        }
+        for (int item=names.nodes[0].child;item>=0;item=names.nodes[item].next)
+            if (!kind(&names,item,MD_JSON_STRING)) { *reason="JSON_TABLE_PROJECT_COLUMNS"; return MD_OK; }
+    } else if (!table_query_argument(ctx,args[0],&names,&column) ||
+               (filter && !table_query_argument(ctx,args[1],&decoded_match,&match))) return MD_REJECTED;
+
+    ChatSource source={0};
+    MdStatus status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+                            chat_source(ctx,j,ref,&source,details,reason);
+    if (status!=MD_OK || !source.text) return status;
+    MdCsvTable table;
+    MdCsvStatus parsed=md_json_table_parse_wide_detailed(source.text,source.length,source.begin,source.end,&table);
+    if (parsed!=MD_CSV_OK) {
+        *reason=parsed==MD_CSV_JSON_NONSTRING_CELL ? "JSON_TABLE_COMPARE_CELL" :
+                parsed==MD_CSV_JSON_NONSTRING_COLUMN ? "JSON_TABLE_COMPARE_COLUMNS" :
+                parsed==MD_CSV_NOT_RECTANGULAR ? "JSON_TABLE_COMPARE_ROWS" : csv_extended_failure(parsed);
+        return parsed==MD_CSV_NO_MEMORY ? MD_ERROR : MD_OK;
+    }
+    JsonTableView view={.table=&table,.count=table.rows-1u};
+    parsed=table_query_columns(&view,&names,project ? NULL : &column);
+    if (parsed!=MD_CSV_OK) {
+        *reason=parsed==MD_CSV_COLUMN_NOT_FOUND ? query->missing :
+                parsed==MD_CSV_DUPLICATE_COLUMN && project ? "JSON_TABLE_PROJECT_DUPLICATE_COLUMN" :
+                csv_extended_failure(parsed);
+        md_csv_release(&table);
+        return parsed==MD_CSV_NO_MEMORY ? MD_ERROR : MD_OK;
+    }
+    const size_t key=view.columns[0];
+    size_t *rows=NULL;
+    MdCsvGroups groups={0};
+    if (filter) parsed=md_csv_filter_rows(&table,key,match.text,match.size,&rows,&view.count);
+    else if (sort) parsed=md_csv_sort_rows(&table,key,query->operation==JSON_TABLE_DESCENDING,&rows,&view.count);
+    else if (query->operation==JSON_TABLE_COUNT && view.count) parsed=md_csv_group(&table,key,&groups);
+    if (filter || sort) {
+        view.rows=rows;
+        view.column_count=table.columns;
+        for (size_t i=0;i<table.columns;++i) view.columns[i]=i;
+    }
+    if (parsed==MD_CSV_OK)
+        status=publish_json_table_query(ctx,&source,&view,query,key,&match,&groups,details,result,reason);
+    else {
+        *reason=csv_extended_failure(parsed);
+        status=parsed==MD_CSV_NO_MEMORY ? MD_ERROR : MD_OK;
+    }
+    free(rows);
+    md_csv_groups_release(&groups);
+    md_csv_release(&table);
+    return status;
+}
+
+static bool archived_query_table(const MdRecorded *prior,const MdJson *saved,int descriptor,
+                                  const char *operation,MdJsonSpan *table)
+{
+    if (!verify_binary_descriptor(prior,saved,descriptor)) return false;
+    const size_t bytes=prior->binary_size,nodes=bytes/2u+1u;
+    MdJsonStorage storage={
+        .nodes=malloc(nodes*sizeof *storage.nodes),.spans=malloc(nodes*sizeof *storage.spans),
+        .arena=malloc(bytes+1u),.node_cap=nodes,.arena_cap=bytes+1u,
+        .byte_cap=MD_BINARY_OUTPUT_LIMIT,.depth_limit=MD_JSON_WIDE_DEPTH_LIMIT
+    };
+    bool valid=false;
+    if (storage.nodes && storage.spans && storage.arena &&
+        md_json_parse_document_into(&storage,prior->binary,bytes,NULL)==MD_JSON_PARSE_OK) {
+        int report=diff_storage_field(&storage,0,"報告");
+        int content=diff_storage_field(&storage,report,"表");
+        valid=diff_storage_value(&storage,diff_storage_field(&storage,0,"版"),MD_JSON_NUMBER,"1") &&
+              diff_storage_value(&storage,diff_storage_field(&storage,0,"判断ID"),MD_JSON_STRING,prior->id) &&
+              diff_storage_value(&storage,diff_storage_field(&storage,report,"処理"),MD_JSON_STRING,operation) &&
+              diff_storage_value(&storage,content,MD_JSON_OBJECT,NULL);
+        if (valid) *table=storage.spans[content];
+    }
+    free(storage.nodes); free(storage.spans); free(storage.arena);
+    return valid;
+}
+
+static MdStatus convert_query_table(const RequestContext *ctx,const char *source_id,const MdCsvTable *table,
+                                    DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    const size_t capacity=MD_BINARY_OUTPUT_LIMIT+1u;
+    char *csv=malloc(capacity);
+    MdCsvSpan *positions=malloc(table->rows*table->columns*sizeof *positions);
+    if (!csv || !positions) { free(csv); free(positions); return MD_ERROR; }
+    size_t bytes;
+    MdCsvStatus exported=md_csv_export_text(table,csv,capacity,&bytes,positions);
+    if (exported!=MD_CSV_OK) {
+        *reason=exported==MD_CSV_FORMULA_RISK ? "CSV_FORMULA_RISK" :
+                exported==MD_CSV_EXPORT_CHARACTER ? "CSV_CHARACTER" : csv_extended_failure(exported);
+        free(csv); free(positions);
+        return exported==MD_CSV_NO_MEMORY ? MD_ERROR : MD_OK;
+    }
+    char input_digest[65],output_digest[65];
+    char *payload=malloc(capacity);
+    if (!payload || !md_artifact_sha256(csv,bytes,output_digest) ||
+        !md_artifact_sha256(table->source+table->begin,table->end-table->begin,input_digest)) {
+        free(csv); free(positions); free(payload); return MD_ERROR;
+    }
+    MdWriter report={payload,0,capacity,true};
+    write_document_report_head(&report,ctx);
+    const size_t start=report.len;
+    md_write(&report,"{\"処理\":\"JSON表CSV化\",\"元判断\":"); md_quote_n(&report,source_id,strlen(source_id));
+    md_write(&report,",\"件数\":"); write_join_size(&report,table->rows-1u);
+    md_write(&report,",\"変換元SHA256\":"); md_quote_n(&report,input_digest,64u);
+    md_write(&report,",\"出力SHA256\":"); md_quote_n(&report,output_digest,64u);
+    const size_t summary=report.len;
+    md_write(&report,",\"CSV\":"); md_quote_n(&report,csv,bytes);
+    free(csv);
+    md_write(&report,",\"セル位置\":[");
+    for (size_t row=0;row<table->rows && report.ok;++row) {
+        if (row) md_write(&report,",");
+        md_write(&report,"[");
+        for (size_t col=0;col<table->columns && report.ok;++col) {
+            const MdCsvCell *cell=md_csv_cell(table,row,col);
+            const MdCsvSpan produced=positions[row*table->columns+col];
+            if (!cell) { report.ok=false; break; }
+            if (col) md_write(&report,",");
+            md_write(&report,"[");
+            write_diff_range(&report,cell->begin-table->begin,cell->end-table->begin);
+            md_write(&report,",");
+            write_diff_range(&report,produced.begin,produced.end);
+            md_write(&report,"]");
+        }
+        md_write(&report,"]");
+    }
+    md_write(&report,"]}");
+    free(positions);
+    if (!report.ok || report.len-start>MD_JSON_DIFF_REPORT_LIMIT) {
+        free(payload);
+        *reason="DOCUMENT_OUTPUT_LIMIT";
+        return MD_OK;
+    }
+    return publish_document_output(ctx,report,start,summary,"json-table-csv-conversion.jsonl","JSON_TABLE_CONVERTED_TO_CSV",
+                                   details,result,reason);
+}
+
+static MdStatus evaluate_json_table_csv(const RequestContext *ctx,const MdJson *j,int op,
+                                        DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    int ref=field(j,op,"参照"), id_node=field(j,ref,"識別");
+    if (!ctx->c70_r36 || !object_size(j,op,2u) || !object_size(j,ref,id_node>=0 ? 2u : 1u) ||
+        !str_is(j,field(j,ref,"種別"),"判断")) return MD_REJECTED;
+    const char *id=identifier_node(j,id_node);
+    if (id_node>=0 && !id) return MD_REJECTED;
+    const MdRecorded *prior=NULL;
+    if (id) prior=latest_judgment(ctx,id);
+    else {
+        size_t visible=chat_judgment_horizon(ctx,NULL);
+        if (visible && ctx->records[visible-1u].kind==MD_SAVE_JUDGMENT &&
+            ctx->records[visible-1u].active && !ctx->records[visible-1u].topic_break) prior=&ctx->records[visible-1u];
+    }
+    *reason="PREVIOUS_JSON_TABLE_CONTEXT_INVALID";
+    if (!prior || prior->cancelled) return MD_OK;
+    const char *wire=md_record_wire(prior);
+    MdJson saved;
+    MdJsonSpan spans[MD_JSON_NODES];
+    if (!wire || !md_json_parse_document(&saved,wire,strlen(wire),spans) ||
+        !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
+    int body=field(&saved,0,"本体");
+    if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
+        !str_is(&saved,field(&saved,body,"採否"),"採用")) return MD_OK;
+    int cap=field(&saved,field(&saved,body,"専門能力"),"識別");
+    const JsonTableCapability *query=NULL;
+    for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i) {
+        const JsonTableCapability *candidate=&json_table_queries[i];
+        if (candidate->operation!=JSON_TABLE_SELECT && candidate->operation!=JSON_TABLE_COUNT &&
+            str_is(&saved,cap,candidate->capability)) { query=candidate; break; }
+    }
+    if (!query) return MD_OK;
+    int blocks=field(&saved,body,"成果ブロック");
+    if (!kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) return MD_ERROR;
+    int value=field(&saved,saved.nodes[blocks].child,"値");
+    if (!str_is(&saved,field(&saved,value,"処理"),query->name)) return MD_ERROR;
+    int inline_table=field(&saved,value,"表"), archive=field(&saved,value,"記録出力");
+    size_t source_length=strlen(wire);
+    MdJsonSpan range;
+    if (inline_table>=0 && archive<0 && kind(&saved,inline_table,MD_JSON_OBJECT)) range=spans[inline_table];
+    else if (inline_table<0 && archive>=0 && archived_query_table(prior,&saved,archive,query->name,&range)) {
+        wire=prior->binary;
+        source_length=prior->binary_size;
+    } else return MD_ERROR;
+    MdCsvTable table;
+    MdCsvStatus parsed=md_json_table_parse_wide(wire,source_length,range.begin,range.end,&table);
+    if (parsed!=MD_CSV_OK) return MD_ERROR;
+    use_judgment(details,prior->id);
+    MdStatus emitted=convert_query_table(ctx,prior->id,&table,details,result,reason);
+    md_csv_release(&table);
+    return emitted;
 }
 
 static bool diff_archive_list(const MdRecorded *prior,const char *format,bool structural,
@@ -9135,6 +9581,13 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"JSON値選択","資料","json-pointer","1",evaluate_json_selection},
     {"JSONオブジェクト抽出","資料","json-object-project","1",evaluate_json_document_analysis},
     {"JSON配列統計","資料","json-array-statistics","1",evaluate_json_document_analysis},
+    {"JSON表列選択","資料","json-table-select","1",evaluate_json_table_query},
+    {"JSON表列抽出","資料","json-table-project","1",evaluate_json_table_query},
+    {"JSON表行選択","資料","json-table-filter","1",evaluate_json_table_query},
+    {"JSON表昇順整列","資料","json-table-sort-ascending","1",evaluate_json_table_query},
+    {"JSON表降順整列","資料","json-table-sort-descending","1",evaluate_json_table_query},
+    {"JSON表件数集計","資料","json-table-count-by","1",evaluate_json_table_query},
+    {"JSON表CSV化","資料","json-table-to-csv","1",evaluate_json_table_csv},
     {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
     {"JSON集計","資料","json-table-group-statistics","1",evaluate_csv_extended},
     {"JSON内部結合","資料",table_join_capability,"1",evaluate_json_table_join},
@@ -10785,8 +11238,8 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     bool redisplay = str_is(j,action,"再表示");
     bool explain = str_is(j,action,"説明") || str_is(j,action,"理由");
     bool detail = ctx->dialogue_r20 && str_is(j,action,"説明") && str_is(j,field(j,display,"文体"),"詳細");
-    bool history_json = ctx->dialogue_r13 && str_is(j,action,"形式変換") &&
-                        str_is(j,field(j,display,"形式"),"JSON");
+    bool history_json=ctx->dialogue_r13 && (str_is(j,action,"形式変換") || (ctx->c70_r36 && redisplay)) &&
+                      str_is(j,field(j,display,"形式"),"JSON");
     bool bound_judgment = ctx->bound_id && !ctx->bound_document;
     bool missing_detail = detail && str_is(j,type,"成果未確定");
     if (missing_detail && !bound_judgment) { *reason = "CHAT_TARGET_MISSING"; return MD_OK; }
@@ -12466,6 +12919,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r32 = grammar >= MD_INPUT_C70_R32,
         .c70_r34 = grammar >= MD_INPUT_C70_R34,
         .c70_r35 = grammar >= MD_INPUT_C70_R35,
+        .c70_r36 = grammar >= MD_INPUT_C70_R36,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

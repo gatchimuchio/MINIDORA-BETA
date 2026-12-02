@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.35` (`C70.r35`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.36` (`C70.r36`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -444,3 +444,23 @@ for a root array. Both operations accept an inline JSON document after
 a colon or an explicit registered document. The results carry the source
 hash and UTF-8 byte ranges. When a result is too large to display inline,
 read the sealed report with `--read-binary-result ID`.
+
+
+## Query a JSON string table
+
+A JSON string table has `columns` containing unique string names and
+`rows` containing equally sized arrays of strings. Attach the table
+or place it after a colon on the same input line. For example, add
+`from attached document` to any of these requests.
+
+- `json-table-select "Name"` returns the values in one column.
+- `json-table-project ["Name","Status"]` selects columns in that order.
+- `json-table-filter "Status" equals "open"` uses exact decoded text.
+- `json-table-sort "Rank" ascending` uses stable text order.
+- `json-table-count-by "Status"` counts groups in first-seen order.
+
+Judgments include the original byte ranges of selected columns and cells.
+With a saved conversation, large reports can be read with
+`--read-binary-result ID`. Use `json-table-to-csv from previous result`
+to convert a completed projection, filter or sort. CSV conversion preserves
+strings and holds results with spreadsheet formula prefixes.

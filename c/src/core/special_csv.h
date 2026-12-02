@@ -19,7 +19,9 @@ typedef enum {
     MD_CSV_OK, MD_CSV_INVALID, MD_CSV_NOT_RECTANGULAR,
     MD_CSV_LIMIT, MD_CSV_NO_MEMORY, MD_CSV_COLUMN_NOT_FOUND,
     MD_CSV_DUPLICATE_COLUMN, MD_CSV_DUPLICATE_KEY, MD_CSV_EMPTY_DATA,
-    MD_CSV_HEADER_MISMATCH, MD_CSV_PAIR_MARKERS, MD_CSV_LINE_ENDING
+    MD_CSV_HEADER_MISMATCH, MD_CSV_PAIR_MARKERS, MD_CSV_LINE_ENDING,
+    MD_CSV_FORMULA_RISK, MD_CSV_EXPORT_CHARACTER,
+    MD_CSV_JSON_NONSTRING_CELL, MD_CSV_JSON_NONSTRING_COLUMN
 } MdCsvStatus;
 
 typedef enum {
@@ -76,6 +78,10 @@ MdCsvStatus md_json_table_parse(const char *source, size_t length, size_t begin,
    Each table borrows the original source and owns its decoded cells independently. */
 MdCsvStatus md_json_table_parse_wide(const char *source, size_t length, size_t begin,
                                      size_t end, MdCsvTable *out);
+/* Same wide table requirements, with distinct diagnostics for nonstring
+   header and data cells. Missing row arrays or wrong widths are ragged. */
+MdCsvStatus md_json_table_parse_wide_detailed(const char *source, size_t length, size_t begin,
+                                              size_t end, MdCsvTable *out);
 MdCsvStatus md_json_table_pair_parse(const char *source, size_t length, size_t begin,
                                      size_t end, MdCsvTable *left, MdCsvTable *right);
 const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column);
@@ -85,6 +91,13 @@ bool md_csv_row_span(const MdCsvTable *table, size_t row, size_t *begin, size_t 
 bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell,
                    char *out, size_t cap);
 void md_csv_release(MdCsvTable *table);
+
+/* Export the header and data rows as UTF-8 CSV with CRLF terminators.
+   Source, destination, and optional row-major field spans must be disjoint.
+   Field spans include quotes and exclude separators. Spans and output bytes
+   are valid only on success. Capacity includes the required trailing NUL. */
+MdCsvStatus md_csv_export_text(const MdCsvTable *table, char *out, size_t capacity,
+                               size_t *written, MdCsvSpan *output_cells);
 
 typedef struct {
     size_t offset, count;
@@ -111,6 +124,13 @@ typedef struct {
    table to retrieve the original positions for any returned data row. */
 MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
                           size_t bytes, size_t *column);
+/* Data rows are numbered from 1. Filtering keeps source order, and sorting
+   keeps source order within equal keys in either direction. A header alone or
+   no matches succeeds with NULL/0. Release a non-NULL row list with free(). */
+MdCsvStatus md_csv_filter_rows(const MdCsvTable *table, size_t column,
+                               const char *match, size_t match_bytes, size_t **rows, size_t *count);
+MdCsvStatus md_csv_sort_rows(const MdCsvTable *table, size_t column, bool descending,
+                             size_t **rows, size_t *count);
 /* Groups and member rows follow first appearance. A header alone has no data. */
 MdCsvStatus md_csv_group(const MdCsvTable *table, size_t key_column,
                          MdCsvGroups *out);

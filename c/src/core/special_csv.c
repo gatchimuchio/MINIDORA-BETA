@@ -459,16 +459,24 @@ typedef struct {
 } FixedJsonTableInput;
 
 static MdCsvStatus json_table_row(const MdJsonStorage *json, int row, size_t origin,
-                                  MdCsvTable *table, MdCsvCell *cells) {
+                                  MdCsvTable *table, MdCsvCell *cells, MdCsvStatus bad_type) {
     table->fault = origin+json->spans[row].begin;
-    if (json->nodes[row].kind != MD_JSON_ARRAY) return MD_CSV_INVALID;
+    bool detailed_data = bad_type == MD_CSV_JSON_NONSTRING_CELL;
+    if (json->nodes[row].kind != MD_JSON_ARRAY)
+        return detailed_data ? MD_CSV_NOT_RECTANGULAR : MD_CSV_INVALID;
+    if (detailed_data) {
+        size_t width = 0;
+        for (int element=json->nodes[row].child;element>=0;element=json->nodes[element].next)
+            if (++width > table->columns) return MD_CSV_NOT_RECTANGULAR;
+        if (width != table->columns) return MD_CSV_NOT_RECTANGULAR;
+    }
     size_t columns = 0;
     for (int element = json->nodes[row].child; element >= 0; element = json->nodes[element].next) {
         if (columns == table->columns) return MD_CSV_NOT_RECTANGULAR;
         const MdJsonNode *node = &json->nodes[element];
         MdJsonSpan span = json->spans[element];
         table->fault = origin+span.begin;
-        if (node->kind != MD_JSON_STRING) return MD_CSV_INVALID;
+        if (node->kind != MD_JSON_STRING) return bad_type;
         cells[columns++] = (MdCsvCell){
             .begin=origin+span.begin,.end=origin+span.end,
             .decoded_bytes=node->text_len,.kind=number_spelling(node->text,node->text_len),
@@ -515,11 +523,15 @@ static bool own_json_cells(const MdJsonStorage *json, MdCsvTable *table, size_t 
 }
 
 static MdCsvStatus load_json_table(const MdJsonStorage *json, int root, size_t origin,
-                                   MdCsvTable *table) {
+                                   MdCsvTable *table, bool detailed) {
     int columns, rows;
     if (!json_object_pair(json->nodes,root,"columns","rows",&columns,&rows) ||
-        json->nodes[columns].kind != MD_JSON_ARRAY || json->nodes[rows].kind != MD_JSON_ARRAY)
-        return MD_CSV_INVALID;
+        json->nodes[columns].kind != MD_JSON_ARRAY) return MD_CSV_INVALID;
+    if (json->nodes[rows].kind != MD_JSON_ARRAY) {
+        if (!detailed) return MD_CSV_INVALID;
+        table->fault = origin+json->spans[rows].begin;
+        return MD_CSV_NOT_RECTANGULAR;
+    }
     table->fault = origin+json->spans[columns].begin;
     for (int column = json->nodes[columns].child; column >= 0; column = json->nodes[column].next)
         if (++table->columns > JSON_TABLE_COLUMN_LIMIT) return MD_CSV_LIMIT;
@@ -541,12 +553,14 @@ static MdCsvStatus load_json_table(const MdJsonStorage *json, int root, size_t o
     if (!table->cells || !table->row_spans) return MD_CSV_NO_MEMORY;
     MdJsonSpan header_span = json->spans[columns];
     table->row_spans[0] = (MdCsvSpan){origin+header_span.begin,origin+header_span.end};
-    MdCsvStatus status = json_table_row(json,columns,origin,table,table->cells);
+    MdCsvStatus status = json_table_row(json,columns,origin,table,table->cells,
+                            detailed ? MD_CSV_JSON_NONSTRING_COLUMN : MD_CSV_INVALID);
     size_t index = table->columns, position = 1u;
     for (int row = json->nodes[rows].child; row >= 0 && status == MD_CSV_OK; row = json->nodes[row].next) {
         MdJsonSpan span = json->spans[row];
         table->row_spans[position++] = (MdCsvSpan){origin+span.begin,origin+span.end};
-        status = json_table_row(json,row,origin,table,table->cells+index);
+        status = json_table_row(json,row,origin,table,table->cells+index,
+                                detailed ? MD_CSV_JSON_NONSTRING_CELL : MD_CSV_INVALID);
         index += table->columns;
     }
     if (status != MD_CSV_OK) return status;
@@ -583,7 +597,7 @@ MdCsvStatus md_json_table_parse(const char *source, size_t length, size_t begin,
             .nodes=input->json.nodes,.spans=input->spans,.arena=input->json.arena,
             .count=input->json.count
         };
-        status = load_json_table(&view,0,begin,&table);
+        status = load_json_table(&view,0,begin,&table,false);
     }
     free(input);
     finish_json_table(status,&table,out);
@@ -591,7 +605,7 @@ MdCsvStatus md_json_table_parse(const char *source, size_t length, size_t begin,
 }
 
 static MdCsvStatus parse_json_tables(const char *source, size_t length, size_t begin,
-                                     size_t end, MdCsvTable *left, MdCsvTable *right) {
+                                     size_t end, MdCsvTable *left, MdCsvTable *right, bool detailed) {
     *left = (MdCsvTable){.fault=begin};
     if (right) *right = (MdCsvTable){.fault=begin};
     if (!source || begin >= end || end > length) return MD_CSV_INVALID;
@@ -600,7 +614,7 @@ static MdCsvStatus parse_json_tables(const char *source, size_t length, size_t b
     size_t nodes = bytes < MD_JSON_TABLE_NODE_LIMIT ? bytes : MD_JSON_TABLE_NODE_LIMIT;
     MdJsonStorage json = {
         .node_cap=nodes,.arena_cap=bytes+2u*nodes+1u,.byte_cap=MD_JSON_TABLE_SOURCE_LIMIT,
-        .object_member_limit=2u,.depth_limit=64u
+        .object_member_limit=detailed ? 0u : 2u,.depth_limit=64u
     };
     json.nodes = malloc(nodes*sizeof(*json.nodes));
     json.spans = malloc(nodes*sizeof(*json.spans));
@@ -625,9 +639,9 @@ static MdCsvStatus parse_json_tables(const char *source, size_t length, size_t b
                     r.begin = r.fault = begin+span.begin;
                     r.end = begin+span.end;
                 }
-                status = load_json_table(&json,left_root,begin,&l);
+                status = load_json_table(&json,left_root,begin,&l,detailed);
                 if (status == MD_CSV_OK && right) {
-                    status = load_json_table(&json,right_root,begin,&r);
+                    status = load_json_table(&json,right_root,begin,&r,detailed);
                     if (status != MD_CSV_OK) l.fault = r.fault;
                 }
             }
@@ -646,12 +660,17 @@ static MdCsvStatus parse_json_tables(const char *source, size_t length, size_t b
 
 MdCsvStatus md_json_table_parse_wide(const char *source, size_t length, size_t begin,
                                      size_t end, MdCsvTable *out) {
-    return out ? parse_json_tables(source,length,begin,end,out,NULL) : MD_CSV_INVALID;
+    return out ? parse_json_tables(source,length,begin,end,out,NULL,false) : MD_CSV_INVALID;
+}
+
+MdCsvStatus md_json_table_parse_wide_detailed(const char *source, size_t length, size_t begin,
+                                              size_t end, MdCsvTable *out) {
+    return out ? parse_json_tables(source,length,begin,end,out,NULL,true) : MD_CSV_INVALID;
 }
 
 MdCsvStatus md_json_table_pair_parse(const char *source, size_t length, size_t begin,
                                      size_t end, MdCsvTable *left, MdCsvTable *right) {
-    if (left && right && left != right) return parse_json_tables(source,length,begin,end,left,right);
+    if (left && right && left != right) return parse_json_tables(source,length,begin,end,left,right,false);
     if (left) *left = (MdCsvTable){.fault=begin};
     if (right) *right = (MdCsvTable){.fault=begin};
     return MD_CSV_INVALID;
@@ -674,6 +693,181 @@ MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
     MdCsvStatus status = build_header_index(table,&header);
     if (status == MD_CSV_OK) status = find_column(&header,name,bytes,column);
     index_release(&header);
+    return status;
+}
+
+/* Decode one code point of an already validated UTF-8 cell. */
+static uint32_t export_codepoint(const char *text, size_t *offset) {
+    unsigned char first = (unsigned char)text[(*offset)++];
+    if (first < 0x80u) return first;
+    unsigned tail = first < 0xe0u ? 1u : first < 0xf0u ? 2u : 3u;
+    uint32_t code = first & ((1u << (6u-tail))-1u);
+    for (unsigned i=0;i<tail;++i)
+        code = (code << 6) | ((unsigned char)text[(*offset)++] & 0x3fu);
+    return code;
+}
+
+static bool export_prefix_space(uint32_t code) {
+    return (code >= 0x09u && code <= 0x0du) || code == 0x20u ||
+        code == 0x85u || code == 0xa0u || code == 0x1680u ||
+        (code >= 0x2000u && code <= 0x200au) ||
+        code == 0x2028u || code == 0x2029u || code == 0x202fu ||
+        code == 0x205fu || code == 0x3000u || code == 0xfeffu;
+}
+
+static MdCsvStatus export_csv_field(const char *value, size_t bytes, char *out, size_t capacity,
+                                    size_t *written) {
+    if (!md_utf8_valid(value,bytes)) return MD_CSV_INVALID;
+    for (size_t at=0;at<bytes;) {
+        uint32_t code = export_codepoint(value,&at);
+        if (export_prefix_space(code)) continue;
+        if (code == '=' || code == '+' || code == '-' || code == '@') return MD_CSV_FORMULA_RISK;
+        break;
+    }
+
+    bool quoted = !bytes;
+    size_t doubled = 0;
+    for (size_t i=0;i<bytes;++i) {
+        unsigned char ch = (unsigned char)value[i];
+        if ((ch < 0x20u && ch != '\r' && ch != '\n') || ch == 0x7fu)
+            return MD_CSV_EXPORT_CHARACTER;
+        if (ch == '"') ++doubled;
+        if (ch == ',' || ch == '"' || ch == '\r' || ch == '\n') quoted = true;
+    }
+    size_t field_bytes = bytes+doubled+(quoted ? 2u : 0u);
+    if (field_bytes > capacity) return MD_CSV_LIMIT;
+    if (quoted) {
+        size_t at = 0;
+        out[at++] = '"';
+        for (size_t i=0;i<bytes;++i) {
+            if (value[i] == '"') out[at++] = '"';
+            out[at++] = value[i];
+        }
+        out[at] = '"';
+    } else memcpy(out,value,bytes);
+    *written = field_bytes;
+    return MD_CSV_OK;
+}
+
+MdCsvStatus md_csv_export_text(const MdCsvTable *table, char *out, size_t capacity,
+                               size_t *written, MdCsvSpan *output_cells) {
+    if (!written) return MD_CSV_INVALID;
+    *written = 0;
+    if (!out) return MD_CSV_INVALID;
+    if (!capacity) return MD_CSV_LIMIT;
+    out[0] = '\0';
+    MdCsvStatus status = check_header(table,0,false);
+    if (status != MD_CSV_OK) return status;
+
+    size_t cell_count = table->rows*table->columns, maximum = 0;
+    size_t source_bytes = table->end-table->begin;
+    for (size_t i=0;i<cell_count;++i) {
+        size_t bytes = table->cells[i].decoded_bytes;
+        if (bytes > source_bytes) return MD_CSV_INVALID;
+        if (bytes > maximum) maximum = bytes;
+    }
+    char *decoded = malloc(maximum+1u);
+    if (!decoded) return MD_CSV_NO_MEMORY;
+    size_t at = 0, index = 0;
+    --capacity;
+    for (size_t row=0;row<table->rows && status==MD_CSV_OK;++row) {
+        for (size_t column=0;column<table->columns;++column,++index) {
+            const MdCsvCell *cell = &table->cells[index];
+            if (!md_csv_decode(table,cell,decoded,maximum+1u)) {
+                status = MD_CSV_INVALID;
+                break;
+            }
+            if (column) {
+                if (at == capacity) {
+                    status = MD_CSV_LIMIT;
+                    break;
+                }
+                out[at++] = ',';
+            }
+            size_t field_bytes = 0;
+            status = export_csv_field(decoded,cell->decoded_bytes,out+at,capacity-at,&field_bytes);
+            if (status != MD_CSV_OK) break;
+            if (output_cells) output_cells[index] = (MdCsvSpan){at,at+field_bytes};
+            at += field_bytes;
+        }
+        if (status != MD_CSV_OK) break;
+        if (capacity-at < 2u) {
+            status = MD_CSV_LIMIT;
+            break;
+        }
+        out[at++] = '\r';
+        out[at++] = '\n';
+    }
+    free(decoded);
+    if (status == MD_CSV_OK) {
+        out[at] = '\0';
+        *written = at;
+    } else out[0] = '\0';
+    return status;
+}
+
+static MdCsvStatus prepare_data_index(const MdCsvTable *table, size_t column,
+                                      size_t **rows, size_t *count, CsvIndex *index) {
+    if (!rows || !count) return MD_CSV_INVALID;
+    *rows = NULL;
+    *count = 0;
+    MdCsvStatus status = check_header(table,column,false);
+    return status == MD_CSV_OK ? build_index(table,false,column,index) : status;
+}
+
+MdCsvStatus md_csv_filter_rows(const MdCsvTable *table, size_t column,
+                               const char *match, size_t match_bytes, size_t **rows, size_t *count) {
+    if (!match && match_bytes) {
+        if (rows) *rows = NULL;
+        if (count) *count = 0;
+        return MD_CSV_INVALID;
+    }
+    CsvIndex index = {0};
+    MdCsvStatus status = prepare_data_index(table,column,rows,count,&index);
+    if (status != MD_CSV_OK || !index.count) return status;
+
+    CsvKey requested = {match ? match : "",match_bytes,0};
+    size_t start = 0;
+    while (start < index.count && compare_key(&index.keys[start],&requested) < 0) ++start;
+    size_t end = start;
+    while (end < index.count && !compare_key(&index.keys[end],&requested)) ++end;
+    if (end > start) {
+        size_t *selected = malloc((end-start)*sizeof(*selected));
+        if (!selected) status = MD_CSV_NO_MEMORY;
+        else {
+            for (size_t i=start;i<end;++i) selected[i-start] = index.keys[i].position;
+            *rows = selected;
+            *count = end-start;
+        }
+    }
+    index_release(&index);
+    return status;
+}
+
+MdCsvStatus md_csv_sort_rows(const MdCsvTable *table, size_t column, bool descending,
+                             size_t **rows, size_t *count) {
+    CsvIndex index = {0};
+    MdCsvStatus status = prepare_data_index(table,column,rows,count,&index);
+    if (status != MD_CSV_OK || !index.count) return status;
+
+    size_t *ordered = malloc(index.count*sizeof(*ordered));
+    if (ordered) {
+        if (descending) {
+            /* Reverse equal-key runs as units so every tie retains source order. */
+            size_t offset = 0;
+            for (size_t end=index.count;end;) {
+                size_t start = end-1u;
+                while (start && !compare_key(&index.keys[start-1u],&index.keys[end-1u])) --start;
+                for (size_t i=start;i<end;++i) ordered[offset++] = index.keys[i].position;
+                end = start;
+            }
+        } else {
+            for (size_t i=0;i<index.count;++i) ordered[i] = index.keys[i].position;
+        }
+        *rows = ordered;
+        *count = index.count;
+    } else status = MD_CSV_NO_MEMORY;
+    index_release(&index);
     return status;
 }
 
