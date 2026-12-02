@@ -73,6 +73,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R27] = MD_INPUT_VERSION_C70_R27,
     [MD_INPUT_C70_R28] = MD_INPUT_VERSION_C70_R28,
     [MD_INPUT_C70_R29] = MD_INPUT_VERSION_C70_R29,
+    [MD_INPUT_C70_R30] = MD_INPUT_VERSION_C70_R30,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -805,6 +806,10 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                     if (clause->output_format) md_write(w,",");
                     md_write(w,"\"最大文字数\":");
                     md_write(w,number);
+                    if (clause->output_locale) {
+                        md_write(w,",\"言語\":");
+                        md_quote_n(w,clause->output_locale,strlen(clause->output_locale));
+                    }
                 }
             }
             md_write(w,"}");
@@ -1083,6 +1088,13 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
     return origin.ok && record.ok ? MD_OK : MD_REJECTED;
 }
 
+static bool budgeted_document(const MdSurfaceDocument *document)
+{
+    const MdSurface *clause=&document->clauses[0];
+    return document->count==1u && clause->display_limit && !clause->display_issue &&
+           clause->operation && !strcmp(clause->operation,"資料関係照合");
+}
+
 static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *source, size_t n,
                                 const MdSurfaceDocument *document, MdInputGrammar grammar, MdInput *input) {
     const char *version = input_versions[grammar];
@@ -1107,6 +1119,12 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     write_origin_text(&origin,scope,"自然文",source,n);
     md_write(&origin,",\"入力版\":");
     md_quote_n(&origin,version,strlen(version));
+    if (grammar>=MD_INPUT_C70_R30 && budgeted_document(document)) {
+        const char *locale=document->clauses[0].output_locale;
+        if (!locale) return MD_REJECTED;
+        md_write(&origin,",\"表示言語\":");
+        md_quote_n(&origin,locale,strlen(locale));
+    }
     md_write(&origin,"}}");
     MdWriter w = {input->request,0,sizeof(input->request),true};
     md_record_start(&w,"要求",qid,scope);
@@ -1178,7 +1196,8 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
 }
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                  bool structured, MdInputGrammar grammar, MdInput *input) {
+                                  bool structured, MdInputGrammar grammar, const char *presentation_locale,
+                                  MdInput *input) {
     if (grammar >= MD_INPUT_C40_R2 && !structured && source && n && n <= MD_TEXT_LIMIT &&
         md_utf8_valid(source,n) && !memchr(source,'\0',n) && !memchr(source,'\r',n) &&
         !memchr(source,'\n',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
@@ -1231,8 +1250,11 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
                  grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
                  grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
                  grammar >= MD_INPUT_C50_R11 ? md_surface_parse_dialogue_r11(source,n,&document) :
-                                               md_surface_parse_dialogue_r4(source,n,&document)))
+                                               md_surface_parse_dialogue_r4(source,n,&document))) {
+                if (grammar>=MD_INPUT_C70_R30 && budgeted_document(&document))
+                    document.clauses[0].output_locale=presentation_locale;
                 return prepare_surface(scope,turn,source,n,&document,grammar,input);
+            }
             if ((grammar == MD_INPUT_C50_R3 && md_surface_parse_dialogue_r3(source,n,&document)) ||
                 (grammar == MD_INPUT_C50_R2 && md_surface_parse_dialogue(source,n,&document)))
                 return prepare_surface(scope,turn,source,n,&document,grammar,input);
@@ -1250,6 +1272,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R29,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R30,"ja",input);
 }
 

@@ -102,6 +102,7 @@ struct MdSession {
     MdAttachmentKind attachment_kind;
     MdBinaryOutput binary_output;
     const MdJournalBlob *replay_output;
+    const char *replay_presentation_locale;
     MdActorMemory *actor_memory;
     MdActorLease *actor_lease;
     char actor_views[MD_MAX_TURNS][MD_ACTOR_VIEW];
@@ -1583,8 +1584,11 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         md_write(&w,",\"入力種別\":\"用途入力\","); field_string(&w,"原文",input.source);
         md_write(&w,",\"入力版\":\"" MD_INPUT_VERSION_C70_R4 "\"}}");
         st=w.ok?MD_OK:MD_REJECTED;
-    } else st=document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,grammar,&input) :
-                         md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,&input);
+    } else {
+        const char *locale=replay_decision ? s->replay_presentation_locale : s->english ? "en" : "ja";
+        st=document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,grammar,&input) :
+                      md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,locale,&input);
+    }
     MdActorInput actor_input;
     if (st==MD_OK && s->actor_lease && !document && !structured && grammar>=MD_INPUT_C70_R8 &&
         md_surface_actor_input(text,n,&actor_input)) {
@@ -1976,7 +1980,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     if (!w.ok) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R29,NULL,NULL,NULL,false,&result);
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R30,NULL,NULL,NULL,false,&result);
     s->news_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
@@ -2112,7 +2116,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R29,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R30,NULL,NULL,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2172,7 +2176,7 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
         int n=snprintf(request,sizeof request,"Recheck the choices from %s with %s.",preceding,record->id);
         if (n<=0 || (size_t)n>=sizeof request) return MD_ERROR;
         MdResult reassessed={0};
-        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R29,NULL,NULL,NULL,false,&reassessed);
+        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R30,NULL,NULL,NULL,false,&reassessed);
         if (status!=MD_OK) { md_result_release(&reassessed); return status; }
         MdJson current;
         if (!reassessed.wire || !md_json_parse(&current,reassessed.wire,strlen(reassessed.wire))) {
@@ -2196,7 +2200,7 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R29,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R30,NULL,NULL,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,out);
@@ -2236,7 +2240,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R29,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R30,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2698,7 +2702,7 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R29,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R30,NULL,NULL,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
@@ -2768,6 +2772,13 @@ static bool replay_records(void *context, const char *origin, const char *reques
         if (grammar == MD_INPUT_LEGACY || (structured && grammar < MD_INPUT_C70_R4)) return false;
     }
 
+    const char *presentation_locale=NULL;
+    if (md_json_get(&j,origin_body,"表示言語")>=0) {
+        presentation_locale=text_field(&j,origin_body,"表示言語");
+        if (grammar<MD_INPUT_C70_R30 || document || structured || !presentation_locale ||
+            (strcmp(presentation_locale,"ja") && strcmp(presentation_locale,"en"))) return false;
+    }
+
     /* The journal is still detached. Recompute through the same input/core
      * path, then bind every record before attaching it to the live session. */
     /* This marker selects only the historical recheck behavior. Exact
@@ -2801,6 +2812,7 @@ static bool replay_records(void *context, const char *origin, const char *reques
     }
     size_t before=s->accepted_turns;
     s->replay_output=manifest ? NULL : blob;
+    s->replay_presentation_locale=presentation_locale;
     s->replaying_effects = true;
     bool purpose=mode && !strcmp(mode,"用途入力");
     if (purpose) s->purpose_utterance=text->text;
@@ -2811,6 +2823,7 @@ static bool replay_records(void *context, const char *origin, const char *reques
     s->voice_origin=NULL;
     s->replaying_effects = false;
     s->replay_output=NULL;
+    s->replay_presentation_locale=NULL;
     s->dependency_replay = false;
     s->legacy_rechecks = false;
     s->attachment=(MdJournalBlob){0};
@@ -3174,4 +3187,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.29 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.30 (JSONL 1)"; }

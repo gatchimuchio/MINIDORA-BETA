@@ -66,6 +66,7 @@
 #define MD_INPUT_VERSION_C70_R27 "0.1.0-dev.C70.r27"
 #define MD_INPUT_VERSION_C70_R28 "0.1.0-dev.C70.r28"
 #define MD_INPUT_VERSION_C70_R29 "0.1.0-dev.C70.r29"
+#define MD_INPUT_VERSION_C70_R30 "0.1.0-dev.C70.r30"
 #define MD_INPUT_VERSION_C70_R6 "0.1.0-dev.C70.r6"
 #define MD_INPUT_VERSION_C70_R5 "0.1.0-dev.C70.r5"
 #define MD_INPUT_VERSION_C70_R4 "0.1.0-dev.C70.r4"
@@ -83,13 +84,13 @@ typedef enum {
     MD_INPUT_C70_R25,
     MD_INPUT_C70_R26,
     MD_INPUT_C70_R27,
-    MD_INPUT_C70_R28, MD_INPUT_C70_R29
+    MD_INPUT_C70_R28, MD_INPUT_C70_R29, MD_INPUT_C70_R30
 } MdInputGrammar;
 
 MdInputGrammar md_input_grammar_from_version(const char *version);
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                  bool structured, MdInputGrammar grammar, MdInput *input);
+                                  bool structured, MdInputGrammar grammar, const char *presentation_locale, MdInput *input);
 MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
                                    const char *source, size_t n, const MdDocumentProjection *projection,
                                    MdInputGrammar grammar, MdInput *input);

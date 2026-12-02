@@ -281,6 +281,7 @@ typedef struct {
     const char *capability_id, *capability_version, *reference_time;
     const char *definition_heading, *definition_language;
     const char *effect_preflight, *research, *document_relation, *document_format, *math_evidence_key;
+    size_t document_maximum;
     const char *source_ids[DOCUMENT_COLLECTION_LIMIT];
     const MdRecorded *relation_records;
     size_t relation_count;
@@ -361,6 +362,12 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
     if (d->locale) {
         md_write(w,",\"表示制約\":{\"言語\":");
         md_quote_n(w,d->locale,strlen(d->locale));
+        if (d->document_maximum) {
+            char length[32];
+            int written=snprintf(length,sizeof length,",\"最大文字数\":%zu",d->document_maximum);
+            if (written<0 || (size_t)written>=sizeof length) w->ok=false;
+            else md_write(w,length);
+        }
         md_write(w,"}");
     }
     if (d->quantity_goal) {
@@ -698,7 +705,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -7918,6 +7925,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     const char *format=NULL;
     if (display>=0) {
         int style=field(j,display,"形式"), limit=field(j,display,"最大文字数"), issue=field(j,display,"問題");
+        int locale=field(j,display,"言語");
         if (issue>=0) {
             if (!object_size(j,display,1u)) return MD_REJECTED;
             if (str_is(j,issue,"競合")) *reason="RELATION_DOCUMENT_DISPLAY_CONFLICT";
@@ -7926,16 +7934,21 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
             return MD_OK;
         }
         bool proof_style=ctx->c70_r29 && formal && (str_is(j,style,"表") || str_is(j,style,"手順"));
-        if ((style<0 && limit<0) || !object_size(j,display,(size_t)(style>=0)+(size_t)(limit>=0)) ||
+        if ((style<0 && limit<0) || !object_size(j,display,(size_t)(style>=0)+(size_t)(limit>=0)+(size_t)(locale>=0)) ||
+            (locale>=0 && (!ctx->c70_r30 || limit<0 || !(str_is(j,locale,"ja") || str_is(j,locale,"en")))) ||
             (style>=0 && !(proof_style || str_is(j,style,"文") || str_is(j,style,"箇条書き") || str_is(j,style,"引用"))))
             return MD_REJECTED;
         if (limit>=0) {
             size_t maximum;
             if (!nonnegative_index(j,limit,24000u,&maximum) || maximum<100u) return MD_REJECTED;
-            *reason="RELATION_DOCUMENT_DISPLAY_BUDGET_UNAVAILABLE";
-            return MD_OK;
+            if (!ctx->c70_r30) {
+                *reason="RELATION_DOCUMENT_DISPLAY_BUDGET_UNAVAILABLE";
+                return MD_OK;
+            }
+            details->locale=locale>=0 ? j->nodes[locale].text : "ja";
+            details->document_maximum=maximum;
         }
-        format=j->nodes[style].text;
+        if (style>=0) format=j->nodes[style].text;
     }
     size_t target=formal || named_collection ? 0u : count;
     for (size_t i=0;i<count;++i) {
@@ -8049,6 +8062,19 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     MdJson verified;
     if (!w.ok || w.len>4800u || !md_json_parse(&verified,result->evidence,w.len) ||
         verified.count>MD_JSON_NODES-86u) { *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK; }
+    if (details->document_maximum) {
+        char *rendered=md_output_document_relation(&verified,0,!strcmp(details->locale,"en"),format);
+        if (!rendered) { *reason="SPECIALIZED_RESOURCE_LIMIT"; return MD_OK; }
+        size_t characters=0;
+        /* Count the actual rendered Unicode code points, including layout. */
+        for (const unsigned char *p=(const unsigned char *)rendered;*p;++p)
+            if ((*p & 0xc0u)!=0x80u) ++characters;
+        free(rendered);
+        if (characters>details->document_maximum) {
+            *reason="RELATION_DOCUMENT_DISPLAY_BUDGET_TOO_SMALL";
+            return MD_OK;
+        }
+    }
     details->document_relation=result->evidence;
     details->document_format=format;
     if (collection || truth==MD_TRUTH_TRUE || truth==MD_TRUTH_FALSE) {
@@ -11397,6 +11423,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r27 = grammar >= MD_INPUT_C70_R27,
         .c70_r28 = grammar >= MD_INPUT_C70_R28,
         .c70_r29 = grammar >= MD_INPUT_C70_R29,
+        .c70_r30 = grammar >= MD_INPUT_C70_R30,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

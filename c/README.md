@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.29` (`C70.r29`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.30` (`C70.r30`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -373,3 +373,14 @@ assessment has neither root.
 A subsequent request for a table, steps, or JSON uses the recorded assessment.
 When a derivation exceeds the record limits, the verdict states that a complete
 trace could not be presented.
+
+
+## Apply a character limit to a document assessment
+
+Append `、500文字以内で` or `, within 500 characters` to a document
+assessment request. Limits from 100 through 24,000 characters use the
+complete rendered answer, including punctuation, line breaks and format
+markers. If the complete answer does not fit, the assessment asks for a
+larger limit without adopting a shortened answer. The assessment records
+the effective display language for replay. Structured requests can put
+`言語` in `表示`; the structured default is `ja`.

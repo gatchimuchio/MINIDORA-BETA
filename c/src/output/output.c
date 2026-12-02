@@ -1626,7 +1626,7 @@ static bool write_document_trace(MdWriter *w,const MdJson *j,int relation,bool e
     return w->ok && pos<=count && neg<=count;
 }
 
-static char *render_document_relation(const MdJson *j,int relation,bool english,const char *format)
+char *md_output_document_relation(const MdJson *j,int relation,bool english,const char *format)
 {
     if (format && !strcmp(format,"JSON")) return render_document_relation_json(j,relation);
     char output[TEXT_CAP]="";
@@ -1669,8 +1669,11 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english?"The recorded premises conflict or identify multiple sources.":"記録された前提が食い違うか、訂正元が複数あります。");
     const char *locale = string_field(j,md_json_get(j,body,"表示制約"),"言語");
     if (locale && (!strcmp(locale,"en") || !strcmp(locale,"ja"))) english = !strcmp(locale,"en");
+    if (!strcmp(reason,"RELATION_DOCUMENT_DISPLAY_BUDGET_TOO_SMALL"))
+        return md_copy(english ? "The full assessment exceeds the character limit. Choose a higher limit." :
+                                 "判定全体が指定の文字数を超えます。上限を増やしてください。");
     int relation=md_json_get(j,body,"資料横断");
-    if (relation>=0) return render_document_relation(j,relation,english,string_field(j,body,"資料表示形式"));
+    if (relation>=0) return md_output_document_relation(j,relation,english,string_field(j,body,"資料表示形式"));
     int blocks = md_json_get(j,body,"成果ブロック");
     int question = md_json_get(j,body,"質問");
     int saved_choice=md_json_get(j,body,"選択問題");
