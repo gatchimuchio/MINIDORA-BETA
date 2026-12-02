@@ -71,6 +71,20 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
                                    MdRelConditionGate gate, void *context,
                                    MdRelSourceResult *results);
 
+enum { MD_REL_DOCUMENT_LIMIT=128, MD_REL_DOCUMENT_PREMISES=8 };
+typedef struct { const char *wire; size_t bytes; } MdRelDocumentPremise;
+typedef struct {
+    MdTruth truth;
+    bool support_used[MD_REL_DOCUMENT_LIMIT], refutation_used[MD_REL_DOCUMENT_LIMIT];
+} MdRelDocumentProof;
+
+/* Evaluate the caller's identity-bound document atoms and finite ground rules.
+   Indices identify original statements or rules by input order. Opposed
+   derivations remain available as contested results within this document scope. */
+MdRelStatus md_rel_support_document(const char *goal, size_t bytes,
+                                    const MdRelDocumentPremise *items, size_t count,
+                                    MdRelDocumentProof *out);
+
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {
     MdTruth observation;

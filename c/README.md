@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.12` (`C70.r12`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.13` (`C70.r13`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -190,4 +190,12 @@ The existing `evaluate goal {...}` and `resume goal {...}` entrances support typ
 
 Attach materials to a case and use `Assess the choices in "What follows from Alpha? A) Engine B) Stone.".`
 MiniDora evaluates supported relations and paths using the same rules as other case judgments. It cites the material for each premise. In a relation lookup it can choose the sole supported option and keep the other options unconfirmed. Competing supported options are held for more evidence. Use `Recheck the choices.` after adding or cancelling a source. Statement truth questions retain their support and refutation requirements.
+
+
+
+## Relating explicitly identified documents
+
+Attach the named text files to the same conversation. In each file, declare the identity system, point in time, applicability conditions and the identifier of each local name before the claims. A document can contain a stated condition for another claim. For example, `資料「観測」と「規則」を結び付けて、資料「規則」の「装置Bは稼働する」かどうか説明して` selects `観測.txt` and `規則.txt` and reads the name 装置B in `規則.txt`.
+
+The evaluation combines matching identifiers only within the same declared scope. Source statement and declaration byte ranges are kept separately. It can return support, refutation, a conflict or insufficient evidence. The result applies to the selected documents and does not grant external action permission.
 

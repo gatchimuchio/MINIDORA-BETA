@@ -1138,6 +1138,52 @@ static char *render_dialogue_question(const MdJson *j, int question, bool englis
     return w.ok ? md_copy(text) : NULL;
 }
 
+static char *render_document_relation(const MdJson *j,int relation,bool english)
+{
+    const char *judgment=string_field(j,relation,"判定");
+    if (!judgment) return NULL;
+    char output[TEXT_CAP]="";
+    MdWriter w={output,0,sizeof output,true};
+    if (!strcmp(judgment,"支持")) md_write(&w,english ? "The specified documents support the claim." : "指定資料はこの命題を支持します。");
+    else if (!strcmp(judgment,"反証")) md_write(&w,english ? "The specified documents refute the claim." : "指定資料はこの命題を反証します。");
+    else if (!strcmp(judgment,"矛盾")) md_write(&w,english ? "The specified documents support and refute the claim." : "指定資料から支持と反証の両方が得られました。");
+    else if (!strcmp(judgment,"未確定")) md_write(&w,english ? "The specified documents leave the claim unresolved." : "指定資料では、この命題を確定できませんでした。");
+    else return NULL;
+    int declarations=md_json_get(j,relation,"宣言根拠");
+    if (!node_is(j,declarations,MD_JSON_ARRAY)) return NULL;
+    const char *signs[]={"支持","反証","共通根拠"};
+    const char *translated[]={"Support","Refutation","Shared evidence"};
+    for (size_t s=0;s<sizeof signs/sizeof *signs;++s) {
+        int proof=md_json_get(j,relation,signs[s]);
+        if (!node_is(j,proof,MD_JSON_ARRAY)) return NULL;
+        for (int fact=j->nodes[proof].child;fact>=0;fact=j->nodes[fact].next) {
+            const char *id=string_field(j,fact,"資料ID"), *title=NULL;
+            if (!id) return NULL;
+            for (int i=j->nodes[declarations].child;i>=0;i=j->nodes[i].next) {
+                const char *declared=string_field(j,i,"資料ID");
+                if (declared && !strcmp(id,declared)) { title=string_field(j,i,"出所"); break; }
+            }
+            md_write(&w,"\n");
+            md_write(&w,english ? translated[s] : signs[s]);
+            md_write(&w," ");
+            write_display(&w,title ? title : id,DISPLAY_INLINE,false);
+            md_write(&w,english ? " bytes " : " 原文バイト ");
+            int spans=md_json_get(j,fact,"原文位置列");
+            if (!node_is(j,spans,MD_JSON_ARRAY) || j->nodes[spans].child<0) return NULL;
+            for (int pos=j->nodes[spans].child;pos>=0;) {
+                if (pos!=j->nodes[spans].child) md_write(&w,", ");
+                const char *begin=number_text(j,pos);
+                pos=j->nodes[pos].next;
+                const char *end=number_text(j,pos);
+                if (!begin || !end) return NULL;
+                md_write(&w,begin); md_write(&w,"–"); md_write(&w,end);
+                pos=j->nodes[pos].next;
+            }
+        }
+    }
+    return w.ok ? md_copy(output) : NULL;
+}
+
 static char *render_body(const MdJson *j, int body, bool english) {
     const char *state = string_field(j,body,"状態");
     const char *reason = string_field(j,body,"理由");
@@ -1150,6 +1196,8 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english?"The recorded premises conflict or identify multiple sources.":"記録された前提が食い違うか、訂正元が複数あります。");
     const char *locale = string_field(j,md_json_get(j,body,"表示制約"),"言語");
     if (locale && (!strcmp(locale,"en") || !strcmp(locale,"ja"))) english = !strcmp(locale,"en");
+    int relation=md_json_get(j,body,"資料横断");
+    if (relation>=0) return render_document_relation(j,relation,english);
     int blocks = md_json_get(j,body,"成果ブロック");
     int question = md_json_get(j,body,"質問");
     if (blocks >= 0) {
@@ -1383,6 +1431,14 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "依頼時点の日付を確定できませんでした。"},
         {"NEWS_DATE_INVALID","Use a valid publication date.",
          "掲載日を有効な日付で指定してください。"},
+        {"RELATION_DOCUMENT_UNAVAILABLE","Attach every named source in this conversation and specify one for the question.",
+         "指定した資料をこの会話に添付し、問いの対象となる資料を指定してください。"},
+        {"RELATION_DOCUMENT_AMBIGUOUS","More than one attached document matches a name. Use distinct document names.",
+         "同じ名前に複数の添付資料が一致します。資料名を分けて指定してください。"},
+        {"RELATION_DOCUMENT_SCOPE_UNRESOLVED","The query document needs consistent identity, time and condition declarations.",
+         "照会資料の識別体系・対象識別子・時点・適用条件を確認してください。"},
+        {"RELATION_DOCUMENT_QUERY_UNRESOLVED","The claim must identify a declared subject in the named document.",
+         "照会資料が明示した対象を、問いの中で指定してください。"},
         {"SPECIALIZED_RESOURCE_LIMIT","The result and its evidence exceed the output limit.",
          "結果と根拠を合わせると、出力できる上限を超えます。"},
         {"JSON_SOURCE_INVALID","The selected material could not be read as a JSON document.",

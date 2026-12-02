@@ -6168,6 +6168,54 @@ bool md_surface_parse_c70_r11(const char *text,size_t bytes,MdSurfaceDocument *o
            compound_completion_request(text,bytes,out) || parse_c70_r8(text,bytes,11u,out);
 }
 
+static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    bool english_request=take_specialized_phrase(&c,"relate documents");
+    if (!english_request && !take_phrase(&c,"資料")) return false;
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="資料関係照合",.span={0,bytes},
+                       .object_kind=MD_SURFACE_TARGET_TEXT,.comparison_kind=MD_SURFACE_TARGET_TEXT};
+    size_t max=sizeof request.fields/sizeof *request.fields;
+    do {
+        if (request.amount==max || !specialized_quote(&c,&request.fields[request.amount]))
+            return false;
+        ++request.amount;
+    } while (english_request ? take_word(&c,"and") : take_phrase(&c,"と"));
+    if (request.amount<2u) return false;
+    if (english_request) {
+        (void)take(&c,COMMA);
+        if (!take_specialized_phrase(&c,"then explain whether") ||
+            !specialized_quote(&c,&request.object) || !take_word(&c,"in") ||
+            !specialized_quote(&c,&request.comparison) || c.at!=c.end) return false;
+    } else {
+        if (!take_phrase(&c,"を結び付けて") && !take_phrase(&c,"を結びつけて")) return false;
+        (void)take(&c,COMMA);
+        if (!take_phrase(&c,"資料") || !specialized_quote(&c,&request.comparison)) return false;
+        if (take_phrase(&c,"の")) {
+            if (!specialized_quote(&c,&request.object) ||
+                !take_phrase(&c,"かどうか説明して") || c.at!=c.end) return false;
+        } else if (take_phrase(&c,"でいう")) {
+            static const char ending[]="かどうか説明して";
+            if (c.at==c.end) return false;
+            size_t begin=c.tokens[c.at].extent.begin, end=c.tokens[c.end-1u].extent.end;
+            if (end-begin<sizeof ending ||
+                memcmp(text+end-(sizeof ending-1u),ending,sizeof ending-1u)) return false;
+            request.object=(MdSurfaceSpan){begin,end-(sizeof ending-1u)};
+        } else return false;
+    }
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r13(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return document_relation_request(text,bytes,out) || md_surface_parse_c70_r11(text,bytes,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

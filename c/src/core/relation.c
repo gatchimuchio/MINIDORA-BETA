@@ -37,6 +37,7 @@ typedef struct { TermKind subject, object; } BinaryKinds;
 
 typedef struct {
     Atom premises[MD_REL_PREMISES];
+    Atom *extra_premises;
     size_t count;
     Atom head;
     unsigned priority;
@@ -54,7 +55,7 @@ typedef struct {
 
 typedef struct {
     Fact *facts;
-    size_t fact_count, rule_count;
+    size_t fact_count, fact_limit, rule_count;
     unsigned examined;
     Rule *rules;
     const Fact *possible;
@@ -180,16 +181,26 @@ static bool variable_occurs(const Atom *atom, const char *name)
     return false;
 }
 
-static bool read_rule(const MdJson *j, int i, Rule *out)
+static const Atom *rule_premise(const Rule *rule, size_t index)
+{
+    return index < MD_REL_PREMISES ? &rule->premises[index] :
+                                   &rule->extra_premises[index - MD_REL_PREMISES];
+}
+
+static bool read_rule(const MdJson *j, int i, bool permit_variable, Rule *out)
 {
     if (!object_size(j, i, 2) ||
-        !read_atom(j, md_json_get(j, i, "後件"), true, &out->head)) return false;
+        !read_atom(j, md_json_get(j, i, "後件"), permit_variable, &out->head)) return false;
     int premises = md_json_get(j, i, "前件");
     if (!kind_is(j, premises, MD_JSON_ARRAY)) return false;
+    size_t capacity = out->extra_premises ? MD_REL_DOCUMENT_PREMISES : MD_REL_PREMISES;
     out->count = 0;
     for (int p = j->nodes[premises].child; p != -1; p = j->nodes[p].next) {
-        if (out->count == MD_REL_PREMISES ||
-            !read_atom(j, p, true, &out->premises[out->count])) return false;
+        size_t index = out->count;
+        if (index == capacity) return false;
+        Atom *atom = index < MD_REL_PREMISES ? &out->premises[index] :
+                                             &out->extra_premises[index - MD_REL_PREMISES];
+        if (!read_atom(j, p, permit_variable, atom)) return false;
         ++out->count;
     }
     if (out->count == 0) return false;
@@ -198,7 +209,7 @@ static bool read_rule(const MdJson *j, int i, Rule *out)
         if (term->kind != TERM_VARIABLE) continue;
         bool bound = false;
         for (size_t p = 0; p < out->count; ++p) {
-            if (variable_occurs(&out->premises[p], term->value.id)) {
+            if (variable_occurs(rule_premise(out, p), term->value.id)) {
                 bound = true;
                 break;
             }
@@ -299,7 +310,7 @@ static bool read_material(const MdJson *j, int body, Atom *atom, Rule *rule,
     if (child_count(j, body) != fields || (proposition == -1) == (pattern == -1) ||
         !read_priority(j, rank, priority)) return false;
     *is_rule = pattern != -1;
-    return *is_rule ? read_rule(j, pattern, rule) : read_atom(j, proposition, false, atom);
+    return *is_rule ? read_rule(j, pattern, true, rule) : read_atom(j, proposition, false, atom);
 }
 
 bool md_rel_material_valid(const MdJson *j, int body)
@@ -488,14 +499,14 @@ static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
         }
         return MD_REL_OK;
     }
-    if (c->fact_count == MD_REL_FACTS) return MD_REL_LIMIT;
+    if (c->fact_count == c->fact_limit) return MD_REL_LIMIT;
     c->facts[c->fact_count++] = *fact;
     *changed = true;
     return MD_REL_OK;
 }
 
 static MdRelStatus derive(Closure *c, const Rule *rule, const Bindings *bindings,
-                          const Fact *left, const Fact *right, bool *changed)
+                          const Fact *const *premises, bool *changed)
 {
     Fact candidate = {0};
     candidate.atom = rule->head;
@@ -508,11 +519,11 @@ static MdRelStatus derive(Closure *c, const Rule *rule, const Bindings *bindings
     }
 
     candidate.priority = rule->priority;
-    if (left->priority < candidate.priority) candidate.priority = left->priority;
-    if (right && right->priority < candidate.priority) candidate.priority = right->priority;
-    candidate.source_facts = left->source_facts | (right ? right->source_facts : 0);
-    for (size_t i = 0; i < MD_MAX_TURNS; ++i) {
-        candidate.used[i] = left->used[i] || (right && right->used[i]);
+    for (size_t p = 0; p < rule->count; ++p) {
+        const Fact *premise = premises[p];
+        if (premise->priority < candidate.priority) candidate.priority = premise->priority;
+        candidate.source_facts |= premise->source_facts;
+        for (size_t i = 0; i < MD_MAX_TURNS; ++i) candidate.used[i] |= premise->used[i];
     }
     if (rule->source < MD_MAX_TURNS) candidate.used[rule->source] = true;
     return add_fact(c, &candidate, changed);
@@ -587,9 +598,28 @@ static bool usable_premise(const Closure *c, const Fact *premise)
     return true;
 }
 
+static MdRelStatus apply_ground_rule(Closure *c, const Rule *rule, size_t available,
+                                      unsigned work_limit, bool *changed)
+{
+    const Fact *proof[MD_REL_DOCUMENT_PREMISES] = {0};
+    for (size_t p = 0; p < rule->count; ++p) {
+        const Atom *needed = rule_premise(rule, p);
+        for (size_t i = 0; i < available; ++i) {
+            const Fact *fact = &c->facts[i];
+            if (c->examined++ == work_limit) return MD_REL_LIMIT;
+            if (!same_atom(needed, &fact->atom, true) || !usable_premise(c, fact)) continue;
+            proof[p] = fact;
+            break;
+        }
+        if (!proof[p]) return MD_REL_OK;
+    }
+    const Bindings bindings = {0};
+    return derive(c, rule, &bindings, proof, changed);
+}
+
 /* Candidate generation is monotone on each sign, without deriving one sign
    from absence of the other. The strongest proof may improve across passes. */
-static MdRelStatus saturate(Closure *c)
+static MdRelStatus saturate(Closure *c, unsigned work_limit)
 {
     bool changed;
     do {
@@ -598,24 +628,31 @@ static MdRelStatus saturate(Closure *c)
         for (size_t r = 0; r < c->rule_count; ++r) {
             const Rule *rule = &c->rules[r];
             if (!rule->relevant) continue;
+            if (rule->extra_premises) {
+                MdRelStatus status = apply_ground_rule(c, rule, available, work_limit, &changed);
+                if (status != MD_REL_OK) return status;
+                continue;
+            }
             for (size_t i = 0; i < available; ++i) {
                 Bindings left_bindings = {0};
                 const Fact *left = &c->facts[i];
-                if (c->examined++ == MD_REL_WORK) return MD_REL_LIMIT;
+                if (c->examined++ == work_limit) return MD_REL_LIMIT;
                 if (!bind_premise(rule, 0, left, &left_bindings) ||
                     !usable_premise(c, left)) continue;
                 if (rule->count == 1) {
-                    MdRelStatus status = derive(c, rule, &left_bindings, left, NULL, &changed);
+                    const Fact *proof[] = {left};
+                    MdRelStatus status = derive(c, rule, &left_bindings, proof, &changed);
                     if (status != MD_REL_OK) return status;
                     continue;
                 }
                 for (size_t k = 0; k < available; ++k) {
                     Bindings combined = left_bindings;
                     const Fact *right = &c->facts[k];
-                    if (c->examined++ == MD_REL_WORK) return MD_REL_LIMIT;
+                    if (c->examined++ == work_limit) return MD_REL_LIMIT;
                     if (!bind_premise(rule, 1, right, &combined) ||
                         !usable_premise(c, right)) continue;
-                    MdRelStatus status = derive(c, rule, &combined, left, right, &changed);
+                    const Fact *proof[] = {left, right};
+                    MdRelStatus status = derive(c, rule, &combined, proof, &changed);
                     if (status != MD_REL_OK) return status;
                 }
             }
@@ -694,7 +731,7 @@ static void mark_relevant_rules(Closure *c, const Atom *goals, size_t count)
             Rule *needed = &c->rules[i];
             if (!needed->relevant) continue;
             for (size_t p = 0; p < needed->count; ++p) {
-                const Atom *premise = &needed->premises[p];
+                const Atom *premise = rule_premise(needed, p);
                 for (size_t r = 0; r < c->rule_count; ++r) {
                     Rule *candidate = &c->rules[r];
                     if (!candidate->relevant && same_roles(&candidate->head, premise)) {
@@ -946,7 +983,7 @@ static MdRelStatus run_scoped_closure(Closure *c, const MdRecorded *records, siz
     if (status != MD_REL_OK) return status;
     if (source_count) add_source_rules(c);
     mark_relevant_rules(c, goals, goal_count);
-    return saturate(c);
+    return saturate(c, MD_REL_WORK);
 }
 
 static MdRelStatus evaluate_closure(Closure *c, const MdRecorded *records, size_t count,
@@ -958,7 +995,8 @@ static MdRelStatus evaluate_closure(Closure *c, const MdRecorded *records, size_
         if (records[i].active && records[i].kind == MD_SAVE_EVIDENCE) ++capacity;
     }
     if (!capacity) return MD_REL_OK;
-    c->facts = calloc(MD_REL_FACTS, sizeof *c->facts);
+    c->fact_limit = MD_REL_FACTS;
+    c->facts = calloc(c->fact_limit, sizeof *c->facts);
     c->rules = calloc(capacity, sizeof *c->rules);
     if (!c->facts || !c->rules) return MD_REL_ERROR;
     MdRelStatus status = run_scoped_closure(c, records, count, goals, goal_count,
@@ -972,7 +1010,7 @@ static MdRelStatus evaluate_closure(Closure *c, const MdRecorded *records, size_
         Fact *optimistic = c->facts;
         c->possible = optimistic;
         c->possible_count = c->fact_count;
-        c->facts = calloc(MD_REL_FACTS, sizeof *c->facts);
+        c->facts = calloc(c->fact_limit, sizeof *c->facts);
         c->fact_count = 0;
         c->rule_count = 0;
         status = c->facts ? run_scoped_closure(c, records, count, goals, goal_count,
@@ -1016,11 +1054,15 @@ MdRelStatus md_rel_support_scoped(const MdJson *j,int atom,const MdRecorded *rec
     return evaluate_scoped(j,atom,records,count,gate,context,out,NULL);
 }
 
+static bool read_source_json(MdJson *j, const char *wire, size_t bytes)
+{
+    return wire && bytes && bytes <= MD_RECORD_LIMIT && md_json_parse(j, wire, bytes);
+}
+
 static bool read_source_atom(const char *wire, size_t bytes, Atom *atom)
 {
     MdJson j;
-    return wire && bytes && bytes <= MD_RECORD_LIMIT && md_json_parse(&j, wire, bytes) &&
-           read_atom(&j, 0, false, atom);
+    return read_source_json(&j, wire, bytes) && read_atom(&j, 0, false, atom);
 }
 
 static bool source_document(const MdRecorded *record)
@@ -1087,6 +1129,71 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
     free(closure.facts);
     free(closure.rules);
     free(sources);
+    return status;
+}
+
+static MdRelStatus load_document(Closure *closure, const MdRelDocumentPremise *items, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        MdJson j;
+        if (!read_source_json(&j, items[i].wire, items[i].bytes)) return MD_REL_INVALID;
+        int premises = md_json_get(&j, 0, "前件");
+        if (premises >= 0) {
+            if (!kind_is(&j, premises, MD_JSON_ARRAY)) return MD_REL_INVALID;
+            size_t width = child_count(&j, premises);
+            if (width > MD_REL_DOCUMENT_PREMISES) return MD_REL_LIMIT;
+            Rule *rule = &closure->rules[closure->rule_count++];
+            if (width > MD_REL_PREMISES) {
+                rule->extra_premises = calloc(width - MD_REL_PREMISES, sizeof *rule->extra_premises);
+                if (!rule->extra_premises) return MD_REL_ERROR;
+            }
+            if (!read_rule(&j, 0, false, rule)) return MD_REL_INVALID;
+            rule->source = i;
+        } else {
+            Fact fact = {0};
+            bool changed;
+            if (!read_atom(&j, 0, false, &fact.atom)) return MD_REL_INVALID;
+            fact.used[i] = true;
+            MdRelStatus status = add_fact(closure, &fact, &changed);
+            if (status != MD_REL_OK) return status;
+        }
+    }
+    return MD_REL_OK;
+}
+
+MdRelStatus md_rel_support_document(const char *goal, size_t bytes,
+                                    const MdRelDocumentPremise *items, size_t count,
+                                    MdRelDocumentProof *out)
+{
+    _Static_assert(MD_REL_DOCUMENT_LIMIT <= MD_MAX_TURNS, "document proof capacity");
+    if (!out) return MD_REL_INVALID;
+    *out = (MdRelDocumentProof){0};
+    if (count > MD_REL_DOCUMENT_LIMIT) return MD_REL_LIMIT;
+    Atom query = {0};
+    if ((!items && count) || !read_source_atom(goal, bytes, &query)) return MD_REL_INVALID;
+    if (!count) return MD_REL_OK;
+
+    Closure closure = {.fact_limit=count};
+    closure.facts = calloc(closure.fact_limit, sizeof *closure.facts);
+    closure.rules = calloc(count, sizeof *closure.rules);
+    MdRelStatus status = closure.facts && closure.rules ? load_document(&closure, items, count) : MD_REL_ERROR;
+    if (status == MD_REL_OK) {
+        mark_relevant_rules(&closure, &query, 1);
+        /* A ground rule can add at most one atom. At most count atoms are
+           possible, with at most one match per premise and one final pass.
+           All document derivations stay in this evaluation to expose conflict. */
+        unsigned n = (unsigned)count;
+        status = saturate(&closure, MD_REL_DOCUMENT_PREMISES * n * n * (n + 1u));
+    }
+    if (status == MD_REL_OK) {
+        const Fact *support, *refutation;
+        out->truth = selected_facts(&closure, &query, &support, &refutation);
+        if (support) memcpy(out->support_used, support->used, sizeof out->support_used);
+        if (refutation) memcpy(out->refutation_used, refutation->used, sizeof out->refutation_used);
+    }
+    for (size_t i = 0; i < closure.rule_count; ++i) free(closure.rules[i].extra_premises);
+    free(closure.facts);
+    free(closure.rules);
     return status;
 }
 
