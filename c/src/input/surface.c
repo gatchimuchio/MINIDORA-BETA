@@ -6096,6 +6096,78 @@ bool md_surface_parse_c70_r10(const char *text,size_t bytes,MdSurfaceDocument *o
            parse_c70_r8(text,bytes,10u,out);
 }
 
+static bool research_choice_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t n=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (!n) return false;
+    if (tokens[n-1u].kind==STOP || tokens[n-1u].kind==QUERY) --n;
+    Cursor input={.source=text,.tokens=tokens,.end=n};
+    Cursor c=input;
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="根拠選択判定",.span={0,bytes}};
+    bool public_lookup=take_specialized_phrase(&c,"research the choices in");
+    if (public_lookup || take_specialized_phrase(&c,"assess the choices in")) {
+        if (!conversion_document(c,&request) ||
+            (public_lookup && request.object_kind!=MD_SURFACE_TARGET_TEXT)) return false;
+    } else {
+        c=input;
+        if (specialized_quote(&c,&request.object) &&
+            ((public_lookup=take_phrase(&c,"の選択肢を公開資料で調べて")) ||
+             take_phrase(&c,"の選択肢を根拠で判定して")) && c.at==c.end) {
+            request.object_kind=MD_SURFACE_TARGET_TEXT;
+        } else {
+            c=input;
+            if (take_specialized_phrase(&c,"recheck the choices")) {
+                request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                if (take_word(&c,"from")) {
+                    if (c.at==c.end || !id_prefixed(&c,c.tokens[c.at].span,"judgment-")) return false;
+                    request.object_kind=MD_SURFACE_TARGET_JUDGMENT_ID;
+                    request.object=c.tokens[c.at++].span;
+                }
+                if (take_word(&c,"with")) {
+                    if (c.at==c.end || !id_prefixed(&c,c.tokens[c.at].span,"evidence-")) return false;
+                    request.comparison_kind=MD_SURFACE_TARGET_DOCUMENT_ID;
+                    request.comparison=c.tokens[c.at++].span;
+                }
+            } else if (take_phrase(&c,"選択肢をもう一度判定して")) {
+                request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            } else return false;
+            if (c.at!=c.end) return false;
+            request.operation="根拠選択再判断";
+            public_lookup=false;
+        }
+    }
+    request.referenced_operation=public_lookup ? "公開照会" : NULL;
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+static bool hypothesis_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t n=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (!n) return false;
+    if (tokens[n-1u].kind==STOP || tokens[n-1u].kind==QUERY) --n;
+    Cursor c={.source=text,.tokens=tokens,.end=n};
+    MdSurfaceSpan statement;
+    if (take_specialized_phrase(&c,"possible explanations for")) {
+        if (!specialized_quote(&c,&statement)) return false;
+    } else if (!specialized_quote(&c,&statement) ||
+               !take_phrase(&c,"の仮説候補を出して")) return false;
+    if (c.at!=c.end || !discourse_class(text,statement,out)) return false;
+    if (strcmp(out->clauses[0].operation,"前提提示")) return false;
+    out->clauses[0].operation="仮説候補";
+    out->clauses[0].span=(MdSurfaceSpan){0,bytes};
+    return true;
+}
+
+bool md_surface_parse_c70_r11(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return research_choice_request(text,bytes,out) || hypothesis_request(text,bytes,out) ||
+           guidance_change_request(text,bytes,out) ||
+           compound_completion_request(text,bytes,out) || parse_c70_r8(text,bytes,11u,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

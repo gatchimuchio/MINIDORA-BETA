@@ -49,4 +49,18 @@ MdRelStatus md_rel_support_scoped(const MdJson *j, int atom, const MdRecorded *r
                                   size_t count, MdRelConditionGate gate, void *context,
                                   MdRelResult *out);
 
+enum { MD_REL_EXPLANATION_LIMIT=8 };
+typedef struct {
+    MdTruth observation;
+    size_t count, ungrounded;
+    bool used[MD_MAX_TURNS];
+    char candidates[MD_WIRE_CAP];
+} MdRelExplanations;
+
+/* Instantiate active rule premises from a supported grounded observation.
+   These are hypotheses only. The operation writes no facts or judgments. */
+MdRelStatus md_rel_explanations_scoped(const MdJson *j,int atom,const MdRecorded *records,
+                                      size_t count,MdRelConditionGate gate,void *context,
+                                      MdRelExplanations *out);
+
 #endif

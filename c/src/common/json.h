@@ -38,6 +38,9 @@ typedef struct { size_t begin, end; } MdJsonSpan;
 /* Parse a document with any JSON root and record raw value ranges. */
 bool md_json_parse_document(MdJson *json, const char *input, size_t size,
                             MdJsonSpan spans[MD_JSON_NODES]);
+/* Map decoded UTF-8 byte boundaries back to the escaped content of a JSON
+   string, excluding its defining quote characters. */
+bool md_json_escaped_range(const char *source,size_t size,MdJsonSpan decoded,MdJsonSpan *original);
 typedef enum { MD_POINTER_OK, MD_POINTER_INVALID, MD_POINTER_MISSING } MdJsonPointerStatus;
 MdJsonPointerStatus md_json_pointer(const MdJson *json, const char *path,
                                     size_t length, int *selected);

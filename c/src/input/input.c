@@ -54,6 +54,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R8] = MD_INPUT_VERSION_C70_R8,
     [MD_INPUT_C70_R9] = MD_INPUT_VERSION_C70_R9,
     [MD_INPUT_C70_R10] = MD_INPUT_VERSION_C70_R10,
+    [MD_INPUT_C70_R11] = MD_INPUT_VERSION_C70_R11,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -192,8 +193,12 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
         int name = md_json_get(&request,operation,"演算");
         bool versioned_web = grammar >= MD_INPUT_C70_R6 && name >= 0 &&
                              request.nodes[name].kind == MD_JSON_STRING && md_web_operation(request.nodes[name].text);
+        bool versioned_hypotheses=grammar>=MD_INPUT_C70_R11 && name>=0 &&
+                                  request.nodes[name].kind==MD_JSON_STRING &&
+                                  !strcmp(request.nodes[name].text,"仮説候補");
         if (operation >= 0 && request.nodes[operation].kind == MD_JSON_OBJECT &&
-            (versioned_web || (purpose >= 0 && request.nodes[purpose].kind == MD_JSON_STRING &&
+            (versioned_web || versioned_hypotheses ||
+             (purpose >= 0 && request.nodes[purpose].kind == MD_JSON_STRING &&
                                !strcmp(request.nodes[purpose].text,"専門処理")))) {
             md_write(&origin,",\"入力版\":");
             md_quote_n(&origin,input_versions[grammar],strlen(input_versions[grammar]));
@@ -644,7 +649,8 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     } else if (clause->kind == MD_SURFACE_RELATION) {
         md_write(w,"\"目的\":\"関係の判断\",\"対象\":\"命題\",\"操作\":{\"演算\":");
         const char *act=clause->operation;
-        if (!act || (strcmp(act,"前提提示") && strcmp(act,"代名詞提示") && strcmp(act,"代名詞照会"))) act="関係照会";
+        if (!act || (strcmp(act,"前提提示") && strcmp(act,"代名詞提示") &&
+                     strcmp(act,"代名詞照会") && strcmp(act,"仮説候補"))) act="関係照会";
         md_quote_n(w,act,strlen(act));
         md_write(w,",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\"");
         write_name(w,source,clause->subject);
@@ -1146,7 +1152,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R10 ? md_surface_parse_c70_r10(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R11 ? md_surface_parse_c70_r11(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R10 ? md_surface_parse_c70_r10(source,n,&document) :
                  grammar >= MD_INPUT_C70_R9 ? md_surface_parse_c70_r9(source,n,&document) :
                  grammar >= MD_INPUT_C70_R8 ? md_surface_parse_c70_r8(source,n,&document) :
                  grammar >= MD_INPUT_C70_R7 ? md_surface_parse_c70_r7(source,n,&document) :
@@ -1189,6 +1196,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R10,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R11,input);
 }
 

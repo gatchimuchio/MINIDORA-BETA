@@ -140,15 +140,26 @@ static bool punctuation(uint32_t ch) {
            ch == 0xff0e;
 }
 
-static bool save_passage(const char *text, size_t begin, size_t end, Passage *p, size_t *count) {
-    MdChatSpan range = trim(text,begin,end);
-    if (range.begin == range.end) return true;
-    if (*count == MD_CHAT_PASSAGE_LIMIT) return false;
-    p[(*count)++].span = range;
+typedef struct {
+    Passage *all;
+    size_t count;
+} PassageList;
+
+static bool append_passage(void *context, MdChatSpan span) {
+    PassageList *list = context;
+    if (list->count == MD_CHAT_PASSAGE_LIMIT) return false;
+    list->all[list->count++].span = span;
     return true;
 }
 
-static bool passages(const char *text, size_t begin, size_t end, bool lines, Passage *all, size_t *count) {
+static bool visit_passage(const char *text, size_t begin, size_t end,
+                           MdChatVisitPassage visit, void *context) {
+    MdChatSpan span = trim(text,begin,end);
+    return span.begin == span.end || visit(context,span);
+}
+
+static bool passages(const char *text, size_t begin, size_t end, bool lines,
+                     bool strict, MdChatVisitPassage visit, void *context) {
     uint32_t groups[GROUP_LIMIT] = {0};
     size_t depth = 0, start = begin;
     for (size_t at = begin; at < end;) {
@@ -158,7 +169,17 @@ static bool passages(const char *text, size_t begin, size_t end, bool lines, Pas
         uint32_t following = look < end ? rune(text,&look) : 0;
         bool boundary = false;
         if (lines) boundary = ch == '\r' || ch == '\n';
-        else if ((ch == '\n' || ch == '\r') && !depth) boundary = true;
+        else if ((ch == '\n' || ch == '\r') && !depth) {
+            if (!strict) boundary = true;
+            else {
+                /* A wrapped line can continue a qualified sentence. Do not
+                   detach its second line and promote it to a standalone claim. */
+                size_t next = at;
+                if (ch == '\r' && next < end && text[next] == '\n') ++next;
+                while (next < end && (text[next] == ' ' || text[next] == '\t')) ++next;
+                boundary = next == end || text[next] == '\n' || text[next] == '\r';
+            }
+        }
         else if (depth && ch == groups[depth-1]) --depth;
         else if (closing(ch)) {
             if (depth == GROUP_LIMIT) return false;
@@ -170,11 +191,16 @@ static bool passages(const char *text, size_t begin, size_t end, bool lines, Pas
             boundary = terminator && !punctuation(following);
         }
         if (boundary) {
-            if (!save_passage(text,start,ch == '\n' || ch == '\r' ? before : at,all,count)) return false;
+            if (!visit_passage(text,start,ch == '\n' || ch == '\r' ? before : at,visit,context)) return false;
             start = at;
         }
     }
-    return save_passage(text,start,end,all,count);
+    return (!strict || !depth) && visit_passage(text,start,end,visit,context);
+}
+
+bool md_chat_each_passage(const char *source, size_t bytes, MdChatVisitPassage visit, void *context) {
+    return source && visit && md_utf8_valid(source,bytes) && !memchr(source,'\0',bytes) &&
+           passages(source,0,bytes,false,true,visit,context);
 }
 
 bool md_chat_paragraph_break(const char *source, size_t begin, size_t end) {
@@ -349,8 +375,11 @@ static MdChatStatus select_passages(MdChatOperation operation, const char *sourc
     }
 
     Passage all[MD_CHAT_PASSAGE_LIMIT] = {0};
-    size_t count = 0, hits = 0;
-    if (!passages(source,begin,end,operation == MD_CHAT_LINES,all,&count)) return MD_CHAT_LIMIT;
+    PassageList list = {.all=all};
+    size_t hits = 0;
+    if (!passages(source,begin,end,operation == MD_CHAT_LINES,false,append_passage,&list))
+        return MD_CHAT_LIMIT;
+    const size_t count = list.count;
     for (size_t i = 0; i < count; ++i) {
         all[i].matches = match_topic(source,all[i].span,topic,focus,words,word_count);
         if (all[i].matches) ++hits;

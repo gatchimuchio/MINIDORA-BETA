@@ -43,6 +43,12 @@ MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_
                             size_t begin, size_t end, const char *topic, size_t topic_length,
                             size_t limit, MdChatResult *out);
 
+typedef bool (*MdChatVisitPassage)(void *context, MdChatSpan span);
+
+/* Visit every complete source passage in order without a result-count cap.
+   Validate the source and return false on malformed grouping or visitor failure. */
+bool md_chat_each_passage(const char *source, size_t bytes, MdChatVisitPassage visit, void *context);
+
 /* Use proven equal declarative content and polarity within one scope to keep distinct units.
    Equivalents are packed in selected order, then source order within a group.
    Counts exclude the selected range itself. More means another matching unit

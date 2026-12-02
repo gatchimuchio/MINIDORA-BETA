@@ -417,20 +417,25 @@ static void write_term(MdWriter *w, const Term *term)
     md_write(w, "}");
 }
 
+static void write_atom(MdWriter *w,const Atom *goal)
+{
+    md_write(w,"{\"関係\":");
+    write_id(w,goal->relation);
+    md_write(w,",\"役割\":{");
+    for (size_t i=0;i<goal->count;++i) {
+        if (i) md_write(w,",");
+        write_id(w,goal->roles[i].name);
+        md_write(w,":");
+        write_term(w,&goal->roles[i].term);
+    }
+    md_write(w,goal->positive ? "},\"極性\":\"肯定\"}" : "},\"極性\":\"否定\"}");
+}
+
 bool md_rel_write_goal(MdWriter *w, const MdJson *j, int atom)
 {
     Atom goal = {0};
     if (!w || !j || !read_atom(j, atom, false, &goal)) return false;
-    md_write(w, "{\"関係\":");
-    write_id(w, goal.relation);
-    md_write(w, ",\"役割\":{");
-    for (size_t i = 0; i < goal.count; ++i) {
-        if (i) md_write(w, ",");
-        write_id(w, goal.roles[i].name);
-        md_write(w, ":");
-        write_term(w, &goal.roles[i].term);
-    }
-    md_write(w, goal.positive ? "},\"極性\":\"肯定\"}" : "},\"極性\":\"否定\"}");
+    write_atom(w,&goal);
     return w->ok;
 }
 
@@ -772,9 +777,90 @@ MdRelStatus md_rel_support(const MdJson *j, int atom, const MdRecorded *records,
     return md_rel_support_scoped(j,atom,records,count,NULL,NULL,out);
 }
 
-MdRelStatus md_rel_support_scoped(const MdJson *j, int atom, const MdRecorded *records,
-                                  size_t count, MdRelConditionGate gate, void *context,
-                                  MdRelResult *out)
+typedef struct {
+    Atom premises[MD_REL_PREMISES];
+    size_t count;
+} GroundPremises;
+
+static bool same_premises(const GroundPremises *a,const GroundPremises *b)
+{
+    if (a->count!=b->count) return false;
+    for (size_t i=0;i<a->count;++i) {
+        bool present=false;
+        for (size_t k=0;k<b->count;++k)
+            if (same_atom(&a->premises[i],&b->premises[k],true)) present=true;
+        if (!present) return false;
+    }
+    return true;
+}
+
+static MdRelStatus collect_explanations(const Closure *closure,const Atom *observation,
+                                        const MdRecorded *records,MdRelExplanations *out)
+{
+    GroundPremises prior[MD_REL_EXPLANATION_LIMIT];
+    MdWriter list={out->candidates,0,sizeof out->candidates,true};
+    md_write(&list,"[");
+    for (size_t i=0;i<closure->rule_count;++i) {
+        const Rule *rule=&closure->rules[i];
+        Bindings bindings={0};
+        if (!bind_atom(&rule->head,observation,&bindings)) continue;
+        GroundPremises next={0};
+        bool ungrounded=false, excluded=false;
+        for (size_t p=0;p<rule->count;++p) {
+            Atom premise=rule->premises[p];
+            bool bound=true;
+            for (size_t r=0;r<premise.count;++r) {
+                Term *term=&premise.roles[r].term;
+                if (term->kind!=TERM_VARIABLE) continue;
+                const Term *value=lookup_binding(&bindings,term->value.id);
+                if (!value) {bound=false;break;}
+                *term=*value;
+            }
+            if (!bound) {ungrounded=true;continue;}
+            if (same_atom(&premise,observation,false)) {excluded=true;break;}
+            MdRelResult support;
+            collect_result(closure,&premise,&support);
+            if (support.truth==MD_TRUTH_FALSE) {
+                for (size_t evidence=0;evidence<MD_MAX_TURNS;++evidence)
+                    out->used[evidence]|=support.used[evidence];
+                excluded=true;break;
+            }
+            if (!next.count || !same_atom(&premise,&next.premises[0],true))
+                next.premises[next.count++]=premise;
+        }
+        if (excluded) continue;
+        if (ungrounded) {
+            ++out->ungrounded;
+            out->used[rule->source]=true;
+            continue;
+        }
+        /* A rule with incompatible premises cannot explain an observation. */
+        if (next.count==2u && same_atom(&next.premises[0],&next.premises[1],false)) continue;
+        bool duplicate=false;
+        for (size_t k=0;k<out->count;++k)
+            if (same_premises(&prior[k],&next)) duplicate=true;
+        out->used[rule->source]=true;
+        if (duplicate) continue;
+        if (out->count==MD_REL_EXPLANATION_LIMIT) return MD_REL_LIMIT;
+        if (out->count) md_write(&list,",");
+        prior[out->count++]=next;
+        md_write(&list,"{\"規則根拠\":");
+        write_id(&list,records[rule->source].id);
+        md_write(&list,",\"前件\":[");
+        for (size_t p=0;p<next.count;++p) {
+            if (p) md_write(&list,",");
+            write_atom(&list,&next.premises[p]);
+        }
+        md_write(&list,"]}");
+        if (!list.ok) return MD_REL_LIMIT;
+    }
+    md_write(&list,"]");
+    return list.ok ? MD_REL_OK : MD_REL_LIMIT;
+}
+
+static MdRelStatus evaluate_scoped(const MdJson *j,int atom,const MdRecorded *records,
+                                    size_t count,MdRelConditionGate gate,void *context,
+                                    MdRelResult *out,MdRelExplanations *explanations)
 {
     Atom goal = {0};
     if (!j || !out || (!records && count) || !read_atom(j, atom, false, &goal)) {
@@ -824,9 +910,36 @@ MdRelStatus md_rel_support_scoped(const MdJson *j, int atom, const MdRecorded *r
             status = saturate(&closure);
         }
     }
-    if (status == MD_REL_OK) collect_result(&closure, &goal, out);
+    if (status==MD_REL_OK) {
+        collect_result(&closure,&goal,out);
+        if (explanations) {
+            explanations->observation=out->truth;
+            memcpy(explanations->used,out->used,sizeof explanations->used);
+            if (out->truth==MD_TRUTH_TRUE)
+                status=collect_explanations(&closure,&goal,records,explanations);
+        }
+    }
     free(optimistic);
     free(closure.facts);
     free(closure.rules);
+    return status;
+}
+
+MdRelStatus md_rel_support_scoped(const MdJson *j,int atom,const MdRecorded *records,
+                                  size_t count,MdRelConditionGate gate,void *context,
+                                  MdRelResult *out)
+{
+    return evaluate_scoped(j,atom,records,count,gate,context,out,NULL);
+}
+
+MdRelStatus md_rel_explanations_scoped(const MdJson *j,int atom,const MdRecorded *records,
+                                      size_t count,MdRelConditionGate gate,void *context,
+                                      MdRelExplanations *out)
+{
+    if (!out) return MD_REL_INVALID;
+    *out=(MdRelExplanations){.candidates="[]"};
+    MdRelResult support;
+    MdRelStatus status=evaluate_scoped(j,atom,records,count,gate,context,&support,out);
+    if (status!=MD_REL_OK) *out=(MdRelExplanations){.candidates="[]"};
     return status;
 }

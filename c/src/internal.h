@@ -56,6 +56,7 @@ typedef struct {
 } MdWebAccess;
 
 typedef struct {
+    struct MdChoiceMemo *choice_memo;
     char origin[MD_WIRE_CAP];
     char request[MD_WIRE_CAP];
     const char *source;

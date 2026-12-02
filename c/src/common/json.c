@@ -218,6 +218,33 @@ static bool read_string(Parser *p, const char **text, size_t *len)
     return false;
 }
 
+bool md_json_escaped_range(const char *source,size_t size,MdJsonSpan decoded,MdJsonSpan *original)
+{
+    if (!original || decoded.begin>decoded.end || !md_utf8_valid(source,size)) return false;
+    MdJson scratch;
+    Parser parser={.json=&scratch,.input=source,.size=size};
+    size_t offset=0;
+    MdJsonSpan range={SIZE_MAX,SIZE_MAX};
+    for (;;) {
+        if (offset==decoded.begin) range.begin=parser.at;
+        if (offset==decoded.end) range.end=parser.at;
+        if (parser.at==size) break;
+        unsigned char ch=(unsigned char)source[parser.at++];
+        if (ch=='"' || ch<0x20u) return false;
+        if (ch!='\\') ++offset;
+        else {
+            scratch.used=0;
+            if (!read_escape(&parser)) return false;
+            offset+=scratch.used;
+        }
+    }
+    if (range.begin==SIZE_MAX || range.end==SIZE_MAX ||
+        (range.begin<size && ((unsigned char)source[range.begin]&0xc0u)==0x80u) ||
+        (range.end<size && ((unsigned char)source[range.end]&0xc0u)==0x80u)) return false;
+    *original=range;
+    return true;
+}
+
 static bool digit(char c)
 {
     return c >= '0' && c <= '9';

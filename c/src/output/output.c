@@ -561,6 +561,13 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         int value = md_json_get(j,block,"値"), query = md_json_get(j,block,"知識照会");
         if (query >= 0) return render_knowledge_value(w,j,query,value,english);
         const char *value_type = string_field(j,value,"種別");
+        if (value_type && !strcmp(value_type,"真偽")) {
+            int flag=md_json_get(j,value,"値");
+            if (!node_is(j,flag,MD_JSON_TRUE) && !node_is(j,flag,MD_JSON_FALSE)) return false;
+            bool yes=node_is(j,flag,MD_JSON_TRUE);
+            md_write(w,english ? (yes ? "true" : "false") : (yes ? "真" : "偽"));
+            return w->ok;
+        }
         return value_type && !strcmp(value_type,"数量") ? render_quantity(w,j,block,value,english) :
                                                          render_value(w,j,value);
     }
@@ -765,6 +772,33 @@ static bool write_purpose_review(MdWriter *w, const MdJson *j, int blocks, bool 
     return w->ok;
 }
 
+static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int blocks,bool english)
+{
+    int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int result=md_json_get(j,block,"値");
+    const char *label=string_field(j,result,"選択"), *option=string_field(j,result,"選択肢");
+    int saved=md_json_get(j,body,"選択問題"), candidates=md_json_get(j,saved,"候補");
+    if (!label || !option || !node_is(j,candidates,MD_JSON_ARRAY)) return false;
+    md_write(w,label);
+    md_write(w,") ");
+    write_display(w,option,DISPLAY_QUOTATION,false);
+    for (int c=j->nodes[candidates].child;c>=0;c=j->nodes[c].next) {
+        const char *candidate=string_field(j,c,"記号");
+        if (!candidate) return false;
+        bool selected=!strcmp(label,candidate);
+        int evidence=md_json_get(j,c,selected ? "支持" : "反証");
+        const char *citation=string_field(j,evidence,"出所");
+        const char *id=string_field(j,evidence,"資料ID");
+        if (!id) return false;
+        md_write(w,"\n");
+        md_write(w,english ? (selected ? "Support " : "Refutation ") : (selected ? "支持 " : "反証 "));
+        write_display(w,candidate,DISPLAY_INLINE,false);
+        md_write(w," ");
+        write_display(w,citation ? citation : id,DISPLAY_INLINE,false);
+    }
+    return w->ok;
+}
+
 static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
     char text[TEXT_CAP] = "";
     MdWriter w = {text,0,sizeof(text),true};
@@ -787,6 +821,8 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     else if (id && !strcmp(id,"document-field-review")) valid = write_field_review(&w,j,blocks,english);
     else if (id && !strcmp(id,"document-guidance-comparison"))
         valid=write_guidance_comparison(&w,j,blocks,english);
+    else if (id && !strcmp(id,"evidence-choice"))
+        valid=write_evidence_choice(&w,j,body,blocks,english);
     else if (id && !strcmp(id,"finite-function-boundary-repair")) valid = write_code_repair(&w,j,blocks,english);
     else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);
     else valid = write_sequence(&w,j,blocks,english,false,0);
@@ -1204,6 +1240,30 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english ? "More than two documents are available. Attach the intended pair in a new topic." : "この話題には資料が3件以上あります。比較する2件を新しい話題に添付してください。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_NO_PREVIOUS"))
         return md_copy(english ? "There is no earlier document comparison in this topic." : "この話題に以前の資料比較はありません。");
+    if (!strcmp(reason,"HYPOTHESIS_OBSERVATION_REQUIRED"))
+        return md_copy(english ? "The observation needs unambiguous support before possible explanations can be considered." :
+                                 "仮説候補を挙げるには、観測した関係が明確に支持されている必要があります。");
+    if (!strcmp(reason,"HYPOTHESIS_RULE_REQUIRED"))
+        return md_copy(english ? "No active rule supplies a possible explanation for this observation." :
+                                 "この観測に対応する仮説候補を、登録済みの規則から見つけられませんでした。");
+    if (!strcmp(reason,"RESEARCH_MORE_EVIDENCE"))
+        return md_copy(english ? "Some choices still lack support or refutation. Add evidence and recheck the same question." :
+                                 "支持または反証が未確認の選択肢があります。根拠資料を追加して同じ問題を再判定できます。");
+    if (!strcmp(reason,"RESEARCH_EVIDENCE_CONFLICT"))
+        return md_copy(english ? "The sources conflict or support several choices. The decision is on hold." :
+                                 "根拠が競合するか、複数の候補が支持されています。採否を保留しました。");
+    if (!strcmp(reason,"RESEARCH_NO_SUPPORTED_CHOICE"))
+        return md_copy(english ? "The available evidence refutes every choice." :
+                                 "確認した根拠はすべての選択肢を反証しています。");
+    if (!strcmp(reason,"RESEARCH_QUESTION_UNAVAILABLE"))
+        return md_copy(english ? "No previous choice question is available in this topic." :
+                                 "この話題で再判定する選択問題を特定できません。");
+    if (!strcmp(reason,"RESEARCH_FORM_UNRESOLVED"))
+        return md_copy(english ? "I could not identify the question and its labelled choices." :
+                                 "問題文と記号付きの選択肢を特定できません。");
+    if (!strcmp(reason,"RESEARCH_SOURCE_UNRESOLVED") || !strcmp(reason,"RESEARCH_SOURCE_UNAVAILABLE"))
+        return md_copy(english ? "The source could not be used for this assessment." :
+                                 "指定の根拠資料をこの判定に使用できません。");
     if (!strcmp(reason,"DOCUMENT_RANGE_PERIOD_UNRESOLVED"))
         return md_copy(english ? "Specify the year of the guidance to compare." : "比較する見通しの対象年を指定してください。");
     if (!strcmp(reason,"DOCUMENT_RANGE_HISTORY_MISSING"))
@@ -1278,12 +1338,16 @@ static char *render_body(const MdJson *j, int body, bool english) {
         {"GOAL_DEPENDENCY_CYCLE","The goal depends on a cycle of results.","目的までの計算に循環した依存関係があります。"},
         {"GOAL_OPERATION_UNAVAILABLE","The required operation is unavailable for this calculation.","この目的に必要な作用は計算の対象外です。"},
         {"GOAL_INPUT_INVALID","A required input has an invalid numeric value.","目的に必要な入力を正確な数値として読み取れません。"},
+        {"GOAL_CONDITIONAL_INPUT_INVALID","The selected branch has an input with an unsupported type.","選択した分岐に必要な入力を対応する型として読み取れません。"},
         {"GOAL_INPUT_MISSING","A required value is missing. Supply the updated inputs with a new revision.","必要な数値が不足しています。入力版を進めて数値を指定してください。"},
         {"GOAL_INPUT_UNCHANGED","The inputs used by the goal are unchanged.","目的の計算に使う入力は前回と同じです。"},
         {"GOAL_VERSION_STALE","Supply a newer input revision.","前回より新しい入力版を指定してください。"},
         {"GOAL_BUDGET_EXHAUSTED","The declared step budget was exhausted.","指定された作用予算に達したため、計算を保留しました。"},
         {"GOAL_VALIDATION_FAILED","The computed result did not pass the requested check.","計算結果が指定された検算値と一致しませんでした。"},
         {"GOAL_PRIOR_REQUIRED","Start or select a goal in this conversation first.","この会話で再開する段階計算を特定できません。"},
+        {"GOAL_READ_UNAVAILABLE","The goal is waiting for a readable source value.","目的に必要な参照値が読めるまで保留します。"},
+        {"GOAL_READ_TYPE_UNAVAILABLE","The selected source contains a value type the goal cannot read.","参照先の値は段階計算で読める型の範囲外です。"},
+        {"GOAL_OPERATION_TYPE_MISMATCH","The values do not match the operation's input types.","作用に必要な値の型が揃っていません。"},
         {"NEWS_RESULT_UNAVAILABLE","There is no available article list in this conversation.",
          "この会話で参照できる記事一覧がありません。"},
         {"CONVERSATION_PREMISE_NEGATED","You negated the premise. What would you like help with?",

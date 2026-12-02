@@ -7,6 +7,7 @@
 #include "core/web_receipt.h"
 #include "core/web_query.h"
 #include "input/web_catalog.h"
+#include "core/choice_memo.h"
 #include "core/effect.h"
 #include "core/knowledge.h"
 #include "core/relation.h"
@@ -110,6 +111,7 @@ struct MdSession {
     bool legacy_rechecks;
     bool dependency_replay;
     bool replaying_effects;
+    struct MdChoiceMemo *choice_memo;
     MdEffectPort *effect_port;
     MdEffectRecord effects[MD_MAX_TURNS];
     size_t effect_count, receipt_count;
@@ -1631,6 +1633,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         if (web_access.id) input.web_access = &web_access;
     }
     input.binary_output=&s->binary_output;
+    input.choice_memo=s->choice_memo;
     if (st == MD_OK)
         st = md_core_step(&s->scope,turn,&input,s->records,result,&change);
     if (st == MD_REJECTED)
@@ -1904,8 +1907,10 @@ static MdStatus session_step(MdSession *s,const char *text,size_t n,bool structu
 /* Build the next typed operation using the same request, judgment and receipt
  * path as a user-selected source. The listing identifies each candidate. */
 static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode index_mode,
-                                      const MdWebAttempt *listing, size_t ordinal, size_t *remaining)
+                                      const MdWebAttempt *listing, size_t ordinal, size_t *remaining,
+                                      const MdRecorded **evidence)
 {
+    if (evidence) *evidence=NULL;
     MdWebDisclosure consent={s->protected_turn,s->accepted_turns,false,false};
     const char *resource=listing && ordinal && ordinal<=listing->candidate_count ?
                          listing->candidates[ordinal-1u].url : feed;
@@ -1946,12 +1951,34 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     if (!w.ok) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R10,NULL,NULL,NULL,false,&result);
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R11,NULL,NULL,NULL,false,&result);
     s->news_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
         if (used > *remaining) status = MD_ERROR;
         else *remaining -= used;
+    }
+    if (status==MD_OK && evidence && ordinal && s->accepted_turns==turn) {
+        const MdRecorded *current=&s->records[turn-1u];
+        if (current->active && current->kind==MD_SAVE_EVIDENCE) *evidence=current;
+        else if (result.wire) {
+            MdJson saved;
+            if (!md_json_parse(&saved,result.wire,strlen(result.wire))) status=MD_ERROR;
+            else {
+                int body=md_json_get(&saved,0,"本体");
+                const char *reason=text_field(&saved,body,"理由");
+                const char *found=text_field(&saved,md_json_get(&saved,body,"成果"),"識別");
+                if (reason && !strcmp(reason,"WEB_CACHED") && found) {
+                    for (size_t k=0;k<turn-1u;++k) {
+                        const MdRecorded *existing=&s->records[k];
+                        if (existing->active && existing->kind==MD_SAVE_EVIDENCE && !strcmp(existing->id,found)) {
+                            *evidence=existing;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
     }
     md_result_release(&result);
     return status;
@@ -2044,7 +2071,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     if (listing && !listing->completed) return MD_OK;
     if (!listing || !listing->interpreted || !md_web_fresh(listing->retrieved_at,clock,900)) {
         size_t index=s->accepted_turns;
-        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining);
+        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
         if (status!=MD_OK) return status;
         listing=&s->web[index];
     }
@@ -2057,20 +2084,98 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
         }
     if (!selected || !remaining) return MD_OK;
     size_t index=s->accepted_turns;
-    MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining);
+    MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R10,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R11,NULL,NULL,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
 }
 
-MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
+/* Only an explicit public research request can produce an outbound anchor.
+   Evidence and candidate titles then go through the existing public port. */
+static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R10,NULL,NULL,NULL,false,out);
-    if (status==MD_OK && !structured && s->web_host_count && out->wire &&
-        strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
+    if (!s->journal || !s->web_host_count) return MD_OK;
+    MdJson saved;
+    if (!out->wire || !md_json_parse(&saved,out->wire,strlen(out->wire))) return MD_ERROR;
+    int body=md_json_get(&saved,0,"本体");
+    const char *reason=text_field(&saved,body,"理由");
+    if (!reason || strcmp(reason,"RESEARCH_MORE_EVIDENCE")) return MD_OK;
+    int study=md_json_get(&saved,body,"選択問題");
+    const char *anchor=text_field(&saved,study,"探索語");
+    const char *first=text_field(&saved,0,"識別");
+    if (!anchor || !first) return MD_OK;
+    if (!md_identifier(first,strlen(first))) return MD_ERROR;
+    char preceding[MD_ID_LIMIT+1];
+    memcpy(preceding,first,strlen(first)+1u);
+
+    static const MdWebCatalog catalogs[]={MD_CATALOG_DEFINITION_EN,MD_CATALOG_DEFINITION_JA};
+    size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
+    for (size_t i=0;i<sizeof catalogs/sizeof *catalogs && remaining;++i) {
+        if (s->accepted_turns+3u>MD_MAX_TURNS) break;
+        char url[MD_WEB_URL_LIMIT+1];
+        if (!md_web_catalog_request(catalogs[i],anchor,strlen(anchor),url)) break;
+        const char *host=granted_web_host(s,url);
+        if (!host || !md_purpose_host(s->purpose,host)) continue;
+        const MdWebAttempt *listing=latest_listing(s,url,host);
+        if (listing && !listing->completed) continue;
+        char clock[21];
+        if (!md_web_clock(clock)) return MD_ERROR;
+        if (!listing || !listing->interpreted || !md_web_fresh(listing->retrieved_at,clock,900u)) {
+            size_t index=s->accepted_turns;
+            MdStatus acquired=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
+            if (acquired!=MD_OK) return acquired;
+            if (s->accepted_turns==index) continue;
+            listing=&s->web[index];
+        }
+        if (listing->candidate_limit || !remaining) continue;
+        size_t selected=0;
+        for (size_t candidate=0;candidate<listing->candidate_count;++candidate) {
+            if (!md_web_title_equal(listing->candidates[candidate].label,anchor)) continue;
+            if (selected) { selected=0; break; }
+            selected=candidate+1u;
+        }
+        if (!selected) continue;
+        const MdRecorded *record=NULL;
+        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,&record);
+        if (status!=MD_OK) return status;
+        if (!record) continue;
+
+        char request[2u*MD_ID_LIMIT+48u];
+        int n=snprintf(request,sizeof request,"Recheck the choices from %s with %s.",preceding,record->id);
+        if (n<=0 || (size_t)n>=sizeof request) return MD_ERROR;
+        MdResult reassessed={0};
+        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R11,NULL,NULL,NULL,false,&reassessed);
+        if (status!=MD_OK) { md_result_release(&reassessed); return status; }
+        MdJson current;
+        if (!reassessed.wire || !md_json_parse(&current,reassessed.wire,strlen(reassessed.wire))) {
+            md_result_release(&reassessed);
+            return MD_ERROR;
+        }
+        const char *id=text_field(&current,0,"識別");
+        int current_body=md_json_get(&current,0,"本体");
+        const char *outcome=text_field(&current,current_body,"理由");
+        if (!id || !md_identifier(id,strlen(id)) || !outcome) {
+            md_result_release(&reassessed);
+            return MD_ERROR;
+        }
+        memcpy(preceding,id,strlen(id)+1u);
+        md_result_release(out);
+        *out=reassessed;
+        if (strcmp(outcome,"RESEARCH_MORE_EVIDENCE")) break;
+    }
+    return MD_OK;
+}
+
+static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
+{
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R11,NULL,NULL,NULL,false,out);
+    if (status==MD_OK && !structured && s->web_host_count && out->wire) {
+        if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
+        if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,out);
+    }
     int64_t target_day;
     char clock[21];
     if (status != MD_OK || structured || !s->news_feed_count || !news_window(out,&target_day,clock))
@@ -2085,7 +2190,7 @@ MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structur
         if (!listing || !listing->candidate_count || !md_web_fresh(listing->retrieved_at,clock,900)) {
             if (s->accepted_turns+3u > MD_MAX_TURNS) break;
             size_t index = s->accepted_turns;
-            status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining);
+            status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining,NULL);
             if (status != MD_OK) return status;
             listing = &s->web[index];
         }
@@ -2099,16 +2204,27 @@ MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structur
         for (size_t f = 0; f < s->news_feed_count && remaining; ++f) {
             if (rank >= reviews[f].count || s->accepted_turns+2u > MD_MAX_TURNS) continue;
             size_t index = s->accepted_turns;
-            status = acquire_public_source(s,s->news_feeds[f],MD_WEB_DISCOVERY,reviews[f].listing,reviews[f].ordinal[rank],&remaining);
+            status = acquire_public_source(s,s->news_feeds[f],MD_WEB_DISCOVERY,reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL);
             if (status != MD_OK) return status;
             if (s->records[index].kind == MD_SAVE_EVIDENCE && s->records[index].active) acquired = true;
         }
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R10,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R11,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
+    return status;
+}
+
+MdStatus md_session_step(MdSession *s,const char *text,size_t n,bool structured,MdResult *out)
+{
+    if (!s) return session_step_user(s,text,n,structured,out);
+    struct MdChoiceMemo memo={0};
+    s->choice_memo=&memo;
+    MdStatus status=session_step_user(s,text,n,structured,out);
+    s->choice_memo=NULL;
+    free(memo.question);
     return status;
 }
 
@@ -2556,7 +2672,7 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R10,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R11,NULL,NULL,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
@@ -3030,4 +3146,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.10 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.11 (JSONL 1)"; }

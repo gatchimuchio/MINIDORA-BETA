@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.10` (`C70.r10`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.11` (`C70.r11`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -167,4 +167,20 @@ Attach UTF-8 plain text files with `--document`. A long attachment is retained w
 `13 * 17; 8 + 20; Save all results.` exports both confirmed results to one UTF-8 file if an outbox is granted. A partial answer or missing permission prevents the export. The journal records the result and its export receipt.
 
 When revising a prior candidate comparison, an attached source can supply a named candidate's field. The revision requires a unique matching candidate and compatible field value. The resulting decision identifies the source and its original byte positions.
+
+
+
+## Assessing evidence for choices
+
+Use `Assess the choices in "Which statement is true? A) Luma is a planet. B) Luma is a moon.".` with attached source documents. Add source material to the saved case and use `Recheck the choices.` The choice record retains the original question and records support and refutation with original byte ranges. A choice is adopted when it is supported, its alternatives are refuted, and the evidence has no conflict.
+
+`Research the choices in "..."` explicitly requests public evidence. With a saved case and an authorized host, an unresolved question with a usable search subject can use the existing public source catalog and recheck the same choices. The report may hold when there is missing or conflicting evidence.
+
+## Goals with text, booleans and document reads
+
+The existing `evaluate goal {...}` and `resume goal {...}` entrances support typed text, truth values and exact numbers. A goal rule can compare or concatenate values, read a JSON pointer from approved conversation material, or select an available branch. The recorded result identifies scope, dependencies, action progress and resource limits.
+
+## Explanations from registered rules
+
+`Possible explanations for "Luma is a planet".` uses confirmed observations and registered rules in the same case. It lists grounded possibilities separately and leaves their premises unconfirmed. Rules with an unbound premise are counted without inventing a binding.
 
