@@ -8,6 +8,8 @@
 #define MD_CSV_COLUMN_LIMIT 128u
 #define MD_CSV_CELL_LIMIT 16384u
 #define MD_CSV_SOURCE_LIMIT 1048576u
+#define MD_JSON_TABLE_SOURCE_LIMIT 256000u
+#define MD_JSON_TABLE_NODE_LIMIT 32768u
 
 typedef enum {
     MD_CSV_OK, MD_CSV_INVALID, MD_CSV_NOT_RECTANGULAR,
@@ -50,6 +52,14 @@ MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
    JSON admission uses the common document parser's byte and node limits. */
 MdCsvStatus md_json_table_parse(const char *source, size_t length, size_t begin,
                                 size_t end, MdCsvTable *out);
+/* The wide document APIs share the byte and node budget above. The pair
+   requires exactly {"left":table,"right":table}, using distinct outputs.
+   On failure outputs own no data and store the same absolute fault offset.
+   Each table borrows the original source and owns its decoded cells independently. */
+MdCsvStatus md_json_table_parse_wide(const char *source, size_t length, size_t begin,
+                                     size_t end, MdCsvTable *out);
+MdCsvStatus md_json_table_pair_parse(const char *source, size_t length, size_t begin,
+                                     size_t end, MdCsvTable *left, MdCsvTable *right);
 const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column);
 /* The destination has room for decoded_bytes + 1 and is separate from the source. */
 bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell,

@@ -38,6 +38,30 @@ typedef struct { size_t begin, end; } MdJsonSpan;
 /* Parse a document with any JSON root and record raw value ranges. */
 bool md_json_parse_document(MdJson *json, const char *input, size_t size,
                             MdJsonSpan spans[MD_JSON_NODES]);
+
+typedef enum {
+    MD_JSON_PARSE_OK, MD_JSON_PARSE_INVALID, MD_JSON_PARSE_LIMIT
+} MdJsonParseStatus;
+
+typedef struct {
+    MdJsonNode *nodes;
+    MdJsonSpan *spans;
+    char *arena;
+    size_t node_cap, arena_cap, byte_cap;
+    size_t object_member_limit;
+    unsigned depth_limit;
+    size_t count, used;
+} MdJsonStorage;
+
+/* The caller supplies disjoint, fixed buffers for node_cap nodes, optional
+   node_cap raw spans, and arena_cap bytes. Value pointers borrow the arena.
+   The root is 0 on success. Depth is measured from 0, with a limit of 64. A nonzero
+   object_member_limit restricts object shape. Count and used are reset on
+   failure. An optional fault receives the raw byte offset where parsing ends. */
+MdJsonParseStatus md_json_parse_document_into(MdJsonStorage *storage,
+                                              const char *input, size_t size,
+                                              size_t *fault);
+
 /* Map decoded UTF-8 byte boundaries back to the escaped content of a JSON
    string, excluding its defining quote characters. */
 bool md_json_escaped_range(const char *source,size_t size,MdJsonSpan decoded,MdJsonSpan *original);

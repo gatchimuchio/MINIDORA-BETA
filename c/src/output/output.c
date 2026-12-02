@@ -973,6 +973,70 @@ static bool write_math_report_reference(MdWriter *w,const MdJson *j,int value,in
     return w->ok;
 }
 
+static bool write_table_join(MdWriter *w,const MdJson *j,int value,int reference,
+                             const char *judgment,bool english)
+{
+    const char *matched=number_text(j,md_json_get(j,value,"件数"));
+    const char *left=number_text(j,md_json_get(j,value,"左未一致件数"));
+    const char *right=number_text(j,md_json_get(j,value,"右未一致件数"));
+    if (!matched || !left || !right) return false;
+    if (english) {
+        md_write(w,"Matched rows: ");
+        md_write(w,matched);
+        md_write(w,". Unmatched rows: ");
+        md_write(w,left);
+        md_write(w," left, ");
+        md_write(w,right);
+        md_write(w," right.");
+    } else {
+        md_write(w,matched);
+        md_write(w,"行を結合しました。未一致は左に");
+        md_write(w,left);
+        md_write(w,"行、右に");
+        md_write(w,right);
+        md_write(w,"行あります。");
+    }
+    if (md_json_get(j,value,"結合方法")>=0) {
+        md_write(w,english ? "\nThe join compares the decoded text in the selected key columns." :
+                             "\n左右の指定列で、復号した文字列が等しい行を結合しています。");
+    }
+    if (reference>=0) {
+        if (!judgment) return false;
+        md_write(w,english ? "\nRead the table and source evidence with --read-binary-result " :
+                             "\n結合表と原文の根拠を取得するには --read-binary-result ");
+        md_write(w,judgment);
+    } else {
+        int report=md_json_get(j,value,"報告");
+        int table=md_json_get(j,report>=0 ? report : value,"表");
+        if (table>=0) {
+            md_write(w,"\n");
+            md_write_json(w,j,table);
+        }
+        if (report>=0) {
+            struct JoinSection { const char *field, *ja, *en; } sections[]={
+                {"結合元行","結合した元のデータ行（0から数えます）", "Matched source data rows (starting at 0)"},
+                {"左のみ","左の未一致キー","Unmatched keys on the left"},
+                {"右のみ","右の未一致キー","Unmatched keys on the right"}
+            };
+            for (size_t i=0; i<sizeof sections/sizeof *sections && w->ok; ++i) {
+                int entries=md_json_get(j,report,sections[i].field);
+                if (!node_is(j,entries,MD_JSON_ARRAY) || j->nodes[entries].child<0) continue;
+                md_write(w,"\n");
+                md_write(w,english ? sections[i].en : sections[i].ja);
+                md_write(w,"\n");
+                if (!i) md_write_json(w,j,entries);
+                else {
+                    for (int item=j->nodes[entries].child; item>=0 && w->ok; item=j->nodes[item].next) {
+                        if (item!=j->nodes[entries].child) md_write(w,", ");
+                        md_write_json(w,j,md_json_get(j,item,"キー"));
+                    }
+                }
+            }
+        }
+    }
+    return w->ok;
+}
+
 static bool write_table_group_maximum(MdWriter *w,const MdJson *j,int value,bool english)
 {
     int keys=md_json_get(j,value,"首位キー"), maximum=md_json_get(j,value,"最高平均");
@@ -1020,6 +1084,8 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     bool valid;
     if (name && !strcmp(name,"math-report.jsonl"))
         valid=write_math_report_reference(&w,j,value,reference,judgment,english);
+    else if (id && !strcmp(id,"json-table-inner-join"))
+        valid=write_table_join(&w,j,value,reference,judgment,english);
     else if (id && !strcmp(id,"table-group-mean-maximum"))
         valid=write_table_group_maximum(&w,j,value,english);
     else if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);

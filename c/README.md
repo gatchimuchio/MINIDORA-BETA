@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.24` (`C70.r24`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.25` (`C70.r25`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -306,3 +306,20 @@ of the original headers and cells.
 `Which group has the highest mean?` uses the previous CSV or JSON group
 summary in the current topic. It compares exact means in the same units and
 returns all tied keys in source order with their evidence.
+
+
+## Join two JSON tables by key
+
+Attach an object containing the two string tables in `left` and `right`, then
+ask `json-table-inner-join "id" "record_id" from the attached document`.
+You can also paste the object on the same line after
+`json-table-inner-join "id" "record_id":`. Both tables use the `columns` and
+`rows` schema above. Each key must appear at most once on its side. Matched
+rows follow left-table order. The report gives the unmatched keys on each
+side and the original byte ranges and SHA-256 for both input tables and the
+reported cells. Ask for more detail to see the basis of the previous join.
+
+When the proof exceeds the standard decision size, retrieve the complete
+one-line UTF-8 report with `--state FILE --read-binary-result JUDGMENT_ID`.
+The decision contains its SHA-256 and size. Input and result admission apply
+separate resource limits.

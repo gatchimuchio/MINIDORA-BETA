@@ -698,7 +698,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -1521,6 +1521,10 @@ static MdStatus explain_exact_record(const RequestContext *ctx,const MdRecorded 
                                      const MdJson *saved,int body,const char *capability,
                                      DecisionDetails *details,const char **reason);
 
+static MdStatus explain_table_join_record(const MdRecorded *prior,
+                                           const MdJson *saved,int body,DecisionDetails *details,
+                                           const char **reason);
+
 static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
                               bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
     id = chat_recheck_target(ctx,id,details);
@@ -1572,6 +1576,8 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
     }
     if (ctx->c70_r18 && detail && leaf==0) {
         const char *capability=identifier_node(&saved,field(&saved,field(&saved,body,"専門能力"),"識別"));
+        if (ctx->c70_r25 && capability && !strcmp(capability,"json-table-inner-join"))
+            return explain_table_join_record(prior,&saved,body,details,reason);
         bool algebra=capability && !strcmp(capability,"exact-polynomial-algebra");
         bool analysis=ctx->c70_r19 && capability && (!strcmp(capability,"exact-finite-distribution") ||
                                                        !strcmp(capability,"exact-linear-system"));
@@ -2666,6 +2672,20 @@ static void write_specialized_origin(MdWriter *w,const ChatSource *source,
 
 static const char math_report_name[]="math-report.jsonl";
 
+/* Rechecking may reuse only the exact result already associated with this decision. */
+static bool matches_binary_result(const RequestContext *ctx,const void *payload,size_t size)
+{
+    if (ctx->binary_output && !ctx->rechecking) return !ctx->binary_output->data;
+    const MdRecorded *prior=record_by_id(ctx->records,ctx->count,ctx->jid);
+    const void *binary=prior ? prior->binary : NULL;
+    size_t bytes=prior ? prior->binary_size : 0u;
+    if (ctx->binary_output && ctx->binary_output->data) {
+        binary=ctx->binary_output->data;
+        bytes=ctx->binary_output->size;
+    }
+    return binary && bytes==size && !memcmp(binary,payload,bytes);
+}
+
 /* Large results travel through the same digest-bound output channel as other
    computed artifacts. Keep the reusable input in a separately bounded line. */
 static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *details,
@@ -2704,24 +2724,11 @@ static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *d
     md_write(&report,",\"根拠\":");
     write_specialized_origin(&report,source,source->begin,source->end);
     md_write(&report,"}\n");
-    if (!report.ok) {
+    if (!report.ok || !matches_binary_result(ctx,payload,report.len)) {
         free(payload);
         return MD_OK;
     }
     bool capture=ctx->binary_output && !ctx->rechecking;
-    if (!capture) {
-        const MdRecorded *prior=record_by_id(ctx->records,ctx->count,ctx->jid);
-        const void *binary=prior ? prior->binary : NULL;
-        size_t bytes=prior ? prior->binary_size : 0u;
-        if (ctx->binary_output && ctx->binary_output->data) {
-            binary=ctx->binary_output->data;
-            bytes=ctx->binary_output->size;
-        }
-        if (!binary || bytes!=report.len || memcmp(binary,payload,bytes)) {
-            free(payload);
-            return MD_OK;
-        }
-    }
     MdWriter compact={details->quote,0,sizeof details->quote,true};
     md_write(&compact,"{\"種別\":\"JSON\",\"値\":{\"演算\":");
     md_quote_n(&compact,operation,strlen(operation));
@@ -2740,7 +2747,7 @@ static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *d
     return status;
 }
 
-static int math_report_descriptor(const MdJson *saved,int body,int *contents)
+static int report_descriptor(const MdJson *saved,int body,int *contents,const char *name)
 {
     int blocks=field(saved,body,"成果ブロック");
     if (!kind(saved,blocks,MD_JSON_ARRAY) || children(saved,blocks)!=1u) return -1;
@@ -2748,19 +2755,25 @@ static int math_report_descriptor(const MdJson *saved,int body,int *contents)
     if (!str_is(saved,field(saved,block,"種別"),"JSON")) return -1;
     *contents=field(saved,block,"値");
     int descriptor=field(saved,*contents,"記録出力");
-    return str_is(saved,field(saved,descriptor,"名称"),math_report_name) ? descriptor : -1;
+    return str_is(saved,field(saved,descriptor,"名称"),name) ? descriptor : -1;
+}
+
+static bool verify_binary_descriptor(const MdRecorded *prior,const MdJson *saved,int descriptor)
+{
+    size_t bytes;
+    char digest[65];
+    return object_size(saved,descriptor,3u) && prior->binary &&
+           nonnegative_index(saved,field(saved,descriptor,"バイト数"),MD_BINARY_OUTPUT_LIMIT,&bytes) &&
+           bytes && bytes==prior->binary_size &&
+           md_artifact_sha256(prior->binary,bytes,digest) &&
+           str_is(saved,field(saved,descriptor,"SHA256"),digest);
 }
 
 static bool verify_math_report(const MdRecorded *prior,const MdJson *saved,int descriptor,
                                const char *operation,MdJson *index)
 {
-    size_t bytes;
-    char digest[65];
-    if (!object_size(saved,descriptor,3u) || !prior->binary ||
-        !nonnegative_index(saved,field(saved,descriptor,"バイト数"),MD_BINARY_OUTPUT_LIMIT,&bytes) ||
-        !bytes || bytes!=prior->binary_size ||
-        !md_artifact_sha256(prior->binary,bytes,digest) ||
-        !str_is(saved,field(saved,descriptor,"SHA256"),digest)) return false;
+    if (!verify_binary_descriptor(prior,saved,descriptor)) return false;
+    size_t bytes=prior->binary_size;
     const char *payload=prior->binary;
     const char *end=memchr(payload,'\n',bytes);
     if (!end || end+1>=payload+bytes || payload[bytes-1u]!='\n') return false;
@@ -3376,6 +3389,330 @@ static MdStatus named_table_source(const RequestContext *ctx,const MdJson *j,int
     return MD_OK;
 }
 
+
+static const char table_join_capability[]="json-table-inner-join";
+static const char table_join_report[]="table-join.jsonl";
+
+static void write_join_size(MdWriter *w,size_t number)
+{
+    char text[32];
+    int bytes=snprintf(text,sizeof text,"%zu",number);
+    if (bytes<1 || (size_t)bytes>=sizeof text) { w->ok=false; return; }
+    md_write(w,text);
+}
+
+static void write_join_counts(MdWriter *w,const MdCsvJoin *join)
+{
+    md_write(w,"\"件数\":");
+    write_join_size(w,join->count);
+    md_write(w,",\"左未一致件数\":");
+    write_join_size(w,join->unmatched_left_count);
+    md_write(w,",\"右未一致件数\":");
+    write_join_size(w,join->unmatched_right_count);
+}
+
+static void write_json_table_span(MdWriter *w,const char *source,size_t begin,size_t end)
+{
+    size_t bytes=end-begin;
+    char digest[65], range[64];
+    int length=snprintf(range,sizeof range,"[%zu,%zu]",begin,end);
+    if (length<1 || (size_t)length>=sizeof range || !md_artifact_sha256(source+begin,bytes,digest)) {
+        w->ok=false;
+        return;
+    }
+    md_write(w,"\"原文位置\":");
+    md_write(w,range);
+    md_write(w,",\"SHA256\":");
+    md_quote_n(w,digest,64u);
+}
+
+static void write_join_cell(MdWriter *w,const MdCsvTable *table,const MdCsvCell *cell,
+                            const char *prefix,char *text,size_t capacity)
+{
+    if (prefix) {
+        size_t prefix_bytes=strlen(prefix);
+        if (prefix_bytes>=capacity || !md_csv_decode(table,cell,text+prefix_bytes,capacity-prefix_bytes)) {
+            w->ok=false;
+            return;
+        }
+        memcpy(text,prefix,prefix_bytes);
+        md_quote_n(w,text,prefix_bytes+cell->decoded_bytes);
+    } else {
+        if (!md_csv_decode(table,cell,text,capacity)) { w->ok=false; return; }
+        md_quote_n(w,text,cell->decoded_bytes);
+    }
+}
+
+static void write_join_proof(MdWriter *w,const MdCsvTable *table,const MdCsvCell *cell)
+{
+    md_write(w,"{");
+    write_json_table_span(w,table->source,cell->begin,cell->end);
+    md_write(w,"}");
+}
+
+static void write_join_row(MdWriter *w,const MdCsvTable tables[2],const size_t rows[2],
+                           bool evidence,char *text,size_t capacity)
+{
+    md_write(w,"[");
+    for (size_t side=0; side<2u && w->ok; ++side) {
+        const MdCsvTable *table=&tables[side];
+        for (size_t col=0; col<table->columns && w->ok; ++col) {
+            const MdCsvCell *cell=md_csv_cell(table,rows[side],col);
+            if (!cell) { w->ok=false; return; }
+            if (side || col) md_write(w,",");
+            if (evidence) write_join_proof(w,table,cell);
+            else {
+                const char *prefix=rows[side] ? NULL : side ? "right." : "left.";
+                write_join_cell(w,table,cell,prefix,text,capacity);
+            }
+        }
+    }
+    md_write(w,"]");
+}
+
+static void write_json_join_unmatched(MdWriter *w,const MdCsvTable *table,size_t key,
+                                      const size_t *rows,size_t count,char *text,size_t capacity)
+{
+    md_write(w,"[");
+    for (size_t i=0; i<count && w->ok; ++i) {
+        const MdCsvCell *cell=md_csv_cell(table,rows[i],key);
+        if (!cell) { w->ok=false; return; }
+        if (i) md_write(w,",");
+        md_write(w,"{\"行\":");
+        write_join_size(w,rows[i]-1u);
+        md_write(w,",\"キー\":");
+        write_join_cell(w,table,cell,NULL,text,capacity);
+        md_write(w,",\"根拠\":");
+        write_join_proof(w,table,cell);
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
+static void write_json_join_origin(MdWriter *w,const ChatSource *source)
+{
+    char digest[65];
+    if (!md_artifact_sha256(source->text,source->length,digest)) { w->ok=false; return; }
+    md_write(w,"\"根拠\":[");
+    write_specialized_origin_sealed(w,source,source->begin,source->end,digest);
+    md_write(w,"]");
+}
+
+static void write_json_table_join(MdWriter *w,const ChatSource *source,const MdCsvTable tables[2],
+                                  const CsvName names[2],const size_t keys[2],const MdCsvJoin *join,
+                                  char *text,size_t capacity)
+{
+    char digest[65];
+    if (!md_artifact_sha256(source->text+source->begin,source->end-source->begin,digest)) {
+        w->ok=false;
+        return;
+    }
+    md_write(w,"{");
+    write_join_counts(w,join);
+    md_write(w,",\"指定列\":[");
+    md_quote_n(w,names[0].text,names[0].size);
+    md_write(w,",");
+    md_quote_n(w,names[1].text,names[1].size);
+    md_write(w,"],\"表SHA256\":");
+    md_quote_n(w,digest,64u);
+    md_write(w,",\"入力表\":[{\"側\":\"left\",");
+    write_json_table_span(w,source->text,tables[0].begin,tables[0].end);
+    md_write(w,"},{\"側\":\"right\",");
+    write_json_table_span(w,source->text,tables[1].begin,tables[1].end);
+    md_write(w,"}],");
+    write_json_join_origin(w,source);
+    md_write(w,",\"表\":{\"columns\":");
+    write_join_row(w,tables,(const size_t[]){0,0},false,text,capacity);
+    md_write(w,",\"rows\":[");
+    for (size_t i=0; i<join->count && w->ok; ++i) {
+        if (i) md_write(w,",");
+        const MdCsvPair pair=join->pairs[i];
+        write_join_row(w,tables,(const size_t[]){pair.left_row,pair.right_row},false,text,capacity);
+    }
+    md_write(w,"]},\"結合元行\":[");
+    for (size_t i=0; i<join->count && w->ok; ++i) {
+        if (i) md_write(w,",");
+        md_write(w,"{\"左\":");
+        write_join_size(w,join->pairs[i].left_row-1u);
+        md_write(w,",\"右\":");
+        write_join_size(w,join->pairs[i].right_row-1u);
+        md_write(w,"}");
+    }
+    md_write(w,"],\"左のみ\":");
+    write_json_join_unmatched(w,&tables[0],keys[0],join->unmatched_left,join->unmatched_left_count,text,capacity);
+    md_write(w,",\"右のみ\":");
+    write_json_join_unmatched(w,&tables[1],keys[1],join->unmatched_right,join->unmatched_right_count,text,capacity);
+    md_write(w,",\"セル証拠\":{\"列\":");
+    write_join_row(w,tables,(const size_t[]){0,0},true,text,capacity);
+    md_write(w,",\"行\":[");
+    for (size_t i=0; i<join->count && w->ok; ++i) {
+        if (i) md_write(w,",");
+        const MdCsvPair pair=join->pairs[i];
+        write_join_row(w,tables,(const size_t[]){pair.left_row,pair.right_row},true,text,capacity);
+    }
+    md_write(w,"]}}");
+}
+
+static MdStatus publish_json_table_join(const RequestContext *ctx,const ChatSource *source,
+                                        const MdCsvTable tables[2],const CsvName names[2],
+                                        const size_t keys[2],const MdCsvJoin *join,
+                                        DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    size_t text_capacity=source->end-source->begin+7u;
+    char *text=malloc(text_capacity);
+    if (!payload || !text) { free(payload); free(text); return MD_ERROR; }
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    md_write(&report,"{\"版\":1,\"判断ID\":");
+    md_quote_n(&report,ctx->jid,strlen(ctx->jid));
+    md_write(&report,",\"報告\":");
+    size_t report_start=report.len;
+    write_json_table_join(&report,source,tables,names,keys,join,text,text_capacity);
+    free(text);
+    MdWriter output={details->quote,0,sizeof details->quote,true};
+    *reason="SPECIALIZED_RESOURCE_LIMIT";
+    if (report.ok && report.len-report_start<output.cap) {
+        md_write(&output,"{\"種別\":\"JSON\",\"値\":");
+        md_write(&output,payload+report_start);
+        md_write(&output,"}");
+        MdStatus status=complete_specialized_block(ctx,details,result,&output,reason,"JSON_TABLE_JOINED");
+        if (status!=MD_OK || result->adopted) { free(payload); return status; }
+    }
+    md_write(&report,"}\n");
+    if (!report.ok || !matches_binary_result(ctx,payload,report.len)) { free(payload); return MD_OK; }
+    /* Reuse the document grammar for a complete report that exceeds the
+       journal-line parser's budget. Each node uses at least two input bytes
+       on average because adjacent values need separators or delimiters. */
+    const size_t nodes=report.len/2u+1u;
+    MdJsonStorage check={
+        .nodes=malloc(nodes*sizeof(MdJsonNode)),.arena=malloc(report.len+1u),
+        .node_cap=nodes,.arena_cap=report.len+1u,.byte_cap=MD_BINARY_OUTPUT_LIMIT,.depth_limit=64u
+    };
+    if (!check.nodes || !check.arena) {
+        free(check.nodes);
+        free(check.arena);
+        free(payload);
+        return MD_ERROR;
+    }
+    MdJsonParseStatus parsed=md_json_parse_document_into(&check,payload,report.len,NULL);
+    free(check.nodes);
+    free(check.arena);
+    if (parsed!=MD_JSON_PARSE_OK) { free(payload); return parsed==MD_JSON_PARSE_LIMIT ? MD_OK : MD_ERROR; }
+
+    output=(MdWriter){details->quote,0,sizeof details->quote,true};
+    md_write(&output,"{\"種別\":\"JSON\",\"値\":{");
+    write_join_counts(&output,join);
+    md_write(&output,",");
+    write_json_join_origin(&output,source);
+    if (!record_binary_output(&output,table_join_report,payload,report.len,NULL)) output.ok=false;
+    md_write(&output,"}}");
+    MdStatus status=complete_specialized_block(ctx,details,result,&output,reason,"JSON_TABLE_JOINED");
+    if (status==MD_OK && result->adopted && ctx->binary_output && !ctx->rechecking)
+        *ctx->binary_output=(MdBinaryOutput){payload,report.len};
+    else free(payload);
+    return status;
+}
+
+static MdStatus evaluate_json_table_join(const RequestContext *ctx,const MdJson *j,int op,
+                                         DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    MdChatSpan spans[2];
+    size_t count;
+    int ref=field(j,op,"参照"), mode=field(j,op,"計算種別");
+    bool named=str_is(j,mode,"資料名");
+    int type=field(j,ref,"種別");
+    if (!ctx->c70_r25 || !specialized_inputs(ctx,j,op,spans,&count) || count!=2u ||
+        (mode>=0 && !named) || !object_size(j,op,3u+(size_t)named) ||
+        !(str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
+    ChatSource source={0};
+    MdStatus resolved=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+                             chat_source(ctx,j,ref,&source,details,reason);
+    if (resolved!=MD_OK || !source.text) return resolved;
+    CsvName names[2];
+    char decoded[2][MD_TEXT_LIMIT+1u];
+    for (size_t i=0; i<2u; ++i) {
+        if (!selected_table_text(ctx,spans[i],&names[i],decoded[i])) {
+            *reason="JSON_TABLE_INVALID";
+            return MD_OK;
+        }
+    }
+    MdCsvTable tables[2]={{0},{0}};
+    MdCsvStatus status=md_json_table_pair_parse(source.text,source.length,source.begin,source.end,
+                                                &tables[0],&tables[1]);
+    const bool invalid_table=status==MD_CSV_INVALID || status==MD_CSV_NOT_RECTANGULAR;
+    size_t keys[2];
+    for (size_t i=0; i<2u && status==MD_CSV_OK; ++i)
+        status=md_csv_column(&tables[i],names[i].text,names[i].size,&keys[i]);
+    MdCsvJoin join={0};
+    if (status==MD_CSV_OK)
+        status=md_csv_inner_join(&tables[0],keys[0],&tables[1],keys[1],&join);
+    MdStatus outcome=MD_OK;
+    if (status==MD_CSV_OK)
+        outcome=publish_json_table_join(ctx,&source,tables,names,keys,&join,details,result,reason);
+    else if (status==MD_CSV_NO_MEMORY) outcome=MD_ERROR;
+    else if (status==MD_CSV_LIMIT) *reason="SPECIALIZED_RESOURCE_LIMIT";
+    else *reason=invalid_table ? "JSON_TABLE_INVALID" : csv_extended_failure(status);
+    md_csv_join_release(&join);
+    md_csv_release(&tables[1]);
+    md_csv_release(&tables[0]);
+    return outcome;
+}
+
+static MdStatus explain_table_join_record(const MdRecorded *prior,
+                                           const MdJson *saved,int body,DecisionDetails *details,
+                                           const char **reason)
+{
+    int value=-1;
+    int descriptor=report_descriptor(saved,body,&value,table_join_report);
+    int rows=field(saved,value,"件数"), left=field(saved,value,"左未一致件数"),
+        right=field(saved,value,"右未一致件数");
+    if (!(kind(saved,rows,MD_JSON_NUMBER) && kind(saved,left,MD_JSON_NUMBER) &&
+          kind(saved,right,MD_JSON_NUMBER)) ||
+        !kind(saved,field(saved,value,"根拠"),MD_JSON_ARRAY)) return MD_ERROR;
+    if (descriptor>=0 && !verify_binary_descriptor(prior,saved,descriptor)) return MD_ERROR;
+
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"元判断\":");
+    md_quote_n(&w,prior->id,strlen(prior->id));
+    md_write(&w,",\"件数\":");
+    md_write_json(&w,saved,rows);
+    md_write(&w,",\"左未一致件数\":");
+    md_write_json(&w,saved,left);
+    md_write(&w,",\"右未一致件数\":");
+    md_write_json(&w,saved,right);
+    md_write(&w,",\"結合方法\":");
+    const char *method="左右の指定列で、文字列として同じキーを持つ行を結合しました。未一致の行は元のキーを確認できます。";
+    md_quote_n(&w,method,strlen(method));
+
+    if (descriptor>=0) {
+        md_write(&w,",\"記録参照\":");
+        md_write_json(&w,saved,descriptor);
+        md_write(&w,"}}");
+    } else {
+        const size_t summary_bytes=w.len;
+        md_write(&w,",\"報告\":");
+        md_write_json(&w,saved,value);
+        md_write(&w,"}}");
+        MdJson check;
+        if (!w.ok || w.len>MD_WIRE_CAP-1900u ||
+            !md_json_parse(&check,w.buf,w.len) || check.count>MD_JSON_NODES-85u) {
+            w.len=summary_bytes;
+            w.buf[w.len]='\0';
+            w.ok=true;
+            md_write(&w,",\"根拠\":");
+            md_write_json(&w,saved,field(saved,value,"根拠"));
+            md_write(&w,"}}");
+        }
+    }
+    finish_chat_history(prior->id,&w,false,details,reason);
+    if (details->quote[0]) {
+        details->capability_id=table_join_capability;
+        details->capability_version="1";
+        *reason="CHAT_EXPLANATION_READY";
+    }
+    return MD_OK;
+}
+
 static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j, int op,
                                       DecisionDetails *details, MdMathResult *result, const char **reason)
 {
@@ -3424,8 +3761,10 @@ static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j
     }
     MdCsvTable a = {0}, b = {0};
     size_t cols[2];
-    MdCsvStatus status=json_table ? md_json_table_parse(left.text,left.length,left.begin,left.end,&a) :
-                                    md_csv_parse(left.text,left.length,left.begin,left.end,&a);
+    MdCsvStatus status;
+    if (!json_table) status=md_csv_parse(left.text,left.length,left.begin,left.end,&a);
+    else if (ctx->c70_r25) status=md_json_table_parse_wide(left.text,left.length,left.begin,left.end,&a);
+    else status=md_json_table_parse(left.text,left.length,left.begin,left.end,&a);
     if (status!=MD_CSV_OK && json_table) {
         md_csv_release(&a);
         if (status==MD_CSV_NO_MEMORY) return MD_ERROR;
@@ -3674,7 +4013,7 @@ static MdStatus prior_distribution_input(const RequestContext *ctx,MdChatSpan ev
         !kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) return MD_OK;
     int block=saved.nodes[blocks].child;
     int value=field(&saved,block,"値");
-    int descriptor=ctx->c70_r21 ? math_report_descriptor(&saved,body,&value) : -1;
+    int descriptor=ctx->c70_r21 ? report_descriptor(&saved,body,&value,math_report_name) : -1;
     if (descriptor>=0) {
         MdJson index;
         if (!verify_math_report(prior,&saved,descriptor,"有限分布",&index)) return MD_ERROR;
@@ -3841,7 +4180,7 @@ static MdStatus explain_exact_record(const RequestContext *ctx,const MdRecorded 
     const char *name=algebra ? "厳密代数" :
                      !strcmp(capability,"exact-finite-distribution") ? "有限分布" : "連立一次方程式";
     int report_value=-1;
-    int descriptor=ctx->c70_r21 ? math_report_descriptor(saved,body,&report_value) : -1;
+    int descriptor=ctx->c70_r21 ? report_descriptor(saved,body,&report_value,math_report_name) : -1;
     if (descriptor>=0) {
         MdJson index;
         if (!verify_math_report(prior,saved,descriptor,name,&index)) return MD_ERROR;
@@ -7538,6 +7877,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"JSON値選択","資料","json-pointer","1",evaluate_json_selection},
     {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
     {"JSON集計","資料","json-table-group-statistics","1",evaluate_csv_extended},
+    {"JSON内部結合","資料",table_join_capability,"1",evaluate_json_table_join},
     {"群平均比較","資料","table-group-mean-maximum","1",evaluate_table_group_mean},
     {"CSV内部結合","資料","csv-inner-join","1",evaluate_csv_extended},
     {"記述統計","資料","exact-statistics","1",evaluate_specialized_analysis},
@@ -10459,7 +10799,7 @@ static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j,
     }
     if (ctx->c70_r21 && leaf==0) {
         int contents=-1;
-        int output=math_report_descriptor(&saved,body,&contents);
+        int output=report_descriptor(&saved,body,&contents,math_report_name);
         const MdRecorded *producer=prior;
         if (output<0) {
             int reference=field(&saved,contents,"記録参照");
@@ -10834,6 +11174,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r22 = grammar >= MD_INPUT_C70_R22,
         .c70_r23 = grammar >= MD_INPUT_C70_R23,
         .c70_r24 = grammar >= MD_INPUT_C70_R24,
+        .c70_r25 = grammar >= MD_INPUT_C70_R25,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
