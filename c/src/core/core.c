@@ -698,7 +698,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -7548,12 +7548,171 @@ static void write_scoped_candidates(MdWriter *writer,const ScopedRelationSource 
     if (limited) md_write(writer,",\"不足候補制限\":true");
 }
 
+static const char *document_trace_operation(MdRelTraceOperation operation)
+{
+    switch (operation) {
+        case MD_REL_TRACE_DOCUMENT: return "資料前提";
+        case MD_REL_TRACE_CONDITION: return "条件適用";
+        case MD_REL_TRACE_AND_INTRO: return "連言導入";
+        case MD_REL_TRACE_AND_ELIM: return "連言除去";
+        case MD_REL_TRACE_OR_INTRO: return "選言導入";
+        case MD_REL_TRACE_QUERY_ASSUME: return "仮定";
+        case MD_REL_TRACE_CASE_ASSUME: return "場合の仮定";
+        case MD_REL_TRACE_IF_INTRO: return "含意導入";
+        case MD_REL_TRACE_OR_ELIM: return "場合分け";
+        case MD_REL_TRACE_ALL_INSTANCE: return "全称具体化";
+        case MD_REL_TRACE_LOCAL_WITNESS: return "存在の局所証人";
+        case MD_REL_TRACE_EXISTS_INTRO: return "存在導入";
+        case MD_REL_TRACE_ALL_INTRO: return "全称導入";
+        case MD_REL_TRACE_NEGATIVE_OR: return "否定変換";
+        default: return NULL;
+    }
+}
+
+typedef struct {
+    char key[65];
+    char *text;
+    size_t bytes;
+    bool predicate;
+} DocumentTraceLabel;
+
+typedef struct {
+    DocumentTraceLabel *entries;
+    size_t count,capacity;
+    bool limited;
+} DocumentTraceLabels;
+
+static bool collect_document_label(void *context,const char key[65],const char *label,size_t label_bytes,
+                                   const char *suffix,const char *time,size_t time_bytes,bool predicate)
+{
+    DocumentTraceLabels *labels=context;
+    if (labels->limited) return true;
+    for (size_t i=0;i<labels->count;++i) {
+        const DocumentTraceLabel *entry=&labels->entries[i];
+        if (entry->predicate==predicate && !strcmp(entry->key,key)) return true;
+    }
+    if (labels->count==labels->capacity) {
+        const size_t limit=2u*MD_REL_DOC_LOCAL_NAME_LIMIT;
+        size_t capacity=labels->capacity ? 2u*labels->capacity : 16u;
+        if (capacity>limit) { labels->limited=true; return true; }
+        DocumentTraceLabel *entries=realloc(labels->entries,capacity*sizeof *entries);
+        if (!entries) { labels->limited=true; return true; }
+        labels->entries=entries;
+        labels->capacity=capacity;
+    }
+    size_t suffix_bytes=suffix ? strlen(suffix) : 0;
+    size_t bytes=label_bytes+suffix_bytes+(time_bytes ? time_bytes+2u : 0u);
+    char *text=malloc(bytes+1u);
+    if (!text) { labels->limited=true; return true; }
+    memcpy(text,label,label_bytes);
+    if (suffix_bytes) memcpy(text+label_bytes,suffix,suffix_bytes);
+    if (time_bytes) {
+        text[label_bytes+suffix_bytes]='[';
+        memcpy(text+label_bytes+suffix_bytes+1u,time,time_bytes);
+        text[bytes-1u]=']';
+    }
+    text[bytes]='\0';
+    DocumentTraceLabel *entry=&labels->entries[labels->count++];
+    memcpy(entry->key,key,sizeof entry->key);
+    entry->text=text;
+    entry->bytes=bytes;
+    entry->predicate=predicate;
+    return true;
+}
+
+static const char *find_document_label(void *context,const char *key,bool predicate,size_t *bytes)
+{
+    const DocumentTraceLabels *labels=context;
+    for (size_t i=0;i<labels->count;++i) {
+        const DocumentTraceLabel *entry=&labels->entries[i];
+        if (entry->predicate!=predicate || strcmp(entry->key,key)) continue;
+        *bytes=entry->bytes;
+        return entry->text;
+    }
+    return NULL;
+}
+
+static void write_document_index(MdWriter *w,size_t index)
+{
+    char number[32];
+    int length=snprintf(number,sizeof number,"%zu",index);
+    if (length<0 || (size_t)length>=sizeof number) w->ok=false;
+    else md_write(w,number);
+}
+
+static bool write_document_trace(MdWriter *w,const ScopedRelationSource *docs,const ScopedRelationClaims *claims,
+                                 const MdRelDocumentTrace *trace,MdTruth truth)
+{
+    if (trace->support>trace->count || trace->refutation>trace->count ||
+        (trace->support!=0)!=((truth & MD_TRUTH_TRUE)!=0) ||
+        (trace->refutation!=0)!=((truth & MD_TRUTH_FALSE)!=0)) return false;
+    md_write(w,",\"導出\":{\"支持根\":"); write_document_index(w,trace->support);
+    md_write(w,",\"反証根\":"); write_document_index(w,trace->refutation);
+    md_write(w,",\"工程\":[");
+    for (size_t i=0;i<trace->count && w->ok;++i) {
+        const MdRelTraceNode *node=&trace->nodes[i];
+        const char *operation=document_trace_operation(node->operation);
+        bool material=node->operation==MD_REL_TRACE_DOCUMENT;
+        if (!operation || !node->formula || !*node->formula || node->scope>i ||
+            (material ? node->source>=claims->count : node->source!=MD_REL_DOCUMENT_LIMIT)) return false;
+        if (i) md_write(w,",");
+        md_write(w,"{\"工程\":"); write_document_index(w,i+1u);
+        md_write(w,",\"作用\":"); md_quote_n(w,operation,strlen(operation));
+        md_write(w,",\"命題\":"); md_quote_n(w,node->formula,strlen(node->formula));
+        md_write(w,",\"依存工程\":[");
+        for (size_t p=0;p<node->parent_count;++p) {
+            size_t parent=node->parents[p];
+            if (!parent || parent>i) return false;
+            if (p) md_write(w,",");
+            write_document_index(w,parent);
+        }
+        md_write(w,"]");
+        if (material) {
+            MdJsonSpan position=claims->positions[node->source];
+            size_t document=claims->documents[node->source];
+            const ChatSource *source=&docs[document].source;
+            if (position.begin>=position.end || position.end>source->length) return false;
+            md_write(w,",\"前提資料\":["); write_document_index(w,document+1u);
+            md_write(w,","); write_document_index(w,position.begin);
+            md_write(w,","); write_document_index(w,position.end);
+            md_write(w,"],\"原文\":");
+            md_quote_n(w,source->text+position.begin,position.end-position.begin);
+        }
+        if (node->scope) {
+            md_write(w,",\"仮定範囲\":"); write_document_index(w,node->scope);
+        }
+        md_write(w,"}");
+    }
+    md_write(w,"]}");
+    return true;
+}
+
+static bool finish_document_trace(MdWriter *writer,const ScopedRelationSource *docs,const ScopedRelationClaims *claims,
+                                  const MdRelDocumentTrace *trace,MdTruth truth)
+{
+    MdWriter base=*writer;
+    if (!trace->limited) {
+        if (!write_document_trace(writer,docs,claims,trace,truth)) return false;
+        md_write(writer,"}");
+        MdJson record;
+        if (writer->ok && writer->len<=4800u && md_json_parse(&record,writer->buf,writer->len) &&
+            record.count<=MD_JSON_NODES-86u) return true;
+        *writer=base;
+        writer->buf[writer->len]='\0';
+    }
+    md_write(writer,",\"工程制限\":true}");
+    return true;
+}
+
 static MdStatus scoped_relation_verdict(const RequestContext *ctx,
                                         const MdRecorded *const *inputs,size_t count,size_t target,
                                         size_t begin,size_t end,const char *scope,const char *premise_set,
                                         MdWriter *writer,MdTruth *truth,const char **reason)
 {
     const bool single=count==1u, formal=premise_set!=NULL;
+    const bool traced=ctx->c70_r29 && formal;
+    MdRelDocumentTrace trace={0};
+    DocumentTraceLabels trace_labels={0};
     MdStatus status=MD_OK;
     ScopedRelationSource *docs=calloc(count,sizeof *docs);
     if (!docs) return MD_ERROR;
@@ -7586,6 +7745,7 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
         else if (item->usable && ctx->c70_r17) md_rel_doc_enable_quantification(&item->scope);
         if (item->usable && ctx->c70_r22) md_rel_doc_enable_nullary(&item->scope);
         if (item->usable && ctx->c70_r23) md_rel_doc_enable_attribution(&item->scope);
+        if (item->usable && traced) md_rel_doc_enable_labels(&item->scope,collect_document_label,&trace_labels);
     }
     char set_digest[65];
     if (formal) {
@@ -7653,7 +7813,10 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
     if (connected) {
         bool local=docs[target].scope.local;
         bool allow_nullary=local && ctx->c70_r22;
-        MdRelStatus evaluated=ctx->c70_r20 ?
+        MdRelStatus evaluated=traced && !trace_labels.limited ?
+            md_rel_support_document_review_traced(goal,goal_bytes,set.claims,set.count,
+                docs[target].scope.quantifier_depth,allow_nullary,find_document_label,&trace_labels,&review,&trace) :
+            ctx->c70_r20 ?
             md_rel_support_document_review(goal,goal_bytes,set.claims,set.count,
                                            docs[target].scope.quantifier_depth,allow_nullary,&review) :
             (ctx->c70_r17 && local) ?
@@ -7710,9 +7873,15 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
     md_write(writer,",\"共通根拠\":"); write_scoped_proof(writer,docs,count,&set,roles,MD_TRUTH_CONFLICT);
     md_write(writer,",\"宣言根拠\":"); write_scoped_declarations(writer,docs,count,masks);
     if (ctx->c70_r20 && connected) write_scoped_candidates(writer,docs,&set,&review);
-    md_write(writer,"}");
+    if (traced) {
+        trace.limited|=trace_labels.limited;
+        if (!finish_document_trace(writer,docs,&set,&trace,proof.truth)) { status=MD_ERROR; goto finish; }
+    } else md_write(writer,"}");
     *truth=proof.truth;
 finish:
+    md_rel_document_trace_free(&trace);
+    for (size_t i=0;i<trace_labels.count;++i) free(trace_labels.entries[i].text);
+    free(trace_labels.entries);
     for (size_t i=0;i<set.count;++i) free((void *)set.claims[i].wire);
     free(docs);
     return status;
@@ -7723,10 +7892,12 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
 {
     if (!ctx->c70_r13 || ctx->parts) return MD_REJECTED;
     int mode=field(j,op,"計算種別"), display=field(j,op,"表示");
-    bool unique=str_is(j,mode,"唯一資料"), registered=str_is(j,mode,"登録資料");
+    bool unique_formal=ctx->c70_r29 && str_is(j,mode,"一資料前提");
+    bool unique=unique_formal || str_is(j,mode,"唯一資料"), registered=str_is(j,mode,"登録資料");
     bool named_collection=ctx->c70_r28 && str_is(j,mode,"指定資料別");
     bool collection=registered || named_collection;
-    bool formal=str_is(j,mode,"前提集合"), formal_named=formal && field(j,op,"入力位置列")>=0;
+    bool formal=unique_formal || str_is(j,mode,"前提集合");
+    bool formal_named=formal && !unique_formal && field(j,op,"入力位置列")>=0;
     bool automatic=unique || registered || (formal && !formal_named);
     size_t fields=(formal ? (formal_named ? 4u : 3u) : (automatic ? 3u : 4u))+(size_t)(display>=0);
     if (!object_size(j,op,fields) || (formal && !ctx->c70_r20) ||
@@ -7754,8 +7925,9 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
             else return MD_REJECTED;
             return MD_OK;
         }
+        bool proof_style=ctx->c70_r29 && formal && (str_is(j,style,"表") || str_is(j,style,"手順"));
         if ((style<0 && limit<0) || !object_size(j,display,(size_t)(style>=0)+(size_t)(limit>=0)) ||
-            (style>=0 && !(str_is(j,style,"文") || str_is(j,style,"箇条書き") || str_is(j,style,"引用"))))
+            (style>=0 && !(proof_style || str_is(j,style,"文") || str_is(j,style,"箇条書き") || str_is(j,style,"引用"))))
             return MD_REJECTED;
         if (limit>=0) {
             size_t maximum;
@@ -7841,7 +8013,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     MdWriter w={result->evidence,0,sizeof result->evidence,true};
     MdTruth truth=MD_TRUTH_UNKNOWN;
     const char *scope=unique ? "唯一資料" : "単独";
-    const char *premise_set=formal ? (formal_named ? "指定資料" : "全資料") : NULL;
+    const char *premise_set=unique_formal ? "唯一資料" : formal ? (formal_named ? "指定資料" : "全資料") : NULL;
     if (collection) {
         md_write(&w,named_collection ? "{\"判定\":\"資料別\",\"資料範囲\":\"指定資料別\",\"資料別判定\":[" :
                                        "{\"判定\":\"資料別\",\"資料範囲\":\"登録資料\",\"資料別判定\":[");
@@ -9477,6 +9649,15 @@ static MdStatus project_document_judgment(const RequestContext *ctx,const char *
     if (!kind(&saved,relation,MD_JSON_OBJECT) || !nonempty_string(&saved,label) ||
         (!prior->active && !str_is(&saved,label,"未確定") && !str_is(&saved,label,"矛盾")) ||
         (detail && str_is(&saved,field(&saved,body,"理由"),"CHAT_EXPLANATION_READY"))) return MD_OK;
+    if (ctx->c70_r29) {
+        bool traced=field(&saved,relation,"導出")>=0 || field(&saved,relation,"工程制限")>=0;
+        if (detail && traced) format="手順";
+        if ((!strcmp(format,"表") || !strcmp(format,"手順")) && !traced) {
+            use_judgment(details,prior->id);
+            *reason="RELATION_DOCUMENT_TRACE_UNAVAILABLE";
+            return MD_OK;
+        }
+    }
 
     MdWriter proof={scratch->evidence,0,sizeof scratch->evidence,true};
     md_write_json(&proof,&saved,relation);
@@ -9525,11 +9706,13 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
                      (str_is(j,format,"文") || str_is(j,format,"箇条書き") || str_is(j,format,"引用"));
         bool json=ctx->c70_r28 && str_is(j,format,"JSON") &&
                   (str_is(j,action,"形式変換") || str_is(j,action,"再表示"));
-        bool reformat=(formats || json) && object_size(j,display,1u+(size_t)(lang>=0));
+        bool proof=ctx->c70_r29 && (str_is(j,format,"表") || str_is(j,format,"手順")) &&
+                   (str_is(j,action,"形式変換") || str_is(j,action,"再表示"));
+        bool reformat=(formats || json || proof) && object_size(j,display,1u+(size_t)(lang>=0));
         if (detail || reformat) {
             MdStatus status=project_document_judgment(ctx,detail ? "文" : j->nodes[format].text,
                                                        detail,details,scratch,reason);
-            if (status!=MD_OK || details->document_relation) return status;
+            if (status!=MD_OK || details->document_relation || (proof && *reason)) return status;
         }
     }
     if (ctx->c70_r8 && str_is(j,action,"形式変換") && str_is(j,field(j,display,"形式"),"引用") &&
@@ -11213,6 +11396,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r26 = grammar >= MD_INPUT_C70_R26,
         .c70_r27 = grammar >= MD_INPUT_C70_R27,
         .c70_r28 = grammar >= MD_INPUT_C70_R28,
+        .c70_r29 = grammar >= MD_INPUT_C70_R29,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

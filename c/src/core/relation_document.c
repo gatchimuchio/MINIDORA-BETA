@@ -364,6 +364,14 @@ typedef struct {
     size_t count_before, count_after;
 } GroundStatement;
 
+static bool remember_label(const MdRelDocHeader *header,const char key[65],Slice label,
+                           const char *suffix,Slice time,bool relation)
+{
+    return !header->label_visit ||
+           header->label_visit(header->label_context,key,label.text,label.bytes,suffix,
+                               time.bytes ? time.text : NULL,time.bytes,relation);
+}
+
 static unsigned role_index(const MdRelDocHeader *header, MdRelDocLocalNames *names,
                            const Bindings *bindings, Slice name, bool delimited)
 {
@@ -379,6 +387,7 @@ static unsigned role_index(const MdRelDocHeader *header, MdRelDocLocalNames *nam
         md_quote_n(&w,name.text,name.bytes);
         md_write(&w,"]");
         if (!w.ok || !md_artifact_sha256(tuple,w.len,key)) return UNBOUND_SUBJECT;
+        if (!remember_label(header,key,name,NULL,(Slice){0},false)) return UNBOUND_SUBJECT;
         for (size_t i=0;i<names->count;++i)
             if (!strcmp(key,names->keys[i])) return (unsigned)i;
         if (names->count==MD_REL_DOC_LOCAL_NAME_CAP) {
@@ -389,7 +398,9 @@ static unsigned role_index(const MdRelDocHeader *header, MdRelDocLocalNames *nam
         return (unsigned)names->count++;
     }
     for (size_t i=0;i<header->alias_count;++i)
-        if (equal(name,referenced(header,header->aliases[i].name))) return (unsigned)i;
+        if (equal(name,referenced(header,header->aliases[i].name)))
+            return remember_label(header,header->aliases[i].key,name,NULL,(Slice){0},false) ?
+                   (unsigned)i : UNBOUND_SUBJECT;
     return UNBOUND_SUBJECT;
 }
 
@@ -429,7 +440,8 @@ static bool formula_size(Slice formula)
     return true;
 }
 
-static bool predicate_key(Slice stem, const char *ending, Slice time, bool local, char out[65])
+static bool predicate_key(const MdRelDocHeader *header, Slice stem, const char *ending,
+                          Slice time, bool local, char out[65])
 {
     if (!label_valid(stem,false,false)) return false;
     /* Distinguish ordinary documented predicates from names, existing C20
@@ -448,12 +460,14 @@ static bool predicate_key(Slice stem, const char *ending, Slice time, bool local
     writer.len+=stem.bytes;
     writer.buf[writer.len]='\0';
     if (ending) md_write(&writer,ending);
-    return writer.ok && md_artifact_sha256(key,writer.len,out);
+    return writer.ok && md_artifact_sha256(key,writer.len,out) &&
+           remember_label(header,out,stem,ending,time,true);
 }
 
 typedef struct { const char *form,*lemma; bool negative; } PredicateForm;
 
-static bool state_predicate(Slice text, bool bare, bool copular, Slice time, bool local, GroundAtom *out)
+static bool state_predicate(const MdRelDocHeader *header, Slice text, bool bare, bool copular,
+                            Slice time, bool local, GroundAtom *out)
 {
     enum { COPULA_FORMS = 8 };
     static const PredicateForm suffixes[]={
@@ -478,11 +492,11 @@ static bool state_predicate(Slice text, bool bare, bool copular, Slice time, boo
     for (size_t i=0;i<forms;++i) {
         Slice root=text;
         if (!remove_suffix(&root,suffixes[i].form)) continue;
-        if (!predicate_key(trim(root),suffixes[i].lemma,time,local,out->relation)) return false;
+        if (!predicate_key(header,trim(root),suffixes[i].lemma,time,local,out->relation)) return false;
         out->negative=suffixes[i].negative;
         return true;
     }
-    return bare && predicate_key(text,NULL,time,local,out->relation);
+    return bare && predicate_key(header,text,NULL,time,local,out->relation);
 }
 
 static bool ascii_letter(char c)
@@ -639,6 +653,13 @@ void md_rel_doc_enable_attribution(MdRelDocHeader *header)
     if (header && header->local) header->attribution=true;
 }
 
+void md_rel_doc_enable_labels(MdRelDocHeader *header,MdRelDocLabelVisit visit,void *context)
+{
+    if (!header) return;
+    header->label_visit=visit;
+    header->label_context=context;
+}
+
 static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice formula,
                       bool bare, unsigned prior, bool implicit, Slice time, const Bindings *bindings,
                       unsigned depth, GroundAtom *out)
@@ -665,7 +686,7 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
     Slice function_name,args;
     bool explicit_functions=names && header->nullary;
     if (explicit_functions && function_parts(formula,&function_name,&args) &&
-        predicate_key(function_name,NULL,time,true,out->relation))
+        predicate_key(header,function_name,NULL,time,true,out->relation))
         return function_arguments(header,names,args,bindings,out);
 
     static const char *const particles[]={"は","が"};
@@ -680,14 +701,14 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
         predicate=section(formula,topic.offset+topic.width,formula.bytes);
     } else {
         if (!explicit_functions && function_parts(formula,&function_name,&args) && args.bytes &&
-            predicate_key(function_name,NULL,time,names!=NULL,out->relation) &&
+            predicate_key(header,function_name,NULL,time,names!=NULL,out->relation) &&
             function_arguments(header,names,args,bindings,out)) return true;
         if (explicit_functions && (!implicit || prior==UNBOUND_SUBJECT || !bare) &&
             ascii_identifier(formula,true))
-            return predicate_key(formula,NULL,time,true,out->relation);
+            return predicate_key(header,formula,NULL,time,true,out->relation);
         if (!implicit) return false;
     }
-    if (subject==UNBOUND_SUBJECT || !state_predicate(predicate,bare,false,time,names!=NULL,out)) return false;
+    if (subject==UNBOUND_SUBJECT || !state_predicate(header,predicate,bare,false,time,names!=NULL,out)) return false;
     out->count=1u;
     out->roles[0]=subject;
     out->has_subject=true;
@@ -1010,13 +1031,13 @@ static int quantifier_node(GroundFormula *out, GroundLogic logic, Slice binding,
     return index;
 }
 
-static int categorical_body(const QuantifierParts *parts, Slice time, bool local,
+static int categorical_body(const MdRelDocHeader *header, const QuantifierParts *parts, Slice time, bool local,
                             unsigned binder, GroundFormula *out)
 {
     GroundAtom category={.roles={BOUND_VARIABLE+binder},.count=1u};
     GroundAtom property={.roles={BOUND_VARIABLE+binder},.count=1u};
-    if (!predicate_key(parts->category,NULL,time,local,category.relation) ||
-        !state_predicate(parts->body,false,true,time,local,&property)) return -1;
+    if (!predicate_key(header,parts->category,NULL,time,local,category.relation) ||
+        !state_predicate(header,parts->body,false,true,time,local,&property)) return -1;
     /* The ordinary negative universal can describe either every member's
        negation or a counterexample. Only explicit scope selects one. */
     if (parts->logic==GROUND_ALL && property.negative) return -1;
@@ -1037,7 +1058,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
 static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, const GroundFormula *formula,
                                    int index, unsigned depth, size_t *json_nodes, bool quoted);
 
-typedef struct { Slice speaker, body; const char *kind; } AttributionParts;
+typedef struct { Slice speaker, body, label; const char *kind; } AttributionParts;
 
 static const char *attribution_kind(Slice ending)
 {
@@ -1089,7 +1110,8 @@ static CutStatus attribution_parts(Slice text, AttributionParts *out)
             kind=attribution_kind(trim(section(report,ending.offset,report.bytes)));
         }
         if (!kind || !quote_group(quoted,&body)) return BAD_GROUP;
-        *out=(AttributionParts){trim(section(text,0,speaker_end)),body,kind};
+        *out=(AttributionParts){trim(section(text,0,speaker_end)),body,
+                               section(text,speaker_end,text.bytes),kind};
         return CUT_FOUND;
     }
     return status;
@@ -1152,7 +1174,8 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
     names->count=saved_names;
     if (root<0) return -1;
     claim.roles[0]=role_index(header,names,bindings,parts->speaker,true);
-    if (claim.roles[0]==UNBOUND_SUBJECT) return -1;
+    if (claim.roles[0]==UNBOUND_SUBJECT ||
+        !remember_label(header,claim.relation,parts->label,NULL,time,true)) return -1;
     int index=formula_node(out,GROUND_ATOM);
     if (index>=0) out->nodes[index].atom=claim;
     return index;
@@ -1237,7 +1260,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
                 return -1;
             }
             nested.names[nested.count++]=quantifier.variable;
-            int body=quantifier.category.bytes ? categorical_body(&quantifier,time,names!=NULL,slot,out) :
+            int body=quantifier.category.bytes ? categorical_body(header,&quantifier,time,names!=NULL,slot,out) :
                 read_formula_node(header,names,quantifier.body,false,UNBOUND_SUBJECT,false,time,
                                   &nested,depth+1u,out);
             return quantifier_node(out,quantifier.logic,quantifier.variable,slot,body);

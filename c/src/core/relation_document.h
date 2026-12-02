@@ -14,6 +14,14 @@ typedef enum { MD_REL_DOC_OK, MD_REL_DOC_INCOMPLETE, MD_REL_DOC_INVALID, MD_REL_
 
 typedef struct { MdJsonSpan value, witness; } MdRelDocField;
 
+/* key is a transient NUL-terminated digest. label and time refer to stable
+   input bytes. suffix, if present, is static canonical predicate text.
+   A visitor may collect labels for alternatives the parser later discards.
+   It cannot supply or modify any identity or premise. On failure it should
+   retain its error for the caller even if the parser tries another reading. */
+typedef bool (*MdRelDocLabelVisit)(void *context,const char key[65],const char *label,size_t label_bytes,
+                                   const char *suffix,const char *time,size_t time_bytes,bool relation);
+
 typedef struct {
     MdJsonSpan name;
     MdRelDocField id;
@@ -38,6 +46,8 @@ typedef struct {
     MdJsonSpan problem;
     bool local, premise_scope, nullary, attribution;
     unsigned quantifier_depth;
+    MdRelDocLabelVisit label_visit;
+    void *label_context;
 } MdRelDocHeader;
 
 /* Fields refer to immutable attachment bytes owned by the caller. Repeated
@@ -59,6 +69,7 @@ void md_rel_doc_enable_extended_quantification(MdRelDocHeader *header);
 void md_rel_doc_enable_nullary(MdRelDocHeader *header);
 /* Admit quoted attribution as a scoped claim by its speaker. */
 void md_rel_doc_enable_attribution(MdRelDocHeader *header);
+void md_rel_doc_enable_labels(MdRelDocHeader *header, MdRelDocLabelVisit visit, void *context);
 bool md_rel_doc_scope_equal(const MdRelDocHeader *a, const MdRelDocHeader *b);
 bool md_rel_doc_share_id(const MdRelDocHeader *a, const MdRelDocHeader *b);
 

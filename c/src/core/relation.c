@@ -22,6 +22,44 @@ typedef struct {
     union { char id[MD_ID_LIMIT + 1]; int64_t integer; } value;
 } Term;
 
+typedef struct { const Term *values[MD_REL_DOCUMENT_QUERY_BINDERS]; } DocumentBinding;
+
+typedef struct {
+    MdRelTraceOperation operation;
+    size_t formula, source, scope, parent_count, parents[1+2*MD_REL_DOCUMENT_PREMISES];
+    DocumentBinding binding;
+} TraceStep;
+
+typedef struct {
+    TraceStep *steps;
+    size_t count, capacity;
+    bool limited;
+} TraceArena;
+
+static size_t trace_step(TraceArena *arena, const TraceStep *step)
+{
+    enum { TRACE_CAPTURE_LIMIT = 32768 };
+    if (!arena || arena->limited) return 0;
+    for (size_t i = 0; i < step->parent_count; ++i)
+        if (!step->parents[i]) return 0;
+    if (arena->count == TRACE_CAPTURE_LIMIT) {
+        arena->limited = true;
+        return 0;
+    }
+    if (arena->count == arena->capacity) {
+        size_t capacity = arena->capacity ? arena->capacity * 2u : 64u;
+        TraceStep *steps = realloc(arena->steps, capacity * sizeof *steps);
+        if (!steps) {
+            arena->limited = true;
+            return 0;
+        }
+        arena->steps = steps;
+        arena->capacity = capacity;
+    }
+    arena->steps[arena->count++] = *step;
+    return arena->count;
+}
+
 typedef struct {
     char name[MD_ID_LIMIT + 1];
     Term term;
@@ -46,6 +84,7 @@ typedef struct {
     bool relevant;
     bool ground;
     BinaryKinds binary_kinds[MD_REL_PREMISES];
+    MdRelTraceOperation trace_operation;
 } Rule;
 
 typedef struct {
@@ -53,6 +92,7 @@ typedef struct {
     unsigned priority;
     uint64_t source_facts;
     bool used[MD_MAX_TURNS];
+    size_t trace;
 } Fact;
 
 typedef struct {
@@ -65,6 +105,8 @@ typedef struct {
     size_t possible_count;
     MdRelConditionGate gate;
     void *gate_context;
+    TraceArena *trace;
+    size_t trace_scope;
 } Closure;
 
 typedef struct {
@@ -494,7 +536,7 @@ static bool bind_atom(const Atom *pattern, const Atom *fact, Bindings *bindings)
     return true;
 }
 
-static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
+static MdRelStatus add_fact_traced(Closure *c, const Fact *fact, const TraceStep *step, bool *changed)
 {
     size_t first = 0, end = c->fact_count;
     if (c->ground_index) {
@@ -512,6 +554,7 @@ static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
         if (prior->priority < fact->priority ||
             (prior->priority == fact->priority && !prior->source_facts && fact->source_facts)) {
             *prior = *fact;
+            if (step) prior->trace = trace_step(c->trace, step);
             *changed = true;
         }
         return MD_REL_OK;
@@ -523,9 +566,16 @@ static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
         if (key % 2u == 0 && ++c->ground_material > limit) return MD_REL_LIMIT;
         c->ground_index[key] = c->fact_count + 1u;
     }
-    c->facts[c->fact_count++] = *fact;
+    Fact *accepted = &c->facts[c->fact_count++];
+    *accepted = *fact;
+    if (step) accepted->trace = trace_step(c->trace, step);
     *changed = true;
     return MD_REL_OK;
+}
+
+static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
+{
+    return add_fact_traced(c, fact, NULL, changed);
 }
 
 static MdRelStatus derive(Closure *c, const Rule *rule, const Bindings *bindings,
@@ -549,6 +599,20 @@ static MdRelStatus derive(Closure *c, const Rule *rule, const Bindings *bindings
         for (size_t i = 0; i < MD_MAX_TURNS; ++i) candidate.used[i] |= premise->used[i];
     }
     if (rule->source < MD_MAX_TURNS) candidate.used[rule->source] = true;
+    if (c->trace) {
+        /* Material-to-supported promotion shares the selected proof. */
+        if (rule->trace_operation == MD_REL_TRACE_NONE) {
+            candidate.trace = premises[0]->trace;
+            return add_fact(c, &candidate, changed);
+        }
+        TraceStep step = {
+            .operation=rule->trace_operation,
+            .formula=(size_t)candidate.atom.roles[0].term.value.integer / 2u,
+            .source=MD_REL_DOCUMENT_LIMIT, .scope=c->trace_scope, .parent_count=rule->count
+        };
+        for (size_t p = 0; p < rule->count; ++p) step.parents[p] = premises[p]->trace;
+        return add_fact_traced(c, &candidate, &step, changed);
+    }
     return add_fact(c, &candidate, changed);
 }
 
@@ -1251,6 +1315,8 @@ typedef struct {
     FormulaKind kind;
     Atom atom;
     size_t count, operands[MD_REL_DOCUMENT_PREMISES];
+    size_t traced_quantifier;
+    DocumentBinding traced_binding;
     unsigned binder, free_slots;
     bool flat, ground, quantified;
 } Formula;
@@ -1262,14 +1328,14 @@ typedef struct {
     size_t count, capacity;
     size_t *choices, choice_count, choice_capacity;
     const QuantifiedDocument *document;
+    TraceArena *trace;
     bool split[FORMULA_SCOPED_SYMBOLS];
     unsigned attempts, examined, planning, quantifier_depth;
     bool allow_nullary, has_quantifiers;
 } FormulaProgram;
 
-typedef struct { bool found, used[MD_MAX_TURNS]; } FormulaProof;
+typedef struct { bool found, used[MD_MAX_TURNS]; size_t trace; } FormulaProof;
 typedef struct { char names[MD_REL_DOCUMENT_QUERY_BINDERS][MD_ID_LIMIT+1u]; unsigned count; } FormulaBinders;
-typedef struct { const Term *values[MD_REL_DOCUMENT_QUERY_BINDERS]; } DocumentBinding;
 
 static const char formula_slots[][3]={"q0","q1","q2","q3","q4","q5","q6","q7"};
 _Static_assert(sizeof formula_slots / sizeof formula_slots[0] == MD_REL_DOCUMENT_QUERY_BINDERS,
@@ -1478,13 +1544,15 @@ static Atom formula_atom(size_t key)
     return atom;
 }
 
-static MdRelStatus add_formula_rule(Closure *closure, size_t head, const size_t *args, size_t count)
+static MdRelStatus add_formula_rule(Closure *closure, size_t head, const size_t *args, size_t count,
+                                     MdRelTraceOperation trace_operation)
 {
     Rule *rule = &closure->rules[closure->rule_count++];
     rule->count = count;
     rule->head = formula_atom(head);
     rule->source = MD_MAX_TURNS;
     rule->relevant = rule->ground = true;
+    rule->trace_operation = trace_operation;
     if (count > MD_REL_PREMISES) {
         rule->extra_premises = calloc(count - MD_REL_PREMISES, sizeof *rule->extra_premises);
         if (!rule->extra_premises) return MD_REL_ERROR;
@@ -1513,21 +1581,23 @@ static MdRelStatus compile_formula_rules(Closure *closure, const FormulaProgram 
         const Formula *formula = &program->formulas[i];
         if (!formula->ground || formula->kind == FORMULA_ATOM) continue;
         size_t material = formula_key(program, i, true), supported = formula_key(program, i, false);
-        MdRelStatus status = add_formula_rule(closure, supported, &material, 1);
+        MdRelStatus status = add_formula_rule(closure, supported, &material, 1, MD_REL_TRACE_NONE);
         if (status != MD_REL_OK) return status;
         size_t args[MD_REL_DOCUMENT_PREMISES];
         for (size_t j = 0; j < formula->count; ++j)
             args[j] = formula_key(program, formula->operands[j], false);
         if (formula->kind == FORMULA_IF) {
             const size_t premises[] = {material, args[0]};
-            status = add_formula_rule(closure, formula_key(program, formula->operands[1], true), premises, 2);
+            status = add_formula_rule(closure, formula_key(program, formula->operands[1], true), premises, 2,
+                                      MD_REL_TRACE_CONDITION);
         } else if (formula->kind == FORMULA_AND) {
-            status = add_formula_rule(closure, supported, args, formula->count);
+            status = add_formula_rule(closure, supported, args, formula->count, MD_REL_TRACE_AND_INTRO);
             for (size_t j = 0; j < formula->count && status == MD_REL_OK; ++j)
-                status = add_formula_rule(closure, formula_key(program, formula->operands[j], true), &material, 1);
+                status = add_formula_rule(closure, formula_key(program, formula->operands[j], true), &material, 1,
+                                          MD_REL_TRACE_AND_ELIM);
         } else {
             for (size_t j = 0; j < formula->count && status == MD_REL_OK; ++j)
-                status = add_formula_rule(closure, supported, &args[j], 1);
+                status = add_formula_rule(closure, supported, &args[j], 1, MD_REL_TRACE_OR_INTRO);
         }
         if (status != MD_REL_OK) return status;
     }
@@ -1540,22 +1610,42 @@ static const Fact *formula_fact(const Closure *closure, size_t key)
     return found ? &closure->facts[found - 1u] : NULL;
 }
 
-static MdRelStatus add_formula_fact(Closure *closure, size_t key, size_t source)
+static size_t trace_formula(TraceArena *arena, MdRelTraceOperation operation, size_t formula,
+                            size_t source, size_t scope, const DocumentBinding *binding,
+                            const size_t *parents, size_t count)
 {
-    Fact fact = {.atom=formula_atom(key)};
+    if (!arena) return 0;
+    TraceStep step = {.operation=operation,.formula=formula,.source=source,.scope=scope,.parent_count=count};
+    if (binding) step.binding = *binding;
+    if (count) memcpy(step.parents, parents, count * sizeof *parents);
+    return trace_step(arena, &step);
+}
+
+static size_t trace_inference(const Closure *closure, MdRelTraceOperation operation, size_t formula,
+                               const DocumentBinding *binding, const size_t *parents, size_t count)
+{
+    return trace_formula(closure->trace, operation, formula, MD_REL_DOCUMENT_LIMIT,
+                         closure->trace_scope, binding, parents, count);
+}
+
+static MdRelStatus add_formula_fact(Closure *closure, size_t key, size_t source, size_t trace)
+{
+    Fact fact = {.atom=formula_atom(key),.trace=trace};
     if (source < MD_MAX_TURNS) fact.used[source] = true;
     bool changed;
     return add_fact(closure, &fact, &changed);
 }
 
 static MdRelStatus seed_document_formula(Closure *closure, const FormulaProgram *program,
-                                          size_t index, size_t source)
+                                          size_t index, size_t source, size_t trace)
 {
     const Formula *formula = &program->formulas[index];
     if (formula->kind != FORMULA_AND)
-        return add_formula_fact(closure, formula_key(program, index, true), source);
+        return add_formula_fact(closure, formula_key(program, index, true), source, trace);
     for (size_t i = 0; i < formula->count; ++i) {
-        MdRelStatus status = seed_document_formula(closure, program, formula->operands[i], source);
+        size_t child = formula->operands[i];
+        size_t part = trace_inference(closure, MD_REL_TRACE_AND_ELIM, child, NULL, &trace, 1);
+        MdRelStatus status = seed_document_formula(closure, program, child, source, part);
         if (status != MD_REL_OK) return status;
     }
     return MD_REL_OK;
@@ -1579,7 +1669,7 @@ static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure
 static MdRelStatus prove_quantifier_plan(FormulaProgram *program, const Closure *closure,
                                          const Formula *plan, unsigned depth, FormulaProof *out);
 static MdRelStatus prove_quantified_formula(FormulaProgram *program, const Closure *closure,
-                                            const Formula *formula, const DocumentBinding *binding,
+                                             size_t goal, const Formula *formula, const DocumentBinding *binding,
                                             unsigned depth, FormulaProof *out);
 static MdRelStatus ground_document_formula(FormulaProgram *program, size_t index,
                                            const DocumentBinding *binding, size_t *out);
@@ -1596,16 +1686,21 @@ static MdRelStatus copy_formula_facts(const Closure *from, Closure *to)
 }
 
 static MdRelStatus prove_under(FormulaProgram *program, const Closure *closure, size_t assumption,
-                                size_t goal, const DocumentBinding *binding, unsigned depth, FormulaProof *out)
+                                size_t goal, const DocumentBinding *binding, unsigned depth,
+                                MdRelTraceOperation opening, size_t *assumed, FormulaProof *out)
 {
+    *assumed = 0;
     size_t key = formula_key(program, assumption, true);
     if (formula_fact(closure, key)) return prove_formula(program, closure, goal, binding, depth, out);
 
     Closure branch;
     MdRelStatus status = copy_formula_facts(closure, &branch);
-    if (status == MD_REL_OK)
-        status = binding ? seed_document_formula(&branch, program, assumption, MD_MAX_TURNS) :
-                           add_formula_fact(&branch, key, MD_MAX_TURNS);
+    if (status == MD_REL_OK) {
+        *assumed = trace_inference(closure, opening, assumption, NULL, NULL, 0);
+        branch.trace_scope = *assumed;
+        status = binding ? seed_document_formula(&branch, program, assumption, MD_MAX_TURNS, *assumed) :
+                           add_formula_fact(&branch, key, MD_MAX_TURNS, *assumed);
+    }
     if (status == MD_REL_OK) status = saturate_formula(program, &branch);
     if (status == MD_REL_OK) status = prove_formula(program, &branch, goal, binding, depth, out);
     free(branch.facts);
@@ -1626,20 +1721,27 @@ static MdRelStatus prove_by_cases(FormulaProgram *program, const Closure *closur
 
         FormulaProof joined = {.found=true};
         merge_formula_proof(&joined, fact->used);
+        size_t parents[1+2*MD_REL_DOCUMENT_PREMISES] = {fact->trace};
+        size_t parent_count = 1;
         MdRelStatus status = MD_REL_OK;
         program->split[index] = true;
         for (size_t j = 0; j < pivot.count; ++j) {
             FormulaProof branch;
-            status = prove_under(program, closure, pivot.operands[j], goal, binding, depth + 1, &branch);
+            size_t assumed;
+            status = prove_under(program, closure, pivot.operands[j], goal, binding, depth + 1,
+                                 MD_REL_TRACE_CASE_ASSUME, &assumed, &branch);
             if (status != MD_REL_OK || !branch.found) {
                 joined.found = false;
                 break;
             }
             merge_formula_proof(&joined, branch.used);
+            if (assumed) parents[parent_count++] = assumed;
+            parents[parent_count++] = branch.trace;
         }
         program->split[index] = false;
         if (status != MD_REL_OK) return status;
         if (joined.found) {
+            joined.trace = trace_inference(closure, MD_REL_TRACE_OR_ELIM, goal, binding, parents, parent_count);
             *out = joined;
             return MD_REL_OK;
         }
@@ -1661,6 +1763,7 @@ static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure
     const Fact *direct = formula_fact(closure, formula_key(program, goal, false));
     if (direct) {
         out->found = true;
+        out->trace = direct->trace;
         merge_formula_proof(out, direct->used);
         return MD_REL_OK;
     }
@@ -1669,23 +1772,32 @@ static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure
         MdRelStatus status = prove_quantifier_plan(program, closure, &formula, depth + 1, out);
         if (status != MD_REL_OK || out->found) return status;
     } else if (binding && (formula.kind == FORMULA_ALL || formula.kind == FORMULA_EXISTS)) {
-        MdRelStatus status = prove_quantified_formula(program, closure, &formula, binding, depth + 1, out);
+        MdRelStatus status = prove_quantified_formula(program, closure, goal, &formula, binding, depth + 1, out);
         if (status != MD_REL_OK || out->found) return status;
     } else if (formula.kind == FORMULA_IF) {
         size_t antecedent = formula.operands[0];
         if (!program->formulas[antecedent].flat) return MD_REL_INVALID;
         MdRelStatus status = binding ? ground_document_formula(program, antecedent, binding, &antecedent) : MD_REL_OK;
+        size_t assumed = 0;
         if (status == MD_REL_OK)
-            status = prove_under(program, closure, antecedent, formula.operands[1], binding, depth + 1, out);
+            status = prove_under(program, closure, antecedent, formula.operands[1], binding, depth + 1,
+                                 MD_REL_TRACE_QUERY_ASSUME, &assumed, out);
+        if (status == MD_REL_OK && out->found) {
+            const size_t parents[] = {assumed,out->trace};
+            out->trace = trace_inference(closure, MD_REL_TRACE_IF_INTRO, goal, binding,
+                                          parents + !assumed, assumed ? 2u : 1u);
+        }
         if (status != MD_REL_OK || out->found) return status;
     } else if (formula.kind == FORMULA_AND || formula.kind == FORMULA_OR) {
         FormulaProof joined = {.found=formula.kind == FORMULA_AND};
+        size_t parents[MD_REL_DOCUMENT_PREMISES];
         for (size_t i = 0; i < formula.count; ++i) {
             FormulaProof child;
             MdRelStatus status = prove_formula(program, closure, formula.operands[i], binding, depth + 1, &child);
             if (status != MD_REL_OK) return status;
             if (formula.kind == FORMULA_OR) {
                 if (child.found) {
+                    child.trace = trace_inference(closure, MD_REL_TRACE_OR_INTRO, goal, binding, &child.trace, 1);
                     *out = child;
                     return MD_REL_OK;
                 }
@@ -1694,9 +1806,11 @@ static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure
                 break;
             } else {
                 merge_formula_proof(&joined, child.used);
+                parents[i] = child.trace;
             }
         }
         if (joined.found) {
+            joined.trace = trace_inference(closure, MD_REL_TRACE_AND_INTRO, goal, binding, parents, formula.count);
             *out = joined;
             return MD_REL_OK;
         }
@@ -1706,7 +1820,7 @@ static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure
 
 enum { QUANTIFIED_TERMS=48, QUANTIFIED_FACTS=1024 };
 
-typedef struct { size_t formula, source; } FormulaRow;
+typedef struct { size_t formula, source, trace; } FormulaRow;
 typedef struct { FormulaRow *rows; size_t count, capacity; } FormulaRows;
 struct QuantifiedDocument {
     FormulaRows scoped[FORMULA_SCOPES], universal;
@@ -1715,7 +1829,7 @@ struct QuantifiedDocument {
     bool required_scopes[FORMULA_SCOPES];
 };
 
-typedef struct { size_t goals[QUANTIFIED_TERMS], count; unsigned depth; bool arbitrary; } QuantifiedQuery;
+typedef struct { size_t goals[QUANTIFIED_TERMS], formula, count; unsigned depth; bool arbitrary; } QuantifiedQuery;
 
 static const Term arbitrary_terms[MD_REL_DOCUMENT_QUERY_BINDERS] = {
     {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary"}},
@@ -1781,7 +1895,8 @@ static MdRelStatus ground_document_formula(FormulaProgram *program, size_t index
 }
 
 static MdRelStatus remember_document_row(const FormulaProgram *program, FormulaRows *set,
-                                         size_t index, size_t source)
+                                          size_t index, size_t source, size_t trace,
+                                          MdRelTraceOperation operation)
 {
     for (size_t i = 0; i < set->count; ++i) {
         if (set->rows[i].formula == index) return MD_REL_OK;
@@ -1795,23 +1910,28 @@ static MdRelStatus remember_document_row(const FormulaProgram *program, FormulaR
         set->rows = rows;
         set->capacity = capacity;
     }
-    set->rows[set->count++] = (FormulaRow){index,source};
+    if (operation != MD_REL_TRACE_NONE)
+        trace = trace_formula(program->trace, operation, index, MD_REL_DOCUMENT_LIMIT, 0, NULL, &trace, 1);
+    set->rows[set->count++] = (FormulaRow){index,source,trace};
     return MD_REL_OK;
 }
 
 static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDocument *document,
-                                         size_t index, size_t source)
+                                          size_t index, size_t source, size_t trace)
 {
     const Formula formula = program->formulas[index];
     if (formula.kind == FORMULA_AND) {
         for (size_t i = 0; i < formula.count; ++i) {
-            MdRelStatus status = collect_quantified_row(program, document, formula.operands[i], source);
+            size_t child = formula.operands[i];
+            size_t part = trace_formula(program->trace, MD_REL_TRACE_AND_ELIM, child,
+                                        MD_REL_DOCUMENT_LIMIT, 0, NULL, &trace, 1);
+            MdRelStatus status = collect_quantified_row(program, document, child, source, part);
             if (status != MD_REL_OK) return status;
         }
         return MD_REL_OK;
     }
     if (formula.kind == FORMULA_ALL)
-        return remember_document_row(program, &document->universal, index, source);
+        return remember_document_row(program, &document->universal, index, source, trace, MD_REL_TRACE_NONE);
     if (formula.kind == FORMULA_EXISTS) {
         Term witness = {.kind=TERM_DOCUMENT_WITNESS};
         int n = snprintf(witness.value.id, sizeof witness.value.id, "w%zu", document->witnesses++);
@@ -1821,9 +1941,11 @@ static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDoc
         DocumentBinding binding = {.values={&witness}};
         status = ground_document_formula(program, formula.operands[0], &binding, &index);
         if (status != MD_REL_OK) return status;
-        return collect_quantified_row(program, document, index, source);
+        size_t witness_trace = trace_formula(program->trace, MD_REL_TRACE_LOCAL_WITNESS, index,
+                                              MD_REL_DOCUMENT_LIMIT, 0, NULL, &trace, 1);
+        return collect_quantified_row(program, document, index, source, witness_trace);
     }
-    return remember_document_row(program, &document->scoped[0], index, source);
+    return remember_document_row(program, &document->scoped[0], index, source, trace, MD_REL_TRACE_NONE);
 }
 
 static MdRelStatus instantiate_universals(FormulaProgram *program, const FormulaRows *universal,
@@ -1836,7 +1958,8 @@ static MdRelStatus instantiate_universals(FormulaProgram *program, const Formula
         MdRelStatus status = ground_document_formula(program, program->formulas[row.formula].operands[0],
                                                      &binding, &instantiated);
         if (status != MD_REL_OK) return status;
-        status = remember_document_row(program, results, instantiated, row.source);
+        status = remember_document_row(program, results, instantiated, row.source, row.trace,
+                                       MD_REL_TRACE_ALL_INSTANCE);
         if (status != MD_REL_OK) return status;
     }
     return MD_REL_OK;
@@ -1867,7 +1990,8 @@ static MdRelStatus prepare_quantified_document(FormulaProgram *program, const si
         }
     }
     for (size_t i = 0; i < count; ++i) {
-        MdRelStatus status = collect_quantified_row(program, document, material[i], i);
+        size_t trace = trace_formula(program->trace, MD_REL_TRACE_DOCUMENT, material[i], i, 0, NULL, NULL, 0);
+        MdRelStatus status = collect_quantified_row(program, document, material[i], i, trace);
         if (status != MD_REL_OK) return status;
     }
     qsort(document->domain, document->terms, sizeof document->domain[0], compare_document_terms);
@@ -1884,6 +2008,7 @@ static MdRelStatus prepare_quantified_query(FormulaProgram *program, QuantifiedD
                                             size_t index, QuantifiedQuery *query)
 {
     const Formula formula = program->formulas[index];
+    query->formula = index;
     if (formula.ground) {
         query->goals[query->count++] = index;
         return MD_REL_OK;
@@ -1919,7 +2044,7 @@ static MdRelStatus seed_quantified_rows(Closure *c, const FormulaProgram *progra
 {
     for (size_t i = 0; i < set->count; ++i) {
         FormulaRow row = set->rows[i];
-        MdRelStatus status = add_formula_fact(c, formula_key(program, row.formula, true), row.source);
+        MdRelStatus status = add_formula_fact(c, formula_key(program, row.formula, true), row.source, row.trace);
         if (status != MD_REL_OK) return status;
     }
     return MD_REL_OK;
@@ -1938,19 +2063,26 @@ static MdRelStatus prove_quantified_query(FormulaProgram *program, const Closure
         if (status == MD_REL_OK) status = seed_quantified_rows(&branch, program, &document->scoped[1]);
         if (status == MD_REL_OK) status = saturate_formula(program, &branch);
         if (status == MD_REL_OK) status = prove_formula(program, &branch, query->goals[0], NULL, query->depth, out);
+        if (status == MD_REL_OK && out->found)
+            out->trace = trace_inference(closure, MD_REL_TRACE_ALL_INTRO, query->formula, NULL, &out->trace, 1);
         free(branch.facts);
         free(branch.ground_index);
         return status;
     }
     for (size_t i = 0; i < query->count; ++i) {
         MdRelStatus status = prove_formula(program, closure, query->goals[i], NULL, query->depth, out);
+        if (status == MD_REL_OK && out->found && query->depth) {
+            MdRelTraceOperation operation = query->arbitrary ? MD_REL_TRACE_ALL_INTRO : MD_REL_TRACE_EXISTS_INTRO;
+            out->trace = trace_inference(closure, operation, query->formula, NULL, &out->trace, 1);
+        }
         if (status != MD_REL_OK || out->found) return status;
     }
     return MD_REL_OK;
 }
 
 static MdRelStatus remember_quantifier_plan(FormulaProgram *program, FormulaKind kind, unsigned slot,
-                                            const size_t *choices, size_t count, size_t *out)
+                                             const size_t *choices, size_t count, size_t original,
+                                             const DocumentBinding *binding, size_t *out)
 {
     size_t next = program->choice_count + count;
     if (next > FORMULA_PLAN_WORK) return MD_REL_LIMIT;
@@ -1964,6 +2096,10 @@ static MdRelStatus remember_quantifier_plan(FormulaProgram *program, FormulaKind
         program->choice_capacity = capacity;
     }
     Formula plan = {.kind=kind,.count=2u,.operands={program->choice_count,count},.binder=slot};
+    if (program->trace) {
+        plan.traced_quantifier = original + 1u;
+        plan.traced_binding = *binding;
+    }
     if (count) memcpy(program->choices + program->choice_count, choices, count * sizeof *choices);
     program->choice_count = next;
     return intern_formula(program, &plan, out);
@@ -2016,6 +2152,7 @@ static MdRelStatus plan_quantified_formula(FormulaProgram *program, QuantifiedDo
     if (formula.kind == FORMULA_ATOM) return ground_document_formula(program, index, &binding, out);
     if (formula.kind == FORMULA_ALL || formula.kind == FORMULA_EXISTS) {
         unsigned slot = formula.binder;
+        DocumentBinding outer = binding;
         if (binding.values[slot]) return MD_REL_INVALID;
         size_t choices[QUANTIFIED_TERMS], count = 0;
         if (formula.kind == FORMULA_ALL) {
@@ -2039,7 +2176,7 @@ static MdRelStatus plan_quantified_formula(FormulaProgram *program, QuantifiedDo
             }
         }
         FormulaKind kind = formula.kind == FORMULA_ALL ? FORMULA_PROVE_ALL : FORMULA_PROVE_EXISTS;
-        return remember_quantifier_plan(program, kind, slot, choices, count, out);
+        return remember_quantifier_plan(program, kind, slot, choices, count, index, &outer, out);
     }
     if (formula.kind == FORMULA_IF && !program->formulas[formula.operands[0]].flat) return MD_REL_INVALID;
     size_t children = formula.count;
@@ -2106,7 +2243,8 @@ static MdRelStatus prepare_scoped_universals(FormulaProgram *program, Quantified
                 size_t grounded;
                 MdRelStatus status = ground_document_formula(program, body, &binding, &grounded);
                 if (status == MD_REL_OK)
-                    status = remember_document_row(program, &document->scoped[mask], grounded, row.source);
+                    status = remember_document_row(program, &document->scoped[mask], grounded, row.source,
+                                                   row.trace, MD_REL_TRACE_ALL_INSTANCE);
                 if (status != MD_REL_OK) return status;
             }
         }
@@ -2127,11 +2265,12 @@ static MdRelStatus open_arbitrary_scope(FormulaProgram *program, const Closure *
 }
 
 static MdRelStatus prove_quantifier_choices(FormulaProgram *program, const Closure *closure,
-                                            const Formula *plan, unsigned depth, FormulaProof *out)
+                                             const Formula *plan, unsigned depth, size_t *selected, FormulaProof *out)
 {
     size_t begin = plan->operands[0], count = plan->operands[1];
     for (size_t i = 0; i < count; ++i) {
         MdRelStatus status = prove_formula(program, closure, program->choices[begin + i], NULL, depth, out);
+        if (status == MD_REL_OK && out->found) *selected = i;
         if (status != MD_REL_OK || out->found) return status;
     }
     return MD_REL_OK;
@@ -2140,21 +2279,34 @@ static MdRelStatus prove_quantifier_choices(FormulaProgram *program, const Closu
 static MdRelStatus prove_quantifier_plan(FormulaProgram *program, const Closure *closure,
                                          const Formula *plan, unsigned depth, FormulaProof *out)
 {
-    if (plan->kind == FORMULA_PROVE_EXISTS)
-        return prove_quantifier_choices(program, closure, plan, depth, out);
+    size_t selected = 0;
+    if (plan->kind == FORMULA_PROVE_EXISTS) {
+        MdRelStatus status = prove_quantifier_choices(program, closure, plan, depth, &selected, out);
+        if (status == MD_REL_OK && out->found && plan->traced_quantifier)
+            out->trace = trace_inference(closure, MD_REL_TRACE_EXISTS_INTRO, plan->traced_quantifier - 1u,
+                                          &plan->traced_binding, &out->trace, 1);
+        return status;
+    }
 
     /* An arbitrary term can be used in this branch of the proof only. Add
        precisely the newly available universal instances to its closure. */
     Closure branch;
     MdRelStatus status = open_arbitrary_scope(program, closure, plan->binder, &branch);
-    if (status == MD_REL_OK) status = prove_quantifier_choices(program, &branch, plan, depth, out);
+    if (status == MD_REL_OK) status = prove_quantifier_choices(program, &branch, plan, depth, &selected, out);
+    if (status == MD_REL_OK && out->found && plan->traced_quantifier) {
+        if (selected)
+            out->trace = trace_inference(&branch, MD_REL_TRACE_NEGATIVE_OR, program->choices[plan->operands[0]],
+                                          NULL, &out->trace, 1);
+        out->trace = trace_inference(closure, MD_REL_TRACE_ALL_INTRO, plan->traced_quantifier - 1u,
+                                      &plan->traced_binding, &out->trace, 1);
+    }
     free(branch.facts);
     free(branch.ground_index);
     return status;
 }
 
 static MdRelStatus prove_quantified_formula(FormulaProgram *program, const Closure *closure,
-                                            const Formula *formula, const DocumentBinding *binding,
+                                             size_t goal, const Formula *formula, const DocumentBinding *binding,
                                             unsigned depth, FormulaProof *out)
 {
     const QuantifiedDocument *document = program->document;
@@ -2169,6 +2321,8 @@ static MdRelStatus prove_quantified_formula(FormulaProgram *program, const Closu
         for (size_t i = 0; i < count; ++i) {
             local.values[slot] = &document->domain[i];
             MdRelStatus status = prove_formula(program, closure, body, &local, depth, out);
+            if (status == MD_REL_OK && out->found)
+                out->trace = trace_inference(closure, MD_REL_TRACE_EXISTS_INTRO, goal, binding, &out->trace, 1);
             if (status != MD_REL_OK || out->found) return status;
         }
         return MD_REL_OK;
@@ -2187,7 +2341,11 @@ static MdRelStatus prove_quantified_formula(FormulaProgram *program, const Closu
         if (status == MD_REL_OK) status = plan_universal_negative(program, grounded, choices, &count);
         for (size_t i = 0; i < count && status == MD_REL_OK && !out->found; ++i)
             status = prove_formula(program, &branch, choices[i], &local, depth, out);
+        if (status == MD_REL_OK && out->found)
+            out->trace = trace_inference(&branch, MD_REL_TRACE_NEGATIVE_OR, grounded, NULL, &out->trace, 1);
     }
+    if (status == MD_REL_OK && out->found)
+        out->trace = trace_inference(closure, MD_REL_TRACE_ALL_INTRO, goal, binding, &out->trace, 1);
     free(branch.facts);
     free(branch.ground_index);
     return status;
@@ -2331,10 +2489,165 @@ static void review_document_routes(FormulaProgram *program, Closure *closure,
     if (status != MD_REL_OK) out->candidates_limited = true;
 }
 
+static void write_trace_label(MdWriter *writer, MdRelTraceLabel label, void *context,
+                              const char *key, bool predicate)
+{
+    size_t bytes = 0;
+    const char *name = label ? label(context, key, predicate, &bytes) : NULL;
+    if (!name || !bytes) {
+        name = key;
+        bytes = strlen(key);
+    }
+    if (!writer->ok || bytes >= writer->cap - writer->len) {
+        writer->ok = false;
+        return;
+    }
+    memcpy(writer->buf + writer->len, name, bytes);
+    writer->len += bytes;
+    writer->buf[writer->len] = '\0';
+}
+
+static void write_trace_formula(MdWriter *writer, const FormulaProgram *program, size_t index,
+                                DocumentBinding binding, MdRelTraceLabel label, void *context)
+{
+    if (!writer->ok) return;
+    const Formula *formula = &program->formulas[index];
+    if (formula->traced_quantifier) {
+        write_trace_formula(writer, program, formula->traced_quantifier - 1u,
+                            formula->traced_binding, label, context);
+        return;
+    }
+    if (formula->kind == FORMULA_ATOM) {
+        const Atom *atom = &formula->atom;
+        if (!atom->positive) md_write(writer, "¬");
+        write_trace_label(writer, label, context, atom->relation, true);
+        md_write(writer, "(");
+        for (size_t i = 0; i < atom->count; ++i) {
+            const Term *term = &atom->roles[i].term;
+            if (i) md_write(writer, ", ");
+            if (term->kind == TERM_VARIABLE) {
+                unsigned slot = formula_variable_slot(program, term);
+                term = binding.values[slot];
+                if (!term) {
+                    md_write(writer, formula_slots[slot]);
+                    continue;
+                }
+            }
+            if (term->kind == TERM_DOCUMENT_WITNESS || term->kind == TERM_DOCUMENT_ARBITRARY) {
+                md_write(writer, "⟨");
+                md_write(writer, term->value.id);
+                md_write(writer, "⟩");
+            } else if (term->kind == TERM_INTEGER) {
+                char number[32];
+                (void)snprintf(number, sizeof number, "%" PRId64, term->value.integer);
+                md_write(writer, number);
+            } else {
+                write_trace_label(writer, label, context, term->value.id, false);
+            }
+        }
+        md_write(writer, ")");
+        return;
+    }
+    if (formula->kind == FORMULA_ALL || formula->kind == FORMULA_EXISTS) {
+        md_write(writer, formula->kind == FORMULA_ALL ? "∀" : "∃");
+        md_write(writer, formula_slots[formula->binder]);
+        md_write(writer, " ");
+        binding.values[formula->binder] = NULL;
+        write_trace_formula(writer, program, formula->operands[0], binding, label, context);
+        return;
+    }
+    if (formula->kind != FORMULA_AND && formula->kind != FORMULA_OR && formula->kind != FORMULA_IF) {
+        writer->ok = false;
+        return;
+    }
+    const char *join = formula->kind == FORMULA_AND ? " ∧ " : formula->kind == FORMULA_OR ? " ∨ " : " → ";
+    md_write(writer, "(");
+    for (size_t i = 0; i < formula->count; ++i) {
+        if (i) md_write(writer, join);
+        write_trace_formula(writer, program, formula->operands[i], binding, label, context);
+    }
+    md_write(writer, ")");
+}
+
+void md_rel_document_trace_free(MdRelDocumentTrace *trace)
+{
+    if (!trace) return;
+    for (size_t i = 0; i < trace->count; ++i) free(trace->nodes[i].formula);
+    free(trace->nodes);
+    *trace = (MdRelDocumentTrace){0};
+}
+
+static void collect_document_trace(const FormulaProgram *program, const FormulaProof proof[2],
+                                   MdRelTraceLabel label, void *context, MdRelDocumentTrace *out)
+{
+    enum { TRACE_ROW_LIMIT = 256, TRACE_TEXT_LIMIT = 65536 };
+    const TraceArena *arena = program->trace;
+    if ((proof[0].found && !proof[0].trace) || (proof[1].found && !proof[1].trace)) {
+        out->limited = true;
+        return;
+    }
+    if (!proof[0].found && !proof[1].found) return;
+    size_t *ids = calloc(arena->count + 1u, sizeof *ids);
+    if (!ids) {
+        out->limited = true;
+        return;
+    }
+    if (proof[0].found) ids[proof[0].trace] = 1;
+    if (proof[1].found) ids[proof[1].trace] = 1;
+    size_t count = 0;
+    /* Every edge points to an earlier immutable step. A reverse scan marks
+       just the derivation and scope closure of the two selected roots. */
+    for (size_t id = arena->count; id; --id) {
+        if (!ids[id]) continue;
+        const TraceStep *step = &arena->steps[id - 1u];
+        if (step->scope) ids[step->scope] = 1;
+        for (size_t i = 0; i < step->parent_count; ++i) ids[step->parents[i]] = 1;
+        ++count;
+    }
+    if (count <= TRACE_ROW_LIMIT) out->nodes = calloc(count, sizeof *out->nodes);
+    if (!out->nodes) out->limited = true;
+    size_t text = 0;
+    for (size_t id = 1; id <= arena->count && !out->limited; ++id) {
+        if (!ids[id]) continue;
+        const TraceStep *step = &arena->steps[id - 1u];
+        char formula[MD_WIRE_CAP];
+        MdWriter writer = {formula,0,sizeof formula,true};
+        write_trace_formula(&writer, program, step->formula, step->binding, label, context);
+        if (!writer.ok || writer.len + 1u > TRACE_TEXT_LIMIT - text) {
+            out->limited = true;
+            break;
+        }
+        char *copy = malloc(writer.len + 1u);
+        if (!copy) {
+            out->limited = true;
+            break;
+        }
+        memcpy(copy, formula, writer.len + 1u);
+        text += writer.len + 1u;
+        MdRelTraceNode *row = &out->nodes[out->count++];
+        row->operation = step->operation;
+        row->formula = copy;
+        row->source = step->source;
+        row->scope = ids[step->scope];
+        row->parent_count = step->parent_count;
+        for (size_t i = 0; i < row->parent_count; ++i) row->parents[i] = ids[step->parents[i]];
+        ids[id] = out->count;
+    }
+    if (out->limited) {
+        md_rel_document_trace_free(out);
+        out->limited = true;
+    } else {
+        out->support = ids[proof[0].trace];
+        out->refutation = ids[proof[1].trace];
+    }
+    free(ids);
+}
+
 static MdRelStatus support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
                                             unsigned quantifier_depth, bool allow_nullary,
-                                            MdRelDocumentProof *out, MdRelDocumentReview *review)
+                                            MdRelDocumentProof *out, MdRelDocumentReview *review,
+                                            MdRelTraceLabel label, void *label_context, MdRelDocumentTrace *trace)
 {
     _Static_assert(MD_REL_DOCUMENT_LIMIT <= MD_MAX_TURNS, "formula document proof capacity");
     if (!out) return MD_REL_INVALID;
@@ -2343,7 +2656,10 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     MdJson j;
     if (quantifier_depth > MD_REL_DOCUMENT_QUERY_BINDERS || (!items && count) || !read_source_json(&j, goal, bytes))
         return MD_REL_INVALID;
-    FormulaProgram program = {.quantifier_depth=quantifier_depth,.allow_nullary=allow_nullary};
+    TraceArena arena = {0};
+    FormulaProgram program = {
+        .quantifier_depth=quantifier_depth,.allow_nullary=allow_nullary,.trace=trace ? &arena : NULL
+    };
 
     size_t query[2], material[MD_REL_DOCUMENT_LIMIT];
     unsigned nodes = 0;
@@ -2388,7 +2704,7 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     size_t slots = (lazy ? formula_symbol_limit(&program) : program.count) * 2u;
     Closure closure = {
         .fact_limit=slots, .ground_slots=slots,
-        .ground_material_limit=scoped ? QUANTIFIED_FACTS : MD_REL_FACTS
+        .ground_material_limit=scoped ? QUANTIFIED_FACTS : MD_REL_FACTS,.trace=program.trace
     };
     if (status == MD_REL_OK) {
         closure.facts = calloc(closure.fact_limit, sizeof *closure.facts);
@@ -2398,8 +2714,10 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     if (quantified) {
         if (status == MD_REL_OK) status = seed_quantified_rows(&closure, &program, &quantified->scoped[0]);
     } else {
-        for (size_t i = 0; i < count && status == MD_REL_OK; ++i)
-            status = seed_document_formula(&closure, &program, material[i], i);
+        for (size_t i = 0; i < count && status == MD_REL_OK; ++i) {
+            size_t root = trace_formula(program.trace, MD_REL_TRACE_DOCUMENT, material[i], i, 0, NULL, NULL, 0);
+            status = seed_document_formula(&closure, &program, material[i], i, root);
+        }
     }
 
     FormulaProof proof[2];
@@ -2413,6 +2731,9 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
         out->truth = formula_truth(proof);
         memcpy(out->support_used, proof[0].used, sizeof out->support_used);
         memcpy(out->refutation_used, proof[1].used, sizeof out->refutation_used);
+        if (trace) collect_document_trace(&program, proof, label, label_context, trace);
+        closure.trace = NULL;
+        program.trace = NULL;
         if (review && out->truth != MD_TRUTH_TRUE) review_document_routes(&program, &closure, material, count, query[0], review);
     }
 
@@ -2421,6 +2742,7 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     free(closure.ground_index);
     free(program.formulas);
     free(program.choices);
+    free(arena.steps);
     if (quantified) {
         for (unsigned i = 0; i < FORMULA_SCOPES; ++i) free(quantified->scoped[i].rows);
         free(quantified->universal.rows);
@@ -2433,14 +2755,14 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
                                             MdRelDocumentProof *out)
 {
-    return support_document_formula(goal, bytes, items, count, 0u, false, out, NULL);
+    return support_document_formula(goal, bytes, items, count, 0u, false, out, NULL, NULL, NULL, NULL);
 }
 
 MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
                                                const MdRelDocumentPremise *items, size_t count,
                                                bool allow_nullary, MdRelDocumentProof *out)
 {
-    return support_document_formula(goal, bytes, items, count, 1u, allow_nullary, out, NULL);
+    return support_document_formula(goal, bytes, items, count, 1u, allow_nullary, out, NULL, NULL, NULL, NULL);
 }
 
 MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
@@ -2449,7 +2771,21 @@ MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
 {
     if (!out) return MD_REL_INVALID;
     *out = (MdRelDocumentReview){0};
-    return support_document_formula(goal, bytes, items, count, quantifier_depth, allow_nullary, &out->proof, out);
+    return support_document_formula(goal, bytes, items, count, quantifier_depth, allow_nullary, &out->proof,
+                                    out, NULL, NULL, NULL);
+}
+
+MdRelStatus md_rel_support_document_review_traced(const char *goal, size_t bytes,
+                                                   const MdRelDocumentPremise *items, size_t count,
+                                                   unsigned quantifier_depth, bool allow_nullary,
+                                                   MdRelTraceLabel label, void *label_context,
+                                                   MdRelDocumentReview *out, MdRelDocumentTrace *trace)
+{
+    if (!out || !trace) return MD_REL_INVALID;
+    *out = (MdRelDocumentReview){0};
+    *trace = (MdRelDocumentTrace){0};
+    return support_document_formula(goal, bytes, items, count, quantifier_depth, allow_nullary, &out->proof,
+                                    out, label, label_context, trace);
 }
 
 MdRelStatus md_rel_explanations_scoped(const MdJson *j,int atom,const MdRecorded *records,

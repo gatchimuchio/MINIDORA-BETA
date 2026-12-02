@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.28` (`C70.r28`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.29` (`C70.r29`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -360,3 +360,16 @@ proof. A follow-up request for JSON can return the full structured assessment.
 `Use documents "Observations" and "Rules" to assess "Ready(DeviceA)"`
 evaluates only the named documents and gives a result for each. Explicitly
 selecting documents as premises still combines only those selected premises.
+
+
+## See the derivation of a formal document assessment
+
+For explicitly selected formal premises, append `。表で。手順も説明して。`
+to the assessment request. The table shows the proof steps, their actual
+dependencies, and the locations of document premises. When support and
+refutation both exist, their roots appear separately. An unresolved
+assessment has neither root.
+
+A subsequent request for a table, steps, or JSON uses the recorded assessment.
+When a derivation exceeds the record limits, the verdict states that a complete
+trace could not be presented.

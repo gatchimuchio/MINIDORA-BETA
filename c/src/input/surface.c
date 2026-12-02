@@ -6733,30 +6733,46 @@ static bool premise_names(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSur
     return true;
 }
 
-static bool premise_sentence(const char *text,MdSurfaceSpan raw,MdSurface *request)
+static bool premise_sentence(const char *text,MdSurfaceSpan raw,bool proof_scope,MdSurface *request)
 {
+    if (proof_scope) {
+        MdSurfaceSpan direct=raw;
+        if (analysis_take(text,&direct,"use this document to assess") &&
+            premise_quote(text,&direct,true,&request->object) &&
+            algebra_trim(text,direct).begin==direct.end) {
+            request->referenced_operation="一資料前提";
+            return true;
+        }
+    }
     if (analysis_take(text,&raw,"assess")) {
         if (!premise_quote(text,&raw,true,&request->object)) return false;
         raw=algebra_trim(text,raw);
         if (analysis_take(text,&raw,"using all documents"))
             raw=algebra_trim(text,raw);
+        else if (proof_scope && analysis_take(text,&raw,"using this document")) {
+            request->referenced_operation="一資料前提";
+            raw=algebra_trim(text,raw);
+        }
         else if (!analysis_take(text,&raw,"using documents") || !premise_names(text,&raw,false,request))
             return false;
-        return analysis_take(text,&raw,"as premises") && raw.begin==raw.end;
+        return (analysis_take(text,&raw,"as premises") ||
+                (proof_scope && analysis_take(text,&raw,"as a premise"))) && raw.begin==raw.end;
     }
-    if (!analysis_take(text,&raw,"全資料から") &&
-        (!premise_names(text,&raw,true,request) || !analysis_take(text,&raw,"から"))) return false;
+    if (proof_scope && analysis_take(text,&raw,"この資料から"))
+        request->referenced_operation="一資料前提";
+    else if (!analysis_take(text,&raw,"全資料から") &&
+             (!premise_names(text,&raw,true,request) || !analysis_take(text,&raw,"から"))) return false;
     if (!premise_quote(text,&raw,true,&request->object)) return false;
     raw=algebra_trim(text,raw);
     static const char *const endings[]={"は言える","と言える","は正しい","を検証して","を判定して","を検討して"};
     /* The existing single-document 検討 form uses local scope. */
-    size_t end_count=sizeof endings/sizeof *endings-(request->amount==1u ? 1u : 0u);
+    size_t end_count=sizeof endings/sizeof *endings-(!proof_scope && request->amount==1u ? 1u : 0u);
     for (size_t i=0;i<end_count;++i)
         if (phrase_is(text+raw.begin,raw.end-raw.begin,endings[i])) return true;
     return false;
 }
 
-static bool formal_premise_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool formal_premise_request(const char *text,size_t bytes,bool proof_scope,MdSurfaceDocument *out)
 {
     if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
         return false;
@@ -6769,14 +6785,14 @@ static bool formal_premise_request(const char *text,size_t bytes,MdSurfaceDocume
            algebra_tail(text,&raw,"？") || algebra_tail(text,&raw,"?")) {}
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="資料関係照合",.span={0,bytes},
                        .object_kind=MD_SURFACE_TARGET_TEXT,.referenced_operation="前提集合"};
-    if (!premise_sentence(text,raw,&request)) return false;
+    if (!premise_sentence(text,raw,proof_scope,&request)) return false;
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
 }
 
 bool md_surface_parse_c70_r20(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return formal_premise_request(text,bytes,out) || md_surface_parse_c70_r19(text,bytes,out);
+    return formal_premise_request(text,bytes,false,out) || md_surface_parse_c70_r19(text,bytes,out);
 }
 
 bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -7030,7 +7046,7 @@ static bool relation_request_head(const char *text,size_t bytes,MdSurfaceDocumen
     return registered_relation_request(text,bytes,QUOTE_RELATION,out) ||
            document_relation_request(text,bytes,true,QUOTE_RELATION,true,out) ||
            document_relation_request(text,bytes,true,QUOTE_FLAT,false,out) ||
-           formal_premise_request(text,bytes,out);
+           formal_premise_request(text,bytes,false,out);
 }
 
 typedef enum { RELATION_END, RELATION_SEPARATOR, RELATION_UNBALANCED } RelationBoundary;
@@ -7090,6 +7106,27 @@ static const char *relation_display_format(const char *text,MdSurfaceSpan span)
     return NULL;
 }
 
+static const char *relation_proof_format(const char *text,MdSurfaceSpan span,bool same_turn)
+{
+    static const struct { const char *surface,*format; } formats[]={
+        {"表で","表"},{"表で説明して","表"},{"as a table","表"},{"in a table","表"},
+        {"show as a table","表"},{"手順も説明して","手順"},{"手順を説明して","手順"},
+        {"explain the proof steps","手順"},{"show the proof steps","手順"},
+        {"show the reasoning steps","手順"}
+    };
+    for (size_t i=0;i<sizeof formats/sizeof *formats;++i)
+        if (phrase_is(text+span.begin,span.end-span.begin,formats[i].surface)) return formats[i].format;
+    if (same_turn && (phrase_is(text+span.begin,span.end-span.begin,"根拠を説明して") ||
+                      phrase_is(text+span.begin,span.end-span.begin,"詳しく") ||
+                      phrase_is(text+span.begin,span.end-span.begin,"詳しく説明して"))) return "手順";
+    return NULL;
+}
+
+static void merge_proof_format(const char **current,const char *format)
+{
+    if (!*current || !strcmp(format,"表")) *current=format;
+}
+
 static bool relation_display_budget(const char *text,MdSurfaceSpan span,size_t *out)
 {
     enum { MIN_CHARACTERS=100, MAX_CHARACTERS=24000 };
@@ -7117,7 +7154,8 @@ static bool relation_display_budget(const char *text,MdSurfaceSpan span,size_t *
     return true;
 }
 
-static void relation_display_suffix(const char *text,size_t bytes,size_t at,MdSurface *request)
+static void relation_display_suffix(const char *text,size_t bytes,size_t at,bool proof_enabled,
+                                    MdSurface *request,const char **proof)
 {
     while (at<bytes) {
         MdSurfaceSpan segment;
@@ -7127,9 +7165,12 @@ static void relation_display_suffix(const char *text,size_t bytes,size_t at,MdSu
         }
         segment=algebra_trim(text,segment);
         if (segment.begin==segment.end) continue;
-        const char *format=relation_display_format(text,segment);
+        const char *format=proof_enabled ? relation_proof_format(text,segment,true) : NULL;
         if (format) {
-            if (set_modifier(&request->output_format,format)) continue;
+            merge_proof_format(proof,format);
+            if (!request->output_format) continue;
+        } else if ((format=relation_display_format(text,segment))!=NULL) {
+            if (!*proof && set_modifier(&request->output_format,format)) continue;
         } else {
             size_t limit;
             if (!relation_display_budget(text,segment,&limit)) {
@@ -7146,7 +7187,7 @@ static void relation_display_suffix(const char *text,size_t bytes,size_t at,MdSu
     }
 }
 
-static bool relation_display_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool relation_display_request(const char *text,size_t bytes,bool proof_enabled,MdSurfaceDocument *out)
 {
     MdSurfaceSpan first=algebra_trim(text,(MdSurfaceSpan){0,bytes});
     bool japanese_prefix=analysis_take(text,&first,"資料") || analysis_take(text,&first,"登録資料") ||
@@ -7158,9 +7199,25 @@ static bool relation_display_request(const char *text,size_t bytes,MdSurfaceDocu
     do {
         MdSurfaceSpan segment;
         if (relation_segment(text,bytes,&at,&segment)==RELATION_UNBALANCED) return false;
-        if (!relation_request_head(text,segment.end,out)) continue;
-        out->clauses[0].span.end=bytes;
-        relation_display_suffix(text,bytes,at,&out->clauses[0]);
+        MdSurfaceDocument formal;
+        bool formal_scope=proof_enabled && formal_premise_request(text,segment.end,true,&formal);
+        bool existing=relation_request_head(text,segment.end,out);
+        if (!existing && !formal_scope) continue;
+        if (!existing) *out=formal;
+        MdSurface *request=&out->clauses[0];
+        request->span.end=bytes;
+        const char *proof=NULL;
+        relation_display_suffix(text,bytes,at,proof_enabled,request,&proof);
+        if (!proof) return existing;
+        if (!formal_scope) {
+            if (!request->display_issue) request->display_issue="未対応";
+            return true;
+        }
+        formal.clauses[0].span.end=bytes;
+        formal.clauses[0].output_format=proof;
+        formal.clauses[0].display_issue=request->display_issue;
+        formal.clauses[0].display_limit=request->display_limit;
+        *out=formal;
         return true;
     } while (at<bytes);
     return false;
@@ -7170,7 +7227,35 @@ bool md_surface_parse_c70_r28(const char *text,size_t bytes,MdSurfaceDocument *o
 {
     if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
         memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
-    return relation_display_request(text,bytes,out) || md_surface_parse_c70_r25(text,bytes,out);
+    return relation_display_request(text,bytes,false,out) || md_surface_parse_c70_r25(text,bytes,out);
+}
+
+static bool relation_proof_followup(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    const char *proof=NULL;
+    size_t at=0;
+    while (at<bytes) {
+        MdSurfaceSpan segment;
+        if (relation_segment(text,bytes,&at,&segment)==RELATION_UNBALANCED) return false;
+        segment=algebra_trim(text,segment);
+        if (segment.begin==segment.end) continue;
+        const char *format=relation_proof_format(text,segment,false);
+        if (!format) return false;
+        merge_proof_format(&proof,format);
+    }
+    if (!proof) return false;
+    MdSurface request={.kind=MD_SURFACE_CHAT,.operation="再表示",.span={0,bytes},
+                       .object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT,.output_format=proof};
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r29(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    return relation_display_request(text,bytes,true,out) || relation_proof_followup(text,bytes,out) ||
+           md_surface_parse_c70_r25(text,bytes,out);
 }
 
 typedef struct {

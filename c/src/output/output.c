@@ -1513,6 +1513,119 @@ static char *render_document_relation_json(const MdJson *j,int relation)
     return NULL;
 }
 
+static const char *rendered_trace_operation(const char *operation,bool english)
+{
+    static const struct { const char *id,*label; } operations[]={
+        {"資料前提","Document premise"}, {"条件適用","Apply condition"},
+        {"連言導入","Conjunction introduction"}, {"連言除去","Conjunction elimination"},
+        {"選言導入","Disjunction introduction"}, {"仮定","Assumption"},
+        {"場合の仮定","Case assumption"}, {"含意導入","Implication introduction"},
+        {"場合分け","Proof by cases"}, {"全称具体化","Universal instantiation"},
+        {"存在の局所証人","Local existential witness"}, {"存在導入","Existential introduction"},
+        {"全称導入","Universal introduction"}, {"否定変換","Negation conversion"}
+    };
+    if (!operation) return NULL;
+    for (size_t i=0;i<sizeof operations/sizeof *operations;++i)
+        if (!strcmp(operation,operations[i].id)) return english ? operations[i].label : operations[i].id;
+    return NULL;
+}
+
+static bool write_trace_source(MdWriter *w,const MdJson *j,int relation,int location,const char *raw,bool table)
+{
+    if (!node_is(j,location,MD_JSON_ARRAY)) return false;
+    int position=j->nodes[location].child;
+    const char *document=number_text(j,position);
+    if (!document) return false;
+    unsigned long index=strtoul(document,NULL,10);
+    int source=md_json_get(j,relation,"資料出典");
+    if (!index || !node_is(j,source,MD_JSON_ARRAY)) return false;
+    int item=j->nodes[source].child;
+    for (unsigned long i=1;i<index && item>=0;++i) item=j->nodes[item].next;
+    const char *citation=string_field(j,item,"出所");
+    int start=j->nodes[position].next;
+    const char *begin=number_text(j,start);
+    if (!citation || !begin) return false;
+    int finish=j->nodes[start].next;
+    const char *end=number_text(j,finish);
+    if (!end || !raw || j->nodes[finish].next>=0 || strtoul(begin,NULL,10)>=strtoul(end,NULL,10)) return false;
+    write_display(w,citation,DISPLAY_INLINE,table);
+    md_write(w," ["); md_write(w,begin); md_write(w,", "); md_write(w,end); md_write(w,")");
+    md_write(w," "); write_display(w,raw,DISPLAY_INLINE,table);
+    return w->ok;
+}
+
+static bool write_trace_step(MdWriter *w,const MdJson *j,int relation,int step,
+                             unsigned long index,bool english,bool table)
+{
+    const char *number=number_text(j,md_json_get(j,step,"工程"));
+    const char *operation=rendered_trace_operation(string_field(j,step,"作用"),english);
+    const char *formula=string_field(j,step,"命題");
+    int parents=md_json_get(j,step,"依存工程"), source=md_json_get(j,step,"前提資料");
+    int scope=md_json_get(j,step,"仮定範囲");
+    const char *opening=number_text(j,scope);
+    if (!number || strtoul(number,NULL,10)!=index || !operation || !formula ||
+        !node_is(j,parents,MD_JSON_ARRAY) ||
+        (scope>=0 && (!opening || !strtoul(opening,NULL,10) || strtoul(opening,NULL,10)>=index))) return false;
+    md_write(w,table ? "\n| " : "\n"); md_write(w,number);
+    md_write(w,table ? " | " : ". "); md_write(w,operation);
+    md_write(w,table ? " | " : "　"); write_display(w,formula,DISPLAY_INLINE,table);
+    if (table) md_write(w," | ");
+    int parent=j->nodes[parents].child;
+    if (!table && parent>=0) md_write(w,english ? " (depends on " : "（依存工程 ");
+    for (;parent>=0;parent=j->nodes[parent].next) {
+        const char *value=number_text(j,parent);
+        if (!value) return false;
+        unsigned long dependency=strtoul(value,NULL,10);
+        if (!dependency || dependency>=index) return false;
+        md_write(w,value);
+        if (j->nodes[parent].next>=0) md_write(w,", ");
+    }
+    if (!table && j->nodes[parents].child>=0) md_write(w,english ? ")" : "）");
+    if (table) md_write(w," | ");
+    if (source>=0) {
+        if (!table) md_write(w,"　");
+        if (!write_trace_source(w,j,relation,source,string_field(j,step,"原文"),table)) return false;
+    }
+    if (table) md_write(w," | ");
+    if (opening) {
+        if (!table) md_write(w,english ? " (assumption scope " : "（仮定範囲 ");
+        md_write(w,opening);
+        if (!table) md_write(w,english ? ")" : "）");
+    }
+    if (table) md_write(w," |");
+    return w->ok;
+}
+
+static bool write_document_trace(MdWriter *w,const MdJson *j,int relation,bool english,bool table)
+{
+    int graph=md_json_get(j,relation,"導出");
+    if (graph<0) {
+        if (!node_is(j,md_json_get(j,relation,"工程制限"),MD_JSON_TRUE)) return false;
+        md_write(w,english ? "\nThe complete derivation exceeds the recording limits." :
+                           "\n導出の全工程は記録上限を超えています。");
+        return w->ok;
+    }
+    const char *support=number_text(j,md_json_get(j,graph,"支持根"));
+    const char *refute=number_text(j,md_json_get(j,graph,"反証根"));
+    int rows=md_json_get(j,graph,"工程");
+    if (!support || !refute || !node_is(j,rows,MD_JSON_ARRAY)) return false;
+    unsigned long pos=strtoul(support,NULL,10),neg=strtoul(refute,NULL,10),count=0;
+    if (!pos && !neg) {
+        if (j->nodes[rows].child>=0) return false;
+        md_write(w,english ? "\nThere is no supporting or refuting derivation." :
+                           "\n支持・反証いずれの導出も成立していません。");
+        return w->ok;
+    }
+    if (pos) { md_write(w,english ? "\nSupport root: " : "\n支持の終点 "); md_write(w,support); }
+    if (neg) { md_write(w,english ? "\nRefutation root: " : "\n反証の終点 "); md_write(w,refute); }
+    if (table) md_write(w,english ? "\n\n| Step | Operation | Proposition | Dependencies | Premise source | Scope |" :
+                                    "\n\n| 工程 | 作用 | 命題 | 依存工程 | 前提資料 | 仮定範囲 |");
+    if (table) md_write(w,"\n| --- | --- | --- | --- | --- | --- |");
+    for (int row=j->nodes[rows].child;row>=0;row=j->nodes[row].next)
+        if (!write_trace_step(w,j,relation,row,++count,english,table)) return false;
+    return w->ok && pos<=count && neg<=count;
+}
+
 static char *render_document_relation(const MdJson *j,int relation,bool english,const char *format)
 {
     if (format && !strcmp(format,"JSON")) return render_document_relation_json(j,relation);
@@ -1521,6 +1634,8 @@ static char *render_document_relation(const MdJson *j,int relation,bool english,
     int members=md_json_get(j,relation,"資料別判定");
     if (members<0) {
         if (!write_document_relation(&w,j,relation,english,false)) return NULL;
+        if (format && (!strcmp(format,"表") || !strcmp(format,"手順")) &&
+            !write_document_trace(&w,j,relation,english,!strcmp(format,"表"))) return NULL;
     } else {
         if (!node_is(j,members,MD_JSON_ARRAY) || j->nodes[members].child<0) return NULL;
         md_write(&w,english ? "Assessment by document" : "資料ごとの判定");
@@ -1820,6 +1935,8 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "表示形式の指定が競合しています。形式を一つ指定してください。"},
         {"RELATION_DOCUMENT_DISPLAY_UNSUPPORTED","The specified display format is unavailable for this document assessment.",
          "この資料照会では指定された表示形式を使えません。"},
+        {"RELATION_DOCUMENT_TRACE_UNAVAILABLE","No derivation was recorded for this assessment.",
+         "この判定には導出工程が記録されていません。"},
         {"RELATION_DOCUMENT_DISPLAY_BUDGET_UNAVAILABLE","A display within the requested character limit is unavailable for this assessment.",
          "この資料判定では、指定文字数に収まる表示は利用できません。"},
         {"SPECIALIZED_RESOURCE_LIMIT","The result and its evidence exceed the output limit.",

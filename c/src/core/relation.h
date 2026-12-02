@@ -128,6 +128,38 @@ MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
                                            const MdRelDocumentPremise *items, size_t count,
                                            unsigned quantifier_depth, bool allow_nullary, MdRelDocumentReview *out);
 
+typedef enum {
+    MD_REL_TRACE_NONE, MD_REL_TRACE_DOCUMENT, MD_REL_TRACE_CONDITION,
+    MD_REL_TRACE_AND_INTRO, MD_REL_TRACE_AND_ELIM, MD_REL_TRACE_OR_INTRO,
+    MD_REL_TRACE_QUERY_ASSUME, MD_REL_TRACE_CASE_ASSUME, MD_REL_TRACE_IF_INTRO, MD_REL_TRACE_OR_ELIM,
+    MD_REL_TRACE_ALL_INSTANCE, MD_REL_TRACE_LOCAL_WITNESS,
+    MD_REL_TRACE_EXISTS_INTRO, MD_REL_TRACE_ALL_INTRO, MD_REL_TRACE_NEGATIVE_OR
+} MdRelTraceOperation;
+
+typedef const char *(*MdRelTraceLabel)(void *context, const char *key, bool predicate, size_t *bytes);
+typedef struct {
+    MdRelTraceOperation operation;
+    char *formula;
+    size_t source, scope, parent_count, parents[1+2*MD_REL_DOCUMENT_PREMISES];
+} MdRelTraceNode;
+typedef struct {
+    MdRelTraceNode *nodes;
+    size_t count, support, refutation;
+    bool limited;
+} MdRelDocumentTrace;
+
+/* Only nodes reachable from the selected roots are returned. Row IDs are
+   one-based and parents precede children. Zero means no root or scope.
+   Document leaves use the original input index, with MD_REL_DOCUMENT_LIMIT
+   serving as the no-source sentinel. Presentation labels do not affect proof
+   selection. A limited graph preserves the ordinary review and has no rows. */
+MdRelStatus md_rel_support_document_review_traced(const char *goal, size_t bytes,
+                                                   const MdRelDocumentPremise *items, size_t count,
+                                                   unsigned quantifier_depth, bool allow_nullary,
+                                                   MdRelTraceLabel label, void *label_context,
+                                                   MdRelDocumentReview *out, MdRelDocumentTrace *trace);
+void md_rel_document_trace_free(MdRelDocumentTrace *trace);
+
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {
     MdTruth observation;
