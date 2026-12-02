@@ -31,6 +31,13 @@ MdStatus md_math_algebra_report(MdAlgebraOperation operation, const char *expres
                                 const char *operand, size_t operand_bytes, MdMathResult *result,
                                 MdWriter *value, MdWriter *evidence);
 
+/* Compare exact expressions where both are defined. Symbolic divisors must
+   reduce to single nonzero monomials. Supply the allowed canonical names,
+   or pass NULL for unrestricted names. Only comparable inputs set same. */
+bool md_math_equivalent_expressions(const char *left,size_t left_bytes,const char *right,
+                                     size_t right_bytes,const char *const *symbols,
+                                     size_t symbol_count,bool *same);
+
 /* Produce an exact numeric term from ASCII integer, decimal or fraction text. */
 bool md_math_amount_from_text(const char *text, size_t length, char value[256]);
 

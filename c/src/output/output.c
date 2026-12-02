@@ -2174,6 +2174,98 @@ static char *render_speech_output(const MdJson *j,int blocks,bool english)
     return w.ok ? md_copy(text) : NULL;
 }
 
+static void write_science_label(MdWriter *w,const char *label,bool english)
+{
+    static const LocalLabel labels[]={
+        {"無記憶過程","the same memoryless process"},
+        {"モル反応熱","molar reaction enthalpy"},
+        {"向き","field direction"}, {"外向き","outward"}, {"内向き","inward"},
+        {"分布的発散","distributional divergence including the origin"}
+    };
+    write_label(w,label,english,labels,sizeof labels/sizeof *labels);
+}
+
+static bool write_science_amount(MdWriter *w,const MdJson *j,int amount)
+{
+    const char *type=string_field(j,amount,"種別");
+    if (!type || strcmp(type,"数量")) return render_value(w,j,amount);
+    const char *unit=string_field(j,amount,"単位ID");
+    if (!unit || !render_value(w,j,md_json_get(j,amount,"値"))) return false;
+    md_write(w," ");
+    write_display(w,md_knowledge_unit_symbol(unit),DISPLAY_INLINE,false);
+    return w->ok;
+}
+
+static bool write_science_candidate(MdWriter *w,const MdJson *j,int item,bool english)
+{
+    int conditions=md_json_get(j,item,"前提"), calculation=md_json_get(j,item,"計算");
+    const char *option=string_field(j,item,"選択肢");
+    if (!node_is(j,conditions,MD_JSON_ARRAY) || j->nodes[conditions].child<0) return false;
+    md_write(w,english ? "\n- Assuming " : "\n- ");
+    for (int i=j->nodes[conditions].child;i>=0;i=j->nodes[i].next) {
+        const char *role=string_field(j,i,"役割");
+        int assumption=md_json_get(j,i,"値");
+        if (!role || assumption<0) return false;
+        write_science_label(w,role,english);
+        if (!node_is(j,assumption,MD_JSON_TRUE)) {
+            md_write(w," = ");
+            const char *named=node_string(j,assumption);
+            if (named) write_science_label(w,named,english);
+            else if (!write_science_amount(w,j,assumption)) return false;
+        }
+        if (j->nodes[i].next>=0) md_write(w,english ? " and " : "、");
+    }
+    md_write(w,english ? ", " : "の場合、");
+    if (calculation>=0) {
+        if (!node_is(j,calculation,MD_JSON_OBJECT)) return false;
+        int pi=md_json_get(j,calculation,"πの係数"), probability=md_json_get(j,calculation,"確率");
+        if (pi>=0) {
+            if (!write_science_amount(w,j,pi)) return false;
+            md_write(w," × π");
+        } else if (probability>=0) {
+            md_write(w,english ? "probability is " : "確率は ");
+            if (!write_science_amount(w,j,probability)) return false;
+        } else return false;
+        md_write(w,english ? ". " : "。");
+    }
+    if (option) {
+        md_write(w,english ? "Choice " : "選択肢 ");
+        write_display(w,option,DISPLAY_INLINE,false);
+        md_write(w,english ? " matches." : " が一致します。");
+    } else {
+        md_write(w,english ? "The choice is unresolved under these premises." : "この前提での選択肢は未確定です。");
+    }
+    return w->ok;
+}
+
+static char *render_science_conditions(const MdJson *j,int blocks,bool english)
+{
+    int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int result=md_json_get(j,md_json_get(j,block,"値"),"結果");
+    int missing=md_json_get(j,result,"必要条件"), alternatives=md_json_get(j,result,"条件付き候補");
+    if (!node_is(j,missing,MD_JSON_ARRAY) || !node_is(j,alternatives,MD_JSON_ARRAY)) return NULL;
+    char text[TEXT_CAP];
+    MdWriter w={text,0,sizeof text,true};
+    md_write(&w,english ? "The choice depends on the following premises." : "選択肢を確定するには、次の前提が必要です。");
+    for (int i=j->nodes[missing].child;i>=0;i=j->nodes[i].next) {
+        const char *name=node_string(j,i);
+        if (!name) return NULL;
+        md_write(&w,"\n- ");
+        write_science_label(&w,name,english);
+    }
+    int amount=md_json_get(j,result,"反応量");
+    if (amount>=0) {
+        md_write(&w,english ? "\n\nCalculated amount reacting " : "\n\n計算できた反応量は ");
+        if (!write_science_amount(&w,j,amount)) return NULL;
+        md_write(&w,english ? "." : " です。");
+    }
+    if (j->nodes[alternatives].child>=0)
+        md_write(&w,english ? "\n\nConditional results" : "\n\n前提ごとの計算結果");
+    for (int i=j->nodes[alternatives].child;i>=0;i=j->nodes[i].next)
+        if (!write_science_candidate(&w,j,i,english)) return NULL;
+    return w.ok ? md_copy(text) : NULL;
+}
+
 static char *render_body_with_report(const MdJson *j,int body,bool english,const void *report,size_t size) {
     const char *state = string_field(j,body,"状態");
     const char *reason = string_field(j,body,"理由");
@@ -2198,6 +2290,7 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
                         md_output_document_relation(j,relation,english,format);
     }
     int blocks = md_json_get(j,body,"成果ブロック");
+    if (!strcmp(reason,"SCIENCE_CHOICE_CONDITIONAL")) return render_science_conditions(j,blocks,english);
     if (!strcmp(reason,"SPEECH_OUTPUT_READY")) return render_speech_output(j,blocks,english);
     if (!strcmp(reason,"SPEECH_SOURCE_UNAVAILABLE"))
         return md_copy(english ? "There is no available response matching that reference in this conversation." :

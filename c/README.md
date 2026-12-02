@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.47` (input contract `C70.r47`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.48` (input contract `C70.r48`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -499,3 +499,7 @@ Ask `Find lines containing "registration fee" in the attached documents.` The an
 ### Save an adopted response as WAV
 
 On Windows, use a compatible installed speech voice. With `--state FILE --effect-outbox DIR`, ask `Save judgment-N as WAV.` For a recorded Japanese follow-up, use the same session and the existing `--asr-assets DIR --listen WAV` input with `前の回答を音声ファイルにして。` The result identifies the spoken response and records a 48 kHz, 16-bit mono PCM WAV of up to 15 seconds. Local output requires the outbox grant. A recovered session checks recorded bytes without synthesizing or sending them again.
+
+### Scientific choices with incomplete premises
+
+Load the bundled local knowledge pack with `--knowledge data/knowledge`. For supported scientific models, a question can retain its observed values and conditions needed to compute a choice. Conditional candidates remain distinct from an adopted result. Exact expression comparison can distinguish a constant from a variable-dependent option within the supported polynomial and monomial-denominator scope.

@@ -1057,23 +1057,31 @@ static bool solution_equivalents(Model *model, int row, Scalar *equivalents, boo
            scalar_op(equivalents,&moles,&count,MD_MATH_MULTIPLY);
 }
 
-static bool neutralization(Model *model, int data, MdWriter *writer)
+static bool neutralization_amount(Model *model, int solutions, Scalar *acid, Scalar *base)
 {
     const MdJson *json = model->input;
-    int solutions = md_json_get(json,data,"溶液");
-    if (!model_shape(model,data,MD_JSON_OBJECT,3u) || !node_kind(json,solutions,MD_JSON_ARRAY))
-        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    if (!node_kind(json,solutions,MD_JSON_ARRAY)) return model_stop(model,"SCIENCE_INPUT_INVALID");
     size_t count = size_of(json,solutions);
     if (count > 32u) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
-    Scalar acid = zero, base = zero, reaction_heat, difference, heat;
+    *acid = *base = zero;
     for (int i = json->nodes[solutions].child; i >= 0; i = json->nodes[i].next) {
         Scalar equivalents;
         bool is_acid;
         if (!solution_equivalents(model,i,&equivalents,&is_acid)) return false;
-        Scalar *total = is_acid ? &acid : &base;
+        Scalar *total = is_acid ? acid : base;
         if (!scalar_op(total,total,&equivalents,MD_MATH_ADD)) return false;
     }
-    if (!model_domain(model,scalar_positive(&acid) && scalar_positive(&base))) return false;
+    return model_domain(model,scalar_positive(acid) && scalar_positive(base));
+}
+
+static bool neutralization(Model *model, int data, MdWriter *writer)
+{
+    const MdJson *json = model->input;
+    int solutions = md_json_get(json,data,"溶液");
+    Scalar acid, base, reaction_heat, difference, heat;
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    if (!neutralization_amount(model,solutions,&acid,&base)) return false;
     static const Scalar kilo = {"1000"};
     if (!molar_quantity(model,md_json_get(json,data,"モル反応熱"),"unit.joule-per-mole","unit.kilojoule-per-mole",
                         &kilo,&reaction_heat) || !scalar_op(&difference,&acid,&base,MD_MATH_SUBTRACT)) return false;
@@ -1331,6 +1339,45 @@ static const char *choice_phrase(ScienceSpan span, const char *pattern)
     return NULL;
 }
 
+enum { PREMISE_AFFIRMED=1u, PREMISE_DENIED=2u };
+
+static bool premise_boundary(char byte)
+{
+    return byte=='.' || byte==';' || byte=='?' || byte=='!' || byte==',' || byte=='\n' || byte=='\r';
+}
+
+static bool negated_premise(ScienceSpan clause,const char *role)
+{
+    static const char *const markers[]={
+        "not","without","never","neither","cannot","can't","don't","doesn't",
+        "isn't","aren't","mustn't","shouldn't","wouldn't"
+    };
+    for (size_t i=0;i<sizeof markers/sizeof *markers;++i)
+        if (choice_phrase(clause,markers[i])) return true;
+    /* "No" must qualify this role rather than a separate noun in the clause. */
+    const char *end=role;
+    while (end>clause.begin && choice_space(end[-1])) --end;
+    return end-clause.begin>=2 && choice_prefix((ScienceSpan){end-2,end},"no") &&
+           (end-clause.begin==2 || !choice_word(end[-3]));
+}
+
+/* A recognized role can be supported or denied by more than one clause. */
+static unsigned premise_presence(ScienceSpan source,const char *role,const char *complement)
+{
+    unsigned observed=0;
+    for (const char *at=source.begin;at<source.end;) {
+        const char *end=at;
+        while (end<source.end && !premise_boundary(*end)) ++end;
+        ScienceSpan clause={at,end};
+        const char *found=choice_phrase(clause,role);
+        if (found && (!complement ||
+            choice_phrase((ScienceSpan){found+strlen(role),end},complement)))
+            observed|=negated_premise(clause,found) ? PREMISE_DENIED : PREMISE_AFFIRMED;
+        at=end<source.end ? end+1 : end;
+    }
+    return observed;
+}
+
 static ScienceSpan choice_trim(ScienceSpan span)
 {
     while (span.begin != span.end && choice_space(*span.begin)) ++span.begin;
@@ -1489,10 +1536,31 @@ static bool equal_binary_orbits(ScienceSpan question)
            choice_phrase(question,"傾斜角と離心率が等しい");
 }
 
-/* Bind observations to the same typed models used by science documents. */
-static const char *choice_model(ScienceSpan question, MdWriter *data, ChoiceMeasure *measure)
+static bool write_waiting_model(MdWriter *data,
+                                const ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS],size_t count)
 {
-    bool waiting = assume_exponential_waiting(question);
+    static const Scalar hundred = {"100"};
+    Scalar fraction;
+    if (count != 3u || numbers[0].dimension != CHOICE_TIME ||
+        numbers[1].dimension != CHOICE_PERCENT || numbers[2].dimension != CHOICE_TIME ||
+        !scalar_op(&fraction,&numbers[1].value,&hundred,MD_MATH_DIVIDE)) return false;
+    md_write(data,"{\"モデル\":\"指数待ち時間\",\"観測間隔\":");
+    write_quantity(data,&numbers[0].value,numbers[0].unit);
+    md_write(data,",\"観測発生確率\":");
+    write_scalar(data,&fraction);
+    md_write(data,",\"対象間隔\":");
+    write_quantity(data,&numbers[2].value,numbers[2].unit);
+    md_write(data,"}");
+    return true;
+}
+
+/* Bind observations to the same typed models used by science documents. */
+static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,bool conditional)
+{
+    bool waiting=assume_exponential_waiting(question);
+    if (conditional && ((premise_presence(question,"memoryless",NULL) |
+                         premise_presence(question,"exponential waiting time",NULL))&PREMISE_DENIED))
+        waiting=false;
     bool binary = equal_binary_orbits(question) &&
                   (choice_phrase(question,"compare binary systems") || choice_phrase(question,"mass ratio") ||
                    choice_phrase(question,"質量比")) &&
@@ -1501,18 +1569,7 @@ static const char *choice_model(ScienceSpan question, MdWriter *data, ChoiceMeas
     ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS];
     size_t count = choice_observations(question,numbers);
     if (waiting) {
-        static const Scalar hundred = {"100"};
-        Scalar fraction;
-        if (count != 3 || numbers[0].dimension != CHOICE_TIME ||
-            numbers[1].dimension != CHOICE_PERCENT || numbers[2].dimension != CHOICE_TIME ||
-            !scalar_op(&fraction,&numbers[1].value,&hundred,MD_MATH_DIVIDE)) return NULL;
-        md_write(data,"{\"モデル\":\"指数待ち時間\",\"観測間隔\":");
-        write_quantity(data,&numbers[0].value,numbers[0].unit);
-        md_write(data,",\"観測発生確率\":");
-        write_scalar(data,&fraction);
-        md_write(data,",\"対象間隔\":");
-        write_quantity(data,&numbers[2].value,numbers[2].unit);
-        md_write(data,"}");
+        if (!write_waiting_model(data,numbers,count)) return NULL;
         *measure = COMPARE_PROBABILITY;
         return "確率";
     }
@@ -1533,12 +1590,51 @@ static const char *choice_model(ScienceSpan question, MdWriter *data, ChoiceMeas
     return "第一系と第二系の質量比";
 }
 
-static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
-                                             const ChoiceReference **reference)
+static bool solution_roles(const ChoiceNumber *values,const char *end,bool conditional,unsigned *acid_index)
 {
-    static const struct { const char *label, *chemistry, *role; } solutions[] = {
-        {"monoprotic acid","HCl","酸"}, {"monobasic base","NaOH","塩基"}
+    static const struct { const char *label, *chemistry; } solutions[] = {
+        {"monoprotic acid","HCl"}, {"monobasic base","NaOH"}
     };
+    unsigned seen=0;
+    for (size_t i=0;i<4u;i+=2u) {
+        if (values[i].dimension != CHOICE_VOLUME || values[i+1u].dimension != CHOICE_CONCENTRATION)
+            return false;
+        ScienceSpan following={values[i+1u].end,i==0 ? values[2].begin : end};
+        unsigned sides=0;
+        for (size_t side=0;side<2u;++side) {
+            const char *label=solutions[side].label,*formula=solutions[side].chemistry;
+            bool observed=choice_phrase(following,label) || choice_phrase(following,formula);
+            if (conditional && observed &&
+                ((premise_presence(following,label,NULL) |
+                  premise_presence(following,formula,NULL))&PREMISE_DENIED)) return false;
+            if (observed) sides|=1u<<side;
+        }
+        if ((sides != 1u && sides != 2u) || (seen&sides)) return false;
+        seen|=sides;
+        if (sides==1u) *acid_index=(unsigned)i;
+    }
+    return true;
+}
+
+static void write_solution_model(MdWriter *data,const ChoiceNumber *values,unsigned acid_index)
+{
+    md_write(data,"{\"モデル\":\"完全中和\",\"溶液\":[");
+    for (size_t i=0;i<4u;i+=2u) {
+        const char *role=i==acid_index ? "酸" : "塩基";
+        md_write(data,i ? ",{\"当量数\":1,\"側\":" : "{\"当量数\":1,\"側\":");
+        md_quote_n(data,role,strlen(role));
+        md_write(data,",\"体積\":");
+        write_quantity(data,&values[i].value,values[i].unit);
+        md_write(data,",\"濃度\":");
+        write_quantity(data,&values[i+1u].value,values[i+1u].unit);
+        md_write(data,"}");
+    }
+    md_write(data,"]");
+}
+
+static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
+                                             const ChoiceReference **reference,bool conditional)
+{
     bool neutral = choice_phrase(question,"enthalpy of neutralization") != NULL;
     bool photons = (choice_prefix(question,"for head-on ") || choice_prefix(question,"in a head-on ")) &&
                    (choice_phrase(question,"two-photon") || choice_phrase(question,"gamma-gamma")) &&
@@ -1571,55 +1667,83 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
         md_write(data,"]}");
         return "入射光子の閾エネルギー";
     }
-    if (count != 5u || values[4].dimension != CHOICE_MOLAR_HEAT) return NULL;
-    unsigned seen=0;
-    md_write(data,"{\"モデル\":\"完全中和\",\"溶液\":[");
-    for (size_t i=0;i<4u;i+=2u) {
-        if (values[i].dimension != CHOICE_VOLUME || values[i+1u].dimension != CHOICE_CONCENTRATION)
-            return NULL;
-        ScienceSpan following={values[i+1u].end,values[i+2u].begin};
-        unsigned sides=0;
-        for (size_t side=0;side<2u;++side)
-            if (choice_phrase(following,solutions[side].label) || choice_phrase(following,solutions[side].chemistry))
-                sides|=1u<<side;
-        if ((sides != 1u && sides != 2u) || (seen&sides)) return NULL;
-        seen|=sides;
-        const char *role=solutions[sides==1u ? 0u : 1u].role;
-        md_write(data,i ? ",{\"当量数\":1,\"側\":" : "{\"当量数\":1,\"側\":");
-        md_quote_n(data,role,strlen(role));
-        md_write(data,",\"体積\":");
-        write_quantity(data,&values[i].value,values[i].unit);
-        md_write(data,",\"濃度\":");
-        write_quantity(data,&values[i+1u].value,values[i+1u].unit);
-        md_write(data,"}");
-    }
-    md_write(data,"],\"モル反応熱\":");
+    unsigned acid_index=0;
+    if (count != 5u || values[4].dimension != CHOICE_MOLAR_HEAT ||
+        !solution_roles(values,values[4].begin,conditional,&acid_index)) return NULL;
+    write_solution_model(data,values,acid_index);
+    md_write(data,",\"モル反応熱\":");
     write_quantity(data,&values[4].value,values[4].unit);
     md_write(data,"}");
     return "反応熱";
 }
 
-static const char *choice_radial_flux(ScienceSpan question, MdWriter *data, ChoiceMeasure *measure)
+static bool radial_scale(ScienceSpan question,Scalar *scale,ScienceSpan *span)
 {
-    bool outward = choice_phrase(question,"outward radial vector field") != NULL;
-    bool inward = choice_phrase(question,"inward radial vector field") != NULL;
     const char *magnitude = choice_phrase(question,"has magnitude");
-    if (outward == inward || !magnitude || !choice_phrase(question,"divergence") ||
-        !choice_phrase(question,"sphere enclosing the origin")) return NULL;
-    ScienceSpan expression={magnitude+strlen("has magnitude"),question.end};
-    Scalar scale;
-    if (!choice_scalar(&expression,&scale) || !choice_token(&expression,"/") ||
+    if (!magnitude) return false;
+    ScienceSpan expression=choice_trim((ScienceSpan){magnitude+strlen("has magnitude"),question.end});
+    const char *start=expression.begin;
+    if (!choice_scalar(&expression,scale) || !choice_token(&expression,"/") ||
         !choice_token(&expression,"r^2") ||
         (expression.begin != expression.end && *expression.begin != '.' &&
-         *expression.begin != ',' && !choice_space(*expression.begin))) return NULL;
+         *expression.begin != ',' && !choice_space(*expression.begin))) return false;
+    *span=(ScienceSpan){start,expression.begin};
+    return true;
+}
+
+static void write_radial_model(MdWriter *data,const Scalar *scale,bool outward)
+{
     md_write(data,"{\"モデル\":\"球面放射束\",\"基準半径\":{\"種別\":\"数量\",\"値\":1,\"単位ID\":\"unit.metre\"},"
                   "\"球面半径\":{\"種別\":\"数量\",\"値\":1,\"単位ID\":\"unit.metre\"},"
                   "\"逆べき指数\":2,\"向き\":");
     const char *direction=outward ? "外向き" : "内向き";
     md_quote_n(data,direction,strlen(direction));
     md_write(data,",\"基準場強度\":");
-    write_quantity(data,&scale,"unit.normalized-radial-field");
+    write_quantity(data,scale,"unit.normalized-radial-field");
     md_write(data,"}");
+}
+
+typedef struct {
+    unsigned outward,inward,distribution;
+    bool volume,surface;
+} RadialPremises;
+
+static RadialPremises radial_premises(ScienceSpan stem)
+{
+    RadialPremises result={
+        .outward=premise_presence(stem,"outward radial vector field",NULL),
+        .inward=premise_presence(stem,"inward radial vector field",NULL),
+        .distribution=premise_presence(stem,"distributional divergence",NULL) |
+                      premise_presence(stem,"divergence","in the sense of distributions") |
+                      premise_presence(stem,"divergence","as a distribution"),
+        .surface=choice_phrase(stem,"flux through")!=NULL
+    };
+    result.volume=!result.surface && choice_phrase(stem,"divergence")!=NULL;
+    static const char *const pointwise_modes[]={"classical divergence","pointwise divergence"};
+    for (size_t i=0;i<sizeof pointwise_modes/sizeof *pointwise_modes;++i) {
+        const char *mode=pointwise_modes[i];
+        if ((premise_presence(stem,"only",mode) | premise_presence(stem,mode,"only"))&PREMISE_AFFIRMED)
+            result.distribution|=PREMISE_DENIED;
+    }
+    return result;
+}
+
+static const char *choice_radial_flux(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,bool conditional)
+{
+    bool outward=choice_phrase(question,"outward radial vector field")!=NULL;
+    bool inward=choice_phrase(question,"inward radial vector field")!=NULL;
+    if (conditional) {
+        RadialPremises premise=radial_premises(question);
+        outward=premise.outward==PREMISE_AFFIRMED && !(premise.inward&PREMISE_AFFIRMED);
+        inward=premise.inward==PREMISE_AFFIRMED && !(premise.outward&PREMISE_AFFIRMED);
+        if ((!premise.surface && !premise.volume) ||
+            (premise.volume && premise.distribution!=PREMISE_AFFIRMED)) return NULL;
+    } else if (!choice_phrase(question,"divergence")) return NULL;
+    Scalar scale;
+    ScienceSpan span;
+    if (outward==inward || !choice_phrase(question,"sphere enclosing the origin") ||
+        !radial_scale(question,&scale,&span)) return NULL;
+    write_radial_model(data,&scale,outward);
     *measure=COMPARE_PI;
     return "πの係数";
 }
@@ -1867,8 +1991,41 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
     return true;
 }
 
+static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMeasure measure,
+                                const char *unit,const Scalar *value,bool approximate,
+                                bool symbolic,size_t *selected)
+{
+    static const char *const symbols[]={"R","r","pi"};
+    size_t exact=0;
+    for (size_t i=0;i<count;++i) {
+        bool same;
+        if (!choice_candidate(options[i],measure,unit,value,approximate,&same)) {
+            if (!symbolic || measure!=COMPARE_PI) return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+            char expression[sizeof value->text+8u];
+            int bytes=snprintf(expression,sizeof expression,"(%s)*pi",value->text);
+            if (bytes<0 || (size_t)bytes>=sizeof expression ||
+                !md_math_equivalent_expressions(options[i].begin,
+                        (size_t)(options[i].end-options[i].begin),expression,(size_t)bytes,
+                        symbols,sizeof symbols/sizeof *symbols,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        }
+        if (same) {
+            ++exact;
+            *selected=i;
+        }
+    }
+    if (exact==1u) return NULL;
+    return exact ? "SCIENCE_CHOICE_AMBIGUOUS" : "SCIENCE_CHOICE_NO_MATCH";
+}
+
+static void write_identity_comparison(MdWriter *writer)
+{
+    md_write(writer,",\"比較方法\":\"正の半径全域での式の恒等比較\"");
+}
+
 static MdStatus write_choice(const char *text,ScienceSpan selected,size_t index,
-                            const MdMathResult *computed,const ChoiceReference *reference,MdMathResult *result)
+                            const MdMathResult *computed,const ChoiceReference *reference,
+                            bool identity_comparison,MdMathResult *result)
 {
     MdWriter output = {result->value,0,sizeof result->value,true};
     char label = (char)('A'+index), range[100];
@@ -1890,7 +2047,7 @@ static MdStatus write_choice(const char *text,ScienceSpan selected,size_t index,
         md_write(&output,",\"出典\":");
         md_quote_n(&output,reference->source,strlen(reference->source));
         md_write(&output,"},\"比較方法\":\"推奨値による計算結果を選択肢の末位に丸める\"");
-    }
+    } else if (identity_comparison) write_identity_comparison(&output);
     md_write(&output,"}");
     if (!output.ok) {
         result->value[0] = '\0';
@@ -2116,7 +2273,7 @@ static MdStatus choice_matrix_question(const char *text,ScienceSpan setup,const 
         }
     }
     md_write(&proof,"],\"根拠\":\"エルミート性、U†U=I、指数のユニタリ性、密度行列の判定\"}");
-    if (exact==1 && proof.ok) return write_choice(text,options[selected],selected,&computed,NULL,result);
+    if (exact==1 && proof.ok) return write_choice(text,options[selected],selected,&computed,NULL,false,result);
     result->reason=!proof.ok ? "SCIENCE_RESOURCE_LIMIT" :
                    exact ? "SCIENCE_CHOICE_AMBIGUOUS" : "SCIENCE_CHOICE_NO_MATCH";
     return MD_OK;
@@ -2318,21 +2475,281 @@ static MdStatus choice_partition_question(MdKnowledge *pack,const char *text,Sci
             selected=i;
         }
     }
-    if (exact==1) return write_choice(text,options[selected],selected,&computed,NULL,result);
+    if (exact==1) return write_choice(text,options[selected],selected,&computed,NULL,false,result);
     result->reason=exact ? "SCIENCE_CHOICE_AMBIGUOUS" : "SCIENCE_CHOICE_NO_MATCH";
     return MD_OK;
 }
 
-MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, bool extended,
-                           MdMathResult *result)
+/* Result rendering and journal replay may already carry parsed documents.
+   Keep one bounded workspace for all models and assumptions in this choice. */
+typedef struct {
+    MdJson parsed;
+    MdMathResult computed;
+    ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS];
+    char document[MD_WIRE_CAP];
+} ScienceChoiceWorkspace;
+
+typedef struct {
+    MdWriter report, evidence;
+    ScienceChoiceWorkspace *workspace;
+    const char *source;
+    const ScienceSpan *options;
+    size_t option_count;
+    bool first_candidate;
+} ConditionalChoice;
+
+static void write_role(MdWriter *writer,const char *role)
 {
-    if (!text || !result) return MD_REJECTED;
-    *result = (MdMathResult){0};
-    result->reason = "SCIENCE_CHOICE_INPUT_INVALID";
-    if (!length || length > MD_TEXT_LIMIT || memchr(text,'\0',length)) return MD_OK;
-    ScienceSpan question = {0}, options[SCIENCE_CHOICE_LIMIT];
-    size_t count = choice_split((ScienceSpan){text,text+length},&question,options);
-    if (count < 2) return MD_OK;
+    md_write(writer,"{\"役割\":");
+    md_quote_n(writer,role,strlen(role));
+    md_write(writer,",\"値\":");
+}
+
+static void write_science_span(MdWriter *writer,const char *source,ScienceSpan span)
+{
+    char position[72];
+    int n=snprintf(position,sizeof position,"{\"開始\":%zu,\"終了\":%zu}",
+                   (size_t)(span.begin-source),(size_t)(span.end-source));
+    if (n<0 || (size_t)n>=sizeof position) writer->ok=false;
+    else md_write(writer,position);
+}
+
+static void write_observation(ConditionalChoice *choice,const char *role,const Scalar *value,
+                              const char *unit,ScienceSpan span)
+{
+    MdWriter *w=&choice->evidence;
+    write_role(w,role);
+    if (unit) write_quantity(w,value,unit);
+    else write_scalar(w,value);
+    md_write(w,",\"原文位置\":");
+    write_science_span(w,choice->source,span);
+    md_write(w,"}");
+}
+
+static void write_selected_choice(ConditionalChoice *choice,size_t selected)
+{
+    char label=(char)('A'+selected);
+    md_write(&choice->report,",\"選択肢\":");
+    md_quote_n(&choice->report,&label,1u);
+    md_write(&choice->report,",\"選択肢位置\":");
+    write_science_span(&choice->report,choice->source,choice->options[selected]);
+}
+
+static void start_conditional(ConditionalChoice *choice,const char *model,
+                              const char *missing,const char *other)
+{
+    MdWriter *w=&choice->report;
+    md_write(w,"{\"モデル\":");
+    md_quote_n(w,model,strlen(model));
+    md_write(w,",\"必要条件\":[");
+    md_quote_n(w,missing,strlen(missing));
+    if (other) {
+        md_write(w,",");
+        md_quote_n(w,other,strlen(other));
+    }
+    md_write(w,"]");
+    md_write(&choice->evidence,"{\"観測\":[");
+}
+
+static void start_candidate(ConditionalChoice *choice)
+{
+    if (!choice->first_candidate) md_write(&choice->report,",");
+    choice->first_candidate=false;
+    md_write(&choice->report,"{\"前提\":[");
+}
+
+static void write_calculated_candidate(ConditionalChoice *choice,MdKnowledge *pack,
+                                       const MdWriter *model,const char *field,ChoiceMeasure measure)
+{
+    MdJson *parsed=&choice->workspace->parsed;
+    MdMathResult *computed=&choice->workspace->computed;
+    if (!model->ok || !md_json_parse_document(parsed,model->buf,model->len,NULL) ||
+        md_science_model(pack,parsed,0,computed)!=MD_OK || !computed->adopted ||
+        !md_json_parse_document(parsed,computed->value,strlen(computed->value),NULL)) {
+        md_write(&choice->report,"]}");
+        return;
+    }
+    Scalar answer;
+    int value=md_json_get(parsed,0,field);
+    if (parse_scalar(parsed,value,&answer)!=READ_OK) {
+        md_write(&choice->report,"]}");
+        return;
+    }
+    md_write(&choice->report,"],\"計算\":{");
+    md_quote_n(&choice->report,field,strlen(field));
+    md_write(&choice->report,":");
+    write_scalar(&choice->report,&answer);
+    md_write(&choice->report,"}");
+    size_t selected=0;
+    const char *problem=choice_match(choice->options,choice->option_count,measure,
+                                     NULL,&answer,false,true,&selected);
+    if (!problem) {
+        write_selected_choice(choice,selected);
+        if (measure==COMPARE_PI) write_identity_comparison(&choice->report);
+    }
+    md_write(&choice->report,"}");
+}
+
+static bool conditional_waiting(ConditionalChoice *choice,MdKnowledge *pack,ScienceSpan stem,
+                                const ChoiceNumber *numbers,size_t count)
+{
+    const char *query=choice_phrase(stem,"what is the probability");
+    const char *observed=choice_phrase(stem,"probability");
+    if (!query || !observed || assume_exponential_waiting(stem) ||
+        count!=3u || observed>=numbers[0].begin || query<=numbers[1].end || query>=numbers[2].begin ||
+        ((premise_presence(stem,"memoryless",NULL) |
+          premise_presence(stem,"exponential waiting time",NULL))&PREMISE_DENIED)) return false;
+    MdWriter model={choice->workspace->document,0,sizeof choice->workspace->document,true};
+    if (!write_waiting_model(&model,numbers,count)) return false;
+    static const Scalar hundred={"100"};
+    Scalar probability;
+    if (!scalar_op(&probability,&numbers[1].value,&hundred,MD_MATH_DIVIDE)) return false;
+    start_conditional(choice,"指数待ち時間","無記憶過程",NULL);
+    write_observation(choice,"観測間隔",&numbers[0].value,numbers[0].unit,
+                      (ScienceSpan){numbers[0].begin,numbers[0].end});
+    md_write(&choice->evidence,",");
+    write_observation(choice,"観測発生確率",&probability,NULL,
+                      (ScienceSpan){numbers[1].begin,numbers[1].end});
+    md_write(&choice->evidence,",");
+    write_observation(choice,"対象間隔",&numbers[2].value,numbers[2].unit,
+                      (ScienceSpan){numbers[2].begin,numbers[2].end});
+    md_write(&choice->evidence,"]");
+    md_write(&choice->report,",\"条件付き候補\":[");
+    start_candidate(choice);
+    write_role(&choice->report,"無記憶過程");
+    md_write(&choice->report,"true}");
+    write_calculated_candidate(choice,pack,&model,"確率",COMPARE_PROBABILITY);
+    return true;
+}
+
+static bool conditional_neutralization(ConditionalChoice *choice,MdKnowledge *pack,ScienceSpan stem,
+                                       const ChoiceNumber *numbers,size_t count)
+{
+    unsigned acid_index=0;
+    if (!choice_phrase(stem,"enthalpy of neutralization") || count!=4u ||
+        !solution_roles(numbers,stem.end,true,&acid_index)) return false;
+    ScienceChoiceWorkspace *workspace=choice->workspace;
+    MdWriter input={workspace->document,0,sizeof workspace->document,true};
+    MdWriter calculation={workspace->computed.evidence,0,sizeof workspace->computed.evidence,true};
+    write_solution_model(&input,numbers,acid_index);
+    md_write(&input,"}");
+    if (!input.ok || !md_json_parse_document(&workspace->parsed,input.buf,input.len,NULL)) return false;
+    Model model={.input=&workspace->parsed,.pack=pack,.proof=&calculation};
+    Scalar acid,base,difference;
+    md_write(&calculation,"[");
+    if (!neutralization_amount(&model,md_json_get(model.input,0,"溶液"),&acid,&base) ||
+        !scalar_op(&difference,&acid,&base,MD_MATH_SUBTRACT)) return false;
+    const Scalar *reacted=difference.text[0]=='-' ? &acid : &base;
+    start_conditional(choice,"完全中和","モル反応熱",NULL);
+    for (size_t i=0;i<4u;++i) {
+        bool is_acid=(i/2u)*2u==acid_index;
+        const char *role=i%2u ? (is_acid ? "酸の濃度" : "塩基の濃度") :
+                               (is_acid ? "酸の体積" : "塩基の体積");
+        if (i) md_write(&choice->evidence,",");
+        write_observation(choice,role,&numbers[i].value,numbers[i].unit,
+                          (ScienceSpan){numbers[i].begin,numbers[i].end});
+    }
+    md_write(&choice->report,",\"反応量\":");
+    write_quantity(&choice->report,reacted,"unit.mole");
+    md_write(&choice->evidence,"],\"酸の当量\":");
+    write_quantity(&choice->evidence,&acid,"unit.mole");
+    md_write(&choice->evidence,",\"塩基の当量\":");
+    write_quantity(&choice->evidence,&base,"unit.mole");
+    md_write(&choice->report,",\"条件付き候補\":[");
+    for (size_t i=0;i<choice->option_count;++i) {
+        ScienceSpan source=choice->options[i];
+        ChoiceNumber energy={0};
+        const char *unit;
+        Scalar scale,heat;
+        if (!choice_scalar(&source,&energy.value)) continue;
+        choice_unit(&source,&energy);
+        source=choice_trim(source);
+        if (source.begin!=source.end || energy.dimension!=CHOICE_ENERGY ||
+            !energy_unit(energy.unit,&unit,&scale) || strcmp(unit,"unit.joule") ||
+            !scalar_op(&heat,&energy.value,&scale,MD_MATH_MULTIPLY) ||
+            !scalar_op(&heat,&heat,reacted,MD_MATH_DIVIDE)) continue;
+        start_candidate(choice);
+        write_role(&choice->report,"モル反応熱");
+        write_quantity(&choice->report,&heat,"unit.joule-per-mole");
+        md_write(&choice->report,"}]");
+        write_selected_choice(choice,i);
+        md_write(&choice->report,"}");
+    }
+    return true;
+}
+
+static bool conditional_radial(ConditionalChoice *choice,MdKnowledge *pack,ScienceSpan stem)
+{
+    RadialPremises premise=radial_premises(stem);
+    bool outward=premise.outward==PREMISE_AFFIRMED && !(premise.inward&PREMISE_AFFIRMED);
+    bool inward=premise.inward==PREMISE_AFFIRMED && !(premise.outward&PREMISE_AFFIRMED);
+    bool direction_missing=!outward && !inward;
+    bool model_missing=premise.volume && premise.distribution!=PREMISE_AFFIRMED;
+    Scalar scale;
+    ScienceSpan expression;
+    if ((!premise.volume && !premise.surface) || (!direction_missing && !model_missing) ||
+        !choice_phrase(stem,"radial vector field") || !choice_phrase(stem,"sphere enclosing the origin") ||
+        !radial_scale(stem,&scale,&expression)) return false;
+    start_conditional(choice,"球面放射束",direction_missing ? "向き" : "分布的発散",
+                      direction_missing && model_missing ? "分布的発散" : NULL);
+    write_observation(choice,"逆二乗場の強度係数",&scale,NULL,expression);
+    md_write(&choice->evidence,"]");
+    md_write(&choice->report,",\"条件付き候補\":[");
+    if (model_missing && (premise.distribution&PREMISE_DENIED)) return true;
+    bool conflicting_direction=(premise.outward&PREMISE_AFFIRMED) && (premise.inward&PREMISE_AFFIRMED);
+    if (conflicting_direction ||
+        premise.outward==(PREMISE_AFFIRMED|PREMISE_DENIED) ||
+        premise.inward==(PREMISE_AFFIRMED|PREMISE_DENIED)) return true;
+    for (int dir=0;dir<2;++dir) {
+        if ((outward && dir!=0) || (inward && dir!=1) ||
+            ((dir==0 ? premise.outward : premise.inward)&PREMISE_DENIED)) continue;
+        start_candidate(choice);
+        if (direction_missing) {
+            write_role(&choice->report,"向き");
+            const char *direction=dir==0 ? "外向き" : "内向き";
+            md_quote_n(&choice->report,direction,strlen(direction));
+            md_write(&choice->report,"}");
+        }
+        if (model_missing) {
+            if (direction_missing) md_write(&choice->report,",");
+            write_role(&choice->report,"分布的発散");
+            md_write(&choice->report,"true}");
+        }
+        MdWriter model={choice->workspace->document,0,sizeof choice->workspace->document,true};
+        write_radial_model(&model,&scale,dir==0);
+        write_calculated_candidate(choice,pack,&model,"πの係数",COMPARE_PI);
+    }
+    return true;
+}
+
+static bool conditional_choice(MdKnowledge *pack,const char *source,ScienceSpan stem,
+                               const ScienceSpan *options,size_t count,MdMathResult *result,
+                               ScienceChoiceWorkspace *workspace)
+{
+    ConditionalChoice choice={
+        .report={result->value,0,sizeof result->value,true},
+        .evidence={result->evidence,0,sizeof result->evidence,true},
+        .workspace=workspace,.source=source,.options=options,.option_count=count,.first_candidate=true
+    };
+    ChoiceNumber *numbers=workspace->numbers;
+    size_t number_count=choice_observations(stem,numbers);
+    if (!conditional_waiting(&choice,pack,stem,numbers,number_count) &&
+        !conditional_neutralization(&choice,pack,stem,numbers,number_count) &&
+        !conditional_radial(&choice,pack,stem)) return false;
+    md_write(&choice.report,"]}");
+    md_write(&choice.evidence,"}");
+    result->adopted=choice.report.ok && choice.evidence.ok;
+    result->reason=result->adopted ? "SCIENCE_CHOICE_CONDITIONAL" : "SCIENCE_RESOURCE_LIMIT";
+    if (!result->adopted) result->value[0]=result->evidence[0]='\0';
+    return true;
+}
+
+static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,ScienceSpan question,
+                                        const ScienceSpan *options,size_t count,bool extended,
+                                        bool conditional,MdMathResult *result,
+                                        ScienceChoiceWorkspace *workspace)
+{
+    if (conditional && conditional_choice(pack,text,question,options,count,result,workspace)) return MD_OK;
     if (extended) {
         const char *claim=choice_phrase(question,"which statement is true");
         if (claim && choice_claim_end((ScienceSpan){claim,question.end},"which statement is true"))
@@ -2340,74 +2757,80 @@ MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, b
         if (choice_phrase(question,"partition function"))
             return choice_partition_question(pack,text,question,options,count,result);
     }
-    char encoded[MD_WIRE_CAP];
-    MdWriter data = {encoded,0,sizeof encoded,true};
+    MdWriter data={workspace->document,0,sizeof workspace->document,true};
     ChoiceMeasure measure = COMPARE_SCALAR;
     const ChoiceReference *reference=NULL;
     bool pauli = choice_pauli(question,&data), spectral = false;
     if (!pauli) {
-        data = (MdWriter){encoded,0,sizeof encoded,true};
+        data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
         spectral = choice_spectral(question,&data);
     }
     const char *answer;
     if (pauli) answer = "期待値";
     else if (spectral) { answer = "確率"; measure = COMPARE_PROBABILITY; }
     else {
-        data = (MdWriter){encoded,0,sizeof encoded,true};
-        answer = choice_model(question,&data,&measure);
+        data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
+        answer = choice_model(question,&data,&measure,conditional);
         if (!answer) {
-            data = (MdWriter){encoded,0,sizeof encoded,true};
-            answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL);
+            data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
+            answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,conditional);
         }
         if (!answer) {
-            data = (MdWriter){encoded,0,sizeof encoded,true};
-            answer = choice_radial_flux(question,&data,&measure);
+            data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
+            answer = choice_radial_flux(question,&data,&measure,conditional);
         }
     }
     if (!answer || !data.ok) {
         result->reason = "SCIENCE_CHOICE_MODEL_UNRESOLVED";
         return MD_OK;
     }
-    MdJson observations;
-    if (!md_json_parse_document(&observations,encoded,data.len,NULL)) return MD_ERROR;
-    MdMathResult computed;
+    MdJson *parsed=&workspace->parsed;
+    MdMathResult *computed=&workspace->computed;
+    if (!md_json_parse_document(parsed,data.buf,data.len,NULL)) return MD_ERROR;
     MdStatus status = pauli || spectral ?
-        md_science_evaluate(&observations,0,pauli ? MD_SCIENCE_QUANTUM_EXPECTATION :
-                            MD_SCIENCE_SPECTRAL_PROBABILITY,&computed) :
-        md_science_model(pack,&observations,0,&computed);
+        md_science_evaluate(parsed,0,pauli ? MD_SCIENCE_QUANTUM_EXPECTATION :
+                            MD_SCIENCE_SPECTRAL_PROBABILITY,computed) :
+        md_science_model(pack,parsed,0,computed);
     if (status != MD_OK) return status;
-    result->reason = computed.reason;
-    if (!computed.adopted) return MD_OK;
-    MdJson calculated;
+    result->reason = computed->reason;
+    if (!computed->adopted) return MD_OK;
     Scalar value;
-    if (!md_json_parse_document(&calculated,computed.value,strlen(computed.value),NULL)) return MD_ERROR;
-    int result_node=md_json_get(&calculated,0,answer);
+    if (!md_json_parse_document(parsed,computed->value,strlen(computed->value),NULL)) return MD_ERROR;
+    int result_node=md_json_get(parsed,0,answer);
     const char *unit=NULL;
     if (measure==COMPARE_ENERGY) {
-        unit=string_at(&calculated,md_json_get(&calculated,result_node,"単位ID"));
-        result_node=md_json_get(&calculated,result_node,"値");
+        unit=string_at(parsed,md_json_get(parsed,result_node,"単位ID"));
+        result_node=md_json_get(parsed,result_node,"値");
     }
-    if ((measure==COMPARE_ENERGY && !unit) || parse_scalar(&calculated,result_node,&value) != READ_OK) {
+    if ((measure==COMPARE_ENERGY && !unit) || parse_scalar(parsed,result_node,&value) != READ_OK) {
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         return MD_OK;
     }
-    size_t exact = 0, selected = 0;
-    for (size_t i=0;i<count;++i) {
-        bool same;
-        if (!choice_candidate(options[i],measure,unit,&value,reference!=NULL,&same)) {
-            result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
-            return MD_OK;
-        }
-        if (same) {
-            ++exact;
-            selected = i;
-        }
-    }
-    if (exact != 1) {
-        result->reason = exact ? "SCIENCE_CHOICE_AMBIGUOUS" : "SCIENCE_CHOICE_NO_MATCH";
+    size_t selected=0;
+    const char *problem=choice_match(options,count,measure,unit,&value,reference!=NULL,conditional,&selected);
+    if (problem) {
+        result->reason=problem;
         return MD_OK;
     }
-    return write_choice(text,options[selected],selected,&computed,reference,result);
+    return write_choice(text,options[selected],selected,computed,reference,
+                        conditional && measure==COMPARE_PI,result);
+}
+
+MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
+                           bool conditional,MdMathResult *result)
+{
+    if (!text || !result) return MD_REJECTED;
+    *result=(MdMathResult){0};
+    result->reason="SCIENCE_CHOICE_INPUT_INVALID";
+    if (!length || length>MD_TEXT_LIMIT || memchr(text,'\0',length)) return MD_OK;
+    ScienceSpan question={0},options[SCIENCE_CHOICE_LIMIT];
+    size_t count=choice_split((ScienceSpan){text,text+length},&question,options);
+    if (count<2u) return MD_OK;
+    ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
+    if (!workspace) return MD_ERROR;
+    MdStatus status=evaluate_science_choice(pack,text,question,options,count,extended,conditional,result,workspace);
+    free(workspace);
+    return status;
 }
 
 

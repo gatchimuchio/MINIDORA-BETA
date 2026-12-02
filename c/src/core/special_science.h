@@ -20,9 +20,10 @@ MdStatus md_science_evaluate(const MdJson *input, int object, MdScienceOperation
 /* Apply an explicitly selected scientific model to its typed observations. */
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result);
 
-/* Resolve a science question with consecutive A), B), ... choices. */
+/* Resolve a science question with consecutive A), B), ... choices.
+   SCIENCE_CHOICE_CONDITIONAL supplies a result for presentation only. */
 MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, bool extended,
-                           MdMathResult *result);
+                           bool conditional,MdMathResult *result);
 
 
 enum { MD_SCIENCE_EVIDENCE_LIMIT = 8, MD_SCIENCE_EVIDENCE_TERM_CAP = 256,

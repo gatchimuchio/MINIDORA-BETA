@@ -1578,17 +1578,18 @@ enum { ALGEBRA_VARIABLES=8, ALGEBRA_TERMS=256, ALGEBRA_INTERMEDIATE=512,
        SCALAR_BYTES=1024, SCALAR_EXPONENT=1024 };
 
 typedef struct { const char *text; size_t bytes; } AlgebraName;
-typedef struct { unsigned char exponents[ALGEBRA_VARIABLES]; Rational coefficient; } AlgebraTerm;
+typedef struct { signed char exponents[ALGEBRA_VARIABLES]; Rational coefficient; } AlgebraTerm;
 typedef struct { AlgebraTerm *terms; size_t count, capacity; unsigned mentioned; } Polynomial;
 
 typedef struct {
     AlgebraName names[ALGEBRA_VARIABLES];
     size_t name_count, nodes, operations;
     const char *reason;
-    bool allocation_failed, scalar;
+    bool allocation_failed, scalar, compare;
 } AlgebraWork;
 
-typedef struct { AlgebraWork *work; const char *at, *end; } AlgebraParser;
+typedef enum { ALGEBRA_TAIL_NAME, ALGEBRA_TAIL_NUMBER, ALGEBRA_TAIL_GROUP, ALGEBRA_TAIL_PI } AlgebraTail;
+typedef struct { AlgebraWork *work; const char *at, *end; AlgebraTail tail; } AlgebraParser;
 
 static const char algebra_invalid[]="ALGEBRA_INPUT_INVALID";
 static const char algebra_limit[]="ALGEBRA_RESOURCE_LIMIT";
@@ -1641,13 +1642,22 @@ static size_t polynomial_coefficient_words(const AlgebraWork *work)
     return work->scalar ? TERM_WORDS : ALGEBRA_COEFFICIENT_WORDS;
 }
 
+static int polynomial_exponent_order(const AlgebraTerm *left,const AlgebraTerm *right)
+{
+    for (size_t i=0;i<ALGEBRA_VARIABLES;++i) {
+        int order=left->exponents[i]-right->exponents[i];
+        if (order) return order;
+    }
+    return 0;
+}
+
 static bool polynomial_insert(AlgebraWork *work, Polynomial *polynomial, AlgebraTerm term)
 {
     if (!term.coefficient.numerator.used) return true;
     size_t first=0, last=polynomial->count;
     while (first<last) {
         size_t mid=first+(last-first)/2u;
-        int order=memcmp(term.exponents,polynomial->terms[mid].exponents,sizeof term.exponents);
+        int order=polynomial_exponent_order(&term,&polynomial->terms[mid]);
         if (order<0) last=mid;
         else if (order>0) first=mid+1u;
         else {
@@ -1687,6 +1697,20 @@ static bool polynomial_sum(AlgebraWork *work, Polynomial *left, const Polynomial
     return polynomial_size(work,left);
 }
 
+static bool polynomial_combine_exponents(AlgebraWork *work,AlgebraTerm *left,
+                                         const AlgebraTerm *right,bool divide)
+{
+    unsigned degree=0;
+    int direction=divide ? -1 : 1;
+    for (size_t i=0;i<ALGEBRA_VARIABLES;++i) {
+        int exponent=left->exponents[i]+direction*right->exponents[i];
+        degree+=(unsigned)abs(exponent);
+        if (degree>ALGEBRA_DEGREE) return algebra_fail(work,algebra_limit);
+        left->exponents[i]=(signed char)exponent;
+    }
+    return true;
+}
+
 static bool polynomial_multiply(AlgebraWork *work, Polynomial *left, const Polynomial *right)
 {
     Polynomial product={.mentioned=left->mentioned|right->mentioned};
@@ -1694,13 +1718,7 @@ static bool polynomial_multiply(AlgebraWork *work, Polynomial *left, const Polyn
     for (size_t i=0;i<left->count && ok;++i) {
         for (size_t j=0;j<right->count && ok;++j) {
             AlgebraTerm term=left->terms[i];
-            unsigned degree=0;
-            for (size_t k=0;k<ALGEBRA_VARIABLES;++k) {
-                unsigned exponent=(unsigned)term.exponents[k]+right->terms[j].exponents[k];
-                term.exponents[k]=(unsigned char)exponent;
-                degree+=exponent;
-            }
-            ok=(degree<=ALGEBRA_DEGREE || algebra_fail(work,algebra_limit)) &&
+            ok=polynomial_combine_exponents(work,&term,&right->terms[j],false) &&
                algebra_arithmetic(work,&term.coefficient,&right->terms[j].coefficient,
                                   MD_MATH_MULTIPLY,polynomial_coefficient_words(work)) &&
                polynomial_insert(work,&product,term);
@@ -1717,11 +1735,14 @@ static bool polynomial_multiply(AlgebraWork *work, Polynomial *left, const Polyn
 
 static bool polynomial_divide(AlgebraWork *work, Polynomial *left, const Polynomial *right)
 {
-    if (right->mentioned) return algebra_fail(work,algebra_unsupported);
+    if (right->mentioned && !work->compare) return algebra_fail(work,algebra_unsupported);
     if (!right->count) return algebra_fail(work,algebra_zero_divisor);
+    if (right->count!=1u) return algebra_fail(work,algebra_unsupported);
+    left->mentioned|=right->mentioned;
     for (size_t i=0;i<left->count;++i) {
-        if (!algebra_arithmetic(work,&left->terms[i].coefficient,&right->terms[0].coefficient,
-                                 MD_MATH_DIVIDE,polynomial_coefficient_words(work))) return false;
+        if ((work->compare && !polynomial_combine_exponents(work,&left->terms[i],&right->terms[0],true)) ||
+            !algebra_arithmetic(work,&left->terms[i].coefficient,&right->terms[0].coefficient,
+                                MD_MATH_DIVIDE,polynomial_coefficient_words(work))) return false;
     }
     return true;
 }
@@ -1842,16 +1863,24 @@ static bool parse_polynomial_atom(AlgebraParser *parser, unsigned depth, Polynom
 {
     if (!algebra_node(parser,depth)) return false;
     if (algebra_take(parser,'(')) {
-        return parse_polynomial_expression(parser,depth+1u,out) &&
-               (algebra_take(parser,')') || algebra_fail(parser->work,algebra_invalid));
+        if (!parse_polynomial_expression(parser,depth+1u,out) || !algebra_take(parser,')'))
+            return algebra_fail(parser->work,algebra_invalid);
+        parser->tail=ALGEBRA_TAIL_GROUP;
+        return true;
     }
     if (parser->at==parser->end) return algebra_fail(parser->work,algebra_invalid);
     AlgebraTerm term={0};
     if (algebra_name_start((unsigned char)*parser->at)) {
         if (parser->work->scalar) return algebra_fail(parser->work,algebra_invalid);
         AlgebraName name;
+        static const AlgebraName pi={"pi",2u};
         size_t index;
-        if (!algebra_read_name(parser,&name) || !algebra_symbol(parser->work,name,&index)) return false;
+        if (parser->work->compare && parser->end-parser->at>=2 && !memcmp(parser->at,"π",2u)) {
+            name=pi;
+            parser->at+=2;
+        } else if (!algebra_read_name(parser,&name)) return false;
+        if (!algebra_symbol(parser->work,name,&index)) return false;
+        parser->tail=parser->work->compare && algebra_equal_name(name,pi) ? ALGEBRA_TAIL_PI : ALGEBRA_TAIL_NAME;
         term.exponents[index]=1u;
         term.coefficient=small_number(1);
         out->mentioned|=1u<<index;
@@ -1874,6 +1903,7 @@ static bool parse_polynomial_atom(AlgebraParser *parser, unsigned depth, Polynom
         size_t words=polynomial_coefficient_words(parser->work);
         if (!reduce(value) || value->numerator.used>words || value->denominator.used>words)
             return algebra_fail(parser->work,algebra_limit);
+        parser->tail=ALGEBRA_TAIL_NUMBER;
     }
     return polynomial_insert(parser->work,out,term);
 }
@@ -1946,8 +1976,11 @@ static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polyno
     if (!algebra_node(parser,depth)) return false;
     if (parser->work->scalar) return parse_scalar_power(parser,depth+1u,out);
     unsigned exponent;
-    return parse_polynomial_exponent(parser,depth+1u,&exponent) &&
-           polynomial_power(parser->work,out,exponent);
+    if (!parse_polynomial_exponent(parser,depth+1u,&exponent)) return false;
+    if (parser->work->compare && !out->count && !exponent)
+        return algebra_fail(parser->work,algebra_invalid);
+    parser->tail=ALGEBRA_TAIL_NUMBER;
+    return polynomial_power(parser->work,out,exponent);
 }
 
 static bool scalar_remainder(AlgebraWork *work, Polynomial *left, const Polynomial *right)
@@ -1966,15 +1999,29 @@ static bool scalar_remainder(AlgebraWork *work, Polynomial *left, const Polynomi
     return true;
 }
 
+static bool implicit_polynomial_product(const AlgebraParser *parser)
+{
+    if (!parser->work->compare || parser->at==parser->end) return false;
+    unsigned char next=(unsigned char)*parser->at;
+    if (next=='(') return parser->tail!=ALGEBRA_TAIL_NAME;
+    if (parser->tail==ALGEBRA_TAIL_GROUP && (algebra_digit((char)next) || next=='.')) return true;
+    return parser->tail!=ALGEBRA_TAIL_NAME && algebra_name_start(next);
+}
+
 static bool parse_polynomial_product(AlgebraParser *parser, unsigned depth, Polynomial *out)
 {
     if (!parse_polynomial_unary(parser,depth,out)) return false;
+    bool previous_division=false;
     for (;;) {
         algebra_skip_space(parser);
         if (parser->end-parser->at>=2 && parser->at[0]=='*' && parser->at[1]=='*') return true;
         bool remainder=parser->work->scalar && algebra_take(parser,'%');
         bool divide=!remainder && algebra_take(parser,'/');
-        if (!remainder && !divide && !algebra_take(parser,'*')) return true;
+        if (!remainder && !divide && !algebra_take(parser,'*')) {
+            if (!implicit_polynomial_product(parser)) return true;
+            if (previous_division) return algebra_fail(parser->work,algebra_unsupported);
+        }
+        previous_division=divide;
         Polynomial right={0};
         bool ok=algebra_node(parser,depth) && parse_polynomial_unary(parser,depth,&right);
         if (ok) {
@@ -2016,7 +2063,7 @@ static bool algebra_text_valid(AlgebraWork *work, const char *text, size_t bytes
 static bool read_polynomial(AlgebraWork *work, const char *text, size_t bytes, Polynomial *out)
 {
     if (!algebra_text_valid(work,text,bytes)) return false;
-    AlgebraParser parser={work,text,text+bytes};
+    AlgebraParser parser={.work=work,.at=text,.end=text+bytes};
     if (!parse_polynomial_expression(&parser,0,out)) return false;
     algebra_skip_space(&parser);
     return parser.at==parser.end || algebra_fail(work,algebra_invalid);
@@ -2040,7 +2087,7 @@ static bool read_algebra_bindings(AlgebraWork *work, const char *text, size_t by
                                   AlgebraBinding bindings[ALGEBRA_VARIABLES], size_t *count)
 {
     if (!algebra_text_valid(work,text,bytes)) return false;
-    AlgebraParser parser={work,text,text+bytes};
+    AlgebraParser parser={.work=work,.at=text,.end=text+bytes};
     for (;;) {
         if (*count==ALGEBRA_VARIABLES) return algebra_fail(work,algebra_limit);
         AlgebraBinding *binding=&bindings[*count];
@@ -2083,10 +2130,10 @@ static bool polynomial_transform(AlgebraWork *work, const Polynomial *source, si
             unsigned degree=0;
             for (size_t k=0;k<ALGEBRA_VARIABLES;++k) degree+=term.exponents[k];
             if (degree>=ALGEBRA_DEGREE) return algebra_fail(work,algebra_limit);
-            term.exponents[variable]=(unsigned char)(exponent+1u);
+            term.exponents[variable]=(signed char)(exponent+1u);
         } else {
             if (!exponent) continue;
-            term.exponents[variable]=(unsigned char)(exponent-1u);
+            term.exponents[variable]=(signed char)(exponent-1u);
         }
         Rational factor=small_number(integrate ? exponent+1u : exponent);
         if (!algebra_arithmetic(work,&term.coefficient,&factor,integrate ? MD_MATH_DIVIDE : MD_MATH_MULTIPLY,
@@ -2104,6 +2151,37 @@ static bool polynomial_equal(const Polynomial *left, const Polynomial *right)
             !exact_equal(&a->coefficient,&b->coefficient)) return false;
     }
     return true;
+}
+
+static bool algebra_comparison_symbols(const AlgebraWork *work,const char *const *symbols,
+                                       size_t count)
+{
+    if (!symbols) return true;
+    for (size_t i=0;i<work->name_count;++i) {
+        AlgebraName name=work->names[i];
+        size_t j=0;
+        for (;j<count;++j)
+            if (symbols[j] && strlen(symbols[j])==name.bytes &&
+                !memcmp(name.text,symbols[j],name.bytes)) break;
+        if (j==count) return false;
+    }
+    return true;
+}
+
+bool md_math_equivalent_expressions(const char *left,size_t left_bytes,const char *right,
+                                     size_t right_bytes,const char *const *symbols,
+                                     size_t symbol_count,bool *same)
+{
+    if (!same) return false;
+    AlgebraWork work={.compare=true};
+    Polynomial a={0}, b={0};
+    bool comparable=read_polynomial(&work,left,left_bytes,&a) &&
+                    read_polynomial(&work,right,right_bytes,&b) &&
+                    algebra_comparison_symbols(&work,symbols,symbol_count);
+    if (comparable) *same=polynomial_equal(&a,&b);
+    polynomial_release(&a);
+    polynomial_release(&b);
+    return comparable;
 }
 
 static int algebra_name_order(AlgebraName a, AlgebraName b)
@@ -2593,7 +2671,7 @@ static bool solve_polynomial_equation(AlgebraWork *work, const Polynomial *diffe
 static bool read_algebra_target(AlgebraWork *work, const char *text, size_t bytes, AlgebraName *target)
 {
     if (!algebra_text_valid(work,text,bytes)) return false;
-    AlgebraParser parser={work,text,text+bytes};
+    AlgebraParser parser={.work=work,.at=text,.end=text+bytes};
     if (!algebra_read_name(&parser,target)) return false;
     algebra_skip_space(&parser);
     return parser.at==parser.end || algebra_fail(work,algebra_invalid);

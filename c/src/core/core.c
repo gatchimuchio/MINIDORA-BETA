@@ -719,7 +719,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48;
     const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
@@ -7302,7 +7302,7 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     if (status != MD_OK || !source.text) return status;
     if (choice) {
         status=md_science_choice(ctx->knowledge,source.text+source.begin,source.end-source.begin,
-                                 ctx->c70_r10,result);
+                                 ctx->c70_r10,ctx->c70_r48,result);
     } else {
         MdJson data;
         if (!md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
@@ -7319,6 +7319,7 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     if (status != MD_OK) return status;
     *reason = result->reason;
     if (!result->adopted) return MD_OK;
+    details->language_partial=ctx->c70_r48 && !strcmp(result->reason,"SCIENCE_CHOICE_CONDITIONAL");
     result->adopted = false;
     MdWriter w = {details->quote,0,sizeof details->quote,true};
     md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
@@ -13858,6 +13859,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r45 = grammar >= MD_INPUT_C70_R45,
         .c70_r46 = grammar >= MD_INPUT_C70_R46,
         .c70_r47 = grammar >= MD_INPUT_C70_R47, .speech_port=input->speech_port,
+        .c70_r48 = grammar >= MD_INPUT_C70_R48,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
@@ -14251,7 +14253,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                                   context->binary_output->size,change);
                 change->effect_compound=true;
             }
-            status = "回答確定";
+            status = details.language_partial ? "部分確定" : "回答確定";
             change->kind = MD_SAVE_JUDGMENT;
             memcpy(change->id,jid,strlen(jid)+1);
         } else if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT") ||
