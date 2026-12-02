@@ -11,7 +11,8 @@ static const struct { const char *name, *suffix, *method; } formats[] = {
     {"SVG",".svg","local-create-svg.v1"},
     {"WASM",".wasm","local-create-wasm.v1"},
     {"CSV",".csv","local-create-csv.v1"},
-    {"JPEG",".jpg","local-create-jpeg.v1"}
+    {"JPEG",".jpg","local-create-jpeg.v1"},
+    {"JSONL",".jsonl","local-create-jsonl.v1"}
 };
 static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -152,7 +153,8 @@ bool md_artifact_valid(MdArtifactFormat format, const void *data, size_t bytes)
     static const unsigned char png[] = {137,80,78,71,13,10,26,10};
     static const unsigned char wasm[] = {0,97,115,109,1,0,0,0};
     const unsigned char *p = data;
-    if (!data || !bytes || bytes > (format==MD_ARTIFACT_SVG ? MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT))
+    bool large = format==MD_ARTIFACT_SVG || format==MD_ARTIFACT_JSONL;
+    if (!data || !bytes || bytes > (large ? MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT))
         return false;
     switch (format) {
     case MD_ARTIFACT_PNG: return bytes >= sizeof png && !memcmp(data,png,sizeof png);
@@ -161,6 +163,10 @@ bool md_artifact_valid(MdArtifactFormat format, const void *data, size_t bytes)
     case MD_ARTIFACT_SVG:
         if (bytes < 5u || (memcmp(data,"<svg",4u) && memcmp(data,"<?xml",5u))) return false;
         /* Only locally generated SVG passes through the artifact writer. */
+        /* fall through */
+    case MD_ARTIFACT_JSONL:
+        if (p[bytes-1u]!='\n') return false;
+        /* Locally generated rows are sealed and checked by the producer. */
         /* fall through */
     case MD_ARTIFACT_TEXT: case MD_ARTIFACT_CSV:
         return !memchr(data,0,bytes) && md_utf8_valid(data,bytes);

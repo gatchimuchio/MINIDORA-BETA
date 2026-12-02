@@ -9,7 +9,7 @@
 
 typedef enum {
     MD_ARTIFACT_TEXT, MD_ARTIFACT_PNG, MD_ARTIFACT_SVG,
-    MD_ARTIFACT_WASM, MD_ARTIFACT_CSV, MD_ARTIFACT_JPEG
+    MD_ARTIFACT_WASM, MD_ARTIFACT_CSV, MD_ARTIFACT_JPEG, MD_ARTIFACT_JSONL
 } MdArtifactFormat;
 
 const char *md_artifact_name(MdArtifactFormat format);

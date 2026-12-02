@@ -698,7 +698,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -2141,6 +2141,35 @@ static bool algebra_source_span(const RequestContext *ctx,const MdJson *j,int ob
            *begin>=ctx->begin && *end<=ctx->end && *begin<*end;
 }
 
+static bool record_binary_output(MdWriter *w,const char *name,const void *data,size_t bytes,
+                                 MdBinaryOutput *capture);
+
+static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *details,
+                                    MdMathResult *result,const char *operation,
+                                    const MdWriter *value,const MdWriter *evidence,
+                                    const ChatSource *source,const MdJson *distribution,
+                                    const char **reason);
+
+static char *math_report_buffers(const RequestContext *ctx,MdWriter *value,MdWriter *evidence)
+{
+    if (!ctx->c70_r21 || ctx->parts) return NULL;
+    size_t capacity=MD_BINARY_OUTPUT_LIMIT+1u;
+    char *storage=malloc(2u*capacity);
+    if (storage) {
+        *value=(MdWriter){storage,0,capacity,true};
+        *evidence=(MdWriter){storage+capacity,0,capacity,true};
+    }
+    return storage;
+}
+
+static bool math_report_inline(MdMathResult *result,const MdWriter *value,const MdWriter *evidence)
+{
+    if (value->len>=sizeof result->value || evidence->len>=sizeof result->evidence) return false;
+    memcpy(result->value,value->buf,value->len+1u);
+    memcpy(result->evidence,evidence->buf,evidence->len+1u);
+    return true;
+}
+
 static MdStatus evaluate_algebra(const RequestContext *ctx,const MdJson *j,int op,
                                  DecisionDetails *details,MdMathResult *result,const char **reason)
 {
@@ -2162,30 +2191,47 @@ static MdStatus evaluate_algebra(const RequestContext *ctx,const MdJson *j,int o
         !algebra_source_span(ctx,j,expression,&first,&last) ||
         (has_operand ? (!algebra_source_span(ctx,j,operand,&from,&to) || from<last) : operand>=0))
         return MD_REJECTED;
-    MdStatus status=md_math_algebra(operation,ctx->source+first,last-first,
-                                    has_operand ? ctx->source+from : NULL,to-from,result);
-    if (status!=MD_OK) return status;
-    *reason=result->reason;
-    if (!result->adopted) return MD_OK;
-    MdJson report;
-    if (!md_json_parse(&report,result->value,strlen(result->value))) return MD_ERROR;
-    bool scalar=exact_scalar(&report,0);
-    size_t value_nodes=report.count;
-    MdWriter w={details->quote,0,sizeof details->quote,true};
-    md_write(&w,scalar ? "{\"種別\":\"値\",\"値\":" : "{\"種別\":\"JSON\",\"値\":");
-    md_write(&w,result->value);
-    md_write(&w,"}");
-    if (!w.ok || w.len+strlen(result->value)+strlen(result->evidence)>MD_WIRE_CAP-2000u ||
-        !md_json_parse(&report,result->evidence,strlen(result->evidence)) ||
-        !kind(&report,0,MD_JSON_OBJECT) || 2u*value_nodes+report.count>MD_JSON_NODES-88u) {
-        details->quote[0]='\0';
-        result->adopted=false;
-        *reason="ALGEBRA_RESOURCE_LIMIT";
-        return MD_OK;
+    MdWriter value={0}, evidence={0};
+    char *storage=math_report_buffers(ctx,&value,&evidence);
+    MdStatus status=storage ?
+        md_math_algebra_report(operation,ctx->source+first,last-first,
+                               has_operand ? ctx->source+from : NULL,to-from,result,&value,&evidence) :
+        md_math_algebra(operation,ctx->source+first,last-first,
+                        has_operand ? ctx->source+from : NULL,to-from,result);
+    if (status!=MD_OK || !result->adopted) {
+        free(storage);
+        if (status==MD_OK) *reason=result->reason;
+        return status;
     }
-    details->math=result;
-    details->math_evidence_key="計算根拠";
-    return MD_OK;
+    *reason=result->reason;
+    MdJson report;
+    bool fits=!storage || math_report_inline(result,&value,&evidence);
+    if (fits && md_json_parse(&report,result->value,strlen(result->value))) {
+        bool scalar=exact_scalar(&report,0);
+        size_t value_nodes=report.count;
+        MdWriter w={details->quote,0,sizeof details->quote,true};
+        md_write(&w,scalar ? "{\"種別\":\"値\",\"値\":" : "{\"種別\":\"JSON\",\"値\":");
+        md_write(&w,result->value);
+        md_write(&w,"}");
+        if (w.ok && w.len+strlen(result->value)+strlen(result->evidence)<=MD_WIRE_CAP-2000u &&
+            md_json_parse(&report,result->evidence,strlen(result->evidence)) &&
+            kind(&report,0,MD_JSON_OBJECT) && 2u*value_nodes+report.count<=MD_JSON_NODES-88u) {
+            details->math=result;
+            details->math_evidence_key="計算根拠";
+            free(storage);
+            return MD_OK;
+        }
+    } else if (!storage) return MD_ERROR;
+    details->quote[0]='\0';
+    result->adopted=false;
+    *reason="ALGEBRA_RESOURCE_LIMIT";
+    if (storage) {
+        ChatSource source={.id=ctx->oid,.text=ctx->source,.length=ctx->source_len,
+                           .begin=first,.end=last,.literal=true};
+        status=publish_math_report(ctx,details,result,"厳密代数",&value,&evidence,&source,NULL,reason);
+    }
+    free(storage);
+    return status;
 }
 
 static bool chat_language_operation(const MdJson *j, int action, MdLanguageOperation *operation) {
@@ -2604,6 +2650,114 @@ static void write_specialized_origin(MdWriter *w, const ChatSource *source,
         write_registered_projection(w,record);
     }
     md_write(w,"}");
+}
+
+static const char math_report_name[]="math-report.jsonl";
+
+/* Large results travel through the same digest-bound output channel as other
+   computed artifacts. Keep the reusable input in a separately bounded line. */
+static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *details,
+                                    MdMathResult *result,const char *operation,
+                                    const MdWriter *value,const MdWriter *evidence,
+                                    const ChatSource *source,const MdJson *distribution,
+                                    const char **reason)
+{
+    if (!value->ok || !evidence->ok ||
+        (ctx->binary_output && ctx->binary_output->data && !ctx->rechecking)) return MD_OK;
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    md_write(&report,"{\"版\":1,\"演算\":");
+    md_quote_n(&report,operation,strlen(operation));
+    md_write(&report,",\"判断ID\":");
+    md_quote_n(&report,ctx->jid,strlen(ctx->jid));
+    int outcomes=distribution ? field(distribution,0,"値") : -1;
+    if (outcomes>=0) {
+        md_write(&report,",\"入力\":{\"値\":");
+        md_write_json(&report,distribution,outcomes);
+        md_write(&report,",\"重み\":");
+        md_write_json(&report,distribution,field(distribution,0,"重み"));
+        md_write(&report,"}");
+    }
+    md_write(&report,"}");
+    MdJson check;
+    if (!report.ok || !md_json_parse(&check,payload,report.len)) {
+        free(payload);
+        return MD_OK;
+    }
+    md_write(&report,"\n{\"結果\":");
+    md_write(&report,value->buf);
+    md_write(&report,",\"計算根拠\":");
+    md_write(&report,evidence->buf);
+    md_write(&report,",\"根拠\":");
+    write_specialized_origin(&report,source,source->begin,source->end);
+    md_write(&report,"}\n");
+    if (!report.ok) {
+        free(payload);
+        return MD_OK;
+    }
+    bool capture=ctx->binary_output && !ctx->rechecking;
+    if (!capture) {
+        const MdRecorded *prior=record_by_id(ctx->records,ctx->count,ctx->jid);
+        const void *binary=prior ? prior->binary : NULL;
+        size_t bytes=prior ? prior->binary_size : 0u;
+        if (ctx->binary_output && ctx->binary_output->data) {
+            binary=ctx->binary_output->data;
+            bytes=ctx->binary_output->size;
+        }
+        if (!binary || bytes!=report.len || memcmp(binary,payload,bytes)) {
+            free(payload);
+            return MD_OK;
+        }
+    }
+    MdWriter compact={details->quote,0,sizeof details->quote,true};
+    md_write(&compact,"{\"種別\":\"JSON\",\"値\":{\"演算\":");
+    md_quote_n(&compact,operation,strlen(operation));
+    if (value->len<1536u && md_json_parse(&check,value->buf,value->len) && check.count<=128u) {
+        md_write(&compact,",\"結果\":");
+        md_write(&compact,value->buf);
+    }
+    md_write(&compact,",\"根拠\":");
+    write_specialized_origin(&compact,source,source->begin,source->end);
+    if (!record_binary_output(&compact,math_report_name,payload,report.len,NULL)) compact.ok=false;
+    md_write(&compact,"}}");
+    MdStatus status=complete_specialized_block(ctx,details,result,&compact,reason,result->reason);
+    if (status==MD_OK && result->adopted && capture) {
+        *ctx->binary_output=(MdBinaryOutput){payload,report.len};
+    } else free(payload);
+    return status;
+}
+
+static int math_report_descriptor(const MdJson *saved,int body,int *contents)
+{
+    int blocks=field(saved,body,"成果ブロック");
+    if (!kind(saved,blocks,MD_JSON_ARRAY) || children(saved,blocks)!=1u) return -1;
+    int block=saved->nodes[blocks].child;
+    if (!str_is(saved,field(saved,block,"種別"),"JSON")) return -1;
+    *contents=field(saved,block,"値");
+    int descriptor=field(saved,*contents,"記録出力");
+    return str_is(saved,field(saved,descriptor,"名称"),math_report_name) ? descriptor : -1;
+}
+
+static bool verify_math_report(const MdRecorded *prior,const MdJson *saved,int descriptor,
+                               const char *operation,MdJson *index)
+{
+    size_t bytes;
+    char digest[65];
+    if (!object_size(saved,descriptor,3u) || !prior->binary ||
+        !nonnegative_index(saved,field(saved,descriptor,"バイト数"),MD_BINARY_OUTPUT_LIMIT,&bytes) ||
+        !bytes || bytes!=prior->binary_size ||
+        !md_artifact_sha256(prior->binary,bytes,digest) ||
+        !str_is(saved,field(saved,descriptor,"SHA256"),digest)) return false;
+    const char *payload=prior->binary;
+    const char *end=memchr(payload,'\n',bytes);
+    if (!end || end+1>=payload+bytes || payload[bytes-1u]!='\n') return false;
+    return md_json_parse(index,payload,(size_t)(end-payload)) &&
+           str_is(index,field(index,0,"演算"),operation) &&
+           str_is(index,field(index,0,"判断ID"),prior->id) &&
+           kind(index,field(index,0,"版"),MD_JSON_NUMBER) &&
+           index->nodes[field(index,0,"版")].text_len==1u &&
+           index->nodes[field(index,0,"版")].text[0]=='1';
 }
 
 static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson *j, int op,
@@ -3293,15 +3447,32 @@ static MdStatus prior_distribution_input(const RequestContext *ctx,MdChatSpan ev
         !str_is(&saved,field(&saved,skill,"識別"),"exact-finite-distribution") ||
         !kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) return MD_OK;
     int block=saved.nodes[blocks].child;
-    int value=field(&saved,block,"値"), distribution=field(&saved,value,"結果"), rows=field(&saved,value,"検算");
-    size_t count;
-    if (!str_is(&saved,field(&saved,block,"種別"),"JSON") || !kind(&saved,rows,MD_JSON_ARRAY) ||
-        !nonnegative_index(&saved,field(&saved,distribution,"件数"),MD_JSON_NODES,&count) ||
-        !count || children(&saved,rows)!=count) return MD_OK;
-    md_write(data,"{");
-    if (!analysis_prior_column(data,&saved,rows,"値")) return MD_ERROR;
-    md_write(data,",");
-    if (!analysis_prior_column(data,&saved,rows,"重み")) return MD_ERROR;
+    int value=field(&saved,block,"値");
+    int descriptor=ctx->c70_r21 ? math_report_descriptor(&saved,body,&value) : -1;
+    if (descriptor>=0) {
+        MdJson index;
+        if (!verify_math_report(prior,&saved,descriptor,"有限分布",&index)) return MD_ERROR;
+        int input=field(&index,0,"入力");
+        if (input<0) return MD_OK;
+        int outcomes=field(&index,input,"値"), weights=field(&index,input,"重み");
+        if (!object_size(&index,input,2u) || !kind(&index,outcomes,MD_JSON_ARRAY) ||
+            !kind(&index,weights,MD_JSON_ARRAY)) return MD_ERROR;
+        md_write(data,"{\"値\":");
+        md_write_json(data,&index,outcomes);
+        md_write(data,",\"重み\":");
+        md_write_json(data,&index,weights);
+    } else {
+        int distribution=field(&saved,value,"結果"), rows=field(&saved,value,"検算");
+        size_t count;
+        if (!str_is(&saved,field(&saved,block,"種別"),"JSON") || !kind(&saved,rows,MD_JSON_ARRAY) ||
+            !nonnegative_index(&saved,field(&saved,distribution,"件数"),MD_JSON_NODES,&count) ||
+            !count || children(&saved,rows)!=count) return MD_OK;
+        md_write(data,"{");
+        if (!analysis_prior_column(data,&saved,rows,"値")) return MD_ERROR;
+        md_write(data,",");
+        if (!analysis_prior_column(data,&saved,rows,"重み")) return MD_ERROR;
+    }
+
     md_write(data,",\"事象値\":[");
     md_quote_n(data,ctx->source+event.begin,event.end-event.begin);
     md_write(data,"]}");
@@ -3383,41 +3554,57 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
             return MD_OK;
         }
     }
-    if (str_is(j,name,"記述統計")) {
+    bool statistics=str_is(j,name,"記述統計"), distribution=str_is(j,name,"有限分布");
+    MdWriter value={0}, evidence={0};
+    char *storage=statistics ? NULL : math_report_buffers(ctx,&value,&evidence);
+    if (statistics) {
         bool array = kind(&data,0,MD_JSON_ARRAY);
         int values = array ? 0 : field(&data,0,"数値");
         status = (array || object_size(&data,0,1)) && values >= 0 ?
                  md_math_statistics_json(&data,values,result) : MD_REJECTED;
-    } else if (str_is(j,name,"有限分布")) {
+    } else if (distribution) {
         int weights = field(&data,0,"重み"), values = field(&data,0,"値");
         int event = field(&data,0,"事象値");
         size_t fields = 1u+(values >= 0 ? 1u : 0u)+(event >= 0 ? 1u : 0u);
-        status = object_size(&data,0,fields) && weights >= 0 && (event < 0 || values >= 0) ?
-                 md_math_distribution_inputs(&data,weights,values,event,inline_data,result) : MD_REJECTED;
+        status=MD_REJECTED;
+        if (object_size(&data,0,fields) && weights>=0 && (event<0 || values>=0))
+            status=storage ? md_math_distribution_report(&data,weights,values,event,inline_data,result,&value,&evidence) :
+                             md_math_distribution_inputs(&data,weights,values,event,inline_data,result);
     } else {
         int matrix = field(&data,0,"係数"), constants = field(&data,0,"定数");
-        status = object_size(&data,0,2) && matrix >= 0 && constants >= 0 ?
-                 md_math_linear_system_inputs(&data,matrix,constants,inline_data,result) : MD_REJECTED;
+        status=MD_REJECTED;
+        if (object_size(&data,0,2) && matrix>=0 && constants>=0)
+            status=storage ? md_math_linear_system_report(&data,matrix,constants,inline_data,result,&value,&evidence) :
+                             md_math_linear_system_inputs(&data,matrix,constants,inline_data,result);
     }
-    if (status == MD_REJECTED) {
-        *reason = "ANALYSIS_INPUT_INVALID";
-        return MD_OK;
+    if (status==MD_REJECTED) {
+        *reason="ANALYSIS_INPUT_INVALID";
+        status=MD_OK;
+    } else if (status==MD_OK) {
+        *reason=result->reason;
+        if (result->adopted) {
+            result->adopted=false;
+            *reason="SPECIALIZED_RESOURCE_LIMIT";
+            if (!storage || math_report_inline(result,&value,&evidence)) {
+                MdWriter w={details->quote,0,sizeof details->quote,true};
+                md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
+                md_write(&w,result->value);
+                if (result->evidence[0] && strcmp(result->evidence,"[]")) {
+                    md_write(&w,",\"検算\":");
+                    md_write(&w,result->evidence);
+                }
+                md_write(&w,",\"根拠\":");
+                write_specialized_origin(&w,&source,source.begin,source.end);
+                md_write(&w,"}}");
+                status=complete_specialized_block(ctx,details,result,&w,reason,result->reason);
+            }
+            if (status==MD_OK && storage && !result->adopted)
+                status=publish_math_report(ctx,details,result,distribution ? "有限分布" : "連立一次方程式",
+                                           &value,&evidence,&source,distribution ? &data : NULL,reason);
+        }
     }
-    if (status != MD_OK) return status;
-    *reason = result->reason;
-    if (!result->adopted) return MD_OK;
-    result->adopted = false;
-    MdWriter w = {details->quote,0,sizeof details->quote,true};
-    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
-    md_write(&w,result->value);
-    if (result->evidence[0] && strcmp(result->evidence,"[]")) {
-        md_write(&w,",\"検算\":");
-        md_write(&w,result->evidence);
-    }
-    md_write(&w,",\"根拠\":");
-    write_specialized_origin(&w,&source,source.begin,source.end);
-    md_write(&w,"}}");
-    return complete_specialized_block(ctx,details,result,&w,reason,result->reason);
+    free(storage);
+    return status;
 }
 
 static MdStatus explain_exact_record(const RequestContext *ctx,const MdRecorded *prior,
@@ -3425,6 +3612,34 @@ static MdStatus explain_exact_record(const RequestContext *ctx,const MdRecorded 
                                      DecisionDetails *details,const char **reason)
 {
     bool algebra=!strcmp(capability,"exact-polynomial-algebra");
+    const char *name=algebra ? "厳密代数" :
+                     !strcmp(capability,"exact-finite-distribution") ? "有限分布" : "連立一次方程式";
+    int report_value=-1;
+    int descriptor=ctx->c70_r21 ? math_report_descriptor(saved,body,&report_value) : -1;
+    if (descriptor>=0) {
+        MdJson index;
+        if (!verify_math_report(prior,saved,descriptor,name,&index)) return MD_ERROR;
+        MdWriter w={details->quote,0,sizeof details->quote,true};
+        md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"演算\":");
+        md_quote_n(&w,name,strlen(name));
+        md_write(&w,",\"元判断\":");
+        md_quote_n(&w,prior->id,strlen(prior->id));
+        int result=field(saved,report_value,"結果");
+        if (result>=0) {
+            md_write(&w,",\"結果\":");
+            md_write_json(&w,saved,result);
+        }
+        md_write(&w,",\"記録参照\":");
+        md_write_json(&w,saved,descriptor);
+        md_write(&w,"}}");
+        finish_chat_history(prior->id,&w,false,details,reason);
+        if (details->quote[0]) {
+            details->capability_id=capability;
+            details->capability_version="1";
+            *reason="CHAT_EXPLANATION_READY";
+        }
+        return MD_OK;
+    }
     const char *origin_id=identifier_node(saved,field(saved,body,"原文参照"));
     if (!origin_id || !prior->request_wire || !prior->origin_wire) return MD_ERROR;
     MdJson original, request;
@@ -3435,10 +3650,10 @@ static MdStatus explain_exact_record(const RequestContext *ctx,const MdRecorded 
     int raw=field(&original,field(&original,0,"本体"),"原文");
     int op=field(&request,field(&request,0,"本体"),"操作"), verb=field(&request,op,"演算");
     if (!algebra && field(&request,op,"入力位置列")<0) return MD_OK;
-    const char *name=algebra ? "厳密代数" :
-                     !strcmp(capability,"exact-finite-distribution") ? "有限分布" : "連立一次方程式";
     if (!nonempty_string(&original,raw) || !str_is(&request,verb,name)) return MD_ERROR;
     RequestContext archived=*ctx;
+    archived.binary_output=NULL;
+    archived.rechecking=true;
     archived.source=original.nodes[raw].text;
     archived.source_len=original.nodes[raw].text_len;
     archived.begin=0;
@@ -5339,9 +5554,6 @@ static bool graphics_bounds(const MdJson *j,int item,MdGraphicsShape *shape)
            nonnegative_index(j,field(j,item,"高さ"),MD_GRAPHICS_SIDE_LIMIT,&shape->height) &&
            graphics_color(j,field(j,item,"色"),&shape->rgba);
 }
-
-static bool record_binary_output(MdWriter *w,const char *name,const void *data,size_t bytes,
-                                 MdBinaryOutput *capture);
 
 static const MdCsvCell *chart_value_cell(void *context,size_t row,const MdCsvTable **table)
 {
@@ -10013,6 +10225,40 @@ static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j,
         *reason = "EFFECT_RESULT_UNAVAILABLE";
         return MD_OK;
     }
+    if (ctx->c70_r21 && leaf==0) {
+        int contents=-1;
+        int output=math_report_descriptor(&saved,body,&contents);
+        const MdRecorded *producer=prior;
+        if (output<0) {
+            int reference=field(&saved,contents,"記録参照");
+            if (str_is(&saved,field(&saved,reference,"名称"),math_report_name)) {
+                output=reference;
+                const char *original=identifier_node(&saved,field(&saved,contents,"元判断"));
+                producer=original ? record_by_id(ctx->records,ctx->count,original) : NULL;
+                if (producer && producer>=prior) producer=NULL;
+            }
+        }
+        if (output>=0) {
+            MdJson index;
+            int operation=field(&saved,contents,"演算");
+            if (!producer || !producer->active || producer->cancelled || producer->kind!=MD_SAVE_JUDGMENT ||
+                !nonempty_string(&saved,operation) ||
+                !verify_math_report(producer,&saved,output,saved.nodes[operation].text,&index) ||
+                !md_artifact_valid(MD_ARTIFACT_JSONL,producer->binary,producer->binary_size)) {
+                *reason="EFFECT_RESULT_UNAVAILABLE";
+                return MD_OK;
+            }
+            if (ctx->effect_access->replay_preflight) return MD_REJECTED;
+            if (producer!=prior) use_judgment(details,producer->id);
+            change->effect_format=MD_ARTIFACT_JSONL;
+            change->effect_payload_ref=producer->binary;
+            change->effect_bytes=producer->binary_size;
+            change->effect=MD_EFFECT_SEND;
+            change->effect_access=ctx->effect_access;
+            *reason="EFFECT_INTENT";
+            return MD_OK;
+        }
+    }
     int asset = ctx->c70_r4 ? result_artifact(&saved,blocks) : -1;
     if (asset != -1) {
         if (asset < 0) {
@@ -10352,6 +10598,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r18 = grammar >= MD_INPUT_C70_R18,
         .c70_r19 = grammar >= MD_INPUT_C70_R19,
         .c70_r20 = grammar >= MD_INPUT_C70_R20,
+        .c70_r21 = grammar >= MD_INPUT_C70_R21,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

@@ -24,6 +24,12 @@ typedef enum {
    side of an equation. Simplification takes no operand. */
 MdStatus md_math_algebra(MdAlgebraOperation operation, const char *expression, size_t bytes,
                          const char *operand, size_t operand_bytes, MdMathResult *result);
+/* Report variants use initialized, empty writers over distinct buffers.
+   The writers hold the result and certificate when result->adopted is true.
+   Use result->reason for held results. The caller owns both buffers. */
+MdStatus md_math_algebra_report(MdAlgebraOperation operation, const char *expression, size_t bytes,
+                                const char *operand, size_t operand_bytes, MdMathResult *result,
+                                MdWriter *value, MdWriter *evidence);
 
 /* Produce an exact numeric term from ASCII integer, decimal or fraction text. */
 bool md_math_amount_from_text(const char *text, size_t length, char value[256]);
@@ -67,6 +73,9 @@ MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, 
 /* Natural requests can opt in to exact constant expressions in string leaves. */
 MdStatus md_math_distribution_inputs(const MdJson *request, int weights, int outcomes, int event,
                                      bool scalar_expressions, MdMathResult *result);
+MdStatus md_math_distribution_report(const MdJson *request, int weights, int outcomes, int event,
+                                     bool scalar_expressions, MdMathResult *result,
+                                     MdWriter *value, MdWriter *evidence);
 
 /* Coefficient rows are ordered by variable column. Constants form a flat
    vector with one exact right-hand side per equation. */
@@ -74,6 +83,9 @@ MdStatus md_math_linear_system(const MdJson *request, int coefficients, int cons
                                MdMathResult *result);
 MdStatus md_math_linear_system_inputs(const MdJson *request, int coefficients, int constants,
                                       bool scalar_expressions, MdMathResult *result);
+MdStatus md_math_linear_system_report(const MdJson *request, int coefficients, int constants,
+                                      bool scalar_expressions, MdMathResult *result,
+                                      MdWriter *value, MdWriter *evidence);
 
 /* The chart uses an exact mean and an independent finite display scale. Scale
    compares each exact value to the largest magnitude and truncates geometry

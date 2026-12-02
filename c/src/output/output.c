@@ -950,6 +950,29 @@ static bool write_algebra(MdWriter *w,const MdJson *j,int body,int blocks,bool e
     return w->ok;
 }
 
+static bool write_math_report_reference(MdWriter *w,const MdJson *j,int value,int reference,
+                                        const char *judgment,bool english)
+{
+    if (!judgment) return false;
+    int result=md_json_get(j,value,"結果");
+    if (result>=0) {
+        if (string_field(j,result,"種別")) {
+            if (!render_value(w,j,result)) return false;
+        } else md_write_json(w,j,result);
+        md_write(w,"\n");
+    }
+    md_write(w,english ? "The exact result and verification are available in the saved report. Read it with --read-binary-result " :
+                         "厳密な結果と検算を記録しました。取得するには --read-binary-result ");
+    md_write(w,judgment);
+    const char *bytes=number_text(j,md_json_get(j,reference,"バイト数"));
+    if (bytes) {
+        md_write(w," (");
+        md_write(w,bytes);
+        md_write(w,english ? " bytes)" : " バイト)");
+    }
+    return w->ok;
+}
+
 static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
     char text[TEXT_CAP] = "";
     MdWriter w = {text,0,sizeof(text),true};
@@ -961,8 +984,19 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
         md_write(&w,"\n");
     }
     const char *id = string_field(j,md_json_get(j,body,"専門能力"),"識別");
+    int first=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int value=md_json_get(j,first,"値");
+    int reference=md_json_get(j,value,"記録参照");
+    const char *judgment=string_field(j,value,"元判断");
+    if (reference<0) {
+        reference=md_json_get(j,value,"記録出力");
+        judgment=string_field(j,0,"識別");
+    }
+    const char *name=string_field(j,reference,"名称");
     bool valid;
-    if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);
+    if (name && !strcmp(name,"math-report.jsonl"))
+        valid=write_math_report_reference(&w,j,value,reference,judgment,english);
+    else if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);
     else if (id && !strcmp(id,"short-notice-translation")) {
         int block=node_is(j,blocks,MD_JSON_ARRAY)?j->nodes[blocks].child:-1;
         const char *translation=string_field(j,md_json_get(j,block,"値"),"訳文");

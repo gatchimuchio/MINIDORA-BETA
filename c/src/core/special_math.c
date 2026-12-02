@@ -605,6 +605,16 @@ static MdStatus math_stop(MdMathResult *result, const char *reason)
     return MD_OK;
 }
 
+static bool start_math_report(MdMathResult *result, MdWriter *value, MdWriter *evidence)
+{
+    if (!result || !value || !evidence || !value->ok || !evidence->ok ||
+        !value->buf || !evidence->buf || value->buf == evidence->buf ||
+        !value->cap || !evidence->cap || value->len || evidence->len) return false;
+    *result = (MdMathResult){0};
+    value->buf[0] = evidence->buf[0] = '\0';
+    return true;
+}
+
 static bool array_node(const MdJson *json, int node)
 {
     return json && node >= 0 && (size_t)node < json->count && json->nodes[node].kind == MD_JSON_ARRAY;
@@ -905,73 +915,71 @@ static NumberStatus read_array(const MdJson *request, int array, size_t count,
 
 static bool write_distribution(size_t count, const Rational *weights, const Rational *outcomes,
                                const Rational *event, size_t event_count, const Rational *total,
-                               MdMathResult *result)
+                               MdWriter *writer, MdWriter *evidence)
 {
-    MdWriter writer = {result->value,0,sizeof result->value,true};
-    MdWriter evidence = {result->evidence,0,sizeof result->evidence,true};
     Rational expectation = small_number(0), variance = small_number(0);
     Rational probability_sum = small_number(0), event_probability = small_number(0);
     char prefix[32];
     (void)snprintf(prefix,sizeof prefix,"{\"件数\":%u,",(unsigned)count);
-    md_write(&writer,prefix);
-    write_number_field(&writer,"重みの合計",total);
-    if (!outcomes) md_write(&writer,",\"確率列\":[");
-    md_write(&evidence,"[");
+    md_write(writer,prefix);
+    write_number_field(writer,"重みの合計",total);
+    if (!outcomes) md_write(writer,",\"確率列\":[");
+    md_write(evidence,"[");
     for (size_t i = 0; i < count; ++i) {
         Rational probability = weights[i];
         if (!scale(&probability,total,true) || !sum(&probability_sum,&probability,false)) return false;
         if (!outcomes) {
-            if (i) md_write(&writer,",");
-            write_number(&writer,&probability);
+            if (i) md_write(writer,",");
+            write_number(writer,&probability);
         } else if (!event) {
             Rational expected = outcomes[i];
             if (!scale(&expected,&probability,false) || !sum(&expectation,&expected,false)) return false;
         }
-        if (!writer.ok) return false;
+        if (!writer->ok) return false;
     }
-    if (!outcomes) md_write(&writer,"]");
+    if (!outcomes) md_write(writer,"]");
     if (outcomes) {
         for (size_t i = 0; i < count; ++i) {
             Rational probability = weights[i];
             if (!scale(&probability,total,true)) return false;
-            md_write(&evidence,i ? ",{":"{");
-            write_number_field(&evidence,"値",&outcomes[i]);
-            md_write(&evidence,",");
-            write_number_field(&evidence,"重み",&weights[i]);
-            md_write(&evidence,",");
-            write_number_field(&evidence,"確率",&probability);
+            md_write(evidence,i ? ",{":"{");
+            write_number_field(evidence,"値",&outcomes[i]);
+            md_write(evidence,",");
+            write_number_field(evidence,"重み",&weights[i]);
+            md_write(evidence,",");
+            write_number_field(evidence,"確率",&probability);
             if (event) {
                 bool member = bsearch(&outcomes[i],event,event_count,sizeof *event,rational_order) != NULL;
                 Rational contribution = member ? probability : small_number(0);
                 if (!sum(&event_probability,&contribution,false)) return false;
-                md_write(&evidence,member ? ",\"事象に属する\":true,":",\"事象に属する\":false,");
-                write_number_field(&evidence,"事象確率への寄与",&contribution);
+                md_write(evidence,member ? ",\"事象に属する\":true,":",\"事象に属する\":false,");
+                write_number_field(evidence,"事象確率への寄与",&contribution);
             } else {
                 Rational expected = outcomes[i], squared = outcomes[i];
                 if (!scale(&expected,&probability,false) || !sum(&squared,&expectation,true) ||
                     !scale(&squared,&squared,false) || !scale(&squared,&probability,false) ||
                     !sum(&variance,&squared,false)) return false;
-                md_write(&evidence,",");
-                write_number_field(&evidence,"期待値への寄与",&expected);
-                md_write(&evidence,",");
-                write_number_field(&evidence,"分散への寄与",&squared);
+                md_write(evidence,",");
+                write_number_field(evidence,"期待値への寄与",&expected);
+                md_write(evidence,",");
+                write_number_field(evidence,"分散への寄与",&squared);
             }
-            md_write(&evidence,"}");
-            if (!evidence.ok) return false;
+            md_write(evidence,"}");
+            if (!evidence->ok) return false;
         }
-        md_write(&writer,",");
-        if (event) write_number_field(&writer,"事象確率",&event_probability);
+        md_write(writer,",");
+        if (event) write_number_field(writer,"事象確率",&event_probability);
         else {
-            write_number_field(&writer,"期待値",&expectation);
-            md_write(&writer,",");
-            write_number_field(&writer,"分散",&variance);
+            write_number_field(writer,"期待値",&expectation);
+            md_write(writer,",");
+            write_number_field(writer,"分散",&variance);
         }
     }
-    md_write(&writer,",");
-    write_number_field(&writer,"確率の合計",&probability_sum);
-    md_write(&writer,"}");
-    md_write(&evidence,"]");
-    return writer.ok && evidence.ok && one(&probability_sum.numerator) && one(&probability_sum.denominator);
+    md_write(writer,",");
+    write_number_field(writer,"確率の合計",&probability_sum);
+    md_write(writer,"}");
+    md_write(evidence,"]");
+    return writer->ok && evidence->ok && one(&probability_sum.numerator) && one(&probability_sum.denominator);
 }
 
 MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, int event,
@@ -983,10 +991,20 @@ MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, 
 MdStatus md_math_distribution_inputs(const MdJson *request, int weights, int outcomes, int event,
                                      bool scalar_expressions, MdMathResult *result)
 {
-    if (!result || !array_node(request,weights) ||
+    if (!result) return MD_REJECTED;
+    MdWriter value = {result->value,0,sizeof result->value,true};
+    MdWriter evidence = {result->evidence,0,sizeof result->evidence,true};
+    return md_math_distribution_report(request,weights,outcomes,event,scalar_expressions,result,&value,&evidence);
+}
+
+MdStatus md_math_distribution_report(const MdJson *request, int weights, int outcomes, int event,
+                                     bool scalar_expressions, MdMathResult *result,
+                                     MdWriter *value, MdWriter *evidence)
+{
+    if (!array_node(request,weights) ||
         (outcomes != -1 && !array_node(request,outcomes)) ||
         (event != -1 && (outcomes == -1 || !array_node(request,event)))) return MD_REJECTED;
-    *result = (MdMathResult){0};
+    if (!start_math_report(result,value,evidence)) return MD_REJECTED;
     size_t count = array_count(request,weights);
     size_t outcome_count = outcomes == -1 ? 0 : array_count(request,outcomes);
     size_t event_count = event == -1 ? 0 : array_count(request,event);
@@ -1012,7 +1030,7 @@ MdStatus md_math_distribution_inputs(const MdJson *request, int weights, int out
     if (!reason && !total.numerator.used) reason = "DISTRIBUTION_ZERO_WEIGHT";
     if (!reason) {
         if (event_count) qsort(event_values,event_count,sizeof *event_values,rational_order);
-        if (!write_distribution(count,values,outcome_values,event_values,event_count,&total,result))
+        if (!write_distribution(count,values,outcome_values,event_values,event_count,&total,value,evidence))
             reason = "ARITHMETIC_RESOURCE_LIMIT";
     }
     free(values);
@@ -1098,7 +1116,7 @@ static bool verify_solution(const Rational *original, size_t rows, size_t column
 }
 
 static bool write_linear(size_t rows, size_t columns, const Rational *original, Rational *matrix,
-                         MdMathResult *result)
+                         MdWriter *writer, MdWriter *evidence)
 {
     size_t pivot_columns[LINEAR_COLUMNS], rank = 0;
     size_t width = columns+1u+rows;
@@ -1118,24 +1136,22 @@ static bool write_linear(size_t rows, size_t columns, const Rational *original, 
         for (size_t col = 0; col < columns; ++col)
             if (!exact_equal(&equation[col],&zero)) return false;
     }
-    MdWriter writer = {result->value,0,sizeof result->value,true};
-    MdWriter evidence = {result->evidence,0,sizeof result->evidence,true};
     char text[64];
     const char *classification = inconsistent ? "矛盾" : unique ? "一意" : "パラメータ付き";
     (void)snprintf(text,sizeof text,"{\"階数\":%u,\"拡大階数\":%u,\"解の種類\":",(unsigned)rank,
                    (unsigned)(rank+(inconsistent ? 1u : 0u)));
-    md_write(&writer,text);
-    md_quote_n(&writer,classification,strlen(classification));
-    md_write(&writer,",\"解\":");
-    if (inconsistent) md_write(&writer,"null");
+    md_write(writer,text);
+    md_quote_n(writer,classification,strlen(classification));
+    md_write(writer,",\"解\":");
+    if (inconsistent) md_write(writer,"null");
     else {
         Rational solution[LINEAR_COLUMNS];
         for (size_t col = 0; col < columns; ++col) solution[col] = zero;
         for (size_t row = 0; row < rank; ++row) solution[pivot_columns[row]] = matrix[row*width+columns];
         if (!verify_solution(original,rows,columns,solution,false)) return false;
-        write_number_array(&writer,solution,columns);
+        write_number_array(writer,solution,columns);
         if (!unique) {
-            md_write(&writer,",\"自由変数\":[");
+            md_write(writer,",\"自由変数\":[");
             size_t pivot = 0, free_variables = 0;
             for (size_t col = 0; col < columns; ++col) {
                 if (pivot < rank && pivot_columns[pivot] == col) { ++pivot; continue; }
@@ -1147,30 +1163,30 @@ static bool write_linear(size_t rows, size_t columns, const Rational *original, 
                     solution[pivot_columns[row]] = coefficient;
                 }
                 if (!verify_solution(original,rows,columns,solution,true)) return false;
-                if (free_variables++) md_write(&writer,",");
+                if (free_variables++) md_write(writer,",");
                 (void)snprintf(text,sizeof text,"{\"列\":%u,\"基底\":",(unsigned)(col+1u));
-                md_write(&writer,text);
-                write_number_array(&writer,solution,columns);
-                md_write(&writer,"}");
+                md_write(writer,text);
+                write_number_array(writer,solution,columns);
+                md_write(writer,"}");
             }
-            md_write(&writer,"]");
+            md_write(writer,"]");
         }
     }
-    md_write(&writer,",\"検算済み\":true}");
-    md_write(&evidence,"[");
-    for (size_t row = 0; row < rows && evidence.ok; ++row) {
+    md_write(writer,",\"検算済み\":true}");
+    md_write(evidence,"[");
+    for (size_t row = 0; row < rows && evidence->ok; ++row) {
         const Rational *equation = matrix+row*width;
-        md_write(&evidence,row ? ",{\"原式\":" : "{\"原式\":");
-        write_number_array(&evidence,original+row*(columns+1u),columns+1u);
-        md_write(&evidence,",\"簡約式\":");
-        write_number_array(&evidence,equation,columns+1u);
-        md_write(&evidence,",\"元行係数\":");
-        write_number_array(&evidence,equation+columns+1u,rows);
-        if (row == contradictory) md_write(&evidence,",\"矛盾の根拠\":true");
-        md_write(&evidence,"}");
+        md_write(evidence,row ? ",{\"原式\":" : "{\"原式\":");
+        write_number_array(evidence,original+row*(columns+1u),columns+1u);
+        md_write(evidence,",\"簡約式\":");
+        write_number_array(evidence,equation,columns+1u);
+        md_write(evidence,",\"元行係数\":");
+        write_number_array(evidence,equation+columns+1u,rows);
+        if (row == contradictory) md_write(evidence,",\"矛盾の根拠\":true");
+        md_write(evidence,"}");
     }
-    md_write(&evidence,"]");
-    return writer.ok && evidence.ok;
+    md_write(evidence,"]");
+    return writer->ok && evidence->ok;
 }
 
 MdStatus md_math_linear_system(const MdJson *request, int coefficients, int constants,
@@ -1182,8 +1198,18 @@ MdStatus md_math_linear_system(const MdJson *request, int coefficients, int cons
 MdStatus md_math_linear_system_inputs(const MdJson *request, int coefficients, int constants,
                                       bool scalar_expressions, MdMathResult *result)
 {
-    if (!result || !array_node(request,coefficients) || !array_node(request,constants)) return MD_REJECTED;
-    *result = (MdMathResult){0};
+    if (!result) return MD_REJECTED;
+    MdWriter value = {result->value,0,sizeof result->value,true};
+    MdWriter evidence = {result->evidence,0,sizeof result->evidence,true};
+    return md_math_linear_system_report(request,coefficients,constants,scalar_expressions,result,&value,&evidence);
+}
+
+MdStatus md_math_linear_system_report(const MdJson *request, int coefficients, int constants,
+                                      bool scalar_expressions, MdMathResult *result,
+                                      MdWriter *value, MdWriter *evidence)
+{
+    if (!array_node(request,coefficients) || !array_node(request,constants)) return MD_REJECTED;
+    if (!start_math_report(result,value,evidence)) return MD_REJECTED;
     size_t rows = array_count(request,coefficients);
     if (!rows || array_count(request,constants) != rows) return math_stop(result,"LINEAR_SHAPE_INVALID");
     if (rows > LINEAR_ROWS) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
@@ -1216,7 +1242,7 @@ MdStatus md_math_linear_system_inputs(const MdJson *request, int coefficients, i
         for (size_t col = 0; col < rows; ++col) target[columns+1u+col] = small_number(col == row ? 1u : 0u);
         first = request->nodes[first].next;
     }
-    if (!reason && !write_linear(rows,columns,original,matrix,result)) reason = "ARITHMETIC_RESOURCE_LIMIT";
+    if (!reason && !write_linear(rows,columns,original,matrix,value,evidence)) reason = "ARITHMETIC_RESOURCE_LIMIT";
     free(original);
     if (reason) return math_stop(result,reason);
     result->adopted = true;
@@ -1980,7 +2006,7 @@ static bool algebra_rational_power(AlgebraWork *work, Rational factor, unsigned 
 
 static bool evaluate_polynomial(AlgebraWork *work, const Polynomial *polynomial,
                                  const char *operand, size_t operand_bytes, const size_t names[ALGEBRA_VARIABLES],
-                                 MdWriter *writer, MdMathResult *result)
+                                 MdWriter *writer, MdWriter *primary)
 {
     AlgebraBinding bindings[ALGEBRA_VARIABLES];
     Rational values[ALGEBRA_VARIABLES];
@@ -2027,7 +2053,8 @@ static bool evaluate_polynomial(AlgebraWork *work, const Polynomial *polynomial,
         md_write(writer,"}");
     }
     md_write(writer,"],\"検算\":\"各単項の厳密な寄与を加算\"");
-    return number_json(&total,result->value,sizeof result->value) || algebra_fail(work,algebra_limit);
+    write_number(primary,&total);
+    return primary->ok || algebra_fail(work,algebra_limit);
 }
 
 static void algebra_rational_text(MdWriter *writer, const Rational *value)
@@ -2091,7 +2118,7 @@ static bool algebra_verify_text(AlgebraWork *work, const Polynomial *polynomial,
 
 static bool write_symbolic_polynomial(AlgebraWork *work, const Polynomial *input, MdAlgebraOperation operation,
                                       size_t variable, const size_t names[ALGEBRA_VARIABLES],
-                                      MdWriter *writer, MdMathResult *result)
+                                      MdWriter *writer, MdWriter *primary)
 {
     Polynomial output={0};
     bool transform=operation!=MD_ALGEBRA_SIMPLIFY, integral=operation==MD_ALGEBRA_INTEGRAL;
@@ -2103,17 +2130,25 @@ static bool write_symbolic_polynomial(AlgebraWork *work, const Polynomial *input
            (polynomial_equal(input,&derivative) || algebra_fail(work,"ALGEBRA_VERIFICATION_FAILED"));
         polynomial_release(&derivative);
     }
-    char text[sizeof result->value];
-    MdWriter canonical={text,0,sizeof text,true};
+    char inline_text[sizeof ((MdMathResult *)0)->value];
+    size_t capacity=primary->cap < ALGEBRA_BYTES+1u ? primary->cap : ALGEBRA_BYTES+1u;
+    char *text=inline_text;
+    if (ok && capacity>sizeof inline_text) {
+        text=malloc(capacity);
+        if (!text) {
+            work->allocation_failed=true;
+            ok=false;
+        }
+    }
+    MdWriter canonical={text,0,capacity,true};
     if (ok) {
         polynomial_text(&canonical,work,answer,names);
         ok=(canonical.ok || algebra_fail(work,algebra_limit)) && algebra_verify_text(work,answer,&canonical);
     }
     if (ok) {
-        MdWriter primary={result->value,0,sizeof result->value,true};
-        md_write(&primary,"{\"標準式\":");
-        md_quote_n(&primary,text,canonical.len);
-        md_write(&primary,"}");
+        md_write(primary,"{\"標準式\":");
+        md_quote_n(primary,text,canonical.len);
+        md_write(primary,"}");
         if (transform) {
             const AlgebraName name=work->names[variable];
             md_write(writer,",\"対象変数\":");
@@ -2128,24 +2163,24 @@ static bool write_symbolic_polynomial(AlgebraWork *work, const Polynomial *input
         if (integral) md_write(writer,",\"任意項\":\"対象変数に依存しない任意の項を加えられる\"");
         md_write(writer,integral ? ",\"検算\":\"標準式の再解析と微分による原式の再構成\"" :
                                   ",\"検算\":\"標準式の再解析で項と係数を照合\"");
-        ok=primary.ok || algebra_fail(work,algebra_limit);
+        ok=primary->ok || algebra_fail(work,algebra_limit);
     }
+    if (text!=inline_text) free(text);
     polynomial_release(&output);
     return ok;
 }
 
-static bool equation_result(MdWriter *writer, MdMathResult *result, const char *kind,
+static bool equation_result(MdWriter *writer, MdWriter *primary, const char *kind,
                              const Rational *coefficients, size_t count)
 {
-    MdWriter primary={result->value,0,sizeof result->value,true};
-    md_write(&primary,"{\"解の種類\":");
-    md_quote_n(&primary,kind,strlen(kind));
-    md_write(&primary,"}");
+    md_write(primary,"{\"解の種類\":");
+    md_quote_n(primary,kind,strlen(kind));
+    md_write(primary,"}");
     md_write(writer,",\"解の種類\":");
     md_quote_n(writer,kind,strlen(kind));
     md_write(writer,",\"係数\":");
     write_number_array(writer,coefficients,count);
-    return primary.ok;
+    return primary->ok;
 }
 
 static void write_algebra_solver_number(MdWriter *writer, const char *name, const Rational *value)
@@ -2208,12 +2243,12 @@ static bool algebra_substitute(AlgebraWork *work, const Rational *coefficients, 
 }
 
 static bool solve_algebra_linear(AlgebraWork *work, const Rational coefficients[2],
-                                 MdWriter *writer, MdMathResult *result)
+                                 MdWriter *writer, MdWriter *primary)
 {
     bool unique=coefficients[0].numerator.used!=0;
     const char *kind=unique ? "UNIQUE_SOLUTION" :
                        coefficients[1].numerator.used ? "NO_SOLUTION" : "ALL_REAL_VALUES";
-    if (!equation_result(writer,result,kind,coefficients,2)) return algebra_fail(work,algebra_limit);
+    if (!equation_result(writer,primary,kind,coefficients,2)) return algebra_fail(work,algebra_limit);
     md_write(writer,",\"解\":[");
     if (unique) {
         Rational root=algebra_negated(coefficients[1]);
@@ -2261,7 +2296,7 @@ static void write_algebra_radical_root(MdWriter *writer, const char *kind, const
 }
 
 static bool solve_algebra_quadratic(AlgebraWork *work, const Rational coefficients[3],
-                                    MdWriter *writer, MdMathResult *result)
+                                    MdWriter *writer, MdWriter *primary)
 {
     const Rational *a=&coefficients[0], *b=&coefficients[1], *c=&coefficients[2];
     if (!a->numerator.used) return algebra_fail(work,algebra_unsupported);
@@ -2285,7 +2320,7 @@ static bool solve_algebra_quadratic(AlgebraWork *work, const Rational coefficien
     bool rational=repeated || (square_num && square_den);
     const char *kind=repeated ? "REPEATED_REAL_ROOT" : rational ? "TWO_RATIONAL_REAL_ROOTS" :
                        complex ? "TWO_COMPLEX_CONJUGATES" : "TWO_RADICAL_REAL_ROOTS";
-    if (!equation_result(writer,result,kind,coefficients,3)) return algebra_fail(work,algebra_limit);
+    if (!equation_result(writer,primary,kind,coefficients,3)) return algebra_fail(work,algebra_limit);
     md_write(writer,",");
     write_algebra_solver_number(writer,"判別式",&discriminant);
     md_write(writer,",");
@@ -2325,7 +2360,7 @@ static bool solve_algebra_quadratic(AlgebraWork *work, const Rational coefficien
 }
 
 static bool solve_polynomial_equation(AlgebraWork *work, const Polynomial *difference,
-                                      MdAlgebraOperation op, MdWriter *writer, MdMathResult *result)
+                                      MdAlgebraOperation op, MdWriter *writer, MdWriter *primary)
 {
     unsigned degree=op==MD_ALGEBRA_QUADRATIC ? 2u : 1u;
     if (work->name_count!=1u) return algebra_fail(work,algebra_unsupported);
@@ -2336,8 +2371,8 @@ static bool solve_polynomial_equation(AlgebraWork *work, const Polynomial *diffe
         if (exponent>degree) return algebra_fail(work,algebra_unsupported);
         coefficients[degree-exponent]=term->coefficient;
     }
-    return degree==1 ? solve_algebra_linear(work,coefficients,writer,result) :
-                       solve_algebra_quadratic(work,coefficients,writer,result);
+    return degree==1 ? solve_algebra_linear(work,coefficients,writer,primary) :
+                       solve_algebra_quadratic(work,coefficients,writer,primary);
 }
 
 static bool read_algebra_target(AlgebraWork *work, const char *text, size_t bytes, AlgebraName *target)
@@ -2353,7 +2388,21 @@ MdStatus md_math_algebra(MdAlgebraOperation operation, const char *expression, s
                          const char *operand, size_t operand_bytes, MdMathResult *result)
 {
     if (!result) return MD_REJECTED;
-    *result=(MdMathResult){0};
+    MdWriter value = {result->value,0,sizeof result->value,true};
+    MdWriter evidence = {result->evidence,0,sizeof result->evidence,true};
+    MdStatus status=md_math_algebra_report(operation,expression,bytes,operand,operand_bytes,result,&value,&evidence);
+    if (status==MD_OK && result->adopted) {
+        MdJson report;
+        if (!md_json_parse(&report,result->evidence,evidence.len)) return math_stop(result,algebra_limit);
+    }
+    return status;
+}
+
+MdStatus md_math_algebra_report(MdAlgebraOperation operation, const char *expression, size_t bytes,
+                                const char *operand, size_t operand_bytes, MdMathResult *result,
+                                MdWriter *value, MdWriter *evidence)
+{
+    if (!start_math_report(result,value,evidence)) return MD_REJECTED;
     if ((unsigned)operation>MD_ALGEBRA_QUADRATIC) return math_stop(result,algebra_unsupported);
     AlgebraWork work={0};
     Polynomial polynomial={0};
@@ -2371,20 +2420,18 @@ MdStatus md_math_algebra(MdAlgebraOperation operation, const char *expression, s
         ok=read_algebra_target(&work,operand,operand_bytes,&target) &&
            (!calculus || algebra_symbol(&work,target,&variable));
     }
-    MdWriter writer={result->evidence,0,sizeof result->evidence,true};
     if (ok) {
         size_t names[ALGEBRA_VARIABLES];
         algebra_sort_names(&work,names);
-        algebra_report_start(&writer,operation,&work,names);
-        if (equation) ok=solve_polynomial_equation(&work,&polynomial,operation,&writer,result);
+        algebra_report_start(evidence,operation,&work,names);
+        if (equation) ok=solve_polynomial_equation(&work,&polynomial,operation,evidence,value);
         else if (operation==MD_ALGEBRA_EVALUATE)
-            ok=evaluate_polynomial(&work,&polynomial,operand,operand_bytes,names,&writer,result);
-        else ok=write_symbolic_polynomial(&work,&polynomial,operation,variable,names,&writer,result);
-        md_write(&writer,",\"操作回数\":");
-        algebra_write_unsigned(&writer,work.operations);
-        md_write(&writer,"}");
-        MdJson report;
-        if (ok && (!writer.ok || !md_json_parse(&report,result->evidence,writer.len)))
+            ok=evaluate_polynomial(&work,&polynomial,operand,operand_bytes,names,evidence,value);
+        else ok=write_symbolic_polynomial(&work,&polynomial,operation,variable,names,evidence,value);
+        md_write(evidence,",\"操作回数\":");
+        algebra_write_unsigned(evidence,work.operations);
+        md_write(evidence,"}");
+        if (ok && (!value->ok || !evidence->ok))
             ok=algebra_fail(&work,algebra_limit);
     }
     polynomial_release(&polynomial);

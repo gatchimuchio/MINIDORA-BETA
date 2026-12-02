@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.20` (`C70.r20`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.21` (`C70.r21`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -262,3 +262,14 @@ After an in-topic distribution with specified values, `前回の分布で、値�
 
 The report includes the selected input digests and original evidence positions. When an explicit rule could explain the claim and its premise remains unresolved, the report can point to that rule for confirmation. `文章にして`, `箇条書きにして`, and `引用形式にして` preserve the recorded document assessment when changing its presentation.
 
+
+## Larger exact math results
+
+For an exact calculation whose output would exceed the normal decision record,
+the response includes a SHA-256 and a reference to the complete local report.
+Use `minidora --state FILE --read-binary-result JUDGMENT_ID > result.jsonl`
+to retrieve the data. The first line identifies the operation and judgment.
+The second line contains the exact result, the complete verification, and the
+source reference. For a recorded finite distribution with outcomes, a follow-up
+can select a new event over the same outcomes and weights. A detailed
+explanation points to the original saved report.
