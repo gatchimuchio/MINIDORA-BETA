@@ -5,7 +5,8 @@
 #include <stddef.h>
 
 typedef struct MdJournal MdJournal;
-typedef struct { const void *data; size_t size; } MdJournalBlob;
+typedef enum { MD_JOURNAL_BLOB_GENERIC, MD_JOURNAL_BLOB_WAV } MdJournalBlobKind;
+typedef struct { const void *data; size_t size; MdJournalBlobKind kind; } MdJournalBlob;
 
 /* Each callback receives one full group. It must validate types, scope,
  * references and the terminal state delta before exposing recovered state.

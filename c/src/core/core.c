@@ -287,7 +287,7 @@ typedef struct {
     const MdRecorded *relation_records;
     size_t relation_count;
     bool relation_used[MD_MAX_TURNS];
-    char explanation_concept[MD_ID_LIMIT+1];
+    char explanation_concept[MD_ID_LIMIT+1], speech_source[MD_ID_LIMIT+1];
     const char *question_type, *answer, *answer_origin;
     const char *other_document, *corrected_id;
     const char *condition_from, *condition_to;
@@ -553,7 +553,8 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     md_write(&w,",\"状態\":");
     md_quote_n(&w,status,strlen(status));
     bool adopted = change->kind != MD_KEEP_STATE;
-    md_write(&w,(change->effect != MD_EFFECT_NONE || change->fetch_web) ? ",\"採否\":\"条件付き\",\"理由\":" :
+    bool pending_effect=change->effect!=MD_EFFECT_NONE && !change->effect_compound;
+    md_write(&w,(pending_effect || change->fetch_web) ? ",\"採否\":\"条件付き\",\"理由\":" :
                   adopted && details && details->language_partial ? ",\"採否\":\"条件付き\",\"理由\":" :
                   adopted ? ",\"採否\":\"採用\",\"理由\":" :
                   truth == MD_TRUTH_FALSE ? ",\"採否\":\"不採用\",\"理由\":" :
@@ -718,7 +719,8 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47;
+    const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
     ArchivedCsvViews *csv_views;
@@ -2183,6 +2185,7 @@ static bool algebra_source_span(const RequestContext *ctx,const MdJson *j,int ob
 
 static bool record_binary_output(MdWriter *w,const char *name,const void *data,size_t bytes,
                                  MdBinaryOutput *capture);
+static bool record_output_descriptor(MdWriter *w,const char *name,const void *data,size_t bytes);
 
 static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *details,
                                     MdMathResult *result,const char *operation,
@@ -2802,15 +2805,21 @@ static int report_descriptor(const MdJson *saved,int body,int *contents,const ch
     return str_is(saved,field(saved,descriptor,"名称"),name) ? descriptor : -1;
 }
 
-static bool verify_binary_descriptor(const MdRecorded *prior,const MdJson *saved,int descriptor)
+static bool verify_output_descriptor(const MdRecorded *prior,const MdJson *saved,int descriptor,
+                                     size_t limit)
 {
     size_t bytes;
     char digest[65];
     return object_size(saved,descriptor,3u) && prior->binary &&
-           nonnegative_index(saved,field(saved,descriptor,"バイト数"),MD_BINARY_OUTPUT_LIMIT,&bytes) &&
+           nonnegative_index(saved,field(saved,descriptor,"バイト数"),limit,&bytes) &&
            bytes && bytes==prior->binary_size &&
            md_artifact_sha256(prior->binary,bytes,digest) &&
            str_is(saved,field(saved,descriptor,"SHA256"),digest);
+}
+
+static bool verify_binary_descriptor(const MdRecorded *prior,const MdJson *saved,int descriptor)
+{
+    return verify_output_descriptor(prior,saved,descriptor,MD_BINARY_OUTPUT_LIMIT);
 }
 
 static bool verify_math_report(const MdRecorded *prior,const MdJson *saved,int descriptor,
@@ -6312,6 +6321,97 @@ static MdStatus document_line_search(const RequestContext *ctx,ChatSource *sourc
     return status;
 }
 
+static const char speech_output_name[]="answer.wav";
+
+static bool speechable_answer(const MdJson *j,int body)
+{
+    if (str_is(j,field(j,body,"理由"),"SPEECH_OUTPUT_READY")) return false;
+    return str_is(j,field(j,body,"状態"),"応答") ||
+           (str_is(j,field(j,body,"状態"),"回答確定") &&
+            str_is(j,field(j,body,"採否"),"採用"));
+}
+
+static const char *speech_source(const RequestContext *ctx,const char *wanted,
+                                 size_t *turn,char id[MD_ID_LIMIT+1])
+{
+    size_t visible=ctx->count<ctx->turn ? ctx->count : ctx->turn-1u;
+    MdJson response;
+    for (size_t i=visible;i>ctx->speech_port->inherited_turns;--i) {
+        const MdRecorded *r=&ctx->records[i-1u];
+        if (!wanted && r->topic_break) break;
+        if (!md_make_id(id,"judgment",i)) return NULL;
+        if (wanted && strcmp(wanted,id)) continue;
+        const char *wire=NULL;
+        if (!r->cancelled && !r->replacement_turn) {
+            if (r->active && r->kind==MD_SAVE_JUDGMENT) wire=md_record_wire(r);
+            else if (!r->effective_wire) wire=r->presented_wire;
+        }
+        if (wire && md_json_parse(&response,wire,strlen(wire)) &&
+            speechable_answer(&response,field(&response,0,"本体"))) {
+            *turn=i;
+            return wire;
+        }
+        if (wanted) break;
+    }
+    return NULL;
+}
+
+static MdStatus evaluate_speech(const RequestContext *ctx,const MdJson *j,int op,
+                                DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    int target=field(j,op,"参照"), id=field(j,target,"識別"), save=field(j,op,"保存");
+    if (!ctx->c70_r47 || !object_size(j,op,save<0 ? 2u : 3u) ||
+        (save>=0 && !kind(j,save,MD_JSON_TRUE)) || !object_size(j,target,id<0 ? 1u : 2u) ||
+        !str_is(j,field(j,target,"種別"),"判断") || (id>=0 && !identifier_node(j,id)))
+        return MD_REJECTED;
+    if (ctx->rechecking) { *reason="SPEECH_SOURCE_CHANGED"; return MD_OK; }
+    if (!ctx->speech_port || !ctx->binary_output || ctx->parts) {
+        *reason="SPEECH_OUTPUT_UNAVAILABLE";
+        return MD_OK;
+    }
+    size_t turn;
+    const char *wanted=id<0 ? NULL : j->nodes[id].text;
+    const char *source=speech_source(ctx,wanted,&turn,details->speech_source);
+    if (!source) {
+        if (wanted) (void)preserve_chat_dependency(ctx,wanted,details);
+        *reason="SPEECH_SOURCE_UNAVAILABLE";
+        return MD_OK;
+    }
+    use_judgment(details,details->speech_source);
+    MdSpeechResult audio={0};
+    MdSpeechStatus ready=ctx->speech_port->render(ctx->speech_port->context,turn,source,&audio);
+    if (ready!=MD_SPEECH_READY) {
+        free(audio.wave);
+        if (ready==MD_SPEECH_ERROR) return MD_ERROR;
+        *reason=ready==MD_SPEECH_LIMIT ? "SPEECH_OUTPUT_LIMIT" :
+                ready==MD_SPEECH_CHANGED ? "SPEECH_SOURCE_CHANGED" : "SPEECH_OUTPUT_UNAVAILABLE";
+        return MD_OK;
+    }
+    size_t frames;
+    if (!md_artifact_wav_frames(audio.wave,audio.size,&frames) ||
+        !md_document_text_valid(audio.voice,strlen(audio.voice),false)) {
+        free(audio.wave);
+        return MD_ERROR;
+    }
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"元判断\":");
+    md_quote_n(&w,details->speech_source,strlen(details->speech_source));
+    md_write(&w,",\"本文SHA256\":"); md_quote_n(&w,audio.text_sha256,64u);
+    md_write(&w,audio.english ? ",\"言語\":\"en\"" : ",\"言語\":\"ja\"");
+    md_write(&w,",\"音声器\":\"windows-sapi.v1\",\"声\":");
+    md_quote_n(&w,audio.voice,strlen(audio.voice));
+    md_write(&w,",\"サンプルレート\":48000,\"フレーム数\":"); write_join_size(&w,frames);
+    md_write(&w,save<0 ? ",\"保存状態\":\"要求なし\"" :
+             ctx->effect_access ? ",\"保存状態\":\"送出予定\"" : ",\"保存状態\":\"許可なし\"");
+    if (!record_output_descriptor(&w,speech_output_name,audio.wave,audio.size)) w.ok=false;
+    md_write(&w,"}}");
+    MdStatus status=complete_specialized_block(ctx,details,result,&w,reason,"SPEECH_OUTPUT_READY");
+    if (status==MD_OK && result->adopted && !ctx->binary_output->data)
+        *ctx->binary_output=(MdBinaryOutput){audio.wave,audio.size};
+    else free(audio.wave);
+    return status;
+}
+
 static MdStatus evaluate_document_search(const RequestContext *ctx, const MdJson *j, int op,
                                          DecisionDetails *details, MdMathResult *result,
                                          const char **reason)
@@ -8395,19 +8495,24 @@ static const MdWasmBytes *wasm_output(const MdWasmObservation *seen,const char *
     return NULL;
 }
 
-static bool record_binary_output(MdWriter *w,const char *name,const void *data,size_t bytes,
-                                 MdBinaryOutput *capture)
+static bool record_output_descriptor(MdWriter *w,const char *name,const void *data,size_t bytes)
 {
     char size[80], digest[65];
     int n=snprintf(size,sizeof size,",\"バイト数\":%zu,\"SHA256\":",bytes);
-    if (n<1 || (size_t)n>=sizeof size || bytes>MD_BINARY_OUTPUT_LIMIT ||
-        !md_artifact_sha256(data,bytes,digest)) return false;
+    if (n<1 || (size_t)n>=sizeof size || !md_artifact_sha256(data,bytes,digest)) return false;
     md_write(w,",\"記録出力\":{\"名称\":");
     md_quote_n(w,name,strlen(name));
     md_write(w,size);
     md_quote_n(w,digest,64u);
     md_write(w,"}");
-    if (!w->ok || !capture) return w->ok;
+    return w->ok;
+}
+
+static bool record_binary_output(MdWriter *w,const char *name,const void *data,size_t bytes,
+                                 MdBinaryOutput *capture)
+{
+    if (bytes>MD_BINARY_OUTPUT_LIMIT || !record_output_descriptor(w,name,data,bytes)) return false;
+    if (!capture) return true;
     if (capture->data) return false;
     capture->data=malloc(bytes ? bytes : 1u);
     if (!capture->data) return false;
@@ -10384,6 +10489,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"根拠選択再判断","資料","evidence-choice","1",evaluate_research},
     {"資料関係照合","資料","scoped-document-relations","1",evaluate_scoped_relation},
     {"資料内検索","資料","local-document-search","1",evaluate_document_search},
+    {"応答音声化","応答","answer-speech-output","1",evaluate_speech},
     {"資料項目比較","資料","document-field-review","1",evaluate_field_review},
     {"資料範囲変化","資料","document-guidance-comparison","1",evaluate_guidance},
     {"短文多言語訳","資料","short-notice-translation","1",evaluate_spanish},
@@ -13274,15 +13380,21 @@ static int result_artifact(const MdJson *j, int blocks)
 }
 
 
+static void set_artifact_send(const RequestContext *ctx,MdArtifactFormat format,
+                              const void *data,size_t size,MdChange *change)
+{
+    change->effect_format=format;
+    change->effect_payload_ref=data;
+    change->effect_bytes=size;
+    change->effect=MD_EFFECT_SEND;
+    change->effect_access=ctx->effect_access;
+}
+
 static MdStatus export_recorded_artifact(const RequestContext *ctx,const MdRecorded *producer,
                                           MdArtifactFormat format,MdChange *change,const char **reason)
 {
     if (ctx->effect_access->replay_preflight) return MD_REJECTED;
-    change->effect_format=format;
-    change->effect_payload_ref=producer->binary;
-    change->effect_bytes=producer->binary_size;
-    change->effect=MD_EFFECT_SEND;
-    change->effect_access=ctx->effect_access;
+    set_artifact_send(ctx,format,producer->binary,producer->binary_size,change);
     *reason="EFFECT_INTENT";
     return MD_OK;
 }
@@ -13328,6 +13440,16 @@ static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j,
         !str_is(&saved,field(&saved,body,"採否"),"採用")) {
         *reason = "EFFECT_RESULT_UNAVAILABLE";
         return MD_OK;
+    }
+    if (ctx->c70_r47 && leaf==0 && str_is(&saved,field(&saved,body,"理由"),"SPEECH_OUTPUT_READY")) {
+        int contents=-1;
+        int output=report_descriptor(&saved,body,&contents,speech_output_name);
+        if (!verify_output_descriptor(prior,&saved,output,MD_WAVE_OUTPUT_LIMIT) ||
+            !md_artifact_valid(MD_ARTIFACT_WAV,prior->binary,prior->binary_size)) {
+            *reason="EFFECT_RESULT_UNAVAILABLE";
+            return MD_OK;
+        }
+        return export_recorded_artifact(ctx,prior,MD_ARTIFACT_WAV,change,reason);
     }
     if (ctx->c70_r46 && leaf==0 && str_is(&saved,field(&saved,body,"理由"),"DOCUMENT_LINE_SEARCHED")) {
         int contents=-1;
@@ -13735,6 +13857,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r44 = grammar >= MD_INPUT_C70_R44,
         .c70_r45 = grammar >= MD_INPUT_C70_R45,
         .c70_r46 = grammar >= MD_INPUT_C70_R46,
+        .c70_r47 = grammar >= MD_INPUT_C70_R47, .speech_port=input->speech_port,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
@@ -14122,13 +14245,21 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         if (converted.adopted) {
             details.capability_id = specialized->id;
             details.capability_version = specialized->version;
+            if (specialized->evaluate==evaluate_speech && kind(j,field(j,op,"保存"),MD_JSON_TRUE) &&
+                context->effect_access && context->binary_output->data) {
+                set_artifact_send(context,MD_ARTIFACT_WAV,context->binary_output->data,
+                                  context->binary_output->size,change);
+                change->effect_compound=true;
+            }
             status = "回答確定";
             change->kind = MD_SAVE_JUDGMENT;
             memcpy(change->id,jid,strlen(jid)+1);
         } else if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT") ||
                    !strcmp(reason,"CSV_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO") ||
                    !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT") || !strcmp(reason,"CODE_RESOURCE_LIMIT") ||
-                   !strcmp(reason,"ALGEBRA_RESOURCE_LIMIT") || !strcmp(reason,"ALGEBRA_ZERO_DIVISOR"))
+                   !strcmp(reason,"ALGEBRA_RESOURCE_LIMIT") || !strcmp(reason,"ALGEBRA_ZERO_DIVISOR") ||
+                   !strcmp(reason,"SPEECH_OUTPUT_LIMIT") || !strcmp(reason,"SPEECH_OUTPUT_UNAVAILABLE") ||
+                   !strcmp(reason,"SPEECH_SOURCE_CHANGED"))
             status = "局所停止";
         else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED") ||
                  !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED")) status = "失敗";

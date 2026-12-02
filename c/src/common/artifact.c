@@ -12,7 +12,8 @@ static const struct { const char *name, *suffix, *method; } formats[] = {
     {"WASM",".wasm","local-create-wasm.v1"},
     {"CSV",".csv","local-create-csv.v1"},
     {"JPEG",".jpg","local-create-jpeg.v1"},
-    {"JSONL",".jsonl","local-create-jsonl.v1"}
+    {"JSONL",".jsonl","local-create-jsonl.v1"},
+    {"WAV",".wav","local-create-wav.v1"}
 };
 static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -148,15 +149,41 @@ bool md_artifact_sha256(const void *data,size_t bytes,char out[65])
     return true;
 }
 
+static uint32_t read_le32(const unsigned char *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8u |
+           (uint32_t)p[2] << 16u | (uint32_t)p[3] << 24u;
+}
+
+bool md_artifact_wav_frames(const void *data,size_t bytes,size_t *frames)
+{
+    static const unsigned char pcm_header[] = {
+        'W','A','V','E','f','m','t',' ',
+        16,0,0,0, 1,0, 1,0,                 /* PCM, one channel */
+        0x80,0xbb,0,0, 0,0x77,1,0,         /* 48000 Hz, 96000 bytes/s */
+        2,0, 16,0, 'd','a','t','a'          /* Two bytes per 16-bit frame */
+    };
+    const unsigned char *p = data;
+    if (!p || bytes < 46u || bytes > MD_WAVE_OUTPUT_LIMIT || bytes % 2u ||
+        memcmp(p,"RIFF",4u) || read_le32(p+4u) != bytes-8u ||
+        memcmp(p+8u,pcm_header,sizeof pcm_header) || read_le32(p+40u) != bytes-44u)
+        return false;
+    if (frames) *frames = (bytes-44u)/2u;
+    return true;
+}
+
 bool md_artifact_valid(MdArtifactFormat format, const void *data, size_t bytes)
 {
     static const unsigned char png[] = {137,80,78,71,13,10,26,10};
     static const unsigned char wasm[] = {0,97,115,109,1,0,0,0};
     const unsigned char *p = data;
-    bool large = format==MD_ARTIFACT_SVG || format==MD_ARTIFACT_JSONL;
-    if (!data || !bytes || bytes > (large ? MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT))
+    size_t limit = format==MD_ARTIFACT_WAV ? MD_WAVE_OUTPUT_LIMIT :
+        (format==MD_ARTIFACT_SVG || format==MD_ARTIFACT_JSONL) ?
+        MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT;
+    if (!data || !bytes || bytes > limit)
         return false;
     switch (format) {
+    case MD_ARTIFACT_WAV: return md_artifact_wav_frames(data,bytes,NULL);
     case MD_ARTIFACT_PNG: return bytes >= sizeof png && !memcmp(data,png,sizeof png);
     case MD_ARTIFACT_JPEG: return bytes >= 4 && p[0] == 255 && p[1] == 216;
     case MD_ARTIFACT_WASM: return bytes >= sizeof wasm && !memcmp(data,wasm,sizeof wasm);

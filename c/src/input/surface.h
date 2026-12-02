@@ -8,7 +8,8 @@ typedef struct { size_t begin, end; } MdSurfaceSpan;
 typedef enum {
     MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
     MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE, MD_SURFACE_CONVERSION, MD_SURFACE_WEB_SOURCE, MD_SURFACE_EXACT_CALCULATION, MD_SURFACE_TYPED_MODEL,
-    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV, MD_SURFACE_SPECIALIZED, MD_SURFACE_FIELD_REVIEW, MD_SURFACE_WEB_CATALOG, MD_SURFACE_WEB_CANDIDATE, MD_SURFACE_SAVED_NEWS, MD_SURFACE_NEWS_ARTICLE, MD_SURFACE_FICTION, MD_SURFACE_EVENT, MD_SURFACE_SPANISH
+    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV, MD_SURFACE_SPECIALIZED, MD_SURFACE_FIELD_REVIEW, MD_SURFACE_WEB_CATALOG, MD_SURFACE_WEB_CANDIDATE, MD_SURFACE_SAVED_NEWS, MD_SURFACE_NEWS_ARTICLE, MD_SURFACE_FICTION, MD_SURFACE_EVENT, MD_SURFACE_SPANISH,
+    MD_SURFACE_ANSWER_AUDIO
 } MdSurfaceKind;
 typedef enum {
     MD_SURFACE_REFERENCE_NONE, MD_SURFACE_REFERENCE_ID, MD_SURFACE_REFERENCE_LATEST
@@ -72,7 +73,7 @@ typedef struct {
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;
     MdSurfaceSpan message, action, correction_judgment, draft_meta;
-    bool draft_reported, draft_literal_word;
+    bool draft_reported, draft_literal_word, save_output;
     const char *deadline_kind, *draft_format;
     size_t selection;
     MdSurfaceSpan fields[8];
@@ -139,6 +140,7 @@ bool md_surface_parse_c70_r36(const char *text, size_t bytes, MdSurfaceDocument 
 bool md_surface_parse_c70_r42(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r45(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r46(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r47(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);

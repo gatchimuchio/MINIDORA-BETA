@@ -7715,6 +7715,93 @@ bool md_surface_parse_c70_r46(const char *text,size_t bytes,MdSurfaceDocument *o
     return true;
 }
 
+static bool speech_conversion(Cursor *c)
+{
+    if (peek(c)!=CHAT_ACTION || strcmp(c->tokens[c->at].value,"形式変換")) return false;
+    ++c->at;
+    return true;
+}
+
+static bool speech_reference(Cursor c,bool english_input,MdSurface *out)
+{
+    Cursor named=c;
+    if (english_input) (void)take(&named,DEFINITE);
+    else (void)take_phrase(&named,"判断");
+    if (take_numbered_id(&named,"judgment-",false,&out->object) && named.at==named.end) {
+        out->object_kind=MD_SURFACE_TARGET_JUDGMENT_ID;
+        return true;
+    }
+    if (!result_reference(&c,&out->object) || c.at!=c.end) return false;
+    out->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    return true;
+}
+
+static bool speech_format(Cursor *c,bool english_input,bool *file)
+{
+    if (english_input) {
+        (void)take(c,ARTICLE);
+        if (!take_word(c,"audio") && !take_word(c,"wav")) return false;
+        *file=take_word(c,"file");
+    } else {
+        if (!take_phrase(c,"音声") && !take_word(c,"wav")) return false;
+        *file=take_phrase(c,"ファイル");
+        if (!*file) (void)take_phrase(c,"形式");
+    }
+    return true;
+}
+
+static bool speech_japanese_action(Cursor c,bool *save)
+{
+    if (take(&c,TO)) {
+        if (take_phrase(&c,"保存して")) *save=true;
+        else if (!speech_conversion(&c)) return false;
+    } else if (!take_word(&c,"にして") && !take_phrase(&c,"化して")) return false;
+    (void)take(&c,PLEASE);
+    return c.at==c.end;
+}
+
+static bool answer_audio_request(Cursor c,MdSurface *out)
+{
+    while (c.at<c.end && c.tokens[c.end-1u].kind==STOP) --c.end;
+    (void)take(&c,PLEASE);
+    if (c.at==c.end || peek(&c)==QUOTE) return false;
+    Cursor verb=c;
+    bool explicit_save=take_word(&verb,"save");
+    bool english_input=explicit_save || speech_conversion(&verb);
+    if (english_input) c=verb;
+    for (size_t i=c.at+1u;i+1u<c.end;++i) {
+        Cursor source=c,format=c;
+        source.end=i;
+        format.at=i;
+        if (english_input) {
+            if (!take(&format,TO) && !take(&format,MOD_AS) && !take_word(&format,"into")) continue;
+        } else if (!take(&format,OBJECT)) continue;
+
+        bool file,save=explicit_save;
+        if (!speech_format(&format,english_input,&file) ||
+            (english_input ? format.at!=format.end : !speech_japanese_action(format,&save)) ||
+            !speech_reference(source,english_input,out)) continue;
+        out->kind=MD_SURFACE_ANSWER_AUDIO;
+        out->save_output=file || save;
+        return true;
+    }
+    return false;
+}
+
+bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    Cursor c={.source=text,.tokens=tokens,.end=count,.c70=9};
+    MdSurface request={.span={0,bytes}};
+    if (!count || (!answer_audio_request(c,&request) && !document_line_search_request(c,&request)))
+        return md_surface_parse_c70_r45(text,bytes,out);
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

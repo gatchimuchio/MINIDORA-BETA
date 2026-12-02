@@ -2134,6 +2134,46 @@ static char *render_line_search(const MdJson *j,int blocks,bool english,const vo
     return NULL;
 }
 
+static char *render_speech_output(const MdJson *j,int blocks,bool english)
+{
+    if (!node_is(j,blocks,MD_JSON_ARRAY)) return NULL;
+    int block=j->nodes[blocks].child;
+    const char *kind=string_field(j,block,"種別");
+    if (!kind || strcmp(kind,"JSON") || j->nodes[block].next>=0) return NULL;
+    int value=md_json_get(j,block,"値");
+    int output=md_json_get(j,value,"記録出力");
+    const char *source=string_field(j,value,"元判断");
+    const char *state=string_field(j,value,"保存状態");
+    const char *name=string_field(j,output,"名称");
+    const char *bytes=number_text(j,md_json_get(j,output,"バイト数"));
+    const char *hash=string_field(j,output,"SHA256");
+    const char *judgment=string_field(j,0,"識別");
+    if (!source || !state || !name || strcmp(name,"answer.wav") || !bytes || !hash || !judgment) return NULL;
+
+    char text[TEXT_CAP]="";
+    MdWriter w={text,0,sizeof text,true};
+    md_write(&w,english ? "Recorded answer.wav from response " : "応答 ");
+    write_display(&w,source,DISPLAY_INLINE,false);
+    md_write(&w,english ? " (" : " の音声を answer.wav として記録しました（");
+    md_write(&w,bytes);
+    md_write(&w,english ? " bytes).\nSHA-256 " : " バイト）。\nSHA-256 ");
+    write_display(&w,hash,DISPLAY_INLINE,false);
+    md_write(&w,english ? "\nRead the WAV with --read-binary-result " :
+                         "\nWAVを取り出すには --read-binary-result ");
+    write_display(&w,judgment,DISPLAY_INLINE,false);
+    if (!strcmp(state,"送出予定"))
+        md_write(&w,english ? "\nThe save request has been queued. Check its outcome." :
+                             "\n保存要求を受け付けました。作用結果で保存の成否を確認できます。");
+    else if (!strcmp(state,"許可なし"))
+        md_write(&w,english ? "\nSaving requires permission for the destination in this conversation." :
+                             "\n保存先への書き出しには、この会話での許可が必要です。");
+    else if (!strcmp(state,"要求なし"))
+        md_write(&w,english ? "\nUse 'Save the result' to save it to an authorized outbox." :
+                             "\n許可済みの保存先へ出力するには「この結果を保存して」と入力してください。");
+    else return NULL;
+    return w.ok ? md_copy(text) : NULL;
+}
+
 static char *render_body_with_report(const MdJson *j,int body,bool english,const void *report,size_t size) {
     const char *state = string_field(j,body,"状態");
     const char *reason = string_field(j,body,"理由");
@@ -2158,6 +2198,19 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
                         md_output_document_relation(j,relation,english,format);
     }
     int blocks = md_json_get(j,body,"成果ブロック");
+    if (!strcmp(reason,"SPEECH_OUTPUT_READY")) return render_speech_output(j,blocks,english);
+    if (!strcmp(reason,"SPEECH_SOURCE_UNAVAILABLE"))
+        return md_copy(english ? "There is no available response matching that reference in this conversation." :
+                                 "この会話で音声にできる応答を参照先から特定できません。");
+    if (!strcmp(reason,"SPEECH_OUTPUT_UNAVAILABLE"))
+        return md_copy(english ? "The voice for this response is unavailable in this environment." :
+                                 "この環境では応答の言語に対応する音声を利用できません。");
+    if (!strcmp(reason,"SPEECH_OUTPUT_LIMIT"))
+        return md_copy(english ? "The response exceeds the supported speech output limit." :
+                                 "応答が音声出力の上限を超えています。");
+    if (!strcmp(reason,"SPEECH_SOURCE_CHANGED"))
+        return md_copy(english ? "The source response has changed. Request a new WAV from the current response." :
+                                 "音声の元になった応答が変わりました。現在の応答からWAVを作り直せます。");
     if (!strcmp(reason,"DOCUMENT_LINE_SEARCHED")) return render_line_search(j,blocks,english,report,size);
     if (!strcmp(reason,"DOCUMENT_SEARCH_SOURCE_CHANGED"))
         return md_copy(english ? "The saved search no longer matches the available sources. Run the search again." :

@@ -494,6 +494,7 @@ bool md_journal_result(MdJournal *journal,size_t turn,char *origin,char *decisio
 
 static const char segment_prefix[] = "{\"ウェブ原文断片\":\"";
 static const char binary_prefix[] = "{\"添付資材断片\":\"";
+static const char wave_prefix[] = "{\"音声出力断片\":\"";
 
 /* Decode a text or binary segment run, leaving the first following record in
  * line. Completeness is checked by the enclosing record and its digest. */
@@ -584,10 +585,16 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         char *data = NULL;
         MdJournalBlob blob = {0};
         bool valid = true;
-        if (!strncmp(lines[0],binary_prefix,sizeof binary_prefix-1u)) {
-            data = malloc(MD_BINARY_OUTPUT_LIMIT);
-            valid = data && read_segments(&reader,lines[0],binary_prefix,data,
-                                          MD_BINARY_OUTPUT_LIMIT,&blob.size,&begin);
+        bool wave = !strncmp(lines[0],wave_prefix,sizeof wave_prefix-1u);
+        if (wave || !strncmp(lines[0],binary_prefix,sizeof binary_prefix-1u)) {
+            const char *prefix = wave ? wave_prefix : binary_prefix;
+            size_t limit = wave ? MD_WAVE_OUTPUT_LIMIT : MD_BINARY_OUTPUT_LIMIT;
+            data = malloc(limit);
+            valid = data && read_segments(&reader,lines[0],prefix,data,limit,&blob.size,&begin);
+            if (valid && wave) {
+                valid = md_artifact_valid(MD_ARTIFACT_WAV,data,blob.size);
+                blob.kind = MD_JOURNAL_BLOB_WAV;
+            }
             blob.data = data;
         }
         for (size_t i=1; valid && i<RECORDS_PER_GROUP; ++i)
@@ -715,8 +722,13 @@ bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
 {
     const char *records[]={origin,request,decision,delta};
     size_t start;
-    if (!j || !blob || blob->size > MD_BINARY_OUTPUT_LIMIT || j->groups >= GROUP_LIMIT ||
-        !append_segments(j,binary_prefix,blob->data,blob->size,records,RECORDS_PER_GROUP,&start))
+    if (!j || !blob || j->groups >= GROUP_LIMIT) return false;
+    bool wave = blob->kind==MD_JOURNAL_BLOB_WAV;
+    if (wave ? !md_artifact_valid(MD_ARTIFACT_WAV,blob->data,blob->size) :
+        blob->kind!=MD_JOURNAL_BLOB_GENERIC || blob->size > MD_BINARY_OUTPUT_LIMIT)
+        return false;
+    if (!append_segments(j,wave ? wave_prefix : binary_prefix,blob->data,blob->size,
+                         records,RECORDS_PER_GROUP,&start))
         return false;
     j->starts[j->groups] = start;
     j->ends[j->groups++] = j->bytes;

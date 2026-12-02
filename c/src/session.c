@@ -12,6 +12,7 @@
 #include "core/knowledge.h"
 #include "core/relation.h"
 #include "input/input.h"
+#include "output/speech.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -243,7 +244,9 @@ static bool inspect_access(MdSession *s, const char *intent_wire, MdEffectAccess
     if (!method || !s->journal || !s->effect_port || (s->purpose && !s->purpose->write_files)) return true;
     const char *boundary = md_effect_boundary(s->effect_port);
     int complete=md_json_get(j,op,"全件保存");
+    int save=md_json_get(j,op,"保存");
     if (!strcmp(method,"作用送出") ||
+        (!strcmp(method,"応答音声化") && save>=0 && j->nodes[save].kind==MD_JSON_TRUE) ||
         (!strcmp(method,"複合") && complete>=0 && j->nodes[complete].kind==MD_JSON_TRUE)) {
         if (!md_effect_id(fresh)) return false;
         *access = (MdEffectAccess){.id=fresh,.boundary=boundary};
@@ -273,6 +276,10 @@ static bool effect_dependencies(const MdSession *s,const char *wire,bool selecte
         for(size_t k=0;k<s->accepted_turns;++k) {
             const MdRecorded *r=&s->records[k];size_t n=strlen(r->id);
             if(n && !strncmp(id,r->id,n) && (!id[n] || (r->kind==MD_SAVE_JUDGMENT && id[n]=='.')))selected[k]=true;
+            if (!n && r->presented_wire) {
+                char presented[MD_ID_LIMIT+1];
+                if (md_make_id(presented,"judgment",k+1u) && !strcmp(id,presented)) selected[k]=true;
+            }
         }
     }
     return true;
@@ -282,7 +289,9 @@ static bool premise_digest(const MdSession *s,const MdEffectRecord *record,const
     char digests[MD_MAX_TURNS*65+1];size_t used=0;
     for(size_t i=0;i<s->accepted_turns;++i)if(record->premises[i]) {
         const MdRecorded *r=&s->records[i];const char *wire=md_record_wire(r);
-        if(!wire || (check && (!r->active || r->cancelled || r->replacement_turn)))return false;
+        if (!wire) wire=r->presented_wire;
+        bool current=r->active || (r->presented_wire && !r->effective_wire);
+        if(!wire || (check && (!current || r->cancelled || r->replacement_turn)))return false;
         if(check && s->actor_views[i][0] && !md_actor_guard(lease,s->actor_views[i]))return false;
         if(!md_artifact_sha256(wire,strlen(wire),digests+used))return false;
         used+=64;
@@ -298,7 +307,9 @@ static bool bind_effect_premises(const MdSession *s,MdEffectRecord *r,const char
         size_t i=0;while(i<s->accepted_turns && (!r->premises[i] || done[i]))++i;
         if(i==s->accepted_turns)break;
         done[i]=true;
-        if(!effect_dependencies(s,md_record_wire(&s->records[i]),r->premises))return false;
+        const MdRecorded *premise=&s->records[i];
+        const char *referenced=md_record_wire(premise);
+        if(!effect_dependencies(s,referenced ? referenced : premise->presented_wire,r->premises))return false;
     }
     return premise_digest(s,r,NULL,false,r->premise_digest);
 }
@@ -1558,6 +1569,13 @@ static bool decision_binary(const MdJson *record,const void *bytes,size_t size)
     return binary_matches(record,decision_binary_descriptor(record),bytes,size);
 }
 
+static bool decision_wave_output(const MdJson *record)
+{
+    const char *reason=text_field(record,md_json_get(record,0,"本体"),"理由");
+    const char *name=text_field(record,decision_binary_descriptor(record),"名称");
+    return reason && !strcmp(reason,"SPEECH_OUTPUT_READY") && name && !strcmp(name,"answer.wav");
+}
+
 static bool decision_search_report(const MdJson *record)
 {
     const char *name=text_field(record,decision_binary_descriptor(record),"名称");
@@ -1584,7 +1602,7 @@ static bool resolve_saved_document_report(const MdSession *s,const char *wire,si
 }
 
 static char *render_parsed_answer(const MdSession *s,const char *wire,size_t turn,
-                                  const MdJson *decision,bool history)
+                                  const MdJson *decision,bool english,bool history)
 {
     MdDocumentReport report;
     if (!resolve_saved_document_report(s,wire,turn,decision,&report)) {
@@ -1599,14 +1617,91 @@ static char *render_parsed_answer(const MdSession *s,const char *wire,size_t tur
             report.size=r->binary_size;
         }
     }
-    return md_output_render_with_report(wire,s->english,report.data,report.size);
+    return md_output_render_with_report(wire,english,report.data,report.size);
+}
+
+typedef struct {
+    const MdSession *session;
+    const char *historical;
+} SessionSpeech;
+
+static int saved_speech_metadata(const MdJson *record)
+{
+    int body=md_json_get(record,0,"本体");
+    int blocks=md_json_get(record,body,"成果ブロック");
+    if (blocks<0 || record->nodes[blocks].kind!=MD_JSON_ARRAY) return -1;
+    return md_json_get(record,record->nodes[blocks].child,"値");
+}
+
+static MdSpeechStatus restore_speech(const SessionSpeech *call,const MdJson *saved,int value,
+                                     MdSpeechResult *out)
+{
+    const MdJournalBlob *blob=call->session->replay_output;
+    const char *text_digest=text_field(saved,value,"本文SHA256");
+    const char *engine=text_field(saved,value,"音声器"), *voice=text_field(saved,value,"声");
+    if (!blob || blob->kind!=MD_JOURNAL_BLOB_WAV || !decision_wave_output(saved) ||
+        !text_digest || strcmp(text_digest,out->text_sha256) ||
+        !engine || strcmp(engine,"windows-sapi.v1") ||
+        !voice || strlen(voice)>=sizeof out->voice || !md_document_text_valid(voice,strlen(voice),false) ||
+        !md_artifact_valid(MD_ARTIFACT_WAV,blob->data,blob->size) ||
+        !decision_binary(saved,blob->data,blob->size)) return MD_SPEECH_ERROR;
+    out->wave=malloc(blob->size);
+    if (!out->wave) return MD_SPEECH_ERROR;
+    memcpy(out->wave,blob->data,blob->size);
+    out->size=blob->size;
+    memcpy(out->voice,voice,strlen(voice)+1u);
+    return MD_SPEECH_READY;
+}
+
+static MdSpeechStatus render_speech(void *opaque,size_t turn,const char *wire,MdSpeechResult *out)
+{
+    const SessionSpeech *call=opaque;
+    const MdSession *s=call->session;
+    MdJson response, archived;
+    if (!md_json_parse(&response,wire,strlen(wire))) return MD_SPEECH_ERROR;
+    int body=md_json_get(&response,0,"本体");
+    const char *source_locale=text_field(&response,md_json_get(&response,body,"表示制約"),"言語");
+    if (source_locale && strcmp(source_locale,"ja") && strcmp(source_locale,"en")) source_locale=NULL;
+    bool english=source_locale ? !strcmp(source_locale,"en") : s->english;
+    int value=-1;
+    if (call->historical) {
+        if (!md_json_parse(&archived,call->historical,strlen(call->historical))) return MD_SPEECH_ERROR;
+        if (!s->replay_output) {
+            const char *reason=text_field(&archived,md_json_get(&archived,0,"本体"),"理由");
+            if (reason && !strcmp(reason,"SPEECH_OUTPUT_UNAVAILABLE")) return MD_SPEECH_UNAVAILABLE;
+            if (reason && !strcmp(reason,"SPEECH_OUTPUT_LIMIT")) return MD_SPEECH_LIMIT;
+            if (reason && !strcmp(reason,"SPEECH_SOURCE_CHANGED")) return MD_SPEECH_CHANGED;
+            return MD_SPEECH_ERROR;
+        }
+        value=saved_speech_metadata(&archived);
+        const char *locale=text_field(&archived,value,"言語");
+        if (!locale || (strcmp(locale,"ja") && strcmp(locale,"en")) ||
+            (source_locale && strcmp(locale,source_locale))) return MD_SPEECH_ERROR;
+        english=!strcmp(locale,"en");
+    }
+    char *text=render_parsed_answer(s,wire,turn,&response,english,false);
+    if (!text) return MD_SPEECH_ERROR;
+    out->english=english;
+    MdSpeechStatus status=MD_SPEECH_ERROR;
+    if (!md_speech_text_supported(text)) {
+        status=MD_SPEECH_LIMIT;
+    } else if (md_artifact_sha256(text,strlen(text),out->text_sha256)) {
+        if (call->historical) status=restore_speech(call,&archived,value,out);
+        else {
+            MdStatus built=md_speech_wave(text,english,&out->wave,&out->size,out->voice);
+            status=built==MD_OK ? MD_SPEECH_READY : built==MD_REJECTED ?
+                   MD_SPEECH_UNAVAILABLE : MD_SPEECH_ERROR;
+        }
+    }
+    free(text);
+    return status;
 }
 
 static char *render_saved_answer(const MdSession *s,const char *wire,size_t turn,bool history)
 {
     MdJson decision;
     if (!wire || !md_json_parse(&decision,wire,strlen(wire))) return NULL;
-    return render_parsed_answer(s,wire,turn,&decision,history);
+    return render_parsed_answer(s,wire,turn,&decision,s->english,history);
 }
 
 typedef struct {
@@ -1724,6 +1819,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         if (web_access.id) input.web_access = &web_access;
     }
     input.binary_output=&s->binary_output;
+    SessionSpeech speech={s,replay_decision};
+    const MdSpeechPort speech_port={&speech,render_speech,s->inherited_turns};
+    if (grammar>=MD_INPUT_C70_R47) input.speech_port=&speech_port;
     input.choice_memo=s->choice_memo;
     if (st == MD_OK)
         st = md_core_step(&s->scope,turn,&input,s->records,result,&change);
@@ -1743,9 +1841,12 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         free(s->binary_output.data);
         s->binary_output=(MdBinaryOutput){0};
     }
+    bool wave=decision_wave_output(&judgment);
+    if (wave && !md_artifact_valid(MD_ARTIFACT_WAV,s->binary_output.data,s->binary_output.size)) return MD_ERROR;
     if (s->replaying_effects &&
         ((s->replay_output!=NULL)!=(s->binary_output.size!=0u) ||
-         (s->replay_output && (s->replay_output->size!=s->binary_output.size ||
+         (s->replay_output && ((s->replay_output->kind==MD_JOURNAL_BLOB_WAV)!=wave ||
+          s->replay_output->size!=s->binary_output.size ||
           memcmp(s->replay_output->data,s->binary_output.data,s->binary_output.size)))))
         return MD_ERROR;
     bool withdrawn=false;
@@ -1844,7 +1945,11 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     bool store_judgment = change.kind == MD_SAVE_JUDGMENT || change.track_judgment;
     bool retain_observation = !store_judgment && change.observation_end > change.observation_begin;
     bool store_wire = store_judgment || change.kind == MD_SAVE_CONDITION || change.kind == MD_SAVE_EVIDENCE;
+    int response_body=md_json_get(&judgment,0,"本体");
+    const char *response_state=text_field(&judgment,response_body,"状態");
+    bool presented=response_state && !strcmp(response_state,"応答");
     char *next = store_wire ? md_copy(store_judgment ? result : input.request) : NULL;
+    char *presented_copy=presented && !store_judgment ? md_copy(result) : NULL;
     char saved_id[MD_ID_LIMIT+1];
     if (store_judgment || retain_observation) {
         if (!md_make_id(saved_id,"judgment",turn)) saved_id[0] = '\0';
@@ -1856,11 +1961,13 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (store_judgment) retain.request = md_copy(input.request);
     if (!formed.text || !formed.wire || !formed.input_wire || !formed.origin_wire ||
         !formed.state_wire || (store_wire && !next) ||
+        (presented && !store_judgment && !presented_copy) ||
         ((store_judgment || retain_observation) && (!retain.origin || !saved_id[0])) ||
         (store_judgment && !retain.request) ||
         (change.fetch_web && (!web_url || !web_grant))) {
         md_result_release(&formed);
         free(next);
+        free(presented_copy);
         free(retain.origin);
         free(retain.request);
         free(new_payload);
@@ -1873,7 +1980,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     bool actor_transaction=input.actor_view || withdrawn;
     MdJournalBlob payload=s->attachment;
     if (s->binary_output.data && s->binary_output.size)
-        payload=(MdJournalBlob){s->binary_output.data,s->binary_output.size};
+        payload=(MdJournalBlob){.data=s->binary_output.data,.size=s->binary_output.size,
+                                .kind=wave ? MD_JOURNAL_BLOB_WAV : MD_JOURNAL_BLOB_GENERIC};
     if (s->journal && ((actor_transaction && !md_actor_prepare(s->actor_lease,input.origin,input.request,result,delta)) ||
         !(payload.data ?
           md_journal_append_blob(s->journal,input.origin,input.request,result,delta,&payload) :
@@ -1881,6 +1989,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         (actor_transaction && !md_actor_publish(s->actor_lease)))) {
         md_result_release(&formed);
         free(next);
+        free(presented_copy);
         free(retain.origin);
         free(retain.request);
         free(new_payload);
@@ -1910,6 +2019,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
             s->binary_output=(MdBinaryOutput){0};
         }
     }
+    if (presented)
+        s->records[turn-1].presented_wire=store_judgment ? next : presented_copy;
     if (retain_observation) {
         MdRecorded *r = &s->records[turn-1];
         r->observation_origin = retain.origin;
@@ -2202,7 +2313,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R46,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R47,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2223,7 +2334,7 @@ static MdStatus recheck_research(MdSession *s, const char *prior, const char *ev
     field_string(&w,"識別",evidence);
     md_write(&w,"}");
     if (!finish_session_request(&w,begin)) return MD_ERROR;
-    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R46,NULL,false,out);
+    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R47,NULL,false,out);
 }
 
 /* The decision identifies which exact spans of the original input may be
@@ -2329,7 +2440,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R46,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R47,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
@@ -2369,7 +2480,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R46,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R47,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2459,7 +2570,7 @@ static MdStatus submit_attachment(MdSession *s,const DocumentInput *document,
     if (!s || !document->label || !length || s->attachment.data) return MD_REJECTED;
     void *copy=attachment_copy(data,bytes,kind);
     if (!copy) return MD_ERROR;
-    s->attachment=(MdJournalBlob){copy,bytes};
+    s->attachment=(MdJournalBlob){.data=copy,.size=bytes};
     s->attachment_kind=kind;
     size_t before=s->accepted_turns;
     MdInputGrammar grammar=document->confidence ? MD_INPUT_C70_R43 :
@@ -2763,8 +2874,11 @@ static bool enter_branch(MdSession *s,const char *target)
                 r->binary_size=0;
             }
         }
-        if (!replace_case_wire(&r->wire,&s->scope,target) ||
-            !replace_case_wire(&r->effective_wire,&s->scope,target)) return false;
+        bool same_presentation=r->presented_wire && r->presented_wire==r->wire;
+        if (!replace_case_wire(&r->wire,&s->scope,target)) return false;
+        if (same_presentation) r->presented_wire=r->wire;
+        else if (!replace_case_wire(&r->presented_wire,&s->scope,target)) return false;
+        if (!replace_case_wire(&r->effective_wire,&s->scope,target)) return false;
         if (retained->origin) {
             char *projected=project_case(retained->origin,&s->scope,target);
             if (!projected) return false;
@@ -2991,9 +3105,10 @@ static bool replay_records(void *context, const char *origin, const char *reques
     }
     void *binary=NULL;
     if (manifest) {
+        if (blob->kind!=MD_JOURNAL_BLOB_GENERIC) return false;
         binary=attachment_copy(blob->data,blob->size,format);
         if (!binary) return false;
-        s->attachment=(MdJournalBlob){binary,blob->size};
+        s->attachment=(MdJournalBlob){.data=binary,.size=blob->size};
         s->attachment_kind=format;
     }
     size_t before=s->accepted_turns;
@@ -3343,6 +3458,8 @@ void md_session_close(MdSession *s) {
         md_knowledge_close(s->knowledge);
         for (size_t i = 0; i < s->effect_count; ++i) free(s->effects[i].payload);
         for (size_t i = 0; i < s->accepted_turns; ++i) {
+            if (s->records[i].presented_wire!=s->records[i].wire)
+                free((void *)s->records[i].presented_wire);
             free((void *)s->records[i].wire);
             free((void *)s->records[i].binary);
             free((void *)s->records[i].effective_wire);
@@ -3378,10 +3495,10 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
         const char *state=text_field(&json,body,"状態"), *adoption=text_field(&json,body,"採否");
         if (!state || !adoption || strcmp(state,"回答確定") || strcmp(adoption,"採用")) return MD_REJECTED;
         memcpy(resolved,record->id,strlen(record->id)+1);
-        *text=render_parsed_answer(session,wire,i+1u,&json,false);
+        *text=render_parsed_answer(session,wire,i+1u,&json,session->english,false);
         return *text && **text ? MD_OK : MD_ERROR;
     }
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.46 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.47 (JSONL 1)"; }

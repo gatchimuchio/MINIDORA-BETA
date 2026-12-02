@@ -4,6 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+bool md_speech_text_supported(const char *text)
+{
+    size_t bytes=text ? strlen(text) : 0;
+    if (!bytes || bytes>1024u) return false;
+    unsigned chars=0;
+    for (size_t i=0;i<bytes;++i) if (((unsigned char)text[i]&0xc0u)!=0x80u) ++chars;
+    return chars<=300u;
+}
+
 #ifdef _WIN32
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -54,11 +63,7 @@ MdStatus md_speech_wave(const char *text,bool english,unsigned char **wave,size_
 {
     if (!wave || !length || !voice_id) return MD_ERROR;
     *wave=NULL; *length=0; voice_id[0]='\0';
-    size_t bytes=text ? strlen(text) : 0;
-    if (!bytes || bytes>1024) return MD_REJECTED;
-    unsigned chars=0;
-    for (size_t i=0;i<bytes;++i) if (((unsigned char)text[i]&0xc0)!=0x80) ++chars;
-    if (chars>300) return MD_REJECTED;
+    if (!md_speech_text_supported(text)) return MD_REJECTED;
     wchar_t utterance[601];
     if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,utterance,601)) return MD_REJECTED;
     HRESULT init=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);

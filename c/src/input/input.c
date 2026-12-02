@@ -89,6 +89,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R44] = MD_INPUT_VERSION_C70_R44,
     [MD_INPUT_C70_R45] = MD_INPUT_VERSION_C70_R45,
     [MD_INPUT_C70_R46] = MD_INPUT_VERSION_C70_R46,
+    [MD_INPUT_C70_R47] = MD_INPUT_VERSION_C70_R47,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -840,6 +841,10 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_quote_n(w,clause->output_format,strlen(clause->output_format));
         md_write(w,",\"参照\":");
         write_chat_target(w,source,clause->object_kind,clause->object);
+    } else if (clause->kind == MD_SURFACE_ANSWER_AUDIO) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"応答\",\"操作\":{\"演算\":\"応答音声化\",\"参照\":");
+        write_chat_target(w,source,clause->object_kind,clause->object);
+        if (clause->save_output) md_write(w,",\"保存\":true");
     } else if (clause->kind == MD_SURFACE_SAVE_RESULT) {
         md_write(w,"\"目的\":\"外部作用\",\"対象\":\"出力受渡し\",\"操作\":{\"演算\":\"作用送出\",\"保存成果\":");
         write_chat_target(w,source,clause->object_kind,clause->object);
@@ -1254,7 +1259,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R46 ? md_surface_parse_c70_r46(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R47 ? md_surface_parse_c70_r47(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R46 ? md_surface_parse_c70_r46(source,n,&document) :
                  grammar >= MD_INPUT_C70_R45 ? md_surface_parse_c70_r45(source,n,&document) :
                  grammar >= MD_INPUT_C70_R42 ? md_surface_parse_c70_r42(source,n,&document) :
                  grammar >= MD_INPUT_C70_R36 ? md_surface_parse_c70_r36(source,n,&document) :
@@ -1320,6 +1326,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R46,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R47,"ja",input);
 }
 

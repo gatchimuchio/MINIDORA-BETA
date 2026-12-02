@@ -43,6 +43,23 @@ typedef struct {
 typedef struct MdKnowledge MdKnowledge;
 typedef struct { void *data; size_t size; } MdBinaryOutput;
 
+typedef enum {
+    MD_SPEECH_READY, MD_SPEECH_UNAVAILABLE, MD_SPEECH_LIMIT, MD_SPEECH_CHANGED, MD_SPEECH_ERROR
+} MdSpeechStatus;
+
+typedef struct {
+    unsigned char *wave;
+    size_t size;
+    char text_sha256[65], voice[256];
+    bool english;
+} MdSpeechResult;
+
+typedef struct {
+    void *context;
+    MdSpeechStatus (*render)(void *context,size_t turn,const char *wire,MdSpeechResult *out);
+    size_t inherited_turns;
+} MdSpeechPort;
+
 typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY, MD_WEB_CATALOG } MdWebMode;
 typedef enum { MD_ATTACHMENT_NONE, MD_ATTACHMENT_BIN, MD_ATTACHMENT_WASM,
                MD_ATTACHMENT_TEXT } MdAttachmentKind;
@@ -69,6 +86,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
+    const MdSpeechPort *speech_port;
 } MdInput;
 
 typedef enum { MD_KEEP_STATE, MD_SAVE_JUDGMENT, MD_SAVE_CONDITION, MD_SAVE_EVIDENCE,
@@ -97,6 +115,7 @@ typedef struct {
     size_t binary_size;
     MdAttachmentKind attachment_kind;
     const char *effective_wire;
+    const char *presented_wire;
     const char *request_wire, *origin_wire, *observation_origin;
     char observation_id[MD_ID_LIMIT+1];
     size_t observation_begin, observation_end;

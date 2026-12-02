@@ -348,8 +348,8 @@ static bool report_result(const MdResult *result, MdStatus status, bool trace,
         MdJson judgment;
         if (!md_json_parse(&judgment,result->wire,strlen(result->wire))) return false;
         int body=md_json_get(&judgment,0,"本体");
-        if (md_json_get(&judgment,body,"保存状態")>=0 && !put_line(stdout,result->wire))
-            return false;
+        if ((md_json_get(&judgment,body,"保存状態")>=0 || md_json_get(&judgment,body,"成果")>=0) &&
+            !put_line(stdout,result->wire)) return false;
     }
     const char *response = output_json
         ? (result->effect_wire ? result->effect_wire : result->wire)

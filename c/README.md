@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.46` (input contract `C70.r46`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.47` (input contract `C70.r47`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -495,3 +495,7 @@ Ask `Sum "amount" across the attached CSV where "category" equals field "target"
 ### Find original lines across attached documents
 
 Ask `Find lines containing "registration fee" in the attached documents.` The answer records the matching source lines, their UTF-8 byte ranges and the source SHA-256. For a registered PDF page it gives the page number and locates each line in the retained text. Each original can display up to four matching lines of at most 2,048 UTF-8 bytes each. Longer lines still count toward matches. Read gaps are reported separately. With `--state FILE --effect-outbox DIR`, use `Save judgment-N.` to save the adopted result.
+
+### Save an adopted response as WAV
+
+On Windows, use a compatible installed speech voice. With `--state FILE --effect-outbox DIR`, ask `Save judgment-N as WAV.` For a recorded Japanese follow-up, use the same session and the existing `--asr-assets DIR --listen WAV` input with `前の回答を音声ファイルにして。` The result identifies the spoken response and records a 48 kHz, 16-bit mono PCM WAV of up to 15 seconds. Local output requires the outbox grant. A recovered session checks recorded bytes without synthesizing or sending them again.
