@@ -36,7 +36,7 @@ typedef struct {
     };
     size_t alias_count;
     MdJsonSpan problem;
-    bool local, quantified, premise_scope, nullary;
+    bool local, quantified, premise_scope, nullary, attribution;
 } MdRelDocHeader;
 
 /* Fields refer to immutable attachment bytes owned by the caller. Repeated
@@ -52,6 +52,8 @@ bool md_rel_doc_set_premise_scope(MdRelDocHeader *header, const char digest[65])
 void md_rel_doc_enable_quantification(MdRelDocHeader *header);
 /* Permit zero-argument predicates within a plain document evaluation. */
 void md_rel_doc_enable_nullary(MdRelDocHeader *header);
+/* Admit quoted attribution as a scoped claim by its speaker. */
+void md_rel_doc_enable_attribution(MdRelDocHeader *header);
 bool md_rel_doc_scope_equal(const MdRelDocHeader *a, const MdRelDocHeader *b);
 bool md_rel_doc_share_id(const MdRelDocHeader *a, const MdRelDocHeader *b);
 

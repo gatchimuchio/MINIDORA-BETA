@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.22` (`C70.r22`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.23` (`C70.r23`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -283,3 +283,12 @@ proposition when the clause does not supply an implied subject for it.
 For example, attach `P。PならばQ。` and ask
 `資料「手順」から「Q()」を検討して`. Arguments distinguish `Q(A)` from
 `Q()`. Evaluation retains the selected premises, time and evidence.
+
+
+## Reported statements in plain documents
+
+A selected plain document can support a claim about who said or believed
+something. For example, attach `作業者は「装置Aは有効である」と述べた。`
+and ask `この資料から「作業者は『装置Aは有効である』と述べた」を検討して`.
+The result uses the speaker, kind of statement, time and quoted proposition.
+The claim inside a quotation needs its own evidence before it can be adopted.

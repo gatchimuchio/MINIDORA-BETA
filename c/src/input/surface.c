@@ -364,6 +364,38 @@ static uint32_t closing_quote(uint32_t c)
     }
 }
 
+typedef enum { QUOTE_FLAT, QUOTE_DOCUMENT_NAME, QUOTE_PREMISE, QUOTE_RELATION } QuoteMode;
+
+static bool read_quote(const char *source,size_t n,size_t *at,uint32_t close,QuoteMode mode,
+                       MdSurfaceSpan *span)
+{
+    uint32_t ends[32]={close};
+    size_t begin=*at, depth=1u;
+    bool corner=close==0x300du || close==0x300fu;
+    while (*at<n) {
+        size_t end=*at;
+        uint32_t cp=rune(source,at), expected=ends[depth-1u];
+        if (cp==expected) {
+            if (--depth) continue;
+            *span=(MdSurfaceSpan){begin,end};
+            return true;
+        }
+        if (cp=='\\' && expected<0x80u && *at<n) {
+            (void)rune(source,at);
+            continue;
+        }
+        if (mode==QUOTE_FLAT || (!corner && mode!=QUOTE_RELATION)) continue;
+        if (cp==0x300du || cp==0x300fu || (mode==QUOTE_RELATION && cp==0x201du)) return false;
+        bool opener=cp==0x300cu || cp==0x300eu ||
+                    (mode==QUOTE_RELATION && (cp=='"' || cp==0x2018u || cp==0x201cu));
+        if (opener) {
+            if (mode==QUOTE_DOCUMENT_NAME || depth==sizeof ends/sizeof *ends) return false;
+            ends[depth++]=closing_quote(cp);
+        }
+    }
+    return false;
+}
+
 static TokenKind punctuation(uint32_t c)
 {
     switch (c) {
@@ -377,9 +409,9 @@ static TokenKind punctuation(uint32_t c)
     }
 }
 
-static size_t tokenize(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
-                       bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
-                       bool dialogue_r13)
+static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
+                              bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
+                              bool dialogue_r13, QuoteMode quotes)
 {
     size_t count = 0, at = 0;
     while (at < n) {
@@ -392,17 +424,9 @@ static size_t tokenize(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
         if (enhanced && (c == ';' || c == 0xff1bu)) kind = SEPARATOR;
         uint32_t close = closing_quote(c);
         if (close) {
-            size_t content = at;
-            for (;;) {
-                if (at == n) return 0;
-                size_t before = at;
-                c = rune(source,&at);
-                if (c == close) {
-                    tokens[count++] = (Token){QUOTE,{content,before},{start,at},NULL};
-                    break;
-                }
-                if (c == '\\' && close < 0x80u && at < n) (void)rune(source,&at);
-            }
+            MdSurfaceSpan content;
+            if (!read_quote(source,n,&at,close,quotes,&content)) return 0;
+            tokens[count++] = (Token){QUOTE,content,{start,at},NULL};
             continue;
         }
         if (surface_quantity_rune(c)) {
@@ -462,6 +486,13 @@ static size_t tokenize(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
         tokens[count++] = (Token){kind,{start,at},{start,at},chat_word ? chat_word->value : NULL};
     }
     return count;
+}
+
+static size_t tokenize(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
+                       bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
+                       bool dialogue_r13)
+{
+    return tokenize_quoted(source,n,tokens,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,dialogue_r13,QUOTE_FLAT);
 }
 
 static TokenKind peek(const Cursor *c) { return c->at < c->end ? c->tokens[c->at].kind : END; }
@@ -6207,11 +6238,11 @@ static bool local_relation_question(Cursor c,bool english_request,MdSurface *req
     return relation_question_tail(c,"かどうか説明して",&request->object);
 }
 
-static bool document_relation_request(const char *text,size_t bytes,bool single_allowed,
+static bool document_relation_request(const char *text,size_t bytes,bool single_allowed,QuoteMode quotes,
                                       MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,quotes);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
@@ -6231,7 +6262,7 @@ static bool document_relation_request(const char *text,size_t bytes,bool single_
         *out=(MdSurfaceDocument){.count=1,.clauses={request}};
         return true;
     }
-    if (request.amount<2u || single_english) return false;
+    if (request.amount<2u || single_english || quotes==QUOTE_RELATION) return false;
     if (english_request) {
         (void)take(&c,COMMA);
         if (!take_specialized_phrase(&c,"then explain whether") ||
@@ -6254,23 +6285,23 @@ static bool document_relation_request(const char *text,size_t bytes,bool single_
 
 bool md_surface_parse_c70_r13(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,false,out) || parse_c70_research(text,bytes,false,out);
+    return document_relation_request(text,bytes,false,QUOTE_FLAT,out) || parse_c70_research(text,bytes,false,out);
 }
 
 bool md_surface_parse_c70_r14(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,false,out) || parse_c70_research(text,bytes,true,out);
+    return document_relation_request(text,bytes,false,QUOTE_FLAT,out) || parse_c70_research(text,bytes,true,out);
 }
 
 bool md_surface_parse_c70_r16(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,true,out) || parse_c70_research(text,bytes,true,out);
+    return document_relation_request(text,bytes,true,QUOTE_FLAT,out) || parse_c70_research(text,bytes,true,out);
 }
 
-static bool registered_relation_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool registered_relation_request(const char *text,size_t bytes,QuoteMode quotes,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,quotes);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
@@ -6302,7 +6333,7 @@ static bool registered_relation_request(const char *text,size_t bytes,MdSurfaceD
 
 bool md_surface_parse_c70_r17(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return registered_relation_request(text,bytes,out) || md_surface_parse_c70_r16(text,bytes,out);
+    return registered_relation_request(text,bytes,QUOTE_FLAT,out) || md_surface_parse_c70_r16(text,bytes,out);
 }
 
 typedef enum { ALGEBRA_EXPRESSION, ALGEBRA_VARIABLE, ALGEBRA_BINDINGS, ALGEBRA_EQUATION } AlgebraForm;
@@ -6659,31 +6690,10 @@ static bool premise_quote(const char *text,MdSurfaceSpan *raw,bool nested,MdSurf
     if (raw->begin==raw->end) return false;
     size_t at=raw->begin;
     uint32_t close=closing_quote(rune(text,&at));
-    if (!close) return false;
-    bool jp=close==0x300du || close==0x300fu;
-    uint32_t ends[32]={close};
-    size_t depth=1u, begin=at;
-    while (at<raw->end) {
-        size_t end=at;
-        uint32_t cp=rune(text,&at);
-        if (cp==ends[depth-1u]) {
-            if (--depth) continue;
-            if (begin==end || algebra_trim(text,(MdSurfaceSpan){begin,end}).begin==end) return false;
-            *span=(MdSurfaceSpan){begin,end};
-            raw->begin=at;
-            return true;
-        }
-        if (!jp) {
-            if (cp=='\\' && close<0x80u && at<raw->end) (void)rune(text,&at);
-            continue;
-        }
-        if (cp==0x300du || cp==0x300fu) return false;
-        if (cp==0x300cu || cp==0x300eu) {
-            if (!nested || depth==sizeof ends/sizeof *ends) return false;
-            ends[depth++]=closing_quote(cp);
-        }
-    }
-    return false;
+    if (!close || !read_quote(text,raw->end,&at,close,nested ? QUOTE_PREMISE : QUOTE_DOCUMENT_NAME,span) ||
+        algebra_trim(text,*span).begin==span->end) return false;
+    raw->begin=at;
+    return true;
 }
 
 static bool premise_names(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
@@ -6749,6 +6759,15 @@ static bool formal_premise_request(const char *text,size_t bytes,MdSurfaceDocume
 bool md_surface_parse_c70_r20(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return formal_premise_request(text,bytes,out) || md_surface_parse_c70_r19(text,bytes,out);
+}
+
+bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
+        return false;
+    return registered_relation_request(text,bytes,QUOTE_RELATION,out) ||
+           document_relation_request(text,bytes,true,QUOTE_RELATION,out) ||
+           md_surface_parse_c70_r20(text,bytes,out);
 }
 
 typedef struct {
