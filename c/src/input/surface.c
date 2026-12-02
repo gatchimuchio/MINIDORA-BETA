@@ -6177,14 +6177,46 @@ bool md_surface_parse_c70_r11(const char *text,size_t bytes,MdSurfaceDocument *o
     return parse_c70_research(text,bytes,false,out);
 }
 
-static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool relation_question_tail(Cursor c,const char *ending,MdSurfaceSpan *span)
+{
+    if (c.at==c.end) return false;
+    size_t bytes=strlen(ending), begin=c.tokens[c.at].extent.begin;
+    size_t end=c.tokens[c.end-1u].extent.end;
+    if (end-begin<=bytes || memcmp(c.source+end-bytes,ending,bytes)) return false;
+    *span=(MdSurfaceSpan){begin,end-bytes};
+    return true;
+}
+
+static bool local_relation_question(Cursor c,bool english_request,MdSurface *request)
+{
+    request->comparison=request->fields[0];
+    if (english_request)
+        return take_specialized_phrase(&c,"to assess") &&
+               specialized_quote(&c,&request->object) && c.at==c.end;
+    if (take_phrase(&c,"から"))
+        return specialized_quote(&c,&request->object) &&
+               (take_phrase(&c,"を検討して") || take_phrase(&c,"の根拠と条件を説明して")) &&
+               c.at==c.end;
+    if (take_phrase(&c,"ではなぜ"))
+        return relation_question_tail(c,"のか説明して",&request->object);
+    if (!take_phrase(&c,"をもとに")) return false;
+    (void)take(&c,COMMA);
+    Cursor quoted=c;
+    if (specialized_quote(&quoted,&request->object))
+        return take_phrase(&quoted,"かどうか説明して") && quoted.at==quoted.end;
+    return relation_question_tail(c,"かどうか説明して",&request->object);
+}
+
+static bool document_relation_request(const char *text,size_t bytes,bool single_allowed,
+                                      MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
-    bool english_request=take_specialized_phrase(&c,"relate documents");
+    bool single_english=single_allowed && take_specialized_phrase(&c,"use document");
+    bool english_request=single_english || take_specialized_phrase(&c,"relate documents");
     if (!english_request && !take_phrase(&c,"資料")) return false;
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="資料関係照合",.span={0,bytes},
                        .object_kind=MD_SURFACE_TARGET_TEXT,.comparison_kind=MD_SURFACE_TARGET_TEXT};
@@ -6194,7 +6226,12 @@ static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDoc
             return false;
         ++request.amount;
     } while (english_request ? take_word(&c,"and") : take_phrase(&c,"と"));
-    if (request.amount<2u) return false;
+    if (request.amount==1u && single_allowed && (single_english || !english_request)) {
+        if (!local_relation_question(c,english_request,&request)) return false;
+        *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+        return true;
+    }
+    if (request.amount<2u || single_english) return false;
     if (english_request) {
         (void)take(&c,COMMA);
         if (!take_specialized_phrase(&c,"then explain whether") ||
@@ -6208,12 +6245,7 @@ static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDoc
             if (!specialized_quote(&c,&request.object) ||
                 !take_phrase(&c,"かどうか説明して") || c.at!=c.end) return false;
         } else if (take_phrase(&c,"でいう")) {
-            static const char ending[]="かどうか説明して";
-            if (c.at==c.end) return false;
-            size_t begin=c.tokens[c.at].extent.begin, end=c.tokens[c.end-1u].extent.end;
-            if (end-begin<sizeof ending ||
-                memcmp(text+end-(sizeof ending-1u),ending,sizeof ending-1u)) return false;
-            request.object=(MdSurfaceSpan){begin,end-(sizeof ending-1u)};
+            if (!relation_question_tail(c,"かどうか説明して",&request.object)) return false;
         } else return false;
     }
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
@@ -6222,12 +6254,17 @@ static bool document_relation_request(const char *text,size_t bytes,MdSurfaceDoc
 
 bool md_surface_parse_c70_r13(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,out) || parse_c70_research(text,bytes,false,out);
+    return document_relation_request(text,bytes,false,out) || parse_c70_research(text,bytes,false,out);
 }
 
 bool md_surface_parse_c70_r14(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,out) || parse_c70_research(text,bytes,true,out);
+    return document_relation_request(text,bytes,false,out) || parse_c70_research(text,bytes,true,out);
+}
+
+bool md_surface_parse_c70_r16(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return document_relation_request(text,bytes,true,out) || parse_c70_research(text,bytes,true,out);
 }
 
 typedef struct {

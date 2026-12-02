@@ -1200,6 +1200,8 @@ static char *render_document_relation(const MdJson *j,int relation,bool english)
                 const char *declared=string_field(j,i,"資料ID");
                 if (declared && !strcmp(id,declared)) { title=string_field(j,i,"出所"); break; }
             }
+            const char *target=string_field(j,relation,"照会資料");
+            if (!title && target && !strcmp(id,target)) title=string_field(j,relation,"出所");
             md_write(&w,"\n");
             md_write(&w,english ? translated[s] : signs[s]);
             md_write(&w," ");

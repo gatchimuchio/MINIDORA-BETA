@@ -119,6 +119,7 @@ bool md_surface_parse_c70_r10(const char *text, size_t bytes, MdSurfaceDocument 
 bool md_surface_parse_c70_r11(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r13(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r14(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r16(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);

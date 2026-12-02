@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.15` (`C70.r15`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.16` (`C70.r16`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -214,4 +214,12 @@ The result records the source count and the original byte ranges of up to three 
 The same named-document request accepts finite statements connected by conjunction, disjunction, scoped negation and a conditional. Parentheses define grouping when operators are mixed. A statement with alternatives remains a statement about the alternatives. A conclusion that follows in every explicit case can cite the premises used across those cases. Temporary assumptions used to check a conditional stay within that evaluation.
 
 Results preserve the supporting and refuting source ranges independently. The scope declarations and all term roles still apply to the entire request.
+
+
+
+## Evaluating one selected text document
+
+Attach `手順.txt` and ask `資料「手順」をもとに、装置Aが稼働するかどうか説明して`. The single-document request recognizes named subjects within that document, so ordinary statements do not require identity declarations. Both direct evidence and conditional derivations report the original byte ranges. An explicit date in a statement stays part of the statement's scope.
+
+A single-document result uses the selected attachment and preserves its source identity. Multiple documents can be connected through the declared-identity request described above.
 
