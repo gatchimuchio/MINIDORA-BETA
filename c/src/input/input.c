@@ -60,6 +60,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R14] = MD_INPUT_VERSION_C70_R14,
     [MD_INPUT_C70_R15] = MD_INPUT_VERSION_C70_R15,
     [MD_INPUT_C70_R16] = MD_INPUT_VERSION_C70_R16,
+    [MD_INPUT_C70_R17] = MD_INPUT_VERSION_C70_R17,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1113,7 +1114,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
 
 MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
                                    const char *source, size_t n, const MdDocumentProjection *projection,
-                                   MdInput *input) {
+                                   MdInputGrammar grammar, MdInput *input) {
     if (!md_document_encode(scope,turn,label,citation,source,n,projection,input->request)) return MD_REJECTED;
     char oid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn)) return MD_ERROR;
@@ -1126,6 +1127,8 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
     MdWriter w = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&w,"原文",oid,scope);
     write_origin_text(&w,scope,"資料本文",source,n);
+    if (grammar==MD_INPUT_C70_R17)
+        md_write(&w,",\"入力版\":\"" MD_INPUT_VERSION_C70_R17 "\"");
     md_write(&w,",\"資料名称\":");
     md_quote_n(&w,label,strlen(label));
     if (citation) {
@@ -1157,7 +1160,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R16 ? md_surface_parse_c70_r16(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R17 ? md_surface_parse_c70_r17(source,n,&document) :
+                grammar >= MD_INPUT_C70_R16 ? md_surface_parse_c70_r16(source,n,&document) :
                  grammar >= MD_INPUT_C70_R14 ? md_surface_parse_c70_r14(source,n,&document) :
                  grammar >= MD_INPUT_C70_R13 ? md_surface_parse_c70_r13(source,n,&document) :
                  grammar >= MD_INPUT_C70_R11 ? md_surface_parse_c70_r11(source,n,&document) :
@@ -1204,6 +1208,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R16,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R17,input);
 }
 

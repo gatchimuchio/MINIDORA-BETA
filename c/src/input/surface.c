@@ -6267,6 +6267,44 @@ bool md_surface_parse_c70_r16(const char *text,size_t bytes,MdSurfaceDocument *o
     return document_relation_request(text,bytes,true,out) || parse_c70_research(text,bytes,true,out);
 }
 
+static bool registered_relation_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="資料関係照合",.span={0,bytes},
+                       .object_kind=MD_SURFACE_TARGET_TEXT};
+    if (take_phrase(&c,"登録資料から")) {
+        request.referenced_operation="登録資料";
+        (void)take(&c,COMMA);
+        Cursor quoted=c;
+        if (specialized_quote(&quoted,&request.object)) {
+            if (!take_phrase(&quoted,"かどうか説明して") || quoted.at!=quoted.end) return false;
+        } else if (!relation_question_tail(c,"かどうか説明して",&request.object)) return false;
+    } else if (take_phrase(&c,"この資料から")) {
+        request.referenced_operation="唯一資料";
+        if (!specialized_quote(&c,&request.object) || !take_phrase(&c,"を検討して") ||
+            c.at!=c.end) return false;
+    } else if (take_word(&c,"assess") && specialized_quote(&c,&request.object) &&
+               take_specialized_phrase(&c,"in each registered document") && c.at==c.end) {
+        request.referenced_operation="登録資料";
+    } else {
+        c=(Cursor){.source=text,.tokens=tokens,.end=count};
+        if (!take_specialized_phrase(&c,"use this document to assess") ||
+            !specialized_quote(&c,&request.object) || c.at!=c.end) return false;
+        request.referenced_operation="唯一資料";
+    }
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r17(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return registered_relation_request(text,bytes,out) || md_surface_parse_c70_r16(text,bytes,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

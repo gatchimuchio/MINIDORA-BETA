@@ -1175,51 +1175,77 @@ static char *render_dialogue_question(const MdJson *j, int question, bool englis
     return w.ok ? md_copy(text) : NULL;
 }
 
-static char *render_document_relation(const MdJson *j,int relation,bool english)
+static bool write_document_relation(MdWriter *w,const MdJson *j,int relation,bool english,bool member)
 {
     const char *judgment=string_field(j,relation,"判定");
-    if (!judgment) return NULL;
-    char output[TEXT_CAP]="";
-    MdWriter w={output,0,sizeof output,true};
-    if (!strcmp(judgment,"支持")) md_write(&w,english ? "The specified documents support the claim." : "指定資料はこの命題を支持します。");
-    else if (!strcmp(judgment,"反証")) md_write(&w,english ? "The specified documents refute the claim." : "指定資料はこの命題を反証します。");
-    else if (!strcmp(judgment,"矛盾")) md_write(&w,english ? "The specified documents support and refute the claim." : "指定資料から支持と反証の両方が得られました。");
-    else if (!strcmp(judgment,"未確定")) md_write(&w,english ? "The specified documents leave the claim unresolved." : "指定資料では、この命題を確定できませんでした。");
-    else return NULL;
+    if (!judgment) return false;
+    if (member) {
+        const char *title=string_field(j,relation,"出所");
+        if (!title) return false;
+        md_write(w,"\n");
+        write_display(w,title,DISPLAY_INLINE,false);
+        md_write(w," — ");
+        if (!strcmp(judgment,"未評価")) {
+            md_write(w,english ? "Could not evaluate this document." : "この資料は評価できませんでした。");
+            return w->ok;
+        }
+    }
+    if (!strcmp(judgment,"支持")) md_write(w,english ? (member ? "Supports the claim." : "The specified documents support the claim.") :
+                                                  (member ? "命題を支持します。" : "指定資料はこの命題を支持します。"));
+    else if (!strcmp(judgment,"反証")) md_write(w,english ? (member ? "Refutes the claim." : "The specified documents refute the claim.") :
+                                                       (member ? "命題を反証します。" : "指定資料はこの命題を反証します。"));
+    else if (!strcmp(judgment,"矛盾")) md_write(w,english ? (member ? "Supports and refutes the claim." : "The specified documents support and refute the claim.") :
+                                                       (member ? "支持と反証の両方があります。" : "指定資料から支持と反証の両方が得られました。"));
+    else if (!strcmp(judgment,"未確定")) md_write(w,english ? (member ? "Leaves the claim unresolved." : "The specified documents leave the claim unresolved.") :
+                                                         (member ? "この命題は未確定です。" : "指定資料では、この命題を確定できませんでした。"));
+    else return false;
     int declarations=md_json_get(j,relation,"宣言根拠");
-    if (!node_is(j,declarations,MD_JSON_ARRAY)) return NULL;
+    if (!node_is(j,declarations,MD_JSON_ARRAY)) return false;
     const char *signs[]={"支持","反証","共通根拠"};
     const char *translated[]={"Support","Refutation","Shared evidence"};
     for (size_t s=0;s<sizeof signs/sizeof *signs;++s) {
         int proof=md_json_get(j,relation,signs[s]);
-        if (!node_is(j,proof,MD_JSON_ARRAY)) return NULL;
+        if (!node_is(j,proof,MD_JSON_ARRAY)) return false;
         for (int fact=j->nodes[proof].child;fact>=0;fact=j->nodes[fact].next) {
             const char *id=string_field(j,fact,"資料ID"), *title=NULL;
-            if (!id) return NULL;
+            if (!id) return false;
             for (int i=j->nodes[declarations].child;i>=0;i=j->nodes[i].next) {
                 const char *declared=string_field(j,i,"資料ID");
                 if (declared && !strcmp(id,declared)) { title=string_field(j,i,"出所"); break; }
             }
             const char *target=string_field(j,relation,"照会資料");
             if (!title && target && !strcmp(id,target)) title=string_field(j,relation,"出所");
-            md_write(&w,"\n");
-            md_write(&w,english ? translated[s] : signs[s]);
-            md_write(&w," ");
-            write_display(&w,title ? title : id,DISPLAY_INLINE,false);
-            md_write(&w,english ? " bytes " : " 原文バイト ");
+            md_write(w,"\n");
+            md_write(w,english ? translated[s] : signs[s]);
+            md_write(w," ");
+            write_display(w,title ? title : id,DISPLAY_INLINE,false);
+            md_write(w,english ? " bytes " : " 原文バイト ");
             int spans=md_json_get(j,fact,"原文位置列");
-            if (!node_is(j,spans,MD_JSON_ARRAY) || j->nodes[spans].child<0) return NULL;
+            if (!node_is(j,spans,MD_JSON_ARRAY) || j->nodes[spans].child<0) return false;
             for (int pos=j->nodes[spans].child;pos>=0;) {
-                if (pos!=j->nodes[spans].child) md_write(&w,", ");
+                if (pos!=j->nodes[spans].child) md_write(w,", ");
                 const char *begin=number_text(j,pos);
                 pos=j->nodes[pos].next;
                 const char *end=number_text(j,pos);
-                if (!begin || !end) return NULL;
-                md_write(&w,begin); md_write(&w,"–"); md_write(&w,end);
+                if (!begin || !end) return false;
+                md_write(w,begin); md_write(w,"–"); md_write(w,end);
                 pos=j->nodes[pos].next;
             }
         }
     }
+    return w->ok;
+}
+
+static char *render_document_relation(const MdJson *j,int relation,bool english)
+{
+    char output[TEXT_CAP]="";
+    MdWriter w={output,0,sizeof output,true};
+    int members=md_json_get(j,relation,"資料別判定");
+    if (members<0) return write_document_relation(&w,j,relation,english,false) ? md_copy(output) : NULL;
+    if (!node_is(j,members,MD_JSON_ARRAY) || j->nodes[members].child<0) return NULL;
+    md_write(&w,english ? "Assessment by document" : "資料ごとの判定");
+    for (int row=j->nodes[members].child;row>=0;row=j->nodes[row].next)
+        if (!write_document_relation(&w,j,row,english,true)) return NULL;
     return w.ok ? md_copy(output) : NULL;
 }
 
@@ -1483,6 +1509,10 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "掲載日を有効な日付で指定してください。"},
         {"RELATION_DOCUMENT_UNAVAILABLE","Attach every named source in this conversation and specify one for the question.",
          "指定した資料をこの会話に添付し、問いの対象となる資料を指定してください。"},
+        {"RELATION_DOCUMENT_UNIQUE_AMBIGUOUS","More than one text document is available. Specify its name.",
+                                              "利用できるテキスト資料が複数あります。資料名を指定してください。"},
+        {"RELATION_DOCUMENT_NONE_REGISTERED","Attach a text document in this conversation before asking for an assessment.",
+                                             "判定する前に、この会話にテキスト資料を添付してください。"},
         {"RELATION_DOCUMENT_AMBIGUOUS","More than one attached document matches a name. Use distinct document names.",
          "同じ名前に複数の添付資料が一致します。資料名を分けて指定してください。"},
         {"RELATION_DOCUMENT_SCOPE_UNRESOLVED","The query document needs consistent identity, time and condition declarations.",

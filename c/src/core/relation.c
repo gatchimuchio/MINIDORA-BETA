@@ -13,7 +13,8 @@
 #define MD_REL_PRIORITY 1000000u
 #define MD_REL_SOURCE_RULES 6
 
-typedef enum { TERM_SUBJECT, TERM_OBJECT, TERM_CONCEPT, TERM_INTEGER, TERM_VARIABLE } TermKind;
+typedef enum { TERM_SUBJECT, TERM_OBJECT, TERM_CONCEPT, TERM_INTEGER, TERM_VARIABLE,
+               TERM_DOCUMENT_WITNESS, TERM_DOCUMENT_ARBITRARY } TermKind;
 
 typedef struct {
     TermKind kind;
@@ -1232,13 +1233,13 @@ MdRelStatus md_rel_support_document(const char *goal, size_t bytes,
 enum { FORMULA_DEPTH=24, FORMULA_NODES=256, FORMULA_SYMBOLS=1024,
        FORMULA_PROOF_DEPTH=8, FORMULA_PROOF_WORK=12000, FORMULA_GROUND_WORK=16777216 };
 
-typedef enum { FORMULA_ATOM, FORMULA_AND, FORMULA_OR, FORMULA_IF } FormulaKind;
+typedef enum { FORMULA_ATOM, FORMULA_AND, FORMULA_OR, FORMULA_IF, FORMULA_ALL, FORMULA_EXISTS } FormulaKind;
 
 typedef struct {
     FormulaKind kind;
     Atom atom;
     size_t count, operands[MD_REL_DOCUMENT_PREMISES];
-    bool flat;
+    bool flat, ground;
 } Formula;
 
 typedef struct {
@@ -1246,6 +1247,7 @@ typedef struct {
     size_t count, capacity;
     bool split[FORMULA_SYMBOLS];
     unsigned attempts, examined;
+    bool allow_quantifiers, has_quantifiers;
 } FormulaProgram;
 
 typedef struct { bool found, used[MD_MAX_TURNS]; } FormulaProof;
@@ -1279,28 +1281,53 @@ static void formula_add_operand(const FormulaProgram *program, Formula *formula,
 {
     formula->operands[formula->count++] = operand;
     formula->flat = formula->flat && program->formulas[operand].flat;
+    formula->ground = formula->ground && program->formulas[operand].ground;
 }
 
 /* Normalize negation on the way down. A refuted implication requires a
    witness for the antecedent and a witness against the consequent. */
-static MdRelStatus read_formula(FormulaProgram *program, const MdJson *j, int i,
-                                bool negate, unsigned depth, unsigned *nodes, size_t *out)
+static MdRelStatus read_formula_node(FormulaProgram *program, const MdJson *j, int i,
+                                     bool negate, unsigned depth, unsigned *nodes,
+                                     const char *bound, size_t *out)
 {
     if (depth > FORMULA_DEPTH || ++*nodes > FORMULA_NODES) return MD_REL_LIMIT;
-    Formula formula = {.flat=true};
+    Formula formula = {.flat=true,.ground=true};
     int logic = md_json_get(j, i, "論理");
     if (logic < 0) {
-        if (!read_atom(j, i, false, &formula.atom)) return MD_REL_INVALID;
+        if (!read_atom(j, i, bound != NULL, &formula.atom)) return MD_REL_INVALID;
+        for (size_t k = 0; k < formula.atom.count; ++k) {
+            const Term *term = &formula.atom.roles[k].term;
+            if (term->kind != TERM_VARIABLE) continue;
+            if (!bound || strcmp(bound, term->value.id) != 0) return MD_REL_INVALID;
+            formula.ground = false;
+        }
         if (negate) formula.atom.positive = !formula.atom.positive;
         return intern_formula(program, &formula, out);
     }
 
     int args = md_json_get(j, i, "対象");
-    if (!object_size(j, i, 2) || !kind_is(j, args, MD_JSON_ARRAY)) return MD_REL_INVALID;
+    bool universal = string_is(j, logic, "全称");
+    bool quantifier = universal || string_is(j, logic, "存在");
+    if (!object_size(j, i, quantifier ? 3u : 2u) || !kind_is(j, args, MD_JSON_ARRAY)) return MD_REL_INVALID;
     size_t arity = child_count(j, args);
     int child = j->nodes[args].child;
     if (string_is(j, logic, "否定"))
-        return arity == 1 ? read_formula(program, j, child, !negate, depth + 1, nodes, out) : MD_REL_INVALID;
+        return arity == 1 ? read_formula_node(program, j, child, !negate, depth + 1, nodes, bound, out) :
+                            MD_REL_INVALID;
+
+    if (quantifier) {
+        char binder[MD_ID_LIMIT + 1];
+        if (!program->allow_quantifiers || bound || arity != 1 ||
+            !read_id(j, md_json_get(j, i, "変数"), binder)) return MD_REL_INVALID;
+        size_t operand;
+        MdRelStatus status = read_formula_node(program, j, child, negate, depth + 1, nodes, binder, &operand);
+        if (status != MD_REL_OK) return status;
+        formula.kind = universal != negate ? FORMULA_ALL : FORMULA_EXISTS;
+        formula.flat = formula.ground = false;
+        formula_add_operand(program, &formula, operand);
+        program->has_quantifiers = true;
+        return intern_formula(program, &formula, out);
+    }
 
     bool implication = string_is(j, logic, "含意");
     if (implication) {
@@ -1316,12 +1343,18 @@ static MdRelStatus read_formula(FormulaProgram *program, const MdJson *j, int i,
     for (size_t k = 0; k < arity; ++k) {
         size_t operand;
         bool negate_child = negate && (!implication || k != 0);
-        MdRelStatus status = read_formula(program, j, child, negate_child, depth + 1, nodes, &operand);
+        MdRelStatus status = read_formula_node(program, j, child, negate_child, depth + 1, nodes, bound, &operand);
         if (status != MD_REL_OK) return status;
         formula_add_operand(program, &formula, operand);
         child = j->nodes[child].next;
     }
     return intern_formula(program, &formula, out);
+}
+
+static MdRelStatus read_formula(FormulaProgram *program, const MdJson *j, int i,
+                                bool negate, unsigned depth, unsigned *nodes, size_t *out)
+{
+    return read_formula_node(program, j, i, negate, depth, nodes, NULL, out);
 }
 
 static MdRelStatus read_legacy_formula(FormulaProgram *program, const MdJson *j, int args, size_t *out)
@@ -1330,7 +1363,7 @@ static MdRelStatus read_legacy_formula(FormulaProgram *program, const MdJson *j,
     size_t width = child_count(j, args);
     if (width > MD_REL_DOCUMENT_PREMISES) return MD_REL_LIMIT;
     if (!width) return MD_REL_INVALID;
-    Formula former = {.kind=FORMULA_AND,.flat=true}, rule = {.kind=FORMULA_IF};
+    Formula former = {.kind=FORMULA_AND,.flat=true,.ground=true}, rule = {.kind=FORMULA_IF,.ground=true};
     unsigned nodes = 0;
     for (int child = j->nodes[args].child; child >= 0; child = j->nodes[child].next) {
         size_t operand;
@@ -1351,6 +1384,12 @@ static MdRelStatus read_legacy_formula(FormulaProgram *program, const MdJson *j,
 static bool document_formula_valid(const FormulaProgram *program, size_t index)
 {
     const Formula *formula = &program->formulas[index];
+    if (formula->kind == FORMULA_ALL || formula->kind == FORMULA_EXISTS) {
+        const Formula *body = &program->formulas[formula->operands[0]];
+        if (body->flat) return true;
+        return formula->kind == FORMULA_ALL && body->kind == FORMULA_IF &&
+               program->formulas[body->operands[0]].flat && program->formulas[body->operands[1]].flat;
+    }
     if (formula->flat) return true;
     if (formula->kind == FORMULA_IF)
         return program->formulas[formula->operands[0]].flat && program->formulas[formula->operands[1]].flat;
@@ -1400,6 +1439,7 @@ static MdRelStatus compile_formula_rules(Closure *closure, const FormulaProgram 
     size_t capacity = 0;
     for (size_t i = 0; i < program->count; ++i) {
         const Formula *formula = &program->formulas[i];
+        if (!formula->ground) continue;
         if (formula->kind == FORMULA_AND) capacity += 2u + formula->count;
         else if (formula->kind != FORMULA_ATOM) capacity += 1u + (formula->kind == FORMULA_IF ? 1u : formula->count);
     }
@@ -1409,7 +1449,7 @@ static MdRelStatus compile_formula_rules(Closure *closure, const FormulaProgram 
 
     for (size_t i = 0; i < program->count; ++i) {
         const Formula *formula = &program->formulas[i];
-        if (formula->kind == FORMULA_ATOM) continue;
+        if (!formula->ground || formula->kind == FORMULA_ATOM) continue;
         size_t material = formula_key(program, i, true), supported = formula_key(program, i, false);
         MdRelStatus status = add_formula_rule(closure, supported, &material, 1);
         if (status != MD_REL_OK) return status;
@@ -1475,23 +1515,28 @@ static MdRelStatus saturate_formula(FormulaProgram *program, Closure *closure)
 static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure, size_t goal,
                                  unsigned depth, FormulaProof *out);
 
+static MdRelStatus copy_formula_facts(const Closure *from, Closure *to)
+{
+    *to = *from;
+    to->facts = malloc(to->fact_limit * sizeof *to->facts);
+    to->ground_index = malloc(to->ground_slots * sizeof *to->ground_index);
+    if (!to->facts || !to->ground_index) return MD_REL_ERROR;
+    memcpy(to->facts, from->facts, to->fact_count * sizeof *to->facts);
+    memcpy(to->ground_index, from->ground_index, to->ground_slots * sizeof *to->ground_index);
+    return MD_REL_OK;
+}
+
 static MdRelStatus prove_under(FormulaProgram *program, const Closure *closure, size_t assumption,
                                 size_t goal, unsigned depth, FormulaProof *out)
 {
     size_t key = formula_key(program, assumption, true);
     if (formula_fact(closure, key)) return prove_formula(program, closure, goal, depth, out);
 
-    Closure branch = *closure;
-    branch.facts = malloc(branch.fact_limit * sizeof *branch.facts);
-    branch.ground_index = malloc(branch.ground_slots * sizeof *branch.ground_index);
-    MdRelStatus status = MD_REL_ERROR;
-    if (branch.facts && branch.ground_index) {
-        memcpy(branch.facts, closure->facts, branch.fact_count * sizeof *branch.facts);
-        memcpy(branch.ground_index, closure->ground_index, branch.ground_slots * sizeof *branch.ground_index);
-        status = add_formula_fact(&branch, key, MD_MAX_TURNS);
-        if (status == MD_REL_OK) status = saturate_formula(program, &branch);
-        if (status == MD_REL_OK) status = prove_formula(program, &branch, goal, depth, out);
-    }
+    Closure branch;
+    MdRelStatus status = copy_formula_facts(closure, &branch);
+    if (status == MD_REL_OK) status = add_formula_fact(&branch, key, MD_MAX_TURNS);
+    if (status == MD_REL_OK) status = saturate_formula(program, &branch);
+    if (status == MD_REL_OK) status = prove_formula(program, &branch, goal, depth, out);
     free(branch.facts);
     free(branch.ground_index);
     return status;
@@ -1575,9 +1620,211 @@ static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure
     return prove_by_cases(program, closure, goal, depth, out);
 }
 
-MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
+enum { QUANTIFIED_TERMS=48 };
+
+typedef struct { size_t formula, source; } FormulaRow;
+typedef struct { FormulaRow rows[MD_REL_FACTS]; size_t count; } FormulaRows;
+typedef struct {
+    FormulaRows base, universal, arbitrary;
+    Term domain[QUANTIFIED_TERMS];
+    size_t terms, witnesses;
+} QuantifiedDocument;
+
+typedef struct { size_t goals[QUANTIFIED_TERMS], count; unsigned depth; bool arbitrary; } QuantifiedQuery;
+
+static MdRelStatus remember_document_term(QuantifiedDocument *document, const Term *term)
+{
+    for (size_t i = 0; i < document->terms; ++i) {
+        if (terms_equal(term, &document->domain[i])) return MD_REL_OK;
+    }
+    if (document->terms == QUANTIFIED_TERMS) return MD_REL_LIMIT;
+    document->domain[document->terms++] = *term;
+    return MD_REL_OK;
+}
+
+static MdRelStatus ground_document_formula(FormulaProgram *program, size_t index,
+                                           const Term *value, size_t *out)
+{
+    Formula formula = program->formulas[index];
+    if (formula.ground) {
+        *out = index;
+        return MD_REL_OK;
+    }
+    if (formula.kind == FORMULA_ALL || formula.kind == FORMULA_EXISTS) return MD_REL_INVALID;
+    formula.ground = true;
+    if (formula.kind == FORMULA_ATOM) {
+        for (size_t i = 0; i < formula.atom.count; ++i) {
+            Term *term = &formula.atom.roles[i].term;
+            if (term->kind == TERM_VARIABLE) *term = *value;
+        }
+    } else {
+        for (size_t i = 0; i < formula.count; ++i) {
+            size_t child = formula.operands[i];
+            MdRelStatus status = ground_document_formula(program, child, value, &formula.operands[i]);
+            if (status != MD_REL_OK) return status;
+        }
+    }
+    return intern_formula(program, &formula, out);
+}
+
+static MdRelStatus remember_document_row(FormulaRows *set, size_t index, size_t source)
+{
+    for (size_t i = 0; i < set->count; ++i) {
+        if (set->rows[i].formula == index) return MD_REL_OK;
+    }
+    if (set->count == MD_REL_FACTS) return MD_REL_LIMIT;
+    set->rows[set->count++] = (FormulaRow){index,source};
+    return MD_REL_OK;
+}
+
+static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDocument *document,
+                                         size_t index, size_t source)
+{
+    const Formula formula = program->formulas[index];
+    if (formula.kind == FORMULA_AND) {
+        for (size_t i = 0; i < formula.count; ++i) {
+            MdRelStatus status = collect_quantified_row(program, document, formula.operands[i], source);
+            if (status != MD_REL_OK) return status;
+        }
+        return MD_REL_OK;
+    }
+    if (formula.kind == FORMULA_ALL)
+        return remember_document_row(&document->universal, index, source);
+    if (formula.kind == FORMULA_EXISTS) {
+        Term witness = {.kind=TERM_DOCUMENT_WITNESS};
+        int n = snprintf(witness.value.id, sizeof witness.value.id, "w%zu", document->witnesses++);
+        if (n < 0 || (size_t)n >= sizeof witness.value.id) return MD_REL_ERROR;
+        MdRelStatus status = remember_document_term(document, &witness);
+        if (status != MD_REL_OK) return status;
+        status = ground_document_formula(program, formula.operands[0], &witness, &index);
+        if (status != MD_REL_OK) return status;
+        return collect_quantified_row(program, document, index, source);
+    }
+    return remember_document_row(&document->base, index, source);
+}
+
+static MdRelStatus instantiate_universals(FormulaProgram *program, const FormulaRows *universal,
+                                          const Term *value, FormulaRows *results)
+{
+    for (size_t i = 0; i < universal->count; ++i) {
+        FormulaRow row = universal->rows[i];
+        size_t instantiated;
+        MdRelStatus status = ground_document_formula(program, program->formulas[row.formula].operands[0],
+                                                     value, &instantiated);
+        if (status != MD_REL_OK) return status;
+        status = remember_document_row(results, instantiated, row.source);
+        if (status != MD_REL_OK) return status;
+    }
+    return MD_REL_OK;
+}
+
+static int compare_document_terms(const void *a, const void *b)
+{
+    const Term *left = a, *right = b;
+    if (left->kind != right->kind) return left->kind < right->kind ? -1 : 1;
+    if (left->kind == TERM_INTEGER)
+        return (left->value.integer > right->value.integer) - (left->value.integer < right->value.integer);
+    int order = strcmp(left->value.id, right->value.id);
+    if (order) return order;
+    return (int)left->literal_name - (int)right->literal_name;
+}
+
+static MdRelStatus prepare_quantified_document(FormulaProgram *program, const size_t *material,
+                                               size_t count, QuantifiedDocument *document)
+{
+    for (size_t i = 0; i < program->count; ++i) {
+        const Formula *formula = &program->formulas[i];
+        if (formula->kind != FORMULA_ATOM) continue;
+        for (size_t k = 0; k < formula->atom.count; ++k) {
+            const Term *term = &formula->atom.roles[k].term;
+            if (term->kind == TERM_VARIABLE) continue;
+            MdRelStatus status = remember_document_term(document, term);
+            if (status != MD_REL_OK) return status;
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        MdRelStatus status = collect_quantified_row(program, document, material[i], i);
+        if (status != MD_REL_OK) return status;
+    }
+    qsort(document->domain, document->terms, sizeof document->domain[0], compare_document_terms);
+    for (size_t i = 0; i < document->terms; ++i) {
+        MdRelStatus status = instantiate_universals(program, &document->universal,
+                                                     &document->domain[i], &document->base);
+        if (status != MD_REL_OK) return status;
+    }
+    return MD_REL_OK;
+}
+
+static MdRelStatus prepare_quantified_query(FormulaProgram *program, QuantifiedDocument *document,
+                                            size_t index, QuantifiedQuery *query)
+{
+    const Formula formula = program->formulas[index];
+    if (formula.ground) {
+        query->goals[query->count++] = index;
+        return MD_REL_OK;
+    }
+    if ((formula.kind != FORMULA_ALL && formula.kind != FORMULA_EXISTS) ||
+        !document_formula_valid(program, index)) return MD_REL_INVALID;
+
+    query->depth = 1;
+    size_t body = formula.operands[0];
+    if (formula.kind == FORMULA_ALL) {
+        if (document->terms == QUANTIFIED_TERMS) return MD_REL_LIMIT;
+        const Term arbitrary = {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary"}};
+        MdRelStatus status = instantiate_universals(program, &document->universal, &arbitrary,
+                                                     &document->arbitrary);
+        if (status != MD_REL_OK) return status;
+        query->arbitrary = true;
+        status = ground_document_formula(program, body, &arbitrary, &query->goals[0]);
+        if (status == MD_REL_OK) query->count = 1;
+        return status;
+    }
+    for (size_t i = 0; i < document->terms; ++i) {
+        MdRelStatus status = ground_document_formula(program, body, &document->domain[i],
+                                                     &query->goals[query->count]);
+        if (status != MD_REL_OK) return status;
+        ++query->count;
+    }
+    return MD_REL_OK;
+}
+
+static MdRelStatus seed_quantified_rows(Closure *c, const FormulaProgram *program, const FormulaRows *set)
+{
+    for (size_t i = 0; i < set->count; ++i) {
+        FormulaRow row = set->rows[i];
+        MdRelStatus status = add_formula_fact(c, formula_key(program, row.formula, true), row.source);
+        if (status != MD_REL_OK) return status;
+    }
+    return MD_REL_OK;
+}
+
+static MdRelStatus prove_quantified_query(FormulaProgram *program, const Closure *closure,
+                                          const QuantifiedQuery *query, const QuantifiedDocument *document,
+                                          FormulaProof *out)
+{
+    *out = (FormulaProof){0};
+    if (query->arbitrary && document->arbitrary.count) {
+        /* Material using the fresh arbitrary individual is confined to this
+           sign's proof. It can never supply an existential witness. */
+        Closure branch;
+        MdRelStatus status = copy_formula_facts(closure, &branch);
+        if (status == MD_REL_OK) status = seed_quantified_rows(&branch, program, &document->arbitrary);
+        if (status == MD_REL_OK) status = saturate_formula(program, &branch);
+        if (status == MD_REL_OK) status = prove_formula(program, &branch, query->goals[0], query->depth, out);
+        free(branch.facts);
+        free(branch.ground_index);
+        return status;
+    }
+    for (size_t i = 0; i < query->count; ++i) {
+        MdRelStatus status = prove_formula(program, closure, query->goals[i], query->depth, out);
+        if (status != MD_REL_OK || out->found) return status;
+    }
+    return MD_REL_OK;
+}
+
+static MdRelStatus support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
-                                            MdRelDocumentProof *out)
+                                            bool allow_quantifiers, MdRelDocumentProof *out)
 {
     _Static_assert(MD_REL_DOCUMENT_LIMIT <= MD_MAX_TURNS, "formula document proof capacity");
     if (!out) return MD_REL_INVALID;
@@ -1585,7 +1832,7 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
     if (count > MD_REL_DOCUMENT_LIMIT) return MD_REL_LIMIT;
     MdJson j;
     if ((!items && count) || !read_source_json(&j, goal, bytes)) return MD_REL_INVALID;
-    FormulaProgram program = {0};
+    FormulaProgram program = {.allow_quantifiers=allow_quantifiers};
 
     size_t query[2], material[MD_REL_DOCUMENT_LIMIT];
     unsigned nodes = 0;
@@ -1604,19 +1851,35 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
         if (status == MD_REL_OK && !document_formula_valid(&program, material[i])) status = MD_REL_INVALID;
     }
 
+    QuantifiedDocument *quantified = NULL;
+    QuantifiedQuery quantified_queries[2] = {0};
+    if (status == MD_REL_OK && program.has_quantifiers) {
+        quantified = calloc(1, sizeof *quantified);
+        status = quantified ? prepare_quantified_document(&program, material, count, quantified) : MD_REL_ERROR;
+        for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
+            status = prepare_quantified_query(&program, quantified, query[i], &quantified_queries[i]);
+    }
+
     Closure closure = {.fact_limit=program.count * 2u,.ground_slots=program.count * 2u};
     if (status == MD_REL_OK) {
         closure.facts = calloc(closure.fact_limit, sizeof *closure.facts);
         closure.ground_index = calloc(closure.ground_slots, sizeof *closure.ground_index);
         status = closure.facts && closure.ground_index ? compile_formula_rules(&closure, &program) : MD_REL_ERROR;
     }
-    for (size_t i = 0; i < count && status == MD_REL_OK; ++i)
-        status = seed_document_formula(&closure, &program, material[i], i);
+    if (quantified) {
+        if (status == MD_REL_OK) status = seed_quantified_rows(&closure, &program, &quantified->base);
+    } else {
+        for (size_t i = 0; i < count && status == MD_REL_OK; ++i)
+            status = seed_document_formula(&closure, &program, material[i], i);
+    }
 
     FormulaProof proof[2];
     if (status == MD_REL_OK) status = saturate_formula(&program, &closure);
-    for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
-        status = prove_formula(&program, &closure, query[i], 0, &proof[i]);
+    for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i) {
+        status = quantified ? prove_quantified_query(&program, &closure, &quantified_queries[i], quantified,
+                                                       &proof[i]) :
+                              prove_formula(&program, &closure, query[i], 0, &proof[i]);
+    }
     if (status == MD_REL_OK) {
         out->truth = (MdTruth)((proof[0].found ? MD_TRUTH_TRUE : 0) | (proof[1].found ? MD_TRUTH_FALSE : 0));
         memcpy(out->support_used, proof[0].used, sizeof out->support_used);
@@ -1628,7 +1891,22 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
     free(closure.facts);
     free(closure.ground_index);
     free(program.formulas);
+    free(quantified);
     return status;
+}
+
+MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
+                                            const MdRelDocumentPremise *items, size_t count,
+                                            MdRelDocumentProof *out)
+{
+    return support_document_formula(goal, bytes, items, count, false, out);
+}
+
+MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
+                                               const MdRelDocumentPremise *items, size_t count,
+                                               MdRelDocumentProof *out)
+{
+    return support_document_formula(goal, bytes, items, count, true, out);
 }
 
 MdRelStatus md_rel_explanations_scoped(const MdJson *j,int atom,const MdRecorded *records,

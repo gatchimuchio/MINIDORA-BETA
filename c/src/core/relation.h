@@ -93,6 +93,12 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
                                             MdRelDocumentProof *out);
 
+/* A single plain document can additionally bind one variable in a formula
+   with 論理, 変数 and 対象. Witnesses remain in this evaluation. */
+MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
+                                               const MdRelDocumentPremise *items, size_t count,
+                                               MdRelDocumentProof *out);
+
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {
     MdTruth observation;

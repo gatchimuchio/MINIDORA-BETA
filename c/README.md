@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.16` (`C70.r16`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.17` (`C70.r17`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -222,4 +222,12 @@ Results preserve the supporting and refuting source ranges independently. The sc
 Attach `手順.txt` and ask `資料「手順」をもとに、装置Aが稼働するかどうか説明して`. The single-document request recognizes named subjects within that document, so ordinary statements do not require identity declarations. Both direct evidence and conditional derivations report the original byte ranges. An explicit date in a statement stays part of the statement's scope.
 
 A single-document result uses the selected attachment and preserves its source identity. Multiple documents can be connected through the declared-identity request described above.
+
+
+
+## Assessing registered documents individually
+
+Ask `登録資料から装置Aが稼働するかどうか説明して` to obtain a separate verdict for each of up to eight text attachments in the current conversation topic. Each verdict records its document and original evidence. `この資料から「装置Aは稼働する」を検討して` resolves to the attachment when exactly one eligible text document is present.
+
+Plain text attachments can supply bounded quantified statements. For example, `すべての装置は有効である` and `装置Aは装置である` in the same source support `装置Aは有効である`. A class rule alone does not establish that a particular subject belongs to that class.
 

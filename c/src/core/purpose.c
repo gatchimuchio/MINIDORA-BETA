@@ -85,7 +85,7 @@ static bool document_valid(const char *wire,const char *actor,size_t turn)
     memcpy(scope.conversation,"profile",8);
     MdInput input;
     return md_input_prepare_document(&scope,turn,v.label->text,v.source ? v.source->text : NULL,
-                                     v.text->text,v.text->text_len,v.projection>=0?&projection:NULL,&input)==MD_OK &&
+                                     v.text->text,v.text->text_len,v.projection>=0?&projection:NULL,MD_INPUT_LEGACY,&input)==MD_OK &&
            !strcmp(wire,input.request);
 }
 
