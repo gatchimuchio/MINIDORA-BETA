@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.27` (`C70.r27`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.28` (`C70.r28`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -349,3 +349,14 @@ proof budget.
 
 Text answers also report when part of the source could not be interpreted.
 They retain the verdict and original ranges used to support or refute it.
+
+
+## Present a document assessment in the same request
+
+Add `、箇条書きにして` or `、引用形式にして` after a request for a
+document assessment. The format applies to the assessment and its source
+proof. A follow-up request for JSON can return the full structured assessment.
+
+`Use documents "Observations" and "Rules" to assess "Ready(DeviceA)"`
+evaluates only the named documents and gives a result for each. Explicitly
+selecting documents as premises still combines only those selected premises.

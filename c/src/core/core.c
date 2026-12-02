@@ -698,7 +698,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -7722,13 +7722,15 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
                                          DecisionDetails *details,MdMathResult *result,const char **reason)
 {
     if (!ctx->c70_r13 || ctx->parts) return MD_REJECTED;
-    int mode=field(j,op,"計算種別");
-    bool unique=str_is(j,mode,"唯一資料"), collection=str_is(j,mode,"登録資料");
+    int mode=field(j,op,"計算種別"), display=field(j,op,"表示");
+    bool unique=str_is(j,mode,"唯一資料"), registered=str_is(j,mode,"登録資料");
+    bool named_collection=ctx->c70_r28 && str_is(j,mode,"指定資料別");
+    bool collection=registered || named_collection;
     bool formal=str_is(j,mode,"前提集合"), formal_named=formal && field(j,op,"入力位置列")>=0;
-    bool automatic=unique || collection || (formal && !formal_named);
-    if (formal ? (!ctx->c70_r20 || !object_size(j,op,formal_named ? 4u : 3u)) :
-        automatic ? (!ctx->c70_r17 || !object_size(j,op,3u)) : !object_size(j,op,4u))
-        return MD_REJECTED;
+    bool automatic=unique || registered || (formal && !formal_named);
+    size_t fields=(formal ? (formal_named ? 4u : 3u) : (automatic ? 3u : 4u))+(size_t)(display>=0);
+    if (!object_size(j,op,fields) || (formal && !ctx->c70_r20) ||
+        (automatic && !ctx->c70_r17) || (display>=0 && !ctx->c70_r28)) return MD_REJECTED;
     int question=field(j,op,"参照"), designation=field(j,op,"比較参照");
     size_t begin,end,name_begin=0,name_end=0,count=0;
     MdChatSpan names[RELATION_DOCUMENT_LIMIT];
@@ -7737,12 +7739,33 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
         begin<ctx->begin || end>ctx->end ||
         (!automatic && (!input_spans(ctx,j,op,names,RELATION_DOCUMENT_LIMIT,&count) ||
                         (!ctx->c70_r16 && count<2u))) ||
-        (!automatic && !formal && (!object_size(j,designation,2u) ||
+        (!automatic && !formal && !named_collection && (!object_size(j,designation,2u) ||
             !str_is(j,field(j,designation,"種別"),"原文") ||
             !span_value(j,field(j,designation,"原文位置"),ctx->source,ctx->source_len,&name_begin,&name_end) ||
             name_begin<ctx->begin || name_end>ctx->end)))
         return MD_REJECTED;
-    size_t target=formal ? 0u : count;
+    const char *format=NULL;
+    if (display>=0) {
+        int style=field(j,display,"形式"), limit=field(j,display,"最大文字数"), issue=field(j,display,"問題");
+        if (issue>=0) {
+            if (!object_size(j,display,1u)) return MD_REJECTED;
+            if (str_is(j,issue,"競合")) *reason="RELATION_DOCUMENT_DISPLAY_CONFLICT";
+            else if (str_is(j,issue,"未対応")) *reason="RELATION_DOCUMENT_DISPLAY_UNSUPPORTED";
+            else return MD_REJECTED;
+            return MD_OK;
+        }
+        if ((style<0 && limit<0) || !object_size(j,display,(size_t)(style>=0)+(size_t)(limit>=0)) ||
+            (style>=0 && !(str_is(j,style,"文") || str_is(j,style,"箇条書き") || str_is(j,style,"引用"))))
+            return MD_REJECTED;
+        if (limit>=0) {
+            size_t maximum;
+            if (!nonnegative_index(j,limit,24000u,&maximum) || maximum<100u) return MD_REJECTED;
+            *reason="RELATION_DOCUMENT_DISPLAY_BUDGET_UNAVAILABLE";
+            return MD_OK;
+        }
+        format=j->nodes[style].text;
+    }
+    size_t target=formal || named_collection ? 0u : count;
     for (size_t i=0;i<count;++i) {
         size_t len=names[i].end-names[i].begin;
         if (!len || len>256u) return MD_REJECTED;
@@ -7820,7 +7843,8 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     const char *scope=unique ? "唯一資料" : "単独";
     const char *premise_set=formal ? (formal_named ? "指定資料" : "全資料") : NULL;
     if (collection) {
-        md_write(&w,"{\"判定\":\"資料別\",\"資料範囲\":\"登録資料\",\"資料別判定\":[");
+        md_write(&w,named_collection ? "{\"判定\":\"資料別\",\"資料範囲\":\"指定資料別\",\"資料別判定\":[" :
+                                       "{\"判定\":\"資料別\",\"資料範囲\":\"登録資料\",\"資料別判定\":[");
         for (size_t i=0;i<count;++i) {
             if (i) md_write(&w,",");
             /* Each member has its own identifiers, premises and proof closure. */
@@ -7854,6 +7878,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     if (!w.ok || w.len>4800u || !md_json_parse(&verified,result->evidence,w.len) ||
         verified.count>MD_JSON_NODES-86u) { *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK; }
     details->document_relation=result->evidence;
+    details->document_format=format;
     if (collection || truth==MD_TRUTH_TRUE || truth==MD_TRUTH_FALSE) {
         const char *label=collection ? "資料別" : truth==MD_TRUTH_TRUE ? "支持" : "反証";
         MdWriter answer={details->quote,0,sizeof details->quote,true};
@@ -9496,8 +9521,11 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         int format=field(j,display,"形式"), style=field(j,display,"文体");
         bool detail=str_is(j,action,"説明") && str_is(j,style,"詳細") &&
                     object_size(j,display,1u+(size_t)(lang>=0));
-        bool reformat=str_is(j,action,"形式変換") && object_size(j,display,1u+(size_t)(lang>=0)) &&
-                      (str_is(j,format,"文") || str_is(j,format,"箇条書き") || str_is(j,format,"引用"));
+        bool formats=str_is(j,action,"形式変換") &&
+                     (str_is(j,format,"文") || str_is(j,format,"箇条書き") || str_is(j,format,"引用"));
+        bool json=ctx->c70_r28 && str_is(j,format,"JSON") &&
+                  (str_is(j,action,"形式変換") || str_is(j,action,"再表示"));
+        bool reformat=(formats || json) && object_size(j,display,1u+(size_t)(lang>=0));
         if (detail || reformat) {
             MdStatus status=project_document_judgment(ctx,detail ? "文" : j->nodes[format].text,
                                                        detail,details,scratch,reason);
@@ -11184,6 +11212,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r25 = grammar >= MD_INPUT_C70_R25,
         .c70_r26 = grammar >= MD_INPUT_C70_R26,
         .c70_r27 = grammar >= MD_INPUT_C70_R27,
+        .c70_r28 = grammar >= MD_INPUT_C70_R28,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

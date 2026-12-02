@@ -66,6 +66,8 @@ typedef struct {
     size_t exact_count;
     bool persist_quantity_groups, quantity_story;
     const char *output_locale, *output_format, *style, *amount_kind, *referenced_operation;
+    const char *display_issue;
+    size_t display_limit;
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;
     MdSurfaceSpan message, action, correction_judgment, draft_meta;
@@ -127,6 +129,7 @@ bool md_surface_parse_c70_r20(const char *text, size_t bytes, MdSurfaceDocument 
 bool md_surface_parse_c70_r23(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r24(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r25(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r28(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);

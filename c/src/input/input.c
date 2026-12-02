@@ -71,6 +71,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R25] = MD_INPUT_VERSION_C70_R25,
     [MD_INPUT_C70_R26] = MD_INPUT_VERSION_C70_R26,
     [MD_INPUT_C70_R27] = MD_INPUT_VERSION_C70_R27,
+    [MD_INPUT_C70_R28] = MD_INPUT_VERSION_C70_R28,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -785,6 +786,28 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
             }
             md_write(w,"]");
         }
+        if (!strcmp(clause->operation,"資料関係照合") &&
+            (clause->display_issue || clause->output_format || clause->display_limit)) {
+            md_write(w,",\"表示\":{");
+            if (clause->display_issue) {
+                md_write(w,"\"問題\":");
+                md_quote_n(w,clause->display_issue,strlen(clause->display_issue));
+            } else {
+                if (clause->output_format) {
+                    md_write(w,"\"形式\":");
+                    md_quote_n(w,clause->output_format,strlen(clause->output_format));
+                }
+                if (clause->display_limit) {
+                    char number[32];
+                    int digits=snprintf(number,sizeof number,"%zu",clause->display_limit);
+                    if (digits<1 || (size_t)digits>=sizeof number) { w->ok=false; return; }
+                    if (clause->output_format) md_write(w,",");
+                    md_write(w,"\"最大文字数\":");
+                    md_write(w,number);
+                }
+            }
+            md_write(w,"}");
+        }
     } else if (clause->kind == MD_SURFACE_CSV) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"CSV構造化\",\"形式\":");
         md_quote_n(w,clause->output_format,strlen(clause->output_format));
@@ -1170,7 +1193,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R25 ? md_surface_parse_c70_r25(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R28 ? md_surface_parse_c70_r28(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R25 ? md_surface_parse_c70_r25(source,n,&document) :
                  grammar >= MD_INPUT_C70_R24 ? md_surface_parse_c70_r24(source,n,&document) :
                 grammar >= MD_INPUT_C70_R23 ? md_surface_parse_c70_r23(source,n,&document) :
                 grammar >= MD_INPUT_C70_R20 ? md_surface_parse_c70_r20(source,n,&document) :
@@ -1224,6 +1248,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R27,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R28,input);
 }
 

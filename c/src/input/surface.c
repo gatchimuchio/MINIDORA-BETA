@@ -6218,6 +6218,15 @@ static bool relation_question_tail(Cursor c,const char *ending,MdSurfaceSpan *sp
     return true;
 }
 
+static bool whether_relation_question(Cursor c,MdSurfaceSpan *goal)
+{
+    (void)take(&c,COMMA);
+    Cursor quoted=c;
+    if (specialized_quote(&quoted,goal))
+        return take_phrase(&quoted,"かどうか説明して") && quoted.at==quoted.end;
+    return relation_question_tail(c,"かどうか説明して",goal);
+}
+
 static bool local_relation_question(Cursor c,bool english_request,MdSurface *request)
 {
     request->comparison=request->fields[0];
@@ -6230,16 +6239,19 @@ static bool local_relation_question(Cursor c,bool english_request,MdSurface *req
                c.at==c.end;
     if (take_phrase(&c,"ではなぜ"))
         return relation_question_tail(c,"のか説明して",&request->object);
-    if (!take_phrase(&c,"をもとに")) return false;
-    (void)take(&c,COMMA);
-    Cursor quoted=c;
-    if (specialized_quote(&quoted,&request->object))
-        return take_phrase(&quoted,"かどうか説明して") && quoted.at==quoted.end;
-    return relation_question_tail(c,"かどうか説明して",&request->object);
+    return take_phrase(&c,"をもとに") && whether_relation_question(c,&request->object);
+}
+
+static bool independent_relation_question(Cursor c,bool english_request,MdSurfaceSpan *goal)
+{
+    if (english_request)
+        return take_specialized_phrase(&c,"to assess") && specialized_quote(&c,goal) && c.at==c.end;
+    if (take_phrase(&c,"ではなぜ")) return relation_question_tail(c,"のか説明して",goal);
+    return (take_phrase(&c,"をもとに") || take_phrase(&c,"から")) && whether_relation_question(c,goal);
 }
 
 static bool document_relation_request(const char *text,size_t bytes,bool single_allowed,QuoteMode quotes,
-                                      MdSurfaceDocument *out)
+                                      bool named_independent,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,quotes);
@@ -6247,22 +6259,32 @@ static bool document_relation_request(const char *text,size_t bytes,bool single_
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
     bool single_english=single_allowed && take_specialized_phrase(&c,"use document");
-    bool english_request=single_english || take_specialized_phrase(&c,"relate documents");
+    bool independent_english=!single_english && named_independent && take_specialized_phrase(&c,"use documents");
+    bool english_request=single_english || independent_english || take_specialized_phrase(&c,"relate documents");
     if (!english_request && !take_phrase(&c,"資料")) return false;
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="資料関係照合",.span={0,bytes},
                        .object_kind=MD_SURFACE_TARGET_TEXT,.comparison_kind=MD_SURFACE_TARGET_TEXT};
     size_t max=sizeof request.fields/sizeof *request.fields;
-    do {
+    for (;;) {
         if (request.amount==max || !specialized_quote(&c,&request.fields[request.amount]))
             return false;
         ++request.amount;
-    } while (english_request ? take_word(&c,"and") : take_phrase(&c,"と"));
+        if (!(english_request ? take_word(&c,"and") : take_phrase(&c,"と"))) break;
+        if (named_independent && !english_request) (void)take_phrase(&c,"資料");
+    }
     if (request.amount==1u && single_allowed && (single_english || !english_request)) {
         if (!local_relation_question(c,english_request,&request)) return false;
         *out=(MdSurfaceDocument){.count=1,.clauses={request}};
         return true;
     }
-    if (request.amount<2u || single_english || quotes==QUOTE_RELATION) return false;
+    if (named_independent && request.amount>1u && (independent_english || !english_request) &&
+        independent_relation_question(c,independent_english,&request.object)) {
+        request.referenced_operation="指定資料別";
+        request.comparison_kind=MD_SURFACE_TARGET_NONE;
+        *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+        return true;
+    }
+    if (request.amount<2u || single_english || independent_english || quotes==QUOTE_RELATION) return false;
     if (english_request) {
         (void)take(&c,COMMA);
         if (!take_specialized_phrase(&c,"then explain whether") ||
@@ -6285,17 +6307,17 @@ static bool document_relation_request(const char *text,size_t bytes,bool single_
 
 bool md_surface_parse_c70_r13(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,false,QUOTE_FLAT,out) || parse_c70_research(text,bytes,false,out);
+    return document_relation_request(text,bytes,false,QUOTE_FLAT,false,out) || parse_c70_research(text,bytes,false,out);
 }
 
 bool md_surface_parse_c70_r14(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,false,QUOTE_FLAT,out) || parse_c70_research(text,bytes,true,out);
+    return document_relation_request(text,bytes,false,QUOTE_FLAT,false,out) || parse_c70_research(text,bytes,true,out);
 }
 
 bool md_surface_parse_c70_r16(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return document_relation_request(text,bytes,true,QUOTE_FLAT,out) || parse_c70_research(text,bytes,true,out);
+    return document_relation_request(text,bytes,true,QUOTE_FLAT,false,out) || parse_c70_research(text,bytes,true,out);
 }
 
 static bool registered_relation_request(const char *text,size_t bytes,QuoteMode quotes,MdSurfaceDocument *out)
@@ -6309,11 +6331,7 @@ static bool registered_relation_request(const char *text,size_t bytes,QuoteMode 
                        .object_kind=MD_SURFACE_TARGET_TEXT};
     if (take_phrase(&c,"登録資料から")) {
         request.referenced_operation="登録資料";
-        (void)take(&c,COMMA);
-        Cursor quoted=c;
-        if (specialized_quote(&quoted,&request.object)) {
-            if (!take_phrase(&quoted,"かどうか説明して") || quoted.at!=quoted.end) return false;
-        } else if (!relation_question_tail(c,"かどうか説明して",&request.object)) return false;
+        if (!whether_relation_question(c,&request.object)) return false;
     } else if (take_phrase(&c,"この資料から")) {
         request.referenced_operation="唯一資料";
         if (!specialized_quote(&c,&request.object) || !take_phrase(&c,"を検討して") ||
@@ -6766,7 +6784,7 @@ bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *o
     if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
         return false;
     return registered_relation_request(text,bytes,QUOTE_RELATION,out) ||
-           document_relation_request(text,bytes,true,QUOTE_RELATION,out) ||
+           document_relation_request(text,bytes,true,QUOTE_RELATION,false,out) ||
            md_surface_parse_c70_r20(text,bytes,out);
 }
 
@@ -7005,6 +7023,154 @@ bool md_surface_parse_c70_r25(const char *text,size_t bytes,MdSurfaceDocument *o
         return md_surface_parse_c70_r24(text,bytes,out);
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
+}
+
+static bool relation_request_head(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return registered_relation_request(text,bytes,QUOTE_RELATION,out) ||
+           document_relation_request(text,bytes,true,QUOTE_RELATION,true,out) ||
+           document_relation_request(text,bytes,true,QUOTE_FLAT,false,out) ||
+           formal_premise_request(text,bytes,out);
+}
+
+typedef enum { RELATION_END, RELATION_SEPARATOR, RELATION_UNBALANCED } RelationBoundary;
+
+static uint32_t closing_relation_group(uint32_t rune_value)
+{
+    switch (rune_value) {
+    case '(': return ')';
+    case '[': return ']';
+    case '{': return '}';
+    case 0xff08u: return 0xff09u;
+    case 0xff3bu: return 0xff3du;
+    case 0xff5bu: return 0xff5du;
+    case 0x3010u: return 0x3011u;
+    default: return 0;
+    }
+}
+
+static RelationBoundary relation_segment(const char *text,size_t bytes,size_t *at,MdSurfaceSpan *segment)
+{
+    uint32_t ends[32];
+    size_t depth=0,begin=*at;
+    while (*at<bytes) {
+        size_t offset=*at;
+        uint32_t cp=rune(text,at), close=closing_quote(cp);
+        if (close) {
+            MdSurfaceSpan quoted;
+            if (!read_quote(text,bytes,at,close,QUOTE_RELATION,&quoted)) return RELATION_UNBALANCED;
+            continue;
+        }
+        close=closing_relation_group(cp);
+        if (close) {
+            if (depth==sizeof ends/sizeof *ends) return RELATION_UNBALANCED;
+            ends[depth++]=close;
+        } else if (cp==')' || cp==']' || cp=='}' || cp==0xff09u ||
+                   cp==0xff3du || cp==0xff5du || cp==0x3011u) {
+            if (!depth || ends[--depth]!=cp) return RELATION_UNBALANCED;
+        } else if (!depth && (cp==',' || cp=='.' || cp==0x3001u || cp==0x3002u || cp==0xff0cu)) {
+            *segment=(MdSurfaceSpan){begin,offset};
+            return RELATION_SEPARATOR;
+        }
+    }
+    *segment=(MdSurfaceSpan){begin,bytes};
+    return depth ? RELATION_UNBALANCED : RELATION_END;
+}
+
+static const char *relation_display_format(const char *text,MdSurfaceSpan span)
+{
+    static const struct { const char *surface,*format; } formats[]={
+        {"文章にして","文"},{"箇条書きにして","箇条書き"},{"引用形式にして","引用"},
+        {"in prose","文"},{"as prose","文"},{"as bullets","箇条書き"},
+        {"in bullet points","箇条書き"},{"as a bullet list","箇条書き"},
+        {"as a quote","引用"},{"as a quotation","引用"},{"in quotation format","引用"}
+    };
+    for (size_t i=0;i<sizeof formats/sizeof *formats;++i)
+        if (phrase_is(text+span.begin,span.end-span.begin,formats[i].surface)) return formats[i].format;
+    return NULL;
+}
+
+static bool relation_display_budget(const char *text,MdSurfaceSpan span,size_t *out)
+{
+    enum { MIN_CHARACTERS=100, MAX_CHARACTERS=24000 };
+    if (analysis_take(text,&span,"within")) {
+        if (!algebra_gap(text,span.begin,span.end)) return false;
+        span=algebra_trim(text,span);
+        static const char unit[]="characters";
+        size_t width=sizeof unit-1u;
+        if (span.end-span.begin<=width || !phrase_is(text+span.end-width,width,unit)) return false;
+        span.end-=width;
+        MdSurfaceSpan number=algebra_trim(text,span);
+        if (number.end==span.end) return false;
+        span=number;
+    } else if (!algebra_tail(text,&span,"文字以内で")) return false;
+    if (span.begin==span.end) return false;
+    size_t count=0;
+    for (size_t i=span.begin;i<span.end;++i) {
+        char digit=text[i];
+        if (!analysis_digit(digit)) return false;
+        count=count*10u+(size_t)(digit-'0');
+        if (count>MAX_CHARACTERS) return false;
+    }
+    if (count<MIN_CHARACTERS) return false;
+    *out=count;
+    return true;
+}
+
+static void relation_display_suffix(const char *text,size_t bytes,size_t at,MdSurface *request)
+{
+    while (at<bytes) {
+        MdSurfaceSpan segment;
+        if (relation_segment(text,bytes,&at,&segment)==RELATION_UNBALANCED) {
+            request->display_issue="未対応";
+            return;
+        }
+        segment=algebra_trim(text,segment);
+        if (segment.begin==segment.end) continue;
+        const char *format=relation_display_format(text,segment);
+        if (format) {
+            if (set_modifier(&request->output_format,format)) continue;
+        } else {
+            size_t limit;
+            if (!relation_display_budget(text,segment,&limit)) {
+                request->display_issue="未対応";
+                return;
+            }
+            if (!request->display_limit || request->display_limit==limit) {
+                request->display_limit=limit;
+                continue;
+            }
+        }
+        request->display_issue="競合";
+        return;
+    }
+}
+
+static bool relation_display_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    MdSurfaceSpan first=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    bool japanese_prefix=analysis_take(text,&first,"資料") || analysis_take(text,&first,"登録資料") ||
+                         analysis_take(text,&first,"この資料") || analysis_take(text,&first,"全資料");
+    if (!japanese_prefix &&
+        (!(analysis_take(text,&first,"use") || analysis_take(text,&first,"assess") ||
+           analysis_take(text,&first,"relate")) || !algebra_gap(text,first.begin,first.end))) return false;
+    size_t at=0;
+    do {
+        MdSurfaceSpan segment;
+        if (relation_segment(text,bytes,&at,&segment)==RELATION_UNBALANCED) return false;
+        if (!relation_request_head(text,segment.end,out)) continue;
+        out->clauses[0].span.end=bytes;
+        relation_display_suffix(text,bytes,at,&out->clauses[0]);
+        return true;
+    } while (at<bytes);
+    return false;
+}
+
+bool md_surface_parse_c70_r28(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    return relation_display_request(text,bytes,out) || md_surface_parse_c70_r25(text,bytes,out);
 }
 
 typedef struct {

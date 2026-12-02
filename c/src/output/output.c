@@ -1489,8 +1489,33 @@ static bool write_document_relation(MdWriter *w,const MdJson *j,int relation,boo
     return w->ok;
 }
 
+static char *render_document_relation_json(const MdJson *j,int relation)
+{
+    if (!node_is(j,relation,MD_JSON_OBJECT)) return NULL;
+    /* A two-byte JSON escape may become a six-byte Unicode escape when
+       writing the parsed record. The outer record bounds this expansion. */
+    char compact[3u*MD_RECORD_LIMIT+1u]="";
+    MdWriter json={compact,0,sizeof compact,true};
+    md_write_json(&json,j,relation);
+    if (!json.ok) return NULL;
+    if (!strpbrk(compact,"\x7f\xc2")) return md_copy(compact);
+
+    /* Any remaining terminal controls occur within JSON strings. Quoting
+       these bytes preserves the values read by a JSON consumer. */
+    size_t bounded=json.len<MD_RECORD_LIMIT ? json.len : MD_RECORD_LIMIT;
+    size_t capacity=6u*bounded+1u;
+    char *output=malloc(capacity);
+    if (!output) return NULL;
+    MdWriter safe={output,0,capacity,true};
+    write_display(&safe,compact,DISPLAY_INLINE,false);
+    if (safe.ok) return output;
+    free(output);
+    return NULL;
+}
+
 static char *render_document_relation(const MdJson *j,int relation,bool english,const char *format)
 {
+    if (format && !strcmp(format,"JSON")) return render_document_relation_json(j,relation);
     char output[TEXT_CAP]="";
     MdWriter w={output,0,sizeof output,true};
     int members=md_json_get(j,relation,"資料別判定");
@@ -1791,6 +1816,12 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "照会資料の識別体系・対象識別子・時点・適用条件を確認してください。"},
         {"RELATION_DOCUMENT_QUERY_UNRESOLVED","The claim must identify a declared subject in the named document.",
          "照会資料が明示した対象を、問いの中で指定してください。"},
+        {"RELATION_DOCUMENT_DISPLAY_CONFLICT","The display formats conflict. Choose one format.",
+         "表示形式の指定が競合しています。形式を一つ指定してください。"},
+        {"RELATION_DOCUMENT_DISPLAY_UNSUPPORTED","The specified display format is unavailable for this document assessment.",
+         "この資料照会では指定された表示形式を使えません。"},
+        {"RELATION_DOCUMENT_DISPLAY_BUDGET_UNAVAILABLE","A display within the requested character limit is unavailable for this assessment.",
+         "この資料判定では、指定文字数に収まる表示は利用できません。"},
         {"SPECIALIZED_RESOURCE_LIMIT","The result and its evidence exceed the output limit.",
          "結果と根拠を合わせると、出力できる上限を超えます。"},
         {"JSON_SOURCE_INVALID","The selected material could not be read as a JSON document.",
