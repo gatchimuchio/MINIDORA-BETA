@@ -5,6 +5,7 @@
 
 struct MdChoiceMemo {
     MdScienceEvidenceQuestion *question;
+    MdChoiceGrammar grammar;
     char sha256[65];
 };
 

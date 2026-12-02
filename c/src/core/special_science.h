@@ -47,12 +47,14 @@ typedef struct {
 
 typedef struct { MdJsonSpan support, refutation; } MdScienceEvidenceMatch;
 
-/* Compile one question and its consecutive options. Anchors identify exact
-   subject ranges in the question or individual options. Compilation may
-   succeed while individual options remain incomparable. */
-bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out);
-bool md_science_evidence_prepare_relations(const char *text,size_t bytes,bool conversational,
-                                           MdScienceEvidenceQuestion *out);
+/* Interpretation is versioned so archived inputs replay with their original
+   grammar. All offsets address the supplied UTF-8 bytes. */
+typedef enum {
+    MD_CHOICE_PROPOSITIONS, MD_CHOICE_RELATIONS, MD_CHOICE_CONVERSATIONAL, MD_CHOICE_COMPOSED
+} MdChoiceGrammar;
+
+bool md_science_evidence_prepare(const char *text, size_t bytes, MdChoiceGrammar grammar,
+                                 MdScienceEvidenceQuestion *out);
 
 /* An extracted fact is valid only during the callback. The UTF-8 byte span
    identifies the complete standalone declaration in the caller's document. */

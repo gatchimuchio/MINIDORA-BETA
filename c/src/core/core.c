@@ -706,7 +706,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -8545,11 +8545,12 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     MdScienceEvidenceQuestion local;
     const MdScienceEvidenceQuestion *compiled=&local;
     struct MdChoiceMemo *memo=ctx->rechecking ? NULL : ctx->choice_memo;
-    if (memo && memo->question && !strcmp(memo->sha256,digest)) compiled=memo->question;
+    MdChoiceGrammar grammar=ctx->c70_r40 ? MD_CHOICE_COMPOSED :
+                            ctx->c70_r14 ? MD_CHOICE_CONVERSATIONAL :
+                            ctx->c70_r12 ? MD_CHOICE_RELATIONS : MD_CHOICE_PROPOSITIONS;
+    if (memo && memo->question && memo->grammar==grammar && !strcmp(memo->sha256,digest)) compiled=memo->question;
     else {
-        bool prepared=ctx->c70_r12 ? md_science_evidence_prepare_relations(text,length,ctx->c70_r14,&local) :
-                                    md_science_evidence_prepare(text,length,&local);
-        if (!prepared) {
+        if (!md_science_evidence_prepare(text,length,grammar,&local)) {
             *reason="RESEARCH_FORM_UNRESOLVED";
             return MD_OK;
         }
@@ -8557,6 +8558,7 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
             memo->question=malloc(sizeof *memo->question);
             if (!memo->question) return MD_ERROR;
             *memo->question=local;
+            memo->grammar=grammar;
             memcpy(memo->sha256,digest,sizeof digest);
             compiled=memo->question;
         }
@@ -13128,6 +13130,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r36 = grammar >= MD_INPUT_C70_R36,
         .c70_r37 = grammar >= MD_INPUT_C70_R37,
         .c70_r39 = grammar >= MD_INPUT_C70_R39,
+        .c70_r40 = grammar >= MD_INPUT_C70_R40,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

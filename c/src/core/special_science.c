@@ -2547,7 +2547,7 @@ static EvidenceCopula evidence_property_question(ScienceSpan stem, ScienceSpan *
     return EVIDENCE_NO_COPULA;
 }
 
-static bool evidence_which_question(ScienceSpan stem,bool conversational,bool *negative)
+static bool legacy_which_question(ScienceSpan stem,bool conversational,bool *negative)
 {
     static const struct { const char *text; bool negative; } japanese[] = {
         {"どの記述が正しいですか",false}, {"正しい記述はどれですか",false},
@@ -2591,6 +2591,84 @@ static bool evidence_which_question(ScienceSpan stem,bool conversational,bool *n
         return true;
     }
     return false;
+}
+
+static bool choice_japanese_nominal(ScienceSpan *text)
+{
+    static const char *const names[]={"選択肢","記述","説明","文章","文","主張"};
+    for (size_t i=0;i<sizeof names/sizeof *names;++i)
+        if (choice_token(text,names[i])) return true;
+    return false;
+}
+
+static bool choice_japanese_selector(ScienceSpan *text)
+{
+    return choice_token(text,"どれ") || choice_token(text,"どちら") || choice_token(text,"どっち") ||
+           choice_token(text,"いずれ") ||
+           (choice_token(text,"どの") && choice_japanese_nominal(text));
+}
+
+static bool choice_japanese_polarity(ScienceSpan *text,bool *negative)
+{
+    *negative=choice_token(text,"正しくありません") || choice_token(text,"正しくない") ||
+              choice_token(text,"誤っている") || choice_token(text,"間違っている") || choice_token(text,"誤り");
+    return *negative || choice_token(text,"正しい");
+}
+
+static bool choice_japanese_end(ScienceSpan text)
+{
+    if (!choice_token(&text,"でしょうか") && !choice_token(&text,"ですか"))
+        (void)choice_token(&text,"か");
+    return choice_trim(text).begin==text.end;
+}
+
+static bool choice_japanese_question(ScienceSpan text,bool *negative)
+{
+    if (choice_token(&text,"次") || choice_token(&text,"以下")) {
+        if (!choice_token(&text,"の") ||
+            (choice_japanese_nominal(&text) && !choice_token(&text,"の")) ||
+            (!choice_token(&text,"うち") && !choice_token(&text,"中で"))) return false;
+        (void)choice_token(&text,"、");
+    }
+    ScienceSpan direct=text;
+    if (choice_japanese_selector(&direct) && choice_token(&direct,"が") &&
+        choice_japanese_polarity(&direct,negative) && choice_japanese_end(direct)) return true;
+    return choice_japanese_polarity(&text,negative) &&
+           (choice_japanese_nominal(&text) || choice_token(&text,"もの") || choice_token(&text,"の")) &&
+           choice_token(&text,"は") && choice_japanese_selector(&text) && choice_japanese_end(text);
+}
+
+static bool choice_english_nominal(ScienceSpan *text,bool plural)
+{
+    static const char *const names[][2]={
+        {"statement","statements"}, {"description","descriptions"}, {"sentence","sentences"},
+        {"option","options"}, {"choice","choices"}, {"claim","claims"}
+    };
+    for (size_t i=0;i<sizeof names/sizeof *names;++i)
+        if (evidence_word(text,names[i][plural])) return true;
+    return false;
+}
+
+static bool choice_english_question(ScienceSpan text,bool *negative)
+{
+    if (!evidence_word(&text,"which")) return false;
+    bool explicit_one=evidence_word(&text,"one");
+    if (evidence_word(&text,"of")) {
+        if (!evidence_word(&text,"these") &&
+            (!evidence_word(&text,"the") || !evidence_word(&text,"following"))) return false;
+        (void)choice_english_nominal(&text,true);
+    } else if (!explicit_one) (void)choice_english_nominal(&text,false);
+    bool negated=evidence_word(&text,"isn't");
+    if (!negated) {
+        if (!evidence_word(&text,"is")) return false;
+        negated=evidence_word(&text,"not");
+    }
+    bool false_word=evidence_word(&text,"false") || evidence_word(&text,"incorrect") ||
+                    evidence_word(&text,"wrong");
+    if (false_word && negated) return false;
+    if (!false_word && !evidence_word(&text,"true") && !evidence_word(&text,"correct")) return false;
+    *negative=negated || false_word;
+    return choice_trim(text).begin==text.end;
 }
 
 static bool evidence_set_copula(MdScienceEvidenceCandidate *candidate, ScienceSpan subject,
@@ -2918,9 +2996,10 @@ static MdJsonSpan evidence_position(const char *base, ScienceSpan span)
     return (MdJsonSpan){(size_t)(span.begin-base),(size_t)(span.end-base)};
 }
 
-static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool conversational,MdScienceEvidenceQuestion *out)
+bool md_science_evidence_prepare(const char *text,size_t bytes,MdChoiceGrammar grammar,MdScienceEvidenceQuestion *out)
 {
     if (!out) return false;
+    const bool relations=grammar>=MD_CHOICE_RELATIONS;
     *out=(MdScienceEvidenceQuestion){0};
     if (!text || !bytes || bytes>MD_TEXT_LIMIT || !md_utf8_valid(text,bytes) || memchr(text,'\0',bytes))
         return false;
@@ -2966,7 +3045,10 @@ static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool c
         }
         return true;
     }
-    if (!evidence_which_question(stem,conversational,&out->negative_question)) return true;
+    if (grammar==MD_CHOICE_COMPOSED) {
+        if (!choice_english_question(stem,&out->negative_question) &&
+            !choice_japanese_question(stem,&out->negative_question)) return false;
+    } else if (!legacy_which_question(stem,grammar>=MD_CHOICE_CONVERSATIONAL,&out->negative_question)) return true;
     bool common=true;
     ScienceSpan first={0};
     for (size_t i=0;i<count;++i) {
@@ -2990,17 +3072,6 @@ static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool c
     }
     if (common && first.begin) out->anchor=evidence_position(text,first);
     return true;
-}
-
-bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out)
-{
-    return evidence_prepare(text,bytes,false,false,out);
-}
-
-bool md_science_evidence_prepare_relations(const char *text,size_t bytes,bool conversational,
-                                           MdScienceEvidenceQuestion *out)
-{
-    return evidence_prepare(text,bytes,true,conversational,out);
 }
 
 typedef struct {
