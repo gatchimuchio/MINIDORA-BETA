@@ -177,7 +177,7 @@ static CutStatus cut_at(Slice text, const char *const *words, size_t count, Cut 
     return depth ? BAD_GROUP : NO_CUT;
 }
 
-static CutStatus passage(Slice *remaining, Slice *out)
+static CutStatus passage(Slice *remaining, Slice *out, Slice *raw)
 {
     static const char *const separators[] = {"。","\r\n","\n","\r","；",";"};
     while (remaining->bytes) {
@@ -185,9 +185,13 @@ static CutStatus passage(Slice *remaining, Slice *out)
         CutStatus status=cut_at(*remaining,separators,sizeof separators/sizeof *separators,&cut);
         if (status==BAD_GROUP) return status;
         size_t end=status==CUT_FOUND ? cut.offset : remaining->bytes;
-        *out=trim(section(*remaining,0,end));
+        Slice clause=section(*remaining,0,end);
+        *out=trim(clause);
         *remaining=section(*remaining,end+(status==CUT_FOUND ? cut.width : 0u),remaining->bytes);
-        if (out->bytes) return CUT_FOUND;
+        if (out->bytes) {
+            if (raw) *raw=clause;
+            return CUT_FOUND;
+        }
     }
     return NO_CUT;
 }
@@ -274,11 +278,11 @@ MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeade
     }
     static const char *const labels[] = {"識別体系","時点","適用条件"};
     MdRelDocField *fields[]={&out->system,&out->time,&out->condition};
-    Slice rest={source,bytes}, line;
+    Slice rest={source,bytes}, line, raw;
     size_t count=0;
     bool previous_declaration=false, body=false;
     CutStatus status;
-    while ((status=passage(&rest,&line))==CUT_FOUND) {
+    while ((status=passage(&rest,&line,&raw))==CUT_FOUND) {
         if (++count>PASSAGE_LIMIT) return MD_REL_DOC_LIMIT;
         Slice declaration=line;
         MdJsonSpan witness=position(source,line);
@@ -305,7 +309,7 @@ MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeade
             previous_declaration=false;
             if (!body && !starts(line,"#")) {
                 body=true;
-                out->body=witness.begin;
+                out->body=position(source,raw).begin;
             }
             continue;
         }
@@ -584,7 +588,7 @@ MdRelDocStatus md_rel_doc_local_header(const char *source, size_t bytes, MdRelDo
     out->local=true;
     Slice rest={source,bytes}, line;
     static const char *const labels[]={"識別体系","時点","適用条件","対象"};
-    while (passage(&rest,&line)==CUT_FOUND) {
+    while (passage(&rest,&line,NULL)==CUT_FOUND) {
         for (size_t i=0;i<sizeof labels/sizeof *labels;++i) {
             Slice tail=line;
             if (!remove_prefix(&tail,labels[i])) continue;
@@ -658,6 +662,13 @@ void md_rel_doc_enable_labels(MdRelDocHeader *header,MdRelDocLabelVisit visit,vo
     if (!header) return;
     header->label_visit=visit;
     header->label_context=context;
+}
+
+void md_rel_doc_enable_issues(MdRelDocHeader *header,MdRelDocIssueVisit visit,void *context)
+{
+    if (!header) return;
+    header->issue_visit=visit;
+    header->issue_context=context;
 }
 
 static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice formula,
@@ -1141,7 +1152,7 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
     int clauses[GROUND_CHILD_LIMIT], root=-1;
     Slice rest=parts->body, clause;
     CutStatus status;
-    while ((status=passage(&rest,&clause))==CUT_FOUND) {
+    while ((status=passage(&rest,&clause,NULL))==CUT_FOUND) {
         if (count==GROUND_CHILD_LIMIT) {
             out->limited=true;
             status=BAD_GROUP;
@@ -1568,19 +1579,26 @@ static bool emit_material(const MdRelDocHeader *header, const DocumentStatement 
     return formula_wire(&w,header,&statement->expression,&aliases) && visit(context,wire,w.len,witness,aliases);
 }
 
+static void report_issue(const MdRelDocHeader *header,MdRelDocIssue issue,Slice raw)
+{
+    if (header->issue_visit)
+        header->issue_visit(header->issue_context,issue,position(header->source,raw));
+}
+
 static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocalNames *names,
                                      MdRelDocVisit visit, void *context, size_t *skipped, bool formulas)
 {
     if (!header || !header->source || !visit || !skipped || header->body>header->bytes)
         return MD_REL_DOC_INVALID;
     *skipped=0;
-    Slice rest={header->source+header->body,header->bytes-header->body}, line;
+    Slice rest={header->source+header->body,header->bytes-header->body}, line, raw;
     DocumentStatement pending={0};
     MdJsonSpan saved={0};
+    Slice pending_raw={0};
     size_t names_before_pending=0;
     CutStatus status;
     unsigned subject=UNBOUND_SUBJECT;
-    while ((status=passage(&rest,&line))==CUT_FOUND) {
+    while ((status=passage(&rest,&line,&raw))==CUT_FOUND) {
         MdJsonSpan witness=position(header->source,line);
         bool heading=starts(line,"#");
         static const char *const except_words[]={"ただし","但し","例外"};
@@ -1599,7 +1617,11 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
                 if (failure==MD_REL_DOC_OK && saved.end) failure=material_failure(&pending,formulas);
                 if (failure!=MD_REL_DOC_OK) return failure;
                 *skipped+=saved.end ? 2u : 1u;
-                if (names && saved.end) names->count=names_before_pending;
+                if (saved.end) {
+                    report_issue(header,MD_REL_DOC_ISSUE_PRECEDING_CONDITION,pending_raw);
+                    if (names) names->count=names_before_pending;
+                }
+                report_issue(header,MD_REL_DOC_ISSUE_UNADOPTED_EXCEPTION,raw);
             }
             if (formulas && (pending.expression.limited || exception.expression.limited))
                 return MD_REL_DOC_LIMIT;
@@ -1612,6 +1634,7 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
         saved=(MdJsonSpan){0};
         if (heading) {
             if (header->premise_scope) ++*skipped;
+            report_issue(header,MD_REL_DOC_ISSUE_HEADING,raw);
             subject=UNBOUND_SUBJECT;
             continue;
         }
@@ -1632,6 +1655,7 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
                 if (failure!=MD_REL_DOC_OK) return failure;
                 ++*skipped;
                 if (names) names->count=names_before_pending;
+                report_issue(header,MD_REL_DOC_ISSUE_INLINE_EXCEPTION,raw);
             }
             if (formulas && (pending.expression.limited || exception.expression.limited))
                 return MD_REL_DOC_LIMIT;
@@ -1641,12 +1665,14 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
         }
         if (read_material(header,names,line,subject,formulas,false,&pending)) {
             saved=witness;
+            pending_raw=raw;
             subject=material_subject(&pending,formulas);
         } else {
             MdRelDocStatus failure=material_failure(&pending,formulas);
             if (failure!=MD_REL_DOC_OK) return failure;
             if (names && names->full) return MD_REL_DOC_LIMIT;
             ++*skipped;
+            report_issue(header,MD_REL_DOC_ISSUE_UNREAD,raw);
             subject=UNBOUND_SUBJECT;
         }
     }

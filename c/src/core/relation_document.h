@@ -22,6 +22,19 @@ typedef struct { MdJsonSpan value, witness; } MdRelDocField;
 typedef bool (*MdRelDocLabelVisit)(void *context,const char key[65],const char *label,size_t label_bytes,
                                    const char *suffix,const char *time,size_t time_bytes,bool relation);
 
+typedef enum {
+    MD_REL_DOC_ISSUE_HEADING,
+    MD_REL_DOC_ISSUE_UNREAD,
+    MD_REL_DOC_ISSUE_PRECEDING_CONDITION,
+    MD_REL_DOC_ISSUE_UNADOPTED_EXCEPTION,
+    MD_REL_DOC_ISSUE_INLINE_EXCEPTION
+} MdRelDocIssue;
+
+/* Raw is a half-open UTF-8 byte range in the supplied attachment, with
+   outer whitespace intact and the clause separator excluded. Issues are
+   emitted in document order. Discard them if the material scan fails. */
+typedef void (*MdRelDocIssueVisit)(void *context, MdRelDocIssue issue, MdJsonSpan raw);
+
 typedef struct {
     MdJsonSpan name;
     MdRelDocField id;
@@ -48,6 +61,8 @@ typedef struct {
     unsigned quantifier_depth;
     MdRelDocLabelVisit label_visit;
     void *label_context;
+    MdRelDocIssueVisit issue_visit;
+    void *issue_context;
 } MdRelDocHeader;
 
 /* Fields refer to immutable attachment bytes owned by the caller. Repeated
@@ -70,6 +85,7 @@ void md_rel_doc_enable_nullary(MdRelDocHeader *header);
 /* Admit quoted attribution as a scoped claim by its speaker. */
 void md_rel_doc_enable_attribution(MdRelDocHeader *header);
 void md_rel_doc_enable_labels(MdRelDocHeader *header, MdRelDocLabelVisit visit, void *context);
+void md_rel_doc_enable_issues(MdRelDocHeader *header, MdRelDocIssueVisit visit, void *context);
 bool md_rel_doc_scope_equal(const MdRelDocHeader *a, const MdRelDocHeader *b);
 bool md_rel_doc_share_id(const MdRelDocHeader *a, const MdRelDocHeader *b);
 

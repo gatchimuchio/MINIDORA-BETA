@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.33` (`C70.r33`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.34` (`C70.r34`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -418,3 +418,14 @@ CSV up to 256,000 bytes. Attachments retain their original bytes and digest
 when the conversation is reopened. JSON structure and table comparisons
 can use a complete attached pair up to that input limit. Each operation
 applies its own structure and result limits.
+
+
+## Explain a document judgment
+
+Ordinary document judgments show the original passages used in a
+derivation, the resulting steps, and the original passages left unread
+or excluded. JSON presentation retains document hashes and half-open UTF-8
+byte ranges. Follow-up presentation uses the saved judgment. Each document
+in an independent comparison keeps its own evidence. When the explanation
+exceeds the result limit, the response retains the judgment and reports
+the explanation limit.

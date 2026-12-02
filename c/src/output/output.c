@@ -1530,11 +1530,9 @@ static const char *rendered_trace_operation(const char *operation,bool english)
     return NULL;
 }
 
-static bool write_trace_source(MdWriter *w,const MdJson *j,int relation,int location,const char *raw,bool table)
+static bool write_document_excerpt(MdWriter *w,const MdJson *j,int relation,const char *document,
+                                   int start,const char *raw,bool table)
 {
-    if (!node_is(j,location,MD_JSON_ARRAY)) return false;
-    int position=j->nodes[location].child;
-    const char *document=number_text(j,position);
     if (!document) return false;
     unsigned long index=strtoul(document,NULL,10);
     int source=md_json_get(j,relation,"資料出典");
@@ -1542,7 +1540,6 @@ static bool write_trace_source(MdWriter *w,const MdJson *j,int relation,int loca
     int item=j->nodes[source].child;
     for (unsigned long i=1;i<index && item>=0;++i) item=j->nodes[item].next;
     const char *citation=string_field(j,item,"出所");
-    int start=j->nodes[position].next;
     const char *begin=number_text(j,start);
     if (!citation || !begin) return false;
     int finish=j->nodes[start].next;
@@ -1552,6 +1549,14 @@ static bool write_trace_source(MdWriter *w,const MdJson *j,int relation,int loca
     md_write(w," ["); md_write(w,begin); md_write(w,", "); md_write(w,end); md_write(w,")");
     md_write(w," "); write_display(w,raw,DISPLAY_INLINE,table);
     return w->ok;
+}
+
+static bool write_trace_source(MdWriter *w,const MdJson *j,int relation,int location,const char *raw,bool table)
+{
+    if (!node_is(j,location,MD_JSON_ARRAY)) return false;
+    int position=j->nodes[location].child;
+    return position>=0 && write_document_excerpt(w,j,relation,number_text(j,position),
+                                                 j->nodes[position].next,raw,table);
 }
 
 static bool write_trace_step(MdWriter *w,const MdJson *j,int relation,int step,
@@ -1626,6 +1631,37 @@ static bool write_document_trace(MdWriter *w,const MdJson *j,int relation,bool e
     return w->ok && pos<=count && neg<=count;
 }
 
+static bool write_document_explanation(MdWriter *w,const MdJson *j,int relation,bool english)
+{
+    int explanation=md_json_get(j,relation,"資料説明");
+    if (explanation<0) return true;
+    if (!node_is(j,explanation,MD_JSON_OBJECT)) return false;
+    if (md_json_get(j,explanation,"導出")>=0 || node_is(j,md_json_get(j,explanation,"工程制限"),MD_JSON_TRUE)) {
+        md_write(w,english ? "\nDerivation evidence" : "\n導出の根拠");
+        if (!write_document_trace(w,j,explanation,english,false)) return false;
+    }
+    int unused=md_json_get(j,explanation,"未採用原文");
+    if (unused<0) return w->ok;
+    if (!node_is(j,unused,MD_JSON_ARRAY)) return false;
+    static const LocalLabel labels[]={
+        {"見出し","heading"}, {"解釈不能","could not interpret"},
+        {"後続例外の作用域未確定","scope of the following exception is unresolved"},
+        {"例外節を採用しない","exception clause was not adopted"},
+        {"例外付き記載を採用しない","statement with an exception was not adopted"}
+    };
+    for (int item=j->nodes[unused].child;item>=0;item=j->nodes[item].next) {
+        int position=md_json_get(j,item,"原文位置");
+        const char *document=number_text(j,md_json_get(j,item,"資料番号"));
+        const char *classification=string_field(j,item,"分類"), *raw=string_field(j,item,"原文");
+        if (!classification || !node_is(j,position,MD_JSON_ARRAY)) return false;
+        md_write(w,english ? "\nUnused source text (" : "\n未採用原文（");
+        write_label(w,classification,english,labels,sizeof labels/sizeof *labels);
+        md_write(w,english ? ") " : "） ");
+        if (!write_document_excerpt(w,j,explanation,document,j->nodes[position].child,raw,false)) return false;
+    }
+    return w->ok;
+}
+
 char *md_output_document_relation(const MdJson *j,int relation,bool english,const char *format)
 {
     if (format && !strcmp(format,"JSON")) return render_document_relation_json(j,relation);
@@ -1634,14 +1670,19 @@ char *md_output_document_relation(const MdJson *j,int relation,bool english,cons
     int members=md_json_get(j,relation,"資料別判定");
     if (members<0) {
         if (!write_document_relation(&w,j,relation,english,false)) return NULL;
-        if (format && (!strcmp(format,"表") || !strcmp(format,"手順")) &&
-            !write_document_trace(&w,j,relation,english,!strcmp(format,"表"))) return NULL;
+        if (format && (!strcmp(format,"表") || !strcmp(format,"手順"))) {
+            if (!write_document_trace(&w,j,relation,english,!strcmp(format,"表"))) return NULL;
+        } else if (!write_document_explanation(&w,j,relation,english)) return NULL;
     } else {
         if (!node_is(j,members,MD_JSON_ARRAY) || j->nodes[members].child<0) return NULL;
         md_write(&w,english ? "Assessment by document" : "資料ごとの判定");
         for (int row=j->nodes[members].child;row>=0;row=j->nodes[row].next)
-            if (!write_document_relation(&w,j,row,english,true)) return NULL;
+            if (!write_document_relation(&w,j,row,english,true) ||
+                !write_document_explanation(&w,j,row,english)) return NULL;
     }
+    if (node_is(j,md_json_get(j,relation,"資料説明制限"),MD_JSON_TRUE))
+        md_write(&w,english ? "\nThe document explanation exceeds the recording limits." :
+                             "\n資料の説明は記録上限を超えています。");
     if (!w.ok) return NULL;
     const char *prefix=format && !strcmp(format,"箇条書き") ? "- " :
                        format && !strcmp(format,"引用") ? "> " : NULL;

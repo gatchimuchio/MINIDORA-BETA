@@ -706,7 +706,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -8262,7 +8262,7 @@ static void write_document_index(MdWriter *w,size_t index)
 }
 
 static bool write_document_trace(MdWriter *w,const ScopedRelationSource *docs,const ScopedRelationClaims *claims,
-                                 const MdRelDocumentTrace *trace,MdTruth truth)
+                                 const MdRelDocumentTrace *trace,MdTruth truth,const size_t *document_numbers)
 {
     if (trace->support>trace->count || trace->refutation>trace->count ||
         (trace->support!=0)!=((truth & MD_TRUTH_TRUE)!=0) ||
@@ -8293,7 +8293,9 @@ static bool write_document_trace(MdWriter *w,const ScopedRelationSource *docs,co
             size_t document=claims->documents[node->source];
             const ChatSource *source=&docs[document].source;
             if (position.begin>=position.end || position.end>source->length) return false;
-            md_write(w,",\"前提資料\":["); write_document_index(w,document+1u);
+            size_t document_number=document_numbers ? document_numbers[document] : document+1u;
+            if (!document_number) return false;
+            md_write(w,",\"前提資料\":["); write_document_index(w,document_number);
             md_write(w,","); write_document_index(w,position.begin);
             md_write(w,","); write_document_index(w,position.end);
             md_write(w,"],\"原文\":");
@@ -8313,7 +8315,7 @@ static bool finish_document_trace(MdWriter *writer,const ScopedRelationSource *d
 {
     MdWriter base=*writer;
     if (!trace->limited) {
-        if (!write_document_trace(writer,docs,claims,trace,truth)) return false;
+        if (!write_document_trace(writer,docs,claims,trace,truth,NULL)) return false;
         md_write(writer,"}");
         MdJson record;
         if (writer->ok && writer->len<=4800u && md_json_parse(&record,writer->buf,writer->len) &&
@@ -8325,13 +8327,103 @@ static bool finish_document_trace(MdWriter *writer,const ScopedRelationSource *d
     return true;
 }
 
+typedef struct {
+    MdRelDocIssue kind;
+    MdJsonSpan raw;
+    size_t document;
+} ScopedDocumentIssue;
+
+typedef struct {
+    ScopedDocumentIssue entries[128];
+    size_t count, document;
+    bool limited;
+} ScopedDocumentIssues;
+
+static void collect_document_issue(void *context,MdRelDocIssue kind,MdJsonSpan raw)
+{
+    ScopedDocumentIssues *issues=context;
+    if (issues->count==sizeof issues->entries/sizeof issues->entries[0]) {
+        issues->limited=true;
+        return;
+    }
+    issues->entries[issues->count++]=(ScopedDocumentIssue){kind,raw,issues->document};
+}
+
+static const char *document_issue_label(MdRelDocIssue issue)
+{
+    switch (issue) {
+        case MD_REL_DOC_ISSUE_HEADING: return "見出し";
+        case MD_REL_DOC_ISSUE_UNREAD: return "解釈不能";
+        case MD_REL_DOC_ISSUE_PRECEDING_CONDITION: return "後続例外の作用域未確定";
+        case MD_REL_DOC_ISSUE_UNADOPTED_EXCEPTION: return "例外節を採用しない";
+        case MD_REL_DOC_ISSUE_INLINE_EXCEPTION: return "例外付き記載を採用しない";
+    }
+    return NULL;
+}
+
+static bool write_document_explanation(MdWriter *w,const ScopedRelationSource *docs,size_t count,
+                                       const bool *scanned,const ScopedRelationClaims *claims,
+                                       const MdRelDocumentTrace *trace,MdTruth truth,
+                                       const ScopedDocumentIssues *issues)
+{
+    if (issues->limited) { w->ok=false; return true; }
+    if (!trace->count && !trace->limited && !issues->count) return true;
+    size_t document_numbers[RELATION_DOCUMENT_LIMIT]={0}, source_count=0;
+    md_write(w,",\"資料説明\":{\"資料出典\":[");
+    for (size_t i=0;i<count;++i) {
+        if (!scanned[i]) continue;
+        const ChatSource *source=&docs[i].source;
+        if (source_count) md_write(w,",");
+        document_numbers[i]=++source_count;
+        md_write(w,"{\"資料ID\":"); md_quote_n(w,source->id,strlen(source->id));
+        md_write(w,",\"出所\":"); md_quote_n(w,source->citation,strlen(source->citation));
+        md_write(w,",\"内容SHA256\":"); md_quote_n(w,docs[i].digest,64u);
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+    if (trace->limited) md_write(w,",\"工程制限\":true");
+    else if (trace->count && !write_document_trace(w,docs,claims,trace,truth,document_numbers)) return false;
+    if (issues->count) {
+        md_write(w,",\"未採用原文\":[");
+        for (size_t i=0;i<issues->count && w->ok;++i) {
+            const ScopedDocumentIssue *issue=&issues->entries[i];
+            if (issue->document>=count || !document_numbers[issue->document]) return false;
+            const ChatSource *source=&docs[issue->document].source;
+            const char *label=document_issue_label(issue->kind);
+            MdJsonSpan raw=issue->raw;
+            if (!label || raw.begin>=raw.end || raw.end>source->length) return false;
+            if (i) md_write(w,",");
+            md_write(w,"{\"資料番号\":"); write_document_index(w,document_numbers[issue->document]);
+            md_write(w,",\"原文位置\":["); write_document_index(w,raw.begin);
+            md_write(w,","); write_document_index(w,raw.end);
+            md_write(w,"],\"分類\":"); md_quote_n(w,label,strlen(label));
+            md_write(w,",\"原文\":"); md_quote_n(w,source->text+raw.begin,raw.end-raw.begin);
+            md_write(w,"}");
+        }
+        md_write(w,"]");
+    }
+    md_write(w,"}");
+    return true;
+}
+
+static bool document_evidence_fits(const MdWriter *writer,MdJson *parsed)
+{
+    return writer->ok && writer->len<=4800u && md_json_parse(parsed,writer->buf,writer->len) &&
+           parsed->count<=MD_JSON_NODES-86u;
+}
+
 static MdStatus scoped_relation_verdict(const RequestContext *ctx,
                                         const MdRecorded *const *inputs,size_t count,size_t target,
                                         size_t begin,size_t end,const char *scope,const char *premise_set,
-                                        MdWriter *writer,MdTruth *truth,const char **reason)
+                                        MdWriter *writer,MdWriter *explanation,MdTruth *truth,const char **reason)
 {
     const bool single=count==1u, formal=premise_set!=NULL;
-    const bool traced=ctx->c70_r29 && formal;
+    const bool formal_trace=ctx->c70_r29 && formal;
+    const bool ordinary_trace=explanation && explanation->ok;
+    const bool traced=formal_trace || ordinary_trace;
+    const size_t record_start=writer->len;
+    bool scanned[RELATION_DOCUMENT_LIMIT]={0};
+    ScopedDocumentIssues issues={0};
     MdRelDocumentTrace trace={0};
     DocumentTraceLabels trace_labels={0};
     MdStatus status=MD_OK;
@@ -8355,7 +8447,7 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
             *reason="RELATION_DOCUMENT_FORMAL_UNREAD";
             goto finish;
         }
-        if ((single || formal) &&
+        if ((single || formal || (ordinary_trace && item->usable)) &&
             !md_artifact_sha256(item->source.text,item->source.length,item->digest)) {
             status=MD_ERROR; goto finish;
         }
@@ -8403,6 +8495,11 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
         if (!docs[i].usable || (!formal && !single &&
             !md_rel_doc_scope_equal(&docs[target].scope,&docs[i].scope))) continue;
         set.document=i;
+        if (ordinary_trace) {
+            issues.document=i;
+            md_rel_doc_enable_issues(&docs[i].scope,collect_document_issue,&issues);
+        }
+        scanned[i]=true;
         size_t omitted=0, before=set.count;
         MdRelDocStatus parsed=ctx->c70_r15 ?
             md_rel_doc_each_formula(&docs[i].scope,collect_scoped_relation,&set,&omitted) :
@@ -8494,10 +8591,25 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
     md_write(writer,",\"共通根拠\":"); write_scoped_proof(writer,docs,count,&set,roles,MD_TRUTH_CONFLICT);
     md_write(writer,",\"宣言根拠\":"); write_scoped_declarations(writer,docs,count,masks);
     if (ctx->c70_r20 && connected) write_scoped_candidates(writer,docs,&set,&review);
-    if (traced) {
+    if (formal_trace) {
         trace.limited|=trace_labels.limited;
         if (!finish_document_trace(writer,docs,&set,&trace,proof.truth)) { status=MD_ERROR; goto finish; }
-    } else md_write(writer,"}");
+    } else {
+        md_write(writer,"}");
+        if (ordinary_trace && writer->ok) {
+            md_write(explanation,writer->buf+record_start);
+            if (explanation->ok) {
+                --explanation->len; /* Replace the copied row's closing brace. */
+                explanation->buf[explanation->len]='\0';
+                trace.limited|=connected && trace_labels.limited;
+                if (!write_document_explanation(explanation,docs,count,scanned,&set,&trace,proof.truth,&issues)) {
+                    status=MD_ERROR;
+                    goto finish;
+                }
+                md_write(explanation,"}");
+            }
+        }
+    }
     *truth=proof.truth;
 finish:
     md_rel_document_trace_free(&trace);
@@ -8638,18 +8750,26 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     }
     for (size_t i=0;i<count;++i) details->source_ids[i]=inputs[i]->id;
     MdWriter w={result->evidence,0,sizeof result->evidence,true};
+    char enriched[sizeof result->evidence];
+    MdWriter extra={enriched,0,sizeof enriched,true};
+    MdWriter *explanation=ctx->c70_r34 && !formal ? &extra : NULL;
     MdTruth truth=MD_TRUTH_UNKNOWN;
     const char *scope=unique ? "唯一資料" : "単独";
     const char *premise_set=unique_formal ? "唯一資料" : formal ? (formal_named ? "指定資料" : "全資料") : NULL;
     if (collection) {
-        md_write(&w,named_collection ? "{\"判定\":\"資料別\",\"資料範囲\":\"指定資料別\",\"資料別判定\":[" :
-                                       "{\"判定\":\"資料別\",\"資料範囲\":\"登録資料\",\"資料別判定\":[");
+        const char *opening=named_collection ? "{\"判定\":\"資料別\",\"資料範囲\":\"指定資料別\",\"資料別判定\":[" :
+                                               "{\"判定\":\"資料別\",\"資料範囲\":\"登録資料\",\"資料別判定\":[";
+        md_write(&w,opening);
+        if (explanation) md_write(explanation,opening);
         for (size_t i=0;i<count;++i) {
-            if (i) md_write(&w,",");
+            if (i) {
+                md_write(&w,",");
+                if (explanation) md_write(explanation,",");
+            }
             /* Each member has its own identifiers, premises and proof closure. */
             size_t offset=w.len;
             MdTruth verdict=MD_TRUTH_UNKNOWN;
-            status=scoped_relation_verdict(ctx,inputs+i,1u,0u,begin,end,scope,NULL,&w,&verdict,reason);
+            status=scoped_relation_verdict(ctx,inputs+i,1u,0u,begin,end,scope,NULL,&w,explanation,&verdict,reason);
             if (status!=MD_OK) return status;
             if (w.len!=offset) continue;
             /* One unresolvable source cannot suppress an independent result. */
@@ -8666,16 +8786,31 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
             md_write(&w,",\"理由\":");
             md_quote_n(&w,*reason,strlen(*reason));
             md_write(&w,"}");
+            if (explanation && w.ok) md_write(explanation,w.buf+offset);
         }
         md_write(&w,"]}");
+        if (explanation) md_write(explanation,"]}");
         *reason="RELATION_DOCUMENT_COLLECTION_EVALUATED";
     } else {
-        status=scoped_relation_verdict(ctx,inputs,count,target,begin,end,scope,premise_set,&w,&truth,reason);
+        status=scoped_relation_verdict(ctx,inputs,count,target,begin,end,scope,premise_set,&w,explanation,&truth,reason);
         if (status!=MD_OK || !w.len) return status;
     }
     MdJson verified;
-    if (!w.ok || w.len>4800u || !md_json_parse(&verified,result->evidence,w.len) ||
-        verified.count>MD_JSON_NODES-86u) { *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK; }
+    if (!document_evidence_fits(&w,&verified)) { *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK; }
+    if (explanation) {
+        if (document_evidence_fits(explanation,&verified)) memcpy(w.buf,enriched,extra.len+1u);
+        else {
+            /* An optional explanation cannot displace any independent verdict. */
+            MdWriter summary=w;
+            --summary.len;
+            md_write(&summary,",\"資料説明制限\":true}");
+            if (!document_evidence_fits(&summary,&verified)) {
+                w.buf[w.len-1u]='}';
+                w.buf[w.len]='\0';
+                if (!document_evidence_fits(&w,&verified)) return MD_ERROR;
+            }
+        }
+    }
     if (details->document_maximum) {
         char *rendered=md_output_document_relation(&verified,0,!strcmp(details->locale,"en"),format);
         if (!rendered) { *reason="SPECIALIZED_RESOURCE_LIMIT"; return MD_OK; }
@@ -12048,6 +12183,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r30 = grammar >= MD_INPUT_C70_R30,
         .c70_r31 = grammar >= MD_INPUT_C70_R31,
         .c70_r32 = grammar >= MD_INPUT_C70_R32,
+        .c70_r34 = grammar >= MD_INPUT_C70_R34,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
