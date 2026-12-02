@@ -6,6 +6,9 @@
 
 #define MD_JSON_LIMIT 8192
 #define MD_JSON_NODES 512
+#define MD_JSON_WIDE_BYTE_LIMIT 256000u
+#define MD_JSON_WIDE_NODE_LIMIT 32768u
+#define MD_JSON_WIDE_DEPTH_LIMIT 64u
 
 typedef enum MdJsonKind {
     MD_JSON_OBJECT,
@@ -51,10 +54,13 @@ typedef struct {
     size_t object_member_limit;
     unsigned depth_limit;
     size_t count, used;
+    MdJsonSpan *key_spans;
 } MdJsonStorage;
 
 /* The caller supplies disjoint, fixed buffers for node_cap nodes, optional
-   node_cap raw spans, and arena_cap bytes. Value pointers borrow the arena.
+   node_cap raw value spans, optional node_cap raw key spans, and arena_cap
+   bytes. Key spans are half-open byte ranges including the original quotes,
+   or {0, 0} for the root and array elements. Value pointers borrow the arena.
    The root is 0 on success. Depth is measured from 0, with a limit of 64. A nonzero
    object_member_limit restricts object shape. Count and used are reset on
    failure. An optional fault receives the raw byte offset where parsing ends. */
@@ -68,6 +74,10 @@ bool md_json_escaped_range(const char *source,size_t size,MdJsonSpan decoded,MdJ
 typedef enum { MD_POINTER_OK, MD_POINTER_INVALID, MD_POINTER_MISSING } MdJsonPointerStatus;
 MdJsonPointerStatus md_json_pointer(const MdJson *json, const char *path,
                                     size_t length, int *selected);
+/* Resolve a pointer in a parsed document. Array indices must be canonical
+   nonnegative decimal integers. */
+MdJsonPointerStatus md_json_storage_pointer(const MdJsonStorage *storage, const char *path,
+                                            size_t length, int *selected);
 int md_json_get(const MdJson *json, int obj, const char *key);
 bool md_utf8_valid(const char *data, size_t size);
 

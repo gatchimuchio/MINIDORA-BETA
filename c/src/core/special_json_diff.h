@@ -3,7 +3,6 @@
 
 #include "../common/json.h"
 
-#define MD_JSON_DIFF_SOURCE_LIMIT 256000u
 #define MD_JSON_DIFF_REPORT_LIMIT 256000u
 
 typedef enum {

@@ -706,7 +706,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -3912,9 +3912,9 @@ static void write_diff_summary(MdWriter *w,const TableDiffWriter *view,const Cha
     write_diff_sources(w,sources,view->tables,diff->key_column);
 }
 
-/* The payload already contains a complete comparison and the summary prefix.
-   The compact judgment can either embed it or name the same sealed report. */
-static MdStatus publish_diff_output(const RequestContext *ctx,MdWriter report,size_t start,size_t summary_end,
+/* The payload contains a complete result and its summary prefix. The
+   judgment can either embed it or name the same sealed report. */
+static MdStatus publish_document_output(const RequestContext *ctx,MdWriter report,size_t start,size_t summary_end,
                                     const char *filename,const char *success,DecisionDetails *details,
                                     MdMathResult *result,const char **reason)
 {
@@ -3965,7 +3965,7 @@ static MdStatus publish_table_diff(const RequestContext *ctx,const TableDiffWrit
     md_write(&report,",\"changes\":["); md_write(&report,view->changes.buf);
     md_write(&report,"],\"照合位置\":["); md_write(&report,view->proof.buf);
     md_write(&report,"]}");
-    return publish_diff_output(ctx,report,start,summary_end,table_diff_report,
+    return publish_document_output(ctx,report,start,summary_end,table_diff_report,
         view->json ? "JSON_TABLE_COMPARED" : "CSV_TABLE_COMPARED",details,result,reason);
 }
 
@@ -4154,14 +4154,13 @@ static MdStatus evaluate_structure_diff(const RequestContext *ctx,const MdJson *
         *reason="SPECIALIZED_RESOURCE_LIMIT";
         return MD_OK;
     }
-    return publish_diff_output(ctx,report,start,summary_end,structure_diff_report,
+    return publish_document_output(ctx,report,start,summary_end,structure_diff_report,
                                "JSON_STRUCTURAL_COMPARED",details,result,reason);
 }
 
-static int diff_storage_field(const MdJsonStorage *storage,int object,const char *key)
+static int json_storage_member(const MdJsonStorage *storage,int object,const char *key,size_t length)
 {
     if (object<0 || storage->nodes[object].kind!=MD_JSON_OBJECT) return -1;
-    size_t length=strlen(key);
     for (int i=storage->nodes[object].child;i>=0;i=storage->nodes[i].next) {
         const MdJsonNode *node=&storage->nodes[i];
         if (node->key_len==length && !memcmp(node->key,key,length)) return i;
@@ -4169,11 +4168,291 @@ static int diff_storage_field(const MdJsonStorage *storage,int object,const char
     return -1;
 }
 
+static int diff_storage_field(const MdJsonStorage *storage,int object,const char *key)
+{
+    return json_storage_member(storage,object,key,strlen(key));
+}
+
 static bool diff_storage_value(const MdJsonStorage *storage,int node,MdJsonKind kind,const char *value)
 {
     return node>=0 && storage->nodes[node].kind==kind &&
            (!value || (storage->nodes[node].text_len==strlen(value) &&
                        !memcmp(storage->nodes[node].text,value,strlen(value))));
+}
+
+enum { JSON_OBJECT_FIELD_LIMIT=256, JSON_STATS_FIELD_LIMIT=4096 };
+
+typedef struct {
+    int field;
+    MdJsonSpan key_output,value_output;
+} JsonProjectionField;
+
+static void write_json_slice(MdWriter *w,const char *text,size_t bytes)
+{
+    if (!w->ok) return;
+    if (bytes>=w->cap-w->len) { w->ok=false; return; }
+    memcpy(w->buf+w->len,text,bytes);
+    w->len+=bytes;
+    w->buf[w->len]='\0';
+}
+
+static void write_root_json_pointer(MdWriter *w,const MdJsonNode *key)
+{
+    /* Every requested key was selected from a bounded input span. */
+    char pointer[2u*MD_TEXT_LIMIT+1u];
+    if (key->key_len>MD_TEXT_LIMIT) { w->ok=false; return; }
+    size_t bytes=0;
+    pointer[bytes++]='/';
+    for (size_t i=0;i<key->key_len;++i) {
+        char byte=key->key[i];
+        if (byte=='~' || byte=='/') {
+            pointer[bytes++]='~';
+            pointer[bytes++]=byte=='~' ? '0' : '1';
+        } else pointer[bytes++]=byte;
+    }
+    md_quote_n(w,pointer,bytes);
+}
+
+static void write_json_source_span(MdWriter *w,const ChatSource *source,MdJsonSpan span)
+{
+    char digest[65];
+    if (!md_artifact_sha256(source->text+source->begin+span.begin,span.end-span.begin,digest)) {
+        w->ok=false;
+        return;
+    }
+    md_write(w,"{\"範囲\":");
+    write_diff_range(w,source->begin+span.begin,source->begin+span.end);
+    md_write(w,",\"SHA256\":"); md_quote_n(w,digest,64u);
+    md_write(w,"}");
+}
+
+static void write_document_report_head(MdWriter *report,const RequestContext *ctx)
+{
+    md_write(report,"{\"版\":1,\"判断ID\":"); md_quote_n(report,ctx->jid,strlen(ctx->jid));
+    md_write(report,",\"報告\":");
+}
+
+static MdStatus project_json_fields(const RequestContext *ctx,const ChatSource *source,const MdJsonStorage *json,
+                                    const MdJson *fields,DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    const size_t count=children(fields,0);
+    if (json->nodes[0].kind!=MD_JSON_OBJECT) { *reason="JSON_OBJECT_PROJECT_SHAPE"; return MD_OK; }
+
+    JsonProjectionField selected[JSON_OBJECT_FIELD_LIMIT];
+    size_t next=0;
+    for (int item=fields->nodes[0].child;item>=0;item=fields->nodes[item].next) {
+        const MdJsonNode *name=&fields->nodes[item];
+        int member=json_storage_member(json,0,name->text,name->text_len);
+        if (member<0) { *reason="JSON_OBJECT_PROJECT_FIELD"; return MD_OK; }
+        for (size_t prior=0;prior<next;++prior)
+            if (selected[prior].field==member) { *reason="JSON_OBJECT_PROJECT_DUPLICATE_FIELD"; return MD_OK; }
+        selected[next++]=(JsonProjectionField){.field=member};
+    }
+
+    char *text=malloc(MD_JSON_DIFF_REPORT_LIMIT+1u);
+    if (!text) return MD_ERROR;
+    MdWriter projection={text,0,MD_JSON_DIFF_REPORT_LIMIT+1u,true};
+    md_write(&projection,"{");
+    for (size_t i=0;i<count && projection.ok;++i) {
+        JsonProjectionField *item=&selected[i];
+        const MdJsonNode *node=&json->nodes[item->field];
+        MdJsonSpan span=json->spans[item->field];
+        if (i) md_write(&projection,",");
+        item->key_output.begin=projection.len;
+        md_quote_n(&projection,node->key,node->key_len);
+        item->key_output.end=projection.len;
+        md_write(&projection,":");
+        item->value_output.begin=projection.len;
+        write_json_slice(&projection,source->text+source->begin+span.begin,span.end-span.begin);
+        item->value_output.end=projection.len;
+    }
+    md_write(&projection,"}");
+    if (!projection.ok) {
+        free(text);
+        *reason="JSON_OBJECT_PROJECT_OUTPUT_LIMIT";
+        return MD_OK;
+    }
+    char source_digest[65],output_digest[65];
+    if (!md_artifact_sha256(source->text+source->begin,source->end-source->begin,source_digest) ||
+        !md_artifact_sha256(text,projection.len,output_digest)) { free(text); return MD_ERROR; }
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) { free(text); return MD_ERROR; }
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    write_document_report_head(&report,ctx);
+    size_t start=report.len;
+    md_write(&report,"{\"処理\":\"JSONオブジェクト抽出\",\"件数\":"); write_join_size(&report,count);
+    md_write(&report,",\"根拠\":");
+    write_specialized_origin_sealed(&report,source,source->begin,source->end,source_digest);
+    md_write(&report,",\"出力SHA256\":"); md_quote_n(&report,output_digest,64u);
+    size_t summary=report.len;
+    md_write(&report,",\"json\":"); md_quote_n(&report,text,projection.len);
+    free(text);
+    md_write(&report,",\"fields\":[");
+    for (size_t i=0;i<count && report.ok;++i) {
+        const JsonProjectionField *item=&selected[i];
+        const MdJsonNode *node=&json->nodes[item->field];
+        if (i) md_write(&report,",");
+        md_write(&report,"{\"名前\":"); md_quote_n(&report,node->key,node->key_len);
+        md_write(&report,",\"ポインター\":"); write_root_json_pointer(&report,node);
+        md_write(&report,",\"キー原文\":");
+        write_json_source_span(&report,source,json->key_spans[item->field]);
+        md_write(&report,",\"値原文\":");
+        write_json_source_span(&report,source,json->spans[item->field]);
+        md_write(&report,",\"キー出力範囲\":");
+        write_diff_range(&report,item->key_output.begin,item->key_output.end);
+        md_write(&report,",\"値出力範囲\":");
+        write_diff_range(&report,item->value_output.begin,item->value_output.end);
+        md_write(&report,"}");
+    }
+    md_write(&report,"]}");
+    if (!report.ok || report.len-start>MD_JSON_DIFF_REPORT_LIMIT) {
+        free(payload);
+        *reason="JSON_OBJECT_PROJECT_OUTPUT_LIMIT";
+        return MD_OK;
+    }
+    return publish_document_output(ctx,report,start,summary,"json-object-project.jsonl","JSON_OBJECT_PROJECTED",
+                                   details,result,reason);
+}
+
+typedef struct {
+    const MdJsonStorage *json;
+    int next;
+} JsonStatisticsValues;
+
+static bool read_json_statistics_value(void *context,size_t index,const char **text,size_t *bytes)
+{
+    (void)index;
+    JsonStatisticsValues *values=context;
+    if (values->next<0) return false;
+    const MdJsonNode *node=&values->json->nodes[values->next];
+    values->next=node->next;
+    *text=node->text;
+    *bytes=node->text_len;
+    return node->kind==MD_JSON_NUMBER;
+}
+
+static MdStatus json_array_statistics(const RequestContext *ctx,const ChatSource *source,const MdJsonStorage *json,
+                                       const char *path,size_t path_bytes,DecisionDetails *details,
+                                       MdMathResult *result,const char **reason)
+{
+    int selected;
+    MdJsonPointerStatus located=md_json_storage_pointer(json,path,path_bytes,&selected);
+    if (located!=MD_POINTER_OK) {
+        *reason=located==MD_POINTER_INVALID ? "INVALID_JSON_POINTER" : "JSON_POINTER_NOT_FOUND";
+        return MD_OK;
+    }
+    const MdJsonNode *array=&json->nodes[selected];
+    if (array->kind!=MD_JSON_ARRAY) { *reason="JSON_STATISTICS_NOT_ARRAY"; return MD_OK; }
+    size_t count=0;
+    bool numeric=true;
+    for (int item=array->child;item>=0;item=json->nodes[item].next) {
+        ++count;
+        numeric &= json->nodes[item].kind==MD_JSON_NUMBER;
+    }
+    if (!count || count>JSON_STATS_FIELD_LIMIT) { *reason="JSON_STATISTICS_INPUT_LIMIT"; return MD_OK; }
+    if (!numeric) { *reason="JSON_STATISTICS_NON_NUMERIC"; return MD_OK; }
+    char digest[65];
+    if (!md_artifact_sha256(source->text+source->begin,source->end-source->begin,digest)) return MD_ERROR;
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    write_document_report_head(&report,ctx);
+    size_t start=report.len;
+    md_write(&report,"{\"処理\":\"JSON配列統計\",\"件数\":"); write_join_size(&report,count);
+    md_write(&report,",\"pointer\":"); md_quote_n(&report,path,path_bytes);
+    md_write(&report,",\"根拠\":");
+    MdJsonSpan span=json->spans[selected];
+    write_specialized_origin_sealed(&report,source,source->begin+span.begin,source->begin+span.end,digest);
+    size_t summary=report.len;
+    md_write(&report,",\"statistics\":");
+    JsonStatisticsValues values={json,array->child};
+    MdStatus status=md_math_json_number_statistics(count,read_json_statistics_value,&values,result,&report);
+    if (status!=MD_OK || !result->adopted) {
+        *reason=result->reason;
+        free(payload);
+        return status;
+    }
+    result->adopted=false;
+    md_write(&report,",\"spans\":[");
+    for (int item=array->child;item>=0 && report.ok;item=json->nodes[item].next) {
+        if (item!=array->child) md_write(&report,",");
+        span=json->spans[item];
+        const MdJsonNode *number=&json->nodes[item];
+        md_write(&report,"["); write_join_size(&report,source->begin+span.begin);
+        md_write(&report,","); write_join_size(&report,source->begin+span.end);
+        md_write(&report,","); md_quote_n(&report,number->text,number->text_len);
+        md_write(&report,"]");
+    }
+    md_write(&report,"]}");
+    return publish_document_output(ctx,report,start,summary,"json-statistics.jsonl","JSON_ARRAY_STATISTICS_COMPUTED",
+                                   details,result,reason);
+}
+
+static MdStatus evaluate_json_document_analysis(const RequestContext *ctx,const MdJson *j,int op,
+                                                 DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    const int ref=field(j,op,"参照"), mode=field(j,op,"計算種別"), type=field(j,ref,"種別");
+    const bool named=str_is(j,mode,"資料名"), project=str_is(j,field(j,op,"演算"),"JSONオブジェクト抽出");
+    size_t count;
+    MdChatSpan selector[1];
+    if (!ctx->c70_r35 || !object_size(j,op,3u+(size_t)named) || (mode>=0 && !named) ||
+        !(str_is(j,type,"原文") || str_is(j,type,"資料")) ||
+        !input_spans(ctx,j,op,selector,1u,&count) || selector[0].begin==selector[0].end) return MD_REJECTED;
+    const char *selection=ctx->source+selector[0].begin;
+    size_t bytes=selector[0].end-selector[0].begin;
+    MdJson argument;
+    if (project) {
+        if (!md_json_parse_document(&argument,selection,bytes,NULL) ||
+            !kind(&argument,0,MD_JSON_ARRAY) || !children(&argument,0) ||
+            children(&argument,0)>JSON_OBJECT_FIELD_LIMIT) {
+            *reason="JSON_OBJECT_PROJECT_FIELDS";
+            return MD_OK;
+        }
+        for (int item=argument.nodes[0].child;item>=0;item=argument.nodes[item].next)
+            if (!kind(&argument,item,MD_JSON_STRING)) { *reason="JSON_OBJECT_PROJECT_FIELDS"; return MD_OK; }
+    } else if (*selection=='"') {
+        if (!md_json_parse_document(&argument,selection,bytes,NULL) || !kind(&argument,0,MD_JSON_STRING)) {
+            *reason="INVALID_JSON_POINTER";
+            return MD_OK;
+        }
+        selection=argument.nodes[0].text;
+        bytes=argument.nodes[0].text_len;
+    }
+    ChatSource source={0};
+    MdStatus status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+                            chat_source(ctx,j,ref,&source,details,reason);
+    if (status!=MD_OK || !source.text) return status;
+    const size_t source_bytes=source.end-source.begin;
+    if (!source_bytes || source_bytes>MD_JSON_WIDE_BYTE_LIMIT) {
+        *reason=project ? "JSON_OBJECT_PROJECT_INPUT_LIMIT" : "SPECIALIZED_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    if (source_bytes>=3u && !memcmp(source.text+source.begin,"\xef\xbb\xbf",3u)) {
+        *reason="INVALID_JSON_DOCUMENT";
+        return MD_OK;
+    }
+    /* Use the same source and node limits as structural JSON comparison. */
+    const size_t capacity=source_bytes<MD_JSON_WIDE_NODE_LIMIT ? source_bytes : MD_JSON_WIDE_NODE_LIMIT;
+    const size_t arena=source_bytes+2u*capacity+1u;
+    MdJsonStorage document={
+        .nodes=malloc(capacity*sizeof *document.nodes),.spans=malloc(capacity*sizeof *document.spans),
+        .key_spans=project ? malloc(capacity*sizeof *document.key_spans) : NULL,.arena=malloc(arena),
+        .node_cap=capacity,.arena_cap=arena,.byte_cap=MD_JSON_WIDE_BYTE_LIMIT,.depth_limit=MD_JSON_WIDE_DEPTH_LIMIT
+    };
+    status=MD_ERROR;
+    if (document.nodes && document.spans && document.arena && (!project || document.key_spans)) {
+        const MdJsonParseStatus parsed=md_json_parse_document_into(&document,source.text+source.begin,source_bytes,NULL);
+        if (parsed==MD_JSON_PARSE_OK)
+            status=project ? project_json_fields(ctx,&source,&document,&argument,details,result,reason) :
+                             json_array_statistics(ctx,&source,&document,selection,bytes,details,result,reason);
+        else {
+            *reason=parsed==MD_JSON_PARSE_DUPLICATE_KEY ? "DUPLICATE_JSON_KEY" :
+                    parsed==MD_JSON_PARSE_LIMIT ? "SPECIALIZED_RESOURCE_LIMIT" : "INVALID_JSON_DOCUMENT";
+            status=MD_OK;
+        }
+    }
+    free(document.nodes); free(document.spans); free(document.key_spans); free(document.arena);
+    return status;
 }
 
 static bool diff_archive_list(const MdRecorded *prior,const char *format,bool structural,
@@ -8854,6 +9133,8 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"厳密代数","資料","exact-polynomial-algebra","1",evaluate_algebra},
     {"CSV構造化","資料","csv-structure","1",evaluate_csv},
     {"JSON値選択","資料","json-pointer","1",evaluate_json_selection},
+    {"JSONオブジェクト抽出","資料","json-object-project","1",evaluate_json_document_analysis},
+    {"JSON配列統計","資料","json-array-statistics","1",evaluate_json_document_analysis},
     {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
     {"JSON集計","資料","json-table-group-statistics","1",evaluate_csv_extended},
     {"JSON内部結合","資料",table_join_capability,"1",evaluate_json_table_join},
@@ -12184,6 +12465,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r31 = grammar >= MD_INPUT_C70_R31,
         .c70_r32 = grammar >= MD_INPUT_C70_R32,
         .c70_r34 = grammar >= MD_INPUT_C70_R34,
+        .c70_r35 = grammar >= MD_INPUT_C70_R35,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

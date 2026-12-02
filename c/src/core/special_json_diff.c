@@ -6,7 +6,6 @@
 #include <string.h>
 
 enum {
-    JSON_DIFF_NODE_LIMIT = 32768, JSON_DIFF_DEPTH_LIMIT = 64,
     JSON_DIFF_COUNT_LIMIT = 4096, JSON_DIFF_RECORD_COST = 512,
     JSON_NUMBER_TEXT_LIMIT = 1024, JSON_EXPONENT_LIMIT = 1024, JSON_EXPONENT_DIGITS = 4,
     JSON_RATIONAL_BITS = 4096, JSON_RATIONAL_WORDS = JSON_RATIONAL_BITS / 32,
@@ -227,7 +226,7 @@ static MdJsonDiffStatus emit_change(Comparison *comparison, const MdJsonNode *le
 
 static MdJsonDiffStatus append_pointer(Comparison *comparison, const char *key, size_t bytes)
 {
-    const size_t path_limit = 2u*MD_JSON_DIFF_SOURCE_LIMIT+1u;
+    const size_t path_limit = 2u*MD_JSON_WIDE_BYTE_LIMIT+1u;
     size_t needed = comparison->pointer_bytes+bytes+2u;
     for (size_t i=0;i<bytes;++i)
         if (key[i]=='~' || key[i]=='/') ++needed;
@@ -376,14 +375,14 @@ MdJsonDiffStatus md_json_diff(const char *source, size_t length, size_t begin, s
     *out = (MdJsonDiff){.fault=begin};
     if (!source || begin>=end || end>length) return MD_JSON_DIFF_INVALID;
     size_t bytes = end-begin;
-    if (bytes > MD_JSON_DIFF_SOURCE_LIMIT) return MD_JSON_DIFF_INPUT_LIMIT;
+    if (bytes > MD_JSON_WIDE_BYTE_LIMIT) return MD_JSON_DIFF_INPUT_LIMIT;
     if (bytes>=3u && !memcmp(source+begin,"\xef\xbb\xbf",3u)) return MD_JSON_DIFF_INVALID;
 
-    size_t count = bytes < JSON_DIFF_NODE_LIMIT ? bytes : JSON_DIFF_NODE_LIMIT;
+    size_t count = bytes < MD_JSON_WIDE_NODE_LIMIT ? bytes : MD_JSON_WIDE_NODE_LIMIT;
     size_t arena_bytes = bytes+2u*count+1u;
     MdJsonStorage json = {
         .nodes=malloc(count*sizeof *json.nodes),.spans=malloc(count*sizeof *json.spans),.arena=malloc(arena_bytes),
-        .node_cap=count,.arena_cap=arena_bytes,.byte_cap=MD_JSON_DIFF_SOURCE_LIMIT,.depth_limit=JSON_DIFF_DEPTH_LIMIT
+        .node_cap=count,.arena_cap=arena_bytes,.byte_cap=MD_JSON_WIDE_BYTE_LIMIT,.depth_limit=MD_JSON_WIDE_DEPTH_LIMIT
     };
     Comparison comparison = {
         .json=&json,.visit=visit,.visit_context=context,.origin=begin,.fault=begin,.report_cost=JSON_DIFF_RECORD_COST

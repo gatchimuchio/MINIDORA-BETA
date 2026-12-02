@@ -6822,31 +6822,43 @@ bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *o
            md_surface_parse_c70_r20(text,bytes,out);
 }
 
+typedef enum { SOURCE_COLUMNS, SOURCE_JSON_KEYS, SOURCE_JSON_POINTER } SourceArguments;
+
 typedef struct {
     const char *operation, *ja_inline, *ja_attachment, *ja_between, *ja_action, *en_command;
     size_t columns;
     bool attachment_only;
-} TableRequest;
+    SourceArguments arguments;
+} SourceRequest;
 
-static const TableRequest json_table_group={
+static const SourceRequest json_table_group={
     .operation="JSON集計",.ja_inline="json表の",.ja_attachment="のjson表の",.ja_between="ごとに",
     .ja_action="の統計量を計算して",.en_command="json-table-group-statistics",.columns=2u
 };
-static const TableRequest json_table_join={
+static const SourceRequest json_table_join={
     .operation="JSON内部結合",.ja_inline="json表を",.ja_attachment="のjson表を",.ja_between="と",
     .ja_action="で内部結合して",.en_command="json-table-inner-join",.columns=2u
 };
-static const TableRequest csv_table_compare={
+static const SourceRequest csv_table_compare={
     .operation="CSV表比較",.ja_attachment="のcsvを列",.ja_action="で比較して",
     .en_command="csv-compare-by",.columns=1u,.attachment_only=true
 };
-static const TableRequest json_table_compare={
+static const SourceRequest json_table_compare={
     .operation="JSON表比較",.ja_inline="json表を列",.ja_attachment="のjson表を列",
     .ja_action="で比較して",.en_command="json-table-compare",.columns=1u
 };
-static const TableRequest json_structure_compare={
+static const SourceRequest json_structure_compare={
     .operation="JSON構造比較",.ja_inline="jsonを比較して",.ja_attachment="のjsonを比較して",
     .en_command="json-compare"
+};
+static const SourceRequest json_object_project={
+    .operation="JSONオブジェクト抽出",.ja_inline="jsonオブジェクトからフィールド",
+    .ja_attachment="のjsonオブジェクトからフィールド",.ja_action="を抽出して",
+    .en_command="json-object-project",.arguments=SOURCE_JSON_KEYS
+};
+static const SourceRequest json_array_statistics={
+    .operation="JSON配列統計",.ja_inline="jsonの配列",.ja_attachment="のjsonの配列",
+    .ja_action="の統計量を計算して",.en_command="json-statistics",.arguments=SOURCE_JSON_POINTER
 };
 
 static bool table_header_space(const char *text,MdSurfaceSpan *raw)
@@ -6868,23 +6880,58 @@ static bool table_column(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurf
     return true;
 }
 
-static bool table_columns(const char *text,MdSurfaceSpan *raw,const TableRequest *shape,
-                          bool ja_form,MdSurface *request)
+static bool json_source_selector(const char *text,MdSurfaceSpan *raw,SourceArguments kind,
+                                 bool ja_form,MdSurfaceSpan *field)
 {
-    if (shape->columns && !table_column(text,raw,ja_form,&request->fields[0])) return false;
-    if (shape->columns==2u &&
-        (!(ja_form ? analysis_take(text,raw,shape->ja_between) : table_header_space(text,raw)) ||
-         !table_column(text,raw,ja_form,&request->fields[1]))) return false;
+    *raw=algebra_trim(text,*raw);
+    if (raw->begin==raw->end) return false;
+    size_t begin=raw->begin;
+    if (kind==SOURCE_JSON_KEYS) {
+        if (!analysis_array(text,raw,1u,field)) return false;
+    } else if (text[begin]=='"') {
+        if (!table_column(text,raw,false,field)) return false;
+        *field=(MdSurfaceSpan){begin,raw->begin};
+    } else if (ja_form) {
+        return table_column(text,raw,true,field) && text[field->begin]=='/';
+    } else {
+        if (text[begin]!='/') return false;
+        while (raw->begin<raw->end && !algebra_gap(text,raw->begin,raw->end)) {
+            MdSurfaceSpan rest=*raw;
+            if (analysis_take(text,&rest,":") || analysis_take(text,&rest,"：")) break;
+            (void)rune(text,&raw->begin);
+        }
+        *field=(MdSurfaceSpan){begin,raw->begin};
+        return true;
+    }
+    MdJson selected;
+    if (!md_json_parse_document(&selected,text+field->begin,field->end-field->begin,NULL)) return false;
+    if (kind==SOURCE_JSON_POINTER) return selected.nodes[0].kind==MD_JSON_STRING;
+    for (int item=selected.nodes[0].child;item>=0;item=selected.nodes[item].next)
+        if (selected.nodes[item].kind!=MD_JSON_STRING) return false;
+    return true;
+}
+
+static bool source_arguments(const char *text,MdSurfaceSpan *raw,const SourceRequest *shape,
+                             bool ja_form,MdSurface *request,bool *trailing_space)
+{
+    request->amount=shape->columns;
+    if (shape->arguments!=SOURCE_COLUMNS) {
+        if (!json_source_selector(text,raw,shape->arguments,ja_form,&request->fields[0])) return false;
+        request->amount=1u;
+    } else if ((shape->columns && !table_column(text,raw,ja_form,&request->fields[0])) ||
+               (shape->columns==2u &&
+                (!(ja_form ? analysis_take(text,raw,shape->ja_between) : table_header_space(text,raw)) ||
+                 !table_column(text,raw,ja_form,&request->fields[1])))) return false;
     if (ja_form) {
         if (shape->ja_action && !analysis_take(text,raw,shape->ja_action)) return false;
         (void)analysis_take(text,raw,"ください");
     }
-    (void)table_header_space(text,raw);
-    request->amount=shape->columns;
+    bool separated=table_header_space(text,raw);
+    if (trailing_space) *trailing_space=separated;
     return true;
 }
 
-static bool table_named_document(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
+static bool source_named_document(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
 {
     MdSurfaceSpan rest=*raw, name;
     if (!analysis_take(text,&rest,ja_form ? "資料" : "document") ||
@@ -6896,29 +6943,50 @@ static bool table_named_document(const char *text,MdSurfaceSpan *raw,bool ja_for
     return true;
 }
 
-static bool table_attachment(const char *text,MdSurfaceSpan raw,const TableRequest *shape,
-                             bool ja_form,MdSurface *request)
+static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,
+                              bool ja_form,MdSurface *request)
 {
-    if (table_named_document(text,&raw,ja_form,request)) {
+    if (source_named_document(text,&raw,ja_form,request)) {
         if (ja_form && (!analysis_take(text,&raw,shape->ja_attachment) ||
-                        !table_columns(text,&raw,shape,true,request)))
+                        !source_arguments(text,&raw,shape,true,request,NULL)))
             return false;
         return raw.begin==raw.end;
     }
-    Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize(text+raw.begin,raw.end-raw.begin,tokens,true,true,true,true,true,true);
-    if (!count) return false;
-    Cursor c={.source=text+raw.begin,.tokens=tokens,.end=count};
-    if (ja_form) {
-        for (size_t i=1u;i<count;++i) {
-            if (tokens[i].kind==QUOTE) continue;
-            MdSurfaceSpan tail={raw.begin+tokens[i].extent.begin,raw.end};
-            if (!analysis_take(text,&tail,shape->ja_attachment)) continue;
-            c.end=i;
-            if (!conversion_document(c,request) || !table_columns(text,&tail,shape,true,request) ||
-                tail.begin!=tail.end) return false;
-            break;
+    MdSurfaceSpan operand=raw, arguments={0};
+    if (ja_form && shape->arguments!=SOURCE_COLUMNS) {
+        /* Only the document reference goes through the word tokenizer. The
+           argument grammar consumes the following quoted keys or path. */
+        for (size_t at=raw.begin;at<raw.end;) {
+            MdSurfaceSpan tail={at,raw.end};
+            if (at!=raw.begin && analysis_take(text,&tail,shape->ja_attachment)) {
+                operand.end=at;
+                arguments=tail;
+                break;
+            }
+            uint32_t close=closing_quote(rune(text,&at));
+            MdSurfaceSpan quoted;
+            if (close && !read_quote(text,raw.end,&at,close,QUOTE_FLAT,&quoted)) return false;
         }
+        if (!arguments.end) return false;
+    }
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text+operand.begin,operand.end-operand.begin,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    Cursor c={.source=text+operand.begin,.tokens=tokens,.end=count};
+    if (ja_form) {
+        if (shape->arguments==SOURCE_COLUMNS) {
+            for (size_t i=1u;i<count;++i) {
+                if (tokens[i].kind==QUOTE) continue;
+                MdSurfaceSpan tail={raw.begin+tokens[i].extent.begin,raw.end};
+                if (!analysis_take(text,&tail,shape->ja_attachment)) continue;
+                c.end=i;
+                arguments=tail;
+                break;
+            }
+        }
+        if (!arguments.end) return false;
+        if (!conversion_document(c,request) || !source_arguments(text,&arguments,shape,true,request,NULL) ||
+            arguments.begin!=arguments.end) return false;
     } else {
         Cursor attached=c;
         (void)take(&attached,DEFINITE);
@@ -6935,17 +7003,19 @@ static bool table_attachment(const char *text,MdSurfaceSpan raw,const TableReque
     return true;
 }
 
-static bool table_request(const char *text,MdSurfaceSpan raw,const TableRequest *shape,MdSurface *request)
+static bool source_request(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,MdSurface *request)
 {
     MdSurfaceSpan rest=raw;
     bool ja_form=shape->ja_inline && analysis_take(text,&rest,shape->ja_inline);
     if (!ja_form && !analysis_take(text,&rest,shape->en_command)) {
         (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
-        return table_attachment(text,raw,shape,true,request);
+        return source_attachment(text,raw,shape,true,request);
     }
     bool separated=!ja_form && table_header_space(text,&rest);
-    if (!ja_form && shape->columns && !separated) return false;
-    if (!table_columns(text,&rest,shape,ja_form,request)) return false;
+    bool has_arguments=shape->columns || shape->arguments!=SOURCE_COLUMNS;
+    if (!ja_form && has_arguments && !separated) return false;
+    bool trailing_space;
+    if (!source_arguments(text,&rest,shape,ja_form,request,&trailing_space)) return false;
     if (analysis_take(text,&rest,":") || analysis_take(text,&rest,"：")) {
         rest=algebra_trim(text,rest);
         if (shape->attachment_only || rest.begin==rest.end || (shape->columns && text[rest.begin]!='{'))
@@ -6954,11 +7024,10 @@ static bool table_request(const char *text,MdSurfaceSpan raw,const TableRequest 
         request->object=rest;
         return true;
     }
-    bool joined=shape->columns ? rest.begin==request->fields[shape->columns-1u].end+1u : !separated;
-    if (ja_form || joined ||
+    if (ja_form || !(has_arguments ? trailing_space : separated) ||
         !analysis_take(text,&rest,"from") || !table_header_space(text,&rest)) return false;
     (void)algebra_tail(text,&rest,".");
-    return table_attachment(text,rest,shape,false,request);
+    return source_attachment(text,rest,shape,false,request);
 }
 
 static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *request)
@@ -6968,7 +7037,7 @@ static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *req
     size_t count=tokenize(text,raw.end,tokens,true,true,true,true,true,true);
     if (!count) return false;
     Cursor c={.source=text,.tokens=tokens,.end=count};
-    const TableRequest *shape;
+    const SourceRequest *shape;
     bool use_english=take_word(&c,"compare");
     if (use_english) {
         (void)take(&c,DEFINITE);
@@ -6990,7 +7059,7 @@ static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *req
     }
     if (request->object_kind!=request->comparison_kind || c.at==c.end) return false;
     MdSurfaceSpan tail={tokens[c.at].extent.begin,raw.end};
-    if (!table_columns(text,&tail,shape,!use_english,request) || tail.begin!=tail.end) return false;
+    if (!source_arguments(text,&tail,shape,!use_english,request,NULL) || tail.begin!=tail.end) return false;
     request->operation=shape->operation;
     if (request->object_kind==MD_SURFACE_TARGET_TEXT) request->referenced_operation="資料名";
     return true;
@@ -6999,12 +7068,12 @@ static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *req
 static bool table_compare_request(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
-    const TableRequest *const formats[]={&csv_table_compare,&json_table_compare};
+    const SourceRequest *const formats[]={&csv_table_compare,&json_table_compare};
     MdSurface request;
     for (size_t i=0;i<sizeof formats/sizeof *formats;++i) {
-        const TableRequest *shape=formats[i];
+        const SourceRequest *shape=formats[i];
         request=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation=shape->operation};
-        if (!table_request(text,raw,shape,&request)) continue;
+        if (!source_request(text,raw,shape,&request)) continue;
         *out=(MdSurfaceDocument){.count=1,.clauses={request}};
         return true;
     }
@@ -7112,7 +7181,7 @@ bool md_surface_parse_c70_r24(const char *text,size_t bytes,MdSurfaceDocument *o
     } else {
         request.operation=json_table_group.operation;
         request.amount=2u;
-        if (!table_request(text,raw,&json_table_group,&request))
+        if (!source_request(text,raw,&json_table_group,&request))
             return md_surface_parse_c70_r23(text,bytes,out);
     }
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
@@ -7126,7 +7195,7 @@ bool md_surface_parse_c70_r25(const char *text,size_t bytes,MdSurfaceDocument *o
     MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},
                        .operation=json_table_join.operation,.amount=2u};
-    if (!table_request(text,raw,&json_table_join,&request))
+    if (!source_request(text,raw,&json_table_join,&request))
         return md_surface_parse_c70_r24(text,bytes,out);
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
@@ -7390,10 +7459,26 @@ bool md_surface_parse_c70_r32(const char *text,size_t bytes,MdSurfaceDocument *o
         memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
     MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation=json_structure_compare.operation};
-    if (!table_request(text,raw,&json_structure_compare,&request))
+    if (!source_request(text,raw,&json_structure_compare,&request))
         return md_surface_parse_c70_r31(text,bytes,out);
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
+}
+
+bool md_surface_parse_c70_r35(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    const SourceRequest *const formats[]={&json_object_project,&json_array_statistics};
+    for (size_t i=0;i<sizeof formats/sizeof *formats;++i) {
+        const SourceRequest *shape=formats[i];
+        MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation=shape->operation};
+        if (!source_request(text,raw,shape,&request)) continue;
+        *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+        return true;
+    }
+    return md_surface_parse_c70_r32(text,bytes,out);
 }
 
 typedef struct {

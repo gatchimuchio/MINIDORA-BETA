@@ -6,10 +6,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { TERM_WORDS = 64, NUMBER_WORDS = 2*TERM_WORDS+1, NUMBER_DIGITS = 617, UNIT_STEPS = 8 };
+enum {
+    TERM_WORDS = 64, NUMBER_WORDS = 2*TERM_WORDS+1, NUMBER_DIGITS = 617, UNIT_STEPS = 8,
+    JSON_TERM_WORDS = 128, JSON_NUMBER_DIGITS = 1234,
+    /* A checked variance accumulator can add a squared 4096-bit rational
+       before bounding the new reduced sum. Reserve both cross-products. */
+    JSON_NUMBER_WORDS = 3*JSON_TERM_WORDS+1,
+    JSON_SCALAR_BYTES = 1024, JSON_EXPONENT_LIMIT = 1024, JSON_EXPONENT_DIGITS = 4
+};
 
 typedef struct {
-    uint32_t words[NUMBER_WORDS];
+    uint32_t words[JSON_NUMBER_WORDS];
     size_t used;
 } Natural;
 
@@ -18,7 +25,9 @@ typedef struct {
     bool negative;
 } Rational;
 
-typedef enum { NUMBER_OK, NUMBER_INVALID, NUMBER_LIMIT } NumberStatus;
+typedef enum {
+    NUMBER_OK, NUMBER_INVALID, NUMBER_LIMIT, NUMBER_INPUT_LIMIT, NUMBER_EXPONENT_LIMIT
+} NumberStatus;
 
 typedef struct {
     char units[UNIT_STEPS+1][MD_ID_LIMIT+1];
@@ -32,7 +41,7 @@ static void trim(Natural *value)
     while (value->used && !value->words[value->used-1u]) --value->used;
 }
 
-static bool accumulate(Natural *value, uint32_t base, uint32_t addend)
+static bool accumulate_within(Natural *value, uint32_t base, uint32_t addend, size_t words)
 {
     uint64_t carry = addend;
     for (size_t i = 0; i < value->used; ++i) {
@@ -41,10 +50,15 @@ static bool accumulate(Natural *value, uint32_t base, uint32_t addend)
         carry >>= 32;
     }
     if (carry) {
-        if (value->used == NUMBER_WORDS) return false;
+        if (value->used == words) return false;
         value->words[value->used++] = (uint32_t)carry;
     }
     return true;
+}
+
+static bool accumulate(Natural *value, uint32_t base, uint32_t addend)
+{
+    return accumulate_within(value,base,addend,NUMBER_WORDS);
 }
 
 static int compare(const Natural *a, const Natural *b)
@@ -68,7 +82,7 @@ static void subtract(Natural *a, const Natural *b)
     trim(a);
 }
 
-static bool add(Natural *a, const Natural *b)
+static bool add_within(Natural *a, const Natural *b, size_t words)
 {
     size_t count = a->used > b->used ? a->used : b->used;
     uint64_t carry = 0;
@@ -79,9 +93,14 @@ static bool add(Natural *a, const Natural *b)
     }
     a->used = count;
     if (!carry) return true;
-    if (count == NUMBER_WORDS) return false;
+    if (count == words) return false;
     a->words[a->used++] = (uint32_t)carry;
     return true;
+}
+
+static bool add(Natural *a, const Natural *b)
+{
+    return add_within(a,b,NUMBER_WORDS);
 }
 
 static void halve(Natural *value)
@@ -119,7 +138,7 @@ static bool common_factor(Natural a, Natural b, Natural *out)
         subtract(&b,&a);
     }
     for (size_t i = 0; i < shared_twos; ++i)
-        if (!accumulate(&a,2,0)) return false;
+        if (!accumulate_within(&a,2,0,JSON_NUMBER_WORDS)) return false;
     *out = a;
     return true;
 }
@@ -132,7 +151,8 @@ static bool quotient_remainder(const Natural *value,const Natural *divisor,
     *quotient=(Natural){.used=value->used};
     for (size_t i=32u*value->used;i;--i) {
         size_t bit=i-1u, word=bit/32u, offset=bit%32u;
-        if (!accumulate(remainder,2,(value->words[word]>>offset)&1u)) return false;
+        if (!accumulate_within(remainder,2,(value->words[word]>>offset)&1u,JSON_NUMBER_WORDS))
+            return false;
         if (compare(remainder,divisor)>=0) {
             subtract(remainder,divisor);
             quotient->words[word]|=UINT32_C(1)<<offset;
@@ -167,12 +187,17 @@ static bool reduce(Rational *value)
     return true;
 }
 
-static bool bounded_term(const Rational *value)
+static bool bounded_term_within(const Rational *value, size_t words)
 {
-    return value->numerator.used <= TERM_WORDS && value->denominator.used <= TERM_WORDS;
+    return value->numerator.used <= words && value->denominator.used <= words;
 }
 
-static bool multiply(Natural *value, const Natural *factor)
+static bool bounded_term(const Rational *value)
+{
+    return bounded_term_within(value,TERM_WORDS);
+}
+
+static bool multiply_within(Natural *value, const Natural *factor, size_t limit)
 {
     Natural product = {0};
     if (!value->used || !factor->used) {
@@ -180,7 +205,7 @@ static bool multiply(Natural *value, const Natural *factor)
         return true;
     }
     size_t words = value->used+factor->used;
-    if (words > NUMBER_WORDS+1u) return false;
+    if (words > limit+1u) return false;
     for (size_t i = 0; i < value->used; ++i) {
         uint64_t carry = 0;
         for (size_t j = 0; j < factor->used; ++j) {
@@ -189,14 +214,19 @@ static bool multiply(Natural *value, const Natural *factor)
             carry >>= 32;
         }
         if (carry) {
-            if (i+factor->used == NUMBER_WORDS) return false;
+            if (i+factor->used == limit) return false;
             product.words[i+factor->used] = (uint32_t)carry;
         }
     }
-    product.used = words < NUMBER_WORDS ? words : NUMBER_WORDS;
+    product.used = words < limit ? words : limit;
     trim(&product);
     *value = product;
     return true;
+}
+
+static bool multiply(Natural *value, const Natural *factor)
+{
+    return multiply_within(value,factor,NUMBER_WORDS);
 }
 
 static bool decimal_text(Natural value, char *out, size_t capacity)
@@ -436,18 +466,29 @@ static bool apply_ratios(Rational *value, const UnitPath *from, const UnitPath *
     return true;
 }
 
-static bool number_json(const Rational *value, char *out, size_t capacity)
+static bool rational_digits(const Rational *value, char numerator[JSON_NUMBER_DIGITS+2],
+                            char denominator[JSON_NUMBER_DIGITS+1])
 {
-    if (!bounded_term(value)) return false;
-    char numerator[NUMBER_DIGITS+2], denominator[NUMBER_DIGITS+1];
     size_t sign=value->negative ? 1u : 0u;
     if (sign) numerator[0] = '-';
-    if (!decimal_text(value->numerator,numerator+sign,sizeof numerator-sign) ||
-        !decimal_text(value->denominator,denominator,sizeof denominator)) return false;
+    return decimal_text(value->numerator,numerator+sign,JSON_NUMBER_DIGITS+2u-sign) &&
+           decimal_text(value->denominator,denominator,JSON_NUMBER_DIGITS+1u);
+}
+
+static bool number_json_within(const Rational *value, char *out, size_t capacity, size_t words)
+{
+    if (!bounded_term_within(value,words)) return false;
+    char numerator[JSON_NUMBER_DIGITS+2], denominator[JSON_NUMBER_DIGITS+1];
+    if (!rational_digits(value,numerator,denominator)) return false;
     int n = one(&value->denominator) ?
         snprintf(out,capacity,"{\"種別\":\"整数\",\"値\":\"%s\"}",numerator) :
         snprintf(out,capacity,"{\"種別\":\"有理数\",\"分子\":\"%s\",\"分母\":\"%s\"}",numerator,denominator);
     return n > 0 && (size_t)n < capacity;
+}
+
+static bool number_json(const Rational *value, char *out, size_t capacity)
+{
+    return number_json_within(value,out,capacity,TERM_WORDS);
 }
 
 static bool quantity_json(const Rational *value, const char *unit, char *out, size_t capacity)
@@ -518,15 +559,16 @@ MdStatus md_math_convert(MdKnowledge *pack, const MdJson *request, int amount,
     return MD_OK;
 }
 
-static bool sum(Rational *value, const Rational *term, bool subtract_term)
+static bool sum_within(Rational *value, const Rational *term, bool subtract_term, size_t words)
 {
     Natural left = value->numerator, right = term->numerator;
     Natural left_factor = term->denominator, right_factor = value->denominator;
     if (!cancel(&left_factor,&right_factor) ||
-        !multiply(&left,&left_factor) || !multiply(&right,&right_factor)) return false;
+        !multiply_within(&left,&left_factor,words) ||
+        !multiply_within(&right,&right_factor,words)) return false;
     bool right_negative = term->negative != subtract_term;
     if (value->negative == right_negative) {
-        if (!add(&left,&right)) return false;
+        if (!add_within(&left,&right,words)) return false;
     } else if (compare(&left,&right) >= 0) subtract(&left,&right);
     else {
         subtract(&right,&left);
@@ -534,10 +576,15 @@ static bool sum(Rational *value, const Rational *term, bool subtract_term)
         value->negative = right_negative;
     }
     value->numerator = left;
-    return multiply(&value->denominator,&left_factor) && reduce(value);
+    return multiply_within(&value->denominator,&left_factor,words) && reduce(value);
 }
 
-static bool scale(Rational *value, const Rational *term, bool divide_term)
+static bool sum(Rational *value, const Rational *term, bool subtract_term)
+{
+    return sum_within(value,term,subtract_term,NUMBER_WORDS);
+}
+
+static bool scale_within(Rational *value, const Rational *term, bool divide_term, size_t words)
 {
     Natural numerator = divide_term ? term->denominator : term->numerator;
     Natural denominator = divide_term ? term->numerator : term->denominator;
@@ -547,7 +594,13 @@ static bool scale(Rational *value, const Rational *term, bool divide_term)
     }
     value->negative = value->negative != term->negative;
     return cancel(&value->numerator,&denominator) && cancel(&numerator,&value->denominator) &&
-           multiply(&value->numerator,&numerator) && multiply(&value->denominator,&denominator);
+           multiply_within(&value->numerator,&numerator,words) &&
+           multiply_within(&value->denominator,&denominator,words);
+}
+
+static bool scale(Rational *value, const Rational *term, bool divide_term)
+{
+    return scale_within(value,term,divide_term,NUMBER_WORDS);
 }
 
 static bool calculate_pair(Rational *left, const Rational *right, MdMathOperation operation)
@@ -567,19 +620,29 @@ static Rational small_number(uint32_t number)
 }
 
 /* Both operands are bounded exact terms, so each cross product fits. */
-static int rational_order(const void *first, const void *second)
+static int compare_rational(const Rational *a, const Rational *b, size_t words)
 {
-    const Rational *a = first, *b = second;
     if (a->negative != b->negative) return a->negative ? -1 : 1;
     if (compare(&a->denominator,&b->denominator) == 0) {
         int order = compare(&a->numerator,&b->numerator);
         return a->negative ? -order : order;
     }
     Natural left = a->numerator, right = b->numerator;
-    (void)multiply(&left,&b->denominator);
-    (void)multiply(&right,&a->denominator);
+    (void)multiply_within(&left,&b->denominator,words);
+    (void)multiply_within(&right,&a->denominator,words);
     int order = compare(&left,&right);
     return a->negative ? -order : order;
+}
+
+static int rational_order(const void *first, const void *second)
+{
+    return compare_rational(first,second,NUMBER_WORDS);
+}
+
+static int json_rational_order(const void *first, const void *second)
+{
+    const Rational *const *left=first, *const *right=second;
+    return compare_rational(*left,*right,JSON_NUMBER_WORDS);
 }
 
 static void write_number(MdWriter *writer, const Rational *value)
@@ -630,7 +693,7 @@ static size_t array_count(const MdJson *json, int node)
 
 /* Parse an exact decimal literal, including scientific notation, with bounded
    significand and exponent. No floating-point conversion is used. */
-static NumberStatus read_decimal_literal(const char *start, const char *end, Rational *value)
+static NumberStatus read_decimal_within(const char *start, const char *end, Rational *value, bool json)
 {
     while (start < end && space(*start)) ++start;
     while (end > start && space(end[-1])) --end;
@@ -655,8 +718,10 @@ static NumberStatus read_decimal_literal(const char *start, const char *end, Rat
         bool negative_exponent = start < end && *start == '-';
         if (start < end && (*start == '+' || *start == '-')) ++start;
         if (!digits(start,(size_t)(end-start))) return NUMBER_INVALID;
+        if (json && (size_t)(end-start) > JSON_EXPONENT_DIGITS) return NUMBER_EXPONENT_LIMIT;
         while (start < end) {
             exponent = exponent*10+(*start++-'0');
+            if (json && exponent > JSON_EXPONENT_LIMIT) return NUMBER_EXPONENT_LIMIT;
             if (exponent > 4096) return NUMBER_LIMIT;
         }
         if (negative_exponent) exponent = -exponent;
@@ -666,8 +731,10 @@ static NumberStatus read_decimal_literal(const char *start, const char *end, Rat
     while (mantissa_end > mantissa && (mantissa_end[-1] == '.' || mantissa_end[-1] == '0')) {
         if (*--mantissa_end != '.') --decimal_places;
     }
+    size_t words = json ? JSON_NUMBER_WORDS : NUMBER_WORDS;
     for (const char *digit = mantissa; digit < mantissa_end; ++digit)
-        if (*digit != '.' && !accumulate(&value->numerator,10,(uint32_t)(*digit-'0'))) return NUMBER_LIMIT;
+        if (*digit != '.' && !accumulate_within(&value->numerator,10,(uint32_t)(*digit-'0'),words))
+            return NUMBER_LIMIT;
     if (!value->numerator.used) {
         value->negative = false;
         return NUMBER_OK;
@@ -675,8 +742,13 @@ static NumberStatus read_decimal_literal(const char *start, const char *end, Rat
     Natural *shifted = decimal_places > 0 ? &value->denominator : &value->numerator;
     size_t places = (size_t)(decimal_places > 0 ? decimal_places : -decimal_places);
     for (size_t i = 0; i < places; ++i)
-        if (!accumulate(shifted,10,0)) return NUMBER_LIMIT;
+        if (!accumulate_within(shifted,10,0,words)) return NUMBER_LIMIT;
     return NUMBER_OK;
+}
+
+static NumberStatus read_decimal_literal(const char *start, const char *end, Rational *value)
+{
+    return read_decimal_within(start,end,value,false);
 }
 
 static NumberStatus read_value_literal(const char *text, size_t bytes, Rational *value)
@@ -836,83 +908,202 @@ static NumberStatus read_terms(size_t count, ReadTerm read, void *context, Ratio
     return result;
 }
 
-static bool write_statistics(MdWriter *writer, size_t count, Rational *values)
+/* JSON inputs have already been located in the document. Use the same
+   strict JSON grammar here for callers that supply scalar bytes directly. */
+static NumberStatus read_json_number_term(void *context, size_t index, Rational *value)
 {
-    Rational total = small_number(0), squares = small_number(0);
-    Rational divisor = small_number((uint32_t)count);
-    for (size_t i = 0; i < count; ++i)
-        if (!sum(&total,&values[i],false)) return false;
-    Rational mean = total;
-    if (!scale(&mean,&divisor,true)) return false;
-    for (size_t i = 0; i < count; ++i) {
-        Rational difference = values[i];
-        if (!sum(&difference,&mean,true) || !scale(&difference,&difference,false) ||
-            !sum(&squares,&difference,false)) return false;
+    TextValues *values=context;
+    const char *text;
+    size_t bytes;
+    if (!values->read(values->context,index,&text,&bytes) || !text || !bytes) return NUMBER_INVALID;
+    if (bytes>JSON_SCALAR_BYTES) return NUMBER_INPUT_LIMIT;
+    MdJsonNode node;
+    MdJsonSpan span;
+    char arena[JSON_SCALAR_BYTES+1u];
+    MdJsonStorage scalar={
+        .nodes=&node,.spans=&span,.arena=arena,.node_cap=1u,.arena_cap=sizeof arena,
+        .byte_cap=JSON_SCALAR_BYTES,.depth_limit=1u
+    };
+    if (md_json_parse_document_into(&scalar,text,bytes,NULL)!=MD_JSON_PARSE_OK ||
+        node.kind!=MD_JSON_NUMBER || span.begin!=0u || span.end!=bytes) return NUMBER_INVALID;
+    NumberStatus status=read_decimal_within(text,text+bytes,value,true);
+    if (status!=NUMBER_OK) return status;
+    return reduce(value) && bounded_term_within(value,JSON_TERM_WORDS) ? NUMBER_OK : NUMBER_LIMIT;
+}
+
+static void write_statistics_number(MdWriter *writer, const char *key, const Rational *value, bool wide)
+{
+    if (!writer->ok) return;
+    if (key) {
+        md_quote_n(writer,key,strlen(key));
+        md_write(writer,":");
     }
-    qsort(values,count,sizeof *values,rational_order);
-    Rational median = values[count/2u];
-    if (count%2u == 0) {
-        Rational two = small_number(2);
-        if (!sum(&median,&values[count/2u-1u],false) || !scale(&median,&two,true)) return false;
+    if (!wide) {
+        write_number(writer,value);
+        return;
     }
-    Rational population = squares;
-    if (!scale(&population,&divisor,true)) return false;
-    if (count > 1u) {
-        Rational sample_divisor = small_number((uint32_t)(count-1u));
-        if (!scale(&squares,&sample_divisor,true)) return false;
+    char json[2u*JSON_NUMBER_DIGITS+90u];
+    if (!number_json_within(value,json,sizeof json,JSON_TERM_WORDS)) writer->ok=false;
+    else md_write(writer,json);
+}
+
+static void write_statistics_values(MdWriter *writer, const Rational *values,
+                                    const Rational *const *ordered, size_t count)
+{
+    md_write(writer,"[");
+    for (size_t i=0;i<count && writer->ok;++i) {
+        const Rational *value=ordered ? ordered[i] : &values[i];
+        char numerator[JSON_NUMBER_DIGITS+2], denominator[JSON_NUMBER_DIGITS+1];
+        if (!rational_digits(value,numerator,denominator)) {
+            writer->ok=false;
+            return;
+        }
+        if (i) md_write(writer,",");
+        md_write(writer,"\"");
+        md_write(writer,numerator);
+        if (!one(&value->denominator)) {
+            md_write(writer,"/");
+            md_write(writer,denominator);
+        }
+        md_write(writer,"\"");
+    }
+    md_write(writer,"]");
+}
+
+static bool write_statistics(MdWriter *writer, size_t count, Rational *values, const Rational **ordered)
+{
+    bool wide=ordered!=NULL;
+    size_t words=wide ? JSON_NUMBER_WORDS : NUMBER_WORDS;
+    Rational total=small_number(0), squares=small_number(0);
+    Rational divisor=small_number((uint32_t)count);
+    for (size_t i=0;i<count;++i) {
+        if (!sum_within(&total,&values[i],false,words) ||
+            (wide && !bounded_term_within(&total,JSON_TERM_WORDS))) return false;
+    }
+    Rational mean=total;
+    if (!scale_within(&mean,&divisor,true,words) ||
+        (wide && !bounded_term_within(&mean,JSON_TERM_WORDS))) return false;
+    for (size_t i=0;i<count;++i) {
+        Rational difference=values[i];
+        if (!sum_within(&difference,&mean,true,words) ||
+            (wide && !bounded_term_within(&difference,JSON_TERM_WORDS)) ||
+            !scale_within(&difference,&difference,false,words) ||
+            !sum_within(&squares,&difference,false,words) ||
+            (wide && !bounded_term_within(&squares,JSON_TERM_WORDS))) return false;
+    }
+    if (wide) {
+        for (size_t i=0;i<count;++i) ordered[i]=&values[i];
+        qsort(ordered,count,sizeof *ordered,json_rational_order);
+    } else qsort(values,count,sizeof *values,rational_order);
+    const Rational *minimum=wide ? ordered[0] : &values[0];
+    const Rational *maximum=wide ? ordered[count-1u] : &values[count-1u];
+    size_t middle=count/2u;
+    Rational median=wide ? *ordered[middle] : values[middle];
+    if (count%2u==0) {
+        Rational two=small_number(2);
+        const Rational *prior=wide ? ordered[middle-1u] : &values[middle-1u];
+        if (!sum_within(&median,prior,false,words) || !scale_within(&median,&two,true,words) ||
+            (wide && !bounded_term_within(&median,JSON_TERM_WORDS))) return false;
+    }
+    Rational population=squares;
+    if (!scale_within(&population,&divisor,true,words) ||
+        (wide && !bounded_term_within(&population,JSON_TERM_WORDS))) return false;
+    if (count>1u) {
+        Rational sample_divisor=small_number((uint32_t)(count-1u));
+        if (!scale_within(&squares,&sample_divisor,true,words) ||
+            (wide && !bounded_term_within(&squares,JSON_TERM_WORDS))) return false;
     }
     char text[32];
     (void)snprintf(text,sizeof text,"{\"件数\":%u,",(unsigned)count);
     md_write(writer,text);
-    write_number_field(writer,"合計",&total);
+    write_statistics_number(writer,"合計",&total,wide);
     md_write(writer,",");
-    write_number_field(writer,"平均",&mean);
+    write_statistics_number(writer,"平均",&mean,wide);
     md_write(writer,",");
-    write_number_field(writer,"中央値",&median);
+    write_statistics_number(writer,"中央値",&median,wide);
     md_write(writer,",");
-    write_number_field(writer,"最小",&values[0]);
+    write_statistics_number(writer,"最小",minimum,wide);
     md_write(writer,",");
-    write_number_field(writer,"最大",&values[count-1u]);
+    write_statistics_number(writer,"最大",maximum,wide);
     md_write(writer,",");
-    write_number_field(writer,"母分散",&population);
+    write_statistics_number(writer,"母分散",&population,wide);
     md_write(writer,",\"標本分散\":");
-    if (count > 1u) write_number(writer,&squares);
+    if (count>1u) write_statistics_number(writer,NULL,&squares,wide);
     else md_write(writer,"null");
+    if (wide) {
+        md_write(writer,",\"正規化値\":");
+        write_statistics_values(writer,values,NULL,count);
+        md_write(writer,",\"整列値\":");
+        write_statistics_values(writer,values,ordered,count);
+    }
     md_write(writer,"}");
     return writer->ok;
 }
 
-static MdStatus calculate_statistics(size_t count, ReadTerm read, void *context, MdMathResult *result)
+static MdStatus calculate_statistics(size_t count, ReadTerm read, void *context, MdMathResult *result,
+                                     MdWriter *extended)
 {
-    *result = (MdMathResult){0};
+    *result=(MdMathResult){0};
+    if (extended && (!count || count>STATISTICS_VALUE_LIMIT))
+        return math_stop(result,"JSON_STATISTICS_INPUT_LIMIT");
     if (!count) return math_stop(result,"STATISTICS_EMPTY");
-    if (count > STATISTICS_VALUE_LIMIT) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
-    Rational *values = calloc(count,sizeof *values);
-    if (!values) return MD_ERROR;
-    NumberStatus status = read_terms(count,read,context,values);
-    MdWriter writer = {result->value,0,sizeof result->value,true};
-    bool computed = status == NUMBER_OK && write_statistics(&writer,count,values);
+    if (count>STATISTICS_VALUE_LIMIT) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    Rational *values=calloc(count,sizeof *values);
+    const Rational **ordered=extended ? calloc(count,sizeof *ordered) : NULL;
+    if (!values || (extended && !ordered)) {
+        free(values);
+        free(ordered);
+        return MD_ERROR;
+    }
+    NumberStatus status=NUMBER_OK;
+    if (extended) {
+        for (size_t i=0;i<count && status==NUMBER_OK;++i) status=read(context,i,&values[i]);
+    } else status=read_terms(count,read,context,values);
+    MdWriter basic={result->value,0,sizeof result->value,true};
+    MdWriter *writer=extended ? extended : &basic;
+    MdWriter before=*writer;
+    bool computed=status==NUMBER_OK && write_statistics(writer,count,values,ordered);
+    free(ordered);
     free(values);
-    if (status == NUMBER_INVALID) return math_stop(result,"STATISTICS_VALUE_INVALID");
+    if (!computed && extended) {
+        bool output_limit=!writer->ok;
+        *writer=before;
+        writer->buf[writer->len]='\0';
+        if (output_limit) return math_stop(result,"SPECIALIZED_RESOURCE_LIMIT");
+        if (status==NUMBER_INPUT_LIMIT) return math_stop(result,"MATH_INPUT_LIMIT");
+        if (status==NUMBER_EXPONENT_LIMIT) return math_stop(result,"EXPONENT_LIMIT");
+        if (status==NUMBER_INVALID) return math_stop(result,"JSON_STATISTICS_NON_NUMERIC");
+        return math_stop(result,"MATH_NUMBER_LIMIT");
+    }
+    if (status==NUMBER_INVALID) return math_stop(result,"STATISTICS_VALUE_INVALID");
     if (!computed) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
     memcpy(result->evidence,"[]",3);
-    result->adopted = true;
-    result->reason = "EXACT_DESCRIPTIVE_STATISTICS";
+    result->adopted=true;
+    result->reason="EXACT_DESCRIPTIVE_STATISTICS";
     return MD_OK;
 }
 
 MdStatus md_math_statistics(size_t count, MdMathReadValue read, void *context, MdMathResult *result)
 {
     if (!read || !result) return MD_REJECTED;
-    TextValues values = {read,context};
-    return calculate_statistics(count,read_text_term,&values,result);
+    TextValues values={read,context};
+    return calculate_statistics(count,read_text_term,&values,result,NULL);
 }
 
 MdStatus md_math_statistics_json(const MdJson *request, int values, MdMathResult *result)
 {
     if (!result || !array_node(request,values)) return MD_REJECTED;
-    JsonValues input = {request,request->nodes[values].child,false};
-    return calculate_statistics(array_count(request,values),read_json_term,&input,result);
+    JsonValues input={request,request->nodes[values].child,false};
+    return calculate_statistics(array_count(request,values),read_json_term,&input,result,NULL);
+}
+
+MdStatus md_math_json_number_statistics(size_t count, MdMathReadValue read, void *context,
+                                        MdMathResult *result, MdWriter *value)
+{
+    if (!read || !result || !value || !value->ok || !value->buf || value->len>=value->cap)
+        return MD_REJECTED;
+    TextValues input={read,context};
+    return calculate_statistics(count,read_json_number_term,&input,result,value);
 }
 
 static NumberStatus read_array(const MdJson *request, int array, size_t count,

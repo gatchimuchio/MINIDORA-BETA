@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.34` (`C70.r34`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.35` (`C70.r35`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -429,3 +429,18 @@ byte ranges. Follow-up presentation uses the saved judgment. Each document
 in an independent comparison keeps its own evidence. When the explanation
 exceeds the result limit, the response retains the judgment and reports
 the explanation limit.
+
+
+## Analyze a JSON document
+
+Use `json-object-project ["name","metrics"] from attached document`
+to select fields from a root object in the requested order. The projected
+JSON preserves the source values' exact spelling and maps each field
+back to its source key and value ranges.
+
+Use `json-statistics "/metrics/scores" from attached document` to
+summarize a numeric array with exact rational arithmetic. Use `""`
+for a root array. Both operations accept an inline JSON document after
+a colon or an explicit registered document. The results carry the source
+hash and UTF-8 byte ranges. When a result is too large to display inline,
+read the sealed report with `--read-binary-result ID`.

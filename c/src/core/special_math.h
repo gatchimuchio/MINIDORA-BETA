@@ -67,6 +67,12 @@ typedef bool (*MdMathReadValue)(void *context, size_t index, const char **text, 
 MdStatus md_math_statistics(size_t count, MdMathReadValue read, void *context, MdMathResult *result);
 MdStatus md_math_statistics_json(const MdJson *request, int values, MdMathResult *result);
 
+/* Wide exact descriptive statistics of strict JSON number literals. Append
+   the object to a caller-owned writer. Held results leave its prefix intact.
+   Use result->adopted/reason; the extended writer holds the result object. */
+MdStatus md_math_json_number_statistics(size_t count, MdMathReadValue read, void *context,
+                                        MdMathResult *result, MdWriter *value);
+
 /* Pass -1 for outcomes to normalize weights alone, or -1 for event to
    compute expectation and variance. An event array selects exact membership. */
 MdStatus md_math_distribution(const MdJson *request, int weights, int outcomes, int event,
