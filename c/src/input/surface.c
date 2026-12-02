@@ -4105,7 +4105,12 @@ static bool attached_collection(Cursor c,bool tables,MdSurface *out)
     return true;
 }
 
-static bool exact_table_target(Cursor c,MdSurface *target)
+static bool table_judgment(MdSurfaceTargetKind target)
+{
+    return target==MD_SURFACE_TARGET_JUDGMENT_ID || target==MD_SURFACE_TARGET_LATEST_JUDGMENT;
+}
+
+static bool exact_table_target(Cursor c,MdSurface *target,bool result_refs)
 {
     Cursor named=c;
     if ((take_word(&named,"document") || take_phrase(&named,"資料")) &&
@@ -4114,13 +4119,18 @@ static bool exact_table_target(Cursor c,MdSurface *target)
         target->object_kind=MD_SURFACE_TARGET_TEXT;
         return true;
     }
-    return specialized_target(c,target) && target->object_kind==MD_SURFACE_TARGET_DOCUMENT_ID;
+    return specialized_target(c,target) &&
+           (target->object_kind==MD_SURFACE_TARGET_DOCUMENT_ID ||
+            (result_refs && table_judgment(target->object_kind)));
 }
 
 static bool take_folded_phrase(Cursor *c,const char *phrase);
 
-static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison,bool exact)
+typedef enum { SOURCE_REFERENCE, TABLE_DOCUMENT, TABLE_RESULT } TableReference;
+
+static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison,TableReference mode)
 {
+    bool exact=mode!=SOURCE_REFERENCE;
     for (size_t i = c->at+1u; i < c->end; ++i) {
         Cursor tail = *c;
         tail.at = i;
@@ -4128,7 +4138,7 @@ static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool com
         Cursor source = *c;
         source.end = i;
         MdSurface target = {0};
-        if (!(exact ? exact_table_target(source,&target) : specialized_target(source,&target))) continue;
+        if (!(exact ? exact_table_target(source,&target,mode==TABLE_RESULT) : specialized_target(source,&target))) continue;
         if (comparison) {
             out->comparison = target.object;
             out->comparison_kind = target.object_kind;
@@ -4144,7 +4154,7 @@ static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool com
 
 static bool specialized_document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison)
 {
-    return document_before(c,marker,out,comparison,false);
+    return document_before(c,marker,out,comparison,SOURCE_REFERENCE);
 }
 
 static bool json_pointer_request(Cursor c, MdSurface *out)
@@ -7069,13 +7079,14 @@ static bool source_request(const char *text,MdSurfaceSpan raw,const SourceReques
     return source_attachment(text,rest,shape,false,request);
 }
 
-static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *request)
+static bool table_compare_pair(const char *text,MdSurfaceSpan raw,bool result_refs,MdSurface *request)
 {
     (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
     Token tokens[TOKEN_LIMIT];
     size_t count=tokenize(text,raw.end,tokens,true,true,true,true,true,true);
     if (!count) return false;
     Cursor c={.source=text,.tokens=tokens,.end=count};
+    TableReference mode=result_refs ? TABLE_RESULT : TABLE_DOCUMENT;
     const SourceRequest *shape;
     bool use_english=take_word(&c,"compare");
     if (use_english) {
@@ -7086,17 +7097,22 @@ static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *req
         } else if (take_specialized_phrase(&c,"json tables")) {
             shape=&json_table_compare;
         } else return false;
-        if (!take_word(&c,"in") || !document_before(&c,"with",request,false,true) ||
-            !document_before(&c,"on",request,true,true)) return false;
+        if (!take_word(&c,"in") || !document_before(&c,"with",request,false,mode) ||
+            !document_before(&c,"on",request,true,mode)) return false;
     } else {
-        if (!document_before(&c,"と",request,false,true)) return false;
+        if (!document_before(&c,"と",request,false,mode)) return false;
         shape=&csv_table_compare;
-        if (!document_before(&c,shape->ja_attachment,request,true,true)) {
+        if (!document_before(&c,shape->ja_attachment,request,true,mode)) {
             shape=&json_table_compare;
-            if (!document_before(&c,shape->ja_attachment,request,true,true)) return false;
+            if (!document_before(&c,shape->ja_attachment,request,true,mode)) return false;
         }
     }
-    if (request->object_kind!=request->comparison_kind || c.at==c.end) return false;
+    bool result=table_judgment(request->object_kind) || table_judgment(request->comparison_kind);
+    if (c.at==c.end || (result_refs && !result)) return false;
+    if (result) {
+        if (shape!=&csv_table_compare || request->object_kind==MD_SURFACE_TARGET_TEXT ||
+            request->comparison_kind==MD_SURFACE_TARGET_TEXT) return false;
+    } else if (request->object_kind!=request->comparison_kind) return false;
     MdSurfaceSpan tail={tokens[c.at].extent.begin,raw.end};
     if (!source_arguments(text,&tail,shape,!use_english,request,NULL) || tail.begin!=tail.end) return false;
     request->operation=shape->operation;
@@ -7117,7 +7133,7 @@ static bool table_compare_request(const char *text,size_t bytes,MdSurfaceDocumen
         return true;
     }
     request=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes}};
-    if (!table_compare_pair(text,raw,&request)) return false;
+    if (!table_compare_pair(text,raw,false,&request)) return false;
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
 }
@@ -7578,6 +7594,17 @@ bool md_surface_parse_c70_r36(const char *text,size_t bytes,MdSurfaceDocument *o
         return true;
     }
     return md_surface_parse_c70_r35(text,bytes,out);
+}
+
+bool md_surface_parse_c70_r42(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes}};
+    if (!table_compare_pair(text,raw,true,&request)) return md_surface_parse_c70_r36(text,bytes,out);
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
 }
 
 typedef struct {

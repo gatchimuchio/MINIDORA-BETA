@@ -688,6 +688,18 @@ typedef struct {
 } DraftMessage;
 
 typedef struct {
+    const MdRecorded *owner;
+    const char *text;
+    char *arena;
+    size_t bytes;
+} ArchivedCsvView;
+
+typedef struct {
+    ArchivedCsvView rows[2u*MD_SURFACE_CLAUSES];
+    size_t count;
+} ArchivedCsvViews;
+
+typedef struct {
     const MdScope *scope;
     const MdRecorded *records;
     size_t count;
@@ -708,6 +720,7 @@ typedef struct {
     MdBinaryOutput *binary_output;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
+    ArchivedCsvViews *csv_views;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -1703,6 +1716,7 @@ typedef struct {
     size_t length, begin, end;
     const MdRecorded *attached_text;
     const MdRecorded *retained_binary;
+    const MdRecorded *result_owner;
     bool literal, derived, prefer_result, shared_result, prefer_code;
     const char *result_path;
     const MdJson *origin_record;
@@ -3989,18 +4003,21 @@ static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,in
     if (!selected_table_text(ctx,span[0],&name,decoded)) return MD_REJECTED;
 
     ChatSource sources[2]={0};
+    char raw[2][MD_ARTIFACT_LIMIT+1u];
     for (size_t i=0;i<(wrapped ? 1u : 2u);++i) {
         int type=field(j,refs[i],"種別");
-        if (!(str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
+        bool prior=ctx->csv_views && !json && !named && !wrapped && str_is(j,type,"判断");
+        if (!(prior || str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
         MdStatus status=named ? named_table_source(ctx,j,refs[i],&sources[i],details,reason) :
-                                chat_source(ctx,j,refs[i],&sources[i],details,reason);
+                         prior ? csv_source(ctx,j,refs[i],&sources[i],details,raw[i],reason) :
+                                 chat_source(ctx,j,refs[i],&sources[i],details,reason);
         if (status!=MD_OK || !sources[i].text) return status;
         if (i && sources[i].literal) return MD_REJECTED;
     }
     if (!wrapped && sources[0].literal) return MD_REJECTED;
     if (wrapped) sources[1]=sources[0];
-    details->document_id=sources[0].literal ? NULL : sources[0].id;
-    details->other_document=wrapped ? NULL : sources[1].id;
+    details->document_id=sources[0].literal || sources[0].derived ? NULL : sources[0].id;
+    details->other_document=wrapped || sources[1].derived ? NULL : sources[1].id;
     MdCsvTable tables[2]={{0},{0}};
     MdCsvStatus parsed;
     if (wrapped) {
@@ -4758,27 +4775,35 @@ static MdStatus evaluate_json_table_query(const RequestContext *ctx,const MdJson
     return status;
 }
 
-static bool archived_query_table(const MdRecorded *prior,const MdJson *saved,int descriptor,
-                                  const char *operation,MdJsonSpan *table)
+/* The small judgment seals the stored report before any field is used. */
+static int open_table_report(const MdRecorded *prior,const MdJson *saved,int descriptor,
+                             const char *operation,bool spans,MdJsonStorage *storage)
 {
-    if (!verify_binary_descriptor(prior,saved,descriptor)) return false;
+    if (!verify_binary_descriptor(prior,saved,descriptor)) return -1;
     const size_t bytes=prior->binary_size,nodes=bytes/2u+1u;
-    MdJsonStorage storage={
-        .nodes=malloc(nodes*sizeof *storage.nodes),.spans=malloc(nodes*sizeof *storage.spans),
+    *storage=(MdJsonStorage){
+        .nodes=malloc(nodes*sizeof *storage->nodes),
+        .spans=spans ? malloc(nodes*sizeof *storage->spans) : NULL,
         .arena=malloc(bytes+1u),.node_cap=nodes,.arena_cap=bytes+1u,
         .byte_cap=MD_BINARY_OUTPUT_LIMIT,.depth_limit=MD_JSON_WIDE_DEPTH_LIMIT
     };
-    bool valid=false;
-    if (storage.nodes && storage.spans && storage.arena &&
-        md_json_parse_document_into(&storage,prior->binary,bytes,NULL)==MD_JSON_PARSE_OK) {
-        int report=diff_storage_field(&storage,0,"報告");
-        int content=diff_storage_field(&storage,report,"表");
-        valid=diff_storage_value(&storage,diff_storage_field(&storage,0,"版"),MD_JSON_NUMBER,"1") &&
-              diff_storage_value(&storage,diff_storage_field(&storage,0,"判断ID"),MD_JSON_STRING,prior->id) &&
-              diff_storage_value(&storage,diff_storage_field(&storage,report,"処理"),MD_JSON_STRING,operation) &&
-              diff_storage_value(&storage,content,MD_JSON_OBJECT,NULL);
-        if (valid) *table=storage.spans[content];
-    }
+    if (!storage->nodes || (spans && !storage->spans) || !storage->arena ||
+        md_json_parse_document_into(storage,prior->binary,bytes,NULL)!=MD_JSON_PARSE_OK) return -1;
+    int report=diff_storage_field(storage,0,"報告");
+    if (!diff_storage_value(storage,diff_storage_field(storage,0,"版"),MD_JSON_NUMBER,"1") ||
+        !diff_storage_value(storage,diff_storage_field(storage,0,"判断ID"),MD_JSON_STRING,prior->id) ||
+        !diff_storage_value(storage,diff_storage_field(storage,report,"処理"),MD_JSON_STRING,operation)) return -1;
+    return report;
+}
+
+static bool archived_query_table(const MdRecorded *prior,const MdJson *saved,int descriptor,
+                                  const char *operation,MdJsonSpan *table)
+{
+    MdJsonStorage storage={0};
+    int report=open_table_report(prior,saved,descriptor,operation,true,&storage);
+    int content=report<0 ? -1 : diff_storage_field(&storage,report,"表");
+    bool valid=diff_storage_value(&storage,content,MD_JSON_OBJECT,NULL);
+    if (valid) *table=storage.spans[content];
     free(storage.nodes); free(storage.spans); free(storage.arena);
     return valid;
 }
@@ -5081,14 +5106,18 @@ static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j
         (grouped ? count != 2u : !kind(j,right_ref,MD_JSON_OBJECT))) return MD_REJECTED;
     if (count == 1u) inputs[1] = inputs[0];
     ChatSource left = {0}, right = {0};
+    char raw[2][MD_ARTIFACT_LIMIT+1u];
+    bool result_refs=ctx->csv_views && !json_table;
     MdStatus resolved=named_json ? named_table_source(ctx,j,left_ref,&left,details,reason) :
-                                  chat_source(ctx,j,left_ref,&left,details,reason);
+                      result_refs ? csv_source(ctx,j,left_ref,&left,details,raw[0],reason) :
+                                    chat_source(ctx,j,left_ref,&left,details,reason);
     if (resolved != MD_OK || !left.text) return resolved;
     if (!grouped) {
-        resolved = chat_source(ctx,j,right_ref,&right,details,reason);
+        resolved = result_refs ? csv_source(ctx,j,right_ref,&right,details,raw[1],reason) :
+                                 chat_source(ctx,j,right_ref,&right,details,reason);
         if (resolved != MD_OK || !right.text) return resolved;
-        details->document_id = left.literal ? NULL : left.id;
-        details->other_document = right.literal ? NULL : right.id;
+        details->document_id = left.literal || left.derived ? NULL : left.id;
+        details->other_document = right.literal || right.derived ? NULL : right.id;
     }
 
     CsvName names[2];
@@ -6999,6 +7028,7 @@ static MdStatus artifact_source(const RequestContext *ctx,const MdJson *j,int re
     *asset = result_artifact(saved,blocks);
     if (*asset < 0) {
         if (ctx->c70_r10 && leaf==0 && selected->binary) source->retained_binary=selected;
+        if (ctx->csv_views && leaf==0) source->result_owner=selected;
         return MD_OK;
     }
     for (int b=saved->nodes[blocks].child; b >= 0; b=saved->nodes[b].next) {
@@ -7039,6 +7069,67 @@ static bool retained_csv_source(const MdRecorded *record,const MdJson *saved,Cha
     return true;
 }
 
+static bool csv_result_digest(const MdJsonNode *data,const char *digest)
+{
+    char actual[65];
+    return data->kind==MD_JSON_STRING && data->text_len &&
+           !memchr(data->text,0,data->text_len) &&
+           md_artifact_sha256(data->text,data->text_len,actual) && !strcmp(actual,digest);
+}
+
+static bool archived_csv_view(ArchivedCsvViews *views,const MdRecorded *owner,const MdJson *saved,
+                              int descriptor,const char *digest,ChatSource *source)
+{
+    for (size_t i=0;i<views->count;++i) {
+        const ArchivedCsvView *view=&views->rows[i];
+        if (view->owner!=owner) continue;
+        source->text=view->text;
+        source->length=view->bytes;
+        return true;
+    }
+    if (views->count==sizeof views->rows/sizeof views->rows[0]) return false;
+    MdJsonStorage storage={0};
+    int report=open_table_report(owner,saved,descriptor,"JSON表CSV化",false,&storage);
+    int data=report<0 ? -1 : diff_storage_field(&storage,report,"CSV");
+    bool valid=data>=0 && csv_result_digest(&storage.nodes[data],digest) &&
+               diff_storage_value(&storage,diff_storage_field(&storage,report,"出力SHA256"),MD_JSON_STRING,digest);
+    if (valid) {
+        const MdJsonNode *node=&storage.nodes[data];
+        views->rows[views->count++]=(ArchivedCsvView){owner,node->text,storage.arena,node->text_len};
+        source->text=node->text;
+        source->length=node->text_len;
+    } else free(storage.arena);
+    free(storage.nodes);
+    return valid;
+}
+
+static MdStatus converted_csv_source(ArchivedCsvViews *views,ChatSource *source,
+                                     DecisionDetails *details,const char **reason)
+{
+    const MdRecorded *owner=source->result_owner;
+    const MdJson *saved=&source->saved;
+    if (!owner->active) { *reason="CHAT_TARGET_PARTIAL"; return MD_OK; }
+    int body=field(saved,0,"本体"), value=-1;
+    int descriptor=report_descriptor(saved,body,&value,"json-table-csv-conversion.jsonl");
+    int digest=field(saved,value,"出力SHA256"), csv=field(saved,value,"CSV");
+    if (!str_is(saved,field(saved,value,"処理"),"JSON表CSV化") ||
+        !nonempty_string(saved,digest) || saved->nodes[digest].text_len!=64u) return MD_ERROR;
+    const char *sha=saved->nodes[digest].text;
+    if (field(saved,value,"記録出力")>=0) {
+        if (csv>=0 || !archived_csv_view(views,owner,saved,descriptor,sha,source)) return MD_ERROR;
+    } else {
+        if (csv<0 || !csv_result_digest(&saved->nodes[csv],sha)) return MD_ERROR;
+        source->text=saved->nodes[csv].text;
+        source->length=saved->nodes[csv].text_len;
+    }
+    source->id=owner->id;
+    source->end=source->length;
+    source->derived=true;
+    use_judgment(details,owner->id);
+    *reason=NULL;
+    return MD_OK;
+}
+
 static MdStatus csv_source(const RequestContext *ctx,const MdJson *j,int reference,
                             ChatSource *source,DecisionDetails *details,char raw[MD_ARTIFACT_LIMIT+1u],
                             const char **reason)
@@ -7049,6 +7140,9 @@ static MdStatus csv_source(const RequestContext *ctx,const MdJson *j,int referen
         int asset = -1;
         MdStatus status = artifact_source(ctx,j,reference,source,details,&envelope,&material,&asset,reason);
         if (status != MD_OK) return status;
+        if (source->result_owner && str_is(&source->saved,
+            field(&source->saved,field(&source->saved,0,"本体"),"理由"),"JSON_TABLE_CONVERTED_TO_CSV"))
+            return converted_csv_source(ctx->csv_views,source,details,reason);
         if (source->retained_binary && retained_csv_source(source->retained_binary,&source->saved,source)) {
             use_judgment(details,source->id);
             *reason=NULL;
@@ -13081,6 +13175,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         (str_is(&j,field(&j,op,"演算"),"代名詞提示") || str_is(&j,field(&j,op,"演算"),"代名詞照会")))
         return make_judgment(scope,jid,qid,pid,oid,NULL,"確認待ち","DISCOURSE_RELATION_SUBJECT_UNRESOLVED",
                              begin,end,NULL,change,&j,-1,MD_TRUTH_UNKNOWN,NULL,NULL,NULL,decision) ? MD_OK : MD_ERROR;
+    ArchivedCsvViews csv_views={0};
     RequestContext context = {
         .scope = scope, .records = records, .count = count, .rechecking = input->rechecking,
         .effect_access = input->effect_access, .knowledge = input->knowledge,
@@ -13128,11 +13223,14 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r39 = grammar >= MD_INPUT_C70_R39,
         .c70_r40 = grammar >= MD_INPUT_C70_R40,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
+        .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
     };
-    return evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
+    MdStatus status=evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
+    for (size_t i=0;i<csv_views.count;++i) free(csv_views.rows[i].arena);
+    return status;
 }
 
 static MdStatus evaluate_operation(const RequestContext *context, const MdJson *j,
