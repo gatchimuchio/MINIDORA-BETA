@@ -213,6 +213,38 @@ static bool write_equivalent_ranges(MdWriter *w, const MdJson *j, int block, boo
     return w->ok;
 }
 
+static void write_projection_page(MdWriter *w,const MdJson *j,int projection,bool english)
+{
+    const char *page = number_text(j,md_json_get(j,projection,"ページ"));
+    const char *sheet = string_field(j,projection,"シート");
+    if (page || sheet) {
+        md_write(w,page ? (english ? " / Page " : " / ページ ") :
+                         (english ? " / Worksheet " : " / シート "));
+        write_display(w,page ? page : sheet,DISPLAY_INLINE,false);
+    }
+}
+
+static bool write_ocr_position(MdWriter *w,const MdJson *j,int projection,
+                               const MdJson *range,int origin,bool english)
+{
+    MdDocumentProjection layout;
+    if (projection >= 0 && md_document_projection_read(j,projection,&layout) && layout.ocr.count) {
+        const char *a = number_text(range,md_json_get(range,origin,"開始"));
+        const char *b = number_text(range,md_json_get(range,origin,"終了"));
+        if (!a || !b) return false;
+        unsigned long begin = strtoul(a,NULL,10), end = strtoul(b,NULL,10);
+        for (size_t i=0;i<layout.ocr.count;++i) {
+            const MdOcrLine *line = &layout.ocr.line[i];
+            if (line->end <= begin || line->begin >= end) continue;
+            char coords[144];
+            snprintf(coords,sizeof coords,english ? " / OCR line %zu (%zu,%zu) %zux%zu px" :
+                     " / OCR %zu行目 左上(%zu,%zu) 幅%zu 高さ%zu px",i+1u,line->x,line->y,line->width,line->height);
+            md_write(w,coords);
+        }
+    }
+    return w->ok;
+}
+
 static bool write_quote(MdWriter *w, const MdJson *j, int block, bool english) {
     const char *text = string_field(j,block,"本文"), *id = string_field(j,block,"資料ID");
     int origin = md_json_get(j,block,"原文位置");
@@ -232,29 +264,9 @@ static bool write_quote(MdWriter *w, const MdJson *j, int block, bool english) {
         if (!write_source(w,j,citation,english)) return false;
     }
     if (!write_equivalent_ranges(w,j,block,english)) return false;
-    int projection = md_json_get(j,block,"資料構造");
-    const char *page = number_text(j,md_json_get(j,projection,"ページ"));
-    const char *sheet = string_field(j,projection,"シート");
-    if (page || sheet) {
-        md_write(w,page ? (english ? " / Page " : " / ページ ") :
-                         (english ? " / Worksheet " : " / シート "));
-        write_display(w,page ? page : sheet,DISPLAY_INLINE,false);
-    }
-    MdDocumentProjection layout;
-    if (projection >= 0 && md_document_projection_read(j,projection,&layout) && layout.ocr.count) {
-        const char *a = number_text(j,md_json_get(j,origin,"開始"));
-        const char *b = number_text(j,md_json_get(j,origin,"終了"));
-        if (!a || !b) return false;
-        unsigned long begin = strtoul(a,NULL,10), end = strtoul(b,NULL,10);
-        for (size_t i=0;i<layout.ocr.count;++i) {
-            const MdOcrLine *line = &layout.ocr.line[i];
-            if (line->end <= begin || line->begin >= end) continue;
-            char coords[144];
-            snprintf(coords,sizeof coords,english ? " / OCR line %zu (%zu,%zu) %zux%zu px" :
-                     " / OCR %zu行目 左上(%zu,%zu) 幅%zu 高さ%zu px",i+1u,line->x,line->y,line->width,line->height);
-            md_write(w,coords);
-        }
-    }
+    int projection=md_json_get(j,block,"資料構造");
+    write_projection_page(w,j,projection,english);
+    if (!write_ocr_position(w,j,projection,j,origin,english)) return false;
     md_write(w,"\n> ");
     write_display(w,text,DISPLAY_QUOTATION,false);
     return w->ok;
@@ -1962,6 +1974,166 @@ char *md_output_document_relation_wide(const char *relation,size_t size,bool eng
     return render_wide_document(relation,size,false,english,format);
 }
 
+enum { SEARCH_MATCHED, SEARCH_SHOWN, SEARCH_DOCUMENTS, SEARCH_UNREADABLE, SEARCH_READ, SEARCH_COUNTS };
+typedef struct { const char *term; size_t count[SEARCH_COUNTS]; } LineSearchSummary;
+
+static bool search_count(const MdJson *j,int object,const char *key,size_t *out)
+{
+    const char *text=number_text(j,md_json_get(j,object,key));
+    if (!text || !*text) return false;
+    size_t value=0;
+    for (;*text;++text) {
+        size_t digit=(size_t)(*text-'0');
+        if (value>(SIZE_MAX-digit)/10u) return false;
+        value=value*10u+digit;
+    }
+    *out=value;
+    return true;
+}
+
+static bool line_search_summary(const MdJson *j,int value,LineSearchSummary *summary)
+{
+    const char *granularity=string_field(j,value,"検索単位");
+    summary->term=string_field(j,value,"検索語");
+    if (!granularity || strcmp(granularity,"行") || !summary->term || !summary->term[0]) return false;
+    const char *const keys[]={"一致行数","表示行数","資料件数","確認不能数","確認済資料数"};
+    for (size_t i=0;i<SEARCH_COUNTS;++i)
+        if (!search_count(j,value,keys[i],&summary->count[i])) return false;
+    return summary->count[SEARCH_SHOWN]<=summary->count[SEARCH_MATCHED] &&
+           summary->count[SEARCH_UNREADABLE]<=summary->count[SEARCH_DOCUMENTS] &&
+           summary->count[SEARCH_READ]==summary->count[SEARCH_DOCUMENTS]-summary->count[SEARCH_UNREADABLE];
+}
+
+static bool search_report_line(const char *report,size_t size,size_t *offset,MdJson *j)
+{
+    if (*offset>=size) return false;
+    const char *start=report+*offset;
+    const char *end=memchr(start,'\n',size-*offset);
+    if (!end || !md_json_parse(j,start,(size_t)(end-start))) return false;
+    *offset=(size_t)(end-report)+1u;
+    return true;
+}
+
+static bool write_line_search_summary(MdWriter *w,const LineSearchSummary *summary,bool english)
+{
+    md_write(w,english ? "Search “" : "検索語「");
+    write_display(w,summary->term,DISPLAY_INLINE,false);
+    const size_t *counts=summary->count;
+    char label[256];
+    int n=snprintf(label,sizeof label,english ?
+        "”\nMatching lines %zu. Showing %zu. Documents checked %zu of %zu." :
+        "」\n一致 %zu 行、表示 %zu 行。確認済み資料 %zu 件、全 %zu 件。",
+        counts[SEARCH_MATCHED],counts[SEARCH_SHOWN],counts[SEARCH_READ],counts[SEARCH_DOCUMENTS]);
+    if (n<0 || (size_t)n>=sizeof label) return false;
+    md_write(w,label);
+    if (!counts[SEARCH_READ])
+        md_write(w,english ? "\nNone of the documents could be checked." : "\n確認できた資料がありません。");
+    else if (!counts[SEARCH_MATCHED])
+        md_write(w,english ? "\nNo matching lines in the documents checked." :
+                             "\n確認できた資料に一致行はありません。");
+    if (counts[SEARCH_SHOWN]<counts[SEARCH_MATCHED])
+        md_write(w,english ? "\nThe report lists the lines within the per-original and line size limits." :
+                             "\n原本ごとの表示上限と行の長さの上限に収まる行を表示します。");
+    return w->ok;
+}
+
+static bool write_line_search_match(MdWriter *w,const MdJson *document,int projection,
+                                   const MdJson *match,const char *id,bool english)
+{
+    const char *source=string_field(match,0,"資料ID"), *text=string_field(match,0,"本文");
+    const char *line=number_text(match,md_json_get(match,0,"行"));
+    int span=md_json_get(match,0,"原文位置");
+    if (!source || strcmp(source,id) || !line || !text || !*text) return false;
+    md_write(w,english ? "\nLine " : "\n行 ");
+    md_write(w,line);
+    md_write(w,english ? " / bytes " : " / バイト ");
+    if (!write_byte_span(w,match,span)) return false;
+    if (!write_ocr_position(w,document,projection,match,span,english)) return false;
+    md_write(w,"\n> ");
+    write_display(w,text,DISPLAY_QUOTATION,false);
+    return w->ok;
+}
+
+static bool write_line_search_report(MdWriter *w,const char *report,size_t size,const char *owner,
+                                     const LineSearchSummary *summary,bool english)
+{
+    MdJson doc, match;
+    size_t offset=0, matched=0, shown=0, unreadable=0;
+    LineSearchSummary header;
+    const char *id;
+    if (!owner || !search_report_line(report,size,&offset,&doc) ||
+        !(id=string_field(&doc,0,"判断ID")) || strcmp(id,owner) ||
+        !line_search_summary(&doc,md_json_get(&doc,0,"報告"),&header) ||
+        strcmp(header.term,summary->term)) return false;
+    const char *version=number_text(&doc,md_json_get(&doc,0,"版"));
+    if (!version || strcmp(version,"1")) return false;
+    for (size_t i=0;i<SEARCH_COUNTS;++i)
+        if (header.count[i]!=summary->count[i]) return false;
+
+    for (size_t i=0;i<summary->count[SEARCH_DOCUMENTS];++i) {
+        if (!search_report_line(report,size,&offset,&doc)) return false;
+        int source=md_json_get(&doc,0,"資料"), projection=md_json_get(&doc,source,"資料構造");
+        id=string_field(&doc,source,"資料ID");
+        const char *attribution=string_field(&doc,source,"出所");
+        const char *state=string_field(&doc,0,"確認状態");
+        size_t local_matches, local_shown, long_lines;
+        if (!id || !state || !search_count(&doc,0,"一致行数",&local_matches) ||
+            !search_count(&doc,0,"表示行数",&local_shown) || !search_count(&doc,0,"長すぎる行数",&long_lines) ||
+            local_matches>summary->count[SEARCH_MATCHED]-matched ||
+            local_shown>summary->count[SEARCH_SHOWN]-shown ||
+            local_shown>local_matches || long_lines>local_matches-local_shown) return false;
+        bool readable=!strcmp(state,"確認済");
+        if (!readable && (strcmp(state,"読み取り不能") || local_matches)) return false;
+        matched+=local_matches;
+        shown+=local_shown;
+        if (!readable) ++unreadable;
+        md_write(w,"\n\n");
+        if (!write_source(w,&doc,source,english)) return false;
+        if (attribution && *attribution) {
+            md_write(w," ");
+            write_display(w,attribution,DISPLAY_INLINE,false);
+        }
+        write_projection_page(w,&doc,projection,english);
+        if (!readable) md_write(w,english ? " / Unreadable" : " / 読み取り不能");
+        else {
+            char note[160];
+            int n=snprintf(note,sizeof note,english ?
+                "\nMatching lines %zu. Showing %zu. Lines over the size limit %zu." :
+                "\n一致 %zu 行、表示 %zu 行、長さの上限を超えた行 %zu 行。",
+                local_matches,local_shown,long_lines);
+            if (n<0 || (size_t)n>=sizeof note) return false;
+            md_write(w,note);
+        }
+        for (size_t k=0;k<local_shown;++k) {
+            if (!search_report_line(report,size,&offset,&match) ||
+                !write_line_search_match(w,&doc,projection,&match,id,english)) return false;
+        }
+    }
+    return w->ok && offset==size && matched==summary->count[SEARCH_MATCHED] &&
+           shown==summary->count[SEARCH_SHOWN] && unreadable==summary->count[SEARCH_UNREADABLE];
+}
+
+static char *render_line_search(const MdJson *j,int blocks,bool english,const void *report,size_t size)
+{
+    int first=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int value=md_json_get(j,first,"値");
+    LineSearchSummary summary;
+    if (!line_search_summary(j,value,&summary) || size>MD_BINARY_OUTPUT_LIMIT) return NULL;
+    size_t cap=TEXT_CAP+6u*size;
+    char *text=malloc(cap);
+    if (!text) return NULL;
+    text[0]='\0';
+    MdWriter w={text,0,cap,true};
+    bool ok=write_line_search_summary(&w,&summary,english);
+    if (ok && report && size)
+        ok=write_line_search_report(&w,report,size,string_field(j,0,"識別"),&summary,english);
+    else if (ok)
+        md_write(&w,english ? "\nThe line report is unavailable." : "\n行本文の報告を読み出せません。");
+    if (ok && w.ok) return text;
+    free(text);
+    return NULL;
+}
+
 static char *render_body_with_report(const MdJson *j,int body,bool english,const void *report,size_t size) {
     const char *state = string_field(j,body,"状態");
     const char *reason = string_field(j,body,"理由");
@@ -1986,6 +2158,10 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
                         md_output_document_relation(j,relation,english,format);
     }
     int blocks = md_json_get(j,body,"成果ブロック");
+    if (!strcmp(reason,"DOCUMENT_LINE_SEARCHED")) return render_line_search(j,blocks,english,report,size);
+    if (!strcmp(reason,"DOCUMENT_SEARCH_SOURCE_CHANGED"))
+        return md_copy(english ? "The saved search no longer matches the available sources. Run the search again." :
+                                 "検索結果の資料が変わりました。現在の資料で検索し直せます。");
     int question = md_json_get(j,body,"質問");
     int saved_choice=md_json_get(j,body,"選択問題");
     const char *choice_mode=string_field(j,saved_choice,"候補判定");

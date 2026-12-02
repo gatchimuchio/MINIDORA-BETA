@@ -4364,6 +4364,34 @@ static bool document_search_request(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool document_line_search_request(Cursor c,MdSurface *out)
+{
+    while (c.at<c.end && (c.tokens[c.end-1u].kind==STOP ||
+                         c.tokens[c.end-1u].kind==QUERY)) --c.end;
+    (void)take(&c,PLEASE);
+    if (take_word(&c,"find") || take_specialized_phrase(&c,"search for")) {
+        if (!take_specialized_phrase(&c,"lines containing") ||
+            !specialized_quote(&c,&out->fields[0]) || !take_word(&c,"in") ||
+            (!attached_collection(c,false,out) && !conversion_document(c,out))) return false;
+    } else {
+        const char *const sources[]={"添付資料から","添付文書から","添付した資料から","添付した文書から"};
+        size_t selected=0;
+        while (selected<sizeof sources/sizeof *sources && !take_phrase(&c,sources[selected])) ++selected;
+        if (selected==sizeof sources/sizeof *sources ||
+            !specialized_quote(&c,&out->fields[0]) ||
+            !(take_phrase(&c,"を含む行を検索してください") || take_phrase(&c,"を含む行を検索して") ||
+              take_phrase(&c,"を含む行を探してください") || take_phrase(&c,"を含む行を探して")) ||
+            c.at!=c.end) return false;
+        out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+        out->referenced_operation="添付集合";
+    }
+    if (out->fields[0].begin>=out->fields[0].end) return false;
+    out->kind=MD_SURFACE_SPECIALIZED;
+    out->operation="資料内検索";
+    out->amount=1u;
+    return true;
+}
+
 static bool specialized_analysis_request(Cursor c, MdSurface *out)
 {
     static const struct { const char *en, *ja, *operation; unsigned revision; } modes[] = {
@@ -7669,6 +7697,20 @@ bool md_surface_parse_c70_r45(const char *text,size_t bytes,MdSurfaceDocument *o
     MdSurface request={.span={0,bytes}};
     if (!count || !document_table_sum_request(c,&request))
         return md_surface_parse_c70_r42(text,bytes,out);
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r46(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    Cursor c={.source=text,.tokens=tokens,.end=count,.c70=9};
+    MdSurface request={.span={0,bytes}};
+    if (!count || !document_line_search_request(c,&request))
+        return md_surface_parse_c70_r45(text,bytes,out);
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
 }

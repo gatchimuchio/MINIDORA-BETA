@@ -201,15 +201,59 @@ static bool direct_field_line(const char *text,size_t begin,size_t end,const cha
     return !scope->subject_heading && !scope->subject_paragraph;
 }
 
+static size_t document_line_end(const char *text,size_t end,size_t start)
+{
+    while (start<end && text[start]!='\r' && text[start]!='\n') ++start;
+    return start;
+}
+
+static size_t document_next_line(const char *text,size_t end,size_t start)
+{
+    if (start<end && text[start]=='\r') ++start;
+    if (start<end && text[start]=='\n') ++start;
+    return start;
+}
+
+static bool line_contains(const char *text,size_t width,const char *term,size_t length)
+{
+    while (width>=length) {
+        const char *match=memchr(text,(unsigned char)term[0],width-length+1u);
+        if (!match) return false;
+        if (match[length-1u]==term[length-1u] && !memcmp(match,term,length)) return true;
+        width-=(size_t)(match-text)+1u;
+        text=match+1u;
+    }
+    return false;
+}
+
+MdDocumentLineSearch md_document_find_lines(const char *text,MdJsonSpan range,
+                                            const char *term,size_t length,size_t show)
+{
+    MdDocumentLineSearch found={0};
+    if (!length) return found;
+    size_t start=range.begin ? range.begin : md_document_content_start(text,range.end);
+    for (size_t line=1;start<range.end;++line) {
+        size_t end=document_line_end(text,range.end,start);
+        size_t width=end-start;
+        if (line_contains(text+start,width,term,length)) {
+            ++found.matched;
+            if (width>2048u) ++found.overlong;
+            else if (found.shown<show && found.shown<MD_DOCUMENT_SEARCH_LINES)
+                found.lines[found.shown++]=(MdDocumentLine){line,{start,end}};
+        }
+        start=document_next_line(text,range.end,end);
+    }
+    return found;
+}
+
 static void scan_document_field(const char *text,size_t bytes,const char *label,size_t length,
                                 MdFieldObservation *out,DirectFieldScope *scope)
 {
     memset(out,0,sizeof *out);
     bool have_value=false;
     MdFieldWitness first={0};
-    for (size_t start=0, line=1;start<bytes;++line) {
-        size_t end=start;
-        while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
+    for (size_t start=md_document_content_start(text,bytes),line=1;start<bytes;++line) {
+        size_t end=document_line_end(text,bytes,start);
         MdFieldWitness item={line,start,end,0,0};
         if ((!scope || direct_field_line(text,start,end,label,length,scope)) &&
             field_line(text,start,end,label,length,&item)) {
@@ -225,9 +269,7 @@ static void scan_document_field(const char *text,size_t bytes,const char *label,
             if (gap) ++out->gaps;
             out->conflict|=differs;
         }
-        start=end;
-        if (start<bytes && text[start]=='\r') ++start;
-        if (start<bytes && text[start]=='\n') ++start;
+        start=document_next_line(text,bytes,end);
     }
 }
 
@@ -255,9 +297,8 @@ bool md_document_bound_field(const char *text,size_t bytes,const char *subject,c
     bool named=false;
     FieldEnclosure enclosure={0};
     size_t width=strlen(label), name=strlen(subject);
-    for (size_t start=0,line=1;start<bytes;++line) {
-        size_t end=start;
-        while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
+    for (size_t start=md_document_content_start(text,bytes),line=1;start<bytes;++line) {
+        size_t end=document_line_end(text,bytes,start);
         size_t a=start,b=end;
         trim_field(text,&a,&b);
         if (field_visible_line(text,a,b,&enclosure)) {
@@ -289,9 +330,7 @@ bool md_document_bound_field(const char *text,size_t bytes,const char *subject,c
                 }
             }
         } else scope=UNBOUND;
-        start=end;
-        if (start<bytes && text[start]=='\r') ++start;
-        if (start<bytes && text[start]=='\n') ++start;
+        start=document_next_line(text,bytes,end);
     }
     return named;
 }
@@ -392,9 +431,8 @@ static bool range_publication(const char *text,size_t bytes,const char *issuer,s
                               MdDocumentRange *result)
 {
     bool named=false,date_conflict=false;
-    for (size_t line=0;line<bytes;) {
-        size_t end=line;
-        while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
+    for (size_t line=md_document_content_start(text,bytes);line<bytes;) {
+        size_t end=document_line_end(text,bytes,line);
         size_t at=line;
         range_skip(text,end,&at);
         while (at<end && (text[at]=='#' || text[at]=='*' || text[at]=='_')) ++at;
@@ -539,10 +577,10 @@ static bool range_values(const char *text,size_t n,size_t at,bool between,MdDocu
     r->statement.end=at;
     return true;
 }
-static bool range_subject_start(const char *text,size_t at,const MdJsonSpan *period)
+static bool range_subject_start(const char *text,size_t start,size_t at,const MdJsonSpan *period)
 {
-    while (at && range_space(text[at-1])) --at;
-    if (!at) return true;
+    while (at>start && range_space(text[at-1])) --at;
+    if (at==start) return true;
     char previous=text[at-1];
     return previous=='.' || previous==';' || previous==':' ||
            (previous==',' && period->end && period->end+1==at);
@@ -558,11 +596,12 @@ MdDocumentRangeStatus md_document_range(const char *text,size_t bytes,const char
     MdJsonSpan period={0};
     unsigned fiscal_year=0;
     bool found=false;
-    for (size_t i=0;i<bytes;++i) {
-        if ((i && (range_letter((unsigned char)text[i-1]) || range_digit(text[i-1]))) ||
+    size_t start=md_document_content_start(text,bytes);
+    for (size_t i=start;i<bytes;++i) {
+        if ((i>start && (range_letter((unsigned char)text[i-1]) || range_digit(text[i-1]))) ||
             !range_letter((unsigned char)text[i])) continue;
         if (range_period(text,bytes,i,&period,&fiscal_year)) {i=period.end-1;continue;}
-        if (!range_subject_start(text,i,&period)) continue;
+        if (!range_subject_start(text,start,i,&period)) continue;
         MdDocumentRange candidate=publication;
         bool between;
         size_t values;
@@ -621,13 +660,25 @@ void md_document_confidence_write(MdWriter *writer, unsigned confidence)
     }
 }
 
-static bool valid_view(const MdDocumentView *d,bool empty_page) {
+size_t md_document_content_start(const char *text,size_t bytes)
+{
+    return text && bytes>=3u && !memcmp(text,"\xef\xbb\xbf",3u) ? 3u : 0u;
+}
+
+static bool document_body_text(const char *text,size_t bytes,bool plain)
+{
+    size_t start=plain ? md_document_content_start(text,bytes) : 0u;
+    return text && bytes>start && bytes<=MD_DOCUMENT_LIMIT &&
+           safe_text(text+start,bytes-start,MD_DOCUMENT_LIMIT,true);
+}
+
+static bool valid_view(const MdDocumentView *d,bool empty_page,bool plain) {
     return d->label && safe_text(d->label->text,d->label->text_len,MD_DOCUMENT_LABEL_LIMIT,false) &&
            (!d->source || safe_text(d->source->text,d->source->text_len,MD_DOCUMENT_SOURCE_LIMIT,false)) &&
            d->text && (empty_page || (d->csv ?
                 d->text->text_len<=MD_DOCUMENT_LIMIT &&
                 md_document_csv_text(d->text->text,d->text->text_len) :
-                safe_text(d->text->text,d->text->text_len,MD_DOCUMENT_LIMIT,true)));
+                document_body_text(d->text->text,d->text->text_len,plain)));
 }
 
 static bool bounded_index(const MdJson *j, int value, size_t limit, size_t *number)
@@ -778,7 +829,7 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u)+
                                (d->has_confidence ? 1u : 0u) &&
            (d->csv || equals(j,doc,"媒体","text/plain") || (web && media && md_web_media_supported(media->text))) &&
-           (source < 0 || d->source) && valid_view(d,empty_page) &&
+           (source < 0 || d->source) && valid_view(d,empty_page,!web && d->projection<0) &&
            (!d->has_confidence || (!web && !d->csv && d->projection<0 && d->source &&
                                     !md_document_csv_name(d->label->text) &&
                                     md_document_confidence_node(j,confidence,&d->confidence)));
@@ -796,7 +847,7 @@ bool md_document_encode_with_confidence(const MdScope *scope, size_t turn, const
                         *confidence>MD_DOCUMENT_CONFIDENCE_MAX)) ||
         (csv ? (projection || !md_document_csv_name(label) || n>MD_DOCUMENT_LIMIT ||
                 !md_document_csv_text(text,n)) :
-               (!empty_page && !safe_text(text,n,MD_DOCUMENT_LIMIT,true)))) return false;
+               (!empty_page && !document_body_text(text,n,!projection)))) return false;
     char id[MD_ID_LIMIT+1];
     if (!md_make_id(id,"evidence",turn)) return false;
     MdWriter w = {wire,0,MD_WIRE_CAP,true};
@@ -873,6 +924,7 @@ bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
 }
 
 const char md_document_report_name[]="document-relation.jsonl";
+const char md_document_search_report_name[]="document-search.jsonl";
 
 static int report_relation(const MdJson *decision)
 {

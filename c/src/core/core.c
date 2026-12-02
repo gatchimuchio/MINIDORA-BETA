@@ -718,7 +718,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45;
+    bool c70_r43, c70_r44, c70_r45, c70_r46;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
     ArchivedCsvViews *csv_views;
@@ -2664,11 +2664,15 @@ static bool write_result_artifact(MdWriter *w, MdArtifactFormat format, const vo
     return w->ok;
 }
 
-static void write_specialized_origin_sealed(MdWriter *w,const ChatSource *source,
-                                             size_t begin,size_t end,const char *content_digest)
+static void write_named_origin(MdWriter *w,const ChatSource *source,size_t begin,size_t end,
+                               const char *content_digest,const char *label)
 {
     md_write(w,"{\"資料ID\":");
     md_quote_n(w,source->id,strlen(source->id));
+    if (label) {
+        md_write(w,",\"名称\":");
+        md_quote_n(w,label,strlen(label));
+    }
     if (source->citation) {
         md_write(w,",\"出所\":");
         md_quote_n(w,source->citation,strlen(source->citation));
@@ -2696,6 +2700,12 @@ static void write_specialized_origin_sealed(MdWriter *w,const ChatSource *source
         write_registered_projection(w,record);
     }
     md_write(w,"}");
+}
+
+static void write_specialized_origin_sealed(MdWriter *w,const ChatSource *source,
+                                             size_t begin,size_t end,const char *content_digest)
+{
+    write_named_origin(w,source,begin,end,content_digest,NULL);
 }
 
 static void write_specialized_origin(MdWriter *w,const ChatSource *source,
@@ -6158,6 +6168,150 @@ static MdStatus evaluate_field_review(const RequestContext *ctx,const MdJson *j,
     return complete_specialized_block(ctx,details,result,&w,reason,"DOCUMENT_FIELDS_COMPARED");
 }
 
+typedef struct {
+    char digest[65];
+    size_t shown;
+} DocumentSearchOriginal;
+
+typedef struct { size_t matched, shown, unreadable; } DocumentSearchCounts;
+
+static size_t *search_page_allowance(DocumentSearchOriginal *originals,size_t *count,
+                                     const MdDocumentView *view,const char *digest)
+{
+    char key[2u*(MD_DOCUMENT_LABEL_LIMIT+MD_DOCUMENT_SOURCE_LIMIT)+96u],hash[65];
+    MdWriter w={key,0,sizeof key,true};
+    md_quote_n(&w,view->label->text,view->label->text_len);
+    if (view->source) md_quote_n(&w,view->source->text,view->source->text_len);
+    md_write(&w,digest);
+    if (!w.ok || !md_artifact_sha256(key,w.len,hash)) return NULL;
+    for (size_t i=0;i<*count;++i)
+        if (!strcmp(originals[i].digest,hash)) return &originals[i].shown;
+    if (*count==DOCUMENT_COLLECTION_LIMIT) return NULL;
+    DocumentSearchOriginal *item=&originals[(*count)++];
+    memcpy(item->digest,hash,sizeof item->digest);
+    item->shown=0;
+    return &item->shown;
+}
+
+static void write_line_search_document(MdWriter *w,const ChatSource *source,const char *label,
+                                       const char *digest,bool readable,const MdDocumentLineSearch *found)
+{
+    md_write(w,"{\"資料\":");
+    write_named_origin(w,source,readable ? source->begin : 0u,readable ? source->end : 0u,digest,label);
+    md_write(w,",\"一致行数\":"); write_join_size(w,found->matched);
+    md_write(w,",\"表示行数\":"); write_join_size(w,found->shown);
+    md_write(w,",\"長すぎる行数\":"); write_join_size(w,found->overlong);
+    md_write(w,readable ? ",\"確認状態\":\"確認済\"}\n" : ",\"確認状態\":\"読み取り不能\"}\n");
+    for (size_t i=0;i<found->shown;++i) {
+        const MdDocumentLine *line=&found->lines[i];
+        md_write(w,"{\"資料ID\":"); md_quote_n(w,source->id,strlen(source->id));
+        md_write(w,",\"行\":"); write_join_size(w,line->number);
+        write_language_span(w,"原文位置",(MdChatSpan){line->span.begin,line->span.end});
+        md_write(w,",\"本文\":");
+        md_quote_n(w,source->text+line->span.begin,line->span.end-line->span.begin);
+        md_write(w,"}\n");
+    }
+}
+
+static bool write_line_search_sources(const RequestContext *ctx,MdWriter *report,ChatSource *source,
+                                      const MdRecorded *const *records,size_t count,
+                                      const char *term,size_t length,DocumentSearchCounts *totals)
+{
+    DocumentSearchOriginal originals[DOCUMENT_COLLECTION_LIMIT];
+    size_t original_count=0;
+    for (size_t i=0;i<count && report->ok;++i) {
+        const MdRecorded *record=records ? records[count-i-1u] :
+            (source->literal || source->derived ? NULL : record_by_id(ctx->records,ctx->count,source->id));
+        if (records && !read_attached_source(ctx,record,source)) return false;
+        MdDocumentView view={0};
+        if (!source->literal && !source->derived && !md_document_read(&source->saved,&view)) return false;
+        const char *label=view.label ? view.label->text : source->id;
+        bool binary=record && record->attachment_kind!=MD_ATTACHMENT_NONE &&
+                    record->attachment_kind!=MD_ATTACHMENT_TEXT;
+        bool readable=source->length && !binary &&
+                      (!view.label || view.projection>=0 || !review_artifact_label(label));
+        const void *content=binary ? record->binary : source->text;
+        size_t bytes=binary ? record->binary_size : source->length;
+        char digest[65];
+        if (!md_artifact_sha256(content,bytes,digest)) return false;
+        size_t own_shown=0, *shown=&own_shown;
+        if (view.label && view.projection>=0) {
+            MdDocumentProjection page;
+            if (!md_document_projection_read(&source->saved,view.projection,&page)) return false;
+            if (page.page_number) {
+                shown=search_page_allowance(originals,&original_count,&view,page.sha256);
+                if (!shown) return false;
+            }
+        }
+        MdDocumentLineSearch found={0};
+        if (readable) {
+            found=md_document_find_lines(source->text,(MdJsonSpan){source->begin,source->end},
+                                         term,length,MD_DOCUMENT_SEARCH_LINES-*shown);
+            *shown+=found.shown;
+        } else ++totals->unreadable;
+        totals->matched+=found.matched;
+        totals->shown+=found.shown;
+        write_line_search_document(report,source,label,digest,readable,&found);
+    }
+    return true;
+}
+
+static MdStatus document_line_search(const RequestContext *ctx,ChatSource *source,
+                                    const MdRecorded *const *records,size_t count,
+                                    const char *term,size_t length,DecisionDetails *details,
+                                    MdMathResult *result,const char **reason)
+{
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    DocumentSearchCounts totals={0};
+    if (!write_line_search_sources(ctx,&report,source,records,count,term,length,&totals)) {
+        free(payload);
+        return MD_ERROR;
+    }
+    char header[MD_WIRE_CAP];
+    MdWriter prefix={header,0,sizeof header,true};
+    write_document_report_head(&prefix,ctx);
+    size_t summary=prefix.len;
+    md_write(&prefix,"{\"検索単位\":\"行\",\"検索語\":"); md_quote_n(&prefix,term,length);
+    md_write(&prefix,",\"一致行数\":"); write_join_size(&prefix,totals.matched);
+    md_write(&prefix,",\"表示行数\":"); write_join_size(&prefix,totals.shown);
+    md_write(&prefix,",\"資料件数\":"); write_join_size(&prefix,count);
+    md_write(&prefix,",\"確認済資料数\":"); write_join_size(&prefix,count-totals.unreadable);
+    md_write(&prefix,",\"確認不能数\":"); write_join_size(&prefix,totals.unreadable);
+    size_t summary_end=prefix.len;
+    md_write(&prefix,"}}\n");
+    if (!prefix.ok || !report.ok || prefix.len>MD_BINARY_OUTPUT_LIMIT-report.len) {
+        free(payload);
+        *reason="SPECIALIZED_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    memmove(payload+prefix.len,payload,report.len);
+    memcpy(payload,header,prefix.len);
+    report.len+=prefix.len;
+    if (!matches_binary_result(ctx,payload,report.len)) {
+        free(payload);
+        *reason="DOCUMENT_SEARCH_SOURCE_CHANGED";
+        return MD_OK;
+    }
+    MdWriter compact={details->quote,0,sizeof details->quote,true};
+    md_write(&compact,"{\"種別\":\"JSON\",\"値\":");
+    write_json_slice(&compact,header+summary,summary_end-summary);
+    if (!record_binary_output(&compact,md_document_search_report_name,payload,report.len,NULL))
+        compact.ok=false;
+    md_write(&compact,"}}");
+    MdStatus status=complete_specialized_block(ctx,details,result,&compact,reason,"DOCUMENT_LINE_SEARCHED");
+    if (status==MD_OK && result->adopted) {
+        if (records) for (size_t i=0;i<count;++i) details->source_ids[i]=records[count-i-1u]->id;
+        if (ctx->binary_output && !ctx->rechecking) {
+            *ctx->binary_output=(MdBinaryOutput){payload,report.len};
+            return MD_OK;
+        }
+    }
+    free(payload);
+    return status;
+}
+
 static MdStatus evaluate_document_search(const RequestContext *ctx, const MdJson *j, int op,
                                          DecisionDetails *details, MdMathResult *result,
                                          const char **reason)
@@ -6180,6 +6334,9 @@ static MdStatus evaluate_document_search(const RequestContext *ctx, const MdJson
     MdStatus status = collection ? attached_records(ctx,false,records,&count,reason) :
         chat_source(ctx,j,ref,&source,details,reason);
     if (status!=MD_OK || !count || (!collection && !source.text)) return status;
+    if (ctx->c70_r46)
+        return document_line_search(ctx,&source,collection ? records : NULL,count,needle,length,
+                                    details,result,reason);
     if (!collection && !source.length) { *reason="DOCUMENT_NO_READABLE_TEXT"; return MD_OK; }
     size_t dependency_bytes=0;
     if (collection) for (size_t i=0;i<count;++i) dependency_bytes+=strlen(records[i]->id)+45u;
@@ -13117,6 +13274,19 @@ static int result_artifact(const MdJson *j, int blocks)
 }
 
 
+static MdStatus export_recorded_artifact(const RequestContext *ctx,const MdRecorded *producer,
+                                          MdArtifactFormat format,MdChange *change,const char **reason)
+{
+    if (ctx->effect_access->replay_preflight) return MD_REJECTED;
+    change->effect_format=format;
+    change->effect_payload_ref=producer->binary;
+    change->effect_bytes=producer->binary_size;
+    change->effect=MD_EFFECT_SEND;
+    change->effect_access=ctx->effect_access;
+    *reason="EFFECT_INTENT";
+    return MD_OK;
+}
+
 static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j, int op,
                                       DecisionDetails *details, MdChange *change, const char **reason)
 {
@@ -13159,6 +13329,16 @@ static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j,
         *reason = "EFFECT_RESULT_UNAVAILABLE";
         return MD_OK;
     }
+    if (ctx->c70_r46 && leaf==0 && str_is(&saved,field(&saved,body,"理由"),"DOCUMENT_LINE_SEARCHED")) {
+        int contents=-1;
+        int output=report_descriptor(&saved,body,&contents,md_document_search_report_name);
+        if (!verify_binary_descriptor(prior,&saved,output) ||
+            !md_artifact_valid(MD_ARTIFACT_JSONL,prior->binary,prior->binary_size)) {
+            *reason="EFFECT_RESULT_UNAVAILABLE";
+            return MD_OK;
+        }
+        return export_recorded_artifact(ctx,prior,MD_ARTIFACT_JSONL,change,reason);
+    }
     if (ctx->c70_r21 && leaf==0) {
         int contents=-1;
         int output=report_descriptor(&saved,body,&contents,math_report_name);
@@ -13182,15 +13362,8 @@ static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j,
                 *reason="EFFECT_RESULT_UNAVAILABLE";
                 return MD_OK;
             }
-            if (ctx->effect_access->replay_preflight) return MD_REJECTED;
             if (producer!=prior) use_judgment(details,producer->id);
-            change->effect_format=MD_ARTIFACT_JSONL;
-            change->effect_payload_ref=producer->binary;
-            change->effect_bytes=producer->binary_size;
-            change->effect=MD_EFFECT_SEND;
-            change->effect_access=ctx->effect_access;
-            *reason="EFFECT_INTENT";
-            return MD_OK;
+            return export_recorded_artifact(ctx,producer,MD_ARTIFACT_JSONL,change,reason);
         }
     }
     int asset = ctx->c70_r4 ? result_artifact(&saved,blocks) : -1;
@@ -13224,14 +13397,7 @@ static MdStatus choose_result_export(const RequestContext *ctx, const MdJson *j,
                 *reason="EFFECT_RESULT_UNAVAILABLE";
                 return MD_OK;
             }
-            if (ctx->effect_access->replay_preflight) return MD_REJECTED;
-            change->effect_format=MD_ARTIFACT_SVG;
-            change->effect_payload_ref=prior->binary;
-            change->effect_bytes=bytes;
-            change->effect=MD_EFFECT_SEND;
-            change->effect_access=ctx->effect_access;
-            *reason="EFFECT_INTENT";
-            return MD_OK;
+            return export_recorded_artifact(ctx,prior,MD_ARTIFACT_SVG,change,reason);
         }
     }
     MdWriter payload = {change->effect_payload,0,MD_EFFECT_CONTENT_CAP,true};
@@ -13568,6 +13734,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r43 = grammar >= MD_INPUT_C70_R43,
         .c70_r44 = grammar >= MD_INPUT_C70_R44,
         .c70_r45 = grammar >= MD_INPUT_C70_R45,
+        .c70_r46 = grammar >= MD_INPUT_C70_R46,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,

@@ -75,6 +75,19 @@ MdDocumentRangeStatus md_document_range(const char *text, size_t bytes,
                                         unsigned year, MdDocumentRange *out);
 bool md_document_metric_same(const char *left, MdJsonSpan a, const char *right, MdJsonSpan b);
 
+/* An accepted UTF-8 attachment may retain a leading signature as source bytes. */
+size_t md_document_content_start(const char *text,size_t bytes);
+
+enum { MD_DOCUMENT_SEARCH_LINES = 4 };
+typedef struct { size_t number; MdJsonSpan span; } MdDocumentLine;
+typedef struct {
+    MdDocumentLine lines[MD_DOCUMENT_SEARCH_LINES];
+    size_t matched, shown, overlong;
+} MdDocumentLineSearch;
+
+/* Scan retained UTF-8 bytes once, with positions in the original byte space. */
+MdDocumentLineSearch md_document_find_lines(const char *text,MdJsonSpan range,
+                                            const char *term,size_t length,size_t show);
 bool md_document_csv_name(const char *label);
 bool md_document_csv_text(const char *text, size_t bytes);
 bool md_document_read(const MdJson *record, MdDocumentView *document);
@@ -97,6 +110,7 @@ typedef struct {
 } MdDocumentReport;
 
 extern const char md_document_report_name[];
+extern const char md_document_search_report_name[];
 /* Resolve the current judgment's documentary report within one scope.
    Saved decisions are parsed from the current effective record. A non-NULL
    fresh describes the not-yet-saved decision at count+1 (possibly empty).

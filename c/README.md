@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.45` (input contract `C70.r45`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.46` (input contract `C70.r46`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -491,3 +491,7 @@ Japanese role labels use consecutive kanji, kana, and alphanumeric components wh
 ### Sum rows using a field from an attached document
 
 Ask `Sum "amount" across the attached CSV where "category" equals field "target" in the attached document.` Attach a text document with a field such as `target: east` and attach the CSV files. Use `XLSX` for registered worksheets or `tables` to include both. Each selected table contributes rows whose decoded column value matches the document field exactly. If the field is unresolved, the result identifies the independent total across all rows. The result includes input references, row counts and an exact total when numeric cells are present.
+
+### Find original lines across attached documents
+
+Ask `Find lines containing "registration fee" in the attached documents.` The answer records the matching source lines, their UTF-8 byte ranges and the source SHA-256. For a registered PDF page it gives the page number and locates each line in the retained text. Each original can display up to four matching lines of at most 2,048 UTF-8 bytes each. Longer lines still count toward matches. Read gaps are reported separately. With `--state FILE --effect-outbox DIR`, use `Save judgment-N.` to save the adopted result.

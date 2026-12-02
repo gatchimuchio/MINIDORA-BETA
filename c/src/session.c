@@ -1544,14 +1544,26 @@ static bool binary_matches(const MdJson *record,int proof,const void *bytes,size
            md_artifact_sha256(bytes,size,expected) && !strcmp(digest,expected);
 }
 
-static bool decision_binary(const MdJson *record,const void *bytes,size_t size)
+static int decision_binary_descriptor(const MdJson *record)
 {
     int body=md_json_get(record,0,"本体");
     int blocks=md_json_get(record,body,"成果ブロック");
-    if (blocks<0 || record->nodes[blocks].kind!=MD_JSON_ARRAY) return false;
+    if (blocks<0 || record->nodes[blocks].kind!=MD_JSON_ARRAY) return -1;
     int first=record->nodes[blocks].child;
-    int proof=md_json_get(record,md_json_get(record,first,"値"),"記録出力");
-    return binary_matches(record,proof,bytes,size);
+    return md_json_get(record,md_json_get(record,first,"値"),"記録出力");
+}
+
+static bool decision_binary(const MdJson *record,const void *bytes,size_t size)
+{
+    return binary_matches(record,decision_binary_descriptor(record),bytes,size);
+}
+
+static bool decision_search_report(const MdJson *record)
+{
+    const char *name=text_field(record,decision_binary_descriptor(record),"名称");
+    const char *reason=text_field(record,md_json_get(record,0,"本体"),"理由");
+    return name && !strcmp(name,md_document_search_report_name) &&
+           reason && !strcmp(reason,"DOCUMENT_LINE_SEARCHED");
 }
 
 static int document_relation(const MdJson *json)
@@ -1578,6 +1590,14 @@ static char *render_parsed_answer(const MdSession *s,const char *wire,size_t tur
     if (!resolve_saved_document_report(s,wire,turn,decision,&report)) {
         if (!history) return NULL;
         report=(MdDocumentReport){0};
+    }
+    if (!report.data && decision_search_report(decision) && turn && turn<=s->accepted_turns) {
+        const MdRecorded *r=&s->records[turn-1u];
+        if (r->active && !r->cancelled && !r->replacement_turn && r->binary &&
+            decision_binary(decision,r->binary,r->binary_size)) {
+            report.data=r->binary;
+            report.size=r->binary_size;
+        }
     }
     return md_output_render_with_report(wire,s->english,report.data,report.size);
 }
@@ -1812,6 +1832,10 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         web_grant = md_copy(change.web->host);
     }
     MdResult formed = {0};
+    if (!document_report.data && s->binary_output.data && decision_search_report(&judgment)) {
+        document_report.data=s->binary_output.data;
+        document_report.size=s->binary_output.size;
+    }
     formed.text = md_output_render_with_report(result,s->english,document_report.data,document_report.size);
     formed.wire = md_copy(result);
     formed.input_wire = md_copy(input.request);
@@ -2178,7 +2202,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R45,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R46,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2199,7 +2223,7 @@ static MdStatus recheck_research(MdSession *s, const char *prior, const char *ev
     field_string(&w,"識別",evidence);
     md_write(&w,"}");
     if (!finish_session_request(&w,begin)) return MD_ERROR;
-    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R45,NULL,false,out);
+    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R46,NULL,false,out);
 }
 
 /* The decision identifies which exact spans of the original input may be
@@ -2305,7 +2329,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R45,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R46,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
@@ -2345,7 +2369,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R45,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R46,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2376,9 +2400,10 @@ MdStatus md_session_submit_voice(MdSession *s,const MdUtterance *utterance,MdRes
 
 bool md_document_text_valid(const char *text,size_t bytes,bool multiline)
 {
-    if (!text || !md_utf8_valid(text,bytes) ||
-        (bytes>=3u && !memcmp(text,"\xef\xbb\xbf",3))) return false;
-    for (size_t i=0;i<bytes;++i) {
+    if (!text || !md_utf8_valid(text,bytes)) return false;
+    size_t start=md_document_content_start(text,bytes);
+    if (start && (!multiline || bytes==start)) return false;
+    for (size_t i=start;i<bytes;++i) {
         unsigned char ch=(unsigned char)text[i];
         if (ch<0x20 && !(multiline && (ch=='\t' || ch=='\r' || ch=='\n'))) return false;
         if (ch==0x7f || (ch==0xc2 && i+1u<bytes &&
@@ -3359,4 +3384,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.45 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.46 (JSONL 1)"; }
