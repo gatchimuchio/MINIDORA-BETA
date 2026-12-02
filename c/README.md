@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.36` (`C70.r36`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.37` (`C70.r37`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -464,3 +464,13 @@ With a saved conversation, large reports can be read with
 `--read-binary-result ID`. Use `json-table-to-csv from previous result`
 to convert a completed projection, filter or sort. CSV conversion preserves
 strings and holds results with spreadsheet formula prefixes.
+
+
+## Reopen a document derivation
+
+Large document judgments bind the derivation and unused source passages
+to a sealed report in the conversation. Text, formal proof tables, steps,
+and JSON follow-ups use that report. With a saved conversation,
+`--read-binary-result ID` returns the original report for its judgment.
+An explicit display limit applies to the complete rendered response.
+Proof generation and stored report size also have their own limits.

@@ -70,4 +70,20 @@ bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
                              const char *host, const MdWebObservation *observation, bool rich,
                              char wire[MD_WIRE_CAP]);
 
+typedef struct {
+    const void *data;
+    size_t size;
+    const MdRecorded *owner;
+} MdDocumentReport;
+
+extern const char md_document_report_name[];
+/* Resolve the current judgment's documentary report within one scope.
+   Saved decisions are parsed from the current effective record. A non-NULL
+   fresh describes the not-yet-saved decision at count+1 (possibly empty).
+   The returned original owner is NULL only for a fresh original. On no report
+   or failure, out is empty. Report bytes are borrowed from the current owner. */
+bool md_document_report_resolve(const MdScope *scope, const MdRecorded *records, size_t count,
+                                size_t turn, const MdJson *decision, const MdBinaryOutput *fresh,
+                                bool fresh_active, MdDocumentReport *out);
+
 #endif

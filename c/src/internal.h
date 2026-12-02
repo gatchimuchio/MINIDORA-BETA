@@ -175,6 +175,9 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
 bool md_judgment_affected(const MdJson *j, int root, const MdChangedJudgments *changed);
 int md_judgment_parts(const MdJson *j, int root);
 char *md_output_render(const char *decision, bool english);
+/* The caller has already matched any report to the recorded judgment. */
+char *md_output_render_with_report(const char *decision,bool english,const void *report,size_t size);
 char *md_output_document_relation(const MdJson *j,int relation,bool english,const char *format);
+char *md_output_document_relation_wide(const char *relation,size_t size,bool english,const char *format);
 
 #endif

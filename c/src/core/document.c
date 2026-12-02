@@ -722,3 +722,152 @@ bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
     return w.ok;
 }
 
+const char md_document_report_name[]="document-relation.jsonl";
+
+static int report_relation(const MdJson *decision)
+{
+    return md_json_get(decision,md_json_get(decision,0,"本体"),"資料横断");
+}
+
+static const MdRecorded *report_prior_record(const MdRecorded *records,size_t turn,
+                                              const MdJsonNode *id,size_t *found)
+{
+    if (!id || !md_identifier(id->text,id->text_len)) return NULL;
+    for (size_t i=0;i+1u<turn;++i)
+        if (!strcmp(records[i].id,id->text)) {
+            *found=i+1u;
+            return &records[i];
+        }
+    return NULL;
+}
+
+static bool report_judgment(const MdScope *scope,const MdJson *decision,size_t turn,
+                            const MdRecorded *record,char id[MD_ID_LIMIT+1])
+{
+    int origin=md_json_get(decision,0,"範囲");
+    if (!md_make_id(id,"judgment",turn)) return false;
+    return equals(decision,0,"種別","判断") && equals(decision,0,"識別",id) &&
+           equals(decision,origin,"主体",scope->actor) &&
+           equals(decision,origin,"会話",scope->conversation) &&
+           (!record || (record->kind==MD_SAVE_JUDGMENT && !record->cancelled &&
+            !record->replacement_turn && !strcmp(record->id,id)));
+}
+
+static bool report_dependency(const MdRecorded *records,size_t turn,const MdJson *decision,
+                              const char *owner)
+{
+    int deps=md_json_get(decision,0,"依存");
+    if (deps<0 || decision->nodes[deps].kind!=MD_JSON_ARRAY) return false;
+    bool found=false;
+    for (int item=decision->nodes[deps].child;item>=0;item=decision->nodes[item].next) {
+        if (owner) {
+            if (equals(decision,item,"役割","判断") && equals(decision,item,"対象ID",owner)) return true;
+        } else if (equals(decision,item,"役割","根拠")) {
+            const MdJsonNode *id=string_value(decision,md_json_get(decision,item,"対象ID"));
+            size_t source_turn;
+            const MdRecorded *source=report_prior_record(records,turn,id,&source_turn);
+            if (!source || source->kind!=MD_SAVE_EVIDENCE || !source->active ||
+                source->cancelled || source->replacement_turn) return false;
+            found=true;
+        }
+    }
+    return found;
+}
+
+static bool report_original(const MdRecorded *records,size_t turn,const MdJson *decision,
+                            int relation,bool active)
+{
+    int body=md_json_get(decision,0,"本体");
+    if (md_json_get(decision,relation,"資料説明元")>=0 ||
+        !report_dependency(records,turn,decision,NULL)) return false;
+
+    static const struct { const char *label,*reason; bool adopted; } outcomes[]={
+        {"支持","RELATION_DOCUMENT_SUPPORTED",true},
+        {"反証","RELATION_DOCUMENT_REFUTED",true},
+        {"資料別","RELATION_DOCUMENT_COLLECTION_EVALUATED",true},
+        {"未確定","RELATION_DOCUMENT_UNRESOLVED",false},
+        {"矛盾","RELATION_DOCUMENT_CONFLICT",false},
+    };
+    for (size_t i=0;i<sizeof outcomes/sizeof *outcomes;++i) {
+        if (!equals(decision,relation,"判定",outcomes[i].label) ||
+            !equals(decision,body,"理由",outcomes[i].reason)) continue;
+        if (outcomes[i].adopted)
+            return active && equals(decision,body,"状態","回答確定") && equals(decision,body,"採否","採用");
+        return equals(decision,body,"状態","確認待ち") && equals(decision,body,"採否","未確定");
+    }
+    return false;
+}
+
+static bool report_descriptor(const MdJson *decision,int descriptor,const char *size,const char *digest)
+{
+    int bytes=md_json_get(decision,descriptor,"バイト数");
+    return fields(decision,descriptor)==3u && equals(decision,descriptor,"名称",md_document_report_name) &&
+           bytes>=0 && decision->nodes[bytes].kind==MD_JSON_NUMBER &&
+           !strcmp(decision->nodes[bytes].text,size) && equals(decision,descriptor,"SHA256",digest);
+}
+
+static bool report_payload(const void *data,size_t size,const char *owner,char bytes[32],char digest[65])
+{
+    if (!data || size>MD_BINARY_OUTPUT_LIMIT) return false;
+    char prefix[MD_ID_LIMIT+64];
+    int lead=snprintf(prefix,sizeof prefix,"{\"版\":1,\"判断ID\":\"%s\",\"資料横断\":{",owner);
+    int count=snprintf(bytes,32,"%zu",size);
+    const char *payload=data;
+    return lead>0 && (size_t)lead<sizeof prefix && count>0 && count<32 && size>(size_t)lead+2u &&
+           !memcmp(payload,prefix,(size_t)lead) && !memcmp(payload+size-3u,"}}\n",3u) &&
+           md_artifact_sha256(data,size,digest);
+}
+
+bool md_document_report_resolve(const MdScope *scope,const MdRecorded *records,size_t count,
+                                size_t turn,const MdJson *decision,const MdBinaryOutput *fresh,
+                                bool fresh_active,MdDocumentReport *out)
+{
+    if (!out) return false;
+    *out=(MdDocumentReport){0};
+    if (!scope || !decision || !turn || count>MD_MAX_TURNS || (count && !records)) return false;
+    int relation=report_relation(decision);
+    int descriptor=md_json_get(decision,relation,"記録出力");
+    int reference=md_json_get(decision,relation,"資料説明元");
+    if (descriptor<0) return reference<0;
+    if (fresh ? turn!=count+1u : turn>count) return false;
+
+    char id[MD_ID_LIMIT+1];
+    const MdRecorded *current=fresh ? NULL : &records[turn-1u];
+    bool active=current ? current->active : fresh_active;
+    if (!report_judgment(scope,decision,turn,current,id)) return false;
+
+    const MdJson *original=decision;
+    int original_relation=relation, original_descriptor=descriptor;
+    const MdRecorded *owner=current;
+    size_t original_turn=turn;
+    MdJson saved;
+    if (reference>=0) {
+        int body=md_json_get(decision,0,"本体");
+        if (!active || (fresh && (fresh->data || fresh->size)) ||
+            !equals(decision,body,"状態","回答確定") || !equals(decision,body,"採否","採用") ||
+            (!equals(decision,body,"理由","CHAT_EXPLANATION_READY") &&
+             !equals(decision,body,"理由","CHAT_REDISPLAYED"))) return false;
+        const MdJsonNode *target=string_value(decision,reference);
+        owner=report_prior_record(records,turn,target,&original_turn);
+        const char *wire=owner ? md_record_wire(owner) : NULL;
+        if (!owner || !report_dependency(records,turn,decision,owner->id) || !wire ||
+            !md_json_parse(&saved,wire,strlen(wire)) ||
+            !report_judgment(scope,&saved,original_turn,owner,id)) return false;
+        original=&saved;
+        original_relation=report_relation(original);
+        original_descriptor=md_json_get(original,original_relation,"記録出力");
+        const MdJsonNode *label=string_value(original,md_json_get(original,original_relation,"判定"));
+        if (!label || !equals(decision,relation,"判定",label->text)) return false;
+        active=owner->active;
+    }
+
+    const void *data=owner ? owner->binary : fresh->data;
+    size_t size=owner ? owner->binary_size : fresh->size;
+    char bytes[32],digest[65];
+    if (!report_original(records,original_turn,original,original_relation,active) ||
+        !report_payload(data,size,id,bytes,digest) ||
+        !report_descriptor(original,original_descriptor,bytes,digest) ||
+        (reference>=0 && !report_descriptor(decision,descriptor,bytes,digest))) return false;
+    *out=(MdDocumentReport){data,size,owner};
+    return true;
+}
