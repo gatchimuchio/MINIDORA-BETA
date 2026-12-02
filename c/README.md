@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.23` (`C70.r23`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.24` (`C70.r24`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -292,3 +292,17 @@ something. For example, attach `作業者は「装置Aは有効である」と�
 and ask `この資料から「作業者は『装置Aは有効である』と述べた」を検討して`.
 The result uses the speaker, kind of statement, time and quoted proposition.
 The claim inside a quotation needs its own evidence before it can be adopted.
+
+
+## Exact statistics by table group
+
+`json-table-group-statistics "region" "sales" from the attached document`
+groups a JSON table by a named column and computes exact statistics from
+another column. The input has unique string headers in `columns` and
+rectangular arrays of strings in `rows`. An inline table may follow the same
+command with a colon. The report keeps the JSON source hash and byte positions
+of the original headers and cells.
+
+`Which group has the highest mean?` uses the previous CSV or JSON group
+summary in the current topic. It compares exact means in the same units and
+returns all tied keys in source order with their evidence.

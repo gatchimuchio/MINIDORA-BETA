@@ -24,6 +24,7 @@ typedef struct {
     size_t begin, end, decoded_bytes;
     MdCsvKind kind;
     bool quoted;
+    size_t decoded_offset;
 } MdCsvCell;
 
 typedef struct {
@@ -31,6 +32,8 @@ typedef struct {
     size_t length, begin, end;
     size_t rows, columns, fault;
     MdCsvCell *cells;
+    char *decoded;
+    size_t decoded_size;
 } MdCsvTable;
 
 /* RFC 4180 quoting with CRLF or LF records, UTF-8, an optional initial
@@ -41,6 +44,12 @@ typedef struct {
    in its operation and can always recover the exact decoded text. */
 MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
                          size_t end, MdCsvTable *out);
+/* Read the named JSON string table schema {"columns":[...],"rows":[[...],...]}.
+   Row 0 contains decoded column labels. Values are owned by the table and
+   their ranges still refer to the original UTF-8 source, including quotes.
+   JSON admission uses the common document parser's byte and node limits. */
+MdCsvStatus md_json_table_parse(const char *source, size_t length, size_t begin,
+                                size_t end, MdCsvTable *out);
 const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column);
 /* The destination has room for decoded_bytes + 1 and is separate from the source. */
 bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell,
@@ -76,7 +85,7 @@ MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
 MdCsvStatus md_csv_group(const MdCsvTable *table, size_t key_column,
                          MdCsvGroups *out);
 void md_csv_groups_release(MdCsvGroups *groups);
-/* Key columns have nonempty headers and unique data keys on both sides.
+/* Keys are unique on both sides. CSV key headers must be nonempty.
    Pairs follow left row order; each unmatched list follows its source order.
    Join and group outputs must be released before reuse. */
 MdCsvStatus md_csv_inner_join(const MdCsvTable *left, size_t left_key,

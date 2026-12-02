@@ -52,6 +52,7 @@ MdStatus md_math_calculate_text_pair(const char *left, size_t left_bytes, const 
                                      size_t right_bytes, MdMathOperation operation, MdMathResult *result);
 
 bool md_math_compare_literals(const char *left, size_t left_bytes, const char *right, size_t right_bytes, int *order);
+bool md_math_compare_values(const MdJson *source, int left, int right, int *order);
 
 /* Compute 100*(new-old)/old with a strictly positive baseline. In whole
    mode evidence contains the nearest integer, with ties away from zero. */

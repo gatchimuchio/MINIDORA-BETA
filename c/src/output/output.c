@@ -973,6 +973,30 @@ static bool write_math_report_reference(MdWriter *w,const MdJson *j,int value,in
     return w->ok;
 }
 
+static bool write_table_group_maximum(MdWriter *w,const MdJson *j,int value,bool english)
+{
+    int keys=md_json_get(j,value,"首位キー"), maximum=md_json_get(j,value,"最高平均");
+    if (!node_is(j,keys,MD_JSON_ARRAY) || j->nodes[keys].child<0) return false;
+    md_write(w,english ? "The groups with the highest mean are " : "平均値が最も高いグループは");
+    int first=j->nodes[keys].child;
+    for (int key=first;key>=0;key=j->nodes[key].next) {
+        if (!node_is(j,key,MD_JSON_STRING)) return false;
+        if (key!=first) md_write(w,english ? ", " : "、");
+        const MdJsonNode *label=&j->nodes[key];
+        if (strlen(label->text)!=label->text_len) md_write_json(w,j,key);
+        else write_discourse_reference(w,label->text,english);
+    }
+    md_write(w,english ? ". The mean is " : "です。平均値は");
+    if (!render_value(w,j,maximum)) return false;
+    const char *unit=string_field(j,value,"単位ID");
+    if (unit) {
+        md_write(w," ");
+        write_display(w,unit,DISPLAY_INLINE,false);
+    }
+    md_write(w,english ? "." : "です。");
+    return w->ok;
+}
+
 static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
     char text[TEXT_CAP] = "";
     MdWriter w = {text,0,sizeof(text),true};
@@ -996,6 +1020,8 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     bool valid;
     if (name && !strcmp(name,"math-report.jsonl"))
         valid=write_math_report_reference(&w,j,value,reference,judgment,english);
+    else if (id && !strcmp(id,"table-group-mean-maximum"))
+        valid=write_table_group_maximum(&w,j,value,english);
     else if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);
     else if (id && !strcmp(id,"short-notice-translation")) {
         int block=node_is(j,blocks,MD_JSON_ARRAY)?j->nodes[blocks].child:-1;
@@ -1700,6 +1726,14 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "指定したJSONポインターに値がありません。"},
         {"JSON_POINTER_NOT_NUMERIC","The selected JSON value is not a number.",
          "指定位置にあるJSON値は数値型ではありません。"},
+        {"JSON_TABLE_INVALID","The JSON table must have unique column names and rectangular rows of strings.",
+         "JSON表の列名と行を確認してください。列名は重複せず、各行の値は文字列である必要があります。"},
+        {"DOCUMENT_NAME_AMBIGUOUS","More than one attached document has that name.",
+         "同じ名前の添付資料が複数あります。特定するには資料IDを指定してください。"},
+        {"TABLE_GROUP_PRIOR_UNAVAILABLE","There is no usable group summary in this topic.",
+         "この話題で使える群別統計がありません。表の列を指定して集計してください。"},
+        {"TABLE_GROUP_MEAN_UNIT_MISMATCH","The group means use different units.",
+         "グループ間で平均値の単位が一致していません。"},
         {"CSV_COLUMN_NOT_FOUND","A specified column header is missing.",
          "指定した列の見出しがありません。"},
         {"CSV_DUPLICATE_COLUMN","The CSV contains duplicate column headers.",

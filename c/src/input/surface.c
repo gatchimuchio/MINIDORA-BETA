@@ -6770,6 +6770,214 @@ bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *o
            md_surface_parse_c70_r20(text,bytes,out);
 }
 
+static bool json_group_header_space(const char *text,MdSurfaceSpan *raw)
+{
+    size_t start=raw->begin;
+    while (raw->begin<raw->end && (text[raw->begin]==' ' || text[raw->begin]=='\t')) ++raw->begin;
+    return raw->begin!=start;
+}
+
+static bool json_group_column(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurfaceSpan *field)
+{
+    size_t at=raw->begin;
+    if (at==raw->end) return false;
+    uint32_t open=rune(text,&at);
+    if (open!=(ja_form ? 0x300cu : '"') ||
+        !read_quote(text,raw->end,&at,closing_quote(open),QUOTE_FLAT,field) ||
+        (ja_form && field->begin==field->end)) return false;
+    raw->begin=at;
+    return true;
+}
+
+static bool json_group_columns(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
+{
+    if (!json_group_column(text,raw,ja_form,&request->fields[0]) ||
+        !(ja_form ? analysis_take(text,raw,"ごとに") : json_group_header_space(text,raw)) ||
+        !json_group_column(text,raw,ja_form,&request->fields[1])) return false;
+    if (ja_form) {
+        if (!analysis_take(text,raw,"の統計量を計算して")) return false;
+        (void)analysis_take(text,raw,"ください");
+    }
+    (void)json_group_header_space(text,raw);
+    return true;
+}
+
+static bool json_group_named_document(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
+{
+    MdSurfaceSpan rest=*raw, name;
+    if (!analysis_take(text,&rest,ja_form ? "資料" : "document") ||
+        !premise_quote(text,&rest,false,&name)) return false;
+    *raw=algebra_trim(text,rest);
+    request->object_kind=MD_SURFACE_TARGET_TEXT;
+    request->object=name;
+    request->referenced_operation="資料名";
+    return true;
+}
+
+static bool json_group_attachment(const char *text,MdSurfaceSpan raw,bool ja_form,MdSurface *request)
+{
+    if (json_group_named_document(text,&raw,ja_form,request)) {
+        if (ja_form && (!analysis_take(text,&raw,"のjson表の") || !json_group_columns(text,&raw,true,request)))
+            return false;
+        return raw.begin==raw.end;
+    }
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text+raw.begin,raw.end-raw.begin,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    Cursor c={.source=text+raw.begin,.tokens=tokens,.end=count};
+    if (ja_form) {
+        for (size_t i=1u;i<count;++i) {
+            if (tokens[i].kind==QUOTE) continue;
+            MdSurfaceSpan tail={raw.begin+tokens[i].extent.begin,raw.end};
+            if (!analysis_take(text,&tail,"のjson表の")) continue;
+            c.end=i;
+            if (!conversion_document(c,request) || !json_group_columns(text,&tail,true,request) ||
+                tail.begin!=tail.end) return false;
+            break;
+        }
+    } else {
+        Cursor attached=c;
+        (void)take(&attached,DEFINITE);
+        if (take_specialized_phrase(&attached,"attached document") && attached.at==attached.end)
+            request->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+        else if (!conversion_document(c,request)) return false;
+    }
+    if (request->object_kind!=MD_SURFACE_TARGET_LATEST_DOCUMENT &&
+        request->object_kind!=MD_SURFACE_TARGET_DOCUMENT_ID) return false;
+    if (request->object.end) {
+        request->object.begin+=raw.begin;
+        request->object.end+=raw.begin;
+    }
+    return true;
+}
+
+static bool json_group_request(const char *text,MdSurfaceSpan raw,MdSurface *request)
+{
+    MdSurfaceSpan rest=raw;
+    bool ja_form=analysis_take(text,&rest,"json表の");
+    if (!ja_form && !analysis_take(text,&rest,"json-table-group-statistics")) {
+        (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
+        return json_group_attachment(text,raw,true,request);
+    }
+    if (!ja_form && !json_group_header_space(text,&rest)) return false;
+    if (!json_group_columns(text,&rest,ja_form,request)) return false;
+    if (analysis_take(text,&rest,":") || analysis_take(text,&rest,"：")) {
+        rest=algebra_trim(text,rest);
+        if (rest.begin==rest.end || text[rest.begin]!='{') return false;
+        request->object_kind=MD_SURFACE_TARGET_TEXT;
+        request->object=rest;
+        return true;
+    }
+    if (ja_form || rest.begin==request->fields[1].end+1u ||
+        !analysis_take(text,&rest,"from") || !json_group_header_space(text,&rest)) return false;
+    (void)algebra_tail(text,&rest,".");
+    return json_group_attachment(text,rest,false,request);
+}
+
+static bool group_mean_english_metric(Cursor *c)
+{
+    if (!take_word(c,"mean") && !take_word(c,"average")) return false;
+    (void)take_word(c,"value");
+    return true;
+}
+
+static bool group_mean_english(const char *text,MdSurfaceSpan raw)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text+raw.begin,raw.end-raw.begin,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    Cursor c={.source=text+raw.begin,.tokens=tokens,.end=count};
+    bool which=take_word(&c,"which");
+    if ((!which && !take_word(&c,"what")) ||
+        (!take_word(&c,"group") && !take_word(&c,"group's"))) return false;
+    Cursor forward=c;
+    (void)take_word(&forward,"has");
+    (void)take(&forward,DEFINITE);
+    if (take_word(&forward,"highest") && group_mean_english_metric(&forward) && forward.at==forward.end)
+        return true;
+    if (!which || !group_mean_english_metric(&c)) return false;
+    (void)take_word(&c,"is");
+    (void)take(&c,DEFINITE);
+    return take_word(&c,"highest") && c.at==c.end;
+}
+
+static bool group_mean_japanese_group(const char *text,MdSurfaceSpan *raw)
+{
+    return analysis_take(text,raw,"グループ") || analysis_take(text,raw,"分類") ||
+           analysis_take(text,raw,"カテゴリ");
+}
+
+static bool group_mean_japanese_metric(const char *text,MdSurfaceSpan *raw)
+{
+    if (!analysis_take(text,raw,"平均")) return false;
+    (void)analysis_take(text,raw,"値");
+    return true;
+}
+
+static bool group_mean_japanese_highest(const char *text,MdSurfaceSpan *raw)
+{
+    return (analysis_take(text,raw,"最も") || analysis_take(text,raw,"一番") ||
+            analysis_take(text,raw,"いちばん")) &&
+           (analysis_take(text,raw,"高い") || analysis_take(text,raw,"大きい"));
+}
+
+static bool group_mean_japanese(const char *text,MdSurfaceSpan raw)
+{
+    if (analysis_take(text,&raw,"どの")) {
+        if (!group_mean_japanese_group(text,&raw) || !analysis_take(text,&raw,"の") ||
+            !group_mean_japanese_metric(text,&raw) ||
+            !(analysis_take(text,&raw,"が") || analysis_take(text,&raw,"は")) ||
+            !group_mean_japanese_highest(text,&raw)) return false;
+    } else {
+        if (analysis_take(text,&raw,"この") || analysis_take(text,&raw,"その")) {
+            (void)(analysis_take(text,&raw,"集計") || analysis_take(text,&raw,"統計"));
+            if (!analysis_take(text,&raw,"表")) return false;
+            (void)(analysis_take(text,&raw,"から") || analysis_take(text,&raw,"で"));
+            do { raw=algebra_trim(text,raw); }
+            while (analysis_take(text,&raw,"、") || analysis_take(text,&raw,"，"));
+        }
+        if (group_mean_japanese_metric(text,&raw)) {
+            if (!analysis_take(text,&raw,"が") || !group_mean_japanese_highest(text,&raw)) return false;
+        } else if (!group_mean_japanese_highest(text,&raw) || !group_mean_japanese_metric(text,&raw) ||
+                   !analysis_take(text,&raw,"の")) return false;
+        if (!group_mean_japanese_group(text,&raw)) return false;
+        (void)(analysis_take(text,&raw,"は") || analysis_take(text,&raw,"が"));
+        if (!(analysis_take(text,&raw,"どれ") || analysis_take(text,&raw,"何") ||
+              (analysis_take(text,&raw,"どの") && group_mean_japanese_group(text,&raw)))) return false;
+    }
+    (void)(analysis_take(text,&raw,"ですか") || analysis_take(text,&raw,"でしょうか") ||
+           analysis_take(text,&raw,"か"));
+    return raw.begin==raw.end;
+}
+
+static bool group_mean_request(const char *text,MdSurfaceSpan raw)
+{
+    (void)(algebra_tail(text,&raw,"？") || algebra_tail(text,&raw,"?") ||
+           algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
+    MdSurfaceSpan prefix=raw;
+    if (analysis_take(text,&prefix,"which") || analysis_take(text,&prefix,"what"))
+        return group_mean_english(text,raw);
+    return group_mean_japanese(text,raw);
+}
+
+bool md_surface_parse_c70_r24(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
+        return false;
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes}};
+    if (group_mean_request(text,raw)) {
+        request.operation="群平均比較";
+        request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    } else {
+        request.operation="JSON集計";
+        request.amount=2u;
+        if (!json_group_request(text,raw,&request)) return md_surface_parse_c70_r23(text,bytes,out);
+    }
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

@@ -263,6 +263,7 @@ static NumberStatus read_number(const MdJson *j, int at, Rational *value)
         return NUMBER_INVALID;
     const char *text = text_field(j,at,fractional ? "分子" : "値");
     if (!text) return NUMBER_INVALID;
+    *value=(Rational){0};
     value->negative = *text == '-';
     if (value->negative) ++text;
     const char *point = decimal ? strchr(text,'.') : NULL;
@@ -730,6 +731,15 @@ bool md_math_compare_literals(const char *left,size_t left_bytes,const char *rig
     Rational a,b;
     if (!order || read_value_literal(left,left_bytes,&a)!=NUMBER_OK ||
         read_value_literal(right,right_bytes,&b)!=NUMBER_OK) return false;
+    *order=rational_order(&a,&b);
+    return true;
+}
+
+bool md_math_compare_values(const MdJson *source,int left,int right,int *order)
+{
+    Rational a,b;
+    if (!source || !order || read_number(source,left,&a)!=NUMBER_OK ||
+        read_number(source,right,&b)!=NUMBER_OK) return false;
     *order=rational_order(&a,&b);
     return true;
 }
