@@ -13,6 +13,7 @@ typedef struct Parser {
     size_t size, at;
     bool document;
     bool limited;
+    bool duplicate_key;
 } Parser;
 
 bool md_utf8_valid(const char *data, size_t size)
@@ -336,9 +337,11 @@ static bool read_collection(Parser *p, MdJsonNode *parent, unsigned depth)
         const char *key = NULL;
         size_t key_len = 0;
         if (object) {
-            if ((member_limit && members == member_limit) ||
-                !read_string(p, &key, &key_len) ||
-                has_key(nodes, parent->child, key, key_len)) {
+            if ((member_limit && members == member_limit) || !read_string(p, &key, &key_len)) {
+                return false;
+            }
+            if (has_key(nodes, parent->child, key, key_len)) {
+                p->duplicate_key = true;
                 return false;
             }
             ++members;
@@ -443,6 +446,7 @@ static MdJsonParseStatus parse(MdJsonStorage *storage, const char *input, size_t
     if (fault) *fault = p.at;
     storage->count = 0;
     storage->used = 0;
+    if (p.duplicate_key) return MD_JSON_PARSE_DUPLICATE_KEY;
     return p.limited ? MD_JSON_PARSE_LIMIT : MD_JSON_PARSE_INVALID;
 }
 

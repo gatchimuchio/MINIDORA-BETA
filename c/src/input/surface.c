@@ -6824,24 +6824,29 @@ bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *o
 
 typedef struct {
     const char *operation, *ja_inline, *ja_attachment, *ja_between, *ja_action, *en_command;
+    size_t columns;
     bool attachment_only;
 } TableRequest;
 
 static const TableRequest json_table_group={
     .operation="JSON集計",.ja_inline="json表の",.ja_attachment="のjson表の",.ja_between="ごとに",
-    .ja_action="の統計量を計算して",.en_command="json-table-group-statistics"
+    .ja_action="の統計量を計算して",.en_command="json-table-group-statistics",.columns=2u
 };
 static const TableRequest json_table_join={
     .operation="JSON内部結合",.ja_inline="json表を",.ja_attachment="のjson表を",.ja_between="と",
-    .ja_action="で内部結合して",.en_command="json-table-inner-join"
+    .ja_action="で内部結合して",.en_command="json-table-inner-join",.columns=2u
 };
 static const TableRequest csv_table_compare={
     .operation="CSV表比較",.ja_attachment="のcsvを列",.ja_action="で比較して",
-    .en_command="csv-compare-by",.attachment_only=true
+    .en_command="csv-compare-by",.columns=1u,.attachment_only=true
 };
 static const TableRequest json_table_compare={
     .operation="JSON表比較",.ja_inline="json表を列",.ja_attachment="のjson表を列",
-    .ja_action="で比較して",.en_command="json-table-compare"
+    .ja_action="で比較して",.en_command="json-table-compare",.columns=1u
+};
+static const TableRequest json_structure_compare={
+    .operation="JSON構造比較",.ja_inline="jsonを比較して",.ja_attachment="のjsonを比較して",
+    .en_command="json-compare"
 };
 
 static bool table_header_space(const char *text,MdSurfaceSpan *raw)
@@ -6866,16 +6871,16 @@ static bool table_column(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurf
 static bool table_columns(const char *text,MdSurfaceSpan *raw,const TableRequest *shape,
                           bool ja_form,MdSurface *request)
 {
-    if (!table_column(text,raw,ja_form,&request->fields[0])) return false;
-    if (shape->ja_between &&
+    if (shape->columns && !table_column(text,raw,ja_form,&request->fields[0])) return false;
+    if (shape->columns==2u &&
         (!(ja_form ? analysis_take(text,raw,shape->ja_between) : table_header_space(text,raw)) ||
          !table_column(text,raw,ja_form,&request->fields[1]))) return false;
     if (ja_form) {
-        if (!analysis_take(text,raw,shape->ja_action)) return false;
+        if (shape->ja_action && !analysis_take(text,raw,shape->ja_action)) return false;
         (void)analysis_take(text,raw,"ください");
     }
     (void)table_header_space(text,raw);
-    request->amount=shape->ja_between ? 2u : 1u;
+    request->amount=shape->columns;
     return true;
 }
 
@@ -6938,16 +6943,19 @@ static bool table_request(const char *text,MdSurfaceSpan raw,const TableRequest 
         (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
         return table_attachment(text,raw,shape,true,request);
     }
-    if (!ja_form && !table_header_space(text,&rest)) return false;
+    bool separated=!ja_form && table_header_space(text,&rest);
+    if (!ja_form && shape->columns && !separated) return false;
     if (!table_columns(text,&rest,shape,ja_form,request)) return false;
     if (analysis_take(text,&rest,":") || analysis_take(text,&rest,"：")) {
         rest=algebra_trim(text,rest);
-        if (shape->attachment_only || rest.begin==rest.end || text[rest.begin]!='{') return false;
+        if (shape->attachment_only || rest.begin==rest.end || (shape->columns && text[rest.begin]!='{'))
+            return false;
         request->object_kind=MD_SURFACE_TARGET_TEXT;
         request->object=rest;
         return true;
     }
-    if (ja_form || rest.begin==request->fields[request->amount-1u].end+1u ||
+    bool joined=shape->columns ? rest.begin==request->fields[shape->columns-1u].end+1u : !separated;
+    if (ja_form || joined ||
         !analysis_take(text,&rest,"from") || !table_header_space(text,&rest)) return false;
     (void)algebra_tail(text,&rest,".");
     return table_attachment(text,rest,shape,false,request);
@@ -7374,6 +7382,18 @@ bool md_surface_parse_c70_r31(const char *text,size_t bytes,MdSurfaceDocument *o
         memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
     return table_compare_request(text,bytes,out) || table_diff_followup(text,bytes,out) ||
            md_surface_parse_c70_r29(text,bytes,out);
+}
+
+bool md_surface_parse_c70_r32(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation=json_structure_compare.operation};
+    if (!table_request(text,raw,&json_structure_compare,&request))
+        return md_surface_parse_c70_r31(text,bytes,out);
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
 }
 
 typedef struct {

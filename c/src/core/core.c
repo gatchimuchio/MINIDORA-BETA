@@ -20,6 +20,7 @@
 #include "relation_document.h"
 #include "special_math.h"
 #include "special_csv.h"
+#include "special_json_diff.h"
 #include "special_code.h"
 #include "special_science.h"
 #include "choice_memo.h"
@@ -705,7 +706,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -3727,12 +3728,16 @@ static MdStatus explain_table_join_record(const MdRecorded *prior,
 
 static const char csv_diff_capability[]="csv-keyed-comparison";
 static const char json_diff_capability[]="json-table-keyed-comparison";
+static const char structure_diff_capability[]="json-structural-comparison";
 static const char table_diff_report[]="table-diff.jsonl";
 static const char table_diff_projection[]="table-changes.json";
+static const char structure_diff_report[]="json-structure-diff.jsonl";
+static const char structure_diff_projection[]="json-differences.json";
 
 static bool table_diff_id(const char *capability)
 {
-    return capability && (!strcmp(capability,csv_diff_capability) || !strcmp(capability,json_diff_capability));
+    return capability && (!strcmp(capability,csv_diff_capability) || !strcmp(capability,json_diff_capability) ||
+                          !strcmp(capability,structure_diff_capability));
 }
 
 typedef struct {
@@ -3761,6 +3766,19 @@ static void write_diff_range(MdWriter *w,size_t begin,size_t end)
     md_write(w,"]");
 }
 
+static void write_json_diff_span(MdWriter *w,const char *source,size_t length,size_t begin,size_t end)
+{
+    char digest[65];
+    if (end<begin || end>length || !md_artifact_sha256(source+begin,end-begin,digest)) {
+        w->ok=false;
+        return;
+    }
+    md_write(w,"{\"source_start\":"); write_join_size(w,begin);
+    md_write(w,",\"source_end\":"); write_join_size(w,end);
+    md_write(w,",\"source_sha256\":"); md_quote_n(w,digest,64u);
+    md_write(w,"}");
+}
+
 static void write_json_diff_side(MdWriter *w,const MdCsvTable *table,size_t row,size_t column)
 {
     if (!row) { md_write(w,"null"); return; }
@@ -3772,15 +3790,7 @@ static void write_json_diff_side(MdWriter *w,const MdCsvTable *table,size_t row,
         if (!cell) { w->ok=false; return; }
         begin=cell->begin; end=cell->end;
     }
-    char digest[65];
-    if (end<begin || end>table->length || !md_artifact_sha256(table->source+begin,end-begin,digest)) {
-        w->ok=false;
-        return;
-    }
-    md_write(w,"{\"source_start\":"); write_join_size(w,begin);
-    md_write(w,",\"source_end\":"); write_join_size(w,end);
-    md_write(w,",\"source_sha256\":"); md_quote_n(w,digest,64u);
-    md_write(w,"}");
+    write_json_diff_span(w,table->source,table->length,begin,end);
 }
 
 static void write_json_diff_pointer(MdWriter *w,size_t row,size_t column,const char *prefix)
@@ -3902,24 +3912,13 @@ static void write_diff_summary(MdWriter *w,const TableDiffWriter *view,const Cha
     write_diff_sources(w,sources,view->tables,diff->key_column);
 }
 
-static MdStatus publish_table_diff(const RequestContext *ctx,const TableDiffWriter *view,
-                                   const ChatSource sources[2],const CsvName *name,
-                                   DecisionDetails *details,MdMathResult *result,const char **reason)
+/* The payload already contains a complete comparison and the summary prefix.
+   The compact judgment can either embed it or name the same sealed report. */
+static MdStatus publish_diff_output(const RequestContext *ctx,MdWriter report,size_t start,size_t summary_end,
+                                    const char *filename,const char *success,DecisionDetails *details,
+                                    MdMathResult *result,const char **reason)
 {
-    const char *success=view->json ? "JSON_TABLE_COMPARED" : "CSV_TABLE_COMPARED";
-    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
-    if (!payload) return MD_ERROR;
-    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
-    md_write(&report,"{\"版\":1,\"判断ID\":");
-    md_quote_n(&report,ctx->jid,strlen(ctx->jid));
-    md_write(&report,",\"報告\":");
-    const size_t start=report.len;
-    md_write(&report,"{");
-    write_diff_summary(&report,view,sources,name);
-    md_write(&report,",\"changes\":["); md_write(&report,view->changes.buf);
-    md_write(&report,"],\"照合位置\":["); md_write(&report,view->proof.buf);
-    md_write(&report,"]}");
-
+    char *payload=report.buf;
     MdStatus status=MD_OK;
     *reason="SPECIALIZED_RESOURCE_LIMIT";
     MdWriter out={details->quote,0,sizeof details->quote,true};
@@ -3935,15 +3934,39 @@ static MdStatus publish_table_diff(const RequestContext *ctx,const TableDiffWrit
     if (!report.ok || !matches_binary_result(ctx,payload,report.len)) { free(payload); return MD_OK; }
     details->quote[0]='\0';
     out=(MdWriter){details->quote,0,sizeof details->quote,true};
-    md_write(&out,"{\"種別\":\"JSON\",\"値\":{");
-    write_diff_summary(&out,view,sources,name);
-    if (!record_binary_output(&out,table_diff_report,payload,report.len,NULL)) out.ok=false;
+    md_write(&out,"{\"種別\":\"JSON\",\"値\":");
+    char boundary=payload[summary_end];
+    payload[summary_end]='\0';
+    md_write(&out,payload+start);
+    payload[summary_end]=boundary;
+    if (!record_binary_output(&out,filename,payload,report.len,NULL)) out.ok=false;
     md_write(&out,"}}");
     status=complete_specialized_block(ctx,details,result,&out,reason,success);
     if (status==MD_OK && result->adopted && ctx->binary_output && !ctx->rechecking)
         *ctx->binary_output=(MdBinaryOutput){payload,report.len};
     else free(payload);
     return status;
+}
+
+static MdStatus publish_table_diff(const RequestContext *ctx,const TableDiffWriter *view,
+                                   const ChatSource sources[2],const CsvName *name,
+                                   DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    md_write(&report,"{\"版\":1,\"判断ID\":");
+    md_quote_n(&report,ctx->jid,strlen(ctx->jid));
+    md_write(&report,",\"報告\":");
+    const size_t start=report.len;
+    md_write(&report,"{");
+    write_diff_summary(&report,view,sources,name);
+    const size_t summary_end=report.len;
+    md_write(&report,",\"changes\":["); md_write(&report,view->changes.buf);
+    md_write(&report,"],\"照合位置\":["); md_write(&report,view->proof.buf);
+    md_write(&report,"]}");
+    return publish_diff_output(ctx,report,start,summary_end,table_diff_report,
+        view->json ? "JSON_TABLE_COMPARED" : "CSV_TABLE_COMPARED",details,result,reason);
 }
 
 static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,int op,
@@ -4020,6 +4043,121 @@ static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,in
     return status;
 }
 
+typedef struct {
+    const ChatSource *source;
+    MdWriter changes;
+    size_t count;
+} StructureDiffWriter;
+
+static MdJsonDiffStatus write_structure_change(void *context,const MdJsonChange *change)
+{
+    StructureDiffWriter *view=context;
+    MdWriter *w=&view->changes;
+    const ChatSource *source=view->source;
+    if (view->count++) md_write(w,",");
+    md_write(w,"{\"pointer\":");
+    md_quote_n(w,change->pointer,change->pointer_bytes);
+    const char *kind=change->kind==MD_JSON_CHANGE_ADDED ? "ADDED" :
+                     change->kind==MD_JSON_CHANGE_REMOVED ? "REMOVED" : "CHANGED";
+    md_write(w,",\"change\":"); md_quote_n(w,kind,strlen(kind));
+    md_write(w,",\"left\":");
+    if (change->has_left) write_json_diff_span(w,source->text,source->length,change->left.begin,change->left.end);
+    else md_write(w,"null");
+    md_write(w,",\"right\":");
+    if (change->has_right) write_json_diff_span(w,source->text,source->length,change->right.begin,change->right.end);
+    else md_write(w,"null");
+    md_write(w,"}");
+    return w->ok ? MD_JSON_DIFF_OK : MD_JSON_DIFF_OUTPUT_LIMIT;
+}
+
+static bool write_structure_summary(MdWriter *w,const ChatSource *source,const MdJsonDiff *diff)
+{
+    const MdJsonSpan selected[]={diff->left,diff->right};
+    char wrapper[65], full[65], raw[2][65];
+    if (!md_artifact_sha256(source->text+source->begin,source->end-source->begin,wrapper) ||
+        !md_artifact_sha256(source->text,source->length,full)) return false;
+    for (size_t i=0;i<2u;++i) {
+        MdJsonSpan span=selected[i];
+        if (span.begin<source->begin || span.end>source->end || span.begin>=span.end ||
+            !md_artifact_sha256(source->text+span.begin,span.end-span.begin,raw[i])) return false;
+    }
+    md_write(w,"\"比較種別\":\"JSON構造\",\"source_sha256\":"); md_quote_n(w,wrapper,64u);
+    md_write(w,",\"left_sha256\":"); md_quote_n(w,raw[0],64u);
+    md_write(w,",\"right_sha256\":"); md_quote_n(w,raw[1],64u);
+    md_write(w,diff->count ? ",\"equal\":false" : ",\"equal\":true");
+    md_write(w,",\"件数\":"); write_join_size(w,diff->count);
+    md_write(w,",\"根拠\":[");
+    for (size_t i=0;i<2u;++i) {
+        if (i) md_write(w,",");
+        write_specialized_origin_sealed(w,source,selected[i].begin,selected[i].end,full);
+    }
+    md_write(w,"]");
+    return w->ok;
+}
+
+static const char *structure_diff_failure(MdJsonDiffStatus status)
+{
+    switch (status) {
+    case MD_JSON_DIFF_INVALID: return "INVALID_JSON_DOCUMENT";
+    case MD_JSON_DIFF_SHAPE: return "JSON_COMPARE_SHAPE";
+    case MD_JSON_DIFF_DUPLICATE_KEY: return "DUPLICATE_JSON_KEY";
+    case MD_JSON_DIFF_EXPONENT_LIMIT: return "EXPONENT_LIMIT";
+    case MD_JSON_DIFF_SCALAR_LIMIT: return "MATH_SCALAR_LIMIT";
+    case MD_JSON_DIFF_NUMBER_LIMIT: return "MATH_NUMBER_LIMIT";
+    default: return "SPECIALIZED_RESOURCE_LIMIT";
+    }
+}
+
+static MdStatus evaluate_structure_diff(const RequestContext *ctx,const MdJson *j,int op,
+                                        DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    int ref=field(j,op,"参照"), mode=field(j,op,"計算種別"), type=field(j,ref,"種別");
+    bool named=str_is(j,mode,"資料名");
+    if (!ctx->c70_r32 || !object_size(j,op,2u+(size_t)named) || (mode>=0 && !named) ||
+        !(str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
+    ChatSource source={0};
+    MdStatus status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+                            chat_source(ctx,j,ref,&source,details,reason);
+    if (status!=MD_OK || !source.text) return status;
+
+    char *changes=malloc(MD_JSON_DIFF_REPORT_LIMIT+1u);
+    if (!changes) return MD_ERROR;
+    *changes='\0';
+    StructureDiffWriter view={&source,{changes,0,MD_JSON_DIFF_REPORT_LIMIT+1u,true},0};
+    MdJsonDiff diff={0};
+    MdJsonDiffStatus compared=md_json_diff(source.text,source.length,source.begin,source.end,
+                                           write_structure_change,&view,&diff);
+    if (compared!=MD_JSON_DIFF_OK) {
+        free(changes);
+        if (compared==MD_JSON_DIFF_NO_MEMORY) return MD_ERROR;
+        *reason=structure_diff_failure(compared);
+        return MD_OK;
+    }
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) { free(changes); return MD_ERROR; }
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    md_write(&report,"{\"版\":1,\"判断ID\":");
+    md_quote_n(&report,ctx->jid,strlen(ctx->jid));
+    md_write(&report,",\"報告\":");
+    size_t start=report.len;
+    md_write(&report,"{");
+    if (!write_structure_summary(&report,&source,&diff)) {
+        free(changes); free(payload);
+        return MD_ERROR;
+    }
+    size_t summary_end=report.len;
+    md_write(&report,",\"differences\":["); md_write(&report,changes);
+    md_write(&report,"]}");
+    free(changes);
+    if (!report.ok || report.len-start>MD_JSON_DIFF_REPORT_LIMIT) {
+        free(payload);
+        *reason="SPECIALIZED_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    return publish_diff_output(ctx,report,start,summary_end,structure_diff_report,
+                               "JSON_STRUCTURAL_COMPARED",details,result,reason);
+}
+
 static int diff_storage_field(const MdJsonStorage *storage,int object,const char *key)
 {
     if (object<0 || storage->nodes[object].kind!=MD_JSON_OBJECT) return -1;
@@ -4038,7 +4176,8 @@ static bool diff_storage_value(const MdJsonStorage *storage,int node,MdJsonKind 
                        !memcmp(storage->nodes[node].text,value,strlen(value))));
 }
 
-static bool diff_archive_changes(const MdRecorded *prior,const char *format,MdJsonSpan *changes)
+static bool diff_archive_list(const MdRecorded *prior,const char *format,bool structural,
+                              const char *list_name,MdJsonSpan *changes)
 {
     const size_t bytes=prior->binary_size,nodes=bytes/2u+1u;
     MdJsonStorage storage={
@@ -4049,12 +4188,13 @@ static bool diff_archive_changes(const MdRecorded *prior,const char *format,MdJs
     if (storage.nodes && storage.spans && storage.arena &&
         md_json_parse_document_into(&storage,prior->binary,bytes,NULL)==MD_JSON_PARSE_OK) {
         int report=diff_storage_field(&storage,0,"報告");
-        int list=diff_storage_field(&storage,report,"changes");
+        int list=diff_storage_field(&storage,report,list_name);
         ok=diff_storage_value(&storage,diff_storage_field(&storage,0,"版"),MD_JSON_NUMBER,"1") &&
            diff_storage_value(&storage,diff_storage_field(&storage,0,"判断ID"),MD_JSON_STRING,prior->id) &&
            diff_storage_value(&storage,diff_storage_field(&storage,report,"比較種別"),MD_JSON_STRING,format) &&
            diff_storage_value(&storage,diff_storage_field(&storage,report,"根拠"),MD_JSON_ARRAY,NULL) &&
-           diff_storage_value(&storage,diff_storage_field(&storage,report,"照合位置"),MD_JSON_ARRAY,NULL) &&
+           (structural || diff_storage_value(&storage,diff_storage_field(&storage,report,"照合位置"),
+                                            MD_JSON_ARRAY,NULL)) &&
            diff_storage_value(&storage,list,MD_JSON_ARRAY,NULL);
         if (ok) *changes=storage.spans[list];
     }
@@ -4063,18 +4203,22 @@ static bool diff_archive_changes(const MdRecorded *prior,const char *format,MdJs
 }
 
 static MdStatus project_archived_diff(const RequestContext *ctx,const MdRecorded *prior,MdJsonSpan changes,
-                                     size_t count,DecisionDetails *details,const char **reason)
+                                     size_t count,const char *list_name,const char *filename,
+                                     DecisionDetails *details,const char **reason)
 {
-    const char prefix[]="{\"changes\":";
+    char prefix[32];
+    int width=snprintf(prefix,sizeof prefix,"{\"%s\":",list_name);
+    if (width<0 || (size_t)width>=sizeof prefix) return MD_ERROR;
     const char suffix[]="}\n";
     const size_t bytes=changes.end-changes.begin;
-    const size_t length=sizeof prefix-1u+bytes+sizeof suffix-1u;
+    const size_t prefix_bytes=(size_t)width;
+    const size_t length=prefix_bytes+bytes+sizeof suffix-1u;
     if (!bytes || changes.end>prior->binary_size || length>MD_BINARY_OUTPUT_LIMIT) return MD_ERROR;
     char *payload=malloc(length+1u);
     if (!payload) return MD_ERROR;
-    memcpy(payload,prefix,sizeof prefix-1u);
-    memcpy(payload+sizeof prefix-1u,(const char *)prior->binary+changes.begin,bytes);
-    memcpy(payload+sizeof prefix-1u+bytes,suffix,sizeof suffix);
+    memcpy(payload,prefix,prefix_bytes);
+    memcpy(payload+prefix_bytes,(const char *)prior->binary+changes.begin,bytes);
+    memcpy(payload+prefix_bytes+bytes,suffix,sizeof suffix);
     MdWriter w={details->quote,0,sizeof details->quote,true};
     if (length<MD_WIRE_CAP-2000u) {
         md_write(&w,"{\"種別\":\"JSON\",\"値\":");
@@ -4096,7 +4240,7 @@ static MdStatus project_archived_diff(const RequestContext *ctx,const MdRecorded
     w=(MdWriter){details->quote,0,sizeof details->quote,true};
     md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"件数\":");
     write_join_size(&w,count);
-    if (!record_binary_output(&w,table_diff_projection,payload,length,NULL)) w.ok=false;
+    if (!record_binary_output(&w,filename,payload,length,NULL)) w.ok=false;
     md_write(&w,"}}");
     finish_chat_history(prior->id,&w,false,details,reason);
     if (details->quote[0] && ctx->binary_output && !ctx->rechecking)
@@ -4127,12 +4271,15 @@ static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *p
         prior=latest_judgment(ctx,source);
         if (!prior || !prior->active || prior->cancelled || prior->topic_break) return MD_OK;
     }
-    int value=-1;
-    int descriptor=report_descriptor(&saved,body,&value,table_diff_report);
-    int roots=field(&saved,value,"根拠"), differences=field(&saved,value,"changes");
-    size_t count;
+    const bool structural=!strcmp(capability,structure_diff_capability);
     const bool csv=!strcmp(capability,csv_diff_capability);
-    const char *format=csv ? "CSV" : "JSON表";
+    if (structural && !ctx->c70_r32) return MD_OK;
+    const char *format=structural ? "JSON構造" : csv ? "CSV" : "JSON表";
+    const char *list_name=structural ? "differences" : "changes";
+    int value=-1;
+    int descriptor=report_descriptor(&saved,body,&value,structural ? structure_diff_report : table_diff_report);
+    int roots=field(&saved,value,"根拠"), differences=field(&saved,value,list_name);
+    size_t count;
     if (!str_is(&saved,field(&saved,value,"比較種別"),format) ||
         !kind(&saved,roots,MD_JSON_ARRAY) || children(&saved,roots)!=2u ||
         !nonnegative_index(&saved,field(&saved,value,"件数"),65536u+8192u,&count)) return MD_ERROR;
@@ -4149,21 +4296,24 @@ static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *p
     MdJsonSpan changes={0};
     if (descriptor>=0) {
         if (!verify_binary_descriptor(prior,&saved,descriptor) ||
-            !diff_archive_changes(prior,format,&changes)) return MD_ERROR;
+            !diff_archive_list(prior,format,structural,list_name,&changes)) return MD_ERROR;
     } else if (!kind(&saved,differences,MD_JSON_ARRAY) || children(&saved,differences)!=count) return MD_ERROR;
 
     if (changes_only && descriptor>=0) {
-        MdStatus status=project_archived_diff(ctx,prior,changes,count,details,reason);
+        MdStatus status=project_archived_diff(ctx,prior,changes,count,list_name,
+            structural ? structure_diff_projection : table_diff_projection,details,reason);
         if (status!=MD_OK || !details->quote[0]) return status;
     } else {
         MdWriter w={details->quote,0,sizeof details->quote,true};
         md_write(&w,"{\"種別\":\"JSON\",\"値\":{");
         if (changes_only) {
-            md_write(&w,"\"changes\":");
+            md_quote_n(&w,list_name,strlen(list_name)); md_write(&w,":");
             md_write_json(&w,&saved,differences);
         } else {
             md_write(&w,"\"元判断\":"); md_quote_n(&w,prior->id,strlen(prior->id));
-            md_write(&w,",\"比較方法\":\"同じ列順の表を復号済みのキーと値で照合し、左の行・列順の差分に右だけの行を続けます。\"");
+            md_write(&w,structural ?
+                ",\"比較方法\":\"オブジェクトのキーと配列の添字で対応付け、数値は値を厳密に比較します。差分は両側の原文位置で確認できます。\"" :
+                ",\"比較方法\":\"同じ列順の表を復号済みのキーと値で照合し、左の行・列順の差分に右だけの行を続けます。\"");
             md_write(&w,",\"件数\":"); write_join_size(&w,count);
             if (descriptor>=0) {
                 md_write(&w,",\"記録参照\":"); md_write_json(&w,&saved,descriptor);
@@ -4176,7 +4326,8 @@ static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *p
         finish_chat_history(prior->id,&w,false,details,reason);
     }
     if (details->quote[0]) {
-        details->capability_id=csv ? csv_diff_capability : json_diff_capability;
+        details->capability_id=structural ? structure_diff_capability :
+                              csv ? csv_diff_capability : json_diff_capability;
         details->capability_version="1";
         *reason=changes_only ? "TABLE_DIFF_CHANGES_READY" : "CHAT_EXPLANATION_READY";
     }
@@ -8573,6 +8724,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"JSON内部結合","資料",table_join_capability,"1",evaluate_json_table_join},
     {"CSV表比較","資料",csv_diff_capability,"1",evaluate_table_diff},
     {"JSON表比較","資料",json_diff_capability,"1",evaluate_table_diff},
+    {"JSON構造比較","資料",structure_diff_capability,"1",evaluate_structure_diff},
     {"群平均比較","資料","table-group-mean-maximum","1",evaluate_table_group_mean},
     {"CSV内部結合","資料","csv-inner-join","1",evaluate_csv_extended},
     {"記述統計","資料","exact-statistics","1",evaluate_specialized_analysis},
@@ -11895,6 +12047,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r29 = grammar >= MD_INPUT_C70_R29,
         .c70_r30 = grammar >= MD_INPUT_C70_R30,
         .c70_r31 = grammar >= MD_INPUT_C70_R31,
+        .c70_r32 = grammar >= MD_INPUT_C70_R32,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

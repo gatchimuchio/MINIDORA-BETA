@@ -40,7 +40,7 @@ bool md_json_parse_document(MdJson *json, const char *input, size_t size,
                             MdJsonSpan spans[MD_JSON_NODES]);
 
 typedef enum {
-    MD_JSON_PARSE_OK, MD_JSON_PARSE_INVALID, MD_JSON_PARSE_LIMIT
+    MD_JSON_PARSE_OK, MD_JSON_PARSE_INVALID, MD_JSON_PARSE_LIMIT, MD_JSON_PARSE_DUPLICATE_KEY
 } MdJsonParseStatus;
 
 typedef struct {

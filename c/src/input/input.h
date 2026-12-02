@@ -68,6 +68,7 @@
 #define MD_INPUT_VERSION_C70_R29 "0.1.0-dev.C70.r29"
 #define MD_INPUT_VERSION_C70_R30 "0.1.0-dev.C70.r30"
 #define MD_INPUT_VERSION_C70_R31 "0.1.0-dev.C70.r31"
+#define MD_INPUT_VERSION_C70_R32 "0.1.0-dev.C70.r32"
 #define MD_INPUT_VERSION_C70_R6 "0.1.0-dev.C70.r6"
 #define MD_INPUT_VERSION_C70_R5 "0.1.0-dev.C70.r5"
 #define MD_INPUT_VERSION_C70_R4 "0.1.0-dev.C70.r4"
@@ -85,7 +86,7 @@ typedef enum {
     MD_INPUT_C70_R25,
     MD_INPUT_C70_R26,
     MD_INPUT_C70_R27,
-    MD_INPUT_C70_R28, MD_INPUT_C70_R29, MD_INPUT_C70_R30, MD_INPUT_C70_R31
+    MD_INPUT_C70_R28, MD_INPUT_C70_R29, MD_INPUT_C70_R30, MD_INPUT_C70_R31, MD_INPUT_C70_R32
 } MdInputGrammar;
 
 MdInputGrammar md_input_grammar_from_version(const char *version);

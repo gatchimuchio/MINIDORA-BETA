@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.31` (`C70.r31`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.32` (`C70.r32`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -398,3 +398,14 @@ Column order must agree and the key must be unique on each side. Changes
 follow the left row and column order. Rows present only on the right follow
 in their original order. The report records both source ranges and digests.
 `Return only the changes as JSON.` uses the saved comparison.
+
+
+## Compare JSON structures
+
+Use `json-compare: {"left":...,"right":...}` or attach a JSON file with
+these two properties and ask `json-compare from attached document`.
+The comparison follows decoded object keys and array indices. It compares
+paired numbers exactly and records UTF-8 source ranges for added, removed
+and changed values. A missing property and a property containing JSON null
+have distinct results. `Return only the changes as JSON.` projects the
+saved differences.
