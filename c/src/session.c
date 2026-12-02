@@ -950,26 +950,26 @@ static bool recheck_result(MdWriter *w, const char *id, const char *decision) {
 
 static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
 
-static bool restore_compound_sources(const char *wire,size_t plan,const MdRecorded *records,size_t count,
+static bool restore_compound_sources(MdJson *judgment,const char *wire,size_t plan,
+                                     const MdRecorded *records,size_t count,
                                      MdCompoundWeb *web,bool *pending)
 {
-    MdJson judgment;
-    if (!wire || !md_json_parse(&judgment,wire,strlen(wire))) return false;
-    int array=md_judgment_parts(&judgment,0);
+    if (!wire || !md_json_parse(judgment,wire,strlen(wire))) return false;
+    int array=md_judgment_parts(judgment,0);
     if (array<0) return false;
     size_t slot=0;
     web->plan_turn=plan;
-    for (int item=judgment.nodes[array].child;item>=0;item=judgment.nodes[item].next) {
+    for (int item=judgment->nodes[array].child;item>=0;item=judgment->nodes[item].next) {
         if (slot==MD_COMPOUND_LIMIT) return false;
         MdCompoundSource *source=&web->sources[slot++];
-        int decision=md_json_get(&judgment,item,"判断");
-        int body=md_json_get(&judgment,decision,"本体");
-        const char *why=text_field(&judgment,body,"理由");
+        int decision=md_json_get(judgment,item,"判断");
+        int body=md_json_get(judgment,decision,"本体");
+        const char *why=text_field(judgment,body,"理由");
         if (why && !strcmp(why,"WEB_SOURCE_REQUIRED")) *pending=true;
-        int result=md_json_get(&judgment,body,"成果");
-        const char *type=text_field(&judgment,result,"種別");
+        int result=md_json_get(judgment,body,"成果");
+        const char *type=text_field(judgment,result,"種別");
         if (type && !strcmp(type,"取得資料参照")) {
-            const char *id=text_field(&judgment,result,"識別");
+            const char *id=text_field(judgment,result,"識別");
             if (!id) return false;
             source->reason=why && !strcmp(why,"WEB_CACHED") ? "WEB_CACHED" : "WEB_SOURCE_UNAVAILABLE";
             for (size_t i=0;i<count;++i)
@@ -986,10 +986,10 @@ static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *r
                                const char *prior_wire, const MdChangedJudgments *changed,
                                char decision[MD_WIRE_CAP], MdChange *outcome) {
     const MdRetainedInput *prior = &s->retained[i];
-    MdJson origin;
+    MdJson parsed;
     const MdJsonNode *source;
     bool structured;
-    if (!prior->request || !read_origin(&origin,prior->origin,&source,&structured))
+    if (!prior->request || !read_origin(&parsed,prior->origin,&source,&structured))
         return MD_ERROR;
     size_t origin_len = strlen(prior->origin), request_len = strlen(prior->request);
     MdInput original={0};
@@ -997,19 +997,23 @@ static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *r
         return MD_ERROR;
     memcpy(original.origin,prior->origin,origin_len+1);
     memcpy(original.request,prior->request,request_len+1);
-    original.source = source->text;
+    char source_text[MD_WIRE_CAP];
+    if (source->text_len>=sizeof source_text) return MD_ERROR;
+    memcpy(source_text,source->text,source->text_len);
+    source_text[source->text_len]='\0';
+    original.source = source_text;
     original.source_len = source->text_len;
     original.rechecking = true;
     original.effect_access = NULL;
     original.web_access = NULL;
     MdCompoundWeb compound={0};
-    int marker=md_json_get(&origin,md_json_get(&origin,0,"本体"),"複合取得");
+    int marker=md_json_get(&parsed,md_json_get(&parsed,0,"本体"),"複合取得");
     if (!structured && marker>=0) {
         unsigned plan;
         bool pending=false;
         const char *frozen=s->records[i].wire;
-        if (!admission_number(&origin,marker,"計画",&plan) || !plan || plan>i+1u ||
-            !restore_compound_sources(frozen,plan,records,count,&compound,&pending)) return MD_ERROR;
+        if (!admission_number(&parsed,marker,"計画",&plan) || !plan || plan>i+1u ||
+            !restore_compound_sources(&parsed,frozen,plan,records,count,&compound,&pending)) return MD_ERROR;
         if (plan==i+1u && pending) {
             memcpy(decision,frozen,strlen(frozen)+1u);
             *outcome=(MdChange){.track_judgment=true};
@@ -1018,9 +1022,8 @@ static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *r
         if (plan<i+1u) original.compound_web=&compound;
     }
     original.reference_time = NULL;
-    MdJson clock_reference;
-    if (prior_wire && strstr(prior_wire,"日時基準") && md_json_parse(&clock_reference,prior_wire,strlen(prior_wire)))
-        original.reference_time = text_field(&clock_reference,md_json_get(&clock_reference,0,"本体"),"日時基準");
+    if (prior_wire && strstr(prior_wire,"日時基準") && md_json_parse(&parsed,prior_wire,strlen(prior_wire)))
+        original.reference_time = text_field(&parsed,md_json_get(&parsed,0,"本体"),"日時基準");
     original.knowledge = s->knowledge;
     return md_core_reevaluate(&s->scope,i+1,&original,records,count,prior_wire,changed,decision,outcome);
 }
@@ -3299,17 +3302,15 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     return status;
 }
 
-static bool replay_records(void *context, const char *origin, const char *request,
+static bool replay_records(MdSession *s,MdJson *j, const char *origin, const char *request,
                          const char *decision, const char *delta,const MdJournalBlob *blob) {
-    MdSession *s = context;
-    MdJson j;
     if (!origin) {
         if (blob) return false;
-        if (!md_json_parse(&j,decision,strlen(decision))) return false;
-        int b = md_json_get(&j,0,"本体");
-        const char *kind=text_field(&j,0,"種別");
+        if (!md_json_parse(j,decision,strlen(decision))) return false;
+        int b = md_json_get(j,0,"本体");
+        const char *kind=text_field(j,0,"種別");
         if (request && kind && !strcmp(kind,"会話分岐")) {
-            const char *target=text_field(&j,b,"分岐先");
+            const char *target=text_field(j,b,"分岐先");
             char expected[MD_WIRE_CAP];
             if (s->accepted_turns<=s->inherited_turns || !s->committed[s->accepted_turns-1] ||
                 !branch_marker(&s->scope,target,s->accepted_turns,request,expected) ||
@@ -3318,31 +3319,31 @@ static bool replay_records(void *context, const char *origin, const char *reques
             s->branch_info=md_copy(decision);
             return s->branch_info!=NULL;
         }
-        const char *method = text_field(&j,b,"手段"), *id = text_field(&j,b,"作用ID");
+        const char *method = text_field(j,b,"手段"), *id = text_field(j,b,"作用ID");
         if (method && !strcmp(method,MD_WEB_METHOD)) return id && replay_web_result(s,decision,id,delta);
         return !delta && replay_receipt(s,decision);
     }
     const MdJsonNode *text;
     bool structured;
-    if (!read_origin(&j,origin,&text,&structured)) return false;
+    if (!read_origin(j,origin,&text,&structured)) return false;
     if (!s->accepted_turns && !s->admission_count) {
-        int scope=md_json_get(&j,0,"範囲");
-        const char *actor=text_field(&j,scope,"主体"), *name=text_field(&j,scope,"会話");
+        int scope=md_json_get(j,0,"範囲");
+        const char *actor=text_field(j,scope,"主体"), *name=text_field(j,scope,"会話");
         if (!actor || strcmp(actor,s->scope.actor) || !name || !md_identifier(name,strlen(name))) return false;
         memcpy(s->scope.conversation,name,strlen(name)+1);
     }
-    int origin_body = md_json_get(&j,0,"本体");
+    int origin_body = md_json_get(j,0,"本体");
     MdInputGrammar grammar = MD_INPUT_LEGACY;
     const char *document = NULL, *source = NULL;
-    int confidence_node=md_json_get(&j,origin_body,"信頼度");
+    int confidence_node=md_json_get(j,origin_body,"信頼度");
     unsigned confidence=0;
     MdDocumentProjection projection;
-    int projected = md_json_get(&j,origin_body,"資料構造");
-    const char *mode = text_field(&j,origin_body,"入力種別");
+    int projected = md_json_get(j,origin_body,"資料構造");
+    const char *mode = text_field(j,origin_body,"入力種別");
     if (mode && !strcmp(mode,"資料本文")) {
-        document = text_field(&j,origin_body,"資料名称");
-        source = text_field(&j,origin_body,"出所");
-        if (!document || (projected >= 0 && !md_document_projection_read(&j,projected,&projection)))
+        document = text_field(j,origin_body,"資料名称");
+        source = text_field(j,origin_body,"出所");
+        if (!document || (projected >= 0 && !md_document_projection_read(j,projected,&projection)))
             return false;
     } else if (projected >= 0) return false;
     char binary_wire[192];
@@ -3356,8 +3357,8 @@ static bool replay_records(void *context, const char *origin, const char *reques
                !strncmp(type,"WASM\"",5) ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN;
     }
     bool csv=false;
-    if (md_json_get(&j,origin_body,"入力版") >= 0) {
-        const char *version = text_field(&j,origin_body,"入力版");
+    if (md_json_get(j,origin_body,"入力版") >= 0) {
+        const char *version = text_field(j,origin_body,"入力版");
         if (!version) return false;
         grammar = md_input_grammar_from_version(version);
         csv=document && grammar==MD_INPUT_C70_R41 && md_document_csv_name(document);
@@ -3368,7 +3369,7 @@ static bool replay_records(void *context, const char *origin, const char *reques
     bool attributed=document && grammar==MD_INPUT_C70_R43;
     if (attributed!=(confidence_node>=0) ||
         (attributed && (!source || md_document_csv_name(document) || projected>=0 ||
-                        !md_document_confidence_node(&j,confidence_node,&confidence)))) return false;
+                        !md_document_confidence_node(j,confidence_node,&confidence)))) return false;
     if (manifest) {
         if (format==MD_ATTACHMENT_TEXT && !attributed &&
             grammar!=plaintext_document_grammar(blob->size,csv)) return false;
@@ -3377,19 +3378,19 @@ static bool replay_records(void *context, const char *origin, const char *reques
     }
 
     MdCompoundFrame frame={0};
-    int compound=md_json_get(&j,origin_body,"複合取得");
+    int compound=md_json_get(j,origin_body,"複合取得");
     if (compound>=0) {
         unsigned plan, part, bytes;
-        if (grammar<MD_INPUT_C70_R49 || document || j.nodes[compound].kind!=MD_JSON_OBJECT ||
-            !admission_number(&j,compound,"計画",&plan) || !plan || plan>s->accepted_turns+1u ||
-            !admission_number(&j,compound,"部分",&part) || part>MD_COMPOUND_LIMIT ||
-            !admission_number(&j,compound,"予算",&bytes) || !bytes || bytes>MD_WEB_ENTITY_LIMIT)
+        if (grammar<MD_INPUT_C70_R49 || document || j->nodes[compound].kind!=MD_JSON_OBJECT ||
+            !admission_number(j,compound,"計画",&plan) || !plan || plan>s->accepted_turns+1u ||
+            !admission_number(j,compound,"部分",&part) || part>MD_COMPOUND_LIMIT ||
+            !admission_number(j,compound,"予算",&bytes) || !bytes || bytes>MD_WEB_ENTITY_LIMIT)
             return false;
         frame=(MdCompoundFrame){plan,part,bytes};
     }
     const char *presentation_locale=NULL;
-    if (md_json_get(&j,origin_body,"表示言語")>=0) {
-        presentation_locale=text_field(&j,origin_body,"表示言語");
+    if (md_json_get(j,origin_body,"表示言語")>=0) {
+        presentation_locale=text_field(j,origin_body,"表示言語");
         if (grammar<MD_INPUT_C70_R30 || document || structured || !presentation_locale ||
             (strcmp(presentation_locale,"ja") && strcmp(presentation_locale,"en"))) return false;
     }
@@ -3407,14 +3408,14 @@ static bool replay_records(void *context, const char *origin, const char *reques
                         strstr(delta,",\"能力版\":\"" MD_RECHECK_VERSION "\",\"更新\":[") == NULL;
     MdResult out;
     MdVoiceOrigin voice={0};
-    int audio=md_json_get(&j,origin_body,"音声入力");
+    int audio=md_json_get(j,origin_body,"音声入力");
     if (audio>=0) {
-        const char *digest=text_field(&j,audio,"原音SHA256");
-        int frames=md_json_get(&j,audio,"終了フレーム");
+        const char *digest=text_field(j,audio,"原音SHA256");
+        int frames=md_json_get(j,audio,"終了フレーム");
         if (document || structured || !digest || strlen(digest)!=64 || frames<0 ||
-            j.nodes[frames].kind!=MD_JSON_NUMBER || j.nodes[frames].text_len>6) return false;
+            j->nodes[frames].kind!=MD_JSON_NUMBER || j->nodes[frames].text_len>6) return false;
         memcpy(voice.sha256,digest,65);
-        voice.frames=(unsigned)strtoul(j.nodes[frames].text,NULL,10);
+        voice.frames=(unsigned)strtoul(j->nodes[frames].text,NULL,10);
         s->voice_origin=&voice;
         s->voice_turn=s->accepted_turns+1;
     }
@@ -3528,12 +3529,21 @@ static bool replay_group(void *context,const char *origin,const char *request,co
                          const char *delta,const MdJournalBlob *blob) {
     MdSession *s=context;
     if (!decision) return !blob && request && replay_admission(s,request);
+    /* The origin parser stays live during re-evaluation. Keep it outside the
+       call stack and reuse it for the admission check and the actual replay. */
+    MdJson *parsed=malloc(sizeof *parsed);
+    if (!parsed) return false;
+    bool valid=true;
     if (s->pending && origin && s->accepted_turns==s->pending->first) {
-        MdJson j; const MdJsonNode *text; bool structured; char digest[65];
-        if (!read_origin(&j,origin,&text,&structured) || structured!=s->pending->structured ||
-            !md_artifact_sha256(text->text,text->text_len,digest) || strcmp(digest,s->pending->digest)) return false;
+        const MdJsonNode *text;
+        bool structured;
+        char digest[65];
+        valid=read_origin(parsed,origin,&text,&structured) && structured==s->pending->structured &&
+              md_artifact_sha256(text->text,text->text_len,digest) && !strcmp(digest,s->pending->digest);
     }
-    if (!replay_records(context,origin,request,decision,delta,blob)) return false;
+    if (valid) valid=replay_records(s,parsed,origin,request,decision,delta,blob);
+    free(parsed);
+    if (!valid) return false;
     if (s->pending && (origin || !request)) {
         if (s->observed_count>=RESPONSE_LIMIT) return false;
         char *response=md_copy(decision);
@@ -3820,4 +3830,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.49 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.49.1 (JSONL 1)"; }
