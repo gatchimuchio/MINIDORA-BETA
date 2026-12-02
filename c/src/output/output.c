@@ -857,6 +857,99 @@ static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int block
     return w->ok;
 }
 
+static bool write_algebra_root(MdWriter *w,const MdJson *j,int root)
+{
+    const char *form=string_field(j,root,"表示");
+    if (!form) return false;
+    if (!strcmp(form,"RATIONAL")) return render_value(w,j,md_json_get(j,root,"値"));
+    bool complex=!strcmp(form,"COMPLEX");
+    if (!complex && strcmp(form,"RADICAL")) return false;
+    int sign_node=md_json_get(j,root,"符号");
+    if (!node_is(j,sign_node,MD_JSON_NUMBER)) return false;
+    const char *sign=j->nodes[sign_node].text;
+    if (strcmp(sign,"-1") && strcmp(sign,"1")) return false;
+    md_write(w,"(");
+    if (!render_value(w,j,md_json_get(j,root,"分子中心"))) return false;
+    md_write(w,sign[0]=='-' ? " − " : " + ");
+    if (complex) md_write(w,"i");
+    md_write(w,"√(");
+    if (!render_value(w,j,md_json_get(j,root,"根号内"))) return false;
+    md_write(w,")) / (");
+    if (!render_value(w,j,md_json_get(j,root,"分母"))) return false;
+    md_write(w,")");
+    return w->ok;
+}
+
+static bool write_algebra(MdWriter *w,const MdJson *j,int body,int blocks,bool english)
+{
+    int proof=md_json_get(j,body,"計算根拠"), result=md_json_get(j,body,"成果");
+    bool detailed=proof<0;
+    if (detailed) {
+        if (!node_is(j,blocks,MD_JSON_ARRAY) || j->nodes[blocks].child<0) return false;
+        int expanded=md_json_get(j,j->nodes[blocks].child,"値");
+        result=md_json_get(j,expanded,"結果");
+        proof=md_json_get(j,expanded,"計算根拠");
+    }
+    const char *operation=string_field(j,proof,"演算");
+    if (!operation) return false;
+    if (!strcmp(operation,"evaluate")) {
+        if (!render_value(w,j,result)) return false;
+        int terms=md_json_get(j,proof,"項");
+        if (!node_is(j,terms,MD_JSON_ARRAY)) return false;
+        if (detailed && j->nodes[terms].child>=0) {
+            md_write(w,english ? "\nContributions by term" : "\n項ごとの寄与");
+            for (int term=j->nodes[terms].child;term>=0;term=j->nodes[term].next) {
+                md_write(w,"\n");
+                if (!render_value(w,j,md_json_get(j,term,"係数"))) return false;
+                md_write(w," × (");
+                if (!render_value(w,j,md_json_get(j,term,"単項値"))) return false;
+                md_write(w,") = ");
+                if (!render_value(w,j,md_json_get(j,term,"寄与"))) return false;
+            }
+        }
+    } else if (!strcmp(operation,"solve-linear") || !strcmp(operation,"solve-quadratic")) {
+        int roots=md_json_get(j,proof,"解");
+        if (!node_is(j,roots,MD_JSON_ARRAY)) return false;
+        int first=j->nodes[roots].child;
+        if (first<0) {
+            const char *type=string_field(j,proof,"解の種類");
+            if (!type) return false;
+            if (strstr(type,"ALL_REAL") || strstr(type,"INFINITE") || !strcmp(type,"IDENTITY"))
+                md_write(w,english ? "All real values are solutions." : "すべての実数が解です。");
+            else md_write(w,english ? "There is no solution." : "解はありません。");
+        }
+        for (int root=first;root>=0;root=j->nodes[root].next) {
+            if (root!=first) md_write(w,", ");
+            if (!write_algebra_root(w,j,root)) return false;
+            const char *multiplicity=number_text(j,md_json_get(j,root,"重複度"));
+            if (multiplicity && strcmp(multiplicity,"1")) {
+                md_write(w,english ? " (multiplicity " : "（重複度 ");
+                md_write(w,multiplicity);
+                md_write(w,english ? ")" : "）");
+            }
+        }
+        int discriminant=md_json_get(j,proof,"判別式");
+        if (detailed && discriminant>=0) {
+            md_write(w,english ? "\nDiscriminant " : "\n判別式 ");
+            if (!render_value(w,j,discriminant)) return false;
+        }
+    } else {
+        const char *formula=string_field(j,proof,"標準式");
+        if (!formula) return false;
+        write_display(w,formula,DISPLAY_INLINE,false);
+        if (!strcmp(operation,"integrate")) {
+            const char *variable=string_field(j,proof,"対象変数");
+            if (!variable) return false;
+            md_write(w,english ? " + C  (C is independent of " : " + C（Cは ");
+            write_display(w,variable,DISPLAY_INLINE,false);
+            md_write(w,english ? ")" : " に依存しない任意項）");
+        }
+    }
+    if (detailed)
+        md_write(w,english ? "\nRecomputed from the saved input." : "\n保存した入力から再計算しました。");
+    return w->ok;
+}
+
 static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
     char text[TEXT_CAP] = "";
     MdWriter w = {text,0,sizeof(text),true};
@@ -883,6 +976,7 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
         valid=write_evidence_choice(&w,j,body,blocks,english);
     else if (id && !strcmp(id,"finite-function-boundary-repair")) valid = write_code_repair(&w,j,blocks,english);
     else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);
+    else if (id && !strcmp(id,"exact-polynomial-algebra")) valid = write_algebra(&w,j,body,blocks,english);
     else valid = write_sequence(&w,j,blocks,english,false,0);
     const char *selection = string_field(j,body,"選択範囲");
     int one = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
@@ -1550,6 +1644,18 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "係数行列と定数列の形が一致していません。"},
         {"LINEAR_VALUE_INVALID","A coefficient or constant is not an exact number.",
          "正確な数として読み取れない係数または定数があります。"},
+        {"ALGEBRA_INPUT_INVALID","The expression or its operand is invalid.",
+                                  "数式または演算の指定を読み取れません。"},
+        {"ALGEBRA_RESOURCE_LIMIT","The exact calculation or its proof reached the processing limit.",
+                                   "厳密計算または根拠の表示が処理上限に達しました。"},
+        {"ALGEBRA_BINDINGS_INCOMPLETE","Provide an exact value for each variable used in the expression.",
+                                       "式で使う各変数に代入する値を指定してください。"},
+        {"ALGEBRA_OPERATION_UNSUPPORTED","This operation requires a polynomial of the requested degree.",
+                                           "指定の演算に対応する次数の多項式を入力してください。"},
+        {"ALGEBRA_ZERO_DIVISOR","The expression contains division by zero.",
+                                 "式にゼロで割る演算が含まれています。"},
+        {"ALGEBRA_VERIFICATION_FAILED","The exact result could not be verified.",
+                                        "厳密計算の結果を検算で確認できませんでした。"},
         {"CODE_ARGUMENTS_INVALID","The function input does not match the requested operation.",
          "関数の引数、検算例、または生成仕様が指定形式に合いません。"},
         {"CODE_REPAIR_NO_MISMATCH","The original function already passes every supplied case.","元の関数は指定された全試験に合格しています。"},

@@ -6305,6 +6305,166 @@ bool md_surface_parse_c70_r17(const char *text,size_t bytes,MdSurfaceDocument *o
     return registered_relation_request(text,bytes,out) || md_surface_parse_c70_r16(text,bytes,out);
 }
 
+typedef enum { ALGEBRA_EXPRESSION, ALGEBRA_VARIABLE, ALGEBRA_BINDINGS, ALGEBRA_EQUATION } AlgebraForm;
+
+static bool algebra_space(char ch)
+{
+    return ch==' ' || ch=='\t' || ch=='\r' || ch=='\n';
+}
+
+static size_t algebra_gap(const char *text, size_t at, size_t end)
+{
+    if (at==end) return 0;
+    if (algebra_space(text[at])) return 1u;
+    return end-at>=3u && !memcmp(text+at,"　",3u) ? 3u : 0u;
+}
+
+static MdSurfaceSpan algebra_trim(const char *text, MdSurfaceSpan raw)
+{
+    size_t width;
+    while ((width=algebra_gap(text,raw.begin,raw.end))!=0)
+        raw.begin+=width;
+    while (raw.begin<raw.end) {
+        if (algebra_space(text[raw.end-1u])) --raw.end;
+        else if (raw.end-raw.begin>=3u && !memcmp(text+raw.end-3u,"　",3u)) raw.end-=3u;
+        else break;
+    }
+    return raw;
+}
+
+static bool algebra_tail(const char *text, MdSurfaceSpan *raw, const char *suffix)
+{
+    size_t width=strlen(suffix);
+    if (raw->end-raw->begin<width || memcmp(text+raw->end-width,suffix,width)) return false;
+    raw->end-=width;
+    *raw=algebra_trim(text,*raw);
+    return true;
+}
+
+static bool algebra_marker(const char *text, MdSurfaceSpan raw, const char *const *markers,
+                            size_t count, bool words, MdSurfaceSpan *left, MdSurfaceSpan *right)
+{
+    bool found=false;
+    size_t depth=0;
+    for (size_t at=raw.begin;at<raw.end;++at) {
+        if (text[at]=='(') {++depth;continue;}
+        if (text[at]==')') {if (depth) --depth;continue;}
+        if (depth || at==raw.begin) continue;
+        for (size_t i=0;i<count;++i) {
+            size_t width=strlen(markers[i]);
+            if (raw.end-at<=width || !phrase_is(text+at,width,markers[i]) ||
+                (words && !algebra_gap(text,at+width,raw.end))) continue;
+            MdSurfaceSpan before=algebra_trim(text,(MdSurfaceSpan){raw.begin,at});
+            if (words && before.end==at) continue;
+            MdSurfaceSpan after=algebra_trim(text,(MdSurfaceSpan){at+width,raw.end});
+            if (before.end==before.begin || after.end==after.begin) continue;
+            *left=before;
+            *right=after;
+            found=true;
+        }
+    }
+    return found;
+}
+
+static void algebra_surface(MdSurfaceDocument *out,size_t bytes,const char *operation,
+                             MdSurfaceSpan formula,MdSurfaceSpan operand)
+{
+    *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},
+        .operation="厳密代数",.referenced_operation=operation,.object_kind=MD_SURFACE_TARGET_TEXT,
+        .object=formula,.comparison_kind=operand.end ? MD_SURFACE_TARGET_TEXT : MD_SURFACE_TARGET_NONE,
+        .comparison=operand}}};
+}
+
+static bool algebra_payload(const char *text, MdSurfaceSpan raw, AlgebraForm form, bool ja_form,
+                             MdSurfaceSpan *expression, MdSurfaceSpan *operand)
+{
+    *operand=(MdSurfaceSpan){0};
+    if (form==ALGEBRA_EQUATION) {
+        static const char *const endings[]={"を解いてください","を求めてください","を解いて","を求めて","を解け"};
+        if (ja_form) for (size_t i=0;i<sizeof endings/sizeof *endings;++i)
+            if (algebra_tail(text,&raw,endings[i])) break;
+        const char *at=memchr(text+raw.begin,'=',raw.end-raw.begin);
+        if (!at) return false;
+        size_t position=(size_t)(at-text);
+        if (memchr(at+1,'=',raw.end-position-1u)) return false;
+        *expression=algebra_trim(text,(MdSurfaceSpan){raw.begin,position});
+        *operand=algebra_trim(text,(MdSurfaceSpan){position+1u,raw.end});
+        return expression->begin<expression->end && operand->begin<operand->end;
+    }
+    if (form==ALGEBRA_BINDINGS) {
+        static const char *const markers[]={"代入","at"};
+        if (ja_form && !algebra_tail(text,&raw,"を計算してください"))
+            (void)algebra_tail(text,&raw,"を計算して");
+        return algebra_marker(text,raw,markers,sizeof markers/sizeof *markers,true,expression,operand);
+    }
+    static const char *const markers[]={"変数","variable"};
+    if (algebra_marker(text,raw,markers,sizeof markers/sizeof *markers,true,expression,operand)) return true;
+    *expression=raw;
+    return form==ALGEBRA_EXPRESSION && raw.begin<raw.end;
+}
+
+static bool algebra_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
+        return false;
+    MdSurfaceSpan request=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    (void)algebra_tail(text,&request,"。");
+    static const struct {
+        const char *word,*operation;
+        AlgebraForm form;
+        bool ja_form;
+    } heads[]={
+        {"評価","多項式評価",ALGEBRA_BINDINGS,true},
+        {"evaluate-polynomial","多項式評価",ALGEBRA_BINDINGS,false}, {"evaluate","多項式評価",ALGEBRA_BINDINGS,false},
+        {"簡約","多項式簡約",ALGEBRA_EXPRESSION,true}, {"整理","多項式簡約",ALGEBRA_EXPRESSION,true},
+        {"simplify","多項式簡約",ALGEBRA_EXPRESSION,false},
+        {"微分","多項式微分",ALGEBRA_VARIABLE,true}, {"derivative","多項式微分",ALGEBRA_VARIABLE,false},
+        {"differentiate","多項式微分",ALGEBRA_VARIABLE,false},
+        {"積分","多項式積分",ALGEBRA_VARIABLE,true}, {"integral","多項式積分",ALGEBRA_VARIABLE,false},
+        {"integrate","多項式積分",ALGEBRA_VARIABLE,false},
+        {"一次方程式","一次方程式",ALGEBRA_EQUATION,true}, {"solve-linear","一次方程式",ALGEBRA_EQUATION,false},
+        {"二次方程式","二次方程式",ALGEBRA_EQUATION,true}, {"solve-quadratic","二次方程式",ALGEBRA_EQUATION,false}
+    };
+    for (size_t i=0;i<sizeof heads/sizeof *heads;++i) {
+        size_t width=strlen(heads[i].word), start=request.begin+width;
+        if (start>=request.end || !phrase_is(text+request.begin,width,heads[i].word)) continue;
+        bool separated=algebra_gap(text,start,request.end)!=0;
+        MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){start,request.end});
+        if (heads[i].form==ALGEBRA_EQUATION && raw.begin<raw.end) {
+            if (text[raw.begin]==':') {++raw.begin;separated=true;}
+            else if (raw.end-raw.begin>=3u && !memcmp(text+raw.begin,"：",3u)) {
+                raw.begin+=3u;
+                separated=true;
+            }
+            separated|=heads[i].ja_form;
+        }
+        if (!separated) continue;
+        MdSurfaceSpan expression,operand;
+        if (!algebra_payload(text,algebra_trim(text,raw),heads[i].form,heads[i].ja_form,&expression,&operand))
+            return false;
+        algebra_surface(out,bytes,heads[i].operation,expression,operand);
+        return true;
+    }
+    static const struct { const char *ending,*operation; } tails[]={
+        {"で微分してください","多項式微分"},{"で微分して","多項式微分"},{"で微分せよ","多項式微分"},{"で微分","多項式微分"},
+        {"で積分してください","多項式積分"},{"で積分して","多項式積分"},{"で積分せよ","多項式積分"},{"で積分","多項式積分"}
+    };
+    static const char *const object[]={"を"};
+    for (size_t i=0;i<sizeof tails/sizeof *tails;++i) {
+        MdSurfaceSpan raw=request, expression,operand;
+        if (!algebra_tail(text,&raw,tails[i].ending)) continue;
+        if (!algebra_marker(text,raw,object,1u,false,&expression,&operand)) return false;
+        algebra_surface(out,bytes,tails[i].operation,expression,operand);
+        return true;
+    }
+    return false;
+}
+
+bool md_surface_parse_c70_r18(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return algebra_request(text,bytes,out) || md_surface_parse_c70_r17(text,bytes,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

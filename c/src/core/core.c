@@ -280,7 +280,7 @@ typedef struct {
     const char *goal_judgments[MD_GOAL_STEP_LIMIT];
     const char *capability_id, *capability_version, *reference_time;
     const char *definition_heading, *definition_language;
-    const char *effect_preflight, *research, *document_relation;
+    const char *effect_preflight, *research, *document_relation, *math_evidence_key;
     const char *source_ids[DOCUMENT_COLLECTION_LIMIT];
     const MdRecorded *relation_records;
     size_t relation_count;
@@ -429,7 +429,10 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,d->goal->evidence);
     }
     if (d->math && strcmp(d->math->evidence,"[]")) {
-        md_write(w,",\"換算根拠\":");
+        const char *key=d->math_evidence_key ? d->math_evidence_key : "換算根拠";
+        md_write(w,",");
+        md_quote_n(w,key,strlen(key));
+        md_write(w,":");
         md_write(w,d->math->evidence);
     }
     if (d->partial_selection) md_write(w,",\"選択範囲\":\"一部\"");
@@ -691,7 +694,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -1510,6 +1513,10 @@ static void write_history_sources(MdWriter *w, const MdJson *j, int query) {
     }
 }
 
+static MdStatus explain_algebra_record(const RequestContext *ctx,const MdRecorded *prior,
+                                       const MdJson *saved,int body,DecisionDetails *details,
+                                       const char **reason);
+
 static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
                               bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
     id = chat_recheck_target(ctx,id,details);
@@ -1559,6 +1566,9 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
         *reason = "CHAT_TARGET_PARTIAL";
         return MD_OK;
     }
+    if (ctx->c70_r18 && detail && leaf==0 &&
+        str_is(&saved,field(&saved,field(&saved,body,"専門能力"),"識別"),"exact-polynomial-algebra"))
+        return explain_algebra_record(ctx,prior,&saved,body,details,reason);
     int knowledge_query = field(&saved,body,"知識照会");
     MdWriter w = {details->quote,0,sizeof(details->quote),true};
     if (json && kind(&saved,blocks,MD_JSON_ARRAY) && children(&saved,blocks) == 1) {
@@ -2109,6 +2119,111 @@ static MdStatus evaluate_exact_calculation(const RequestContext *ctx, const MdJs
     md_write(&block,"}");
     if (!block.ok) return MD_ERROR;
     details->math = result;
+    return MD_OK;
+}
+
+static bool algebra_source_span(const RequestContext *ctx,const MdJson *j,int object,
+                                size_t *begin,size_t *end)
+{
+    return object_size(j,object,2u) && str_is(j,field(j,object,"種別"),"原文") &&
+           span_value(j,field(j,object,"原文位置"),ctx->source,ctx->source_len,begin,end) &&
+           *begin>=ctx->begin && *end<=ctx->end && *begin<*end;
+}
+
+static MdStatus evaluate_algebra(const RequestContext *ctx,const MdJson *j,int op,
+                                 DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    if (!ctx->c70_r18 || ctx->parts) return MD_REJECTED;
+    static const struct { const char *name; MdAlgebraOperation operation; } kinds[] = {
+        {"多項式評価",MD_ALGEBRA_EVALUATE}, {"多項式簡約",MD_ALGEBRA_SIMPLIFY},
+        {"多項式微分",MD_ALGEBRA_DERIVATIVE}, {"多項式積分",MD_ALGEBRA_INTEGRAL},
+        {"一次方程式",MD_ALGEBRA_LINEAR}, {"二次方程式",MD_ALGEBRA_QUADRATIC}
+    };
+    int mode=field(j,op,"計算種別"), expression=field(j,op,"参照"), operand=field(j,op,"比較参照");
+    size_t which=0;
+    while (which<sizeof kinds/sizeof *kinds && !str_is(j,mode,kinds[which].name)) ++which;
+    if (which==sizeof kinds/sizeof *kinds) return MD_REJECTED;
+    MdAlgebraOperation operation=kinds[which].operation;
+    bool has_operand=operand>=0;
+    size_t first,last,from=0,to=0;
+    if ((!has_operand && operation!=MD_ALGEBRA_SIMPLIFY) ||
+        !object_size(j,op,has_operand ? 4u : 3u) ||
+        !algebra_source_span(ctx,j,expression,&first,&last) ||
+        (has_operand ? (!algebra_source_span(ctx,j,operand,&from,&to) || from<last) : operand>=0))
+        return MD_REJECTED;
+    MdStatus status=md_math_algebra(operation,ctx->source+first,last-first,
+                                    has_operand ? ctx->source+from : NULL,to-from,result);
+    if (status!=MD_OK) return status;
+    *reason=result->reason;
+    if (!result->adopted) return MD_OK;
+    MdJson report;
+    if (!md_json_parse(&report,result->value,strlen(result->value))) return MD_ERROR;
+    bool scalar=exact_scalar(&report,0);
+    size_t value_nodes=report.count;
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,scalar ? "{\"種別\":\"値\",\"値\":" : "{\"種別\":\"JSON\",\"値\":");
+    md_write(&w,result->value);
+    md_write(&w,"}");
+    if (!w.ok || w.len+strlen(result->value)+strlen(result->evidence)>MD_WIRE_CAP-2000u ||
+        !md_json_parse(&report,result->evidence,strlen(result->evidence)) ||
+        !kind(&report,0,MD_JSON_OBJECT) || 2u*value_nodes+report.count>MD_JSON_NODES-88u) {
+        details->quote[0]='\0';
+        result->adopted=false;
+        *reason="ALGEBRA_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    details->math=result;
+    details->math_evidence_key="計算根拠";
+    return MD_OK;
+}
+
+static MdStatus explain_algebra_record(const RequestContext *ctx,const MdRecorded *prior,
+                                       const MdJson *saved,int body,DecisionDetails *details,
+                                       const char **reason)
+{
+    int value=field(saved,body,"成果"), proof=field(saved,body,"計算根拠");
+    const char *origin_id=identifier_node(saved,field(saved,body,"原文参照"));
+    if (!origin_id || !prior->request_wire || !prior->origin_wire ||
+        !kind(saved,value,MD_JSON_OBJECT) || !kind(saved,proof,MD_JSON_OBJECT)) return MD_ERROR;
+    MdJson original, request;
+    if (!md_json_parse(&original,prior->origin_wire,strlen(prior->origin_wire)) ||
+        !header(&original,"原文",origin_id,ctx->scope) ||
+        !md_json_parse(&request,prior->request_wire,strlen(prior->request_wire)) ||
+        !scope_matches(&request,field(&request,0,"範囲"),ctx->scope)) return MD_ERROR;
+    int raw=field(&original,field(&original,0,"本体"),"原文");
+    int op=field(&request,field(&request,0,"本体"),"操作");
+    if (!nonempty_string(&original,raw) || !str_is(&request,field(&request,op,"演算"),"厳密代数"))
+        return MD_ERROR;
+    RequestContext archived=*ctx;
+    archived.source=original.nodes[raw].text;
+    archived.source_len=original.nodes[raw].text_len;
+    archived.begin=0;
+    archived.end=archived.source_len;
+    DecisionDetails computed={0};
+    MdMathResult report={0};
+    MdStatus status=evaluate_algebra(&archived,&request,op,&computed,&report,reason);
+    if (status!=MD_OK) return status;
+    if (!report.adopted) return MD_ERROR;
+    int fields[]={value,proof};
+    const char *expected[]={report.value,report.evidence};
+    char canonical[sizeof report.evidence];
+    for (size_t i=0;i<sizeof fields/sizeof *fields;++i) {
+        MdWriter check={canonical,0,sizeof canonical,true};
+        md_write_json(&check,saved,fields[i]);
+        if (!check.ok || strcmp(canonical,expected[i])) return MD_ERROR;
+    }
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"演算\":");
+    md_write_json(&w,saved,field(saved,proof,"演算"));
+    md_write(&w,",\"結果\":"); md_write(&w,report.value);
+    md_write(&w,",\"計算根拠\":"); md_write(&w,report.evidence);
+    md_write(&w,"}}");
+    finish_chat_history(prior->id,&w,false,details,reason);
+    if (details->quote[0]) {
+        details->capability_id="exact-polynomial-algebra";
+        details->capability_version="1";
+        *reason="CHAT_EXPLANATION_READY";
+    }
     return MD_OK;
 }
 
@@ -6709,6 +6824,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"短編創作","文章","fiction-composition","1",evaluate_fiction},
     {"単位換算","数量","unit-conversion","1",evaluate_unit_conversion},
     {"厳密計算","数値","exact-rational-arithmetic","1",evaluate_exact_calculation},
+    {"厳密代数","資料","exact-polynomial-algebra","1",evaluate_algebra},
     {"CSV構造化","資料","csv-structure","1",evaluate_csv},
     {"JSON値選択","資料","json-pointer","1",evaluate_json_selection},
     {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
@@ -9922,6 +10038,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r15 = grammar >= MD_INPUT_C70_R15,
         .c70_r16 = grammar >= MD_INPUT_C70_R16,
         .c70_r17 = grammar >= MD_INPUT_C70_R17,
+        .c70_r18 = grammar >= MD_INPUT_C70_R18,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
@@ -10310,9 +10427,11 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             memcpy(change->id,jid,strlen(jid)+1);
         } else if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT") ||
                    !strcmp(reason,"CSV_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO") ||
-                   !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT") || !strcmp(reason,"CODE_RESOURCE_LIMIT"))
+                   !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT") || !strcmp(reason,"CODE_RESOURCE_LIMIT") ||
+                   !strcmp(reason,"ALGEBRA_RESOURCE_LIMIT") || !strcmp(reason,"ALGEBRA_ZERO_DIVISOR"))
             status = "局所停止";
-        else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED")) status = "失敗";
+        else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED") ||
+                 !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED")) status = "失敗";
     } else if (knowledge) {
         if (!str_is(j,purpose,"基盤知識の参照") || !str_is(j,target,"根拠")) return MD_REJECTED;
         MdStatus looked_up = md_ground_knowledge(context->knowledge,j,op,&grounded);

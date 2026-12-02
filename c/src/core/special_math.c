@@ -1,4 +1,5 @@
 #include "special_math.h"
+#include "special_code.h"
 #include "grounding.h"
 
 #include <stdio.h>
@@ -198,22 +199,27 @@ static bool multiply(Natural *value, const Natural *factor)
     return true;
 }
 
-static void decimal_text(Natural value, char out[NUMBER_DIGITS+1])
+static bool decimal_text(Natural value, char *out, size_t capacity)
 {
-    char digits[NUMBER_DIGITS];
     size_t count = 0;
     do {
+        if (count+1u>=capacity) return false;
         uint64_t remainder = 0;
         for (size_t i = value.used; i; --i) {
             remainder = (remainder << 32) | value.words[i-1u];
             value.words[i-1u] = (uint32_t)(remainder/10u);
             remainder %= 10u;
         }
-        digits[count++] = (char)('0'+remainder);
+        out[count++] = (char)('0'+remainder);
         trim(&value);
     } while (value.used);
-    for (size_t i = 0; i < count; ++i) out[i] = digits[count-i-1u];
+    for (size_t i = 0; i < count/2u; ++i) {
+        char digit=out[i];
+        out[i]=out[count-i-1u];
+        out[count-i-1u]=digit;
+    }
     out[count] = '\0';
+    return true;
 }
 
 static bool digits(const char *text, size_t length)
@@ -433,9 +439,10 @@ static bool number_json(const Rational *value, char *out, size_t capacity)
 {
     if (!bounded_term(value)) return false;
     char numerator[NUMBER_DIGITS+2], denominator[NUMBER_DIGITS+1];
-    if (value->negative) numerator[0] = '-';
-    decimal_text(value->numerator,numerator+(value->negative ? 1u : 0u));
-    decimal_text(value->denominator,denominator);
+    size_t sign=value->negative ? 1u : 0u;
+    if (sign) numerator[0] = '-';
+    if (!decimal_text(value->numerator,numerator+sign,sizeof numerator-sign) ||
+        !decimal_text(value->denominator,denominator,sizeof denominator)) return false;
     int n = one(&value->denominator) ?
         snprintf(out,capacity,"{\"種別\":\"整数\",\"値\":\"%s\"}",numerator) :
         snprintf(out,capacity,"{\"種別\":\"有理数\",\"分子\":\"%s\",\"分母\":\"%s\"}",numerator,denominator);
@@ -1301,4 +1308,998 @@ MdStatus md_math_signed_scale(size_t count,MdMathReadValue read,void *context,in
     }
     free(values);
     return status;
+}
+
+enum { ALGEBRA_VARIABLES=8, ALGEBRA_TERMS=256, ALGEBRA_INTERMEDIATE=512,
+       ALGEBRA_DEGREE=64, ALGEBRA_NODES=512, ALGEBRA_DEPTH=32,
+       ALGEBRA_BYTES=8192, ALGEBRA_COEFFICIENT_WORDS=32,
+       ALGEBRA_SOLVER_WORDS=128, ALGEBRA_OPERATIONS=100000 };
+
+typedef struct { const char *text; size_t bytes; } AlgebraName;
+typedef struct { unsigned char exponents[ALGEBRA_VARIABLES]; Rational coefficient; } AlgebraTerm;
+typedef struct { AlgebraTerm *terms; size_t count, capacity; unsigned mentioned; } Polynomial;
+
+typedef struct {
+    AlgebraName names[ALGEBRA_VARIABLES];
+    size_t name_count, nodes, operations;
+    const char *reason;
+    bool allocation_failed;
+} AlgebraWork;
+
+typedef struct { AlgebraWork *work; const char *at, *end; } AlgebraParser;
+
+static const char algebra_invalid[]="ALGEBRA_INPUT_INVALID";
+static const char algebra_limit[]="ALGEBRA_RESOURCE_LIMIT";
+static const char algebra_unsupported[]="ALGEBRA_OPERATION_UNSUPPORTED";
+static const char algebra_zero_divisor[]="ALGEBRA_ZERO_DIVISOR";
+
+static bool algebra_fail(AlgebraWork *work, const char *reason)
+{
+    if (!work->reason) work->reason=reason;
+    return false;
+}
+
+static bool algebra_step(AlgebraWork *work)
+{
+    return ++work->operations<=ALGEBRA_OPERATIONS || algebra_fail(work,algebra_limit);
+}
+
+static bool algebra_arithmetic(AlgebraWork *work, Rational *left, const Rational *right,
+                                MdMathOperation op, size_t words)
+{
+    if (op==MD_MATH_DIVIDE && !right->numerator.used) return algebra_fail(work,algebra_zero_divisor);
+    return algebra_step(work) &&
+        ((calculate_pair(left,right,op) && left->numerator.used<=words && left->denominator.used<=words) ||
+         algebra_fail(work,algebra_limit));
+}
+
+static void polynomial_release(Polynomial *polynomial)
+{
+    free(polynomial->terms);
+    *polynomial=(Polynomial){0};
+}
+
+static bool polynomial_reserve(AlgebraWork *work, Polynomial *polynomial)
+{
+    if (polynomial->count<polynomial->capacity) return true;
+    if (polynomial->capacity==ALGEBRA_INTERMEDIATE) return algebra_fail(work,algebra_limit);
+    size_t capacity=polynomial->capacity ? polynomial->capacity*2u : 4u;
+    AlgebraTerm *terms=realloc(polynomial->terms,capacity*sizeof *terms);
+    if (!terms) {
+        work->allocation_failed=true;
+        return false;
+    }
+    polynomial->terms=terms;
+    polynomial->capacity=capacity;
+    return true;
+}
+
+static bool polynomial_insert(AlgebraWork *work, Polynomial *polynomial, AlgebraTerm term)
+{
+    if (!term.coefficient.numerator.used) return true;
+    size_t first=0, last=polynomial->count;
+    while (first<last) {
+        size_t mid=first+(last-first)/2u;
+        int order=memcmp(term.exponents,polynomial->terms[mid].exponents,sizeof term.exponents);
+        if (order<0) last=mid;
+        else if (order>0) first=mid+1u;
+        else {
+            Rational *coefficient=&polynomial->terms[mid].coefficient;
+            if (!algebra_arithmetic(work,coefficient,&term.coefficient,MD_MATH_ADD,ALGEBRA_COEFFICIENT_WORDS))
+                return false;
+            if (!coefficient->numerator.used) {
+                --polynomial->count;
+                memmove(polynomial->terms+mid,polynomial->terms+mid+1u,
+                        (polynomial->count-mid)*sizeof term);
+            }
+            return true;
+        }
+    }
+    if (!algebra_step(work) || !polynomial_reserve(work,polynomial)) return false;
+    memmove(polynomial->terms+first+1u,polynomial->terms+first,
+            (polynomial->count-first)*sizeof term);
+    polynomial->terms[first]=term;
+    ++polynomial->count;
+    return true;
+}
+
+static bool polynomial_size(AlgebraWork *work, const Polynomial *polynomial)
+{
+    return polynomial->count<=ALGEBRA_TERMS || algebra_fail(work,algebra_limit);
+}
+
+static bool polynomial_sum(AlgebraWork *work, Polynomial *left, const Polynomial *right, bool subtract_right)
+{
+    left->mentioned|=right->mentioned;
+    for (size_t i=0;i<right->count;++i) {
+        AlgebraTerm term=right->terms[i];
+        term.coefficient.negative=term.coefficient.negative!=subtract_right;
+        if (!polynomial_insert(work,left,term)) return false;
+    }
+    return polynomial_size(work,left);
+}
+
+static bool polynomial_multiply(AlgebraWork *work, Polynomial *left, const Polynomial *right)
+{
+    Polynomial product={.mentioned=left->mentioned|right->mentioned};
+    bool ok=true;
+    for (size_t i=0;i<left->count && ok;++i) {
+        for (size_t j=0;j<right->count && ok;++j) {
+            AlgebraTerm term=left->terms[i];
+            unsigned degree=0;
+            for (size_t k=0;k<ALGEBRA_VARIABLES;++k) {
+                unsigned exponent=(unsigned)term.exponents[k]+right->terms[j].exponents[k];
+                term.exponents[k]=(unsigned char)exponent;
+                degree+=exponent;
+            }
+            ok=(degree<=ALGEBRA_DEGREE || algebra_fail(work,algebra_limit)) &&
+               algebra_arithmetic(work,&term.coefficient,&right->terms[j].coefficient,
+                                  MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS) &&
+               polynomial_insert(work,&product,term);
+        }
+    }
+    if (ok && polynomial_size(work,&product)) {
+        polynomial_release(left);
+        *left=product;
+        return true;
+    }
+    polynomial_release(&product);
+    return false;
+}
+
+static bool polynomial_divide(AlgebraWork *work, Polynomial *left, const Polynomial *right)
+{
+    if (right->mentioned) return algebra_fail(work,algebra_unsupported);
+    if (!right->count) return algebra_fail(work,algebra_zero_divisor);
+    for (size_t i=0;i<left->count;++i) {
+        if (!algebra_arithmetic(work,&left->terms[i].coefficient,&right->terms[0].coefficient,
+                                 MD_MATH_DIVIDE,ALGEBRA_COEFFICIENT_WORDS)) return false;
+    }
+    return true;
+}
+
+static bool polynomial_power(AlgebraWork *work, Polynomial *base, unsigned exponent)
+{
+    if (exponent==1u) return true;
+    Polynomial power={.mentioned=base->mentioned};
+    Polynomial factor=*base;
+    *base=(Polynomial){0};
+    bool ok=polynomial_insert(work,&power,(AlgebraTerm){.coefficient=small_number(1)});
+    while (exponent && ok) {
+        if (exponent&1u) ok=polynomial_multiply(work,&power,&factor);
+        exponent>>=1;
+        if (exponent && ok) ok=polynomial_multiply(work,&factor,&factor);
+    }
+    polynomial_release(&factor);
+    if (ok) *base=power;
+    else polynomial_release(&power);
+    return ok;
+}
+
+static uint32_t algebra_character(const char *at, size_t *width)
+{
+    unsigned char first=(unsigned char)*at;
+    *width=first<0x80u ? 1u : first<0xe0u ? 2u : first<0xf0u ? 3u : 4u;
+    if (*width==1u) return first;
+    uint32_t code=first&((UINT32_C(1)<<(7u-*width))-1u);
+    for (size_t i=1;i<*width;++i) code=(code<<6u)|((unsigned char)at[i]&0x3fu);
+    return code;
+}
+
+static bool algebra_space(uint32_t code)
+{
+    return code==' ' || (code>=9u && code<=13u) || code==0x85u || code==0xa0u || code==0x1680u ||
+           (code>=0x2000u && code<=0x200au) || code==0x2028u || code==0x2029u || code==0x202fu ||
+           code==0x205fu || code==0x3000u;
+}
+
+static void algebra_skip_space(AlgebraParser *parser)
+{
+    while (parser->at<parser->end) {
+        size_t width;
+        if (!algebra_space(algebra_character(parser->at,&width))) break;
+        parser->at+=width;
+    }
+}
+
+static bool algebra_take(AlgebraParser *parser, char token)
+{
+    algebra_skip_space(parser);
+    if (parser->at==parser->end || *parser->at!=token) return false;
+    ++parser->at;
+    return true;
+}
+
+static bool algebra_digit(char ch)
+{
+    return ch>='0' && ch<='9';
+}
+
+static bool algebra_name_start(unsigned char ch)
+{
+    return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || ch=='_' || ch>=0x80u;
+}
+
+static bool algebra_read_name(AlgebraParser *parser, AlgebraName *name)
+{
+    algebra_skip_space(parser);
+    const char *start=parser->at;
+    size_t count=0;
+    while (parser->at<parser->end) {
+        unsigned char ch=(unsigned char)*parser->at;
+        if (!algebra_name_start(ch) && (!count || !algebra_digit((char)ch))) break;
+        size_t width;
+        if (algebra_space(algebra_character(parser->at,&width))) break;
+        if (++count>64u) return algebra_fail(parser->work,algebra_limit);
+        parser->at+=width;
+    }
+    size_t bytes=(size_t)(parser->at-start);
+    if (!bytes || !md_code_canonical_identifier(start,bytes))
+        return algebra_fail(parser->work,algebra_invalid);
+    *name=(AlgebraName){start,bytes};
+    return true;
+}
+
+static bool algebra_equal_name(AlgebraName a, AlgebraName b)
+{
+    return a.bytes==b.bytes && memcmp(a.text,b.text,a.bytes)==0;
+}
+
+static size_t algebra_find_name(const AlgebraWork *work, AlgebraName name)
+{
+    for (size_t i=0;i<work->name_count;++i) {
+        if (algebra_equal_name(work->names[i],name)) return i;
+    }
+    return work->name_count;
+}
+
+static bool algebra_symbol(AlgebraWork *work, AlgebraName name, size_t *index)
+{
+    *index=algebra_find_name(work,name);
+    if (*index<work->name_count) return true;
+    if (work->name_count==ALGEBRA_VARIABLES) return algebra_fail(work,algebra_limit);
+    work->names[work->name_count++]=name;
+    return true;
+}
+
+static bool algebra_node(AlgebraParser *parser, unsigned depth)
+{
+    return (++parser->work->nodes<=ALGEBRA_NODES && depth<=ALGEBRA_DEPTH) ||
+           algebra_fail(parser->work,algebra_limit);
+}
+
+static bool parse_polynomial_expression(AlgebraParser *parser, unsigned depth, Polynomial *out);
+
+static bool parse_polynomial_atom(AlgebraParser *parser, unsigned depth, Polynomial *out)
+{
+    if (!algebra_node(parser,depth)) return false;
+    if (algebra_take(parser,'(')) {
+        return parse_polynomial_expression(parser,depth+1u,out) &&
+               (algebra_take(parser,')') || algebra_fail(parser->work,algebra_invalid));
+    }
+    if (parser->at==parser->end) return algebra_fail(parser->work,algebra_invalid);
+    AlgebraTerm term={0};
+    if (algebra_name_start((unsigned char)*parser->at)) {
+        AlgebraName name;
+        size_t index;
+        if (!algebra_read_name(parser,&name) || !algebra_symbol(parser->work,name,&index)) return false;
+        term.exponents[index]=1u;
+        term.coefficient=small_number(1);
+        out->mentioned|=1u<<index;
+    } else {
+        const char *start=parser->at;
+        while (parser->at<parser->end && algebra_digit(*parser->at)) ++parser->at;
+        if (parser->at<parser->end && *parser->at=='.') {
+            ++parser->at;
+            while (parser->at<parser->end && algebra_digit(*parser->at)) ++parser->at;
+        }
+        if (parser->at<parser->end && (*parser->at=='e' || *parser->at=='E')) {
+            ++parser->at;
+            if (parser->at<parser->end && (*parser->at=='+' || *parser->at=='-')) ++parser->at;
+            while (parser->at<parser->end && algebra_digit(*parser->at)) ++parser->at;
+        }
+        NumberStatus status=read_decimal_literal(start,parser->at,&term.coefficient);
+        if (status!=NUMBER_OK)
+            return algebra_fail(parser->work,status==NUMBER_LIMIT ? algebra_limit : algebra_invalid);
+        Rational *value=&term.coefficient;
+        if (!reduce(value) || value->numerator.used>ALGEBRA_COEFFICIENT_WORDS ||
+            value->denominator.used>ALGEBRA_COEFFICIENT_WORDS) return algebra_fail(parser->work,algebra_limit);
+    }
+    return polynomial_insert(parser->work,out,term);
+}
+
+static bool parse_polynomial_exponent(AlgebraParser *parser, unsigned depth, unsigned *out)
+{
+    if (!algebra_node(parser,depth)) return false;
+    if (algebra_take(parser,'(')) {
+        return parse_polynomial_exponent(parser,depth+1u,out) &&
+            (algebra_take(parser,')') || algebra_fail(parser->work,algebra_unsupported));
+    }
+    const char *start=parser->at;
+    unsigned exponent=0;
+    while (parser->at<parser->end && algebra_digit(*parser->at)) {
+        exponent=exponent*10u+(unsigned)(*parser->at-'0');
+        ++parser->at;
+        if (exponent>ALGEBRA_DEGREE || parser->at-start>2) return algebra_fail(parser->work,algebra_limit);
+    }
+    if (parser->at==start) return algebra_fail(parser->work,algebra_unsupported);
+    *out=exponent;
+    return true;
+}
+
+static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polynomial *out)
+{
+    if (!algebra_node(parser,depth)) return false;
+    bool negative=algebra_take(parser,'-');
+    if (negative || algebra_take(parser,'+')) {
+        if (!parse_polynomial_unary(parser,depth+1u,out)) return false;
+        if (negative) {
+            for (size_t i=0;i<out->count;++i) out->terms[i].coefficient.negative=!out->terms[i].coefficient.negative;
+        }
+        return true;
+    }
+    if (!parse_polynomial_atom(parser,depth+1u,out)) return false;
+    algebra_skip_space(parser);
+    bool power=parser->end-parser->at>=2 && parser->at[0]=='*' && parser->at[1]=='*';
+    if (power) parser->at+=2;
+    else power=algebra_take(parser,'^');
+    if (!power) return true;
+    unsigned exponent;
+    return algebra_node(parser,depth) && parse_polynomial_exponent(parser,depth+1u,&exponent) &&
+           polynomial_power(parser->work,out,exponent);
+}
+
+static bool parse_polynomial_product(AlgebraParser *parser, unsigned depth, Polynomial *out)
+{
+    if (!parse_polynomial_unary(parser,depth,out)) return false;
+    for (;;) {
+        algebra_skip_space(parser);
+        if (parser->end-parser->at>=2 && parser->at[0]=='*' && parser->at[1]=='*') return true;
+        bool divide=algebra_take(parser,'/');
+        if (!divide && !algebra_take(parser,'*')) return true;
+        Polynomial right={0};
+        bool ok=algebra_node(parser,depth) && parse_polynomial_unary(parser,depth,&right);
+        if (ok) ok=divide ? polynomial_divide(parser->work,out,&right) : polynomial_multiply(parser->work,out,&right);
+        polynomial_release(&right);
+        if (!ok) return false;
+    }
+}
+
+static bool parse_polynomial_expression(AlgebraParser *parser, unsigned depth, Polynomial *out)
+{
+    if (!parse_polynomial_product(parser,depth,out)) return false;
+    for (;;) {
+        bool subtract_right=algebra_take(parser,'-');
+        if (!subtract_right && !algebra_take(parser,'+')) return true;
+        Polynomial right={0};
+        bool ok=algebra_node(parser,depth) && parse_polynomial_product(parser,depth,&right) &&
+                polynomial_sum(parser->work,out,&right,subtract_right);
+        polynomial_release(&right);
+        if (!ok) return false;
+    }
+}
+
+static bool algebra_text_valid(AlgebraWork *work, const char *text, size_t bytes)
+{
+    if (bytes>ALGEBRA_BYTES) return algebra_fail(work,algebra_limit);
+    if (!text || !bytes || !md_utf8_valid(text,bytes)) return algebra_fail(work,algebra_invalid);
+    for (size_t i=0;i<bytes;++i) {
+        char ch=text[i];
+        if (ch=='\0' || ch=='\n' || ch=='\r' || ch==';' || ch=='#' || ch=='\\')
+            return algebra_fail(work,algebra_invalid);
+    }
+    return true;
+}
+
+static bool read_polynomial(AlgebraWork *work, const char *text, size_t bytes, Polynomial *out)
+{
+    if (!algebra_text_valid(work,text,bytes)) return false;
+    AlgebraParser parser={work,text,text+bytes};
+    if (!parse_polynomial_expression(&parser,0,out)) return false;
+    algebra_skip_space(&parser);
+    return parser.at==parser.end || algebra_fail(work,algebra_invalid);
+}
+
+typedef struct { AlgebraName name; Rational value; } AlgebraBinding;
+
+static bool read_algebra_bindings(AlgebraWork *work, const char *text, size_t bytes,
+                                  AlgebraBinding bindings[ALGEBRA_VARIABLES], size_t *count)
+{
+    if (!algebra_text_valid(work,text,bytes)) return false;
+    AlgebraParser parser={work,text,text+bytes};
+    for (;;) {
+        if (*count==ALGEBRA_VARIABLES) return algebra_fail(work,algebra_limit);
+        AlgebraBinding *binding=&bindings[*count];
+        if (!algebra_read_name(&parser,&binding->name)) return false;
+        for (size_t i=0;i<*count;++i) {
+            if (algebra_equal_name(bindings[i].name,binding->name))
+                return algebra_fail(work,algebra_invalid);
+        }
+        if (!algebra_take(&parser,'=')) return algebra_fail(work,algebra_invalid);
+        algebra_skip_space(&parser);
+        const char *start=parser.at;
+        const char *end=memchr(start,',',(size_t)(parser.end-start));
+        if (!end) end=parser.end;
+        const char *tail=start;
+        for (const char *at=start;at<end;) {
+            size_t width;
+            uint32_t code=algebra_character(at,&width);
+            at+=width;
+            if (!algebra_space(code)) tail=at;
+        }
+        NumberStatus status=read_value_literal(start,(size_t)(tail-start),&binding->value);
+        if (status!=NUMBER_OK)
+            return algebra_fail(work,status==NUMBER_LIMIT ? algebra_limit : algebra_invalid);
+        if (binding->value.numerator.used>ALGEBRA_COEFFICIENT_WORDS ||
+            binding->value.denominator.used>ALGEBRA_COEFFICIENT_WORDS) return algebra_fail(work,algebra_limit);
+        ++*count;
+        if (end==parser.end) return true;
+        parser.at=end+1u;
+    }
+}
+
+static bool polynomial_transform(AlgebraWork *work, const Polynomial *source, size_t variable,
+                                  bool integrate, Polynomial *out)
+{
+    out->mentioned=source->mentioned | (1u<<variable);
+    for (size_t i=0;i<source->count;++i) {
+        AlgebraTerm term=source->terms[i];
+        unsigned exponent=term.exponents[variable];
+        if (integrate) {
+            unsigned degree=0;
+            for (size_t k=0;k<ALGEBRA_VARIABLES;++k) degree+=term.exponents[k];
+            if (degree>=ALGEBRA_DEGREE) return algebra_fail(work,algebra_limit);
+            term.exponents[variable]=(unsigned char)(exponent+1u);
+        } else {
+            if (!exponent) continue;
+            term.exponents[variable]=(unsigned char)(exponent-1u);
+        }
+        Rational factor=small_number(integrate ? exponent+1u : exponent);
+        if (!algebra_arithmetic(work,&term.coefficient,&factor,integrate ? MD_MATH_DIVIDE : MD_MATH_MULTIPLY,
+                                 ALGEBRA_COEFFICIENT_WORDS) || !polynomial_insert(work,out,term)) return false;
+    }
+    return true;
+}
+
+static bool polynomial_equal(const Polynomial *left, const Polynomial *right)
+{
+    if (left->count!=right->count) return false;
+    for (size_t i=0;i<left->count;++i) {
+        const AlgebraTerm *a=&left->terms[i], *b=&right->terms[i];
+        if (memcmp(a->exponents,b->exponents,sizeof a->exponents)!=0 ||
+            !exact_equal(&a->coefficient,&b->coefficient)) return false;
+    }
+    return true;
+}
+
+static int algebra_name_order(AlgebraName a, AlgebraName b)
+{
+    int prefix=memcmp(a.text,b.text,a.bytes<b.bytes ? a.bytes : b.bytes);
+    return prefix ? prefix : (a.bytes>b.bytes)-(a.bytes<b.bytes);
+}
+
+static void algebra_sort_names(const AlgebraWork *work, size_t order[ALGEBRA_VARIABLES])
+{
+    for (size_t i=0;i<work->name_count;++i) {
+        size_t at=i;
+        while (at && algebra_name_order(work->names[i],work->names[order[at-1u]])<0) {
+            order[at]=order[at-1u];
+            --at;
+        }
+        order[at]=i;
+    }
+}
+
+static bool algebra_term_before(const AlgebraWork *work, const AlgebraTerm *a, const AlgebraTerm *b,
+                                 const size_t names[ALGEBRA_VARIABLES])
+{
+    for (size_t i=0;i<work->name_count;++i) {
+        unsigned x=a->exponents[names[i]], y=b->exponents[names[i]];
+        if (x!=y) return x>y;
+    }
+    return false;
+}
+
+static void algebra_sort_terms(const AlgebraWork *work, const Polynomial *polynomial,
+                                const size_t names[ALGEBRA_VARIABLES], size_t order[ALGEBRA_TERMS])
+{
+    for (size_t i=0;i<polynomial->count;++i) {
+        size_t at=i;
+        while (at && algebra_term_before(work,&polynomial->terms[i],&polynomial->terms[order[at-1u]],names)) {
+            order[at]=order[at-1u];
+            --at;
+        }
+        order[at]=i;
+    }
+}
+
+static void algebra_write_unsigned(MdWriter *writer, size_t value)
+{
+    char text[24];
+    int n=snprintf(text,sizeof text,"%zu",value);
+    if (n<0 || (size_t)n>=sizeof text) writer->ok=false;
+    else md_write(writer,text);
+}
+
+static void algebra_report_start(MdWriter *writer, MdAlgebraOperation operation, const AlgebraWork *work,
+                                  const size_t order[ALGEBRA_VARIABLES])
+{
+    static const char *const names[]={"evaluate","simplify","derive","integrate","solve-linear","solve-quadratic"};
+    md_write(writer,"{\"演算\":");
+    md_quote_n(writer,names[operation],strlen(names[operation]));
+    md_write(writer,",\"変数\":[");
+    for (size_t i=0;i<work->name_count;++i) {
+        AlgebraName name=work->names[order[i]];
+        if (i) md_write(writer,",");
+        md_quote_n(writer,name.text,name.bytes);
+    }
+    md_write(writer,"]");
+}
+
+static void algebra_term_fields(MdWriter *writer, const AlgebraWork *work, const AlgebraTerm *term,
+                                 const size_t order[ALGEBRA_VARIABLES])
+{
+    md_write(writer,"{\"冪\":{");
+    bool first=true;
+    for (size_t i=0;i<work->name_count;++i) {
+        size_t k=order[i];
+        if (!term->exponents[k]) continue;
+        AlgebraName name=work->names[k];
+        if (!first) md_write(writer,",");
+        first=false;
+        md_quote_n(writer,name.text,name.bytes);
+        md_write(writer,":");
+        algebra_write_unsigned(writer,term->exponents[k]);
+    }
+    md_write(writer,"},\"係数\":");
+    write_number(writer,&term->coefficient);
+}
+
+static void algebra_write_terms(MdWriter *writer, const AlgebraWork *work, const Polynomial *polynomial,
+                                const size_t names[ALGEBRA_VARIABLES])
+{
+    size_t order[ALGEBRA_TERMS];
+    algebra_sort_terms(work,polynomial,names,order);
+    md_write(writer,"[");
+    for (size_t i=0;i<polynomial->count;++i) {
+        if (i) md_write(writer,",");
+        algebra_term_fields(writer,work,&polynomial->terms[order[i]],names);
+        md_write(writer,"}");
+    }
+    md_write(writer,"]");
+}
+
+static bool algebra_rational_power(AlgebraWork *work, Rational factor, unsigned exponent, Rational *out)
+{
+    *out=small_number(1);
+    while (exponent) {
+        if ((exponent&1u) && !algebra_arithmetic(work,out,&factor,MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS))
+            return false;
+        exponent>>=1;
+        if (exponent) {
+            /* The multiplies consume their right argument before mutation. */
+            Rational previous=factor;
+            if (!algebra_arithmetic(work,&factor,&previous,MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS)) return false;
+        }
+    }
+    return true;
+}
+
+static bool evaluate_polynomial(AlgebraWork *work, const Polynomial *polynomial,
+                                 const char *operand, size_t operand_bytes, const size_t names[ALGEBRA_VARIABLES],
+                                 MdWriter *writer, MdMathResult *result)
+{
+    AlgebraBinding bindings[ALGEBRA_VARIABLES];
+    Rational values[ALGEBRA_VARIABLES];
+    size_t count=0;
+    unsigned bound=0;
+    if (!read_algebra_bindings(work,operand,operand_bytes,bindings,&count)) return false;
+    md_write(writer,",\"代入\":{");
+    for (size_t i=0;i<count;++i) {
+        AlgebraBinding *binding=&bindings[i];
+        size_t k=algebra_find_name(work,binding->name);
+        if (k<work->name_count) {
+            bound|=1u<<k;
+            values[k]=binding->value;
+        }
+        if (i) md_write(writer,",");
+        md_quote_n(writer,binding->name.text,binding->name.bytes);
+        md_write(writer,":");
+        write_number(writer,&binding->value);
+    }
+    if (polynomial->mentioned & ~bound) return algebra_fail(work,"ALGEBRA_BINDINGS_INCOMPLETE");
+    md_write(writer,"},\"項\":[");
+    Rational total=small_number(0);
+    size_t order[ALGEBRA_TERMS];
+    algebra_sort_terms(work,polynomial,names,order);
+    for (size_t i=0;i<polynomial->count;++i) {
+        const AlgebraTerm *term=&polynomial->terms[order[i]];
+        Rational monomial=small_number(1);
+        for (size_t j=0;j<work->name_count;++j) {
+            unsigned exponent=term->exponents[j];
+            if (!exponent) continue;
+            Rational power;
+            if (!algebra_rational_power(work,values[j],exponent,&power) ||
+                !algebra_arithmetic(work,&monomial,&power,MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS)) return false;
+        }
+        Rational contribution=term->coefficient;
+        if (!algebra_arithmetic(work,&contribution,&monomial,MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS) ||
+            !algebra_arithmetic(work,&total,&contribution,MD_MATH_ADD,ALGEBRA_COEFFICIENT_WORDS)) return false;
+        if (i) md_write(writer,",");
+        algebra_term_fields(writer,work,term,names);
+        md_write(writer,",\"単項値\":");
+        write_number(writer,&monomial);
+        md_write(writer,",\"寄与\":");
+        write_number(writer,&contribution);
+        md_write(writer,"}");
+    }
+    md_write(writer,"],\"検算\":\"各単項の厳密な寄与を加算\"");
+    return number_json(&total,result->value,sizeof result->value) || algebra_fail(work,algebra_limit);
+}
+
+static void algebra_rational_text(MdWriter *writer, const Rational *value)
+{
+    if (!bounded_term(value)) { writer->ok=false; return; }
+    char digits_text[NUMBER_DIGITS+1];
+    if (value->negative) md_write(writer,"-");
+    if (!decimal_text(value->numerator,digits_text,sizeof digits_text)) { writer->ok=false; return; }
+    md_write(writer,digits_text);
+    if (!one(&value->denominator)) {
+        md_write(writer,"/");
+        if (!decimal_text(value->denominator,digits_text,sizeof digits_text)) { writer->ok=false; return; }
+        md_write(writer,digits_text);
+    }
+}
+
+static void polynomial_text(MdWriter *writer, const AlgebraWork *work, const Polynomial *polynomial,
+                             const size_t names[ALGEBRA_VARIABLES])
+{
+    if (!polynomial->count) { md_write(writer,"0"); return; }
+    size_t order[ALGEBRA_TERMS];
+    algebra_sort_terms(work,polynomial,names,order);
+    for (size_t i=0;i<polynomial->count;++i) {
+        const AlgebraTerm *term=&polynomial->terms[order[i]];
+        Rational magnitude=term->coefficient;
+        if (i) md_write(writer,magnitude.negative ? " - " : " + ");
+        else if (magnitude.negative) md_write(writer,"-");
+        magnitude.negative=false;
+        bool variables=false;
+        for (size_t j=0;j<work->name_count;++j) variables|=term->exponents[names[j]]!=0;
+        bool factor=!variables || !one(&magnitude.numerator) || !one(&magnitude.denominator);
+        if (factor) algebra_rational_text(writer,&magnitude);
+        for (size_t j=0;j<work->name_count;++j) {
+            size_t at=names[j];
+            unsigned exponent=term->exponents[at];
+            if (!exponent) continue;
+            if (factor) md_write(writer,"*");
+            AlgebraName name=work->names[at];
+            if (writer->ok && name.bytes<writer->cap-writer->len) {
+                memcpy(writer->buf+writer->len,name.text,name.bytes);
+                writer->len+=name.bytes;
+                writer->buf[writer->len]='\0';
+            } else writer->ok=false;
+            if (exponent>1u) { md_write(writer,"**"); algebra_write_unsigned(writer,exponent); }
+            factor=true;
+        }
+    }
+}
+
+static bool algebra_verify_text(AlgebraWork *work, const Polynomial *polynomial, const MdWriter *canonical)
+{
+    AlgebraWork independent=*work;
+    independent.nodes=independent.operations=0;
+    Polynomial parsed={0};
+    bool ok=read_polynomial(&independent,canonical->buf,canonical->len,&parsed) &&
+            polynomial_equal(polynomial,&parsed);
+    polynomial_release(&parsed);
+    if (independent.allocation_failed) work->allocation_failed=true;
+    return ok || algebra_fail(work,independent.reason ? independent.reason : "ALGEBRA_VERIFICATION_FAILED");
+}
+
+static bool write_symbolic_polynomial(AlgebraWork *work, const Polynomial *input, MdAlgebraOperation operation,
+                                      size_t variable, const size_t names[ALGEBRA_VARIABLES],
+                                      MdWriter *writer, MdMathResult *result)
+{
+    Polynomial output={0};
+    bool transform=operation!=MD_ALGEBRA_SIMPLIFY, integral=operation==MD_ALGEBRA_INTEGRAL;
+    bool ok=!transform || polynomial_transform(work,input,variable,integral,&output);
+    const Polynomial *answer=transform ? &output : input;
+    if (ok && integral) {
+        Polynomial derivative={0};
+        ok=polynomial_transform(work,answer,variable,false,&derivative) &&
+           (polynomial_equal(input,&derivative) || algebra_fail(work,"ALGEBRA_VERIFICATION_FAILED"));
+        polynomial_release(&derivative);
+    }
+    char text[sizeof result->value];
+    MdWriter canonical={text,0,sizeof text,true};
+    if (ok) {
+        polynomial_text(&canonical,work,answer,names);
+        ok=(canonical.ok || algebra_fail(work,algebra_limit)) && algebra_verify_text(work,answer,&canonical);
+    }
+    if (ok) {
+        MdWriter primary={result->value,0,sizeof result->value,true};
+        md_write(&primary,"{\"標準式\":");
+        md_quote_n(&primary,text,canonical.len);
+        md_write(&primary,"}");
+        if (transform) {
+            const AlgebraName name=work->names[variable];
+            md_write(writer,",\"対象変数\":");
+            md_quote_n(writer,name.text,name.bytes);
+        }
+        md_write(writer,",\"標準式\":");
+        md_quote_n(writer,text,canonical.len);
+        md_write(writer,",\"入力項\":");
+        algebra_write_terms(writer,work,input,names);
+        md_write(writer,",\"項\":");
+        algebra_write_terms(writer,work,answer,names);
+        if (integral) md_write(writer,",\"任意項\":\"対象変数に依存しない任意の項を加えられる\"");
+        md_write(writer,integral ? ",\"検算\":\"標準式の再解析と微分による原式の再構成\"" :
+                                  ",\"検算\":\"標準式の再解析で項と係数を照合\"");
+        ok=primary.ok || algebra_fail(work,algebra_limit);
+    }
+    polynomial_release(&output);
+    return ok;
+}
+
+static bool equation_result(MdWriter *writer, MdMathResult *result, const char *kind,
+                             const Rational *coefficients, size_t count)
+{
+    MdWriter primary={result->value,0,sizeof result->value,true};
+    md_write(&primary,"{\"解の種類\":");
+    md_quote_n(&primary,kind,strlen(kind));
+    md_write(&primary,"}");
+    md_write(writer,",\"解の種類\":");
+    md_quote_n(writer,kind,strlen(kind));
+    md_write(writer,",\"係数\":");
+    write_number_array(writer,coefficients,count);
+    return primary.ok;
+}
+
+static void write_algebra_solver_number(MdWriter *writer, const char *name, const Rational *value)
+{
+    if (!writer->ok) return;
+    /* 4096-bit solver intermediates use the same exact integer/rational
+       fields. Other math consumers retain their existing scalar limits. */
+    enum { SOLVER_DIGITS=1234 };
+    char numerator[SOLVER_DIGITS+2], denominator[SOLVER_DIGITS+1];
+    size_t sign=value->negative ? 1u : 0u;
+    if (sign) numerator[0]='-';
+    if (value->numerator.used>ALGEBRA_SOLVER_WORDS || value->denominator.used>ALGEBRA_SOLVER_WORDS ||
+        !decimal_text(value->numerator,numerator+sign,sizeof numerator-sign) ||
+        !decimal_text(value->denominator,denominator,sizeof denominator)) {
+        writer->ok=false;
+        return;
+    }
+    md_quote_n(writer,name,strlen(name));
+    if (one(&value->denominator)) {
+        md_write(writer,":{\"種別\":\"整数\",\"値\":");
+        md_quote_n(writer,numerator,strlen(numerator));
+    } else {
+        md_write(writer,":{\"種別\":\"有理数\",\"分子\":");
+        md_quote_n(writer,numerator,strlen(numerator));
+        md_write(writer,",\"分母\":");
+        md_quote_n(writer,denominator,strlen(denominator));
+    }
+    md_write(writer,"}");
+}
+
+static void write_algebra_rational_root(MdWriter *writer, const Rational *root, unsigned multiplicity)
+{
+    md_write(writer,"{\"表示\":\"RATIONAL\",");
+    write_algebra_solver_number(writer,"値",root);
+    md_write(writer,",\"重複度\":");
+    algebra_write_unsigned(writer,multiplicity);
+    md_write(writer,"}");
+}
+
+static bool algebra_solver_calculate(AlgebraWork *work, Rational *value, const Rational *operand,
+                                     MdMathOperation operation)
+{
+    return algebra_arithmetic(work,value,operand,operation,ALGEBRA_SOLVER_WORDS);
+}
+
+static Rational algebra_negated(Rational value)
+{
+    if (value.numerator.used) value.negative=!value.negative;
+    return value;
+}
+
+static bool algebra_substitute(AlgebraWork *work, const Rational *coefficients, size_t count, const Rational *root)
+{
+    Rational result=coefficients[0];
+    for (size_t i=1;i<count;++i) {
+        if (!algebra_solver_calculate(work,&result,root,MD_MATH_MULTIPLY) ||
+            !algebra_solver_calculate(work,&result,&coefficients[i],MD_MATH_ADD)) return false;
+    }
+    return !result.numerator.used || algebra_fail(work,"ALGEBRA_VERIFICATION_FAILED");
+}
+
+static bool solve_algebra_linear(AlgebraWork *work, const Rational coefficients[2],
+                                 MdWriter *writer, MdMathResult *result)
+{
+    bool unique=coefficients[0].numerator.used!=0;
+    const char *kind=unique ? "UNIQUE_SOLUTION" :
+                       coefficients[1].numerator.used ? "NO_SOLUTION" : "ALL_REAL_VALUES";
+    if (!equation_result(writer,result,kind,coefficients,2)) return algebra_fail(work,algebra_limit);
+    md_write(writer,",\"解\":[");
+    if (unique) {
+        Rational root=algebra_negated(coefficients[1]);
+        if (!algebra_solver_calculate(work,&root,&coefficients[0],MD_MATH_DIVIDE) ||
+            !algebra_substitute(work,coefficients,2,&root)) return false;
+        write_algebra_rational_root(writer,&root,1);
+    }
+    md_write(writer,unique ? "],\"検算\":\"厳密に代入し左右の差が0\"" :
+                    "],\"検算\":\"左右の差の一次係数と定数項で分類\"");
+    return true;
+}
+
+static bool algebra_square_root(AlgebraWork *work, const Natural *value, Natural *root, bool *exact)
+{
+    /* Consume two bits at a time, maintaining remainder = prefix - root^2. */
+    Natural remainder={0};
+    *root=(Natural){0};
+    for (size_t i=value->used*16u;i;--i) {
+        size_t pair=i-1u;
+        uint32_t digit=(value->words[pair/16u]>>((pair%16u)*2u))&3u;
+        Natural trial=*root;
+        if (!algebra_step(work) || !accumulate(&remainder,4,digit) || !accumulate(&trial,4,1))
+            return algebra_fail(work,algebra_limit);
+        bool greater=compare(&remainder,&trial)>=0;
+        if (greater) subtract(&remainder,&trial);
+        if (!accumulate(root,2,greater ? 1u : 0u)) return algebra_fail(work,algebra_limit);
+    }
+    *exact=!remainder.used;
+    return true;
+}
+
+static void write_algebra_radical_root(MdWriter *writer, const char *kind, const Rational *center,
+                                       const Rational *radicand, const Rational *denominator,
+                                       bool positive)
+{
+    md_write(writer,"{\"表示\":");
+    md_quote_n(writer,kind,strlen(kind));
+    md_write(writer,",");
+    write_algebra_solver_number(writer,"分子中心",center);
+    md_write(writer,",");
+    write_algebra_solver_number(writer,"根号内",radicand);
+    md_write(writer,",");
+    write_algebra_solver_number(writer,"分母",denominator);
+    md_write(writer,positive ? ",\"符号\":1,\"重複度\":1}" : ",\"符号\":-1,\"重複度\":1}");
+}
+
+static bool solve_algebra_quadratic(AlgebraWork *work, const Rational coefficients[3],
+                                    MdWriter *writer, MdMathResult *result)
+{
+    const Rational *a=&coefficients[0], *b=&coefficients[1], *c=&coefficients[2];
+    if (!a->numerator.used) return algebra_fail(work,algebra_unsupported);
+    Rational two=small_number(2), four=small_number(4);
+    Rational discriminant=*b, four_ac=*a, denominator=*a;
+    Rational center=algebra_negated(*b), root_sum=center, root_product=*c;
+    if (!algebra_solver_calculate(work,&discriminant,b,MD_MATH_MULTIPLY) ||
+        !algebra_solver_calculate(work,&four_ac,c,MD_MATH_MULTIPLY) ||
+        !algebra_solver_calculate(work,&four_ac,&four,MD_MATH_MULTIPLY) ||
+        !algebra_solver_calculate(work,&discriminant,&four_ac,MD_MATH_SUBTRACT) ||
+        !algebra_solver_calculate(work,&denominator,&two,MD_MATH_MULTIPLY) ||
+        !algebra_solver_calculate(work,&root_sum,a,MD_MATH_DIVIDE) ||
+        !algebra_solver_calculate(work,&root_product,a,MD_MATH_DIVIDE)) return false;
+
+    bool repeated=!discriminant.numerator.used, complex=discriminant.negative;
+    bool square_num=false, square_den=false;
+    Rational square_root=small_number(0);
+    if (!complex && !repeated &&
+        (!algebra_square_root(work,&discriminant.numerator,&square_root.numerator,&square_num) ||
+         !algebra_square_root(work,&discriminant.denominator,&square_root.denominator,&square_den))) return false;
+    bool rational=repeated || (square_num && square_den);
+    const char *kind=repeated ? "REPEATED_REAL_ROOT" : rational ? "TWO_RATIONAL_REAL_ROOTS" :
+                       complex ? "TWO_COMPLEX_CONJUGATES" : "TWO_RADICAL_REAL_ROOTS";
+    if (!equation_result(writer,result,kind,coefficients,3)) return algebra_fail(work,algebra_limit);
+    md_write(writer,",");
+    write_algebra_solver_number(writer,"判別式",&discriminant);
+    md_write(writer,",");
+    write_algebra_solver_number(writer,"解の和",&root_sum);
+    md_write(writer,",");
+    write_algebra_solver_number(writer,"解の積",&root_product);
+    md_write(writer,",\"解\":[");
+    if (rational) {
+        Rational roots[2]={center,center};
+        unsigned count=repeated ? 1u : 2u;
+        for (unsigned i=0;i<count;++i) {
+            /* When a is negative the '+' numerator gives the smaller root. */
+            MdMathOperation sign=((i!=0u)!=denominator.negative) ? MD_MATH_ADD : MD_MATH_SUBTRACT;
+            if ((!repeated && !algebra_solver_calculate(work,&roots[i],&square_root,sign)) ||
+                !algebra_solver_calculate(work,&roots[i],&denominator,MD_MATH_DIVIDE) ||
+                !algebra_substitute(work,coefficients,3,&roots[i])) return false;
+            if (i) md_write(writer,",");
+            write_algebra_rational_root(writer,&roots[i],repeated ? 2u : 1u);
+        }
+        Rational sum_of_roots=roots[0], product_of_roots=roots[0];
+        const Rational *other=&roots[count-1u];
+        if (!algebra_solver_calculate(work,&sum_of_roots,other,MD_MATH_ADD) ||
+            !algebra_solver_calculate(work,&product_of_roots,other,MD_MATH_MULTIPLY)) return false;
+        if (!exact_equal(&sum_of_roots,&root_sum) || !exact_equal(&product_of_roots,&root_product))
+            return algebra_fail(work,"ALGEBRA_VERIFICATION_FAILED");
+        md_write(writer,"],\"検算\":\"厳密な原式代入と解の和・積を照合\"");
+    } else {
+        Rational radicand=discriminant;
+        radicand.negative=false;
+        const char *representation=complex ? "COMPLEX" : "RADICAL";
+        write_algebra_radical_root(writer,representation,&center,&radicand,&denominator,false);
+        md_write(writer,",");
+        write_algebra_radical_root(writer,representation,&center,&radicand,&denominator,true);
+        md_write(writer,"],\"検算\":\"平方完成で得た厳密な根号表現と解の和・積\"");
+    }
+    return true;
+}
+
+static bool solve_polynomial_equation(AlgebraWork *work, const Polynomial *difference,
+                                      MdAlgebraOperation op, MdWriter *writer, MdMathResult *result)
+{
+    unsigned degree=op==MD_ALGEBRA_QUADRATIC ? 2u : 1u;
+    if (work->name_count!=1u) return algebra_fail(work,algebra_unsupported);
+    Rational coefficients[3]={small_number(0),small_number(0),small_number(0)};
+    for (size_t i=0;i<difference->count;++i) {
+        const AlgebraTerm *term=&difference->terms[i];
+        unsigned exponent=term->exponents[0];
+        if (exponent>degree) return algebra_fail(work,algebra_unsupported);
+        coefficients[degree-exponent]=term->coefficient;
+    }
+    return degree==1 ? solve_algebra_linear(work,coefficients,writer,result) :
+                       solve_algebra_quadratic(work,coefficients,writer,result);
+}
+
+static bool read_algebra_target(AlgebraWork *work, const char *text, size_t bytes, AlgebraName *target)
+{
+    if (!algebra_text_valid(work,text,bytes)) return false;
+    AlgebraParser parser={work,text,text+bytes};
+    if (!algebra_read_name(&parser,target)) return false;
+    algebra_skip_space(&parser);
+    return parser.at==parser.end || algebra_fail(work,algebra_invalid);
+}
+
+MdStatus md_math_algebra(MdAlgebraOperation operation, const char *expression, size_t bytes,
+                         const char *operand, size_t operand_bytes, MdMathResult *result)
+{
+    if (!result) return MD_REJECTED;
+    *result=(MdMathResult){0};
+    if ((unsigned)operation>MD_ALGEBRA_QUADRATIC) return math_stop(result,algebra_unsupported);
+    AlgebraWork work={0};
+    Polynomial polynomial={0};
+    bool equation=operation==MD_ALGEBRA_LINEAR || operation==MD_ALGEBRA_QUADRATIC;
+    bool calculus=operation==MD_ALGEBRA_DERIVATIVE || operation==MD_ALGEBRA_INTEGRAL;
+    bool ok=read_polynomial(&work,expression,bytes,&polynomial);
+    size_t variable=0;
+    if (ok && equation) {
+        Polynomial right={0};
+        ok=(operand_bytes<=ALGEBRA_BYTES-bytes && bytes+operand_bytes<=ALGEBRA_BYTES-5u) || algebra_fail(&work,algebra_limit);
+        ok=ok && read_polynomial(&work,operand,operand_bytes,&right) && polynomial_sum(&work,&polynomial,&right,true);
+        polynomial_release(&right);
+    } else if (ok && (calculus || (operation==MD_ALGEBRA_SIMPLIFY && operand_bytes))) {
+        AlgebraName target;
+        ok=read_algebra_target(&work,operand,operand_bytes,&target) &&
+           (!calculus || algebra_symbol(&work,target,&variable));
+    }
+    MdWriter writer={result->evidence,0,sizeof result->evidence,true};
+    if (ok) {
+        size_t names[ALGEBRA_VARIABLES];
+        algebra_sort_names(&work,names);
+        algebra_report_start(&writer,operation,&work,names);
+        if (equation) ok=solve_polynomial_equation(&work,&polynomial,operation,&writer,result);
+        else if (operation==MD_ALGEBRA_EVALUATE)
+            ok=evaluate_polynomial(&work,&polynomial,operand,operand_bytes,names,&writer,result);
+        else ok=write_symbolic_polynomial(&work,&polynomial,operation,variable,names,&writer,result);
+        md_write(&writer,",\"操作回数\":");
+        algebra_write_unsigned(&writer,work.operations);
+        md_write(&writer,"}");
+        MdJson report;
+        if (ok && (!writer.ok || !md_json_parse(&report,result->evidence,writer.len)))
+            ok=algebra_fail(&work,algebra_limit);
+    }
+    polynomial_release(&polynomial);
+    if (!ok) {
+        MdStatus stopped=math_stop(result,work.reason ? work.reason : algebra_limit);
+        return work.allocation_failed ? MD_ERROR : stopped;
+    }
+    result->adopted=true;
+    result->reason="EXACT_ALGEBRA_RESULT";
+    return MD_OK;
 }

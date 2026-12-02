@@ -15,6 +15,16 @@ typedef enum {
     MD_MATH_ADD, MD_MATH_SUBTRACT, MD_MATH_MULTIPLY, MD_MATH_DIVIDE, MD_MATH_MEAN
 } MdMathOperation;
 
+typedef enum {
+    MD_ALGEBRA_EVALUATE, MD_ALGEBRA_SIMPLIFY, MD_ALGEBRA_DERIVATIVE,
+    MD_ALGEBRA_INTEGRAL, MD_ALGEBRA_LINEAR, MD_ALGEBRA_QUADRATIC
+} MdAlgebraOperation;
+
+/* The operand is a list of exact bindings, a calculus variable or the right
+   side of an equation. Simplification takes no operand. */
+MdStatus md_math_algebra(MdAlgebraOperation operation, const char *expression, size_t bytes,
+                         const char *operand, size_t operand_bytes, MdMathResult *result);
+
 /* Produce an exact numeric term from ASCII integer, decimal or fraction text. */
 bool md_math_amount_from_text(const char *text, size_t length, char value[256]);
 

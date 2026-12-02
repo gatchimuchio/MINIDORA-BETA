@@ -20,4 +20,6 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
                              int options, MdCodeOperation operation, unsigned revision,
                              MdCodeResult *result);
 
+bool md_code_canonical_identifier(const char *text,size_t bytes);
+
 #endif

@@ -250,6 +250,23 @@ static bool canonical_name(const char *text, size_t bytes) {
     return out==count && memcmp(original,decomposition.codes,count*sizeof original[0])==0;
 }
 
+/* The math grammar shares the existing canonical identifier character data.
+ * Language-specific keywords and identifier length are checked by the caller. */
+bool md_code_canonical_identifier(const char *text,size_t bytes)
+{
+    if (!text || !bytes || bytes>4u*CODE_UNICODE_NAME_LIMIT || !md_utf8_valid(text,bytes) ||
+        (bytes>=2u && text[0]=='_' && text[1]=='_')) return false;
+    size_t count=0;
+    for (size_t offset=0;offset<bytes;) {
+        size_t width;
+        uint32_t code=utf8_code(text+offset,&width);
+        if (count==CODE_UNICODE_NAME_LIMIT || !(identifier_flags(code)&(count ? 1u : 2u))) return false;
+        ++count;
+        offset+=width;
+    }
+    return canonical_name(text,bytes);
+}
+
 static char current(const Reader *r) {
     return r->at < r->bytes ? r->text[r->at] : '\0';
 }

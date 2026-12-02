@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.17` (`C70.r17`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.18` (`C70.r18`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -230,4 +230,19 @@ A single-document result uses the selected attachment and preserves its source i
 Ask `登録資料から装置Aが稼働するかどうか説明して` to obtain a separate verdict for each of up to eight text attachments in the current conversation topic. Each verdict records its document and original evidence. `この資料から「装置Aは稼働する」を検討して` resolves to the attachment when exactly one eligible text document is present.
 
 Plain text attachments can supply bounded quantified statements. For example, `すべての装置は有効である` and `装置Aは装置である` in the same source support `装置Aは有効である`. A class rule alone does not establish that a particular subject belongs to that class.
+
+
+
+## Exact polynomial algebra
+
+Examples of ordinary requests:
+
+- `評価 2*x^2-3*x+1 代入 x=2`
+- `simplify (x+1)*(x-1)`
+- `微分 x^3+2*x 変数 x`
+- `積分 x^2 変数 x`
+- `一次方程式 2*x+1=0 を解いて`
+- `solve-quadratic x^2-3*x+2=0`
+
+The C17 algebra evaluator uses exact rational coefficients. Results keep the applied values, normalized terms, operation, and relevant verification data. In the same conversation, `詳しく説明して` can re-evaluate the immediately preceding algebra operation from its saved input and display the supporting details. Unsupported forms and exhausted processing limits return an explicit status.
 
