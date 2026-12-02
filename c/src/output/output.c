@@ -480,6 +480,32 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         return w->ok;
     }
     if (!strcmp(type,"会話")) return write_discourse(w,j,block,english);
+    if (!strcmp(type,"主体記憶")) {
+        const char *outcome=string_field(j,block,"判定"), *source=string_field(j,block,"根拠会話");
+        if(!outcome)return false;
+        if(!source) {
+            int share=md_json_get(j,block,"共有");
+            if(share<0)return false;
+            bool enabled=j->nodes[share].kind==MD_JSON_TRUE;
+            md_write(w,english ? (enabled?"Cross-conversation memory is enabled.":"Cross-conversation memory is disabled.") :
+                                  (enabled?"会話をまたぐ記憶はオンです。":"会話をまたぐ記憶はオフです。"));
+        } else {
+            const char *subject=string_field(j,block,"主語"),*object=string_field(j,block,"対象");
+            if(!subject||!object)return false;
+            int neg=md_json_get(j,block,"否定");
+            if(neg<0)return false;
+            bool negative=j->nodes[neg].kind==MD_JSON_TRUE;
+            md_write(w,english ? "Recorded premise (" : "記録された前提（");md_write(w,source);
+            md_write(w,english ? ") " : "）「");md_write(w,subject);
+            md_write(w,english ? (negative?" is not ":" is ") : "は");md_write(w,object);
+            if(!english)md_write(w,negative ? "ではない」" : "である」");
+            md_write(w,!strcmp(outcome,"ACTOR_MEMORY_REFUTED") ? (english?" — contradicted.":"と矛盾します。") :
+                       !strcmp(outcome,"ACTOR_MEMORY_SUPPORTED") ? (english?" — supported.":"を支持します。") :
+                       !strcmp(outcome,"ACTOR_MEMORY_CORRECTED") ? (english?" — corrected.":"を訂正しました。") :
+                       (english?" — recorded.":"を記録しました。"));
+        }
+        return w->ok;
+    }
     if (!strcmp(type,"文") || !strcmp(type,"部分文")) {
         const char *text = string_field(j,block,"本文");
         if (!text) return false;
@@ -504,6 +530,22 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
     if (!strcmp(type,"条件")) return write_condition(w,j,block,english);
     if (!strcmp(type,"命題")) return write_proposition(w,j,block,english);
     if (!strcmp(type,"出典")) return write_source(w,j,block,english);
+    if (!strcmp(type,"出典定義") || !strcmp(type,"出典引用")) {
+        bool cite=!strcmp(type,"出典引用");
+        int entry=cite ? md_json_get(j,block,"採用箇所") : block;
+        const char *kind=string_field(j,entry,"種別");
+        if (cite && kind && !strcmp(kind,"引用")) return write_quote(w,j,entry,english);
+        const char *passage=string_field(j,entry,"本文"), *source=string_field(j,entry,"出所");
+        const char *title=string_field(j,entry,"見出し"), *date=string_field(j,entry,"取得時点");
+        if (!passage || !source || !title || !date) return false;
+        if (cite) md_write(w,english ? "\"" : "「");
+        write_display(w,passage,DISPLAY_INLINE,false);
+        if (cite) md_write(w,english ? "\"" : "」");
+        md_write(w,english ? "\nSource: " : "\n出典　");write_display(w,title,DISPLAY_INLINE,false);
+        md_write(w," (");write_display(w,date,DISPLAY_INLINE,false);md_write(w,") ");
+        write_display(w,source,DISPLAY_INLINE,false);
+        return w->ok;
+    }
     if (!strcmp(type,"引用")) return write_quote(w,j,block,english);
     if (!strcmp(type,"未変換")) {
         md_write(w,english ? "Source passage left unresolved\n" : "変換できなかった原文\n");
@@ -798,6 +840,12 @@ static bool write_knowledge_sources(MdWriter *w, const MdJson *j, int sources, i
 }
 
 static char *render_knowledge(const MdJson *j, int body, bool english, const char *reason) {
+    if (!strcmp(reason,"WEB_DISCLOSURE_WITHHELD"))
+        return english ? "The disclosure check withheld this public lookup. Local information remains available." :
+                         "外部への送信を保留しました。会話内の資料は引き続き利用できます。";
+    if (!strcmp(reason,"DEFINITION_SOURCE_NEEDED"))
+        return english ? "I have no verified source passage for that definition." :
+                         "この語の定義を裏付ける本文はまだ確認できていません。";
     if (!strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE"))
         return md_copy(english ? "The knowledge pack has no available entry for this topic and request." :
                                  "この話題と依頼に合う基盤知識の項目が見つかりません。");
@@ -978,6 +1026,12 @@ static char *render_body(const MdJson *j, int body, bool english) {
     const char *state = string_field(j,body,"状態");
     const char *reason = string_field(j,body,"理由");
     if (!state || !reason) return NULL;
+    if (!strcmp(reason,"ACTOR_MEMORY_MISSING_PREMISE"))
+        return md_copy(english?"No recorded premise is available in this scope.":"この範囲で使える前提が記録されていません。");
+    if (!strcmp(reason,"ACTOR_MEMORY_MISSING_ANTECEDENT"))
+        return md_copy(english?"Which subject in this scope do you mean?":"この範囲のどの対象を指していますか。");
+    if (!strcmp(reason,"ACTOR_MEMORY_CONFLICT"))
+        return md_copy(english?"The recorded premises conflict or identify multiple sources.":"記録された前提が食い違うか、訂正元が複数あります。");
     const char *locale = string_field(j,md_json_get(j,body,"表示制約"),"言語");
     if (locale && (!strcmp(locale,"en") || !strcmp(locale,"ja"))) english = !strcmp(locale,"en");
     int blocks = md_json_get(j,body,"成果ブロック");
@@ -1135,7 +1189,33 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"CSV_RESOURCE_LIMIT"))
         return md_copy(english ? "The CSV exceeds the table output limit." :
                                  "CSVは表として出力できる上限を超えています。");
+    if (!strcmp(reason,"GOAL_INPUT_MISSING")) {
+        int progress=md_json_get(j,body,"目的進展");
+        int step=node_is(j,progress,MD_JSON_ARRAY) ? j->nodes[progress].child : -1;
+        int missing=md_json_get(j,step,"不足入力");
+        if (node_is(j,missing,MD_JSON_ARRAY) && j->nodes[missing].child>=0) {
+            char message[4096];
+            MdWriter out={message,0,sizeof message,true};
+            md_write(&out,english ? "Supply these values with a new input revision: " : "新しい入力版で次の値を指定してください。");
+            for (int i=j->nodes[missing].child;i>=0;i=j->nodes[i].next) {
+                if (!node_is(j,i,MD_JSON_STRING)) return NULL;
+                if (i!=j->nodes[missing].child) md_write(&out,english ? ", " : "、");
+                write_display(&out,j->nodes[i].text,DISPLAY_INLINE,false);
+            }
+            if (out.ok) return md_copy(message);
+        }
+    }
     static const struct { const char *reason, *en, *ja; } specialized_errors[] = {
+        {"GOAL_DEFINITION_INVALID","Check the goal, rules, input revision and budgets.","目的・作用・入力版・予算の定義を確認してください。"},
+        {"GOAL_DEPENDENCY_CYCLE","The goal depends on a cycle of results.","目的までの計算に循環した依存関係があります。"},
+        {"GOAL_OPERATION_UNAVAILABLE","The required operation is unavailable for this calculation.","この目的に必要な作用は計算の対象外です。"},
+        {"GOAL_INPUT_INVALID","A required input has an invalid numeric value.","目的に必要な入力を正確な数値として読み取れません。"},
+        {"GOAL_INPUT_MISSING","A required value is missing. Supply the updated inputs with a new revision.","必要な数値が不足しています。入力版を進めて数値を指定してください。"},
+        {"GOAL_INPUT_UNCHANGED","The inputs used by the goal are unchanged.","目的の計算に使う入力は前回と同じです。"},
+        {"GOAL_VERSION_STALE","Supply a newer input revision.","前回より新しい入力版を指定してください。"},
+        {"GOAL_BUDGET_EXHAUSTED","The declared step budget was exhausted.","指定された作用予算に達したため、計算を保留しました。"},
+        {"GOAL_VALIDATION_FAILED","The computed result did not pass the requested check.","計算結果が指定された検算値と一致しませんでした。"},
+        {"GOAL_PRIOR_REQUIRED","Start or select a goal in this conversation first.","この会話で再開する段階計算を特定できません。"},
         {"NEWS_RESULT_UNAVAILABLE","There is no available article list in this conversation.",
          "この会話で参照できる記事一覧がありません。"},
         {"CONVERSATION_PREMISE_NEGATED","You negated the premise. What would you like help with?",
@@ -1379,7 +1459,10 @@ char *md_output_render(const char *decision, bool english) {
     if (method && !strcmp(method,"https-get.v1")) return render_web(&j,body,english);
     const char *result = string_field(&j,body,"結果状態"), *id = string_field(&j,body,"作用ID");
     if (!result || !id) return NULL;
-    const char *format = !strcmp(result,"成功") ? (english ? "Action succeeded (%s)." : "作用が成功しました（%s）。") :
+    const char *mode=string_field(&j,body,"観測区分");
+    const char *format = mode && !strcmp(mode,"前提失効保留") ?
+                         (english ? "The original premise changed. The action is on hold (%s)." : "元の前提が失効したため作用を保留しました（%s）。") :
+                         !strcmp(result,"成功") ? (english ? "Action succeeded (%s)." : "作用が成功しました（%s）。") :
                          !strcmp(result,"失敗") ? (english ? "Action failed (%s)." : "作用が失敗しました（%s）。") :
                          !strcmp(result,"取消") ? (english ? "Action cancelled (%s)." : "作用を取り消しました（%s）。") :
                          (english ? "The effect outcome is unknown (%s)." : "作用の結果は不明です（%s）。");

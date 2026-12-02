@@ -235,7 +235,7 @@ static bool lookup_key(char key[MD_SENSE_MAX_KEY + 1u], bool english, const char
     return true;
 }
 
-MdSenseSet md_senses_lookup(bool english, const char *text, size_t bytes) {
+static MdSenseSet lookup_heading(bool english,const char *text,size_t bytes,const char **heading) {
     MdSenseSet result = {0};
     char key[MD_SENSE_MAX_KEY + 1u];
     if (!lookup_key(key, english, text, bytes)) return result;
@@ -251,6 +251,7 @@ MdSenseSet md_senses_lookup(bool english, const char *text, size_t bytes) {
         else if (order > 0) first = middle + 1;
         else {
             result.items = row->count ? &md_sense_rows[row->first] : NULL;
+            if (heading) *heading=lexeme(row->key);
             result.count = row->count;
             result.incomplete_types = row->incomplete_types;
             result.incomplete = row->incomplete_types != 0;
@@ -259,6 +260,18 @@ MdSenseSet md_senses_lookup(bool english, const char *text, size_t bytes) {
         }
     }
     return result;
+}
+
+MdSenseSet md_senses_lookup(bool english,const char *text,size_t bytes) {
+    return lookup_heading(english,text,bytes,NULL);
+}
+
+const char *md_senses_common_heading(bool english,const char *text,size_t bytes) {
+    const char *heading=NULL;
+    MdSenseSet set=lookup_heading(english,text,bytes,&heading);
+    uint32_t types=set.incomplete_types;
+    for (size_t i=0;i<set.count;++i) types|=set.items[i].types;
+    return (types&(MD_SEM_PERSON|MD_SEM_ORGANIZATION)) ? NULL : heading;
 }
 
 typedef struct {

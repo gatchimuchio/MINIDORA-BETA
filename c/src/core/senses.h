@@ -50,6 +50,9 @@ typedef struct {
 /* Returned readings and strings are shared immutable data with static lifetime. */
 MdSenseSet md_senses_lookup(bool english, const char *text, size_t bytes);
 const char *md_senses_version(void);
+/* Return the immutable public noun heading, excluding known person and
+   organization readings. No user text is retained or returned. */
+const char *md_senses_common_heading(bool english,const char *text,size_t bytes);
 
 /* The reading must come from md_senses_lookup. Returns the full backed type
    set, or zero when the row cannot independently prove an argument role. */

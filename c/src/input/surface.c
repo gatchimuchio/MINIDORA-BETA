@@ -1,4 +1,5 @@
 #include "surface.h"
+#include "../core/actor_memory.h"
 #include "web_catalog.h"
 #include "../core/web_query.h"
 #include "quantity.h"
@@ -5487,6 +5488,61 @@ static bool discourse_class(const char *s,MdSurfaceSpan line,MdSurfaceDocument *
 
 /* A topic selector and the optional new remark are distinct source ranges.
  * Recognized but incomplete transitions are held instead of recorded as events. */
+static bool actor_term(const char *s,size_t bytes,char dest[MD_ACTOR_TERM])
+{
+    if (!class_term(s,(MdSurfaceSpan){0,bytes})) return false;
+    memcpy(dest,s,bytes);dest[bytes]='\0';return true;
+}
+
+bool md_surface_actor_input(const char *text,size_t bytes,MdActorInput *out)
+{
+    if (!text || !out || !bytes || bytes>1024 || memchr(text,0,bytes)) return false;
+    *out=(MdActorInput){0};
+    static const struct {const char *words;MdActorOperation op;} commands[]={
+        {"会話をまたぐ記憶をオンにして",MD_ACTOR_ENABLE},{"会話をまたぐ記憶をオフにして",MD_ACTOR_DISABLE},
+        {"会話をまたぐ記憶の設定を確認して",MD_ACTOR_INSPECT},{"記憶の設定を確認して",MD_ACTOR_INSPECT},
+        {"enable cross-conversation memory",MD_ACTOR_ENABLE},{"disable cross-conversation memory",MD_ACTOR_DISABLE},
+        {"show cross-conversation memory settings",MD_ACTOR_INSPECT}};
+    for(size_t i=0;i<sizeof commands/sizeof *commands;++i) if(phrase_is(text,bytes,commands[i].words)) {
+        out->operation=commands[i].op;return true;
+    }
+    /* The explicit domain prefix distinguishes a shareable premise from an
+       ordinary case-local assertion or a document uploaded as evidence. */
+    if(bytes<10 || memcmp(text,"[scope=",7)) return false;
+    const char *end=memchr(text+7,']',bytes-7);
+    if(!end || !actor_term(text+7,(size_t)(end-text)-7,out->scope)) return false;
+    char clause[1050];size_t n=bytes-(size_t)(end+1-text);
+    memcpy(clause,end+1,n);clause[n]=0;
+    MdSurfaceSpan line=dialogue_trim(clause,(MdSurfaceSpan){0,n});
+    static const char *const corrections[]={"訂正:","訂正："};
+    size_t prefix=dialogue_prefix(clause,line,corrections,sizeof corrections/sizeof *corrections);
+    if(prefix) {
+        line.begin+=prefix;line=dialogue_trim(clause,line);
+        const char *topic=strstr(clause+line.begin,"は"),*instead=topic?strstr(topic+3,"ではなく"):NULL;
+        if(!instead || !actor_term(clause+line.begin,(size_t)(topic-clause)-line.begin,out->subject) ||
+           !actor_term(topic+3,(size_t)(instead-topic)-3,out->before))return false;
+        const char *replacement=instead+strlen("ではなく");
+        size_t stop=line.end;
+        if(stop>=3 && !memcmp(clause+stop-3,"。",3))stop-=3;
+        if(stop>=6 && !memcmp(clause+stop-6,"です",6))stop-=6;
+        if(replacement>=clause+stop || !actor_term(replacement,(size_t)(clause+stop-replacement),out->object) ||
+           !strcmp(out->before,out->object))return false;
+        out->operation=MD_ACTOR_CORRECT;return true;
+    }
+    MdSurfaceDocument doc={0};
+    if(!discourse_class(clause,line,&doc)) {
+        /* In a scoped assertion Japanese can omit the final copula. */
+        memcpy(clause+line.end,"です",sizeof("です"));line.end+=strlen("です");
+        if(!discourse_class(clause,line,&doc))return false;
+    }
+    const MdSurface *c=&doc.clauses[0];
+    if(!actor_term(clause+c->subject.begin,c->subject.end-c->subject.begin,out->subject) ||
+       !actor_term(clause+c->object.begin,c->object.end-c->object.begin,out->object))return false;
+    out->operation=strstr(c->operation,"照会")?MD_ACTOR_QUERY:MD_ACTOR_ASSERT;
+    out->negative=c->negative_relation;out->pronoun=strstr(c->operation,"代名詞")!=NULL;
+    return true;
+}
+
 bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     static const char *const return_en[]={"let's go back to ","let us go back to ","let's return to ","go back to ","return to ","back to "};
@@ -5610,10 +5666,106 @@ bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *ou
     return parse_recent(text,bytes,6,out);
 }
 
+/* A format request binds the previous judgment. The noun that names a
+   presentation, its optional object, and the request verb are independent. */
+bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    if (c.end && (tokens[c.end-1].kind==STOP || tokens[c.end-1].kind==QUERY)) --c.end;
+    Cursor ja=c, en=c;
+    (void)(take_phrase(&ja,"それを") || take_phrase(&ja,"回答を"));
+    bool japan=(take_phrase(&ja,"引用") || take_phrase(&ja,"出典")) &&
+               (take_phrase(&ja,"形式") || take_phrase(&ja,"の形")) &&
+               (take_phrase(&ja,"にしてください") || take_phrase(&ja,"にして") ||
+                take_phrase(&ja,"で示して") || take_phrase(&ja,"で表示して")) && ja.at==ja.end;
+    bool english_match=false;
+    if (take_word(&en,"cite")) {
+        english_match=take_word(&en,"it") || take_word(&en,"that") || take_specialized_phrase(&en,"the source");
+    } else if (take_word(&en,"format") || take_word(&en,"present") || take_word(&en,"show")) {
+        (void)(take_word(&en,"it") || take_word(&en,"that") || take_specialized_phrase(&en,"the answer"));
+        if (take_word(&en,"as") || take_word(&en,"in")) {
+            (void)take_word(&en,"a");
+            english_match=take_word(&en,"citation") || take_word(&en,"quotation");
+            if (english_match) (void)take_word(&en,"format");
+        }
+    }
+    if (!japan && !(english_match && en.at==en.end)) {
+        /* Japanese topic particle + an interrogative can omit the copula.
+           This includes the written 何か form with a full stop. */
+        MdSurfaceSpan line=dialogue_trim(text,(MdSurfaceSpan){0,bytes});
+        const char *stops[]={"？","?","。"};
+        bool question=false;
+        for (size_t i=0;i<sizeof stops/sizeof *stops;++i) {
+            size_t n=strlen(stops[i]);
+            if (line.end-line.begin>=n && !memcmp(text+line.end-n,stops[i],n)) {
+                question=i<2;line.end-=n;break;
+            }
+        }
+        const char *forms[]={"何ですか","なんですか","何か","何","なに"};
+        bool interrogative=false;
+        for (size_t i=0;i<sizeof forms/sizeof *forms;++i) {
+            size_t n=strlen(forms[i]);
+            if (line.end-line.begin>=n && !memcmp(text+line.end-n,forms[i],n)) {
+                line.end-=n;interrogative=true;break;
+            }
+        }
+        if (!question && !interrogative) return false;
+        const char *particles[]={"とは","って","は"};
+        for (size_t i=0;i<sizeof particles/sizeof *particles;++i) {
+            size_t n=strlen(particles[i]);
+            if (i!=0 && !interrogative) continue;
+            if (line.end-line.begin<=n || memcmp(text+line.end-n,particles[i],n)) continue;
+            line.end-=n;line=dialogue_trim(text,line);
+            if (line.end<=line.begin || line.end-line.begin>256u) return false;
+            for (size_t at=line.begin;at<line.end;++at)
+                if (text[at]=='\n' || text[at]=='?' || (line.end-at>=3u &&
+                    (!memcmp(text+at,"。",3u) || !memcmp(text+at,"？",3u)))) return false;
+            *out=(MdSurfaceDocument){0};out->count=1;
+            out->clauses[0]=(MdSurface){.kind=MD_SURFACE_CHAT,.span={0,bytes},.operation="定義",
+                .object_kind=MD_SURFACE_TARGET_TOPIC,.object=line};
+            return true;
+        }
+        return false;
+    }
+    *out=(MdSurfaceDocument){0};
+    out->count=1;
+    out->clauses[0]=(MdSurface){.kind=MD_SURFACE_CHAT,.span={0,bytes},.operation="形式変換",
+        .object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT,.output_format="引用"};
+    return true;
+}
+
 bool md_surface_parse_c70_r7(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return md_surface_named_return(text,bytes,out) || md_surface_spanish(text,bytes,out) ||
            md_surface_fiction(text,bytes,out) || md_surface_parse_c70_r6(text,bytes,out);
+}
+
+bool md_surface_parse_c70_r8(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    const char *object=memchr(text,'{',bytes);
+    if (object) {
+        size_t begin=(size_t)(object-text),end=begin;
+        while (end && (text[end-1]==' ' || text[end-1]=='\t')) --end;
+        if (end && text[end-1]==':') --end;
+        else if (end>=3 && !memcmp(text+end-3,"：",3)) end-=3;
+        static const struct {const char *prefix,*field;} modes[]={
+            {"段階計算","定義"},{"evaluate goal","定義"},
+            {"段階計算を再開","差替え"},{"resume goal","差替え"}
+        };
+        for (size_t i=0;i<sizeof modes/sizeof *modes;++i) {
+            if (!phrase_is(text,end,modes[i].prefix)) continue;
+            MdJson parsed;
+            if (!md_json_parse(&parsed,object,bytes-begin)) return false;
+            *out=(MdSurfaceDocument){.count=1};
+            out->clauses[0]=(MdSurface){.kind=MD_SURFACE_TYPED_MODEL,.operation="段階計算",
+                .output_format=modes[i].field,.span={0,bytes},.fields={{begin,bytes}}};
+            return true;
+        }
+    }
+    return md_surface_evidence_request(text,bytes,out) || md_surface_parse_c70_r7(text,bytes,out);
 }
 
 typedef struct {

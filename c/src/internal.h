@@ -5,6 +5,7 @@
 #include "common/json.h"
 #include "common/artifact.h"
 #include "input/web.h"
+#include "core/web_privacy.h"
 #include <stdint.h>
 
 #define MD_ID_LIMIT 64
@@ -58,7 +59,9 @@ typedef struct {
     const MdEffectAccess *effect_access;
     MdKnowledge *knowledge;
     const MdWebAccess *web_access;
+    const MdWebDisclosure *web_disclosure;
     const char *reference_time;
+    const char *actor_view;
 } MdInput;
 
 typedef enum { MD_KEEP_STATE, MD_SAVE_JUDGMENT, MD_SAVE_CONDITION, MD_SAVE_EVIDENCE,

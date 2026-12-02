@@ -10,6 +10,8 @@
 #define MD_DOCUMENT_SOURCE_LIMIT 512
 
 typedef struct MdSession MdSession;
+MdSession *md_session_open_actor_memory(const char *actor,const char *conversation,const char *locale,
+                                       const char *root,const char *knowledge_dir,bool existing,bool wait);
 typedef enum { MD_OK = 0, MD_REJECTED = 1, MD_ERROR = 2 } MdStatus;
 
 /* On every return the result may be passed to md_result_release. Non-null

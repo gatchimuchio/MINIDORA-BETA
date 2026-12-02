@@ -52,7 +52,7 @@ struct MdJournal {
     size_t receipts;
     size_t bytes;
     bool replay_started, busy;
-    bool append_allowed;
+    bool append_allowed, observing;
 };
 
 #ifdef _WIN32
@@ -92,8 +92,9 @@ static bool open_file(MdJournal *journal, const char *path, bool existing_only)
         free(wide);
         return false;
     }
-    HANDLE file = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE,
-                              FILE_SHARE_READ, NULL, existing_only ? OPEN_EXISTING : OPEN_ALWAYS,
+    HANDLE file = CreateFileW(wide, journal->observing ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE,
+                              journal->observing ? FILE_SHARE_READ|FILE_SHARE_WRITE : FILE_SHARE_READ,
+                              NULL, existing_only ? OPEN_EXISTING : OPEN_ALWAYS,
                               FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     if (file == INVALID_HANDLE_VALUE) journal->busy = GetLastError() == ERROR_SHARING_VIOLATION;
     free(wide);
@@ -216,7 +217,7 @@ static bool open_file(MdJournal *journal, const char *path, bool existing_only)
         return false;
     }
 
-    int flags = O_RDWR | O_APPEND | O_CLOEXEC | O_NONBLOCK;
+    int flags = (journal->observing ? O_RDONLY : O_RDWR | O_APPEND) | O_CLOEXEC | O_NONBLOCK;
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
 #endif
@@ -234,7 +235,7 @@ static bool open_file(MdJournal *journal, const char *path, bool existing_only)
               fstatat(parent, name, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
               S_ISREG(named.st_mode) &&
               same_file(&opened, &named);
-    if (ok && !lock_writer(file)) {
+    if (ok && !journal->observing && !lock_writer(file)) {
         journal->busy = errno == EWOULDBLOCK || errno == EAGAIN;
         ok = false;
     }
@@ -697,6 +698,32 @@ void md_journal_close(MdJournal *journal)
         close_file(journal);
         free(journal);
     }
+}
+
+bool md_journal_frame_digest(const char *a,const char *b,const char *c,const char *d,char digest[65])
+{
+    const char *parts[]={a,b,c,d};char hashes[257];
+    for(size_t i=0;i<4;++i)
+        if(!parts[i] || !md_artifact_sha256(parts[i],strlen(parts[i]),hashes+64*i))return false;
+    return md_artifact_sha256(hashes,256,digest);
+}
+
+typedef struct {size_t count,turns;const char *const *digests;} FrameProbe;
+static bool probe_group(void *context,const char *a,const char *b,const char *c,const char *d)
+{
+    FrameProbe *p=context;
+    if(!a || ++p->count>p->turns || !p->digests[p->count-1])return true;
+    char hash[65];
+    return md_journal_frame_digest(a,b,c,d,hash) && !strcmp(hash,p->digests[p->count-1]);
+}
+
+int md_journal_probe_frames(const char *path,const char *const *digests,size_t turns)
+{
+    MdJournal j={0};j.observing=true;
+    if(!open_file(&j,path,true))return -1;
+    FrameProbe probe={0,turns,digests};
+    bool ok=md_journal_replay(&j,probe_group,&probe);
+    close_file(&j);return ok ? (probe.count>=turns ? 1 : 0) : -1;
 }
 
 /* Commit the complete snapshot under a new name. Never expose a replayable

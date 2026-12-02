@@ -16,7 +16,11 @@ static const CatalogSettings providers[] = {
     {"https://api.crossref.org/works?query.bibliographic=", "&rows=3&select=DOI,title",
      "https://doi.org/"},
     {"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=",
-     "&format=json&resultType=lite&pageSize=2", "https://europepmc.org/article/"}
+     "&format=json&resultType=lite&pageSize=2", "https://europepmc.org/article/"},
+    {"https://en.wikipedia.org/w/rest.php/v1/search/page?q=", "&limit=2",
+     "https://en.wikipedia.org/w/api.php?action=query&prop=extracts%7Cpageprops&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=2&formatversion=2&format=json&pageids="},
+    {"https://ja.wikipedia.org/w/rest.php/v1/search/page?q=", "&limit=2",
+     "https://ja.wikipedia.org/w/api.php?action=query&prop=extracts%7Cpageprops&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=2&formatversion=2&format=json&pageids="}
 };
 
 static bool ascii_alnum(unsigned char c)
@@ -138,6 +142,13 @@ static bool catalog_row(const MdJson *json, int row, int type, MdWebCandidate *i
     const CatalogSettings *settings = &providers[type];
     size_t n = strlen(settings->article);
     memcpy(item->url,settings->article,n+1u);
+    if (type >= MD_CATALOG_DEFINITION_EN) {
+        int id = md_json_get(json,row,"id");
+        if (id < 0 || json->nodes[id].kind != MD_JSON_NUMBER || !json->nodes[id].text_len ||
+            json->nodes[id].text[0] == '0' || json->nodes[id].text_len >= 24u ||
+            strspn(json->nodes[id].text,"0123456789") != json->nodes[id].text_len) return false;
+        return append_url_part(item->url,&n,json->nodes[id].text,json->nodes[id].text_len,false);
+    }
     if (type <= MD_CATALOG_WIKIPEDIA_JA)
         return append_part(item->url,&n,string_node(json,md_json_get(json,row,"key")),false);
     if (type == MD_CATALOG_CROSSREF) {
@@ -162,7 +173,7 @@ MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *co
     MdJsonSpan locations[MD_JSON_NODES];
     if (response->body_size > MD_WEB_BODY_LIMIT || !md_json_parse_document(&json,response->body,response->body_size,locations))
         return MD_WEB_INVALID;
-    int rows = type <= MD_CATALOG_WIKIPEDIA_JA ? md_json_get(&json,0,"pages") :
+    int rows = (type <= MD_CATALOG_WIKIPEDIA_JA || type >= MD_CATALOG_DEFINITION_EN) ? md_json_get(&json,0,"pages") :
                type == MD_CATALOG_CROSSREF ?
                md_json_get(&json,md_json_get(&json,0,"message"),"items") :
                md_json_get(&json,md_json_get(&json,0,"resultList"),"result");
@@ -186,4 +197,54 @@ MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *co
         content->candidates[content->candidate_count++] = candidate;
     }
     return MD_WEB_OK;
+}
+
+/* MediaWiki titles preserve the spelling beyond the initial capitalization.
+   Reject a different title, including a disambiguating qualifier. */
+bool md_web_title_equal(const char *left, const char *right)
+{
+    if (!left || !right || !*left || !*right) return false;
+    for (size_t i=0; ; ++i) {
+        unsigned char a=(unsigned char)left[i], b=(unsigned char)right[i];
+        if (!i) {
+            if (a>='A' && a<='Z') a=(unsigned char)(a+32);
+            if (b>='A' && b<='Z') b=(unsigned char)(b+32);
+        }
+        if (a!=b) return false;
+        if (!a) return true;
+    }
+}
+
+bool md_web_catalog_definition(const char *url, const char *raw, size_t bytes,
+                               const char *term, MdWikiDefinition *entry)
+{
+    const char *id=NULL;
+    for (int i=MD_CATALOG_DEFINITION_EN; i<=MD_CATALOG_DEFINITION_JA; ++i) {
+        size_t prefix=strlen(providers[i].article);
+        if (!strncmp(url,providers[i].article,prefix)) { id=url+prefix; break; }
+    }
+    if (!id || !*id || strlen(id)>=sizeof entry->page_id || strspn(id,"0123456789")!=strlen(id)) return false;
+    MdJson j;
+    MdJsonSpan positions[MD_JSON_NODES];
+    if (!md_json_parse_document(&j,raw,bytes,positions)) return false;
+    int pages=md_json_get(&j,md_json_get(&j,0,"query"),"pages");
+    if (pages<0 || j.nodes[pages].kind!=MD_JSON_ARRAY || j.nodes[pages].child<0) return false;
+    int page=j.nodes[pages].child, pid=md_json_get(&j,page,"pageid"), ns=md_json_get(&j,page,"ns");
+    int props=md_json_get(&j,page,"pageprops"), extract=md_json_get(&j,page,"extract");
+    const MdJsonNode *title=string_node(&j,md_json_get(&j,page,"title"));
+    if (j.nodes[page].next>=0 || pid<0 || j.nodes[pid].kind!=MD_JSON_NUMBER ||
+        strcmp(j.nodes[pid].text,id) || ns<0 || j.nodes[ns].kind!=MD_JSON_NUMBER ||
+        strcmp(j.nodes[ns].text,"0") || md_json_get(&j,page,"missing")>=0 ||
+        md_json_get(&j,page,"invalid")>=0 || (props>=0 && (j.nodes[props].kind!=MD_JSON_OBJECT ||
+        md_json_get(&j,props,"disambiguation")>=0)) || !title || title->text_len>=sizeof entry->title ||
+        !md_web_title_equal(title->text,term) || extract<0 || j.nodes[extract].kind!=MD_JSON_STRING) return false;
+    const MdJsonNode *body=&j.nodes[extract];
+    if (!body->text_len || body->text_len>=sizeof entry->text || memchr(body->text,'\0',body->text_len) ||
+        strspn(body->text," \t\r\n")==body->text_len) return false;
+    memcpy(entry->title,title->text,title->text_len+1u);
+    memcpy(entry->text,body->text,body->text_len+1u);
+    memcpy(entry->page_id,id,strlen(id)+1u);
+    entry->begin=positions[extract].begin+1u;
+    entry->end=positions[extract].end-1u;
+    return true;
 }

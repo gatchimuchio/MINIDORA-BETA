@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.7` (`C70.r7`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.8` (`C70.r8`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -16,7 +16,7 @@ Run the executable without arguments for the interactive CLI. Input and JSONL us
 
 ## POSIX
 
-Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. Linux HTTPS uses libcurl 8.5 or later and the system CA store. Install the development package for the system C compiler before building. Windows uses WinHTTP.
+Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. Linux HTTPS uses libcurl 8.5 or later and the system CA store. Install the development package for the system C compiler before building. Windows uses WinHTTP and the system ICU library. On Linux, the online build also needs ICU development files (`pkg-config icu-i18n`) for Unicode normalization and checking user-declared private values before transmission. Offline sessions can read saved receipts.
 
 ## Conversation history and short texts
 
@@ -28,6 +28,26 @@ Run `sh build.sh` from this directory with a C17 compiler. The executable is `bu
 
 The Windows CLI handles local arithmetic, grounded knowledge, and supported Japanese and English conversation, translation, and drafting. Translation can return supported passages with the original text of unresolved passages. Predicate argument constraints help distinguish passenger transport from other objects and recover a unique, supported participant from earlier sentences. Drafts can ask for missing content, resume from the question ID, and reapply style to a completed draft. Extraction can select passages by an explicit focus, with source positions included in JSON output. A compound request can translate the selected summary of an earlier part while retaining its source reference. The CLI can answer supported everyday statements about how someone is doing and solve supported totals of quantities with a common unit. Comparison labels follow the output language while source passages retain their original wording. Supported translation can preserve one level of nominal attachment and carry a unique referent across sentences. A natural correction can update a named quantity group when the original group and unit are supported by the saved conversation. Supported drafting requests can combine an audience, source text, exact body sentence count, tone, and a literal exclusion. Style revisions can retain the original draft and its source positions. Supported conversations can respond to a check-in, acknowledge a reported activity, and follow a recent report within the same saved conversation. Supported translation requests preserve the difference between a state, a change, a continuing state, and a location. They can take a target language before a single quoted passage or after it. A request for more detail can use an accepted result from the preceding turn and show its original passage, calculation, or recorded explanation evidence. A reused passage retains its source positions. Supported count questions can add up to eight independently identified groups of the same item and unit. A correction can update a named group, keeping the original and revised source ranges. Comparison can align supported statements by content and preserve polarity and both source ranges. Unsupported passages are marked separately when a meaning comparison is available. Summaries can consolidate statements with the same established meaning and retain equivalent source ranges. Translating a summary can carry those references into the transformation. Within a compound result, transformations retain their original evidence ranges. In new compound requests, if the combined results exceed the storage limit, the engine checks which completed parts fit together while preserving their dependencies. Affected parts are reported separately. Partial translations can keep an unresolved noun in the original language along with its role and source position. Supported Japanese and English requests can subtract quantities with the same unit and retain the source position of each operand. Supported counting questions can derive a remainder or an inclusive total when the source establishes a shared whole and its subset or removal. The conversation retains unresolved counting goals so a later request for the total uses the current question. Translation checks the WordNet ancestry of supported noun senses when a verb requires an animate participant. When linked conversation judgments need to be re-evaluated and their full results exceed a journal record limit, the journal keeps bounded replay references and a consistency check. Reopening reconstructs the affected results from the original scoped requests. In supported Japanese requests for English translation, completed actions can use a passive construction when the source leaves the agent unexpressed. Unresolved counting questions retain their scope for later turns. The native Windows build covers the C50 general conversation milestone. Meaning comparisons can report a shared predicate and roles while retaining unspecified number or reference. When a configured knowledge pack supports a scoped counting question, the answer retains its value, unit and sources on follow-up. Japanese drafting distinguishes a supported reader, deadline and topic. Open-domain or ambiguous inputs may retain unresolved parts with their original text. Unsupported syntax and ambiguous meanings can be left unresolved.
 
+
+## Sharing a scoped premise between conversations
+
+Create a local directory for the actor's journals. Start the CLI with `--actor-memory DIRECTORY --actor reader --case first`. Enter `[scope=庭] ミナは動物です。` to record a premise and `会話をまたぐ記憶をオンにして` to enable sharing. Open the same directory and actor with `--case second` and enter `[scope=庭] ミナは動物ですか？`. The judgment identifies the source case and revision. Enter `会話をまたぐ記憶をオフにして` to return to case-local recall. The actor-memory directory supplies the state path for each case. One actor journal can record up to 127 sharing operations, including scoped premise requests and queries.
+
+## Definitions from published sources
+
+With the bundled knowledge pack and an explicit Wikipedia host grant, ask a definition question at the normal prompt. For example, start `build\minidora.exe --knowledge data\knowledge --state sea.jsonl --allow-web ja.wikipedia.org` on Windows and enter `藻場とは何か。`. The core first checks local knowledge. For a supported dictionary heading it can then search for the matching article and retrieve its text. The answer records the source, retrieval time, content digest and cited range. Reopen the same state and enter `引用形式にして` to cite that answer. An ambiguous page, failed request or missing article text leaves the definition unresolved. A value the user marked private in the conversation is withheld during outgoing lookup.
+
+A short translation can combine a date or weekday with an explicitly qualified time. For example, `次の文をスペイン語から日本語に翻訳して：El tren sale el lunes a las 8:00, pero el autobús no sale el martes.` retains both clauses and the unspecified time of day.
+
+## Calculating a result in stages
+
+Enter a goal, named quantities and arithmetic rules on one CLI line. MiniDora computes the quantities needed by the goal in dependency order. The journal records the input revision and intermediate values. For example, the following input produces 14.
+
+```text
+段階計算 {"目的":"請求額","入力版":1,"初期予算":1,"予算増分":1,"入力":{"個数":3,"単価":4,"送料":2},"作用":{"請求額":["加算","小計","送料"],"小計":["乗算","個数","単価"]},"検算":14}
+```
+
+The supported rule operators are `加算`, `減算`, `乗算` and `除算`. The evaluator supports exact numbers, a maximum of 16 rules, extensions of the initial step budget after required intermediate results, and an optional exact check. Set `最大作用数` to lower the hard limit of 16 computed results. In the same conversation, use `段階計算を再開 {"入力版":2,"入力":{"個数":2,"単価":6,"送料":2}}` to replace the input quantities and compute the goal again. A revision must change a quantity used by the goal. A missing value or failed check is recorded in the judgment. The English request prefixes are `evaluate goal` and `resume goal`.
 
 ## Specialized operations
 

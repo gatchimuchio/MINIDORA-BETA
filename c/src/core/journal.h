@@ -46,6 +46,11 @@ bool md_journal_append(MdJournal *journal, const char *origin,
 bool md_journal_append_web_receipt(MdJournal *journal, const char *receipt,
                                    const char *entity, size_t bytes);
 bool md_journal_append_receipt(MdJournal *journal, const char *receipt);
+bool md_journal_frame_digest(const char *a,const char *b,const char *c,const char *d,char digest[65]);
+/* Under the actor writer lease, examine a case's immutable four-record turn
+ * without acquiring a second writer. 0 means a complete prefix lacks that
+ * turn, 1 matches, -1 means unreadable, malformed or mismatched. */
+int md_journal_probe_frames(const char *path,const char *const *digests,size_t turns);
 
 void md_journal_close(MdJournal *journal);
 

@@ -319,7 +319,7 @@ static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT +
 static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
-           put_line(stream, "                [--state FILE] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N]") &&
+           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N] [--source URI]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
@@ -521,7 +521,7 @@ static int run_cli(int argc, char **argv)
     const char *actor = "local";
     const char *conversation = "default";
     const char *locale = "ja";
-    const char *state_path = NULL;
+    const char *state_path = NULL, *actor_root=NULL;
     const char *input_id=NULL,*lookup_input=NULL;
     unsigned input_version=0,expected_turn=0;
     bool supplied_turn=false;
@@ -602,6 +602,8 @@ static int run_cli(int argc, char **argv)
             speech_id=argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--output") == 0) {
             output_format = argv[++i];
+        } else if (i + 1 < argc && !actor_root && !strcmp(arg,"--actor-memory")) {
+            actor_root=argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--state") == 0) {
             state_path = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--knowledge") == 0) {
@@ -648,9 +650,15 @@ static int run_cli(int argc, char **argv)
         return MD_ERROR;
     }
 
+    if(actor_root && (state_path || fork_case || fork_path || at_result)) {
+        (void)put_line(stderr,diagnostic(locale,"主体記憶の会話は指定ディレクトリ内に保存されます。",
+                                              "Actor memory owns its case journals in the selected directory."));
+        return MD_REJECTED;
+    }
+    bool stored=state_path || actor_root;
     bool keyed=input_id || lookup_input;
     if (((input_version || supplied_turn) && !keyed) || (keyed &&
-        (!state_path || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
+        (!stored || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
          document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history ||
          result_id || branch_info || page || (lookup_input && (effect_outbox || web_host_count || web_bytes ||
          news_feed_count || supplied_turn || structured))))) {
@@ -661,7 +669,7 @@ static int run_cli(int argc, char **argv)
     }
     if (fork_case || fork_path || at_result || history || result_id || branch_info || page) {
         unsigned modes=(fork_case!=NULL)+(history!=NULL)+(result_id!=NULL)+(branch_info?1u:0u);
-        if (!state_path || modes!=1 || ((fork_case==NULL)!=(fork_path==NULL)) ||
+        if (!stored || modes!=1 || ((fork_case==NULL)!=(fork_path==NULL)) ||
             (at_result && !fork_case) || (page && !history) || structured || trace ||
             (history && strcmp(history,"own") && strcmp(history,"inherited")) ||
             speech_id || asr_assets || wave_input || document_count || leading_source || ocr_assets ||
@@ -669,7 +677,8 @@ static int run_cli(int argc, char **argv)
             (void)usage(stderr);
             return MD_REJECTED;
         }
-        MdSession *prior=md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir);
+        MdSession *prior=actor_root ? md_session_open_actor_memory(actor,conversation,locale,actor_root,knowledge_dir,true,false) :
+                                     md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir);
         bool json=output_format && !strcmp(output_format,"jsonl");
         bool ok=false;
         if (prior && fork_case) {
@@ -688,7 +697,7 @@ static int run_cli(int argc, char **argv)
             "Could not verify the case, committed result, history or new branch destination."));
         return ok ? MD_OK : MD_REJECTED;
     }
-    if ((effect_outbox || web_host_count) && !state_path) {
+    if ((effect_outbox || web_host_count) && !stored) {
         (void)put_line(stderr,diagnostic(locale,"作用には会話の保存先が必要です。",
                                           "Effects require a session journal."));
         return MD_ERROR;
@@ -697,7 +706,7 @@ static int run_cli(int argc, char **argv)
         (void)usage(stderr);
         return MD_REJECTED;
     }
-    if (speech_id && (!state_path || !md_identifier(speech_id,strlen(speech_id)) ||
+    if (speech_id && (!stored || !md_identifier(speech_id,strlen(speech_id)) ||
                        structured || output_format || document_count || effect_outbox || web_host_count)) {
         (void)usage(stderr);
         return MD_REJECTED;
@@ -763,7 +772,9 @@ static int run_cli(int argc, char **argv)
     char keyed_line[MD_RECORD_LIMIT+2];
     size_t keyed_length=0;
     if (input_id && (read_line(keyed_line,&keyed_length)!=LINE_OK || !keyed_length)) return MD_REJECTED;
-    MdSession *session = keyed ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
+    MdSession *session = actor_root ? md_session_open_actor_memory(actor,conversation,locale,actor_root,knowledge_dir,
+                                                                  lookup_input!=NULL || speech_id!=NULL,keyed) :
+                         keyed ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
                          speech_id ? md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir) :
                                     md_session_open_configured(actor,conversation,locale,state_path,knowledge_dir);
     if (session == NULL) {
