@@ -93,11 +93,11 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
                                             MdRelDocumentProof *out);
 
-/* A single plain document can additionally bind one variable in a formula
-   with 論理, 変数 and 対象. Witnesses remain in this evaluation. */
+/* Plain document formulas can bind one variable with 論理, 変数 and 対象.
+   Witnesses remain in this evaluation. The caller may admit nullary atoms. */
 MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
                                                const MdRelDocumentPremise *items, size_t count,
-                                               MdRelDocumentProof *out);
+                                               bool allow_nullary, MdRelDocumentProof *out);
 
 enum { MD_REL_DOCUMENT_CANDIDATES=8 };
 typedef struct {
@@ -120,7 +120,7 @@ typedef struct {
    incomplete optional review preserves the definitive document verdict. */
 MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
                                            const MdRelDocumentPremise *items, size_t count,
-                                           bool allow_quantifiers, MdRelDocumentReview *out);
+                                           bool allow_quantifiers, bool allow_nullary, MdRelDocumentReview *out);
 
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {

@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.21` (`C70.r21`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.22` (`C70.r22`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -273,3 +273,13 @@ The second line contains the exact result, the complete verification, and the
 source reference. For a recorded finite distribution with outcomes, a follow-up
 can select a new event over the same outcomes and weights. A detailed
 explanation points to the original saved report.
+
+
+## Propositions without arguments
+
+Plain-text premise scopes accept a proposition with an empty argument list
+such as `Q()`. A bare ASCII identifier such as `Q` denotes the same
+proposition when the clause does not supply an implied subject for it.
+For example, attach `P。PならばQ。` and ask
+`資料「手順」から「Q()」を検討して`. Arguments distinguish `Q(A)` from
+`Q()`. Evaluation retains the selected premises, time and evidence.

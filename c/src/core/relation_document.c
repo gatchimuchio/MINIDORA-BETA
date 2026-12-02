@@ -398,7 +398,7 @@ static bool is_anaphor(Slice text)
     return false;
 }
 
-static bool group_body(Slice text, Slice *out)
+static bool group_contents(Slice text, Slice *out)
 {
     if (remove_prefix(&text,"(")) {
         if (!remove_suffix(&text,")")) return false;
@@ -406,7 +406,12 @@ static bool group_body(Slice text, Slice *out)
     Cut scratch;
     if (cut_at(text,NULL,0,&scratch)==BAD_GROUP) return false;
     *out=trim(text);
-    return out->bytes!=0;
+    return true;
+}
+
+static bool group_body(Slice text, Slice *out)
+{
+    return group_contents(text,out) && out->bytes!=0;
 }
 
 static bool formula_size(Slice formula)
@@ -477,17 +482,37 @@ static bool state_predicate(Slice text, bool bare, bool copular, Slice time, boo
     return bare && predicate_key(text,NULL,time,local,out->relation);
 }
 
-static bool function_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice formula,
-                           Slice time, Slice variable, GroundAtom *out)
+static bool ascii_letter(char c)
+{
+    return (c>='A' && c<='Z') || (c>='a' && c<='z');
+}
+
+static bool ascii_identifier(Slice name, bool leading_underscore)
+{
+    if (!name.bytes || name.bytes>LABEL_LIMIT ||
+        (!ascii_letter(name.text[0]) && !(leading_underscore && name.text[0]=='_'))) return false;
+    for (size_t i=1;i<name.bytes;++i) {
+        char c=name.text[i];
+        if (!ascii_letter(c) && (c<'0' || c>'9') && c!='_') return false;
+    }
+    return true;
+}
+
+static bool function_parts(Slice formula, Slice *name, Slice *args)
 {
     size_t opening=0;
     while (opening<formula.bytes && !starts(section(formula,opening,formula.bytes),"(") &&
            !starts(section(formula,opening,formula.bytes),"（"))
         (void)codepoint(formula.text,&opening);
-    if (opening==formula.bytes) return false;
-    Slice args;
-    if (!group_body(section(formula,opening,formula.bytes),&args) ||
-        !predicate_key(trim(section(formula,0,opening)),NULL,time,names!=NULL,out->relation)) return false;
+    if (opening==formula.bytes || !group_contents(section(formula,opening,formula.bytes),args)) return false;
+    *name=trim(section(formula,0,opening));
+    return true;
+}
+
+static bool function_arguments(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice args,
+                               Slice variable, GroundAtom *out)
+{
+    if (!args.bytes) return true;
     static const char *const separators[]={",","、","，"};
     Cut cut;
     CutStatus status;
@@ -591,6 +616,11 @@ void md_rel_doc_enable_quantification(MdRelDocHeader *header)
     if (header && header->local) header->quantified=true;
 }
 
+void md_rel_doc_enable_nullary(MdRelDocHeader *header)
+{
+    if (header && header->local) header->nullary=true;
+}
+
 static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice formula,
                       bool bare, unsigned prior, bool implicit, Slice time, Slice variable,
                       unsigned depth, GroundAtom *out)
@@ -614,6 +644,12 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
     if (qualified==CUT_FOUND)
         return read_atom(header,names,inside,bare,prior,implicit,nested_time,variable,depth+1u,out);
     *out=(GroundAtom){0};
+    Slice function_name,args;
+    bool explicit_functions=names && header->nullary;
+    if (explicit_functions && function_parts(formula,&function_name,&args) &&
+        predicate_key(function_name,NULL,time,true,out->relation))
+        return function_arguments(header,names,args,variable,out);
+
     static const char *const particles[]={"は","が"};
     Cut topic;
     CutStatus status=cut_at(formula,particles,sizeof particles/sizeof *particles,&topic);
@@ -625,7 +661,12 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
         subject=is_anaphor(name) ? prior : role_index(header,names,variable,name);
         predicate=section(formula,topic.offset+topic.width,formula.bytes);
     } else {
-        if (function_atom(header,names,formula,time,variable,out)) return true;
+        if (!explicit_functions && function_parts(formula,&function_name,&args) && args.bytes &&
+            predicate_key(function_name,NULL,time,names!=NULL,out->relation) &&
+            function_arguments(header,names,args,variable,out)) return true;
+        if (explicit_functions && (!implicit || prior==UNBOUND_SUBJECT || !bare) &&
+            ascii_identifier(formula,true))
+            return predicate_key(formula,NULL,time,true,out->relation);
         if (!implicit) return false;
     }
     if (subject==UNBOUND_SUBJECT || !state_predicate(predicate,bare,false,time,names!=NULL,out)) return false;
@@ -864,21 +905,6 @@ static bool quantifier_logic(GroundLogic logic)
     return logic==GROUND_ALL || logic==GROUND_EXISTS;
 }
 
-static bool ascii_letter(char c)
-{
-    return (c>='A' && c<='Z') || (c>='a' && c<='z');
-}
-
-static bool variable_name(Slice name)
-{
-    if (!name.bytes || name.bytes>LABEL_LIMIT || !ascii_letter(name.text[0])) return false;
-    for (size_t i=1;i<name.bytes;++i) {
-        char c=name.text[i];
-        if (!ascii_letter(c) && (c<'0' || c>'9') && c!='_') return false;
-    }
-    return true;
-}
-
 typedef struct { GroundLogic logic; Slice variable, body, category; } QuantifierParts;
 
 static CutStatus quantifier_parts(Slice text, QuantifierParts *out)
@@ -893,7 +919,7 @@ static CutStatus quantifier_parts(Slice text, QuantifierParts *out)
     if (status==BAD_GROUP) return status;
     if (status==CUT_FOUND) {
         Slice variable=trim(section(text,0,cut.offset)), body;
-        if (some || !variable_name(variable) ||
+        if (some || !ascii_identifier(variable,false) ||
             !group_body(trim(section(text,cut.offset+cut.width,text.bytes)),&body)) return BAD_GROUP;
         *out=(QuantifierParts){.logic=logic,.variable=variable,.body=body};
         return CUT_FOUND;

@@ -151,7 +151,8 @@ static int compare_roles(const void *a, const void *b)
     return strcmp(left->name, right->name);
 }
 
-static bool read_atom(const MdJson *j, int i, bool permit_variable, Atom *out)
+static bool read_atom_with_arity(const MdJson *j, int i, bool permit_variable,
+                                 bool allow_nullary, Atom *out)
 {
     if (!object_size(j, i, 3) ||
         !read_id(j, md_json_get(j, i, "関係"), out->relation)) return false;
@@ -170,9 +171,14 @@ static bool read_atom(const MdJson *j, int i, bool permit_variable, Atom *out)
         if (!copy_id(role->name, node->key, node->key_len) ||
             !read_term(j, p, permit_variable, &role->term)) return false;
     }
-    if (out->count == 0) return false;
+    if (out->count == 0) return allow_nullary;
     qsort(out->roles, out->count, sizeof out->roles[0], compare_roles);
     return true;
+}
+
+static bool read_atom(const MdJson *j, int i, bool permit_variable, Atom *out)
+{
+    return read_atom_with_arity(j, i, permit_variable, false, out);
 }
 
 static bool variable_occurs(const Atom *atom, const char *name)
@@ -1247,7 +1253,7 @@ typedef struct {
     size_t count, capacity;
     bool split[FORMULA_SYMBOLS];
     unsigned attempts, examined;
-    bool allow_quantifiers, has_quantifiers;
+    bool allow_quantifiers, allow_nullary, has_quantifiers;
 } FormulaProgram;
 
 typedef struct { bool found, used[MD_MAX_TURNS]; } FormulaProof;
@@ -1294,7 +1300,7 @@ static MdRelStatus read_formula_node(FormulaProgram *program, const MdJson *j, i
     Formula formula = {.flat=true,.ground=true};
     int logic = md_json_get(j, i, "論理");
     if (logic < 0) {
-        if (!read_atom(j, i, bound != NULL, &formula.atom)) return MD_REL_INVALID;
+        if (!read_atom_with_arity(j, i, bound != NULL, program->allow_nullary, &formula.atom)) return MD_REL_INVALID;
         for (size_t k = 0; k < formula.atom.count; ++k) {
             const Term *term = &formula.atom.roles[k].term;
             if (term->kind != TERM_VARIABLE) continue;
@@ -1962,8 +1968,8 @@ static void review_document_routes(FormulaProgram *program, Closure *closure,
 
 static MdRelStatus support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
-                                            bool allow_quantifiers, MdRelDocumentProof *out,
-                                            MdRelDocumentReview *review)
+                                            bool allow_quantifiers, bool allow_nullary,
+                                            MdRelDocumentProof *out, MdRelDocumentReview *review)
 {
     _Static_assert(MD_REL_DOCUMENT_LIMIT <= MD_MAX_TURNS, "formula document proof capacity");
     if (!out) return MD_REL_INVALID;
@@ -1971,7 +1977,7 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     if (count > MD_REL_DOCUMENT_LIMIT) return MD_REL_LIMIT;
     MdJson j;
     if ((!items && count) || !read_source_json(&j, goal, bytes)) return MD_REL_INVALID;
-    FormulaProgram program = {.allow_quantifiers=allow_quantifiers};
+    FormulaProgram program = {.allow_quantifiers=allow_quantifiers,.allow_nullary=allow_nullary};
 
     size_t query[2], material[MD_REL_DOCUMENT_LIMIT];
     unsigned nodes = 0;
@@ -2038,23 +2044,23 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
                                             MdRelDocumentProof *out)
 {
-    return support_document_formula(goal, bytes, items, count, false, out, NULL);
+    return support_document_formula(goal, bytes, items, count, false, false, out, NULL);
 }
 
 MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
                                                const MdRelDocumentPremise *items, size_t count,
-                                               MdRelDocumentProof *out)
+                                               bool allow_nullary, MdRelDocumentProof *out)
 {
-    return support_document_formula(goal, bytes, items, count, true, out, NULL);
+    return support_document_formula(goal, bytes, items, count, true, allow_nullary, out, NULL);
 }
 
 MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
                                            const MdRelDocumentPremise *items, size_t count,
-                                           bool allow_quantifiers, MdRelDocumentReview *out)
+                                           bool allow_quantifiers, bool allow_nullary, MdRelDocumentReview *out)
 {
     if (!out) return MD_REL_INVALID;
     *out = (MdRelDocumentReview){0};
-    return support_document_formula(goal, bytes, items, count, allow_quantifiers, &out->proof, out);
+    return support_document_formula(goal, bytes, items, count, allow_quantifiers, allow_nullary, &out->proof, out);
 }
 
 MdRelStatus md_rel_explanations_scoped(const MdJson *j,int atom,const MdRecorded *records,

@@ -36,7 +36,7 @@ typedef struct {
     };
     size_t alias_count;
     MdJsonSpan problem;
-    bool local, quantified, premise_scope;
+    bool local, quantified, premise_scope, nullary;
 } MdRelDocHeader;
 
 /* Fields refer to immutable attachment bytes owned by the caller. Repeated
@@ -50,6 +50,8 @@ MdRelDocStatus md_rel_doc_local_header(const char *source, size_t bytes, MdRelDo
 bool md_rel_doc_set_premise_scope(MdRelDocHeader *header, const char digest[65]);
 /* The current request grammar may enable binding inside this local attachment. */
 void md_rel_doc_enable_quantification(MdRelDocHeader *header);
+/* Permit zero-argument predicates within a plain document evaluation. */
+void md_rel_doc_enable_nullary(MdRelDocHeader *header);
 bool md_rel_doc_scope_equal(const MdRelDocHeader *a, const MdRelDocHeader *b);
 bool md_rel_doc_share_id(const MdRelDocHeader *a, const MdRelDocHeader *b);
 
