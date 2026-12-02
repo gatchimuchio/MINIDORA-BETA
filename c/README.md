@@ -2,6 +2,8 @@
 
 Development snapshot `0.1.0-dev.C70.8` (`C70.r8`). The C17 implementation has its own build, CLI, and conversation state.
 
+C70 implementation work ended with this snapshot. The C70 acceptance criteria remain unmet. Known gaps include translation coverage, aggregation across spreadsheet tables, and full-document OCR.
+
 ## Windows
 
 Use Visual Studio 2022 Build Tools with MSVC and the Windows SDK. From this directory in PowerShell:
