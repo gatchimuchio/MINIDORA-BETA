@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.32` (`C70.r32`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.33` (`C70.r33`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -409,3 +409,12 @@ paired numbers exactly and records UTF-8 source ranges for added, removed
 and changed values. A missing property and a property containing JSON null
 have distinct results. `Return only the changes as JSON.` projects the
 saved differences.
+
+
+## Attach large text documents
+
+`--document FILE` accepts recognized plain-text formats such as JSON and
+CSV up to 256,000 bytes. Attachments retain their original bytes and digest
+when the conversation is reopened. JSON structure and table comparisons
+can use a complete attached pair up to that input limit. Each operation
+applies its own structure and result limits.

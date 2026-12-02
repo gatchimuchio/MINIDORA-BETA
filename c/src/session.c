@@ -1980,7 +1980,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     if (!w.ok) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R32,NULL,NULL,NULL,false,&result);
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R33,NULL,NULL,NULL,false,&result);
     s->news_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
@@ -2116,7 +2116,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R32,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R33,NULL,NULL,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2176,7 +2176,7 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
         int n=snprintf(request,sizeof request,"Recheck the choices from %s with %s.",preceding,record->id);
         if (n<=0 || (size_t)n>=sizeof request) return MD_ERROR;
         MdResult reassessed={0};
-        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R32,NULL,NULL,NULL,false,&reassessed);
+        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R33,NULL,NULL,NULL,false,&reassessed);
         if (status!=MD_OK) { md_result_release(&reassessed); return status; }
         MdJson current;
         if (!reassessed.wire || !md_json_parse(&current,reassessed.wire,strlen(reassessed.wire))) {
@@ -2200,7 +2200,7 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R32,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R33,NULL,NULL,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,out);
@@ -2240,7 +2240,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R32,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R33,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2280,6 +2280,11 @@ bool md_document_text_valid(const char *text,size_t bytes,bool multiline)
                         (unsigned char)text[i+1u]>=0x80 && (unsigned char)text[i+1u]<=0x9f)) return false;
     }
     return true;
+}
+
+static MdInputGrammar plaintext_document_grammar(size_t bytes)
+{
+    return bytes>MD_PLAINTEXT_DOCUMENT_LEGACY_LIMIT ? MD_INPUT_C70_R33 : MD_INPUT_C70_R17;
 }
 
 static size_t attachment_descriptor(const void *data,size_t bytes,MdAttachmentKind kind,char out[192])
@@ -2325,7 +2330,7 @@ static MdStatus submit_attachment(MdSession *s,const char *label,const char *sou
     s->attachment=(MdJournalBlob){copy,bytes};
     s->attachment_kind=kind;
     size_t before=s->accepted_turns;
-    MdInputGrammar grammar=kind==MD_ATTACHMENT_TEXT ? MD_INPUT_C70_R17 : MD_INPUT_C40_R2;
+    MdInputGrammar grammar=kind==MD_ATTACHMENT_TEXT ? plaintext_document_grammar(bytes) : MD_INPUT_C40_R2;
     MdStatus status=session_step(s,wire,length,false,NULL,grammar,label,source,NULL,false,out);
     s->attachment=(MdJournalBlob){0};
     s->attachment_kind=MD_ATTACHMENT_NONE;
@@ -2702,7 +2707,7 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R32,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R33,NULL,NULL,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
@@ -2760,16 +2765,19 @@ static bool replay_records(void *context, const char *origin, const char *reques
         const char *type=text->text+sizeof attachment_prefix-1u;
         format=!strncmp(type,"TEXT\"",5) ? MD_ATTACHMENT_TEXT :
                !strncmp(type,"WASM\"",5) ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN;
-        size_t n=attachment_descriptor(blob->data,blob->size,format,binary_wire);
-        if (!n || text->text_len!=n || memcmp(text->text,binary_wire,n)) return false;
     }
     if (md_json_get(&j,origin_body,"入力版") >= 0) {
         const char *version = text_field(&j,origin_body,"入力版");
         if (!version) return false;
         grammar = md_input_grammar_from_version(version);
-        if (document && (grammar!=MD_INPUT_C70_R17 || projected>=0 ||
-            (manifest && format!=MD_ATTACHMENT_TEXT))) return false;
+        if (document && (projected>=0 || (manifest && format!=MD_ATTACHMENT_TEXT) ||
+            (!manifest && grammar!=MD_INPUT_C70_R17))) return false;
         if (grammar == MD_INPUT_LEGACY || (structured && grammar < MD_INPUT_C70_R4)) return false;
+    }
+    if (manifest) {
+        if (format==MD_ATTACHMENT_TEXT && grammar!=plaintext_document_grammar(blob->size)) return false;
+        size_t n=attachment_descriptor(blob->data,blob->size,format,binary_wire);
+        if (!n || text->text_len!=n || memcmp(text->text,binary_wire,n)) return false;
     }
 
     const char *presentation_locale=NULL;
@@ -3187,4 +3195,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.32 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.33 (JSONL 1)"; }

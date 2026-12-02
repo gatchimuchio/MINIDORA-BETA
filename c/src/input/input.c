@@ -76,6 +76,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R30] = MD_INPUT_VERSION_C70_R30,
     [MD_INPUT_C70_R31] = MD_INPUT_VERSION_C70_R31,
     [MD_INPUT_C70_R32] = MD_INPUT_VERSION_C70_R32,
+    [MD_INPUT_C70_R33] = MD_INPUT_VERSION_C70_R33,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1181,8 +1182,11 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
     MdWriter w = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&w,"原文",oid,scope);
     write_origin_text(&w,scope,"資料本文",source,n);
-    if (grammar==MD_INPUT_C70_R17)
-        md_write(&w,",\"入力版\":\"" MD_INPUT_VERSION_C70_R17 "\"");
+    if (grammar==MD_INPUT_C70_R17 || grammar==MD_INPUT_C70_R33) {
+        const char *version=input_versions[grammar];
+        md_write(&w,",\"入力版\":");
+        md_quote_n(&w,version,strlen(version));
+    }
     md_write(&w,",\"資料名称\":");
     md_quote_n(&w,label,strlen(label));
     if (citation) {
@@ -1276,6 +1280,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R32,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R33,"ja",input);
 }
 

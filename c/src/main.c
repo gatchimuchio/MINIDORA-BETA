@@ -245,8 +245,7 @@ static HANDLE open_document(const char *path)
 }
 #endif
 
-static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT + 1],
-                              size_t *size)
+static MdStatus read_document(const char *path,char *text,size_t limit,size_t *size)
 {
 #ifdef _WIN32
     HANDLE file = open_document(path);
@@ -260,9 +259,9 @@ static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT +
         !(info.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
                                  FILE_ATTRIBUTE_DEVICE)) &&
         GetFileSizeEx(file, &length)) {
-        if (length.QuadPart <= 0 || length.QuadPart > MD_MEDIA_INPUT_LIMIT) {
+        if (length.QuadPart <= 0 || length.QuadPart > (LONGLONG)limit) {
             status = MD_REJECTED;
-        } else if (ReadFile(file, text, MD_MEDIA_INPUT_LIMIT + 1, &count, NULL) &&
+        } else if (ReadFile(file, text, (DWORD)(limit+1u), &count, NULL) &&
                    (LONGLONG)count == length.QuadPart) {
             *size = (size_t)count;
             status = MD_OK;
@@ -277,11 +276,11 @@ static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT +
     MdStatus status = MD_ERROR;
     size_t total = 0;
     if (fstat(file, &info) == 0 && S_ISREG(info.st_mode)) {
-        if (info.st_size <= 0 || info.st_size > MD_MEDIA_INPUT_LIMIT) {
+        if (info.st_size <= 0 || info.st_size > (off_t)limit) {
             status = MD_REJECTED;
         } else {
-            while (total <= MD_MEDIA_INPUT_LIMIT) {
-                ssize_t count = read(file, text + total, MD_MEDIA_INPUT_LIMIT + 1 - total);
+            while (total <= limit) {
+                ssize_t count = read(file, text + total, limit+1u-total);
                 if (count < 0 && errno == EINTR) continue;
                 if (count < 0) break;
                 if (count == 0) {
@@ -765,10 +764,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                               "The document name, worksheet name or source is invalid."));
             return MD_REJECTED;
         }
-        char *original = malloc(MD_MEDIA_INPUT_LIMIT+1u);
+        bool plaintext=md_document_media_plain_text(a->label);
+        size_t read_limit=plaintext ? MD_PLAINTEXT_DOCUMENT_LIMIT : MD_MEDIA_INPUT_LIMIT;
+        char *original = malloc(read_limit+1u);
         if (!original) return MD_ERROR;
         size_t length = 0;
-        MdStatus status = read_document(a->path,original,&length);
+        MdStatus status = read_document(a->path,original,read_limit,&length);
         bool wasm=attachment_suffix(a->label,".wasm");
         bool binary=attachment_suffix(a->label,".bin") ||
                     (wasm && length>(MD_DOCUMENT_LIMIT-168u)/4u*3u);
@@ -786,7 +787,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                                .format=wasm ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN};
             continue;
         }
-        if (status==MD_OK && length>MD_DOCUMENT_LIMIT && md_document_media_plain_text(a->label)) {
+        if (status==MD_OK && length>MD_DOCUMENT_LIMIT && plaintext) {
             if (length>MD_PLAINTEXT_DOCUMENT_LIMIT || a->part || profiles ||
                 part_count>=MD_MEDIA_PART_LIMIT || !md_document_text_valid(original,length,true)) {
                 free(original);
