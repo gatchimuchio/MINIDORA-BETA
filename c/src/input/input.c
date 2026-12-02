@@ -70,6 +70,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R24] = MD_INPUT_VERSION_C70_R24,
     [MD_INPUT_C70_R25] = MD_INPUT_VERSION_C70_R25,
     [MD_INPUT_C70_R26] = MD_INPUT_VERSION_C70_R26,
+    [MD_INPUT_C70_R27] = MD_INPUT_VERSION_C70_R27,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1223,6 +1224,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R26,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R27,input);
 }
 

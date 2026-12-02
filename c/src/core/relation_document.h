@@ -53,6 +53,8 @@ bool md_rel_doc_set_premise_scope(MdRelDocHeader *header, const char digest[65])
 void md_rel_doc_enable_quantification(MdRelDocHeader *header);
 /* The caller must restrict this to an independent document or explicit premises. */
 void md_rel_doc_enable_multiple_quantification(MdRelDocHeader *header);
+/* Extend query binding in the same allowed scope. Material retains its own two-binder limit. */
+void md_rel_doc_enable_extended_quantification(MdRelDocHeader *header);
 /* Permit zero-argument predicates within a plain document evaluation. */
 void md_rel_doc_enable_nullary(MdRelDocHeader *header);
 /* Admit quoted attribution as a scoped claim by its speaker. */

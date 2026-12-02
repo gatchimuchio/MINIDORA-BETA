@@ -1419,6 +1419,13 @@ static bool write_document_relation(MdWriter *w,const MdJson *j,int relation,boo
     else if (!strcmp(judgment,"未確定")) md_write(w,english ? (member ? "Leaves the claim unresolved." : "The specified documents leave the claim unresolved.") :
                                                          (member ? "この命題は未確定です。" : "指定資料では、この命題を確定できませんでした。"));
     else return false;
+    const char *unread=number_text(j,md_json_get(j,relation,"未抽出文数"));
+    if (unread && strcmp(unread,"0")) {
+        md_write(w,english ? "\nThe verdict covers the statements that could be read. Unread statements (" :
+                             "\n判定は読み取れた記載に基づきます。未抽出の文が");
+        md_write(w,unread);
+        md_write(w,english ? ")." : "件あります。");
+    }
     int declarations=md_json_get(j,relation,"宣言根拠");
     if (!node_is(j,declarations,MD_JSON_ARRAY)) return false;
     int sources=md_json_get(j,relation,"資料出典");

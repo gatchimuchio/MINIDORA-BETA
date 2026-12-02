@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.26` (`C70.r26`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.27` (`C70.r27`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -337,3 +337,15 @@ A question may nest existential and universal quantifiers. Their order
 matters. Asking whether everyone is connected to someone differs from asking
 whether there is one person to whom everyone is connected. A counterexample
 requires explicit evidence. A missing premise leaves the result undetermined.
+
+
+## Deeper quantified questions
+
+A question about selected documents can nest up to eight variable bindings.
+Source statements support up to two nested bindings. The existing proof
+checks select witnesses within the scope in which they are valid. A typed
+stop reports a resource limit when a question exceeds its allowed depth or
+proof budget.
+
+Text answers also report when part of the source could not be interpreted.
+They retain the verdict and original ranges used to support or refute it.

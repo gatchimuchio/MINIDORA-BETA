@@ -6,11 +6,11 @@
 
 enum { FIELD_LIMIT = 64, DOCUMENT_LIMIT = 16000, PASSAGE_LIMIT = 64,
        GROUP_LIMIT = 32, FORMULA_LIMIT = 4096, FORMULA_DEPTH = 12,
-       ROLE_LIMIT = 4, HEAD_LIMIT = 8, LABEL_LIMIT = 80, QUANTIFIER_LIMIT = 2,
+       ROLE_LIMIT = 4, HEAD_LIMIT = 8, LABEL_LIMIT = 80,
        UNBOUND_SUBJECT = MD_REL_DOC_LOCAL_NAME_CAP, BOUND_VARIABLE };
 
 typedef struct { const char *text; size_t bytes; } Slice;
-typedef struct { Slice names[QUANTIFIER_LIMIT]; unsigned count; } Bindings;
+typedef struct { Slice names[MD_REL_DOCUMENT_QUERY_BINDERS]; unsigned count; } Bindings;
 typedef struct { size_t offset, width; unsigned tag; } Cut;
 
 typedef enum { NO_CUT, CUT_FOUND, BAD_GROUP } CutStatus;
@@ -621,7 +621,12 @@ void md_rel_doc_enable_quantification(MdRelDocHeader *header)
 
 void md_rel_doc_enable_multiple_quantification(MdRelDocHeader *header)
 {
-    if (header) header->quantifier_depth=QUANTIFIER_LIMIT;
+    if (header) header->quantifier_depth=MD_REL_DOCUMENT_SOURCE_BINDERS;
+}
+
+void md_rel_doc_enable_extended_quantification(MdRelDocHeader *header)
+{
+    if (header) header->quantifier_depth=MD_REL_DOCUMENT_QUERY_BINDERS;
 }
 
 void md_rel_doc_enable_nullary(MdRelDocHeader *header)
@@ -691,7 +696,8 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
 
 static const char *bound_identifier(unsigned slot)
 {
-    static const char *const names[QUANTIFIER_LIMIT]={"q0","q1"};
+    static const char names[][3]={"q0","q1","q2","q3","q4","q5","q6","q7"};
+    _Static_assert(sizeof names/sizeof *names==MD_REL_DOCUMENT_QUERY_BINDERS,"canonical bound identifiers");
     return names[slot];
 }
 
@@ -892,6 +898,7 @@ typedef struct {
     GroundNode nodes[GROUND_NODE_LIMIT];
     size_t used;
     int root;
+    unsigned binder_limit;
     bool limited, exception_only, unsupported_quantified_material;
 } GroundFormula;
 
@@ -1215,9 +1222,9 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     if (status==CUT_FOUND)
         return read_formula_node(header,names,inner,bare,names ? UNBOUND_SUBJECT : prior,
                                  !names && implicit,nested_time,bindings,depth+1u,out);
-    if (header->quantifier_depth) {
+    if (out->binder_limit) {
         QuantifierParts quantifier;
-        status=quantifier_parts(text,header->quantifier_depth>1u,&quantifier);
+        status=quantifier_parts(text,out->binder_limit>1u,&quantifier);
         if (status==BAD_GROUP) return -1;
         if (status==CUT_FOUND) {
             Bindings nested=bindings ? *bindings : (Bindings){0};
@@ -1225,8 +1232,8 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
             for (unsigned i=0;i<slot;++i)
                 if (quantifier.variable.bytes && nested.names[i].bytes &&
                     equal(quantifier.variable,nested.names[i])) return -1;
-            if (slot>=header->quantifier_depth || slot>=QUANTIFIER_LIMIT) {
-                if (header->quantifier_depth>1u) out->limited=true;
+            if (slot>=out->binder_limit) {
+                if (out->binder_limit>1u) out->limited=true;
                 return -1;
             }
             nested.names[nested.count++]=quantifier.variable;
@@ -1348,11 +1355,12 @@ MdRelDocStatus md_rel_doc_formula_goal(MdRelDocHeader *header, const char *text,
     if (!formula_size(input)) return MD_REL_DOC_INVALID;
     input=trim(input);
     (void)remove_suffix(&input,"。");
-    GroundFormula formula={0};
+    if (header->quantifier_depth>MD_REL_DOCUMENT_QUERY_BINDERS) return MD_REL_DOC_INVALID;
+    GroundFormula formula={.binder_limit=header->quantifier_depth};
     MdRelDocLocalNames *names=header->local ? &header->names : NULL;
     formula.root=read_formula_node(header,names,input,false,UNBOUND_SUBJECT,false,(Slice){0},NULL,0,&formula);
     if (formula.root<0) return formula.limited || (names && names->full) ? MD_REL_DOC_LIMIT : MD_REL_DOC_INCOMPLETE;
-    bool multiple=header->quantifier_depth>1u;
+    bool multiple=formula.binder_limit>1u;
     if (!goal_shape(&formula,formula.root,false,true,multiple) ||
         !goal_shape(&formula,formula.root,true,true,multiple))
         return MD_REL_DOC_INCOMPLETE;
@@ -1447,12 +1455,14 @@ static bool formula_contains_quantifier(const GroundFormula *formula, int index)
 static bool read_formula_material(const MdRelDocHeader *header, MdRelDocLocalNames *names,
                                    Slice text, unsigned prior, bool exception, GroundFormula *out)
 {
-    *out=(GroundFormula){.root=-1};
+    unsigned binders=header->quantifier_depth;
+    if (binders>MD_REL_DOCUMENT_SOURCE_BINDERS) binders=MD_REL_DOCUMENT_SOURCE_BINDERS;
+    *out=(GroundFormula){.root=-1,.binder_limit=binders};
     if (!formula_size(text) || (exception && !exception_parts(&text,&out->exception_only))) return false;
     size_t names_before=names ? names->count : 0u;
     out->root=read_formula_node(header,names,text,out->exception_only,prior,false,(Slice){0},NULL,0,out);
     bool valid_shape=out->root>=0 && document_shape(out,out->root,!out->exception_only,false);
-    if (!valid_shape && out->root>=0 && header->quantifier_depth>1u)
+    if (!valid_shape && out->root>=0 && binders>1u)
         out->unsupported_quantified_material=formula_contains_quantifier(out,out->root);
     bool usable=valid_shape &&
                 (!exception || out->exception_only || out->nodes[out->root].logic==GROUND_IF);

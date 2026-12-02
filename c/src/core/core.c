@@ -698,7 +698,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -7579,7 +7579,9 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
             !md_artifact_sha256(item->source.text,item->source.length,item->digest)) {
             status=MD_ERROR; goto finish;
         }
-        if (item->usable && ctx->c70_r26 && (single || formal))
+        if (item->usable && (single || formal) && ctx->c70_r27)
+            md_rel_doc_enable_extended_quantification(&item->scope);
+        else if (item->usable && (single || formal) && ctx->c70_r26)
             md_rel_doc_enable_multiple_quantification(&item->scope);
         else if (item->usable && ctx->c70_r17) md_rel_doc_enable_quantification(&item->scope);
         if (item->usable && ctx->c70_r22) md_rel_doc_enable_nullary(&item->scope);
@@ -11181,6 +11183,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r24 = grammar >= MD_INPUT_C70_R24,
         .c70_r25 = grammar >= MD_INPUT_C70_R25,
         .c70_r26 = grammar >= MD_INPUT_C70_R26,
+        .c70_r27 = grammar >= MD_INPUT_C70_R27,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
