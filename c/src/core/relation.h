@@ -63,15 +63,25 @@ typedef struct {
     bool support_used[MD_MAX_TURNS], refutation_used[MD_MAX_TURNS];
 } MdRelSourceResult;
 
+enum { MD_REL_MATCH_SCALE = 1000000 };
+typedef struct {
+    bool opposite;
+    uint64_t refutation[MD_REL_SOURCE_QUERY_LIMIT];
+    unsigned strength[MD_REL_SOURCE_QUERY_LIMIT][MD_REL_SOURCE_FACT_LIMIT];
+} MdRelDirectMatches;
+
 /* The caller owns scope and the source spans supporting grounded input atoms.
    Evaluation admits no new state. Fact-mask bit i identifies facts[i]. Each
    surviving sign keeps one proof and its participating records, including rules.
-   The direct masks give all exact source matches before priority resolution. */
+   The direct masks give all exact source matches before priority resolution.
+   An optional direct-match view compares terms in corresponding roles for a
+   single polarity and identifies direct contradictions of partial matches.
+   The scored matches do not enter the relation closure. */
 MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query_count,
                                    const MdRelSourceFact *facts, size_t fact_count,
                                    const MdRecorded *records, size_t record_count,
                                    MdRelConditionGate gate, void *context,
-                                   MdRelSourceResult *results);
+                                   MdRelSourceResult *results, MdRelDirectMatches *direct);
 
 enum {
     MD_REL_DOCUMENT_LIMIT=128, MD_REL_DOCUMENT_PREMISES=8,

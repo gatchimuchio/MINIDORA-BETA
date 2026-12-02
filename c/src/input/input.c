@@ -85,6 +85,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R40] = MD_INPUT_VERSION_C70_R40,
     [MD_INPUT_C70_R41] = MD_INPUT_VERSION_C70_R41,
     [MD_INPUT_C70_R42] = MD_INPUT_VERSION_C70_R42,
+    [MD_INPUT_C70_R43] = MD_INPUT_VERSION_C70_R43,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1175,12 +1176,16 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     return w.ok && origin.ok ? MD_OK : MD_REJECTED;
 }
 
-MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
-                                   const char *source, size_t n, const MdDocumentProjection *projection,
-                                   MdInputGrammar grammar, MdInput *input) {
-    bool csv=grammar>=MD_INPUT_C70_R41;
-    if (!md_document_encode(scope,turn,label,citation,source,n,projection,csv,input->request))
-        return MD_REJECTED;
+MdStatus md_input_prepare_document_with_confidence(const MdScope *scope, size_t turn, const char *label,
+                                                   const char *citation, const char *source, size_t n,
+                                                   const MdDocumentProjection *projection,
+                                                   const unsigned *confidence, MdInputGrammar grammar,
+                                                   MdInput *input) {
+    bool attributed=grammar==MD_INPUT_C70_R43;
+    bool csv=grammar==MD_INPUT_C70_R41 || grammar==MD_INPUT_C70_R42;
+    if (attributed!=(confidence!=NULL) ||
+        !md_document_encode_with_confidence(scope,turn,label,citation,source,n,projection,csv,
+                                            confidence,input->request)) return MD_REJECTED;
     char oid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn)) return MD_ERROR;
     input->source = source;
@@ -1192,7 +1197,7 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
     MdWriter w = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&w,"原文",oid,scope);
     write_origin_text(&w,scope,"資料本文",source,n);
-    if (grammar==MD_INPUT_C70_R17 || grammar==MD_INPUT_C70_R33 || csv) {
+    if (grammar==MD_INPUT_C70_R17 || grammar==MD_INPUT_C70_R33 || csv || attributed) {
         const char *version=input_versions[grammar];
         md_write(&w,",\"入力版\":");
         md_quote_n(&w,version,strlen(version));
@@ -1203,12 +1208,23 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
         md_write(&w,",\"出所\":");
         md_quote_n(&w,citation,strlen(citation));
     }
+    if (confidence) {
+        md_write(&w,",\"信頼度\":");
+        md_document_confidence_write(&w,*confidence);
+    }
     if (projection) {
         md_write(&w,",\"資料構造\":");
         md_document_projection_write(&w,projection);
     }
     md_write(&w,"}}");
     return w.ok ? MD_OK : MD_REJECTED;
+}
+
+MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
+                                   const char *source, size_t n, const MdDocumentProjection *projection,
+                                   MdInputGrammar grammar, MdInput *input) {
+    return md_input_prepare_document_with_confidence(scope,turn,label,citation,source,n,projection,
+                                                     NULL,grammar,input);
 }
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
@@ -1293,6 +1309,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R42,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R43,"ja",input);
 }
 

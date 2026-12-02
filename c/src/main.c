@@ -303,7 +303,8 @@ static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
            put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N]") &&
-           put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all] [--source URI]] ...") &&
+           put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all]") &&
+           put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
            put_line(stream, "       minidora --state FILE --read-binary-result last|JUDGMENT_ID > output.bin") &&
@@ -319,6 +320,7 @@ static bool usage(FILE *stream)
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
            put_line(stream, "--document registers local text, worksheet, PDF page, image, WASM or .bin data.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
+           put_line(stream, "--source-confidence records 0 to 1 with up to six decimal places for a plain-text document with --source.") &&
            put_line(stream, "--trace writes decision records to stderr.");
 }
 
@@ -357,7 +359,8 @@ static bool report_result(const MdResult *result, MdStatus status, bool trace,
 
 typedef struct {
     const char *path, *source, *part, *label;
-    bool page;
+    unsigned confidence;
+    bool page, has_confidence;
 } Attachment;
 
 typedef struct {
@@ -657,6 +660,16 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             const char *attribution = argv[++i];
             if (document_count) attachments[document_count-1u].source = attribution;
             else leading_source = attribution;
+        } else if (i + 1 < argc && document_count && !attachments[document_count-1u].has_confidence &&
+                   !strcmp(arg,"--source-confidence")) {
+            Attachment *a=&attachments[document_count-1u];
+            const char *value=argv[++i];
+            if (!md_document_confidence_parse(value,strlen(value),&a->confidence)) {
+                (void)put_line(stderr,diagnostic(locale,"出所の信頼度は0から1までの十進数で小数点以下6桁まで指定してください。",
+                                                  "Source confidence must be a decimal from 0 to 1 with up to six decimal places."));
+                return MD_REJECTED;
+            }
+            a->has_confidence=true;
         } else if (i + 1 < argc && document_count && !attachments[document_count-1u].part &&
                    (!strcmp(arg,"--document-sheet") || !strcmp(arg,"--document-page"))) {
             attachments[document_count-1u].part = argv[++i];
@@ -767,6 +780,11 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         bool csv=md_document_csv_name(a->label);
         bool plaintext=md_document_media_plain_text(a->label);
+        if (a->has_confidence && (!a->source || !plaintext || csv || a->part || profiles)) {
+            (void)put_line(stderr,diagnostic(locale,"--source-confidence は通常の平文資料に --source と組み合わせて指定してください。",
+                                              "--source-confidence requires --source on a plain-text document in the standard session."));
+            return MD_REJECTED;
+        }
         size_t read_limit=plaintext ? MD_PLAINTEXT_DOCUMENT_LIMIT : MD_MEDIA_INPUT_LIMIT;
         char *original = malloc(read_limit+1u);
         if (!original) return MD_ERROR;
@@ -921,17 +939,18 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         const MdMediaDocument *m=parts[i].media;
         MdResult result = {0};
         MdStatus status;
-        if (parts[i].format==MD_ATTACHMENT_TEXT) {
-            status=md_session_submit_document(session,a->label,a->source,parts[i].binary,
-                                              parts[i].binary_size,&result);
+        if (parts[i].format==MD_ATTACHMENT_TEXT || (!parts[i].binary && m->kind==MD_MEDIA_TEXT)) {
+            const char *text=parts[i].binary ? parts[i].binary : m->text;
+            size_t bytes=parts[i].binary ? parts[i].binary_size : m->bytes;
+            status=a->has_confidence ?
+                md_session_submit_document_confidence(session,a->label,a->source,text,bytes,a->confidence,&result) :
+                md_session_submit_document(session,a->label,a->source,text,bytes,&result);
         } else if (parts[i].binary) {
             status=md_session_submit_binary(session,a->label,a->source,parts[i].binary,
                                             parts[i].binary_size,parts[i].format==MD_ATTACHMENT_WASM,&result);
-        } else if (m->kind!=MD_MEDIA_TEXT) {
+        } else {
             MdDocumentProjection p=attachment_projection(m);
             status=md_session_submit_projected(session,a->label,a->source,m->text,m->bytes,&p,&result);
-        } else {
-            status=md_session_submit_document(session,a->label,a->source,m->text,m->bytes,&result);
         }
         bool written = report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);

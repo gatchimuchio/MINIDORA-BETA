@@ -513,6 +513,48 @@ MdDocumentRangeStatus md_document_range(const char *text,size_t bytes,const char
     return found ? MD_DOCUMENT_RANGE_FOUND : MD_DOCUMENT_RANGE_ABSENT;
 }
 
+bool md_document_confidence_parse(const char *text, size_t length, unsigned *confidence)
+{
+    if (!text || !confidence || !length || length>8u || (text[0]!='0' && text[0]!='1') ||
+        (length>1u && (length<3u || text[1]!='.'))) return false;
+    unsigned fraction=0, scale=MD_DOCUMENT_CONFIDENCE_MAX;
+    for (size_t i=2;i<length;++i) {
+        unsigned char ch=(unsigned char)text[i];
+        if (ch<'0' || ch>'9') return false;
+        scale/=10u;
+        fraction+=(unsigned)(ch-'0')*scale;
+    }
+    if (text[0]=='1' && fraction) return false;
+    *confidence=text[0]=='1' ? MD_DOCUMENT_CONFIDENCE_MAX : fraction;
+    return true;
+}
+
+bool md_document_confidence_node(const MdJson *record, int node, unsigned *confidence)
+{
+    if (!record || node<0 || (size_t)node>=record->count ||
+        record->nodes[node].kind!=MD_JSON_NUMBER) return false;
+    const MdJsonNode *value=&record->nodes[node];
+    return md_document_confidence_parse(value->text,value->text_len,confidence);
+}
+
+void md_document_confidence_write(MdWriter *writer, unsigned confidence)
+{
+    if (confidence>MD_DOCUMENT_CONFIDENCE_MAX) {
+        writer->ok=false;
+    } else if (confidence==MD_DOCUMENT_CONFIDENCE_MAX || confidence==0u) {
+        md_write(writer,confidence ? "1" : "0");
+    } else {
+        char decimal[9];
+        int length=snprintf(decimal,sizeof decimal,"0.%06u",confidence);
+        if (length!=8) {
+            writer->ok=false;
+            return;
+        }
+        while (decimal[length-1]=='0') decimal[--length]='\0';
+        md_write(writer,decimal);
+    }
+}
+
 static bool valid_view(const MdDocumentView *d,bool empty_page) {
     return d->label && safe_text(d->label->text,d->label->text_len,MD_DOCUMENT_LABEL_LIMIT,false) &&
            (!d->source || safe_text(d->source->text,d->source->text_len,MD_DOCUMENT_SOURCE_LIMIT,false)) &&
@@ -642,6 +684,9 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     if (!equals(j,0,"種別","根拠") || (!web && !equals(j,body,"情報源区分","資料入力")) ||
         !equals(j,body,"認識種別","資料記載") || fields(j,body) != (web ? 4u : 3u)) return false;
     int source = md_json_get(j,doc,"出所");
+    int confidence = md_json_get(j,doc,"信頼度");
+    d->has_confidence=confidence>=0;
+    d->confidence=0;
     d->projection = md_json_get(j,doc,"資料構造");
     MdDocumentProjection projection = {0};
     if (d->projection >= 0 && (web || !md_document_projection_read(j,d->projection,&projection)))
@@ -664,19 +709,25 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     const MdJsonNode *media = string_value(j,md_json_get(j,doc,"媒体"));
     d->csv=!web && d->projection<0 && d->label && md_document_csv_name(d->label->text) &&
            equals(j,doc,"媒体","text/csv");
-    return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u) &&
+    return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u)+
+                               (d->has_confidence ? 1u : 0u) &&
            (d->csv || equals(j,doc,"媒体","text/plain") || (web && media && md_web_media_supported(media->text))) &&
-           (source < 0 || d->source) && valid_view(d,empty_page);
+           (source < 0 || d->source) && valid_view(d,empty_page) &&
+           (!d->has_confidence || (!web && !d->csv && d->projection<0 && d->source &&
+                                    !md_document_csv_name(d->label->text) &&
+                                    md_document_confidence_node(j,confidence,&d->confidence)));
 }
 
-bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
-                        const char *text, size_t n, const MdDocumentProjection *projection, bool csv,
-                        char wire[MD_WIRE_CAP]) {
+bool md_document_encode_with_confidence(const MdScope *scope, size_t turn, const char *label, const char *source,
+                                        const char *text, size_t n, const MdDocumentProjection *projection,
+                                        bool csv, const unsigned *confidence, char wire[MD_WIRE_CAP]) {
     size_t label_n = label ? strlen(label) : 0, source_n = source ? strlen(source) : 0;
     bool empty_page=projection && projection->page_number && !projection->ocr.count &&
         text && !n && !text[0];
     if (!safe_text(label,label_n,MD_DOCUMENT_LABEL_LIMIT,false) ||
         (source && !safe_text(source,source_n,MD_DOCUMENT_SOURCE_LIMIT,false)) ||
+        (confidence && (!source || projection || csv || md_document_csv_name(label) ||
+                        *confidence>MD_DOCUMENT_CONFIDENCE_MAX)) ||
         (csv ? (projection || !md_document_csv_name(label) || n>MD_DOCUMENT_LIMIT ||
                 !md_document_csv_text(text,n)) :
                (!empty_page && !safe_text(text,n,MD_DOCUMENT_LIMIT,true)))) return false;
@@ -691,6 +742,10 @@ bool md_document_encode(const MdScope *scope, size_t turn, const char *label, co
         md_write(&w,",\"出所\":");
         md_quote_n(&w,source,source_n);
     }
+    if (confidence) {
+        md_write(&w,",\"信頼度\":");
+        md_document_confidence_write(&w,*confidence);
+    }
     if (projection) {
         if ((!projection->part && !projection->page_number && !projection->ocr.count) || !projection->sha256 || projection->ocr.count > MD_OCR_LINES) return false;
         md_write(&w,",\"資料構造\":");
@@ -700,6 +755,12 @@ bool md_document_encode(const MdScope *scope, size_t turn, const char *label, co
     md_quote_n(&w,text,n);
     md_write(&w,"}}}");
     return w.ok;
+}
+
+bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
+                        const char *text, size_t n, const MdDocumentProjection *projection, bool csv,
+                        char wire[MD_WIRE_CAP]) {
+    return md_document_encode_with_confidence(scope,turn,label,source,text,n,projection,csv,NULL,wire);
 }
 
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,

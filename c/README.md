@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.42` (input contract `C70.r42`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.43` (input contract `C70.r43`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -479,3 +479,9 @@ and JSON follow-ups use that report. With a saved conversation,
 `--read-binary-result ID` returns the original report for its judgment.
 An explicit display limit applies to the complete rendered response.
 Proof generation and stored report size also have their own limits.
+
+### Independent evidence for choice questions
+
+Use `Corroborate the choices in the document.` on an attached choice question. Attach attributed plain-text evidence with `--document FILE --source URI`; the optional `--source-confidence NUMBER` is your assessment of that source. It accepts a value from 0 to 1 with up to six decimal places. When omitted, the source uses nominal weight 1. Attribution and confidence are saved with the document in the conversation. A value of zero contributes no points. Independent matching sources remain countable. Confidence applies to the local attachment.
+
+Direct support compares the terms in each corresponding role. The judgment includes independent source references and the support score for each candidate. Conflicting complete evidence, inadequate support, and close scores stay unresolved.

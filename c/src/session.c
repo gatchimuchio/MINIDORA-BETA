@@ -1589,15 +1589,19 @@ static char *render_saved_answer(const MdSession *s,const char *wire,size_t turn
     return render_parsed_answer(s,wire,turn,&decision,history);
 }
 
+typedef struct {
+    const char *label, *source;
+    const MdDocumentProjection *projection;
+    const unsigned *confidence;
+} DocumentInput;
+
 static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
-                             const char *document, const char *source, const MdDocumentProjection *projection,
-                             bool compact_replay,
-                             MdResult *out) {
+                             const DocumentInput *document, bool compact_replay, MdResult *out) {
     if (!out) return MD_ERROR;
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
-    if ((s->attachment.data && (!document || projection || structured)) ||
+    if ((s->attachment.data && (!document || document->projection || structured)) ||
         (document && attachment_manifest(text,n)!=(s->attachment.data!=NULL))) return MD_REJECTED;
     if (s->journal && s->pending && !s->submitting && !stop_admission(s,INPUT_UNKNOWN)) return MD_ERROR;
     if (s->accepted_turns >= MD_MAX_TURNS)
@@ -1623,7 +1627,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         st=w.ok?MD_OK:MD_REJECTED;
     } else {
         const char *locale=replay_decision ? s->replay_presentation_locale : s->english ? "en" : "ja";
-        st=document ? md_input_prepare_document(&s->scope,turn,document,source,text,n,projection,grammar,&input) :
+        st=document ? md_input_prepare_document_with_confidence(&s->scope,turn,document->label,
+                         document->source,text,n,document->projection,document->confidence,grammar,&input) :
                       md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,locale,&input);
     }
     MdActorInput actor_input;
@@ -1960,12 +1965,12 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
 }
 
 static MdStatus session_step(MdSession *s,const char *text,size_t n,bool structured,const char *replay_decision,
-                             MdInputGrammar grammar,const char *document,const char *source,
-                             const MdDocumentProjection *projection,bool compact_replay,MdResult *out)
+                             MdInputGrammar grammar,const DocumentInput *document,
+                             bool compact_replay,MdResult *out)
 {
     bool acquire=s && s->actor_memory && !s->actor_lease;
     if(acquire && !(s->actor_lease=md_actor_lease(s->actor_memory))) return MD_ERROR;
-    MdStatus st=session_step_inner(s,text,n,structured,replay_decision,grammar,document,source,projection,compact_replay,out);
+    MdStatus st=session_step_inner(s,text,n,structured,replay_decision,grammar,document,compact_replay,out);
     if (s) {
         free(s->binary_output.data);
         s->binary_output=(MdBinaryOutput){0};
@@ -2037,7 +2042,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     if (!finish_session_request(&w,begin)) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,&result);
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R37,NULL,false,&result);
     s->news_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
@@ -2173,7 +2178,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R42,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R43,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2194,7 +2199,7 @@ static MdStatus recheck_research(MdSession *s, const char *prior, const char *ev
     field_string(&w,"識別",evidence);
     md_write(&w,"}");
     if (!finish_session_request(&w,begin)) return MD_ERROR;
-    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R42,NULL,NULL,NULL,false,out);
+    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R43,NULL,false,out);
 }
 
 /* The decision identifies which exact spans of the original input may be
@@ -2300,7 +2305,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R42,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R43,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
@@ -2340,7 +2345,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R42,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R43,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2418,45 +2423,65 @@ static void *attachment_copy(const void *data,size_t bytes,MdAttachmentKind kind
     return copy;
 }
 
-static MdStatus submit_attachment(MdSession *s,const char *label,const char *source,
+static MdStatus submit_attachment(MdSession *s,const DocumentInput *document,
                                  const void *data,size_t bytes,MdAttachmentKind kind,MdResult *out)
 {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     char wire[192];
-    bool csv=kind==MD_ATTACHMENT_TEXT && md_document_csv_name(label);
+    bool csv=kind==MD_ATTACHMENT_TEXT && md_document_csv_name(document->label);
     size_t length=attachment_descriptor(data,bytes,kind,csv,wire);
-    if (!s || !label || !length || s->attachment.data) return MD_REJECTED;
+    if (!s || !document->label || !length || s->attachment.data) return MD_REJECTED;
     void *copy=attachment_copy(data,bytes,kind);
     if (!copy) return MD_ERROR;
     s->attachment=(MdJournalBlob){copy,bytes};
     s->attachment_kind=kind;
     size_t before=s->accepted_turns;
-    MdInputGrammar grammar=kind==MD_ATTACHMENT_TEXT ? plaintext_document_grammar(bytes,csv) : MD_INPUT_C40_R2;
-    MdStatus status=session_step(s,wire,length,false,NULL,grammar,label,source,NULL,false,out);
+    MdInputGrammar grammar=document->confidence ? MD_INPUT_C70_R43 :
+                           kind==MD_ATTACHMENT_TEXT ? plaintext_document_grammar(bytes,csv) : MD_INPUT_C40_R2;
+    MdStatus status=session_step(s,wire,length,false,NULL,grammar,document,false,out);
     s->attachment=(MdJournalBlob){0};
     s->attachment_kind=MD_ATTACHMENT_NONE;
     if (s->accepted_turns==before || s->records[before].binary!=copy) free(copy);
     return status;
 }
 
-MdStatus md_session_submit_document(MdSession *s,const char *label,const char *source,
-                                    const char *text,size_t bytes,MdResult *out)
+static MdStatus submit_document(MdSession *s,const DocumentInput *document,
+                                 const char *text,size_t bytes,MdResult *out)
 {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     if (!s) return MD_ERROR;
-    if (!label) return MD_REJECTED;
+    bool csv=md_document_csv_name(document->label);
+    if (!document->label ||
+        (document->confidence && (!document->source || !document->source[0] || csv ||
+                                  *document->confidence>MD_DOCUMENT_CONFIDENCE_MAX))) return MD_REJECTED;
     if (bytes>MD_DOCUMENT_LIMIT)
-        return submit_attachment(s,label,source,text,bytes,MD_ATTACHMENT_TEXT,out);
-    MdInputGrammar grammar=md_document_csv_name(label) ? MD_INPUT_C70_R41 : MD_INPUT_C70_R17;
-    return session_step(s,text,bytes,false,NULL,grammar,label,source,NULL,false,out);
+        return submit_attachment(s,document,text,bytes,MD_ATTACHMENT_TEXT,out);
+    MdInputGrammar grammar=document->confidence ? MD_INPUT_C70_R43 :
+                           csv ? MD_INPUT_C70_R41 : MD_INPUT_C70_R17;
+    return session_step(s,text,bytes,false,NULL,grammar,document,false,out);
+}
+
+MdStatus md_session_submit_document(MdSession *s,const char *label,const char *source,
+                                    const char *text,size_t bytes,MdResult *out)
+{
+    const DocumentInput document={.label=label,.source=source};
+    return submit_document(s,&document,text,bytes,out);
+}
+
+MdStatus md_session_submit_document_confidence(MdSession *s,const char *label,const char *source,
+                                               const char *text,size_t bytes,unsigned confidence,MdResult *out)
+{
+    const DocumentInput document={.label=label,.source=source,.confidence=&confidence};
+    return submit_document(s,&document,text,bytes,out);
 }
 
 MdStatus md_session_submit_binary(MdSession *s,const char *label,const char *source,
                                   const void *data,size_t bytes,bool wasm,MdResult *out)
 {
-    return submit_attachment(s,label,source,data,bytes,wasm ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN,out);
+    const DocumentInput document={.label=label,.source=source};
+    return submit_attachment(s,&document,data,bytes,wasm ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN,out);
 }
 
 MdStatus md_session_submit_projected(MdSession *s, const char *label, const char *source,
@@ -2464,7 +2489,8 @@ MdStatus md_session_submit_projected(MdSession *s, const char *label, const char
                                      MdResult *out)
 {
     if (!label || !projection) return MD_REJECTED;
-    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,label,source,projection,false,out);
+    const DocumentInput document={.label=label,.source=source,.projection=projection};
+    return session_step(s,text,n,false,NULL,MD_INPUT_C40_R2,&document,false,out);
 }
 
 /* Only contract headers change scope in the child's working view. Original
@@ -2771,6 +2797,7 @@ bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOS
     for (size_t i=0;i<p->count;++i) {
         MdJson j; MdDocumentView doc; MdDocumentProjection projection;
         if (!md_json_parse(&j,p->documents[i],strlen(p->documents[i])) || !md_document_read(&j,&doc) ||
+            doc.has_confidence ||
             (doc.projection>=0 && !md_document_projection_read(&j,doc.projection,&projection))) return false;
         ids[i][0]='\0';
         for (size_t k=0;k<s->accepted_turns;++k) {
@@ -2788,10 +2815,12 @@ bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOS
         if (ids[i][0]) continue;
         MdJson j; MdDocumentView doc; MdDocumentProjection projection; MdResult result={0};
         if (!md_json_parse(&j,p->documents[i],strlen(p->documents[i])) || !md_document_read(&j,&doc) ||
+            doc.has_confidence ||
             (doc.projection>=0 && !md_document_projection_read(&j,doc.projection,&projection))) return false;
-        MdStatus status=session_step(s,doc.text->text,doc.text->text_len,false,NULL,doc.csv ? MD_INPUT_C70_R41 : MD_INPUT_C40_R2,
-                                     doc.label->text,doc.source?doc.source->text:NULL,
-                                     doc.projection>=0?&projection:NULL,false,&result);
+        const DocumentInput document={.label=doc.label->text,.source=doc.source?doc.source->text:NULL,
+                                      .projection=doc.projection>=0?&projection:NULL};
+        MdStatus status=session_step(s,doc.text->text,doc.text->text_len,false,NULL,
+                                     doc.csv ? MD_INPUT_C70_R41 : MD_INPUT_C40_R2,&document,false,&result);
         md_result_release(&result);
         if (status!=MD_OK || !md_make_id(ids[i],"evidence",s->accepted_turns)) return false;
     }
@@ -2822,7 +2851,7 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R37,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
@@ -2862,6 +2891,8 @@ static bool replay_records(void *context, const char *origin, const char *reques
     int origin_body = md_json_get(&j,0,"本体");
     MdInputGrammar grammar = MD_INPUT_LEGACY;
     const char *document = NULL, *source = NULL;
+    int confidence_node=md_json_get(&j,origin_body,"信頼度");
+    unsigned confidence=0;
     MdDocumentProjection projection;
     int projected = md_json_get(&j,origin_body,"資料構造");
     const char *mode = text_field(&j,origin_body,"入力種別");
@@ -2888,11 +2919,16 @@ static bool replay_records(void *context, const char *origin, const char *reques
         grammar = md_input_grammar_from_version(version);
         csv=document && grammar==MD_INPUT_C70_R41 && md_document_csv_name(document);
         if (document && (projected>=0 || (manifest && format!=MD_ATTACHMENT_TEXT) ||
-            (!manifest && grammar!=MD_INPUT_C70_R17 && !csv))) return false;
+            (!manifest && grammar!=MD_INPUT_C70_R17 && grammar!=MD_INPUT_C70_R43 && !csv))) return false;
         if (grammar == MD_INPUT_LEGACY || (structured && grammar < MD_INPUT_C70_R4)) return false;
     }
+    bool attributed=document && grammar==MD_INPUT_C70_R43;
+    if (attributed!=(confidence_node>=0) ||
+        (attributed && (!source || md_document_csv_name(document) || projected>=0 ||
+                        !md_document_confidence_node(&j,confidence_node,&confidence)))) return false;
     if (manifest) {
-        if (format==MD_ATTACHMENT_TEXT && grammar!=plaintext_document_grammar(blob->size,csv)) return false;
+        if (format==MD_ATTACHMENT_TEXT && !attributed &&
+            grammar!=plaintext_document_grammar(blob->size,csv)) return false;
         size_t n=attachment_descriptor(blob->data,blob->size,format,csv,binary_wire);
         if (!n || text->text_len!=n || memcmp(text->text,binary_wire,n)) return false;
     }
@@ -2941,9 +2977,10 @@ static bool replay_records(void *context, const char *origin, const char *reques
     s->replaying_effects = true;
     bool purpose=mode && !strcmp(mode,"用途入力");
     if (purpose) s->purpose_utterance=text->text;
+    const DocumentInput submission={.label=document,.source=source,.projection=projected>=0?&projection:NULL,
+                                    .confidence=attributed?&confidence:NULL};
     MdStatus st = session_step(s,purpose?request:text->text,purpose?strlen(request):text->text_len,
-                               structured,decision,grammar,document,source,
-                               projected >= 0 ? &projection : NULL,compact_replay,&out);
+                               structured,decision,grammar,document?&submission:NULL,compact_replay,&out);
     s->purpose_utterance=NULL;
     s->voice_origin=NULL;
     s->replaying_effects = false;
@@ -3322,4 +3359,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.42 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.43 (JSONL 1)"; }

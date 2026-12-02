@@ -38,20 +38,22 @@ typedef struct {
     bool comparable, negative;
 } MdScienceEvidenceCandidate;
 
+/* Interpretation is versioned so archived inputs replay with their original
+   grammar. All offsets address the supplied UTF-8 bytes. */
+typedef enum {
+    MD_CHOICE_PROPOSITIONS, MD_CHOICE_RELATIONS, MD_CHOICE_CONVERSATIONAL,
+    MD_CHOICE_COMPOSED, MD_CHOICE_ROLE_SELECTORS
+} MdChoiceGrammar;
+
 typedef struct {
     MdJsonSpan stem, anchor;
     size_t count;
+    MdChoiceGrammar grammar;
     bool negative_question, relation_selection;
     MdScienceEvidenceCandidate options[MD_SCIENCE_EVIDENCE_LIMIT];
 } MdScienceEvidenceQuestion;
 
 typedef struct { MdJsonSpan support, refutation; } MdScienceEvidenceMatch;
-
-/* Interpretation is versioned so archived inputs replay with their original
-   grammar. All offsets address the supplied UTF-8 bytes. */
-typedef enum {
-    MD_CHOICE_PROPOSITIONS, MD_CHOICE_RELATIONS, MD_CHOICE_CONVERSATIONAL, MD_CHOICE_COMPOSED
-} MdChoiceGrammar;
 
 bool md_science_evidence_prepare(const char *text, size_t bytes, MdChoiceGrammar grammar,
                                  MdScienceEvidenceQuestion *out);
@@ -61,6 +63,7 @@ bool md_science_evidence_prepare(const char *text, size_t bytes, MdChoiceGrammar
 typedef bool (*MdScienceRelationVisitor)(void *context, const char *atom, size_t bytes,
                                          MdJsonSpan witness);
 bool md_science_evidence_visit_relations(const char *document, size_t bytes,
+                                        MdChoiceGrammar grammar,
                                         MdScienceRelationVisitor visit, void *context);
 
 /* Compare source declarations against the already compiled options. Empty

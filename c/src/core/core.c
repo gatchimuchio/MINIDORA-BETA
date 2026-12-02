@@ -718,6 +718,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
+    bool c70_r43;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
     ArchivedCsvViews *csv_views;
@@ -1717,6 +1718,8 @@ typedef struct {
     const MdRecorded *attached_text;
     const MdRecorded *retained_binary;
     const MdRecorded *result_owner;
+    unsigned confidence;
+    bool has_confidence;
     bool literal, derived, prefer_result, shared_result, prefer_code;
     const char *result_path;
     const MdJson *origin_record;
@@ -1730,6 +1733,8 @@ static void assign_attached_source(ChatSource *source,const MdRecorded *record,c
     source->attached_text=record->attachment_kind==MD_ATTACHMENT_TEXT ? record : NULL;
     source->text=document_source_bytes(record,doc,&source->length);
     source->id=record->id;
+    source->confidence=doc->confidence;
+    source->has_confidence=doc->has_confidence;
     source->begin=0;
     source->end=source->length;
     source->citation=doc->source ? doc->source->text : doc->label->text;
@@ -6169,6 +6174,7 @@ static MdStatus evaluate_purpose(const RequestContext *ctx,const MdJson *j,int o
         status=find_document(ctx,id,&saved,&doc,&record);
         if (status!=MD_OK) break;
         if (!record || !record->active) { *reason="DOCUMENT_NOT_AVAILABLE"; break; }
+        if (doc.has_confidence) { *reason="DOCUMENT_NOT_AVAILABLE"; break; }
         if (record->attachment_kind==MD_ATTACHMENT_TEXT) { *reason="DOCUMENT_RESOURCE_LIMIT"; break; }
         if ((doc.projection>=0 && !md_document_projection_read(&saved,doc.projection,&projection)) ||
             !md_document_encode(&neutral,p->count+1,doc.label->text,doc.source?doc.source->text:NULL,
@@ -8266,6 +8272,7 @@ enum { RESEARCH_SOURCE_LIMIT = 16, RESEARCH_WEB_LIMIT = 6, RESEARCH_CORROBORATIO
 typedef struct {
     size_t count, source[RESEARCH_CORROBORATIONS];
     MdJsonSpan position[RESEARCH_CORROBORATIONS];
+    unsigned score;
 } ResearchCorroboration;
 
 typedef struct {
@@ -8286,6 +8293,8 @@ typedef struct {
 
 typedef struct {
     char identity[RESEARCH_SOURCE_LIMIT][65];
+    unsigned confidence[RESEARCH_SOURCE_LIMIT];
+    uint64_t rated_facts;
     MdJsonSpan witness[MD_REL_SOURCE_FACT_LIMIT][RESEARCH_SOURCE_LIMIT];
 } ResearchOrigins;
 
@@ -8295,6 +8304,7 @@ typedef struct {
     size_t record, slot;
     const char *encoded;
     MdJsonSpan encoded_span;
+    bool rated;
 } ResearchSourcePass;
 
 static bool collect_research_relation(void *opaque,const char *wire,size_t bytes,MdJsonSpan span)
@@ -8324,7 +8334,10 @@ static bool collect_research_relation(void *opaque,const char *wire,size_t bytes
         relations->facts[i]=(MdRelSourceFact){relations->wires[i],bytes,pass->record};
         relations->spans[i]=span;
     }
-    if (pass->origins) pass->origins->witness[i][pass->slot]=span;
+    if (pass->origins) {
+        pass->origins->witness[i][pass->slot]=span;
+        if (pass->rated) pass->origins->rated_facts|=UINT64_C(1)<<i;
+    }
     return true;
 }
 
@@ -8425,13 +8438,14 @@ static MdRelStatus research_relation_support(const RequestContext *ctx,
                                              const MdScienceEvidenceQuestion *compiled,
                                              const MdRelSourceQuery *queries,const size_t *choice,
                                              size_t count,const ResearchRelations *relations,
-                                             ResearchProof *proof,DecisionDetails *details)
+                                             ResearchProof *proof,DecisionDetails *details,
+                                             MdRelDirectMatches *direct)
 {
     if (!count || !relations->count) return MD_REL_OK;
     MdRelSourceResult result[MD_REL_SOURCE_QUERY_LIMIT];
     Evaluation domain={.scope=ctx->scope,.records=ctx->records,.count=ctx->count};
     MdRelStatus status=md_rel_support_sources(queries,count,relations->facts,relations->count,
-                            ctx->records,ctx->count,scoped_claim_conditions,&domain,result);
+                            ctx->records,ctx->count,scoped_claim_conditions,&domain,result,direct);
     if (status!=MD_REL_OK) return status;
     details->relation_records=ctx->records;
     details->relation_count=ctx->count;
@@ -8480,7 +8494,7 @@ static bool research_match_source(const MdScienceEvidenceQuestion *compiled,
     int body=field(&source->saved,0,"本体");
     int material=field(&source->saved,body,"資料");
     if (!str_is(&source->saved,field(&source->saved,material,"媒体"),"application/json")) {
-        if (pass && !md_science_evidence_visit_relations(source->text,source->length,
+        if (pass && !md_science_evidence_visit_relations(source->text,source->length,compiled->grammar,
                                                         collect_research_relation,pass)) return false;
         return md_science_evidence_match(compiled,source->text,source->length,matches);
     }
@@ -8499,7 +8513,7 @@ static bool research_match_source(const MdScienceEvidenceQuestion *compiled,
     if (pass) {
         pass->encoded=source->text;
         pass->encoded_span=(MdJsonSpan){entry.begin,entry.end};
-        if (!md_science_evidence_visit_relations(entry.text,entry_bytes,collect_research_relation,pass))
+        if (!md_science_evidence_visit_relations(entry.text,entry_bytes,compiled->grammar,collect_research_relation,pass))
             return false;
     }
     if (!md_science_evidence_match(compiled,entry.text,entry_bytes,matches)) return false;
@@ -8540,29 +8554,61 @@ static bool research_origin(const ChatSource *source,char identity[65])
     return md_artifact_sha256(name,length,identity);
 }
 
-static ResearchCorroboration research_corroboration(const ResearchOrigins *origins,size_t count,uint64_t facts)
+typedef struct {
+    size_t source;
+    MdJsonSpan position;
+    unsigned weight;
+} ResearchWeightedWitness;
+
+enum { RESEARCH_SCORE_SCALE=100u*MD_REL_MATCH_SCALE };
+
+static ResearchCorroboration research_corroboration(const ResearchOrigins *origins,size_t count,
+                                                    uint64_t facts,const unsigned *strength)
 {
-    ResearchCorroboration result={0};
-    bool used[RESEARCH_SOURCE_LIMIT]={0};
+    ResearchWeightedWitness unique[RESEARCH_SOURCE_LIMIT];
+    size_t distinct=0;
     for (size_t doc=0;doc<count;++doc) {
         if (!origins->identity[doc][0]) continue;
-        bool duplicate=false;
-        for (size_t i=0;i<doc;++i)
-            if (used[i] && !strcmp(origins->identity[doc],origins->identity[i])) {duplicate=true;break;}
-        if (duplicate) continue;
+        ResearchWeightedWitness best={.source=doc};
         for (size_t i=0;i<MD_REL_SOURCE_FACT_LIMIT;++i) {
             MdJsonSpan span=origins->witness[i][doc];
-            if (!(facts & (UINT64_C(1)<<i)) || span.end<=span.begin) continue;
-            used[doc]=true;
-            if (result.count<RESEARCH_CORROBORATIONS) {
-                result.source[result.count]=doc;
-                result.position[result.count]=span;
-            }
-            ++result.count;
-            break;
+            if (span.end<=span.begin || !(strength ? strength[i] : facts & (UINT64_C(1)<<i))) continue;
+            unsigned weight=strength ?
+                (unsigned)((uint64_t)strength[i]*origins->confidence[doc]/MD_DOCUMENT_CONFIDENCE_MAX) : 0;
+            if (!best.position.end || weight>best.weight)
+                best=(ResearchWeightedWitness){doc,span,weight};
         }
+        if (!best.position.end) continue;
+        size_t group=0;
+        while (group<distinct && strcmp(origins->identity[doc],origins->identity[unique[group].source]))
+            ++group;
+        if (group==distinct) unique[distinct++]=best;
+        else if (best.weight>unique[group].weight) unique[group]=best;
+    }
+
+    ResearchCorroboration result={.count=distinct};
+    static const unsigned weights[RESEARCH_CORROBORATIONS]={100u,35u,15u};
+    for (size_t i=0;i<distinct && i<RESEARCH_CORROBORATIONS;++i) {
+        size_t best=i;
+        for (size_t k=i+1u;k<distinct;++k)
+            if (unique[k].weight>unique[best].weight) best=k;
+        ResearchWeightedWitness item=unique[best];
+        unique[best]=unique[i];
+        unique[i]=item;
+        result.source[i]=item.source;
+        result.position[i]=item.position;
+        result.score+=item.weight*weights[i];
     }
     return result;
+}
+
+static bool research_has_rated_support(const MdRelDirectMatches *direct,size_t queries,size_t facts,
+                                       uint64_t rated_facts)
+{
+    for (size_t i=0;i<queries;++i)
+        for (size_t k=0;k<facts;++k)
+            if ((rated_facts & (UINT64_C(1)<<k)) && direct->strength[i][k]) return true;
+    return false;
 }
 
 static unsigned research_direct_score(size_t sources)
@@ -8582,7 +8628,8 @@ static bool research_offered_lookup(const MdJson *saved,int study)
 
 static bool research_unresolved(const ResearchProof *proof)
 {
-    return !proof->support && !proof->positive_facts && !proof->refutation && !proof->negative_facts;
+    return !proof->support && !proof->positive_facts && !proof->direct.score &&
+           !proof->refutation && !proof->negative_facts;
 }
 
 static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int op,
@@ -8636,7 +8683,8 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     MdScienceEvidenceQuestion local;
     const MdScienceEvidenceQuestion *compiled=&local;
     struct MdChoiceMemo *memo=ctx->rechecking ? NULL : ctx->choice_memo;
-    MdChoiceGrammar grammar=ctx->c70_r40 ? MD_CHOICE_COMPOSED :
+    MdChoiceGrammar grammar=ctx->c70_r43 ? MD_CHOICE_ROLE_SELECTORS :
+                            ctx->c70_r40 ? MD_CHOICE_COMPOSED :
                             ctx->c70_r14 ? MD_CHOICE_CONVERSATIONAL :
                             ctx->c70_r12 ? MD_CHOICE_RELATIONS : MD_CHOICE_PROPOSITIONS;
     if (memo && memo->question && memo->grammar==grammar && !strcmp(memo->sha256,digest)) compiled=memo->question;
@@ -8722,14 +8770,18 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
         *reason="RESEARCH_FORM_UNRESOLVED";
         return MD_OK;
     }
+    bool rankable=ctx->c70_r43 && !public_lookup && query_count==compiled->count;
     for (size_t k=0;k<total;++k) {
         ChatSource source={0};
         MdScienceEvidenceMatch matches[MD_SCIENCE_EVIDENCE_LIMIT];
         if (!read_attached_source(ctx,records[k],&source)) return MD_ERROR;
         if (!source.length) continue;
-        if (corroborate && !research_origin(&source,origins.identity[k])) return MD_ERROR;
-        ResearchSourcePass pass={.relations=&relations,.origins=corroborate ? &origins : NULL,
-                                 .record=(size_t)(records[k]-ctx->records),.slot=k};
+        bool track_origins=corroborate || rankable;
+        if (track_origins && !research_origin(&source,origins.identity[k])) return MD_ERROR;
+        origins.confidence[k]=source.has_confidence ? source.confidence : MD_DOCUMENT_CONFIDENCE_MAX;
+        ResearchSourcePass pass={.relations=&relations,.origins=track_origins ? &origins : NULL,
+                                 .record=(size_t)(records[k]-ctx->records),.slot=k,
+                                 .rated=source.has_confidence};
         if (!research_match_source(compiled,has_anchor ? anchor : NULL,ctx->c70_r39 ? text : NULL,length,
                                    &source,matches,query_count ? &pass : NULL)) {
             *reason=relations.limited ? "SPECIALIZED_RESOURCE_LIMIT" : "RESEARCH_SOURCE_UNRESOLVED";
@@ -8747,33 +8799,45 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
             }
         }
     }
+    bool score_direct=rankable && (corroborate || origins.rated_facts);
+    MdRelDirectMatches direct={.opposite=compiled->negative_question};
     MdRelStatus closure=research_relation_support(ctx,compiled,queries,choices,query_count,
-                                                &relations,proof,details);
+                                                &relations,proof,details,score_direct ? &direct : NULL);
     if (closure==MD_REL_LIMIT) {
         *reason="SPECIALIZED_RESOURCE_LIMIT";
         return MD_OK;
     }
     if (closure!=MD_REL_OK) return MD_ERROR;
+    if (score_direct && !corroborate)
+        corroborate=research_has_rated_support(&direct,query_count,relations.count,origins.rated_facts);
+    bool ranked=rankable && corroborate;
     bool relation_selection=ctx->c70_r12 && compiled->relation_selection;
     size_t selected=0,supports=0,open=0;
     bool conflict=false, corroborated=false;
     unsigned best=0, second=0;
     for (size_t i=0;i<compiled->count;++i) {
-        bool support=proof[i].support || proof[i].positive_facts;
+        if (corroborate)
+            proof[i].direct=research_corroboration(&origins,total,proof[i].direct_facts,
+                                                  ranked ? direct.strength[i] : NULL);
+        if (ranked && !proof[i].negative_facts) proof[i].negative_facts=direct.refutation[i];
+        bool support=proof[i].support || proof[i].positive_facts || proof[i].direct.score;
         bool refutation=proof[i].refutation || proof[i].negative_facts;
         if (research_unresolved(&proof[i])) ++open;
         if (proof[i].scope_conflict || (support && refutation)) conflict=true;
         if (support) {if (!corroborate) selected=i;++supports;}
         if (!corroborate) continue;
-        proof[i].direct=research_corroboration(&origins,total,proof[i].direct_facts);
-        unsigned score=support ? research_direct_score(proof[i].direct.count) : 0;
+        unsigned score=ranked ? proof[i].direct.score :
+                       support ? research_direct_score(proof[i].direct.count) : 0;
         if (score>best) { second=best; best=score; selected=i; }
         else if (score>second) second=score;
     }
     if (corroborate) {
         size_t minimum=relation_selection ? 1u : 2u;
-        corroborated=best>=research_direct_score(minimum) && best-second>=15u;
-        if (best>=research_direct_score(minimum) && !corroborated) conflict=true;
+        unsigned threshold=ranked ? 60u*MD_REL_MATCH_SCALE : research_direct_score(minimum);
+        unsigned margin=ranked ? 15u*MD_REL_MATCH_SCALE : 15u;
+        bool eligible=best>=threshold && (!ranked || proof[selected].direct.count>=minimum);
+        corroborated=eligible && best-second>=margin;
+        if (eligible && !corroborated) conflict=true;
     }
 
     MdWriter evidence={result->evidence,0,sizeof result->evidence,true};
@@ -8818,6 +8882,14 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
             int written=snprintf(quantity,sizeof quantity,",\"独立支持数\":%zu",proof[i].direct.count);
             if (written<0 || (size_t)written>=sizeof quantity) evidence.ok=false;
             else md_write(&evidence,quantity);
+            if (ranked) {
+                char score[64];
+                unsigned points=proof[i].direct.score;
+                int bytes=snprintf(score,sizeof score,",\"独立支持点\":%u.%08u",
+                                    points/RESEARCH_SCORE_SCALE,points%RESEARCH_SCORE_SCALE);
+                if (bytes<0 || (size_t)bytes>=sizeof score) evidence.ok=false;
+                else md_write(&evidence,score);
+            }
             if (proof[i].direct.count) {
                 md_write(&evidence,",\"独立根拠\":[");
                 for (size_t k=0;k<proof[i].direct.count && k<RESEARCH_CORROBORATIONS;++k) {
@@ -13101,6 +13173,20 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         if (str_is(&j,field(&j,eb,"情報源区分"),"資料入力")) {
             MdDocumentView document;
             if (!md_document_read(&j,&document)) return MD_REJECTED;
+            if (document.has_confidence) {
+                MdJson origin;
+                unsigned confidence;
+                if (grammar<MD_INPUT_C70_R43 || document.projection>=0 || !document.source ||
+                    !md_json_parse(&origin,input->origin,strlen(input->origin))) return MD_REJECTED;
+                int provenance=field(&origin,0,"本体");
+                if (!str_is(&origin,field(&origin,provenance,"入力種別"),"資料本文") ||
+                    !md_document_confidence_node(&origin,field(&origin,provenance,"信頼度"),&confidence) ||
+                    confidence!=document.confidence ||
+                    !str_is(&origin,field(&origin,provenance,"資料名称"),document.label->text) ||
+                    !str_is(&origin,field(&origin,provenance,"出所"),document.source->text) ||
+                    document.text->text_len!=source_len ||
+                    memcmp(document.text->text,input->source,source_len)) return MD_REJECTED;
+            }
             if (document.projection >= 0) {
                 MdJson origin;
                 MdDocumentProjection physical, projected;
@@ -13222,6 +13308,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r37 = grammar >= MD_INPUT_C70_R37,
         .c70_r39 = grammar >= MD_INPUT_C70_R39,
         .c70_r40 = grammar >= MD_INPUT_C70_R40,
+        .c70_r43 = grammar >= MD_INPUT_C70_R43,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,

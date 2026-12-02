@@ -15,7 +15,17 @@ typedef struct {
     const MdJsonNode *label, *source, *text;
     int projection;
     bool csv;
+    unsigned confidence; /* Millionths, present only when has_confidence is true. */
+    bool has_confidence;
 } MdDocumentView;
+
+enum { MD_DOCUMENT_CONFIDENCE_MAX = 1000000 };
+bool md_document_confidence_parse(const char *text, size_t length, unsigned *confidence);
+bool md_document_confidence_node(const MdJson *record, int node, unsigned *confidence);
+void md_document_confidence_write(MdWriter *writer, unsigned confidence);
+MdStatus md_session_submit_document_confidence(MdSession *session, const char *label, const char *source,
+                                               const char *text, size_t bytes, unsigned confidence,
+                                               MdResult *result);
 
 bool md_document_projection_read(const MdJson *record, int node, MdDocumentProjection *projection);
 void md_document_projection_write(MdWriter *writer, const MdDocumentProjection *projection);
@@ -68,6 +78,10 @@ bool md_document_read(const MdJson *record, MdDocumentView *document);
 bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
                         const char *text, size_t n, const MdDocumentProjection *projection, bool csv,
                         char wire[MD_WIRE_CAP]);
+
+bool md_document_encode_with_confidence(const MdScope *scope, size_t turn, const char *label, const char *source,
+                                        const char *text, size_t n, const MdDocumentProjection *projection,
+                                        bool csv, const unsigned *confidence, char wire[MD_WIRE_CAP]);
 
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
                              const char *host, const MdWebObservation *observation, bool rich,

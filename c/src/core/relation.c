@@ -1184,11 +1184,75 @@ static MdRelStatus read_source_facts(const MdRelSourceFact *facts, size_t fact_c
     return MD_REL_OK;
 }
 
+typedef struct { const char *text; size_t bytes; } NamePart;
+
+static bool name_part_equal(NamePart a,NamePart b)
+{
+    return a.bytes==b.bytes && !memcmp(a.text,b.text,a.bytes);
+}
+
+/* Evidence terms have already passed the relation parser. Compare their
+   complete components, once per distinct component of the requested role. */
+static size_t name_parts(const char *name,NamePart parts[MD_ID_LIMIT])
+{
+    size_t count=0;
+    while (*name) {
+        if (*name==' ') { ++name; continue; }
+        const char *start=name;
+        while (*name && *name!=' ') ++name;
+        NamePart part={start,(size_t)(name-start)};
+        size_t at=0;
+        while (at<count && !name_part_equal(part,parts[at])) ++at;
+        if (at==count) parts[count++]=part;
+    }
+    return count;
+}
+
+static bool term_overlap(const Term *goal,const Term *fact,uint64_t *hits,uint64_t *total)
+{
+    if (terms_equal(goal,fact)) { *hits=*total=1u; return true; }
+    if (goal->kind!=fact->kind || goal->literal_name!=fact->literal_name ||
+        goal->kind==TERM_INTEGER || goal->kind==TERM_VARIABLE) return false;
+    NamePart wanted[MD_ID_LIMIT], available[MD_ID_LIMIT];
+    size_t n=name_parts(goal->value.id,wanted), m=name_parts(fact->value.id,available);
+    uint64_t matched=0;
+    for (size_t i=0;i<n;++i) {
+        for (size_t k=0;k<m;++k) {
+            if (!name_part_equal(wanted[i],available[k])) continue;
+            ++matched;
+            break;
+        }
+    }
+    *hits=matched;
+    *total=n;
+    return n && 5u*matched>=3u*n;
+}
+
+static unsigned direct_match_strength(const Atom *goal,const Atom *fact)
+{
+    if (goal->count!=2u || !same_roles(goal,fact)) return 0;
+    uint64_t numerator=1u, denominator=1u;
+    for (size_t role=0;role<2u;++role) {
+        uint64_t hits,total;
+        if (!term_overlap(&goal->roles[role].term,&fact->roles[role].term,&hits,&total)) return 0;
+        numerator*=hits;
+        denominator*=total;
+    }
+    const uint64_t square=numerator*MD_REL_MATCH_SCALE*MD_REL_MATCH_SCALE/denominator;
+    unsigned low=0, high=MD_REL_MATCH_SCALE+1u;
+    while (high-low>1u) {
+        unsigned mid=low+(high-low)/2u;
+        if ((uint64_t)mid*mid<=square) low=mid;
+        else high=mid;
+    }
+    return low;
+}
+
 MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query_count,
                                    const MdRelSourceFact *facts, size_t fact_count,
                                    const MdRecorded *records, size_t record_count,
                                    MdRelConditionGate gate, void *context,
-                                   MdRelSourceResult *results)
+                                   MdRelSourceResult *results, MdRelDirectMatches *direct)
 {
     if (!queries || !query_count || !results || (!facts && fact_count) || (!records && record_count))
         return MD_REL_INVALID;
@@ -1196,6 +1260,10 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
         record_count > MD_MAX_TURNS) return MD_REL_LIMIT;
     Atom goals[MD_REL_SOURCE_QUERY_LIMIT] = {0};
     memset(results, 0, query_count * sizeof *results);
+    if (direct) {
+        memset(direct->refutation,0,sizeof direct->refutation);
+        memset(direct->strength,0,sizeof direct->strength);
+    }
     for (size_t i = 0; i < query_count; ++i) {
         if (!read_source_atom(queries[i].wire, queries[i].bytes, &goals[i])) return MD_REL_INVALID;
     }
@@ -1222,8 +1290,23 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
             }
             for (size_t k = 0; k < fact_count; ++k) {
                 const Fact *source = &sources[k];
-                if (!same_atom(&source->atom, goal, false)) continue;
-                if (source->atom.positive == goal->positive)
+                bool exact=same_atom(&source->atom,goal,false);
+                bool same_sign=source->atom.positive==goal->positive;
+                if (direct && same_sign!=direct->opposite) {
+                    unsigned strength=exact ? MD_REL_MATCH_SCALE : direct_match_strength(goal,&source->atom);
+                    direct->strength[i][k]=strength;
+                    if (strength && !exact && !direct->refutation[i]) {
+                        for (size_t other=0;other<fact_count;++other) {
+                            const Fact *opposed=&sources[other];
+                            if (opposed->atom.positive==source->atom.positive ||
+                                !same_atom(&source->atom,&opposed->atom,false)) continue;
+                            direct->refutation[i]=opposed->source_facts;
+                            break;
+                        }
+                    }
+                }
+                if (!exact) continue;
+                if (same_sign)
                     out->direct_support_facts |= source->source_facts;
                 else
                     out->direct_refutation_facts |= source->source_facts;
