@@ -14,6 +14,7 @@ typedef struct {
 typedef struct {
     const MdJsonNode *label, *source, *text;
     int projection;
+    bool csv;
 } MdDocumentView;
 
 bool md_document_projection_read(const MdJson *record, int node, MdDocumentProjection *projection);
@@ -61,9 +62,11 @@ MdDocumentRangeStatus md_document_range(const char *text, size_t bytes,
                                         unsigned year, MdDocumentRange *out);
 bool md_document_metric_same(const char *left, MdJsonSpan a, const char *right, MdJsonSpan b);
 
+bool md_document_csv_name(const char *label);
+bool md_document_csv_text(const char *text, size_t bytes);
 bool md_document_read(const MdJson *record, MdDocumentView *document);
 bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
-                        const char *text, size_t n, const MdDocumentProjection *projection,
+                        const char *text, size_t n, const MdDocumentProjection *projection, bool csv,
                         char wire[MD_WIRE_CAP]);
 
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,

@@ -6,14 +6,20 @@
 #include <stdint.h>
 
 #define MD_CSV_ROW_LIMIT 4097u
-#define MD_CSV_COLUMN_LIMIT 128u
-#define MD_CSV_CELL_LIMIT 16384u
 #define MD_CSV_SOURCE_LIMIT 1048576u
-#define MD_CSV_COMPARE_COLUMN_LIMIT 256u
+#define MD_CSV_COLUMN_LIMIT 256u
+#define MD_CSV_COMPARE_COLUMN_LIMIT MD_CSV_COLUMN_LIMIT
 #define MD_CSV_COMPARE_CELL_LIMIT 65536u
 #define MD_CSV_COMPARE_SOURCE_LIMIT 256000u
 #define MD_JSON_TABLE_SOURCE_LIMIT 256000u
 #define MD_JSON_TABLE_NODE_LIMIT 32768u
+
+typedef enum { MD_CSV_LEGACY_TEXT, MD_CSV_UTF8_TEXT } MdCsvTextMode;
+
+static inline bool md_csv_text_byte(unsigned char ch)
+{
+    return ch != 0x7fu && (ch >= 0x20u || ch == '\t' || ch == '\r' || ch == '\n');
+}
 
 typedef enum {
     MD_CSV_OK, MD_CSV_INVALID, MD_CSV_NOT_RECTANGULAR,
@@ -56,16 +62,16 @@ typedef struct {
    Kinds describe spellings. A consumer chooses whether a value is numeric
    in its operation and can always recover the exact decoded text. */
 MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
-                         size_t end, MdCsvTable *out);
+                         size_t end, MdCsvTextMode mode, MdCsvTable *out);
 /* A comparison can carry up to 4096 data rows plus its header. The wider
-   column and cell limits apply here while the legacy parser keeps its limits. */
+   cell and source budgets apply here while legacy readers keep their limits. */
 MdCsvStatus md_csv_parse_compare(const char *source, size_t length, size_t begin,
-                                 size_t end, MdCsvTable *out);
+                                 size_t end, MdCsvTextMode mode, MdCsvTable *out);
 /* Parse one attachment with exact ordered ASCII reserved markers or complete
    Japanese 変更前/変更後 label lines. Both tables retain absolute source offsets.
    On error both outputs own no data and carry the same fault offset. */
 MdCsvStatus md_csv_pair_parse(const char *source, size_t length, size_t begin,
-                              size_t end, MdCsvTable *left, MdCsvTable *right);
+                              size_t end, MdCsvTextMode mode, MdCsvTable *left, MdCsvTable *right);
 /* Read the named JSON string table schema {"columns":[...],"rows":[[...],...]}.
    Row 0 contains decoded column labels. Values are owned by the table and
    their ranges still refer to the original UTF-8 source, including quotes.
@@ -97,7 +103,7 @@ void md_csv_release(MdCsvTable *table);
    Field spans include quotes and exclude separators. Spans and output bytes
    are valid only on success. Capacity includes the required trailing NUL. */
 MdCsvStatus md_csv_export_text(const MdCsvTable *table, char *out, size_t capacity,
-                               size_t *written, MdCsvSpan *output_cells);
+                               MdCsvTextMode mode, size_t *written, MdCsvSpan *output_cells);
 
 typedef struct {
     size_t offset, count;

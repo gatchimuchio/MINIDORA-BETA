@@ -707,6 +707,7 @@ typedef struct {
     const char *actor_view;
     MdBinaryOutput *binary_output;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
+    MdCsvTextMode csv_text;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -1819,13 +1820,6 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
     return MD_OK;
 }
 
-static bool csv_attachment_name(const char *name)
-{
-    const char *ext=strrchr(name,'.');
-    return ext && strlen(ext)==4u && (ext[1]=='c' || ext[1]=='C') &&
-        (ext[2]=='s' || ext[2]=='S') && (ext[3]=='v' || ext[3]=='V');
-}
-
 static MdStatus attached_records(const RequestContext *ctx,bool tables,
                                  const MdRecorded *records[DOCUMENT_COLLECTION_LIMIT],
                                  size_t *count,const char **reason)
@@ -1845,7 +1839,7 @@ static MdStatus attached_records(const RequestContext *ctx,bool tables,
         if (!md_document_read(&doc,&view)) return MD_ERROR;
         if (tables) {
             bool xlsx=str_is(&doc,field(&doc,view.projection,"形式"),"XLSX");
-            if (!xlsx && (view.projection>=0 || !csv_attachment_name(view.label->text))) continue;
+            if (!xlsx && (view.projection>=0 || !md_document_csv_name(view.label->text))) continue;
         }
         if (*count==DOCUMENT_COLLECTION_LIMIT) {
             *count=0;
@@ -2541,7 +2535,7 @@ static MdStatus evaluate_csv(const RequestContext *ctx, const MdJson *j, int op,
     MdStatus selected = csv_source(ctx,j,target,&source,details,raw,reason);
     if (selected != MD_OK || !source.text) return selected;
     MdCsvTable table = {0};
-    MdCsvStatus parsed = md_csv_parse(source.text,source.length,source.begin,source.end,&table);
+    MdCsvStatus parsed = md_csv_parse(source.text,source.length,source.begin,source.end,ctx->csv_text,&table);
     if (parsed != MD_CSV_OK) {
         *reason = parsed == MD_CSV_LIMIT ? "CSV_RESOURCE_LIMIT" :
                   parsed == MD_CSV_NO_MEMORY ? "CSV_READ_FAILED" :
@@ -3168,7 +3162,8 @@ static MdStatus csv_selection_documents(const RequestContext *ctx,CsvSelection *
 
 /* Keep exact values and source coordinates in their original table. The
    common index stores only keys and their corresponding source rows. */
-static MdStatus csv_selection_index(CsvSelection *selection,CsvName group,CsvName amount,
+static MdStatus csv_selection_index(CsvSelection *selection,MdCsvTextMode mode,
+                                    CsvName group,CsvName amount,
                                     CsvName filter_column,CsvName filter_value,const char **reason)
 {
     const size_t count=selection->count;
@@ -3188,7 +3183,7 @@ static MdStatus csv_selection_index(CsvSelection *selection,CsvName group,CsvNam
         CsvDocument *doc=&selection->documents[i];
         const ChatSource *source=&doc->source;
         size_t filter=0;
-        MdCsvStatus parsed=md_csv_parse(source->text,source->length,source->begin,source->end,&doc->table);
+        MdCsvStatus parsed=md_csv_parse(source->text,source->length,source->begin,source->end,mode,&doc->table);
         if (parsed==MD_CSV_OK) parsed=md_csv_column(&doc->table,group.text,group.size,&doc->key);
         if (parsed==MD_CSV_OK) parsed=md_csv_column(&doc->table,amount.text,amount.size,&doc->value);
         if (parsed==MD_CSV_OK && filter_column.text)
@@ -3229,7 +3224,7 @@ static MdStatus csv_selection_index(CsvSelection *selection,CsvName group,CsvNam
         return MD_OK;
     }
     if (!key_text.ok) { *reason="CSV_RESOURCE_LIMIT"; return MD_OK; }
-    MdCsvStatus parsed=md_csv_parse(selection->keys,key_text.len,0,key_text.len,&selection->index);
+    MdCsvStatus parsed=md_csv_parse(selection->keys,key_text.len,0,key_text.len,mode,&selection->index);
     if (parsed!=MD_CSV_OK) { *reason=csv_extended_failure(parsed); return MD_OK; }
     return selection->index.rows==member ? MD_OK : MD_ERROR;
 }
@@ -3261,7 +3256,7 @@ static MdStatus csv_collection_groups(const RequestContext *ctx,const MdChatSpan
     const CsvName group={ctx->source+inputs[0].begin,inputs[0].end-inputs[0].begin};
     const CsvName amount={ctx->source+inputs[1].begin,inputs[1].end-inputs[1].begin};
     const CsvName key=filter ? (CsvName){ctx->source+filter->begin,filter->end-filter->begin} : (CsvName){0};
-    status=csv_selection_index(&selection,group,amount,filter?group:(CsvName){0},key,reason);
+    status=csv_selection_index(&selection,ctx->csv_text,group,amount,filter?group:(CsvName){0},key,reason);
     if (status!=MD_OK || *reason) {
         if (status==MD_OK && *reason && !strcmp(*reason,"CSV_FILTER_NO_MATCH"))
             csv_selection_dependencies(details,&selection);
@@ -4011,13 +4006,13 @@ static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,in
     if (wrapped) {
         const ChatSource *s=&sources[0];
         parsed=json ? md_json_table_pair_parse(s->text,s->length,s->begin,s->end,&tables[0],&tables[1]) :
-                      md_csv_pair_parse(s->text,s->length,s->begin,s->end,&tables[0],&tables[1]);
+                      md_csv_pair_parse(s->text,s->length,s->begin,s->end,ctx->csv_text,&tables[0],&tables[1]);
     } else {
         parsed=MD_CSV_OK;
         for (size_t i=0;i<2u && parsed==MD_CSV_OK;++i) {
             const ChatSource *s=&sources[i];
             parsed=json ? md_json_table_parse_wide(s->text,s->length,s->begin,s->end,&tables[i]) :
-                          md_csv_parse_compare(s->text,s->length,s->begin,s->end,&tables[i]);
+                          md_csv_parse_compare(s->text,s->length,s->begin,s->end,ctx->csv_text,&tables[i]);
         }
     }
     MdStatus status=MD_OK;
@@ -4796,7 +4791,7 @@ static MdStatus convert_query_table(const RequestContext *ctx,const char *source
     MdCsvSpan *positions=malloc(table->rows*table->columns*sizeof *positions);
     if (!csv || !positions) { free(csv); free(positions); return MD_ERROR; }
     size_t bytes;
-    MdCsvStatus exported=md_csv_export_text(table,csv,capacity,&bytes,positions);
+    MdCsvStatus exported=md_csv_export_text(table,csv,capacity,ctx->csv_text,&bytes,positions);
     if (exported!=MD_CSV_OK) {
         *reason=exported==MD_CSV_FORMULA_RISK ? "CSV_FORMULA_RISK" :
                 exported==MD_CSV_EXPORT_CHARACTER ? "CSV_CHARACTER" : csv_extended_failure(exported);
@@ -5108,7 +5103,7 @@ static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j
     MdCsvTable a = {0}, b = {0};
     size_t cols[2];
     MdCsvStatus status;
-    if (!json_table) status=md_csv_parse(left.text,left.length,left.begin,left.end,&a);
+    if (!json_table) status=md_csv_parse(left.text,left.length,left.begin,left.end,ctx->csv_text,&a);
     else if (ctx->c70_r25) status=md_json_table_parse_wide(left.text,left.length,left.begin,left.end,&a);
     else status=md_json_table_parse(left.text,left.length,left.begin,left.end,&a);
     if (status!=MD_CSV_OK && json_table) {
@@ -5119,7 +5114,7 @@ static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j
         return MD_OK;
     }
     if (status == MD_CSV_OK && !grouped)
-        status = md_csv_parse(right.text,right.length,right.begin,right.end,&b);
+        status = md_csv_parse(right.text,right.length,right.begin,right.end,ctx->csv_text,&b);
     for (size_t i = 0; i < 2u && status == MD_CSV_OK; ++i)
         status=md_csv_column(i==0 || grouped ? &a : &b,names[i].text,names[i].size,&cols[i]);
 
@@ -6148,7 +6143,7 @@ static MdStatus evaluate_purpose(const RequestContext *ctx,const MdJson *j,int o
         if (record->attachment_kind==MD_ATTACHMENT_TEXT) { *reason="DOCUMENT_RESOURCE_LIMIT"; break; }
         if ((doc.projection>=0 && !md_document_projection_read(&saved,doc.projection,&projection)) ||
             !md_document_encode(&neutral,p->count+1,doc.label->text,doc.source?doc.source->text:NULL,
-                                doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,
+                                doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,doc.csv,
                                 p->documents[p->count])) { status=MD_REJECTED; break; }
         details->source_ids[p->count++]=record->id;
     }
@@ -7032,7 +7027,7 @@ static bool retained_csv_source(const MdRecorded *record,const MdJson *saved,Cha
     size_t bytes;
     char digest[65];
     if (!str_is(saved,field(saved,value,"実行状態"),"正常終了") || !nonempty_string(saved,name) ||
-        !csv_attachment_name(saved->nodes[name].text) ||
+        !md_document_csv_name(saved->nodes[name].text) ||
         !nonnegative_index(saved,field(saved,proof,"バイト数"),MD_BINARY_DOCUMENT_LIMIT,&bytes) ||
         !bytes || bytes!=record->binary_size || memchr(record->binary,0,bytes) ||
         !md_utf8_valid(record->binary,bytes) || !md_artifact_sha256(record->binary,bytes,digest) ||
@@ -7556,7 +7551,7 @@ static MdStatus render_chart(const RequestContext *ctx,const MdJson *j,int ref,i
     const CsvName amount={j->nodes[value].text,j->nodes[value].text_len};
     const CsvName filter_column=filter<0 ? (CsvName){0} : (CsvName){j->nodes[column].text,j->nodes[column].text_len};
     const CsvName filter_value=filter<0 ? (CsvName){0} : (CsvName){j->nodes[match].text,j->nodes[match].text_len};
-    status=csv_selection_index(&selection,key,amount,filter_column,filter_value,reason);
+    status=csv_selection_index(&selection,ctx->csv_text,key,amount,filter_column,filter_value,reason);
     if (status!=MD_OK || *reason) goto done;
     MdGraphicsStatus graphics=md_chart_from_index(&selection.index,0,chart_value_cell,&selection,
                                                   values,j->nodes[title].text,ctx->knowledge,&rendered);
@@ -7702,7 +7697,7 @@ static MdStatus evaluate_graphics(const RequestContext *ctx,const MdJson *j,int 
                 !nonempty_string(j,title)) return MD_REJECTED;
             MdCsvTable table = {0};
             size_t group_col = 0, value_col = 0;
-            MdCsvStatus csv = md_csv_parse(source.text,source.length,source.begin,source.end,&table);
+            MdCsvStatus csv = md_csv_parse(source.text,source.length,source.begin,source.end,ctx->csv_text,&table);
             if (csv == MD_CSV_OK)
                 csv = md_csv_column(&table,j->nodes[group].text,j->nodes[group].text_len,&group_col);
             if (csv == MD_CSV_OK)
@@ -7908,7 +7903,8 @@ static bool record_binary_output(MdWriter *w,const char *name,const void *data,s
     return true;
 }
 
-static MdStatus wasm_csv_program(const MdJson *j,int options,const ChatSource *source,
+static MdStatus wasm_csv_program(MdCsvTextMode mode,const MdJson *j,int options,
+                                 const ChatSource *source,
                                  MdWasmProgram *program,const char **reason)
 {
     int group = field(j,options,"群列"), sum = field(j,options,"合計列"), run = field(j,options,"実行");
@@ -7917,7 +7913,7 @@ static MdStatus wasm_csv_program(const MdJson *j,int options,const ChatSource *s
         (run >= 0 && !kind(j,run,MD_JSON_TRUE) && !kind(j,run,MD_JSON_FALSE))) return MD_REJECTED;
     MdCsvTable table = {0};
     size_t group_col = 0, sum_col = 0;
-    MdCsvStatus csv = md_csv_parse(source->text,source->length,source->begin,source->end,&table);
+    MdCsvStatus csv = md_csv_parse(source->text,source->length,source->begin,source->end,mode,&table);
     if (csv == MD_CSV_OK)
         csv = md_csv_column(&table,j->nodes[group].text,j->nodes[group].text_len,&group_col);
     if (csv == MD_CSV_OK && sum >= 0)
@@ -7933,11 +7929,12 @@ static MdStatus wasm_csv_program(const MdJson *j,int options,const ChatSource *s
     return status == MD_WASM_NO_MEMORY ? MD_ERROR : MD_OK;
 }
 
-static MdStatus evaluate_wasm_csv(const MdJson *j,int options,const ChatSource *source,bool proof,
+static MdStatus evaluate_wasm_csv(MdCsvTextMode mode,const MdJson *j,int options,
+                                 const ChatSource *source,bool proof,
                                    MdWriter *w,const char **reason)
 {
     MdWasmProgram program = {0};
-    MdStatus compiled = wasm_csv_program(j,options,source,&program,reason);
+    MdStatus compiled = wasm_csv_program(mode,j,options,source,&program,reason);
     if (compiled != MD_OK || *reason) return compiled;
     int run = field(j,options,"実行");
     MdWasmStatus status = MD_WASM_OK;
@@ -8020,7 +8017,7 @@ static MdStatus recover_wasm_packet(const RequestContext *ctx,const ChatSource *
         *reason = "WASM_INPUT_UNAVAILABLE";
         return MD_OK;
     }
-    MdStatus built = wasm_csv_program(saved,definition,&origin,program,reason);
+    MdStatus built = wasm_csv_program(ctx->csv_text,saved,definition,&origin,program,reason);
     if (built != MD_OK || *reason) return built;
     char hash[65];
     if (program->module.length != size || memcmp(program->module.bytes,module,size) ||
@@ -8068,7 +8065,7 @@ static MdStatus evaluate_wasm(const RequestContext *ctx,const MdJson *j,int op,
     const MdRecorded *module_document=NULL, *stdin_document=NULL;
     md_write(&w,"{\"種別\":\"JSON\",\"値\":{");
     if (compile) {
-        state = evaluate_wasm_csv(j,options,&source,ctx->c70_r9,&w,reason);
+        state = evaluate_wasm_csv(ctx->csv_text,j,options,&source,ctx->c70_r9,&w,reason);
         if (state != MD_OK || *reason) { details->quote[0] = '\0'; return state; }
     } else {
         uint8_t inline_module[MD_ARTIFACT_LIMIT];
@@ -9580,9 +9577,8 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
         MdJson loaded;
         if (!md_json_parse(&loaded,record->wire,strlen(record->wire)) ||
             !header(&loaded,"根拠",record->id,ctx->scope)) return MD_ERROR;
-        int body=field(&loaded,0,"本体"), document=field(&loaded,body,"資料");
-        if (!str_is(&loaded,field(&loaded,body,"情報源区分"),"資料入力") ||
-            !str_is(&loaded,field(&loaded,document,"媒体"),"text/plain")) continue;
+        int body=field(&loaded,0,"本体");
+        if (!str_is(&loaded,field(&loaded,body,"情報源区分"),"資料入力")) continue;
         MdDocumentView material;
         if (!md_document_read(&loaded,&material)) return MD_ERROR;
         if (material.projection>=0) continue;
@@ -13131,6 +13127,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r37 = grammar >= MD_INPUT_C70_R37,
         .c70_r39 = grammar >= MD_INPUT_C70_R39,
         .c70_r40 = grammar >= MD_INPUT_C70_R40,
+        .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

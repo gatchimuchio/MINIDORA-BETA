@@ -39,14 +39,14 @@ static bool separator(char ch) {
     return ch == ',' || ch == '\r' || ch == '\n';
 }
 
-static bool field_byte(const char *s, size_t at, size_t end, bool quoted) {
+static bool field_byte(const char *s, size_t at, size_t end, MdCsvTextMode mode) {
     unsigned char ch = (unsigned char)s[at];
-    if (ch < 0x20u) return ch == '\t' || (quoted && (ch == '\r' || ch == '\n'));
-    return ch != 0x7fu && (ch != 0xc2u || at+1 == end ||
-                           (unsigned char)s[at+1] >= 0xa0u);
+    return md_csv_text_byte(ch) && (mode == MD_CSV_UTF8_TEXT ||
+           ch != 0xc2u || at+1 == end || (unsigned char)s[at+1] >= 0xa0u);
 }
 
-static bool scan_cell(const char *s, size_t end, size_t *at, MdCsvCell *cell) {
+static bool scan_cell(const char *s, size_t end, size_t *at, MdCsvTextMode mode,
+                      MdCsvCell *cell) {
     size_t first = *at;
     if (*at < end && s[*at] == '"') {
         size_t inner = ++*at, escapes = 0;
@@ -64,13 +64,13 @@ static bool scan_cell(const char *s, size_t end, size_t *at, MdCsvCell *cell) {
                     .kind=escapes ? MD_CSV_TEXT : number_spelling(s+inner,bytes),.quoted=true};
                 return true;
             }
-            if (!field_byte(s,*at,end,true)) return false;
+            if (!field_byte(s,*at,end,mode)) return false;
             ++*at;
         }
         return false;
     }
     while (*at < end && !separator(s[*at])) {
-        if (s[*at] == '"' || !field_byte(s,*at,end,false)) return false;
+        if (s[*at] == '"' || !field_byte(s,*at,end,mode)) return false;
         ++*at;
     }
     size_t bytes = *at-first;
@@ -143,13 +143,14 @@ static bool ascii_markers_unique(const char *source, size_t begin, size_t end, s
 }
 
 static MdCsvStatus parse_csv(const char *source, size_t length, size_t begin, size_t end,
-                             bool compare, CsvPairSection *section, MdCsvTable *out) {
+                             bool compare, MdCsvTextMode mode, CsvPairSection *section, MdCsvTable *out) {
     if (!out) return MD_CSV_INVALID;
     *out = (MdCsvTable){.fault=begin};
     if (!source || begin >= end || end > length) return MD_CSV_INVALID;
     size_t source_limit = compare ? MD_CSV_COMPARE_SOURCE_LIMIT : MD_CSV_SOURCE_LIMIT;
-    size_t column_limit = compare ? MD_CSV_COMPARE_COLUMN_LIMIT : MD_CSV_COLUMN_LIMIT;
-    size_t cell_limit = compare ? MD_CSV_COMPARE_CELL_LIMIT : MD_CSV_CELL_LIMIT;
+    size_t column_limit = compare || mode == MD_CSV_UTF8_TEXT ? MD_CSV_COLUMN_LIMIT : 128u;
+    size_t cell_limit = compare ? MD_CSV_COMPARE_CELL_LIMIT :
+                        mode == MD_CSV_UTF8_TEXT ? MD_JSON_TABLE_NODE_LIMIT : 16384u;
     if (end-begin > source_limit) return MD_CSV_LIMIT;
     if (!md_utf8_valid(source+begin,end-begin)) return MD_CSV_INVALID;
     size_t at = begin;
@@ -186,7 +187,7 @@ static MdCsvStatus parse_csv(const char *source, size_t length, size_t begin, si
                 break;
             }
             MdCsvCell cell;
-            if (!scan_cell(source,end,&at,&cell)) {
+            if (!scan_cell(source,end,&at,mode,&cell)) {
                 status = MD_CSV_INVALID;
                 break;
             }
@@ -229,17 +230,17 @@ static MdCsvStatus parse_csv(const char *source, size_t length, size_t begin, si
 }
 
 MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
-                         size_t end, MdCsvTable *out) {
-    return parse_csv(source,length,begin,end,false,NULL,out);
+                         size_t end, MdCsvTextMode mode, MdCsvTable *out) {
+    return parse_csv(source,length,begin,end,false,mode,NULL,out);
 }
 
 MdCsvStatus md_csv_parse_compare(const char *source, size_t length, size_t begin,
-                                 size_t end, MdCsvTable *out) {
-    return parse_csv(source,length,begin,end,true,NULL,out);
+                                 size_t end, MdCsvTextMode mode, MdCsvTable *out) {
+    return parse_csv(source,length,begin,end,true,mode,NULL,out);
 }
 
 MdCsvStatus md_csv_pair_parse(const char *source, size_t length, size_t begin, size_t end,
-                              MdCsvTable *left, MdCsvTable *right) {
+                              MdCsvTextMode mode, MdCsvTable *left, MdCsvTable *right) {
     if (left) *left = (MdCsvTable){.fault=begin};
     if (right) *right = (MdCsvTable){.fault=begin};
     if (!left || !right || left == right || !source || begin >= end || end > length) return MD_CSV_INVALID;
@@ -264,13 +265,13 @@ MdCsvStatus md_csv_pair_parse(const char *source, size_t length, size_t begin, s
             return MD_CSV_PAIR_MARKERS;
     }
     if (payload == end) return MD_CSV_PAIR_MARKERS;
-    MdCsvStatus status = parse_csv(source,length,payload,left_end,true,framing,left);
+    MdCsvStatus status = parse_csv(source,length,payload,left_end,true,mode,framing,left);
     if (status != MD_CSV_OK) {
         right->fault = left->fault;
         return status;
     }
     section.left = false;
-    status = parse_csv(source,length,section.next,end,true,framing,right);
+    status = parse_csv(source,length,section.next,end,true,mode,framing,right);
     if (status != MD_CSV_OK) {
         md_csv_release(left);
         left->fault = right->fault;
@@ -377,18 +378,13 @@ static void index_release(CsvIndex *index) {
     *index = (CsvIndex){0};
 }
 
-enum { JSON_TABLE_COLUMN_LIMIT = 256 };
-
 static bool indexed_table_valid(const MdCsvTable *table) {
     if (!table || !table->source || !table->cells || !table->rows || !table->columns)
         return false;
-    size_t width_limit = table->decoded ? JSON_TABLE_COLUMN_LIMIT :
-                         table->compare_profile ? MD_CSV_COMPARE_COLUMN_LIMIT : MD_CSV_COLUMN_LIMIT;
     size_t source_limit = table->decoded ? MD_JSON_TABLE_SOURCE_LIMIT :
                           table->compare_profile ? MD_CSV_COMPARE_SOURCE_LIMIT : MD_CSV_SOURCE_LIMIT;
-    size_t cell_limit = table->decoded ? MD_JSON_TABLE_NODE_LIMIT :
-                        table->compare_profile ? MD_CSV_COMPARE_CELL_LIMIT : MD_CSV_CELL_LIMIT;
-    return table->rows <= MD_CSV_ROW_LIMIT && table->columns <= width_limit &&
+    size_t cell_limit = table->compare_profile ? MD_CSV_COMPARE_CELL_LIMIT : MD_JSON_TABLE_NODE_LIMIT;
+    return table->rows <= MD_CSV_ROW_LIMIT && table->columns <= MD_CSV_COLUMN_LIMIT &&
         table->rows*table->columns <= cell_limit && table->begin < table->end &&
         table->end <= table->length && table->end-table->begin <= source_limit;
 }
@@ -534,7 +530,7 @@ static MdCsvStatus load_json_table(const MdJsonStorage *json, int root, size_t o
     }
     table->fault = origin+json->spans[columns].begin;
     for (int column = json->nodes[columns].child; column >= 0; column = json->nodes[column].next)
-        if (++table->columns > JSON_TABLE_COLUMN_LIMIT) return MD_CSV_LIMIT;
+        if (++table->columns > MD_CSV_COLUMN_LIMIT) return MD_CSV_LIMIT;
     if (!table->columns) return MD_CSV_INVALID;
 
     table->rows = 1u;
@@ -716,7 +712,7 @@ static bool export_prefix_space(uint32_t code) {
 }
 
 static MdCsvStatus export_csv_field(const char *value, size_t bytes, char *out, size_t capacity,
-                                    size_t *written) {
+                                    bool initial, size_t *written) {
     if (!md_utf8_valid(value,bytes)) return MD_CSV_INVALID;
     for (size_t at=0;at<bytes;) {
         uint32_t code = export_codepoint(value,&at);
@@ -725,11 +721,11 @@ static MdCsvStatus export_csv_field(const char *value, size_t bytes, char *out, 
         break;
     }
 
-    bool quoted = !bytes;
+    bool quoted = !bytes || (initial && at_text(value,0,bytes,"\xef\xbb\xbf"));
     size_t doubled = 0;
     for (size_t i=0;i<bytes;++i) {
         unsigned char ch = (unsigned char)value[i];
-        if ((ch < 0x20u && ch != '\r' && ch != '\n') || ch == 0x7fu)
+        if (!md_csv_text_byte(ch) || ch == '\t')
             return MD_CSV_EXPORT_CHARACTER;
         if (ch == '"') ++doubled;
         if (ch == ',' || ch == '"' || ch == '\r' || ch == '\n') quoted = true;
@@ -750,7 +746,7 @@ static MdCsvStatus export_csv_field(const char *value, size_t bytes, char *out, 
 }
 
 MdCsvStatus md_csv_export_text(const MdCsvTable *table, char *out, size_t capacity,
-                               size_t *written, MdCsvSpan *output_cells) {
+                               MdCsvTextMode mode, size_t *written, MdCsvSpan *output_cells) {
     if (!written) return MD_CSV_INVALID;
     *written = 0;
     if (!out) return MD_CSV_INVALID;
@@ -785,7 +781,8 @@ MdCsvStatus md_csv_export_text(const MdCsvTable *table, char *out, size_t capaci
                 out[at++] = ',';
             }
             size_t field_bytes = 0;
-            status = export_csv_field(decoded,cell->decoded_bytes,out+at,capacity-at,&field_bytes);
+            status = export_csv_field(decoded,cell->decoded_bytes,out+at,capacity-at,
+                                      mode == MD_CSV_UTF8_TEXT && !index,&field_bytes);
             if (status != MD_CSV_OK) break;
             if (output_cells) output_cells[index] = (MdCsvSpan){at,at+field_bytes};
             at += field_bytes;

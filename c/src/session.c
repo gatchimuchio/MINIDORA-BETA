@@ -978,8 +978,7 @@ static bool mark_related_judgments(const MdSession *s, size_t turn, const MdChan
     if (source_type && !strcmp(source_type,"資料入力")) {
         MdDocumentView view;
         if (!md_document_read(&material,&view)) return false;
-        const char *medium=text_field(&material,md_json_get(&material,body,"資料"),"媒体");
-        text_document=medium && !strcmp(medium,"text/plain") && view.projection<0;
+        text_document=view.projection<0;
     }
     bool changed_claims[MD_MAX_TURNS] = {false};
     if (!relation && !text_document) {
@@ -2174,7 +2173,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R40,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R41,NULL,NULL,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2195,7 +2194,7 @@ static MdStatus recheck_research(MdSession *s, const char *prior, const char *ev
     field_string(&w,"識別",evidence);
     md_write(&w,"}");
     if (!finish_session_request(&w,begin)) return MD_ERROR;
-    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R40,NULL,NULL,NULL,false,out);
+    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R41,NULL,NULL,NULL,false,out);
 }
 
 /* The decision identifies which exact spans of the original input may be
@@ -2301,7 +2300,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R40,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R41,NULL,NULL,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
@@ -2341,7 +2340,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R40,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R41,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2383,19 +2382,20 @@ bool md_document_text_valid(const char *text,size_t bytes,bool multiline)
     return true;
 }
 
-static MdInputGrammar plaintext_document_grammar(size_t bytes)
+static MdInputGrammar plaintext_document_grammar(size_t bytes,bool csv)
 {
+    if (csv) return MD_INPUT_C70_R41;
     return bytes>MD_PLAINTEXT_DOCUMENT_LEGACY_LIMIT ? MD_INPUT_C70_R33 : MD_INPUT_C70_R17;
 }
 
-static size_t attachment_descriptor(const void *data,size_t bytes,MdAttachmentKind kind,char out[192])
+static size_t attachment_descriptor(const void *data,size_t bytes,MdAttachmentKind kind,bool csv,char out[192])
 {
     char hash[65];
     if (!data || !bytes || kind==MD_ATTACHMENT_NONE) return 0;
     const char *format;
     if (kind==MD_ATTACHMENT_TEXT) {
         if (bytes<=MD_DOCUMENT_LIMIT || bytes>MD_PLAINTEXT_DOCUMENT_LIMIT ||
-            !md_document_text_valid(data,bytes,true)) return 0;
+            !(csv ? md_document_csv_text(data,bytes) : md_document_text_valid(data,bytes,true))) return 0;
         format="TEXT";
     } else {
         if (bytes>MD_BINARY_DOCUMENT_LIMIT || (kind==MD_ATTACHMENT_WASM &&
@@ -2424,14 +2424,15 @@ static MdStatus submit_attachment(MdSession *s,const char *label,const char *sou
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     char wire[192];
-    size_t length=attachment_descriptor(data,bytes,kind,wire);
+    bool csv=kind==MD_ATTACHMENT_TEXT && md_document_csv_name(label);
+    size_t length=attachment_descriptor(data,bytes,kind,csv,wire);
     if (!s || !label || !length || s->attachment.data) return MD_REJECTED;
     void *copy=attachment_copy(data,bytes,kind);
     if (!copy) return MD_ERROR;
     s->attachment=(MdJournalBlob){copy,bytes};
     s->attachment_kind=kind;
     size_t before=s->accepted_turns;
-    MdInputGrammar grammar=kind==MD_ATTACHMENT_TEXT ? plaintext_document_grammar(bytes) : MD_INPUT_C40_R2;
+    MdInputGrammar grammar=kind==MD_ATTACHMENT_TEXT ? plaintext_document_grammar(bytes,csv) : MD_INPUT_C40_R2;
     MdStatus status=session_step(s,wire,length,false,NULL,grammar,label,source,NULL,false,out);
     s->attachment=(MdJournalBlob){0};
     s->attachment_kind=MD_ATTACHMENT_NONE;
@@ -2448,7 +2449,8 @@ MdStatus md_session_submit_document(MdSession *s,const char *label,const char *s
     if (!label) return MD_REJECTED;
     if (bytes>MD_DOCUMENT_LIMIT)
         return submit_attachment(s,label,source,text,bytes,MD_ATTACHMENT_TEXT,out);
-    return session_step(s,text,bytes,false,NULL,MD_INPUT_C70_R17,label,source,NULL,false,out);
+    MdInputGrammar grammar=md_document_csv_name(label) ? MD_INPUT_C70_R41 : MD_INPUT_C70_R17;
+    return session_step(s,text,bytes,false,NULL,grammar,label,source,NULL,false,out);
 }
 
 MdStatus md_session_submit_binary(MdSession *s,const char *label,const char *source,
@@ -2776,7 +2778,7 @@ bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOS
             if (!r->active || r->kind!=MD_SAVE_EVIDENCE || !r->wire) continue;
             char candidate[MD_WIRE_CAP];
             if (md_document_encode(&s->scope,k+1,doc.label->text,doc.source?doc.source->text:NULL,
-                                   doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,candidate) &&
+                                   doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,doc.csv,candidate) &&
                 !strcmp(candidate,r->wire)) { memcpy(ids[i],r->id,strlen(r->id)+1); break; }
         }
         if (!ids[i][0]) ++missing;
@@ -2787,7 +2789,7 @@ bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOS
         MdJson j; MdDocumentView doc; MdDocumentProjection projection; MdResult result={0};
         if (!md_json_parse(&j,p->documents[i],strlen(p->documents[i])) || !md_document_read(&j,&doc) ||
             (doc.projection>=0 && !md_document_projection_read(&j,doc.projection,&projection))) return false;
-        MdStatus status=session_step(s,doc.text->text,doc.text->text_len,false,NULL,MD_INPUT_C40_R2,
+        MdStatus status=session_step(s,doc.text->text,doc.text->text_len,false,NULL,doc.csv ? MD_INPUT_C70_R41 : MD_INPUT_C40_R2,
                                      doc.label->text,doc.source?doc.source->text:NULL,
                                      doc.projection>=0?&projection:NULL,false,&result);
         md_result_release(&result);
@@ -2879,17 +2881,19 @@ static bool replay_records(void *context, const char *origin, const char *reques
         format=!strncmp(type,"TEXT\"",5) ? MD_ATTACHMENT_TEXT :
                !strncmp(type,"WASM\"",5) ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN;
     }
+    bool csv=false;
     if (md_json_get(&j,origin_body,"入力版") >= 0) {
         const char *version = text_field(&j,origin_body,"入力版");
         if (!version) return false;
         grammar = md_input_grammar_from_version(version);
+        csv=document && grammar==MD_INPUT_C70_R41 && md_document_csv_name(document);
         if (document && (projected>=0 || (manifest && format!=MD_ATTACHMENT_TEXT) ||
-            (!manifest && grammar!=MD_INPUT_C70_R17))) return false;
+            (!manifest && grammar!=MD_INPUT_C70_R17 && !csv))) return false;
         if (grammar == MD_INPUT_LEGACY || (structured && grammar < MD_INPUT_C70_R4)) return false;
     }
     if (manifest) {
-        if (format==MD_ATTACHMENT_TEXT && grammar!=plaintext_document_grammar(blob->size)) return false;
-        size_t n=attachment_descriptor(blob->data,blob->size,format,binary_wire);
+        if (format==MD_ATTACHMENT_TEXT && grammar!=plaintext_document_grammar(blob->size,csv)) return false;
+        size_t n=attachment_descriptor(blob->data,blob->size,format,csv,binary_wire);
         if (!n || text->text_len!=n || memcmp(text->text,binary_wire,n)) return false;
     }
 
@@ -3318,4 +3322,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.40 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.41 (JSONL 1)"; }

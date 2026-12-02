@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.40` (input contract `C70.r40`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.41` (input contract `C70.r41`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -463,7 +463,10 @@ Judgments include the original byte ranges of selected columns and cells.
 With a saved conversation, large reports can be read with
 `--read-binary-result ID`. Use `json-table-to-csv from previous result`
 to convert a completed projection, filter or sort. CSV conversion preserves
-strings and holds results with spreadsheet formula prefixes.
+strings and holds results with spreadsheet formula prefixes. Attach the
+CSV bytes again with a `.csv` name to use them in table operations. UTF-8
+cell data, including a leading U+FEFF in a quoted field, is preserved.
+Individual operations still enforce their own result-size limits.
 
 
 ## Reopen a document derivation

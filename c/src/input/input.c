@@ -83,6 +83,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R37] = MD_INPUT_VERSION_C70_R37,
     [MD_INPUT_C70_R39] = MD_INPUT_VERSION_C70_R39,
     [MD_INPUT_C70_R40] = MD_INPUT_VERSION_C70_R40,
+    [MD_INPUT_C70_R41] = MD_INPUT_VERSION_C70_R41,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1176,7 +1177,9 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
 MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char *label, const char *citation,
                                    const char *source, size_t n, const MdDocumentProjection *projection,
                                    MdInputGrammar grammar, MdInput *input) {
-    if (!md_document_encode(scope,turn,label,citation,source,n,projection,input->request)) return MD_REJECTED;
+    bool csv=grammar>=MD_INPUT_C70_R41;
+    if (!md_document_encode(scope,turn,label,citation,source,n,projection,csv,input->request))
+        return MD_REJECTED;
     char oid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn)) return MD_ERROR;
     input->source = source;
@@ -1188,7 +1191,7 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
     MdWriter w = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&w,"原文",oid,scope);
     write_origin_text(&w,scope,"資料本文",source,n);
-    if (grammar==MD_INPUT_C70_R17 || grammar==MD_INPUT_C70_R33) {
+    if (grammar==MD_INPUT_C70_R17 || grammar==MD_INPUT_C70_R33 || csv) {
         const char *version=input_versions[grammar];
         md_write(&w,",\"入力版\":");
         md_quote_n(&w,version,strlen(version));
@@ -1288,6 +1291,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R40,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R41,"ja",input);
 }
 

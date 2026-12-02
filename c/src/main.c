@@ -510,7 +510,8 @@ static bool profile_command(MdSession *s,PurposeChoice *choice,const char *direc
         const MdMediaDocument *m=parts[i].media;
         MdDocumentProjection projection=attachment_projection(m);
         if (!md_document_encode(&neutral,i+1,a->label,a->source,m->text,m->bytes,
-                                m->kind==MD_MEDIA_TEXT?NULL:&projection,p->documents[i])) return false;
+                                m->kind==MD_MEDIA_TEXT?NULL:&projection,
+                                m->kind==MD_MEDIA_TEXT && md_document_csv_name(a->label),p->documents[i])) return false;
         ++p->count;
     }
     if (!md_purpose_save(directory,actor,p)) return false;
@@ -764,6 +765,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                               "The document name, worksheet name or source is invalid."));
             return MD_REJECTED;
         }
+        bool csv=md_document_csv_name(a->label);
         bool plaintext=md_document_media_plain_text(a->label);
         size_t read_limit=plaintext ? MD_PLAINTEXT_DOCUMENT_LIMIT : MD_MEDIA_INPUT_LIMIT;
         char *original = malloc(read_limit+1u);
@@ -789,7 +791,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         if (status==MD_OK && length>MD_DOCUMENT_LIMIT && plaintext) {
             if (length>MD_PLAINTEXT_DOCUMENT_LIMIT || a->part || profiles ||
-                part_count>=MD_MEDIA_PART_LIMIT || !md_document_text_valid(original,length,true)) {
+                part_count>=MD_MEDIA_PART_LIMIT || !(csv ? md_document_csv_text(original,length) :
+                                                     md_document_text_valid(original,length,true))) {
                 free(original);
                 (void)put_line(stderr,diagnostic(locale,"テキスト資料の形式、容量または指定が不正です。",
                                                   "The text attachment format, size or selection is invalid."));
@@ -810,7 +813,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         if (media == MD_MEDIA_OK && a->part && a->page != (decoded->kind == MD_MEDIA_PDF))
             media = MD_MEDIA_INVALID;
         for (size_t n=0;media == MD_MEDIA_OK && n<count;++n) {
-            if (!md_document_text_valid(decoded[n].text,decoded[n].bytes,true)) media=MD_MEDIA_INVALID;
+            bool valid=csv ? md_document_csv_text(decoded[n].text,decoded[n].bytes) :
+                             md_document_text_valid(decoded[n].text,decoded[n].bytes,true);
+            if (!valid) media=MD_MEDIA_INVALID;
         }
         if (status != MD_OK || media != MD_MEDIA_OK) {
             if (status == MD_ERROR) {
