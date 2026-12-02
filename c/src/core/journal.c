@@ -28,6 +28,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -35,6 +36,7 @@ enum { GROUP_LIMIT = 128, RECEIPT_LIMIT = GROUP_LIMIT * 2,
        RECORDS_PER_GROUP = 4, READ_BUFFER_SIZE = 4096 };
 static const char receipt_prefix[] = "{\"版\":1,\"種別\":\"作用結果\",";
 static const char fork_prefix[] = "{\"版\":1,\"種別\":\"会話分岐\",";
+static const char admission_prefix[] = "{\"版\":1,\"種別\":\"入力受付\",";
 
 struct MdJournal {
 #ifdef _WIN32
@@ -49,11 +51,31 @@ struct MdJournal {
     size_t memory_size, memory_pos;
     size_t receipts;
     size_t bytes;
-    bool replay_started;
+    bool replay_started, busy;
     bool append_allowed;
 };
 
 #ifdef _WIN32
+static bool observe_size(const char *path,size_t *bytes) {
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,NULL,0);
+    wchar_t *wide=n>0?malloc((size_t)n*sizeof *wide):NULL;
+    if (!wide) return false;
+    bool encoded=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wide,n)==n;
+    HANDLE handle=encoded?CreateFileW(wide,FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                                      NULL,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,NULL):INVALID_HANDLE_VALUE;
+    DWORD error=handle==INVALID_HANDLE_VALUE?GetLastError():ERROR_SUCCESS;
+    free(wide);
+    if (handle==INVALID_HANDLE_VALUE) { *bytes=0;return encoded && error==ERROR_FILE_NOT_FOUND; }
+    BY_HANDLE_FILE_INFORMATION data={0};
+    bool regular=GetFileType(handle)==FILE_TYPE_DISK && GetFileInformationByHandle(handle,&data) &&
+                 !(data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT));
+    CloseHandle(handle);
+    if (!regular) return false;
+    uint64_t size=((uint64_t)data.nFileSizeHigh<<32)|data.nFileSizeLow;
+    if (size>SIZE_MAX) return false;
+    *bytes=(size_t)size;return true;
+}
+
 static bool open_file(MdJournal *journal, const char *path, bool existing_only)
 {
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path,
@@ -73,6 +95,7 @@ static bool open_file(MdJournal *journal, const char *path, bool existing_only)
     HANDLE file = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE,
                               FILE_SHARE_READ, NULL, existing_only ? OPEN_EXISTING : OPEN_ALWAYS,
                               FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (file == INVALID_HANDLE_VALUE) journal->busy = GetLastError() == ERROR_SHARING_VIOLATION;
     free(wide);
     if (file == INVALID_HANDLE_VALUE) {
         return false;
@@ -131,6 +154,13 @@ static void close_file(MdJournal *journal)
     CloseHandle(journal->file);
 }
 #else
+static bool observe_size(const char *path,size_t *bytes) {
+    struct stat info;
+    if (lstat(path,&info)) { *bytes=0;return errno==ENOENT; }
+    if (!S_ISREG(info.st_mode) || info.st_size<0 || (uintmax_t)info.st_size>SIZE_MAX) return false;
+    *bytes=(size_t)info.st_size;return true;
+}
+
 static bool same_file(const struct stat *first, const struct stat *second)
 {
     return first->st_dev == second->st_dev && first->st_ino == second->st_ino;
@@ -194,16 +224,20 @@ static bool open_file(MdJournal *journal, const char *path, bool existing_only)
         flags |= O_CREAT | O_EXCL;
     }
     int file = openat(parent, name, flags, 0600);
+    if (file < 0 && create && errno == EEXIST) journal->busy = true;
     struct stat opened;
     struct stat named;
     bool ok = file >= 0 &&
               fstat(file, &opened) == 0 &&
               S_ISREG(opened.st_mode) &&
               (create || same_file(&opened, &existing)) &&
-              lock_writer(file) &&
               fstatat(parent, name, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
               S_ISREG(named.st_mode) &&
               same_file(&opened, &named);
+    if (ok && !lock_writer(file)) {
+        journal->busy = errno == EWOULDBLOCK || errno == EAGAIN;
+        ok = false;
+    }
     free(copy);
     if (!ok) {
         if (file >= 0) {
@@ -345,21 +379,40 @@ static LineStatus read_line(Reader *reader, char *line)
     }
 }
 
-static MdJournal *open_journal(const char *utf8_path, bool existing_only)
+static MdJournal *open_journal(const char *utf8_path, bool existing_only,bool *collision)
 {
     if (utf8_path == NULL || *utf8_path == '\0') {
         return NULL;
     }
     MdJournal *journal = calloc(1, sizeof(*journal));
-    if (journal != NULL && !open_file(journal, utf8_path, existing_only)) {
-        free(journal);
-        journal = NULL;
+    size_t initial=0;
+    bool observed=collision && observe_size(utf8_path,&initial);
+    if (collision) *collision=false;
+    if (journal != NULL) {
+        for (unsigned tries=0;;++tries) {
+            journal->busy=false;
+            if (open_file(journal,utf8_path,existing_only)) {
+                if (observed) *collision=!file_size_matches(journal,initial);
+                break;
+            }
+            if (!collision || !journal->busy || tries>=600u) { free(journal);return NULL; }
+            *collision=true;
+#ifdef _WIN32
+            Sleep(50);
+#else
+            struct timespec delay={0,50000000L};
+            while (nanosleep(&delay,&delay) && errno==EINTR) {}
+#endif
+        }
     }
     return journal;
 }
 
-MdJournal *md_journal_open(const char *utf8_path) { return open_journal(utf8_path,false); }
-MdJournal *md_journal_open_existing(const char *utf8_path) { return open_journal(utf8_path,true); }
+MdJournal *md_journal_open(const char *utf8_path) { return open_journal(utf8_path,false,NULL); }
+MdJournal *md_journal_open_existing(const char *utf8_path) { return open_journal(utf8_path,true,NULL); }
+MdJournal *md_journal_open_request(const char *path,bool existing,bool *collision) {
+    return open_journal(path,existing,collision);
+}
 
 static bool finish_replay(MdJournal *journal, size_t consumed)
 {
@@ -411,7 +464,7 @@ char *md_journal_prefix(MdJournal *journal, size_t turn, size_t *length)
     return copy;
 }
 
-bool md_journal_result(MdJournal *journal, size_t turn, char *origin, char *decision)
+bool md_journal_turn(MdJournal *journal,size_t turn,char *origin,char *request,char *decision,char *delta)
 {
     if (!journal || !turn || turn > journal->groups || !origin || !decision) return false;
     char frame[RECORDS_PER_GROUP*(MD_RECORD_LIMIT+1)];
@@ -420,17 +473,22 @@ bool md_journal_result(MdJournal *journal, size_t turn, char *origin, char *deci
     if (length > sizeof frame) length = sizeof frame;
     if (!copy_range(journal,start,frame,length)) return false;
     const char *p=frame, *end=frame+length;
-    for (unsigned i=0; i<3; ++i) {
+    char *fields[]={origin,request,decision,delta};
+    for (unsigned i=0; i<RECORDS_PER_GROUP; ++i) {
         const char *next=memchr(p,'\n',(size_t)(end-p));
         if (!next || (size_t)(next-p)>MD_RECORD_LIMIT) return false;
-        if (i != 1) {
-            char *out=i==0 ? origin : decision;
+        if (fields[i]) {
+            char *out=fields[i];
             memcpy(out,p,(size_t)(next-p));
             out[next-p]='\0';
         }
         p=next+1;
     }
     return true;
+}
+
+bool md_journal_result(MdJournal *journal,size_t turn,char *origin,char *decision) {
+    return md_journal_turn(journal,turn,origin,NULL,decision,NULL);
 }
 
 static const char segment_prefix[] = "{\"ウェブ原文断片\":\"";
@@ -475,6 +533,12 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         LineStatus first = read_line(&reader,lines[0]);
         if (first == LINE_EOF) return finish_replay(journal,reader.consumed);
         if (first != LINE_COMPLETE) return false;
+        if (!strncmp(lines[0],admission_prefix,sizeof admission_prefix-1)) {
+            if (!callback(context,NULL,lines[0],NULL,NULL)) return false;
+            if (journal->groups && strstr(lines[0],",\"結果SHA256\":"))
+                journal->ends[journal->groups-1]=reader.consumed;
+            continue;
+        }
         if (!strncmp(lines[0],fork_prefix,sizeof(fork_prefix)-1)) {
             if (!journal->groups || journal->forks >= GROUP_LIMIT ||
                 journal->ends[journal->groups-1] != begin) return false;
@@ -574,6 +638,12 @@ bool md_journal_append(MdJournal *journal, const char *origin, const char *reque
         !append_frame(journal,records,RECORDS_PER_GROUP)) return false;
     journal->starts[journal->groups] = start;
     journal->ends[journal->groups++] = journal->bytes;
+    return true;
+}
+
+bool md_journal_append_admission(MdJournal *journal,const char *record,bool ends_request) {
+    if (!append_frame(journal,&record,1)) return false;
+    if (ends_request && journal->groups) journal->ends[journal->groups-1]=journal->bytes;
     return true;
 }
 

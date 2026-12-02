@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.5` (`C70.r5`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.6` (`C70.r6`). The C17 implementation has its own build, CLI, and conversation state.
 
 ## Windows
 
@@ -78,7 +78,23 @@ Start with `--profiles EXISTING_DIRECTORY --document FILE`. In the chat, `/profi
 
 ## News and source reuse
 
-On Windows, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader follows candidates from the authorized feed, checks the publication time in each article and returns excerpts with links. Use `--news-feed HTTPS_URL` to choose another feed on the same authorized host. `--web-max-bytes N` sets the per-response byte limit up to 1 MiB. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
+On Windows, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader follows candidates from the authorized feed, checks the publication time in each article and returns excerpts with links. Repeat `--allow-web HOST` and `--news-feed HTTPS_URL` to include multiple sources. Every feed and article must match an authorized host. Each news request shares a total budget of up to 2,000,000 bytes, with at most 1,500,000 bytes per news response. Use `--web-max-bytes N` to lower the budget. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
+
+## Retrying a request
+
+Pass `--state chat.jsonl --input-id task-27 --input-version 1` to submit one line with an identity you can reuse across restarts. Repeating the same ID, version and content returns the recorded response. Use `--lookup-input task-27 --input-version 1` to retrieve it without submitting any input or granting file or network access. An ID belongs to its actor and case. To submit only if the case is still at a known turn, add `--expected-turn N`. A recorded conflict or interrupted request stays visible when queried. Start a new request with a distinct ID when you intend a second action.
+
+## Comparing documents and correcting functions
+
+Attach two text documents using `--document FILE` twice and ask `添付資料の会場と開始を比較して`. The result cites each explicit field with the source line and byte range. Missing values and conflicting values are shown separately.
+
+For a function whose integer boundary disagrees with supplied examples, send a one-line JSON document after `Repair function:` or `コードを修正して:`. Give the original function as a string and include the expected result at the threshold and on both sides. For example:
+
+```text
+Repair function: {"source":"def fee(x):\n    if x > 10:\n        return 5\n    return 0\n","tests":[{"arguments":{"x":9},"expected":0},{"arguments":{"x":10},"expected":5},{"arguments":{"x":11},"expected":5}]}
+```
+
+The finite evaluator returns a proposed source edit and the results before and after the change. It holds the request if the evidence cannot identify a single edit. The original source stays available in the conversation.
 
 ## Local OCR and speech on Windows
 

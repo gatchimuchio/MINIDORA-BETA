@@ -22,6 +22,17 @@ MdStatus md_session_submit_projected(MdSession *session, const char *label, cons
                                      const char *text, size_t bytes, const MdDocumentProjection *projection,
                                      MdResult *result);
 
+enum { MD_REVIEW_FIELDS = 8, MD_REVIEW_WITNESSES = 4 };
+typedef struct { size_t line, begin, end, value_begin, value_end; } MdFieldWitness;
+typedef struct {
+    MdFieldWitness witness[MD_REVIEW_WITNESSES];
+    size_t shown, matched, gaps;
+    bool conflict;
+} MdFieldObservation;
+
+/* Ranges address the retained UTF-8 text (page text for projected documents). */
+void md_document_field(const char *text, size_t bytes, const char *label, size_t length,
+                       MdFieldObservation *result);
 bool md_document_read(const MdJson *record, MdDocumentView *document);
 bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
                         const char *text, size_t n, const MdDocumentProjection *projection,

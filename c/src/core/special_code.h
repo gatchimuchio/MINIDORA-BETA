@@ -3,7 +3,7 @@
 
 #include "../internal.h"
 
-typedef enum { MD_CODE_INSPECT, MD_CODE_EVALUATE, MD_CODE_VERIFY, MD_CODE_GENERATE } MdCodeOperation;
+typedef enum { MD_CODE_INSPECT, MD_CODE_EVALUATE, MD_CODE_VERIFY, MD_CODE_GENERATE, MD_CODE_REPAIR } MdCodeOperation;
 
 typedef struct {
     char value[2560];

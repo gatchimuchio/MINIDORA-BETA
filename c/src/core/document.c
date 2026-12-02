@@ -33,6 +33,122 @@ static size_t fields(const MdJson *j, int obj) {
     return count;
 }
 
+static size_t field_space(const char *s, size_t n)
+{
+    if (n && (*s==' ' || *s=='\t')) return 1;
+    return n>=3 && !memcmp(s,"　",3) ? 3 : 0;
+}
+
+static void trim_field(const char *s, size_t *begin, size_t *end)
+{
+    size_t skip;
+    while (*begin<*end && (skip=field_space(s+*begin,*end-*begin))!=0) *begin+=skip;
+    while (*end>*begin) {
+        if (s[*end-1]==' ' || s[*end-1]=='\t') --*end;
+        else if (*end-*begin>=3 && !memcmp(s+*end-3,"　",3)) *end-=3;
+        else break;
+    }
+}
+
+static bool consume_field(const char *s,size_t *at,size_t end,const char *token)
+{
+    size_t n=strlen(token);
+    if (n>end-*at || memcmp(s+*at,token,n)) return false;
+    *at+=n;
+    return true;
+}
+
+static bool uncertain_statement(const char *s, size_t n)
+{
+    static const char *const terms[]={"または","もしくは","あるいは","ではない","未定","不明",
+                                      "「","」","、","。","？","！",",",":","：","?","!"};
+    for (size_t i=0;i<sizeof terms/sizeof *terms;++i) {
+        size_t width=strlen(terms[i]);
+        for (size_t k=0;k+width<=n;++k) if (!memcmp(s+k,terms[i],width)) return true;
+    }
+    /* A bare conjunction between names is not an unambiguous single value. */
+    for (size_t i=1;i+3<n;++i) {
+        if (memcmp(s+i,"か",3) && memcmp(s+i,"と",3) && memcmp(s+i,"や",3)) continue;
+        size_t before=i-1;
+        while (before && ((unsigned char)s[before]&0xc0)==0x80) --before;
+        unsigned char a=(unsigned char)s[before], b=(unsigned char)s[i+3];
+        if ((a>=0xe4 || (a<128 && !field_space(s+before,1))) &&
+            (b>=0xe4 || (b<128 && !field_space(s+i+3,1)))) return true;
+    }
+    return false;
+}
+
+static bool field_line(const char *s, size_t begin, size_t end, const char *label,
+                       size_t length, MdFieldWitness *hit)
+{
+    size_t at=begin, stop=end;
+    trim_field(s,&at,&stop);
+    size_t first=at;
+    while (at<stop && s[at]=='#') ++at;
+    if (at>first && at-first<=6 && field_space(s+at,stop-at)) {
+        trim_field(s,&at,&stop);
+        size_t k=stop;
+        while (k>at && s[k-1]=='#') --k;
+        if (k<stop && k>at && (s[k-1]==' ' || s[k-1]=='\t')) {stop=k;trim_field(s,&at,&stop);}
+    } else at=first;
+    if (at<stop && (s[at]=='-'||s[at]=='+'||s[at]=='*') && field_space(s+at+1,stop-at-1)) {
+        ++at; trim_field(s,&at,&stop);
+    }
+    const char *wrapper=NULL;
+    if (consume_field(s,&at,stop,"**")) wrapper="**";
+    else if (consume_field(s,&at,stop,"__")) wrapper="__";
+    if (length>stop-at || memcmp(s+at,label,length)) return false;
+    at+=length;
+    if (wrapper && !consume_field(s,&at,stop,wrapper)) return false;
+    trim_field(s,&at,&stop);
+    if (!consume_field(s,&at,stop,":") && !consume_field(s,&at,stop,"：")) {
+        if (!consume_field(s,&at,stop,"は")) return false;
+        if (stop-at<strlen("です。") || memcmp(s+stop-strlen("です。"),"です。",strlen("です。"))) return true;
+        stop-=strlen("です。"); trim_field(s,&at,&stop);
+        if (stop-at>=6 && !memcmp(s+at,"「",3) && !memcmp(s+stop-3,"」",3)) {
+            at+=3;stop-=3;
+        } else if (uncertain_statement(s+at,stop-at)) return true;
+    }
+    trim_field(s,&at,&stop);
+    size_t characters=0;
+    for (size_t i=at;i<stop;++i) {
+        unsigned char byte=(unsigned char)s[i];
+        if (byte<0x20 || byte==0x7f) return true;
+        if ((byte&0xc0)!=0x80) ++characters;
+    }
+    if (characters<=128 && end-begin<=2048) {hit->value_begin=at;hit->value_end=stop;}
+    return true;
+}
+
+void md_document_field(const char *text,size_t bytes,const char *label,size_t length,
+                       MdFieldObservation *out)
+{
+    memset(out,0,sizeof *out);
+    bool have_value=false;
+    MdFieldWitness first={0};
+    for (size_t start=0, line=1;start<bytes;++line) {
+        size_t end=start;
+        while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
+        MdFieldWitness item={line,start,end,0,0};
+        if (field_line(text,start,end,label,length,&item)) {
+            bool gap=item.value_end==item.value_begin;
+            size_t width=item.value_end-item.value_begin;
+            bool differs=!gap && have_value && (width!=first.value_end-first.value_begin ||
+                            memcmp(text+first.value_begin,text+item.value_begin,width));
+            bool important=(gap && !out->gaps) || (differs && !out->conflict) || (!gap && !have_value);
+            if (!gap && !have_value) {first=item;have_value=true;}
+            if (out->shown<MD_REVIEW_WITNESSES) out->witness[out->shown++]=item;
+            else if (important) out->witness[MD_REVIEW_WITNESSES-1]=item;
+            ++out->matched;
+            if (gap) ++out->gaps;
+            out->conflict|=differs;
+        }
+        start=end;
+        if (start<bytes && text[start]=='\r') ++start;
+        if (start<bytes && text[start]=='\n') ++start;
+    }
+}
+
 static bool valid_view(const MdDocumentView *d) {
     return d->label && safe_text(d->label->text,d->label->text_len,MD_DOCUMENT_LABEL_LIMIT,false) &&
            (!d->source || safe_text(d->source->text,d->source->text_len,MD_DOCUMENT_SOURCE_LIMIT,false)) &&

@@ -4291,9 +4291,11 @@ static bool specialized_code_request(Cursor c, MdSurface *out)
         {"inspect","を読んで","関数読取",false},
         {"evaluate","を評価して","関数評価",true},
         {"verify","を検算して","関数検算",true},
-        {"generate","を生成して","関数生成",false}
+        {"generate","を生成して","関数生成",false},
+        {"repair","を修正して","関数修正",false}
     };
     for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
+        if (c.c70<6 && !strcmp(modes[i].operation,"関数修正")) continue;
         Cursor rest = c;
         if (take_word(&rest,modes[i].en)) {
             (void)take(&rest,DEFINITE);
@@ -4375,11 +4377,75 @@ static bool typed_model_request(Cursor c,MdSurface *out)
     return false;
 }
 
+/* Field names are input spans; no field vocabulary resides in the product. */
+static bool review_field_list(Cursor c, MdSurface *out)
+{
+    size_t count=0, first=c.at;
+    for (size_t pos=c.at;pos<=c.end;++pos) {
+        if (pos<c.end && c.tokens[pos].kind!=COMMA && !token_is(&c,pos,"and") &&
+            !token_is(&c,pos,"と") && !token_is(&c,pos,"及び")) continue;
+        if (pos==first || count==sizeof out->fields/sizeof *out->fields) return false;
+        if (c.tokens[first].kind==QUOTE && pos==first+1) out->fields[count]=c.tokens[first].span;
+        else out->fields[count]=(MdSurfaceSpan){c.tokens[first].extent.begin,c.tokens[pos-1].extent.end};
+        if (out->fields[count].begin==out->fields[count].end) return false;
+        ++count;first=pos+1;
+    }
+    out->kind=MD_SURFACE_FIELD_REVIEW;
+    out->operation="資料項目比較";
+    out->amount=count;
+    return count>0;
+}
+
+static bool document_field_request(Cursor c, MdSurface *out)
+{
+    Cursor rest=c;
+    bool attached=take_phrase(&rest,"添付資料の") || take_phrase(&rest,"二つの資料の") ||
+                  take_phrase(&rest,"両資料の");
+    bool prior=!attached && (take_phrase(&rest,"その比較で") || take_phrase(&rest,"前の比較で"));
+    if (attached || prior) {
+        if (rest.at<rest.end && rest.tokens[rest.at].kind==COMMA) ++rest.at;
+        (void)take_phrase(&rest,"項目");
+        for (size_t i=rest.at+1;i<rest.end;++i) {
+            Cursor suffix=rest;suffix.at=i;
+            bool match=take_phrase(&suffix,"を比較してください") || take_phrase(&suffix,"を比較して") ||
+                       take_phrase(&suffix,"を比べて") || (prior && take_phrase(&suffix,"は"));
+            if (match && suffix.at==suffix.end) {
+                rest.end=i;out->after_previous=prior;
+                return review_field_list(rest,out);
+            }
+        }
+        return false;
+    }
+    rest=c;
+    bool follow=take_specialized_phrase(&rest,"what about");
+    if (!follow && !take_word(&rest,"compare")) return false;
+    (void)take(&rest,DEFINITE);
+    (void)take_word(&rest,"fields");
+    if (follow) {
+        if (!take_word(&rest,"field")) return false;
+        out->after_previous=true;
+        return review_field_list(rest,out);
+    }
+    for (size_t i=rest.at+1;i<rest.end;++i) {
+        Cursor suffix=rest;suffix.at=i;
+        if (!take_word(&suffix,"in") && !take_word(&suffix,"across") && !take_word(&suffix,"between")) continue;
+        (void)take(&suffix,DEFINITE);
+        bool last=take_word(&suffix,"those");
+        if (!last) (void)take_word(&suffix,"attached");
+        (void)take_word(&suffix,"two");
+        if (!take_word(&suffix,"documents") || suffix.at!=suffix.end) continue;
+        out->after_previous=last;
+        rest.end=i;return review_field_list(rest,out);
+    }
+    return false;
+}
+
 static bool specialized_request(Cursor c, MdSurface *out)
 {
     while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
                            c.tokens[c.end-1u].kind == QUERY)) --c.end;
     (void)take(&c,PLEASE);
+    if (c.c70 >= 6 && document_field_request(c,out)) return true;
     if (c.c70 >= 4 && typed_model_request(c,out)) return true;
     MdSurface search = *out;
     if (c.c70 >= 3 && document_search_request(c,&search)) {
@@ -5299,9 +5365,9 @@ bool md_surface_parse_c70_r4(const char *text, size_t bytes, MdSurfaceDocument *
     return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,4,out);
 }
 
-bool md_surface_parse_c70_r5(const char *text, size_t bytes, MdSurfaceDocument *out)
+static bool parse_recent(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
-    bool existing = md_surface_parse_c70_r4(text,bytes,out);
+    bool existing = parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,revision,out);
     bool pickup = existing && out->count == 1 && out->clauses[0].kind == MD_SURFACE_NEWS_ARTICLE &&
                   out->clauses[0].selection == 0;
     if (existing && !pickup) return true;
@@ -5320,6 +5386,37 @@ bool md_surface_parse_c70_r5(const char *text, size_t bytes, MdSurfaceDocument *
     clause->action = (MdSurfaceSpan){event.predicate.begin,event.predicate.end};
     clause->question = (MdSurfaceSpan){event.question.begin,event.question.end};
     return true;
+}
+
+bool md_surface_parse_c70_r5(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_recent(text,bytes,4,out);
+}
+
+static bool phrase_is(const char *input,size_t n,const char *phrase);
+
+bool md_surface_parse_c70_r6(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    /* A function and its cases can be supplied as one JSON document, including
+     * escaped newlines in a quoted code string. Retain its exact source span. */
+    const char *object=memchr(text,'{',bytes);
+    if (object) {
+        size_t begin=(size_t)(object-text), end=begin;
+        while (end && (text[end-1]==' ' || text[end-1]=='\t')) --end;
+        if (end && text[end-1]==':') --end;
+        else if (end>=3 && !memcmp(text+end-3,"：",3)) end-=3;
+        while (end && (text[end-1]==' ' || text[end-1]=='\t')) --end;
+        static const char *const requests[]={"コードを修正して","コードを修正してください","関数を修正して","repair code","repair function"};
+        for (size_t i=0;i<sizeof requests/sizeof *requests;++i) {
+            if (!phrase_is(text,end,requests[i])) continue;
+            *out=(MdSurfaceDocument){0};
+            out->count=1;
+            out->clauses[0]=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.operation="関数修正",
+                .span={0,bytes},.object_kind=MD_SURFACE_TARGET_TEXT,.object={begin,bytes}};
+            return true;
+        }
+    }
+    return parse_recent(text,bytes,6,out);
 }
 
 typedef struct {

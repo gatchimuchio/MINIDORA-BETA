@@ -1,5 +1,6 @@
 #include "special_code.h"
 #include "special_int.h"
+#include "../common/artifact.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +43,7 @@ typedef enum {
 typedef struct {
     Expression kind;
     int left, right, third, next;
-    size_t depth;
+    size_t depth, operator_offset;
     Scalar value;
 } Node;
 
@@ -376,7 +377,7 @@ static int node(Reader *r, Expression kind, int left, int right, Scalar value) {
         return -1;
     }
     int i = (int)r->used++;
-    r->nodes[i] = (Node){ kind,left,right,-1,-1,depth,value };
+    r->nodes[i] = (Node){ kind,left,right,-1,-1,depth,0,value };
     return i;
 }
 
@@ -688,6 +689,7 @@ static int expression(Reader *r, unsigned precedence, unsigned depth) {
             r->at = previous;
             break;
         }
+        size_t operator_end = r->at;
         int right = expression(r,op->precedence + 1,depth + 1);
         if (right < 0) return -1;
         if (chain>=0 && op->precedence==PREC_COMPARE) {
@@ -698,6 +700,8 @@ static int expression(Reader *r, unsigned precedence, unsigned depth) {
             chain=tail;
         } else {
             left=node(r,op->kind,left,right,(Scalar){0});
+            if (left >= 0 && op->precedence==PREC_COMPARE)
+                r->nodes[left].operator_offset=operator_end-strlen(op->symbol);
             chain=op->precedence==PREC_COMPARE ? left : -1;
         }
     }
@@ -1168,6 +1172,7 @@ typedef struct {
     Scalar values[CODE_VARIABLES];
     bool bound[CODE_VARIABLES];
     size_t steps, limit;
+    unsigned char *branches;
     const char *reason;
 } Runtime;
 
@@ -1502,6 +1507,10 @@ static Execution execute_statement(Runtime *run, const Statement *statement, Sca
     switch (statement->kind) {
         case RETURN: *value=result; return EXEC_RETURN;
         case IF:
+            if (run->branches) {
+                unsigned char *visit=&run->branches[statement-run->reader->statements];
+                *visit=*visit ? 3u : truth(&result) ? 2u : 1u;
+            }
             return execute_suite(run,truth(&result) ? statement->body : statement->alternative,value);
         case UPDATE:
         case STORE:
@@ -1529,8 +1538,8 @@ static Execution execute_suite(Runtime *run, int first, Scalar *value) {
 }
 
 static const char *execute(const Reader *reader, ValueStore *store, int root,
-                           Test *test, size_t limit) {
-    Runtime run={.reader=reader,.store=store,.limit=limit};
+                           Test *test, size_t limit,unsigned char *branches) {
+    Runtime run={.reader=reader,.store=store,.limit=limit,.branches=branches};
     for (size_t i=0; i<reader->parameters; ++i) {
         run.values[i]=test->arguments[i];
         run.bound[i]=true;
@@ -1935,7 +1944,7 @@ static const char *read_tests(const Reader *r, ValueStore *store, const MdJson *
     }
     int cases = member(input,options,"試験","tests");
     if (cases < 0 || input->nodes[cases].kind != MD_JSON_ARRAY ||
-        !only_members(input,options,cases,limit,-1)) return arguments_invalid;
+        !only_members(input,options,cases,limit,operation==MD_CODE_REPAIR ? member(input,options,"情報源","source") : -1)) return arguments_invalid;
     for (int i = input->nodes[cases].child; i >= 0; i = input->nodes[i].next) {
         if (*count == CODE_CASES) return resource_limit;
         if (input->nodes[i].kind != MD_JSON_OBJECT) return arguments_invalid;
@@ -2059,12 +2068,206 @@ static void write_totals(MdWriter *w, size_t count, size_t agrees, size_t stoppe
     md_write(w,",\"範囲\":\"指定事例のみ\"}");
 }
 
+/* No host code runs. A change is admissible only at an observed integer
+ * boundary with unchanged neighbours and one verified explanation. */
+typedef struct {
+    unsigned char visit[CODE_CASES][CODE_NODES];
+    bool match[CODE_CASES];
+    size_t matches;
+} RepairRun;
+
+typedef struct {
+    size_t statement, parameter;
+    Span edit;
+    MdCodeInteger threshold;
+    bool inclusive, below;
+} Boundary;
+
+static bool boundary_at(const Reader *r,size_t index,Boundary *g) {
+    const Statement *s=&r->statements[index];
+    if (s->kind!=IF) return false;
+    const Node *n=&r->nodes[s->expression];
+    if (n->kind<LESS || n->kind>GREATER_EQUAL || n->third>=0) return false;
+    const Node *arg=&r->nodes[n->left], *value=&r->nodes[n->right];
+    bool left=arg->kind==ARGUMENT;
+    if (!left) {value=arg;arg=&r->nodes[n->right];}
+    if (arg->kind!=ARGUMENT || (size_t)arg->left>=r->parameters) return false;
+    for (size_t i=0;i<r->statement_count;++i) {
+        const Statement *other=&r->statements[i];
+        if ((other->kind==STORE || other->kind==UPDATE || other->kind==FOR) && other->slot==arg->left)
+            return false;
+    }
+    bool negative=value->kind==NEGATIVE;
+    if (negative || value->kind==POSITIVE) value=&r->nodes[value->left];
+    if (value->kind!=LITERAL || value->value.kind!=INTEGER_VALUE) return false;
+    g->statement=index;
+    g->parameter=(size_t)arg->left;
+    g->threshold=value->value.integer;
+    if (negative) md_int_negate(&g->threshold);
+    g->inclusive=n->kind==LESS_EQUAL || n->kind==GREATER_EQUAL;
+    g->below=left==(n->kind==LESS || n->kind==LESS_EQUAL);
+    g->edit=(Span){n->operator_offset,n->operator_offset+1+(size_t)g->inclusive};
+    return g->edit.end<=r->bytes;
+}
+
+/* Nested dictionary iteration order can affect the function's return value. */
+static bool same_input_value(const ValueStore *store,const Scalar *a,const Scalar *b) {
+    if (a->kind!=b->kind || a->length!=b->length) return false;
+    if (a->kind!=LIST_VALUE && a->kind!=DICTIONARY_VALUE) return equals(store,a,b,true);
+    for (size_t i=0;i<a->length;++i) {
+        const ValueItem *x=&store->items[a->first+i], *y=&store->items[b->first+i];
+        if (a->kind==DICTIONARY_VALUE &&
+            (x->key_bytes!=y->key_bytes || memcmp(x->key,y->key,x->key_bytes))) return false;
+        if (!same_input_value(store,&x->value,&y->value)) return false;
+    }
+    return true;
+}
+
+static size_t neighbor_case(const Reader *r,const ValueStore *store,const Test *tests,
+                            size_t count,const RepairRun *run,const Boundary *g,size_t anchor,
+                            const MdCodeInteger *wanted,bool direction) {
+    for (size_t i=0;i<count;++i) {
+        const Scalar *arg=&tests[i].arguments[g->parameter];
+        if (!run->match[i] || run->visit[i][g->statement]!=(direction?2u:1u) ||
+            arg->kind!=INTEGER_VALUE || md_int_compare(&arg->integer,wanted)) continue;
+        size_t j=0;
+        while (j<r->parameters && (j==g->parameter ||
+               same_input_value(store,&tests[i].arguments[j],&tests[anchor].arguments[j]))) ++j;
+        if (j==r->parameters) return i;
+    }
+    return count;
+}
+
+static bool repair_witnesses(const Reader *r,const ValueStore *store,const Test *tests,size_t count,
+                             const RepairRun *before,const Boundary *g,size_t witnesses[][2]) {
+    MdCodeInteger plus=md_int_small(1), minus=plus, lower,upper;
+    md_int_negate(&minus);
+    if (!md_int_add(&g->threshold,&minus,&lower) || !md_int_add(&g->threshold,&plus,&upper)) return false;
+    for (size_t i=0;i<count;++i) {
+        const Scalar *arg=&tests[i].arguments[g->parameter];
+        if (arg->kind!=INTEGER_VALUE) return false;
+        if (before->match[i]) continue;
+        if (md_int_compare(&arg->integer,&g->threshold) ||
+            before->visit[i][g->statement]!=(g->inclusive?2u:1u)) return false;
+        witnesses[i][0]=neighbor_case(r,store,tests,count,before,g,i,&lower,g->below);
+        witnesses[i][1]=neighbor_case(r,store,tests,count,before,g,i,&upper,!g->below);
+        if (witnesses[i][0]==count || witnesses[i][1]==count) return false;
+    }
+    return true;
+}
+
+static const char *repair_observe(const Reader *r,int root,ValueStore *store,Test *tests,size_t count,
+                                  size_t limit,size_t *remaining,RepairRun *run,MdWriter *rows) {
+    size_t items=store->used, bytes=store->text_used;
+    memset(run,0,sizeof *run);
+    md_write(rows,"[");
+    for (size_t i=0;i<count;++i) {
+        Test *t=&tests[i];
+        t->reason=execute(r,store,root,t,*remaining<limit ? *remaining:limit,run->visit[i]);
+        *remaining-=t->steps;
+        if (t->reason) return t->reason==resource_limit ? resource_limit : "CODE_REPAIR_BASELINE_FAILED";
+        run->match[i]=matched(store,t);
+        run->matches+=(size_t)run->match[i];
+        if (i) md_write(rows,",");
+        write_test(rows,store,t);
+        store->used=items;
+        store->text_used=bytes;
+    }
+    md_write(rows,"]");
+    return rows->ok ? NULL : resource_limit;
+}
+
+static const char *repair_function(const Reader *r,int root,const MdJson *data,int options,
+                                   ValueStore *store,MdCodeResult *result) {
+    Test tests[CODE_CASES]={0};
+    size_t count=0,limit=0,remaining=300000,attempts=0;
+    const char *error=read_tests(r,store,data,options,MD_CODE_REPAIR,tests,&count,&limit);
+    if (error) return store->limited ? resource_limit : error;
+    RepairRun before,after;
+    char before_rows[3072],after_rows[3072];
+    MdWriter before_writer={before_rows,0,sizeof before_rows,true};
+    error=repair_observe(r,root,store,tests,count,limit,&remaining,&before,&before_writer);
+    if (error) return error;
+    if (before.matches==count) return "CODE_REPAIR_NO_MISMATCH";
+    bool found=false;
+    for (size_t i=0;i<r->statement_count;++i) {
+        Boundary g;
+        size_t triples[CODE_CASES][2];
+        if (!boundary_at(r,i,&g) || !repair_witnesses(r,store,tests,count,&before,&g,triples)) continue;
+        if (++attempts>16) return resource_limit;
+        char corrected[CODE_SOURCE_LIMIT+1];
+        size_t n=r->bytes-g.inclusive+(!g.inclusive);
+        if (n>CODE_SOURCE_LIMIT) return resource_limit;
+        size_t next=g.edit.begin+1;
+        memcpy(corrected,r->text,next);
+        if (!g.inclusive) corrected[next++]='=';
+        memcpy(corrected+next,r->text+g.edit.end,r->bytes-g.edit.end);
+        corrected[n]='\0';
+        Reader revised={.text=corrected,.bytes=n,.extended=true};
+        int updated=read_function(&revised);
+        if (updated<0 || revised.statement_count!=r->statement_count) return unsupported;
+        MdWriter after_writer={after_rows,0,sizeof after_rows,true};
+        error=repair_observe(&revised,updated,store,tests,count,limit,&remaining,&after,&after_writer);
+        if (error) return error;
+        if (after.matches!=count) continue;
+        bool observed=true;
+        for (size_t j=0;j<count;++j) if (!before.match[j]) {
+            size_t lo=triples[j][0],hi=triples[j][1];
+            if (after.visit[j][i]!=(g.inclusive?1u:2u) ||
+                after.visit[lo][i]!=before.visit[lo][i] || after.visit[hi][i]!=before.visit[hi][i]) observed=false;
+        }
+        if (!observed) continue;
+        if (found) return "CODE_REPAIR_AMBIGUOUS";
+        found=true;
+        char old_hash[65],new_hash[65],threshold[MD_CODE_INTEGER_DECIMAL];
+        if (!md_artifact_sha256(r->text,r->bytes,old_hash) || !md_artifact_sha256(corrected,n,new_hash)) return resource_limit;
+        md_int_decimal(&g.threshold,threshold);
+        MdWriter value={result->value,0,sizeof result->value,true},proof={result->evidence,0,sizeof result->evidence,true};
+        md_write(&value,"{\"コード\":"); md_quote_n(&value,corrected,n);
+        md_write(&value,",\"原コードSHA256\":"); md_quote_n(&value,old_hash,64);
+        md_write(&value,",\"修正後SHA256\":"); md_quote_n(&value,new_hash,64);
+        size_t line=1,start=0;
+        for (size_t at=0;at<g.edit.begin;++at) {
+            if (r->text[at]=='\r' || (r->text[at]=='\n' && (!at || r->text[at-1]!='\r'))) ++line;
+            if (r->text[at]=='\r' || r->text[at]=='\n') start=at+1;
+        }
+        md_write(&value,",\"行\":"); write_number(&value,line);
+        md_write(&value,",\"UTF8列\":"); write_number(&value,g.edit.begin-start);
+        md_write(&value,",\"変更位置\":"); write_span(&value,g.edit);
+        md_write(&value,",\"元比較\":"); md_quote_n(&value,r->text+g.edit.begin,g.edit.end-g.edit.begin);
+        md_write(&value,",\"修正比較\":"); md_quote_n(&value,corrected+g.edit.begin,next-g.edit.begin);
+        Span arg=r->names[g.parameter];
+        md_write(&value,",\"引数名\":"); md_quote_n(&value,r->text+arg.begin,arg.end-arg.begin);
+        md_write(&value,",\"境界値\":"); md_write(&value,threshold); md_write(&value,"}");
+        md_write(&proof,"{\"修正前\":"); md_write(&proof,before_rows);
+        md_write(&proof,",\"修正後\":"); md_write(&proof,after_rows);
+        md_write(&proof,",\"境界試験列\":[");
+        bool first=true;
+        for (size_t j=0;j<count;++j) if (!before.match[j]) {
+            if (!first) md_write(&proof,",");
+            first=false;
+            md_write(&proof,"["); write_number(&proof,triples[j][0]); md_write(&proof,",");
+            write_number(&proof,j); md_write(&proof,","); write_number(&proof,triples[j][1]); md_write(&proof,"]");
+        }
+        md_write(&proof,"]}");
+        if (!value.ok || !proof.ok) return resource_limit;
+    }
+    return found ? NULL : "CODE_REPAIR_NO_JUSTIFIED_EDIT";
+}
+
 MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJson *input,
                              int options, MdCodeOperation operation, unsigned revision,
                              MdCodeResult *result) {
     if (!result) return MD_ERROR;
     memset(result,0,sizeof *result);
     char generated[CODE_SOURCE_LIMIT + 1];
+    if (operation==MD_CODE_REPAIR) {
+        if (!input || options<0 || (size_t)options>=input->count) {result->reason=arguments_invalid;return MD_OK;}
+        int src=member(input,options,"情報源","source");
+        if (src<0 || input->nodes[src].kind!=MD_JSON_STRING) {result->reason=arguments_invalid;return MD_OK;}
+        source=input->nodes[src].text;
+        source_bytes=input->nodes[src].text_len;
+    }
     if (operation == MD_CODE_GENERATE) {
         const char *error=generate_source(input,options,revision>=3,generated,&source_bytes);
         if (error) {
@@ -2083,6 +2286,15 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
     int root = read_function(&reader);
     if (root < 0) {
         if (reader.limited) result->reason = resource_limit;
+        return MD_OK;
+    }
+    if (operation==MD_CODE_REPAIR) {
+        ValueStore *store=calloc(1,sizeof *store);
+        if (!store) {result->reason=resource_limit;return MD_OK;}
+        const char *error=repair_function(&reader,root,input,options,store,result);
+        free(store);
+        result->adopted=error==NULL;
+        result->reason=error ? error : "CODE_REPAIR_VERIFIED";
         return MD_OK;
     }
     MdWriter value = { result->value,0,sizeof result->value,true };
@@ -2118,7 +2330,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
         if (operation == MD_CODE_VERIFY) md_write(&evidence,",\"各試験\":[");
         for (size_t i = 0; i < count; ++i) {
             Test *test = &tests[i];
-            test->reason=execute(&reader,store,root,test,limit);
+            test->reason=execute(&reader,store,root,test,limit,NULL);
             if (operation == MD_CODE_EVALUATE) {
                 if (test->reason) {
                     result->evidence[0] = '\0';

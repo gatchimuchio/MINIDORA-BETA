@@ -8,7 +8,7 @@ typedef struct { size_t begin, end; } MdSurfaceSpan;
 typedef enum {
     MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
     MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE, MD_SURFACE_CONVERSION, MD_SURFACE_WEB_SOURCE, MD_SURFACE_EXACT_CALCULATION, MD_SURFACE_TYPED_MODEL,
-    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV, MD_SURFACE_SPECIALIZED, MD_SURFACE_WEB_CATALOG, MD_SURFACE_WEB_CANDIDATE, MD_SURFACE_SAVED_NEWS, MD_SURFACE_NEWS_ARTICLE, MD_SURFACE_EVENT
+    MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV, MD_SURFACE_SPECIALIZED, MD_SURFACE_FIELD_REVIEW, MD_SURFACE_WEB_CATALOG, MD_SURFACE_WEB_CANDIDATE, MD_SURFACE_SAVED_NEWS, MD_SURFACE_NEWS_ARTICLE, MD_SURFACE_EVENT
 } MdSurfaceKind;
 typedef enum {
     MD_SURFACE_REFERENCE_NONE, MD_SURFACE_REFERENCE_ID, MD_SURFACE_REFERENCE_LATEST
@@ -72,7 +72,7 @@ typedef struct {
     bool draft_reported, draft_literal_word;
     const char *deadline_kind, *draft_format;
     size_t selection;
-    MdSurfaceSpan fields[2];
+    MdSurfaceSpan fields[8];
 } MdSurface;
 
 #define MD_SURFACE_CLAUSES 4
@@ -101,6 +101,7 @@ bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r6(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r5(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r4(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r3(const char *text, size_t bytes, MdSurfaceDocument *out);

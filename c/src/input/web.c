@@ -369,9 +369,12 @@ static void CALLBACK status_callback(HINTERNET handle, DWORD_PTR context, DWORD 
     if (status != WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE &&
         status != WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE &&
         status != WINHTTP_CALLBACK_STATUS_READ_COMPLETE &&
+        status != WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE &&
         status != WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) return;
     async->notification = status;
     async->amount = status == WINHTTP_CALLBACK_STATUS_READ_COMPLETE ? size : 0;
+    if (status == WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE && info && size == sizeof(DWORD))
+        memcpy(&async->amount,info,sizeof(DWORD));
     async->error = ERROR_SUCCESS;
     if (status == WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) {
         async->error = info != NULL && size == sizeof(WINHTTP_ASYNC_RESULT)
@@ -603,17 +606,20 @@ static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG de
         if (GetTickCount64() >= deadline) {
             return failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
         }
-        size_t capacity_bytes = limit + 1u - count;
+        size_t capacity_bytes = limit-count;
         DWORD capacity = (DWORD)(capacity_bytes < sizeof async->chunk ? capacity_bytes : sizeof async->chunk);
-        if (!WinHttpReadData(request, async->chunk, capacity, NULL)) {
+        BOOL started = capacity ? WinHttpReadData(request,async->chunk,capacity,NULL) :
+                                  WinHttpQueryDataAvailable(request,NULL);
+        if (!started) {
             unsigned error = GetLastError();
-            return failure(result, api_error(error), "body", error);
+            return failure(result,api_error(error),"body",error);
         }
-        MdWebStatus status = await_operation(async, WINHTTP_CALLBACK_STATUS_READ_COMPLETE,
-                                             deadline, "body", result);
+        DWORD notification = capacity ? WINHTTP_CALLBACK_STATUS_READ_COMPLETE : WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE;
+        MdWebStatus status = await_operation(async,notification,deadline,"body",result);
         if (status != MD_WEB_OK) return status;
         const size_t amount = async->amount;
-        if (amount > capacity || count + amount > limit) return MD_WEB_LIMIT;
+        if (amount > capacity) return MD_WEB_LIMIT;
+        result->bytes_read = count+amount;
         if (amount == 0) {
             if (expected != SIZE_MAX && count != expected) return MD_WEB_INVALID;
             if (count == 0) return MD_WEB_EMPTY;
@@ -649,7 +655,7 @@ static MdWebStatus request_https(HINTERNET request, const WebAddress *address,
     if (async->ready == NULL ||
         WinHttpSetStatusCallback(request, status_callback,
             WINHTTP_CALLBACK_FLAG_SENDREQUEST_COMPLETE | WINHTTP_CALLBACK_FLAG_HEADERS_AVAILABLE |
-            WINHTTP_CALLBACK_FLAG_READ_COMPLETE | WINHTTP_CALLBACK_FLAG_REQUEST_ERROR |
+            WINHTTP_CALLBACK_FLAG_READ_COMPLETE | WINHTTP_CALLBACK_FLAG_DATA_AVAILABLE | WINHTTP_CALLBACK_FLAG_REQUEST_ERROR |
             WINHTTP_CALLBACK_FLAG_HANDLES, 0) == WINHTTP_INVALID_STATUS_CALLBACK) {
         unsigned error = GetLastError();
         async_release(async);

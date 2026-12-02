@@ -7,7 +7,9 @@
 #define MD_WEB_URL_LIMIT 1024
 #define MD_WEB_HOST_LIMIT 253
 #define MD_WEB_BODY_LIMIT 3072
-#define MD_WEB_ENTITY_LIMIT (1024u * 1024u)
+#define MD_WEB_ENTITY_LIMIT 2000000u
+#define MD_NEWS_DOCUMENT_LIMIT 1500000u
+#define MD_WEB_GRANT_LIMIT 8u
 #define MD_WEB_MEDIA_LIMIT 24
 
 typedef enum {
@@ -34,9 +36,10 @@ typedef struct {
     char retrieved_at[21];
     char content_sha256[65];
     char body[MD_WEB_BODY_LIMIT + 1];
-    size_t body_size, byte_limit;
+    size_t body_size, byte_limit, bytes_read;
     /* Caller-owned acquisition workspace, used only for entities above the inline limit. */
     char *extended;
+    bool prioritize_articles;
 } MdWebResult;
 
 /* Lexical check only. The configured host must be an exact DNS name. The

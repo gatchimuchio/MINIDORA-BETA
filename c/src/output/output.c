@@ -14,7 +14,7 @@ static const char *string_field(const MdJson *j, int object, const char *name) {
     return memchr(s->text,'\0',s->text_len) ? NULL : s->text;
 }
 
-typedef enum { DISPLAY_INLINE, DISPLAY_QUOTATION, DISPLAY_PROSE } DisplayMode;
+typedef enum { DISPLAY_INLINE, DISPLAY_QUOTATION, DISPLAY_PROSE, DISPLAY_CODE } DisplayMode;
 
 static void write_display(MdWriter *w, const char *text, DisplayMode layout, bool cell);
 
@@ -105,7 +105,12 @@ static void write_display(MdWriter *w, const char *text, DisplayMode layout, boo
         unsigned ch = *p;
         bool c1 = ch == 0xc2 && p[1] >= 0x80 && p[1] <= 0x9f;
         if (c1) ch = *++p;
-        if (layout != DISPLAY_INLINE && ch == '\n') {
+        if (layout==DISPLAY_CODE && ch=='\r') {
+            if (p[1]=='\n') ++p;
+            md_write(w,"\n");
+        } else if (layout==DISPLAY_CODE && ch=='\t') {
+            md_write(w,"\t");
+        } else if (layout != DISPLAY_INLINE && ch == '\n') {
             md_write(w,layout == DISPLAY_QUOTATION ? "\n> " : "\n");
         } else if (cell && ch == '|') {
             md_write(w,"\\|");
@@ -555,6 +560,77 @@ static bool write_news(MdWriter *w, const MdJson *j, int blocks, bool english)
     return w->ok;
 }
 
+static bool write_field_review(MdWriter *w,const MdJson *j,int blocks,bool english)
+{
+    int b=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int value=md_json_get(j,b,"値"), docs=md_json_get(j,value,"資料"), fields=md_json_get(j,value,"項目");
+    if (!node_is(j,docs,MD_JSON_ARRAY) || !node_is(j,fields,MD_JSON_ARRAY)) return false;
+    const char *names[2];size_t n=0;
+    for (int i=j->nodes[docs].child;i>=0;i=j->nodes[i].next) {
+        if (n==2 || !(names[n++]=string_field(j,i,"名称"))) return false;
+        if (n>1) md_write(w,"\n");
+        if (!write_source(w,j,i,english)) return false;
+        const char *sha=string_field(j,i,"SHA256"), *page=number_text(j,md_json_get(j,i,"ページ"));
+        if (!sha) return false;
+        if (page) {md_write(w,english ? " page " : " ページ ");md_write(w,page);}
+        md_write(w,"  SHA-256 ");md_write(w,sha);
+    }
+    if (n!=2) return false;
+    static const LocalLabel states[]={{"一致","same"},{"相違","different"},{"先のみ","first document only"},
+        {"後のみ","second document only"},{"両方記載なし","not found in either document"},{"未確定","unresolved"}};
+    for (int i=j->nodes[fields].child;i>=0;i=j->nodes[i].next) {
+        const char *label=string_field(j,i,"項目名"), *state=string_field(j,i,"比較");
+        int sides=md_json_get(j,i,"各資料");
+        if (!label || !state || !node_is(j,sides,MD_JSON_ARRAY)) return false;
+        md_write(w,"\n\n");write_display(w,label,DISPLAY_INLINE,false);md_write(w,"  ");
+        write_label(w,state,english,states,sizeof states/sizeof *states);
+        n=0;
+        for (int k=j->nodes[sides].child;k>=0;k=j->nodes[k].next) {
+            if (n==2) return false;
+            md_write(w,"\n  ");write_display(w,names[n++],DISPLAY_INLINE,false);
+            int hits=md_json_get(j,k,"証拠");
+            if (!node_is(j,hits,MD_JSON_ARRAY)) return false;
+            if (j->nodes[hits].child<0) {
+                const char *gaps=number_text(j,md_json_get(j,k,"未確定件数"));
+                if (!gaps) return false;
+                if (strcmp(gaps,"0")) md_write(w,english ? "  unreadable source" : "  原資料の記載を読み取れません");
+                else md_write(w,english ? "  no explicit value in the retained text" : "  読み取った本文に該当する記載なし");
+            }
+            for (int h=j->nodes[hits].child;h>=0;h=j->nodes[h].next) {
+                const char *line=number_text(j,md_json_get(j,h,"行")), *passage=string_field(j,h,"本文");
+                if (!line || !passage) return false;
+                md_write(w,english ? "  line " : "  ");md_write(w,line);
+                md_write(w,english ? ", bytes " : "行目、バイト ");if (!write_byte_span(w,j,h)) return false;
+                md_write(w,"  ");write_display(w,passage,DISPLAY_QUOTATION,false);
+            }
+        }
+        if (n!=2) return false;
+    }
+    return w->ok;
+}
+
+static bool write_code_repair(MdWriter *w,const MdJson *j,int blocks,bool english)
+{
+    int b=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int data=md_json_get(j,b,"値"), result=md_json_get(j,data,"結果");
+    int after=md_json_get(j,md_json_get(j,data,"検算"),"修正後");
+    const char *old=string_field(j,result,"元比較"), *replacement=string_field(j,result,"修正比較");
+    const char *code=string_field(j,result,"コード"), *line=number_text(j,md_json_get(j,result,"行"));
+    if (!code || !old || !replacement || !line || !node_is(j,after,MD_JSON_ARRAY)) return false;
+    unsigned count=0;
+    for (int i=j->nodes[after].child;i>=0;i=j->nodes[i].next) ++count;
+    if (!count) return false;
+    char summary[240];
+    int written=snprintf(summary,sizeof summary,english ?
+        "Line %s: change %s to %s. All %u supplied cases passed after the change.\n\n" :
+        "%s行目の比較を %s から %s に変更すると、指定された試験%u件すべてに合格します。\n\n",
+        line,old,replacement,count);
+    if (written<0 || (size_t)written>=sizeof summary) return false;
+    md_write(w,summary);
+    write_display(w,code,DISPLAY_CODE,false);
+    return w->ok;
+}
+
 static bool write_purpose_review(MdWriter *w, const MdJson *j, int blocks, bool english) {
     int block = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
     int value = md_json_get(j,block,"値"), docs = md_json_get(j,value,"資料");
@@ -604,6 +680,8 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     const char *id = string_field(j,md_json_get(j,body,"専門能力"),"識別");
     bool valid;
     if (id && !strcmp(id,"dated-news-evidence")) valid = write_news(&w,j,blocks,english);
+    else if (id && !strcmp(id,"document-field-review")) valid = write_field_review(&w,j,blocks,english);
+    else if (id && !strcmp(id,"finite-function-boundary-repair")) valid = write_code_repair(&w,j,blocks,english);
     else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);
     else valid = write_sequence(&w,j,blocks,english,false,0);
     const char *selection = string_field(j,body,"選択範囲");
@@ -979,6 +1057,12 @@ static char *render_body(const MdJson *j, int body, bool english) {
                                  "取得資料の明示された主張を、原典位置と適用条件付きで記録しました。");
     if (!strcmp(reason,"DOCUMENT_REGISTERED"))
         return md_copy(english ? "The document is available as source material." : "資料を参照できるように登録しました。");
+    if (!strcmp(reason,"DOCUMENT_REVIEW_PAIR_REQUIRED"))
+        return md_copy(english ? "Attach the two documents to compare in this conversation." : "この会話に比較する資料を2件添付してください。");
+    if (!strcmp(reason,"DOCUMENT_REVIEW_PAIR_AMBIGUOUS"))
+        return md_copy(english ? "More than two documents are available. Attach the intended pair in a new topic." : "この話題には資料が3件以上あります。比較する2件を新しい話題に添付してください。");
+    if (!strcmp(reason,"DOCUMENT_REVIEW_NO_PREVIOUS"))
+        return md_copy(english ? "There is no earlier document comparison in this topic." : "この話題に以前の資料比較はありません。");
     if (!strcmp(reason,"DOCUMENT_NOT_AVAILABLE"))
         return md_copy(english ? "There is no matching document to cite." : "照会対象の資料を特定できません。");
     if (!strcmp(reason,"CONTEXT_REFERENCE_UNAVAILABLE"))
@@ -1053,6 +1137,10 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "正確な数として読み取れない係数または定数があります。"},
         {"CODE_ARGUMENTS_INVALID","The function input does not match the requested operation.",
          "関数の引数、検算例、または生成仕様が指定形式に合いません。"},
+        {"CODE_REPAIR_NO_MISMATCH","The original function already passes every supplied case.","元の関数は指定された全試験に合格しています。"},
+        {"CODE_REPAIR_NO_JUSTIFIED_EDIT","No single integer boundary change is supported by the supplied cases.","指定試験から整数境界の修正箇所を確定できません。境界値とその前後で、他の引数をそろえた例が必要です。"},
+        {"CODE_REPAIR_AMBIGUOUS","More than one boundary change satisfies all supplied cases.","指定試験を満たす境界が複数あります。区別できる試験例が必要です。"},
+        {"CODE_REPAIR_BASELINE_FAILED","The original function could not return a value for every case.","元の関数で値を計算できない試験がありました。"},
         {"CODE_UNSUPPORTED","This function uses syntax outside the finite function grammar.",
          "指定された関数は有限関数として扱える文法の範囲外です。"},
         {"CODE_DOMAIN_ERROR","The function could not be evaluated for these arguments.",

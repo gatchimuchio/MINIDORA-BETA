@@ -159,6 +159,12 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
             if (n < 1 || (size_t)n >= sizeof position) return false;
             md_write(&w,position);
         }
+        if (policy->metered && r->bytes_read != r->body_size) {
+            if (r->body_size || r->bytes_read > (r->byte_limit ? r->byte_limit : MD_WEB_ENTITY_LIMIT)) return false;
+            n = snprintf(position,sizeof position,",\"読取済バイト\":%zu",r->bytes_read);
+            if (n < 1 || (size_t)n >= sizeof position) return false;
+            md_write(&w,position);
+        }
         observed_metadata(&w,&o->content);
     } else md_write(&w,",\"情報時点\":null");
     if (r->stage[0]) {
@@ -225,6 +231,7 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
     if (!md_json_parse(&j,wire,strlen(wire))) return false;
     *o = (MdWebObservation){0};
     MdWebResult *r = &o->response;
+    r->prioritize_articles = policy->metered && policy->mode == MD_WEB_DISCOVERY;
     int body = md_json_get(&j,0,"本体"), http = md_json_get(&j,body,"HTTP状態");
     char label[48];
     if (!field_copy(&j,body,"結果状態",label,sizeof(label),NULL) ||
@@ -255,6 +262,15 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
     } else if (r->status == MD_WEB_OK &&
         (!field_copy(&j,body,policy->rich ? "受領原文" : "本文",r->body,sizeof(r->body),&r->body_size) ||
          !field_copy(&j,body,"内容SHA256",r->content_sha256,sizeof(r->content_sha256),NULL))) return false;
+    r->bytes_read = r->body_size;
+    int partial = md_json_get(&j,body,"読取済バイト");
+    if (partial >= 0) {
+        unsigned count;
+        if (!policy->metered || r->status == MD_WEB_OK ||
+            !unsigned_field(&j,partial,(unsigned)(r->byte_limit ? r->byte_limit : MD_WEB_ENTITY_LIMIT),&count) || !count)
+            return false;
+        r->bytes_read = count;
+    }
     md_web_observe(o,host,policy->mode);
     char canonical[MD_WIRE_CAP];
     return md_web_receipt_encode(scope,turn,id,url,host,o,policy,canonical) && !strcmp(wire,canonical);

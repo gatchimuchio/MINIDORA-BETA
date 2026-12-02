@@ -2,6 +2,7 @@
 #include "web_catalog.h"
 #include "surface.h"
 #include "../core/document.h"
+#include "../core/web_query.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -48,6 +49,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
     [MD_INPUT_C70_R4] = MD_INPUT_VERSION_C70_R4,
     [MD_INPUT_C70_R5] = MD_INPUT_VERSION_C70_R5,
+    [MD_INPUT_C70_R6] = MD_INPUT_VERSION_C70_R6,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -183,10 +185,15 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
         int body = md_json_get(&request,0,"本体");
         int purpose = md_json_get(&request,body,"目的");
         int operation = md_json_get(&request,body,"操作");
-        if (purpose >= 0 && request.nodes[purpose].kind == MD_JSON_STRING &&
-            !strcmp(request.nodes[purpose].text,"専門処理") &&
-            operation >= 0 && request.nodes[operation].kind == MD_JSON_OBJECT)
-            md_write(&origin,grammar >= MD_INPUT_C70_R5 ? ",\"入力版\":\"" MD_INPUT_VERSION_C70_R5 "\"" : ",\"入力版\":\"" MD_INPUT_VERSION_C70_R4 "\"");
+        int name = md_json_get(&request,operation,"演算");
+        bool versioned_web = grammar >= MD_INPUT_C70_R6 && name >= 0 &&
+                             request.nodes[name].kind == MD_JSON_STRING && md_web_operation(request.nodes[name].text);
+        if (operation >= 0 && request.nodes[operation].kind == MD_JSON_OBJECT &&
+            (versioned_web || (purpose >= 0 && request.nodes[purpose].kind == MD_JSON_STRING &&
+                               !strcmp(request.nodes[purpose].text,"専門処理")))) {
+            md_write(&origin,",\"入力版\":");
+            md_quote_n(&origin,input_versions[grammar],strlen(input_versions[grammar]));
+        }
     }
     md_write(&origin, "}}");
     if (!origin.ok) return MD_REJECTED;
@@ -678,6 +685,15 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
             md_write(w,":");
             md_write_json(w,&json,0);
         }
+    } else if (clause->kind == MD_SURFACE_FIELD_REVIEW) {
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"資料項目比較\",\"選択\":");
+        md_write(w,clause->after_previous ? "\"前回比較\"" : "\"添付資料\"");
+        md_write(w,",\"入力位置列\":[");
+        for (size_t i=0;i<clause->amount;++i) {
+            if (i) md_write(w,",");
+            span_json(w,clause->fields[i]);
+        }
+        md_write(w,"]");
     } else if (clause->kind == MD_SURFACE_SPECIALIZED) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":");
         md_quote_n(w,clause->operation,strlen(clause->operation));
@@ -1046,7 +1062,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R5 ? md_surface_parse_c70_r5(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R6 ? md_surface_parse_c70_r6(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R5 ? md_surface_parse_c70_r5(source,n,&document) :
                  grammar >= MD_INPUT_C70_R4 ? md_surface_parse_c70_r4(source,n,&document) :
                  grammar == MD_INPUT_C70_R3 ? md_surface_parse_c70_r3(source,n,&document) :
                  grammar == MD_INPUT_C70_R2 ? md_surface_parse_c70_r2(source,n,&document) :
@@ -1084,6 +1101,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R5,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R6,input);
 }
 

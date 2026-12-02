@@ -586,6 +586,7 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
     bool extended = size > MD_WEB_BODY_LIMIT, paragraph = false, main_region = false;
     bool head = false, date_conflict = false, version_conflict = false;
     Anchor anchor = {0};
+    unsigned article_depth = 0, heading_depth = 0, main_depth = 0, best_link_region = 0;
     for (; at < size;) {
         Token t = next_token(raw, size, at);
         at = t.source.end;
@@ -642,6 +643,18 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
         }
         if (!t.closing) html_metadata(raw, t, out, &date_conflict, &version_conflict);
         if (head) continue;
+        if (response->prioritize_articles) {
+            unsigned *region = NULL;
+            if (is_name(raw,t.name,"article")) region = &article_depth;
+            else if (is_name(raw,t.name,"main")) region = &main_depth;
+            else if (t.name.end-t.name.begin == 2u &&
+                     (raw[t.name.begin] == 'h' || raw[t.name.begin] == 'H') &&
+                     raw[t.name.begin+1u] >= '1' && raw[t.name.begin+1u] <= '6') region = &heading_depth;
+            if (region && !t.empty) {
+                if (!t.closing) ++*region;
+                else if (*region) --*region;
+            }
+        }
         if (extended) {
             if (is_name(raw,t.name,"main") || is_name(raw,t.name,"article")) main_region = !t.closing;
             if (is_name(raw,t.name,"p")) paragraph = !t.closing;
@@ -653,6 +666,15 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
             if (!t.closing) {
                 Range href;
                 if (attribute(raw, t, "href", &href) && link_url(response, host, href, anchor.url)) {
+                    unsigned region = (main_depth ? 1u : 0u) + (article_depth ? 2u : 0u) +
+                                      (heading_depth ? 4u : 0u);
+                    if (region < best_link_region) continue;
+                    if (region > best_link_region) {
+                        best_link_region = region;
+                        out->candidate_count = 0;
+                        out->candidate_limit = false;
+                        memset(out->candidates,0,sizeof out->candidates);
+                    }
                     anchor.valid = true;
                     anchor.label_long = false;
                     anchor.begin = t.source.begin;

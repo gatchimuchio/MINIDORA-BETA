@@ -16,10 +16,14 @@ typedef bool (*MdJournalReplay)(void *context, const char *origin,
 
 MdJournal *md_journal_open(const char *utf8_path);
 MdJournal *md_journal_open_existing(const char *utf8_path);
+/* Wait for an active writer to release its turn; set contended on a real lock collision. */
+MdJournal *md_journal_open_request(const char *utf8_path,bool existing_only,bool *contended);
+bool md_journal_append_admission(MdJournal *journal,const char *record,bool ends_request);
 
 /* Immutable bytes up to the selected complete turn, including its receipts. */
 char *md_journal_prefix(MdJournal *journal, size_t turn, size_t *length);
 bool md_journal_result(MdJournal *journal, size_t turn, char *origin, char *decision);
+bool md_journal_turn(MdJournal *journal,size_t turn,char *origin,char *request,char *decision,char *delta);
 bool md_journal_publish_snapshot(const char *path, const char *bytes, size_t length,
                              const char *marker);
 char *md_journal_read_snapshot(const char *path,size_t limit,size_t *bytes);

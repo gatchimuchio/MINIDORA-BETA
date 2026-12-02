@@ -15,6 +15,7 @@ typedef struct {
 typedef struct {
     MdWebMode mode;
     bool rich;
+    bool metered;
     const char *previous_evidence, *previous_hash;
 } MdWebReceiptPolicy;
 

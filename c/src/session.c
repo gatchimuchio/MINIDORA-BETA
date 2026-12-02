@@ -48,14 +48,36 @@ typedef enum { EFFECT_DISPATCHED, EFFECT_RECOVERED, EFFECT_INSPECTED } MdEffectO
 typedef struct {
     char id[MD_ID_LIMIT+1];
     char *url, *host;
-    bool completed, rich;
+    bool completed, rich, metered;
     MdWebMode mode;
     char hash[65], retrieved_at[21];
     MdWebCandidate *candidates;
-    size_t candidate_count;
+    size_t candidate_count, entity_bytes;
+    char published[41];
 } MdWebAttempt;
 
+enum { ADMISSION_LIMIT=MD_MAX_TURNS*2, RESPONSE_LIMIT=MD_MAX_TURNS*3 };
+typedef enum { INPUT_ACTIVE, INPUT_CONFLICT, INPUT_FINISHED, INPUT_DECLINED, INPUT_UNKNOWN } AdmissionState;
+typedef struct {
+    char id[97], digest[65];
+    unsigned version;
+    size_t first, last, response_turn;
+    bool structured,receipt;
+    AdmissionState state;
+    char *response;
+} MdAdmission;
+typedef struct {
+    char *wire;
+    size_t turn;
+    bool receipt;
+} MdObservedResponse;
+
 struct MdSession {
+    MdAdmission admissions[ADMISSION_LIMIT];
+    size_t admission_count, observed_count;
+    MdAdmission *pending;
+    MdObservedResponse observed[RESPONSE_LIMIT];
+    bool submitting, writer_collision, request_port;
     MdScope scope;
     const MdVoiceOrigin *voice_origin;
     size_t voice_turn;
@@ -80,9 +102,10 @@ struct MdSession {
     MdEffectPort *effect_port;
     MdEffectRecord effects[MD_MAX_TURNS];
     size_t effect_count, receipt_count;
-    char web_host[MD_WEB_HOST_LIMIT+1];
-    char news_feed[MD_WEB_URL_LIMIT+1];
-    size_t web_byte_limit;
+    char web_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];
+    char news_feeds[MD_WEB_GRANT_LIMIT][MD_DOCUMENT_SOURCE_LIMIT+1];
+    size_t web_host_count, news_feed_count, web_byte_limit, news_request_limit;
+    bool custom_news_feeds;
     MdWebAttempt web[MD_MAX_TURNS];
 };
 
@@ -324,11 +347,17 @@ static const char *selected_web_url(const MdSession *s, const MdWebQuery *query)
     return NULL;
 }
 
+static const char *granted_web_host(const MdSession *s, const char *url) {
+    for (size_t i = 0; i < s->web_host_count; ++i)
+        if (md_web_url_allowed(url,s->web_hosts[i])) return s->web_hosts[i];
+    return NULL;
+}
+
 static bool inspect_web_access(const MdSession *s, const char *request, const char *replay,
                                MdWebAccess *access, char fresh[MD_ID_LIMIT+1],
                                char host[MD_WEB_HOST_LIMIT+1], char saved_id[MD_ID_LIMIT+1],
                                char requested[MD_DOCUMENT_SOURCE_LIMIT+1]) {
-    if (!replay && (!s->journal || !s->web_host[0] || !md_purpose_host(s->purpose,s->web_host))) return true;
+    if (!replay && (!s->journal || !s->web_host_count)) return true;
     MdJson j;
     if (!md_json_parse(&j,request,strlen(request))) return false;
     int op = md_json_get(&j,md_json_get(&j,0,"本体"),"操作");
@@ -360,7 +389,9 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
         }
     } else {
         access->rich = true;
-        memcpy(host,s->web_host,strlen(s->web_host)+1);
+        const char *grant = granted_web_host(s,requested);
+        if (!grant || !md_purpose_host(s->purpose,grant)) return true;
+        memcpy(host,grant,strlen(grant)+1);
         if (query.has_age && !md_web_clock(access->evaluated_at)) return false;
     }
     if (!md_web_url_allowed(requested,host)) return replay == NULL;
@@ -391,7 +422,7 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
 }
 
 static MdWebReceiptPolicy web_policy(const MdSession *s, size_t turn, const MdWebAttempt *attempt) {
-    MdWebReceiptPolicy policy = {attempt->mode,attempt->rich,NULL,NULL};
+    MdWebReceiptPolicy policy = {attempt->mode,attempt->rich,attempt->metered,NULL,NULL};
     if (!attempt->rich || attempt->mode != MD_WEB_SOURCE) return policy;
     for (size_t i = turn-1; i != 0; --i) {
         const MdWebAttempt *prior = &s->web[i-1];
@@ -433,9 +464,11 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
     attempt->completed = true;
     attempt->candidates = candidates;
     attempt->candidate_count = count;
+    attempt->entity_bytes = o->response.bytes_read;
+    memcpy(attempt->retrieved_at,o->response.retrieved_at,sizeof(attempt->retrieved_at));
+    memcpy(attempt->published,o->content.published,sizeof(attempt->published));
     if (material) {
         memcpy(attempt->hash,o->response.content_sha256,sizeof(attempt->hash));
-        memcpy(attempt->retrieved_at,o->response.retrieved_at,sizeof(attempt->retrieved_at));
         MdRecorded *r = &s->records[turn-1];
         (void)md_make_id(r->id,"evidence",turn);
         r->wire = material;
@@ -469,9 +502,11 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     MdWebReceiptPolicy policy = web_policy(s,turn,attempt);
     MdWebObservation observation = {0};
     size_t byte_limit = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
+    if (s->news_request_limit && s->news_request_limit < byte_limit) byte_limit = s->news_request_limit;
     char *entity = malloc(byte_limit+1u);
     if (!entity) return MD_ERROR;
     observation.response.status = md_web_fetch_extended(attempt->url,attempt->host,&observation.response,entity,byte_limit);
+    observation.response.prioritize_articles = attempt->metered && attempt->mode == MD_WEB_DISCOVERY;
     md_web_observe(&observation,attempt->host,attempt->mode);
     char *material;
     MdWebCandidate *candidates;
@@ -1328,6 +1363,8 @@ static bool executes_wasm(const MdJson *j,int op)
     return false;
 }
 
+static bool stop_admission(MdSession *s,AdmissionState state);
+
 static MdStatus session_step(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
                              const char *document, const char *source, const MdDocumentProjection *projection,
@@ -1336,6 +1373,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
     if (!out) return MD_ERROR;
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
+    if (s->journal && s->pending && !s->submitting && !stop_admission(s,INPUT_UNKNOWN)) return MD_ERROR;
     if (s->accepted_turns >= MD_MAX_TURNS)
         return line_error(out,s->english ? "Session record limit reached." :
                           "会話の記録上限に達しました。",MD_REJECTED);
@@ -1591,6 +1629,7 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
         attempt->host = web_grant;
         attempt->mode = change.web_mode;
         attempt->rich = change.web->rich;
+        attempt->metered = grammar >= MD_INPUT_C70_R6;
         if (!replay_decision) return dispatch_web(s,turn,out);
     }
     if (effect) {
@@ -1615,7 +1654,8 @@ static MdStatus session_step(MdSession *s, const char *text, size_t n, bool stru
 
 /* Build the next typed operation using the same request, judgment and receipt
  * path as a user-selected source. The listing identifies each candidate. */
-static MdStatus news_acquire(MdSession *s, const MdWebAttempt *listing, size_t ordinal)
+static MdStatus news_acquire(MdSession *s, const char *feed, const MdWebAttempt *listing,
+                             size_t ordinal, size_t *remaining)
 {
     size_t turn = s->accepted_turns+1u;
     char request[MD_WIRE_CAP], qid[MD_ID_LIMIT+1], oid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
@@ -1641,7 +1681,7 @@ static MdStatus news_acquire(MdSession *s, const MdWebAttempt *listing, size_t o
         field_string(&w,"作用ID",listing->id);
         md_write(&w,",\"番号\":"); md_write(&w,number); md_write(&w,"}");
     } else {
-        md_write(&w,","); field_string(&w,"URL",s->news_feed);
+        md_write(&w,","); field_string(&w,"URL",feed);
     }
     char tail[128];
     int length = snprintf(tail,sizeof tail,"},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}}",begin,w.len);
@@ -1649,60 +1689,122 @@ static MdStatus news_acquire(MdSession *s, const MdWebAttempt *listing, size_t o
     md_write(&w,tail);
     if (!w.ok) return MD_ERROR;
     MdResult result = {0};
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,&result);
+    s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,&result);
+    s->news_request_limit = 0;
+    if (s->accepted_turns == turn) {
+        size_t used = s->web[turn-1u].entity_bytes;
+        if (used > *remaining) status = MD_ERROR;
+        else *remaining -= used;
+    }
     md_result_release(&result);
     return status;
 }
 
-static bool needs_news_sources(const MdResult *result, int64_t *day)
+static bool news_window(const MdResult *result, int64_t *day, char clock[21])
 {
     MdJson j;
     if (!result->wire || !md_json_parse(&j,result->wire,strlen(result->wire))) return false;
     int body = md_json_get(&j,0,"本体");
     const char *reason = text_field(&j,body,"理由");
-    if (!reason || strcmp(reason,"NEWS_NO_VERIFIED_ARTICLE")) return false;
-    int64_t now;
-    bool clock = md_web_publication_time(text_field(&j,body,"日時基準"),&now);
+    if (!reason || (strcmp(reason,"NEWS_NO_VERIFIED_ARTICLE") && strcmp(reason,"NEWS_SAVED_ARTICLES"))) return false;
+    const char *stamp = text_field(&j,body,"日時基準");
+    int64_t now = 0;
+    bool has_clock = md_web_stamp_valid(stamp) && md_web_publication_time(stamp,&now);
+    if (has_clock) memcpy(clock,stamp,21);
+    else if (!md_web_clock(clock)) return false;
     if (!md_json_parse(&j,result->input_wire,strlen(result->input_wire))) return false;
     int op = md_json_get(&j,md_json_get(&j,0,"本体"),"操作");
     const char *period = text_field(&j,op,"対象日");
     if (!period) return false;
     if (!strcmp(period,"当日") || !strcmp(period,"前日")) {
-        if (!clock) return false;
+        if (!has_clock) return false;
         *day = (now+32400)/86400 - (!strcmp(period,"前日") ? 1 : 0);
         return true;
     }
     return md_web_japan_day(period,day);
 }
 
-MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
-{
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,out);
-    int64_t target_day;
-    if (status != MD_OK || structured || !s->news_feed[0] || !md_purpose_host(s->purpose,s->web_host) ||
-        !needs_news_sources(out,&target_day) ||
-        s->accepted_turns+3u > MD_MAX_TURNS) return status;
-    size_t at = s->accepted_turns;
-    status = news_acquire(s,NULL,0);
-    if (status != MD_OK) return status;
-    const MdWebAttempt *listing = &s->web[at];
-    bool acquired = false;
-    size_t attempts = 0;
+typedef struct {
+    const MdWebAttempt *listing;
+    size_t ordinal[MD_WEB_CANDIDATE_LIMIT], count;
+} NewsReview;
+
+/* Only a dated, active article from this listing covers its publisher.
+   A failed or pending source remains eligible on a later request. */
+static bool covered_listing(const MdSession *s, const MdWebAttempt *listing, int64_t day) {
+    for (size_t i = s->accepted_turns; i; --i) {
+        const MdWebAttempt *article = &s->web[i-1u];
+        int64_t published;
+        if (!s->records[i-1u].active || article->mode != MD_WEB_SOURCE || !article->url ||
+            !md_web_publication_time(article->published,&published) || (published+32400)/86400 != day) continue;
+        for (size_t j = 0; j < listing->candidate_count; ++j)
+            if (md_web_same_resource(article->url,listing->candidates[j].url,listing->host)) return true;
+    }
+    return false;
+}
+
+static const MdWebAttempt *latest_listing(const MdSession *s, const char *feed, const char *host) {
+    for (size_t i = s->accepted_turns; i; --i) {
+        const MdWebAttempt *item = &s->web[i-1u];
+        if (s->records[i-1u].topic_break) break;
+        if (item->url && item->mode != MD_WEB_SOURCE && md_web_same_resource(item->url,feed,host))
+            return item;
+    }
+    return NULL;
+}
+
+static void order_news_candidates(NewsReview *review, int64_t day) {
+    const MdWebAttempt *listing = review->listing;
     for (unsigned pass = 0; pass < 2u; ++pass) {
-        for (size_t i = 0; i < listing->candidate_count && attempts < 3u && s->accepted_turns+2u <= MD_MAX_TURNS; ++i) {
+        for (size_t i = 0; i < listing->candidate_count; ++i) {
             int64_t offered;
             bool dated = md_web_feed_time(listing->candidates[i].published,&offered);
-            if ((pass == 0u) != dated || (dated && (offered+32400)/86400 != target_day)) continue;
+            if ((pass == 0u) == dated && (!dated || (offered+32400)/86400 == day))
+                review->ordinal[review->count++] = i+1u;
+        }
+    }
+}
+
+MdStatus md_session_step(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
+{
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,out);
+    int64_t target_day;
+    char clock[21];
+    if (status != MD_OK || structured || !s->news_feed_count || !news_window(out,&target_day,clock))
+        return status;
+    size_t remaining = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
+    NewsReview reviews[MD_WEB_GRANT_LIMIT] = {0};
+    for (size_t f = 0; f < s->news_feed_count && remaining; ++f) {
+        const char *feed = s->news_feeds[f], *host = granted_web_host(s,feed);
+        if (!host || !md_purpose_host(s->purpose,host)) continue;
+        const MdWebAttempt *listing = latest_listing(s,feed,host);
+        if (listing && covered_listing(s,listing,target_day)) continue;
+        if (!listing || !listing->candidate_count || !md_web_fresh(listing->retrieved_at,clock,900)) {
+            if (s->accepted_turns+3u > MD_MAX_TURNS) break;
             size_t index = s->accepted_turns;
-            status = news_acquire(s,listing,i+1u);
+            status = news_acquire(s,feed,NULL,0,&remaining);
             if (status != MD_OK) return status;
-            ++attempts;
+            listing = &s->web[index];
+        }
+        reviews[f].listing = listing;
+        order_news_candidates(&reviews[f],target_day);
+    }
+    bool acquired = false;
+    /* Visit each publisher once per round so one large source cannot consume
+       all evidence bytes before another publisher's first article. */
+    for (size_t rank = 0; rank < 4u && remaining; ++rank) {
+        for (size_t f = 0; f < s->news_feed_count && remaining; ++f) {
+            if (rank >= reviews[f].count || s->accepted_turns+2u > MD_MAX_TURNS) continue;
+            size_t index = s->accepted_turns;
+            status = news_acquire(s,s->news_feeds[f],reviews[f].listing,reviews[f].ordinal[rank],&remaining);
+            if (status != MD_OK) return status;
             if (s->records[index].kind == MD_SAVE_EVIDENCE && s->records[index].active) acquired = true;
         }
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -1796,6 +1898,169 @@ static bool replace_case_wire(const char **wire,const MdScope *source,const char
     return true;
 }
 
+static const char *const admission_states[]={"受付済み","CASE_CHANGED_BEFORE_ADMISSION",
+    "INPUT_RESULT_RECORDED","INPUT_REJECTED_BEFORE_EXECUTION","INPUT_OUTCOME_UNKNOWN"};
+
+static bool external_id_valid(const char *id) {
+    size_t n=id?strlen(id):0;
+    if (!n || n>=sizeof(((MdAdmission *)0)->id) || !md_utf8_valid(id,n)) return false;
+    for (size_t i=0;i<n;++i) if ((unsigned char)id[i]<32u || id[i]==127) return false;
+    return true;
+}
+
+static bool positive_version(unsigned version) {return version && version<=2147483647u;}
+
+static MdStatus unsealed_response(MdSession *s,MdResult *out) {
+    md_result_release(out);
+    return line_error(out,s->english?"The final outcome could not be sealed.":
+                                     "最終結果を記録できませんでした。",MD_ERROR);
+}
+
+static bool valid_digest(const char *s) {
+    return s && strlen(s)==64 && strspn(s,"0123456789abcdef")==64;
+}
+
+static MdAdmission *find_admission(MdSession *s,const char *id,unsigned version) {
+    for (size_t i=0;i<s->admission_count;++i) {
+        MdAdmission *entry=&s->admissions[i];
+        if (entry->version==version && !strcmp(entry->id,id)) return entry;
+    }
+    return NULL;
+}
+
+static void clear_observed(MdSession *s) {
+    while (s->observed_count) free(s->observed[--s->observed_count].wire);
+}
+
+static void forget_admissions(MdSession *s) {
+    clear_observed(s);
+    while (s->admission_count) free(s->admissions[--s->admission_count].response);
+    s->pending=NULL;
+}
+
+static bool admission_wire(const MdScope *scope,const MdAdmission *entry,AdmissionState state,
+                           size_t at,const char *response_digest,char wire[MD_WIRE_CAP]) {
+    char numeric[128];
+    int n=snprintf(numeric,sizeof numeric,"\"依頼版\":%u,\"開始ターン\":%zu,\"終点ターン\":%zu,",
+                   entry->version,entry->first,at);
+    if (n<0 || (size_t)n>=sizeof numeric) return false;
+    MdWriter w={wire,0,MD_WIRE_CAP,true};
+    md_record_start(&w,"入力受付",entry->id,scope);
+    md_write(&w,"\"本体\":{");md_write(&w,numeric);
+    field_string(&w,"入力SHA256",entry->digest);md_write(&w,",");
+    field_string(&w,"形式",entry->structured?"構造入力":"自然文");md_write(&w,",");
+    field_string(&w,"状態",admission_states[state]);
+    if (response_digest) {md_write(&w,",");field_string(&w,"結果SHA256",response_digest);}
+    md_write(&w,"}}");
+    return w.ok;
+}
+
+static bool stop_admission(MdSession *s,AdmissionState state) {
+    MdAdmission *entry=s->pending;
+    if (!entry) return true;
+    char wire[MD_WIRE_CAP];
+    if (!admission_wire(&s->scope,entry,state,s->accepted_turns,NULL,wire) ||
+        !md_journal_append_admission(s->journal,wire,false)) return false;
+    entry->state=state;
+    entry->last=s->accepted_turns;
+    s->pending=NULL;
+    clear_observed(s);
+    return true;
+}
+
+static MdStatus stored_response(MdSession *s,MdAdmission *entry,MdResult *out) {
+    if (entry->state==INPUT_FINISHED) {
+        char origin[MD_WIRE_CAP],request[MD_WIRE_CAP],decision[MD_WIRE_CAP],delta[MD_WIRE_CAP];
+        if (!md_journal_turn(s->journal,entry->response_turn,origin,request,decision,delta)) return MD_ERROR;
+        out->origin_wire=md_copy(origin);out->input_wire=md_copy(request);
+        out->wire=md_copy(decision);out->state_wire=md_copy(delta);
+        if (entry->receipt) out->effect_wire=md_copy(entry->response);
+        out->text=md_output_render(entry->response,s->english);
+        if (!out->origin_wire || !out->input_wire || !out->state_wire || (entry->receipt && !out->effect_wire))
+            return MD_ERROR;
+    } else {
+        char wire[MD_WIRE_CAP];
+        AdmissionState state=entry->state==INPUT_ACTIVE?INPUT_UNKNOWN:entry->state;
+        if (!admission_wire(&s->scope,entry,state,
+                            entry->first,NULL,wire)) return MD_ERROR;
+        out->wire=md_copy(wire);
+        out->text=md_copy(state==INPUT_CONFLICT?
+          (s->english?"Another request advanced this case. This input was held without execution.":
+                      "会話の別入力が先に受理されたため、この依頼は実行せず保留しました。"):
+          state==INPUT_DECLINED?
+          (s->english?"The input was rejected before execution.":
+                      "この依頼は実行前に拒否されました。"):
+          (s->english?"This input was accepted and its final outcome is unknown.":
+                      "この依頼は受理済みです。最終結果を確認できないため保留しています。"));
+    }
+    return out->wire && out->text ? MD_OK : MD_ERROR;
+}
+
+MdStatus md_session_lookup_input(MdSession *s,const char *id,unsigned version,MdResult *out) {
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !s->journal || !external_id_valid(id) || !positive_version(version)) return MD_REJECTED;
+    MdAdmission *entry=find_admission(s,id,version);
+    return entry?stored_response(s,entry,out):MD_REJECTED;
+}
+
+MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size_t expected_turn,
+                               const char *input,size_t n,bool structured,MdResult *out) {
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !s->journal || !external_id_valid(id) || !positive_version(version) || !input ||
+        !n || n>MD_RECORD_LIMIT || memchr(input,0,n) || !md_utf8_valid(input,n)) return MD_REJECTED;
+    char digest[65],wire[MD_WIRE_CAP];
+    if (!md_artifact_sha256(input,n,digest)) return MD_ERROR;
+    MdAdmission *entry=find_admission(s,id,version);
+    if (entry) {
+        if (strcmp(entry->digest,digest) || entry->structured!=structured)
+            return line_error(out,s->english?"The input ID and version already bind different content.":
+                                          "この入力IDと版には別の内容が登録されています。",MD_REJECTED);
+        return stored_response(s,entry,out);
+    }
+    if (s->admission_count==ADMISSION_LIMIT) return MD_REJECTED;
+    if (!stop_admission(s,INPUT_UNKNOWN)) return MD_ERROR;
+    bool conflict=s->writer_collision || (expected_turn!=MD_CURRENT_TURN && expected_turn!=s->accepted_turns);
+    s->writer_collision=false;
+    MdAdmission created={0};
+    memcpy(created.id,id,strlen(id)+1); memcpy(created.digest,digest,65);
+    created.version=version; created.first=created.last=s->accepted_turns;
+    created.structured=structured; created.state=conflict?INPUT_CONFLICT:INPUT_ACTIVE;
+    if (!admission_wire(&s->scope,&created,created.state,created.first,NULL,wire) ||
+        !md_journal_append_admission(s->journal,wire,false)) return MD_ERROR;
+    entry=&s->admissions[s->admission_count++];
+    *entry=created;
+    if (conflict) return stored_response(s,entry,out);
+    s->pending=entry;
+    s->submitting=true;
+    MdStatus status=md_session_step(s,input,n,structured,out);
+    s->submitting=false;
+    if (status!=MD_OK) {
+        AdmissionState terminal=status==MD_REJECTED && s->accepted_turns==entry->first?INPUT_DECLINED:INPUT_UNKNOWN;
+        md_result_release(out);
+        if (!stop_admission(s,terminal)) return MD_ERROR;
+        return stored_response(s,entry,out);
+    }
+    const char *response=out->effect_wire?out->effect_wire:out->wire;
+    MdJson origin;
+    if (!out->origin_wire || !md_json_parse(&origin,out->origin_wire,strlen(out->origin_wire)))
+        return unsealed_response(s,out);
+    const char *origin_id=text_field(&origin,0,"識別");
+    for (size_t i=entry->first+1;i<=s->accepted_turns && origin_id;++i) {
+        char ref[MD_ID_LIMIT+1];
+        if (md_make_id(ref,"origin",i) && !strcmp(ref,origin_id)) {entry->response_turn=i;break;}
+    }
+    entry->receipt=out->effect_wire!=NULL;
+    char result_hash[65];
+    if (!entry->response_turn || !response || !md_artifact_sha256(response,strlen(response),result_hash) ||
+        !(entry->response=md_copy(response)) ||
+        !admission_wire(&s->scope,entry,INPUT_FINISHED,s->accepted_turns,result_hash,wire) ||
+        !md_journal_append_admission(s->journal,wire,true)) return unsealed_response(s,out);
+    entry->state=INPUT_FINISHED;entry->last=s->accepted_turns;s->pending=NULL;
+    return MD_OK;
+}
+
 static bool enter_branch(MdSession *s,const char *target)
 {
     if (s->ancestor_count>=MD_MAX_TURNS) return false;
@@ -1833,6 +2098,7 @@ static bool enter_branch(MdSession *s,const char *target)
     memset(s->effects,0,s->effect_count*sizeof(*s->effects));
     s->effect_count=0; s->receipt_count=0;
     s->inherited_turns=s->accepted_turns;
+    forget_admissions(s);
     memcpy(s->scope.conversation,target,strlen(target)+1);
     return true;
 }
@@ -1916,12 +2182,12 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R5,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R6,NULL,NULL,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
 
-static bool replay_group(void *context, const char *origin, const char *request,
+static bool replay_records(void *context, const char *origin, const char *request,
                          const char *decision, const char *delta) {
     MdSession *s = context;
     MdJson j;
@@ -1946,7 +2212,7 @@ static bool replay_group(void *context, const char *origin, const char *request,
     const MdJsonNode *text;
     bool structured;
     if (!read_origin(&j,origin,&text,&structured)) return false;
-    if (!s->accepted_turns) {
+    if (!s->accepted_turns && !s->admission_count) {
         int scope=md_json_get(&j,0,"範囲");
         const char *actor=text_field(&j,scope,"主体"), *name=text_field(&j,scope,"会話");
         if (!actor || strcmp(actor,s->scope.actor) || !name || !md_identifier(name,strlen(name))) return false;
@@ -2013,8 +2279,93 @@ static bool replay_group(void *context, const char *origin, const char *request,
     return matches;
 }
 
+static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value) {
+    int n=md_json_get(j,body,key);
+    if(n<0 || j->nodes[n].kind!=MD_JSON_NUMBER || !j->nodes[n].text_len ||
+       j->nodes[n].text_len>10) return false;
+    const char *p=j->nodes[n].text;
+    unsigned v=0;
+    while (*p) {
+        if (*p<'0' || *p>'9') return false;
+        unsigned digit=(unsigned)(*p++-'0');
+        if (v>(2147483647u-digit)/10u) return false;
+        v=v*10u+digit;
+    }
+    *value=v;return true;
+}
+
+static bool replay_admission(MdSession *s,const char *wire) {
+    MdJson j;
+    if (!md_json_parse(&j,wire,strlen(wire))) return false;
+    int scope=md_json_get(&j,0,"範囲"),body=md_json_get(&j,0,"本体");
+    const char *actor=text_field(&j,scope,"主体"), *conversation=text_field(&j,scope,"会話");
+    const char *id=text_field(&j,0,"識別"), *digest=text_field(&j,body,"入力SHA256");
+    const char *mode=text_field(&j,body,"形式"), *state=text_field(&j,body,"状態");
+    const char *result_hash=text_field(&j,body,"結果SHA256");
+    unsigned version,first,last;
+    if (!actor || strcmp(actor,s->scope.actor) || !conversation || !md_identifier(conversation,strlen(conversation)) ||
+        !external_id_valid(id) || !valid_digest(digest) || !mode || !state ||
+        (strcmp(mode,"自然文") && strcmp(mode,"構造入力")) ||
+        !admission_number(&j,body,"依頼版",&version) || !positive_version(version) ||
+        !admission_number(&j,body,"開始ターン",&first) || !admission_number(&j,body,"終点ターン",&last) ||
+        last!=s->accepted_turns) return false;
+    if (!s->accepted_turns && !s->admission_count) memcpy(s->scope.conversation,conversation,strlen(conversation)+1);
+    if (strcmp(s->scope.conversation,conversation)) return false;
+    AdmissionState type=INPUT_ACTIVE;
+    while (type<=INPUT_UNKNOWN && strcmp(admission_states[type],state)) type=(AdmissionState)(type+1);
+    if (type>INPUT_UNKNOWN || (type==INPUT_FINISHED ? !valid_digest(result_hash) : result_hash!=NULL))
+        return false;
+    MdAdmission parsed={0};
+    memcpy(parsed.id,id,strlen(id)+1); memcpy(parsed.digest,digest,65);
+    parsed.version=version;parsed.first=first;parsed.last=last;parsed.structured=!strcmp(mode,"構造入力");parsed.state=type;
+    char canonical[MD_WIRE_CAP];
+    if (!admission_wire(&s->scope,&parsed,type,last,result_hash,canonical) || strcmp(wire,canonical)) return false;
+    MdAdmission *e=find_admission(s,id,version);
+    if (type==INPUT_ACTIVE || type==INPUT_CONFLICT) {
+        if (e || s->pending || s->admission_count>=ADMISSION_LIMIT || first!=last) return false;
+        e=&s->admissions[s->admission_count++];*e=parsed;
+        if (type==INPUT_ACTIVE) s->pending=e;
+        return true;
+    }
+    if (!e || s->pending!=e || (type==INPUT_DECLINED && first!=last) ||
+        e->structured!=parsed.structured || e->first!=first ||
+        strcmp(e->digest,digest)) return false;
+    if (type==INPUT_FINISHED) {
+        for (size_t i=0;i<s->observed_count;++i) {
+            MdObservedResponse *seen=&s->observed[i];
+            char h[65];
+            if (!md_artifact_sha256(seen->wire,strlen(seen->wire),h)) return false;
+            if (!strcmp(result_hash,h)) {
+                e->response=seen->wire;e->response_turn=seen->turn;e->receipt=seen->receipt;
+                seen->wire=NULL;break;
+            }
+        }
+        if (!e->response) return false;
+    }
+    e->state=type;e->last=last;s->pending=NULL;clear_observed(s);
+    return true;
+}
+
+static bool replay_group(void *context,const char *origin,const char *request,const char *decision,const char *delta) {
+    MdSession *s=context;
+    if (!decision) return request && replay_admission(s,request);
+    if (s->pending && origin && s->accepted_turns==s->pending->first) {
+        MdJson j; const MdJsonNode *text; bool structured; char digest[65];
+        if (!read_origin(&j,origin,&text,&structured) || structured!=s->pending->structured ||
+            !md_artifact_sha256(text->text,text->text_len,digest) || strcmp(digest,s->pending->digest)) return false;
+    }
+    if (!replay_records(context,origin,request,decision,delta)) return false;
+    if (s->pending && (origin || !request)) {
+        if (s->observed_count>=RESPONSE_LIMIT) return false;
+        char *response=md_copy(decision);
+        if (!response) return false;
+        s->observed[s->observed_count++]=(MdObservedResponse){response,s->accepted_turns,!origin};
+    }
+    return true;
+}
+
 static MdSession *open_configured(const char *actor, const char *conversation, const char *locale,
-                                  const char *utf8_path, const char *knowledge_dir, bool existing) {
+                                  const char *utf8_path, const char *knowledge_dir, bool existing,bool wait) {
     MdSession *s = md_session_open(actor,conversation,locale);
     if (!s) return NULL;
     if (knowledge_dir) {
@@ -2025,7 +2376,8 @@ static MdSession *open_configured(const char *actor, const char *conversation, c
         }
     }
     if (!utf8_path) return s;
-    MdJournal *journal = existing ? md_journal_open_existing(utf8_path) : md_journal_open(utf8_path);
+    MdJournal *journal = wait ? md_journal_open_request(utf8_path,existing,&s->writer_collision) :
+                         existing ? md_journal_open_existing(utf8_path) : md_journal_open(utf8_path);
     if (!journal || !md_journal_replay(journal,replay_group,s) ||
         strcmp(s->scope.conversation,conversation)) {
         md_journal_close(journal);
@@ -2033,17 +2385,23 @@ static MdSession *open_configured(const char *actor, const char *conversation, c
         return NULL;
     }
     s->journal = journal;
+    s->request_port=wait;
     return s;
 }
 
 MdSession *md_session_open_configured(const char *actor,const char *conversation,const char *locale,
                                       const char *state,const char *knowledge) {
-    return open_configured(actor,conversation,locale,state,knowledge,false);
+    return open_configured(actor,conversation,locale,state,knowledge,false,false);
 }
 
 MdSession *md_session_open_existing(const char *actor,const char *conversation,const char *locale,
                                     const char *state,const char *knowledge) {
-    return state ? open_configured(actor,conversation,locale,state,knowledge,true) : NULL;
+    return state ? open_configured(actor,conversation,locale,state,knowledge,true,false) : NULL;
+}
+
+MdSession *md_session_open_request(const char *actor,const char *conversation,const char *locale,
+                                   const char *state,const char *knowledge,bool existing_only) {
+    return state ? open_configured(actor,conversation,locale,state,knowledge,existing_only,true) : NULL;
 }
 
 static size_t history_turn(const MdSession *s,const char *result_id)
@@ -2115,40 +2473,56 @@ MdSession *md_session_open_with_state(const char *actor, const char *conversatio
     return utf8_path ? md_session_open_configured(actor,conversation,locale,utf8_path,NULL) : NULL;
 }
 
+static bool append_news_feed(MdSession *s, const char *url) {
+    const char *host = granted_web_host(s,url);
+    if (!host || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return false;
+    for (size_t i = 0; i < s->news_feed_count; ++i)
+        if (md_web_same_resource(url,s->news_feeds[i],host)) return true;
+    if (s->news_feed_count >= MD_WEB_GRANT_LIMIT) return false;
+    memcpy(s->news_feeds[s->news_feed_count++],url,strlen(url)+1u);
+    return true;
+}
+
 bool md_session_grant_web_host(MdSession *s, const char *host) {
-    if (!s || !s->journal || s->web_host[0] || !host || !*host ||
-        strlen(host) > MD_WEB_HOST_LIMIT) return false;
+    if (!s || !s->journal || !host || !*host || strlen(host) > MD_WEB_HOST_LIMIT) return false;
     char probe[MD_WEB_HOST_LIMIT+12];
     int written = snprintf(probe,sizeof(probe),"https://%s/",host);
     if (written <= 0 || (size_t)written >= sizeof(probe) || !md_web_url_allowed(probe,host))
         return false;
-    memcpy(s->web_host,host,strlen(host)+1);
+    if (granted_web_host(s,probe)) return true;
+    if (s->web_host_count >= MD_WEB_GRANT_LIMIT) return false;
+    memcpy(s->web_hosts[s->web_host_count++],host,strlen(host)+1u);
     static const char *const listings[] = {"https://news.web.nhk/n-data/conf/na/rss/cat0.xml",
                                           "https://www.sankei.com/flash/"};
-    for (size_t i = 0; i < sizeof listings/sizeof *listings; ++i)
-        if (md_web_url_allowed(listings[i],host)) return md_session_set_news_feed(s,listings[i]);
+    if (!s->custom_news_feeds)
+        for (size_t i = 0; i < sizeof listings/sizeof *listings; ++i)
+            if (md_web_url_allowed(listings[i],host)) return append_news_feed(s,listings[i]);
     return true;
 }
 
-bool md_session_set_web_budget(MdSession *s, size_t bytes)
-{
-    if (!s || !s->journal || !s->web_host[0] || !bytes || bytes > MD_WEB_ENTITY_LIMIT) return false;
+bool md_session_set_web_budget(MdSession *s, size_t bytes) {
+    if (!s || !s->journal || !s->web_host_count || !bytes || bytes > MD_WEB_ENTITY_LIMIT) return false;
     s->web_byte_limit = bytes;
     return true;
 }
 
-bool md_session_set_news_feed(MdSession *s, const char *url)
-{
-    if (!s || !s->journal || !s->web_host[0] || !md_web_url_allowed(url,s->web_host) ||
-        strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return false;
-    memcpy(s->news_feed,url,strlen(url)+1u);
-    return true;
+bool md_session_set_news_feed(MdSession *s, const char *url) {
+    if (!s || !s->journal || !url || !granted_web_host(s,url) || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT)
+        return false;
+    if (!s->custom_news_feeds) {
+        s->news_feed_count = 0;
+        s->custom_news_feeds = true;
+    }
+    return append_news_feed(s,url);
 }
 
 bool md_session_grant_effect_outbox(MdSession *s, const char *path) {
     if (!s || !s->journal || s->effect_port || !path) return false;
     s->effect_port = md_effect_open(path);
     if (!s->effect_port) return false;
+    /* A duplicate keyed request may only read its old outcome. Explicit
+       reconciliation remains available as a new, authorized request. */
+    if (s->request_port) return true;
     const char *boundary = md_effect_boundary(s->effect_port);
     for (size_t i = 0; i < s->effect_count; ++i) {
         MdEffectRecord *effect = &s->effects[i];
@@ -2176,6 +2550,7 @@ void md_result_release(MdResult *r) {
 
 void md_session_close(MdSession *s) {
     if (s) {
+        forget_admissions(s);
         free(s->branch_info);
         for (size_t i=0;i<s->ancestor_count;++i) free(s->ancestors[i]);
         md_journal_close(s->journal);
@@ -2223,4 +2598,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.5 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.6 (JSONL 1)"; }

@@ -319,11 +319,13 @@ static MdStatus read_document(const char *path, char text[MD_MEDIA_INPUT_LIMIT +
 static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
-           put_line(stream, "                [--state FILE] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST] [--news-feed URL] [--web-max-bytes N]") &&
+           put_line(stream, "                [--state FILE] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N] [--source URI]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
            put_line(stream, "       minidora --version") &&
+           put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N]  (one input line)") &&
+           put_line(stream, "       minidora --state FILE --lookup-input ID [--input-version N]") &&
            put_line(stream, "       minidora --profiles EXISTING_DIR [--profile-wasm] [--document FILE] [--state FILE]") &&
            put_line(stream, "       /profile save NAME summarize|find \"phrase\" [+save] [+web=HOST] [+wasm]") &&
            put_line(stream, "       /profile use NAME | /profile run | /profile off") &&
@@ -500,6 +502,18 @@ static bool profile_command(MdSession *s,PurposeChoice *choice,const char *direc
     return put_line(stderr,p->name) && put_line(stderr,p->version);
 }
 
+static bool admission_argument(const char *text,unsigned *value) {
+    if (!text || !*text || (text[0]=='0' && text[1])) return false;
+    unsigned n=0;
+    for (;*text;++text) {
+        if (*text<'0' || *text>'9') return false;
+        unsigned digit=(unsigned)(*text-'0');
+        if (n>(2147483647u-digit)/10u) return false;
+        n=n*10u+digit;
+    }
+    *value=n;return true;
+}
+
 static int run_cli(int argc, char **argv)
 {
     if (argc == 3 && !strcmp(argv[1],"--pdf-worker"))
@@ -508,13 +522,17 @@ static int run_cli(int argc, char **argv)
     const char *conversation = "default";
     const char *locale = "ja";
     const char *state_path = NULL;
+    const char *input_id=NULL,*lookup_input=NULL;
+    unsigned input_version=0,expected_turn=0;
+    bool supplied_turn=false;
     const char *profiles=NULL;
     bool profile_wasm=false;
     const char *fork_case=NULL, *fork_path=NULL, *at_result=NULL, *history=NULL, *result_id=NULL;
     size_t page=0;
     bool branch_info=false;
     const char *effect_outbox = NULL;
-    const char *web_host = NULL, *news_feed = NULL;
+    const char *web_hosts[MD_WEB_GRANT_LIMIT], *news_feeds[MD_WEB_GRANT_LIMIT];
+    size_t web_host_count = 0, news_feed_count = 0;
     size_t web_bytes = 0;
     const char *output_format = NULL;
     const char *speech_id = NULL, *asr_assets = NULL, *wave_input = NULL;
@@ -541,6 +559,15 @@ static int run_cli(int argc, char **argv)
             structured = true;
         } else if (strcmp(arg, "--trace") == 0) {
             trace = true;
+        } else if (i+1<argc && !input_id && !strcmp(arg,"--input-id")) {
+            input_id=argv[++i];
+        } else if (i+1<argc && !lookup_input && !strcmp(arg,"--lookup-input")) {
+            lookup_input=argv[++i];
+        } else if (i+1<argc && !input_version && !strcmp(arg,"--input-version")) {
+            if (!admission_argument(argv[++i],&input_version) || !input_version) return MD_REJECTED;
+        } else if (i+1<argc && !supplied_turn && !strcmp(arg,"--expected-turn")) {
+            if (!admission_argument(argv[++i],&expected_turn)) return MD_REJECTED;
+            supplied_turn=true;
         } else if (i+1<argc && !fork_case && !strcmp(arg,"--fork-case")) {
             fork_case=argv[++i];
         } else if (i+1<argc && !profiles && !strcmp(arg,"--profiles")) {
@@ -579,10 +606,10 @@ static int run_cli(int argc, char **argv)
             state_path = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--knowledge") == 0) {
             knowledge_dir = argv[++i];
-        } else if (i + 1 < argc && !web_host && strcmp(arg,"--allow-web") == 0) {
-            web_host = argv[++i];
-        } else if (i+1 < argc && !news_feed && !strcmp(arg,"--news-feed")) {
-            news_feed = argv[++i];
+        } else if (i + 1 < argc && web_host_count < MD_WEB_GRANT_LIMIT && strcmp(arg,"--allow-web") == 0) {
+            web_hosts[web_host_count++] = argv[++i];
+        } else if (i+1 < argc && news_feed_count < MD_WEB_GRANT_LIMIT && !strcmp(arg,"--news-feed")) {
+            news_feeds[news_feed_count++] = argv[++i];
         } else if (i+1 < argc && !web_bytes && !strcmp(arg,"--web-max-bytes")) {
             const char *limit = argv[++i];
             if (!*limit) return MD_REJECTED;
@@ -621,6 +648,14 @@ static int run_cli(int argc, char **argv)
         return MD_ERROR;
     }
 
+    bool keyed=input_id || lookup_input;
+    if (((input_version || supplied_turn) && !keyed) || (keyed &&
+        (!state_path || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
+         document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history ||
+         result_id || branch_info || page || (lookup_input && (effect_outbox || web_host_count || web_bytes ||
+         news_feed_count || supplied_turn || structured))))) {
+        (void)usage(stderr);return MD_REJECTED;
+    }
     if ((profile_wasm && !profiles) || (profiles && (structured || speech_id || wave_input))) {
         (void)usage(stderr); return MD_REJECTED;
     }
@@ -630,7 +665,7 @@ static int run_cli(int argc, char **argv)
             (at_result && !fork_case) || (page && !history) || structured || trace ||
             (history && strcmp(history,"own") && strcmp(history,"inherited")) ||
             speech_id || asr_assets || wave_input || document_count || leading_source || ocr_assets ||
-            effect_outbox || web_host || news_feed || profiles) {
+            effect_outbox || web_host_count || news_feed_count || profiles) {
             (void)usage(stderr);
             return MD_REJECTED;
         }
@@ -653,7 +688,7 @@ static int run_cli(int argc, char **argv)
             "Could not verify the case, committed result, history or new branch destination."));
         return ok ? MD_OK : MD_REJECTED;
     }
-    if ((effect_outbox || web_host) && !state_path) {
+    if ((effect_outbox || web_host_count) && !state_path) {
         (void)put_line(stderr,diagnostic(locale,"作用には会話の保存先が必要です。",
                                           "Effects require a session journal."));
         return MD_ERROR;
@@ -663,7 +698,7 @@ static int run_cli(int argc, char **argv)
         return MD_REJECTED;
     }
     if (speech_id && (!state_path || !md_identifier(speech_id,strlen(speech_id)) ||
-                       structured || output_format || document_count || effect_outbox || web_host)) {
+                       structured || output_format || document_count || effect_outbox || web_host_count)) {
         (void)usage(stderr);
         return MD_REJECTED;
     }
@@ -725,7 +760,11 @@ static int run_cli(int argc, char **argv)
         }
     }
 
-    MdSession *session = speech_id ? md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir) :
+    char keyed_line[MD_RECORD_LIMIT+2];
+    size_t keyed_length=0;
+    if (input_id && (read_line(keyed_line,&keyed_length)!=LINE_OK || !keyed_length)) return MD_REJECTED;
+    MdSession *session = keyed ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
+                         speech_id ? md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir) :
                                     md_session_open_configured(actor,conversation,locale,state_path,knowledge_dir);
     if (session == NULL) {
         (void)put_line(stderr, diagnostic(locale, "会話を開始できません。",
@@ -738,7 +777,8 @@ static int run_cli(int argc, char **argv)
         md_session_close(session);
         return status;
     }
-    if (web_host && !md_session_grant_web_host(session,web_host)) {
+    for (size_t i = 0; i < web_host_count; ++i) {
+        if (md_session_grant_web_host(session,web_hosts[i])) continue;
         (void)put_line(stderr,diagnostic(locale,"ウェブ取得先のホストを設定できませんでした。",
                                           "The web acquisition host could not be configured."));
         md_session_close(session);
@@ -750,7 +790,8 @@ static int run_cli(int argc, char **argv)
         md_session_close(session);
         return MD_ERROR;
     }
-    if (news_feed && !md_session_set_news_feed(session,news_feed)) {
+    for (size_t i = 0; i < news_feed_count; ++i) {
+        if (md_session_set_news_feed(session,news_feeds[i])) continue;
         (void)put_line(stderr,diagnostic(locale,"ニュースの一覧URLは許可ホストに属するHTTPS URLを指定してください。",
                                          "The news listing requires an HTTPS URL on the granted host."));
         md_session_close(session);
@@ -764,6 +805,16 @@ static int run_cli(int argc, char **argv)
     }
 
     bool output_json = output_format ? !strcmp(output_format,"jsonl") : structured;
+    if (keyed) {
+        MdResult result={0};
+        unsigned version=input_version?input_version:1u;
+        MdStatus status=lookup_input ? md_session_lookup_input(session,lookup_input,version,&result) :
+                         md_session_step_keyed(session,input_id,version,supplied_turn?expected_turn:MD_CURRENT_TURN,
+                                               keyed_line,keyed_length,structured,&result);
+        bool written=report_result(&result,status,trace,output_json,locale);
+        md_result_release(&result);md_session_close(session);
+        return written?status:MD_ERROR;
+    }
     for (size_t i = 0; i < document_count; ++i) {
         const Attachment *a = &attachments[i];
         MdResult result = {0};

@@ -42,6 +42,13 @@ bool md_session_history(MdSession *session, bool inherited, size_t page, const c
                         MdHistoryVisitor visit, void *context);
 bool md_session_grant_effect_outbox(MdSession *session, const char *existing_local_directory);
 MdStatus md_session_step(MdSession *session, const char *input, size_t n, bool structured, MdResult *result);
+/* A keyed submission binds one external request to all of its internal turns. */
+#define MD_CURRENT_TURN ((size_t)-1)
+MdSession *md_session_open_request(const char *actor,const char *conversation,const char *locale,
+                                   const char *state,const char *knowledge,bool existing_only);
+MdStatus md_session_step_keyed(MdSession *session,const char *id,unsigned version,size_t expected_turn,
+                               const char *input,size_t n,bool structured,MdResult *result);
+MdStatus md_session_lookup_input(MdSession *session,const char *id,unsigned version,MdResult *result);
 MdStatus md_session_submit_document(MdSession *session, const char *label, const char *source,
                                     const char *text, size_t bytes, MdResult *result);
 /* Render a stored, currently adopted answer using the session output language.
