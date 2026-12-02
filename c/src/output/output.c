@@ -772,6 +772,15 @@ static bool write_purpose_review(MdWriter *w, const MdJson *j, int blocks, bool 
     return w->ok;
 }
 
+static bool write_choice_citation(MdWriter *w,const MdJson *j,int evidence)
+{
+    const char *citation=string_field(j,evidence,"出所");
+    const char *id=string_field(j,evidence,"資料ID");
+    if (!id) return false;
+    write_display(w,citation ? citation : id,DISPLAY_INLINE,false);
+    return w->ok;
+}
+
 static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int blocks,bool english)
 {
     int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
@@ -787,14 +796,26 @@ static bool write_evidence_choice(MdWriter *w,const MdJson *j,int body,int block
         if (!candidate) return false;
         bool selected=!strcmp(label,candidate);
         int evidence=md_json_get(j,c,selected ? "支持" : "反証");
-        const char *citation=string_field(j,evidence,"出所");
-        const char *id=string_field(j,evidence,"資料ID");
-        if (!id) return false;
+        const char *mode=string_field(j,saved,"候補判定");
         md_write(w,"\n");
+        if (evidence<0 && !selected && mode && !strcmp(mode,"関係")) {
+            md_write(w,english ? "Unconfirmed " : "未確認 ");
+            write_display(w,candidate,DISPLAY_INLINE,false);
+            continue;
+        }
         md_write(w,english ? (selected ? "Support " : "Refutation ") : (selected ? "支持 " : "反証 "));
         write_display(w,candidate,DISPLAY_INLINE,false);
         md_write(w," ");
-        write_display(w,citation ? citation : id,DISPLAY_INLINE,false);
+        int facts=md_json_get(j,evidence,"関係根拠");
+        if (facts<0) {
+            if (!write_choice_citation(w,j,evidence)) return false;
+            continue;
+        }
+        if (!node_is(j,facts,MD_JSON_ARRAY) || j->nodes[facts].child<0) return false;
+        for (int fact=j->nodes[facts].child;fact>=0;fact=j->nodes[fact].next) {
+            if (fact!=j->nodes[facts].child) md_write(w,", ");
+            if (!write_choice_citation(w,j,fact)) return false;
+        }
     }
     return w->ok;
 }

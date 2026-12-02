@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.11` (`C70.r11`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.12` (`C70.r12`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -86,7 +86,7 @@ Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfi
 
 `Plan work 「{"工程":[{"識別":"a","所要分":10}],"期限分":20,"人数":1}」` checks a bounded plan. `Revise work plan 「{"期限分":8}」` applies an update to the previous plan. `Compare options` uses a definition with explicit candidates, prerequisites and ordered criteria.
 
-`Draw image 「{"幅":8,"高さ":6,"背景":"#112233ff","図形":[]}」` produces a PNG. `Edit image evidence-1 with 「{"x":1,"y":1,"幅":3,"高さ":2,"色":"#ff0000ff"}」` fills a rectangle on a registered PNG or a JPEG on Windows. `Chart CSV evidence-1 with 「{"群列":"region","値列":"score","題名":"Scores"}」` creates an SVG of group means.
+`Draw image 「{"幅":8,"高さ":6,"背景":"#112233ff","図形":[]}」` produces a PNG. `Edit image evidence-1 with 「{"x":1,"y":1,"幅":3,"高さ":2,"色":"#ff0000ff"}」` fills a rectangle on a registered PNG or a JPEG on Windows or on POSIX builds with libjpeg. `Chart CSV evidence-1 with 「{"群列":"region","値列":"score","題名":"Scores"}」` creates an SVG of group means.
 
 `Inspect wasm evidence-1` and `Run wasm evidence-1` use a registered `.wasm` file. The bounded C interpreter has virtual input, output and declared files. Execution observes guest exits and traps. `Compile CSV to WASM evidence-1 with 「{"群列":"region","実行":true}」` runs a grouped count. Omit `実行` to generate a module, then run the result in the same conversation to reconstruct and verify its input from the saved source.
 
@@ -183,4 +183,11 @@ The existing `evaluate goal {...}` and `resume goal {...}` entrances support typ
 ## Explanations from registered rules
 
 `Possible explanations for "Luma is a planet".` uses confirmed observations and registered rules in the same case. It lists grounded possibilities separately and leaves their premises unconfirmed. Rules with an unbound premise are counted without inventing a binding.
+
+
+
+## Following relationships across sources
+
+Attach materials to a case and use `Assess the choices in "What follows from Alpha? A) Engine B) Stone.".`
+MiniDora evaluates supported relations and paths using the same rules as other case judgments. It cites the material for each premise. In a relation lookup it can choose the sole supported option and keep the other options unconfirmed. Competing supported options are held for more evidence. Use `Recheck the choices.` after adding or cancelling a source. Statement truth questions retain their support and refutation requirements.
 

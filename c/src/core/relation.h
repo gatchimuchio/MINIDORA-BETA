@@ -49,6 +49,28 @@ MdRelStatus md_rel_support_scoped(const MdJson *j, int atom, const MdRecorded *r
                                   size_t count, MdRelConditionGate gate, void *context,
                                   MdRelResult *out);
 
+#define MD_REL_CLASS_INCLUSION "minidora.class-inclusion"
+#define MD_REL_CAUSAL_CONSEQUENCE "minidora.causal-consequence"
+enum { MD_REL_SOURCE_FACT_LIMIT=64, MD_REL_SOURCE_QUERY_LIMIT=8 };
+
+typedef struct { const char *wire; size_t bytes; } MdRelSourceQuery;
+typedef struct { const char *wire; size_t bytes, record; } MdRelSourceFact;
+
+typedef struct {
+    MdTruth truth;
+    uint64_t support_facts, refutation_facts;
+    bool support_used[MD_MAX_TURNS], refutation_used[MD_MAX_TURNS];
+} MdRelSourceResult;
+
+/* The caller owns scope and the source spans supporting grounded input atoms.
+   Evaluation admits no new state. Fact-mask bit i identifies facts[i]. Each
+   surviving sign keeps one proof and its participating records, including rules. */
+MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query_count,
+                                   const MdRelSourceFact *facts, size_t fact_count,
+                                   const MdRecorded *records, size_t record_count,
+                                   MdRelConditionGate gate, void *context,
+                                   MdRelSourceResult *results);
+
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {
     MdTruth observation;

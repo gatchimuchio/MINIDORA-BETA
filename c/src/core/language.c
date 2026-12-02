@@ -416,7 +416,7 @@ static bool compatible_readings(MdSenseSet selected, MdSenseSet alternative) {
     return concept && concept == unanimous_concept(alternative);
 }
 
-static MdSenseSet regular_plural_readings(const char *word, size_t length) {
+static MdSenseSet regular_plural_readings(const char *word, size_t length, char *base) {
     if (length < 3 || word[length-1] != 's') return (MdSenseSet){0};
     char form[NOUN_KEY_CAP];
     MdSenseSet readings = {0};
@@ -436,8 +436,27 @@ static MdSenseSet regular_plural_readings(const char *word, size_t length) {
         if (readings.count || readings.incomplete)
             return (MdSenseSet){.incomplete=true,.incomplete_types=MD_SEM_OTHER};
         readings = candidate;
+        if (base) memcpy(base,lemma,prefix+1u);
     }
     return readings;
+}
+
+bool md_language_plural_base(const char *word, size_t bytes, char *out, size_t capacity) {
+    if (!word || !out || !bytes || bytes>=NOUN_KEY_CAP-3u) return false;
+    char regular[NOUN_KEY_CAP] = {0};
+    MdSenseSet readings=regular_plural_readings(word,bytes,regular);
+    const char *base=NULL;
+    size_t exceptions=md_senses_english_bases(word,bytes,&base);
+    if (exceptions>1u || (readings.incomplete && !readings.count)) return false;
+    if (base && regular[0] && strcmp(base,regular)) return false;
+    /* In explicit plural syntax an attested nominal heading can remain
+       unchanged, as with number-invariant nouns. */
+    if (!base) base=regular[0] ? regular : md_senses_common_heading(true,word,bytes);
+    if (!base) return false;
+    size_t size=strlen(base);
+    if (!size || size>=capacity || !md_senses_common_heading(true,base,size)) return false;
+    memcpy(out,base,size+1u);
+    return true;
 }
 
 static MdSenseSet noun_readings(Slice s, bool english, bool morphology, NounNumber number, bool *plural) {
@@ -462,7 +481,7 @@ static MdSenseSet noun_readings(Slice s, bool english, bool morphology, NounNumb
             if (versions == 1 && base) {
                 if (!strcmp(base,word)) {
                     if (number == NUMBER_SINGULAR ||
-                        compatible_readings(exact_readings,regular_plural_readings(word,length))) {
+                        compatible_readings(exact_readings,regular_plural_readings(word,length,NULL))) {
                         *plural = number == NUMBER_PLURAL;
                         return exact_readings;
                     }
@@ -472,7 +491,7 @@ static MdSenseSet noun_readings(Slice s, bool english, bool morphology, NounNumb
                        meanings of a surface, regular form and irregular form. */
                     if ((based.count || based.incomplete) &&
                         compatible_readings(based,exact_readings) &&
-                        compatible_readings(based,regular_plural_readings(word,length))) {
+                        compatible_readings(based,regular_plural_readings(word,length,NULL))) {
                         *plural = true;
                         return based;
                     }
@@ -482,7 +501,7 @@ static MdSenseSet noun_readings(Slice s, bool english, bool morphology, NounNumb
         }
     }
     if (exact_readings.count || exact_readings.incomplete) return exact_readings;
-    MdSenseSet readings = regular_plural_readings(word,length);
+    MdSenseSet readings = regular_plural_readings(word,length,NULL);
     *plural = readings.count != 0 || readings.incomplete;
     return readings;
 }

@@ -4,6 +4,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(MD_USE_LIBJPEG) && !defined(_WIN32)
+#include <setjmp.h>
+#include <stdio.h>
+#include <jpeglib.h>
+#include <jerror.h>
+#if JPEG_LIB_VERSION >= 80 || defined(MEM_SRCDST_SUPPORTED)
+#define MD_JPEG_MEMORY_SOURCE
+#endif
+#endif
+
 static const unsigned char png_signature[] = {137,80,78,71,13,10,26,10};
 static const unsigned short length_base[] = {3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,
     35,43,51,59,67,83,99,115,131,163,195,227,258};
@@ -652,10 +662,8 @@ MdGraphicsStatus md_graphics_encode_png(const MdGraphicsRaster *image,MdGraphics
 
 /* JPEG uses the Windows codec's decoded pixels, without its optional
    orientation or color-management transforms. PNG stays portable C17. */
-static MdGraphicsStatus decode_jpeg(const unsigned char *data,size_t length,MdGraphicsRaster *out)
+static MdGraphicsStatus decode_jpeg_raster(const unsigned char *data,size_t length,MdGraphicsRaster *out)
 {
-    if (length < 4u || data[length-2u] != 0xffu || data[length-1u] != 0xd9u)
-        return MD_GRAPHICS_INVALID;
     HRESULT com = CoInitializeEx(NULL,COINIT_MULTITHREADED);
     if (FAILED(com) && com != RPC_E_CHANGED_MODE) return MD_GRAPHICS_UNSUPPORTED;
     IWICImagingFactory *factory = NULL;
@@ -704,6 +712,92 @@ done:
     if (SUCCEEDED(com)) CoUninitialize();
     return status;
 }
+#elif defined(MD_JPEG_MEMORY_SOURCE)
+typedef struct {
+    struct jpeg_error_mgr manager;
+    jmp_buf escape;
+} MdJpegError;
+
+typedef struct {
+    MdJpegError error;
+    struct jpeg_decompress_struct codec;
+    unsigned char *pixels;
+} MdJpegDecode;
+
+static void fail_jpeg(j_common_ptr codec)
+{
+    MdJpegError *error=(MdJpegError *)codec->err;
+    longjmp(error->escape,1);
+}
+
+static void reject_jpeg_warning(j_common_ptr codec,int level)
+{
+    if (level<0) fail_jpeg(codec);
+}
+
+static void copy_jpeg_row(unsigned char *rgba,const unsigned char *row,size_t width,bool cmyk,bool adobe)
+{
+    for (size_t x=0;x<width;++x) {
+        if (cmyk) {
+            unsigned black=adobe ? row[3] : 255u-row[3];
+            for (size_t channel=0;channel<3u;++channel) {
+                unsigned ink=adobe ? row[channel] : 255u-row[channel];
+                rgba[channel]=(unsigned char)((ink*black+127u)/255u);
+            }
+        } else memcpy(rgba,row,3u);
+        rgba[3]=255u;
+        row+=cmyk ? 4u : 3u;
+        rgba+=4u;
+    }
+}
+
+/* Keep libjpeg's mutable state off the stack so error recovery can release it. */
+static MdGraphicsStatus decode_jpeg_raster(const unsigned char *data,size_t length,MdGraphicsRaster *out)
+{
+    MdJpegDecode *decode=calloc(1,sizeof *decode);
+    if (!decode) return MD_GRAPHICS_NO_MEMORY;
+    struct jpeg_decompress_struct *codec=&decode->codec;
+    codec->err=jpeg_std_error(&decode->error.manager);
+    codec->err->error_exit=fail_jpeg;
+    codec->err->emit_message=reject_jpeg_warning;
+    MdGraphicsStatus status=MD_GRAPHICS_INVALID;
+    if (setjmp(decode->error.escape)) {
+        int error=codec->err->msg_code;
+        if (error==JERR_OUT_OF_MEMORY) status=MD_GRAPHICS_NO_MEMORY;
+        else if (error==JERR_CONVERSION_NOTIMPL || error==JERR_NOT_COMPILED) status=MD_GRAPHICS_UNSUPPORTED;
+        else status=MD_GRAPHICS_INVALID;
+        goto done;
+    }
+    jpeg_create_decompress(codec);
+    jpeg_mem_src(codec,data,(unsigned long)length);
+    if (jpeg_read_header(codec,TRUE)!=JPEG_HEADER_OK || !codec->image_width || !codec->image_height) goto done;
+    if (codec->image_width>MD_GRAPHICS_SIDE_LIMIT || codec->image_height>MD_GRAPHICS_SIDE_LIMIT) {
+        status=MD_GRAPHICS_LIMIT;
+        goto done;
+    }
+    bool cmyk=codec->jpeg_color_space==JCS_CMYK || codec->jpeg_color_space==JCS_YCCK;
+    codec->out_color_space=cmyk ? JCS_CMYK : JCS_RGB;
+    if (!jpeg_start_decompress(codec) || codec->output_components!=(cmyk ? 4 : 3)) goto done;
+    size_t width=codec->output_width,height=codec->output_height;
+    decode->pixels=malloc(4u*width*height);
+    if (!decode->pixels) { status=MD_GRAPHICS_NO_MEMORY; goto done; }
+    JSAMPARRAY row=codec->mem->alloc_sarray((j_common_ptr)codec,JPOOL_IMAGE,
+                                          (JDIMENSION)(width*(size_t)codec->output_components),1u);
+    while (codec->output_scanline<height) {
+        size_t y=codec->output_scanline;
+        if (jpeg_read_scanlines(codec,row,1u)!=1u) goto done;
+        copy_jpeg_row(decode->pixels+4u*width*y,row[0],width,cmyk,codec->saw_Adobe_marker);
+    }
+    if (!jpeg_finish_decompress(codec)) goto done;
+    *out=(MdGraphicsRaster){decode->pixels,width,height};
+    decode->pixels=NULL;
+    status=MD_GRAPHICS_OK;
+done:
+    jpeg_destroy_decompress(codec);
+    free(decode->pixels);
+    free(decode);
+    return status;
+}
 #endif
 
 MdGraphicsStatus md_graphics_decode(const void *data,size_t length,MdGraphicsRaster *out)
@@ -713,8 +807,11 @@ MdGraphicsStatus md_graphics_decode(const void *data,size_t length,MdGraphicsRas
     const unsigned char *p = data;
     if (length >= sizeof png_signature && !memcmp(p,png_signature,sizeof png_signature))
         return decode_png(p,length,out);
-#ifdef _WIN32
-    if (length >= 2u && p[0] == 0xffu && p[1] == 0xd8u) return decode_jpeg(p,length,out);
+#if defined(_WIN32) || defined(MD_JPEG_MEMORY_SOURCE)
+    if (length>=2u && p[0]==0xffu && p[1]==0xd8u) {
+        if (length<4u || p[length-2u]!=0xffu || p[length-1u]!=0xd9u) return MD_GRAPHICS_INVALID;
+        return decode_jpeg_raster(p,length,out);
+    }
 #endif
     return MD_GRAPHICS_UNSUPPORTED;
 }

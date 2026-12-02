@@ -1,5 +1,7 @@
 #include "special_science.h"
 #include "chat.h"
+#include "relation.h"
+#include "senses.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -2586,8 +2588,27 @@ static bool evidence_set_copula(MdScienceEvidenceCandidate *candidate, ScienceSp
     return true;
 }
 
-static bool evidence_read_copula(ScienceSpan statement, MdScienceEvidenceCandidate *candidate,
-                                  ScienceSpan *subject)
+typedef struct {
+    ScienceSpan subject, object;
+    EvidenceCopula copula;
+    bool negative;
+} EvidenceClause;
+
+static bool evidence_roles_japanese(ScienceSpan statement, ScienceSpan *subject, ScienceSpan *object)
+{
+    const char *split=NULL;
+    for (const char *at=statement.begin;statement.end-at>=3;++at) {
+        if (memcmp(at,"は",3u)) continue;
+        if (split) return false;
+        split=at;
+    }
+    if (!split) return false;
+    *subject=choice_trim((ScienceSpan){statement.begin,split});
+    *object=(ScienceSpan){split+3,statement.end};
+    return true;
+}
+
+static bool evidence_split_copula(ScienceSpan statement, EvidenceClause *out)
 {
     for (const char *at=statement.begin;at<statement.end;++at) {
         if (at==statement.begin || !choice_space(at[-1]) || choice_space(*at)) continue;
@@ -2597,25 +2618,26 @@ static bool evidence_read_copula(ScienceSpan statement, MdScienceEvidenceCandida
             ScienceSpan left=choice_trim((ScienceSpan){statement.begin,at});
             bool negative=evidence_copulas[i].negative;
             if (!negative) negative=evidence_word(&value,"not");
-            if (!evidence_set_copula(candidate,left,value,evidence_copulas[i].copula,negative))
-                return false;
-            *subject=left;
+            *out=(EvidenceClause){left,value,evidence_copulas[i].copula,negative};
             return true;
         }
     }
     bool negative=evidence_suffix(&statement,"ではありません") || evidence_suffix(&statement,"ではない");
     if (!negative && !evidence_suffix(&statement,"です") && !evidence_suffix(&statement,"である"))
         return false;
-    const char *split=NULL;
-    for (const char *at=statement.begin;statement.end-at>=3;++at) {
-        if (memcmp(at,"は",3u)) continue;
-        if (split) return false;
-        split=at;
-    }
-    if (!split) return false;
-    *subject=choice_trim((ScienceSpan){statement.begin,split});
-    return evidence_set_copula(candidate,*subject,(ScienceSpan){split+3,statement.end},
-                               EVIDENCE_JAPANESE,negative);
+    *out=(EvidenceClause){.copula=EVIDENCE_JAPANESE,.negative=negative};
+    return evidence_roles_japanese(statement,&out->subject,&out->object);
+}
+
+static bool evidence_read_copula(ScienceSpan statement, MdScienceEvidenceCandidate *candidate,
+                                  ScienceSpan *subject)
+{
+    EvidenceClause clause;
+    if (!evidence_split_copula(statement,&clause) ||
+        !evidence_set_copula(candidate,clause.subject,clause.object,clause.copula,clause.negative))
+        return false;
+    *subject=clause.subject;
+    return true;
 }
 
 static bool evidence_read_statement(ScienceSpan span, MdScienceEvidenceCandidate *statement,
@@ -2627,12 +2649,261 @@ static bool evidence_read_statement(ScienceSpan span, MdScienceEvidenceCandidate
     return meaning || copula;
 }
 
+typedef struct {
+    const char *relation, *english, *third;
+    const char *japanese[4];
+} EvidenceRelationVerb;
+
+static const EvidenceRelationVerb evidence_relation_verbs[] = {
+    {"activates","activate","activates",{"を作動させる","を作動させます","を作動させない","を作動させません"}},
+    {"produces","produce","produces",{"を生産する","を生産します","を生産しない","を生産しません"}},
+    {"uses","use","uses",{"を使う","を使います","を使わない","を使いません"}},
+    {"causes","cause","causes",{"を引き起こす","を引き起こします","を引き起こさない","を引き起こしません"}}
+};
+
+static bool evidence_article(ScienceSpan *text)
+{
+    ScienceSpan rest=*text;
+    if (!(evidence_word(&rest,"a") || evidence_word(&rest,"an"))) return false;
+    rest=choice_trim(rest);
+    if (rest.begin==rest.end) return false;
+    *text=rest;
+    return true;
+}
+
+static uint32_t evidence_label_rune(const unsigned char **cursor)
+{
+    const unsigned char *p=*cursor;
+    uint32_t code=*p++;
+    unsigned tails=code<0xe0u ? 1u : code<0xf0u ? 2u : 3u;
+    code&=0x7fu>>(tails+1u);
+    while (tails--) code=(code<<6u)|(*p++&0x3fu);
+    *cursor=p;
+    return code;
+}
+
+static bool evidence_label(ScienceSpan span, char out[MD_SCIENCE_EVIDENCE_TERM_CAP],
+                           bool fold_case)
+{
+    static const char *const unbound[] = {
+        "all","each","every","some","any","none","no","most","many","both",
+        "another","other","someone","somebody","something","anyone","anything",
+        "everyone","everything","nobody","nothing","one","such",
+        "reported","assume","imagine","example","allegedly"
+    };
+    static const char *const scope[] = {"すべて","全て","ある種","いくつか","または","および",
+                                        "もし","仮に","ただし","として","という","によって","について"};
+    if (!evidence_term(span,out) || strlen(out)>MD_ID_LIMIT) return false;
+    for (size_t i=0;i<sizeof unbound/sizeof *unbound;++i)
+        if (choice_phrase(span,unbound[i])) return false;
+    for (size_t i=0;i<sizeof scope/sizeof *scope;++i)
+        if (evidence_contains(span,scope[i])) return false;
+    bool latin=true;
+    for (const unsigned char *at=(const unsigned char *)out;*at;) {
+        if (*at<0x80u) {
+            if (!choice_word((char)*at) && *at!=' ' && *at!='-') return false;
+            ++at;
+            continue;
+        }
+        latin=false;
+        uint32_t code=evidence_label_rune(&at);
+        if ((code>=0x3041u && code<=0x3096u) || (code>=0x30a1u && code<=0x30fau) ||
+            (code>=0x3400u && code<=0x9fffu) || (code>=0x20000u && code<=0x323afu) ||
+            code==0x3005u || code==0x30fcu) continue;
+        return false;
+    }
+    if (latin && strchr(out,' ')) {
+        /* A compound name can contain several capitalized words; a common
+           noun phrase needs a known heading. Do not absorb a modifier clause. */
+        bool name=true;
+        for (const char *at=out;*at;++at)
+            if ((at==out || at[-1]==' ') && (*at<'A' || *at>'Z')) name=false;
+        if (!name && !md_senses_common_heading(true,out,strlen(out))) return false;
+    }
+    if (latin && fold_case)
+        for (char *at=out;*at;++at) *at=(char)choice_lower(*at);
+    return true;
+}
+
+static bool evidence_name(ScienceSpan span, char out[MD_SCIENCE_EVIDENCE_TERM_CAP], bool fold_case)
+{
+    ScienceSpan name=span;
+    if (evidence_article(&name)) return false;
+    if (evidence_word(&name,"the")) {
+        name=choice_trim(name);
+        if (name.begin==name.end || *name.begin<'A' || *name.begin>'Z') return false;
+    }
+    return evidence_label(name,out,fold_case);
+}
+
+static void evidence_write_role(MdWriter *w, const char *kind, const char *name)
+{
+    size_t bytes=strlen(name);
+    md_write(w,"{\"種別\":");
+    md_quote_n(w,kind,strlen(kind));
+    md_write(w,md_identifier(name,bytes) ? ",\"識別\":" : ",\"表記\":");
+    md_quote_n(w,name,bytes);
+    md_write(w,"}");
+}
+
+static size_t evidence_encode_relation(char wire[MD_SCIENCE_RELATION_WIRE_CAP], const char *relation,
+                                       const char *subject, const char *object, bool negative)
+{
+    MdWriter w={wire,0,MD_SCIENCE_RELATION_WIRE_CAP,true};
+    md_write(&w,"{\"関係\":");
+    md_quote_n(&w,relation,strlen(relation));
+    md_write(&w,",\"役割\":{\"subject\":");
+    bool inclusion=!strcmp(relation,MD_REL_CLASS_INCLUSION);
+    bool concept=inclusion || !strcmp(relation,"is-a");
+    evidence_write_role(&w,inclusion ? "概念" : "対象",subject);
+    md_write(&w,",\"object\":");
+    evidence_write_role(&w,concept ? "概念" : "対象",object);
+    md_write(&w,negative ? "},\"極性\":\"否定\"}" : "},\"極性\":\"肯定\"}");
+    return w.ok ? w.len : 0u;
+}
+
+static size_t evidence_encode_edge(char wire[MD_SCIENCE_RELATION_WIRE_CAP], const char *relation,
+                                   ScienceSpan subject, ScienceSpan object, bool negative)
+{
+    char left[MD_SCIENCE_EVIDENCE_TERM_CAP], right[MD_SCIENCE_EVIDENCE_TERM_CAP];
+    if (!evidence_name(subject,left,true)) return 0;
+    /* A use may name an unspecified object by its class. A causal join
+       requires a shared explicit name, rather than selecting an instance. */
+    if (evidence_article(&object) && strcmp(relation,"uses")) return 0;
+    if (!evidence_name(object,right,true)) return 0;
+    return evidence_encode_relation(wire,relation,left,right,negative);
+}
+
+static const char *evidence_english_edge(ScienceSpan statement, EvidenceClause *edge)
+{
+    for (const char *at=statement.begin;at<statement.end;++at) {
+        if (at==statement.begin || !choice_space(at[-1]) || choice_space(*at)) continue;
+        ScienceSpan tail={at,statement.end};
+        bool negative=evidence_word(&tail,"doesn't") ||
+                      (evidence_word(&tail,"does") && evidence_word(&tail,"not"));
+        for (size_t i=0;i<sizeof evidence_relation_verbs/sizeof *evidence_relation_verbs;++i) {
+            const EvidenceRelationVerb *verb=&evidence_relation_verbs[i];
+            ScienceSpan object=negative ? tail : (ScienceSpan){at,statement.end};
+            if (!evidence_word(&object,negative ? verb->english : verb->third)) continue;
+            *edge=(EvidenceClause){.subject={statement.begin,at},.object=object,.negative=negative};
+            return verb->relation;
+        }
+    }
+    return NULL;
+}
+
+static const char *evidence_japanese_edge(ScienceSpan statement, EvidenceClause *edge)
+{
+    for (size_t i=0;i<sizeof evidence_relation_verbs/sizeof *evidence_relation_verbs;++i) {
+        const EvidenceRelationVerb *verb=&evidence_relation_verbs[i];
+        for (size_t j=0;j<sizeof verb->japanese/sizeof *verb->japanese;++j) {
+            ScienceSpan body=statement;
+            if (!evidence_suffix(&body,verb->japanese[j])) continue;
+            *edge=(EvidenceClause){.negative=j>=2u};
+            return evidence_roles_japanese(body,&edge->subject,&edge->object) ? verb->relation : NULL;
+        }
+    }
+    return NULL;
+}
+
+static bool evidence_plural_class(char label[MD_SCIENCE_EVIDENCE_TERM_CAP])
+{
+    char base[MD_ID_LIMIT + 1u];
+    if (!md_language_plural_base(label,strlen(label),base,sizeof base)) return false;
+    memcpy(label,base,strlen(base)+1u);
+    return true;
+}
+
+static size_t evidence_encode_class(char wire[MD_SCIENCE_RELATION_WIRE_CAP], EvidenceClause clause)
+{
+    char left[MD_SCIENCE_EVIDENCE_TERM_CAP], right[MD_SCIENCE_EVIDENCE_TERM_CAP];
+    bool plural_quantifier=evidence_word(&clause.subject,"all");
+    bool singular_quantifier=!plural_quantifier &&
+        (evidence_word(&clause.subject,"each") || evidence_word(&clause.subject,"every"));
+    if (clause.copula==EVIDENCE_JAPANESE) {
+        bool universal=choice_token(&clause.subject,"すべての") ||
+                       choice_token(&clause.subject,"全ての");
+        bool subtype=evidence_suffix(&clause.object,"の一種");
+        if (!evidence_label(clause.object,right,false) ||
+            !md_senses_common_heading(false,right,strlen(right))) return 0;
+        if (universal || subtype) {
+            if ((universal && clause.negative) || !evidence_label(clause.subject,left,false) ||
+                !md_senses_common_heading(false,left,strlen(left))) return 0;
+            return evidence_encode_relation(wire,MD_REL_CLASS_INCLUSION,left,right,clause.negative);
+        }
+    } else {
+        if (plural_quantifier) {
+            if (clause.copula!=EVIDENCE_PRESENT_MANY || clause.negative ||
+                !evidence_label(clause.subject,left,false) || !evidence_label(clause.object,right,false) ||
+                !evidence_plural_class(left) || !evidence_plural_class(right)) return 0;
+            return evidence_encode_relation(wire,MD_REL_CLASS_INCLUSION,left,right,false);
+        }
+        if (clause.copula!=EVIDENCE_PRESENT_ONE || !evidence_article(&clause.object)) return 0;
+        if (singular_quantifier) {
+            if (clause.negative || !evidence_label(clause.subject,left,false) ||
+                !evidence_label(clause.object,right,false)) return 0;
+            return evidence_encode_relation(wire,MD_REL_CLASS_INCLUSION,left,right,false);
+        }
+        if (!evidence_label(clause.object,right,false)) return 0;
+    }
+    if (!evidence_name(clause.subject,left,false)) return 0;
+    return evidence_encode_relation(wire,"is-a",left,right,clause.negative);
+}
+
+static size_t evidence_relation_statement(ScienceSpan statement, char wire[MD_SCIENCE_RELATION_WIRE_CAP],
+                                           ScienceSpan *subject)
+{
+    statement=evidence_sentence(statement);
+    EvidenceClause clause;
+    const char *relation=evidence_english_edge(statement,&clause);
+    if (!relation) relation=evidence_japanese_edge(statement,&clause);
+    size_t bytes;
+    if (relation) bytes=evidence_encode_edge(wire,relation,clause.subject,clause.object,clause.negative);
+    else if (evidence_split_copula(statement,&clause)) bytes=evidence_encode_class(wire,clause);
+    else return 0;
+    if (bytes) *subject=choice_trim(clause.subject);
+    return bytes;
+}
+
+static const char *evidence_relation_question(ScienceSpan stem, ScienceSpan *subject)
+{
+    ScienceSpan rest=stem;
+    if (evidence_word(&rest,"what") && evidence_word(&rest,"follows") && evidence_word(&rest,"from")) {
+        *subject=choice_trim(rest);
+        return MD_REL_CAUSAL_CONSEQUENCE;
+    }
+    rest=stem;
+    if (evidence_word(&rest,"what") && evidence_word(&rest,"does")) {
+        for (size_t i=0;i<sizeof evidence_relation_verbs/sizeof *evidence_relation_verbs;++i) {
+            const EvidenceRelationVerb *verb=&evidence_relation_verbs[i];
+            size_t bytes=strlen(verb->english);
+            if ((size_t)(rest.end-rest.begin)<=bytes || !choice_space(*(rest.end-bytes-1)) ||
+                !choice_prefix((ScienceSpan){rest.end-bytes,rest.end},verb->english)) continue;
+            *subject=choice_trim((ScienceSpan){rest.begin,rest.end-bytes});
+            return verb->relation;
+        }
+    }
+    static const struct { const char *ending, *relation; } japanese[] = {
+        {"から何が起こりますか",MD_REL_CAUSAL_CONSEQUENCE}, {"から何が起こるか",MD_REL_CAUSAL_CONSEQUENCE},
+        {"は何を使いますか","uses"}, {"は何を使うか","uses"},
+        {"は何を生産しますか","produces"}, {"は何を生産するか","produces"},
+        {"は何を作動させますか","activates"}, {"は何を作動させるか","activates"}
+    };
+    for (size_t i=0;i<sizeof japanese/sizeof *japanese;++i) {
+        rest=stem;
+        if (!evidence_suffix(&rest,japanese[i].ending)) continue;
+        *subject=choice_trim(rest);
+        return japanese[i].relation;
+    }
+    return NULL;
+}
+
 static MdJsonSpan evidence_position(const char *base, ScienceSpan span)
 {
     return (MdJsonSpan){(size_t)(span.begin-base),(size_t)(span.end-base)};
 }
 
-bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out)
+static bool evidence_prepare(const char *text, size_t bytes, bool relations, MdScienceEvidenceQuestion *out)
 {
     if (!out) return false;
     *out=(MdScienceEvidenceQuestion){0};
@@ -2646,6 +2917,19 @@ bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEviden
     for (size_t i=0;i<count;++i) out->options[i].span=evidence_position(text,options[i]);
     ScienceSpan stem=evidence_sentence(question), subject={0};
     if (evidence_suffix(&stem,"?") || evidence_suffix(&stem,"？")) stem=choice_trim(stem);
+    const char *relation=relations ? evidence_relation_question(stem,&subject) : NULL;
+    if (relation) {
+        out->relation_selection=true;
+        for (size_t i=0;i<count;++i) {
+            MdScienceEvidenceCandidate *candidate=&out->options[i];
+            candidate->relation_bytes=evidence_encode_edge(candidate->relation,relation,subject,
+                                                            evidence_sentence(options[i]),false);
+            candidate->comparable=candidate->relation_bytes!=0;
+            if (candidate->comparable) out->anchor=evidence_position(text,subject);
+            else out->relation_selection=false;
+        }
+        return true;
+    }
     EvidenceCopula copula=evidence_property_question(stem,&subject);
     if (copula!=EVIDENCE_NO_COPULA) {
         for (size_t i=0;i<count;++i) {
@@ -2653,6 +2937,11 @@ bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEviden
             ScienceSpan value=evidence_sentence(options[i]);
             bool negative=evidence_word(&value,"not");
             candidate->comparable=evidence_set_copula(candidate,subject,value,copula,negative);
+            if (relations) {
+                candidate->relation_bytes=evidence_encode_class(candidate->relation,
+                                                                 (EvidenceClause){subject,value,copula,negative});
+                candidate->comparable |= candidate->relation_bytes!=0;
+            }
             if (candidate->comparable) out->anchor=evidence_position(text,subject);
         }
         return true;
@@ -2664,12 +2953,29 @@ bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEviden
         MdScienceEvidenceCandidate *candidate=&out->options[i];
         ScienceSpan found={0};
         candidate->comparable=evidence_read_statement(options[i],candidate,&found);
-        if (!candidate->copula) common=false;
+        if (relations)
+            candidate->relation_bytes=evidence_relation_statement(options[i],candidate->relation,&found);
+        candidate->comparable |= candidate->relation_bytes!=0;
+        if (!found.begin || (!candidate->copula && !candidate->relation_bytes)) common=false;
         else if (!i) first=found;
-        else if (strcmp(candidate->subject,out->options[0].subject)) common=false;
+        else if ((size_t)(first.end-first.begin)!=(size_t)(found.end-found.begin) ||
+                 memcmp(first.begin,found.begin,(size_t)(found.end-found.begin))) {
+            if (!candidate->copula || !out->options[0].copula ||
+                strcmp(candidate->subject,out->options[0].subject)) common=false;
+        }
     }
     if (common && first.begin) out->anchor=evidence_position(text,first);
     return true;
+}
+
+bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out)
+{
+    return evidence_prepare(text,bytes,false,out);
+}
+
+bool md_science_evidence_prepare_relations(const char *text, size_t bytes, MdScienceEvidenceQuestion *out)
+{
+    return evidence_prepare(text,bytes,true,out);
 }
 
 typedef struct {
@@ -2680,6 +2986,8 @@ typedef struct {
     size_t fence_width;
     bool excluded_line, semantic;
     MdScienceEvidenceMatch *matches;
+    MdScienceRelationVisitor visit;
+    void *context;
 } EvidenceReader;
 
 static bool evidence_readable_line(EvidenceReader *reader, size_t start, size_t end)
@@ -2716,9 +3024,15 @@ static bool evidence_document_passage(void *context, MdChatSpan span)
         reader->next_line=end<reader->bytes ? end+1u : end;
     }
     if (reader->excluded_line) return true;
+    ScienceSpan source={reader->document+span.begin,reader->document+span.end};
+    if (reader->visit) {
+        char wire[MD_SCIENCE_RELATION_WIRE_CAP];
+        ScienceSpan subject;
+        size_t bytes=evidence_relation_statement(source,wire,&subject);
+        return !bytes || reader->visit(reader->context,wire,bytes,(MdJsonSpan){span.begin,span.end});
+    }
     MdScienceEvidenceCandidate statement={0};
     ScienceSpan subject={0};
-    ScienceSpan source={reader->document+span.begin,reader->document+span.end};
     bool read=reader->semantic ? evidence_read_statement(source,&statement,&subject) :
                                 evidence_read_copula(evidence_sentence(source),&statement,&subject);
     if (!read) return true;
@@ -2740,6 +3054,14 @@ static bool evidence_document_passage(void *context, MdChatSpan span)
         if (!hit->end) *hit=(MdJsonSpan){span.begin,span.end};
     }
     return true;
+}
+
+bool md_science_evidence_visit_relations(const char *document, size_t bytes,
+                                        MdScienceRelationVisitor visit, void *context)
+{
+    if (!document || !visit || bytes>MD_WEB_ENTITY_LIMIT) return false;
+    EvidenceReader reader={.document=document,.bytes=bytes,.visit=visit,.context=context};
+    return md_chat_each_passage(document,bytes,evidence_document_passage,&reader);
 }
 
 bool md_science_evidence_match(const MdScienceEvidenceQuestion *question, const char *document,
