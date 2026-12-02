@@ -332,6 +332,44 @@ static bool write_equation(MdWriter *w, const MdJson *j, int block, bool english
 
 static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int value,
                                    bool english);
+static bool write_guidance_comparison(MdWriter *w,const MdJson *j,int blocks,bool english)
+{
+    int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    int value=md_json_get(j,block,"値"), bounds=md_json_get(j,value,"範囲変化");
+    int evidence=md_json_get(j,value,"根拠");
+    if (!node_is(j,bounds,MD_JSON_ARRAY) || !node_is(j,evidence,MD_JSON_ARRAY)) return false;
+    size_t printed=0;
+    for (int item=j->nodes[bounds].child;item>=0;item=j->nodes[item].next) {
+        const char *edge=string_field(j,item,"端");
+        bool lower=edge && !strcmp(edge,"下限");
+        if (!edge || (!lower && strcmp(edge,"上限"))) return false;
+        if (printed++) md_write(w,english ? ", " : "、");
+        md_write(w,lower ? (english ? "Lower bound " : "下限 ") : (english ? "upper bound " : "上限 "));
+        int rounded=md_json_get(j,item,"整数丸め");
+        int exact=md_json_get(j,item,"厳密値");
+        if (!render_value(w,j,rounded>=0 ? rounded : exact)) return false;
+        md_write(w,"%");
+    }
+    if (printed!=2u) return false;
+    for (int item=j->nodes[evidence].child;item>=0;item=j->nodes[item].next) {
+        int source=md_json_get(j,item,"原文");
+        const char *label=string_field(j,source,"出所");
+        if (!label) label=string_field(j,source,"資料ID");
+        const char *date=number_text(j,md_json_get(j,item,"発表日"));
+        if (!label || !date || strlen(date)!=8u) return false;
+        char iso[11];
+        memcpy(iso,date,4);
+        iso[4]='-';memcpy(iso+5,date+4,2);
+        iso[7]='-';memcpy(iso+8,date+6,2);
+        iso[10]='\0';
+        md_write(w,english ? "\nSource " : "\n出典 ");
+        md_write(w,iso);
+        md_write(w," ");
+        write_display(w,label,DISPLAY_INLINE,false);
+    }
+    return w->ok;
+}
+
 static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth);
 
 static bool write_sequence(MdWriter *w, const MdJson *j, int array, bool english, bool list,
@@ -747,6 +785,8 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
         if(valid) write_display(&w,translation,DISPLAY_QUOTATION,false);
     }
     else if (id && !strcmp(id,"document-field-review")) valid = write_field_review(&w,j,blocks,english);
+    else if (id && !strcmp(id,"document-guidance-comparison"))
+        valid=write_guidance_comparison(&w,j,blocks,english);
     else if (id && !strcmp(id,"finite-function-boundary-repair")) valid = write_code_repair(&w,j,blocks,english);
     else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);
     else valid = write_sequence(&w,j,blocks,english,false,0);
@@ -966,6 +1006,25 @@ static char *render_compound(const MdJson *j, int body, bool english) {
         if (n <= 0 || (size_t)n >= sizeof(buf)-len) return NULL;
         len += (size_t)n;
     }
+    const char *save=string_field(j,body,"保存状態");
+    if (len && save) {
+        const char *notice=NULL;
+        if (!strcmp(save,"項目未確定"))
+            notice=english ? "Saving requires every result to be confirmed." :
+                             "全項目が確定するまで、まとめて保存はできません。";
+        else if (!strcmp(save,"許可なし"))
+            notice=english ? "An authorized outbox is required to save these results." :
+                             "まとめて保存するには許可済みの出力先が必要です。";
+        else if (!strcmp(save,"出力上限"))
+            notice=english ? "The complete result exceeds the file output limit." :
+                             "全項目を含めると保存容量の上限を超えます。";
+        if (notice) {
+            MdWriter writer={buf,len,sizeof buf,true};
+            md_write(&writer,"\n");
+            md_write(&writer,notice);
+            if (!writer.ok) return NULL;
+        }
+    }
     return len ? md_copy(buf) : NULL;
 }
 
@@ -1145,6 +1204,15 @@ static char *render_body(const MdJson *j, int body, bool english) {
         return md_copy(english ? "More than two documents are available. Attach the intended pair in a new topic." : "この話題には資料が3件以上あります。比較する2件を新しい話題に添付してください。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_NO_PREVIOUS"))
         return md_copy(english ? "There is no earlier document comparison in this topic." : "この話題に以前の資料比較はありません。");
+    if (!strcmp(reason,"DOCUMENT_RANGE_PERIOD_UNRESOLVED"))
+        return md_copy(english ? "Specify the year of the guidance to compare." : "比較する見通しの対象年を指定してください。");
+    if (!strcmp(reason,"DOCUMENT_RANGE_HISTORY_MISSING"))
+        return md_copy(english ? "Two dated ranges for the same issuer, metric and year are required." :
+                                 "同じ発表主体・指標・対象年について、発表日の異なる二つの範囲が必要です。");
+    if (!strcmp(reason,"DOCUMENT_RANGE_UNCERTAIN") || !strcmp(reason,"DOCUMENT_RANGE_NOT_COMPARABLE") ||
+        !strcmp(reason,"DOCUMENT_RANGE_INVALID") || !strcmp(reason,"DOCUMENT_RANGE_CONFLICT"))
+        return md_copy(english ? "The attached sources do not establish comparable ranges." :
+                                 "添付資料から比較可能な範囲を確定できません。発表日・指標・単位を確認してください。");
     if (!strcmp(reason,"DOCUMENT_NOT_AVAILABLE"))
         return md_copy(english ? "There is no matching document to cite." : "照会対象の資料を特定できません。");
     if (!strcmp(reason,"FICTION_SOURCE_UNAVAILABLE"))
@@ -1328,6 +1396,20 @@ static char *render_body(const MdJson *j, int body, bool english) {
     if (!strcmp(reason,"DECISION_RESULT_UNAVAILABLE") || !strcmp(reason,"DECISION_INPUT_INVALID"))
         return md_copy(english ? "Specify a usable definition or an earlier result of the same operation." :
                                  "処理に使う定義か、同じ処理の前の結果を指定してください。");
+    static const struct {const char *reason,*en,*ja;} attachment_holds[]={
+        {"DECISION_ATTACHMENT_AMBIGUOUS","Attach only the document to use for the update.","更新の根拠となる資料を一つ指定してください。"},
+        {"DECISION_ATTACHMENT_FORMAT","Use a text document or a PDF page with readable text.","文字資料か文字を抽出できるPDFページを指定してください。"},
+        {"DECISION_ATTACHMENT_TARGET","Specify a candidate and field from the previous comparison.","前回の比較にある候補と項目を指定してください。"},
+        {"DECISION_ATTACHMENT_CANDIDATE","The document does not identify the specified candidate.","指定された候補名を資料で確認できません。"},
+        {"DECISION_ATTACHMENT_FIELD_MISSING","The field is missing from the candidate's section.","候補の記載範囲に指定の項目が見つかりません。"},
+        {"DECISION_ATTACHMENT_SCOPE","The field cannot be assigned to the candidate unambiguously.","どの候補の項目値か一つに確定できません。"},
+        {"DECISION_ATTACHMENT_VALUE","Supply a definite numeric value or a yes/no value for the field.","項目の値を、確定した数値または有無で示してください。"},
+        {"DECISION_ATTACHMENT_SCALE","The value's type or unit is incompatible with the comparison.","項目値の種類か単位が元の比較条件と合いません。"},
+        {"DECISION_ATTACHMENT_CONFLICT","The document gives conflicting values for the same candidate and field.","同じ候補の同じ項目に異なる値が記載されています。"},
+    };
+    for (size_t i=0;i<sizeof attachment_holds/sizeof *attachment_holds;++i)
+        if (!strcmp(reason,attachment_holds[i].reason))
+            return md_copy(english ? attachment_holds[i].en : attachment_holds[i].ja);
     if (!strcmp(reason,"EFFECT_AUTHORITY_REQUIRED"))
         return md_copy(english ? "The action has no grant for the configured outbox and conversation." :
                                  "この作用を行う出力先と会話の許可を確認できません。");

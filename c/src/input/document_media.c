@@ -737,6 +737,26 @@ MdMediaStatus md_document_media_extract(const char *label,const void *data,size_
     return md_document_media_read(label,data,bytes,part,NULL,out);
 }
 
+static bool workbook_unsupported(const char *label)
+{
+    return label_suffix(label,".xls") || label_suffix(label,".xlsm") || label_suffix(label,".xlsb");
+}
+
+static MdArtifactFormat attachment_media_format(const char *label)
+{
+    if (label_suffix(label,".png")) return MD_ARTIFACT_PNG;
+    if (label_suffix(label,".jpg") || label_suffix(label,".jpeg")) return MD_ARTIFACT_JPEG;
+    if (label_suffix(label,".wasm")) return MD_ARTIFACT_WASM;
+    return MD_ARTIFACT_TEXT;
+}
+
+bool md_document_media_plain_text(const char *label)
+{
+    return label && !label_suffix(label,".pdf") && !label_suffix(label,".xlsx") &&
+           !label_suffix(label,".bin") && !workbook_unsupported(label) &&
+           attachment_media_format(label)==MD_ARTIFACT_TEXT;
+}
+
 MdMediaStatus md_document_media_read_parts(const char *label,const void *data,size_t bytes,
                                           const char *part,const char *ocr_assets,
                                           MdMediaDocument *out,size_t capacity,size_t *count)
@@ -780,11 +800,8 @@ MdMediaStatus md_document_media_read(const char *label,const void *data,size_t b
         return MD_MEDIA_UNAVAILABLE;
 #endif
     }
-    if (label_suffix(label,".xls") || label_suffix(label,".xlsm") || label_suffix(label,".xlsb"))
-        return MD_MEDIA_UNSUPPORTED;
-    MdArtifactFormat format = label_suffix(label,".png") ? MD_ARTIFACT_PNG :
-                              label_suffix(label,".jpg") || label_suffix(label,".jpeg") ? MD_ARTIFACT_JPEG :
-                              label_suffix(label,".wasm") ? MD_ARTIFACT_WASM : MD_ARTIFACT_TEXT;
+    if (workbook_unsupported(label)) return MD_MEDIA_UNSUPPORTED;
+    MdArtifactFormat format=attachment_media_format(label);
     if (ocr_assets && (format == MD_ARTIFACT_PNG || format == MD_ARTIFACT_JPEG)) {
         /* Check just the type signature here; the bounded decoder checks the full stream. */
         if (part || bytes < 8u || !md_artifact_valid(format,data,8u)) return MD_MEDIA_INVALID;

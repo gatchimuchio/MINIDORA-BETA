@@ -35,6 +35,14 @@ MdStatus md_math_calculate(const MdJson *request, int operands, MdMathOperation 
 MdStatus md_math_calculate_text_pair(const char *left, size_t left_bytes, const char *right,
                                      size_t right_bytes, MdMathOperation operation, MdMathResult *result);
 
+bool md_math_compare_literals(const char *left, size_t left_bytes, const char *right, size_t right_bytes, int *order);
+
+/* Compute 100*(new-old)/old with a strictly positive baseline. In whole
+   mode evidence contains the nearest integer, with ties away from zero. */
+MdStatus md_math_percent_change(const char *old_amount, size_t old_bytes,
+                                 const char *new_amount, size_t new_bytes,
+                                 bool whole, MdMathResult *result);
+
 typedef bool (*MdMathReadValue)(void *context, size_t index, const char **text, size_t *bytes);
 
 /* Supplied values have one common unit or are unitless. A text value is valid

@@ -15,6 +15,8 @@ typedef enum {
 
 typedef enum { MD_MEDIA_TEXT, MD_MEDIA_XLSX, MD_MEDIA_PDF, MD_MEDIA_IMAGE_OCR } MdMediaKind;
 
+bool md_document_media_plain_text(const char *label);
+
 typedef struct {
     MdMediaKind kind;
     char part[MD_DOCUMENT_LABEL_LIMIT+1];

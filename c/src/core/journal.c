@@ -585,9 +585,9 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         MdJournalBlob blob = {0};
         bool valid = true;
         if (!strncmp(lines[0],binary_prefix,sizeof binary_prefix-1u)) {
-            data = malloc(MD_BINARY_DOCUMENT_LIMIT);
+            data = malloc(MD_BINARY_OUTPUT_LIMIT);
             valid = data && read_segments(&reader,lines[0],binary_prefix,data,
-                                          MD_BINARY_DOCUMENT_LIMIT,&blob.size,&begin);
+                                          MD_BINARY_OUTPUT_LIMIT,&blob.size,&begin);
             blob.data = data;
         }
         for (size_t i=1; valid && i<RECORDS_PER_GROUP; ++i)
@@ -715,7 +715,7 @@ bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
 {
     const char *records[]={origin,request,decision,delta};
     size_t start;
-    if (!j || !blob || blob->size > MD_BINARY_DOCUMENT_LIMIT || j->groups >= GROUP_LIMIT ||
+    if (!j || !blob || blob->size > MD_BINARY_OUTPUT_LIMIT || j->groups >= GROUP_LIMIT ||
         !append_segments(j,binary_prefix,blob->data,blob->size,records,RECORDS_PER_GROUP,&start))
         return false;
     j->starts[j->groups] = start;

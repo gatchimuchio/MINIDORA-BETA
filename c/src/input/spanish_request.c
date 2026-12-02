@@ -4,7 +4,7 @@
 typedef struct {
     const char *s;
     size_t b, e;
-    bool unicode;
+    bool unicode, extended10;
 } Phrase;
 static unsigned char fold(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32u : c; }
 static unsigned char latin_fold(unsigned char c)
@@ -28,10 +28,22 @@ static bool same(const char *s, size_t n, const char *word, bool unicode)
 }
 static void trim(Phrase *v)
 {
-    while (v->b < v->e && (v->s[v->b] == ' ' || v->s[v->b] == '\t'))
-        ++v->b;
-    while (v->b < v->e && (v->s[v->e - 1] == ' ' || v->s[v->e - 1] == '\t'))
-        --v->e;
+    while (v->b < v->e) {
+        if (v->s[v->b] == ' ' || v->s[v->b] == '\t')
+            ++v->b;
+        else if (v->extended10 && v->e - v->b >= 3 && !memcmp(v->s + v->b,"　",3))
+            v->b += 3;
+        else
+            break;
+    }
+    while (v->b < v->e) {
+        if (v->s[v->e - 1] == ' ' || v->s[v->e - 1] == '\t')
+            --v->e;
+        else if (v->extended10 && v->e - v->b >= 3 && !memcmp(v->s + v->e - 3,"　",3))
+            v->e -= 3;
+        else
+            break;
+    }
 }
 static bool take(Phrase *v, const char *word, bool back)
 {
@@ -81,35 +93,46 @@ static bool revision(Phrase q, MdSurface *op)
 {
     static const struct {
         const char *text, *scope;
-    } anchors[] = {{"la traducción anterior", "履歴"},
-                   {"la traducción de antes", "履歴"},
-                   {"la última traducción", "履歴"},
-                   {"la traducción inmediatamente anterior", "直前"},
-                   {"esa traducción", "直前"},
-                   {"esta traducción", "直前"},
-                   {"the previous translation", "履歴"},
-                   {"the earlier translation", "履歴"},
-                   {"the last translation", "履歴"},
-                   {"the immediately previous translation", "直前"},
-                   {"the immediately preceding translation", "直前"},
-                   {"that translation", "直前"}};
+        bool extended10;
+    } anchors[] = {{"la traducción anterior", "履歴", false},
+                   {"la traducción de antes", "履歴", false},
+                   {"la última traducción", "履歴", false},
+                   {"la traducción inmediatamente anterior", "直前", false},
+                   {"esa traducción", "直前", false},
+                   {"esta traducción", "直前", false},
+                   {"the previous translation", "履歴", false},
+                   {"the earlier translation", "履歴", false},
+                   {"the last translation", "履歴", false},
+                   {"the immediately previous translation", "直前", false},
+                   {"the immediately preceding translation", "直前", false},
+                   {"that translation", "直前", false},
+                   {"the translation from earlier", "履歴", true},
+                   {"the translation in my last reply", "直前", true}};
     static const struct {
         const char *anchor, *scope;
     } ja[] = {{"前回の", "履歴"}, {"先ほどの", "履歴"}, {"さっきの", "履歴"},
               {"前の", "履歴"},   {"直前の", "直前"},   {"その", "直前"}};
     (void)take(&q, "Por favor,", false);
+    if (q.extended10) {
+        (void)(take(&q,"Can you ",false) || take(&q,"Could you ",false) || take(&q,"Would you ",false));
+        (void)take(&q,"Please ",false);
+    }
     bool cmd = take(&q, "haz ", false) || take(&q, "reescribe ", false) || take(&q, "make ", false) ||
-               take(&q, "rewrite ", false);
+               take(&q, "rewrite ", false) || (q.extended10 && (take(&q,"revise ",false) || take(&q,"put ",false)));
     const char *scope = NULL;
     if (cmd) {
         for (size_t i = 0; i < sizeof anchors / sizeof *anchors; ++i)
-            if (take(&q, anchors[i].text, false)) {
+            if ((!anchors[i].extended10 || q.extended10) && take(&q, anchors[i].text, false)) {
                 scope = anchors[i].scope;
                 break;
             }
         (void)(take(&q, "en un tono ", false) || take(&q, "in a ", false));
+        if (q.extended10)
+            (void)(take(&q,"into a ",false) || take(&q,"to sound ",false));
         (void)(take(&q, "más ", false) || take(&q, "more ", false));
         (void)take(&q, " style", true);
+        if (q.extended10)
+            (void)(take(&q," register",true) || take(&q," tone",true));
     } else {
         for (size_t i = 0; i < sizeof ja / sizeof *ja; ++i)
             if (take(&q, ja[i].anchor, false)) {
@@ -121,6 +144,8 @@ static bool revision(Phrase q, MdSurface *op)
             return false;
         if (!take(&q, "にしてください", true) && !take(&q, "にして", true))
             return false;
+        if (q.extended10)
+            (void)take(&q,"もっと",false);
     }
     if (!scope)
         return false;
@@ -130,42 +155,95 @@ static bool revision(Phrase q, MdSurface *op)
     op->referenced_operation = scope;
     return true;
 }
-static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out, bool rich)
+static bool notice_reference(Phrase *q, MdSurface *op)
+{
+    size_t end = q->b;
+    while (end < q->e && q->s[end] != ' ' && q->s[end] != '\t' &&
+           !(q->e - end >= 3 && !memcmp(q->s + end, "を", 3)))
+        ++end;
+    if (end - q->b <= 9 || memcmp(q->s + q->b, "evidence-", 9) ||
+        !md_identifier(q->s + q->b,end - q->b))
+        return false;
+    op->object = (MdSurfaceSpan){q->b,end};
+    op->object_kind = MD_SURFACE_TARGET_DOCUMENT_ID;
+    q->b = end;
+    trim(q);
+    return true;
+}
+static bool translate_reference(Phrase q, MdSurface *op)
+{
+    const char *from = NULL, *to = NULL;
+    if (take(&q,"translate ",false)) {
+        (void)take(&q,"the ",false);
+        if (!(take(&q,"notice ",false) || take(&q,"document ",false) || take(&q,"attachment ",false)) ||
+            !notice_reference(&q,op) || !take(&q,"from ",false))
+            return false;
+        from = lang(&q,false);
+        if (take(&q,"into ",false) || take(&q,"to ",false))
+            to = lang(&q,false);
+        op->style = initial_register(&q);
+    } else if (take(&q,"資料",false)) {
+        if (!notice_reference(&q,op) || !take(&q,"を",false))
+            return false;
+        from = lang(&q,false);
+        if (take(&q,"から",false))
+            to = lang(&q,false);
+        if (!(take(&q,"に翻訳してください",false) || take(&q,"に翻訳して",false) ||
+              take(&q,"に訳してください",false) || take(&q,"に訳して",false)) || q.b != q.e)
+            return false;
+        op->style = "preserve";
+    }
+    if (!from || !to || !op->style || !strcmp(from,to))
+        return false;
+    op->output_locale = to;
+    op->output_format = from;
+    return true;
+}
+static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out, bool rich, bool extended10)
 {
     if (!text || !bytes || !out)
         return false;
-    Phrase v = {text, 0, bytes, rich};
+    Phrase v = {text, 0, bytes, rich, extended10};
     trim(&v);
     Phrase cmd = v;
     (void)(take(&cmd, "。", true) || take(&cmd, ".", true) || take(&cmd, "?", true));
     MdSurface op = {0};
     op.kind = MD_SURFACE_SPANISH;
     op.span = (MdSurfaceSpan){v.b, v.e};
-    if (!revision(cmd, &op)) {
+    MdSurface document = op;
+    if (extended10 && translate_reference(cmd,&document))
+        op = document;
+    else if (!revision(cmd, &op)) {
         const char *from = NULL, *to = NULL, *style = "preserve";
         Phrase content = v;
-        bool bound = false;
+        bool bound = false, notice = false;
         size_t sep = v.b;
         while (sep < v.e && text[sep] != ':' && !(v.e - sep >= 3 && !memcmp(text + sep, "：", 3)))
             ++sep;
         if (sep < v.e) {
-            Phrase head = {text, v.b, sep, rich};
+            Phrase head = {text, v.b, sep, rich, extended10};
             trim(&head);
+            if (extended10)
+                (void)(take(&head,"Please ",false) || take(&head,"Por favor,",false));
             if (take(&head, "translate ", false)) {
                 from = "en";
                 (void)take(&head, "this ", false);
+                if (extended10)
+                    notice = take(&head,"notice ",false);
                 if (take(&head, "from ", false))
                     from = lang(&head, false);
                 if (take(&head, "into ", false) || take(&head, "to ", false))
                     to = lang(&head, false);
-            } else if (take(&head, "traduce ", false)) {
+            } else if (take(&head, "traduce ", false) ||
+                       (extended10 && (take(&head, "traduzca ", false) || take(&head, "traducir ", false)))) {
                 from = "es";
                 (void)take(&head, "esto ", false);
                 if (take(&head, "del ", false) || take(&head, "de ", false))
                     from = lang(&head, false);
                 if (take(&head, "al ", false) || take(&head, "a ", false))
                     to = lang(&head, false);
-            } else if (take(&head, "次の文を", false) || take(&head, "次の文章を", false)) {
+            } else if (take(&head, "次の文を", false) || take(&head, "次の文章を", false) ||
+                       (extended10 && (notice = take(&head,"次のお知らせを",false)))) {
                 from = "ja";
                 const char *first = lang(&head, false);
                 if (first && take(&head, "から", false)) {
@@ -193,11 +271,13 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
             if (!take(&content, "を", true))
                 return false;
         }
-        if (!from || !to || !strcmp(from, to) || (strcmp(from, "es") && strcmp(to, "es")))
+        if (!from || !to || !strcmp(from, to) || (!extended10 && strcmp(from, "es") && strcmp(to, "es")))
             return false;
         const char *const quoted[][2] = {{"「", "」"}, {"«", "»"}, {"\"", "\""}, {"“", "”"}};
         for (size_t i = 0; i < sizeof quoted / sizeof *quoted; ++i) {
             Phrase q = content;
+            if (extended10)
+                (void)(take(&q,".",true) || take(&q,"。",true));
             if (take(&q, quoted[i][0], false) && take(&q, quoted[i][1], true)) {
                 content = q;
                 break;
@@ -209,6 +289,13 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
         op.output_locale = to;
         op.output_format = from;
         op.style = style;
+        if (extended10 && !notice && strcmp(from,"es") && strcmp(to,"es") && !strcmp(style,"preserve")) {
+            op.kind = MD_SURFACE_CHAT;
+            op.operation = "翻訳";
+            op.object_kind = MD_SURFACE_TARGET_TEXT;
+            op.output_format = NULL;
+            op.style = NULL;
+        }
     }
     out->count = 1;
     out->clauses[0] = op;
@@ -216,9 +303,13 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
 }
 bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return span_request(text, bytes, out, false);
+    return span_request(text, bytes, out, false, false);
 }
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
-    return span_request(text, bytes, out, true);
+    return span_request(text, bytes, out, true, false);
+}
+bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return span_request(text, bytes, out, true, true);
 }

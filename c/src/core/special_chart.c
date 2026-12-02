@@ -9,6 +9,8 @@ typedef struct {
     const MdCsvTable *table;
     MdKnowledge *knowledge;
     size_t column;
+    MdChartValueCell value_cell;
+    void *value_context;
     const size_t *rows;
     char target[64];
     char text[MD_TEXT_LIMIT+1], literal[1536];
@@ -74,10 +76,13 @@ static bool unit_id(const Observations *source,const char *text,size_t length,ch
 static MdGraphicsStatus read_cell(Observations *source,size_t row,char unit[64],
                                   const char **text,size_t *bytes,char typed[1536])
 {
-    const MdCsvCell *cell = md_csv_cell(source->table,row,source->column);
+    const MdCsvTable *table=source->table;
+    const MdCsvCell *cell=source->value_cell ?
+        source->value_cell(source->value_context,row,&table) :
+        md_csv_cell(table,row,source->column);
     if (!cell) return MD_GRAPHICS_INVALID;
     if (cell->decoded_bytes >= sizeof source->text) return MD_GRAPHICS_LIMIT;
-    if (!md_csv_decode(source->table,cell,source->text,sizeof source->text)) return MD_GRAPHICS_INVALID;
+    if (!md_csv_decode(table,cell,source->text,sizeof source->text)) return MD_GRAPHICS_INVALID;
     size_t start,end;
     text_bounds(source->text,cell->decoded_bytes,&start,&end);
     *text = source->text+start;
@@ -189,24 +194,23 @@ static MdGraphicsStatus chart_group(Observations *source,GroupLabel *label,MdGra
     return MD_GRAPHICS_OK;
 }
 
-MdGraphicsStatus md_chart_from_csv(const MdCsvTable *table,size_t key,size_t amount,
-                                   const char *title,MdKnowledge *knowledge,MdGraphicsBytes *out)
+static MdGraphicsStatus chart(const MdCsvTable *table,size_t key,Observations *source,
+                              bool values,const char *title,MdGraphicsBytes *out)
 {
     if (!out) return MD_GRAPHICS_INVALID;
     *out = (MdGraphicsBytes){0};
-    if (!table || key == amount || amount >= table->columns) return MD_GRAPHICS_INVALID;
+    if (!table) return MD_GRAPHICS_INVALID;
     MdCsvGroups groups = {0};
     MdGraphicsStatus status = csv_status(md_csv_group(table,key,&groups));
     if (status != MD_GRAPHICS_OK) return status;
-    Observations source = {.table=table,.knowledge=knowledge,.column=amount};
     bool present[MD_CSV_ROW_LIMIT] = {0};
-    status = discover_values(&source,present);
+    status = discover_values(source,present);
     if (status != MD_GRAPHICS_OK) { md_csv_groups_release(&groups); return status; }
     GroupLabel *labels = calloc(MD_GRAPHICS_GROUP_LIMIT,sizeof(*labels));
     if (!labels) { md_csv_groups_release(&groups); return MD_GRAPHICS_NO_MEMORY; }
     MdGraphicsBar bars[MD_GRAPHICS_GROUP_LIMIT];
     size_t rows[MD_CSV_ROW_LIMIT], count = 0, omitted = 0;
-    source.rows = rows;
+    source->rows = rows;
     for (size_t i=0;status == MD_GRAPHICS_OK && i<groups.count;++i) {
         const MdCsvGroup *group = &groups.groups[i];
         size_t used = 0;
@@ -214,9 +218,10 @@ MdGraphicsStatus md_chart_from_csv(const MdCsvTable *table,size_t key,size_t amo
             size_t row = groups.rows[group->offset+n];
             if (present[row]) rows[used++] = row;
         }
+        if (values && (used!=1u || group->count!=1u)) { status=MD_GRAPHICS_INVALID; break; }
         if (!used) { omitted += group->count; continue; }
         if (count == MD_GRAPHICS_GROUP_LIMIT) { status = MD_GRAPHICS_LIMIT; break; }
-        status = chart_group(&source,&labels[count],&bars[count],key,groups.rows[group->offset],
+        status = chart_group(source,&labels[count],&bars[count],key,groups.rows[group->offset],
                              used,group->count-used);
         ++count;
     }
@@ -232,4 +237,21 @@ MdGraphicsStatus md_chart_from_csv(const MdCsvTable *table,size_t key,size_t amo
     free(labels);
     md_csv_groups_release(&groups);
     return status;
+}
+
+MdGraphicsStatus md_chart_from_csv(const MdCsvTable *table,size_t key,size_t amount,
+                                   const char *title,MdKnowledge *knowledge,MdGraphicsBytes *out)
+{
+    if (!table || key==amount || amount>=table->columns || !out) return MD_GRAPHICS_INVALID;
+    Observations source={.table=table,.knowledge=knowledge,.column=amount};
+    return chart(table,key,&source,false,title,out);
+}
+
+MdGraphicsStatus md_chart_from_index(const MdCsvTable *index,size_t key,MdChartValueCell value,
+                                     void *context,bool unique_values,const char *title,
+                                     MdKnowledge *knowledge,MdGraphicsBytes *out)
+{
+    if (!value) return MD_GRAPHICS_INVALID;
+    Observations source={.table=index,.knowledge=knowledge,.value_cell=value,.value_context=context};
+    return chart(index,key,&source,unique_values,title,out);
 }

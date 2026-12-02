@@ -1,5 +1,6 @@
 #include "artifact.h"
 #include "json.h"
+#include "../md.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -151,7 +152,8 @@ bool md_artifact_valid(MdArtifactFormat format, const void *data, size_t bytes)
     static const unsigned char png[] = {137,80,78,71,13,10,26,10};
     static const unsigned char wasm[] = {0,97,115,109,1,0,0,0};
     const unsigned char *p = data;
-    if (!data || !bytes || bytes > MD_ARTIFACT_LIMIT) return false;
+    if (!data || !bytes || bytes > (format==MD_ARTIFACT_SVG ? MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT))
+        return false;
     switch (format) {
     case MD_ARTIFACT_PNG: return bytes >= sizeof png && !memcmp(data,png,sizeof png);
     case MD_ARTIFACT_JPEG: return bytes >= 4 && p[0] == 255 && p[1] == 216;

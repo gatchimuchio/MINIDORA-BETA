@@ -1,8 +1,8 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.9` (`C70.r9`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.10` (`C70.r10`). The C17 implementation has its own build, CLI, and conversation state.
 
-C70 implementation resumed in `0.1.0-dev.C70.9`. Acceptance of the full set of inherited capabilities remains open.
+Acceptance of the full set of C70 inherited capabilities remains open.
 
 ## Windows
 
@@ -148,3 +148,23 @@ Register each desired XLSX worksheet with `--document book.xlsx --document-sheet
 Register a WASM module and binary standard input using `--document echo.wasm --document input.bin`. Each attachment can carry up to 65,536 bytes. If the input was registered as `evidence-2`, enter `Run wasm evidence-1 with 「{"標準入力資料":"evidence-2","出力記録":"stdout"}」`. With `--state run.jsonl`, reopen the saved case and use `--read-binary-result last` to retrieve the exact retained bytes. Select one output using `stdout`, `stderr`, or a declared virtual filename. Binary inputs and retained outputs carry byte counts and SHA-256 digests, while large streams are previewed in ordinary text and JSONL results. The finite interpreter keeps the virtual I/O restrictions and the existing inline artifact limit.
 
 `Solve the scientific choices in “For a memoryless waiting time, the probability in the next 1 hour is 25%. What is the probability in the next 2 hours? A) 5% B) 43.75% C) 75%”.` uses the exact result of a supported model to select a unique labeled choice. The result cites the choice span and the calculation. Missing model assumptions and conflicting exact choices leave the decision unresolved.
+
+
+## Charts from attached tables
+
+Use `Chart the attached tables by "group" using "value".` after attaching compatible CSV files or XLSX sheets. The chart groups rows and computes their exact means. Add `as values` to require one nonmissing value per group. `Filter the chart where "quarter" is "Q2".` uses the same source tables and replaces their row filter. An SVG retained in a session can be retrieved with `--read-binary-result JUDGMENT_ID`, and `Save JUDGMENT_ID.` writes it when an outbox is granted.
+
+## Short notice translation
+
+`Translate into Japanese: The library opens.` takes the ordinary translation path. Short notices in Japanese, English and Spanish can cite a registered document with `Translate notice evidence-1 from Japanese into English.` Then `Make that translation plain.` keeps the original source and term positions. Unsupported wording remains unresolved.
+
+## Long text and reported ranges
+
+Attach UTF-8 plain text files with `--document`. A long attachment is retained with its byte count and SHA-256. Search keeps original byte positions. Compare a named issuer and metric across annual guidance reports with `Compare the earliest and latest guidance from "Northwind" on "capital expenditure" for "2026" rounded to the nearest whole percent.` The result records the dates and source ranges and gives the exact percentage changes at both ends. It requires comparable, dated observations and a defined starting value.
+
+## Composed results and candidate updates
+
+`13 * 17; 8 + 20; Save all results.` exports both confirmed results to one UTF-8 file if an outbox is granted. A partial answer or missing permission prevents the export. The journal records the result and its export receipt.
+
+When revising a prior candidate comparison, an attached source can supply a named candidate's field. The revision requires a unique matching candidate and compatible field value. The resulting decision identifies the source and its original byte positions.
+

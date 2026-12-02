@@ -125,7 +125,7 @@ static const Unit units[] = {{"円", "yen", "yen", "yen", "yenes"},
 typedef struct {
     Nominal subj, obj;
     MdNoticeTime temporal;
-    bool extended, strict;
+    bool extended, strict, extended10;
     int verb, day, hour, minute, unit;
     char amount[32];
     Tense tense;
@@ -717,6 +717,45 @@ static bool japanese_form(const char *s, const Notice *c, bool polite)
     japanese_verb(c, polite, form);
     if (term(s, form))
         return true;
+    if (c->extended10) {
+        enum { SURU, ICHIDAN, GODAN_KU, GODAN_SU, GODAN_RU };
+        static const struct { int verb, class; const char *stem; } lemmas[] = {
+            {OPEN, SURU, "開店"}, {OPEN, SURU, "開場"}, {OPEN, GODAN_KU, "開"},
+            {CLOSE, SURU, "閉店"}, {CLOSE, SURU, "閉場"}, {CLOSE, GODAN_RU, "閉ま"},
+            {START, GODAN_RU, "始ま"}, {END, GODAN_RU, "終わ"},
+            {ARRIVE, GODAN_KU, "着"}, {LEAVE, SURU, "発車"}, {LEAVE, ICHIDAN, "出"},
+            {RETURN, GODAN_SU, "返"}, {ACCEPT, ICHIDAN, "受け付け"}, {ACCEPT, GODAN_RU, "受け取"},
+            {CANCEL, GODAN_SU, "取り消"}, {ATTEND, SURU, "参加"}, {CONTINUE, GODAN_KU, "続"}
+        };
+        static const struct {const char *plain, *negative, *polite, *past, *ability;} forms[] = {
+            {"する", "し", "し", "した", "でき"}, {"る", "", "", "た", "られ"},
+            {"く", "か", "き", "いた", "け"}, {"す", "さ", "し", "した", "せ"},
+            {"る", "ら", "り", "った", "れ"}
+        };
+        for (size_t i = 0; i < COUNT(lemmas); ++i) {
+            if (lemmas[i].verb != c->verb)
+                continue;
+            int type = lemmas[i].class;
+            const char *root = "", *ending;
+            if (c->tense == ABILITY) {
+                root = forms[type].ability;
+                ending = c->negative ? (polite ? "ません" : "ない") : (polite ? "ます" : "る");
+            } else if (polite) {
+                root = forms[type].polite;
+                ending = c->tense == PAST ? (c->negative ? "ませんでした" : "ました") :
+                                             (c->negative ? "ません" : "ます");
+            } else if (c->negative) {
+                root = forms[type].negative;
+                ending = c->tense == PAST ? "なかった" : "ない";
+            } else {
+                ending = c->tense == PAST ? forms[type].past : forms[type].plain;
+            }
+            snprintf(form,sizeof form,"%s%s%s",lemmas[i].stem,root,ending);
+            if (term(s, form))
+                return true;
+        }
+        return false;
+    }
     const char *lemma = verbs[c->verb].plain;
     if (c->tense == PRESENT && !c->negative && !polite && *lemma && term(s, lemma))
         return true;
@@ -736,7 +775,26 @@ static bool temporal_complement(const Notice *notice)
 {
     return notice->temporal.date != MD_DATE_NONE || notice->temporal.time != MD_TIME_NONE;
 }
-static bool parse_clause(const char *source, Locale l, bool extended, bool strict, Notice *out)
+static bool english_clitic(char *s, size_t cap)
+{
+    static const char *const clitics[][2] = {{"'m"," am"},{"'re"," are"},{"'s"," is"},{"'ll"," will"}};
+    for (size_t p = 0; p < COUNT(pronouns); ++p) {
+        size_t n = strlen(pronouns[p][EN]), bytes = strlen(s);
+        if (n >= bytes || !equiv(s,pronouns[p][EN],n))
+            continue;
+        for (size_t i = 0; i < COUNT(clitics); ++i) {
+            size_t m = strlen(clitics[i][0]), k = strlen(clitics[i][1]);
+            if (n + m > bytes || !equiv(s+n,clitics[i][0],m) ||
+                (s[n+m] && !ascii_space(s[n+m])) || bytes - m + k >= cap)
+                continue;
+            memmove(s+n+k,s+n+m,bytes-n-m+1);
+            memcpy(s+n,clitics[i][1],k);
+            return true;
+        }
+    }
+    return false;
+}
+static bool parse_clause(const char *source, Locale l, bool extended, bool strict, bool extended10, Notice *out)
 {
     char s[768];
     if (!exact_cpy(s, sizeof s, source, strlen(source)))
@@ -745,8 +803,10 @@ static bool parse_clause(const char *source, Locale l, bool extended, bool stric
     basis.unit = -1;
     basis.extended = extended;
     basis.strict = strict;
+    basis.extended10 = extended10;
     basis.polite = true;
     strip(s);
+    bool clitic = extended10 && l == EN && english_clitic(s,sizeof s);
     if (!timing(s, l, &basis))
         return false;
     int japanese_weather = -1;
@@ -773,6 +833,8 @@ static bool parse_clause(const char *source, Locale l, bool extended, bool stric
         basis.subj.pronoun = 7;
     } else if (l == JA) {
         char *topic = strstr(s, "は");
+        if (!topic && extended10)
+            topic = strstr(s, "が");
         if (!topic)
             return false;
         *topic = '\0';
@@ -816,7 +878,7 @@ static bool parse_clause(const char *source, Locale l, bool extended, bool stric
                     c.negative = neg != 0;
                     if (l == ES && basis.subj.pronoun == 2 && basis.polite != (style != 0))
                         continue;
-                    c.polite = l == ES ? basis.polite : style != 0;
+                    c.polite = l == ES ? basis.polite : style != 0 && !clitic;
                     char rest[768], form[128];
                     memcpy(rest, s, strlen(s) + 1);
                     if (l == JA) {
@@ -853,7 +915,9 @@ static bool parse_clause(const char *source, Locale l, bool extended, bool stric
                         }
                     } else {
                         predicate(&c, l, style != 0, form);
-                        if (!cut_mode(rest, form, true, strict))
+                        if (!cut_mode(rest, form, true, strict) &&
+                            !(extended10 && l == EN && v == CANCEL && t == PAST && !neg &&
+                              cut_mode(rest, "canceled", true, strict)))
                             continue;
                         if (v == BE) {
                             if (!(strict && !*rest && temporal_complement(&c)) &&
@@ -883,6 +947,22 @@ static bool parse_clause(const char *source, Locale l, bool extended, bool stric
     }
     return found;
 }
+static void english_output_clitic(const Notice *c, char verb[128])
+{
+    if (!c->subj.pronoun)
+        return;
+    if (c->tense == FUTURE && !c->negative && !strncmp(verb,"will ",5)) {
+        memmove(verb+4,verb+5,strlen(verb+5)+1);
+        memcpy(verb,"'ll ",4);
+    } else if (c->verb == BE && c->tense == PRESENT) {
+        if (!strncmp(verb,"am",2))
+            memcpy(verb,"'m",2);
+        else if (!strcmp(verb,"is"))
+            memcpy(verb,"'s",3);
+        else if (!strcmp(verb,"are"))
+            memcpy(verb,"'re",4);
+    }
+}
 static bool render(const Notice *c, Locale l, const char *style, bool initial, bool end_sentence,
                    bool condition, MdWriter *w)
 {
@@ -893,6 +973,8 @@ static bool render(const Notice *c, Locale l, const char *style, bool initial, b
     if (l != JA && !condition && is_weather(c->verb) && c->tense == PRESENT && (c->day == 2 || c->day == 3))
         view.tense = FUTURE;
     predicate(&view, l, polite, verb);
+    if (c->extended10 && l == EN && !polite)
+        english_output_clitic(&view,verb);
     if (verbs[c->verb].object)
         show_nominal(&c->obj, l, polite, object);
     if (c->hour >= 0) {
@@ -963,7 +1045,8 @@ static bool render(const Notice *c, Locale l, const char *style, bool initial, b
                      (unsigned char)subject[1] != 0xb7u)
                 subject[1] = (char)((unsigned char)subject[1] - 32u);
             md_write(w, subject);
-            md_write(w, " ");
+            if (!c->extended10 || l != EN || verb[0] != '\'')
+                md_write(w, " ");
         } else if (initial && verb[0] >= 'a' && verb[0] <= 'z')
             verb[0] = (char)(verb[0] - 32);
         md_write(w, verb);
@@ -1005,7 +1088,7 @@ static const char *const weather[][3][2] = {
     {{"雨が降る", "雨が降らない"}, {"it rains", "it does not rain"}, {"llueve", "no llueve"}},
     {{"雪が降る", "雪が降らない"}, {"it snows", "it does not snow"}, {"nieva", "no nieva"}}};
 
-static bool read_condition(char *clause, Locale l, bool extended, bool strict, Condition *c)
+static bool read_condition(char *clause, Locale l, bool extended, bool strict, bool extended10, Condition *c)
 {
     strip(clause);
     char *separator;
@@ -1055,20 +1138,29 @@ static bool read_condition(char *clause, Locale l, bool extended, bool strict, C
                 return true;
             }
     }
-    if (!parse_clause(c->source, l, extended, strict, &c->notice) || c->notice.tense == FUTURE)
+    if (!parse_clause(c->source, l, extended, strict, extended10, &c->notice) || c->notice.tense == FUTURE)
         return false;
     c->notice.negative = c->notice.negative != c->inverted;
     return true;
 }
 
-static bool write_condition(const Condition *c, Locale l, const char *style, MdWriter *w)
+static bool write_condition(const Condition *c, Locale l, const char *style, bool extended10, MdWriter *w)
 {
     if (!c->present)
         return true;
     if (l != JA)
         md_write(w, l == EN ? "If " : "Si ");
-    if (c->weather)
-        md_write(w, weather[c->weather - 1][l][c->negative]);
+    if (c->weather) {
+        if (extended10 && l == EN && c->negative && !strcmp(style, "plain")) {
+            Notice condition = {.subj = {.pronoun = 7}, .verb = c->weather == 1 ? RAIN : SNOW,
+                                .tense = PRESENT, .negative = true};
+            char verb[128];
+            english_verb(&condition, true, verb);
+            md_write(w, "it ");
+            md_write(w, verb);
+        } else
+            md_write(w, weather[c->weather - 1][l][c->negative]);
+    }
     else {
         char body[768];
         MdWriter nested = {body, 0, sizeof body, true};
@@ -1223,65 +1315,59 @@ static bool sentence_period(const char *src, size_t start, size_t at, size_t siz
     return true;
 }
 
-bool md_spanish_translate(const char *src, size_t bytes, const char *from, const char *to, const char *style,
-                          bool extended, bool strict, char *out, size_t cap, MdWriter *basis)
+static bool translate_line(const char *src, size_t begin, size_t end, Locale l, Locale target, const char *style,
+                           bool extended, bool strict, bool extended10, MdWriter *w, MdWriter *basis, size_t *count)
 {
-    Locale l = !strcmp(from, "ja") ? JA : !strcmp(from, "en") ? EN : ES;
-    Locale target = !strcmp(to, "ja") ? JA : !strcmp(to, "en") ? EN : ES;
-    MdWriter w = {out, 0, cap, true};
-    out[0] = '\0';
-    md_write(basis, "[");
-    size_t count = 0;
-    for (size_t at = 0; at < bytes;) {
-        while (at < bytes && ascii_space(src[at]))
+    size_t line_count = 0;
+    for (size_t at = begin; at < end;) {
+        while (at < end && ascii_space(src[at]))
             ++at;
-        if (at == bytes)
+        if (at == end)
             break;
         size_t start = at;
         size_t marker_begin = start, marker_size = 0;
-        if (strict && start + 2 <= bytes && (src[start] == '-' || src[start] == '*') &&
+        if (strict && start + 2 <= end && (src[start] == '-' || src[start] == '*') &&
             ascii_space(src[start + 1])) {
             at += 2;
             marker_size = 2;
-            while (at < bytes && ascii_space(src[at]))
+            while (at < end && ascii_space(src[at]))
                 ++at;
             start = at;
         }
-        while (at < bytes) {
-            if (src[at] == '.' && sentence_period(src, start, at, bytes, l, strict))
+        while (at < end) {
+            if (src[at] == '.' && sentence_period(src, start, at, end, l, strict))
                 break;
-            if (bytes - at >= 3 && !memcmp(src + at, "。", 3))
+            if (end - at >= 3 && !memcmp(src + at, "。", 3))
                 break;
             ++at;
         }
         char clause[768];
         Notice c = {0}, second = {0};
         Condition condition = {0};
-        if ((!strict && count >= 8) || at == start || !exact_cpy(clause, sizeof clause, src + start, at - start) ||
-            !read_condition(clause, l, extended, strict, &condition))
+        if ((!strict && *count >= 8) || at == start || !exact_cpy(clause, sizeof clause, src + start, at - start) ||
+            !read_condition(clause, l, extended, strict, extended10, &condition))
             return false;
         char *tail = NULL;
         size_t right_start = 0;
         Connector joined = extended ? split_join(clause, l, &tail, &right_start) : SINGLE;
         size_t left_end = strlen(clause);
-        if (!parse_clause(clause, l, extended, strict, &c) ||
-            (joined != SINGLE && (condition.present || !parse_clause(tail, l, extended, strict, &second))))
+        if (!parse_clause(clause, l, extended, strict, extended10, &c) ||
+            (joined != SINGLE && (condition.present || !parse_clause(tail, l, extended, strict, extended10, &second))))
             return false;
-        if (count) {
-            if (target != JA)
-                md_write(&w, " ");
+        if (*count)
             md_write(basis, ",");
-        }
+        if (line_count && target != JA)
+            md_write(w, " ");
         if (marker_size) {
             char marker[3] = {src[marker_begin], ' ', '\0'};
-            md_write(&w, marker);
+            md_write(w, marker);
         }
-        if (!write_condition(&condition, target, style, &w) ||
-            !render(&c, target, style, !condition.present, joined == SINGLE, false, &w))
+        if (!write_condition(&condition, target, style, extended10, w) ||
+            !render(&c, target, style, !condition.present, joined == SINGLE, false, w))
             return false;
         if (joined != SINGLE) {
-            md_write(&w, separator(joined, target, &second, style));
-            if (!render(&second, target, style, false, true, false, &w))
+            md_write(w, separator(joined, target, &second, style));
+            if (!render(&second, target, style, false, true, false, w))
                 return false;
         }
         write_clause_basis(&c, start, joined == SINGLE ? at : start + left_end, &condition, SINGLE, basis);
@@ -1289,9 +1375,37 @@ bool md_spanish_translate(const char *src, size_t bytes, const char *from, const
             md_write(basis, ",");
             write_clause_basis(&second, start + right_start, at, NULL, joined, basis);
         }
-        ++count;
-        if (at < bytes)
+        ++*count;
+        ++line_count;
+        if (at < end)
             at += src[at] == '.' ? 1u : 3u;
+    }
+    return w->ok && basis->ok;
+}
+
+bool md_spanish_translate(const char *src, size_t bytes, const char *from, const char *to, const char *style,
+                          bool extended, bool strict, bool extended10, char *out, size_t cap, MdWriter *basis)
+{
+    Locale l = !strcmp(from, "ja") ? JA : !strcmp(from, "en") ? EN : ES;
+    Locale target = !strcmp(to, "ja") ? JA : !strcmp(to, "en") ? EN : ES;
+    MdWriter w = {out, 0, cap, true};
+    out[0] = '\0';
+    md_write(basis, "[");
+    size_t count = 0;
+    for (size_t begin = 0; begin < bytes;) {
+        size_t end = bytes;
+        if (extended10) {
+            end = begin;
+            while (end < bytes && src[end] != '\n' && src[end] != '\r')
+                ++end;
+        }
+        if (begin)
+            md_write(&w, "\n");
+        if (!translate_line(src, begin, end, l, target, style, extended, strict, extended10, &w, basis, &count))
+            return false;
+        begin = end;
+        if (begin < bytes && src[begin++] == '\r' && begin < bytes && src[begin] == '\n')
+            ++begin;
     }
     md_write(basis, "]");
     return count > 0 && w.ok && basis->ok;

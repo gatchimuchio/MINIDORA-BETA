@@ -33,6 +33,34 @@ typedef struct {
 /* Ranges address the retained UTF-8 text (page text for projected documents). */
 void md_document_field(const char *text, size_t bytes, const char *label, size_t length,
                        MdFieldObservation *result);
+/* Bind each observed field to its explicitly named subject and record both locations. */
+enum { MD_BOUND_FIELD_WITNESSES = 16 };
+typedef struct {
+    struct { MdFieldWitness binding, value; } pairs[MD_BOUND_FIELD_WITNESSES];
+    size_t count;
+    bool gap, limited;
+} MdBoundFieldObservation;
+bool md_document_bound_field(const char *text, size_t bytes, const char *subject, const char *label,
+                             MdBoundFieldObservation *result);
+typedef enum {
+    MD_DOCUMENT_RANGE_ABSENT,
+    MD_DOCUMENT_RANGE_FOUND,
+    MD_DOCUMENT_RANGE_UNCERTAIN
+} MdDocumentRangeStatus;
+
+typedef struct {
+    MdJsonSpan issuer, metric, period, issued, low, high, unit, statement;
+    unsigned issue_date, scale;
+    char currency;
+} MdDocumentRange;
+
+/* The spans address original text. Bounds contain only a signed decimal. */
+MdDocumentRangeStatus md_document_range(const char *text, size_t bytes,
+                                        const char *issuer, size_t issuer_bytes,
+                                        const char *metric, size_t metric_bytes,
+                                        unsigned year, MdDocumentRange *out);
+bool md_document_metric_same(const char *left, MdJsonSpan a, const char *right, MdJsonSpan b);
+
 bool md_document_read(const MdJson *record, MdDocumentView *document);
 bool md_document_encode(const MdScope *scope, size_t turn, const char *label, const char *source,
                         const char *text, size_t n, const MdDocumentProjection *projection,

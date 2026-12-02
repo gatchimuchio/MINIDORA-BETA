@@ -53,6 +53,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R7] = MD_INPUT_VERSION_C70_R7,
     [MD_INPUT_C70_R8] = MD_INPUT_VERSION_C70_R8,
     [MD_INPUT_C70_R9] = MD_INPUT_VERSION_C70_R9,
+    [MD_INPUT_C70_R10] = MD_INPUT_VERSION_C70_R10,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -681,9 +682,35 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_quote_n(w,clause->operation,strlen(clause->operation));
         if (clause->object_kind != MD_SURFACE_TARGET_NONE) {
             md_write(w,",\"参照\":");
-            write_chat_target(w,source,clause->object_kind,clause->object);
+            if (clause->referenced_operation && !strcmp(clause->referenced_operation,"添付集合"))
+                md_write(w,"{\"種別\":\"添付集合\"}");
+            else write_chat_target(w,source,clause->object_kind,clause->object);
         }
-        if (clause->fields[0].end) {
+        if (clause->output_format && !strcmp(clause->output_format,"資料差替え")) {
+            md_write(w,",\"資料差替え\":[");
+            span_json(w,clause->fields[0]);
+            md_write(w,",");
+            span_json(w,clause->fields[1]);
+            md_write(w,"]");
+        } else if (clause->amount==2u && !strcmp(clause->operation,"CSV図表")) {
+            if (!strcmp(clause->output_format,"差替え")) {
+                md_write(w,",\"差替え\":{\"絞込\":{\"列\":");
+                write_span(w,source,clause->fields[0]);
+                md_write(w,",\"値\":");
+                write_span(w,source,clause->fields[1]);
+                md_write(w,"}}");
+            } else {
+                md_write(w,",\"定義\":{\"群列\":");
+                write_span(w,source,clause->fields[0]);
+                md_write(w,",\"値列\":");
+                write_span(w,source,clause->fields[1]);
+                md_write(w,",\"題名\":");
+                write_span(w,source,clause->fields[1]);
+                md_write(w,",\"集計\":");
+                md_quote_n(w,clause->output_format,strlen(clause->output_format));
+                md_write(w,"}");
+            }
+        } else if (clause->fields[0].end) {
             MdSurfaceSpan span = clause->fields[0];
             MdJson json;
             if (!md_json_parse(&json,source+span.begin,span.end-span.begin)) { w->ok = false; return; }
@@ -700,7 +727,11 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         } else {
             md_write(w,",\"翻訳元\":");md_quote_n(w,clause->output_format,strlen(clause->output_format));
             md_write(w,",\"翻訳先\":");md_quote_n(w,clause->output_locale,strlen(clause->output_locale));
-            md_write(w,",\"原文位置\":");span_json(w,clause->object);
+            if (clause->object_kind==MD_SURFACE_TARGET_DOCUMENT_ID) {
+                md_write(w,",\"参照\":");write_chat_target(w,source,clause->object_kind,clause->object);
+            } else {
+                md_write(w,",\"原文位置\":");span_json(w,clause->object);
+            }
         }
     } else if (clause->kind == MD_SURFACE_FIELD_REVIEW) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"資料項目比較\",\"選択\":");
@@ -1060,7 +1091,9 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
             if (document->clauses[i].after_previous) md_write(&w,",\"順序\":\"前の部分の後\"");
             md_write(&w,"}");
         }
-        md_write(&w,"]},\"条件参照\":[],\"制約\":{},\"原文位置\":");
+        md_write(&w,"]");
+        if (document->save_complete) md_write(&w,",\"全件保存\":true");
+        md_write(&w,"},\"条件参照\":[],\"制約\":{},\"原文位置\":");
         span_json(&w,(MdSurfaceSpan){0,n});
     }
     md_write(&w,"}}");
@@ -1113,7 +1146,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R9 ? md_surface_parse_c70_r9(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R10 ? md_surface_parse_c70_r10(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R9 ? md_surface_parse_c70_r9(source,n,&document) :
                  grammar >= MD_INPUT_C70_R8 ? md_surface_parse_c70_r8(source,n,&document) :
                  grammar >= MD_INPUT_C70_R7 ? md_surface_parse_c70_r7(source,n,&document) :
                  grammar >= MD_INPUT_C70_R6 ? md_surface_parse_c70_r6(source,n,&document) :
@@ -1155,6 +1189,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R9,input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R10,input);
 }
 

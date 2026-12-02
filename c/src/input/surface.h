@@ -81,7 +81,11 @@ typedef struct {
 } MdSurface;
 
 #define MD_SURFACE_CLAUSES 4
-typedef struct { MdSurface clauses[MD_SURFACE_CLAUSES]; size_t count; } MdSurfaceDocument;
+typedef struct {
+    MdSurface clauses[MD_SURFACE_CLAUSES];
+    size_t count;
+    bool save_complete;
+} MdSurfaceDocument;
 
 /* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */
 bool md_surface_parse(const char *text, size_t bytes, MdSurface *out);
@@ -111,6 +115,8 @@ bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *
 bool md_surface_fiction(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r8(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);
 bool md_surface_parse_c70_r7(const char *text, size_t bytes, MdSurfaceDocument *out);

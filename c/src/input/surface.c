@@ -4393,8 +4393,113 @@ static bool specialized_code_request(Cursor c, MdSurface *out)
     return false;
 }
 
+static bool chart_collection_before(Cursor *c,MdSurface *out)
+{
+    if (c->c70<10u) return false;
+    for (size_t i=c->at+1u;i<c->end;++i) {
+        Cursor selected=*c, tail=*c;
+        selected.end=i;
+        tail.at=i;
+        if (!(take_word(&tail,"with") || take_phrase(&tail,"設定")) ||
+            !attached_collection(selected,true,out)) continue;
+        *c=tail;
+        return true;
+    }
+    return false;
+}
+
+static bool natural_chart_collection(Cursor c,MdSurface *out)
+{
+    if (c.c70<10u) return false;
+    MdSurfaceSpan group={0}, value={0};
+    Cursor update=c;
+    bool english_filter=take_specialized_phrase(&update,"filter the chart where");
+    if (specialized_quote(&update,&group) &&
+        (english_filter ? take_word(&update,"is") : take_phrase(&update,"が")) &&
+        specialized_quote(&update,&value) &&
+        (english_filter || take_phrase(&update,"の行に絞ってグラフを更新して")) &&
+        update.at==update.end) {
+        out->kind=MD_SURFACE_TYPED_MODEL;
+        out->operation="CSV図表";
+        out->fields[0]=group;
+        out->fields[1]=value;
+        out->amount=2u;
+        out->output_format="差替え";
+        return true;
+    }
+    bool unique=false;
+    if (take_specialized_phrase(&c,"chart the attached tables by") ||
+        take_specialized_phrase(&c,"chart attached tables by")) {
+        if (!specialized_quote(&c,&group) || !take_word(&c,"using") ||
+            !specialized_quote(&c,&value)) return false;
+        if (take_specialized_phrase(&c,"as values")) unique=true;
+        else (void)take_specialized_phrase(&c,"as averages");
+    } else {
+        if (!(take_phrase(&c,"添付したCSVをまとめて") || take_phrase(&c,"添付表をまとめて")) ||
+            !specialized_quote(&c,&group) || !take_phrase(&c,"ごとに") ||
+            !specialized_quote(&c,&value)) return false;
+        if (take_phrase(&c,"の値をグラフにして")) unique=true;
+        else if (!take_phrase(&c,"の平均をグラフにして")) return false;
+    }
+    if (c.at!=c.end) return false;
+    out->kind=MD_SURFACE_TYPED_MODEL;
+    out->operation="CSV図表";
+    out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+    out->referenced_operation="添付集合";
+    out->fields[0]=group;
+    out->fields[1]=value;
+    out->amount=2u;
+    out->output_format=unique ? "値" : "平均";
+    return true;
+}
+
+static bool decision_attachment_revision(Cursor c,MdSurface *out)
+{
+    MdSurfaceSpan candidate, property;
+    if (c.c70<10u) return false;
+    if (take_specialized_phrase(&c,"update the previous comparison from the attached document")) {
+        if (!specialized_quote(&c,&candidate) || !take_word(&c,"field") || !specialized_quote(&c,&property) ||
+            c.at!=c.end) return false;
+    } else {
+        if (!(take_phrase(&c,"添付資料") || take_phrase(&c,"添付の資料") || take_phrase(&c,"添付した資料") ||
+              take_phrase(&c,"添付の新しい資料") || take_phrase(&c,"添付の最新資料"))) return false;
+        if (!(take_phrase(&c,"をもとに") || take_phrase(&c,"を基に") || take_phrase(&c,"に基づいて") ||
+              take_phrase(&c,"を根拠に") || take_phrase(&c,"を使って") || take_phrase(&c,"で"))) return false;
+        if (peek(&c)==COMMA) ++c.at;
+        if (!(take_phrase(&c,"前の") || take_phrase(&c,"前回の") || take_phrase(&c,"直前の") ||
+              take_phrase(&c,"さっきの") || take_phrase(&c,"先ほどの") || take_phrase(&c,"その"))) return false;
+        if (!(take_phrase(&c,"候補比較の") || take_phrase(&c,"候補比較で") || take_phrase(&c,"比較の") ||
+              take_phrase(&c,"比較で"))) return false;
+        if (peek(&c)==COMMA) ++c.at;
+        if (!specialized_quote(&c,&candidate)) {
+            size_t start=c.at;
+            while (c.at<c.end && !token_is(&c,c.at,"の")) ++c.at;
+            if (c.at==start || c.at==c.end) return false;
+            candidate=(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1].extent.end};
+        }
+        if (!take_phrase(&c,"の")) return false;
+        if (!specialized_quote(&c,&property)) {
+            size_t start=c.at;
+            while (c.at<c.end && !token_is(&c,c.at,"を") && !token_is(&c,c.at,"の")) ++c.at;
+            if (c.at==start || c.at==c.end) return false;
+            property=(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1].extent.end};
+        }
+        if (!(take_phrase(&c,"を更新してください") || take_phrase(&c,"を更新して") ||
+              take_phrase(&c,"を訂正してください") || take_phrase(&c,"を訂正して") ||
+              take_phrase(&c,"を修正してください") || take_phrase(&c,"を修正して")) || c.at!=c.end) return false;
+    }
+    out->kind=MD_SURFACE_TYPED_MODEL;
+    out->operation="候補比較";
+    out->output_format="資料差替え";
+    out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
+    out->fields[0]=candidate;
+    out->fields[1]=property;
+    return true;
+}
+
 static bool typed_model_request(Cursor c,MdSurface *out)
 {
+    if (natural_chart_collection(c,out) || decision_attachment_revision(c,out)) return true;
     static const struct { const char *en, *ja, *operation, *field; bool source; } modes[] = {
         {"plan work","工程計画","工程計画","定義",false},
         {"compare options","候補比較","候補比較","定義",false},
@@ -4402,6 +4507,7 @@ static bool typed_model_request(Cursor c,MdSurface *out)
         {"revise option comparison","候補比較を変更","候補比較","差替え",false},
         {"draw image","画像描画","画像描画","定義",false},
         {"edit image","画像塗り替え","画像塗り替え","定義",true},
+        {"update csv chart","CSV図表を更新","CSV図表","差替え",false},
         {"chart csv","CSV図表","CSV図表","定義",true},
         {"inspect wasm","WASM読取","WASM読取",NULL,true},
         {"run wasm","WASM実行","WASM実行","定義",true},
@@ -4411,11 +4517,14 @@ static bool typed_model_request(Cursor c,MdSurface *out)
         Cursor data = c;
         if (!take_specialized_phrase(&data,modes[i].en) && !take_phrase(&data,modes[i].ja))
             continue;
+        if (c.c70<10u && !strcmp(modes[i].en,"update csv chart")) continue;
         (void)take_word(&data,"from");
         MdSurface candidate = *out;
         if (modes[i].source) {
             Cursor target = data;
-            bool options = modes[i].field && (specialized_document_before(&data,"with",&candidate,false) ||
+            bool options = modes[i].field && ((!strcmp(modes[i].operation,"CSV図表") &&
+                                               chart_collection_before(&data,&candidate)) ||
+                                               specialized_document_before(&data,"with",&candidate,false) ||
                                                specialized_document_before(&data,"設定",&candidate,false));
             if (!options) {
                 data = target;
@@ -5835,6 +5944,7 @@ static bool parse_c70_r8(const char *text,size_t bytes,unsigned revision,MdSurfa
     }
     return md_surface_evidence_request(text,bytes,out) ||
            md_surface_named_return(text,bytes,out) ||
+           (revision>=10u && md_surface_spanish_r10(text,bytes,out)) ||
            (revision>=9u && md_surface_spanish_r9(text,bytes,out)) ||
            md_surface_spanish(text,bytes,out) || md_surface_fiction(text,bytes,out) ||
            parse_c70_r6(text,bytes,revision>=9u ? revision : 6u,out);
@@ -5848,6 +5958,142 @@ bool md_surface_parse_c70_r8(const char *text,size_t bytes,MdSurfaceDocument *ou
 bool md_surface_parse_c70_r9(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_c70_r8(text,bytes,9u,out);
+}
+
+static bool guidance_change_tail(Cursor *c,bool *whole)
+{
+    /* An explicit zero pair is meaningful only once both ends have been compared. */
+    if (take_specialized_phrase(c,"if no")) {
+        (void)take(c,COMMA);
+        if (!take_word(c,"return") || !take_word(c,"0") || !take_word(c,"%") ||
+            !take(c,COMMA) || !take_word(c,"0") || !take_word(c,"%")) return false;
+        (void)take(c,COMMA);
+        if (!take_word(c,"otherwise")) return false;
+    }
+    if (take_word(c,"calculate") || take_word(c,"report")) {
+        (void)take_specialized_phrase(c,"and then return");
+    } else if (!take_word(c,"return")) return false;
+    (void)take_word(c,"the");
+    if (!(take_word(c,"changes") || take_word(c,"differences"))) return false;
+    (void)take_specialized_phrase(c,"in the guidance");
+    if (!take_word(c,"for")) return false;
+    (void)take_word(c,"the");
+    if (!take_specialized_phrase(c,"lower and upper") ||
+        !(take_word(c,"bounds") || take_word(c,"limits")) ||
+        !(take_specialized_phrase(c,"as a percentage of") || take_specialized_phrase(c,"as percent of")))
+        return false;
+    (void)(take_word(c,"their") || take_word(c,"the"));
+    if (!(take_word(c,"earliest") || take_word(c,"initial") || take_word(c,"original")))
+        return false;
+    (void)take_word(c,"reported");
+    if (!take_word(c,"guidance")) return false;
+    (void)take_word(c,"respectively");
+    (void)take(c,COMMA);
+    *whole=take_word(c,"rounded");
+    if (*whole) {
+        if (!take_word(c,"to")) return false;
+        (void)take_word(c,"the");
+        if (!take_specialized_phrase(c,"nearest whole") ||
+            !(take_word(c,"number") || take_word(c,"percent") || take_word(c,"percentage")))
+            return false;
+    }
+    (void)take(c,STOP);
+    return c->at==c->end;
+}
+
+static bool guidance_change_question(Cursor c,MdSurfaceSpan fields[3],bool *whole)
+{
+    if (!take_word(&c,"for")) return false;
+    const size_t issuer=c.at;
+    while (c.at<c.end && peek(&c)!=COMMA) ++c.at;
+    if (issuer==c.at || c.at==c.end) return false;
+    fields[0]=(c.at==issuer+1u && c.tokens[issuer].kind==QUOTE) ? c.tokens[issuer].span :
+              (MdSurfaceSpan){c.tokens[issuer].extent.begin,c.tokens[c.at-1u].extent.end};
+    ++c.at;
+    if (!take_word(&c,"has")) return false;
+    (void)take_word(&c,"the");
+    if (!take_word(&c,"guidance") || !(take_word(&c,"on") || take_word(&c,"for"))) return false;
+    size_t metric=c.at;
+    for (size_t i=metric+1u;i<c.end && c.tokens[i].kind!=QUERY;++i) {
+        Cursor period=c;
+        period.at=i;
+        if (!take_word(&period,"for")) continue;
+        (void)take_word(&period,"the");
+        size_t year=period.at;
+        if (take_word(&period,"full") || take_word(&period,"fiscal")) {
+            if (!take_word(&period,"year")) continue;
+            (void)take_word(&period,"of");
+        }
+        if (!take(&period,NUMBER)) continue;
+        fields[2]=(MdSurfaceSpan){period.tokens[year].extent.begin,period.tokens[period.at-1u].extent.end};
+        if (!take_word(&period,"changed") || !take(&period,QUERY) ||
+            !guidance_change_tail(&period,whole)) continue;
+        fields[1]=(i==metric+1u && c.tokens[metric].kind==QUOTE) ? c.tokens[metric].span :
+                  (MdSurfaceSpan){c.tokens[metric].extent.begin,c.tokens[i-1u].extent.end};
+        return true;
+    }
+    return false;
+}
+
+static bool guidance_change_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    MdSurfaceSpan fields[3];
+    bool whole=false;
+    Cursor direct=c;
+    if (take_specialized_phrase(&direct,"compare the earliest and latest guidance from") &&
+        specialized_quote(&direct,&fields[0]) && take_word(&direct,"on") &&
+        specialized_quote(&direct,&fields[1]) && take_word(&direct,"for") &&
+        specialized_quote(&direct,&fields[2])) {
+        whole=take_specialized_phrase(&direct,"rounded to the nearest whole percent");
+        (void)take(&direct,STOP);
+        if (direct.at!=direct.end) return false;
+    } else {
+        direct=c;
+        if (specialized_quote(&direct,&fields[0]) && take_phrase(&direct,"の") &&
+            specialized_quote(&direct,&fields[1]) && take_phrase(&direct,"について") &&
+            specialized_quote(&direct,&fields[2]) &&
+            take_phrase(&direct,"の最初と最新の見通しを比較して")) {
+            whole=take_phrase(&direct,"整数パーセントに丸めて");
+            (void)take(&direct,STOP);
+            if (direct.at!=direct.end) return false;
+        } else if (!guidance_change_question(c,fields,&whole)) return false;
+    }
+    *out=(MdSurfaceDocument){.count=1};
+    out->clauses[0]=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.operation="資料範囲変化",
+                                .span={0,bytes},.object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT,
+                                .referenced_operation=whole ? "整数百分率" : "厳密百分率",
+                                .fields={fields[0],fields[1],fields[2]},.amount=3};
+    return true;
+}
+
+static bool compound_completion_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    if (count<4u) return false;
+    if (tokens[count-1u].kind==STOP) --count;
+    for (size_t i=1u;i+1u<count;++i) {
+        TokenKind kind=tokens[i].kind;
+        if (kind!=SEPARATOR && kind!=STOP && kind!=COMMA) continue;
+        Cursor tail={.source=text,.tokens=tokens,.at=i+1u,.end=count};
+        if (!(take_specialized_phrase(&tail,"save all results") ||
+            take_specialized_phrase(&tail,"save the combined result") ||
+            take_phrase(&tail,"結果をまとめて保存して")) || tail.at!=tail.end) continue;
+        if (!parse_c70_r8(text,tokens[i].extent.begin,10u,out) || out->count<2u) return false;
+        out->save_complete=true;
+        return true;
+    }
+    return false;
+}
+
+bool md_surface_parse_c70_r10(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return guidance_change_request(text,bytes,out) || compound_completion_request(text,bytes,out) ||
+           parse_c70_r8(text,bytes,10u,out);
 }
 
 typedef struct {

@@ -44,6 +44,10 @@ typedef struct MdKnowledge MdKnowledge;
 typedef struct { void *data; size_t size; } MdBinaryOutput;
 
 typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY, MD_WEB_CATALOG } MdWebMode;
+typedef enum { MD_ATTACHMENT_NONE, MD_ATTACHMENT_BIN, MD_ATTACHMENT_WASM,
+               MD_ATTACHMENT_TEXT } MdAttachmentKind;
+
+bool md_document_text_valid(const char *text,size_t bytes,bool multiline);
 
 typedef struct {
     const char *id, *host, *cached_document, *url;
@@ -90,7 +94,7 @@ typedef struct {
     bool active;
     const void *binary;
     size_t binary_size;
-    bool binary_wasm;
+    MdAttachmentKind attachment_kind;
     const char *effective_wire;
     const char *request_wire, *origin_wire, *observation_origin;
     char observation_id[MD_ID_LIMIT+1];
@@ -120,7 +124,9 @@ typedef struct {
     const MdEffectAccess *effect_access;
     MdArtifactFormat effect_format;
     size_t effect_bytes;
+    const void *effect_payload_ref;
     char effect_payload[MD_ARTIFACT_LIMIT+1u];
+    bool effect_compound;
     const MdWebAccess *web;
     bool fetch_web;
     MdWebMode web_mode;

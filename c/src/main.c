@@ -212,22 +212,6 @@ static LineStatus read_line(char bytes[MD_RECORD_LIMIT + 2], size_t *length)
     return LINE_OK;
 }
 
-static bool document_text_valid(const char *text, size_t size, bool multiline)
-{
-    if (!md_utf8_valid(text, size) ||
-        (size >= 3 && memcmp(text, "\xef\xbb\xbf", 3) == 0)) return false;
-    for (size_t i = 0; i < size; ++i) {
-        unsigned char ch = (unsigned char)text[i];
-        if (ch < 0x20 && !(multiline && (ch == '\t' || ch == '\r' || ch == '\n'))) {
-            return false;
-        }
-        if (ch == 0x7f || (ch == 0xc2 && i + 1 < size &&
-                           (unsigned char)text[i + 1] >= 0x80 &&
-                           (unsigned char)text[i + 1] <= 0x9f)) return false;
-    }
-    return true;
-}
-
 static const char *document_label(const char *path)
 {
     const char *label = path;
@@ -359,6 +343,13 @@ static bool report_result(const MdResult *result, MdStatus status, bool trace,
                          "The input record could not be processed.");
         return put_line(stderr, message);
     }
+    if (output_json && result->effect_wire && result->wire) {
+        MdJson judgment;
+        if (!md_json_parse(&judgment,result->wire,strlen(result->wire))) return false;
+        int body=md_json_get(&judgment,0,"本体");
+        if (md_json_get(&judgment,body,"保存状態")>=0 && !put_line(stdout,result->wire))
+            return false;
+    }
     const char *response = output_json
         ? (result->effect_wire ? result->effect_wire : result->wire)
         : result->text;
@@ -375,7 +366,7 @@ typedef struct {
     const MdMediaDocument *media;
     const void *binary;
     size_t binary_size;
-    bool wasm;
+    MdAttachmentKind format;
 } AttachedPart;
 
 static bool attachment_suffix(const char *label,const char *suffix)
@@ -765,11 +756,11 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         size_t source_size = a->source ? strlen(a->source) : 0;
         size_t part_size = a->part ? strlen(a->part) : 0;
         if (!label_size || label_size > MD_DOCUMENT_LABEL_LIMIT ||
-            !document_text_valid(a->label,label_size,false) ||
+            !md_document_text_valid(a->label,label_size,false) ||
             (a->source && (!source_size || source_size > MD_DOCUMENT_SOURCE_LIMIT ||
-                           !document_text_valid(a->source,source_size,false))) ||
+                           !md_document_text_valid(a->source,source_size,false))) ||
             (a->part && (!part_size || part_size > MD_DOCUMENT_LABEL_LIMIT ||
-                          !document_text_valid(a->part,part_size,false)))) {
+                          !md_document_text_valid(a->part,part_size,false)))) {
             (void)put_line(stderr,diagnostic(locale,"資料名・シート名または出典の指定が不正です。",
                                               "The document name, worksheet name or source is invalid."));
             return MD_REJECTED;
@@ -791,7 +782,21 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                 return MD_REJECTED;
             }
             owned_binary[i]=original;
-            parts[part_count++]=(AttachedPart){.attachment=a,.binary=original,.binary_size=length,.wasm=wasm};
+            parts[part_count++]=(AttachedPart){.attachment=a,.binary=original,.binary_size=length,
+                                               .format=wasm ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN};
+            continue;
+        }
+        if (status==MD_OK && length>MD_DOCUMENT_LIMIT && md_document_media_plain_text(a->label)) {
+            if (length>MD_PLAINTEXT_DOCUMENT_LIMIT || a->part || profiles ||
+                part_count>=MD_MEDIA_PART_LIMIT || !md_document_text_valid(original,length,true)) {
+                free(original);
+                (void)put_line(stderr,diagnostic(locale,"テキスト資料の形式、容量または指定が不正です。",
+                                                  "The text attachment format, size or selection is invalid."));
+                return MD_REJECTED;
+            }
+            owned_binary[i]=original;
+            parts[part_count++]=(AttachedPart){.attachment=a,.binary=original,.binary_size=length,
+                                               .format=MD_ATTACHMENT_TEXT};
             continue;
         }
         MdMediaDocument *decoded=*owned_media+part_count;
@@ -804,7 +809,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         if (media == MD_MEDIA_OK && a->part && a->page != (decoded->kind == MD_MEDIA_PDF))
             media = MD_MEDIA_INVALID;
         for (size_t n=0;media == MD_MEDIA_OK && n<count;++n) {
-            if (!document_text_valid(decoded[n].text,decoded[n].bytes,true)) media=MD_MEDIA_INVALID;
+            if (!md_document_text_valid(decoded[n].text,decoded[n].bytes,true)) media=MD_MEDIA_INVALID;
         }
         if (status != MD_OK || media != MD_MEDIA_OK) {
             if (status == MD_ERROR) {
@@ -910,9 +915,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         const MdMediaDocument *m=parts[i].media;
         MdResult result = {0};
         MdStatus status;
-        if (parts[i].binary) {
+        if (parts[i].format==MD_ATTACHMENT_TEXT) {
+            status=md_session_submit_document(session,a->label,a->source,parts[i].binary,
+                                              parts[i].binary_size,&result);
+        } else if (parts[i].binary) {
             status=md_session_submit_binary(session,a->label,a->source,parts[i].binary,
-                                            parts[i].binary_size,parts[i].wasm,&result);
+                                            parts[i].binary_size,parts[i].format==MD_ATTACHMENT_WASM,&result);
         } else if (m->kind!=MD_MEDIA_TEXT) {
             MdDocumentProjection p=attachment_projection(m);
             status=md_session_submit_projected(session,a->label,a->source,m->text,m->bytes,&p,&result);

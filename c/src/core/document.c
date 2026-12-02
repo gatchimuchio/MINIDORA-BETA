@@ -1,4 +1,5 @@
 #include "document.h"
+#include "notice_time.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -147,6 +148,353 @@ void md_document_field(const char *text,size_t bytes,const char *label,size_t le
         if (start<bytes && text[start]=='\r') ++start;
         if (start<bytes && text[start]=='\n') ++start;
     }
+}
+
+bool md_document_bound_field(const char *text,size_t bytes,const char *subject,const char *label,
+                             MdBoundFieldObservation *out)
+{
+    static const char *const keys[]={"対象","候補","名称","Candidate","Option","Name"};
+    memset(out,0,sizeof *out);
+    for (size_t k=0;k<sizeof keys/sizeof *keys;++k)
+        if (!strcmp(label,keys[k])) return false;
+    enum { UNBOUND, SELECTED, OTHER } scope=UNBOUND;
+    MdFieldWitness binding={0};
+    bool named=false, comment=false;
+    char fence=0;
+    size_t fence_length=0;
+    size_t width=strlen(label), name=strlen(subject);
+    for (size_t start=0,line=1;start<bytes;++line) {
+        size_t end=start;
+        while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
+        size_t a=start,b=end;
+        trim_field(text,&a,&b);
+        size_t run=0;
+        if (a<b && (text[a]=='`'||text[a]=='~')) while (a+run<b && text[a+run]==text[a]) ++run;
+        if (!comment && run>=3u && (!fence || (text[a]==fence && run>=fence_length && a+run==b))) {
+            fence=fence ? 0 : text[a];
+            fence_length=run;
+            scope=UNBOUND;
+        } else if (!fence) {
+            bool visible=!comment;
+            for (size_t i=a;i<b;++i) {
+                if (b-i>=4 && !memcmp(text+i,"<!--",4)) {comment=true;visible=false;i+=3;}
+                else if (b-i>=3 && !memcmp(text+i,"-->",3)) {comment=false;visible=false;i+=2;}
+            }
+            MdFieldWitness item={line,start,end,0,0};
+            bool is_binding=false;
+            for (size_t k=0;visible && k<sizeof keys/sizeof *keys;++k)
+                if (field_line(text,start,end,keys[k],strlen(keys[k]),&item)) {is_binding=true;break;}
+            if (!visible) scope=UNBOUND;
+            else if (is_binding) {
+                size_t first=item.value_begin,last=item.value_end;
+                if (last-first>=6 && !memcmp(text+first,"「",3) && !memcmp(text+last-3,"」",3)) {first+=3;last-=3;}
+                scope=last==first ? UNBOUND : last-first==name && !memcmp(text+first,subject,name) ? SELECTED : OTHER;
+                if (scope==SELECTED) {binding=item;named=true;}
+            } else {
+                if (a==b || text[a]=='#') scope=UNBOUND;
+                if (field_line(text,start,end,label,width,&item)) {
+                    if (scope==UNBOUND || (scope==SELECTED && item.value_begin==item.value_end)) out->gap=true;
+                    if (scope==SELECTED) {
+                        if (out->count<MD_BOUND_FIELD_WITNESSES) {
+                            out->pairs[out->count].binding=binding;
+                            out->pairs[out->count++].value=item;
+                        } else out->limited=true;
+                    }
+                } else if (!memchr(text+a,':',b-a)) {
+                    bool labeled=false;
+                    for (size_t i=a;i+3u<=b;++i) if (!memcmp(text+i,"：",3)) {labeled=true;break;}
+                    if (!labeled) scope=UNBOUND;
+                }
+            }
+        }
+        start=end;
+        if (start<bytes && text[start]=='\r') ++start;
+        if (start<bytes && text[start]=='\n') ++start;
+    }
+    return named;
+}
+
+
+static bool range_space(char c)
+{
+    return c==' ' || c=='\t' || c=='\r' || c=='\n';
+}
+static bool range_digit(char c) { return c>='0' && c<='9'; }
+static bool range_letter(unsigned char c)
+{
+    return (c>='A' && c<='Z') || (c>='a' && c<='z') || c>=0x80u;
+}
+static unsigned char range_fold(unsigned char c)
+{
+    return (unsigned char)(c>='A' && c<='Z' ? c+('a'-'A') : c);
+}
+static bool range_chars_equal(const char *a,const char *b,size_t n)
+{
+    for (size_t i=0;i<n;++i)
+        if (range_fold((unsigned char)a[i])!=range_fold((unsigned char)b[i])) return false;
+    return true;
+}
+static void range_skip(const char *text,size_t end,size_t *cursor)
+{
+    while (*cursor<end && range_space(text[*cursor])) ++*cursor;
+}
+static bool range_token(const char *text,size_t end,size_t *cursor,MdJsonSpan *span)
+{
+    size_t at=*cursor;
+    while (at<end && (range_space(text[at]) || text[at]=='-')) ++at;
+    size_t begin=at;
+    while (at<end && (range_letter((unsigned char)text[at]) || range_digit(text[at]))) ++at;
+    if (at==begin) return false;
+    *span=(MdJsonSpan){begin,at};
+    *cursor=at;
+    return true;
+}
+static bool range_take(const char *text,size_t end,size_t *cursor,const char *word)
+{
+    size_t next=*cursor,n=strlen(word);
+    MdJsonSpan token;
+    if (!range_token(text,end,&next,&token) || token.end-token.begin!=n ||
+        !range_chars_equal(text+token.begin,word,n)) return false;
+    *cursor=next;
+    return true;
+}
+static bool range_words_equal(const char *left,MdJsonSpan a,const char *right,MdJsonSpan b,
+                              bool singular)
+{
+    size_t na=a.end-a.begin,nb=b.end-b.begin;
+    if (singular && na==nb+1 && range_fold((unsigned char)left[a.end-1])=='s') --na;
+    if (singular && nb==na+1 && range_fold((unsigned char)right[b.end-1])=='s') --nb;
+    return na==nb && range_chars_equal(left+a.begin,right+b.begin,na);
+}
+
+bool md_document_metric_same(const char *left,MdJsonSpan a,const char *right,MdJsonSpan b)
+{
+    size_t apos=a.begin,bpos=b.begin;
+    MdJsonSpan x,y;
+    while (range_token(left,a.end,&apos,&x)) {
+        if (!range_token(right,b.end,&bpos,&y) || !range_words_equal(left,x,right,y,false)) return false;
+    }
+    return !range_token(right,b.end,&bpos,&y) && apos==a.end && bpos==b.end;
+}
+
+static unsigned range_issue_date(const char *text,size_t end,size_t begin,MdJsonSpan *span)
+{
+    size_t at=begin;
+    while (at+3<end) {
+        if (memcmp(text+at," - ",3)) {++at;continue;}
+        size_t date_begin=at+3;
+        char date_text[32];
+        size_t n=end-date_begin;
+        if (n>=sizeof date_text) n=sizeof date_text-1u;
+        memcpy(date_text,text+date_begin,n);
+        for (size_t i=0;i<n;++i) {
+            if (date_text[i]=='*') {n=i;break;}
+        }
+        date_text[n]='\0';
+        MdNoticeTime date={0};
+        size_t used=md_notice_time_read(date_text,EN,&date);
+        if (used && date.date==MD_DATE_CALENDAR && date.year>0 && date.time==MD_TIME_NONE) {
+            size_t after=date_begin+used;
+            range_skip(text,end,&after);
+            if (after==end || text[after]=='*' || text[after]=='-' ||
+                (end-after>=3 && !memcmp(text+after,"—",3))) {
+                *span=(MdJsonSpan){date_begin,date_begin+used};
+                return (unsigned)date.year*10000u+(unsigned)date.month*100u+(unsigned)date.day;
+            }
+        }
+        at=date_begin;
+    }
+    return 0;
+}
+static bool range_publication(const char *text,size_t bytes,const char *issuer,size_t n,
+                              MdDocumentRange *result)
+{
+    bool named=false,date_conflict=false;
+    for (size_t line=0;line<bytes;) {
+        size_t end=line;
+        while (end<bytes && text[end]!='\r' && text[end]!='\n') ++end;
+        size_t at=line;
+        range_skip(text,end,&at);
+        while (at<end && (text[at]=='#' || text[at]=='*' || text[at]=='_')) ++at;
+        range_skip(text,end,&at);
+        if (end-at>n && range_chars_equal(text+at,issuer,n) && range_space(text[at+n])) {
+            size_t action=at+n;
+            if (range_take(text,end,&action,"reports") || range_take(text,end,&action,"announces") ||
+                range_take(text,end,&action,"publishes") || range_take(text,end,&action,"releases")) {
+                if (!named) result->issuer=(MdJsonSpan){at,at+n};
+                named=true;
+            }
+        }
+        if (named) {
+            MdJsonSpan date_span;
+            unsigned issued=range_issue_date(text,end,line,&date_span);
+            if (issued) {
+                date_conflict|=result->issue_date && issued!=result->issue_date;
+                result->issue_date=issued;
+                result->issued=date_span;
+            }
+        }
+        line=end;
+        while (line<bytes && (text[line]=='\n' || text[line]=='\r')) ++line;
+    }
+    if (date_conflict) result->issue_date=0;
+    return named;
+}
+
+/* An explicit period governs following sentences until the next period declaration. */
+static bool range_period(const char *text,size_t n,size_t at,MdJsonSpan *period,unsigned *year)
+{
+    size_t start=at;
+    if (!range_take(text,n,&at,"for")) return false;
+    (void)range_take(text,n,&at,"the");
+    if (range_take(text,n,&at,"first") || range_take(text,n,&at,"second") ||
+        range_take(text,n,&at,"third") || range_take(text,n,&at,"fourth")) {
+        if (!range_take(text,n,&at,"quarter")) return false;
+        *year=0;
+    } else {
+        if (!range_take(text,n,&at,"fy")) {
+            bool full=range_take(text,n,&at,"full");
+            bool fiscal=range_take(text,n,&at,"fiscal");
+            if ((!full && !fiscal) || !range_take(text,n,&at,"year")) return false;
+            (void)range_take(text,n,&at,"of");
+        }
+        MdJsonSpan token;
+        if (!range_token(text,n,&at,&token) || token.end-token.begin!=4) return false;
+        unsigned value=0;
+        for (size_t i=token.begin;i<token.end;++i) {
+            if (!range_digit(text[i])) return false;
+            value=value*10u+(unsigned)(text[i]-'0');
+        }
+        *year=value;
+    }
+    *period=(MdJsonSpan){start,at};
+    return true;
+}
+static bool range_predicate(const char *s,size_t n,size_t *cursor,bool *between)
+{
+    size_t at=*cursor;
+    if (range_take(s,n,&at,"is") || range_take(s,n,&at,"are")) {
+        if ((!range_take(s,n,&at,"expected") && !range_take(s,n,&at,"projected")) ||
+            !range_take(s,n,&at,"to") || !range_take(s,n,&at,"range")) return false;
+    } else {
+        (void)range_take(s,n,&at,"will");
+        if (!range_take(s,n,&at,"ranges") && !range_take(s,n,&at,"range")) return false;
+    }
+    *between=range_take(s,n,&at,"between");
+    if (!*between && !range_take(s,n,&at,"from")) return false;
+    *cursor=at;
+    return true;
+}
+static bool range_metric(const char *text,size_t n,size_t start,const char *query,size_t qbytes,
+                         MdJsonSpan *span,size_t *values,bool *between)
+{
+    size_t at=start,qpos=0;
+    MdJsonSpan wanted,found;
+    if (!range_token(query,qbytes,&qpos,&wanted) || !range_token(text,n,&at,&found) ||
+        !range_words_equal(text,found,query,wanted,true)) return false;
+    while (at-start<=256u) {
+        MdJsonSpan next;
+        if (!range_token(query,qbytes,&qpos,&next)) {
+            range_skip(query,qbytes,&qpos);
+            if (qpos!=qbytes) return false;
+            *values=at;
+            if (!range_predicate(text,n,values,between)) return false;
+            *span=(MdJsonSpan){start,at};
+            return true;
+        }
+        do {
+            if (at-start>256u || !range_token(text,n,&at,&found)) return false;
+        } while (!range_words_equal(text,found,query,next,true));
+    }
+    return false;
+}
+typedef struct { MdJsonSpan value,unit; unsigned scale; char currency; } RangeBound;
+
+static bool range_bound(const char *s,size_t n,size_t *cursor,RangeBound *out)
+{
+    size_t at=*cursor;
+    range_skip(s,n,&at);
+    if (at<n && s[at]=='$') {out->currency=s[at++];range_skip(s,n,&at);}
+    size_t begin=at;
+    if (at<n && (s[at]=='+' || s[at]=='-')) ++at;
+    size_t digits=at;
+    while (at<n && range_digit(s[at])) ++at;
+    if (at==digits) return false;
+    if (at+1<n && s[at]=='.' && range_digit(s[at+1])) {
+        at+=2;
+        while (at<n && range_digit(s[at])) ++at;
+    }
+    out->value=(MdJsonSpan){begin,at};
+    range_skip(s,n,&at);
+    if (at<n && s[at]=='%') out->unit=(MdJsonSpan){at,at+1u},++at;
+    size_t unit_at=at;
+    if (range_take(s,n,&at,"thousand")) out->scale=3;
+    else if (range_take(s,n,&at,"million")) out->scale=6;
+    else if (range_take(s,n,&at,"billion")) out->scale=9;
+    if (out->scale) out->unit=(MdJsonSpan){unit_at,at};
+    *cursor=at;
+    return true;
+}
+static bool range_values(const char *text,size_t n,size_t at,bool between,MdDocumentRange *r)
+{
+    RangeBound a={0},b={0};
+    if (!range_bound(text,n,&at,&a) || !range_take(text,n,&at,between ? "and" : "to") ||
+        !range_bound(text,n,&at,&b)) return false;
+    if ((a.scale && b.scale && a.scale!=b.scale) || (a.currency && b.currency && a.currency!=b.currency))
+        return false;
+    size_t boundary=at;
+    range_skip(text,n,&boundary);
+    if (boundary+1<n && text[boundary]==',' && range_digit(text[boundary+1])) return false;
+    if (boundary<n && text[boundary]!=',' && text[boundary]!='.' && text[boundary]!=';' &&
+        text[boundary]!=')' && text[boundary]!='*') return false;
+    if ((a.currency || b.currency) && ((!a.scale && a.unit.end) || (!b.scale && b.unit.end))) return false;
+    if ((a.scale || b.scale) && ((!a.scale && a.unit.end) || (!b.scale && b.unit.end))) return false;
+    r->low=a.value;
+    r->high=b.value;
+    r->scale=b.scale ? b.scale : a.scale;
+    r->currency=b.currency ? b.currency : a.currency;
+    r->unit=b.unit.end ? b.unit : a.unit;
+    r->statement.end=at;
+    return true;
+}
+static bool range_subject_start(const char *text,size_t at,const MdJsonSpan *period)
+{
+    while (at && range_space(text[at-1])) --at;
+    if (!at) return true;
+    char previous=text[at-1];
+    return previous=='.' || previous==';' || previous==':' ||
+           (previous==',' && period->end && period->end+1==at);
+}
+
+MdDocumentRangeStatus md_document_range(const char *text,size_t bytes,const char *issuer,size_t issuer_bytes,
+                                        const char *metric,size_t metric_bytes,unsigned year,MdDocumentRange *out)
+{
+    *out=(MdDocumentRange){0};
+    if (!bytes || !issuer_bytes || !metric_bytes || !year) return MD_DOCUMENT_RANGE_UNCERTAIN;
+    MdDocumentRange publication={0};
+    if (!range_publication(text,bytes,issuer,issuer_bytes,&publication)) return MD_DOCUMENT_RANGE_ABSENT;
+    MdJsonSpan period={0};
+    unsigned fiscal_year=0;
+    bool found=false;
+    for (size_t i=0;i<bytes;++i) {
+        if ((i && (range_letter((unsigned char)text[i-1]) || range_digit(text[i-1]))) ||
+            !range_letter((unsigned char)text[i])) continue;
+        if (range_period(text,bytes,i,&period,&fiscal_year)) {i=period.end-1;continue;}
+        if (!range_subject_start(text,i,&period)) continue;
+        MdDocumentRange candidate=publication;
+        bool between;
+        size_t values;
+        if (!range_metric(text,bytes,i,metric,metric_bytes,&candidate.metric,&values,&between)) continue;
+        if (fiscal_year && fiscal_year!=year) continue;
+        candidate.statement.begin=i;
+        candidate.period=period;
+        if (found || fiscal_year!=year || !publication.issue_date ||
+            !range_values(text,bytes,values,between,&candidate))
+            return MD_DOCUMENT_RANGE_UNCERTAIN;
+        *out=candidate;
+        found=true;
+    }
+    return found ? MD_DOCUMENT_RANGE_FOUND : MD_DOCUMENT_RANGE_ABSENT;
 }
 
 static bool valid_view(const MdDocumentView *d,bool empty_page) {

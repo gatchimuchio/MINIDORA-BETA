@@ -20,6 +20,7 @@ MdStatus md_science_evaluate(const MdJson *input, int object, MdScienceOperation
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result);
 
 /* Resolve a science question with consecutive A), B), ... choices. */
-MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, MdMathResult *result);
+MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, bool extended,
+                           MdMathResult *result);
 
 #endif

@@ -2,6 +2,7 @@
 #define MD_SPECIAL_DECISION_H
 
 #include "special_math.h"
+#include "document.h"
 
 typedef enum { MD_DECISION_WORK_PLAN, MD_DECISION_OPTIONS } MdDecisionOperation;
 
@@ -11,5 +12,8 @@ typedef enum { MD_DECISION_WORK_PLAN, MD_DECISION_OPTIONS } MdDecisionOperation;
 MdStatus md_decision_evaluate(MdKnowledge *pack, const MdJson *base, int object,
                                MdDecisionOperation operation, const MdJson *changes,
                                int update, MdMathResult *result);
+const char *md_decision_attached_update(MdKnowledge *pack, const MdJson *base, int object,
+                                       const char *candidate, const char *property, const char *text,
+                                       const MdBoundFieldObservation *facts, MdWriter *update);
 
 #endif

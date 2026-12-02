@@ -123,21 +123,29 @@ static bool common_factor(Natural a, Natural b, Natural *out)
     return true;
 }
 
-static bool divide_exact(Natural *value, const Natural *divisor)
+static bool quotient_remainder(const Natural *value,const Natural *divisor,
+                               Natural *quotient,Natural *remainder)
 {
-    Natural remainder = {0}, quotient = {0};
-    quotient.used = value->used;
-    for (size_t i = 32u*value->used; i; --i) {
-        size_t bit = i-1u, word = bit/32u, offset = bit%32u;
-        if (!accumulate(&remainder,2,(value->words[word] >> offset) & 1u)) return false;
-        if (compare(&remainder,divisor) >= 0) {
-            subtract(&remainder,divisor);
-            quotient.words[word] |= UINT32_C(1) << offset;
+    if (!divisor->used) return false;
+    *remainder=(Natural){0};
+    *quotient=(Natural){.used=value->used};
+    for (size_t i=32u*value->used;i;--i) {
+        size_t bit=i-1u, word=bit/32u, offset=bit%32u;
+        if (!accumulate(remainder,2,(value->words[word]>>offset)&1u)) return false;
+        if (compare(remainder,divisor)>=0) {
+            subtract(remainder,divisor);
+            quotient->words[word]|=UINT32_C(1)<<offset;
         }
     }
-    if (remainder.used) return false;
-    trim(&quotient);
-    *value = quotient;
+    trim(quotient);
+    return true;
+}
+
+static bool divide_exact(Natural *value,const Natural *divisor)
+{
+    Natural remainder, quotient;
+    if (!quotient_remainder(value,divisor,&quotient,&remainder) || remainder.used) return false;
+    *value=quotient;
     return true;
 }
 
@@ -697,6 +705,53 @@ MdStatus md_math_calculate_text_pair(const char *left, size_t left_bytes, const 
     memcpy(result->evidence,"[]",3);
     result->adopted = true;
     result->reason = "EXACT_RATIONAL_RESULT";
+    return MD_OK;
+}
+
+bool md_math_compare_literals(const char *left,size_t left_bytes,const char *right,size_t right_bytes,int *order)
+{
+    Rational a,b;
+    if (!order || read_value_literal(left,left_bytes,&a)!=NUMBER_OK ||
+        read_value_literal(right,right_bytes,&b)!=NUMBER_OK) return false;
+    *order=rational_order(&a,&b);
+    return true;
+}
+
+MdStatus md_math_percent_change(const char *old_amount,size_t old_bytes,
+                                 const char *new_amount,size_t new_bytes,
+                                 bool whole,MdMathResult *result)
+{
+    if (!result) return MD_REJECTED;
+    *result=(MdMathResult){0};
+    Rational old_value, change;
+    NumberStatus a=read_value_literal(old_amount,old_bytes,&old_value);
+    NumberStatus b=read_value_literal(new_amount,new_bytes,&change);
+    if (a==NUMBER_INVALID || b==NUMBER_INVALID) return math_stop(result,"ARITHMETIC_VALUE_INVALID");
+    if (a==NUMBER_LIMIT || b==NUMBER_LIMIT) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    if (old_value.negative) return math_stop(result,"PERCENT_BASELINE_NEGATIVE");
+    if (!old_value.numerator.used) return math_stop(result,"ARITHMETIC_DIVISION_BY_ZERO");
+    Rational hundred=small_number(100u);
+    if (!sum(&change,&old_value,true) || !scale(&change,&old_value,true) ||
+        !scale(&change,&hundred,false) || !number_json(&change,result->value,sizeof result->value))
+        return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    if (whole) {
+        Natural rounded, remainder;
+        if (!quotient_remainder(&change.numerator,&change.denominator,&rounded,&remainder))
+            return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+        /* Compare the remainder with its complement to avoid a doubling overflow. */
+        Natural complement=change.denominator;
+        subtract(&complement,&remainder);
+        if (compare(&remainder,&complement)>=0) {
+            Natural one_unit={{1},1};
+            if (!add(&rounded,&one_unit)) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+        }
+        Rational rounded_change={.numerator=rounded,.denominator={{1},1},
+                                 .negative=change.negative && rounded.used};
+        if (!number_json(&rounded_change,result->evidence,sizeof result->evidence))
+            return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    }
+    result->adopted=true;
+    result->reason="EXACT_PERCENT_CHANGE";
     return MD_OK;
 }
 

@@ -978,6 +978,83 @@ static const char *evaluate_options(MdKnowledge *pack, const MdJson *base, int o
     return NULL;
 }
 
+static const char *attached_value(MdKnowledge *pack,const char *text,size_t bytes,MdWriter *w)
+{
+    static const char *const flags[][2]={{"有","true"},{"あり","true"},{"有り","true"},{"対応あり","true"},
+        {"無","false"},{"なし","false"},{"無し","false"},{"対応なし","false"},{"true","true"},{"false","false"}};
+    for (size_t i=0;i<sizeof flags/sizeof *flags;++i) {
+        if (strlen(flags[i][0])==bytes && !memcmp(text,flags[i][0],bytes)) {
+            md_write(w,flags[i][1]);
+            return NULL;
+        }
+    }
+    size_t number=0;
+    while (number<bytes && strchr("0123456789./+-",text[number])) ++number;
+    char numeric[1536],unit[64];
+    if (!number || !md_math_canonicalize_text(text,number,numeric,sizeof numeric)) return "DECISION_ATTACHMENT_VALUE";
+    size_t at=number;
+    while (at<bytes && (text[at]==' ' || text[at]=='\t')) ++at;
+    if (at<bytes && !md_knowledge_unit(pack,text+at,bytes-at,unit)) return "DECISION_ATTACHMENT_SCALE";
+    if (at<bytes) {md_write(w,"{\"種別\":\"数量\",\"単位ID\":");quoted(w,unit);md_write(w,",\"値\":");}
+    md_write(w,numeric);
+    if (at<bytes) md_write(w,"}");
+    return NULL;
+}
+
+const char *md_decision_attached_update(MdKnowledge *pack,const MdJson *base,int object,
+                                       const char *candidate,const char *property,const char *text,
+                                       const MdBoundFieldObservation *facts,MdWriter *update)
+{
+    OptionModel model={0};
+    if (!read_options(base,object,&model)) return "OPTION_DECISION_INPUT_INVALID";
+    size_t index=option_index(&model,candidate);
+    if (index==model.count) return "DECISION_ATTACHMENT_TARGET";
+    const Candidate *selected=&model.candidates[index];
+    size_t fact=fact_index(selected,property);
+    bool known=fact<selected->count;
+    for (size_t i=0;i<model.rules;++i) known|=!strcmp(model.requirements[i].name,property);
+    for (size_t i=0;i<model.priorities;++i) known|=!strcmp(model.preferences[i].name,property);
+    if (!known) return "DECISION_ATTACHMENT_TARGET";
+    char value[1536],first[1536],unit[64],ratios[2048];
+    MdWriter ratio={ratios,0,sizeof ratios,true};
+    Compare comparison={.pack=pack,.ratios=&ratio};
+    Atom stable={0};
+    for (size_t i=0;i<facts->count;++i) {
+        const MdFieldWitness *hit=&facts->pairs[i].value;
+        MdWriter buffer={value,0,sizeof value,true};
+        const char *failure=attached_value(pack,text+hit->value_begin,hit->value_end-hit->value_begin,&buffer);
+        MdJson parsed;
+        Atom actual;
+        if (failure) return failure;
+        if (!buffer.ok || !md_json_parse_document(&parsed,value,buffer.len,NULL) || !decode_atom((Source){&parsed,0},&actual))
+            return "DECISION_ATTACHMENT_VALUE";
+        if (!i) {
+            memcpy(first,value,buffer.len+1u);
+            stable=actual;
+            if (actual.unit) {memcpy(unit,actual.unit,strlen(actual.unit)+1u);stable.unit=unit;}
+        } else {
+            int order;
+            if (order_atoms(&comparison,&stable,&actual,&order)!=MET || order) return "DECISION_ATTACHMENT_CONFLICT";
+        }
+    }
+    if (stable.kind==ABSENT) return "DECISION_ATTACHMENT_FIELD_MISSING";
+    Atom former;
+    int order;
+    if (observed(&comparison,selected,property,&former)==MET &&
+        order_atoms(&comparison,&stable,&former,&order)!=MET) return "DECISION_ATTACHMENT_SCALE";
+    for (size_t i=0;i<model.rules;++i) {
+        if (strcmp(model.requirements[i].name,property)) continue;
+        if (!decode_atom(model.requirements[i].value,&former) ||
+            order_atoms(&comparison,&stable,&former,&order)!=MET) return "DECISION_ATTACHMENT_SCALE";
+    }
+    for (size_t i=0;i<model.priorities;++i)
+        if (!strcmp(model.preferences[i].name,property) && stable.kind!=NUMERIC) return "DECISION_ATTACHMENT_SCALE";
+    md_write(update,"{\"候補更新\":[{\"識別\":");quoted(update,candidate);
+    md_write(update,",\"属性\":");quoted(update,property);
+    md_write(update,",\"値\":");md_write(update,first);md_write(update,"}]}");
+    return update->ok ? NULL : "OPTION_DECISION_RESOURCE_LIMIT";
+}
+
 MdStatus md_decision_evaluate(MdKnowledge *pack, const MdJson *base, int object,
                                MdDecisionOperation operation, const MdJson *changes,
                                int update, MdMathResult *result)
