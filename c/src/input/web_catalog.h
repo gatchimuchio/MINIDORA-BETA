@@ -10,11 +10,16 @@ typedef enum {
 
 bool md_web_catalog_request(MdWebCatalog catalog, const char *query, size_t length,
                             char url[MD_WEB_URL_LIMIT+1]);
+#define MD_WIKI_TITLE_LIMIT 128u
+
 typedef struct {
-    char title[129], text[MD_WEB_BODY_LIMIT+1], page_id[24];
+    char title[MD_WIKI_TITLE_LIMIT+1u], text[MD_WEB_BODY_LIMIT+1], page_id[24];
     size_t begin, end;
 } MdWikiDefinition;
 bool md_web_title_equal(const char *left, const char *right);
+/* Read one canonical article body and its original JSON string range. */
+bool md_web_catalog_article(const char *url, const char *json, size_t bytes,
+                            MdWikiDefinition *entry);
 bool md_web_catalog_definition(const char *url, const char *json, size_t bytes,
                                const char *term, MdWikiDefinition *entry);
 bool md_web_catalog_url(const char *url);

@@ -29,7 +29,7 @@ enum { MD_SCIENCE_EVIDENCE_LIMIT = 8, MD_SCIENCE_EVIDENCE_TERM_CAP = 256,
        MD_SCIENCE_RELATION_WIRE_CAP = 768 };
 
 typedef struct {
-    MdJsonSpan span;
+    MdJsonSpan span, anchor;
     MdLanguageMeaning meaning;
     char subject[MD_SCIENCE_EVIDENCE_TERM_CAP], value[MD_SCIENCE_EVIDENCE_TERM_CAP];
     char relation[MD_SCIENCE_RELATION_WIRE_CAP];
@@ -47,9 +47,9 @@ typedef struct {
 
 typedef struct { MdJsonSpan support, refutation; } MdScienceEvidenceMatch;
 
-/* Compile one question and its consecutive options. Anchor, when present, is
-   an exact question range with the declared subject. Compilation may succeed
-   while individual options remain incomparable. */
+/* Compile one question and its consecutive options. Anchors identify exact
+   subject ranges in the question or individual options. Compilation may
+   succeed while individual options remain incomparable. */
 bool md_science_evidence_prepare(const char *text, size_t bytes, MdScienceEvidenceQuestion *out);
 bool md_science_evidence_prepare_relations(const char *text,size_t bytes,bool conversational,
                                            MdScienceEvidenceQuestion *out);

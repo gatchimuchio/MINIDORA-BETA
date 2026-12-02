@@ -1975,6 +1975,35 @@ static MdStatus session_step(MdSession *s,const char *text,size_t n,bool structu
     return st;
 }
 
+static bool start_session_request(MdWriter *w, const MdScope *scope, size_t turn,
+                                  const char *purpose, const char *target)
+{
+    char qid[MD_ID_LIMIT+1], oid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
+    if (!md_make_id(qid,"request",turn) || !md_make_id(oid,"origin",turn) ||
+        !md_make_id(pid,"process",turn)) return false;
+    md_record_start(w,"要求",qid,scope);
+    md_write(w,"\"依存\":[");
+    emit_dependency(w,"原文",oid);
+    md_write(w,"],\"本体\":{");
+    field_string(w,"処理ID",pid);
+    md_write(w,","); field_string(w,"原文参照",oid);
+    md_write(w,","); field_string(w,"主語",scope->actor);
+    md_write(w,","); field_string(w,"目的",purpose);
+    md_write(w,","); field_string(w,"対象",target);
+    md_write(w,",\"操作\":{");
+    return w->ok;
+}
+
+static bool finish_session_request(MdWriter *w, size_t begin)
+{
+    char tail[128];
+    int length=snprintf(tail,sizeof tail,"},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}}",
+                        begin,w->len);
+    if (length<=0 || (size_t)length>=sizeof tail) return false;
+    md_write(w,tail);
+    return w->ok;
+}
+
 /* Build the next typed operation using the same request, judgment and receipt
  * path as a user-selected source. The listing identifies each candidate. */
 static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode index_mode,
@@ -1989,19 +2018,10 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
         (listing && ordinal && ordinal<=listing->candidate_count &&
          !md_private_allows(&consent,listing->candidates[ordinal-1u].label,false))) return MD_OK;
     size_t turn = s->accepted_turns+1u;
-    char request[MD_WIRE_CAP], qid[MD_ID_LIMIT+1], oid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
-    if (!md_make_id(qid,"request",turn) || !md_make_id(oid,"origin",turn) ||
-        !md_make_id(pid,"process",turn)) return MD_ERROR;
-    MdWriter w = {request,0,sizeof request,true};
-    md_record_start(&w,"要求",qid,&s->scope);
-    md_write(&w,"\"依存\":[");
-    emit_dependency(&w,"原文",oid);
-    md_write(&w,"],\"本体\":{");
-    field_string(&w,"処理ID",pid);
-    md_write(&w,","); field_string(&w,"原文参照",oid);
-    md_write(&w,","); field_string(&w,"主語",s->scope.actor);
-    md_write(&w,","); field_string(&w,"目的",listing ? "原典の取得" : "原典候補の探索");
-    md_write(&w,",\"対象\":\"公開資料\",\"操作\":{");
+    char request[MD_WIRE_CAP];
+    MdWriter w={request,0,sizeof request,true};
+    if (!start_session_request(&w,&s->scope,turn,listing ? "原典の取得" : "原典候補の探索","公開資料"))
+        return MD_ERROR;
     size_t begin = w.len;
     field_string(&w,"演算",listing ? "ウェブ取得" :
                  index_mode==MD_WEB_CATALOG ? "書誌候補探索" : "ウェブ候補探索");
@@ -2015,11 +2035,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     } else {
         md_write(&w,","); field_string(&w,"URL",feed);
     }
-    char tail[128];
-    int length = snprintf(tail,sizeof tail,"},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}}",begin,w.len);
-    if (length <= 0 || (size_t)length >= sizeof tail) return MD_ERROR;
-    md_write(&w,tail);
-    if (!w.ok) return MD_ERROR;
+    if (!finish_session_request(&w,begin)) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
     MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,&result);
@@ -2158,36 +2174,90 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R39,NULL,NULL,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
 }
 
-/* Only an explicit public research request can produce an outbound anchor.
-   Evidence and candidate titles then go through the existing public port. */
-static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
+static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
+
+static MdStatus recheck_research(MdSession *s, const char *prior, const char *evidence, MdResult *out)
+{
+    char request[MD_WIRE_CAP];
+    MdWriter w={request,0,sizeof request,true};
+    if (!start_session_request(&w,&s->scope,s->accepted_turns+1u,"専門処理","資料")) return MD_ERROR;
+    size_t begin=w.len;
+    field_string(&w,"演算","根拠選択再判断");
+    md_write(&w,",\"参照\":{\"種別\":\"判断\",");
+    field_string(&w,"識別",prior);
+    md_write(&w,"},\"計算種別\":\"公開照会\",\"比較参照\":{\"種別\":\"資料\",");
+    field_string(&w,"識別",evidence);
+    md_write(&w,"}");
+    if (!finish_session_request(&w,begin)) return MD_ERROR;
+    return session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R39,NULL,NULL,NULL,false,out);
+}
+
+/* The decision identifies which exact spans of the original input may be
+ * searched. Each catalog is tried once for an eligible term in this turn. */
+static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t size, MdResult *out)
 {
     if (!s->journal || !s->web_host_count) return MD_OK;
-    MdJson saved;
-    if (!out->wire || !md_json_parse(&saved,out->wire,strlen(out->wire))) return MD_ERROR;
-    int body=md_json_get(&saved,0,"本体");
-    const char *reason=text_field(&saved,body,"理由");
-    if (!reason || strcmp(reason,"RESEARCH_MORE_EVIDENCE")) return MD_OK;
-    int study=md_json_get(&saved,body,"選択問題");
-    const char *anchor=text_field(&saved,study,"探索語");
-    const char *first=text_field(&saved,0,"識別");
-    if (!anchor || !first) return MD_OK;
-    if (!md_identifier(first,strlen(first))) return MD_ERROR;
-    char preceding[MD_ID_LIMIT+1];
-    memcpy(preceding,first,strlen(first)+1u);
-
     static const MdWebCatalog catalogs[]={MD_CATALOG_DEFINITION_EN,MD_CATALOG_DEFINITION_JA};
+    enum { CATALOG_COUNT=sizeof catalogs/sizeof *catalogs };
+    struct {
+        char title[MD_WIKI_TITLE_LIMIT+1u];
+        size_t next_catalog;
+    } attempts[MD_SCIENCE_EVIDENCE_LIMIT];
+    size_t attempt_count=0;
     size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
-    for (size_t i=0;i<sizeof catalogs/sizeof *catalogs && remaining;++i) {
-        if (s->accepted_turns+3u>MD_MAX_TURNS) break;
+    while (remaining && s->accepted_turns+3u<=MD_MAX_TURNS) {
+        MdJson saved;
+        if (!out->wire || !md_json_parse(&saved,out->wire,strlen(out->wire))) return MD_ERROR;
+        int body=md_json_get(&saved,0,"本体");
+        const char *reason=text_field(&saved,body,"理由");
+        if (!reason || strcmp(reason,"RESEARCH_MORE_EVIDENCE")) break;
+        int study=md_json_get(&saved,body,"選択問題");
+        int choices=md_json_get(&saved,study,"候補");
+        int carried=md_json_get(&saved,study,"追加資料");
+        const char *prior=text_field(&saved,0,"識別");
+        if (choices<0 || carried<0 || !prior || !md_identifier(prior,strlen(prior)) ||
+            saved.nodes[choices].kind!=MD_JSON_ARRAY || saved.nodes[carried].kind!=MD_JSON_ARRAY)
+            return MD_ERROR;
+
+        size_t planned=attempt_count;
+        bool found_plan=false;
+        char title[MD_WIKI_TITLE_LIMIT+1u];
+        for (int candidate=saved.nodes[choices].child;candidate>=0;candidate=saved.nodes[candidate].next) {
+            int span=md_json_get(&saved,candidate,"探索位置");
+            if (span<0) continue;
+            unsigned begin,end;
+            if (saved.nodes[span].kind!=MD_JSON_OBJECT ||
+                !admission_number(&saved,span,"開始",&begin) || !admission_number(&saved,span,"終了",&end) ||
+                begin>=end || end>size || end-begin>MD_WIKI_TITLE_LIMIT ||
+                !md_utf8_valid(text+begin,end-begin)) return MD_ERROR;
+            memcpy(title,text+begin,end-begin);
+            title[end-begin]='\0';
+            planned=0;
+            while (planned<attempt_count && !md_web_title_equal(title,attempts[planned].title))
+                ++planned;
+            if (planned==attempt_count) {
+                if (attempt_count==MD_SCIENCE_EVIDENCE_LIMIT) return MD_ERROR;
+                memcpy(attempts[attempt_count].title,title,end-begin+1u);
+                attempts[attempt_count++].next_catalog=0;
+            }
+            if (attempts[planned].next_catalog<CATALOG_COUNT) {
+                found_plan=true;
+                break;
+            }
+        }
+        if (!found_plan) break;
+        const char *anchor=attempts[planned].title;
+        MdWebCatalog catalog=catalogs[attempts[planned].next_catalog++];
+        MdWebDisclosure consent={s->protected_turn,s->accepted_turns,false,false};
+        if (!md_private_allows(&consent,anchor,false)) continue;
         char url[MD_WEB_URL_LIMIT+1];
-        if (!md_web_catalog_request(catalogs[i],anchor,strlen(anchor),url)) break;
+        if (!md_web_catalog_request(catalog,anchor,strlen(anchor),url)) continue;
         const char *host=granted_web_host(s,url);
         if (!host || !md_purpose_host(s->purpose,host)) continue;
         const MdWebAttempt *listing=latest_listing(s,url,host);
@@ -2196,8 +2266,8 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
         if (!md_web_clock(clock)) return MD_ERROR;
         if (!listing || !listing->interpreted || !md_web_fresh(listing->retrieved_at,clock,900u)) {
             size_t index=s->accepted_turns;
-            MdStatus acquired=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
-            if (acquired!=MD_OK) return acquired;
+            MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
+            if (status!=MD_OK) return status;
             if (s->accepted_turns==index) continue;
             listing=&s->web[index];
         }
@@ -2214,38 +2284,27 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
         if (status!=MD_OK) return status;
         if (!record) continue;
 
-        char request[2u*MD_ID_LIMIT+48u];
-        int n=snprintf(request,sizeof request,"Recheck the choices from %s with %s.",preceding,record->id);
-        if (n<=0 || (size_t)n>=sizeof request) return MD_ERROR;
+        bool duplicate=false;
+        for (int i=saved.nodes[carried].child;i>=0;i=saved.nodes[i].next) {
+            if (saved.nodes[i].kind!=MD_JSON_STRING) return MD_ERROR;
+            if (!strcmp(saved.nodes[i].text,record->id)) { duplicate=true; break; }
+        }
+        if (duplicate) continue;
         MdResult reassessed={0};
-        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,&reassessed);
+        status=recheck_research(s,prior,record->id,&reassessed);
         if (status!=MD_OK) { md_result_release(&reassessed); return status; }
-        MdJson current;
-        if (!reassessed.wire || !md_json_parse(&current,reassessed.wire,strlen(reassessed.wire))) {
-            md_result_release(&reassessed);
-            return MD_ERROR;
-        }
-        const char *id=text_field(&current,0,"識別");
-        int current_body=md_json_get(&current,0,"本体");
-        const char *outcome=text_field(&current,current_body,"理由");
-        if (!id || !md_identifier(id,strlen(id)) || !outcome) {
-            md_result_release(&reassessed);
-            return MD_ERROR;
-        }
-        memcpy(preceding,id,strlen(id)+1u);
         md_result_release(out);
         *out=reassessed;
-        if (strcmp(outcome,"RESEARCH_MORE_EVIDENCE")) break;
     }
     return MD_OK;
 }
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R39,NULL,NULL,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
-        if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,out);
+        if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
     }
     int64_t target_day;
     char clock[21];
@@ -2282,7 +2341,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R37,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R39,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -3259,4 +3318,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.38 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.39 (JSONL 1)"; }

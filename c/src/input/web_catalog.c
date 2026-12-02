@@ -215,9 +215,10 @@ bool md_web_title_equal(const char *left, const char *right)
     }
 }
 
-bool md_web_catalog_definition(const char *url, const char *raw, size_t bytes,
-                               const char *term, MdWikiDefinition *entry)
+static bool catalog_article(const char *url, const char *raw, size_t bytes,
+                            const char *term, MdWikiDefinition *entry)
 {
+    if (!url || !raw || !entry) return false;
     const char *id=NULL;
     for (int i=MD_CATALOG_DEFINITION_EN; i<=MD_CATALOG_DEFINITION_JA; ++i) {
         size_t prefix=strlen(providers[i].article);
@@ -236,8 +237,9 @@ bool md_web_catalog_definition(const char *url, const char *raw, size_t bytes,
         strcmp(j.nodes[pid].text,id) || ns<0 || j.nodes[ns].kind!=MD_JSON_NUMBER ||
         strcmp(j.nodes[ns].text,"0") || md_json_get(&j,page,"missing")>=0 ||
         md_json_get(&j,page,"invalid")>=0 || (props>=0 && (j.nodes[props].kind!=MD_JSON_OBJECT ||
-        md_json_get(&j,props,"disambiguation")>=0)) || !title || title->text_len>=sizeof entry->title ||
-        !md_web_title_equal(title->text,term) || extract<0 || j.nodes[extract].kind!=MD_JSON_STRING) return false;
+        md_json_get(&j,props,"disambiguation")>=0)) || !title || title->text_len>MD_WIKI_TITLE_LIMIT ||
+        (term && !md_web_title_equal(title->text,term)) ||
+        extract<0 || j.nodes[extract].kind!=MD_JSON_STRING) return false;
     const MdJsonNode *body=&j.nodes[extract];
     if (!body->text_len || body->text_len>=sizeof entry->text || memchr(body->text,'\0',body->text_len) ||
         strspn(body->text," \t\r\n")==body->text_len) return false;
@@ -247,4 +249,16 @@ bool md_web_catalog_definition(const char *url, const char *raw, size_t bytes,
     entry->begin=positions[extract].begin+1u;
     entry->end=positions[extract].end-1u;
     return true;
+}
+
+bool md_web_catalog_article(const char *url, const char *raw, size_t bytes,
+                            MdWikiDefinition *entry)
+{
+    return catalog_article(url,raw,bytes,NULL,entry);
+}
+
+bool md_web_catalog_definition(const char *url, const char *raw, size_t bytes,
+                               const char *term, MdWikiDefinition *entry)
+{
+    return term && catalog_article(url,raw,bytes,term,entry);
 }

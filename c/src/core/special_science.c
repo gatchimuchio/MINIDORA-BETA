@@ -2940,8 +2940,10 @@ static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool c
             candidate->relation_bytes=evidence_encode_edge(candidate->relation,relation,subject,
                                                             evidence_sentence(options[i]),false);
             candidate->comparable=candidate->relation_bytes!=0;
-            if (candidate->comparable) out->anchor=evidence_position(text,subject);
-            else out->relation_selection=false;
+            if (candidate->comparable) {
+                candidate->anchor=evidence_position(text,subject);
+                out->anchor=candidate->anchor;
+            } else out->relation_selection=false;
         }
         return true;
     }
@@ -2957,7 +2959,10 @@ static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool c
                                                                  (EvidenceClause){subject,value,copula,negative});
                 candidate->comparable |= candidate->relation_bytes!=0;
             }
-            if (candidate->comparable) out->anchor=evidence_position(text,subject);
+            if (candidate->comparable) {
+                candidate->anchor=evidence_position(text,subject);
+                out->anchor=candidate->anchor;
+            }
         }
         return true;
     }
@@ -2971,8 +2976,12 @@ static bool evidence_prepare(const char *text,size_t bytes,bool relations,bool c
         if (relations)
             candidate->relation_bytes=evidence_relation_statement(options[i],candidate->relation,&found);
         candidate->comparable |= candidate->relation_bytes!=0;
-        if (!found.begin || (!candidate->copula && !candidate->relation_bytes)) common=false;
-        else if (!i) first=found;
+        if (!found.begin || (!candidate->copula && !candidate->relation_bytes)) {
+            common=false;
+            continue;
+        }
+        candidate->anchor=evidence_position(text,found);
+        if (!i) first=found;
         else if ((size_t)(first.end-first.begin)!=(size_t)(found.end-found.begin) ||
                  memcmp(first.begin,found.begin,(size_t)(found.end-found.begin))) {
             if (!candidate->copula || !out->options[0].copula ||
