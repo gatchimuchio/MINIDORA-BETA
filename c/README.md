@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.14` (`C70.r14`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.15` (`C70.r15`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -206,4 +206,12 @@ The evaluation combines matching identifiers only within the same declared scope
 Attach materials with their source names or use `--source URI` to supply an attribution. Use `Corroborate the choices in "Which statement is true? A) Alpha uses an engine. B) Alpha uses a stone.".` The evaluator matches the relation, both roles and the statement polarity. Complete statements require at least two distinct source attributions. A relation lookup with a missing endpoint can be supported by one appropriate source. Similar support for multiple choices remains unresolved.
 
 The result records the source count and the original byte ranges of up to three corroborating statements per choice. Copies registered under one attribution count once. Equivalent HTTPS host spellings, default ports and fragments belong to the same citation. `Recheck the choices.` uses the original question and updated case materials.
+
+
+
+## Evaluating compound statements in scoped documents
+
+The same named-document request accepts finite statements connected by conjunction, disjunction, scoped negation and a conditional. Parentheses define grouping when operators are mixed. A statement with alternatives remains a statement about the alternatives. A conclusion that follows in every explicit case can cite the premises used across those cases. Temporary assumptions used to check a conditional stay within that evaluation.
+
+Results preserve the supporting and refuting source ranges independently. The scope declarations and all term roles still apply to the entire request.
 

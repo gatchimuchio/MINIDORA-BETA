@@ -691,7 +691,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -6515,8 +6515,9 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     char goal[MD_REL_DOC_WIRE_CAP];
     size_t goal_bytes=0;
     uint32_t masks[RELATION_DOCUMENT_LIMIT]={0};
-    MdRelDocStatus prepared=md_rel_doc_goal(&docs[target].scope,ctx->source+begin,end-begin,
-                                           goal,&goal_bytes,&masks[target]);
+    MdRelDocStatus prepared=ctx->c70_r15 ?
+        md_rel_doc_formula_goal(&docs[target].scope,ctx->source+begin,end-begin,goal,&goal_bytes,&masks[target]) :
+        md_rel_doc_goal(&docs[target].scope,ctx->source+begin,end-begin,goal,&goal_bytes,&masks[target]);
     if (prepared!=MD_REL_DOC_OK) {
         *reason=prepared==MD_REL_DOC_LIMIT ? "SPECIALIZED_RESOURCE_LIMIT" : "RELATION_DOCUMENT_QUERY_UNRESOLVED";
         goto finish;
@@ -6528,7 +6529,9 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
         if (!docs[i].usable || !md_rel_doc_scope_equal(&docs[target].scope,&docs[i].scope)) continue;
         set.document=i;
         size_t omitted=0, before=set.count;
-        MdRelDocStatus parsed=md_rel_doc_each(&docs[i].scope,collect_scoped_relation,&set,&omitted);
+        MdRelDocStatus parsed=ctx->c70_r15 ?
+            md_rel_doc_each_formula(&docs[i].scope,collect_scoped_relation,&set,&omitted) :
+            md_rel_doc_each(&docs[i].scope,collect_scoped_relation,&set,&omitted);
         if (set.allocation_failed) { status=MD_ERROR; goto finish; }
         if (parsed!=MD_REL_DOC_OK) {
             *reason=parsed==MD_REL_DOC_LIMIT ? "SPECIALIZED_RESOURCE_LIMIT" :
@@ -6548,7 +6551,9 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     bool connected=usable>=2u && shared;
     MdRelDocumentProof proof={0};
     if (connected) {
-        MdRelStatus evaluated=md_rel_support_document(goal,goal_bytes,set.claims,set.count,&proof);
+        MdRelStatus evaluated=ctx->c70_r15 ?
+            md_rel_support_document_formula(goal,goal_bytes,set.claims,set.count,&proof) :
+            md_rel_support_document(goal,goal_bytes,set.claims,set.count,&proof);
         if (evaluated==MD_REL_LIMIT) { *reason="SPECIALIZED_RESOURCE_LIMIT";goto finish; }
         if (evaluated!=MD_REL_OK) { status=MD_ERROR;goto finish; }
     }
@@ -9816,6 +9821,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r12 = grammar >= MD_INPUT_C70_R12,
         .c70_r13 = grammar >= MD_INPUT_C70_R13,
         .c70_r14 = grammar >= MD_INPUT_C70_R14,
+        .c70_r15 = grammar >= MD_INPUT_C70_R15,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

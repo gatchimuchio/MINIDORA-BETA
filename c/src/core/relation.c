@@ -43,6 +43,7 @@ typedef struct {
     unsigned priority;
     size_t source;
     bool relevant;
+    bool ground;
     BinaryKinds binary_kinds[MD_REL_PREMISES];
 } Rule;
 
@@ -56,6 +57,7 @@ typedef struct {
 typedef struct {
     Fact *facts;
     size_t fact_count, fact_limit, rule_count;
+    size_t *ground_index, ground_slots, ground_material;
     unsigned examined;
     Rule *rules;
     const Fact *possible;
@@ -487,7 +489,15 @@ static bool bind_atom(const Atom *pattern, const Atom *fact, Bindings *bindings)
 
 static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
 {
-    for (size_t i = 0; i < c->fact_count; ++i) {
+    size_t first = 0, end = c->fact_count;
+    if (c->ground_index) {
+        size_t key = (size_t)fact->atom.roles[0].term.value.integer;
+        if (key >= c->ground_slots) return MD_REL_ERROR;
+        size_t found = c->ground_index[key];
+        first = found ? found - 1u : end;
+        end = found ? found : end;
+    }
+    for (size_t i = first; i < end; ++i) {
         Fact *prior = &c->facts[i];
         if (!same_atom(&prior->atom, &fact->atom, true)) continue;
         /* A tied source-backed proof is useful to research. Preserve the first
@@ -500,6 +510,11 @@ static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
         return MD_REL_OK;
     }
     if (c->fact_count == c->fact_limit) return MD_REL_LIMIT;
+    if (c->ground_index) {
+        size_t key = (size_t)fact->atom.roles[0].term.value.integer;
+        if (key % 2u == 0 && ++c->ground_material > MD_REL_FACTS) return MD_REL_LIMIT;
+        c->ground_index[key] = c->fact_count + 1u;
+    }
     c->facts[c->fact_count++] = *fact;
     *changed = true;
     return MD_REL_OK;
@@ -604,12 +619,20 @@ static MdRelStatus apply_ground_rule(Closure *c, const Rule *rule, size_t availa
     const Fact *proof[MD_REL_DOCUMENT_PREMISES] = {0};
     for (size_t p = 0; p < rule->count; ++p) {
         const Atom *needed = rule_premise(rule, p);
-        for (size_t i = 0; i < available; ++i) {
-            const Fact *fact = &c->facts[i];
+        if (c->ground_index) {
+            size_t key = (size_t)needed->roles[0].term.value.integer;
+            if (key >= c->ground_slots) return MD_REL_ERROR;
+            size_t found = c->ground_index[key];
             if (c->examined++ == work_limit) return MD_REL_LIMIT;
-            if (!same_atom(needed, &fact->atom, true) || !usable_premise(c, fact)) continue;
-            proof[p] = fact;
-            break;
+            if (found && found <= available) proof[p] = &c->facts[found - 1u];
+        } else {
+            for (size_t i = 0; i < available; ++i) {
+                const Fact *fact = &c->facts[i];
+                if (c->examined++ == work_limit) return MD_REL_LIMIT;
+                if (!same_atom(needed, &fact->atom, true) || !usable_premise(c, fact)) continue;
+                proof[p] = fact;
+                break;
+            }
         }
         if (!proof[p]) return MD_REL_OK;
     }
@@ -628,7 +651,7 @@ static MdRelStatus saturate(Closure *c, unsigned work_limit)
         for (size_t r = 0; r < c->rule_count; ++r) {
             const Rule *rule = &c->rules[r];
             if (!rule->relevant) continue;
-            if (rule->extra_premises) {
+            if (rule->ground || rule->extra_premises) {
                 MdRelStatus status = apply_ground_rule(c, rule, available, work_limit, &changed);
                 if (status != MD_REL_OK) return status;
                 continue;
@@ -1203,6 +1226,408 @@ MdRelStatus md_rel_support_document(const char *goal, size_t bytes,
     for (size_t i = 0; i < closure.rule_count; ++i) free(closure.rules[i].extra_premises);
     free(closure.facts);
     free(closure.rules);
+    return status;
+}
+
+enum { FORMULA_DEPTH=24, FORMULA_NODES=256, FORMULA_SYMBOLS=1024,
+       FORMULA_PROOF_DEPTH=8, FORMULA_PROOF_WORK=12000, FORMULA_GROUND_WORK=16777216 };
+
+typedef enum { FORMULA_ATOM, FORMULA_AND, FORMULA_OR, FORMULA_IF } FormulaKind;
+
+typedef struct {
+    FormulaKind kind;
+    Atom atom;
+    size_t count, operands[MD_REL_DOCUMENT_PREMISES];
+    bool flat;
+} Formula;
+
+typedef struct {
+    Formula *formulas;
+    size_t count, capacity;
+    bool split[FORMULA_SYMBOLS];
+    unsigned attempts, examined;
+} FormulaProgram;
+
+typedef struct { bool found, used[MD_MAX_TURNS]; } FormulaProof;
+
+static MdRelStatus intern_formula(FormulaProgram *program, const Formula *formula, size_t *out)
+{
+    for (size_t i = 0; i < program->count; ++i) {
+        const Formula *prior = &program->formulas[i];
+        if (prior->kind != formula->kind || prior->count != formula->count) continue;
+        bool equal = formula->kind == FORMULA_ATOM ? same_atom(&prior->atom, &formula->atom, true) :
+            memcmp(prior->operands, formula->operands, formula->count * sizeof formula->operands[0]) == 0;
+        if (equal) {
+            *out = i;
+            return MD_REL_OK;
+        }
+    }
+    if (program->count == FORMULA_SYMBOLS) return MD_REL_LIMIT;
+    if (program->count == program->capacity) {
+        size_t capacity = program->capacity ? program->capacity * 2u : 32u;
+        Formula *formulas = realloc(program->formulas, capacity * sizeof *formulas);
+        if (!formulas) return MD_REL_ERROR;
+        program->formulas = formulas;
+        program->capacity = capacity;
+    }
+    *out = program->count;
+    program->formulas[program->count++] = *formula;
+    return MD_REL_OK;
+}
+
+static void formula_add_operand(const FormulaProgram *program, Formula *formula, size_t operand)
+{
+    formula->operands[formula->count++] = operand;
+    formula->flat = formula->flat && program->formulas[operand].flat;
+}
+
+/* Normalize negation on the way down. A refuted implication requires a
+   witness for the antecedent and a witness against the consequent. */
+static MdRelStatus read_formula(FormulaProgram *program, const MdJson *j, int i,
+                                bool negate, unsigned depth, unsigned *nodes, size_t *out)
+{
+    if (depth > FORMULA_DEPTH || ++*nodes > FORMULA_NODES) return MD_REL_LIMIT;
+    Formula formula = {.flat=true};
+    int logic = md_json_get(j, i, "論理");
+    if (logic < 0) {
+        if (!read_atom(j, i, false, &formula.atom)) return MD_REL_INVALID;
+        if (negate) formula.atom.positive = !formula.atom.positive;
+        return intern_formula(program, &formula, out);
+    }
+
+    int args = md_json_get(j, i, "対象");
+    if (!object_size(j, i, 2) || !kind_is(j, args, MD_JSON_ARRAY)) return MD_REL_INVALID;
+    size_t arity = child_count(j, args);
+    int child = j->nodes[args].child;
+    if (string_is(j, logic, "否定"))
+        return arity == 1 ? read_formula(program, j, child, !negate, depth + 1, nodes, out) : MD_REL_INVALID;
+
+    bool implication = string_is(j, logic, "含意");
+    if (implication) {
+        if (arity != 2) return MD_REL_INVALID;
+        formula.kind = negate ? FORMULA_AND : FORMULA_IF;
+        formula.flat = negate;
+    } else {
+        bool conjunction = string_is(j, logic, "連言");
+        if ((!conjunction && !string_is(j, logic, "選言")) || arity < 2) return MD_REL_INVALID;
+        if (arity > MD_REL_DOCUMENT_PREMISES) return MD_REL_LIMIT;
+        formula.kind = conjunction != negate ? FORMULA_AND : FORMULA_OR;
+    }
+    for (size_t k = 0; k < arity; ++k) {
+        size_t operand;
+        bool negate_child = negate && (!implication || k != 0);
+        MdRelStatus status = read_formula(program, j, child, negate_child, depth + 1, nodes, &operand);
+        if (status != MD_REL_OK) return status;
+        formula_add_operand(program, &formula, operand);
+        child = j->nodes[child].next;
+    }
+    return intern_formula(program, &formula, out);
+}
+
+static MdRelStatus read_legacy_formula(FormulaProgram *program, const MdJson *j, int args, size_t *out)
+{
+    if (!object_size(j, 0, 2) || !kind_is(j, args, MD_JSON_ARRAY)) return MD_REL_INVALID;
+    size_t width = child_count(j, args);
+    if (width > MD_REL_DOCUMENT_PREMISES) return MD_REL_LIMIT;
+    if (!width) return MD_REL_INVALID;
+    Formula former = {.kind=FORMULA_AND,.flat=true}, rule = {.kind=FORMULA_IF};
+    unsigned nodes = 0;
+    for (int child = j->nodes[args].child; child >= 0; child = j->nodes[child].next) {
+        size_t operand;
+        MdRelStatus status = read_formula(program, j, child, false, 0, &nodes, &operand);
+        if (status != MD_REL_OK) return status;
+        formula_add_operand(program, &former, operand);
+    }
+    size_t left = former.operands[0], right;
+    MdRelStatus status = width == 1 ? MD_REL_OK : intern_formula(program, &former, &left);
+    if (status != MD_REL_OK) return status;
+    status = read_formula(program, j, md_json_get(j, 0, "後件"), false, 0, &nodes, &right);
+    if (status != MD_REL_OK) return status;
+    formula_add_operand(program, &rule, left);
+    formula_add_operand(program, &rule, right);
+    return intern_formula(program, &rule, out);
+}
+
+static bool document_formula_valid(const FormulaProgram *program, size_t index)
+{
+    const Formula *formula = &program->formulas[index];
+    if (formula->flat) return true;
+    if (formula->kind == FORMULA_IF)
+        return program->formulas[formula->operands[0]].flat && program->formulas[formula->operands[1]].flat;
+    if (formula->kind != FORMULA_AND) return false;
+    for (size_t i = 0; i < formula->count; ++i) {
+        if (!document_formula_valid(program, formula->operands[i])) return false;
+    }
+    return true;
+}
+
+/* A compound has distinct keys for material evidence and constructive
+   support. Introduction of A∨B from A must not create a material case split. */
+static size_t formula_key(const FormulaProgram *program, size_t index, bool material)
+{
+    return index * 2u + (!material && program->formulas[index].kind != FORMULA_ATOM ? 1u : 0u);
+}
+
+static Atom formula_atom(size_t key)
+{
+    Atom atom = {.relation="minidora.document-formula",.count=1,.positive=true,.roles={
+        {.name="formula",.term={.kind=TERM_INTEGER}}
+    }};
+    atom.roles[0].term.value.integer = (int64_t)key;
+    return atom;
+}
+
+static MdRelStatus add_formula_rule(Closure *closure, size_t head, const size_t *args, size_t count)
+{
+    Rule *rule = &closure->rules[closure->rule_count++];
+    rule->count = count;
+    rule->head = formula_atom(head);
+    rule->source = MD_MAX_TURNS;
+    rule->relevant = rule->ground = true;
+    if (count > MD_REL_PREMISES) {
+        rule->extra_premises = calloc(count - MD_REL_PREMISES, sizeof *rule->extra_premises);
+        if (!rule->extra_premises) return MD_REL_ERROR;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        Atom *atom = i < MD_REL_PREMISES ? &rule->premises[i] : &rule->extra_premises[i - MD_REL_PREMISES];
+        *atom = formula_atom(args[i]);
+    }
+    return MD_REL_OK;
+}
+
+static MdRelStatus compile_formula_rules(Closure *closure, const FormulaProgram *program)
+{
+    size_t capacity = 0;
+    for (size_t i = 0; i < program->count; ++i) {
+        const Formula *formula = &program->formulas[i];
+        if (formula->kind == FORMULA_AND) capacity += 2u + formula->count;
+        else if (formula->kind != FORMULA_ATOM) capacity += 1u + (formula->kind == FORMULA_IF ? 1u : formula->count);
+    }
+    if (!capacity) return MD_REL_OK;
+    closure->rules = calloc(capacity, sizeof *closure->rules);
+    if (!closure->rules) return MD_REL_ERROR;
+
+    for (size_t i = 0; i < program->count; ++i) {
+        const Formula *formula = &program->formulas[i];
+        if (formula->kind == FORMULA_ATOM) continue;
+        size_t material = formula_key(program, i, true), supported = formula_key(program, i, false);
+        MdRelStatus status = add_formula_rule(closure, supported, &material, 1);
+        if (status != MD_REL_OK) return status;
+        size_t args[MD_REL_DOCUMENT_PREMISES];
+        for (size_t j = 0; j < formula->count; ++j)
+            args[j] = formula_key(program, formula->operands[j], false);
+        if (formula->kind == FORMULA_IF) {
+            const size_t premises[] = {material, args[0]};
+            status = add_formula_rule(closure, formula_key(program, formula->operands[1], true), premises, 2);
+        } else if (formula->kind == FORMULA_AND) {
+            status = add_formula_rule(closure, supported, args, formula->count);
+            for (size_t j = 0; j < formula->count && status == MD_REL_OK; ++j)
+                status = add_formula_rule(closure, formula_key(program, formula->operands[j], true), &material, 1);
+        } else {
+            for (size_t j = 0; j < formula->count && status == MD_REL_OK; ++j)
+                status = add_formula_rule(closure, supported, &args[j], 1);
+        }
+        if (status != MD_REL_OK) return status;
+    }
+    return MD_REL_OK;
+}
+
+static const Fact *formula_fact(const Closure *closure, size_t key)
+{
+    size_t found = closure->ground_index[key];
+    return found ? &closure->facts[found - 1u] : NULL;
+}
+
+static MdRelStatus add_formula_fact(Closure *closure, size_t key, size_t source)
+{
+    Fact fact = {.atom=formula_atom(key)};
+    if (source < MD_MAX_TURNS) fact.used[source] = true;
+    bool changed;
+    return add_fact(closure, &fact, &changed);
+}
+
+static MdRelStatus seed_document_formula(Closure *closure, const FormulaProgram *program,
+                                          size_t index, size_t source)
+{
+    const Formula *formula = &program->formulas[index];
+    if (formula->kind != FORMULA_AND)
+        return add_formula_fact(closure, formula_key(program, index, true), source);
+    for (size_t i = 0; i < formula->count; ++i) {
+        MdRelStatus status = seed_document_formula(closure, program, formula->operands[i], source);
+        if (status != MD_REL_OK) return status;
+    }
+    return MD_REL_OK;
+}
+
+static void merge_formula_proof(FormulaProof *proof, const bool used[MD_MAX_TURNS])
+{
+    for (size_t i = 0; i < MD_MAX_TURNS; ++i) proof->used[i] |= used[i];
+}
+
+static MdRelStatus saturate_formula(FormulaProgram *program, Closure *closure)
+{
+    closure->examined = program->examined;
+    MdRelStatus status = saturate(closure, FORMULA_GROUND_WORK);
+    program->examined = closure->examined;
+    return status;
+}
+
+static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure, size_t goal,
+                                 unsigned depth, FormulaProof *out);
+
+static MdRelStatus prove_under(FormulaProgram *program, const Closure *closure, size_t assumption,
+                                size_t goal, unsigned depth, FormulaProof *out)
+{
+    size_t key = formula_key(program, assumption, true);
+    if (formula_fact(closure, key)) return prove_formula(program, closure, goal, depth, out);
+
+    Closure branch = *closure;
+    branch.facts = malloc(branch.fact_limit * sizeof *branch.facts);
+    branch.ground_index = malloc(branch.ground_slots * sizeof *branch.ground_index);
+    MdRelStatus status = MD_REL_ERROR;
+    if (branch.facts && branch.ground_index) {
+        memcpy(branch.facts, closure->facts, branch.fact_count * sizeof *branch.facts);
+        memcpy(branch.ground_index, closure->ground_index, branch.ground_slots * sizeof *branch.ground_index);
+        status = add_formula_fact(&branch, key, MD_MAX_TURNS);
+        if (status == MD_REL_OK) status = saturate_formula(program, &branch);
+        if (status == MD_REL_OK) status = prove_formula(program, &branch, goal, depth, out);
+    }
+    free(branch.facts);
+    free(branch.ground_index);
+    return status;
+}
+
+static MdRelStatus prove_by_cases(FormulaProgram *program, const Closure *closure, size_t goal,
+                                  unsigned depth, FormulaProof *out)
+{
+    for (size_t i = 0; i < closure->fact_count; ++i) {
+        const Fact *fact = &closure->facts[i];
+        size_t key = (size_t)fact->atom.roles[0].term.value.integer;
+        if (key % 2u) continue;
+        size_t index = key / 2u;
+        const Formula *pivot = &program->formulas[index];
+        if (pivot->kind != FORMULA_OR || program->split[index]) continue;
+
+        FormulaProof joined = {.found=true};
+        merge_formula_proof(&joined, fact->used);
+        MdRelStatus status = MD_REL_OK;
+        program->split[index] = true;
+        for (size_t j = 0; j < pivot->count; ++j) {
+            FormulaProof branch;
+            status = prove_under(program, closure, pivot->operands[j], goal, depth + 1, &branch);
+            if (status != MD_REL_OK || !branch.found) {
+                joined.found = false;
+                break;
+            }
+            merge_formula_proof(&joined, branch.used);
+        }
+        program->split[index] = false;
+        if (status != MD_REL_OK) return status;
+        if (joined.found) {
+            *out = joined;
+            return MD_REL_OK;
+        }
+    }
+    return MD_REL_OK;
+}
+
+static MdRelStatus prove_formula(FormulaProgram *program, const Closure *closure, size_t goal,
+                                 unsigned depth, FormulaProof *out)
+{
+    *out = (FormulaProof){0};
+    if (depth > FORMULA_PROOF_DEPTH || program->attempts++ >= FORMULA_PROOF_WORK) return MD_REL_LIMIT;
+    const Fact *direct = formula_fact(closure, formula_key(program, goal, false));
+    if (direct) {
+        out->found = true;
+        merge_formula_proof(out, direct->used);
+        return MD_REL_OK;
+    }
+
+    const Formula *formula = &program->formulas[goal];
+    if (formula->kind == FORMULA_IF) {
+        size_t antecedent = formula->operands[0];
+        if (!program->formulas[antecedent].flat) return MD_REL_INVALID;
+        MdRelStatus status = prove_under(program, closure, antecedent, formula->operands[1], depth + 1, out);
+        if (status != MD_REL_OK || out->found) return status;
+    } else if (formula->kind == FORMULA_AND || formula->kind == FORMULA_OR) {
+        FormulaProof joined = {.found=formula->kind == FORMULA_AND};
+        for (size_t i = 0; i < formula->count; ++i) {
+            FormulaProof child;
+            MdRelStatus status = prove_formula(program, closure, formula->operands[i], depth + 1, &child);
+            if (status != MD_REL_OK) return status;
+            if (formula->kind == FORMULA_OR) {
+                if (child.found) {
+                    *out = child;
+                    return MD_REL_OK;
+                }
+            } else if (!child.found) {
+                joined.found = false;
+                break;
+            } else {
+                merge_formula_proof(&joined, child.used);
+            }
+        }
+        if (joined.found) {
+            *out = joined;
+            return MD_REL_OK;
+        }
+    }
+    return prove_by_cases(program, closure, goal, depth, out);
+}
+
+MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
+                                            const MdRelDocumentPremise *items, size_t count,
+                                            MdRelDocumentProof *out)
+{
+    _Static_assert(MD_REL_DOCUMENT_LIMIT <= MD_MAX_TURNS, "formula document proof capacity");
+    if (!out) return MD_REL_INVALID;
+    *out = (MdRelDocumentProof){0};
+    if (count > MD_REL_DOCUMENT_LIMIT) return MD_REL_LIMIT;
+    MdJson j;
+    if ((!items && count) || !read_source_json(&j, goal, bytes)) return MD_REL_INVALID;
+    FormulaProgram program = {0};
+
+    size_t query[2], material[MD_REL_DOCUMENT_LIMIT];
+    unsigned nodes = 0;
+    MdRelStatus status = read_formula(&program, &j, 0, false, 0, &nodes, &query[0]);
+    nodes = 0;
+    if (status == MD_REL_OK) status = read_formula(&program, &j, 0, true, 0, &nodes, &query[1]);
+    for (size_t i = 0; i < count && status == MD_REL_OK; ++i) {
+        if (!read_source_json(&j, items[i].wire, items[i].bytes)) {
+            status = MD_REL_INVALID;
+            break;
+        }
+        nodes = 0;
+        int legacy = md_json_get(&j, 0, "前件");
+        status = legacy >= 0 ? read_legacy_formula(&program, &j, legacy, &material[i]) :
+                               read_formula(&program, &j, 0, false, 0, &nodes, &material[i]);
+        if (status == MD_REL_OK && !document_formula_valid(&program, material[i])) status = MD_REL_INVALID;
+    }
+
+    Closure closure = {.fact_limit=program.count * 2u,.ground_slots=program.count * 2u};
+    if (status == MD_REL_OK) {
+        closure.facts = calloc(closure.fact_limit, sizeof *closure.facts);
+        closure.ground_index = calloc(closure.ground_slots, sizeof *closure.ground_index);
+        status = closure.facts && closure.ground_index ? compile_formula_rules(&closure, &program) : MD_REL_ERROR;
+    }
+    for (size_t i = 0; i < count && status == MD_REL_OK; ++i)
+        status = seed_document_formula(&closure, &program, material[i], i);
+
+    FormulaProof proof[2];
+    if (status == MD_REL_OK) status = saturate_formula(&program, &closure);
+    for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
+        status = prove_formula(&program, &closure, query[i], 0, &proof[i]);
+    if (status == MD_REL_OK) {
+        out->truth = (MdTruth)((proof[0].found ? MD_TRUTH_TRUE : 0) | (proof[1].found ? MD_TRUTH_FALSE : 0));
+        memcpy(out->support_used, proof[0].used, sizeof out->support_used);
+        memcpy(out->refutation_used, proof[1].used, sizeof out->refutation_used);
+    }
+
+    for (size_t i = 0; i < closure.rule_count; ++i) free(closure.rules[i].extra_premises);
+    free(closure.rules);
+    free(closure.facts);
+    free(closure.ground_index);
+    free(program.formulas);
     return status;
 }
 

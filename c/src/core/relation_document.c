@@ -471,6 +471,29 @@ static bool function_atom(const MdRelDocHeader *header, Slice formula, bool time
     return true;
 }
 
+static CutStatus time_qualifier(const MdRelDocHeader *header, Slice formula, Slice *inside)
+{
+    Slice tail=formula;
+    Slice time={0};
+    if (remove_prefix(&tail,"時点") && quote(&tail,&time)) {
+        if (!remove_prefix(&tail,"では")) return BAD_GROUP;
+    } else {
+        tail=formula;
+        if (tail.bytes>=4u && tail.text[0]>='0' && tail.text[0]<='9' &&
+            tail.text[1]>='0' && tail.text[1]<='9' && tail.text[2]>='0' && tail.text[2]<='9' &&
+            tail.text[3]>='0' && tail.text[3]<='9') {
+            Slice suffix=section(tail,4u,tail.bytes);
+            if (remove_prefix(&suffix,"年では")) {
+                time=section(tail,0,4u+strlen("年"));
+                tail=suffix;
+            }
+        }
+    }
+    if (!time.bytes) return NO_CUT;
+    return equal(time,referenced(header,header->time.value)) && group_body(trim(tail),inside) ?
+           CUT_FOUND : BAD_GROUP;
+}
+
 static bool read_atom(const MdRelDocHeader *header, Slice formula, bool bare, unsigned prior,
                       bool implicit, bool timed, unsigned depth, GroundAtom *out)
 {
@@ -487,27 +510,10 @@ static bool read_atom(const MdRelDocHeader *header, Slice formula, bool bare, un
         out->negative=!out->negative;
         return true;
     }
-    tail=formula;
-    Slice time={0};
-    if (remove_prefix(&tail,"時点") && quote(&tail,&time)) {
-        if (!remove_prefix(&tail,"では")) return false;
-    } else {
-        tail=formula;
-        if (tail.bytes>=4u && tail.text[0]>='0' && tail.text[0]<='9' &&
-            tail.text[1]>='0' && tail.text[1]<='9' && tail.text[2]>='0' && tail.text[2]<='9' &&
-            tail.text[3]>='0' && tail.text[3]<='9') {
-            Slice suffix=section(tail,4u,tail.bytes);
-            if (remove_prefix(&suffix,"年では")) {
-                time=section(tail,0,4u+strlen("年"));
-                tail=suffix;
-            }
-        }
-    }
-    if (time.bytes) {
-        if (timed || !equal(time,referenced(header,header->time.value)) ||
-            !group_body(trim(tail),&inside)) return false;
+    CutStatus qualified=time_qualifier(header,formula,&inside);
+    if (qualified==BAD_GROUP || (qualified==CUT_FOUND && timed)) return false;
+    if (qualified==CUT_FOUND)
         return read_atom(header,inside,bare,prior,implicit,true,depth+1u,out);
-    }
     *out=(GroundAtom){0};
     static const char *const particles[]={"は","が"};
     Cut topic;
@@ -635,61 +641,270 @@ static const char *const conditional[]={
     "なときには","なときは","なとき","場合には","場合は","場合","ときには","ときは","とき","なら"
 };
 
+typedef struct { Slice first, second; bool reverse, necessary; } ImplicationParts;
+
+static CutStatus implication_parts(Slice formula, bool strict, ImplicationParts *out)
+{
+    static const char *const purpose[]={"ためには"};
+    Cut cut;
+    CutStatus status=cut_at(formula,purpose,sizeof purpose/sizeof *purpose,&cut);
+    if (status==BAD_GROUP) return status;
+    if (status==CUT_FOUND) {
+        static const char *const endings[]={"が必要である","は必要である","が必要です","は必要です","が必要","は必要"};
+        Slice result=trim(section(formula,0,cut.offset));
+        Slice requirement=continuation(section(formula,cut.offset+cut.width,formula.bytes));
+        if (!any_suffix(&requirement,endings,sizeof endings/sizeof *endings)) return BAD_GROUP;
+        (void)remove_suffix(&result,"こと");
+        (void)remove_suffix(&requirement,"こと");
+        *out=(ImplicationParts){result,requirement,false,true};
+        return CUT_FOUND;
+    }
+    static const char *const necessary[]={"ことは"};
+    static const char *const necessary_end[]={"ための必要条件である","ための必要条件です","ための必要条件"};
+    Slice inverse=formula;
+    if (any_suffix(&inverse,necessary_end,sizeof necessary_end/sizeof *necessary_end)) {
+        if (cut_at(inverse,necessary,sizeof necessary/sizeof *necessary,&cut)!=CUT_FOUND) return BAD_GROUP;
+        *out=(ImplicationParts){section(inverse,0,cut.offset),section(inverse,cut.offset+cut.width,inverse.bytes),
+                                true,true};
+        return CUT_FOUND;
+    }
+    static const char *const only[]={"な場合に限り","の場合に限り","場合に限り","なときに限り","ときに限り",
+                                    "な場合のみ","の場合のみ","場合のみ","なときのみ","ときのみ"};
+    status=cut_at(formula,only,sizeof only/sizeof *only,&cut);
+    if (status==BAD_GROUP) return status;
+    if (status==CUT_FOUND) {
+        *out=(ImplicationParts){section(formula,0,cut.offset),
+                                continuation(section(formula,cut.offset+cut.width,formula.bytes)),true,true};
+        return CUT_FOUND;
+    }
+    status=cut_at(formula,conditional,sizeof conditional/sizeof *conditional,&cut);
+    if (status==CUT_FOUND) {
+        Slice condition=section(formula,0,cut.offset);
+        if (!remove_prefix(&condition,"もしも")) (void)remove_prefix(&condition,"もし");
+        Slice conclusion=continuation(section(formula,cut.offset+cut.width,formula.bytes));
+        Cut next;
+        if (strict && cut_at(conclusion,conditional,sizeof conditional/sizeof *conditional,&next)!=NO_CUT)
+            return BAD_GROUP;
+        *out=(ImplicationParts){condition,conclusion,false,false};
+    }
+    return status;
+}
+
 static bool read_statement(const MdRelDocHeader *header, Slice formula, unsigned prior, GroundStatement *out)
 {
     *out=(GroundStatement){0};
     if (!formula_size(formula)) return false;
     Slice inside;
     for (unsigned depth=0;depth<FORMULA_DEPTH && group_body(formula,&inside);++depth) formula=inside;
-    static const char *const purpose[]={"ためには"};
-    Cut cut;
-    CutStatus status=cut_at(formula,purpose,sizeof purpose/sizeof *purpose,&cut);
-    if (status==BAD_GROUP) return false;
-    if (status==CUT_FOUND) {
-        static const char *const endings[]={"が必要である","は必要である","が必要です","は必要です","が必要","は必要"};
-        Slice result=trim(section(formula,0,cut.offset));
-        Slice requirement=continuation(section(formula,cut.offset+cut.width,formula.bytes));
-        if (!any_suffix(&requirement,endings,sizeof endings/sizeof *endings)) return false;
-        (void)remove_suffix(&result,"こと");
-        (void)remove_suffix(&requirement,"こと");
-        return read_rule_spans(header,result,requirement,true,prior,out);
-    }
-    static const char *const necessary[]={"ことは"};
-    static const char *const necessary_end[]={"ための必要条件である","ための必要条件です","ための必要条件"};
-    Slice inverse=formula;
-    if (any_suffix(&inverse,necessary_end,sizeof necessary_end/sizeof *necessary_end)) {
-        if (cut_at(inverse,necessary,sizeof necessary/sizeof *necessary,&cut)!=CUT_FOUND) return false;
-        return read_rule_spans(header,section(inverse,cut.offset+cut.width,inverse.bytes),
-                               section(inverse,0,cut.offset),true,prior,out);
-    }
-    static const char *const only[]={"な場合に限り","の場合に限り","場合に限り","なときに限り","ときに限り",
-                                    "な場合のみ","の場合のみ","場合のみ","なときのみ","ときのみ"};
-    status=cut_at(formula,only,sizeof only/sizeof *only,&cut);
+    ImplicationParts parts;
+    CutStatus status=implication_parts(formula,false,&parts);
     if (status==BAD_GROUP) return false;
     if (status==CUT_FOUND)
-        return read_rule_spans(header,continuation(section(formula,cut.offset+cut.width,formula.bytes)),
-                               section(formula,0,cut.offset),true,prior,out);
-    status=cut_at(formula,conditional,sizeof conditional/sizeof *conditional,&cut);
-    if (status==BAD_GROUP) return false;
-    if (status==CUT_FOUND) {
-        Slice condition=section(formula,0,cut.offset);
-        if (!remove_prefix(&condition,"もしも")) (void)remove_prefix(&condition,"もし");
-        return read_rule_spans(header,condition,continuation(section(formula,cut.offset+cut.width,formula.bytes)),
-                               false,prior,out);
-    }
+        return read_rule_spans(header,parts.reverse ? parts.second : parts.first,
+                               parts.reverse ? parts.first : parts.second,parts.necessary,prior,out);
     return read_conjunction(header,formula,false,prior,false,0,out->after,HEAD_LIMIT,0,&out->count_after);
+}
+
+enum { GROUND_NODE_LIMIT = 64, GROUND_CHILD_LIMIT = 8 };
+
+typedef enum { GROUND_ATOM, GROUND_AND, GROUND_OR, GROUND_NOT, GROUND_IF } GroundLogic;
+
+typedef struct {
+    GroundLogic logic;
+    GroundAtom atom;
+    int children[GROUND_CHILD_LIMIT];
+    unsigned count, subject;
+} GroundNode;
+
+typedef struct {
+    GroundNode nodes[GROUND_NODE_LIMIT];
+    size_t used;
+    int root;
+    bool limited, exception_only;
+} GroundFormula;
+
+static int formula_node(GroundFormula *out, GroundLogic logic)
+{
+    if (out->used==GROUND_NODE_LIMIT) {
+        out->limited=true;
+        return -1;
+    }
+    int index=(int)out->used++;
+    out->nodes[index]=(GroundNode){.logic=logic,.subject=MD_REL_DOC_ALIAS_LIMIT};
+    return index;
+}
+
+static bool formula_append(GroundFormula *out, GroundNode *parent, int index)
+{
+    if (index<0) return false;
+    if (parent->count==GROUND_CHILD_LIMIT) {
+        out->limited=true;
+        return false;
+    }
+    unsigned subject=out->nodes[index].subject;
+    if (!parent->count) parent->subject=subject;
+    else if (parent->subject!=subject) parent->subject=MD_REL_DOC_ALIAS_LIMIT;
+    parent->children[parent->count++]=index;
+    return true;
+}
+
+static const char *const logical_joins[]={
+    "であり、","であり,","かつ","および","または","又は","あるいは"
+};
+
+static int read_formula_node(const MdRelDocHeader *header, Slice text, bool bare, unsigned prior,
+                             bool implicit, bool timed, unsigned depth, GroundFormula *out)
+{
+    if (depth>FORMULA_DEPTH) { out->limited=true; return -1; }
+    text=trim(text);
+    if (!text.bytes) return -1;
+    Slice inner;
+    if (group_body(text,&inner))
+        return read_formula_node(header,inner,bare,prior,implicit,timed,depth+1u,out);
+    ImplicationParts implication;
+    CutStatus status=implication_parts(text,true,&implication);
+    if (status==BAD_GROUP) return -1;
+    if (status==CUT_FOUND) {
+        /* Parse the syntactic order first so a local omission can inherit
+           the subject even when a necessary condition reverses the arrow. */
+        int left=read_formula_node(header,implication.first,true,prior,implicit,timed,depth+1u,out);
+        if (left<0) return -1;
+        int right=read_formula_node(header,implication.second,implication.necessary,
+                                    out->nodes[left].subject,true,timed,depth+1u,out);
+        int index=formula_node(out,GROUND_IF);
+        if (right<0 || index<0) return -1;
+        GroundNode *node=&out->nodes[index];
+        (void)formula_append(out,node,implication.reverse ? right : left);
+        (void)formula_append(out,node,implication.reverse ? left : right);
+        return index;
+    }
+    Cut cut;
+    status=cut_at(text,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
+    if (status==BAD_GROUP) return -1;
+    if (status==CUT_FOUND) {
+        bool disjunction=cut.tag>=4u;
+        int index=formula_node(out,disjunction ? GROUND_OR : GROUND_AND);
+        if (index<0) return -1;
+        GroundNode *node=&out->nodes[index];
+        do {
+            if (status==CUT_FOUND && (cut.tag>=4u)!=disjunction) return -1;
+            size_t end=status==CUT_FOUND ? cut.offset : text.bytes;
+            bool member_bare=bare || (status==CUT_FOUND && cut.tag<2u);
+            int child=read_formula_node(header,section(text,0,end),member_bare,prior,implicit,
+                                        timed,depth+1u,out);
+            if (!formula_append(out,node,child)) return -1;
+            if (status==NO_CUT) return index;
+            text=continuation(section(text,end+cut.width,text.bytes));
+            prior=node->subject;
+            implicit=true;
+            status=cut_at(text,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
+        } while (status!=BAD_GROUP);
+        return -1;
+    }
+    Slice negative=text;
+    if (remove_prefix(&negative,"否定")) {
+        if (!group_body(trim(negative),&inner)) return -1;
+        int child=read_formula_node(header,inner,bare,prior,implicit,timed,depth+1u,out);
+        int index=formula_node(out,GROUND_NOT);
+        if (index<0 || !formula_append(out,&out->nodes[index],child)) return -1;
+        return index;
+    }
+    status=time_qualifier(header,text,&inner);
+    if (status==BAD_GROUP || (status==CUT_FOUND && timed)) return -1;
+    if (status==CUT_FOUND)
+        return read_formula_node(header,inner,bare,prior,implicit,true,depth+1u,out);
+    int index=formula_node(out,GROUND_ATOM);
+    if (index<0) return -1;
+    GroundNode *node=&out->nodes[index];
+    if (!read_atom(header,text,bare,prior,implicit,timed,0,&node->atom)) return -1;
+    if (node->atom.count==1u) node->subject=node->atom.roles[0];
+    return index;
+}
+
+static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, const GroundFormula *formula,
+                                   int index, unsigned depth, size_t *json_nodes)
+{
+    const GroundNode *node=&formula->nodes[index];
+    size_t needed=node->logic==GROUND_ATOM ? 4u+3u*node->atom.count : 3u;
+    if (depth>FORMULA_DEPTH || needed>MD_JSON_NODES-*json_nodes) { w->ok=false;return 0; }
+    *json_nodes+=needed;
+    if (node->logic==GROUND_ATOM) return write_atom(w,header,&node->atom);
+    static const char *const operators[]={NULL,"連言","選言","否定","含意"};
+    md_write(w,"{\"論理\":");
+    const char *op=operators[node->logic];
+    md_quote_n(w,op,strlen(op));
+    md_write(w,",\"対象\":[");
+    uint32_t aliases=0;
+    for (size_t i=0;i<node->count && w->ok;++i) {
+        if (i) md_write(w,",");
+        aliases|=write_formula_node(w,header,formula,node->children[i],depth+1u,json_nodes);
+    }
+    md_write(w,"]}");
+    return aliases;
+}
+
+static bool formula_wire(MdWriter *w, const MdRelDocHeader *header, const GroundFormula *formula,
+                          uint32_t *aliases)
+{
+    size_t json_nodes=0;
+    *aliases=write_formula_node(w,header,formula,formula->root,0,&json_nodes);
+    return w->ok;
+}
+
+static bool document_shape(const GroundFormula *formula, int index, bool rules, bool negative);
+
+static bool goal_shape(const GroundFormula *formula, int index, bool negative)
+{
+    const GroundNode *node=&formula->nodes[index];
+    if (node->logic==GROUND_ATOM) return true;
+    if (node->logic==GROUND_NOT) return goal_shape(formula,node->children[0],!negative);
+    if (node->logic==GROUND_IF)
+        return (negative || document_shape(formula,node->children[0],false,false)) &&
+               goal_shape(formula,node->children[0],false) && goal_shape(formula,node->children[1],negative);
+    for (size_t i=0;i<node->count;++i)
+        if (!goal_shape(formula,node->children[i],negative)) return false;
+    return true;
+}
+
+MdRelDocStatus md_rel_doc_formula_goal(const MdRelDocHeader *header, const char *text, size_t bytes,
+                                       char wire[MD_REL_DOC_WIRE_CAP], size_t *written, uint32_t *alias_mask)
+{
+    if (!header || !text || !wire || !written || !alias_mask || !header->time.witness.end)
+        return MD_REL_DOC_INVALID;
+    *written=0;
+    *alias_mask=0;
+    Slice input={text,bytes};
+    if (!formula_size(input)) return MD_REL_DOC_INVALID;
+    input=trim(input);
+    (void)remove_suffix(&input,"。");
+    GroundFormula formula={0};
+    formula.root=read_formula_node(header,input,false,MD_REL_DOC_ALIAS_LIMIT,false,false,0,&formula);
+    if (formula.root<0) return formula.limited ? MD_REL_DOC_LIMIT : MD_REL_DOC_INCOMPLETE;
+    if (!goal_shape(&formula,formula.root,false) || !goal_shape(&formula,formula.root,true))
+        return MD_REL_DOC_INCOMPLETE;
+    MdWriter w={wire,0,MD_REL_DOC_WIRE_CAP,true};
+    if (!formula_wire(&w,header,&formula,alias_mask)) return MD_REL_DOC_LIMIT;
+    *written=w.len;
+    return MD_REL_DOC_OK;
+}
+
+static bool exception_parts(Slice *text, bool *exclusion)
+{
+    if (!remove_prefix(text,"ただし") && !remove_prefix(text,"但し")) return false;
+    *text=continuation(*text);
+    static const char *const exclusions[]={"な場合を除く","の場合を除く","場合を除く","なときを除く","ときを除く",
+                                          "場合は除く","ときは除く","場合除く","とき除く"};
+    *exclusion=any_suffix(text,exclusions,sizeof exclusions/sizeof *exclusions);
+    return true;
 }
 
 static bool read_exception(const MdRelDocHeader *header, Slice formula, GroundStatement *out)
 {
-    if (!remove_prefix(&formula,"ただし") && !remove_prefix(&formula,"但し")) return false;
-    formula=continuation(formula);
-    static const char *const exclusions[]={"な場合を除く","の場合を除く","場合を除く","なときを除く","ときを除く",
-                                          "場合は除く","ときは除く","場合除く","とき除く"};
-    Slice condition=formula;
-    if (any_suffix(&condition,exclusions,sizeof exclusions/sizeof *exclusions)) {
+    bool exclusion;
+    if (!exception_parts(&formula,&exclusion)) return false;
+    if (exclusion) {
         *out=(GroundStatement){0};
-        if (!read_atom(header,condition,true,MD_REL_DOC_ALIAS_LIMIT,false,false,0,&out->before[0])) return false;
+        if (!read_atom(header,formula,true,MD_REL_DOC_ALIAS_LIMIT,false,false,0,&out->before[0])) return false;
         out->count_before=1u;
         return true;
     }
@@ -728,13 +943,103 @@ static bool apply_exception(GroundStatement *base, const GroundStatement *except
     return true;
 }
 
-MdRelDocStatus md_rel_doc_each(const MdRelDocHeader *header, MdRelDocVisit visit, void *context, size_t *skipped)
+static bool document_shape(const GroundFormula *formula, int index, bool rules, bool negative)
+{
+    const GroundNode *node=&formula->nodes[index];
+    if (node->logic==GROUND_ATOM) return true;
+    if (node->logic==GROUND_NOT)
+        return document_shape(formula,node->children[0],rules,!negative);
+    if (node->logic==GROUND_IF)
+        return (negative || rules) && document_shape(formula,node->children[0],false,false) &&
+               document_shape(formula,node->children[1],false,negative);
+    bool conjunctive=(node->logic==GROUND_AND)!=negative;
+    for (size_t i=0;i<node->count;++i)
+        if (!document_shape(formula,node->children[i],rules && conjunctive,negative)) return false;
+    return true;
+}
+
+static bool read_formula_material(const MdRelDocHeader *header, Slice text, unsigned prior,
+                                   bool exception, GroundFormula *out)
+{
+    *out=(GroundFormula){.root=-1};
+    if (!formula_size(text) || (exception && !exception_parts(&text,&out->exception_only))) return false;
+    out->root=read_formula_node(header,text,out->exception_only,prior,false,false,0,out);
+    if (out->root<0 || !document_shape(out,out->root,!out->exception_only,false)) return false;
+    return !exception || out->exception_only || out->nodes[out->root].logic==GROUND_IF;
+}
+
+static int copy_formula_node(GroundFormula *to, const GroundFormula *from, int index)
+{
+    const GroundNode *node=&from->nodes[index];
+    int at=formula_node(to,node->logic);
+    if (at<0) return -1;
+    GroundNode *copy=&to->nodes[at];
+    copy->atom=node->atom;
+    copy->subject=node->subject;
+    for (size_t i=0;i<node->count;++i) {
+        int child=copy_formula_node(to,from,node->children[i]);
+        if (!formula_append(to,copy,child)) return -1;
+    }
+    return at;
+}
+
+static bool guard_formula(GroundFormula *base, const GroundFormula *exception)
+{
+    GroundNode *rule=&base->nodes[base->root];
+    if (rule->logic!=GROUND_IF) return false;
+    int predicate=exception->exception_only ? exception->root : exception->nodes[exception->root].children[0];
+    int guard=copy_formula_node(base,exception,predicate);
+    int negation=formula_node(base,GROUND_NOT);
+    int premise=formula_node(base,GROUND_AND);
+    if (guard<0 || negation<0 || premise<0) return false;
+    (void)formula_append(base,&base->nodes[negation],guard);
+    (void)formula_append(base,&base->nodes[premise],rule->children[0]);
+    (void)formula_append(base,&base->nodes[premise],negation);
+    rule->children[0]=premise;
+    return true;
+}
+
+typedef union { GroundFormula expression; GroundStatement relations; } DocumentStatement;
+
+static bool read_material(const MdRelDocHeader *header, Slice text, unsigned prior,
+                          bool formulas, bool exception, DocumentStatement *out)
+{
+    if (formulas) return read_formula_material(header,text,prior,exception,&out->expression);
+    return exception ? read_exception(header,text,&out->relations) :
+                       read_statement(header,text,prior,&out->relations);
+}
+
+static bool join_exception(DocumentStatement *base, const DocumentStatement *exception, bool formulas)
+{
+    return formulas ? guard_formula(&base->expression,&exception->expression) :
+                      apply_exception(&base->relations,&exception->relations);
+}
+
+static unsigned material_subject(const DocumentStatement *statement, bool formulas)
+{
+    if (formulas) return statement->expression.nodes[statement->expression.root].subject;
+    return unambiguous_subject(statement->relations.after,statement->relations.count_after);
+}
+
+static bool emit_material(const MdRelDocHeader *header, const DocumentStatement *statement, bool formulas,
+                           MdJsonSpan witness, MdRelDocVisit visit, void *context)
+{
+    if (!formulas) return emit_statement(header,&statement->relations,witness,visit,context);
+    if (statement->expression.exception_only) return true;
+    char wire[MD_REL_DOC_WIRE_CAP];
+    MdWriter w={wire,0,sizeof wire,true};
+    uint32_t aliases;
+    return formula_wire(&w,header,&statement->expression,&aliases) && visit(context,wire,w.len,witness,aliases);
+}
+
+static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocVisit visit,
+                                     void *context, size_t *skipped, bool formulas)
 {
     if (!header || !header->source || !visit || !skipped || header->body>header->bytes)
         return MD_REL_DOC_INVALID;
     *skipped=0;
     Slice rest={header->source+header->body,header->bytes-header->body}, line;
-    GroundStatement pending={0};
+    DocumentStatement pending={0};
     MdJsonSpan saved={0};
     CutStatus status;
     unsigned subject=MD_REL_DOC_ALIAS_LIMIT;
@@ -747,16 +1052,19 @@ MdRelDocStatus md_rel_doc_each(const MdRelDocHeader *header, MdRelDocVisit visit
         if (limited==BAD_GROUP) return MD_REL_DOC_INVALID;
         bool attached=!heading && (exception_lead(line) || (limited==CUT_FOUND && !marker.offset));
         if (attached) {
-            GroundStatement exception;
-            if (saved.end && read_exception(header,line,&exception) && apply_exception(&pending,&exception)) {
-                if (!emit_statement(header,&pending,(MdJsonSpan){saved.begin,witness.end},visit,context) ||
-                    !emit_statement(header,&exception,witness,visit,context)) return MD_REL_DOC_LIMIT;
+            DocumentStatement exception={0};
+            if (saved.end && read_material(header,line,MD_REL_DOC_ALIAS_LIMIT,formulas,true,&exception) &&
+                join_exception(&pending,&exception,formulas)) {
+                if (!emit_material(header,&pending,formulas,(MdJsonSpan){saved.begin,witness.end},visit,context) ||
+                    !emit_material(header,&exception,formulas,witness,visit,context)) return MD_REL_DOC_LIMIT;
             } else *skipped+=saved.end ? 2u : 1u;
+            if (formulas && (pending.expression.limited || exception.expression.limited))
+                return MD_REL_DOC_LIMIT;
             saved=(MdJsonSpan){0};
             subject=MD_REL_DOC_ALIAS_LIMIT;
             continue;
         }
-        if (saved.end && !emit_statement(header,&pending,saved,visit,context)) return MD_REL_DOC_LIMIT;
+        if (saved.end && !emit_material(header,&pending,formulas,saved,visit,context)) return MD_REL_DOC_LIMIT;
         saved=(MdJsonSpan){0};
         if (heading) {
             subject=MD_REL_DOC_ALIAS_LIMIT;
@@ -765,25 +1073,40 @@ MdRelDocStatus md_rel_doc_each(const MdRelDocHeader *header, MdRelDocVisit visit
         if (limited==CUT_FOUND) {
             Slice base=trim(section(line,0,marker.offset)), exception_text=section(line,marker.offset,line.bytes);
             if (!remove_suffix(&base,"、")) (void)remove_suffix(&base,",");
-            GroundStatement exception;
-            if (read_statement(header,trim(base),subject,&pending) && read_exception(header,exception_text,&exception) &&
-                apply_exception(&pending,&exception)) {
-                if (!emit_statement(header,&pending,witness,visit,context) ||
-                    !emit_statement(header,&exception,position(header->source,exception_text),visit,context))
+            DocumentStatement exception={0};
+            if (read_material(header,trim(base),subject,formulas,false,&pending) &&
+                read_material(header,exception_text,MD_REL_DOC_ALIAS_LIMIT,formulas,true,&exception) &&
+                join_exception(&pending,&exception,formulas)) {
+                if (!emit_material(header,&pending,formulas,witness,visit,context) ||
+                    !emit_material(header,&exception,formulas,position(header->source,exception_text),visit,context))
                     return MD_REL_DOC_LIMIT;
             } else ++*skipped;
+            if (formulas && (pending.expression.limited || exception.expression.limited))
+                return MD_REL_DOC_LIMIT;
             subject=MD_REL_DOC_ALIAS_LIMIT;
             continue;
         }
-        if (read_statement(header,line,subject,&pending)) {
+        if (read_material(header,line,subject,formulas,false,&pending)) {
             saved=witness;
-            subject=unambiguous_subject(pending.after,pending.count_after);
+            subject=material_subject(&pending,formulas);
         } else {
+            if (formulas && pending.expression.limited) return MD_REL_DOC_LIMIT;
             ++*skipped;
             subject=MD_REL_DOC_ALIAS_LIMIT;
         }
     }
     if (status==BAD_GROUP) return MD_REL_DOC_INVALID;
-    if (saved.end && !emit_statement(header,&pending,saved,visit,context)) return MD_REL_DOC_LIMIT;
+    if (saved.end && !emit_material(header,&pending,formulas,saved,visit,context)) return MD_REL_DOC_LIMIT;
     return MD_REL_DOC_OK;
+}
+
+MdRelDocStatus md_rel_doc_each(const MdRelDocHeader *header, MdRelDocVisit visit, void *context, size_t *skipped)
+{
+    return visit_document(header,visit,context,skipped,false);
+}
+
+MdRelDocStatus md_rel_doc_each_formula(const MdRelDocHeader *header, MdRelDocVisit visit,
+                                       void *context, size_t *skipped)
+{
+    return visit_document(header,visit,context,skipped,true);
 }

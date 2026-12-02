@@ -87,6 +87,12 @@ MdRelStatus md_rel_support_document(const char *goal, size_t bytes,
                                     const MdRelDocumentPremise *items, size_t count,
                                     MdRelDocumentProof *out);
 
+/* Formula nodes carry 論理 and 対象, with ground relation leaves. All
+   temporary assumptions and their derivations are local to this evaluation. */
+MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
+                                            const MdRelDocumentPremise *items, size_t count,
+                                            MdRelDocumentProof *out);
+
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {
     MdTruth observation;
