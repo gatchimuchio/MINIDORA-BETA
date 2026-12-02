@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.30` (`C70.r30`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.31` (`C70.r31`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -384,3 +384,17 @@ markers. If the complete answer does not fit, the assessment asks for a
 larger limit without adopting a shortened answer. The assessment records
 the effective display language for replay. Structured requests can put
 `言語` in `表示`; the structured default is `ja`.
+
+
+## Compare rows by an exact string key
+
+With two CSV documents attached, use
+`Compare CSV in evidence-1 with evidence-2 on "id".` Substitute the
+attachment IDs for your left and right tables. Use `Compare JSON tables`
+for JSON string tables, or `json-table-compare "id": {"left":...,"right":...}`
+with both tables in one JSON value.
+
+Column order must agree and the key must be unique on each side. Changes
+follow the left row and column order. Rows present only on the right follow
+in their original order. The report records both source ranges and digests.
+`Return only the changes as JSON.` uses the saved comparison.

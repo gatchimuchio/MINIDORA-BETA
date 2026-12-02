@@ -705,7 +705,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -1531,6 +1531,9 @@ static MdStatus explain_exact_record(const RequestContext *ctx,const MdRecorded 
 static MdStatus explain_table_join_record(const MdRecorded *prior,
                                            const MdJson *saved,int body,DecisionDetails *details,
                                            const char **reason);
+static bool table_diff_id(const char *capability);
+static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *prior,bool changes_only,
+                                  DecisionDetails *details,const char **reason);
 
 static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
                               bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
@@ -1585,6 +1588,8 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
         const char *capability=identifier_node(&saved,field(&saved,field(&saved,body,"専門能力"),"識別"));
         if (ctx->c70_r25 && capability && !strcmp(capability,"json-table-inner-join"))
             return explain_table_join_record(prior,&saved,body,details,reason);
+        if (ctx->c70_r31 && table_diff_id(capability))
+            return project_table_diff(ctx,prior,false,details,reason);
         bool algebra=capability && !strcmp(capability,"exact-polynomial-algebra");
         bool analysis=ctx->c70_r19 && capability && (!strcmp(capability,"exact-finite-distribution") ||
                                                        !strcmp(capability,"exact-linear-system"));
@@ -3716,6 +3721,464 @@ static MdStatus explain_table_join_record(const MdRecorded *prior,
         details->capability_id=table_join_capability;
         details->capability_version="1";
         *reason="CHAT_EXPLANATION_READY";
+    }
+    return MD_OK;
+}
+
+static const char csv_diff_capability[]="csv-keyed-comparison";
+static const char json_diff_capability[]="json-table-keyed-comparison";
+static const char table_diff_report[]="table-diff.jsonl";
+static const char table_diff_projection[]="table-changes.json";
+
+static bool table_diff_id(const char *capability)
+{
+    return capability && (!strcmp(capability,csv_diff_capability) || !strcmp(capability,json_diff_capability));
+}
+
+typedef struct {
+    const MdCsvTable *tables;
+    const MdCsvDiff *result;
+    MdWriter changes, proof;
+    char *text;
+    size_t text_capacity, count;
+    bool json, wrapped;
+} TableDiffWriter;
+
+static void write_diff_value(MdWriter *w,TableDiffWriter *view,size_t side,size_t row,size_t column)
+{
+    const MdCsvTable *table=&view->tables[side];
+    const MdCsvCell *cell=md_csv_cell(table,row,column);
+    if (!cell) { w->ok=false; return; }
+    write_join_cell(w,table,cell,NULL,view->text,view->text_capacity);
+}
+
+static void write_diff_range(MdWriter *w,size_t begin,size_t end)
+{
+    md_write(w,"[");
+    write_join_size(w,begin);
+    md_write(w,",");
+    write_join_size(w,end);
+    md_write(w,"]");
+}
+
+static void write_json_diff_side(MdWriter *w,const MdCsvTable *table,size_t row,size_t column)
+{
+    if (!row) { md_write(w,"null"); return; }
+    size_t begin,end;
+    if (column==SIZE_MAX) {
+        if (!md_csv_row_span(table,row,&begin,&end)) { w->ok=false; return; }
+    } else {
+        const MdCsvCell *cell=md_csv_cell(table,row,column);
+        if (!cell) { w->ok=false; return; }
+        begin=cell->begin; end=cell->end;
+    }
+    char digest[65];
+    if (end<begin || end>table->length || !md_artifact_sha256(table->source+begin,end-begin,digest)) {
+        w->ok=false;
+        return;
+    }
+    md_write(w,"{\"source_start\":"); write_join_size(w,begin);
+    md_write(w,",\"source_end\":"); write_join_size(w,end);
+    md_write(w,",\"source_sha256\":"); md_quote_n(w,digest,64u);
+    md_write(w,"}");
+}
+
+static void write_json_diff_pointer(MdWriter *w,size_t row,size_t column,const char *prefix)
+{
+    if (!row) { md_write(w,"null"); return; }
+    char path[72];
+    int n=column==SIZE_MAX ? snprintf(path,sizeof path,"%s/rows/%zu",prefix,row-1u) :
+                            snprintf(path,sizeof path,"%s/rows/%zu/%zu",prefix,row-1u,column);
+    if (n<0 || (size_t)n>=sizeof path) { w->ok=false; return; }
+    md_quote_n(w,path,(size_t)n);
+}
+
+static void write_diff_proof_side(MdWriter *w,const MdCsvTable *table,size_t row,size_t key,size_t column)
+{
+    if (!row) { md_write(w,"null"); return; }
+    md_write(w,"{\"行\":"); write_join_size(w,row);
+    md_write(w,",\"キー位置\":"); write_csv_cell_range(w,md_csv_cell(table,row,key));
+    md_write(w,",\"セル位置\":[");
+    if (column==SIZE_MAX) {
+        for (size_t i=0;i<table->columns;++i) {
+            if (i) md_write(w,",");
+            write_csv_cell_range(w,md_csv_cell(table,row,i));
+        }
+    } else write_csv_cell_range(w,md_csv_cell(table,row,column));
+    md_write(w,"]}");
+}
+
+static MdCsvStatus write_table_change(void *context,const MdCsvChange *change)
+{
+    TableDiffWriter *view=context;
+    MdWriter *w=&view->changes,*proof=&view->proof;
+    size_t rows[]={change->left_row,change->right_row};
+    const bool changed=change->kind==MD_CSV_CELL_CHANGED;
+    const size_t side=rows[0] ? 0u : 1u, key=view->result->key_column;
+    const char *kind=changed ? "CELL_CHANGED" :
+                     change->kind==MD_CSV_ROW_REMOVED ? "ROW_REMOVED" : "ROW_ADDED";
+    if (view->json && view->count>=4096u) return MD_CSV_LIMIT;
+    if (view->count++) { md_write(w,","); md_write(proof,","); }
+    md_write(w,view->json ? "{\"change\":" : "{\"kind\":");
+    md_quote_n(w,kind,strlen(kind));
+    md_write(w,",\"key\":");
+    write_diff_value(w,view,side,rows[side],key);
+    if (changed || view->json) {
+        md_write(w,",\"column\":");
+        if (changed) write_diff_value(w,view,0,0,change->column);
+        else md_write(w,"null");
+    }
+    if (view->json) {
+        md_write(w,",\"left_value\":");
+        if (changed) write_diff_value(w,view,0,rows[0],change->column);
+        else md_write(w,"null");
+        md_write(w,",\"right_value\":");
+        if (changed) write_diff_value(w,view,1,rows[1],change->column);
+        else md_write(w,"null");
+        md_write(w,",\"left_pointer\":");
+        write_json_diff_pointer(w,rows[0],change->column,view->wrapped ? "/left" : "");
+        md_write(w,",\"right_pointer\":");
+        write_json_diff_pointer(w,rows[1],change->column,view->wrapped ? "/right" : "");
+        md_write(w,",\"left\":");
+        write_json_diff_side(w,&view->tables[0],rows[0],change->column);
+        md_write(w,",\"right\":");
+        write_json_diff_side(w,&view->tables[1],rows[1],change->column);
+    } else if (changed) {
+        md_write(w,",\"left\":"); write_diff_value(w,view,0,rows[0],change->column);
+        md_write(w,",\"right\":"); write_diff_value(w,view,1,rows[1],change->column);
+    } else {
+        md_write(w,",\"row\":[");
+        for (size_t column=0;column<view->tables[side].columns;++column) {
+            if (column) md_write(w,",");
+            write_diff_value(w,view,side,rows[side],column);
+        }
+        md_write(w,"]");
+    }
+    md_write(w,"}");
+    md_write(proof,"[");
+    write_diff_proof_side(proof,&view->tables[0],rows[0],key,change->column);
+    md_write(proof,",");
+    write_diff_proof_side(proof,&view->tables[1],rows[1],key,change->column);
+    md_write(proof,"]");
+    return w->ok && proof->ok ? MD_CSV_OK : MD_CSV_LIMIT;
+}
+
+static void write_diff_sources(MdWriter *w,const ChatSource sources[2],const MdCsvTable tables[2],size_t key)
+{
+    md_write(w,"\"根拠\":[");
+    for (size_t i=0;i<2u;++i) {
+        const ChatSource *source=&sources[i];
+        const MdCsvTable *table=&tables[i];
+        const MdCsvCell *header=md_csv_cell(table,0,key);
+        char content[65], selected[65];
+        if (!header || !md_artifact_sha256(source->text,source->length,content) ||
+            !md_artifact_sha256(table->source+table->begin,table->end-table->begin,selected)) {
+            w->ok=false;
+            return;
+        }
+        if (i) md_write(w,",");
+        md_write(w,"{\"資料ID\":"); md_quote_n(w,source->id,strlen(source->id));
+        if (source->citation) {
+            md_write(w,",\"出所\":"); md_quote_n(w,source->citation,strlen(source->citation));
+        }
+        write_language_span(w,"原文位置",(MdChatSpan){table->begin,table->end});
+        md_write(w,",\"内容SHA256\":"); md_quote_n(w,content,64u);
+        md_write(w,",\"表SHA256\":"); md_quote_n(w,selected,64u);
+        md_write(w,",\"キー列位置\":"); write_diff_range(w,header->begin,header->end);
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
+static void write_diff_summary(MdWriter *w,const TableDiffWriter *view,const ChatSource sources[2],
+                               const CsvName *name)
+{
+    const MdCsvDiff *diff=view->result;
+    md_write(w,view->json ? "\"比較種別\":\"JSON表\"" : "\"比較種別\":\"CSV\"");
+    md_write(w,",\"key_column\":"); md_quote_n(w,name->text,name->size);
+    md_write(w,diff->count ? ",\"equal\":false" : ",\"equal\":true");
+    md_write(w,",\"件数\":"); write_join_size(w,diff->count);
+    md_write(w,",");
+    write_diff_sources(w,sources,view->tables,diff->key_column);
+}
+
+static MdStatus publish_table_diff(const RequestContext *ctx,const TableDiffWriter *view,
+                                   const ChatSource sources[2],const CsvName *name,
+                                   DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    const char *success=view->json ? "JSON_TABLE_COMPARED" : "CSV_TABLE_COMPARED";
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    md_write(&report,"{\"版\":1,\"判断ID\":");
+    md_quote_n(&report,ctx->jid,strlen(ctx->jid));
+    md_write(&report,",\"報告\":");
+    const size_t start=report.len;
+    md_write(&report,"{");
+    write_diff_summary(&report,view,sources,name);
+    md_write(&report,",\"changes\":["); md_write(&report,view->changes.buf);
+    md_write(&report,"],\"照合位置\":["); md_write(&report,view->proof.buf);
+    md_write(&report,"]}");
+
+    MdStatus status=MD_OK;
+    *reason="SPECIALIZED_RESOURCE_LIMIT";
+    MdWriter out={details->quote,0,sizeof details->quote,true};
+    if (report.ok && report.len-start<out.cap) {
+        md_write(&out,"{\"種別\":\"JSON\",\"値\":");
+        md_write(&out,payload+start);
+        md_write(&out,"}");
+        status=complete_specialized_block(ctx,details,result,&out,reason,success);
+        if (status!=MD_OK || result->adopted) { free(payload); return status; }
+    }
+
+    md_write(&report,"}\n");
+    if (!report.ok || !matches_binary_result(ctx,payload,report.len)) { free(payload); return MD_OK; }
+    details->quote[0]='\0';
+    out=(MdWriter){details->quote,0,sizeof details->quote,true};
+    md_write(&out,"{\"種別\":\"JSON\",\"値\":{");
+    write_diff_summary(&out,view,sources,name);
+    if (!record_binary_output(&out,table_diff_report,payload,report.len,NULL)) out.ok=false;
+    md_write(&out,"}}");
+    status=complete_specialized_block(ctx,details,result,&out,reason,success);
+    if (status==MD_OK && result->adopted && ctx->binary_output && !ctx->rechecking)
+        *ctx->binary_output=(MdBinaryOutput){payload,report.len};
+    else free(payload);
+    return status;
+}
+
+static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,int op,
+                                    DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    if (!ctx->c70_r31) return MD_REJECTED;
+    bool json=str_is(j,field(j,op,"演算"),"JSON表比較");
+    const int refs[]={field(j,op,"参照"),field(j,op,"比較参照")};
+    int mode=field(j,op,"計算種別");
+    bool named=str_is(j,mode,"資料名"), wrapped=refs[1]<0;
+    MdChatSpan span[2];
+    size_t count;
+    if ((mode>=0 && !named) || !object_size(j,op,3u+(size_t)named+(size_t)!wrapped) ||
+        !specialized_inputs(ctx,j,op,span,&count) || count!=1u) return MD_REJECTED;
+    CsvName name;
+    char decoded[MD_TEXT_LIMIT+1u];
+    if (!selected_table_text(ctx,span[0],&name,decoded)) return MD_REJECTED;
+
+    ChatSource sources[2]={0};
+    for (size_t i=0;i<(wrapped ? 1u : 2u);++i) {
+        int type=field(j,refs[i],"種別");
+        if (!(str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
+        MdStatus status=named ? named_table_source(ctx,j,refs[i],&sources[i],details,reason) :
+                                chat_source(ctx,j,refs[i],&sources[i],details,reason);
+        if (status!=MD_OK || !sources[i].text) return status;
+        if (i && sources[i].literal) return MD_REJECTED;
+    }
+    if (!wrapped && sources[0].literal) return MD_REJECTED;
+    if (wrapped) sources[1]=sources[0];
+    details->document_id=sources[0].literal ? NULL : sources[0].id;
+    details->other_document=wrapped ? NULL : sources[1].id;
+    MdCsvTable tables[2]={{0},{0}};
+    MdCsvStatus parsed;
+    if (wrapped) {
+        const ChatSource *s=&sources[0];
+        parsed=json ? md_json_table_pair_parse(s->text,s->length,s->begin,s->end,&tables[0],&tables[1]) :
+                      md_csv_pair_parse(s->text,s->length,s->begin,s->end,&tables[0],&tables[1]);
+    } else {
+        parsed=MD_CSV_OK;
+        for (size_t i=0;i<2u && parsed==MD_CSV_OK;++i) {
+            const ChatSource *s=&sources[i];
+            parsed=json ? md_json_table_parse_wide(s->text,s->length,s->begin,s->end,&tables[i]) :
+                          md_csv_parse_compare(s->text,s->length,s->begin,s->end,&tables[i]);
+        }
+    }
+    MdStatus status=MD_OK;
+    if (parsed==MD_CSV_OK) {
+        size_t capacity=tables[0].end-tables[0].begin;
+        size_t right=tables[1].end-tables[1].begin;
+        if (right>capacity) capacity=right;
+        MdCsvDiff diff={0};
+        char *changes=calloc(MD_BINARY_OUTPUT_LIMIT+1u,1u);
+        char *proof=calloc(MD_BINARY_OUTPUT_LIMIT+1u,1u);
+        char *text=malloc(capacity+1u);
+        if (changes && proof && text) {
+            TableDiffWriter view={.tables=tables,.result=&diff,.text=text,.text_capacity=capacity+1u,
+                .changes={changes,0,MD_BINARY_OUTPUT_LIMIT+1u,true},
+                .proof={proof,0,MD_BINARY_OUTPUT_LIMIT+1u,true},.json=json,.wrapped=wrapped};
+            parsed=md_csv_diff(&tables[0],&tables[1],name.text,name.size,write_table_change,&view,&diff);
+            if (parsed==MD_CSV_OK)
+                status=publish_table_diff(ctx,&view,sources,&name,details,result,reason);
+        } else parsed=MD_CSV_NO_MEMORY;
+        free(changes); free(proof); free(text);
+    }
+    md_csv_release(&tables[1]);
+    md_csv_release(&tables[0]);
+    if (parsed==MD_CSV_NO_MEMORY) return MD_ERROR;
+    if (parsed==MD_CSV_HEADER_MISMATCH) *reason="CSV_COMPARE_HEADER_MISMATCH";
+    else if (parsed==MD_CSV_PAIR_MARKERS) *reason="CSV_COMPARE_DELIMITER";
+    else if (parsed==MD_CSV_LINE_ENDING) *reason="CSV_LINE_ENDING";
+    else if (parsed==MD_CSV_LIMIT) *reason="SPECIALIZED_RESOURCE_LIMIT";
+    else if (json && (parsed==MD_CSV_INVALID || parsed==MD_CSV_NOT_RECTANGULAR)) *reason="JSON_TABLE_INVALID";
+    else if (parsed!=MD_CSV_OK) *reason=csv_extended_failure(parsed);
+    return status;
+}
+
+static int diff_storage_field(const MdJsonStorage *storage,int object,const char *key)
+{
+    if (object<0 || storage->nodes[object].kind!=MD_JSON_OBJECT) return -1;
+    size_t length=strlen(key);
+    for (int i=storage->nodes[object].child;i>=0;i=storage->nodes[i].next) {
+        const MdJsonNode *node=&storage->nodes[i];
+        if (node->key_len==length && !memcmp(node->key,key,length)) return i;
+    }
+    return -1;
+}
+
+static bool diff_storage_value(const MdJsonStorage *storage,int node,MdJsonKind kind,const char *value)
+{
+    return node>=0 && storage->nodes[node].kind==kind &&
+           (!value || (storage->nodes[node].text_len==strlen(value) &&
+                       !memcmp(storage->nodes[node].text,value,strlen(value))));
+}
+
+static bool diff_archive_changes(const MdRecorded *prior,const char *format,MdJsonSpan *changes)
+{
+    const size_t bytes=prior->binary_size,nodes=bytes/2u+1u;
+    MdJsonStorage storage={
+        .nodes=malloc(nodes*sizeof(MdJsonNode)),.spans=malloc(nodes*sizeof(MdJsonSpan)),.arena=malloc(bytes+1u),
+        .node_cap=nodes,.arena_cap=bytes+1u,.byte_cap=MD_BINARY_OUTPUT_LIMIT,.depth_limit=64u
+    };
+    bool ok=false;
+    if (storage.nodes && storage.spans && storage.arena &&
+        md_json_parse_document_into(&storage,prior->binary,bytes,NULL)==MD_JSON_PARSE_OK) {
+        int report=diff_storage_field(&storage,0,"報告");
+        int list=diff_storage_field(&storage,report,"changes");
+        ok=diff_storage_value(&storage,diff_storage_field(&storage,0,"版"),MD_JSON_NUMBER,"1") &&
+           diff_storage_value(&storage,diff_storage_field(&storage,0,"判断ID"),MD_JSON_STRING,prior->id) &&
+           diff_storage_value(&storage,diff_storage_field(&storage,report,"比較種別"),MD_JSON_STRING,format) &&
+           diff_storage_value(&storage,diff_storage_field(&storage,report,"根拠"),MD_JSON_ARRAY,NULL) &&
+           diff_storage_value(&storage,diff_storage_field(&storage,report,"照合位置"),MD_JSON_ARRAY,NULL) &&
+           diff_storage_value(&storage,list,MD_JSON_ARRAY,NULL);
+        if (ok) *changes=storage.spans[list];
+    }
+    free(storage.nodes); free(storage.spans); free(storage.arena);
+    return ok;
+}
+
+static MdStatus project_archived_diff(const RequestContext *ctx,const MdRecorded *prior,MdJsonSpan changes,
+                                     size_t count,DecisionDetails *details,const char **reason)
+{
+    const char prefix[]="{\"changes\":";
+    const char suffix[]="}\n";
+    const size_t bytes=changes.end-changes.begin;
+    const size_t length=sizeof prefix-1u+bytes+sizeof suffix-1u;
+    if (!bytes || changes.end>prior->binary_size || length>MD_BINARY_OUTPUT_LIMIT) return MD_ERROR;
+    char *payload=malloc(length+1u);
+    if (!payload) return MD_ERROR;
+    memcpy(payload,prefix,sizeof prefix-1u);
+    memcpy(payload+sizeof prefix-1u,(const char *)prior->binary+changes.begin,bytes);
+    memcpy(payload+sizeof prefix-1u+bytes,suffix,sizeof suffix);
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    if (length<MD_WIRE_CAP-2000u) {
+        md_write(&w,"{\"種別\":\"JSON\",\"値\":");
+        md_write(&w,payload);
+        md_write(&w,"}");
+        MdJson check;
+        if (w.ok && md_json_parse(&check,w.buf,w.len) && check.count<=MD_JSON_NODES-86u) {
+            finish_chat_history(prior->id,&w,false,details,reason);
+            free(payload);
+            return MD_OK;
+        }
+    }
+    if (!matches_binary_result(ctx,payload,length)) {
+        free(payload);
+        details->quote[0]='\0';
+        *reason="SPECIALIZED_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    w=(MdWriter){details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"件数\":");
+    write_join_size(&w,count);
+    if (!record_binary_output(&w,table_diff_projection,payload,length,NULL)) w.ok=false;
+    md_write(&w,"}}");
+    finish_chat_history(prior->id,&w,false,details,reason);
+    if (details->quote[0] && ctx->binary_output && !ctx->rechecking)
+        *ctx->binary_output=(MdBinaryOutput){payload,length};
+    else free(payload);
+    return MD_OK;
+}
+
+static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *prior,bool changes_only,
+                                  DecisionDetails *details,const char **reason)
+{
+    MdJson saved;
+    const char *capability=NULL;
+    int body=-1;
+    *reason="TABLE_DIFF_RESULT_UNAVAILABLE";
+    if (!prior || !prior->active || prior->cancelled || prior->topic_break) return MD_OK;
+    for (size_t depth=0;depth<2u;++depth) {
+        const char *wire=md_record_wire(prior);
+        if (!wire || !md_json_parse(&saved,wire,strlen(wire)) || !header(&saved,"判断",prior->id,ctx->scope))
+            return MD_ERROR;
+        body=field(&saved,0,"本体");
+        capability=identifier_node(&saved,field(&saved,field(&saved,body,"専門能力"),"識別"));
+        if (!table_diff_id(capability)) return MD_OK;
+        int original=field(&saved,field(&saved,body,"成果"),"識別");
+        const char *source=identifier_node(&saved,original);
+        if (!source || !strcmp(source,prior->id)) break;
+        if (depth!=0) return MD_OK;
+        prior=latest_judgment(ctx,source);
+        if (!prior || !prior->active || prior->cancelled || prior->topic_break) return MD_OK;
+    }
+    int value=-1;
+    int descriptor=report_descriptor(&saved,body,&value,table_diff_report);
+    int roots=field(&saved,value,"根拠"), differences=field(&saved,value,"changes");
+    size_t count;
+    const bool csv=!strcmp(capability,csv_diff_capability);
+    const char *format=csv ? "CSV" : "JSON表";
+    if (!str_is(&saved,field(&saved,value,"比較種別"),format) ||
+        !kind(&saved,roots,MD_JSON_ARRAY) || children(&saved,roots)!=2u ||
+        !nonnegative_index(&saved,field(&saved,value,"件数"),65536u+8192u,&count)) return MD_ERROR;
+    size_t inputs=0;
+    for (int node=saved.nodes[roots].child;node>=0;node=saved.nodes[node].next) {
+        const char *id=identifier_node(&saved,field(&saved,node,"資料ID"));
+        if (!id) return MD_ERROR;
+        if (str_is(&saved,field(&saved,body,"原文参照"),id)) continue;
+        const MdRecorded *source=record_by_id(ctx->records,ctx->count,id);
+        if (!source || !source->active || source->cancelled || source->kind!=MD_SAVE_EVIDENCE)
+            return MD_OK;
+        if (!inputs || strcmp(details->source_ids[0],source->id)) details->source_ids[inputs++]=source->id;
+    }
+    MdJsonSpan changes={0};
+    if (descriptor>=0) {
+        if (!verify_binary_descriptor(prior,&saved,descriptor) ||
+            !diff_archive_changes(prior,format,&changes)) return MD_ERROR;
+    } else if (!kind(&saved,differences,MD_JSON_ARRAY) || children(&saved,differences)!=count) return MD_ERROR;
+
+    if (changes_only && descriptor>=0) {
+        MdStatus status=project_archived_diff(ctx,prior,changes,count,details,reason);
+        if (status!=MD_OK || !details->quote[0]) return status;
+    } else {
+        MdWriter w={details->quote,0,sizeof details->quote,true};
+        md_write(&w,"{\"種別\":\"JSON\",\"値\":{");
+        if (changes_only) {
+            md_write(&w,"\"changes\":");
+            md_write_json(&w,&saved,differences);
+        } else {
+            md_write(&w,"\"元判断\":"); md_quote_n(&w,prior->id,strlen(prior->id));
+            md_write(&w,",\"比較方法\":\"同じ列順の表を復号済みのキーと値で照合し、左の行・列順の差分に右だけの行を続けます。\"");
+            md_write(&w,",\"件数\":"); write_join_size(&w,count);
+            if (descriptor>=0) {
+                md_write(&w,",\"記録参照\":"); md_write_json(&w,&saved,descriptor);
+                md_write(&w,",\"根拠\":"); md_write_json(&w,&saved,roots);
+            } else {
+                md_write(&w,",\"報告\":"); md_write_json(&w,&saved,value);
+            }
+        }
+        md_write(&w,"}}");
+        finish_chat_history(prior->id,&w,false,details,reason);
+    }
+    if (details->quote[0]) {
+        details->capability_id=csv ? csv_diff_capability : json_diff_capability;
+        details->capability_version="1";
+        *reason=changes_only ? "TABLE_DIFF_CHANGES_READY" : "CHAT_EXPLANATION_READY";
     }
     return MD_OK;
 }
@@ -8108,6 +8571,8 @@ static const SpecializedCapability specialized_capabilities[] = {
     {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
     {"JSON集計","資料","json-table-group-statistics","1",evaluate_csv_extended},
     {"JSON内部結合","資料",table_join_capability,"1",evaluate_json_table_join},
+    {"CSV表比較","資料",csv_diff_capability,"1",evaluate_table_diff},
+    {"JSON表比較","資料",json_diff_capability,"1",evaluate_table_diff},
     {"群平均比較","資料","table-group-mean-maximum","1",evaluate_table_group_mean},
     {"CSV内部結合","資料","csv-inner-join","1",evaluate_csv_extended},
     {"記述統計","資料","exact-statistics","1",evaluate_specialized_analysis},
@@ -9724,6 +10189,11 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
     int type = field(j,target,"種別");
+    if (ctx->c70_r31 && str_is(j,field(j,display,"形式"),"差分JSON")) {
+        if (ctx->parts || !str_is(j,action,"再表示") || !str_is(j,type,"判断") ||
+            !object_size(j,target,1u) || !object_size(j,display,1u+(size_t)(lang>=0))) return MD_REJECTED;
+        return project_table_diff(ctx,latest_judgment(ctx,NULL),true,details,reason);
+    }
     if (ctx->c70_r20 && !ctx->parts && str_is(j,type,"判断") && object_size(j,target,1u)) {
         int format=field(j,display,"形式"), style=field(j,display,"文体");
         bool detail=str_is(j,action,"説明") && str_is(j,style,"詳細") &&
@@ -11424,6 +11894,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r28 = grammar >= MD_INPUT_C70_R28,
         .c70_r29 = grammar >= MD_INPUT_C70_R29,
         .c70_r30 = grammar >= MD_INPUT_C70_R30,
+        .c70_r31 = grammar >= MD_INPUT_C70_R31,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output

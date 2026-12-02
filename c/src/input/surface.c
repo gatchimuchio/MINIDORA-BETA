@@ -4105,17 +4105,30 @@ static bool attached_collection(Cursor c,bool tables,MdSurface *out)
     return true;
 }
 
-static bool specialized_document_before(Cursor *c, const char *marker,
-                                         MdSurface *out, bool comparison)
+static bool exact_table_target(Cursor c,MdSurface *target)
+{
+    Cursor named=c;
+    if ((take_word(&named,"document") || take_phrase(&named,"資料")) &&
+        specialized_quote(&named,&target->object) && named.at==named.end &&
+        target->object.begin<target->object.end) {
+        target->object_kind=MD_SURFACE_TARGET_TEXT;
+        return true;
+    }
+    return specialized_target(c,target) && target->object_kind==MD_SURFACE_TARGET_DOCUMENT_ID;
+}
+
+static bool take_folded_phrase(Cursor *c,const char *phrase);
+
+static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison,bool exact)
 {
     for (size_t i = c->at+1u; i < c->end; ++i) {
         Cursor tail = *c;
         tail.at = i;
-        if (!take_specialized_phrase(&tail,marker)) continue;
+        if (!(exact ? take_folded_phrase(&tail,marker) : take_specialized_phrase(&tail,marker))) continue;
         Cursor source = *c;
         source.end = i;
         MdSurface target = {0};
-        if (!specialized_target(source,&target)) continue;
+        if (!(exact ? exact_table_target(source,&target) : specialized_target(source,&target))) continue;
         if (comparison) {
             out->comparison = target.object;
             out->comparison_kind = target.object_kind;
@@ -4127,6 +4140,11 @@ static bool specialized_document_before(Cursor *c, const char *marker,
         return true;
     }
     return false;
+}
+
+static bool specialized_document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison)
+{
+    return document_before(c,marker,out,comparison,false);
 }
 
 static bool json_pointer_request(Cursor c, MdSurface *out)
@@ -6806,23 +6824,34 @@ bool md_surface_parse_c70_r23(const char *text,size_t bytes,MdSurfaceDocument *o
 
 typedef struct {
     const char *operation, *ja_inline, *ja_attachment, *ja_between, *ja_action, *en_command;
-} JsonTableRequest;
+    bool attachment_only;
+} TableRequest;
 
-static const JsonTableRequest json_table_group={
-    "JSON集計","json表の","のjson表の","ごとに","の統計量を計算して","json-table-group-statistics"
+static const TableRequest json_table_group={
+    .operation="JSON集計",.ja_inline="json表の",.ja_attachment="のjson表の",.ja_between="ごとに",
+    .ja_action="の統計量を計算して",.en_command="json-table-group-statistics"
 };
-static const JsonTableRequest json_table_join={
-    "JSON内部結合","json表を","のjson表を","と","で内部結合して","json-table-inner-join"
+static const TableRequest json_table_join={
+    .operation="JSON内部結合",.ja_inline="json表を",.ja_attachment="のjson表を",.ja_between="と",
+    .ja_action="で内部結合して",.en_command="json-table-inner-join"
+};
+static const TableRequest csv_table_compare={
+    .operation="CSV表比較",.ja_attachment="のcsvを列",.ja_action="で比較して",
+    .en_command="csv-compare-by",.attachment_only=true
+};
+static const TableRequest json_table_compare={
+    .operation="JSON表比較",.ja_inline="json表を列",.ja_attachment="のjson表を列",
+    .ja_action="で比較して",.en_command="json-table-compare"
 };
 
-static bool json_table_header_space(const char *text,MdSurfaceSpan *raw)
+static bool table_header_space(const char *text,MdSurfaceSpan *raw)
 {
     size_t start=raw->begin;
     while (raw->begin<raw->end && (text[raw->begin]==' ' || text[raw->begin]=='\t')) ++raw->begin;
     return raw->begin!=start;
 }
 
-static bool json_table_column(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurfaceSpan *field)
+static bool table_column(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurfaceSpan *field)
 {
     size_t at=raw->begin;
     if (at==raw->end) return false;
@@ -6834,21 +6863,23 @@ static bool json_table_column(const char *text,MdSurfaceSpan *raw,bool ja_form,M
     return true;
 }
 
-static bool json_table_columns(const char *text,MdSurfaceSpan *raw,const JsonTableRequest *shape,
-                               bool ja_form,MdSurface *request)
+static bool table_columns(const char *text,MdSurfaceSpan *raw,const TableRequest *shape,
+                          bool ja_form,MdSurface *request)
 {
-    if (!json_table_column(text,raw,ja_form,&request->fields[0]) ||
-        !(ja_form ? analysis_take(text,raw,shape->ja_between) : json_table_header_space(text,raw)) ||
-        !json_table_column(text,raw,ja_form,&request->fields[1])) return false;
+    if (!table_column(text,raw,ja_form,&request->fields[0])) return false;
+    if (shape->ja_between &&
+        (!(ja_form ? analysis_take(text,raw,shape->ja_between) : table_header_space(text,raw)) ||
+         !table_column(text,raw,ja_form,&request->fields[1]))) return false;
     if (ja_form) {
         if (!analysis_take(text,raw,shape->ja_action)) return false;
         (void)analysis_take(text,raw,"ください");
     }
-    (void)json_table_header_space(text,raw);
+    (void)table_header_space(text,raw);
+    request->amount=shape->ja_between ? 2u : 1u;
     return true;
 }
 
-static bool json_table_named_document(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
+static bool table_named_document(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
 {
     MdSurfaceSpan rest=*raw, name;
     if (!analysis_take(text,&rest,ja_form ? "資料" : "document") ||
@@ -6860,12 +6891,12 @@ static bool json_table_named_document(const char *text,MdSurfaceSpan *raw,bool j
     return true;
 }
 
-static bool json_table_attachment(const char *text,MdSurfaceSpan raw,const JsonTableRequest *shape,
-                                  bool ja_form,MdSurface *request)
+static bool table_attachment(const char *text,MdSurfaceSpan raw,const TableRequest *shape,
+                             bool ja_form,MdSurface *request)
 {
-    if (json_table_named_document(text,&raw,ja_form,request)) {
+    if (table_named_document(text,&raw,ja_form,request)) {
         if (ja_form && (!analysis_take(text,&raw,shape->ja_attachment) ||
-                        !json_table_columns(text,&raw,shape,true,request)))
+                        !table_columns(text,&raw,shape,true,request)))
             return false;
         return raw.begin==raw.end;
     }
@@ -6879,7 +6910,7 @@ static bool json_table_attachment(const char *text,MdSurfaceSpan raw,const JsonT
             MdSurfaceSpan tail={raw.begin+tokens[i].extent.begin,raw.end};
             if (!analysis_take(text,&tail,shape->ja_attachment)) continue;
             c.end=i;
-            if (!conversion_document(c,request) || !json_table_columns(text,&tail,shape,true,request) ||
+            if (!conversion_document(c,request) || !table_columns(text,&tail,shape,true,request) ||
                 tail.begin!=tail.end) return false;
             break;
         }
@@ -6899,28 +6930,80 @@ static bool json_table_attachment(const char *text,MdSurfaceSpan raw,const JsonT
     return true;
 }
 
-static bool json_table_request(const char *text,MdSurfaceSpan raw,const JsonTableRequest *shape,
-                               MdSurface *request)
+static bool table_request(const char *text,MdSurfaceSpan raw,const TableRequest *shape,MdSurface *request)
 {
     MdSurfaceSpan rest=raw;
-    bool ja_form=analysis_take(text,&rest,shape->ja_inline);
+    bool ja_form=shape->ja_inline && analysis_take(text,&rest,shape->ja_inline);
     if (!ja_form && !analysis_take(text,&rest,shape->en_command)) {
         (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
-        return json_table_attachment(text,raw,shape,true,request);
+        return table_attachment(text,raw,shape,true,request);
     }
-    if (!ja_form && !json_table_header_space(text,&rest)) return false;
-    if (!json_table_columns(text,&rest,shape,ja_form,request)) return false;
+    if (!ja_form && !table_header_space(text,&rest)) return false;
+    if (!table_columns(text,&rest,shape,ja_form,request)) return false;
     if (analysis_take(text,&rest,":") || analysis_take(text,&rest,"：")) {
         rest=algebra_trim(text,rest);
-        if (rest.begin==rest.end || text[rest.begin]!='{') return false;
+        if (shape->attachment_only || rest.begin==rest.end || text[rest.begin]!='{') return false;
         request->object_kind=MD_SURFACE_TARGET_TEXT;
         request->object=rest;
         return true;
     }
-    if (ja_form || rest.begin==request->fields[1].end+1u ||
-        !analysis_take(text,&rest,"from") || !json_table_header_space(text,&rest)) return false;
+    if (ja_form || rest.begin==request->fields[request->amount-1u].end+1u ||
+        !analysis_take(text,&rest,"from") || !table_header_space(text,&rest)) return false;
     (void)algebra_tail(text,&rest,".");
-    return json_table_attachment(text,rest,shape,false,request);
+    return table_attachment(text,rest,shape,false,request);
+}
+
+static bool table_compare_pair(const char *text,MdSurfaceSpan raw,MdSurface *request)
+{
+    (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,raw.end,tokens,true,true,true,true,true,true);
+    if (!count) return false;
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    const TableRequest *shape;
+    bool use_english=take_word(&c,"compare");
+    if (use_english) {
+        (void)take(&c,DEFINITE);
+        if (take_word(&c,"csv")) {
+            shape=&csv_table_compare;
+            (void)take_word(&c,"tables");
+        } else if (take_specialized_phrase(&c,"json tables")) {
+            shape=&json_table_compare;
+        } else return false;
+        if (!take_word(&c,"in") || !document_before(&c,"with",request,false,true) ||
+            !document_before(&c,"on",request,true,true)) return false;
+    } else {
+        if (!document_before(&c,"と",request,false,true)) return false;
+        shape=&csv_table_compare;
+        if (!document_before(&c,shape->ja_attachment,request,true,true)) {
+            shape=&json_table_compare;
+            if (!document_before(&c,shape->ja_attachment,request,true,true)) return false;
+        }
+    }
+    if (request->object_kind!=request->comparison_kind || c.at==c.end) return false;
+    MdSurfaceSpan tail={tokens[c.at].extent.begin,raw.end};
+    if (!table_columns(text,&tail,shape,!use_english,request) || tail.begin!=tail.end) return false;
+    request->operation=shape->operation;
+    if (request->object_kind==MD_SURFACE_TARGET_TEXT) request->referenced_operation="資料名";
+    return true;
+}
+
+static bool table_compare_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    const TableRequest *const formats[]={&csv_table_compare,&json_table_compare};
+    MdSurface request;
+    for (size_t i=0;i<sizeof formats/sizeof *formats;++i) {
+        const TableRequest *shape=formats[i];
+        request=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation=shape->operation};
+        if (!table_request(text,raw,shape,&request)) continue;
+        *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+        return true;
+    }
+    request=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes}};
+    if (!table_compare_pair(text,raw,&request)) return false;
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
 }
 
 static bool group_mean_english_metric(Cursor *c)
@@ -7021,7 +7104,7 @@ bool md_surface_parse_c70_r24(const char *text,size_t bytes,MdSurfaceDocument *o
     } else {
         request.operation=json_table_group.operation;
         request.amount=2u;
-        if (!json_table_request(text,raw,&json_table_group,&request))
+        if (!table_request(text,raw,&json_table_group,&request))
             return md_surface_parse_c70_r23(text,bytes,out);
     }
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
@@ -7035,7 +7118,7 @@ bool md_surface_parse_c70_r25(const char *text,size_t bytes,MdSurfaceDocument *o
     MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
     MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},
                        .operation=json_table_join.operation,.amount=2u};
-    if (!json_table_request(text,raw,&json_table_join,&request))
+    if (!table_request(text,raw,&json_table_join,&request))
         return md_surface_parse_c70_r24(text,bytes,out);
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
@@ -7258,6 +7341,41 @@ bool md_surface_parse_c70_r29(const char *text,size_t bytes,MdSurfaceDocument *o
            md_surface_parse_c70_r25(text,bytes,out);
 }
 
+static bool table_diff_followup(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
+    if (analysis_take(text,&raw,"差分だけ")) {
+        (void)analysis_take(text,&raw,"を");
+        if (!analysis_take(text,&raw,"jsonで")) return false;
+        (void)(analysis_take(text,&raw,"返して") || analysis_take(text,&raw,"表示して"));
+        if (raw.begin!=raw.end) return false;
+    } else {
+        Token tokens[TOKEN_LIMIT];
+        size_t count=tokenize(text+raw.begin,raw.end-raw.begin,tokens,true,true,true,true,true,true);
+        if (!count) return false;
+        Cursor c={.source=text+raw.begin,.tokens=tokens,.end=count};
+        (void)(take_word(&c,"return") || take_word(&c,"show"));
+        if (!take_word(&c,"only")) return false;
+        (void)take(&c,DEFINITE);
+        if (!(take_word(&c,"changes") || take_word(&c,"differences")) ||
+            !(take_word(&c,"as") || take_word(&c,"in")) || !take_word(&c,"json") || c.at!=c.end)
+            return false;
+    }
+    MdSurface request={.kind=MD_SURFACE_CHAT,.operation="再表示",.span={0,bytes},
+                       .object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT,.output_format="差分JSON"};
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r31(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    return table_compare_request(text,bytes,out) || table_diff_followup(text,bytes,out) ||
+           md_surface_parse_c70_r29(text,bytes,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;
@@ -7279,7 +7397,7 @@ static bool phrase_is(const char *input, size_t n, const char *phrase)
     return at == n && !phrase[p];
 }
 
-static bool condition_phrase(Cursor *c, const char *phrase)
+static bool take_folded_phrase(Cursor *c, const char *phrase)
 {
     if (c->at == c->end || c->tokens[c->at].kind == QUOTE) return false;
     size_t start = c->tokens[c->at].extent.begin;
@@ -7326,7 +7444,7 @@ static bool condition_compare(Cursor *c, MdSurfacePredicate *pred, bool *negated
     const size_t n = trailing ? sizeof(suffix)/sizeof(*suffix) : sizeof(infix)/sizeof(*infix);
     for (size_t i = 0; i < n; ++i) {
         const char *lexeme = trailing ? suffix[i].lexeme : infix[i].lexeme;
-        if (!condition_phrase(c,lexeme)) continue;
+        if (!take_folded_phrase(c,lexeme)) continue;
         *pred = trailing ? suffix[i].kind : infix[i].kind;
         *negated = trailing ? suffix[i].not_equal : infix[i].not_equal;
         return true;
@@ -7348,29 +7466,29 @@ static bool condition_atom(ConditionParser *p, unsigned depth, size_t *out)
 {
     Cursor *c = &p->cursor;
     if (depth >= 12) return false;
-    if (condition_phrase(c,"not") || condition_phrase(c,"¬") || condition_phrase(c,"否定")) {
+    if (take_folded_phrase(c,"not") || take_folded_phrase(c,"¬") || take_folded_phrase(c,"否定")) {
         size_t child;
         return condition_atom(p,depth+1,&child) &&
                condition_append(p,(MdSurfaceConditionNode){.kind=MD_PREDICATE_NOT,.left=child},out);
     }
-    bool jp_group = condition_phrase(c,"（");
-    if (jp_group || condition_phrase(c,"("))
-        return condition_logic(p,depth+1,true,out) && condition_phrase(c,jp_group ? "）" : ")");
+    bool jp_group = take_folded_phrase(c,"（");
+    if (jp_group || take_folded_phrase(c,"("))
+        return condition_logic(p,depth+1,true,out) && take_folded_phrase(c,jp_group ? "）" : ")");
     MdSurfaceConditionNode leaf = {0};
-    if (condition_phrase(c,"exists")) {
+    if (take_folded_phrase(c,"exists")) {
         leaf.kind = MD_PREDICATE_EXISTS;
         return condition_term(c,&leaf.first) && condition_append(p,leaf,out);
     }
     if (!condition_term(c,&leaf.first)) return false;
-    if (condition_phrase(c,"exists") || condition_phrase(c,"が存在する")) {
+    if (take_folded_phrase(c,"exists") || take_folded_phrase(c,"が存在する")) {
         leaf.kind = MD_PREDICATE_EXISTS;
         return condition_append(p,leaf,out);
     }
     bool negated = false;
-    if (condition_phrase(c,"は") || condition_phrase(c,"が")) {
+    if (take_folded_phrase(c,"は") || take_folded_phrase(c,"が")) {
         if (!condition_term(c,&leaf.second) || !condition_compare(c,&leaf.kind,&negated,true)) return false;
     } else {
-        (void)condition_phrase(c,"is");
+        (void)take_folded_phrase(c,"is");
         if (!condition_compare(c,&leaf.kind,&negated,false) || !condition_term(c,&leaf.second)) return false;
     }
     if (!condition_append(p,leaf,out)) return false;
@@ -7383,8 +7501,8 @@ static bool condition_logic(ConditionParser *p, unsigned depth, bool disjunction
     Cursor *c = &p->cursor;
     for (;;) {
         bool join = disjunction ?
-            condition_phrase(c,"or") || condition_phrase(c,"または") || condition_phrase(c,"∨") :
-            condition_phrase(c,"and") || condition_phrase(c,"かつ") || condition_phrase(c,"∧");
+            take_folded_phrase(c,"or") || take_folded_phrase(c,"または") || take_folded_phrase(c,"∨") :
+            take_folded_phrase(c,"and") || take_folded_phrase(c,"かつ") || take_folded_phrase(c,"∧");
         if (!join) return true;
         size_t right;
         if (!(disjunction ? condition_logic(p,depth,false,&right) : condition_atom(p,depth,&right)) ||
@@ -7395,21 +7513,21 @@ static bool condition_logic(ConditionParser *p, unsigned depth, bool disjunction
 
 static bool condition_intent(Cursor *c, MdSurfaceSpan *quoted)
 {
-    if (condition_phrase(c,"条件を登録して") || condition_phrase(c,"条件を登録")) {
-        if (!condition_phrase(c,"：") && !condition_phrase(c,":")) (void)take(c,COMMA);
+    if (take_folded_phrase(c,"条件を登録して") || take_folded_phrase(c,"条件を登録")) {
+        if (!take_folded_phrase(c,"：") && !take_folded_phrase(c,":")) (void)take(c,COMMA);
         return true;
     }
-    if (condition_phrase(c,"条件：") || condition_phrase(c,"条件:")) return true;
-    if (condition_phrase(c,"define") || condition_phrase(c,"register")) {
+    if (take_folded_phrase(c,"条件：") || take_folded_phrase(c,"条件:")) return true;
+    if (take_folded_phrase(c,"define") || take_folded_phrase(c,"register")) {
         (void)take(c,ARTICLE);
         (void)take(c,DEFINITE);
-        if (!condition_phrase(c,"condition")) return false;
-        if (!condition_phrase(c,"that") && !condition_phrase(c,":")) (void)take(c,COMMA);
+        if (!take_folded_phrase(c,"condition")) return false;
+        if (!take_folded_phrase(c,"that") && !take_folded_phrase(c,":")) (void)take(c,COMMA);
         return true;
     }
     if (peek(c) != QUOTE) return false;
     *quoted = c->tokens[c->at++].span;
-    return (condition_phrase(c,"を条件として登録して") || condition_phrase(c,"を条件として登録")) &&
+    return (take_folded_phrase(c,"を条件として登録して") || take_folded_phrase(c,"を条件として登録")) &&
            c->at == c->end;
 }
 

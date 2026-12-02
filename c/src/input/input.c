@@ -74,6 +74,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R28] = MD_INPUT_VERSION_C70_R28,
     [MD_INPUT_C70_R29] = MD_INPUT_VERSION_C70_R29,
     [MD_INPUT_C70_R30] = MD_INPUT_VERSION_C70_R30,
+    [MD_INPUT_C70_R31] = MD_INPUT_VERSION_C70_R31,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1213,7 +1214,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             }
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R29 ? md_surface_parse_c70_r29(source,n,&document) :
+                (grammar >= MD_INPUT_C70_R31 ? md_surface_parse_c70_r31(source,n,&document) :
+                 grammar >= MD_INPUT_C70_R29 ? md_surface_parse_c70_r29(source,n,&document) :
                  grammar >= MD_INPUT_C70_R28 ? md_surface_parse_c70_r28(source,n,&document) :
                  grammar >= MD_INPUT_C70_R25 ? md_surface_parse_c70_r25(source,n,&document) :
                  grammar >= MD_INPUT_C70_R24 ? md_surface_parse_c70_r24(source,n,&document) :
@@ -1272,6 +1274,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R30,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R31,"ja",input);
 }
 

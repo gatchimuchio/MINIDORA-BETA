@@ -3,18 +3,23 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define MD_CSV_ROW_LIMIT 4097u
 #define MD_CSV_COLUMN_LIMIT 128u
 #define MD_CSV_CELL_LIMIT 16384u
 #define MD_CSV_SOURCE_LIMIT 1048576u
+#define MD_CSV_COMPARE_COLUMN_LIMIT 256u
+#define MD_CSV_COMPARE_CELL_LIMIT 65536u
+#define MD_CSV_COMPARE_SOURCE_LIMIT 256000u
 #define MD_JSON_TABLE_SOURCE_LIMIT 256000u
 #define MD_JSON_TABLE_NODE_LIMIT 32768u
 
 typedef enum {
     MD_CSV_OK, MD_CSV_INVALID, MD_CSV_NOT_RECTANGULAR,
     MD_CSV_LIMIT, MD_CSV_NO_MEMORY, MD_CSV_COLUMN_NOT_FOUND,
-    MD_CSV_DUPLICATE_COLUMN, MD_CSV_DUPLICATE_KEY, MD_CSV_EMPTY_DATA
+    MD_CSV_DUPLICATE_COLUMN, MD_CSV_DUPLICATE_KEY, MD_CSV_EMPTY_DATA,
+    MD_CSV_HEADER_MISMATCH, MD_CSV_PAIR_MARKERS, MD_CSV_LINE_ENDING
 } MdCsvStatus;
 
 typedef enum {
@@ -29,6 +34,8 @@ typedef struct {
     size_t decoded_offset;
 } MdCsvCell;
 
+typedef struct { size_t begin, end; } MdCsvSpan;
+
 typedef struct {
     const char *source;
     size_t length, begin, end;
@@ -36,6 +43,8 @@ typedef struct {
     MdCsvCell *cells;
     char *decoded;
     size_t decoded_size;
+    MdCsvSpan *row_spans;
+    bool compare_profile;
 } MdCsvTable;
 
 /* RFC 4180 quoting with CRLF or LF records, UTF-8, an optional initial
@@ -46,6 +55,15 @@ typedef struct {
    in its operation and can always recover the exact decoded text. */
 MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
                          size_t end, MdCsvTable *out);
+/* A comparison can carry up to 4096 data rows plus its header. The wider
+   column and cell limits apply here while the legacy parser keeps its limits. */
+MdCsvStatus md_csv_parse_compare(const char *source, size_t length, size_t begin,
+                                 size_t end, MdCsvTable *out);
+/* Parse one attachment with exact ordered ASCII reserved markers or complete
+   Japanese 変更前/変更後 label lines. Both tables retain absolute source offsets.
+   On error both outputs own no data and carry the same fault offset. */
+MdCsvStatus md_csv_pair_parse(const char *source, size_t length, size_t begin,
+                              size_t end, MdCsvTable *left, MdCsvTable *right);
 /* Read the named JSON string table schema {"columns":[...],"rows":[[...],...]}.
    Row 0 contains decoded column labels. Values are owned by the table and
    their ranges still refer to the original UTF-8 source, including quotes.
@@ -61,6 +79,8 @@ MdCsvStatus md_json_table_parse_wide(const char *source, size_t length, size_t b
 MdCsvStatus md_json_table_pair_parse(const char *source, size_t length, size_t begin,
                                      size_t end, MdCsvTable *left, MdCsvTable *right);
 const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column);
+/* A CSV row excludes its record terminator. A JSON row includes both brackets. */
+bool md_csv_row_span(const MdCsvTable *table, size_t row, size_t *begin, size_t *end);
 /* The destination has room for decoded_bytes + 1 and is separate from the source. */
 bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell,
                    char *out, size_t cap);
@@ -102,5 +122,24 @@ MdCsvStatus md_csv_inner_join(const MdCsvTable *left, size_t left_key,
                               const MdCsvTable *right, size_t right_key,
                               MdCsvJoin *out);
 void md_csv_join_release(MdCsvJoin *join);
+
+typedef enum { MD_CSV_CELL_CHANGED, MD_CSV_ROW_REMOVED, MD_CSV_ROW_ADDED } MdCsvChangeKind;
+typedef struct {
+    MdCsvChangeKind kind;
+    size_t left_row, right_row, column;
+} MdCsvChange;
+typedef struct { size_t key_column, matched, changed, removed, added, count; } MdCsvDiff;
+typedef MdCsvStatus (*MdCsvDiffVisit)(void *context, const MdCsvChange *change);
+
+/* Both header rows must have the same decoded names in the same order.
+   Keys and cells use exact decoded bytes. Changes follow left row and column
+   order, then right-only rows in source order. A zero row or a SIZE_MAX column
+   marks an absent side or a whole-row change. A visitor may be NULL to count
+   only. Before visitation out->key_column identifies the selected key. Other
+   fields contain the final stats only on success. After any failure discard
+   the visited entries. */
+MdCsvStatus md_csv_diff(const MdCsvTable *left, const MdCsvTable *right,
+                        const char *key, size_t key_bytes, MdCsvDiffVisit visit,
+                        void *context, MdCsvDiff *out);
 
 #endif

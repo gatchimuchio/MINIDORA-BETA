@@ -79,8 +79,8 @@ static bool scan_cell(const char *s, size_t end, size_t *at, MdCsvCell *cell) {
 }
 
 static MdCsvStatus save_cell(MdCsvTable *table, size_t *capacity, size_t count,
-                             MdCsvCell cell) {
-    if (count == MD_CSV_CELL_LIMIT) return MD_CSV_LIMIT;
+                             size_t limit, MdCsvCell cell) {
+    if (count == limit) return MD_CSV_LIMIT;
     if (count == *capacity) {
         size_t grown = *capacity ? *capacity*2u : 32u;
         MdCsvCell *cells = realloc(table->cells,grown*sizeof(*cells));
@@ -92,12 +92,65 @@ static MdCsvStatus save_cell(MdCsvTable *table, size_t *capacity, size_t count,
     return MD_CSV_OK;
 }
 
-MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
-                         size_t end, MdCsvTable *out) {
+typedef enum { CSV_ASCII_MARKERS, CSV_JAPANESE_MARKERS } CsvMarkerStyle;
+typedef enum { CSV_NOT_MARKER, CSV_LEFT_MARKER, CSV_RIGHT_MARKER } CsvMarker;
+typedef struct { bool left; size_t next; } CsvPairSection;
+
+static const char *const ascii_markers[] = {
+    "--- MINIDORA LEFT CSV ---", "--- MINIDORA RIGHT CSV ---"
+};
+
+static bool at_text(const char *source, size_t at, size_t end, const char *text) {
+    size_t bytes = strlen(text);
+    return bytes <= end-at && !memcmp(source+at,text,bytes);
+}
+
+static CsvMarker csv_marker(const char *source, size_t at, size_t end, CsvMarkerStyle style,
+                            size_t *next) {
+    static const char *const japanese_markers[] = {"変更前","変更後"};
+    const char *const *markers = style == CSV_ASCII_MARKERS ? ascii_markers : japanese_markers;
+    for (size_t i=0;i<2;++i) {
+        if (!at_text(source,at,end,markers[i])) continue;
+        size_t finish = at+strlen(markers[i]);
+        if (style == CSV_JAPANESE_MARKERS) {
+            if (at_text(source,finish,end,":")) ++finish;
+            else if (at_text(source,finish,end,"：")) finish += sizeof "：" - 1u;
+            else return CSV_NOT_MARKER;
+        }
+        if (at_text(source,finish,end,"\r\n")) finish += 2u;
+        else if (at_text(source,finish,end,"\n")) ++finish;
+        else if (finish != end) return CSV_NOT_MARKER;
+        *next = finish;
+        return i == 0 ? CSV_LEFT_MARKER : CSV_RIGHT_MARKER;
+    }
+    return CSV_NOT_MARKER;
+}
+
+static bool ascii_markers_unique(const char *source, size_t begin, size_t end, size_t *right) {
+    bool seen[2] = {false};
+    for (size_t at=begin;at<end;++at) {
+        if (source[at] != '-') continue;
+        for (size_t i=0;i<2;++i) {
+            if (!at_text(source,at,end,ascii_markers[i])) continue;
+            if (seen[i]) return false;
+            seen[i] = true;
+            if (i == 1u) *right = at;
+            at += strlen(ascii_markers[i])-1u;
+            break;
+        }
+    }
+    return seen[0] && seen[1];
+}
+
+static MdCsvStatus parse_csv(const char *source, size_t length, size_t begin, size_t end,
+                             bool compare, CsvPairSection *section, MdCsvTable *out) {
     if (!out) return MD_CSV_INVALID;
     *out = (MdCsvTable){.fault=begin};
     if (!source || begin >= end || end > length) return MD_CSV_INVALID;
-    if (end-begin > MD_CSV_SOURCE_LIMIT) return MD_CSV_LIMIT;
+    size_t source_limit = compare ? MD_CSV_COMPARE_SOURCE_LIMIT : MD_CSV_SOURCE_LIMIT;
+    size_t column_limit = compare ? MD_CSV_COMPARE_COLUMN_LIMIT : MD_CSV_COLUMN_LIMIT;
+    size_t cell_limit = compare ? MD_CSV_COMPARE_CELL_LIMIT : MD_CSV_CELL_LIMIT;
+    if (end-begin > source_limit) return MD_CSV_LIMIT;
     if (!md_utf8_valid(source+begin,end-begin)) return MD_CSV_INVALID;
     size_t at = begin;
     if (end-at >= 3 && !memcmp(source+at,"\xef\xbb\xbf",3)) at += 3;
@@ -105,17 +158,30 @@ MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
         out->fault = at;
         return MD_CSV_INVALID;
     }
-    MdCsvTable table = {.source=source,.length=length,.begin=begin,.end=end};
+    MdCsvTable table = {.source=source,.length=length,.begin=begin,.end=end,.compare_profile=compare};
     size_t count = 0, capacity = 0;
     MdCsvStatus status = MD_CSV_OK;
     while (at < end) {
+        if (section) {
+            size_t next = at;
+            CsvMarker marker = csv_marker(source,at,end,CSV_JAPANESE_MARKERS,&next);
+            if (marker != CSV_NOT_MARKER) {
+                if (!section->left || marker != CSV_RIGHT_MARKER || !table.rows || next == end) {
+                    status = MD_CSV_PAIR_MARKERS;
+                    break;
+                }
+                section->next = next;
+                table.end = at;
+                break;
+            }
+        }
         size_t columns = 0, row_begin = at;
         if (table.rows == MD_CSV_ROW_LIMIT) {
             status = MD_CSV_LIMIT;
             break;
         }
         for (;;) {
-            if (columns == MD_CSV_COLUMN_LIMIT) {
+            if (columns == column_limit) {
                 status = MD_CSV_LIMIT;
                 break;
             }
@@ -124,7 +190,7 @@ MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
                 status = MD_CSV_INVALID;
                 break;
             }
-            status = save_cell(&table,&capacity,count,cell);
+            status = save_cell(&table,&capacity,count,cell_limit,cell);
             if (status != MD_CSV_OK) break;
             ++count;
             ++columns;
@@ -132,26 +198,82 @@ MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
             ++at;
         }
         if (status != MD_CSV_OK) break;
+        bool cr = at < end && source[at] == '\r';
+        bool bare_cr = cr && (at+1 == end || source[at+1] != '\n');
+        if (bare_cr && compare) {
+            status = MD_CSV_LINE_ENDING;
+            break;
+        }
         if (table.rows && columns != table.columns) {
             at = row_begin;
             status = MD_CSV_NOT_RECTANGULAR;
             break;
         }
-        if (at < end && source[at] == '\r') {
-            if (at+1 == end || source[at+1] != '\n') {
-                status = MD_CSV_INVALID;
-                break;
-            }
-            ++at;
+        if (bare_cr) {
+            status = MD_CSV_INVALID;
+            break;
         }
+        if (cr) ++at;
         if (at < end) ++at;
         table.columns = columns;
         ++table.rows;
     }
+    if (status == MD_CSV_OK && section && section->left && !section->next)
+        status = MD_CSV_PAIR_MARKERS;
     if (status == MD_CSV_OK) *out = table;
     else {
         free(table.cells);
         out->fault = at;
+    }
+    return status;
+}
+
+MdCsvStatus md_csv_parse(const char *source, size_t length, size_t begin,
+                         size_t end, MdCsvTable *out) {
+    return parse_csv(source,length,begin,end,false,NULL,out);
+}
+
+MdCsvStatus md_csv_parse_compare(const char *source, size_t length, size_t begin,
+                                 size_t end, MdCsvTable *out) {
+    return parse_csv(source,length,begin,end,true,NULL,out);
+}
+
+MdCsvStatus md_csv_pair_parse(const char *source, size_t length, size_t begin, size_t end,
+                              MdCsvTable *left, MdCsvTable *right) {
+    if (left) *left = (MdCsvTable){.fault=begin};
+    if (right) *right = (MdCsvTable){.fault=begin};
+    if (!left || !right || left == right || !source || begin >= end || end > length) return MD_CSV_INVALID;
+    if (end-begin > MD_CSV_COMPARE_SOURCE_LIMIT) return MD_CSV_LIMIT;
+    CsvPairSection section = {.left=true};
+    CsvPairSection *framing = &section;
+    size_t payload = begin;
+    size_t left_end = end;
+    if (csv_marker(source,begin,end,CSV_ASCII_MARKERS,&payload) == CSV_LEFT_MARKER) {
+        size_t marker = 0;
+        if (!ascii_markers_unique(source,begin,end,&marker) || marker <= payload ||
+            source[marker-1u] != '\n' ||
+            csv_marker(source,marker,end,CSV_ASCII_MARKERS,&section.next) != CSV_RIGHT_MARKER ||
+            section.next == end) return MD_CSV_PAIR_MARKERS;
+        /* The LF or CRLF immediately before the reserved marker is framing.
+           Any earlier record terminator remains part of the exact left payload. */
+        left_end = marker-1u;
+        if (left_end > payload && source[left_end-1u] == '\r') --left_end;
+        framing = NULL;
+    } else {
+        if (csv_marker(source,begin,end,CSV_JAPANESE_MARKERS,&payload) != CSV_LEFT_MARKER)
+            return MD_CSV_PAIR_MARKERS;
+    }
+    if (payload == end) return MD_CSV_PAIR_MARKERS;
+    MdCsvStatus status = parse_csv(source,length,payload,left_end,true,framing,left);
+    if (status != MD_CSV_OK) {
+        right->fault = left->fault;
+        return status;
+    }
+    section.left = false;
+    status = parse_csv(source,length,section.next,end,true,framing,right);
+    if (status != MD_CSV_OK) {
+        md_csv_release(left);
+        left->fault = right->fault;
     }
     return status;
 }
@@ -162,6 +284,21 @@ const MdCsvCell *md_csv_cell(const MdCsvTable *table, size_t row, size_t column)
     return &table->cells[row*table->columns+column];
 }
 
+bool md_csv_row_span(const MdCsvTable *table, size_t row, size_t *begin, size_t *end) {
+    if (!table || !begin || !end || row >= table->rows) return false;
+    MdCsvSpan span;
+    if (table->row_spans) span = table->row_spans[row];
+    else {
+        const MdCsvCell *first = md_csv_cell(table,row,0);
+        const MdCsvCell *last = md_csv_cell(table,row,table->columns-1u);
+        if (!first || !last) return false;
+        span = (MdCsvSpan){first->begin,last->end};
+    }
+    if (span.begin < table->begin || span.end > table->end || span.begin > span.end) return false;
+    *begin = span.begin;
+    *end = span.end;
+    return true;
+}
 bool md_csv_decode(const MdCsvTable *table, const MdCsvCell *cell, char *out, size_t cap) {
     if (!out || !cap) return false;
     out[0] = '\0';
@@ -204,6 +341,7 @@ void md_csv_release(MdCsvTable *table) {
     if (table) {
         free(table->cells);
         free(table->decoded);
+        free(table->row_spans);
         *table = (MdCsvTable){0};
     }
 }
@@ -244,9 +382,12 @@ enum { JSON_TABLE_COLUMN_LIMIT = 256 };
 static bool indexed_table_valid(const MdCsvTable *table) {
     if (!table || !table->source || !table->cells || !table->rows || !table->columns)
         return false;
-    size_t width_limit = table->decoded ? JSON_TABLE_COLUMN_LIMIT : MD_CSV_COLUMN_LIMIT;
-    size_t source_limit = table->decoded ? MD_JSON_TABLE_SOURCE_LIMIT : MD_CSV_SOURCE_LIMIT;
-    size_t cell_limit = table->decoded ? MD_JSON_TABLE_NODE_LIMIT : MD_CSV_CELL_LIMIT;
+    size_t width_limit = table->decoded ? JSON_TABLE_COLUMN_LIMIT :
+                         table->compare_profile ? MD_CSV_COMPARE_COLUMN_LIMIT : MD_CSV_COLUMN_LIMIT;
+    size_t source_limit = table->decoded ? MD_JSON_TABLE_SOURCE_LIMIT :
+                          table->compare_profile ? MD_CSV_COMPARE_SOURCE_LIMIT : MD_CSV_SOURCE_LIMIT;
+    size_t cell_limit = table->decoded ? MD_JSON_TABLE_NODE_LIMIT :
+                        table->compare_profile ? MD_CSV_COMPARE_CELL_LIMIT : MD_CSV_CELL_LIMIT;
     return table->rows <= MD_CSV_ROW_LIMIT && table->columns <= width_limit &&
         table->rows*table->columns <= cell_limit && table->begin < table->end &&
         table->end <= table->length && table->end-table->begin <= source_limit;
@@ -396,10 +537,15 @@ static MdCsvStatus load_json_table(const MdJsonStorage *json, int root, size_t o
        cell consumes a distinct parsed node before entering this array. */
     size_t capacity = count < json->count ? count : json->count;
     table->cells = malloc(capacity*sizeof(*table->cells));
-    if (!table->cells) return MD_CSV_NO_MEMORY;
+    table->row_spans = malloc(table->rows*sizeof(*table->row_spans));
+    if (!table->cells || !table->row_spans) return MD_CSV_NO_MEMORY;
+    MdJsonSpan header_span = json->spans[columns];
+    table->row_spans[0] = (MdCsvSpan){origin+header_span.begin,origin+header_span.end};
     MdCsvStatus status = json_table_row(json,columns,origin,table,table->cells);
-    size_t index = table->columns;
+    size_t index = table->columns, position = 1u;
     for (int row = json->nodes[rows].child; row >= 0 && status == MD_CSV_OK; row = json->nodes[row].next) {
+        MdJsonSpan span = json->spans[row];
+        table->row_spans[position++] = (MdCsvSpan){origin+span.begin,origin+span.end};
         status = json_table_row(json,row,origin,table,table->cells+index);
         index += table->columns;
     }
@@ -510,21 +656,23 @@ MdCsvStatus md_json_table_pair_parse(const char *source, size_t length, size_t b
     if (right) *right = (MdCsvTable){.fault=begin};
     return MD_CSV_INVALID;
 }
+
+static MdCsvStatus find_column(const CsvIndex *header, const char *name, size_t bytes, size_t *column) {
+    CsvKey requested = {name,bytes,0};
+    for (size_t i=0;i<header->count;++i) {
+        if (compare_key(&requested,&header->keys[i])) continue;
+        *column = header->keys[i].position;
+        return MD_CSV_OK;
+    }
+    return MD_CSV_COLUMN_NOT_FOUND;
+}
+
 MdCsvStatus md_csv_column(const MdCsvTable *table, const char *name,
                           size_t bytes, size_t *column) {
     if (!name || !column || bytes > MD_CSV_SOURCE_LIMIT) return MD_CSV_INVALID;
     CsvIndex header = {0};
     MdCsvStatus status = build_header_index(table,&header);
-    if (status == MD_CSV_OK) {
-        CsvKey requested = {name,bytes,0};
-        status = MD_CSV_COLUMN_NOT_FOUND;
-        for (size_t i=0;i<header.count;++i) {
-            if (compare_key(&requested,&header.keys[i])) continue;
-            *column = header.keys[i].position;
-            status = MD_CSV_OK;
-            break;
-        }
-    }
+    if (status == MD_CSV_OK) status = find_column(&header,name,bytes,column);
     index_release(&header);
     return status;
 }
@@ -628,18 +776,24 @@ static MdCsvStatus join_indices(const CsvIndex *left, const CsvIndex *right,
     return MD_CSV_OK;
 }
 
+static MdCsvStatus join_rows(const MdCsvTable *left, size_t left_key,
+                              const MdCsvTable *right, size_t right_key, MdCsvJoin *out) {
+    CsvIndex l = {0}, r = {0};
+    MdCsvStatus status = build_index(left,false,left_key,&l);
+    if (status == MD_CSV_OK) status = build_index(right,false,right_key,&r);
+    if (status == MD_CSV_OK) status = join_indices(&l,&r,out);
+    index_release(&l);
+    index_release(&r);
+    return status;
+}
+
 MdCsvStatus md_csv_inner_join(const MdCsvTable *left, size_t left_key,
                               const MdCsvTable *right, size_t right_key, MdCsvJoin *out) {
     if (!out) return MD_CSV_INVALID;
     *out = (MdCsvJoin){0};
     MdCsvStatus status = check_header(left,left_key,true);
     if (status == MD_CSV_OK) status = check_header(right,right_key,true);
-    CsvIndex l = {0}, r = {0};
-    if (status == MD_CSV_OK) status = build_index(left,false,left_key,&l);
-    if (status == MD_CSV_OK) status = build_index(right,false,right_key,&r);
-    if (status == MD_CSV_OK) status = join_indices(&l,&r,out);
-    index_release(&l);
-    index_release(&r);
+    if (status == MD_CSV_OK) status = join_rows(left,left_key,right,right_key,out);
     return status;
 }
 
@@ -649,4 +803,91 @@ void md_csv_join_release(MdCsvJoin *join) {
     free(join->unmatched_left);
     free(join->unmatched_right);
     *join = (MdCsvJoin){0};
+}
+
+static bool same_header(const CsvIndex *left, const CsvIndex *right) {
+    if (left->count != right->count) return false;
+    for (size_t i=0;i<left->count;++i) {
+        const CsvKey *l = &left->keys[i], *r = &right->keys[i];
+        if (l->position != r->position || compare_key(l,r)) return false;
+    }
+    return true;
+}
+
+typedef struct { char *text; size_t capacity; } CsvCellScratch;
+
+static MdCsvStatus same_cell(const MdCsvTable *left, const MdCsvCell *l,
+                              const MdCsvTable *right, const MdCsvCell *r,
+                              CsvCellScratch *scratch, bool *equal) {
+    *equal = false;
+    if (l->decoded_bytes > left->end-left->begin || r->decoded_bytes > right->end-right->begin)
+        return MD_CSV_INVALID;
+    if (l->decoded_bytes != r->decoded_bytes) return MD_CSV_OK;
+    size_t needed = l->decoded_bytes+1u;
+    if (needed > scratch->capacity) {
+        char *grown = realloc(scratch->text,2u*needed);
+        if (!grown) return MD_CSV_NO_MEMORY;
+        scratch->text = grown;
+        scratch->capacity = needed;
+    }
+    char *other = scratch->text+scratch->capacity;
+    if (!md_csv_decode(left,l,scratch->text,scratch->capacity) ||
+        !md_csv_decode(right,r,other,scratch->capacity)) return MD_CSV_INVALID;
+    *equal = !memcmp(scratch->text,other,l->decoded_bytes);
+    return MD_CSV_OK;
+}
+
+MdCsvStatus md_csv_diff(const MdCsvTable *left, const MdCsvTable *right,
+                        const char *key, size_t key_bytes, MdCsvDiffVisit visit,
+                        void *context, MdCsvDiff *out) {
+    if (!out) return MD_CSV_INVALID;
+    *out = (MdCsvDiff){0};
+    if (!key || key_bytes > MD_CSV_COMPARE_SOURCE_LIMIT) return MD_CSV_INVALID;
+    if (!key_bytes) return MD_CSV_COLUMN_NOT_FOUND;
+    CsvIndex headers[2] = {{0},{0}};
+    MdCsvStatus status = build_header_index(left,&headers[0]);
+    if (status == MD_CSV_OK) status = build_header_index(right,&headers[1]);
+    if (status == MD_CSV_OK && !same_header(&headers[0],&headers[1])) status = MD_CSV_HEADER_MISMATCH;
+    size_t column = 0;
+    if (status == MD_CSV_OK) status = find_column(&headers[0],key,key_bytes,&column);
+    index_release(&headers[0]);
+    index_release(&headers[1]);
+    if (status != MD_CSV_OK) return status;
+
+    out->key_column = column;
+    MdCsvJoin join = {0};
+    status = join_rows(left,column,right,column,&join);
+    if (status != MD_CSV_OK) return status;
+    MdCsvDiff diff = {.key_column=column,.matched=join.count,
+                     .removed=join.unmatched_left_count,.added=join.unmatched_right_count};
+    CsvCellScratch scratch = {0};
+    size_t matched = 0;
+    for (size_t row=1u;row<left->rows && status==MD_CSV_OK;++row) {
+        if (matched == join.count || join.pairs[matched].left_row != row) {
+            MdCsvChange change = {MD_CSV_ROW_REMOVED,row,0,SIZE_MAX};
+            if (visit) status = visit(context,&change);
+            continue;
+        }
+        size_t other = join.pairs[matched++].right_row;
+        for (size_t col=0;col<left->columns && status==MD_CSV_OK;++col) {
+            if (col == column) continue;
+            bool equal;
+            status = same_cell(left,md_csv_cell(left,row,col),right,md_csv_cell(right,other,col),&scratch,&equal);
+            if (status != MD_CSV_OK || equal) continue;
+            ++diff.changed;
+            MdCsvChange change = {MD_CSV_CELL_CHANGED,row,other,col};
+            if (visit) status = visit(context,&change);
+        }
+    }
+    for (size_t i=0;visit && i<join.unmatched_right_count && status==MD_CSV_OK;++i) {
+        MdCsvChange change = {MD_CSV_ROW_ADDED,0,join.unmatched_right[i],SIZE_MAX};
+        status = visit(context,&change);
+    }
+    free(scratch.text);
+    md_csv_join_release(&join);
+    if (status == MD_CSV_OK) {
+        diff.count = diff.changed+diff.removed+diff.added;
+        *out = diff;
+    }
+    return status;
 }
