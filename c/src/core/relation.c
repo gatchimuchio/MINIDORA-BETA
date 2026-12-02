@@ -1191,16 +1191,34 @@ static bool name_part_equal(NamePart a,NamePart b)
     return a.bytes==b.bytes && !memcmp(a.text,b.text,a.bytes);
 }
 
-/* Evidence terms have already passed the relation parser. Compare their
-   complete components, once per distinct component of the requested role. */
-static size_t name_parts(const char *name,NamePart parts[MD_ID_LIMIT])
+typedef enum { NAME_ALPHANUMERIC, NAME_HAN, NAME_KANA } NameScript;
+
+static NameScript name_script(uint32_t code)
+{
+    if (code==0x3005u || (code>=0x3400u && code<=0x9fffu) ||
+        (code>=0x20000u && code<=0x323afu)) return NAME_HAN;
+    if ((code>=0x3041u && code<=0x3096u) || (code>=0x30a1u && code<=0x30fcu))
+        return NAME_KANA;
+    return NAME_ALPHANUMERIC;
+}
+
+/* Keep the complete components in each role. Kana and Han runs provide
+   word boundaries for Japanese labels that do not use spaces. */
+static size_t name_parts(const char *name,NamePart parts[MD_ID_LIMIT],bool split_scripts)
 {
     size_t count=0;
-    while (*name) {
-        if (*name==' ') { ++name; continue; }
-        const char *start=name;
-        while (*name && *name!=' ') ++name;
-        NamePart part={start,(size_t)(name-start)};
+    const unsigned char *cursor=(const unsigned char *)name;
+    while (*cursor) {
+        if (*cursor==' ') { ++cursor; continue; }
+        const unsigned char *start=cursor;
+        NameScript script=name_script(md_utf8_next(&cursor));
+        while (*cursor && *cursor!=' ') {
+            const unsigned char *next=cursor;
+            uint32_t code=md_utf8_next(&next);
+            if (split_scripts && name_script(code)!=script) break;
+            cursor=next;
+        }
+        NamePart part={(const char *)start,(size_t)(cursor-start)};
         size_t at=0;
         while (at<count && !name_part_equal(part,parts[at])) ++at;
         if (at==count) parts[count++]=part;
@@ -1208,33 +1226,48 @@ static size_t name_parts(const char *name,NamePart parts[MD_ID_LIMIT])
     return count;
 }
 
-static bool term_overlap(const Term *goal,const Term *fact,uint64_t *hits,uint64_t *total)
+/* Numeric chunks in a label can identify a revision, model, or entity.
+   Preserve them on both sides when comparing the descriptive components. */
+static bool name_part_has_number(NamePart part)
+{
+    for (size_t i=0;i<part.bytes;++i)
+        if (part.text[i]>='0' && part.text[i]<='9') return true;
+    return false;
+}
+
+static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
+                         uint64_t *hits,uint64_t *total)
 {
     if (terms_equal(goal,fact)) { *hits=*total=1u; return true; }
     if (goal->kind!=fact->kind || goal->literal_name!=fact->literal_name ||
         goal->kind==TERM_INTEGER || goal->kind==TERM_VARIABLE) return false;
     NamePart wanted[MD_ID_LIMIT], available[MD_ID_LIMIT];
-    size_t n=name_parts(goal->value.id,wanted), m=name_parts(fact->value.id,available);
-    uint64_t matched=0;
+    size_t n=name_parts(goal->value.id,wanted,split_scripts);
+    size_t m=name_parts(fact->value.id,available,split_scripts);
+    uint64_t matched=0, used=0;
     for (size_t i=0;i<n;++i) {
-        for (size_t k=0;k<m;++k) {
-            if (!name_part_equal(wanted[i],available[k])) continue;
+        size_t k=0;
+        while (k<m && !name_part_equal(wanted[i],available[k])) ++k;
+        if (k<m) {
             ++matched;
-            break;
-        }
+            used|=UINT64_C(1)<<k;
+        } else if (split_scripts && name_part_has_number(wanted[i])) return false;
     }
+    if (split_scripts) for (size_t k=0;k<m;++k)
+        if (!(used & (UINT64_C(1)<<k)) && name_part_has_number(available[k])) return false;
     *hits=matched;
     *total=n;
     return n && 5u*matched>=3u*n;
 }
 
-static unsigned direct_match_strength(const Atom *goal,const Atom *fact)
+static unsigned direct_match_strength(const Atom *goal,const Atom *fact,bool split_scripts)
 {
     if (goal->count!=2u || !same_roles(goal,fact)) return 0;
     uint64_t numerator=1u, denominator=1u;
     for (size_t role=0;role<2u;++role) {
         uint64_t hits,total;
-        if (!term_overlap(&goal->roles[role].term,&fact->roles[role].term,&hits,&total)) return 0;
+        if (!term_overlap(&goal->roles[role].term,&fact->roles[role].term,
+                          split_scripts,&hits,&total)) return 0;
         numerator*=hits;
         denominator*=total;
     }
@@ -1293,7 +1326,8 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
                 bool exact=same_atom(&source->atom,goal,false);
                 bool same_sign=source->atom.positive==goal->positive;
                 if (direct && same_sign!=direct->opposite) {
-                    unsigned strength=exact ? MD_REL_MATCH_SCALE : direct_match_strength(goal,&source->atom);
+                    unsigned strength=exact ? MD_REL_MATCH_SCALE :
+                                      direct_match_strength(goal,&source->atom,direct->script_components);
                     direct->strength[i][k]=strength;
                     if (strength && !exact && !direct->refutation[i]) {
                         for (size_t other=0;other<fact_count;++other) {

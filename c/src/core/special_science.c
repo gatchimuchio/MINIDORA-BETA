@@ -2773,17 +2773,6 @@ static bool evidence_article(ScienceSpan *text)
     return true;
 }
 
-static uint32_t evidence_label_rune(const unsigned char **cursor)
-{
-    const unsigned char *p=*cursor;
-    uint32_t code=*p++;
-    unsigned tails=code<0xe0u ? 1u : code<0xf0u ? 2u : 3u;
-    code&=0x7fu>>(tails+1u);
-    while (tails--) code=(code<<6u)|(*p++&0x3fu);
-    *cursor=p;
-    return code;
-}
-
 static bool evidence_label(ScienceSpan span, char out[MD_SCIENCE_EVIDENCE_TERM_CAP],
                            bool fold_case)
 {
@@ -2808,7 +2797,7 @@ static bool evidence_label(ScienceSpan span, char out[MD_SCIENCE_EVIDENCE_TERM_C
             continue;
         }
         latin=false;
-        uint32_t code=evidence_label_rune(&at);
+        uint32_t code=md_utf8_next(&at);
         if ((code>=0x3041u && code<=0x3096u) || (code>=0x30a1u && code<=0x30fau) ||
             (code>=0x3400u && code<=0x9fffu) || (code>=0x20000u && code<=0x323afu) ||
             code==0x3005u || code==0x30fcu) continue;

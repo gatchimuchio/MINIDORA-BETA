@@ -718,7 +718,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43;
+    bool c70_r43, c70_r44;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
     ArchivedCsvViews *csv_views;
@@ -8800,7 +8800,8 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
         }
     }
     bool score_direct=rankable && (corroborate || origins.rated_facts);
-    MdRelDirectMatches direct={.opposite=compiled->negative_question};
+    MdRelDirectMatches direct={.opposite=compiled->negative_question,
+                              .script_components=ctx->c70_r44};
     MdRelStatus closure=research_relation_support(ctx,compiled,queries,choices,query_count,
                                                 &relations,proof,details,score_direct ? &direct : NULL);
     if (closure==MD_REL_LIMIT) {
@@ -13309,6 +13310,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r39 = grammar >= MD_INPUT_C70_R39,
         .c70_r40 = grammar >= MD_INPUT_C70_R40,
         .c70_r43 = grammar >= MD_INPUT_C70_R43,
+        .c70_r44 = grammar >= MD_INPUT_C70_R44,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,

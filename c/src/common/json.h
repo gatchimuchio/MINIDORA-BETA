@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define MD_JSON_LIMIT 8192
 #define MD_JSON_NODES 512
@@ -80,6 +81,20 @@ MdJsonPointerStatus md_json_storage_pointer(const MdJsonStorage *storage, const 
                                             size_t length, int *selected);
 int md_json_get(const MdJson *json, int obj, const char *key);
 bool md_utf8_valid(const char *data, size_t size);
+
+/* Advance over a code point in already validated UTF-8. */
+static inline uint32_t md_utf8_next(const unsigned char **cursor)
+{
+    const unsigned char *p=*cursor;
+    uint32_t code=*p++;
+    if (code>=0x80u) {
+        unsigned tails=code<0xe0u ? 1u : code<0xf0u ? 2u : 3u;
+        code&=0x7fu>>(tails+1u);
+        while (tails--) code=(code<<6u)|(*p++&0x3fu);
+    }
+    *cursor=p;
+    return code;
+}
 
 /* Append a complete JSON string and a trailing NUL. Source and destination
    must not overlap. On failure neither buffer nor position changes. */

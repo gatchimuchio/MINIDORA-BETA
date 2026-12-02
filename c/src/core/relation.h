@@ -65,7 +65,7 @@ typedef struct {
 
 enum { MD_REL_MATCH_SCALE = 1000000 };
 typedef struct {
-    bool opposite;
+    bool opposite, script_components;
     uint64_t refutation[MD_REL_SOURCE_QUERY_LIMIT];
     unsigned strength[MD_REL_SOURCE_QUERY_LIMIT][MD_REL_SOURCE_FACT_LIMIT];
 } MdRelDirectMatches;
