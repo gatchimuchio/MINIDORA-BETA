@@ -1025,7 +1025,8 @@ static bool mark_related_judgments(const MdSession *s, size_t turn, const MdChan
             const char *verb=text_field(&requested,operation,"演算");
             const char *scope=text_field(&requested,operation,"計算種別");
             affected=verb && !strcmp(verb,"資料関係照合") && scope &&
-                     (!strcmp(scope,"登録資料") || !strcmp(scope,"唯一資料"));
+                     (!strcmp(scope,"登録資料") || !strcmp(scope,"唯一資料") ||
+                      (!strcmp(scope,"前提集合") && md_json_get(&requested,operation,"入力位置列")<0));
         } else if (relation) {
             affected = md_rel_material_may_affect(&material,&decision,prospective,turn);
         } else {
@@ -1975,7 +1976,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     if (!w.ok) return MD_ERROR;
     MdResult result = {0};
     s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
-    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R19,NULL,NULL,NULL,false,&result);
+    MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R20,NULL,NULL,NULL,false,&result);
     s->news_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
@@ -2111,7 +2112,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R19,NULL,NULL,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R20,NULL,NULL,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -2171,7 +2172,7 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
         int n=snprintf(request,sizeof request,"Recheck the choices from %s with %s.",preceding,record->id);
         if (n<=0 || (size_t)n>=sizeof request) return MD_ERROR;
         MdResult reassessed={0};
-        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R19,NULL,NULL,NULL,false,&reassessed);
+        status=session_step(s,request,(size_t)n,false,NULL,MD_INPUT_C70_R20,NULL,NULL,NULL,false,&reassessed);
         if (status!=MD_OK) { md_result_release(&reassessed); return status; }
         MdJson current;
         if (!reassessed.wire || !md_json_parse(&current,reassessed.wire,strlen(reassessed.wire))) {
@@ -2195,7 +2196,7 @@ static MdStatus fetch_research_evidence(MdSession *s,MdResult *out)
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R19,NULL,NULL,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R20,NULL,NULL,NULL,false,out);
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
         if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,out);
@@ -2235,7 +2236,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R19,NULL,NULL,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R20,NULL,NULL,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2697,7 +2698,7 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     md_write(&w,end);
     if (!w.ok) return MD_REJECTED;
     s->purpose_utterance=utterance;
-    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R19,NULL,NULL,NULL,false,out);
+    MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R20,NULL,NULL,NULL,false,out);
     s->purpose_utterance=NULL;
     return status;
 }
@@ -3173,4 +3174,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.19 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.20 (JSONL 1)"; }

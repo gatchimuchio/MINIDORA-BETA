@@ -1295,6 +1295,8 @@ static bool write_document_relation(MdWriter *w,const MdJson *j,int relation,boo
     else return false;
     int declarations=md_json_get(j,relation,"宣言根拠");
     if (!node_is(j,declarations,MD_JSON_ARRAY)) return false;
+    int sources=md_json_get(j,relation,"資料出典");
+    if (sources>=0 && !node_is(j,sources,MD_JSON_ARRAY)) return false;
     const char *signs[]={"支持","反証","共通根拠"};
     const char *translated[]={"Support","Refutation","Shared evidence"};
     for (size_t s=0;s<sizeof signs/sizeof *signs;++s) {
@@ -1306,6 +1308,12 @@ static bool write_document_relation(MdWriter *w,const MdJson *j,int relation,boo
             for (int i=j->nodes[declarations].child;i>=0;i=j->nodes[i].next) {
                 const char *declared=string_field(j,i,"資料ID");
                 if (declared && !strcmp(id,declared)) { title=string_field(j,i,"出所"); break; }
+            }
+            if (!title && sources>=0) {
+                for (int i=j->nodes[sources].child;i>=0;i=j->nodes[i].next) {
+                    const char *named=string_field(j,i,"資料ID");
+                    if (named && !strcmp(id,named)) {title=string_field(j,i,"出所");break;}
+                }
             }
             const char *target=string_field(j,relation,"照会資料");
             if (!title && target && !strcmp(id,target)) title=string_field(j,relation,"出所");
@@ -1327,20 +1335,53 @@ static bool write_document_relation(MdWriter *w,const MdJson *j,int relation,boo
             }
         }
     }
+    int missing=md_json_get(j,relation,"不足候補");
+    if (missing>=0) {
+        if (!node_is(j,missing,MD_JSON_ARRAY)) return false;
+        for (int row=j->nodes[missing].child;row>=0;row=j->nodes[row].next) {
+            const char *source=string_field(j,row,"出所"), *truth=string_field(j,row,"前件判定");
+            const char *excerpt=string_field(j,row,"原文");
+            if (!source || !truth) return false;
+            md_write(w,english ? "\nPremise to check for this rule " : "\n規則の前件の確認候補 ");
+            write_display(w,source,DISPLAY_INLINE,false);
+            md_write(w," ");
+            if (english) md_write(w,!strcmp(truth,"反証") ? "refuted" : !strcmp(truth,"矛盾") ? "conflicting" : "unresolved");
+            else write_display(w,truth,DISPLAY_INLINE,false);
+            if (excerpt) { md_write(w," "); write_display(w,excerpt,DISPLAY_INLINE,false); }
+        }
+    }
+    if (node_is(j,md_json_get(j,relation,"不足候補制限"),MD_JSON_TRUE))
+        md_write(w,english ? "\nThe confirmation candidates reached the display limit." :
+                             "\n前件の確認候補が表示上限に達しました。");
     return w->ok;
 }
 
-static char *render_document_relation(const MdJson *j,int relation,bool english)
+static char *render_document_relation(const MdJson *j,int relation,bool english,const char *format)
 {
     char output[TEXT_CAP]="";
     MdWriter w={output,0,sizeof output,true};
     int members=md_json_get(j,relation,"資料別判定");
-    if (members<0) return write_document_relation(&w,j,relation,english,false) ? md_copy(output) : NULL;
-    if (!node_is(j,members,MD_JSON_ARRAY) || j->nodes[members].child<0) return NULL;
-    md_write(&w,english ? "Assessment by document" : "資料ごとの判定");
-    for (int row=j->nodes[members].child;row>=0;row=j->nodes[row].next)
-        if (!write_document_relation(&w,j,row,english,true)) return NULL;
-    return w.ok ? md_copy(output) : NULL;
+    if (members<0) {
+        if (!write_document_relation(&w,j,relation,english,false)) return NULL;
+    } else {
+        if (!node_is(j,members,MD_JSON_ARRAY) || j->nodes[members].child<0) return NULL;
+        md_write(&w,english ? "Assessment by document" : "資料ごとの判定");
+        for (int row=j->nodes[members].child;row>=0;row=j->nodes[row].next)
+            if (!write_document_relation(&w,j,row,english,true)) return NULL;
+    }
+    if (!w.ok) return NULL;
+    const char *prefix=format && !strcmp(format,"箇条書き") ? "- " :
+                       format && !strcmp(format,"引用") ? "> " : NULL;
+    if (!prefix) return md_copy(output);
+    char formatted[TEXT_CAP]="";
+    MdWriter out={formatted,0,sizeof formatted,true};
+    md_write(&out,prefix);
+    for (const char *at=output;*at && out.ok;++at) {
+        char byte[]={*at,'\0'};
+        md_write(&out,byte);
+        if (*at=='\n' && at[1]) md_write(&out,prefix);
+    }
+    return out.ok ? md_copy(formatted) : NULL;
 }
 
 static char *render_body(const MdJson *j, int body, bool english) {
@@ -1356,7 +1397,7 @@ static char *render_body(const MdJson *j, int body, bool english) {
     const char *locale = string_field(j,md_json_get(j,body,"表示制約"),"言語");
     if (locale && (!strcmp(locale,"en") || !strcmp(locale,"ja"))) english = !strcmp(locale,"en");
     int relation=md_json_get(j,body,"資料横断");
-    if (relation>=0) return render_document_relation(j,relation,english);
+    if (relation>=0) return render_document_relation(j,relation,english,string_field(j,body,"資料表示形式"));
     int blocks = md_json_get(j,body,"成果ブロック");
     int question = md_json_get(j,body,"質問");
     int saved_choice=md_json_get(j,body,"選択問題");
@@ -1603,6 +1644,8 @@ static char *render_body(const MdJson *j, int body, bool english) {
          "掲載日を有効な日付で指定してください。"},
         {"RELATION_DOCUMENT_UNAVAILABLE","Attach every named source in this conversation and specify one for the question.",
          "指定した資料をこの会話に添付し、問いの対象となる資料を指定してください。"},
+        {"RELATION_DOCUMENT_FORMAL_UNREAD","Every selected premise document must contain interpretable text with a compatible scope.",
+                                            "選択した前提資料をすべて解釈できませんでした。本文と識別の宣言を確認してください。"},
         {"RELATION_DOCUMENT_UNIQUE_AMBIGUOUS","More than one text document is available. Specify its name.",
                                               "利用できるテキスト資料が複数あります。資料名を指定してください。"},
         {"RELATION_DOCUMENT_NONE_REGISTERED","Attach a text document in this conversation before asking for an assessment.",

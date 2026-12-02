@@ -280,7 +280,7 @@ typedef struct {
     const char *goal_judgments[MD_GOAL_STEP_LIMIT];
     const char *capability_id, *capability_version, *reference_time;
     const char *definition_heading, *definition_language;
-    const char *effect_preflight, *research, *document_relation, *math_evidence_key;
+    const char *effect_preflight, *research, *document_relation, *document_format, *math_evidence_key;
     const char *source_ids[DOCUMENT_COLLECTION_LIMIT];
     const MdRecorded *relation_records;
     size_t relation_count;
@@ -599,6 +599,10 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     if (details && details->document_relation) {
         md_write(&w,",\"資料横断\":");
         md_write(&w,details->document_relation);
+        if (details->document_format) {
+            md_write(&w,",\"資料表示形式\":");
+            md_quote_n(&w,details->document_format,strlen(details->document_format));
+        }
     }
     if (details && details->effect_preflight && change->effect == MD_EFFECT_NONE) {
         md_write(&w,",\"保存許可境界\":");
@@ -694,7 +698,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19;
+    bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20;
     struct MdChoiceMemo *choice_memo;
     bool dialogue, dialogue_r3, dialogue_r4, dialogue_r5, dialogue_r6, dialogue_r7, dialogue_r8, dialogue_r9, dialogue_r10, dialogue_r11, dialogue_r12, dialogue_r13, dialogue_r14, dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r22, dialogue_r23, dialogue_r24, dialogue_r25, dialogue_r26, dialogue_r27, dialogue_r28, dialogue_r29, dialogue_r30, dialogue_r31, dialogue_r33, dialogue_r34, c70, c70_r3, c70_r4, c70_r5, c70_r6, c70_r7, c70_r8, c70_r9;
     const char *answer, *answer_origin, *bound_id;
@@ -6601,6 +6605,7 @@ enum { RELATION_DOCUMENT_LIMIT=8 };
 typedef struct {
     ChatSource source;
     MdRelDocHeader scope;
+    char digest[65];
     bool usable;
 } ScopedRelationSource;
 
@@ -6727,12 +6732,51 @@ static void write_scoped_declarations(MdWriter *w,const ScopedRelationSource *do
     md_write(w,"]");
 }
 
+static void write_scoped_candidates(MdWriter *writer,const ScopedRelationSource *docs,
+                                     const ScopedRelationClaims *set,const MdRelDocumentReview *review)
+{
+    bool limited=review->candidates_limited;
+    size_t emitted=0;
+    char content[1000];
+    MdWriter candidates={content,0,sizeof content,true};
+    if (writer->len>3000u) limited|=review->candidate_count!=0u;
+    else {
+        for (size_t i=0;i<review->candidate_count;++i) {
+            const MdRelDocumentCandidate *candidate=&review->candidates[i];
+            if (candidate->source>=set->count) {writer->ok=false;return;}
+            const ChatSource *source=&docs[set->documents[candidate->source]].source;
+            MdJsonSpan span=set->positions[candidate->source];
+            const char *verdict=candidate->truth==MD_TRUTH_FALSE ? "反証" :
+                                candidate->truth==MD_TRUTH_CONFLICT ? "矛盾" : "未確定";
+            char item[900];
+            MdWriter row={item,0,sizeof item,true};
+            md_write(&row,"{\"資料ID\":"); md_quote_n(&row,source->id,strlen(source->id));
+            md_write(&row,",\"出所\":"); md_quote_n(&row,source->citation,strlen(source->citation));
+            write_language_span(&row,"原文位置",(MdChatSpan){span.begin,span.end});
+            if (span.end<=source->length && span.end>span.begin && span.end-span.begin<=240u) {
+                md_write(&row,",\"原文\":");
+                md_quote_n(&row,source->text+span.begin,span.end-span.begin);
+            }
+            md_write(&row,",\"前件判定\":"); md_quote_n(&row,verdict,strlen(verdict));
+            md_write(&row,",\"位置づけ\":\"この規則を用いる場合の確認候補\"}");
+            if (!row.ok || row.len+1u>=candidates.cap-candidates.len) {limited=true;break;}
+            if (emitted) md_write(&candidates,",");
+            md_write(&candidates,item);
+            ++emitted;
+        }
+    }
+    if (emitted) {
+        md_write(writer,",\"不足候補\":["); md_write(writer,content); md_write(writer,"]");
+    }
+    if (limited) md_write(writer,",\"不足候補制限\":true");
+}
+
 static MdStatus scoped_relation_verdict(const RequestContext *ctx,
                                         const MdRecorded *const *inputs,size_t count,size_t target,
-                                        size_t begin,size_t end,const char *scope,MdWriter *writer,
-                                        MdTruth *truth,const char **reason)
+                                        size_t begin,size_t end,const char *scope,const char *premise_set,
+                                        MdWriter *writer,MdTruth *truth,const char **reason)
 {
-    const bool single=count==1u;
+    const bool single=count==1u, formal=premise_set!=NULL;
     MdStatus status=MD_OK;
     ScopedRelationSource *docs=calloc(count,sizeof *docs);
     if (!docs) return MD_ERROR;
@@ -6746,11 +6790,36 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
                 *reason="SPECIALIZED_RESOURCE_LIMIT";goto finish;
             }
         MdRelDocStatus parsed=md_rel_doc_header(item->source.text,item->source.length,&item->scope);
-        if (single && parsed==MD_REL_DOC_INCOMPLETE)
+        if ((single || formal) && parsed==MD_REL_DOC_INCOMPLETE)
             parsed=md_rel_doc_local_header(item->source.text,item->source.length,&item->scope);
         if (parsed==MD_REL_DOC_LIMIT) { *reason="SPECIALIZED_RESOURCE_LIMIT"; goto finish; }
         item->usable=parsed==MD_REL_DOC_OK;
+        if (formal && (!item->usable || !item->scope.local)) {
+            *reason="RELATION_DOCUMENT_FORMAL_UNREAD";
+            goto finish;
+        }
+        if ((single || formal) &&
+            !md_artifact_sha256(item->source.text,item->source.length,item->digest)) {
+            status=MD_ERROR; goto finish;
+        }
         if (item->usable && ctx->c70_r17) md_rel_doc_enable_quantification(&item->scope);
+    }
+    char set_digest[65];
+    if (formal) {
+        /* Bind exact names only inside this sealed premise set. Each document
+           otherwise retains its own parser state and immutable proof origin. */
+        char seal[RELATION_DOCUMENT_LIMIT*(MD_ID_LIMIT+68u)+64u];
+        MdWriter manifest={seal,0,sizeof seal,true};
+        md_write(&manifest,"document-premise-set.v1");
+        for (size_t i=0;i<count;++i) {
+            md_write(&manifest,"/"); md_write(&manifest,inputs[i]->id);
+            md_write(&manifest,":"); md_write(&manifest,docs[i].digest);
+        }
+        if (!manifest.ok || !md_artifact_sha256(seal,manifest.len,set_digest)) {status=MD_ERROR;goto finish;}
+        for (size_t i=0;i<count;++i) {
+            if (md_rel_doc_set_premise_scope(&docs[i].scope,set_digest)) continue;
+            status=MD_ERROR; goto finish;
+        }
     }
     if (!docs[target].usable) { *reason="RELATION_DOCUMENT_SCOPE_UNRESOLVED";goto finish; }
     char goal[MD_REL_DOC_WIRE_CAP];
@@ -6767,7 +6836,8 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
     size_t usable=0;
     bool eligible[RELATION_DOCUMENT_LIMIT]={0};
     for (size_t i=0;i<count;++i) {
-        if (!docs[i].usable || (!single && !md_rel_doc_scope_equal(&docs[target].scope,&docs[i].scope))) continue;
+        if (!docs[i].usable || (!formal && !single &&
+            !md_rel_doc_scope_equal(&docs[target].scope,&docs[i].scope))) continue;
         set.document=i;
         size_t omitted=0, before=set.count;
         MdRelDocStatus parsed=ctx->c70_r15 ?
@@ -6776,29 +6846,36 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
         if (set.allocation_failed) { status=MD_ERROR; goto finish; }
         if (parsed!=MD_REL_DOC_OK) {
             *reason=parsed==MD_REL_DOC_LIMIT ? "SPECIALIZED_RESOURCE_LIMIT" :
-                                                "RELATION_DOCUMENT_SCOPE_UNRESOLVED";
+                    formal ? "RELATION_DOCUMENT_FORMAL_UNREAD" : "RELATION_DOCUMENT_SCOPE_UNRESOLVED";
             goto finish;
+        }
+        if (formal && (omitted || set.count==before)) {
+            *reason="RELATION_DOCUMENT_FORMAL_UNREAD"; goto finish;
         }
         skipped+=omitted;
         if (set.count>before) ++usable;
         eligible[i]=i==target || set.count>before;
     }
     bool shared=false;
-    for (size_t i=0;i<count && !shared;++i) {
+    for (size_t i=0;!formal && !single && i<count && !shared;++i) {
         if (!eligible[i]) continue;
         for (size_t k=0;k<i && !shared;++k)
             if (eligible[k] && md_rel_doc_share_id(&docs[k].scope,&docs[i].scope)) shared=true;
     }
-    bool connected=single ? usable==1u : usable>=2u && shared;
+    bool connected=formal ? usable==count : single ? usable==1u : usable>=2u && shared;
     MdRelDocumentProof proof={0};
+    MdRelDocumentReview review={0};
     if (connected) {
-        MdRelStatus evaluated=(ctx->c70_r17 && docs[target].scope.local) ?
+        MdRelStatus evaluated=ctx->c70_r20 ?
+            md_rel_support_document_review(goal,goal_bytes,set.claims,set.count,docs[target].scope.local,&review) :
+            (ctx->c70_r17 && docs[target].scope.local) ?
             md_rel_support_document_quantified(goal,goal_bytes,set.claims,set.count,&proof) :
             ctx->c70_r15 ?
             md_rel_support_document_formula(goal,goal_bytes,set.claims,set.count,&proof) :
             md_rel_support_document(goal,goal_bytes,set.claims,set.count,&proof);
         if (evaluated==MD_REL_LIMIT) { *reason="SPECIALIZED_RESOURCE_LIMIT";goto finish; }
         if (evaluated!=MD_REL_OK) { status=MD_ERROR;goto finish; }
+        if (ctx->c70_r20) proof=review.proof;
     }
     const char *label;
     switch (proof.truth) {
@@ -6810,15 +6887,28 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
     md_write(writer,"{\"判定\":"); md_quote_n(writer,label,strlen(label));
     md_write(writer,",\"照会資料\":"); md_quote_n(writer,inputs[target]->id,strlen(inputs[target]->id));
     md_write(writer,",\"資料接続\":"); md_write(writer,connected ? "true" : "false");
-    if (single) {
+    if (formal) {
+        md_write(writer,",\"資料範囲\":\"前提集合\",\"資料集合\":");
+        md_quote_n(writer,premise_set,strlen(premise_set));
+        md_write(writer,",\"資料集合SHA256\":");
+        md_quote_n(writer,set_digest,64u);
+        md_write(writer,",\"資料出典\":[");
+        for (size_t i=0;i<count;++i) {
+            const ChatSource *source=&docs[i].source;
+            if (i) md_write(writer,",");
+            md_write(writer,"{\"資料ID\":"); md_quote_n(writer,source->id,strlen(source->id));
+            md_write(writer,",\"出所\":"); md_quote_n(writer,source->citation,strlen(source->citation));
+            md_write(writer,",\"内容SHA256\":"); md_quote_n(writer,docs[i].digest,64u);
+            md_write(writer,"}");
+        }
+        md_write(writer,"]");
+    } else if (single) {
         const ChatSource *source=&docs[0].source;
-        char digest[65];
-        if (!md_artifact_sha256(source->text,source->length,digest)) {status=MD_ERROR;goto finish;}
         md_write(writer,",\"資料範囲\":"); md_quote_n(writer,scope,strlen(scope));
         md_write(writer,",\"出所\":");
         md_quote_n(writer,source->citation,strlen(source->citation));
         md_write(writer,",\"内容SHA256\":");
-        md_quote_n(writer,digest,64u);
+        md_quote_n(writer,docs[0].digest,64u);
     }
     write_language_span(writer,"問い位置",(MdChatSpan){begin,end});
     char counts[112];
@@ -6831,6 +6921,7 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
     md_write(writer,",\"反証\":"); write_scoped_proof(writer,docs,count,&set,roles,MD_TRUTH_FALSE);
     md_write(writer,",\"共通根拠\":"); write_scoped_proof(writer,docs,count,&set,roles,MD_TRUTH_CONFLICT);
     md_write(writer,",\"宣言根拠\":"); write_scoped_declarations(writer,docs,count,masks);
+    if (ctx->c70_r20 && connected) write_scoped_candidates(writer,docs,&set,&review);
     md_write(writer,"}");
     *truth=proof.truth;
 finish:
@@ -6845,8 +6936,10 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     if (!ctx->c70_r13 || ctx->parts) return MD_REJECTED;
     int mode=field(j,op,"計算種別");
     bool unique=str_is(j,mode,"唯一資料"), collection=str_is(j,mode,"登録資料");
-    bool automatic=unique || collection;
-    if (automatic ? (!ctx->c70_r17 || !object_size(j,op,3u)) : !object_size(j,op,4u))
+    bool formal=str_is(j,mode,"前提集合"), formal_named=formal && field(j,op,"入力位置列")>=0;
+    bool automatic=unique || collection || (formal && !formal_named);
+    if (formal ? (!ctx->c70_r20 || !object_size(j,op,formal_named ? 4u : 3u)) :
+        automatic ? (!ctx->c70_r17 || !object_size(j,op,3u)) : !object_size(j,op,4u))
         return MD_REJECTED;
     int question=field(j,op,"参照"), designation=field(j,op,"比較参照");
     size_t begin,end,name_begin=0,name_end=0,count=0;
@@ -6854,12 +6947,14 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     if (!object_size(j,question,2u) || !str_is(j,field(j,question,"種別"),"原文") ||
         !span_value(j,field(j,question,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
         begin<ctx->begin || end>ctx->end ||
-        (!automatic && (!object_size(j,designation,2u) || !str_is(j,field(j,designation,"種別"),"原文") ||
+        (!automatic && (!input_spans(ctx,j,op,names,RELATION_DOCUMENT_LIMIT,&count) ||
+                        (!ctx->c70_r16 && count<2u))) ||
+        (!automatic && !formal && (!object_size(j,designation,2u) ||
+            !str_is(j,field(j,designation,"種別"),"原文") ||
             !span_value(j,field(j,designation,"原文位置"),ctx->source,ctx->source_len,&name_begin,&name_end) ||
-            !input_spans(ctx,j,op,names,RELATION_DOCUMENT_LIMIT,&count) || (!ctx->c70_r16 && count<2u) ||
             name_begin<ctx->begin || name_end>ctx->end)))
         return MD_REJECTED;
-    size_t target=count;
+    size_t target=formal ? 0u : count;
     for (size_t i=0;i<count;++i) {
         size_t len=names[i].end-names[i].begin;
         if (!len || len>256u) return MD_REJECTED;
@@ -6935,6 +7030,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
     MdWriter w={result->evidence,0,sizeof result->evidence,true};
     MdTruth truth=MD_TRUTH_UNKNOWN;
     const char *scope=unique ? "唯一資料" : "単独";
+    const char *premise_set=formal ? (formal_named ? "指定資料" : "全資料") : NULL;
     if (collection) {
         md_write(&w,"{\"判定\":\"資料別\",\"資料範囲\":\"登録資料\",\"資料別判定\":[");
         for (size_t i=0;i<count;++i) {
@@ -6942,7 +7038,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
             /* Each member has its own identifiers, premises and proof closure. */
             size_t offset=w.len;
             MdTruth verdict=MD_TRUTH_UNKNOWN;
-            status=scoped_relation_verdict(ctx,inputs+i,1u,0u,begin,end,scope,&w,&verdict,reason);
+            status=scoped_relation_verdict(ctx,inputs+i,1u,0u,begin,end,scope,NULL,&w,&verdict,reason);
             if (status!=MD_OK) return status;
             if (w.len!=offset) continue;
             /* One unresolvable source cannot suppress an independent result. */
@@ -6963,7 +7059,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
         md_write(&w,"]}");
         *reason="RELATION_DOCUMENT_COLLECTION_EVALUATED";
     } else {
-        status=scoped_relation_verdict(ctx,inputs,count,target,begin,end,scope,&w,&truth,reason);
+        status=scoped_relation_verdict(ctx,inputs,count,target,begin,end,scope,premise_set,&w,&truth,reason);
         if (status!=MD_OK || !w.len) return status;
     }
     MdJson verified;
@@ -8550,8 +8646,40 @@ static MdStatus cite_prior_answer(const RequestContext *ctx, DecisionDetails *de
     return MD_OK;
 }
 
+static MdStatus project_document_judgment(const RequestContext *ctx,const char *format,bool detail,
+                                           DecisionDetails *details,MdMathResult *scratch,const char **reason)
+{
+    size_t visible=chat_judgment_horizon(ctx,NULL);
+    if (!visible) return MD_OK;
+    const MdRecorded *prior=&ctx->records[visible-1u];
+    if (prior->topic_break || prior->cancelled || prior->kind!=MD_SAVE_JUDGMENT) return MD_OK;
+    const char *wire=md_record_wire(prior);
+    MdJson saved;
+    if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
+        !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
+    int body=field(&saved,0,"本体"), relation=field(&saved,body,"資料横断"), label=field(&saved,relation,"判定");
+    if (!kind(&saved,relation,MD_JSON_OBJECT) || !nonempty_string(&saved,label) ||
+        (!prior->active && !str_is(&saved,label,"未確定") && !str_is(&saved,label,"矛盾")) ||
+        (detail && str_is(&saved,field(&saved,body,"理由"),"CHAT_EXPLANATION_READY"))) return MD_OK;
+
+    MdWriter proof={scratch->evidence,0,sizeof scratch->evidence,true};
+    md_write_json(&proof,&saved,relation);
+    if (!proof.ok) return MD_ERROR;
+    MdWriter view={details->quote,0,sizeof details->quote,true};
+    md_write(&view,"{\"種別\":\"JSON\",\"値\":{\"判定\":");
+    md_write_json(&view,&saved,label);
+    md_write(&view,"}}");
+    finish_chat_history(prior->id,&view,false,details,reason);
+    if (details->quote[0]) {
+        details->document_relation=scratch->evidence;
+        details->document_format=format;
+        if (detail) *reason="CHAT_EXPLANATION_READY";
+    }
+    return MD_OK;
+}
+
 static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op,
-                              DecisionDetails *details, const char **reason) {
+                              DecisionDetails *details,MdMathResult *scratch,const char **reason) {
     int action = field(j,op,"機能"), target = field(j,op,"参照"), display = field(j,op,"表示");
     int peer = field(j,op,"比較先"), composition = field(j,op,"作文"), focus = field(j,op,"抽出焦点");
     MdLanguageOperation language_task = MD_LANGUAGE_TRANSLATE;
@@ -8573,6 +8701,18 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
     int type = field(j,target,"種別");
+    if (ctx->c70_r20 && !ctx->parts && str_is(j,type,"判断") && object_size(j,target,1u)) {
+        int format=field(j,display,"形式"), style=field(j,display,"文体");
+        bool detail=str_is(j,action,"説明") && str_is(j,style,"詳細") &&
+                    object_size(j,display,1u+(size_t)(lang>=0));
+        bool reformat=str_is(j,action,"形式変換") && object_size(j,display,1u+(size_t)(lang>=0)) &&
+                      (str_is(j,format,"文") || str_is(j,format,"箇条書き") || str_is(j,format,"引用"));
+        if (detail || reformat) {
+            MdStatus status=project_document_judgment(ctx,detail ? "文" : j->nodes[format].text,
+                                                       detail,details,scratch,reason);
+            if (status!=MD_OK || details->document_relation) return status;
+        }
+    }
     if (ctx->c70_r8 && str_is(j,action,"形式変換") && str_is(j,field(j,display,"形式"),"引用") &&
         str_is(j,type,"判断") && object_size(j,target,1) && object_size(j,display,1))
         return cite_prior_answer(ctx,details,reason);
@@ -10211,6 +10351,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r17 = grammar >= MD_INPUT_C70_R17,
         .c70_r18 = grammar >= MD_INPUT_C70_R18,
         .c70_r19 = grammar >= MD_INPUT_C70_R19,
+        .c70_r20 = grammar >= MD_INPUT_C70_R20,
         .choice_memo=input->choice_memo,
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
@@ -10523,7 +10664,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                            topical ? evaluate_topic(context,j,op,&anchor,concept,relation_key,&grounded,&explanation,&details,&reason) :
                            context->dialogue && str_is(j,verb,"比較") ?
                                evaluate_comparison(context,j,op,&details,&reason) :
-                               evaluate_chat(context,j,op,&details,&reason);
+                               evaluate_chat(context,j,op,&details,&converted,&reason);
         if (outcome != MD_OK) return outcome;
         if (explanation_followup) change->track_judgment = true;
         if (observation || greeting || checkin || listen || activity) {

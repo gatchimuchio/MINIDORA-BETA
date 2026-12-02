@@ -1822,9 +1822,148 @@ static MdRelStatus prove_quantified_query(FormulaProgram *program, const Closure
     return MD_REL_OK;
 }
 
+static void release_formula_rules(Closure *closure)
+{
+    for (size_t i = 0; i < closure->rule_count; ++i) free(closure->rules[i].extra_premises);
+    free(closure->rules);
+    closure->rules = NULL;
+    closure->rule_count = 0;
+}
+
+static MdRelStatus extend_document_closure(FormulaProgram *program, Closure *closure)
+{
+    size_t slots = program->count * 2u;
+    if (slots == closure->ground_slots) return MD_REL_OK;
+    Fact *facts = realloc(closure->facts, slots * sizeof *facts);
+    if (!facts) return MD_REL_ERROR;
+    closure->facts = facts;
+
+    size_t *index = realloc(closure->ground_index, slots * sizeof *index);
+    if (!index) return MD_REL_ERROR;
+    closure->ground_index = index;
+    memset(index + closure->ground_slots, 0, (slots - closure->ground_slots) * sizeof *index);
+    closure->fact_limit = closure->ground_slots = slots;
+
+    release_formula_rules(closure);
+    MdRelStatus status = compile_formula_rules(closure, program);
+    return status == MD_REL_OK ? saturate_formula(program, closure) : status;
+}
+
+typedef struct { size_t source, antecedent, opposite; } DocumentRoute;
+typedef struct { DocumentRoute routes[MD_REL_DOCUMENT_LIMIT]; size_t count; bool limited; } DocumentRoutes;
+
+static void collect_document_routes(const FormulaProgram *program, size_t index, size_t source,
+                                    size_t goal, DocumentRoutes *routes)
+{
+    const Formula *rule = &program->formulas[index];
+    if (rule->kind == FORMULA_AND) {
+        for (size_t i = 0; i < rule->count && !routes->limited; ++i)
+            collect_document_routes(program, rule->operands[i], source, goal, routes);
+        return;
+    }
+    if (rule->kind != FORMULA_IF || !rule->ground || rule->operands[1] != goal) return;
+    size_t antecedent = rule->operands[0];
+    for (size_t i = 0; i < routes->count; ++i) {
+        const DocumentRoute *previous = &routes->routes[i];
+        if (previous->source == source && previous->antecedent == antecedent) return;
+    }
+    if (routes->count == MD_REL_DOCUMENT_LIMIT) routes->limited = true;
+    else routes->routes[routes->count++] = (DocumentRoute){.source=source,.antecedent=antecedent};
+}
+
+/* Declared grounded rule antecedents are flat Boolean formulas. Their other
+   sign uses the same De Morgan normalization as read_formula_node. */
+static MdRelStatus opposite_document_condition(FormulaProgram *program, size_t index, size_t *out)
+{
+    Formula condition = program->formulas[index];
+    if (!condition.flat || !condition.ground) return MD_REL_INVALID;
+    if (condition.kind == FORMULA_ATOM) condition.atom.positive = !condition.atom.positive;
+    else {
+        condition.kind = condition.kind == FORMULA_AND ? FORMULA_OR : FORMULA_AND;
+        for (size_t i = 0; i < condition.count; ++i) {
+            MdRelStatus status = opposite_document_condition(program, condition.operands[i], &condition.operands[i]);
+            if (status != MD_REL_OK) return status;
+        }
+    }
+    return intern_formula(program, &condition, out);
+}
+
+static void write_document_condition(MdWriter *writer, const FormulaProgram *program, size_t index)
+{
+    const Formula *condition = &program->formulas[index];
+    if (condition->kind == FORMULA_ATOM) {
+        write_atom(writer, &condition->atom);
+        return;
+    }
+    md_write(writer, condition->kind == FORMULA_AND ? "{\"論理\":\"連言\",\"対象\":[" :
+                                                     "{\"論理\":\"選言\",\"対象\":[");
+    for (size_t i = 0; i < condition->count && writer->ok; ++i) {
+        if (i) md_write(writer, ",");
+        write_document_condition(writer, program, condition->operands[i]);
+    }
+    md_write(writer, "]}");
+}
+
+static MdTruth formula_truth(const FormulaProof proof[2])
+{
+    return (MdTruth)((proof[0].found ? MD_TRUTH_TRUE : 0) | (proof[1].found ? MD_TRUTH_FALSE : 0));
+}
+
+static void review_document_routes(FormulaProgram *program, Closure *closure,
+                                   const size_t *material, size_t count, size_t goal, MdRelDocumentReview *out)
+{
+    DocumentRoutes routes = {0};
+    for (size_t i = 0; i < count && !routes.limited; ++i)
+        collect_document_routes(program, material[i], i, goal, &routes);
+    if (!routes.count) return;
+    out->candidates_limited = routes.limited;
+
+    size_t available = 0;
+    for (; available < routes.count; ++available) {
+        DocumentRoute *route = &routes.routes[available];
+        if (opposite_document_condition(program, route->antecedent, &route->opposite) != MD_REL_OK) {
+            out->candidates_limited = true;
+            break;
+        }
+    }
+    if (!available) return;
+
+    /* The primary verdict is already fixed. Optional review gets its own work
+       budget. Extend the same ground closure only for new opposite formulas. */
+    program->attempts = program->examined = 0;
+    MdRelStatus status = extend_document_closure(program, closure);
+    size_t offset = 0;
+    for (size_t i = 0; i < available && status == MD_REL_OK; ++i) {
+        const DocumentRoute *route = &routes.routes[i];
+        FormulaProof proof[2];
+        status = prove_formula(program, closure, route->antecedent, 0, &proof[0]);
+        if (status == MD_REL_OK) status = prove_formula(program, closure, route->opposite, 0, &proof[1]);
+        if (status != MD_REL_OK) break;
+        MdTruth truth = formula_truth(proof);
+        if (truth == MD_TRUTH_TRUE) continue;
+        if (out->candidate_count == MD_REL_DOCUMENT_CANDIDATES || offset == sizeof out->antecedents) {
+            out->candidates_limited = true;
+            break;
+        }
+        MdWriter writer = {out->antecedents + offset,0,sizeof out->antecedents - offset,true};
+        write_document_condition(&writer, program, route->antecedent);
+        if (!writer.ok) {
+            out->candidates_limited = true;
+            break;
+        }
+        MdRelDocumentCandidate *row = &out->candidates[out->candidate_count++];
+        *row = (MdRelDocumentCandidate){.source=route->source,.offset=offset,.bytes=writer.len,.truth=truth};
+        memcpy(row->support_used, proof[0].used, sizeof row->support_used);
+        memcpy(row->refutation_used, proof[1].used, sizeof row->refutation_used);
+        offset += writer.len + 1u;
+    }
+    if (status != MD_REL_OK) out->candidates_limited = true;
+}
+
 static MdRelStatus support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
-                                            bool allow_quantifiers, MdRelDocumentProof *out)
+                                            bool allow_quantifiers, MdRelDocumentProof *out,
+                                            MdRelDocumentReview *review)
 {
     _Static_assert(MD_REL_DOCUMENT_LIMIT <= MD_MAX_TURNS, "formula document proof capacity");
     if (!out) return MD_REL_INVALID;
@@ -1881,13 +2020,13 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
                               prove_formula(&program, &closure, query[i], 0, &proof[i]);
     }
     if (status == MD_REL_OK) {
-        out->truth = (MdTruth)((proof[0].found ? MD_TRUTH_TRUE : 0) | (proof[1].found ? MD_TRUTH_FALSE : 0));
+        out->truth = formula_truth(proof);
         memcpy(out->support_used, proof[0].used, sizeof out->support_used);
         memcpy(out->refutation_used, proof[1].used, sizeof out->refutation_used);
+        if (review && out->truth != MD_TRUTH_TRUE) review_document_routes(&program, &closure, material, count, query[0], review);
     }
 
-    for (size_t i = 0; i < closure.rule_count; ++i) free(closure.rules[i].extra_premises);
-    free(closure.rules);
+    release_formula_rules(&closure);
     free(closure.facts);
     free(closure.ground_index);
     free(program.formulas);
@@ -1899,14 +2038,23 @@ MdRelStatus md_rel_support_document_formula(const char *goal, size_t bytes,
                                             const MdRelDocumentPremise *items, size_t count,
                                             MdRelDocumentProof *out)
 {
-    return support_document_formula(goal, bytes, items, count, false, out);
+    return support_document_formula(goal, bytes, items, count, false, out, NULL);
 }
 
 MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
                                                const MdRelDocumentPremise *items, size_t count,
                                                MdRelDocumentProof *out)
 {
-    return support_document_formula(goal, bytes, items, count, true, out);
+    return support_document_formula(goal, bytes, items, count, true, out, NULL);
+}
+
+MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
+                                           const MdRelDocumentPremise *items, size_t count,
+                                           bool allow_quantifiers, MdRelDocumentReview *out)
+{
+    if (!out) return MD_REL_INVALID;
+    *out = (MdRelDocumentReview){0};
+    return support_document_formula(goal, bytes, items, count, allow_quantifiers, &out->proof, out);
 }
 
 MdRelStatus md_rel_explanations_scoped(const MdJson *j,int atom,const MdRecorded *records,

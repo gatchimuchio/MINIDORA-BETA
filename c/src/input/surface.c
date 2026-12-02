@@ -6653,6 +6653,104 @@ bool md_surface_parse_c70_r19(const char *text,size_t bytes,MdSurfaceDocument *o
     return analysis_request(text,bytes,out) || md_surface_parse_c70_r18(text,bytes,out);
 }
 
+static bool premise_quote(const char *text,MdSurfaceSpan *raw,bool nested,MdSurfaceSpan *span)
+{
+    *raw=algebra_trim(text,*raw);
+    if (raw->begin==raw->end) return false;
+    size_t at=raw->begin;
+    uint32_t close=closing_quote(rune(text,&at));
+    if (!close) return false;
+    bool jp=close==0x300du || close==0x300fu;
+    uint32_t ends[32]={close};
+    size_t depth=1u, begin=at;
+    while (at<raw->end) {
+        size_t end=at;
+        uint32_t cp=rune(text,&at);
+        if (cp==ends[depth-1u]) {
+            if (--depth) continue;
+            if (begin==end || algebra_trim(text,(MdSurfaceSpan){begin,end}).begin==end) return false;
+            *span=(MdSurfaceSpan){begin,end};
+            raw->begin=at;
+            return true;
+        }
+        if (!jp) {
+            if (cp=='\\' && close<0x80u && at<raw->end) (void)rune(text,&at);
+            continue;
+        }
+        if (cp==0x300du || cp==0x300fu) return false;
+        if (cp==0x300cu || cp==0x300eu) {
+            if (!nested || depth==sizeof ends/sizeof *ends) return false;
+            ends[depth++]=closing_quote(cp);
+        }
+    }
+    return false;
+}
+
+static bool premise_names(const char *text,MdSurfaceSpan *raw,bool ja_form,MdSurface *request)
+{
+    size_t max=sizeof request->fields/sizeof *request->fields;
+    do {
+        *raw=algebra_trim(text,*raw);
+        if (request->amount==max || (ja_form && !analysis_take(text,raw,"資料")) ||
+            !premise_quote(text,raw,false,&request->fields[request->amount])) return false;
+        MdSurfaceSpan name=request->fields[request->amount];
+        for (size_t i=0;i<request->amount;++i) {
+            MdSurfaceSpan previous=request->fields[i];
+            if (name.end-name.begin==previous.end-previous.begin &&
+                !memcmp(text+name.begin,text+previous.begin,name.end-name.begin)) return false;
+        }
+        ++request->amount;
+        *raw=algebra_trim(text,*raw);
+    } while (analysis_take(text,raw,ja_form ? "と" : "and"));
+    return true;
+}
+
+static bool premise_sentence(const char *text,MdSurfaceSpan raw,MdSurface *request)
+{
+    if (analysis_take(text,&raw,"assess")) {
+        if (!premise_quote(text,&raw,true,&request->object)) return false;
+        raw=algebra_trim(text,raw);
+        if (analysis_take(text,&raw,"using all documents"))
+            raw=algebra_trim(text,raw);
+        else if (!analysis_take(text,&raw,"using documents") || !premise_names(text,&raw,false,request))
+            return false;
+        return analysis_take(text,&raw,"as premises") && raw.begin==raw.end;
+    }
+    if (!analysis_take(text,&raw,"全資料から") &&
+        (!premise_names(text,&raw,true,request) || !analysis_take(text,&raw,"から"))) return false;
+    if (!premise_quote(text,&raw,true,&request->object)) return false;
+    raw=algebra_trim(text,raw);
+    static const char *const endings[]={"は言える","と言える","は正しい","を検証して","を判定して","を検討して"};
+    /* The existing single-document 検討 form uses local scope. */
+    size_t end_count=sizeof endings/sizeof *endings-(request->amount==1u ? 1u : 0u);
+    for (size_t i=0;i<end_count;++i)
+        if (phrase_is(text+raw.begin,raw.end-raw.begin,endings[i])) return true;
+    return false;
+}
+
+static bool formal_premise_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
+        return false;
+    /* The request selects one closed set; a trailing instruction must not
+       become part of it or be accepted as part of a compound action. */
+    if (memchr(text,'\r',bytes) || memchr(text,'\n',bytes)) return false;
+    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    while (algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,".") ||
+           algebra_tail(text,&raw,"！") || algebra_tail(text,&raw,"!") ||
+           algebra_tail(text,&raw,"？") || algebra_tail(text,&raw,"?")) {}
+    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.operation="資料関係照合",.span={0,bytes},
+                       .object_kind=MD_SURFACE_TARGET_TEXT,.referenced_operation="前提集合"};
+    if (!premise_sentence(text,raw,&request)) return false;
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+bool md_surface_parse_c70_r20(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return formal_premise_request(text,bytes,out) || md_surface_parse_c70_r19(text,bytes,out);
+}
+
 typedef struct {
     Cursor cursor;
     MdSurfaceCondition *result;

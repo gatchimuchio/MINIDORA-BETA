@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.19` (`C70.r19`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.20` (`C70.r20`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -253,4 +253,12 @@ The C17 algebra evaluator uses exact rational coefficients. Results keep the app
 `連立方程式 [[2,1],[1,-1]] = [5,1]` solves the system with exact coefficients and shows its verification. `expected-value [0,4] weights [3,1]` returns expectation and variance. Direct requests can also normalize a weight array or evaluate membership in an event. Array numbers and quoted constant expressions use exact arithmetic.
 
 After an in-topic distribution with specified values, `前回の分布で、値が4になる確率を求めて` uses the saved values and weights, with a dependency on that judgment. `詳しく説明して` recalculates a direct report from the saved input.
+
+
+
+## Explicit document premises
+
+`全資料から「稼働(装置A)」を検討して` considers every eligible plain-text attachment in the current topic together. Name selected attachments as `資料「規則」と資料「観測」から「稼働(装置A)」を検討して`. Compatible names can refer to the same term within that one assessment. Pronouns are resolved within each source. An unreadable selected clause stops the combined result. Attachments declaring an identity system use the separate declared-identity request.
+
+The report includes the selected input digests and original evidence positions. When an explicit rule could explain the claim and its premise remains unresolved, the report can point to that rule for confirmation. `文章にして`, `箇条書きにして`, and `引用形式にして` preserve the recorded document assessment when changing its presentation.
 

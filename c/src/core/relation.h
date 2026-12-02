@@ -99,6 +99,29 @@ MdRelStatus md_rel_support_document_quantified(const char *goal, size_t bytes,
                                                const MdRelDocumentPremise *items, size_t count,
                                                MdRelDocumentProof *out);
 
+enum { MD_REL_DOCUMENT_CANDIDATES=8 };
+typedef struct {
+    size_t source, offset, bytes;
+    MdTruth truth;
+    bool support_used[MD_REL_DOCUMENT_LIMIT], refutation_used[MD_REL_DOCUMENT_LIMIT];
+} MdRelDocumentCandidate;
+
+typedef struct {
+    MdRelDocumentProof proof;
+    size_t candidate_count;
+    bool candidates_limited;
+    MdRelDocumentCandidate candidates[MD_REL_DOCUMENT_CANDIDATES];
+    char antecedents[MD_WIRE_CAP];
+} MdRelDocumentReview;
+
+/* Review explicitly declared grounded routes with the exact queried head.
+   Candidate offsets and lengths select normalized antecedent JSON in antecedents.
+   Candidate proofs stay within this scope and never introduce premises. An
+   incomplete optional review preserves the definitive document verdict. */
+MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
+                                           const MdRelDocumentPremise *items, size_t count,
+                                           bool allow_quantifiers, MdRelDocumentReview *out);
+
 enum { MD_REL_EXPLANATION_LIMIT=8 };
 typedef struct {
     MdTruth observation;

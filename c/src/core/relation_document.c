@@ -566,6 +566,26 @@ MdRelDocStatus md_rel_doc_local_header(const char *source, size_t bytes, MdRelDo
     return MD_REL_DOC_OK;
 }
 
+bool md_rel_doc_set_premise_scope(MdRelDocHeader *header, const char digest[65])
+{
+    if (!header || !header->source || !header->local || header->premise_scope || header->body ||
+        header->alias_count || header->system.witness.end || header->time.witness.end ||
+        header->condition.witness.end || header->names.count || header->names.full || !digest) return false;
+    for (size_t i=0;i<64u;++i) {
+        char ch=digest[i];
+        if ((ch<'0' || ch>'9') && (ch<'a' || ch>'f')) return false;
+    }
+    if (digest[64]) return false;
+    static const char domain[]="minidora:premise-set:v1:";
+    char identity[sizeof domain-1u+64u], key[65];
+    memcpy(identity,domain,sizeof domain-1u);
+    memcpy(identity+sizeof domain-1u,digest,64u);
+    if (!md_artifact_sha256(identity,sizeof identity,key)) return false;
+    memcpy(header->names.scope,key,sizeof key);
+    header->premise_scope=true;
+    return true;
+}
+
 void md_rel_doc_enable_quantification(MdRelDocHeader *header)
 {
     if (header && header->local) header->quantified=true;
@@ -1276,6 +1296,7 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
         if (saved.end && !emit_material(header,&pending,formulas,saved,visit,context)) return MD_REL_DOC_LIMIT;
         saved=(MdJsonSpan){0};
         if (heading) {
+            if (header->premise_scope) ++*skipped;
             subject=UNBOUND_SUBJECT;
             continue;
         }
@@ -1310,7 +1331,7 @@ static MdRelDocStatus visit_document(const MdRelDocHeader *header, MdRelDocLocal
             subject=UNBOUND_SUBJECT;
         }
     }
-    if (status==BAD_GROUP) return MD_REL_DOC_INVALID;
+    if (status==BAD_GROUP || (header->premise_scope && *skipped)) return MD_REL_DOC_INVALID;
     if (saved.end && !emit_material(header,&pending,formulas,saved,visit,context)) return MD_REL_DOC_LIMIT;
     return MD_REL_DOC_OK;
 }
