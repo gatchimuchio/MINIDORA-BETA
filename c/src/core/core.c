@@ -8339,7 +8339,8 @@ static void add_goal_dependency(const char **ids,size_t capacity,const char *id)
 }
 
 static MdStatus goal_read_document(GoalReadContext *call,const char *id,const char *pointer,
-                                   MdGoalValue *value,MdWriter *evidence,const char **reason)
+                                   MdGoalStorage *storage,MdGoalValue *value,MdWriter *evidence,
+                                   const char **reason)
 {
     const RequestContext *ctx=call->request;
     const MdRecorded *record=NULL;
@@ -8364,26 +8365,27 @@ static MdStatus goal_read_document(GoalReadContext *call,const char *id,const ch
         if (md_json_pointer(&json,pointer,strlen(pointer),&selected)!=MD_POINTER_OK) {
             *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
         }
-        if (!md_goal_read_value(&json,selected,true,value)) {
+        if (!md_goal_read_value(storage,&json,selected,true,value)) {
             *reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;
         }
         position=positions[selected];
     } else if (*pointer) {
         *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
     } else {
-        if (source.length>=sizeof value->data || memchr(source.text,0,source.length)) {
+        if (source.length>(size_t)MD_RECORD_LIMIT || memchr(source.text,0,source.length)) {
             *reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;
         }
-        memcpy(value->data,source.text,source.length);
-        value->data[source.length]='\0';
-        value->kind=MD_GOAL_TEXT;
+        if (!md_goal_value_set(storage,value,MD_GOAL_TEXT,source.text,source.length)) {
+            *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+        }
     }
     write_specialized_origin(evidence,&source,position.begin,position.end);
     return MD_OK;
 }
 
 static MdStatus goal_read_judgment(GoalReadContext *call,const char *id,const char *pointer,
-                                   MdGoalValue *value,MdWriter *evidence,const char **reason)
+                                   MdGoalStorage *storage,MdGoalValue *value,MdWriter *evidence,
+                                   const char **reason)
 {
     const RequestContext *ctx=call->request;
     if (!ctx->bound_document && ctx->bound_id && ctx->replacement_from && !strcmp(id,ctx->replacement_from))
@@ -8418,21 +8420,21 @@ static MdStatus goal_read_judgment(GoalReadContext *call,const char *id,const ch
         if (md_json_pointer(&result,pointer,strlen(pointer),&node)!=MD_POINTER_OK) {
             *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
         }
-        read=md_goal_read_value(&result,node,true,value);
-    } else if (!*pointer) read=md_goal_read_value(&saved,selected,true,value);
+        read=md_goal_read_value(storage,&result,node,true,value);
+    } else if (!*pointer) read=md_goal_read_value(storage,&saved,selected,true,value);
     if (!read) {*reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;}
     md_write(evidence,"{\"判断ID\":");md_quote_n(evidence,record->id,strlen(record->id));
     md_write(evidence,",\"ポインター\":");md_quote_n(evidence,pointer,strlen(pointer));md_write(evidence,"}");
     return MD_OK;
 }
 
-static MdStatus goal_read_record(void *context,MdGoalValueKind source,const char *id,
+static MdStatus goal_read_record(void *context,MdGoalStorage *storage,MdGoalValueKind source,const char *id,
                                  const char *pointer,MdGoalValue *value,MdWriter *evidence,
                                  const char **reason)
 {
     GoalReadContext *call=context;
-    return source==MD_GOAL_DOCUMENT ? goal_read_document(call,id,pointer,value,evidence,reason) :
-                                      goal_read_judgment(call,id,pointer,value,evidence,reason);
+    return source==MD_GOAL_DOCUMENT ? goal_read_document(call,id,pointer,storage,value,evidence,reason) :
+                                      goal_read_judgment(call,id,pointer,storage,value,evidence,reason);
 }
 
 static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
@@ -8442,11 +8444,12 @@ static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
     if (!(ctx->grammar >= MD_INPUT_C70_R8) || !object_size(j,op,2) || !kind(j,definition>=0 ? definition : update,MD_JSON_OBJECT))
         return MD_REJECTED;
     GoalReadContext lookup={.request=ctx};
-    MdGoalValueKind value_kind;
+    details->quote[0]='\0';
+    MdWriter output={details->quote,0,sizeof details->quote,true};
     MdStatus status;
     if (definition>=0) {
         status=md_goal_evaluate(j,definition,j,definition,NULL,-1,(ctx->grammar >= MD_INPUT_C70_R11),
-                                goal_read_record,&lookup,result,&value_kind);
+                                goal_read_record,&lookup,result,&output);
     } else {
         GoalHistory *history=calloc(1,sizeof *history);
         if (!history) return MD_ERROR;
@@ -8459,7 +8462,7 @@ static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
         use_judgment(details,history->latest_id);
         status=md_goal_evaluate(&history->program,history->definition,j,update,
                                 &history->latest,history->snapshot,(ctx->grammar >= MD_INPUT_C70_R11),
-                                goal_read_record,&lookup,result,&value_kind);
+                                goal_read_record,&lookup,result,&output);
         free(history);
     }
     if (status!=MD_OK) return status;
@@ -8472,18 +8475,6 @@ static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
         }
     }
     if (!result->adopted) return MD_OK;
-    MdWriter w={details->quote,0,sizeof details->quote,true};
-    if (value_kind==MD_GOAL_TEXT) md_write(&w,result->value);
-    else if (value_kind==MD_GOAL_JSON) {
-        md_write(&w,"{\"種別\":\"JSON\",\"値\":");
-        md_write(&w,result->value);
-        md_write(&w,"}");
-    } else {
-        md_write(&w,"{\"種別\":\"値\",\"値\":");
-        md_write(&w,result->value);
-        md_write(&w,"}");
-    }
-    if (!w.ok) return MD_ERROR;
     return MD_OK;
 }
 
