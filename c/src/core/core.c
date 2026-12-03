@@ -12123,7 +12123,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
                 begin < ctx->begin || end > ctx->end) return MD_REJECTED;
             if (i >= 4) {
                 if (!(ctx->grammar >= MD_INPUT_C50_R4) || operation != MD_LANGUAGE_DRAFT ||
-                    (!(i == 4 && declared_message) && !quoted_constraint(ctx,begin,end))) return MD_REJECTED;
+                    (!(i == 4 && declared_message) && i != 5 && !quoted_constraint(ctx,begin,end)))
+                    return MD_REJECTED;
                 if (!content_end || begin < content_begin) content_begin = begin;
                 if (end > content_end) content_end = end;
             }
@@ -12189,7 +12190,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
 
     size_t limit = 0;
     if ((format >= 0 && !bullet && !str_is(j,format,"文")) ||
-        (style >= 0 && !str_is(j,style,"簡潔") && !str_is(j,style,"丁寧")) ||
+        (style >= 0 && !str_is(j,style,"簡潔") && !str_is(j,style,"丁寧") &&
+         !str_is(j,style,"親しみやすい")) ||
         (unit >= 0 && !characters && !str_is(j,unit,"文") && !str_is(j,unit,"項目")) ||
         (count >= 0 && (!nonnegative_index(j,count,characters ? MD_TEXT_LIMIT : MD_LANGUAGE_PIECE_LIMIT,&limit) ||
                        !limit))) {
@@ -12197,9 +12199,10 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
 
-    const MdLanguageOptions options = chat_language_options(ctx,locale,str_is(j,style,"丁寧"),
-                                                             str_is(j,style,"簡潔"),roles[0],roles[1],
-                                                             roles[2],deadline_kind);
+    MdLanguageOptions options = chat_language_options(ctx,locale,str_is(j,style,"丁寧"),
+                                                      str_is(j,style,"簡潔"),roles[0],roles[1],
+                                                      roles[2],deadline_kind);
+    options.friendly = str_is(j,style,"親しみやすい");
     int type = field(j,target,"種別");
     if ((ctx->grammar >= MD_INPUT_C50_R4) && operation == MD_LANGUAGE_DRAFT &&
         (str_is(j,type,"話題") ||
@@ -12238,7 +12241,9 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
                                         md_language_time_label(roles[2],strlen(roles[2]),english) : NULL;
         MdCompositionInput input = {
             .english = english, .polite = draft_view ? draft_view->polite : str_is(j,style,"丁寧"),
-            .concise = draft_view ? draft_view->concise : str_is(j,style,"簡潔"), .format = draft_format,
+            .concise = draft_view ? draft_view->concise : str_is(j,style,"簡潔"),
+            .friendly = draft_view ? draft_view->friendly : str_is(j,style,"親しみやすい"),
+            .format = draft_format,
             .audience = roles[1], .purpose = roles[0],
             .deadline = resolved_deadline ? resolved_deadline : roles[2],
             .deadline_kind = resolved_deadline ? resolved_deadline : deadline_kind,

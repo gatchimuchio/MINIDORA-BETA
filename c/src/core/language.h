@@ -17,7 +17,7 @@ typedef enum {
 } MdLanguageStatus;
 
 typedef struct {
-    bool english, polite, concise;
+    bool english, polite, concise, friendly;
     const char *purpose, *audience, *deadline;
     bool keep_source_language;
     const char *deadline_kind;
@@ -49,6 +49,7 @@ typedef struct {
     bool partial_nominals; /* Quote a case-bound noun whose translation is unresolved. */
     bool strict_role_proof; /* Check attested noun concepts against the required role types. */
     bool unexpressed_agent; /* Translate an established event whose Japanese agent is unstated. */
+    bool compose_dialogue; /* Realize a typed action as a direct conversational message. */
 } MdLanguageOptions;
 
 typedef enum {
@@ -222,6 +223,12 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
    count. Failure leaves no generated body. Source ranges remain in UTF-8. */
 MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,
                                         const MdLanguageOptions *options, MdLanguageResult *out);
+
+/* Turn an action described in a composition request into a sentence through
+   the same typed clause grammar and bilingual renderer used by translation. */
+MdLanguageStatus md_language_compose_intent(const char *source, size_t bytes,
+                                            const MdLanguageOptions *options,
+                                            char out[MD_LANGUAGE_PIECE_CAP]);
 
 /* An analyzed field is a whole noun phrase, time expression, or message.
    A partial analysis may still positively identify a proper name. */

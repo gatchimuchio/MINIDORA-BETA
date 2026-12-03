@@ -15,7 +15,7 @@ typedef enum {
 } MdCompositionStatus;
 
 typedef struct {
-    bool english, polite, concise, preview;
+    bool english, polite, concise, friendly, preview;
     MdCompositionFormat format;
     const char *audience, *purpose, *deadline, *deadline_kind, *action, *message;
     size_t sentences;

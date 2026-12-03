@@ -16,6 +16,7 @@ typedef struct {
 static const Noun nouns[] = {
     {"book","books","本",false,false,MD_SEM_ARTIFACT,2870092},{"letter","letters","手紙",false,false,MD_SEM_ARTIFACT,6624161},{"report","reports","報告書",false,false,MD_SEM_ARTIFACT,7218470},
     {"file","files","ファイル",false,false,MD_SEM_ARTIFACT,6508816},{"document","documents","資料",false,false,MD_SEM_ARTIFACT,6470073},{"message","messages","メッセージ",false,false,MD_SEM_ABSTRACT,0},
+    {"gratitude",NULL,"お礼",false,false,MD_SEM_ABSTRACT,0},
     {"door","doors","ドア",false,false,MD_SEM_ARTIFACT,3221720},{"window","windows","窓",false,false,MD_SEM_ARTIFACT,4587648},{"room","rooms","部屋",false,false,MD_SEM_LOCATION,0},
     {"school","schools","学校",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"office","offices","事務所",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"project","projects","計画",false,false,MD_SEM_ABSTRACT,0},
     {"meeting","meetings","会議",false,false,MD_SEM_EVENT,0},{"work",NULL,"仕事",false,false,MD_SEM_ABSTRACT,0},{"task","tasks","作業",false,false,MD_SEM_ABSTRACT,0},
@@ -320,6 +321,7 @@ typedef struct {
     bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
     bool observations, nominal_relations, interaction_activity, dialogue_references;
+    bool compose_dialogue;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
     const Modifier *manner;
@@ -338,6 +340,28 @@ static bool clause_has_argument(const Clause *clause, unsigned role) {
     for (size_t i = 0; i < clause->argument_count; ++i)
         if (clause->arguments[i].role == role) return true;
     return false;
+}
+
+typedef enum { COMPOSE_SPEECH_NONE, COMPOSE_SPEECH_THANK } ComposeSpeechAct;
+
+static ComposeSpeechAct compose_speech_act(const Clause *clause, Entity *reason)
+{
+    *reason = (Entity){0};
+    if (!clause->verb) return COMPOSE_SPEECH_NONE;
+    if (!strcmp(clause->verb->en,"thank")) {
+        for (size_t i = 0; i < clause->argument_count; ++i) {
+            if (clause->arguments[i].role != ARG_REASON) continue;
+            *reason = clause->arguments[i].entity;
+            break;
+        }
+        return COMPOSE_SPEECH_THANK;
+    }
+    if (!strcmp(clause->verb->en,"tell") && clause->object.relation == NOMINAL_GENITIVE &&
+        clause->object.head.noun && !strcmp(clause->object.head.noun->en,"gratitude")) {
+        reason->head = clause->object.related;
+        return COMPOSE_SPEECH_THANK;
+    }
+    return COMPOSE_SPEECH_NONE;
 }
 
 static size_t clause_entity_count(const Clause *clause) {
@@ -2216,7 +2240,15 @@ static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *
 
 static bool japanese_arguments(Slice s, Clause *c) {
     s = trim(s);
-    if (!s.bytes) return clause_roles_match(c);
+    if (!s.bytes) {
+        if (c->compose_dialogue && !present(&c->subject)) {
+            static const char speaker[] = "私";
+            Entity inferred = {0};
+            if (!japanese_entity(slice(speaker,sizeof(speaker)-1u),false,true,c,&inferred)) return false;
+            c->subject = inferred;
+        }
+        return clause_roles_match(c);
+    }
     if (!c->verb && !c->semantic_roles) return false;
     if (c->aspectual && !c->time) {
         size_t longest = 0;
@@ -2272,6 +2304,9 @@ static bool japanese_arguments(Slice s, Clause *c) {
     for (size_t i = 0; i < count; ++i) {
         const Particle *p = &particles[i];
         unsigned role = (c->place ? ARG_DESTINATION : c->verb ? c->verb->roles : 0u) & p->role;
+        if (p->text && !strcmp(p->text,"へ") && c->verb &&
+            (c->verb->roles & ARG_RECIPIENT) && !(c->verb->roles & ARG_DESTINATION))
+            role = ARG_RECIPIENT;
         bool site = c->semantic_roles && p->role == ARG_SITE && !role;
         if (site) {
             if (present(&c->site) || c->locative == LOCATIVE_SITE) continue;
@@ -2290,6 +2325,8 @@ static bool japanese_arguments(Slice s, Clause *c) {
             if (!particle_at(s,at,p->text)) continue;
             Slice raw = trim(slice(s.text,at));
             size_t after = at+strlen(p->text);
+            if (p->text && !strcmp(p->text,"へ") && role == ARG_RECIPIENT &&
+                particle_at(s,after,"の")) after += strlen("の");
             Clause trial = *c;
             if (c->locative_references && exact(raw,"そこ")) {
                 if (c->locative || (role != ARG_SITE && role != ARG_DESTINATION) || !linked_place(c,role) ||
@@ -2445,6 +2482,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.contextual = o->contextual;
                 c.lexical_entities = o->discourse;
                 c.semantic_roles = o->semantic_roles;
+                c.compose_dialogue = o->compose_dialogue;
                 c.strict_role_proof = o->strict_role_proof;
                 c.argument_subtypes = o->argument_subtypes;
                 c.transport_entry = c.japanese_entry = o->transport_entry;
@@ -3515,6 +3553,15 @@ static void write_english_topic(MdWriter *w, const Entity *entity, const char *l
 }
 
 static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions *o, bool first) {
+    Entity speech_reason;
+    if (o->compose_dialogue && compose_speech_act(c,&speech_reason) == COMPOSE_SPEECH_THANK) {
+        md_write(w,first ? "Thank you" : "thank you");
+        if (present(&speech_reason)) {
+            md_write(w," for ");
+            write_entity(w,&speech_reason,true,true,false);
+        }
+        return;
+    }
     if (english_fronted_link(c)) {
         if (c->locative == LOCATIVE_LOCATION) {
             english_word(w,"there",first);
@@ -3616,6 +3663,12 @@ static void write_japanese_linked_argument(MdWriter *w, const Clause *c) {
 
 static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions *o,
                            Join dependent) {
+    Entity speech_reason;
+    if (o->compose_dialogue && compose_speech_act(c,&speech_reason) == COMPOSE_SPEECH_THANK) {
+        if (present(&speech_reason)) write_entity(w,&speech_reason,false,true,false);
+        md_write(w,o->polite || o->friendly ? "ありがとうございます" : "ありがとう");
+        return;
+    }
     bool temporal = ordered_time(dependent);
     if (c->explicit_hypothesis) md_write(w,"もし、");
     if (!temporal && c->tense == FUTURE && !future_time(c->time)) {
@@ -3704,9 +3757,9 @@ static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
         if (!root) md_write(w,o->english ? ")" : "）");
     }
     if (!root) return;
-    if (o->english) md_write(w,node->mood == QUESTION ? "?" : ".");
+    if (o->english) md_write(w,node->mood == QUESTION ? "?" : o->friendly ? "!" : ".");
     else if (node->mood == QUESTION) md_write(w,o->polite ? "か？" : "？");
-    else md_write(w,"。");
+    else md_write(w,o->friendly ? "！" : "。");
 }
 
 static bool safe_label(const char *s) {
@@ -5107,6 +5160,104 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
     }
     if (sentences && (extra || result.count != sentences)) return MD_LANGUAGE_CONSTRAINT;
     *out = result;
+    return MD_LANGUAGE_COMPLETE;
+}
+
+static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const char **lemma) {
+    if (!form.text || form.bytes < 4u || form.bytes >= 32u || !options) return false;
+    char candidates[3][32] = {{0}};
+    size_t candidate_count = 0;
+    if (form.bytes > 4u && folded(slice(form.text+form.bytes-4u,4u),"ying")) {
+        size_t stem = form.bytes-4u;
+        memcpy(candidates[candidate_count],form.text,stem);
+        memcpy(candidates[candidate_count]+stem,"ie",3u);
+        ++candidate_count;
+    } else if (folded(slice(form.text+form.bytes-3u,3u),"ing")) {
+        size_t stem = form.bytes-3u;
+        memcpy(candidates[candidate_count],form.text,stem);
+        candidates[candidate_count++][stem] = '\0';
+        if (stem+1u < sizeof(candidates[0])) {
+            memcpy(candidates[candidate_count],form.text,stem);
+            candidates[candidate_count][stem] = 'e';
+            candidates[candidate_count++][stem+1u] = '\0';
+        }
+        if (stem > 1u && form.text[stem-1u] == form.text[stem-2u]) {
+            memcpy(candidates[candidate_count],form.text,stem-1u);
+            candidates[candidate_count++][stem-1u] = '\0';
+        }
+    } else return false;
+
+    Clause profile = {.extended=options->extended,.contextual=options->contextual,
+                      .semantic_roles=options->semantic_roles,.aspectual=options->aspectual,
+                      .composite_predicates=options->composite_predicates,
+                      .transport_entry=options->transport_entry,.verbal_aspect=options->verbal_aspect};
+    size_t count = 0;
+    const Verb *inventory = clause_verbs(&profile,&count), *found = NULL;
+    for (size_t i = 0; i < count; ++i) {
+        if (!verb_available(&profile,&inventory[i],true)) continue;
+        for (size_t j = 0; j < candidate_count; ++j) {
+            if (!folded(slice(candidates[j],strlen(candidates[j])),inventory[i].en)) continue;
+            if (found && strcmp(found->en,inventory[i].en)) return false;
+            found = &inventory[i];
+        }
+    }
+    if (!found) return false;
+    *lemma = found->en;
+    return true;
+}
+
+static bool normalize_gerund_action(const char *source, size_t bytes,
+                                    const MdLanguageOptions *options,
+                                    char normalized[MD_TEXT_LIMIT+1u]) {
+    if (bytes > MD_TEXT_LIMIT) return false;
+    Slice tokens[MAX_TOKENS];
+    size_t count = english_tokens(slice(source,bytes),tokens);
+    const char *lemma = NULL;
+    if (count && gerund_lemma(tokens[0],options,&lemma)) {
+        size_t begin = (size_t)(tokens[0].text-source), end = begin+tokens[0].bytes;
+        size_t lemma_bytes = strlen(lemma), tail = bytes-end;
+        if (lemma_bytes+2u+tail > MD_TEXT_LIMIT) return false;
+        normalized[0] = 'I';
+        normalized[1] = ' ';
+        memcpy(normalized+2u,lemma,lemma_bytes);
+        memcpy(normalized+2u+lemma_bytes,source+end,tail);
+        normalized[2u+lemma_bytes+tail] = '\0';
+        return true;
+    }
+    memcpy(normalized,source,bytes);
+    normalized[bytes] = '\0';
+    return true;
+}
+
+static bool composition_result_ready(MdLanguageStatus status, const MdLanguageResult *result)
+{
+    return status == MD_LANGUAGE_COMPLETE && result && result->count == 1u && !result->unresolved &&
+           result->pieces[0].resolved && result->pieces[0].analysis_complete;
+}
+
+MdLanguageStatus md_language_compose_intent(const char *source, size_t bytes,
+                                            const MdLanguageOptions *options,
+                                            char out[MD_LANGUAGE_PIECE_CAP]) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    out[0] = '\0';
+    if (!source || !bytes || bytes > MD_TEXT_LIMIT || !options || options->observations ||
+        options->draft_literal || (options->semantic_roles && !options->discourse) ||
+        !md_utf8_valid(source,bytes) || memchr(source,'\0',bytes) || !safe_source(source,bytes))
+        return MD_LANGUAGE_INVALID;
+
+    char normalized[MD_TEXT_LIMIT+1u];
+    if (!normalize_gerund_action(source,bytes,options,normalized)) return MD_LANGUAGE_LIMIT;
+    MdLanguageOptions presentation = *options;
+    presentation.keep_source_language = false;
+    size_t length = strlen(normalized);
+    MdLanguageResult generated = {0};
+    MdLanguageStatus status = md_language_generate(MD_LANGUAGE_TRANSLATE,normalized,length,
+                                                    0,length,&presentation,&generated);
+    if (!composition_result_ready(status,&generated))
+        return status == MD_LANGUAGE_COMPLETE ? MD_LANGUAGE_UNSUPPORTED : status;
+    size_t rendered = strlen(generated.pieces[0].text);
+    if (!rendered || rendered >= MD_LANGUAGE_PIECE_CAP) return MD_LANGUAGE_LIMIT;
+    memcpy(out,generated.pieces[0].text,rendered+1u);
     return MD_LANGUAGE_COMPLETE;
 }
 

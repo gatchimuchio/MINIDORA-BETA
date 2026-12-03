@@ -143,6 +143,7 @@ static const ChatLexeme english_chat[] = {
     {"briefly",MOD_STYLE,"簡潔"}, {"concisely",MOD_STYLE,"簡潔"},
     {"shorter",MOD_STYLE,"簡潔"}, {"plain",MOD_STYLE,"平易"}, {"simply",MOD_STYLE,"平易"},
     {"politely",MOD_STYLE,"丁寧"}, {"formally",MOD_STYLE,"丁寧"},
+    {"friendly",MOD_STYLE,"親しみやすい"},
     {"detail",MOD_STYLE,"詳述"}, {"detailed",MOD_STYLE,"詳述"}
 };
 
@@ -179,6 +180,7 @@ static const ChatLexeme japanese_chat[] = {
     {"簡潔に",MOD_STYLE,"簡潔"}, {"短く",MOD_STYLE,"簡潔"},
     {"わかりやすく",MOD_STYLE,"平易"}, {"分かりやすく",MOD_STYLE,"平易"},
     {"平易に",MOD_STYLE,"平易"}, {"丁寧に",MOD_STYLE,"丁寧"},
+    {"親しみやすく",MOD_STYLE,"親しみやすい"},
     {"詳しく",MOD_STYLE,"詳述"}, {"詳細に",MOD_STYLE,"詳述"}
 };
 
@@ -341,6 +343,21 @@ static const ChatLexeme *longer_chat_word(const char *s, size_t n, size_t *consu
     return result;
 }
 
+static const ChatLexeme *japanese_style_adjective(const char *s, size_t n, size_t *consumed)
+{
+    const ChatLexeme *result = NULL;
+    for (size_t i = 0; i < sizeof japanese_chat / sizeof *japanese_chat; ++i) {
+        const ChatLexeme *candidate = &japanese_chat[i];
+        size_t width = strlen(candidate->spelling);
+        if (candidate->kind != MOD_STYLE || width < 3u || width > n || width < *consumed ||
+            memcmp(candidate->spelling+width-3u,"く",3u) ||
+            memcmp(s+width-3u,"い",3u) || memcmp(s,candidate->spelling,width-3u)) continue;
+        result = candidate;
+        *consumed = width;
+    }
+    return result;
+}
+
 static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *consumed,
                                            bool dialogue)
 {
@@ -351,6 +368,8 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
                                                  sizeof japanese_dialogue / sizeof *japanese_dialogue);
         if (next) word = next;
     }
+    const ChatLexeme *adjective = japanese_style_adjective(s,n,consumed);
+    if (adjective) word = adjective;
     return word;
 }
 
@@ -1317,6 +1336,7 @@ static bool chat_modifiers(Cursor c, MdSurface *out)
            introduce another display argument, e.g. 3文で日本語で. */
         if (peek(&c) == MOD_IN && token_is(&c,c.at,"で")) ++c.at;
         if (peek(&c) == TO && token_is(&c,c.at,"に")) ++c.at;
+        if (peek(&c) == TERM_OF && token_is(&c,c.at,"の")) ++c.at;
     }
     return true;
 }
@@ -1575,7 +1595,8 @@ static const char *draft_format(Cursor c)
     static const struct { const char *term, *format; } formats[] = {
         {"email","メール"},{"e-mail","メール"},{"メール","メール"},
         {"notice","案内"},{"announcement","案内"},{"案内","案内"},{"お知らせ","案内"},
-        {"memo","メモ"},{"note","メモ"},{"メモ","メモ"}
+        {"memo","メモ"},{"note","メモ"},{"メモ","メモ"},
+        {"reply","文面"},{"response","文面"},{"返信","文面"},{"返事","文面"}
     };
     (void)take(&c,ARTICLE);
     (void)take(&c,DEFINITE);
@@ -1622,7 +1643,10 @@ static bool draft_head(Cursor *cursor, MdSurface *out)
     (void)take(&c,DEFINITE);
     bool changed = false;
     for (;;) {
-        if (take_word(&c,"polite") || take_word(&c,"formal")) {
+        if (peek(&c) == MOD_STYLE) {
+            if (!set_modifier(&out->style,c.tokens[c.at].value)) return false;
+            ++c.at;
+        } else if (take_word(&c,"polite") || take_word(&c,"formal")) {
             if (!set_modifier(&out->style,"丁寧")) return false;
         } else {
             size_t amount;
@@ -1635,6 +1659,50 @@ static bool draft_head(Cursor *cursor, MdSurface *out)
     }
     if (changed) *cursor = c;
     return true;
+}
+
+static bool gerund_token(Cursor c, size_t at)
+{
+    if (at >= c.end) return false;
+    MdSurfaceSpan span = c.tokens[at].span;
+    return span.end-span.begin >= 4u &&
+           same_word(c.source+span.end-3u,3u,"ing");
+}
+
+static bool english_composed_draft(Cursor c, MdSurface *out)
+{
+    size_t end = c.end;
+    if (end > c.at && c.tokens[end-1u].kind == STOP) --end;
+    for (size_t format_at = c.at; format_at < end; ++format_at) {
+        Cursor label = c;
+        label.at = format_at;
+        label.end = format_at+1u;
+        const char *format = draft_format(label);
+        if (!format) continue;
+        size_t body = format_at+1u;
+        if (body < end && token_is(&c,body,"that")) ++body;
+        if (body < end && token_is(&c,body,"to")) ++body;
+        if (!gerund_token(c,body) || end <= body) continue;
+        bool valid = true;
+        for (size_t i = body; i < end; ++i) {
+            TokenKind kind = c.tokens[i].kind;
+            if (kind == QUOTE || kind == SEPARATOR || kind == QUERY || kind == IF ||
+                kind == UNLESS || kind == THEN || kind == ALSO || kind == GUARD_END) {
+                valid = false;
+                break;
+            }
+        }
+        if (!valid) continue;
+        MdSurface trial = *out;
+        trial.draft_format = format;
+        trial.action = (MdSurfaceSpan){c.tokens[body].extent.begin,c.tokens[end-1u].extent.end};
+        trial.object = (MdSurfaceSpan){0};
+        trial.object_kind = MD_SURFACE_TARGET_NONE;
+        trial.referenced_operation = NULL;
+        *out = trial;
+        return true;
+    }
+    return false;
 }
 
 static bool report_directive(Cursor c)
@@ -1715,6 +1783,7 @@ static bool english_draft(Cursor c, MdSurface *out)
         return true;
     }
     if (delimited_draft(c,&trial)) { *out = trial; return true; }
+    if (english_composed_draft(c,&trial)) { *out = trial; return true; }
     if (!composition_arguments(&c,&trial) || !(trial.draft_format = draft_format(c))) return false;
     *out = trial;
     return true;
@@ -1817,6 +1886,47 @@ static bool japanese_draft(Cursor c, MdSurface *out)
                 if (!(formatted.draft_format = draft_format(doc)) || !chat_modifiers(modifiers,&formatted))
                     continue;
                 *out = formatted;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool japanese_composed_draft(Cursor c, MdSurface *out)
+{
+    size_t end = c.end;
+    while (end > c.at && (c.tokens[end-1].kind == STOP || c.tokens[end-1].kind == COMMA)) --end;
+    for (size_t format_at = c.at+1; format_at < end; ++format_at) {
+        for (size_t width = 1; width <= 4 && format_at+width <= end; ++width) {
+            Cursor label = c;
+            label.at = format_at;
+            label.end = format_at+width;
+            const char *format = draft_format(label);
+            if (!format) continue;
+            size_t after = format_at+width;
+            if (after < end && c.tokens[after].kind == OBJECT) ++after;
+            if (after != end) continue;
+            for (size_t split = c.at+1; split <= format_at; ++split) {
+                bool comma = c.tokens[split-1].kind == COMMA;
+                bool modifier = split < format_at &&
+                    (c.tokens[split].kind == MOD_STYLE || c.tokens[split].kind == NUMBER ||
+                     c.tokens[split].kind == NUMBER_WORD);
+                if (split < format_at && !comma && !modifier) continue;
+                size_t action_end = comma ? split-1 : split;
+                if (action_end <= c.at) continue;
+                Cursor modifiers = c;
+                modifiers.at = split;
+                modifiers.end = format_at;
+                MdSurface trial = *out;
+                if (!chat_modifiers(modifiers,&trial)) continue;
+                trial.draft_format = format;
+                trial.action = (MdSurfaceSpan){c.tokens[c.at].extent.begin,
+                                               c.tokens[action_end-1].extent.end};
+                trial.object = (MdSurfaceSpan){0};
+                trial.object_kind = MD_SURFACE_TARGET_NONE;
+                trial.referenced_operation = NULL;
+                *out = trial;
                 return true;
             }
         }
@@ -2127,8 +2237,10 @@ static bool chat_suffix(Cursor c, MdSurface *out)
     const Token *verb = &c.tokens[--c.end];
     if ((unsigned char)c.source[verb->span.begin] < 0x80u) return false;
     out->operation = verb->value;
-    if (c.dialogue_r17 && !strcmp(out->operation,"起草") &&
-        (c.dialogue_r34 ? japanese_draft_r34(c,out) : japanese_draft(c,out))) return true;
+    if (c.dialogue_r17 && !strcmp(out->operation,"起草")) {
+        if ((c.dialogue_r34 ? japanese_draft_r34(c,out) : japanese_draft(c,out)) ||
+            japanese_composed_draft(c,out)) return true;
+    }
     if (c.at < c.end && c.tokens[c.end-1].kind == TERM_OF) --c.end;
     if (object_and_modifiers(c,out,false)) return true;
     for (size_t i = c.at; i < c.end; ++i)

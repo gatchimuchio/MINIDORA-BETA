@@ -197,6 +197,26 @@ MdCompositionStatus md_composition_render(const MdCompositionInput *input,
                                                 fields[i].limit,fields[i].multiline);
         if (status != MD_COMPOSE_COMPLETE) return status;
     }
+    char generated_action[MD_LANGUAGE_PIECE_CAP] = {0};
+    if (action.bytes) {
+        if (!input->grammar) return MD_COMPOSE_UNSUPPORTED_CONTENT;
+        MdLanguageOptions grammar = *input->grammar;
+        grammar.english = input->english;
+        grammar.polite = input->polite;
+        grammar.concise = input->concise;
+        grammar.friendly = input->friendly;
+        grammar.keep_source_language = false;
+        grammar.compose_dialogue = true;
+        MdLanguageStatus status = md_language_compose_intent(action.text,action.bytes,
+                                                              &grammar,generated_action);
+        if (status == MD_LANGUAGE_LIMIT) return MD_COMPOSE_LIMIT;
+        if (status == MD_LANGUAGE_INVALID) return MD_COMPOSE_INVALID;
+        if (status == MD_LANGUAGE_CONSTRAINT) return MD_COMPOSE_CONSTRAINT;
+        if (status != MD_LANGUAGE_COMPLETE) return MD_COMPOSE_UNSUPPORTED_CONTENT;
+        size_t bytes = strlen(generated_action);
+        if (!bytes || bytes >= sizeof(generated_action)) return MD_COMPOSE_LIMIT;
+        action = (MdCompositionField){generated_action,bytes};
+    }
     bool has_content = action.bytes || message.bytes;
     if (!has_content && (!input->preview || !(audience.bytes || purpose.bytes || deadline.bytes)))
         return MD_COMPOSE_NEEDS_CONTENT;
@@ -209,6 +229,7 @@ MdCompositionStatus md_composition_render(const MdCompositionInput *input,
         if (action_sentences > body_sentences) return MD_COMPOSE_CONSTRAINT;
         body_sentences -= action_sentences;
         if (message.bytes && !body_sentences) return MD_COMPOSE_CONSTRAINT;
+        if (!message.bytes && body_sentences) return MD_COMPOSE_CONSTRAINT;
     }
     char rendered[1025];
     if (input->analyze_message) {
@@ -224,7 +245,6 @@ MdCompositionStatus md_composition_render(const MdCompositionInput *input,
         MdCompositionStatus status = report_quoted_body(&message,rendered);
         if (status != MD_COMPOSE_COMPLETE) return status;
     }
-    if (action.bytes) action = (MdCompositionField){input->action,strlen(input->action)};
     deadline = resolved_deadline(deadline,input->deadline_kind,input->english);
     MdWriter writer = {out,0,MD_COMPOSITION_CAP,true};
     if (input->format == MD_COMPOSE_EMAIL) {
@@ -243,7 +263,6 @@ MdCompositionStatus md_composition_render(const MdCompositionInput *input,
     }
     if (action.bytes) {
         if (message.bytes) md_write(&writer,"\n\n");
-        md_write(&writer,input->english ? "Requested action\n" : "依頼内容\n");
         write_field(&writer,action);
     }
     if (deadline.bytes) {
