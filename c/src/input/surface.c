@@ -8107,7 +8107,8 @@ static bool parse_modern_document(const char *text,size_t bytes,unsigned revisio
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
                 request.clauses[i].kind==MD_SURFACE_WEB_SOURCE ||
                 (revision>=54 && request.clauses[i].kind==MD_SURFACE_FIELD_REVIEW &&
-                 !request.clauses[i].amount)) {
+                 !request.clauses[i].amount) ||
+                (revision>=60 && request.clauses[i].kind==MD_SURFACE_CHAT)) {
                 *out=request;
                 return true;
             }
@@ -8128,6 +8129,11 @@ bool md_surface_parse_c70_r50(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r54(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document(text,bytes,54,out);
+}
+
+bool md_surface_parse_c70_r60(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document(text,bytes,60,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)

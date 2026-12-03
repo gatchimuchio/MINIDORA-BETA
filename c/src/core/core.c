@@ -11686,14 +11686,6 @@ static const char *language_origin_source(const RequestContext *ctx, const char 
     return document_source_bytes(record,&document,length);
 }
 
-static bool language_gap(const char *text, size_t begin, size_t end) {
-    if (begin > end || md_chat_paragraph_break(text,begin,end)) return false;
-    if (begin == end) return true;
-    size_t length = end-begin;
-    MdChatResult gap;
-    return md_chat_select(MD_CHAT_LINES,text+begin,length,0,length,NULL,0,1,&gap) == MD_CHAT_NOT_FOUND;
-}
-
 static void collect_language_run(LanguageRun *run, const RequestContext *ctx, const MdJson *j,
                                  int first, size_t ordinal, const char *parent, const char *key) {
     int origin = language_block_origin(j,first);
@@ -11710,7 +11702,7 @@ static void collect_language_run(LanguageRun *run, const RequestContext *ctx, co
         size_t begin, end;
         if (origin < 0 || !str_is(j,field(j,origin,"資料ID"),id) ||
             !span_value(j,field(j,origin,"原文位置"),source,source_length,&begin,&end) ||
-            (run->count && !language_gap(source,previous_end,begin))) break;
+            (run->count && !md_chat_source_gap_clear(source,source_length,previous_end,begin))) break;
 
         const MdJsonNode *text = &j->nodes[field(j,block,"本文")];
         size_t separator = run->count != 0u;

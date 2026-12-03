@@ -61,4 +61,7 @@ MdChatStatus md_chat_summarize_semantic(const char *source, size_t length, size_
    CRLF counts as a single break. */
 bool md_chat_paragraph_break(const char *source, size_t begin, size_t end);
 
+/* A source gap preserves discourse only when it has no omitted passage and no paragraph boundary. */
+bool md_chat_source_gap_clear(const char *source, size_t length, size_t begin, size_t end);
+
 #endif

@@ -212,6 +212,13 @@ bool md_chat_paragraph_break(const char *source, size_t begin, size_t end) {
     return false;
 }
 
+bool md_chat_source_gap_clear(const char *source, size_t length, size_t begin, size_t end) {
+    if (!source || begin > end || end > length || md_chat_paragraph_break(source,begin,end)) return false;
+    if (begin == end) return true;
+    MdChatResult omitted;
+    return md_chat_select(MD_CHAT_LINES,source,length,begin,end,NULL,0,1,&omitted) == MD_CHAT_NOT_FOUND;
+}
+
 static bool phrase_at(const char *text, MdChatSpan range, const char *topic, MdChatSpan focus) {
     size_t n = focus.end - focus.begin;
     if (n > range.end - range.begin) return false;

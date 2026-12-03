@@ -4960,7 +4960,8 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
     for (size_t i = 0; i < passages.count; ++i) {
         MdChatSpan span = passages.spans[i];
         Slice text = slice(source+span.begin,span.end-span.begin);
-        if ((discourse.count || discourse.saturated) && md_chat_paragraph_break(source,discourse.source.end,span.begin))
+        if ((discourse.count || discourse.saturated) &&
+            !md_chat_source_gap_clear(source,bytes,discourse.source.end,span.begin))
             reset_discourse(&discourse);
         Sentence sentence;
         bool english;
@@ -5871,7 +5872,8 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         piece->source = sentences.spans[i];
         Slice original = slice(source+piece->source.begin,piece->source.end-piece->source.begin);
         if ((discourse.count || discourse.saturated) &&
-            md_chat_paragraph_break(source,discourse.source.end,piece->source.begin)) reset_discourse(&discourse);
+            !md_chat_source_gap_clear(source,length,discourse.source.end,piece->source.begin))
+            reset_discourse(&discourse);
         Sentence sentence;
         bool english_parsed;
         ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
@@ -6004,7 +6006,7 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
     MdLanguageOptions presentation = *options;
     bool output_language_known = false, has_output = false, proper_name = false;
     size_t first_source = ranges[0].end, last_source = ranges[0].begin;
-    size_t passage_range = 0, previous_range = SIZE_MAX;
+    size_t passage_range = 0;
     for (size_t i = 0; i < passages.count; ++i) {
         MdChatSpan span = passages.spans[i];
         while (passage_range < range_count && span.begin >= ranges[passage_range].end) ++passage_range;
@@ -6018,11 +6020,9 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
                 include = true;
                 break;
             }
-        if (previous_range != SIZE_MAX && previous_range != passage_range)
+        if ((discourse.count || discourse.saturated) &&
+            !md_chat_source_gap_clear(source,length,discourse.source.end,span.begin))
             reset_discourse(&discourse);
-        else if ((discourse.count || discourse.saturated) &&
-                 md_chat_paragraph_break(source,discourse.source.end,span.begin)) reset_discourse(&discourse);
-        previous_range = passage_range;
 
         Sentence sentence;
         bool source_english = false;
