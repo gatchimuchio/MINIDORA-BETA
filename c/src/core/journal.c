@@ -499,14 +499,25 @@ static const char wave_prefix[] = "{\"音声出力断片\":\"";
 /* Decode a text or binary segment run, leaving the first following record in
  * line. Completeness is checked by the enclosing record and its digest. */
 static bool read_segments(Reader *reader,char *line,const char *prefix,
-                          char *data,size_t cap,size_t *bytes,size_t *record_start)
+                          char **data,size_t limit,size_t *bytes,size_t *record_start)
 {
     const size_t start = strlen(prefix);
-    size_t used = 0, chunk = MD_ARTIFACT_LIMIT;
+    size_t used = 0, chunk = MD_ARTIFACT_LIMIT, capacity = 0;
     do {
         size_t length = strlen(line);
-        if (chunk != MD_ARTIFACT_LIMIT || length <= start+2u || strcmp(line+length-2u,"\"}") ||
-            !md_artifact_decode(line+start,length-start-2u,data+used,cap-used,&chunk))
+        if (used==limit || chunk!=MD_ARTIFACT_LIMIT || length<=start+2u ||
+            strcmp(line+length-2u,"\"}")) return false;
+        size_t remaining=limit-used;
+        size_t needed=used+(remaining<MD_ARTIFACT_LIMIT ? remaining : MD_ARTIFACT_LIMIT);
+        if (needed>capacity) {
+            size_t next=capacity>limit/2u ? limit : capacity*2u;
+            if (next<needed) next=needed;
+            char *grown=realloc(*data,next+1u);
+            if (!grown) return false;
+            *data=grown;
+            capacity=next;
+        }
+        if (!md_artifact_decode(line+start,length-start-2u,*data+used,capacity-used,&chunk))
             return false;
         used += chunk;
         *record_start = reader->consumed;
@@ -518,10 +529,9 @@ static bool read_segments(Reader *reader,char *line,const char *prefix,
 
 static bool replay_segmented(Reader *reader,char *line,MdJournalReplay callback,void *context)
 {
-    char *entity = malloc(MD_WEB_ENTITY_LIMIT+1u);
-    if (!entity) return false;
+    char *entity = NULL;
     size_t bytes=0, start;
-    bool ok = read_segments(reader,line,segment_prefix,entity,MD_WEB_ENTITY_LIMIT,&bytes,&start) &&
+    bool ok = read_segments(reader,line,segment_prefix,&entity,MD_WEB_ENTITY_LIMIT,&bytes,&start) &&
               bytes > MD_WEB_BODY_LIMIT && !memchr(entity,0,bytes) &&
               !strncmp(line,receipt_prefix,sizeof receipt_prefix-1u);
     if (ok) {
@@ -588,9 +598,8 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         bool wave = !strncmp(lines[0],wave_prefix,sizeof wave_prefix-1u);
         if (wave || !strncmp(lines[0],binary_prefix,sizeof binary_prefix-1u)) {
             const char *prefix = wave ? wave_prefix : binary_prefix;
-            size_t limit = wave ? MD_WAVE_OUTPUT_LIMIT : MD_BINARY_OUTPUT_LIMIT;
-            data = malloc(limit);
-            valid = data && read_segments(&reader,lines[0],prefix,data,limit,&blob.size,&begin);
+            size_t limit = wave ? MD_WAVE_OUTPUT_LIMIT : MD_STRUCTURED_REPORT_LIMIT;
+            valid = read_segments(&reader,lines[0],prefix,&data,limit,&blob.size,&begin);
             if (valid && wave) {
                 valid = md_artifact_valid(MD_ARTIFACT_WAV,data,blob.size);
                 blob.kind = MD_JOURNAL_BLOB_WAV;
@@ -725,7 +734,7 @@ bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
     if (!j || !blob || j->groups >= GROUP_LIMIT) return false;
     bool wave = blob->kind==MD_JOURNAL_BLOB_WAV;
     if (wave ? !md_artifact_valid(MD_ARTIFACT_WAV,blob->data,blob->size) :
-        blob->kind!=MD_JOURNAL_BLOB_GENERIC || blob->size > MD_BINARY_OUTPUT_LIMIT)
+        blob->kind!=MD_JOURNAL_BLOB_GENERIC || blob->size > MD_STRUCTURED_REPORT_LIMIT)
         return false;
     if (!append_segments(j,wave ? wave_prefix : binary_prefix,blob->data,blob->size,
                          records,RECORDS_PER_GROUP,&start))

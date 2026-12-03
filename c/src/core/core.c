@@ -772,7 +772,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51, c70_r54, c70_r55;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51, c70_r54, c70_r55, c70_r57;
     const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
@@ -6066,9 +6066,17 @@ typedef struct {
     char sha256[65];
 } ReviewDocument;
 
+enum { REVIEW_WITNESSES_PER_KIND = 16, REVIEW_QUOTED_LINE_BYTES = 2048 };
+
 typedef struct {
-    MdFieldObservation field;
-    const ReviewPage *pages[MD_REVIEW_WITNESSES];
+    const ReviewPage *page;
+    MdFieldWitness span;
+} ReviewWitness;
+
+typedef struct {
+    ReviewWitness witness[2u*REVIEW_WITNESSES_PER_KIND];
+    size_t matched, values, gaps, shown;
+    bool conflict;
 } ReviewObservation;
 
 static bool review_artifact_label(const char *name)
@@ -6224,86 +6232,142 @@ static MdStatus review_pair(const RequestContext *ctx,bool follow,DecisionDetail
     return MD_OK;
 }
 
-static const char *review_value(const ReviewPage *page,const MdFieldWitness *witness)
+static const char *review_value(const ReviewWitness *witness)
 {
-    return page->text+witness->value_begin;
+    return witness->page->text+witness->span.value_begin;
 }
 
-static bool review_same_value(const ReviewPage *left,const MdFieldWitness *a,
-                              const ReviewPage *right,const MdFieldWitness *b)
+static bool review_has_value(const MdFieldWitness *span)
 {
-    size_t width=a->value_end-a->value_begin;
-    return width==b->value_end-b->value_begin && !memcmp(review_value(left,a),review_value(right,b),width);
+    return span->value_begin!=span->value_end;
 }
 
-static void review_field(const ReviewDocument *doc,const MdDocumentFieldLabel *label,ReviewObservation *out)
+static bool review_same_value(const ReviewWitness *left,const ReviewWitness *right)
+{
+    size_t width=left->span.value_end-left->span.value_begin;
+    return width==right->span.value_end-right->span.value_begin &&
+           !memcmp(review_value(left),review_value(right),width);
+}
+
+typedef struct {
+    ReviewObservation *out;
+    const ReviewPage *page;
+    ReviewWitness first;
+    size_t kept_values, kept_gaps, last_value;
+} ReviewScan;
+
+static void review_legacy_page(ReviewScan *scan,const MdDocumentFieldLabel *label)
+{
+    ReviewObservation *out=scan->out;
+    const ReviewPage *page=scan->page;
+    MdFieldObservation found;
+    md_document_field(page->text,page->length,label->text,label->length,&found);
+    size_t gaps_before=out->gaps;
+    out->matched+=found.matched;
+    for (size_t i=0;i<found.shown;++i) {
+        ReviewWitness hit={page,found.witness[i]};
+        bool value=review_has_value(&hit.span);
+        bool differs=value && scan->first.page && !review_same_value(&scan->first,&hit);
+        bool important=(!value && !gaps_before) || (differs && !out->conflict) ||
+                       (value && !scan->first.page);
+        if (value && !scan->first.page) scan->first=hit;
+        if (!value) ++gaps_before;
+        out->conflict|=differs;
+        if (out->shown==MD_REVIEW_WITNESSES && !important) continue;
+        size_t position=out->shown<MD_REVIEW_WITNESSES ? out->shown++ : MD_REVIEW_WITNESSES-1u;
+        out->witness[position]=hit;
+    }
+    out->gaps+=found.gaps;
+    out->conflict|=found.conflict;
+}
+
+static void review_collect_witness(void *context,const MdFieldWitness *span)
+{
+    ReviewScan *scan=context;
+    ReviewObservation *out=scan->out;
+    ReviewWitness hit={scan->page,*span};
+    ++out->matched;
+    if (!review_has_value(span)) {
+        ++out->gaps;
+        if (scan->kept_gaps==REVIEW_WITNESSES_PER_KIND) return;
+        ++scan->kept_gaps;
+    } else {
+        ++out->values;
+        bool first_conflict=scan->first.page && !out->conflict && !review_same_value(&scan->first,&hit);
+        if (!scan->first.page) scan->first=hit;
+        out->conflict|=first_conflict;
+        if (scan->kept_values==REVIEW_WITNESSES_PER_KIND) {
+            if (!first_conflict) return;
+            /* Keep the first contrast, and keep the remaining evidence in order. */
+            --out->shown;
+            ReviewWitness *last=&out->witness[scan->last_value];
+            memmove(last,last+1u,(out->shown-scan->last_value)*sizeof *last);
+        } else ++scan->kept_values;
+        scan->last_value=out->shown;
+    }
+    out->witness[out->shown++]=hit;
+}
+
+static void review_field(const ReviewDocument *doc,const MdDocumentFieldLabel *label,
+                         bool expanded,ReviewObservation *out)
 {
     *out=(ReviewObservation){0};
-    MdFieldObservation *field=&out->field;
-    const ReviewPage *first_page=NULL;
-    MdFieldWitness first={0};
+    ReviewScan scan={.out=out};
     for (size_t i=0;i<doc->page_count;++i) {
         const ReviewPage *page=&doc->pages[i];
-        if (page->gap) { ++field->gaps; continue; }
-        MdFieldObservation found;
-        md_document_field(page->text,page->length,label->text,label->length,&found);
-        size_t gaps_before=field->gaps;
-        field->matched+=found.matched;
-        for (size_t k=0;k<found.shown;++k) {
-            const MdFieldWitness *witness=&found.witness[k];
-            bool has_value=witness->value_end!=witness->value_begin;
-            bool differs=has_value && first_page && !review_same_value(first_page,&first,page,witness);
-            bool important=(!has_value && !gaps_before) || (differs && !field->conflict) ||
-                           (has_value && !first_page);
-            if (has_value && !first_page) { first=*witness; first_page=page; }
-            if (!has_value) ++gaps_before;
-            field->conflict|=differs;
-            if (field->shown==MD_REVIEW_WITNESSES && !important) continue;
-            size_t position=field->shown<MD_REVIEW_WITNESSES ? field->shown++ : MD_REVIEW_WITNESSES-1u;
-            field->witness[position]=*witness;
-            out->pages[position]=page;
-        }
-        field->gaps+=found.gaps;
-        field->conflict|=found.conflict;
+        if (page->gap) { ++out->gaps; continue; }
+        scan.page=page;
+        if (expanded) {
+            md_document_visit_field(page->text,page->length,label->text,label->length,
+                                    review_collect_witness,&scan);
+        } else review_legacy_page(&scan,label);
     }
 }
 
-static void review_witnesses(MdWriter *w,const ReviewDocument *doc,const ReviewObservation *observation)
+static void review_witnesses(MdWriter *w,const ReviewDocument *doc,const ReviewObservation *out,bool expanded)
 {
-    const MdFieldObservation *field=&observation->field;
     char numbers[160];
-    snprintf(numbers,sizeof numbers,"{\"該当件数\":%zu,\"未確定件数\":%zu,\"証拠\":[",field->matched,field->gaps);
+    snprintf(numbers,sizeof numbers,"{\"該当件数\":%zu,\"未確定件数\":%zu",out->matched,out->gaps);
     md_write(w,numbers);
-    for (size_t i=0;i<field->shown;++i) {
-        const MdFieldWitness *h=&field->witness[i];
-        const ReviewPage *page=observation->pages[i];
+    if (expanded) {
+        md_write(w,",\"値件数\":");write_join_size(w,out->values);
+    }
+    md_write(w,",\"証拠\":[");
+    for (size_t i=0;i<out->shown;++i) {
+        const ReviewWitness *hit=&out->witness[i];
+        const MdFieldWitness *h=&hit->span;
+        const ReviewPage *page=hit->page;
+        bool value=review_has_value(h);
+        size_t width=h->end-h->begin;
         if (i) md_write(w,",");
-        snprintf(numbers,sizeof numbers,"{\"行\":%zu,\"開始\":%zu,\"終了\":%zu,\"本文\":",h->line,h->begin,h->end);
-        md_write(w,numbers);md_quote_n(w,page->text+h->begin,h->end-h->begin);
-        if (h->value_begin!=h->value_end) {
-            snprintf(numbers,sizeof numbers,",\"値開始\":%zu,\"値終了\":%zu,\"値\":",h->value_begin,h->value_end);
-            md_write(w,numbers);md_quote_n(w,review_value(page,h),h->value_end-h->value_begin);
+        snprintf(numbers,sizeof numbers,"{\"行\":%zu,\"開始\":%zu,\"終了\":%zu",h->line,h->begin,h->end);
+        md_write(w,numbers);
+        if (!expanded || value || width<=REVIEW_QUOTED_LINE_BYTES) {
+            md_write(w,",\"本文\":");md_quote_n(w,page->text+h->begin,width);
         }
+        if (value) {
+            snprintf(numbers,sizeof numbers,",\"値開始\":%zu,\"値終了\":%zu,\"値\":",h->value_begin,h->value_end);
+            md_write(w,numbers);md_quote_n(w,review_value(hit),h->value_end-h->value_begin);
+        } else if (expanded) md_write(w,",\"状態\":\"unresolved-value\"");
         if (doc->projection.page_count) {
             md_write(w,",\"ページ\":");write_join_size(w,(size_t)(page-doc->pages)+1u);
             md_write(w,",\"資料ID\":");md_quote_n(w,page->record->id,strlen(page->record->id));
         }
         md_write(w,"}");
     }
-    md_write(w,field->conflict ? "],\"競合\":true}" : "],\"競合\":false}");
+    md_write(w,out->conflict ? "],\"競合\":true}" : "],\"競合\":false}");
 }
 
 static const char *field_comparison(const ReviewDocument *docs,const ReviewObservation *sides)
 {
     for (size_t i=0;i<2;++i) {
-        const MdFieldObservation *field=&sides[i].field;
-        if (field->gaps || field->conflict ||
-            (docs[i].doc.projection>=0 && !docs[i].projection.page_count && !field->matched)) return "未確定";
+        const ReviewObservation *side=&sides[i];
+        if (side->gaps || side->conflict ||
+            (docs[i].doc.projection>=0 && !docs[i].projection.page_count && !side->matched)) return "未確定";
     }
-    bool left=sides[0].field.matched!=0, right=sides[1].field.matched!=0;
+    bool left=sides[0].matched!=0, right=sides[1].matched!=0;
     if (!left || !right) return left ? "先のみ" : right ? "後のみ" : "両方記載なし";
-    return review_same_value(sides[0].pages[0],&sides[0].field.witness[0],
-                             sides[1].pages[0],&sides[1].field.witness[0]) ? "一致" : "相違";
+    return review_same_value(&sides[0].witness[0],&sides[1].witness[0]) ? "一致" : "相違";
 }
 
 static bool write_short_translation(const RequestContext *ctx, const char *from, const char *to,
@@ -6436,7 +6500,8 @@ typedef struct {
     ReviewObservation sides[2];
 } ReviewField;
 
-static void write_review_value(MdWriter *w,const ReviewDocument docs[2],const ReviewField *fields,size_t count)
+static void write_review_value(MdWriter *w,const ReviewDocument docs[2],const ReviewField *fields,size_t count,
+                               bool expanded)
 {
     md_write(w,"{");
     write_review_documents(w,docs,true);
@@ -6450,7 +6515,7 @@ static void write_review_value(MdWriter *w,const ReviewDocument docs[2],const Re
         md_write(w,",\"各資料\":[");
         for (size_t k=0;k<2;++k) {
             if (k) md_write(w,",");
-            review_witnesses(w,&docs[k],&field->sides[k]);
+            review_witnesses(w,&docs[k],&field->sides[k],expanded);
         }
         md_write(w,"]}");
     }
@@ -6470,7 +6535,8 @@ static MdStatus complete_field_review(const RequestContext *ctx,DecisionDetails 
     }
     MdWriter inline_result={details->quote,0,sizeof details->quote,true};
     md_write(&inline_result,"{\"種別\":\"JSON\",\"値\":");
-    write_review_value(&inline_result,docs,fields,count);
+    /* Compound results carry their evidence in their own judgment frame. */
+    write_review_value(&inline_result,docs,fields,count,ctx->c70_r57 && !ctx->parts);
     md_write(&inline_result,"}");
     if (inline_result.ok && dependency_nodes) {
         MdJson check;
@@ -6481,12 +6547,24 @@ static MdStatus complete_field_review(const RequestContext *ctx,DecisionDetails 
     MdStatus st=complete_specialized_block(ctx,details,result,&inline_result,reason,"DOCUMENT_FIELDS_COMPARED");
     if (st!=MD_OK || result->adopted || !ctx->c70_r54 || ctx->parts) return st;
 
-    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
-    if (!payload) return MD_ERROR;
-    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
-    write_document_report_head(&report,ctx);
-    write_review_value(&report,docs,fields,count);
-    md_write(&report,"}\n");
+    /* At most 16 fields and two sources, with 32 retained positions per field
+       and source. A quoted line is at most 2,048 bytes and its value 128
+       Unicode characters. Grow on demand to fit escaping and metadata. */
+    size_t limit=ctx->c70_r57 ? MD_STRUCTURED_REPORT_LIMIT : MD_BINARY_OUTPUT_LIMIT;
+    size_t capacity=ctx->c70_r57 ? MD_WIRE_CAP*2u : limit;
+    char *payload=NULL;
+    MdWriter report;
+    for (;;) {
+        char *grown=realloc(payload,capacity+1u);
+        if (!grown) { free(payload);return MD_ERROR; }
+        payload=grown;
+        report=(MdWriter){payload,0,capacity+1u,true};
+        write_document_report_head(&report,ctx);
+        write_review_value(&report,docs,fields,count,ctx->c70_r57);
+        md_write(&report,"}\n");
+        if (report.ok || capacity==limit) break;
+        capacity=capacity>limit/2u ? limit : capacity*2u;
+    }
     if (!report.ok || !matches_binary_result(ctx,payload,report.len)) {
         free(payload);
         return MD_OK;
@@ -6495,7 +6573,7 @@ static MdStatus complete_field_review(const RequestContext *ctx,DecisionDetails 
     md_write(&summary,"{\"種別\":\"JSON\",\"値\":{");
     write_review_documents(&summary,docs,false);
     md_write(&summary,",\"項目件数\":");write_join_size(&summary,count);
-    if (!record_binary_output(&summary,MD_DOCUMENT_FIELD_REPORT,payload,report.len,NULL)) summary.ok=false;
+    if (!record_output_descriptor(&summary,MD_DOCUMENT_FIELD_REPORT,payload,report.len)) summary.ok=false;
     md_write(&summary,"}}");
     st=complete_specialized_block(ctx,details,result,&summary,reason,"DOCUMENT_FIELDS_COMPARED");
     if (st==MD_OK && result->adopted && ctx->binary_output && !ctx->rechecking)
@@ -6521,6 +6599,7 @@ static MdStatus evaluate_field_review(const RequestContext *ctx,const MdJson *j,
     }
     ReviewDocument *docs=calloc(2,sizeof *docs);
     if (!docs) return MD_ERROR;
+    ReviewField *fields=NULL;
     MdStatus st=review_pair(ctx,follow,details,docs,reason);
     if (st!=MD_OK || !docs[1].record) goto done;
     if (md_document_projection_unreadable(&docs[0].projection) &&
@@ -6543,13 +6622,16 @@ static MdStatus evaluate_field_review(const RequestContext *ctx,const MdJson *j,
             goto done;
         }
     }
-    ReviewField fields[MD_DISCOVERED_FIELDS];
+    fields=calloc(count,sizeof *fields);
+    if (!fields) { st=MD_ERROR;goto done; }
     for (size_t i=0;i<count;++i) {
         fields[i].label=labels[i];
-        for (size_t k=0;k<2;++k) review_field(&docs[k],&labels[i],&fields[i].sides[k]);
+        for (size_t k=0;k<2;++k)
+            review_field(&docs[k],&labels[i],ctx->c70_r57 && !ctx->parts,&fields[i].sides[k]);
     }
     st=complete_field_review(ctx,details,result,docs,fields,count,reason);
 done:
+    free(fields);
     for (size_t i=0;i<2;++i)
         for (size_t k=0;k<docs[i].page_count;++k) free(docs[i].pages[k].owned_text);
     free(docs);
@@ -14254,6 +14336,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r51 = grammar >= MD_INPUT_C70_R51,
         .c70_r54 = grammar >= MD_INPUT_C70_R54,
         .c70_r55 = grammar >= MD_INPUT_C70_R55,
+        .c70_r57 = grammar >= MD_INPUT_C70_R57,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,

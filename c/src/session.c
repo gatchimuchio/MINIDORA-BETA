@@ -2013,13 +2013,17 @@ static bool decision_wave_output(const MdJson *record)
     return reason && !strcmp(reason,"SPEECH_OUTPUT_READY") && name && !strcmp(name,"answer.wav");
 }
 
+static bool decision_named_report(const MdJson *record,const char *name,const char *reason)
+{
+    const char *stored_name=text_field(record,decision_binary_descriptor(record),"名称");
+    const char *stored_reason=text_field(record,md_json_get(record,0,"本体"),"理由");
+    return stored_name && stored_reason && !strcmp(stored_name,name) && !strcmp(stored_reason,reason);
+}
+
 static bool decision_readable_report(const MdJson *record)
 {
-    const char *name=text_field(record,decision_binary_descriptor(record),"名称");
-    const char *reason=text_field(record,md_json_get(record,0,"本体"),"理由");
-    return name && reason &&
-           ((!strcmp(name,md_document_search_report_name) && !strcmp(reason,"DOCUMENT_LINE_SEARCHED")) ||
-            (!strcmp(name,MD_DOCUMENT_FIELD_REPORT) && !strcmp(reason,"DOCUMENT_FIELDS_COMPARED")));
+    return decision_named_report(record,md_document_search_report_name,"DOCUMENT_LINE_SEARCHED") ||
+           decision_named_report(record,MD_DOCUMENT_FIELD_REPORT,"DOCUMENT_FIELDS_COMPARED");
 }
 
 static int document_relation(const MdJson *json)
@@ -2560,6 +2564,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     }
     bool wave=decision_wave_output(&judgment);
     if (wave && !md_artifact_valid(MD_ARTIFACT_WAV,s->binary_output.data,s->binary_output.size)) return MD_ERROR;
+    if (!wave && s->binary_output.size>MD_BINARY_OUTPUT_LIMIT &&
+        (grammar<MD_INPUT_C70_R57 || s->binary_output.size>MD_STRUCTURED_REPORT_LIMIT ||
+         !decision_named_report(&judgment,MD_DOCUMENT_FIELD_REPORT,"DOCUMENT_FIELDS_COMPARED"))) return MD_ERROR;
     if (s->replaying_effects &&
         ((s->replay_output!=NULL)!=(s->binary_output.size!=0u) ||
          (s->replay_output && ((s->replay_output->kind==MD_JOURNAL_BLOB_WAV)!=wave ||
@@ -2915,7 +2922,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
         MdResult source={0};
         s->news_request_limit=progress.remaining;
         s->compound=(MdCompoundFrame){plan,progress.next,budget};
-        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R55,NULL,false,&source);
+        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R57,NULL,false,&source);
         s->compound=(MdCompoundFrame){0};
         s->news_request_limit=0;
         md_result_release(&source);
@@ -2924,7 +2931,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
     if (s->accepted_turns==plan && !conclude_without_sources) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R55,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R57,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -3231,7 +3238,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R55,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R57,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -3279,7 +3286,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R55,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R57,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -4334,4 +4341,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.56 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.57 (JSONL 1)"; }

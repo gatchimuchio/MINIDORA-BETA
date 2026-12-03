@@ -62,6 +62,12 @@ typedef struct {
     bool conflict;
 } MdFieldObservation;
 
+typedef void (*MdDocumentFieldVisitor)(void *context,const MdFieldWitness *witness);
+/* Visit each hit in source order. The borrowed witness addresses the retained UTF-8
+   bytes, or page text for a projection. An empty value span marks an uncertain hit. */
+void md_document_visit_field(const char *text,size_t bytes,const char *label,size_t length,
+                             MdDocumentFieldVisitor visit,void *context);
+
 /* Ranges address the retained UTF-8 text (page text for projected documents). */
 void md_document_field(const char *text, size_t bytes, const char *label, size_t length,
                        MdFieldObservation *result);

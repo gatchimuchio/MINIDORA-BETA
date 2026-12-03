@@ -332,43 +332,63 @@ MdDocumentLineSearch md_document_find_lines(const char *text,MdJsonSpan range,
 }
 
 static void scan_document_field(const char *text,size_t bytes,const char *label,size_t length,
-                                MdFieldObservation *out,DirectFieldScope *scope)
+                                DirectFieldScope *scope,MdDocumentFieldVisitor visit,void *context)
 {
-    memset(out,0,sizeof *out);
-    bool have_value=false;
-    MdFieldWitness first={0};
     for (size_t start=md_document_content_start(text,bytes),line=1;start<bytes;++line) {
         size_t end=document_line_end(text,bytes,start);
         MdFieldWitness item={line,start,end,0,0};
         if ((!scope || direct_field_line(text,start,end,label,length,scope)) &&
-            field_line(text,start,end,label,length,&item)) {
-            bool gap=item.value_end==item.value_begin;
-            size_t width=item.value_end-item.value_begin;
-            bool differs=!gap && have_value && (width!=first.value_end-first.value_begin ||
-                            memcmp(text+first.value_begin,text+item.value_begin,width));
-            bool important=(gap && !out->gaps) || (differs && !out->conflict) || (!gap && !have_value);
-            if (!gap && !have_value) {first=item;have_value=true;}
-            if (out->shown<MD_REVIEW_WITNESSES) out->witness[out->shown++]=item;
-            else if (important) out->witness[MD_REVIEW_WITNESSES-1]=item;
-            ++out->matched;
-            if (gap) ++out->gaps;
-            out->conflict|=differs;
-        }
+            field_line(text,start,end,label,length,&item)) visit(context,&item);
         start=document_next_line(text,bytes,end);
     }
+}
+
+void md_document_visit_field(const char *text,size_t bytes,const char *label,size_t length,
+                             MdDocumentFieldVisitor visit,void *context)
+{
+    scan_document_field(text,bytes,label,length,NULL,visit,context);
+}
+
+typedef struct {
+    const char *text;
+    MdFieldObservation *out;
+    MdFieldWitness first;
+    bool have_value;
+} FieldCollector;
+
+static void collect_field(void *context,const MdFieldWitness *item)
+{
+    FieldCollector *state=context;
+    MdFieldObservation *out=state->out;
+    const MdFieldWitness *first=&state->first;
+    bool gap=item->value_end==item->value_begin;
+    size_t width=item->value_end-item->value_begin;
+    bool differs=!gap && state->have_value && (width!=first->value_end-first->value_begin ||
+                 memcmp(state->text+first->value_begin,state->text+item->value_begin,width));
+    bool important=(gap && !out->gaps) || (differs && !out->conflict) || (!gap && !state->have_value);
+    if (!gap && !state->have_value) {state->first=*item;state->have_value=true;}
+    if (out->shown<MD_REVIEW_WITNESSES) out->witness[out->shown++]=*item;
+    else if (important) out->witness[MD_REVIEW_WITNESSES-1]=*item;
+    ++out->matched;
+    if (gap) ++out->gaps;
+    out->conflict|=differs;
 }
 
 void md_document_field(const char *text,size_t bytes,const char *label,size_t length,
                        MdFieldObservation *out)
 {
-    scan_document_field(text,bytes,label,length,out,NULL);
+    memset(out,0,sizeof *out);
+    FieldCollector state={.text=text,.out=out};
+    md_document_visit_field(text,bytes,label,length,collect_field,&state);
 }
 
 void md_document_direct_field(const char *text,size_t bytes,const char *label,size_t length,
                               MdFieldObservation *out)
 {
+    memset(out,0,sizeof *out);
+    FieldCollector state={.text=text,.out=out};
     DirectFieldScope scope={0};
-    scan_document_field(text,bytes,label,length,out,&scope);
+    scan_document_field(text,bytes,label,length,&scope,collect_field,&state);
 }
 
 bool md_document_bound_field(const char *text,size_t bytes,const char *subject,const char *label,

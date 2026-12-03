@@ -1974,7 +1974,11 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
                 const char *end=document_number(j,document_field(j,h,"終了"));
                 const char *page=document_number(j,document_field(j,h,"ページ"));
                 const char *id=document_string(j,h,"資料ID");
-                if (!line || !passage) return false;
+                int status=document_field(j,h,"状態");
+                bool unresolved=document_node_is(j,status,MD_JSON_STRING) &&
+                                !strcmp(j->nodes[status].text,"unresolved-value");
+                if (!line || (status>=0 && !unresolved) ||
+                    (!passage && (!unresolved || document_field(j,h,"本文")>=0))) return false;
                 if (page) {
                     if (!id) return false;
                     md_write(w,english ? "  page " : "  ページ ");
@@ -1987,8 +1991,12 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
                 md_write(w,line);
                 md_write(w,english ? ", bytes " : "行目、バイト ");
                 if (!write_byte_range(w,begin,end)) return false;
-                md_write(w,"  ");
-                write_display(w,passage,DISPLAY_QUOTATION,false);
+                if (passage) {
+                    md_write(w,"  ");
+                    write_display(w,passage,DISPLAY_QUOTATION,false);
+                }
+                if (unresolved)
+                    md_write(w,english ? "  value unresolved" : "  値を確定できません");
             }
         }
         if (n!=2) return false;
@@ -2006,7 +2014,8 @@ static bool write_field_review(MdWriter *w,const MdJson *j,int blocks,bool engli
 static char *render_wide_document(const char *json,size_t size,bool envelope,bool english,
                                   const char *format,bool field_review)
 {
-    if (!json || !size || size>MD_BINARY_OUTPUT_LIMIT) return NULL;
+    size_t limit=field_review ? MD_STRUCTURED_REPORT_LIMIT : MD_BINARY_OUTPUT_LIMIT;
+    if (!json || !size || size>limit) return NULL;
     bool as_json=format && !strcmp(format,"JSON");
     size_t capacity=size<MD_JSON_WIDE_NODE_LIMIT ? size : MD_JSON_WIDE_NODE_LIMIT;
     MdJsonNode *nodes=malloc(capacity*sizeof(*nodes));
@@ -2014,7 +2023,7 @@ static char *render_wide_document(const char *json,size_t size,bool envelope,boo
     char *arena=malloc(size+1u);
     char *result=NULL;
     MdJsonStorage stored={.nodes=nodes,.spans=spans,.arena=arena,.node_cap=capacity,.arena_cap=size+1u,
-                          .byte_cap=MD_BINARY_OUTPUT_LIMIT,.depth_limit=MD_JSON_WIDE_DEPTH_LIMIT};
+                          .byte_cap=limit,.depth_limit=MD_JSON_WIDE_DEPTH_LIMIT};
     if (!nodes || (as_json && !spans) || !arena ||
         md_json_parse_document_into(&stored,json,size,NULL)!=MD_JSON_PARSE_OK) goto release;
     DocumentNodes view={stored.nodes,stored.count};
