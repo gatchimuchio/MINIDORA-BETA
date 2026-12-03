@@ -12473,6 +12473,7 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
     if (resolved != MD_OK || !source.text) return resolved;
     if (source.partial_result) d->partial_selection=true;
 
+    bool extractive_summary=false;
     if (operation == MD_CHAT_SUMMARY && !table && !json && ctx->grammar >= MD_INPUT_C50_R23) {
         const char *locale = ctx->bound_locale;
         if (!locale && ctx->source && ctx->end > ctx->begin) {
@@ -12487,42 +12488,44 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
                                            source.accepted_source_count,topic,topic_length,&options,&composed)
             : md_language_summarize(source.text,source.length,source.begin,source.end,
                                     topic,topic_length,&options,&composed);
-        if (status != MD_LANGUAGE_COMPLETE || composed.count != 1u) {
-            *reason = status == MD_LANGUAGE_LIMIT ? "CHAT_RESOURCE_LIMIT" :
-                      status == MD_LANGUAGE_INVALID ? "CHAT_LANGUAGE_INPUT_INVALID" :
-                      "CHAT_LANGUAGE_UNSUPPORTED";
+        if (status == MD_LANGUAGE_LIMIT || status == MD_LANGUAGE_INVALID) {
+            *reason = status == MD_LANGUAGE_LIMIT ? "CHAT_RESOURCE_LIMIT" : "CHAT_LANGUAGE_INPUT_INVALID";
             return MD_OK;
         }
-        const MdLanguagePiece *piece = &composed.pieces[0];
-        if (!source.id || !*source.id || piece->source.begin >= piece->source.end ||
-            piece->source.end > source.length) {
-            *reason = "CHAT_TARGET_UNSUPPORTED";
+        if (status != MD_LANGUAGE_COMPLETE || composed.count != 1u) extractive_summary=true;
+        if (!extractive_summary) {
+            const MdLanguagePiece *piece = &composed.pieces[0];
+            if (!source.id || !*source.id || piece->source.begin >= piece->source.end ||
+                piece->source.end > source.length) {
+                *reason = "CHAT_TARGET_UNSUPPORTED";
+                return MD_OK;
+            }
+            MdWriter generated = {d->quote,0,sizeof d->quote,true};
+            md_write(&generated,"{\"種別\":\"文\",\"本文\":");
+            md_quote_n(&generated,piece->text,strlen(piece->text));
+            md_write(&generated,",\"資料ID\":");
+            md_quote_n(&generated,source.id,strlen(source.id));
+            char position[96];
+            int position_bytes = snprintf(position,sizeof(position),
+                ",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}",piece->source.begin,piece->source.end);
+            if (position_bytes < 1 || (size_t)position_bytes >= sizeof(position)) generated.ok = false;
+            else md_write(&generated,position);
+            if (!generated.ok || generated.len > MD_WIRE_CAP-1200) {
+                d->quote[0] = '\0';
+                *reason = "CHAT_RESOURCE_LIMIT";
+                return MD_OK;
+            }
+            d->content_id = source.id;
+            d->locale = locale;
+            *reason = "CHAT_EXTRACTED";
             return MD_OK;
         }
-        MdWriter generated = {d->quote,0,sizeof d->quote,true};
-        md_write(&generated,"{\"種別\":\"文\",\"本文\":");
-        md_quote_n(&generated,piece->text,strlen(piece->text));
-        md_write(&generated,",\"資料ID\":");
-        md_quote_n(&generated,source.id,strlen(source.id));
-        char position[96];
-        int position_bytes = snprintf(position,sizeof(position),
-            ",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}",piece->source.begin,piece->source.end);
-        if (position_bytes < 1 || (size_t)position_bytes >= sizeof(position)) generated.ok = false;
-        else md_write(&generated,position);
-        if (!generated.ok || generated.len > MD_WIRE_CAP-1200) {
-            d->quote[0] = '\0';
-            *reason = "CHAT_RESOURCE_LIMIT";
-            return MD_OK;
-        }
-        d->content_id = source.id;
-        d->locale = locale;
-        *reason = "CHAT_EXTRACTED";
-        return MD_OK;
     }
 
     MdChatSummary summary = {0};
     MdChatResult *selected = &summary.selected;
-    MdChatStatus found = (ctx->grammar >= MD_INPUT_C50_R23) && operation == MD_CHAT_SUMMARY
+    MdChatStatus found = (ctx->grammar >= MD_INPUT_C50_R23) && operation == MD_CHAT_SUMMARY &&
+                         !extractive_summary
         ? md_chat_summarize_semantic(source.text,source.length,source.begin,source.end,
                                      topic,topic_length,limit,&summary)
         : md_chat_select(operation,source.text,source.length,source.begin,source.end,

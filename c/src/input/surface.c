@@ -1975,6 +1975,27 @@ static bool chat_delimited_target(Cursor modifiers, Cursor target, MdSurface *ou
     return true;
 }
 
+static bool inline_target_hint(Cursor hint)
+{
+    bool target = false;
+    while (hint.at < hint.end) {
+        TokenKind kind = peek(&hint);
+        if (kind == ANAPHOR || kind == ARTICLE || kind == DEFINITE || kind == DOCUMENT ||
+            kind == RESULT || kind == NAME || kind == OBJECT) {
+            target = true;
+            ++hint.at;
+            continue;
+        }
+        if (kind == CHAT_ACTION && target && hint.tokens[hint.at].value &&
+            !strcmp(hint.tokens[hint.at].value,"項目抽出")) {
+            ++hint.at;
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+
 static bool chat_body(Cursor c, MdSurface *out)
 {
     if (c.dialogue_r19) {
@@ -1985,7 +2006,33 @@ static bool chat_body(Cursor c, MdSurface *out)
                 Cursor target = c;
                 prefix.end = at;
                 target.at = at+1;
-                return chat_delimited_target(prefix,target,out);
+                if (chat_delimited_target(prefix,target,out)) return true;
+            }
+        }
+    }
+    if (c.c70 >= 61u) {
+        for (size_t i = c.at; i+1u < c.end; ++i) {
+            if (!token_is(&c,i,":") && !token_is(&c,i,"：")) continue;
+            Cursor prefix = c, content = c;
+            prefix.end = i;
+            content.at = i+1u;
+            MdSurfaceSpan source = content.end-content.at == 1u && peek(&content) == QUOTE ?
+                                   content.tokens[content.at].span : (MdSurfaceSpan){0};
+            if (content.end-content.at != 1u || peek(&content) != QUOTE)
+                source=(MdSurfaceSpan){content.tokens[content.at].extent.begin,
+                                       content.tokens[content.end-1u].extent.end};
+            if (source.end <= source.begin) continue;
+            for (size_t split=c.at; split<=i; ++split) {
+                Cursor hint=prefix, modifiers=prefix;
+                hint.end=split;
+                modifiers.at=split;
+                MdSurface trial=*out;
+                if (!inline_target_hint(hint) || !chat_modifiers(modifiers,&trial)) continue;
+                trial.object=source;
+                trial.object_kind=MD_SURFACE_TARGET_TEXT;
+                trial.referenced_operation=NULL;
+                *out=trial;
+                return true;
             }
         }
     }
@@ -8134,6 +8181,11 @@ bool md_surface_parse_c70_r54(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r60(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document(text,bytes,60,out);
+}
+
+bool md_surface_parse_c70_r61(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document(text,bytes,61,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)
