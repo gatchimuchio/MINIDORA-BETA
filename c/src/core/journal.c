@@ -17,6 +17,7 @@
 #include "effect.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -493,6 +494,8 @@ bool md_journal_result(MdJournal *journal,size_t turn,char *origin,char *decisio
 }
 
 static const char segment_prefix[] = "{\"ウェブ原文断片\":\"";
+static const char receipt_segment_prefix[] = "{\"ウェブ受領断片\":\"";
+enum { RECEIPT_SEAL_CAP = 160 };
 static const char binary_prefix[] = "{\"添付資材断片\":\"";
 static const char wave_prefix[] = "{\"音声出力断片\":\"";
 
@@ -527,19 +530,40 @@ static bool read_segments(Reader *reader,char *line,const char *prefix,
     return true;
 }
 
-static bool replay_segmented(Reader *reader,char *line,MdJournalReplay callback,void *context)
+static bool seal_receipt(const char *receipt,size_t bytes,char seal[RECEIPT_SEAL_CAP])
 {
-    char *entity = NULL;
-    size_t bytes=0, start;
-    bool ok = read_segments(reader,line,segment_prefix,&entity,MD_WEB_ENTITY_LIMIT,&bytes,&start) &&
-              bytes > MD_WEB_BODY_LIMIT && !memchr(entity,0,bytes) &&
-              !strncmp(line,receipt_prefix,sizeof receipt_prefix-1u);
-    if (ok) {
-        entity[bytes] = '\0';
-        ok = callback(context,NULL,NULL,line,entity,NULL);
+    char digest[65];
+    if (!md_artifact_sha256(receipt,bytes,digest)) return false;
+    int used=snprintf(seal,RECEIPT_SEAL_CAP,
+                      "{\"ウェブ受領バイト数\":%zu,\"ウェブ受領SHA256\":\"%s\"}",bytes,digest);
+    return used>0 && (size_t)used<RECEIPT_SEAL_CAP;
+}
+
+static bool replay_segmented_receipt(Reader *reader,char *line,MdJournalReplay callback,void *context)
+{
+    char *entity=NULL, *receipt=NULL;
+    const char *wire=line;
+    size_t bytes, start;
+    bool valid=false;
+    if (!strncmp(line,segment_prefix,sizeof segment_prefix-1u)) {
+        if (!read_segments(reader,line,segment_prefix,&entity,MD_WEB_ENTITY_LIMIT,&bytes,&start) ||
+            bytes<=MD_WEB_BODY_LIMIT || memchr(entity,0,bytes)) goto done;
+        entity[bytes]='\0';
     }
+    if (!strncmp(line,receipt_segment_prefix,sizeof receipt_segment_prefix-1u)) {
+        char seal[RECEIPT_SEAL_CAP];
+        if (!read_segments(reader,line,receipt_segment_prefix,&receipt,MD_WEB_RECEIPT_LIMIT,&bytes,&start) ||
+            bytes<=MD_RECORD_LIMIT || memcmp(receipt,receipt_prefix,sizeof receipt_prefix-1u) ||
+            memchr(receipt,0,bytes) || memchr(receipt,'\r',bytes) || memchr(receipt,'\n',bytes) ||
+            !seal_receipt(receipt,bytes,seal) || strcmp(line,seal)) goto done;
+        receipt[bytes]='\0';
+        wire=receipt;
+    } else if (!entity || strncmp(line,receipt_prefix,sizeof receipt_prefix-1u)) goto done;
+    valid=callback(context,NULL,NULL,wire,entity,NULL);
+done:
+    free(receipt);
     free(entity);
-    return ok;
+    return valid;
 }
 
 bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
@@ -577,8 +601,10 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
             ++journal->forks;
             continue;
         }
-        if (!strncmp(lines[0],segment_prefix,sizeof segment_prefix-1u)) {
-            if (journal->receipts >= RECEIPT_LIMIT || !replay_segmented(&reader,lines[0],callback,context))
+        if (!strncmp(lines[0],segment_prefix,sizeof segment_prefix-1u) ||
+            !strncmp(lines[0],receipt_segment_prefix,sizeof receipt_segment_prefix-1u)) {
+            if (journal->receipts >= RECEIPT_LIMIT ||
+                !replay_segmented_receipt(&reader,lines[0],callback,context))
                 return false;
             ++journal->receipts;
             if (journal->groups) journal->ends[journal->groups-1u] = reader.consumed;
@@ -689,28 +715,50 @@ bool md_journal_append_admission(MdJournal *journal,const char *record,bool ends
     return true;
 }
 
-static bool append_segments(MdJournal *j,const char *prefix,const void *data,size_t bytes,
+typedef struct {
+    const char *prefix;
+    const void *data;
+    size_t bytes;
+} SegmentRun;
+
+static bool append_segments(MdJournal *j,const SegmentRun *runs,size_t run_count,
                             const char *const *records,size_t count,size_t *record_start)
 {
-    if (!j || !j->append_allowed || !data || !bytes || count > RECORDS_PER_GROUP) return false;
-    size_t chunks = (bytes+MD_ARTIFACT_LIMIT-1u)/MD_ARTIFACT_LIMIT;
-    size_t prefix_len=strlen(prefix), lengths[RECORDS_PER_GROUP];
-    size_t cap = chunks*(prefix_len+MD_ARTIFACT_ENCODED_CAP+3u);
-    for (size_t i=0; i<count; ++i) {
-        if (!record_length(records[i],&lengths[i])) return false;
-        cap += lengths[i]+1u;
+    if (!j || !j->append_allowed || !run_count || count>RECORDS_PER_GROUP) return false;
+    size_t cap=0, lengths[RECORDS_PER_GROUP];
+    for (size_t k=0;k<run_count;++k) {
+        const SegmentRun *run=&runs[k];
+        if (!run->data || !run->bytes) return false;
+        size_t chunks=1u+(run->bytes-1u)/MD_ARTIFACT_LIMIT;
+        size_t line_cap=strlen(run->prefix)+MD_ARTIFACT_ENCODED_CAP+3u;
+        if (chunks>(SIZE_MAX-cap)/line_cap) return false;
+        cap+=chunks*line_cap;
     }
-    char *frame = malloc(cap);
+    for (size_t i=0;i<count;++i) {
+        if (!record_length(records[i],&lengths[i]) || lengths[i]>=SIZE_MAX-cap) return false;
+        cap+=lengths[i]+1u;
+    }
+    if (cap>SIZE_MAX-j->bytes) return false;
+    char *frame=malloc(cap);
     if (!frame) return false;
-    size_t used = 0;
-    for (size_t i = 0; i < bytes; i += MD_ARTIFACT_LIMIT) {
-        size_t length = bytes-i < MD_ARTIFACT_LIMIT ? bytes-i : MD_ARTIFACT_LIMIT;
-        memcpy(frame+used,prefix,prefix_len);
-        used += prefix_len;
-        if (!md_artifact_encode((const char *)data+i,length,frame+used)) { free(frame); return false; }
-        used += strlen(frame+used);
-        memcpy(frame+used,"\"}\n",3u);
-        used += 3u;
+    size_t used=0;
+    for (size_t k=0;k<run_count;++k) {
+        const SegmentRun *run=&runs[k];
+        size_t prefix_len=strlen(run->prefix);
+        for (size_t i=0;i<run->bytes;) {
+            size_t remaining=run->bytes-i;
+            size_t length=remaining<MD_ARTIFACT_LIMIT ? remaining : MD_ARTIFACT_LIMIT;
+            memcpy(frame+used,run->prefix,prefix_len);
+            used+=prefix_len;
+            if (!md_artifact_encode((const char *)run->data+i,length,frame+used)) {
+                free(frame);
+                return false;
+            }
+            used+=strlen(frame+used);
+            memcpy(frame+used,"\"}\n",3u);
+            used+=3u;
+            i+=length;
+        }
     }
     *record_start = j->bytes+used;
     for (size_t i=0; i<count; ++i) {
@@ -736,8 +784,8 @@ bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
     if (wave ? !md_artifact_valid(MD_ARTIFACT_WAV,blob->data,blob->size) :
         blob->kind!=MD_JOURNAL_BLOB_GENERIC || blob->size > MD_STRUCTURED_REPORT_LIMIT)
         return false;
-    if (!append_segments(j,wave ? wave_prefix : binary_prefix,blob->data,blob->size,
-                         records,RECORDS_PER_GROUP,&start))
+    SegmentRun run={wave ? wave_prefix : binary_prefix,blob->data,blob->size};
+    if (!append_segments(j,&run,1u,records,RECORDS_PER_GROUP,&start))
         return false;
     j->starts[j->groups] = start;
     j->ends[j->groups++] = j->bytes;
@@ -746,12 +794,23 @@ bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
 
 bool md_journal_append_web_receipt(MdJournal *j,const char *receipt,const char *entity,size_t bytes)
 {
-    if (!entity || bytes <= MD_WEB_BODY_LIMIT) return md_journal_append_receipt(j,receipt);
-    size_t start;
-    if (!j || j->receipts >= RECEIPT_LIMIT || bytes > MD_WEB_ENTITY_LIMIT || !receipt ||
+    if (!j || j->receipts>=RECEIPT_LIMIT || !receipt ||
         strncmp(receipt,receipt_prefix,sizeof receipt_prefix-1u) ||
-        !append_segments(j,segment_prefix,entity,bytes,&receipt,1u,&start))
-        return false;
+        bytes>MD_WEB_ENTITY_LIMIT || (bytes>MD_WEB_BODY_LIMIT && !entity)) return false;
+    size_t receipt_bytes=strlen(receipt);
+    if (receipt_bytes>MD_WEB_RECEIPT_LIMIT) return false;
+    SegmentRun runs[2];
+    size_t run_count=0, start;
+    if (bytes>MD_WEB_BODY_LIMIT) runs[run_count++]=(SegmentRun){segment_prefix,entity,bytes};
+    char seal[RECEIPT_SEAL_CAP];
+    const char *terminal=receipt;
+    if (receipt_bytes>MD_RECORD_LIMIT) {
+        if (strpbrk(receipt,"\r\n") || !seal_receipt(receipt,receipt_bytes,seal)) return false;
+        runs[run_count++]=(SegmentRun){receipt_segment_prefix,receipt,receipt_bytes};
+        terminal=seal;
+    }
+    if (!run_count) return md_journal_append_receipt(j,receipt);
+    if (!append_segments(j,runs,run_count,&terminal,1u,&start)) return false;
     ++j->receipts;
     if (j->groups) j->ends[j->groups-1u] = j->bytes;
     return true;

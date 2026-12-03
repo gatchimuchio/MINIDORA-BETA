@@ -46,8 +46,8 @@ bool md_journal_append_blob(MdJournal *journal, const char *origin,
                             const char *request, const char *decision,
                             const char *delta, const MdJournalBlob *blob);
 
-/* For a segmented web receipt, replay supplies the complete UTF-8 entity in
- * delta, paired only with its terminal receipt. */
+/* Replay supplies the complete logical web receipt as decision. If the
+ * entity is stored in segments, replay supplies its UTF-8 bytes in delta. */
 bool md_journal_append_web_receipt(MdJournal *journal, const char *receipt,
                                    const char *entity, size_t bytes);
 bool md_journal_append_receipt(MdJournal *journal, const char *receipt);

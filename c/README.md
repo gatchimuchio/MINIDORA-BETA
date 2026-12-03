@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.57` (input contract `C70.r57`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.58` (input contract `C70.r57`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -533,3 +533,5 @@ Where the pinned Windows PDF reader is available, a PDF attachment uses its avai
 Full-PDF attachment accepts source snapshots of up to 256,000 bytes. A confirmed invalid or encrypted PDF or a PDF over the page-count limit is recorded with its source digest and why it is unreadable. In a field comparison with a readable document, that document's observations remain available and the comparison is unresolved. Explicit page selection requires a readable selected page. File access, unretained oversized input, adapter availability and execution budget failures are reported at attachment time.
 
 A standalone field comparison counts all explicit observations across both sources. Each source and field retains up to 16 values and 16 unresolved line positions independently. The first contradictory value is retained even when it occurs after the first 16 values. For large comparisons, the complete report uses the same digest-checked result and remains accessible through `--result` and `--read-binary-result` after restarting. An unresolved line longer than 2,048 bytes is shown with its exact location.
+
+When a bounded web acquisition produces a receipt longer than 8,192 bytes, the journal stores it in verified fragments alongside any retained entity. The CLI continues to return the complete receipt as one logical result. Reopening or repeating the same input ID verifies and reuses the saved receipt without another request. The recorded route, response and waiting information remain available.

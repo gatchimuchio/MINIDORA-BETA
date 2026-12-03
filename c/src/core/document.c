@@ -777,9 +777,9 @@ static bool document_body_text(const char *text,size_t bytes,bool plain)
            safe_text(text+start,bytes-start,MD_DOCUMENT_LIMIT,true);
 }
 
-static bool valid_view(const MdDocumentView *d,bool empty,bool plain) {
+static bool valid_view(const MdDocumentView *d,bool empty,bool plain,size_t source_limit) {
     return d->label && safe_text(d->label->text,d->label->text_len,MD_DOCUMENT_LABEL_LIMIT,false) &&
-           (!d->source || safe_text(d->source->text,d->source->text_len,MD_DOCUMENT_SOURCE_LIMIT,false)) &&
+           (!d->source || safe_text(d->source->text,d->source->text_len,source_limit,false)) &&
            d->text && (empty || (d->csv ?
                 d->text->text_len<=MD_DOCUMENT_LIMIT &&
                 md_document_csv_text(d->text->text,d->text->text_len) :
@@ -1019,7 +1019,8 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u)+
                                (d->has_confidence ? 1u : 0u) &&
            (d->csv || equals(j,doc,"媒体","text/plain") || (web && media && md_web_media_supported(media->text))) &&
-           (source < 0 || d->source) && valid_view(d,empty,!web && d->projection<0) &&
+           (source < 0 || d->source) && valid_view(d,empty,!web && d->projection<0,
+                                                   web ? MD_WEB_URL_LIMIT : MD_DOCUMENT_SOURCE_LIMIT) &&
            (!d->has_confidence || (!web && !d->csv && d->projection<0 && d->source &&
                                     !md_document_csv_name(d->label->text) &&
                                     md_document_confidence_node(j,confidence,&d->confidence)));

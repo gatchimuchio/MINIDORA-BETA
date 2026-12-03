@@ -28,11 +28,15 @@ const char *md_web_status_label(MdWebStatus status);
 void md_web_observe(MdWebObservation *observation, const char *host, MdWebMode mode);
 bool md_web_has_material(const MdWebObservation *observation, MdWebMode mode);
 void md_web_write_spans(MdWriter *writer, const MdWebContent *content);
-bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
-                            const char *url, const char *host, const MdWebObservation *observation,
-                            const MdWebReceiptPolicy *policy, char wire[MD_WIRE_CAP]);
-bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
-                            const char *url, const char *host, const char *wire,
-                            const MdWebReceiptPolicy *policy, const char *entity, MdWebObservation *observation);
+/* Owned canonical wire. The caller releases it with free(). */
+char *md_web_receipt_encode(const MdScope *scope,size_t turn,const char *id,
+                            const char *url,const char *host,const MdWebObservation *observation,
+                            const MdWebReceiptPolicy *policy);
+/* Parsed node strings borrow the optional owned arena, or the fixed MdJson arena.
+   The caller releases *arena after consuming the parse. */
+bool md_web_receipt_parse(MdJson *parsed,const char *wire,char **arena);
+bool md_web_receipt_decode(const MdScope *scope,size_t turn,const char *id,
+                            const char *url,const char *host,const char *wire,const MdJson *parsed,
+                            const MdWebReceiptPolicy *policy,const char *entity,MdWebObservation *observation);
 
 #endif

@@ -879,7 +879,8 @@ static bool replay_redirect_wait(const MdSession *s,size_t turn,const MdWebRecei
            wait.retry.turn==reference->turn && wait.retry.due==reference->due;
 }
 
-static bool replay_web_result(MdSession *s, const char *wire, const char *id, const char *entity) {
+static bool replay_web_result(MdSession *s,const char *wire,const MdJson *parsed,
+                              const char *id,const char *entity) {
     for (size_t i = 0; i < s->accepted_turns; ++i) {
         MdWebAttempt *attempt = &s->web[i];
         if (!attempt->url || strcmp(attempt->id,id)) continue;
@@ -887,7 +888,8 @@ static bool replay_web_result(MdSession *s, const char *wire, const char *id, co
         MdWebReceiptPolicy policy = web_policy(s,i+1,attempt,hosts);
         MdWebObservation observation;
         if (attempt->completed ||
-            !md_web_receipt_decode(&s->scope,i+1,id,attempt->url,attempt->host,wire,&policy,entity,&observation) ||
+            !md_web_receipt_decode(&s->scope,i+1,id,attempt->url,attempt->host,
+                                    wire,parsed,&policy,entity,&observation) ||
             !replay_redirect_wait(s,i+1,&policy,&observation))
             return false;
         char *material,*observed;
@@ -1015,10 +1017,10 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     char *material,*observed;
     MdWebCandidate *candidates;
     size_t count;
-    char receipt[MD_WIRE_CAP];
+    char *receipt=NULL;
     if (!prepare_web_record(s,turn,attempt,&observation,&material,&candidates,&count,&observed) ||
-        !md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
-                               &observation,&policy,receipt)) {
+        !(receipt=md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
+                                        &observation,&policy))) {
         free(material); free(candidates); free(observed);
         observation.response.status = MD_WEB_LIMIT;
         observation.response.body_size = 0;
@@ -1028,8 +1030,8 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
         memset(&observation.content,0,sizeof(observation.content));
         md_web_observe(&observation,observed_host,attempt->mode);
         if (!prepare_web_record(s,turn,attempt,&observation,&material,&candidates,&count,&observed) ||
-            !md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
-                                   &observation,&policy,receipt)) {
+            !(receipt=md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
+                                            &observation,&policy))) {
             free(material); free(candidates); free(observed); free(entity);
             return MD_ERROR;
         }
@@ -1038,6 +1040,7 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     free(entity);
     observation.response.extended = NULL;
     if (!recorded) {
+        free(receipt);
         free(material);
         free(candidates);
         free(observed);
@@ -1045,7 +1048,7 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
                                       "ウェブ取得の結果を保存できませんでした。",MD_ERROR);
     }
     accept_web_result(s,turn,&observation,material,candidates,count,observed);
-    out->effect_wire = md_copy(receipt);
+    out->effect_wire = receipt;
     free(out->text);
     out->text = md_output_render(receipt,s->english);
     return out->effect_wire && out->text ? MD_OK : MD_ERROR;
@@ -3808,7 +3811,11 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
                          const char *decision, const char *delta,const MdJournalBlob *blob) {
     if (!origin) {
         if (blob) return false;
-        if (!md_json_parse(j,decision,strlen(decision))) return false;
+        size_t size=strlen(decision);
+        char *arena=NULL;
+        if (size>MD_RECORD_LIMIT) {
+            if (request || !md_web_receipt_parse(j,decision,&arena)) return false;
+        } else if (!md_json_parse(j,decision,size)) return false;
         int b = md_json_get(j,0,"本体");
         const char *kind=text_field(j,0,"種別");
         if (request && kind && !strcmp(kind,"会話分岐")) {
@@ -3822,8 +3829,11 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
             return s->branch_info!=NULL;
         }
         const char *method = text_field(j,b,"手段"), *id = text_field(j,b,"作用ID");
-        if (method && !strcmp(method,MD_WEB_METHOD)) return id && replay_web_result(s,decision,id,delta);
-        return !delta && replay_receipt(s,decision);
+        bool valid=method && !strcmp(method,MD_WEB_METHOD)
+            ? id && replay_web_result(s,decision,j,id,delta)
+            : !arena && !delta && replay_receipt(s,decision);
+        free(arena);
+        return valid;
     }
     const MdJsonNode *text;
     bool structured;
@@ -4341,4 +4351,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.57 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.58 (JSONL 1)"; }

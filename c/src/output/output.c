@@ -2,6 +2,7 @@
 #include "../core/language.h"
 #include "../core/document.h"
 #include "../core/knowledge.h"
+#include "../core/web_receipt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -2970,15 +2971,18 @@ static char *render_web(const MdJson *j, int body, bool english) {
     const char *status = string_field(j,body,"結果状態");
     if (!status) return NULL;
     if (!strcmp(status,"候補のみ")) {
-        char list[MD_WIRE_CAP] = "";
-        MdWriter w = {list,0,sizeof(list),true};
-        md_write(&w,english ? "Candidates discovered.\n" : "原典候補を表示します。\n");
-        int entries = md_json_get(j,body,"候補");
+        int entries=md_json_get(j,body,"候補");
         if (!node_is(j,entries,MD_JSON_ARRAY)) return NULL;
+        /* Display escapes occupy at most six bytes per decoded byte. */
+        size_t capacity=j->used*6u+128u;
+        char *list=malloc(capacity);
+        if (!list) return NULL;
+        MdWriter w={list,0,capacity,true};
+        md_write(&w,english ? "Candidates discovered.\n" : "原典候補を表示します。\n");
         for (int i = j->nodes[entries].child; i >= 0; i = j->nodes[i].next) {
             const char *number = number_text(j,md_json_get(j,i,"番号"));
             const char *url = string_field(j,i,"URL"), *name = string_field(j,i,"名称");
-            if (!number || !url) return NULL;
+            if (!number || !url) { free(list);return NULL; }
             md_write(&w,number);
             md_write(&w,". ");
             if (name && *name) {
@@ -2988,7 +2992,9 @@ static char *render_web(const MdJson *j, int body, bool english) {
             write_display(&w,url,false,false);
             md_write(&w,"\n");
         }
-        return w.ok ? md_copy(list) : NULL;
+        if (w.ok) return list;
+        free(list);
+        return NULL;
     }
     const char *source = string_field(j,body,"最終URL");
     const char *requested = string_field(j,body,"要求URL");
@@ -3041,7 +3047,15 @@ static char *render_web(const MdJson *j, int body, bool english) {
 
 char *md_output_render_with_report(const char *decision,bool english,const void *report,size_t size) {
     MdJson j;
-    if (!md_json_parse(&j,decision,strlen(decision))) return NULL;
+    size_t bytes=strlen(decision);
+    if (bytes>MD_JSON_LIMIT) {
+        char *arena=NULL;
+        if (!md_web_receipt_parse(&j,decision,&arena)) return NULL;
+        char *rendered=render_web(&j,md_json_get(&j,0,"本体"),english);
+        free(arena);
+        return rendered;
+    }
+    if (!md_json_parse(&j,decision,bytes)) return NULL;
     const char *kind = string_field(&j,0,"種別");
     int v = md_json_get(&j,0,"版");
     int body = md_json_get(&j,0,"本体");

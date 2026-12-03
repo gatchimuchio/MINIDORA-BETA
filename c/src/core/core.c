@@ -7178,7 +7178,7 @@ enum { NEWS_RESULT_LIMIT = 3 };
 typedef struct {
     const MdRecorded *record;
     int64_t published;
-    char url[MD_DOCUMENT_SOURCE_LIMIT+1], publisher[MD_DOCUMENT_LABEL_LIMIT+1];
+    char url[MD_WEB_URL_LIMIT+1], publisher[MD_DOCUMENT_LABEL_LIMIT+1];
     char digest[65];
 } SelectedArticle;
 
