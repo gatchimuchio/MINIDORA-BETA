@@ -74,11 +74,18 @@ typedef struct {
 } MdWebRetryReference;
 
 typedef struct {
+    size_t plan, previous, part;
+    const char *reason;
+} MdWebNext;
+
+typedef struct {
     const char *id, *host, *cached_document, *url;
     char evaluated_at[21];
     size_t invocation;
     MdWebRetryReference retry;
-    bool pending, deferred, rich;
+    MdWebNext next;
+    size_t starts;
+    bool pending, deferred, rich, start_limited, start_exhausted;
 } MdWebAccess;
 
 typedef struct {

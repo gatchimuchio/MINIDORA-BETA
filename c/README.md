@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.50` (input contract `C70.r50`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.51` (input contract `C70.r51`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -511,3 +511,7 @@ Use `--multiline` to submit a UTF-8 bullet list through standard input. A source
 ### Retry-After observations and list output
 
 HTTP 429 and responses carrying Retry-After with HTTP 503 retain a typed observation in the acquisition receipt. Pending deadlines defer acquisition from the same currently authorized host in the same conversation. A deferral names the earlier receipt and uses no network operation. An explicit authorized request can acquire again after the deadline. Other authorized hosts and independent local work use their existing paths. A final save-all instruction in a multiline bullet list uses the same permission, completion and size checks as other compound requests.
+
+### Continuing a direct acquisition
+
+`Fetch URL1 URL2` acquires public HTTPS sources in order. `--web-max-starts N` bounds new acquisitions started by each request, including any source steps it starts. After a verified acquisition, a new request such as `前回の取得で未接続の次のURLを取得して` continues the first pending source in the same conversation with the current host grant and budget. It advances once on verified receipt. An unknown outcome or a failed acquisition stops the sequence. The decision retains the original plan and the preceding judgment.

@@ -309,7 +309,7 @@ static MdStatus read_document(const char *path,char *text,size_t limit,size_t *s
 static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
-           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N]") &&
+           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
@@ -561,7 +561,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     const char *effect_outbox = NULL;
     const char *web_hosts[MD_WEB_GRANT_LIMIT], *news_feeds[MD_WEB_GRANT_LIMIT];
     size_t web_host_count = 0, news_feed_count = 0;
-    size_t web_bytes = 0;
+    size_t web_bytes=0, web_starts=0;
+    bool web_start_limited=false;
     const char *output_format = NULL;
     const char *speech_id = NULL, *asr_assets = NULL, *wave_input = NULL;
     const char *binary_result = NULL;
@@ -657,6 +658,15 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                 if (web_bytes > MD_WEB_ENTITY_LIMIT) return MD_REJECTED;
             }
             if (!web_bytes) return MD_REJECTED;
+        } else if (i+1 < argc && !web_start_limited && !strcmp(arg,"--web-max-starts")) {
+            const char *limit=argv[++i];
+            if (!*limit) return MD_REJECTED;
+            for (; *limit; ++limit) {
+                if (*limit<'0' || *limit>'9') return MD_REJECTED;
+                web_starts=10u*web_starts+(size_t)(*limit-'0');
+                if (web_starts>MD_MAX_TURNS) return MD_REJECTED;
+            }
+            web_start_limited=true;
         } else if (i + 1 < argc && strcmp(arg, "--effect-outbox") == 0) {
             effect_outbox = argv[++i];
         } else if (i + 1 < argc && !ocr_assets && !strcmp(arg,"--ocr-assets")) {
@@ -713,14 +723,14 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         structured || keyed || input_version || supplied_turn || fork_case || fork_path || at_result ||
         history || result_id || branch_info || page || speech_id || asr_assets || wave_input ||
         document_count || leading_source || ocr_assets || profiles || profile_wasm ||
-        effect_outbox || web_host_count || news_feed_count || web_bytes || output_format || trace)) {
+        effect_outbox || web_host_count || news_feed_count || web_bytes || web_start_limited || output_format || trace)) {
         (void)usage(stderr);
         return MD_REJECTED;
     }
     if (((input_version || supplied_turn) && !keyed) || (keyed &&
         (!stored || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
          document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history ||
-         result_id || branch_info || page || (lookup_input && (effect_outbox || web_host_count || web_bytes ||
+         result_id || branch_info || page || (lookup_input && (effect_outbox || web_host_count || web_bytes || web_start_limited ||
          news_feed_count || supplied_turn || structured))))) {
         (void)usage(stderr);return MD_REJECTED;
     }
@@ -934,7 +944,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         md_session_close(session);
         return MD_ERROR;
     }
-    if (web_bytes && !md_session_set_web_budget(session,web_bytes)) {
+    if ((web_bytes && !md_session_set_web_budget(session,web_bytes)) ||
+        (web_start_limited && !md_session_set_web_start_budget(session,web_starts))) {
         (void)put_line(stderr,diagnostic(locale,"ウェブ取得枠には許可ホストが必要です。",
                                          "A web acquisition budget requires a granted host."));
         md_session_close(session);

@@ -1,5 +1,6 @@
 #include "surface.h"
 #include "../core/actor_memory.h"
+#include "web.h"
 #include "web_catalog.h"
 #include "../core/web_query.h"
 #include "quantity.h"
@@ -7943,6 +7944,113 @@ bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r50(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document(text,bytes,50,out);
+}
+
+static size_t web_field_end(const char *text, size_t end, size_t at)
+{
+    while (at<end && !algebra_gap(text,at,end)) ++at;
+    return at;
+}
+
+static MdSurfaceWebStatus web_continuation(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    while (c.end && tokens[c.end-1u].kind==STOP) --c.end;
+    (void)take(&c,PLEASE);
+    MdSurface clause={.kind=MD_SURFACE_WEB_CONTINUE,.span={0,bytes}};
+    if (!take_phrase(&c,"前回の取得で未接続の次のURLを取得して") &&
+        !take_phrase(&c,"前回の取得で未観測の最初のURLを取得して")) {
+        if (!take_word(&c,"fetch") || !take(&c,DEFINITE) || !take_word(&c,"next") ||
+            !take_word(&c,"unobserved") || !take_word(&c,"url")) return MD_SURFACE_NO_WEB_REQUEST;
+        if (take_word(&c,"from") && !take_numbered_id(&c,"judgment-",false,&clause.object))
+            return MD_SURFACE_INVALID_WEB_REQUEST;
+    }
+    if (c.at!=c.end) return MD_SURFACE_INVALID_WEB_REQUEST;
+    *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
+    return MD_SURFACE_WEB_REQUEST;
+}
+
+/* Preserve existing independent clauses when a single direct source is followed by a full request. */
+static MdSurfaceWebStatus web_serial_malformed(const char *text,size_t bytes,size_t operands,MdSurfaceDocument *out)
+{
+    if (operands!=1u || !md_surface_parse_c70_r49(text,bytes,out) ||
+        out->count<2u || out->clauses[0].kind!=MD_SURFACE_WEB_SOURCE)
+        return MD_SURFACE_INVALID_WEB_REQUEST;
+    for (size_t i=1; i<out->count; ++i)
+        if (out->clauses[i].kind==MD_SURFACE_NONE) return MD_SURFACE_INVALID_WEB_REQUEST;
+    return MD_SURFACE_WEB_REQUEST;
+}
+
+MdSurfaceWebStatus md_surface_web_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    MdSurfaceSpan args=algebra_trim(text,(MdSurfaceSpan){0,bytes});
+    size_t verb_end=web_field_end(text,args.end,args.begin);
+    if (same_word(text+args.begin,verb_end-args.begin,"please")) {
+        args.begin=verb_end;
+        args=algebra_trim(text,args);
+        verb_end=web_field_end(text,args.end,args.begin);
+    }
+    if (args.end-args.begin>=strlen("前回の取得で") &&
+        !memcmp(text+args.begin,"前回の取得で",strlen("前回の取得で")))
+        return web_continuation(text,bytes,out);
+    bool fetch=same_word(text+args.begin,verb_end-args.begin,"fetch");
+    if (!fetch && !same_word(text+args.begin,verb_end-args.begin,"retrieve") &&
+        !same_word(text+args.begin,verb_end-args.begin,"取得")) return MD_SURFACE_NO_WEB_REQUEST;
+    args=algebra_trim(text,(MdSurfaceSpan){verb_end,args.end});
+    if (args.begin==args.end) return MD_SURFACE_NO_WEB_REQUEST;
+    size_t start=args.begin;
+    if (!closing_quote(rune(text,&start))) start=args.begin;
+    if (!(args.end-start>=6u && !memcmp(text+start,"https:",6u)) &&
+        !(args.end-start>=5u && !memcmp(text+start,"http:",5u)))
+        return fetch ? web_continuation(text,bytes,out) : MD_SURFACE_NO_WEB_REQUEST;
+    while (algebra_tail(text,&args,"。") || algebra_tail(text,&args,".") ||
+           algebra_tail(text,&args,"！") || algebra_tail(text,&args,"!")) {}
+    *out=(MdSurfaceDocument){0};
+    size_t operands=0;
+    for (size_t at=args.begin; at<args.end; ) {
+        size_t begin=at;
+        uint32_t closer=closing_quote(rune(text,&at));
+        MdSurfaceSpan url;
+        if (closer) {
+            if (!read_quote(text,args.end,&at,closer,QUOTE_FLAT,&url))
+                return MD_SURFACE_INVALID_WEB_REQUEST;
+        } else {
+            at=web_field_end(text,args.end,begin);
+            url=(MdSurfaceSpan){begin,at};
+        }
+        if (!operands && at==args.end) return MD_SURFACE_NO_WEB_REQUEST;
+        size_t length=url.end-url.begin;
+        if (!length || length>MD_DOCUMENT_SOURCE_LIMIT)
+            return web_serial_malformed(text,bytes,operands,out);
+        char address[MD_DOCUMENT_SOURCE_LIMIT+1],key[MD_WEB_URL_LIMIT+1];
+        memcpy(address,text+url.begin,length);
+        address[length]='\0';
+        if (!md_web_resource_key(address,key))
+            return web_serial_malformed(text,bytes,operands,out);
+        ++operands;
+        bool duplicate=false;
+        for (size_t i=0; i<out->count; ++i) {
+            MdSurfaceSpan previous=out->clauses[i].object;
+            if (previous.end-previous.begin==length && !memcmp(text+previous.begin,address,length)) {
+                duplicate=true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            if (out->count==MD_SURFACE_CLAUSES) return MD_SURFACE_INVALID_WEB_REQUEST;
+            out->clauses[out->count++]=(MdSurface){.kind=MD_SURFACE_WEB_SOURCE,.object=url,.span={begin,at}};
+        }
+        if (at==args.end) break;
+        size_t gap=algebra_gap(text,at,args.end);
+        if (!gap) return web_serial_malformed(text,bytes,operands,out);
+        do { at+=gap; } while ((gap=algebra_gap(text,at,args.end))!=0);
+    }
+    if (operands<2u) return MD_SURFACE_NO_WEB_REQUEST;
+    out->serial_sources=out->count>1u;
+    if (out->count==1u) out->clauses[0].span=(MdSurfaceSpan){0,bytes};
+    return MD_SURFACE_WEB_REQUEST;
 }
 
 typedef struct {

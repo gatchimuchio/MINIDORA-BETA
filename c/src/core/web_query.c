@@ -45,7 +45,16 @@ bool md_web_query_read(const MdJson *j, int op, MdWebQuery *q) {
     q->mode = !strcmp(operation,"書誌候補探索") ? MD_WEB_CATALOG :
               !strcmp(operation,"ウェブ候補探索") ? MD_WEB_DISCOVERY : MD_WEB_SOURCE;
     int url = md_json_get(j,op,"URL"), choice = md_json_get(j,op,"候補選択");
+    int next = md_json_get(j,op,"続行"), previous = md_json_get(j,op,"前回判断ID");
     int reuse = md_json_get(j,op,"既取得可"), age = md_json_get(j,op,"鮮度秒");
+    if (next >= 0) {
+        if (q->mode != MD_WEB_SOURCE || j->nodes[next].kind != MD_JSON_TRUE ||
+            fields(j,op) != 2u+(previous >= 0 ? 1u : 0u)) return false;
+        q->next_direct = true;
+        if (previous < 0) return true;
+        q->previous_id = string_value(j,op,"前回判断ID");
+        return q->previous_id && md_identifier(q->previous_id,strlen(q->previous_id));
+    }
     if ((url >= 0) == (choice >= 0) ||
         fields(j,op) != 2u+(reuse >= 0 ? 1u : 0u)+(age >= 0 ? 1u : 0u)) return false;
     if (choice >= 0) {

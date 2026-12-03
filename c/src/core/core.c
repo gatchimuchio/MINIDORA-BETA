@@ -266,6 +266,7 @@ typedef struct {
     bool context_missing, context_ambiguous;
     const char *document_id;
     const MdWebRetryReference *web_retry;
+    const MdWebNext *web_next;
     char quote[MD_WIRE_CAP];
     bool blocks;
     bool partial_selection;
@@ -496,7 +497,9 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
                           const MdJson *request, int conditions, MdTruth truth,
                           const Evaluation *domain, const RelationDecision *relation,
                           const MdGrounding *grounded, char *buf) {
-    char span[64], decimal[32];
+    char span[64], decimal[32], web_previous[MD_ID_LIMIT+1];
+    const MdWebNext *web_next = details ? details->web_next : NULL;
+    if (web_next && !md_make_id(web_previous,"judgment",web_next->previous)) return false;
     int decimal_size = 0;
     int span_n = snprintf(span,sizeof(span),"{\"開始\":%zu,\"終了\":%zu}",begin,end);
     if (span_n < 0 || (size_t)span_n >= sizeof(span)) return false;
@@ -507,6 +510,10 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
                   change->kind == MD_SAVE_EVIDENCE ? "根拠" : "要求",qid);
     md_write(&w,",");
     dependency(&w,"原文",oid);
+    if (web_next) {
+        md_write(&w,",");
+        dependency(&w,"前回取得判断",web_previous);
+    }
     if (details) {
         if (details->answer_origin) {
             md_write(&w,",");
@@ -663,6 +670,11 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
             if (size<=0 || (size_t)size>=sizeof first_turn) return false;
             md_write(&w,first_turn);
         }
+        if (change->web->start_limited) {
+            int size=snprintf(decimal,sizeof decimal,",\"接続上限\":%zu",change->web->starts);
+            if (size<=0 || (size_t)size>=sizeof decimal) return false;
+            md_write(&w,decimal);
+        }
         if (change->web->evaluated_at[0]) {
             md_write(&w,",\"鮮度基準\":");
             md_quote_n(&w,change->web->evaluated_at,20);
@@ -671,6 +683,19 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     }
     if (!write_retry_reference(&w,change->web ? &change->web->retry : details ? details->web_retry : NULL))
         return false;
+    if (web_next) {
+        char plan[MD_ID_LIMIT+1], part[32];
+        if (!md_make_id(plan,"judgment",web_next->plan)) return false;
+        int size = snprintf(part,sizeof part,"%zu",web_next->part);
+        if (size <= 0 || (size_t)size >= sizeof part) return false;
+        md_write(&w,",\"取得続行\":{\"元判断ID\":");
+        md_quote_n(&w,plan,strlen(plan));
+        md_write(&w,",\"前回判断ID\":");
+        md_quote_n(&w,web_previous,strlen(web_previous));
+        md_write(&w,",\"部分番号\":");
+        md_write(&w,part);
+        md_write(&w,"}");
+    }
     if (relation) {
         md_write(&w,",\"照会命題\":");
         if (!md_rel_write_goal(&w,request,relation->atom)) return false;
@@ -754,7 +779,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51;
     const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
@@ -13965,6 +13990,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r47 = grammar >= MD_INPUT_C70_R47, .speech_port=input->speech_port,
         .c70_r48 = grammar >= MD_INPUT_C70_R48,
         .c70_r49 = grammar >= MD_INPUT_C70_R49,
+        .c70_r51 = grammar >= MD_INPUT_C70_R51,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
@@ -14062,6 +14088,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool compound = str_is(j,op_name,"複合");
     int save_complete=field(j,op,"全件保存");
     bool save=compound && context->c70_r10 && kind(j,save_complete,MD_JSON_TRUE);
+    int direct_flag = compound ? field(j,op,"連続取得") : -1;
+    bool direct = direct_flag >= 0;
     bool knowledge = str_is(j,op_name,"知識参照") && children(j,op) > 1;
     const SpecializedCapability *specialized = select_specialized(j,op_name,context->c70);
     bool effect = str_is(j,op_name,"作用送出") || str_is(j,op_name,"作用照合");
@@ -14071,8 +14099,26 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     if (effect) {
         if (context->parts && !export) return MD_REJECTED;
     } else if (compound) {
-        if (context->parts || !object_size(j,op,2u+(size_t)save) || !str_is(j,purpose,"複合依頼") ||
-            !str_is(j,target,"処理集合")) return MD_REJECTED;
+        if (context->parts || !object_size(j,op,2u+(size_t)save+(size_t)direct) ||
+            !str_is(j,purpose,"複合依頼") || !str_is(j,target,"処理集合") ||
+            (direct && (!context->c70_r51 || save || !kind(j,direct_flag,MD_JSON_TRUE))))
+            return MD_REJECTED;
+        if (direct) {
+            int items=field(j,op,"部分");
+            if (!kind(j,items,MD_JSON_ARRAY) || children(j,items)>MD_COMPOUND_LIMIT) return MD_REJECTED;
+            for (int item=j->nodes[items].child; item>=0; item=j->nodes[item].next) {
+                int child=field(j,item,"操作");
+                bool withheld=object_size(j,child,1) && str_is(j,field(j,child,"演算"),"公開送信保留");
+                MdWebQuery source;
+                if (!str_is(j,field(j,item,"目的"),"原典の取得") ||
+                    !str_is(j,field(j,item,"対象"),"公開資料") ||
+                    children(j,field(j,item,"条件参照")) || children(j,field(j,item,"制約")) ||
+                    children(j,field(j,item,"依存")) || field(j,item,"順序") >= 0 ||
+                    (!withheld && (!md_web_query_read(j,child,&source) || source.mode!=MD_WEB_SOURCE ||
+                                   !source.url || !object_size(j,child,2))))
+                    return MD_REJECTED;
+            }
+        }
     } else if (query || hypotheses) {
         change->track_judgment = true;
         change->relation_revision = query;
@@ -14319,8 +14365,15 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             !str_is(j,purpose,query_action.mode != MD_WEB_SOURCE ? "原典候補の探索" : "原典の取得"))
             return MD_REJECTED;
         const MdWebAccess *access = context->web_access;
+        if (query_action.next_direct) {
+            if (!context->c70_r51 || context->parts) return MD_REJECTED;
+            if (access && access->next.plan) details.web_next=&access->next;
+        }
         const MdCompoundWeb *compound_web = context->parts ? context->compound_web : NULL;
-        if (compound_web && query_action.mode==MD_WEB_SOURCE && query_action.url) {
+        if (query_action.next_direct && (!access || access->next.reason)) {
+            reason = access && access->next.reason ? access->next.reason : "SOURCE_CONTEXT_INVALID";
+            status = !strcmp(reason,"WEB_OUTCOME_UNKNOWN") ? "作用結果不明" : "局所停止";
+        } else if (compound_web && query_action.mode==MD_WEB_SOURCE && query_action.url) {
             const MdCompoundSource *source = &compound_web->sources[context->compound_slot];
             details.web_retry=&source->retry;
             const MdRecorded *evidence=source->document ?
@@ -14355,6 +14408,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             } else if (access->deferred) {
                 status = "局所停止";
                 reason = "WEB_RETRY_DEFERRED";
+            } else if (access->start_exhausted) {
+                status = "局所停止";
+                reason = "WEB_START_LIMIT";
             } else {
                 memcpy(change->web_url,access->url,strlen(access->url)+1);
                 change->web_mode = query_action.mode;

@@ -2391,6 +2391,21 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     if (!strcmp(reason,"WEB_SELECTION_UNAVAILABLE"))
         return md_copy(english ? "That candidate is not available in the permitted discovery results." :
                                  "許可範囲の探索結果にその候補がありません。");
+    if (!strcmp(reason,"SOURCE_CONTEXT_INVALID"))
+        return md_copy(english ? "I couldn't find a preceding ordered acquisition to resume." :
+                                 "続行できる直前の連続取得を確認できませんでした。");
+    if (!strcmp(reason,"NO_PENDING_DIRECT_URL"))
+        return md_copy(english ? "The preceding acquisition has no URLs left to fetch." :
+                                 "前回の取得に未接続のURLは残っていません。");
+    if (!strcmp(reason,"WEB_CONTINUATION_ALREADY_OBSERVED"))
+        return md_copy(english ? "The next URL was already observed. The acquisition stopped there." :
+                                 "次のURLはすでに観測済みです。そこで取得を停止しました。");
+    if (!strcmp(reason,"WEB_CONTINUATION_SOURCE_FAILED"))
+        return md_copy(english ? "The preceding acquisition attempt failed, so the sequence stopped." :
+                                 "前回の取得処理が失敗したため、続行を停止しました。");
+    if (!strcmp(reason,"WEB_START_LIMIT"))
+        return md_copy(english ? "The request reached its limit for new connections." :
+                                 "今回の依頼で接続を開始できる回数の上限に達しました。");
     if (!strcmp(reason,"WEB_NOT_ALLOWED"))
         return md_copy(english ? "This request has no grant for that web host." : "この取得先ホストは許可されていません。");
     if (!strcmp(reason,"WEB_OUTCOME_UNKNOWN"))

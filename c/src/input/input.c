@@ -93,6 +93,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R48] = MD_INPUT_VERSION_C70_R48,
     [MD_INPUT_C70_R49] = MD_INPUT_VERSION_C70_R49,
     [MD_INPUT_C70_R50] = MD_INPUT_VERSION_C70_R50,
+    [MD_INPUT_C70_R51] = MD_INPUT_VERSION_C70_R51,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -684,7 +685,7 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
 }
 
 static void write_clause(MdWriter *w, const char *source, const MdSurface *clause,
-                         const SurfaceDependencies *deps) {
+                         const SurfaceDependencies *deps, bool serial_sources) {
     const MdSurfaceOperand *operands[MD_SURFACE_QUANTITY_LIMIT] = {&clause->left,&clause->right};
     size_t terms = clause->quantity_count ? clause->quantity_count : 2u;
     if (terms < 2 || terms > MD_SURFACE_QUANTITY_LIMIT) { w->ok = false; return; }
@@ -939,9 +940,19 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"候補選択\":{\"直近\":true,\"番号\":");
         md_write(w,number);
         md_write(w,"}");
-    } else if (clause->kind == MD_SURFACE_WEB_SOURCE) {
-        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"URL\":");
-        write_span(w,source,clause->object);
+    } else if (clause->kind == MD_SURFACE_WEB_SOURCE || clause->kind == MD_SURFACE_WEB_CONTINUE) {
+        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\"");
+        if (clause->kind == MD_SURFACE_WEB_CONTINUE) {
+            md_write(w,",\"続行\":true");
+            if (clause->object.end) {
+                md_write(w,",\"前回判断ID\":");
+                write_span(w,source,clause->object);
+            }
+        } else {
+            if (!serial_sources) md_write(w,",\"既取得可\":true");
+            md_write(w,",\"URL\":");
+            write_span(w,source,clause->object);
+        }
     } else if (clause->kind == MD_SURFACE_CONVERSION) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"数量\",\"操作\":{\"演算\":\"単位換算\",\"数値位置\":");
         span_json(w,clause->conversion_amount);
@@ -1191,9 +1202,11 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     md_quote_n(&w,scope->actor,strlen(scope->actor));
     md_write(&w,",");
     if (document->count == 1) {
-        write_clause(&w,source,&document->clauses[0],&deps[0]);
+        write_clause(&w,source,&document->clauses[0],&deps[0],false);
     } else {
-        md_write(&w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\",\"部分\":[");
+        md_write(&w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\"");
+        if (document->serial_sources) md_write(&w,",\"連続取得\":true");
+        md_write(&w,",\"部分\":[");
         for (size_t i = 0; i < document->count; ++i) {
             char part[24];
             if (!part_name(part,i)) return MD_ERROR;
@@ -1203,7 +1216,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
             md_write(&w,",\"依存\":");
             write_dependencies(&w,&document->clauses[i],&deps[i],NULL);
             md_write(&w,",");
-            write_clause(&w,source,&document->clauses[i],&deps[i]);
+            write_clause(&w,source,&document->clauses[i],&deps[i],document->serial_sources);
             if (document->clauses[i].after_previous) md_write(&w,",\"順序\":\"前の部分の後\"");
             md_write(&w,"}");
         }
@@ -1280,6 +1293,13 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             return prepare_surface(scope,turn,source,n,&list,grammar,input);
         }
         if (memchr(source,'\r',n) || memchr(source,'\n',n)) return MD_REJECTED;
+        if (grammar >= MD_INPUT_C70_R51) {
+            MdSurfaceDocument web;
+            MdSurfaceWebStatus parsed=md_surface_web_request(source,n,&web);
+            if (parsed==MD_SURFACE_WEB_REQUEST)
+                return prepare_surface(scope,turn,source,n,&web,grammar,input);
+            if (parsed==MD_SURFACE_INVALID_WEB_REQUEST) return MD_REJECTED;
+        }
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
             const char *dialogue_version = input_versions[grammar];
@@ -1360,6 +1380,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R50,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R51,"ja",input);
 }
 

@@ -67,6 +67,7 @@ typedef struct {
     size_t invocation;
     MdWebRetryReference retry;
     MdCompoundFrame compound;
+    MdWebNext next;
     const char *compound_reason, *compound_document;
 } MdWebAttempt;
 
@@ -131,7 +132,8 @@ struct MdSession {
     char web_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];
     char news_feeds[MD_WEB_GRANT_LIMIT][MD_DOCUMENT_SOURCE_LIMIT+1];
     size_t web_host_count, news_feed_count, web_byte_limit, news_request_limit;
-    bool custom_news_feeds;
+    size_t web_start_limit;
+    bool custom_news_feeds, web_start_limited;
     MdWebAttempt web[MD_MAX_TURNS];
     MdPrivateTurn protected_turn[MD_MAX_TURNS];
 };
@@ -554,20 +556,33 @@ static bool inspect_web_retry(const MdSession *s,const char *host,bool replay,Md
     return true;
 }
 
+static bool resolve_next_direct(const MdSession *s, const MdWebQuery *query, MdWebNext *next,
+                                char requested[MD_DOCUMENT_SOURCE_LIMIT+1]);
+
 static bool inspect_web_access(const MdSession *s, const char *request, const char *replay,
+                               const MdWebDisclosure *disclosure,
                                MdWebAccess *access, char fresh[MD_ID_LIMIT+1],
                                char host[MD_WEB_HOST_LIMIT+1], char saved_id[MD_ID_LIMIT+1],
                                char requested[MD_DOCUMENT_SOURCE_LIMIT+1]) {
-    if (!replay && (!s->journal || !s->web_host_count)) return true;
     MdJson j;
     if (!md_json_parse(&j,request,strlen(request))) return false;
     int op = md_json_get(&j,md_json_get(&j,0,"本体"),"操作");
     if (!md_web_operation(text_field(&j,op,"演算"))) return true;
     MdWebQuery query;
     if (!md_web_query_read(&j,op,&query)) return true;
-    const char *url = selected_web_url(s,&query);
-    if (!url || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return true;
-    memcpy(requested,url,strlen(url)+1);
+    if (query.next_direct) {
+        if (!resolve_next_direct(s,&query,&access->next,requested)) return false;
+        if (access->next.reason) return true;
+        if (!md_private_allows(disclosure,requested,true)) {
+            access->next.reason="WEB_DISCLOSURE_WITHHELD";
+            return true;
+        }
+    } else {
+        const char *url = selected_web_url(s,&query);
+        if (!url || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return true;
+        memcpy(requested,url,strlen(url)+1);
+    }
+    if (!replay && (!s->journal || !s->web_host_count)) return true;
     if (replay) {
         MdJson stored;
         if (!md_json_parse(&stored,replay,strlen(replay))) return false;
@@ -590,6 +605,13 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
                 !invocation || invocation>s->accepted_turns+1u) return false;
             access->invocation=invocation;
         }
+        if (md_json_get(&stored,metadata,"接続上限")>=0) {
+            unsigned starts;
+            if (!access->invocation || !admission_number(&stored,metadata,"接続上限",&starts) ||
+                starts>MD_MAX_TURNS) return false;
+            access->start_limited=true;
+            access->starts=starts;
+        }
         int retry=md_json_get(&stored,body,"再取得判断");
         if (retry>=0) {
             const char *checked=text_field(&stored,retry,"確認時点");
@@ -606,6 +628,8 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
         access->invocation = s->invocation_turn;
         const char *grant = granted_web_host(s,requested);
         if (!grant || !md_purpose_host(s->purpose,grant)) return true;
+        access->start_limited=s->web_start_limited;
+        access->starts=s->web_start_limit;
         memcpy(host,grant,strlen(grant)+1);
         if (query.has_age && !md_web_clock(access->evaluated_at)) return false;
     }
@@ -633,6 +657,12 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     }
     if (!inspect_web_retry(s,host,replay!=NULL,access)) return false;
     if (access->deferred) return true;
+    if (access->start_limited) {
+        size_t used=0;
+        for (size_t i=0; i<s->accepted_turns; ++i)
+            if (s->web[i].url && s->web[i].invocation==access->invocation) ++used;
+        access->start_exhausted=used>=access->starts;
+    }
     if (!replay && !md_effect_id(fresh)) return false;
     access->id = replay ? saved_id : fresh;
     return true;
@@ -1927,14 +1957,16 @@ typedef struct {
     MdJson request;
     int operations[MD_COMPOUND_LIMIT];
     size_t next, remaining;
+    unsigned pending;
+    bool serial, observed, terminal, unknown;
     MdCompoundWeb web;
 } MdCompoundProgress;
 
 /* Walk the sealed plan and its contiguous source turns. Each successful part
    is bound to that turn's verified receipt, irrespective of other documents. */
-static bool compound_progress(const MdSession *s,size_t plan,MdCompoundProgress *progress)
+static bool compound_progress(const MdSession *s,size_t plan,size_t through,MdCompoundProgress *progress)
 {
-    if (!plan || plan>s->accepted_turns) return false;
+    if (!plan || through<plan || through>s->accepted_turns) return false;
     const MdCompoundFrame *pin=&s->web[plan-1u].compound;
     const MdRecorded *record=&s->records[plan-1u];
     if (pin->plan!=plan || pin->part || !record->request_wire || !record->wire ||
@@ -1943,11 +1975,14 @@ static bool compound_progress(const MdSession *s,size_t plan,MdCompoundProgress 
     if (!md_json_parse(&judgment,record->wire,strlen(record->wire))) return false;
     int request=compound_parts(&progress->request), parts=md_judgment_parts(&judgment,0);
     if (request<0 || parts<0) return false;
+    int serial=md_json_get(&progress->request,request_operation(&progress->request),"連続取得");
+    progress->serial=serial>=0 && progress->request.nodes[serial].kind==MD_JSON_TRUE;
     progress->web.plan_turn=plan;
     progress->remaining=pin->bytes;
     size_t next_turn=plan;
     int operation=progress->request.nodes[request].child;
     size_t slot=0;
+    const MdWebAttempt *paused=NULL;
     for (int item=judgment.nodes[parts].child;item>=0;item=judgment.nodes[item].next) {
         if (operation<0 || slot==MD_COMPOUND_LIMIT) return false;
         int decision=md_json_get(&judgment,item,"判断");
@@ -1956,10 +1991,23 @@ static bool compound_progress(const MdSession *s,size_t plan,MdCompoundProgress 
         progress->operations[slot]=op;
         operation=progress->request.nodes[operation].next;
         ++slot;
-        if (!reason || strcmp(reason,"WEB_SOURCE_REQUIRED")) continue;
+        if (!reason || strcmp(reason,"WEB_SOURCE_REQUIRED")) {
+            if (reason && !strcmp(reason,"WEB_DISCLOSURE_WITHHELD")) progress->terminal=true;
+            continue;
+        }
         MdCompoundSource *source=&progress->web.sources[slot-1u];
-        if (!progress->remaining) { source->reason="WEB_RESOURCE_LIMIT"; continue; }
-        if (next_turn==s->accepted_turns) { progress->next=slot; break; }
+        unsigned part=1u<<(slot-1u);
+        if (progress->serial && progress->terminal) {
+            source->reason=progress->unknown ? "WEB_OUTCOME_UNKNOWN" : "WEB_CONTINUATION_SOURCE_FAILED";
+            continue;
+        }
+        if (!progress->remaining || (progress->serial && paused)) {
+            progress->pending|=part;
+            source->reason=paused ? paused->compound_reason : "WEB_RESOURCE_LIMIT";
+            if (paused) source->retry=paused->retry;
+            continue;
+        }
+        if (next_turn==through) { progress->next=slot; break; }
         const MdWebAttempt *attempt=&s->web[next_turn++];
         if (attempt->compound.plan!=plan || attempt->compound.part!=slot ||
             attempt->compound.bytes!=pin->bytes || attempt->entity_bytes>progress->remaining)
@@ -1968,8 +2016,119 @@ static bool compound_progress(const MdSession *s,size_t plan,MdCompoundProgress 
         source->document=attempt->compound_document;
         source->reason=attempt->compound_reason;
         source->retry=attempt->retry;
+        if (source->document) {
+            progress->observed=true;
+        } else if (!attempt->url && source->reason &&
+                   (!strcmp(source->reason,"WEB_START_LIMIT") || !strcmp(source->reason,"WEB_RETRY_DEFERRED"))) {
+            progress->pending|=part;
+            if (progress->serial) paused=attempt;
+        } else {
+            progress->terminal=true;
+            if (source->reason && !strcmp(source->reason,"WEB_OUTCOME_UNKNOWN"))
+                progress->unknown=true;
+        }
     }
-    return next_turn==s->accepted_turns;
+    return next_turn==through;
+}
+
+static size_t first_pending_part(unsigned pending)
+{
+    for (size_t part=1; part<=MD_COMPOUND_LIMIT; ++part)
+        if (pending&(1u<<(part-1u))) return part;
+    return 0;
+}
+
+static bool previous_direct_plan(const MdSession *s,size_t end,MdWebNext *next,
+                                 MdCompoundProgress *progress,
+                                 char requested[MD_DOCUMENT_SOURCE_LIMIT+1])
+{
+    size_t plan=s->web[end-1u].compound.plan;
+    if (!plan || plan>=end || s->web[end-1u].compound.part ||
+        !compound_progress(s,plan,end-1u,progress) || progress->next) return false;
+    int parts=compound_parts(&progress->request);
+    for (int item=progress->request.nodes[parts].child; item>=0; item=progress->request.nodes[item].next) {
+        int operation=md_json_get(&progress->request,item,"操作");
+        const char *action=text_field(&progress->request,operation,"演算");
+        MdWebQuery query;
+        if (action && !strcmp(action,"公開送信保留")) continue;
+        if (!md_web_query_read(&progress->request,operation,&query) || query.mode!=MD_WEB_SOURCE ||
+            !query.url || query.next_direct) return true;
+    }
+    next->plan=end;
+    if (progress->terminal) {
+        next->reason=progress->unknown ? "WEB_OUTCOME_UNKNOWN" : "WEB_CONTINUATION_SOURCE_FAILED";
+        return true;
+    }
+    if (!progress->observed) {
+        next->reason="NO_PENDING_DIRECT_URL";
+        return true;
+    }
+    unsigned pending=progress->pending;
+    for (size_t prior=end; prior<s->accepted_turns; ++prior) {
+        const MdWebAttempt *stage=&s->web[prior];
+        size_t part=first_pending_part(pending);
+        if (stage->next.plan!=end || stage->next.previous!=prior || stage->next.part!=part)
+            return false;
+        next->part=part;
+        if (!stage->url) {
+            if (stage->next.reason && !strcmp(stage->next.reason,"WEB_CONTINUATION_ALREADY_OBSERVED")) {
+                next->reason=stage->next.reason;
+                return true;
+            }
+            continue;
+        }
+        if (!stage->completed) {
+            next->reason="WEB_OUTCOME_UNKNOWN";
+            return true;
+        }
+        if (!part || s->records[prior].kind!=MD_SAVE_EVIDENCE || !s->records[prior].active) {
+            next->reason="WEB_CONTINUATION_SOURCE_FAILED";
+            return true;
+        }
+        pending&=~(1u<<(part-1u));
+    }
+    next->part=first_pending_part(pending);
+    if (!next->part) {
+        next->reason="NO_PENDING_DIRECT_URL";
+        return true;
+    }
+    MdWebQuery query;
+    if (!md_web_query_read(&progress->request,progress->operations[next->part-1u],&query) ||
+        !query.url || strlen(query.url)>MD_DOCUMENT_SOURCE_LIMIT) return false;
+    for (size_t i=plan; i<s->accepted_turns; ++i) {
+        const MdWebAttempt *stage=&s->web[i];
+        if (stage->completed && stage->url && stage->host &&
+            ((stage->compound.plan==plan && stage->compound.part) || stage->next.plan==end) &&
+            md_web_same_resource(stage->url,query.url,stage->host)) {
+            next->reason="WEB_CONTINUATION_ALREADY_OBSERVED";
+            return true;
+        }
+    }
+    next->reason=NULL;
+    memcpy(requested,query.url,strlen(query.url)+1u);
+    return true;
+}
+
+static bool resolve_next_direct(const MdSession *s,const MdWebQuery *query,MdWebNext *next,
+                                char requested[MD_DOCUMENT_SOURCE_LIMIT+1])
+{
+    next->reason="SOURCE_CONTEXT_INVALID";
+    size_t last=s->accepted_turns;
+    if (!last) return true;
+    if (query->previous_id) {
+        char judgment[MD_ID_LIMIT+1];
+        if (!md_make_id(judgment,"judgment",last) || strcmp(judgment,query->previous_id)) return true;
+    }
+    const MdWebAttempt *previous=&s->web[last-1u];
+    size_t end=previous->next.plan ? previous->next.plan :
+        previous->compound.plan && previous->compound.plan<last && !previous->compound.part ? last : 0u;
+    if (!end) return true;
+    MdCompoundProgress *progress=calloc(1,sizeof *progress);
+    if (!progress) return false;
+    next->previous=last;
+    bool valid=previous_direct_plan(s,end,next,progress,requested);
+    free(progress);
+    return valid;
 }
 
 static bool same_compound_operation(const MdJson *expected,int op,const char *wire)
@@ -2005,7 +2164,7 @@ static bool prepare_compound_web(const MdSession *s,size_t turn,MdCompoundFrame 
     } else {
         MdCompoundProgress progress={0};
         if (frame->bytes!=s->web[frame->plan-1u].compound.bytes ||
-            !compound_progress(s,frame->plan,&progress) || progress.next!=frame->part)
+            !compound_progress(s,frame->plan,s->accepted_turns,&progress) || progress.next!=frame->part)
             return false;
         if (frame->part) {
             if (!same_compound_operation(&progress.request,progress.operations[frame->part-1u],input->request))
@@ -2142,9 +2301,10 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
     char web_requested[MD_DOCUMENT_SOURCE_LIMIT+1];
     if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1)) {
-        if (!inspect_web_access(s,input.request,replay_decision,&web_access,web_fresh,web_host,web_id,web_requested))
+        if (!inspect_web_access(s,input.request,replay_decision,&disclosure,&web_access,
+                                web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;
-        if (web_access.id) input.web_access = &web_access;
+        if (web_access.id || web_access.next.plan || web_access.next.reason) input.web_access = &web_access;
     }
     input.binary_output=&s->binary_output;
     SessionSpeech speech={s,replay_decision};
@@ -2377,6 +2537,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (change.kind != MD_KEEP_STATE) ++s->generation;
     s->accepted_turns = turn;
     int body=md_json_get(&judgment,0,"本体");
+    s->web[turn-1u].next=web_access.next;
     if (frame.plan) {
         MdWebAttempt *stage=&s->web[turn-1u];
         stage->compound=frame;
@@ -2385,6 +2546,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
             stage->compound_reason=reason && !strcmp(reason,"WEB_DISCLOSURE_WITHHELD") ? "WEB_DISCLOSURE_WITHHELD" :
                                    reason && !strcmp(reason,"WEB_NOT_ALLOWED") ? "WEB_NOT_ALLOWED" :
                                    reason && !strcmp(reason,"WEB_RETRY_DEFERRED") ? "WEB_RETRY_DEFERRED" :
+                                   reason && !strcmp(reason,"WEB_START_LIMIT") ? "WEB_START_LIMIT" :
                                    "WEB_OUTCOME_UNKNOWN";
             if (web_access.deferred) stage->retry=web_access.retry;
             if (web_access.cached_document && reason && !strcmp(reason,"WEB_CACHED")) {
@@ -2492,10 +2654,14 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
                                         size_t plan,MdResult *out)
 {
     size_t budget=s->web[plan-1u].compound.bytes;
+    bool conclude_without_sources=false;
     for (;;) {
         MdCompoundProgress progress={0};
-        if (!compound_progress(s,plan,&progress)) return MD_ERROR;
-        if (!progress.next) break;
+        if (!compound_progress(s,plan,s->accepted_turns,&progress)) return MD_ERROR;
+        if (!progress.next) {
+            conclude_without_sources=progress.serial && progress.terminal;
+            break;
+        }
         const MdJson *request=&progress.request;
         int operation=progress.operations[progress.next-1u];
         char wire[MD_WIRE_CAP];
@@ -2513,16 +2679,16 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
         MdResult source={0};
         s->news_request_limit=progress.remaining;
         s->compound=(MdCompoundFrame){plan,progress.next,budget};
-        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R50,NULL,false,&source);
+        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R51,NULL,false,&source);
         s->compound=(MdCompoundFrame){0};
         s->news_request_limit=0;
         md_result_release(&source);
         if (status!=MD_OK) return status;
     }
-    if (s->accepted_turns==plan) return MD_OK;
+    if (s->accepted_turns==plan && !conclude_without_sources) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R50,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R51,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -2826,7 +2992,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R50,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R51,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -2873,7 +3039,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R50,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R51,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -3820,6 +3986,13 @@ bool md_session_set_web_budget(MdSession *s, size_t bytes) {
     return true;
 }
 
+bool md_session_set_web_start_budget(MdSession *s,size_t starts) {
+    if (!s || !s->journal || !s->web_host_count || starts>MD_MAX_TURNS) return false;
+    s->web_start_limited=true;
+    s->web_start_limit=starts;
+    return true;
+}
+
 bool md_session_set_news_feed(MdSession *s, const char *url) {
     if (!s || !s->journal || !url || !granted_web_host(s,url) || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT)
         return false;
@@ -3918,4 +4091,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.50 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.51 (JSONL 1)"; }

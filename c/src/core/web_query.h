@@ -5,12 +5,12 @@
 
 typedef struct {
     MdWebMode mode;
-    const char *url, *index_id;
+    const char *url, *index_id, *previous_id;
     unsigned candidate, maximum_age;
-    bool reuse, has_age, latest_catalog;
+    bool reuse, has_age, latest_catalog, next_direct;
 } MdWebQuery;
 
-/* Selection is either an HTTPS URL or a numbered member of an observation. */
+/* A source selector names a URL, a discovery result or the next ordered URL. */
 bool md_web_query_read(const MdJson *json, int operation, MdWebQuery *query);
 bool md_web_operation(const char *name);
 bool md_web_clock(char stamp[21]);

@@ -9,7 +9,7 @@ typedef enum {
     MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
     MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE, MD_SURFACE_CONVERSION, MD_SURFACE_WEB_SOURCE, MD_SURFACE_EXACT_CALCULATION, MD_SURFACE_TYPED_MODEL,
     MD_SURFACE_SAVE_RESULT, MD_SURFACE_CSV, MD_SURFACE_SPECIALIZED, MD_SURFACE_FIELD_REVIEW, MD_SURFACE_WEB_CATALOG, MD_SURFACE_WEB_CANDIDATE, MD_SURFACE_SAVED_NEWS, MD_SURFACE_NEWS_ARTICLE, MD_SURFACE_FICTION, MD_SURFACE_EVENT, MD_SURFACE_SPANISH,
-    MD_SURFACE_ANSWER_AUDIO
+    MD_SURFACE_ANSWER_AUDIO, MD_SURFACE_WEB_CONTINUE
 } MdSurfaceKind;
 typedef enum {
     MD_SURFACE_REFERENCE_NONE, MD_SURFACE_REFERENCE_ID, MD_SURFACE_REFERENCE_LATEST
@@ -90,7 +90,7 @@ typedef struct {
 typedef struct {
     MdSurface clauses[MD_SURFACE_CLAUSES];
     size_t count;
-    bool save_complete;
+    bool save_complete, serial_sources;
 } MdSurfaceDocument;
 
 /* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */
@@ -145,6 +145,8 @@ bool md_surface_parse_c70_r46(const char *text, size_t bytes, MdSurfaceDocument 
 bool md_surface_parse_c70_r47(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r49(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r50(const char *text, size_t bytes, MdSurfaceDocument *out);
+typedef enum { MD_SURFACE_NO_WEB_REQUEST, MD_SURFACE_INVALID_WEB_REQUEST, MD_SURFACE_WEB_REQUEST } MdSurfaceWebStatus;
+MdSurfaceWebStatus md_surface_web_request(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);

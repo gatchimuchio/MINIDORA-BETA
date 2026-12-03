@@ -36,6 +36,7 @@ MdSession *md_session_open_with_state(const char *actor, const char *conversatio
 MdSession *md_session_open_configured(const char *actor, const char *conversation, const char *locale,
                                       const char *utf8_state, const char *utf8_knowledge_directory);
 bool md_session_set_web_budget(MdSession *session, size_t bytes);
+bool md_session_set_web_start_budget(MdSession *session, size_t starts);
 bool md_session_set_news_feed(MdSession *session, const char *https_url);
 bool md_session_grant_web_host(MdSession *session, const char *host);
 MdSession *md_session_open_existing(const char *actor, const char *conversation, const char *locale,
