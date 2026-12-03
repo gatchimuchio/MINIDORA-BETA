@@ -1288,6 +1288,83 @@ MdStatus md_input_prepare_document(const MdScope *scope, size_t turn, const char
                                                      NULL,grammar,input);
 }
 
+typedef bool (*SurfaceVersionParser)(const char *, size_t, MdSurfaceDocument *);
+typedef struct {
+    MdInputGrammar minimum;
+    SurfaceVersionParser parse;
+} SurfaceParserVersion;
+
+/* Stored input versions select the newest compatible parser implementation. */
+static bool parse_surface_version(const SurfaceParserVersion *versions, size_t count,
+                                  MdInputGrammar grammar, const char *source, size_t bytes,
+                                  MdSurfaceDocument *document) {
+    for (size_t i = count; i > 0; --i) {
+        const SurfaceParserVersion *version = &versions[i-1u];
+        if (grammar >= version->minimum)
+            return version->parse(source,bytes,document);
+    }
+    return false;
+}
+
+static const SurfaceParserVersion versioned_dialogue_parsers[] = {
+    {MD_INPUT_C50_R2, md_surface_parse_dialogue},
+    {MD_INPUT_C50_R3, md_surface_parse_dialogue_r3},
+    {MD_INPUT_C50_R4, md_surface_parse_dialogue_r4},
+    {MD_INPUT_C50_R11, md_surface_parse_dialogue_r11},
+    {MD_INPUT_C50_R13, md_surface_parse_dialogue_r13},
+    {MD_INPUT_C50_R14, md_surface_parse_dialogue_r14},
+    {MD_INPUT_C50_R15, md_surface_parse_dialogue_r15},
+    {MD_INPUT_C50_R16, md_surface_parse_dialogue_r16},
+    {MD_INPUT_C50_R17, md_surface_parse_dialogue_r17},
+    {MD_INPUT_C50_R18, md_surface_parse_dialogue_r18},
+    {MD_INPUT_C50_R19, md_surface_parse_dialogue_r19},
+    {MD_INPUT_C50_R20, md_surface_parse_dialogue_r20},
+    {MD_INPUT_C50_R21, md_surface_parse_dialogue_r21},
+    {MD_INPUT_C50_R30, md_surface_parse_dialogue_r30},
+    {MD_INPUT_C50_R31, md_surface_parse_dialogue_r31},
+    {MD_INPUT_C50_R33, md_surface_parse_dialogue_r33},
+    {MD_INPUT_C50_R34, md_surface_parse_dialogue_r34},
+    {MD_INPUT_C70_R1, md_surface_parse_c70},
+    {MD_INPUT_C70_R2, md_surface_parse_c70_r2},
+    {MD_INPUT_C70_R3, md_surface_parse_c70_r3},
+    {MD_INPUT_C70_R4, md_surface_parse_c70_r4},
+    {MD_INPUT_C70_R5, md_surface_parse_c70_r5},
+    {MD_INPUT_C70_R6, md_surface_parse_c70_r6},
+    {MD_INPUT_C70_R7, md_surface_parse_c70_r7},
+    {MD_INPUT_C70_R8, md_surface_parse_c70_r8},
+    {MD_INPUT_C70_R9, md_surface_parse_c70_r9},
+    {MD_INPUT_C70_R10, md_surface_parse_c70_r10},
+    {MD_INPUT_C70_R11, md_surface_parse_c70_r11},
+    {MD_INPUT_C70_R13, md_surface_parse_c70_r13},
+    {MD_INPUT_C70_R14, md_surface_parse_c70_r14},
+    {MD_INPUT_C70_R16, md_surface_parse_c70_r16},
+    {MD_INPUT_C70_R17, md_surface_parse_c70_r17},
+    {MD_INPUT_C70_R18, md_surface_parse_c70_r18},
+    {MD_INPUT_C70_R19, md_surface_parse_c70_r19},
+    {MD_INPUT_C70_R20, md_surface_parse_c70_r20},
+    {MD_INPUT_C70_R23, md_surface_parse_c70_r23},
+    {MD_INPUT_C70_R24, md_surface_parse_c70_r24},
+    {MD_INPUT_C70_R25, md_surface_parse_c70_r25},
+    {MD_INPUT_C70_R28, md_surface_parse_c70_r28},
+    {MD_INPUT_C70_R29, md_surface_parse_c70_r29},
+    {MD_INPUT_C70_R31, md_surface_parse_c70_r31},
+    {MD_INPUT_C70_R32, md_surface_parse_c70_r32},
+    {MD_INPUT_C70_R35, md_surface_parse_c70_r35},
+    {MD_INPUT_C70_R36, md_surface_parse_c70_r36},
+    {MD_INPUT_C70_R42, md_surface_parse_c70_r42},
+    {MD_INPUT_C70_R45, md_surface_parse_c70_r45},
+    {MD_INPUT_C70_R46, md_surface_parse_c70_r46},
+    {MD_INPUT_C70_R47, md_surface_parse_c70_r47},
+    {MD_INPUT_C70_R49, md_surface_parse_c70_r49},
+    {MD_INPUT_C70_R54, md_surface_parse_c70_r54}
+};
+
+static const SurfaceParserVersion multiline_parsers[] = {
+    {MD_INPUT_C70_R49, md_surface_parse_c70_r49},
+    {MD_INPUT_C70_R50, md_surface_parse_c70_r50},
+    {MD_INPUT_C70_R54, md_surface_parse_c70_r54}
+};
+
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
                                   bool structured, MdInputGrammar grammar, const char *presentation_locale,
                                   MdInput *input) {
@@ -1295,9 +1372,8 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         md_utf8_valid(source,n) && !memchr(source,'\0',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         if (grammar >= MD_INPUT_C70_R49 && memchr(source,'\n',n)) {
             MdSurfaceDocument list;
-            bool parsed=grammar>=MD_INPUT_C70_R54 ? md_surface_parse_c70_r54(source,n,&list) :
-                        grammar>=MD_INPUT_C70_R50 ? md_surface_parse_c70_r50(source,n,&list) :
-                                                  md_surface_parse_c70_r49(source,n,&list);
+            bool parsed=parse_surface_version(multiline_parsers,
+                sizeof multiline_parsers/sizeof *multiline_parsers,grammar,source,n,&list);
             if (!parsed) return MD_REJECTED;
             return prepare_surface(scope,turn,source,n,&list,grammar,input);
         }
@@ -1320,62 +1396,14 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
                 if (parsed == MD_SURFACE_INVALID_CONDITION) return MD_REJECTED;
             }
             MdSurfaceDocument document = {0};
-            if (grammar >= MD_INPUT_C50_R4 &&
-                (grammar >= MD_INPUT_C70_R54 ? md_surface_parse_c70_r54(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R49 ? md_surface_parse_c70_r49(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R47 ? md_surface_parse_c70_r47(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R46 ? md_surface_parse_c70_r46(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R45 ? md_surface_parse_c70_r45(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R42 ? md_surface_parse_c70_r42(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R36 ? md_surface_parse_c70_r36(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R35 ? md_surface_parse_c70_r35(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R32 ? md_surface_parse_c70_r32(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R31 ? md_surface_parse_c70_r31(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R29 ? md_surface_parse_c70_r29(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R28 ? md_surface_parse_c70_r28(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R25 ? md_surface_parse_c70_r25(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R24 ? md_surface_parse_c70_r24(source,n,&document) :
-                grammar >= MD_INPUT_C70_R23 ? md_surface_parse_c70_r23(source,n,&document) :
-                grammar >= MD_INPUT_C70_R20 ? md_surface_parse_c70_r20(source,n,&document) :
-                grammar >= MD_INPUT_C70_R19 ? md_surface_parse_c70_r19(source,n,&document) :
-                grammar >= MD_INPUT_C70_R18 ? md_surface_parse_c70_r18(source,n,&document) :
-                grammar >= MD_INPUT_C70_R17 ? md_surface_parse_c70_r17(source,n,&document) :
-                grammar >= MD_INPUT_C70_R16 ? md_surface_parse_c70_r16(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R14 ? md_surface_parse_c70_r14(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R13 ? md_surface_parse_c70_r13(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R11 ? md_surface_parse_c70_r11(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R10 ? md_surface_parse_c70_r10(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R9 ? md_surface_parse_c70_r9(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R8 ? md_surface_parse_c70_r8(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R7 ? md_surface_parse_c70_r7(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R6 ? md_surface_parse_c70_r6(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R5 ? md_surface_parse_c70_r5(source,n,&document) :
-                 grammar >= MD_INPUT_C70_R4 ? md_surface_parse_c70_r4(source,n,&document) :
-                 grammar == MD_INPUT_C70_R3 ? md_surface_parse_c70_r3(source,n,&document) :
-                 grammar == MD_INPUT_C70_R2 ? md_surface_parse_c70_r2(source,n,&document) :
-                 grammar == MD_INPUT_C70_R1 ? md_surface_parse_c70(source,n,&document) :
-                 grammar >= MD_INPUT_C50_R34 ? md_surface_parse_dialogue_r34(source,n,&document) :
-                 grammar >= MD_INPUT_C50_R33 ? md_surface_parse_dialogue_r33(source,n,&document) :
-                 grammar >= MD_INPUT_C50_R31 ? md_surface_parse_dialogue_r31(source,n,&document) :
-                 grammar == MD_INPUT_C50_R30 ? md_surface_parse_dialogue_r30(source,n,&document) :
-                 grammar >= MD_INPUT_C50_R21 ? md_surface_parse_dialogue_r21(source,n,&document) :
-                 grammar == MD_INPUT_C50_R20 ? md_surface_parse_dialogue_r20(source,n,&document) :
-                 grammar == MD_INPUT_C50_R19 ? md_surface_parse_dialogue_r19(source,n,&document) :
-                 grammar == MD_INPUT_C50_R18 ? md_surface_parse_dialogue_r18(source,n,&document) :
-                 grammar == MD_INPUT_C50_R17 ? md_surface_parse_dialogue_r17(source,n,&document) :
-                 grammar == MD_INPUT_C50_R16 ? md_surface_parse_dialogue_r16(source,n,&document) :
-                 grammar == MD_INPUT_C50_R15 ? md_surface_parse_dialogue_r15(source,n,&document) :
-                 grammar == MD_INPUT_C50_R14 ? md_surface_parse_dialogue_r14(source,n,&document) :
-                 grammar == MD_INPUT_C50_R13 ? md_surface_parse_dialogue_r13(source,n,&document) :
-                 grammar >= MD_INPUT_C50_R11 ? md_surface_parse_dialogue_r11(source,n,&document) :
-                                               md_surface_parse_dialogue_r4(source,n,&document))) {
+            if (grammar >= MD_INPUT_C50_R2 &&
+                parse_surface_version(versioned_dialogue_parsers,
+                                      sizeof versioned_dialogue_parsers/sizeof *versioned_dialogue_parsers,
+                                      grammar,source,n,&document)) {
                 if (grammar>=MD_INPUT_C70_R30 && budgeted_document(&document))
                     document.clauses[0].output_locale=presentation_locale;
                 return prepare_surface(scope,turn,source,n,&document,grammar,input);
             }
-            if ((grammar == MD_INPUT_C50_R3 && md_surface_parse_dialogue_r3(source,n,&document)) ||
-                (grammar == MD_INPUT_C50_R2 && md_surface_parse_dialogue(source,n,&document)))
-                return prepare_surface(scope,turn,source,n,&document,grammar,input);
             if (grammar == MD_INPUT_C50_R1 && md_surface_parse_chat(source,n,&document)) {
                 for (size_t i = 0; i < document.count; ++i)
                     if (document.clauses[i].kind == MD_SURFACE_CHAT)
