@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.61` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.62` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -528,7 +528,7 @@ When a prior 429 or 503 in the same conversation prevents a currently granted re
 
 Attach two documents and ask `Compare the attached documents.` to compare labeled fields found in their text. Labels are considered in first appearance order, starting with the first document. The result distinguishes equal values, changes, one-sided values and unresolved evidence. Each observation links to its document and byte range. Up to 16 distinct labels can be discovered. If there are more, specify the fields to compare. Large comparisons retain the complete findings as a digest-bound JSONL result, which can be read with `--read-binary-result judgment-N` or viewed as text with `--result judgment-N`.
 
-Where a pinned PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each PDF can retain up to 64 pages, with up to 3,072 bytes of extracted text per page.
+Where a pinned PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each PDF can retain up to 64 pages with a shared 256,000-byte budget for extracted UTF-8 text.
 
 Full-PDF attachment accepts source snapshots of up to 256,000 bytes. A confirmed invalid or encrypted PDF or a PDF over the page-count limit is recorded with its source digest and why it is unreadable. In a field comparison with a readable document, that document's observations remain available and the comparison is unresolved. Explicit page selection requires a readable selected page. File access, unretained oversized input, adapter availability and execution budget failures are reported at attachment time.
 
@@ -576,3 +576,12 @@ minidora --state case.jsonl --read-document-original evidence-1 > original.pdf
 This command reads a currently active attachment and returns its original bytes
 on standard output. Recording a PDF with `--state` retains those bytes in the
 local journal.
+
+### Longer PDF page text
+
+The selected pages share a 256,000-byte extracted UTF-8 budget per PDF. Search
+and comparison read the complete retained page text and report byte ranges in
+that text. If a whole-PDF attachment cannot retain a page within the remaining
+budget, it records a page limit and can still use other pages that fit. An
+explicit page selection must fit the budget. Original file size, OCR and inline
+output limits apply independently.

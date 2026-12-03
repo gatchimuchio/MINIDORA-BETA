@@ -1981,6 +1981,18 @@ static bool actor_request(MdSession *s,size_t turn,size_t bytes,MdInput *input)
 
 static const char attachment_prefix[]="{\"保管\":\"添付資材.v1\",\"形式\":\"";
 
+static bool pdf_evidence_page(const void *data,size_t bytes,MdPdfBundle *bundle,MdPdfPage *page)
+{
+    if (!md_pdf_bundle_read(data,bytes,bundle) || !md_pdf_bundle_page(bundle,bundle->count-1u,page))
+        return false;
+    if (page->bytes>MD_DOCUMENT_LIMIT) {
+        page->projection.external_text_bytes=page->bytes;
+        page->text="";
+        page->bytes=0;
+    }
+    return true;
+}
+
 static bool attachment_manifest(const char *text,size_t bytes)
 {
     return text && bytes>=sizeof attachment_prefix-1u &&
@@ -2524,6 +2536,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (!s) return MD_ERROR;
     bool pdf=s->attachment_kind==MD_ATTACHMENT_PDF;
     if ((s->attachment.data && (!document || structured || pdf!=(document->projection!=NULL))) ||
+        (document && document->projection && document->projection->external_text_bytes && !pdf) ||
         (document && !pdf && attachment_manifest(text,n)!=(s->attachment.data!=NULL))) return MD_REJECTED;
     if (s->journal && s->pending && !s->submitting && !stop_admission(s,INPUT_UNKNOWN)) return MD_ERROR;
     if (s->accepted_turns >= MD_MAX_TURNS)
@@ -3552,8 +3565,7 @@ MdStatus md_session_submit_pdf(MdSession *s,const char *label,const char *source
     *out=(MdResult){0};
     MdPdfBundle bundle;
     MdPdfPage page;
-    if (!md_pdf_bundle_read(data,bytes,&bundle) || !bundle.count ||
-        !md_pdf_bundle_page(&bundle,bundle.count-1u,&page)) return MD_REJECTED;
+    if (!pdf_evidence_page(data,bytes,&bundle,&page)) return MD_REJECTED;
     const DocumentInput document={.label=label,.source=source,.projection=&page.projection};
     return submit_attachment(s,&document,data,bytes,MD_ATTACHMENT_PDF,page.bytes ? page.text : "",
                              page.bytes,MD_INPUT_C40_R2,out);
@@ -3977,7 +3989,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     const char *document = NULL, *source = NULL;
     int confidence_node=md_json_get(j,origin_body,"信頼度");
     unsigned confidence=0;
-    MdDocumentProjection projection;
+    MdDocumentProjection projection={0};
     int projected = md_json_get(j,origin_body,"資料構造");
     const char *mode = text_field(j,origin_body,"入力種別");
     if (mode && !strcmp(mode,"資料本文")) {
@@ -4004,8 +4016,8 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         const char *version=text_field(j,pdf_marker,"版");
         if (!document || structured || projected<0 || !version || strcmp(version,"PDF.v1") ||
             !blob || blob->kind!=MD_JOURNAL_BLOB_GENERIC || s->attachment.data ||
-            !md_pdf_bundle_read(blob->data,blob->size,&pdf_bundle) || !pdf_bundle.count ||
-            !md_pdf_bundle_page(&pdf_bundle,pdf_bundle.count-1u,&pdf_page) ||
+            !pdf_evidence_page(blob->data,blob->size,&pdf_bundle,&pdf_page) ||
+            pdf_page.projection.external_text_bytes!=projection.external_text_bytes ||
             pdf_page.bytes!=text->text_len ||
             (pdf_page.bytes && memcmp(pdf_page.text,text->text,pdf_page.bytes))) return false;
         projection=pdf_page.projection;
@@ -4542,4 +4554,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.61 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.62 (JSONL 1)"; }

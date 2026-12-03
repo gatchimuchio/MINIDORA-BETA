@@ -892,15 +892,18 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             continue;
         }
         MdMediaDocument *decoded=*owned_media+(pdf ? document_count : part_count);
+        char *pdf_text=pdf && status==MD_OK ? malloc(MD_MEDIA_PDF_TEXT_LIMIT+MD_MEDIA_PART_LIMIT) : NULL;
+        if (pdf && status==MD_OK && !pdf_text) { free(original); return MD_ERROR; }
         size_t count=0;
         MdMediaStatus media = status == MD_OK ?
                               md_document_media_read_parts(a->label,original,length,a->part,ocr_assets,
-                                                           decoded,pdf ? MD_MEDIA_PART_LIMIT : 1u,&count) :
+                                                           decoded,pdf ? MD_MEDIA_PART_LIMIT : 1u,&count,pdf_text) :
                               MD_MEDIA_INVALID;
         for (size_t n=0;media == MD_MEDIA_OK && n<count;++n) {
             MdMediaDocument *projected=&decoded[n];
-            bool valid=csv ? md_document_csv_text(projected->text,projected->bytes) :
-                             md_document_text_valid(projected->text,projected->bytes,true);
+            const char *text=md_document_media_text(projected,pdf_text);
+            bool valid=csv ? md_document_csv_text(text,projected->bytes) :
+                             md_document_text_valid(text,projected->bytes,true);
             if (valid) continue;
             if (!projected->page_count) { media=MD_MEDIA_INVALID; continue; }
             projected->page_status=MD_MEDIA_INVALID;
@@ -909,6 +912,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         if (status != MD_OK || media != MD_MEDIA_OK) {
             free(original);
+            free(pdf_text);
             if (status == MD_ERROR) {
                 (void)put_line(stderr,diagnostic(locale,"資料ファイルを読み取れませんでした。",
                                                   "The document file could not be read."));
@@ -936,11 +940,13 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         if (pdf) {
             MdPdfPage pages[MD_DOCUMENT_PDF_PAGES];
-            if (count>MD_DOCUMENT_PDF_PAGES) { free(original); return MD_ERROR; }
+            if (count>MD_DOCUMENT_PDF_PAGES) { free(pdf_text); free(original); return MD_ERROR; }
             for (size_t n=0;n<count;++n)
-                pages[n]=(MdPdfPage){decoded[n].text,decoded[n].bytes,attachment_projection(&decoded[n])};
+                pages[n]=(MdPdfPage){md_document_media_text(&decoded[n],pdf_text),decoded[n].bytes,
+                                     attachment_projection(&decoded[n])};
             MdBinaryOutput packed={0};
             bool ready=md_pdf_bundle_pack(original,length,pages,count,&packed);
+            free(pdf_text);
             free(original);
             if (!ready) return MD_ERROR;
             owned_binary[i]=packed.data;

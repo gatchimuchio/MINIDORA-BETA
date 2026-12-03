@@ -20,6 +20,7 @@ typedef struct {
     MdOcrLayout ocr;
     size_t page_count; /* Set only for a whole-document projection. */
     MdDocumentPageStatus page_status; /* Whole-file failures have no projection coordinates. */
+    size_t external_text_bytes; /* PDF text referenced from the sealed bundle. */
 } MdDocumentProjection;
 
 enum { MD_DOCUMENT_PDF_PAGES = 64 };
@@ -47,6 +48,7 @@ bool md_pdf_bundle_pack(const void *original,size_t bytes,const MdPdfPage *pages
 typedef struct {
     const MdJsonNode *label, *source, *text;
     int projection;
+    size_t external_text_bytes;
     bool csv;
     unsigned confidence; /* Millionths, present only when has_confidence is true. */
     bool has_confidence;

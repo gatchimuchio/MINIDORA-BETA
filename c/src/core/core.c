@@ -1152,6 +1152,17 @@ static MdStatus find_document(const RequestContext *ctx, const char *id, MdJson 
 static const char *document_source_bytes(const MdRecorded *record,const MdDocumentView *document,
                                          size_t *length)
 {
+    if (document->external_text_bytes) {
+        MdPdfBundle bundle;
+        MdPdfPage page;
+        *length=0;
+        if (record->attachment_kind!=MD_ATTACHMENT_PDF ||
+            !md_pdf_bundle_read(record->binary,record->binary_size,&bundle) ||
+            !md_pdf_bundle_page(&bundle,bundle.count-1u,&page) ||
+            page.bytes!=document->external_text_bytes) return NULL;
+        *length=page.bytes;
+        return page.text;
+    }
     if (record->attachment_kind==MD_ATTACHMENT_TEXT) {
         *length=record->binary_size;
         return record->binary;
@@ -1196,6 +1207,7 @@ static MdStatus make_quote(const RequestContext *ctx, const MdJson *j, int op,
             return MD_OK;
         }
         text = document_source_bytes(selected,&document,&n);
+        if (!text) return MD_ERROR;
         label = document.label->text;
         citation = document.source ? document.source->text : NULL;
         d->document_id = selected->id;
@@ -1796,16 +1808,18 @@ typedef struct {
     size_t language_source_count, language_source_index;
 } ChatSource;
 
-static void assign_attached_source(ChatSource *source,const MdRecorded *record,const MdDocumentView *doc)
+static bool assign_attached_source(ChatSource *source,const MdRecorded *record,const MdDocumentView *doc)
 {
-    source->attached_text=record->attachment_kind==MD_ATTACHMENT_TEXT ? record : NULL;
     source->text=document_source_bytes(record,doc,&source->length);
+    if (!source->text) return false;
+    source->attached_text=record->attachment_kind==MD_ATTACHMENT_TEXT ? record : NULL;
     source->id=record->id;
     source->confidence=doc->confidence;
     source->has_confidence=doc->has_confidence;
     source->begin=0;
     source->end=source->length;
     source->citation=doc->source ? doc->source->text : doc->label->text;
+    return true;
 }
 
 static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int target,
@@ -1903,8 +1917,7 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
         return MD_OK;
     }
     d->document_id = selected->id;
-    assign_attached_source(source,selected,&doc);
-    return MD_OK;
+    return assign_attached_source(source,selected,&doc) ? MD_OK : MD_ERROR;
 }
 
 static MdStatus attached_records(const RequestContext *ctx,bool tables,
@@ -1945,8 +1958,7 @@ static bool read_attached_source(const RequestContext *ctx,const MdRecorded *rec
     if (!md_json_parse(&source->saved,record->wire,strlen(record->wire)) ||
         !header(&source->saved,"根拠",record->id,ctx->scope) || !md_document_read(&source->saved,&doc))
         return false;
-    assign_attached_source(source,record,&doc);
-    return true;
+    return assign_attached_source(source,record,&doc);
 }
 
 static bool metric_operator(const char *text, size_t available)
@@ -6123,6 +6135,7 @@ static bool review_group(const RequestContext *ctx,ReviewDocument *d,size_t firs
         if (!md_json_parse(&saved,r->wire,strlen(r->wire)) || !header(&saved,"根拠",r->id,ctx->scope))
             return false;
         if (!md_document_read(&saved,&doc) || doc.projection<0) continue;
+        if (doc.external_text_bytes) continue;
         if (!md_document_projection_read(&saved,doc.projection,&p)) return false;
         if (p.page_count!=count || p.page_number!=i+1u ||
             strcmp(p.sha256,d->sha256) || !review_same_original(&doc,&d->doc)) continue;
@@ -6277,6 +6290,7 @@ static MdStatus review_pair(const RequestContext *ctx,bool follow,DecisionDetail
         ReviewPage *page=&d->pages[0];
         page->record=r;
         page->text=document_source_bytes(r,&d->doc,&page->length);
+        if (!page->text) return MD_ERROR;
         if (d->doc.projection>=0) {
             if (!md_document_projection_read(&d->saved,d->doc.projection,&d->projection)) return MD_ERROR;
             memcpy(d->sha256,d->projection.sha256,65);
@@ -7263,7 +7277,9 @@ static MdStatus evaluate_purpose(const RequestContext *ctx,const MdJson *j,int o
         if (status!=MD_OK) break;
         if (!record || !record->active) { *reason="DOCUMENT_NOT_AVAILABLE"; break; }
         if (doc.has_confidence) { *reason="DOCUMENT_NOT_AVAILABLE"; break; }
-        if (record->attachment_kind==MD_ATTACHMENT_TEXT) { *reason="DOCUMENT_RESOURCE_LIMIT"; break; }
+        if (record->attachment_kind==MD_ATTACHMENT_TEXT || doc.external_text_bytes) {
+            *reason="DOCUMENT_RESOURCE_LIMIT";break;
+        }
         if ((doc.projection>=0 && !md_document_projection_read(&saved,doc.projection,&projection)) ||
             !md_document_encode(&neutral,p->count+1,doc.label->text,doc.source?doc.source->text:NULL,
                                 doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,doc.csv,
@@ -8343,7 +8359,7 @@ static MdStatus goal_read_document(GoalReadContext *call,const char *id,const ch
     if (md_attachment_binary_only(record->attachment_kind)) {
         *reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;
     }
-    assign_attached_source(&source,record,&document);
+    if (!assign_attached_source(&source,record,&document)) return MD_ERROR;
     MdJsonSpan position={0,source.length},positions[MD_JSON_NODES];
     MdJson json;
     if (md_json_parse_document(&json,source.text,source.length,positions)) {
@@ -14322,6 +14338,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
                     !md_document_projection_read(&j,document.projection,&projected) ||
                     strcmp(physical.sha256,projected.sha256) || physical.page_number != projected.page_number ||
                     physical.page_count != projected.page_count || physical.page_status != projected.page_status ||
+                    physical.external_text_bytes != projected.external_text_bytes ||
+                    (projected.external_text_bytes && (source_len || document.text->text_len)) ||
                     memcmp(&physical.ocr,&projected.ocr,sizeof physical.ocr) ||
                     (physical.part!=NULL)!=(projected.part!=NULL) ||
                     (physical.part && (strcmp(physical.part,projected.part) ||

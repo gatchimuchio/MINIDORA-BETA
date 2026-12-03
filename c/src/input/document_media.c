@@ -757,16 +757,23 @@ bool md_document_media_plain_text(const char *label)
 
 MdMediaStatus md_document_media_read_parts(const char *label,const void *data,size_t bytes,
                                           const char *part,const char *ocr_assets,
-                                          MdMediaDocument *out,size_t capacity,size_t *count)
+                                          MdMediaDocument *out,size_t capacity,size_t *count,char *pdf_text)
 {
     if (!out || !count || capacity > MD_MEDIA_PART_LIMIT) return MD_MEDIA_INVALID;
     *count = 0;
     if (!capacity) return MD_MEDIA_WORK_LIMIT;
-    if (label && label_suffix(label,".pdf") && (!part || !strcmp(part,"all"))) {
+    if (label && label_suffix(label,".pdf")) {
         if (!data || !bytes) return MD_MEDIA_INVALID;
+        bool pdf_header=bytes>=5u && !memcmp(data,"%PDF-",5);
+        if (part && strcmp(part,"all")) {
+            if (!pdf_header) return MD_MEDIA_INVALID;
+            MdMediaStatus status=md_document_raster_read(data,bytes,part,false,ocr_assets,out,pdf_text);
+            if (status==MD_MEDIA_OK) *count=1;
+            return status;
+        }
         if (bytes > MD_MEDIA_PDF_INPUT_LIMIT) return MD_MEDIA_LIMIT;
-        MdMediaStatus status=bytes<5 || memcmp(data,"%PDF-",5) ? MD_MEDIA_INVALID :
-            md_document_raster_read_pages(data,bytes,ocr_assets,out,capacity,count);
+        MdMediaStatus status=!pdf_header ? MD_MEDIA_INVALID :
+            md_document_raster_read_pages(data,bytes,ocr_assets,out,capacity,count,pdf_text);
         if (status!=MD_MEDIA_INVALID && status!=MD_MEDIA_ENCRYPTED && status!=MD_MEDIA_LIMIT) return status;
         *out=(MdMediaDocument){.kind=MD_MEDIA_PDF,.page_status=status};
         if (!md_artifact_sha256(data,bytes,out->raw_sha256)) return MD_MEDIA_UNAVAILABLE;
@@ -790,7 +797,7 @@ MdMediaStatus md_document_media_read(const char *label,const void *data,size_t b
     if (label_suffix(label,".pdf")) {
         out->kind = MD_MEDIA_PDF;
         if (bytes < 5 || memcmp(data,"%PDF-",5)) return MD_MEDIA_INVALID;
-        MdMediaStatus status = md_document_raster_read(data,bytes,part,false,ocr_assets,out);
+        MdMediaStatus status = md_document_raster_read(data,bytes,part,false,ocr_assets,out,NULL);
         if (status != MD_MEDIA_OK) *out = (MdMediaDocument){.kind=MD_MEDIA_PDF};
         return status;
     }
@@ -810,7 +817,7 @@ MdMediaStatus md_document_media_read(const char *label,const void *data,size_t b
         /* Check just the type signature here; the bounded decoder checks the full stream. */
         if (part || bytes < 8u || !md_artifact_valid(format,data,8u)) return MD_MEDIA_INVALID;
         out->kind = MD_MEDIA_IMAGE_OCR;
-        return md_document_raster_read(data,bytes,NULL,true,ocr_assets,out);
+        return md_document_raster_read(data,bytes,NULL,true,ocr_assets,out,NULL);
     }
     if (format != MD_ARTIFACT_TEXT) {
         if (part || bytes > (MD_DOCUMENT_LIMIT-168u)/4u*3u) return MD_MEDIA_LIMIT;
