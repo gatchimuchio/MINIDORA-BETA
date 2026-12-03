@@ -258,6 +258,8 @@ static void dependency(MdWriter *w, const char *role, const char *id) {
 
 enum { CONTEXT_CHOICES = 4, DOCUMENT_COLLECTION_LIMIT = 64 };
 
+typedef struct SpecializedCapability SpecializedCapability;
+
 typedef struct {
     const char *used[2];
     size_t used_count;
@@ -281,7 +283,9 @@ typedef struct {
     const MdGrounding *explanation;
     const MdMathResult *math, *goal;
     const char *goal_judgments[MD_GOAL_STEP_LIMIT];
-    const char *capability_id, *capability_version, *reference_time;
+    const char *capability_id, *capability_version;
+    const SpecializedCapability *capability;
+    const char *capability_state, *reference_time;
     const char *definition_heading, *definition_language;
     const char *effect_preflight, *research, *document_relation, *document_format, *math_evidence_key;
     size_t document_maximum;
@@ -301,6 +305,10 @@ typedef struct {
     size_t comparison_slot;
     char question[MD_ID_LIMIT+1], recheck_target[MD_ID_LIMIT+1], explanation_target[MD_ID_LIMIT+1];
 } DecisionDetails;
+
+static void write_specialized_capability(MdWriter *w,
+                                         const SpecializedCapability *capability,
+                                         const char *state);
 
 static const char *effective_condition(const DecisionDetails *details, const MdJson *j,
                                        int node, bool *negated) {
@@ -428,7 +436,9 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write_grounding(w,d->explanation);
         md_write(w,"}");
     }
-    if (d->capability_id) {
+    if (d->capability)
+        write_specialized_capability(w,d->capability,d->capability_state);
+    else if (d->capability_id) {
         md_write(w,",\"専門能力\":{\"識別\":");
         md_quote_n(w,d->capability_id,strlen(d->capability_id));
         md_write(w,",\"版\":");
@@ -11018,82 +11028,192 @@ done:
 
 typedef MdStatus (*SpecializedEvaluator)(const RequestContext *, const MdJson *, int,
                                           DecisionDetails *, MdMathResult *, const char **);
+
 typedef struct {
+    const char *input_type;
+    const char *precision;
+    const char *output_type;
+    const char *permission_scope;
+    const char *failure_states[5];
+    size_t failure_state_count;
+} CapabilityContractProfile;
+
+struct SpecializedCapability {
     const char *operation, *target, *id, *version;
+    const char *applicability_ref;
+    const CapabilityContractProfile *contract;
+    const char *invoker;
+    const char *history_ids[4];
+    size_t history_id_count;
     SpecializedEvaluator evaluate;
-} SpecializedCapability;
+};
+
+static const CapabilityContractProfile capability_text = {
+    "意味形式と原文参照", "意味単位・原文位置を保持", "構造化文章または命題",
+    "外部作用なし", {"適用外","根拠不足","資源上限","技術失敗"}, 4u
+};
+static const CapabilityContractProfile capability_quantity = {
+    "型付き数量・単位", "有理数の厳密値", "型付き数値と計算根拠",
+    "外部作用なし", {"適用外","単位不明","精度不足","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_arithmetic = {
+    "型付き数値演算", "有理数の厳密値", "型付き数値と演算根拠",
+    "外部作用なし", {"適用外","演算不能","ゼロ除算","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_document = {
+    "資料参照と型付き操作", "UTF-8原文位置・セル範囲を保持", "構造化値と資料根拠",
+    "保存・送信はコアの作用許可を経由", {"適用外","資料不足","未対応形式","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_analysis = {
+    "型付き数理・科学入力", "可能な範囲で厳密値を保持", "型付き解析結果と導出根拠",
+    "外部作用なし", {"適用外","前提不足","精度不足","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_code = {
+    "有限プログラムまたはWASM参照", "構文・命令・計算量を上限内で評価", "有限評価結果または検証状態",
+    "任意ホスト実行なし", {"適用外","未対応構文","検証未完了","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_state = {
+    "会話内状態参照", "会話・主体・記録IDで範囲を固定", "会話内状態差と判断根拠",
+    "同一会話の状態境界を維持", {"適用外","対象不明","競合","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_evidence = {
+    "出典付き資料・取得参照", "資料版・時点・本文位置を保持", "根拠付き選択または照合結果",
+    "通信・保存はコアの許可と作用記録を経由", {"適用外","本文未取得","根拠不足","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_media = {
+    "型付き媒体または描画要求", "出力寸法・長さ・バイト数を制限", "媒体成果と形式情報",
+    "ファイル保存はコアの作用許可を経由", {"適用外","資材不足","形式不一致","資源上限","技術失敗"}, 5u
+};
+static const CapabilityContractProfile capability_control = {
+    "型付き目標・依存または選択肢", "値型・依存・制約を保持", "判断可能な計画・選択結果",
+    "外部作用なし", {"適用外","前提不足","型不一致","資源上限","技術失敗"}, 5u
+};
+
+#define REGISTER_SPECIALIZED(op, target, id, fn, profile) \
+    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, {NULL,NULL,NULL,NULL}, 0u, fn}
 
 /* Only a core-selected operation reaches one of these pure evaluators.
  * Network retrieval and result export retain their separate authority checks. */
 static const SpecializedCapability specialized_capabilities[] = {
-    {"創作文数変更","文章","fiction-revision","1",evaluate_fiction},
-    {"短編創作","文章","fiction-composition","1",evaluate_fiction},
-    {"単位換算","数量","unit-conversion","1",evaluate_unit_conversion},
-    {"厳密計算","数値","exact-rational-arithmetic","1",evaluate_exact_calculation},
-    {"厳密代数","資料","exact-polynomial-algebra","1",evaluate_algebra},
-    {"CSV構造化","資料","csv-structure","1",evaluate_csv},
-    {"JSON値選択","資料","json-pointer","1",evaluate_json_selection},
-    {"JSONオブジェクト抽出","資料","json-object-project","1",evaluate_json_document_analysis},
-    {"JSON配列統計","資料","json-array-statistics","1",evaluate_json_document_analysis},
-    {"JSON表列選択","資料","json-table-select","1",evaluate_json_table_query},
-    {"JSON表列抽出","資料","json-table-project","1",evaluate_json_table_query},
-    {"JSON表行選択","資料","json-table-filter","1",evaluate_json_table_query},
-    {"JSON表昇順整列","資料","json-table-sort-ascending","1",evaluate_json_table_query},
-    {"JSON表降順整列","資料","json-table-sort-descending","1",evaluate_json_table_query},
-    {"JSON表件数集計","資料","json-table-count-by","1",evaluate_json_table_query},
-    {"JSON表CSV化","資料","json-table-to-csv","1",evaluate_json_table_csv},
-    {"CSV集計","資料","csv-group-statistics","1",evaluate_csv_extended},
-    {"JSON集計","資料","json-table-group-statistics","1",evaluate_csv_extended},
-    {"JSON内部結合","資料",table_join_capability,"1",evaluate_json_table_join},
-    {"CSV表比較","資料",csv_diff_capability,"1",evaluate_table_diff},
-    {"JSON表比較","資料",json_diff_capability,"1",evaluate_table_diff},
-    {"JSON構造比較","資料",structure_diff_capability,"1",evaluate_structure_diff},
-    {"群平均比較","資料","table-group-mean-maximum","1",evaluate_table_group_mean},
-    {"CSV内部結合","資料","csv-inner-join","1",evaluate_csv_extended},
-    {"記述統計","資料","exact-statistics","1",evaluate_specialized_analysis},
-    {"有限分布","資料","exact-finite-distribution","1",evaluate_specialized_analysis},
-    {"連立一次方程式","資料","exact-linear-system","1",evaluate_specialized_analysis},
-    {"関数読取","資料","finite-function-inspection","1",evaluate_specialized_code},
-    {"関数評価","資料","finite-function-evaluation","1",evaluate_specialized_code},
-    {"関数修正","資料","finite-function-boundary-repair","1",evaluate_specialized_code},
-    {"関数検算","資料","finite-function-verification","1",evaluate_specialized_code},
-    {"関数生成","資料","finite-function-generation","1",evaluate_specialized_code},
-    {"会話文脈更新","会話文脈","contextual-dialogue-event","1",evaluate_discourse},
-    {"主体記憶","会話文脈","actor-memory","1",evaluate_actor_memory},
-    {"ニュース本文選択","資料","dated-news-evidence","1",evaluate_saved_news},
-    {"ニュース記事照会","資料","dated-news-source-selection","1",evaluate_news_article},
-    {"複素行列判定","資料","complex-matrix-classification","1",evaluate_specialized_science},
-    {"密度行列の変換保存","資料","density-matrix-similarity","1",evaluate_specialized_science},
-    {"量子期待値","資料","exact-quantum-expectation","1",evaluate_specialized_science},
-    {"量子射影確率","資料","exact-projective-probability","1",evaluate_specialized_science},
-    {"固有空間確率","資料","exact-spectral-probability","1",evaluate_specialized_science},
-    {"科学モデル計算","資料","exact-scientific-model","1",evaluate_specialized_science},
-    {"科学選択判定","資料","grounded-scientific-choice","1",evaluate_specialized_science},
-    {"根拠選択判定","資料","evidence-choice","1",evaluate_research},
-    {"根拠選択再判断","資料","evidence-choice","1",evaluate_research},
-    {"資料関係照合","資料","scoped-document-relations","1",evaluate_scoped_relation},
-    {"資料内検索","資料","local-document-search","1",evaluate_document_search},
-    {"応答音声化","応答","answer-speech-output","1",evaluate_speech},
-    {"資料項目比較","資料","document-field-review","1",evaluate_field_review},
-    {"資料範囲変化","資料","document-guidance-comparison","1",evaluate_guidance},
-    {"短文多言語訳","資料","short-notice-translation","1",evaluate_spanish},
-    {"用途資料","資料","purpose-document-review","1",evaluate_purpose},
-    {"段階計算","資料","bounded-goal-calculation","1",evaluate_goal},
-    {"工程計画","資料","exact-dependency-plan","1",evaluate_specialized_decision},
-    {"候補比較","資料","exact-option-decision","1",evaluate_specialized_decision},
-    {"画像描画","資料","bounded-png-drawing","1",evaluate_graphics},
-    {"画像塗り替え","資料","bounded-image-edit","1",evaluate_graphics},
-    {"CSV図表","資料","exact-csv-svg","1",evaluate_graphics},
-    {"WASM読取","資料","bounded-wasm-inspection","1",evaluate_wasm},
-    {"WASM実行","資料","virtual-wasi-execution","1",evaluate_wasm},
-    {"WASM CSV集計","資料","csv-wasm-generation","1",evaluate_wasm}
+    REGISTER_SPECIALIZED("創作文数変更","文章","fiction-revision",evaluate_fiction,capability_text),
+    REGISTER_SPECIALIZED("短編創作","文章","fiction-composition",evaluate_fiction,capability_text),
+    REGISTER_SPECIALIZED("単位換算","数量","unit-conversion",evaluate_unit_conversion,capability_quantity),
+    REGISTER_SPECIALIZED("厳密計算","数値","exact-rational-arithmetic",evaluate_exact_calculation,capability_arithmetic),
+    REGISTER_SPECIALIZED("厳密代数","資料","exact-polynomial-algebra",evaluate_algebra,capability_analysis),
+    REGISTER_SPECIALIZED("CSV構造化","資料","csv-structure",evaluate_csv,capability_document),
+    REGISTER_SPECIALIZED("JSON値選択","資料","json-pointer",evaluate_json_selection,capability_document),
+    REGISTER_SPECIALIZED("JSONオブジェクト抽出","資料","json-object-project",evaluate_json_document_analysis,capability_document),
+    REGISTER_SPECIALIZED("JSON配列統計","資料","json-array-statistics",evaluate_json_document_analysis,capability_analysis),
+    REGISTER_SPECIALIZED("JSON表列選択","資料","json-table-select",evaluate_json_table_query,capability_document),
+    REGISTER_SPECIALIZED("JSON表列抽出","資料","json-table-project",evaluate_json_table_query,capability_document),
+    REGISTER_SPECIALIZED("JSON表行選択","資料","json-table-filter",evaluate_json_table_query,capability_document),
+    REGISTER_SPECIALIZED("JSON表昇順整列","資料","json-table-sort-ascending",evaluate_json_table_query,capability_document),
+    REGISTER_SPECIALIZED("JSON表降順整列","資料","json-table-sort-descending",evaluate_json_table_query,capability_document),
+    REGISTER_SPECIALIZED("JSON表件数集計","資料","json-table-count-by",evaluate_json_table_query,capability_document),
+    REGISTER_SPECIALIZED("JSON表CSV化","資料","json-table-to-csv",evaluate_json_table_csv,capability_document),
+    REGISTER_SPECIALIZED("CSV集計","資料","csv-group-statistics",evaluate_csv_extended,capability_analysis),
+    REGISTER_SPECIALIZED("JSON集計","資料","json-table-group-statistics",evaluate_csv_extended,capability_analysis),
+    REGISTER_SPECIALIZED("JSON内部結合","資料",table_join_capability,evaluate_json_table_join,capability_document),
+    REGISTER_SPECIALIZED("CSV表比較","資料",csv_diff_capability,evaluate_table_diff,capability_document),
+    REGISTER_SPECIALIZED("JSON表比較","資料",json_diff_capability,evaluate_table_diff,capability_document),
+    REGISTER_SPECIALIZED("JSON構造比較","資料",structure_diff_capability,evaluate_structure_diff,capability_document),
+    REGISTER_SPECIALIZED("群平均比較","資料","table-group-mean-maximum",evaluate_table_group_mean,capability_analysis),
+    REGISTER_SPECIALIZED("CSV内部結合","資料","csv-inner-join",evaluate_csv_extended,capability_document),
+    REGISTER_SPECIALIZED("記述統計","資料","exact-statistics",evaluate_specialized_analysis,capability_analysis),
+    REGISTER_SPECIALIZED("有限分布","資料","exact-finite-distribution",evaluate_specialized_analysis,capability_analysis),
+    REGISTER_SPECIALIZED("連立一次方程式","資料","exact-linear-system",evaluate_specialized_analysis,capability_analysis),
+    REGISTER_SPECIALIZED("関数読取","資料","finite-function-inspection",evaluate_specialized_code,capability_code),
+    REGISTER_SPECIALIZED("関数評価","資料","finite-function-evaluation",evaluate_specialized_code,capability_code),
+    REGISTER_SPECIALIZED("関数修正","資料","finite-function-boundary-repair",evaluate_specialized_code,capability_code),
+    REGISTER_SPECIALIZED("関数検算","資料","finite-function-verification",evaluate_specialized_code,capability_code),
+    REGISTER_SPECIALIZED("関数生成","資料","finite-function-generation",evaluate_specialized_code,capability_code),
+    REGISTER_SPECIALIZED("会話文脈更新","会話文脈","contextual-dialogue-event",evaluate_discourse,capability_state),
+    REGISTER_SPECIALIZED("主体記憶","会話文脈","actor-memory",evaluate_actor_memory,capability_state),
+    REGISTER_SPECIALIZED("ニュース本文選択","資料","dated-news-evidence",evaluate_saved_news,capability_evidence),
+    REGISTER_SPECIALIZED("ニュース記事照会","資料","dated-news-source-selection",evaluate_news_article,capability_evidence),
+    REGISTER_SPECIALIZED("複素行列判定","資料","complex-matrix-classification",evaluate_specialized_science,capability_analysis),
+    REGISTER_SPECIALIZED("密度行列の変換保存","資料","density-matrix-similarity",evaluate_specialized_science,capability_analysis),
+    REGISTER_SPECIALIZED("量子期待値","資料","exact-quantum-expectation",evaluate_specialized_science,capability_analysis),
+    REGISTER_SPECIALIZED("量子射影確率","資料","exact-projective-probability",evaluate_specialized_science,capability_analysis),
+    REGISTER_SPECIALIZED("固有空間確率","資料","exact-spectral-probability",evaluate_specialized_science,capability_analysis),
+    REGISTER_SPECIALIZED("科学モデル計算","資料","exact-scientific-model",evaluate_specialized_science,capability_analysis),
+    REGISTER_SPECIALIZED("科学選択判定","資料","grounded-scientific-choice",evaluate_specialized_science,capability_evidence),
+    REGISTER_SPECIALIZED("根拠選択判定","資料","evidence-choice",evaluate_research,capability_evidence),
+    REGISTER_SPECIALIZED("根拠選択再判断","資料","evidence-choice",evaluate_research,capability_evidence),
+    REGISTER_SPECIALIZED("資料関係照合","資料","scoped-document-relations",evaluate_scoped_relation,capability_document),
+    REGISTER_SPECIALIZED("資料内検索","資料","local-document-search",evaluate_document_search,capability_document),
+    REGISTER_SPECIALIZED("応答音声化","応答","answer-speech-output",evaluate_speech,capability_media),
+    REGISTER_SPECIALIZED("資料項目比較","資料","document-field-review",evaluate_field_review,capability_evidence),
+    REGISTER_SPECIALIZED("資料範囲変化","資料","document-guidance-comparison",evaluate_guidance,capability_evidence),
+    REGISTER_SPECIALIZED("短文多言語訳","資料","short-notice-translation",evaluate_spanish,capability_text),
+    REGISTER_SPECIALIZED("用途資料","資料","purpose-document-review",evaluate_purpose,capability_evidence),
+    REGISTER_SPECIALIZED("段階計算","資料","bounded-goal-calculation",evaluate_goal,capability_control),
+    REGISTER_SPECIALIZED("工程計画","資料","exact-dependency-plan",evaluate_specialized_decision,capability_control),
+    REGISTER_SPECIALIZED("候補比較","資料","exact-option-decision",evaluate_specialized_decision,capability_control),
+    REGISTER_SPECIALIZED("画像描画","資料","bounded-png-drawing",evaluate_graphics,capability_media),
+    REGISTER_SPECIALIZED("画像塗り替え","資料","bounded-image-edit",evaluate_graphics,capability_media),
+    REGISTER_SPECIALIZED("CSV図表","資料","exact-csv-svg",evaluate_graphics,capability_document),
+    REGISTER_SPECIALIZED("WASM読取","資料","bounded-wasm-inspection",evaluate_wasm,capability_code),
+    REGISTER_SPECIALIZED("WASM実行","資料","virtual-wasi-execution",evaluate_wasm,capability_code),
+    REGISTER_SPECIALIZED("WASM CSV集計","資料","csv-wasm-generation",evaluate_wasm,capability_code)
 };
 
-static const SpecializedCapability *select_specialized(const MdJson *j, int name, bool c70)
+#undef REGISTER_SPECIALIZED
+
+static void write_specialized_capability(MdWriter *w,
+                                         const SpecializedCapability *capability,
+                                         const char *state)
 {
+    md_write(w,",\"専門能力\":{\"識別\":");
+    md_quote_n(w,capability->id,strlen(capability->id));
+    md_write(w,",\"版\":");
+    md_write(w,capability->version);
+    md_write(w,",\"適用条件参照\":");
+    md_quote_n(w,capability->applicability_ref,strlen(capability->applicability_ref));
+    md_write(w,",\"適用条件\":{\"演算\":");
+    md_quote_n(w,capability->operation,strlen(capability->operation));
+    md_write(w,",\"対象\":");
+    md_quote_n(w,capability->target,strlen(capability->target));
+    md_write(w,"},\"入力型\":");
+    md_quote_n(w,capability->contract->input_type,strlen(capability->contract->input_type));
+    md_write(w,",\"精度\":");
+    md_quote_n(w,capability->contract->precision,strlen(capability->contract->precision));
+    md_write(w,",\"実出力型\":");
+    md_quote_n(w,capability->contract->output_type,strlen(capability->contract->output_type));
+    md_write(w,",\"失敗状態\":[");
+    for (size_t i=0;i<capability->contract->failure_state_count;++i) {
+        if (i) md_write(w,",");
+        const char *failure=capability->contract->failure_states[i];
+        md_quote_n(w,failure,strlen(failure));
+    }
+    md_write(w,"],\"権限\":");
+    md_quote_n(w,capability->contract->permission_scope,strlen(capability->contract->permission_scope));
+    md_write(w,",\"呼出関数\":");
+    md_quote_n(w,capability->invoker,strlen(capability->invoker));
+    md_write(w,",\"履歴能力ID\":[");
+    for (size_t i=0;i<capability->history_id_count;++i) {
+        if (i) md_write(w,",");
+        const char *id=capability->history_ids[i];
+        md_quote_n(w,id,strlen(id));
+    }
+    md_write(w,"],\"結果状態\":");
+    md_quote_n(w,state ? state : "結果不明",strlen(state ? state : "結果不明"));
+    md_write(w,"}");
+}
+
+static const SpecializedCapability *select_specialized(const MdJson *j, int name,
+                                                        int purpose, int target, bool c70,
+                                                        bool *recognized)
+{
+    *recognized=false;
     if (!c70) return NULL;
     for (size_t i = 0; i < sizeof specialized_capabilities/sizeof *specialized_capabilities; ++i)
-        if (str_is(j,name,specialized_capabilities[i].operation)) return &specialized_capabilities[i];
+        if (str_is(j,name,specialized_capabilities[i].operation)) {
+            *recognized=true;
+            if (!str_is(j,purpose,"専門処理") ||
+                !str_is(j,target,specialized_capabilities[i].target)) return NULL;
+            return &specialized_capabilities[i];
+        }
     return NULL;
 }
 
@@ -14475,7 +14595,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     int direct_flag = compound ? field(j,op,"連続取得") : -1;
     bool direct = direct_flag >= 0;
     bool knowledge = str_is(j,op_name,"知識参照") && children(j,op) > 1;
-    const SpecializedCapability *specialized = select_specialized(j,op_name,(context->grammar >= MD_INPUT_C70_R1));
+    bool specialized_recognized=false;
+    const SpecializedCapability *specialized = select_specialized(
+        j,op_name,purpose,target,(context->grammar >= MD_INPUT_C70_R1),&specialized_recognized);
     bool effect = str_is(j,op_name,"作用送出") || str_is(j,op_name,"作用照合");
     bool export = (context->grammar >= MD_INPUT_C70_R1) && str_is(j,op_name,"作用送出") && field(j,op,"保存成果") >= 0;
     RelationDecision relation = {0};
@@ -14812,8 +14934,10 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             change->kind = MD_SAVE_JUDGMENT;
             memcpy(change->id,jid,strlen(jid)+1);
         }
+    } else if (specialized_recognized && !specialized) {
+        return MD_REJECTED;
     } else if (specialized) {
-        if (!str_is(j,purpose,"専門処理") || !str_is(j,target,specialized->target)) return MD_REJECTED;
+        details.capability=specialized;
         MdStatus evaluated = specialized->evaluate(context,j,op,&details,&converted,&reason);
         if (evaluated != MD_OK) return evaluated;
         change->track_judgment = true;
@@ -14838,6 +14962,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             status = "局所停止";
         else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED") ||
                  !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED")) status = "失敗";
+        details.capability_state=status;
     } else if (knowledge) {
         if (!str_is(j,purpose,"基盤知識の参照") || !str_is(j,target,"根拠")) return MD_REJECTED;
         MdStatus looked_up = md_ground_knowledge(context->knowledge,j,op,&grounded);
