@@ -8364,7 +8364,7 @@ static MdStatus goal_read_document(GoalReadContext *call,const char *id,const ch
         if (md_json_pointer(&json,pointer,strlen(pointer),&selected)!=MD_POINTER_OK) {
             *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
         }
-        if (!md_goal_read_value(&json,selected,false,value)) {
+        if (!md_goal_read_value(&json,selected,true,value)) {
             *reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;
         }
         position=positions[selected];
@@ -8418,7 +8418,7 @@ static MdStatus goal_read_judgment(GoalReadContext *call,const char *id,const ch
         if (md_json_pointer(&result,pointer,strlen(pointer),&node)!=MD_POINTER_OK) {
             *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
         }
-        read=md_goal_read_value(&result,node,false,value);
+        read=md_goal_read_value(&result,node,true,value);
     } else if (!*pointer) read=md_goal_read_value(&saved,selected,true,value);
     if (!read) {*reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;}
     md_write(evidence,"{\"判断ID\":");md_quote_n(evidence,record->id,strlen(record->id));

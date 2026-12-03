@@ -75,7 +75,7 @@ static bool render_quantity(MdWriter *w, const MdJson *j, int block, int value, 
         if (length && !target[length]) label = target;
     }
     int capability = md_json_get(j,block,"専門能力");
-    if (capability >= 0) label = md_knowledge_unit_symbol(unit);
+    if (capability >= 0 || !strncmp(unit,"unit.",5u)) label = md_knowledge_unit_symbol(unit);
     if (!render_value(w,j,amount)) return false;
     if (!suffix) md_write(w," ");
     write_display(w,label,DISPLAY_INLINE,false);

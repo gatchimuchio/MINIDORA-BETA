@@ -6,12 +6,13 @@ enum { MD_GOAL_STEP_LIMIT=16 };
 
 typedef enum {
     MD_GOAL_MISSING, MD_GOAL_NUMBER, MD_GOAL_TEXT, MD_GOAL_BOOLEAN,
-    MD_GOAL_DOCUMENT, MD_GOAL_JUDGMENT
+    MD_GOAL_DOCUMENT, MD_GOAL_JUDGMENT, MD_GOAL_QUANTITY
 } MdGoalValueKind;
 
 typedef struct {
     MdGoalValueKind kind;
     char data[1536];
+    char unit[96];
 } MdGoalValue;
 
 /* The core resolves only existing records in the current conversation.

@@ -175,6 +175,19 @@ bool md_goal_read_value(const MdJson *j,int n,bool typed_result,MdGoalValue *out
         int bytes=snprintf(fraction,sizeof fraction,"%s/%s",top,bottom);
         return bytes>0 && (size_t)bytes<sizeof fraction && literal(out,fraction,(size_t)bytes);
     }
+    if (!strcmp(tag,"数量")) {
+        if (members(j,n)!=3u) return false;
+        int amount_node=md_json_get(j,n,"値"), unit_node=md_json_get(j,n,"単位ID");
+        const char *unit=string(j,unit_node);
+        MdGoalValue amount={0};
+        if (!unit || j->nodes[unit_node].text_len>=sizeof out->unit ||
+            !md_identifier(unit,j->nodes[unit_node].text_len) ||
+            !md_goal_read_value(j,amount_node,true,&amount) || amount.kind!=MD_GOAL_NUMBER) return false;
+        out->kind=MD_GOAL_QUANTITY;
+        memcpy(out->data,amount.data,strlen(amount.data)+1u);
+        memcpy(out->unit,unit,j->nodes[unit_node].text_len+1u);
+        return true;
+    }
     return false;
 }
 
@@ -186,12 +199,12 @@ static bool input_value(const MdJson *j,int n,bool typed,MdGoalValue *out)
         return literal(out,j->nodes[n].text,j->nodes[n].text_len);
     if (!typed) return false;
     if (boolean_node(out,j,n)) return true;
-    if (!type(j,n,MD_JSON_OBJECT) || members(j,n)!=2u) return false;
+    if (!type(j,n,MD_JSON_OBJECT)) return false;
     const char *tag=string(j,md_json_get(j,n,"種別"));
     if (!tag) return false;
-    if (!strcmp(tag,"文")) return prose(out,j,md_json_get(j,n,"本文"));
-    MdGoalValueKind kind=!strcmp(tag,"資料") ? MD_GOAL_DOCUMENT :
-                         !strcmp(tag,"判断") ? MD_GOAL_JUDGMENT : MD_GOAL_MISSING;
+    if (strcmp(tag,"資料") && strcmp(tag,"判断")) return md_goal_read_value(j,n,true,out);
+    if (members(j,n)!=2u) return false;
+    MdGoalValueKind kind=!strcmp(tag,"資料") ? MD_GOAL_DOCUMENT : MD_GOAL_JUDGMENT;
     int id_node=md_json_get(j,n,"識別");
     const char *id=string(j,id_node);
     if (!kind || !id || !md_identifier(id,j->nodes[id_node].text_len)) return false;
@@ -202,7 +215,20 @@ static bool input_value(const MdJson *j,int n,bool typed,MdGoalValue *out)
 
 static bool equal(const MdGoalValue *a,const MdGoalValue *b)
 {
-    return a->kind==b->kind && !strcmp(a->data,b->data);
+    return a->kind==b->kind &&
+           (a->kind!=MD_GOAL_QUANTITY || !strcmp(a->unit,b->unit)) &&
+           !strcmp(a->data,b->data);
+}
+
+static bool scalar_kind(MdGoalValueKind kind)
+{
+    return kind==MD_GOAL_NUMBER || kind==MD_GOAL_TEXT || kind==MD_GOAL_BOOLEAN ||
+           kind==MD_GOAL_QUANTITY;
+}
+
+static bool numeric_kind(MdGoalValueKind kind)
+{
+    return kind==MD_GOAL_NUMBER || kind==MD_GOAL_QUANTITY;
 }
 
 static const char *bind_inputs(Goal *g,const MdJson *j,int inputs,const MdJson *prior,int old)
@@ -243,6 +269,10 @@ static void write_value(MdWriter *w,const MdGoalValue *value)
         md_write(w,value->kind==MD_GOAL_DOCUMENT ? "{\"種別\":\"資料\",\"識別\":" : "{\"種別\":\"判断\",\"識別\":");
         md_quote_n(w,value->data,strlen(value->data));md_write(w,"}");
         break;
+    case MD_GOAL_QUANTITY:
+        md_write(w,"{\"種別\":\"数量\",\"値\":");md_write(w,value->data);
+        md_write(w,",\"単位ID\":");md_quote_n(w,value->unit,strlen(value->unit));md_write(w,"}");
+        break;
     default: w->ok=false;
     }
 }
@@ -250,7 +280,22 @@ static void write_value(MdWriter *w,const MdGoalValue *value)
 static const char *arithmetic(GoalNode *q,const MdGoalValue *a,const MdGoalValue *b)
 {
     static const MdMathOperation operations[]={MD_MATH_ADD,MD_MATH_SUBTRACT,MD_MATH_MULTIPLY,MD_MATH_DIVIDE};
-    if (a->kind!=MD_GOAL_NUMBER || b->kind!=MD_GOAL_NUMBER) return "GOAL_OPERATION_TYPE_MISMATCH";
+    bool aq=a->kind==MD_GOAL_QUANTITY,bq=b->kind==MD_GOAL_QUANTITY;
+    MdGoalValueKind output=MD_GOAL_NUMBER;
+    const char *unit=NULL;
+    if (!numeric_kind(a->kind) || !numeric_kind(b->kind)) return "GOAL_OPERATION_TYPE_MISMATCH";
+    if (q->operation==GOAL_ADD || q->operation==GOAL_SUBTRACT) {
+        if (aq!=bq || (aq && strcmp(a->unit,b->unit))) return "GOAL_OPERATION_TYPE_MISMATCH";
+        if (aq) { output=MD_GOAL_QUANTITY;unit=a->unit; }
+    } else if (q->operation==GOAL_MULTIPLY) {
+        if (aq && bq) return "GOAL_OPERATION_TYPE_MISMATCH";
+        if (aq || bq) { output=MD_GOAL_QUANTITY;unit=aq ? a->unit : b->unit; }
+    } else if (q->operation==GOAL_DIVIDE) {
+        if (!aq && bq) return "GOAL_OPERATION_TYPE_MISMATCH";
+        if (aq && bq) {
+            if (strcmp(a->unit,b->unit)) return "GOAL_OPERATION_TYPE_MISMATCH";
+        } else if (aq) { output=MD_GOAL_QUANTITY;unit=a->unit; }
+    }
     char operands[3200];
     int len=snprintf(operands,sizeof operands,"{\"values\":[%s,%s]}",a->data,b->data);
     MdJson values;
@@ -260,7 +305,8 @@ static const char *arithmetic(GoalNode *q,const MdGoalValue *a,const MdGoalValue
     if (md_math_calculate(&values,md_json_get(&values,0,"values"),operations[q->operation],&answer)!=MD_OK)
         return "ARITHMETIC_RESOURCE_LIMIT";
     if (!answer.adopted) return answer.reason;
-    q->value.kind=MD_GOAL_NUMBER;
+    q->value.kind=output;
+    if (unit) memcpy(q->value.unit,unit,strlen(unit)+1u);
     memcpy(q->value.data,answer.value,strlen(answer.value)+1u);
     return NULL;
 }
@@ -273,7 +319,8 @@ static MdStatus produce(Goal *g,GoalNode *q,int used[2],MdWriter *evidence,const
         *reason=arithmetic(q,a,b);
         break;
     case GOAL_EQUAL:
-        if (a->kind!=b->kind || a->kind>MD_GOAL_BOOLEAN) *reason="GOAL_OPERATION_TYPE_MISMATCH";
+        if (a->kind!=b->kind || !scalar_kind(a->kind) ||
+            (a->kind==MD_GOAL_QUANTITY && strcmp(a->unit,b->unit))) *reason="GOAL_OPERATION_TYPE_MISMATCH";
         else boolean(&q->value,equal(a,b));
         break;
     case GOAL_JOIN:
@@ -398,7 +445,7 @@ MdStatus md_goal_evaluate(const MdJson *program,int definition,const MdJson *cur
     }
     MdGoalValue expected;
     if (check>=0 && (!input_value(program,check,typed,&expected) || !expected.kind ||
-                     expected.kind>MD_GOAL_BOOLEAN)) return MD_OK;
+                     !scalar_kind(expected.kind))) return MD_OK;
     Goal *g=calloc(1,sizeof *g);
     if (!g) return MD_ERROR;
     MdWriter proof={result->evidence,0,sizeof result->evidence,true};
@@ -454,7 +501,7 @@ MdStatus md_goal_evaluate(const MdJson *program,int definition,const MdJson *cur
     md_write(&proof,"]");
     const MdGoalValue *answer=&g->nodes[root].value;
     if (!stop && !answer->kind) stop="GOAL_INPUT_MISSING";
-    if (!stop && answer->kind>MD_GOAL_BOOLEAN) stop="GOAL_OPERATION_TYPE_MISMATCH";
+    if (!stop && !scalar_kind(answer->kind)) stop="GOAL_OPERATION_TYPE_MISMATCH";
     if (!stop && check>=0 && !equal(answer,&expected)) stop="GOAL_VALIDATION_FAILED";
     if (g->typed && stop && g->stopped>=0 &&
         (!strcmp(stop,"GOAL_READ_UNAVAILABLE") || !strcmp(stop,"GOAL_READ_TYPE_UNAVAILABLE") ||
