@@ -213,6 +213,26 @@ static bool write_equivalent_ranges(MdWriter *w, const MdJson *j, int block, boo
     return w->ok;
 }
 
+static bool write_document_read_state(MdWriter *w,const char *state,bool english)
+{
+    static const struct { const char *state,*ja,*en; } states[]={
+        {"no-text","抽出できる文字なし","no extractable text"},
+        {"read-failed","読み取り失敗","read failed"},
+        {"limit","読み取り上限","read limit reached"},
+        {"inactive","無効化済み","no longer active"},
+        {"missing","未取得","not retained"},
+        {"ocr-only","OCRのみ","OCR only"},
+        {"invalid","資料形式が不正","invalid document"},
+        {"encrypted","暗号化","encrypted"}
+    };
+    for (size_t i=0;i<sizeof states/sizeof *states;++i) {
+        if (strcmp(state,states[i].state)) continue;
+        md_write(w,english ? states[i].en : states[i].ja);
+        return true;
+    }
+    return false;
+}
+
 static void write_projection_page(MdWriter *w,const MdJson *j,int projection,bool english)
 {
     const char *page = number_text(j,md_json_get(j,projection,"ページ"));
@@ -221,6 +241,11 @@ static void write_projection_page(MdWriter *w,const MdJson *j,int projection,boo
         md_write(w,page ? (english ? " / Page " : " / ページ ") :
                          (english ? " / Worksheet " : " / シート "));
         write_display(w,page ? page : sheet,DISPLAY_INLINE,false);
+    }
+    const char *state=string_field(j,projection,"読取状態");
+    if (state) {
+        md_write(w," / ");
+        if (!write_document_read_state(w,state,english)) w->ok=false;
     }
 }
 
@@ -1898,15 +1923,14 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
         md_write(w,"  SHA-256 ");
         md_write(w,sha);
         int unverified=document_field(j,i,"未確認ページ");
+        const char *read_state=document_string(j,i,"資料状態");
+        if (read_state) {
+            if (page || pages || unverified>=0) return false;
+            md_write(w,english ? "\n  Unreadable source (" : "\n  読み取り不能の資料（");
+            if (!write_document_read_state(w,read_state,english)) return false;
+            md_write(w,english ? ")" : "）");
+        }
         if (unverified>=0) {
-            static const struct { const char *state,*ja,*en; } page_states[]={
-                {"no-text","抽出できる文字なし","no extractable text"},
-                {"read-failed","読み取り失敗","read failed"},
-                {"limit","読み取り上限","read limit reached"},
-                {"inactive","無効化済み","no longer active"},
-                {"missing","未取得","not retained"},
-                {"ocr-only","OCRのみ","OCR only"}
-            };
             if (!pages || !document_node_is(j,unverified,MD_JSON_ARRAY)) return false;
             for (int p=j->nodes[unverified].child;p>=0;p=j->nodes[p].next) {
                 const char *number=document_number(j,document_field(j,p,"ページ"));
@@ -1915,11 +1939,8 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
                 md_write(w,english ? "\n  Unverified page " : "\n  未確認ページ ");
                 md_write(w,number);
                 md_write(w,"  ");
-                size_t k=0;
-                while (k<sizeof page_states/sizeof *page_states && strcmp(state,page_states[k].state)) ++k;
-                if (k<sizeof page_states/sizeof *page_states)
-                    md_write(w,english ? page_states[k].en : page_states[k].ja);
-                else write_display(w,state,DISPLAY_INLINE,false);
+                if (!write_document_read_state(w,state,english))
+                    write_display(w,state,DISPLAY_INLINE,false);
             }
         }
     }
@@ -2535,10 +2556,16 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
                                  "取得資料の明示された主張を、原典位置と適用条件付きで記録しました。");
     if (!strcmp(reason,"DOCUMENT_REGISTERED"))
         return md_copy(english ? "The document is available as source material." : "資料を参照できるように登録しました。");
+    if (!strcmp(reason,"DOCUMENT_UNREADABLE_REGISTERED"))
+        return md_copy(english ? "The attachment's identity was recorded. Its contents could not be read." :
+                                 "資料の識別情報を記録しました。本文は読み取れませんでした。");
     if (!strcmp(reason,"TRANSLATION_PRIOR_REQUIRED"))
         return md_copy(english ? "This conversation has no matching confirmed translation to revise." : "この会話で文体を変える確定訳を特定できません。");
     if (!strcmp(reason,"TRANSLATION_UNRESOLVED"))
         return md_copy(english ? "I could not establish the meaning of the full source text." : "対応する語義と文型から原文全体の意味を確定できません。");
+    if (!strcmp(reason,"DOCUMENT_REVIEW_SOURCES_UNREADABLE"))
+        return md_copy(english ? "Neither source has readable text to compare." :
+                                 "2つの資料とも、比較に使える本文を読み取れませんでした。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_FIELDS_REQUIRED"))
         return md_copy(english ? "No labeled fields were found in the available text. Specify the fields to compare." :
                                  "読み取った本文に項目名付きの記載が見つかりませんでした。比較する項目名を指定してください。");

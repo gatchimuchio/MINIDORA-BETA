@@ -757,10 +757,10 @@ static bool document_body_text(const char *text,size_t bytes,bool plain)
            safe_text(text+start,bytes-start,MD_DOCUMENT_LIMIT,true);
 }
 
-static bool valid_view(const MdDocumentView *d,bool empty_page,bool plain) {
+static bool valid_view(const MdDocumentView *d,bool empty,bool plain) {
     return d->label && safe_text(d->label->text,d->label->text_len,MD_DOCUMENT_LABEL_LIMIT,false) &&
            (!d->source || safe_text(d->source->text,d->source->text_len,MD_DOCUMENT_SOURCE_LIMIT,false)) &&
-           d->text && (empty_page || (d->csv ?
+           d->text && (empty || (d->csv ?
                 d->text->text_len<=MD_DOCUMENT_LIMIT &&
                 md_document_csv_text(d->text->text,d->text->text_len) :
                 document_body_text(d->text->text,d->text->text_len,plain)));
@@ -813,13 +813,34 @@ static const char *const page_status_names[] = {
     [MD_DOCUMENT_PAGE_READABLE] = "readable",
     [MD_DOCUMENT_PAGE_NO_TEXT] = "no-text",
     [MD_DOCUMENT_PAGE_FAILED] = "read-failed",
-    [MD_DOCUMENT_PAGE_LIMIT] = "limit"
+    [MD_DOCUMENT_PAGE_LIMIT] = "limit",
+    [MD_DOCUMENT_PAGE_INVALID] = "invalid",
+    [MD_DOCUMENT_PAGE_ENCRYPTED] = "encrypted"
 };
 
 const char *md_document_page_status_name(MdDocumentPageStatus status)
 {
     size_t i=(size_t)status;
     return i<sizeof page_status_names/sizeof *page_status_names ? page_status_names[i] : NULL;
+}
+
+static bool read_projection_status(const MdJson *j,int node,const char *key,
+                                   MdDocumentPageStatus *status)
+{
+    for (size_t i=0;i<sizeof page_status_names/sizeof *page_status_names;++i) {
+        if (!equals(j,node,key,page_status_names[i])) continue;
+        *status=(MdDocumentPageStatus)i;
+        return true;
+    }
+    return false;
+}
+
+bool md_document_projection_unreadable(const MdDocumentProjection *p)
+{
+    return !p->part && !p->page_number && !p->page_count && !p->ocr.count &&
+           !p->first_row && !p->first_column && !p->last_row && !p->last_column &&
+           (p->page_status==MD_DOCUMENT_PAGE_INVALID || p->page_status==MD_DOCUMENT_PAGE_ENCRYPTED ||
+            p->page_status==MD_DOCUMENT_PAGE_LIMIT);
 }
 
 bool md_document_projection_read(const MdJson *j, int node, MdDocumentProjection *out)
@@ -830,31 +851,32 @@ bool md_document_projection_read(const MdJson *j, int node, MdDocumentProjection
     bool ocr_page = equals(j,node,"形式","PDF-OCR");
     bool ocr = ocr_page || equals(j,node,"形式","IMAGE-OCR");
     bool xlsx = equals(j,node,"形式","XLSX");
-    int count = md_json_get(j,node,"ページ数");
-    int status = md_json_get(j,node,"ページ状態");
-    bool whole = count>=0;
-    size_t expected = (ocr ? (ocr_page ? 6u : 5u) : pdf ? 3u : 7u)+(whole ? 2u : 0u);
-    if (!(pdf || ocr || xlsx) || fields(j,node) != expected || whole != (status>=0) ||
-        (whole && !(pdf || ocr_page)) ||
-        (xlsx && (!part || !safe_text(part->text,part->text_len,MD_DOCUMENT_LABEL_LIMIT,false))) ||
-        !sha || sha->text_len != 64u) return false;
+    if (!sha || sha->text_len != 64u) return false;
     for (size_t i = 0; i < sha->text_len; ++i) {
         char c = sha->text[i];
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
     }
     *out = (MdDocumentProjection){.sha256=sha->text};
+    if (md_json_get(j,node,"読取状態")>=0)
+        return pdf && fields(j,node)==3u &&
+               read_projection_status(j,node,"読取状態",&out->page_status) &&
+               md_document_projection_unreadable(out);
+    int count = md_json_get(j,node,"ページ数");
+    bool whole = count>=0;
+    size_t expected = (ocr ? (ocr_page ? 6u : 5u) : pdf ? 3u : 7u)+(whole ? 2u : 0u);
+    if (!(pdf || ocr || xlsx) || fields(j,node)!=expected ||
+        whole!=(md_json_get(j,node,"ページ状態")>=0) ||
+        (whole && !(pdf || ocr_page)) ||
+        (xlsx && (!part || !safe_text(part->text,part->text_len,MD_DOCUMENT_LABEL_LIMIT,false)))) return false;
     if (ocr && !read_ocr_layout(j,node,&out->ocr)) return false;
     if (ocr && !ocr_page) return true;
     if (pdf || ocr_page) {
         if (!positive_index(j,md_json_get(j,node,"ページ"),64u,&out->page_number)) return false;
         if (!whole) return true;
         if (!positive_index(j,count,64u,&out->page_count) || out->page_number>out->page_count) return false;
-        for (size_t i=0;i<sizeof page_status_names/sizeof *page_status_names;++i) {
-            if (!equals(j,node,"ページ状態",page_status_names[i])) continue;
-            out->page_status=(MdDocumentPageStatus)i;
-            return !ocr || out->page_status==MD_DOCUMENT_PAGE_READABLE;
-        }
-        return false;
+        return read_projection_status(j,node,"ページ状態",&out->page_status) &&
+               out->page_status<=MD_DOCUMENT_PAGE_LIMIT &&
+               (!ocr || out->page_status==MD_DOCUMENT_PAGE_READABLE);
     }
     const char *const anchors[] = {"開始行","開始列","終了行","終了列"};
     size_t *const positions[] = {&out->first_row,&out->first_column,&out->last_row,&out->last_column};
@@ -870,7 +892,8 @@ static void write_page_coverage(MdWriter *w,const MdDocumentProjection *p)
 {
     if (!p->page_count && p->page_status==MD_DOCUMENT_PAGE_READABLE) return;
     const char *status=md_document_page_status_name(p->page_status);
-    if (!status || !p->page_number || p->page_number>p->page_count || p->page_count>64u ||
+    if (!status || p->page_status>MD_DOCUMENT_PAGE_LIMIT || !p->page_number ||
+        p->page_number>p->page_count || p->page_count>64u ||
         (p->ocr.count && p->page_status!=MD_DOCUMENT_PAGE_READABLE)) {
         w->ok=false;
         return;
@@ -883,6 +906,15 @@ static void write_page_coverage(MdWriter *w,const MdDocumentProjection *p)
 
 void md_document_projection_write(MdWriter *w, const MdDocumentProjection *p)
 {
+    if (md_document_projection_unreadable(p)) {
+        const char *status=md_document_page_status_name(p->page_status);
+        md_write(w,"{\"形式\":\"PDF\",\"内容SHA256\":");
+        md_quote_n(w,p->sha256,strlen(p->sha256));
+        md_write(w,",\"読取状態\":");
+        md_quote_n(w,status,strlen(status));
+        md_write(w,"}");
+        return;
+    }
     if (p->ocr.count) {
         char segment[180];
         md_write(w,p->page_number ? "{\"形式\":\"PDF-OCR\",\"ページ\":" : "{\"形式\":\"IMAGE-OCR\"");
@@ -926,9 +958,11 @@ void md_document_projection_write(MdWriter *w, const MdDocumentProjection *p)
     md_write(w,"}");
 }
 
-static bool page_content_matches(const MdDocumentProjection *projection,bool empty)
+static bool projection_content_matches(const MdDocumentProjection *projection,bool empty)
 {
-    return !projection->page_count || empty==(projection->page_status!=MD_DOCUMENT_PAGE_READABLE);
+    if (projection->page_count) return empty==(projection->page_status!=MD_DOCUMENT_PAGE_READABLE);
+    if (md_document_projection_unreadable(projection)) return empty;
+    return !empty || (projection->page_number && !projection->ocr.count);
 }
 
 bool md_document_read(const MdJson *j, MdDocumentView *d) {
@@ -946,10 +980,9 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
         return false;
     d->label = string_value(j,md_json_get(j,doc,"名称"));
     int content=md_json_get(j,doc,"本文");
-    bool empty_page=projection.page_number && !projection.ocr.count &&
-        content>=0 && j->nodes[content].kind==MD_JSON_STRING && !j->nodes[content].text_len;
-    if (!page_content_matches(&projection,empty_page)) return false;
-    d->text=empty_page ? &j->nodes[content] : string_value(j,content);
+    d->text=content>=0 && j->nodes[content].kind==MD_JSON_STRING ? &j->nodes[content] : NULL;
+    bool empty=d->text && !d->text->text_len;
+    if (!projection_content_matches(&projection,empty)) return false;
     d->source = string_value(j,source);
     if (d->projection >= 0 && projection.ocr.count) {
         if (!d->text) return false;
@@ -966,7 +999,7 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     return fields(j,doc) == 3u+(source >= 0 ? 1u : 0u)+(d->projection >= 0 ? 1u : 0u)+
                                (d->has_confidence ? 1u : 0u) &&
            (d->csv || equals(j,doc,"媒体","text/plain") || (web && media && md_web_media_supported(media->text))) &&
-           (source < 0 || d->source) && valid_view(d,empty_page,!web && d->projection<0) &&
+           (source < 0 || d->source) && valid_view(d,empty,!web && d->projection<0) &&
            (!d->has_confidence || (!web && !d->csv && d->projection<0 && d->source &&
                                     !md_document_csv_name(d->label->text) &&
                                     md_document_confidence_node(j,confidence,&d->confidence)));
@@ -976,16 +1009,15 @@ bool md_document_encode_with_confidence(const MdScope *scope, size_t turn, const
                                         const char *text, size_t n, const MdDocumentProjection *projection,
                                         bool csv, const unsigned *confidence, char wire[MD_WIRE_CAP]) {
     size_t label_n = label ? strlen(label) : 0, source_n = source ? strlen(source) : 0;
-    bool empty_page=projection && projection->page_number && !projection->ocr.count &&
-        text && !n && !text[0];
+    bool empty=text && !n && !text[0];
     if (!safe_text(label,label_n,MD_DOCUMENT_LABEL_LIMIT,false) ||
         (source && !safe_text(source,source_n,MD_DOCUMENT_SOURCE_LIMIT,false)) ||
-        (projection && !page_content_matches(projection,empty_page)) ||
+        (projection && !projection_content_matches(projection,empty)) ||
         (confidence && (!source || projection || csv || md_document_csv_name(label) ||
                         *confidence>MD_DOCUMENT_CONFIDENCE_MAX)) ||
         (csv ? (projection || !md_document_csv_name(label) || n>MD_DOCUMENT_LIMIT ||
                 !md_document_csv_text(text,n)) :
-               (!empty_page && !document_body_text(text,n,!projection)))) return false;
+               ((!empty || !projection) && !document_body_text(text,n,!projection)))) return false;
     char id[MD_ID_LIMIT+1];
     if (!md_make_id(id,"evidence",turn)) return false;
     MdWriter w = {wire,0,MD_WIRE_CAP,true};
@@ -1002,7 +1034,9 @@ bool md_document_encode_with_confidence(const MdScope *scope, size_t turn, const
         md_document_confidence_write(&w,*confidence);
     }
     if (projection) {
-        if ((!projection->part && !projection->page_number && !projection->ocr.count) || !projection->sha256 || projection->ocr.count > MD_OCR_LINES) return false;
+        if ((!projection->part && !projection->page_number && !projection->ocr.count &&
+             !md_document_projection_unreadable(projection)) ||
+            !projection->sha256 || projection->ocr.count>MD_OCR_LINES) return false;
         md_write(&w,",\"資料構造\":");
         md_document_projection_write(&w,projection);
     }

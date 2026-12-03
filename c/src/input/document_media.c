@@ -763,11 +763,17 @@ MdMediaStatus md_document_media_read_parts(const char *label,const void *data,si
 {
     if (!out || !count || capacity > MD_MEDIA_PART_LIMIT) return MD_MEDIA_INVALID;
     *count = 0;
-    if (!capacity) return MD_MEDIA_LIMIT;
+    if (!capacity) return MD_MEDIA_WORK_LIMIT;
     if (label && label_suffix(label,".pdf") && (!part || !strcmp(part,"all"))) {
-        if (bytes > MD_MEDIA_INPUT_LIMIT) return MD_MEDIA_LIMIT;
-        if (!data || bytes < 5 || memcmp(data,"%PDF-",5)) return MD_MEDIA_INVALID;
-        return md_document_raster_read_pages(data,bytes,ocr_assets,out,capacity,count);
+        if (!data || !bytes) return MD_MEDIA_INVALID;
+        if (bytes > MD_MEDIA_PDF_INPUT_LIMIT) return MD_MEDIA_LIMIT;
+        MdMediaStatus status=bytes<5 || memcmp(data,"%PDF-",5) ? MD_MEDIA_INVALID :
+            md_document_raster_read_pages(data,bytes,ocr_assets,out,capacity,count);
+        if (status!=MD_MEDIA_INVALID && status!=MD_MEDIA_ENCRYPTED && status!=MD_MEDIA_LIMIT) return status;
+        *out=(MdMediaDocument){.kind=MD_MEDIA_PDF,.page_status=status};
+        if (!md_artifact_sha256(data,bytes,out->raw_sha256)) return MD_MEDIA_UNAVAILABLE;
+        *count=1;
+        return MD_MEDIA_OK;
     }
     MdMediaStatus status=md_document_media_read(label,data,bytes,part,ocr_assets,out);
     if (status == MD_MEDIA_OK) *count=1;

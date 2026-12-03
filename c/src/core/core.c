@@ -711,7 +711,8 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     } else if (adopted) {
         md_write(&w,details && details->content_id ? ",\"成果\":{\"種別\":\"会話成果\",\"識別\":" :
                     details && details->quote[0] ? ",\"成果\":{\"種別\":\"資料引用\",\"識別\":" :
-                    !strcmp(reason,"DOCUMENT_REGISTERED") ? ",\"成果\":{\"種別\":\"資料登録\",\"識別\":" :
+                    (!strcmp(reason,"DOCUMENT_REGISTERED") || !strcmp(reason,"DOCUMENT_UNREADABLE_REGISTERED")) ?
+                        ",\"成果\":{\"種別\":\"資料登録\",\"識別\":" :
                     !strcmp(reason,"WEB_CLAIM_REGISTERED") ? ",\"成果\":{\"種別\":\"資料主張登録\",\"識別\":" :
                     (!strcmp(reason,"WEB_CACHED") || !strcmp(reason,"WEB_COMPOUND_ACQUIRED")) ?
                         ",\"成果\":{\"種別\":\"取得資料参照\",\"識別\":" :
@@ -6198,6 +6199,8 @@ static MdStatus review_pair(const RequestContext *ctx,bool follow,DecisionDetail
         if (d->doc.projection>=0) {
             if (!md_document_projection_read(&d->saved,d->doc.projection,&d->projection)) return MD_ERROR;
             memcpy(d->sha256,d->projection.sha256,65);
+            if (md_document_projection_unreadable(&d->projection))
+                page->gap=md_document_page_status_name(d->projection.page_status);
             if (ctx->c70_r55 && d->projection.page_count) {
                 size_t index=(size_t)(r-ctx->records)+1u;
                 if (d->projection.page_number>index ||
@@ -6405,7 +6408,10 @@ static void write_review_documents(MdWriter *w,const ReviewDocument docs[2],bool
         md_write(w,"{\"資料ID\":");md_quote_n(w,docs[i].record->id,strlen(docs[i].record->id));
         md_write(w,",\"名称\":");md_quote_n(w,docs[i].doc.label->text,docs[i].doc.label->text_len);
         md_write(w,",\"SHA256\":");md_quote_n(w,docs[i].sha256,64);
-        if (docs[i].projection.page_count) {
+        if (md_document_projection_unreadable(&docs[i].projection)) {
+            const char *state=docs[i].pages[0].gap;
+            md_write(w,",\"資料状態\":");md_quote_n(w,state,strlen(state));
+        } else if (docs[i].projection.page_count) {
             md_write(w,",\"ページ数\":");write_join_size(w,docs[i].page_count);
             bool gaps=false;
             for (size_t k=0;include_gaps && k<docs[i].page_count;++k) {
@@ -6517,6 +6523,11 @@ static MdStatus evaluate_field_review(const RequestContext *ctx,const MdJson *j,
     if (!docs) return MD_ERROR;
     MdStatus st=review_pair(ctx,follow,details,docs,reason);
     if (st!=MD_OK || !docs[1].record) goto done;
+    if (md_document_projection_unreadable(&docs[0].projection) &&
+        md_document_projection_unreadable(&docs[1].projection)) {
+        *reason="DOCUMENT_REVIEW_SOURCES_UNREADABLE";
+        goto done;
+    }
     if (discover) {
         for (size_t i=0;i<2;++i) {
             for (size_t k=0;k<docs[i].page_count;++k) {
@@ -6609,16 +6620,21 @@ static bool write_line_search_sources(const RequestContext *ctx,MdWriter *report
                       (!view.label || view.projection>=0 || !review_artifact_label(label));
         const void *content=binary ? record->binary : source->text;
         size_t bytes=binary ? record->binary_size : source->length;
-        char digest[65];
-        if (!md_artifact_sha256(content,bytes,digest)) return false;
+        char retained_digest[65];
+        const char *digest=NULL;
         size_t own_shown=0, *shown=&own_shown;
         if (view.label && view.projection>=0) {
             MdDocumentProjection page;
             if (!md_document_projection_read(&source->saved,view.projection,&page)) return false;
+            if (md_document_projection_unreadable(&page)) digest=page.sha256;
             if (page.page_number) {
                 shown=search_page_allowance(originals,&original_count,&view,page.sha256);
                 if (!shown) return false;
             }
+        }
+        if (!digest) {
+            if (!md_artifact_sha256(content,bytes,retained_digest)) return false;
+            digest=retained_digest;
         }
         MdDocumentLineSearch found={0};
         if (readable) {
@@ -14087,6 +14103,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         if (str_is(&j,field(&j,eb,"情報源区分"),"資料入力")) {
             MdDocumentView document;
             if (!md_document_read(&j,&document)) return MD_REJECTED;
+            bool unreadable=false;
             if (document.has_confidence) {
                 MdJson origin;
                 unsigned confidence;
@@ -14112,14 +14129,17 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
                     strcmp(physical.sha256,projected.sha256) || physical.page_number != projected.page_number ||
                     physical.page_count != projected.page_count || physical.page_status != projected.page_status ||
                     memcmp(&physical.ocr,&projected.ocr,sizeof physical.ocr) ||
-                    (!physical.page_number && !physical.ocr.count && (strcmp(physical.part,projected.part) ||
+                    (physical.part!=NULL)!=(projected.part!=NULL) ||
+                    (physical.part && (strcmp(physical.part,projected.part) ||
                       physical.first_row != projected.first_row || physical.last_row != projected.last_row ||
                       physical.first_column != projected.first_column || physical.last_column != projected.last_column)))
                     return MD_REJECTED;
+                unreadable=md_document_projection_unreadable(&projected);
             }
             change->kind = MD_SAVE_EVIDENCE;
             memcpy(change->id,eid,strlen(eid)+1);
-            return make_judgment(scope,jid,eid,pid,oid,NULL,"回答確定","DOCUMENT_REGISTERED",
+            return make_judgment(scope,jid,eid,pid,oid,NULL,"回答確定",
+                                 unreadable ? "DOCUMENT_UNREADABLE_REGISTERED" : "DOCUMENT_REGISTERED",
                                  0,source_len,NULL,change,&j,-1,MD_TRUTH_TRUE,NULL,NULL,NULL,decision)
                 ? MD_OK : MD_ERROR;
         }

@@ -49,7 +49,7 @@ typedef struct {
     unsigned completed;
     MdMediaStatus status;
     MdMediaDocument parts[PDF_PAGE_LIMIT];
-    unsigned char data[MD_MEDIA_INPUT_LIMIT];
+    unsigned char data[MD_MEDIA_PDF_INPUT_LIMIT];
 } PdfExchange;
 
 typedef struct {
@@ -241,7 +241,7 @@ static MdMediaStatus read_pages(PdfLibrary *api,void *document,PdfExchange *box)
     unsigned first = box->page ? box->page : 1u;
     if (first > (unsigned)pages) return MD_MEDIA_PART_NOT_FOUND;
     unsigned last = box->all_pages ? (unsigned)pages : first;
-    if (last-first+1u > box->capacity) return MD_MEDIA_LIMIT;
+    if (last-first+1u > box->capacity) return MD_MEDIA_WORK_LIMIT;
     for (unsigned page = first;page <= last;++page) {
         MdMediaDocument *part = &box->parts[page-first];
         MdMediaStatus result = read_page(api,document,page,box->assets,part);
@@ -256,11 +256,12 @@ static MdMediaStatus read_pages(PdfLibrary *api,void *document,PdfExchange *box)
 
 static MdMediaStatus pdf_worker_read(PdfExchange *box)
 {
-    if (box->bytes < 5 || box->bytes > MD_MEDIA_INPUT_LIMIT || box->page > PDF_PAGE_LIMIT ||
+    size_t limit=box->all_pages ? MD_MEDIA_PDF_INPUT_LIMIT : MD_MEDIA_INPUT_LIMIT;
+    if (box->bytes < 5 || box->bytes > limit || box->page > PDF_PAGE_LIMIT ||
         !box->capacity || box->capacity > PDF_PAGE_LIMIT || (box->page && box->all_pages) ||
-        !memchr(box->assets,0,sizeof box->assets)) return MD_MEDIA_INVALID;
-    if (box->image) return box->assets[0] && !box->page && !box->all_pages ? read_image(box) : MD_MEDIA_INVALID;
-    if (memcmp(box->data,"%PDF-",5)) return MD_MEDIA_INVALID;
+        !memchr(box->assets,0,sizeof box->assets)) return MD_MEDIA_UNAVAILABLE;
+    if (box->image) return box->assets[0] && !box->page && !box->all_pages ? read_image(box) : MD_MEDIA_UNAVAILABLE;
+    if (memcmp(box->data,"%PDF-",5)) return MD_MEDIA_UNAVAILABLE;
     HMODULE module = pinned_library();
     if (!module) return MD_MEDIA_UNAVAILABLE;
     PdfLibrary api;
@@ -272,10 +273,10 @@ static MdMediaStatus pdf_worker_read(PdfExchange *box)
             outcome = api.security(document) >= 0 ? MD_MEDIA_ENCRYPTED : read_pages(&api,document,box);
             api.close(document);
         } else {
-            enum { PDF_PASSWORD_ERROR = 4, PDF_SECURITY_ERROR = 5 };
+            enum { PDF_FORMAT_ERROR = 3, PDF_PASSWORD_ERROR = 4, PDF_SECURITY_ERROR = 5 };
             unsigned long error = api.error();
-            outcome = error == PDF_PASSWORD_ERROR || error == PDF_SECURITY_ERROR ?
-                MD_MEDIA_ENCRYPTED : MD_MEDIA_INVALID;
+            if (error == PDF_PASSWORD_ERROR || error == PDF_SECURITY_ERROR) outcome = MD_MEDIA_ENCRYPTED;
+            else if (error == PDF_FORMAT_ERROR) outcome = MD_MEDIA_INVALID;
         }
         api.destroy();
     }
@@ -370,13 +371,13 @@ static MdMediaStatus run_worker(HANDLE mapping,PdfExchange *box)
     DWORD wait = WaitForSingleObject(process.hProcess,box->assets[0] ? 20000u : PDF_WORK_TIME_MS);
     if (wait == WAIT_TIMEOUT) {
         (void)TerminateJobObject(job,MD_ERROR);
-        status = MD_MEDIA_LIMIT;
+        status = MD_MEDIA_WORK_LIMIT;
         goto done;
     }
     DWORD code = MD_ERROR;
     if (wait == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess,&code) && code == MD_OK &&
         box->magic == PDF_EXCHANGE_MAGIC && box->completed == PDF_EXCHANGE_MAGIC &&
-        box->status >= MD_MEDIA_OK && box->status <= MD_MEDIA_ENCRYPTED) status = box->status;
+        box->status >= MD_MEDIA_OK && box->status <= MD_MEDIA_WORK_LIMIT) status = box->status;
 done:
     if (process.hThread) CloseHandle(process.hThread);
     if (process.hProcess) CloseHandle(process.hProcess);
@@ -406,7 +407,7 @@ static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,bool i
         if (status == MD_MEDIA_OK) {
             char digest[65];
             if (!box->count || box->count > capacity || (!all_pages && box->count != 1) ||
-                !md_document_media_sha256(data,bytes,digest)) status = MD_MEDIA_INVALID;
+                !md_document_media_sha256(data,bytes,digest)) status = MD_MEDIA_UNAVAILABLE;
             for (size_t i=0;status == MD_MEDIA_OK && i<box->count;++i) {
                 const MdMediaDocument *part = &box->parts[i];
                 size_t expected_page = image ? 0 : page ? page : i+1u;
@@ -419,7 +420,7 @@ static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,bool i
                     part->bytes > MD_DOCUMENT_LIMIT || part->page_number != expected_page ||
                     part->ocr.count > MD_OCR_LINES || (image && !part->ocr.count) ||
                     part->text[part->bytes] || memchr(part->text,'\0',part->bytes) ||
-                    !md_utf8_valid(part->text,part->bytes)) status = MD_MEDIA_INVALID;
+                    !md_utf8_valid(part->text,part->bytes)) status = MD_MEDIA_UNAVAILABLE;
             }
             if (status == MD_MEDIA_OK) {
                 for (size_t i=0;i<box->count;++i) {
@@ -469,7 +470,7 @@ MdMediaStatus md_document_raster_read_pages(const void *data,size_t bytes,const 
                                             MdMediaDocument *out,size_t capacity,size_t *count)
 {
     if (!out || !count || !capacity || capacity > PDF_PAGE_LIMIT || !data ||
-        bytes < 5 || bytes > MD_MEDIA_INPUT_LIMIT) return MD_MEDIA_INVALID;
+        bytes < 5 || bytes > MD_MEDIA_PDF_INPUT_LIMIT) return MD_MEDIA_UNAVAILABLE;
     *count = 0;
 #if defined(_WIN32) && defined(_WIN64)
     return read_pdf(data,bytes,0,false,true,assets,out,capacity,count);

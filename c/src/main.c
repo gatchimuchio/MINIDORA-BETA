@@ -394,15 +394,16 @@ static bool attachment_suffix(const char *label,const char *suffix)
 static MdDocumentProjection attachment_projection(const MdMediaDocument *m)
 {
     MdDocumentPageStatus status=MD_DOCUMENT_PAGE_READABLE;
-    if (m->page_count) {
+    if (m->kind==MD_MEDIA_PDF) {
         switch (m->page_status) {
         case MD_MEDIA_OK: break;
         case MD_MEDIA_NO_TEXT: status=MD_DOCUMENT_PAGE_NO_TEXT; break;
         case MD_MEDIA_LIMIT: status=MD_DOCUMENT_PAGE_LIMIT; break;
-        default: status=MD_DOCUMENT_PAGE_FAILED; break;
+        case MD_MEDIA_ENCRYPTED: status=MD_DOCUMENT_PAGE_ENCRYPTED; break;
+        default: status=m->page_count ? MD_DOCUMENT_PAGE_FAILED : MD_DOCUMENT_PAGE_INVALID; break;
         }
     }
-    return (MdDocumentProjection){.part=m->part,.sha256=m->raw_sha256,
+    return (MdDocumentProjection){.part=m->part[0] ? m->part : NULL,.sha256=m->raw_sha256,
         .first_row=m->first_row,.first_column=m->first_column,.last_row=m->last_row,
         .last_column=m->last_column,.page_number=m->page_number,.ocr=m->ocr,
         .page_count=m->page_count,.page_status=status};
@@ -823,7 +824,15 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                               "--source-confidence requires --source on a plain-text document in the standard session."));
             return MD_REJECTED;
         }
-        size_t read_limit=plaintext ? MD_PLAINTEXT_DOCUMENT_LIMIT : MD_MEDIA_INPUT_LIMIT;
+        bool pdf=attachment_suffix(a->label,".pdf");
+        if (a->part && a->page!=pdf) {
+            (void)put_line(stderr,diagnostic(locale,"資料形式とシートまたはページの指定が一致しません。",
+                                              "The worksheet or page selector does not match the document format."));
+            return MD_REJECTED;
+        }
+        bool whole_pdf=pdf && (!a->part || !strcmp(a->part,"all"));
+        size_t read_limit=plaintext ? MD_PLAINTEXT_DOCUMENT_LIMIT :
+            whole_pdf ? MD_MEDIA_PDF_INPUT_LIMIT : MD_MEDIA_INPUT_LIMIT;
         char *original = malloc(read_limit+1u);
         if (!original) return MD_ERROR;
         size_t length = 0;
@@ -866,8 +875,6 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                                            decoded,MD_MEDIA_PART_LIMIT-part_count,&count) :
                               MD_MEDIA_INVALID;
         free(original);
-        if (media == MD_MEDIA_OK && a->part && a->page != (decoded->kind == MD_MEDIA_PDF))
-            media = MD_MEDIA_INVALID;
         for (size_t n=0;media == MD_MEDIA_OK && n<count;++n) {
             MdMediaDocument *projected=&decoded[n];
             bool valid=csv ? md_document_csv_text(projected->text,projected->bytes) :

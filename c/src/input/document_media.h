@@ -5,12 +5,13 @@
 #include "../common/ocr_layout.h"
 
 #define MD_MEDIA_INPUT_LIMIT 192000u
+#define MD_MEDIA_PDF_INPUT_LIMIT 256000u
 #define MD_MEDIA_PART_LIMIT 64u
 
 typedef enum {
     MD_MEDIA_OK, MD_MEDIA_INVALID, MD_MEDIA_UNSUPPORTED, MD_MEDIA_LIMIT,
     MD_MEDIA_PART_REQUIRED, MD_MEDIA_PART_NOT_FOUND, MD_MEDIA_NO_TEXT,
-    MD_MEDIA_UNAVAILABLE, MD_MEDIA_ENCRYPTED
+    MD_MEDIA_UNAVAILABLE, MD_MEDIA_ENCRYPTED, MD_MEDIA_WORK_LIMIT
 } MdMediaStatus;
 
 typedef enum { MD_MEDIA_TEXT, MD_MEDIA_XLSX, MD_MEDIA_PDF, MD_MEDIA_IMAGE_OCR } MdMediaKind;
@@ -37,7 +38,9 @@ MdMediaStatus md_document_media_extract(const char *label, const void *data, siz
 MdMediaStatus md_document_media_read(const char *label,const void *data,size_t bytes,const char *part,
                                      const char *ocr_assets,MdMediaDocument *out);
 /* A numeric PDF selector reads one page. "all" or no selector reads a PDF's
-   pages in order from one snapshot, retaining a status for every page. */
+   pages in order from one snapshot, retaining a status for every page.
+   A rejected whole PDF snapshot is retained as one part without page coordinates
+   if its structure, encryption or source page count prevented extraction. */
 MdMediaStatus md_document_media_read_parts(const char *label,const void *data,size_t bytes,
                                           const char *part,const char *ocr_assets,
                                           MdMediaDocument *out,size_t capacity,size_t *count);
