@@ -4,7 +4,7 @@ Development snapshot `0.1.0-dev.C70.65` (input contract `C70.r59`). The C17 impl
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
-The current [C70 lineage register](docs/C70_LINEAGE.jsonl) tracks 93 abilities: 4 connected, 86 partially connected, 2 not yet implemented in C, and 1 historical non-success. These counts describe the current register; they do not mean C70 is complete. C70 also depends on the still-open C50 and C60 exits.
+The [lineage register](docs/C70_LINEAGE.jsonl) contains 93 historical records across several stages. Its overall C-status totals (4 connected, 86 partially connected, 2 not implemented in C, 1 historical non-success) are not C70 acceptance totals. The recorded routes place 64 records in C70's direct execution scope, one schema-migration record in the C70-to-C80 handoff, and 28 in other stages. Only 36 of the 64 direct records currently carry a C70-specific confirmation reference; the other 28 have no such reference. C70 remains open, and its C50 and C60 prerequisites also remain open.
 
 ## Windows
 
