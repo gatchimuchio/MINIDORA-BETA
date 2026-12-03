@@ -202,6 +202,13 @@ MdLanguageStatus md_language_generate(MdLanguageOperation op, const char *source
                                       size_t begin, size_t end, const MdLanguageOptions *options,
                                       MdLanguageResult *out);
 
+/* Compose all selected, fully analyzed statements from source material into
+   one grounded sentence. Topic filtering preserves sentence-to-sentence
+   discourse while excluding unrelated propositions. */
+MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t begin, size_t end,
+                                      const char *topic, size_t topic_length,
+                                      const MdLanguageOptions *options, MdLanguageResult *out);
+
 /* Render the supplied propositional body with an optional exact sentence
    count. Failure leaves no generated body. Source ranges remain in UTF-8. */
 MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,

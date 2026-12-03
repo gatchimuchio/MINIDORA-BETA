@@ -1802,12 +1802,14 @@ typedef struct {
     MdJson saved;
     const char *text, *id, *citation;
     size_t length, begin, end;
+    char *result_buffer;
+    size_t result_buffer_capacity;
     const MdRecorded *attached_text;
     const MdRecorded *retained_binary;
     const MdRecorded *result_owner;
     unsigned confidence;
     bool has_confidence;
-    bool literal, derived, prefer_result, shared_result, prefer_code;
+    bool literal, derived, prefer_result, allow_partial_result, partial_result, shared_result, prefer_code;
     const char *result_path;
     const MdJson *origin_record;
     int origin_block;
@@ -1827,6 +1829,50 @@ static bool assign_attached_source(ChatSource *source,const MdRecorded *record,c
     source->end=source->length;
     source->citation=doc->source ? doc->source->text : doc->label->text;
     return true;
+}
+
+static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t *count,bool *partial)
+{
+    if (kind(j,node,MD_JSON_ARRAY)) {
+        for (int item=j->nodes[node].child;item>=0;item=j->nodes[item].next)
+            if (!append_chat_result_text(w,j,item,count,partial)) return false;
+        return true;
+    }
+    if (!kind(j,node,MD_JSON_OBJECT)) return false;
+    int type=field(j,node,"種別"), text=field(j,node,"本文");
+    if (str_is(j,type,"未変換")) {
+        if (partial) *partial=true;
+        return true;
+    }
+    if (str_is(j,type,"文") || str_is(j,type,"引用")) {
+        if (!nonempty_string(j,text)) return false;
+        if (*count) md_write(w,"\n");
+        const char *value=j->nodes[text].text;
+        size_t bytes=j->nodes[text].text_len;
+        if (memchr(value,'\0',bytes) || bytes>=w->cap-w->len) { w->ok=false; return false; }
+        memcpy(w->buf+w->len,value,bytes);
+        w->len+=bytes;
+        w->buf[w->len]='\0';
+        ++*count;
+        return w->ok;
+    }
+    int items=field(j,node,"項目");
+    if (kind(j,items,MD_JSON_ARRAY))
+        return append_chat_result_text(w,j,items,count,partial);
+    int blocks=field(j,node,"成果ブロック");
+    if (kind(j,blocks,MD_JSON_ARRAY))
+        return append_chat_result_text(w,j,blocks,count,partial);
+    int parts=field(j,node,"部分");
+    if (kind(j,parts,MD_JSON_ARRAY)) {
+        for (int part=j->nodes[parts].child;part>=0;part=j->nodes[part].next) {
+            int judgment=field(j,part,"判断");
+            int body=field(j,judgment,"本体");
+            int result=field(j,body,"成果ブロック");
+            if (!kind(j,result,MD_JSON_ARRAY) || !append_chat_result_text(w,j,result,count,partial)) return false;
+        }
+        return true;
+    }
+    return false;
 }
 
 static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int target,
@@ -1879,8 +1925,33 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
             if (!md_json_parse(record,wire,strlen(wire)) || !header(record,"判断",prior->id,ctx->scope))
                 return MD_ERROR;
             int body = field(record,0,"本体"), blocks = field(record,body,"成果ブロック");
-            if (!str_is(record,field(record,body,"状態"),"回答確定")) {
+            bool complete = str_is(record,field(record,body,"状態"),"回答確定");
+            bool partial = str_is(record,field(record,body,"状態"),"部分確定");
+            if (!complete && !(source->prefer_result && source->allow_partial_result && partial)) {
                 *reason = "CHAT_TARGET_PARTIAL";
+                return MD_OK;
+            }
+            if (source->prefer_result) {
+                if (!source->result_buffer || source->result_buffer_capacity < 2u ||
+                    !kind(record,blocks,MD_JSON_ARRAY)) {
+                    *reason = "CHAT_TARGET_UNSUPPORTED";
+                    return MD_OK;
+                }
+                MdWriter text={source->result_buffer,0,source->result_buffer_capacity,true};
+                size_t count=0;
+                bool partial_result=partial;
+                if (!append_chat_result_text(&text,record,blocks,&count,&partial_result) || !text.ok || !count) {
+                    *reason = text.ok ? "CHAT_TARGET_UNSUPPORTED" : "CHAT_RESOURCE_LIMIT";
+                    return MD_OK;
+                }
+                use_judgment(d,prior->id);
+                source->text=text.buf;
+                source->id=prior->id;
+                source->length=source->end=text.len;
+                source->begin=0;
+                source->derived=true;
+                source->result_owner=prior;
+                source->partial_result=partial_result;
                 return MD_OK;
             }
             int block = kind(record,blocks,MD_JSON_ARRAY) && children(record,blocks) == 1 ?
@@ -11830,6 +11901,42 @@ static MdStatus compose_draft(const MdCompositionInput *input,
     return MD_OK;
 }
 
+static const char *chat_language_data_version(const RequestContext *ctx) {
+    if (ctx->grammar >= MD_INPUT_C50_R31) return md_senses_taxonomy_version();
+    if (ctx->grammar >= MD_INPUT_C50_R14) return md_senses_equivalence_version();
+    if (ctx->grammar >= MD_INPUT_C50_R13) return md_senses_entry_version();
+    if (ctx->grammar >= MD_INPUT_C50_R12) return md_senses_fine_version();
+    if (ctx->grammar >= MD_INPUT_C50_R10) return md_senses_alignment_version();
+    if (ctx->grammar >= MD_INPUT_C50_R8) return md_senses_morphology_version();
+    if (ctx->grammar >= MD_INPUT_C50_R7) return md_senses_role_version();
+    if (ctx->grammar >= MD_INPUT_C50_R6) return md_senses_version();
+    if (ctx->grammar >= MD_INPUT_C50_R5) return md_lexicon_version();
+    return NULL;
+}
+
+static MdLanguageOptions chat_language_options(const RequestContext *ctx, const char *locale,
+                                              bool polite, bool concise, const char *purpose,
+                                              const char *audience, const char *deadline,
+                                              const char *deadline_kind) {
+    return (MdLanguageOptions){
+        .english = locale && !strcmp(locale,"en"), .polite = polite, .concise = concise,
+        .purpose = purpose, .audience = audience, .deadline = deadline,
+        .keep_source_language = !locale, .deadline_kind = deadline_kind,
+        .extended = (ctx->grammar >= MD_INPUT_C50_R3), .contextual = (ctx->grammar >= MD_INPUT_C50_R4),
+        .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
+        .aspectual = (ctx->grammar >= MD_INPUT_C50_R7), .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8),
+        .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8), .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9),
+        .mixed_script_nominals = (ctx->grammar >= MD_INPUT_C50_R9), .temporal_evidence = (ctx->grammar >= MD_INPUT_C50_R10),
+        .reader_commas = (ctx->grammar >= MD_INPUT_C50_R10), .sense_alignment = (ctx->grammar >= MD_INPUT_C50_R10),
+        .conditional_inflection = (ctx->grammar >= MD_INPUT_C50_R11), .argument_subtypes = (ctx->grammar >= MD_INPUT_C50_R12),
+        .transport_entry = (ctx->grammar >= MD_INPUT_C50_R13), .composite_predicates = (ctx->grammar >= MD_INPUT_C50_R14),
+        .equivalent_labels = (ctx->grammar >= MD_INPUT_C50_R14), .nominal_relations = (ctx->grammar >= MD_INPUT_C50_R16),
+        .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19), .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25),
+        .locative_references = (ctx->grammar >= MD_INPUT_C50_R26), .partial_nominals = (ctx->grammar >= MD_INPUT_C50_R28),
+        .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31), .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33)
+    };
+}
+
 static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op, int target,
                                int display, MdLanguageOperation operation,
                                const MdLanguageOptions *draft_view, DecisionDetails *d,
@@ -11837,15 +11944,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     int lang = field(j,display,"言語"), count = field(j,display,"量");
     int unit = field(j,display,"量種別"), format = field(j,display,"形式");
     int style = field(j,display,"文体"), composition = field(j,op,"作文");
-    if ((ctx->grammar >= MD_INPUT_C50_R31)) d->language_data = md_senses_taxonomy_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R14)) d->language_data = md_senses_equivalence_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R13)) d->language_data = md_senses_entry_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R12)) d->language_data = md_senses_fine_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R10)) d->language_data = md_senses_alignment_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R8)) d->language_data = md_senses_morphology_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R7)) d->language_data = md_senses_role_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R6)) d->language_data = md_senses_version();
-    else if ((ctx->grammar >= MD_INPUT_C50_R5)) d->language_data = md_lexicon_version();
+    d->language_data = chat_language_data_version(ctx);
     size_t display_fields = (lang >= 0 ? 1u : 0u)+(count >= 0 ? 1u : 0u)+(unit >= 0 ? 1u : 0u)+
                             (format >= 0 ? 1u : 0u)+(style >= 0 ? 1u : 0u);
     if (!object_size(j,display,display_fields)) return MD_REJECTED;
@@ -11952,25 +12051,9 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
 
-    const MdLanguageOptions options = {
-        .english = locale && !strcmp(locale,"en"),
-        .polite = str_is(j,style,"丁寧"), .concise = str_is(j,style,"簡潔"),
-        .purpose = roles[0], .audience = roles[1], .deadline = roles[2],
-        .keep_source_language = !locale, .deadline_kind = deadline_kind,
-        .extended = (ctx->grammar >= MD_INPUT_C50_R3), .contextual = (ctx->grammar >= MD_INPUT_C50_R4), .discourse = (ctx->grammar >= MD_INPUT_C50_R5),
-        .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6), .aspectual = (ctx->grammar >= MD_INPUT_C50_R7),
-        .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8), .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8),
-        .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9), .mixed_script_nominals = (ctx->grammar >= MD_INPUT_C50_R9),
-        .temporal_evidence = (ctx->grammar >= MD_INPUT_C50_R10), .reader_commas = (ctx->grammar >= MD_INPUT_C50_R10),
-        .sense_alignment = (ctx->grammar >= MD_INPUT_C50_R10), .conditional_inflection = (ctx->grammar >= MD_INPUT_C50_R11),
-        .argument_subtypes = (ctx->grammar >= MD_INPUT_C50_R12), .transport_entry = (ctx->grammar >= MD_INPUT_C50_R13),
-        .composite_predicates = (ctx->grammar >= MD_INPUT_C50_R14), .equivalent_labels = (ctx->grammar >= MD_INPUT_C50_R14),
-        .nominal_relations = (ctx->grammar >= MD_INPUT_C50_R16), .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19),
-        .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25), .locative_references = (ctx->grammar >= MD_INPUT_C50_R26),
-        .partial_nominals = (ctx->grammar >= MD_INPUT_C50_R28),
-        .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31),
-        .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33)
-    };
+    const MdLanguageOptions options = chat_language_options(ctx,locale,str_is(j,style,"丁寧"),
+                                                             str_is(j,style,"簡潔"),roles[0],roles[1],
+                                                             roles[2],deadline_kind);
     int type = field(j,target,"種別");
     if ((ctx->grammar >= MD_INPUT_C50_R4) && operation == MD_LANGUAGE_DRAFT &&
         (str_is(j,type,"話題") ||
@@ -12033,8 +12116,10 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         };
         return rewrite_judgment(ctx,j,target,&projection,limit,characters,d,reason);
     }
-    ChatSource source = {0};
+    char result_text[MD_TEXT_LIMIT+1u];
+    ChatSource source = {.result_buffer=result_text,.result_buffer_capacity=sizeof result_text};
     source.prefer_result = true;
+    source.allow_partial_result = true;
     MdStatus selected = chat_source(ctx,j,target,&source,d,reason);
     if (selected != MD_OK) return selected;
     if (!source.text) {
@@ -12042,6 +12127,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
             *reason = "CHAT_DRAFT_MESSAGE_REQUIRED";
         return MD_OK;
     }
+    if (source.partial_result) d->partial_selection=true;
     if (locale) d->locale = locale;
     MdLanguageResult result = {0};
     MdLanguageStatus status = source.length > MD_TEXT_LIMIT ? MD_LANGUAGE_LIMIT :
@@ -12228,9 +12314,56 @@ static void quote_summary(MdWriter *w, const ChatSource *source, MdChatSpan sele
 static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int target,
                               MdChatOperation operation, size_t limit, bool table, bool json,
                               const char *topic, size_t topic_length, DecisionDetails *d, const char **reason) {
-    ChatSource source = {0};
+    char result_text[MD_TEXT_LIMIT+1u];
+    ChatSource source = {.result_buffer=result_text,.result_buffer_capacity=sizeof result_text,
+                         .prefer_result=true,.allow_partial_result=true};
     MdStatus resolved = chat_source(ctx,j,target,&source,d,reason);
     if (resolved != MD_OK || !source.text) return resolved;
+    if (source.partial_result) d->partial_selection=true;
+
+    if (operation == MD_CHAT_SUMMARY && !table && !json && ctx->grammar >= MD_INPUT_C50_R23) {
+        const char *locale = ctx->bound_locale;
+        if (!locale && ctx->source && ctx->end > ctx->begin) {
+            int hint = md_language_locale_hint(ctx->source+ctx->begin,ctx->end-ctx->begin);
+            if (hint >= 0) locale = hint ? "en" : "ja";
+        }
+        MdLanguageOptions options = chat_language_options(ctx,locale,false,true,NULL,NULL,NULL,NULL);
+        MdLanguageResult composed = {0};
+        d->language_data = chat_language_data_version(ctx);
+        MdLanguageStatus status = md_language_summarize(source.text,source.length,source.begin,source.end,
+                                                        topic,topic_length,&options,&composed);
+        if (status != MD_LANGUAGE_COMPLETE || composed.count != 1u) {
+            *reason = status == MD_LANGUAGE_LIMIT ? "CHAT_RESOURCE_LIMIT" :
+                      status == MD_LANGUAGE_INVALID ? "CHAT_LANGUAGE_INPUT_INVALID" :
+                      "CHAT_LANGUAGE_UNSUPPORTED";
+            return MD_OK;
+        }
+        const MdLanguagePiece *piece = &composed.pieces[0];
+        if (!source.id || !*source.id || piece->source.begin >= piece->source.end ||
+            piece->source.end > source.length) {
+            *reason = "CHAT_TARGET_UNSUPPORTED";
+            return MD_OK;
+        }
+        MdWriter generated = {d->quote,0,sizeof d->quote,true};
+        md_write(&generated,"{\"種別\":\"文\",\"本文\":");
+        md_quote_n(&generated,piece->text,strlen(piece->text));
+        md_write(&generated,",\"資料ID\":");
+        md_quote_n(&generated,source.id,strlen(source.id));
+        char position[96];
+        int position_bytes = snprintf(position,sizeof(position),
+            ",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}",piece->source.begin,piece->source.end);
+        if (position_bytes < 1 || (size_t)position_bytes >= sizeof(position)) generated.ok = false;
+        else md_write(&generated,position);
+        if (!generated.ok || generated.len > MD_WIRE_CAP-1200) {
+            d->quote[0] = '\0';
+            *reason = "CHAT_RESOURCE_LIMIT";
+            return MD_OK;
+        }
+        d->content_id = source.id;
+        d->locale = locale;
+        *reason = "CHAT_EXTRACTED";
+        return MD_OK;
+    }
 
     MdChatSummary summary = {0};
     MdChatResult *selected = &summary.selected;
@@ -12787,10 +12920,13 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     int peer = field(j,op,"比較先"), composition = field(j,op,"作文"), focus = field(j,op,"抽出焦点");
     MdLanguageOperation language_task = MD_LANGUAGE_TRANSLATE;
     bool language = (ctx->grammar >= MD_INPUT_C50_R2) && chat_language_operation(j,action,&language_task);
+    bool focused_selection = focus >= 0 &&
+        ((ctx->grammar >= MD_INPUT_C50_R13 && str_is(j,action,"項目抽出")) ||
+         (ctx->grammar >= MD_INPUT_C50_R23 && str_is(j,action,"要約")));
     if (!object_size(j,op,4u+(peer >= 0 ? 1u : 0u)+(composition >= 0 ? 1u : 0u)+(focus >= 0 ? 1u : 0u)) ||
         !nonempty_string(j,action) || !kind(j,target,MD_JSON_OBJECT) || !kind(j,display,MD_JSON_OBJECT) ||
         (composition >= 0 && (!language || !kind(j,composition,MD_JSON_OBJECT))) ||
-        (focus >= 0 && (!(ctx->grammar >= MD_INPUT_C50_R13) || !str_is(j,action,"項目抽出"))) ||
+        (focus >= 0 && !focused_selection) ||
         (language && peer >= 0)) return MD_REJECTED;
     int lang = field(j,display,"言語"), count = field(j,display,"量");
     if (lang >= 0) {

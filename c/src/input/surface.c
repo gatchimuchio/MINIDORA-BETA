@@ -82,7 +82,8 @@ static const Lexeme japanese[] = {
 };
 
 static const Lexeme english_extended[] = {
-    {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR}, {"the",DEFINITE},
+    {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
+    {"these",ANAPHOR}, {"those",ANAPHOR}, {"the",DEFINITE},
     {"previous",LAST}, {"last",LAST}, {"prior",LAST}, {"result",RESULT},
     {"also",ALSO}, {"next",THEN}, {"first",FIRST},
     {"today",TEMPORAL}, {"yesterday",TEMPORAL}, {"tomorrow",TEMPORAL}, {"now",TEMPORAL},
@@ -1003,6 +1004,17 @@ static bool chat_target(Cursor c, MdSurfaceSpan *span, MdSurfaceTargetKind *kind
                                                                        MD_SURFACE_TARGET_LATEST_DOCUMENT;
         return true;
     }
+    if (first->kind == ANAPHOR && c.end-c.at > 1u) {
+        for (size_t i = c.at+1u; i < c.end; ++i) {
+            TokenKind token = c.tokens[i].kind;
+            if (token == QUOTE || token == SEPARATOR || token == STOP || token == QUERY ||
+                token == IF || token == UNLESS || token == GUARD_END || token == THEN ||
+                token == ALSO || token == TEMPORAL || token == CHAT_ACTION) return false;
+        }
+        *span = (MdSurfaceSpan){first->extent.begin,c.tokens[c.end-1].extent.end};
+        *kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        return true;
+    }
 
     if (first->kind == CHAT_ACTION && c.end-c.at > 1) return false;
     for (size_t i = c.at; i < c.end; ++i) {
@@ -1783,13 +1795,28 @@ static bool extraction_focus(Cursor c, MdSurfaceSpan *span) {
     return true;
 }
 
-static bool focused_extraction(Cursor c, MdSurface *out) {
+static bool use_latest_chat_focus(Cursor focus, MdSurface *out, size_t amount) {
+    MdSurface trial = *out;
+    bool extraction = !strcmp(out->operation,"項目抽出");
+    if (!extraction_focus(focus,&trial.focus) ||
+        (extraction && amount && trial.amount && trial.amount != amount)) return false;
+    trial.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    if (extraction && amount) { trial.amount = amount; trial.amount_kind = "項目"; }
+    *out = trial;
+    return true;
+}
+
+static bool focused_chat_selection(Cursor c, MdSurface *out) {
     Cursor head = c;
-    (void)take(&head,DEFINITE);
+    bool extraction = !strcmp(out->operation,"項目抽出");
+    if (extraction) (void)take(&head,DEFINITE);
     size_t amount = 0;
-    (void)chat_amount(&head,&amount);
-    (void)(take(&head,MOD_COUNT) || take(&head,FOCUS));
+    if (extraction) {
+        (void)chat_amount(&head,&amount);
+        (void)(take(&head,MOD_COUNT) || take(&head,FOCUS));
+    }
     if (take(&head,ABOUT)) {
+        (void)take(&head,DEFINITE);
         for (size_t i = head.at+1; i+1 < head.end; ++i) {
             if (!token_is(&head,i,"from")) continue;
             Cursor focus = head, source = head;
@@ -1799,12 +1826,14 @@ static bool focused_extraction(Cursor c, MdSurface *out) {
             if (extraction_focus(focus,&trial.focus) &&
                 chat_target(source,&trial.object,&trial.object_kind,false) &&
                 trial.object_kind != MD_SURFACE_TARGET_TOPIC) {
-                if (amount && trial.amount && trial.amount != amount) return false;
-                if (amount) { trial.amount = amount; trial.amount_kind = "項目"; }
+                if (extraction && amount && trial.amount && trial.amount != amount) return false;
+                if (extraction && amount) { trial.amount = amount; trial.amount_kind = "項目"; }
                 *out = trial;
                 return true;
             }
         }
+        if (extraction) return false;
+        return use_latest_chat_focus(head,out,amount);
     }
     if (c.end > c.at && c.tokens[c.end-1].kind == OBJECT) --c.end;
     if (c.end > c.at && c.tokens[c.end-1].kind == MOD_COUNT) --c.end;
@@ -1824,7 +1853,7 @@ static bool focused_extraction(Cursor c, MdSurface *out) {
             return true;
         }
     }
-    return false;
+    return extraction ? false : use_latest_chat_focus(c,out,amount);
 }
 
 static bool requested_result(Cursor c, MdSurface *out) {
@@ -1853,7 +1882,9 @@ static bool chat_targets(Cursor c, MdSurface *out)
     if (c.dialogue && composition_action(out->operation) && !composition_arguments(&c,out)) return false;
     if (c.dialogue_r4 && !strcmp(out->operation,"起草") && (out->draft_format = draft_format(c))) return true;
     if (c.dialogue) select_topic_role(&c,out);
-    if (c.dialogue_r13 && !strcmp(out->operation,"項目抽出") && focused_extraction(c,out)) return true;
+    if (c.dialogue_r13 &&
+        (!strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約")) &&
+        focused_chat_selection(c,out)) return true;
     if (requested_result(c,out)) return true;
     if (c.at == c.end) {
         if (!strcmp(out->operation,"再表示") || !strcmp(out->operation,"理由") ||

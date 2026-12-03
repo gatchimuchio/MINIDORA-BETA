@@ -3688,6 +3688,41 @@ static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity ide
             (a->relation == NOMINAL_SIMPLE || b->relation == NOMINAL_SIMPLE)));
 }
 
+static void compact_repeated_referents(Sentence *sentence, const Discourse *discourse, bool english) {
+    if (!discourse || !discourse->count || discourse->saturated) return;
+    for (size_t i = 0; i < sentence->count; ++i) {
+        SentenceNode *node = &sentence->nodes[i];
+        if (node->join != JOIN_NONE) continue;
+        Entity *roles[] = {&node->clause.subject,&node->clause.object,
+                           &node->clause.location,&node->clause.site};
+        for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
+            Entity *entity = roles[role];
+            Nominal *head = &entity->head;
+            if (!present(entity) || head->pronoun || head->anaphoric_surface ||
+                head->ambiguous_reference || referent_kind(entity) != REFERENT_THING) continue;
+            const Referent *match = NULL;
+            for (size_t prior = 0; prior < discourse->count; ++prior) {
+                const Referent *candidate = &discourse->items[prior];
+                if (referent_kind(&candidate->entity) != REFERENT_THING ||
+                    !same_referent(entity,&candidate->entity,discourse->identity)) continue;
+                if (match && !same_referent(&match->entity,&candidate->entity,discourse->identity)) {
+                    match = NULL;
+                    break;
+                }
+                match = candidate;
+            }
+            if (!match) continue;
+            unsigned types = entity_types(head);
+            if (!(types & (MD_SEM_PERSON|MD_SEM_ANIMAL)) && referent_kind(entity) == REFERENT_THING)
+                head->anaphoric_surface = &pronouns[P_IT];
+            else if (!english && (head->determiner == DET_DEFINITE || head->determiner == DET_THAT)) {
+                head->determiner = DET_NONE;
+                head->expressed_determiner = DET_NONE;
+            }
+        }
+    }
+}
+
 static bool same_place_description(const Entity *a, const Entity *b) {
     if (a->relation != b->relation || !same_attachment(a,b) ||
         a->head.possessor != b->head.possessor || a->head.plural != b->head.plural ||
@@ -5906,5 +5941,101 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
     for (size_t i = 0; i < out->count; ++i)
         if (out->pieces[i].resolved) return MD_LANGUAGE_PARTIAL;
     return MD_LANGUAGE_UNSUPPORTED;
+}
+
+MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t begin, size_t end,
+                                      const char *topic, size_t topic_length,
+                                      const MdLanguageOptions *options, MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (!source || length > MD_TEXT_LIMIT || begin > end || end > length ||
+        !md_utf8_valid(source,length) || memchr(source,'\0',length) ||
+        (!topic && topic_length) || (topic &&
+         (topic_length > MD_TEXT_LIMIT || !md_utf8_valid(topic,topic_length) || memchr(topic,'\0',topic_length))) ||
+        !options || options->observations || options->draft_literal ||
+        (options->semantic_roles && !options->discourse) ||
+        !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
+        !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+
+    MdChatSummary selection = {0};
+    MdChatStatus selected = md_chat_summarize_semantic(source,length,begin,end,topic,topic_length,
+                                                       MD_LANGUAGE_PIECE_LIMIT,&selection);
+    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+    if (selected == MD_CHAT_LIMIT || selection.selected.more) return MD_LANGUAGE_LIMIT;
+    if (selected != MD_CHAT_FOUND || !selection.selected.count) return MD_LANGUAGE_UNSUPPORTED;
+
+    MdChatResult passages = {0};
+    selected = md_chat_select(MD_CHAT_EXTRACT,source,length,begin,end,NULL,0,
+                              MD_LANGUAGE_PIECE_LIMIT,&passages);
+    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+    if (selected == MD_CHAT_LIMIT || passages.more) return MD_LANGUAGE_LIMIT;
+    if (selected != MD_CHAT_FOUND || !passages.count) return MD_LANGUAGE_UNSUPPORTED;
+
+    MdLanguageResult result = {0};
+    MdLanguagePiece *piece = &result.pieces[0];
+    MdWriter writer = {piece->text,0,sizeof(piece->text),true};
+    Discourse discourse = {0};
+    MdLanguageOptions presentation = *options;
+    bool output_language_known = false, has_output = false, proper_name = false;
+    size_t first_source = end, last_source = begin;
+    for (size_t i = 0; i < passages.count; ++i) {
+        MdChatSpan span = passages.spans[i];
+        Slice text = slice(source+span.begin,span.end-span.begin);
+        bool include = false;
+        for (size_t s = 0; s < selection.selected.count; ++s)
+            if (selection.selected.spans[s].begin == span.begin &&
+                selection.selected.spans[s].end == span.end) {
+                include = true;
+                break;
+            }
+        if ((discourse.count || discourse.saturated) &&
+            md_chat_paragraph_break(source,discourse.source.end,span.begin)) reset_discourse(&discourse);
+
+        Sentence sentence;
+        bool source_english = false;
+        ReferenceUse used = {.sentence_text=text.text,.sentence_begin=span.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment,
+                             .equivalent_labels=options->equivalent_labels};
+        if (!parse_document_sentence(text,options,&discourse,&source_english,&used,&sentence) ||
+            sentence.nodes[0].mood != STATEMENT) {
+            if (topic_length && !include) {
+                reset_discourse(&discourse);
+                continue;
+            }
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+        if (include) {
+            if (!output_language_known) {
+                if (options->keep_source_language) presentation.english = source_english;
+                output_language_known = true;
+            }
+            if (!sentence_number_supported(&sentence,presentation.english)) return MD_LANGUAGE_UNSUPPORTED;
+            compact_repeated_referents(&sentence,&discourse,presentation.english);
+            if (has_output) md_write(&writer,presentation.english ? ", and " : "、そして");
+            write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,!has_output,false);
+            if (!writer.ok) return MD_LANGUAGE_LIMIT;
+            if (!has_output) first_source = span.begin;
+            if (used.previous.begin < used.previous.end && used.previous.begin < first_source) {
+                first_source = used.previous.begin;
+                piece->antecedent = used.previous;
+            }
+            if (span.end > last_source) last_source = span.end;
+            proper_name = proper_name || sentence_has_proper_name(&sentence);
+            has_output = true;
+        }
+        if (options->discourse)
+            remember_sentence(&discourse,&sentence,span,source_english,reference_identity(&used));
+    }
+    if (!has_output || first_source >= last_source) return MD_LANGUAGE_UNSUPPORTED;
+    md_write(&writer,presentation.english ? "." : "。");
+    if (!writer.ok) return MD_LANGUAGE_LIMIT;
+    piece->source = (MdChatSpan){first_source,last_source};
+    piece->resolved = true;
+    piece->analysis_complete = true;
+    piece->has_proper_name = proper_name;
+    result.count = 1;
+    *out = result;
+    return MD_LANGUAGE_COMPLETE;
 }
 
