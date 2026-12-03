@@ -44,6 +44,12 @@ typedef struct {
 
 typedef struct MdKnowledge MdKnowledge;
 typedef struct { void *data; size_t size; } MdBinaryOutput;
+typedef struct { const void *data; size_t size; } MdReportView;
+
+int md_decision_binary_descriptor(const MdJson *decision,int root);
+bool md_compound_report_size(const MdJson *decision,int leaf,size_t *size);
+bool md_compound_reports(const MdJson *decision,int root,const void *data,size_t size,
+                         MdReportView views[MD_COMPOUND_LIMIT]);
 
 typedef enum {
     MD_SPEECH_READY, MD_SPEECH_UNAVAILABLE, MD_SPEECH_LIMIT, MD_SPEECH_CHANGED, MD_SPEECH_ERROR
@@ -223,7 +229,8 @@ bool md_judgment_affected(const MdJson *j, int root, const MdChangedJudgments *c
 int md_judgment_parts(const MdJson *j, int root);
 char *md_output_render(const char *decision, bool english);
 /* The caller has already matched any report to the recorded judgment. */
-char *md_output_render_with_report(const char *decision,bool english,const void *report,size_t size);
+char *md_output_render_with_report(const char *decision,bool english,const void *report,size_t size,
+                                   const MdReportView parts[MD_COMPOUND_LIMIT]);
 char *md_output_document_relation(const MdJson *j,int relation,bool english,const char *format);
 char *md_output_document_relation_wide(const char *relation,size_t size,bool english,const char *format);
 

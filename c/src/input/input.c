@@ -98,6 +98,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R54] = MD_INPUT_VERSION_C70_R54,
     [MD_INPUT_C70_R55] = MD_INPUT_VERSION_C70_R55,
     [MD_INPUT_C70_R57] = MD_INPUT_VERSION_C70_R57,
+    [MD_INPUT_C70_R59] = MD_INPUT_VERSION_C70_R59,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -239,8 +240,11 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
         bool versioned_hypotheses=grammar>=MD_INPUT_C70_R11 && name>=0 &&
                                   request.nodes[name].kind==MD_JSON_STRING &&
                                   !strcmp(request.nodes[name].text,"仮説候補");
+        bool versioned_compound=grammar>=MD_INPUT_C70_R59 && purpose>=0 &&
+                                request.nodes[purpose].kind==MD_JSON_STRING &&
+                                !strcmp(request.nodes[purpose].text,"複合依頼");
         if (operation >= 0 && request.nodes[operation].kind == MD_JSON_OBJECT &&
-            (versioned_web || versioned_hypotheses ||
+            (versioned_web || versioned_hypotheses || versioned_compound ||
              (purpose >= 0 && request.nodes[purpose].kind == MD_JSON_STRING &&
                                !strcmp(request.nodes[purpose].text,"専門処理")))) {
             md_write(&origin,",\"入力版\":");
@@ -1386,6 +1390,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R57,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R59,"ja",input);
 }
 

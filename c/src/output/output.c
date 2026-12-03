@@ -1407,30 +1407,32 @@ static char *render_relation(const MdJson *j, int body, bool english, bool suppo
     return w.ok ? md_copy(text) : NULL;
 }
 
-static char *render_body(const MdJson *j, int body, bool english);
+static char *render_body_with_report(const MdJson *j,int root,bool english,const void *report,size_t size,
+                                     const MdReportView parts[MD_COMPOUND_LIMIT]);
 
-static char *render_compound(const MdJson *j, int body, bool english) {
+static char *render_compound(const MdJson *j,int body,bool english,const MdReportView reports[MD_COMPOUND_LIMIT]) {
     int result = md_json_get(j,body,"成果");
     int parts = md_json_get(j,result,"部分");
     if (parts < 0 || j->nodes[parts].kind != MD_JSON_ARRAY) return NULL;
-    char buf[TEXT_CAP];
-    size_t len = 0;
+    struct { const char *name; char *text; } children[MD_COMPOUND_LIMIT]={0};
+    size_t count=0, bytes=0;
+    const char *separator=english ? ": " : "：";
+    char *text=NULL;
     for (int k = j->nodes[parts].child; k >= 0; k = j->nodes[k].next) {
         const char *name = string_field(j,k,"部分ID");
-        int child = md_json_get(j,md_json_get(j,k,"判断"),"本体");
-        const char *reason = string_field(j,child,"理由");
-        if (!name || !reason || !strcmp(reason,"COMPOUND_RESULT")) return NULL;
-        char *text = render_body(j,child,english);
-        if (!text) return NULL;
-        int n = snprintf(buf+len,sizeof(buf)-len,"%s%s%s%s",len ? "\n" : "",name,
-                         english ? ": " : "：",text);
-        free(text);
-        if (n <= 0 || (size_t)n >= sizeof(buf)-len) return NULL;
-        len += (size_t)n;
+        int child = md_json_get(j,k,"判断");
+        const char *reason = string_field(j,md_json_get(j,child,"本体"),"理由");
+        if (count==MD_COMPOUND_LIMIT || !name || !reason || !strcmp(reason,"COMPOUND_RESULT")) goto done;
+        MdReportView report=reports ? reports[count] : (MdReportView){0};
+        char *answer=render_body_with_report(j,child,english,report.data,report.size,NULL);
+        if (!answer) goto done;
+        children[count].name=name;
+        children[count++].text=answer;
+        bytes+=strlen(name)+strlen(separator)+strlen(answer)+(count>1u);
     }
     const char *save=string_field(j,body,"保存状態");
-    if (len && save) {
-        const char *notice=NULL;
+    const char *notice=NULL;
+    if (count && save) {
         if (!strcmp(save,"項目未確定"))
             notice=english ? "Saving requires every result to be confirmed." :
                              "全項目が確定するまで、まとめて保存はできません。";
@@ -1440,14 +1442,25 @@ static char *render_compound(const MdJson *j, int body, bool english) {
         else if (!strcmp(save,"出力上限"))
             notice=english ? "The complete result exceeds the file output limit." :
                              "全項目を含めると保存容量の上限を超えます。";
+        if (notice) bytes+=strlen(notice)+1u;
+    }
+    if (count && (text=malloc(bytes+1u))) {
+        MdWriter writer={text,0,bytes+1u,true};
+        for (size_t i=0;i<count;++i) {
+            if (i) md_write(&writer,"\n");
+            md_write(&writer,children[i].name);
+            md_write(&writer,separator);
+            md_write(&writer,children[i].text);
+        }
         if (notice) {
-            MdWriter writer={buf,len,sizeof buf,true};
             md_write(&writer,"\n");
             md_write(&writer,notice);
-            if (!writer.ok) return NULL;
         }
+        if (!writer.ok) { free(text);text=NULL; }
     }
-    return len ? md_copy(buf) : NULL;
+done:
+    for (size_t i=0;i<count;++i) free(children[i].text);
+    return text;
 }
 
 static char *render_ambiguous_reference(const MdJson *j, int body, bool english, bool pending) {
@@ -2212,7 +2225,7 @@ static bool write_line_search_report(MdWriter *w,const char *report,size_t size,
            shown==summary->count[SEARCH_SHOWN] && unreadable==summary->count[SEARCH_UNREADABLE];
 }
 
-static char *render_line_search(const MdJson *j,int blocks,bool english,const void *report,size_t size)
+static char *render_line_search(const MdJson *j,int root,int blocks,bool english,const void *report,size_t size)
 {
     int first=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
     int value=md_json_get(j,first,"値");
@@ -2225,7 +2238,7 @@ static char *render_line_search(const MdJson *j,int blocks,bool english,const vo
     MdWriter w={text,0,cap,true};
     bool ok=write_line_search_summary(&w,&summary,english);
     if (ok && report && size)
-        ok=write_line_search_report(&w,report,size,string_field(j,0,"識別"),&summary,english);
+        ok=write_line_search_report(&w,report,size,string_field(j,root,"識別"),&summary,english);
     else if (ok)
         md_write(&w,english ? "\nThe line report is unavailable." : "\n行本文の報告を読み出せません。");
     if (ok && w.ok) return text;
@@ -2365,7 +2378,9 @@ static char *render_science_conditions(const MdJson *j,int blocks,bool english)
     return w.ok ? md_copy(text) : NULL;
 }
 
-static char *render_body_with_report(const MdJson *j,int body,bool english,const void *report,size_t size) {
+static char *render_body_with_report(const MdJson *j,int root,bool english,const void *report,size_t size,
+                                     const MdReportView parts[MD_COMPOUND_LIMIT]) {
+    int body=md_json_get(j,root,"本体");
     const char *state = string_field(j,body,"状態");
     const char *reason = string_field(j,body,"理由");
     if (!state || !reason) return NULL;
@@ -2409,7 +2424,7 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     if (!strcmp(reason,"SPEECH_SOURCE_CHANGED"))
         return md_copy(english ? "The source response has changed. Request a new WAV from the current response." :
                                  "音声の元になった応答が変わりました。現在の応答からWAVを作り直せます。");
-    if (!strcmp(reason,"DOCUMENT_LINE_SEARCHED")) return render_line_search(j,blocks,english,report,size);
+    if (!strcmp(reason,"DOCUMENT_LINE_SEARCHED")) return render_line_search(j,root,blocks,english,report,size);
     if (!strcmp(reason,"DOCUMENT_SEARCH_SOURCE_CHANGED"))
         return md_copy(english ? "The saved search no longer matches the available sources. Run the search again." :
                                  "検索結果の資料が変わりました。現在の資料で検索し直せます。");
@@ -2891,7 +2906,7 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     if (!strcmp(reason,"EFFECT_AUTHORITY_REQUIRED"))
         return md_copy(english ? "The action has no grant for the configured outbox and conversation." :
                                  "この作用を行う出力先と会話の許可を確認できません。");
-    if (!strcmp(reason,"COMPOUND_RESULT")) return render_compound(j,body,english);
+    if (!strcmp(reason,"COMPOUND_RESULT")) return render_compound(j,body,english,parts);
     if (!strcmp(reason,"DEPENDENCY_UNAVAILABLE"))
         return md_copy(english ? "The preceding result is unavailable." :
                                  "先に必要な結果が確定していないため、保留します。");
@@ -2960,11 +2975,6 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
                                  "正確に扱える整数範囲を超えました。");
     return md_copy(english ? "This operation is unavailable in this build." :
                              "この構築版では、その操作は利用できません。");
-}
-
-static char *render_body(const MdJson *j,int body,bool english)
-{
-    return render_body_with_report(j,body,english,NULL,0);
 }
 
 static char *render_web(const MdJson *j, int body, bool english) {
@@ -3045,7 +3055,8 @@ static char *render_web(const MdJson *j, int body, bool english) {
     return n >= 0 && (size_t)n < sizeof(text) ? md_copy(text) : NULL;
 }
 
-char *md_output_render_with_report(const char *decision,bool english,const void *report,size_t size) {
+char *md_output_render_with_report(const char *decision,bool english,const void *report,size_t size,
+                                   const MdReportView parts[MD_COMPOUND_LIMIT]) {
     MdJson j;
     size_t bytes=strlen(decision);
     if (bytes>MD_JSON_LIMIT) {
@@ -3061,7 +3072,7 @@ char *md_output_render_with_report(const char *decision,bool english,const void 
     int body = md_json_get(&j,0,"本体");
     if (!kind || v < 0 || j.nodes[v].kind != MD_JSON_NUMBER ||
         strcmp(j.nodes[v].text,"1") || body < 0 || j.nodes[body].kind != MD_JSON_OBJECT) return NULL;
-    if (!strcmp(kind,"判断")) return render_body_with_report(&j,body,english,report,size);
+    if (!strcmp(kind,"判断")) return render_body_with_report(&j,0,english,report,size,parts);
     if (strcmp(kind,"作用結果")) return NULL;
     const char *method = string_field(&j,body,"手段");
     if (method && !strcmp(method,"https-get.v1")) return render_web(&j,body,english);
@@ -3081,5 +3092,5 @@ char *md_output_render_with_report(const char *decision,bool english,const void 
 
 char *md_output_render(const char *decision,bool english)
 {
-    return md_output_render_with_report(decision,english,NULL,0);
+    return md_output_render_with_report(decision,english,NULL,0,NULL);
 }

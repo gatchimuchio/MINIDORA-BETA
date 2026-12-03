@@ -772,7 +772,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51, c70_r54, c70_r55, c70_r57;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51, c70_r54, c70_r55, c70_r57, c70_r59;
     const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
@@ -6145,6 +6145,47 @@ static bool review_group(const RequestContext *ctx,ReviewDocument *d,size_t firs
     return true;
 }
 
+/* Select an adopted judgment by result type, including leaves in a
+   previously saved compound result. Only a bound ID breaks a same-turn tie. */
+static MdStatus latest_adopted_result(const RequestContext *ctx,const char *reason,DecisionDetails *details,
+                                     MdJson *saved,int *leaf,const MdRecorded **owner)
+{
+    const char *wanted=ctx->bound_document ? NULL : ctx->bound_id;
+    size_t visible=chat_judgment_horizon(ctx,wanted);
+    *owner=NULL;
+    *leaf=-1;
+    for (size_t i=visible;i>0;--i) {
+        const MdRecorded *record=&ctx->records[i-1u];
+        if (record->topic_break) break;
+        if (i==ctx->turn || !record->active || record->cancelled || record->kind!=MD_SAVE_JUDGMENT) continue;
+        const char *wire=md_record_wire(record);
+        if (!wire || !md_json_parse(saved,wire,strlen(wire)) ||
+            !header(saved,"判断",record->id,ctx->scope)) return MD_ERROR;
+        int parts=md_judgment_parts(saved,0);
+        for (int part=parts<0 ? 0 : saved->nodes[parts].child;
+             part>=0;part=parts<0 ? -1 : saved->nodes[part].next) {
+            int candidate=parts<0 ? 0 : field(saved,part,"判断");
+            int body=field(saved,candidate,"本体");
+            const char *id=identifier_node(saved,field(saved,candidate,"識別"));
+            if (!id || (wanted && strcmp(wanted,id)) || !explainable_leaf(saved,candidate) ||
+                !str_is(saved,field(saved,body,"理由"),reason)) continue;
+            if (details->choice_count==CONTEXT_CHOICES) return MD_ERROR;
+            memcpy(details->choices[details->choice_count++],id,strlen(id)+1u);
+            *leaf=candidate;
+        }
+        if (*leaf<0) continue;
+        if (details->choice_count>1) {
+            details->context_ambiguous=true;
+            break;
+        }
+        details->choice_count=0;
+        use_judgment(details,details->choices[0]);
+        *owner=record;
+        break;
+    }
+    return MD_OK;
+}
+
 static MdStatus review_pair(const RequestContext *ctx,bool follow,DecisionDetails *details,
                             ReviewDocument docs[2],const char **reason)
 {
@@ -6154,12 +6195,25 @@ static MdStatus review_pair(const RequestContext *ctx,bool follow,DecisionDetail
         (ctx->count<ctx->turn ? ctx->count : ctx->turn-1u);
     size_t n=0;
     if (follow) {
-        const MdRecorded *prior=latest_typed_result(ctx,NULL,"資料項目比較");
-        if (!prior) { *reason="DOCUMENT_REVIEW_NO_PREVIOUS";return MD_OK; }
+        const MdRecorded *prior;
+        int leaf=0;
+        if (ctx->c70_r59) {
+            MdStatus st=latest_adopted_result(ctx,"DOCUMENT_FIELDS_COMPARED",details,&check,&leaf,&prior);
+            if (st!=MD_OK) return st;
+        } else {
+            prior=latest_typed_result(ctx,NULL,"資料項目比較");
+            if (prior) {
+                const char *wire=md_record_wire(prior);
+                if (!wire || !md_json_parse(&check,wire,strlen(wire))) return MD_ERROR;
+                use_judgment(details,prior->id);
+            }
+        }
+        if (!prior) {
+            *reason=details->context_ambiguous ? "CONTEXT_REFERENCE_AMBIGUOUS" : "DOCUMENT_REVIEW_NO_PREVIOUS";
+            return MD_OK;
+        }
         if (ctx->c70_r55) visible=(size_t)(prior-ctx->records);
-        const char *wire=md_record_wire(prior);
-        if (!wire || !md_json_parse(&check,wire,strlen(wire))) return MD_ERROR;
-        int deps=field(&check,0,"依存");
+        int deps=field(&check,leaf,"依存");
         if (kind(&check,deps,MD_JSON_ARRAY)) for (int i=check.nodes[deps].child;i>=0;i=check.nodes[i].next) {
             if (!str_is(&check,field(&check,i,"役割"),"根拠")) continue;
             const char *id=identifier_node(&check,field(&check,i,"対象ID"));
@@ -6169,7 +6223,6 @@ static MdStatus review_pair(const RequestContext *ctx,bool follow,DecisionDetail
             if (st!=MD_OK) return st;
             ++n;
         }
-        use_judgment(details,prior->id);
     } else {
         for (size_t i=visible;i>0;--i) {
             const MdRecorded *r=&ctx->records[i-1u];
@@ -6535,17 +6588,19 @@ static MdStatus complete_field_review(const RequestContext *ctx,DecisionDetails 
     }
     MdWriter inline_result={details->quote,0,sizeof details->quote,true};
     md_write(&inline_result,"{\"種別\":\"JSON\",\"値\":");
-    /* Compound results carry their evidence in their own judgment frame. */
-    write_review_value(&inline_result,docs,fields,count,ctx->c70_r57 && !ctx->parts);
+    bool compound_report=ctx->c70_r59 && ctx->parts;
+    write_review_value(&inline_result,docs,fields,count,ctx->c70_r57 && (!ctx->parts || compound_report));
     md_write(&inline_result,"}");
-    if (inline_result.ok && dependency_nodes) {
+    if (inline_result.ok && (dependency_nodes || compound_report)) {
+        size_t room=compound_report ? (MD_WIRE_CAP-1800u)/MD_COMPOUND_LIMIT : MD_WIRE_CAP-1800u;
+        size_t nodes=compound_report ? (MD_JSON_NODES-70u)/MD_COMPOUND_LIMIT : MD_JSON_NODES-70u;
         MdJson check;
-        inline_result.ok=inline_result.len+dependency_bytes<=MD_WIRE_CAP-1800u &&
+        inline_result.ok=inline_result.len+dependency_bytes<=room &&
             md_json_parse(&check,details->quote,inline_result.len) &&
-            check.count+dependency_nodes<=MD_JSON_NODES-70u;
+            check.count+dependency_nodes<=nodes;
     }
     MdStatus st=complete_specialized_block(ctx,details,result,&inline_result,reason,"DOCUMENT_FIELDS_COMPARED");
-    if (st!=MD_OK || result->adopted || !ctx->c70_r54 || ctx->parts) return st;
+    if (st!=MD_OK || result->adopted || !ctx->c70_r54 || (ctx->parts && !compound_report)) return st;
 
     /* At most 16 fields and two sources, with 32 retained positions per field
        and source. A quoted line is at most 2,048 bytes and its value 128
@@ -6627,7 +6682,7 @@ static MdStatus evaluate_field_review(const RequestContext *ctx,const MdJson *j,
     for (size_t i=0;i<count;++i) {
         fields[i].label=labels[i];
         for (size_t k=0;k<2;++k)
-            review_field(&docs[k],&labels[i],ctx->c70_r57 && !ctx->parts,&fields[i].sides[k]);
+            review_field(&docs[k],&labels[i],ctx->c70_r57 && (!ctx->parts || ctx->c70_r59),&fields[i].sides[k]);
     }
     st=complete_field_review(ctx,details,result,docs,fields,count,reason);
 done:
@@ -13618,12 +13673,15 @@ static MdStatus rerun_reference(const RequestContext *ctx, const OpenQuestion *r
         inputs = field(&previous,branch,"依存");
     }
     int action = field(&previous,branch,"操作"), name = field(&previous,action,"演算");
+    bool review_follow=ctx->c70_r59 && !ref->wants_condition && !ref->wants_document &&
+                       selected && str_is(&previous,name,"資料項目比較") &&
+                       str_is(&previous,field(&previous,action,"選択"),"前回比較");
     bool pure_guarded_action = ctx->dialogue_r4 && ref->wants_condition &&
         (str_is(&previous,name,"複合") || str_is(&previous,name,"関係照会") ||
          str_is(&previous,name,"知識参照"));
     if (!str_is(&previous,name,"会話") && !str_is(&previous,name,"加算") &&
         !str_is(&previous,name,"減算") && !str_is(&previous,name,"乗算") &&
-        !str_is(&previous,name,"引用") && !pure_guarded_action)
+        !str_is(&previous,name,"引用") && !pure_guarded_action && !review_follow)
         return MD_REJECTED;
     if (!span_value(&previous,field(&previous,branch,"原文位置"),rerun.source,rerun.source_len,
                     &rerun.begin,&rerun.end)) return MD_ERROR;
@@ -14337,6 +14395,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r54 = grammar >= MD_INPUT_C70_R54,
         .c70_r55 = grammar >= MD_INPUT_C70_R55,
         .c70_r57 = grammar >= MD_INPUT_C70_R57,
+        .c70_r59 = grammar >= MD_INPUT_C70_R59,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
@@ -15115,9 +15174,22 @@ static unsigned compound_dependencies(const MdJson *j, int deps, const MdRecorde
     return found;
 }
 
+static bool compound_reports_fit(const MdBinaryOutput reports[MD_COMPOUND_LIMIT],size_t count,
+                                 unsigned kept)
+{
+    size_t remaining=MD_STRUCTURED_REPORT_LIMIT;
+    for (size_t i=0;i<count;++i) {
+        if (!(kept & (1u << (count-i-1u)))) continue;
+        if (reports[i].size>remaining) return false;
+        remaining-=reports[i].size;
+    }
+    return true;
+}
+
 static bool select_compound_parts(const RequestContext *context, const MdJson *j, int conditions,
                                   const DecisionDetails *details, const CompoundPart *parts,
                                   const MdRecorded *results, size_t n, const bool used[MD_MAX_TURNS],
+                                  const MdBinaryOutput reports[MD_COMPOUND_LIMIT],
                                   size_t *adopted, char decision[MD_WIRE_CAP]) {
     CompoundCandidate candidates[MD_COMPOUND_LIMIT] = {0};
     unsigned available_parts = 0;
@@ -15161,8 +15233,8 @@ static bool select_compound_parts(const RequestContext *context, const MdJson *j
             accepted += results[i].active;
             responded += candidate->responded;
         }
-        if (!closed || (found && (useful < best_useful || (useful == best_useful && kept <= best_kept))))
-            continue;
+        if (!closed || (found && (useful < best_useful || (useful == best_useful && kept <= best_kept))) ||
+            !compound_reports_fit(reports,n,mask)) continue;
         char trial[MD_WIRE_CAP];
         if (!write_compound(context,j,conditions,details,parts,n,used,accepted,responded,wires,trial))
             continue;
@@ -15182,15 +15254,19 @@ static MdStatus finish_compound_save(const RequestContext *ctx,size_t adopted,si
     MdJson complete;
     const size_t length=strlen(decision);
     if (length<2u || !md_json_parse(&complete,decision,length)) return MD_ERROR;
-    bool all=adopted==count;
+    bool all=adopted==count, has_reports=false;
     int parts=md_judgment_parts(&complete,0);
     if (parts<0) return MD_ERROR;
     for (int item=complete.nodes[parts].child;all && item>=0;item=complete.nodes[item].next) {
-        int body=field(&complete,field(&complete,item,"判断"),"本体");
+        int leaf=field(&complete,item,"判断");
+        int body=field(&complete,leaf,"本体");
         all=str_is(&complete,field(&complete,body,"状態"),"回答確定") &&
             str_is(&complete,field(&complete,body,"採否"),"採用");
+        has_reports|=ctx->c70_r59 && md_decision_binary_descriptor(&complete,leaf)>=0;
     }
     if (ctx->rechecking || ctx->prior_judgment) status="再実行なし";
+    /* The bounded text outbox cannot carry separately retained report bytes. */
+    else if (all && has_reports) status="出力上限";
     else if (all) {
         MdWriter payload={change->effect_payload,0,sizeof change->effect_payload,true};
         md_write(&payload,"{\"判断ID\":");
@@ -15232,14 +15308,31 @@ static MdStatus finish_compound_save(const RequestContext *ctx,size_t adopted,si
     return MD_OK;
 }
 
-static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j, int items,bool save,
-                                  int conditions, const Evaluation *domain, const DecisionDetails *details,
-                                  char decision[MD_WIRE_CAP], MdChange *change) {
+/* Historical bytes are framed by the original saved leaves, even when a
+   later reevaluation has narrowed the effective result. */
+static bool archived_compound_reports(const RequestContext *ctx,MdReportView views[MD_COMPOUND_LIMIT])
+{
+    if (!ctx->turn || ctx->turn>ctx->count) return true;
+    const MdRecorded *prior=&ctx->records[ctx->turn-1u];
+    if (strcmp(prior->id,ctx->jid) || prior->cancelled || !prior->binary) return true;
+    MdJson original;
+    return prior->wire && md_json_parse(&original,prior->wire,strlen(prior->wire)) &&
+           md_compound_reports(&original,0,prior->binary,prior->binary_size,views);
+}
+
+static MdStatus evaluate_compound_parts(const RequestContext *context, const MdJson *j, int items,bool save,
+                                        int conditions, const Evaluation *domain,const DecisionDetails *details,
+                                        char decision[MD_WIRE_CAP], MdChange *change,
+                                        MdBinaryOutput reports[MD_COMPOUND_LIMIT]) {
     if (!kind(j,items,MD_JSON_ARRAY)) return MD_REJECTED;
     size_t n = children(j,items);
     if (n < 2 || n > MD_COMPOUND_LIMIT) return MD_REJECTED;
     CompoundPart parts[MD_COMPOUND_LIMIT] = {0};
     MdRecorded results[MD_COMPOUND_LIMIT] = {0};
+    MdReportView archived[MD_COMPOUND_LIMIT] = {0};
+    if (context->c70_r59 && context->rechecking && !archived_compound_reports(context,archived))
+        return MD_ERROR;
+    unsigned all=(1u << n)-1u;
     bool arbitrate = context->dialogue_r29 && !context->prior_judgment && !context->changed_judgments &&
                      !context->rechecking && !context->answer && !context->bound_condition &&
                      !context->compound_web;
@@ -15341,6 +15434,20 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
                 if (str_is(&old,field(&old,body,"採否"),"採用")) branch.kind = MD_SAVE_JUDGMENT;
             } else {
                 child.prior_judgment = previous[0] ? previous : NULL;
+                MdBinaryOutput prior_report={0};
+                if (context->c70_r59) {
+                    child.binary_output=NULL;
+                    if (context->rechecking) {
+                        const MdReportView *view=&archived[i];
+                        const MdRecorded proof={.binary=view->data,.binary_size=view->size};
+                        if (view->data && p->previous>=0 &&
+                            verify_output_descriptor(&proof,&old,md_decision_binary_descriptor(&old,p->previous),
+                                                     MD_STRUCTURED_REPORT_LIMIT)) {
+                            prior_report=(MdBinaryOutput){(void *)view->data,view->size};
+                            child.binary_output=&prior_report;
+                        }
+                    } else if (context->binary_output) child.binary_output=&reports[i];
+                }
                 MdStatus st = evaluate_operation(&child,j,field(j,b,"目的"),field(j,b,"対象"),
                                                  field(j,b,"条件参照"),field(j,b,"制約"),
                                                  field(j,b,"操作"),deps,p->wire,&branch);
@@ -15348,6 +15455,10 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
             }
             MdJson response;
             if (!md_json_parse(&response,p->wire,strlen(p->wire))) return MD_REJECTED;
+            if (reports[i].data && md_decision_binary_descriptor(&response,0)<0) {
+                free(reports[i].data);
+                reports[i]=(MdBinaryOutput){0};
+            }
             if (arbitrate && (branch.answer_count || branch.effect != MD_EFFECT_NONE ||
                 branch.fetch_web || (branch.kind != MD_KEEP_STATE && branch.kind != MD_SAVE_JUDGMENT)))
                 return MD_REJECTED;
@@ -15368,7 +15479,8 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
                 collect_dependencies(&response,0,context,proposed);
                 bool adopting = branch.kind == MD_SAVE_JUDGMENT;
                 bool responding = !adopting && compound_response(&response);
-                if (!write_compound(context,j,conditions,details,parts,n,proposed,
+                if (!compound_reports_fit(reports,n,all) ||
+                    !write_compound(context,j,conditions,details,parts,n,proposed,
                                     reserved_adopted + adopting,reserved_responded + responding,NULL,decision)) {
                     if (retained) return MD_REJECTED;
                     if (!stop_compound_part(context,p,results[i].id,&response,false,p->wire) ||
@@ -15376,6 +15488,8 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
                     if (!write_compound(context,j,conditions,details,parts,n,proposed,
                                         reserved_adopted,reserved_responded,NULL,decision)) return MD_REJECTED;
                     branch = (MdChange){0};
+                    free(reports[i].data);
+                    reports[i]=(MdBinaryOutput){0};
                 }
             }
             if (!retained) p->changed = strcmp(previous,p->wire) != 0;
@@ -15383,6 +15497,16 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
                                    "WEB_SOURCE_REQUIRED")) acquiring = true;
             collect_dependencies(&response,0,context,used);
             results[i].wire = p->wire;
+            results[i].binary=reports[i].data;
+            results[i].binary_size=reports[i].size;
+            if (archived[i].data) {
+                const MdRecorded proof={.binary=archived[i].data,.binary_size=archived[i].size};
+                if (verify_output_descriptor(&proof,&response,md_decision_binary_descriptor(&response,0),
+                                             MD_STRUCTURED_REPORT_LIMIT)) {
+                    results[i].binary=proof.binary;
+                    results[i].binary_size=proof.binary_size;
+                }
+            }
             results[i].kind = branch.kind;
             results[i].answer_count = branch.answer_count;
             memcpy(results[i].answers,branch.answers,sizeof(results[i].answers));
@@ -15401,9 +15525,10 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
             unresolved_cycle = true;
         }
     }
-    if (!write_compound(context,j,conditions,details,parts,n,used,adopted,responded,NULL,decision) &&
+    if ((!compound_reports_fit(reports,n,all) ||
+         !write_compound(context,j,conditions,details,parts,n,used,adopted,responded,NULL,decision)) &&
         (!arbitrate || !select_compound_parts(context,j,conditions,details,parts,results,n,
-                                             used,&adopted,decision))) return MD_REJECTED;
+                                             used,reports,&adopted,decision))) return MD_REJECTED;
     change->track_judgment = true;
     /* The validated plan is durable. Its evaluated partials are not a second
        answer and do not update the conversation before acquisition. */
@@ -15416,6 +15541,51 @@ static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j
         memcpy(change->id,context->jid,strlen(context->jid)+1);
     }
     return save ? finish_compound_save(context,adopted,n,decision,change) : MD_OK;
+}
+
+/* An arbitrated response may drop a staged leaf. Only descriptors in the
+   selected judgment own bytes in the final payload. */
+static bool pack_compound_reports(const char *decision,const MdBinaryOutput reports[MD_COMPOUND_LIMIT],
+                                  MdBinaryOutput *binary)
+{
+    MdJson final;
+    if (!md_json_parse(&final,decision,strlen(decision))) return false;
+    int parts=md_judgment_parts(&final,0);
+    if (parts<0) return false;
+    size_t sizes[MD_COMPOUND_LIMIT]={0};
+    size_t total=0, slot=0;
+    for (int part=final.nodes[parts].child;part>=0;part=final.nodes[part].next,++slot) {
+        int leaf=field(&final,part,"判断");
+        if (slot==MD_COMPOUND_LIMIT || !md_compound_report_size(&final,leaf,&sizes[slot])) return false;
+        const size_t size=sizes[slot];
+        if (!size) continue;
+        if (size!=reports[slot].size || !reports[slot].data || size>MD_STRUCTURED_REPORT_LIMIT-total)
+            return false;
+        total+=size;
+    }
+    if (!total) return true;
+    unsigned char *data=malloc(total);
+    if (!data) return false;
+    size_t offset=0;
+    for (size_t i=0;i<slot;++i) {
+        if (!sizes[i]) continue;
+        memcpy(data+offset,reports[i].data,sizes[i]);
+        offset+=sizes[i];
+    }
+    *binary=(MdBinaryOutput){data,total};
+    return true;
+}
+
+static MdStatus evaluate_compound(const RequestContext *context, const MdJson *j, int items,bool save,
+                                  int conditions, const Evaluation *domain, const DecisionDetails *details,
+                                  char decision[MD_WIRE_CAP], MdChange *change)
+{
+    MdBinaryOutput reports[MD_COMPOUND_LIMIT]={0};
+    MdStatus st=evaluate_compound_parts(context,j,items,save,conditions,domain,details,decision,change,reports);
+    if (st==MD_OK && context->c70_r59 && !context->rechecking && context->binary_output &&
+        !pack_compound_reports(decision,reports,context->binary_output)) st=MD_ERROR;
+    for (size_t i=0;i<MD_COMPOUND_LIMIT;++i) free(reports[i].data);
+    return st;
 }
 
 MdStatus md_core_evaluate(const MdScope *scope, size_t turn, const MdInput *input,

@@ -1266,3 +1266,66 @@ bool md_document_report_resolve(const MdScope *scope,const MdRecorded *records,s
     *out=(MdDocumentReport){data,size,owner};
     return true;
 }
+
+int md_decision_binary_descriptor(const MdJson *decision,int root)
+{
+    int body=md_json_get(decision,root,"本体");
+    int blocks=md_json_get(decision,body,"成果ブロック");
+    if (blocks<0 || decision->nodes[blocks].kind!=MD_JSON_ARRAY) return -1;
+    return md_json_get(decision,md_json_get(decision,decision->nodes[blocks].child,"値"),"記録出力");
+}
+
+bool md_compound_report_size(const MdJson *decision,int leaf,size_t *size)
+{
+    *size=0;
+    int descriptor=md_decision_binary_descriptor(decision,leaf);
+    if (descriptor<0) return true;
+    int bytes=md_json_get(decision,descriptor,"バイト数");
+    if (bytes<0 || decision->nodes[bytes].kind!=MD_JSON_NUMBER ||
+        !string_value(decision,md_json_get(decision,descriptor,"名称"))) return false;
+    const char *digits=decision->nodes[bytes].text;
+    size_t limit=MD_BINARY_OUTPUT_LIMIT;
+    int body=md_json_get(decision,leaf,"本体");
+    if (equals(decision,descriptor,"名称",MD_DOCUMENT_FIELD_REPORT) &&
+        equals(decision,body,"理由","DOCUMENT_FIELDS_COMPARED")) limit=MD_STRUCTURED_REPORT_LIMIT;
+    size_t length=0;
+    if (*digits=='0') return false;
+    for (;*digits;++digits) {
+        if (*digits<'0' || *digits>'9') return false;
+        size_t digit=(size_t)(*digits-'0');
+        if (length>(limit-digit)/10u) return false;
+        length=length*10u+digit;
+    }
+    *size=length;
+    return length!=0;
+}
+
+/* The ordered leaf descriptors provide the framing for one journal blob. */
+bool md_compound_reports(const MdJson *decision,int root,const void *data,size_t size,
+                         MdReportView views[MD_COMPOUND_LIMIT])
+{
+    int parts=md_judgment_parts(decision,root);
+    const MdJsonNode *parent=string_value(decision,md_json_get(decision,root,"識別"));
+    if (views) memset(views,0,sizeof(*views)*MD_COMPOUND_LIMIT);
+    if (parts<0 || !parent || ((data!=NULL)!=(size!=0u)) || size>MD_STRUCTURED_REPORT_LIMIT) return false;
+    size_t offset=0,slot=0;
+    for (int item=decision->nodes[parts].child;item>=0;item=decision->nodes[item].next,++slot) {
+        int leaf=md_json_get(decision,item,"判断");
+        size_t length;
+        if (slot>=MD_COMPOUND_LIMIT || leaf<0 || !md_compound_report_size(decision,leaf,&length) ||
+            length>size-offset) return false;
+        if (!length) continue;
+        const MdJsonNode *id=string_value(decision,md_json_get(decision,leaf,"識別"));
+        const MdJsonNode *name=string_value(decision,md_json_get(decision,item,"部分ID"));
+        const char *entry=(const char *)data+offset;
+        int descriptor=md_decision_binary_descriptor(decision,leaf);
+        char digest[65];
+        if (!name || !id || id->text_len!=parent->text_len+1u+name->text_len ||
+            memcmp(id->text,parent->text,parent->text_len) || id->text[parent->text_len]!='.' ||
+            memcmp(id->text+parent->text_len+1u,name->text,name->text_len) ||
+            !md_artifact_sha256(entry,length,digest) || !equals(decision,descriptor,"SHA256",digest)) return false;
+        if (views) views[slot]=(MdReportView){entry,length};
+        offset+=length;
+    }
+    return slot>=2u && offset==size;
+}
