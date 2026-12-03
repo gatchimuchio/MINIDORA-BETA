@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.54` (input contract `C70.r54`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.55` (input contract `C70.r55`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -527,3 +527,5 @@ When a prior 429 or 503 in the same conversation prevents a currently granted re
 ### Comparing fields in two attachments
 
 Attach two documents and ask `Compare the attached documents.` to compare labeled fields found in their text. Labels are considered in first appearance order, starting with the first document. The result distinguishes equal values, changes, one-sided values and unresolved evidence. Each observation links to its document and byte range. Up to 16 distinct labels can be discovered. If there are more, specify the fields to compare. Large comparisons retain the complete findings as a digest-bound JSONL result, which can be read with `--read-binary-result judgment-N` or viewed as text with `--result judgment-N`.
+
+Where the pinned Windows PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each attachment batch can retain up to 64 PDF pages, with up to 3,072 bytes of extracted text per page.

@@ -393,8 +393,19 @@ static bool attachment_suffix(const char *label,const char *suffix)
 
 static MdDocumentProjection attachment_projection(const MdMediaDocument *m)
 {
-    return (MdDocumentProjection){m->part,m->raw_sha256,m->first_row,m->first_column,
-        m->last_row,m->last_column,m->page_number,m->ocr};
+    MdDocumentPageStatus status=MD_DOCUMENT_PAGE_READABLE;
+    if (m->page_count) {
+        switch (m->page_status) {
+        case MD_MEDIA_OK: break;
+        case MD_MEDIA_NO_TEXT: status=MD_DOCUMENT_PAGE_NO_TEXT; break;
+        case MD_MEDIA_LIMIT: status=MD_DOCUMENT_PAGE_LIMIT; break;
+        default: status=MD_DOCUMENT_PAGE_FAILED; break;
+        }
+    }
+    return (MdDocumentProjection){.part=m->part,.sha256=m->raw_sha256,
+        .first_row=m->first_row,.first_column=m->first_column,.last_row=m->last_row,
+        .last_column=m->last_column,.page_number=m->page_number,.ocr=m->ocr,
+        .page_count=m->page_count,.page_status=status};
 }
 
 static MdStatus speak_result(const MdSession *session,const char *id,const char *locale,bool trace)
@@ -858,9 +869,14 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         if (media == MD_MEDIA_OK && a->part && a->page != (decoded->kind == MD_MEDIA_PDF))
             media = MD_MEDIA_INVALID;
         for (size_t n=0;media == MD_MEDIA_OK && n<count;++n) {
-            bool valid=csv ? md_document_csv_text(decoded[n].text,decoded[n].bytes) :
-                             md_document_text_valid(decoded[n].text,decoded[n].bytes,true);
-            if (!valid) media=MD_MEDIA_INVALID;
+            MdMediaDocument *projected=&decoded[n];
+            bool valid=csv ? md_document_csv_text(projected->text,projected->bytes) :
+                             md_document_text_valid(projected->text,projected->bytes,true);
+            if (valid) continue;
+            if (!projected->page_count) { media=MD_MEDIA_INVALID; continue; }
+            projected->page_status=MD_MEDIA_INVALID;
+            projected->text[0]='\0'; projected->bytes=0;
+            projected->ocr=(MdOcrLayout){0};
         }
         if (status != MD_OK || media != MD_MEDIA_OK) {
             if (status == MD_ERROR) {

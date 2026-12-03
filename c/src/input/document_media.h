@@ -23,7 +23,8 @@ typedef struct {
     char text[MD_DOCUMENT_LIMIT+1];
     size_t bytes;
     size_t first_row, first_column, last_row, last_column;
-    size_t page_number;
+    size_t page_number, page_count;
+    MdMediaStatus page_status;
     char raw_sha256[65];
     MdOcrLayout ocr;
 } MdMediaDocument;
@@ -35,8 +36,8 @@ MdMediaStatus md_document_media_extract(const char *label, const void *data, siz
                                         const char *part, MdMediaDocument *out);
 MdMediaStatus md_document_media_read(const char *label,const void *data,size_t bytes,const char *part,
                                      const char *ocr_assets,MdMediaDocument *out);
-/* A numeric PDF selector reads one page. "all" reads a PDF's pages in order
-   from a single snapshot, returning a projection per page. */
+/* A numeric PDF selector reads one page. "all" or no selector reads a PDF's
+   pages in order from one snapshot, retaining a status for every page. */
 MdMediaStatus md_document_media_read_parts(const char *label,const void *data,size_t bytes,
                                           const char *part,const char *ocr_assets,
                                           MdMediaDocument *out,size_t capacity,size_t *count);

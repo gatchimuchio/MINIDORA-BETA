@@ -210,6 +210,11 @@ static MdMediaStatus read_page(PdfLibrary *api,void *document,unsigned chosen,
     for (int i=0;i<written-1;++i) {
         if (wide[i] == 0 || wide[i] == 0xfffdu) { outcome = MD_MEDIA_UNSUPPORTED; goto done; }
     }
+    WORD types[MD_DOCUMENT_LIMIT];
+    if (!GetStringTypeW(CT_CTYPE1,(const wchar_t *)wide,written-1,types)) goto done;
+    int first = 0;
+    while (first < written-1 && (types[first]&C1_SPACE)) ++first;
+    if (first == written-1) { outcome = MD_MEDIA_NO_TEXT; goto done; }
     int bytes = WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,(const wchar_t *)wide,written-1,
                                     part->text,MD_DOCUMENT_LIMIT,NULL,NULL);
     if (bytes <= 0) {
@@ -238,12 +243,12 @@ static MdMediaStatus read_pages(PdfLibrary *api,void *document,PdfExchange *box)
     unsigned last = box->all_pages ? (unsigned)pages : first;
     if (last-first+1u > box->capacity) return MD_MEDIA_LIMIT;
     for (unsigned page = first;page <= last;++page) {
-        MdMediaStatus result = read_page(api,document,page,box->assets,&box->parts[page-first]);
-        if (box->all_pages && result == MD_MEDIA_NO_TEXT) {
-            box->parts[page-first]=(MdMediaDocument){.page_number=page};
-            continue;
-        }
-        if (result != MD_MEDIA_OK) return result;
+        MdMediaDocument *part = &box->parts[page-first];
+        MdMediaStatus result = read_page(api,document,page,box->assets,part);
+        if (result == MD_MEDIA_OK) continue;
+        if (!box->all_pages) return result;
+        if (result != MD_MEDIA_NO_TEXT && result != MD_MEDIA_LIMIT) result = MD_MEDIA_INVALID;
+        *part = (MdMediaDocument){.page_number=page,.page_status=result};
     }
     box->count = last-first+1u;
     return MD_MEDIA_OK;
@@ -405,7 +410,12 @@ static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,bool i
             for (size_t i=0;status == MD_MEDIA_OK && i<box->count;++i) {
                 const MdMediaDocument *part = &box->parts[i];
                 size_t expected_page = image ? 0 : page ? page : i+1u;
-                if ((!part->bytes && (!all_pages || part->ocr.count)) ||
+                bool readable = part->page_status == MD_MEDIA_OK;
+                bool gap = all_pages && (part->page_status == MD_MEDIA_NO_TEXT ||
+                                         part->page_status == MD_MEDIA_LIMIT ||
+                                         part->page_status == MD_MEDIA_INVALID);
+                if ((!readable && !gap) || (readable != (part->bytes != 0)) ||
+                    (gap && part->ocr.count) ||
                     part->bytes > MD_DOCUMENT_LIMIT || part->page_number != expected_page ||
                     part->ocr.count > MD_OCR_LINES || (image && !part->ocr.count) ||
                     part->text[part->bytes] || memchr(part->text,'\0',part->bytes) ||
@@ -415,7 +425,8 @@ static MdMediaStatus read_pdf(const void *data,size_t bytes,unsigned page,bool i
                 for (size_t i=0;i<box->count;++i) {
                     const MdMediaDocument *part = &box->parts[i];
                     out[i] = (MdMediaDocument){.kind=image ? MD_MEDIA_IMAGE_OCR : MD_MEDIA_PDF,
-                        .bytes=part->bytes,.page_number=part->page_number,.ocr=part->ocr};
+                        .bytes=part->bytes,.page_number=part->page_number,
+                        .page_count=all_pages ? box->count : 0,.page_status=part->page_status,.ocr=part->ocr};
                     memcpy(out[i].text,part->text,part->bytes+1u);
                     memcpy(out[i].raw_sha256,digest,sizeof digest);
                 }

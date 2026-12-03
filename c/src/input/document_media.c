@@ -764,7 +764,7 @@ MdMediaStatus md_document_media_read_parts(const char *label,const void *data,si
     if (!out || !count || capacity > MD_MEDIA_PART_LIMIT) return MD_MEDIA_INVALID;
     *count = 0;
     if (!capacity) return MD_MEDIA_LIMIT;
-    if (label && label_suffix(label,".pdf") && part && !strcmp(part,"all")) {
+    if (label && label_suffix(label,".pdf") && (!part || !strcmp(part,"all"))) {
         if (bytes > MD_MEDIA_INPUT_LIMIT) return MD_MEDIA_LIMIT;
         if (!data || bytes < 5 || memcmp(data,"%PDF-",5)) return MD_MEDIA_INVALID;
         return md_document_raster_read_pages(data,bytes,ocr_assets,out,capacity,count);

@@ -5,10 +5,19 @@
 #include "../common/ocr_layout.h"
 #include "web_receipt.h"
 
+typedef enum {
+    MD_DOCUMENT_PAGE_READABLE,
+    MD_DOCUMENT_PAGE_NO_TEXT,
+    MD_DOCUMENT_PAGE_FAILED,
+    MD_DOCUMENT_PAGE_LIMIT
+} MdDocumentPageStatus;
+
 typedef struct {
     const char *part, *sha256;
     size_t first_row, first_column, last_row, last_column, page_number;
     MdOcrLayout ocr;
+    size_t page_count; /* Set only for a whole-document projection. */
+    MdDocumentPageStatus page_status;
 } MdDocumentProjection;
 
 typedef struct {
@@ -29,6 +38,7 @@ MdStatus md_session_submit_document_confidence(MdSession *session, const char *l
 
 bool md_document_projection_read(const MdJson *record, int node, MdDocumentProjection *projection);
 void md_document_projection_write(MdWriter *writer, const MdDocumentProjection *projection);
+const char *md_document_page_status_name(MdDocumentPageStatus status);
 MdStatus md_session_submit_projected(MdSession *session, const char *label, const char *source,
                                      const char *text, size_t bytes, const MdDocumentProjection *projection,
                                      MdResult *result);

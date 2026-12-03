@@ -1879,6 +1879,7 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
     for (int i=j->nodes[docs].child;i>=0;i=j->nodes[i].next) {
         const char *name=document_string(j,i,"名称"), *id=document_string(j,i,"資料ID");
         const char *sha=document_string(j,i,"SHA256"), *page=document_number(j,document_field(j,i,"ページ"));
+        const char *pages=document_number(j,document_field(j,i,"ページ数"));
         if (n==2 || !name || !id || !sha) return false;
         if (n) md_write(w,"\n");
         names[n++]=name;
@@ -1890,8 +1891,37 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
             md_write(w,english ? " page " : " ページ ");
             md_write(w,page);
         }
+        if (pages) {
+            md_write(w,english ? "  PDF page count " : "  PDFページ数 ");
+            md_write(w,pages);
+        }
         md_write(w,"  SHA-256 ");
         md_write(w,sha);
+        int unverified=document_field(j,i,"未確認ページ");
+        if (unverified>=0) {
+            static const struct { const char *state,*ja,*en; } page_states[]={
+                {"no-text","抽出できる文字なし","no extractable text"},
+                {"read-failed","読み取り失敗","read failed"},
+                {"limit","読み取り上限","read limit reached"},
+                {"inactive","無効化済み","no longer active"},
+                {"missing","未取得","not retained"},
+                {"ocr-only","OCRのみ","OCR only"}
+            };
+            if (!pages || !document_node_is(j,unverified,MD_JSON_ARRAY)) return false;
+            for (int p=j->nodes[unverified].child;p>=0;p=j->nodes[p].next) {
+                const char *number=document_number(j,document_field(j,p,"ページ"));
+                const char *state=document_string(j,p,"状態");
+                if (!number || !state) return false;
+                md_write(w,english ? "\n  Unverified page " : "\n  未確認ページ ");
+                md_write(w,number);
+                md_write(w,"  ");
+                size_t k=0;
+                while (k<sizeof page_states/sizeof *page_states && strcmp(state,page_states[k].state)) ++k;
+                if (k<sizeof page_states/sizeof *page_states)
+                    md_write(w,english ? page_states[k].en : page_states[k].ja);
+                else write_display(w,state,DISPLAY_INLINE,false);
+            }
+        }
     }
     if (n!=2) return false;
     static const LocalLabel states[]={{"一致","same"},{"相違","different"},{"先のみ","first document only"},
@@ -1921,7 +1951,17 @@ static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int valu
                 const char *line=document_number(j,document_field(j,h,"行")), *passage=document_string(j,h,"本文");
                 const char *begin=document_number(j,document_field(j,h,"開始"));
                 const char *end=document_number(j,document_field(j,h,"終了"));
+                const char *page=document_number(j,document_field(j,h,"ページ"));
+                const char *id=document_string(j,h,"資料ID");
                 if (!line || !passage) return false;
+                if (page) {
+                    if (!id) return false;
+                    md_write(w,english ? "  page " : "  ページ ");
+                    md_write(w,page);
+                    md_write(w," (");
+                    write_display(w,id,DISPLAY_INLINE,false);
+                    md_write(w,")");
+                }
                 md_write(w,english ? "  line " : "  ");
                 md_write(w,line);
                 md_write(w,english ? ", bytes " : "行目、バイト ");
