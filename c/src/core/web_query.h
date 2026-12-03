@@ -24,5 +24,6 @@ bool md_web_fresh(const char *recorded, const char *evaluated, unsigned maximum)
 /* Compute the normalized observation and deadline from the received header.
    A zero deadline denotes no finite timestamp. */
 MdWebRetryHeader md_web_retry_observe(const MdWebResult *response, int64_t *due);
+MdWebRetryHeader md_web_redirect_wait(const MdWebResult *response, int64_t *due);
 
 #endif

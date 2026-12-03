@@ -57,14 +57,15 @@ typedef enum { EFFECT_DISPATCHED, EFFECT_RECOVERED, EFFECT_INSPECTED, EFFECT_WIT
 
 typedef struct {
     char id[MD_ID_LIMIT+1];
-    char *url, *host;
+    char *url, *host, *route_hosts, *observed_urls;
     bool completed, rich, metered, interpreted, candidate_limit;
     MdWebMode mode;
     char hash[65], retrieved_at[21];
     MdWebCandidate *candidates;
     size_t candidate_count, entity_bytes;
     char published[41];
-    size_t invocation;
+    size_t invocation, route_limit, route_host_count, starts, observed_count;
+    const char *retry_url;
     MdWebRetryReference retry;
     MdCompoundFrame compound;
     MdWebNext next;
@@ -529,6 +530,64 @@ static bool protect_web_request(const MdSession *s,MdInput *input,const MdWebDis
 
 static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
 
+static bool web_route_hosts(const MdSession *s,const MdJson *stored,int metadata,
+                            const char *initial,MdWebAccess *access)
+{
+    size_t count=0;
+    if (stored) {
+        int list=md_json_get(stored,metadata,"転送許可");
+        if (list<0 || stored->nodes[list].kind!=MD_JSON_ARRAY) return false;
+        for (int item=stored->nodes[list].child;item>=0;item=stored->nodes[item].next) {
+            const MdJsonNode *node=&stored->nodes[item];
+            char probe[MD_WEB_HOST_LIMIT+10];
+            if (count==MD_WEB_GRANT_LIMIT || node->kind!=MD_JSON_STRING || !node->text_len ||
+                node->text_len>MD_WEB_HOST_LIMIT || strlen(node->text)!=node->text_len) return false;
+            int size=snprintf(probe,sizeof probe,"https://%s/",node->text);
+            if (size<1 || (size_t)size>=sizeof probe || !md_web_url_allowed(probe,node->text) ||
+                !md_purpose_host(s->purpose,node->text)) return false;
+            for (size_t h=0;h<count;++h)
+                if (md_web_url_allowed(probe,access->route_hosts[h])) return false;
+            memcpy(access->route_hosts[count++],node->text,node->text_len+1u);
+        }
+    } else {
+        for (size_t i=0;i<s->web_host_count;++i)
+            if (md_purpose_host(s->purpose,s->web_hosts[i]))
+                memcpy(access->route_hosts[count++],s->web_hosts[i],strlen(s->web_hosts[i])+1u);
+    }
+    access->route_host_count=count;
+    for (size_t i=0;i<count;++i)
+        if (md_web_url_allowed(initial,access->route_hosts[i])) return true;
+    return false;
+}
+
+static bool route_reusable(const MdWebAttempt *attempt,const MdWebAccess *access)
+{
+    const char *url=attempt->observed_urls;
+    for (size_t i=0;i<attempt->observed_count;++i) {
+        size_t h=0;
+        while (h<access->route_host_count && !md_web_url_allowed(url,access->route_hosts[h])) ++h;
+        if (h==access->route_host_count) return false;
+        url+=strlen(url)+1u;
+    }
+    return true;
+}
+
+static char *pack_web_route(const MdWebAccess *access)
+{
+    size_t bytes=0;
+    for (size_t i=0;i<access->route_host_count;++i) bytes+=strlen(access->route_hosts[i])+1u;
+    if (!bytes) return NULL;
+    char *packed=malloc(bytes);
+    if (!packed) return NULL;
+    char *out=packed;
+    for (size_t i=0;i<access->route_host_count;++i) {
+        size_t count=strlen(access->route_hosts[i])+1u;
+        memcpy(out,access->route_hosts[i],count);
+        out+=count;
+    }
+    return packed;
+}
+
 /* A verified observation belongs to a host and conversation. A directive
    without a finite time only stops the invocation that received it. */
 static bool inspect_web_retry(const MdSession *s,const char *host,bool replay,MdWebAccess *access)
@@ -537,7 +596,7 @@ static bool inspect_web_retry(const MdSession *s,const char *host,bool replay,Md
     for (size_t i=s->accepted_turns;i>0;--i) {
         const MdWebAttempt *attempt=&s->web[i-1u];
         if (!attempt->retry.turn || !attempt->completed || !attempt->url ||
-            !md_web_url_allowed(attempt->url,host)) continue;
+            !md_web_url_allowed(attempt->retry_url ? attempt->retry_url : attempt->url,host)) continue;
         if (!attempt->retry.due) {
             if (access->invocation && access->invocation==attempt->invocation) {
                 bound=attempt;
@@ -560,7 +619,7 @@ static bool resolve_next_direct(const MdSession *s, const MdWebQuery *query, MdW
                                 char requested[MD_DOCUMENT_SOURCE_LIMIT+1]);
 
 static bool inspect_web_access(const MdSession *s, const char *request, const char *replay,
-                               const MdWebDisclosure *disclosure,
+                               const MdWebDisclosure *disclosure,MdInputGrammar grammar,
                                MdWebAccess *access, char fresh[MD_ID_LIMIT+1],
                                char host[MD_WEB_HOST_LIMIT+1], char saved_id[MD_ID_LIMIT+1],
                                char requested[MD_DOCUMENT_SOURCE_LIMIT+1]) {
@@ -583,11 +642,12 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
         memcpy(requested,url,strlen(url)+1);
     }
     if (!replay && (!s->journal || !s->web_host_count)) return true;
+    MdJson stored;
+    int metadata=-1;
     if (replay) {
-        MdJson stored;
         if (!md_json_parse(&stored,replay,strlen(replay))) return false;
         int body=md_json_get(&stored,0,"本体");
-        int metadata = md_json_get(&stored,body,"外部取得");
+        metadata=md_json_get(&stored,body,"外部取得");
         if (metadata < 0) return true;
         const char *recorded_host = text_field(&stored,metadata,"許可ホスト");
         const char *id = text_field(&stored,metadata,"作用ID");
@@ -636,6 +696,9 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     if (!md_web_url_allowed(requested,host)) return replay == NULL;
     access->host = host;
     access->url = requested;
+    bool routed=!replay || grammar>=MD_INPUT_C70_R52 || md_json_get(&stored,metadata,"転送許可")>=0;
+    if (routed &&
+        !web_route_hosts(s,replay ? &stored : NULL,metadata,requested,access)) return false;
     for (size_t i = s->accepted_turns; i != 0; --i) {
         const MdWebAttempt *prior = &s->web[i-1];
         if (!prior->url || prior->mode != query.mode ||
@@ -645,7 +708,7 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
             access->id = prior->id;
             return true;
         }
-        if (query.reuse && s->records[i-1].active) {
+        if (query.reuse && s->records[i-1].active && route_reusable(prior,access)) {
             if (!query.has_age || md_web_fresh(prior->retrieved_at,access->evaluated_at,query.maximum_age)) {
                 access->id = prior->id;
                 access->cached_document = s->records[i-1].id;
@@ -657,19 +720,33 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     }
     if (!inspect_web_retry(s,host,replay!=NULL,access)) return false;
     if (access->deferred) return true;
+    size_t available=MD_WEB_HOP_LIMIT;
     if (access->start_limited) {
         size_t used=0;
         for (size_t i=0; i<s->accepted_turns; ++i)
-            if (s->web[i].url && s->web[i].invocation==access->invocation) ++used;
+            if (s->web[i].url && s->web[i].invocation==access->invocation)
+                used+=s->web[i].starts ? s->web[i].starts : 1u;
         access->start_exhausted=used>=access->starts;
+        size_t remaining=access->start_exhausted ? 0u : access->starts-used;
+        if (remaining<available) available=remaining;
     }
+    if (routed) access->route_limit=available;
     if (!replay && !md_effect_id(fresh)) return false;
     access->id = replay ? saved_id : fresh;
     return true;
 }
 
-static MdWebReceiptPolicy web_policy(const MdSession *s, size_t turn, const MdWebAttempt *attempt) {
-    MdWebReceiptPolicy policy = {attempt->mode,attempt->rich,attempt->metered,NULL,NULL};
+static MdWebReceiptPolicy web_policy(const MdSession *s,size_t turn,const MdWebAttempt *attempt,
+                                    const char *hosts[MD_WEB_GRANT_LIMIT]) {
+    const char *host=attempt->route_hosts;
+    for (size_t i=0;i<attempt->route_host_count;++i) {
+        hosts[i]=host;
+        host+=strlen(host)+1u;
+    }
+    MdWebReceiptPolicy policy = {
+        .mode=attempt->mode,.rich=attempt->rich,.metered=attempt->metered,
+        .route_hosts=hosts,.route_host_count=attempt->route_host_count,.route_limit=attempt->route_limit
+    };
     if (!attempt->rich || attempt->mode != MD_WEB_SOURCE) return policy;
     for (size_t i = turn-1; i != 0; --i) {
         const MdWebAttempt *prior = &s->web[i-1];
@@ -685,28 +762,53 @@ static MdWebReceiptPolicy web_policy(const MdSession *s, size_t turn, const MdWe
 
 static bool prepare_web_record(const MdSession *s, size_t turn, const MdWebAttempt *attempt,
                                const MdWebObservation *observation, char **material,
-                               MdWebCandidate **candidates, size_t *candidate_count) {
+                               MdWebCandidate **candidates,size_t *candidate_count,char **observed) {
     *material = NULL;
     *candidates = NULL;
     *candidate_count = 0;
+    *observed=NULL;
     if (md_web_has_material(observation,attempt->mode)) {
         char wire[MD_WIRE_CAP];
-        if (!md_document_encode_web(&s->scope,turn,attempt->id,attempt->host,observation,
+        const char *host=attempt->host;
+        const char *grant=attempt->route_hosts;
+        for (size_t i=0;i<attempt->route_host_count;++i) {
+            if (md_web_url_allowed(observation->response.final_url,grant)) {
+                host=grant;
+                break;
+            }
+            grant+=strlen(grant)+1u;
+        }
+        if (!md_document_encode_web(&s->scope,turn,attempt->id,host,observation,
                                     attempt->rich,wire)) return false;
         *material = md_copy(wire);
-        return *material != NULL;
+        if (!*material) return false;
+    } else if (attempt->rich && attempt->mode!=MD_WEB_SOURCE &&
+               observation->interpreted==MD_WEB_OK && observation->content.candidate_count) {
+        *candidate_count=observation->content.candidate_count;
+        *candidates=malloc(*candidate_count*sizeof(**candidates));
+        if (!*candidates) return false;
+        memcpy(*candidates,observation->content.candidates,*candidate_count*sizeof(**candidates));
     }
-    if (!attempt->rich || attempt->mode == MD_WEB_SOURCE ||
-        observation->interpreted != MD_WEB_OK || !observation->content.candidate_count) return true;
-    *candidate_count = observation->content.candidate_count;
-    *candidates = malloc(*candidate_count * sizeof(**candidates));
-    if (!*candidates) return false;
-    memcpy(*candidates,observation->content.candidates,*candidate_count * sizeof(**candidates));
+    const MdWebResult *response=&observation->response;
+    if (response->hop_count>1u) {
+        size_t bytes=0;
+        for (size_t i=0;i<response->hop_count;++i)
+            if (response->hops[i].status) bytes+=strlen(response->hops[i].url)+1u;
+        *observed=malloc(bytes);
+        if (!*observed) return false;
+        char *out=*observed;
+        for (size_t i=0;i<response->hop_count;++i) {
+            if (!response->hops[i].status) continue;
+            size_t size=strlen(response->hops[i].url)+1u;
+            memcpy(out,response->hops[i].url,size);
+            out+=size;
+        }
+    }
     return true;
 }
 
 static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation *o, char *material,
-                              MdWebCandidate *candidates, size_t count) {
+                              MdWebCandidate *candidates,size_t count,char *observed) {
     MdWebAttempt *attempt = &s->web[turn-1];
     attempt->completed = true;
     attempt->interpreted = o->interpreted==MD_WEB_OK && o->response.status==MD_WEB_OK;
@@ -714,8 +816,17 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
     attempt->candidates = candidates;
     attempt->candidate_count = count;
     attempt->entity_bytes = o->response.bytes_read;
-    if (md_web_retry_observe(&o->response,&attempt->retry.due)!=MD_WEB_RETRY_UNOBSERVED)
+    attempt->starts=o->response.hop_count;
+    attempt->observed_urls=observed;
+    const char *last_observed=observed;
+    if (observed) for (size_t i=0;i<o->response.hop_count;++i) {
+        if (!o->response.hops[i].status) break;
+        if (attempt->observed_count++) last_observed+=strlen(last_observed)+1u;
+    }
+    if (md_web_retry_observe(&o->response,&attempt->retry.due)!=MD_WEB_RETRY_UNOBSERVED) {
         attempt->retry.turn=turn;
+        attempt->retry_url=last_observed;
+    }
     if (attempt->compound.plan) {
         attempt->compound_reason = o->response.status==MD_WEB_LIMIT || o->interpreted==MD_WEB_LIMIT ?
                                    "WEB_RESOURCE_LIMIT" : o->response.http_status==429u ?
@@ -740,51 +851,145 @@ static bool replay_web_result(MdSession *s, const char *wire, const char *id, co
     for (size_t i = 0; i < s->accepted_turns; ++i) {
         MdWebAttempt *attempt = &s->web[i];
         if (!attempt->url || strcmp(attempt->id,id)) continue;
-        MdWebReceiptPolicy policy = web_policy(s,i+1,attempt);
+        const char *hosts[MD_WEB_GRANT_LIMIT];
+        MdWebReceiptPolicy policy = web_policy(s,i+1,attempt,hosts);
         MdWebObservation observation;
         if (attempt->completed ||
             !md_web_receipt_decode(&s->scope,i+1,id,attempt->url,attempt->host,wire,&policy,entity,&observation))
             return false;
-        char *material;
+        char *material,*observed;
         MdWebCandidate *candidates;
         size_t count;
-        if (!prepare_web_record(s,i+1,attempt,&observation,&material,&candidates,&count)) return false;
-        accept_web_result(s,i+1,&observation,material,candidates,count);
+        if (!prepare_web_record(s,i+1,attempt,&observation,&material,&candidates,&count,&observed)) {
+            free(material); free(candidates); free(observed);
+            return false;
+        }
+        accept_web_result(s,i+1,&observation,material,candidates,count,observed);
         return true;
     }
     return false;
 }
 
+static const char *route_host(const MdWebReceiptPolicy *policy,const char *url)
+{
+    for (size_t i=0;i<policy->route_host_count;++i)
+        if (md_web_url_allowed(url,policy->route_hosts[i])) return policy->route_hosts[i];
+    return NULL;
+}
+
+static bool route_seen(const MdWebAttempt *attempt,const char *url,const char *host)
+{
+    if (!attempt->url) return false;
+    if (md_web_same_resource(attempt->url,url,host)) return true;
+    const char *seen=attempt->observed_urls;
+    for (size_t i=0;i<attempt->observed_count;++i) {
+        if (md_web_same_resource(seen,url,host)) return true;
+        seen+=strlen(seen)+1u;
+    }
+    return false;
+}
+
+static const char *route_stop(const MdSession *s,size_t turn,const MdWebReceiptPolicy *policy,
+                              const MdWebResult *response,const char *from,char target[MD_WEB_URL_LIMIT+1],
+                              const char **host)
+{
+    if (!md_web_redirect_url(from,response->location,target)) return "redirect-location";
+    *host=route_host(policy,target);
+    MdWebDisclosure disclosure={s->protected_turn,turn,false,false};
+    if (!*host || !md_private_allows(&disclosure,target,true)) return "redirect-authority";
+    for (size_t i=0;i<response->hop_count;++i)
+        if (md_web_same_resource(response->hops[i].url,target,*host)) return "redirect-cycle";
+    for (size_t i=0;i+1u<turn;++i)
+        if (!s->web[i].completed && route_seen(&s->web[i],target,*host)) return "redirect-pending";
+    int64_t due;
+    if (md_web_redirect_wait(response,&due)!=MD_WEB_RETRY_UNOBSERVED) return "redirect-retry";
+    MdWebAccess wait={.invocation=s->web[turn-1u].invocation};
+    if (!inspect_web_retry(s,*host,false,&wait) || wait.deferred) return "redirect-retry";
+    return response->hop_count>=policy->route_limit ? "redirect-limit" : NULL;
+}
+
+static void fetch_route(const MdSession *s,size_t turn,const MdWebReceiptPolicy *policy,
+                         MdWebResult *out,char *entity,size_t byte_limit)
+{
+    const MdWebAttempt *attempt=&s->web[turn-1u];
+    if (!policy->route_limit) {
+        md_web_fetch_extended(attempt->url,attempt->host,out,entity,byte_limit);
+        return;
+    }
+    int64_t start=md_web_monotonic_ms();
+    if (start<0) {
+        out->status=MD_WEB_UNAVAILABLE;
+        memcpy(out->stage,"platform",sizeof "platform");
+        return;
+    }
+    MdWebResult step;
+    char target[MD_WEB_URL_LIMIT+1];
+    char current[MD_WEB_URL_LIMIT+1];
+    memcpy(current,attempt->url,strlen(attempt->url)+1u);
+    const char *host=attempt->host;
+    for (;;) {
+        int64_t now=md_web_monotonic_ms(), elapsed=now-start;
+        if (now<0 || elapsed<0 || elapsed>=MD_WEB_TOTAL_MS) {
+            out->status=MD_WEB_TIMEOUT;
+            memcpy(out->stage,"redirect-time",sizeof "redirect-time");
+            return;
+        }
+        md_web_fetch_limited(current,host,&step,entity,byte_limit,MD_WEB_TOTAL_MS-(unsigned)elapsed);
+        size_t count=out->hop_count;
+        step.hops[count].status=step.http_status;
+        if (!step.http_status) {
+            step.http_status=out->http_status;
+            memcpy(step.final_url,out->final_url,strlen(out->final_url)+1u);
+            memcpy(step.retrieved_at,out->retrieved_at,sizeof step.retrieved_at);
+        }
+        memcpy(step.hops,out->hops,count*sizeof step.hops[0]);
+        memcpy(step.hops[count].url,current,strlen(current)+1u);
+        step.hop_count=count+1u;
+        *out=step;
+        if (out->status!=MD_WEB_REDIRECT || !md_web_redirect_status(out->http_status)) return;
+        const char *stop=route_stop(s,turn,policy,out,current,target,&host);
+        if (stop) {
+            memcpy(out->stage,stop,strlen(stop)+1u);
+            if (!strcmp(stop,"redirect-limit")) out->status=MD_WEB_LIMIT;
+            return;
+        }
+        memcpy(current,target,strlen(target)+1u);
+    }
+}
+
 static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     MdWebAttempt *attempt = &s->web[turn-1];
-    MdWebReceiptPolicy policy = web_policy(s,turn,attempt);
+    const char *hosts[MD_WEB_GRANT_LIMIT];
+    MdWebReceiptPolicy policy = web_policy(s,turn,attempt,hosts);
     MdWebObservation observation = {0};
     size_t byte_limit = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
     if (s->news_request_limit && s->news_request_limit < byte_limit) byte_limit = s->news_request_limit;
     char *entity = malloc(byte_limit+1u);
     if (!entity) return MD_ERROR;
-    observation.response.status = md_web_fetch_extended(attempt->url,attempt->host,&observation.response,entity,byte_limit);
+    fetch_route(s,turn,&policy,&observation.response,entity,byte_limit);
     observation.response.prioritize_articles = attempt->metered && attempt->mode == MD_WEB_DISCOVERY;
-    md_web_observe(&observation,attempt->host,attempt->mode);
-    char *material;
+    const char *observed_host=md_web_result_host(&observation.response,hosts,policy.route_host_count);
+    if (!observed_host) observed_host=attempt->host;
+    md_web_observe(&observation,observed_host,attempt->mode);
+    char *material,*observed;
     MdWebCandidate *candidates;
     size_t count;
     char receipt[MD_WIRE_CAP];
-    if (!prepare_web_record(s,turn,attempt,&observation,&material,&candidates,&count) ||
+    if (!prepare_web_record(s,turn,attempt,&observation,&material,&candidates,&count,&observed) ||
         !md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
                                &observation,&policy,receipt)) {
-        free(material);
-        free(candidates);
-        material = NULL;
-        candidates = NULL;
-        count = 0;
+        free(material); free(candidates); free(observed);
         observation.response.status = MD_WEB_LIMIT;
         observation.response.body_size = 0;
         observation.response.content_sha256[0] = '\0';
         memset(&observation.content,0,sizeof(observation.content));
-        md_web_observe(&observation,attempt->host,attempt->mode);
-        if (!md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
-                                   &observation,&policy,receipt)) { free(entity); return MD_ERROR; }
+        md_web_observe(&observation,observed_host,attempt->mode);
+        if (!prepare_web_record(s,turn,attempt,&observation,&material,&candidates,&count,&observed) ||
+            !md_web_receipt_encode(&s->scope,turn,attempt->id,attempt->url,attempt->host,
+                                   &observation,&policy,receipt)) {
+            free(material); free(candidates); free(observed); free(entity);
+            return MD_ERROR;
+        }
     }
     bool recorded = md_journal_append_web_receipt(s->journal,receipt,entity,observation.response.body_size);
     free(entity);
@@ -792,10 +997,11 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     if (!recorded) {
         free(material);
         free(candidates);
+        free(observed);
         return line_error(out,s->english ? "The acquisition outcome was not recorded." :
                                       "ウェブ取得の結果を保存できませんでした。",MD_ERROR);
     }
-    accept_web_result(s,turn,&observation,material,candidates,count);
+    accept_web_result(s,turn,&observation,material,candidates,count,observed);
     out->effect_wire = md_copy(receipt);
     free(out->text);
     out->text = md_output_render(receipt,s->english);
@@ -2097,9 +2303,15 @@ static bool previous_direct_plan(const MdSession *s,size_t end,MdWebNext *next,
         !query.url || strlen(query.url)>MD_DOCUMENT_SOURCE_LIMIT) return false;
     for (size_t i=plan; i<s->accepted_turns; ++i) {
         const MdWebAttempt *stage=&s->web[i];
-        if (stage->completed && stage->url && stage->host &&
-            ((stage->compound.plan==plan && stage->compound.part) || stage->next.plan==end) &&
-            md_web_same_resource(stage->url,query.url,stage->host)) {
+        if (!stage->completed ||
+            !((stage->compound.plan==plan && stage->compound.part) || stage->next.plan==end)) continue;
+        bool matched=stage->host && route_seen(stage,query.url,stage->host);
+        const char *grant=stage->route_hosts;
+        for (size_t n=0;!matched && n<stage->route_host_count;++n) {
+            matched=route_seen(stage,query.url,grant);
+            grant+=strlen(grant)+1u;
+        }
+        if (matched) {
             next->reason="WEB_CONTINUATION_ALREADY_OBSERVED";
             return true;
         }
@@ -2301,7 +2513,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
     char web_requested[MD_DOCUMENT_SOURCE_LIMIT+1];
     if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1)) {
-        if (!inspect_web_access(s,input.request,replay_decision,&disclosure,&web_access,
+        if (!inspect_web_access(s,input.request,replay_decision,&disclosure,grammar,&web_access,
                                 web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;
         if (web_access.id || web_access.next.plan || web_access.next.reason) input.web_access = &web_access;
@@ -2386,7 +2598,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     MdEffectRecord *effect = NULL;
     char *new_payload = NULL;
     size_t payload_bytes = 0;
-    char *web_url = NULL, *web_grant = NULL;
+    char *web_url=NULL, *web_grant=NULL, *web_route=NULL;
     if (change.effect != MD_EFFECT_NONE) {
         effect = effect_record(s,access.id);
         if (change.effect == MD_EFFECT_LOOKUP) {
@@ -2419,6 +2631,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
             }
         web_url = md_copy(change.web_url);
         web_grant = md_copy(change.web->host);
+        web_route = pack_web_route(change.web);
     }
     MdResult formed = {0};
     if (!document_report.data && s->binary_output.data && decision_search_report(&judgment)) {
@@ -2452,7 +2665,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         (presented && !store_judgment && !presented_copy) ||
         ((store_judgment || retain_observation) && (!retain.origin || !saved_id[0])) ||
         (store_judgment && !retain.request) ||
-        (change.fetch_web && (!web_url || !web_grant))) {
+        (change.fetch_web && (!web_url || !web_grant || (change.web->route_limit && !web_route)))) {
         md_result_release(&formed);
         free(next);
         free(presented_copy);
@@ -2461,6 +2674,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         free(new_payload);
         free(web_url);
         free(web_grant);
+        free(web_route);
         release_rechecks(&recheck_plan);
         return MD_ERROR;
     }
@@ -2483,6 +2697,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         free(new_payload);
         free(web_url);
         free(web_grant);
+        free(web_route);
         release_rechecks(&recheck_plan);
         return line_error(out,s->english ? "Session storage did not confirm the write." :
                           "会話の書込みを確定できませんでした。",MD_ERROR);
@@ -2564,6 +2779,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         memcpy(attempt->id,change.web->id,strlen(change.web->id)+1);
         attempt->url = web_url;
         attempt->host = web_grant;
+        attempt->route_hosts=web_route;
+        attempt->route_host_count=change.web->route_host_count;
+        attempt->route_limit=change.web->route_limit;
         attempt->mode = change.web_mode;
         attempt->invocation = web_access.invocation;
         attempt->rich = change.web->rich;
@@ -2679,7 +2897,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
         MdResult source={0};
         s->news_request_limit=progress.remaining;
         s->compound=(MdCompoundFrame){plan,progress.next,budget};
-        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R51,NULL,false,&source);
+        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R52,NULL,false,&source);
         s->compound=(MdCompoundFrame){0};
         s->news_request_limit=0;
         md_result_release(&source);
@@ -2688,7 +2906,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
     if (s->accepted_turns==plan && !conclude_without_sources) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R51,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R52,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -2992,7 +3210,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R51,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R52,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -3039,7 +3257,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R51,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R52,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -3458,6 +3676,7 @@ static bool enter_branch(MdSession *s,const char *target)
         /* Captured documents are evidence. Network attempts and file receipts
          * are never capabilities in the new case, even with a later grant. */
         free(s->web[i].url); free(s->web[i].host); free(s->web[i].candidates);
+        free(s->web[i].route_hosts); free(s->web[i].observed_urls);
         s->web[i]=(MdWebAttempt){0};
     }
     for (size_t i=0;i<s->effect_count;++i) free(s->effects[i].payload);
@@ -4058,6 +4277,8 @@ void md_session_close(MdSession *s) {
             free(s->web[i].url);
             free(s->web[i].host);
             free(s->web[i].candidates);
+            free(s->web[i].route_hosts);
+            free(s->web[i].observed_urls);
         }
         free(s);
     }
@@ -4091,4 +4312,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.51 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.52 (JSONL 1)"; }

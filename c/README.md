@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.51` (input contract `C70.r51`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.52` (input contract `C70.r52`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -515,3 +515,7 @@ HTTP 429 and responses carrying Retry-After with HTTP 503 retain a typed observa
 ### Continuing a direct acquisition
 
 `Fetch URL1 URL2` acquires public HTTPS sources in order. `--web-max-starts N` bounds new acquisitions started by each request, including any source steps it starts. After a verified acquisition, a new request such as `前回の取得で未接続の次のURLを取得して` continues the first pending source in the same conversation with the current host grant and budget. It advances once on verified receipt. An unknown outcome or a failed acquisition stops the sequence. The decision retains the original plan and the preceding judgment.
+
+### Bounded HTTPS redirection
+
+Public HTTPS acquisition can follow 301, 302, 303, 307 and 308 within the same deadline and start budget. Each target requires its own current host grant and public TLS endpoint. The overall limit is five attempted requests. Receipts retain the ordered attempted URLs and HTTP status when redirection occurs. Sources are cited by their final observed URL. An unapproved destination, cycle or exhausted budget stops the acquisition. Reopening a saved receipt does not issue another request.

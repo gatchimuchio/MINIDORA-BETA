@@ -21,7 +21,7 @@ typedef struct {
     unsigned error;
 } Peer;
 
-static int64_t milliseconds(void) {
+int64_t md_web_monotonic_ms(void) {
     struct timespec now;
     return clock_gettime(CLOCK_MONOTONIC,&now) ? -1 :
            (int64_t)now.tv_sec*1000 + now.tv_nsec/1000000;
@@ -98,7 +98,7 @@ static void *lookup_worker(void *context) {
     return NULL;
 }
 
-static Peer resolve_peer(const char *host) {
+static Peer resolve_peer(const char *host, int64_t end_ms) {
     Peer failed={.status=MD_WEB_UNAVAILABLE};
     if (atomic_fetch_add(&lookups,1u)>=8u) {
         atomic_fetch_sub(&lookups,1u);
@@ -118,8 +118,16 @@ static Peer resolve_peer(const char *host) {
     if (!error) error=pthread_cond_init(&job->ready,&attributes);
     pthread_condattr_destroy(&attributes);
     if (error) goto mutex;
-    if (clock_gettime(CLOCK_MONOTONIC,&deadline)) { error=errno; goto condition; }
-    deadline.tv_sec+=WEB_DNS_SECONDS;
+    int64_t now = md_web_monotonic_ms();
+    if (now < 0 || now >= end_ms) {
+        error = now < 0 ? errno : ETIMEDOUT;
+        if (now >= end_ms) failed.status=MD_WEB_TIMEOUT;
+        goto condition;
+    }
+    int64_t dns_end = now + WEB_DNS_MS;
+    if (dns_end > end_ms) dns_end=end_ms;
+    deadline.tv_sec=(time_t)(dns_end/1000);
+    deadline.tv_nsec=(long)(dns_end%1000)*1000000L;
     memcpy(job->host,host,strlen(host)+1);
     error=pthread_attr_init(&thread_attributes);
     if (error) goto condition;
@@ -159,7 +167,7 @@ typedef struct {
     size_t headers, expected;
     int64_t last_body;
     unsigned code;
-    bool have_type, have_length, have_encoding, ascii_only, body_ready;
+    bool have_type, have_length, have_encoding, have_location, ascii_only, body_ready;
     MdWebStatus status;
 } Transfer;
 
@@ -227,16 +235,18 @@ static MdWebStatus header_line(Transfer *t, const char *line, size_t size) {
         if (endpoint!=MD_WEB_OK) return endpoint;
         t->result->http_status=t->code;
         if (!utc_stamp(t->result->retrieved_at)) return MD_WEB_INVALID;
-        if (t->code>=300 && t->code<400) return MD_WEB_REDIRECT;
+        if (t->code>=300 && t->code<400)
+            return md_web_redirect_status(t->code) ? MD_WEB_OK : MD_WEB_REDIRECT;
         return t->code==200 || t->code==429 || t->code==503 ? MD_WEB_OK : MD_WEB_HTTP;
     }
     if (t->code<200) return MD_WEB_OK;
     bool retry_status=t->code==429 || t->code==503;
+    bool redirect=md_web_redirect_status(t->code);
     if (!size) {
-        if (retry_status) {
+        if (retry_status || redirect) {
             if (!utc_stamp(t->result->retrieved_at)) return MD_WEB_INVALID;
             md_web_read_retry_header(t->result,NULL,0);
-            return MD_WEB_HTTP;
+            return redirect ? MD_WEB_REDIRECT : MD_WEB_HTTP;
         }
         if (!t->have_type) return MD_WEB_MEDIA;
         t->body_ready=true;
@@ -246,7 +256,13 @@ static MdWebStatus header_line(Transfer *t, const char *line, size_t size) {
     const char *colon=memchr(line,':',size);
     if (!colon || colon==line || line[0]==' ' || line[0]=='\t') return MD_WEB_INVALID;
     size_t key=(size_t)(colon-line);
-    if (retry_status) {
+    if (redirect && key==8u && !strncasecmp(line,"Location",8)) {
+        if (t->have_location) t->result->location[0]='\0';
+        else md_web_capture_location(t->result,colon+1,size-key-1u);
+        t->have_location=true;
+        return MD_WEB_OK;
+    }
+    if (retry_status || redirect) {
         if (key==11 && !strncasecmp(line,"Retry-After",11))
             md_web_read_retry_header(t->result,colon+1,size-key-1u);
         return MD_WEB_OK;
@@ -280,7 +296,7 @@ static size_t receive_header(char *data, size_t unit, size_t count, void *contex
     Transfer *t=context;
     if (unit!=1 || t->status!=MD_WEB_OK) return 0;
     t->status=header_line(t,data,count);
-    t->last_body=milliseconds();
+    t->last_body=md_web_monotonic_ms();
     return t->status==MD_WEB_OK ? count : 0;
 }
 
@@ -295,7 +311,7 @@ static size_t receive_body(char *data, size_t unit, size_t count, void *context)
     char *body=r->extended ? r->extended : r->body;
     memcpy(body+r->bytes_read,data,accepted);
     r->bytes_read+=accepted;
-    t->last_body=milliseconds();
+    t->last_body=md_web_monotonic_ms();
     if (accepted!=count) {
         t->status=md_web_transport_failure(r,MD_WEB_LIMIT,"body",0);
         return 0;
@@ -306,7 +322,7 @@ static size_t receive_body(char *data, size_t unit, size_t count, void *context)
 static int transfer_progress(void *context, curl_off_t dl, curl_off_t now, curl_off_t ul, curl_off_t sent) {
     Transfer *t=context;
     (void)dl; (void)now; (void)ul; (void)sent;
-    if (t->body_ready && milliseconds()-t->last_body>=WEB_IDLE_MS) {
+    if (t->body_ready && md_web_monotonic_ms()-t->last_body>=WEB_IDLE_MS) {
         t->status=md_web_transport_failure(t->result,MD_WEB_TIMEOUT,"body",0);
         return 1;
     }
@@ -336,7 +352,8 @@ static MdWebStatus acquire(Transfer *t, const char *binding, long remaining_ms) 
     OPTION(CURLOPT_HTTP_CONTENT_DECODING,0L);
     OPTION(CURLOPT_PATH_AS_IS,1L);
     OPTION(CURLOPT_NOSIGNAL,1L);
-    OPTION(CURLOPT_CONNECTTIMEOUT_MS,(long)WEB_CONNECT_MS);
+    long connect_ms=remaining_ms < WEB_CONNECT_MS ? remaining_ms : WEB_CONNECT_MS;
+    OPTION(CURLOPT_CONNECTTIMEOUT_MS,connect_ms);
     OPTION(CURLOPT_TIMEOUT_MS,remaining_ms);
     OPTION(CURLOPT_USERAGENT,"MINIDORA-C/1");
     OPTION(CURLOPT_HEADERFUNCTION,receive_header);
@@ -377,10 +394,12 @@ done:
     return MD_WEB_OK;
 }
 
-MdWebStatus md_web_posix_fetch(const char *url, const char *host, MdWebResult *result) {
-    int64_t started=milliseconds();
+MdWebStatus md_web_posix_fetch(const char *url, const char *host, MdWebResult *result,
+                              unsigned remaining_ms) {
+    int64_t started=md_web_monotonic_ms();
     if (started<0) return md_web_transport_failure(result,MD_WEB_UNAVAILABLE,"session",0);
-    Peer peer=resolve_peer(host);
+    int64_t deadline=started+remaining_ms;
+    Peer peer=resolve_peer(host,deadline);
     if (peer.status!=MD_WEB_OK) return md_web_transport_failure(result,peer.status,"dns",peer.error);
     char address[INET6_ADDRSTRLEN], binding[MD_WEB_HOST_LIMIT+INET6_ADDRSTRLEN+10];
     if (!inet_ntop(peer.family,peer.address,address,sizeof address)) return MD_WEB_INVALID;
@@ -393,10 +412,10 @@ MdWebStatus md_web_posix_fetch(const char *url, const char *host, MdWebResult *r
         return md_web_transport_failure(result,MD_WEB_UNAVAILABLE,"session",0);
     CURL *curl=curl_easy_init();
     if (!curl) return MD_WEB_UNAVAILABLE;
-    int64_t now=milliseconds();
-    long remaining=(long)(WEB_TOTAL_MS-(now-started));
+    int64_t now=md_web_monotonic_ms();
     Transfer t={.curl=curl,.url=url,.host=host,.result=result,.peer=peer};
-    MdWebStatus status=now<0 || remaining<=0 ? MD_WEB_TIMEOUT : acquire(&t,binding,remaining);
+    MdWebStatus status=now<0 || now>=deadline ?
+        md_web_transport_failure(result,MD_WEB_TIMEOUT,"deadline",0) : acquire(&t,binding,(long)(deadline-now));
     curl_easy_cleanup(curl);
     return status;
 }

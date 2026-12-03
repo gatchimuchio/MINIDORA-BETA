@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define MD_WEB_URL_LIMIT 1024
 #define MD_WEB_HOST_LIMIT 253
@@ -11,6 +12,8 @@
 #define MD_NEWS_DOCUMENT_LIMIT 1500000u
 #define MD_WEB_GRANT_LIMIT 8u
 #define MD_WEB_MEDIA_LIMIT 24
+#define MD_WEB_HOP_LIMIT 5u
+#define MD_WEB_TOTAL_MS 10000u
 
 typedef enum {
     MD_WEB_OK,
@@ -36,6 +39,11 @@ typedef enum {
 } MdWebRetryHeader;
 
 typedef struct {
+    char url[MD_WEB_URL_LIMIT+1];
+    unsigned status;
+} MdWebHop;
+
+typedef struct {
     MdWebStatus status;
     unsigned http_status;
     unsigned system_error;
@@ -43,6 +51,9 @@ typedef struct {
     char final_url[MD_WEB_URL_LIMIT + 1];
     char media_type[MD_WEB_MEDIA_LIMIT + 1];
     char retrieved_at[21];
+    char location[MD_WEB_URL_LIMIT+1];
+    MdWebHop hops[MD_WEB_HOP_LIMIT];
+    size_t hop_count;
     MdWebRetryHeader retry_header;
     char retry_value[40];
     char content_sha256[65];
@@ -67,6 +78,10 @@ bool md_web_same_resource(const char *a, const char *b, const char *allowed_host
 
 /* Lexical HTTPS identity for already declared citations. This makes no request. */
 bool md_web_resource_key(const char *url, char key[MD_WEB_URL_LIMIT + 1]);
+bool md_web_redirect_url(const char *base, const char *location, char out[MD_WEB_URL_LIMIT+1]);
+bool md_web_redirect_status(unsigned status);
+const char *md_web_result_host(const MdWebResult *result, const char *const *hosts, size_t count);
+int64_t md_web_monotonic_ms(void);
 
 /* Only an OK result exposes complete UTF-8 entity bytes. Their range is
    [0, body_size) in the HTTP entity, after transport framing. Redirects
@@ -75,6 +90,8 @@ MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult 
 
 MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdWebResult *out,
                                   char *workspace, size_t byte_limit);
+MdWebStatus md_web_fetch_limited(const char *url,const char *allowed_host,MdWebResult *out,
+                                 char *workspace,size_t byte_limit,unsigned remaining_ms);
 static inline const char *md_web_entity(const MdWebResult *r) {
     return r->body_size > MD_WEB_BODY_LIMIT ? r->extended : r->body;
 }

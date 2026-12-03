@@ -72,7 +72,8 @@ static bool retry_date(const char *value, size_t size)
 
 void md_web_read_retry_header(MdWebResult *result, const char *value, size_t size)
 {
-    if (result->http_status != 429u && result->http_status != 503u) return;
+    if (result->http_status != 429u && result->http_status != 503u &&
+        !md_web_redirect_status(result->http_status)) return;
     if (!value) {
         if (result->http_status == 429u && result->retry_header == MD_WEB_RETRY_UNOBSERVED)
             result->retry_header = MD_WEB_RETRY_MISSING;
@@ -209,6 +210,78 @@ bool md_web_resource_key(const char *url,char key[MD_WEB_URL_LIMIT + 1])
     const char *separator=parsed.object[0]=='/' ? "" : "/";
     int used=snprintf(key,MD_WEB_URL_LIMIT+1,"https://%s%s%s",parsed.host,separator,parsed.object);
     return used>=0 && (size_t)used<=MD_WEB_URL_LIMIT;
+}
+
+bool md_web_redirect_status(unsigned status)
+{
+    return status==301u || status==302u || status==303u || status==307u || status==308u;
+}
+
+static void remove_dot_segments(char *path)
+{
+    char *read=path, *write=path;
+    while (*read && *read!='?') {
+        if (!strncmp(read,"/./",3u)) { read+=2; continue; }
+        if (!strncmp(read,"/../",4u) || (read[0]=='/' && read[1]=='.' && read[2]=='.' &&
+            (!read[3] || read[3]=='?'))) {
+            while (write>path && *--write!='/') {}
+            read+=3;
+            if (*read=='/') continue;
+            *write++='/';
+            break;
+        }
+        if (read[0]=='/' && read[1]=='.' && (!read[2] || read[2]=='?')) {
+            *write++='/';
+            read+=2;
+            break;
+        }
+        *write++=*read++;
+        while (*read && *read!='/' && *read!='?') *write++=*read++;
+    }
+    memmove(write,read,strlen(read)+1u);
+}
+
+bool md_web_redirect_url(const char *base,const char *location,char out[MD_WEB_URL_LIMIT+1])
+{
+    char key[MD_WEB_URL_LIMIT+1], target[MD_WEB_URL_LIMIT+1];
+    if (!location || !*location || !md_web_resource_key(base,key)) return false;
+    size_t n=strcspn(location,"#");
+    size_t prefix=0;
+    const char *authority_end=strchr(key+8,'/');
+    const char *path_end=authority_end+strcspn(authority_end,"?");
+    size_t first=strcspn(location,":/?#");
+    if (location[0]=='/' && location[1]=='/') {
+        prefix=6u;
+    } else if (location[first]==':') {
+        if (first!=5u || ascii_lower(location[0])!='h' || ascii_lower(location[1])!='t' ||
+            ascii_lower(location[2])!='t' || ascii_lower(location[3])!='p' ||
+            ascii_lower(location[4])!='s' || strncmp(location+5,"://",3u)) return false;
+        memcpy(target,"https",5u);
+        location+=5; n-=5u; prefix=5u;
+    } else {
+        const char *end=authority_end;
+        if (!n || location[0]=='?') end=!n ? key+strlen(key) : path_end;
+        else if (location[0]!='/') {
+            end=path_end;
+            while (end>authority_end && end[-1]!='/') --end;
+        }
+        prefix=(size_t)(end-key);
+    }
+    if (prefix+n>MD_WEB_URL_LIMIT) return false;
+    if (prefix!=5u) memcpy(target,key,prefix);
+    memcpy(target+prefix,location,n);
+    target[prefix+n]='\0';
+    if (!md_web_resource_key(target,out)) return false;
+    remove_dot_segments(strchr(out+8,'/'));
+    return true;
+}
+
+const char *md_web_result_host(const MdWebResult *result,const char *const *hosts,size_t count)
+{
+    if (!result->final_url[0]) return NULL;
+    for (size_t i=0; i<count; ++i)
+        if (md_web_url_allowed(result->final_url,hosts[i])) return hosts[i];
+    return NULL;
 }
 
 static bool same_object(const char *a, const char *b)
@@ -356,8 +429,14 @@ static void CALLBACK dns_complete(DWORD error, DWORD bytes, OVERLAPPED *pending)
     release_lookup(lookup);
 }
 
+int64_t md_web_monotonic_ms(void)
+{
+    return (int64_t)GetTickCount64();
+}
+
 static MdWebStatus resolve_peer(const wchar_t *host, SOCKADDR_STORAGE *peer,
-                               wchar_t ip[INET6_ADDRSTRLEN], MdWebResult *result)
+                               wchar_t ip[INET6_ADDRSTRLEN], ULONGLONG deadline,
+                               MdWebResult *result)
 {
     WSADATA ws;
     int started = WSAStartup(MAKEWORD(2, 2), &ws);
@@ -382,12 +461,22 @@ static MdWebStatus resolve_peer(const wchar_t *host, SOCKADDR_STORAGE *peer,
     lookup->host[name_length] = L'.';
     lookup->hints.ai_socktype = SOCK_STREAM;
     lookup->hints.ai_protocol = IPPROTO_TCP;
+    ULONGLONG now = GetTickCount64();
+    if (now >= deadline) {
+        release_lookup(lookup);
+        release_lookup(lookup);
+        return md_web_transport_failure(result, MD_WEB_TIMEOUT, "dns", WAIT_TIMEOUT);
+    }
+    ULONGLONG dns_deadline = now + WEB_DNS_MS;
+    if (dns_deadline > deadline) dns_deadline = deadline;
     HANDLE cancellation = NULL;
     int error = GetAddrInfoExW(lookup->host, L"443", NS_DNS, NULL, &lookup->hints,
                               &lookup->addresses, NULL, &lookup->pending,
                               dns_complete, &cancellation);
     if (error == WSA_IO_PENDING) {
-        DWORD waited = WaitForSingleObject(lookup->ready, WEB_DNS_SECONDS * 1000);
+        now = GetTickCount64();
+        DWORD waited = now < dns_deadline ?
+            WaitForSingleObject(lookup->ready, (DWORD)(dns_deadline - now)) : WAIT_TIMEOUT;
         if (waited == WAIT_OBJECT_0) error = lookup->error;
         else {
             error = waited == WAIT_TIMEOUT ? WSAETIMEDOUT : (int)GetLastError();
@@ -577,6 +666,21 @@ static void capture_retry_header(HINTERNET request, MdWebResult *result)
     if (wide != local) free(wide);
 }
 
+static void capture_location(HINTERNET request, MdWebResult *result)
+{
+    wchar_t wide[WEB_RESPONSE_LIMIT + 1];
+    if (one_header(request, WINHTTP_QUERY_LOCATION, wide, sizeof wide, NULL) != WEB_HEADER_FOUND)
+        return;
+    /* The ASCII view occupies less space and can be written left to right. */
+    char *value = (char *)wide;
+    size_t size = wcslen(wide);
+    for (size_t i = 0; i < size; ++i) {
+        if ((unsigned)wide[i] > 127u) return;
+        value[i] = (char)wide[i];
+    }
+    md_web_capture_location(result, value, size);
+}
+
 static wchar_t lower_wide(wchar_t ch)
 {
     return ch >= L'A' && ch <= L'Z' ? (wchar_t)(ch - L'A' + L'a') : ch;
@@ -683,7 +787,13 @@ static MdWebStatus response_headers(HINTERNET request, const WebAddress *expecte
     }
     if (!set_time(result)) return md_web_transport_failure(result, MD_WEB_INVALID, "metadata", 0);
     result->http_status = (unsigned)code;
-    if (code >= 300 && code < 400) return MD_WEB_REDIRECT;
+    if (code >= 300 && code < 400) {
+        if (md_web_redirect_status(result->http_status)) {
+            capture_location(request, result);
+            capture_retry_header(request, result);
+        }
+        return MD_WEB_REDIRECT;
+    }
     if (code == 204 || code == 205) return MD_WEB_EMPTY;
     if (code == 429 || code == 503) capture_retry_header(request,result);
     if (code != 200) return MD_WEB_HTTP;
@@ -822,9 +932,9 @@ static MdWebStatus request_https(HINTERNET request, const WebAddress *address,
     return status;
 }
 
-static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
+static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result, unsigned remaining_ms)
 {
-    ULONGLONG deadline = GetTickCount64() + WEB_TOTAL_MS;
+    ULONGLONG deadline = GetTickCount64() + remaining_ms;
     wchar_t host[MD_WEB_HOST_LIMIT + 1], object[MD_WEB_URL_LIMIT + 2];
     size_t host_length = strlen(parsed->host);
     for (size_t i = 0; i <= host_length; ++i) host[i] = (wchar_t)(unsigned char)parsed->host[i];
@@ -837,7 +947,7 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
 
     SOCKADDR_STORAGE peer;
     wchar_t ip[INET6_ADDRSTRLEN];
-    MdWebStatus status = resolve_peer(host, &peer, ip, result);
+    MdWebStatus status = resolve_peer(host, &peer, ip, deadline, result);
     HINTERNET session = NULL, connection = NULL, request = NULL;
     if (status == MD_WEB_OK && GetTickCount64() >= deadline) {
         status = md_web_transport_failure(result, MD_WEB_TIMEOUT, "deadline", WAIT_TIMEOUT);
@@ -848,7 +958,7 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
         DWORD header_limit = WEB_RESPONSE_LIMIT, drain_limit = MD_WEB_BODY_LIMIT, connect_retries = 1;
         DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
         if (session == NULL ||
-            !WinHttpSetTimeouts(session, WEB_DNS_SECONDS * 1000, WEB_CONNECT_MS,
+            !WinHttpSetTimeouts(session, WEB_DNS_MS, WEB_CONNECT_MS,
                                 WEB_IDLE_MS, WEB_IDLE_MS) ||
             !WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof protocols) ||
             !WinHttpSetOption(session, WINHTTP_OPTION_MAX_RESPONSE_HEADER_SIZE,
@@ -882,13 +992,34 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result)
     return status;
 }
 #endif
+
+#if !defined(_WIN32) && !defined(MD_USE_LIBCURL)
+int64_t md_web_monotonic_ms(void)
+{
+    return -1;
+}
+#endif
+
 bool md_web_body_sha256(const char *body, size_t n, char out[65])
 {
     return n <= MD_WEB_ENTITY_LIMIT && md_artifact_sha256(body,n,out);
 }
 
-MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdWebResult *out,
-                                  char *workspace, size_t byte_limit)
+void md_web_capture_location(MdWebResult *result, const char *value, size_t size)
+{
+    while (size && (*value == ' ' || *value == '\t')) { ++value; --size; }
+    while (size && (value[size-1u] == ' ' || value[size-1u] == '\t')) --size;
+    if (!size || size > MD_WEB_URL_LIMIT) return;
+    for (size_t i = 0; i < size; ++i) {
+        unsigned char c = (unsigned char)value[i];
+        if (c <= 32u || c >= 127u || c == '\\') return;
+    }
+    memcpy(result->location, value, size);
+    result->location[size] = '\0';
+}
+
+MdWebStatus md_web_fetch_limited(const char *url, const char *allowed_host, MdWebResult *out,
+                                char *workspace, size_t byte_limit, unsigned remaining_ms)
 {
     if (out == NULL) return MD_WEB_INVALID;
     *out = (MdWebResult){0};
@@ -899,11 +1030,14 @@ MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdW
     MdWebStatus status;
     if (!address(url, allowed_host, &parsed)) {
         status = md_web_transport_failure(out, MD_WEB_DENIED, "authority", 0);
+    } else if (!remaining_ms) {
+        status = md_web_transport_failure(out, MD_WEB_TIMEOUT, "deadline", 0);
     } else {
+        if (remaining_ms > WEB_TOTAL_MS) remaining_ms = WEB_TOTAL_MS;
 #ifdef _WIN32
-        status = fetch_https(&parsed, out);
+        status = fetch_https(&parsed, out, remaining_ms);
 #elif defined(MD_USE_LIBCURL)
-        status = md_web_posix_fetch(url,parsed.host,out);
+        status = md_web_posix_fetch(url,parsed.host,out,remaining_ms);
 #else
         status = md_web_transport_failure(out, MD_WEB_UNAVAILABLE, "platform", 0);
 #endif
@@ -913,12 +1047,20 @@ MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdW
         out->body_size = 0;
         out->content_sha256[0] = '\0';
     }
-    if (status != MD_WEB_HTTP || (out->http_status != 429u && out->http_status != 503u)) {
+    const bool redirect = status == MD_WEB_REDIRECT && md_web_redirect_status(out->http_status);
+    if (!redirect) out->location[0] = '\0';
+    if (!redirect && (status != MD_WEB_HTTP || (out->http_status != 429u && out->http_status != 503u))) {
         out->retry_header = MD_WEB_RETRY_UNOBSERVED;
         out->retry_value[0] = '\0';
     }
     out->status = status;
     return status;
+}
+
+MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdWebResult *out,
+                                  char *workspace, size_t byte_limit)
+{
+    return md_web_fetch_limited(url, allowed_host, out, workspace, byte_limit, WEB_TOTAL_MS);
 }
 
 MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out)

@@ -84,7 +84,8 @@ typedef struct {
     size_t invocation;
     MdWebRetryReference retry;
     MdWebNext next;
-    size_t starts;
+    char route_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];
+    size_t starts, route_host_count, route_limit;
     bool pending, deferred, rich, start_limited, start_exhausted;
 } MdWebAccess;
 

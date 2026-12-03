@@ -24,7 +24,9 @@ static void item(MdWriter *w, const char *name, const char *value) {
 
 static bool diagnostic_stage(const char *stage) {
     const char *const expected[] = {"authority","platform","dns","peer","session","connect","request",
-                                    "request-options","send","headers","metadata","body","digest","deadline"};
+                                   "request-options","send","headers","metadata","body","digest","deadline",
+                                   "redirect-location","redirect-authority","redirect-limit","redirect-cycle",
+                                   "redirect-pending","redirect-retry","redirect-time"};
     for (size_t i = 0; i < sizeof expected / sizeof expected[0]; ++i)
         if (!strcmp(stage,expected[i])) return true;
     return false;
@@ -135,12 +137,13 @@ static const char *const retry_types[] = {
     [MD_WEB_RETRY_RANGE] = "RANGE"
 };
 
-static bool write_retry(MdWriter *w, const MdWebResult *r, bool rich)
+static bool write_retry(MdWriter *w, const MdWebResult *r, const MdWebReceiptPolicy *policy)
 {
     int64_t due;
-    MdWebRetryHeader type = md_web_retry_observe(r,&due);
+    MdWebRetryHeader type=md_web_retry_observe(r,&due);
+    if (type==MD_WEB_RETRY_UNOBSERVED && policy->route_limit) type=md_web_redirect_wait(r,&due);
     if (type == MD_WEB_RETRY_UNOBSERVED) return true;
-    if (!rich || !r->final_url[0]) return false;
+    if (!policy->rich || !r->final_url[0]) return false;
     md_write(w,",\"Retry-After\":{");
     item(w,"種別",retry_types[type]);
     if (type == MD_WEB_RETRY_VALUE) {
@@ -158,13 +161,64 @@ static bool write_retry(MdWriter *w, const MdWebResult *r, bool rich)
     return w->ok;
 }
 
+static const char *route_host(const MdWebReceiptPolicy *policy, const char *url)
+{
+    for (size_t i=0; i<policy->route_host_count; ++i)
+        if (md_web_url_allowed(url,policy->route_hosts[i])) return policy->route_hosts[i];
+    return NULL;
+}
+
+static bool receipt_route(const MdWebResult *r, const char *url, const char *host,
+                           const MdWebReceiptPolicy *policy)
+{
+    if (!policy->route_limit)
+        return !r->hop_count && strncmp(r->stage,"redirect-",9u) &&
+               (!r->final_url[0] || md_web_same_resource(r->final_url,url,host));
+    if (!policy->rich || !policy->route_hosts || !policy->route_host_count ||
+        policy->route_host_count>MD_WEB_GRANT_LIMIT || policy->route_limit>MD_WEB_HOP_LIMIT ||
+        r->hop_count>policy->route_limit || !route_host(policy,url)) return false;
+    if (!r->hop_count) return !r->http_status && !r->final_url[0];
+    if (!md_web_same_resource(r->hops[0].url,url,host)) return false;
+    const MdWebHop *response=NULL;
+    const char *response_host=NULL;
+    for (size_t i=0; i<r->hop_count; ++i) {
+        const MdWebHop *hop=&r->hops[i];
+        const char *grant=route_host(policy,hop->url);
+        if (!grant || hop->status>599u || (hop->status && hop->status<200u) ||
+            (i+1u<r->hop_count && !md_web_redirect_status(hop->status))) return false;
+        for (size_t earlier=0; earlier<i; ++earlier)
+            if (md_web_same_resource(r->hops[earlier].url,hop->url,grant)) return false;
+        if (hop->status) {
+            response=hop;
+            response_host=grant;
+        }
+    }
+    if (!response) return !r->http_status && !r->final_url[0];
+    return r->http_status==response->status &&
+           md_web_same_resource(r->final_url,response->url,response_host);
+}
+
+static void write_route(MdWriter *w, const MdWebResult *r)
+{
+    md_write(w,",\"接続経路\":[");
+    for (size_t i=0; i<r->hop_count; ++i) {
+        const MdWebHop *hop=&r->hops[i];
+        md_write(w,i ? ",{" : "{");
+        item(w,"URL",hop->url);
+        char tail[40];
+        int n=snprintf(tail,sizeof tail,",\"HTTP状態\":%u}",hop->status);
+        if (n<=0 || (size_t)n>=sizeof tail) { w->ok=false; return; }
+        md_write(w,tail);
+    }
+    md_write(w,"]");
+}
+
 bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
                             const char *url, const char *host, const MdWebObservation *o,
                             const MdWebReceiptPolicy *policy, char wire[MD_WIRE_CAP]) {
     const MdWebResult *r = &o->response;
     char rid[MD_ID_LIMIT+1], intent[MD_ID_LIMIT+1];
-    if (!result_fields(r) ||
-        (r->final_url[0] && !md_web_same_resource(r->final_url,url,host)) ||
+    if (!result_fields(r) || !receipt_route(r,url,host,policy) ||
         !md_make_id(rid,"web-receipt",turn) || !md_make_id(intent,"judgment",turn)) return false;
     MdWriter w = {wire,0,MD_WIRE_CAP,true};
     md_record_start(&w,"作用結果",rid,scope);
@@ -183,6 +237,8 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
     int n = snprintf(position,sizeof(position),",\"HTTP状態\":%u",r->http_status);
     if (n <= 0 || (size_t)n >= sizeof(position)) return false;
     md_write(&w,position);
+    if (policy->route_limit && (r->hop_count!=1u || (r->http_status>=300u && r->http_status<400u)))
+        write_route(&w,r);
     if (policy->rich) {
         md_write(&w,policy->mode == MD_WEB_SOURCE ? ",\"観測版\":2" : ",\"観測版\":2,\"探索\":true");
         if (policy->mode == MD_WEB_CATALOG) md_write(&w,",\"書誌候補\":true");
@@ -199,7 +255,7 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
         }
         observed_metadata(&w,&o->content);
     } else md_write(&w,",\"情報時点\":null");
-    if (!write_retry(&w,r,policy->rich)) return false;
+    if (!write_retry(&w,r,policy)) return false;
     if (r->stage[0]) {
         md_write(&w,",");
         item(&w,"取得段階",r->stage);
@@ -271,6 +327,29 @@ static bool read_retry(const MdJson *j, int at, MdWebResult *r)
     return false;
 }
 
+static bool read_route(const MdJson *j, int at, const char *url,
+                       const MdWebReceiptPolicy *policy, MdWebResult *r)
+{
+    if (!policy->route_limit) return at<0;
+    if (at<0) {
+        size_t bytes=strlen(url);
+        if (bytes>MD_WEB_URL_LIMIT) return false;
+        memcpy(r->hops[0].url,url,bytes+1u);
+        r->hops[0].status=r->http_status;
+        r->hop_count=1;
+        return true;
+    }
+    if (j->nodes[at].kind!=MD_JSON_ARRAY) return false;
+    for (int row=j->nodes[at].child; row>=0; row=j->nodes[row].next) {
+        if (r->hop_count>=MD_WEB_HOP_LIMIT || j->nodes[row].kind!=MD_JSON_OBJECT) return false;
+        MdWebHop *hop=&r->hops[r->hop_count];
+        if (!field_copy(j,row,"URL",hop->url,sizeof hop->url,NULL) ||
+            !unsigned_field(j,md_json_get(j,row,"HTTP状態"),599,&hop->status)) return false;
+        ++r->hop_count;
+    }
+    return true;
+}
+
 bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
                             const char *url, const char *host, const char *wire,
                             const MdWebReceiptPolicy *policy, const char *entity, MdWebObservation *o) {
@@ -285,7 +364,9 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
         !field_copy(&j,body,"最終URL",r->final_url,sizeof(r->final_url),NULL) ||
         !field_copy(&j,body,"取得時点",r->retrieved_at,sizeof(r->retrieved_at),NULL) ||
         !field_copy(&j,body,"資料種別",r->media_type,sizeof(r->media_type),NULL) ||
-        !unsigned_field(&j,http,599,&r->http_status)) return false;
+        !unsigned_field(&j,http,599,&r->http_status) ||
+        !read_route(&j,md_json_get(&j,body,"接続経路"),url,policy,r) ||
+        !receipt_route(r,url,host,policy)) return false;
     int budget = md_json_get(&j,body,"取得上限");
     if (budget >= 0) {
         unsigned limit;
@@ -319,7 +400,9 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
             return false;
         r->bytes_read = count;
     }
-    md_web_observe(o,host,policy->mode);
+    const char *final_host=policy->route_limit ?
+        md_web_result_host(r,policy->route_hosts,policy->route_host_count) : host;
+    md_web_observe(o,final_host ? final_host : host,policy->mode);
     char canonical[MD_WIRE_CAP];
     return md_web_receipt_encode(scope,turn,id,url,host,o,policy,canonical) && !strcmp(wire,canonical);
 }

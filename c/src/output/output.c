@@ -2885,6 +2885,20 @@ static char *render_web(const MdJson *j, int body, bool english) {
          !strcmp(status,"不許可") || !strcmp(status,"転送不許可") ? "The destination is outside the permitted acquisition." :
          !strcmp(status,"上限超過") ? "The source exceeded the acquisition limit." :
          "No supported complete source text was acquired.") : status;
+    const char *stage=string_field(j,body,"取得段階");
+    if (stage && !strcmp(stage,"redirect-cycle"))
+        message=english ? "The redirect leads back to an observed URL." : "転送が取得経路上のURLへ戻るため停止しました。";
+    else if (stage && !strcmp(stage,"redirect-retry"))
+        message=english ? "The redirect is deferred by a retry instruction." : "再取得の待機指示に従って転送を保留しました。";
+    else if (stage && !strcmp(stage,"redirect-pending"))
+        message=english ? "An earlier attempt at the redirect target has an unknown outcome." :
+                          "転送先への以前の取得結果が不明なため停止しました。";
+    else if (stage && !strcmp(stage,"redirect-location"))
+        message=english ? "The server did not supply a usable HTTPS redirect target." :
+                          "有効なHTTPSの転送先を確認できませんでした。";
+    else if (stage && !strcmp(stage,"redirect-limit"))
+        message=english ? "The connection budget was exhausted before the redirect." :
+                          "接続回数の上限に達したため転送せずに停止しました。";
     char text[2000];
     int retry = md_json_get(j,body,"Retry-After");
     const char *directive=string_field(j,retry,"原値");

@@ -133,6 +133,37 @@ static bool retry_http_date(const char *value, int64_t *seconds)
     return !memcmp(value,weekdays[((days+4)%7+7)%7],3);
 }
 
+static MdWebRetryHeader retry_value_due(const MdWebResult *response,int64_t received,int64_t *due)
+{
+    const char *value=response->retry_value;
+    const char *end=memchr(value,'\0',sizeof response->retry_value);
+    if (!end || end==value) return MD_WEB_RETRY_INVALID;
+    size_t digits=strspn(value,"0123456789");
+    if (digits!=(size_t)(end-value))
+        return retry_http_date(value,due) ? MD_WEB_RETRY_VALUE : MD_WEB_RETRY_INVALID;
+    if (digits>12u) return MD_WEB_RETRY_RANGE;
+    int64_t delay=0;
+    for (size_t i=0; i<digits; ++i) delay=delay*10+value[i]-'0';
+    *due=received+delay;
+    return MD_WEB_RETRY_VALUE;
+}
+
+MdWebRetryHeader md_web_redirect_wait(const MdWebResult *response,int64_t *due)
+{
+    *due=0;
+    int64_t received;
+    if (response->status!=MD_WEB_REDIRECT || !md_web_redirect_status(response->http_status) ||
+        !md_web_unix_seconds(response->retrieved_at,&received)) return MD_WEB_RETRY_UNOBSERVED;
+    MdWebRetryHeader kind=response->retry_header;
+    if (kind!=MD_WEB_RETRY_VALUE) return kind==MD_WEB_RETRY_MISSING ? MD_WEB_RETRY_UNOBSERVED : kind;
+    kind=retry_value_due(response,received,due);
+    if (kind==MD_WEB_RETRY_VALUE && *due<=received) {
+        *due=0;
+        return MD_WEB_RETRY_UNOBSERVED;
+    }
+    return kind;
+}
+
 MdWebRetryHeader md_web_retry_observe(const MdWebResult *response, int64_t *due)
 {
     *due = 0;
@@ -151,25 +182,10 @@ MdWebRetryHeader md_web_retry_observe(const MdWebResult *response, int64_t *due)
     }
     if (type != MD_WEB_RETRY_VALUE) return MD_WEB_RETRY_UNOBSERVED;
 
-    const char *value = response->retry_value;
-    const char *end = memchr(value,'\0',sizeof response->retry_value);
-    if (end && end != value) {
-        size_t digits = strspn(value,"0123456789");
-        if (digits == (size_t)(end-value)) {
-            if (digits > 12u) return MD_WEB_RETRY_RANGE;
-            int64_t delay = 0;
-            for (size_t i = 0; i < digits; ++i) delay = delay*10 + value[i]-'0';
-            *due = received+(delay ? delay : 1);
-            return type;
-        }
-        int64_t date;
-        if (retry_http_date(value,&date)) {
-            *due = date > received ? date : received+1;
-            return type;
-        }
-    }
-    *due = received+60;
-    return MD_WEB_RETRY_INVALID;
+    type=retry_value_due(response,received,due);
+    if (type==MD_WEB_RETRY_VALUE && *due<=received) *due=received+1;
+    if (type==MD_WEB_RETRY_INVALID) *due=received+60;
+    return type;
 }
 
 bool md_web_publication_time(const char *stamp, int64_t *seconds)

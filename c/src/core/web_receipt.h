@@ -17,6 +17,8 @@ typedef struct {
     bool rich;
     bool metered;
     const char *previous_evidence, *previous_hash;
+    const char *const *route_hosts;
+    size_t route_host_count, route_limit;
 } MdWebReceiptPolicy;
 
 

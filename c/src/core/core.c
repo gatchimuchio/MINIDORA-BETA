@@ -675,6 +675,18 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
             if (size<=0 || (size_t)size>=sizeof decimal) return false;
             md_write(&w,decimal);
         }
+        if (change->web->route_host_count) {
+            int size=snprintf(decimal,sizeof decimal,",\"転送上限\":%zu",change->web->route_limit);
+            if (size<=0 || (size_t)size>=sizeof decimal) return false;
+            md_write(&w,decimal);
+            md_write(&w,",\"転送許可\":[");
+            for (size_t i=0;i<change->web->route_host_count;++i) {
+                const char *host=change->web->route_hosts[i];
+                if (i) md_write(&w,",");
+                md_quote_n(&w,host,strlen(host));
+            }
+            md_write(&w,"]");
+        }
         if (change->web->evaluated_at[0]) {
             md_write(&w,",\"鮮度基準\":");
             md_quote_n(&w,change->web->evaluated_at,20);
