@@ -5943,12 +5943,14 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
     return MD_LANGUAGE_UNSUPPORTED;
 }
 
-MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t begin, size_t end,
-                                      const char *topic, size_t topic_length,
-                                      const MdLanguageOptions *options, MdLanguageResult *out) {
+MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
+                                              const MdChatSpan *ranges, size_t range_count,
+                                              const char *topic, size_t topic_length,
+                                              const MdLanguageOptions *options, MdLanguageResult *out) {
     if (!out) return MD_LANGUAGE_INVALID;
     *out = (MdLanguageResult){0};
-    if (!source || length > MD_TEXT_LIMIT || begin > end || end > length ||
+    if (!source || length > MD_TEXT_LIMIT || !ranges || !range_count ||
+        range_count > MD_LANGUAGE_PIECE_LIMIT ||
         !md_utf8_valid(source,length) || memchr(source,'\0',length) ||
         (!topic && topic_length) || (topic &&
          (topic_length > MD_TEXT_LIMIT || !md_utf8_valid(topic,topic_length) || memchr(topic,'\0',topic_length))) ||
@@ -5957,19 +5959,43 @@ MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t
         !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
         !safe_source(source,length)) return MD_LANGUAGE_INVALID;
 
-    MdChatSummary selection = {0};
-    MdChatStatus selected = md_chat_summarize_semantic(source,length,begin,end,topic,topic_length,
-                                                       MD_LANGUAGE_PIECE_LIMIT,&selection);
-    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
-    if (selected == MD_CHAT_LIMIT || selection.selected.more) return MD_LANGUAGE_LIMIT;
-    if (selected != MD_CHAT_FOUND || !selection.selected.count) return MD_LANGUAGE_UNSUPPORTED;
+    for (size_t i = 0; i < range_count; ++i)
+        if (ranges[i].begin >= ranges[i].end || ranges[i].end > length ||
+            (i && ranges[i-1u].end > ranges[i].begin)) return MD_LANGUAGE_INVALID;
 
+    MdChatSummary selection = {0};
     MdChatResult passages = {0};
-    selected = md_chat_select(MD_CHAT_EXTRACT,source,length,begin,end,NULL,0,
-                              MD_LANGUAGE_PIECE_LIMIT,&passages);
-    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
-    if (selected == MD_CHAT_LIMIT || passages.more) return MD_LANGUAGE_LIMIT;
-    if (selected != MD_CHAT_FOUND || !passages.count) return MD_LANGUAGE_UNSUPPORTED;
+    for (size_t r = 0; r < range_count; ++r) {
+        MdChatSummary local_selection = {0};
+        MdChatStatus selected = md_chat_summarize_semantic(source,length,ranges[r].begin,ranges[r].end,
+                                                           topic,topic_length,MD_LANGUAGE_PIECE_LIMIT,
+                                                           &local_selection);
+        if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+        if (selected == MD_CHAT_LIMIT || local_selection.selected.more) return MD_LANGUAGE_LIMIT;
+        if (selected == MD_CHAT_FOUND) {
+            for (size_t i = 0; i < local_selection.selected.count; ++i) {
+                if (selection.selected.count == MD_LANGUAGE_PIECE_LIMIT) return MD_LANGUAGE_LIMIT;
+                selection.selected.spans[selection.selected.count++] = local_selection.selected.spans[i];
+            }
+        } else if (selected != MD_CHAT_NOT_FOUND || !topic_length) {
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+
+        MdChatResult local_passages = {0};
+        selected = md_chat_select(MD_CHAT_EXTRACT,source,length,ranges[r].begin,ranges[r].end,
+                                  NULL,0,MD_LANGUAGE_PIECE_LIMIT,&local_passages);
+        if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+        if (selected == MD_CHAT_LIMIT || local_passages.more) return MD_LANGUAGE_LIMIT;
+        if (selected == MD_CHAT_FOUND) {
+            for (size_t i = 0; i < local_passages.count; ++i) {
+                if (passages.count == MD_LANGUAGE_PIECE_LIMIT) return MD_LANGUAGE_LIMIT;
+                passages.spans[passages.count++] = local_passages.spans[i];
+            }
+        } else if (selected != MD_CHAT_NOT_FOUND) {
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+    }
+    if (!selection.selected.count || !passages.count) return MD_LANGUAGE_UNSUPPORTED;
 
     MdLanguageResult result = {0};
     MdLanguagePiece *piece = &result.pieces[0];
@@ -5977,9 +6003,13 @@ MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t
     Discourse discourse = {0};
     MdLanguageOptions presentation = *options;
     bool output_language_known = false, has_output = false, proper_name = false;
-    size_t first_source = end, last_source = begin;
+    size_t first_source = ranges[0].end, last_source = ranges[0].begin;
+    size_t passage_range = 0, previous_range = SIZE_MAX;
     for (size_t i = 0; i < passages.count; ++i) {
         MdChatSpan span = passages.spans[i];
+        while (passage_range < range_count && span.begin >= ranges[passage_range].end) ++passage_range;
+        if (passage_range >= range_count || span.begin < ranges[passage_range].begin ||
+            span.end > ranges[passage_range].end) return MD_LANGUAGE_INVALID;
         Slice text = slice(source+span.begin,span.end-span.begin);
         bool include = false;
         for (size_t s = 0; s < selection.selected.count; ++s)
@@ -5988,8 +6018,11 @@ MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t
                 include = true;
                 break;
             }
-        if ((discourse.count || discourse.saturated) &&
-            md_chat_paragraph_break(source,discourse.source.end,span.begin)) reset_discourse(&discourse);
+        if (previous_range != SIZE_MAX && previous_range != passage_range)
+            reset_discourse(&discourse);
+        else if ((discourse.count || discourse.saturated) &&
+                 md_chat_paragraph_break(source,discourse.source.end,span.begin)) reset_discourse(&discourse);
+        previous_range = passage_range;
 
         Sentence sentence;
         bool source_english = false;
@@ -6037,5 +6070,12 @@ MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t
     result.count = 1;
     *out = result;
     return MD_LANGUAGE_COMPLETE;
+}
+
+MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t begin, size_t end,
+                                      const char *topic, size_t topic_length,
+                                      const MdLanguageOptions *options, MdLanguageResult *out) {
+    MdChatSpan range = {begin,end};
+    return md_language_summarize_ranges(source,length,&range,1u,topic,topic_length,options,out);
 }
 

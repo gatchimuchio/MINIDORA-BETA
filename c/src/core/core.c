@@ -1807,9 +1807,12 @@ typedef struct {
     const MdRecorded *attached_text;
     const MdRecorded *retained_binary;
     const MdRecorded *result_owner;
+    MdChatSpan accepted_source_spans[MD_CHAT_RESULT_LIMIT];
+    size_t accepted_source_count;
     unsigned confidence;
     bool has_confidence;
-    bool literal, derived, prefer_result, allow_partial_result, partial_result, shared_result, prefer_code;
+    bool literal, derived, prefer_result, allow_partial_result, prefer_source;
+    bool partial_result, shared_result, prefer_code;
     const char *result_path;
     const MdJson *origin_record;
     int origin_block;
@@ -1875,6 +1878,153 @@ static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t 
     return false;
 }
 
+static bool append_chat_source_span(ChatSource *source,size_t begin,size_t end)
+{
+    if (begin>=end || end>source->length) return false;
+    if (source->accepted_source_count) {
+        MdChatSpan *last=&source->accepted_source_spans[source->accepted_source_count-1u];
+        if (begin<last->begin) return false;
+        if (begin<=last->end) {
+            if (end>last->end) last->end=end;
+            return true;
+        }
+    }
+    if (source->accepted_source_count==MD_CHAT_RESULT_LIMIT) return false;
+    source->accepted_source_spans[source->accepted_source_count++]=(MdChatSpan){begin,end};
+    return true;
+}
+
+static bool collect_chat_source_spans(ChatSource *source,const MdJson *record,int node,bool *partial)
+{
+    if (kind(record,node,MD_JSON_ARRAY)) {
+        for (int item=record->nodes[node].child;item>=0;item=record->nodes[item].next)
+            if (!collect_chat_source_spans(source,record,item,partial)) return false;
+        return true;
+    }
+    if (!kind(record,node,MD_JSON_OBJECT)) return false;
+
+    int type=field(record,node,"種別");
+    if (str_is(record,type,"未変換")) {
+        *partial=true;
+        return true;
+    }
+    if (str_is(record,type,"文") || str_is(record,type,"部分文") || str_is(record,type,"引用")) {
+        int id=field(record,node,"資料ID"), position=field(record,node,"原文位置");
+        size_t begin,end;
+        if (!nonempty_string(record,id) || strcmp(record->nodes[id].text,source->id) ||
+            !span_value(record,position,source->text,source->length,&begin,&end) ||
+            !append_chat_source_span(source,begin,end)) return false;
+        return true;
+    }
+
+    static const char *const nested[] = {"成果ブロック","項目","部分","行","値"};
+    for (size_t i=0;i<sizeof(nested)/sizeof(*nested);++i) {
+        int child=field(record,node,nested[i]);
+        if (child>=0 && !collect_chat_source_spans(source,record,child,partial)) return false;
+    }
+    return true;
+}
+
+static bool chat_result_source_id(const MdJson *record,int node,const char **id)
+{
+    if (kind(record,node,MD_JSON_ARRAY)) {
+        for (int item=record->nodes[node].child;item>=0;item=record->nodes[item].next)
+            if (!chat_result_source_id(record,item,id)) return false;
+        return true;
+    }
+    if (!kind(record,node,MD_JSON_OBJECT)) return false;
+    int type=field(record,node,"種別");
+    if (str_is(record,type,"未変換")) return true;
+    if (str_is(record,type,"文") || str_is(record,type,"部分文") || str_is(record,type,"引用")) {
+        int source=field(record,node,"資料ID");
+        if (!nonempty_string(record,source)) return false;
+        const char *found=record->nodes[source].text;
+        if (*id && strcmp(*id,found)) return false;
+        *id=found;
+        return true;
+    }
+    static const char *const nested[] = {"成果ブロック","項目","部分","行","値"};
+    for (size_t i=0;i<sizeof(nested)/sizeof(*nested);++i) {
+        int child=field(record,node,nested[i]);
+        if (child>=0 && !chat_result_source_id(record,child,id)) return false;
+    }
+    return true;
+}
+
+static bool assign_original_chat_source_wire(const RequestContext *ctx,const char *wire,
+                                             const char *wanted,ChatSource *source)
+{
+    if (!wire || !md_json_parse(&source->saved,wire,strlen(wire))) return false;
+    MdJson *candidate=&source->saved;
+    int id=field(candidate,0,"識別");
+    if (!nonempty_string(candidate,id) ||
+        !header(candidate,"原文",candidate->nodes[id].text,ctx->scope) ||
+        strcmp(candidate->nodes[id].text,wanted)) return false;
+    int text=field(candidate,field(candidate,0,"本体"),"原文");
+    if (!nonempty_string(candidate,text)) return false;
+    source->id=candidate->nodes[id].text;
+    source->text=candidate->nodes[text].text;
+    source->length=source->end=candidate->nodes[text].text_len;
+    source->begin=0;
+    return true;
+}
+
+static bool assign_original_chat_source(const RequestContext *ctx,const MdRecorded *prior,
+                                        const char *wanted,ChatSource *source)
+{
+    if (prior && assign_original_chat_source_wire(ctx,prior->origin_wire,wanted,source)) return true;
+
+    size_t visible=visible_history(ctx,wanted);
+    for (size_t i=visible;i>0;--i) {
+        const MdRecorded *record=&ctx->records[i-1u];
+        if (record==prior || !record->origin_wire) continue;
+        if (assign_original_chat_source_wire(ctx,record->origin_wire,wanted,source)) return true;
+    }
+    return false;
+}
+
+static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded *owner,
+                                     ChatSource *source,DecisionDetails *details,const char **reason)
+{
+    const char *wire=md_record_wire(owner);
+    MdJson prior;
+    if (!wire || !md_json_parse(&prior,wire,strlen(wire)) ||
+        !header(&prior,"判断",owner->id,ctx->scope)) return MD_ERROR;
+    int body=field(&prior,0,"本体"), blocks=field(&prior,body,"成果ブロック");
+    const char *source_id=NULL;
+    if (!kind(&prior,blocks,MD_JSON_ARRAY) || !chat_result_source_id(&prior,blocks,&source_id) || !source_id) {
+        *reason = "CHAT_TARGET_UNSUPPORTED";
+        return MD_OK;
+    }
+
+    source->result_owner=owner;
+    const MdRecorded *selected=NULL;
+    MdDocumentView doc={0};
+    MdStatus status=find_document(ctx,source_id,&source->saved,&doc,&selected);
+    if (status!=MD_OK) return status;
+    if (selected) {
+        if (!selected->active) {
+            *reason = "DOCUMENT_NOT_AVAILABLE";
+            return MD_OK;
+        }
+        details->document_id=selected->id;
+        if (!assign_attached_source(source,selected,&doc)) return MD_ERROR;
+    } else if (!assign_original_chat_source(ctx,owner,source_id,source)) {
+        *reason = "CHAT_TARGET_UNSUPPORTED";
+        return MD_OK;
+    }
+
+    bool partial=str_is(&prior,field(&prior,body,"状態"),"部分確定");
+    if (!collect_chat_source_spans(source,&prior,blocks,&partial) || !source->accepted_source_count) {
+        *reason = "CHAT_TARGET_UNSUPPORTED";
+        return MD_OK;
+    }
+    source->begin=source->accepted_source_spans[0].begin;
+    source->end=source->accepted_source_spans[source->accepted_source_count-1u].end;
+    source->partial_result=partial;
+    return MD_OK;
+}
+
 static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int target,
                              ChatSource *source, DecisionDetails *d, const char **reason) {
     int kind_node = field(j,target,"種別"), id_node = field(j,target,"識別");
@@ -1919,6 +2069,10 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
             if (fixed && (!prior || fixed>prior)) prior=fixed;
         }
         if (!prior) { *reason = known ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING"; return MD_OK; }
+        if (source->prefer_source) {
+            use_judgment(d,prior->id);
+            return chat_judgment_source(ctx,prior,source,d,reason);
+        }
         if (source->prefer_result || source->prefer_code) {
             const char *wire = md_record_wire(prior);
             MdJson *record = &source->saved;
@@ -12315,8 +12469,14 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
                               MdChatOperation operation, size_t limit, bool table, bool json,
                               const char *topic, size_t topic_length, DecisionDetails *d, const char **reason) {
     char result_text[MD_TEXT_LIMIT+1u];
-    ChatSource source = {.result_buffer=result_text,.result_buffer_capacity=sizeof result_text,
-                         .prefer_result=true,.allow_partial_result=true};
+    ChatSource source = {0};
+    if (operation==MD_CHAT_SUMMARY) source.prefer_source=true;
+    else {
+        source.result_buffer=result_text;
+        source.result_buffer_capacity=sizeof result_text;
+        source.prefer_result=true;
+        source.allow_partial_result=true;
+    }
     MdStatus resolved = chat_source(ctx,j,target,&source,d,reason);
     if (resolved != MD_OK || !source.text) return resolved;
     if (source.partial_result) d->partial_selection=true;
@@ -12330,8 +12490,11 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
         MdLanguageOptions options = chat_language_options(ctx,locale,false,true,NULL,NULL,NULL,NULL);
         MdLanguageResult composed = {0};
         d->language_data = chat_language_data_version(ctx);
-        MdLanguageStatus status = md_language_summarize(source.text,source.length,source.begin,source.end,
-                                                        topic,topic_length,&options,&composed);
+        MdLanguageStatus status = source.accepted_source_count
+            ? md_language_summarize_ranges(source.text,source.length,source.accepted_source_spans,
+                                           source.accepted_source_count,topic,topic_length,&options,&composed)
+            : md_language_summarize(source.text,source.length,source.begin,source.end,
+                                    topic,topic_length,&options,&composed);
         if (status != MD_LANGUAGE_COMPLETE || composed.count != 1u) {
             *reason = status == MD_LANGUAGE_LIMIT ? "CHAT_RESOURCE_LIMIT" :
                       status == MD_LANGUAGE_INVALID ? "CHAT_LANGUAGE_INPUT_INVALID" :

@@ -1882,13 +1882,22 @@ static bool chat_targets(Cursor c, MdSurface *out)
     if (c.dialogue && composition_action(out->operation) && !composition_arguments(&c,out)) return false;
     if (c.dialogue_r4 && !strcmp(out->operation,"起草") && (out->draft_format = draft_format(c))) return true;
     if (c.dialogue) select_topic_role(&c,out);
+    if (c.dialogue_r13 && !strcmp(out->operation,"要約") && c.at < c.end) {
+        MdSurface modifiers=*out;
+        if (chat_modifiers(c,&modifiers)) {
+            modifiers.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            *out=modifiers;
+            return true;
+        }
+    }
     if (c.dialogue_r13 &&
         (!strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約")) &&
         focused_chat_selection(c,out)) return true;
     if (requested_result(c,out)) return true;
     if (c.at == c.end) {
         if (!strcmp(out->operation,"再表示") || !strcmp(out->operation,"理由") ||
-            !strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"形式変換") ||
+            !strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約") ||
+            !strcmp(out->operation,"形式変換") ||
             !strcmp(out->operation,"説明"))
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
         return true;

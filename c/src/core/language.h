@@ -209,6 +209,15 @@ MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t
                                       const char *topic, size_t topic_length,
                                       const MdLanguageOptions *options, MdLanguageResult *out);
 
+/* Compose one sentence from a bounded, ordered set of accepted source ranges.
+   Ranges remain tied to the original UTF-8 source; rendered results are not
+   treated as a replacement source for the decision. */
+MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
+                                              const MdChatSpan *ranges, size_t range_count,
+                                              const char *topic, size_t topic_length,
+                                              const MdLanguageOptions *options,
+                                              MdLanguageResult *out);
+
 /* Render the supplied propositional body with an optional exact sentence
    count. Failure leaves no generated body. Source ranges remain in UTF-8. */
 MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,
