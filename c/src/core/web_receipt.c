@@ -198,6 +198,32 @@ static bool receipt_route(const MdWebResult *r, const char *url, const char *hos
            md_web_same_resource(r->final_url,response->url,response_host);
 }
 
+static bool receipt_redirect_wait(const MdWebObservation *o,size_t turn,
+                                  const MdWebReceiptPolicy *policy)
+{
+    const MdWebRetryReference *prior=&o->redirect_wait;
+    const MdWebResult *result=&o->response;
+    if (!policy->wait_evidence) return !prior->turn;
+    if (!policy->route_limit || !policy->rich) return false;
+    if (strcmp(result->stage,"redirect-retry")) return !prior->turn;
+    if (result->status!=MD_WEB_REDIRECT || !result->hop_count ||
+        !md_web_redirect_status(result->hops[result->hop_count-1u].status)) return false;
+    int64_t deadline;
+    if (md_web_redirect_wait(result,&deadline)!=MD_WEB_RETRY_UNOBSERVED) return !prior->turn;
+    int64_t received, checked;
+    if (!prior->turn || prior->turn>=turn || prior->due<0 ||
+        !md_web_unix_seconds(result->retrieved_at,&received) ||
+        !md_web_unix_seconds(prior->checked,&checked) || checked<received ||
+        (prior->due && checked>=prior->due)) return false;
+    const char *host=route_host(policy,result->location);
+    char target[MD_WEB_URL_LIMIT+1];
+    if (!host || !md_web_redirect_url(result->final_url,result->location,target) ||
+        strcmp(result->location,target)) return false;
+    for (size_t i=0;i<result->hop_count;++i)
+        if (md_web_same_resource(result->hops[i].url,target,host)) return false;
+    return true;
+}
+
 static void write_route(MdWriter *w, const MdWebResult *r)
 {
     md_write(w,",\"接続経路\":[");
@@ -219,6 +245,7 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
     const MdWebResult *r = &o->response;
     char rid[MD_ID_LIMIT+1], intent[MD_ID_LIMIT+1];
     if (!result_fields(r) || !receipt_route(r,url,host,policy) ||
+        !receipt_redirect_wait(o,turn,policy) ||
         !md_make_id(rid,"web-receipt",turn) || !md_make_id(intent,"judgment",turn)) return false;
     MdWriter w = {wire,0,MD_WIRE_CAP,true};
     md_record_start(&w,"作用結果",rid,scope);
@@ -240,7 +267,8 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
     if (policy->route_limit && (r->hop_count!=1u || (r->http_status>=300u && r->http_status<400u)))
         write_route(&w,r);
     if (policy->rich) {
-        md_write(&w,policy->mode == MD_WEB_SOURCE ? ",\"観測版\":2" : ",\"観測版\":2,\"探索\":true");
+        md_write(&w,policy->wait_evidence ? ",\"観測版\":3" : ",\"観測版\":2");
+        if (policy->mode != MD_WEB_SOURCE) md_write(&w,",\"探索\":true");
         if (policy->mode == MD_WEB_CATALOG) md_write(&w,",\"書誌候補\":true");
         if (r->byte_limit && r->byte_limit < MD_WEB_ENTITY_LIMIT) {
             n = snprintf(position,sizeof position,",\"取得上限\":%zu",r->byte_limit);
@@ -256,6 +284,8 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
         observed_metadata(&w,&o->content);
     } else md_write(&w,",\"情報時点\":null");
     if (!write_retry(&w,r,policy)) return false;
+    if (o->redirect_wait.turn &&
+        !md_web_write_retry_reference(&w,&o->redirect_wait,r->location)) return false;
     if (r->stage[0]) {
         md_write(&w,",");
         item(&w,"取得段階",r->stage);
@@ -382,7 +412,11 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
     if (policy->rich && (entity || md_json_get(&j,body,"受領原文") >= 0)) status = MD_WEB_OK;
     if (status >= sizeof statuses / sizeof statuses[0]) return false;
     r->status = (MdWebStatus)status;
-    if (!read_retry(&j,md_json_get(&j,body,"Retry-After"),r)) return false;
+    if (!read_retry(&j,md_json_get(&j,body,"Retry-After"),r) ||
+        !md_web_read_retry_reference(&j,body,&o->redirect_wait)) return false;
+    if (o->redirect_wait.turn &&
+        !field_copy(&j,md_json_get(&j,body,"再取得判断"),"対象URL",
+                    r->location,sizeof r->location,NULL)) return false;
     if (entity) {
         r->extended = (char *)entity;
         r->body_size = strlen(entity);

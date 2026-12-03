@@ -2427,6 +2427,9 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     if (!strcmp(reason,"WEB_RETRY_OBSERVED"))
         return md_copy(english ? "The source reported a temporary failure with Retry-After." :
                                  "取得先から一時的な失敗とRetry-Afterを受け取りました。");
+    if (!strcmp(reason,"WEB_REDIRECT_RETRY_DEFERRED"))
+        return md_copy(english ? "The redirect response instructed us to wait before continuing." :
+                                 "転送元の応答に含まれる待機指示に従って取得を保留しました。");
     if (!strcmp(reason,"WEB_RETRY_DEFERRED")) {
         int retry=md_json_get(j,body,"再取得判断");
         const char *source=string_field(j,retry,"元受領ID");
@@ -2886,10 +2889,19 @@ static char *render_web(const MdJson *j, int body, bool english) {
          !strcmp(status,"上限超過") ? "The source exceeded the acquisition limit." :
          "No supported complete source text was acquired.") : status;
     const char *stage=string_field(j,body,"取得段階");
+    const char *retry_receipt=NULL;
     if (stage && !strcmp(stage,"redirect-cycle"))
         message=english ? "The redirect leads back to an observed URL." : "転送が取得経路上のURLへ戻るため停止しました。";
-    else if (stage && !strcmp(stage,"redirect-retry"))
-        message=english ? "The redirect is deferred by a retry instruction." : "再取得の待機指示に従って転送を保留しました。";
+    else if (stage && !strcmp(stage,"redirect-retry")) {
+        int prior=md_json_get(j,body,"再取得判断");
+        retry_receipt=string_field(j,prior,"元受領ID");
+        if (retry_receipt)
+            message=english ? "The redirect target is still on hold from an earlier response." :
+                              "転送先には以前の応答による待機が適用されているため、転送を保留しました。";
+        else
+            message=english ? "The redirect is deferred by a retry instruction." :
+                              "再取得の待機指示に従って転送を保留しました。";
+    }
     else if (stage && !strcmp(stage,"redirect-pending"))
         message=english ? "An earlier attempt at the redirect target has an unknown outcome." :
                           "転送先への以前の取得結果が不明なため停止しました。";
@@ -2903,7 +2915,9 @@ static char *render_web(const MdJson *j, int body, bool english) {
     int retry = md_json_get(j,body,"Retry-After");
     const char *directive=string_field(j,retry,"原値");
     const char *kind=string_field(j,retry,"種別");
-    int n = kind ? snprintf(text,sizeof text,english ? "%s %s (Retry-After %s)" :
+    int n = retry_receipt ? snprintf(text,sizeof text,english ? "%s %s (Receipt %s)" :
+                                     "%s %s（元の受領記録 %s）",message,source,retry_receipt) :
+            kind ? snprintf(text,sizeof text,english ? "%s %s (Retry-After %s)" :
                             "%s %s（Retry-After %s）",message,source,directive ? directive : kind) :
             snprintf(text,sizeof text,"%s %s%s%s",message,source,document ? " " : "",document ? document : "");
     return n >= 0 && (size_t)n < sizeof(text) ? md_copy(text) : NULL;

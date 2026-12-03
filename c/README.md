@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.52` (input contract `C70.r52`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.53` (input contract `C70.r52`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -519,3 +519,7 @@ HTTP 429 and responses carrying Retry-After with HTTP 503 retain a typed observa
 ### Bounded HTTPS redirection
 
 Public HTTPS acquisition can follow 301, 302, 303, 307 and 308 within the same deadline and start budget. Each target requires its own current host grant and public TLS endpoint. The overall limit is five attempted requests. Receipts retain the ordered attempted URLs and HTTP status when redirection occurs. Sources are cited by their final observed URL. An unapproved destination, cycle or exhausted budget stops the acquisition. Reopening a saved receipt does not issue another request.
+
+### Recorded redirect waits
+
+When a prior 429 or 503 in the same conversation prevents a currently granted redirect target from being requested, the receipt identifies the prior receipt and records the target, evaluation time and deadline when known. The attempted path ends at the observed redirect. A Retry-After on the 3xx response itself applies to that redirect. Reopening a receipt or repeating its input ID does not contact either source. Use a new request with current grants to acquire after the deadline.

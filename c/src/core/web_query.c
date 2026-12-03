@@ -1,7 +1,10 @@
 #include "web_query.h"
 #include "../input/web_catalog.h"
 
+#include <errno.h>
+#include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -186,6 +189,62 @@ MdWebRetryHeader md_web_retry_observe(const MdWebResult *response, int64_t *due)
     if (type==MD_WEB_RETRY_VALUE && *due<=received) *due=received+1;
     if (type==MD_WEB_RETRY_INVALID) *due=received+60;
     return type;
+}
+
+bool md_web_write_retry_reference(MdWriter *writer,const MdWebRetryReference *retry,const char *target)
+{
+    if (!retry || !retry->turn) return !target;
+    char id[MD_ID_LIMIT+1], due[32];
+    if (!md_make_id(id,"web-receipt",retry->turn)) return false;
+    md_write(writer,",\"再取得判断\":{\"元受領ID\":");
+    md_quote_n(writer,id,strlen(id));
+    md_write(writer,",\"再開Unix秒\":");
+    if (retry->due) {
+        int size=snprintf(due,sizeof due,"%" PRId64,retry->due);
+        if (size<=0 || (size_t)size>=sizeof due) return false;
+        md_write(writer,due);
+    } else md_write(writer,"null");
+    if (retry->checked[0]) {
+        md_write(writer,",\"確認時点\":");
+        md_quote_n(writer,retry->checked,20);
+    }
+    if (target) {
+        md_write(writer,",\"対象URL\":");
+        md_quote_n(writer,target,strlen(target));
+    }
+    md_write(writer,"}");
+    return writer->ok;
+}
+
+bool md_web_read_retry_reference(const MdJson *j,int body,MdWebRetryReference *retry)
+{
+    *retry=(MdWebRetryReference){0};
+    int at=md_json_get(j,body,"再取得判断");
+    if (at<0) return true;
+    const char *id=string_value(j,at,"元受領ID");
+    const char prefix[]="web-receipt-";
+    if (!id || strncmp(id,prefix,sizeof prefix-1u)) return false;
+    char *end;
+    unsigned long ordinal=strtoul(id+sizeof prefix-1u,&end,10);
+    char expected[MD_ID_LIMIT+1];
+    if (*end || !ordinal || ordinal>MD_MAX_TURNS ||
+        !md_make_id(expected,"web-receipt",(size_t)ordinal) || strcmp(id,expected)) return false;
+    int due=md_json_get(j,at,"再開Unix秒");
+    if (due<0) return false;
+    if (j->nodes[due].kind==MD_JSON_NUMBER) {
+        errno=0;
+        intmax_t value=strtoimax(j->nodes[due].text,&end,10);
+        if (*end || errno==ERANGE || value<=0 || (uintmax_t)value>INT64_MAX) return false;
+        retry->due=(int64_t)value;
+    } else if (j->nodes[due].kind!=MD_JSON_NULL) return false;
+    int stamp=md_json_get(j,at,"確認時点");
+    if (stamp>=0) {
+        const char *checked=string_value(j,at,"確認時点");
+        if (!md_web_stamp_valid(checked)) return false;
+        memcpy(retry->checked,checked,sizeof retry->checked);
+    }
+    retry->turn=(size_t)ordinal;
+    return true;
 }
 
 bool md_web_publication_time(const char *stamp, int64_t *seconds)

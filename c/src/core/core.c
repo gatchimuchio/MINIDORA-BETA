@@ -470,27 +470,6 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
     }
 }
 
-static bool write_retry_reference(MdWriter *writer,const MdWebRetryReference *retry)
-{
-    if (!retry || !retry->turn) return true;
-    char id[MD_ID_LIMIT+1], due[32];
-    if (!md_make_id(id,"web-receipt",retry->turn)) return false;
-    md_write(writer,",\"再取得判断\":{\"元受領ID\":");
-    md_quote_n(writer,id,strlen(id));
-    md_write(writer,",\"再開Unix秒\":");
-    if (retry->due) {
-        int size=snprintf(due,sizeof due,"%" PRId64,retry->due);
-        if (size<=0 || (size_t)size>=sizeof due) return false;
-        md_write(writer,due);
-    } else md_write(writer,"null");
-    if (retry->checked[0]) {
-        md_write(writer,",\"確認時点\":");
-        md_quote_n(writer,retry->checked,20);
-    }
-    md_write(writer,"}");
-    return writer->ok;
-}
-
 static bool make_judgment(const MdScope *scope, const char *id, const char *qid, const char *pid,
                           const char *oid, const DecisionDetails *details, const char *status, const char *reason,
                           size_t begin, size_t end, const int64_t *value, const MdChange *change,
@@ -663,7 +642,7 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
         md_quote_n(&w,change->web->id,strlen(change->web->id));
         md_write(&w,",\"許可ホスト\":");
         md_quote_n(&w,change->web->host,strlen(change->web->host));
-        if (change->web->rich) md_write(&w,",\"観測版\":2");
+        if (change->web->rich) md_write(&w,change->web->wait_evidence ? ",\"観測版\":3" : ",\"観測版\":2");
         if (change->web->invocation) {
             char first_turn[38];
             int size=snprintf(first_turn,sizeof first_turn,",\"処理開始ターン\":%zu",change->web->invocation);
@@ -693,7 +672,8 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
         }
         md_write(&w,"}");
     }
-    if (!write_retry_reference(&w,change->web ? &change->web->retry : details ? details->web_retry : NULL))
+    if (!md_web_write_retry_reference(&w,change->web ? &change->web->retry :
+                                       details ? details->web_retry : NULL,NULL))
         return false;
     if (web_next) {
         char plan[MD_ID_LIMIT+1], part[32];
