@@ -5600,6 +5600,13 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
 
 static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out);
 
+static bool compound_save_modifier(Cursor tail)
+{
+    return (take_specialized_phrase(&tail,"save all results") ||
+            take_specialized_phrase(&tail,"save the combined result") ||
+            take_phrase(&tail,"結果をまとめて保存して")) && tail.at==tail.end;
+}
+
 static bool parse_document(const char *text, size_t bytes, bool chat, bool dialogue,
                            bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
                            bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
@@ -5636,8 +5643,9 @@ static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
         if (at < bytes) ++at;
         while (begin < end && (text[begin] == ' ' || text[begin] == '\t')) ++begin;
         if (begin == end) continue;
-        if (end-begin < 3u || (text[begin] != '-' && text[begin] != '*' && text[begin] != '+') ||
-            (text[begin+1u] != ' ' && text[begin+1u] != '\t') || list.count == MD_SURFACE_CLAUSES)
+        if (list.save_complete || end-begin < 3u ||
+            (text[begin] != '-' && text[begin] != '*' && text[begin] != '+') ||
+            (text[begin+1u] != ' ' && text[begin+1u] != '\t'))
             return false;
         begin += 2u;
         Token tokens[TOKEN_LIMIT];
@@ -5652,6 +5660,15 @@ static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
         Cursor item=input;
         item.tokens=tokens;
         item.end=count;
+        if (input.c70>=50) {
+            Cursor tail=item;
+            if (tokens[count-1u].kind==STOP) --tail.end;
+            if (compound_save_modifier(tail)) {
+                list.save_complete=true;
+                continue;
+            }
+        }
+        if (list.count==MD_SURFACE_CLAUSES) return false;
         MdSurface clause;
         if (partition_clause(item,false,&clause)) recognized=true;
         else clause=unresolved(item,false);
@@ -6319,9 +6336,7 @@ static bool compound_completion_request(const char *text,size_t bytes,MdSurfaceD
         TokenKind kind=tokens[i].kind;
         if (kind!=SEPARATOR && kind!=STOP && kind!=COMMA) continue;
         Cursor tail={.source=text,.tokens=tokens,.at=i+1u,.end=count};
-        if (!(take_specialized_phrase(&tail,"save all results") ||
-            take_specialized_phrase(&tail,"save the combined result") ||
-            take_phrase(&tail,"結果をまとめて保存して")) || tail.at!=tail.end) continue;
+        if (!compound_save_modifier(tail)) continue;
         if (!parse_c70_r8(text,tokens[i].extent.begin,10u,out) || out->count<2u) return false;
         out->save_complete=true;
         return true;
@@ -7902,13 +7917,13 @@ bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocument *o
     return true;
 }
 
-bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool parse_modern_document(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
     MdSurfaceDocument request;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,
-                       true,true,true,true,49,&request)) {
+                       true,true,true,true,revision,&request)) {
         if (multiline) { *out=request; return true; }
         for (size_t i=0;i<request.count;++i)
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
@@ -7918,6 +7933,16 @@ bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *o
             }
     }
     return md_surface_parse_c70_r47(text,bytes,out);
+}
+
+bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document(text,bytes,49,out);
+}
+
+bool md_surface_parse_c70_r50(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document(text,bytes,50,out);
 }
 
 typedef struct {

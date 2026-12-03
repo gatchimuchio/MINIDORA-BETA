@@ -64,6 +64,8 @@ typedef struct {
     MdWebCandidate *candidates;
     size_t candidate_count, entity_bytes;
     char published[41];
+    size_t invocation;
+    MdWebRetryReference retry;
     MdCompoundFrame compound;
     const char *compound_reason, *compound_document;
 } MdWebAttempt;
@@ -93,6 +95,7 @@ struct MdSession {
     MdScope scope;
     const MdVoiceOrigin *voice_origin;
     size_t voice_turn;
+    size_t invocation_turn;
     MdCompoundFrame compound;
     size_t accepted_turns;
     size_t inherited_turns;
@@ -522,6 +525,35 @@ static bool protect_web_request(const MdSession *s,MdInput *input,const MdWebDis
     return prior<0;
 }
 
+static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
+
+/* A verified observation belongs to a host and conversation. A directive
+   without a finite time only stops the invocation that received it. */
+static bool inspect_web_retry(const MdSession *s,const char *host,bool replay,MdWebAccess *access)
+{
+    const MdWebAttempt *bound=NULL;
+    for (size_t i=s->accepted_turns;i>0;--i) {
+        const MdWebAttempt *attempt=&s->web[i-1u];
+        if (!attempt->retry.turn || !attempt->completed || !attempt->url ||
+            !md_web_url_allowed(attempt->url,host)) continue;
+        if (!attempt->retry.due) {
+            if (access->invocation && access->invocation==attempt->invocation) {
+                bound=attempt;
+                break;
+            }
+        } else if (!bound || attempt->retry.due>bound->retry.due) bound=attempt;
+    }
+    if (!bound) return !access->retry.checked[0];
+    if (!replay && !md_web_clock(access->retry.checked)) return false;
+    int64_t checked;
+    if (!md_web_unix_seconds(access->retry.checked,&checked)) return false;
+    access->retry.turn=bound->retry.turn;
+    access->retry.due=bound->retry.due;
+    access->deferred=!bound->retry.due || checked<bound->retry.due;
+    if (access->deferred) access->id=bound->id;
+    return true;
+}
+
 static bool inspect_web_access(const MdSession *s, const char *request, const char *replay,
                                MdWebAccess *access, char fresh[MD_ID_LIMIT+1],
                                char host[MD_WEB_HOST_LIMIT+1], char saved_id[MD_ID_LIMIT+1],
@@ -539,7 +571,8 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     if (replay) {
         MdJson stored;
         if (!md_json_parse(&stored,replay,strlen(replay))) return false;
-        int metadata = md_json_get(&stored,md_json_get(&stored,0,"本体"),"外部取得");
+        int body=md_json_get(&stored,0,"本体");
+        int metadata = md_json_get(&stored,body,"外部取得");
         if (metadata < 0) return true;
         const char *recorded_host = text_field(&stored,metadata,"許可ホスト");
         const char *id = text_field(&stored,metadata,"作用ID");
@@ -551,6 +584,18 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
         if (version >= 0 && (stored.nodes[version].kind != MD_JSON_NUMBER ||
                             strcmp(stored.nodes[version].text,"2"))) return false;
         access->rich = version >= 0;
+        if (md_json_get(&stored,metadata,"処理開始ターン")>=0) {
+            unsigned invocation;
+            if (!admission_number(&stored,metadata,"処理開始ターン",&invocation) ||
+                !invocation || invocation>s->accepted_turns+1u) return false;
+            access->invocation=invocation;
+        }
+        int retry=md_json_get(&stored,body,"再取得判断");
+        if (retry>=0) {
+            const char *checked=text_field(&stored,retry,"確認時点");
+            if (!md_web_stamp_valid(checked)) return false;
+            memcpy(access->retry.checked,checked,sizeof access->retry.checked);
+        }
         if (query.has_age) {
             const char *stamp = text_field(&stored,metadata,"鮮度基準");
             if (!access->rich || !md_web_stamp_valid(stamp)) return false;
@@ -558,6 +603,7 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
         }
     } else {
         access->rich = true;
+        access->invocation = s->invocation_turn;
         const char *grant = granted_web_host(s,requested);
         if (!grant || !md_purpose_host(s->purpose,grant)) return true;
         memcpy(host,grant,strlen(grant)+1);
@@ -585,6 +631,8 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
             break;
         }
     }
+    if (!inspect_web_retry(s,host,replay!=NULL,access)) return false;
+    if (access->deferred) return true;
     if (!replay && !md_effect_id(fresh)) return false;
     access->id = replay ? saved_id : fresh;
     return true;
@@ -636,10 +684,13 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
     attempt->candidates = candidates;
     attempt->candidate_count = count;
     attempt->entity_bytes = o->response.bytes_read;
+    if (md_web_retry_observe(&o->response,&attempt->retry.due)!=MD_WEB_RETRY_UNOBSERVED)
+        attempt->retry.turn=turn;
     if (attempt->compound.plan) {
         attempt->compound_reason = o->response.status==MD_WEB_LIMIT || o->interpreted==MD_WEB_LIMIT ?
                                    "WEB_RESOURCE_LIMIT" : o->response.http_status==429u ?
-                                   "WEB_RATE_LIMIT" : "WEB_SOURCE_UNAVAILABLE";
+                                   "WEB_RATE_LIMIT" : attempt->retry.turn ?
+                                   "WEB_RETRY_OBSERVED" : "WEB_SOURCE_UNAVAILABLE";
     }
     memcpy(attempt->retrieved_at,o->response.retrieved_at,sizeof(attempt->retrieved_at));
     memcpy(attempt->published,o->content.published,sizeof(attempt->published));
@@ -948,7 +999,32 @@ static bool recheck_result(MdWriter *w, const char *id, const char *decision) {
     return w->ok;
 }
 
-static bool admission_number(const MdJson *j,int body,const char *key,unsigned *value);
+static bool restore_retry_reference(const MdJson *judgment,int body,MdWebRetryReference *reference)
+{
+    int retry=md_json_get(judgment,body,"再取得判断");
+    if (retry<0) return true;
+    const char *id=text_field(judgment,retry,"元受領ID");
+    const char prefix[]="web-receipt-";
+    if (!id || strncmp(id,prefix,sizeof prefix-1u)) return false;
+    const char *ordinal=id+sizeof prefix-1u;
+    char *end;
+    unsigned long turn=strtoul(ordinal,&end,10);
+    if (*end || !turn || turn>MD_MAX_TURNS) return false;
+    int due=md_json_get(judgment,retry,"再開Unix秒");
+    if (due<0) return false;
+    if (judgment->nodes[due].kind==MD_JSON_NUMBER) {
+        intmax_t time=strtoimax(judgment->nodes[due].text,&end,10);
+        if (*end || time<=0 || (uintmax_t)time>INT64_MAX) return false;
+        reference->due=(int64_t)time;
+    } else if (judgment->nodes[due].kind!=MD_JSON_NULL) return false;
+    const char *checked=text_field(judgment,retry,"確認時点");
+    if (checked) {
+        if (!md_web_stamp_valid(checked)) return false;
+        memcpy(reference->checked,checked,sizeof reference->checked);
+    }
+    reference->turn=(size_t)turn;
+    return true;
+}
 
 static bool restore_compound_sources(MdJson *judgment,const char *wire,size_t plan,
                                      const MdRecorded *records,size_t count,
@@ -966,6 +1042,12 @@ static bool restore_compound_sources(MdJson *judgment,const char *wire,size_t pl
         int body=md_json_get(judgment,decision,"本体");
         const char *why=text_field(judgment,body,"理由");
         if (why && !strcmp(why,"WEB_SOURCE_REQUIRED")) *pending=true;
+        if (!restore_retry_reference(judgment,body,&source->retry)) return false;
+        if (source->retry.turn && why) {
+            if (!strcmp(why,"WEB_RETRY_DEFERRED")) source->reason="WEB_RETRY_DEFERRED";
+            if (!strcmp(why,"WEB_RATE_LIMIT")) source->reason="WEB_RATE_LIMIT";
+            if (!strcmp(why,"WEB_RETRY_OBSERVED")) source->reason="WEB_RETRY_OBSERVED";
+        }
         int result=md_json_get(judgment,body,"成果");
         const char *type=text_field(judgment,result,"種別");
         if (type && !strcmp(type,"取得資料参照")) {
@@ -1885,6 +1967,7 @@ static bool compound_progress(const MdSession *s,size_t plan,MdCompoundProgress 
         progress->remaining-=attempt->entity_bytes;
         source->document=attempt->compound_document;
         source->reason=attempt->compound_reason;
+        source->retry=attempt->retry;
     }
     return next_turn==s->accepted_turns;
 }
@@ -2301,7 +2384,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
             const char *reason=text_field(&judgment,body,"理由");
             stage->compound_reason=reason && !strcmp(reason,"WEB_DISCLOSURE_WITHHELD") ? "WEB_DISCLOSURE_WITHHELD" :
                                    reason && !strcmp(reason,"WEB_NOT_ALLOWED") ? "WEB_NOT_ALLOWED" :
+                                   reason && !strcmp(reason,"WEB_RETRY_DEFERRED") ? "WEB_RETRY_DEFERRED" :
                                    "WEB_OUTCOME_UNKNOWN";
+            if (web_access.deferred) stage->retry=web_access.retry;
             if (web_access.cached_document && reason && !strcmp(reason,"WEB_CACHED")) {
                 stage->compound_reason="WEB_CACHED";
                 stage->compound_document=web_access.cached_document;
@@ -2318,6 +2403,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         attempt->url = web_url;
         attempt->host = web_grant;
         attempt->mode = change.web_mode;
+        attempt->invocation = web_access.invocation;
         attempt->rich = change.web->rich;
         attempt->metered = grammar >= MD_INPUT_C70_R6;
         if (!replay_decision) return dispatch_web(s,turn,out);
@@ -2427,7 +2513,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
         MdResult source={0};
         s->news_request_limit=progress.remaining;
         s->compound=(MdCompoundFrame){plan,progress.next,budget};
-        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R49,NULL,false,&source);
+        MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R50,NULL,false,&source);
         s->compound=(MdCompoundFrame){0};
         s->news_request_limit=0;
         md_result_release(&source);
@@ -2436,7 +2522,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
     if (s->accepted_turns==plan) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R49,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R50,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -2740,7 +2826,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R49,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R50,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -2787,7 +2873,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R49,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R50,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
@@ -2798,7 +2884,9 @@ MdStatus md_session_step(MdSession *s,const char *text,size_t n,bool structured,
     if (!s) return session_step_user(s,text,n,structured,out);
     struct MdChoiceMemo memo={0};
     s->choice_memo=&memo;
+    s->invocation_turn=s->accepted_turns+1u;
     MdStatus status=session_step_user(s,text,n,structured,out);
+    s->invocation_turn=0;
     s->choice_memo=NULL;
     free(memo.question);
     return status;
@@ -3830,4 +3918,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.49.1 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.50 (JSONL 1)"; }

@@ -2409,6 +2409,18 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     if (!strcmp(reason,"WEB_RATE_LIMIT"))
         return md_copy(english ? "The source declined the request because of its rate limit." :
                                  "取得先のアクセス回数制限により保留しました。");
+    if (!strcmp(reason,"WEB_RETRY_OBSERVED"))
+        return md_copy(english ? "The source reported a temporary failure with Retry-After." :
+                                 "取得先から一時的な失敗とRetry-Afterを受け取りました。");
+    if (!strcmp(reason,"WEB_RETRY_DEFERRED")) {
+        int retry=md_json_get(j,body,"再取得判断");
+        const char *source=string_field(j,retry,"元受領ID");
+        char message[256];
+        int length=snprintf(message,sizeof message,english ?
+            "Acquisition is on hold for this host. Receipt %s." :
+            "このホストへの再取得を保留しました。元の受領記録は %s です。",source ? source : "");
+        return length>=0 && (size_t)length<sizeof message ? md_copy(message) : NULL;
+    }
     if (!strcmp(reason,"WEB_SOURCE_UNAVAILABLE"))
         return md_copy(english ? "No usable source was acquired." : "使える原典を取得できませんでした。");
     if (!strcmp(reason,"CHAT_TARGET_MISSING"))
@@ -2859,7 +2871,12 @@ static char *render_web(const MdJson *j, int body, bool english) {
          !strcmp(status,"上限超過") ? "The source exceeded the acquisition limit." :
          "No supported complete source text was acquired.") : status;
     char text[2000];
-    int n = snprintf(text,sizeof(text),"%s %s%s%s",message,source,document ? " " : "",document ? document : "");
+    int retry = md_json_get(j,body,"Retry-After");
+    const char *directive=string_field(j,retry,"原値");
+    const char *kind=string_field(j,retry,"種別");
+    int n = kind ? snprintf(text,sizeof text,english ? "%s %s (Retry-After %s)" :
+                            "%s %s（Retry-After %s）",message,source,directive ? directive : kind) :
+            snprintf(text,sizeof text,"%s %s%s%s",message,source,document ? " " : "",document ? document : "");
     return n >= 0 && (size_t)n < sizeof(text) ? md_copy(text) : NULL;
 }
 

@@ -2,6 +2,7 @@
 #include "../input/web_catalog.h"
 #include "web_query.h"
 
+#include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -126,6 +127,37 @@ static void observed_metadata(MdWriter *w, const MdWebContent *c) {
     }
 }
 
+static const char *const retry_types[] = {
+    [MD_WEB_RETRY_MISSING] = "MISSING",
+    [MD_WEB_RETRY_VALUE] = "VALUE",
+    [MD_WEB_RETRY_INVALID] = "INVALID",
+    [MD_WEB_RETRY_MULTIPLE] = "MULTIPLE",
+    [MD_WEB_RETRY_RANGE] = "RANGE"
+};
+
+static bool write_retry(MdWriter *w, const MdWebResult *r, bool rich)
+{
+    int64_t due;
+    MdWebRetryHeader type = md_web_retry_observe(r,&due);
+    if (type == MD_WEB_RETRY_UNOBSERVED) return true;
+    if (!rich || !r->final_url[0]) return false;
+    md_write(w,",\"Retry-After\":{");
+    item(w,"種別",retry_types[type]);
+    if (type == MD_WEB_RETRY_VALUE) {
+        md_write(w,",");
+        item(w,"原値",r->retry_value);
+    }
+    md_write(w,",\"再開Unix秒\":");
+    if (due) {
+        char number[24];
+        int n = snprintf(number,sizeof number,"%" PRId64,due);
+        if (n <= 0 || (size_t)n >= sizeof number) return false;
+        md_write(w,number);
+    } else md_write(w,"null");
+    md_write(w,"}");
+    return w->ok;
+}
+
 bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
                             const char *url, const char *host, const MdWebObservation *o,
                             const MdWebReceiptPolicy *policy, char wire[MD_WIRE_CAP]) {
@@ -167,6 +199,7 @@ bool md_web_receipt_encode(const MdScope *scope, size_t turn, const char *id,
         }
         observed_metadata(&w,&o->content);
     } else md_write(&w,",\"情報時点\":null");
+    if (!write_retry(&w,r,policy->rich)) return false;
     if (r->stage[0]) {
         md_write(&w,",");
         item(&w,"取得段階",r->stage);
@@ -224,6 +257,20 @@ static bool field_copy(const MdJson *j, int body, const char *name,
     return true;
 }
 
+static bool read_retry(const MdJson *j, int at, MdWebResult *r)
+{
+    if (at < 0) return true;
+    char type[16];
+    if (!field_copy(j,at,"種別",type,sizeof type,NULL)) return false;
+    for (unsigned i = MD_WEB_RETRY_MISSING; i < sizeof retry_types / sizeof retry_types[0]; ++i) {
+        if (strcmp(type,retry_types[i])) continue;
+        r->retry_header = (MdWebRetryHeader)i;
+        return i != MD_WEB_RETRY_VALUE ||
+               field_copy(j,at,"原値",r->retry_value,sizeof r->retry_value,NULL);
+    }
+    return false;
+}
+
 bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
                             const char *url, const char *host, const char *wire,
                             const MdWebReceiptPolicy *policy, const char *entity, MdWebObservation *o) {
@@ -254,6 +301,7 @@ bool md_web_receipt_decode(const MdScope *scope, size_t turn, const char *id,
     if (policy->rich && (entity || md_json_get(&j,body,"受領原文") >= 0)) status = MD_WEB_OK;
     if (status >= sizeof statuses / sizeof statuses[0]) return false;
     r->status = (MdWebStatus)status;
+    if (!read_retry(&j,md_json_get(&j,body,"Retry-After"),r)) return false;
     if (entity) {
         r->extended = (char *)entity;
         r->body_size = strlen(entity);

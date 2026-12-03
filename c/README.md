@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.49.1` (input contract `C70.r49`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.50` (input contract `C70.r50`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -507,3 +507,7 @@ Load the bundled local knowledge pack with `--knowledge data/knowledge`. For sup
 ### Acquire and calculate in one request
 
 Use `--multiline` to submit a UTF-8 bullet list through standard input. A source acquisition, JSON Pointer selection, and exact calculation can share one request. The selected result retains the document ID, source URL, digest, and original byte position. HTTPS acquisition uses the selected host grant, the public-peer check, and the data budget. A failed acquisition holds its dependent parts while independent work can complete. Reading saved history does not repeat acquisition. The ordinary output size limit still applies to exports.
+
+### Retry-After observations and list output
+
+HTTP 429 and responses carrying Retry-After with HTTP 503 retain a typed observation in the acquisition receipt. Pending deadlines defer acquisition from the same currently authorized host in the same conversation. A deferral names the earlier receipt and uses no network operation. An explicit authorized request can acquire again after the deadline. Other authorized hosts and independent local work use their existing paths. A final save-all instruction in a multiline bullet list uses the same permission, completion and size checks as other compound requests.

@@ -228,10 +228,16 @@ static MdWebStatus header_line(Transfer *t, const char *line, size_t size) {
         t->result->http_status=t->code;
         if (!utc_stamp(t->result->retrieved_at)) return MD_WEB_INVALID;
         if (t->code>=300 && t->code<400) return MD_WEB_REDIRECT;
-        return t->code==200 ? MD_WEB_OK : MD_WEB_HTTP;
+        return t->code==200 || t->code==429 || t->code==503 ? MD_WEB_OK : MD_WEB_HTTP;
     }
     if (t->code<200) return MD_WEB_OK;
+    bool retry_status=t->code==429 || t->code==503;
     if (!size) {
+        if (retry_status) {
+            if (!utc_stamp(t->result->retrieved_at)) return MD_WEB_INVALID;
+            md_web_read_retry_header(t->result,NULL,0);
+            return MD_WEB_HTTP;
+        }
         if (!t->have_type) return MD_WEB_MEDIA;
         t->body_ready=true;
         return MD_WEB_OK;
@@ -240,6 +246,11 @@ static MdWebStatus header_line(Transfer *t, const char *line, size_t size) {
     const char *colon=memchr(line,':',size);
     if (!colon || colon==line || line[0]==' ' || line[0]=='\t') return MD_WEB_INVALID;
     size_t key=(size_t)(colon-line);
+    if (retry_status) {
+        if (key==11 && !strncasecmp(line,"Retry-After",11))
+            md_web_read_retry_header(t->result,colon+1,size-key-1u);
+        return MD_WEB_OK;
+    }
     bool type=key==12 && !strncasecmp(line,"Content-Type",12);
     bool length=key==14 && !strncasecmp(line,"Content-Length",14);
     bool encoding=key==16 && !strncasecmp(line,"Content-Encoding",16);
@@ -277,16 +288,18 @@ static size_t receive_body(char *data, size_t unit, size_t count, void *context)
     Transfer *t=context;
     MdWebResult *r=t->result;
     if (unit!=1 || !t->body_ready || t->status!=MD_WEB_OK) return 0;
-    /* libcurl 8.5+ applies MAXFILESIZE before delivering entity bytes to
-       this callback, including transfers without a declared length. */
-    if (count>r->byte_limit-r->bytes_read) {
-        t->status=md_web_transport_failure(r,MD_WEB_INVALID,"body",0);
+    /* Keep the size gate on the entity. A libcurl Content-Length gate can
+       abort a failed response before its last header has been observed. */
+    size_t available=r->byte_limit-r->bytes_read;
+    size_t accepted=count<available ? count : available;
+    char *body=r->extended ? r->extended : r->body;
+    memcpy(body+r->bytes_read,data,accepted);
+    r->bytes_read+=accepted;
+    t->last_body=milliseconds();
+    if (accepted!=count) {
+        t->status=md_web_transport_failure(r,MD_WEB_LIMIT,"body",0);
         return 0;
     }
-    char *body=r->extended ? r->extended : r->body;
-    memcpy(body+r->bytes_read,data,count);
-    r->bytes_read+=count;
-    t->last_body=milliseconds();
     return count;
 }
 
@@ -321,7 +334,6 @@ static MdWebStatus acquire(Transfer *t, const char *binding, long remaining_ms) 
     OPTION(CURLOPT_SSLVERSION,(long)CURL_SSLVERSION_TLSv1_2);
     OPTION(CURLOPT_HTTP_VERSION,(long)CURL_HTTP_VERSION_1_1);
     OPTION(CURLOPT_HTTP_CONTENT_DECODING,0L);
-    OPTION(CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)t->result->byte_limit);
     OPTION(CURLOPT_PATH_AS_IS,1L);
     OPTION(CURLOPT_NOSIGNAL,1L);
     OPTION(CURLOPT_CONNECTTIMEOUT_MS,(long)WEB_CONNECT_MS);
@@ -339,7 +351,6 @@ done:
 #undef OPTION
     curl_slist_free_all(pin);
     if (t->status!=MD_WEB_OK) return t->status;
-    if (code==CURLE_FILESIZE_EXCEEDED) return MD_WEB_LIMIT;
     if (code==CURLE_OPERATION_TIMEDOUT) return md_web_transport_failure(t->result,MD_WEB_TIMEOUT,"deadline",(unsigned)code);
     if (code!=CURLE_OK) {
         const char *stage="request";

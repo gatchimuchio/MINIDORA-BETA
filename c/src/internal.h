@@ -68,13 +68,22 @@ typedef enum { MD_ATTACHMENT_NONE, MD_ATTACHMENT_BIN, MD_ATTACHMENT_WASM,
 bool md_document_text_valid(const char *text,size_t bytes,bool multiline);
 
 typedef struct {
+    size_t turn;
+    int64_t due;
+    char checked[21];
+} MdWebRetryReference;
+
+typedef struct {
     const char *id, *host, *cached_document, *url;
     char evaluated_at[21];
-    bool pending, rich;
+    size_t invocation;
+    MdWebRetryReference retry;
+    bool pending, deferred, rich;
 } MdWebAccess;
 
 typedef struct {
     const char *document, *reason;
+    MdWebRetryReference retry;
 } MdCompoundSource;
 
 typedef struct {

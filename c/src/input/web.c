@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -25,6 +26,77 @@ static bool letter(char ch)
 static bool digit(char ch)
 {
     return ch >= '0' && ch <= '9';
+}
+
+static bool retry_date_pattern(const char *value, size_t size, const char *pattern)
+{
+    if (size != strlen(pattern)) return false;
+    for (size_t i = 0; i < size; ++i) {
+        char ch = value[i];
+        if (pattern[i] == '#') {
+            if (!digit(ch)) return false;
+        } else if (pattern[i] == '_') {
+            if (ch != ' ' && !digit(ch)) return false;
+        } else if (pattern[i] != '*' && ch != pattern[i]) return false;
+    }
+    return true;
+}
+
+static bool retry_date(const char *value, size_t size)
+{
+    static const char *const days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char *const long_days[] = {"Sunday", "Monday", "Tuesday", "Wednesday",
+                                            "Thursday", "Friday", "Saturday"};
+    static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    size_t day_size = 3u, month;
+    if (retry_date_pattern(value,size,"***, ## *** #### ##:##:## GMT")) month = 8u;
+    else if (retry_date_pattern(value,size,"*** *** _# ##:##:## ####")) month = 4u;
+    else {
+        const char *comma = memchr(value,',',size);
+        if (!comma) return false;
+        day_size = (size_t)(comma-value);
+        if (day_size < 6u || day_size > 9u ||
+            !retry_date_pattern(comma,size-day_size,", ##-***-## ##:##:## GMT")) return false;
+        month = day_size+5u;
+    }
+    const char *const *names = day_size == 3u ? days : long_days;
+    bool day_found = false;
+    for (size_t i = 0; i < sizeof days / sizeof days[0]; ++i)
+        if (strlen(names[i]) == day_size && !memcmp(value,names[i],day_size)) day_found = true;
+    if (!day_found) return false;
+    for (size_t i = 0; i < sizeof months / sizeof months[0]; ++i)
+        if (!memcmp(value+month,months[i],3u)) return true;
+    return false;
+}
+
+void md_web_read_retry_header(MdWebResult *result, const char *value, size_t size)
+{
+    if (result->http_status != 429u && result->http_status != 503u) return;
+    if (!value) {
+        if (result->http_status == 429u && result->retry_header == MD_WEB_RETRY_UNOBSERVED)
+            result->retry_header = MD_WEB_RETRY_MISSING;
+        return;
+    }
+    result->retry_value[0] = '\0';
+    if (result->retry_header != MD_WEB_RETRY_UNOBSERVED) {
+        result->retry_header = MD_WEB_RETRY_MULTIPLE;
+        return;
+    }
+    while (size && (*value == ' ' || *value == '\t')) { ++value; --size; }
+    while (size && (value[size-1u] == ' ' || value[size-1u] == '\t')) --size;
+    size_t digits = 0;
+    while (digits < size && digit(value[digits])) ++digits;
+    if (size && digits == size && size > 12u) {
+        result->retry_header = MD_WEB_RETRY_RANGE;
+    } else if (size && size < sizeof result->retry_value &&
+               (digits == size || retry_date(value,size))) {
+        result->retry_header = MD_WEB_RETRY_VALUE;
+        memcpy(result->retry_value,value,size);
+        result->retry_value[size] = '\0';
+    } else {
+        result->retry_header = MD_WEB_RETRY_INVALID;
+    }
 }
 
 static bool host_name(const char *host,size_t length,bool public_host)
@@ -456,20 +528,53 @@ static bool request_controls(HINTERNET request, const wchar_t *ip)
                             WINHTTP_NO_CLIENT_CERT_CONTEXT, 0);
 }
 
-/* Any repeated or unreadable header for these singleton fields is unsafe
-   to interpret; leave a genuinely absent header distinguishable. */
-static int one_header(HINTERNET request, DWORD query, wchar_t *value, DWORD capacity)
+typedef enum { WEB_HEADER_MULTIPLE=-2, WEB_HEADER_INVALID=-1, WEB_HEADER_MISSING, WEB_HEADER_FOUND } WebHeader;
+
+/* Keep absent, duplicated and unreadable singleton headers distinguishable. */
+static WebHeader one_header(HINTERNET request, DWORD query, wchar_t *value, DWORD capacity,
+                            DWORD *required)
 {
     DWORD index = 0, size = capacity;
     if (!WinHttpQueryHeaders(request, query, WINHTTP_HEADER_NAME_BY_INDEX,
                              value, &size, &index)) {
-        return GetLastError() == ERROR_WINHTTP_HEADER_NOT_FOUND ? 0 : -1;
+        DWORD error = GetLastError();
+        if (required && error == ERROR_INSUFFICIENT_BUFFER) *required = size;
+        return error == ERROR_WINHTTP_HEADER_NOT_FOUND ? WEB_HEADER_MISSING : WEB_HEADER_INVALID;
     }
     size = 0;
     if (WinHttpQueryHeaders(request, query, WINHTTP_HEADER_NAME_BY_INDEX,
-                            NULL, &size, &index) ||
-        GetLastError() != ERROR_WINHTTP_HEADER_NOT_FOUND) return -1;
-    return 1;
+                            NULL, &size, &index)) return WEB_HEADER_MULTIPLE;
+    DWORD error = GetLastError();
+    if (error == ERROR_INSUFFICIENT_BUFFER) return WEB_HEADER_MULTIPLE;
+    return error == ERROR_WINHTTP_HEADER_NOT_FOUND ? WEB_HEADER_FOUND : WEB_HEADER_INVALID;
+}
+
+static void capture_retry_header(HINTERNET request, MdWebResult *result)
+{
+    wchar_t local[128];
+    wchar_t *wide = local;
+    DWORD required = 0;
+    WebHeader header = one_header(request,WINHTTP_QUERY_RETRY_AFTER,wide,sizeof local,&required);
+    if (required > sizeof local && required <= (WEB_RESPONSE_LIMIT+1u)*sizeof *wide) {
+        wchar_t *larger = malloc(required);
+        if (larger) {
+            wide = larger;
+            header = one_header(request,WINHTTP_QUERY_RETRY_AFTER,wide,required,NULL);
+        }
+    }
+    if (header == WEB_HEADER_FOUND) {
+        /* The ASCII view needs one byte per character, so it fits in place. */
+        char *value = (char *)wide;
+        size_t size = wcslen(wide), i = 0;
+        for (; i < size && (unsigned)wide[i] <= 127u; ++i) value[i] = (char)wide[i];
+        if (i == size) md_web_read_retry_header(result,value,size);
+        else result->retry_header = MD_WEB_RETRY_INVALID;
+    } else if (header == WEB_HEADER_MISSING) {
+        md_web_read_retry_header(result,NULL,0);
+    } else {
+        result->retry_header = header == WEB_HEADER_MULTIPLE ? MD_WEB_RETRY_MULTIPLE : MD_WEB_RETRY_INVALID;
+    }
+    if (wide != local) free(wide);
 }
 
 static wchar_t lower_wide(wchar_t ch)
@@ -580,20 +685,21 @@ static MdWebStatus response_headers(HINTERNET request, const WebAddress *expecte
     result->http_status = (unsigned)code;
     if (code >= 300 && code < 400) return MD_WEB_REDIRECT;
     if (code == 204 || code == 205) return MD_WEB_EMPTY;
+    if (code == 429 || code == 503) capture_retry_header(request,result);
     if (code != 200) return MD_WEB_HTTP;
 
     wchar_t header[256];
-    if (one_header(request, WINHTTP_QUERY_CONTENT_TYPE, header, sizeof header) != 1 ||
+    if (one_header(request, WINHTTP_QUERY_CONTENT_TYPE, header, sizeof header, NULL) != WEB_HEADER_FOUND ||
         !media_type(header, result->media_type, ascii_only)) return MD_WEB_MEDIA;
-    const int encoding = one_header(request, WINHTTP_QUERY_CONTENT_ENCODING, header, sizeof header);
-    if (encoding != 0) {
-        if (encoding < 0) return MD_WEB_MEDIA;
+    const WebHeader encoding = one_header(request, WINHTTP_QUERY_CONTENT_ENCODING, header, sizeof header, NULL);
+    if (encoding != WEB_HEADER_MISSING) {
+        if (encoding != WEB_HEADER_FOUND) return MD_WEB_MEDIA;
         normalize_header(header);
         if (wcscmp(header, L"identity") != 0) return MD_WEB_MEDIA;
     }
-    const int length = one_header(request, WINHTTP_QUERY_CONTENT_LENGTH, header, sizeof header);
+    const WebHeader length = one_header(request, WINHTTP_QUERY_CONTENT_LENGTH, header, sizeof header, NULL);
     if (length < 0) return MD_WEB_INVALID;
-    if (length > 0) {
+    if (length == WEB_HEADER_FOUND) {
         normalize_header(header);
         if (header[0] == L'\0') return MD_WEB_INVALID;
         size_t bytes = 0;
@@ -806,6 +912,10 @@ MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdW
         memset(out->body, 0, sizeof out->body);
         out->body_size = 0;
         out->content_sha256[0] = '\0';
+    }
+    if (status != MD_WEB_HTTP || (out->http_status != 429u && out->http_status != 503u)) {
+        out->retry_header = MD_WEB_RETRY_UNOBSERVED;
+        out->retry_value[0] = '\0';
     }
     out->status = status;
     return status;

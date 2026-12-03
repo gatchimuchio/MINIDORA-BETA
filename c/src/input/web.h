@@ -26,6 +26,15 @@ typedef enum {
     MD_WEB_INVALID
 } MdWebStatus;
 
+typedef enum {
+    MD_WEB_RETRY_UNOBSERVED,
+    MD_WEB_RETRY_MISSING,
+    MD_WEB_RETRY_VALUE,
+    MD_WEB_RETRY_INVALID,
+    MD_WEB_RETRY_MULTIPLE,
+    MD_WEB_RETRY_RANGE
+} MdWebRetryHeader;
+
 typedef struct {
     MdWebStatus status;
     unsigned http_status;
@@ -34,6 +43,8 @@ typedef struct {
     char final_url[MD_WEB_URL_LIMIT + 1];
     char media_type[MD_WEB_MEDIA_LIMIT + 1];
     char retrieved_at[21];
+    MdWebRetryHeader retry_header;
+    char retry_value[40];
     char content_sha256[65];
     char body[MD_WEB_BODY_LIMIT + 1];
     size_t body_size, byte_limit, bytes_read;
@@ -41,6 +52,10 @@ typedef struct {
     char *extended;
     bool prioritize_articles;
 } MdWebResult;
+
+/* Called by the bounded HTTPS header readers. NULL marks a complete response
+   whose Retry-After field was absent. Unrecognized field text is discarded. */
+void md_web_read_retry_header(MdWebResult *result, const char *value, size_t size);
 
 /* Lexical check only. The configured host must be an exact DNS name. The
    fetch independently resolves, checks and pins the public peer address. */

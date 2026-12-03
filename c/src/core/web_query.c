@@ -85,17 +85,82 @@ static bool timestamp(const char *s, int64_t *out) {
         if (pattern[i] == '0' ? (s[i] < '0' || s[i] > '9') : s[i] != pattern[i]) return false;
     unsigned year = 100u*pair(s)+pair(s+2), month = pair(s+5), day = pair(s+8);
     unsigned hours = pair(s+11), minutes = pair(s+14), seconds = pair(s+17);
-    if (year < 1970 || !month || month > 12 || !day || hours > 23 || minutes > 59 || seconds > 59)
+    if (!year || !month || month > 12 || !day || hours > 23 || minutes > 59 || seconds > 59)
         return false;
     const unsigned days_per_month[] = {31,28,31,30,31,30,31,31,30,31,30,31};
     if (day > days_per_month[month-1]+(month == 2 && leap(year) ? 1u : 0u)) return false;
     unsigned years = year-1;
-    int64_t days = (int64_t)(year-1970)*365 +
+    int64_t days = ((int64_t)year-1970)*365 +
                    (int64_t)(years/4u-years/100u+years/400u)-477;
     for (unsigned at = 1; at < month; ++at) days += days_per_month[at-1];
     if (month > 2 && leap(year)) ++days;
     *out = (days+day-1)*86400 + (int64_t)hours*3600 + (int64_t)minutes*60+seconds;
     return true;
+}
+
+bool md_web_unix_seconds(const char *stamp, int64_t *seconds) {
+    return timestamp(stamp,seconds) && *seconds >= 0;
+}
+
+static unsigned month_number(const char *name)
+{
+    static const char *const months[] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+    for (unsigned i = 0; i < sizeof months / sizeof months[0]; ++i)
+        if (!memcmp(name,months[i],3)) return i+1u;
+    return 0;
+}
+
+static bool retry_http_date(const char *value, int64_t *seconds)
+{
+    if (strlen(value) != 29u || memcmp(value+3,", ",2) || value[7] != ' ' ||
+        value[11] != ' ' || value[16] != ' ' || strcmp(value+25," GMT")) return false;
+    unsigned month = month_number(value+8);
+    if (!month) return false;
+    char iso[21];
+    int n = snprintf(iso,sizeof iso,"%.4s-%02u-%.2sT%.8sZ",value+12,month,value+5,value+17);
+    if (n != 20 || !timestamp(iso,seconds)) return false;
+    static const char *const weekdays[] = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+    int64_t days = *seconds/86400 - (*seconds%86400 < 0 ? 1 : 0);
+    return !memcmp(value,weekdays[((days+4)%7+7)%7],3);
+}
+
+MdWebRetryHeader md_web_retry_observe(const MdWebResult *response, int64_t *due)
+{
+    *due = 0;
+    MdWebRetryHeader type = response->retry_header;
+    int64_t received;
+    if (type == MD_WEB_RETRY_UNOBSERVED ||
+        (response->status != MD_WEB_HTTP && response->status != MD_WEB_LIMIT) ||
+        (response->http_status != 429 &&
+         (response->http_status != 503 || type == MD_WEB_RETRY_MISSING)) ||
+        !md_web_unix_seconds(response->retrieved_at,&received)) return MD_WEB_RETRY_UNOBSERVED;
+    if (type == MD_WEB_RETRY_RANGE) return type;
+    if (type == MD_WEB_RETRY_MISSING || type == MD_WEB_RETRY_INVALID ||
+        type == MD_WEB_RETRY_MULTIPLE) {
+        *due = received+60;
+        return type;
+    }
+    if (type != MD_WEB_RETRY_VALUE) return MD_WEB_RETRY_UNOBSERVED;
+
+    const char *value = response->retry_value;
+    const char *end = memchr(value,'\0',sizeof response->retry_value);
+    if (end && end != value) {
+        size_t digits = strspn(value,"0123456789");
+        if (digits == (size_t)(end-value)) {
+            if (digits > 12u) return MD_WEB_RETRY_RANGE;
+            int64_t delay = 0;
+            for (size_t i = 0; i < digits; ++i) delay = delay*10 + value[i]-'0';
+            *due = received+(delay ? delay : 1);
+            return type;
+        }
+        int64_t date;
+        if (retry_http_date(value,&date)) {
+            *due = date > received ? date : received+1;
+            return type;
+        }
+    }
+    *due = received+60;
+    return MD_WEB_RETRY_INVALID;
 }
 
 bool md_web_publication_time(const char *stamp, int64_t *seconds)
@@ -106,7 +171,7 @@ bool md_web_publication_time(const char *stamp, int64_t *seconds)
     memcpy(utc,stamp,19u);
     utc[19] = 'Z';
     utc[20] = '\0';
-    if (!timestamp(utc,seconds)) return false;
+    if (!md_web_unix_seconds(utc,seconds)) return false;
     size_t i = 19u;
     if (stamp[i] == '.') {
         ++i;
@@ -146,17 +211,15 @@ bool md_web_feed_time(const char *stamp, int64_t *seconds)
     const char *day=parts[0], *month=parts[1], *year=parts[2], *clock=parts[3], *zone=parts[4];
     if (*start || strlen(day)>2u || strlen(year)!=4u || strlen(clock)!=8u || strlen(month)!=3u)
         return false;
-    static const char *const months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
-    size_t m = 0;
-    while (m < 12u && strcmp(months[m],month)) ++m;
-    if (m == 12u) return false;
+    unsigned m = month_number(month);
+    if (!m) return false;
     char offset[7] = "Z";
     if (strcmp(zone,"GMT") && strcmp(zone,"UT") && strcmp(zone,"UTC")) {
         if (strlen(zone)!=5u || (zone[0]!='+' && zone[0]!='-')) return false;
         memcpy(offset,zone,3u); offset[3]=':'; memcpy(offset+4,zone+3,3u);
     }
     char iso[34];
-    int n = snprintf(iso,sizeof iso,"%s-%02u-%s%sT%s%s",year,(unsigned)m+1u,
+    int n = snprintf(iso,sizeof iso,"%s-%02u-%s%sT%s%s",year,m,
                      day[1] ? "" : "0",day,clock,offset);
     return n>0 && (size_t)n<sizeof iso && md_web_publication_time(iso,seconds);
 }
@@ -168,14 +231,14 @@ bool md_web_japan_day(const char *iso_date, int64_t *day)
     memcpy(midnight,iso_date,10u);
     memcpy(midnight+10,"T00:00:00Z",11u);
     int64_t offset;
-    if (!timestamp(midnight,&offset)) return false;
+    if (!md_web_unix_seconds(midnight,&offset)) return false;
     *day = offset/86400;
     return true;
 }
 
 bool md_web_stamp_valid(const char *stamp) {
     int64_t unused;
-    return timestamp(stamp,&unused);
+    return md_web_unix_seconds(stamp,&unused);
 }
 
 bool md_web_clock(char stamp[21]) {
@@ -193,6 +256,6 @@ bool md_web_clock(char stamp[21]) {
 
 bool md_web_fresh(const char *recorded, const char *evaluated, unsigned maximum) {
     int64_t then, now;
-    return timestamp(recorded,&then) && timestamp(evaluated,&now) &&
+    return md_web_unix_seconds(recorded,&then) && md_web_unix_seconds(evaluated,&now) &&
            then <= now && now-then <= (int64_t)maximum;
 }

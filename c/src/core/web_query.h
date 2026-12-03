@@ -14,10 +14,15 @@ typedef struct {
 bool md_web_query_read(const MdJson *json, int operation, MdWebQuery *query);
 bool md_web_operation(const char *name);
 bool md_web_clock(char stamp[21]);
+bool md_web_unix_seconds(const char *stamp, int64_t *seconds);
 bool md_web_publication_time(const char *stamp, int64_t *seconds);
 bool md_web_feed_time(const char *stamp, int64_t *seconds);
 bool md_web_japan_day(const char *iso_date, int64_t *day);
 bool md_web_stamp_valid(const char *stamp);
 bool md_web_fresh(const char *recorded, const char *evaluated, unsigned maximum);
+
+/* Compute the normalized observation and deadline from the received header.
+   A zero deadline denotes no finite timestamp. */
+MdWebRetryHeader md_web_retry_observe(const MdWebResult *response, int64_t *due);
 
 #endif

@@ -265,6 +265,7 @@ typedef struct {
     size_t choice_count;
     bool context_missing, context_ambiguous;
     const char *document_id;
+    const MdWebRetryReference *web_retry;
     char quote[MD_WIRE_CAP];
     bool blocks;
     bool partial_selection;
@@ -468,6 +469,27 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
     }
 }
 
+static bool write_retry_reference(MdWriter *writer,const MdWebRetryReference *retry)
+{
+    if (!retry || !retry->turn) return true;
+    char id[MD_ID_LIMIT+1], due[32];
+    if (!md_make_id(id,"web-receipt",retry->turn)) return false;
+    md_write(writer,",\"再取得判断\":{\"元受領ID\":");
+    md_quote_n(writer,id,strlen(id));
+    md_write(writer,",\"再開Unix秒\":");
+    if (retry->due) {
+        int size=snprintf(due,sizeof due,"%" PRId64,retry->due);
+        if (size<=0 || (size_t)size>=sizeof due) return false;
+        md_write(writer,due);
+    } else md_write(writer,"null");
+    if (retry->checked[0]) {
+        md_write(writer,",\"確認時点\":");
+        md_quote_n(writer,retry->checked,20);
+    }
+    md_write(writer,"}");
+    return writer->ok;
+}
+
 static bool make_judgment(const MdScope *scope, const char *id, const char *qid, const char *pid,
                           const char *oid, const DecisionDetails *details, const char *status, const char *reason,
                           size_t begin, size_t end, const int64_t *value, const MdChange *change,
@@ -635,12 +657,20 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
         md_write(&w,",\"許可ホスト\":");
         md_quote_n(&w,change->web->host,strlen(change->web->host));
         if (change->web->rich) md_write(&w,",\"観測版\":2");
+        if (change->web->invocation) {
+            char first_turn[38];
+            int size=snprintf(first_turn,sizeof first_turn,",\"処理開始ターン\":%zu",change->web->invocation);
+            if (size<=0 || (size_t)size>=sizeof first_turn) return false;
+            md_write(&w,first_turn);
+        }
         if (change->web->evaluated_at[0]) {
             md_write(&w,",\"鮮度基準\":");
             md_quote_n(&w,change->web->evaluated_at,20);
         }
         md_write(&w,"}");
     }
+    if (!write_retry_reference(&w,change->web ? &change->web->retry : details ? details->web_retry : NULL))
+        return false;
     if (relation) {
         md_write(&w,",\"照会命題\":");
         if (!md_rel_write_goal(&w,request,relation->atom)) return false;
@@ -14292,6 +14322,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         const MdCompoundWeb *compound_web = context->parts ? context->compound_web : NULL;
         if (compound_web && query_action.mode==MD_WEB_SOURCE && query_action.url) {
             const MdCompoundSource *source = &compound_web->sources[context->compound_slot];
+            details.web_retry=&source->retry;
             const MdRecorded *evidence=source->document ?
                                        record_by_id(records,count,source->document) : NULL;
             if (evidence && evidence->active && evidence->kind==MD_SAVE_EVIDENCE) {
@@ -14321,6 +14352,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             } else if (access->pending) {
                 status = "作用結果不明";
                 reason = "WEB_OUTCOME_UNKNOWN";
+            } else if (access->deferred) {
+                status = "局所停止";
+                reason = "WEB_RETRY_DEFERRED";
             } else {
                 memcpy(change->web_url,access->url,strlen(access->url)+1);
                 change->web_mode = query_action.mode;
