@@ -4,6 +4,8 @@ Development snapshot `0.1.0-dev.C70.65` (input contract `C70.r59`). The C17 impl
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
+The current [C70 lineage register](docs/C70_LINEAGE.jsonl) tracks 93 abilities: 4 connected, 86 partially connected, 2 not yet implemented in C, and 1 historical non-success. These counts describe the current register; they do not mean C70 is complete. C70 also depends on the still-open C50 and C60 exits.
+
 ## Windows
 
 Use Visual Studio 2022 Build Tools with MSVC and the Windows SDK. From this directory in PowerShell:
