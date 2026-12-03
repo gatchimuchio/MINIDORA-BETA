@@ -752,24 +752,26 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
     }
     if (!strcmp(type,"JSON")) {
         int value = md_json_get(j,block,"値");
-        if (!node_is(j,value,MD_JSON_ARRAY) && !node_is(j,value,MD_JSON_OBJECT)) return false;
-        if (md_json_get(j,value,"資料条件")>=0 && md_json_get(j,value,"集計範囲")>=0)
-            return write_document_table_sum(w,j,value,english);
-        int artifact = md_json_get(j,value,"成果資材");
-        if (artifact >= 0) {
-            const char *format = string_field(j,artifact,"形式");
-            const char *bytes = number_text(j,md_json_get(j,artifact,"バイト数"));
-            const char *hash = string_field(j,artifact,"SHA256");
-            if (!format || !bytes || !hash) return false;
-            const char *status = string_field(j,value,"実行状態");
-            if (status) { md_write(w,status); md_write(w,"\n"); }
-            md_write(w,format);
-            md_write(w,english ? " artifact (" : " の成果物（");
-            md_write(w,bytes);
-            md_write(w,english ? " bytes)\nSHA-256 " : " バイト）\nSHA-256 ");
-            md_write(w,hash);
-            md_write(w,english ? "\nUse 'Save the result' to save it to an authorized outbox." :
-                                 "\n許可済みの保存先へ出力するには「この結果を保存して」と入力してください。");
+        if (value<0) return false;
+        if (node_is(j,value,MD_JSON_OBJECT) || node_is(j,value,MD_JSON_ARRAY)) {
+            if (md_json_get(j,value,"資料条件")>=0 && md_json_get(j,value,"集計範囲")>=0)
+                return write_document_table_sum(w,j,value,english);
+            int artifact = md_json_get(j,value,"成果資材");
+            if (artifact >= 0) {
+                const char *format = string_field(j,artifact,"形式");
+                const char *bytes = number_text(j,md_json_get(j,artifact,"バイト数"));
+                const char *hash = string_field(j,artifact,"SHA256");
+                if (!format || !bytes || !hash) return false;
+                const char *status = string_field(j,value,"実行状態");
+                if (status) { md_write(w,status); md_write(w,"\n"); }
+                md_write(w,format);
+                md_write(w,english ? " artifact (" : " の成果物（");
+                md_write(w,bytes);
+                md_write(w,english ? " bytes)\nSHA-256 " : " バイト）\nSHA-256 ");
+                md_write(w,hash);
+                md_write(w,english ? "\nUse 'Save the result' to save it to an authorized outbox." :
+                                     "\n許可済みの保存先へ出力するには「この結果を保存して」と入力してください。");
+            } else md_write_json(w,j,value);
         } else md_write_json(w,j,value);
         return w->ok;
     }

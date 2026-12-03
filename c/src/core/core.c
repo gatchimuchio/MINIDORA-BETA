@@ -8474,7 +8474,11 @@ static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
     if (!result->adopted) return MD_OK;
     MdWriter w={details->quote,0,sizeof details->quote,true};
     if (value_kind==MD_GOAL_TEXT) md_write(&w,result->value);
-    else {
+    else if (value_kind==MD_GOAL_JSON) {
+        md_write(&w,"{\"種別\":\"JSON\",\"値\":");
+        md_write(&w,result->value);
+        md_write(&w,"}");
+    } else {
         md_write(&w,"{\"種別\":\"値\",\"値\":");
         md_write(&w,result->value);
         md_write(&w,"}");

@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.63` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.64` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -50,6 +50,8 @@ Enter a goal, named quantities and arithmetic rules on one CLI line. MiniDora co
 ```
 
 The supported rule operators are `加算`, `減算`, `乗算` and `除算`. The evaluator supports exact numbers, a maximum of 16 rules, extensions of the initial step budget after required intermediate results, and an optional exact check. Set `最大作用数` to lower the hard limit of 16 computed results. In the same conversation, use `段階計算を再開 {"入力版":2,"入力":{"個数":2,"単価":6,"送料":2}}` to replace the input quantities and compute the goal again. A revision must change a quantity used by the goal. A missing value or failed check is recorded in the judgment. The English request prefixes are `evaluate goal` and `resume goal`.
+
+Typed goal calculations can also read JSON values from documents and accepted judgments. Objects, arrays and `null` remain JSON values through checks, results and later JSON-pointer reads. A retained JSON value is limited to 1,535 bytes.
 
 ## Specialized operations
 
