@@ -22,6 +22,28 @@ typedef struct {
     MdDocumentPageStatus page_status; /* Whole-file failures have no projection coordinates. */
 } MdDocumentProjection;
 
+enum { MD_DOCUMENT_PDF_PAGES = 64 };
+
+typedef struct {
+    const char *text;
+    size_t bytes;
+    MdDocumentProjection projection;
+} MdPdfPage;
+
+typedef struct {
+    const void *original;
+    size_t original_size, count;
+    const unsigned char *data;
+    size_t size, offsets[MD_DOCUMENT_PDF_PAGES];
+    char sha256[65];
+} MdPdfBundle;
+
+/* All ranges are borrowed from the validated journal attachment. */
+bool md_pdf_bundle_read(const void *data,size_t bytes,MdPdfBundle *out);
+bool md_pdf_bundle_page(const MdPdfBundle *bundle,size_t index,MdPdfPage *page);
+bool md_pdf_bundle_pack(const void *original,size_t bytes,const MdPdfPage *pages,size_t count,
+                        MdBinaryOutput *output);
+
 typedef struct {
     const MdJsonNode *label, *source, *text;
     int projection;

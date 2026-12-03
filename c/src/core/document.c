@@ -4,6 +4,7 @@
 #include "special_csv.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const MdJsonNode *string_value(const MdJson *j, int i) {
@@ -983,6 +984,111 @@ static bool projection_content_matches(const MdDocumentProjection *projection,bo
     if (projection->page_count) return empty==(projection->page_status!=MD_DOCUMENT_PAGE_READABLE);
     if (md_document_projection_unreadable(projection)) return empty;
     return !empty || (projection->page_number && !projection->ocr.count);
+}
+
+/* Canonical attachment layout: header, original, then length-prefixed page
+   projection metadata and terminated UTF-8 text in page order. */
+enum { PDF_BUNDLE_HEADER=12, PDF_BUNDLE_FRAME=8, PDF_BUNDLE_METADATA=2048,
+       PDF_BUNDLE_INPUT=256000, PDF_BUNDLE_TEXT=256000 };
+
+static size_t pdf_read_size(const unsigned char *data)
+{
+    size_t value=0;
+    for (size_t i=0;i<4;++i) value=(value<<8u)|data[i];
+    return value;
+}
+
+static void pdf_write_size(unsigned char *out,size_t value)
+{
+    for (size_t i=4;i>0;--i) { out[i-1u]=(unsigned char)value; value>>=8u; }
+}
+
+bool md_pdf_bundle_page(const MdPdfBundle *bundle,size_t index,MdPdfPage *page)
+{
+    if (!bundle || !page || !bundle->data || index>=bundle->count || index>=MD_DOCUMENT_PDF_PAGES)
+        return false;
+    size_t offset=bundle->offsets[index];
+    if (offset>bundle->size || bundle->size-offset<PDF_BUNDLE_FRAME) return false;
+    size_t metadata=pdf_read_size(bundle->data+offset), bytes=pdf_read_size(bundle->data+offset+4);
+    offset+=PDF_BUNDLE_FRAME;
+    if (!metadata || metadata>PDF_BUNDLE_METADATA || metadata>bundle->size-offset) return false;
+    const char *projection=(const char *)bundle->data+offset;
+    offset+=metadata;
+    if (bytes>=bundle->size-offset || bytes>PDF_BUNDLE_TEXT) return false;
+    const char *text=(const char *)bundle->data+offset;
+    if (text[bytes] || (bytes && !md_document_text_valid(text,bytes,true))) return false;
+    MdJson json;
+    MdDocumentProjection view;
+    if (!md_json_parse(&json,projection,metadata) || !md_document_projection_read(&json,0,&view) ||
+        view.part || (!view.page_number && !md_document_projection_unreadable(&view)) ||
+        strcmp(view.sha256,bundle->sha256) || !projection_content_matches(&view,bytes==0) ||
+        (view.ocr.count && view.ocr.line[view.ocr.count-1u].end!=bytes) ||
+        (view.page_count ? view.page_count!=bundle->count || view.page_number!=index+1u : bundle->count!=1u))
+        return false;
+    view.sha256=bundle->sha256;
+    *page=(MdPdfPage){text,bytes,view};
+    return true;
+}
+
+bool md_pdf_bundle_read(const void *data,size_t bytes,MdPdfBundle *out)
+{
+    if (!data || !out || bytes<PDF_BUNDLE_HEADER || bytes>MD_STRUCTURED_REPORT_LIMIT ||
+        memcmp(data,"PDF1",4)) return false;
+    const unsigned char *encoded=data;
+    size_t raw=pdf_read_size(encoded+4), pages=pdf_read_size(encoded+8);
+    if (!raw || raw>PDF_BUNDLE_INPUT || raw>bytes-PDF_BUNDLE_HEADER || !pages || pages>MD_DOCUMENT_PDF_PAGES)
+        return false;
+    *out=(MdPdfBundle){.original=encoded+PDF_BUNDLE_HEADER,.original_size=raw,.count=pages,.data=data,.size=bytes};
+    if (!md_artifact_sha256(out->original,raw,out->sha256)) return false;
+    size_t offset=PDF_BUNDLE_HEADER+raw, total=0;
+    for (size_t i=0;i<pages;++i) {
+        out->offsets[i]=offset;
+        MdPdfPage page;
+        if (!md_pdf_bundle_page(out,i,&page) || page.bytes>PDF_BUNDLE_TEXT-total ||
+            (page.projection.page_status!=MD_DOCUMENT_PAGE_INVALID &&
+             (raw<5u || memcmp(out->original,"%PDF-",5)))) return false;
+        total+=page.bytes;
+        offset+=PDF_BUNDLE_FRAME+pdf_read_size(encoded+offset)+page.bytes+1u;
+    }
+    return offset==bytes;
+}
+
+bool md_pdf_bundle_pack(const void *original,size_t bytes,const MdPdfPage *pages,size_t count,
+                        MdBinaryOutput *output)
+{
+    if (!original || !bytes || bytes>PDF_BUNDLE_INPUT || !output || !pages || !count ||
+        count>MD_DOCUMENT_PDF_PAGES) return false;
+    size_t capacity=PDF_BUNDLE_HEADER+bytes+count*(PDF_BUNDLE_FRAME+PDF_BUNDLE_METADATA+1u), total=0;
+    for (size_t i=0;i<count;++i) {
+        const MdPdfPage *page=&pages[i];
+        if (!page->text || !page->projection.sha256 || page->projection.ocr.count>MD_OCR_LINES ||
+            page->bytes>PDF_BUNDLE_TEXT-total ||
+            (!page->projection.page_number && !md_document_projection_unreadable(&page->projection))) return false;
+        total+=page->bytes;
+    }
+    unsigned char *data=malloc(capacity+total);
+    if (!data) return false;
+    memcpy(data,"PDF1",4);
+    pdf_write_size(data+4,bytes);
+    pdf_write_size(data+8,count);
+    memcpy(data+PDF_BUNDLE_HEADER,original,bytes);
+    size_t offset=PDF_BUNDLE_HEADER+bytes;
+    for (size_t i=0;i<count;++i) {
+        const MdPdfPage *page=&pages[i];
+        MdWriter writer={(char *)data+offset+PDF_BUNDLE_FRAME,0,PDF_BUNDLE_METADATA,true};
+        md_document_projection_write(&writer,&page->projection);
+        if (!writer.ok) { free(data); return false; }
+        pdf_write_size(data+offset,writer.len);
+        pdf_write_size(data+offset+4,page->bytes);
+        offset+=PDF_BUNDLE_FRAME+writer.len;
+        memcpy(data+offset,page->text,page->bytes);
+        data[offset+page->bytes]='\0';
+        offset+=page->bytes+1u;
+    }
+    MdPdfBundle check;
+    if (!md_pdf_bundle_read(data,offset,&check)) { free(data); return false; }
+    *output=(MdBinaryOutput){data,offset};
+    return true;
 }
 
 bool md_document_read(const MdJson *j, MdDocumentView *d) {

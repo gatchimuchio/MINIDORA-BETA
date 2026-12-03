@@ -315,6 +315,7 @@ static bool usage(FILE *stream)
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
            put_line(stream, "       minidora --state FILE --read-binary-result last|JUDGMENT_ID > output.bin") &&
+           put_line(stream, "       minidora --state FILE --read-document-original EVIDENCE_ID > original.pdf") &&
            put_line(stream, "       minidora --version") &&
            put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N] [--multiline]") &&
            put_line(stream, "       minidora --state FILE --lookup-input ID [--input-version N]") &&
@@ -530,11 +531,24 @@ static bool profile_command(MdSession *s,PurposeChoice *choice,const char *direc
     memcpy(neutral.actor,actor,strlen(actor)+1); memcpy(neutral.conversation,"profile",8);
     for (size_t i=0;i<count;++i) {
         const Attachment *a=parts[i].attachment;
+        if (parts[i].format==MD_ATTACHMENT_PDF) {
+            MdPdfBundle bundle;
+            if (!md_pdf_bundle_read(parts[i].binary,parts[i].binary_size,&bundle) ||
+                bundle.count>MD_PURPOSE_DOCUMENTS-p->count) return false;
+            for (size_t page=0;page<bundle.count;++page) {
+                MdPdfPage view;
+                if (!md_pdf_bundle_page(&bundle,page,&view) ||
+                    !md_document_encode(&neutral,p->count+1u,a->label,a->source,view.text,view.bytes,
+                                        &view.projection,false,p->documents[p->count])) return false;
+                ++p->count;
+            }
+            continue;
+        }
         const MdMediaDocument *m=parts[i].media;
         MdDocumentProjection projection=attachment_projection(m);
-        if (!md_document_encode(&neutral,i+1,a->label,a->source,m->text,m->bytes,
+        if (p->count==MD_PURPOSE_DOCUMENTS || !md_document_encode(&neutral,p->count+1u,a->label,a->source,m->text,m->bytes,
                                 m->kind==MD_MEDIA_TEXT?NULL:&projection,
-                                m->kind==MD_MEDIA_TEXT && md_document_csv_name(a->label),p->documents[i])) return false;
+                                m->kind==MD_MEDIA_TEXT && md_document_csv_name(a->label),p->documents[p->count])) return false;
         ++p->count;
     }
     if (!md_purpose_save(directory,actor,p)) return false;
@@ -577,12 +591,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool web_start_limited=false;
     const char *output_format = NULL;
     const char *speech_id = NULL, *asr_assets = NULL, *wave_input = NULL;
-    const char *binary_result = NULL;
+    const char *binary_result = NULL, *document_original = NULL;
     const char *knowledge_dir = NULL;
     const char *leading_source = NULL;
     const char *ocr_assets = NULL;
     Attachment attachments[8] = {0};
-    AttachedPart parts[MD_MEDIA_PART_LIMIT];
+    AttachedPart parts[sizeof attachments/sizeof *attachments];
     size_t document_count = 0;
     size_t part_count = 0;
     bool structured = false;
@@ -649,6 +663,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             speech_id=argv[++i];
         } else if (i + 1 < argc && !binary_result && !strcmp(arg,"--read-binary-result")) {
             binary_result=argv[++i];
+        } else if (i + 1 < argc && !document_original && !strcmp(arg,"--read-document-original")) {
+            document_original=argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--output") == 0) {
             output_format = argv[++i];
         } else if (i + 1 < argc && !actor_root && !strcmp(arg,"--actor-memory")) {
@@ -731,7 +747,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                           "--multiline requires one natural-language request on standard input."));
         return MD_REJECTED;
     }
-    if (binary_result && (!stored || !md_identifier(binary_result,strlen(binary_result)) ||
+    const char *binary_read=binary_result ? binary_result : document_original;
+    if (binary_read && (!stored || (binary_result && document_original) ||
+        !md_identifier(binary_read,strlen(binary_read)) || multiline ||
         structured || keyed || input_version || supplied_turn || fork_case || fork_path || at_result ||
         history || result_id || branch_info || page || speech_id || asr_assets || wave_input ||
         document_count || leading_source || ocr_assets || profiles || profile_wasm ||
@@ -798,7 +816,13 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         return MD_ERROR;
     }
     if (document_count) {
-        *owned_media=calloc(MD_MEDIA_PART_LIMIT,sizeof **owned_media);
+        size_t capacity=document_count;
+        for (size_t i=0;i<document_count;++i)
+            if (attachment_suffix(document_label(attachments[i].path),".pdf")) {
+                capacity+=MD_MEDIA_PART_LIMIT;
+                break;
+            }
+        *owned_media=calloc(capacity,sizeof **owned_media);
         if (!*owned_media) return MD_ERROR;
     }
     for (size_t i = 0; i < document_count; ++i) {
@@ -842,7 +866,6 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                     (wasm && length>(MD_DOCUMENT_LIMIT-168u)/4u*3u);
         if (binary && status==MD_OK) {
             if (!length || length>MD_BINARY_DOCUMENT_LIMIT || a->part || profiles ||
-                part_count>=MD_MEDIA_PART_LIMIT ||
                 (wasm && (length<8u || !md_artifact_valid(MD_ARTIFACT_WASM,original,8u)))) {
                 free(original);
                 (void)put_line(stderr,diagnostic(locale,"バイナリ資料の形式、容量または指定が不正です。",
@@ -856,7 +879,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         if (status==MD_OK && length>MD_DOCUMENT_LIMIT && plaintext) {
             if (length>MD_PLAINTEXT_DOCUMENT_LIMIT || a->part || profiles ||
-                part_count>=MD_MEDIA_PART_LIMIT || !(csv ? md_document_csv_text(original,length) :
+                !(csv ? md_document_csv_text(original,length) :
                                                      md_document_text_valid(original,length,true))) {
                 free(original);
                 (void)put_line(stderr,diagnostic(locale,"テキスト資料の形式、容量または指定が不正です。",
@@ -868,13 +891,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                                .format=MD_ATTACHMENT_TEXT};
             continue;
         }
-        MdMediaDocument *decoded=*owned_media+part_count;
+        MdMediaDocument *decoded=*owned_media+(pdf ? document_count : part_count);
         size_t count=0;
         MdMediaStatus media = status == MD_OK ?
                               md_document_media_read_parts(a->label,original,length,a->part,ocr_assets,
-                                                           decoded,MD_MEDIA_PART_LIMIT-part_count,&count) :
+                                                           decoded,pdf ? MD_MEDIA_PART_LIMIT : 1u,&count) :
                               MD_MEDIA_INVALID;
-        free(original);
         for (size_t n=0;media == MD_MEDIA_OK && n<count;++n) {
             MdMediaDocument *projected=&decoded[n];
             bool valid=csv ? md_document_csv_text(projected->text,projected->bytes) :
@@ -886,6 +908,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             projected->ocr=(MdOcrLayout){0};
         }
         if (status != MD_OK || media != MD_MEDIA_OK) {
+            free(original);
             if (status == MD_ERROR) {
                 (void)put_line(stderr,diagnostic(locale,"資料ファイルを読み取れませんでした。",
                                                   "The document file could not be read."));
@@ -911,8 +934,23 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                                   "The document is invalid or exceeds the supported limits."));
             return MD_REJECTED;
         }
-        for (size_t n=0;n<count;++n)
-            parts[part_count++]=(AttachedPart){.attachment=a,.media=&decoded[n]};
+        if (pdf) {
+            MdPdfPage pages[MD_DOCUMENT_PDF_PAGES];
+            if (count>MD_DOCUMENT_PDF_PAGES) { free(original); return MD_ERROR; }
+            for (size_t n=0;n<count;++n)
+                pages[n]=(MdPdfPage){decoded[n].text,decoded[n].bytes,attachment_projection(&decoded[n])};
+            MdBinaryOutput packed={0};
+            bool ready=md_pdf_bundle_pack(original,length,pages,count,&packed);
+            free(original);
+            if (!ready) return MD_ERROR;
+            owned_binary[i]=packed.data;
+            parts[part_count++]=(AttachedPart){.attachment=a,.binary=packed.data,.binary_size=packed.size,
+                                               .format=MD_ATTACHMENT_PDF};
+        } else {
+            free(original);
+            if (count!=1) return MD_ERROR;
+            parts[part_count++]=(AttachedPart){.attachment=a,.media=decoded};
+        }
     }
 
     char line[MD_RECORD_LIMIT+2];
@@ -933,9 +971,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
     }
     MdSession *session = actor_root ? md_session_open_actor_memory(actor,conversation,locale,actor_root,knowledge_dir,
-                                                     lookup_input!=NULL || speech_id!=NULL || binary_result!=NULL,keyed) :
+                                                     lookup_input!=NULL || speech_id!=NULL || binary_read!=NULL,keyed) :
                          keyed ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
-                         (speech_id || binary_result) ?
+                         (speech_id || binary_read) ?
                              md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir) :
                              md_session_open_configured(actor,conversation,locale,state_path,knowledge_dir);
     if (session == NULL) {
@@ -949,13 +987,16 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         md_session_close(session);
         return status;
     }
-    if (binary_result) {
+    if (binary_read) {
         const void *data;
         size_t bytes;
-        bool found=md_session_binary_result(session,binary_result,&data,&bytes);
+        bool found=document_original ? md_session_document_original(session,binary_read,&data,&bytes) :
+                                       md_session_binary_result(session,binary_read,&data,&bytes);
         MdStatus status=found ? ((fwrite(data,1,bytes,stdout)==bytes && fflush(stdout)==0) ?
                                 MD_OK : MD_ERROR) : MD_REJECTED;
-        if (!found) (void)put_line(stderr,diagnostic(locale,"指定した出力の保存記録が見つかりません。",
+        if (!found) (void)put_line(stderr,document_original ? diagnostic(locale,
+            "指定した資料の原本の保存記録が見つかりません。","No retained original matches that document.") :
+            diagnostic(locale,"指定した出力の保存記録が見つかりません。",
                                                        "No retained binary output matches that result."));
         md_session_close(session);
         return status;
@@ -1004,7 +1045,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         const MdMediaDocument *m=parts[i].media;
         MdResult result = {0};
         MdStatus status;
-        if (parts[i].format==MD_ATTACHMENT_TEXT || (!parts[i].binary && m->kind==MD_MEDIA_TEXT)) {
+        if (parts[i].format==MD_ATTACHMENT_PDF) {
+            status=md_session_submit_pdf(session,a->label,a->source,parts[i].binary,parts[i].binary_size,&result);
+        } else if (parts[i].format==MD_ATTACHMENT_TEXT || (!parts[i].binary && m->kind==MD_MEDIA_TEXT)) {
             const char *text=parts[i].binary ? parts[i].binary : m->text;
             size_t bytes=parts[i].binary ? parts[i].binary_size : m->bytes;
             status=a->has_confidence ?

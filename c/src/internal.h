@@ -70,7 +70,11 @@ typedef struct {
 
 typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY, MD_WEB_CATALOG } MdWebMode;
 typedef enum { MD_ATTACHMENT_NONE, MD_ATTACHMENT_BIN, MD_ATTACHMENT_WASM,
-               MD_ATTACHMENT_TEXT } MdAttachmentKind;
+               MD_ATTACHMENT_TEXT, MD_ATTACHMENT_PDF } MdAttachmentKind;
+
+static inline bool md_attachment_binary_only(MdAttachmentKind kind) {
+    return kind==MD_ATTACHMENT_BIN || kind==MD_ATTACHMENT_WASM;
+}
 
 bool md_document_text_valid(const char *text,size_t bytes,bool multiline);
 

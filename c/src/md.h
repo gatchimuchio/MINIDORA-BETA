@@ -62,9 +62,14 @@ MdStatus md_session_submit_document(MdSession *session, const char *label, const
                                     const char *text, size_t bytes, MdResult *result);
 MdStatus md_session_submit_binary(MdSession *session, const char *label, const char *source,
                                   const void *data, size_t bytes, bool wasm, MdResult *result);
+MdStatus md_session_submit_pdf(MdSession *session,const char *label,const char *source,
+                               const void *data,size_t bytes,MdResult *result);
 /* The bytes belong to the session and are valid until the session closes. */
 bool md_session_binary_result(const MdSession *session,const char *result_id,
                               const void **data,size_t *bytes);
+/* Read the exact original from an active PDF attachment in this session. */
+bool md_session_document_original(const MdSession *session,const char *evidence_id,
+                                   const void **data,size_t *bytes);
 /* Render a stored, currently adopted answer using the session output language.
    On success the caller frees text. An unavailable or stale ID is rejected. */
 MdStatus md_session_answer_text(const MdSession *session, const char *judgment_id, char resolved[65], char **text);

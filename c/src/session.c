@@ -1987,6 +1987,22 @@ static bool attachment_manifest(const char *text,size_t bytes)
            !memcmp(text,attachment_prefix,sizeof attachment_prefix-1u);
 }
 
+static bool seal_pdf_origin(MdInput *input,const MdJournalBlob *blob)
+{
+    size_t length=strlen(input->origin);
+    char digest[65], bytes[32];
+    int n=snprintf(bytes,sizeof bytes,"%zu",blob->size);
+    if (length<2u || n<=0 || (size_t)n>=sizeof bytes ||
+        !md_artifact_sha256(blob->data,blob->size,digest)) return false;
+    MdWriter w={input->origin,length-2u,sizeof input->origin,true};
+    md_write(&w,",\"原本保管\":{\"版\":\"PDF.v1\",\"バイト数\":");
+    md_write(&w,bytes);
+    md_write(&w,",");
+    field_string(&w,"SHA256",digest);
+    md_write(&w,"}}}");
+    return w.ok;
+}
+
 static bool binary_matches(const MdJson *record,int proof,const void *bytes,size_t size)
 {
     int count=md_json_get(record,proof,"バイト数");
@@ -2506,8 +2522,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (!out) return MD_ERROR;
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
-    if ((s->attachment.data && (!document || document->projection || structured)) ||
-        (document && attachment_manifest(text,n)!=(s->attachment.data!=NULL))) return MD_REJECTED;
+    bool pdf=s->attachment_kind==MD_ATTACHMENT_PDF;
+    if ((s->attachment.data && (!document || structured || pdf!=(document->projection!=NULL))) ||
+        (document && !pdf && attachment_manifest(text,n)!=(s->attachment.data!=NULL))) return MD_REJECTED;
     if (s->journal && s->pending && !s->submitting && !stop_admission(s,INPUT_UNKNOWN)) return MD_ERROR;
     if (s->accepted_turns >= MD_MAX_TURNS)
         return line_error(out,s->english ? "Session record limit reached." :
@@ -2536,6 +2553,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                          document->source,text,n,document->projection,document->confidence,grammar,&input) :
                       md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,locale,&input);
     }
+    if (st==MD_OK && pdf && !seal_pdf_origin(&input,&s->attachment)) return MD_REJECTED;
     MdActorInput actor_input;
     if (st==MD_OK && s->actor_lease && !document && !structured && grammar>=MD_INPUT_C70_R8 &&
         md_surface_actor_input(text,n,&actor_input)) {
@@ -3459,26 +3477,34 @@ static void *attachment_copy(const void *data,size_t bytes,MdAttachmentKind kind
 }
 
 static MdStatus submit_attachment(MdSession *s,const DocumentInput *document,
-                                 const void *data,size_t bytes,MdAttachmentKind kind,MdResult *out)
+                                  const void *data,size_t bytes,MdAttachmentKind kind,
+                                  const char *text,size_t length,MdInputGrammar grammar,MdResult *out)
+{
+    if (!s || !document->label || s->attachment.data) return MD_REJECTED;
+    void *copy=attachment_copy(data,bytes,kind);
+    if (!copy) return MD_ERROR;
+    s->attachment=(MdJournalBlob){.data=copy,.size=bytes};
+    s->attachment_kind=kind;
+    size_t before=s->accepted_turns;
+    MdStatus status=session_step(s,text,length,false,NULL,grammar,document,false,out);
+    s->attachment=(MdJournalBlob){0};
+    s->attachment_kind=MD_ATTACHMENT_NONE;
+    if (s->accepted_turns==before || s->records[before].binary!=copy) free(copy);
+    return status;
+}
+
+static MdStatus submit_attachment_manifest(MdSession *s,const DocumentInput *document,
+                                           const void *data,size_t bytes,MdAttachmentKind kind,MdResult *out)
 {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     char wire[192];
     bool csv=kind==MD_ATTACHMENT_TEXT && md_document_csv_name(document->label);
     size_t length=attachment_descriptor(data,bytes,kind,csv,wire);
-    if (!s || !document->label || !length || s->attachment.data) return MD_REJECTED;
-    void *copy=attachment_copy(data,bytes,kind);
-    if (!copy) return MD_ERROR;
-    s->attachment=(MdJournalBlob){.data=copy,.size=bytes};
-    s->attachment_kind=kind;
-    size_t before=s->accepted_turns;
+    if (!length) return MD_REJECTED;
     MdInputGrammar grammar=document->confidence ? MD_INPUT_C70_R43 :
                            kind==MD_ATTACHMENT_TEXT ? plaintext_document_grammar(bytes,csv) : MD_INPUT_C40_R2;
-    MdStatus status=session_step(s,wire,length,false,NULL,grammar,document,false,out);
-    s->attachment=(MdJournalBlob){0};
-    s->attachment_kind=MD_ATTACHMENT_NONE;
-    if (s->accepted_turns==before || s->records[before].binary!=copy) free(copy);
-    return status;
+    return submit_attachment(s,document,data,bytes,kind,wire,length,grammar,out);
 }
 
 static MdStatus submit_document(MdSession *s,const DocumentInput *document,
@@ -3492,7 +3518,7 @@ static MdStatus submit_document(MdSession *s,const DocumentInput *document,
         (document->confidence && (!document->source || !document->source[0] || csv ||
                                   *document->confidence>MD_DOCUMENT_CONFIDENCE_MAX))) return MD_REJECTED;
     if (bytes>MD_DOCUMENT_LIMIT)
-        return submit_attachment(s,document,text,bytes,MD_ATTACHMENT_TEXT,out);
+        return submit_attachment_manifest(s,document,text,bytes,MD_ATTACHMENT_TEXT,out);
     MdInputGrammar grammar=document->confidence ? MD_INPUT_C70_R43 :
                            csv ? MD_INPUT_C70_R41 : MD_INPUT_C70_R17;
     return session_step(s,text,bytes,false,NULL,grammar,document,false,out);
@@ -3516,7 +3542,21 @@ MdStatus md_session_submit_binary(MdSession *s,const char *label,const char *sou
                                   const void *data,size_t bytes,bool wasm,MdResult *out)
 {
     const DocumentInput document={.label=label,.source=source};
-    return submit_attachment(s,&document,data,bytes,wasm ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN,out);
+    return submit_attachment_manifest(s,&document,data,bytes,wasm ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN,out);
+}
+
+MdStatus md_session_submit_pdf(MdSession *s,const char *label,const char *source,
+                               const void *data,size_t bytes,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    MdPdfBundle bundle;
+    MdPdfPage page;
+    if (!md_pdf_bundle_read(data,bytes,&bundle) || !bundle.count ||
+        !md_pdf_bundle_page(&bundle,bundle.count-1u,&page)) return MD_REJECTED;
+    const DocumentInput document={.label=label,.source=source,.projection=&page.projection};
+    return submit_attachment(s,&document,data,bytes,MD_ATTACHMENT_PDF,page.bytes ? page.text : "",
+                             page.bytes,MD_INPUT_C40_R2,out);
 }
 
 MdStatus md_session_submit_projected(MdSession *s, const char *label, const char *source,
@@ -3948,13 +3988,28 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     } else if (projected >= 0) return false;
     char binary_wire[192];
     MdAttachmentKind format=MD_ATTACHMENT_NONE;
-    const bool manifest=document && attachment_manifest(text->text,text->text_len);
-    if ((manifest && !blob) || (blob && document && !manifest) ||
+    const int pdf_marker=md_json_get(j,origin_body,"原本保管");
+    const bool pdf=pdf_marker>=0;
+    const bool manifest=document && !pdf && attachment_manifest(text->text,text->text_len);
+    if ((manifest && !blob) || (blob && document && !manifest && !pdf) ||
         (manifest && (projected>=0 || s->attachment.data))) return false;
     if (manifest) {
         const char *type=text->text+sizeof attachment_prefix-1u;
         format=!strncmp(type,"TEXT\"",5) ? MD_ATTACHMENT_TEXT :
                !strncmp(type,"WASM\"",5) ? MD_ATTACHMENT_WASM : MD_ATTACHMENT_BIN;
+    }
+    MdPdfBundle pdf_bundle;
+    MdPdfPage pdf_page;
+    if (pdf) {
+        const char *version=text_field(j,pdf_marker,"版");
+        if (!document || structured || projected<0 || !version || strcmp(version,"PDF.v1") ||
+            !blob || blob->kind!=MD_JOURNAL_BLOB_GENERIC || s->attachment.data ||
+            !md_pdf_bundle_read(blob->data,blob->size,&pdf_bundle) || !pdf_bundle.count ||
+            !md_pdf_bundle_page(&pdf_bundle,pdf_bundle.count-1u,&pdf_page) ||
+            pdf_page.bytes!=text->text_len ||
+            (pdf_page.bytes && memcmp(pdf_page.text,text->text,pdf_page.bytes))) return false;
+        projection=pdf_page.projection;
+        format=MD_ATTACHMENT_PDF;
     }
     bool csv=false;
     if (md_json_get(j,origin_body,"入力版") >= 0) {
@@ -4020,7 +4075,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         s->voice_turn=s->accepted_turns+1;
     }
     void *binary=NULL;
-    if (manifest) {
+    if (manifest || pdf) {
         if (blob->kind!=MD_JOURNAL_BLOB_GENERIC) return false;
         binary=attachment_copy(blob->data,blob->size,format);
         if (!binary) return false;
@@ -4028,7 +4083,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         s->attachment_kind=format;
     }
     size_t before=s->accepted_turns;
-    s->replay_output=manifest ? NULL : blob;
+    s->replay_output=(manifest || pdf) ? NULL : blob;
     s->replay_presentation_locale=presentation_locale;
     s->replaying_effects = true;
     s->replay_request=request;
@@ -4272,6 +4327,22 @@ bool md_session_binary_result(const MdSession *s,const char *id,const void **dat
     return true;
 }
 
+bool md_session_document_original(const MdSession *s,const char *id,const void **data,size_t *bytes)
+{
+    if (!s || !id || !data || !bytes) return false;
+    for (size_t i=0;i<s->accepted_turns;++i) {
+        const MdRecorded *r=&s->records[i];
+        if (r->kind!=MD_SAVE_EVIDENCE || r->attachment_kind!=MD_ATTACHMENT_PDF ||
+            !r->active || r->cancelled || r->replacement_turn || strcmp(r->id,id)) continue;
+        MdPdfBundle bundle;
+        if (!md_pdf_bundle_read(r->binary,r->binary_size,&bundle)) return false;
+        *data=bundle.original;
+        *bytes=bundle.original_size;
+        return true;
+    }
+    return false;
+}
+
 const char *md_session_branch_info(const MdSession *s) { return s ? s->branch_info : NULL; }
 
 bool md_session_fork(MdSession *s,const char *target,const char *path,const char *result_id,
@@ -4471,4 +4542,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.60 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.61 (JSONL 1)"; }

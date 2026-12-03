@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.60` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.61` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -139,7 +139,7 @@ The normal CLI runs without an external language model. See the [repository lice
 
 ## Document collections
 
-With a pinned PDF reader, register a PDF with `--document report.pdf --document-page all` to read all pages within the attachment budget. On Windows, scanned pages can use the pinned `--ocr-assets` directory. Each page has its own evidence ID, the original file digest and page number. OCR evidence includes line coordinates. Use `Find "term" in the attached documents.` to locate matches across the registered pages and text attachments.
+With a pinned PDF reader, register a PDF with `--document report.pdf --document-page all` to read all pages within the attachment budget. On Windows, scanned pages can use the pinned `--ocr-assets` directory. Each PDF has one evidence ID and original file digest. Citations identify the page. OCR evidence includes line coordinates. Use `Find "term" in the attached documents.` to locate matches across the registered pages and text attachments.
 
 Register each desired XLSX worksheet with `--document book.xlsx --document-sheet SHEET` or add CSV files with `--document`. Use `Group the CSV in the attached tables by "group" and summarize "value".` to aggregate compatible columns across the attached tables. The result records each member's source and original positions.
 
@@ -528,7 +528,7 @@ When a prior 429 or 503 in the same conversation prevents a currently granted re
 
 Attach two documents and ask `Compare the attached documents.` to compare labeled fields found in their text. Labels are considered in first appearance order, starting with the first document. The result distinguishes equal values, changes, one-sided values and unresolved evidence. Each observation links to its document and byte range. Up to 16 distinct labels can be discovered. If there are more, specify the fields to compare. Large comparisons retain the complete findings as a digest-bound JSONL result, which can be read with `--read-binary-result judgment-N` or viewed as text with `--result judgment-N`.
 
-Where a pinned PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each attachment batch can retain up to 64 PDF pages, with up to 3,072 bytes of extracted text per page.
+Where a pinned PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each PDF can retain up to 64 pages, with up to 3,072 bytes of extracted text per page.
 
 Full-PDF attachment accepts source snapshots of up to 256,000 bytes. A confirmed invalid or encrypted PDF or a PDF over the page-count limit is recorded with its source digest and why it is unreadable. In a field comparison with a readable document, that document's observations remain available and the comparison is unresolved. Explicit page selection requires a readable selected page. File access, unretained oversized input, adapter availability and execution budget failures are reported at attachment time.
 
@@ -559,3 +559,20 @@ mkdir -p build/pdfium-linux-x64
 tar -xzf pdfium-linux-x64.tgz -C build/pdfium-linux-x64 LICENSE licenses lib/libpdfium.so
 cp build/pdfium-linux-x64/lib/libpdfium.so build/libpdfium.so
 ```
+
+### Saved PDF originals
+
+A PDF attachment stores the original bytes and its selected page projections
+in one evidence record. Searches and field comparisons use the selected pages
+and report page numbers and byte ranges. Joining a conversation again uses the
+saved projections without reopening the file. Older journals keep their original
+page evidence IDs and can still be opened. Use the evidence ID reported when
+registering a PDF to read its original bytes from the same actor and case.
+
+```sh
+minidora --state case.jsonl --read-document-original evidence-1 > original.pdf
+```
+
+This command reads a currently active attachment and returns its original bytes
+on standard output. Recording a PDF with `--state` retains those bytes in the
+local journal.
