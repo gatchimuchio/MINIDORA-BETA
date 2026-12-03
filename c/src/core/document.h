@@ -34,6 +34,14 @@ MdStatus md_session_submit_projected(MdSession *session, const char *label, cons
                                      MdResult *result);
 
 enum { MD_REVIEW_FIELDS = 8, MD_REVIEW_WITNESSES = 4 };
+enum { MD_DISCOVERED_FIELDS = 16 };
+typedef struct { const char *text; size_t length; } MdDocumentFieldLabel;
+
+/* Append distinct labels in source order, borrowing spans of retained text.
+   Return false if a new label would exceed the shared capacity. */
+bool md_document_discover_fields(const char *text, size_t bytes,
+                                 MdDocumentFieldLabel labels[MD_DISCOVERED_FIELDS], size_t *count);
+
 typedef struct { size_t line, begin, end, value_begin, value_end; } MdFieldWitness;
 typedef struct {
     MdFieldWitness witness[MD_REVIEW_WITNESSES];

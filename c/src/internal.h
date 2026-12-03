@@ -15,6 +15,7 @@
 #define MD_COMPOUND_LIMIT 4
 #define MD_QUANTITY_TERM_LIMIT 8
 #define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
+#define MD_DOCUMENT_FIELD_REPORT "document-fields.jsonl"
 #define MD_CHECKSUM64_INITIAL UINT64_C(14695981039346656037)
 
 /* Checks consistency when replay regenerates a record. */

@@ -794,54 +794,7 @@ static bool write_news(MdWriter *w, const MdJson *j, int blocks, bool english)
     return w->ok;
 }
 
-static bool write_field_review(MdWriter *w,const MdJson *j,int blocks,bool english)
-{
-    int b=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
-    int value=md_json_get(j,b,"値"), docs=md_json_get(j,value,"資料"), fields=md_json_get(j,value,"項目");
-    if (!node_is(j,docs,MD_JSON_ARRAY) || !node_is(j,fields,MD_JSON_ARRAY)) return false;
-    const char *names[2];size_t n=0;
-    for (int i=j->nodes[docs].child;i>=0;i=j->nodes[i].next) {
-        if (n==2 || !(names[n++]=string_field(j,i,"名称"))) return false;
-        if (n>1) md_write(w,"\n");
-        if (!write_source(w,j,i,english)) return false;
-        const char *sha=string_field(j,i,"SHA256"), *page=number_text(j,md_json_get(j,i,"ページ"));
-        if (!sha) return false;
-        if (page) {md_write(w,english ? " page " : " ページ ");md_write(w,page);}
-        md_write(w,"  SHA-256 ");md_write(w,sha);
-    }
-    if (n!=2) return false;
-    static const LocalLabel states[]={{"一致","same"},{"相違","different"},{"先のみ","first document only"},
-        {"後のみ","second document only"},{"両方記載なし","not found in either document"},{"未確定","unresolved"}};
-    for (int i=j->nodes[fields].child;i>=0;i=j->nodes[i].next) {
-        const char *label=string_field(j,i,"項目名"), *state=string_field(j,i,"比較");
-        int sides=md_json_get(j,i,"各資料");
-        if (!label || !state || !node_is(j,sides,MD_JSON_ARRAY)) return false;
-        md_write(w,"\n\n");write_display(w,label,DISPLAY_INLINE,false);md_write(w,"  ");
-        write_label(w,state,english,states,sizeof states/sizeof *states);
-        n=0;
-        for (int k=j->nodes[sides].child;k>=0;k=j->nodes[k].next) {
-            if (n==2) return false;
-            md_write(w,"\n  ");write_display(w,names[n++],DISPLAY_INLINE,false);
-            int hits=md_json_get(j,k,"証拠");
-            if (!node_is(j,hits,MD_JSON_ARRAY)) return false;
-            if (j->nodes[hits].child<0) {
-                const char *gaps=number_text(j,md_json_get(j,k,"未確定件数"));
-                if (!gaps) return false;
-                if (strcmp(gaps,"0")) md_write(w,english ? "  unreadable source" : "  原資料の記載を読み取れません");
-                else md_write(w,english ? "  no explicit value in the retained text" : "  読み取った本文に該当する記載なし");
-            }
-            for (int h=j->nodes[hits].child;h>=0;h=j->nodes[h].next) {
-                const char *line=number_text(j,md_json_get(j,h,"行")), *passage=string_field(j,h,"本文");
-                if (!line || !passage) return false;
-                md_write(w,english ? "  line " : "  ");md_write(w,line);
-                md_write(w,english ? ", bytes " : "行目、バイト ");if (!write_byte_span(w,j,h)) return false;
-                md_write(w,"  ");write_display(w,passage,DISPLAY_QUOTATION,false);
-            }
-        }
-        if (n!=2) return false;
-    }
-    return w->ok;
-}
+static bool write_field_review(MdWriter *w,const MdJson *j,int blocks,bool english);
 
 static bool write_code_repair(MdWriter *w,const MdJson *j,int blocks,bool english)
 {
@@ -1917,7 +1870,80 @@ char *md_output_document_relation(const MdJson *j,int relation,bool english,cons
     return write_document_text(&text,&view,relation,english,format) ? format_document_text(&text,format) : NULL;
 }
 
-static char *render_wide_document(const char *json,size_t size,bool envelope,bool english,const char *format)
+static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int value,bool english)
+{
+    int docs=document_field(j,value,"資料"), fields=document_field(j,value,"項目");
+    if (!document_node_is(j,docs,MD_JSON_ARRAY) || !document_node_is(j,fields,MD_JSON_ARRAY)) return false;
+    const char *names[2];
+    size_t n=0;
+    for (int i=j->nodes[docs].child;i>=0;i=j->nodes[i].next) {
+        const char *name=document_string(j,i,"名称"), *id=document_string(j,i,"資料ID");
+        const char *sha=document_string(j,i,"SHA256"), *page=document_number(j,document_field(j,i,"ページ"));
+        if (n==2 || !name || !id || !sha) return false;
+        if (n) md_write(w,"\n");
+        names[n++]=name;
+        md_write(w,english ? "Source " : "出典 ");
+        write_display(w,id,DISPLAY_INLINE,false);
+        md_write(w," ");
+        write_display(w,name,DISPLAY_INLINE,false);
+        if (page) {
+            md_write(w,english ? " page " : " ページ ");
+            md_write(w,page);
+        }
+        md_write(w,"  SHA-256 ");
+        md_write(w,sha);
+    }
+    if (n!=2) return false;
+    static const LocalLabel states[]={{"一致","same"},{"相違","different"},{"先のみ","first document only"},
+        {"後のみ","second document only"},{"両方記載なし","not found in either document"},{"未確定","unresolved"}};
+    for (int i=j->nodes[fields].child;i>=0;i=j->nodes[i].next) {
+        const char *label=document_string(j,i,"項目名"), *state=document_string(j,i,"比較");
+        int sides=document_field(j,i,"各資料");
+        if (!label || !state || !document_node_is(j,sides,MD_JSON_ARRAY)) return false;
+        md_write(w,"\n\n");
+        write_display(w,label,DISPLAY_INLINE,false);
+        md_write(w,"  ");
+        write_label(w,state,english,states,sizeof states/sizeof *states);
+        n=0;
+        for (int k=j->nodes[sides].child;k>=0;k=j->nodes[k].next) {
+            if (n==2) return false;
+            md_write(w,"\n  ");
+            write_display(w,names[n++],DISPLAY_INLINE,false);
+            int hits=document_field(j,k,"証拠");
+            if (!document_node_is(j,hits,MD_JSON_ARRAY)) return false;
+            if (j->nodes[hits].child<0) {
+                const char *gaps=document_number(j,document_field(j,k,"未確定件数"));
+                if (!gaps) return false;
+                if (strcmp(gaps,"0")) md_write(w,english ? "  unreadable source" : "  原資料の記載を読み取れません");
+                else md_write(w,english ? "  no explicit value in the retained text" : "  読み取った本文に該当する記載なし");
+            }
+            for (int h=j->nodes[hits].child;h>=0;h=j->nodes[h].next) {
+                const char *line=document_number(j,document_field(j,h,"行")), *passage=document_string(j,h,"本文");
+                const char *begin=document_number(j,document_field(j,h,"開始"));
+                const char *end=document_number(j,document_field(j,h,"終了"));
+                if (!line || !passage) return false;
+                md_write(w,english ? "  line " : "  ");
+                md_write(w,line);
+                md_write(w,english ? ", bytes " : "行目、バイト ");
+                if (!write_byte_range(w,begin,end)) return false;
+                md_write(w,"  ");
+                write_display(w,passage,DISPLAY_QUOTATION,false);
+            }
+        }
+        if (n!=2) return false;
+    }
+    return w->ok;
+}
+
+static bool write_field_review(MdWriter *w,const MdJson *j,int blocks,bool english)
+{
+    int entry=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    DocumentNodes view={j->nodes,j->count};
+    return write_field_review_value(w,&view,md_json_get(j,entry,"値"),english);
+}
+
+static char *render_wide_document(const char *json,size_t size,bool envelope,bool english,
+                                  const char *format,bool field_review)
 {
     if (!json || !size || size>MD_BINARY_OUTPUT_LIMIT) return NULL;
     bool as_json=format && !strcmp(format,"JSON");
@@ -1936,7 +1962,7 @@ static char *render_wide_document(const char *json,size_t size,bool envelope,boo
         const char *version=document_number(&view,document_field(&view,0,"版"));
         const char *owner=document_string(&view,0,"判断ID");
         if (!version || strcmp(version,"1") || !owner || !*owner) goto release;
-        relation=document_field(&view,0,"資料横断");
+        relation=document_field(&view,0,field_review ? "報告" : "資料横断");
     }
     if (!document_node_is(&view,relation,MD_JSON_OBJECT)) goto release;
     if (as_json) {
@@ -1959,7 +1985,9 @@ static char *render_wide_document(const char *json,size_t size,bool envelope,boo
         if (!output) goto release;
         output[0]='\0';
         MdWriter text={output,0,output_cap,true};
-        if (write_document_text(&text,&view,relation,english,format)) result=format_document_text(&text,format);
+        bool rendered=field_review ? write_field_review_value(&text,&view,relation,english) :
+                                     write_document_text(&text,&view,relation,english,format);
+        if (rendered) result=format_document_text(&text,format);
         free(output);
     }
 release:
@@ -1971,7 +1999,7 @@ release:
 
 char *md_output_document_relation_wide(const char *relation,size_t size,bool english,const char *format)
 {
-    return render_wide_document(relation,size,false,english,format);
+    return render_wide_document(relation,size,false,english,format,false);
 }
 
 enum { SEARCH_MATCHED, SEARCH_SHOWN, SEARCH_DOCUMENTS, SEARCH_UNREADABLE, SEARCH_READ, SEARCH_COUNTS };
@@ -2286,10 +2314,16 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
     int relation=md_json_get(j,body,"資料横断");
     if (relation>=0) {
         const char *format=string_field(j,body,"資料表示形式");
-        return report ? render_wide_document(report,size,true,english,format) :
+        return report ? render_wide_document(report,size,true,english,format,false) :
                         md_output_document_relation(j,relation,english,format);
     }
     int blocks = md_json_get(j,body,"成果ブロック");
+    if (!strcmp(reason,"DOCUMENT_FIELDS_COMPARED") && node_is(j,blocks,MD_JSON_ARRAY)) {
+        int value=md_json_get(j,j->nodes[blocks].child,"値");
+        if (md_json_get(j,value,"記録出力")>=0)
+            return report ? render_wide_document(report,size,true,english,NULL,true) :
+                            md_copy(document_report_unavailable(english));
+    }
     if (!strcmp(reason,"SCIENCE_CHOICE_CONDITIONAL")) return render_science_conditions(j,blocks,english);
     if (!strcmp(reason,"SPEECH_OUTPUT_READY")) return render_speech_output(j,blocks,english);
     if (!strcmp(reason,"SPEECH_SOURCE_UNAVAILABLE"))
@@ -2465,6 +2499,12 @@ static char *render_body_with_report(const MdJson *j,int body,bool english,const
         return md_copy(english ? "This conversation has no matching confirmed translation to revise." : "この会話で文体を変える確定訳を特定できません。");
     if (!strcmp(reason,"TRANSLATION_UNRESOLVED"))
         return md_copy(english ? "I could not establish the meaning of the full source text." : "対応する語義と文型から原文全体の意味を確定できません。");
+    if (!strcmp(reason,"DOCUMENT_REVIEW_FIELDS_REQUIRED"))
+        return md_copy(english ? "No labeled fields were found in the available text. Specify the fields to compare." :
+                                 "読み取った本文に項目名付きの記載が見つかりませんでした。比較する項目名を指定してください。");
+    if (!strcmp(reason,"DOCUMENT_REVIEW_FIELD_LIMIT"))
+        return md_copy(english ? "The documents contain more than 16 distinct field labels. Specify the fields to compare." :
+                                 "資料の項目名が16件を超えています。比較する項目名を指定してください。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_PAIR_REQUIRED"))
         return md_copy(english ? "Attach the two documents to compare in this conversation." : "この会話に比較する資料を2件添付してください。");
     if (!strcmp(reason,"DOCUMENT_REVIEW_PAIR_AMBIGUOUS"))

@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.53` (input contract `C70.r52`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.54` (input contract `C70.r54`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -523,3 +523,7 @@ Public HTTPS acquisition can follow 301, 302, 303, 307 and 308 within the same d
 ### Recorded redirect waits
 
 When a prior 429 or 503 in the same conversation prevents a currently granted redirect target from being requested, the receipt identifies the prior receipt and records the target, evaluation time and deadline when known. The attempted path ends at the observed redirect. A Retry-After on the 3xx response itself applies to that redirect. Reopening a receipt or repeating its input ID does not contact either source. Use a new request with current grants to acquire after the deadline.
+
+### Comparing fields in two attachments
+
+Attach two documents and ask `Compare the attached documents.` to compare labeled fields found in their text. Labels are considered in first appearance order, starting with the first document. The result distinguishes equal values, changes, one-sided values and unresolved evidence. Each observation links to its document and byte range. Up to 16 distinct labels can be discovered. If there are more, specify the fields to compare. Large comparisons retain the complete findings as a digest-bound JSONL result, which can be read with `--read-binary-result judgment-N` or viewed as text with `--result judgment-N`.

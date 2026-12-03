@@ -1,4 +1,5 @@
 #include "document.h"
+#include "language.h"
 #include "notice_time.h"
 #include "special_csv.h"
 
@@ -95,10 +96,9 @@ static bool uncertain_statement(const char *s, size_t n)
     return false;
 }
 
-static bool field_line(const char *s, size_t begin, size_t end, const char *label,
-                       size_t length, MdFieldWitness *hit)
+static void field_body(const char *s,size_t *begin,size_t *end)
 {
-    size_t at=begin, stop=end;
+    size_t at=*begin, stop=*end;
     trim_field(s,&at,&stop);
     size_t first=at;
     while (at<stop && s[at]=='#') ++at;
@@ -111,14 +111,36 @@ static bool field_line(const char *s, size_t begin, size_t end, const char *labe
     if (at<stop && (s[at]=='-'||s[at]=='+'||s[at]=='*') && field_space(s+at+1,stop-at-1)) {
         ++at; trim_field(s,&at,&stop);
     }
-    const char *wrapper=NULL;
-    if (consume_field(s,&at,stop,"**")) wrapper="**";
-    else if (consume_field(s,&at,stop,"__")) wrapper="__";
+    *begin=at;
+    *end=stop;
+}
+
+static const char *field_wrapper(const char *s,size_t *at,size_t end)
+{
+    if (consume_field(s,at,end,"**")) return "**";
+    if (consume_field(s,at,end,"__")) return "__";
+    return NULL;
+}
+
+static size_t field_colon(const char *s,size_t n)
+{
+    if (n && *s==':') return 1;
+    return n>=3 && !memcmp(s,"：",3) ? 3 : 0;
+}
+
+static bool field_line(const char *s, size_t begin, size_t end, const char *label,
+                       size_t length, MdFieldWitness *hit)
+{
+    size_t at=begin, stop=end;
+    field_body(s,&at,&stop);
+    const char *wrapper=field_wrapper(s,&at,stop);
     if (length>stop-at || memcmp(s+at,label,length)) return false;
     at+=length;
     if (wrapper && !consume_field(s,&at,stop,wrapper)) return false;
     trim_field(s,&at,&stop);
-    if (!consume_field(s,&at,stop,":") && !consume_field(s,&at,stop,"：")) {
+    size_t colon=field_colon(s+at,stop-at);
+    if (colon) at+=colon;
+    else {
         if (!consume_field(s,&at,stop,"は")) return false;
         if (stop-at<strlen("です。") || memcmp(s+stop-strlen("です。"),"です。",strlen("です。"))) return true;
         stop-=strlen("です。"); trim_field(s,&at,&stop);
@@ -212,6 +234,69 @@ static size_t document_next_line(const char *text,size_t end,size_t start)
     if (start<end && text[start]=='\r') ++start;
     if (start<end && text[start]=='\n') ++start;
     return start;
+}
+
+static bool valid_field_label(const char *label,size_t bytes)
+{
+    if (!safe_text(label,bytes,64u*4u,false)) return false;
+    const unsigned char *start=(const unsigned char *)label;
+    const unsigned char *end=start+bytes;
+    size_t characters=0;
+    bool named=false;
+    for (const unsigned char *at=start;at<end;) {
+        uint32_t code=md_utf8_next(&at);
+        if (++characters>64u || code==',' || code=='?' || code=='!' ||
+            code==0x3001u || code==0x3002u || code==0xff01u || code==0xff1fu) return false;
+        named|=md_language_letter_or_number(code);
+    }
+    return named;
+}
+
+static bool discover_field_label(const char *text,size_t begin,size_t end,MdDocumentFieldLabel *label)
+{
+    field_body(text,&begin,&end);
+    const char *wrapper=field_wrapper(text,&begin,end);
+    size_t separator=begin, colon=0;
+    while (separator<end && !(colon=field_colon(text+separator,end-separator))) ++separator;
+    if (!colon) return false;
+    size_t value=separator+colon;
+    trim_field(text,&value,&end);
+    if (end-value>=2u && !memcmp(text+value,"//",2u)) return false;
+
+    size_t first=begin, last=separator;
+    trim_field(text,&first,&last);
+    if (first!=begin) return false;
+    if (wrapper) {
+        if (last-first<2u || memcmp(text+last-2u,wrapper,2u)) return false;
+        last-=2u;
+        size_t label_end=last;
+        trim_field(text,&first,&last);
+        if (first!=begin || last!=label_end) return false;
+    }
+    if (!valid_field_label(text+first,last-first)) return false;
+    *label=(MdDocumentFieldLabel){text+first,last-first};
+    return true;
+}
+
+bool md_document_discover_fields(const char *text,size_t bytes,
+                                 MdDocumentFieldLabel labels[MD_DISCOVERED_FIELDS],size_t *count)
+{
+    if (*count>MD_DISCOVERED_FIELDS) return false;
+    for (size_t start=md_document_content_start(text,bytes);start<bytes;) {
+        size_t end=document_line_end(text,bytes,start);
+        MdDocumentFieldLabel label;
+        if (discover_field_label(text,start,end,&label)) {
+            size_t i=0;
+            while (i<*count && (labels[i].length!=label.length ||
+                memcmp(labels[i].text,label.text,label.length))) ++i;
+            if (i==*count) {
+                if (*count==MD_DISCOVERED_FIELDS) return false;
+                labels[(*count)++]=label;
+            }
+        }
+        start=document_next_line(text,bytes,end);
+    }
+    return true;
 }
 
 static bool line_contains(const char *text,size_t width,const char *term,size_t length)

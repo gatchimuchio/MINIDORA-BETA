@@ -536,7 +536,7 @@ static bool opaque_word(Slice value, bool english, bool hiragana) {
     return true;
 }
 
-typedef enum { WORD_OTHER, WORD_LETTER, WORD_DECIMAL, WORD_MARK } WordKind;
+typedef enum { WORD_OTHER, WORD_LETTER, WORD_DECIMAL, WORD_MARK, WORD_NUMBER } WordKind;
 
 static WordKind word_character(uint32_t codepoint) {
     static const struct { uint32_t first, last; WordKind kind; } ranges[] = {
@@ -552,6 +552,12 @@ static WordKind word_character(uint32_t codepoint) {
     return WORD_OTHER;
 }
 
+bool md_language_letter_or_number(uint32_t codepoint)
+{
+    WordKind kind=word_character(codepoint);
+    return kind==WORD_LETTER || kind==WORD_DECIMAL || kind==WORD_NUMBER;
+}
+
 static bool opaque_japanese_noun(Slice value) {
     if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
     const unsigned char *start = (const unsigned char *)value.text;
@@ -563,7 +569,7 @@ static bool opaque_japanese_noun(Slice value) {
         /* Hiragana can contain case markers and other grammatical boundaries. */
         if (ch >= 0x3041u && ch <= 0x3096u) return false;
         WordKind kind = word_character(ch);
-        if (kind == WORD_OTHER || (first && kind == WORD_MARK)) return false;
+        if (kind == WORD_OTHER || kind == WORD_NUMBER || (first && kind == WORD_MARK)) return false;
         letter |= kind == WORD_LETTER;
     }
     return letter;

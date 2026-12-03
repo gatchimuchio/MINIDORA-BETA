@@ -4766,8 +4766,145 @@ static bool review_field_list(Cursor c, MdSurface *out)
     return count>0;
 }
 
+static bool review_japanese_pair_count(Cursor *c)
+{
+    Cursor rest=*c;
+    if (!(take_phrase(&rest,"2") || take_phrase(&rest,"２") || take_phrase(&rest,"二")) ||
+        !(take_phrase(&rest,"件") || take_phrase(&rest,"つ") || take_phrase(&rest,"本")) ||
+        !take_phrase(&rest,"の")) return false;
+    *c=rest;
+    return true;
+}
+
+static bool review_japanese_subject(Cursor *c,bool follow)
+{
+    (void)take_phrase(c,"この");
+    bool counted=review_japanese_pair_count(c);
+    if (take_phrase(c,"添付資料") || take_phrase(c,"両資料")) return true;
+    bool attached=take_phrase(c,"添付");
+    if (attached) {
+        (void)(take_phrase(c,"した") || take_phrase(c,"された") || take_phrase(c,"の"));
+        if (!counted) (void)review_japanese_pair_count(c);
+    }
+    return (attached || counted || follow) &&
+           (take_phrase(c,"資料") || take_phrase(c,"文書") || take_phrase(c,"ファイル"));
+}
+
+static bool review_japanese_difference(Cursor *c)
+{
+    return take_phrase(c,"違い") || take_phrase(c,"相違点") || take_phrase(c,"差分");
+}
+
+static bool review_japanese_evidence(Cursor *c)
+{
+    return take_phrase(c,"根拠付きで") || take_phrase(c,"出典付きで");
+}
+
+static bool review_japanese_show(Cursor *c)
+{
+    return take_phrase(c,"示して") || take_phrase(c,"まとめて") ||
+           take_phrase(c,"説明して") || take_phrase(c,"教えて");
+}
+
+static bool automatic_review_japanese(Cursor c,bool *follow)
+{
+    bool again=take(&c,AGAIN);
+    Cursor previous=c;
+    bool prior=take_phrase(&previous,"その比較を") || take_phrase(&previous,"その比較で") ||
+               take_phrase(&previous,"前回の比較を") || take_phrase(&previous,"前の比較で");
+    if (prior) {
+        c=previous;
+        again=take(&c,AGAIN) || again;
+    }
+    if (take_phrase(&c,"比較し直して") ||
+        ((prior || again) && (take_phrase(&c,"比較して") || take_phrase(&c,"比べて")))) {
+        (void)take(&c,PLEASE);
+        *follow=true;
+        return c.at==c.end;
+    }
+    if (prior) return false;
+
+    *follow=take_phrase(&c,"前回の") || take_phrase(&c,"前の") ||
+            take_phrase(&c,"前に") || take_phrase(&c,"同じ");
+    if (!review_japanese_subject(&c,*follow)) return false;
+    bool difference=false;
+    if (take_phrase(&c,"の")) {
+        difference=review_japanese_difference(&c);
+        if (!difference && !take_phrase(&c,"項目")) return false;
+    }
+    if (!take(&c,OBJECT)) return false;
+    (void)take(&c,AGAIN);
+    (void)review_japanese_evidence(&c);
+    bool compare=take_phrase(&c,"比較し直して") || take_phrase(&c,"比較して") ||
+                 take_phrase(&c,"比べて") || take_phrase(&c,"見比べて");
+    if (!compare && (!difference || !review_japanese_show(&c))) return false;
+    (void)take(&c,PLEASE);
+    if (compare && !difference && take(&c,COMMA)) {
+        if (!review_japanese_difference(&c) || !take(&c,OBJECT)) return false;
+        (void)review_japanese_evidence(&c);
+        if (!review_japanese_show(&c)) return false;
+        (void)take(&c,PLEASE);
+    }
+    return c.at==c.end;
+}
+
+static bool review_english_location(Cursor *c)
+{
+    return take_word(c,"in") || take_word(c,"across") || take_word(c,"between");
+}
+
+static bool automatic_review_english(Cursor c,bool *follow)
+{
+    bool compare=take_word(&c,"compare") || take_word(&c,"contrast");
+    if (!compare) {
+        bool question=take(&c,WHAT) && take(&c,COPULA);
+        if (!question && !(take_word(&c,"show") || take_word(&c,"explain") ||
+                           take_word(&c,"summarize") || take_word(&c,"summarise"))) return false;
+    }
+    bool again=compare && take(&c,AGAIN);
+    if (again && c.at==c.end) { *follow=true; return true; }
+    if (compare && take_word(&c,"them")) {
+        *follow=true;
+        return (again || take(&c,AGAIN)) && c.at==c.end;
+    }
+    (void)take(&c,DEFINITE);
+    Cursor fields=c;
+    (void)take_word(&fields,"all");
+    if (compare && (take_word(&fields,"fields") || take_word(&fields,"items"))) {
+        if (!review_english_location(&fields)) return false;
+        c=fields;
+        (void)take(&c,DEFINITE);
+    } else if (!compare) {
+        if (!take_word(&c,"differences") || !review_english_location(&c)) return false;
+        (void)take(&c,DEFINITE);
+    }
+    *follow=take_word(&c,"those") || take_word(&c,"same") || take(&c,LAST);
+    (void)take_word(&c,"these");
+    (void)(take_word(&c,"two") || take_word(&c,"both"));
+    (void)take_word(&c,"attached");
+    if (!(take_word(&c,"documents") || take_word(&c,"files") || take_word(&c,"attachments"))) return false;
+    (void)take(&c,AGAIN);
+    if (take_word(&c,"with") &&
+        !(take_word(&c,"evidence") || take_word(&c,"citations") || take_word(&c,"sources"))) return false;
+    return c.at==c.end;
+}
+
+static bool automatic_field_review(Cursor c,MdSurface *out)
+{
+    for (size_t i=c.at;i<c.end;++i)
+        if (c.tokens[i].kind==QUOTE) return false;
+    bool follow;
+    if (!automatic_review_japanese(c,&follow) && !automatic_review_english(c,&follow)) return false;
+    out->kind=MD_SURFACE_FIELD_REVIEW;
+    out->operation="資料項目比較";
+    out->after_previous=follow;
+    out->amount=0;
+    return true;
+}
+
 static bool document_field_request(Cursor c, MdSurface *out)
 {
+    if (c.c70>=54 && automatic_field_review(c,out)) return true;
     Cursor rest=c;
     bool attached=take_phrase(&rest,"添付資料の") || take_phrase(&rest,"二つの資料の") ||
                   take_phrase(&rest,"両資料の");
@@ -7928,7 +8065,9 @@ static bool parse_modern_document(const char *text,size_t bytes,unsigned revisio
         if (multiline) { *out=request; return true; }
         for (size_t i=0;i<request.count;++i)
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
-                request.clauses[i].kind==MD_SURFACE_WEB_SOURCE) {
+                request.clauses[i].kind==MD_SURFACE_WEB_SOURCE ||
+                (revision>=54 && request.clauses[i].kind==MD_SURFACE_FIELD_REVIEW &&
+                 !request.clauses[i].amount)) {
                 *out=request;
                 return true;
             }
@@ -7944,6 +8083,11 @@ bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r50(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document(text,bytes,50,out);
+}
+
+bool md_surface_parse_c70_r54(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document(text,bytes,54,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)

@@ -771,7 +771,7 @@ typedef struct {
     const char *reference_time;
     const char *actor_view;
     MdBinaryOutput *binary_output;
-    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51;
+    bool c70_r43, c70_r44, c70_r45, c70_r46, c70_r47, c70_r48, c70_r49, c70_r51, c70_r54;
     const MdSpeechPort *speech_port;
     bool c70_r10, c70_r11, c70_r12, c70_r13, c70_r14, c70_r15, c70_r16, c70_r17, c70_r18, c70_r19, c70_r20, c70_r21, c70_r22, c70_r23, c70_r24, c70_r25, c70_r26, c70_r27, c70_r28, c70_r29, c70_r30, c70_r31, c70_r32, c70_r34, c70_r35, c70_r36, c70_r37, c70_r39, c70_r40;
     MdCsvTextMode csv_text;
@@ -6253,48 +6253,128 @@ static MdStatus evaluate_spanish(const RequestContext *ctx,const MdJson *j,int o
     return complete_specialized_block(ctx,details,result,&w,reason,"SHORT_NOTICE_TRANSLATED");
 }
 
+static void write_review_documents(MdWriter *w,const ReviewDocument docs[2])
+{
+    md_write(w,"\"資料\":[");
+    for (size_t i=0;i<2;++i) {
+        if (i) md_write(w,",");
+        md_write(w,"{\"資料ID\":");md_quote_n(w,docs[i].record->id,strlen(docs[i].record->id));
+        md_write(w,",\"名称\":");md_quote_n(w,docs[i].doc.label->text,docs[i].doc.label->text_len);
+        md_write(w,",\"SHA256\":");md_quote_n(w,docs[i].sha256,64);
+        if (docs[i].projection.page_number) {
+            char page[36];snprintf(page,sizeof page,",\"ページ\":%zu",docs[i].projection.page_number);md_write(w,page);
+        }
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
+typedef struct {
+    MdDocumentFieldLabel label;
+    MdFieldObservation sides[2];
+} ReviewField;
+
+static void write_review_value(MdWriter *w,const ReviewDocument docs[2],const ReviewField *fields,size_t count)
+{
+    md_write(w,"{");
+    write_review_documents(w,docs);
+    md_write(w,",\"項目\":[");
+    for (size_t i=0;i<count;++i) {
+        const ReviewField *field=&fields[i];
+        const char *state=field_comparison(docs,field->sides);
+        if (i) md_write(w,",");
+        md_write(w,"{\"項目名\":");md_quote_n(w,field->label.text,field->label.length);
+        md_write(w,",\"比較\":");md_quote_n(w,state,strlen(state));
+        md_write(w,",\"各資料\":[");
+        for (size_t k=0;k<2;++k) {
+            if (k) md_write(w,",");
+            review_witnesses(w,docs[k].text,&field->sides[k]);
+        }
+        md_write(w,"]}");
+    }
+    md_write(w,"]}");
+}
+
+static MdStatus complete_field_review(const RequestContext *ctx,DecisionDetails *details,
+                                      MdMathResult *result,const ReviewDocument docs[2],
+                                      const ReviewField *fields,size_t count,const char **reason)
+{
+    MdWriter inline_result={details->quote,0,sizeof details->quote,true};
+    md_write(&inline_result,"{\"種別\":\"JSON\",\"値\":");
+    write_review_value(&inline_result,docs,fields,count);
+    md_write(&inline_result,"}");
+    MdStatus st=complete_specialized_block(ctx,details,result,&inline_result,reason,"DOCUMENT_FIELDS_COMPARED");
+    if (st!=MD_OK || result->adopted || !ctx->c70_r54 || ctx->parts) return st;
+
+    char *payload=malloc(MD_BINARY_OUTPUT_LIMIT+1u);
+    if (!payload) return MD_ERROR;
+    MdWriter report={payload,0,MD_BINARY_OUTPUT_LIMIT+1u,true};
+    write_document_report_head(&report,ctx);
+    write_review_value(&report,docs,fields,count);
+    md_write(&report,"}\n");
+    if (!report.ok || !matches_binary_result(ctx,payload,report.len)) {
+        free(payload);
+        return MD_OK;
+    }
+    MdWriter summary={details->quote,0,sizeof details->quote,true};
+    md_write(&summary,"{\"種別\":\"JSON\",\"値\":{");
+    write_review_documents(&summary,docs);
+    md_write(&summary,",\"項目件数\":");write_join_size(&summary,count);
+    if (!record_binary_output(&summary,MD_DOCUMENT_FIELD_REPORT,payload,report.len,NULL)) summary.ok=false;
+    md_write(&summary,"}}");
+    st=complete_specialized_block(ctx,details,result,&summary,reason,"DOCUMENT_FIELDS_COMPARED");
+    if (st==MD_OK && result->adopted && ctx->binary_output && !ctx->rechecking)
+        *ctx->binary_output=(MdBinaryOutput){payload,report.len};
+    else free(payload);
+    return st;
+}
+
 static MdStatus evaluate_field_review(const RequestContext *ctx,const MdJson *j,int op,
                                       DecisionDetails *details,MdMathResult *result,const char **reason)
 {
-    MdChatSpan labels[MD_REVIEW_FIELDS];size_t count;
-    int selector=field(j,op,"選択");bool follow=str_is(j,selector,"前回比較");
+    MdChatSpan spans[MD_REVIEW_FIELDS];
+    MdDocumentFieldLabel labels[MD_DISCOVERED_FIELDS];
+    size_t count=0;
+    int selector=field(j,op,"選択"), positions=field(j,op,"入力位置列");
+    bool follow=str_is(j,selector,"前回比較");
+    bool discover=ctx->c70_r54 && kind(j,positions,MD_JSON_ARRAY) && j->nodes[positions].child<0;
     if (!ctx->c70_r6 || !object_size(j,op,3) || (!follow && !str_is(j,selector,"添付資料")) ||
-        !input_spans(ctx,j,op,labels,MD_REVIEW_FIELDS,&count)) return MD_REJECTED;
-    for (size_t i=0;i<count;++i) if (labels[i].begin==labels[i].end) return MD_REJECTED;
+        (!discover && !input_spans(ctx,j,op,spans,MD_REVIEW_FIELDS,&count))) return MD_REJECTED;
+    for (size_t i=0;i<count;++i) {
+        if (spans[i].begin==spans[i].end) return MD_REJECTED;
+        labels[i]=(MdDocumentFieldLabel){ctx->source+spans[i].begin,spans[i].end-spans[i].begin};
+    }
     ReviewDocument *docs=calloc(2,sizeof *docs);
     if (!docs) return MD_ERROR;
     MdStatus st=review_pair(ctx,follow,details,docs,reason);
     if (st!=MD_OK || !docs[1].record) {free(docs);return st;}
-    MdWriter w={details->quote,0,sizeof details->quote,true};
-    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"資料\":[");
-    for (size_t i=0;i<2;++i) {
-        if (i) md_write(&w,",");
-        md_write(&w,"{\"資料ID\":");md_quote_n(&w,docs[i].record->id,strlen(docs[i].record->id));
-        md_write(&w,",\"名称\":");md_quote_n(&w,docs[i].doc.label->text,docs[i].doc.label->text_len);
-        md_write(&w,",\"SHA256\":");md_quote_n(&w,docs[i].sha256,64);
-        if (docs[i].projection.page_number) {
-            char page[36];snprintf(page,sizeof page,",\"ページ\":%zu",docs[i].projection.page_number);md_write(&w,page);
+    if (discover) {
+        for (size_t i=0;i<2;++i) {
+            if (!docs[i].unreadable &&
+                !md_document_discover_fields(docs[i].text,docs[i].length,labels,&count)) {
+                *reason="DOCUMENT_REVIEW_FIELD_LIMIT";
+                free(docs);
+                return MD_OK;
+            }
         }
-        md_write(&w,"}");
+        if (!count) {
+            *reason="DOCUMENT_REVIEW_FIELDS_REQUIRED";
+            free(docs);
+            return MD_OK;
+        }
     }
-    md_write(&w,"],\"項目\":[");
+    ReviewField fields[MD_DISCOVERED_FIELDS];
     for (size_t i=0;i<count;++i) {
-        const char *label=ctx->source+labels[i].begin;size_t n=labels[i].end-labels[i].begin;
-        MdFieldObservation observed[2];
+        fields[i].label=labels[i];
         for (size_t k=0;k<2;++k) {
-            if (docs[k].unreadable) observed[k]=(MdFieldObservation){.gaps=1};
-            else md_document_field(docs[k].text,docs[k].length,label,n,&observed[k]);
+            MdFieldObservation *observation=&fields[i].sides[k];
+            if (docs[k].unreadable) *observation=(MdFieldObservation){.gaps=1};
+            else md_document_field(docs[k].text,docs[k].length,labels[i].text,labels[i].length,observation);
         }
-        const char *state=field_comparison(docs,observed);
-        if (i) md_write(&w,",");
-        md_write(&w,"{\"項目名\":");md_quote_n(&w,label,n);
-        md_write(&w,",\"比較\":");md_quote_n(&w,state,strlen(state));
-        md_write(&w,",\"各資料\":[");
-        for (size_t k=0;k<2;++k) {if (k) md_write(&w,",");review_witnesses(&w,docs[k].text,&observed[k]);}
-        md_write(&w,"]}");
     }
-    md_write(&w,"]}}");free(docs);
-    return complete_specialized_block(ctx,details,result,&w,reason,"DOCUMENT_FIELDS_COMPARED");
+    st=complete_field_review(ctx,details,result,docs,fields,count,reason);
+    free(docs);
+    return st;
 }
 
 typedef struct {
@@ -13983,6 +14063,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .c70_r48 = grammar >= MD_INPUT_C70_R48,
         .c70_r49 = grammar >= MD_INPUT_C70_R49,
         .c70_r51 = grammar >= MD_INPUT_C70_R51,
+        .c70_r54 = grammar >= MD_INPUT_C70_R54,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,

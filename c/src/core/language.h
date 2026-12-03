@@ -2,6 +2,9 @@
 #define MD_LANGUAGE_H
 
 #include "chat.h"
+#include <stdint.h>
+
+bool md_language_letter_or_number(uint32_t codepoint);
 
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_PIECE_CAP 1024
