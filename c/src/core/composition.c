@@ -230,7 +230,7 @@ MdCompositionStatus md_composition_render(const MdCompositionInput *input,
     if (input->format == MD_COMPOSE_EMAIL) {
         write_line(&writer,input->english ? "To " : "宛先 ",audience);
         write_line(&writer,input->english ? "Subject " : "件名 ",purpose);
-    } else {
+    } else if (input->preview || input->format == MD_COMPOSE_NOTICE) {
         write_line(&writer,"",purpose);
         write_line(&writer,input->english ? "For " : "対象 ",audience);
     }

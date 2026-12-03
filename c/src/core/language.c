@@ -24,6 +24,7 @@ static const Noun nouns[] = {
     {"problem","problems","問題",false,false,MD_SEM_ABSTRACT,0},{"question","questions","質問",false,false,MD_SEM_ABSTRACT,0},{"answer","answers","答え",false,false,MD_SEM_ABSTRACT,0},
     {"device","devices","装置",true,false,MD_SEM_ARTIFACT,0},{"data",NULL,"データ",false,false,MD_SEM_ABSTRACT,0},{"station","stations","駅",false,false,MD_SEM_LOCATION,0},
     {"team","teams","チーム",true,false,MD_SEM_ORGANIZATION,0},{"person","people","人",true,true,MD_SEM_PERSON,0},{"friend","friends","友人",true,true,MD_SEM_PERSON,0},
+    {"colleague","colleagues","同僚",true,true,MD_SEM_PERSON,0},
     {"teacher","teachers","先生",true,true,MD_SEM_PERSON,0},{"student","students","学生",true,true,MD_SEM_PERSON,0},{"doctor","doctors","医師",true,true,MD_SEM_PERSON,0},
     {"child","children","子ども",true,true,MD_SEM_PERSON,0},{"employee","employees","社員",true,true,MD_SEM_PERSON,0},{"patient","patients","患者",true,true,MD_SEM_PERSON,0},
     {"dog","dogs","犬",true,false,MD_SEM_ANIMAL,0},{"cat","cats","猫",true,false,MD_SEM_ANIMAL,0},{"water",NULL,"水",false,false,MD_SEM_SUBSTANCE,0},{"coffee",NULL,"コーヒー",false,false,MD_SEM_SUBSTANCE,0},

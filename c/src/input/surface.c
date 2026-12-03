@@ -22,7 +22,7 @@ typedef enum {
     MOD_IN, MOD_AS, MOD_WITH, MOD_LANGUAGE, MOD_FORMAT, MOD_STYLE, MOD_COUNT,
     MOD_BULLET, AGAIN, ACTION_PARTICLE,
     REPLY, CHOOSE, REPLACE, SWITCH, TOPIC_NAME, NEW_TOPIC, INSTEAD,
-    ORDINAL, ORDINAL_END, TELL, ME, ABOUT, AUDIENCE, DEADLINE, PROHIBITION,
+    ORDINAL, ORDINAL_END, TELL, ME, ABOUT, AUDIENCE, FOR, DEADLINE, PROHIBITION,
     SUFFIX_AUDIENCE, SUFFIX_DEADLINE, SUFFIX_PROHIBITION, CALENDAR, CAUSE, CONDITION_NAME,
     SUFFIX_MESSAGE, SUFFIX_ACTION, GRATITUDE, HELPFUL
 } TokenKind;
@@ -192,7 +192,7 @@ static const ChatLexeme english_dialogue[] = {
     {"seventh",ORDINAL,"7"}, {"eighth",ORDINAL,"8"}, {"ninth",ORDINAL,"9"},
     {"tenth",ORDINAL,"10"}, GRAMMAR("option",ORDINAL_END), GRAMMAR("choice",ORDINAL_END),
     GRAMMAR("tell",TELL), GRAMMAR("me",ME), GRAMMAR("us",ME), GRAMMAR("about",ABOUT),
-    GRAMMAR("for",AUDIENCE), GRAMMAR("addressed",AUDIENCE), GRAMMAR("before",DEADLINE),
+    GRAMMAR("for",FOR), GRAMMAR("addressed",AUDIENCE), GRAMMAR("before",DEADLINE),
     GRAMMAR("within",DEADLINE), GRAMMAR("deadline",DEADLINE), GRAMMAR("without",PROHIBITION),
     GRAMMAR("monday",CALENDAR), GRAMMAR("tuesday",CALENDAR), GRAMMAR("wednesday",CALENDAR),
     GRAMMAR("thursday",CALENDAR), GRAMMAR("friday",CALENDAR), GRAMMAR("saturday",CALENDAR),
@@ -1061,7 +1061,8 @@ static bool dialogue_condition_replacement(Cursor c, MdSurface *out)
 {
     if (take(&c,REPLACE) || take(&c,SWITCH)) {
         if (!take_condition_id(&c,&out->comparison) || (!take(&c,MOD_WITH) && !take(&c,TO)) ||
-            !take_condition_id(&c,&out->object) || (!take(&c,MOD_IN) && !take(&c,AUDIENCE)) ||
+            !take_condition_id(&c,&out->object) ||
+            (!take(&c,MOD_IN) && !take(&c,AUDIENCE) && !take(&c,FOR)) ||
             !take_numbered_id(&c,"judgment-",true,&out->correction_judgment)) return false;
     } else {
         if (!take_numbered_id(&c,"judgment-",true,&out->correction_judgment) || !take(&c,TERM_OF) ||
@@ -1141,7 +1142,7 @@ static bool dialogue_reply(Cursor c, MdSurface *out)
         requested = true;
     }
     if (requested) (void)take(&c,TO);
-    if (peek(&c) == AUDIENCE && numbered_id(&c,c.at+1,"question-",true)) ++c.at;
+    if ((peek(&c) == AUDIENCE || peek(&c) == FOR) && numbered_id(&c,c.at+1,"question-",true)) ++c.at;
     bool explicit_question = numbered_id(&c,c.at,"question-",true);
     if (explicit_question) {
         out->question = c.tokens[c.at++].span;
@@ -1346,6 +1347,8 @@ static bool relative_calendar_at(const Cursor *c, size_t at)
            token_is(c,unit,"week") || token_is(c,unit,"month") || token_is(c,unit,"year");
 }
 
+static bool draft_audience_noun(Cursor c);
+
 static ComposeRole composition_role(const Cursor *c, size_t at, bool draft)
 {
     TokenKind kind = c->tokens[at].kind;
@@ -1356,6 +1359,11 @@ static ComposeRole composition_role(const Cursor *c, size_t at, bool draft)
         if (token_is(c,at,"requesting") || token_is(c,at,"asking")) return ROLE_ACTION;
     }
     if (kind == AUDIENCE) return ROLE_AUDIENCE;
+    if (draft && kind == FOR) {
+        Cursor complement = *c;
+        complement.at = at+1;
+        if (draft_audience_noun(complement)) return ROLE_AUDIENCE;
+    }
     if (kind == ABOUT) return ROLE_PURPOSE;
     if (kind == DEADLINE) return ROLE_DEADLINE;
     if (kind == PROHIBITION) return ROLE_PROHIBITION;
@@ -1422,12 +1430,14 @@ static bool set_role(MdSurface *out, ComposeRole role, Cursor value)
 
 static bool draft_audience_noun(Cursor c)
 {
+    (void)take(&c,ARTICLE);
     (void)take(&c,DEFINITE);
+    (void)take(&c,ARTICLE);
     Cursor head = c;
     for (size_t i = c.at; i < c.end; ++i) {
         TokenKind kind = c.tokens[i].kind;
         if (kind == TERM_OF && token_is(&c,i,"の") && i > head.at) head.at = i+1;
-        else if (kind != NAME && kind != DOCUMENT &&
+        else if (kind != NAME && kind != DOCUMENT && kind != UNKNOWN &&
                  !(kind == QUOTE && c.end-c.at == 1u)) return false;
     }
     MdSurfaceSpan span;
@@ -1444,6 +1454,11 @@ static bool draft_audience_noun(Cursor c)
         for (size_t i = 0; i < senses.count; ++i)
             if (!senses.items[i].types || (senses.items[i].types & ~readers)) return false;
         return true;
+    }
+
+    if (c.at < c.end && c.tokens[c.at].kind == NAME) {
+        size_t begin = c.tokens[c.at].span.begin;
+        if (c.source[begin] >= 'A' && c.source[begin] <= 'Z') return true;
     }
 
     /* A named addressee can also be identified by an address honorific. */
@@ -1499,7 +1514,8 @@ static bool composition_suffixes(Cursor *cursor, MdSurface *out, bool draft)
         if (draft && c.dialogue_r34 && !draft_slot_separated(value)) return false;
         if (!set_role(out,suffix,value)) return false;
         c.at = i+1;
-        if (suffix == ROLE_PURPOSE && peek(&c) == TERM_OF && token_is(&c,c.at,"の") &&
+        if ((suffix == ROLE_PURPOSE || suffix == ROLE_AUDIENCE) &&
+            peek(&c) == TERM_OF && token_is(&c,c.at,"の") &&
             c.tokens[i].extent.end == c.tokens[c.at].extent.begin)
             ++c.at;
         (void)take(&c,COMMA);
@@ -1655,6 +1671,30 @@ static bool draft_body_role(Cursor c, MdSurface *out)
     return set_role(out,ROLE_MESSAGE,c);
 }
 
+static bool draft_content(Cursor head, Cursor body, MdSurface *out)
+{
+    MdSurface candidate = *out;
+    if (!composition_arguments(&head,&candidate) ||
+        !(candidate.draft_format = draft_format(head)) || !draft_body_role(body,&candidate)) return false;
+    candidate.object = (MdSurfaceSpan){0};
+    candidate.object_kind = MD_SURFACE_TARGET_NONE;
+    candidate.referenced_operation = NULL;
+    *out = candidate;
+    return true;
+}
+
+static bool delimited_draft(Cursor c, MdSurface *out)
+{
+    for (size_t i = c.at; i < c.end; ++i) {
+        if (!token_is(&c,i,":") && !token_is(&c,i,"：")) continue;
+        Cursor head = c, body = c;
+        head.end = i;
+        body.at = i+1;
+        if (draft_content(head,body,out)) return true;
+    }
+    return false;
+}
+
 static bool english_draft(Cursor c, MdSurface *out)
 {
     MdSurface trial = *out;
@@ -1668,9 +1708,13 @@ static bool english_draft(Cursor c, MdSurface *out)
         (void)take_word(&body,"that");
         if (!composition_arguments(&head,&trial) ||
             !(trial.draft_format = draft_format(head)) || !draft_body_role(body,&trial)) return false;
+        trial.object = (MdSurfaceSpan){0};
+        trial.object_kind = MD_SURFACE_TARGET_NONE;
+        trial.referenced_operation = NULL;
         *out = trial;
         return true;
     }
+    if (delimited_draft(c,&trial)) { *out = trial; return true; }
     if (!composition_arguments(&c,&trial) || !(trial.draft_format = draft_format(c))) return false;
     *out = trial;
     return true;
@@ -1998,6 +2042,7 @@ static bool inline_target_hint(Cursor hint)
 
 static bool chat_body(Cursor c, MdSurface *out)
 {
+    if (c.dialogue_r17 && !strcmp(out->operation,"起草") && delimited_draft(c,out)) return true;
     if (c.dialogue_r19) {
         Cursor prefix = display_prefix(c);
         if (display_start(peek(&prefix))) {
@@ -8186,6 +8231,11 @@ bool md_surface_parse_c70_r60(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r61(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document(text,bytes,61,out);
+}
+
+bool md_surface_parse_c70_r62(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document(text,bytes,62,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)
