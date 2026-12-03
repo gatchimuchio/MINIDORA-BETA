@@ -4471,4 +4471,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.59 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.60 (JSONL 1)"; }

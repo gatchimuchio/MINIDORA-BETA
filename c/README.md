@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.59` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.60` (input contract `C70.r59`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -139,7 +139,7 @@ The normal CLI runs without an external language model. See the [repository lice
 
 ## Document collections
 
-On Windows, register a PDF with `--document report.pdf --document-page all` to read all pages within the attachment budget. For scanned pages add the pinned `--ocr-assets` directory. Each page has its own evidence ID, the original file digest and page number. OCR evidence includes line coordinates. Use `Find "term" in the attached documents.` to locate matches across the registered pages and text attachments.
+With a pinned PDF reader, register a PDF with `--document report.pdf --document-page all` to read all pages within the attachment budget. On Windows, scanned pages can use the pinned `--ocr-assets` directory. Each page has its own evidence ID, the original file digest and page number. OCR evidence includes line coordinates. Use `Find "term" in the attached documents.` to locate matches across the registered pages and text attachments.
 
 Register each desired XLSX worksheet with `--document book.xlsx --document-sheet SHEET` or add CSV files with `--document`. Use `Group the CSV in the attached tables by "group" and summarize "value".` to aggregate compatible columns across the attached tables. The result records each member's source and original positions.
 
@@ -528,7 +528,7 @@ When a prior 429 or 503 in the same conversation prevents a currently granted re
 
 Attach two documents and ask `Compare the attached documents.` to compare labeled fields found in their text. Labels are considered in first appearance order, starting with the first document. The result distinguishes equal values, changes, one-sided values and unresolved evidence. Each observation links to its document and byte range. Up to 16 distinct labels can be discovered. If there are more, specify the fields to compare. Large comparisons retain the complete findings as a digest-bound JSONL result, which can be read with `--read-binary-result judgment-N` or viewed as text with `--result judgment-N`.
 
-Where the pinned Windows PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each attachment batch can retain up to 64 PDF pages, with up to 3,072 bytes of extracted text per page.
+Where a pinned PDF reader is available, a PDF attachment uses its available pages in order. Use `--document-page N` to select just one page. The comparison counts a whole PDF as one source and gives the page, retained evidence ID and UTF-8 byte range for each cited passage. Unreadable pages and pages with only OCR make field comparisons unresolved. Previously recorded results can be reopened without reading the original PDF. PDF acquisition is unavailable in builds without that reader. Each attachment batch can retain up to 64 PDF pages, with up to 3,072 bytes of extracted text per page.
 
 Full-PDF attachment accepts source snapshots of up to 256,000 bytes. A confirmed invalid or encrypted PDF or a PDF over the page-count limit is recorded with its source digest and why it is unreadable. In a field comparison with a readable document, that document's observations remain available and the comparison is unresolved. Explicit page selection requires a readable selected page. File access, unretained oversized input, adapter availability and execution budget failures are reported at attachment time.
 
@@ -537,3 +537,25 @@ A standalone field comparison counts all explicit observations across both sourc
 When a bounded web acquisition produces a receipt longer than 8,192 bytes, the journal stores it in verified fragments alongside any retained entity. The CLI continues to return the complete receipt as one logical result. Reopening or repeating the same input ID verifies and reuses the saved receipt without another request. The recorded route, response and waiting information remain available.
 
 Compound requests retain large field comparisons with the same evidence as a standalone comparison. Each report is bound to its own part judgment. Use `--read-binary-result` with that full judgment ID to retrieve the exact report, including after reopening the session. The parent ID selects a report only when exactly one part has a current report. Individual results still appear together in the ordinary answer.
+
+### PDF text on Linux x86-64
+
+The Linux x86-64 build with glibc 2.34 or later can read the text layer of a PDF
+using the same PDFium 160.0.8165 page reader as Windows. The optional engine
+loads only in the bounded MiniDora PDF worker. Use the ordinary `--document`,
+`--document-page N` and `--document-page all` options. Text-layer support does
+not include OCR on Linux. Sessions that already contain extracted evidence can
+be reopened without the PDF engine or the original file.
+
+Download `pdfium-linux-x64.tgz` for the fixed `chromium/8165` release. Verify the
+archive before extracting `lib/libpdfium.so` and keep the accompanying licenses.
+Place `libpdfium.so` beside the executable. The worker validates its size and
+SHA-256 before opening it. Use the normal `sh build.sh` to create `build/`.
+
+```sh
+curl -fLO https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8165/pdfium-linux-x64.tgz
+printf '%s  %s\n' ba7865e16c0271daab75256790be06c26272190afe6e2a70eae0bb39bb99089c pdfium-linux-x64.tgz | sha256sum -c -
+mkdir -p build/pdfium-linux-x64
+tar -xzf pdfium-linux-x64.tgz -C build/pdfium-linux-x64 LICENSE licenses lib/libpdfium.so
+cp build/pdfium-linux-x64/lib/libpdfium.so build/libpdfium.so
+```

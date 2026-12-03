@@ -725,9 +725,7 @@ bool md_document_media_sha256(const void *data,size_t bytes,char out[65])
     out[64] = '\0';
     return true;
 #else
-    (void)data;
-    (void)bytes;
-    return false;
+    return md_artifact_sha256(data,bytes,out);
 #endif
 }
 
