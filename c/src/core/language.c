@@ -45,7 +45,8 @@ static const Pronoun pronouns[] = {
 typedef enum {
     V_U, V_KU, V_GU, V_SU, V_TSU, V_NU, V_BU, V_MU, V_RU, V_ICHIDAN, V_SURU, V_KURU, V_IKU
 } Conjugation;
-enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16 };
+enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16,
+       ARG_REASON = 32 };
 enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
 enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
        VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16,
@@ -275,8 +276,24 @@ typedef struct {
     bool definite_reference;
 } Entity;
 
+enum { CLAUSE_ARGUMENT_LIMIT = 4 };
+typedef struct {
+    unsigned role;
+    Entity entity;
+} ClauseArgument;
+
+typedef struct {
+    unsigned role;
+    const char *english, *japanese;
+} ComplementRelation;
+static const ComplementRelation complement_relations[] = {
+    {ARG_REASON,"for","について"}
+};
+
 typedef struct {
     Entity subject, object, location, site;
+    ClauseArgument arguments[CLAUSE_ARGUMENT_LIMIT];
+    size_t argument_count;
     const Verb *verb;
     const char *site_link;
     const char *passive_participle;
@@ -308,6 +325,41 @@ typedef struct {
     const Modifier *manner;
 } Clause;
 
+static bool clause_add_argument(Clause *clause, unsigned role, Entity entity) {
+    if (!clause || !role || (role & (role-1u)) || clause->argument_count == CLAUSE_ARGUMENT_LIMIT)
+        return false;
+    for (size_t i = 0; i < clause->argument_count; ++i)
+        if (clause->arguments[i].role == role) return false;
+    clause->arguments[clause->argument_count++] = (ClauseArgument){.role=role,.entity=entity};
+    return true;
+}
+
+static bool clause_has_argument(const Clause *clause, unsigned role) {
+    for (size_t i = 0; i < clause->argument_count; ++i)
+        if (clause->arguments[i].role == role) return true;
+    return false;
+}
+
+static size_t clause_entity_count(const Clause *clause) {
+    return 4u+clause->argument_count;
+}
+
+static Entity *clause_entity(Clause *clause, size_t index) {
+    if (index == 0) return &clause->subject;
+    if (index == 1) return &clause->object;
+    if (index == 2) return &clause->location;
+    if (index == 3) return &clause->site;
+    return index < clause_entity_count(clause) ? &clause->arguments[index-4u].entity : NULL;
+}
+
+static const Entity *clause_entity_const(const Clause *clause, size_t index) {
+    if (index == 0) return &clause->subject;
+    if (index == 1) return &clause->object;
+    if (index == 2) return &clause->location;
+    if (index == 3) return &clause->site;
+    return index < clause_entity_count(clause) ? &clause->arguments[index-4u].entity : NULL;
+}
+
 static unsigned fold(unsigned ch) { return ch >= 'A' && ch <= 'Z' ? ch + 'a' - 'A' : ch; }
 
 static Slice slice(const char *s, size_t n) { return (Slice){s,n}; }
@@ -319,6 +371,17 @@ static bool folded(Slice s, const char *key) {
     for (size_t i = 0; i < s.bytes; ++i)
         if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
     return true;
+}
+static const ComplementRelation *complement_relation(unsigned role) {
+    for (size_t i = 0; i < sizeof(complement_relations)/sizeof(*complement_relations); ++i)
+        if (complement_relations[i].role == role) return &complement_relations[i];
+    return NULL;
+}
+
+static unsigned complement_preposition(Slice token) {
+    for (size_t i = 0; i < sizeof(complement_relations)/sizeof(*complement_relations); ++i)
+        if (folded(token,complement_relations[i].english)) return complement_relations[i].role;
+    return 0;
 }
 static bool blank(unsigned char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; }
 
@@ -1244,6 +1307,7 @@ typedef struct { unsigned types, refined_types, subtypes; bool strict; } RoleCon
 typedef enum { ROLE_EXCLUDED, ROLE_UNPROVED, ROLE_MATCH } RoleMatch;
 
 static RoleConstraint clause_role(const Clause *clause, size_t role) {
+    if (role >= 4u) return (RoleConstraint){0};
     if (role == 3 || (clause->place && role == 2)) return (RoleConstraint){.types=PLACE_TYPES};
     if (clause->place && role == 0) return (RoleConstraint){.types=clause->placement_subject_types};
     if (clause->predicative_sense && role == 0) {
@@ -1366,15 +1430,19 @@ static bool locative_uncontested(const Clause *c) {
 }
 
 static bool clause_roles_match(const Clause *clause) {
-    return !clause->semantic_roles ||
-           (argument_match(&clause->site,clause_argument(clause,3)) != ROLE_EXCLUDED &&
-            argument_match(&clause->subject,clause_argument(clause,0)) != ROLE_EXCLUDED &&
-            argument_match(&clause->object,clause_argument(clause,1)) != ROLE_EXCLUDED &&
-            argument_match(&clause->location,clause_argument(clause,2)) != ROLE_EXCLUDED);
+    if (!clause->semantic_roles) return true;
+    const Entity *fixed[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
+    for (size_t i = 0; i < sizeof(fixed)/sizeof(*fixed); ++i)
+        if (argument_match(fixed[i],clause_argument(clause,i)) == ROLE_EXCLUDED) return false;
+    for (size_t i = 0; i < clause->argument_count; ++i)
+        if (argument_match(&clause->arguments[i].entity,clause_argument(clause,4u+i)) == ROLE_EXCLUDED)
+            return false;
+    return true;
 }
 
 static unsigned missing_roles(const Clause *c) {
     unsigned supplied = (present(&c->object) ? ARG_DIRECT : 0u) | c->adjunct;
+    for (size_t i = 0; i < c->argument_count; ++i) supplied |= c->arguments[i].role;
     return c->verb ? c->verb->required & ~supplied : 0;
 }
 
@@ -1422,8 +1490,8 @@ static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, C
     return true;
 }
 
-static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
-                                    const char *displaced_particle, Clause *c) {
+static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
+                                         const char *displaced_particle, Clause *c) {
     const Verb *v = c->verb;
     if (v->double_object) {
         bool linked = false;
@@ -1462,6 +1530,32 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
         if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
     }
     return !missing_roles(c) && clause_roles_match(c);
+}
+
+static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
+                                    const char *displaced_particle, Clause *c) {
+    if (!c->verb) return english_arguments_base_parse(tokens,n,at,displaced_particle,c);
+    Clause winner = {0};
+    bool found = false;
+    for (size_t boundary = at+1u; boundary < n; ++boundary) {
+        unsigned role = complement_preposition(tokens[boundary]);
+        if (!role || !(c->verb->roles & role) || clause_has_argument(c,role)) continue;
+        Clause trial = *c;
+        if (!clause_add_argument(&trial,role,(Entity){0})) continue;
+        Entity *argument = clause_entity(&trial,clause_entity_count(&trial)-1u);
+        size_t tail = boundary+1u;
+        if (!entity_prefix(tokens,n,&tail,true,&trial,argument) || tail != n ||
+            !english_arguments_parse(tokens,boundary,at,displaced_particle,&trial) ||
+            !clause_roles_match(&trial)) continue;
+        if (found) return false;
+        winner = trial;
+        found = true;
+    }
+    if (found) {
+        *c = winner;
+        return true;
+    }
+    return english_arguments_base_parse(tokens,n,at,displaced_particle,c);
 }
 
 static bool english_argument_groups(Slice *tokens, size_t n, size_t at,
@@ -2101,6 +2195,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
 
 typedef struct { const char *text; unsigned role; } Particle;
 static const Particle argument_particles[] = {
+    {"について",ARG_REASON},
     {"を",ARG_DIRECT},{"に",ARG_DESTINATION|ARG_RECIPIENT},{"へ",ARG_DESTINATION},{"で",ARG_SITE},
     {"は",ARG_SUBJECT},{"が",ARG_SUBJECT}
 };
@@ -2184,8 +2279,12 @@ static bool japanese_arguments(Slice s, Clause *c) {
         } else if (c->semantic_roles && p->role == ARG_SUBJECT) {
             if (present(&c->subject) || c->mood == DIRECTIVE) continue;
             role = ARG_SUBJECT;
-        } else if (!role || (role == ARG_DIRECT ? present(&c->object) : c->adjunct != 0) ||
-                   (role == ARG_SITE && present(&c->site))) continue;
+        } else if (!role ||
+                   (role == ARG_DIRECT && present(&c->object)) ||
+                   ((role & (ARG_DESTINATION|ARG_RECIPIENT)) && c->adjunct != 0) ||
+                   (role == ARG_SITE && present(&c->site)) ||
+                   (!(role & (ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_SUBJECT)) &&
+                    clause_has_argument(c,role))) continue;
         for (size_t at = 1; at < s.bytes; ++at) {
             Entity argument = {0};
             if (!particle_at(s,at,p->text)) continue;
@@ -2209,13 +2308,12 @@ static bool japanese_arguments(Slice s, Clause *c) {
             } else if (role == ARG_DIRECT) {
                 trial.object = argument;
                 if (c->interaction_activity) trial.interaction_object = raw;
-            }
-            else {
+            } else if (role & (ARG_DESTINATION|ARG_RECIPIENT)) {
                 trial.location = argument;
                 trial.adjunct = role;
                 trial.location_marker = p->text;
                 if (c->place) trial.place = i == 0 ? PLACE_WITHIN : PLACE_AT;
-            }
+            } else if (!clause_add_argument(&trial,role,argument)) continue;
             if (!c->place && c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
                 particle_at(s,after,"は")) {
                 if (site) trial.site_topic = true;
@@ -3178,8 +3276,8 @@ static bool entity_has_proper_name(const Entity *e) {
 static bool sentence_has_proper_name(const Sentence *sentence) {
     for (size_t i = 0; i < sentence->count; ++i) {
         const Clause *c = &sentence->nodes[i].clause;
-        if (entity_has_proper_name(&c->subject) || entity_has_proper_name(&c->object) ||
-            entity_has_proper_name(&c->location) || entity_has_proper_name(&c->site)) return true;
+        for (size_t role = 0; role < clause_entity_count(c); ++role)
+            if (entity_has_proper_name(clause_entity_const(c,role))) return true;
     }
     return false;
 }
@@ -3196,9 +3294,9 @@ static bool sentence_number_supported(const Sentence *sentence, bool english) {
         const SentenceNode *node = &sentence->nodes[i];
         if (node->join != JOIN_NONE) continue;
         const Clause *c = &node->clause;
-        const Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
-        for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
-            const Nominal *terms[] = {&roles[j]->head,&roles[j]->related};
+        for (size_t j = 0; j < clause_entity_count(c); ++j) {
+            const Entity *entity = clause_entity_const(c,j);
+            const Nominal *terms[] = {&entity->head,&entity->related};
             for (size_t k = 0; k < sizeof(terms)/sizeof(*terms); ++k) {
                 const Nominal *e = terms[k];
                 if (!e->noun_morphology || !e->sense || !e->plural || !e->japanese_source) continue;
@@ -3379,6 +3477,14 @@ static void english_arguments(MdWriter *w, const Clause *c) {
         }
     }
     for (size_t i = 0; parts->after[i]; ++i) word_space(w,parts->after[i]);
+    for (size_t i = 0; i < c->argument_count; ++i) {
+        const ClauseArgument *argument = &c->arguments[i];
+        const ComplementRelation *relation = complement_relation(argument->role);
+        if (!relation) { w->ok = false; return; }
+        word_space(w,relation->english);
+        md_write(w," ");
+        write_entity(w,&argument->entity,true,true,false);
+    }
 }
 
 static void write_passive_patient(MdWriter *w, const Entity *patient, bool first) {
@@ -3536,6 +3642,13 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         md_write(w,"を");
     }
     if (abstract_destination) write_japanese_linked_argument(w,c);
+    for (size_t i = 0; i < c->argument_count; ++i) {
+        const ClauseArgument *argument = &c->arguments[i];
+        const ComplementRelation *relation = complement_relation(argument->role);
+        if (!relation) { w->ok = false; return; }
+        write_entity(w,&argument->entity,false,true,false);
+        md_write(w,relation->japanese);
+    }
     if (c->manner) md_write(w,c->manner->ja);
     char finite[96];
     bool polite = o->polite && dependent < JOIN_IF;
@@ -3694,10 +3807,9 @@ static void compact_repeated_referents(Sentence *sentence, const Discourse *disc
     for (size_t i = 0; i < sentence->count; ++i) {
         SentenceNode *node = &sentence->nodes[i];
         if (node->join != JOIN_NONE) continue;
-        Entity *roles[] = {&node->clause.subject,&node->clause.object,
-                           &node->clause.location,&node->clause.site};
-        for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
-            Entity *entity = roles[role];
+        Clause *clause = &node->clause;
+        for (size_t role = 0; role < clause_entity_count(clause); ++role) {
+            Entity *entity = clause_entity(clause,role);
             Nominal *head = &entity->head;
             if (!present(entity) || head->pronoun || head->anaphoric_surface ||
                 head->ambiguous_reference || referent_kind(entity) != REFERENT_THING) continue;
@@ -3798,17 +3910,17 @@ static bool place_argument(const Clause *clause, size_t role) {
 }
 
 static void remember_clause(Discourse *discourse, const Clause *clause) {
-    const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
-    for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i) {
+    for (size_t i = 0; i < clause_entity_count(clause); ++i) {
+        const Entity *entity = clause_entity_const(clause,i);
         bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
-        remember_referent(discourse,roles[i],i == 0,false,stated_place);
-        const Pronoun *possessor = roles[i]->head.possessor;
+        remember_referent(discourse,entity,i == 0,false,stated_place);
+        const Pronoun *possessor = entity->head.possessor;
         if (possessor) {
             Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
             remember_referent(discourse,&owner,false,false,false);
         }
-        if (roles[i]->relation != NOMINAL_SIMPLE) {
-            Entity anchor = {.head=roles[i]->related};
+        if (entity->relation != NOMINAL_SIMPLE) {
+            Entity anchor = {.head=entity->related};
             remember_referent(discourse,&anchor,false,true,false);
         }
     }
@@ -3958,10 +4070,10 @@ static bool competing_clause(const Sentence *sentence, size_t current, const Ent
     for (size_t i = 0; i < sentence->count; ++i) {
         if (i == current || sentence->nodes[i].join != JOIN_NONE) continue;
         const Clause *c = &sentence->nodes[i].clause;
-        const Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
-        for (size_t j = 0; j < sizeof(roles)/sizeof(*roles); ++j) {
-            Entity anchor = {.head=roles[j]->related};
-            const Entity *mentions[] = {roles[j],&anchor};
+        for (size_t j = 0; j < clause_entity_count(c); ++j) {
+            const Entity *role = clause_entity_const(c,j);
+            Entity anchor = {.head=role->related};
+            const Entity *mentions[] = {role,&anchor};
             for (size_t k = 0; k < sizeof(mentions)/sizeof(*mentions); ++k) {
                 const Entity *entity = mentions[k];
                 if (entity->head.pronoun || same_referent(matched,entity,identity)) continue;
@@ -4414,6 +4526,7 @@ static bool term_role_evidence(const Nominal *nominal, RoleConstraint allowed) {
 static MdLanguageTermRole term_role(const Clause *c, size_t index) {
     if (index == 0) return MD_LANGUAGE_TERM_SUBJECT;
     if (index == 1) return MD_LANGUAGE_TERM_OBJECT;
+    if (index >= 4u) return MD_LANGUAGE_TERM_ATTACHMENT;
     if (index == 3 || c->adjunct == ARG_SITE) return MD_LANGUAGE_TERM_SITE;
     if (c->place || (c->verbal_kind == VERBAL_DURATIVE_STATE && linked_place(c,c->adjunct)))
         return MD_LANGUAGE_TERM_LOCATION;
@@ -4469,12 +4582,14 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         size_t begin = used->sentence_begin + (size_t)(node->tense_basis.text-used->sentence_text);
         include_reference(&used->tense_basis,(MdChatSpan){begin,begin+node->tense_basis.bytes});
     }
-    Entity *roles[] = {&c->subject,&c->object,&c->location,&c->site};
+    Entity *roles[4u+CLAUSE_ARGUMENT_LIMIT];
+    size_t role_count = clause_entity_count(c);
+    for (size_t role = 0; role < role_count; ++role) roles[role] = clause_entity(c,role);
     const Entity *subject = roles[0];
-    RoleConstraint allowed[sizeof(roles)/sizeof(*roles)];
-    for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role)
+    RoleConstraint allowed[4u+CLAUSE_ARGUMENT_LIMIT];
+    for (size_t role = 0; role < role_count; ++role)
         allowed[role] = clause_argument(c,role);
-    for (size_t role = 0; role < sizeof(roles)/sizeof(*roles); ++role) {
+    for (size_t role = 0; role < role_count; ++role) {
         Entity *entity = roles[role];
         if (entity->relation != NOMINAL_SIMPLE) {
             Entity anchor = {.head=entity->related};
@@ -5166,6 +5281,13 @@ static bool language_meaning(const char *source, size_t bytes, bool comparison, 
     const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
     for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i)
         if (!meaning_entity(&writer,roles[i],english,comparison ? &result : NULL)) return false;
+    for (size_t i = 0; i < clause->argument_count; ++i) {
+        md_write(&writer,",[\"argument\"");
+        meaning_number(&writer,clause->arguments[i].role);
+        if (!meaning_entity(&writer,&clause->arguments[i].entity,english,comparison ? &result : NULL))
+            return false;
+        md_write(&writer,"]");
+    }
     md_write(&writer,"]");
     if (!writer.ok) return false;
     *out = result;

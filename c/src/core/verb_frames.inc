@@ -36,7 +36,7 @@ static const Verb contextual_verbs[] = {
     {"contact","contacted","連絡する",V_SURU,ARG_RECIPIENT,"",ARG_RECIPIENT,FRAME_SOCIAL,0,FRAME_SOCIAL,NULL,false,0},
     {"phone","phoned","電話する",V_SURU,ARG_RECIPIENT,"",ARG_RECIPIENT,FRAME_SOCIAL,0,FRAME_SOCIAL,NULL,false,0},
     {"greet","greeted","挨拶する",V_SURU,ARG_RECIPIENT,"",ARG_RECIPIENT,MD_SEM_PERSON,0,FRAME_ANIMATE,NULL,false,0},
-    {"thank","thanked","感謝する",V_SURU,ARG_RECIPIENT,"",ARG_RECIPIENT,FRAME_SOCIAL,0,FRAME_SOCIAL,NULL,false,0},
+    {"thank","thanked","感謝する",V_SURU,ARG_RECIPIENT|ARG_REASON,"",ARG_RECIPIENT,FRAME_SOCIAL,0,FRAME_SOCIAL,NULL,false,0},
 
     /* 移動と人・場所への関係 */
     {"go","went","行く",V_IKU,ARG_DESTINATION,"to",0,FRAME_MOBILE,0,FRAME_ESTABLISHMENT,NULL,false,0},
