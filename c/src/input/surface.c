@@ -36,7 +36,7 @@ typedef struct {
     size_t at, end;
     bool enhanced, implicit_result, chat, dialogue, dialogue_r3, dialogue_r4, draft_suffixes, dialogue_r13, dialogue_r14;
     bool dialogue_r15, dialogue_r16, dialogue_r17, dialogue_r18, dialogue_r19, dialogue_r20, dialogue_r21, dialogue_r30;
-    bool dialogue_r31, quantity_shape, dialogue_r33, dialogue_r34;
+    bool dialogue_r31, quantity_shape, dialogue_r33, dialogue_r34, dialogue_r35;
     unsigned c70;
 } Cursor;
 
@@ -141,9 +141,12 @@ static const ChatLexeme english_chat[] = {
     {"sentence",MOD_COUNT,"文"}, {"sentences",MOD_COUNT,"文"},
     {"character",MOD_COUNT,"文字"}, {"characters",MOD_COUNT,"文字"},
     {"briefly",MOD_STYLE,"簡潔"}, {"concisely",MOD_STYLE,"簡潔"},
+    {"concise",MOD_STYLE,"簡潔"}, {"brief",MOD_STYLE,"簡潔"},
     {"shorter",MOD_STYLE,"簡潔"}, {"plain",MOD_STYLE,"平易"}, {"simply",MOD_STYLE,"平易"},
-    {"politely",MOD_STYLE,"丁寧"}, {"formally",MOD_STYLE,"丁寧"},
+    {"polite",MOD_STYLE,"丁寧"}, {"politely",MOD_STYLE,"丁寧"},
+    {"formal",MOD_STYLE,"丁寧"}, {"formally",MOD_STYLE,"丁寧"},
     {"friendly",MOD_STYLE,"親しみやすい"},
+    {"friendlier",MOD_STYLE,"親しみやすい"},
     {"detail",MOD_STYLE,"詳述"}, {"detailed",MOD_STYLE,"詳述"}
 };
 
@@ -1015,6 +1018,11 @@ static bool chat_target(Cursor c, MdSurfaceSpan *span, MdSurfaceTargetKind *kind
         *kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
         return true;
     }
+    if (c.dialogue_r35 && c.end-c.at == 1u && first->kind == ANAPHOR) {
+        *span = first->span;
+        *kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        return true;
+    }
     MdSurface source = {0};
     reference = c;
     if (document_object(&reference,&source) && peek(&reference) == END && source.document_reference) {
@@ -1600,6 +1608,8 @@ static const char *draft_format(Cursor c)
     };
     (void)take(&c,ARTICLE);
     (void)take(&c,DEFINITE);
+    if (c.end > c.at && c.tokens[c.end-1u].kind == OBJECT && token_is(&c,c.end-1u,"を"))
+        --c.end;
     if (c.at == c.end || c.tokens[c.at].kind == QUOTE) return NULL;
     MdSurfaceSpan span = {c.tokens[c.at].extent.begin,c.tokens[c.end-1].extent.end};
     for (size_t i = 0; i < sizeof(formats)/sizeof(*formats); ++i)
@@ -1929,6 +1939,63 @@ static bool japanese_composed_draft(Cursor c, MdSurface *out)
                 *out = trial;
                 return true;
             }
+        }
+    }
+    return false;
+}
+
+/* Bind explicit Japanese document creation before the sentence is classified as
+   an activity report. The document label and the content remain typed slots. */
+static bool japanese_composition_request(Cursor input, MdSurface *out)
+{
+    if (!input.dialogue_r17 || input.at == input.end) return false;
+    (void)take(&input,PLEASE);
+    while (input.at < input.end &&
+           (input.tokens[input.end-1u].kind == STOP || input.tokens[input.end-1u].kind == PLEASE))
+        --input.end;
+    size_t action_at = SIZE_MAX;
+    for (size_t i = input.at; i < input.end; ++i) {
+        if (input.tokens[i].kind != CHAT_ACTION || !input.tokens[i].value ||
+            strcmp(input.tokens[i].value,"起草")) continue;
+        if (action_at != SIZE_MAX) return false;
+        action_at = i;
+    }
+    if (action_at == SIZE_MAX) return false;
+
+    MdSurface base = *out;
+    base.kind = MD_SURFACE_CHAT;
+    base.operation = "起草";
+    Cursor before = input, after = input;
+    before.end = action_at;
+    after.at = action_at+1u;
+    if (after.at == after.end) {
+        MdSurface trial = base;
+        if (japanese_draft_r34(before,&trial) || japanese_draft(before,&trial) ||
+            japanese_composed_draft(before,&trial)) {
+            *out = trial;
+            return true;
+        }
+    }
+
+    for (size_t split = action_at+1u; split < input.end; ++split) {
+        bool colon = token_is(&input,split,":") || token_is(&input,split,"：");
+        bool quoted = input.tokens[split].kind == QUOTE;
+        if (!colon && !quoted) continue;
+        Cursor body = input;
+        body.at = colon ? split+1u : split;
+        if (body.at == body.end) continue;
+        Cursor header = before;
+        MdSurface trial = base;
+        if (draft_content(header,body,&trial)) {
+            *out = trial;
+            return true;
+        }
+        header = after;
+        header.end = split;
+        trial = base;
+        if (draft_content(header,body,&trial)) {
+            *out = trial;
+            return true;
         }
     }
     return false;
@@ -2510,6 +2577,57 @@ static bool explanation_followup(Cursor c, MdSurface *out, bool *invalid)
     return true;
 }
 
+static bool result_style_followup(Cursor c, MdSurface *out)
+{
+    if (!c.dialogue_r35 || c.at == c.end) return false;
+    Cursor trial = c;
+    const char *operation = "書換え";
+    bool explicit_target = false;
+    MdSurfaceSpan target = {0};
+    bool japanese_input = (unsigned char)trial.source[trial.tokens[trial.at].extent.begin] >= 0x80u;
+
+    if (peek(&trial) == CHAT_ACTION && trial.tokens[trial.at].value &&
+        (!strcmp(trial.tokens[trial.at].value,"書換え") ||
+         !strcmp(trial.tokens[trial.at].value,"推敲"))) {
+        operation = trial.tokens[trial.at++].value;
+        if (!take(&trial,ANAPHOR)) return false;
+        target = trial.tokens[trial.at-1u].span;
+        explicit_target = true;
+    } else if (take_word(&trial,"make")) {
+        (void)take(&trial,ARTICLE);
+        if (!take(&trial,ANAPHOR)) return false;
+        target = trial.tokens[trial.at-1u].span;
+        explicit_target = true;
+        japanese_input = false;
+    } else if (take(&trial,ANAPHOR)) {
+        target = trial.tokens[trial.at-1u].span;
+        explicit_target = true;
+        (void)take(&trial,OBJECT);
+    }
+
+    (void)take_word(&trial,"more");
+    (void)take_word(&trial,"much");
+    (void)take_word(&trial,"もっと");
+    (void)take_phrase(&trial,"もっと");
+    if (peek(&trial) != MOD_STYLE || !trial.tokens[trial.at].value) return false;
+    const char *style = trial.tokens[trial.at++].value;
+    if (japanese_input) {
+        (void)take_phrase(&trial,"に");
+        (void)take_phrase(&trial,"して");
+        (void)take_phrase(&trial,"ください");
+    }
+    (void)take(&trial,PLEASE);
+    if (trial.at != trial.end) return false;
+
+    MdSurface result = *out;
+    if (!set_modifier(&result.style,style)) return false;
+    result.operation = operation;
+    result.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    if (explicit_target) result.object = target;
+    *out = result;
+    return true;
+}
+
 static bool chat_request(Cursor c, MdSurface *out)
 {
     bool interrogative = false;
@@ -2537,6 +2655,11 @@ static bool chat_request(Cursor c, MdSurface *out)
             return true;
         }
         if (invalid_display) return false;
+    }
+    if (!trial.negative_request && !interrogative && result_style_followup(c,&trial)) {
+        trial.kind = MD_SURFACE_CHAT;
+        *out = trial;
+        return true;
     }
     bool greeting_time = take(&c,GREETING_GOOD);
     if (!greeting_time && gratitude(c,&trial)) {
@@ -5356,6 +5479,10 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
     MdSurfaceSpan source = {tokens[c.at].extent.begin,trial.span.end};
     const char *text = c.source+source.begin;
     size_t bytes = source.end-source.begin;
+    if (c.dialogue_r17 && japanese_composition_request(c,&trial)) {
+        *out = trial;
+        return true;
+    }
     MdLanguageInteraction interaction = {0};
     bool interactive = c.dialogue_r18 && md_language_interact(text,bytes,NULL,&interaction);
     if (interactive && (interaction.kind == MD_LANGUAGE_INTERACTION_CHECKIN ||
@@ -5989,18 +6116,19 @@ static bool compound_save_modifier(Cursor tail)
             take_phrase(&tail,"結果をまとめて保存して")) && tail.at==tail.end;
 }
 
-static bool parse_document(const char *text, size_t bytes, bool chat, bool dialogue,
+static bool parse_document_versioned(const char *text, size_t bytes, bool chat, bool dialogue,
                            bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
                            bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
                            bool dialogue_r17, bool dialogue_r18, bool dialogue_r19, bool dialogue_r20,
-                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, bool dialogue_r33, bool dialogue_r34, unsigned c70,
+                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, bool dialogue_r33, bool dialogue_r34,
+                           bool dialogue_r35, unsigned c70,
                            MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     Cursor input = {text,tokens,0,0,true,false,chat,dialogue,dialogue_r3,dialogue_r4,
                     draft_suffixes,dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16,
                     dialogue_r17,dialogue_r18,dialogue_r19,dialogue_r20,dialogue_r21,dialogue_r30,dialogue_r31,
-                    false,dialogue_r33,dialogue_r34,c70};
+                    false,dialogue_r33,dialogue_r34,dialogue_r35,c70};
     if (c70>=49 && memchr(text,'\n',bytes)) return marked_list(input,bytes,out);
     input.end = tokenize(text,bytes,tokens,true,chat,dialogue,dialogue_r3,dialogue_r4,dialogue_r13);
     if (!input.end) return false;
@@ -6009,6 +6137,19 @@ static bool parse_document(const char *text, size_t bytes, bool chat, bool dialo
     if (!partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) return false;
     *out = result;
     return true;
+}
+
+static bool parse_document(const char *text, size_t bytes, bool chat, bool dialogue,
+                           bool dialogue_r3, bool dialogue_r4, bool draft_suffixes,
+                           bool dialogue_r13, bool dialogue_r14, bool dialogue_r15, bool dialogue_r16,
+                           bool dialogue_r17, bool dialogue_r18, bool dialogue_r19, bool dialogue_r20,
+                           bool dialogue_r21, bool dialogue_r30, bool dialogue_r31, bool dialogue_r33, bool dialogue_r34, unsigned c70,
+                           MdSurfaceDocument *out)
+{
+    return parse_document_versioned(text,bytes,chat,dialogue,dialogue_r3,dialogue_r4,draft_suffixes,
+                                    dialogue_r13,dialogue_r14,dialogue_r15,dialogue_r16,dialogue_r17,
+                                    dialogue_r18,dialogue_r19,dialogue_r20,dialogue_r21,dialogue_r30,
+                                    dialogue_r31,dialogue_r33,dialogue_r34,false,c70,out);
 }
 
 static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
@@ -6154,6 +6295,11 @@ bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out)
 {
     return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,out);
+}
+
+bool md_surface_parse_dialogue_r35(const char *text, size_t bytes, MdSurfaceDocument *out)
+{
+    return parse_document_versioned(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,out);
 }
 
 bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out)
@@ -8299,13 +8445,14 @@ bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocument *o
     return true;
 }
 
-static bool parse_modern_document(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
+static bool parse_modern_document_versioned(const char *text,size_t bytes,unsigned revision,
+                                            bool dialogue_r35,MdSurfaceDocument *out)
 {
     MdSurfaceDocument request;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
-    if (parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,
-                       true,true,true,true,revision,&request)) {
+    if (parse_document_versioned(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,
+                                 true,true,true,true,dialogue_r35,revision,&request)) {
         if (multiline) { *out=request; return true; }
         for (size_t i=0;i<request.count;++i)
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
@@ -8318,6 +8465,11 @@ static bool parse_modern_document(const char *text,size_t bytes,unsigned revisio
             }
     }
     return md_surface_parse_c70_r47(text,bytes,out);
+}
+
+static bool parse_modern_document(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
+{
+    return parse_modern_document_versioned(text,bytes,revision,false,out);
 }
 
 bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -8348,6 +8500,11 @@ bool md_surface_parse_c70_r61(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r62(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document(text,bytes,62,out);
+}
+
+bool md_surface_parse_c70_r63(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document_versioned(text,bytes,63,true,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)

@@ -140,11 +140,6 @@ static MdCompositionStatus render_body(const MdCompositionInput *input, MdCompos
     for (size_t i = 0; i < rendered.count; ++i) {
         const MdLanguagePiece *piece = &rendered.pieces[i];
         if (i && presentation.english) md_write(&writer," ");
-        const char *link = md_language_link_word(piece->leading_link,presentation.english);
-        if (link) {
-            md_write(&writer,link);
-            md_write(&writer,presentation.english ? ", " : "、");
-        }
         md_write(&writer,piece->text);
     }
     if (!writer.ok) return MD_COMPOSE_LIMIT;

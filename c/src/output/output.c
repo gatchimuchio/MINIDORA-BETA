@@ -652,7 +652,17 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
                               !strcmp(relation,"対比") ? MD_LANGUAGE_LINK_BUT :
                               !strcmp(relation,"順序") ? MD_LANGUAGE_LINK_THEN : MD_LANGUAGE_LINK_NONE;
         const char *word = md_language_link_word(link,english);
-        if (word) {
+        const char *body = string_field(j,block,"本文");
+        bool body_has_link = false;
+        if (word && body) {
+            size_t bytes = strlen(word);
+            if (!strncmp(body,word,bytes)) {
+                const char *tail = body+bytes;
+                body_has_link = !*tail || (english ? *tail == ' ' || *tail == ',' :
+                                           !strncmp(tail,"、",strlen("、")));
+            }
+        }
+        if (word && !body_has_link) {
             md_write(w,word);
             md_write(w,"\n");
         }

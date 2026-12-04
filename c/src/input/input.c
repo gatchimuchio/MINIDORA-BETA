@@ -44,6 +44,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R32] = MD_INPUT_VERSION_C50_R32,
     [MD_INPUT_C50_R33] = MD_INPUT_VERSION_C50_R33,
     [MD_INPUT_C50_R34] = MD_INPUT_VERSION_C50_R34,
+    [MD_INPUT_C50_R35] = MD_INPUT_VERSION_C50_R35,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -102,6 +103,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R60] = MD_INPUT_VERSION_C70_R60,
     [MD_INPUT_C70_R61] = MD_INPUT_VERSION_C70_R61,
     [MD_INPUT_C70_R62] = MD_INPUT_VERSION_C70_R62,
+    [MD_INPUT_C70_R63] = MD_INPUT_VERSION_C70_R63,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1327,6 +1329,7 @@ static const SurfaceParserVersion versioned_dialogue_parsers[] = {
     {MD_INPUT_C50_R31, md_surface_parse_dialogue_r31},
     {MD_INPUT_C50_R33, md_surface_parse_dialogue_r33},
     {MD_INPUT_C50_R34, md_surface_parse_dialogue_r34},
+    {MD_INPUT_C50_R35, md_surface_parse_dialogue_r35},
     {MD_INPUT_C70_R1, md_surface_parse_c70},
     {MD_INPUT_C70_R2, md_surface_parse_c70_r2},
     {MD_INPUT_C70_R3, md_surface_parse_c70_r3},
@@ -1362,7 +1365,8 @@ static const SurfaceParserVersion versioned_dialogue_parsers[] = {
     {MD_INPUT_C70_R54, md_surface_parse_c70_r54},
     {MD_INPUT_C70_R60, md_surface_parse_c70_r60},
     {MD_INPUT_C70_R61, md_surface_parse_c70_r61},
-    {MD_INPUT_C70_R62, md_surface_parse_c70_r62}
+    {MD_INPUT_C70_R62, md_surface_parse_c70_r62},
+    {MD_INPUT_C70_R63, md_surface_parse_c70_r63}
 };
 
 static const SurfaceParserVersion multiline_parsers[] = {
@@ -1371,7 +1375,8 @@ static const SurfaceParserVersion multiline_parsers[] = {
     {MD_INPUT_C70_R54, md_surface_parse_c70_r54},
     {MD_INPUT_C70_R60, md_surface_parse_c70_r60},
     {MD_INPUT_C70_R61, md_surface_parse_c70_r61},
-    {MD_INPUT_C70_R62, md_surface_parse_c70_r62}
+    {MD_INPUT_C70_R62, md_surface_parse_c70_r62},
+    {MD_INPUT_C70_R63, md_surface_parse_c70_r63}
 };
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
@@ -1427,6 +1432,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R62,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R63,"ja",input);
 }
 

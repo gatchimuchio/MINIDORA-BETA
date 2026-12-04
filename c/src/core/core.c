@@ -11890,7 +11890,7 @@ static MdStatus rewrite_judgment(const RequestContext *ctx, const MdJson *j, int
     const MdLanguageOptions *view = projection->options;
     if ((ctx->grammar >= MD_INPUT_C50_R13) && !part && !limit && !projection->bullet &&
         projection->operation != MD_LANGUAGE_TRANSLATE && view->keep_source_language &&
-        (view->polite || view->concise) &&
+        view->polite && !view->concise &&
         !projection->prohibition->literal && !projection->prohibition->categories) {
         bool handled = false;
         MdStatus status = restyle_archived_draft(ctx,prior,&saved,view,&handled,d,reason);
@@ -11980,11 +11980,6 @@ static const char *draft_target_language(MdCompositionInput *input, char message
     MdWriter w = {message,0,1025,true};
     for (size_t i = 0; i < result.count; ++i) {
         if (i && input->english) md_write(&w," ");
-        const char *link = md_language_link_word(result.pieces[i].leading_link,input->english);
-        if (link) {
-            md_write(&w,link);
-            md_write(&w,input->english ? ", " : "、");
-        }
         md_write(&w,result.pieces[i].text);
     }
     if (!w.ok) return "CHAT_RESOURCE_LIMIT";
