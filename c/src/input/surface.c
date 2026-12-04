@@ -2327,6 +2327,8 @@ static bool chat_quoted_target(Cursor c, MdSurface *out)
         target.at = i;
         target.end = i+1u;
         modifiers.at = i+1u;
+        if (modifiers.at < modifiers.end && modifiers.tokens[modifiers.at].kind == OBJECT)
+            ++modifiers.at;
         MdSurface trial = *out;
         if (!inline_target_hint(hint) || !chat_targets(target,&trial) ||
             !chat_modifiers(modifiers,&trial)) continue;

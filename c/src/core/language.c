@@ -2703,6 +2703,30 @@ static const struct { const char *en, *ja, *separator, *ja_alternate; } join_wor
     {"while","間に、",NULL,"間、"}
 };
 
+static const struct { Join relation; const char *english, *japanese; } join_aliases[] = {
+    {JOIN_THEN,"next","次に"},{JOIN_THEN,NULL,"つぎに"},
+    {JOIN_THEN,NULL,"続いて"},{JOIN_THEN,NULL,"その後"}
+};
+
+static bool english_boundary(Slice s, size_t at);
+
+static Join read_join_alias(Slice source, size_t at, bool english, size_t last, size_t *width) {
+    if (at > source.bytes) return JOIN_NONE;
+    for (size_t i = 0; i < sizeof(join_aliases)/sizeof(*join_aliases); ++i) {
+        Join relation = join_aliases[i].relation;
+        const char *surface = english ? join_aliases[i].english : join_aliases[i].japanese;
+        if (!surface) continue;
+        size_t bytes = strlen(surface);
+        if ((size_t)relation > last || bytes > source.bytes-at ||
+            (english ? !folded(slice(source.text+at,bytes),surface) ||
+                       !english_boundary(source,at+bytes) :
+                       memcmp(source.text+at,surface,bytes) != 0)) continue;
+        *width = bytes;
+        return relation;
+    }
+    return JOIN_NONE;
+}
+
 enum { LANGUAGE_NODE_LIMIT = 15, LANGUAGE_GROUP_LIMIT = 8 };
 typedef struct {
     Clause clause;
@@ -2780,7 +2804,7 @@ static Join read_join(Slice s, size_t at, bool english, const MdLanguageOptions 
             return (Join)i;
         }
     }
-    return JOIN_NONE;
+    return read_join_alias(s,at,english,last,width);
 }
 
 static MdLanguageLink independent_link(Join join);
@@ -2808,6 +2832,12 @@ static Join sentence_initial_join(Slice source, bool english, const MdLanguageOp
         if (bytes > start.bytes || memcmp(start.text,word,bytes)) continue;
         *width = offset+punctuation+bytes;
         return join;
+    }
+    size_t alias_bytes = 0;
+    Join alias = read_join_alias(start,0,false,JOIN_THEN,&alias_bytes);
+    if (independent_link(alias) != MD_LANGUAGE_LINK_NONE) {
+        *width = offset+punctuation+alias_bytes;
+        return alias;
     }
     return JOIN_NONE;
 }
