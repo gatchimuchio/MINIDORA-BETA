@@ -12901,7 +12901,8 @@ static size_t read_quantity_revision(const RequestContext *ctx, const MdJson *de
 static bool recover_r15_groups(const char *text, size_t length, const char *unit,
                                QuantityPremise values[2]) {
     MdSurfaceDocument input;
-    if (!md_surface_parse_dialogue_r15(text,length,&input)) return false;
+    MdSurfaceProfile profile={.dialogue_revision=15u,.chat=true,.dialogue=true};
+    if (!md_surface_parse_profile(text,length,profile,&input)) return false;
     const MdSurface *selected = NULL;
     for (size_t i = 0; i < input.count; ++i) {
         const MdSurface *clause = &input.clauses[i];

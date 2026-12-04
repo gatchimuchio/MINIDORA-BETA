@@ -5,6 +5,12 @@
 
 typedef struct { size_t begin, end; } MdSurfaceSpan;
 
+typedef struct {
+    unsigned dialogue_revision;
+    unsigned c70_revision;
+    bool chat, dialogue;
+} MdSurfaceProfile;
+
 typedef enum {
     MD_SURFACE_NONE, MD_SURFACE_ARITHMETIC, MD_SURFACE_RELATION, MD_SURFACE_DOCUMENT,
     MD_SURFACE_CHAT, MD_SURFACE_DIALOGUE, MD_SURFACE_CONVERSION, MD_SURFACE_WEB_SOURCE, MD_SURFACE_EXACT_CALCULATION, MD_SURFACE_TYPED_MODEL,
@@ -95,77 +101,19 @@ typedef struct {
 
 /* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */
 bool md_surface_parse(const char *text, size_t bytes, MdSurface *out);
+bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile profile,
+                              MdSurfaceDocument *out);
 bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_named_return(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_document(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_chat(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r3(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r4(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r11(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r13(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r14(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r15(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r16(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r17(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r18(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r19(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r20(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r21(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r30(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r35(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_dialogue_r36(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_fiction(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r8(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r11(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r13(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r14(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r16(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r17(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r18(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r19(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r20(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r23(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r24(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r25(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r28(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r29(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r31(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r32(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r35(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r36(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r42(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r45(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r46(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r47(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r49(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r50(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r54(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r60(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r61(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r62(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r63(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r64(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r65(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r66(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r67(const char *text, size_t bytes, MdSurfaceDocument *out);
 typedef enum { MD_SURFACE_NO_WEB_REQUEST, MD_SURFACE_INVALID_WEB_REQUEST, MD_SURFACE_WEB_REQUEST } MdSurfaceWebStatus;
 MdSurfaceWebStatus md_surface_web_request(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);
-bool md_surface_parse_c70_r7(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r6(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r5(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r4(const char *text, size_t bytes, MdSurfaceDocument *out);
-bool md_surface_parse_c70_r3(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_number_text(const char *raw, size_t length, char out[192]);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
