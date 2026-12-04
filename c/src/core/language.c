@@ -326,7 +326,7 @@ typedef struct {
     bool stated_location, stated_site;
     bool observations, nominal_relations, interaction_activity, dialogue_references;
     bool compose_dialogue;
-    bool future_auxiliary, fronted_time, fronted_site, ability, progressive;
+    bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
     const Modifier *manner;
 } Clause;
@@ -1200,7 +1200,9 @@ static void japanese_progressive(char out[96], const Verb *verb, Tense tense, bo
 }
 
 static bool japanese_teiru(const Clause *c) {
-    return c->progressive || c->verbal_kind == VERBAL_RESULT_STATE;
+    return c->progressive || c->verbal_kind == VERBAL_RESULT_STATE ||
+           (c->perfect && (c->negative || c->tense == PAST ||
+                           c->verbal_kind == VERBAL_DURATIVE_STATE));
 }
 
 static void japanese_ability(char out[96], const Verb *verb, bool neg, bool polite) {
@@ -1787,6 +1789,21 @@ static bool auxiliary(Slice token, Tense *tense, bool *neg, bool *third, bool *s
 
 static bool clause_auxiliary(Slice token, Clause *c, bool *third, bool *simple, const char **be) {
     if (c->aspectual) {
+        static const struct { const char *plain, *negative; Tense tense; bool third, simple; } perfect[] = {
+            {"have","haven't",PRESENT,false,true},{"has","hasn't",PRESENT,true,true},
+            {"had","hadn't",PAST,false,false}
+        };
+        for (size_t i = 0; i < sizeof(perfect)/sizeof(*perfect); ++i) {
+            bool negated = folded(token,perfect[i].negative);
+            if (!negated && !folded(token,perfect[i].plain)) continue;
+            c->tense = perfect[i].tense;
+            c->perfect = true;
+            c->negative = negated;
+            *third = perfect[i].third;
+            *simple = perfect[i].simple;
+            *be = NULL;
+            return true;
+        }
         static const struct { const char *plain, *negative; Tense tense; } carriers[] = {
             {"am",NULL,PRESENT},{"is","isn't",PRESENT},{"are","aren't",PRESENT},
             {"was","wasn't",PAST},{"were","weren't",PAST}
@@ -2011,6 +2028,8 @@ static bool english_state_aspect(Slice form, Slice word, bool auxiliary, Clause 
     return false;
 }
 
+static const char *english_participle(const Verb *verb);
+
 static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Clause *shared,
                                Clause *c) {
     size_t at = 0;
@@ -2047,9 +2066,19 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
     if ((!c->manner && has_aux && !c->progressive && !c->ability && folded(form,"be") && at < n &&
          english_predicative_complement(tokens,n,at,c)) ||
         (at+1 == n && english_state_aspect(form,tokens[at],has_aux,c))) return true;
-    if (c->aspectual && c->future_auxiliary && folded(form,"be") && at < n) {
-        c->progressive = true;
-        form = tokens[at++];
+    while (c->aspectual && at < n) {
+        if (c->future_auxiliary && !c->perfect && folded(form,"have")) {
+            c->perfect = true;
+            form = tokens[at++];
+            continue;
+        }
+        if ((c->future_auxiliary && !c->perfect && folded(form,"be")) ||
+            (c->perfect && folded(form,"been"))) {
+            c->progressive = true;
+            form = tokens[at++];
+            continue;
+        }
+        break;
     }
     size_t count;
     const Verb *inventory = clause_verbs(c,&count);
@@ -2065,6 +2094,9 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             char form_ing[32];
             english_progressive(form_ing,trial.verb);
             if (!folded(form,form_ing)) continue;
+        } else if (trial.perfect) {
+            const char *participle = english_participle(trial.verb);
+            if (!participle || !folded(form,participle)) continue;
         } else if (has_aux) {
             if (!folded(form,trial.verb->en)) continue;
         } else {
@@ -2092,7 +2124,8 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             if (trial.progressive) trial.verbal_kind = VERBAL_ACTIVITY;
             else if (!trial.ability && verb_aspect(trial.verb)->aspect == VERBAL_DURATIVE_STATE) {
                 trial.verbal_kind = VERBAL_DURATIVE_STATE;
-                trial.progressive = trial.tense != FUTURE && !future_time(trial.time);
+                if (!trial.perfect)
+                    trial.progressive = trial.tense != FUTURE && !future_time(trial.time);
             }
         }
         if (trial.interaction_activity) trial.finite_surface = form;
@@ -3385,6 +3418,33 @@ static bool sentence_has_proper_name(const Sentence *sentence) {
     return false;
 }
 
+static bool output_contains_name(const Nominal *nominal, const char *output, size_t bytes) {
+    if (!nominal->name.bytes) return true;
+    if (nominal->name.bytes > bytes) return false;
+    for (size_t i = 0; i <= bytes-nominal->name.bytes; ++i)
+        if (!memcmp(output+i,nominal->name.text,nominal->name.bytes)) return true;
+    return false;
+}
+
+static bool sentence_names_preserved(const Sentence *sentence, const char *output, size_t bytes) {
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const Clause *clause = &sentence->nodes[i].clause;
+        for (size_t role = 0; role < clause_entity_count(clause); ++role) {
+            const Entity *entity = clause_entity_const(clause,role);
+            if (!output_contains_name(&entity->head,output,bytes) ||
+                !output_contains_name(&entity->related,output,bytes)) return false;
+        }
+    }
+    return true;
+}
+
+static bool sentence_tense_unambiguous(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) return !node->clause.ambiguous_tense;
+    return sentence_tense_unambiguous(sentence,node->first) &&
+           sentence_tense_unambiguous(sentence,node->second);
+}
+
 static bool sentence_unexpressed_agent(const Sentence *sentence) {
     for (size_t i = 0; i < sentence->count; ++i)
         if (sentence->nodes[i].clause.passive_participle) return true;
@@ -3803,7 +3863,8 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         else japanese_quality(finite,c->quality,c->tense,c->negative,polite,dependent);
         md_write(w,finite);
     } else {
-        Tense tense = temporal ? japanese_relative_tense(dependent) : c->tense;
+        Tense tense = temporal ? japanese_relative_tense(dependent) :
+                      c->perfect && c->tense == PRESENT && !japanese_teiru(c) ? PAST : c->tense;
         if (japanese_teiru(c)) japanese_progressive(finite,c->verb,tense,c->negative,polite);
         else if (c->ability) japanese_ability(finite,c->verb,c->negative,polite);
         else japanese_finite(finite,c->verb,tense,c->negative,polite,c->mood);
@@ -3902,9 +3963,12 @@ static unsigned referent_kind(const Entity *entity) {
     const Pronoun *p = entity->head.anaphoric_surface ? entity->head.anaphoric_surface : entity->head.pronoun;
     if (p && p != &pronouns[P_IT] && p != &pronouns[P_THEY]) return REFERENT_PERSON;
     if (entity->head.noun) return entity->head.noun->person ? REFERENT_PERSON : REFERENT_THING;
-    if (entity->head.sense && !(entity->head.sense_types & MD_SEM_OTHER))
-        return (entity->head.sense_types & MD_SEM_PERSON ? REFERENT_PERSON : 0u) |
-               (entity->head.sense_types & ~MD_SEM_PERSON ? REFERENT_THING : 0u);
+    if (entity->head.sense || entity->head.candidates.count) {
+        unsigned types = entity_types(&entity->head);
+        if (types & MD_SEM_OTHER) return REFERENT_PERSON | REFERENT_THING;
+        return (types & MD_SEM_PERSON ? REFERENT_PERSON : 0u) |
+               (types & ~MD_SEM_PERSON ? REFERENT_THING : 0u);
+    }
     Slice name = entity->head.name;
     if (consume_suffix(&name,"さん") || consume_suffix(&name,"氏")) return REFERENT_PERSON;
     return REFERENT_PERSON | REFERENT_THING;
@@ -4104,25 +4168,12 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
 
 static void remember_sentence(Discourse *discourse, const Sentence *sentence,
                               MdChatSpan source, bool english, ReferentIdentity identity) {
-    bool scoped = identity != IDENTITY_LEGACY;
     if (discourse->english != english) reset_discourse(discourse);
-    if (scoped && !asserted_branch(sentence,0)) {
-        reset_discourse(discourse);
-        return;
-    }
-    for (size_t i = 0; !scoped && i < sentence->count; ++i) {
-        const SentenceNode *node = &sentence->nodes[i];
-        if (node->join != JOIN_NONE) {
-            if (node->join == JOIN_AND || node->join == JOIN_BUT || node->join == JOIN_THEN) continue;
-        } else if (node->mood == STATEMENT && !node->clause.negative && node->clause.tense != FUTURE) {
-            continue;
-        }
-        reset_discourse(discourse);
-        return;
-    }
+    if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
+    bool asserted = asserted_branch(sentence,0);
     discourse->source = source;
     discourse->english = english;
-    discourse->past_event = english && historical_event(&sentence->nodes[0]);
+    discourse->past_event = asserted && english && historical_event(&sentence->nodes[0]);
     discourse->event_time = discourse->past_event ? sentence->nodes[0].clause.time : TIME_NONE;
     discourse->identity = identity;
     for (size_t i = 0; i < discourse->count; ++i) discourse->items[i].subject = false;
@@ -4597,10 +4648,13 @@ static const char *english_participle(const Verb *verb) {
     static const struct { const char *base, *past, *participle; } irregular[] = {
         {"break","broke","broken"},{"bring","brought","brought"},{"buy","bought","bought"},
         {"choose","chose","chosen"},{"drink","drank","drunk"},{"eat","ate","eaten"},
-        {"find","found","found"},{"forget","forgot","forgotten"},{"give","gave","given"},
+        {"come","came","come"},{"find","found","found"},{"forget","forgot","forgotten"},
+        {"get","got","got"},{"give","gave","given"},{"go","went","gone"},
+        {"leave","left","left"},{"meet","met","met"},
         {"lend","lent","lent"},{"make","made","made"},{"pay","paid","paid"},
-        {"read","read","read"},{"see","saw","seen"},{"sell","sold","sold"},
-        {"send","sent","sent"},{"show","showed","shown"},{"take","took","taken"},
+        {"read","read","read"},{"run","ran","run"},{"see","saw","seen"},{"sell","sold","sold"},
+        {"send","sent","sent"},{"show","showed","shown"},{"sleep","slept","slept"},
+        {"swim","swam","swum"},{"take","took","taken"},
         {"teach","taught","taught"},{"tell","told","told"},
         {"understand","understood","understood"},{"write","wrote","written"}
     };
@@ -6547,6 +6601,12 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
                              .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
                                                   options->english && !options->keep_source_language};
         bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
+        if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_tense &&
+            (!known || !sentence_tense_unambiguous(sentence,0))) {
+            free(sentence);
+            *out = (MdLanguageResult){0};
+            return MD_LANGUAGE_CONSTRAINT;
+        }
         if (known && !sentence_number_supported(sentence,
                                                 options->keep_source_language ? english_parsed : options->english))
             known = false;
@@ -6567,8 +6627,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
                     piece->leading_link = used.transition_link;
                     piece->link_source = absolute_span(source,used.transition);
                 }
-                if (piece->term_count) reset_discourse(&discourse);
-                else remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
+                remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
             } else {
                 reset_discourse(&discourse);
             }
@@ -6607,6 +6666,12 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         } else write_sentence(&w,sentence,0,&presentation,JOIN_NONE,
                               piece->leading_link==MD_LANGUAGE_LINK_NONE,true,omit_subject);
         if (!w.ok || w.len > 4096-total) { free(sentence); return MD_LANGUAGE_LIMIT; }
+        if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_names &&
+            !sentence_names_preserved(sentence,piece->text,w.len)) {
+            free(sentence);
+            *out = (MdLanguageResult){0};
+            return MD_LANGUAGE_CONSTRAINT;
+        }
         total += w.len;
         piece->resolved = true;
         piece->analysis_complete = known && !adds_heading && !piece->term_count;
@@ -6619,6 +6684,11 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         if (out->pieces[i].resolved && result_status == MD_LANGUAGE_UNSUPPORTED)
             result_status = MD_LANGUAGE_PARTIAL;
     free(sentence);
+    if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_names &&
+        result_status != MD_LANGUAGE_COMPLETE) {
+        *out = (MdLanguageResult){0};
+        return MD_LANGUAGE_CONSTRAINT;
+    }
     return result_status;
 }
 

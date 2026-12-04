@@ -632,6 +632,23 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
         md_write(w,",\"抽出焦点\":");
         span_json(w,clause->focus);
     }
+    if (clause->unresolved_constraint.end) {
+        md_write(w,",\"未解決制約位置\":");
+        span_json(w,clause->unresolved_constraint);
+    }
+    if (clause->preserve_names || clause->preserve_tense) {
+        md_write(w,",\"意味制約\":{");
+        bool first_constraint = true;
+        if (clause->preserve_names) {
+            md_write(w,"\"固有名詞保持\":true");
+            first_constraint = false;
+        }
+        if (clause->preserve_tense) {
+            if (!first_constraint) md_write(w,",");
+            md_write(w,"\"時制保持\":true");
+        }
+        md_write(w,"}");
+    }
     md_write(w,",\"表示\":{");
     const struct { const char *key, *value; } display[] = {
         {"言語",clause->output_locale},{"形式",clause->output_format},

@@ -2582,6 +2582,9 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
     if (!strcmp(reason,"CHAT_TARGET_PARTIAL"))
         return md_copy(english ? "The referenced result is only partially resolved." :
                                  "参照した結果には未確定の部分があります。");
+    if (!strcmp(reason,"CHAT_INPUT_CONSTRAINT_UNRESOLVED"))
+        return md_copy(english ? "I understood the main request, but not one of its added instructions. Please clarify just that part." :
+                                 "依頼の中心は分かりましたが、追加指示の一部を確定できません。該当部分だけ言い換えてください。");
     if (!strcmp(reason,"CHAT_CONSTRAINT_UNAVAILABLE") || !strcmp(reason,"CHAT_RESOURCE_LIMIT"))
         return md_copy(english ? "The requested presentation or amount exceeded the supported range." :
                                  "指定された形式または分量は、現在扱える範囲を超えています。");

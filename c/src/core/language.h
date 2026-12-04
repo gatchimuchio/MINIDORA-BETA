@@ -20,6 +20,7 @@ typedef struct {
     bool english, polite, concise, friendly;
     const char *purpose, *audience, *deadline;
     bool keep_source_language;
+    bool preserve_names, preserve_tense;
     const char *deadline_kind;
     bool extended; /* Enable the versioned compound grammar and modifiers. */
     bool contextual; /* Enable shared subjects and possessive noun phrases. */

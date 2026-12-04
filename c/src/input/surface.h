@@ -77,6 +77,8 @@ typedef struct {
     bool persist_quantity_groups, quantity_story;
     const char *output_locale, *output_format, *style, *amount_kind, *referenced_operation;
     const char *display_issue;
+    MdSurfaceSpan unresolved_constraint;
+    bool preserve_names, preserve_tense;
     size_t display_limit;
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;

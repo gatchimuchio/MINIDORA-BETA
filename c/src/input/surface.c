@@ -20,6 +20,7 @@ typedef enum {
     SEPARATOR, ALSO, FIRST, GUARD_END, TEMPORAL, QUOTE_VERB, NO_QUOTE_VERB, DOCUMENT,
     CHAT_ACTION, GREETING, GREETING_GOOD, WHY, HOW, MEAN, WORK, TERM_OF, FOCUS,
     MOD_IN, MOD_AS, MOD_WITH, MOD_LANGUAGE, MOD_FORMAT, MOD_STYLE, MOD_COUNT,
+    MOD_PRESERVE, MOD_PRESERVE_NAMES, MOD_PRESERVE_TENSE,
     MOD_BULLET, AGAIN, ACTION_PARTICLE,
     REPLY, CHOOSE, REPLACE, SWITCH, TOPIC_NAME, NEW_TOPIC, INSTEAD,
     ORDINAL, ORDINAL_END, TELL, ME, ABOUT, AUDIENCE, FOR, DEADLINE, PROHIBITION,
@@ -162,6 +163,11 @@ static const ChatLexeme english_chat[] = {
     {"formal",MOD_STYLE,"丁寧"}, {"formally",MOD_STYLE,"丁寧"},
     {"friendly",MOD_STYLE,"親しみやすい"},
     {"friendlier",MOD_STYLE,"親しみやすい"},
+    GRAMMAR("preserve",MOD_PRESERVE), GRAMMAR("preserving",MOD_PRESERVE),
+    GRAMMAR("keep",MOD_PRESERVE), GRAMMAR("keeping",MOD_PRESERVE),
+    GRAMMAR("retain",MOD_PRESERVE), GRAMMAR("retaining",MOD_PRESERVE),
+    GRAMMAR("name",MOD_PRESERVE_NAMES), GRAMMAR("names",MOD_PRESERVE_NAMES),
+    GRAMMAR("tense",MOD_PRESERVE_TENSE),
     {"detail",MOD_STYLE,"詳述"}, {"detailed",MOD_STYLE,"詳述"}
 };
 
@@ -199,6 +205,10 @@ static const ChatLexeme japanese_chat[] = {
     {"わかりやすく",MOD_STYLE,"平易"}, {"分かりやすく",MOD_STYLE,"平易"},
     {"平易に",MOD_STYLE,"平易"}, {"丁寧に",MOD_STYLE,"丁寧"},
     {"親しみやすく",MOD_STYLE,"親しみやすい"},
+    GRAMMAR("保持して",MOD_PRESERVE), GRAMMAR("保持する",MOD_PRESERVE),
+    GRAMMAR("保持",MOD_PRESERVE), GRAMMAR("保って",MOD_PRESERVE), GRAMMAR("保つ",MOD_PRESERVE),
+    GRAMMAR("名前",MOD_PRESERVE_NAMES), GRAMMAR("固有名詞",MOD_PRESERVE_NAMES),
+    GRAMMAR("時制",MOD_PRESERVE_TENSE),
     {"詳しく",MOD_STYLE,"詳述"}, {"詳細に",MOD_STYLE,"詳述"}
 };
 
@@ -1299,6 +1309,16 @@ static bool set_modifier(const char **field, const char *value)
     return true;
 }
 
+static void keep_unresolved_constraint(MdSurface *out, MdSurfaceSpan span)
+{
+    if (!span.end || span.begin >= span.end) return;
+    if (!out->unresolved_constraint.end) out->unresolved_constraint = span;
+    else {
+        if (span.begin < out->unresolved_constraint.begin) out->unresolved_constraint.begin = span.begin;
+        if (span.end > out->unresolved_constraint.end) out->unresolved_constraint.end = span.end;
+    }
+}
+
 static bool chat_amount(Cursor *c, size_t *out)
 {
     char decimal[22];
@@ -1320,40 +1340,96 @@ static bool chat_amount(Cursor *c, size_t *out)
 
 static bool chat_modifiers(Cursor c, MdSurface *out)
 {
+    bool preserve_scope = false, pending_names = false, pending_tense = false;
+    size_t preservation_targets = 0;
+    MdSurfaceSpan preserve_operator = {0}, pending_target = {0};
     while (c.at < c.end) {
+        size_t modifier_begin = c.tokens[c.at].extent.begin;
         bool intro = take(&c,MOD_IN) || take(&c,MOD_AS) || take(&c,TO);
         if (intro) (void)take(&c,ARTICLE);
         TokenKind token = peek(&c);
-        if (token == END) return false;
+        if (token == END) {
+            keep_unresolved_constraint(out,(MdSurfaceSpan){modifier_begin,c.tokens[c.at-1u].extent.end});
+            break;
+        }
         const char *value = c.tokens[c.at].value;
-        if (token == MOD_FORMAT) {
-            if (!set_modifier(&out->output_format,value)) return false;
+        if (token == TERM_OF && c.at+1u < c.end &&
+            (c.tokens[c.at+1u].kind == MOD_PRESERVE_NAMES ||
+             c.tokens[c.at+1u].kind == MOD_PRESERVE_TENSE)) {
+            ++c.at;
+        } else if (token == MOD_PRESERVE) {
+            preserve_scope = true;
+            if (!preserve_operator.end) preserve_operator = c.tokens[c.at].extent;
+            out->preserve_names = out->preserve_names || pending_names;
+            out->preserve_tense = out->preserve_tense || pending_tense;
+            pending_names = pending_tense = false;
+            pending_target = (MdSurfaceSpan){0};
+            ++c.at;
+        } else if (token == MOD_PRESERVE_NAMES || token == MOD_PRESERVE_TENSE) {
+            ++preservation_targets;
+            if (token == MOD_PRESERVE_NAMES) {
+                if (preserve_scope) out->preserve_names = true;
+                else pending_names = true;
+            } else {
+                if (preserve_scope) out->preserve_tense = true;
+                else pending_tense = true;
+            }
+            if (!pending_target.end) pending_target = c.tokens[c.at].extent;
+            else if (c.tokens[c.at].extent.end > pending_target.end)
+                pending_target.end = c.tokens[c.at].extent.end;
+            ++c.at;
+        } else if ((token == AND || token == OBJECT || token == TOPIC || token == TERM_OF) &&
+                   (preserve_scope || pending_names || pending_tense)) {
+            ++c.at;
+        } else if (token == MOD_FORMAT) {
+            if (!set_modifier(&out->output_format,value))
+                keep_unresolved_constraint(out,c.tokens[c.at].extent);
             ++c.at;
         } else if (token == MOD_LANGUAGE) {
-            if (!set_modifier(&out->output_locale,value)) return false;
+            if (!set_modifier(&out->output_locale,value))
+                keep_unresolved_constraint(out,c.tokens[c.at].extent);
             ++c.at;
         } else if (token == MOD_STYLE) {
-            if (!set_modifier(&out->style,value)) return false;
+            if (!set_modifier(&out->style,value))
+                keep_unresolved_constraint(out,c.tokens[c.at].extent);
             ++c.at;
         } else if (token == AGAIN) {
             ++c.at;
         } else {
+            size_t start = c.at;
             size_t amount = 0;
             bool count = token == NUMBER || token == NUMBER_WORD;
-            if (count && (!chat_amount(&c,&amount) || (out->amount && out->amount != amount))) return false;
+            if (count && !chat_amount(&c,&amount)) {
+                c.at = start+1u;
+                keep_unresolved_constraint(out,c.tokens[start].extent);
+                continue;
+            }
             bool bullet = take(&c,MOD_BULLET);
-            if (bullet && !set_modifier(&out->output_format,"箇条書き")) return false;
+            if (bullet && !set_modifier(&out->output_format,"箇条書き"))
+                keep_unresolved_constraint(out,(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1u].extent.end});
             if (count || bullet) {
+                bool recognized = true;
                 if (peek(&c) == MOD_COUNT) {
-                    if (count && !set_modifier(&out->amount_kind,c.tokens[c.at].value)) return false;
+                    if (count && !set_modifier(&out->amount_kind,c.tokens[c.at].value)) recognized = false;
                     ++c.at;
                 } else if (bullet && token_is(&c,c.at,"list")) ++c.at;
-                else return false;
+                else recognized = false;
                 if (count) {
-                    out->amount = amount;
-                    if (!out->amount_kind) out->amount_kind = "項目";
+                    if (out->amount && out->amount != amount) recognized = false;
+                    if (recognized) {
+                        out->amount = amount;
+                        if (!out->amount_kind) out->amount_kind = "項目";
+                    }
                 }
-            } else return false;
+                if (!recognized) {
+                    keep_unresolved_constraint(out,(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1u].extent.end});
+                }
+            } else {
+                c.at = start+1u;
+                keep_unresolved_constraint(out,(MdSurfaceSpan){intro ? modifier_begin : c.tokens[start].extent.begin,
+                                                                 c.tokens[start].extent.end});
+                continue;
+            }
         }
         if (dialogue_since(&c,14u) && (token == MOD_FORMAT || token == MOD_LANGUAGE) &&
             peek(&c) == CHAT_ACTION && token_is(&c,c.at,"にして")) ++c.at;
@@ -1363,6 +1439,9 @@ static bool chat_modifiers(Cursor c, MdSurface *out)
         if (peek(&c) == TO && token_is(&c,c.at,"に")) ++c.at;
         if (peek(&c) == TERM_OF && token_is(&c,c.at,"の")) ++c.at;
     }
+    if (pending_names || pending_tense) keep_unresolved_constraint(out,pending_target);
+    if (preserve_operator.end && !preservation_targets)
+        keep_unresolved_constraint(out,preserve_operator);
     return true;
 }
 
@@ -2239,6 +2318,25 @@ static bool inline_target_hint(Cursor hint)
     return true;
 }
 
+static bool chat_quoted_target(Cursor c, MdSurface *out)
+{
+    for (size_t i = c.at; i < c.end; ++i) {
+        if (c.tokens[i].kind != QUOTE) continue;
+        Cursor hint = c, target = c, modifiers = c;
+        hint.end = i;
+        target.at = i;
+        target.end = i+1u;
+        modifiers.at = i+1u;
+        MdSurface trial = *out;
+        if (!inline_target_hint(hint) || !chat_targets(target,&trial) ||
+            !chat_modifiers(modifiers,&trial)) continue;
+        trial.referenced_operation = NULL;
+        *out = trial;
+        return true;
+    }
+    return false;
+}
+
 static bool chat_body(Cursor c, MdSurface *out)
 {
     if (dialogue_since(&c,17u) && !strcmp(out->operation,"起草") && delimited_draft(c,out)) return true;
@@ -2289,6 +2387,7 @@ static bool chat_body(Cursor c, MdSurface *out)
             }
         }
     }
+    if (chat_quoted_target(c,out)) return true;
     if (dialogue_since(&c,17u) && !strcmp(out->operation,"起草") && english_draft(c,out)) return true;
     for (size_t i = c.at; i < c.end; ++i) {
         TokenKind kind = c.tokens[i].kind;
@@ -2340,6 +2439,7 @@ static bool chat_suffix(Cursor c, MdSurface *out)
             japanese_composed_draft(c,out)) return true;
     }
     if (c.at < c.end && c.tokens[c.end-1].kind == TERM_OF) --c.end;
+    if (chat_quoted_target(c,out)) return true;
     if (object_and_modifiers(c,out,false)) return true;
     for (size_t i = c.at; i < c.end; ++i)
         if (c.tokens[i].kind == OBJECT) return false;
@@ -2480,8 +2580,8 @@ static bool explanation_locale(Cursor c, const char **locale, bool *invalid)
     if (c.at == c.end) return true;
     if (peek(&c) != MOD_IN && peek(&c) != MOD_LANGUAGE) return false;
     MdSurface display = {0};
-    if (!chat_modifiers(c,&display) || !display.output_locale || display.output_format ||
-        display.style || display.amount || !set_modifier(locale,display.output_locale)) {
+    if (!chat_modifiers(c,&display) || display.unresolved_constraint.end || !display.output_locale ||
+        display.output_format || display.style || display.amount || !set_modifier(locale,display.output_locale)) {
         *invalid = true;
         return false;
     }

@@ -12340,6 +12340,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     int lang = field(j,display,"言語"), count = field(j,display,"量");
     int unit = field(j,display,"量種別"), format = field(j,display,"形式");
     int style = field(j,display,"文体"), composition = field(j,op,"作文");
+    int semantic_constraints = field(j,op,"意味制約");
     d->language_data = chat_language_data_version(ctx);
     size_t display_fields = (lang >= 0 ? 1u : 0u)+(count >= 0 ? 1u : 0u)+(unit >= 0 ? 1u : 0u)+
                             (format >= 0 ? 1u : 0u)+(style >= 0 ? 1u : 0u);
@@ -12453,6 +12454,10 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
                                                       str_is(j,style,"簡潔"),roles[0],roles[1],
                                                       roles[2],deadline_kind);
     options.friendly = str_is(j,style,"親しみやすい");
+    options.preserve_names = semantic_constraints >= 0 &&
+                             field(j,semantic_constraints,"固有名詞保持") >= 0;
+    options.preserve_tense = semantic_constraints >= 0 &&
+                             field(j,semantic_constraints,"時制保持") >= 0;
     int type = field(j,target,"種別");
     if ((ctx->grammar >= MD_INPUT_C50_R4) && operation == MD_LANGUAGE_DRAFT &&
         (str_is(j,type,"話題") ||
@@ -12535,6 +12540,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         md_language_generate(operation,source.text,source.length,source.begin,source.end,&options,&result);
     if (status == MD_LANGUAGE_LIMIT) { *reason = "CHAT_RESOURCE_LIMIT"; return MD_OK; }
     if (status == MD_LANGUAGE_INVALID) { *reason = "CHAT_LANGUAGE_INPUT_INVALID"; return MD_OK; }
+    if (status == MD_LANGUAGE_CONSTRAINT) { *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED"; return MD_OK; }
     if ((ctx->grammar >= MD_INPUT_C70_R10) && operation == MD_LANGUAGE_TRANSLATE &&
         (status == MD_LANGUAGE_UNSUPPORTED || status == MD_LANGUAGE_PARTIAL) &&
         source.literal && locale && display_fields == 1u && composition < 0) {
@@ -13332,20 +13338,46 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
                               DecisionDetails *details,MdMathResult *scratch,const char **reason) {
     int action = field(j,op,"機能"), target = field(j,op,"参照"), display = field(j,op,"表示");
     int peer = field(j,op,"比較先"), composition = field(j,op,"作文"), focus = field(j,op,"抽出焦点");
+    int unresolved = field(j,op,"未解決制約位置");
+    int semantic_constraints = field(j,op,"意味制約");
     MdLanguageOperation language_task = MD_LANGUAGE_TRANSLATE;
     bool language = (ctx->grammar >= MD_INPUT_C50_R2) && chat_language_operation(j,action,&language_task);
     bool focused_selection = focus >= 0 &&
         ((ctx->grammar >= MD_INPUT_C50_R13 && str_is(j,action,"項目抽出")) ||
          (ctx->grammar >= MD_INPUT_C50_R23 && str_is(j,action,"要約")));
-    if (!object_size(j,op,4u+(peer >= 0 ? 1u : 0u)+(composition >= 0 ? 1u : 0u)+(focus >= 0 ? 1u : 0u)) ||
+    if (!object_size(j,op,4u+(peer >= 0 ? 1u : 0u)+(composition >= 0 ? 1u : 0u)+
+                     (focus >= 0 ? 1u : 0u)+(unresolved >= 0 ? 1u : 0u)+
+                     (semantic_constraints >= 0 ? 1u : 0u)) ||
         !nonempty_string(j,action) || !kind(j,target,MD_JSON_OBJECT) || !kind(j,display,MD_JSON_OBJECT) ||
         (composition >= 0 && (!language || !kind(j,composition,MD_JSON_OBJECT))) ||
         (focus >= 0 && !focused_selection) ||
         (language && peer >= 0)) return MD_REJECTED;
+    if (semantic_constraints >= 0) {
+        int names = field(j,semantic_constraints,"固有名詞保持");
+        int tense = field(j,semantic_constraints,"時制保持");
+        size_t expected = (names >= 0 ? 1u : 0u)+(tense >= 0 ? 1u : 0u);
+        if (!object_size(j,semantic_constraints,expected) || !expected ||
+            (names >= 0 && !kind(j,names,MD_JSON_TRUE)) ||
+            (tense >= 0 && !kind(j,tense,MD_JSON_TRUE))) return MD_REJECTED;
+        if (!language || language_task != MD_LANGUAGE_TRANSLATE) {
+            *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
+            return MD_OK;
+        }
+    }
     int lang = field(j,display,"言語"), count = field(j,display,"量");
     if (lang >= 0) {
         if (!str_is(j,lang,"ja") && !str_is(j,lang,"en")) return MD_REJECTED;
         details->locale = j->nodes[lang].text;
+    }
+    if (unresolved >= 0) {
+        size_t begin, end;
+        if (!span_value(j,unresolved,ctx->source,ctx->source_len,&begin,&end) ||
+            begin < ctx->begin || end > ctx->end || begin >= end) return MD_REJECTED;
+        if (language && language_task == MD_LANGUAGE_TRANSLATE && lang < 0 && !ctx->bound_locale)
+            return chat_language(ctx,j,op,target,display,language_task,NULL,details,reason);
+        if (!details->locale && ctx->bound_locale) details->locale = ctx->bound_locale;
+        *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED";
+        return MD_OK;
     }
     if (language) return chat_language(ctx,j,op,target,display,language_task,NULL,details,reason);
     size_t limit = 0;
