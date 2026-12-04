@@ -6384,26 +6384,32 @@ bool md_surface_parse_c70_r4(const char *text, size_t bytes, MdSurfaceDocument *
     return parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,4,out);
 }
 
+static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    MdDialogueEvent event={0};
+    if (!md_language_event(text,bytes,&event)) return false;
+    *out=(MdSurfaceDocument){0};
+    out->count=1;
+    MdSurface *clause=out->clauses;
+    clause->kind=MD_SURFACE_EVENT;
+    clause->span=(MdSurfaceSpan){0,bytes};
+    clause->operation=event.act==MD_EVENT_ADVICE ? "相談" : event.act==MD_EVENT_FOCUS ? "焦点" : "活動";
+    clause->negative_relation=event.negative;
+    clause->subject=(MdSurfaceSpan){event.statement.begin,event.statement.end};
+    clause->focus=(MdSurfaceSpan){event.focus.begin,event.focus.end};
+    clause->action=(MdSurfaceSpan){event.predicate.begin,event.predicate.end};
+    clause->question=(MdSurfaceSpan){event.question.begin,event.question.end};
+    return true;
+}
+
 static bool parse_recent(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
     bool existing = parse_document(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,revision,out);
     bool pickup = existing && out->count == 1 && out->clauses[0].kind == MD_SURFACE_NEWS_ARTICLE &&
                   out->clauses[0].selection == 0;
     if (existing && !pickup) return true;
-    MdDialogueEvent event={0};
-    if (!pickup && !md_language_event(text,bytes,&event)) return false;
-    *out = (MdSurfaceDocument){0};
-    out->count = 1;
-    MdSurface *clause = out->clauses;
-    clause->kind = MD_SURFACE_EVENT;
-    clause->span = (MdSurfaceSpan){0,bytes};
-    if (pickup) { clause->operation = "選択"; return true; }
-    clause->operation = event.act == MD_EVENT_ADVICE ? "相談" : event.act == MD_EVENT_FOCUS ? "焦点" : "活動";
-    clause->negative_relation = event.negative;
-    clause->subject = (MdSurfaceSpan){event.statement.begin,event.statement.end};
-    clause->focus = (MdSurfaceSpan){event.focus.begin,event.focus.end};
-    clause->action = (MdSurfaceSpan){event.predicate.begin,event.predicate.end};
-    clause->question = (MdSurfaceSpan){event.question.begin,event.question.end};
+    if (!pickup) return dialogue_event_surface(text,bytes,out);
+    *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_EVENT,.span={0,bytes},.operation="選択"}}};
     return true;
 }
 
@@ -6561,7 +6567,7 @@ bool md_surface_actor_input(const char *text,size_t bytes,MdActorInput *out)
     return true;
 }
 
-bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool named_return_surface(const char *text,size_t bytes,MdSurfaceDocument *out,bool explicit_only)
 {
     static const char *const return_en[]={"let's go back to ","let us go back to ","let's return to ","go back to ","return to ","back to "};
     static const char *const open_en[]={"let's talk about ","let us talk about "};
@@ -6613,6 +6619,7 @@ bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *ou
         marker=dialogue_prefix(text,tail,return_ja,2);
         if (!marker) { marker=dialogue_prefix(text,tail,open_ja,4); opening=marker!=0; }
         if (!marker) {
+            if (explicit_only) return false;
             if (!discourse_class(text,dialogue_trim(text,(MdSurfaceSpan){0,bytes}),out)) return false;
             /* The copula alone cannot choose between a class premise, a
              * knowledge question, or another previously defined operation.
@@ -6658,6 +6665,16 @@ bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *ou
         .operation=valid ? (opening ? "話題開始" : "話題復帰") : "話題指定未確定",
         .focus=valid ? name : (MdSurfaceSpan){0,0},.message=remark};
     return true;
+}
+
+bool md_surface_named_return(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return named_return_surface(text,bytes,out,false);
+}
+
+static bool md_surface_named_return_explicit(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return named_return_surface(text,bytes,out,true);
 }
 
 static bool parse_c70_r6(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
@@ -8515,6 +8532,8 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (revision >= 65u && !multiline && md_surface_evidence_request(text,bytes,out)) return true;
     if (revision >= 66u && !multiline && md_surface_fiction(text,bytes,out)) return true;
+    if (revision >= 67u && !multiline && md_surface_named_return_explicit(text,bytes,out)) return true;
+    if (revision >= 67u && !multiline && dialogue_event_surface(text,bytes,out)) return true;
     if (parse_document_versioned(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,
                                  true,true,true,true,dialogue_r35,dialogue_r36,revision,&request)) {
         if (multiline) { *out=request; return true; }
@@ -8584,6 +8603,11 @@ bool md_surface_parse_c70_r65(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r66(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document_versioned(text,bytes,66,true,true,out);
+}
+
+bool md_surface_parse_c70_r67(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document_versioned(text,bytes,67,true,true,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)

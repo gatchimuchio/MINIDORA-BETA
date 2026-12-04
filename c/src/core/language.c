@@ -1049,9 +1049,26 @@ static bool event_spelling(const char *key, unsigned group)
     return false;
 }
 
-/* Only a recognized inflection and dictionary class license a Japanese event.
- * The lexical lookup asserts no verb sense or unexpressed argument. */
-static bool event_stem(Slice source, size_t stem_end, unsigned group, size_t *begin)
+/* Registered activity verbs use their inflection class. Productive noun+suru
+ * compounds may remain opaque; neither path supplies unexpressed arguments. */
+static bool unknown_suru_compound(Slice source,size_t begin,size_t end)
+{
+    if (begin>=end || end-begin>80u) return false;
+    static const char *const forbidden[]={"は","が","を","に","へ","と","で","、","。","？","！","「","」"};
+    for (size_t at=begin;at<end;++at) {
+        unsigned char ch=(unsigned char)source.text[at];
+        if (ch<0x80u && !((ch>='A'&&ch<='Z') || (ch>='a'&&ch<='z') ||
+                          (ch>='0'&&ch<='9') || ch=='_' || ch=='-')) return false;
+        for (size_t i=0;i<sizeof forbidden/sizeof *forbidden;++i) {
+            size_t n=strlen(forbidden[i]);
+            if (n<=end-at && !memcmp(source.text+at,forbidden[i],n)) return false;
+        }
+    }
+    return true;
+}
+
+static bool event_stem(Slice source,size_t stem_end,unsigned group,size_t *begin,
+                       size_t *opaque_end,bool *known)
 {
     const char *ending=japanese_forms[group].ending;
     size_t ending_size=strlen(ending);
@@ -1068,12 +1085,19 @@ static bool event_stem(Slice source, size_t stem_end, unsigned group, size_t *be
         size_t n=stem_end-at;
         memcpy(lemma,source.text+at,n);
         memcpy(lemma+n,ending,ending_size+1u);
-        if (event_spelling(lemma,group)) { *begin=at; return true; }
+        if (event_spelling(lemma,group)) {
+            *begin=at; *opaque_end=stem_end; *known=true; return true;
+        }
+        /* Noun + する is productive. Preserve an unlisted compound as opaque
+           source evidence without claiming a verb sense or its arguments. */
+        if (group==V_SURU && unknown_suru_compound(source,at,stem_end)) {
+            *begin=at; *opaque_end=stem_end; *known=false; return true;
+        }
     }
     return false;
 }
 
-static bool event_ja_predicate(Slice text, size_t *begin, bool *negative)
+static bool event_ja_predicate(Slice text,size_t *begin,size_t *opaque_end,bool *negative,bool *known)
 {
     enum { FORM_PLAIN, FORM_TE, FORM_A, FORM_I, FORM_PAST };
     static const struct { const char *suffix; unsigned form; bool negative; } endings[]={
@@ -1093,7 +1117,7 @@ static bool event_ja_predicate(Slice text, size_t *begin, bool *negative)
                           endings[i].form==FORM_PAST ? japanese_forms[group].ta : japanese_forms[group].ending;
             size_t n=strlen(v);
             if (tail+n>text.bytes || memcmp(text.text+text.bytes-tail-n,v,n)) continue;
-            if (event_stem(text,text.bytes-tail-n,group,begin)) {
+            if (event_stem(text,text.bytes-tail-n,group,begin,opaque_end,known)) {
                 *negative=endings[i].negative;
                 return true;
             }
@@ -6031,21 +6055,26 @@ static bool japanese_interaction(Slice text, Interaction *out) {
 static bool next_step_question(Slice q)
 {
     q=trim(q);
-    if (!consume_suffix(&q,"？")) (void)consume_suffix(&q,"?");
-    if (consume_prefix(&q,"どう")) {
-        if (!consume_prefix(&q,"すれば") && !consume_prefix(&q,"したら")) return false;
-        if (!consume_prefix(&q,"いい") && !consume_prefix(&q,"よい") && !consume_prefix(&q,"良い")) return false;
-        (void)consume_prefix(&q,"です");
-        (void)consume_prefix(&q,"か");
-        (void)consume_prefix(&q,"な");
-        return !q.bytes;
+    if (!consume_suffix(&q,"？") && !consume_suffix(&q,"?")) (void)consume_suffix(&q,"。");
+    Slice japanese=q;
+    if (consume_suffix(&japanese,"でしょうか") || consume_suffix(&japanese,"ですか") ||
+        consume_suffix(&japanese,"か")) {
+        (void)consume_suffix(&japanese,"の");
+        if (consume_suffix(&japanese,"いい") || consume_suffix(&japanese,"よい") ||
+            consume_suffix(&japanese,"良い")) {
+            if (consume_suffix(&japanese,"すれば") || consume_suffix(&japanese,"したら") ||
+                consume_suffix(&japanese,"れば") || consume_suffix(&japanese,"たら"))
+                return japanese.bytes>0;
+        }
     }
     Slice words[MAX_TOKENS];
     size_t n=english_tokens(q,words);
-    return (n==4u || n==5u) && folded(words[0],"what") &&
-           (folded(words[1],"should") || folded(words[1],"can")) &&
-           (folded(words[2],"i") || folded(words[2],"we")) && folded(words[3],"do") &&
-           (n==4u || folded(words[4],"next"));
+    bool wh=folded(words[0],"what") || folded(words[0],"how");
+    bool modal=folded(words[1],"should") || folded(words[1],"can");
+    if (n>=4u && wh && modal && (folded(words[2],"i") || folded(words[2],"we")))
+        return true;
+    return n>=6u && (folded(words[0],"can") || folded(words[0],"could") || folded(words[0],"would")) &&
+           folded(words[1],"you") && folded(words[2],"help") && folded(words[3],"me");
 }
 
 static bool event_english_predicate(Slice text, MdChatSpan *span, bool *negative)
@@ -6090,6 +6119,11 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
     if (!statement.bytes) return false;
     out->statement=absolute_span(source,statement);
     out->act=consult ? MD_EVENT_ADVICE : MD_EVENT_ACTIVITY;
+    if (!consult && next_step_question(statement)) {
+        out->act=MD_EVENT_FOCUS;
+        out->focus=out->statement;
+        return true;
+    }
     MdChatSpan pred;
     if (event_english_predicate(statement,&pred,&out->negative)) {
         out->english=true;
@@ -6098,9 +6132,16 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
         return true;
     }
     size_t start;
-    if (event_ja_predicate(statement,&start,&out->negative)) {
+    bool known_predicate=false;
+    size_t opaque_end=0;
+    if (event_ja_predicate(statement,&start,&opaque_end,&out->negative,&known_predicate)) {
         out->predicate=(MdChatSpan){out->statement.begin+start,out->statement.end};
         out->focus=out->statement;
+        if (!known_predicate) {
+            if (opaque_end>start)
+                out->focus=absolute_span(source,slice(statement.text+start,opaque_end-start));
+            return true;
+        }
         /* Prefer the nearest locative or object as an explicit topic label,
            preserving the entire proposition separately. */
         Slice prefix=trim(slice(statement.text,start));
