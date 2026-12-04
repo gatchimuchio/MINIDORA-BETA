@@ -106,6 +106,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R62] = MD_INPUT_VERSION_C70_R62,
     [MD_INPUT_C70_R63] = MD_INPUT_VERSION_C70_R63,
     [MD_INPUT_C70_R64] = MD_INPUT_VERSION_C70_R64,
+    [MD_INPUT_C70_R65] = MD_INPUT_VERSION_C70_R65,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1370,7 +1371,8 @@ static const SurfaceParserVersion versioned_dialogue_parsers[] = {
     {MD_INPUT_C70_R61, md_surface_parse_c70_r61},
     {MD_INPUT_C70_R62, md_surface_parse_c70_r62},
     {MD_INPUT_C70_R63, md_surface_parse_c70_r63},
-    {MD_INPUT_C70_R64, md_surface_parse_c70_r64}
+    {MD_INPUT_C70_R64, md_surface_parse_c70_r64},
+    {MD_INPUT_C70_R65, md_surface_parse_c70_r65}
 };
 
 static const SurfaceParserVersion multiline_parsers[] = {
@@ -1381,7 +1383,8 @@ static const SurfaceParserVersion multiline_parsers[] = {
     {MD_INPUT_C70_R61, md_surface_parse_c70_r61},
     {MD_INPUT_C70_R62, md_surface_parse_c70_r62},
     {MD_INPUT_C70_R63, md_surface_parse_c70_r63},
-    {MD_INPUT_C70_R64, md_surface_parse_c70_r64}
+    {MD_INPUT_C70_R64, md_surface_parse_c70_r64},
+    {MD_INPUT_C70_R65, md_surface_parse_c70_r65}
 };
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
@@ -1437,6 +1440,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R64,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R65,"ja",input);
 }
 
