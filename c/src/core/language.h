@@ -157,6 +157,12 @@ typedef enum {
    identify a real-world individual or assert the statement's truth. */
 bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
 
+/* Answer a contextual question from one parsed statement, or explain its
+   predicate and expressed semantic roles. No external knowledge is added. */
+bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
+                                  const char *question, size_t question_bytes,
+                                  char *out, size_t capacity);
+
 /* Comparison keeps unavailable nominal specifications separate from the
    proven proposition. Matching reports coverage without comparing polarity. */
 bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);

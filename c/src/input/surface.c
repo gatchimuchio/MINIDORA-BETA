@@ -14,7 +14,7 @@ typedef enum {
     END, UNKNOWN, NAME, NUMBER, QUOTE, PLUS, MINUS, STAR,
     ADD, SUBTRACT, MULTIPLY, PRODUCT, SIGN_PLUS, SIGN_MINUS,
     AND, TO, FROM, BY, OBJECT, TOPIC, CALCULATE,
-    PLEASE, WHAT, WHAT_IS, COPULA, NOT_COPULA, ARTICLE,
+    PLEASE, WHAT, WHO, WHICH, WHERE, WHEN, WHAT_IS, COPULA, NOT_COPULA, ARTICLE,
     NOT, DO, NOWANT, AUXILIARY, YOU, IF, UNLESS, THEN, UNIT,
     QUERY, STOP, COMMA, NUMBER_WORD, ANAPHOR, LAST, RESULT, DEFINITE,
     SEPARATOR, ALSO, FIRST, GUARD_END, TEMPORAL, QUOTE_VERB, NO_QUOTE_VERB, DOCUMENT,
@@ -60,7 +60,8 @@ static const Lexeme english[] = {
     {"multiply",MULTIPLY}, {"times",MULTIPLY}, {"multiplied",PRODUCT},
     {"and",AND}, {"to",TO}, {"from",FROM}, {"by",BY},
     {"calculate",CALCULATE}, {"compute",CALCULATE}, {"evaluate",CALCULATE},
-    {"please",PLEASE}, {"what",WHAT}, {"what's",WHAT_IS},
+    {"please",PLEASE}, {"what",WHAT}, {"who",WHO}, {"whom",WHO}, {"which",WHICH},
+    {"where",WHERE}, {"when",WHEN}, {"what's",WHAT_IS},
     {"is",COPULA}, {"are",COPULA}, {"isn't",NOT_COPULA}, {"aren't",NOT_COPULA},
     {"a",ARTICLE}, {"an",ARTICLE}, {"not",NOT}, {"do",DO}, {"don't",NOWANT},
     {"can",AUXILIARY}, {"could",AUXILIARY}, {"would",AUXILIARY}, {"you",YOU},
@@ -85,7 +86,8 @@ static const Lexeme japanese[] = {
     {"計算",CALCULATE}, {"求めて",CALCULATE},
     {"計算しないで",NOWANT}, {"しないで",NOWANT},
     {"お願いします",PLEASE}, {"下さい",PLEASE}, {"ください",PLEASE},
-    {"いくつ",WHAT}, {"幾つ",WHAT}, {"何",WHAT}, {"です",COPULA}, {"だ",COPULA},
+    {"いくつ",WHAT}, {"幾つ",WHAT}, {"何",WHAT}, {"誰",WHO}, {"だれ",WHO}, {"どなた",WHO},
+    {"どれ",WHICH}, {"どちら",WHICH}, {"どこ",WHERE}, {"いつ",WHEN}, {"です",COPULA}, {"だ",COPULA},
     {"になります",COPULA}, {"になる",COPULA},
     {"ではありません",NOT_COPULA}, {"ではない",NOT_COPULA}, {"じゃない",NOT_COPULA},
     {"もし",IF}, {"なら",THEN}, {"の場合",THEN}, {"ただし",UNLESS},
@@ -2346,6 +2348,7 @@ static bool chat_suffix(Cursor c, MdSurface *out)
 
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
 {
+    TokenKind question_word=peek(&c);
     if (take(&c,WHY)) {
         out->operation = "理由";
         (void)take(&c,COPULA);
@@ -2389,6 +2392,11 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
             return true;
         }
+        if (c.at+1u==c.end && c.tokens[c.at].kind==ANAPHOR) {
+            out->operation = "説明";
+            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            return true;
+        }
         out->operation = "定義";
         return c.at < c.end && chat_body(c,out);
     }
@@ -2411,6 +2419,13 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         if (c.tokens[c.end-1].kind == TERM_OF || c.tokens[c.end-1].kind == TOPIC) --c.end;
         out->operation = "定義";
         return c.at < c.end && chat_body(c,out);
+    }
+    if (c.profile.dialogue &&
+        (question_word==WHAT || question_word==WHO || question_word==WHICH ||
+         question_word==WHERE || question_word==WHEN)) {
+        out->operation="説明";
+        out->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        return true;
     }
     return false;
 }

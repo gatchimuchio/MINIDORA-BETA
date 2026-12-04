@@ -1640,6 +1640,26 @@ static bool json_table_query_id(const char *capability);
 static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *prior,bool changes_only,
                                   DecisionDetails *details,const char **reason);
 
+static const MdRecorded *dialogue_activity_context(const RequestContext *ctx,const MdRecorded *prior) {
+    size_t end=0;
+    bool found=false;
+    for (;end<ctx->count;++end) if (&ctx->records[end]==prior) { ++end; found=true; break; }
+    if (!found) return NULL;
+    for (size_t i=end;i>0;--i) {
+        const MdRecorded *record=&ctx->records[i-1u];
+        if (record->kind==MD_SAVE_JUDGMENT && record->active && !record->cancelled) {
+            const char *wire=md_record_wire(record);
+            MdJson saved;
+            if (!wire || !md_json_parse(&saved,wire,strlen(wire))) return NULL;
+            if (header(&saved,"判断",record->id,ctx->scope) &&
+                str_is(&saved,field(&saved,field(&saved,0,"本体"),"理由"),
+                       "DIALOGUE_ACTIVITY_RECORDED")) return record;
+        }
+        if (record->topic_break) return NULL;
+    }
+    return NULL;
+}
+
 static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
                               bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
     id = chat_recheck_target(ctx,id,details);
@@ -1688,6 +1708,41 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                   str_is(&saved,field(&saved,body,"選択範囲"),"一部")))) {
         *reason = "CHAT_TARGET_PARTIAL";
         return MD_OK;
+    }
+    if (explain && !json && ctx->source && ctx->begin<=ctx->end && ctx->end<=ctx->source_len) {
+        const MdRecorded *activity=dialogue_activity_context(ctx,prior);
+        if (activity) {
+            MdJson activity_json;
+            const char *activity_wire=md_record_wire(activity);
+            if (!activity_wire || !md_json_parse(&activity_json,activity_wire,strlen(activity_wire)))
+                return MD_ERROR;
+            int activity_body=field(&activity_json,0,"本体");
+            int activity_blocks=field(&activity_json,activity_body,"成果ブロック");
+            int frame=kind(&activity_json,activity_blocks,MD_JSON_ARRAY) &&
+                      children(&activity_json,activity_blocks)==1u ?
+                      field(&activity_json,activity_json.nodes[activity_blocks].child,"会話記述") : -1;
+            int statement=field(&activity_json,frame,"発話");
+            if (!header(&activity_json,"判断",activity->id,ctx->scope) ||
+                !kind(&activity_json,frame,MD_JSON_OBJECT) || !nonempty_string(&activity_json,statement))
+                return MD_ERROR;
+            char response[2048];
+            if (md_language_contextual_answer(activity_json.nodes[statement].text,
+                                              activity_json.nodes[statement].text_len,
+                                              ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                              response,sizeof response)) {
+                MdWriter answer={details->quote,0,sizeof details->quote,true};
+                md_write(&answer,"{\"種別\":\"文\",\"本文\":");
+                md_quote_n(&answer,response,strlen(response));
+                md_write(&answer,"}");
+                if (!answer.ok) return MD_ERROR;
+                use_judgment(details,activity->id);
+                finish_chat_history(selected,&answer,false,details,reason);
+                return MD_OK;
+            }
+            *reason="CHAT_TARGET_PARTIAL";
+            use_judgment(details,activity->id);
+            return MD_OK;
+        }
     }
     if ((ctx->grammar >= MD_INPUT_C70_R18) && detail && leaf==0) {
         const char *capability=identifier_node(&saved,field(&saved,field(&saved,body,"専門能力"),"識別"));
