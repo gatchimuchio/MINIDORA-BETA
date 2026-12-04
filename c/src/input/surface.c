@@ -2222,7 +2222,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
     if (c.profile.dialogue) select_topic_role(&c,out);
     if (dialogue_since(&c,13u) && !strcmp(out->operation,"要約") && c.at < c.end) {
         MdSurface modifiers=*out;
-        if (chat_modifiers(c,&modifiers)) {
+        if (chat_modifiers(c,&modifiers) && !modifiers.unresolved_constraint.end) {
             modifiers.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
             *out=modifiers;
             return true;
