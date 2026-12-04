@@ -117,6 +117,7 @@ bool md_surface_parse_dialogue_r31(const char *text, size_t bytes, MdSurfaceDocu
 bool md_surface_parse_dialogue_r33(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r34(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_dialogue_r35(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_dialogue_r36(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r2(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_fiction(const char *text, size_t bytes, MdSurfaceDocument *out);
@@ -151,6 +152,7 @@ bool md_surface_parse_c70_r60(const char *text, size_t bytes, MdSurfaceDocument 
 bool md_surface_parse_c70_r61(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r62(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_c70_r63(const char *text, size_t bytes, MdSurfaceDocument *out);
+bool md_surface_parse_c70_r64(const char *text, size_t bytes, MdSurfaceDocument *out);
 typedef enum { MD_SURFACE_NO_WEB_REQUEST, MD_SURFACE_INVALID_WEB_REQUEST, MD_SURFACE_WEB_REQUEST } MdSurfaceWebStatus;
 MdSurfaceWebStatus md_surface_web_request(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);

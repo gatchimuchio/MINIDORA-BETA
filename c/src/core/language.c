@@ -3,6 +3,7 @@
 #include "senses.h"
 #include "../internal.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Lexical entries denote roles shared by the two grammars. Inflection,
@@ -3409,7 +3410,7 @@ static void english_word(MdWriter *w, const char *word, bool capital) {
 }
 
 static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, bool first,
-                          bool genitive_head) {
+                          bool genitive_head,bool concise) {
     const Pronoun *pronoun = e->anaphoric_surface ? e->anaphoric_surface : e->pronoun;
     if (pronoun) {
         if (en) english_word(w,object ? pronoun->object : pronoun->en,first);
@@ -3460,6 +3461,9 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             break;
         }
         if (genitive_head) article = NULL;
+        if (concise && !e->possessor &&
+            (e->determiner==DET_DEFINITE || e->determiner==DET_INDEFINITE || e->determiner==DET_NONE))
+            article = NULL;
         if (article) {
             english_word(w,article,first);
             md_write(w," ");
@@ -3477,8 +3481,10 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
         const char *prefix = NULL;
         Determiner displayed_determiner = e->japanese_source ? e->expressed_determiner : e->determiner;
         switch (displayed_determiner) {
-        case DET_DEFINITE: prefix = "その"; break;
-        case DET_INDEFINITE: prefix = "ある"; break;
+        case DET_DEFINITE:
+        case DET_INDEFINITE:
+            if (e->japanese_source) prefix = displayed_determiner == DET_DEFINITE ? "その" : "ある";
+            break;
         case DET_THIS: prefix = "この"; break;
         case DET_THAT: prefix = "あの"; break;
         case DET_ONE: prefix = "一つの"; break;
@@ -3498,25 +3504,25 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
     }
 }
 
-static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, bool first) {
+static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, bool first,bool concise) {
     if (e->relation == NOMINAL_SIMPLE || e->head.anaphoric_surface) {
-        write_nominal(w,&e->head,en,object,first,false);
+        write_nominal(w,&e->head,en,object,first,false,concise);
     } else if (!en) {
-        write_nominal(w,&e->related,false,false,false,false);
+        write_nominal(w,&e->related,false,false,false,false,concise);
         md_write(w,"の");
         Nominal head = e->head;
         if (e->relation == NOMINAL_OF && head.determiner == DET_DEFINITE) head.determiner = DET_NONE;
-        write_nominal(w,&head,false,object,false,false);
+        write_nominal(w,&head,false,object,false,false,concise);
     } else if (e->relation == NOMINAL_OF || e->definite_reference || e->related.held_label ||
                (e->head.determiner != DET_NONE && e->head.determiner != DET_DEFINITE)) {
-        write_nominal(w,&e->head,true,object,first,false);
+        write_nominal(w,&e->head,true,object,first,false,concise);
         md_write(w," of ");
-        write_nominal(w,&e->related,true,true,false,false);
+        write_nominal(w,&e->related,true,true,false,false,concise);
     } else {
-        write_nominal(w,&e->related,true,false,first,false);
+        write_nominal(w,&e->related,true,false,first,false,concise);
         bool suffix_s = w->ok && w->len && fold((unsigned char)w->buf[w->len-1]) == 's';
         md_write(w,e->related.plural && suffix_s ? "' " : "'s ");
-        write_nominal(w,&e->head,true,object,false,true);
+        write_nominal(w,&e->head,true,object,false,true,concise);
     }
 }
 
@@ -3535,7 +3541,7 @@ static bool topic_strands_link(const Clause *c) {
     return (c->verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) != 0;
 }
 
-static void english_arguments(MdWriter *w, const Clause *c) {
+static void english_arguments(MdWriter *w,const Clause *c,bool concise) {
     const PredicateParts *parts = verb_parts(c->verb);
     bool after_verb = !c->passive_participle && present(&c->object);
     bool separate = parts->separable && after_verb && c->object.head.pronoun != NULL;
@@ -3544,7 +3550,7 @@ static void english_arguments(MdWriter *w, const Clause *c) {
     if (after_verb) {
         if (c->verb->object_link) word_space(w,c->verb->object_link);
         md_write(w," ");
-        write_entity(w,&c->object,true,true,false);
+        write_entity(w,&c->object,true,true,false,concise);
     }
     if (separate) word_space(w,parts->before[0]);
     bool fronted = english_fronted_link(c);
@@ -3554,7 +3560,7 @@ static void english_arguments(MdWriter *w, const Clause *c) {
         if (*c->verb->link) word_space(w,c->verb->link);
         if (!fronted) {
             md_write(w," ");
-            write_entity(w,&c->location,true,true,false);
+            write_entity(w,&c->location,true,true,false,concise);
         }
     }
     for (size_t i = 0; parts->after[i]; ++i) word_space(w,parts->after[i]);
@@ -3564,11 +3570,11 @@ static void english_arguments(MdWriter *w, const Clause *c) {
         if (!relation) { w->ok = false; return; }
         word_space(w,relation->english);
         md_write(w," ");
-        write_entity(w,&argument->entity,true,true,false);
+        write_entity(w,&argument->entity,true,true,false,concise);
     }
 }
 
-static void write_passive_patient(MdWriter *w, const Entity *patient, bool first) {
+static void write_passive_patient(MdWriter *w,const Entity *patient,bool first,bool concise) {
     Entity surface = *patient;
     Nominal *head = &surface.head;
     /* Use the same count-noun realization when the dictionary candidate and
@@ -3583,15 +3589,15 @@ static void write_passive_patient(MdWriter *w, const Entity *patient, bool first
             }
         }
     }
-    write_entity(w,&surface,true,false,first);
+    write_entity(w,&surface,true,false,first,concise);
 }
 
-static void write_english_topic(MdWriter *w, const Entity *entity, const char *link, bool first) {
+static void write_english_topic(MdWriter *w,const Entity *entity,const char *link,bool first,bool concise) {
     if (link && *link) {
         english_word(w,link,first);
         md_write(w," ");
     }
-    write_entity(w,entity,true,true,first && (!link || !*link));
+    write_entity(w,entity,true,true,first && (!link || !*link),concise);
     md_write(w,", ");
 }
 
@@ -3602,7 +3608,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         md_write(w,first ? "Thank you" : "thank you");
         if (present(&speech_reason)) {
             md_write(w," for ");
-            write_entity(w,&speech_reason,true,true,false);
+            write_entity(w,&speech_reason,true,true,false,o->concise);
         }
         return;
     }
@@ -3610,7 +3616,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (c->locative == LOCATIVE_LOCATION) {
             english_word(w,"there",first);
             md_write(w,", ");
-        } else write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first);
+        } else write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first,o->concise);
         first = false;
     }
     bool front_site = c->fronted_site || c->site_topic ||
@@ -3619,7 +3625,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (c->locative == LOCATIVE_SITE) {
             english_word(w,"there",first);
             md_write(w,", ");
-        } else write_english_topic(w,&c->site,c->site_link,first);
+        } else write_english_topic(w,&c->site,c->site_link,first,o->concise);
         first = false;
     }
     if (c->mood == DIRECTIVE) {
@@ -3628,12 +3634,12 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (o->polite) md_write(w,first ? "Please " : "please ");
         if (c->negative) md_write(w,first && !o->polite ? "Do not " : "do not ");
         english_word(w,c->verb->en,first_verb);
-        english_arguments(w,c);
+        english_arguments(w,c,o->concise);
     } else if (c->passive_participle) {
-        write_passive_patient(w,&c->object,first);
+        write_passive_patient(w,&c->object,first,o->concise);
         word_space(w,copula(&c->object,c->tense));
         word_space(w,c->passive_participle);
-        english_arguments(w,c);
+        english_arguments(w,c,o->concise);
     } else {
         bool question = c->mood == QUESTION;
         bool static_state = c->state_aspect == STATE_STATIC && (c->predicate || c->quality || c->place);
@@ -3649,7 +3655,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         }
         if (!omit_subject) {
             if (ambient_clause(c)) english_word(w,"it",first && !question);
-            else write_entity(w,&c->subject,true,false,first && !question);
+            else write_entity(w,&c->subject,true,false,first && !question,o->concise);
         }
         if (!question && aux) word_space(w,aux);
         if (c->negative) word_space(w,"not");
@@ -3659,7 +3665,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
             else {
                 word_space(w,c->place == PLACE_WITHIN ? "in" : "at");
                 md_write(w," ");
-                write_entity(w,&c->location,true,true,false);
+                write_entity(w,&c->location,true,true,false,o->concise);
             }
         } else if (c->predicate || c->quality) {
             if (static_state) {
@@ -3681,7 +3687,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
                 english_progressive(finite,c->verb);
             } else english_finite(finite,c->verb,aux ? PRESENT : c->tense,aux ? false : third_singular(&c->subject));
             word_space(w,finite);
-            english_arguments(w,c);
+            english_arguments(w,c,o->concise);
         }
     }
     if (present(&c->site) && !front_site) {
@@ -3689,7 +3695,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         else {
             word_space(w,c->site_link);
             md_write(w," ");
-            write_entity(w,&c->site,true,true,false);
+            write_entity(w,&c->site,true,true,false,o->concise);
         }
     }
     if (c->manner) word_space(w,c->manner->en);
@@ -3699,7 +3705,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
 static void write_japanese_linked_argument(MdWriter *w, const Clause *c) {
     if (!present(&c->location)) return;
     if (c->locative == LOCATIVE_LOCATION) md_write(w,"そこ");
-    else write_entity(w,&c->location,false,true,false);
+    else write_entity(w,&c->location,false,true,false,false);
     bool directional_reference = c->locative == LOCATIVE_LOCATION && c->location_marker &&
                                  !strcmp(c->location_marker,"へ");
     md_write(w,c->place == PLACE_WITHIN ? "の中に" : c->topic_location_particle ? c->topic_location_particle :
@@ -3711,11 +3717,11 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
                            Join dependent, bool omit_subject) {
     Entity speech_reason;
     if (o->compose_dialogue && compose_speech_act(c,&speech_reason) == COMPOSE_SPEECH_THANK) {
-        if (present(&speech_reason)) write_entity(w,&speech_reason,false,true,false);
+        if (present(&speech_reason)) write_entity(w,&speech_reason,false,true,false,false);
         md_write(w,o->polite || o->friendly ? "ありがとうございます" : "ありがとう");
         return;
     }
-    bool temporal = ordered_time(dependent);
+    bool temporal = ordered_time(dependent), dependent_clause = dependent >= JOIN_IF;
     if (c->explicit_hypothesis) md_write(w,"もし、");
     if (!temporal && c->tense == FUTURE && !future_time(c->time)) {
         md_write(w,"今後");
@@ -3724,12 +3730,12 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     if (c->time) md_write(w,times[c->time].ja);
     if (c->time || (!temporal && c->tense == FUTURE)) md_write(w,"、");
     if (present(&c->subject) && !omit_subject) {
-        write_entity(w,&c->subject,false,false,false);
-        md_write(w,temporal || dependent == JOIN_WHILE ? "が" : "は");
+        write_entity(w,&c->subject,false,false,false,false);
+        md_write(w,dependent_clause ? "が" : "は");
     }
     if (present(&c->site)) {
         if (c->locative == LOCATIVE_SITE) md_write(w,"そこ");
-        else write_entity(w,&c->site,false,true,false);
+        else write_entity(w,&c->site,false,true,false,false);
         md_write(w,c->site_topic ? "では" : "で");
     }
     bool abstract_destination = present(&c->location) && c->verb &&
@@ -3737,7 +3743,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         !(c->verb->link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT));
     if (!abstract_destination) write_japanese_linked_argument(w,c);
     if (present(&c->object)) {
-        write_entity(w,&c->object,false,true,false);
+        write_entity(w,&c->object,false,true,false,false);
         md_write(w,"を");
     }
     if (abstract_destination) write_japanese_linked_argument(w,c);
@@ -3745,7 +3751,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         const ClauseArgument *argument = &c->arguments[i];
         const ComplementRelation *relation = complement_relation(argument->role);
         if (!relation) { w->ok = false; return; }
-        write_entity(w,&argument->entity,false,true,false);
+        write_entity(w,&argument->entity,false,true,false,false);
         md_write(w,relation->japanese);
     }
     if (c->manner) md_write(w,c->manner->ja);
@@ -3842,9 +3848,11 @@ static bool safe_source(const char *s, size_t n) {
 static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *options,
                                     bool *english, Sentence *sentence) {
     sentence->count = 0;
+    int language = md_language_locale_hint(source.text,source.bytes);
     *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence);
     if (*english) return true;
     sentence->count = 0;
+    if (language == 1) return false;
     return parse_japanese_sentence(source,options,sentence);
 }
 
@@ -4500,10 +4508,30 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     unsigned link = clause->verb ? linked_role(clause->verb) : 0;
     unsigned missing = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
                        (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
-    if (!missing) return true;
-    if (!discourse || discourse->saturated) return false;
+    bool infer_optional_link = (link & (ARG_DESTINATION|ARG_RECIPIENT)) != 0u && !present(roles[2]);
+    if (!missing && !infer_optional_link) return true;
+    if (!discourse || discourse->saturated) return !missing;
     OmissionSearch search = {0};
-    search_omissions(discourse,roles,allowed,missing,0,&search);
+    unsigned unresolved = missing;
+    if (missing & 1u) {
+        const Referent *topic = NULL;
+        bool ambiguous_topic = false;
+        for (size_t i = 0; i < discourse->count; ++i) {
+            const Referent *candidate = &discourse->items[i];
+            if (!candidate->subject || candidate->anchor_only ||
+                argument_match(&candidate->entity,allowed[0]) != ROLE_MATCH) continue;
+            if (topic && !same_referent(&topic->entity,&candidate->entity,discourse->identity)) {
+                ambiguous_topic = true;
+                break;
+            }
+            topic = candidate;
+        }
+        if (topic && !ambiguous_topic) {
+            search.current[0] = topic;
+            unresolved &= ~1u;
+        }
+    }
+    search_omissions(discourse,roles,allowed,unresolved,0,&search);
     if (search.matches != 1) return false;
     if (search.result[0] && !allowed[0].types && !search.result[0]->subject) return false;
     /* An unresolved concept still competes during search. Only a unique
@@ -4514,6 +4542,26 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         if (!search.result[i]) continue;
         bind_referent(roles[i],search.result[i],used);
         if (i == 2) clause->adjunct = link;
+    }
+    if (infer_optional_link && !present(roles[2])) {
+        const Referent *participant = NULL;
+        bool ambiguous = false;
+        for (size_t i = 0; i < discourse->count; ++i) {
+            const Referent *candidate = &discourse->items[i];
+            const Entity *entity = &candidate->entity;
+            if (candidate->anchor_only || argument_match(entity,allowed[2]) != ROLE_MATCH ||
+                same_referent(entity,roles[0],discourse->identity) ||
+                same_referent(entity,roles[1],discourse->identity)) continue;
+            if (participant && !same_referent(&participant->entity,entity,discourse->identity)) {
+                ambiguous = true;
+                break;
+            }
+            participant = candidate;
+        }
+        if (participant && !ambiguous) {
+            bind_referent(roles[2],participant,used);
+            clause->adjunct = link;
+        }
     }
     return true;
 }
@@ -4828,18 +4876,17 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     if (!parsed && options->temporal_evidence && discourse && discourse->past_event &&
         read_join(source,0,true,options,&marker) == JOIN_THEN) {
         Slice rest = after_sentence_initial_join(source,marker,true);
-        Sentence trial = {0};
-        if (parse_sentence(rest,true,options,JOIN_NONE,NULL,false,0,false,NULL,&trial) &&
-            trial.nodes[0].join == JOIN_NONE && trial.nodes[0].mood == STATEMENT &&
-            ordered_intervals(discourse->event_time,trial.nodes[0].clause.time)) {
-            *sentence = trial;
+        sentence->count = 0;
+        if (parse_sentence(rest,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence) &&
+            sentence->nodes[0].join == JOIN_NONE && sentence->nodes[0].mood == STATEMENT &&
+            ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time)) {
             if (inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
                 include_reference(&used->tense_basis,discourse->source);
             used->transition = slice(source.text,marker);
             used->transition_link = MD_LANGUAGE_LINK_THEN;
             use_reference(used,discourse->source);
             *english = parsed = true;
-        }
+        } else sentence->count = 0;
     }
     Slice trimmed = trim(source);
     int source_hint = md_language_locale_hint(trimmed.text,trimmed.bytes);
@@ -4854,18 +4901,17 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         MdLanguageLink link = independent_link(leading);
         if (link != MD_LANGUAGE_LINK_NONE) {
             Slice rest = after_sentence_initial_join(source,marker,source_english);
-            Sentence trial = {0};
             bool trial_english = false;
-            if (parse_bilingual_sentence(rest,options,&trial_english,&trial) &&
+            sentence->count = 0;
+            if (parse_bilingual_sentence(rest,options,&trial_english,sentence) &&
                 trial_english == source_english) {
-                *sentence = trial;
                 *english = trial_english;
                 parse_source = rest;
                 used->transition = slice(source.text,marker);
                 used->transition_link = link;
                 use_reference(used,discourse->source);
                 parsed = true;
-            }
+            } else sentence->count = 0;
         }
     }
     if (options->discourse && !source_english && topic &&
@@ -4874,7 +4920,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         Clause shared = {.subject=*topic}, trial;
         if (parse_japanese(parse_source,options,JOIN_NONE,&shared,&trial)) {
             if (!parsed) {
-                *sentence = (Sentence){0};
+                sentence->count = 0;
                 sentence->nodes[0] = (SentenceNode){.clause=trial,.mood=trial.mood};
                 sentence->count = 1;
                 *english = false;
@@ -5203,7 +5249,8 @@ static bool draft_body_node(const char *source, const Sentence *sentence, size_t
     if (introduction) md_write(&writer,"Please note that ");
     write_leading_link(&writer,piece->leading_link,options->english);
     if (literal) write_literal_report(&writer,node->raw,source_english,options->polite,introduction);
-    else write_sentence(&writer,sentence,index,options,JOIN_NONE,!introduction,true,false);
+    else write_sentence(&writer,sentence,index,options,JOIN_NONE,
+                        !introduction && piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
     piece->resolved = writer.ok;
     piece->analysis_complete = writer.ok && !literal;
     return writer.ok;
@@ -6205,7 +6252,8 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         }
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
         write_leading_link(&writer,piece->leading_link,presentation.english);
-        write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,true,true,false);
+        write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,
+                       piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
         if (!writer.ok || writer.len > 4096-*total-written) return false;
         written += writer.len;
         ++generated;
@@ -6240,6 +6288,8 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
     if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
     if (selected == MD_CHAT_LIMIT || sentences.more) return MD_LANGUAGE_LIMIT;
     if (selected != MD_CHAT_FOUND) return MD_LANGUAGE_UNSUPPORTED;
+    Sentence *sentence = malloc(sizeof *sentence);
+    if (!sentence) return MD_LANGUAGE_LIMIT;
     size_t total = 0;
     bool heading = false;
     Discourse discourse = {0};
@@ -6248,19 +6298,19 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         piece->source = sentences.spans[i];
         Slice original = slice(source+piece->source.begin,piece->source.end-piece->source.begin);
         if ((discourse.count || discourse.saturated) &&
-            !md_chat_source_gap_clear(source,length,discourse.source.end,piece->source.begin))
+            !md_chat_source_gap_clear(source,length,discourse.source.end,piece->source.begin)) {
             reset_discourse(&discourse);
+        }
         const Entity *prior_topic = options->discourse ? previous_topic(&discourse) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
-        Sentence sentence;
         bool english_parsed;
         ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
                              .scoped=options->aspectual,.grounded=options->grounded_references,
                              .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
                              .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
                                                   options->english && !options->keep_source_language};
-        bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,&sentence);
-        if (known && !sentence_number_supported(&sentence,
+        bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
+        if (known && !sentence_number_supported(sentence,
                                                 options->keep_source_language ? english_parsed : options->english))
             known = false;
         if (!known && operation == MD_LANGUAGE_TRANSLATE && options->partial_clauses &&
@@ -6269,7 +6319,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
             continue;
         }
         if (!known && operation == MD_LANGUAGE_TRANSLATE)
-            known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,&sentence,piece);
+            known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,sentence,piece);
         ++out->count;
         if (options->discourse) {
             if (known) {
@@ -6281,7 +6331,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
                     piece->link_source = absolute_span(source,used.transition);
                 }
                 if (piece->term_count) reset_discourse(&discourse);
-                else remember_sentence(&discourse,&sentence,piece->source,english_parsed,reference_identity(&used));
+                else remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
             } else {
                 reset_discourse(&discourse);
             }
@@ -6290,7 +6340,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         MdLanguageOptions presentation = *options;
         if (options->keep_source_language && source_language >= 0) presentation.english = source_language != 0;
         bool omit_subject = known && !presentation.english && used.subject_inherited;
-        const SentenceNode *root = known ? &sentence.nodes[0] : NULL;
+        const SentenceNode *root = known ? &sentence->nodes[0] : NULL;
         if (known && options->concise && !presentation.english &&
             (piece->leading_link == MD_LANGUAGE_LINK_AND || piece->leading_link == MD_LANGUAGE_LINK_THEN) &&
             root->join == JOIN_NONE && prior_topic && present(&root->clause.subject) &&
@@ -6317,19 +6367,22 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         if (copies_source) {
             if (operation == MD_LANGUAGE_DRAFT) write_slice(&w,original);
             else polish_space(&w,original);
-        } else write_sentence(&w,&sentence,0,&presentation,JOIN_NONE,true,true,omit_subject);
-        if (!w.ok || w.len > 4096-total) return MD_LANGUAGE_LIMIT;
+        } else write_sentence(&w,sentence,0,&presentation,JOIN_NONE,
+                              piece->leading_link==MD_LANGUAGE_LINK_NONE,true,omit_subject);
+        if (!w.ok || w.len > 4096-total) { free(sentence); return MD_LANGUAGE_LIMIT; }
         total += w.len;
         piece->resolved = true;
         piece->analysis_complete = known && !adds_heading && !piece->term_count;
-        piece->has_proper_name = known && sentence_has_proper_name(&sentence);
-        piece->unexpressed_agent = known && sentence_unexpressed_agent(&sentence);
+        piece->has_proper_name = known && sentence_has_proper_name(sentence);
+        piece->unexpressed_agent = known && sentence_unexpressed_agent(sentence);
         if (piece->term_count) ++out->unresolved;
     }
-    if (!out->unresolved) return MD_LANGUAGE_COMPLETE;
+    MdLanguageStatus result_status = out->unresolved ? MD_LANGUAGE_UNSUPPORTED : MD_LANGUAGE_COMPLETE;
     for (size_t i = 0; i < out->count; ++i)
-        if (out->pieces[i].resolved) return MD_LANGUAGE_PARTIAL;
-    return MD_LANGUAGE_UNSUPPORTED;
+        if (out->pieces[i].resolved && result_status == MD_LANGUAGE_UNSUPPORTED)
+            result_status = MD_LANGUAGE_PARTIAL;
+    free(sentence);
+    return result_status;
 }
 
 MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,

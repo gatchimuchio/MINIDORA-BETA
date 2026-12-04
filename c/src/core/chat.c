@@ -140,6 +140,10 @@ static bool punctuation(uint32_t ch) {
            ch == 0xff0e;
 }
 
+static bool list_separator(uint32_t ch) {
+    return ch == ',' || ch == ';' || ch == 0x3001 || ch == 0xff0c || ch == 0xff1b;
+}
+
 typedef struct {
     Passage *all;
     size_t count;
@@ -168,9 +172,13 @@ static bool passages(const char *text, size_t begin, size_t end, bool lines,
         size_t look = at;
         uint32_t following = look < end ? rune(text,&look) : 0;
         bool boundary = false;
-        if (lines) boundary = ch == '\r' || ch == '\n';
-        else if ((ch == '\n' || ch == '\r') && !depth) {
-            if (!strict) boundary = true;
+        if (depth && ch == groups[depth-1]) --depth;
+        else if (closing(ch)) {
+            if (depth == GROUP_LIMIT) return false;
+            groups[depth++] = closing(ch);
+        } else if ((ch == '\n' || ch == '\r') && !depth) {
+            if (lines) boundary = true;
+            else if (!strict) boundary = true;
             else {
                 /* A wrapped line can continue a qualified sentence. Do not
                    detach its second line and promote it to a standalone claim. */
@@ -179,11 +187,11 @@ static bool passages(const char *text, size_t begin, size_t end, bool lines,
                 while (next < end && (text[next] == ' ' || text[next] == '\t')) ++next;
                 boundary = next == end || text[next] == '\n' || text[next] == '\r';
             }
-        }
-        else if (depth && ch == groups[depth-1]) --depth;
-        else if (closing(ch)) {
-            if (depth == GROUP_LIMIT) return false;
-            groups[depth++] = closing(ch);
+        } else if (lines && !depth && list_separator(ch) &&
+                   !(ch == ',' && before > begin && at < end &&
+                     text[before-1u] >= '0' && text[before-1u] <= '9' &&
+                     text[at] >= '0' && text[at] <= '9')) {
+            boundary = true;
         } else if (!depth && punctuation(ch)) {
             /* Dots within tokens and terminators within quotations or
                parentheses cannot end the outer sentence. */
@@ -191,7 +199,8 @@ static bool passages(const char *text, size_t begin, size_t end, bool lines,
             boundary = terminator && !punctuation(following);
         }
         if (boundary) {
-            if (!visit_passage(text,start,ch == '\n' || ch == '\r' ? before : at,visit,context)) return false;
+            size_t passage_end = (lines && list_separator(ch)) || ch == '\n' || ch == '\r' ? before : at;
+            if (!visit_passage(text,start,passage_end,visit,context)) return false;
             start = at;
         }
     }
