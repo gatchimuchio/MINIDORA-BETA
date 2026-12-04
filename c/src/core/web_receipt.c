@@ -66,9 +66,12 @@ static bool result_fields(const MdWebResult *r) {
 
 void md_web_observe(MdWebObservation *o, const char *host, MdWebMode mode) {
     o->interpreted = o->response.status;
-    if (o->response.status == MD_WEB_OK)
-        o->interpreted = mode == MD_WEB_CATALOG ? md_web_catalog_content(&o->response,&o->content) :
-                         md_web_content(&o->response,host,&o->content);
+    if (o->response.status == MD_WEB_OK) {
+        if (mode==MD_WEB_CATALOG) o->interpreted=md_web_catalog_content(&o->response,&o->content);
+        else if (mode==MD_WEB_SOURCE && md_web_catalog_article_url(o->response.final_url))
+            o->interpreted=md_web_catalog_article_content(&o->response,host,&o->content);
+        else o->interpreted=md_web_content(&o->response,host,&o->content);
+    }
 }
 
 bool md_web_has_material(const MdWebObservation *o, MdWebMode mode) {
@@ -404,6 +407,55 @@ static bool field_copy(const MdJson *j, int body, const char *name,
     return true;
 }
 
+static bool restore_source_projection(const MdJson *j,int body,const MdWebResult *response,
+                                      MdWebContent *content)
+{
+    MdWebContent restored={0};
+    int spans=md_json_get(j,body,"原典対応");
+    if (!field_copy(j,body,"抽出本文",restored.text,sizeof restored.text,&restored.text_size) ||
+        !restored.text_size || spans<0 || j->nodes[spans].kind!=MD_JSON_ARRAY) return false;
+    for (int row=j->nodes[spans].child; row>=0; row=j->nodes[row].next) {
+        unsigned begin,end,text_begin,text_end;
+        if (restored.span_count==MD_WEB_SPAN_LIMIT || j->nodes[row].kind!=MD_JSON_OBJECT ||
+            !unsigned_field(j,md_json_get(j,row,"開始"),MD_WEB_ENTITY_LIMIT,&begin) ||
+            !unsigned_field(j,md_json_get(j,row,"終了"),MD_WEB_ENTITY_LIMIT,&end) ||
+            !unsigned_field(j,md_json_get(j,row,"本文開始"),MD_WEB_BODY_LIMIT,&text_begin) ||
+            !unsigned_field(j,md_json_get(j,row,"本文終了"),MD_WEB_BODY_LIMIT,&text_end) ||
+            begin>=end || end>response->body_size || text_begin>=text_end || text_end>restored.text_size)
+            return false;
+        if (restored.span_count) {
+            const MdWebSpan *prior=&restored.spans[restored.span_count-1u];
+            if (begin<prior->end || text_begin<prior->text_end) return false;
+        }
+        restored.spans[restored.span_count++]=(MdWebSpan){begin,end,text_begin,text_end};
+    }
+    if (!restored.span_count) return false;
+    *content=restored;
+    return true;
+}
+
+static bool same_source_projection(const MdWebContent *left,const MdWebContent *right)
+{
+    if (left->text_size!=right->text_size || left->span_count!=right->span_count ||
+        memcmp(left->text,right->text,left->text_size)) return false;
+    for (size_t i=0; i<left->span_count; ++i) {
+        const MdWebSpan *a=&left->spans[i], *b=&right->spans[i];
+        if (a->begin!=b->begin || a->end!=b->end ||
+            a->text_begin!=b->text_begin || a->text_end!=b->text_end) return false;
+    }
+    return true;
+}
+
+static bool identity_source_projection(const MdWebContent *content,const MdWebResult *response)
+{
+    const char *raw=md_web_entity(response);
+    if (!raw || content->text_size!=response->body_size || content->span_count!=1u ||
+        memcmp(content->text,raw,content->text_size)) return false;
+    const MdWebSpan *span=&content->spans[0];
+    return span->begin==0u && span->end==response->body_size &&
+           span->text_begin==0u && span->text_end==content->text_size;
+}
+
 static bool read_retry(const MdJson *j, int at, MdWebResult *r)
 {
     if (at < 0) return true;
@@ -497,6 +549,18 @@ bool md_web_receipt_decode(const MdScope *scope,size_t turn,const char *id,
     const char *final_host=policy->route_limit ?
         md_web_result_host(r,policy->route_hosts,policy->route_host_count) : host;
     md_web_observe(o,final_host ? final_host : host,policy->mode);
+    int projected=md_json_get(j,body,"抽出本文"), mapped=md_json_get(j,body,"原典対応");
+    if (projected>=0 || mapped>=0) {
+        MdWebContent saved={0};
+        if (!policy->rich || policy->mode!=MD_WEB_SOURCE || r->status!=MD_WEB_OK ||
+            projected<0 || mapped<0 ||
+            !restore_source_projection(j,body,r,&saved)) return false;
+        if (!same_source_projection(&saved,&o->content)) {
+            if (!identity_source_projection(&saved,r)) return false;
+            o->content=saved;
+            o->interpreted=MD_WEB_OK;
+        }
+    }
     char *canonical=md_web_receipt_encode(scope,turn,id,url,host,o,policy);
     bool valid=canonical && !strcmp(wire,canonical);
     free(canonical);

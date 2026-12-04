@@ -71,7 +71,15 @@ bool md_web_catalog_request(MdWebCatalog catalog, const char *query, size_t leng
 
 static bool hex(unsigned char ch)
 {
-    return (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F');
+    return (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') ||
+           (ch >= 'a' && ch <= 'f');
+}
+
+static unsigned hex_value(unsigned char ch)
+{
+    if (ch >= '0' && ch <= '9') return (unsigned)(ch-'0');
+    if (ch >= 'A' && ch <= 'F') return (unsigned)(ch-'A'+10);
+    return (unsigned)(ch-'a'+10);
 }
 
 static bool encoded_query(const char *text, size_t length)
@@ -103,6 +111,49 @@ static int provider(const char *url)
 bool md_web_catalog_url(const char *url)
 {
     return provider(url) >= 0;
+}
+
+static bool wikipedia_article_request(const char *url,char title[MD_WIKI_TITLE_LIMIT+1u],
+                                      char page_id[24])
+{
+    if (!url) return false;
+    for (unsigned i=MD_CATALOG_WIKIPEDIA_EN; i<=MD_CATALOG_WIKIPEDIA_JA; ++i) {
+        const char *prefix=providers[i].article;
+        size_t n=strlen(prefix);
+        if (strncmp(url,prefix,n)) continue;
+        const char *encoded=url+n;
+        size_t bytes=strlen(encoded), used=0;
+        if (!bytes || !encoded_query(encoded,bytes)) return false;
+        for (size_t at=0; at<bytes; ++at) {
+            unsigned char ch=(unsigned char)encoded[at];
+            if (ch=='%') {
+                ch=(unsigned char)(16u*hex_value((unsigned char)encoded[at+1u])+hex_value((unsigned char)encoded[at+2u]));
+                at+=2u;
+            }
+            if (ch=='_') ch=' ';
+            if (!ch || ch<0x20u || ch==0x7fu || used>=MD_WIKI_TITLE_LIMIT) return false;
+            title[used++]=(char)ch;
+        }
+        title[used]='\0';
+        return md_utf8_valid(title,used);
+    }
+    for (unsigned i=MD_CATALOG_DEFINITION_EN; i<=MD_CATALOG_DEFINITION_JA; ++i) {
+        const char *prefix=providers[i].article;
+        size_t n=strlen(prefix);
+        if (strncmp(url,prefix,n)) continue;
+        const char *id=url+n;
+        size_t bytes=strlen(id);
+        if (!bytes || bytes>=24u || id[0]=='0' || strspn(id,"0123456789")!=bytes) return false;
+        memcpy(page_id,id,bytes+1u);
+        return true;
+    }
+    return false;
+}
+
+bool md_web_catalog_article_url(const char *url)
+{
+    char title[MD_WIKI_TITLE_LIMIT+1u]={0}, page_id[24]={0};
+    return wikipedia_article_request(url,title,page_id);
 }
 
 static const MdJsonNode *string_node(const MdJson *json, int node)
@@ -219,12 +270,8 @@ static bool catalog_article(const char *url, const char *raw, size_t bytes,
                             const char *term, MdWikiDefinition *entry)
 {
     if (!url || !raw || !entry) return false;
-    const char *id=NULL;
-    for (int i=MD_CATALOG_DEFINITION_EN; i<=MD_CATALOG_DEFINITION_JA; ++i) {
-        size_t prefix=strlen(providers[i].article);
-        if (!strncmp(url,providers[i].article,prefix)) { id=url+prefix; break; }
-    }
-    if (!id || !*id || strlen(id)>=sizeof entry->page_id || strspn(id,"0123456789")!=strlen(id)) return false;
+    char requested_title[MD_WIKI_TITLE_LIMIT+1u]={0}, requested_id[24]={0};
+    if (!wikipedia_article_request(url,requested_title,requested_id)) return false;
     MdJson j;
     MdJsonSpan positions[MD_JSON_NODES];
     if (!md_json_parse_document(&j,raw,bytes,positions)) return false;
@@ -234,10 +281,13 @@ static bool catalog_article(const char *url, const char *raw, size_t bytes,
     int props=md_json_get(&j,page,"pageprops"), extract=md_json_get(&j,page,"extract");
     const MdJsonNode *title=string_node(&j,md_json_get(&j,page,"title"));
     if (j.nodes[page].next>=0 || pid<0 || j.nodes[pid].kind!=MD_JSON_NUMBER ||
-        strcmp(j.nodes[pid].text,id) || ns<0 || j.nodes[ns].kind!=MD_JSON_NUMBER ||
+        !j.nodes[pid].text_len || j.nodes[pid].text_len>=sizeof entry->page_id ||
+        j.nodes[pid].text[0]=='0' || strspn(j.nodes[pid].text,"0123456789")!=j.nodes[pid].text_len ||
+        (requested_id[0] && strcmp(j.nodes[pid].text,requested_id)) || ns<0 || j.nodes[ns].kind!=MD_JSON_NUMBER ||
         strcmp(j.nodes[ns].text,"0") || md_json_get(&j,page,"missing")>=0 ||
         md_json_get(&j,page,"invalid")>=0 || (props>=0 && (j.nodes[props].kind!=MD_JSON_OBJECT ||
         md_json_get(&j,props,"disambiguation")>=0)) || !title || title->text_len>MD_WIKI_TITLE_LIMIT ||
+        (requested_title[0] && !md_web_title_equal(title->text,requested_title)) ||
         (term && !md_web_title_equal(title->text,term)) ||
         extract<0 || j.nodes[extract].kind!=MD_JSON_STRING) return false;
     const MdJsonNode *body=&j.nodes[extract];
@@ -245,7 +295,7 @@ static bool catalog_article(const char *url, const char *raw, size_t bytes,
         strspn(body->text," \t\r\n")==body->text_len) return false;
     memcpy(entry->title,title->text,title->text_len+1u);
     memcpy(entry->text,body->text,body->text_len+1u);
-    memcpy(entry->page_id,id,strlen(id)+1u);
+    memcpy(entry->page_id,j.nodes[pid].text,j.nodes[pid].text_len+1u);
     entry->begin=positions[extract].begin+1u;
     entry->end=positions[extract].end-1u;
     return true;
@@ -261,4 +311,26 @@ bool md_web_catalog_definition(const char *url, const char *raw, size_t bytes,
                                const char *term, MdWikiDefinition *entry)
 {
     return term && catalog_article(url,raw,bytes,term,entry);
+}
+
+MdWebStatus md_web_catalog_article_content(const MdWebResult *response,const char *allowed_host,
+                                           MdWebContent *content)
+{
+    if (!response || !content) return MD_WEB_INVALID;
+    *content=(MdWebContent){0};
+    if (response->status!=MD_WEB_OK) return response->status;
+    if (!md_web_url_allowed(response->final_url,allowed_host)) return MD_WEB_DENIED;
+    if (strcmp(response->media_type,"application/json")) return MD_WEB_MEDIA;
+    const char *raw=md_web_entity(response);
+    if (!response->body_size) return MD_WEB_EMPTY;
+    if (response->body_size>MD_WEB_ENTITY_LIMIT || !raw || memchr(raw,'\0',response->body_size) ||
+        !md_utf8_valid(raw,response->body_size)) return MD_WEB_INVALID;
+    MdWikiDefinition article={0};
+    if (!md_web_catalog_article(response->final_url,raw,response->body_size,&article)) return MD_WEB_INVALID;
+    size_t text_size=strlen(article.text);
+    memcpy(content->text,article.text,text_size+1u);
+    content->text_size=text_size;
+    content->span_count=1u;
+    content->spans[0]=(MdWebSpan){article.begin,article.end,0,text_size};
+    return MD_WEB_OK;
 }

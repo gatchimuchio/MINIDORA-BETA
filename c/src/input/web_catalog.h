@@ -23,6 +23,9 @@ bool md_web_catalog_article(const char *url, const char *json, size_t bytes,
 bool md_web_catalog_definition(const char *url, const char *json, size_t bytes,
                                const char *term, MdWikiDefinition *entry);
 bool md_web_catalog_url(const char *url);
+bool md_web_catalog_article_url(const char *url);
 MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *content);
+MdWebStatus md_web_catalog_article_content(const MdWebResult *response, const char *allowed_host,
+                                           MdWebContent *content);
 
 #endif
