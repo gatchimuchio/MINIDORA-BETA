@@ -8514,6 +8514,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (revision >= 65u && !multiline && md_surface_evidence_request(text,bytes,out)) return true;
+    if (revision >= 66u && !multiline && md_surface_fiction(text,bytes,out)) return true;
     if (parse_document_versioned(text,bytes,true,true,true,true,true,true,true,true,true,true,true,true,true,true,
                                  true,true,true,true,dialogue_r35,dialogue_r36,revision,&request)) {
         if (multiline) { *out=request; return true; }
@@ -8578,6 +8579,11 @@ bool md_surface_parse_c70_r64(const char *text,size_t bytes,MdSurfaceDocument *o
 bool md_surface_parse_c70_r65(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
     return parse_modern_document_versioned(text,bytes,65,true,true,out);
+}
+
+bool md_surface_parse_c70_r66(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_modern_document_versioned(text,bytes,66,true,true,out);
 }
 
 static size_t web_field_end(const char *text, size_t end, size_t at)
