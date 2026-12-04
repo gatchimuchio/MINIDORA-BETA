@@ -1891,6 +1891,20 @@ static bool assign_attached_source(ChatSource *source,const MdRecorded *record,c
     return true;
 }
 
+static bool append_chat_result_value(MdWriter *w,const MdJson *j,int text,size_t *count)
+{
+    if (!nonempty_string(j,text)) return false;
+    if (*count) md_write(w,"\n");
+    const char *value=j->nodes[text].text;
+    size_t bytes=j->nodes[text].text_len;
+    if (memchr(value,'\0',bytes) || bytes>=w->cap-w->len) { w->ok=false; return false; }
+    memcpy(w->buf+w->len,value,bytes);
+    w->len+=bytes;
+    w->buf[w->len]='\0';
+    ++*count;
+    return w->ok;
+}
+
 static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t *count,bool *partial)
 {
     if (kind(j,node,MD_JSON_ARRAY)) {
@@ -1905,16 +1919,13 @@ static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t 
         return true;
     }
     if (str_is(j,type,"文") || str_is(j,type,"引用")) {
-        if (!nonempty_string(j,text)) return false;
-        if (*count) md_write(w,"\n");
-        const char *value=j->nodes[text].text;
-        size_t bytes=j->nodes[text].text_len;
-        if (memchr(value,'\0',bytes) || bytes>=w->cap-w->len) { w->ok=false; return false; }
-        memcpy(w->buf+w->len,value,bytes);
-        w->len+=bytes;
-        w->buf[w->len]='\0';
-        ++*count;
-        return w->ok;
+        return append_chat_result_value(w,j,text,count);
+    }
+    if (str_is(j,type,"JSON")) {
+        int value=field(j,node,"値");
+        int output=field(j,value,"訳文");
+        if (output<0) output=field(j,value,"本文");
+        if (output>=0) return append_chat_result_value(w,j,output,count);
     }
     int items=field(j,node,"項目");
     if (kind(j,items,MD_JSON_ARRAY))

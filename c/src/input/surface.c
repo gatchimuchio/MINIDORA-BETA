@@ -130,7 +130,8 @@ static const ChatLexeme english_chat[] = {
     ACTION("explain","説明"), ACTION("define","定義"), ACTION("describe","説明"),
     ACTION("summarize","要約"), ACTION("summarise","要約"), ACTION("condense","要約"),
     ACTION("extract","項目抽出"), ACTION("list","項目抽出"), ACTION("identify","項目抽出"),
-    ACTION("pick","項目抽出"), ACTION("highlight","項目抽出"), GRAMMAR("up",ACTION_PARTICLE),
+    ACTION("pick","項目抽出"), ACTION("highlight","項目抽出"),
+    GRAMMAR("up",ACTION_PARTICLE), GRAMMAR("out",ACTION_PARTICLE),
     ACTION("compare","比較"), ACTION("contrast","比較"),
     ACTION("organize","整理"), ACTION("organise","整理"), ACTION("group","整理"),
     ACTION("convert","形式変換"), ACTION("turn","形式変換"), ACTION("format","形式変換"),
@@ -2126,6 +2127,26 @@ static bool use_latest_chat_focus(Cursor focus, MdSurface *out, size_t amount) {
 static bool focused_chat_selection(Cursor c, MdSurface *out) {
     Cursor head = c;
     bool extraction = !strcmp(out->operation,"項目抽出");
+    if (extraction) {
+        Cursor selection = c;
+        (void)take(&selection,DEFINITE);
+        size_t amount = 0;
+        (void)chat_amount(&selection,&amount);
+        bool focused = false, generic = true;
+        while (selection.at < selection.end) {
+            TokenKind kind = peek(&selection);
+            if (kind == FOCUS || kind == MOD_COUNT) focused = true;
+            else if (kind != ARTICLE && kind != OBJECT && kind != PLEASE &&
+                     kind != STOP && kind != COMMA) { generic = false; break; }
+            ++selection.at;
+        }
+        if (generic && focused) {
+            if (amount && out->amount && out->amount != amount) return false;
+            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            if (amount) { out->amount = amount; out->amount_kind = "項目"; }
+            return true;
+        }
+    }
     if (extraction) (void)take(&head,DEFINITE);
     size_t amount = 0;
     if (extraction) {
@@ -6298,6 +6319,18 @@ static bool compound_save_modifier(Cursor tail)
             take_phrase(&tail,"結果をまとめて保存して")) && tail.at==tail.end;
 }
 
+static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
+{
+    (void)take(&c,PLEASE);
+    if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
+    (void)take(&c,PLEASE);
+    if (peek(&c)!=CHAT_ACTION) return false;
+    MdSurface clause={.span={0,bytes}};
+    if (!chat_request(c,&clause) || clause.kind!=MD_SURFACE_CHAT) return false;
+    *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
+    return true;
+}
+
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
 {
@@ -6313,6 +6346,7 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
                         dialogue_r13,QUOTE_FLAT) :
         tokenize(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,dialogue_r13);
     if (!input.end) return false;
+    if (leading_chat_action(input,bytes,out)) return true;
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (!partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) return false;
@@ -8533,7 +8567,13 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (!multiline && parse_c70_modern_capabilities(text,bytes,revision,out)) return true;
-    if (parse_document_versioned(text,bytes,profile,&request)) {
+    bool parsed = parse_document_versioned(text,bytes,profile,&request);
+    if (!multiline && parsed && request.count == 1 && request.clauses[0].kind == MD_SURFACE_CHAT) {
+        *out=request;
+        return true;
+    }
+    if (!multiline && dialogue_event_surface(text,bytes,out)) return true;
+    if (parsed) {
         if (multiline) { *out=request; return true; }
         for (size_t i=0;i<request.count;++i)
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
@@ -8874,7 +8914,6 @@ static const SurfaceCapability c70_legacy_capabilities[] = {
 static const SurfaceCapability c70_modern_capabilities[] = {
     {65u,md_surface_evidence_request},
     {66u,md_surface_fiction},
-    {67u,dialogue_event_surface},
     {67u,md_surface_named_return_explicit}
 };
 
