@@ -1640,24 +1640,29 @@ static bool json_table_query_id(const char *capability);
 static MdStatus project_table_diff(const RequestContext *ctx,const MdRecorded *prior,bool changes_only,
                                   DecisionDetails *details,const char **reason);
 
-static const MdRecorded *dialogue_activity_context(const RequestContext *ctx,const MdRecorded *prior) {
-    size_t end=0;
-    bool found=false;
-    for (;end<ctx->count;++end) if (&ctx->records[end]==prior) { ++end; found=true; break; }
-    if (!found) return NULL;
-    for (size_t i=end;i>0;--i) {
-        const MdRecorded *record=&ctx->records[i-1u];
-        if (record->kind==MD_SAVE_JUDGMENT && record->active && !record->cancelled) {
-            const char *wire=md_record_wire(record);
-            MdJson saved;
-            if (!wire || !md_json_parse(&saved,wire,strlen(wire))) return NULL;
-            if (header(&saved,"判断",record->id,ctx->scope) &&
-                str_is(&saved,field(&saved,field(&saved,0,"本体"),"理由"),
-                       "DIALOGUE_ACTIVITY_RECORDED")) return record;
-        }
-        if (record->topic_break) return NULL;
-    }
-    return NULL;
+static const MdRecorded *chat_content_reference(const RequestContext *ctx,const MdRecorded *record) {
+    const char *wire=record ? md_record_wire(record) : NULL;
+    MdJson saved;
+    if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
+        !header(&saved,"判断",record->id,ctx->scope)) return NULL;
+    int body=field(&saved,0,"本体"),result=field(&saved,body,"成果");
+    if (!str_is(&saved,field(&saved,result,"種別"),"会話成果")) return NULL;
+    const char *id=identifier_node(&saved,field(&saved,result,"識別"));
+    const MdRecorded *linked=id ? latest_judgment(ctx,id) : NULL;
+    return linked && linked!=record && linked->active && !linked->cancelled && !linked->topic_break ? linked : NULL;
+}
+
+static bool chat_natural_source(const RequestContext *ctx,const MdRecorded *record,
+                               MdJson *origin,const char **text,size_t *bytes) {
+    if (!record || !record->origin_wire ||
+        !md_json_parse(origin,record->origin_wire,strlen(record->origin_wire))) return false;
+    int body=field(origin,0,"本体"),raw=field(origin,body,"原文"),input=field(origin,body,"入力種別");
+    const char *id=identifier_node(origin,field(origin,0,"識別"));
+    if (!id || !header(origin,"原文",id,ctx->scope) || !kind(origin,raw,MD_JSON_STRING) ||
+        !str_is(origin,input,"自然文")) return false;
+    *text=origin->nodes[raw].text;
+    *bytes=origin->nodes[raw].text_len;
+    return true;
 }
 
 static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, const char *id, const char *expected,
@@ -1710,37 +1715,33 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
         return MD_OK;
     }
     if (explain && !json && ctx->source && ctx->begin<=ctx->end && ctx->end<=ctx->source_len) {
-        const MdRecorded *activity=dialogue_activity_context(ctx,prior);
-        if (activity) {
-            MdJson activity_json;
-            const char *activity_wire=md_record_wire(activity);
-            if (!activity_wire || !md_json_parse(&activity_json,activity_wire,strlen(activity_wire)))
-                return MD_ERROR;
-            int activity_body=field(&activity_json,0,"本体");
-            int activity_blocks=field(&activity_json,activity_body,"成果ブロック");
-            int frame=kind(&activity_json,activity_blocks,MD_JSON_ARRAY) &&
-                      children(&activity_json,activity_blocks)==1u ?
-                      field(&activity_json,activity_json.nodes[activity_blocks].child,"会話記述") : -1;
-            int statement=field(&activity_json,frame,"発話");
-            if (!header(&activity_json,"判断",activity->id,ctx->scope) ||
-                !kind(&activity_json,frame,MD_JSON_OBJECT) || !nonempty_string(&activity_json,statement))
-                return MD_ERROR;
-            char response[2048];
-            if (md_language_contextual_answer(activity_json.nodes[statement].text,
-                                              activity_json.nodes[statement].text_len,
-                                              ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                              response,sizeof response)) {
-                MdWriter answer={details->quote,0,sizeof details->quote,true};
-                md_write(&answer,"{\"種別\":\"文\",\"本文\":");
-                md_quote_n(&answer,response,strlen(response));
-                md_write(&answer,"}");
-                if (!answer.ok) return MD_ERROR;
-                use_judgment(details,activity->id);
-                finish_chat_history(selected,&answer,false,details,reason);
-                return MD_OK;
+        const MdRecorded *context=prior,*source_context=NULL;
+        size_t remaining=ctx->count+ctx->part_count+1u;
+        for (size_t i=0;context && i<remaining;++i) {
+            MdJson origin;
+            const char *statement=NULL;
+            size_t statement_bytes=0;
+            if (chat_natural_source(ctx,context,&origin,&statement,&statement_bytes)) {
+                source_context=context;
+                char response[2048];
+                if (md_language_contextual_answer(statement,statement_bytes,
+                                                  ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                                  response,sizeof response)) {
+                    MdWriter answer={details->quote,0,sizeof details->quote,true};
+                    md_write(&answer,"{\"種別\":\"文\",\"本文\":");
+                    md_quote_n(&answer,response,strlen(response));
+                    md_write(&answer,"}");
+                    if (!answer.ok) return MD_ERROR;
+                    use_judgment(details,context->id);
+                    finish_chat_history(context->id,&answer,false,details,reason);
+                    return MD_OK;
+                }
             }
+            context=chat_content_reference(ctx,context);
+        }
+        if (source_context) {
             *reason="CHAT_TARGET_PARTIAL";
-            use_judgment(details,activity->id);
+            use_judgment(details,source_context->id);
             return MD_OK;
         }
     }

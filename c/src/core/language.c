@@ -408,14 +408,26 @@ static bool folded(Slice s, const char *key) {
         if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
     return true;
 }
+typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE } DialogueWhKind;
+
+static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
+    static const char *const en_entity[] = {"what","who","whom","which"};
+    static const char *const ja_entity[] = {"何","なに","なん","誰","だれ","どなた","どちら","どれ"};
+    static const char *const en_site[] = {"where"};
+    static const char *const ja_site[] = {"どこ"};
+    const char *const *site = english ? en_site : ja_site;
+    size_t site_count = english ? sizeof en_site/sizeof *en_site : sizeof ja_site/sizeof *ja_site;
+    for (size_t i=0;i<site_count;++i)
+        if (english ? folded(word,site[i]) : exact(word,site[i])) return DIALOGUE_WH_SITE;
+    const char *const *entity = english ? en_entity : ja_entity;
+    size_t entity_count = english ? sizeof en_entity/sizeof *en_entity : sizeof ja_entity/sizeof *ja_entity;
+    for (size_t i=0;i<entity_count;++i)
+        if (english ? folded(word,entity[i]) : exact(word,entity[i])) return DIALOGUE_WH_ENTITY;
+    return DIALOGUE_WH_NONE;
+}
+
 static bool dialogue_wh_nominal(Slice word, bool english) {
-    static const char *const en[] = {"what","who","whom","which"};
-    static const char *const ja[] = {"何","なに","なん","誰","だれ","どなた","どこ","どちら","どれ"};
-    const char *const *words = english ? en : ja;
-    size_t count = english ? sizeof en/sizeof *en : sizeof ja/sizeof *ja;
-    for (size_t i=0;i<count;++i)
-        if (english ? folded(word,words[i]) : exact(word,words[i])) return true;
-    return false;
+    return dialogue_wh_kind(word,english) != DIALOGUE_WH_NONE;
 }
 static const ComplementRelation *complement_relation(unsigned role) {
     for (size_t i = 0; i < sizeof(complement_relations)/sizeof(*complement_relations); ++i)
@@ -480,11 +492,14 @@ static bool present(const Entity *e) { return has_noun(&e->head) || e->head.pron
 
 /* Novel names are preserved at explicitly quoted name slots or when they
    are identifiable as an address/name. Unknown common words hold the clause. */
+static bool japanese_katakana_name(Slice value);
+
 static bool name_span(Slice s) {
     Slice inner = s;
     if (consume_prefix(&inner,"\"")) return consume_suffix(&inner,"\"") && inner.bytes != 0;
     if (consume_prefix(&inner,"「")) return consume_suffix(&inner,"」") && inner.bytes != 0;
     if (consume_suffix(&inner,"さん") || consume_suffix(&inner,"氏")) return inner.bytes != 0;
+    if (japanese_katakana_name(s)) return true;
     if (!s.bytes || s.text[0] < 'A' || s.text[0] > 'Z') return false;
     for (size_t i = 1; i < s.bytes; ++i) {
         unsigned ch = fold((unsigned char)s.text[i]);
@@ -659,6 +674,18 @@ static WordKind word_character(uint32_t codepoint) {
         else return ranges[at].kind;
     }
     return WORD_OTHER;
+}
+
+static bool japanese_katakana_name(Slice value) {
+    if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
+    const unsigned char *p=(const unsigned char *)value.text,*end=p+value.bytes;
+    size_t letters=0;
+    while (p<end) {
+        uint32_t ch=opaque_rune(&p);
+        if (ch>=0x30a1u && ch<=0x30fau) ++letters;
+        else if (ch!=0x30fcu || !letters) return false;
+    }
+    return letters>=2u;
 }
 
 bool md_language_letter_or_number(uint32_t codepoint)
@@ -1392,6 +1419,19 @@ static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
     return nominal_argument_match(&entity->head,allowed);
 }
 
+static bool select_role_name(Entity *entity, RoleConstraint allowed) {
+    Nominal *nominal=&entity->head;
+    if (nominal_argument_match(nominal,allowed)!=ROLE_EXCLUDED ||
+        entity->relation!=NOMINAL_SIMPLE || !nominal->candidates.count || nominal->candidates.incomplete ||
+        nominal->noun || nominal->lexical.entry || nominal->sense || nominal->plural ||
+        nominal->determiner!=DET_NONE || nominal->expressed_determiner!=DET_NONE ||
+        nominal->possessor || nominal->adjective_count || !name_span(nominal->surface)) return false;
+    Nominal name={.surface=nominal->surface,.name=nominal->surface,.japanese_source=nominal->japanese_source};
+    if (nominal_argument_match(&name,allowed)==ROLE_EXCLUDED) return false;
+    *nominal=name;
+    return true;
+}
+
 static bool linked_place(const Clause *c, unsigned role) {
     if (c->place) return true;
     if (role == ARG_SITE) return true;
@@ -1407,14 +1447,18 @@ static bool locative_uncontested(const Clause *c) {
     return true;
 }
 
-static bool clause_roles_match(const Clause *clause) {
+static bool clause_roles_match(Clause *clause) {
     if (!clause->semantic_roles) return true;
-    const Entity *fixed[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
+    Clause resolved=*clause;
+    Entity *fixed[] = {&resolved.subject,&resolved.object,&resolved.location,&resolved.site};
     for (size_t i = 0; i < sizeof(fixed)/sizeof(*fixed); ++i)
-        if (argument_match(fixed[i],clause_argument(clause,i)) == ROLE_EXCLUDED) return false;
-    for (size_t i = 0; i < clause->argument_count; ++i)
-        if (argument_match(&clause->arguments[i].entity,clause_argument(clause,4u+i)) == ROLE_EXCLUDED)
+        if (argument_match(fixed[i],clause_argument(&resolved,i)) == ROLE_EXCLUDED &&
+            !select_role_name(fixed[i],clause_argument(&resolved,i))) return false;
+    for (size_t i = 0; i < resolved.argument_count; ++i)
+        if (argument_match(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)) == ROLE_EXCLUDED &&
+            !select_role_name(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)))
             return false;
+    *clause=resolved;
     return true;
 }
 
@@ -1462,8 +1506,7 @@ static const char *english_site_link(Slice word) {
 }
 
 static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, Clause *c) {
-    if (present(&c->site) || !entity_prefix(tokens,n,&at,true,c,&c->site) || at != n ||
-        argument_match(&c->site,clause_argument(c,3)) == ROLE_EXCLUDED) return false;
+    if (present(&c->site) || !entity_prefix(tokens,n,&at,true,c,&c->site) || at != n) return false;
     c->site_link = link;
     return true;
 }
@@ -2153,7 +2196,8 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     bool subject_wh = false;
     bool stranded_wh = false;
     unsigned stranded_role=0;
-    if (question && !shared && n > 1u && dialogue_wh_nominal(start[0],true)) {
+    DialogueWhKind wh_kind=question && !shared && n ? dialogue_wh_kind(start[0],true) : DIALOGUE_WH_NONE;
+    if (wh_kind != DIALOGUE_WH_NONE && n > 1u) {
         Slice variable = start[0];
         bool third=false, simple=false;
         const char *be=NULL;
@@ -2170,7 +2214,8 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
             frame.adjunct=stranded_role;
             stranded_wh=true;
             --n;
-        } else if (!subject_wh) frame.object=entity;
+        } else if (!subject_wh && wh_kind==DIALOGUE_WH_SITE) frame.site=entity;
+        else if (!subject_wh) frame.object=entity;
     }
     size_t subject_at = question && !subject_wh ? 1u : 0u;
     if (!n || (o->locative_references && subject_at < n && folded(start[subject_at],"there"))) return false;
@@ -3400,8 +3445,9 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
     }
     if (!has_noun(e)) return;
     if (en) {
-        const char *word = e->held_label ? NULL : e->sense ? md_senses_label(e->sense, true) : e->lexical.entry ? e->lexical.english :
-                           e->plural && e->noun->plural ? e->noun->plural : e->noun->en;
+        const char *word = e->held_label ? NULL : e->sense ? md_senses_label(e->sense, true) :
+                           e->lexical.entry ? e->lexical.english : e->noun ?
+                           e->plural && e->noun->plural ? e->noun->plural : e->noun->en : NULL;
         char plural[NOUN_KEY_CAP];
         if (!e->held_label && e->sense && e->plural) {
             const char *inflected = NULL;
@@ -3453,7 +3499,8 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             md_write(w,"“");
             write_slice(w,e->surface);
             md_write(w,"”");
-        } else english_word(w,word,first && !article && !e->adjective_count);
+        } else if (word) english_word(w,word,first && !article && !e->adjective_count);
+        else write_slice(w,e->surface);
     } else {
         const char *prefix = NULL;
         Determiner displayed_determiner = e->japanese_source ? e->expressed_determiner : e->determiner;
@@ -3477,7 +3524,10 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             md_write(w,"「");
             write_slice(w,e->surface);
             md_write(w,"」");
-        } else md_write(w,e->sense ? md_senses_label(e->sense, false) : e->lexical.entry ? e->lexical.japanese : e->noun->ja);
+        } else if (e->sense) md_write(w,md_senses_label(e->sense,false));
+        else if (e->lexical.entry) md_write(w,e->lexical.japanese);
+        else if (e->noun) md_write(w,e->noun->ja);
+        else write_slice(w,e->surface);
     }
 }
 
@@ -5427,12 +5477,10 @@ MdLanguageStatus md_language_compose_intent(const char *source, size_t bytes,
 
 static bool conversation_utterance(const char *source, size_t bytes, Slice *input, MdChatSpan *span) {
     if (!source || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
-    MdChatResult fragments;
-    if (md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,1,&fragments) != MD_CHAT_FOUND ||
-        fragments.count != 1 || fragments.more) return false;
     *input = trim(slice(source,bytes));
+    if (!input->bytes) return false;
     *span = absolute_span(source,*input);
-    return fragments.spans[0].begin == span->begin && fragments.spans[0].end == span->end;
+    return true;
 }
 
 typedef struct {
@@ -5649,9 +5697,15 @@ bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *ou
     return language_meaning(source,bytes,false,out);
 }
 
-static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool english, bool first) {
+static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool english, bool first,
+                                  bool source_english, RoleConstraint allowed) {
     if (!present(entity)) return false;
-    write_entity(writer,entity,english,true,first,false);
+    Entity resolved=*entity;
+    if (source_english!=english && resolved.head.candidates.count && !resolved.head.sense)
+        (void)select_sense(&resolved.head,allowed,source_english,true,true,false);
+    if (source_english!=english && resolved.related.candidates.count && !resolved.related.sense)
+        (void)select_sense(&resolved.related,(RoleConstraint){0},source_english,true,true,false);
+    write_entity(writer,&resolved,english,true,first,false);
     return writer->ok;
 }
 
@@ -5675,10 +5729,12 @@ static bool dialogue_question_role(const Clause *clause, unsigned *role) {
     return true;
 }
 
-static const Entity *dialogue_role_entity(const Clause *clause, unsigned role) {
+static const Entity *dialogue_role_entity(const Clause *clause, unsigned role, RoleConstraint *allowed) {
     for (size_t i=0;i<clause_entity_count(clause);++i)
-        if (clause_entity_role(clause,i)==role && present(clause_entity_const(clause,i)))
+        if (clause_entity_role(clause,i)==role && present(clause_entity_const(clause,i))) {
+            if (allowed) *allowed=clause_argument(clause,i);
             return clause_entity_const(clause,i);
+        }
     return NULL;
 }
 
@@ -5692,7 +5748,8 @@ static void dialogue_role_label(MdWriter *writer, bool english, unsigned role) {
     else md_write(writer,english ? "argument" : "補足対象");
 }
 
-static bool write_dialogue_role(MdWriter *writer, bool english, unsigned role,
+static bool write_dialogue_role(MdWriter *writer, bool english, bool source_english, unsigned role,
+                                RoleConstraint allowed,
                                 const Entity *entity, bool *first) {
     if (!entity || !present(entity)) return true;
     if (!*first) md_write(writer,english ? "; " : "、");
@@ -5700,12 +5757,12 @@ static bool write_dialogue_role(MdWriter *writer, bool english, unsigned role,
         md_write(writer,"the ");
         dialogue_role_label(writer,true,role);
         md_write(writer," is “");
-        if (!write_dialogue_entity(writer,entity,true,false)) return false;
+        if (!write_dialogue_entity(writer,entity,true,false,source_english,allowed)) return false;
         md_write(writer,"”");
     } else {
         dialogue_role_label(writer,false,role);
         md_write(writer,"は「");
-        if (!write_dialogue_entity(writer,entity,false,false)) return false;
+        if (!write_dialogue_entity(writer,entity,false,false,source_english,allowed)) return false;
         md_write(writer,"」");
     }
     *first=false;
@@ -5720,39 +5777,44 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     MdLanguageOptions grammar=dialogue_grammar();
     ParsedConversationStatement prior={0}, followup={0};
     if (!parse_conversation_statement(statement,statement_bytes,&grammar,&prior)) return false;
-    const Clause *clause=&prior.sentence.nodes[0].clause;
+    const SentenceNode *prior_node=&prior.sentence.nodes[0];
+    const Clause *clause=&prior_node->clause;
+    if (prior_node->mood!=STATEMENT) return false;
     if (!clause->verb || !clause->finite_surface.bytes) return false;
 
+    bool answer_english=prior.english;
     unsigned role=0;
-    if (parse_conversation_statement(question,question_bytes,&grammar,&followup) &&
-        followup.sentence.nodes[0].mood==QUESTION) {
+    bool parsed_question=parse_conversation_statement(question,question_bytes,&grammar,&followup);
+    if (parsed_question) answer_english=followup.english;
+    if (parsed_question && followup.sentence.nodes[0].mood==QUESTION) {
         const Clause *asked=&followup.sentence.nodes[0].clause;
-        if (asked->verb && asked->verb==clause->verb &&
-            dialogue_question_role(asked,&role)) {
-            const Entity *answer=dialogue_role_entity(clause,role);
-            if (!answer) return false;
-            MdWriter writer={out,0,capacity,true};
-            if (!write_dialogue_entity(&writer,answer,prior.english,true)) return false;
-            md_write(&writer,prior.english ? "." : "です。");
-            return writer.ok && writer.len>0;
-        }
+        if (!asked->verb || asked->verb!=clause->verb || !dialogue_question_role(asked,&role)) return false;
+        RoleConstraint allowed={0};
+        const Entity *answer=dialogue_role_entity(clause,role,&allowed);
+        if (!answer) return false;
+        MdWriter writer={out,0,capacity,true};
+        if (!write_dialogue_entity(&writer,answer,answer_english,true,prior.english,allowed)) return false;
+        md_write(&writer,answer_english ? "." : "です。");
+        return writer.ok && writer.len>0;
     }
 
     MdWriter writer={out,0,capacity,true};
     bool first=true;
-    md_write(&writer,prior.english ? "In this sentence, " : "この文では、");
-    if (!write_dialogue_role(&writer,prior.english,clause_entity_role(clause,0),
+    md_write(&writer,answer_english ? "In this sentence, " : "この文では、");
+    if (!write_dialogue_role(&writer,answer_english,prior.english,clause_entity_role(clause,0),
+                             clause_argument(clause,0),
                              clause_entity_const(clause,0),&first)) return false;
-    if (!first) md_write(&writer,prior.english ? "; " : "、");
-    if (prior.english) md_write(&writer,"the action is “");
+    if (!first) md_write(&writer,answer_english ? "; " : "、");
+    if (answer_english) md_write(&writer,"the action is “");
     else md_write(&writer,"述語は「");
     write_slice(&writer,clause->finite_surface);
-    md_write(&writer,prior.english ? "”" : "」");
+    md_write(&writer,answer_english ? "”" : "」");
     first=false;
     for (size_t i=1;i<clause_entity_count(clause);++i)
-        if (!write_dialogue_role(&writer,prior.english,clause_entity_role(clause,i),
+        if (!write_dialogue_role(&writer,answer_english,prior.english,clause_entity_role(clause,i),
+                                 clause_argument(clause,i),
                                  clause_entity_const(clause,i),&first)) return false;
-    md_write(&writer,prior.english ? "." : "です。");
+    md_write(&writer,answer_english ? "." : "です。");
     return writer.ok && writer.len>0;
 }
 
@@ -6216,6 +6278,30 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
 {
     if (!out || !source || bytes>800u || !safe_source(source,bytes)) return false;
     *out=(MdDialogueEvent){0};
+    MdLanguageOptions grammar=dialogue_grammar();
+    ParsedConversationStatement direct={0};
+    if (parse_conversation_statement(source,bytes,&grammar,&direct)) {
+        const SentenceNode *node=&direct.sentence.nodes[0];
+        const Clause *clause=&node->clause;
+        if (!node->grouped && !node->opaque && node->mood==STATEMENT && !clause->ambiguous_tense &&
+            !clause->ability && !clause->explicit_hypothesis && clause->verb &&
+            clause->finite_surface.bytes) {
+            out->statement=absolute_span(source,direct.input);
+            out->predicate=absolute_span(source,clause->finite_surface);
+            out->focus=out->statement;
+            out->negative=clause->negative;
+            out->english=direct.english;
+            out->act=MD_EVENT_ACTIVITY;
+            return true;
+        }
+        if (node->mood==QUESTION && next_step_question(direct.input)) {
+            out->act=MD_EVENT_FOCUS;
+            out->focus=absolute_span(source,direct.input);
+            out->statement=out->focus;
+            out->english=direct.english;
+            return true;
+        }
+    }
     MdChatResult fragments;
     if (md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,2,&fragments)!=MD_CHAT_FOUND ||
         fragments.more || !fragments.count || fragments.count>2u) return false;
@@ -6235,7 +6321,6 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
         out->focus=out->statement;
         return true;
     }
-    MdLanguageOptions grammar=dialogue_grammar();
     ParsedConversationStatement parsed;
     if (parse_conversation_statement(statement.text,statement.bytes,&grammar,&parsed)) {
         const SentenceNode *node=&parsed.sentence.nodes[0];
