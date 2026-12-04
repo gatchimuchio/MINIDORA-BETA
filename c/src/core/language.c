@@ -1049,19 +1049,41 @@ static bool event_spelling(const char *key, unsigned group)
     return false;
 }
 
+static const char *const event_particles[]={"は","が","を","に","へ","と","で","も","から","まで"};
+
+static bool event_particle_before(Slice source,size_t at)
+{
+    for (size_t i=0;i<sizeof event_particles/sizeof *event_particles;++i) {
+        size_t n=strlen(event_particles[i]);
+        if (n<=at && !memcmp(source.text+at-n,event_particles[i],n)) return true;
+    }
+    return false;
+}
+
+static bool event_particle_inside(Slice source,size_t begin,size_t end)
+{
+    for (size_t at=begin;at<end;++at)
+        for (size_t i=0;i<sizeof event_particles/sizeof *event_particles;++i) {
+            size_t n=strlen(event_particles[i]);
+            if (n<=end-at && !memcmp(source.text+at,event_particles[i],n)) return true;
+        }
+    return false;
+}
+
 /* Registered activity verbs use their inflection class. Productive noun+suru
  * compounds may remain opaque; neither path supplies unexpressed arguments. */
 static bool unknown_suru_compound(Slice source,size_t begin,size_t end)
 {
     if (begin>=end || end-begin>80u) return false;
-    static const char *const forbidden[]={"は","が","を","に","へ","と","で","、","。","？","！","「","」"};
+    static const char *const punctuation[]={"、","。","？","！","「","」"};
+    if (event_particle_inside(source,begin,end)) return false;
     for (size_t at=begin;at<end;++at) {
         unsigned char ch=(unsigned char)source.text[at];
         if (ch<0x80u && !((ch>='A'&&ch<='Z') || (ch>='a'&&ch<='z') ||
                           (ch>='0'&&ch<='9') || ch=='_' || ch=='-')) return false;
-        for (size_t i=0;i<sizeof forbidden/sizeof *forbidden;++i) {
-            size_t n=strlen(forbidden[i]);
-            if (n<=end-at && !memcmp(source.text+at,forbidden[i],n)) return false;
+        for (size_t i=0;i<sizeof punctuation/sizeof *punctuation;++i) {
+            size_t n=strlen(punctuation[i]);
+            if (n<=end-at && !memcmp(source.text+at,punctuation[i],n)) return false;
         }
     }
     return true;
@@ -1072,14 +1094,11 @@ static bool event_stem(Slice source,size_t stem_end,unsigned group,size_t *begin
 {
     const char *ending=japanese_forms[group].ending;
     size_t ending_size=strlen(ending);
-    static const char *const particles[]={"は","が","を","に","へ","と","で","も","から","まで","、"," "};
     for (size_t at=stem_end>80u ? stem_end-80u : 0u; at<=stem_end; ++at) {
         if (at && (((unsigned char)source.text[at] & 0xc0u)==0x80u)) continue;
-        bool boundary=at==0;
-        for (size_t i=0; !boundary && i<sizeof particles/sizeof *particles; ++i) {
-            size_t n=strlen(particles[i]);
-            boundary=n<=at && !memcmp(source.text+at-n,particles[i],n);
-        }
+        bool boundary=at==0 || event_particle_before(source,at);
+        boundary=boundary || (at && (source.text[at-1]==' ' ||
+                                     (at>=3u && !memcmp(source.text+at-3u,"、",3u))));
         if (!boundary) continue;
         char lemma[96];
         size_t n=stem_end-at;
@@ -5076,6 +5095,44 @@ int md_language_locale_hint(const char *field, size_t bytes) {
     return language_hint(slice(field,bytes));
 }
 
+bool md_language_greeting(const char *source,size_t bytes,MdLanguageGreeting *greeting,
+                          bool *source_english) {
+    static const struct { const char *surface; MdLanguageGreeting kind; bool english; } forms[]={
+        {"hello",MD_LANGUAGE_GREETING_NEUTRAL,true},{"hi",MD_LANGUAGE_GREETING_NEUTRAL,true},
+        {"hey",MD_LANGUAGE_GREETING_NEUTRAL,true},{"good morning",MD_LANGUAGE_GREETING_MORNING,true},
+        {"good afternoon",MD_LANGUAGE_GREETING_AFTERNOON,true},{"good evening",MD_LANGUAGE_GREETING_EVENING,true},
+        {"こんにちは",MD_LANGUAGE_GREETING_NEUTRAL,false},{"やあ",MD_LANGUAGE_GREETING_NEUTRAL,false},
+        {"おはよう",MD_LANGUAGE_GREETING_MORNING,false},{"おはようございます",MD_LANGUAGE_GREETING_MORNING,false},
+        {"こんばんは",MD_LANGUAGE_GREETING_EVENING,false}
+    };
+    if (!source || !bytes || bytes>MD_TEXT_LIMIT || !greeting || !source_english ||
+        !safe_source(source,bytes) || !md_utf8_valid(source,bytes)) return false;
+    Slice text=trim(slice(source,bytes));
+    static const char *const punctuation[]={".","!","?","。","！","？"};
+    bool trimmed=true;
+    while (text.bytes && trimmed) {
+        trimmed=false;
+        for (size_t i=0;i<sizeof(punctuation)/sizeof(*punctuation);++i) {
+            size_t n=strlen(punctuation[i]);
+            if (text.bytes>=n && !memcmp(text.text+text.bytes-n,punctuation[i],n)) {
+                text=trim(slice(text.text,text.bytes-n)); trimmed=true; break;
+            }
+        }
+    }
+    for (size_t i=0;i<sizeof(forms)/sizeof(*forms);++i) {
+        if (!(forms[i].english ? folded(text,forms[i].surface) : exact(text,forms[i].surface))) continue;
+        *greeting=forms[i].kind; *source_english=forms[i].english; return true;
+    }
+    return false;
+}
+
+const char *md_language_greeting_text(MdLanguageGreeting greeting,bool english) {
+    static const char *const japanese[]={"こんにちは。","おはようございます。","こんにちは。","こんばんは。"};
+    static const char *const english_text[]={"Hello.","Good morning.","Good afternoon.","Good evening."};
+    if ((unsigned)greeting>MD_LANGUAGE_GREETING_EVENING) return NULL;
+    return english ? english_text[greeting] : japanese[greeting];
+}
+
 static void header_line(MdWriter *w, const char *label, const char *data, bool concise) {
     if (!data) return;
     if (w->len && concise) md_write(w," / ");
@@ -6344,6 +6401,26 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         }
         const Entity *prior_topic = options->discourse ? previous_topic(&discourse) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
+        MdLanguageGreeting greeting=MD_LANGUAGE_GREETING_NEUTRAL;
+        bool greeting_english=false;
+        bool greeting_sentence=operation==MD_LANGUAGE_TRANSLATE &&
+            md_language_greeting(original.text,original.bytes,&greeting,&greeting_english);
+        bool target_english=options->keep_source_language ? greeting_english : options->english;
+        if (greeting_sentence && greeting_english!=target_english) {
+            const char *rendered=md_language_greeting_text(greeting,target_english);
+            size_t rendered_bytes=rendered ? strlen(rendered) : 0u;
+            if (!rendered || rendered_bytes>=sizeof piece->text || rendered_bytes>4096u-total) {
+                free(sentence);
+                return MD_LANGUAGE_LIMIT;
+            }
+            memcpy(piece->text,rendered,rendered_bytes+1u);
+            piece->resolved=true;
+            piece->analysis_complete=true;
+            ++out->count;
+            total+=rendered_bytes;
+            reset_discourse(&discourse);
+            continue;
+        }
         bool english_parsed;
         ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
                              .scoped=options->aspectual,.grounded=options->grounded_references,

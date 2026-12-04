@@ -70,6 +70,17 @@ typedef enum {
     MD_LANGUAGE_TENSE_PRESENT, MD_LANGUAGE_TENSE_PAST, MD_LANGUAGE_TENSE_FUTURE
 } MdLanguageObservationTense;
 
+typedef enum {
+    MD_LANGUAGE_GREETING_NEUTRAL,
+    MD_LANGUAGE_GREETING_MORNING,
+    MD_LANGUAGE_GREETING_AFTERNOON,
+    MD_LANGUAGE_GREETING_EVENING
+} MdLanguageGreeting;
+
+bool md_language_greeting(const char *source, size_t bytes, MdLanguageGreeting *greeting,
+                         bool *source_english);
+const char *md_language_greeting_text(MdLanguageGreeting greeting, bool english);
+
 typedef struct {
     MdLanguageObservationSubject subject;
     MdLanguageObservationKind kind;

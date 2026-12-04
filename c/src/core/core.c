@@ -2026,12 +2026,110 @@ static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded 
     return MD_OK;
 }
 
+typedef struct {
+    const MdRecorded *record;
+    char origin_id[MD_ID_LIMIT+1], statement[801];
+    size_t begin,end;
+    unsigned specificity;
+    bool negative, ambiguous;
+} DialogueSelection;
+
+static bool dialogue_name_matches(const char *label,size_t size,const char *needle,size_t n);
+
+static MdStatus select_dialogue_topic(const RequestContext *ctx,const char *query,size_t query_bytes,
+                                      DialogueSelection *selection,const char **reason)
+{
+    if (!selection || !reason || !query || !query_bytes) return MD_REJECTED;
+    *selection=(DialogueSelection){0};
+    *reason=NULL;
+    MdJson judgment,origin,request;
+    for (size_t i=chat_judgment_horizon(ctx,NULL);i>0;--i) {
+        const MdRecorded *entry=&ctx->records[i-1u];
+        if (entry->topic_break) break;
+        if (entry->kind!=MD_SAVE_JUDGMENT || entry->cancelled || !entry->active ||
+            !entry->origin_wire || !entry->request_wire) continue;
+        const char *wire=md_record_wire(entry);
+        if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
+            !header(&judgment,"判断",entry->id,ctx->scope)) return MD_ERROR;
+        int body=field(&judgment,0,"本体"),why=field(&judgment,body,"理由");
+        if (!str_is(&judgment,field(&judgment,body,"状態"),"回答確定") ||
+            (!str_is(&judgment,why,"DIALOGUE_ACTIVITY_RECORDED") &&
+             !str_is(&judgment,why,"DIALOGUE_TOPIC_OPENED") &&
+             !str_is(&judgment,why,"DIALOGUE_ADVICE_OPENED"))) continue;
+        if (!md_json_parse(&origin,entry->origin_wire,strlen(entry->origin_wire))) return MD_ERROR;
+        int raw=field(&origin,field(&origin,0,"本体"),"原文"),origin_node=field(&origin,0,"識別");
+        if (!nonempty_string(&origin,raw) || !nonempty_string(&origin,origin_node) ||
+            origin.nodes[origin_node].text_len>MD_ID_LIMIT ||
+            !header(&origin,"原文",origin.nodes[origin_node].text,ctx->scope)) return MD_ERROR;
+        if (!str_is(&origin,field(&origin,field(&origin,0,"本体"),"入力種別"),"自然文")) continue;
+        if (!md_json_parse(&request,entry->request_wire,strlen(entry->request_wire))) return MD_ERROR;
+        int op=field(&request,field(&request,0,"本体"),"操作");
+        int topic=field(&request,op,"話題位置");
+        bool titled=topic>=0;
+        if (!titled) topic=field(&request,op,"焦点位置");
+        const char *original=origin.nodes[raw].text;
+        size_t original_bytes=origin.nodes[raw].text_len,a,b,first,last;
+        if (!span_value(&request,topic,original,original_bytes,&a,&b)) return MD_ERROR;
+        if (titled) { first=a; last=b; }
+        else if (!span_value(&request,field(&request,op,"発話位置"),original,original_bytes,&first,&last))
+            return MD_ERROR;
+        if (last-first>=sizeof selection->statement) continue;
+        bool topic_match=dialogue_name_matches(query,query_bytes,original+a,b-a) ||
+                         dialogue_name_matches(original+a,b-a,query,query_bytes);
+        bool statement_match=!titled &&
+            (dialogue_name_matches(query,query_bytes,original+first,last-first) ||
+             dialogue_name_matches(original+first,last-first,query,query_bytes));
+        unsigned specificity=statement_match ? 2u : topic_match ? 1u : 0u;
+        if (!specificity || (selection->record && specificity<selection->specificity)) continue;
+        if (selection->record && specificity==selection->specificity) {
+            selection->ambiguous=true;
+            continue;
+        }
+        selection->record=entry;
+        selection->begin=first; selection->end=last;
+        selection->specificity=specificity;
+        selection->ambiguous=false;
+        memcpy(selection->statement,original+first,last-first);
+        selection->statement[last-first]='\0';
+        memcpy(selection->origin_id,origin.nodes[origin_node].text,origin.nodes[origin_node].text_len+1u);
+        selection->negative=kind(&request,field(&request,op,"否定"),MD_JSON_TRUE);
+    }
+    if (selection->ambiguous) *reason="DIALOGUE_TOPIC_AMBIGUOUS";
+    else if (!selection->record) *reason="DIALOGUE_TOPIC_NOT_FOUND";
+    return MD_OK;
+}
+
+static MdStatus chat_dialogue_source(const RequestContext *ctx,const MdJson *j,int target,
+                                     ChatSource *source,DecisionDetails *details,const char **reason)
+{
+    size_t query_begin,query_end;
+    if ((ctx->grammar<MD_INPUT_C70_R7) || source->prefer_code ||
+        !object_size(j,target,2) ||
+        !span_value(j,field(j,target,"原文位置"),ctx->source,ctx->source_len,&query_begin,&query_end) ||
+        query_begin<ctx->begin || query_end>ctx->end) return MD_REJECTED;
+    DialogueSelection selected;
+    MdStatus status=select_dialogue_topic(ctx,ctx->source+query_begin,query_end-query_begin,&selected,reason);
+    if (status!=MD_OK || *reason) return status;
+    if (!assign_original_chat_source(ctx,selected.record,selected.origin_id,source) ||
+        selected.begin>=selected.end || selected.end>source->length) {
+        *reason="CHAT_TARGET_UNSUPPORTED";
+        return MD_OK;
+    }
+    source->begin=selected.begin; source->end=selected.end;
+    source->literal=true; source->derived=true; source->result_owner=selected.record;
+    source->accepted_source_spans[0]=(MdChatSpan){selected.begin,selected.end};
+    source->accepted_source_count=1;
+    use_judgment(details,selected.record->id);
+    return MD_OK;
+}
+
 static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int target,
                              ChatSource *source, DecisionDetails *d, const char **reason) {
     int kind_node = field(j,target,"種別"), id_node = field(j,target,"識別");
     bool literal = str_is(j,kind_node,"原文");
     bool document = str_is(j,kind_node,"資料");
     bool judgment = str_is(j,kind_node,"判断");
+    if (str_is(j,kind_node,"話題")) return chat_dialogue_source(ctx,j,target,source,d,reason);
     bool implicit = str_is(j,kind_node,"未確定") && ctx->bound_id;
     if (literal) {
         size_t begin, end;
@@ -7824,7 +7922,7 @@ static bool dialogue_name_matches(const char *label,size_t size,const char *need
             left=left || !ascii_word_character((unsigned char)label[start-1]);
         if (ascii_word_character((unsigned char)needle[n-1]))
             right=right || !ascii_word_character((unsigned char)label[start+n]);
-        static const char *const delimiters[]={"で","を","へ","に","は","が","と","、","「","」","　"};
+        static const char *const delimiters[]={"で","を","へ","に","は","が","と","の","、","「","」","　"};
         for (size_t k=0;k<sizeof delimiters/sizeof *delimiters;++k) {
             size_t m=strlen(delimiters[k]);
             if (!left && m<=start && !memcmp(label+start-m,delimiters[k],m)) left=true;
@@ -7949,48 +8047,16 @@ static MdStatus evaluate_named_topic(const RequestContext *ctx,const MdJson *j,i
         memcpy(statement,ctx->source+start,end-start); statement[end-start]='\0';
         snprintf(origin_id,sizeof origin_id,"%s",ctx->oid);
     } else {
-        MdJson archived;
-        for (size_t i=chat_judgment_horizon(ctx,NULL);i>0;--i) {
-            const MdRecorded *entry=&ctx->records[i-1u];
-            if (entry->kind!=MD_SAVE_JUDGMENT || entry->cancelled || !entry->active || !entry->origin_wire || !entry->request_wire) continue;
-            const char *wire=md_record_wire(entry);
-            if (!wire || !md_json_parse(&archived,wire,strlen(wire)) || !header(&archived,"判断",entry->id,ctx->scope)) return MD_ERROR;
-            int body=field(&archived,0,"本体"), why=field(&archived,body,"理由");
-            if (!str_is(&archived,field(&archived,body,"状態"),"回答確定") ||
-                (!str_is(&archived,why,"DIALOGUE_ACTIVITY_RECORDED") && !str_is(&archived,why,"DIALOGUE_TOPIC_OPENED") &&
-                 !str_is(&archived,why,"DIALOGUE_ADVICE_OPENED"))) continue;
-            if (!md_json_parse(&archived,entry->origin_wire,strlen(entry->origin_wire))) return MD_ERROR;
-            int raw=field(&archived,field(&archived,0,"本体"),"原文"), id=field(&archived,0,"識別");
-            if (!nonempty_string(&archived,raw) || !nonempty_string(&archived,id) || archived.nodes[id].text_len>MD_ID_LIMIT) return MD_ERROR;
-            /* Offsets in a structured input describe its supplied original. Only
-             * natural-language turns here carry the topic opening we can quote. */
-            if (!str_is(&archived,field(&archived,field(&archived,0,"本体"),"入力種別"),"自然文")) continue;
-            MdJson requested;
-            if (!md_json_parse(&requested,entry->request_wire,strlen(entry->request_wire))) return MD_ERROR;
-            int saved_op=field(&requested,field(&requested,0,"本体"),"操作");
-            int topic=field(&requested,saved_op,"話題位置");
-            bool titled=topic>=0;
-            if (!titled) topic=field(&requested,saved_op,"焦点位置");
-            const char *original=archived.nodes[raw].text; size_t raw_size=archived.nodes[raw].text_len;
-            size_t a,b,first,last;
-            if (!span_value(&requested,topic,original,raw_size,&a,&b)) continue;
-            if (titled) { first=a;last=b; }
-            else if (!span_value(&requested,field(&requested,saved_op,"発話位置"),original,raw_size,&first,&last)) return MD_ERROR;
-            if (last-first>=sizeof statement) continue;
-            size_t term_size=end-start;
-            if (term_size>=3 && !memcmp(ctx->source+end-3,"。",3)) term_size-=3;
-            else if (term_size && ctx->source[end-1]=='.') --term_size;
-            bool match=dialogue_name_matches(original+a,b-a,ctx->source+start,term_size);
-            if (!match && last-first==term_size) match=dialogue_name_matches(original+first,last-first,ctx->source+start,term_size);
-            if (!match) continue;
-            use_judgment(details,entry->id);
-            if (prior) { *reason="DIALOGUE_TOPIC_AMBIGUOUS";return MD_OK; }
-            prior=entry->id;saved_start=first;saved_end=last;
-            memcpy(statement,original+first,last-first);statement[last-first]='\0';
-            memcpy(origin_id,archived.nodes[id].text,archived.nodes[id].text_len+1);
-            negative=kind(&requested,field(&requested,saved_op,"否定"),MD_JSON_TRUE);
-        }
-        if (!prior) { *reason="DIALOGUE_TOPIC_NOT_FOUND"; return MD_OK; }
+        DialogueSelection selected;
+        const char *failure=NULL;
+        MdStatus status=select_dialogue_topic(ctx,ctx->source+start,end-start,&selected,&failure);
+        if (status!=MD_OK) return status;
+        if (failure) { *reason=failure; return MD_OK; }
+        prior=selected.record->id;
+        saved_start=selected.begin; saved_end=selected.end; negative=selected.negative;
+        memcpy(statement,selected.statement,strlen(selected.statement)+1u);
+        memcpy(origin_id,selected.origin_id,strlen(selected.origin_id)+1u);
+        use_judgment(details,prior);
     }
     MdWriter w={details->quote,0,sizeof details->quote,true};
     md_write(&w,"{\"種別\":\"会話\",\"発話行為\":");md_write_json(&w,j,act);
@@ -13882,17 +13948,33 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
     const MdRecorded *prior = feedback ? latest_judgment(ctx,NULL) : NULL;
     if (prior) use_judgment(d,prior->id);
-    const char *message = thanks ?
-        (prior ? (english ? "I'm glad the answer helped. What else would you like to know about it?" :
-                            "先ほどの回答が役に立ったようで何よりです。補足が必要なところはありますか？") :
-                 (english ? "You're welcome. What would you like to do next?" :
-                            "どういたしまして。次は何をしましょうか？")) : count == 1 ?
-        (english ? "Hello. We can pick up the question I asked earlier, or start with something new." :
-                   "こんにちは。先ほどの質問から続けることも、新しい話題を始めることもできます。") :
-        count > 1 ?
-        (english ? "Hello. A few questions are still open. Which would you like to return to?" :
-                   "こんにちは。確認待ちの質問がいくつかあります。どの話から続けますか？") :
-        (english ? "Hello. What would you like to talk about?" : "こんにちは。今日は何について話しましょうか？");
+    char greeting_message[512];
+    const char *message;
+    if (thanks) {
+        message=prior ? (english ? "I'm glad the answer helped. What else would you like to know about it?" :
+                                    "先ほどの回答が役に立ったようで何よりです。補足が必要なところはありますか？") :
+                        (english ? "You're welcome. What would you like to do next?" :
+                                   "どういたしまして。次は何をしましょうか？");
+    } else {
+        const char *salutation=english ? "Hello." : "こんにちは。";
+        MdLanguageGreeting kind;
+        bool source_english=false;
+        if (ctx->source && ctx->begin<=ctx->end &&
+            md_language_greeting(ctx->source+ctx->begin,ctx->end-ctx->begin,&kind,&source_english)) {
+            const char *localized=md_language_greeting_text(kind,english);
+            if (localized) salutation=localized;
+        }
+        const char *continuation=count==1 ?
+            (english ? "We can pick up the question I asked earlier, or start with something new." :
+                       "先ほどの質問から続けることも、新しい話題を始めることもできます。") :
+            count>1 ? (english ? "A few questions are still open. Which would you like to return to?" :
+                                 "確認待ちの質問がいくつかあります。どの話から続けますか？") :
+                       (english ? "What would you like to talk about?" : "今日は何について話しましょうか？");
+        int written=snprintf(greeting_message,sizeof(greeting_message),"%s%s%s",salutation,
+                             english ? " " : "",continuation);
+        if (written<0 || (size_t)written>=sizeof greeting_message) return MD_ERROR;
+        message=greeting_message;
+    }
     md_write(&w,"{\"種別\":\"文\",\"本文\":");
     md_quote_n(&w,message,strlen(message));
     md_write(&w,"}");
