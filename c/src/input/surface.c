@@ -2949,9 +2949,11 @@ static bool chat_request(Cursor c, MdSurface *out)
         if (!chat_question(c,interrogative,&trial)) {
             trial = *out;
             trial.operation = "再表示";
-            if (!object_and_modifiers(c,&trial,true)) {
-                if (c.at == c.end || !chat_modifiers(c,&trial) ||
+            if (!object_and_modifiers(c,&trial,true) || trial.unresolved_constraint.end) {
+                trial = *out;
+                if (c.at == c.end || !chat_modifiers(c,&trial) || trial.unresolved_constraint.end ||
                     (peek(&c) != AGAIN && !trial.output_locale && !trial.output_format && !trial.style)) return false;
+                trial.operation = "再表示";
                 trial.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
             }
         }
