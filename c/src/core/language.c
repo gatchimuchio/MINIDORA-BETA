@@ -4002,6 +4002,7 @@ enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
 typedef struct {
     Entity entity;
     MdChatSpan source, place_source;
+    unsigned roles;
     bool subject, anchor_only, place_description_matches;
 } Referent;
 typedef struct {
@@ -4134,7 +4135,7 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
     referent->place_source = discourse->source;
 }
 
-static void remember_referent(Discourse *discourse, const Entity *entity, bool subject, bool anchor_only,
+static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role, bool anchor_only,
                               bool place) {
     if (!present(entity) || discourse->saturated) return;
     if (entity->head.ambiguous_reference) {
@@ -4144,7 +4145,8 @@ static void remember_referent(Discourse *discourse, const Entity *entity, bool s
     for (size_t i = 0; i < discourse->count; ++i) {
         Referent *known = &discourse->items[i];
         if (!same_referent(&known->entity,entity,discourse->identity)) continue;
-        known->subject = known->subject || subject;
+        known->roles |= role;
+        known->subject = known->subject || (role == ARG_SUBJECT);
         known->anchor_only = known->anchor_only && anchor_only;
         if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
         if (place) remember_place(discourse,known,entity);
@@ -4158,7 +4160,8 @@ static void remember_referent(Discourse *discourse, const Entity *entity, bool s
         return;
     }
     Referent *added = &discourse->items[discourse->count++];
-    *added = (Referent){.entity=*entity,.source=discourse->source,.subject=subject,.anchor_only=anchor_only};
+    *added = (Referent){.entity=*entity,.source=discourse->source,.roles=role,
+                        .subject=role == ARG_SUBJECT,.anchor_only=anchor_only};
     if (place) remember_place(discourse,added,entity);
     added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
 }
@@ -4178,15 +4181,15 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
     for (size_t i = 0; i < clause_entity_count(clause); ++i) {
         const Entity *entity = clause_entity_const(clause,i);
         bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
-        remember_referent(discourse,entity,i == 0,false,stated_place);
+        remember_referent(discourse,entity,clause_entity_role(clause,i),false,stated_place);
         const Pronoun *possessor = entity->head.possessor;
         if (possessor) {
             Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
-            remember_referent(discourse,&owner,false,false,false);
+            remember_referent(discourse,&owner,0u,false,false);
         }
         if (entity->relation != NOMINAL_SIMPLE) {
             Entity anchor = {.head=entity->related};
-            remember_referent(discourse,&anchor,false,true,false);
+            remember_referent(discourse,&anchor,0u,true,false);
         }
     }
 }
@@ -4229,7 +4232,10 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     discourse->past_event = asserted && english && historical_event(&sentence->nodes[0]);
     discourse->event_time = discourse->past_event ? sentence->nodes[0].clause.time : TIME_NONE;
     discourse->identity = identity;
-    for (size_t i = 0; i < discourse->count; ++i) discourse->items[i].subject = false;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        discourse->items[i].roles = 0u;
+        discourse->items[i].subject = false;
+    }
     for (size_t i = 0; i < sentence->count; ++i) {
         const SentenceNode *node = &sentence->nodes[i];
         if (node->join == JOIN_NONE) remember_clause(discourse,&node->clause);
@@ -4276,14 +4282,18 @@ static bool referent_compatible(const Entity *candidate, const Entity *reference
 }
 
 static const Referent *compatible_referent(const Discourse *discourse, const Entity *reference,
-                                           const Entity *exclude, RoleConstraint allowed) {
+                                           const Entity *exclude, RoleConstraint allowed, unsigned role) {
     const Referent *matched = NULL;
+    bool matched_role = false;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
         if (!referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
             argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
-        if (matched) return NULL;
-        matched = candidate;
+        bool same_role = role && (candidate->roles & role);
+        if (!matched || (same_role && !matched_role)) {
+            matched = candidate;
+            matched_role = same_role;
+        } else if (same_role == matched_role) return NULL;
     }
     if (matched && (argument_match(&matched->entity,allowed) != ROLE_MATCH ||
         (reference->head.pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
@@ -4921,7 +4931,8 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
             continue;
         }
         const Entity *exclude = role ? subject : NULL;
-        const Referent *antecedent = compatible_referent(discourse,entity,exclude,allowed[role]);
+        const Referent *antecedent = compatible_referent(discourse,entity,exclude,allowed[role],
+                                                        clause_entity_role(c,role));
         if (!antecedent || competing_clause(sentence,index,entity,exclude,&antecedent->entity,
                                            allowed[role],reference_identity(used)))
             return false;
@@ -4971,7 +4982,10 @@ static bool resolve_after_assertion(Sentence *sentence, size_t preceding, size_t
     if (discourse) context = *discourse;
     context.english = english;
     context.identity = reference_identity(used);
-    for (size_t i = 0; i < context.count; ++i) context.items[i].subject = false;
+    for (size_t i = 0; i < context.count; ++i) {
+        context.items[i].roles = 0u;
+        context.items[i].subject = false;
+    }
     remember_branch(&context,sentence,preceding,used);
     return resolve_tree(sentence,following,&context,english,true,used);
 }
