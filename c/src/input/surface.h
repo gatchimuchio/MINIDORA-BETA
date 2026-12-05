@@ -59,7 +59,7 @@ typedef struct {
     bool negative_relation, negative_request;
     MdSurfaceReference document_reference;
     const char *document_media;
-    size_t part_reference;
+    size_t part_reference, result_part;
     bool numeric_selection;
     MdSurfaceSpan span, temporal;
     const char *time_kind;

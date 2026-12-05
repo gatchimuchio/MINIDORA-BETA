@@ -164,6 +164,7 @@ static const ChatLexeme english_chat[] = {
     {"formal",MOD_STYLE,"丁寧"}, {"formally",MOD_STYLE,"丁寧"},
     {"friendly",MOD_STYLE,"親しみやすい"},
     {"friendlier",MOD_STYLE,"親しみやすい"},
+    {"natural",MOD_STYLE,"自然"}, {"naturally",MOD_STYLE,"自然"},
     GRAMMAR("preserve",MOD_PRESERVE), GRAMMAR("preserving",MOD_PRESERVE),
     GRAMMAR("keep",MOD_PRESERVE), GRAMMAR("keeping",MOD_PRESERVE),
     GRAMMAR("retain",MOD_PRESERVE), GRAMMAR("retaining",MOD_PRESERVE),
@@ -201,11 +202,13 @@ static const ChatLexeme japanese_chat[] = {
     GRAMMAR("再度",AGAIN), {"英語",MOD_LANGUAGE,"en"}, {"日本語",MOD_LANGUAGE,"ja"},
     {"箇条書き",MOD_FORMAT,"箇条書き"}, {"表形式",MOD_FORMAT,"表"},
     {"表",MOD_FORMAT,"表"}, {"文章",MOD_FORMAT,"文"},
-    {"文",MOD_COUNT,"文"}, {"文字",MOD_COUNT,"文字"}, {"点",MOD_COUNT,"項目"}, {"つ",MOD_COUNT,"項目"},
+    {"文目",MOD_COUNT,"文"}, {"文",MOD_COUNT,"文"},
+    {"文字",MOD_COUNT,"文字"}, {"点",MOD_COUNT,"項目"}, {"つ",MOD_COUNT,"項目"},
     {"簡潔に",MOD_STYLE,"簡潔"}, {"短く",MOD_STYLE,"簡潔"},
     {"わかりやすく",MOD_STYLE,"平易"}, {"分かりやすく",MOD_STYLE,"平易"},
     {"平易に",MOD_STYLE,"平易"}, {"丁寧に",MOD_STYLE,"丁寧"},
     {"親しみやすく",MOD_STYLE,"親しみやすい"},
+    {"自然に",MOD_STYLE,"自然"}, {"自然な",MOD_STYLE,"自然"},
     GRAMMAR("保持して",MOD_PRESERVE), GRAMMAR("保持する",MOD_PRESERVE),
     GRAMMAR("保持",MOD_PRESERVE), GRAMMAR("保って",MOD_PRESERVE), GRAMMAR("保つ",MOD_PRESERVE),
     GRAMMAR("名前",MOD_PRESERVE_NAMES), GRAMMAR("固有名詞",MOD_PRESERVE_NAMES),
@@ -2745,10 +2748,33 @@ static bool explanation_followup(Cursor c, MdSurface *out, bool *invalid)
     return true;
 }
 
+static bool result_sentence_reference(Cursor *c, size_t *part)
+{
+    Cursor trial=*c;
+    (void)take(&trial,DEFINITE);
+    for (size_t end=trial.at+1u; end<trial.end; ++end) {
+        if (trial.tokens[end].kind!=MOD_COUNT || !trial.tokens[end].value ||
+            strcmp(trial.tokens[end].value,"文")) continue;
+        Cursor ordinal=trial;
+        ordinal.end=end;
+        if (ordinal.end>ordinal.at && ordinal.tokens[ordinal.end-1u].kind==TERM_OF) --ordinal.end;
+        size_t selected=0;
+        if (!candidate_ordinal(ordinal,true,&selected) || !selected) continue;
+        trial.at=end+1u;
+        (void)take(&trial,OBJECT);
+        *part=selected;
+        *c=trial;
+        return true;
+    }
+    return false;
+}
+
 static bool style_result_reference(Cursor *c,const char *operation,MdSurfaceSpan *target,
-                                   const char **referenced_operation)
+                                   const char **referenced_operation,size_t *result_part)
 {
     *referenced_operation=NULL;
+    *result_part=0;
+    if (c->profile.c70_revision>=69u && result_sentence_reference(c,result_part)) return true;
     if (dialogue_since(c,36u) && c->end-c->at>=2u) {
         Cursor reference=*c;
         MdSurface result={.operation=operation};
@@ -2771,6 +2797,7 @@ static bool result_style_followup(Cursor c, MdSurface *out)
     Cursor trial = c;
     const char *operation = "書換え";
     const char *referenced_operation = NULL;
+    size_t result_part = 0;
     bool explicit_target = false;
     MdSurfaceSpan target = {0};
     bool japanese_input = (unsigned char)trial.source[trial.tokens[trial.at].extent.begin] >= 0x80u;
@@ -2779,13 +2806,16 @@ static bool result_style_followup(Cursor c, MdSurface *out)
         (!strcmp(trial.tokens[trial.at].value,"書換え") ||
          !strcmp(trial.tokens[trial.at].value,"推敲"))) {
         operation = trial.tokens[trial.at++].value;
-        if (!style_result_reference(&trial,operation,&target,&referenced_operation)) return false;
+        if (!style_result_reference(&trial,operation,&target,&referenced_operation,&result_part)) return false;
         explicit_target = true;
     } else if (take_word(&trial,"make")) {
         if (!dialogue_since(&c,36u)) (void)take(&trial,ARTICLE);
-        if (!style_result_reference(&trial,operation,&target,&referenced_operation)) return false;
+        if (!style_result_reference(&trial,operation,&target,&referenced_operation,&result_part)) return false;
         explicit_target = true;
         japanese_input = false;
+    } else if (result_sentence_reference(&trial,&result_part)) {
+        explicit_target = true;
+        japanese_input = true;
     } else if (take(&trial,ANAPHOR)) {
         target = trial.tokens[trial.at-1u].span;
         explicit_target = true;
@@ -2798,6 +2828,7 @@ static bool result_style_followup(Cursor c, MdSurface *out)
     (void)take_phrase(&trial,"もっと");
     if (peek(&trial) != MOD_STYLE || !trial.tokens[trial.at].value) return false;
     const char *style = trial.tokens[trial.at++].value;
+    if (!strcmp(style,"自然") && trial.profile.c70_revision<69u) return false;
     if (japanese_input) {
         (void)take_phrase(&trial,"に");
         (void)take_phrase(&trial,"して");
@@ -2808,8 +2839,9 @@ static bool result_style_followup(Cursor c, MdSurface *out)
 
     MdSurface result = *out;
     if (!set_modifier(&result.style,style)) return false;
-    result.operation = operation;
+    result.operation = !strcmp(style,"自然") ? "書換え" : operation;
     result.referenced_operation = referenced_operation;
+    result.result_part = result_part;
     result.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
     if (explicit_target) result.object = target;
     *out = result;

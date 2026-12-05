@@ -110,6 +110,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R66] = MD_INPUT_VERSION_C70_R66,
     [MD_INPUT_C70_R67] = MD_INPUT_VERSION_C70_R67,
     [MD_INPUT_C70_R68] = MD_INPUT_VERSION_C70_R68,
+    [MD_INPUT_C70_R69] = MD_INPUT_VERSION_C70_R69,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -410,7 +411,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     }
     bool consumes_chat_result = grammar >= MD_INPUT_C70_R68 ?
                                 clause->kind == MD_SURFACE_CHAT : chat_consumes_result(clause);
-    bool names_chat_result = clause->object.end || details ||
+    bool names_chat_result = clause->object.end || details || clause->result_part ||
                              (grammar >= MD_INPUT_C70_R68 && clause->after_previous);
     if (chat_results && part && consumes_chat_result &&
         clause->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT && names_chat_result &&
@@ -632,6 +633,10 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
     if (clause->comparison_kind != MD_SURFACE_TARGET_NONE) {
         md_write(w,",\"比較先\":");
         write_chat_target(w,source,clause->comparison_kind,clause->comparison);
+    }
+    if (clause->result_part) {
+        md_write(w,",\"参照部分\":");
+        (void)write_count(w,clause->result_part);
     }
     if (clause->focus.end) {
         md_write(w,",\"抽出焦点\":");
@@ -1343,7 +1348,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R68) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R69) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;
@@ -1404,6 +1409,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R68,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R69,"ja",input);
 }
 
