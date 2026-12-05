@@ -6676,10 +6676,12 @@ static bool role_edit_entity(Slice phrase, bool english, unsigned role, Clause *
                             consume_suffix(&phrase,"！") || consume_suffix(&phrase,"？")))
         phrase=trim(phrase);
     if (!phrase.bytes) return false;
-    if (!english) return japanese_entity(phrase,role!=ARG_SUBJECT,false,frame,out);
+    Clause grammar=*frame;
+    grammar.japanese_entry=!english;
+    if (!english) return japanese_entity(phrase,role!=ARG_SUBJECT,false,&grammar,out);
     Slice terms[MAX_TOKENS];
     size_t count=english_tokens(phrase,terms), cursor=0;
-    return count && entity_prefix(terms,count,&cursor,role!=ARG_SUBJECT,frame,out) && cursor==count;
+    return count && entity_prefix(terms,count,&cursor,role!=ARG_SUBJECT,&grammar,out) && cursor==count;
 }
 
 static bool role_edit_clause_matches(const Clause *candidate, const Clause *question, unsigned edited_role,
@@ -6705,7 +6707,12 @@ static bool role_edit_clause_matches(const Clause *candidate, const Clause *ques
             const Referent *referent=compatible_referent(discourse,asked,NULL,
                                                          clause_argument(candidate,target),role);
             if (!referent || !same_referent(&referent->entity,actual,discourse->identity)) return false;
-        } else if (!same_referent(asked,actual,IDENTITY_LEGACY)) return false;
+        } else {
+            const MdSense *reading=NULL;
+            if (!same_referent(asked,actual,IDENTITY_LEGACY) &&
+                !matching_description(asked,actual,!question->japanese_entry,
+                                     clause_argument(candidate,target),false,&reading)) return false;
+        }
     }
     return true;
 }
@@ -6716,8 +6723,8 @@ static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsig
     size_t selected=sentence->count;
     for (size_t i=0;i<sentence->count;++i) {
         SentenceNode *node=&sentence->nodes[i];
-        if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped ||
-            !role_edit_clause_matches(&node->clause,question,role,discourse)) continue;
+        if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped) continue;
+        if (!role_edit_clause_matches(&node->clause,question,role,discourse)) continue;
         selected=i;
         if (++*matches>1u) return false;
     }
