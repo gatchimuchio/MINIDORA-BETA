@@ -4221,7 +4221,6 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
 
 static void remember_sentence(Discourse *discourse, const Sentence *sentence,
                               MdChatSpan source, bool english, ReferentIdentity identity) {
-    if (discourse->english != english) reset_discourse(discourse);
     if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
     bool asserted = asserted_branch(sentence,0);
     discourse->source = source;
@@ -5031,10 +5030,9 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     bool source_english = source_hint >= 0 ? source_hint != 0 :
                           discourse ? discourse->english : options->english;
     Slice parse_source = source;
-    const Entity *topic = options->discourse && discourse && discourse->count &&
-                          discourse->english == source_english ? previous_topic(discourse) : NULL;
-    if (!parsed && options->discourse && discourse && discourse->count &&
-        discourse->english == source_english) {
+    const Entity *topic = options->discourse && discourse && discourse->count ?
+                          previous_topic(discourse) : NULL;
+    if (!parsed && options->discourse && discourse && discourse->count) {
         Join leading = sentence_initial_join(source,source_english,options,&marker);
         MdLanguageLink link = independent_link(leading);
         if (link != MD_LANGUAGE_LINK_NONE) {
@@ -5075,7 +5073,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         }
     }
     if (!parsed) return false;
-    const Discourse *context = discourse && discourse->english == *english ? discourse : NULL;
+    const Discourse *context = options->discourse ? discourse : NULL;
     return resolve_discourse(sentence,context,*english,used);
 }
 
@@ -6581,7 +6579,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         const Discourse *context = NULL;
         /* Only the first separated operand can use proven earlier sentences
            before considering an unexpressed agent. No operand sees a sibling. */
-        if (parsed && i == 0 && used.unexpressed_agent && !operand_english && !discourse->english &&
+        if (parsed && i == 0 && used.unexpressed_agent && !operand_english &&
             (discourse->count || discourse->saturated)) {
             for (size_t node = 0; node < sentence.count; ++node)
                 if (agentless_event_shape(&sentence.nodes[node])) {
