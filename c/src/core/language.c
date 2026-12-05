@@ -5064,8 +5064,11 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     if (!parsed && options->temporal_evidence && discourse && discourse->past_event &&
         read_join(source,0,true,options,&marker) == JOIN_THEN) {
         Slice rest = after_sentence_initial_join(source,marker,true);
+        const Entity *topic = options->discourse ? previous_topic(discourse) : NULL;
+        Clause shared = {0};
+        if (topic) shared.subject = *topic;
         sentence->count = 0;
-        if (parse_sentence(rest,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence) &&
+        if (parse_sentence(rest,true,options,JOIN_NONE,topic ? &shared : NULL,false,0,false,NULL,sentence) &&
             sentence->nodes[0].join == JOIN_NONE && sentence->nodes[0].mood == STATEMENT &&
             ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time)) {
             if (inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
