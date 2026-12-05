@@ -2197,7 +2197,7 @@ static bool focused_chat_selection(Cursor c, MdSurface *out) {
 static bool requested_result(Cursor c, MdSurface *out) {
     if (!dialogue_since(&c,14u) || c.end-c.at != 2 ||
         (peek(&c) != ANAPHOR && peek(&c) != DEFINITE)) return false;
-    if (strcmp(out->operation,"翻訳") && strcmp(out->operation,"推敲") &&
+    if (c.profile.c70_revision < 68u && strcmp(out->operation,"翻訳") && strcmp(out->operation,"推敲") &&
         strcmp(out->operation,"書換え") && strcmp(out->operation,"再表示") &&
         strcmp(out->operation,"形式変換")) return false;
     static const struct { const char *noun, *operation; } names[] = {
@@ -2219,6 +2219,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
 {
     if (c.profile.dialogue && composition_action(out->operation) && !composition_arguments(&c,out)) return false;
     if (dialogue_since(&c,4u) && !strcmp(out->operation,"起草") && (out->draft_format = draft_format(c))) return true;
+    if (c.profile.c70_revision >= 68u && requested_result(c,out)) return true;
     if (c.profile.dialogue) select_topic_role(&c,out);
     if (dialogue_since(&c,13u) && !strcmp(out->operation,"要約") && c.at < c.end) {
         MdSurface modifiers=*out;
@@ -2231,7 +2232,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
     if (dialogue_since(&c,13u) &&
         (!strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約")) &&
         focused_chat_selection(c,out)) return true;
-    if (requested_result(c,out)) return true;
+    if (c.profile.c70_revision < 68u && requested_result(c,out)) return true;
     if (c.at == c.end) {
         if (!strcmp(out->operation,"再表示") || !strcmp(out->operation,"理由") ||
             !strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約") ||
@@ -6319,15 +6320,66 @@ static bool compound_save_modifier(Cursor tail)
             take_phrase(&tail,"結果をまとめて保存して")) && tail.at==tail.end;
 }
 
-static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
+static bool chat_action_start(Cursor c)
 {
     (void)take(&c,PLEASE);
     if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
     (void)take(&c,PLEASE);
-    if (peek(&c)!=CHAT_ACTION) return false;
-    MdSurface clause={.span={0,bytes}};
+    return peek(&c)==CHAT_ACTION;
+}
+
+static bool parse_chat_clause(Cursor c, MdSurface *out)
+{
+    if (c.at==c.end) return false;
+    MdSurface clause={0};
     if (!chat_request(c,&clause) || clause.kind!=MD_SURFACE_CHAT) return false;
-    *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
+    clause.span=(MdSurfaceSpan){c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
+    *out=clause;
+    return true;
+}
+
+static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!chat_action_start(c)) return false;
+    if (c.profile.c70_revision<68u) {
+        MdSurface clause={.span={0,bytes}};
+        if (!chat_request(c,&clause) || clause.kind!=MD_SURFACE_CHAT) return false;
+        *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
+        return true;
+    }
+    MdSurfaceDocument sequence={0};
+    Cursor current=c;
+    bool split=false;
+    bool complete=false;
+    while (sequence.count<MD_SURFACE_CLAUSES) {
+        bool found=false;
+        for (size_t i=current.at+1u; i+1u<current.end; ++i) {
+            Boundary boundary;
+            if (!clause_boundary(&current,i,&boundary)) continue;
+            Cursor right=current;
+            right.at=boundary.right_begin;
+            if (!chat_action_start(right)) continue;
+            Cursor left=current;
+            left.end=boundary.left_end;
+            MdSurface clause;
+            if (!parse_chat_clause(left,&clause)) continue;
+            sequence.clauses[sequence.count++]=clause;
+            current=right;
+            split=true;
+            found=true;
+            break;
+        }
+        if (found) continue;
+        MdSurface clause;
+        if (!parse_chat_clause(current,&clause)) return false;
+        if (split) clause.after_previous=true;
+        sequence.clauses[sequence.count++]=clause;
+        complete=true;
+        break;
+    }
+    if (!complete) return false;
+    if (!split) sequence.clauses[0].span=(MdSurfaceSpan){0,bytes};
+    *out=sequence;
     return true;
 }
 

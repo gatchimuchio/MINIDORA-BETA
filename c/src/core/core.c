@@ -2193,6 +2193,7 @@ static MdStatus chat_dialogue_source(const RequestContext *ctx,const MdJson *j,i
 static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int target,
                              ChatSource *source, DecisionDetails *d, const char **reason) {
     int kind_node = field(j,target,"種別"), id_node = field(j,target,"識別");
+    int expected_node = field(j,target,"成果操作");
     bool literal = str_is(j,kind_node,"原文");
     bool document = str_is(j,kind_node,"資料");
     bool judgment = str_is(j,kind_node,"判断");
@@ -2219,16 +2220,19 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
         *reason = "CHAT_TARGET_MISSING";
         return MD_OK;
     }
-    if (!object_size(j,target,id_node >= 0 ? 2u : 1u) ||
+    if (!object_size(j,target,1u+(id_node >= 0 ? 1u : 0u)+(expected_node >= 0 ? 1u : 0u)) ||
+        (expected_node >= 0 && (id_node >= 0 || !nonempty_string(j,expected_node))) ||
         (id_node >= 0 && (!nonempty_string(j,id_node) ||
          !md_identifier(j->nodes[id_node].text,j->nodes[id_node].text_len)))) return MD_REJECTED;
     const char *id = id_node >= 0 ? j->nodes[id_node].text : NULL;
-    if (ctx->bound_id && document == ctx->bound_document &&
+    if (ctx->bound_id && document == ctx->bound_document && expected_node < 0 &&
         (!id || (ctx->replacement_from && !strcmp(id,ctx->replacement_from)))) id = ctx->bound_id;
     if (judgment) {
-        id = chat_recheck_target(ctx,id,d);
-        bool known = preserve_chat_dependency(ctx,id,d);
-        const MdRecorded *prior = source->prefer_code && (ctx->grammar >= MD_INPUT_C70_R3) && !id ?
+        if (expected_node < 0) id = chat_recheck_target(ctx,id,d);
+        bool known = expected_node < 0 && preserve_chat_dependency(ctx,id,d);
+        const MdRecorded *prior = expected_node >= 0 ?
+                                  latest_typed_result(ctx,"会話",j->nodes[expected_node].text) :
+                                  source->prefer_code && (ctx->grammar >= MD_INPUT_C70_R3) && !id ?
                                   latest_typed_result(ctx,NULL,"関数生成") : latest_judgment(ctx,id);
         if ((ctx->grammar >= MD_INPUT_C70_R6) && source->prefer_code && !id) {
             const MdRecorded *fixed=latest_typed_result(ctx,NULL,"関数修正");
@@ -12793,7 +12797,10 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
                               const char *topic, size_t topic_length, DecisionDetails *d, const char **reason) {
     char result_text[MD_TEXT_LIMIT+1u];
     ChatSource source = {0};
-    if (operation==MD_CHAT_SUMMARY) source.prefer_source=true;
+    int expected_node=field(j,target,"成果操作"), id_node=field(j,target,"識別");
+    bool local_part=id_node>=0 && nonempty_string(j,id_node) &&
+                    local_chat_result(ctx,j->nodes[id_node].text)!=NULL;
+    if (operation==MD_CHAT_SUMMARY && expected_node<0 && !local_part) source.prefer_source=true;
     else {
         source.result_buffer=result_text;
         source.result_buffer_capacity=sizeof result_text;
