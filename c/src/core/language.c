@@ -4480,7 +4480,7 @@ static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool 
         if (!proved) proved = aligned;
     }
     if (same_concept && reversible) proved = reversible;
-    if (!first || !has_role_evidence || (!same_output && (!same_concept || !proved))) return false;
+    if (!first || (!same_output && (!has_role_evidence || !same_concept || !proved))) return false;
     e->sense = same_concept && proved ? proved : first;
     e->sense_established = same_concept && proved && proved->synset;
     if (preserve_role_types && same_concept && first_concept && !e->sense->synset && allowed.subtypes) {
