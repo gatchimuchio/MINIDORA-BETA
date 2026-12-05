@@ -1501,7 +1501,8 @@ static bool same_clause_candidate(const Clause *a, const Clause *b) {
            a->state_aspect == b->state_aspect && a->place == b->place &&
            a->placement_subject_types == b->placement_subject_types && a->tense == b->tense &&
            a->negative == b->negative && a->mood == b->mood && a->ability == b->ability &&
-           a->progressive == b->progressive && a->verbal_kind == b->verbal_kind;
+           a->progressive == b->progressive && a->perfect == b->perfect &&
+           a->verbal_kind == b->verbal_kind;
 }
 
 static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
@@ -2618,7 +2619,6 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                         if (c.progressive && c.verbal_kind == VERBAL_SIMPLE && (verb->flags & VB_ACTIVITY))
                             c.verbal_kind = VERBAL_ACTIVITY;
                     }
-                    if (c.progressive && c.verbal_kind == VERBAL_SIMPLE && !(verb->flags & VB_ACTIVITY)) continue;
                 } else if (type == 1) {
                     c.predicate = &predicates[entry];
                 } else if (typed_quality) {
@@ -2684,8 +2684,14 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 if (!japanese_participants(prefix,ambient_clause(&c) ? NULL : shared,&c) ||
                     (c.verbal_kind == VERBAL_RESULT_STATE && c.manner) ||
                     (c.place && !present(&c.location) && c.locative != LOCATIVE_LOCATION) ||
-                    (ambient_clause(&c) && present(&c.subject)) ||
-                    (c.time == TIME_YET && !c.negative) ||
+                    (ambient_clause(&c) && present(&c.subject))) continue;
+                if (c.verb && c.progressive && c.negative && c.time == TIME_YET) {
+                    c.perfect = true;
+                    c.progressive = false;
+                }
+                if (c.verb && c.progressive && c.verbal_kind == VERBAL_SIMPLE &&
+                    !(c.verb->flags & VB_ACTIVITY)) continue;
+                if ((c.time == TIME_YET && !c.negative) ||
                     (c.progressive && c.negative && c.verbal_kind != VERBAL_RESULT_STATE &&
                      c.verbal_kind != VERBAL_DURATIVE_STATE && !inflected &&
                      c.time != TIME_NOW && !observation)) continue;
@@ -3785,11 +3791,17 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         bool question = c->mood == QUESTION;
         bool static_state = c->state_aspect == STATE_STATIC && (c->predicate || c->quality || c->place);
         bool result_state = c->verbal_kind == VERBAL_RESULT_STATE;
-        bool activity = c->progressive && c->verbal_kind != VERBAL_DURATIVE_STATE && !result_state;
-        const char *aux = c->ability ? "can" : c->tense == FUTURE ? "will" :
-                          (static_state || result_state || activity) ? copula(&c->subject,c->tense) :
-                          (question || c->negative) ? c->tense == PAST ? "did" :
-                              third_singular(&c->subject) ? "does" : "do" : NULL;
+        bool perfect_event = c->perfect && c->verb && !result_state && !c->ability;
+        bool activity = c->progressive && !perfect_event &&
+                        c->verbal_kind != VERBAL_DURATIVE_STATE && !result_state;
+        const char *aux;
+        if (c->ability) aux = "can";
+        else if (perfect_event && c->tense != FUTURE)
+            aux = c->tense == PAST ? "had" : third_singular(&c->subject) ? "has" : "have";
+        else if (c->tense == FUTURE) aux = "will";
+        else if (static_state || result_state || activity) aux = copula(&c->subject,c->tense);
+        else aux = (question || c->negative) ? c->tense == PAST ? "did" :
+                       third_singular(&c->subject) ? "does" : "do" : NULL;
         if (question && aux) {
             english_word(w,aux,first);
             md_write(w," ");
@@ -3823,11 +3835,25 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
             word_space(w,verb_aspect(c->verb)->english_state);
         } else {
             char finite[32];
-            if (activity) {
+            if (perfect_event) {
+                if (c->tense == FUTURE) word_space(w,"have");
+                if (c->progressive) {
+                    word_space(w,"been");
+                    english_progressive(finite,c->verb);
+                    word_space(w,finite);
+                } else {
+                    const char *participle = english_participle(c->verb);
+                    if (!participle) { w->ok = false; return; }
+                    word_space(w,participle);
+                }
+            } else if (activity) {
                 if (c->tense == FUTURE) word_space(w,"be");
                 english_progressive(finite,c->verb);
-            } else english_finite(finite,c->verb,aux ? PRESENT : c->tense,aux ? false : third_singular(&c->subject));
-            word_space(w,finite);
+                word_space(w,finite);
+            } else {
+                english_finite(finite,c->verb,aux ? PRESENT : c->tense,aux ? false : third_singular(&c->subject));
+                word_space(w,finite);
+            }
             english_arguments(w,c,o->concise);
         }
     }
