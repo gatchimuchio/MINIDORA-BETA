@@ -2442,8 +2442,7 @@ static bool chat_body(Cursor c, MdSurface *out)
     if (dialogue_since(&c,17u) && !strcmp(out->operation,"起草") && english_draft(c,out)) return true;
     for (size_t i = c.at; i < c.end; ++i) {
         TokenKind kind = c.tokens[i].kind;
-        if (kind != MOD_STYLE && kind != MOD_IN && kind != MOD_AS && kind != TO && kind != AGAIN &&
-            kind != MOD_FORMAT && kind != MOD_LANGUAGE) continue;
+        if (!display_start(kind)) continue;
         Cursor target = c, modifiers = c;
         target.end = i;
         modifiers.at = i;
