@@ -205,6 +205,7 @@ typedef struct {
     MdChatSpan antecedent_clause; /* Earlier asserted clause within the source sentence. */
     MdChatSpan tense_basis; /* Supporting interval or event in the original text. */
     MdLanguageLink leading_link;
+    bool shared_subject; /* This linked English clause omits its repeated subject. */
     MdChatSpan link_source; /* Source connector before this translated or unresolved clause. */
     size_t term_count;
     MdLanguageTerm terms[MD_LANGUAGE_TERM_LIMIT];

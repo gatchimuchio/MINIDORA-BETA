@@ -11751,6 +11751,7 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
     }
     md_write(w,piece->term_count ? "{\"種別\":\"部分文\",\"本文\":" : "{\"種別\":\"文\",\"本文\":");
     md_quote_n(w,piece->text,strlen(piece->text));
+    if (piece->shared_subject) md_write(w,",\"共通主語\":true");
     md_write(w,",\"資料ID\":");
     md_quote_n(w,source->id,strlen(source->id));
     write_language_result_path(w,source);

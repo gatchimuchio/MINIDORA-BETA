@@ -3553,6 +3553,7 @@ static void english_word(MdWriter *w, const char *word, bool capital) {
 
 static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, bool first,
                           bool genitive_head,bool concise) {
+    (void)concise;
     const Pronoun *pronoun = e->anaphoric_surface ? e->anaphoric_surface : e->pronoun;
     if (pronoun) {
         if (en) english_word(w,object ? pronoun->object : pronoun->en,first);
@@ -3604,9 +3605,6 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             break;
         }
         if (genitive_head) article = NULL;
-        if (concise && !e->possessor &&
-            (e->determiner==DET_DEFINITE || e->determiner==DET_INDEFINITE || e->determiner==DET_NONE))
-            article = NULL;
         if (article) {
             english_word(w,article,first);
             md_write(w," ");
@@ -5353,11 +5351,15 @@ const char *md_language_link_word(MdLanguageLink link, bool english) {
     }
 }
 
-static void write_leading_link(MdWriter *writer, MdLanguageLink link, bool english) {
+static void write_leading_link(MdWriter *writer, MdLanguageLink link, bool english, bool lowercase) {
     const char *word = md_language_link_word(link,english);
     if (!word) return;
+    if (english && lowercase) {
+        word = link == MD_LANGUAGE_LINK_AND ? "and" :
+               link == MD_LANGUAGE_LINK_BUT ? "but" : "then";
+    }
     md_write(writer,word);
-    md_write(writer,english ? " " : "、");
+    if (!(english && lowercase)) md_write(writer,english ? " " : "、");
 }
 
 static bool separated_operands(const Sentence *sentence, const SentenceNode *node, bool english) {
@@ -5462,7 +5464,7 @@ static bool draft_body_node(const char *source, const Sentence *sentence, size_t
     piece->has_proper_name = !literal && sentence_has_proper_name(sentence);
     MdWriter writer = {piece->text,0,sizeof(piece->text),true};
     if (introduction) md_write(&writer,"Please note that ");
-    write_leading_link(&writer,piece->leading_link,options->english);
+    write_leading_link(&writer,piece->leading_link,options->english,false);
     if (literal) write_literal_report(&writer,node->raw,source_english,options->polite,introduction);
     else write_sentence(&writer,sentence,index,options,JOIN_NONE,
                         !introduction && piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
@@ -6641,7 +6643,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
             }
         }
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
-        write_leading_link(&writer,piece->leading_link,presentation.english);
+        write_leading_link(&writer,piece->leading_link,presentation.english,false);
         write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,
                        piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
         if (!writer.ok || writer.len > 4096-*total-written) return false;
@@ -6809,6 +6811,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         }
         const Entity *prior_topic = options->discourse ? previous_topic(&discourse) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
+        bool prior_english = discourse.english;
         MdLanguageGreeting greeting=MD_LANGUAGE_GREETING_NEUTRAL;
         bool greeting_english=false;
         bool greeting_sentence=operation==MD_LANGUAGE_TRANSLATE &&
@@ -6879,11 +6882,16 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         if (options->keep_source_language && source_language >= 0) presentation.english = source_language != 0;
         bool omit_subject = known && !presentation.english && used.subject_inherited;
         const SentenceNode *root = known ? &sentence->nodes[0] : NULL;
-        if (known && options->concise && !presentation.english &&
+        if (known && options->concise && presentation.english &&
+            (!options->keep_source_language || prior_english) &&
             (piece->leading_link == MD_LANGUAGE_LINK_AND || piece->leading_link == MD_LANGUAGE_LINK_THEN) &&
             root->join == JOIN_NONE && prior_topic && present(&root->clause.subject) &&
-            same_referent(&prior_topic_copy,&root->clause.subject,reference_identity(&used)))
+            root->mood == STATEMENT && !root->clause.passive_participle &&
+            !root->clause.fronted_site && !root->clause.site_topic && !english_fronted_link(&root->clause) &&
+            same_referent(&prior_topic_copy,&root->clause.subject,reference_identity(&used))) {
             omit_subject = true;
+            piece->shared_subject = true;
+        }
         bool same_language = (int)presentation.english == source_language;
         bool copy_edit = (operation == MD_LANGUAGE_POLISH ||
                           (operation == MD_LANGUAGE_DRAFT && contextual_draft)) &&
@@ -6901,7 +6909,8 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             heading = true;
         }
         bool copies_source = copy_edit && (!known || !options->polite);
-        if (!copies_source) write_leading_link(&w,piece->leading_link,presentation.english);
+        if (!copies_source) write_leading_link(&w,piece->leading_link,presentation.english,
+                                              piece->shared_subject);
         if (copies_source) {
             if (operation == MD_LANGUAGE_DRAFT) write_slice(&w,original);
             else polish_space(&w,original);

@@ -410,16 +410,39 @@ static bool write_guidance_comparison(MdWriter *w,const MdJson *j,int blocks,boo
 
 static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, unsigned depth);
 
+static bool joins_shared_subject(const MdJson *j, int previous, int current, bool english) {
+    const char *before_type = string_field(j,previous,"種別");
+    const char *after_type = string_field(j,current,"種別");
+    if (!english || !before_type || strcmp(before_type,"文") || !after_type ||
+        strcmp(after_type,"文") || !node_is(j,md_json_get(j,current,"共通主語"),MD_JSON_TRUE)) return false;
+    const char *relation = string_field(j,md_json_get(j,current,"接続"),"関係");
+    MdLanguageLink link = relation && !strcmp(relation,"並列") ? MD_LANGUAGE_LINK_AND :
+                          relation && !strcmp(relation,"順序") ? MD_LANGUAGE_LINK_THEN : MD_LANGUAGE_LINK_NONE;
+    const char *word = link == MD_LANGUAGE_LINK_AND ? "and" :
+                       link == MD_LANGUAGE_LINK_THEN ? "then" : NULL;
+    const char *before = string_field(j,previous,"本文"), *after = string_field(j,current,"本文");
+    size_t bytes = word ? strlen(word) : 0u, before_bytes = before ? strlen(before) : 0u;
+    return bytes && before_bytes && before[before_bytes-1u] == '.' && after &&
+           !strncmp(after,word,bytes) && after[bytes] == ' ';
+}
+
 static bool write_sequence(MdWriter *w, const MdJson *j, int array, bool english, bool list,
                            unsigned depth) {
     if (!node_is(j,array,MD_JSON_ARRAY) || j->nodes[array].child < 0) return false;
+    int previous = -1;
     for (int block = j->nodes[array].child; block >= 0; block = j->nodes[block].next) {
-        if (block != j->nodes[array].child) md_write(w,"\n");
+        if (previous >= 0) {
+            if (!list && joins_shared_subject(j,previous,block,english) && w->len && w->buf[w->len-1u] == '.') {
+                w->buf[w->len-1u] = ',';
+                md_write(w," ");
+            } else md_write(w,"\n");
+        }
         if (list) {
             for (unsigned indent = 1; indent < depth; ++indent) md_write(w,"  ");
             md_write(w,"- ");
         }
         if (!write_block(w,j,block,english,depth)) return false;
+        previous = block;
     }
     return w->ok;
 }
@@ -656,7 +679,10 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         bool body_has_link = false;
         if (word && body) {
             size_t bytes = strlen(word);
-            if (!strncmp(body,word,bytes)) {
+            bool starts_with_word = !strncmp(body,word,bytes);
+            if (english && !starts_with_word && body[0] == word[0]+('a'-'A'))
+                starts_with_word = !strncmp(body+1,word+1,bytes-1u);
+            if (starts_with_word) {
                 const char *tail = body+bytes;
                 body_has_link = !*tail || (english ? *tail == ' ' || *tail == ',' :
                                            !strncmp(tail,"、",strlen("、")));
