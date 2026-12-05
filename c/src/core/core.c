@@ -11642,6 +11642,9 @@ static const char *language_term_role(MdLanguageTermRole role) {
     case MD_LANGUAGE_TERM_SITE: return "活動場所";
     case MD_LANGUAGE_TERM_LOCATION: return "所在";
     case MD_LANGUAGE_TERM_ATTACHMENT: return "連体参照";
+    case MD_LANGUAGE_TERM_TOPIC: return "話題";
+    case MD_LANGUAGE_TERM_INTERLOCUTOR: return "会話相手";
+    case MD_LANGUAGE_TERM_SOURCE: return "情報源";
     }
     return NULL;
 }

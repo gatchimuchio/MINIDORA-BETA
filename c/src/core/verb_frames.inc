@@ -38,6 +38,14 @@ static const Verb contextual_verbs[] = {
     {"greet","greeted","挨拶する",V_SURU,ARG_RECIPIENT,"",ARG_RECIPIENT,MD_SEM_PERSON,0,FRAME_ANIMATE,NULL,false,0},
     {"thank","thanked","感謝する",V_SURU,ARG_RECIPIENT|ARG_REASON,"",ARG_RECIPIENT,FRAME_SOCIAL,0,FRAME_SOCIAL,NULL,false,0},
 
+    /* 会話の話題・相手も通常の格枠として扱う */
+    {"talk","talked","話す",V_SU,ARG_TOPIC|ARG_INTERLOCUTOR,NULL,0,FRAME_SOCIAL,0,0,NULL,false,VB_DIALOGUE_TALK},
+    {"speak","spoke","話す",V_SU,ARG_TOPIC|ARG_INTERLOCUTOR,NULL,0,FRAME_SOCIAL,0,0,NULL,false,VB_DIALOGUE_TALK|VB_ENGLISH_ONLY},
+    {"listen","listened","聞く",V_KU,ARG_DIRECT,NULL,0,FRAME_SOCIAL,FRAME_COMMUNICABLE|MD_SEM_EVENT,0,"to",false,VB_DIALOGUE_LISTEN},
+    {"listen","listened","聞く",V_KU,ARG_SOURCE,NULL,0,FRAME_SOCIAL,0,0,NULL,false,VB_DIALOGUE_LISTEN},
+    {"listen","listened","聴く",V_KU,ARG_DIRECT,NULL,0,FRAME_SOCIAL,FRAME_COMMUNICABLE|MD_SEM_EVENT,0,"to",false,VB_DIALOGUE_LISTEN|VB_JAPANESE_ONLY},
+    {"continue","continued","続ける",V_ICHIDAN,ARG_DIRECT,NULL,0,FRAME_SOCIAL,0,0,NULL,false,VB_DIALOGUE_CONTINUE},
+
     /* 移動と人・場所への関係 */
     {"go","went","行く",V_IKU,ARG_DESTINATION,"to",0,FRAME_MOBILE,0,FRAME_ESTABLISHMENT,NULL,false,0},
     {"come","came","来る",V_KURU,ARG_DESTINATION,"to",0,FRAME_MOBILE,0,FRAME_ESTABLISHMENT,NULL,false,0},

@@ -48,11 +48,14 @@ typedef enum {
     V_U, V_KU, V_GU, V_SU, V_TSU, V_NU, V_BU, V_MU, V_RU, V_ICHIDAN, V_SURU, V_KURU, V_IKU
 } Conjugation;
 enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16,
-       ARG_REASON = 32 };
+       ARG_REASON = 32, ARG_TOPIC = 64, ARG_INTERLOCUTOR = 128, ARG_SOURCE = 256 };
 enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
 enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
        VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16,
-       VB_ENTRY_ENCLOSED = 32, VB_ENTRY_MOUNTED = 64 };
+       VB_ENTRY_ENCLOSED = 32, VB_ENTRY_MOUNTED = 64,
+       VB_ENGLISH_ONLY = 1u << 14, VB_JAPANESE_ONLY = 1u << 15,
+       VB_DIALOGUE_TALK = 1u << 16, VB_DIALOGUE_LISTEN = 1u << 17,
+       VB_DIALOGUE_CONTINUE = 1u << 18 };
 enum { VB_PARTS_SHIFT = 7, VB_ASPECT_SHIFT = 9, VB_VERBAL_NEW = 1u << 13,
        VB_PARTS_MASK = (1u << (VB_ASPECT_SHIFT - VB_PARTS_SHIFT)) - 1u,
        VB_ASPECT_MASK = (VB_VERBAL_NEW - 1u) >> VB_ASPECT_SHIFT };
@@ -290,9 +293,20 @@ typedef struct {
 typedef struct {
     unsigned role;
     const char *english, *japanese;
-} ComplementRelation;
-static const ComplementRelation complement_relations[] = {
-    {ARG_REASON,"for","について"}
+    unsigned types;
+} ArgumentRelation;
+static const ArgumentRelation argument_relations[] = {
+    {ARG_REASON,"for","について",0},
+    {ARG_TOPIC,"about","について",0},
+    {ARG_INTERLOCUTOR,"to","と",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_INTERLOCUTOR,NULL,"に",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_SOURCE,"to","から",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_DIRECT,NULL,"を",0},
+    {ARG_DESTINATION|ARG_RECIPIENT,NULL,"に",0},
+    {ARG_DESTINATION,NULL,"へ",0},
+    {ARG_SITE,NULL,"で",0},
+    {ARG_SUBJECT,NULL,"は",0},
+    {ARG_SUBJECT,NULL,"が",0}
 };
 
 typedef struct {
@@ -429,17 +443,12 @@ static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
 static bool dialogue_wh_nominal(Slice word, bool english) {
     return dialogue_wh_kind(word,english) != DIALOGUE_WH_NONE;
 }
-static const ComplementRelation *complement_relation(unsigned role) {
-    for (size_t i = 0; i < sizeof(complement_relations)/sizeof(*complement_relations); ++i)
-        if (complement_relations[i].role == role) return &complement_relations[i];
+static const ArgumentRelation *argument_relation(unsigned role) {
+    for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i)
+        if (argument_relations[i].role == role) return &argument_relations[i];
     return NULL;
 }
 
-static unsigned complement_preposition(Slice token) {
-    for (size_t i = 0; i < sizeof(complement_relations)/sizeof(*complement_relations); ++i)
-        if (folded(token,complement_relations[i].english)) return complement_relations[i].role;
-    return 0;
-}
 static bool blank(unsigned char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; }
 
 static Slice trim(Slice s) {
@@ -1314,7 +1323,11 @@ typedef struct { unsigned types, refined_types, subtypes; bool strict; } RoleCon
 typedef enum { ROLE_EXCLUDED, ROLE_UNPROVED, ROLE_MATCH } RoleMatch;
 
 static RoleConstraint clause_role(const Clause *clause, size_t role) {
-    if (role >= 4u) return (RoleConstraint){0};
+    if (role >= 4u) {
+        if (role >= clause_entity_count(clause)) return (RoleConstraint){0};
+        const ArgumentRelation *relation = argument_relation(clause->arguments[role-4u].role);
+        return (RoleConstraint){.types=relation ? relation->types : 0};
+    }
     if (role == 3 || (clause->place && role == 2)) return (RoleConstraint){.types=PLACE_TYPES};
     if (clause->place && role == 0) return (RoleConstraint){.types=clause->placement_subject_types};
     if (clause->predicative_sense && role == 0) {
@@ -1480,7 +1493,8 @@ static bool verb_available(const Clause *clause, const Verb *verb, bool english)
     return (clause->aspectual || !(verb->flags & VB_NEW)) &&
            (clause->verbal_aspect || !(verb->flags & VB_VERBAL_NEW)) &&
            (clause->composite_predicates || !verb_parts_id(verb)) &&
-           (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) || (clause->transport_entry && english));
+           (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) || (clause->transport_entry && english)) &&
+           (!(verb->flags & VB_ENGLISH_ONLY) || english) && (!(verb->flags & VB_JAPANESE_ONLY) || !english);
 }
 
 static const Modifier *manner_english(Slice word) {
@@ -1560,19 +1574,22 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
     if (!c->verb) return english_arguments_base_parse(tokens,n,at,displaced_particle,c);
     Clause winner = {0};
     bool found = false;
-    for (size_t boundary = at+1u; boundary < n; ++boundary) {
-        unsigned role = complement_preposition(tokens[boundary]);
-        if (!role || !(c->verb->roles & role) || clause_has_argument(c,role)) continue;
-        Clause trial = *c;
-        if (!clause_add_argument(&trial,role,(Entity){0})) continue;
-        Entity *argument = clause_entity(&trial,clause_entity_count(&trial)-1u);
-        size_t tail = boundary+1u;
-        if (!entity_prefix(tokens,n,&tail,true,&trial,argument) || tail != n ||
-            !english_arguments_parse(tokens,boundary,at,displaced_particle,&trial) ||
-            !clause_roles_match(&trial)) continue;
-        if (found) return false;
-        winner = trial;
-        found = true;
+    for (size_t boundary = at; boundary < n; ++boundary) {
+        for (size_t r = 0; r < sizeof(argument_relations)/sizeof(*argument_relations); ++r) {
+            unsigned role = argument_relations[r].role;
+            if (!argument_relations[r].english || !folded(tokens[boundary],argument_relations[r].english) ||
+                !(c->verb->roles & role) || clause_has_argument(c,role)) continue;
+            Clause trial = *c;
+            if (!clause_add_argument(&trial,role,(Entity){0})) continue;
+            Entity *argument = clause_entity(&trial,clause_entity_count(&trial)-1u);
+            size_t tail = boundary+1u;
+            if (!entity_prefix(tokens,n,&tail,true,&trial,argument) || tail != n ||
+                !english_arguments_parse(tokens,boundary,at,displaced_particle,&trial) ||
+                !clause_roles_match(&trial)) continue;
+            if (found) return false;
+            winner = trial;
+            found = true;
+        }
     }
     if (found) {
         *c = winner;
@@ -2277,13 +2294,6 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     return true;
 }
 
-typedef struct { const char *text; unsigned role; } Particle;
-static const Particle argument_particles[] = {
-    {"について",ARG_REASON},
-    {"を",ARG_DIRECT},{"に",ARG_DESTINATION|ARG_RECIPIENT},{"へ",ARG_DESTINATION},{"で",ARG_SITE},
-    {"は",ARG_SUBJECT},{"が",ARG_SUBJECT}
-};
-
 static bool particle_at(Slice s, size_t at, const char *key) {
     size_t n = strlen(key);
     return n <= s.bytes-at && !memcmp(s.text+at,key,n);
@@ -2355,16 +2365,17 @@ static bool japanese_arguments(Slice s, Clause *c) {
             return true;
         }
     }
-    static const Particle position_particles[] = {
-        {"の中に",ARG_DESTINATION},{"に",ARG_DESTINATION},{"は",ARG_SUBJECT},{"が",ARG_SUBJECT}
+    static const ArgumentRelation position_particles[] = {
+        {ARG_DESTINATION,NULL,"の中に",0},{ARG_DESTINATION,NULL,"に",0},
+        {ARG_SUBJECT,NULL,"は",0},{ARG_SUBJECT,NULL,"が",0}
     };
-    const Particle *particles = c->place ? position_particles : argument_particles;
+    const ArgumentRelation *particles = c->place ? position_particles : argument_relations;
     size_t count = c->place ? sizeof(position_particles)/sizeof(*position_particles) :
-                             sizeof(argument_particles)/sizeof(*argument_particles);
+                             sizeof(argument_relations)/sizeof(*argument_relations);
     for (size_t i = 0; i < count; ++i) {
-        const Particle *p = &particles[i];
+        const ArgumentRelation *p = &particles[i];
         unsigned role = (c->place ? ARG_DESTINATION : c->verb ? c->verb->roles : 0u) & p->role;
-        if (p->text && !strcmp(p->text,"へ") && c->verb &&
+        if (p->japanese && !strcmp(p->japanese,"へ") && c->verb &&
             (c->verb->roles & ARG_RECIPIENT) && !(c->verb->roles & ARG_DESTINATION))
             role = ARG_RECIPIENT;
         bool site = c->semantic_roles && p->role == ARG_SITE && !role;
@@ -2382,10 +2393,10 @@ static bool japanese_arguments(Slice s, Clause *c) {
                     clause_has_argument(c,role))) continue;
         for (size_t at = 1; at < s.bytes; ++at) {
             Entity argument = {0};
-            if (!particle_at(s,at,p->text)) continue;
+            if (!p->japanese || !particle_at(s,at,p->japanese)) continue;
             Slice raw = trim(slice(s.text,at));
-            size_t after = at+strlen(p->text);
-            if (p->text && !strcmp(p->text,"へ") && role == ARG_RECIPIENT &&
+            size_t after = at+strlen(p->japanese);
+            if (!strcmp(p->japanese,"へ") && role == ARG_RECIPIENT &&
                 particle_at(s,after,"の")) after += strlen("の");
             Clause trial = *c;
             if (c->locative_references && exact(raw,"そこ")) {
@@ -2408,13 +2419,13 @@ static bool japanese_arguments(Slice s, Clause *c) {
             } else if (role & (ARG_DESTINATION|ARG_RECIPIENT)) {
                 trial.location = argument;
                 trial.adjunct = role;
-                trial.location_marker = p->text;
+                trial.location_marker = p->japanese;
                 if (c->place) trial.place = i == 0 ? PLACE_WITHIN : PLACE_AT;
             } else if (!clause_add_argument(&trial,role,argument)) continue;
             if (!c->place && c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
                 particle_at(s,after,"は")) {
                 if (site) trial.site_topic = true;
-                else trial.topic_location_particle = p->text;
+                else trial.topic_location_particle = p->japanese;
                 after += strlen("は");
             }
             Slice rest = after_japanese_constituent(slice(s.text+after,s.bytes-after),&trial);
@@ -2861,8 +2872,9 @@ typedef struct {
 } LanguageBoundaries;
 
 static bool relation_overlaps_particle(Slice source, size_t at, size_t width) {
-    for (size_t i = 0; i < sizeof(argument_particles)/sizeof(*argument_particles); ++i) {
-        const char *particle = argument_particles[i].text;
+    for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i) {
+        const char *particle = argument_relations[i].japanese;
+        if (!particle) continue;
         size_t bytes = strlen(particle);
         if (bytes + strlen("、") == width && particle_at(source,at,particle) &&
             particle_at(source,at+bytes,"、")) return true;
@@ -3683,7 +3695,7 @@ static void english_arguments(MdWriter *w,const Clause *c,bool concise) {
     for (size_t i = 0; parts->after[i]; ++i) word_space(w,parts->after[i]);
     for (size_t i = 0; i < c->argument_count; ++i) {
         const ClauseArgument *argument = &c->arguments[i];
-        const ComplementRelation *relation = complement_relation(argument->role);
+        const ArgumentRelation *relation = argument_relation(argument->role);
         if (!relation) { w->ok = false; return; }
         word_space(w,relation->english);
         md_write(w," ");
@@ -3866,7 +3878,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     if (abstract_destination) write_japanese_linked_argument(w,c);
     for (size_t i = 0; i < c->argument_count; ++i) {
         const ClauseArgument *argument = &c->arguments[i];
-        const ComplementRelation *relation = complement_relation(argument->role);
+        const ArgumentRelation *relation = argument_relation(argument->role);
         if (!relation) { w->ok = false; return; }
         write_entity(w,&argument->entity,false,true,false,false);
         md_write(w,relation->japanese);
@@ -4799,6 +4811,9 @@ static MdLanguageTermRole term_role(const Clause *c, size_t index) {
     unsigned role = clause_entity_role(c,index);
     if (role == ARG_SUBJECT) return MD_LANGUAGE_TERM_SUBJECT;
     if (role == ARG_DIRECT) return MD_LANGUAGE_TERM_OBJECT;
+    if (role == ARG_TOPIC) return MD_LANGUAGE_TERM_TOPIC;
+    if (role == ARG_INTERLOCUTOR) return MD_LANGUAGE_TERM_INTERLOCUTOR;
+    if (role == ARG_SOURCE) return MD_LANGUAGE_TERM_SOURCE;
     if (index >= 4u) return MD_LANGUAGE_TERM_ATTACHMENT;
     if (role == ARG_SITE) return MD_LANGUAGE_TERM_SITE;
     if (c->place || (c->verbal_kind == VERBAL_DURATIVE_STATE && linked_place(c,role)))
@@ -5829,6 +5844,9 @@ static void dialogue_role_label(MdWriter *writer, bool english, unsigned role) {
     else if (role==ARG_DESTINATION) md_write(writer,english ? "destination" : "到達先");
     else if (role==ARG_SITE) md_write(writer,english ? "location" : "場所");
     else if (role==ARG_REASON) md_write(writer,english ? "reason" : "理由");
+    else if (role==ARG_TOPIC) md_write(writer,english ? "topic" : "話題");
+    else if (role==ARG_INTERLOCUTOR) md_write(writer,english ? "interlocutor" : "会話相手");
+    else if (role==ARG_SOURCE) md_write(writer,english ? "source" : "情報源");
     else md_write(writer,english ? "argument" : "補足対象");
 }
 
@@ -6064,13 +6082,20 @@ static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *
     return matched;
 }
 
-static const Verb dialogue_verbs[] = {
-    {.en="talk",.ja="話す",.conjugation=V_SU,.roles=ARG_DIRECT,.link="about"},
-    {.en="speak",.ja="話す",.conjugation=V_SU,.roles=ARG_DIRECT,.link="about"},
-    {.en="listen",.ja="聞く",.conjugation=V_KU,.roles=ARG_DIRECT,.link="to"},
-    {.en="listen",.ja="聴く",.conjugation=V_KU,.roles=ARG_DIRECT,.link="to"},
-    {.en="continue",.ja="続ける",.conjugation=V_ICHIDAN,.roles=ARG_DIRECT}
-};
+static bool dialogue_verb_available(const Verb *verb, bool english) {
+    const unsigned dialogue = VB_DIALOGUE_TALK|VB_DIALOGUE_LISTEN|VB_DIALOGUE_CONTINUE;
+    return (verb->flags & dialogue) && (!(verb->flags & VB_ENGLISH_ONLY) || english) &&
+           (!(verb->flags & VB_JAPANESE_ONLY) || !english);
+}
+
+static bool dialogue_link_matches(const Verb *verb, Slice link) {
+    if (verb->object_link && folded(link,verb->object_link)) return true;
+    for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i)
+        if (argument_relations[i].english && (verb->roles & argument_relations[i].role) &&
+            folded(link,argument_relations[i].english))
+            return true;
+    return false;
+}
 
 static bool english_checkin(Slice *words, size_t n, Interaction *out) {
     static const Verb ongoing[] = {{.en="do"},{.en="feel"}};
@@ -6108,18 +6133,14 @@ static bool english_checkin(Slice *words, size_t n, Interaction *out) {
 }
 
 static bool english_dialogue_reference(Slice *words, size_t n, MdLanguageInteractionTopic *topic) {
-    if (n == 1) return folded(words[0],"it") || folded(words[0],"this") || folded(words[0],"that");
-    if (!(folded(words[0],"this") || folded(words[0],"that") ||
-          folded(words[0],"these") || folded(words[0],"those"))) return false;
+    if (n == 1 && (folded(words[0],"it") || folded(words[0],"this") || folded(words[0],"that") ||
+                   folded(words[0],"these") || folded(words[0],"those"))) return true;
     Clause grammar = {.extended=true,.contextual=true,.semantic_roles=true,.noun_morphology=true};
     Nominal nominal;
     size_t cursor = 0;
     if (!english_nominal(words,n,&cursor,true,&grammar,&nominal) ||
-        cursor != n || !has_noun(&nominal) || nominal.name.bytes) return false;
-    static const char *const common_topics[] = {"thing","things","story","stories","topic","topics","subject"};
-    for (size_t i = 0; i < sizeof(common_topics)/sizeof(*common_topics); ++i)
-        if (folded(nominal.surface,common_topics[i])) return true;
-    *topic = classified_dialogue_topic(nominal.surface,true);
+        cursor != n || (!has_noun(&nominal) && !nominal.pronoun && !nominal.name.bytes)) return false;
+    if (topic) *topic = classified_dialogue_topic(nominal.surface,true);
     return true;
 }
 
@@ -6162,21 +6183,24 @@ static bool english_conversation(Slice *words, size_t n, bool question, Interact
 
     Slice predicate = words[at++];
     const Verb *verb = NULL;
-    for (size_t i = 0; i < sizeof(dialogue_verbs)/sizeof(*dialogue_verbs); ++i) {
-        const Verb *candidate = &dialogue_verbs[i];
-        bool listening = !strcmp(candidate->en,"listen");
-        if (listening == desire || !folded(predicate,candidate->en)) continue;
+    bool listening = false;
+    for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
+        const Verb *candidate = &contextual_verbs[i];
+        if (!dialogue_verb_available(candidate,true)) continue;
+        bool candidate_listening = (candidate->flags & VB_DIALOGUE_LISTEN) != 0u;
+        if (candidate_listening == desire || !folded(predicate,candidate->en)) continue;
         verb = candidate;
+        listening = candidate_listening;
         break;
     }
     if (!verb) return false;
-    if (!verb->link) {
+    if (verb->flags & VB_DIALOGUE_CONTINUE) {
         if (at == end || !folded(words[at],"talking")) return false;
         ++at;
     }
     Slice term = predicate;
     if (at < end) {
-        if (!verb->link || at+1 == end || !folded(words[at],verb->link)) return false;
+        if (at+1 == end || !dialogue_link_matches(verb,words[at])) return false;
         ++at;
         if (!english_dialogue_reference(words+at,end-at,&out->topic) && (desire || at+1 != end ||
             (!folded(words[at],pronouns[P_I].object) && !folded(words[at],pronouns[P_WE].object)))) return false;
@@ -6216,22 +6240,36 @@ static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, Interact
         return false;
     MdLanguageObservationSubject subject = dialogue_subject(c.subject.head.pronoun);
     if (subject == MD_LANGUAGE_SUBJECT_UNSTATED && present(&c.subject)) return false;
+    const ClauseArgument *topic = NULL;
+    for (size_t i = 0; i < c.argument_count; ++i)
+        if (c.arguments[i].role == ARG_TOPIC) {
+            topic = &c.arguments[i];
+            break;
+        }
     c.object.head.surface = trim(c.object.head.surface);
     if (present(&c.object)) {
-        Slice term = c.interaction_object;
-        bool demonstrative = japanese_demonstrative(&term) &&
-                             has_noun(&c.object.head) && !c.object.head.name.bytes;
         if (c.object.relation != NOMINAL_SIMPLE ||
             (c.object.head.possessor && !is_speaker(dialogue_subject(c.object.head.possessor)))) return false;
-        if (!japanese_dialogue_reference(c.interaction_object,&out->topic) &&
-            !japanese_dialogue_reference(c.object.head.surface,&out->topic)) {
-            if (!demonstrative) return false;
+        if (c.object.head.opaque) {
+            if (!japanese_dialogue_reference(c.interaction_object,&out->topic) &&
+                !japanese_dialogue_reference(c.object.head.surface,&out->topic)) return false;
+        } else {
+            if (!has_noun(&c.object.head) && !c.object.head.pronoun && !c.object.head.name.bytes)
+                return false;
             out->topic = classified_dialogue_topic(c.object.head.surface,false);
         }
     }
+    if (topic) {
+        const Nominal *head = &topic->entity.head;
+        if (head->opaque) {
+            if (!japanese_dialogue_reference(head->surface,&out->topic)) return false;
+        } else if (!has_noun(head) && !head->pronoun && !head->name.bytes) return false;
+        else out->topic = classified_dialogue_topic(head->surface,false);
+        out->term = head->surface;
+    }
     out->subject = subject;
     out->actor = c.interaction_subject;
-    if (c.interaction_object.bytes) out->term = c.interaction_object;
+    if (!topic && c.interaction_object.bytes) out->term = c.interaction_object;
     out->time = c.time;
     out->temporal = c.time_surface;
     return true;
@@ -6262,9 +6300,10 @@ static bool japanese_checkin(Slice body, Interaction *out) {
 static bool japanese_conversation(Slice body, bool question, Interaction *out) {
     static const char *const benefactive[] = {"くれる","くれます"};
     static const char *const permission[] = {"いい","よい"};
-    for (size_t i = 0; i < sizeof(dialogue_verbs)/sizeof(*dialogue_verbs); ++i) {
-        const Verb *verb = &dialogue_verbs[i];
-        bool listening = !strcmp(verb->en,"listen");
+    for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
+        const Verb *verb = &contextual_verbs[i];
+        if (!dialogue_verb_available(verb,false)) continue;
+        bool listening = (verb->flags & VB_DIALOGUE_LISTEN) != 0u;
         Slice prefix = body;
         char form[96];
         if (question) {
@@ -6309,7 +6348,7 @@ static bool japanese_conversation(Slice body, bool question, Interaction *out) {
         if (!dialogue_japanese_arguments(prefix,verb,&trial) || past_time(trial.time) ||
             future_time(trial.time) || (trial.subject != MD_LANGUAGE_SUBJECT_UNSTATED &&
             (listening ? trial.subject != MD_LANGUAGE_SUBJECT_ADDRESSEE : !is_speaker(trial.subject))) ||
-            (!verb->link && !trial.term.bytes))
+            ((verb->flags & VB_DIALOGUE_CONTINUE) && !trial.term.bytes))
             continue;
         if (!trial.term.bytes) trial.term = slice(prefix.text+prefix.bytes,body.bytes-prefix.bytes);
         trial.kind = MD_LANGUAGE_INTERACTION_LISTEN;
