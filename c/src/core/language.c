@@ -3972,7 +3972,7 @@ static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
     } else {
         const SentenceNode *first_node = &s->nodes[node->first];
         const SentenceNode *second_node = &s->nodes[node->second];
-        bool shared_subject = o->concise &&
+        bool shared_subject =
             (node->join == JOIN_AND || node->join == JOIN_THEN || node->join == JOIN_BUT) &&
             first_node->join == JOIN_NONE && second_node->join == JOIN_NONE &&
             first_node->clause.mood != QUESTION && second_node->clause.mood != QUESTION &&
