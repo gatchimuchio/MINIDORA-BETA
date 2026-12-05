@@ -4049,7 +4049,8 @@ typedef struct {
     Referent items[REFERENT_LIMIT];
     size_t count;
     MdChatSpan source;
-    bool english, saturated, sequence_event, ambiguous_place;
+    bool english, saturated, sequence_event, sequence_subject_valid, ambiguous_place;
+    size_t sequence_subject;
     Tense event_tense;
     Time event_time;
     ReferentIdentity identity;
@@ -4211,6 +4212,7 @@ static void reset_discourse(Discourse *discourse) {
     discourse->count = 0;
     discourse->saturated = false;
     discourse->sequence_event = false;
+    discourse->sequence_subject_valid = false;
     discourse->ambiguous_place = false;
 }
 
@@ -4237,7 +4239,8 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
 
 static bool asserted_join(Join join) {
     return join == JOIN_AND || join == JOIN_BUT || join == JOIN_THEN ||
-           join == JOIN_CAUSE || join == JOIN_AFTER || join == JOIN_WHEN || join == JOIN_WHILE;
+           join == JOIN_CAUSE || join == JOIN_BEFORE || join == JOIN_AFTER ||
+           join == JOIN_WHEN || join == JOIN_WHILE;
 }
 
 static bool past_branch(const Sentence *sentence, size_t index) {
@@ -4264,17 +4267,38 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
            asserted_branch(sentence,node->second);
 }
 
+static const SentenceNode *sequence_tail(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    switch (node->join) {
+    case JOIN_NONE:
+        return node;
+    case JOIN_AND:
+    case JOIN_BUT:
+    case JOIN_THEN:
+    case JOIN_CAUSE:
+    case JOIN_AFTER:
+        return sequence_tail(sentence,node->second);
+    case JOIN_BEFORE:
+        return sequence_tail(sentence,node->first);
+    default:
+        return NULL;
+    }
+}
+
 static void remember_sentence(Discourse *discourse, const Sentence *sentence,
                               MdChatSpan source, bool english, ReferentIdentity identity) {
     if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
     bool asserted = asserted_branch(sentence,0);
+    const SentenceNode *event = asserted && english ? sequence_tail(sentence,0) : NULL;
     discourse->source = source;
     discourse->english = english;
-    bool past_event = historical_event(&sentence->nodes[0]);
-    bool present_event = simple_asserted_event(&sentence->nodes[0],PRESENT);
-    discourse->sequence_event = asserted && english && (past_event || present_event);
+    bool past_event = event && historical_event(event);
+    bool present_event = event && simple_asserted_event(event,PRESENT);
+    discourse->sequence_event = event && present(&event->clause.subject) &&
+                                (past_event || present_event);
+    discourse->sequence_subject_valid = false;
     discourse->event_tense = past_event ? PAST : PRESENT;
-    discourse->event_time = discourse->sequence_event && past_event ? sentence->nodes[0].clause.time : TIME_NONE;
+    discourse->event_time = discourse->sequence_event && past_event ? event->clause.time : TIME_NONE;
     discourse->identity = identity;
     for (size_t i = 0; i < discourse->count; ++i) {
         discourse->items[i].roles = 0u;
@@ -4284,9 +4308,21 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
         const SentenceNode *node = &sentence->nodes[i];
         if (node->join == JOIN_NONE) remember_clause(discourse,&node->clause);
     }
+    if (discourse->sequence_event && !discourse->saturated) {
+        for (size_t i = 0; i < discourse->count; ++i) {
+            if (!same_referent(&discourse->items[i].entity,&event->clause.subject,identity)) continue;
+            discourse->sequence_subject = i;
+            discourse->sequence_subject_valid = true;
+            break;
+        }
+        if (!discourse->sequence_subject_valid) discourse->sequence_event = false;
+    }
 }
 
 static const Entity *previous_topic(const Discourse *discourse) {
+    if (discourse->sequence_event && discourse->sequence_subject_valid &&
+        discourse->sequence_subject < discourse->count)
+        return &discourse->items[discourse->sequence_subject].entity;
     const Entity *subject = NULL;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *referent = &discourse->items[i];
@@ -4693,8 +4729,7 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     unsigned link = clause->verb ? linked_role(clause->verb) : 0;
     unsigned missing = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
                        (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
-    bool infer_optional_link = (link & (ARG_DESTINATION|ARG_RECIPIENT)) != 0u && !present(roles[2]);
-    if (!missing && !infer_optional_link) return true;
+    if (!missing) return true;
     if (!discourse || discourse->saturated) return !missing;
     OmissionSearch search = {0};
     unsigned unresolved = missing;
@@ -4728,26 +4763,7 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         bind_referent(roles[i],search.result[i],used);
         if (i == 2) clause->adjunct = link;
     }
-    if (infer_optional_link && !present(roles[2])) {
-        const Referent *participant = NULL;
-        bool ambiguous = false;
-        for (size_t i = 0; i < discourse->count; ++i) {
-            const Referent *candidate = &discourse->items[i];
-            const Entity *entity = &candidate->entity;
-            if (candidate->anchor_only || argument_match(entity,allowed[2]) != ROLE_MATCH ||
-                same_referent(entity,roles[0],discourse->identity) ||
-                same_referent(entity,roles[1],discourse->identity)) continue;
-            if (participant && !same_referent(&participant->entity,entity,discourse->identity)) {
-                ambiguous = true;
-                break;
-            }
-            participant = candidate;
-        }
-        if (participant && !ambiguous) {
-            bind_referent(roles[2],participant,used);
-            clause->adjunct = link;
-        }
-    }
+
     return true;
 }
 
