@@ -2041,6 +2041,18 @@ static bool japanese_composed_draft(Cursor c, MdSurface *out)
             size_t after = format_at+width;
             if (after < end && c.tokens[after].kind == OBJECT) ++after;
             if (after != end) continue;
+            Cursor header = c;
+            header.end = format_at;
+            MdSurface metadata = *out;
+            if (composition_arguments(&header,&metadata) && header.at == header.end) {
+                metadata.draft_format = format;
+                metadata.action = (MdSurfaceSpan){0};
+                metadata.object = (MdSurfaceSpan){0};
+                metadata.object_kind = MD_SURFACE_TARGET_NONE;
+                metadata.referenced_operation = NULL;
+                *out = metadata;
+                return true;
+            }
             for (size_t split = c.at+1; split <= format_at; ++split) {
                 bool comma = c.tokens[split-1].kind == COMMA;
                 bool modifier = split < format_at &&
