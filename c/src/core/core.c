@@ -11402,8 +11402,6 @@ struct SpecializedCapability {
     const char *applicability_ref;
     const CapabilityContractProfile *contract;
     const char *invoker;
-    const char *history_ids[4];
-    size_t history_id_count;
     SpecializedEvaluator evaluate;
 };
 
@@ -11448,8 +11446,63 @@ static const CapabilityContractProfile capability_control = {
     "外部作用なし", {"適用外","前提不足","型不一致","資源上限","技術失敗"}, 5u
 };
 
+typedef struct {
+    const char *capability_id;
+    const char *history_id;
+} CapabilityHistoryLink;
+
+/* Shared many-to-many links keep lineage out of per-capability fixed arrays. */
+static const CapabilityHistoryLink capability_history_links[] = {
+    {"answer-speech-output","RS-LOCAL-VOICE-OUTPUT"},
+    {"bounded-goal-calculation","PY-BETA-PROGRESS-BOUNDS"},
+    {"bounded-goal-calculation","PY-GOAL-PROGRESS"},
+    {"bounded-image-edit","RS-IMAGE-ARTIFACT"},
+    {"bounded-png-drawing","RS-IMAGE-ARTIFACT"},
+    {"complex-matrix-classification","PY-SCIENCE-MATRIX"},
+    {"contextual-dialogue-event","RS-V62-ACTIVITY-CONTEXT"},
+    {"contextual-dialogue-event","RS-V62-CONSULTATION"},
+    {"csv-group-statistics","RS-CSV-EXACT-GROUP"},
+    {"csv-group-statistics","RS-V5-STATISTICS-REUSE"},
+    {"csv-group-statistics","RS-XLSX-CELL-AGGREGATE"},
+    {"csv-inner-join","RS-CSV-FORMAT-AND-JOIN"},
+    {"csv-structure","RS-CSV-FORMAT-AND-JOIN"},
+    {"dated-news-evidence","RS-V5-BODY-SOURCE-SELECTION"},
+    {"evidence-choice","PY-RESEARCH-CORE"},
+    {"evidence-choice","PY-RESEARCH-SPECIAL"},
+    {"exact-csv-svg","RS-CSV-SVG-CHART"},
+    {"exact-finite-distribution","RS-EXACT-FINITE-DISTRIBUTION"},
+    {"exact-linear-system","RS-EXACT-LINEAR"},
+    {"exact-option-decision","RS-OPTION-DECISION"},
+    {"exact-projective-probability","PY-SCIENCE-QUANTUM"},
+    {"exact-quantum-expectation","PY-SCIENCE-QUANTUM"},
+    {"exact-rational-arithmetic","RS-RATIONAL"},
+    {"exact-rational-arithmetic","RS-V61-WEB-JSON-CHAIN"},
+    {"exact-spectral-probability","PY-SCIENCE-QUANTUM"},
+    {"exact-scientific-model","PY-SCIENCE-ASTRONOMY"},
+    {"exact-scientific-model","PY-SCIENCE-CHEMISTRY"},
+    {"exact-scientific-model","PY-SCIENCE-EXTENSION"},
+    {"exact-scientific-model","PY-SCIENCE-FIELD"},
+    {"exact-scientific-model","PY-SCIENCE-PROBABILITY"},
+    {"exact-scientific-model","PY-SCIENCE-QUANTUM"},
+    {"exact-scientific-model","PY-SCIENCE-RELATIVITY"},
+    {"exact-scientific-model","PY-SCIENCE-STRUCTURE"},
+    {"exact-scientific-model","PY-SCIENCE-MATRIX"},
+    {"fiction-composition","RS-SHORT-FICTION"},
+    {"finite-function-boundary-repair","RS-LIMITED-CODE-REPAIR"},
+    {"finite-function-generation","RS-CODE-FINITE"},
+    {"finite-function-inspection","RS-CODE-FINITE-INSPECTION"},
+    {"finite-function-verification","RS-CODE-FINITE"},
+    {"json-pointer","RS-JSON-EXACT-SOURCE"},
+    {"json-pointer","RS-V61-WEB-JSON-CHAIN"},
+    {"local-document-search","RS-READ-LOCAL"},
+    {"scoped-document-relations","PY-HDS-DOC-SCOPE"},
+    {"short-notice-translation","RS-SPANISH-SHORT-TRANSLATION"},
+    {"table-group-mean-maximum","RS-V5-STATISTICS-REUSE"},
+    {"virtual-wasi-execution","RS-LOCAL-WASM"}
+};
+
 #define REGISTER_SPECIALIZED(op, target, id, fn, profile) \
-    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, {NULL,NULL,NULL,NULL}, 0u, fn}
+    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, fn}
 
 /* Only a core-selected operation reaches one of these pure evaluators.
  * Network retrieval and result export retain their separate authority checks. */
@@ -11550,10 +11603,13 @@ static void write_specialized_capability(MdWriter *w,
     md_write(w,",\"呼出関数\":");
     md_quote_n(w,capability->invoker,strlen(capability->invoker));
     md_write(w,",\"履歴能力ID\":[");
-    for (size_t i=0;i<capability->history_id_count;++i) {
-        if (i) md_write(w,",");
-        const char *id=capability->history_ids[i];
-        md_quote_n(w,id,strlen(id));
+    bool first_history=true;
+    for (size_t i=0;i<sizeof(capability_history_links)/sizeof(capability_history_links[0]);++i) {
+        const CapabilityHistoryLink *link=&capability_history_links[i];
+        if (strcmp(link->capability_id,capability->id)) continue;
+        if (!first_history) md_write(w,",");
+        md_quote_n(w,link->history_id,strlen(link->history_id));
+        first_history=false;
     }
     md_write(w,"],\"結果状態\":");
     md_quote_n(w,state ? state : "結果不明",strlen(state ? state : "結果不明"));

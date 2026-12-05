@@ -6,6 +6,8 @@ Acceptance of the full set of C70 inherited capabilities remains open.
 
 The [lineage register](docs/C70_LINEAGE.jsonl) contains 93 historical records across several stages. Its overall C-status totals (4 connected, 86 partially connected, 2 not implemented in C, 1 historical non-success) are not C70 acceptance totals. The recorded routes place 64 records in C70's direct execution scope, one schema-migration record in the C70-to-C80 handoff, and 28 in other stages. Only 45 of the 64 direct records currently carry a C70-specific confirmation reference; the other 19 have no such reference. C70 remains open, and its C50 and C60 prerequisites also remain open.
 
+Specialized registrations obtain historical IDs from one shared many-to-many link table in the C core. These links describe the registered processing path; they do not close unconfirmed or otherwise unresolved lineage records.
+
 ## Windows
 
 Use Visual Studio 2022 Build Tools with MSVC and the Windows SDK. From this directory in PowerShell:
