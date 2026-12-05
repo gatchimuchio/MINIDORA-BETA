@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.90` (input contract `C70.r72`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot `0.1.0-dev.C70.91` (input contract `C70.r72`). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -32,6 +32,7 @@ Run `sh build.sh` from this directory with a C17 compiler. The executable is `bu
 - A repeated activity remains one shared topic across time modifiers; a topic-only follow-up asks for clarification when several records fit, while a more specific quoted utterance selects its own source.
 - Common English and Japanese greetings retain their time-of-day meaning when translated.
 - Concise rewrites keep English determiners and can join adjacent clauses when the source explicitly links them and their subjects match.
+- Verb-specific argument frames use one shared subject, object, and recipient path; `tell` and `say` accept content arguments rather than physical artifacts.
 - `短い童話を書いて。主人公は澪。舞台は岬。小道具は鈴。読者は幼児。本文は三文。` composes a labeled fictional narrative from the specified brief. `その物語を二文にして` changes its length. A brief supports one to eight sentences and up to three props. The JSONL result contains the plot, ordered events, source references and text.
 - `「図書館は明日9時30分に開館しません。」をスペイン語に翻訳して` translates a supported short sentence. `Haz esa traducción más informal.` revises the register of the earlier translation in the same conversation. Unsupported words and unresolved tense are reported.
 
