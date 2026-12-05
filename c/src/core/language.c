@@ -1483,6 +1483,44 @@ static unsigned missing_roles(const Clause *c) {
     return c->verb ? c->verb->required & ~supplied : 0;
 }
 
+typedef struct {
+    Clause best;
+    unsigned missing;
+    bool found, ambiguous;
+} ClauseChoice;
+
+static unsigned clause_choice_missing(const Clause *clause) {
+    unsigned absent = missing_roles(clause);
+    return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(&clause->subject) ? 1u : 0u) +
+           ((absent & ARG_DIRECT) ? 1u : 0u) + ((absent & ~ARG_DIRECT) ? 1u : 0u);
+}
+
+static bool same_clause_candidate(const Clause *a, const Clause *b) {
+    return a->verb == b->verb && a->predicate == b->predicate && a->quality == b->quality &&
+           a->state_aspect == b->state_aspect && a->place == b->place &&
+           a->placement_subject_types == b->placement_subject_types && a->tense == b->tense &&
+           a->negative == b->negative && a->mood == b->mood && a->ability == b->ability &&
+           a->progressive == b->progressive && a->verbal_kind == b->verbal_kind;
+}
+
+static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
+    unsigned missing = clause_choice_missing(candidate);
+    if (!choice->found || missing < choice->missing) {
+        choice->best = *candidate;
+        choice->missing = missing;
+        choice->found = true;
+        choice->ambiguous = false;
+    } else if (missing == choice->missing && !same_clause_candidate(&choice->best,candidate)) {
+        choice->ambiguous = true;
+    }
+}
+
+static bool clause_choice_result(const ClauseChoice *choice, Clause *out) {
+    if (!choice->found || choice->ambiguous) return false;
+    *out = choice->best;
+    return true;
+}
+
 static const Verb *clause_verbs(const Clause *c, size_t *count) {
     *count = c->semantic_roles ? sizeof(contextual_verbs)/sizeof(*contextual_verbs) :
                                  sizeof(verbs)/sizeof(*verbs);
@@ -1566,7 +1604,7 @@ static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
         c->adjunct = linked_role(v);
         if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
     }
-    return !missing_roles(c) && clause_roles_match(c);
+    return (c->lexical_entities || !missing_roles(c)) && clause_roles_match(c);
 }
 
 static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
@@ -2099,7 +2137,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
     }
     size_t count;
     const Verb *inventory = clause_verbs(c,&count);
-    Clause winner = {0};
+    ClauseChoice choice = {0};
     for (size_t i = 0; i < count; ++i) {
         Clause trial = *c;
         trial.verb = &inventory[i];
@@ -2146,12 +2184,9 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             }
         }
         if (trial.interaction_activity) trial.finite_surface = form;
-        if (winner.verb) return false;
-        winner = trial;
+        clause_choice_consider(&choice,&trial);
     }
-    if (!winner.verb) return false;
-    *c = winner;
-    return true;
+    return clause_choice_result(&choice,c);
 }
 
 static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
@@ -2169,7 +2204,7 @@ static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
     Slice form = tokens[at++];
     size_t count;
     const Verb *inventory = clause_verbs(c,&count);
-    Clause winner = {0};
+    ClauseChoice choice = {0};
     for (size_t i = 0; i < count; ++i) {
         if (!folded(form,inventory[i].en) || (inventory[i].flags & VB_AMBIENT) ||
             !verb_available(c,&inventory[i],true)) continue;
@@ -2181,12 +2216,9 @@ static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
             return english_tail(tokens,n,at,c);
         }
         if (!english_tail(tokens,n,at,&trial)) continue;
-        if (winner.verb) return false;
-        winner = trial;
+        clause_choice_consider(&choice,&trial);
     }
-    if (!winner.verb) return false;
-    *c = winner;
-    return true;
+    return clause_choice_result(&choice,c);
 }
 
 static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *shared,
@@ -2508,9 +2540,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
         }
     size_t verb_count;
     const Verb *inventory = clause_verbs(&(Clause){.semantic_roles=o->semantic_roles},&verb_count);
-    bool found = false, ambiguous = false;
-    unsigned best_missing = 0;
-    Clause winner = {0};
+    ClauseChoice choice = {0};
     size_t inventory_types = o->observations ? (o->interaction_activity ? 5u : 4u) :
                              o->predicative_aspect ? 7u : o->semantic_roles ? 3u : 2u;
     for (size_t type = 0; type < inventory_types; ++type) {
@@ -2675,30 +2705,11 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     *out = c;
                     return true;
                 }
-                if (found && winner.verb == c.verb && winner.predicate == c.predicate &&
-                    winner.quality == c.quality && winner.state_aspect == c.state_aspect &&
-                    winner.place == c.place && winner.placement_subject_types == c.placement_subject_types &&
-                    winner.tense == c.tense &&
-                    winner.negative == c.negative && winner.mood == c.mood && winner.ability == c.ability &&
-                    winner.progressive == c.progressive && winner.verbal_kind == c.verbal_kind)
-                    continue;
-                unsigned absent = missing_roles(&c);
-                unsigned missing = (c.mood != DIRECTIVE && !ambient_clause(&c) && !present(&c.subject) ? 1u : 0u) +
-                                   ((absent & ARG_DIRECT) ? 1u : 0u) +
-                                   ((absent & ~ARG_DIRECT) ? 1u : 0u);
-                if (!found || missing < best_missing) {
-                    winner = c;
-                    found = true;
-                    best_missing = missing;
-                    ambiguous = false;
-                } else if (missing == best_missing) {
-                    ambiguous = true;
-                }
+                clause_choice_consider(&choice,&c);
             }
         }
     }
-    if (found && !ambiguous) *out = winner;
-    return found && !ambiguous;
+    return clause_choice_result(&choice,out);
 }
 
 
