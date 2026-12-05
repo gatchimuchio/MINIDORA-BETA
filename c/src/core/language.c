@@ -1,2741 +1,7096 @@
-YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éí×_<Ûtèµ©hºÚn¶X§zÍHÚ[˜ÛYH›[™ÝXYÙKšƒBˆÚ[˜ÛYH›^XÛÛ‹šƒBˆÚ[˜ÛYHœÙ[œÙ\ËšƒBˆÚ[˜ÛYH‹‹‹Ú[\›˜[šƒBˆÚ[˜ÛYHÝ[ËšƒBˆÚ[˜ÛYHÝX‹šƒBˆÚ[˜ÛYHÝš[™ËšƒBƒB‹Êˆ^XØ[[šY\È[›ÝH›Û\ÈÚ\™YžHHÛÈÜ˜[[X\œËˆ[™›XÝ[Û‹Bˆ\™Ý[Y[XÙ[Y[Û\š]H[™[\Ü˜[]X[YšXØ][Ûˆ\™HÛÛ\ÜÚ][Û˜[ˆ
-‹ÃB\YYˆÝXÝÃBˆÛÛœÝÚ\ˆ
-™[‹
-œ\˜[
-š˜NÃBˆ›ÛÛ\XÚ\[\œÛÛŽÃBˆ[œÚYÛ™Y\\ÎÃBˆZ[Ì—ÝÞ[œÙ]ÃBŸH›Ý[ŽÃBœÝ]XÈÛÛœÝ›Ý[ˆ›Ý[œÖ×HHÃBˆÈ˜›ÛÚÈ‹˜›ÛÚÜÈ‹¹§+‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕŽÌLŸKÈ›]\ˆ‹›]\œÈ‹¹¢bùí&H‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕŒMŒ_KÈœ™\Ü‹œ™\ÜÈ‹¹h,ydb¹¦î‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕÌŒNÌKBˆÈ™š[H‹™š[\È‹¸àåxà¨xà©8àêÈ‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕLMŸKÈ™ØÝ[Y[‹™ØÝ[Y[È‹º,áù¥¦H‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕÌÌßKÈ›Y\ÜØYÙH‹›Y\ÜØYÙ\È‹¸àèxààøà®øàï8à®‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈ™Ü˜]]YH‹•S¹¡'ú+'H‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈ[šÜÈ‹•S¸àb¹é/‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈ™ÛÜˆ‹™ÛÜœÈ‹¸àâxà¨ˆ‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕÌŒŒMÌŒKÈÚ[™ÝÈ‹Ú[™ÝÜÈ‹¹ê¤È‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕNÍKÈœ›ÛÛH‹œ›ÛÛ\È‹º`ê9lbÈ‹˜[ÙK˜[ÙKQÔÑSWÓÐÐUSÓ‹KBˆÈœØÚÛÛ‹œØÚÛÛÈ‹¹ki¹¨(H‹YK˜[ÙKQÔÑSWÓÐÐUSÓŸQÔÑSWÓÔ‘ÐS’VUSÓ‹KÈ›Ù™šXÙH‹›Ù™šXÙ\È‹¹.¢ùbæy¢`‹YK˜[ÙKQÔÑSWÓÐÐUSÓŸQÔÑSWÓÔ‘ÐS’VUSÓ‹KÈœ›Ú™XÝ‹œ›Ú™XÝÈ‹º*"9å.È‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈ›YY][™È‹›YY][™ÜÈ‹¹/&º+l‹˜[ÙK˜[ÙKQÔÑSWÑU‘S•KÈÛÜšÈ‹•S¹.åy.¢È‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈ\ÚÈ‹\ÚÜÈ‹¹/g9©kH‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈœØÚY[H‹œØÚY[\È‹¹.¢9k¦º(j‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕMLÌŽKÈœ[ˆ‹œ[œÈ‹º*"9å.ù¨b‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈœ™\Ý[‹œ™\Ý[È‹¹íd9§§‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈ˜ÛÛ˜XÝ‹˜ÛÛ˜XÝÈ‹¹idyí!9¦î‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕLŒMKÈXÚÙ]‹XÚÙ]È‹¹b!ùë)ˆ‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕLNÌN_KÈš[™›Ü›X][Ûˆ‹•S¹ áyh,H‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈœ›Ø›[H‹œ›Ø›[\È‹¹ecúhc‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈœ]Y\Ý[Ûˆ‹œ]Y\Ý[ÛœÈ‹º,ê¹ecÈ‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈ˜[œÝÙ\ˆ‹˜[œÝÙ\œÈ‹¹ëe8àb‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKBˆÈ™]šXÙH‹™]šXÙ\È‹º(áyïkˆ‹YK˜[ÙKQÔÑSWÐT•QPÕKÈ™]H‹•S¸àáøàï8à¯È‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈœÝ][Ûˆ‹œÝ][ÛœÈ‹ºiáH‹˜[ÙK˜[ÙKQÔÑSWÓÐÐUSÓ‹KBˆÈX[H‹X[\È‹¸ààxàï8àè‹YK˜[ÙKQÔÑSWÓÔ‘ÐS’VUSÓ‹KÈœ\œÛÛˆ‹œ[ÜH‹¹.®ˆ‹YKYKQÔÑSWÔT”ÓÓ‹KÈ™œšY[™‹™œšY[™È‹¹câù.®ˆ‹YKYKQÔÑSWÔT”ÓÓ‹KBˆÈ˜ÛÛXYÝYH‹˜ÛÛXYÝY\È‹¹d#9`æˆ‹YKYKQÔÑSWÔT”ÓÓ‹KBˆÈXXÚ\ˆ‹XXÚ\œÈ‹¹ab9å'È‹YKYKQÔÑSWÔT”ÓÓ‹KÈœÝY[‹œÝY[È‹¹ki¹å'È‹YKYKQÔÑSWÔT”ÓÓ‹KÈ™ØÝÜˆ‹™ØÝÜœÈ‹¹c.ùn*È‹YKYKQÔÑSWÔT”ÓÓ‹KBˆÈ˜Ú[‹˜Ú[™[ˆ‹¹kd8àjxà ˆ‹YKYKQÔÑSWÔT”ÓÓ‹KÈ™[\ÞYYH‹™[\ÞYY\È‹¹é/¹dèH‹YKYKQÔÑSWÔT”ÓÓ‹KÈœ]Y[‹œ]Y[È‹¹ ¨ú !H‹YKYKQÔÑSWÔT”ÓÓ‹KBˆÈ™ÙÈ‹™ÙÜÈ‹¹â«‹YK˜[ÙKQÔÑSWÐS’SPSKÈ˜Ø]‹˜Ø]È‹¹ã*È‹YK˜[ÙKQÔÑSWÐS’SPSKÈØ]\ˆ‹•S¹¬-‹˜[ÙK˜[ÙKQÔÑSWÔÕP”ÕSÑKKÈ˜ÛÙ™™YH‹•S¸à¬øàï8àä¸àï‹˜[ÙK˜[ÙKQÔÑSWÔÕP”ÕSÑKKBˆÈXH‹•S¸àbº#-ˆ‹˜[ÙK˜[ÙKQÔÑSWÔÕP”ÕSÑKKÈ™›ÛÙ‹•SºhçøànyâjH‹˜[ÙK˜[ÙKQÔÑSWÑ“ÓÑKÈ˜œ™XZÙ˜\Ý‹•S¹§'zhçÈ‹˜[ÙK˜[ÙKQÔÑSWÑU‘S•KBˆÈ›[˜Ú‹•S¹¦/:hçÈ‹˜[ÙK˜[ÙKQÔÑSWÑU‘S•KÈ™[›™\ˆ‹•S¹i%zhçÈ‹˜[ÙK˜[ÙKQÔÑSWÑU‘S•KÈœ›ØY‹œ›ØYÈ‹º`dú-ëÈ‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕMŒŸKBˆÈœXÚØYÙH‹œXÚØYÙ\È‹º#mùâjH‹˜[ÙK˜[ÙKQÔÑSWÐT•QPÕÎÌLßKÈ˜\È‹˜\Ù\È‹¸àä8à®H‹YK˜[ÙKQÔÑSWÐT•QPÕŽLLMŸKÈ˜Z[ˆ‹˜Z[œÈ‹ºfîú.âˆ‹YK˜[ÙKQÔÑSWÐT•QPÕŽ_KBˆÈ›[™ÝXYÙH‹›[™ÝXYÙ\È‹º* :*§ˆ‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈ‘[™Û\Ú‹•Sº"ìz*§ˆ‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕKÈ’˜\[™\ÙH‹•S¹¥éy§+:*§ˆ‹˜[ÙK˜[ÙKQÔÑSWÐP”ÕPÕCBŸNÃBƒB\YYˆÝXÝÈÛÛœÝÚ\ˆ
-™[‹
-›Øš™XÝ
-œÜÜÙ\ÜÚ]™K
-š˜NÈ›ÛÛ\˜[ÈH›Û›Ý[ŽÃB™[[HÈÒKÖSÕKÒKÔÒKÒUÕÑKÕVHNÃBœÝ]XÈÛÛœÝ›Û›Ý[ˆ›Û›Ý[œÖ×HHÃBˆÈ’H‹›YH‹›^H‹¹éàH‹˜[Ù_KÈž[ÝH‹ž[ÝH‹ž[Ý\ˆ‹¸à`¸àj¸àgÈ‹Y_KÈšH‹š[H‹š\È‹¹oo‹˜[Ù_KBˆÈœÚH‹š\ˆ‹š\ˆ‹¹oo9ilÈ‹˜[Ù_KÈš]‹š]‹š]È‹¸àgxà£‹˜[Ù_KÈÙH‹\È‹›Ý\ˆ‹¹éàxàgøàhH‹Y_KBˆÈ^H‹[H‹Z\ˆ‹¹oo8à¢H‹Y_CBŸNÃBƒB\YYˆ[[HÃBˆ—ÕK—ÒÕK—ÑÕK—ÔÕK—ÕÕK—Ó•K—Ð•K—ÓUK—Ô•K—ÒPÒQS‹—ÔÕT•K—ÒÕT•K—ÒRÕCBŸHÛÛšYØ][ÛŽÃB™[[HÈT‘×ÑT‘PÕHKT‘×ÑTÕSUSÓˆH‹T‘×Ô‘PÒTQS•HT‘×ÔÒUHHT‘×ÔÕP’‘PÕHM‹BˆT‘×Ô‘PTÓÓˆHÌ‹T‘×ÕÔPÈHT‘×ÒS•T“ÐÕUÔˆHLŽT‘×ÔÓÕTÑHHMˆNÃB™[[HÈPÑWÕTTÈHQÔÑSWÓÐÐUSÓˆQÔÑSWÓÔ‘ÐS’VUSÓˆNÃB™[[HÈ—ÐPÕU’UHHK—ÐSP’QS•H‹—Ó‘UÈHBˆ—ÔÕP’‘PÕÐÓÓ•‘VPSÑHH—ÓS’×Ð“ÐT‘P“HHM‹Bˆ—ÑS•–WÑSÓÔÑQHÌ‹—ÑS•–WÓSÕS•QHBˆ—ÑS‘ÓTÒÓÓ“HH]HM—ÒTS‘TÑWÓÓ“HH]HMKBˆ—ÑPSÑÕQWÕSÈH]HM‹—ÑPSÑÕQWÓTÕSˆH]HMËBˆ—ÑPSÑÕQWÐÓÓ•S•QHH]HNNÃB™[[HÈ—ÔT•×ÔÒQ•HË—ÐTÔPÕÔÒQ•HL—Õ‘TSÓ‘UÈH]HLËBˆ—ÔT•×ÓPTÒÈH
-]H
-—ÐTÔPÕÔÒQ•H—ÔT•×ÔÒQ•
-JHH]KBˆ—ÐTÔPÕÓPTÒÈH
-—Õ‘TSÓ‘UÈH]JHˆ—ÐTÔPÕÔÒQ•NÃB\YYˆ[[HÈT•×Ó“Ó‘KT•×ÓPRÑWÒS—ÕSQKT•×ÐT”’U‘WÒS—ÕSQKT•×ÒS‘ÓÕ‘T‹T•×ÔPÒ×ÕTH™YXØ]T\ÒYÃB\YYˆÝXÝÃBˆÛÛœÝÚ\ˆ
-˜™Y›Ü™VÍK
-˜Y\–ÍNÃBˆ›ÛÛÙ\\˜X›NÃBŸH™YXØ]T\ÎÃBœÝ]XÈÛÛœÝ™YXØ]T\È™YXØ]WÜ\Ö×HHÃBˆÔT•×Ó“Ó‘WHHÞÓ•SKÓ•SK˜[Ù_KBˆÔT•×ÓPRÑWÒS—ÕSQWHHÞÈš]‹š[ˆ‹[YHŸKÓ•SK˜[Ù_KBˆÔT•×ÐT”’U‘WÒS—ÕSQWHHÞÓ•SKÈš[ˆ‹[YHŸK˜[Ù_KBˆÔT•×ÒS‘ÓÕ‘T—HHÞÈ›Ý™\ˆŸKÓ•SKY_KBˆÔT•×ÔPÒ×ÕTHHÞÈ\ŸKÓ•SKY_CBŸNÃB\YYˆ[[HÈ‘TSÔÒSTK‘TSÐPÕU’UK‘TSÔ‘TÕSÔÕUK‘TSÑTUU‘WÔÕUHH™\˜˜[\ÜXÝÃB\YYˆ[[HÃBˆ‘TSÑ”SQWÓ“Ó‘K‘TSÑ”SQWÔ‘TÒQSÑK‘TSÑ”SQWÓÔS‹‘TSÑ”SQWÐÓÔÑQBˆ‘TSÑ”SQWÓÕ‘T‹‘TSÑ”SQWÐ”“ÒÑS‹‘TSÑ”SQWÔÕUSÓT–K‘TSÑ”SQWÓÕÓ‘T”ÒTBŸH™\˜\ÜXÝYÃB\YYˆÝXÝÃBˆ™\˜˜[\ÜXÝ\ÜXÝÃBˆÛÛœÝÚ\ˆ
-™[™Û\ÚÜÝ]NÃBˆ›ÛÛ[™Û\ÚØÛÜ[\—Ú[œ]ÃBŸH™\˜\ÜXÝÃBœÝ]XÈÛÛœÝ™\˜\ÜXÝ™\˜—Ø\ÜXÝÖ×HHÃBˆÕ‘TSÑ”SQWÓ“Ó‘WHHÕ‘TSÔÒSTK•S˜[Ù_KBˆÕ‘TSÑ”SQWÔ‘TÒQSÑWHHÕ‘TSÑTUU‘WÔÕUK•S˜[Ù_KBˆÕ‘TSÑ”SQWÓÔS—HHÕ‘TSÔ‘TÕSÔÕUK›Ü[ˆ‹Y_KBˆÕ‘TSÑ”SQWÐÓÔÑQHHÕ‘TSÔ‘TÕSÔÕUK˜ÛÜÙY‹˜[Ù_KBˆÕ‘TSÑ”SQWÓÕ‘T—HHÕ‘TSÔ‘TÕSÔÕUK›Ý™\ˆ‹Y_KBˆÕ‘TSÑ”SQWÐ”“ÒÑS—HHÕ‘TSÔ‘TÕSÔÕUK˜œ›ÚÙ[ˆ‹˜[Ù_KBˆÕ‘TSÑ”SQWÔÕUSÓT–WHHÕ‘TSÔ‘TÕSÔÕUKœÝ][Û˜\žH‹˜[Ù_KBˆÕ‘TSÑ”SQWÓÕÓ‘T”ÒTHHÕ‘TSÑTUU‘WÔÕUK•S˜[Ù_CBŸNÃBˆÙYš[™H‘T—ÔT•ÊY
-H
+#include "language.h"
+#include "lexicon.h"
+#include "senses.h"
+#include "../internal.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-[œÚYÛ™Y
-JY
-H—ÔT•×ÔÒQ•
-CBˆÙYš[™H‘T—ÐTÔPÕ
-Y
-H
+/* Lexical entries denote roles shared by the two grammars. Inflection,
+   argument placement, polarity and temporal qualification are compositional. */
+typedef struct {
+    const char *en, *plural, *ja;
+    bool participant, person;
+    unsigned types;
+    uint32_t synset;
+} Noun;
+static const Noun nouns[] = {
+    {"book","books","æœ¬",false,false,MD_SEM_ARTIFACT,2870092},{"letter","letters","æ‰‹ç´™",false,false,MD_SEM_ARTIFACT,6624161},{"report","reports","å ±å‘Šæ›¸",false,false,MD_SEM_ARTIFACT,7218470},
+    {"file","files","ãƒ•ã‚¡ã‚¤ãƒ«",false,false,MD_SEM_ARTIFACT,6508816},{"document","documents","è³‡æ–™",false,false,MD_SEM_ARTIFACT,6470073},{"message","messages","ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸",false,false,MD_SEM_ABSTRACT,0},
+    {"gratitude",NULL,"æ„Ÿè¬",false,false,MD_SEM_ABSTRACT,0},{"thanks",NULL,"ãŠç¤¼",false,false,MD_SEM_ABSTRACT,0},
+    {"door","doors","ãƒ‰ã‚¢",false,false,MD_SEM_ARTIFACT,3221720},{"window","windows","çª“",false,false,MD_SEM_ARTIFACT,4587648},{"room","rooms","éƒ¨å±‹",false,false,MD_SEM_LOCATION,0},
+    {"school","schools","å­¦æ ¡",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"office","offices","äº‹å‹™æ‰€",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"project","projects","è¨ˆç”»",false,false,MD_SEM_ABSTRACT,0},
+    {"meeting","meetings","ä¼šè­°",false,false,MD_SEM_EVENT,0},{"work",NULL,"ä»•äº‹",false,false,MD_SEM_ABSTRACT,0},{"task","tasks","ä½œæ¥­",false,false,MD_SEM_ABSTRACT,0},
+    {"schedule","schedules","äºˆå®šè¡¨",false,false,MD_SEM_ARTIFACT,6495328},{"plan","plans","è¨ˆç”»æ¡ˆ",false,false,MD_SEM_ABSTRACT,0},{"result","results","çµæžœ",false,false,MD_SEM_ABSTRACT,0},
+    {"contract","contracts","å¥‘ç´„æ›¸",false,false,MD_SEM_ARTIFACT,6520944},{"ticket","tickets","åˆ‡ç¬¦",false,false,MD_SEM_ARTIFACT,6518719},{"information",NULL,"æƒ…å ±",false,false,MD_SEM_ABSTRACT,0},
+    {"problem","problems","å•é¡Œ",false,false,MD_SEM_ABSTRACT,0},{"question","questions","è³ªå•",false,false,MD_SEM_ABSTRACT,0},{"answer","answers","ç­”ãˆ",false,false,MD_SEM_ABSTRACT,0},
+    {"device","devices","è£…ç½®",true,false,MD_SEM_ARTIFACT,0},{"data",NULL,"ãƒ‡ãƒ¼ã‚¿",false,false,MD_SEM_ABSTRACT,0},{"station","stations","é§…",false,false,MD_SEM_LOCATION,0},
+    {"team","teams","ãƒãƒ¼ãƒ ",true,false,MD_SEM_ORGANIZATION,0},{"person","people","äºº",true,true,MD_SEM_PERSON,0},{"friend","friends","å‹äºº",true,true,MD_SEM_PERSON,0},
+    {"colleague","colleagues","åŒåƒš",true,true,MD_SEM_PERSON,0},
+    {"teacher","teachers","å…ˆç”Ÿ",true,true,MD_SEM_PERSON,0},{"student","students","å­¦ç”Ÿ",true,true,MD_SEM_PERSON,0},{"doctor","doctors","åŒ»å¸«",true,true,MD_SEM_PERSON,0},
+    {"child","children","å­ã©ã‚‚",true,true,MD_SEM_PERSON,0},{"employee","employees","ç¤¾å“¡",true,true,MD_SEM_PERSON,0},{"patient","patients","æ‚£è€…",true,true,MD_SEM_PERSON,0},
+    {"dog","dogs","çŠ¬",true,false,MD_SEM_ANIMAL,0},{"cat","cats","çŒ«",true,false,MD_SEM_ANIMAL,0},{"water",NULL,"æ°´",false,false,MD_SEM_SUBSTANCE,0},{"coffee",NULL,"ã‚³ãƒ¼ãƒ’ãƒ¼",false,false,MD_SEM_SUBSTANCE,0},
+    {"tea",NULL,"ãŠèŒ¶",false,false,MD_SEM_SUBSTANCE,0},{"food",NULL,"é£Ÿã¹ç‰©",false,false,MD_SEM_FOOD,0},{"breakfast",NULL,"æœé£Ÿ",false,false,MD_SEM_EVENT,0},
+    {"lunch",NULL,"æ˜¼é£Ÿ",false,false,MD_SEM_EVENT,0},{"dinner",NULL,"å¤•é£Ÿ",false,false,MD_SEM_EVENT,0},{"road","roads","é“è·¯",false,false,MD_SEM_ARTIFACT,4096066},
+    {"package","packages","è·ç‰©",false,false,MD_SEM_ARTIFACT,3871083},{"bus","buses","ãƒã‚¹",true,false,MD_SEM_ARTIFACT,2924116},{"train","trains","é›»è»Š",true,false,MD_SEM_ARTIFACT,4468005},
+    {"language","languages","è¨€èªž",false,false,MD_SEM_ABSTRACT,0},{"English",NULL,"è‹±èªž",false,false,MD_SEM_ABSTRACT,0},{"Japanese",NULL,"æ—¥æœ¬èªž",false,false,MD_SEM_ABSTRACT,0}
+};
 
-[œÚYÛ™Y
-JY
-H—ÐTÔPÕÔÒQ•
-CB\YYˆÝXÝÃBˆÛÛœÝÚ\ˆ
-™[‹
-œ\Ý
-š˜NÃBˆÛÛšYØ][ÛˆÛÛšYØ][ÛŽÃBˆ[œÚYÛ™Y›Û\ÎÃBˆÛÛœÝÚ\ˆ
-›[šÎÃBˆ[œÚYÛ™Y™\]Z\™YÝXš™XÝÝ\\ËØš™XÝÝ\\Ë[š×Ý\\ÎÃBˆÛÛœÝÚ\ˆ
-›Øš™XÝÛ[šÎÃBˆ›ÛÛÝX›WÛØš™XÝÃBˆ[œÚYÛ™Y›YÜÎÃBŸH™\˜ŽÃBˆÙYš[™HQÐPÖWÕ‘TŠ[‹\Ý˜KÛÛšYØ][Û‹›Û\Ë[šÊHBˆÙ[‹\Ý˜KÛÛšYØ][Û‹›Û\Ë[šË•S˜[ÙKCBƒBœÝ]XÈÛÛœÝ™\˜ˆ™\˜œÖ×HHÃBˆQÐPÖWÕ‘TŠœ™XY‹œ™XY‹º*«xà ‹—ÓUKT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠÜš]H‹Ü›ÝH‹¹¦î8àcÈ‹—ÒÕKT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠœÙ[™‹œÙ[‹º` xà¢È‹—Ô•KT‘×ÑT‘PÕT‘×Ô‘PÒTQS•ÈŠKQÐPÖWÕ‘TŠœ™XÙZ]™H‹œ™XÙZ]™Y‹¹cåøàdycå¸à¢È‹—Ô•KT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠ›Ü[ˆ‹›Ü[™Y‹ºe¢øàdxà¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ˜ÛÜÙH‹˜ÛÜÙY‹ºe¢xà xà¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠœÝ\‹œÝ\Y‹¹iâøà xà¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ™š[š\Ú‹™š[š\ÚY‹¹í`¸àb8à¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠ˜ÚXÚÈ‹˜ÚXÚÙY‹¹è®º*£xàfxà¢È‹—ÔÕT•KT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠœ™\\™H‹œ™\\™Y‹¹®¥¹`¦xàfxà¢È‹—ÔÕT•KT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠœÝX›Z]‹œÝX›Z]Y‹¹£ä9aî¸àfxà¢È‹—ÔÕT•KT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠœ™]šY]È‹œ™]šY]ÙY‹º)¢ùæí8àfH‹—ÔÕKT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠ˜[œÝÙ\ˆ‹˜[œÝÙ\™Y‹¹ëe8àb8à¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ˜\ÚÈ‹˜\ÚÙY‹¹l"øàkxà¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠš›Ú[ˆ‹š›Ú[™Y‹¹cà¹b¨8àfxà¢È‹—ÔÕT•KT‘×ÑTÕSUSÓ‹ˆŠKQÐPÖWÕ‘TŠ˜][™‹˜][™Y‹¹aî¹n+xàfxà¢È‹—ÔÕT•KT‘×ÑTÕSUSÓ‹ˆŠKBˆQÐPÖWÕ‘TŠ˜^H‹˜›ÝYÚ‹º,­øàaˆ‹—ÕKT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠœÙ[‹œÛÛ‹¹hì¸à¢È‹—Ô•KT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠ\ÙH‹\ÙY‹¹/oøàaˆ‹—ÕKT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ›XZÙH‹›XYH‹¹/g8à¢È‹—Ô•KT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠ\Ý‹\ÝY‹º*i¸àfH‹—ÔÕKT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ›YX\Ý\™H‹›YX\Ý\™Y‹¹®+8à¢È‹—Ô•KT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠœÝYH‹œÝYYY‹¹bâyo-øàfxà¢È‹—ÔÕT•KT‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ›X\›ˆ‹›X\›™Y‹¹ki¸àmˆ‹—Ð•KT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠ™X]‹˜]H‹ºhçøànxà¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ™š[šÈ‹™˜[šÈ‹ºhì¸à ‹—ÓUKT‘×ÑT‘PÕ•S
-KBˆQÐPÖWÕ‘TŠœÙYH‹œØ]È‹º)¢øà¢È‹—ÒPÒQS‹T‘×ÑT‘PÕ•S
-KQÐPÖWÕ‘TŠ›YY]‹›Y]‹¹/&¸àaˆ‹—ÕKT‘×Ô‘PÒTQS•ˆŠKBˆQÐPÖWÕ‘TŠ™ÛÈ‹Ù[‹º(c8àcÈ‹—ÒRÕKT‘×ÑTÕSUSÓ‹ÈŠKQÐPÖWÕ‘TŠ˜ÛÛYH‹˜Ø[YH‹¹§ixà¢È‹—ÒÕT•KT‘×ÑTÕSUSÓ‹ÈŠKBˆQÐPÖWÕ‘TŠ˜\œš]™H‹˜\œš]™Y‹¹b,9ç`8àfxà¢È‹—ÔÕT•KT‘×ÑTÕSUSÓ‹˜]ŠKQÐPÖWÕ‘TŠ›X]™H‹›Y‹¹aî¹æn¸àfxà¢È‹—ÔÕT•K•S
-KBˆQÐPÖWÕ‘TŠØZ]‹ØZ]Y‹¹o¡xài‹—ÕÕKT‘×ÔÒUK˜]ŠKQÐPÖWÕ‘TŠÛÜšÈ‹ÛÜšÙY‹¹`ãxàcÈ‹—ÒÕKT‘×ÔÒUK˜]ŠKBˆQÐPÖWÕ‘TŠØ[È‹Ø[ÙY‹¹«jxàcÈ‹—ÒÕKT‘×ÔÒUK˜]ŠKQÐPÖWÕ‘TŠœ[ˆ‹œ˜[ˆ‹º-l8à¢È‹—Ô•KT‘×ÔÒUK˜]ŠKBˆQÐPÖWÕ‘TŠœÛY\‹œÛ\‹¹ç(8à¢È‹—Ô•K•S
-KQÐPÖWÕ‘TŠ›]™H‹›]™Y‹¹/cøà ‹—ÓUKT‘×ÑTÕSUSÓ‹š[ˆŠKBˆQÐPÖWÕ‘TŠš[˜Ü™X\ÙH‹š[˜Ü™X\ÙY‹¹h¥øàb8à¢È‹—ÒPÒQS‹•S
-KQÐPÖWÕ‘TŠ™XÜ™X\ÙH‹™XÜ™X\ÙY‹¹®&øà¢È‹—Ô•K•S
-CBŸNÃBƒBˆÝ[™YˆQÐPÖWÕ‘TƒBˆÚ[˜ÛYH™\˜—Ùœ˜[Y\Ëš[˜ÈƒBˆÝ[™Yˆ‘T—ÐTÔPÕBˆÝ[™Yˆ‘T—ÔT•ÃBƒBœÝ]XÈ[œÚYÛ™Y™\˜—Ü\×ÚY
-ÛÛœÝ™\˜ˆ
-™\˜ŠHÃBˆ™]\›ˆ
-™\˜‹O™›YÜÈˆ—ÔT•×ÔÒQ•
-H	ˆ—ÔT•×ÓPTÒÎÃBŸCBƒBœÝ]XÈÛÛœÝ™YXØ]T\È
-™\˜—Ü\ÊÛÛœÝ™\˜ˆ
-™\˜ŠHÃBˆ™]\›ˆ	œ™YXØ]WÜ\ÖÝ™\˜—Ü\×ÚY
-™\˜ŠWNÃBŸCBƒBœÝ]XÈÛÛœÝ™\˜\ÜXÝ
-™\˜—Ø\ÜXÝ
-ÛÛœÝ™\˜ˆ
-™\˜ŠHÃBˆ™]\›ˆ	™\˜—Ø\ÜXÝÖÊ™\˜‹O™›YÜÈˆ—ÐTÔPÕÔÒQ•
-H	ˆ—ÐTÔPÕÓPTÒ×NÃBŸCBƒB\YYˆÝXÝÃBˆÛÛœÝÚ\ˆ
-™[‹
-š˜K
-œ\Ý
-›™YØ]]™K
-œ\ÝÛ™YØ]]™K
-œÛ]K
-œÛ]WÜ\ÝÃBŸH™YXØ]NÃBœÝ]XÈÛÛœÝ™YXØ]H™YXØ]\Ö×HHÃBˆÈœ™XYH‹¹®¥¹`¦xàc8àiøàcxài¸àa8à¢È‹¹®¥¹`¦xàc8àiøàcxài¸àa8àgÈ‹¹®¥¹`¦xàc8àiøàcxài¸àa8àj¸àa‹¹®¥¹`¦xàc8àiøàcxài¸àa8àj¸àbøàhøàgÈ‹¹®¥¹`¦xàc8àiøàcxài¸àa8ào¸àfH‹¹®¥¹`¦xàc8àiøàcxài¸àa8ào¸àeøàgÈŸKBˆÈš[\Ü[‹ºaãz) xàh‹ºaãz) xàh8àhøàgÈ‹ºaãz) xàiøàkøàj¸àa‹ºaãz) xàiøàkøàj¸àbøàhøàgÈ‹ºaãz) xàiøàfH‹ºaãz) xàiøàeøàgÈŸKBˆÈœØY™H‹¹k¢yaj8àh‹¹k¢yaj8àh8àhøàgÈ‹¹k¢yaj8àiøàkøàj¸àa‹¹k¢yaj8àiøàkøàj¸àbøàhøàgÈ‹¹k¢yaj8àiøàfH‹¹k¢yaj8àiøàeøàgÈŸKBˆÈ™[™Ù\›Ý\È‹¹clzfn¸àh‹¹clzfn¸àh8àhøàgÈ‹¹clzfn¸àiøàkøàj¸àa‹¹clzfn¸àiøàkøàj¸àbøàhøàgÈ‹¹clzfn¸àiøàfH‹¹clzfn¸àiøàeøàgÈŸKBˆÈ˜\ÞH‹¹oæxàeøàa‹¹oæxàeøàbøàhøàgÈ‹¹oæxàeøàcøàj¸àa‹¹oæxàeøàcøàj¸àbøàhøàgÈ‹¹oæxàeøàa8àiøàfH‹¹oæxàeøàbøàhøàgøàiøàfHŸKBˆÈ™X\ÞH‹¹ì(ycf8àh‹¹ì(ycf8àh8àhøàgÈ‹¹ì(ycf8àiøàkøàj¸àa‹¹ì(ycf8àiøàkøàj¸àbøàhøàgÈ‹¹ì(ycf8àiøàfH‹¹ì(ycf8àiøàeøàgÈŸKBˆÈ™Y™šXÝ[‹ºfèøàeøàa‹ºfèøàeøàbøàhøàgÈ‹ºfèøàeøàcøàj¸àa‹ºfèøàeøàcøàj¸àbøàhøàgÈ‹ºfèøàeøàa8àiøàfH‹ºfèøàeøàbøàhøàgøàiøàfHŸKBˆÈ›™]È‹¹¥¬8àeøàa‹¹¥¬8àeøàbøàhøàgÈ‹¹¥¬8àeøàcøàj¸àa‹¹¥¬8àeøàcøàj¸àbøàhøàgÈ‹¹¥¬8àeøàa8àiøàfH‹¹¥¬8àeøàbøàhøàgøàiøàfHŸKBˆÈ˜ÛÛ‹¹a­øàgøàa‹¹a­øàgøàbøàhøàgÈ‹¹a­øàgøàcøàj¸àa‹¹a­øàgøàcøàj¸àbøàhøàgÈ‹¹a­øàgøàa8àiøàfH‹¹a­øàgøàbøàhøàgøàiøàfHŸCBŸNÃBƒB\YYˆ[[HÈSQWÓ“Ó‘KSQWÓ“ÕËSQWÕÑVKSQWÖQTÕT‘VKSQWÕÓSÔ”“ÕËBˆSQWÑU‘T–WÑVKSQWÓTÕÕÑQRËSQWÕT×ÕÑQRËSQWÓ‘VÕÑQRËSQWÖQUBˆSQWÔ‘PÑS•KSQWÓUSHH[YNÃB\YYˆ[[HÈSQWÕS“ÕS‘QSQWÑVKSQWÕÑQRÈH[YU[š]ÃB\YYˆÝXÝÈÛÛœÝÚ\ˆ
-™[‹
-š˜NÈ[YU[š][š]È[\ÜXÙ[Y[ÈH[YUÛÜ™ÃBœÝ]XÈÛÛœÝ[YUÛÜ™[Y\Ö×HHÃBˆÓ•S•SSQWÕS“ÕS‘QKBˆÈ››ÝÈ‹¹.âˆ‹SQWÑVKKÈÙ^H‹¹.â¹¥éH‹SQWÑVKKBˆÈžY\Ý\™^H‹¹¦*9¥éH‹SQWÑVKL_KÈÛ[Üœ›ÝÈ‹¹¦#¹¥éH‹SQWÑVK_KBˆÈ™]™\žH^H‹¹«ã¹¥éH‹SQWÕS“ÕS‘QKBˆÈ›\ÝÙYZÈ‹¹ab:`,H‹SQWÕÑQRËL_KÈ\ÈÙYZÈ‹¹.âº`,H‹SQWÕÑQRËKBˆÈ›™^ÙYZÈ‹¹§iz`,H‹SQWÕÑQRË_KÈžY]‹¸ào¸àh‹SQWÕS“ÕS‘QKBˆÈœ™XÙ[H‹¹§ :/äH‹SQWÕS“ÕS‘QKÈ›][H‹¹§ :/äH‹SQWÕS“ÕS‘QCBŸNÃBƒB\YYˆÝXÝÈÛÛœÝÚ\ˆ
-™[‹
-š˜NÈH[ÙYšY\ŽÃB\YYˆÝXÝÃBˆ[ÙYšY\ˆY™XÝ]™NÃBˆÛÛœÝ™\˜ˆ
-š˜\[™\ÙWÝ™\˜ŽÃBˆY[™ÝXYÙSØœÙ\˜][Û’Ú[™Ú[™ÃBˆÛÛœÝÚ\ˆ
-œÝ]NÃBˆÛÛœÝ™\˜ˆ
-š˜\[™\ÙWØ[\›˜]NÃBŸHÝ]UÛÜ™ÃBƒBœÝ]XÈÛÛœÝ™\˜ˆ˜]YÝYWÜÝ]HHËš˜OH¹å¬¸à£8à¢È‹˜ÛÛšYØ][ÛU—ÒPÒQS‹™›YÜÏU—ÐPÕU’U_NÃBœÝ]XÈÛÛœÝ™\˜ˆ™[YY—ÜÝ]HHËš˜OH¸ànøàhøàj8àfxà¢È‹˜ÛÛšYØ][ÛU—ÔÕT•K™›YÜÏU—ÐPÕU’U_NÃBœÝ]XÈÛÛœÝ™\˜ˆ™X\ÜÝ\˜[˜ÙWÜÝ]HHËš˜OH¹k¢yoàøàfxà¢È‹˜ÛÛšYØ][ÛU—ÔÕT•K™›YÜÏU—ÐPÕU’U_NÃBœÝ]XÈÛÛœÝ™\˜ˆ\œš]][Û—ÜÝ]HHËš˜OH¸àa8à¢xàa8à¢xàfxà¢È‹˜ÛÛšYØ][ÛU—ÔÕT•K™›YÜÏU—ÐPÕU’U_NÃBƒBœÝ]XÈÛÛœÝÝ]UÛÜ™Ý]WÝÛÜ™Ö×HHÃBˆÞÈ\™Y‹•SK	™˜]YÝYWÜÝ]KQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹å¬¹b­‹•SKBˆÞÈ™^]\ÝY‹•SK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹å¬¹b­‹•SKBˆÞÈÙ[‹¹a`ù¬%øàjˆŸK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹a`ù¬%È‹•SKBˆÞÈ™š[™H‹•SK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹a`ù¬%È‹•SKBˆÞÈ›ÚØ^H‹•SK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹a`ù¬%È‹•SKBˆÞÈœÛY\H‹¹ç(8àaŸK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹ç(9¬%È‹•SKBˆÞÈ[Ù[‹¹amùd"8àc9 ª¸àaŸK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹/dú*¯ù.#z"kÈ‹•SKBˆÞÈœÚXÚÈ‹¹/dú*¯øàc9 ª¸àaŸK•SQÓS‘ÕPQÑWÔÕUWÕÑS‘RS‘Ë¹/dú*¯ù.#z"kÈ‹•SKBˆÞÈÛÜœšYY‹¹oàúacxàjˆŸK•SQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹.#yk¢H‹•SKBˆÞÈ˜[ž[Ý\È‹¹.#yk¢xàjˆŸK•SQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹.#yk¢H‹•SKBˆÞÈœØY‹¹ ¬¸àeøàaŸK•SQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹ ¬¸àeøàoÈ‹•SKBˆÞÈš\H‹¸àa¸à£8àeøàaŸK•SQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹e§8àlÈ‹•SKBˆÞÈ™ÛY‹¹k"xàeøàaŸK•SQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹e§8àlÈ‹•SKBˆÞÈœ™[Y]™Y‹•SK	œ™[YY—ÜÝ]KQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹k¢yoàÈ‹	œ™X\ÜÝ\˜[˜ÙWÜÝ]_KBˆÞÈ›Û™[H‹¹kà¸àeøàaŸK•SQÓS‘ÕPQÑWÔÕUWÓSÓÑ¹ki9âë‹•SKBˆÞÈš\œš]]Y‹•SK	š\œš]][Û—ÜÝ]KQÓS‘ÕPQÑWÔÕUWÓSÓÑ¸àa8à¢xàh8àhH‹•SKBˆÞÈ˜\ÞH‹•SK•SQÓS‘ÕPQÑWÔÕUWÕÓÔ’ÓÐQ¹oæxàeøàeH‹•SKBˆÞÈœ™XYH‹•SK•SQÓS‘ÕPQÑWÔÕUWÔ‘PQS‘TÔË¹®¥¹`¦H‹•SCBŸNÃBƒBœÝ]XÈÛÛœÝ[ÙYšY\ˆY™XÝ]™\Ö×HHÃBˆÈ›™]È‹¹¥¬8àeøàaŸKÈ›Û‹¹cé8àaŸKÈš[\Ü[‹ºaãz) xàjˆŸKÈœØY™H‹¹k¢yaj8àjˆŸKBˆÈ™[™Ù\›Ý\È‹¹clzfn¸àjˆŸKÈœÚ[\H‹¹ì(ycf8àjˆŸKÈ™Y™šXÝ[‹ºfèøàeøàaŸKBˆÈ›\™ÙH‹¹i)øàcxàaŸKÈœÛX[‹¹l#øàexàaŸKÈ›Û™È‹ºemøàaŸKÈœÚÜ‹¹çëxàaŸKBˆÈœ™Y‹º-i8àaŸKÈ˜›YH‹ºgd¸àaŸKÈ˜ÛÛ‹¹a­øàgøàaŸKÈØ\›H‹¹®*xàbøàaŸCBŸNÃB™[[HÈÔÒUSÓ—ÐS’SPUHHQÔÑSWÔT”ÓÓˆQÔÑSWÐS’SPSBˆÕT‘PÑWÔTÒPÐSHQÔÑSWÐT•QPÕQÔÑSWÔÕP”ÕSÑHQÔÑSWÐ“ÑHQÔÑSWÑ“ÓÑQÔÑSWÔS•BˆÔÒUSÓ—ÔTÒPÐSHÕT‘PÑWÔTÒPÐS
-[œÚYÛ™Y
-SQÔÑSWÓÐÐUSÓ‹BˆSTTUT‘WÐSP’QS•HQÔÑSWÓÐÐUSÓ‹BˆSQS”ÒSÓSHQÔÑSWÐT•QPÕQÔÑSWÐ“ÑHQÔÑSWÓÐÐUSÓˆQÔÑSWÐP”ÕPÕQÔÑSWÑU‘S•Bˆ“Ó“U’S‘×ÑTUSÓˆHQÔÑSWÐT•QPÕQÔÑSWÓÐÐUSÓˆQÔÑSWÓÔ‘ÐS’VUSÓˆQÔÑSWÐP”ÕPÕQÔÑSWÑU‘S•NÃBƒB\YYˆÝXÝÃBˆ[ÙYšY\ˆÝ\™˜XÙNÃBˆ[œÚYÛ™Y[™Û\ÚÜÝXš™XÝË˜\[™\ÙWÜÝXš™XÝÎÃBŸH™YXØ]]™TÙ[œÙNÃBƒBœÝ]XÈÛÛœÝ™YXØ]]™TÙ[œÙH™YXØ]]™WÜÙ[œÙ\Ö×HHÃBˆÞÈ˜ÛÛ‹¹a­øàgøàaŸKÕT‘PÑWÔTÒPÐSÕT‘PÑWÔTÒPÐSKBˆÞÈ˜ÛÛ‹¹kä¸àaŸKSTTUT‘WÐSP’QS•STTUT‘WÐSP’QS•ÔÒUSÓ—ÐS’SPU_KBˆÞÈØ\›H‹¹®*xàbøàaŸKÕT‘PÑWÔTÒPÐSÕT‘PÑWÔTÒPÐSKBˆÞÈØ\›H‹¹¦¥¸àbøàaŸKSTTUT‘WÐSP’QS•STTUT‘WÐSP’QS•ÔÒUSÓ—ÐS’SPU_KBˆÞÈ›Û‹¹cé8àaŸK“Ó“U’S‘×ÑTUSÓ‹“Ó“U’S‘×ÑTUSÓŸKBˆÞÈ›Û‹ºjæ:oh¸àjˆŸKÔÒUSÓ—ÐS’SPUKÔÒUSÓ—ÐS’SPU_KBˆÞÈœÚÜ‹¹çëxàaŸKSQS”ÒSÓSSQS”ÒSÓSKBˆÞÈœÚÜ‹º ã8àc9/c¸àaŸKÔÒUSÓ—ÐS’SPUKÔÒUSÓ—ÐS’SPU_KBˆÞÈ[‹º ã8àc:jæ8àaŸKÔÒUSÓ—ÐS’SPUKÔÒUSÓ—ÐS’SPU_CBŸNÃBƒBœÝ]XÈÛÛœÝ[ÙYšY\ˆX[›™\œÖ×HHÃBˆÈ˜Ø\™Y[H‹¹¡cºaãxàjÈŸKÈœÛÝÛH‹¸à¡¸àhøàcøà¢ˆŸKÈœ]ZXÚÛH‹¹í(9¥êxàcÈŸKÈœ]ZY]H‹ºgfxàbøàjÈŸKBˆÈ˜XØÝ\˜][H‹¹«hùè®¸àjÈŸKÈš[[YYX][H‹¸àfxàd8àjÈŸKÈÙÙ]\ˆ‹¹. 9íä¸àjÈŸKÈ˜YØZ[ˆ‹¹a£xàlÈŸCBŸNÃB™[[HÈQ‘PÕU‘WÓSRUHÈNÃBƒB\YYˆ[[HÈUÓ“Ó‘KUÑQ’S’UKUÒS‘Q’S’UKUÕTËUÕUUÓÓ‘HH]\›Z[™\ŽÃB\YYˆ[[HÈ‘TÑS•TÕ•UT‘HH[œÙNÃB\YYˆ[[HÈÕUWÔÕUPËÕUWÐÒS‘ÑKÕUWÔT”ÒTÕH™YXØ]]™P\ÜXÝÃB\YYˆ[[HÈPÑWÓ“Ó‘KPÑWÐUPÑWÕÒUSˆHÜÚ][Û˜[™[][ÛŽÃB\YYˆ[[HÈÐÐUU‘WÓ“Ó‘KÐÐUU‘WÔÒUKÐÐUU‘WÓÐÐUSÓˆHØØ]]™T™Y™\™[˜ÙNÃB\YYˆ[[HÈÕUSQS•UQTÕSÓ‹T‘PÕU‘HH[ÛÙÃB\YYˆ[[HÈ“ÒS—Ó“Ó‘K“ÒS—ÐS‘“ÒS—ÓÔ‹“ÒS—Ð•U“ÒS—ÕS‹Bˆ“ÒS—ÒQ‹“ÒS—ÐÐUTÑK“ÒS—ÕÒS‹“ÒS—ÐÓÓÑTÔÒSÓ‹“ÒS—Ð‘Q“Ô‘K“ÒS—ÐQ•T‹“ÒS—ÕÒSKBˆ“Ô“WÕTK“Ô“WÐHH›Ú[ŽÃB\YYˆÝXÝÈÛÛœÝÚ\ˆ
-^ÈÚ^™WÝž]\ÎÈHÛXÙNÃB\YYˆÝXÝÃBˆÛÛœÝ›Ý[ˆ
-››Ý[ŽÃBˆY^XÛÛ“X]Ú^XØ[ÃBˆYÙ[œÙTÙ]Ø[™Y]\ÎÃBˆÛÛœÝYÙ[œÙH
-œÙ[œÙNÃBˆÛXÙHÝ\™˜XÙNÃBˆÛÛœÝ›Û›Ý[ˆ
-œ›Û›Ý[‹
-œÜÜÙ\ÜÛÜ‹
-˜[˜\ÜšX×ÜÝ\™˜XÙNÃBˆÛXÙH˜[YNÃBˆ]\›Z[™\ˆ]\›Z[™\‹^™\ÜÙYÙ]\›Z[™\ŽÃBˆ›ÛÛ\˜[˜\[™\ÙWÜÛÝ\˜ÙKÙ[œÙWÙ\ÝX›\ÚY›Ý[—Û[ÜœÛÙÞKÜ\]YNÃBˆ[œÚYÛ™YÙ[œÙWÝ\\ÎÃBˆÛÛœÝ[ÙYšY\ˆ
-˜Y™XÝ]™\ÖÐQ‘PÕU‘WÓSRUNÃBˆÚ^™WÝY™XÝ]™WØÛÝ[ÃBˆÚ^™WÝ\ØÛÝ\œÙWÚY[]NÃBˆÛÛœÝÚ\ˆ
-˜[XÙY[ÚY[]NÃBˆ›ÛÛ[XšYÝ[Ý\×Ü™Y™\™[˜ÙK[ÛX™[ÃBŸH›ÛZ[˜[ÃBƒB\YYˆ[[HÈ“ÓRSSÔÒSTK“ÓRSSÑÑS’UU‘K“ÓRSSÓÑˆH›ÛZ[˜[™[][ÛŽÃB\YYˆÝXÝÃBˆ›ÛZ[˜[XY™[]YÃBˆ›ÛZ[˜[™[][Ûˆ™[][ÛŽÃBˆ›ÛÛYš[š]WÜ™Y™\™[˜ÙNÃBŸH[]NÃBƒB\YYˆ[[HÈQS•UWÓQÐPÖKQS•UWÓÐÐÕT”‘SÑKQS•UWÑTÐÔ’TSÓˆH™Y™\™[Y[]NÃBœÝ]XÈ›ÛÛØ[YWÜ™Y™\™[
-ÛÛœÝ[]H
-˜KÛÛœÝ[]H
-˜‹™Y™\™[Y[]HY[]JNÃBƒB™[[HÈÓUTÑWÐT‘ÕSQS•ÓSRUHNÃB\YYˆÝXÝÃBˆ[œÚYÛ™Y›ÛNÃBˆ[]H[]NÃBŸHÛ]\ÙP\™Ý[Y[ÃBƒB\YYˆÝXÝÃBˆ[œÚYÛ™Y›ÛNÃBˆÛÛœÝÚ\ˆ
-™[™Û\Ú
-š˜\[™\ÙNÃBˆ[œÚYÛ™Y\\ÎÃBŸH\™Ý[Y[™[][ÛŽÃBœÝ]XÈÛÛœÝ\™Ý[Y[™[][Ûˆ\™Ý[Y[Ü™[][ÛœÖ×HHÃBˆÐT‘×Ô‘PTÓÓ‹™›Üˆ‹¸àjøài8àa8àiˆ‹KBˆÐT‘×ÕÔPË˜X›Ý]‹¸àjøài8àa8àiˆ‹KBˆÐT‘×ÒS•T“ÐÕUÔ‹È‹¸àj‹QÔÑSWÔT”ÓÓŸQÔÑSWÓÔ‘ÐS’VUSÓŸKBˆÐT‘×ÒS•T“ÐÕUÔ‹•S¸àjÈ‹QÔÑSWÔT”ÓÓŸQÔÑSWÓÔ‘ÐS’VUSÓŸKBˆÐT‘×ÔÓÕTÑKÈ‹¸àbøà¢H‹QÔÑSWÔT”ÓÓŸQÔÑSWÓÔ‘ÐS’VUSÓŸKBˆÐT‘×ÑT‘PÕ•S¸à¤ˆ‹KBˆÐT‘×ÑTÕSUSÓŸT‘×Ô‘PÒTQS••S¸àjÈ‹KBˆÐT‘×ÑTÕSUSÓ‹•S¸àn‹KBˆÐT‘×ÔÒUK•S¸àiÈ‹KBˆÐT‘×ÔÕP’‘PÕ•S¸àkÈ‹KBˆÐT‘×ÔÕP’‘PÕ•S¸àc‹CBŸNÃBƒB\YYˆÝXÝÃBˆ[]HÝXš™XÝØš™XÝØØ][Û‹Ú]NÃBˆÛ]\ÙP\™Ý[Y[\™Ý[Y[ÖÐÓUTÑWÐT‘ÕSQS•ÓSRUNÃBˆÚ^™WÝ\™Ý[Y[ØÛÝ[ÃBˆÛÛœÝ™\˜ˆ
-™\˜ŽÃBˆÛÛœÝÚ\ˆ
-œÚ]WÛ[šÎÃBˆÛÛœÝÚ\ˆ
-œ\ÜÚ]™WÜ\XÚ\NÃBˆÛÛœÝÚ\ˆ
-ÜX×ÛØØ][Û—Ü\XÛK
-›ØØ][Û—ÛX\šÙ\ŽÃBˆÛXÙHš[š]WÜÝ\™˜XÙNÃBˆÛXÙH[YWÜÝ\™˜XÙNÃBˆÛXÙH[\˜XÝ[Û—ÜÝXš™XÝ[\˜XÝ[Û—ÛØš™XÝÃBˆÛÛœÝ™YXØ]H
-œ™YXØ]NÃBˆÛÛœÝ[ÙYšY\ˆ
-œ]X[]NÃBˆÛÛœÝÝ]UÛÜ™
-œÝ]WÝÛÜ™ÃBˆÛÛœÝ™YXØ]]™TÙ[œÙH
-œ™YXØ]]™WÜÙ[œÙNÃBˆ™YXØ]]™P\ÜXÝÝ]WØ\ÜXÝÃBˆ™\˜˜[\ÜXÝ™\˜˜[ÚÚ[™ÃBˆÜÚ][Û˜[™[][ÛˆXÙNÃBˆØØ]]™T™Y™\™[˜ÙHØØ]]™NÃBˆ[œÚYÛ™YXÙ[Y[ÜÝXš™XÝÝ\\ÎÃBˆ[YH[YNÃBˆ[œÙH[œÙNÃBˆ[ÛÙ[ÛÙÃBˆ[œÚYÛ™YY[˜ÝÃBˆ›ÛÛ™YØ]]™NÃBˆ›ÛÛ^[™YÛÛ^X[^XØ[Ù[]Y\ËÙ[X[X×Ü›Û\Ë\ÜXÝX[›Ý[—Û[ÜœÛÙÞKÜ\]YWÛ›Ý[œÎÃBˆ›ÛÛZ^YÜØÜš\Û›ÛZ[˜[Ë™XY\—ØÛÛ[X\Ë\™Ý[Y[ÜÝX\\Ë˜[œÜÜÙ[žK˜\[™\ÙWÙ[žNÃBˆ›ÛÛÛÛ\ÜÚ]WÜ™YXØ]\ËÚ]WÝÜXË™\˜˜[Ø\ÜXÝØØ]]™WÜ™Y™\™[˜Ù\ËÝšXÝÜ›ÛWÜ›ÛÙŽÃBˆ›ÛÛÝ]YÛØØ][Û‹Ý]YÜÚ]NÃBˆ›ÛÛØœÙ\˜][ÛœË›ÛZ[˜[Ü™[][ÛœË[\˜XÝ[Û—ØXÝ]š]KX[ÙÝYWÜ™Y™\™[˜Ù\ÎÃBˆ›ÛÛÛÛ\ÜÙWÙX[ÙÝYNÃBˆ›ÛÛ]\™WØ]^[X\žKœ›ÛYÝ[YKœ›ÛYÜÚ]KXš[]K›ÙÜ™\ÜÚ]™K\™™XÝÃBˆ›ÛÛ[\Ü˜[Ù]šY[˜ÙK[XšYÝ[Ý\×Ý[œÙK^XÚ]Ú\Ý\Ú\Ë™YXØ]]™WØ\ÜXÝ™YXØ]]™WÝ[˜›Ý[™ÃBˆÛÛœÝ[ÙYšY\ˆ
-›X[›™\ŽÃBŸHÛ]\ÙNÃBƒBœÝ]XÈ›ÛÛÛ]\ÙWØYØ\™Ý[Y[
-Û]\ÙH
-˜Û]\ÙK[œÚYÛ™Y›ÛK[]H[]JHÃBˆYˆ
-XÛ]\ÙH\›ÛH
-›ÛH	ˆ
-›ÛKL]JJHÛ]\ÙKO˜\™Ý[Y[ØÛÝ[OHÓUTÑWÐT‘ÕSQS•ÓSRU
-CBˆ™]\›ˆ˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHHÈHÛ]\ÙKO˜\™Ý[Y[ØÛÝ[È
-ÊÚJCBˆYˆ
-Û]\ÙKO˜\™Ý[Y[ÖÚWKœ›ÛHOH›ÛJH™]\›ˆ˜[ÙNÃBˆÛ]\ÙKO˜\™Ý[Y[ÖØÛ]\ÙKO˜\™Ý[Y[ØÛÝ[
-Ê×HH
-Û]\ÙP\™Ý[Y[
-^Ëœ›ÛO\›ÛK™[]OY[]_NÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛÛ]\ÙWÚ\×Ø\™Ý[Y[
-ÛÛœÝÛ]\ÙH
-˜Û]\ÙK[œÚYÛ™Y›ÛJHÃBˆ›Üˆ
-Ú^™WÝHHÈHÛ]\ÙKO˜\™Ý[Y[ØÛÝ[È
-ÊÚJCBˆYˆ
-Û]\ÙKO˜\™Ý[Y[ÖÚWKœ›ÛHOH›ÛJH™]\›ˆYNÃBˆ™]\›ˆ˜[ÙNÃBŸCBƒB\YYˆ[[HÈÓÓTÔÑWÔÔQPÒÓ“Ó‘KÓÓTÔÑWÔÔQPÒÕS’ÈHÛÛ\ÜÙTÜYXÚXÝÃBƒBœÝ]XÈÛÛ\ÜÙTÜYXÚXÝÛÛ\ÜÙWÜÜYXÚØXÝ
-ÛÛœÝÛ]\ÙH
-˜Û]\ÙK[]H
-œ™X\ÛÛŠCBžÃBˆ
-œ™X\ÛÛˆH
-[]J^ÌNÃBˆYˆ
-XÛ]\ÙKO™\˜ŠH™]\›ˆÓÓTÔÑWÔÔQPÒÓ“Ó‘NÃBˆYˆ
-\Ý˜Û\
-Û]\ÙKO™\˜‹O™[‹[šÈŠJHÃBˆ›Üˆ
-Ú^™WÝHHÈHÛ]\ÙKO˜\™Ý[Y[ØÛÝ[È
-ÊÚJHÃBˆYˆ
-Û]\ÙKO˜\™Ý[Y[ÖÚWKœ›ÛHOHT‘×Ô‘PTÓÓŠHÛÛ[YNÃBˆ
-œ™X\ÛÛˆHÛ]\ÙKO˜\™Ý[Y[ÖÚWK™[]NÃBˆœ™XZÎÃBˆCBˆ™]\›ˆÓÓTÔÑWÔÔQPÒÕS’ÎÃBˆCBˆYˆ
-\Ý˜Û\
-Û]\ÙKO™\˜‹O™[‹[ŠH	‰ˆÛ]\ÙKO›Øš™XÝœ™[][ÛˆOH“ÓRSSÑÑS’UU‘H	‰ƒBˆÛ]\ÙKO›Øš™XÝšXY››Ý[ˆ	‰ˆ\Ý˜Û\
-Û]\ÙKO›Øš™XÝšXY››Ý[‹O™[‹™Ü˜]]YHŠJHÃBˆ™X\ÛÛ‹OšXYHÛ]\ÙKO›Øš™XÝœ™[]YÃBˆ™]\›ˆÓÓTÔÑWÔÔQPÒÕS’ÎÃBˆCBˆ™]\›ˆÓÓTÔÑWÔÔQPÒÓ“Ó‘NÃBŸCBƒBœÝ]XÈÚ^™WÝÛ]\ÙWÙ[]WØÛÝ[
-ÛÛœÝÛ]\ÙH
-˜Û]\ÙJHÃBˆ™]\›ˆJØÛ]\ÙKO˜\™Ý[Y[ØÛÝ[ÃBŸCBƒBœÝ]XÈ[]H
-˜Û]\ÙWÙ[]JÛ]\ÙH
-˜Û]\ÙKÚ^™WÝ[™^
-HÃBˆYˆ
-[™^OH
-H™]\›ˆ	˜Û]\ÙKOœÝXš™XÝÃBˆYˆ
-[™^OHJH™]\›ˆ	˜Û]\ÙKO›Øš™XÝÃBˆYˆ
-[™^OHŠH™]\›ˆ	˜Û]\ÙKO›ØØ][ÛŽÃBˆYˆ
-[™^OHÊH™]\›ˆ	˜Û]\ÙKOœÚ]NÃBˆ™]\›ˆ[™^Û]\ÙWÙ[]WØÛÝ[
-Û]\ÙJHÈ	˜Û]\ÙKO˜\™Ý[Y[ÖÚ[™^MWK™[]Hˆ•SÃBŸCBƒBœÝ]XÈÛÛœÝ[]H
-˜Û]\ÙWÙ[]WØÛÛœÝ
-ÛÛœÝÛ]\ÙH
-˜Û]\ÙKÚ^™WÝ[™^
-HÃBˆYˆ
-[™^OH
-H™]\›ˆ	˜Û]\ÙKOœÝXš™XÝÃBˆYˆ
-[™^OHJH™]\›ˆ	˜Û]\ÙKO›Øš™XÝÃBˆYˆ
-[™^OHŠH™]\›ˆ	˜Û]\ÙKO›ØØ][ÛŽÃBˆYˆ
-[™^OHÊH™]\›ˆ	˜Û]\ÙKOœÚ]NÃBˆ™]\›ˆ[™^Û]\ÙWÙ[]WØÛÝ[
-Û]\ÙJHÈ	˜Û]\ÙKO˜\™Ý[Y[ÖÚ[™^MWK™[]Hˆ•SÃBŸCBƒBœÝ]XÈ[œÚYÛ™YÛ]\ÙWÙ[]WÜ›ÛJÛÛœÝÛ]\ÙH
-˜Û]\ÙKÚ^™WÝ[™^
-HÃBˆYˆ
-[™^OH
-H™]\›ˆT‘×ÔÕP’‘PÕÃBˆYˆ
-[™^OHJH™]\›ˆT‘×ÑT‘PÕÃBˆYˆ
-[™^OHŠH™]\›ˆÛ]\ÙKO˜Y[˜ÝÃBˆYˆ
-[™^OHÊH™]\›ˆT‘×ÔÒUNÃBˆ™]\›ˆ[™^Û]\ÙWÙ[]WØÛÝ[
-Û]\ÙJHÈÛ]\ÙKO˜\™Ý[Y[ÖÚ[™^MWKœ›ÛHˆNÃBŸCBƒBœÝ]XÈ[œÚYÛ™Y›Û
-[œÚYÛ™YÚ
-HÈ™]\›ˆÚH	ÐIÈ	‰ˆÚH	Ö‰ÈÈÚ
-È	ØIÈH	ÐIÈˆÚÈCBƒBœÝ]XÈÛXÙHÛXÙJÛÛœÝÚ\ˆ
-œËÚ^™WÝŠHÈ™]\›ˆ
-ÛXÙJ^ÜËŸNÈCBœÝ]XÈ›ÛÛ^XÝ
-ÛXÙHËÛÛœÝÚ\ˆ
-šÙ^JHÃBˆ™]\›ˆÙ^H	‰ˆË˜ž]\ÈOHÝ›[ŠÙ^JH	‰ˆ[Y[XÛ\
-Ë^Ù^KË˜ž]\ÊNÃBŸCBœÝ]XÈ›ÛÛ›ÛY
-ÛXÙHËÛÛœÝÚ\ˆ
-šÙ^JHÃBˆYˆ
-ZÙ^HË˜ž]\ÈOHÝ›[ŠÙ^JJH™]\›ˆ˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHHÈHË˜ž]\ÎÈ
-ÊÚJCBˆYˆ
-›Û
+typedef struct { const char *en, *object, *possessive, *ja; bool plural; } Pronoun;
+enum { P_I, P_YOU, P_HE, P_SHE, P_IT, P_WE, P_THEY };
+static const Pronoun pronouns[] = {
+    {"I","me","my","ç§",false},{"you","you","your","ã‚ãªãŸ",true},{"he","him","his","å½¼",false},
+    {"she","her","her","å½¼å¥³",false},{"it","it","its","ãã‚Œ",false},{"we","us","our","ç§ãŸã¡",true},
+    {"they","them","their","å½¼ã‚‰",true}
+};
 
-[œÚYÛ™YÚ\Š\Ë^ÚWJHOH›Û
+typedef enum {
+    V_U, V_KU, V_GU, V_SU, V_TSU, V_NU, V_BU, V_MU, V_RU, V_ICHIDAN, V_SURU, V_KURU, V_IKU
+} Conjugation;
+enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16,
+       ARG_REASON = 32, ARG_TOPIC = 64, ARG_INTERLOCUTOR = 128, ARG_SOURCE = 256 };
+enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
+enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
+       VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16,
+       VB_ENTRY_ENCLOSED = 32, VB_ENTRY_MOUNTED = 64,
+       VB_ENGLISH_ONLY = 1u << 14, VB_JAPANESE_ONLY = 1u << 15,
+       VB_DIALOGUE_TALK = 1u << 16, VB_DIALOGUE_LISTEN = 1u << 17,
+       VB_DIALOGUE_CONTINUE = 1u << 18 };
+enum { VB_PARTS_SHIFT = 7, VB_ASPECT_SHIFT = 10, VB_VERBAL_NEW = 1u << 13,
+       VB_PARTS_MASK = (1u << (VB_ASPECT_SHIFT - VB_PARTS_SHIFT)) - 1u,
+       VB_ASPECT_MASK = (VB_VERBAL_NEW - 1u) >> VB_ASPECT_SHIFT };
+typedef enum { PARTS_NONE, PARTS_MAKE_IN_TIME, PARTS_ARRIVE_IN_TIME, PARTS_HAND_OVER, PARTS_PICK_UP } PredicatePartsId;
+typedef struct {
+    const char *before[4], *after[4];
+    bool separable;
+} PredicateParts;
+static const PredicateParts predicate_parts[] = {
+    [PARTS_NONE] = {{NULL},{NULL},false},
+    [PARTS_MAKE_IN_TIME] = {{"it","in","time"},{NULL},false},
+    [PARTS_ARRIVE_IN_TIME] = {{NULL},{"in","time"},false},
+    [PARTS_HAND_OVER] = {{"over"},{NULL},true},
+    [PARTS_PICK_UP] = {{"up"},{NULL},true}
+};
+typedef enum { VERBAL_SIMPLE, VERBAL_ACTIVITY, VERBAL_RESULT_STATE, VERBAL_DURATIVE_STATE } VerbalAspect;
+typedef enum {
+    VERBAL_FRAME_NONE, VERBAL_FRAME_RESIDENCE, VERBAL_FRAME_OPEN, VERBAL_FRAME_CLOSED,
+    VERBAL_FRAME_OVER, VERBAL_FRAME_BROKEN, VERBAL_FRAME_STATIONARY, VERBAL_FRAME_OWNERSHIP
+} VerbAspectId;
+typedef struct {
+    VerbalAspect aspect;
+    const char *english_state;
+    bool english_copular_input;
+} VerbAspect;
+static const VerbAspect verb_aspects[] = {
+    [VERBAL_FRAME_NONE] = {VERBAL_SIMPLE,NULL,false},
+    [VERBAL_FRAME_RESIDENCE] = {VERBAL_DURATIVE_STATE,NULL,false},
+    [VERBAL_FRAME_OPEN] = {VERBAL_RESULT_STATE,"open",true},
+    [VERBAL_FRAME_CLOSED] = {VERBAL_RESULT_STATE,"closed",false},
+    [VERBAL_FRAME_OVER] = {VERBAL_RESULT_STATE,"over",true},
+    [VERBAL_FRAME_BROKEN] = {VERBAL_RESULT_STATE,"broken",false},
+    [VERBAL_FRAME_STATIONARY] = {VERBAL_RESULT_STATE,"stationary",false},
+    [VERBAL_FRAME_OWNERSHIP] = {VERBAL_DURATIVE_STATE,NULL,false}
+};
+#define VERB_PARTS(id) ((unsigned)(id) << VB_PARTS_SHIFT)
+#define VERB_ASPECT(id) ((unsigned)(id) << VB_ASPECT_SHIFT)
+typedef struct {
+    const char *en, *past, *ja;
+    Conjugation conjugation;
+    unsigned roles;
+    const char *link;
+    unsigned required, subject_types, object_types, link_types;
+    const char *object_link;
+    bool double_object;
+    unsigned flags;
+} Verb;
+#define LEGACY_VERB(en, past, ja, conjugation, roles, link) \
+    {en,past,ja,conjugation,roles,link,0,0,0,0,NULL,false,0}
 
-[œÚYÛ™YÚ\ŠZÙ^VÚWJJH™]\›ˆ˜[ÙNÃBˆ™]\›ˆYNÃBŸCB\YYˆ[[HÈPSÑÕQWÕÒÓ“Ó‘KPSÑÕQWÕÒÑS•UKPSÑÕQWÕÒÔÒUHHX[ÙÝYUÚÚ[™ÃBƒBœÝ]XÈX[ÙÝYUÚÚ[™X[ÙÝYWÝÚÚÚ[™
-ÛXÙHÛÜ™›ÛÛ[™Û\Ú
-HÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝ[—Ù[]V×HHÈÚ]‹ÚÈ‹ÚÛH‹ÚXÚŸNÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝ˜WÙ[]V×HHÈ¹/eH‹¸àj¸àjÈ‹¸àj¸à¤È‹º*¬‹¸àh8à£‹¸àjxàj¸àgÈ‹¸àjxàhxà¢H‹¸àjxà£ŸNÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝ[—ÜÚ]V×HHÈÚ\™HŸNÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝ˜WÜÚ]V×HHÈ¸àjxàdÈŸNÃBˆÛÛœÝÚ\ˆ
-˜ÛÛœÝ
-œÚ]HH[™Û\ÚÈ[—ÜÚ]Hˆ˜WÜÚ]NÃBˆÚ^™WÝÚ]WØÛÝ[H[™Û\ÚÈÚ^™[Ùˆ[—ÜÚ]KÜÚ^™[Ùˆ
-™[—ÜÚ]HˆÚ^™[Ùˆ˜WÜÚ]KÜÚ^™[Ùˆ
-š˜WÜÚ]NÃBˆ›Üˆ
-Ú^™WÝOLÚOÚ]WØÛÝ[ÊÊÚJCBˆYˆ
-[™Û\ÚÈ›ÛY
-ÛÜ™Ú]VÚWJHˆ^XÝ
-ÛÜ™Ú]VÚWJJH™]\›ˆPSÑÕQWÕÒÔÒUNÃBˆÛÛœÝÚ\ˆ
-˜ÛÛœÝ
-™[]HH[™Û\ÚÈ[—Ù[]Hˆ˜WÙ[]NÃBˆÚ^™WÝ[]WØÛÝ[H[™Û\ÚÈÚ^™[Ùˆ[—Ù[]KÜÚ^™[Ùˆ
-™[—Ù[]HˆÚ^™[Ùˆ˜WÙ[]KÜÚ^™[Ùˆ
-š˜WÙ[]NÃBˆ›Üˆ
-Ú^™WÝOLÚO[]WØÛÝ[ÊÊÚJCBˆYˆ
-[™Û\ÚÈ›ÛY
-ÛÜ™[]VÚWJHˆ^XÝ
-ÛÜ™[]VÚWJJH™]\›ˆPSÑÕQWÕÒÑS•UNÃBˆ™]\›ˆPSÑÕQWÕÒÓ“Ó‘NÃBŸCBƒBœÝ]XÈ›ÛÛX[ÙÝYWÝÚÛ›ÛZ[˜[
-ÛXÙHÛÜ™›ÛÛ[™Û\Ú
-HÃBˆ™]\›ˆX[ÙÝYWÝÚÚÚ[™
-ÛÜ™[™Û\Ú
-HOHPSÑÕQWÕÒÓ“Ó‘NÃBŸCBœÝ]XÈÛÛœÝ\™Ý[Y[™[][Ûˆ
-˜\™Ý[Y[Ü™[][ÛŠ[œÚYÛ™Y›ÛJHÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ\™Ý[Y[Ü™[][ÛœÊKÜÚ^™[ÙŠ
-˜\™Ý[Y[Ü™[][ÛœÊNÈ
-ÊÚJCBˆYˆ
-\™Ý[Y[Ü™[][ÛœÖÚWKœ›ÛHOH›ÛJH™]\›ˆ	˜\™Ý[Y[Ü™[][ÛœÖÚWNÃBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛ›[šÊ[œÚYÛ™YÚ\ˆÚ
-HÈ™]\›ˆÚOH	È	ÈÚOH	×	ÈÚOH	×‰ÈÚOH	×‰ÎÈCBƒBœÝ]XÈÛXÙHš[JÛXÙHÊHÃBˆÚ[H
-Ë˜ž]\È	‰ˆ›[šÊ
-[œÚYÛ™YÚ\Š\Ë^ÌJJHÈ
-ÊÜË^ÈK\Ë˜ž]\ÎÈCBˆÚ[H
-Ë˜ž]\È	‰ˆ›[šÊ
-[œÚYÛ™YÚ\Š\Ë^ÜË˜ž]\ËLWJJHK\Ë˜ž]\ÎÃBˆ™]\›ˆÎÃBŸCBƒB[œÚYÛ™YYÛ[™ÝXYÙWÚÛ›ÝÛ—Û›Ý[—Ý\\ÊÛÛœÝÚ\ˆ
-^Ú^™WÝž]\ÊHÃBˆYˆ
-]^Xž]\ÊH™]\›ˆÃBˆÛXÙHX™[Hš[JÛXÙJ^ž]\ÊJNÃBˆ[œÚYÛ™Y\\ÈHÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ›Ý[œÊKÜÚ^™[ÙŠ
-››Ý[œÊNÈ
-ÊÚJHÃBˆÛÛœÝ›Ý[ˆ
-››Ý[ˆH	››Ý[œÖÚWNÃBˆYˆ
-Y^XÝ
-X™[›Ý[‹Oš˜JH	‰ˆY›ÛY
-X™[›Ý[‹O™[ŠH	‰ˆY›ÛY
-X™[›Ý[‹Oœ\˜[
-JHÛÛ[YNÃBˆYˆ
-\\È	‰ˆ\\ÈOH›Ý[‹O\\ÊH™]\›ˆÃBˆ\\ÈH›Ý[‹O\\ÎÃBˆCBˆ™]\›ˆ\\ÎÃBŸCBƒB˜ÛÛœÝÚ\ˆ
-›YÛ[™ÝXYÙWÝ[YWÛX™[
-ÛÛœÝÚ\ˆ
-^Ú^™WÝž]\Ë›ÛÛ[™Û\Ú
-HÃBˆYˆ
-]^Xž]\ÊH™]\›ˆ•SÃBˆÛXÙHX™[Hš[JÛXÙJ^ž]\ÊJNÃBˆ›Üˆ
-Ú^™WÝHHNÈHSQWÔ‘PÑS•NÈ
-ÊÚJCBˆYˆ
-›ÛY
-X™[[Y\ÖÚWK™[ŠH^XÝ
-X™[[Y\ÖÚWKš˜JJCBˆ™]\›ˆ[™Û\ÚÈ[Y\ÖÚWK™[ˆˆ[Y\ÖÚWKš˜NÃBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛÛÛœÝ[YWÜÝY™š^
-ÛXÙH
-œËÛÛœÝÚ\ˆ
-œÝY™š^
-HÃBˆÚ^™WÝˆHÝ›[ŠÝY™š^
-NÃBˆYˆ
-ËO˜ž]\ÈˆY[XÛ\
-ËO^
-ÜËO˜ž]\Ë[‹ÝY™š^ŠJH™]\›ˆ˜[ÙNÃBˆËO˜ž]\ÈOHŽÃBˆ™]\›ˆYNÃBŸCBœÝ]XÈ›ÛÛÛÛœÝ[YWÜ™Yš^
-ÛXÙH
-œËÛÛœÝÚ\ˆ
-œ™Yš^
-HÃBˆÚ^™WÝˆHÝ›[Š™Yš^
-NÃBˆYˆ
-ËO˜ž]\ÈˆY[XÛ\
-ËO^™Yš^ŠJH™]\›ˆ˜[ÙNÃBˆËO^
-ÏHŽÃBˆËO˜ž]\ÈOHŽÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[YWØ]˜Z[X›J[YH[YK›ÛÛØœÙ\˜][ÛœÊHÃBˆ™]\›ˆØœÙ\˜][ÛœÈ[YHSQWÔ‘PÑS•NÃBŸCBœÝ]XÈ›ÛÛ\×Û›Ý[ŠÛÛœÝ›ÛZ[˜[
-™JHÈ™]\›ˆKO››Ý[ˆKO›^XØ[™[žHKOœÙ[œÙHKO˜Ø[™Y]\Ë˜ÛÝ[KO›Ü\]YNÈCBœÝ]XÈ›ÛÛ™\Ù[
-ÛÛœÝ[]H
-™JHÈ™]\›ˆ\×Û›Ý[Š	™KOšXY
-HKOšXYœ›Û›Ý[ˆKOšXY›˜[YK˜ž]\ÎÈCBƒB‹Êˆ›Ý™[˜[Y\È\™H™\Ù\™Y]^XÚ]H][ÝY˜[YHÛÝÈÜˆÚ[ˆ^CBˆ\™HY[YšXX›H\È[ˆY™\ÜËÛ˜[YKˆ[šÛ›ÝÛˆÛÛ[[ÛˆÛÜ™ÈÛHÛ]\ÙKˆ
-‹ÃBœÝ]XÈ›ÛÛ˜\[™\ÙWÚØ]ZØ[˜WÛ˜[YJÛXÙH˜[YJNÃBƒBœÝ]XÈ›ÛÛ˜[YWÜÜ[ŠÛXÙHÊHÃBˆÛXÙH[›™\ˆHÎÃBˆYˆ
-ÛÛœÝ[YWÜ™Yš^
-	š[›™\‹—ˆŠJH™]\›ˆÛÛœÝ[YWÜÝY™š^
-	š[›™\‹—ˆŠH	‰ˆ[›™\‹˜ž]\ÈOHÃBˆYˆ
-ÛÛœÝ[YWÜ™Yš^
-	š[›™\‹¸à#ŠJH™]\›ˆÛÛœÝ[YWÜÝY™š^
-	š[›™\‹¸à#HŠH	‰ˆ[›™\‹˜ž]\ÈOHÃBˆYˆ
-ÛÛœÝ[YWÜÝY™š^
-	š[›™\‹¸àexà¤ÈŠHÛÛœÝ[YWÜÝY™š^
-	š[›™\‹¹¬#ÈŠJH™]\›ˆ[›™\‹˜ž]\ÈOHÃBˆYˆ
-˜\[™\ÙWÚØ]ZØ[˜WÛ˜[YJÊJH™]\›ˆYNÃBˆYˆ
-\Ë˜ž]\ÈË^ÌH	ÐIÈË^ÌHˆ	Ö‰ÊH™]\›ˆ˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHHNÈHË˜ž]\ÎÈ
-ÊÚJHÃBˆ[œÚYÛ™YÚH›Û
+static const Verb verbs[] = {
+    LEGACY_VERB("read","read","èª­ã‚€",V_MU,ARG_DIRECT,NULL),LEGACY_VERB("write","wrote","æ›¸ã",V_KU,ARG_DIRECT,NULL),
+    LEGACY_VERB("send","sent","é€ã‚‹",V_RU,ARG_DIRECT|ARG_RECIPIENT,"to"),LEGACY_VERB("receive","received","å—ã‘å–ã‚‹",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("open","opened","é–‹ã‘ã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("close","closed","é–‰ã‚ã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),
+    LEGACY_VERB("start","started","å§‹ã‚ã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("finish","finished","çµ‚ãˆã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),
+    LEGACY_VERB("check","checked","ç¢ºèªã™ã‚‹",V_SURU,ARG_DIRECT,NULL),LEGACY_VERB("prepare","prepared","æº–å‚™ã™ã‚‹",V_SURU,ARG_DIRECT,NULL),
+    LEGACY_VERB("submit","submitted","æå‡ºã™ã‚‹",V_SURU,ARG_DIRECT,NULL),LEGACY_VERB("review","reviewed","è¦‹ç›´ã™",V_SU,ARG_DIRECT,NULL),
+    LEGACY_VERB("answer","answered","ç­”ãˆã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("ask","asked","å°‹ã­ã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),
+    LEGACY_VERB("join","joined","å‚åŠ ã™ã‚‹",V_SURU,ARG_DESTINATION,""),LEGACY_VERB("attend","attended","å‡ºå¸­ã™ã‚‹",V_SURU,ARG_DESTINATION,""),
+    LEGACY_VERB("buy","bought","è²·ã†",V_U,ARG_DIRECT,NULL),LEGACY_VERB("sell","sold","å£²ã‚‹",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("use","used","ä½¿ã†",V_U,ARG_DIRECT,NULL),LEGACY_VERB("make","made","ä½œã‚‹",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("test","tested","è©¦ã™",V_SU,ARG_DIRECT,NULL),LEGACY_VERB("measure","measured","æ¸¬ã‚‹",V_RU,ARG_DIRECT,NULL),
+    LEGACY_VERB("study","studied","å‹‰å¼·ã™ã‚‹",V_SURU,ARG_DIRECT,NULL),LEGACY_VERB("learn","learned","å­¦ã¶",V_BU,ARG_DIRECT,NULL),
+    LEGACY_VERB("eat","ate","é£Ÿã¹ã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("drink","drank","é£²ã‚€",V_MU,ARG_DIRECT,NULL),
+    LEGACY_VERB("see","saw","è¦‹ã‚‹",V_ICHIDAN,ARG_DIRECT,NULL),LEGACY_VERB("meet","met","ä¼šã†",V_U,ARG_RECIPIENT,""),
+    LEGACY_VERB("go","went","è¡Œã",V_IKU,ARG_DESTINATION,"to"),LEGACY_VERB("come","came","æ¥ã‚‹",V_KURU,ARG_DESTINATION,"to"),
+    LEGACY_VERB("arrive","arrived","åˆ°ç€ã™ã‚‹",V_SURU,ARG_DESTINATION,"at"),LEGACY_VERB("leave","left","å‡ºç™ºã™ã‚‹",V_SURU,0,NULL),
+    LEGACY_VERB("wait","waited","å¾…ã¤",V_TSU,ARG_SITE,"at"),LEGACY_VERB("work","worked","åƒã",V_KU,ARG_SITE,"at"),
+    LEGACY_VERB("walk","walked","æ­©ã",V_KU,ARG_SITE,"at"),LEGACY_VERB("run","ran","èµ°ã‚‹",V_RU,ARG_SITE,"at"),
+    LEGACY_VERB("sleep","slept","çœ ã‚‹",V_RU,0,NULL),LEGACY_VERB("live","lived","ä½ã‚€",V_MU,ARG_DESTINATION,"in"),
+    LEGACY_VERB("increase","increased","å¢—ãˆã‚‹",V_ICHIDAN,0,NULL),LEGACY_VERB("decrease","decreased","æ¸›ã‚‹",V_RU,0,NULL)
+};
 
-[œÚYÛ™YÚ\Š\Ë^ÚWJNÃBˆYˆ
-J
-ÚH	ØIÈ	‰ˆÚH	Þ‰ÊH
-ÚH	Ì	È	‰ˆÚH	ÎIÊHÚOH	ËIÈÚOH	×ÉÊJCBˆ™]\›ˆ˜[ÙNÃBˆCBˆ™]\›ˆYNÃBŸCBƒB™[[HÈ“ÕS—ÒÑVWÐÐTHLŽNÃB\YYˆ[[HÈ•SP‘T—ÕS”ÔPÒQ’QQ•SP‘T—ÔÒS‘ÕST‹•SP‘T—ÔTSH›Ý[“[X™\ŽÃBƒBœÝ]XÈ›ÚY[™Û\ÚÜ\˜[
-Ú\ˆÝ]Ó“ÕS—ÒÑVWÐÐTKÛÛœÝÚ\ˆ
-˜˜\ÙJHÃBˆÚ^™WÝˆHÝ›[Š˜\ÙJNÃBˆYˆ
-[ˆˆH“ÕS—ÒÑVWÐÐTLÊHÈÝ]ÌHH	×	ÎÈ™]\›ŽÈCBˆY[XÜJÝ]˜\ÙKŠÌJNÃBˆÚ\ˆ\ÝH˜\ÙVÛ‹LWK™Y›Ü™HHˆˆHÈ˜\ÙVÛ‹L—Hˆ	×	ÎÃBˆYˆ
-\ÝOH	ÞIÈ	‰ˆ\Ý˜ÚŠ˜YZ[ÝH‹™Y›Ü™JJHY[XÜJÝ]
-Û‹LKšY\È‹
-NÃBˆ[ÙHYˆ
-\ÝOH	ÜÉÈ\ÝOH	Þ	È\ÝOH	Þ‰ÈBˆ
-\ÝOH	Ú	È	‰ˆ
-™Y›Ü™HOH	ØÉÈ™Y›Ü™HOH	ÜÉÊJJHY[XÜJÝ]
-Û‹™\È‹ÊNÃBˆ[ÙHY[XÜJÝ]
-Û‹œÈ‹ŠNÃBŸCBƒBœÝ]XÈZ[Ì—Ý[˜[š[[Ý\×ØÛÛ˜Ù\
-YÙ[œÙTÙ]™XY[™ÜÊHÃBˆYˆ
-\™XY[™ÜË˜ÛÝ[™XY[™ÜËš[˜ÛÛ\]JH™]\›ˆÃBˆZ[Ì—ÝÞ[œÙ]H™XY[™ÜËš][\ÖÌKœÞ[œÙ]ÃBˆ›ÛÛ\ÝX›\ÚYH˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHHÈH™XY[™ÜË˜ÛÝ[È
-ÊÚJHÃBˆYˆ
-™XY[™ÜËš][\ÖÚWKœÞ[œÙ]OHÞ[œÙ]
-H™]\›ˆÃBˆYˆ
-™XY[™ÜËš][\ÖÚWK™›YÜÈ	ˆQÔÑS”ÑWÑVPÕ
-H\ÝX›\ÚYHYNÃBˆCBˆ™]\›ˆ\ÝX›\ÚYÈÞ[œÙ]ˆÃBŸCBƒBœÝ]XÈ›ÛÛÛÛ\]X›WÜ™XY[™ÜÊYÙ[œÙTÙ]Ù[XÝYYÙ[œÙTÙ][\›˜]]™JHÃBˆYˆ
-X[\›˜]]™K˜ÛÝ[	‰ˆX[\›˜]]™Kš[˜ÛÛ\]JH™]\›ˆYNÃBˆZ[Ì—ÝÛÛ˜Ù\H[˜[š[[Ý\×ØÛÛ˜Ù\
-Ù[XÝY
-NÃBˆ™]\›ˆÛÛ˜Ù\	‰ˆÛÛ˜Ù\OH[˜[š[[Ý\×ØÛÛ˜Ù\
-[\›˜]]™JNÃBŸCBƒBœÝ]XÈYÙ[œÙTÙ]™YÝ[\—Ü\˜[Ü™XY[™ÜÊÛÛœÝÚ\ˆ
-ÛÜ™Ú^™WÝ[™ÝÚ\ˆ
-˜˜\ÙJHÃBˆYˆ
-[™ÝÈÛÜ™Û[™ÝLWHOH	ÜÉÊH™]\›ˆ
-YÙ[œÙTÙ]
-^ÌNÃBˆÚ\ˆ›Ü›VÓ“ÕS—ÒÑVWÐÐTNÃBˆYÙ[œÙTÙ]™XY[™ÜÈHÌNÃBˆÛÛœÝÚ^™WÝ[™[™ÜÖ×HHÌK‹ßNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ[™[™ÜÊKÜÚ^™[ÙŠ
-™[™[™ÜÊNÈ
-ÊÚJHÃBˆYˆ
-HOHH	‰ˆÛÜ™Û[™ÝL—HOH	ÙIÊHÛÛ[YNÃBˆYˆ
-HOHˆ	‰ˆY[XÛ\
-ÛÜ™
-Û[™ÝLËšY\È‹ÊJHÛÛ[YNÃBˆÚ^™WÝ™Yš^H[™ÝY[™[™ÜÖÚWNÃBˆÚ\ˆ[[XVÓ“ÕS—ÒÑVWÐÐTNÃBˆY[XÜJ[[XKÛÜ™™Yš^
-NÃBˆYˆ
-HOHŠH[[XVÜ™Yš^
-Ê×HH	ÞIÎÃBˆ[[XVÜ™Yš^HH	×	ÎÃBˆ[™Û\ÚÜ\˜[
-›Ü›K[[XJNÃBˆYˆ
-Ý˜Û\
-›Ü›KÛÜ™
-JHÛÛ[YNÃBˆYÙ[œÙTÙ]Ø[™Y]HHYÜÙ[œÙ\×ÛÛÚÝ\
-YK[[XK™Yš^
-NÃBˆYˆ
-XØ[™Y]K˜ÛÝ[	‰ˆXØ[™Y]Kš[˜ÛÛ\]JHÛÛ[YNÃBˆYˆ
-™XY[™ÜË˜ÛÝ[™XY[™ÜËš[˜ÛÛ\]JCBˆ™]\›ˆ
-YÙ[œÙTÙ]
-^Ëš[˜ÛÛ\]O]YKš[˜ÛÛ\]WÝ\\ÏSQÔÑSWÓÕTŸNÃBˆ™XY[™ÜÈHØ[™Y]NÃBˆYˆ
-˜\ÙJHY[XÜJ˜\ÙK[[XK™Yš^
-Ì]JNÃBˆCBˆ™]\›ˆ™XY[™ÜÎÃBŸCBƒB˜›ÛÛYÛ[™ÝXYÙWÜ\˜[Ø˜\ÙJÛÛœÝÚ\ˆ
-ÛÜ™Ú^™WÝž]\ËÚ\ˆ
-›Ý]Ú^™WÝØ\XÚ]JHÃBˆYˆ
-]ÛÜ™[Ý]Xž]\Èž]\ÏS“ÕS—ÒÑVWÐÐTLÝJH™]\›ˆ˜[ÙNÃBˆÚ\ˆ™YÝ[\–Ó“ÕS—ÒÑVWÐÐTHHÌNÃBˆYÙ[œÙTÙ]™XY[™ÜÏ\™YÝ[\—Ü\˜[Ü™XY[™ÜÊÛÜ™ž]\Ë™YÝ[\ŠNÃBˆÛÛœÝÚ\ˆ
-˜˜\ÙOS•SÃBˆÚ^™WÝ^Ù\[ÛœÏ[YÜÙ[œÙ\×Ù[™Û\ÚØ˜\Ù\ÊÛÜ™ž]\Ë	˜˜\ÙJNÃBˆYˆ
-^Ù\[ÛœÏŒ]H
-™XY[™ÜËš[˜ÛÛ\]H	‰ˆ\™XY[™ÜË˜ÛÝ[
-JH™]\›ˆ˜[ÙNÃBˆYˆ
-˜\ÙH	‰ˆ™YÝ[\–ÌH	‰ˆÝ˜Û\
-˜\ÙK™YÝ[\ŠJH™]\›ˆ˜[ÙNÃBˆÊˆ[ˆ^XÚ]\˜[Þ[^[ˆ]\ÝY›ÛZ[˜[XY[™ÈØ[ˆ™[XZ[ƒBˆ[˜Ú[™ÙY\ÈÚ][X™\‹Z[˜\šX[›Ý[œËˆ
-‹ÃBˆYˆ
-X˜\ÙJH˜\ÙO\™YÝ[\–ÌHÈ™YÝ[\ˆˆYÜÙ[œÙ\×ØÛÛ[[Û—ÚXY[™ÊYKÛÜ™ž]\ÊNÃBˆYˆ
-X˜\ÙJH™]\›ˆ˜[ÙNÃBˆÚ^™WÝÚ^™O\Ý›[Š˜\ÙJNÃBˆYˆ
-\Ú^™HÚ^™OXØ\XÚ]H[YÜÙ[œÙ\×ØÛÛ[[Û—ÚXY[™ÊYK˜\ÙKÚ^™JJH™]\›ˆ˜[ÙNÃBˆY[XÜJÝ]˜\ÙKÚ^™JÌ]JNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈYÙ[œÙTÙ]›Ý[—Ü™XY[™ÜÊÛXÙHË›ÛÛ[™Û\Ú›ÛÛ[ÜœÛÙÞK›Ý[“[X™\ˆ[X™\‹›ÛÛ
-œ\˜[
-HÃBˆYˆ
-Y[™Û\Ú
-H™]\›ˆYÜÙ[œÙ\×ÛÛÚÝ\
-˜[ÙKË^Ë˜ž]\ÊNÃBˆYˆ
-\Ë˜ž]\ÈË˜ž]\ÈH“ÕS—ÒÑVWÐÐTLÊH™]\›ˆ
-YÙ[œÙTÙ]
-^ÌNÃBˆÚ\ˆÛÜ™Ó“ÕS—ÒÑVWÐÐTNÃBˆÚ^™WÝ[™ÝHÃBˆ›Üˆ
-Ú^™WÝHHÈHË˜ž]\ÎÈ
-ÊÚJHÃBˆ[œÚYÛ™YÚ\ˆ™^H
-[œÚYÛ™YÚ\Š\Ë^ÚWNÃBˆYˆ
-›[šÊ™^
-JHÃBˆYˆ
-[™Ý	‰ˆÛÜ™Û[™ÝLWHOH	È	ÊHÛÜ™Û[™Ý
-Ê×HH	È	ÎÃBˆH[ÙHÃBˆÛÜ™Û[™Ý
-Ê×HH
-Ú\ŠY›Û
-™^
-NÃBˆCBˆCBˆÛÜ™Û[™ÝHH	×	ÎÃBˆYÙ[œÙTÙ]^XÝÜ™XY[™ÜÈHYÜÙ[œÙ\×ÛÛÚÝ\
-YKÛÜ™[™Ý
-NÃBˆYˆ
-[ÜœÛÙÞJHÃBˆÛÛœÝÚ\ˆ
-˜˜\ÙHH•SÃBˆÚ^™WÝ™\œÚ[ÛœÈHYÜÙ[œÙ\×Ù[™Û\ÚØ˜\Ù\ÊÛÜ™[™Ý	˜˜\ÙJNÃBˆYˆ
-™\œÚ[ÛœÊHÃBˆYˆ
-™\œÚ[ÛœÈOHH	‰ˆ˜\ÙJHÃBˆYˆ
-\Ý˜Û\
-˜\ÙKÛÜ™
-JHÃBˆYˆ
-[X™\ˆOH•SP‘T—ÔÒS‘ÕSTˆBˆÛÛ\]X›WÜ™XY[™ÜÊ^XÝÜ™XY[™ÜË™YÝ[\—Ü\˜[Ü™XY[™ÜÊÛÜ™[™Ý•S
-JJHÃBˆ
-œ\˜[H[X™\ˆOH•SP‘T—ÔTSÃBˆ™]\›ˆ^XÝÜ™XY[™ÜÎÃBˆCBˆH[ÙHYˆ
-[X™\ˆOH•SP‘T—ÔÒS‘ÕSTŠHÃBˆYÙ[œÙTÙ]˜\ÙYHYÜÙ[œÙ\×ÛÛÚÝ\
-YK˜\ÙKÝ›[Š˜\ÙJJNÃBˆÊˆ^XÚ]\˜[]HØ[››ÝÚÛÜÙH™]ÙY[ˆ\Ý[˜ÝBˆYX[š[™ÜÈÙˆHÝ\™˜XÙK™YÝ[\ˆ›Ü›H[™\œ™YÝ[\ˆ›Ü›Kˆ
-‹ÃBˆYˆ
+#undef LEGACY_VERB
+#include "verb_frames.inc"
+#undef VERB_ASPECT
+#undef VERB_PARTS
 
-˜\ÙY˜ÛÝ[˜\ÙYš[˜ÛÛ\]JH	‰ƒBˆÛÛ\]X›WÜ™XY[™ÜÊ˜\ÙY^XÝÜ™XY[™ÜÊH	‰ƒBˆÛÛ\]X›WÜ™XY[™ÜÊ˜\ÙY™YÝ[\—Ü\˜[Ü™XY[™ÜÊÛÜ™[™Ý•S
-JJHÃBˆ
-œ\˜[HYNÃBˆ™]\›ˆ˜\ÙYÃBˆCBˆCBˆCBˆ™]\›ˆ
-YÙ[œÙTÙ]
-^Ëš[˜ÛÛ\]O]YKš[˜ÛÛ\]WÝ\\ÏSQÔÑSWÓÕTŸNÃBˆCBˆCBˆYˆ
-^XÝÜ™XY[™ÜË˜ÛÝ[^XÝÜ™XY[™ÜËš[˜ÛÛ\]JH™]\›ˆ^XÝÜ™XY[™ÜÎÃBˆYÙ[œÙTÙ]™XY[™ÜÈH™YÝ[\—Ü\˜[Ü™XY[™ÜÊÛÜ™[™Ý•S
-NÃBˆ
-œ\˜[H™XY[™ÜË˜ÛÝ[OH™XY[™ÜËš[˜ÛÛ\]NÃBˆ™]\›ˆ™XY[™ÜÎÃBŸCBƒBœÝ]XÈZ[Ì—ÝÜ\]YWÜ[™JÛÛœÝ[œÚYÛ™YÚ\ˆ
-Š˜Ý\œÛÜŠHÃBˆÛÛœÝ[œÚYÛ™YÚ\ˆ
-œH
-˜Ý\œÛÜŽÃBˆZ[Ì—ÝÚH
-œ
-ÊÎÃBˆYˆ
-ÚHJHÃBˆ[œÚYÛ™YZ[ÈHÚLHÈ]HˆÚŒHÈHˆÝNÃBˆÚ	HÙHˆ
-Z[ÊÌ]JNÃBˆÚ[H
-Z[ËKJHÚH
-ÚŠH
+static unsigned verb_parts_id(const Verb *verb) {
+    return (verb->flags >> VB_PARTS_SHIFT) & VB_PARTS_MASK;
+}
 
-œ
-ÊÈ	ˆÙJNÃBˆCBˆ
-˜Ý\œÛÜˆHÃBˆ™]\›ˆÚÃBŸCBƒBœÝ]XÈ›ÛÛÜ\]YWÝÛÜ™
-ÛXÙH˜[YK›ÛÛ[™Û\Ú›ÛÛ\˜YØ[˜JHÃBˆYˆ
-]˜[YK˜ž]\È˜[YK˜ž]\ÈH“ÕS—ÒÑVWÐÐT[YÝ]ŽÝ˜[Y
-˜[YK^˜[YK˜ž]\ÊJH™]\›ˆ˜[ÙNÃBˆÛÛœÝ[œÚYÛ™YÚ\ˆ
-œH
-ÛÛœÝ[œÚYÛ™YÚ\ˆ
-Š]˜[YK^ÃBˆÛÛœÝ[œÚYÛ™YÚ\ˆ
-™[™H
-Ý˜[YK˜ž]\ÎÃBˆÚ[H
-[™
-HÃBˆZ[Ì—ÝÚHÜ\]YWÜ[™J	œ
-NÃBˆYˆ
-[™Û\Ú
-HÃBˆYˆ
-ÚˆÙH›Û
-Ú
-H	ØIÈ›Û
-Ú
-Hˆ	Þ‰ÊH™]\›ˆ˜[ÙNÃBˆÛÛ[YNÃBˆCBˆYˆ
-J
-\˜YØ[˜H	‰ˆÚHÌ]H	‰ˆÚHÌMJHBˆ
-ÚHÌL]H	‰ˆÚHÌ˜]JHÚOHÌ˜ÝHBˆ
-ÚHÍH	‰ˆÚH™JH
-ÚHLH	‰ˆÚHY™™JHBˆ
-ÚHŒH	‰ˆÚHÌŒØYJJJH™]\›ˆ˜[ÙNÃBˆCBˆ™]\›ˆYNÃBŸCBƒB\YYˆ[[HÈÓÔ‘ÓÕT‹ÓÔ‘ÓUT‹ÓÔ‘ÑPÒSPSÓÔ‘ÓPT’ËÓÔ‘Ó•SP‘TˆHÛÜ™Ú[™ÃBƒBœÝ]XÈÛÜ™Ú[™ÛÜ™ØÚ\˜XÝ\ŠZ[Ì—ÝÛÙ\Ú[
-HÃBˆÝ]XÈÛÛœÝÝXÝÈZ[Ì—Ýš\œÝ\ÝÈÛÜ™Ú[™Ú[™ÈH˜[™Ù\Ö×HHÃBˆÚ[˜ÛYH‹‹‹Ë‹‹Ù]KÛ[™ÝXYÙKÝÛÜ™XÚ\˜XÝ\œËš[˜ÈƒBˆNÃBˆÚ^™WÝÝÈHYÚHÚ^™[ÙŠ˜[™Ù\ÊKÜÚ^™[ÙŠ
-œ˜[™Ù\ÊNÃBˆÚ[H
-ÝÈYÚ
-HÃBˆÚ^™WÝ]HÝÊÊYÚ[ÝÊKÌŽÃBˆYˆ
-ÛÙ\Ú[˜[™Ù\ÖØ]K™š\œÝ
-HYÚH]ÃBˆ[ÙHYˆ
-ÛÙ\Ú[ˆ˜[™Ù\ÖØ]K›\Ý
-HÝÈH]
-ÌNÃBˆ[ÙH™]\›ˆ˜[™Ù\ÖØ]KšÚ[™ÃBˆCBˆ™]\›ˆÓÔ‘ÓÕTŽÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÚØ]ZØ[˜WÛ˜[YJÛXÙH˜[YJHÃBˆYˆ
-]˜[YK˜ž]\È˜[YK˜ž]\ÈH“ÕS—ÒÑVWÐÐT[YÝ]ŽÝ˜[Y
-˜[YK^˜[YK˜ž]\ÊJH™]\›ˆ˜[ÙNÃBˆÛÛœÝ[œÚYÛ™YÚ\ˆ
-œJÛÛœÝ[œÚYÛ™YÚ\ˆ
-Š]˜[YK^
-™[™\
-Ý˜[YK˜ž]\ÎÃBˆÚ^™WÝ]\œÏLÃBˆÚ[H
-[™
-HÃBˆZ[Ì—ÝÚ[Ü\]YWÜ[™J	œ
-NÃBˆYˆ
-ÚLÌL]H	‰ˆÚLÌ˜]JH
-ÊÛ]\œÎÃBˆ[ÙHYˆ
-ÚOLÌ˜ÝH[]\œÊH™]\›ˆ˜[ÙNÃBˆCBˆ™]\›ˆ]\œÏLNÃBŸCBƒB˜›ÛÛYÛ[™ÝXYÙWÛ]\—ÛÜ—Û[X™\ŠZ[Ì—ÝÛÙ\Ú[
-CBžÃBˆÛÜ™Ú[™Ú[™]ÛÜ™ØÚ\˜XÝ\ŠÛÙ\Ú[
-NÃBˆ™]\›ˆÚ[™OUÓÔ‘ÓUTˆÚ[™OUÓÔ‘ÑPÒSPSÚ[™OUÓÔ‘Ó•SP‘TŽÃBŸCBƒBœÝ]XÈ›ÛÛÜ\]YWÚ˜\[™\ÙWÛ›Ý[ŠÛXÙH˜[YJHÃBˆYˆ
-]˜[YK˜ž]\È˜[YK˜ž]\ÈH“ÕS—ÒÑVWÐÐT[YÝ]ŽÝ˜[Y
-˜[YK^˜[YK˜ž]\ÊJH™]\›ˆ˜[ÙNÃBˆÛÛœÝ[œÚYÛ™YÚ\ˆ
-œÝ\H
-ÛÛœÝ[œÚYÛ™YÚ\ˆ
-Š]˜[YK^ÃBˆÛÛœÝ[œÚYÛ™YÚ\ˆ
-™[™HÝ\
-Ý˜[YK˜ž]\ÎÃBˆ›ÛÛ]\ˆH˜[ÙNÃBˆ›Üˆ
-ÛÛœÝ[œÚYÛ™YÚ\ˆ
-œHÝ\È[™ÊHÃBˆ›ÛÛš\œÝHOHÝ\ÃBˆZ[Ì—ÝÚHÜ\]YWÜ[™J	œ
-NÃBˆÊˆ\˜YØ[˜HØ[ˆÛÛZ[ˆØ\ÙHX\šÙ\œÈ[™Ý\ˆÜ˜[[X]XØ[›Ý[™\šY\Ëˆ
-‹ÃBˆYˆ
-ÚHÌ]H	‰ˆÚHÌMJH™]\›ˆ˜[ÙNÃBˆÛÜ™Ú[™Ú[™HÛÜ™ØÚ\˜XÝ\ŠÚ
-NÃBˆYˆ
-Ú[™OHÓÔ‘ÓÕTˆÚ[™OHÓÔ‘Ó•SP‘Tˆ
-š\œÝ	‰ˆÚ[™OHÓÔ‘ÓPT’ÊJH™]\›ˆ˜[ÙNÃBˆ]\ˆHÚ[™OHÓÔ‘ÓUTŽÃBˆCBˆ™]\›ˆ]\ŽÃBŸCBƒBœÝ]XÈ›ÛÛ›Ý[—Ý˜[YJÛXÙHË›ÛÛ[‹›ÛÛØš™XÝ]\›Z[™\ˆ]\›Z[™\‹BˆÛÛœÝÛ]\ÙH
-™Ü˜[[X\‹›ÛÛ\˜[Ú[›ÛZ[˜[
-™JHÃBˆYˆ
-\Ë˜ž]\ÊH™]\›ˆ˜[ÙNÃBˆ]\›Z[™\ˆ^™\ÜÙYÙ]\›Z[™\ˆH]\›Z[™\ŽÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ›Û›Ý[œÊKÜÚ^™[ÙŠ
-œ›Û›Ý[œÊNÈ
-ÊÚJHÃBˆYˆ
-[ˆÈ›ÛY
-ËØš™XÝÈ›Û›Ý[œÖÚWK›Øš™XÝˆ›Û›Ý[œÖÚWK™[ŠHˆ^XÝ
-Ë›Û›Ý[œÖÚWKš˜JJHÃBˆYˆ
-]\›Z[™\ˆOHUÓ“Ó‘JH™]\›ˆ˜[ÙNÃBˆ
-™HH
-›ÛZ[˜[
-^Ëœ›Û›Ý[Iœ›Û›Ý[œÖÚWKœ\˜[\›Û›Ý[œÖÚWKœ\˜[š˜\[™\ÙWÜÛÝ\˜ÙOHY[‹BˆœÝ\™˜XÙOYÜ˜[[X\‹O›ØœÙ\˜][ÛœÈÜ˜[[X\‹Oš[\˜XÝ[Û—ØXÝ]š]HÈÈˆ
-ÛXÙJ^Ì_NÃBˆ™]\›ˆYNÃBˆCBˆCBˆYˆ
+static const PredicateParts *verb_parts(const Verb *verb) {
+    return &predicate_parts[verb_parts_id(verb)];
+}
 
-Ü˜[[X\‹O›ØœÙ\˜][ÛœÈÜ˜[[X\‹Oš[\˜XÝ[Û—ØXÝ]š]JH	‰ˆY[ˆ	‰ˆ]\›Z[™\ˆOHUÓ“Ó‘JHÃBˆÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-ÛÜ™ÈÚ^™WÝ›Û›Ý[ŽÈHÜÚÙ[—ÜÝXš™XÝÖ×HHÃBˆÈ¸à£øàgøàeÈ‹Ò_KÈ¹`åH‹Ò_KÈ¸ào8àcÈ‹Ò_KÈ¹/îˆ‹Ò_KÈ¸àb¸à£‹Ò_KBˆÈ¸à£øàgøàeøàgøàhH‹ÕÑ_KÈ¹éàz`e‹ÕÑ_KÈ¹`åxàgøàhH‹ÕÑ_KÈ¹`åz`e‹ÕÑ_KÈ¹/î¸àgøàhH‹ÕÑ_CBˆNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠÜÚÙ[—ÜÝXš™XÝÊKÜÚ^™[ÙŠ
-œÜÚÙ[—ÜÝXš™XÝÊNÈ
-ÊÚJHÃBˆYˆ
-Y^XÝ
-ËÜÚÙ[—ÜÝXš™XÝÖÚWKÛÜ™
-JHÛÛ[YNÃBˆÛÛœÝ›Û›Ý[ˆ
-œÝXš™XÝH	œ›Û›Ý[œÖÜÜÚÙ[—ÜÝXš™XÝÖÚWKœ›Û›Ý[—NÃBˆ
-™HH
-›ÛZ[˜[
-^Ëœ›Û›Ý[\ÝXš™XÝœ\˜[\ÝXš™XÝOœ\˜[š˜\[™\ÙWÜÛÝ\˜ÙO]YKœÝ\™˜XÙO\ßNÃBˆ™]\›ˆYNÃBˆCBˆCBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ›Ý[œÊKÜÚ^™[ÙŠ
-››Ý[œÊNÈ
-ÊÚJHÃBˆ›ÛÛ\˜[H[ˆ	‰ˆ›ÛY
-Ë›Ý[œÖÚWKœ\˜[
-NÃBˆYˆ
-\˜[
-[ˆÈ›ÛY
-Ë›Ý[œÖÚWK™[ŠHˆ^XÝ
-Ë›Ý[œÖÚWKš˜JJJHÃBˆYˆ
-\˜[	‰ˆ
-]\›Z[™\ˆOHUÒS‘Q’S’UH]\›Z[™\ˆOHUÓÓ‘JJH™]\›ˆ˜[ÙNÃBˆYˆ
-Y[ˆ	‰ˆ]\›Z[™\ˆOHUÓ“Ó‘H	‰ˆ›Ý[œÖÚWKœ\˜[
-H]\›Z[™\ˆHUÑQ’S’UNÃBˆ
-™HH
-›ÛZ[˜[
-^Ë››Ý[I››Ý[œÖÚWK™]\›Z[™\Y]\›Z[™\‹™^™\ÜÙYÙ]\›Z[™\Y^™\ÜÙYÙ]\›Z[™\‹Bˆœ\˜[\\˜[š˜\[™\ÙWÜÛÝ\˜ÙOHY[‹BˆœÝ\™˜XÙOYÜ˜[[X\‹OœÙ[X[X×Ü›Û\ÈÈÈˆ
-ÛXÙJ^Ì_NÃBˆ™]\›ˆYNÃBˆCBˆCBˆYˆ
-Ü˜[[X\‹OœÙ[X[X×Ü›Û\ÊHÃBˆ›ÛÛ\˜[H˜[ÙNÃBˆ›Ý[“[X™\ˆ[X™\ˆH\˜[Ú[È•SP‘T—ÔTSƒBˆ]\›Z[™\ˆOHUÓÓ‘H]\›Z[™\ˆOHUÒS‘Q’S’UHBˆ]\›Z[™\ˆOHUÕTÈ]\›Z[™\ˆOHUÕUÈ•SP‘T—ÔÒS‘ÕSTˆƒBˆ•SP‘T—ÕS”ÔPÒQ’QQÃBˆYÙ[œÙTÙ]™XY[™ÜÈH›Ý[—Ü™XY[™ÜÊË[‹Ü˜[[X\‹O››Ý[—Û[ÜœÛÙÞK[X™\‹	œ\˜[
-NÃBˆYˆ
-™XY[™ÜË˜ÛÝ[
-HÃBˆYˆ
-\˜[	‰ˆ
-]\›Z[™\ˆOHUÒS‘Q’S’UH]\›Z[™\ˆOHUÓÓ‘JJH™]\›ˆ˜[ÙNÃBˆ
-™HH
-›ÛZ[˜[
-^Ë˜Ø[™Y]\Ï\™XY[™ÜË™]\›Z[™\Y]\›Z[™\‹œ\˜[\\˜[œÝ\™˜XÙO\ËBˆš˜\[™\ÙWÜÛÝ\˜ÙOHY[‹››Ý[—Û[ÜœÛÙÞOYÜ˜[[X\‹O››Ý[—Û[ÜœÛÙÞ_NÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-Ü˜[[X\‹O›Ü\]YWÛ›Ý[œÈ	‰ˆ]\›Z[™\ˆOHUÓ“Ó‘H	‰ˆÜ\]YWÝÛÜ™
-Ë[‹˜[ÙJJHÃBˆ
-™HH
-›ÛZ[˜[
-^Ë›Ü\]YO]YKœÝ\™˜XÙO\Ë™]\›Z[™\Y]\›Z[™\‹œ\˜[\\˜[Ú[NÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-™XY[™ÜËš[˜ÛÛ\]JH™]\›ˆ˜[ÙNÃBˆH[ÙHYˆ
-Ü˜[[X\‹O›^XØ[Ù[]Y\ÊHÃBˆY^XÛÛ“X]ÚX]ÚÃBˆÛÛœÝY^XÛÛ”Ý]\ÈÝ]\ÈHYÛ^XÛÛ—ÛÛÚÝ\
-Bˆ[ˆÈQÓVPÓÓ—ÑS‘ÓTÒˆQÓVPÓÓ—ÒTS‘TÑKBˆQÓVPÓÓ—Ó“ÕS‹Ë^Ë˜ž]\Ë	›X]Ú
-NÃBˆÊˆ\ÙHHÝ\YY[X™\‹ˆ˜\[™\ÙHYš[š][™\ÜÈÙ\È›Ý™\ÛÛ™CBˆ[X™\ˆ›Üˆ[™Û\Ú[™HXÝ[Û˜\žHØ\œšY\È›È[X™\ˆ™X]\™Kˆ
-‹ÃBˆYˆ
-Ý]\ÈOHQÓVPÓÓ—ÓPUÒ	‰ˆØš™XÝ	‰ƒBˆ
-]\›Z[™\ˆOHUÓÓ‘H
-[ˆ	‰ˆ
-]\›Z[™\ˆOHUÑQ’S’UHBˆ]\›Z[™\ˆOHUÓ“Ó‘JJJJHÃBˆ
-™HH
-›ÛZ[˜[
-^Ë›^XØ[[X]Ú™]\›Z[™\Y]\›Z[™\ŸNÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-Ý]\ÈOHQÓVPÓÓ—ÕS’Ó“ÕÓŠH™]\›ˆ˜[ÙNÃBˆCBˆYˆ
-]\›Z[™\ˆOHUÓ“Ó‘H[˜[YWÜÜ[ŠÊJH™]\›ˆ˜[ÙNÃBˆ
-™HH
-›ÛZ[˜[
-^Ë›˜[YO\ßNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈÛÛœÝ[ÙYšY\ˆ
-˜Y™XÝ]™WÙ[™Û\Ú
-ÛXÙHÛÜ™
-HÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠY™XÝ]™\ÊKÜÚ^™[ÙŠ
-˜Y™XÝ]™\ÊNÈ
-ÊÚJCBˆYˆ
-›ÛY
-ÛÜ™Y™XÝ]™\ÖÚWK™[ŠJH™]\›ˆ	˜Y™XÝ]™\ÖÚWNÃBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈÛÛœÝ[ÙYšY\ˆ
-˜Y™XÝ]™WÚ˜\[™\ÙJÛXÙH
-œÊHÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠY™XÝ]™\ÊKÜÚ^™[ÙŠ
-˜Y™XÝ]™\ÊNÈ
-ÊÚJCBˆYˆ
-ÛÛœÝ[YWÜ™Yš^
-ËY™XÝ]™\ÖÚWKš˜JJHÃBˆ
-œÈHš[J
-œÊNÃBˆ™]\›ˆ	˜Y™XÝ]™\ÖÚWNÃBˆCBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛÚ[™ÛWÜ][ÝYÛ˜[YJÛXÙH˜[YJHÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝÜ[–×HHÈ—ˆ‹¸à#ŸNÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝÛÜÙV×HHÈ—ˆ‹¸à#HŸNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠÜ[ŠKÜÚ^™[ÙŠ
-›Ü[ŠNÈ
-ÊÚJHÃBˆYˆ
-XÛÛœÝ[YWÜ™Yš^
-	›˜[YKÜ[–ÚWJJHÛÛ[YNÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	›˜[YKÛÜÙVÚWJJH™]\›ˆ˜[ÙNÃBˆÚ^™WÝˆHÝ›[ŠÛÜÙVÚWJNÃBˆ›Üˆ
-Ú^™WÝ]HÈ]
-ÛˆH˜[YK˜ž]\ÎÈ
-ÊØ]
-CBˆYˆ
-[Y[XÛ\
-˜[YK^
-Ø]ÛÜÙVÚWKŠJH™]\›ˆ˜[ÙNÃBˆ™]\›ˆYNÃBˆCBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈÛÛœÝ›Û›Ý[ˆ
-˜ÛÛœÝ[YWÜÜÜÙ\ÜÛÜŠÛXÙH
-œË›ÛÛ[™Û\Ú
-HÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ›Û›Ý[œÊKÜÚ^™[ÙŠ
-œ›Û›Ý[œÊNÈ
-ÊÚJHÃBˆÛÛœÝ›Û›Ý[ˆ
-œH	œ›Û›Ý[œÖÚWNÃBˆYˆ
-[™Û\Ú
-HÃBˆYˆ
-›ÛY
+static const VerbAspect *verb_aspect(const Verb *verb) {
+    return &verb_aspects[(verb->flags >> VB_ASPECT_SHIFT) & VB_ASPECT_MASK];
+}
 
-œËOœÜÜÙ\ÜÚ]™JJH™]\›ˆÃBˆH[ÙHÃBˆÛXÙH™\ÝH
-œÎÃBˆYˆ
-ÛÛœÝ[YWÜ™Yš^
-	œ™\ÝOš˜JH	‰ˆÛÛœÝ[YWÜ™Yš^
-	œ™\Ý¸àkˆŠJHÃBˆ
-œÈHš[J™\Ý
-NÃBˆ™]\›ˆÃBˆCBˆCBˆCBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÛ›ÛZ[˜[
-ÛXÙHË›ÛÛØš™XÝ›ÛÛØ\ÙWÛX\šÙYÛÛœÝÛ]\ÙH
-™Ü˜[[X\‹›ÛZ[˜[
-™JHÃBˆÈHš[JÊNÃBˆÛÛœÝ›Û›Ý[ˆ
-œÜÜÙ\ÜÛÜˆHÜ˜[[X\‹O˜ÛÛ^X[ÈÛÛœÝ[YWÜÜÜÙ\ÜÛÜŠ	œË˜[ÙJHˆ•SÃBˆ]\›Z[™\ˆHÜÜÙ\ÜÛÜˆÈUÓ“Ó‘HˆÛÛœÝ[YWÜ™Yš^
-	œË¸àgxàkˆŠHÈUÑQ’S’UHˆÛÛœÝ[YWÜ™Yš^
-	œË¸à`¸à¢ÈŠHÈUÒS‘Q’S’UHƒBˆÛÛœÝ[YWÜ™Yš^
-	œË¸àdøàkˆŠHÈUÕTÈˆÛÛœÝ[YWÜ™Yš^
-	œË¸à`¸àkˆŠHÈUÕUˆUÓ“Ó‘NÃBˆYˆ
-Ü˜[[X\‹O›^XØ[Ù[]Y\È	‰ˆOHUÓ“Ó‘H	‰ˆ\ÜÜÙ\ÜÛÜˆ	‰ƒBˆ
-ÛÛœÝ[YWÜ™Yš^
-	œË¹. 8ài8àkˆŠHÛÛœÝ[YWÜ™Yš^
-	œËŒxài8àkˆŠHÛÛœÝ[YWÜ™Yš^
-	œË»ï$xài8àkˆŠJJCBˆHUÓÓ‘NÃBˆ›ÛÛ\˜[HÛÛœÝ[YWÜ™Yš^
-	œËº)!ù¥l8àkˆŠNÃBˆYˆ
-\˜[	‰ˆOHUÓÓ‘JH™]\›ˆ˜[ÙNÃBˆÛÛœÝ[ÙYšY\ˆ
-›[ÙYšY\œÖÐQ‘PÕU‘WÓSRUNÃBˆÚ^™WÝÛÝ[HÃBˆÚ[H
-Ü˜[[X\‹O™^[™Y	‰ˆÛÝ[Q‘PÕU‘WÓSRU	‰ˆ
-[ÙYšY\œÖØÛÝ[HHY™XÝ]™WÚ˜\[™\ÙJ	œÊJJH
-ÊØÛÝ[ÃBˆYˆ
-Ø\ÙWÛX\šÙY	‰ˆÜ˜[[X\‹O›[ÛÙOTUQTÕSÓˆ	‰ˆÜ˜[[X\‹O›Ü\]YWÛ›Ý[œÈ	‰ˆX[ÙÝYWÝÚÛ›ÛZ[˜[
-Ë˜[ÙJJHÃBˆ
-™HH
-›ÛZ[˜[
-^Ë›Ü\]YO]YKœÝ\™˜XÙO\Ë™]\›Z[™\Yœ\˜[\\˜[NÃBˆH[ÙHYˆ
-[›Ý[—Ý˜[YJË˜[ÙKØš™XÝÜ˜[[X\‹\˜[JJHÃBˆYˆ
-XØ\ÙWÛX\šÙYYÜ˜[[X\‹O›Z^YÜØÜš\Û›ÛZ[˜[ÈYÜ˜[[X\‹O›Ü\]YWÛ›Ý[œÈBˆ[Ü\]YWÚ˜\[™\ÙWÛ›Ý[ŠÊJH™]\›ˆ˜[ÙNÃBˆÊˆHY˜XÙ[\XÛH›Ý™\È\ÈÞ[XÝXÈÛÝÈHÚÙ[ˆ\È›ÈYÜYYX[š[™Ëˆ
-‹ÃBˆ
-™HH
-›ÛZ[˜[
-^Ë›Ü\]YO]YKœÝ\™˜XÙO\Ë™]\›Z[™\YNÃBˆCBˆYˆ
+typedef struct {
+    const char *en, *ja, *past, *negative, *past_negative, *polite, *polite_past;
+} Predicate;
+static const Predicate predicates[] = {
+    {"ready","æº–å‚™ãŒã§ãã¦ã„ã‚‹","æº–å‚™ãŒã§ãã¦ã„ãŸ","æº–å‚™ãŒã§ãã¦ã„ãªã„","æº–å‚™ãŒã§ãã¦ã„ãªã‹ã£ãŸ","æº–å‚™ãŒã§ãã¦ã„ã¾ã™","æº–å‚™ãŒã§ãã¦ã„ã¾ã—ãŸ"},
+    {"important","é‡è¦ã ","é‡è¦ã ã£ãŸ","é‡è¦ã§ã¯ãªã„","é‡è¦ã§ã¯ãªã‹ã£ãŸ","é‡è¦ã§ã™","é‡è¦ã§ã—ãŸ"},
+    {"safe","å®‰å…¨ã ","å®‰å…¨ã ã£ãŸ","å®‰å…¨ã§ã¯ãªã„","å®‰å…¨ã§ã¯ãªã‹ã£ãŸ","å®‰å…¨ã§ã™","å®‰å…¨ã§ã—ãŸ"},
+    {"dangerous","å±é™ºã ","å±é™ºã ã£ãŸ","å±é™ºã§ã¯ãªã„","å±é™ºã§ã¯ãªã‹ã£ãŸ","å±é™ºã§ã™","å±é™ºã§ã—ãŸ"},
+    {"busy","å¿™ã—ã„","å¿™ã—ã‹ã£ãŸ","å¿™ã—ããªã„","å¿™ã—ããªã‹ã£ãŸ","å¿™ã—ã„ã§ã™","å¿™ã—ã‹ã£ãŸã§ã™"},
+    {"easy","ç°¡å˜ã ","ç°¡å˜ã ã£ãŸ","ç°¡å˜ã§ã¯ãªã„","ç°¡å˜ã§ã¯ãªã‹ã£ãŸ","ç°¡å˜ã§ã™","ç°¡å˜ã§ã—ãŸ"},
+    {"difficult","é›£ã—ã„","é›£ã—ã‹ã£ãŸ","é›£ã—ããªã„","é›£ã—ããªã‹ã£ãŸ","é›£ã—ã„ã§ã™","é›£ã—ã‹ã£ãŸã§ã™"},
+    {"new","æ–°ã—ã„","æ–°ã—ã‹ã£ãŸ","æ–°ã—ããªã„","æ–°ã—ããªã‹ã£ãŸ","æ–°ã—ã„ã§ã™","æ–°ã—ã‹ã£ãŸã§ã™"},
+    {"cold","å†·ãŸã„","å†·ãŸã‹ã£ãŸ","å†·ãŸããªã„","å†·ãŸããªã‹ã£ãŸ","å†·ãŸã„ã§ã™","å†·ãŸã‹ã£ãŸã§ã™"}
+};
 
-\˜[	‰ˆYKO˜Ø[™Y]\Ë˜ÛÝ[	‰ˆ
-YKO››Ý[ˆYKO››Ý[‹Oœ\˜[
-H	‰ƒBˆJÜ˜[[X\‹O›Z^YÜØÜš\Û›ÛZ[˜[È	‰ˆKO›Ü\]YJJHBˆ
+typedef enum { TIME_NONE, TIME_NOW, TIME_TODAY, TIME_YESTERDAY, TIME_TOMORROW,
+               TIME_EVERY_DAY, TIME_LAST_WEEK, TIME_THIS_WEEK, TIME_NEXT_WEEK, TIME_YET,
+               TIME_RECENTLY, TIME_LATELY } Time;
+typedef enum { TIME_UNBOUNDED, TIME_DAY, TIME_WEEK } TimeUnit;
+typedef struct { const char *en, *ja; TimeUnit unit; int displacement; } TimeWord;
+static const TimeWord times[] = {
+    {NULL,NULL,TIME_UNBOUNDED,0},
+    {"now","ä»Š",TIME_DAY,0},{"today","ä»Šæ—¥",TIME_DAY,0},
+    {"yesterday","æ˜¨æ—¥",TIME_DAY,-1},{"tomorrow","æ˜Žæ—¥",TIME_DAY,1},
+    {"every day","æ¯Žæ—¥",TIME_UNBOUNDED,0},
+    {"last week","å…ˆé€±",TIME_WEEK,-1},{"this week","ä»Šé€±",TIME_WEEK,0},
+    {"next week","æ¥é€±",TIME_WEEK,1},{"yet","ã¾ã ",TIME_UNBOUNDED,0},
+    {"recently","æœ€è¿‘",TIME_UNBOUNDED,0},{"lately","æœ€è¿‘",TIME_UNBOUNDED,0}
+};
 
-ÛÝ[ÜÜÙ\ÜÛÜŠH	‰ˆZ\×Û›Ý[ŠJJJH™]\›ˆ˜[ÙNÃBˆYˆ
-Ü˜[[X\‹O™^[™Y	‰ˆKO›˜[YK˜ž]\È	‰ˆ\Ú[™ÛWÜ][ÝYÛ˜[YJKO›˜[YJJHÃBˆÛXÙH˜\™HHKO›˜[YNÃBˆYˆ
-YÜ˜[[X\‹OœÙ[X[X×Ü›Û\ÈBˆJÛÛœÝ[YWÜÝY™š^
-	˜˜\™K¸àexà¤ÈŠHÛÛœÝ[YWÜÝY™š^
-	˜˜\™K¹¬#ÈŠJJH™]\›ˆ˜[ÙNÃBˆCBˆKOœÜÜÙ\ÜÛÜˆHÜÜÙ\ÜÛÜŽÃBˆKO™^™\ÜÙYÙ]\›Z[™\ˆHÃBˆYˆ
-ÜÜÙ\ÜÛÜŠHKO™]\›Z[™\ˆHUÓ“Ó‘NÃBˆYˆ
-\˜[
-HKOœ\˜[HYNÃBˆ›Üˆ
-Ú^™WÝHHÈHÛÝ[È
-ÊÚJHKO˜Y™XÝ]™\ÖÚWHH[ÙYšY\œÖÚWNÃBˆKO˜Y™XÝ]™WØÛÝ[HÛÝ[ÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ]XÚX›WÛ›ÛZ[˜[
-ÛÛœÝ›ÛZ[˜[
-››ÛZ[˜[
-HÃBˆ™]\›ˆ\×Û›Ý[Š›ÛZ[˜[
-H›ÛZ[˜[O›˜[YK˜ž]\ÎÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWØ]XÚY[
-ÛÛœÝ›ÛZ[˜[
-››ÛZ[˜[
-HÃBˆYˆ
-[›ÛZ[˜[O›˜[YK˜ž]\ÊH™]\›ˆ\×Û›Ý[Š›ÛZ[˜[
-NÃBˆÛXÙH˜[YHH›ÛZ[˜[O›˜[YNÃBˆYˆ
-ÛÛœÝ[YWÜ™Yš^
-	›˜[YK¸à#ŠHÛÛœÝ[YWÜ™Yš^
-	›˜[YK—ˆŠJH™]\›ˆYNÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	›˜[YK¸àexà¤ÈŠJH
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	›˜[YK¹¬#ÈŠNÃBˆÊˆH˜\™H˜[YH[œÚYH[ˆ]XÚY[]\Ý›ÝÛÛœÝ[YHØ\ÙK[X\šÙY\›\Ëˆ
-‹ÃBˆ™]\›ˆÜ\]YWÚ˜\[™\ÙWÛ›Ý[Š˜[YJNÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÙ[]JÛXÙHË›ÛÛØš™XÝ›ÛÛØ\ÙWÛX\šÙYÛÛœÝÛ]\ÙH
-™Ü˜[[X\‹[]H
-›Ý]
-HÃBˆ
-›Ý]H
-[]J^ÌNÃBˆYˆ
-˜\[™\ÙWÛ›ÛZ[˜[
-ËØš™XÝØ\ÙWÛX\šÙYÜ˜[[X\‹	›Ý]OšXY
-JH™]\›ˆYNÃBˆYˆ
-YÜ˜[[X\‹O››ÛZ[˜[Ü™[][ÛœÊH™]\›ˆ˜[ÙNÃBˆÛÛœÝÚ^™WÝX\šÙ\ˆHÝ›[Š¸àkˆŠNÃBˆ[]HØ[™Y]HHÌNÃBˆ›Üˆ
-Ú^™WÝHHNÈJÛX\šÙ\ˆË˜ž]\ÎÈ
-ÊÚJHÃBˆÛXÙHY\ˆHÛXÙJË^
-ÚKË˜ž]\ËZJNÃBˆYˆ
-XÛÛœÝ[YWÜ™Yš^
-	˜Y\‹¸àkˆŠJHÛÛ[YNÃBˆ[]HšX[HËœ™[][ÛS“ÓRSSÑÑS’UU‘_NÃBˆYˆ
-Z˜\[™\ÙWÛ›ÛZ[˜[
-ÛXÙJË^JKYKØ\ÙWÛX\šÙYÜ˜[[X\‹	šX[œ™[]Y
-HBˆZ˜\[™\ÙWØ]XÚY[
-	šX[œ™[]Y
-HBˆZ˜\[™\ÙWÛ›ÛZ[˜[
-Y\‹Øš™XÝØ\ÙWÛX\šÙYÜ˜[[X\‹	šX[šXY
-HBˆZ\×Û›Ý[Š	šX[šXY
-HšX[šXYœÜÜÙ\ÜÛÜŠHÛÛ[YNÃBˆYˆ
-Ø[™Y]Kœ™[][ÛˆOH“ÓRSSÔÒSTJH™]\›ˆ˜[ÙNÃBˆØ[™Y]HHšX[ÃBˆCBˆYˆ
-Ø[™Y]Kœ™[][ÛˆOH“ÓRSSÔÒSTJH™]\›ˆ˜[ÙNÃBˆ
-›Ý]HØ[™Y]NÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÛ›ÛZ[˜[
-ÛXÙH
-\›\ËÚ^™WÝÛÝ[Ú^™WÝ
-˜Ý\œÛÜ‹›ÛÛØš™XÝÛÛœÝÛ]\ÙH
-™Ü˜[[X\‹Bˆ›ÛZ[˜[
-›Ý]
-HÃBˆYˆ
+typedef struct { const char *en, *ja; } Modifier;
+typedef struct {
+    Modifier adjective;
+    const Verb *japanese_verb;
+    MdLanguageObservationKind kind;
+    const char *state;
+    const Verb *japanese_alternate;
+} StateWord;
 
-˜Ý\œÛÜˆHÛÝ[
-H™]\›ˆ˜[ÙNÃBˆÛXÙHÈH\›\ÖÊ˜Ý\œÛÜ—NÃBˆÛÛœÝ›Û›Ý[ˆ
-œÜÜÙ\ÜÛÜˆHÜ˜[[X\‹O˜ÛÛ^X[ÈÛÛœÝ[YWÜÜÜÙ\ÜÛÜŠ	œËYJHˆ•SÃBˆ›ÛÛ\˜[Ù]H›ÛY
-Ë\ÙHŠH›ÛY
-ËÜÙHŠNÃBˆ]\›Z[™\ˆH›ÛY
-ËHŠHÈUÑQ’S’UHˆ›ÛY
-Ë˜HŠH›ÛY
-Ë˜[ˆŠHÈUÒS‘Q’S’UHƒBˆ›ÛY
-Ë\ÈŠH›ÛY
-Ë\ÙHŠHÈUÕTÈƒBˆ›ÛY
-Ë]ŠH›ÛY
-ËÜÙHŠHÈUÕUˆUÓ“Ó‘NÃBˆYˆ
-Ü˜[[X\‹O›^XØ[Ù[]Y\È	‰ˆOHUÓ“Ó‘H	‰ˆ›ÛY
-Ë›Û™HŠJHHUÓÓ‘NÃBˆYˆ
-ÜÜÙ\ÜÛÜˆOHUÓ“Ó‘JHÃBˆYˆ
+static const Verb fatigue_state = {.ja="ç–²ã‚Œã‚‹",.conjugation=V_ICHIDAN,.flags=VB_ACTIVITY};
+static const Verb relief_state = {.ja="ã»ã£ã¨ã™ã‚‹",.conjugation=V_SURU,.flags=VB_ACTIVITY};
+static const Verb reassurance_state = {.ja="å®‰å¿ƒã™ã‚‹",.conjugation=V_SURU,.flags=VB_ACTIVITY};
+static const Verb irritation_state = {.ja="ã„ã‚‰ã„ã‚‰ã™ã‚‹",.conjugation=V_SURU,.flags=VB_ACTIVITY};
 
-ÊÊ˜Ý\œÛÜˆHÛÝ[
-H™]\›ˆ˜[ÙNÃBˆÈH\›\ÖÊ˜Ý\œÛÜ—NÃBˆCBˆÛÛœÝ[ÙYšY\ˆ
-›[ÙYšY\œÖÐQ‘PÕU‘WÓSRUNÃBˆÚ^™WÝ\ÙYHÃBˆÚ[H
-Ü˜[[X\‹O™^[™Y	‰ˆ\ÙYQ‘PÕU‘WÓSRU	‰ˆ
-[ÙYšY\œÖÝ\ÙYHHY™XÝ]™WÙ[™Û\Ú
-ÊJJHÃBˆYˆ
+static const StateWord state_words[] = {
+    {{"tired",NULL},&fatigue_state,MD_LANGUAGE_STATE_WELLBEING,"ç–²åŠ´",NULL},
+    {{"exhausted",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"ç–²åŠ´",NULL},
+    {{"well","å…ƒæ°—ãª"},NULL,MD_LANGUAGE_STATE_WELLBEING,"å…ƒæ°—",NULL},
+    {{"fine",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"å…ƒæ°—",NULL},
+    {{"okay",NULL},NULL,MD_LANGUAGE_STATE_WELLBEING,"å…ƒæ°—",NULL},
+    {{"sleepy","çœ ã„"},NULL,MD_LANGUAGE_STATE_WELLBEING,"çœ æ°—",NULL},
+    {{"unwell","å…·åˆãŒæ‚ªã„"},NULL,MD_LANGUAGE_STATE_WELLBEING,"ä½“èª¿ä¸è‰¯",NULL},
+    {{"sick","ä½“èª¿ãŒæ‚ªã„"},NULL,MD_LANGUAGE_STATE_WELLBEING,"ä½“èª¿ä¸è‰¯",NULL},
+    {{"worried","å¿ƒé…ãª"},NULL,MD_LANGUAGE_STATE_MOOD,"ä¸å®‰",NULL},
+    {{"anxious","ä¸å®‰ãª"},NULL,MD_LANGUAGE_STATE_MOOD,"ä¸å®‰",NULL},
+    {{"sad","æ‚²ã—ã„"},NULL,MD_LANGUAGE_STATE_MOOD,"æ‚²ã—ã¿",NULL},
+    {{"happy","ã†ã‚Œã—ã„"},NULL,MD_LANGUAGE_STATE_MOOD,"å–œã³",NULL},
+    {{"glad","å¬‰ã—ã„"},NULL,MD_LANGUAGE_STATE_MOOD,"å–œã³",NULL},
+    {{"relieved",NULL},&relief_state,MD_LANGUAGE_STATE_MOOD,"å®‰å¿ƒ",&reassurance_state},
+    {{"lonely","å¯‚ã—ã„"},NULL,MD_LANGUAGE_STATE_MOOD,"å­¤ç‹¬",NULL},
+    {{"irritated",NULL},&irritation_state,MD_LANGUAGE_STATE_MOOD,"ã„ã‚‰ã ã¡",NULL},
+    {{"busy",NULL},NULL,MD_LANGUAGE_STATE_WORKLOAD,"å¿™ã—ã•",NULL},
+    {{"ready",NULL},NULL,MD_LANGUAGE_STATE_READINESS,"æº–å‚™",NULL}
+};
 
-ÊÊ˜Ý\œÛÜˆHÛÝ[
-H™]\›ˆ˜[ÙNÃBˆÈH\›\ÖÊ˜Ý\œÛÜ—NÃBˆ
-ÊÝ\ÙYÃBˆCBˆ›ÛÛ[[ÛœÝ˜]]™HHOHUÕTÈOHUÕUÃBˆÚ^™WÝÛÛœÝ[YYHNÃBˆ›ÛÛX]ÚYH˜[ÙNÃBˆYˆ
-Ü˜[[X\‹OœÙ[X[X×Ü›Û\ÊHÃBˆÚ^™WÝX^ÝÚYHÛÝ[J˜Ý\œÛÜŽÃBˆYˆ
-X^ÝÚYˆŠHX^ÝÚYHŽÃBˆ›Üˆ
-Ú^™WÝÚYHX^ÝÚYÈÚYˆNÈK]ÚY
-HÃBˆÛXÙH\ÝH\›\ÖÊ˜Ý\œÛÜŠÝÚYLWNÃBˆÛXÙHš\œÝHÛXÙJË^
-Ú^™WÝ
-J\Ý^\Ë^
-JÛ\Ý˜ž]\ÊNÃBˆYˆ
-[›Ý[—Ý˜[YJš\œÝYKØš™XÝÜ˜[[X\‹\˜[Ù]Ý]
-H[Ý]O˜Ø[™Y]\Ë˜ÛÝ[
-HÛÛ[YNÃBˆX]ÚYHYNÃBˆÛÛœÝ[YYHÚYÃBˆœ™XZÎÃBˆCBˆH[ÙHYˆ
-Ü˜[[X\‹O›^XØ[Ù[]Y\È	‰ˆØš™XÝ	‰ˆÛÝ[J˜Ý\œÛÜˆˆH	‰ƒBˆ
-YÜ˜[[X\‹O™\˜ˆYÜ˜[[X\‹O™\˜‹O›[šÈÜ˜[[X\‹O˜Y[˜Ý
-JHÃBˆÛXÙH\ÝH\›\ÖØÛÝ[LWNÃBˆÛXÙH˜\ÙHHÛXÙJË^
-Ú^™WÝ
-J\Ý^\Ë^
-JÛ\Ý˜ž]\ÊNÃBˆX]ÚYH›Ý[—Ý˜[YJ˜\ÙKYKØš™XÝÜ˜[[X\‹\˜[Ù]Ý]
-H	‰ˆÝ]O›^XØ[™[žNÃBˆYˆ
-X]ÚY
-HÛÛœÝ[YYHÛÝ[J˜Ý\œÛÜŽÃBˆCBˆYˆ
+static const Modifier adjectives[] = {
+    {"new","æ–°ã—ã„"},{"old","å¤ã„"},{"important","é‡è¦ãª"},{"safe","å®‰å…¨ãª"},
+    {"dangerous","å±é™ºãª"},{"simple","ç°¡å˜ãª"},{"difficult","é›£ã—ã„"},
+    {"large","å¤§ãã„"},{"small","å°ã•ã„"},{"long","é•·ã„"},{"short","çŸ­ã„"},
+    {"red","èµ¤ã„"},{"blue","é’ã„"},{"cold","å†·ãŸã„"},{"warm","æ¸©ã‹ã„"}
+};
+enum { POSITION_ANIMATE = MD_SEM_PERSON | MD_SEM_ANIMAL,
+       SURFACE_PHYSICAL = MD_SEM_ARTIFACT | MD_SEM_SUBSTANCE | MD_SEM_BODY | MD_SEM_FOOD | MD_SEM_PLANT,
+       POSITION_PHYSICAL = SURFACE_PHYSICAL | (unsigned)MD_SEM_LOCATION,
+       TEMPERATURE_AMBIENT = MD_SEM_LOCATION,
+       DIMENSIONAL = MD_SEM_ARTIFACT | MD_SEM_BODY | MD_SEM_LOCATION | MD_SEM_ABSTRACT | MD_SEM_EVENT,
+       NONLIVING_DURATION = MD_SEM_ARTIFACT | MD_SEM_LOCATION | MD_SEM_ORGANIZATION | MD_SEM_ABSTRACT | MD_SEM_EVENT };
 
-[X]ÚY	‰ˆ[›Ý[—Ý˜[YJËYKØš™XÝÜ˜[[X\‹\˜[Ù]Ý]
-JHBˆ
-\˜[Ù]	‰ˆ[Ý]Oœ\˜[	‰ˆ
-Ü˜[[X\‹O››Ý[—Û[ÜœÛÙÞH[Ý]O˜Ø[™Y]\Ë˜ÛÝ[
-JHBˆ
+typedef struct {
+    Modifier surface;
+    unsigned english_subjects, japanese_subjects;
+} PredicativeSense;
 
-\ÙYÜÜÙ\ÜÛÜŠH	‰ˆZ\×Û›Ý[ŠÝ]
-JHBˆ
-Ü˜[[X\‹O˜ÛÛ^X[	‰ˆ[[ÛœÝ˜]]™H	‰ˆ\˜[Ù]OHÝ]Oœ\˜[	‰ƒBˆJÜ˜[[X\‹OœÙ[X[X×Ü›Û\È	‰ˆ\˜[Ù]	‰ˆÝ]O˜Ø[™Y]\Ë˜ÛÝ[
-JJH™]\›ˆ˜[ÙNÃBˆYˆ
-Ü˜[[X\‹OœÙ[X[X×Ü›Û\È	‰ˆ\˜[Ù]
-HÝ]Oœ\˜[HYNÃBˆÝ]OœÜÜÙ\ÜÛÜˆHÜÜÙ\ÜÛÜŽÃBˆÝ]O™^™\ÜÙYÙ]\›Z[™\ˆHÃBˆ›Üˆ
-Ú^™WÝHHÈH\ÙYÈ
-ÊÚJHÝ]O˜Y™XÝ]™\ÖÚWHH[ÙYšY\œÖÚWNÃBˆÝ]O˜Y™XÝ]™WØÛÝ[H\ÙYÃBˆ
-˜Ý\œÛÜˆ
-ÏHÛÛœÝ[YYÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÙÙ[š]]™WÛX\šÙ\ŠÛXÙH
-\›K›ÛÛ
-˜˜\™JHÃBˆYˆ
-ÛÛœÝ[YWÜÝY™š^
-\›K‰ÜÈŠHÛÛœÝ[YWÜÝY™š^
-\›K¸ &\ÈŠJHÃBˆ
-˜˜\™HH˜[ÙNÃBˆ™]\›ˆ\›KO˜ž]\ÈOHÃBˆCBˆYˆ
-ÛÛœÝ[YWÜÝY™š^
-\›K‰ÈŠHÛÛœÝ[YWÜÝY™š^
-\›K¸ &HŠJHÃBˆ
-˜˜\™HHYNÃBˆ™]\›ˆ\›KO˜ž]\È	‰ˆ›Û
+static const PredicativeSense predicative_senses[] = {
+    {{"cold","å†·ãŸã„"},SURFACE_PHYSICAL,SURFACE_PHYSICAL},
+    {{"cold","å¯’ã„"},TEMPERATURE_AMBIENT,TEMPERATURE_AMBIENT|POSITION_ANIMATE},
+    {{"warm","æ¸©ã‹ã„"},SURFACE_PHYSICAL,SURFACE_PHYSICAL},
+    {{"warm","æš–ã‹ã„"},TEMPERATURE_AMBIENT,TEMPERATURE_AMBIENT|POSITION_ANIMATE},
+    {{"old","å¤ã„"},NONLIVING_DURATION,NONLIVING_DURATION},
+    {{"old","é«˜é½¢ãª"},POSITION_ANIMATE,POSITION_ANIMATE},
+    {{"short","çŸ­ã„"},DIMENSIONAL,DIMENSIONAL},
+    {{"short","èƒŒãŒä½Žã„"},POSITION_ANIMATE,POSITION_ANIMATE},
+    {{"tall","èƒŒãŒé«˜ã„"},POSITION_ANIMATE,POSITION_ANIMATE}
+};
 
-[œÚYÛ™YÚ\Š]\›KO^Ý\›KO˜ž]\ËLWJHOH	ÜÉÎÃBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈ›ÛÛ[]WÜ™Yš^
-ÛXÙH
-\›\ËÚ^™WÝÛÝ[Ú^™WÝ
-˜Ý\œÛÜ‹›ÛÛØš™XÝÛÛœÝÛ]\ÙH
-™Ü˜[[X\‹Bˆ[]H
-›Ý]
-HÃBˆ
-›Ý]H
-[]J^ÌNÃBˆYˆ
-YÜ˜[[X\‹O››ÛZ[˜[Ü™[][ÛœÊH™]\›ˆ[™Û\ÚÛ›ÛZ[˜[
-\›\ËÛÝ[Ý\œÛÜ‹Øš™XÝÜ˜[[X\‹	›Ý]OšXY
-NÃBˆÛÛœÝÚ^™WÝ™YÚ[ˆH
-˜Ý\œÛÜŽÃBˆ›Üˆ
-Ú^™WÝHH™YÚ[ŽÈJÌHÛÝ[	‰ˆKX™YÚ[ˆÈ
-ÊÚJHÃBˆÛXÙHØ]™YH\›\ÖÚWK˜\ÙHHØ]™YÃBˆ›ÛÛ˜\™NÃBˆYˆ
-Y[™Û\ÚÙÙ[š]]™WÛX\šÙ\Š	˜˜\ÙK	˜˜\™JJHÛÛ[YNÃBˆ[]HšX[HËœ™[][ÛS“ÓRSSÑÑS’UU‘_NÃBˆÚ^™WÝ™^H™YÚ[ŽÃBˆ\›\ÖÚWHH˜\ÙNÃBˆ›ÛÛ›Ý[™H[™Û\ÚÛ›ÛZ[˜[
-\›\ËJÌK	›™^YKÜ˜[[X\‹	šX[œ™[]Y
-NÃBˆ\›\ÖÚWHHØ]™YÃBˆYˆ
-Y›Ý[™™^OHJÌHX]XÚX›WÛ›ÛZ[˜[
-	šX[œ™[]Y
-HBˆ
-˜\™H	‰ˆ]šX[œ™[]Yœ\˜[	‰ˆ]šX[œ™[]Y›˜[YK˜ž]\ÊJHÛÛ[YNÃBˆYˆ
-Y[™Û\ÚÛ›ÛZ[˜[
-\›\ËÛÝ[	›™^Øš™XÝÜ˜[[X\‹	šX[šXY
-HBˆZ\×Û›Ý[Š	šX[šXY
-HšX[šXYœÜÜÙ\ÜÛÜˆšX[šXY™]\›Z[™\ˆOHUÓ“Ó‘JHÛÛ[YNÃBˆ
-›Ý]HšX[ÃBˆ
-˜Ý\œÛÜˆH™^ÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-Y[™Û\ÚÛ›ÛZ[˜[
-\›\ËÛÝ[Ý\œÛÜ‹Øš™XÝÜ˜[[X\‹	›Ý]OšXY
-JH™]\›ˆ˜[ÙNÃBˆYˆ
+static const Modifier manners[] = {
+    {"carefully","æ…Žé‡ã«"},{"slowly","ã‚†ã£ãã‚Š"},{"quickly","ç´ æ—©ã"},{"quietly","é™ã‹ã«"},
+    {"accurately","æ­£ç¢ºã«"},{"immediately","ã™ãã«"},{"together","ä¸€ç·’ã«"},{"again","å†ã³"}
+};
+enum { ADJECTIVE_LIMIT = 3 };
 
-˜Ý\œÛÜˆOHÛÝ[Z\×Û›Ý[Š	›Ý]OšXY
-HÝ]OšXYœÜÜÙ\ÜÛÜˆBˆY›ÛY
-\›\ÖÊ˜Ý\œÛÜ—K›ÙˆŠJH™]\›ˆYNÃBˆÚ^™WÝ™^H
-˜Ý\œÛÜŠÌNÃBˆYˆ
-Y[™Û\ÚÛ›ÛZ[˜[
-\›\ËÛÝ[	›™^YKÜ˜[[X\‹	›Ý]Oœ™[]Y
-HBˆX]XÚX›WÛ›ÛZ[˜[
-	›Ý]Oœ™[]Y
-JH™]\›ˆ˜[ÙNÃBˆÝ]Oœ™[][ÛˆH“ÓRSSÓÑŽÃBˆ
-˜Ý\œÛÜˆH™^ÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ\™ÜÚ[™Ý[\ŠÛÛœÝ[]H
-™JHÃBˆ™]\›ˆYKOšXYœ\˜[	‰ˆKOšXYœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÒWNÃBŸCBƒBœÝ]XÈ›ÚY[™Û\ÚÙš[š]JÚ\ˆÝ]ÌÌ—KÛÛœÝ™\˜ˆ
-™\˜‹[œÙH[œÙK›ÛÛ\™
-HÃBˆYˆ
-[œÙHOHTÕ
-HÃBˆY[XÜJÝ]™\˜‹Oœ\ÝÝ›[Š™\˜‹Oœ\Ý
-JÌJNÃBˆ™]\›ŽÃBˆCBˆÚ^™WÝˆHÝ›[Š™\˜‹O™[ŠNÃBˆY[XÜJÝ]™\˜‹O™[‹ŠÌJNÃBˆYˆ
-[œÙHOH‘TÑS•]\™
-H™]\›ŽÃBˆÚ\ˆ\ÝHÝ]Û‹LWK™Y›Ü™HHˆˆHÈÝ]Û‹L—Hˆ	×	ÎÃBˆYˆ
-\ÝOH	ÞIÈ	‰ˆ\Ý˜ÚŠ˜YZ[ÝH‹™Y›Ü™JJHY[XÜJÝ]
-Û‹LKšY\È‹
-NÃBˆ[ÙHYˆ
-\ÝOH	ÜÉÈ\ÝOH	Þ	È\ÝOH	Þ‰È\ÝOH	ÛÉÈBˆ
-\ÝOH	Ú	È	‰ˆ
-™Y›Ü™HOH	ØÉÈ™Y›Ü™HOH	ÜÉÊJJHY[XÜJÝ]
-Û‹™\È‹ÊNÃBˆ[ÙHY[XÜJÝ]
-Û‹œÈ‹ŠNÃBŸCBƒBœÝ]XÈ›ÚY[™Û\ÚÜ›ÙÜ™\ÜÚ]™JÚ\ˆÝ]ÌÌ—KÛÛœÝ™\˜ˆ
-™\˜ŠHÃBˆÛÛœÝÚ\ˆ
-˜˜\ÙHH™\˜‹O™[ŽÃBˆÚ^™WÝˆHÝ›[Š˜\ÙJNÃBˆY[XÜJÝ]˜\ÙKŠNÃBˆYˆ
-ˆHˆ	‰ˆ˜\ÙVÛ‹L—HOH	ÚIÈ	‰ˆ˜\ÙVÛ‹LWHOH	ÙIÊHÃBˆY[XÜJÝ]
-Û‹L‹žZ[™È‹JNÃBˆ™]\›ŽÃBˆCBˆYˆ
-ˆHˆ	‰ˆ˜\ÙVÛ‹LWHOH	ÙIÈ	‰ˆ\Ý˜ÚŠ™[ÞH‹˜\ÙVÛ‹L—JJHK[ŽÃBˆ[ÙHYˆ
-ˆHÈ	‰ˆ\Ý˜ÚŠ˜YZ[Ý]ÞH‹˜\ÙVÛ‹LWJH	‰ƒBˆÝ˜ÚŠ˜YZ[ÝH‹˜\ÙVÛ‹L—JH	‰ˆ\Ý˜ÚŠ˜YZ[ÝH‹˜\ÙVÛ‹L×JJHÃBˆ›ÛÛ™YÝ[\—ÙÝX›HHÝ›[Š™\˜‹Oœ\Ý
-HOHŠÌÈ	‰ˆ[Y[XÛ\
-™\˜‹Oœ\Ý˜\ÙKŠH	‰ƒBˆ™\˜‹Oœ\ÝÛ—HOH˜\ÙVÛ‹LWH	‰ˆ\Ý˜Û\
-™\˜‹Oœ\Ý
-ÛŠÌK™YŠNÃBˆÚ^™WÝ›ÝÙ[ÈHÃBˆ›Üˆ
-Ú^™WÝHHÈHŽÈ
-ÊÚJCBˆYˆ
-Ý˜ÚŠ˜YZ[ÝH‹˜\ÙVÚWJH	‰ˆ
-ZH\Ý˜ÚŠ˜YZ[ÝH‹˜\ÙVÚKLWJJJH
-ÊÝ›ÝÙ[ÎÃBˆYˆ
-™YÝ[\—ÙÝX›H›ÝÙ[ÈOHJHÈÝ]Û—HH˜\ÙVÛ‹LWNÈ
-ÊÛŽÈCBˆCBˆY[XÜJÝ]
-Û‹š[™È‹
-NÃBŸCBƒBœÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-™[™[™Ë
-˜K
-šK
-K
-K
-™NÈH˜\[™\ÙWÙ›Ü›\Ö×HHÃBˆÈ¸àaˆ‹¸à£È‹¸àa‹¸àhøàgÈ‹¸àhøàiˆ‹¸àbŸKÈ¸àcÈ‹¸àbÈ‹¸àcH‹¸àa8àgÈ‹¸àa8àiˆ‹¸àdHŸKBˆÈ¸àd‹¸àc‹¸àcˆ‹¸àa8àh‹¸àa8àiÈ‹¸àdˆŸKÈ¸àfH‹¸àeH‹¸àeÈ‹¸àeøàgÈ‹¸àeøàiˆ‹¸àfÈŸKBˆÈ¸ài‹¸àgÈ‹¸àhH‹¸àhøàgÈ‹¸àhøàiˆ‹¸àiˆŸKÈ¸àk‹¸àjˆ‹¸àjÈ‹¸à¤øàh‹¸à¤øàiÈ‹¸àkHŸKBˆÈ¸àmˆ‹¸àl‹¸àlÈ‹¸à¤øàh‹¸à¤øàiÈ‹¸ànHŸKÈ¸à ‹¸àoˆ‹¸àoÈ‹¸à¤øàh‹¸à¤øàiÈ‹¸à HŸKBˆÈ¸à¢È‹¸à¢H‹¸à¢ˆ‹¸àhøàgÈ‹¸àhøàiˆ‹¸à£ŸKÈ¸à¢È‹ˆ‹ˆ‹¸àgÈ‹¸àiˆ‹¸à£ŸKBˆÈ¸àfxà¢È‹¸àeÈ‹¸àeÈ‹¸àeøàgÈ‹¸àeøàiˆ‹¸àfxà£ŸKÈ¹§ixà¢È‹¹§iH‹¹§iH‹¹§ixàgÈ‹¹§ixàiˆ‹¹§ixà£ŸKBˆÈ¸àcÈ‹¸àbÈ‹¸àcH‹¸àhøàgÈ‹¸àhøàiˆ‹¸àdHŸCBŸNÃBƒBœÝ]XÈ›ÚY˜\[™\ÙWÙš[š]JÚ\ˆÝ]ÎM—KÛÛœÝ™\˜ˆ
-™\˜‹[œÙH[œÙK›ÛÛ™YË›ÛÛÛ]K[ÛÙ[ÛÙ
-HÃBˆYÜš]\ˆÈHÛÝ]M‹Y_NÃBˆÛÛœÝÚ\ˆ
-™[™[™ÈH˜\[™\ÙWÙ›Ü›\ÖÝ™\˜‹O˜ÛÛšYØ][Û—K™[™[™ÎÃBˆYˆ
-[ÛÙOHT‘PÕU‘H	‰ˆ\Û]H	‰ˆ[™YÈ	‰ˆ[œÙHOHTÕ
-HÃBˆYÝÜš]J	Ë™\˜‹Oš˜JNÃBˆ™]\›ŽÃBˆCBˆÚ^™WÝÝ[HHÝ›[Š™\˜‹Oš˜JHHÝ›[Š[™[™ÊNÃBˆY[XÜJÝ]™\˜‹Oš˜KÝ[JNÃBˆÝ]ÜÝ[WHH	×	ÎÃBˆË›[ˆHÝ[NÃBˆYˆ
-[ÛÙOHT‘PÕU‘H	‰ˆ[™YÊHÃBˆYÝÜš]J	Ë˜\[™\ÙWÙ›Ü›\ÖÝ™\˜‹O˜ÛÛšYØ][Û—KJNÃBˆYÝÜš]J	Ë¸àcøàh8àexàaŠNÃBˆH[ÙHYˆ
-Û]H	‰ˆ[ÛÙOHT‘PÕU‘JHÃBˆYÝÜš]J	Ë˜\[™\ÙWÙ›Ü›\ÖÝ™\˜‹O˜ÛÛšYØ][Û—KšJNÃBˆYÝÜš]J	Ë[œÙHOHTÕÈ™YÈÈ¸ào¸àføà¤øàiøàeøàgÈˆˆ¸ào¸àeøàgÈˆˆ™YÈÈ¸ào¸àføà¤Èˆˆ¸ào¸àfHŠNÃBˆH[ÙHYˆ
-™YÊHÃBˆYÝÜš]J	Ë™\˜‹O˜ÛÛšYØ][ÛˆOH—ÒÕT•HÈ¹§iHˆˆ˜\[™\ÙWÙ›Ü›\ÖÝ™\˜‹O˜ÛÛšYØ][Û—K˜JNÃBˆYÝÜš]J	Ë[ÛÙOHT‘PÕU‘HÈ¸àj¸àa8àiøàcøàh8àexàaˆˆ[œÙHOHTÕÈ¸àj¸àbøàhøàgÈˆˆ¸àj¸àaŠNÃBˆH[ÙHYÝÜš]J	Ë˜\[™\ÙWÙ›Ü›\ÖÝ™\˜‹O˜ÛÛšYØ][Û—KJNÃBŸCBƒBƒBœÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÜ[JÛÛœÝ[]H
-™K[œÙH[œÙJHÃBˆYˆ
-[œÙHOHTÕ
-H™]\›ˆKOšXYœ\˜[ÈÙ\™HˆˆØ\ÈŽÃBˆ™]\›ˆKOšXYœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÒWHÈ˜[HˆˆKOšXYœ\˜[È˜\™Hˆˆš\ÈŽÃBŸCBƒBœÝ]XÈÛÛœÝÚ\ˆ
-š˜\[™\ÙWÜ™YXØ]JÛÛœÝ™YXØ]H
-œ[œÙH[œÙK›ÛÛ™YË›ÛÛÛ]KBˆÚ\ˆØÜ˜]ÚÎM—JHÃBˆYˆ
-™YÊHÃBˆÛÛœÝÚ\ˆ
-˜˜\ÙHH[œÙHOHTÕÈOœ\ÝÛ™YØ]]™HˆO›™YØ]]™NÃBˆYˆ
-\Û]JH™]\›ˆ˜\ÙNÃBˆYÜš]\ˆÈHÜØÜ˜]ÚM‹Y_NÃBˆYÝÜš]J	Ë˜\ÙJNÃBˆYÝÜš]J	Ë¸àiøàfHŠNÃBˆ™]\›ˆØÜ˜]ÚÃBˆCBˆYˆ
-Û]JH™]\›ˆ[œÙHOHTÕÈOœÛ]WÜ\ÝˆOœÛ]NÃBˆ™]\›ˆ[œÙHOHTÕÈOœ\ÝˆOš˜NÃBŸCBƒBœÝ]XÈÛÛœÝ[ÙYšY\ˆ
-œ™YXØ]WÜ]X[]JÛÛœÝ[ÙYšY\ˆ
-›JHÃBˆYˆ
-[JH™]\›ˆ•SÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ™YXØ]\ÊKÜÚ^™[ÙŠ
-œ™YXØ]\ÊNÈ
-ÊÚJCBˆYˆ
-\Ý˜Û\
-KO™[‹™YXØ]\ÖÚWK™[ŠJH™]\›ˆ•SÃBˆ™]\›ˆNÃBŸCBƒBœÝ]XÈ›ÚY˜\[™\ÙWÜ]X[]JÚ\ˆÝ]ÎM—KÛÛœÝ[ÙYšY\ˆ
-œ]X[]K[œÙH[œÙKBˆ›ÛÛ™YË›ÛÛÛ]K›Ú[ˆ\[™[
-HÃBˆÛXÙHÝ[HHÛXÙJ]X[]KOš˜KÝ›[Š]X[]KOš˜JJNÃBˆ›ÛÛ[™›XÝ[™ÈHÛÛœÝ[YWÜÝY™š^
-	œÝ[K¸àaŠNÃBˆYˆ
-Z[™›XÝ[™ÊH
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	œÝ[K¸àjˆŠNÃBˆY[XÜJÝ]Ý[K^Ý[K˜ž]\ÊNÃBˆÝ]ÜÝ[K˜ž]\×HH	×	ÎÃBˆYÜš]\ˆÜš]\ˆHÛÝ]Ý[K˜ž]\ËM‹Y_NÃBˆYˆ
-[™›XÝ[™ÊHÃBˆYÝÜš]J	Üš]\‹[œÙHOHTÕÈ™YÈÈ¸àcøàj¸àbøàhøàgÈˆˆ¸àbøàhøàgÈˆˆ™YÈÈ¸àcøàj¸àaˆˆ¸àaŠNÃBˆYˆ
-Û]JHYÝÜš]J	Üš]\‹¸àiøàfHŠNÃBˆH[ÙHÃBˆÛÛœÝÚ\ˆ
-™[™[™ÈH[œÙHOHTÕÈ™YÈÈ¸àiøàkøàj¸àbøàhøàgÈˆˆÛ]HÈ¸àiøàeøàgÈˆˆ¸àh8àhøàgÈˆƒBˆ™YÈÈ¸àiøàkøàj¸àaˆˆÛ]HÈ¸àiøàfHˆƒBˆ\[™[OH“ÒS—ÒQˆÈˆˆˆ\[™[ˆ“ÒS—ÒQˆÈ¸àjˆˆˆ¸àhŽÃBˆYÝÜš]J	Üš]\‹[™[™ÊNÃBˆYˆ
-™YÈ	‰ˆÛ]JHYÝÜš]J	Üš]\‹¸àiøàfHŠNÃBˆCBŸCBƒBœÝ]XÈÛÛœÝ™\˜ˆÝ]WØÚ[™ÙHHË™[H˜™XÛÛYH‹œ\ÝH˜™XØ[YH‹š˜OH¸àj¸à¢È‹˜ÛÛšYØ][ÛU—Ô•_NÃBœÝ]XÈÛÛœÝ™\˜ˆÝ]WÜ\œÚ\ÝHË™[Hœ™[XZ[ˆ‹œ\ÝHœ™[XZ[™Y‹š˜OH¸àa8à¢È‹˜ÛÛšYØ][ÛU—ÒPÒQSŸNÃBœÝ]XÈÛÛœÝ™YXØ]HÝ]WÜ\œÚ\ÝØÛÜ[HHÓ•S¸àh‹¸àh8àhøàgÈ‹¸àiøàkøàj¸àa‹¸àiøàkøàj¸àbøàhøàgÈ‹¸àiøàfH‹¸àiøàeøàgÈŸNÃBƒBœÝ]XÈ›ÛÛ™YXØ]]™WØÛÛ\[Y[
-ÛÛœÝÛ]\ÙH
-˜ËÛXÙH
-œÝ[K›ÛÛ
-š[™›XÝ[™ÊHÃBˆÛÛœÝÚ\ˆ
-ÛÜ™HËOœ™YXØ]HÈËOœ™YXØ]KOš˜HˆËOœ]X[]HÈËOœ]X[]KOš˜Hˆ•SÃBˆYˆ
-]ÛÜ™
-H™]\›ˆ˜[ÙNÃBˆ
-œÝ[HHÛXÙJÛÜ™Ý›[ŠÛÜ™
-JNÃBˆ
-š[™›XÝ[™ÈHÛÛœÝ[YWÜÝY™š^
-Ý[K¸àaŠNÃBˆ™]\›ˆ
-š[™›XÝ[™ÈÛÛœÝ[YWÜÝY™š^
-Ý[K¸àhŠHÛÛœÝ[YWÜÝY™š^
-Ý[K¸àjˆŠNÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÜÝ]WØ\ÜXÝ
-Ú\ˆÝ]ÎM—KÛÛœÝÛ]\ÙH
-˜Ë[œÙH[œÙK›ÛÛÛ]KBˆ›Ú[ˆ\[™[›ÛÛ™\˜˜[Ü\œÚ\Ý[˜ÙJHÃBˆYˆ
-ËOœÝ]WÝÛÜ™	‰ˆËOœ]X[]H	‰ˆXËOœ]X[]KOš˜JHÃBˆYˆ
-ËOœÝ]WØ\ÜXÝOHÕUWÐÒS‘ÑHXËOœÝ]WÝÛÜ™Oš˜\[™\ÙWÝ™\˜ŠH™]\›ˆ˜[ÙNÃBˆ˜\[™\ÙWÙš[š]JÝ]ËOœÝ]WÝÛÜ™Oš˜\[™\ÙWÝ™\˜‹[œÙKËO›™YØ]]™KÛ]KÕUSQS•
-NÃBˆ™]\›ˆYNÃBˆCBˆÛXÙHÝ[NÃBˆ›ÛÛ[™›XÝ[™ÎÃBˆYˆ
-\™YXØ]]™WØÛÛ\[Y[
-Ë	œÝ[K	š[™›XÝ[™ÊJH™]\›ˆ˜[ÙNÃBˆYˆ
-Ý[K˜ž]\ÈHMJH™]\›ˆ˜[ÙNÃBˆY[XÜJÝ]Ý[K^Ý[K˜ž]\ÊNÃBˆÝ]ÜÝ[K˜ž]\×HH	×	ÎÃBˆYÜš]\ˆÈHÛÝ]Ý[K˜ž]\ËM‹Y_NÃBˆÚ\ˆ]^ÎM—NÃBˆYˆ
-ËOœÝ]WØ\ÜXÝOHÕUWÐÒS‘ÑJHÃBˆYÝÜš]J	Ë[™›XÝ[™ÈÈ¸àcÈˆˆ¸àjÈŠNÃBˆ˜\[™\ÙWÙš[š]J]^	œÝ]WØÚ[™ÙK[œÙKËO›™YØ]]™KÛ]KÕUSQS•
-NÃBˆYÝÜš]J	Ë]^
-NÃBˆH[ÙHÃBˆYÝÜš]J	Ë[™›XÝ[™ÈÈ¸àa8ào¸àoˆˆˆ¸àj¸ào¸àoˆŠNÃBˆYˆ
-™\˜˜[Ü\œÚ\Ý[˜ÙJHÃBˆYÝÜš]J	Ë¸àiÈŠNÃBˆ˜\[™\ÙWÙš[š]J]^	œÝ]WÜ\œÚ\Ý[œÙKËO›™YØ]]™KÛ]KÕUSQS•
-NÃBˆYÝÜš]J	Ë]^
-NÃBˆH[ÙHYˆ
-[œÙHOH‘TÑS•	‰ˆXËO›™YØ]]™H	‰ˆ\Û]H	‰ˆ\[™[H“ÒS—ÒQŠHÃBˆYˆ
-\[™[ˆ“ÒS—ÒQŠHYÝÜš]J	Ë¸àjˆŠNÃBˆH[ÙHÃBˆYÝÜš]J	Ë˜\[™\ÙWÜ™YXØ]J	œÝ]WÜ\œÚ\ÝØÛÜ[K[œÙKËO›™YØ]]™KÛ]K]^
-JNÃBˆCBˆCBˆ™]\›ˆË›ÚÎÃBŸCBƒBœÝ]XÈ›ÚY˜\[™\ÙWÜÜÚ][ÛŠÚ\ˆÝ]ÎM—KÛÛœÝÛ]\ÙH
-˜Ë[œÙH[œÙK›ÛÛÛ]JHÃBˆÝ]XÈÛÛœÝ™\˜ˆ[š[X]YHËš˜OH¸àa8à¢È‹˜ÛÛšYØ][ÛU—ÒPÒQSŸNÃBˆÝ]XÈÛÛœÝ™\˜ˆ\ÚXØ[HËš˜OH¸à`¸à¢È‹˜ÛÛšYØ][ÛU—Ô•_NÃBˆ›ÛÛ[š[X]HHËOœXÙ[Y[ÜÝXš™XÝÝ\\ÈOHÔÒUSÓ—ÐS’SPUNÃBˆYˆ
-X[š[X]H	‰ˆËO›™YØ]]™H	‰ˆ\Û]JHÃBˆÛÛœÝÚ\ˆ
-™›Ü›HH[œÙHOHTÕÈ¸àj¸àbøàhøàgÈˆˆ¸àj¸àaŽÃBˆY[XÜJÝ]›Ü›KÝ›[Š›Ü›JJÌ]JNÃBˆ™]\›ŽÃBˆCBˆ˜\[™\ÙWÙš[š]JÝ][š[X]HÈ	˜[š[X]Yˆ	œ\ÚXØ[[œÙKËO›™YØ]]™KÛ]KÕUSQS•
-NÃBŸCBƒBœÝ]XÈ›ÚY˜\[™\ÙWÝWÙ›Ü›JÚ\ˆÝ]ÎM—KÛÛœÝ™\˜ˆ
-™\˜ŠHÃBˆ˜\[™\ÙWÙš[š]JÝ]™\˜‹TÕ˜[ÙK˜[ÙKÕUSQS•
-NÃBˆÚ^™WÝž]\ÈHÝ›[ŠÝ]
-NÃBˆÛÛœÝÚ\ˆ
-™[™[™ÈHÝ]
-Øž]\Ë\Ý›[Š¸àgÈŠNÃBˆY[XÜJÝ]
-Øž]\Ë\Ý›[Š¸àgÈŠK\Ý˜Û\
-[™[™Ë¸àhŠHÈ¸àiÈˆˆ¸àiˆ‹Ú^™[ÙŠ¸àiˆŠJNÃBŸCBƒBœÝ]XÈÛÛœÝÚ\ˆ
-š˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™WÜÝY™š^
-[œÙH[œÙK›ÛÛ™YË›ÛÛÛ]JHÃBˆYˆ
-Û]JH™]\›ˆ[œÙHOHTÕÈ
-™YÈÈ¸àa8ào¸àføà¤øàiøàeøàgÈˆˆ¸àa8ào¸àeøàgÈŠHˆ
-™YÈÈ¸àa8ào¸àføà¤Èˆˆ¸àa8ào¸àfHŠNÃBˆ™]\›ˆ[œÙHOHTÕÈ
-™YÈÈ¸àa8àj¸àbøàhøàgÈˆˆ¸àa8àgÈŠHˆ
-™YÈÈ¸àa8àj¸àaˆˆ¸àa8à¢ÈŠNÃBŸCBƒBœÝ]XÈ›ÚY˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™JÚ\ˆÝ]ÎM—KÛÛœÝ™\˜ˆ
-™\˜‹[œÙH[œÙK›ÛÛ™YË›ÛÛÛ]JHÃBˆ˜\[™\ÙWÝWÙ›Ü›JÝ]™\˜ŠNÃBˆYÜš]\ˆÜš]\ˆHÛÝ]Ý›[ŠÝ]
-KM‹Y_NÃBˆYÝÜš]J	Üš]\‹˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™WÜÝY™š^
-[œÙK™YËÛ]JJNÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÝZ\JÛÛœÝÛ]\ÙH
-˜ÊHÃBˆ™]\›ˆËOœ›ÙÜ™\ÜÚ]™HËO™\˜˜[ÚÚ[™OH‘TSÔ‘TÕSÔÕUHBˆ
-ËOœ\™™XÝ	‰ˆ
-ËO›™YØ]]™HËO[œÙHOHTÕBˆËO™\˜˜[ÚÚ[™OH‘TSÑTUU‘WÔÕUJJNÃBŸCBƒBœÝ]XÈ›ÚY˜\[™\ÙWØXš[]JÚ\ˆÝ]ÎM—KÛÛœÝ™\˜ˆ
-™\˜‹›ÛÛ™YË›ÛÛÛ]JHÃBˆÛXÙH˜\ÙHHÛXÙJ™\˜‹Oš˜KÝ›[Š™\˜‹Oš˜JJNÃBˆ›ÛÛÛÛ\Ý[™H™\˜‹O˜ÛÛšYØ][ÛˆOH—ÔÕT•H	‰ˆÛÛœÝ[YWÜÝY™š^
-	˜˜\ÙK¸àfxà¢ÈŠNÃBˆY[XÜJÝ]˜\ÙK^˜\ÙK˜ž]\ÊNÃBˆÝ]Ø˜\ÙK˜ž]\×HH	×	ÎÃBˆYÜš]\ˆÜš]\ˆHÛÝ]˜\ÙK˜ž]\ËM‹Y_NÃBˆYˆ
-XÛÛ\Ý[™
-HYÝÜš]J	Üš]\‹¸àdøàj8àcŠNÃBˆYÝÜš]J	Üš]\‹™YÈÈÛ]HÈ¸àiøàcxào¸àføà¤Èˆˆ¸àiøàcxàj¸àaˆˆÛ]HÈ¸àiøàcxào¸àfHˆˆ¸àiøàcxà¢ÈŠNÃBŸCBƒBœÝ]XÈ›ÛÛ[™›XÝYØÛÛ™][ÛŠ›Ú[ˆ›Ü›JHÈ™]\›ˆ›Ü›HOH“Ô“WÕTH›Ü›HOH“Ô“WÐNÈCBƒBœÝ]XÈ›ÛÛ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÚ\ˆÝ]ÎM—KÛÛœÝÚ\ˆ
-™[™[™ËÛÛœÝÚ\ˆ
-œ™\XÙ[Y[
-HÃBˆÛXÙH™Yš^HÛXÙJÝ]Ý›[ŠÝ]
-JNÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	œ™Yš^[™[™ÊJH™]\›ˆ˜[ÙNÃBˆÚ^™WÝž]\ÈHÝ›[Š™\XÙ[Y[
-NÃBˆYˆ
-™Yš^˜ž]\È
-Èž]\ÈHMJH™]\›ˆ˜[ÙNÃBˆY[XÜJÝ]
-Ü™Yš^˜ž]\Ë™\XÙ[Y[ž]\ÊÌJNÃBˆ™]\›ˆYNÃBŸCBƒB‹Êˆ™]\›ˆH™YXØ]]™H\™Y›Ü™H\˜HÜˆX˜KˆH]H›Ü›H\ÙYBˆÈÛÛœÝXÝ]\˜HXÙ\È›È\Ý][YH\ÜÙ\[Ûˆ[ˆHÛ]\ÙKˆ
-‹ÃBœÝ]XÈ›ÛÛ˜\[™\ÙWØÛÛ™][Û˜[
-Ú\ˆÝ]ÎM—KÛÛœÝÛ]\ÙH
-˜Ë›Ú[ˆ›Ü›K›ÛÛÛ]JHÃBˆ[œÙHÚ\HH›Ü›HOH“Ô“WÕTHÈTÕˆ‘TÑS•ÃBˆYˆ
-ËOœXÙJHÃBˆ˜\[™\ÙWÜÜÚ][ÛŠÝ]ËÚ\KÛ]JNÃBˆH[ÙHYˆ
-ËOœÝ]WØ\ÜXÝOHÕUWÔÕUPÊHÃBˆYˆ
-Z˜\[™\ÙWÜÝ]WØ\ÜXÝ
-Ý]ËÚ\KÛ]K“ÒS—Ó“Ó‘K˜[ÙJJH™]\›ˆ˜[ÙNÃBˆH[ÙHYˆ
-ËOœ™YXØ]JHÃBˆÛÛœÝÚ\ˆ
-ÛÜ™H˜\[™\ÙWÜ™YXØ]JËOœ™YXØ]KÚ\KËO›™YØ]]™KÛ]KÝ]
-NÃBˆYˆ
-ÛÜ™OHÝ]
-HY[XÜJÝ]ÛÜ™Ý›[ŠÛÜ™
-JÌJNÃBˆH[ÙHYˆ
-ËOœ]X[]JHÃBˆYˆ
-XËOœ]X[]KOš˜H	‰ˆËOœÝ]WÝÛÜ™
-CBˆ˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™JÝ]ËOœÝ]WÝÛÜ™Oš˜\[™\ÙWÝ™\˜‹Ú\KËO›™YØ]]™KÛ]JNÃBˆ[ÙH˜\[™\ÙWÜ]X[]JÝ]ËOœ]X[]KÚ\KËO›™YØ]]™KÛ]K“ÒS—Ó“Ó‘JNÃBˆH[ÙHYˆ
-˜\[™\ÙWÝZ\JÊJHÃBˆ˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™JÝ]ËO™\˜‹Ú\KËO›™YØ]]™KÛ]JNÃBˆH[ÙHYˆ
-ËO˜Xš[]JHÃBˆ˜\[™\ÙWØXš[]JÝ]ËO™\˜‹ËO›™YØ]]™KÛ]JNÃBˆYˆ
-›Ü›HOH“Ô“WÕTJHÃBˆ™]\›ˆÛ]CBˆÈ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]ËO›™YØ]]™HÈ¸ào¸àføà¤Èˆˆ¸ào¸àfH‹BˆËO›™YØ]]™HÈ¸ào¸àføà¤øàiøàeøàgÈˆˆ¸ào¸àeøàgÈŠCBˆˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]ËO›™YØ]]™HÈ¸àj¸àaˆˆ¸à¢È‹BˆËO›™YØ]]™HÈ¸àj¸àbøàhøàgÈˆˆ¸àgÈŠNÃBˆCBˆH[ÙHÃBˆYˆ
-XËO™\˜ŠH™]\›ˆ˜[ÙNÃBˆ˜\[™\ÙWÙš[š]JÝ]ËO™\˜‹Ú\KËO›™YØ]]™KÛ]KÕUSQS•
-NÃBˆYˆ
-›Ü›HOH“Ô“WÐH	‰ˆXËO›™YØ]]™JHÃBˆÛÛšYØ][ÛˆÜ›Ý\HËO™\˜‹O˜ÛÛšYØ][ÛŽÃBˆ™]\›ˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]˜\[™\ÙWÙ›Ü›\ÖÙÜ›Ý\K™[™[™Ë˜\[™\ÙWÙ›Ü›\ÖÙÜ›Ý\K™JNÃBˆCBˆCBˆYˆ
-›Ü›HOH“Ô“WÕTJHÃBˆÛXÙH^HÛXÙJÝ]Ý›[ŠÝ]
-JNÃBˆ™]\›ˆÛÛœÝ[YWÜÝY™š^
-	^¸àgÈŠHÛÛœÝ[YWÜÝY™š^
-	^¸àhŠNÃBˆCBˆYˆ
-ËO›™YØ]]™JHÃBˆ™]\›ˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àiøàkøàj¸àa‹¸àiøàj¸àdxà£ŠHBˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àj¸àa‹¸àj¸àdxà£ŠNÃBˆCBˆÊˆ›Û‹]™\˜˜[™YXØ]\È\ÙHHÛÜ[\ˆÜˆY™XÝ]˜[[™[™ËˆCBˆ›ÙÜ™\ÜÚ]™H[™Xš[]H]^[X\šY\È\™H]™H[ˆXÚY[ˆ[™[™Ëˆ
-‹ÃBˆ™]\›ˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àh‹¸àiøà`¸à£ŠHBˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸à¢È‹¸à£ŠHBˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àa‹¸àdxà£ŠNÃBŸCBƒBœÝ]XÈ›ÛÛ[\›˜]WÚ˜\[™\ÙWØÛÛ™][ÛŠÚ\ˆÝ]ÎM—K›Ú[ˆ›Ü›JHÃBˆYˆ
-›Ü›HOH“Ô“WÕTJH™]\›ˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àiøàkøàj¸àbøàhøàgÈ‹¸àiøàj¸àbøàhøàgÈŠNÃBˆ™]\›ˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àiøà`¸à£‹¸àj¸à¢HŠHBˆ™\XÙWÚ˜\[™\ÙWÙ[™[™ÊÝ]¸àiøàj¸àdxà£‹¸àiøàkøàj¸àdxà£ŠNÃBŸCBƒBœÝ]XÈ›ÛÛ[XšY[ØÛ]\ÙJÛÛœÝÛ]\ÙH
-˜ÊHÃBˆ™]\›ˆËO™\˜ˆ	‰ˆ
-ËO™\˜‹O™›YÜÈ	ˆ—ÐSP’QS•
-HOHNÃBŸCBƒBœÝ]XÈ[œÚYÛ™Y[šÙYÜ›ÛJÛÛœÝ™\˜ˆ
-™\˜ŠHÃBˆ™]\›ˆ™\˜‹Oœ›Û\È	ˆ
-T‘×ÑTÕSUSÓŸT‘×Ô‘PÒTQS•T‘×ÔÒUJNÃBŸCBƒBœÝ]XÈ[œÚYÛ™Y[]WÝ\\ÊÛÛœÝ›ÛZ[˜[
-™[]JHÃBˆYˆ
-[]KOœÙ[œÙJH™]\›ˆ[]KOœÙ[œÙWÝ\\ÎÃBˆYˆ
-[]KO››Ý[ŠH™]\›ˆ[]KO››Ý[‹O\\ÎÃBˆYˆ
-[]KO˜Ø[™Y]\Ë˜ÛÝ[
-HÃBˆ[œÚYÛ™Y\\ÈH[]KO˜Ø[™Y]\Ëš[˜ÛÛ\]WÝ\\ÎÃBˆ›Üˆ
-Ú^™WÝHHÈH[]KO˜Ø[™Y]\Ë˜ÛÝ[È
-ÊÚJH\\ÈH[]KO˜Ø[™Y]\Ëš][\ÖÚWK\\ÎÃBˆ™]\›ˆ\\ÎÃBˆCBˆYˆ
-[]KOœ›Û›Ý[ˆ	‰ˆ[]KOœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÒUH	‰ƒBˆ[]KOœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÕVWJH™]\›ˆQÔÑSWÔT”ÓÓŽÃBˆÛXÙH˜[YHH[]KO›˜[YNÃBˆYˆ
-ÛÛœÝ[YWÜÝY™š^
-	›˜[YK¸àexà¤ÈŠHÛÛœÝ[YWÜÝY™š^
-	›˜[YK¹¬#ÈŠJH™]\›ˆQÔÑSWÔT”ÓÓŽÃBˆ™]\›ˆQÔÑSWÓÕTŽÃBŸCBƒBœÝ]XÈ›ÛÛš]×Ü›ÛJÛÛœÝ›ÛZ[˜[
-™K[œÚYÛ™Y[ÝÙY
-HÃBˆYˆ
-X[ÝÙY
-X]XÚX›WÛ›ÛZ[˜[
-JH	‰ˆYKOœ›Û›Ý[ŠJH™]\›ˆYNÃBˆ[œÚYÛ™Y\\ÈH[]WÝ\\ÊJNÃBˆ™]\›ˆ
-\\È	ˆ
-[ÝÙYQÔÑSWÓÕTŠJHOHÃBŸCBƒB\YYˆÝXÝÈ[œÚYÛ™Y\\Ë™Yš[™YÝ\\ËÝX\\ÎÈ›ÛÛÝšXÝÈH›ÛPÛÛœÝ˜Z[ÃB\YYˆ[[HÈ“ÓWÑVÓQQ“ÓWÕS”“Õ‘Q“ÓWÓPUÒH›ÛSX]ÚÃBƒBœÝ]XÈ›ÛPÛÛœÝ˜Z[Û]\ÙWÜ›ÛJÛÛœÝÛ]\ÙH
-˜Û]\ÙKÚ^™WÝ›ÛJHÃBˆYˆ
-›ÛHHJHÃBˆYˆ
-›ÛHHÛ]\ÙWÙ[]WØÛÝ[
-Û]\ÙJJH™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^ÌNÃBˆÛÛœÝ\™Ý[Y[™[][Ûˆ
-œ™[][ÛˆH\™Ý[Y[Ü™[][ÛŠÛ]\ÙKO˜\™Ý[Y[ÖÜ›ÛKMWKœ›ÛJNÃBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï\™[][ÛˆÈ™[][Û‹O\\ÈˆNÃBˆCBˆYˆ
-›ÛHOHÈ
-Û]\ÙKOœXÙH	‰ˆ›ÛHOHŠJH™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\ÏTPÑWÕTTßNÃBˆYˆ
-Û]\ÙKOœXÙH	‰ˆ›ÛHOH
-H™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\ÏXÛ]\ÙKOœXÙ[Y[ÜÝXš™XÝÝ\\ßNÃBˆYˆ
-Û]\ÙKOœ™YXØ]]™WÜÙ[œÙH	‰ˆ›ÛHOH
-HÃBˆÛÛœÝ™YXØ]]™TÙ[œÙH
-œÙ[œÙHHÛ]\ÙKOœ™YXØ]]™WÜÙ[œÙNÃBˆYˆ
-XÛ]\ÙKOœ™YXØ]]™WÝ[˜›Ý[™
-H™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï\Ù[œÙKOš˜\[™\ÙWÜÝXš™XÝßNÃBˆ[œÚYÛ™Y\\ÈHÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ™YXØ]]™WÜÙ[œÙ\ÊKÜÚ^™[ÙŠ
-œ™YXØ]]™WÜÙ[œÙ\ÊNÈ
-ÊÚJCBˆYˆ
-\Ý˜Û\
-Ù[œÙKOœÝ\™˜XÙK™[‹™YXØ]]™WÜÙ[œÙ\ÖÚWKœÝ\™˜XÙK™[ŠJCBˆ\\ÈH™YXØ]]™WÜÙ[œÙ\ÖÚWK™[™Û\ÚÜÝXš™XÝÎÃBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]\\ßNÃBˆCBˆYˆ
-Û]\ÙKOœÝ]WÝÛÜ™	‰ˆXÛ]\ÙKO›ØœÙ\˜][ÛœÈ	‰ˆ›ÛHOH
-CBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\ÏTÔÒUSÓ—ÐS’SPU_NÃBˆÛÛœÝ™\˜ˆ
-™\˜ˆHÛ]\ÙKOœÙ[X[X×Ü›Û\ÈÈÛ]\ÙKO™\˜ˆˆ•SÃBˆYˆ
-]™\˜ŠH™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^ÌNÃBˆ[œÚYÛ™Y›YÜÈHÛ]\ÙKO˜\™Ý[Y[ÜÝX\\ÈÈ™\˜‹O™›YÜÈˆNÃBˆYˆ
-›ÛHOH
-CBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]™\˜‹OœÝXš™XÝÝ\\Ëœ™Yš[™YÝ\\ÏSQÔÑSWÐT•QPÕBˆœÝX\\ÏJ›YÜÈ	ˆ—ÔÕP’‘PÕÐÓÓ•‘VPSÑJHÈQÑ’S‘WÐÓÓ•‘VPSÑHˆ_NÃBˆYˆ
-›ÛHOHJH™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]™\˜‹O›Øš™XÝÝ\\ßNÃBˆ[œÚYÛ™Y\\ÈH™\˜‹O›[š×Ý\\ÎÃBˆYˆ
-›YÜÈ	ˆ—ÓS’×Ð“ÐT‘P“JHÃBˆYˆ
-Û]\ÙKOš˜\[™\ÙWÙ[žJCBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]\\ßQÔÑSWÐS’SPSœ™Yš[™YÝ\\ÏSQÔÑSWÐT•QPÕQÔÑSWÐS’SPSBˆœÝX\\ÏSQÑ’S‘WÐ“ÐT‘P“_QÑ’S‘WÑS•TP“_QÑ’S‘WÓSÕS•P“_NÃBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]\\Ëœ™Yš[™YÝ\\ÏSQÔÑSWÐT•QPÕœÝX\\ÏSQÑ’S‘WÐ“ÐT‘P“_NÃBˆCBˆYˆ
-›YÜÈ	ˆ—ÑS•–WÑSÓÔÑQ
-CBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]\\Ëœ™Yš[™YÝ\\ÏSQÔÑSWÐT•QPÕœÝX\\ÏSQÑ’S‘WÑS•TP“_NÃBˆYˆ
-›YÜÈ	ˆ—ÑS•–WÓSÕS•Q
-CBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]\\Ëœ™Yš[™YÝ\\ÏSQÔÑSWÐT•QPÕQÔÑSWÐS’SPSBˆœÝX\\ÏSQÑ’S‘WÓSÕS•P“_QÑ’S‘WÐ“ÐT‘P“_NÃBˆ™]\›ˆ
-›ÛPÛÛœÝ˜Z[
-^Ë\\Ï]\\ßNÃBŸCBƒBœÝ]XÈ›ÛPÛÛœÝ˜Z[Û]\ÙWØ\™Ý[Y[
-ÛÛœÝÛ]\ÙH
-˜Û]\ÙKÚ^™WÝ›ÛJHÃBˆ›ÛPÛÛœÝ˜Z[[ÝÙYHÛ]\ÙWÜ›ÛJÛ]\ÙK›ÛJNÃBˆ[ÝÙYœÝšXÝHÛ]\ÙKOœÝšXÝÜ›ÛWÜ›ÛÙŽÃBˆ™]\›ˆ[ÝÙYÃBŸCBƒBœÝ]XÈ›ÛSX]ÚÝX\WÛX]Ú
-›ÛPÛÛœÝ˜Z[[ÝÙY[œÚYÛ™YÝ\ÜY[œÚYÛ™Y^ÛYY
-HÃBˆYˆ
-Ý\ÜY	ˆ[ÝÙYœÝX\\ÊH™]\›ˆ“ÓWÓPUÒÃBˆ™]\›ˆ
-^ÛYY	ˆ[ÝÙYœÝX\\ÊHOH[ÝÙYœÝX\\ÈÈ“ÓWÑVÓQQˆ“ÓWÕS”“Õ‘QÃBŸCBƒBœÝ]XÈ›ÛSX]Ú™XY[™×ÛX]Ú
-ÛÛœÝYÙ[œÙH
-œ™XY[™Ë›ÛPÛÛœÝ˜Z[[ÝÙY
-HÃBˆYˆ
-X[ÝÙY\\ÊH™]\›ˆ“ÓWÓPUÒÃBˆ[œÚYÛ™Y^Û›Û^HH[ÝÙYœÝšXÝÈYÜÙ[œÙ\×Ü™XY[™×Ý^Û›Û^J™XY[™ÊHˆNÃBˆ[œÚYÛ™Y\\ÈHYÜÙ[œÙ\×Ü™XÛÛ˜Ú[WÜ›ÛWÝ\\Ê™XY[™ËO\\Ë^Û›Û^JNÃBˆ[œÚYÛ™YX]Ú[™ÈH\\È	ˆ[ÝÙY\\ÎÃBˆYˆ
-]^Û›Û^H	‰ˆ[ÝÙYœÝšXÝ	‰ˆX[ÝÙYœÝX\\È	‰ƒBˆYÜÙ[œÙ\×Ü›ÛWÛ™YY×Ý^Û›Û^J\\Ë[ÝÙY\\ÊJH™]\›ˆ“ÓWÕS”“Õ‘QÃBˆYˆ
-[X]Ú[™ÊH™]\›ˆ\\È	ˆQÔÑSWÓÕTˆÃBˆ
-[ÝÙYœÝX\\ÈÈ“ÓWÕS”“Õ‘Qˆ“ÓWÓPUÒ
-Hˆ“ÓWÑVÓQQÃBˆYˆ
-X[ÝÙYœÝX\\È
-X]Ú[™È	ˆ˜[ÝÙYœ™Yš[™YÝ\\ÊJH™]\›ˆ“ÓWÓPUÒÃBˆZ[Ì—Ý^ÛYYHÃBˆ[œÚYÛ™YÝ\ÜYH[ÝÙYœÝX\\È	ˆ
-QÑ’S‘WÑS•TP“_QÑ’S‘WÓSÕS•P“JHÃBˆYÜÙ[œÙ\×Ù[žWÜ›Û\×Ù›ÜŠ™XY[™Ë[ÝÙYœÝX\\Ë	™^ÛYY
-HƒBˆYÜÙ[œÙ\×Ùš[™WÜ›Û\Ê™XY[™Ë	™^ÛYY
-NÃBˆ™]\›ˆÝX\WÛX]Ú
-[ÝÙYÝ\ÜY^ÛYY
-NÃBŸCBƒBœÝ]XÈ›ÛSX]Ú›ÛZ[˜[Ø\™Ý[Y[ÛX]Ú
-ÛÛœÝ›ÛZ[˜[
-™[]K›ÛPÛÛœÝ˜Z[[ÝÙY
-HÃBˆ›ÛÛ]\ÝYH[ÝÙYœÝšXÝ	‰ˆ[ÝÙY\\È	‰ˆ
-[]KO˜Ø[™Y]\Ë˜ÛÝ[[]KOœÙ[œÙJNÃBˆYˆ
-X]\ÝY	‰ˆYš]×Ü›ÛJ[]K[ÝÙY\\ÊJH™]\›ˆ“ÓWÑVÓQQÃBˆYˆ
+typedef enum { DET_NONE, DET_DEFINITE, DET_INDEFINITE, DET_THIS, DET_THAT, DET_ONE } Determiner;
+typedef enum { PRESENT, PAST, FUTURE } Tense;
+typedef enum { STATE_STATIC, STATE_CHANGE, STATE_PERSIST } PredicativeAspect;
+typedef enum { PLACE_NONE, PLACE_AT, PLACE_WITHIN } PositionalRelation;
+typedef enum { LOCATIVE_NONE, LOCATIVE_SITE, LOCATIVE_LOCATION } LocativeReference;
+typedef enum { STATEMENT, QUESTION, DIRECTIVE } Mood;
+typedef enum { JOIN_NONE, JOIN_AND, JOIN_OR, JOIN_BUT, JOIN_THEN,
+               JOIN_IF, JOIN_CAUSE, JOIN_WHEN, JOIN_CONCESSION, JOIN_BEFORE, JOIN_AFTER, JOIN_WHILE,
+               FORM_TARA, FORM_BA } Join;
+typedef struct { const char *text; size_t bytes; } Slice;
+typedef struct {
+    const Noun *noun;
+    MdLexiconMatch lexical;
+    MdSenseSet candidates;
+    const MdSense *sense;
+    Slice surface;
+    const Pronoun *pronoun, *possessor, *anaphoric_surface;
+    Slice name;
+    Determiner determiner, expressed_determiner;
+    bool plural, japanese_source, sense_established, noun_morphology, opaque;
+    unsigned sense_types;
+    const Modifier *adjectives[ADJECTIVE_LIMIT];
+    size_t adjective_count;
+    size_t discourse_identity;
+    const char *antecedent_identity;
+    bool ambiguous_reference, held_label;
+} Nominal;
 
-X]\ÝY	‰ˆX[ÝÙYœÝX\\ÊH
-X]XÚX›WÛ›ÛZ[˜[
-[]JH	‰ˆY[]KOœ›Û›Ý[ŠJH™]\›ˆ“ÓWÓPUÒÃBˆYˆ
-]\ÝY	‰ˆ[]KOœÙ[œÙH	‰ˆY[]KOœÙ[œÙWÙ\ÝX›\ÚY	‰ˆX[ÝÙYœÝX\\ÊHÃBˆÊˆH™]š[Ý\Èœ˜[YHX^H[™XYH]™H^ÛYYÛÛYH™XY[™ÜËˆX]ÚBˆHÝ\š]š[™È\\ÈÚ]Ý]™[Ü[š[™ÈHÜšYÚ[˜[Ø[™Y]HÙ]ˆ
-‹ÃBˆ[œÚYÛ™YÙ[XÝYH[]KOœÙ[œÙWÝ\\ÎÃBˆYˆ
-\Ù[XÝY
-Ù[XÝY	ˆQÔÑSWÓÕTŠJH™]\›ˆ“ÓWÕS”“Õ‘QÃBˆYˆ
-JÙ[XÝY	ˆ[ÝÙY\\ÊJH™]\›ˆ“ÓWÑVÓQQÃBˆ™]\›ˆ
-Ù[XÝY	ˆ˜[ÝÙY\\ÊHÈ“ÓWÕS”“Õ‘Qˆ“ÓWÓPUÒÃBˆCBˆÊˆH˜\[™\ÙH\˜[\œÛÛ˜[›Ü›HØ\œšY\È[™›Ü›X][Ûˆ][™Û\ÚBˆ	Ý^IÈÙ\È›ÝÝ\H™Y›Ü™H[ˆ[XÙY[\È\ÝX›\ÚYˆ
-‹ÃBˆYˆ
-[]KOš˜\[™\ÙWÜÛÝ\˜ÙH	‰ˆ[]KOœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÕVWJCBˆ™]\›ˆ
-[ÝÙY\\È	ˆQÔÑSWÔT”ÓÓŠHÈ“ÓWÓPUÒˆ“ÓWÑVÓQQÃBˆ[œÚYÛ™YX]Ú[™ÈH[]WÝ\\Ê[]JH	ˆ[ÝÙY\\ÎÃBˆYˆ
-[]KO››Ý[ŠHÃBˆYˆ
-X]Ú[™È	ˆ˜[ÝÙYœ™Yš[™YÝ\\ÊH™]\›ˆ“ÓWÓPUÒÃBˆZ[Ì—Ý^ÛYYHÃBˆ[œÚYÛ™YÝ\ÜYH[ÝÙYœÝX\\È	ˆ
-QÑ’S‘WÑS•TP“_QÑ’S‘WÓSÕS•P“JHÃBˆYÜÙ[œÙ\×ÜÞ[œÙ]Ù[žWÜ›Û\Ê[]KO››Ý[‹OœÞ[œÙ]	™^ÛYY
-HƒBˆYÜÙ[œÙ\×ÜÞ[œÙ]Ùš[™WÜ›Û\Ê[]KO››Ý[‹OœÞ[œÙ]	™^ÛYY
-NÃBˆ™]\›ˆÝX\WÛX]Ú
-[ÝÙYÝ\ÜY^ÛYY
-NÃBˆCBˆYˆ
-[]KOœÙ[œÙWÙ\ÝX›\ÚY	‰ˆ[]KOœÙ[œÙJH™]\›ˆ™XY[™×ÛX]Ú
-[]KOœÙ[œÙK[ÝÙY
-NÃBˆÛÛœÝYÙ[œÙTÙ]
-˜Ø[™Y]\ÈH	™[]KO˜Ø[™Y]\ÎÃBˆ›ÛSX]Úš\œÝH“ÓWÕS”“Õ‘QÃBˆYˆ
-XØ[™Y]\ËO˜ÛÝ[
-H™]\›ˆ
-X]Ú[™È	ˆ˜[ÝÙYœ™Yš[™YÝ\\ÊHÈ“ÓWÓPUÒˆ“ÓWÕS”“Õ‘QÃBˆYˆ
-Ø[™Y]\ËOš[˜ÛÛ\]H	‰ˆ
-XØ[™Y]\ËOš[˜ÛÛ\]WÝ\\ÈBˆ
-Ø[™Y]\ËOš[˜ÛÛ\]WÝ\\È	ˆ
-[ÝÙY\\ßQÔÑSWÓÕTŠJJJH™]\›ˆ“ÓWÕS”“Õ‘QÃBˆ›Üˆ
-Ú^™WÝHHÈHØ[™Y]\ËO˜ÛÝ[È
-ÊÚJHÃBˆ›ÛSX]Ú™\Ý[H™XY[™×ÛX]Ú
-	˜Ø[™Y]\ËOš][\ÖÚWK[ÝÙY
-NÃBˆYˆ
-™\Ý[OH“ÓWÕS”“Õ‘Q
-H	‰ˆ™\Ý[OHš\œÝ
-JH™]\›ˆ“ÓWÕS”“Õ‘QÃBˆš\œÝH™\Ý[ÃBˆCBˆ™]\›ˆš\œÝÃBŸCBƒBœÝ]XÈ›ÛSX]Ú\™Ý[Y[ÛX]Ú
-ÛÛœÝ[]H
-™[]K›ÛPÛÛœÝ˜Z[[ÝÙY
-HÃBˆ™]\›ˆ›ÛZ[˜[Ø\™Ý[Y[ÛX]Ú
-	™[]KOšXY[ÝÙY
-NÃBŸCBƒBœÝ]XÈ›ÛÛÙ[XÝÜ›ÛWÛ˜[YJ[]H
-™[]K›ÛPÛÛœÝ˜Z[[ÝÙY
-HÃBˆ›ÛZ[˜[
-››ÛZ[˜[I™[]KOšXYÃBˆYˆ
-›ÛZ[˜[Ø\™Ý[Y[ÛX]Ú
-›ÛZ[˜[[ÝÙY
-HOT“ÓWÑVÓQQBˆ[]KOœ™[][ÛˆOS“ÓRSSÔÒSTH[›ÛZ[˜[O˜Ø[™Y]\Ë˜ÛÝ[›ÛZ[˜[O˜Ø[™Y]\Ëš[˜ÛÛ\]HBˆ›ÛZ[˜[O››Ý[ˆ›ÛZ[˜[O›^XØ[™[žH›ÛZ[˜[OœÙ[œÙH›ÛZ[˜[Oœ\˜[Bˆ›ÛZ[˜[O™]\›Z[™\ˆOQUÓ“Ó‘H›ÛZ[˜[O™^™\ÜÙYÙ]\›Z[™\ˆOQUÓ“Ó‘HBˆ›ÛZ[˜[OœÜÜÙ\ÜÛÜˆ›ÛZ[˜[O˜Y™XÝ]™WØÛÝ[[˜[YWÜÜ[Š›ÛZ[˜[OœÝ\™˜XÙJJH™]\›ˆ˜[ÙNÃBˆ›ÛZ[˜[˜[YO^ËœÝ\™˜XÙO[›ÛZ[˜[OœÝ\™˜XÙK›˜[YO[›ÛZ[˜[OœÝ\™˜XÙKš˜\[™\ÙWÜÛÝ\˜ÙO[›ÛZ[˜[Oš˜\[™\ÙWÜÛÝ\˜Ù_NÃBˆYˆ
-›ÛZ[˜[Ø\™Ý[Y[ÛX]Ú
-	›˜[YK[ÝÙY
-OOT“ÓWÑVÓQQ
-H™]\›ˆ˜[ÙNÃBˆ
-››ÛZ[˜[[˜[YNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[šÙYÜXÙJÛÛœÝÛ]\ÙH
-˜Ë[œÚYÛ™Y›ÛJHÃBˆYˆ
-ËOœXÙJH™]\›ˆYNÃBˆYˆ
-›ÛHOHT‘×ÔÒUJH™]\›ˆYNÃBˆ™]\›ˆ›ÛHOHT‘×ÑTÕSUSÓˆ	‰ˆËO™\˜ˆ	‰ƒBˆ
-ËO™\˜‹O›[š×Ý\\È	ˆ
-QÔÑSWÓÐÐUSÓŸQÔÑSWÐT•QPÕ
-JH	‰ƒBˆJËO™\˜‹O™›YÜÈ	ˆ
-—ÓS’×Ð“ÐT‘P“_—ÑS•–WÑSÓÔÑQ—ÑS•–WÓSÕS•Q
-JNÃBŸCBƒBœÝ]XÈ›ÛÛØØ]]™WÝ[˜ÛÛ\ÝY
-ÛÛœÝÛ]\ÙH
-˜ÊHÃBˆYˆ
-ËO›ØØ]]™HOHÐÐUU‘WÓÐÐUSÓŠH™]\›ˆ\™\Ù[
-	˜ËO›ØØ][ÛŠH	‰ˆ\™\Ù[
-	˜ËOœÚ]JNÃBˆYˆ
-ËO›ØØ]]™HOHÐÐUU‘WÔÒUJCBˆ™]\›ˆ\™\Ù[
-	˜ËOœÚ]JH	‰ˆ
-[[šÙYÜXÙJËËO˜Y[˜Ý
-H\™\Ù[
-	˜ËO›ØØ][ÛŠJNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛÛ]\ÙWÜ›Û\×ÛX]Ú
-Û]\ÙH
-˜Û]\ÙJHÃBˆYˆ
-XÛ]\ÙKOœÙ[X[X×Ü›Û\ÊH™]\›ˆYNÃBˆÛ]\ÙH™\ÛÛ™YJ˜Û]\ÙNÃBˆ[]H
-™š^Y×HHÉœ™\ÛÛ™YœÝXš™XÝ	œ™\ÛÛ™Y›Øš™XÝ	œ™\ÛÛ™Y›ØØ][Û‹	œ™\ÛÛ™YœÚ]_NÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠš^Y
-KÜÚ^™[ÙŠ
-™š^Y
-NÈ
-ÊÚJCBˆYˆ
-\™Ý[Y[ÛX]Ú
-š^YÚWKÛ]\ÙWØ\™Ý[Y[
-	œ™\ÛÛ™YJJHOH“ÓWÑVÓQQ	‰ƒBˆ\Ù[XÝÜ›ÛWÛ˜[YJš^YÚWKÛ]\ÙWØ\™Ý[Y[
-	œ™\ÛÛ™YJJJH™]\›ˆ˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHHÈH™\ÛÛ™Y˜\™Ý[Y[ØÛÝ[È
-ÊÚJCBˆYˆ
-\™Ý[Y[ÛX]Ú
-	œ™\ÛÛ™Y˜\™Ý[Y[ÖÚWK™[]KÛ]\ÙWØ\™Ý[Y[
-	œ™\ÛÛ™YJÚJJHOH“ÓWÑVÓQQ	‰ƒBˆ\Ù[XÝÜ›ÛWÛ˜[YJ	œ™\ÛÛ™Y˜\™Ý[Y[ÖÚWK™[]KÛ]\ÙWØ\™Ý[Y[
-	œ™\ÛÛ™YJÚJJJCBˆ™]\›ˆ˜[ÙNÃBˆ
-˜Û]\ÙO\™\ÛÛ™YÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ[œÚYÛ™YZ\ÜÚ[™×Ü›Û\ÊÛÛœÝÛ]\ÙH
-˜ÊHÃBˆ[œÚYÛ™YÝ\YYH
-™\Ù[
-	˜ËO›Øš™XÝ
-HÈT‘×ÑT‘PÕˆJHËO˜Y[˜ÝÃBˆ›Üˆ
-Ú^™WÝHHÈHËO˜\™Ý[Y[ØÛÝ[È
-ÊÚJHÝ\YYHËO˜\™Ý[Y[ÖÚWKœ›ÛNÃBˆ™]\›ˆËO™\˜ˆÈËO™\˜‹Oœ™\]Z\™Y	ˆœÝ\YYˆÃBŸCBƒB\YYˆÝXÝÃBˆÛ]\ÙH™\ÝÃBˆ[œÚYÛ™YZ\ÜÚ[™ÎÃBˆ›ÛÛ›Ý[™[XšYÝ[Ý\ÎÃBŸHÛ]\ÙPÚÚXÙNÃBƒBœÝ]XÈ[œÚYÛ™YÛ]\ÙWØÚÚXÙWÛZ\ÜÚ[™ÊÛÛœÝÛ]\ÙH
-˜Û]\ÙJHÃBˆ[œÚYÛ™YXœÙ[HZ\ÜÚ[™×Ü›Û\ÊÛ]\ÙJNÃBˆ™]\›ˆ
-Û]\ÙKO›[ÛÙOHT‘PÕU‘H	‰ˆX[XšY[ØÛ]\ÙJÛ]\ÙJH	‰ˆ\™\Ù[
-	˜Û]\ÙKOœÝXš™XÝ
-HÈ]HˆJH
-ÃBˆ
+typedef enum { NOMINAL_SIMPLE, NOMINAL_GENITIVE, NOMINAL_OF } NominalRelation;
+typedef struct {
+    Nominal head, related;
+    NominalRelation relation;
+    bool definite_reference;
+} Entity;
 
-XœÙ[	ˆT‘×ÑT‘PÕ
-HÈ]HˆJH
-È
+typedef enum { IDENTITY_LEGACY, IDENTITY_OCCURRENCE, IDENTITY_DESCRIPTION } ReferentIdentity;
+static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity identity);
 
-XœÙ[	ˆT‘×ÑT‘PÕ
-HÈ]HˆJNÃBŸCBƒBœÝ]XÈ›ÛÛØ[YWØÛ]\ÙWØØ[™Y]JÛÛœÝÛ]\ÙH
-˜KÛÛœÝÛ]\ÙH
-˜ŠHÃBˆ™]\›ˆKO™\˜ˆOH‹O™\˜ˆ	‰ˆKOœ™YXØ]HOH‹Oœ™YXØ]H	‰ˆKOœ]X[]HOH‹Oœ]X[]H	‰ƒBˆKOœÝ]WØ\ÜXÝOH‹OœÝ]WØ\ÜXÝ	‰ˆKOœXÙHOH‹OœXÙH	‰ƒBˆKOœXÙ[Y[ÜÝXš™XÝÝ\\ÈOH‹OœXÙ[Y[ÜÝXš™XÝÝ\\È	‰ˆKO[œÙHOH‹O[œÙH	‰ƒBˆKO›™YØ]]™HOH‹O›™YØ]]™H	‰ˆKO›[ÛÙOH‹O›[ÛÙ	‰ˆKO˜Xš[]HOH‹O˜Xš[]H	‰ƒBˆKOœ›ÙÜ™\ÜÚ]™HOH‹Oœ›ÙÜ™\ÜÚ]™H	‰ˆKOœ\™™XÝOH‹Oœ\™™XÝ	‰ƒBˆKO™\˜˜[ÚÚ[™OH‹O™\˜˜[ÚÚ[™ÃBŸCBƒBœÝ]XÈ›ÚYÛ]\ÙWØÚÚXÙWØÛÛœÚY\ŠÛ]\ÙPÚÚXÙH
-˜ÚÚXÙKÛÛœÝÛ]\ÙH
-˜Ø[™Y]JHÃBˆ[œÚYÛ™YZ\ÜÚ[™ÈHÛ]\ÙWØÚÚXÙWÛZ\ÜÚ[™ÊØ[™Y]JNÃBˆYˆ
-XÚÚXÙKO™›Ý[™Z\ÜÚ[™ÈÚÚXÙKO›Z\ÜÚ[™ÊHÃBˆÚÚXÙKO˜™\ÝH
-˜Ø[™Y]NÃBˆÚÚXÙKO›Z\ÜÚ[™ÈHZ\ÜÚ[™ÎÃBˆÚÚXÙKO™›Ý[™HYNÃBˆÚÚXÙKO˜[XšYÝ[Ý\ÈH˜[ÙNÃBˆH[ÙHYˆ
-Z\ÜÚ[™ÈOHÚÚXÙKO›Z\ÜÚ[™È	‰ˆ\Ø[YWØÛ]\ÙWØØ[™Y]J	˜ÚÚXÙKO˜™\ÝØ[™Y]JJHÃBˆÚÚXÙKO˜[XšYÝ[Ý\ÈHYNÃBˆCBŸCBƒBœÝ]XÈ›ÛÛÛ]\ÙWØÚÚXÙWÜ™\Ý[
-ÛÛœÝÛ]\ÙPÚÚXÙH
-˜ÚÚXÙKÛ]\ÙH
-›Ý]
-HÃBˆYˆ
-XÚÚXÙKO™›Ý[™ÚÚXÙKO˜[XšYÝ[Ý\ÊH™]\›ˆ˜[ÙNÃBˆ
-›Ý]HÚÚXÙKO˜™\ÝÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈÛÛœÝ™\˜ˆ
-˜Û]\ÙWÝ™\˜œÊÛÛœÝÛ]\ÙH
-˜ËÚ^™WÝ
-˜ÛÝ[
-HÃBˆ
-˜ÛÝ[HËOœÙ[X[X×Ü›Û\ÈÈÚ^™[ÙŠÛÛ^X[Ý™\˜œÊKÜÚ^™[ÙŠ
-˜ÛÛ^X[Ý™\˜œÊHƒBˆÚ^™[ÙŠ™\˜œÊKÜÚ^™[ÙŠ
-™\˜œÊNÃBˆ™]\›ˆËOœÙ[X[X×Ü›Û\ÈÈÛÛ^X[Ý™\˜œÈˆ™\˜œÎÃBŸCBƒBœÝ]XÈ›ÛÛ™\˜—Ø]˜Z[X›JÛÛœÝÛ]\ÙH
-˜Û]\ÙKÛÛœÝ™\˜ˆ
-™\˜‹›ÛÛ[™Û\Ú
-HÃBˆ™]\›ˆ
-Û]\ÙKO˜\ÜXÝX[J™\˜‹O™›YÜÈ	ˆ—Ó‘UÊJH	‰ƒBˆ
-Û]\ÙKO™\˜˜[Ø\ÜXÝJ™\˜‹O™›YÜÈ	ˆ—Õ‘TSÓ‘UÊJH	‰ƒBˆ
-Û]\ÙKO˜ÛÛ\ÜÚ]WÜ™YXØ]\È]™\˜—Ü\×ÚY
-™\˜ŠJH	‰ƒBˆ
-J™\˜‹O™›YÜÈ	ˆ
-—ÑS•–WÑSÓÔÑQ—ÑS•–WÓSÕS•Q
-JH
-Û]\ÙKO˜[œÜÜÙ[žH	‰ˆ[™Û\Ú
-JH	‰ƒBˆ
-J™\˜‹O™›YÜÈ	ˆ—ÑS‘ÓTÒÓÓ“JH[™Û\Ú
-H	‰ˆ
-J™\˜‹O™›YÜÈ	ˆ—ÒTS‘TÑWÓÓ“JHY[™Û\Ú
-NÃBŸCBƒBœÝ]XÈÛÛœÝ[ÙYšY\ˆ
-›X[›™\—Ù[™Û\Ú
-ÛXÙHÛÜ™
-HÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠX[›™\œÊKÜÚ^™[ÙŠ
-›X[›™\œÊNÈ
-ÊÚJCBˆYˆ
-^XÝ
-ÛÜ™X[›™\œÖÚWK™[ŠJH™]\›ˆ	›X[›™\œÖÚWNÃBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ[[™Û\ÚÙÝX›WÛØš™XÝ
-ÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]Û]\ÙH
-˜ÊHÃBˆ›Üˆ
-Ú^™WÝ›Ý[™\žHH]
-ÌNÈ›Ý[™\žHŽÈ
-ÊØ›Ý[™\žJHÃBˆÚ^™WÝ™XÚ\Y[H]Øš™XÝH›Ý[™\žNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[˜Y[˜ÝHT‘×Ô‘PÒTQS•ÃBˆYˆ
-Y[]WÜ™Yš^
-ÚÙ[œË›Ý[™\žK	œ™XÚ\Y[YK	šX[	šX[›ØØ][ÛŠHBˆ™XÚ\Y[OH›Ý[™\žHY[]WÜ™Yš^
-ÚÙ[œË‹	›Øš™XÝYK	šX[	šX[›Øš™XÝ
-HBˆØš™XÝOHˆXÛ]\ÙWÜ›Û\×ÛX]Ú
-	šX[
-JHÛÛ[YNÃBˆYˆ
-ËO˜Y[˜Ý
-H™]\›ˆLNÃBˆ
-˜ÈHšX[ÃBˆCBˆ™]\›ˆËO˜Y[˜ÝÈHˆÃBŸCBƒBœÝ]XÈÛÛœÝÚ\ˆ
-™[™Û\ÚÜÚ]WÛ[šÊÛXÙHÛÜ™
-HÃBˆ™]\›ˆ›ÛY
-ÛÜ™˜]ŠHÈ˜]ˆˆ›ÛY
-ÛÜ™š[ˆŠHÈš[ˆˆˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÜÚ]JÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]ÛÛœÝÚ\ˆ
-›[šËÛ]\ÙH
-˜ÊHÃBˆYˆ
-™\Ù[
-	˜ËOœÚ]JHY[]WÜ™Yš^
-ÚÙ[œË‹	˜]YKË	˜ËOœÚ]JH]OHŠH™]\›ˆ˜[ÙNÃBˆËOœÚ]WÛ[šÈH[šÎÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚØ\™Ý[Y[×Ø˜\ÙWÜ\œÙJÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]BˆÛÛœÝÚ\ˆ
-™\ÜXÙYÜ\XÛKÛ]\ÙH
-˜ÊHÃBˆÛÛœÝ™\˜ˆ
-ˆHËO™\˜ŽÃBˆYˆ
-‹O™ÝX›WÛØš™XÝ
-HÃBˆ›ÛÛ[šÙYH˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHH]ÈHŽÈ
-ÊÚJHYˆ
-›ÛY
-ÚÙ[œÖÚWK‹O›[šÊJH[šÙYHYNÃBˆYˆ
-[[šÙY	‰ˆ‹X]ˆJHÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆ[\œÙYH[™Û\ÚÙÝX›WÛØš™XÝ
-ÚÙ[œË‹]	šX[
-NÃBˆYˆ
-\œÙY
-H™]\›ˆ˜[ÙNÃBˆYˆ
-\œÙYˆ
-HÈ
-˜ÈHšX[È™]\›ˆYNÈCBˆCBˆCBˆYˆ
-]ˆ	‰ˆ
-‹Oœ›Û\È	ˆT‘×ÑT‘PÕ
-H	‰ƒBˆJ‹O›[šÈ	‰ˆ
-‹O›[šÈ	‰ˆ›ÛY
-ÚÙ[œÖØ]K‹O›[šÊJJHÃBˆYˆ
-‹O›Øš™XÝÛ[šÈ	‰ˆY›ÛY
-ÚÙ[œÖØ]
-Ê×K‹O›Øš™XÝÛ[šÊJH™]\›ˆ˜[ÙNÃBˆÚ^™WÝ™YÚ[ˆH]ÃBˆÚ^™WÝ›Ý[™\žHHŽÃBˆYˆ
-\ÜXÙYÜ\XÛJHÃBˆ›Ý[™\žHH]ÃBˆÚ[H
-›Ý[™\žHˆ	‰ˆY›ÛY
-ÚÙ[œÖØ›Ý[™\žWK\ÜXÙYÜ\XÛJJH
-ÊØ›Ý[™\žNÃBˆYˆ
-›Ý[™\žHOHŠH™]\›ˆ˜[ÙNÃBˆCBˆYˆ
-Y[]WÜ™Yš^
-ÚÙ[œË›Ý[™\žK	˜]YKË	˜ËO›Øš™XÝ
-JH™]\›ˆ˜[ÙNÃBˆYˆ
-ËOš[\˜XÝ[Û—ØXÝ]š]JCBˆËOš[\˜XÝ[Û—ÛØš™XÝHÛXÙJÚÙ[œÖØ™YÚ[—K^Bˆ
-Ú^™WÝ
-JÚÙ[œÖØ]LWK^]ÚÙ[œÖØ™YÚ[—K^
-JÝÚÙ[œÖØ]LWK˜ž]\ÊNÃBˆYˆ
-\ÜXÙYÜ\XÛJHÃBˆYˆ
-]OH›Ý[™\žJH™]\›ˆ˜[ÙNÃBˆ
-ÊØ]ÃBˆCBˆCBˆYˆ
-\ÜXÙYÜ\XÛH	‰ˆ\™\Ù[
-	˜ËO›Øš™XÝ
-JH™]\›ˆ˜[ÙNÃBˆYˆ
-]ŠHÃBˆYˆ
-ËO›ØØ]]™HOHÐÐUU‘WÓÐÐUSÓˆ]‹O›[šÈBˆ
+enum { CLAUSE_ARGUMENT_LIMIT = 4 };
+typedef struct {
+    unsigned role;
+    Entity entity;
+} ClauseArgument;
 
-‹O›[šÈ	‰ˆY›ÛY
-ÚÙ[œÖØ]
-Ê×K‹O›[šÊJJH™]\›ˆ˜[ÙNÃBˆËO˜Y[˜ÝH[šÙYÜ›ÛJŠNÃBˆYˆ
-Y[]WÜ™Yš^
-ÚÙ[œË‹	˜]YKË	˜ËO›ØØ][ÛŠH]OHŠH™]\›ˆ˜[ÙNÃBˆCBˆ™]\›ˆ
-ËO›^XØ[Ù[]Y\È[Z\ÜÚ[™×Ü›Û\ÊÊJH	‰ˆÛ]\ÙWÜ›Û\×ÛX]Ú
-ÊNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚØ\™Ý[Y[×Ü\œÙJÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]BˆÛÛœÝÚ\ˆ
-™\ÜXÙYÜ\XÛKÛ]\ÙH
-˜ÊHÃBˆYˆ
-XËO™\˜ŠH™]\›ˆ[™Û\ÚØ\™Ý[Y[×Ø˜\ÙWÜ\œÙJÚÙ[œË‹]\ÜXÙYÜ\XÛKÊNÃBˆÛ]\ÙHÚ[›™\ˆHÌNÃBˆ›ÛÛ›Ý[™H˜[ÙNÃBˆ›Üˆ
-Ú^™WÝ›Ý[™\žHH]È›Ý[™\žHŽÈ
-ÊØ›Ý[™\žJHÃBˆ›Üˆ
-Ú^™WÝˆHÈˆÚ^™[ÙŠ\™Ý[Y[Ü™[][ÛœÊKÜÚ^™[ÙŠ
-˜\™Ý[Y[Ü™[][ÛœÊNÈ
-ÊÜŠHÃBˆ[œÚYÛ™Y›ÛHH\™Ý[Y[Ü™[][ÛœÖÜ—Kœ›ÛNÃBˆYˆ
-X\™Ý[Y[Ü™[][ÛœÖÜ—K™[™Û\ÚY›ÛY
-ÚÙ[œÖØ›Ý[™\žWK\™Ý[Y[Ü™[][ÛœÖÜ—K™[™Û\Ú
-HBˆJËO™\˜‹Oœ›Û\È	ˆ›ÛJHÛ]\ÙWÚ\×Ø\™Ý[Y[
-Ë›ÛJJHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆYˆ
-XÛ]\ÙWØYØ\™Ý[Y[
-	šX[›ÛK
-[]J^ÌJJHÛÛ[YNÃBˆ[]H
-˜\™Ý[Y[HÛ]\ÙWÙ[]J	šX[Û]\ÙWÙ[]WØÛÝ[
-	šX[
-KL]JNÃBˆÚ^™WÝZ[H›Ý[™\žJÌ]NÃBˆYˆ
-Y[]WÜ™Yš^
-ÚÙ[œË‹	Z[YK	šX[\™Ý[Y[
-HZ[OHˆBˆY[™Û\ÚØ\™Ý[Y[×Ü\œÙJÚÙ[œË›Ý[™\žK]\ÜXÙYÜ\XÛK	šX[
-HBˆXÛ]\ÙWÜ›Û\×ÛX]Ú
-	šX[
-JHÛÛ[YNÃBˆYˆ
-›Ý[™
-H™]\›ˆ˜[ÙNÃBˆÚ[›™\ˆHšX[ÃBˆ›Ý[™HYNÃBˆCBˆCBˆYˆ
-›Ý[™
-HÃBˆ
-˜ÈHÚ[›™\ŽÃBˆ™]\›ˆYNÃBˆCBˆ™]\›ˆ[™Û\ÚØ\™Ý[Y[×Ø˜\ÙWÜ\œÙJÚÙ[œË‹]\ÜXÙYÜ\XÛKÊNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚØ\™Ý[Y[ÙÜ›Ý\ÊÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]BˆÛÛœÝÚ\ˆ
-™\ÜXÙYÜ\XÛKÛ]\ÙH
-˜ÊHÃBˆYˆ
-XËOœÙ[X[X×Ü›Û\ÊH™]\›ˆ[™Û\ÚØ\™Ý[Y[×Ü\œÙJÚÙ[œË‹]\ÜXÙYÜ\XÛKÊNÃBˆYˆ
-ËO›ØØ]]™WÜ™Y™\™[˜Ù\È	‰ˆ]ˆ	‰ˆ›ÛY
-ÚÙ[œÖÛ‹LWK\™HŠJHÃBˆ[œÚYÛ™Y›ÛHH[šÙYÜ›ÛJËO™\˜ŠNÃBˆYˆ
-ËO›ØØ]]™H™\Ù[
-	˜ËOœÚ]JH›ÛHOHT‘×Ô‘PÒTQS•
-H™]\›ˆ˜[ÙNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆYˆ
-[šÙYÜXÙJ	šX[›ÛJJHÃBˆšX[›ØØ]]™HHÐÐUU‘WÓÐÐUSÓŽÃBˆšX[˜Y[˜ÝH›ÛNÃBˆH[ÙHÃBˆYˆ
-›ÛHOHT‘×ÑTÕSUSÓŠH™]\›ˆ˜[ÙNÃBˆšX[›ØØ]]™HHÐÐUU‘WÔÒUNÃBˆšX[œÚ]WÛ[šÈH˜]ŽÃBˆCBˆYˆ
-Y[™Û\ÚØ\™Ý[Y[×Ü\œÙJÚÙ[œË‹LK]\ÜXÙYÜ\XÛK	šX[
-HBˆ[ØØ]]™WÝ[˜ÛÛ\ÝY
-	šX[
-JH™]\›ˆ˜[ÙNÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBˆCBˆÛ]\ÙH™YÝ[\ˆH
-˜ÎÃBˆYˆ
-[™Û\ÚØ\™Ý[Y[×Ü\œÙJÚÙ[œË‹]\ÜXÙYÜ\XÛK	œ™YÝ[\ŠH	‰ƒBˆJ™YÝ[\‹˜Y[˜ÝOHT‘×ÔÒUH	‰ˆ™\Ù[
-	œ™YÝ[\‹œÚ]JJJHÃBˆ
-˜ÈH™YÝ[\ŽÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-™\Ù[
-	˜ËOœÚ]JJH™]\›ˆ˜[ÙNÃBˆ›ÛÛ›Ý[™H˜[ÙNÃBˆÛ]\ÙHÚ[›™\ˆHÌNÃBˆ›Üˆ
-Ú^™WÝHH]ÈHŽÈ
-ÊÚJHÃBˆÛÛœÝÚ\ˆ
-›[šÈH[™Û\ÚÜÚ]WÛ[šÊÚÙ[œÖÚWJNÃBˆYˆ
-[[šÊHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆYˆ
-Y[™Û\ÚÜÚ]JÚÙ[œË‹JÌK[šË	šX[
-JHÛÛ[YNÃBˆÛXÙH\ÝHHˆ]ÈÚÙ[œÖÚKLWHˆ
-ÛXÙJ^ÌNÃBˆ›ÛÛÙ\\˜]YHHˆ]	‰ˆÛÛœÝ[YWÜÝY™š^
-	ÚÙ[œÖÚKLWK‹ŠNÃBˆ›ÛÛ\œÙYH[™Û\ÚØ\™Ý[Y[×Ü\œÙJÚÙ[œËK]\ÜXÙYÜ\XÛK	šX[
-NÃBˆYˆ
-Hˆ]
-HÚÙ[œÖÚKLWHH\ÝÃBˆÊˆ[ˆ[›X\šÙY˜\ÙHY\ˆH[šÙY›ÛZ[˜[X^H]X[YžH]›ÛZ[˜[ˆ
-‹ÃBˆYˆ
-\\œÙYšX[˜Y[˜ÝOHT‘×ÔÒUH
-šX[˜Y[˜Ý	‰ˆ\Ù\\˜]Y
-JHÛÛ[YNÃBˆYˆ
-›Ý[™
-H™]\›ˆ˜[ÙNÃBˆÚ[›™\ˆHšX[ÃBˆ›Ý[™HYNÃBˆCBˆYˆ
-›Ý[™
-H
-˜ÈHÚ[›™\ŽÃBˆ™]\›ˆ›Ý[™ÃBŸCBƒBœÝ]XÈÚ^™WÝ™YXØ]WÝÛÜ™ØÛÝ[
-ÛÛœÝÚ\ˆ
-˜ÛÛœÝ
-ÛÜ™ÊHÃBˆÚ^™WÝÛÝ[HÃBˆÚ[H
-ÛÜ™ÖØÛÝ[JH
-ÊØÛÝ[ÃBˆ™]\›ˆÛÝ[ÃBŸCBƒBœÝ]XÈ›ÛÛ™YXØ]WÝÛÜ™×ÛX]Ú
-ÛÛœÝÛXÙH
-ÚÙ[œËÛÛœÝÚ\ˆ
-˜ÛÛœÝ
-ÛÜ™ÊHÃBˆ›Üˆ
-Ú^™WÝHHÈÛÜ™ÖÚWNÈ
-ÊÚJCBˆYˆ
-Y›ÛY
-ÚÙ[œÖÚWKÛÜ™ÖÚWJJH™]\›ˆ˜[ÙNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÝZ[
-ÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]Û]\ÙH
-˜ÊHÃBˆYˆ
-ËO™^[™Y	‰ˆ]ŠHÃBˆÛÛœÝ[ÙYšY\ˆ
-›\ÝHX[›™\—Ù[™Û\Ú
-ÚÙ[œÖÛ‹LWJNÃBˆYˆ
-\Ý
-HÃBˆYˆ
-ËO›X[›™\ˆËO›™YØ]]™JH™]\›ˆ˜[ÙNÃBˆËO›X[›™\ˆH\ÝÃBˆK[ŽÃBˆCBˆCBˆYˆ
-]™\˜—Ü\×ÚY
-ËO™\˜ŠJH™]\›ˆ[™Û\ÚØ\™Ý[Y[ÙÜ›Ý\ÊÚÙ[œË‹]•SÊNÃBˆÛÛœÝ™YXØ]T\È
-œ\ÈH™\˜—Ü\ÊËO™\˜ŠNÃBˆÚ^™WÝ™Y›Ü™HH™YXØ]WÝÛÜ™ØÛÝ[
-\ËO˜™Y›Ü™JKY\ˆH™YXØ]WÝÛÜ™ØÛÝ[
-\ËO˜Y\ŠNÃBˆYˆ
-Y\ˆˆ‹X]\™YXØ]WÝÛÜ™×ÛX]Ú
-ÚÙ[œÊÛ‹XY\‹\ËO˜Y\ŠJH™]\›ˆ˜[ÙNÃBˆˆOHY\ŽÃBˆÛ]\ÙH]XÚYH
-˜ÎÃBˆ›ÛÛY˜XÙ[H™Y›Ü™HH‹X]	‰ˆ™YXØ]WÝÛÜ™×ÛX]Ú
-ÚÙ[œÊØ]\ËO˜™Y›Ü™JH	‰ƒBˆ[™Û\ÚØ\™Ý[Y[ÙÜ›Ý\ÊÚÙ[œË‹]
-Ø™Y›Ü™K•S	˜]XÚY
-H	‰ƒBˆ
-\\ËOœÙ\\˜X›HX]XÚY›Øš™XÝšXYœ›Û›Ý[ŠNÃBˆYˆ
-\\ËOœÙ\\˜X›JHÃBˆYˆ
-Y˜XÙ[
-H
-˜ÈH]XÚYÃBˆ™]\›ˆY˜XÙ[ÃBˆCBˆÊˆH\™XÝØš™XÝØ[ˆ[\™[™HÛ›H›Üˆ[ˆ^XÚ]HÙ\\˜X›H\XÛKˆ
-‹ÃBˆÛ]\ÙHÙ\\˜]YH
-˜ÎÃBˆ›ÛÛÜ]H[™Û\ÚØ\™Ý[Y[ÙÜ›Ý\ÊÚÙ[œË‹]\ËO˜™Y›Ü™VÌK	œÙ\\˜]Y
-NÃBˆYˆ
-Y˜XÙ[OHÜ]
-H™]\›ˆ˜[ÙNÃBˆ
-˜ÈHY˜XÙ[È]XÚYˆÙ\\˜]YÃBˆ™]\›ˆYNÃBŸCBƒB™[[HÈPVÕÒÑS”ÈHNÃBƒBœÝ]XÈÚ^™WÝ[™Û\ÚÝÚÙ[œÊÛXÙHÙ[[˜ÙKÛXÙHÚÙ[œÖÓPVÕÒÑS”×JHÃBˆÚ^™WÝˆHÃBˆÚ[H
+typedef struct {
+    unsigned role;
+    const char *english, *japanese;
+    unsigned types;
+} ArgumentRelation;
+static const ArgumentRelation argument_relations[] = {
+    {ARG_REASON,"for","ã«ã¤ã„ã¦",0},
+    {ARG_TOPIC,"about","ã«ã¤ã„ã¦",0},
+    {ARG_INTERLOCUTOR,"to","ã¨",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_INTERLOCUTOR,NULL,"ã«",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_SOURCE,"to","ã‹ã‚‰",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_DIRECT,NULL,"ã‚’",0},
+    {ARG_DESTINATION|ARG_RECIPIENT,NULL,"ã«",0},
+    {ARG_DESTINATION,NULL,"ã¸",0},
+    {ARG_SITE,NULL,"ã§",0},
+    {ARG_SUBJECT,NULL,"ã¯",0},
+    {ARG_SUBJECT,NULL,"ãŒ",0}
+};
 
-Ù[[˜ÙHHš[JÙ[[˜ÙJJK˜ž]\ÊHÃBˆYˆ
-ˆOHPVÕÒÑS”ÊH™]\›ˆÃBˆÚ^™WÝÚYHÃBˆYˆ
-Ù[[˜ÙK^ÌHOH	È‰ÊHÃBˆÚYHNÃBˆÚ[H
-ÚYÙ[[˜ÙK˜ž]\È	‰ˆÙ[[˜ÙK^ÝÚYHOH	È‰ÊH
-ÊÝÚYÃBˆYˆ
-ÚYOHÙ[[˜ÙK˜ž]\ÊH™]\›ˆÃBˆ
-ÊÝÚYÃBˆH[ÙHYˆ
-Ù[[˜ÙK˜ž]\ÈHÝ›[Š¸à#ŠH	‰ˆ[Y[XÛ\
-Ù[[˜ÙK^¸à#‹Ý›[Š¸à#ŠJJHÃBˆÚYHÝ›[Š¸à#ŠNÃBˆÚ[H
-ÚY
-ÜÝ›[Š¸à#HŠHHÙ[[˜ÙK˜ž]\È	‰ƒBˆY[XÛ\
-Ù[[˜ÙK^
-ÝÚY¸à#H‹Ý›[Š¸à#HŠJJH
-ÊÝÚYÃBˆYˆ
-ÚY
-ÜÝ›[Š¸à#HŠHˆÙ[[˜ÙK˜ž]\ÊH™]\›ˆÃBˆÚY
-ÏHÝ›[Š¸à#HŠNÃBˆH[ÙHÃBˆÚ[H
-ÚYÙ[[˜ÙK˜ž]\È	‰ˆX›[šÊ
-[œÚYÛ™YÚ\Š\Ù[[˜ÙK^ÝÚYJJH
-ÊÝÚYÃBˆCBˆYˆ
-ÚYÙ[[˜ÙK˜ž]\È	‰ˆX›[šÊ
-[œÚYÛ™YÚ\Š\Ù[[˜ÙK^ÝÚYJJH™]\›ˆÃBˆÚÙ[œÖÛŠÊ×HHÛXÙJÙ[[˜ÙK^ÚY
-NÃBˆÙ[[˜ÙK^
-ÏHÚYÃBˆÙ[[˜ÙK˜ž]\ÈOHÚYÃBˆCBˆ™]\›ˆŽÃBŸCBƒBœÝ]XÈÚ^™WÝ[™Û\ÚÙœ›ÛÜÚ]JÛXÙH
-ÚÙ[œËÚ^™WÝ‹Û]\ÙH
-˜ÊHÃBˆÛÛœÝÚ\ˆ
-›[šÈHˆÈ[™Û\ÚÜÚ]WÛ[šÊÚÙ[œÖÌJHˆ•SÃBˆYˆ
-[[šÊH™]\›ˆÃBˆ›Üˆ
-Ú^™WÝHHNÈJÌHŽÈ
-ÊÚJHÃBˆÛXÙHØ]™YHÚÙ[œÖÚWNÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	ÚÙ[œÖÚWK‹ŠJHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆ›ÛÛ\œÙYH[™Û\ÚÜÚ]JÚÙ[œËJÌKK[šË	šX[
-NÃBˆÚÙ[œÖÚWHHØ]™YÃBˆYˆ
-\œÙY
-HÃBˆšX[™œ›ÛYÜÚ]HHYNÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆJÌNÃBˆCBˆœ™XZÎÃBˆCBˆ™]\›ˆÃBŸCBƒBœÝ]XÈ›ÛÛÚÙ[—Ý[YJÛXÙH
-ÚÙ[œËÚ^™WÝ‹›ÛÛXY[™ËÛÛœÝY[™ÝXYÙSÜ[ÛœÈ
-›Ü[ÛœËBˆÚ^™WÝ
-\ÙY[YH
-[YJHÃBˆ›Üˆ
-Ú^™WÝHHNÈHÚ^™[ÙŠ[Y\ÊKÜÚ^™[ÙŠ
-[Y\ÊNÈ
-ÊÚJHÃBˆYˆ
-][YWØ]˜Z[X›J
-[YJZKÜ[ÛœËO›ØœÙ\˜][ÛœÈÜ[ÛœËOš[\˜XÝ[Û—ØXÝ]š]JHBˆ
-HOHSQWÖQU	‰ˆ
-[Ü[ÛœËOœÙ[X[X×Ü›Û\ÈXY[™ÊJJHÛÛ[YNÃBˆÛÛœÝÚ\ˆ
-H[Y\ÖÚWK™[‹
-œÜ]HÝ˜ÚŠ	È	ÊNÃBˆÚ^™WÝÚYHÜ]ÈHˆ]NÃBˆYˆ
-ÚYHŠHÛÛ[YNÃBˆÚ^™WÝ]HXY[™ÈÈˆ‹]ÚYÃBˆÛXÙHHHÚÙ[œÖØ]KˆHÚÙ[œÖØ]
-ÝÚYLWNÃBˆYˆ
-XY[™ÊHÃBˆ
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	˜‹‹ŠNÃBˆHHÚYOHHÈˆˆNÃBˆCBˆÛXÙHš\œÝHÛXÙJÜ]È
-Ú^™WÝ
-JÜ]]
-HˆÝ›[Š
-JNÃBˆYˆ
-K˜ž]\ÈOHš\œÝ˜ž]\ÊHÛÛ[YNÃBˆ›ÛÛØ[YHHYNÃBˆ›Üˆ
-Ú^™WÝHÈš\œÝ˜ž]\ÎÈ
-ÊÞ
-CBˆYˆ
-›Û
+typedef struct {
+    Entity subject, object, location, site;
+    ClauseArgument arguments[CLAUSE_ARGUMENT_LIMIT];
+    size_t argument_count;
+    const Verb *verb;
+    const char *site_link;
+    const char *passive_participle;
+    const char *topic_location_particle, *location_marker;
+    Slice finite_surface;
+    Slice time_surface;
+    Slice interaction_subject, interaction_object;
+    const Predicate *predicate;
+    const Modifier *quality;
+    const StateWord *state_word;
+    const PredicativeSense *predicative_sense;
+    PredicativeAspect state_aspect;
+    VerbalAspect verbal_kind;
+    PositionalRelation place;
+    LocativeReference locative;
+    unsigned placement_subject_types;
+    Time time;
+    Tense tense;
+    Mood mood;
+    unsigned adjunct;
+    bool negative;
+    bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
+    bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
+    bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
+    bool stated_location, stated_site;
+    bool observations, nominal_relations, interaction_activity, dialogue_references;
+    bool compose_dialogue;
+    bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
+    bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
+    const Modifier *manner;
+} Clause;
 
-[œÚYÛ™YÚ\ŠXK^ÞJHOH
-[œÚYÛ™YÚ\ŠYš\œÝ^ÞJHØ[YHH˜[ÙNÃBˆYˆ
-Ø[YH	‰ˆ
-ÚYOHH›ÛY
-‹Ü]
-ÌJJJHÃBˆ
-\ÙYHÚYÃBˆ
-[YHH
-[YJZNÃBˆ™]\›ˆYNÃBˆCBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈ›ÛÛ\ÝÝ[YJ[YH[YJHÈ™]\›ˆ[YHOHSQWÖQTÕT‘VH[YHOHSQWÓTÕÕÑQRÎÈCBœÝ]XÈ›ÛÛ]\™WÝ[YJ[YH[YJHÈ™]\›ˆ[YHOHSQWÕÓSÔ”“ÕÈ[YHOHSQWÓ‘VÕÑQRÎÈCBƒB‹ÊˆÛÛ\\™H™[]]™H]H[\˜[ÈÚ]Ý]ÛÛœÝ[[™ÈÙ^IÜÈ]Kˆ]\ÃBˆÛÛ˜YXÝÜžHÛ›HYˆ›ÈÙYZÙ^H[™›È^HÚ][ˆZ]\ˆ[\˜[š]ˆ
-‹ÃBœÝ]XÈ›ÛÛÜ™\™YÚ[\˜[Ê[YHX\›Y\‹[YH]\ŠHÃBˆÛÛœÝ[YUÛÜ™
-™š\œÝH	[Y\ÖÙX\›Y\—K
-œÙXÛÛ™H	[Y\ÖÛ]\—NÃBˆYˆ
-š\œÝO[š]OHSQWÕS“ÕS‘QÙXÛÛ™O[š]OHSQWÕS“ÕS‘Q
-H™]\›ˆYNÃBˆ›Üˆ
-[ÙYZÙ^HHÈÙYZÙ^HÎÈ
-ÊÝÙYZÙ^JHÃBˆ[X\›Y\ÝHš\œÝO[š]OHSQWÑVHÈš\œÝO™\ÜXÙ[Y[ˆÊ™š\œÝO™\ÜXÙ[Y[]ÙYZÙ^NÃBˆ[]\ÝHÙXÛÛ™O[š]OHSQWÑVHÈÙXÛÛ™O™\ÜXÙ[Y[ˆÊœÙXÛÛ™O™\ÜXÙ[Y[]ÙYZÙ^JÍŽÃBˆYˆ
-X\›Y\ÝH]\Ý
-H™]\›ˆYNÃBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈ›ÛÛ]^[X\žJÛXÙHÚÙ[‹[œÙH
-[œÙK›ÛÛ
-›™YË›ÛÛ
-\™›ÛÛ
-œÚ[\JHÃBˆ
-›™YÈH˜[ÙNÃBˆ
-\™H˜[ÙNÃBˆ
-œÚ[\HH˜[ÙNÃBˆYˆ
-›ÛY
-ÚÙ[‹Ú[ŠH›ÛY
-ÚÙ[‹ÛÛ‰ÝŠJHÃBˆ
-[œÙHH•UT‘NÃBˆ
-›™YÈH›ÛY
-ÚÙ[‹ÛÛ‰ÝŠNÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-›ÛY
-ÚÙ[‹™YŠH›ÛY
-ÚÙ[‹™Y‰ÝŠJHÃBˆ
-[œÙHHTÕÃBˆ
-›™YÈH›ÛY
-ÚÙ[‹™Y‰ÝŠNÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-›ÛY
-ÚÙ[‹™Ù\ÈŠH›ÛY
-ÚÙ[‹™Ù\Û‰ÝŠH›ÛY
-ÚÙ[‹™ÈŠH›ÛY
-ÚÙ[‹™Û‰ÝŠJHÃBˆ
-[œÙHH‘TÑS•ÃBˆ
-\™H›ÛY
-ÚÙ[‹™Ù\ÈŠH›ÛY
-ÚÙ[‹™Ù\Û‰ÝŠNÃBˆ
-›™YÈH›ÛY
-ÚÙ[‹™Ù\Û‰ÝŠH›ÛY
-ÚÙ[‹™Û‰ÝŠNÃBˆ
-œÚ[\HHYNÃBˆ™]\›ˆYNÃBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈ›ÛÛÛ]\ÙWØ]^[X\žJÛXÙHÚÙ[‹Û]\ÙH
-˜Ë›ÛÛ
-\™›ÛÛ
-œÚ[\KÛÛœÝÚ\ˆ
-Š˜™JHÃBˆYˆ
-ËO˜\ÜXÝX[
-HÃBˆÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-œZ[‹
-›™YØ]]™NÈ[œÙH[œÙNÈ›ÛÛ\™Ú[\NÈH\™™XÝ×HHÃBˆÈš]™H‹š]™[‰Ý‹‘TÑS•˜[ÙKY_KÈš\È‹š\Û‰Ý‹‘TÑS•YKY_KBˆÈšY‹šY‰Ý‹TÕ˜[ÙK˜[Ù_CBˆNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ\™™XÝ
-KÜÚ^™[ÙŠ
-œ\™™XÝ
-NÈ
-ÊÚJHÃBˆ›ÛÛ™YØ]YH›ÛY
-ÚÙ[‹\™™XÝÚWK›™YØ]]™JNÃBˆYˆ
-[™YØ]Y	‰ˆY›ÛY
-ÚÙ[‹\™™XÝÚWKœZ[ŠJHÛÛ[YNÃBˆËO[œÙHH\™™XÝÚWK[œÙNÃBˆËOœ\™™XÝHYNÃBˆËO›™YØ]]™HH™YØ]YÃBˆ
-\™H\™™XÝÚWK\™ÃBˆ
-œÚ[\HH\™™XÝÚWKœÚ[\NÃBˆ
-˜™HH•SÃBˆ™]\›ˆYNÃBˆCBˆÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-œZ[‹
-›™YØ]]™NÈ[œÙH[œÙNÈHØ\œšY\œÖ×HHÃBˆÈ˜[H‹•S‘TÑS•KÈš\È‹š\Û‰Ý‹‘TÑS•KÈ˜\™H‹˜\™[‰Ý‹‘TÑS•KBˆÈØ\È‹Ø\Û‰Ý‹TÕKÈÙ\™H‹Ù\™[‰Ý‹TÕCBˆNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠØ\œšY\œÊKÜÚ^™[ÙŠ
-˜Ø\œšY\œÊNÈ
-ÊÚJHÃBˆ›ÛÛ™YØ]YH›ÛY
-ÚÙ[‹Ø\œšY\œÖÚWK›™YØ]]™JNÃBˆYˆ
-[™YØ]Y	‰ˆY›ÛY
-ÚÙ[‹Ø\œšY\œÖÚWKœZ[ŠJHÛÛ[YNÃBˆËO[œÙHHØ\œšY\œÖÚWK[œÙNÃBˆËOœ›ÙÜ™\ÜÚ]™HHYNÃBˆËO›™YØ]]™HH™YØ]YÃBˆ
-˜™HHØ\œšY\œÖÚWKœZ[ŽÃBˆ
-\™H
-œÚ[\HH˜[ÙNÃBˆ™]\›ˆYNÃBˆCBˆCBˆYˆ
-ËOœÙ[X[X×Ü›Û\È	‰ˆ
-›ÛY
-ÚÙ[‹˜Ø[ˆŠH›ÛY
-ÚÙ[‹˜Ø[››ÝŠH›ÛY
-ÚÙ[‹˜Ø[‰ÝŠJJHÃBˆËO[œÙHH‘TÑS•ÃBˆËO›™YØ]]™HHY›ÛY
-ÚÙ[‹˜Ø[ˆŠNÃBˆËO˜Xš[]HHYNÃBˆ
-\™H˜[ÙNÃBˆ
-œÚ[\HH˜[ÙNÃBˆ™]\›ˆYNÃBˆCBˆ™]\›ˆ]^[X\žJÚÙ[‹	˜ËO[œÙK	˜ËO›™YØ]]™K\™Ú[\JNÃBŸCBƒBœÝ]XÈ›ÛÛÛÛœÝ[YWÛ›Ý
-ÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ
-˜]›ÛÛ
-›™YØ]]™JHÃBˆYˆ
+static bool clause_add_argument(Clause *clause, unsigned role, Entity entity) {
+    if (!clause || !role || (role & (role-1u)) || clause->argument_count == CLAUSE_ARGUMENT_LIMIT)
+        return false;
+    for (size_t i = 0; i < clause->argument_count; ++i)
+        if (clause->arguments[i].role == role) return false;
+    clause->arguments[clause->argument_count++] = (ClauseArgument){.role=role,.entity=entity};
+    return true;
+}
 
-˜]ˆ	‰ˆ›ÛY
-ÚÙ[œÖÊ˜]K››ÝŠJHÃBˆYˆ
+static bool clause_has_argument(const Clause *clause, unsigned role) {
+    for (size_t i = 0; i < clause->argument_count; ++i)
+        if (clause->arguments[i].role == role) return true;
+    return false;
+}
 
-›™YØ]]™JH™]\›ˆ˜[ÙNÃBˆ
-›™YØ]]™HHYNÃBˆ
-ÊÊ˜]ÃBˆCBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈÛÛœÝÝ]UÛÜ™
-œÝ]WÝÛÜ™
-ÛXÙHÛÜ™
-HÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠÝ]WÝÛÜ™ÊKÜÚ^™[ÙŠ
-œÝ]WÝÛÜ™ÊNÈ
-ÊÚJCBˆYˆ
-›ÛY
-ÛÜ™Ý]WÝÛÜ™ÖÚWK˜Y™XÝ]™K™[ŠJH™]\›ˆ	œÝ]WÝÛÜ™ÖÚWNÃBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈÛÛœÝÚ\ˆ
-œÚÜ[™YØÛÜ[JÛXÙHÚÙ[‹ÛÛœÝÛ]\ÙH
-˜Ë[]H
-œÝXš™XÝ
-HÃBˆÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-œZ[‹
-˜Ý\™Y
-˜Ø\œšY\ŽÈH›Ü›\Ö×HHÃBˆÈ‰ÛH‹¸ &[H‹˜[HŸKÈ‰Ü™H‹¸ &\™H‹˜\™HŸKÈ‰ÜÈ‹¸ &\È‹š\ÈŸCBˆNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ›Ü›\ÊKÜÚ^™[ÙŠ
-™›Ü›\ÊNÈ
-ÊÚJHÃBˆÛXÙH˜\ÙHHÚÙ[ŽÃBˆYˆ
-JÛÛœÝ[YWÜÝY™š^
-	˜˜\ÙK›Ü›\ÖÚWKœZ[ŠHÛÛœÝ[YWÜÝY™š^
-	˜˜\ÙK›Ü›\ÖÚWK˜Ý\™Y
-JJHÛÛ[YNÃBˆYˆ
-›Ý[—Ý˜[YJ˜\ÙKYK˜[ÙKUÓ“Ó‘KË˜[ÙK	œÝXš™XÝOšXY
-H	‰ˆÝXš™XÝOšXYœ›Û›Ý[ˆ	‰ƒBˆ\Ý˜Û\
-ÛÜ[JÝXš™XÝ‘TÑS•
-K›Ü›\ÖÚWK˜Ø\œšY\ŠJH™]\›ˆ›Ü›\ÖÚWK˜Ø\œšY\ŽÃBˆCBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÜÝ]JÛXÙH
-ÚÙ[œËÚ^™WÝ‹Û]\ÙH
-˜ÊHÃBˆÛÛœÝÚ\ˆ
-˜ÛÛ˜XÝYHÚÜ[™YØÛÜ[JÚÙ[œÖÌKË	˜ËOœÝXš™XÝ
-NÃBˆÚ^™WÝ]HÛÛ˜XÝYÈ]HˆNÃBˆYˆ
-XÛÛ˜XÝY	‰ˆ
-Y[]WÜ™Yš^
-ÚÙ[œË‹	˜]˜[ÙKË	˜ËOœÝXš™XÝ
-H]OHŠJH™]\›ˆ˜[ÙNÃBˆYˆ
-ËOœÝXš™XÝšXYœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÒWH	‰ˆËOœÝXš™XÝšXYœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÕÑWJH™]\›ˆ˜[ÙNÃBˆÛÛœÝÚ\ˆ
-œÝ\HÛÛ˜XÝYÈËOœÝXš™XÝšXYœÝ\™˜XÙK^
-ØËOœÝXš™XÝšXYœÝ\™˜XÙK˜ž]\ÈˆÚÙ[œÖØ]K^ÃBˆ›ÛÛ\™H˜[ÙKÚ[\HH˜[ÙNÃBˆÛÛœÝÚ\ˆ
-˜™HHÛÛ˜XÝYÃBˆYˆ
-ÛÛ˜XÝYÛ]\ÙWØ]^[X\žJÚÙ[œÖØ]KË	\™	œÚ[\K	˜™JJHÃBˆYˆ
-XÛÛ˜XÝY
-H
-ÊØ]ÃBˆYˆ
-ËO˜Xš[]H
-™H	‰ˆÝ˜Û\
-™KÛÜ[J	˜ËOœÝXš™XÝËO[œÙJJJHBˆ
-Ú[\H	‰ˆ\™OH\™ÜÚ[™Ý[\Š	˜ËOœÝXš™XÝ
-JHBˆXÛÛœÝ[YWÛ›Ý
-ÚÙ[œË‹	˜]	˜ËO›™YØ]]™JJH™]\›ˆ˜[ÙNÃBˆYˆ
-™JHÃBˆYˆ
-]ˆ	‰ˆ›ÛY
-ÚÙ[œÖØ]K™™Y[[™ÈŠJH
-ÊØ]ÃBˆH[ÙHÃBˆYˆ
-]OHˆJ›ÛY
-ÚÙ[œÖØ]K™™Y[ŠHBˆ
-ËO[œÙHOH•UT‘H	‰ˆ›ÛY
-ÚÙ[œÖØ]K˜™HŠJJJH™]\›ˆ˜[ÙNÃBˆ
-ÊØ]ÃBˆCBˆH[ÙHÃBˆÝ]XÈÛÛœÝ™\˜ˆ™Y[HË™[H™™Y[‹œ\ÝH™™[ŸNÃBˆÚ\ˆš[š]VÌÌ—NÃBˆ[™Û\ÚÙš[š]Jš[š]K	™™Y[‘TÑS•\™ÜÚ[™Ý[\Š	˜ËOœÝXš™XÝ
-JNÃBˆYˆ
-›ÛY
-ÚÙ[œÖØ]K™Y[œ\Ý
-JHËO[œÙHHTÕÃBˆ[ÙHYˆ
-Y›ÛY
-ÚÙ[œÖØ]Kš[š]JJH™]\›ˆ˜[ÙNÃBˆ
-ÊØ]ÃBˆCBˆYˆ
-XËO›™YØ]]™H	‰ˆ]
-ÌHˆ	‰ƒBˆ
-›ÛY
-ÚÙ[œÖØ]K™\žHŠH›ÛY
-ÚÙ[œÖØ]Kœ™X[HŠHBˆ›ÛY
-ÚÙ[œÖØ]Kœ]Z]HŠH›ÛY
-ÚÙ[œÖØ]Kœ˜]\ˆŠJJH
-ÊØ]ÃBˆ[ÙHYˆ
-ËOš[\˜XÝ[Û—ØXÝ]š]H	‰ˆXËO›™YØ]]™H	‰ˆ]
-Ìˆˆ	‰ƒBˆ›ÛY
-ÚÙ[œÖØ]K˜HŠH	‰ˆ›ÛY
-ÚÙ[œÖØ]
-ÌWK›]HŠJH]
-ÏHŽÃBˆYˆ
-]
-ÌHOHˆJËOœÝ]WÝÛÜ™HÝ]WÝÛÜ™
-ÚÙ[œÖØ]JJJH™]\›ˆ˜[ÙNÃBˆËO™š[š]WÜÝ\™˜XÙHHÛXÙJÝ\
-Ú^™WÝ
-JÚÙ[œÖØ]K^\Ý\
-JÝÚÙ[œÖØ]K˜ž]\ÊNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈÛÛœÝ™YXØ]]™TÙ[œÙH
-œ™YXØ]]™WÜÙ[œÙJÛXÙHÛÜ™
-HÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ™YXØ]]™WÜÙ[œÙ\ÊKÜÚ^™[ÙŠ
-œ™YXØ]]™WÜÙ[œÙ\ÊNÈ
-ÊÚJCBˆYˆ
-›ÛY
-ÛÜ™™YXØ]]™WÜÙ[œÙ\ÖÚWKœÝ\™˜XÙK™[ŠJH™]\›ˆ	œ™YXØ]]™WÜÙ[œÙ\ÖÚWNÃBˆ™]\›ˆ•SÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÜ™YXØ]]™JÛXÙHÛÜ™Û]\ÙH
-˜ÊHÃBˆYˆ
-ËOœ™YXØ]]™WØ\ÜXÝ	‰ˆ
-ËOœ™YXØ]]™WÜÙ[œÙHH™YXØ]]™WÜÙ[œÙJÛÜ™
-JJHÃBˆËOœ]X[]HH	˜ËOœ™YXØ]]™WÜÙ[œÙKOœÝ\™˜XÙNÃBˆËOœ™YXØ]]™WÝ[˜›Ý[™HYNÃBˆ™]\›ˆYNÃBˆCBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ™YXØ]\ÊKÜÚ^™[ÙŠ
-œ™YXØ]\ÊNÈ
-ÊÚJCBˆYˆ
-›ÛY
-ÛÜ™™YXØ]\ÖÚWK™[ŠJHÃBˆËOœ™YXØ]HH	œ™YXØ]\ÖÚWNÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-ËOœÙ[X[X×Ü›Û\ÊHËOœ]X[]HH™YXØ]WÜ]X[]JY™XÝ]™WÙ[™Û\Ú
-ÛÜ™
-JNÃBˆYˆ
-XËOœ]X[]H	‰ˆËOœ™YXØ]]™WØ\ÜXÝ
-HÃBˆÛÛœÝÝ]UÛÜ™
-œÝ]HHÝ]WÝÛÜ™
-ÛÜ™
-NÃBˆYˆ
-Ý]H	‰ˆ
-Ý]KO˜Y™XÝ]™Kš˜HÝ]KOš˜\[™\ÙWÝ™\˜ŠJHÃBˆËOœÝ]WÝÛÜ™HÝ]NÃBˆËOœ]X[]HH	œÝ]KO˜Y™XÝ]™NÃBˆCBˆCBˆ™]\›ˆËOœ]X[]HOH•S	‰ˆ
-XËOœÝ]WÝÛÜ™Û]\ÙWÜ›Û\×ÛX]Ú
-ÊJNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÝ™\˜˜[Ü™\Ý[
-ÛXÙHÛÜ™Û]\ÙH
-˜ÊHÃBˆYˆ
-XËO™\˜˜[Ø\ÜXÝ
-H™]\›ˆ˜[ÙNÃBˆÚ^™WÝÛÝ[ÃBˆÛÛœÝ™\˜ˆ
-š[™[ÜžHHÛ]\ÙWÝ™\˜œÊË	˜ÛÝ[
-NÃBˆÛÛœÝ™\˜ˆ
-Ú[›™\ˆH•SÃBˆ›Üˆ
-Ú^™WÝHHÈHÛÝ[È
-ÊÚJHÃBˆÛÛœÝ™\˜ˆ
-™\˜ˆH	š[™[ÜžVÚWNÃBˆÛÛœÝ™\˜\ÜXÝ
-˜\ÜXÝH™\˜—Ø\ÜXÝ
-™\˜ŠNÃBˆYˆ
-X\ÜXÝO™[™Û\ÚØÛÜ[\—Ú[œ]Y›ÛY
-ÛÜ™\ÜXÝO™[™Û\ÚÜÝ]JHBˆ]™\˜—Ø]˜Z[X›JË™\˜‹YJJHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[™\˜ˆH™\˜ŽÃBˆYˆ
-XÛ]\ÙWÜ›Û\×ÛX]Ú
-	šX[
-JHÛÛ[YNÃBˆYˆ
-Ú[›™\ŠH™]\›ˆ˜[ÙNÃBˆÚ[›™\ˆH™\˜ŽÃBˆCBˆYˆ
-]Ú[›™\ŠH™]\›ˆ˜[ÙNÃBˆËO™\˜ˆHÚ[›™\ŽÃBˆËO™\˜˜[ÚÚ[™H‘TSÔ‘TÕSÔÕUNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÜ™YXØ]]™WØÛÛ\[Y[
-ÛXÙH
-ÚÙ[œËÚ^™WÝ‹Ú^™WÝ]Û]\ÙH
-˜ÊHÃBˆYˆ
-]
-ÌHOHŠHÃBˆYˆ
-ËO›ØØ]]™WÜ™Y™\™[˜Ù\È	‰ˆ›ÛY
-ÚÙ[œÖØ]K\™HŠJHÃBˆYˆ
-ËO›ØØ]]™H™\Ù[
-	˜ËOœÚ]JJH™]\›ˆ˜[ÙNÃBˆËOœXÙHHPÑWÐUÃBˆËOœXÙ[Y[ÜÝXš™XÝÝ\\ÈHÔÒUSÓ—ÐS’SPUHÔÒUSÓ—ÔTÒPÐSÃBˆËO›ØØ]]™HHÐÐUU‘WÓÐÐUSÓŽÃBˆ™]\›ˆYNÃBˆCBˆ™]\›ˆ[™Û\ÚÝ™\˜˜[Ü™\Ý[
-ÚÙ[œÖØ]KÊH[™Û\ÚÜ™YXØ]]™JÚÙ[œÖØ]KÊNÃBˆCBˆYˆ
-XËOœ™YXØ]]™WØ\ÜXÝ]
-ÌHHˆ™\Ù[
-	˜ËOœÚ]JJH™]\›ˆ˜[ÙNÃBˆÜÚ][Û˜[™[][Ûˆ™[][ÛˆH›ÛY
-ÚÙ[œÖØ]K˜]ŠHÈPÑWÐUƒBˆ›ÛY
-ÚÙ[œÖØ]Kš[ˆŠHÈPÑWÕÒUSˆˆPÑWÓ“Ó‘NÃBˆYˆ
-\™[][ÛŠH™]\›ˆ˜[ÙNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[œXÙHH™[][ÛŽÃBˆšX[œXÙ[Y[ÜÝXš™XÝÝ\\ÈHÔÒUSÓ—ÐS’SPUHÔÒUSÓ—ÔTÒPÐSÃBˆ
-ÊØ]ÃBˆYˆ
-Y[]WÜ™Yš^
-ÚÙ[œË‹	˜]YK	šX[	šX[›ØØ][ÛŠH]OHˆBˆXÛ]\ÙWÜ›Û\×ÛX]Ú
-	šX[
-JH™]\›ˆ˜[ÙNÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ\œÙWÙ[™Û\ÚØÛÜ[JÛXÙH
-ÚÙ[œËÚ^™WÝ‹›ÛÛ]Y\Ý[Û‹Û]\ÙH
-˜ÊHÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÊH™]\›ˆ\]Y\Ý[Ûˆ	‰ˆ[™Û\ÚÜÝ]JÚÙ[œË‹ÊNÃBˆÚ^™WÝ]HÃBˆÛXÙHØ\œšY\ŽÃBˆYˆ
-]Y\Ý[ÛŠHÃBˆØ\œšY\ˆHÚÙ[œÖØ]
-Ê×NÃBˆYˆ
-Y[]WÜ™Yš^
-ÚÙ[œË‹	˜]˜[ÙKË	˜ËOœÝXš™XÝ
-JH™]\›ˆ˜[ÙNÃBˆH[ÙHÃBˆ[]HÝXš™XÝHÌNÃBˆÛÛœÝÚ\ˆ
-˜ÛÛ˜XÝYHËOœ™YXØ]]™WØ\ÜXÝ	‰ˆ\™\Ù[
-	˜ËOœÝXš™XÝ
-HÃBˆÚÜ[™YØÛÜ[JÚÙ[œÖÌKË	œÝXš™XÝ
-Hˆ•SÃBˆYˆ
-ÛÛ˜XÝY
-HÃBˆËOœÝXš™XÝHÝXš™XÝÃBˆØ\œšY\ˆHÛXÙJÛÛ˜XÝYÝ›[ŠÛÛ˜XÝY
-JNÃBˆ]HNÃBˆH[ÙHÃBˆYˆ
+typedef enum { COMPOSE_SPEECH_NONE, COMPOSE_SPEECH_THANK } ComposeSpeechAct;
 
-\™\Ù[
-	˜ËOœÝXš™XÝ
-H	‰ˆY[]WÜ™Yš^
-ÚÙ[œË‹	˜]˜[ÙKË	˜ËOœÝXš™XÝ
-JH]OHŠCBˆ™]\›ˆ˜[ÙNÃBˆØ\œšY\ˆHÚÙ[œÖØ]
-Ê×NÃBˆCBˆCBˆYˆ
-›ÛY
-Ø\œšY\‹ÛÜ[J	˜ËOœÝXš™XÝ‘TÑS•
-JJHËO[œÙHH‘TÑS•ÃBˆ[ÙHYˆ
-›ÛY
-Ø\œšY\‹ÛÜ[J	˜ËOœÝXš™XÝTÕ
-JJHËO[œÙHHTÕÃBˆ[ÙHYˆ
-ËOœ™YXØ]]™WØ\ÜXÝ
-HÃBˆ›ÛÛ\™Ú[\NÃBˆÛÛœÝÚ\ˆ
-˜™HH•SÃBˆYˆ
-XÛ]\ÙWØ]^[X\žJØ\œšY\‹Ë	\™	œÚ[\K	˜™JHX™HBˆÝ˜Û\
-™KÛÜ[J	˜ËOœÝXš™XÝËO[œÙJJJH™]\›ˆ˜[ÙNÃBˆËOœ›ÙÜ™\ÜÚ]™HH˜[ÙNÃBˆH[ÙH™]\›ˆ˜[ÙNÃBˆ™]\›ˆÛÛœÝ[YWÛ›Ý
-ÚÙ[œË‹	˜]	˜ËO›™YØ]]™JH	‰ˆ]ˆ	‰ˆ[™Û\ÚÜ™YXØ]]™WØÛÛ\[Y[
-ÚÙ[œË‹]ÊNÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚÜÝ]WØ\ÜXÝ
-ÛXÙH›Ü›KÛXÙHÛÜ™›ÛÛ]^[X\žKÛ]\ÙH
-˜ÊHÃBˆÝ]XÈÛÛœÝ™\˜ˆ
-˜ÛÛœÝØ\œšY\œÖ×HHÉœÝ]WØÚ[™ÙK	œÝ]WÜ\œÚ\ÝNÃBˆYˆ
-XËOœ™YXØ]]™WØ\ÜXÝËO›X[›™\ˆËOœ›ÙÜ™\ÜÚ]™HËO˜Xš[]JH™]\›ˆ˜[ÙNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠØ\œšY\œÊKÜÚ^™[ÙŠ
-˜Ø\œšY\œÊNÈ
-ÊÚJHÃBˆÛÛœÝ™\˜ˆ
-˜Ø\œšY\ˆHØ\œšY\œÖÚWNÃBˆÚ\ˆš[š]VÌÌ—NÃBˆ[™Û\ÚÙš[š]Jš[š]KØ\œšY\‹‘TÑS•\™ÜÚ[™Ý[\Š	˜ËOœÝXš™XÝ
-JNÃBˆ›ÛÛ\ÝHX]^[X\žH	‰ˆ›ÛY
-›Ü›KØ\œšY\‹Oœ\Ý
-NÃBˆYˆ
-\\Ý	‰ˆY›ÛY
-›Ü›K]^[X\žHÈØ\œšY\‹O™[ˆˆš[š]JJHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[œÝ]WØ\ÜXÝHHOHÈÕUWÐÒS‘ÑHˆÕUWÔT”ÒTÕÃBˆYˆ
-\Ý
-HšX[[œÙHHTÕÃBˆYˆ
-Y[™Û\ÚÜ™YXØ]]™JÛÜ™	šX[
-JH™]\›ˆ˜[ÙNÃBˆÛXÙHÝ[NÃBˆ›ÛÛ[™›XÝ[™ÎÃBˆYˆ
-\™YXØ]]™WØÛÛ\[Y[
-	šX[	œÝ[K	š[™›XÝ[™ÊH	‰ƒBˆJšX[œÝ]WØ\ÜXÝOHÕUWÐÒS‘ÑH	‰ˆšX[œÝ]WÝÛÜ™	‰ˆšX[œÝ]WÝÛÜ™Oš˜\[™\ÙWÝ™\˜ŠJCBˆ™]\›ˆ˜[ÙNÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈÛÛœÝÚ\ˆ
-™[™Û\ÚÜ\XÚ\JÛÛœÝ™\˜ˆ
-™\˜ŠNÃBƒBœÝ]XÈ›ÛÛ\œÙWÙ[™Û\ÚÝ™\˜ŠÛXÙH
-ÚÙ[œËÚ^™WÝ‹›ÛÛ]Y\Ý[Û‹ÛÛœÝÛ]\ÙH
-œÚ\™YBˆÛ]\ÙH
-˜ÊHÃBˆÚ^™WÝ]HÃBˆÛXÙH›Ü›NÃBˆ›ÛÛ\×Ø]^H˜[ÙK]^Ý\™H˜[ÙKÚ[\HH˜[ÙNÃBˆÛÛœÝÚ\ˆ
-˜™HH•SÃBˆYˆ
-]Y\Ý[ÛŠHÃBˆYˆ
-XÛ]\ÙWØ]^[X\žJÚÙ[œÖØ]
-Ê×KË	˜]^Ý\™	œÚ[\K	˜™JHBˆY[]WÜ™Yš^
-ÚÙ[œË‹	˜]˜[ÙKË	˜ËOœÝXš™XÝ
-JH™]\›ˆ˜[ÙNÃBˆ\×Ø]^HYNÃBˆH[ÙHÃBˆYˆ
+static ComposeSpeechAct compose_speech_act(const Clause *clause, Entity *reason)
+{
+    *reason = (Entity){0};
+    if (!clause->verb) return COMPOSE_SPEECH_NONE;
+    if (!strcmp(clause->verb->en,"thank")) {
+        for (size_t i = 0; i < clause->argument_count; ++i) {
+            if (clause->arguments[i].role != ARG_REASON) continue;
+            *reason = clause->arguments[i].entity;
+            break;
+        }
+        return COMPOSE_SPEECH_THANK;
+    }
+    if (!strcmp(clause->verb->en,"tell") && clause->object.relation == NOMINAL_GENITIVE &&
+        clause->object.head.noun && !strcmp(clause->object.head.noun->en,"gratitude")) {
+        reason->head = clause->object.related;
+        return COMPOSE_SPEECH_THANK;
+    }
+    return COMPOSE_SPEECH_NONE;
+}
 
-\™\Ù[
-	˜ËOœÝXš™XÝ
-H	‰ˆY[]WÜ™Yš^
-ÚÙ[œË‹	˜]˜[ÙKË	˜ËOœÝXš™XÝ
-JH]OHŠCBˆ™]\›ˆ˜[ÙNÃBˆYˆ
-ËOš[\˜XÝ[Û—ØXÝ]š]H	‰ˆ]
-CBˆËOš[\˜XÝ[Û—ÜÝXš™XÝHÛXÙJÚÙ[œÖÌK^Bˆ
-Ú^™WÝ
-JÚÙ[œÖØ]LWK^]ÚÙ[œÖÌK^
-JÝÚÙ[œÖØ]LWK˜ž]\ÊNÃBˆYˆ
-Û]\ÙWØ]^[X\žJÚÙ[œÖØ]KË	˜]^Ý\™	œÚ[\K	˜™JJHÃBˆ\×Ø]^HYNÃBˆ
-ÊØ]ÃBˆH[ÙHYˆ
-Ú\™Y	‰ˆÚ\™YO™]\™WØ]^[X\žH	‰ˆ\Ú\™YO›™YØ]]™JHÃBˆËO[œÙHH•UT‘NÃBˆ\×Ø]^HYNÃBˆCBˆCBˆYˆ
-\×Ø]^	‰ˆ
+static size_t clause_entity_count(const Clause *clause) {
+    return 4u+clause->argument_count;
+}
 
-™H	‰ˆÝ˜Û\
-™KÛÜ[J	˜ËOœÝXš™XÝËO[œÙJJJHBˆ
-Ú[\H	‰ˆ]^Ý\™OH\™ÜÚ[™Ý[\Š	˜ËOœÝXš™XÝ
-JHBˆXÛÛœÝ[YWÛ›Ý
-ÚÙ[œË‹	˜]	˜ËO›™YØ]]™JJJH™]\›ˆ˜[ÙNÃBˆËO™]\™WØ]^[X\žHH\×Ø]^	‰ˆËO[œÙHOH•UT‘NÃBˆYˆ
-]OHŠH™]\›ˆ˜[ÙNÃBˆYˆ
-ËO™^[™Y	‰ˆ
-ËO›X[›™\ˆHX[›™\—Ù[™Û\Ú
-ÚÙ[œÖØ]JJJHÃBˆYˆ
-ËO›™YØ]]™H
-ÊØ]OHŠH™]\›ˆ˜[ÙNÃBˆCBˆ›Ü›HHÚÙ[œÖØ]
-Ê×NÃBˆYˆ
+static Entity *clause_entity(Clause *clause, size_t index) {
+    if (index == 0) return &clause->subject;
+    if (index == 1) return &clause->object;
+    if (index == 2) return &clause->location;
+    if (index == 3) return &clause->site;
+    return index < clause_entity_count(clause) ? &clause->arguments[index-4u].entity : NULL;
+}
 
-XËO›X[›™\ˆ	‰ˆ\×Ø]^	‰ˆXËOœ›ÙÜ™\ÜÚ]™H	‰ˆXËO˜Xš[]H	‰ˆ›ÛY
-›Ü›K˜™HŠH	‰ˆ]ˆ	‰ƒBˆ[™Û\ÚÜ™YXØ]]™WØÛÛ\[Y[
-ÚÙ[œË‹]ÊJHBˆ
-]
-ÌHOHˆ	‰ˆ[™Û\ÚÜÝ]WØ\ÜXÝ
-›Ü›KÚÙ[œÖØ]K\×Ø]^ÊJJH™]\›ˆYNÃBˆÚ[H
-ËO˜\ÜXÝX[	‰ˆ]ŠHÃBˆYˆ
-ËO™]\™WØ]^[X\žH	‰ˆXËOœ\™™XÝ	‰ˆ›ÛY
-›Ü›Kš]™HŠJHÃBˆËOœ\™™XÝHYNÃBˆ›Ü›HHÚÙ[œÖØ]
-Ê×NÃBˆÛÛ[YNÃBˆCBˆYˆ
+static const Entity *clause_entity_const(const Clause *clause, size_t index) {
+    if (index == 0) return &clause->subject;
+    if (index == 1) return &clause->object;
+    if (index == 2) return &clause->location;
+    if (index == 3) return &clause->site;
+    return index < clause_entity_count(clause) ? &clause->arguments[index-4u].entity : NULL;
+}
 
-ËO™]\™WØ]^[X\žH	‰ˆXËOœ\™™XÝ	‰ˆ›ÛY
-›Ü›K˜™HŠJHBˆ
-ËOœ\™™XÝ	‰ˆ›ÛY
-›Ü›K˜™Y[ˆŠJJHÃBˆËOœ›ÙÜ™\ÜÚ]™HHYNÃBˆ›Ü›HHÚÙ[œÖØ]
-Ê×NÃBˆÛÛ[YNÃBˆCBˆœ™XZÎÃBˆCBˆÚ^™WÝÛÝ[ÃBˆÛÛœÝ™\˜ˆ
-š[™[ÜžHHÛ]\ÙWÝ™\˜œÊË	˜ÛÝ[
-NÃBˆÛ]\ÙPÚÚXÙHÚÚXÙHHÌNÃBˆ›Üˆ
-Ú^™WÝHHÈHÛÝ[È
-ÊÚJHÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[™\˜ˆH	š[™[ÜžVÚWNÃBˆYˆ
-]™\˜—Ø]˜Z[X›J	šX[šX[™\˜‹YJJHÛÛ[YNÃBˆYˆ
-[XšY[ØÛ]\ÙJ	šX[
-H	‰ƒBˆ
-šX[˜Xš[]HšX[œÝXš™XÝšXYœ›Û›Ý[ˆOH	œ›Û›Ý[œÖÔÒUJJHÛÛ[YNÃBˆYˆ
-šX[œ›ÙÜ™\ÜÚ]™JHÃBˆYˆ
-JšX[™\˜‹O™›YÜÈ	ˆ—ÐPÕU’UJJHÛÛ[YNÃBˆÚ\ˆ›Ü›WÚ[™ÖÌÌ—NÃBˆ[™Û\ÚÜ›ÙÜ™\ÜÚ]™J›Ü›WÚ[™ËšX[™\˜ŠNÃBˆYˆ
-Y›ÛY
-›Ü›K›Ü›WÚ[™ÊJHÛÛ[YNÃBˆH[ÙHYˆ
-šX[œ\™™XÝ
-HÃBˆÛÛœÝÚ\ˆ
-œ\XÚ\HH[™Û\ÚÜ\XÚ\JšX[™\˜ŠNÃBˆYˆ
-\\XÚ\HY›ÛY
-›Ü›K\XÚ\JJHÛÛ[YNÃBˆH[ÙHYˆ
-\×Ø]^
-HÃBˆYˆ
-Y›ÛY
-›Ü›KšX[™\˜‹O™[ŠJHÛÛ[YNÃBˆH[ÙHÃBˆÚ\ˆš[š]VÌÌ—NÃBˆ[™Û\ÚÙš[š]Jš[š]KšX[™\˜‹‘TÑS•\™ÜÚ[™Ý[\Š	šX[œÝXš™XÝ
-JNÃBˆ›ÛÛ™\Ù[Ù›Ü›HH›ÛY
-›Ü›Kš[š]JK\ÝÙ›Ü›HH›ÛY
-›Ü›KšX[™\˜‹Oœ\Ý
-NÃBˆYˆ
-J™\Ù[Ù›Ü›H\ÝÙ›Ü›JJHÛÛ[YNÃBˆYˆ
-Ú\™Y	‰ˆÚ\™YO™\˜ˆ	‰ˆÚ\™YO›™YØ]]™H	‰ˆ›ÛY
-›Ü›KšX[™\˜‹O™[ŠJH™]\›ˆ˜[ÙNÃBˆYˆ
-™\Ù[Ù›Ü›H	‰ˆ\ÝÙ›Ü›JHÃBˆYˆ
-]šX[[\Ü˜[Ù]šY[˜ÙH	‰ˆ]šX[[YJH™]\›ˆ˜[ÙNÃBˆÊˆÙ^K\ÈÙYZÈ[™Xš]X[\š[ÙÈØ[ˆ[˜ÛYHH\ÝBˆ[™H™\Ù[ˆ^HÈ›Ý]\›Z[™H\Èš[š]H›Ü›Kˆ
-‹ÃBˆšX[˜[XšYÝ[Ý\×Ý[œÙHHšX[[\Ü˜[Ù]šY[˜ÙH	‰ˆšX[[YHOHSQWÓ“ÕÈ	‰ƒBˆ\\ÝÝ[YJšX[[YJH	‰ˆY]\™WÝ[YJšX[[YJNÃBˆCBˆšX[[œÙHH\ÝÙ›Ü›H	‰ˆ
-\™\Ù[Ù›Ü›H\ÝÝ[YJšX[[YJJHÈTÕˆ‘TÑS•ÃBˆCBˆYˆ
-]šX[œÙ[X[X×Ü›Û\ÊHÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆ[™Û\ÚÝZ[
-ÚÙ[œË‹]ÊNÃBˆCBˆYˆ
-[XšY[ØÛ]\ÙJ	šX[
-JHšX[œÝXš™XÝH
-[]J^ÌNÃBˆYˆ
-Y[™Û\ÚÝZ[
-ÚÙ[œË‹]	šX[
-JHÛÛ[YNÃBˆYˆ
-šX[™\˜˜[Ø\ÜXÝ
-HÃBˆYˆ
-šX[œ›ÙÜ™\ÜÚ]™JHšX[™\˜˜[ÚÚ[™H‘TSÐPÕU’UNÃBˆ[ÙHYˆ
-]šX[˜Xš[]H	‰ˆ™\˜—Ø\ÜXÝ
-šX[™\˜ŠKO˜\ÜXÝOH‘TSÑTUU‘WÔÕUJHÃBˆšX[™\˜˜[ÚÚ[™H‘TSÑTUU‘WÔÕUNÃBˆYˆ
-]šX[œ\™™XÝ
-CBˆšX[œ›ÙÜ™\ÜÚ]™HHšX[[œÙHOH•UT‘H	‰ˆY]\™WÝ[YJšX[[YJNÃBˆCBˆCBˆYˆ
-šX[š[\˜XÝ[Û—ØXÝ]š]JHšX[™š[š]WÜÝ\™˜XÙHH›Ü›NÃBˆÛ]\ÙWØÚÚXÙWØÛÛœÚY\Š	˜ÚÚXÙK	šX[
-NÃBˆCBˆ™]\›ˆÛ]\ÙWØÚÚXÙWÜ™\Ý[
-	˜ÚÚXÙKÊNÃBŸCBƒBœÝ]XÈ›ÛÛ\œÙWÙ\™XÝ]™JÛXÙH
-ÚÙ[œËÚ^™WÝ‹Û]\ÙH
-˜ÊHÃBˆÚ^™WÝ]H›ÛY
-ÚÙ[œÖÌKœX\ÙHŠHÈ]HˆNÃBˆYˆ
-]OHŠH™]\›ˆ˜[ÙNÃBˆYˆ
-›ÛY
-ÚÙ[œÖØ]K™Û‰ÝŠJHËO›™YØ]]™HHYK
-ÊØ]ÃBˆYˆ
-]
-ÌHˆ	‰ˆ›ÛY
-ÚÙ[œÖØ]K™ÈŠH	‰ˆ›ÛY
-ÚÙ[œÖØ]
-ÌWK››ÝŠJHÃBˆËO›™YØ]]™HHYNÃBˆ]
-ÏHŽÃBˆCBˆYˆ
-]OHŠH™]\›ˆ˜[ÙNÃBˆYˆ
-ËO™^[™Y	‰ˆ
-ËO›X[›™\ˆHX[›™\—Ù[™Û\Ú
-ÚÙ[œÖØ]JJJHÃBˆYˆ
-ËO›™YØ]]™H
-ÊØ]OHŠH™]\›ˆ˜[ÙNÃBˆCBˆÛXÙH›Ü›HHÚÙ[œÖØ]
-Ê×NÃBˆÚ^™WÝÛÝ[ÃBˆÛÛœÝ™\˜ˆ
-š[™[ÜžHHÛ]\ÙWÝ™\˜œÊË	˜ÛÝ[
-NÃBˆÛ]\ÙPÚÚXÙHÚÚXÙHHÌNÃBˆ›Üˆ
-Ú^™WÝHHÈHÛÝ[È
-ÊÚJHÃBˆYˆ
-Y›ÛY
-›Ü›K[™[ÜžVÚWK™[ŠH
-[™[ÜžVÚWK™›YÜÈ	ˆ—ÐSP’QS•
-HBˆ]™\˜—Ø]˜Z[X›JË	š[™[ÜžVÚWKYJJHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[™\˜ˆH	š[™[ÜžVÚWNÃBˆšX[›[ÛÙHT‘PÕU‘NÃBˆYˆ
-]šX[œÙ[X[X×Ü›Û\ÊHÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆ[™Û\ÚÝZ[
-ÚÙ[œË‹]ÊNÃBˆCBˆYˆ
-Y[™Û\ÚÝZ[
-ÚÙ[œË‹]	šX[
-JHÛÛ[YNÃBˆÛ]\ÙWØÚÚXÙWØÛÛœÚY\Š	˜ÚÚXÙK	šX[
-NÃBˆCBˆ™]\›ˆÛ]\ÙWØÚÚXÙWÜ™\Ý[
-	˜ÚÚXÙKÊNÃBŸCBƒBœÝ]XÈ›ÛÛ\œÙWÙ[™Û\Ú
-ÛXÙHËÛÛœÝY[™ÝXYÙSÜ[ÛœÈ
-›ËÛÛœÝÛ]\ÙH
-œÚ\™YBˆ›ÛÛÙ[[˜ÙWÜ]Y\Ý[Û‹Û]\ÙH
-›Ý]
-HÃBˆ›ÛÛ]Y\Ý[ÛˆHÛÛœÝ[YWÜÝY™š^
-	œËÈŠHÙ[[˜ÙWÜ]Y\Ý[ÛŽÃBˆYˆ
-]Y\Ý[Ûˆ	‰ˆÚ\™Y
-H™]\›ˆ˜[ÙNÃBˆYˆ
-\]Y\Ý[ÛŠHÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	œË‹ˆŠJH
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	œËˆHŠNÃBˆCBˆÛXÙHÚÙ[œÖÓPVÕÒÑS”×NÃBˆÚ^™WÝˆH[™Û\ÚÝÚÙ[œÊËÚÙ[œÊKÚYHÃBˆYˆ
-[ŠH™]\›ˆ˜[ÙNÃBˆ[YH[YHHSQWÓ“Ó‘NÃBˆÛXÙH[YWÜÝ\™˜XÙHHÌNÃBˆÛXÙH
-œÝ\HÚÙ[œÎÃBˆ›ÛÛœ›ÛYÝ[YHHÚÙ[—Ý[YJÚÙ[œË‹YKË	ÚY	[YJNÃBˆYˆ
-œ›ÛYÝ[YJHÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JHÃBˆÛXÙH\ÝHÚÙ[œÖÝÚYLWNÃBˆ
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	›\Ý‹ŠNÃBˆ[YWÜÝ\™˜XÙHHÛXÙJÚÙ[œÖÌK^
-Ú^™WÝ
-J\Ý^]ÚÙ[œÖÌK^
-JÛ\Ý˜ž]\ÊNÃBˆCBˆˆOHÚYÃBˆÝ\
-ÏHÚYÃBˆH[ÙHYˆ
-ÚÙ[—Ý[YJÚÙ[œË‹˜[ÙKË	ÚY	[YJJHÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JCBˆ[YWÜÝ\™˜XÙHHÛXÙJÚÙ[œÖÛ‹]ÚYK^
-Ú^™WÝ
-JÚÙ[œÖÛ‹LWK^]ÚÙ[œÖÛ‹]ÚYK^
-JÝÚÙ[œÖÛ‹LWK˜ž]\ÊNÃBˆˆOHÚYÃBˆH[ÙHYˆ
-Ú\™Y	‰ˆÚ\™YO™œ›ÛYÝ[YJHÃBˆ[YHHÚ\™YO[YNÃBˆœ›ÛYÝ[YHHYNÃBˆCBˆYˆ
-[ŠH™]\›ˆ˜[ÙNÃBˆÛ]\ÙHœ˜[YHHË[YO][YK[YWÜÝ\™˜XÙO][YWÜÝ\™˜XÙK›ØœÙ\˜][ÛœÏ[ËO›ØœÙ\˜][ÛœËBˆš[\˜XÝ[Û—ØXÝ]š]O[ËOš[\˜XÝ[Û—ØXÝ]š]KBˆ››ÛZ[˜[Ü™[][ÛœÏ[ËO››ÛZ[˜[Ü™[][ÛœËBˆ™^[™Y[ËO™^[™Y˜ÛÛ^X[[ËO˜ÛÛ^X[Bˆ›^XØ[Ù[]Y\Ï[ËO™\ØÛÝ\œÙKœÙ[X[X×Ü›Û\Ï[ËOœÙ[X[X×Ü›Û\Ë˜\ÜXÝX[[ËO˜\ÜXÝX[Bˆ˜\™Ý[Y[ÜÝX\\Ï[ËO˜\™Ý[Y[ÜÝX\\Ë˜[œÜÜÙ[žO[ËO˜[œÜÜÙ[žKBˆœÝšXÝÜ›ÛWÜ›ÛÙ[ËOœÝšXÝÜ›ÛWÜ›ÛÙ‹Bˆ˜ÛÛ\ÜÚ]WÜ™YXØ]\Ï[ËO˜ÛÛ\ÜÚ]WÜ™YXØ]\ËBˆ››Ý[—Û[ÜœÛÙÞO[ËO››Ý[—Û[ÜœÛÙÞK›Ü\]YWÛ›Ý[œÏ[ËO›Ü\]YWÛ›Ý[œËBˆ™œ›ÛYÝ[YOYœ›ÛYÝ[YK[\Ü˜[Ù]šY[˜ÙO[ËO[\Ü˜[Ù]šY[˜ÙKBˆœ™YXØ]]™WØ\ÜXÝ[ËOœ™YXØ]]™WØ\ÜXÝ™\˜˜[Ø\ÜXÝ[ËO™\˜˜[Ø\ÜXÝBˆ›ØØ]]™WÜ™Y™\™[˜Ù\Ï[ËO›ØØ]]™WÜ™Y™\™[˜Ù\Ë›[ÛÙ\]Y\Ý[ÛˆÈUQTÕSÓˆˆÕUSQS•NÃBˆYˆ
-ËO›ØØ]]™WÜ™Y™\™[˜Ù\È	‰ˆ\]Y\Ý[Ûˆ	‰ˆˆˆH	‰ˆ›ÛY
-Ý\ÌK\™KŠJHÃBˆœ˜[YK›ØØ]]™HHÐÐUU‘WÔÒUNÃBˆœ˜[YKœÚ]WÛ[šÈH˜]ŽÃBˆœ˜[YK™œ›ÛYÜÚ]HHYNÃBˆ
-ÊÜÝ\ÃBˆK[ŽÃBˆH[ÙHYˆ
-ËOœÙ[X[X×Ü›Û\ÊHÃBˆÚ^™WÝÚ]HH[™Û\ÚÙœ›ÛÜÚ]JÝ\‹	™œ˜[YJNÃBˆÝ\
-ÏHÚ]NÃBˆˆOHÚ]NÃBˆCBˆ›ÛÛÝXš™XÝÝÚH˜[ÙNÃBˆ›ÛÛÝ˜[™YÝÚH˜[ÙNÃBˆ[œÚYÛ™YÝ˜[™YÜ›ÛOLÃBˆX[ÙÝYUÚÚ[™ÚÚÚ[™\]Y\Ý[Ûˆ	‰ˆ\Ú\™Y	‰ˆˆÈX[ÙÝYWÝÚÚÚ[™
-Ý\ÌKYJHˆPSÑÕQWÕÒÓ“Ó‘NÃBˆYˆ
-ÚÚÚ[™OHPSÑÕQWÕÒÓ“Ó‘H	‰ˆˆˆ]JHÃBˆÛXÙH˜\šXX›HHÝ\ÌNÃBˆ›ÛÛ\™Y˜[ÙKÚ[\OY˜[ÙNÃBˆÛÛœÝÚ\ˆ
-˜™OS•SÃBˆÝXš™XÝÝÚHXÛ]\ÙWØ]^[X\žJÝ\ÌWK	™œ˜[YK	\™	œÚ[\K	˜™JNÃBˆ[]H[]O^ËšXY^Ë›Ü\]YO]YKœÝ\™˜XÙO]˜\šXX›__NÃBˆYˆ
-ÝXš™XÝÝÚ
-Hœ˜[YKœÝXš™XÝY[]NÃBˆ
-ÊÜÝ\ÃBˆK[ŽÃBˆYˆ
-\ÝXš™XÝÝÚ	‰ˆˆ	‰ˆ
-›ÛY
-Ý\Û‹L]WKÈŠHBˆ›ÛY
-Ý\Û‹L]WK˜]ŠH›ÛY
-Ý\Û‹L]WKš[ˆŠJJHÃBˆÛXÙH[šÏ\Ý\Û‹L]WNÃBˆÝ˜[™YÜ›ÛOY›ÛY
-[šËÈŠHÈT‘×Ô‘PÒTQS•T‘×ÑTÕSUSÓˆˆT‘×ÔÒUNÃBˆœ˜[YK›ØØ][ÛY[]NÃBˆœ˜[YK˜Y[˜Ý\Ý˜[™YÜ›ÛNÃBˆÝ˜[™YÝÚ]YNÃBˆK[ŽÃBˆH[ÙHYˆ
-\ÝXš™XÝÝÚ	‰ˆÚÚÚ[™OQPSÑÕQWÕÒÔÒUJHœ˜[YKœÚ]OY[]NÃBˆ[ÙHYˆ
-\ÝXš™XÝÝÚ
-Hœ˜[YK›Øš™XÝY[]NÃBˆCBˆÚ^™WÝÝXš™XÝØ]H]Y\Ý[Ûˆ	‰ˆ\ÝXš™XÝÝÚÈ]HˆNÃBˆYˆ
-[ˆ
-ËO›ØØ]]™WÜ™Y™\™[˜Ù\È	‰ˆÝXš™XÝØ]ˆ	‰ˆ›ÛY
-Ý\ÜÝXš™XÝØ]K\™HŠJJH™]\›ˆ˜[ÙNÃBˆYˆ
-Ú\™Y
-Hœ˜[YKœÝXš™XÝHÚ\™YOœÝXš™XÝÃBˆÛ]\ÙHÈHœ˜[YNÃBˆ›ÛÛ\œÙWÚ[™\œÚ[ÛˆH]Y\Ý[Ûˆ	‰ˆ\ÝXš™XÝÝÚÃBˆ›ÛÛ›Ý[™H\œÙWÙ[™Û\ÚØÛÜ[JÝ\‹\œÙWÚ[™\œÚ[Û‹	˜ÊNÃBˆYˆ
-Y›Ý[™
-HÃBˆÈHœ˜[YNÃBˆ›Ý[™H\œÙWÙ[™Û\ÚÝ™\˜ŠÝ\‹\œÙWÚ[™\œÚ[Û‹Ú\™Y	˜ÊNÃBˆCBˆYˆ
-›Ý[™	‰ˆÝ˜[™YÝÚ
-HÃBˆ[œÚYÛ™Y[šÙY[[šÙYÜ›ÛJË™\˜ŠNÃBˆYˆ
-J[šÙY	ˆÝ˜[™YÜ›ÛJJH™]\›ˆ˜[ÙNÃBˆË˜Y[˜Ý[[šÙY	ˆÝ˜[™YÜ›ÛNÃBˆCBˆYˆ
-Y›Ý[™	‰ˆ\]Y\Ý[Ûˆ	‰ˆ\Ú\™Y
-HÃBˆÈHœ˜[YNÃBˆ›Ý[™H\œÙWÙ\™XÝ]™JÝ\‹	˜ÊNÃBˆCBˆYˆ
-Y›Ý[™[ØØ]]™WÝ[˜ÛÛ\ÝY
-	˜ÊH
-[YHOHSQWÖQU	‰ˆXË›™YØ]]™JH
-Ë›[ÛÙOHT‘PÕU‘H	‰ƒBˆ
+static unsigned clause_entity_role(const Clause *clause, size_t index) {
+    if (index == 0) return ARG_SUBJECT;
+    if (index == 1) return ARG_DIRECT;
+    if (index == 2) return clause->adjunct;
+    if (index == 3) return ARG_SITE;
+    return index < clause_entity_count(clause) ? clause->arguments[index-4u].role : 0u;
+}
 
-\ÝÝ[YJ[YJH	‰ˆË[œÙHOHTÕ
-H
-]\™WÝ[YJ[YJH	‰ˆË[œÙHOHTÕ
-JJJH™]\›ˆ˜[ÙNÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈ	‰ˆ]\™WÝ[YJ[YJH	‰ˆË[œÙHOH•UT‘JH™]\›ˆ˜[ÙNÃBˆYˆ
-]\™WÝ[YJ[YJH	‰ˆË[œÙHOH‘TÑS•	‰ˆË›[ÛÙOHT‘PÕU‘JHË[œÙHH•UT‘NÃBˆ
-›Ý]HÎÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛ\XÛWØ]
-ÛXÙHËÚ^™WÝ]ÛÛœÝÚ\ˆ
-šÙ^JHÃBˆÚ^™WÝˆHÝ›[ŠÙ^JNÃBˆ™]\›ˆˆHË˜ž]\ËX]	‰ˆ[Y[XÛ\
-Ë^
-Ø]Ù^KŠNÃBŸCBƒBœÝ]XÈÛXÙHY\—Ú˜\[™\ÙWØÛÛœÝ]Y[
-ÛXÙH™\ÝÛÛœÝÛ]\ÙH
-˜ÊHÃBˆYˆ
-XËOœ™XY\—ØÛÛ[X\ÊH™]\›ˆ™\ÝÃBˆ™\ÝHš[J™\Ý
-NÃBˆ
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œ™\Ý¸à HŠNÃBˆ™]\›ˆ™\ÝÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÙX[ÙÝYWÜ™Y™\™[˜ÙJÛXÙH\›KY[™ÝXYÙR[\˜XÝ[Û•ÜXÈ
-ÜXÊNÃBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWØ\™Ý[Y[ÊÛXÙHËÛ]\ÙH
-˜ÊHÃBˆÈHš[JÊNÃBˆYˆ
-\Ë˜ž]\ÊHÃBˆYˆ
-ËO˜ÛÛ\ÜÙWÙX[ÙÝYH	‰ˆ\™\Ù[
-	˜ËOœÝXš™XÝ
-JHÃBˆÝ]XÈÛÛœÝÚ\ˆÜXZÙ\–×HH¹éàHŽÃBˆ[]H[™™\œ™YHÌNÃBˆYˆ
-Z˜\[™\ÙWÙ[]JÛXÙJÜXZÙ\‹Ú^™[ÙŠÜXZÙ\ŠKL]JK˜[ÙKYKË	š[™™\œ™Y
-JH™]\›ˆ˜[ÙNÃBˆËOœÝXš™XÝH[™™\œ™YÃBˆCBˆ™]\›ˆÛ]\ÙWÜ›Û\×ÛX]Ú
-ÊNÃBˆCBˆYˆ
-XËO™\˜ˆ	‰ˆXËOœÙ[X[X×Ü›Û\ÊH™]\›ˆ˜[ÙNÃBˆYˆ
-ËO˜\ÜXÝX[	‰ˆXËO[YJHÃBˆÚ^™WÝÛ™Ù\ÝHÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JHÃBˆ›Üˆ
-Ú^™WÝHHNÈHÚ^™[ÙŠ[Y\ÊKÜÚ^™[ÙŠ
-[Y\ÊNÈ
-ÊÚJHÃBˆÚ^™WÝÚYHÝ›[Š[Y\ÖÚWKš˜JNÃBˆYˆ
-ÚYˆÛ™Ù\Ý	‰ˆ\XÛWØ]
-Ë[Y\ÖÚWKš˜JJHÛ™Ù\ÝHÚYÃBˆCBˆCBˆ›Üˆ
-Ú^™WÝHHNÈHÚ^™[ÙŠ[Y\ÊKÜÚ^™[ÙŠ
-[Y\ÊNÈ
-ÊÚJHÃBˆÛXÙH™\ÝHÎÃBˆÚ^™WÝÚYHÝ›[Š[Y\ÖÚWKš˜JNÃBˆYˆ
-][YWØ]˜Z[X›J
-[YJZKËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JH
-Û™Ù\Ý	‰ˆÚYOHÛ™Ù\Ý
-HBˆXÛÛœÝ[YWÜ™Yš^
-	œ™\Ý[Y\ÖÚWKš˜JJHÛÛ[YNÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JH
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œ™\Ý¸àkÈŠNÃBˆ
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œ™\Ý¸à HŠNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[[YHH
-[YJZNÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JHšX[[YWÜÝ\™˜XÙHHÛXÙJË^ÚY
-NÃBˆYˆ
-Z˜\[™\ÙWØ\™Ý[Y[Ê™\Ý	šX[
-JHÛÛ[YNÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBˆCBˆCBˆYˆ
-ËO›ØœÙ\˜][ÛœÈ	‰ˆXËO›™YØ]]™H	‰ˆËO™š[š]WÜÝ\™˜XÙK˜ž]\ÊHÃBˆÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-^È›ÛÛX[ÙÝYNÈHYÜ™YV×HHÃBˆÈ¸àj8ài¸à ˆ‹˜[Ù_KÈ¸àbøàj¸à¢ˆ‹˜[Ù_KÈ¸àfxàe8àcÈ‹˜[Ù_KÈ¹§+9odøàjÈ‹˜[Ù_KÈ¸ànøà¤øàj8àjÈ‹˜[Ù_KBˆÈ¹l$xàeÈ‹Y_KÈ¸à¡8à¡‹Y_CBˆNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠYÜ™YJKÜÚ^™[ÙŠ
-™YÜ™YJNÈ
-ÊÚJHÃBˆYˆ
+static unsigned fold(unsigned ch) { return ch >= 'A' && ch <= 'Z' ? ch + 'a' - 'A' : ch; }
 
-YÜ™YVÚWK™X[ÙÝYH	‰ˆXËOš[\˜XÝ[Û—ØXÝ]š]JHY^XÝ
-ËYÜ™YVÚWK^
-JHÛÛ[YNÃBˆËO™š[š]WÜÝ\™˜XÙHHÛXÙJË^
-Ú^™WÝ
-JËO™š[š]WÜÝ\™˜XÙK^\Ë^
-JØËO™š[š]WÜÝ\™˜XÙK˜ž]\ÊNÃBˆ™]\›ˆÛ]\ÙWÜ›Û\×ÛX]Ú
-ÊNÃBˆCBˆCBˆYˆ
-ËO™^[™Y	‰ˆXËO›X[›™\ˆ	‰ˆXËO›™YØ]]™JHÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠX[›™\œÊKÜÚ^™[ÙŠ
-›X[›™\œÊNÈ
-ÊÚJHÃBˆÛXÙH™\ÝHÎÃBˆYˆ
-XÛÛœÝ[YWÜ™Yš^
-	œ™\ÝX[›™\œÖÚWKš˜JJHÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[›X[›™\ˆH	›X[›™\œÖÚWNÃBˆYˆ
-Z˜\[™\ÙWØ\™Ý[Y[ÊY\—Ú˜\[™\ÙWØÛÛœÝ]Y[
-™\Ý	šX[
-K	šX[
-JHÛÛ[YNÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBˆCBˆCBˆÝ]XÈÛÛœÝ\™Ý[Y[™[][ÛˆÜÚ][Û—Ü\XÛ\Ö×HHÃBˆÐT‘×ÑTÕSUSÓ‹•S¸àk¹.+xàjÈ‹KÐT‘×ÑTÕSUSÓ‹•S¸àjÈ‹KBˆÐT‘×ÔÕP’‘PÕ•S¸àkÈ‹KÐT‘×ÔÕP’‘PÕ•S¸àc‹CBˆNÃBˆÛÛœÝ\™Ý[Y[™[][Ûˆ
-œ\XÛ\ÈHËOœXÙHÈÜÚ][Û—Ü\XÛ\Èˆ\™Ý[Y[Ü™[][ÛœÎÃBˆÚ^™WÝÛÝ[HËOœXÙHÈÚ^™[ÙŠÜÚ][Û—Ü\XÛ\ÊKÜÚ^™[ÙŠ
-œÜÚ][Û—Ü\XÛ\ÊHƒBˆÚ^™[ÙŠ\™Ý[Y[Ü™[][ÛœÊKÜÚ^™[ÙŠ
-˜\™Ý[Y[Ü™[][ÛœÊNÃBˆ›Üˆ
-Ú^™WÝHHÈHÛÝ[È
-ÊÚJHÃBˆÛÛœÝ\™Ý[Y[™[][Ûˆ
-œH	œ\XÛ\ÖÚWNÃBˆ[œÚYÛ™Y›ÛHH
-ËOœXÙHÈT‘×ÑTÕSUSÓˆˆËO™\˜ˆÈËO™\˜‹Oœ›Û\ÈˆJH	ˆOœ›ÛNÃBˆYˆ
-Oš˜\[™\ÙH	‰ˆ\Ý˜Û\
-Oš˜\[™\ÙK¸ànŠH	‰ˆËO™\˜ˆ	‰ƒBˆ
-ËO™\˜‹Oœ›Û\È	ˆT‘×Ô‘PÒTQS•
-H	‰ˆJËO™\˜‹Oœ›Û\È	ˆT‘×ÑTÕSUSÓŠJCBˆ›ÛHHT‘×Ô‘PÒTQS•ÃBˆ›ÛÛÚ]HHËOœÙ[X[X×Ü›Û\È	‰ˆOœ›ÛHOHT‘×ÔÒUH	‰ˆ\›ÛNÃBˆYˆ
-Ú]JHÃBˆYˆ
-™\Ù[
-	˜ËOœÚ]JHËO›ØØ]]™HOHÐÐUU‘WÔÒUJHÛÛ[YNÃBˆ›ÛHHT‘×ÔÒUNÃBˆH[ÙHYˆ
-ËOœÙ[X[X×Ü›Û\È	‰ˆOœ›ÛHOHT‘×ÔÕP’‘PÕ
-HÃBˆYˆ
-™\Ù[
-	˜ËOœÝXš™XÝ
-HËO›[ÛÙOHT‘PÕU‘JHÛÛ[YNÃBˆ›ÛHHT‘×ÔÕP’‘PÕÃBˆH[ÙHYˆ
-\›ÛHBˆ
-›ÛHOHT‘×ÑT‘PÕ	‰ˆ™\Ù[
-	˜ËO›Øš™XÝ
-JHBˆ
+static Slice slice(const char *s, size_t n) { return (Slice){s,n}; }
+static bool exact(Slice s, const char *key) {
+    return key && s.bytes == strlen(key) && !memcmp(s.text,key,s.bytes);
+}
+static bool folded(Slice s, const char *key) {
+    if (!key || s.bytes != strlen(key)) return false;
+    for (size_t i = 0; i < s.bytes; ++i)
+        if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
+    return true;
+}
+typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE } DialogueWhKind;
 
-›ÛH	ˆ
-T‘×ÑTÕSUSÓŸT‘×Ô‘PÒTQS•
-JH	‰ˆËO˜Y[˜ÝOH
-HBˆ
-›ÛHOHT‘×ÔÒUH	‰ˆ™\Ù[
-	˜ËOœÚ]JJHBˆ
-J›ÛH	ˆ
-T‘×ÑT‘PÕT‘×ÑTÕSUSÓŸT‘×Ô‘PÒTQS•T‘×ÔÒU_T‘×ÔÕP’‘PÕ
-JH	‰ƒBˆÛ]\ÙWÚ\×Ø\™Ý[Y[
-Ë›ÛJJJHÛÛ[YNÃBˆ›Üˆ
-Ú^™WÝ]HNÈ]Ë˜ž]\ÎÈ
-ÊØ]
-HÃBˆ[]H\™Ý[Y[HÌNÃBˆYˆ
-\Oš˜\[™\ÙH\\XÛWØ]
-Ë]Oš˜\[™\ÙJJHÛÛ[YNÃBˆÛXÙH˜]ÈHš[JÛXÙJË^]
-JNÃBˆÚ^™WÝY\ˆH]
-ÜÝ›[ŠOš˜\[™\ÙJNÃBˆYˆ
-\Ý˜Û\
-Oš˜\[™\ÙK¸ànŠH	‰ˆ›ÛHOHT‘×Ô‘PÒTQS•	‰ƒBˆ\XÛWØ]
-ËY\‹¸àkˆŠJHY\ˆ
-ÏHÝ›[Š¸àkˆŠNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆYˆ
-ËO›ØØ]]™WÜ™Y™\™[˜Ù\È	‰ˆ^XÝ
-˜]Ë¸àgxàdÈŠJHÃBˆYˆ
-ËO›ØØ]]™H
-›ÛHOHT‘×ÔÒUH	‰ˆ›ÛHOHT‘×ÑTÕSUSÓŠH[[šÙYÜXÙJË›ÛJHBˆ
-ËOœXÙH	‰ˆHOH
-JHÛÛ[YNÃBˆÊˆÛ]\ÙKZ[š]X[8àgxàdøàiÈ[ÛÈ[›ÙXÙ\ÈHÛÛœÙ\]Y[˜ÙKˆ
-‹ÃBˆYˆ
-›ÛHOHT‘×ÔÒUH	‰ˆ\™\Ù[
-	˜ËOœÝXš™XÝ
-H	‰ˆ\™\Ù[
-	˜ËO›Øš™XÝ
-H	‰ƒBˆXËO˜Y[˜Ý	‰ˆXËO[YH	‰ˆXËO›X[›™\ŠHÛÛ[YNÃBˆšX[›ØØ]]™HHÚ]HÈÐÐUU‘WÔÒUHˆÐÐUU‘WÓÐÐUSÓŽÃBˆH[ÙHYˆ
-ËO™X[ÙÝYWÜ™Y™\™[˜Ù\È	‰ˆ›ÛHOHT‘×ÑT‘PÕ	‰ˆ˜\[™\ÙWÙX[ÙÝYWÜ™Y™\™[˜ÙJ˜]Ë•S
-JHÃBˆ\™Ý[Y[H
-[]J^ËšXY^Ë›Ü\]YO]YKœÝ\™˜XÙO\˜]ß_NÃBˆH[ÙHYˆ
-Z˜\[™\ÙWÙ[]JÛXÙJË^]
-K›ÛHOHT‘×ÔÕP’‘PÕYKË	˜\™Ý[Y[
-JHÛÛ[YNÃBˆYˆ
-Ú]JHÈšX[œÚ]HH\™Ý[Y[ÈšX[œÚ]WÛ[šÈH˜]ŽÈCBˆ[ÙHYˆ
-›ÛHOHT‘×ÔÕP’‘PÕ
-HÃBˆšX[œÝXš™XÝH\™Ý[Y[ÃBˆYˆ
-ËOš[\˜XÝ[Û—ØXÝ]š]JHšX[š[\˜XÝ[Û—ÜÝXš™XÝH˜]ÎÃBˆH[ÙHYˆ
-›ÛHOHT‘×ÑT‘PÕ
-HÃBˆšX[›Øš™XÝH\™Ý[Y[ÃBˆYˆ
-ËOš[\˜XÝ[Û—ØXÝ]š]JHšX[š[\˜XÝ[Û—ÛØš™XÝH˜]ÎÃBˆH[ÙHYˆ
-›ÛH	ˆ
-T‘×ÑTÕSUSÓŸT‘×Ô‘PÒTQS•
-JHÃBˆšX[›ØØ][ÛˆH\™Ý[Y[ÃBˆšX[˜Y[˜ÝH›ÛNÃBˆšX[›ØØ][Û—ÛX\šÙ\ˆHOš˜\[™\ÙNÃBˆYˆ
-ËOœXÙJHšX[œXÙHHHOHÈPÑWÕÒUSˆˆPÑWÐUÃBˆH[ÙHYˆ
-XÛ]\ÙWØYØ\™Ý[Y[
-	šX[›ÛK\™Ý[Y[
-JHÛÛ[YNÃBˆYˆ
-XËOœXÙH	‰ˆËO˜ÛÛ\ÜÚ]WÜ™YXØ]\È	‰ˆ
-›ÛH	ˆ
-T‘×ÑTÕSUSÓŸT‘×Ô‘PÒTQS•T‘×ÔÒUJJH	‰ƒBˆ\XÛWØ]
-ËY\‹¸àkÈŠJHÃBˆYˆ
-Ú]JHšX[œÚ]WÝÜXÈHYNÃBˆ[ÙHšX[ÜX×ÛØØ][Û—Ü\XÛHHOš˜\[™\ÙNÃBˆY\ˆ
-ÏHÝ›[Š¸àkÈŠNÃBˆCBˆÛXÙH™\ÝHY\—Ú˜\[™\ÙWØÛÛœÝ]Y[
-ÛXÙJË^
-ØY\‹Ë˜ž]\ËXY\ŠK	šX[
-NÃBˆYˆ
-˜\[™\ÙWØ\™Ý[Y[Ê™\Ý	šX[
-JHÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBˆCBˆCBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈ›ÛÛ˜\[™\ÙWÜ\XÚ\[ÊÛXÙHËÛÛœÝÛ]\ÙH
-œÚ\™YÛ]\ÙH
-˜ÊHÃBˆÝ]XÈÛÛœÝÚ\ˆ
-˜ÛÛœÝX\šÙ\œÖ×HHÈ¸àkÈ‹¸àcŸNÃBˆÈHš[JÊNÃBˆYˆ
-ËOœÙ[X[X×Ü›Û\ÊHÃBˆYˆ
-Z˜\[™\ÙWØ\™Ý[Y[ÊËÊJH™]\›ˆ˜[ÙNÃBˆYˆ
-Ú\™Y	‰ˆËO›[ÛÙOHÕUSQS•	‰ˆ\™\Ù[
-	˜ËOœÝXš™XÝ
-JHËOœÝXš™XÝHÚ\™YOœÝXš™XÝÃBˆ™]\›ˆÛ]\ÙWÜ›Û\×ÛX]Ú
-ÊH	‰ˆØØ]]™WÝ[˜ÛÛ\ÝY
-ÊNÃBˆCBˆYˆ
-ËO›[ÛÙOHT‘PÕU‘JH™]\›ˆ˜\[™\ÙWØ\™Ý[Y[ÊËÊNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠX\šÙ\œÊKÜÚ^™[ÙŠ
-›X\šÙ\œÊNÈ
-ÊÚJHÃBˆÚ^™WÝˆHÝ›[ŠX\šÙ\œÖÚWJNÃBˆ›Üˆ
-Ú^™WÝ]HNÈ]Ë˜ž]\ÎÈ
-ÊØ]
-HÃBˆ[]HÝXš™XÝÃBˆYˆ
-\\XÛWØ]
-Ë]X\šÙ\œÖÚWJHZ˜\[™\ÙWÙ[]JÛXÙJË^]
-K˜[ÙKYKË	œÝXš™XÝ
-JCBˆÛÛ[YNÃBˆÛ]\ÙHšX[H
-˜ÎÃBˆšX[œÝXš™XÝHÝXš™XÝÃBˆÛXÙH™\ÝHY\—Ú˜\[™\ÙWØÛÛœÝ]Y[
-ÛXÙJË^
-Ø]
-Û‹Ë˜ž]\ËX][ŠK	šX[
-NÃBˆYˆ
-˜\[™\ÙWØ\™Ý[Y[Ê™\Ý	šX[
-JHÃBˆ
-˜ÈHšX[ÃBˆ™]\›ˆYNÃBˆCBˆCBˆCBˆYˆ
-ËO›[ÛÙOHÕUSQS•
-\Ú\™Y	‰ˆXËOœÙ[X[X×Ü›Û\ÊJH™]\›ˆ˜[ÙNÃBˆYˆ
-Ú\™Y
-HËOœÝXš™XÝHÚ\™YOœÝXš™XÝÃBˆ™]\›ˆ˜\[™\ÙWØ\™Ý[Y[ÊËÊNÃBŸCBƒBœÝ]XÈ›ÛÛÜ™\™YÝ[YJ›Ú[ˆ›Ú[ŠHÈ™]\›ˆ›Ú[ˆOH“ÒS—Ð‘Q“Ô‘H›Ú[ˆOH“ÒS—ÐQ•TŽÈCBƒBœÝ]XÈ[œÙH˜\[™\ÙWÜ™[]]™WÝ[œÙJ›Ú[ˆ›Ú[ŠHÈ™]\›ˆ›Ú[ˆOH“ÒS—Ð‘Q“Ô‘HÈ‘TÑS•ˆTÕÈCBƒBœÝ]XÈÛÛœÝÚ\ˆ
-™\[™[Ü™YXØ]JÛÛœÝ™YXØ]H
-œ›Ú[ˆ›Ú[‹ÛÛœÝÚ\ˆ
-››Ü›X[BˆÚ\ˆØÜ˜]ÚÎM—JHÃBˆÛXÙHÝ[HHÛXÙJOš˜KÝ›[ŠOš˜JJNÃBˆYˆ
-›Ú[ˆ“ÒS—ÒQˆ›Ü›X[OHOš˜HXÛÛœÝ[YWÜÝY™š^
-	œÝ[K¸àhŠJH™]\›ˆ›Ü›X[ÃBˆY[XÜJØÜ˜]ÚÝ[K^Ý[K˜ž]\ÊNÃBˆÛÛœÝÚ\ˆ
-™[™[™ÈH›Ú[ˆOH“ÒS—ÒQˆÈˆˆˆ¸àjˆŽÃBˆY[XÜJØÜ˜]Ú
-ÜÝ[K˜ž]\Ë[™[™ËÝ›[Š[™[™ÊJÌJNÃBˆ™]\›ˆØÜ˜]ÚÃBŸCBƒBœÝ]XÈ›ÛÛ\œÙWÚ˜\[™\ÙJÛXÙH[œ]ÛÛœÝY[™ÝXYÙSÜ[ÛœÈ
-›Ë›Ú[ˆ\[™[BˆÛÛœÝÛ]\ÙH
-œÚ\™YÛ]\ÙH
-›Ý]
-HÃBˆÛXÙHÈH[œ]ÃBˆ›ÛÛ[™›XÝYH[™›XÝYØÛÛ™][ÛŠ\[™[
-NÃBˆ›ÛÛ\Ý]XØ[HËO˜ÛÛ™][Û˜[Ú[™›XÝ[Ûˆ	‰ˆ
-\[™[OH“ÒS—ÒQˆ[™›XÝY
-H	‰ƒBˆÛÛœÝ[YWÜ™Yš^
-	œË¸à ¸àeÈŠNÃBˆYˆ
-\Ý]XØ[
-HÃBˆÈHš[JÊNÃBˆ
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œË¸à HŠNÃBˆÈHš[JÊNÃBˆCBˆ›ÛÛ]Y\Ý[ÛˆHÛÛœÝ[YWÜÝY™š^
-	œË»ï'ÈŠHÛÛœÝ[YWÜÝY™š^
-	œËÈŠNÃBˆYˆ
-\]Y\Ý[ÛŠHÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	œË¸à ˆŠH	‰ˆXÛÛœÝ[YWÜÝY™š^
-	œË»ï HŠJH
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	œË‹ˆŠNÃBˆCBˆYˆ
-ÛÛœÝ[YWÜÝY™š^
-	œË¸àbÈŠJH]Y\Ý[ÛˆHYNÃBˆYˆ
-]Y\Ý[ÛŠH
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	œË¸àkˆŠNÃBˆ[YH[YHHSQWÓ“Ó‘NÃBˆ›Üˆ
-Ú^™WÝHHNÈ[ËO›ØœÙ\˜][ÛœÈ	‰ˆHSQWÔ‘PÑS•NÈ
-ÊÚJCBˆYˆ
+static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
+    static const char *const en_entity[] = {"what","who","whom","which"};
+    static const char *const ja_entity[] = {"ä½•","ãªã«","ãªã‚“","èª°","ã ã‚Œ","ã©ãªãŸ","ã©ã¡ã‚‰","ã©ã‚Œ"};
+    static const char *const en_site[] = {"where"};
+    static const char *const ja_site[] = {"ã©ã“"};
+    const char *const *site = english ? en_site : ja_site;
+    size_t site_count = english ? sizeof en_site/sizeof *en_site : sizeof ja_site/sizeof *ja_site;
+    for (size_t i=0;i<site_count;++i)
+        if (english ? folded(word,site[i]) : exact(word,site[i])) return DIALOGUE_WH_SITE;
+    const char *const *entity = english ? en_entity : ja_entity;
+    size_t entity_count = english ? sizeof en_entity/sizeof *en_entity : sizeof ja_entity/sizeof *ja_entity;
+    for (size_t i=0;i<entity_count;++i)
+        if (english ? folded(word,entity[i]) : exact(word,entity[i])) return DIALOGUE_WH_ENTITY;
+    return DIALOGUE_WH_NONE;
+}
 
-HOHSQWÖQUËOœÙ[X[X×Ü›Û\ÊH	‰ˆÛÛœÝ[YWÜ™Yš^
-	œË[Y\ÖÚWKš˜JJHÃBˆ
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œË¸àkÈŠNÃBˆ
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œË¸à HŠNÃBˆ[YHH
-[YJZNÃBˆœ™XZÎÃBˆCBˆÚ^™WÝ™\˜—ØÛÝ[ÃBˆÛÛœÝ™\˜ˆ
-š[™[ÜžHHÛ]\ÙWÝ™\˜œÊ	ŠÛ]\ÙJ^ËœÙ[X[X×Ü›Û\Ï[ËOœÙ[X[X×Ü›Û\ßK	™\˜—ØÛÝ[
-NÃBˆÛ]\ÙPÚÚXÙHÚÚXÙHHÌNÃBˆÚ^™WÝ[™[ÜžWÝ\\ÈHËO›ØœÙ\˜][ÛœÈÈ
-ËOš[\˜XÝ[Û—ØXÝ]š]HÈ]HˆJHƒBˆËOœ™YXØ]]™WØ\ÜXÝÈÝHˆËOœÙ[X[X×Ü›Û\ÈÈÝHˆNÃBˆ›Üˆ
-Ú^™WÝ\HHÈ\H[™[ÜžWÝ\\ÎÈ
-ÊÝ\JHÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈ	‰ˆ
-\HOH\HOHŠJHÛÛ[YNÃBˆ›ÛÛÜÚ][ÛˆH\HOHK\YÜ]X[]HH\HOHŽÃBˆ[œÚYÛ™Y\ÜXÝÈHËOœ™YXØ]]™WØ\ÜXÝ	‰ˆ\HOH	‰ˆ\ÜÚ][ÛˆÈÕUWÔT”ÒTÕ
-Ì]Hˆ]NÃBˆÚ^™WÝˆH\HOHÈ™\˜—ØÛÝ[ˆ\HOHHÈÚ^™[ÙŠ™YXØ]\ÊKÜÚ^™[ÙŠ
-œ™YXØ]\ÊHƒBˆ\HOHˆÈÚ^™[ÙŠY™XÝ]™\ÊKÜÚ^™[ÙŠ
-˜Y™XÝ]™\ÊHƒBˆÜÚ][ÛˆÈHˆ\YÜ]X[]HÈÚ^™[ÙŠ™YXØ]]™WÜÙ[œÙ\ÊKÜÚ^™[ÙŠ
-œ™YXØ]]™WÜÙ[œÙ\ÊHƒBˆÚ^™[ÙŠÝ]WÝÛÜ™ÊKÜÚ^™[ÙŠ
-œÝ]WÝÛÜ™ÊNÃBˆ›Üˆ
-Ú^™WÝØ[™Y]HHÈØ[™Y]HŠ˜\ÜXÝÎÈ
-ÊØØ[™Y]JHÃBˆÚ^™WÝ[žHHØ[™Y]H	HŽÃBˆÛÛœÝÚ\ˆ
-˜˜\ÚXÈH\HOHHÈ™YXØ]\ÖÙ[žWK™[ˆˆ\HOHˆÈY™XÝ]™\ÖÙ[žWK™[ˆˆ•SÃBˆYˆ
-ËOœ™YXØ]]™WØ\ÜXÝ	‰ˆ˜\ÚXÈ	‰ˆ™YXØ]]™WÜÙ[œÙJÛXÙJ˜\ÚXËÝ›[Š˜\ÚXÊJJJHÛÛ[YNÃBˆÛÛœÝÝ]UÛÜ™
-›ØœÙ\˜][ÛˆH\HOHÈ\HOHÈ	œÝ]WÝÛÜ™ÖÙ[žWHˆ•SÃBˆÛÛœÝ™\˜ˆ
-œÝ]WÝ™\˜ˆH\HOHÈØœÙ\˜][Û‹Oš˜\[™\ÙWØ[\›˜]HƒBˆØœÙ\˜][ÛˆÈØœÙ\˜][Û‹Oš˜\[™\ÙWÝ™\˜ˆˆ•SÃBˆÛÛœÝ™\˜ˆ
-™\˜ˆH\HOHÈ	š[™[ÜžVÙ[žWHˆËO›ØœÙ\˜][ÛœÈÈÝ]WÝ™\˜ˆˆ•SÃBˆYˆ
+static bool dialogue_wh_nominal(Slice word, bool english) {
+    return dialogue_wh_kind(word,english) != DIALOGUE_WH_NONE;
+}
+static const ArgumentRelation *argument_relation(unsigned role) {
+    for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i)
+        if (argument_relations[i].role == role) return &argument_relations[i];
+    return NULL;
+}
 
-\HOH	‰ˆ\Ý]WÝ™\˜ŠH
-ØœÙ\˜][Ûˆ	‰ˆ\Ý]WÝ™\˜ˆ	‰ˆ[ØœÙ\˜][Û‹O˜Y™XÝ]™Kš˜JJHÛÛ[YNÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈ	‰ˆ\HOHH	‰ƒBˆ\Ý]WÝÛÜ™
-ÛXÙJ™YXØ]\ÖÙ[žWK™[‹Ý›[Š™YXØ]\ÖÙ[žWK™[ŠJJJHÛÛ[YNÃBˆ[œÚYÛ™Y›Ü›\ÈH™\˜ˆ	‰ˆËO˜\ÜXÝX[ÈHƒBˆ™\˜ˆ	‰ˆËOœÙ[X[X×Ü›Û\ÈÈHˆ™\˜ˆ	‰ˆ\]Y\Ý[ÛˆÈLHˆNÃBˆ›Üˆ
-[œÚYÛ™Y›Ü›HHÈ›Ü›H›Ü›\ÎÈ
-ÊÙ›Ü›JHÃBˆYˆ
-›Ü›HHH	‰ˆ›Ü›HÌJHÛÛ[YNÃBˆYˆ
+static bool blank(unsigned char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; }
 
-›Ü›H	ˆJH	‰ˆ
-]Y\Ý[Ûˆ›Ü›HHLJJHÛÛ[YNÃBˆYˆ
+static Slice trim(Slice s) {
+    while (s.bytes && blank((unsigned char)s.text[0])) { ++s.text; --s.bytes; }
+    while (s.bytes && blank((unsigned char)s.text[s.bytes-1])) --s.bytes;
+    return s;
+}
 
-›Ü›H	ˆMJH	‰ˆ
-›Ü›H	ˆJJHÛÛ[YNÃBˆYˆ
-[™›XÝY	‰ˆ
+unsigned md_language_known_noun_types(const char *text, size_t bytes) {
+    if (!text || !bytes) return 0;
+    Slice label = trim(slice(text,bytes));
+    unsigned types = 0;
+    for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
+        const Noun *noun = &nouns[i];
+        if (!exact(label,noun->ja) && !folded(label,noun->en) && !folded(label,noun->plural)) continue;
+        if (types && types != noun->types) return 0;
+        types = noun->types;
+    }
+    return types;
+}
 
-›Ü›H	ˆLJH
-\[™[OH“Ô“WÐH	‰ˆ
-›Ü›H	ˆJJJJHÛÛ[YNÃBˆÛ]\ÙHÈHÌNÃBˆË™^XÚ]Ú\Ý\Ú\ÈH\Ý]XØ[ÃBˆËœÝ]WØ\ÜXÝH
-™YXØ]]™P\ÜXÝ
-JØ[™Y]KÛŠNÃBˆYˆ
-ÜÚ][ÛŠHÃBˆËœXÙHHPÑWÐUÃBˆËœXÙ[Y[ÜÝXš™XÝÝ\\ÈH[žHÈÔÒUSÓ—ÔTÒPÐSˆÔÒUSÓ—ÐS’SPUNÃBˆCBˆË[YHH[YNÃBˆË›ØœÙ\˜][ÛœÈHËO›ØœÙ\˜][ÛœÎÃBˆËš[\˜XÝ[Û—ØXÝ]š]HHËOš[\˜XÝ[Û—ØXÝ]š]NÃBˆË››ÛZ[˜[Ü™[][ÛœÈHËO››ÛZ[˜[Ü™[][ÛœÎÃBˆË™^[™YHËO™^[™YÃBˆË˜ÛÛ^X[HËO˜ÛÛ^X[ÃBˆË›^XØ[Ù[]Y\ÈHËO™\ØÛÝ\œÙNÃBˆËœÙ[X[X×Ü›Û\ÈHËOœÙ[X[X×Ü›Û\ÎÃBˆË˜ÛÛ\ÜÙWÙX[ÙÝYHHËO˜ÛÛ\ÜÙWÙX[ÙÝYNÃBˆËœÝšXÝÜ›ÛWÜ›ÛÙˆHËOœÝšXÝÜ›ÛWÜ›ÛÙŽÃBˆË˜\™Ý[Y[ÜÝX\\ÈHËO˜\™Ý[Y[ÜÝX\\ÎÃBˆË˜[œÜÜÙ[žHHËš˜\[™\ÙWÙ[žHHËO˜[œÜÜÙ[žNÃBˆË˜ÛÛ\ÜÚ]WÜ™YXØ]\ÈHËO˜ÛÛ\ÜÚ]WÜ™YXØ]\ÎÃBˆË˜\ÜXÝX[HËO˜\ÜXÝX[ÃBˆË™\˜˜[Ø\ÜXÝHËO™\˜˜[Ø\ÜXÝÃBˆË›ØØ]]™WÜ™Y™\™[˜Ù\ÈHËO›ØØ]]™WÜ™Y™\™[˜Ù\ÎÃBˆË››Ý[—Û[ÜœÛÙÞHHËO››Ý[—Û[ÜœÛÙÞNÃBˆË›Ü\]YWÛ›Ý[œÈHËO›Ü\]YWÛ›Ý[œÎÃBˆË›Z^YÜØÜš\Û›ÛZ[˜[ÈHËO›Z^YÜØÜš\Û›ÛZ[˜[ÎÃBˆËœ™XY\—ØÛÛ[X\ÈHËOœ™XY\—ØÛÛ[X\ÎÃBˆË[œÙHH
-›Ü›H	ˆJHÈTÕˆ‘TÑS•ÃBˆË›™YØ]]™HH
-›Ü›H	ˆ]JHOHÃBˆË˜Xš[]HH
-›Ü›H	ˆMJHOHÃBˆËœ›ÙÜ™\ÜÚ]™HH
-›Ü›H	ˆÌJHOHÃBˆ›ÛÛÛ]HH
-›Ü›H	ˆJHOHÃBˆË›[ÛÙH
-›Ü›H	ˆJHÈT‘PÕU‘Hˆ]Y\Ý[ÛˆÈUQTÕSÓˆˆÕUSQS•ÃBˆÚ\ˆš[š]VÎM—NÃBˆÛÛœÝÚ\ˆ
-™[™[™ÎÃBˆËœÝ]WÝÛÜ™HØœÙ\˜][ÛŽÃBˆYˆ
-™\˜ŠHÃBˆË™\˜ˆH™\˜ŽÃBˆYˆ
-]™\˜—Ø]˜Z[X›J	˜ËË™\˜‹˜[ÙJHBˆ
-[XšY[ØÛ]\ÙJ	˜ÊH	‰ˆ
-Ë›[ÛÙOHT‘PÕU‘HË˜Xš[]JJHBˆ
+const char *md_language_time_label(const char *text, size_t bytes, bool english) {
+    if (!text || !bytes) return NULL;
+    Slice label = trim(slice(text,bytes));
+    for (size_t i = 1; i < TIME_RECENTLY; ++i)
+        if (folded(label,times[i].en) || exact(label,times[i].ja))
+            return english ? times[i].en : times[i].ja;
+    return NULL;
+}
 
-™\˜‹O™›YÜÈ	ˆ—Õ‘TSÓ‘UÊH	‰ˆXËœ›ÙÜ™\ÜÚ]™JJHÛÛ[YNÃBˆYˆ
-Ë™\˜˜[Ø\ÜXÝ	‰ˆË›[ÛÙOHT‘PÕU‘H	‰ˆXË˜Xš[]JHÃBˆ™\˜˜[\ÜXÝ^XØ[H™\˜—Ø\ÜXÝ
-™\˜ŠKO˜\ÜXÝÃBˆYˆ
-Ëœ›ÙÜ™\ÜÚ]™H^XØ[OH‘TSÑTUU‘WÔÕUJCBˆË™\˜˜[ÚÚ[™H^XØ[ÃBˆYˆ
-Ëœ›ÙÜ™\ÜÚ]™H	‰ˆË™\˜˜[ÚÚ[™OH‘TSÔÒSTH	‰ˆ
-™\˜‹O™›YÜÈ	ˆ—ÐPÕU’UJJCBˆË™\˜˜[ÚÚ[™H‘TSÐPÕU’UNÃBˆCBˆH[ÙHYˆ
-\HOHJHÃBˆËœ™YXØ]HH	œ™YXØ]\ÖÙ[žWNÃBˆH[ÙHYˆ
-\YÜ]X[]JHÃBˆËœ™YXØ]]™WÜÙ[œÙHH	œ™YXØ]]™WÜÙ[œÙ\ÖÙ[žWNÃBˆËœ]X[]HH	˜Ëœ™YXØ]]™WÜÙ[œÙKOœÝ\™˜XÙNÃBˆH[ÙHYˆ
-ØœÙ\˜][ÛŠHÃBˆËœ]X[]HH	›ØœÙ\˜][Û‹O˜Y™XÝ]™NÃBˆH[ÙHYˆ
-\ÜÚ][ÛŠHÃBˆËœ]X[]HH™YXØ]WÜ]X[]J	˜Y™XÝ]™\ÖÙ[žWJNÃBˆYˆ
-XËœ]X[]JHÛÛ[YNÃBˆCBƒBˆYˆ
-[™›XÝY
-HÃBˆYˆ
-Ë›[ÛÙOHÕUSQS•Z˜\[™\ÙWØÛÛ™][Û˜[
-š[š]K	˜Ë\[™[Û]JJHÛÛ[YNÃBˆ[™[™ÈHš[š]NÃBˆH[ÙHYˆ
-Ë™\˜ŠHÃBˆYˆ
-Ëœ›ÙÜ™\ÜÚ]™JH˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™Jš[š]KË™\˜‹Ë[œÙKË›™YØ]]™KÛ]JNÃBˆ[ÙHYˆ
-Ë˜Xš[]JH˜\[™\ÙWØXš[]Jš[š]KË™\˜‹Ë›™YØ]]™KÛ]JNÃBˆ[ÙH˜\[™\ÙWÙš[š]Jš[š]KË™\˜‹Ë[œÙKË›™YØ]]™KÛ]KË›[ÛÙ
-NÃBˆ[™[™ÈHš[š]NÃBˆH[ÙHYˆ
-ËœXÙJHÃBˆ˜\[™\ÙWÜÜÚ][ÛŠš[š]K	˜ËË[œÙKÛ]JNÃBˆ[™[™ÈHš[š]NÃBˆH[ÙHYˆ
-Ý]WÝ™\˜ˆ	‰ˆËœÝ]WØ\ÜXÝOHÕUWÔÕUPÊHÃBˆ˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™Jš[š]KÝ]WÝ™\˜‹Ë[œÙKË›™YØ]]™KÛ]JNÃBˆ[™[™ÈHš[š]NÃBˆH[ÙHYˆ
-ËœÝ]WØ\ÜXÝOHÕUWÔÕUPÊHÃBˆYˆ
-\HOHZ˜\[™\ÙWÜÝ]WØ\ÜXÝ
-š[š]K	˜ËË[œÙKÛ]K\[™[˜[ÙJJHÛÛ[YNÃBˆ[™[™ÈHš[š]NÃBˆH[ÙHYˆ
-Ëœ™YXØ]JHÃBˆ[™[™ÈH˜\[™\ÙWÜ™YXØ]JËœ™YXØ]KË[œÙKË›™YØ]]™KÛ]Kš[š]JNÃBˆ[™[™ÈH\[™[Ü™YXØ]JËœ™YXØ]K\[™[[™[™Ëš[š]JNÃBˆH[ÙHÃBˆ˜\[™\ÙWÜ]X[]Jš[š]KËœ]X[]KË[œÙKË›™YØ]]™KÛ]K\[™[
-NÃBˆ[™[™ÈHš[š]NÃBˆCBˆÛXÙH™Yš^HÎÃBˆ›ÛÛX]ÚYHÛÛœÝ[YWÜÝY™š^
-	œ™Yš^[™[™ÊNÃBˆYˆ
-[X]ÚY	‰ˆZ[™›XÝY	‰ˆËœÝ]WØ\ÜXÝOHÕUWÔT”ÒTÕ	‰ƒBˆ˜\[™\ÙWÜÝ]WØ\ÜXÝ
-š[š]K	˜ËË[œÙKÛ]K\[™[YJJCBˆX]ÚYHÛÛœÝ[YWÜÝY™š^
-	œ™Yš^š[š]JNÃBˆYˆ
-[X]ÚY	‰ˆ[™›XÝY	‰ˆ[\›˜]WÚ˜\[™\ÙWØÛÛ™][ÛŠš[š]K\[™[
-JCBˆX]ÚYHÛÛœÝ[YWÜÝY™š^
-	œ™Yš^š[š]JNÃBˆYˆ
-[X]ÚY	‰ˆËO›ØœÙ\˜][ÛœÈ	‰ˆØœÙ\˜][Ûˆ	‰ˆË›[ÛÙOHÕUSQS•
-HÃBˆYˆ
-Ëœ›ÙÜ™\ÜÚ]™JHÃBˆÛÛœÝÚ\ˆ
-œÝ[™\™H˜\[™\ÙWÜ›ÙÜ™\ÜÚ]™WÜÝY™š^
-Ë[œÙKË›™YØ]]™KÛ]JNÃBˆ
-›ÚY
-\™\XÙWÚ˜\[™\ÙWÙ[™[™Êš[š]KÝ[™\™Ý[™\™
-ÜÝ›[Š¸àaŠJNÃBˆX]ÚYHÛÛœÝ[YWÜÝY™š^
-	œ™Yš^š[š]JNÃBˆH[ÙHYˆ
-Ëœ]X[]H	‰ˆ\Û]H	‰ˆXË›™YØ]]™H	‰ˆË[œÙHOH‘TÑS•	‰ƒBˆ™\XÙWÚ˜\[™\ÙWÙ[™[™Êš[š]K¸àh‹ˆŠJHÃBˆX]ÚYHÛÛœÝ[YWÜÝY™š^
-	œ™Yš^š[š]JNÃBˆCBˆCBˆYˆ
-[X]ÚY
-HÃBˆYˆ
-XËœÙ[X[X×Ü›Û\È\[™[OH“ÒS—ÐQ•TˆXË™\˜ˆBˆË[œÙHOHTÕË›™YØ]]™HË›[ÛÙOHÕUSQS•Û]HË˜Xš[]HËœ›ÙÜ™\ÜÚ]™JCBˆÛÛ[YNÃBˆ˜\[™\ÙWÝWÙ›Ü›Jš[š]KË™\˜ŠNÃBˆYˆ
-XÛÛœÝ[YWÜÝY™š^
-	œ™Yš^š[š]JJHÛÛ[YNÃBˆCBˆYˆ
-ËO˜ÛÛ\ÜÚ]WÜ™YXØ]\ÈËO›ØœÙ\˜][ÛœÈËOš[\˜XÝ[Û—ØXÝ]š]JCBˆË™š[š]WÜÝ\™˜XÙHHÛXÙJ™Yš^^
-Ü™Yš^˜ž]\ËË˜ž]\Ë\™Yš^˜ž]\ÊNÃBˆYˆ
-Z˜\[™\ÙWÜ\XÚ\[Ê™Yš^[XšY[ØÛ]\ÙJ	˜ÊHÈ•SˆÚ\™Y	˜ÊHBˆ
-Ë™\˜˜[ÚÚ[™OH‘TSÔ‘TÕSÔÕUH	‰ˆË›X[›™\ŠHBˆ
-ËœXÙH	‰ˆ\™\Ù[
-	˜Ë›ØØ][ÛŠH	‰ˆË›ØØ]]™HOHÐÐUU‘WÓÐÐUSÓŠHBˆ
-[XšY[ØÛ]\ÙJ	˜ÊH	‰ˆ™\Ù[
-	˜ËœÝXš™XÝ
-JJHÛÛ[YNÃBˆYˆ
-Ë™\˜ˆ	‰ˆËœ›ÙÜ™\ÜÚ]™H	‰ˆË›™YØ]]™H	‰ˆË[YHOHSQWÖQU
-HÃBˆËœ\™™XÝHYNÃBˆËœ›ÙÜ™\ÜÚ]™HH˜[ÙNÃBˆCBˆYˆ
-Ë™\˜ˆ	‰ˆËœ›ÙÜ™\ÜÚ]™H	‰ˆË™\˜˜[ÚÚ[™OH‘TSÔÒSTH	‰ƒBˆJË™\˜‹O™›YÜÈ	ˆ—ÐPÕU’UJJHÛÛ[YNÃBˆYˆ
+static bool consume_suffix(Slice *s, const char *suffix) {
+    size_t n = strlen(suffix);
+    if (s->bytes < n || memcmp(s->text+s->bytes-n,suffix,n)) return false;
+    s->bytes -= n;
+    return true;
+}
+static bool consume_prefix(Slice *s, const char *prefix) {
+    size_t n = strlen(prefix);
+    if (s->bytes < n || memcmp(s->text,prefix,n)) return false;
+    s->text += n;
+    s->bytes -= n;
+    return true;
+}
 
-Ë[YHOHSQWÖQU	‰ˆXË›™YØ]]™JHBˆ
-Ëœ›ÙÜ™\ÜÚ]™H	‰ˆË›™YØ]]™H	‰ˆË™\˜˜[ÚÚ[™OH‘TSÔ‘TÕSÔÕUH	‰ƒBˆË™\˜˜[ÚÚ[™OH‘TSÑTUU‘WÔÕUH	‰ˆZ[™›XÝY	‰ƒBˆË[YHOHSQWÓ“ÕÈ	‰ˆ[ØœÙ\˜][ÛŠJHÛÛ[YNÃBˆYˆ
-[™›XÝY
-HÃBˆË[œÙHH\ÝÝ[YJË[YJHÈTÕˆ‘TÑS•ÃBˆYˆ
-Ë˜Xš[]H	‰ˆË[œÙHOHTÕ
-HÛÛ[YNÃBˆH[ÙHYˆ
-Ü™\™YÝ[YJ\[™[
-JHÃBˆYˆ
+static bool time_available(Time time, bool observations) {
+    return observations || time < TIME_RECENTLY;
+}
+static bool has_noun(const Nominal *e) { return e->noun || e->lexical.entry || e->sense || e->candidates.count || e->opaque; }
+static bool present(const Entity *e) { return has_noun(&e->head) || e->head.pronoun || e->head.name.bytes; }
 
-XË™\˜ˆ	‰ˆËœÝ]WØ\ÜXÝOHÕUWÐÒS‘ÑJHË›™YØ]]™HËœ›ÙÜ™\ÜÚ]™HBˆË[œÙHOH˜\[™\ÙWÜ™[]]™WÝ[œÙJ\[™[
-JCBˆÛÛ[YNÃBˆH[ÙHÃBˆYˆ
-Ë›[ÛÙOHT‘PÕU‘H	‰ˆ\ÝÝ[YJË[YJH	‰ˆË[œÙHOHTÕ
-HÛÛ[YNÃBˆYˆ
-ËO›ØœÙ\˜][ÛœÈ	‰ˆ]\™WÝ[YJË[YJH	‰ˆË[œÙHOHTÕ
-HÛÛ[YNÃBˆYˆ
-Ë›[ÛÙOHT‘PÕU‘H	‰ˆ]\™WÝ[YJË[YJH	‰ˆË[œÙHOH‘TÑS•
-CBˆË[œÙHH•UT‘NÃBˆCBˆYˆ
-[ËOœÙ[X[X×Ü›Û\ÊHÃBˆ
-›Ý]HÎÃBˆ™]\›ˆYNÃBˆCBˆÛ]\ÙWØÚÚXÙWØÛÛœÚY\Š	˜ÚÚXÙK	˜ÊNÃBˆCBˆCBˆCBˆ™]\›ˆÛ]\ÙWØÚÚXÙWÜ™\Ý[
-	˜ÚÚXÙKÝ]
-NÃBŸCBƒBƒB‹ÊˆXXÚ\[™[™[][ÛˆÝÜ™\È]È]X[YšY\ˆš\œÝ™YØ\™\ÜÈÙˆÝ\™˜XÙHÜ™\‹ƒBˆ[›X\šÙYZ^\™\ÈÙˆ™[][ÛœÈ\™H[™XØ]\ÙHZ\ˆØÛÜH\È[™\™]\›Z[™Yˆ
-‹ÃBœÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-™[‹
-š˜K
-œÙ\\˜]Ü‹
-š˜WØ[\›˜]NÈH›Ú[—ÝÛÜ™Ö×HHÃBˆÓ•S•S•S•SKBˆÈ˜[™‹¸à xàgxàeøàiˆ‹‹[™‹•SKÈ›Üˆ‹¸à xào¸àgøàkÈ‹ˆÜˆ‹•SKBˆÈ˜]‹¸àc8à H‹‹]‹•SKÈ[ˆ‹¸à xàgxà£8àbøà¢H‹‹[ˆ‹•SKBˆÈšYˆ‹¸àj¸à¢xà H‹•S•SKÈ˜™XØ]\ÙH‹¸àk¸àiøà H‹•S•SKBˆÈÚ[ˆ‹¸àj8àcxà H‹•S•SKÈ˜[ÝYÚ‹¸àk¸àjøà H‹•S•SKBˆÈ˜™Y›Ü™H‹¹bcxàjøà H‹•S¹bcxà HŸKÈ˜Y\ˆ‹¹o£8àjøà H‹•S¹o£8àiÈŸKBˆÈÚ[H‹ºe¤øàjøà H‹•Sºe¤øà HŸCBŸNÃBƒBœÝ]XÈÛÛœÝÝXÝÈ›Ú[ˆ™[][ÛŽÈÛÛœÝÚ\ˆ
-™[™Û\Ú
-š˜\[™\ÙNÈH›Ú[—Ø[X\Ù\Ö×HHÃBˆÒ“ÒS—ÕS‹›™^‹¹«(xàjÈŸKÒ“ÒS—ÕS‹•S¸ài8àc¸àjÈŸKBˆÒ“ÒS—ÕS‹•S¹í¦¸àa8àiˆŸKÒ“ÒS—ÕS‹•S¸àgxàk¹o£ŸCBŸNÃBƒBœÝ]XÈ›ÛÛ[™Û\ÚØ›Ý[™\žJÛXÙHËÚ^™WÝ]
-NÃBƒBœÝ]XÈ›Ú[ˆ™XYÚ›Ú[—Ø[X\ÊÛXÙHÛÝ\˜ÙKÚ^™WÝ]›ÛÛ[™Û\ÚÚ^™WÝ\ÝÚ^™WÝ
-ÚY
-HÃBˆYˆ
-]ˆÛÝ\˜ÙK˜ž]\ÊH™]\›ˆ“ÒS—Ó“Ó‘NÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ›Ú[—Ø[X\Ù\ÊKÜÚ^™[ÙŠ
-š›Ú[—Ø[X\Ù\ÊNÈ
-ÊÚJHÃBˆ›Ú[ˆ™[][ÛˆH›Ú[—Ø[X\Ù\ÖÚWKœ™[][ÛŽÃBˆÛÛœÝÚ\ˆ
-œÝ\™˜XÙHH[™Û\ÚÈ›Ú[—Ø[X\Ù\ÖÚWK™[™Û\Úˆ›Ú[—Ø[X\Ù\ÖÚWKš˜\[™\ÙNÃBˆYˆ
-\Ý\™˜XÙJHÛÛ[YNÃBˆÚ^™WÝž]\ÈHÝ›[ŠÝ\™˜XÙJNÃBˆYˆ
+/* Novel names are preserved at explicitly quoted name slots or when they
+   are identifiable as an address/name. Unknown common words hold the clause. */
+static bool japanese_katakana_name(Slice value);
 
-Ú^™WÝ
-\™[][Ûˆˆ\Ýž]\ÈˆÛÝ\˜ÙK˜ž]\ËX]Bˆ
-[™Û\ÚÈY›ÛY
-ÛXÙJÛÝ\˜ÙK^
-Ø]ž]\ÊKÝ\™˜XÙJHBˆY[™Û\ÚØ›Ý[™\žJÛÝ\˜ÙK]
-Øž]\ÊHƒBˆY[XÛ\
-ÛÝ\˜ÙK^
-Ø]Ý\™˜XÙKž]\ÊHOH
-JHÛÛ[YNÃBˆ
-ÚYHž]\ÎÃBˆ™]\›ˆ™[][ÛŽÃBˆCBˆ™]\›ˆ“ÒS—Ó“Ó‘NÃBŸCBƒB™[[HÈS‘ÕPQÑWÓ“ÑWÓSRUHMKS‘ÕPQÑWÑÔ“ÕTÓSRUHNÃB\YYˆÝXÝÃBˆÛ]\ÙHÛ]\ÙNÃBˆÛXÙHÛÝ\˜ÙK˜]ËÛÛ›™XÝÜ‹[œÙWØ˜\Ú\ÎÃBˆ›Ú[ˆ›Ú[‹ÛÛ™][Û—Ù›Ü›NÃBˆÚ^™WÝš\œÝÙXÛÛ™ÃBˆ[ÛÙ[ÛÙÃBˆ›ÛÛÜ›Ý\YÜ\]YNÃBŸHÙ[[˜ÙS›ÙNÃB\YYˆÝXÝÃBˆÙ[[˜ÙS›ÙH›Ù\ÖÓS‘ÕPQÑWÓ“ÑWÓSRUNÃBˆÚ^™WÝÛÝ[ÃBŸHÙ[[˜ÙNÃBƒBœÝ]XÈÛÛœÝÝXÝÈÛÛœÝÚ\ˆ
-›Ü[‹
-˜ÛÜÙNÈ›ÛÛ][ÝNÈH[™ÝXYÙWÙÜ›Ý\Ö×HHÃBˆÈŠ‹ŠH‹˜[Ù_KÈ»ï"‹»ï"H‹˜[Ù_KÈ–È‹—H‹˜[Ù_KÈ»ï.È‹»ï/H‹˜[Ù_KBˆÈ¸à#‹¸à#H‹Y_KÈ¸à#ˆ‹¸à#È‹Y_KÈ—ˆ‹—ˆ‹Y_KÈ¸ '‹¸ 'H‹Y_CBŸNÃBƒB\YYˆÝXÝÃBˆ›Ú[ˆ›Ú[‹XYÛÛ™][Û—Ù›Ü›NÃBˆÚ^™WÝ™YÚ[‹[™š\œÝØÛÛ[XKÜ›Ý\Ù[™ÃBˆ›ÛÛ™X\ÛÛ—Ùš\œÝÃBŸHÙ[[˜ÙTÜ]ÃBƒBœÝ]XÈ›Ú[ˆ˜\[™\ÙWØÛÛ™][Û—Ù›Ü›JÛXÙHÛÝ\˜ÙKÚ^™WÝ]
-HÃBˆÚ^™WÝž]\ÈHÝ›[Š¸àgÈŠNÃBˆYˆ
-]Hž]\È	‰ˆ\XÛWØ]
-ÛÝ\˜ÙK]¸à¢xà HŠH	‰ƒBˆ
-\XÛWØ]
-ÛÝ\˜ÙK]Xž]\Ë¸àgÈŠH\XÛWØ]
-ÛÝ\˜ÙK]Xž]\Ë¸àhŠJJH™]\›ˆ“Ô“WÕTNÃBˆ™]\›ˆ\XÛWØ]
-ÛÝ\˜ÙK]¸àl8à HŠHÈ“Ô“WÐHˆ“ÒS—Ó“Ó‘NÃBŸCBƒBœÝ]XÈ›ÛÛ[™Û\ÚØ›Ý[™\žJÛXÙHËÚ^™WÝ]
-HÃBˆ™]\›ˆ]OHË˜ž]\È›[šÊ
-[œÚYÛ™YÚ\Š\Ë^Ø]JHË^Ø]HOH	Ë	ÎÃBŸCBƒBœÝ]XÈ›Ú[ˆ™XYÚ›Ú[ŠÛXÙHËÚ^™WÝ]›ÛÛ[™Û\ÚÛÛœÝY[™ÝXYÙSÜ[ÛœÈ
-›Ü[ÛœËÚ^™WÝ
-ÚY
-HÃBˆYˆ
-[™Û\Ú	‰ˆ]	‰ˆY[™Û\ÚØ›Ý[™\žJË]LJJH™]\›ˆ“ÒS—Ó“Ó‘NÃBˆYˆ
-Y[™Û\Ú	‰ˆÜ[ÛœËO™˜YÛ]\˜[	‰ˆ]HÝ›[Š¸àdøàjŠH	‰ƒBˆ\XÛWØ]
-Ë]\Ý›[Š¸àdøàjŠK¸àdøàj8àjŠJHÃBˆ
-ÚYHÝ›[Š¸àjŠNÃBˆ™]\›ˆ“ÒS—ÐS‘ÃBˆCBˆYˆ
-[™Û\Ú	‰ˆË˜ž]\ËX]H	‰ˆ›ÛY
-ÛXÙJË^
-Ø]
-K˜[™[ˆŠH	‰ƒBˆ[™Û\ÚØ›Ý[™\žJË]
-Î
-JHÃBˆ
-ÚYHÃBˆ™]\›ˆ“ÒS—ÕSŽÃBˆCBˆYˆ
-Y[™Û\Ú	‰ˆÜ[ÛœËOœÙ[X[X×Ü›Û\È	‰ˆ\XÛWØ]
-Ë]¹o£8à HŠJHÃBˆ
-ÚYHÝ›[Š¹o£ŠNÃBˆ™]\›ˆ“ÒS—ÐQ•TŽÃBˆCBˆYˆ
-Y[™Û\Ú	‰ˆÜ[ÛœËOœÙ[X[X×Ü›Û\È	‰ˆ]HÝ›[Š¸àiˆŠH	‰ˆ\XÛWØ]
-Ë]¸àbøà¢xà HŠH	‰ƒBˆ
-[Y[XÛ\
-Ë^
-Ø]\Ý›[Š¸àiˆŠK¸àiˆ‹Ý›[Š¸àiˆŠJHBˆ[Y[XÛ\
-Ë^
-Ø]\Ý›[Š¸àiÈŠK¸àiÈ‹Ý›[Š¸àiÈŠJJJHÃBˆ
-ÚYHÝ›[Š¸àbøà¢HŠNÃBˆ™]\›ˆ“ÒS—ÐQ•TŽÃBˆCBˆÚ^™WÝ\ÝHÜ[ÛœËO˜\ÜXÝX[È“ÒS—ÕÒSHˆÜ[ÛœËO™\ØÛÝ\œÙHÈ“ÒS—ÐQ•Tˆˆ“ÒS—ÐÓÓÑTÔÒSÓŽÃBˆ›Üˆ
-Ú^™WÝHH“ÒS—ÐS‘ÈHH\ÝÈ
-ÊÚJHÃBˆÛÛœÝÚ\ˆ
-ÛÜ™H[™Û\ÚÈ›Ú[—ÝÛÜ™ÖÚWK™[ˆˆ›Ú[—ÝÛÜ™ÖÚWKš˜NÃBˆÚ^™WÝˆHÝ›[ŠÛÜ™
-NÃBˆYˆ
-Y[™Û\Ú	‰ˆ
-Ü™\™YÝ[YJ
-›Ú[ŠZJHHOH“ÒS—ÕÒSJJHÃBˆÛÛœÝÚ\ˆ
-˜[\›˜]HH›Ú[—ÝÛÜ™ÖÚWKš˜WØ[\›˜]NÃBˆYˆ
-\XÛWØ]
-Ë][\›˜]JJHÃBˆ
-ÚYHÝ›[Š[\›˜]JNÃBˆ™]\›ˆ
-›Ú[ŠZNÃBˆCBˆˆOHÝ›[Š¸à HŠNÃBˆCBˆYˆ
-ˆˆË˜ž]\ËX]
-HÛÛ[YNÃBˆYˆ
-[™Û\ÚÈ›ÛY
-ÛXÙJË^
-Ø]ŠKÛÜ™
-H	‰ˆ[™Û\ÚØ›Ý[™\žJË]
-ÛŠHƒBˆ[Y[XÛ\
-Ë^
-Ø]ÛÜ™ŠJHÃBˆ
-ÚYHŽÃBˆ™]\›ˆ
-›Ú[ŠZNÃBˆCBˆCBˆ™]\›ˆ™XYÚ›Ú[—Ø[X\ÊË][™Û\Ú\ÝÚY
-NÃBŸCBƒBœÝ]XÈY[™ÝXYÙS[šÈ[™\[™[Û[šÊ›Ú[ˆ›Ú[ŠNÃBƒBœÝ]XÈ›Ú[ˆÙ[[˜ÙWÚ[š]X[Ú›Ú[ŠÛXÙHÛÝ\˜ÙK›ÛÛ[™Û\ÚÛÛœÝY[™ÝXYÙSÜ[ÛœÈ
-›Ü[ÛœËBˆÚ^™WÝ
-ÚY
-CBžÃBˆÛXÙHÝ\Hš[JÛÝ\˜ÙJNÃBˆÚ^™WÝÙ™œÙ]H
-Ú^™WÝ
-JÝ\^\ÛÝ\˜ÙK^
-NÃBˆÚ^™WÝX\šÙ\ˆHÃBˆYˆ
-[™Û\Ú
-HÃBˆ›Ú[ˆ›Ú[ˆH™XYÚ›Ú[ŠÝ\YKÜ[ÛœË	›X\šÙ\ŠNÃBˆYˆ
-[™\[™[Û[šÊ›Ú[ŠHOHQÓS‘ÕPQÑWÓS’×Ó“Ó‘JH™]\›ˆ“ÒS—Ó“Ó‘NÃBˆ
-ÚYHÙ™œÙ]
-ÛX\šÙ\ŽÃBˆ™]\›ˆ›Ú[ŽÃBˆCBƒBˆÚ^™WÝ[˜ÝX][ÛˆHÛÛœÝ[YWÜ™Yš^
-	œÝ\¸à HŠHÈÝ›[Š¸à HŠHˆNÃBˆÝ]XÈÛÛœÝ›Ú[ˆØ[™Y]\Ö×HHÒ“ÒS—ÐS‘“ÒS—ÕSŸNÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠØ[™Y]\ÊKÜÚ^™[ÙŠ
-˜Ø[™Y]\ÊNÈ
-ÊÚJHÃBˆ›Ú[ˆ›Ú[ˆHØ[™Y]\ÖÚWNÃBˆÛÛœÝÚ\ˆ
-ÛÜ™H›Ú[—ÝÛÜ™ÖÚ›Ú[—Kš˜NÃBˆYˆ
-\XÛWØ]
+static bool name_span(Slice s) {
+    Slice inner = s;
+    if (consume_prefix(&inner,"\"")) return consume_suffix(&inner,"\"") && inner.bytes != 0;
+    if (consume_prefix(&inner,"ã€Œ")) return consume_suffix(&inner,"ã€") && inner.bytes != 0;
+    if (consume_suffix(&inner,"ã•ã‚“") || consume_suffix(&inner,"æ°")) return inner.bytes != 0;
+    if (japanese_katakana_name(s)) return true;
+    if (!s.bytes || s.text[0] < 'A' || s.text[0] > 'Z') return false;
+    for (size_t i = 1; i < s.bytes; ++i) {
+        unsigned ch = fold((unsigned char)s.text[i]);
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_'))
+            return false;
+    }
+    return true;
+}
 
-ÛXÙJ^ÝÛÜ™Ý›[ŠÛÜ™
-_K¸à HŠJHÛÜ™
-ÏHÝ›[Š¸à HŠNÃBˆÚ^™WÝž]\ÈHÝ›[ŠÛÜ™
-NÃBˆYˆ
-ž]\ÈˆÝ\˜ž]\ÈY[XÛ\
-Ý\^ÛÜ™ž]\ÊJHÛÛ[YNÃBˆ
-ÚYHÙ™œÙ]
-Ü[˜ÝX][ÛŠØž]\ÎÃBˆ™]\›ˆ›Ú[ŽÃBˆCBˆÚ^™WÝ[X\×Øž]\ÈHÃBˆ›Ú[ˆ[X\ÈH™XYÚ›Ú[—Ø[X\ÊÝ\˜[ÙK“ÒS—ÕS‹	˜[X\×Øž]\ÊNÃBˆYˆ
-[™\[™[Û[šÊ[X\ÊHOHQÓS‘ÕPQÑWÓS’×Ó“Ó‘JHÃBˆ
-ÚYHÙ™œÙ]
-Ü[˜ÝX][ÛŠØ[X\×Øž]\ÎÃBˆ™]\›ˆ[X\ÎÃBˆCBˆ™]\›ˆ“ÒS—Ó“Ó‘NÃBŸCBƒBœÝ]XÈÛXÙHY\—ÜÙ[[˜ÙWÚ[š]X[Ú›Ú[ŠÛXÙHÛÝ\˜ÙKÚ^™WÝÚY›ÛÛ[™Û\Ú
-CBžÃBˆÛXÙH™\ÝHš[JÛXÙJÛÝ\˜ÙK^
-ÝÚYÛÝ\˜ÙK˜ž]\Ë]ÚY
-JNÃBˆYˆ
-[™Û\Ú
-H
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œ™\Ý‹ŠNÃBˆ[ÙH
-›ÚY
-XÛÛœÝ[YWÜ™Yš^
-	œ™\Ý¸à HŠNÃBˆ™]\›ˆš[J™\Ý
-NÃBŸCBƒB™[[HÈ‘PQT—ÐÓÓSPWÓSRUHNÃB\YYˆÝXÝÃBˆÛXÙHÝ\™˜XÙNÃBˆ›ÛÛÛÛZ[™Y™YY×Ùš[š]NÃBŸH›Ý[™\žPÚÚXÙNÃB\YYˆÝXÝÃBˆ›Ý[™\žPÚÚXÙHÚÚXÙ\ÖÔ‘PQT—ÐÓÓSPWÓSRUK[™[™ÎÃBˆÚ^™WÝÛÝ[ÃBŸH[™ÝXYÙP›Ý[™\šY\ÎÃBƒBœÝ]XÈ›ÛÛ™[][Û—ÛÝ™\›\×Ü\XÛJÛXÙHÛÝ\˜ÙKÚ^™WÝ]Ú^™WÝÚY
-HÃBˆ›Üˆ
-Ú^™WÝHHÈHÚ^™[ÙŠ\™Ý[Y[Ü™[][ÛœÊKÜÚ^™[ÙŠ
-˜\™Ý[Y[Ü™[][ÛœÊNÈ
-ÊÚJHÃBˆÛÛœÝÚ\ˆ
-œ\XÛHH\™Ý[Y[Ü™[][ÛœÖÚWKš˜\[™\ÙNÃBˆYˆ
-\\XÛJHÛÛ[YNÃBˆÚ^™WÝž]\ÈHÝ›[Š\XÛJNÃBˆYˆ
-ž]\È
-ÈÝ›[Š¸à HŠHOHÚY	‰ˆ\XÛWØ]
-ÛÝ\˜ÙK]\XÛJH	‰ƒBˆ\XÛWØ]
-ÛÝ\˜ÙK]
-Øž]\Ë¸à HŠJH™]\›ˆYNÃBˆCBˆ™]\›ˆ˜[ÙNÃBŸCBƒBœÝ]XÈ›ÛÛÙ[[˜ÙWÜÜ]
-ÛXÙHË›ÛÛ[™Û\ÚÛÛœÝY[™ÝXYÙSÜ[ÛœÈ
-›Ü[ÛœËBˆ[™ÝXYÙP›Ý[™\šY\È
-˜›Ý[™\šY\ËÙ[[˜ÙTÜ]
-œÜ]
-HÃBˆÚ^™WÝ^XÝYÓS‘ÕPQÑWÑÔ“ÕTÓSRUK\HÃBˆ›ÛÛZ^YH˜[ÙNÃBˆÜ]O™š\œÝØÛÛ[XHHË˜ž]\ÎÃBˆ›Üˆ
-Ú^™WÝ]HÈ]Ë˜ž]\ÎÊHÃBˆYˆ
-\
-HÃBˆÚ^™WÝÚ[™H^XÝYÙ\LWNÃBˆÛÛœÝÚ\ˆ
-˜ÛÜÙHH[™ÝXYÙWÙÜ›Ý\ÖÚÚ[™K˜ÛÜÙNÃBˆYˆ
-\XÛWØ]
-Ë]ÛÜÙJJHÃBˆ]
-ÏHÝ›[ŠÛÜÙJNÃBˆYˆ
-KKY\	‰ˆ\Ü]O™Ü›Ý\Ù[™
-HÜ]O™Ü›Ý\Ù[™H]ÃBˆÛÛ[YNÃBˆCBˆYˆ
-[™ÝXYÙWÙÜ›Ý\ÖÚÚ[™Kœ][ÝJHÃBˆ
-ÊØ]ÃBˆÛÛ[YNÃBˆCBˆCBˆÚ^™WÝÜ›Ý\HÃBˆ›Üˆ
-ÈÜ›Ý\Ú^™[ÙŠ[™ÝXYÙWÙÜ›Ý\ÊKÜÚ^™[ÙŠ
-›[™ÝXYÙWÙÜ›Ý\ÊNÈ
-ÊÙÜ›Ý\
-CBˆYˆ
-\XÛWØ]
-Ë][™ÝXYÙWÙÜ›Ý\ÖÙÜ›Ý\K›Ü[ŠJHœ™XZÎÃBˆYˆ
-Ü›Ý\OHÚ^™[ÙŠ[™ÝXYÙWÙÜ›Ý\ÊKÜÚ^™[ÙŠ
-›[™ÝXYÙWÙÜ›Ý\ÊJHÃBˆYˆ
-\OHS‘ÕPQÑWÑÔ“ÕTÓSRU
-H™]\›ˆ˜[ÙNÃBˆ^XÝYÙ\
-Ê×HHÜ›Ý\ÃBˆ]
-ÏHÝ›[Š[™ÝXYÙWÙÜ›Ý\ÖÙÜ›Ý\K›Ü[ŠNÃBˆÛÛ[YNÃBˆCBˆYˆ
-\
-HÃBˆ
-ÊØ]ÃBˆÛÛ[YNÃBˆCBˆYˆ
-Ë^Ø]HOH	Ë	È	‰ˆÜ]O™š\œÝØÛÛ[XHOHË˜ž]\ÊHÜ]O™š\œÝØÛÛ[XHH]ÃBˆÚ^™WÝÚYHÃBˆ›ÛÛ™X\ÛÛ—Ùš\œÝH˜[ÙNÃBˆYˆ
-[™Û\Ú	‰ˆÜ[ÛœËO˜\ÜXÝX[	‰ˆ]	‰ˆË˜ž]\ËX]Hˆ	‰ƒBˆ›ÛY
-ÛXÙJË^
-Ø]ŠKœÛÈŠH	‰ˆ[™Û\ÚØ›Ý[™\žJË]
-ÌŠJHÃBˆÚ^™WÝ™Y›Ü™HH]ÃBˆÚ[H
-™Y›Ü™H	‰ˆ›[šÊ
-[œÚYÛ™YÚ\Š\Ë^Ø™Y›Ü™KLWJJHKX™Y›Ü™NÃBˆ™X\ÛÛ—Ùš\œÝH™Y›Ü™Hˆ	‰ˆË^Ø™Y›Ü™KLWHOH	Ë	ÎÃBˆCBˆ›Ú[ˆ›Ü›HHY[™Û\Ú	‰ˆÜ[ÛœËO˜ÛÛ™][Û˜[Ú[™›XÝ[ÛˆÈ˜\[™\ÙWØÛÛ™][Û—Ù›Ü›JË]
-Hˆ“ÒS—Ó“Ó‘NÃBˆ›Ú[ˆ›Ú[ˆH™X\ÛÛ—Ùš\œÝÈ“ÒS—ÐÐUTÑHˆ›Ü›HOH“ÒS—Ó“Ó‘HÈ“ÒS—ÒQˆƒBˆ™XYÚ›Ú[ŠË][™Û\ÚÜ[ÛœË	ÚY
-NÃBˆYˆ
-™X\ÛÛ—Ùš\œÝ
-HÚYHŽÃBˆ[ÙHYˆ
-›Ü›HOH“ÒS—Ó“Ó‘JHÚYHÝ›[Š¸à¢xà HŠNÃBˆYˆ
-›Ú[ˆOH“ÒS—Ó“Ó‘JHÃBˆ
-ÊØ]ÃBˆÛÛ[YNÃBˆCBˆÊˆ[œ[˜ÝX]Y[\Ü˜[Ý\™˜XÙ\ÈØ[ˆ[ÛÈ™H\Ùˆ[ˆ[™›XÝYBˆ™YXØ]KˆZ]\ˆ[\œ™]][Ûˆ]\ÝØ]\ÙžHH[™YHÜ˜[[X\‹ˆ
-‹ÃBˆ›ÛÛ[\Ü˜[ÛÝ™\›\HY[™Û\Ú	‰ˆÜ[ÛœËO˜ÛÛ\ÜÚ]WÜ™YXØ]\È	‰ƒBˆ
-Ü™\™YÝ[YJ›Ú[ŠH›Ú[ˆOH“ÒS—ÕÒSJH	‰ƒBˆJÚYHÝ›[Š¸à HŠH	‰ˆ\XÛWØ]
-Ë]
-ÝÚY\Ý›[Š¸à HŠK¸à HŠJH	‰ƒBˆ\\XÛWØ]
-Ë]
-ÝÚY¸à HŠNÃBˆYˆ
-›Ý[™\šY\È	‰ˆ
-[\Ü˜[ÛÝ™\›\™[][Û—ÛÝ™\›\×Ü\XÛJË]ÚY
-JJHÃBˆÚ^™WÝÚÚXÙHHÃBˆÚ[H
-ÚÚXÙH›Ý[™\šY\ËO˜ÛÝ[	‰ˆ›Ý[™\šY\ËO˜ÚÚXÙ\ÖØÚÚXÙWKœÝ\™˜XÙK^OHË^
-Ø]
-H
-ÊØÚÚXÙNÃBˆYˆ
-ÚÚXÙHOH›Ý[™\šY\ËO˜ÛÝ[
-HÃBˆ›Ý[™\šY\ËOœ[™[™ÈH
-›Ý[™\žPÚÚXÙJ^ËœÝ\™˜XÙO\ÛXÙJË^
-Ø]ÚY
-K›™YY×Ùš[š]O][\Ü˜[ÛÝ™\›\NÃBˆ™]\›ˆ˜[ÙNÃBˆCBˆYˆ
-›Ý[™\šY\ËO˜ÚÚXÙ\ÖØÚÚXÙWK˜ÛÛZ[™Y
-HÃBˆ]
-ÏHÚYÃBˆÛÛ[YNÃBˆCBˆCBˆYˆ
-X]	‰ˆ[™Û\Ú	‰ˆ›Ú[ˆH“ÒS—ÒQŠHÃBˆÜ]O›XYH›Ú[ŽÃBˆH[ÙHYˆ
-Ü]Oš›Ú[ˆOH“ÒS—Ó“Ó‘JHÃBˆÜ]Oš›Ú[ˆH›Ú[ŽÃBˆÜ]O˜™YÚ[ˆH]ÃBˆÜ]O™[™H]
-ÝÚYÃBˆÜ]Oœ™X\ÛÛ—Ùš\œÝH™X\ÛÛ—Ùš\œÝÃBˆÜ]O˜ÛÛ™][Û—Ù›Ü›HH›Ü›NÃBˆH[ÙHYˆ
-›Ú[ˆOHÜ]Oš›Ú[ˆ
-›Ú[ˆOH“ÒS—ÐS‘	‰ˆ›Ú[ˆOH“ÒS—ÓÔˆ	‰ˆ›Ú[ˆOH“ÒS—ÕSŠJHÃBˆZ^YHYNÃBˆCBˆ]
-ÏHÚYÃBˆCBˆ™]\›ˆY\	‰ˆ
-Ü]O›XY[Z^Y
-NÃBŸCBƒBœÝ]XÈÛXÙH™Y›Ü™WÚ›Ú[ŠÛXÙHËÚ^™WÝ]
-HÃBˆÛXÙHYHš[JÛXÙJË^]
-JNÃBˆ
-›ÚY
-XÛÛœÝ[YWÜÝY™š^
-	›Y‹ŠNÃBˆ™]\›ˆš[JY
-NÃBŸCBƒBœÝ]XÈ›ÛÛ\XÚ\[Ú[—ØÛÛ^
-ÛÛœÝ[]H
-™[]JHÃBˆ™]\›ˆ[]KOšXY›˜[YK˜ž]\È[]KOšXYœ›Û›Ý[ˆ[]KOšXYœÜÜÙ\ÜÛÜˆ[]KOšXY›^XØ[™[žHBˆ
-[]KOšXYœÙ[œÙH	‰ˆ
-[]KOšXYœÙ[œÙWÝ\\È	ˆ
-QÔÑSWÔT”ÓÓŸQÔÑSWÐS’SPSQÔÑSWÓÔ‘ÐS’VUSÓŠJJHBˆ
-[]KOšXY››Ý[ˆ	‰ˆ[]KOšXY››Ý[‹Oœ\XÚ\[
-NÃBŸCBƒBœÝ]XÈÛÛœÝÛ]\ÙH
-œÚ\™YÜ™YXØ]WÜÝXš™XÝ
-ÛÛœÝÙ[[˜ÙS›ÙH
-›Y›Ú[ˆ›Ú[‹›ÛÛ[™Û\Ú
-HÃBˆYˆ
-YOš›Ú[ˆYO›[ÛÙOHÕUSQS•\™\Ù[
-	›YO˜Û]\ÙKœÝXš™XÝ
-H›Ú[ˆH“ÒS—ÒQŠCBˆ™]\›ˆ•SÃBˆÛÛœÝÛ]\ÙH
-˜Û]\ÙHH	›YO˜Û]\ÙNÃBˆYˆ
-[™Û\Ú
-H™]\›ˆÛ]\ÙNÃBˆÊˆY]]™H[™Ù\]Y[X[ÛÛÜ™[˜][ÛˆØ[ˆ[š\š]HÛÛHØØ[ÜXËƒBˆÝ\ˆ\XÚ\[›Û\ÈÙY\[ˆÛZ]YÝXš™XÝ[œ™\ÛÛ™Yˆ
-‹ÃBˆYˆ
+enum { NOUN_KEY_CAP = 128 };
+typedef enum { NUMBER_UNSPECIFIED, NUMBER_SINGULAR, NUMBER_PLURAL } NounNumber;
 
-›Ú[ˆOH“ÒS—ÐS‘	‰ˆ›Ú[ˆOH“ÒS—ÕSŠHÛ]\ÙKOœÝXš™XÝšXYœÜÜÙ\ÜÛÜˆBˆ\XÚ\[Ú[—ØÛÛ^
-	˜Û]\ÙKO›Øš™XÝ
-H\XÚ\[Ú[—ØÛÛ^
-	˜Û]\ÙKO›ØØ][ÛŠJCBˆ™]\›ˆ•SÃBˆ™]\›ˆÛ]\ÙNÃBŸCBƒBœÝ]XÈ›ÛÛš[˜Ú\[Ý[œÙJÛÛœÝÙ[[˜ÙH
-œÙ[[˜ÙKÚ^™WÝ[™^[œÙH
-[œÙJHÃBˆÛÛœÝÙ[[˜ÙS›ÙH
-››ÙHH	œÙ[[˜ÙKO››Ù\ÖÚ[™^NÃBˆYˆ
-›ÙKOš›Ú[ˆOH“ÒS—Ó“Ó‘JHÃBˆYˆ
-›ÙKO˜Û]\ÙK˜[XšYÝ[Ý\×Ý[œÙJH™]\›ˆ˜[ÙNÃBˆ
-[œÙHH›ÙKO˜Û]\ÙK[œÙNÃBˆ™]\›ˆYNÃBˆCBˆYˆ
-\š[˜Ú\[Ý[œÙJÙ[[˜ÙK›ÙKOœÙXÛÛ™[œÙJJH™]\›ˆ˜[ÙNÃBˆYˆ
-›ÙKOš›Ú[ˆH“ÒS—ÒQŠH™]\›ˆYNÃBˆ[œÙHÝ\ŽÃBˆ™]\›ˆš[˜Ú\[Ý[œÙJÙ[[˜ÙK›ÙKO™š\œÝ	›Ý\ŠH	‰ˆÝ\ˆOH
-[œÙNÃBŸCBƒBœÝ]XÈ›ÚYÙ]Ý[œÙWÙœ›ÛJÙ[[˜ÙS›ÙH
-››ÙK[œÙH[œÙKÛXÙH˜\Ú\ÊHÃBˆ›ÙKO˜Û]\ÙK[œÙHH[œÙNÃBˆ›ÙKO˜Û]\ÙK˜[XšYÝ[Ý\×Ý[œÙHH˜[ÙNÃBˆ›ÙKO[œÙWØ˜\Ú\ÈH˜\Ú\ÎÃBŸCBƒB‹ÊˆÛ›H[ˆ\ÜÙ\YÛÛ\]Y\Ý]™[Ù]ÈH\ÝÙ\]Y[˜ÙKˆ
-‹ÃBœÝ]XÈ›ÛÛ\ÝÜšXØ[Ù]™[
-ÛÛœÝÙ[[˜ÙS›ÙH
-››ÙJHÃBˆÛÛœÝÛ]\ÙH
-™]™[H	››ÙKO˜Û]\ÙNÃBˆ™]\›ˆ›ÙKOš›Ú[ˆOH“ÒS—Ó“Ó‘H	‰ˆ
-]™[O™\˜ˆ]™[OœÝ]WØ\ÜXÝOHÕUWÐÒS‘ÑJH	‰ƒBˆ]™[O›[ÛÙOHÕUSQS•	‰ƒBˆY]™[O˜[XšYÝ[Ý\×Ý[œÙH	‰ˆ]™[O[œÙHOHTÕ	‰ƒBˆY]™[O›™YØ]]™H	‰ˆY]™[O˜Xš[]H	‰ˆY]™[Oœ›ÙÜ™\ÜÚ]™H	‰ˆ]™[O™\˜˜[ÚÚ[™OH‘TSÔÒSTNÃBŸCBƒBœÝ]XÈ›ÛÛ[š\š]ÜÙ\]Y[˜ÙWÝ[œÙJÙ[[˜ÙS›ÙH
-›™^ÛXÙH˜\Ú\ÊHÃBˆYˆ
-™^Oš›Ú[ˆOH“ÒS—Ó“Ó‘H™^O›[ÛÙOHÕUSQS•Bˆ[™^O˜Û]\ÙK˜[XšYÝ[Ý\×Ý[œÙH™^O˜Û]\ÙK[YHOHSQWÓ“Ó‘JH™]\›ˆ˜[ÙNÃBˆÙ]Ý[œÙWÙœ›ÛJ™^TÕ˜\Ú\ÊNÃBˆ™]\›ˆYNÃBŸCBƒBœÝ]XÈ›ÛÛÜ™\™YÙ]™[ÊÛÛœÝÙ[[˜ÙS›ÙH
-™X\›Y\‹ÛÛœÝÙ[[˜ÙS›ÙH
-›]\ŠHÃBˆYˆ
-X\›Y\‹Oš›Ú[ˆ]\‹Oš›Ú[ŠH™]\›ˆYNÃBˆÛÛœÝÛ]\ÙH
-˜HH	™X\›Y\‹O˜Û]\ÙK
-˜ˆH	›]\‹O˜Û]\ÙNÃBˆ™]\›ˆÜ™\™YÚ[\˜[ÊKO[YK‹O[YJH	‰ƒBˆ
-KO˜[XšYÝ[Ý\×Ý[œÙH‹O˜[XšYÝ[Ý\×Ý[œÙHKO[œÙHOH•UT‘H‹O[œÙHOHTÕ
-NÃBŸCBƒBœÝ]XÈ›ÛÛ›Ü›X[^™WÝ[\Ü˜[Ø[˜ÚÜŠÙ[[˜ÙH
-œÙ[[˜ÙKÛÛœÝÙ[[˜ÙS›ÙH
-œ™[][Û‹›ÛÛ[™Û\Ú
-HÃBˆÙ[[˜ÙS›ÙH
-˜[˜ÚÜˆH	œÙ[[˜ÙKO››Ù\ÖÜ™[][Û‹O™š\œÝNÃBˆÙ[[˜ÙS›ÙH
-›XZ[ˆH	œÙ[[˜ÙKO››Ù\ÖÜ™[][Û‹OœÙXÛÛ™NÃBˆÛ]\ÙH
-™]™[H	˜[˜ÚÜ‹O˜Û]\ÙNÃBˆÊˆHÛ]\ÙH\ØÜšXš[™ÈHÝ]Y]™[Ý\Y\ÈH›Ý[™\žKˆ[ˆ[™[š[YBˆ]™[HÝ]K[™[ˆ[œÜXÚYšYYÛÛXš[˜][Ûˆ™YYHšXÚ\ˆ[YH[Ù[ˆ
-‹ÃBˆYˆ
-[˜ÚÜ‹Oš›Ú[ˆ
-Y]™[O™\˜ˆ	‰ˆ]™[OœÝ]WØ\ÜXÝOHÕUWÐÒS‘ÑJHBˆ]™[O›[ÛÙOHÕUSQS•]™[O›™YØ]]™HBˆ]™[O™]\™WØ]^[X\žH]™[O˜Xš[]H]™[Oœ›ÙÜ™\ÜÚ]™HBˆ]™[O™\˜˜[ÚÚ[™OH‘TSÔÒSTJH™]\›ˆ˜[ÙNÃBˆYˆ
-[™Û\Ú	‰ˆ™[][Û‹Oš›Ú[ˆOH“ÒS—Ð‘Q“Ô‘H	‰ˆ\ÝÜšXØ[Ù]™[
-[˜ÚÜŠH	‰ƒBˆXZ[‹Oš›Ú[ˆOH“ÒS—Ó“Ó‘H	‰ˆXZ[‹O›[ÛÙOHÕUSQS•	‰ˆXZ[‹O˜Û]\ÙK˜[XšYÝ[Ý\×Ý[œÙH	‰ƒBˆXZ[‹O˜Û]\ÙK[YHOHSQWÓ“Ó‘JCBˆÙ]Ý[œÙWÙœ›ÛJXZ[‹TÕ[˜ÚÜ‹OœÛÝ\˜ÙJNÃBˆ[œÙH[œÙNÃBˆYˆ
-\š[˜Ú\[Ý[œÙJÙ[[˜ÙK™[][Û‹OœÙXÛÛ™	[œÙJJH™]\›ˆ˜[ÙNÃBˆ[œÙH[˜ÚÜ™YH\ÝÝ[YJ]™[O[YJHÈTÕˆ]\™WÝ[YJ]™[O[YJHÈ‘TÑS•ƒBˆ[œÙHOHTÕÈTÕˆ‘TÑS•ÃBˆYˆ
-]™[O˜[XšYÝ[Ý\×Ý[œÙJHÃBˆÊˆ[ˆ]™[™Y›Ü™HHÛ›ÝÛˆ\Ý]™[]\Ý[ÛÈ™H\ÝˆH™]™\œÙCBˆÜ™\š[™ÈX]™\ÈÜ[ˆÚ]\ˆHÝ\ˆ]™[\È\[™YY]ˆ
-‹ÃBˆYˆ
-Y[™Û\Ú™[][Û‹Oš›Ú[ˆOH“ÒS—ÐQ•Tˆ[œÙHOHTÕBˆ]™[O[YHOHSQWÓ“Ó‘HZ\ÝÜšXØ[Ù]™[
-XZ[ŠJH™]\›ˆµóÍ·¶‰žËkºwµçiÍ•¹Ñ•¹”°½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”¤ì4(€€€¥˜€ ……ÍÍ•ÉÑ•‘}©½¥¸¡¹½‘”´ù©½¥¸¤ñð¹½‘”´ùµ½½€„ôMQQ59P¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡¹½‘”´ù©½¥¸€ôô)=%9}QHñð¹½‘”´ù©½¥¸€ôô)=%9}]!8ñð¹½‘”´ù©½¥¸€ôô)=%9}]!%1¤4(€€€€€€€É•ÑÕÉ¸Á…ÍÑ}‰É…¹ ¡Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ¤€˜˜Á…ÍÑ}‰É…¹ ¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹¤ì4(€€€Q•¹Í”™¥ÉÍÐ°Í•½¹ì4(€€€É•ÑÕÉ¸ÁÉ¥¹¥Á…±}Ñ•¹Í”¡Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ°™™¥ÉÍÐ¤€˜˜™¥ÉÍÐ€„ôUQUI€˜˜4(€€€€€€€€€€ÁÉ¥¹¥Á…±}Ñ•¹Í”¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹°™Í•½¹¤€˜˜Í•½¹€„ôUQUIì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°…ÍÍ•ÉÑ•‘}‰É…¹ ¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€½¹ÍÐ±…ÕÍ”€©Œ€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€¥˜€¡¹½‘”´ù©½¥¸€ôô)=%9}9=9¤4(€€€€€€€É•ÑÕÉ¸¹½‘”´ùµ½½€ôôMQQ59P€˜˜€…Œ´ù¹•…Ñ¥Ù”€˜˜Œ´ùÑ•¹Í”€„ôUQUI€˜˜€…Œ´ù…‰¥±¥Ñä€˜˜4(€€€€€€€€€€€€€€€…Œ´ùÁ…ÍÍ¥Ù•}Á…ÉÑ¥¥Á±”ì4(€€€É•ÑÕÉ¸™…ÑÕ…±}É•±…Ñ¥½¸¡Í•¹Ñ•¹”±¹½‘”¤€˜˜…ÍÍ•ÉÑ•‘}‰É…¹ ¡Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ¤€˜˜4(€€€€€€€€€€…ÍÍ•ÉÑ•‘}‰É…¹ ¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹¤ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥É•µ•µ‰•É}Í•¹Ñ•¹”¡¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€5‘¡…ÑMÁ…¸Í½ÕÉ”°‰½½°•¹±¥Í °I•™•É•¹Ñ%‘•¹Ñ¥Ñä¥‘•¹Ñ¥Ñä¤ì4(€€€¥˜€¡‘¥Í½ÕÉÍ”´ù½Õ¹Ð€˜˜‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä€„ô¥‘•¹Ñ¥Ñä¤É•Í•Ñ}‘¥Í½ÕÉÍ”¡‘¥Í½ÕÉÍ”¤ì4(€€€‰½½°…ÍÍ•ÉÑ•€ô…ÍÍ•ÉÑ•‘}‰É…¹ ¡Í•¹Ñ•¹”°À¤ì4(€€€‘¥Í½ÕÉÍ”´ùÍ½ÕÉ”€ôÍ½ÕÉ”ì4(€€€‘¥Í½ÕÉÍ”´ù•¹±¥Í €ô•¹±¥Í ì4(€€€‘¥Í½ÕÉÍ”´ùÁ…ÍÑ}•Ù•¹Ð€ô…ÍÍ•ÉÑ•€˜˜•¹±¥Í €˜˜¡¥ÍÑ½É¥…±}•Ù•¹Ð ™Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¤ì4(€€€‘¥Í½ÕÉÍ”´ù•Ù•¹Ñ}Ñ¥µ”€ô‘¥Í½ÕÉÍ”´ùÁ…ÍÑ}•Ù•¹Ð€üÍ•¹Ñ•¹”´ù¹½‘•ÍlÁt¹±…ÕÍ”¹Ñ¥µ”€èQ%5}9=9ì4(€€€‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä€ô¥‘•¹Ñ¥Ñäì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥t¹É½±•Ì€ô€ÁÔì4(€€€€€€€‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥t¹ÍÕ‰©•Ð€ô™…±Í”ì4(€€€ô4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ•¹Ñ•¹”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥tì4(€€€€€€€¥˜€¡¹½‘”´ù©½¥¸€ôô)=%9}9=9¤É•µ•µ‰•É}±…ÕÍ”¡‘¥Í½ÕÉÍ”°™¹½‘”´ù±…ÕÍ”¤ì4(€€€ô4)ô4(4)ÍÑ…Ñ¥Œ½¹ÍÐ¹Ñ¥Ñä€©ÁÉ•Ù¥½ÕÍ}Ñ½Á¥Œ¡½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”¤ì4(€€€½¹ÍÐ¹Ñ¥Ñä€©ÍÕ‰©•Ð€ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©É•™•É•¹Ð€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€¥˜€ …É•™•É•¹Ð´ùÍÕ‰©•Ð¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡ÍÕ‰©•Ð¤É•ÑÕÉ¸9U10ì4(€€€€€€€ÍÕ‰©•Ð€ô€™É•™•É•¹Ð´ù•¹Ñ¥Ñäì4(€€€ô4(€€€¥˜€ …ÍÕ‰©•Ð¤É•ÑÕÉ¸9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©½µÁ•Ñ¥Ñ½È€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥t¹•¹Ñ¥Ñäì4(€€€€€€€¥˜€¡½µÁ•Ñ¥Ñ½È€ôôÍÕ‰©•Ð¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡Á…ÉÑ¥¥Á…¹Ñ}¥¹}½¹Ñ•áÐ¡ÍÕ‰©•Ð¤€üÁ…ÉÑ¥¥Á…¹Ñ}¥¹}½¹Ñ•áÐ¡½µÁ•Ñ¥Ñ½È¤€è4(€€€€€€€€€€€€¡É•™•É•¹Ñ}­¥¹¡½µÁ•Ñ¥Ñ½È¤€˜II9Q}Q!%9¤€„ô€ÁÔ¤É•ÑÕÉ¸9U10ì4(€€€ô4(€€€É•ÑÕÉ¸ÍÕ‰©•Ðì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Ñ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡½¹ÍÐAÉ½¹½Õ¸€©ÁÉ½¹½Õ¸¤ì4(€€€É•ÑÕÉ¸ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}!tñðÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}M!tñð4(€€€€€€€€€€ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}%QtñðÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}Q!etì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•™•É•¹Ñ}½µÁ…Ñ¥‰±”¡½¹ÍÐ¹Ñ¥Ñä€©…¹‘¥‘…Ñ”°½¹ÍÐ¹Ñ¥Ñä€©É•™•É•¹”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•á±Õ‘”°I•™•É•¹Ñ%‘•¹Ñ¥Ñä¥‘•¹Ñ¥Ñä¤ì4(€€€¥˜€ …ÁÉ•Í•¹Ð¡…¹‘¥‘…Ñ”¤ñð4(€€€€€€€€¡•á±Õ‘”€˜˜€¡•á±Õ‘”€ôô…¹‘¥‘…Ñ”ñðÍ…µ•}É•™•É•¹Ð¡•á±Õ‘”±…¹‘¥‘…Ñ”±¥‘•¹Ñ¥Ñä¤¤¤¤4(€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐAÉ½¹½Õ¸€©ÁÉ½¹½Õ¸€ôÉ•™•É•¹”´ù¡•…¹ÁÉ½¹½Õ¸ì4(€€€Õ¹Í¥¹•­¥¹‘Ì€ôÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}%Qt€üII9Q}Q!%9€è4(€€€€€€€€€€€€€€€€€€€€ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}Q!et€üII9Q}AIM=8ðII9Q}Q!%9€èII9Q}AIM=8ì4(€€€½¹ÍÐAÉ½¹½Õ¸€©ÍÕÉ™…”€ô…¹‘¥‘…Ñ”´ù¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”€ü4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€…¹‘¥‘…Ñ”´ù¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”€è…¹‘¥‘…Ñ”´ù¡•…¹ÁÉ½¹½Õ¸ì4(€€€É•ÑÕÉ¸€ …ÍÕÉ™…”ñðÑ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡ÍÕÉ™…”¤¤€˜˜…¹‘¥‘…Ñ”´ù¡•…¹Á±ÕÉ…°€ôôÉ•™•É•¹”´ù¡•…¹Á±ÕÉ…°€˜˜4(€€€€€€€€€€€¡É•™•É•¹Ñ}­¥¹¡…¹‘¥‘…Ñ”¤€˜­¥¹‘Ì¤€„ô€ÁÔ€˜˜4(€€€€€€€€€€€„¡ÍÕÉ™…”€ôô€™ÁÉ½¹½Õ¹ÍmA}!t€˜˜ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}M!t¤€˜˜4(€€€€€€€€€€€„¡ÍÕÉ™…”€ôô€™ÁÉ½¹½Õ¹ÍmA}M!t€˜˜ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}!t¤ì4)ô4(4)ÍÑ…Ñ¥Œ½¹ÍÐI•™•É•¹Ð€©½µÁ…Ñ¥‰±•}É•™•É•¹Ð¡½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°½¹ÍÐ¹Ñ¥Ñä€©É•™•É•¹”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•á±Õ‘”°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°Õ¹Í¥¹•É½±”¤ì4(€€€½¹ÍÐI•™•É•¹Ð€©µ…Ñ¡•€ô9U10ì4(€€€‰½½°µ…Ñ¡•‘}É½±”€ô™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹‘¥‘…Ñ”€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€¥˜€ …É•™•É•¹Ñ}½µÁ…Ñ¥‰±” ™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±É•™•É•¹”±•á±Õ‘”±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤ñð4(€€€€€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ  ™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±…±±½Ý•¤€ôôI=1}a1U¤½¹Ñ¥¹Õ”ì4(€€€€€€€‰½½°Í…µ•}É½±”€ôÉ½±”€˜˜€¡…¹‘¥‘…Ñ”´ùÉ½±•Ì€˜É½±”¤ì4(€€€€€€€¥˜€ …µ…Ñ¡•ñð€¡Í…µ•}É½±”€˜˜€…µ…Ñ¡•‘}É½±”¤¤ì4(€€€€€€€€€€€µ…Ñ¡•€ô…¹‘¥‘…Ñ”ì4(€€€€€€€€€€€µ…Ñ¡•‘}É½±”€ôÍ…µ•}É½±”ì4(€€€€€€€ô•±Í”¥˜€¡Í…µ•}É½±”€ôôµ…Ñ¡•‘}É½±”¤É•ÑÕÉ¸9U10ì4(€€€ô4(€€€¥˜€¡µ…Ñ¡•€˜˜€¡…ÉÕµ•¹Ñ}µ…Ñ  ™µ…Ñ¡•´ù•¹Ñ¥Ñä±…±±½Ý•¤€„ôI=1}5Q ñð4(€€€€€€€€¡É•™•É•¹”´ù¡•…¹ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}%Qt€˜˜É•™•É•¹Ñ}­¥¹ ™µ…Ñ¡•´ù•¹Ñ¥Ñä¤€„ôII9Q}Q!%9¤¤¤É•ÑÕÉ¸9U10ì4(€€€É•ÑÕÉ¸µ…Ñ¡•ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥¥¹±Õ‘•}É•™•É•¹”¡5‘¡…ÑMÁ…¸€©É•™•É•¹”°5‘¡…ÑMÁ…¸Í½ÕÉ”¤ì4(€€€¥˜€ …É•™•É•¹”´ù•¹ñðÍ½ÕÉ”¹‰•¥¸€ðÉ•™•É•¹”´ù‰•¥¸¤É•™•É•¹”´ù‰•¥¸€ôÍ½ÕÉ”¹‰•¥¸ì4(€€€¥˜€¡Í½ÕÉ”¹•¹€øÉ•™•É•¹”´ù•¹¤É•™•É•¹”´ù•¹€ôÍ½ÕÉ”¹•¹ì4)ô4(4)ÑåÁ•‘•˜ÍÑÉÕÐì4(€€€5‘¡…ÑMÁ…¸ÁÉ•Ù¥½ÕÌ°±…ÕÍ”°Ñ•¹Í•}‰…Í¥Ìì4(€€€M±¥”ÑÉ…¹Í¥Ñ¥½¸ì4(€€€5‘1…¹Õ…•1¥¹¬ÑÉ…¹Í¥Ñ¥½¹}±¥¹¬ì4(€€€½¹ÍÐ¡…È€©Í•¹Ñ•¹•}Ñ•áÐì4(€€€Í¥é•}ÐÍ•¹Ñ•¹•}‰•¥¸ì4(€€€‰½½°Í½Á•°É½Õ¹‘•°Í•¹Í•}…±¥¹µ•¹Ð°•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ì°Õ¹•áÁÉ•ÍÍ•‘}…•¹Ð°ÍÕ‰©•Ñ}¥¹¡•É¥Ñ•ì4(€€€5‘1…¹Õ…•A¥•”€©Á…ÉÑ¥…±}¹½µ¥¹…±Ìì4)ôI•™•É•¹•UÍ”ì4(4)ÍÑ…Ñ¥ŒI•™•É•¹Ñ%‘•¹Ñ¥ÑäÉ•™•É•¹•}¥‘•¹Ñ¥Ñä¡½¹ÍÐI•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€É•ÑÕÉ¸ÕÍ•´ùÉ½Õ¹‘•€ü%9Q%Qe}MI%AQ%=8€èÕÍ•´ùÍ½Á•€ü%9Q%Qe}=UII9€è%9Q%Qe}1dì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥ÕÍ•}É•™•É•¹”¡I•™•É•¹•UÍ”€©ÕÍ•°5‘¡…ÑMÁ…¸Í½ÕÉ”¤ì4(€€€5‘¡…ÑMÁ…¸€©ÍÁ…¸€ôÕÍ•´ùÍ½Á•€˜˜Í½ÕÉ”¹‰•¥¸€øôÕÍ•´ùÍ•¹Ñ•¹•}‰•¥¸€ü€™ÕÍ•´ù±…ÕÍ”€è€™ÕÍ•´ùÁÉ•Ù¥½ÕÌì4(€€€¥¹±Õ‘•}É•™•É•¹”¡ÍÁ…¸±Í½ÕÉ”¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°½µÁ•Ñ¥¹}±…ÕÍ”¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}ÐÕÉÉ•¹Ð°½¹ÍÐ¹Ñ¥Ñä€©É•™•É•¹”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•á±Õ‘”°½¹ÍÐ¹Ñ¥Ñä€©µ…Ñ¡•°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€I•™•É•¹Ñ%‘•¹Ñ¥Ñä¥‘•¹Ñ¥Ñä¤ì4(€€€€¼¨9•Üµ•¹Ñ¥½¹Ì¥¸„½µÁ½Õ¹…É”½ÕÑÍ¥‘”Ñ¡”ÁÉ••‘¥¹œÍ•¹Ñ•¹”Ì‰¥¹‘¥¹œ¸4(€€€€€€Q¡•¥ÈÁÉ•Í•¹”µ…­•Ì…¸½Ñ¡•ÉÝ¥Í”Õ¹¥ÅÕ”ÁÉ••‘¥¹œ…¹‘¥‘…Ñ”¥¹ÍÕ™™¥¥•¹Ð¸€¨¼4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ•¹Ñ•¹”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€¥˜€¡¤€ôôÕÉÉ•¹ÐñðÍ•¹Ñ•¹”´ù¹½‘•Ím¥t¹©½¥¸€„ô)=%9}9=9¤½¹Ñ¥¹Õ”ì4(€€€€€€€½¹ÍÐ±…ÕÍ”€©Œ€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥t¹±…ÕÍ”ì4(€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ð±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡Œ¤ì€¬­¨¤ì4(€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©É½±”€ô±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡Œ±¨¤ì4(€€€€€€€€€€€¹Ñ¥Ñä…¹¡½È€ôì¹¡•…õÉ½±”´ùÉ•±…Ñ•‘ôì4(€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©µ•¹Ñ¥½¹Ímt€ôíÉ½±”°™…¹¡½Éôì4(€€€€€€€€€€€™½È€¡Í¥é•}Ð¬€ô€Àì¬€ðÍ¥é•½˜¡µ•¹Ñ¥½¹Ì¤½Í¥é•½˜ ©µ•¹Ñ¥½¹Ì¤ì€¬­¬¤ì4(€€€€€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä€ôµ•¹Ñ¥½¹Ím­tì4(€€€€€€€€€€€€€€€¥˜€¡•¹Ñ¥Ñä´ù¡•…¹ÁÉ½¹½Õ¸ñðÍ…µ•}É•™•É•¹Ð¡µ…Ñ¡•±•¹Ñ¥Ñä±¥‘•¹Ñ¥Ñä¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€€€€€¥˜€¡É•™•É•¹Ñ}½µÁ…Ñ¥‰±”¡•¹Ñ¥Ñä±É•™•É•¹”±•á±Õ‘”±¥‘•¹Ñ¥Ñä¤€˜˜4(€€€€€€€€€€€€€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ ¡•¹Ñ¥Ñä±…±±½Ý•¤€„ôI=1}a1U¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€ô4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4)ÍÑ…Ñ¥ŒÕ¥¹ÐÌÉ}ÐÉ½±•}½¹•ÁÐ¡½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œ°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•¤ì4(€€€¥˜€¡É•…‘¥¹œ´ùÍå¹Í•Ð¤É•ÑÕÉ¸É•…‘¥¹œ´ùÍå¹Í•Ðì4(€€€É•ÑÕÉ¸€¡…±±½Ý•¹ÍÕ‰ÑåÁ•Ì€˜€¡5}%9}9QI	1ñ5}%9}5=U9Q	1¤¤€ü4(€€€€€€€€€€€µ‘}Í•¹Í•Í}•¹ÑÉå}½¹•ÁÑ}™½È¡É•…‘¥¹œ±…±±½Ý•¹ÍÕ‰ÑåÁ•Ì¤€è€Àì4)ô4(4(¼¨¹…ÉÉ½Ý•ÈÑ…É•Ð±…‰•°…¸ÁÉ•Í•ÉÙ”…¸•ÍÑ…‰±¥Í¡•µ•…¹¥¹œÑ¡É½Õ Ñ¡”4(€€Í…µ”…ÉÕµ•¹Ð½¹ÍÑÉ…¥¹ÑÌ°•Ù•¸Ý¡•¸…¹½Ñ¡•ÈÍå¹½¹å´…±Í¼¹…µ•Ì½Ñ¡•È½¹•ÁÑÌ¸€¨¼4)ÍÑ…Ñ¥Œ‰½½°É•Ù•ÉÍ¥‰±•}±…‰•°¡½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œ°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°‰½½°•¹±¥Í ¤ì4(€€€Õ¥¹ÐÌÉ}Ð½¹•ÁÐ€ôÉ½±•}½¹•ÁÐ¡É•…‘¥¹œ±…±±½Ý•¤ì4(€€€¥˜€ …½¹•ÁÐ¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ¡…È€©±…‰•°€ôµ‘}Í•¹Í•Í}±…‰•°¡É•…‘¥¹œ°€…•¹±¥Í ¤ì4(€€€5‘M•¹Í•M•ÐÉ•Ù•ÉÍ”€ôµ‘}Í•¹Í•Í}±½½­ÕÀ …•¹±¥Í ±±…‰•°±ÍÑÉ±•¸¡±…‰•°¤¤ì4(€€€¥˜€¡É•Ù•ÉÍ”¹¥¹½µÁ±•Ñ”€˜˜€ …É•Ù•ÉÍ”¹¥¹½µÁ±•Ñ•}ÑåÁ•Ìñð4(€€€€€€€€¡É•Ù•ÉÍ”¹¥¹½µÁ±•Ñ•}ÑåÁ•Ì€˜€¡…±±½Ý•¹ÑåÁ•Íñ5}M5}=Q!H¤¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€‰½½°½Ù•É•€ô™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÉ•Ù•ÉÍ”¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©½Ñ¡•È€ô€™É•Ù•ÉÍ”¹¥Ñ•µÍm¥tì4(€€€€€€€I½±•5…Ñ É•ÍÕ±Ð€ôÉ•…‘¥¹}µ…Ñ ¡½Ñ¡•È±…±±½Ý•¤ì4(€€€€€€€¥˜€¡É•ÍÕ±Ð€ôôI=1}a1U¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡É•ÍÕ±Ð€„ôI=1}5Q ñðÉ½±•}½¹•ÁÐ¡½Ñ¡•È±…±±½Ý•¤€„ô½¹•ÁÐ¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€½Ù•É•€ôÑÉÕ”ì4(€€€ô4(€€€É•ÑÕÉ¸½Ù•É•ì4)ô4(4)ÍÑ…Ñ¥ŒÕ¹Í¥¹••¹ÑÉå}½¹•ÁÑ}ÑåÁ•Ì¡Õ¥¹ÐÌÉ}Ð½¹•ÁÐ°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•¤ì4(€€€Õ¹Í¥¹•ÍÕÁÁ½ÉÑ•€ôµ‘}Í•¹Í•Í}Íå¹Í•Ñ}•¹ÑÉå}É½±•Ì¡½¹•ÁÐ±9U10¤ì4(€€€¥˜€ „¡ÍÕÁÁ½ÉÑ•€˜…±±½Ý•¹ÍÕ‰ÑåÁ•Ì¤¤É•ÑÕÉ¸€Àì4(€€€€¼¨Q¡”™É½é•¸½¹Ù•å…¹”°‰½…É‘¥¹œ…¹•¹±½ÍÕÉ”±…ÍÍ•Ì…É”…ÉÑ¥™…ÑÌ¸4(€€€€€€Q¡”µ½Õ¹Ñ¥¹œÁÉ½©•Ñ¥½¸…‘‘¥Ñ¥½¹…±±ä¥¹±Õ‘•Ì…¹¥µ…±Ì¸€¨¼4(€€€¥˜€¡ÍÕÁÁ½ÉÑ•€˜€¡5}%9}=9Ye9ñ5}%9}	=I	1ñ5}%9}9QI	1¤¤É•ÑÕÉ¸5}M5}IQ%Pì4(€€€É•ÑÕÉ¸ÍÕÁÁ½ÉÑ•€˜5}%9}5=U9Q	1€ü5}M5}IQ%Qñ5}M5}9%50€è€ÁÔì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Í•±•Ñ}Í•¹Í”¡9½µ¥¹…°€©”°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°‰½½°•¹±¥Í °‰½½°É½±•}•Ù¥‘•¹”°‰½½°…±¥¹µ•¹Ð°4(€€€€€€€€€€€€€€€€€€€€€€€€‰½½°ÁÉ•Í•ÉÙ•}É½±•}ÑåÁ•Ì¤ì4(€€€¥˜€¡”´ù½Á…ÅÕ”¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ5‘M•¹Í•M•Ð€©É•…‘¥¹Ì€ô€™”´ù…¹‘¥‘…Ñ•Ìì4(€€€¥˜€¡”´ùÍ•¹Í”ñð€…É•…‘¥¹Ì´ù½Õ¹Ð¤ì4(€€€€€€€I½±•5…Ñ µ…Ñ €ô¹½µ¥¹…±}…ÉÕµ•¹Ñ}µ…Ñ ¡”±…±±½Ý•¤ì4(€€€€€€€€¼¨AÉ•Í•ÉÙ”…¸•áÁ±¥¥Ð¹…µ”Ù•É‰…Ñ¥´Ý¡•¸Ñ¡”™É…µ”…‘µ¥ÑÌ‰½Ñ 4(€€€€€€€€€€½É‘¥¹…ÉäÁ…ÉÑ¥¥Á…¹ÑÌ…¹„ÅÕ…±¥™¥•…ÉÑ¥™…Ð±…ÍÌ¸Q¡”¹…µ”4(€€€€€€€€€€É•µ…¥¹ÌÕ¹ÁÉ½Ù•™½ÈÍÕ‰Í•ÅÕ•¹Ð¥¹™•É•¹”½ÈÉ•™•É•¹”‰¥¹‘¥¹œ¸€¨¼4(€€€€€€€‰½½°±¥Ñ•É…±}¹…µ”€ô”´ù¹…µ”¹‰åÑ•Ì€˜˜€¡…±±½Ý•¹ÑåÁ•Ì€˜ù…±±½Ý•¹É•™¥¹•‘}ÑåÁ•Ì¤ì4(€€€€€€€É•ÑÕÉ¸µ…Ñ €ôôI=1}5Q ñð€¡µ…Ñ €ôôI=1}U9AI=Y€˜˜4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¡±¥Ñ•É…±}¹…µ”ñðÑ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡”´ùÁÉ½¹½Õ¸¤¤¤ì4(€€€ô4(€€€¥˜€¡É•…‘¥¹Ì´ù¥¹½µÁ±•Ñ”€˜˜4(€€€€€€€€ ……±±½Ý•¹ÑåÁ•Ìñð€…É•…‘¥¹Ì´ù¥¹½µÁ±•Ñ•}ÑåÁ•Ìñð4(€€€€€€€€€¡É•…‘¥¹Ì´ù¥¹½µÁ±•Ñ•}ÑåÁ•Ì€˜€¡…±±½Ý•¹ÑåÁ•Íñ5}M5}=Q!H¤¤ñð4(€€€€€€€€€¡…±±½Ý•¹ÍÑÉ¥Ð€˜˜µ‘}Í•¹Í•Í}É½±•}¹••‘Í}Ñ…á½¹½µä¡É•…‘¥¹Ì´ù¥¹½µÁ±•Ñ•}ÑåÁ•Ì±…±±½Ý•¹ÑåÁ•Ì¤¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ5‘M•¹Í”€©™¥ÉÍÐ€ô9U10°€©ÁÉ½Ù•€ô9U10°€©…±¥¹•€ô9U10°€©É•Ù•ÉÍ¥‰±”€ô9U10ì4(€€€‰½½°Í…µ•}½ÕÑÁÕÐ€ôÑÉÕ”°Í…µ•}½¹•ÁÐ€ôÑÉÕ”°¡…Í}É½±•}•Ù¥‘•¹”€ô€……±±½Ý•¹ÑåÁ•Ìì4(€€€Õ¥¹ÐÌÉ}Ð™¥ÉÍÑ}½¹•ÁÐ€ô€Àì4(€€€Õ¹Í¥¹•ÑåÁ•Ì€ô€Àì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÉ•…‘¥¹Ì´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œ€ô€™É•…‘¥¹Ì´ù¥Ñ•µÍm¥tì4(€€€€€€€I½±•5…Ñ µ…Ñ €ôÉ•…‘¥¹}µ…Ñ ¡É•…‘¥¹œ±…±±½Ý•¤ì4(€€€€€€€¥˜€¡µ…Ñ €ôôI=1}a1U¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡µ…Ñ €ôôI=1}U9AI=Y¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Õ¥¹ÐÌÉ}Ð½¹•ÁÐ€ôÉ½±•}½¹•ÁÐ¡É•…‘¥¹œ±…±±½Ý•¤ì4(€€€€€€€‰½½°½¹‘¥Ñ¥½¹•€ô½¹•ÁÐ€˜˜€…É•…‘¥¹œ´ùÍå¹Í•Ðì4(€€€€€€€Õ¹Í¥¹•Ñ…á½¹½µä€ô…±±½Ý•¹ÍÑÉ¥Ð€üµ‘}Í•¹Í•Í}É•…‘¥¹}Ñ…á½¹½µä¡É•…‘¥¹œ¤€è€ÁÔì4(€€€€€€€Õ¹Í¥¹•É•…‘¥¹}ÑåÁ•Ì€ôµ‘}Í•¹Í•Í}É•½¹¥±•}É½±•}ÑåÁ•Ì¡É•…‘¥¹œ´ùÑåÁ•Ì±Ñ…á½¹½µä¤ì4(€€€€€€€¥˜€¡…±±½Ý•¹ÍÕ‰ÑåÁ•Ì€˜€¡5}%9}9QI	1ñ5}%9}5=U9Q	1¤¤¡…Í}É½±•}•Ù¥‘•¹”€ôÑÉÕ”ì4(€€€€€€€¥˜€¡É•…‘¥¹}ÑåÁ•Ì€˜…±±½Ý•¹ÑåÁ•Ì¤ì4(€€€€€€€€€€€Õ¹Í¥¹•ÁÉ½Ù•‘}ÑåÁ•Ì€ôÉ½±•}•Ù¥‘•¹”€üµ‘}Í•¹Í•Í}É½±•}ÑåÁ•Ì¡É•…‘¥¹œ¤€è€ÁÔì4(€€€€€€€€€€€¥˜€¡ÁÉ½Ù•‘}ÑåÁ•Ì¤ÁÉ½Ù•‘}ÑåÁ•Ì€ôµ‘}Í•¹Í•Í}É•½¹¥±•}É½±•}ÑåÁ•Ì¡ÁÉ½Ù•‘}ÑåÁ•Ì±Ñ…á½¹½µä¤ì4(€€€€€€€€€€€¥˜€ ¡É•…‘¥¹œ´ù™±…Ì€˜5}M9M}aP¤ñð€¡ÁÉ½Ù•‘}ÑåÁ•Ì€˜˜€„¡ÁÉ½Ù•‘}ÑåÁ•Ì€˜ù…±±½Ý•¹ÑåÁ•Ì¤¤¤4(€€€€€€€€€€€€€€€¡…Í}É½±•}•Ù¥‘•¹”€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€¥˜€ …™¥ÉÍÐ¤ì™¥ÉÍÐ€ôÉ•…‘¥¹œì™¥ÉÍÑ}½¹•ÁÐ€ô½¹•ÁÐìô4(€€€€€€€•±Í”ì4(€€€€€€€€€€€½¹ÍÐ¡…È€©„€ôµ‘}Í•¹Í•Í}±…‰•°¡™¥ÉÍÐ°€…•¹±¥Í ¤ì4(€€€€€€€€€€€½¹ÍÐ¡…È€©ˆ€ôµ‘}Í•¹Í•Í}±…‰•°¡É•…‘¥¹œ°€…•¹±¥Í ¤ì4(€€€€€€€€€€€Í…µ•}½ÕÑÁÕÐ€ôÍ…µ•}½ÕÑÁÕÐ€˜˜€…ÍÑÉµÀ¡„±ˆ¤ì4(€€€€€€€€€€€Í…µ•}½¹•ÁÐ€ôÍ…µ•}½¹•ÁÐ€˜˜™¥ÉÍÑ}½¹•ÁÐ€˜˜™¥ÉÍÑ}½¹•ÁÐ€ôô½¹•ÁÐì4(€€€€€€€ô4(€€€€€€€¥˜€  …ÁÉ½Ù•ñð€…ÁÉ½Ù•´ùÍå¹Í•Ð¤€˜˜É•…‘¥¹œ´ùÍå¹Í•Ð€˜˜€¡É•…‘¥¹œ´ù™±…Ì€˜5}M9M}aP¤¤ÁÉ½Ù•€ôÉ•…‘¥¹œì4(€€€€€€€¥˜€ …ÁÉ½Ù•€˜˜½¹‘¥Ñ¥½¹•¤ÁÉ½Ù•€ôÉ•…‘¥¹œì4(€€€€€€€¥˜€ …É•Ù•ÉÍ¥‰±”€˜˜€¡…±±½Ý•¹ÍÕ‰ÑåÁ•Ì€˜€¡5}%9}9QI	1ñ5}%9}5=U9Q	1¤¤€˜˜4(€€€€€€€€€€€€¡½¹‘¥Ñ¥½¹•ñð€¡É•…‘¥¹œ´ù™±…Ì€˜5}M9M}aP¤ñð€¡…±¥¹µ•¹Ð€˜˜µ‘}Í•¹Í•Í}…±¥¹•¡É•…‘¥¹œ¤¤¤€˜˜4(€€€€€€€€€€€É•Ù•ÉÍ¥‰±•}±…‰•°¡É•…‘¥¹œ±…±±½Ý•±•¹±¥Í ¤¤É•Ù•ÉÍ¥‰±”€ôÉ•…‘¥¹œì4(€€€€€€€¥˜€¡…±¥¹µ•¹Ð€˜˜€……±¥¹•€˜˜É•…‘¥¹œ´ùÍå¹Í•Ð€˜˜µ‘}Í•¹Í•Í}…±¥¹•¡É•…‘¥¹œ¤€˜˜4(€€€€€€€€€€€€ ……±±½Ý•¹ÑåÁ•Ìñð€ ¡µ‘}Í•¹Í•Í}…±¥¹µ•¹Ñ}É½±•}ÑåÁ•Ì¡É•…‘¥¹œ¤ðÑ…á½¹½µä¤€˜É•…‘¥¹}ÑåÁ•Ì€˜…±±½Ý•¹ÑåÁ•Ì¤¤¤4(€€€€€€€€€€€…±¥¹•€ôÉ•…‘¥¹œì4(€€€€€€€ÑåÁ•ÌðôÉ•…‘¥¹}ÑåÁ•Ìì4(€€€€€€€¥˜€¡…±±½Ý•¹ÍÑÉ¥Ð€˜˜€…Ñ…á½¹½µä€˜˜€¡É•…‘¥¹}ÑåÁ•Ì€˜5}M5}9%50¤¤ÑåÁ•Ìðô5}M5}	=dì4(€€€ô4(€€€€¼¨%¹‘•Á•¹‘•¹ÐÑÉ…¹Í±…Ñ¥½¸•Ù¥‘•¹”…¸¡½½Í”„É•¹‘•É¥¹œ™½È½¹”4(€€€€€€ÍÕÉÙ¥Ù¥¹œ½¹•ÁÐ¸%Ð…¹¹½Ð•±¥µ¥¹…Ñ”„½µÁ•Ñ¥¹œ½¹•ÁÐ¸€¨¼4(€€€¥˜€¡Í…µ•}½¹•ÁÐ€˜˜…±¥¹•¤ì4(€€€€€€€¡…Í}É½±•}•Ù¥‘•¹”€ôÑÉÕ”ì4(€€€€€€€¥˜€ …ÁÉ½Ù•¤ÁÉ½Ù•€ô…±¥¹•ì4(€€€ô4(€€€¥˜€¡Í…µ•}½¹•ÁÐ€˜˜É•Ù•ÉÍ¥‰±”¤ÁÉ½Ù•€ôÉ•Ù•ÉÍ¥‰±”ì4(€€€¥˜€ …™¥ÉÍÐñð€…¡…Í}É½±•}•Ù¥‘•¹”ñð€ …Í…µ•}½ÕÑÁÕÐ€˜˜€ …Í…µ•}½¹•ÁÐñð€…ÁÉ½Ù•¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€”´ùÍ•¹Í”€ôÍ…µ•}½¹•ÁÐ€˜˜ÁÉ½Ù•€üÁÉ½Ù•€è™¥ÉÍÐì4(€€€”´ùÍ•¹Í•}•ÍÑ…‰±¥Í¡•€ôÍ…µ•}½¹•ÁÐ€˜˜ÁÉ½Ù•€˜˜ÁÉ½Ù•´ùÍå¹Í•Ðì4(€€€¥˜€¡ÁÉ•Í•ÉÙ•}É½±•}ÑåÁ•Ì€˜˜Í…µ•}½¹•ÁÐ€˜˜™¥ÉÍÑ}½¹•ÁÐ€˜˜€…”´ùÍ•¹Í”´ùÍå¹Í•Ð€˜˜…±±½Ý•¹ÍÕ‰ÑåÁ•Ì¤ì4(€€€€€€€Õ¹Í¥¹•ÁÉ½Ù•‘}ÑåÁ•Ì€ô•¹ÑÉå}½¹•ÁÑ}ÑåÁ•Ì¡™¥ÉÍÑ}½¹•ÁÐ±…±±½Ý•¤ì4(€€€€€€€¥˜€¡ÁÉ½Ù•‘}ÑåÁ•Ì¤ÑåÁ•Ì€ôÁÉ½Ù•‘}ÑåÁ•Ìì4(€€€ô4(€€€”´ùÍ•¹Í•}ÑåÁ•Ì€ôÑåÁ•Ìì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ½¹ÍÐI•™•É•¹Ð€©ÍÑ…Ñ•‘}É•™•É•¹Ð¡½¹ÍÐ¹Ñ¥Ñä€©”°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€‰½½°•¹±¥Í °I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•¤ì4(€€€¥˜€ …‘¥Í½ÕÉÍ”ñð€…”´ù¡•…¹…¹‘¥‘…Ñ•Ì¹½Õ¹Ðñð”´ù¡•…¹Á½ÍÍ•ÍÍ½Èñð4(€€€€€€€€¡”´ù¡•…¹‘•Ñ•Éµ¥¹•È€„ôQ}%9%Q€˜˜”´ù¡•…¹‘•Ñ•Éµ¥¹•È€„ôQ}Q!%L€˜˜”´ù¡•…¹‘•Ñ•Éµ¥¹•È€„ôQ}Q!P¤¤4(€€€€€€€É•ÑÕÉ¸9U10ì4(€€€½¹ÍÐI•™•É•¹Ð€©µ…Ñ €ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©ÁÉ¥½È€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©Í•¹Í”€ôÁÉ¥½È´ù•¹Ñ¥Ñä¹¡•…¹Í•¹Í”ì4(€€€€€€€¥˜€ …Í•¹Í”ñð€…ÁÉ¥½È´ù•¹Ñ¥Ñä¹¡•…¹Í•¹Í•}•ÍÑ…‰±¥Í¡•ñð4(€€€€€€€€€€€ÁÉ¥½È´ù•¹Ñ¥Ñä¹¡•…¹Á±ÕÉ…°€„ô”´ù¡•…¹Á±ÕÉ…°ñð€…Í…µ•}…ÑÑ…¡µ•¹Ð¡”°™ÁÉ¥½È´ù•¹Ñ¥Ñä¤ñð4(€€€€€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ  ™ÁÉ¥½È´ù•¹Ñ¥Ñä±…±±½Ý•¤€„ôI=1}5Q ¤½¹Ñ¥¹Õ”ì4(€€€€€€€M±¥”É…Ü€ôÁÉ¥½È´ù•¹Ñ¥Ñä¹¡•…¹ÍÕÉ™…”ì4(€€€€€€€¥˜€¡”´ù¡•…¹ÍÕÉ™…”¹‰åÑ•Ì€„ôÉ…Ü¹‰åÑ•Ì¤½¹Ñ¥¹Õ”ì4(€€€€€€€Í¥é•}ÐÁ½Ì€ô€Àì4(€€€€€€€™½È€ ìÁ½Ì€ðÉ…Ü¹‰åÑ•Ìì€¬­Á½Ì¤ì4(€€€€€€€€€€€Õ¹Í¥¹•„€ô€¡Õ¹Í¥¹•¡…È¥É…Ü¹Ñ•áÑmÁ½Ít°ˆ€ô€¡Õ¹Í¥¹•¡…È¥”´ù¡•…¹ÍÕÉ™…”¹Ñ•áÑmÁ½Ítì4(€€€€€€€€€€€¥˜€¡•¹±¥Í €ü™½±¡„¤€„ô™½±¡ˆ¤€è„€„ôˆ¤‰É•…¬ì4(€€€€€€€ô4(€€€€€€€¥˜€¡Á½Ì€„ôÉ…Ü¹‰åÑ•Ì¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡µ…Ñ ¤É•ÑÕÉ¸9U10ì4(€€€€€€€µ…Ñ €ôÁÉ¥½Èì4(€€€ô4(€€€É•ÑÕÉ¸µ…Ñ ì4)ô4(4(¼¨‘•ÍÉ¥ÁÑ¥½¸µ…ä¹…ÉÉ½ÜÑ¡”…¹Ñ••‘•¹ÐÌµ½‘¥™¥•ÉÌ¸Q¡”É•Ù•ÉÍ”Ý½Õ±4(€€…ÍÍ¥¸…¸…ÑÑÉ¥‰ÕÑ”Ñ¼…¸•…É±¥•Èµ•¹Ñ¥½¸Ý¥Ñ¡½ÕÐ•Ù¥‘•¹”¸€¨¼4)ÍÑ…Ñ¥Œ‰½½°µ…Ñ¡¥¹}‘•ÍÉ¥ÁÑ¥½¸¡½¹ÍÐ¹Ñ¥Ñä€©ÍÑ…Ñ•°½¹ÍÐ¹Ñ¥Ñä€©ÁÉ¥½È°‰½½°•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°‰½½°…±¥¹µ•¹Ð°½¹ÍÐ5‘M•¹Í”€¨©É•…‘¥¹œ¤ì4(€€€¥˜€¡ÍÑ…Ñ•´ù¡•…¹Á±ÕÉ…°€„ôÁÉ¥½È´ù¡•…¹Á±ÕÉ…°ñðÍÑ…Ñ•´ù¡•…¹Á½ÍÍ•ÍÍ½È€„ôÁÉ¥½È´ù¡•…¹Á½ÍÍ•ÍÍ½Èñð4(€€€€€€€€¡ÍÑ…Ñ•´ùÉ•±…Ñ¥½¸€„ô9=5%91}M%5A1€˜˜€…Í…µ•}…ÑÑ…¡µ•¹Ð¡ÍÑ…Ñ•±ÁÉ¥½È¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍÑ…Ñ•´ù¡•…¹…‘©•Ñ¥Ù•}½Õ¹Ðì€¬­¤¤ì4(€€€€€€€Í¥é•}Ð¨€ô€Àì4(€€€€€€€Ý¡¥±”€¡¨€ðÁÉ¥½È´ù¡•…¹…‘©•Ñ¥Ù•}½Õ¹Ð€˜˜ÍÑ…Ñ•´ù¡•…¹…‘©•Ñ¥Ù•Ím¥t€„ôÁÉ¥½È´ù¡•…¹…‘©•Ñ¥Ù•Ím©t¤€¬­¨ì4(€€€€€€€¥˜€¡¨€ôôÁÉ¥½È´ù¡•…¹…‘©•Ñ¥Ù•}½Õ¹Ð¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€¥˜€¡ÍÑ…Ñ•´ù¡•…¹¹½Õ¸¤É•ÑÕÉ¸ÍÑ…Ñ•´ù¡•…¹¹½Õ¸€ôôÁÉ¥½È´ù¡•…¹¹½Õ¸ì4(€€€¥˜€ …ÁÉ¥½È´ù¡•…¹Í•¹Í•}•ÍÑ…‰±¥Í¡•¤É•ÑÕÉ¸™…±Í”ì4(€€€Õ¥¹ÐÌÉ}ÐÍå¹Í•Ð€ôÁÉ¥½È´ù¡•…¹Í•¹Í”´ùÍå¹Í•Ðì4(€€€¥˜€¡ÍÑ…Ñ•´ù¡•…¹Í•¹Í•}•ÍÑ…‰±¥Í¡•¤É•ÑÕÉ¸ÍÑ…Ñ•´ù¡•…¹Í•¹Í”´ùÍå¹Í•Ð€ôôÍå¹Í•Ðì4(€€€¥˜€¡ÍÑ…Ñ•´ù¡•…¹‘•Ñ•Éµ¥¹•È€„ôQ}Q!%L€˜˜ÍÑ…Ñ•´ù¡•…¹‘•Ñ•Éµ¥¹•È€„ôQ}Q!P¤ì4(€€€€€€€M±¥”„€ôÍÑ…Ñ•´ù¡•…¹ÍÕÉ™…”°ˆ€ôÁÉ¥½È´ù¡•…¹ÍÕÉ™…”ì4(€€€€€€€¥˜€ …„¹‰åÑ•Ìñð„¹‰åÑ•Ì€„ôˆ¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð„¹‰åÑ•Ìì€¬­¤¤ì4(€€€€€€€€€€€Õ¹Í¥¹•±•™Ð€ô€¡Õ¹Í¥¹•¡…È¥„¹Ñ•áÑm¥t°É¥¡Ð€ô€¡Õ¹Í¥¹•¡…È¥ˆ¹Ñ•áÑm¥tì4(€€€€€€€€€€€¥˜€¡•¹±¥Í €ü™½±¡±•™Ð¤€„ô™½±¡É¥¡Ð¤€è±•™Ð€„ôÉ¥¡Ð¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô4(€€€ô4(€€€€¼¨‘•µ½¹ÍÑÉ…Ñ¥Ù”…¸Á½¥¹ÐÑ¼…¸•ÍÑ…‰±¥Í¡•½¹•ÁÐÕ¹‘•È„‘¥™™•É•¹Ð4(€€€€€€±…‰•°¸%ÑÌ½Ý¸‘¥Ñ¥½¹…ÉäÉ•…‘¥¹œµÕÍÐ¥¹‘•Á•¹‘•¹Ñ±ä…ÑÑ•ÍÐÑ¡…Ð½¹•ÁÐ¸€¨¼4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍÑ…Ñ•´ù¡•…¹…¹‘¥‘…Ñ•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©…¹‘¥‘…Ñ”€ô€™ÍÑ…Ñ•´ù¡•…¹…¹‘¥‘…Ñ•Ì¹¥Ñ•µÍm¥tì4(€€€€€€€¥˜€¡…¹‘¥‘…Ñ”´ùÍå¹Í•Ð€„ôÍå¹Í•Ðñð€¡…±±½Ý•¹ÑåÁ•Ì€˜˜€„¡…¹‘¥‘…Ñ”´ùÑåÁ•Ì€˜…±±½Ý•¹ÑåÁ•Ì¤¤ñð4(€€€€€€€€€€€É•…‘¥¹}µ…Ñ ¡…¹‘¥‘…Ñ”±…±±½Ý•¤€„ôI=1}5Q ¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€ „¡…¹‘¥‘…Ñ”´ù™±…Ì€˜5}M9M}aP¤€˜˜4(€€€€€€€€€€€€ ……±¥¹µ•¹Ðñð€…µ‘}Í•¹Í•Í}…±¥¹•¡…¹‘¥‘…Ñ”¤ñð4(€€€€€€€€€€€€€¡…±±½Ý•¹ÑåÁ•Ì€˜˜€„¡µ‘}Í•¹Í•Í}…±¥¹µ•¹Ñ}É½±•}ÑåÁ•Ì¡…¹‘¥‘…Ñ”¤€˜…¹‘¥‘…Ñ”´ùÑåÁ•Ì€˜…±±½Ý•¹ÑåÁ•Ì¤¤¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€©É•…‘¥¹œ€ô…¹‘¥‘…Ñ”ì4(€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€ô4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É½Õ¹‘}‘•ÍÉ¥ÁÑ¥½¸¡¹Ñ¥Ñä€©•¹Ñ¥Ñä°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°‰½½°•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°‰½½°Í•±•Ñ•°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€¥˜€ …‘¥Í½ÕÉÍ”ñð€…•¹Ñ¥Ñä´ù¡•…¹ÍÕÉ™…”¹‰åÑ•ÌñðÑ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡•¹Ñ¥Ñä´ù¡•…¹Á½ÍÍ•ÍÍ½È¤ñð4(€€€€€€€•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôôQ}%9%9%Qñð•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôôQ}=9ñð4(€€€€€€€€¡•¹±¥Í €˜˜•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôôQ}9=9€˜˜€…•¹Ñ¥Ñä´ù¡•…¹Á½ÍÍ•ÍÍ½È€˜˜4(€€€€€€€€•¹Ñ¥Ñä´ùÉ•±…Ñ¥½¸€ôô9=5%91}M%5A1¤ñð4(€€€€€€€€¡•¹Ñ¥Ñä´ùÉ•±…Ñ¥½¸€„ô9=5%91}M%5A1€˜˜4(€€€€€€€€€¡•¹Ñ¥Ñä´ùÉ•±…Ñ•¹‘•Ñ•Éµ¥¹•È€ôôQ}%9%9%Qñð•¹Ñ¥Ñä´ùÉ•±…Ñ•¹‘•Ñ•Éµ¥¹•È€ôôQ}=9¤¤¤É•ÑÕÉ¸Í•±•Ñ•ì4(€€€½¹ÍÐI•™•É•¹Ð€©µ…Ñ €ô9U10ì4(€€€½¹ÍÐ5‘M•¹Í”€©µ…Ñ¡•‘}É•…‘¥¹œ€ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹‘¥‘…Ñ”€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œ€ô9U10ì4(€€€€€€€¥˜€¡…ÉÕµ•¹Ñ}µ…Ñ  ™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±…±±½Ý•¤€„ôI=1}5Q ñð4(€€€€€€€€€€€€…µ…Ñ¡¥¹}‘•ÍÉ¥ÁÑ¥½¸¡•¹Ñ¥Ñä°™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±•¹±¥Í ±…±±½Ý•±ÕÍ•´ùÍ•¹Í•}…±¥¹µ•¹Ð°™É•…‘¥¹œ¤ñð4(€€€€€€€€€€€€ …Í•±•Ñ•€˜˜€…É•…‘¥¹œ¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡µ…Ñ ¤ì4(€€€€€€€€€€€€¼¨Q¡”‘•ÍÉ¥ÁÑ¥½¸…¸ÍÑ¥±°‰”É•¹‘•É•…ÌÝÉ¥ÑÑ•¸°‰ÕÐ¥Ð4(€€€€€€€€€€€€€€…‘‘Ì¹¼¥¹‘•Á•¹‘•¹Ñ±ä¥‘•¹Ñ¥™¥•É•™•É•¹ÐÑ¼±…Ñ•ÈÍ•¹Ñ•¹•Ì¸€¨¼4(€€€€€€€€€€€•¹Ñ¥Ñä´ù¡•…¹…µ‰¥Õ½ÕÍ}É•™•É•¹”€ôÑÉÕ”ì4(€€€€€€€€€€€É•ÑÕÉ¸Í•±•Ñ•ì4(€€€€€€€ô4(€€€€€€€µ…Ñ €ô…¹‘¥‘…Ñ”ì4(€€€€€€€µ…Ñ¡•‘}É•…‘¥¹œ€ôÉ•…‘¥¹œì4(€€€ô4(€€€¥˜€ …µ…Ñ ¤É•ÑÕÉ¸Í•±•Ñ•ì4(€€€½¹ÍÐ¹Ñ¥Ñä€©ÁÉ¥½È€ô€™µ…Ñ ´ù•¹Ñ¥Ñäì4(€€€•¹Ñ¥Ñä´ù¡•…¹…¹Ñ••‘•¹Ñ}¥‘•¹Ñ¥Ñä€ôÁÉ¥½È´ù¡•…¹…¹Ñ••‘•¹Ñ}¥‘•¹Ñ¥Ñä€üÁÉ¥½È´ù¡•…¹…¹Ñ••‘•¹Ñ}¥‘•¹Ñ¥Ñä€èÁÉ¥½È´ù¡•…¹ÍÕÉ™…”¹Ñ•áÐì4(€€€¥˜€ …Í•±•Ñ•¤ì4(€€€€€€€•¹Ñ¥Ñä´ù¡•…¹Í•¹Í”€ôµ…Ñ¡•‘}É•…‘¥¹œì4(€€€€€€€•¹Ñ¥Ñä´ù¡•…¹Í•¹Í•}•ÍÑ…‰±¥Í¡•€ôÑÉÕ”ì4(€€€€€€€Õ¹Í¥¹•Ñ…á½¹½µä€ô…±±½Ý•¹ÍÑÉ¥Ð€üµ‘}Í•¹Í•Í}É•…‘¥¹}Ñ…á½¹½µä¡µ…Ñ¡•‘}É•…‘¥¹œ¤€è€ÁÔì4(€€€€€€€•¹Ñ¥Ñä´ù¡•…¹Í•¹Í•}ÑåÁ•Ì€ôµ‘}Í•¹Í•Í}É•½¹¥±•}É½±•}ÑåÁ•Ì¡µ…Ñ¡•‘}É•…‘¥¹œ´ùÑåÁ•Ì±Ñ…á½¹½µä¤ì4(€€€€€€€ÕÍ•}É•™•É•¹”¡ÕÍ•±µ…Ñ ´ùÍ½ÕÉ”¤ì4(€€€ô4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥‰¥¹‘}É•™•É•¹Ð¡¹Ñ¥Ñä€©•¹Ñ¥Ñä°½¹ÍÐI•™•É•¹Ð€©…¹Ñ••‘•¹Ð°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€€©•¹Ñ¥Ñä€ô…¹Ñ••‘•¹Ð´ù•¹Ñ¥Ñäì4(€€€¥˜€¡ÕÍ•´ùÉ½Õ¹‘•€˜˜€¡•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôôQ}%9%9%Qñð•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôôQ}=9¤¤4(€€€€€€€•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôQ}%9%Qì4(€€€¥˜€¡ÕÍ•´ùÉ½Õ¹‘•€˜˜•¹Ñ¥Ñä´ùÉ•±…Ñ¥½¸€„ô9=5%91}M%5A1€˜˜4(€€€€€€€€¡•¹Ñ¥Ñä´ùÉ•±…Ñ•¹‘•Ñ•Éµ¥¹•È€ôôQ}%9%9%Qñð•¹Ñ¥Ñä´ùÉ•±…Ñ•¹‘•Ñ•Éµ¥¹•È€ôôQ}=9¤¤ì4(€€€€€€€•¹Ñ¥Ñä´ù‘•™¥¹¥Ñ•}É•™•É•¹”€ôÑÉÕ”ì4(€€€€€€€¥˜€¡•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôôQ}9=9¤•¹Ñ¥Ñä´ù¡•…¹‘•Ñ•Éµ¥¹•È€ôQ}%9%Qì4(€€€ô4(€€€ÕÍ•}É•™•É•¹”¡ÕÍ•±…¹Ñ••‘•¹Ð´ùÍ½ÕÉ”¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‰¥¹‘}Á±…•}É•™•É•¹”¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°±…ÕÍ”€©Œ°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€¥˜€ …Œ´ù±½…Ñ¥Ù”¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€¥˜€ …‘¥Í½ÕÉÍ”ñð‘¥Í½ÕÉÍ”´ùÍ…ÑÕÉ…Ñ•ñð‘¥Í½ÕÉÍ”´ù…µ‰¥Õ½ÕÍ}Á±…”ñð€…±½…Ñ¥Ù•}Õ¹½¹Ñ•ÍÑ•¡Œ¤¤4(€€€€€€€É•ÑÕÉ¸™…±Í”ì4(4(€€€Í¥é•}ÐÉ½±”€ôŒ´ù±½…Ñ¥Ù”€ôô1=Q%Y}1=Q%=8€ü€ÉÔ€è€ÍÔì4(€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•€ô±…ÕÍ•}…ÉÕµ•¹Ð¡Œ±É½±”¤ì4(€€€½¹ÍÐI•™•É•¹Ð€©µ…Ñ €ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹‘¥‘…Ñ”€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€¥˜€¡…¹‘¥‘…Ñ”´ù…¹¡½É}½¹±äñð€……¹‘¥‘…Ñ”´ùÁ±…•}Í½ÕÉ”¹•¹ñð4(€€€€€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ  ™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±…±±½Ý•¤€ôôI=1}a1U¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡µ…Ñ ¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€µ…Ñ €ô…¹‘¥‘…Ñ”ì4(€€€ô4(€€€¥˜€ …µ…Ñ ¤É•ÑÕÉ¸™…±Í”ì4(€€€Õ¹Í¥¹•ÑåÁ•Ì€ô•¹Ñ¥Ñå}ÑåÁ•Ì ™µ…Ñ ´ù•¹Ñ¥Ñä¹¡•…¤ì4(€€€¥˜€¡ÑåÁ•Ì€˜5}M5}1=Q%=8¤ÑåÁ•Ì€˜ôù5}M5}=I9%iQ%=8ì4(€€€¥˜€ …ÑåÁ•Ìñð€……±±½Ý•¹ÑåÁ•Ìñð€¡ÑåÁ•Ì€˜ù…±±½Ý•¹ÑåÁ•Ì¤ñð4(€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ  ™µ…Ñ ´ù•¹Ñ¥Ñä±…±±½Ý•¤€„ôI=1}5Q ¤É•ÑÕÉ¸™…±Í”ì4(4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ•¹Ñ•¹”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥tì4(€€€€€€€¥˜€¡¹½‘”´ù©½¥¸€ôô)=%9}%ñð¹½‘”´ù©½¥¸€ôô)=%9}=H¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¥˜€¡¤€ôô¥¹‘•àñð¹½‘”´ù©½¥¸€„ô)=%9}9=9¤½¹Ñ¥¹Õ”ì4(€€€€€€€½¹ÍÐ±…ÕÍ”€©½Ñ¡•È€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©µ•¹Ñ¥½¹Ímt€ôì™½Ñ¡•È´ù±½…Ñ¥½¸°™½Ñ¡•È´ùÍ¥Ñ•ôì4(€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ðÍ¥é•½˜µ•¹Ñ¥½¹Ì½Í¥é•½˜€©µ•¹Ñ¥½¹Ìì€¬­¨¤ì4(€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä€ôµ•¹Ñ¥½¹Ím©tì4(€€€€€€€€€€€¥˜€ …Á±…•}…ÉÕµ•¹Ð¡½Ñ¡•È±¨¬ÉÔ¤ñð€…ÁÉ•Í•¹Ð¡•¹Ñ¥Ñä¤ñð4(€€€€€€€€€€€€€€€Í…µ•}É•™•É•¹Ð ™µ…Ñ ´ù•¹Ñ¥Ñä±•¹Ñ¥Ñä±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€¥˜€¡…ÉÕµ•¹Ñ}µ…Ñ ¡•¹Ñ¥Ñä±…±±½Ý•¤€„ôI=1}a1U¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô4(€€€ô4(4(€€€I•™•É•¹ÐÁ±…”€ô€©µ…Ñ ì4(€€€Á±…”¹Í½ÕÉ”€ôÁ±…”¹Á±…•}Í½ÕÉ”ì4(€€€‰¥¹‘}É•™•É•¹Ð¡É½±”€ôô€È€ü€™Œ´ù±½…Ñ¥½¸€è€™Œ´ùÍ¥Ñ”°™Á±…”±ÕÍ•¤ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÑåÁ•‘•˜ÍÑÉÕÐì4(€€€½¹ÍÐI•™•É•¹Ð€©ÕÉÉ•¹ÑlÍt°€©É•ÍÕ±ÑlÍtì4(€€€Õ¹Í¥¹•µ…Ñ¡•Ìì4)ô=µ¥ÍÍ¥½¹M•…É ì4(4)ÍÑ…Ñ¥ŒÙ½¥Í•…É¡}½µ¥ÍÍ¥½¹Ì¡½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°¹Ñ¥Ñä€¨©É½±•Ì°½¹ÍÐI½±•½¹ÍÑÉ…¥¹Ð€©…±±½Ý•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€Õ¹Í¥¹•µ¥ÍÍ¥¹œ°Í¥é•}ÐÉ½±”°=µ¥ÍÍ¥½¹M•…É €©Í•…É ¤ì4(€€€Ý¡¥±”€¡É½±”€ð€Ì€˜˜€„¡µ¥ÍÍ¥¹œ€˜€ ÅÔ€ððÉ½±”¤¤¤€¬­É½±”ì4(€€€¥˜€¡É½±”€ôô€Ì¤ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð€Ìì€¬­¤¤Í•…É ´ùÉ•ÍÕ±Ñm¥t€ôÍ•…É ´ùÕÉÉ•¹Ñm¥tì4(€€€€€€€€¬­Í•…É ´ùµ…Ñ¡•Ìì4(€€€€€€€É•ÑÕÉ¸ì4(€€€ô4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ð€˜˜Í•…É ´ùµ…Ñ¡•Ì€ð€Èì€¬­¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹‘¥‘…Ñ”€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€€¼¨¹½µ¥¹…°…ÑÑ…¡µ•¹Ð¥Ì¹½Ð…¸Õ¹•áÁÉ•ÍÍ•Á…ÉÑ¥¥Á…¹Ð½˜…¹½Ñ¡•È•Ù•¹Ð¸€¨¼4(€€€€€€€¥˜€¡…¹‘¥‘…Ñ”´ù…¹¡½É}½¹±ä¤½¹Ñ¥¹Õ”ì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä€ô€™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñäì4(€€€€€€€¥˜€¡…ÉÕµ•¹Ñ}µ…Ñ ¡•¹Ñ¥Ñä±…±±½Ý•‘mÉ½±•t¤€ôôI=1}a1U¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€ …É½±”€˜˜€……±±½Ý•‘mÉ½±•t¹ÑåÁ•Ì€˜˜€……¹‘¥‘…Ñ”´ùÍÕ‰©•Ð€˜˜€…Á…ÉÑ¥¥Á…¹Ñ}¥¹}½¹Ñ•áÐ¡•¹Ñ¥Ñä¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€‰½½°É•Á•…Ñ•€ô™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ð€Ìì€¬­¨¤ì4(€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©½Ñ¡•È€ôÍ•…É ´ùÕÉÉ•¹Ñm©t€ü€™Í•…É ´ùÕÉÉ•¹Ñm©t´ù•¹Ñ¥Ñä€èÉ½±•Ím©tì4(€€€€€€€€€€€¥˜€¡¨€„ôÉ½±”€˜˜Í…µ•}É•™•É•¹Ð¡•¹Ñ¥Ñä±½Ñ¡•È±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤¤É•Á•…Ñ•€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€¥˜€¡É•Á•…Ñ•¤½¹Ñ¥¹Õ”ì4(€€€€€€€Í•…É ´ùÕÉÉ•¹ÑmÉ½±•t€ô…¹‘¥‘…Ñ”ì4(€€€€€€€Í•…É¡}½µ¥ÍÍ¥½¹Ì¡‘¥Í½ÕÉÍ”±É½±•Ì±…±±½Ý•±µ¥ÍÍ¥¹œ±É½±”¬Ä±Í•…É ¤ì4(€€€€€€€Í•…É ´ùÕÉÉ•¹ÑmÉ½±•t€ô9U10ì4(€€€ô4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‰¥¹‘}½µ¥ÍÍ¥½¹Ì¡±…ÕÍ”€©±…ÕÍ”°¹Ñ¥Ñä€¨©É½±•Ì°½¹ÍÐI½±•½¹ÍÑÉ…¥¹Ð€©…±±½Ý•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€Õ¹Í¥¹•…‰Í•¹Ð€ôµ¥ÍÍ¥¹}É½±•Ì¡±…ÕÍ”¤ì4(€€€Õ¹Í¥¹•±¥¹¬€ô±…ÕÍ”´ùÙ•Éˆ€ü±¥¹­•‘}É½±”¡±…ÕÍ”´ùÙ•Éˆ¤€è€Àì4(€€€Õ¹Í¥¹•µ¥ÍÍ¥¹œ€ô€¡±…ÕÍ”´ùµ½½€„ô%IQ%Y€˜˜€……µ‰¥•¹Ñ}±…ÕÍ”¡±…ÕÍ”¤€˜˜€…ÁÉ•Í•¹Ð¡É½±•ÍlÁt¤€ü€ÅÔ€è€ÁÔ¤ð4(€€€€€€€€€€€€€€€€€€€€€€€¡…‰Í•¹Ð€˜I}%IP€ü€ÉÔ€è€ÁÔ¤ð€¡…‰Í•¹Ð€˜±¥¹¬€ü€ÑÔ€è€ÁÔ¤ì4(€€€‰½½°¥¹™•É}½ÁÑ¥½¹…±}±¥¹¬€ô€¡±¥¹¬€˜€¡I}MQ%9Q%=9ñI}I%A%9P¤¤€„ô€ÁÔ€˜˜€…ÁÉ•Í•¹Ð¡É½±•ÍlÉt¤ì4(€€€¥˜€ …µ¥ÍÍ¥¹œ€˜˜€…¥¹™•É}½ÁÑ¥½¹…±}±¥¹¬¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€¥˜€ …‘¥Í½ÕÉÍ”ñð‘¥Í½ÕÉÍ”´ùÍ…ÑÕÉ…Ñ•¤É•ÑÕÉ¸€…µ¥ÍÍ¥¹œì4(€€€=µ¥ÍÍ¥½¹M•…É Í•…É €ôìÁôì4(€€€Õ¹Í¥¹•Õ¹É•Í½±Ù•€ôµ¥ÍÍ¥¹œì4(€€€¥˜€¡µ¥ÍÍ¥¹œ€˜€ÅÔ¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©Ñ½Á¥Œ€ô9U10ì4(€€€€€€€‰½½°…µ‰¥Õ½ÕÍ}Ñ½Á¥Œ€ô™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹‘¥‘…Ñ”€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€€€€€¥˜€ ……¹‘¥‘…Ñ”´ùÍÕ‰©•Ðñð…¹‘¥‘…Ñ”´ù…¹¡½É}½¹±äñð4(€€€€€€€€€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ  ™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±…±±½Ý•‘lÁt¤€„ôI=1}5Q ¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€¥˜€¡Ñ½Á¥Œ€˜˜€…Í…µ•}É•™•É•¹Ð ™Ñ½Á¥Œ´ù•¹Ñ¥Ñä°™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñä±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤¤ì4(€€€€€€€€€€€€€€€…µ‰¥Õ½ÕÍ}Ñ½Á¥Œ€ôÑÉÕ”ì4(€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€ô4(€€€€€€€€€€€Ñ½Á¥Œ€ô…¹‘¥‘…Ñ”ì4(€€€€€€€ô4(€€€€€€€¥˜€¡Ñ½Á¥Œ€˜˜€……µ‰¥Õ½ÕÍ}Ñ½Á¥Œ¤ì4(€€€€€€€€€€€Í•…É ¹ÕÉÉ•¹ÑlÁt€ôÑ½Á¥Œì4(€€€€€€€€€€€Õ¹É•Í½±Ù•€˜ôøÅÔì4(€€€€€€€ô4(€€€ô4(€€€Í•…É¡}½µ¥ÍÍ¥½¹Ì¡‘¥Í½ÕÉÍ”±É½±•Ì±…±±½Ý•±Õ¹É•Í½±Ù•°À°™Í•…É ¤ì4(€€€¥˜€¡Í•…É ¹µ…Ñ¡•Ì€„ô€Ä¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Í•…É ¹É•ÍÕ±ÑlÁt€˜˜€……±±½Ý•‘lÁt¹ÑåÁ•Ì€˜˜€…Í•…É ¹É•ÍÕ±ÑlÁt´ùÍÕ‰©•Ð¤É•ÑÕÉ¸™…±Í”ì4(€€€€¼¨¸Õ¹É•Í½±Ù•½¹•ÁÐÍÑ¥±°½µÁ•Ñ•Ì‘ÕÉ¥¹œÍ•…É ¸=¹±ä„Õ¹¥ÅÕ”4(€€€€€€…ÍÍ¥¹µ•¹Ð…É½ÍÌ…±°…¹‘¥‘…Ñ•Ì…¸‰”‰½Õ¹°Ý¥Ñ ÁÉ½½˜™½È•… É½±”¸€¨¼4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð€Ìì€¬­¤¤4(€€€€€€€¥˜€¡Í•…É ¹É•ÍÕ±Ñm¥t€˜˜…ÉÕµ•¹Ñ}µ…Ñ  ™Í•…É ¹É•ÍÕ±Ñm¥t´ù•¹Ñ¥Ñä±…±±½Ý•‘m¥t¤€„ôI=1}5Q ¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð€Ìì€¬­¤¤ì4(€€€€€€€¥˜€ …Í•…É ¹É•ÍÕ±Ñm¥t¤½¹Ñ¥¹Õ”ì4(€€€€€€€‰¥¹‘}É•™•É•¹Ð¡É½±•Ím¥t±Í•…É ¹É•ÍÕ±Ñm¥t±ÕÍ•¤ì4(€€€€€€€¥˜€¡¤€ôô€È¤±…ÕÍ”´ù…‘©Õ¹Ð€ô±¥¹¬ì4(€€€ô4(€€€¥˜€¡¥¹™•É}½ÁÑ¥½¹…±}±¥¹¬€˜˜€…ÁÉ•Í•¹Ð¡É½±•ÍlÉt¤¤ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©Á…ÉÑ¥¥Á…¹Ð€ô9U10ì4(€€€€€€€‰½½°…µ‰¥Õ½ÕÌ€ô™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð‘¥Í½ÕÉÍ”´ù½Õ¹Ðì€¬­¤¤ì4(€€€€€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹‘¥‘…Ñ”€ô€™‘¥Í½ÕÉÍ”´ù¥Ñ•µÍm¥tì4(€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä€ô€™…¹‘¥‘…Ñ”´ù•¹Ñ¥Ñäì4(€€€€€€€€€€€¥˜€¡…¹‘¥‘…Ñ”´ù…¹¡½É}½¹±äñð…ÉÕµ•¹Ñ}µ…Ñ ¡•¹Ñ¥Ñä±…±±½Ý•‘lÉt¤€„ôI=1}5Q ñð4(€€€€€€€€€€€€€€€Í…µ•}É•™•É•¹Ð¡•¹Ñ¥Ñä±É½±•ÍlÁt±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤ñð4(€€€€€€€€€€€€€€€Í…µ•}É•™•É•¹Ð¡•¹Ñ¥Ñä±É½±•ÍlÅt±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€¥˜€¡Á…ÉÑ¥¥Á…¹Ð€˜˜€…Í…µ•}É•™•É•¹Ð ™Á…ÉÑ¥¥Á…¹Ð´ù•¹Ñ¥Ñä±•¹Ñ¥Ñä±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤¤ì4(€€€€€€€€€€€€€€€…µ‰¥Õ½ÕÌ€ôÑÉÕ”ì4(€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€ô4(€€€€€€€€€€€Á…ÉÑ¥¥Á…¹Ð€ô…¹‘¥‘…Ñ”ì4(€€€€€€€ô4(€€€€€€€¥˜€¡Á…ÉÑ¥¥Á…¹Ð€˜˜€……µ‰¥Õ½ÕÌ¤ì4(€€€€€€€€€€€‰¥¹‘}É•™•É•¹Ð¡É½±•ÍlÉt±Á…ÉÑ¥¥Á…¹Ð±ÕÍ•¤ì4(€€€€€€€€€€€±…ÕÍ”´ù…‘©Õ¹Ð€ô±¥¹¬ì4(€€€€€€€ô4(€€€ô4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©•¹±¥Í¡}Á…ÉÑ¥¥Á±”¡½¹ÍÐY•Éˆ€©Ù•Éˆ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐÍÑÉÕÐì½¹ÍÐ¡…È€©‰…Í”°€©Á…ÍÐ°€©Á…ÉÑ¥¥Á±”ìô¥ÉÉ•Õ±…Émt€ôì4(€€€€€€€ì‰‰É•…¬ˆ°‰‰É½­”ˆ°‰‰É½­•¸‰ô±ì‰‰É¥¹œˆ°‰‰É½Õ¡Ðˆ°‰‰É½Õ¡Ð‰ô±ì‰‰Õäˆ°‰‰½Õ¡Ðˆ°‰‰½Õ¡Ð‰ô°4(€€€€€€€ì‰¡½½Í”ˆ°‰¡½Í”ˆ°‰¡½Í•¸‰ô±ì‰‘É¥¹¬ˆ°‰‘É…¹¬ˆ°‰‘ÉÕ¹¬‰ô±ì‰•…Ðˆ°‰…Ñ”ˆ°‰•…Ñ•¸‰ô°4(€€€€€€€ì‰½µ”ˆ°‰…µ”ˆ°‰½µ”‰ô±ì‰™¥¹ˆ°‰™½Õ¹ˆ°‰™½Õ¹‰ô±ì‰™½É•Ðˆ°‰™½É½Ðˆ°‰™½É½ÑÑ•¸‰ô°4(€€€€€€€ì‰•Ðˆ°‰½Ðˆ°‰½Ð‰ô±ì‰¥Ù”ˆ°‰…Ù”ˆ°‰¥Ù•¸‰ô±ì‰¼ˆ°‰Ý•¹Ðˆ°‰½¹”‰ô°4(€€€€€€€ì‰±•…Ù”ˆ°‰±•™Ðˆ°‰±•™Ð‰ô±ì‰µ••Ðˆ°‰µ•Ðˆ°‰µ•Ð‰ô°4(€€€€€€€ì‰±•¹ˆ°‰±•¹Ðˆ°‰±•¹Ð‰ô±ì‰µ…­”ˆ°‰µ…‘”ˆ°‰µ…‘”‰ô±ì‰Á…äˆ°‰Á…¥ˆ°‰Á…¥‰ô°4(€€€€€€€ì‰É•…ˆ°‰É•…ˆ°‰É•…‰ô±ì‰ÉÕ¸ˆ°‰É…¸ˆ°‰ÉÕ¸‰ô±ì‰Í•”ˆ°‰Í…Üˆ°‰Í••¸‰ô±ì‰Í•±°ˆ°‰Í½±ˆ°‰Í½±‰ô°4(€€€€€€€ì‰Í•¹ˆ°‰Í•¹Ðˆ°‰Í•¹Ð‰ô±ì‰Í¡½Üˆ°‰Í¡½Ý•ˆ°‰Í¡½Ý¸‰ô±ì‰Í±••Àˆ°‰Í±•ÁÐˆ°‰Í±•ÁÐ‰ô°4(€€€€€€€ì‰ÍÝ¥´ˆ°‰ÍÝ…´ˆ°‰ÍÝÕ´‰ô±ì‰Ñ…­”ˆ°‰Ñ½½¬ˆ°‰Ñ…­•¸‰ô°4(€€€€€€€ì‰Ñ•… ˆ°‰Ñ…Õ¡Ðˆ°‰Ñ…Õ¡Ð‰ô±ì‰Ñ•±°ˆ°‰Ñ½±ˆ°‰Ñ½±‰ô°4(€€€€€€€ì‰Õ¹‘•ÉÍÑ…¹ˆ°‰Õ¹‘•ÉÍÑ½½ˆ°‰Õ¹‘•ÉÍÑ½½‰ô±ì‰ÝÉ¥Ñ”ˆ°‰ÝÉ½Ñ”ˆ°‰ÝÉ¥ÑÑ•¸‰ô4(€€€ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡¥ÉÉ•Õ±…È¤½Í¥é•½˜ ©¥ÉÉ•Õ±…È¤ì€¬­¤¤4(€€€€€€€¥˜€ …ÍÑÉµÀ¡Ù•Éˆ´ù•¸±¥ÉÉ•Õ±…Ém¥t¹‰…Í”¤€˜˜€…ÍÑÉµÀ¡Ù•Éˆ´ùÁ…ÍÐ±¥ÉÉ•Õ±…Ém¥t¹Á…ÍÐ¤¤4(€€€€€€€€€€€É•ÑÕÉ¸¥ÉÉ•Õ±…Ém¥t¹Á…ÉÑ¥¥Á±”ì4(€€€Í¥é•}Ð‰åÑ•Ì€ôÍÑÉ±•¸¡Ù•Éˆ´ùÁ…ÍÐ¤ì4(€€€É•ÑÕÉ¸‰åÑ•Ì€øô€ÉÔ€˜˜€…ÍÑÉµÀ¡Ù•Éˆ´ùÁ…ÍÐ­‰åÑ•Ì´ÉÔ°‰•ˆ¤€üÙ•Éˆ´ùÁ…ÍÐ€è9U10ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°…•¹Ñ±•ÍÍ}•Ù•¹Ñ}Í¡…Á”¡½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”¤ì4(€€€½¹ÍÐ±…ÕÍ”€©±…ÕÍ”€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€½¹ÍÐY•Éˆ€©Ù•Éˆ€ô±…ÕÍ”´ùÙ•Éˆì4(€€€É•ÑÕÉ¸¡¥ÍÑ½É¥…±}•Ù•¹Ð¡¹½‘”¤€˜˜Ù•Éˆ€˜˜€¡Ù•Éˆ´ùÉ½±•Ì€˜I}%IP¤€˜˜€…Ù•Éˆ´ù½‰©•Ñ}±¥¹¬€˜˜4(€€€€€€€€€€€…µ¥ÍÍ¥¹}É½±•Ì¡±…ÕÍ”¤€˜˜€…ÁÉ•Í•¹Ð ™±…ÕÍ”´ùÍÕ‰©•Ð¤€˜˜ÁÉ•Í•¹Ð ™±…ÕÍ”´ù½‰©•Ð¤€˜˜4(€€€€€€€€€€±…ÕÍ”´ùÑ¥µ”€„ôQ%5}YIe}dì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°¡½½Í•}Õ¹•áÁÉ•ÍÍ•‘}…•¹Ð¡M•¹Ñ•¹•9½‘”€©¹½‘”°¹Ñ¥Ñä€¨©É½±•Ì°½¹ÍÐI½±•½¹ÍÑÉ…¥¹Ð€©…±±½Ý•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”¤ì4(€€€¥˜€ ……•¹Ñ±•ÍÍ}•Ù•¹Ñ}Í¡…Á”¡¹½‘”¤ñð€¡‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”´ùÍ…ÑÕÉ…Ñ•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}ÐÉ½±”€ô€ÄìÉ½±”€ð€Ðì€¬­É½±”¤ì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä€ôÉ½±•ÍmÉ½±•tì4(€€€€€€€¥˜€ …ÁÉ•Í•¹Ð¡•¹Ñ¥Ñä¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€½¹ÍÐ9½µ¥¹…°€©¡•…€ô€™•¹Ñ¥Ñä´ù¡•…ì4(€€€€€€€¥˜€¡¡•…´ù½Á…ÅÕ”ñð€¡…±±½Ý•‘mÉ½±•t¹ÑåÁ•Ì€˜˜€…¡•…´ù¡•±‘}±…‰•°€˜˜4(€€€€€€€€€€€€ „¡•¹Ñ¥Ñå}ÑåÁ•Ì¡¡•…¤€˜…±±½Ý•‘mÉ½±•t¹ÑåÁ•Ì€˜ù5}M5}=Q!H¤ñð4(€€€€€€€€€€€€…ÉÕµ•¹Ñ}µ…Ñ ¡•¹Ñ¥Ñä±…±±½Ý•‘mÉ½±•t¤€„ôI=1}5Q ¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(4(€€€½¹ÍÐ¡…È€©Á…ÉÑ¥¥Á±”€ô•¹±¥Í¡}Á…ÉÑ¥¥Á±”¡¹½‘”´ù±…ÕÍ”¹Ù•Éˆ¤ì4(€€€¥˜€ …Á…ÉÑ¥¥Á±”¤É•ÑÕÉ¸™…±Í”ì4(€€€€¼¨‰…É”™½É´Í¡…É•‰äÑ¡”É•ÍÕ±ÐµÍÑ…Ñ”É…µµ…È…¸‘•ÍÉ¥‰”„ÍÑ…Ñ”4(€€€€€€¥¹ÍÑ•…½˜Ñ¡”Í½ÕÉ”•Ù•¹Ð¸€¨¼4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡Ù•É‰}…ÍÁ•ÑÌ¤½Í¥é•½˜ ©Ù•É‰}…ÍÁ•ÑÌ¤ì€¬­¤¤4(€€€€€€€¥˜€¡Ù•É‰}…ÍÁ•ÑÍm¥t¹•¹±¥Í¡}ÍÑ…Ñ”€˜˜€…ÍÑÉµÀ¡Ù•É‰}…ÍÁ•ÑÍm¥t¹•¹±¥Í¡}ÍÑ…Ñ”±Á…ÉÑ¥¥Á±”¤¤4(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€¹½‘”´ù±…ÕÍ”¹Á…ÍÍ¥Ù•}Á…ÉÑ¥¥Á±”€ôÁ…ÉÑ¥¥Á±”ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°¡½½Í•}•¹ÑÉå}É•¹‘•É¥¹œ¡±…ÕÍ”€©±…ÕÍ”¤ì4(€€€¥˜€ …±…ÕÍ”´ù©…Á…¹•Í•}•¹ÑÉäñð€…±…ÕÍ”´ùÙ•Éˆñð€„¡±…ÕÍ”´ùÙ•Éˆ´ù™±…Ì€˜Y	}1%9-}	=I	1¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€±…ÕÍ”…¹‘¥‘…Ñ”€ô€©±…ÕÍ”ì4(€€€…¹‘¥‘…Ñ”¹©…Á…¹•Í•}•¹ÑÉä€ô™…±Í”ì4(€€€¥˜€¡…ÉÕµ•¹Ñ}µ…Ñ  ™±…ÕÍ”´ù±½…Ñ¥½¸±±…ÕÍ•}…ÉÕµ•¹Ð ™…¹‘¥‘…Ñ”°È¤¤€ôôI=1}5Q ¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€½¹ÍÐY•Éˆ€©Í•±•Ñ•€ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡½¹Ñ•áÑÕ…±}Ù•É‰Ì¤½Í¥é•½˜ ©½¹Ñ•áÑÕ…±}Ù•É‰Ì¤ì€¬­¤¤ì4(€€€€€€€½¹ÍÐY•Éˆ€©Ù•Éˆ€ô€™½¹Ñ•áÑÕ…±}Ù•É‰Ím¥tì4(€€€€€€€¥˜€ „¡Ù•Éˆ´ù™±…Ì€˜€¡Y	}9QIe}91=MñY	}9QIe}5=U9Q¤¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€…¹‘¥‘…Ñ”¹Ù•Éˆ€ôÙ•Éˆì4(€€€€€€€¥˜€¡…ÉÕµ•¹Ñ}µ…Ñ  ™±…ÕÍ”´ù±½…Ñ¥½¸±±…ÕÍ•}…ÉÕµ•¹Ð ™…¹‘¥‘…Ñ”°È¤¤€„ôI=1}5Q ¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡Í•±•Ñ•¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Í•±•Ñ•€ôÙ•Éˆì4(€€€ô4(€€€¥˜€ …Í•±•Ñ•¤É•ÑÕÉ¸™…±Í”ì4(€€€±…ÕÍ”´ùÙ•Éˆ€ôÍ•±•Ñ•ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}¹½µ¥¹…±}±…‰•°¡9½µ¥¹…°€©¹½µ¥¹…°°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°‰½½°•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ±…ÕÍ”€©±…ÕÍ”°½¹ÍÐI•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€¥˜€ …±…ÕÍ”´ùÍ•µ…¹Ñ¥}É½±•ÌñðÍ•±•Ñ}Í•¹Í”¡¹½µ¥¹…°±…±±½Ý•±•¹±¥Í ±±…ÕÍ”´ù…ÍÁ•ÑÕ…°°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ÕÍ•´ùÍ•¹Í•}…±¥¹µ•¹Ð±±…ÕÍ”´ù½µÁ½Í¥Ñ•}ÁÉ•‘¥…Ñ•Ì¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€¥˜€ …ÕÍ•´ù•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ìñð¹½µ¥¹…°´ù½Á…ÅÕ”ñð¹½µ¥¹…°´ùÍ•¹Í”ñð…±±½Ý•¹ÍÕ‰ÑåÁ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€Õ¥¹ÐÌÉ}ÐÑåÁ•Ìì4(€€€½¹ÍÐ5‘M•¹Í”€©±…‰•°€ôµ‘}Í•¹Í•Í}•ÅÕ¥Ù…±•¹Ñ}±…‰•°¡¹½µ¥¹…°´ù…¹‘¥‘…Ñ•Ì±•¹±¥Í ±…±±½Ý•¹ÑåÁ•Ì±…±±½Ý•¹ÍÑÉ¥Ð°™ÑåÁ•Ì¤ì4(€€€¥˜€ …±…‰•°¤É•ÑÕÉ¸™…±Í”ì4(€€€¹½µ¥¹…°´ùÍ•¹Í”€ô±…‰•°ì4(€€€¹½µ¥¹…°´ùÍ•¹Í•}•ÍÑ…‰±¥Í¡•€ô™…±Í”ì4(€€€¹½µ¥¹…°´ùÍ•¹Í•}ÑåÁ•Ì€ôÑåÁ•Ìì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í”¡±…ÕÍ”€©Œ°‰½½°•¹±¥Í ¤ì4(€€€½¹ÍÐAÉ•‘¥…Ñ¥Ù•M•¹Í”€©Í•¹Í”€ôŒ´ùÁÉ•‘¥…Ñ¥Ù•}Í•¹Í”ì4(€€€¥˜€ …Í•¹Í”¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€Õ¹Í¥¹•ÑåÁ•Ì€ô•¹Ñ¥Ñå}ÑåÁ•Ì ™Œ´ùÍÕ‰©•Ð¹¡•…¤ì4(€€€¥˜€ …ÑåÁ•Ìñð€¡ÑåÁ•Ì€˜5}M5}=Q!H¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡ÑåÁ•Ì€˜5}M5}1=Q%=8¤ÑåÁ•Ì€˜ôù5}M5}=I9%iQ%=8ì4(€€€¥˜€ …•¹±¥Í ¤É•ÑÕÉ¸€„¡ÑåÁ•Ì€˜ùÍ•¹Í”´ù©…Á…¹•Í•}ÍÕ‰©•ÑÌ¤ì4(€€€½¹ÍÐAÉ•‘¥…Ñ¥Ù•M•¹Í”€©Í•±•Ñ•€ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í•Ì¤½Í¥é•½˜ ©ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í•Ì¤ì€¬­¤¤ì4(€€€€€€€½¹ÍÐAÉ•‘¥…Ñ¥Ù•M•¹Í”€©…¹‘¥‘…Ñ”€ô€™ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í•Ím¥tì4(€€€€€€€¥˜€¡ÍÑÉµÀ¡Í•¹Í”´ùÍÕÉ™…”¹•¸±…¹‘¥‘…Ñ”´ùÍÕÉ™…”¹•¸¤ñð€¡ÑåÁ•Ì€˜ù…¹‘¥‘…Ñ”´ù•¹±¥Í¡}ÍÕ‰©•ÑÌ¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡Í•±•Ñ•¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Í•±•Ñ•€ô…¹‘¥‘…Ñ”ì4(€€€ô4(€€€¥˜€ …Í•±•Ñ•¤É•ÑÕÉ¸™…±Í”ì4(€€€Œ´ùÁÉ•‘¥…Ñ¥Ù•}Í•¹Í”€ôÍ•±•Ñ•ì4(€€€Œ´ùÅÕ…±¥Ñä€ô€™Í•±•Ñ•´ùÍÕÉ™…”ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Ñ•Éµ}É½±•}•Ù¥‘•¹”¡½¹ÍÐ9½µ¥¹…°€©¹½µ¥¹…°°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•¤ì4(€€€€¼¨I•¹‘•É¥¹œ„É•™¥¹•…ÉÕµ•¹Ðµ…ä‘•Á•¹½¸Ý¡¥ ÍÁ•¥™¥ŒÍ•¹Í”¥Ð¡…Ì¸€¨¼4(€€€¥˜€¡…±±½Ý•¹ÍÕ‰ÑåÁ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€Õ¹Í¥¹•ÑåÁ•Ì€ô…±±½Ý•¹ÑåÁ•Ì€˜ù5}M5}=Q!Hì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð¹½µ¥¹…°´ù…¹‘¥‘…Ñ•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œ€ô€™¹½µ¥¹…°´ù…¹‘¥‘…Ñ•Ì¹¥Ñ•µÍm¥tì4(€€€€€€€¥˜€¡É•…‘¥¹}µ…Ñ ¡É•…‘¥¹œ±…±±½Ý•¤€„ôI=1}5Q ¤½¹Ñ¥¹Õ”ì4(€€€€€€€Õ¹Í¥¹•±•á¥…°€ôµ‘}Í•¹Í•Í}É½±•}ÑåÁ•Ì¡É•…‘¥¹œ¤€˜ù5}M5}=Q!Hì4(€€€€€€€Õ¹Í¥¹•Ñ…á½¹½µ¥Œ€ôµ‘}Í•¹Í•Í}…±¥¹µ•¹Ñ}É½±•}ÑåÁ•Ì¡É•…‘¥¹œ¤€˜ù5}M5}=Q!Hì4(€€€€€€€¥˜€ …ÑåÁ•Ì€˜˜€¡±•á¥…°ðÑ…á½¹½µ¥Œ¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€€€€€€¼¨Q¡”½…ÉÍ”]½É‘9•Ð…¹¥µ…°±…ÍÌ…±Í¼¥¹±Õ‘•Ì…¹¥µ…°‰½‘äÁ…ÉÑÌ¸€¨¼4(€€€€€€€¥˜€  ¡±•á¥…°€˜ù5}M5}9%50¤ðÑ…á½¹½µ¥Œ¤€˜ÑåÁ•Ì¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€ô4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•Q•ÉµI½±”Ñ•Éµ}É½±”¡½¹ÍÐ±…ÕÍ”€©Œ°Í¥é•}Ð¥¹‘•à¤ì4(€€€Õ¹Í¥¹•É½±”€ô±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡Œ±¥¹‘•à¤ì4(€€€¥˜€¡É½±”€ôôI}MU	)P¤É•ÑÕÉ¸5}19U}QI5}MU	)Pì4(€€€¥˜€¡É½±”€ôôI}%IP¤É•ÑÕÉ¸5}19U}QI5}=	)Pì4(€€€¥˜€¡É½±”€ôôI}Q=A%¤É•ÑÕÉ¸5}19U}QI5}Q=A%ì4(€€€¥˜€¡É½±”€ôôI}%9QI1=UQ=H¤É•ÑÕÉ¸5}19U}QI5}%9QI1=UQ=Hì4(€€€¥˜€¡É½±”€ôôI}M=UI¤É•ÑÕÉ¸5}19U}QI5}M=UIì4(€€€¥˜€¡¥¹‘•à€øô€ÑÔ¤É•ÑÕÉ¸5}19U}QI5}QQ!59Pì4(€€€¥˜€¡É½±”€ôôI}M%Q¤É•ÑÕÉ¸5}19U}QI5}M%Qì4(€€€¥˜€¡Œ´ùÁ±…”ñð€¡Œ´ùÙ•É‰…±}­¥¹€ôôYI	1}UIQ%Y}MQQ€˜˜±¥¹­•‘}Á±…”¡Œ±É½±”¤¤¤4(€€€€€€€É•ÑÕÉ¸5}19U}QI5}1=Q%=8ì4(€€€É•ÑÕÉ¸É½±”€ôôI}I%A%9P€ü5}19U}QI5}I%A%9P€è5}19U}QI5}MQ%9Q%=8ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°¡½±‘}¹½µ¥¹…±}±…‰•°¡9½µ¥¹…°€©¹½µ¥¹…°°I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°5‘1…¹Õ…•Q•ÉµI½±”É½±”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€M±¥”±…ÕÍ”°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€5‘1…¹Õ…•A¥•”€©Á¥•”€ôÕÍ•´ùÁ…ÉÑ¥…±}¹½µ¥¹…±Ìì4(€€€M±¥”É…Ü€ô¹½µ¥¹…°´ùÍÕÉ™…”ì4(€€€¥˜€ …Á¥•”ñðÁ¥•”´ùÑ•Éµ}½Õ¹Ð€ôô5}19U}QI5}1%5%Pñð¹½µ¥¹…°´ù½Á…ÅÕ”ñð4(€€€€€€€¹½µ¥¹…°´ùÁÉ½¹½Õ¸ñð¹½µ¥¹…°´ù¹…µ”¹‰åÑ•Ìñð¹½µ¥¹…°´ù…µ‰¥Õ½ÕÍ}É•™•É•¹”ñð€…É…Ü¹‰åÑ•Ìñð4(€€€€€€€¹½µ¥¹…°´ù•áÁÉ•ÍÍ•‘}‘•Ñ•Éµ¥¹•È€ôôQ}Q!%Lñð¹½µ¥¹…°´ù•áÁÉ•ÍÍ•‘}‘•Ñ•Éµ¥¹•È€ôôQ}Q!Pñð4(€€€€€€€Ñ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡¹½µ¥¹…°´ùÁ½ÍÍ•ÍÍ½È¤ñð4(€€€€€€€É…Ü¹Ñ•áÐ€ð±…ÕÍ”¹Ñ•áÐñðÉ…Ü¹Ñ•áÐ­É…Ü¹‰åÑ•Ì€ø±…ÕÍ”¹Ñ•áÐ­±…ÕÍ”¹‰åÑ•Ìñð4(€€€€€€€€…Ñ•Éµ}É½±•}•Ù¥‘•¹”¡¹½µ¥¹…°±…±±½Ý•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€Í¥é•}Ð‰•¥¸€ôÕÍ•´ùÍ•¹Ñ•¹•}‰•¥¸€¬€¡Í¥é•}Ð¤¡É…Ü¹Ñ•áÐµÕÍ•´ùÍ•¹Ñ•¹•}Ñ•áÐ¤ì4(€€€5‘1…¹Õ…•Q•É´Ñ•É´€ôíí‰•¥¸±‰•¥¸­É…Ü¹‰åÑ•Íô±É½±•ôì4(€€€Í¥é•}Ð…Ð€ôÁ¥•”´ùÑ•Éµ}½Õ¹Ð¬¬ì4(€€€Ý¡¥±”€¡…Ð€˜˜Á¥•”´ùÑ•ÉµÍm…Ð´ÅÕt¹Í½ÕÉ”¹‰•¥¸€ø‰•¥¸¤ì4(€€€€€€€Á¥•”´ùÑ•ÉµÍm…Ñt€ôÁ¥•”´ùÑ•ÉµÍm…Ð´ÅÕtì4(€€€€€€€€´µ…Ðì4(€€€ô4(€€€Á¥•”´ùÑ•ÉµÍm…Ñt€ôÑ•É´ì4(€€€¹½µ¥¹…°´ù¡•±‘}±…‰•°€ôÑÉÕ”ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•ÍÕ±Ñ}ÍÕ‰©•Ñ}ÁÉ½Ù•¡½¹ÍÐ±…ÕÍ”€©±…ÕÍ”¤ì4(€€€¥˜€¡±…ÕÍ”´ùÙ•É‰…±}­¥¹€„ôYI	1}IMU1Q}MQQ¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€½¹ÍÐ¹Ñ¥Ñä€©ÍÕ‰©•Ð€ô€™±…ÕÍ”´ùÍÕ‰©•Ðì4(€€€½¹ÍÐ9½µ¥¹…°€©¡•…€ô€™ÍÕ‰©•Ð´ù¡•…ì4(€€€Õ¹Í¥¹•¡…È¥¹¥Ñ¥…°€ô¡•…´ùÍÕÉ™…”¹‰åÑ•Ì€ü€¡Õ¹Í¥¹•¡…È¥¡•…´ùÍÕÉ™…”¹Ñ•áÑlÁt€è€ÁÔì4(€€€€¼¨‰…É”…Á¥Ñ…±¥é•‘¥Ñ¥½¹…Éä…¹‘¥‘…Ñ”…¸ÍÑ¥±°‘•¹½Ñ”„ÁÉ½Á•È¹…µ”¸€¨¼4(€€€¥˜€ …¡•…´ù¹½Õ¸€˜˜¡•…´ù…¹‘¥‘…Ñ•Ì¹½Õ¹Ð€˜˜¡•…´ù•áÁÉ•ÍÍ•‘}‘•Ñ•Éµ¥¹•È€ôôQ}9=9€˜˜4(€€€€€€€€…¡•…´ùÁ½ÍÍ•ÍÍ½È€˜˜ÍÕ‰©•Ð´ùÉ•±…Ñ¥½¸€ôô9=5%91}M%5A1€˜˜€…¡•…´ù…¹Ñ••‘•¹Ñ}¥‘•¹Ñ¥Ñä€˜˜4(€€€€€€€¥¹¥Ñ¥…°€øô€œ€˜˜¥¹¥Ñ¥…°€ðô€hœ¤É•ÑÕÉ¸™…±Í”ì4(€€€Õ¹Í¥¹•ÑåÁ•Ì€ô•¹Ñ¥Ñå}ÑåÁ•Ì¡¡•…¤ì4(€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•€ô±…ÕÍ•}…ÉÕµ•¹Ð¡±…ÕÍ”°À¤ì4(€€€É•ÑÕÉ¸ÑåÁ•Ì€˜˜€„¡ÑåÁ•Ì€˜ù…±±½Ý•¹ÑåÁ•Ì¤€˜˜…ÉÕµ•¹Ñ}µ…Ñ ¡ÍÕ‰©•Ð±…±±½Ý•¤€ôôI=1}5Q ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}±…ÕÍ”¡M•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€‰½½°Í½ÕÉ•}•¹±¥Í °‰½½°™…ÑÕ…°°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€M•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€±…ÕÍ”€©Œ€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€¥˜€¡Œ´ù…µ‰¥Õ½ÕÍ}Ñ•¹Í”¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Œ´ù±½…Ñ¥Ù•}É•™•É•¹•Ì¤ì4(€€€€€€€Œ´ùÍÑ…Ñ•‘}±½…Ñ¥½¸€ôÁ±…•}…ÉÕµ•¹Ð¡Œ°È¤€˜˜ÁÉ•Í•¹Ð ™Œ´ù±½…Ñ¥½¸¤€˜˜€…Œ´ù±½…Ñ¥½¸¹¡•…¹ÁÉ½¹½Õ¸ì4(€€€€€€€Œ´ùÍÑ…Ñ•‘}Í¥Ñ”€ôÁÉ•Í•¹Ð ™Œ´ùÍ¥Ñ”¤€˜˜€…Œ´ùÍ¥Ñ”¹¡•…¹ÁÉ½¹½Õ¸ì4(€€€ô4(€€€¥˜€¡¹½‘”´ùÑ•¹Í•}‰…Í¥Ì¹‰åÑ•Ì¤ì4(€€€€€€€Í¥é•}Ð‰•¥¸€ôÕÍ•´ùÍ•¹Ñ•¹•}‰•¥¸€¬€¡Í¥é•}Ð¤¡¹½‘”´ùÑ•¹Í•}‰…Í¥Ì¹Ñ•áÐµÕÍ•´ùÍ•¹Ñ•¹•}Ñ•áÐ¤ì4(€€€€€€€¥¹±Õ‘•}É•™•É•¹” ™ÕÍ•´ùÑ•¹Í•}‰…Í¥Ì°¡5‘¡…ÑMÁ…¸¥í‰•¥¸±‰•¥¸­¹½‘”´ùÑ•¹Í•}‰…Í¥Ì¹‰åÑ•Íô¤ì4(€€€ô4(€€€¹Ñ¥Ñä€©É½±•ÍlÑÔ­1UM}IU59Q}1%5%Qtì4(€€€Í¥é•}ÐÉ½±•}½Õ¹Ð€ô±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡Œ¤ì4(€€€™½È€¡Í¥é•}ÐÉ½±”€ô€ÀìÉ½±”€ðÉ½±•}½Õ¹Ðì€¬­É½±”¤É½±•ÍmÉ½±•t€ô±…ÕÍ•}•¹Ñ¥Ñä¡Œ±É½±”¤ì4(€€€½¹ÍÐ¹Ñ¥Ñä€©ÍÕ‰©•Ð€ôÉ½±•ÍlÁtì4(€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•‘lÑÔ­1UM}IU59Q}1%5%Qtì4(€€€™½È€¡Í¥é•}ÐÉ½±”€ô€ÀìÉ½±”€ðÉ½±•}½Õ¹Ðì€¬­É½±”¤4(€€€€€€€…±±½Ý•‘mÉ½±•t€ô±…ÕÍ•}…ÉÕµ•¹Ð¡Œ±É½±”¤ì4(€€€™½È€¡Í¥é•}ÐÉ½±”€ô€ÀìÉ½±”€ðÉ½±•}½Õ¹Ðì€¬­É½±”¤ì4(€€€€€€€¹Ñ¥Ñä€©•¹Ñ¥Ñä€ôÉ½±•ÍmÉ½±•tì4(€€€€€€€¥˜€¡•¹Ñ¥Ñä´ùÉ•±…Ñ¥½¸€„ô9=5%91}M%5A1¤ì4(€€€€€€€€€€€¹Ñ¥Ñä…¹¡½È€ôì¹¡•…õ•¹Ñ¥Ñä´ùÉ•±…Ñ•‘ôì4(€€€€€€€€€€€I½±•½¹ÍÑÉ…¥¹Ð…ÍÍ½¥…Ñ¥½¸€ôìÁôì4(€€€€€€€€€€€‰½½°­¹½Ý¸€ôÉ•Í½±Ù•}¹½µ¥¹…±}±…‰•° ™…¹¡½È¹¡•…±…ÍÍ½¥…Ñ¥½¸±Í½ÕÉ•}•¹±¥Í ±Œ±ÕÍ•¤ì4(€€€€€€€€€€€¥˜€ …É½Õ¹‘}‘•ÍÉ¥ÁÑ¥½¸ ™…¹¡½È±‘¥Í½ÕÉÍ”±Í½ÕÉ•}•¹±¥Í ±…ÍÍ½¥…Ñ¥½¸±­¹½Ý¸±ÕÍ•¤€˜˜4(€€€€€€€€€€€€€€€€…¡½±‘}¹½µ¥¹…±}±…‰•° ™…¹¡½È¹¡•…±…ÍÍ½¥…Ñ¥½¸±5}19U}QI5}QQ!59P±¹½‘”´ùÉ…Ü±ÕÍ•¤¤4(€€€€€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€•¹Ñ¥Ñä´ùÉ•±…Ñ•€ô…¹¡½È¹¡•…ì4(€€€€€€€ô4(€€€€€€€‰½½°Í•±•Ñ•€ôÉ•Í½±Ù•}¹½µ¥¹…±}±…‰•° ™•¹Ñ¥Ñä´ù¡•…±…±±½Ý•‘mÉ½±•t±Í½ÕÉ•}•¹±¥Í ±Œ±ÕÍ•¤ì4(€€€€€€€¥˜€¡ÕÍ•´ùÉ½Õ¹‘•¤ì4(€€€€€€€€€€€¥˜€ …É½Õ¹‘}‘•ÍÉ¥ÁÑ¥½¸¡•¹Ñ¥Ñä±‘¥Í½ÕÉÍ”±Í½ÕÉ•}•¹±¥Í ±…±±½Ý•‘mÉ½±•t±Í•±•Ñ•±ÕÍ•¤€˜˜4(€€€€€€€€€€€€€€€€…¡½±‘}¹½µ¥¹…±}±…‰•° ™•¹Ñ¥Ñä´ù¡•…±…±±½Ý•‘mÉ½±•t±Ñ•Éµ}É½±”¡Œ±É½±”¤±¹½‘”´ùÉ…Ü±ÕÍ•¤¤4(€€€€€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô•±Í”¥˜€ …Í•±•Ñ•¤ì4(€€€€€€€€€€€½¹ÍÐI•™•É•¹Ð€©­¹½Ý¸€ôÍÑ…Ñ•‘}É•™•É•¹Ð¡•¹Ñ¥Ñä±‘¥Í½ÕÉÍ”±Í½ÕÉ•}•¹±¥Í ±…±±½Ý•‘mÉ½±•t¤ì4(€€€€€€€€€€€¥˜€ …­¹½Ý¸¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€•¹Ñ¥Ñä´ù¡•…¹Í•¹Í”€ô­¹½Ý¸´ù•¹Ñ¥Ñä¹¡•…¹Í•¹Í”ì4(€€€€€€€€€€€•¹Ñ¥Ñä´ù¡•…¹Í•¹Í•}•ÍÑ…‰±¥Í¡•€ôÑÉÕ”ì4(€€€€€€€€€€€•¹Ñ¥Ñä´ù¡•…¹Í•¹Í•}ÑåÁ•Ì€ô­¹½Ý¸´ù•¹Ñ¥Ñä¹¡•…¹Í•¹Í•}ÑåÁ•Ìì4(€€€€€€€€€€€•¹Ñ¥Ñä´ù¡•…¹‘¥Í½ÕÉÍ•}¥‘•¹Ñ¥Ñä€ô­¹½Ý¸´ù•¹Ñ¥Ñä¹¡•…¹‘¥Í½ÕÉÍ•}¥‘•¹Ñ¥Ñäì4(€€€€€€€€€€€ÕÍ•}É•™•É•¹”¡ÕÍ•±­¹½Ý¸´ùÍ½ÕÉ”¤ì4(€€€€€€€ô4(€€€€€€€½¹ÍÐAÉ½¹½Õ¸€©ÁÉ½¹½Õ¸€ô•¹Ñ¥Ñä´ù¡•…¹ÁÉ½¹½Õ¸ì4(€€€€€€€¥˜€¡•¹Ñ¥Ñä´ù¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”ñð€…Ñ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡ÁÉ½¹½Õ¸¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€¡‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”´ùÍ…ÑÕÉ…Ñ•¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¥˜€ …‘¥Í½ÕÉÍ”ñð€…‘¥Í½ÕÉÍ”´ù½Õ¹Ð¤ì4(€€€€€€€€€€€¥˜€¡ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}%Qtñð…ÉÕµ•¹Ñ}µ…Ñ ¡•¹Ñ¥Ñä±…±±½Ý•‘mÉ½±•t¤€„ôI=1}5Q ¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€ô4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•á±Õ‘”€ôÉ½±”€üÍÕ‰©•Ð€è9U10ì4(€€€€€€€½¹ÍÐI•™•É•¹Ð€©…¹Ñ••‘•¹Ð€ô½µÁ…Ñ¥‰±•}É•™•É•¹Ð¡‘¥Í½ÕÉÍ”±•¹Ñ¥Ñä±•á±Õ‘”±…±±½Ý•‘mÉ½±•t°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡Œ±É½±”¤¤ì4(€€€€€€€¥˜€ ……¹Ñ••‘•¹Ðñð½µÁ•Ñ¥¹}±…ÕÍ”¡Í•¹Ñ•¹”±¥¹‘•à±•¹Ñ¥Ñä±•á±Õ‘”°™…¹Ñ••‘•¹Ð´ù•¹Ñ¥Ñä°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€…±±½Ý•‘mÉ½±•t±É•™•É•¹•}¥‘•¹Ñ¥Ñä¡ÕÍ•¤¤¤4(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€‰¥¹‘}É•™•É•¹Ð¡•¹Ñ¥Ñä±…¹Ñ••‘•¹Ð±ÕÍ•¤ì4(€€€€€€€€¼¨A•ÉÍ½¹…°ÁÉ½¹½Õ¹Ì…ÉÉäÁ•ÉÍÁ•Ñ¥Ù”…¹•¹‘•È¥¸Ñ¡”Í½ÕÉ”¸4(€€€€€€€€€€I•…±¥é”…¸¥¹…¹¥µ…Ñ”É•™•É•¹”…Ì¥ÑÌ¥‘•¹Ñ¥™¥•¹½Õ¸¥¹ÍÑ•…¸€¨¼4(€€€€€€€•¹Ñ¥Ñä´ù¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”€ôÉ•™•É•¹Ñ}­¥¹ ™…¹Ñ••‘•¹Ð´ù•¹Ñ¥Ñä¤€„ôII9Q}Q!%9€ü4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ÁÉ½¹½Õ¸€è9U10ì4(€€€€€€€¥˜€ …É½±”¤ÍÕ‰©•Ð€ô€™…¹Ñ••‘•¹Ð´ù•¹Ñ¥Ñäì4(€€€ô4(€€€¥˜€ …‰¥¹‘}Á±…•}É•™•É•¹”¡Í•¹Ñ•¹”±¥¹‘•à±Œ±‘¥Í½ÕÉÍ”±ÕÍ•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Œ´ùÍ•µ…¹Ñ¥}É½±•Ì€˜˜€…‰¥¹‘}½µ¥ÍÍ¥½¹Ì¡Œ±É½±•Ì±…±±½Ý•±‘¥Í½ÕÉÍ”±ÕÍ•¤€˜˜4(€€€€€€€€„¡ÕÍ•´ùÕ¹•áÁÉ•ÍÍ•‘}…•¹Ð€˜˜€…Í½ÕÉ•}•¹±¥Í €˜˜™…ÑÕ…°€˜˜4(€€€€€€€€€¡½½Í•}Õ¹•áÁÉ•ÍÍ•‘}…•¹Ð¡¹½‘”±É½±•Ì±…±±½Ý•±‘¥Í½ÕÉÍ”¤¤¤4(€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ …É•ÍÕ±Ñ}ÍÕ‰©•Ñ}ÁÉ½Ù•¡Œ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Œ´ùÁ±…”¤ì4(€€€€€€€Õ¹Í¥¹•ÑåÁ•Ì€ô•¹Ñ¥Ñå}ÑåÁ•Ì ™Œ´ùÍÕ‰©•Ð¹¡•…¤ì4(€€€€€€€¥˜€¡ÑåÁ•Ì€˜5}M5}1=Q%=8¤ÑåÁ•Ì€˜ôù5}M5}=I9%iQ%=8ì4(€€€€€€€Õ¹Í¥¹•Á±…•µ•¹Ð€ôÑåÁ•Ì€˜˜€„¡ÑåÁ•Ì€˜ùA=M%Q%=9}9%5Q¤€üA=M%Q%=9}9%5Q€è4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€ÑåÁ•Ì€˜˜€„¡ÑåÁ•Ì€˜ùA=M%Q%=9}A!eM%0¤€üA=M%Q%=9}A!eM%0€è€ÁÔì4(€€€€€€€¥˜€ „¡Á±…•µ•¹Ð€˜Œ´ùÁ±…•µ•¹Ñ}ÍÕ‰©•Ñ}ÑåÁ•Ì¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Œ´ùÁ±…•µ•¹Ñ}ÍÕ‰©•Ñ}ÑåÁ•Ì€ôÁ±…•µ•¹Ðì4(€€€ô4(€€€É•ÑÕÉ¸É•Í½±Ù•}ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í”¡Œ±Í½ÕÉ•}•¹±¥Í ¤€˜˜¡½½Í•}•¹ÑÉå}É•¹‘•É¥¹œ¡Œ¤ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥É•µ•µ‰•É}‰É…¹ ¡¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐI•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€¥˜€¡¹½‘”´ù©½¥¸€„ô)=%9}9=9¤ì4(€€€€€€€É•µ•µ‰•É}‰É…¹ ¡‘¥Í½ÕÉÍ”±Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ±ÕÍ•¤ì4(€€€€€€€É•µ•µ‰•É}‰É…¹ ¡‘¥Í½ÕÉÍ”±Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹±ÕÍ•¤ì4(€€€€€€€É•ÑÕÉ¸ì4(€€€ô4(€€€Í¥é•}Ð‰•¥¸€ôÕÍ•´ùÍ•¹Ñ•¹•}‰•¥¸€¬€¡Í¥é•}Ð¤¡¹½‘”´ùÍ½ÕÉ”¹Ñ•áÐµÕÍ•´ùÍ•¹Ñ•¹•}Ñ•áÐ¤ì4(€€€‘¥Í½ÕÉÍ”´ùÍ½ÕÉ”€ô€¡5‘¡…ÑMÁ…¸¥í‰•¥¸±‰•¥¸­¹½‘”´ùÍ½ÕÉ”¹‰åÑ•Íôì4(€€€É•µ•µ‰•É}±…ÕÍ”¡‘¥Í½ÕÉÍ”°™¹½‘”´ù±…ÕÍ”¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}ÑÉ•”¡M•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°4(€€€€€€€€€€€€€€€€€€€€€€€€‰½½°•¹±¥Í °‰½½°™±½Ü°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}…™Ñ•É}…ÍÍ•ÉÑ¥½¸¡M•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}ÐÁÉ••‘¥¹œ°Í¥é•}Ð™½±±½Ý¥¹œ°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°‰½½°•¹±¥Í °I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€¥Í½ÕÉÍ”½¹Ñ•áÐ€ôìÁôì4(€€€¥˜€¡‘¥Í½ÕÉÍ”¤½¹Ñ•áÐ€ô€©‘¥Í½ÕÉÍ”ì4(€€€½¹Ñ•áÐ¹•¹±¥Í €ô•¹±¥Í ì4(€€€½¹Ñ•áÐ¹¥‘•¹Ñ¥Ñä€ôÉ•™•É•¹•}¥‘•¹Ñ¥Ñä¡ÕÍ•¤ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð½¹Ñ•áÐ¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹Ñ•áÐ¹¥Ñ•µÍm¥t¹É½±•Ì€ô€ÁÔì4(€€€€€€€½¹Ñ•áÐ¹¥Ñ•µÍm¥t¹ÍÕ‰©•Ð€ô™…±Í”ì4(€€€ô4(€€€É•µ•µ‰•É}‰É…¹  ™½¹Ñ•áÐ±Í•¹Ñ•¹”±ÁÉ••‘¥¹œ±ÕÍ•¤ì4(€€€É•ÑÕÉ¸É•Í½±Ù•}ÑÉ•”¡Í•¹Ñ•¹”±™½±±½Ý¥¹œ°™½¹Ñ•áÐ±•¹±¥Í ±ÑÉÕ”±ÕÍ•¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}ÑÉ•”¡M•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°4(€€€€€€€€€€€€€€€€€€€€€€€€‰½½°•¹±¥Í °‰½½°™±½Ü°I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€¥˜€¡¹½‘”´ù©½¥¸€ôô)=%9}9=9¤É•ÑÕÉ¸É•Í½±Ù•}±…ÕÍ”¡Í•¹Ñ•¹”±¥¹‘•à±‘¥Í½ÕÉÍ”±•¹±¥Í ±™±½Ü±ÕÍ•¤ì4(€€€™±½Ü€ô™±½Ü€˜˜™…ÑÕ…±}É•±…Ñ¥½¸¡Í•¹Ñ•¹”±¹½‘”¤ì4(€€€¥˜€ …™±½Ü¤4(€€€€€€€É•ÑÕÉ¸É•Í½±Ù•}ÑÉ•”¡Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ±‘¥Í½ÕÉÍ”±•¹±¥Í ±™…±Í”±ÕÍ•¤€˜˜4(€€€€€€€€€€€€€€É•Í½±Ù•}ÑÉ•”¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹±‘¥Í½ÕÉÍ”±•¹±¥Í ±™…±Í”±ÕÍ•¤ì4(€€€€¼¨Q¡”ÑÉ•”ÍÑ½É•Ì„ÅÕ…±¥™¥•È™¥ÉÍÐ¸I•™•É•¹•Ì™½±±½ÜÍ½ÕÉ”½É‘•È¸€¨¼4(€€€‰½½°ÅÕ…±¥™¥•É}™¥ÉÍÐ€ôÍ•¹Ñ•¹”´ù¹½‘•Ím¹½‘”´ù™¥ÉÍÑt¹Í½ÕÉ”¹Ñ•áÐ€ð4(€€€€€€€€€€€€€€€€€€€€€€€€€€Í•¹Ñ•¹”´ù¹½‘•Ím¹½‘”´ùÍ•½¹‘t¹Í½ÕÉ”¹Ñ•áÐì4(€€€Í¥é•}ÐÁÉ••‘¥¹œ€ôÅÕ…±¥™¥•É}™¥ÉÍÐ€ü¹½‘”´ù™¥ÉÍÐ€è¹½‘”´ùÍ•½¹ì4(€€€Í¥é•}Ð™½±±½Ý¥¹œ€ôÅÕ…±¥™¥•É}™¥ÉÍÐ€ü¹½‘”´ùÍ•½¹€è¹½‘”´ù™¥ÉÍÐì4(€€€Í¥é•}Ð¡•±‘}‰•™½É”€ôÕÍ•´ùÁ…ÉÑ¥…±}¹½µ¥¹…±Ì€üÕÍ•´ùÁ…ÉÑ¥…±}¹½µ¥¹…±Ì´ùÑ•Éµ}½Õ¹Ð€è€ÁÔì4(€€€¥˜€ …É•Í½±Ù•}ÑÉ•”¡Í•¹Ñ•¹”±ÁÉ••‘¥¹œ±‘¥Í½ÕÉÍ”±•¹±¥Í ±ÑÉÕ”±ÕÍ•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ ……ÍÍ•ÉÑ•‘}‰É…¹ ¡Í•¹Ñ•¹”±ÁÉ••‘¥¹œ¤ñð4(€€€€€€€€¡ÕÍ•´ùÁ…ÉÑ¥…±}¹½µ¥¹…±Ì€˜˜ÕÍ•´ùÁ…ÉÑ¥…±}¹½µ¥¹…±Ì´ùÑ•Éµ}½Õ¹Ð€„ô¡•±‘}‰•™½É”¤¤4(€€€€€€€É•ÑÕÉ¸É•Í½±Ù•}ÑÉ•”¡Í•¹Ñ•¹”±™½±±½Ý¥¹œ±‘¥Í½ÕÉÍ”±•¹±¥Í ±ÑÉÕ”±ÕÍ•¤ì4(€€€É•ÑÕÉ¸É•Í½±Ù•}…™Ñ•É}…ÍÍ•ÉÑ¥½¸¡Í•¹Ñ•¹”±ÁÉ••‘¥¹œ±™½±±½Ý¥¹œ±‘¥Í½ÕÉÍ”±•¹±¥Í ±ÕÍ•¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É•Í½±Ù•}‘¥Í½ÕÉÍ”¡M•¹Ñ•¹”€©Í•¹Ñ•¹”°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°‰½½°Í½ÕÉ•}•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€I•™•É•¹•UÍ”€©ÕÍ•¤ì4(€€€¥˜€¡ÕÍ•´ùÍ½Á•¤É•ÑÕÉ¸É•Í½±Ù•}ÑÉ•”¡Í•¹Ñ•¹”°À±‘¥Í½ÕÉÍ”±Í½ÕÉ•}•¹±¥Í ±ÑÉÕ”±ÕÍ•¤ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ•¹Ñ•¹”´ù½Õ¹Ðì€¬­¤¤4(€€€€€€€¥˜€¡Í•¹Ñ•¹”´ù¹½‘•Ím¥t¹©½¥¸€ôô)=%9}9=9€˜˜4(€€€€€€€€€€€€…É•Í½±Ù•}±…ÕÍ”¡Í•¹Ñ•¹”±¤±‘¥Í½ÕÉÍ”±Í½ÕÉ•}•¹±¥Í ±™…±Í”±ÕÍ•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Á…ÉÍ•}‘½Õµ•¹Ñ}Í•¹Ñ•¹”¡M±¥”Í½ÕÉ”°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°‰½½°€©•¹±¥Í °I•™•É•¹•UÍ”€©ÕÍ•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€M•¹Ñ•¹”€©Í•¹Ñ•¹”¤ì4(€€€‰½½°Á…ÉÍ•€ôÁ…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡Í½ÕÉ”±½ÁÑ¥½¹Ì±•¹±¥Í ±Í•¹Ñ•¹”¤ì4(€€€Í¥é•}Ðµ…É­•È€ô€Àì4(€€€¥˜€ …Á…ÉÍ•€˜˜½ÁÑ¥½¹Ì´ùÑ•µÁ½É…±}•Ù¥‘•¹”€˜˜‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”´ùÁ…ÍÑ}•Ù•¹Ð€˜˜4(€€€€€€€É•…‘}©½¥¸¡Í½ÕÉ”°À±ÑÉÕ”±½ÁÑ¥½¹Ì°™µ…É­•È¤€ôô)=%9}Q!8¤ì4(€€€€€€€M±¥”É•ÍÐ€ô…™Ñ•É}Í•¹Ñ•¹•}¥¹¥Ñ¥…±}©½¥¸¡Í½ÕÉ”±µ…É­•È±ÑÉÕ”¤ì4(€€€€€€€Í•¹Ñ•¹”´ù½Õ¹Ð€ô€Àì4(€€€€€€€¥˜€¡Á…ÉÍ•}Í•¹Ñ•¹”¡É•ÍÐ±ÑÉÕ”±½ÁÑ¥½¹Ì±)=%9}9=9±9U10±™…±Í”°À±™…±Í”±9U10±Í•¹Ñ•¹”¤€˜˜4(€€€€€€€€€€€Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹©½¥¸€ôô)=%9}9=9€˜˜Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹µ½½€ôôMQQ59P€˜˜4(€€€€€€€€€€€½É‘•É•‘}¥¹Ñ•ÉÙ…±Ì¡‘¥Í½ÕÉÍ”´ù•Ù•¹Ñ}Ñ¥µ”±Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹±…ÕÍ”¹Ñ¥µ”¤¤ì4(€€€€€€€€€€€¥˜€¡¥¹¡•É¥Ñ}Í•ÅÕ•¹•}Ñ•¹Í” ™Í•¹Ñ•¹”´ù¹½‘•ÍlÁt°¡M±¥”¥ìÁô¤¤4(€€€€€€€€€€€€€€€¥¹±Õ‘•}É•™•É•¹” ™ÕÍ•´ùÑ•¹Í•}‰…Í¥Ì±‘¥Í½ÕÉÍ”´ùÍ½ÕÉ”¤ì4(€€€€€€€€€€€ÕÍ•´ùÑÉ…¹Í¥Ñ¥½¸€ôÍ±¥”¡Í½ÕÉ”¹Ñ•áÐ±µ…É­•È¤ì4(€€€€€€€€€€€ÕÍ•´ùÑÉ…¹Í¥Ñ¥½¹}±¥¹¬€ô5}19U}1%9-}Q!8ì4(€€€€€€€€€€€ÕÍ•}É•™•É•¹”¡ÕÍ•±‘¥Í½ÕÉÍ”´ùÍ½ÕÉ”¤ì4(€€€€€€€€€€€€©•¹±¥Í €ôÁ…ÉÍ•€ôÑÉÕ”ì4(€€€€€€€ô•±Í”Í•¹Ñ•¹”´ù½Õ¹Ð€ô€Àì4(€€€ô4(€€€M±¥”ÑÉ¥µµ•€ôÑÉ¥´¡Í½ÕÉ”¤ì4(€€€¥¹ÐÍ½ÕÉ•}¡¥¹Ð€ôµ‘}±…¹Õ…•}±½…±•}¡¥¹Ð¡ÑÉ¥µµ•¹Ñ•áÐ±ÑÉ¥µµ•¹‰åÑ•Ì¤ì4(€€€‰½½°Í½ÕÉ•}•¹±¥Í €ôÍ½ÕÉ•}¡¥¹Ð€øô€À€üÍ½ÕÉ•}¡¥¹Ð€„ô€À€è4(€€€€€€€€€€€€€€€€€€€€€€€€€‘¥Í½ÕÉÍ”€ü‘¥Í½ÕÉÍ”´ù•¹±¥Í €è½ÁÑ¥½¹Ì´ù•¹±¥Í ì4(€€€M±¥”Á…ÉÍ•}Í½ÕÉ”€ôÍ½ÕÉ”ì4(€€€½¹ÍÐ¹Ñ¥Ñä€©Ñ½Á¥Œ€ô½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”´ù½Õ¹Ð€ü4(€€€€€€€€€€€€€€€€€€€€€€€€€ÁÉ•Ù¥½ÕÍ}Ñ½Á¥Œ¡‘¥Í½ÕÉÍ”¤€è9U10ì4(€€€¥˜€ …Á…ÉÍ•€˜˜½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”€˜˜‘¥Í½ÕÉÍ”´ù½Õ¹Ð¤ì4(€€€€€€€)½¥¸±•…‘¥¹œ€ôÍ•¹Ñ•¹•}¥¹¥Ñ¥…±}©½¥¸¡Í½ÕÉ”±Í½ÕÉ•}•¹±¥Í ±½ÁÑ¥½¹Ì°™µ…É­•È¤ì4(€€€€€€€5‘1…¹Õ…•1¥¹¬±¥¹¬€ô¥¹‘•Á•¹‘•¹Ñ}±¥¹¬¡±•…‘¥¹œ¤ì4(€€€€€€€¥˜€¡±¥¹¬€„ô5}19U}1%9-}9=9¤ì4(€€€€€€€€€€€M±¥”É•ÍÐ€ô…™Ñ•É}Í•¹Ñ•¹•}¥¹¥Ñ¥…±}©½¥¸¡Í½ÕÉ”±µ…É­•È±Í½ÕÉ•}•¹±¥Í ¤ì4(€€€€€€€€€€€‰½½°ÑÉ¥…±}•¹±¥Í €ô™…±Í”ì4(€€€€€€€€€€€Í•¹Ñ•¹”´ù½Õ¹Ð€ô€Àì4(€€€€€€€€€€€¥˜€¡Á…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡É•ÍÐ±½ÁÑ¥½¹Ì°™ÑÉ¥…±}•¹±¥Í ±Í•¹Ñ•¹”¤€˜˜4(€€€€€€€€€€€€€€€ÑÉ¥…±}•¹±¥Í €ôôÍ½ÕÉ•}•¹±¥Í ¤ì4(€€€€€€€€€€€€€€€€©•¹±¥Í €ôÑÉ¥…±}•¹±¥Í ì4(€€€€€€€€€€€€€€€Á…ÉÍ•}Í½ÕÉ”€ôÉ•ÍÐì4(€€€€€€€€€€€€€€€ÕÍ•´ùÑÉ…¹Í¥Ñ¥½¸€ôÍ±¥”¡Í½ÕÉ”¹Ñ•áÐ±µ…É­•È¤ì4(€€€€€€€€€€€€€€€ÕÍ•´ùÑÉ…¹Í¥Ñ¥½¹}±¥¹¬€ô±¥¹¬ì4(€€€€€€€€€€€€€€€ÕÍ•}É•™•É•¹”¡ÕÍ•±‘¥Í½ÕÉÍ”´ùÍ½ÕÉ”¤ì4(€€€€€€€€€€€€€€€Á…ÉÍ•€ôÑÉÕ”ì4(€€€€€€€€€€€ô•±Í”Í•¹Ñ•¹”´ù½Õ¹Ð€ô€Àì4(€€€€€€€ô4(€€€ô4(€€€¥˜€¡½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”€˜˜€…Í½ÕÉ•}•¹±¥Í €˜˜Ñ½Á¥Œ€˜˜4(€€€€€€€€ …Á…ÉÍ•ñð€¡Í•¹Ñ•¹”´ù½Õ¹Ð€ôô€ÅÔ€˜˜Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹©½¥¸€ôô)=%9}9=9€˜˜4(€€€€€€€€€€€€€€€€€€€€€…ÁÉ•Í•¹Ð ™Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹±…ÕÍ”¹ÍÕ‰©•Ð¤¤¤¤ì4(€€€€€€€±…ÕÍ”Í¡…É•€ôì¹ÍÕ‰©•Ðô©Ñ½Á¥ô°ÑÉ¥…°ì4(€€€€€€€¥˜€¡Á…ÉÍ•}©…Á…¹•Í”¡Á…ÉÍ•}Í½ÕÉ”±½ÁÑ¥½¹Ì±)=%9}9=9°™Í¡…É•°™ÑÉ¥…°¤¤ì4(€€€€€€€€€€€¥˜€ …Á…ÉÍ•¤ì4(€€€€€€€€€€€€€€€Í•¹Ñ•¹”´ù½Õ¹Ð€ô€Àì4(€€€€€€€€€€€€€€€Í•¹Ñ•¹”´ù¹½‘•ÍlÁt€ô€¡M•¹Ñ•¹•9½‘”¥ì¹±…ÕÍ”õÑÉ¥…°°¹µ½½õÑÉ¥…°¹µ½½‘ôì4(€€€€€€€€€€€€€€€Í•¹Ñ•¹”´ù½Õ¹Ð€ô€Äì4(€€€€€€€€€€€€€€€€©•¹±¥Í €ô™…±Í”ì4(€€€€€€€€€€€€€€€Á…ÉÍ•€ôÑÉÕ”ì4(€€€€€€€€€€€ô•±Í”ì4(€€€€€€€€€€€€€€€Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹±…ÕÍ”€ôÑÉ¥…°ì4(€€€€€€€€€€€€€€€Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹µ½½€ôÑÉ¥…°¹µ½½ì4(€€€€€€€€€€€ô4(€€€€€€€€€€€€¼¨Õ¹¥ÅÕ”ÁÉ¥½ÈÑ½Á¥ŒÍÕÁÁ±¥•Ì…¸½µ¥ÑÑ•)…Á…¹•Í”ÍÕ‰©•Ð¸€¨¼4(€€€€€€€€€€€Í•¹Ñ•¹”´ù¹½‘•ÍlÁt¹±…ÕÍ”¹ÍÕ‰©•Ð¹¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”€ô4(€€€€€€€€€€€€€€€Ñ½Á¥Œ´ù¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”€üÑ½Á¥Œ´ù¡•…¹…¹…Á¡½É¥}ÍÕÉ™…”€èÑ½Á¥Œ´ù¡•…¹ÁÉ½¹½Õ¸ì4(€€€€€€€€€€€ÕÍ•´ùÍÕ‰©•Ñ}¥¹¡•É¥Ñ•€ôÑÉÕ”ì4(€€€€€€€€€€€ÕÍ•}É•™•É•¹”¡ÕÍ•±‘¥Í½ÕÉÍ”´ùÍ½ÕÉ”¤ì4(€€€€€€€ô4(€€€ô4(€€€¥˜€ …Á…ÉÍ•¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ¥Í½ÕÉÍ”€©½¹Ñ•áÐ€ô½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”€ü‘¥Í½ÕÉÍ”€è9U10ì4(€€€É•ÑÕÉ¸É•Í½±Ù•}‘¥Í½ÕÉÍ”¡Í•¹Ñ•¹”±½¹Ñ•áÐ°©•¹±¥Í ±ÕÍ•¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Á…ÉÍ•}Á…ÉÑ¥…±}¹½µ¥¹…±Ì¡M±¥”Í½ÕÉ”°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€‰½½°€©•¹±¥Í °I•™•É•¹•UÍ”€©ÕÍ•°M•¹Ñ•¹”€©Í•¹Ñ•¹”°5‘1…¹Õ…•A¥•”€©Á¥•”¤ì4(€€€¥˜€ …½ÁÑ¥½¹Ì´ùÁ…ÉÑ¥…±}¹½µ¥¹…±Ìñð½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”ñð€…½ÁÑ¥½¹Ì´ùÉ½Õ¹‘•‘}É•™•É•¹•Ìñð4(€€€€€€€½ÁÑ¥½¹Ì´ù½Á…ÅÕ•}¹½Õ¹Ìñð½ÁÑ¥½¹Ì´ù‘É…™Ñ}±¥Ñ•É…°¤É•ÑÕÉ¸™…±Í”ì4(€€€I•™•É•¹•UÍ”Á…ÉÑ¥…°€ôì¹Í•¹Ñ•¹•}Ñ•áÐõÍ½ÕÉ”¹Ñ•áÐ°¹Í•¹Ñ•¹•}‰•¥¸õÁ¥•”´ùÍ½ÕÉ”¹‰•¥¸°4(€€€€€€€€¹Í½Á•õ½ÁÑ¥½¹Ì´ù…ÍÁ•ÑÕ…°°¹É½Õ¹‘•õ½ÁÑ¥½¹Ì´ùÉ½Õ¹‘•‘}É•™•É•¹•Ì°4(€€€€€€€€¹Í•¹Í•}…±¥¹µ•¹Ðõ½ÁÑ¥½¹Ì´ùÍ•¹Í•}…±¥¹µ•¹Ð°¹•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ìõ½ÁÑ¥½¹Ì´ù•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ì°4(€€€€€€€€¹Õ¹•áÁÉ•ÍÍ•‘}…•¹Ðõ½ÁÑ¥½¹Ì´ùÕ¹•áÁÉ•ÍÍ•‘}…•¹Ð€˜˜½ÁÑ¥½¹Ì´ù•¹±¥Í °4(€€€€€€€€¹Á…ÉÑ¥…±}¹½µ¥¹…±ÌõÁ¥••ôì4(€€€¥˜€ …Á…ÉÍ•}‘½Õµ•¹Ñ}Í•¹Ñ•¹”¡Í½ÕÉ”±½ÁÑ¥½¹Ì±‘¥Í½ÕÉÍ”±•¹±¥Í °™Á…ÉÑ¥…°±Í•¹Ñ•¹”¤ñð4(€€€€€€€€©•¹±¥Í €ôô½ÁÑ¥½¹Ì´ù•¹±¥Í ñð€…Á¥•”´ùÑ•Éµ}½Õ¹Ðñð4(€€€€€€€€…Í•¹Ñ•¹•}¹Õµ‰•É}ÍÕÁÁ½ÉÑ•¡Í•¹Ñ•¹”±½ÁÑ¥½¹Ì´ù•¹±¥Í ¤¤ì4(€€€€€€€Á¥•”´ùÑ•Éµ}½Õ¹Ð€ô€Àì4(€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€€©ÕÍ•€ôÁ…ÉÑ¥…°ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Á…ÉÍ•}±…‰•°¡M±¥”±…‰•°°‰½½°€©¡…Í}¹…µ”¤ì4(€€€±…‰•°€ôÑÉ¥´¡±…‰•°¤ì4(€€€¥˜€ …±…‰•°¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Äì¤€ðQ%5}I9Q1dì€¬­¤¤4(€€€€€€€¥˜€¡™½±‘•¡±…‰•°±Ñ¥µ•Ím¥t¹•¸¤ñð•á…Ð¡±…‰•°±Ñ¥µ•Ím¥t¹©„¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€½¹ÍÐ±…ÕÍ”É…µµ…È€ôì¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ•ôì4(€€€¹Ñ¥Ñä•¹Ñ¥Ñäì4(€€€M±¥”Ñ½­•¹Ím5a}Q=-9Mtì4(€€€Í¥é•}Ð¸€ô•¹±¥Í¡}Ñ½­•¹Ì¡±…‰•°±Ñ½­•¹Ì¤ì4(€€€™½È€¡Õ¹Í¥¹•™½É´€ô€Àì™½É´€ð€Èì€¬­™½É´¤ì4(€€€€€€€Í¥é•}ÐÕÉÍ½È€ô€Àì4(€€€€€€€¥˜€ ¡•¹Ñ¥Ñå}ÁÉ•™¥à¡Ñ½­•¹Ì±¸°™ÕÉÍ½È±™½É´€„ô€À°™É…µµ…È°™•¹Ñ¥Ñä¤€˜˜ÕÉÍ½È€ôô¸¤ñð4(€€€€€€€€€€€©…Á…¹•Í•}•¹Ñ¥Ñä¡±…‰•°±™½É´€„ô€À±™…±Í”°™É…µµ…È°™•¹Ñ¥Ñä¤¤ì4(€€€€€€€€€€€€©¡…Í}¹…µ”€ô•¹Ñ¥Ñå}¡…Í}ÁÉ½Á•É}¹…µ” ™•¹Ñ¥Ñä¤ì4(€€€€€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€€€€€ô4(€€€ô4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4(¼¨‘•™¥¹¥Ñ”½È¥¹‘•™¥¹¥Ñ”±½Ý•É…Í”¹½Õ¸Á¡É…Í”…¸‰”¡•­•™É½´Ñ¡”4(€€™É½é•¸½µµ½¸µ¹½Õ¸‘¥Ñ¥½¹…Éä¸U¹­¹½Ý¸ÍÁ•±±¥¹Ì½Èµ¥ÍÍ¥¹œ…±Ñ•É¹…Ñ¥Ù•Ì4(€€‘¼¹½Ð•ÍÑ…‰±¥Í Ñ¡”…‰Í•¹”½˜„É•ÍÑÉ¥Ñ•¹…µ”¸€¨¼4)ÍÑ…Ñ¥Œ‰½½°½¹™¥Éµ•‘}½µµ½¹}±…‰•°¡M±¥”Ñ•áÐ¤ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÑ•áÐ¹‰åÑ•Ìì€¬­¤¤ì4(€€€€€€€Õ¹Í¥¹•¡…ÈŒ€ô€¡Õ¹Í¥¹•¡…È¥Ñ•áÐ¹Ñ•áÑm¥tì4(€€€€€€€¥˜€ „¡Œ€øô€„œ€˜˜Œ€ðô€èœ¤€˜˜Œ€„ô€œ€œ€˜˜Œ€„ô€œ´œ¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€M±¥”Ñ½­•¹Ím5a}Q=-9Mtì4(€€€Í¥é•}Ð¸€ô•¹±¥Í¡}Ñ½­•¹Ì¡Ñ•áÐ±Ñ½­•¹Ì¤°ÕÉÍ½È€ô€Àì4(€€€±…ÕÍ”É…µµ…È€ôì¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ”°¹Í•µ…¹Ñ¥}É½±•ÌõÑÉÕ”°¹¹½Õ¹}µ½ÉÁ¡½±½äõÑÉÕ•ôì4(€€€¹Ñ¥Ñä•¹Ñ¥Ñäì4(€€€¥˜€¡¸€ð€Èñð€ …™½±‘•¡Ñ½­•¹ÍlÁt°‰Ñ¡”ˆ¤€˜˜€…™½±‘•¡Ñ½­•¹ÍlÁt°‰„ˆ¤€˜˜€…™½±‘•¡Ñ½­•¹ÍlÁt°‰…¸ˆ¤¤ñð4(€€€€€€€€…•¹Ñ¥Ñå}ÁÉ•™¥à¡Ñ½­•¹Ì±¸°™ÕÉÍ½È±™…±Í”°™É…µµ…È°™•¹Ñ¥Ñä¤ñðÕÉÍ½È€„ô¸ñð4(€€€€€€€•¹Ñ¥Ñå}¡…Í}ÁÉ½Á•É}¹…µ” ™•¹Ñ¥Ñä¤ñð€…•¹Ñ¥Ñä¹¡•…¹…¹‘¥‘…Ñ•Ì¹½Õ¹Ðñð•¹Ñ¥Ñä¹¡•…¹…¹‘¥‘…Ñ•Ì¹¥¹½µÁ±•Ñ”¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð•¹Ñ¥Ñä¹¡•…¹…¹‘¥‘…Ñ•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œ€ô€™•¹Ñ¥Ñä¹¡•…¹…¹‘¥‘…Ñ•Ì¹¥Ñ•µÍm¥tì4(€€€€€€€¥˜€ „¡É•…‘¥¹œ´ùÑåÁ•Ì€˜ù5}M5}=Q!H¤ñð€¡É•…‘¥¹œ´ùÑåÁ•Ì€˜5}M5}=Q!H¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}¡•­}¹…µ•Ì¡½¹ÍÐ¡…È€©™¥•±°Í¥é•}Ð‰åÑ•Ì°‰½½°µ•ÍÍ…”°‰½½°É½Õ¹‘•‘}±…‰•±Ì°‰½½°€©¡…Í}¹…µ”¤ì4(€€€¥˜€ …¡…Í}¹…µ”¤É•ÑÕÉ¸™…±Í”ì4(€€€€©¡…Í}¹…µ”€ô™…±Í”ì4(€€€¥˜€ …™¥•±ñð€…‰åÑ•Ìñð‰åÑ•Ì€ø5}QaQ}1%5%Pñð€…Í…™•}Í½ÕÉ”¡™¥•±±‰åÑ•Ì¤ñð4(€€€€€€€€…µ‘}ÕÑ˜á}Ù…±¥¡™¥•±±‰åÑ•Ì¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ …µ•ÍÍ…”¤É•ÑÕÉ¸Á…ÉÍ•}±…‰•°¡Í±¥”¡™¥•±±‰åÑ•Ì¤±¡…Í}¹…µ”¤ñð4(€€€€€€€€€€€€€€€€€€€€€€€€€¡É½Õ¹‘•‘}±…‰•±Ì€˜˜½¹™¥Éµ•‘}½µµ½¹}±…‰•°¡Í±¥”¡™¥•±±‰åÑ•Ì¤¤¤ì4(€€€5‘¡…ÑI•ÍÕ±ÐÍ½ÕÉ”ì4(€€€¥˜€¡µ‘}¡…Ñ}Í•±•Ð¡5}!Q}aQIP±™¥•±±‰åÑ•Ì°À±‰åÑ•Ì±9U10°À±5}19U}A%}1%5%P°™Í½ÕÉ”¤4(€€€€€€€€„ô5}!Q}=U9ñðÍ½ÕÉ”¹µ½É”¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…È€ôì¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ•ôì4(€€€‰½½°½µÁ±•Ñ”€ôÑÉÕ”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ½ÕÉ”¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€5‘¡…ÑMÁ…¸ÍÁ…¸€ôÍ½ÕÉ”¹ÍÁ…¹Ím¥tì4(€€€€€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€€€€€‰½½°•¹±¥Í ì4(€€€€€€€¥˜€¡Á…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡Í±¥”¡™¥•±­ÍÁ…¸¹‰•¥¸±ÍÁ…¸¹•¹µÍÁ…¸¹‰•¥¸¤°™É…µµ…È°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€™•¹±¥Í °™Í•¹Ñ•¹”¤¤ì4(€€€€€€€€€€€€©¡…Í}¹…µ”€ô€©¡…Í}¹…µ”ñðÍ•¹Ñ•¹•}¡…Í}ÁÉ½Á•É}¹…µ” ™Í•¹Ñ•¹”¤ì4(€€€€€€€ô•±Í”ì4(€€€€€€€€€€€½µÁ±•Ñ”€ô™…±Í”ì4(€€€€€€€ô4(€€€ô4(€€€É•ÑÕÉ¸½µÁ±•Ñ”ì4)ô4(4)ÍÑ…Ñ¥Œ¥¹Ð±…¹Õ…•}¡¥¹Ð¡M±¥”Ì¤ì4(€€€½¹ÍÐÕ¹Í¥¹•¡…È€©Ñ•áÐ€ô€¡½¹ÍÐÕ¹Í¥¹•¡…È€¨¥Ì¹Ñ•áÐì4(€€€‰½½°±…Ñ¥¸€ô™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÌ¹‰åÑ•Ìì¤ì4(€€€€€€€Õ¥¹ÐÌÉ}Ð €ôÑ•áÑm¤¬­tì4(€€€€€€€¥˜€¡ €øô€ÁààÁÔ¤ì4(€€€€€€€€€€€Õ¹Í¥¹•Ý¥‘Ñ €ô €ð€Áá”ÁÔ€ü€ÉÔ€è €ð€Áá˜ÁÔ€ü€ÍÔ€è€ÑÔì4(€€€€€€€€€€€ €˜ô€ÁàÝ™Ô€øøÝ¥‘Ñ ì4(€€€€€€€€€€€™½È€¡Õ¹Í¥¹•Á…ÉÐ€ô€ÄìÁ…ÉÐ€ðÝ¥‘Ñ ì€¬­Á…ÉÐ¤ €ô€¡ ððØ¥ð¡Ñ•áÑm¤¬­t˜ÁàÍ™Ô¤ì4(€€€€€€€ô4(€€€€€€€¥˜€ ¡ €øô€ÁàÌÀÐÅÔ€˜˜ €ðô€ÁàÌÁ™™Ô¤ñð€¡ €øô€ÁàÌÐÀÁÔ€˜˜ €ðô€Áàå™™™Ô¤ñð4(€€€€€€€€€€€€¡ €øô€ÁàÈÀÀÀÁÔ€˜˜ €ðô€ÁàÌÈÍ…™Ô¤¤É•ÑÕÉ¸€Àì4(€€€€€€€¥˜€ ¡™½±¡ ¤€øô€„œ€˜˜™½±¡ ¤€ðô€èœ¤ñð4(€€€€€€€€€€€€¡ €øô€ÁáŒÁÔ€˜˜ €ðô€ÁàÈÑ™Ô€˜˜ €„ô€ÁáÝÔ€˜˜ €„ô€Áá˜ÝÔ¤¤±…Ñ¥¸€ôÑÉÕ”ì4(€€€ô4(€€€É•ÑÕÉ¸±…Ñ¥¸€ü€Ä€è€´Äì4)ô4(4)¥¹Ðµ‘}±…¹Õ…•}±½…±•}¡¥¹Ð¡½¹ÍÐ¡…È€©™¥•±°Í¥é•}Ð‰åÑ•Ì¤ì4(€€€¥˜€ …™¥•±ñð€…‰åÑ•Ìñð‰åÑ•Ì€ø5}QaQ}1%5%Pñð€…Í…™•}Í½ÕÉ”¡™¥•±±‰åÑ•Ì¤ñð4(€€€€€€€€…µ‘}ÕÑ˜á}Ù…±¥¡™¥•±±‰åÑ•Ì¤¤É•ÑÕÉ¸€´Äì4(€€€É•ÑÕÉ¸±…¹Õ…•}¡¥¹Ð¡Í±¥”¡™¥•±±‰åÑ•Ì¤¤ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}É••Ñ¥¹œ¡½¹ÍÐ¡…È€©Í½ÕÉ”±Í¥é•}Ð‰åÑ•Ì±5‘1…¹Õ…•É••Ñ¥¹œ€©É••Ñ¥¹œ°4(€€€€€€€€€€€€€€€€€€€€€€€€€‰½½°€©Í½ÕÉ•}•¹±¥Í ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐÍÑÉÕÐì½¹ÍÐ¡…È€©ÍÕÉ™…”ì5‘1…¹Õ…•É••Ñ¥¹œ­¥¹ì‰½½°•¹±¥Í ìô™½ÉµÍmtõì4(€€€€€€€ì‰¡•±±¼ˆ±5}19U}IQ%9}9UQI0±ÑÉÕ•ô±ì‰¡¤ˆ±5}19U}IQ%9}9UQI0±ÑÉÕ•ô°4(€€€€€€€ì‰¡•äˆ±5}19U}IQ%9}9UQI0±ÑÉÕ•ô±ì‰½½µ½É¹¥¹œˆ±5}19U}IQ%9}5=I9%9±ÑÉÕ•ô°4(€€€€€€€ì‰½½…™Ñ•É¹½½¸ˆ±5}19U}IQ%9}QI9==8±ÑÉÕ•ô±ì‰½½•Ù•¹¥¹œˆ±5}19U}IQ%9}Y9%9±ÑÉÕ•ô°4(€€€€€€€ì‹ŽOŽ
-OŽ¯Ž‡Ž¼ˆ±5}19U}IQ%9}9UQI0±™…±Í•ô±ì‹Ž
-Žˆ±5}19U}IQ%9}9UQI0±™…±Í•ô°4(€€€€€€€ì‹Ž+Ž¿Ž
-#Žˆ±5}19U}IQ%9}5=I9%9±™…±Í•ô±ì‹Ž+Ž¿Ž
-#ŽŽSŽ[ŽŽûŽdˆ±5}19U}IQ%9}5=I9%9±™…±Í•ô°4(€€€€€€€ì‹ŽOŽ
-OŽÃŽ
-OŽ¼ˆ±5}19U}IQ%9}Y9%9±™…±Í•ô4(€€€ôì4(€€€¥˜€ …Í½ÕÉ”ñð€…‰åÑ•Ìñð‰åÑ•Ìù5}QaQ}1%5%Pñð€…É••Ñ¥¹œñð€…Í½ÕÉ•}•¹±¥Í ñð4(€€€€€€€€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±‰åÑ•Ì¤ñð€…µ‘}ÕÑ˜á}Ù…±¥¡Í½ÕÉ”±‰åÑ•Ì¤¤É•ÑÕÉ¸™…±Í”ì4(€€€M±¥”Ñ•áÐõÑÉ¥´¡Í±¥”¡Í½ÕÉ”±‰åÑ•Ì¤¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐÁÕ¹ÑÕ…Ñ¥½¹mtõìˆ¸ˆ°ˆ„ˆ°ˆüˆ°‹Žˆ°‹¾òˆ°‹¾ò|‰ôì4(€€€‰½½°ÑÉ¥µµ•õÑÉÕ”ì4(€€€Ý¡¥±”€¡Ñ•áÐ¹‰åÑ•Ì€˜˜ÑÉ¥µµ•¤ì4(€€€€€€€ÑÉ¥µµ•õ™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñÍ¥é•½˜¡ÁÕ¹ÑÕ…Ñ¥½¸¤½Í¥é•½˜ ©ÁÕ¹ÑÕ…Ñ¥½¸¤ì¬­¤¤ì4(€€€€€€€€€€€Í¥é•}Ð¸õÍÑÉ±•¸¡ÁÕ¹ÑÕ…Ñ¥½¹m¥t¤ì4(€€€€€€€€€€€¥˜€¡Ñ•áÐ¹‰åÑ•Ìøõ¸€˜˜€…µ•µµÀ¡Ñ•áÐ¹Ñ•áÐ­Ñ•áÐ¹‰åÑ•Ìµ¸±ÁÕ¹ÑÕ…Ñ¥½¹m¥t±¸¤¤ì4(€€€€€€€€€€€€€€€Ñ•áÐõÑÉ¥´¡Í±¥”¡Ñ•áÐ¹Ñ•áÐ±Ñ•áÐ¹‰åÑ•Ìµ¸¤¤ìÑÉ¥µµ•õÑÉÕ”ì‰É•…¬ì4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€ô4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñÍ¥é•½˜¡™½ÉµÌ¤½Í¥é•½˜ ©™½ÉµÌ¤ì¬­¤¤ì4(€€€€€€€¥˜€ „¡™½ÉµÍm¥t¹•¹±¥Í €ü™½±‘•¡Ñ•áÐ±™½ÉµÍm¥t¹ÍÕÉ™…”¤€è•á…Ð¡Ñ•áÐ±™½ÉµÍm¥t¹ÍÕÉ™…”¤¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€©É••Ñ¥¹œõ™½ÉµÍm¥t¹­¥¹ì€©Í½ÕÉ•}•¹±¥Í õ™½ÉµÍm¥t¹•¹±¥Í ìÉ•ÑÕÉ¸ÑÉÕ”ì4(€€€ô4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4)½¹ÍÐ¡…È€©µ‘}±…¹Õ…•}É••Ñ¥¹}Ñ•áÐ¡5‘1…¹Õ…•É••Ñ¥¹œÉ••Ñ¥¹œ±‰½½°•¹±¥Í ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐ©…Á…¹•Í•mtõì‹ŽOŽ
-OŽ¯Ž‡Ž¿Žˆ°‹Ž+Ž¿Ž
-#ŽŽSŽ[ŽŽûŽgŽˆ°‹ŽOŽ
-OŽ¯Ž‡Ž¿Žˆ°‹ŽOŽ
-OŽÃŽ
-OŽ¿Ž‰ôì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐ•¹±¥Í¡}Ñ•áÑmtõì‰!•±±¼¸ˆ°‰½½µ½É¹¥¹œ¸ˆ°‰½½…™Ñ•É¹½½¸¸ˆ°‰½½•Ù•¹¥¹œ¸‰ôì4(€€€¥˜€ ¡Õ¹Í¥¹•¥É••Ñ¥¹œù5}19U}IQ%9}Y9%9¤É•ÑÕÉ¸9U10ì4(€€€É•ÑÕÉ¸•¹±¥Í €ü•¹±¥Í¡}Ñ•áÑmÉ••Ñ¥¹t€è©…Á…¹•Í•mÉ••Ñ¥¹tì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥¡•…‘•É}±¥¹”¡5‘]É¥Ñ•È€©Ü°½¹ÍÐ¡…È€©±…‰•°°½¹ÍÐ¡…È€©‘…Ñ„°‰½½°½¹¥Í”¤ì4(€€€¥˜€ …‘…Ñ„¤É•ÑÕÉ¸ì4(€€€¥˜€¡Ü´ù±•¸€˜˜½¹¥Í”¤µ‘}ÝÉ¥Ñ”¡Ü°ˆ€¼€ˆ¤ì4(€€€µ‘}ÝÉ¥Ñ”¡Ü±±…‰•°¤ì4(€€€µ‘}ÝÉ¥Ñ”¡Ü±‘…Ñ„¤ì4(€€€¥˜€ …½¹¥Í”¤µ‘}ÝÉ¥Ñ”¡Ü°‰q¸ˆ¤ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥‘É…™Ñ}¡•…‘¥¹œ¡5‘]É¥Ñ•È€©Ü°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©¼¤ì4(€€€¡•…‘•É}±¥¹”¡Ü±¼´ù•¹±¥Í €ü€‰Q¼€ˆ€è€‹–ºo– €ˆ±¼´ù…Õ‘¥•¹”±¼´ù½¹¥Í”¤ì4(€€€¡•…‘•É}±¥¹”¡Ü±¼´ù•¹±¥Í €ü€‰MÕ‰©•Ð€ˆ€è€‹’îÛ–B4€ˆ±¼´ùÁÕÉÁ½Í”±¼´ù½¹¥Í”¤ì4(€€€½¹ÍÐ¡…È€©‘•…‘±¥¹”€ô¼´ù‘•…‘±¥¹”ì4(€€€¥˜€¡‘•…‘±¥¹”€˜˜¼´ù‘•…‘±¥¹•}­¥¹¤ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Äì¤€ðÍ¥é•½˜¡Ñ¥µ•Ì¤½Í¥é•½˜ ©Ñ¥µ•Ì¤ì€¬­¤¤4(€€€€€€€€€€€¥˜€ …ÍÑÉµÀ¡¼´ù‘•…‘±¥¹•}­¥¹±Ñ¥µ•Ím¥t¹•¸¤¤ì4(€€€€€€€€€€€€€€€‘•…‘±¥¹”€ô¼´ù•¹±¥Í €üÑ¥µ•Ím¥t¹•¸€èÑ¥µ•Ím¥t¹©„ì4(€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€ô4(€€€ô4(€€€¡•…‘•É}±¥¹”¡Ü±¼´ù•¹±¥Í €ü€‰Õ”€ˆ€è€‹šr¦f@€ˆ±‘•…‘±¥¹”±¼´ù½¹¥Í”¤ì4(€€€¥˜€¡Ü´ù±•¸¤µ‘}ÝÉ¥Ñ”¡Ü±¼´ù½¹¥Í”€ü€‰q¹q¸ˆ€è€‰q¸ˆ¤ì4)ô4(4(¼¨½¹Í•ÉÙ…Ñ¥Ù”•‘¥Ñ½É¥…°¡…¹•Ì½¹±äÑ½Õ ÍÁ…¥¹œ½ÕÑÍ¥‘”ÅÕ½Ñ…Ñ¥½¹Ì¸4(€€AÕ¹ÑÕ…Ñ¥½¸°ÍÁ•±±¥¹Ì°…¹½¹Ñ•¹Ð½˜Ñ¡”•Ù¥‘•¹”É•µ…¥¸…Ù…¥±…‰±”¸€¨¼4)ÍÑ…Ñ¥ŒÙ½¥Á½±¥Í¡}ÍÁ…”¡5‘]É¥Ñ•È€©Ü°M±¥”Ì¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐ½Á•¹mt€ôì‰pˆˆ°‹Špˆ°‹Ž0ˆ°‹Ž8‰ôì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐ±½Í•mt€ôì‰pˆˆ°‹Štˆ°‹Ž4ˆ°‹Ž<‰ôì4(€€€½¹ÍÐ¡…È€©•áÁ•Ñ•‘lÄÙtì4(€€€Í¥é•}Ð‘•ÁÑ €ô€Àì4(€€€‰½½°Á•¹‘¥¹œ€ô™…±Í”ì4(€€€™½È€¡Í¥é•}Ð…Ð€ô€Àì…Ð€ðÌ¹‰åÑ•Ì€˜˜Ü´ù½¬ì¤ì4(€€€€€€€M±¥”É•ÍÐ€ôÍ±¥”¡Ì¹Ñ•áÐ­…Ð±Ì¹‰åÑ•Ìµ…Ð¤ì4(€€€€€€€Í¥é•}ÐÝ¥‘Ñ €ô€Äì4(€€€€€€€¥˜€¡‘•ÁÑ €˜˜½¹ÍÕµ•}ÁÉ•™¥à ™É•ÍÐ±•áÁ•Ñ•‘m‘•ÁÑ ´Åt¤¤ì4(€€€€€€€€€€€Ý¥‘Ñ €ôÍÑÉ±•¸¡•áÁ•Ñ•‘l´µ‘•ÁÑ¡t¤ì4(€€€€€€€ô•±Í”ì4(€€€€€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡½Á•¸¤½Í¥é•½˜ ©½Á•¸¤ì€¬­¤¤ì4(€€€€€€€€€€€€€€€¥˜€ …½¹ÍÕµ•}ÁÉ•™¥à ™É•ÍÐ±½Á•¹m¥t¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€€€€€¥˜€¡‘•ÁÑ €ôôÍ¥é•½˜¡•áÁ•Ñ•¤½Í¥é•½˜ ©•áÁ•Ñ•¤¤ì4(€€€€€€€€€€€€€€€€€€€ÝÉ¥Ñ•}Í±¥”¡Ü±Í±¥”¡Ì¹Ñ•áÐ­…Ð±Ì¹‰åÑ•Ìµ…Ð¤¤ì4(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸ì4(€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€€€€€•áÁ•Ñ•‘m‘•ÁÑ ¬­t€ô±½Í•m¥tì4(€€€€€€€€€€€€€€€Ý¥‘Ñ €ôÍÑÉ±•¸¡½Á•¹m¥t¤ì4(€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€€€€€Õ¹Í¥¹•¡…È €ô€¡Õ¹Í¥¹•¡…È¥Ì¹Ñ•áÑm…Ñtì4(€€€€€€€¥˜€ …‘•ÁÑ €˜˜‰±…¹¬¡ ¤¤ì4(€€€€€€€€€€€Á•¹‘¥¹œ€ôÑÉÕ”ì4(€€€€€€€€€€€€¬­…Ðì4(€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€ô4(€€€€€€€¥˜€¡Á•¹‘¥¹œ€˜˜ €„ô€œ°œ€˜˜ €„ô€œ¸œ€˜˜ €„ô€œ„œ€˜˜ €„ô€œüœ€˜˜ €„ô€œìœ€˜˜Ü´ù±•¸¤4(€€€€€€€€€€€µ‘}ÝÉ¥Ñ”¡Ü°ˆ€ˆ¤ì4(€€€€€€€Á•¹‘¥¹œ€ô™…±Í”ì4(€€€€€€€ÝÉ¥Ñ•}Í±¥”¡Ü±Í±¥”¡Ì¹Ñ•áÐ­…Ð±Ý¥‘Ñ ¤¤ì4(€€€€€€€…Ð€¬ôÝ¥‘Ñ ì4(€€€ô4)ô4(4)ÑåÁ•‘•˜ÍÑÉÕÐì4(€€€M±¥”É…Ü°½¹¹•Ñ½Èì4(€€€5‘1…¹Õ…•1¥¹¬±•…‘¥¹}±¥¹¬ì4(€€€5½½µ½½ì4)ôA…ÉÑ¥…±=Á•É…¹ì4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•1¥¹¬¥¹‘•Á•¹‘•¹Ñ}±¥¹¬¡)½¥¸©½¥¸¤ì4(€€€ÍÝ¥Ñ €¡©½¥¸¤ì4(€€€…Í”)=%9}9èÉ•ÑÕÉ¸5}19U}1%9-}9ì4(€€€…Í”)=%9}	UPèÉ•ÑÕÉ¸5}19U}1%9-}	UPì4(€€€…Í”)=%9}Q!8èÉ•ÑÕÉ¸5}19U}1%9-}Q!8ì4(€€€‘•™…Õ±ÐèÉ•ÑÕÉ¸5}19U}1%9-}9=9ì4(€€€ô4)ô4(4)½¹ÍÐ¡…È€©µ‘}±…¹Õ…•}±¥¹­}Ý½É¡5‘1…¹Õ…•1¥¹¬±¥¹¬°‰½½°•¹±¥Í ¤ì4(€€€ÍÝ¥Ñ €¡±¥¹¬¤ì4(€€€…Í”5}19U}1%9-}9èÉ•ÑÕÉ¸•¹±¥Í €ü€‰¹ˆ€è€‹ŽwŽ_Ž˜ˆì4(€€€…Í”5}19U}1%9-}	UPèÉ•ÑÕÉ¸•¹±¥Í €ü€‰	ÕÐˆ€è€‹Ž_Ž/Ž\ˆì4(€€€…Í”5}19U}1%9-}Q!8èÉ•ÑÕÉ¸•¹±¥Í €ü€‰Q¡•¸ˆ€è€‹ŽwŽ
-3Ž/Ž
-$ˆì4(€€€‘•™…Õ±ÐèÉ•ÑÕÉ¸9U10ì4(€€€ô4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥ÝÉ¥Ñ•}±•…‘¥¹}±¥¹¬¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°5‘1…¹Õ…•1¥¹¬±¥¹¬°‰½½°•¹±¥Í °‰½½°±½Ý•É…Í”¤ì4(€€€½¹ÍÐ¡…È€©Ý½É€ôµ‘}±…¹Õ…•}±¥¹­}Ý½É¡±¥¹¬±•¹±¥Í ¤ì4(€€€¥˜€ …Ý½É¤É•ÑÕÉ¸ì4(€€€¥˜€¡•¹±¥Í €˜˜±½Ý•É…Í”¤ì4(€€€€€€€Ý½É€ô±¥¹¬€ôô5}19U}1%9-}9€ü€‰…¹ˆ€è4(€€€€€€€€€€€€€€±¥¹¬€ôô5}19U}1%9-}	UP€ü€‰‰ÕÐˆ€è€‰Ñ¡•¸ˆì4(€€€ô4(€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±Ý½É¤ì4(€€€¥˜€ „¡•¹±¥Í €˜˜±½Ý•É…Í”¤¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€ˆ€ˆ€è€‹Žˆ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Í•Á…É…Ñ•‘}½Á•É…¹‘Ì¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”°‰½½°•¹±¥Í ¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©±•™Ð€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¹½‘”´ù™¥ÉÍÑtì4(€€€¥˜€ …•¹±¥Í ñð¹½‘”´ù©½¥¸€ôô)=%9}	UPñð±•™Ð´ùÉ½ÕÁ•ñð±•™Ð´ù©½¥¸€„ô)=%9}9=9ñð4(€€€€€€€€…±•™Ð´ù±…ÕÍ”¹¹•…Ñ¥Ù”¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€€¼¨]¥Ñ¡½ÕÐ„µ…É­•‰½Õ¹‘…Éä°Ñ¡”¹•…Ñ¥½¸µ…ä½Ù•È‰½Ñ ½Á•É…¹‘Ì¸€¨¼4(€€€M±¥”ÁÉ•™¥à€ôÑÉ¥´¡Í±¥”¡¹½‘”´ùÍ½ÕÉ”¹Ñ•áÐ°¡Í¥é•}Ð¤¡¹½‘”´ù½¹¹•Ñ½È¹Ñ•áÐµ¹½‘”´ùÍ½ÕÉ”¹Ñ•áÐ¤¤¤ì4(€€€É•ÑÕÉ¸½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°ˆ°ˆ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°½±±•Ñ}½Á•É…¹‘Ì¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°)½¥¸½ÕÑ•È°‰½½°•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€M±¥”½¹¹•Ñ½È°5‘1…¹Õ…•1¥¹¬±•…‘¥¹œ°A…ÉÑ¥…±=Á•É…¹€©Á…ÉÑÌ°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€Í¥é•}Ð€©½Õ¹Ð°Í¥é•}Ð…Á…¥Ñä¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€¥˜€ …¹½‘”´ùÉ½ÕÁ•€˜˜¹½‘”´ù©½¥¸€ôô½ÕÑ•È¤ì4(€€€€€€€¥˜€ …Í•Á…É…Ñ•‘}½Á•É…¹‘Ì¡Í•¹Ñ•¹”±¹½‘”±•¹±¥Í ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€É•ÑÕÉ¸½±±•Ñ}½Á•É…¹‘Ì¡Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ±½ÕÑ•È±•¹±¥Í ±½¹¹•Ñ½È±±•…‘¥¹œ±Á…ÉÑÌ±½Õ¹Ð±…Á…¥Ñä¤€˜˜4(€€€€€€€€€€€€€€½±±•Ñ}½Á•É…¹‘Ì¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹±½ÕÑ•È±•¹±¥Í ±¹½‘”´ù½¹¹•Ñ½È°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¥¹‘•Á•¹‘•¹Ñ}±¥¹¬¡½ÕÑ•È¤±Á…ÉÑÌ±½Õ¹Ð±…Á…¥Ñä¤ì4(€€€ô4(€€€¥˜€ ©½Õ¹Ð€ôô…Á…¥Ñä¤É•ÑÕÉ¸™…±Í”ì4(€€€Á…ÉÑÍl ©½Õ¹Ð¤¬­t€ô€¡A…ÉÑ¥…±=Á•É…¹¥í¹½‘”´ùÉ…Ü±½¹¹•Ñ½È±±•…‘¥¹œ±¹½‘”´ùµ½½‘ôì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ5‘¡…ÑMÁ…¸…‰Í½±ÕÑ•}ÍÁ…¸¡½¹ÍÐ¡…È€©Í½ÕÉ”°M±¥”Á…ÉÐ¤ì4(€€€Í¥é•}ÐÍÑ…ÉÐ€ô€¡Í¥é•}Ð¤¡Á…ÉÐ¹Ñ•áÐµÍ½ÕÉ”¤ì4(€€€É•ÑÕÉ¸€¡5‘¡…ÑMÁ…¸¥íÍÑ…ÉÐ±ÍÑ…ÉÐ­Á…ÉÐ¹‰åÑ•Íôì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘É…™Ñ}¡…Í}±½…±}Ñ¥µ”¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€¥˜€¡¹½‘”´ù©½¥¸€ôô)=%9}9=9¤É•ÑÕÉ¸¹½‘”´ù±…ÕÍ”¹Ñ¥µ”€„ôQ%5}9=9ì4(€€€É•ÑÕÉ¸¹½‘”´ù©½¥¸€ôô)=%9}9€˜˜‘É…™Ñ}¡…Í}±½…±}Ñ¥µ”¡Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ¤€˜˜4(€€€€€€€€€€‘É…™Ñ}¡…Í}±½…±}Ñ¥µ”¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘É…™Ñ}Í•Á…É…Ñ•Í}…‘‘¥Ñ¥½¸¡½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”°‰½½°•¹±¥Í ¤ì4(€€€¥˜€¡¹½‘”´ù©½¥¸€„ô)=%9}9ñð¹½‘”´ùÉ½ÕÁ•ñð€…Í•Á…É…Ñ•‘}½Á•É…¹‘Ì¡Í•¹Ñ•¹”±¹½‘”±•¹±¥Í ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©±•™Ð€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¹½‘”´ù™¥ÉÍÑtì4(€€€¥˜€¡±•™Ð´ùÉ½ÕÁ•ñð±•™Ð´ù©½¥¸€„ô)=%9}9=9ñð€…±•™Ð´ù±…ÕÍ”¹Ñ¥µ”¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€‰½½°±•…‘¥¹œ€ô±•™Ð´ù±…ÕÍ”¹™É½¹Ñ•‘}Ñ¥µ”ñð4(€€€€€€€€€€€€€€€€€€€ …•¹±¥Í €˜˜Á…ÉÑ¥±•}…Ð¡ÑÉ¥´¡±•™Ð´ùÍ½ÕÉ”¤°À±Ñ¥µ•Ím±•™Ð´ù±…ÕÍ”¹Ñ¥µ•t¹©„¤¤ì4(€€€€¼¨™É½¹Ñ•Ñ¥µ”µ…ä½Ù•É¸Ñ¡”™Õ±°½½É‘¥¹…Ñ¥½¸¸¸¥¹‘•Á•¹‘•¹Ð4(€€€€€€É•…±¥é…Ñ¥½¸¹••‘ÌÑ¥µ”•Ù¥‘•¹”™½ÈÑ¡”™½±±½Ý¥¹œÍÑ…Ñ•µ•¹ÑÌÑ½¼¸€¨¼4(€€€É•ÑÕÉ¸€…±•…‘¥¹œñð‘É…™Ñ}¡…Í}±½…±}Ñ¥µ”¡Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹¤ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥ÝÉ¥Ñ•}±¥Ñ•É…±}É•Á½ÉÐ¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°M±¥”É…Ü°‰½½°•¹±¥Í °‰½½°Á½±¥Ñ”°‰½½°¥¹ÑÉ½‘ÕÑ¥½¸¤ì4(€€€É…Ü€ôÑÉ¥´¡É…Ü¤ì4(€€€‰½½°Ñ•Éµ¥¹…°€ô½¹ÍÕµ•}ÍÕ™™¥à ™É…Ü±•¹±¥Í €ü€ˆ¸ˆ€è€‹Žˆ¤ì4(€€€‰½½°•á±…µ…Ñ¥½¸€ô½¹ÍÕµ•}ÍÕ™™¥à ™É…Ü±•¹±¥Í €ü€ˆ„ˆ€è€‹¾òˆ¤ì4(€€€¥˜€ …•¹±¥Í ¤ì4(€€€€€€€ÝÉ¥Ñ•}Í±¥”¡ÝÉ¥Ñ•È±É…Ü¤ì4(€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™É…Ü°‹ŽOŽ ˆ¤¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‹ŽOŽ ˆ¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±Á½±¥Ñ”€ü€‹Ž
-KŽ+ž~—Ž
-'ŽoŽŽŽ_ŽûŽgŽˆ€è€‹Ž
-KŽ+ž~—Ž
-'ŽoŽ_ŽûŽgŽˆ¤ì4(€€€€€€€É•ÑÕÉ¸ì4(€€€ô4(€€€‰½½°±½Ý•È€ô™…±Í”ì4(€€€¥˜€¡¥¹ÑÉ½‘ÕÑ¥½¸¤ì4(€€€€€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐ½µµ½¹}¥¹¥Ñ¥…±Ímt€ôì‰Ñ¡”ˆ°‰„ˆ°‰…¸ˆ°‰¹¼ˆ°‰Ñ¡¥Ìˆ°‰Ñ¡•Í”ˆ°‰Ñ¡…Ðˆ°‰Ñ¡½Í”ˆ°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€‰Ñ½‘…äˆ°‰å•ÍÑ•É‘…äˆ°‰Ñ½µ½ÉÉ½Ü‰ôì4(€€€€€€€Í¥é•}Ð•¹€ô€Àì4(€€€€€€€Ý¡¥±”€¡•¹€ðÉ…Ü¹‰åÑ•Ì€˜˜É…Ü¹Ñ•áÑm•¹‘t€„ô€œ°œ€˜˜€…‰±…¹¬ ¡Õ¹Í¥¹•¡…È¥É…Ü¹Ñ•áÑm•¹‘t¤¤€¬­•¹ì4(€€€€€€€M±¥”Ý½É€ôÍ±¥”¡É…Ü¹Ñ•áÐ±•¹¤ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡½µµ½¹}¥¹¥Ñ¥…±Ì¤½Í¥é•½˜ ©½µµ½¹}¥¹¥Ñ¥…±Ì¤ì€¬­¤¤4(€€€€€€€€€€€±½Ý•Èðô™½±‘•¡Ý½É±½µµ½¹}¥¹¥Ñ¥…±Ím¥t¤ì4(€€€ô4(€€€Õ¹Í¥¹• €ô€¡Õ¹Í¥¹•¡…È¥É…Ü¹Ñ•áÑlÁtì4(€€€¥˜€ ¡¥¹ÑÉ½‘ÕÑ¥½¸€˜˜±½Ý•È€˜˜ €øô€œ€˜˜ €ðô€hœ¤ñð4(€€€€€€€€ …¥¹ÑÉ½‘ÕÑ¥½¸€˜˜ €øô€„œ€˜˜ €ðô€èœ¤¤ì4(€€€€€€€¡…È™¥ÉÍÑlÉt€ôì¡¡…È¤¡¥¹ÑÉ½‘ÕÑ¥½¸€ü™½±¡ ¤€è ´„œ¬œ¤°pÀôì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±™¥ÉÍÐ¤ì4(€€€€€€€€¬­É…Ü¹Ñ•áÐì4(€€€€€€€€´µÉ…Ü¹‰åÑ•Ìì4(€€€ô4(€€€ÝÉ¥Ñ•}Í±¥”¡ÝÉ¥Ñ•È±É…Ü¤ì4(€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•á±…µ…Ñ¥½¸€˜˜€…Ñ•Éµ¥¹…°€ü€ˆ„ˆ€è€ˆ¸ˆ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘É…™Ñ}‰½‘å}¹½‘”¡½¹ÍÐ¡…È€©Í½ÕÉ”°½¹ÍÐM•¹Ñ•¹”€©Í•¹Ñ•¹”°Í¥é•}Ð¥¹‘•à°‰½½°Í½ÕÉ•}•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°½¹ÍÐI•™•É•¹•UÍ”€©ÕÍ•°‰½½°±¥Ñ•É…°°Í¥é•}Ð€©•áÑÉ„°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•Ím¥¹‘•átì4(€€€¥˜€ ©•áÑÉ„€˜˜‘É…™Ñ}Í•Á…É…Ñ•Í}…‘‘¥Ñ¥½¸¡Í•¹Ñ•¹”±¹½‘”±Í½ÕÉ•}•¹±¥Í ¤¤ì4(€€€€€€€€´´©•áÑÉ„ì4(€€€€€€€É•ÑÕÉ¸‘É…™Ñ}‰½‘å}¹½‘”¡Í½ÕÉ”±Í•¹Ñ•¹”±¹½‘”´ù™¥ÉÍÐ±Í½ÕÉ•}•¹±¥Í ±½ÁÑ¥½¹Ì±ÕÍ•±±¥Ñ•É…°±•áÑÉ„±½ÕÐ¤€˜˜4(€€€€€€€€€€€€€€‘É…™Ñ}‰½‘å}¹½‘”¡Í½ÕÉ”±Í•¹Ñ•¹”±¹½‘”´ùÍ•½¹±Í½ÕÉ•}•¹±¥Í ±½ÁÑ¥½¹Ì±ÕÍ•±±¥Ñ•É…°±•áÑÉ„±½ÕÐ¤ì4(€€€ô4(€€€¥˜€¡½ÕÐ´ù½Õ¹Ð€ôô5}19U}A%}1%5%P¤É•ÑÕÉ¸™…±Í”ì4(€€€‰½½°¥¹ÑÉ½‘ÕÑ¥½¸€ô€…½ÕÐ´ù½Õ¹Ð€˜˜½ÁÑ¥½¹Ì´ù•¹±¥Í €˜˜½ÁÑ¥½¹Ì´ùÁ½±¥Ñ”ì4(€€€5‘1…¹Õ…•A¥•”€©Á¥•”€ô€™½ÕÐ´ùÁ¥••Ím½ÕÐ´ù½Õ¹Ð¬­tì4(€€€Á¥•”´ùÍ½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±¹½‘”´ùÉ…Ü¤ì4(€€€Á¥•”´ù…¹Ñ••‘•¹Ð€ôÕÍ•´ùÁÉ•Ù¥½ÕÌì4(€€€Á¥•”´ù…¹Ñ••‘•¹Ñ}±…ÕÍ”€ôÕÍ•´ù±…ÕÍ”ì4(€€€Á¥•”´ùÑ•¹Í•}‰…Í¥Ì€ôÕÍ•´ùÑ•¹Í•}‰…Í¥Ìì4(€€€¥˜€¡¥¹‘•à€ôô€À€˜˜ÕÍ•´ùÑÉ…¹Í¥Ñ¥½¸¹‰åÑ•Ì¤ì4(€€€€€€€Á¥•”´ù±•…‘¥¹}±¥¹¬€ôÕÍ•´ùÑÉ…¹Í¥Ñ¥½¹}±¥¹¬ì4(€€€€€€€Á¥•”´ù±¥¹­}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±ÕÍ•´ùÑÉ…¹Í¥Ñ¥½¸¤ì4(€€€ô4(€€€Á¥•”´ù¡…Í}ÁÉ½Á•É}¹…µ”€ô€…±¥Ñ•É…°€˜˜Í•¹Ñ•¹•}¡…Í}ÁÉ½Á•É}¹…µ”¡Í•¹Ñ•¹”¤ì4(€€€5‘]É¥Ñ•ÈÝÉ¥Ñ•È€ôíÁ¥•”´ùÑ•áÐ°À±Í¥é•½˜¡Á¥•”´ùÑ•áÐ¤±ÑÉÕ•ôì4(€€€¥˜€¡¥¹ÑÉ½‘ÕÑ¥½¸¤µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰A±•…Í”¹½Ñ”Ñ¡…Ð€ˆ¤ì4(€€€ÝÉ¥Ñ•}±•…‘¥¹}±¥¹¬ ™ÝÉ¥Ñ•È±Á¥•”´ù±•…‘¥¹}±¥¹¬±½ÁÑ¥½¹Ì´ù•¹±¥Í ±™…±Í”¤ì4(€€€¥˜€¡±¥Ñ•É…°¤ÝÉ¥Ñ•}±¥Ñ•É…±}É•Á½ÉÐ ™ÝÉ¥Ñ•È±¹½‘”´ùÉ…Ü±Í½ÕÉ•}•¹±¥Í ±½ÁÑ¥½¹Ì´ùÁ½±¥Ñ”±¥¹ÑÉ½‘ÕÑ¥½¸¤ì4(€€€•±Í”ÝÉ¥Ñ•}Í•¹Ñ•¹” ™ÝÉ¥Ñ•È±Í•¹Ñ•¹”±¥¹‘•à±½ÁÑ¥½¹Ì±)=%9}9=9°4(€€€€€€€€€€€€€€€€€€€€€€€€…¥¹ÑÉ½‘ÕÑ¥½¸€˜˜Á¥•”´ù±•…‘¥¹}±¥¹¬ôõ5}19U}1%9-}9=9±ÑÉÕ”±™…±Í”¤ì4(€€€Á¥•”´ùÉ•Í½±Ù•€ôÝÉ¥Ñ•È¹½¬ì4(€€€Á¥•”´ù…¹…±åÍ¥Í}½µÁ±•Ñ”€ôÝÉ¥Ñ•È¹½¬€˜˜€…±¥Ñ•É…°ì4(€€€É•ÑÕÉ¸ÝÉ¥Ñ•È¹½¬ì4)ô4(4)5‘1…¹Õ…•MÑ…ÑÕÌµ‘}±…¹Õ…•}‘É…™Ñ}‰½‘ä¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°Í¥é•}ÐÍ•¹Ñ•¹•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€¥˜€ …Í½ÕÉ”ñð€…‰åÑ•Ìñð‰åÑ•Ì€ø5}QaQ}1%5%Pñð€…½ÁÑ¥½¹Ìñð½ÁÑ¥½¹Ì´ù½‰Í•ÉÙ…Ñ¥½¹Ìñð½ÁÑ¥½¹Ì´ù‘É…™Ñ}±¥Ñ•É…°ñð4(€€€€€€€€¡½ÁÑ¥½¹Ì´ùÍ•µ…¹Ñ¥}É½±•Ì€˜˜€…½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤ñð4(€€€€€€€€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±‰åÑ•Ì¤¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€¥˜€¡Í•¹Ñ•¹•Ì€ø5}19U}A%}1%5%P¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€5‘¡…ÑI•ÍÕ±ÐÁ…ÍÍ…•Ìì4(€€€5‘¡…ÑMÑ…ÑÕÌÍ•±•Ñ•€ôµ‘}¡…Ñ}Í•±•Ð¡5}!Q}aQIP±Í½ÕÉ”±‰åÑ•Ì°À±‰åÑ•Ì±9U10°À°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€5}19U}A%}1%5%P°™Á…ÍÍ…•Ì¤ì4(€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}1%5%PñðÁ…ÍÍ…•Ì¹µ½É”¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}%9Y1%¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€¥˜€¡Í•±•Ñ•€„ô5}!Q}=U9¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(4(€€€5‘1…¹Õ…•I•ÍÕ±ÐÉ•ÍÕ±Ð€ôìÁôì4(€€€¥Í½ÕÉÍ”‘¥Í½ÕÉÍ”€ôìÁôì4(€€€Í¥é•}Ð•áÑÉ„€ôÍ•¹Ñ•¹•Ì€øÁ…ÍÍ…•Ì¹½Õ¹Ð€üÍ•¹Ñ•¹•ÌµÁ…ÍÍ…•Ì¹½Õ¹Ð€è€Àì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÁ…ÍÍ…•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€5‘¡…ÑMÁ…¸ÍÁ…¸€ôÁ…ÍÍ…•Ì¹ÍÁ…¹Ím¥tì4(€€€€€€€M±¥”Ñ•áÐ€ôÍ±¥”¡Í½ÕÉ”­ÍÁ…¸¹‰•¥¸±ÍÁ…¸¹•¹µÍÁ…¸¹‰•¥¸¤ì4(€€€€€€€¥˜€ ¡‘¥Í½ÕÉÍ”¹½Õ¹Ðñð‘¥Í½ÕÉÍ”¹Í…ÑÕÉ…Ñ•¤€˜˜4(€€€€€€€€€€€€…µ‘}¡…Ñ}Í½ÕÉ•}…Á}±•…È¡Í½ÕÉ”±‰åÑ•Ì±‘¥Í½ÕÉÍ”¹Í½ÕÉ”¹•¹±ÍÁ…¸¹‰•¥¸¤¤4(€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(€€€€€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€€€€€‰½½°•¹±¥Í ì4(€€€€€€€I•™•É•¹•UÍ”ÕÍ•€ôì¹Í•¹Ñ•¹•}Ñ•áÐõÑ•áÐ¹Ñ•áÐ°¹Í•¹Ñ•¹•}‰•¥¸õÍÁ…¸¹‰•¥¸°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í½Á•õ½ÁÑ¥½¹Ì´ù…ÍÁ•ÑÕ…°°¹É½Õ¹‘•õ½ÁÑ¥½¹Ì´ùÉ½Õ¹‘•‘}É•™•É•¹•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í•¹Í•}…±¥¹µ•¹Ðõ½ÁÑ¥½¹Ì´ùÍ•¹Í•}…±¥¹µ•¹Ð°¹•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ìõ½ÁÑ¥½¹Ì´ù•ÅÕ¥Ù…±•¹Ñ}±…‰•±Íôì4(€€€€€€€‰½½°±¥Ñ•É…°€ô™…±Í”ì4(€€€€€€€¥˜€ …Á…ÉÍ•}‘½Õµ•¹Ñ}Í•¹Ñ•¹”¡Ñ•áÐ±½ÁÑ¥½¹Ì°™‘¥Í½ÕÉÍ”°™•¹±¥Í °™ÕÍ•°™Í•¹Ñ•¹”¤ñð4(€€€€€€€€€€€Í•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½€„ôMQQ59Pñð€…Í•¹Ñ•¹•}¹Õµ‰•É}ÍÕÁÁ½ÉÑ• ™Í•¹Ñ•¹”±½ÁÑ¥½¹Ì´ù•¹±¥Í ¤¤ì4(€€€€€€€€€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÍ¡…Á”€ô€©½ÁÑ¥½¹Ìì4(€€€€€€€€€€€Í¡…Á”¹‘É…™Ñ}±¥Ñ•É…°€ôÍ¡…Á”¹½Á…ÅÕ•}¹½Õ¹Ì€ôÑÉÕ”ì4(€€€€€€€€€€€Í•¹Ñ•¹”¹½Õ¹Ð€ô€Àì4(€€€€€€€€€€€•¹±¥Í €ô½ÁÑ¥½¹Ì´ù•¹±¥Í ì4(€€€€€€€€€€€‰½½°ÁÉ½Ù•€ô•¹±¥Í €üÁ…ÉÍ•}Í•¹Ñ•¹”¡Ñ•áÐ±ÑÉÕ”°™Í¡…Á”±)=%9}9=9±9U10±™…±Í”°À±™…±Í”±9U10°™Í•¹Ñ•¹”¤€è4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Á…ÉÍ•}©…Á…¹•Í•}Í•¹Ñ•¹”¡Ñ•áÐ°™Í¡…Á”°™Í•¹Ñ•¹”¤ì4(€€€€€€€€€€€¥˜€ …ÁÉ½Ù•ñðÍ•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½€„ôMQQ59P¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€€€€€€€€€€¼¨=¹±äÑ¡”…ÕÑ¡½É•Ñ•áÐ¥ÌÉ•…±¥é•¸Q¡”Í¡…Á”Á…ÍÌ…¹¹½Ð4(€€€€€€€€€€€€€€•ÍÑ…‰±¥Í …¸¥‘•¹Ñ¥Ñä°Í•¹Í”°½È…¹Ñ••‘•¹Ð¸€¨¼4(€€€€€€€€€€€ÕÍ•€ô€¡I•™•É•¹•UÍ”¥ìÁôì4(€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(€€€€€€€€€€€±¥Ñ•É…°€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€¥˜€ …‘É…™Ñ}‰½‘å}¹½‘”¡Í½ÕÉ”°™Í•¹Ñ•¹”°À±•¹±¥Í ±½ÁÑ¥½¹Ì°™ÕÍ•±±¥Ñ•É…°°™•áÑÉ„°™É•ÍÕ±Ð¤¤4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€¥˜€ …±¥Ñ•É…°€˜˜½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤4(€€€€€€€€€€€É•µ•µ‰•É}Í•¹Ñ•¹” ™‘¥Í½ÕÉÍ”°™Í•¹Ñ•¹”±ÍÁ…¸±•¹±¥Í ±É•™•É•¹•}¥‘•¹Ñ¥Ñä ™ÕÍ•¤¤ì4(€€€ô4(€€€¥˜€¡Í•¹Ñ•¹•Ì€˜˜€¡•áÑÉ„ñðÉ•ÍÕ±Ð¹½Õ¹Ð€„ôÍ•¹Ñ•¹•Ì¤¤É•ÑÕÉ¸5}19U}=9MQI%9Pì4(€€€€©½ÕÐ€ôÉ•ÍÕ±Ðì4(€€€É•ÑÕÉ¸5}19U}=5A1Qì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°•ÉÕ¹‘}±•µµ„¡M±¥”™½É´°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°½¹ÍÐ¡…È€¨©±•µµ„¤ì4(€€€¥˜€ …™½É´¹Ñ•áÐñð™½É´¹‰åÑ•Ì€ð€ÑÔñð™½É´¹‰åÑ•Ì€øô€ÌÉÔñð€…½ÁÑ¥½¹Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€¡…È…¹‘¥‘…Ñ•ÍlÍulÌÉt€ôíìÁõôì4(€€€Í¥é•}Ð…¹‘¥‘…Ñ•}½Õ¹Ð€ô€Àì4(€€€¥˜€¡™½É´¹‰åÑ•Ì€ø€ÑÔ€˜˜™½±‘•¡Í±¥”¡™½É´¹Ñ•áÐ­™½É´¹‰åÑ•Ì´ÑÔ°ÑÔ¤°‰å¥¹œˆ¤¤ì4(€€€€€€€Í¥é•}ÐÍÑ•´€ô™½É´¹‰åÑ•Ì´ÑÔì4(€€€€€€€µ•µÁä¡…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ñt±™½É´¹Ñ•áÐ±ÍÑ•´¤ì4(€€€€€€€µ•µÁä¡…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ñt­ÍÑ•´°‰¥”ˆ°ÍÔ¤ì4(€€€€€€€€¬­…¹‘¥‘…Ñ•}½Õ¹Ðì4(€€€ô•±Í”¥˜€¡™½±‘•¡Í±¥”¡™½É´¹Ñ•áÐ­™½É´¹‰åÑ•Ì´ÍÔ°ÍÔ¤°‰¥¹œˆ¤¤ì4(€€€€€€€Í¥é•}ÐÍÑ•´€ô™½É´¹‰åÑ•Ì´ÍÔì4(€€€€€€€µ•µÁä¡…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ñt±™½É´¹Ñ•áÐ±ÍÑ•´¤ì4(€€€€€€€…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ð¬­umÍÑ•µt€ô€pÀœì4(€€€€€€€¥˜€¡ÍÑ•´¬ÅÔ€ðÍ¥é•½˜¡…¹‘¥‘…Ñ•ÍlÁt¤¤ì4(€€€€€€€€€€€µ•µÁä¡…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ñt±™½É´¹Ñ•áÐ±ÍÑ•´¤ì4(€€€€€€€€€€€…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹ÑumÍÑ•µt€ô€”œì4(€€€€€€€€€€€…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ð¬­umÍÑ•´¬ÅÕt€ô€pÀœì4(€€€€€€€ô4(€€€€€€€¥˜€¡ÍÑ•´€ø€ÅÔ€˜˜™½É´¹Ñ•áÑmÍÑ•´´ÅÕt€ôô™½É´¹Ñ•áÑmÍÑ•´´ÉÕt¤ì4(€€€€€€€€€€€µ•µÁä¡…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ñt±™½É´¹Ñ•áÐ±ÍÑ•´´ÅÔ¤ì4(€€€€€€€€€€€…¹‘¥‘…Ñ•Ím…¹‘¥‘…Ñ•}½Õ¹Ð¬­umÍÑ•´´ÅÕt€ô€pÀœì4(€€€€€€€ô4(€€€ô•±Í”É•ÑÕÉ¸™…±Í”ì4(4(€€€±…ÕÍ”ÁÉ½™¥±”€ôì¹•áÑ•¹‘•õ½ÁÑ¥½¹Ì´ù•áÑ•¹‘•°¹½¹Ñ•áÑÕ…°õ½ÁÑ¥½¹Ì´ù½¹Ñ•áÑÕ…°°4(€€€€€€€€€€€€€€€€€€€€€€¹Í•µ…¹Ñ¥}É½±•Ìõ½ÁÑ¥½¹Ì´ùÍ•µ…¹Ñ¥}É½±•Ì°¹…ÍÁ•ÑÕ…°õ½ÁÑ¥½¹Ì´ù…ÍÁ•ÑÕ…°°4(€€€€€€€€€€€€€€€€€€€€€€¹½µÁ½Í¥Ñ•}ÁÉ•‘¥…Ñ•Ìõ½ÁÑ¥½¹Ì´ù½µÁ½Í¥Ñ•}ÁÉ•‘¥…Ñ•Ì°4(€€€€€€€€€€€€€€€€€€€€€€¹ÑÉ…¹ÍÁ½ÉÑ}•¹ÑÉäõ½ÁÑ¥½¹Ì´ùÑÉ…¹ÍÁ½ÉÑ}•¹ÑÉä°¹Ù•É‰…±}…ÍÁ•Ðõ½ÁÑ¥½¹Ì´ùÙ•É‰…±}…ÍÁ•Ñôì4(€€€Í¥é•}Ð½Õ¹Ð€ô€Àì4(€€€½¹ÍÐY•Éˆ€©¥¹Ù•¹Ñ½Éä€ô±…ÕÍ•}Ù•É‰Ì ™ÁÉ½™¥±”°™½Õ¹Ð¤°€©™½Õ¹€ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð½Õ¹Ðì€¬­¤¤ì4(€€€€€€€¥˜€ …Ù•É‰}…Ù…¥±…‰±” ™ÁÉ½™¥±”°™¥¹Ù•¹Ñ½Éåm¥t±ÑÉÕ”¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ð…¹‘¥‘…Ñ•}½Õ¹Ðì€¬­¨¤ì4(€€€€€€€€€€€¥˜€ …™½±‘•¡Í±¥”¡…¹‘¥‘…Ñ•Ím©t±ÍÑÉ±•¸¡…¹‘¥‘…Ñ•Ím©t¤¤±¥¹Ù•¹Ñ½Éåm¥t¹•¸¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€¥˜€¡™½Õ¹€˜˜ÍÑÉµÀ¡™½Õ¹´ù•¸±¥¹Ù•¹Ñ½Éåm¥t¹•¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€™½Õ¹€ô€™¥¹Ù•¹Ñ½Éåm¥tì4(€€€€€€€ô4(€€€ô4(€€€¥˜€ …™½Õ¹¤É•ÑÕÉ¸™…±Í”ì4(€€€€©±•µµ„€ô™½Õ¹´ù•¸ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°¹½Éµ…±¥é•}•ÉÕ¹‘}…Ñ¥½¸¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¡…È¹½Éµ…±¥é•‘m5}QaQ}1%5%P¬ÅÕt¤ì4(€€€¥˜€¡‰åÑ•Ì€ø5}QaQ}1%5%P¤É•ÑÕÉ¸™…±Í”ì4(€€€M±¥”Ñ½­•¹Ím5a}Q=-9Mtì4(€€€Í¥é•}Ð½Õ¹Ð€ô•¹±¥Í¡}Ñ½­•¹Ì¡Í±¥”¡Í½ÕÉ”±‰åÑ•Ì¤±Ñ½­•¹Ì¤ì4(€€€½¹ÍÐ¡…È€©±•µµ„€ô9U10ì4(€€€¥˜€¡½Õ¹Ð€˜˜•ÉÕ¹‘}±•µµ„¡Ñ½­•¹ÍlÁt±½ÁÑ¥½¹Ì°™±•µµ„¤¤ì4(€€€€€€€Í¥é•}Ð‰•¥¸€ô€¡Í¥é•}Ð¤¡Ñ½­•¹ÍlÁt¹Ñ•áÐµÍ½ÕÉ”¤°•¹€ô‰•¥¸­Ñ½­•¹ÍlÁt¹‰åÑ•Ìì4(€€€€€€€Í¥é•}Ð±•µµ…}‰åÑ•Ì€ôÍÑÉ±•¸¡±•µµ„¤°Ñ…¥°€ô‰åÑ•Ìµ•¹ì4(€€€€€€€¥˜€¡±•µµ…}‰åÑ•Ì¬ÉÔ­Ñ…¥°€ø5}QaQ}1%5%P¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¹½Éµ…±¥é•‘lÁt€ô€$œì4(€€€€€€€¹½Éµ…±¥é•‘lÅt€ô€œ€œì4(€€€€€€€µ•µÁä¡¹½Éµ…±¥é•¬ÉÔ±±•µµ„±±•µµ…}‰åÑ•Ì¤ì4(€€€€€€€µ•µÁä¡¹½Éµ…±¥é•¬ÉÔ­±•µµ…}‰åÑ•Ì±Í½ÕÉ”­•¹±Ñ…¥°¤ì4(€€€€€€€¹½Éµ…±¥é•‘lÉÔ­±•µµ…}‰åÑ•Ì­Ñ…¥±t€ô€pÀœì4(€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€ô4(€€€µ•µÁä¡¹½Éµ…±¥é•±Í½ÕÉ”±‰åÑ•Ì¤ì4(€€€¹½Éµ…±¥é•‘m‰åÑ•Ít€ô€pÀœì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°½µÁ½Í¥Ñ¥½¹}É•ÍÕ±Ñ}É•…‘ä¡5‘1…¹Õ…•MÑ…ÑÕÌÍÑ…ÑÕÌ°½¹ÍÐ5‘1…¹Õ…•I•ÍÕ±Ð€©É•ÍÕ±Ð¤4)ì4(€€€É•ÑÕÉ¸ÍÑ…ÑÕÌ€ôô5}19U}=5A1Q€˜˜É•ÍÕ±Ð€˜˜É•ÍÕ±Ð´ù½Õ¹Ð€ôô€ÅÔ€˜˜€…É•ÍÕ±Ð´ùÕ¹É•Í½±Ù•€˜˜4(€€€€€€€€€€É•ÍÕ±Ð´ùÁ¥••ÍlÁt¹É•Í½±Ù•€˜˜É•ÍÕ±Ð´ùÁ¥••ÍlÁt¹…¹…±åÍ¥Í}½µÁ±•Ñ”ì4)ô4(4)5‘1…¹Õ…•MÑ…ÑÕÌµ‘}±…¹Õ…•}½µÁ½Í•}¥¹Ñ•¹Ð¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¡…È½ÕÑm5}19U}A%}At¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€½ÕÑlÁt€ô€pÀœì4(€€€¥˜€ …Í½ÕÉ”ñð€…‰åÑ•Ìñð‰åÑ•Ì€ø5}QaQ}1%5%Pñð€…½ÁÑ¥½¹Ìñð½ÁÑ¥½¹Ì´ù½‰Í•ÉÙ…Ñ¥½¹Ìñð4(€€€€€€€½ÁÑ¥½¹Ì´ù‘É…™Ñ}±¥Ñ•É…°ñð€¡½ÁÑ¥½¹Ì´ùÍ•µ…¹Ñ¥}É½±•Ì€˜˜€…½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤ñð4(€€€€€€€€…µ‘}ÕÑ˜á}Ù…±¥¡Í½ÕÉ”±‰åÑ•Ì¤ñðµ•µ¡È¡Í½ÕÉ”°pÀœ±‰åÑ•Ì¤ñð€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±‰åÑ•Ì¤¤4(€€€€€€€É•ÑÕÉ¸5}19U}%9Y1%ì4(4(€€€¡…È¹½Éµ…±¥é•‘m5}QaQ}1%5%P¬ÅÕtì4(€€€¥˜€ …¹½Éµ…±¥é•}•ÉÕ¹‘}…Ñ¥½¸¡Í½ÕÉ”±‰åÑ•Ì±½ÁÑ¥½¹Ì±¹½Éµ…±¥é•¤¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÁÉ•Í•¹Ñ…Ñ¥½¸€ô€©½ÁÑ¥½¹Ìì4(€€€ÁÉ•Í•¹Ñ…Ñ¥½¸¹­••Á}Í½ÕÉ•}±…¹Õ…”€ô™…±Í”ì4(€€€Í¥é•}Ð±•¹Ñ €ôÍÑÉ±•¸¡¹½Éµ…±¥é•¤ì4(€€€5‘1…¹Õ…•I•ÍÕ±Ð•¹•É…Ñ•€ôìÁôì4(€€€5‘1…¹Õ…•MÑ…ÑÕÌÍÑ…ÑÕÌ€ôµ‘}±…¹Õ…•}•¹•É…Ñ”¡5}19U}QI9M1Q±¹½Éµ…±¥é•±±•¹Ñ °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€À±±•¹Ñ °™ÁÉ•Í•¹Ñ…Ñ¥½¸°™•¹•É…Ñ•¤ì4(€€€¥˜€ …½µÁ½Í¥Ñ¥½¹}É•ÍÕ±Ñ}É•…‘ä¡ÍÑ…ÑÕÌ°™•¹•É…Ñ•¤¤4(€€€€€€€É•ÑÕÉ¸ÍÑ…ÑÕÌ€ôô5}19U}=5A1Q€ü5}19U}U9MUAA=IQ€èÍÑ…ÑÕÌì4(€€€Í¥é•}ÐÉ•¹‘•É•€ôÍÑÉ±•¸¡•¹•É…Ñ•¹Á¥••ÍlÁt¹Ñ•áÐ¤ì4(€€€¥˜€ …É•¹‘•É•ñðÉ•¹‘•É•€øô5}19U}A%}@¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€µ•µÁä¡½ÕÐ±•¹•É…Ñ•¹Á¥••ÍlÁt¹Ñ•áÐ±É•¹‘•É•¬ÅÔ¤ì4(€€€É•ÑÕÉ¸5}19U}=5A1Qì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°½¹Ù•ÉÍ…Ñ¥½¹}ÕÑÑ•É…¹”¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°M±¥”€©¥¹ÁÕÐ°5‘¡…ÑMÁ…¸€©ÍÁ…¸¤ì4(€€€¥˜€ …Í½ÕÉ”ñð€…‰åÑ•Ìñð‰åÑ•Ì€ø5}QaQ}1%5%Pñð€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±‰åÑ•Ì¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€©¥¹ÁÕÐ€ôÑÉ¥´¡Í±¥”¡Í½ÕÉ”±‰åÑ•Ì¤¤ì4(€€€¥˜€ …¥¹ÁÕÐ´ù‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€€©ÍÁ…¸€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”°©¥¹ÁÕÐ¤ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÑåÁ•‘•˜ÍÑÉÕÐì4(€€€M±¥”¥¹ÁÕÐì4(€€€5‘¡…ÑMÁ…¸ÍÁ…¸ì4(€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€‰½½°•¹±¥Í ì4)ôA…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹Ðì4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•=ÁÑ¥½¹Ì‘¥…±½Õ•}É…µµ…È¡Ù½¥¤ì4(€€€É•ÑÕÉ¸€¡5‘1…¹Õ…•=ÁÑ¥½¹Ì¥ì4(€€€€€€€€¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ”°¹Í•µ…¹Ñ¥}É½±•ÌõÑÉÕ”°¹…ÍÁ•ÑÕ…°õÑÉÕ”°4(€€€€€€€€¹É•…‘•É}½µµ…ÌõÑÉÕ”°¹½¹‘¥Ñ¥½¹…±}¥¹™±•Ñ¥½¸õÑÉÕ”°¹½µÁ½Í¥Ñ•}ÁÉ•‘¥…Ñ•ÌõÑÉÕ”°4(€€€€€€€€¹¹½µ¥¹…±}É•±…Ñ¥½¹ÌõÑÉÕ”°¹¹½Õ¹}µ½ÉÁ¡½±½äõÑÉÕ”°¹Ñ•µÁ½É…±}•Ù¥‘•¹”õÑÉÕ”°¹½Á…ÅÕ•}¹½Õ¹ÌõÑÉÕ”°4(€€€€€€€€¹µ¥á•‘}ÍÉ¥ÁÑ}¹½µ¥¹…±ÌõÑÉÕ”°¹¥¹Ñ•É…Ñ¥½¹}…Ñ¥Ù¥ÑäõÑÉÕ”4(€€€ôì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Á…ÉÍ•}±…¹Õ…•}Í•¹Ñ•¹”¡M±¥”¥¹ÁÕÐ°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©É…µµ…È°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€‰½½°€©•¹±¥Í °M•¹Ñ•¹”€©Í•¹Ñ•¹”¤ì4(€€€É•ÑÕÉ¸É…µµ…È€˜˜•¹±¥Í €˜˜Í•¹Ñ•¹”€˜˜4(€€€€€€€€€€Á…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡¥¹ÁÕÐ±É…µµ…È±•¹±¥Í ±Í•¹Ñ•¹”¤€˜˜Í•¹Ñ•¹”´ù½Õ¹Ð€ôô€ÅÔì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Á…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©É…µµ…È°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹Ð€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐñð€…É…µµ…È¤É•ÑÕÉ¸™…±Í”ì4(€€€€©½ÕÐ€ô€¡A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹Ð¥ìÁôì4(€€€¥˜€ …½¹Ù•ÉÍ…Ñ¥½¹}ÕÑÑ•É…¹”¡Í½ÕÉ”±‰åÑ•Ì°™½ÕÐ´ù¥¹ÁÕÐ°™½ÕÐ´ùÍÁ…¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð…Ð€ô€Àì…Ð€ð½ÕÐ´ù¥¹ÁÕÐ¹‰åÑ•Ìì€¬­…Ð¤4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡±…¹Õ…•}É½ÕÁÌ¤½Í¥é•½˜ ©±…¹Õ…•}É½ÕÁÌ¤ì€¬­¤¤4(€€€€€€€€€€€¥˜€¡±…¹Õ…•}É½ÕÁÍm¥t¹ÅÕ½Ñ”€˜˜4(€€€€€€€€€€€€€€€€¡Á…ÉÑ¥±•}…Ð¡½ÕÐ´ù¥¹ÁÕÐ±…Ð±±…¹Õ…•}É½ÕÁÍm¥t¹½Á•¸¤ñð4(€€€€€€€€€€€€€€€€Á…ÉÑ¥±•}…Ð¡½ÕÐ´ù¥¹ÁÕÐ±…Ð±±…¹Õ…•}É½ÕÁÍm¥t¹±½Í”¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€É•ÑÕÉ¸Á…ÉÍ•}±…¹Õ…•}Í•¹Ñ•¹”¡½ÕÐ´ù¥¹ÁÕÐ±É…µµ…È°™½ÕÐ´ù•¹±¥Í °™½ÕÐ´ùÍ•¹Ñ•¹”¤ì4)ô4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•=ÁÑ¥½¹Ìµ•…¹¥¹}É…µµ…È¡‰½½°ÍÑÉ¥Ñ}É½±•}ÁÉ½½˜¤ì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…È€ôì4(€€€€€€€€¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ”°¹‘¥Í½ÕÉÍ”õÑÉÕ”°¹Í•µ…¹Ñ¥}É½±•ÌõÑÉÕ”°¹…ÍÁ•ÑÕ…°õÑÉÕ”°4(€€€€€€€€¹¹½Õ¹}µ½ÉÁ¡½±½äõÑÉÕ”°¹É½Õ¹‘•‘}É•™•É•¹•ÌõÑÉÕ”°¹Ñ•µÁ½É…±}•Ù¥‘•¹”õÑÉÕ”°¹É•…‘•É}½µµ…ÌõÑÉÕ”°4(€€€€€€€€¹Í•¹Í•}…±¥¹µ•¹ÐõÑÉÕ”°¹½¹‘¥Ñ¥½¹…±}¥¹™±•Ñ¥½¸õÑÉÕ”°¹…ÉÕµ•¹Ñ}ÍÕ‰ÑåÁ•ÌõÑÉÕ”°4(€€€€€€€€¹ÑÉ…¹ÍÁ½ÉÑ}•¹ÑÉäõÑÉÕ”°¹½µÁ½Í¥Ñ•}ÁÉ•‘¥…Ñ•ÌõÑÉÕ”°¹¹½µ¥¹…±}É•±…Ñ¥½¹ÌõÑÉÕ”°¹ÁÉ•‘¥…Ñ¥Ù•}…ÍÁ•ÐõÑÉÕ”°4(€€€€€€€€¹ÍÑÉ¥Ñ}É½±•}ÁÉ½½˜õÍÑÉ¥Ñ}É½±•}ÁÉ½½˜4(€€€ôì4(€€€É•ÑÕÉ¸É…µµ…Èì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥µ•…¹¥¹}¹Õµ‰•È¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°Õ¹Í¥¹•Ù…±Õ”¤ì4(€€€¡…ÈÑ•áÑlÈÑtì4(€€€¥¹Ð‰åÑ•Ì€ôÍ¹ÁÉ¥¹Ñ˜¡Ñ•áÐ±Í¥é•½˜¡Ñ•áÐ¤°ˆ°•Ôˆ±Ù…±Õ”¤ì4(€€€¥˜€¡‰åÑ•Ì€ð€Àñð€¡Í¥é•}Ð¥‰åÑ•Ì€øôÍ¥é•½˜¡Ñ•áÐ¤¤ÝÉ¥Ñ•È´ù½¬€ô™…±Í”ì4(€€€•±Í”µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±Ñ•áÐ¤ì4)ô4(4)•¹Õ´ì59%9}9U5	I}U9MQQ€ô9U5	I}A1UI0€¬€Äôì4(4)ÍÑ…Ñ¥Œ‰½½°µ•…¹¥¹}¹½µ¥¹…°¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°½¹ÍÐ9½µ¥¹…°€©¹½µ¥¹…°°‰½½°•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€5‘1…¹Õ…•5•…¹¥¹œ€©½µÁ…É¥Í½¸¤ì4(€€€•Ñ•Éµ¥¹•È‘•Ñ•Éµ¥¹•È€ô¹½µ¥¹…°´ù•áÁÉ•ÍÍ•‘}‘•Ñ•Éµ¥¹•Èì4(€€€¥˜€¡¹½µ¥¹…°´ù½Á…ÅÕ”ñð¹½µ¥¹…°´ùÁÉ½¹½Õ¸ñð¹½µ¥¹…°´ùÁ½ÍÍ•ÍÍ½Èñð¹½µ¥¹…°´ù…¹…Á¡½É¥}ÍÕÉ™…”ñð4(€€€€€€€¹½µ¥¹…°´ù…µ‰¥Õ½ÕÍ}É•™•É•¹”ñð‘•Ñ•Éµ¥¹•È€ôôQ}Q!%Lñð‘•Ñ•Éµ¥¹•È€ôôQ}Q!P¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡¹½µ¥¹…°´ù¹…µ”¹‰åÑ•Ì¤ì4(€€€€€€€¥˜€¡‘•Ñ•Éµ¥¹•È€„ôQ}9=9ñð¹½µ¥¹…°´ùÁ±ÕÉ…°ñð¹½µ¥¹…°´ù…‘©•Ñ¥Ù•}½Õ¹Ð¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€M±¥”¹…µ”€ô¹½µ¥¹…°´ù¹…µ”ì4(€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™¹…µ”°‹ŽWŽ
-Lˆ¤¤€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™¹…µ”°‹šÂ<ˆ¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‰mp‰¹…µ•pˆ°ˆ¤ì4(€€€€€€€µ‘}ÅÕ½Ñ•}¸¡ÝÉ¥Ñ•È±¹…µ”¹Ñ•áÐ±¹…µ”¹‰åÑ•Ì¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‰tˆ¤ì4(€€€€€€€É•ÑÕÉ¸ÝÉ¥Ñ•È´ù½¬ì4(€€€ô4(€€€Õ¹Í¥¹•½¹•ÁÐ€ô¹½µ¥¹…°´ù¹½Õ¸€ü¹½µ¥¹…°´ù¹½Õ¸´ùÍå¹Í•Ð€è4(€€€€€€€€€€€€€€€€€€€€€€¹½µ¥¹…°´ùÍ•¹Í•}•ÍÑ…‰±¥Í¡•€˜˜¹½µ¥¹…°´ùÍ•¹Í”€ü¹½µ¥¹…°´ùÍ•¹Í”´ùÍå¹Í•Ð€è€ÁÔì4(€€€¥˜€ …½¹•ÁÐ€˜˜€…¹½µ¥¹…°´ù¹½Õ¸¤É•ÑÕÉ¸™…±Í”ì4(€€€Õ¹Í¥¹•¹Õµ‰•È€ô9U5	I}U9MA%%ì4(€€€¥˜€¡¹½µ¥¹…°´ùÁ±ÕÉ…°¤¹Õµ‰•È€ô9U5	I}A1UI0ì4(€€€•±Í”¥˜€¡‘•Ñ•Éµ¥¹•È€ôôQ}=9ñð€¡‘•Ñ•Éµ¥¹•È€ôôQ}%9%9%Q€˜˜€¡•¹±¥Í ñð€…½µÁ…É¥Í½¸¤¤¤4(€€€€€€€¹Õµ‰•È€ô9U5	I}M%9U1Hì4(€€€•±Í”¥˜€ …¹½µ¥¹…°´ù¹½Õ¸ñð¹½µ¥¹…°´ù¹½Õ¸´ùÁ±ÕÉ…°¤ì4(€€€€€€€¥˜€¡•¹±¥Í ¤ì4(€€€€€€€€€€€½¹ÍÐ¡…È€©‰…Í”€ô9U10ì4(€€€€€€€€€€€¥˜€¡¹½µ¥¹…°´ùÍÕÉ™…”¹‰åÑ•Ì€˜˜4(€€€€€€€€€€€€€€€µ‘}Í•¹Í•Í}•¹±¥Í¡}‰…Í•Ì¡¹½µ¥¹…°´ùÍÕÉ™…”¹Ñ•áÐ±¹½µ¥¹…°´ùÍÕÉ™…”¹‰åÑ•Ì°™‰…Í”¤€ôô€ÅÔ€˜˜4(€€€€€€€€€€€€€€€™½±‘•¡¹½µ¥¹…°´ùÍÕÉ™…”±‰…Í”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€¹Õµ‰•È€ô9U5	I}M%9U1Hì4(€€€€€€€ô•±Í”ì4(€€€€€€€€€€€¥˜€ …½µÁ…É¥Í½¸¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€¹Õµ‰•È€ô59%9}9U5	I}U9MQQì4(€€€€€€€ô4(€€€ô4(€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±½¹•ÁÐ€ü€‰mp‰½¹•ÁÑpˆˆ€è€‰mp‰¹½Õ¹pˆˆ¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È¡ÝÉ¥Ñ•È±½¹•ÁÐ€ü½¹•ÁÐ€è€¡Õ¹Í¥¹•¤¡¹½µ¥¹…°´ù¹½Õ¸µ¹½Õ¹Ì¤¤ì4(€€€¥˜€¡½µÁ…É¥Í½¸¤ì4(€€€€€€€¥˜€¡½µÁ…É¥Í½¸´ùÅÕ…±¥™¥…Ñ¥½¹}½Õ¹Ð€ôô5}19U}59%9}9=5%91L¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€½µÁ…É¥Í½¸´ùÅÕ…±¥™¥…Ñ¥½¹Ím½µÁ…É¥Í½¸´ùÅÕ…±¥™¥…Ñ¥½¹}½Õ¹Ð¬­t€ô€¡5‘1…¹Õ…•9½µ¥¹…±EÕ…±¥™¥…Ñ¥½¸¥ì4(€€€€€€€€€€€€¹‘•Ñ•Éµ¥¹•Èô¡Õ¹Í¥¹•¡…È¥‘•Ñ•Éµ¥¹•È°¹¹Õµ‰•Èô¡Õ¹Í¥¹•¡…È¥¹Õµ‰•È°4(€€€€€€€€€€€€¹‘•Ñ•Éµ¥¹•É}Õ¹ÍÑ…Ñ•ô…•¹±¥Í €˜˜‘•Ñ•Éµ¥¹•È€ôôQ}9=94(€€€€€€€ôì4(€€€ô•±Í”ì4(€€€€€€€µ•…¹¥¹}¹Õµ‰•È¡ÝÉ¥Ñ•È±‘•Ñ•Éµ¥¹•È¤ì4(€€€€€€€µ•…¹¥¹}¹Õµ‰•È¡ÝÉ¥Ñ•È±¹Õµ‰•È¤ì4(€€€ô4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð¹½µ¥¹…°´ù…‘©•Ñ¥Ù•}½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐ5½‘¥™¥•È€©µ½‘¥™¥•È€ô¹½µ¥¹…°´ù…‘©•Ñ¥Ù•Ím¥tì4(€€€€€€€€¼¨¸…ÑÑÉ¥‰ÕÑ¥Ù”Í•¹Í”¹••‘ÌÑ¡”Í…µ”•Ù¥‘•¹”…Ì¥ÑÌÁÉ•‘¥…Ñ¥Ù”4(€€€€€€€€€€ÕÍ”Ý¡•¸Ñ¡”Ù½…‰Õ±…ÉäÉ•½É‘Ìµ½É”Ñ¡…¸½¹”É•…‘¥¹œ¸€¨¼4(€€€€€€€½¹ÍÐAÉ•‘¥…Ñ¥Ù•M•¹Í”€©ÑåÁ•€ô9U10ì4(€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ðÍ¥é•½˜¡ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í•Ì¤½Í¥é•½˜ ©ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í•Ì¤ì€¬­¨¤ì4(€€€€€€€€€€€½¹ÍÐAÉ•‘¥…Ñ¥Ù•M•¹Í”€©Í•¹Í”€ô€™ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í•Ím©tì4(€€€€€€€€€€€¥˜€ …ÍÑÉµÀ¡µ½‘¥™¥•È´ù•¸±Í•¹Í”´ùÍÕÉ™…”¹•¸¤€˜˜€…ÍÑÉµÀ¡µ½‘¥™¥•È´ù©„±Í•¹Í”´ùÍÕÉ™…”¹©„¤¤ì4(€€€€€€€€€€€€€€€ÑåÁ•€ôÍ•¹Í”ì4(€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€€€€€¥˜€¡ÑåÁ•¤ì4(€€€€€€€€€€€±…ÕÍ”É•…‘¥¹œ€ôì¹ÍÕ‰©•Ðõì¹¡•…ô©¹½µ¥¹…±ô°¹ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í”õÑåÁ•‘ôì4(€€€€€€€€€€€¥˜€ …É•Í½±Ù•}ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í” ™É•…‘¥¹œ±•¹±¥Í ¤ñðÉ•…‘¥¹œ¹ÁÉ•‘¥…Ñ¥Ù•}Í•¹Í”€„ôÑåÁ•¤4(€€€€€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°ˆ°ˆ¤ì4(€€€€€€€µ‘}ÅÕ½Ñ•}¸¡ÝÉ¥Ñ•È±µ½‘¥™¥•È´ù©„±ÍÑÉ±•¸¡µ½‘¥™¥•È´ù©„¤¤ì4(€€€ô4(€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‰tˆ¤ì4(€€€É•ÑÕÉ¸ÝÉ¥Ñ•È´ù½¬ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°µ•…¹¥¹}•¹Ñ¥Ñä¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä°‰½½°•¹±¥Í °5‘1…¹Õ…•5•…¹¥¹œ€©½µÁ…É¥Í½¸¤ì4(€€€¥˜€ …ÁÉ•Í•¹Ð¡•¹Ñ¥Ñä¤¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°ˆ±¹Õ±°ˆ¤ì4(€€€€€€€É•ÑÕÉ¸ÝÉ¥Ñ•È´ù½¬ì4(€€€ô4(€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°ˆ±lˆ¤ì4(€€€¥˜€ …µ•…¹¥¹}¹½µ¥¹…°¡ÝÉ¥Ñ•È°™•¹Ñ¥Ñä´ù¡•…±•¹±¥Í ±½µÁ…É¥Í½¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€µ•…¹¥¹}¹Õµ‰•È¡ÝÉ¥Ñ•È±•¹Ñ¥Ñä´ùÉ•±…Ñ¥½¸¤ì4(€€€¥˜€¡•¹Ñ¥Ñä´ùÉ•±…Ñ¥½¸€„ô9=5%91}M%5A1¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°ˆ°ˆ¤ì4(€€€€€€€¥˜€ …µ•…¹¥¹}¹½µ¥¹…°¡ÝÉ¥Ñ•È°™•¹Ñ¥Ñä´ùÉ•±…Ñ•±•¹±¥Í ±½µÁ…É¥Í½¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‰tˆ¤ì4(€€€É•ÑÕÉ¸ÝÉ¥Ñ•È´ù½¬ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°±…¹Õ…•}µ•…¹¥¹œ¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°‰½½°½µÁ…É¥Í½¸°5‘1…¹Õ…•5•…¹¥¹œ€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸™…±Í”ì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•5•…¹¥¹œ¥ìÁôì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…È€ôµ•…¹¥¹}É…µµ…È¡½µÁ…É¥Í½¸¤ì4(€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹ÐÁ…ÉÍ•ì4(€€€¥˜€ …Á…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡Í½ÕÉ”±‰åÑ•Ì°™É…µµ…È°™Á…ÉÍ•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€M±¥”¥¹ÁÕÐ€ôÁ…ÉÍ•¹¥¹ÁÕÐì4(€€€5‘¡…ÑMÁ…¸ÍÁ…¸€ôÁ…ÉÍ•¹ÍÁ…¸ì4(€€€M•¹Ñ•¹”€©Í•¹Ñ•¹”€ô€™Á…ÉÍ•¹Í•¹Ñ•¹”ì4(€€€‰½½°•¹±¥Í €ôÁ…ÉÍ•¹•¹±¥Í ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”´ù¹½‘•ÍlÁtì4(€€€½¹ÍÐ±…ÕÍ”€©±…ÕÍ”€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€¥˜€¡¹½‘”´ùÉ½ÕÁ•ñð¹½‘”´ù½Á…ÅÕ”ñð¹½‘”´ùµ½½€„ôMQQ59Pñð±…ÕÍ”´ù…µ‰¥Õ½ÕÍ}Ñ•¹Í”ñð4(€€€€€€€±…ÕÍ”´ù…‰¥±¥Ñäñð±…ÕÍ”´ù•áÁ±¥¥Ñ}¡åÁ½Ñ¡•Í¥Ìñð4(€€€€€€€€¡±…ÕÍ”´ùÑ¥µ”€„ôQ%5}9=9€˜˜±…ÕÍ”´ùÑ¥µ”€„ôQ%5}YIe}d¤ñð4(€€€€€€€€ …•¹±¥Í €˜˜±…ÕÍ”´ùÑ•¹Í”€ôôAIM9P€˜˜±…ÕÍ”´ùÑ¥µ”€ôôQ%5}9=9€˜˜€…±…ÕÍ”´ùÁÉ½É•ÍÍ¥Ù”€˜˜4(€€€€€€€€€¡±…ÕÍ”´ùÙ•Éˆñð±…ÕÍ”´ùÍÑ…Ñ•}…ÍÁ•Ð€ôôMQQ}!9¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€I•™•É•¹•UÍ”ÕÍ•€ôì¹Í•¹Ñ•¹•}Ñ•áÐõ¥¹ÁÕÐ¹Ñ•áÐ°¹Í•¹Ñ•¹•}‰•¥¸õÍÁ…¸¹‰•¥¸°4(€€€€€€€€€€€€€€€€€€€€€€€€€¹Í½Á•õÑÉÕ”°¹É½Õ¹‘•õÑÉÕ”°¹Í•¹Í•}…±¥¹µ•¹ÐõÑÉÕ•ôì4(€€€¥˜€ …É•Í½±Ù•}‘¥Í½ÕÉÍ”¡Í•¹Ñ•¹”±9U10±•¹±¥Í °™ÕÍ•¤ñðÕÍ•¹ÁÉ•Ù¥½ÕÌ¹•¹ñðÕÍ•¹±…ÕÍ”¹•¹ñð4(€€€€€€€ÕÍ•¹Ñ•¹Í•}‰…Í¥Ì¹•¹¤É•ÑÕÉ¸™…±Í”ì4(4(€€€5‘1…¹Õ…•5•…¹¥¹œÉ•ÍÕ±Ð€ôì¹¹•…Ñ¥Ù”õ±…ÕÍ”´ù¹•…Ñ¥Ù•ôì4(€€€5‘]É¥Ñ•ÈÝÉ¥Ñ•È€ôíÉ•ÍÕ±Ð¹­•ä°À±Í¥é•½˜¡É•ÍÕ±Ð¹­•ä¤±ÑÉÕ•ôì4(€€€¥˜€¡±…ÕÍ”´ùÙ•Éˆ¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰mp‰Ù•É‰pˆˆ¤ì4(€€€€€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È°¡Õ¹Í¥¹•¤¡±…ÕÍ”´ùÙ•Éˆµ½¹Ñ•áÑÕ…±}Ù•É‰Ì¤¤ì4(€€€ô•±Í”¥˜€¡±…ÕÍ”´ùÁ±…”¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰mp‰Á±…•pˆˆ¤ì4(€€€€€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÁ±…”¤ì4(€€€ô•±Í”ì4(€€€€€€€½¹ÍÐ¡…È€©ÅÕ…±¥Ñä€ô±…ÕÍ”´ùÁÉ•‘¥…Ñ”€ü±…ÕÍ”´ùÁÉ•‘¥…Ñ”´ù©„€è4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ”´ùÅÕ…±¥Ñä€ü±…ÕÍ”´ùÅÕ…±¥Ñä´ù©„€è9U10ì4(€€€€€€€¥˜€ …ÅÕ…±¥Ñä¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰mp‰ÅÕ…±¥Ñåpˆ°ˆ¤ì4(€€€€€€€µ‘}ÅÕ½Ñ•}¸ ™ÝÉ¥Ñ•È±ÅÕ…±¥Ñä±ÍÑÉ±•¸¡ÅÕ…±¥Ñä¤¤ì4(€€€ô4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÑ•¹Í”¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÍÑ…Ñ•}…ÍÁ•Ð¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÁÉ½É•ÍÍ¥Ù”¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÑ¥µ”¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÁ±…”€ü€ÁÔ€è±…ÕÍ”´ù…‘©Õ¹Ð¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÍ¥Ñ•}Ñ½Á¥Œ¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ùÑ½Á¥}±½…Ñ¥½¹}Á…ÉÑ¥±”€„ô9U10¤ì4(€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ù±½…Ñ¥½¹}µ…É­•È€˜˜€…ÍÑÉµÀ¡±…ÕÍ”´ù±½…Ñ¥½¹}µ…É­•È°‹Žàˆ¤¤ì4(€€€½¹ÍÐ¡…È€©µ½‘¥™¥•ÉÍmt€ôí±…ÕÍ”´ùÍ¥Ñ•}±¥¹¬±±…ÕÍ”´ùµ…¹¹•È€ü±…ÕÍ”´ùµ…¹¹•È´ù©„€è9U11ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡µ½‘¥™¥•ÉÌ¤½Í¥é•½˜ ©µ½‘¥™¥•ÉÌ¤ì€¬­¤¤ì4(€€€€€€€¥˜€ …µ½‘¥™¥•ÉÍm¥t¤µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°ˆ±¹Õ±°ˆ¤ì4(€€€€€€€•±Í”ì4(€€€€€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°ˆ°ˆ¤ì4(€€€€€€€€€€€µ‘}ÅÕ½Ñ•}¸ ™ÝÉ¥Ñ•È±µ½‘¥™¥•ÉÍm¥t±ÍÑÉ±•¸¡µ½‘¥™¥•ÉÍm¥t¤¤ì4(€€€€€€€ô4(€€€ô4(€€€½¹ÍÐ¹Ñ¥Ñä€©É½±•Ímt€ôì™±…ÕÍ”´ùÍÕ‰©•Ð°™±…ÕÍ”´ù½‰©•Ð°™±…ÕÍ”´ù±½…Ñ¥½¸°™±…ÕÍ”´ùÍ¥Ñ•ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡É½±•Ì¤½Í¥é•½˜ ©É½±•Ì¤ì€¬­¤¤4(€€€€€€€¥˜€ …µ•…¹¥¹}•¹Ñ¥Ñä ™ÝÉ¥Ñ•È±É½±•Ím¥t±•¹±¥Í ±½µÁ…É¥Í½¸€ü€™É•ÍÕ±Ð€è9U10¤¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð±…ÕÍ”´ù…ÉÕµ•¹Ñ}½Õ¹Ðì€¬­¤¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°ˆ±mp‰…ÉÕµ•¹Ñpˆˆ¤ì4(€€€€€€€µ•…¹¥¹}¹Õµ‰•È ™ÝÉ¥Ñ•È±±…ÕÍ”´ù…ÉÕµ•¹ÑÍm¥t¹É½±”¤ì4(€€€€€€€¥˜€ …µ•…¹¥¹}•¹Ñ¥Ñä ™ÝÉ¥Ñ•È°™±…ÕÍ”´ù…ÉÕµ•¹ÑÍm¥t¹•¹Ñ¥Ñä±•¹±¥Í ±½µÁ…É¥Í½¸€ü€™É•ÍÕ±Ð€è9U10¤¤4(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰tˆ¤ì4(€€€ô4(€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰tˆ¤ì4(€€€¥˜€ …ÝÉ¥Ñ•È¹½¬¤É•ÑÕÉ¸™…±Í”ì4(€€€€©½ÕÐ€ôÉ•ÍÕ±Ðì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}µ•…¹¥¹œ¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°5‘1…¹Õ…•5•…¹¥¹œ€©½ÕÐ¤ì4(€€€É•ÑÕÉ¸±…¹Õ…•}µ•…¹¥¹œ¡Í½ÕÉ”±‰åÑ•Ì±™…±Í”±½ÕÐ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°ÝÉ¥Ñ•}‘¥…±½Õ•}•¹Ñ¥Ñä¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä°‰½½°•¹±¥Í °‰½½°™¥ÉÍÐ°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€‰½½°Í½ÕÉ•}•¹±¥Í °I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•¤ì4(€€€¥˜€ …ÁÉ•Í•¹Ð¡•¹Ñ¥Ñä¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¹Ñ¥ÑäÉ•Í½±Ù•ô©•¹Ñ¥Ñäì4(€€€¥˜€¡Í½ÕÉ•}•¹±¥Í „õ•¹±¥Í €˜˜É•Í½±Ù•¹¡•…¹…¹‘¥‘…Ñ•Ì¹½Õ¹Ð€˜˜€…É•Í½±Ù•¹¡•…¹Í•¹Í”¤4(€€€€€€€€¡Ù½¥¥Í•±•Ñ}Í•¹Í” ™É•Í½±Ù•¹¡•…±…±±½Ý•±Í½ÕÉ•}•¹±¥Í ±ÑÉÕ”±ÑÉÕ”±™…±Í”¤ì4(€€€¥˜€¡Í½ÕÉ•}•¹±¥Í „õ•¹±¥Í €˜˜É•Í½±Ù•¹É•±…Ñ•¹…¹‘¥‘…Ñ•Ì¹½Õ¹Ð€˜˜€…É•Í½±Ù•¹É•±…Ñ•¹Í•¹Í”¤4(€€€€€€€€¡Ù½¥¥Í•±•Ñ}Í•¹Í” ™É•Í½±Ù•¹É•±…Ñ•°¡I½±•½¹ÍÑÉ…¥¹Ð¥ìÁô±Í½ÕÉ•}•¹±¥Í ±ÑÉÕ”±ÑÉÕ”±™…±Í”¤ì4(€€€ÝÉ¥Ñ•}•¹Ñ¥Ñä¡ÝÉ¥Ñ•È°™É•Í½±Ù•±•¹±¥Í ±ÑÉÕ”±™¥ÉÍÐ±™…±Í”¤ì4(€€€É•ÑÕÉ¸ÝÉ¥Ñ•È´ù½¬ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘¥…±½Õ•}ÅÕ•ÍÑ¥½¹}Ù…É¥…‰±”¡½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä¤ì4(€€€¥˜€ …ÁÉ•Í•¹Ð¡•¹Ñ¥Ñä¤ñð€…•¹Ñ¥Ñä´ù¡•…¹½Á…ÅÕ”¤É•ÑÕÉ¸™…±Í”ì4(€€€É•ÑÕÉ¸‘¥…±½Õ•}Ý¡}¹½µ¥¹…°¡•¹Ñ¥Ñä´ù¡•…¹ÍÕÉ™…”±ÑÉÕ”¤ñð4(€€€€€€€€€€‘¥…±½Õ•}Ý¡}¹½µ¥¹…°¡•¹Ñ¥Ñä´ù¡•…¹ÍÕÉ™…”±™…±Í”¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘¥…±½Õ•}ÅÕ•ÍÑ¥½¹}É½±”¡½¹ÍÐ±…ÕÍ”€©±…ÕÍ”°Õ¹Í¥¹•€©É½±”¤ì4(€€€Õ¹Í¥¹•™½Õ¹ôÀì4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡±…ÕÍ”¤ì¬­¤¤ì4(€€€€€€€¥˜€ …‘¥…±½Õ•}ÅÕ•ÍÑ¥½¹}Ù…É¥…‰±”¡±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡±…ÕÍ”±¤¤¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€Õ¹Í¥¹•ÕÉÉ•¹Ðõ±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡±…ÕÍ”±¤¤ì4(€€€€€€€¥˜€ …ÕÉÉ•¹Ð¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¥˜€¡™½Õ¹¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€™½Õ¹õÕÉÉ•¹Ðì4(€€€ô4(€€€¥˜€ …™½Õ¹¤É•ÑÕÉ¸™…±Í”ì4(€€€€©É½±”õ™½Õ¹ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ½¹ÍÐ¹Ñ¥Ñä€©‘¥…±½Õ•}É½±•}•¹Ñ¥Ñä¡½¹ÍÐ±…ÕÍ”€©±…ÕÍ”°Õ¹Í¥¹•É½±”°I½±•½¹ÍÑÉ…¥¹Ð€©…±±½Ý•¤ì4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡±…ÕÍ”¤ì¬­¤¤4(€€€€€€€¥˜€¡±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡±…ÕÍ”±¤¤ôõÉ½±”€˜˜ÁÉ•Í•¹Ð¡±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡±…ÕÍ”±¤¤¤¤ì4(€€€€€€€€€€€¥˜€¡…±±½Ý•¤€©…±±½Ý•õ±…ÕÍ•}…ÉÕµ•¹Ð¡±…ÕÍ”±¤¤ì4(€€€€€€€€€€€É•ÑÕÉ¸±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡±…ÕÍ”±¤¤ì4(€€€€€€€ô4(€€€É•ÑÕÉ¸9U10ì4)ô4(4)ÍÑ…Ñ¥ŒÙ½¥‘¥…±½Õ•}É½±•}±…‰•°¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°‰½½°•¹±¥Í °Õ¹Í¥¹•É½±”¤ì4(€€€¥˜€¡É½±”ôõI}MU	)P¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰ÍÕ‰©•Ðˆ€è€‹’âï¢ªxˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}%IP¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰½‰©•Ðˆ€è€‹–¾û¢Æ„ˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}I%A%9P¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰É•¥Á¥•¹Ðˆ€è€‹žnãš&,ˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}MQ%9Q%=8¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰‘•ÍÑ¥¹…Ñ¥½¸ˆ€è€‹–"Ã¦S– ˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}M%Q¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰±½…Ñ¥½¸ˆ€è€‹–‚Óš& ˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}IM=8¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰É•…Í½¸ˆ€è€‹žBžRÄˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}Q=A%¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰Ñ½Á¥Œˆ€è€‹¢¦Ç¦†0ˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}%9QI1=UQ=H¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰¥¹Ñ•É±½ÕÑ½Èˆ€è€‹’òk¢¦Çžnãš&,ˆ¤ì4(€€€•±Í”¥˜€¡É½±”ôõI}M=UI¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰Í½ÕÉ”ˆ€è€‹š–‚Çšê@ˆ¤ì4(€€€•±Í”µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€‰…ÉÕµ•¹Ðˆ€è€‹¢Žs¢ÚÏ–¾û¢Æ„ˆ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°ÝÉ¥Ñ•}‘¥…±½Õ•}É½±”¡5‘]É¥Ñ•È€©ÝÉ¥Ñ•È°‰½½°•¹±¥Í °‰½½°Í½ÕÉ•}•¹±¥Í °Õ¹Í¥¹•É½±”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©•¹Ñ¥Ñä°‰½½°€©™¥ÉÍÐ¤ì4(€€€¥˜€ …•¹Ñ¥Ñäñð€…ÁÉ•Í•¹Ð¡•¹Ñ¥Ñä¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€¥˜€ „©™¥ÉÍÐ¤µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È±•¹±¥Í €ü€ˆì€ˆ€è€‹Žˆ¤ì4(€€€¥˜€¡•¹±¥Í ¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‰Ñ¡”€ˆ¤ì4(€€€€€€€‘¥…±½Õ•}É½±•}±…‰•°¡ÝÉ¥Ñ•È±ÑÉÕ”±É½±”¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°ˆ¥ÌƒŠpˆ¤ì4(€€€€€€€¥˜€ …ÝÉ¥Ñ•}‘¥…±½Õ•}•¹Ñ¥Ñä¡ÝÉ¥Ñ•È±•¹Ñ¥Ñä±ÑÉÕ”±™…±Í”±Í½ÕÉ•}•¹±¥Í ±…±±½Ý•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‹Štˆ¤ì4(€€€ô•±Í”ì4(€€€€€€€‘¥…±½Õ•}É½±•}±…‰•°¡ÝÉ¥Ñ•È±™…±Í”±É½±”¤ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‹Ž¿Ž0ˆ¤ì4(€€€€€€€¥˜€ …ÝÉ¥Ñ•}‘¥…±½Õ•}•¹Ñ¥Ñä¡ÝÉ¥Ñ•È±•¹Ñ¥Ñä±™…±Í”±™…±Í”±Í½ÕÉ•}•¹±¥Í ±…±±½Ý•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€µ‘}ÝÉ¥Ñ”¡ÝÉ¥Ñ•È°‹Ž4ˆ¤ì4(€€€ô4(€€€€©™¥ÉÍÐõ™…±Í”ì4(€€€É•ÑÕÉ¸ÝÉ¥Ñ•È´ù½¬ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}½¹Ñ•áÑÕ…±}…¹ÍÝ•È¡½¹ÍÐ¡…È€©ÍÑ…Ñ•µ•¹Ð°Í¥é•}ÐÍÑ…Ñ•µ•¹Ñ}‰åÑ•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¡…È€©ÅÕ•ÍÑ¥½¸°Í¥é•}ÐÅÕ•ÍÑ¥½¹}‰åÑ•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¡…È€©½ÕÐ°Í¥é•}Ð…Á…¥Ñä¤ì4(€€€¥˜€ …½ÕÐñð€……Á…¥Ñä¤É•ÑÕÉ¸™…±Í”ì4(€€€½ÕÑlÁtôpÀœì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…Èõ‘¥…±½Õ•}É…µµ…È ¤ì4(€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹ÐÁÉ¥½ÈõìÁô°™½±±½ÝÕÀõìÁôì4(€€€¥˜€ …Á…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡ÍÑ…Ñ•µ•¹Ð±ÍÑ…Ñ•µ•¹Ñ}‰åÑ•Ì°™É…µµ…È°™ÁÉ¥½È¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©ÁÉ¥½É}¹½‘”ô™ÁÉ¥½È¹Í•¹Ñ•¹”¹¹½‘•ÍlÁtì4(€€€½¹ÍÐ±…ÕÍ”€©±…ÕÍ”ô™ÁÉ¥½É}¹½‘”´ù±…ÕÍ”ì4(€€€¥˜€¡ÁÉ¥½É}¹½‘”´ùµ½½„õMQQ59P¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ …±…ÕÍ”´ùÙ•Éˆñð€…±…ÕÍ”´ù™¥¹¥Ñ•}ÍÕÉ™…”¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(4(€€€‰½½°…¹ÍÝ•É}•¹±¥Í õÁÉ¥½È¹•¹±¥Í ì4(€€€Õ¹Í¥¹•É½±”ôÀì4(€€€‰½½°Á…ÉÍ•‘}ÅÕ•ÍÑ¥½¸õÁ…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡ÅÕ•ÍÑ¥½¸±ÅÕ•ÍÑ¥½¹}‰åÑ•Ì°™É…µµ…È°™™½±±½ÝÕÀ¤ì4(€€€¥˜€¡Á…ÉÍ•‘}ÅÕ•ÍÑ¥½¸¤…¹ÍÝ•É}•¹±¥Í õ™½±±½ÝÕÀ¹•¹±¥Í ì4(€€€¥˜€¡Á…ÉÍ•‘}ÅÕ•ÍÑ¥½¸€˜˜™½±±½ÝÕÀ¹Í•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½ôõEUMQ%=8¤ì4(€€€€€€€½¹ÍÐ±…ÕÍ”€©…Í­•ô™™½±±½ÝÕÀ¹Í•¹Ñ•¹”¹¹½‘•ÍlÁt¹±…ÕÍ”ì4(€€€€€€€¥˜€ ……Í­•´ùÙ•Éˆñð…Í­•´ùÙ•Éˆ„õ±…ÕÍ”´ùÙ•Éˆñð€…‘¥…±½Õ•}ÅÕ•ÍÑ¥½¹}É½±”¡…Í­•°™É½±”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€I½±•½¹ÍÑÉ…¥¹Ð…±±½Ý•õìÁôì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©…¹ÍÝ•Èõ‘¥…±½Õ•}É½±•}•¹Ñ¥Ñä¡±…ÕÍ”±É½±”°™…±±½Ý•¤ì4(€€€€€€€¥˜€ ……¹ÍÝ•È¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€5‘]É¥Ñ•ÈÝÉ¥Ñ•Èõí½ÕÐ°À±…Á…¥Ñä±ÑÉÕ•ôì4(€€€€€€€¥˜€ …ÝÉ¥Ñ•}‘¥…±½Õ•}•¹Ñ¥Ñä ™ÝÉ¥Ñ•È±…¹ÍÝ•È±…¹ÍÝ•É}•¹±¥Í ±ÑÉÕ”±ÁÉ¥½È¹•¹±¥Í ±…±±½Ý•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í €ü€ˆ¸ˆ€è€‹ŽŸŽgŽˆ¤ì4(€€€€€€€É•ÑÕÉ¸ÝÉ¥Ñ•È¹½¬€˜˜ÝÉ¥Ñ•È¹±•¸øÀì4(€€€ô4(4(€€€5‘]É¥Ñ•ÈÝÉ¥Ñ•Èõí½ÕÐ°À±…Á…¥Ñä±ÑÉÕ•ôì4(€€€‰½½°™¥ÉÍÐõÑÉÕ”ì4(€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í €ü€‰%¸Ñ¡¥ÌÍ•¹Ñ•¹”°€ˆ€è€‹ŽOŽ»šZŽŸŽ¿Žˆ¤ì4(€€€¥˜€ …ÝÉ¥Ñ•}‘¥…±½Õ•}É½±” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í ±ÁÉ¥½È¹•¹±¥Í ±±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡±…ÕÍ”°À¤°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}…ÉÕµ•¹Ð¡±…ÕÍ”°À¤°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡±…ÕÍ”°À¤°™™¥ÉÍÐ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ …™¥ÉÍÐ¤µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í €ü€ˆì€ˆ€è€‹Žˆ¤ì4(€€€¥˜€¡…¹ÍÝ•É}•¹±¥Í ¤µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‰Ñ¡”…Ñ¥½¸¥ÌƒŠpˆ¤ì4(€€€•±Í”µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È°‹¢þÃ¢ª{Ž¿Ž0ˆ¤ì4(€€€ÝÉ¥Ñ•}Í±¥” ™ÝÉ¥Ñ•È±±…ÕÍ”´ù™¥¹¥Ñ•}ÍÕÉ™…”¤ì4(€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í €ü€‹Štˆ€è€‹Ž4ˆ¤ì4(€€€™¥ÉÍÐõ™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤ôÄí¤ñ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡±…ÕÍ”¤ì¬­¤¤4(€€€€€€€¥˜€ …ÝÉ¥Ñ•}‘¥…±½Õ•}É½±” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í ±ÁÉ¥½È¹•¹±¥Í ±±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡±…ÕÍ”±¤¤°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}…ÉÕµ•¹Ð¡±…ÕÍ”±¤¤°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡±…ÕÍ”±¤¤°™™¥ÉÍÐ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±…¹ÍÝ•É}•¹±¥Í €ü€ˆ¸ˆ€è€‹ŽŸŽgŽˆ¤ì4(€€€É•ÑÕÉ¸ÝÉ¥Ñ•È¹½¬€˜˜ÝÉ¥Ñ•È¹±•¸øÀì4)ô4(4)‰½½°µ‘}±…¹Õ…•}½µÁ…É¥Í½¹}µ•…¹¥¹œ¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°5‘1…¹Õ…•5•…¹¥¹œ€©½ÕÐ¤ì4(€€€É•ÑÕÉ¸±…¹Õ…•}µ•…¹¥¹œ¡Í½ÕÉ”±‰åÑ•Ì±ÑÉÕ”±½ÕÐ¤ì4)ô4(4)5‘1…¹Õ…•5•…¹¥¹5…Ñ µ‘}±…¹Õ…•}µ…Ñ¡}µ•…¹¥¹Ì¡½¹ÍÐ5‘1…¹Õ…•5•…¹¥¹œ€©±•™Ð°½¹ÍÐ5‘1…¹Õ…•5•…¹¥¹œ€©É¥¡Ð¤ì4(€€€¥˜€ …±•™Ðñð€…É¥¡Ðñð€…±•™Ð´ù­•ålÁtñð€…É¥¡Ð´ù­•ålÁtñðÍÑÉµÀ¡±•™Ð´ù­•ä±É¥¡Ð´ù­•ä¤ñð4(€€€€€€€±•™Ð´ùÅÕ…±¥™¥…Ñ¥½¹}½Õ¹Ð€„ôÉ¥¡Ð´ùÅÕ…±¥™¥…Ñ¥½¹}½Õ¹Ðñð4(€€€€€€€±•™Ð´ùÅÕ…±¥™¥…Ñ¥½¹}½Õ¹Ð€ø5}19U}59%9}9=5%91L¤É•ÑÕÉ¸5}19U}59%9}%I9Pì4(€€€‰½½°ÅÕ…±¥™¥•€ô™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð±•™Ð´ùÅÕ…±¥™¥…Ñ¥½¹}½Õ¹Ðì€¬­¤¤ì4(€€€€€€€5‘1…¹Õ…•9½µ¥¹…±EÕ…±¥™¥…Ñ¥½¸„€ô±•™Ð´ùÅÕ…±¥™¥…Ñ¥½¹Ím¥t°ˆ€ôÉ¥¡Ð´ùÅÕ…±¥™¥…Ñ¥½¹Ím¥tì4(€€€€€€€‰½½°¹Õµ‰•É}½Á•¸€ô„¹¹Õµ‰•È€ôô59%9}9U5	I}U9MQQñðˆ¹¹Õµ‰•È€ôô59%9}9U5	I}U9MQQì4(€€€€€€€‰½½°‘•Ñ•Éµ¥¹•É}½Á•¸€ô„¹‘•Ñ•Éµ¥¹•É}Õ¹ÍÑ…Ñ•ñðˆ¹‘•Ñ•Éµ¥¹•É}Õ¹ÍÑ…Ñ•ì4(€€€€€€€¥˜€ ¡„¹¹Õµ‰•È€„ôˆ¹¹Õµ‰•È€˜˜€…¹Õµ‰•É}½Á•¸¤ñð€¡„¹‘•Ñ•Éµ¥¹•È€„ôˆ¹‘•Ñ•Éµ¥¹•È€˜˜€…‘•Ñ•Éµ¥¹•É}½Á•¸¤¤4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}59%9}%I9Pì4(€€€€€€€€¼¨5…Ñ¡¥¹œ‰…É”¹½¸µ½Õ¹ÐÑ•ÉµÌ±•…Ù•ÌÑ¡”Í…µ”É•™•É•¹”™½É´¸4(€€€€€€€€€€½Õ¹Ñ•Ñ•É´½È„ÍÕÁÁ±¥•‘•Ñ•Éµ¥¹…Ñ¥½¸É•ÅÕ¥É•Ì½µÁ…É¥Í½¸¸€¨¼4(€€€€€€€ÅÕ…±¥™¥•ðô¹Õµ‰•É}½Á•¸ñð€¡‘•Ñ•Éµ¥¹•É}½Á•¸€˜˜4(€€€€€€€€€€€€€€€€€€€€€¡„¹‘•Ñ•Éµ¥¹•È€„ôˆ¹‘•Ñ•Éµ¥¹•Èñð„¹¹Õµ‰•È€„ô9U5	I}U9MA%%ñðˆ¹¹Õµ‰•È€„ô9U5	I}U9MA%%¤¤ì4(€€€ô4(€€€É•ÑÕÉ¸ÅÕ…±¥™¥•€ü5}19U}59%9}EU1%%€è5}19U}59%9}EU0ì4)ô4(4)ÍÑ…Ñ¥Œ½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì½‰Í•ÉÙ…Ñ¥½¹}É…µµ…È€ôì4(€€€€¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ”°¹Í•µ…¹Ñ¥}É½±•ÌõÑÉÕ”°¹…ÍÁ•ÑÕ…°õÑÉÕ”°4(€€€€¹É•…‘•É}½µµ…ÌõÑÉÕ”°¹½¹‘¥Ñ¥½¹…±}¥¹™±•Ñ¥½¸õÑÉÕ”°¹½µÁ½Í¥Ñ•}ÁÉ•‘¥…Ñ•ÌõÑÉÕ”4)ôì4(4)‰½½°µ‘}±…¹Õ…•}½‰Í•ÉÙ”¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¸€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸™…±Í”ì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¸¥ìÁôì4(€€€M±¥”¥¹ÁÕÐì4(€€€5‘¡…ÑMÁ…¸ÍÁ…¸ì4(€€€¥˜€ …½¹Ù•ÉÍ…Ñ¥½¹}ÕÑÑ•É…¹”¡Í½ÕÉ”±‰åÑ•Ì°™¥¹ÁÕÐ°™ÍÁ…¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…È€ô½ÁÑ¥½¹Ì€ü€©½ÁÑ¥½¹Ì€è½‰Í•ÉÙ…Ñ¥½¹}É…µµ…Èì4(€€€É…µµ…È¹½‰Í•ÉÙ…Ñ¥½¹Ì€ôÑÉÕ”ì4(€€€É…µµ…È¹½Á…ÅÕ•}¹½Õ¹Ì€ô™…±Í”ì4(€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€‰½½°•¹±¥Í ì4(€€€¥˜€ …Á…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡¥¹ÁÕÐ°™É…µµ…È°™•¹±¥Í °™Í•¹Ñ•¹”¤ñðÍ•¹Ñ•¹”¹½Õ¹Ð€„ô€Ä¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”¹¹½‘•ÍlÁtì4(€€€½¹ÍÐ±…ÕÍ”€©Œ€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€¥˜€¡¹½‘”´ùÉ½ÕÁ•ñð¹½‘”´ù½Á…ÅÕ”ñðŒ´ùµ½½€„ôMQQ59PñðŒ´ù…‰¥±¥Ñäñð4(€€€€€€€ÁÉ•Í•¹Ð ™Œ´ù½‰©•Ð¤ñðÁÉ•Í•¹Ð ™Œ´ù±½…Ñ¥½¸¤ñðÁÉ•Í•¹Ð ™Œ´ùÍ¥Ñ”¤ñðŒ´ùµ…¹¹•Èñð4(€€€€€€€€…Œ´ù™¥¹¥Ñ•}ÍÕÉ™…”¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐMÑ…Ñ•]½É€©Ý½É€ôŒ´ùÍÑ…Ñ•}Ý½Éì4(€€€¥˜€ …Ý½É€˜˜Œ´ùÁÉ•‘¥…Ñ”¤Ý½É€ôÍÑ…Ñ•}Ý½É¡Í±¥”¡Œ´ùÁÉ•‘¥…Ñ”´ù•¸±ÍÑÉ±•¸¡Œ´ùÁÉ•‘¥…Ñ”´ù•¸¤¤¤ì4(€€€¥˜€ …Ý½É¤É•ÑÕÉ¸™…±Í”ì4(4(€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•ÐÍÕ‰©•Ð€ô5}19U}MU	)Q}U9MQQì4(€€€¥˜€¡Œ´ùÍÕ‰©•Ð¹¡•…¹ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}%t¤ÍÕ‰©•Ð€ô5}19U}MU	)Q}MA-Hì4(€€€•±Í”¥˜€¡Œ´ùÍÕ‰©•Ð¹¡•…¹ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}]t¤ÍÕ‰©•Ð€ô5}19U}MU	)Q}MA-I}I=U@ì4(€€€•±Í”¥˜€¡•¹±¥Í ñðÁÉ•Í•¹Ð ™Œ´ùÍÕ‰©•Ð¤¤É•ÑÕÉ¸™…±Í”ì4(€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹Q•¹Í”Ñ•¹Í”€ôŒ´ùÑ•¹Í”€ôôAMP€ü5}19U}Q9M}AMP€è4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Œ´ùÑ•¹Í”€ôôUQUI€ü5}19U}Q9M}UQUI€è5}19U}Q9M}AIM9Pì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¸¥ì¹ÍÕ‰©•ÐõÍÕ‰©•Ð°¹­¥¹õÝ½É´ù­¥¹°¹ÍÑ…Ñ”õÝ½É´ùÍÑ…Ñ”°¹Ñ•¹Í”õÑ•¹Í”°4(€€€€€€€€¹Ñ¥µ”õŒ´ùÑ¥µ”€üÑ¥µ•ÍmŒ´ùÑ¥µ•t¹©„€è9U10°¹¹•…Ñ¥Ù”õŒ´ù¹•…Ñ¥Ù”°¹Í½ÕÉ•}•¹±¥Í õ•¹±¥Í °4(€€€€€€€€¹Í½ÕÉ”õÍÁ…¸°¹ÁÉ•‘¥…Ñ•}Í½ÕÉ”õ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±Œ´ù™¥¹¥Ñ•}ÍÕÉ™…”¥ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡ÍÑ…Ñ•}Ý½É‘Ì¤½Í¥é•½˜ ©ÍÑ…Ñ•}Ý½É‘Ì¤ì€¬­¤¤ì4(€€€€€€€¥˜€¡ÍÑÉµÀ¡ÍÑ…Ñ•}Ý½É‘Ím¥t¹ÍÑ…Ñ”±Ý½É´ùÍÑ…Ñ”¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€½ÕÐ´ùÍÑ…Ñ•}•¹±¥Í €ôÍÑ…Ñ•}Ý½É‘Ím¥t¹…‘©•Ñ¥Ù”¹•¸ì4(€€€€€€€‰É•…¬ì4(€€€ô4(€€€¥˜€¡Œ´ùÍÕ‰©•Ð¹¡•…¹ÍÕÉ™…”¹‰åÑ•Ì¤½ÕÐ´ùÍÕ‰©•Ñ}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±Œ´ùÍÕ‰©•Ð¹¡•…¹ÍÕÉ™…”¤ì4(€€€¥˜€¡Œ´ùÑ¥µ•}ÍÕÉ™…”¹‰åÑ•Ì¤½ÕÐ´ùÑ¥µ•}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±Œ´ùÑ¥µ•}ÍÕÉ™…”¤ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}½‰Í•ÉÙ•}‘¥…±½Õ”¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¸€©½ÕÐ¤ì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…È€ô½‰Í•ÉÙ…Ñ¥½¹}É…µµ…Èì4(€€€É…µµ…È¹¥¹Ñ•É…Ñ¥½¹}…Ñ¥Ù¥Ñä€ôÑÉÕ”ì4(€€€É•ÑÕÉ¸µ‘}±…¹Õ…•}½‰Í•ÉÙ”¡Í½ÕÉ”±‰åÑ•Ì°™É…µµ…È±½ÕÐ¤ì4)ô4(4)ÑåÁ•‘•˜ÍÑÉÕÐì4(€€€5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹-¥¹­¥¹ì4(€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•ÐÍÕ‰©•Ðì4(€€€Q•¹Í”Ñ•¹Í”ì4(€€€Q¥µ”Ñ¥µ”ì4(€€€M±¥”…Ñ½È°Ñ•É´°Ñ•µÁ½É…°ì4(€€€½¹ÍÐ¡…È€©±…‰•°°€©±…‰•±}•¹±¥Í ì4(€€€5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥ŒÑ½Á¥Œì4)ô%¹Ñ•É…Ñ¥½¸ì4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•Ð‘¥…±½Õ•}ÍÕ‰©•Ð¡½¹ÍÐAÉ½¹½Õ¸€©ÁÉ½¹½Õ¸¤ì4(€€€¥˜€¡ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}%t¤É•ÑÕÉ¸5}19U}MU	)Q}MA-Hì4(€€€¥˜€¡ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}]t¤É•ÑÕÉ¸5}19U}MU	)Q}MA-I}I=U@ì4(€€€¥˜€¡ÁÉ½¹½Õ¸€ôô€™ÁÉ½¹½Õ¹ÍmA}e=Ut¤É•ÑÕÉ¸5}19U}MU	)Q}IMMì4(€€€É•ÑÕÉ¸5}19U}MU	)Q}U9MQQì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°¥Í}ÍÁ•…­•È¡5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•ÐÍÕ‰©•Ð¤ì4(€€€É•ÑÕÉ¸ÍÕ‰©•Ð€ôô5}19U}MU	)Q}MA-HñðÍÕ‰©•Ð€ôô5}19U}MU	)Q}MA-I}I=U@ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°©…Á…¹•Í•}‘•µ½¹ÍÑÉ…Ñ¥Ù”¡M±¥”€©Ñ•É´¤ì4(€€€É•ÑÕÉ¸½¹ÍÕµ•}ÁÉ•™¥à¡Ñ•É´°‹ŽOŽ¸ˆ¤ñð½¹ÍÕµ•}ÁÉ•™¥à¡Ñ•É´°‹ŽwŽ¸ˆ¤ñð½¹ÍÕµ•}ÁÉ•™¥à¡Ñ•É´°‹ŽŽ¸ˆ¤ì4)ô4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥Œ±…ÍÍ¥™¥•‘}‘¥…±½Õ•}Ñ½Á¥Œ¡M±¥”¹½Õ¸°‰½½°•¹±¥Í ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐÍÑÉÕÐì4(€€€€€€€½¹ÍÐ¡…È€©Í¥¹Õ±…È°€©Á±ÕÉ…°°€©©…Á…¹•Í”ì4(€€€€€€€5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥Œ­¥¹ì4(€€€ôÝ½É‘Ímt€ôì4(€€€€€€€ì‰™••±¥¹œˆ°‰™••±¥¹Ìˆ°‹šÂ_š2Ž„ˆ±5}19U}Q=A%}MQQô°4(€€€€€€€ì‰µ½½ˆ°‰µ½½‘Ìˆ°‹šÂ_–"ˆ±5}19U}Q=A%}MQQô°4(€€€€€€€ì‰•µ½Ñ¥½¸ˆ°‰•µ½Ñ¥½¹Ìˆ°‹ššˆ±5}19U}Q=A%}MQQô°4(€€€€€€€ì‰Í•¹Ñ¥µ•¹Ðˆ°‰Í•¹Ñ¥µ•¹ÑÌˆ°‹–þ–Šˆ±5}19U}Q=A%}MQQô°4(€€€€€€€ì‰…Ñ¥Ù¥Ñäˆ°‰…Ñ¥Ù¥Ñ¥•Ìˆ°‹šÒï–.Tˆ±5}19U}Q=A%}Q%Y%Qeô°4(€€€€€€€ì‰•Ù•¹Ðˆ°‰•Ù•¹ÑÌˆ°‹–ëšv—’ê,ˆ±5}19U}Q=A%}Q%Y%Qeô4(€€€ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡Ý½É‘Ì¤½Í¥é•½˜ ©Ý½É‘Ì¤ì€¬­¤¤4(€€€€€€€¥˜€¡•¹±¥Í €ü™½±‘•¡¹½Õ¸±Ý½É‘Ím¥t¹Í¥¹Õ±…È¤ñð™½±‘•¡¹½Õ¸±Ý½É‘Ím¥t¹Á±ÕÉ…°¤€è4(€€€€€€€€€€€€€€€€€€€€€•á…Ð¡¹½Õ¸±Ý½É‘Ím¥t¹©…Á…¹•Í”¤¤É•ÑÕÉ¸Ý½É‘Ím¥t¹­¥¹ì4(€€€É•ÑÕÉ¸5}19U}Q=A%}aA1%%Pì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°©…Á…¹•Í•}‘¥…±½Õ•}Ñ½Á¥Œ¡M±¥”Ñ•É´°5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥Œ€©Ñ½Á¥Œ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐÉ•™•É•¹ÑÍmt€ôì‹ŽOŽ
-0ˆ°‹ŽwŽ
-0ˆ°‹ŽŽ
-0‰ôì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐÑ½Á¥Ímt€ôì‹¢¦Äˆ°‹¢¦Ç¦†0ˆ°‹ŽOŽ ˆ°‹’îØˆ°‹žÚkŽ4‰ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡É•™•É•¹ÑÌ¤½Í¥é•½˜ ©É•™•É•¹ÑÌ¤ì€¬­¤¤4(€€€€€€€¥˜€¡•á…Ð¡Ñ•É´±É•™•É•¹ÑÍm¥t¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€€¡Ù½¥¥©…Á…¹•Í•}‘•µ½¹ÍÑÉ…Ñ¥Ù” ™Ñ•É´¤ì4(€€€Ñ•É´€ôÑÉ¥´¡Ñ•É´¤ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡Ñ½Á¥Ì¤½Í¥é•½˜ ©Ñ½Á¥Ì¤ì€¬­¤¤4(€€€€€€€¥˜€¡•á…Ð¡Ñ•É´±Ñ½Á¥Ím¥t¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€€©Ñ½Á¥Œ€ô±…ÍÍ¥™¥•‘}‘¥…±½Õ•}Ñ½Á¥Œ¡Ñ•É´±™…±Í”¤ì4(€€€É•ÑÕÉ¸€©Ñ½Á¥Œ€„ô5}19U}Q=A%}aA1%%Pì4)ô4(4(¼¨Ñ•µÁ½É…°‘•Ñ•Éµ¥¹•È…¸±½…Ñ”„‘¥Í½ÕÉÍ”Ñ½Á¥Œ°…¹„Á…ÉÐÝ½É…¸4(€€Í•±•Ð„Á½ÉÑ¥½¸½˜Ñ¡…ÐÑ½Á¥Œ¸Q¡”Ý¡½±”Á¡É…Í”É•µ…¥¹Ì„É•™•É•¹”¸€¨¼4)ÍÑ…Ñ¥Œ‰½½°©…Á…¹•Í•}‘¥…±½Õ•}É•™•É•¹”¡M±¥”Ñ•É´°5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥Œ€©Ñ½Á¥Œ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐÉ•±…Ñ¥Ù•}Ñ¥µ•Ímt€ôì‹–#ŽïŽ¤ˆ°‹ŽWŽŽ4ˆ°‹–&4‰ôì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐÁ…ÉÑÍmt€ôì‹žÚkŽ4ˆ°‹¢šž
-äˆ°‹’â¦ ‰ôì4(€€€Ñ•É´€ôÑÉ¥´¡Ñ•É´¤ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡Á…ÉÑÌ¤½Í¥é•½˜ ©Á…ÉÑÌ¤ì€¬­¤¤ì4(€€€€€€€M±¥”‰…Í”€ôÑ•É´ì4(€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™‰…Í”±Á…ÉÑÍm¥t¤€˜˜½¹ÍÕµ•}ÍÕ™™¥à ™‰…Í”°‹Ž¸ˆ¤¤ì4(€€€€€€€€€€€Ñ•É´€ôÑÉ¥´¡‰…Í”¤ì4(€€€€€€€€€€€‰É•…¬ì4(€€€€€€€ô4(€€€ô4(€€€5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥Œ­¥¹€ô5}19U}Q=A%}9dì4(€€€‰½½°µ…Ñ¡•€ô©…Á…¹•Í•}‘¥…±½Õ•}Ñ½Á¥Œ¡Ñ•É´°™­¥¹¤ì4(€€€™½È€¡Í¥é•}Ð…Ð€ô€Äì€…µ…Ñ¡•€˜˜…Ð€ðÑ•É´¹‰åÑ•Ìì€¬­…Ð¤ì4(€€€€€€€¥˜€ …Á…ÉÑ¥±•}…Ð¡Ñ•É´±…Ð°‹Ž¸ˆ¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€M±¥”É•™•É•¹”€ôÑÉ¥´¡Í±¥”¡Ñ•É´¹Ñ•áÐ±…Ð¤¤ì4(€€€€€€€Í¥é•}Ð‰•¥¸€ô…Ð­ÍÑÉ±•¸ ‹Ž¸ˆ¤ì4(€€€€€€€M±¥”‘•ÍÉ¥‰•€ôÑÉ¥´¡Í±¥”¡Ñ•É´¹Ñ•áÐ­‰•¥¸±Ñ•É´¹‰åÑ•Ìµ‰•¥¸¤¤ì4(€€€€€€€­¥¹€ô5}19U}Q=A%}9dì4(€€€€€€€¥˜€ …©…Á…¹•Í•}‘¥…±½Õ•}Ñ½Á¥Œ¡‘•ÍÉ¥‰•°™­¥¹¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Äì¤€ðÍ¥é•½˜¡Ñ¥µ•Ì¤½Í¥é•½˜ ©Ñ¥µ•Ì¤ì€¬­¤¤4(€€€€€€€€€€€¥˜€¡•á…Ð¡É•™•É•¹”±Ñ¥µ•Ím¥t¹©„¤¤µ…Ñ¡•€ôÑÉÕ”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡É•±…Ñ¥Ù•}Ñ¥µ•Ì¤½Í¥é•½˜ ©É•±…Ñ¥Ù•}Ñ¥µ•Ì¤ì€¬­¤¤4(€€€€€€€€€€€¥˜€¡•á…Ð¡É•™•É•¹”±É•±…Ñ¥Ù•}Ñ¥µ•Ím¥t¤¤µ…Ñ¡•€ôÑÉÕ”ì4(€€€ô4(€€€¥˜€¡µ…Ñ¡•€˜˜Ñ½Á¥Œ¤€©Ñ½Á¥Œ€ô­¥¹ì4(€€€É•ÑÕÉ¸µ…Ñ¡•ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘¥…±½Õ•}Ù•É‰}…Ù…¥±…‰±”¡½¹ÍÐY•Éˆ€©Ù•Éˆ°‰½½°•¹±¥Í ¤ì4(€€€½¹ÍÐÕ¹Í¥¹•‘¥…±½Õ”€ôY	}%1=U}Q1-ñY	}%1=U}1%MQ9ñY	}%1=U}=9Q%9Uì4(€€€É•ÑÕÉ¸€¡Ù•Éˆ´ù™±…Ì€˜‘¥…±½Õ”¤€˜˜€ „¡Ù•Éˆ´ù™±…Ì€˜Y	}91%M!}=91d¤ñð•¹±¥Í ¤€˜˜4(€€€€€€€€€€€ „¡Ù•Éˆ´ù™±…Ì€˜Y	})A9M}=91d¤ñð€…•¹±¥Í ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘¥…±½Õ•}±¥¹­}µ…Ñ¡•Ì¡½¹ÍÐY•Éˆ€©Ù•Éˆ°M±¥”±¥¹¬¤ì4(€€€¥˜€¡Ù•Éˆ´ù½‰©•Ñ}±¥¹¬€˜˜™½±‘•¡±¥¹¬±Ù•Éˆ´ù½‰©•Ñ}±¥¹¬¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡…ÉÕµ•¹Ñ}É•±…Ñ¥½¹Ì¤½Í¥é•½˜ ©…ÉÕµ•¹Ñ}É•±…Ñ¥½¹Ì¤ì€¬­¤¤4(€€€€€€€¥˜€¡…ÉÕµ•¹Ñ}É•±…Ñ¥½¹Ím¥t¹•¹±¥Í €˜˜€¡Ù•Éˆ´ùÉ½±•Ì€˜…ÉÕµ•¹Ñ}É•±…Ñ¥½¹Ím¥t¹É½±”¤€˜˜4(€€€€€€€€€€€™½±‘•¡±¥¹¬±…ÉÕµ•¹Ñ}É•±…Ñ¥½¹Ím¥t¹•¹±¥Í ¤¤4(€€€€€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°•¹±¥Í¡}¡•­¥¸¡M±¥”€©Ý½É‘Ì°Í¥é•}Ð¸°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐY•Éˆ½¹½¥¹mt€ôíì¹•¸ô‰‘¼‰ô±ì¹•¸ô‰™••°‰õôì4(€€€¥˜€¡¸€ð€Ìñð€…™½±‘•¡Ý½É‘ÍlÁt°‰¡½Üˆ¤ñð€…™½±‘•¡Ý½É‘ÍlÉt±ÁÉ½¹½Õ¹ÍmA}e=Ut¹•¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ¹Ñ¥Ñä…‘‘É•ÍÍ•”€ôì¹¡•…õì¹ÁÉ½¹½Õ¸ô™ÁÉ½¹½Õ¹ÍmA}e=Ut°¹Á±ÕÉ…°õÑÉÕ•õôì4(€€€Q•¹Í”Ñ•¹Í”€ô™½±‘•¡Ý½É‘ÍlÅt±½ÁÕ±„ ™…‘‘É•ÍÍ•”±AMP¤¤€üAMP€èAIM9Pì4(€€€‰½½°Á•É™•Ð€ô™½±‘•¡Ý½É‘ÍlÅt°‰¡…Ù”ˆ¤ì4(€€€¥˜€ …Á•É™•Ð€˜˜€…™½±‘•¡Ý½É‘ÍlÅt±½ÁÕ±„ ™…‘‘É•ÍÍ•”±Ñ•¹Í”¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€Í¥é•}Ð…Ð€ô€Ìì4(€€€M±¥”Ñ•É´€ôÝ½É‘ÍlÁtì4(€€€¥˜€¡Á•É™•Ð¤ì4(€€€€€€€¥˜€¡…Ð€ôô¸ñð€…™½±‘•¡Ý½É‘Ím…Ñt°‰‰••¸ˆ¤ñðÁ…ÍÑ}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Ñ•É´€ôÝ½É‘Ím…Ð¬­tì4(€€€ô4(€€€¥˜€¡…Ð€ð¸¤ì4(€€€€€€€¥˜€¡…Ð¬Ä€„ô¸¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€‰½½°ÁÉ½É•ÍÌ€ô™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡½¹½¥¹œ¤½Í¥é•½˜ ©½¹½¥¹œ¤ì€¬­¤¤ì4(€€€€€€€€€€€¡…È™½ÉµlÌÉtì4(€€€€€€€€€€€•¹±¥Í¡}ÁÉ½É•ÍÍ¥Ù”¡™½É´°™½¹½¥¹m¥t¤ì4(€€€€€€€€€€€¥˜€¡™½±‘•¡Ý½É‘Ím…Ñt±™½É´¤¤ÁÉ½É•ÍÌ€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€¥˜€ …ÁÉ½É•ÍÌ¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Ñ•É´€ôÝ½É‘Ím…Ñtì4(€€€ô4(€€€¥˜€¡™ÕÑÕÉ•}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤ñð€¡Á…ÍÑ}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤€˜˜Ñ•¹Í”€„ôAMP¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½ÕÐ´ù­¥¹€ô5}19U}%9QIQ%=9}!-%8ì4(€€€½ÕÐ´ùÍÕ‰©•Ð€ô5}19U}MU	)Q}IMMì4(€€€½ÕÐ´ù…Ñ½È€ôÝ½É‘ÍlÉtì4(€€€½ÕÐ´ùÑ•É´€ôÑ•É´ì4(€€€½ÕÐ´ùÑ•¹Í”€ôÑ•¹Í”ì4(€€€½ÕÐ´ù±…‰•°€ô€‹¢þGšÎˆì4(€€€½ÕÐ´ù±…‰•±}•¹±¥Í €ô€‰Ý•±±‰•¥¹œˆì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°•¹±¥Í¡}‘¥…±½Õ•}É•™•É•¹”¡M±¥”€©Ý½É‘Ì°Í¥é•}Ð¸°5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¹Q½Á¥Œ€©Ñ½Á¥Œ¤ì4(€€€¥˜€¡¸€ôô€Ä€˜˜€¡™½±‘•¡Ý½É‘ÍlÁt°‰¥Ðˆ¤ñð™½±‘•¡Ý½É‘ÍlÁt°‰Ñ¡¥Ìˆ¤ñð™½±‘•¡Ý½É‘ÍlÁt°‰Ñ¡…Ðˆ¤ñð4(€€€€€€€€€€€€€€€€€€™½±‘•¡Ý½É‘ÍlÁt°‰Ñ¡•Í”ˆ¤ñð™½±‘•¡Ý½É‘ÍlÁt°‰Ñ¡½Í”ˆ¤¤¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€±…ÕÍ”É…µµ…È€ôì¹•áÑ•¹‘•õÑÉÕ”°¹½¹Ñ•áÑÕ…°õÑÉÕ”°¹Í•µ…¹Ñ¥}É½±•ÌõÑÉÕ”°¹¹½Õ¹}µ½ÉÁ¡½±½äõÑÉÕ•ôì4(€€€9½µ¥¹…°¹½µ¥¹…°ì4(€€€Í¥é•}ÐÕÉÍ½È€ô€Àì4(€€€¥˜€ …•¹±¥Í¡}¹½µ¥¹…°¡Ý½É‘Ì±¸°™ÕÉÍ½È±ÑÉÕ”°™É…µµ…È°™¹½µ¥¹…°¤ñð4(€€€€€€€ÕÉÍ½È€„ô¸ñð€ …¡…Í}¹½Õ¸ ™¹½µ¥¹…°¤€˜˜€…¹½µ¥¹…°¹ÁÉ½¹½Õ¸€˜˜€…¹½µ¥¹…°¹¹…µ”¹‰åÑ•Ì¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Ñ½Á¥Œ¤€©Ñ½Á¥Œ€ô±…ÍÍ¥™¥•‘}‘¥…±½Õ•}Ñ½Á¥Œ¡¹½µ¥¹…°¹ÍÕÉ™…”±ÑÉÕ”¤ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°•¹±¥Í¡}½¹Ù•ÉÍ…Ñ¥½¸¡M±¥”€©Ý½É‘Ì°Í¥é•}Ð¸°‰½½°ÅÕ•ÍÑ¥½¸°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€Í¥é•}Ð…Ð€ô€À°•¹€ô¸ì4(€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•ÐÍÕ‰©•Ð€ô5}19U}MU	)Q}IMMì4(€€€‰½½°‘•Í¥É”€ô™…±Í”ì4(€€€M±¥”…Ñ½È€ôìÁô°™¥ÉÍÐ€ôÝ½É‘Ím…Ñtì4(€€€M±¥”½¹ÑÉ…Ñ•€ô™¥ÉÍÐì4(€€€‰½½°Í¡½ÉÑ•¹•€ô½¹ÍÕµ•}ÍÕ™™¥à ™½¹ÑÉ…Ñ•°ˆˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™½¹ÑÉ…Ñ•°‹Šeˆ¤ì4(€€€¥˜€¡Í¡½ÉÑ•¹•€˜˜€¡™½±‘•¡½¹ÑÉ…Ñ•±ÁÉ½¹½Õ¹ÍmA}%t¹•¸¤ñð™½±‘•¡½¹ÑÉ…Ñ•±ÁÉ½¹½Õ¹ÍmA}]t¹•¸¤¤¤ì4(€€€€€€€¥˜€¡ÅÕ•ÍÑ¥½¸ñð¸€ð€Ðñð€…™½±‘•¡Ý½É‘ÍlÅt°‰±¥­”ˆ¤ñð€…™½±‘•¡Ý½É‘ÍlÉt°‰Ñ¼ˆ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€…Ñ½È€ô½¹ÑÉ…Ñ•ì4(€€€€€€€ÍÕ‰©•Ð€ô‘¥…±½Õ•}ÍÕ‰©•Ð¡™½±‘•¡…Ñ½È±ÁÉ½¹½Õ¹ÍmA}%t¹•¸¤€ü€™ÁÉ½¹½Õ¹ÍmA}%t€è€™ÁÉ½¹½Õ¹ÍmA}]t¤ì4(€€€€€€€…Ð€ô€Ìì4(€€€€€€€‘•Í¥É”€ôÑÉÕ”ì4(€€€ô•±Í”¥˜€¡™½±‘•¡™¥ÉÍÐ±ÁÉ½¹½Õ¹ÍmA}%t¹•¸¤ñð™½±‘•¡™¥ÉÍÐ±ÁÉ½¹½Õ¹ÍmA}]t¹•¸¤¤ì4(€€€€€€€¥˜€¡ÅÕ•ÍÑ¥½¸ñð¸€ð€Ð¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¥˜€¡™½±‘•¡Ý½É‘ÍlÅt°‰Ý…¹Ðˆ¤€˜˜™½±‘•¡Ý½É‘ÍlÉt°‰Ñ¼ˆ¤¤…Ð€ô€Ìì4(€€€€€€€•±Í”¥˜€¡¸€øô€Ô€˜˜™½±‘•¡Ý½É‘ÍlÅt°‰Ý½Õ±ˆ¤€˜˜™½±‘•¡Ý½É‘ÍlÉt°‰±¥­”ˆ¤€˜˜4(€€€€€€€€€€€€€€€€™½±‘•¡Ý½É‘ÍlÍt°‰Ñ¼ˆ¤¤…Ð€ô€Ðì4(€€€€€€€•±Í”É•ÑÕÉ¸™…±Í”ì4(€€€€€€€…Ñ½È€ô™¥ÉÍÐì4(€€€€€€€ÍÕ‰©•Ð€ô‘¥…±½Õ•}ÍÕ‰©•Ð¡™½±‘•¡™¥ÉÍÐ±ÁÉ½¹½Õ¹ÍmA}%t¹•¸¤€ü€™ÁÉ½¹½Õ¹ÍmA}%t€è€™ÁÉ½¹½Õ¹ÍmA}]t¤ì4(€€€€€€€‘•Í¥É”€ôÑÉÕ”ì4(€€€ô•±Í”¥˜€¡™½±‘•¡™¥ÉÍÐ°‰…¸ˆ¤ñð™½±‘•¡™¥ÉÍÐ°‰½Õ±ˆ¤ñð™½±‘•¡™¥ÉÍÐ°‰Ý½Õ±ˆ¤¤ì4(€€€€€€€¥˜€¡¸€ð€Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€…Ñ½È€ôÝ½É‘ÍlÅtì4(€€€€€€€¥˜€ …™½±‘•¡…Ñ½È±ÁÉ½¹½Õ¹ÍmA}e=Ut¹•¸¤¤ì4(€€€€€€€€€€€¥˜€¡™½±‘•¡™¥ÉÍÐ°‰Ý½Õ±ˆ¤ñð€„¡™½±‘•¡…Ñ½È±ÁÉ½¹½Õ¹ÍmA}%t¹•¸¤ñð™½±‘•¡…Ñ½È±ÁÉ½¹½Õ¹ÍmA}]t¹•¸¤¤¤4(€€€€€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€ÍÕ‰©•Ð€ô‘¥…±½Õ•}ÍÕ‰©•Ð¡™½±‘•¡…Ñ½È±ÁÉ½¹½Õ¹ÍmA}%t¹•¸¤€ü€™ÁÉ½¹½Õ¹ÍmA}%t€è€™ÁÉ½¹½Õ¹ÍmA}]t¤ì4(€€€€€€€€€€€‘•Í¥É”€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€…Ð€ô€Èì4(€€€ô•±Í”¥˜€¡ÅÕ•ÍÑ¥½¸¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ …‘•Í¥É”€˜˜™½±‘•¡Ý½É‘Ím…Ñt°‰Á±•…Í”ˆ¤¤€¬­…Ðì4(€€€¥˜€ …‘•Í¥É”€˜˜•¹€ø…Ð€˜˜™½±‘•¡Ý½É‘Ím•¹´Åt°‰Á±•…Í”ˆ¤¤€´µ•¹ì4(€€€¥˜€¡…Ð€øô•¹ñðÁ…ÍÑ}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤ñð™ÕÑÕÉ•}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤¤É•ÑÕÉ¸™…±Í”ì4(4(€€€M±¥”ÁÉ•‘¥…Ñ”€ôÝ½É‘Ím…Ð¬­tì4(€€€½¹ÍÐY•Éˆ€©Ù•Éˆ€ô9U10ì4(€€€‰½½°±¥ÍÑ•¹¥¹œ€ô™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡½¹Ñ•áÑÕ…±}Ù•É‰Ì¤½Í¥é•½˜ ©½¹Ñ•áÑÕ…±}Ù•É‰Ì¤ì€¬­¤¤ì4(€€€€€€€½¹ÍÐY•Éˆ€©…¹‘¥‘…Ñ”€ô€™½¹Ñ•áÑÕ…±}Ù•É‰Ím¥tì4(€€€€€€€¥˜€ …‘¥…±½Õ•}Ù•É‰}…Ù…¥±…‰±”¡…¹‘¥‘…Ñ”±ÑÉÕ”¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€‰½½°…¹‘¥‘…Ñ•}±¥ÍÑ•¹¥¹œ€ô€¡…¹‘¥‘…Ñ”´ù™±…Ì€˜Y	}%1=U}1%MQ8¤€„ô€ÁÔì4(€€€€€€€¥˜€¡…¹‘¥‘…Ñ•}±¥ÍÑ•¹¥¹œ€ôô‘•Í¥É”ñð€…™½±‘•¡ÁÉ•‘¥…Ñ”±…¹‘¥‘…Ñ”´ù•¸¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€Ù•Éˆ€ô…¹‘¥‘…Ñ”ì4(€€€€€€€±¥ÍÑ•¹¥¹œ€ô…¹‘¥‘…Ñ•}±¥ÍÑ•¹¥¹œì4(€€€€€€€‰É•…¬ì4(€€€ô4(€€€¥˜€ …Ù•Éˆ¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Ù•Éˆ´ù™±…Ì€˜Y	}%1=U}=9Q%9U¤ì4(€€€€€€€¥˜€¡…Ð€ôô•¹ñð€…™½±‘•¡Ý½É‘Ím…Ñt°‰Ñ…±­¥¹œˆ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€¬­…Ðì4(€€€ô4(€€€M±¥”Ñ•É´€ôÁÉ•‘¥…Ñ”ì4(€€€¥˜€¡…Ð€ð•¹¤ì4(€€€€€€€¥˜€¡…Ð¬Ä€ôô•¹ñð€…‘¥…±½Õ•}±¥¹­}µ…Ñ¡•Ì¡Ù•Éˆ±Ý½É‘Ím…Ñt¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€¬­…Ðì4(€€€€€€€¥˜€ …•¹±¥Í¡}‘¥…±½Õ•}É•™•É•¹”¡Ý½É‘Ì­…Ð±•¹µ…Ð°™½ÕÐ´ùÑ½Á¥Œ¤€˜˜€¡‘•Í¥É”ñð…Ð¬Ä€„ô•¹ñð4(€€€€€€€€€€€€ …™½±‘•¡Ý½É‘Ím…Ñt±ÁÉ½¹½Õ¹ÍmA}%t¹½‰©•Ð¤€˜˜€…™½±‘•¡Ý½É‘Ím…Ñt±ÁÉ½¹½Õ¹ÍmA}]t¹½‰©•Ð¤¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€Ñ•É´€ôÍ±¥”¡Ý½É‘Ím…Ñt¹Ñ•áÐ°¡Í¥é•}Ð¤¡Ý½É‘Ím•¹´Åt¹Ñ•áÐµÝ½É‘Ím…Ñt¹Ñ•áÐ¤­Ý½É‘Ím•¹´Åt¹‰åÑ•Ì¤ì4(€€€ô4(€€€½ÕÐ´ù­¥¹€ô5}19U}%9QIQ%=9}1%MQ8ì4(€€€½ÕÐ´ùÍÕ‰©•Ð€ôÍÕ‰©•Ðì4(€€€½ÕÐ´ù…Ñ½È€ô…Ñ½Èì4(€€€½ÕÐ´ùÑ•É´€ôÑ•É´ì4(€€€½ÕÐ´ù±…‰•°€ô‘•Í¥É”€ü€‹¢¦ÇŽdˆ€è€‹¢{Ž<ˆì4(€€€½ÕÐ´ù±…‰•±}•¹±¥Í €ô‘•Í¥É”€ü€‰Ñ…±¬ˆ€è€‰±¥ÍÑ•¸ˆì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°•¹±¥Í¡}¥¹Ñ•É…Ñ¥½¸¡M±¥”Ý¡½±”°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©É…µµ…È°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€‰½½°ÅÕ•ÍÑ¥½¸€ô½¹ÍÕµ•}ÍÕ™™¥à ™Ý¡½±”°ˆüˆ¤ì4(€€€¥˜€ …ÅÕ•ÍÑ¥½¸€˜˜€…½¹ÍÕµ•}ÍÕ™™¥à ™Ý¡½±”°ˆ¸ˆ¤¤€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™Ý¡½±”°ˆ„ˆ¤ì4(€€€M±¥”Ñ½­•¹Ím5a}Q=-9Mtì4(€€€Í¥é•}Ð¸€ô•¹±¥Í¡}Ñ½­•¹Ì¡Ý¡½±”±Ñ½­•¹Ì¤°Ý¥‘Ñ °…Ð€ô€Àì4(€€€¥˜€ …¸¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Ñ½­•¹}Ñ¥µ”¡Ñ½­•¹Ì±¸±ÑÉÕ”±É…µµ…È°™Ý¥‘Ñ °™½ÕÐ´ùÑ¥µ”¤¤ì4(€€€€€€€M±¥”±…ÍÐ€ôÑ½­•¹ÍmÝ¥‘Ñ ´Åtì4(€€€€€€€€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™±…ÍÐ°ˆ°ˆ¤ì4(€€€€€€€½ÕÐ´ùÑ•µÁ½É…°€ôÍ±¥”¡Ñ½­•¹ÍlÁt¹Ñ•áÐ°¡Í¥é•}Ð¤¡±…ÍÐ¹Ñ•áÐµÑ½­•¹ÍlÁt¹Ñ•áÐ¤­±…ÍÐ¹‰åÑ•Ì¤ì4(€€€€€€€…Ð€ôÝ¥‘Ñ ì4(€€€ô•±Í”¥˜€¡Ñ½­•¹}Ñ¥µ”¡Ñ½­•¹Ì±¸±™…±Í”±É…µµ…È°™Ý¥‘Ñ °™½ÕÐ´ùÑ¥µ”¤¤ì4(€€€€€€€½ÕÐ´ùÑ•µÁ½É…°€ôÍ±¥”¡Ñ½­•¹Ím¸µÝ¥‘Ñ¡t¹Ñ•áÐ°¡Í¥é•}Ð¤¡Ñ½­•¹Ím¸´Åt¹Ñ•áÐµÑ½­•¹Ím¸µÝ¥‘Ñ¡t¹Ñ•áÐ¤­Ñ½­•¹Ím¸´Åt¹‰åÑ•Ì¤ì4(€€€€€€€¸€´ôÝ¥‘Ñ ì4(€€€ô4(€€€É•ÑÕÉ¸•¹±¥Í¡}¡•­¥¸¡Ñ½­•¹Ì­…Ð±¸µ…Ð±½ÕÐ¤ñð•¹±¥Í¡}½¹Ù•ÉÍ…Ñ¥½¸¡Ñ½­•¹Ì­…Ð±¸µ…Ð±ÅÕ•ÍÑ¥½¸±½ÕÐ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘¥…±½Õ•}©…Á…¹•Í•}…ÉÕµ•¹ÑÌ¡M±¥”ÁÉ•™¥à°½¹ÍÐY•Éˆ€©Ù•Éˆ°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€±…ÕÍ”Œ€ôì¹Ù•ÉˆõÙ•Éˆ°¹½¹Ñ•áÑÕ…°õÑÉÕ”°¹Í•µ…¹Ñ¥}É½±•ÌõÑÉÕ”°¹…ÍÁ•ÑÕ…°õÑÉÕ”°4(€€€€€€€€€€€€€€€€¹É•…‘•É}½µµ…ÌõÑÉÕ”°¹¥¹Ñ•É…Ñ¥½¹}…Ñ¥Ù¥ÑäõÑÉÕ”°¹‘¥…±½Õ•}É•™•É•¹•ÌõÑÉÕ•ôì4(€€€¥˜€ …©…Á…¹•Í•}Á…ÉÑ¥¥Á…¹ÑÌ¡ÁÉ•™¥à±9U10°™Œ¤ñðÁÉ•Í•¹Ð ™Œ¹Í¥Ñ”¤ñðÁÉ•Í•¹Ð ™Œ¹±½…Ñ¥½¸¤ñðŒ¹µ…¹¹•È¤4(€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•ÐÍÕ‰©•Ð€ô‘¥…±½Õ•}ÍÕ‰©•Ð¡Œ¹ÍÕ‰©•Ð¹¡•…¹ÁÉ½¹½Õ¸¤ì4(€€€¥˜€¡ÍÕ‰©•Ð€ôô5}19U}MU	)Q}U9MQQ€˜˜ÁÉ•Í•¹Ð ™Œ¹ÍÕ‰©•Ð¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐ±…ÕÍ•ÉÕµ•¹Ð€©Ñ½Á¥Œ€ô9U10ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðŒ¹…ÉÕµ•¹Ñ}½Õ¹Ðì€¬­¤¤4(€€€€€€€¥˜€¡Œ¹…ÉÕµ•¹ÑÍm¥t¹É½±”€ôôI}Q=A%¤ì4(€€€€€€€€€€€Ñ½Á¥Œ€ô€™Œ¹…ÉÕµ•¹ÑÍm¥tì4(€€€€€€€€€€€‰É•…¬ì4(€€€€€€€ô4(€€€Œ¹½‰©•Ð¹¡•…¹ÍÕÉ™…”€ôÑÉ¥´¡Œ¹½‰©•Ð¹¡•…¹ÍÕÉ™…”¤ì4(€€€¥˜€¡ÁÉ•Í•¹Ð ™Œ¹½‰©•Ð¤¤ì4(€€€€€€€¥˜€¡Œ¹½‰©•Ð¹É•±…Ñ¥½¸€„ô9=5%91}M%5A1ñð4(€€€€€€€€€€€€¡Œ¹½‰©•Ð¹¡•…¹Á½ÍÍ•ÍÍ½È€˜˜€…¥Í}ÍÁ•…­•È¡‘¥…±½Õ•}ÍÕ‰©•Ð¡Œ¹½‰©•Ð¹¡•…¹Á½ÍÍ•ÍÍ½È¤¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¥˜€¡Œ¹½‰©•Ð¹¡•…¹½Á…ÅÕ”¤ì4(€€€€€€€€€€€¥˜€ …©…Á…¹•Í•}‘¥…±½Õ•}É•™•É•¹”¡Œ¹¥¹Ñ•É…Ñ¥½¹}½‰©•Ð°™½ÕÐ´ùÑ½Á¥Œ¤€˜˜4(€€€€€€€€€€€€€€€€…©…Á…¹•Í•}‘¥…±½Õ•}É•™•É•¹”¡Œ¹½‰©•Ð¹¡•…¹ÍÕÉ™…”°™½ÕÐ´ùÑ½Á¥Œ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô•±Í”ì4(€€€€€€€€€€€¥˜€ …¡…Í}¹½Õ¸ ™Œ¹½‰©•Ð¹¡•…¤€˜˜€…Œ¹½‰©•Ð¹¡•…¹ÁÉ½¹½Õ¸€˜˜€…Œ¹½‰©•Ð¹¡•…¹¹…µ”¹‰åÑ•Ì¤4(€€€€€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€½ÕÐ´ùÑ½Á¥Œ€ô±…ÍÍ¥™¥•‘}‘¥…±½Õ•}Ñ½Á¥Œ¡Œ¹½‰©•Ð¹¡•…¹ÍÕÉ™…”±™…±Í”¤ì4(€€€€€€€ô4(€€€ô4(€€€¥˜€¡Ñ½Á¥Œ¤ì4(€€€€€€€½¹ÍÐ9½µ¥¹…°€©¡•…€ô€™Ñ½Á¥Œ´ù•¹Ñ¥Ñä¹¡•…ì4(€€€€€€€¥˜€¡¡•…´ù½Á…ÅÕ”¤ì4(€€€€€€€€€€€¥˜€ …©…Á…¹•Í•}‘¥…±½Õ•}É•™•É•¹”¡¡•…´ùÍÕÉ™…”°™½ÕÐ´ùÑ½Á¥Œ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô•±Í”¥˜€ …¡…Í}¹½Õ¸¡¡•…¤€˜˜€…¡•…´ùÁÉ½¹½Õ¸€˜˜€…¡•…´ù¹…µ”¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€•±Í”½ÕÐ´ùÑ½Á¥Œ€ô±…ÍÍ¥™¥•‘}‘¥…±½Õ•}Ñ½Á¥Œ¡¡•…´ùÍÕÉ™…”±™…±Í”¤ì4(€€€€€€€½ÕÐ´ùÑ•É´€ô¡•…´ùÍÕÉ™…”ì4(€€€ô4(€€€½ÕÐ´ùÍÕ‰©•Ð€ôÍÕ‰©•Ðì4(€€€½ÕÐ´ù…Ñ½È€ôŒ¹¥¹Ñ•É…Ñ¥½¹}ÍÕ‰©•Ðì4(€€€¥˜€ …Ñ½Á¥Œ€˜˜Œ¹¥¹Ñ•É…Ñ¥½¹}½‰©•Ð¹‰åÑ•Ì¤½ÕÐ´ùÑ•É´€ôŒ¹¥¹Ñ•É…Ñ¥½¹}½‰©•Ðì4(€€€½ÕÐ´ùÑ¥µ”€ôŒ¹Ñ¥µ”ì4(€€€½ÕÐ´ùÑ•µÁ½É…°€ôŒ¹Ñ¥µ•}ÍÕÉ™…”ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°©…Á…¹•Í•}¡•­¥¸¡M±¥”‰½‘ä°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€Q•¹Í”Ñ•¹Í”€ôAIM9Pì4(€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™‰½‘ä°‹ŽŸŽdˆ¤€˜˜€…½¹ÍÕµ•}ÍÕ™™¥à ™‰½‘ä°‹Ž€ˆ¤¤ì4(€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™‰½‘ä°‹ŽŸŽ_Ž|ˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™‰½‘ä°‹ŽƒŽŽ|ˆ¤¤Ñ•¹Í”€ôAMPì4(€€€ô4(€€€M±¥”ÁÉ•™¥à€ôÑÉ¥´¡‰½‘ä¤ì4(€€€‰½½°Ý•±±‰•¥¹œ€ô½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°‹–šÂ\ˆ¤ì4(€€€¥˜€¡Ý•±±‰•¥¹œ¤€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°‹Ž(ˆ¤ì4(€€€•±Í”¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°‹Ž§Žˆ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€ …‘¥…±½Õ•}©…Á…¹•Í•}…ÉÕµ•¹ÑÌ¡ÁÉ•™¥à±9U10±½ÕÐ¤ñð4(€€€€€€€€¡½ÕÐ´ùÍÕ‰©•Ð€„ô5}19U}MU	)Q}U9MQQ€˜˜½ÕÐ´ùÍÕ‰©•Ð€„ô5}19U}MU	)Q}IMM¤ñð4(€€€€€€€€ …Ý•±±‰•¥¹œ€˜˜€…½ÕÐ´ù…Ñ½È¹‰åÑ•Ì€˜˜€…½ÕÐ´ùÑ¥µ”¤ñð4(€€€€€€€™ÕÑÕÉ•}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤ñð€¡Á…ÍÑ}Ñ¥µ”¡½ÕÐ´ùÑ¥µ”¤€˜˜Ñ•¹Í”€„ôAMP¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½ÕÐ´ù­¥¹€ô5}19U}%9QIQ%=9}!-%8ì4(€€€½ÕÐ´ùÍÕ‰©•Ð€ô5}19U}MU	)Q}IMMì4(€€€½ÕÐ´ùÑ•¹Í”€ôÑ•¹Í”ì4(€€€½ÕÐ´ùÑ•É´€ôÍ±¥”¡ÁÉ•™¥à¹Ñ•áÐ­ÁÉ•™¥à¹‰åÑ•Ì±‰½‘ä¹‰åÑ•ÌµÁÉ•™¥à¹‰åÑ•Ì¤ì4(€€€½ÕÐ´ù±…‰•°€ô€‹¢þGšÎˆì4(€€€½ÕÐ´ù±…‰•±}•¹±¥Í €ô€‰Ý•±±‰•¥¹œˆì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°©…Á…¹•Í•}½¹Ù•ÉÍ…Ñ¥½¸¡M±¥”‰½‘ä°‰½½°ÅÕ•ÍÑ¥½¸°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐ‰•¹•™…Ñ¥Ù•mt€ôì‹Ž?Ž
-3Ž
-,ˆ°‹Ž?Ž
-3ŽûŽd‰ôì4(€€€ÍÑ…Ñ¥Œ½¹ÍÐ¡…È€©½¹ÍÐÁ•Éµ¥ÍÍ¥½¹mt€ôì‹ŽŽˆ°‹Ž
-#Ž‰ôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ¥é•½˜¡½¹Ñ•áÑÕ…±}Ù•É‰Ì¤½Í¥é•½˜ ©½¹Ñ•áÑÕ…±}Ù•É‰Ì¤ì€¬­¤¤ì4(€€€€€€€½¹ÍÐY•Éˆ€©Ù•Éˆ€ô€™½¹Ñ•áÑÕ…±}Ù•É‰Ím¥tì4(€€€€€€€¥˜€ …‘¥…±½Õ•}Ù•É‰}…Ù…¥±…‰±”¡Ù•Éˆ±™…±Í”¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€‰½½°±¥ÍÑ•¹¥¹œ€ô€¡Ù•Éˆ´ù™±…Ì€˜Y	}%1=U}1%MQ8¤€„ô€ÁÔì4(€€€€€€€M±¥”ÁÉ•™¥à€ô‰½‘äì4(€€€€€€€¡…È™½ÉµläÙtì4(€€€€€€€¥˜€¡ÅÕ•ÍÑ¥½¸¤ì4(€€€€€€€€€€€‰½½°…Õá¥±¥…Éä€ô™…±Í”ì4(€€€€€€€€€€€¥˜€¡±¥ÍÑ•¹¥¹œ¤ì4(€€€€€€€€€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ðÍ¥é•½˜¡‰•¹•™…Ñ¥Ù”¤½Í¥é•½˜ ©‰•¹•™…Ñ¥Ù”¤ì€¬­¨¤4(€€€€€€€€€€€€€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à±‰•¹•™…Ñ¥Ù•m©t¤¤ì4(€€€€€€€€€€€€€€€€€€€€€€€…Õá¥±¥…Éä€ôÑÉÕ”ì4(€€€€€€€€€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€ô•±Í”ì4(€€€€€€€€€€€€€€€€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°‹ŽŸŽdˆ¤ì4(€€€€€€€€€€€€€€€™½È€¡Í¥é•}Ð¨€ô€Àì¨€ðÍ¥é•½˜¡Á•Éµ¥ÍÍ¥½¸¤½Í¥é•½˜ ©Á•Éµ¥ÍÍ¥½¸¤ì€¬­¨¤4(€€€€€€€€€€€€€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à±Á•Éµ¥ÍÍ¥½¹m©t¤¤ì4(€€€€€€€€€€€€€€€€€€€€€€€…Õá¥±¥…Éä€ôÑÉÕ”ì4(€€€€€€€€€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€€€€€…Õá¥±¥…Éä€ô…Õá¥±¥…Éä€˜˜½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°‹Ž
-ˆ¤ì4(€€€€€€€€€€€ô4(€€€€€€€€€€€¥˜€ ……Õá¥±¥…Éä¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€©…Á…¹•Í•}Ñ•}™½É´¡™½É´±Ù•Éˆ¤ì4(€€€€€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à±™½É´¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€ô•±Í”¥˜€¡±¥ÍÑ•¹¥¹œ¤ì4(€€€€€€€€€€€©…Á…¹•Í•}™¥¹¥Ñ”¡™½É´±Ù•Éˆ±AIM9P±™…±Í”±™…±Í”±%IQ%Y¤ì4(€€€€€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à±™½É´¤¤ì4(€€€€€€€€€€€€€€€©…Á…¹•Í•}Ñ•}™½É´¡™½É´±Ù•Éˆ¤ì4(€€€€€€€€€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à±™½É´¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€ô4(€€€€€€€ô•±Í”ì4(€€€€€€€€€€€€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à°‹ŽŸŽdˆ¤ì4(€€€€€€€€€€€Í¥é•}ÐÉ½ÕÀ€ôÙ•Éˆ´ù½¹©Õ…Ñ¥½¸ì4(€€€€€€€€€€€½¹ÍÐ¡…È€©•¹‘¥¹œ€ô©…Á…¹•Í•}™½ÉµÍmÉ½ÕÁt¹•¹‘¥¹œì4(€€€€€€€€€€€Í¥é•}ÐÍÑ•´€ôÍÑÉ±•¸¡Ù•Éˆ´ù©„¤µÍÑÉ±•¸¡•¹‘¥¹œ¤ì4(€€€€€€€€€€€µ•µÁä¡™½É´±Ù•Éˆ´ù©„±ÍÑ•´¤ì4(€€€€€€€€€€€™½ÉµmÍÑ•µt€ô€pÀœì4(€€€€€€€€€€€5‘]É¥Ñ•ÈÜ€ôí™½É´±ÍÑ•´±Í¥é•½˜¡™½É´¤±ÑÉÕ•ôì4(€€€€€€€€€€€µ‘}ÝÉ¥Ñ” ™Ü±©…Á…¹•Í•}™½ÉµÍmÉ½ÕÁt¹¤¤ì4(€€€€€€€€€€€µ‘}ÝÉ¥Ñ” ™Ü°‹ŽŽˆ¤ì4(€€€€€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™ÁÉ•™¥à±™½É´¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€ô4(€€€€€€€%¹Ñ•É…Ñ¥½¸ÑÉ¥…°€ôìÁôì4(€€€€€€€¥˜€ …‘¥…±½Õ•}©…Á…¹•Í•}…ÉÕµ•¹ÑÌ¡ÁÉ•™¥à±Ù•Éˆ°™ÑÉ¥…°¤ñðÁ…ÍÑ}Ñ¥µ”¡ÑÉ¥…°¹Ñ¥µ”¤ñð4(€€€€€€€€€€€™ÕÑÕÉ•}Ñ¥µ”¡ÑÉ¥…°¹Ñ¥µ”¤ñð€¡ÑÉ¥…°¹ÍÕ‰©•Ð€„ô5}19U}MU	)Q}U9MQQ€˜˜4(€€€€€€€€€€€€¡±¥ÍÑ•¹¥¹œ€üÑÉ¥…°¹ÍÕ‰©•Ð€„ô5}19U}MU	)Q}IMM€è€…¥Í}ÍÁ•…­•È¡ÑÉ¥…°¹ÍÕ‰©•Ð¤¤¤ñð4(€€€€€€€€€€€€ ¡Ù•Éˆ´ù™±…Ì€˜Y	}%1=U}=9Q%9U¤€˜˜€…ÑÉ¥…°¹Ñ•É´¹‰åÑ•Ì¤¤4(€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€ …ÑÉ¥…°¹Ñ•É´¹‰åÑ•Ì¤ÑÉ¥…°¹Ñ•É´€ôÍ±¥”¡ÁÉ•™¥à¹Ñ•áÐ­ÁÉ•™¥à¹‰åÑ•Ì±‰½‘ä¹‰åÑ•ÌµÁÉ•™¥à¹‰åÑ•Ì¤ì4(€€€€€€€ÑÉ¥…°¹­¥¹€ô5}19U}%9QIQ%=9}1%MQ8ì4(€€€€€€€¥˜€¡±¥ÍÑ•¹¥¹œ¤ÑÉ¥…°¹ÍÕ‰©•Ð€ô5}19U}MU	)Q}IMMì4(€€€€€€€ÑÉ¥…°¹±…‰•°€ô±¥ÍÑ•¹¥¹œ€ü€‹¢{Ž<ˆ€è€‹¢¦ÇŽdˆì4(€€€€€€€ÑÉ¥…°¹±…‰•±}•¹±¥Í €ô±¥ÍÑ•¹¥¹œ€ü€‰±¥ÍÑ•¸ˆ€è€‰Ñ…±¬ˆì4(€€€€€€€€©½ÕÐ€ôÑÉ¥…°ì4(€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€ô4(€€€É•ÑÕÉ¸™…±Í”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°©…Á…¹•Í•}¥¹Ñ•É…Ñ¥½¸¡M±¥”Ñ•áÐ°%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€‰½½°ÅÕ•ÍÑ¥½¸€ô½¹ÍÕµ•}ÍÕ™™¥à ™Ñ•áÐ°‹¾ò|ˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™Ñ•áÐ°ˆüˆ¤ì4(€€€¥˜€ …ÅÕ•ÍÑ¥½¸¤ì4(€€€€€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™Ñ•áÐ°‹Žˆ¤€˜˜€…½¹ÍÕµ•}ÍÕ™™¥à ™Ñ•áÐ°‹¾òˆ¤¤4(€€€€€€€€€€€€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™Ñ•áÐ°ˆ„ˆ¤ì4(€€€ô4(€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™Ñ•áÐ°‹Ž,ˆ¤¤ÅÕ•ÍÑ¥½¸€ôÑÉÕ”ì4(€€€Ñ•áÐ€ôÑÉ¥´¡Ñ•áÐ¤ì4(€€€É•ÑÕÉ¸€¡ÅÕ•ÍÑ¥½¸€˜˜©…Á…¹•Í•}¡•­¥¸¡Ñ•áÐ±½ÕÐ¤¤ñð©…Á…¹•Í•}½¹Ù•ÉÍ…Ñ¥½¸¡Ñ•áÐ±ÅÕ•ÍÑ¥½¸±½ÕÐ¤ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°¹•áÑ}ÍÑ•Á}ÅÕ•ÍÑ¥½¸¡M±¥”Ä¤4)ì4(€€€ÄõÑÉ¥´¡Ä¤ì4(€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™Ä°‹¾ò|ˆ¤€˜˜€…½¹ÍÕµ•}ÍÕ™™¥à ™Ä°ˆüˆ¤¤€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™Ä°‹Žˆ¤ì4(€€€M±¥”©…Á…¹•Í”õÄì4(€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹ŽŸŽ_Ž
-ŽŽ,ˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹ŽŸŽgŽ,ˆ¤ñð4(€€€€€€€½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹Ž,ˆ¤¤ì4(€€€€€€€€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹Ž¸ˆ¤ì4(€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹ŽŽˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹Ž
-#Žˆ¤ñð4(€€€€€€€€€€€½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹¢&¿Žˆ¤¤ì4(€€€€€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹ŽgŽ
-3ŽÀˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹Ž_ŽŽ
-$ˆ¤ñð4(€€€€€€€€€€€€€€€½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹Ž
-3ŽÀˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™©…Á…¹•Í”°‹ŽŽ
-$ˆ¤¤4(€€€€€€€€€€€€€€€É•ÑÕÉ¸©…Á…¹•Í”¹‰åÑ•ÌøÀì4(€€€€€€€ô4(€€€ô4(€€€M±¥”Ý½É‘Ím5a}Q=-9Mtì4(€€€Í¥é•}Ð¸õ•¹±¥Í¡}Ñ½­•¹Ì¡Ä±Ý½É‘Ì¤ì4(€€€‰½½°Ý õ™½±‘•¡Ý½É‘ÍlÁt°‰Ý¡…Ðˆ¤ñð™½±‘•¡Ý½É‘ÍlÁt°‰¡½Üˆ¤ì4(€€€‰½½°µ½‘…°õ™½±‘•¡Ý½É‘ÍlÅt°‰Í¡½Õ±ˆ¤ñð™½±‘•¡Ý½É‘ÍlÅt°‰…¸ˆ¤ì4(€€€¥˜€¡¸øôÑÔ€˜˜Ý €˜˜µ½‘…°€˜˜€¡™½±‘•¡Ý½É‘ÍlÉt°‰¤ˆ¤ñð™½±‘•¡Ý½É‘ÍlÉt°‰Ý”ˆ¤¤¤4(€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€É•ÑÕÉ¸¸øôÙÔ€˜˜€¡™½±‘•¡Ý½É‘ÍlÁt°‰…¸ˆ¤ñð™½±‘•¡Ý½É‘ÍlÁt°‰½Õ±ˆ¤ñð™½±‘•¡Ý½É‘ÍlÁt°‰Ý½Õ±ˆ¤¤€˜˜4(€€€€€€€€€€™½±‘•¡Ý½É‘ÍlÅt°‰å½Ôˆ¤€˜˜™½±‘•¡Ý½É‘ÍlÉt°‰¡•±Àˆ¤€˜˜™½±‘•¡Ý½É‘ÍlÍt°‰µ”ˆ¤ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}•Ù•¹Ð¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°5‘¥…±½Õ•Ù•¹Ð€©½ÕÐ¤4)ì4(€€€¥˜€ …½ÕÐñð€…Í½ÕÉ”ñð‰åÑ•ÌøàÀÁÔñð€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±‰åÑ•Ì¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€©½ÕÐô¡5‘¥…±½Õ•Ù•¹Ð¥ìÁôì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…Èõ‘¥…±½Õ•}É…µµ…È ¤ì4(€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹Ð‘¥É•ÐõìÁôì4(€€€¥˜€¡Á…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡Í½ÕÉ”±‰åÑ•Ì°™É…µµ…È°™‘¥É•Ð¤¤ì4(€€€€€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”ô™‘¥É•Ð¹Í•¹Ñ•¹”¹¹½‘•ÍlÁtì4(€€€€€€€½¹ÍÐ±…ÕÍ”€©±…ÕÍ”ô™¹½‘”´ù±…ÕÍ”ì4(€€€€€€€¥˜€ …¹½‘”´ùÉ½ÕÁ•€˜˜€…¹½‘”´ù½Á…ÅÕ”€˜˜¹½‘”´ùµ½½ôõMQQ59P€˜˜€…±…ÕÍ”´ù…µ‰¥Õ½ÕÍ}Ñ•¹Í”€˜˜4(€€€€€€€€€€€€…±…ÕÍ”´ù…‰¥±¥Ñä€˜˜€…±…ÕÍ”´ù•áÁ±¥¥Ñ}¡åÁ½Ñ¡•Í¥Ì€˜˜±…ÕÍ”´ùÙ•Éˆ€˜˜4(€€€€€€€€€€€±…ÕÍ”´ù™¥¹¥Ñ•}ÍÕÉ™…”¹‰åÑ•Ì¤ì4(€€€€€€€€€€€½ÕÐ´ùÍÑ…Ñ•µ•¹Ðõ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±‘¥É•Ð¹¥¹ÁÕÐ¤ì4(€€€€€€€€€€€½ÕÐ´ùÁÉ•‘¥…Ñ”õ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±±…ÕÍ”´ù™¥¹¥Ñ•}ÍÕÉ™…”¤ì4(€€€€€€€€€€€½ÕÐ´ù™½ÕÌõ½ÕÐ´ùÍÑ…Ñ•µ•¹Ðì4(€€€€€€€€€€€½ÕÐ´ù¹•…Ñ¥Ù”õ±…ÕÍ”´ù¹•…Ñ¥Ù”ì4(€€€€€€€€€€€½ÕÐ´ù•¹±¥Í õ‘¥É•Ð¹•¹±¥Í ì4(€€€€€€€€€€€½ÕÐ´ù…Ðõ5}Y9Q}Q%Y%Qdì4(€€€€€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€¥˜€¡¹½‘”´ùµ½½ôõEUMQ%=8€˜˜¹•áÑ}ÍÑ•Á}ÅÕ•ÍÑ¥½¸¡‘¥É•Ð¹¥¹ÁÕÐ¤¤ì4(€€€€€€€€€€€½ÕÐ´ù…Ðõ5}Y9Q}=ULì4(€€€€€€€€€€€½ÕÐ´ù™½ÕÌõ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±‘¥É•Ð¹¥¹ÁÕÐ¤ì4(€€€€€€€€€€€½ÕÐ´ùÍÑ…Ñ•µ•¹Ðõ½ÕÐ´ù™½ÕÌì4(€€€€€€€€€€€½ÕÐ´ù•¹±¥Í õ‘¥É•Ð¹•¹±¥Í ì4(€€€€€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€€€€€ô4(€€€ô4(€€€5‘¡…ÑI•ÍÕ±Ð™É…µ•¹ÑÌì4(€€€¥˜€¡µ‘}¡…Ñ}Í•±•Ð¡5}!Q}aQIP±Í½ÕÉ”±‰åÑ•Ì°À±‰åÑ•Ì±9U10°À°È°™™É…µ•¹ÑÌ¤„õ5}!Q}=U9ñð4(€€€€€€€™É…µ•¹ÑÌ¹µ½É”ñð€…™É…µ•¹ÑÌ¹½Õ¹Ðñð™É…µ•¹ÑÌ¹½Õ¹ÐøÉÔ¤É•ÑÕÉ¸™…±Í”ì4(€€€‰½½°½¹ÍÕ±Ðõ™É…µ•¹ÑÌ¹½Õ¹ÐôôÉÔì4(€€€¥˜€¡½¹ÍÕ±Ð¤ì4(€€€€€€€½ÕÐ´ùÅÕ•ÍÑ¥½¸õ™É…µ•¹ÑÌ¹ÍÁ…¹ÍlÅtì4(€€€€€€€¥˜€ …¹•áÑ}ÍÑ•Á}ÅÕ•ÍÑ¥½¸¡Í±¥”¡Í½ÕÉ”­½ÕÐ´ùÅÕ•ÍÑ¥½¸¹‰•¥¸±½ÕÐ´ùÅÕ•ÍÑ¥½¸¹•¹µ½ÕÐ´ùÅÕ•ÍÑ¥½¸¹‰•¥¸¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€5‘¡…ÑMÁ…¸™¥ÉÍÐõ™É…µ•¹ÑÌ¹ÍÁ…¹ÍlÁtì4(€€€M±¥”ÍÑ…Ñ•µ•¹ÐõÑÉ¥´¡Í±¥”¡Í½ÕÉ”­™¥ÉÍÐ¹‰•¥¸±™¥ÉÍÐ¹•¹µ™¥ÉÍÐ¹‰•¥¸¤¤ì4(€€€¥˜€ …½¹ÍÕµ•}ÍÕ™™¥à ™ÍÑ…Ñ•µ•¹Ð°‹Žˆ¤¤€¡Ù½¥¥½¹ÍÕµ•}ÍÕ™™¥à ™ÍÑ…Ñ•µ•¹Ð°ˆ¸ˆ¤ì4(€€€¥˜€ …ÍÑ…Ñ•µ•¹Ð¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€½ÕÐ´ùÍÑ…Ñ•µ•¹Ðõ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±ÍÑ…Ñ•µ•¹Ð¤ì4(€€€½ÕÐ´ù…Ðõ½¹ÍÕ±Ð€ü5}Y9Q}Y%€è5}Y9Q}Q%Y%Qdì4(€€€¥˜€ …½¹ÍÕ±Ð€˜˜¹•áÑ}ÍÑ•Á}ÅÕ•ÍÑ¥½¸¡ÍÑ…Ñ•µ•¹Ð¤¤ì4(€€€€€€€½ÕÐ´ù…Ðõ5}Y9Q}=ULì4(€€€€€€€½ÕÐ´ù™½ÕÌõ½ÕÐ´ùÍÑ…Ñ•µ•¹Ðì4(€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€ô4(€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹ÐÁ…ÉÍ•ì4(€€€¥˜€¡Á…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡ÍÑ…Ñ•µ•¹Ð¹Ñ•áÐ±ÍÑ…Ñ•µ•¹Ð¹‰åÑ•Ì°™É…µµ…È°™Á…ÉÍ•¤¤ì4(€€€€€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”ô™Á…ÉÍ•¹Í•¹Ñ•¹”¹¹½‘•ÍlÁtì4(€€€€€€€½¹ÍÐ±…ÕÍ”€©±…ÕÍ”ô™¹½‘”´ù±…ÕÍ”ì4(€€€€€€€¥˜€ …¹½‘”´ùÉ½ÕÁ•€˜˜€…¹½‘”´ù½Á…ÅÕ”€˜˜¹½‘”´ùµ½½ôõMQQ59P€˜˜€…±…ÕÍ”´ù…µ‰¥Õ½ÕÍ}Ñ•¹Í”€˜˜4(€€€€€€€€€€€€…±…ÕÍ”´ù…‰¥±¥Ñä€˜˜€…±…ÕÍ”´ù•áÁ±¥¥Ñ}¡åÁ½Ñ¡•Í¥Ì€˜˜±…ÕÍ”´ùÙ•Éˆ€˜˜4(€€€€€€€€€€€±…ÕÍ”´ù™¥¹¥Ñ•}ÍÕÉ™…”¹‰åÑ•Ì¤ì4(€€€€€€€€€€€½ÕÐ´ùÁÉ•‘¥…Ñ”õ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±±…ÕÍ”´ù™¥¹¥Ñ•}ÍÕÉ™…”¤ì4(€€€€€€€€€€€½ÕÐ´ù™½ÕÌõ½ÕÐ´ùÍÑ…Ñ•µ•¹Ðì4(€€€€€€€€€€€½ÕÐ´ù¹•…Ñ¥Ù”õ±…ÕÍ”´ù¹•…Ñ¥Ù”ì4(€€€€€€€€€€€½ÕÐ´ù•¹±¥Í õÁ…ÉÍ•¹•¹±¥Í ì4(€€€€€€€€€€€É•ÑÕÉ¸ÑÉÕ”ì4(€€€€€€€ô4(€€€ô4(€€€¥˜€¡½¹ÍÕ±Ðñð€…½¹ÍÕµ•}ÍÕ™™¥à ™ÍÑ…Ñ•µ•¹Ð°‹ŽŸŽdˆ¤ñð€…ÍÑ…Ñ•µ•¹Ð¹‰åÑ•ÌñðÍÑ…Ñ•µ•¹Ð¹‰åÑ•ÌøÄÔÁÔ¤É•ÑÕÉ¸™…±Í”ì4(€€€€¼¨Q¡¥Ì¥Ì½¹±ä„Á½ÍÍ¥‰±”¹½µ¥¹…°…¹ÍÝ•ÈìÑ¡”½É”É•ÅÕ¥É•Ì„Á•¹‘¥¹œ™½ÕÌ¸€¨¼4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñÍÑ…Ñ•µ•¹Ð¹‰åÑ•Ìì¬­¤¤ì4(€€€€€€€Õ¹Í¥¹•¡…ÈŒô¡Õ¹Í¥¹•¡…È¥ÍÑ…Ñ•µ•¹Ð¹Ñ•áÑm¥tì4(€€€€€€€¥˜€¡ŒðÄÈáÔ€˜˜€„¡Œôôœ€œñð€¡Œøô„œ€˜˜Œðôèœ¤ñð€¡Œøôœ€˜˜Œðôhœ¤ñð€¡ŒøôœÀœ€˜˜Œðôœäœ¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€½ÕÐ´ù…Ðõ5}Y9Q}=ULì4(€€€½ÕÐ´ù™½ÕÌõ…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±ÍÑ…Ñ•µ•¹Ð¤ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°‘¥…±½Õ•}…Ñ¥Ù¥Ñä¡M±¥”¥¹ÁÕÐ°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©É…µµ…È°‰½½°€©•¹±¥Í °%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€¥˜€ …Á…ÉÍ•}±…¹Õ…•}Í•¹Ñ•¹”¡¥¹ÁÕÐ±É…µµ…È±•¹±¥Í °™Í•¹Ñ•¹”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©¹½‘”€ô€™Í•¹Ñ•¹”¹¹½‘•ÍlÁtì4(€€€½¹ÍÐ±…ÕÍ”€©Œ€ô€™¹½‘”´ù±…ÕÍ”ì4(€€€¥˜€¡¹½‘”´ùÉ½ÕÁ•ñð¹½‘”´ù½Á…ÅÕ”ñð€…Œ´ùÙ•Éˆñð€…Œ´ù™¥¹¥Ñ•}ÍÕÉ™…”¹‰åÑ•Ìñð4(€€€€€€€Œ´ùµ½½€„ôMQQ59PñðŒ´ù¹•…Ñ¥Ù”ñðŒ´ù…‰¥±¥ÑäñðŒ´ù…µ‰¥Õ½ÕÍ}Ñ•¹Í”ñð4(€€€€€€€Œ´ùÑ•¹Í”€ôôUQUI¤É•ÑÕÉ¸™…±Í”ì4(€€€5‘1…¹Õ…•=‰Í•ÉÙ…Ñ¥½¹MÕ‰©•ÐÍÕ‰©•Ð€ô‘¥…±½Õ•}ÍÕ‰©•Ð¡Œ´ùÍÕ‰©•Ð¹¡•…¹ÁÉ½¹½Õ¸¤ì4(€€€½¹ÍÐ¹Ñ¥Ñä€©Ñ•É´€ô€™Œ´ù½‰©•Ðì4(€€€‰½½°•Ù•¹Ñ}ÍÕ‰©•Ð€ôŒ´ùÙ•Éˆ´ùÍÕ‰©•Ñ}ÑåÁ•Ì€„ô€À€˜˜4(€€€€€€€€€€€€€€€€€€€€€€€€€„¡Œ´ùÙ•Éˆ´ùÍÕ‰©•Ñ}ÑåÁ•Ì€˜ø¡5}M5}	MQIQñ5}M5}Y9P¤¤ì4(€€€¥˜€¡•Ù•¹Ñ}ÍÕ‰©•Ð¤ì4(€€€€€€€Ñ•É´€ô€™Œ´ùÍÕ‰©•Ðì4(€€€€€€€¥˜€ …ÁÉ•Í•¹Ð¡Ñ•É´¤ñð€ ©•¹±¥Í €˜˜€…¥Í}ÍÁ•…­•È¡‘¥…±½Õ•}ÍÕ‰©•Ð¡Ñ•É´´ù¡•…¹Á½ÍÍ•ÍÍ½È¤¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô•±Í”ì4(€€€€€€€¥˜€¡ÍÕ‰©•Ð€ôô5}19U}MU	)Q}IMMñð4(€€€€€€€€€€€€¡ÍÕ‰©•Ð€ôô5}19U}MU	)Q}U9MQQ€˜˜€ ©•¹±¥Í ñðÁÉ•Í•¹Ð ™Œ´ùÍÕ‰©•Ð¤¤¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€¥˜€¡Œ´ùÙ•Éˆ´ùÍÕ‰©•Ñ}ÑåÁ•Ì€˜˜€„¡Œ´ùÙ•Éˆ´ùÍÕ‰©•Ñ}ÑåÁ•Ì€˜5}M5}AIM=8¤¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€¥˜€¡ÍÕ‰©•Ð€ôô5}19U}MU	)Q}U9MQQ€˜˜Œ´ùÑ•¹Í”€„ôAMP€˜˜€…Œ´ùÁÉ½É•ÍÍ¥Ù”¤É•ÑÕÉ¸™…±Í”ì4(€€€¥˜€¡Ñ•É´´ùÉ•±…Ñ¥½¸€„ô9=5%91}M%5A1ñð4(€€€€€€€€¡Ñ•É´´ù¡•…¹Á½ÍÍ•ÍÍ½È€˜˜€…¥Í}ÍÁ•…­•È¡‘¥…±½Õ•}ÍÕ‰©•Ð¡Ñ•É´´ù¡•…¹Á½ÍÍ•ÍÍ½È¤¤¤ñð4(€€€€€€€Ñ•É´´ù¡•…¹¹…µ”¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€M±¥”Ñ•Éµ}ÍÕÉ™…”€ô•Ù•¹Ñ}ÍÕ‰©•Ð€üŒ´ù¥¹Ñ•É…Ñ¥½¹}ÍÕ‰©•Ð€èŒ´ù¥¹Ñ•É…Ñ¥½¹}½‰©•Ðì4(€€€€©½ÕÐ€ô€¡%¹Ñ•É…Ñ¥½¸¥ì¹­¥¹õ5}19U}%9QIQ%=9}Q%Y%Qd°¹ÍÕ‰©•ÐõÍÕ‰©•Ð°4(€€€€€€€€¹Ñ•¹Í”õŒ´ùÑ•¹Í”°¹Ñ¥µ”õŒ´ùÑ¥µ”°¹…Ñ½Èõ•Ù•¹Ñ}ÍÕ‰©•Ð€ü€¡M±¥”¥ìÁô€èŒ´ù¥¹Ñ•É…Ñ¥½¹}ÍÕ‰©•Ð°4(€€€€€€€€¹Ñ•É´õÑ•Éµ}ÍÕÉ™…”¹‰åÑ•Ì€üÑ•Éµ}ÍÕÉ™…”€èŒ´ù™¥¹¥Ñ•}ÍÕÉ™…”°¹Ñ•µÁ½É…°õŒ´ùÑ¥µ•}ÍÕÉ™…”°4(€€€€€€€€¹±…‰•°õŒ´ùÙ•Éˆ´ù©„°¹±…‰•±}•¹±¥Í õŒ´ùÙ•Éˆ´ù•¹ôì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)‰½½°µ‘}±…¹Õ…•}¥¹Ñ•É…Ð¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð‰åÑ•Ì°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¸€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸™…±Í”ì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¸¥ìÁôì4(€€€M±¥”¥¹ÁÕÐì4(€€€5‘¡…ÑMÁ…¸ÍÁ…¸ì4(€€€¥˜€ …½¹Ù•ÉÍ…Ñ¥½¹}ÕÑÑ•É…¹”¡Í½ÕÉ”±‰åÑ•Ì°™¥¹ÁÕÐ°™ÍÁ…¸¤¤É•ÑÕÉ¸™…±Í”ì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…È€ô½ÁÑ¥½¹Ì€ü€©½ÁÑ¥½¹Ì€è‘¥…±½Õ•}É…µµ…È ¤ì4(€€€É…µµ…È¹½‰Í•ÉÙ…Ñ¥½¹Ì€ô™…±Í”ì4(€€€É…µµ…È¹½Á…ÅÕ•}¹½Õ¹Ì€ô™…±Í”ì4(€€€É…µµ…È¹¥¹Ñ•É…Ñ¥½¹}…Ñ¥Ù¥Ñä€ôÑÉÕ”ì4(€€€%¹Ñ•É…Ñ¥½¸É•ÍÕ±Ð€ôìÁôì4(€€€‰½½°•¹±¥Í €ô•¹±¥Í¡}¥¹Ñ•É…Ñ¥½¸¡¥¹ÁÕÐ°™É…µµ…È°™É•ÍÕ±Ð¤ì4(€€€¥˜€ …•¹±¥Í ¤ì4(€€€€€€€É•ÍÕ±Ð€ô€¡%¹Ñ•É…Ñ¥½¸¥ìÁôì4(€€€€€€€¥˜€ …©…Á…¹•Í•}¥¹Ñ•É…Ñ¥½¸¡¥¹ÁÕÐ°™É•ÍÕ±Ð¤€˜˜€…‘¥…±½Õ•}…Ñ¥Ù¥Ñä¡¥¹ÁÕÐ°™É…µµ…È°™•¹±¥Í °™É•ÍÕ±Ð¤¤4(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•%¹Ñ•É…Ñ¥½¸¥ì¹­¥¹õÉ•ÍÕ±Ð¹­¥¹°¹ÍÕ‰©•ÐõÉ•ÍÕ±Ð¹ÍÕ‰©•Ð°4(€€€€€€€€¹Ñ•¹Í”õÉ•ÍÕ±Ð¹Ñ•¹Í”€ôôAMP€ü5}19U}Q9M}AMP€è4(€€€€€€€€€€€€€€É•ÍÕ±Ð¹Ñ•¹Í”€ôôUQUI€ü5}19U}Q9M}UQUI€è5}19U}Q9M}AIM9P°4(€€€€€€€€¹Ñ¥µ”õÉ•ÍÕ±Ð¹Ñ¥µ”€üÑ¥µ•ÍmÉ•ÍÕ±Ð¹Ñ¥µ•t¹©„€è9U10°4(€€€€€€€€¹±…‰•°õÉ•ÍÕ±Ð¹±…‰•°°¹±…‰•±}•¹±¥Í õÉ•ÍÕ±Ð¹±…‰•±}•¹±¥Í °¹Í½ÕÉ•}•¹±¥Í õ•¹±¥Í °¹Í½ÕÉ”õÍÁ…¸°4(€€€€€€€€¹Ñ½Á¥ŒõÉ•ÍÕ±Ð¹Ñ½Á¥ôì4(€€€¥˜€¡É•ÍÕ±Ð¹…Ñ½È¹‰åÑ•Ì¤½ÕÐ´ùÍÕ‰©•Ñ}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±É•ÍÕ±Ð¹…Ñ½È¤ì4(€€€¥˜€¡É•ÍÕ±Ð¹Ñ•É´¹‰åÑ•Ì¤½ÕÐ´ùÑ•Éµ}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±É•ÍÕ±Ð¹Ñ•É´¤ì4(€€€¥˜€¡É•ÍÕ±Ð¹Ñ•µÁ½É…°¹‰åÑ•Ì¤½ÕÐ´ùÑ¥µ•}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±É•ÍÕ±Ð¹Ñ•µÁ½É…°¤ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°ÑÉ…¹Í±…Ñ•}Á…ÉÑ¥…°¡½¹ÍÐ¡…È€©Í½ÕÉ”°M±¥”½É¥¥¹…°°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°Í¥é•}ÐÉ•Í•ÉÙ•°5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Í¥é•}Ð€©Ñ½Ñ…°¤ì4(€€€Í¥é•}Ð…Á…¥Ñä€ô5}19U}A%}1%5%Pµ½ÕÐ´ù½Õ¹ÐµÉ•Í•ÉÙ•ì4(€€€¥˜€¡…Á…¥Ñä€ð€È¤É•ÑÕÉ¸™…±Í”ì4(€€€‰½½°•¹±¥Í ì4(€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÍÑÉÕÑÕÉ…°€ô€©½ÁÑ¥½¹Ìì4(€€€ÍÑÉÕÑÕÉ…°¹½Á…ÅÕ•}¹½Õ¹Ì€ôÑÉÕ”ì4(€€€¥˜€ …Á…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡½É¥¥¹…°°™ÍÑÉÕÑÕÉ…°°™•¹±¥Í °™Í•¹Ñ•¹”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©É½½Ð€ô€™Í•¹Ñ•¹”¹¹½‘•ÍlÁtì4(€€€¥˜€¡É½½Ð´ùÉ½ÕÁ•ñð¥¹‘•Á•¹‘•¹Ñ}±¥¹¬¡É½½Ð´ù©½¥¸¤€ôô5}19U}1%9-}9=9¤É•ÑÕÉ¸™…±Í”ì4(4(€€€A…ÉÑ¥…±=Á•É…¹Á…ÉÑÍm5}19U}A%}1%5%Qtì4(€€€Í¥é•}Ð½Õ¹Ð€ô€Àì4(€€€¥˜€ …½±±•Ñ}½Á•É…¹‘Ì ™Í•¹Ñ•¹”°À±É½½Ð´ù©½¥¸±•¹±¥Í °¡M±¥”¥ìÁô±5}19U}1%9-}9=9°4(€€€€€€€€€€€€€€€€€€€€€€€€€Á…ÉÑÌ°™½Õ¹Ð±…Á…¥Ñä¤¤É•ÑÕÉ¸™…±Í”ì4(4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÁÉ•Í•¹Ñ…Ñ¥½¸€ô€©½ÁÑ¥½¹Ìì4(€€€¥˜€¡½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”¤ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €ô•¹±¥Í ì4(€€€5‘1…¹Õ…•A¥•”ÍÑ…•‘m5}19U}A%}1%5%Qt€ôìÁôì4(€€€¥Í½ÕÉÍ”Ý½É­¥¹œ€ô€©‘¥Í½ÕÉÍ”ì4(€€€Í¥é•}ÐÝÉ¥ÑÑ•¸€ô€À°Õ¹É•Í½±Ù•€ô€À°•¹•É…Ñ•€ô€Àì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð½Õ¹Ðì€¬­¤¤ì4(€€€€€€€½¹ÍÐA…ÉÑ¥…±=Á•É…¹€©Á…ÉÐ€ô€™Á…ÉÑÍm¥tì4(€€€€€€€‰½½°½Á•É…¹‘}•¹±¥Í ì4(€€€€€€€5‘1…¹Õ…•A¥•”€©Á¥•”€ô€™ÍÑ…•‘m¥tì4(€€€€€€€Á¥•”´ùÍ½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±Á…ÉÐ´ùÉ…Ü¤ì4(€€€€€€€Á¥•”´ù±•…‘¥¹}±¥¹¬€ôÁ…ÉÐ´ù±•…‘¥¹}±¥¹¬ì4(€€€€€€€¥˜€¡Á…ÉÐ´ù½¹¹•Ñ½È¹‰åÑ•Ì¤Á¥•”´ù±¥¹­}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±Á…ÉÐ´ù½¹¹•Ñ½È¤ì4(€€€€€€€I•™•É•¹•UÍ”ÕÍ•€ôì¹Í•¹Ñ•¹•}Ñ•áÐõÁ…ÉÐ´ùÉ…Ü¹Ñ•áÐ°¹Í•¹Ñ•¹•}‰•¥¸õÁ¥•”´ùÍ½ÕÉ”¹‰•¥¸°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í½Á•õ½ÁÑ¥½¹Ì´ù…ÍÁ•ÑÕ…°°¹É½Õ¹‘•õ½ÁÑ¥½¹Ì´ùÉ½Õ¹‘•‘}É•™•É•¹•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í•¹Í•}…±¥¹µ•¹Ðõ½ÁÑ¥½¹Ì´ùÍ•¹Í•}…±¥¹µ•¹Ð°¹•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ìõ½ÁÑ¥½¹Ì´ù•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Õ¹•áÁÉ•ÍÍ•‘}…•¹Ðõ½ÁÑ¥½¹Ì´ùÕ¹•áÁÉ•ÍÍ•‘}…•¹Ð€˜˜½ÁÑ¥½¹Ì´ù•¹±¥Í €˜˜4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€…½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…•ôì4(€€€€€€€‰½½°Á…ÉÍ•€ôÁ…ÉÍ•}‰¥±¥¹Õ…±}Í•¹Ñ•¹”¡Á…ÉÐ´ùÉ…Ü±½ÁÑ¥½¹Ì°™½Á•É…¹‘}•¹±¥Í °™Í•¹Ñ•¹”¤€˜˜4(€€€€€€€€€€€€€€€€€€€€€½Á•É…¹‘}•¹±¥Í €ôô•¹±¥Í €˜˜Í•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½€ôôÁ…ÉÐ´ùµ½½ì4(€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©½¹Ñ•áÐ€ô9U10ì4(€€€€€€€¥˜€¡¤€ø€À€˜˜½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”€˜˜€¡Ý½É­¥¹œ¹½Õ¹ÐñðÝ½É­¥¹œ¹Í…ÑÕÉ…Ñ•¤¤ì4(€€€€€€€€€€€½¹Ñ•áÐ€ô€™Ý½É­¥¹œì4(€€€€€€€ô•±Í”¥˜€¡Á…ÉÍ•€˜˜¤€ôô€À€˜˜ÕÍ•¹Õ¹•áÁÉ•ÍÍ•‘}…•¹Ð€˜˜€…½Á•É…¹‘}•¹±¥Í €˜˜4(€€€€€€€€€€€€€€€€€€€¡Ý½É­¥¹œ¹½Õ¹ÐñðÝ½É­¥¹œ¹Í…ÑÕÉ…Ñ•¤¤ì4(€€€€€€€€€€€™½È€¡Í¥é•}Ð¹½‘”€ô€Àì¹½‘”€ðÍ•¹Ñ•¹”¹½Õ¹Ðì€¬­¹½‘”¤4(€€€€€€€€€€€€€€€¥˜€¡…•¹Ñ±•ÍÍ}•Ù•¹Ñ}Í¡…Á” ™Í•¹Ñ•¹”¹¹½‘•Ím¹½‘•t¤¤ì4(€€€€€€€€€€€€€€€€€€€½¹Ñ•áÐ€ô€™Ý½É­¥¹œì4(€€€€€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€€€€€ô4(€€€€€€€ô4(€€€€€€€‰½½°•á…Ð€ôÁ…ÉÍ•€˜˜É•Í½±Ù•}‘¥Í½ÕÉÍ” ™Í•¹Ñ•¹”±½¹Ñ•áÐ±½Á•É…¹‘}•¹±¥Í °™ÕÍ•¤€˜˜4(€€€€€€€€€€€€€€€€€€€€Í•¹Ñ•¹•}¹Õµ‰•É}ÍÕÁÁ½ÉÑ• ™Í•¹Ñ•¹”±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í ¤ì4(€€€€€€€¥˜€ …•á…Ð¤ì4(€€€€€€€€€€€€¬­Õ¹É•Í½±Ù•ì4(€€€€€€€€€€€¥Í½ÕÉÍ”¥Í½±…Ñ•€ôìÁôì4(€€€€€€€€€€€¥˜€ …Á…ÉÍ•}Á…ÉÑ¥…±}¹½µ¥¹…±Ì¡Á…ÉÐ´ùÉ…Ü±½ÁÑ¥½¹Ì±½¹Ñ•áÐ€ü½¹Ñ•áÐ€è€™¥Í½±…Ñ•°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€™½Á•É…¹‘}•¹±¥Í °™ÕÍ•°™Í•¹Ñ•¹”±Á¥•”¤ñð4(€€€€€€€€€€€€€€€½Á•É…¹‘}•¹±¥Í €„ô•¹±¥Í ñðÍ•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½€„ôÁ…ÉÐ´ùµ½½¤ì4(€€€€€€€€€€€€€€€Á¥•”´ùÑ•Éµ}½Õ¹Ð€ô€Àì4(€€€€€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™Ý½É­¥¹œ¤ì4(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€€€€€5‘]É¥Ñ•ÈÝÉ¥Ñ•È€ôíÁ¥•”´ùÑ•áÐ°À±Í¥é•½˜¡Á¥•”´ùÑ•áÐ¤±ÑÉÕ•ôì4(€€€€€€€ÝÉ¥Ñ•}±•…‘¥¹}±¥¹¬ ™ÝÉ¥Ñ•È±Á¥•”´ù±•…‘¥¹}±¥¹¬±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í ±™…±Í”¤ì4(€€€€€€€ÝÉ¥Ñ•}Í•¹Ñ•¹” ™ÝÉ¥Ñ•È°™Í•¹Ñ•¹”°À°™ÁÉ•Í•¹Ñ…Ñ¥½¸±)=%9}9=9°4(€€€€€€€€€€€€€€€€€€€€€€Á¥•”´ù±•…‘¥¹}±¥¹¬ôõ5}19U}1%9-}9=9±ÑÉÕ”±™…±Í”¤ì4(€€€€€€€¥˜€ …ÝÉ¥Ñ•È¹½¬ñðÝÉ¥Ñ•È¹±•¸€ø€ÐÀäØ´©Ñ½Ñ…°µÝÉ¥ÑÑ•¸¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ÝÉ¥ÑÑ•¸€¬ôÝÉ¥Ñ•È¹±•¸ì4(€€€€€€€€¬­•¹•É…Ñ•ì4(€€€€€€€Á¥•”´ùÉ•Í½±Ù•€ôÑÉÕ”ì4(€€€€€€€Á¥•”´ù…¹…±åÍ¥Í}½µÁ±•Ñ”€ô•á…Ðì4(€€€€€€€Á¥•”´ù¡…Í}ÁÉ½Á•É}¹…µ”€ôÍ•¹Ñ•¹•}¡…Í}ÁÉ½Á•É}¹…µ” ™Í•¹Ñ•¹”¤ì4(€€€€€€€Á¥•”´ùÕ¹•áÁÉ•ÍÍ•‘}…•¹Ð€ôÍ•¹Ñ•¹•}Õ¹•áÁÉ•ÍÍ•‘}…•¹Ð ™Í•¹Ñ•¹”¤ì4(€€€€€€€Á¥•”´ù…¹Ñ••‘•¹Ð€ôÕÍ•¹ÁÉ•Ù¥½ÕÌì4(€€€€€€€Á¥•”´ù…¹Ñ••‘•¹Ñ}±…ÕÍ”€ôÕÍ•¹±…ÕÍ”ì4(€€€€€€€Á¥•”´ùÑ•¹Í•}‰…Í¥Ì€ôÕÍ•¹Ñ•¹Í•}‰…Í¥Ìì4(€€€€€€€¥˜€¡½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤4(€€€€€€€€€€€É•µ•µ‰•É}Í•¹Ñ•¹” ™Ý½É­¥¹œ°™Í•¹Ñ•¹”±Á¥•”´ùÍ½ÕÉ”±½Á•É…¹‘}•¹±¥Í ±É•™•É•¹•}¥‘•¹Ñ¥Ñä ™ÕÍ•¤¤ì4(€€€ô4(€€€¥˜€ …Õ¹É•Í½±Ù•ñð€…•¹•É…Ñ•¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð½Õ¹Ðì€¬­¤¤½ÕÐ´ùÁ¥••Ím½ÕÐ´ù½Õ¹Ð¬­t€ôÍÑ…•‘m¥tì4(€€€½ÕÐ´ùÕ¹É•Í½±Ù•€¬ôÕ¹É•Í½±Ù•ì4(€€€€©Ñ½Ñ…°€¬ôÝÉ¥ÑÑ•¸ì4(€€€¥˜€¡½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤€©‘¥Í½ÕÉÍ”€ôÝ½É­¥¹œì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°Á…ÉÍ•}É½±•}•‘¥Ð¡½¹ÍÐ5‘1…¹Õ…•I½±•‘¥Ð€©•‘¥Ð°¡…ÈÅÕ•ÍÑ¥½¹}Ñ•áÑm5}19U}A%}At°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹Ð€©ÅÕ•ÍÑ¥½¸°Õ¹Í¥¹•€©É½±”¤ì4(€€€¥˜€ …•‘¥Ðñð€…•‘¥Ð´ùÅÕ•ÍÑ¥½¸ñð€…•‘¥Ð´ùÉ•Á±…•µ•¹Ðñð€…•‘¥Ð´ùÅÕ•ÍÑ¥½¹}±•¹Ñ ñð4(€€€€€€€€…•‘¥Ð´ùÉ•Á±…•µ•¹Ñ}±•¹Ñ ñð•‘¥Ð´ùÅÕ•ÍÑ¥½¹}±•¹Ñ €øô5}19U}A%}@´ÅÔñð4(€€€€€€€•‘¥Ð´ùÉ•Á±…•µ•¹Ñ}±•¹Ñ €øô5}19U}A%}@ñð4(€€€€€€€€…Í…™•}Í½ÕÉ”¡•‘¥Ð´ùÅÕ•ÍÑ¥½¸±•‘¥Ð´ùÅÕ•ÍÑ¥½¹}±•¹Ñ ¤ñð4(€€€€€€€€…Í…™•}Í½ÕÉ”¡•‘¥Ð´ùÉ•Á±…•µ•¹Ð±•‘¥Ð´ùÉ•Á±…•µ•¹Ñ}±•¹Ñ ¤ñð4(€€€€€€€€…µ‘}ÕÑ˜á}Ù…±¥¡•‘¥Ð´ùÅÕ•ÍÑ¥½¸±•‘¥Ð´ùÅÕ•ÍÑ¥½¹}±•¹Ñ ¤ñð4(€€€€€€€€…µ‘}ÕÑ˜á}Ù…±¥¡•‘¥Ð´ùÉ•Á±…•µ•¹Ð±•‘¥Ð´ùÉ•Á±…•µ•¹Ñ}±•¹Ñ ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€M±¥”Ñ•áÐõÑÉ¥´¡Í±¥”¡•‘¥Ð´ùÅÕ•ÍÑ¥½¸±•‘¥Ð´ùÅÕ•ÍÑ¥½¹}±•¹Ñ ¤¤ì4(€€€¥˜€ …Ñ•áÐ¹‰åÑ•ÌñðÑ•áÐ¹‰åÑ•Ì€øô5}19U}A%}@´ÅÔ¤É•ÑÕÉ¸™…±Í”ì4(€€€µ•µÁä¡ÅÕ•ÍÑ¥½¹}Ñ•áÐ±Ñ•áÐ¹Ñ•áÐ±Ñ•áÐ¹‰åÑ•Ì¤ì4(€€€M±¥”±•…¸õÍ±¥”¡ÅÕ•ÍÑ¥½¹}Ñ•áÐ±Ñ•áÐ¹‰åÑ•Ì¤ì4(€€€½¹ÍÐ¡…È€©ÁÕ¹ÑÕ…Ñ¥½¹mtõìˆ¸ˆ°ˆ„ˆ°ˆüˆ°‹Žˆ°‹¾òˆ°‹¾ò|‰ôì4(€€€‰½½°ÍÑÉ¥ÁÁ•ì4(€€€‘¼ì4(€€€€€€€ÍÑÉ¥ÁÁ•õ™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñÍ¥é•½˜¡ÁÕ¹ÑÕ…Ñ¥½¸¤½Í¥é•½˜ ©ÁÕ¹ÑÕ…Ñ¥½¸¤ì¬­¤¤4(€€€€€€€€€€€¥˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™±•…¸±ÁÕ¹ÑÕ…Ñ¥½¹m¥t¤¤ìÍÑÉ¥ÁÁ•õÑÉÕ”ì‰É•…¬ìô4(€€€€€€€¥˜€¡ÍÑÉ¥ÁÁ•¤±•…¸õÑÉ¥´¡±•…¸¤ì4(€€€ôÝ¡¥±”€¡ÍÑÉ¥ÁÁ•¤ì4(€€€Í¥é•}Ð±•¹Ñ õ±•…¸¹‰åÑ•Ìì4(€€€¥˜€¡ÅÕ•ÍÑ¥½¹}Ñ•áÐ„õ±•…¸¹Ñ•áÐ¤µ•µµ½Ù”¡ÅÕ•ÍÑ¥½¹}Ñ•áÐ±±•…¸¹Ñ•áÐ±±•¹Ñ ¤ì4(€€€¥˜€ …±•¹Ñ ñð±•¹Ñ ¬ÅÔ€øô5}19U}A%}@¤É•ÑÕÉ¸™…±Í”ì4(€€€ÅÕ•ÍÑ¥½¹}Ñ•áÑm±•¹Ñ ¬­tôœüœì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÉ…µµ…Èõ‘¥…±½Õ•}É…µµ…È ¤ì4(€€€¥˜€ …Á…ÉÍ•}½¹Ù•ÉÍ…Ñ¥½¹}ÍÑ…Ñ•µ•¹Ð¡ÅÕ•ÍÑ¥½¹}Ñ•áÐ±±•¹Ñ °™É…µµ…È±ÅÕ•ÍÑ¥½¸¤ñð4(€€€€€€€ÅÕ•ÍÑ¥½¸´ùÍ•¹Ñ•¹”¹½Õ¹Ð„ôÅÔñðÅÕ•ÍÑ¥½¸´ùÍ•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½„õEUMQ%=8ñð4(€€€€€€€ÅÕ•ÍÑ¥½¸´ùÍ•¹Ñ•¹”¹¹½‘•ÍlÁt¹É½ÕÁ•ñðÅÕ•ÍÑ¥½¸´ùÍ•¹Ñ•¹”¹¹½‘•ÍlÁt¹½Á…ÅÕ”ñð4(€€€€€€€€…‘¥…±½Õ•}ÅÕ•ÍÑ¥½¹}É½±” ™ÅÕ•ÍÑ¥½¸´ùÍ•¹Ñ•¹”¹¹½‘•ÍlÁt¹±…ÕÍ”±É½±”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É½±•}•‘¥Ñ}•¹Ñ¥Ñä¡M±¥”Á¡É…Í”°‰½½°•¹±¥Í °Õ¹Í¥¹•É½±”°±…ÕÍ”€©™É…µ”°¹Ñ¥Ñä€©½ÕÐ¤ì4(€€€Á¡É…Í”õÑÉ¥´¡Á¡É…Í”¤ì4(€€€Ý¡¥±”€¡Á¡É…Í”¹‰åÑ•Ì€˜˜€¡½¹ÍÕµ•}ÍÕ™™¥à ™Á¡É…Í”°ˆ¸ˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™Á¡É…Í”°ˆ„ˆ¤ñð4(€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÕµ•}ÍÕ™™¥à ™Á¡É…Í”°ˆüˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™Á¡É…Í”°‹Žˆ¤ñð4(€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÕµ•}ÍÕ™™¥à ™Á¡É…Í”°‹¾òˆ¤ñð½¹ÍÕµ•}ÍÕ™™¥à ™Á¡É…Í”°‹¾ò|ˆ¤¤¤4(€€€€€€€Á¡É…Í”õÑÉ¥´¡Á¡É…Í”¤ì4(€€€¥˜€ …Á¡É…Í”¹‰åÑ•Ì¤É•ÑÕÉ¸™…±Í”ì4(€€€±…ÕÍ”É…µµ…Èô©™É…µ”ì4(€€€É…µµ…È¹©…Á…¹•Í•}•¹ÑÉäô…•¹±¥Í ì4(€€€¥˜€ …•¹±¥Í ¤É•ÑÕÉ¸©…Á…¹•Í•}•¹Ñ¥Ñä¡Á¡É…Í”±É½±”„õI}MU	)P±™…±Í”°™É…µµ…È±½ÕÐ¤ì4(€€€M±¥”Ñ•ÉµÍm5a}Q=-9Mtì4(€€€Í¥é•}Ð½Õ¹Ðõ•¹±¥Í¡}Ñ½­•¹Ì¡Á¡É…Í”±Ñ•ÉµÌ¤°ÕÉÍ½ÈôÀì4(€€€É•ÑÕÉ¸½Õ¹Ð€˜˜•¹Ñ¥Ñå}ÁÉ•™¥à¡Ñ•ÉµÌ±½Õ¹Ð°™ÕÉÍ½È±É½±”„õI}MU	)P°™É…µµ…È±½ÕÐ¤€˜˜ÕÉÍ½Èôõ½Õ¹Ðì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É½±•}•‘¥Ñ}±…ÕÍ•}µ…Ñ¡•Ì¡½¹ÍÐ±…ÕÍ”€©…¹‘¥‘…Ñ”°½¹ÍÐ±…ÕÍ”€©ÅÕ•ÍÑ¥½¸°Õ¹Í¥¹••‘¥Ñ•‘}É½±”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”¤ì4(€€€¥˜€ ……¹‘¥‘…Ñ”´ùÙ•Éˆñð…¹‘¥‘…Ñ”´ùÙ•Éˆ„õÅÕ•ÍÑ¥½¸´ùÙ•Éˆñð…¹‘¥‘…Ñ”´ùÑ•¹Í”„õÅÕ•ÍÑ¥½¸´ùÑ•¹Í”ñð4(€€€€€€€…¹‘¥‘…Ñ”´ù¹•…Ñ¥Ù”„õÅÕ•ÍÑ¥½¸´ù¹•…Ñ¥Ù”ñð…¹‘¥‘…Ñ”´ùÁÉ½É•ÍÍ¥Ù”„õÅÕ•ÍÑ¥½¸´ùÁÉ½É•ÍÍ¥Ù”ñð4(€€€€€€€…¹‘¥‘…Ñ”´ùÁ•É™•Ð„õÅÕ•ÍÑ¥½¸´ùÁ•É™•Ðñð…¹‘¥‘…Ñ”´ù…‰¥±¥Ñä„õÅÕ•ÍÑ¥½¸´ù…‰¥±¥Ñäñð4(€€€€€€€…¹‘¥‘…Ñ”´ùÁÉ•‘¥…Ñ”„õÅÕ•ÍÑ¥½¸´ùÁÉ•‘¥…Ñ”ñð…¹‘¥‘…Ñ”´ùÅÕ…±¥Ñä„õÅÕ•ÍÑ¥½¸´ùÅÕ…±¥Ñäñð4(€€€€€€€…¹‘¥‘…Ñ”´ùÍÑ…Ñ•}Ý½É„õÅÕ•ÍÑ¥½¸´ùÍÑ…Ñ•}Ý½É¤É•ÑÕÉ¸™…±Í”ì4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡ÅÕ•ÍÑ¥½¸¤ì¬­¤¤ì4(€€€€€€€Õ¹Í¥¹•É½±”õ±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡ÅÕ•ÍÑ¥½¸±¤¤ì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©…Í­•õ±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡ÅÕ•ÍÑ¥½¸±¤¤ì4(€€€€€€€¥˜€ …É½±”ñðÉ½±”ôõ•‘¥Ñ•‘}É½±”ñð€…ÁÉ•Í•¹Ð¡…Í­•¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€Í¥é•}ÐÑ…É•Ðõ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡…¹‘¥‘…Ñ”¤ì4(€€€€€€€™½È€¡Í¥é•}Ð¨ôÀí¨ñ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡…¹‘¥‘…Ñ”¤ì¬­¨¤4(€€€€€€€€€€€¥˜€¡±…ÕÍ•}•¹Ñ¥Ñå}É½±”¡…¹‘¥‘…Ñ”±¨¤ôõÉ½±”¤ì4(€€€€€€€€€€€€€€€¥˜€¡Ñ…É•Ð„õ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡…¹‘¥‘…Ñ”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€€€€€Ñ…É•Ðõ¨ì4(€€€€€€€€€€€ô4(€€€€€€€¥˜€¡Ñ…É•Ðôõ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð¡…¹‘¥‘…Ñ”¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©…ÑÕ…°õ±…ÕÍ•}•¹Ñ¥Ñå}½¹ÍÐ¡…¹‘¥‘…Ñ”±Ñ…É•Ð¤ì4(€€€€€€€¥˜€¡…Í­•´ù¡•…¹ÁÉ½¹½Õ¸€˜˜Ñ¡¥É‘}Á•ÉÍ½¹}É•™•É•¹”¡…Í­•´ù¡•…¹ÁÉ½¹½Õ¸¤¤ì4(€€€€€€€€€€€½¹ÍÐI•™•É•¹Ð€©É•™•É•¹Ðõ½µÁ…Ñ¥‰±•}É•™•É•¹Ð¡‘¥Í½ÕÉÍ”±…Í­•±9U10°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}…ÉÕµ•¹Ð¡…¹‘¥‘…Ñ”±Ñ…É•Ð¤±É½±”¤ì4(€€€€€€€€€€€¥˜€ …É•™•É•¹Ðñð€…Í…µ•}É•™•É•¹Ð ™É•™•É•¹Ð´ù•¹Ñ¥Ñä±…ÑÕ…°±‘¥Í½ÕÉÍ”´ù¥‘•¹Ñ¥Ñä¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô•±Í”ì4(€€€€€€€€€€€½¹ÍÐ5‘M•¹Í”€©É•…‘¥¹œõ9U10ì4(€€€€€€€€€€€¥˜€ …Í…µ•}É•™•É•¹Ð¡…Í­•±…ÑÕ…°±%9Q%Qe}1d¤€˜˜4(€€€€€€€€€€€€€€€€…µ…Ñ¡¥¹}‘•ÍÉ¥ÁÑ¥½¸¡…Í­•±…ÑÕ…°°…ÅÕ•ÍÑ¥½¸´ù©…Á…¹•Í•}•¹ÑÉä°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±…ÕÍ•}…ÉÕµ•¹Ð¡…¹‘¥‘…Ñ”±Ñ…É•Ð¤±™…±Í”°™É•…‘¥¹œ¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€ô4(€€€ô4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ‰½½°É½±•}•‘¥Ñ}Í•¹Ñ•¹”¡M•¹Ñ•¹”€©Í•¹Ñ•¹”°½¹ÍÐ±…ÕÍ”€©ÅÕ•ÍÑ¥½¸°Õ¹Í¥¹•É½±”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•I½±•‘¥Ð€©•‘¥Ð°‰½½°•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¥Í½ÕÉÍ”€©‘¥Í½ÕÉÍ”°Í¥é•}Ð€©µ…Ñ¡•Ì¤ì4(€€€Í¥é•}ÐÍ•±•Ñ•õÍ•¹Ñ•¹”´ù½Õ¹Ðì4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñÍ•¹Ñ•¹”´ù½Õ¹Ðì¬­¤¤ì4(€€€€€€€M•¹Ñ•¹•9½‘”€©¹½‘”ô™Í•¹Ñ•¹”´ù¹½‘•Ím¥tì4(€€€€€€€¥˜€¡¹½‘”´ù©½¥¸„õ)=%9}9=9ñð¹½‘”´ùµ½½„õMQQ59Pñð¹½‘”´ù½Á…ÅÕ”ñð¹½‘”´ùÉ½ÕÁ•¤½¹Ñ¥¹Õ”ì4(€€€€€€€¥˜€ …É½±•}•‘¥Ñ}±…ÕÍ•}µ…Ñ¡•Ì ™¹½‘”´ù±…ÕÍ”±ÅÕ•ÍÑ¥½¸±É½±”±‘¥Í½ÕÉÍ”¤¤½¹Ñ¥¹Õ”ì4(€€€€€€€Í•±•Ñ•õ¤ì4(€€€€€€€¥˜€ ¬¬©µ…Ñ¡•ÌøÅÔ¤É•ÑÕÉ¸™…±Í”ì4(€€€ô4(€€€¥˜€¡Í•±•Ñ•ôõÍ•¹Ñ•¹”´ù½Õ¹Ð¤É•ÑÕÉ¸ÑÉÕ”ì4(€€€±…ÕÍ”¡…¹•õÍ•¹Ñ•¹”´ù¹½‘•ÍmÍ•±•Ñ•‘t¹±…ÕÍ”ì4(€€€Í¥é•}Ð¥¹‘•àõ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð ™¡…¹•¤ì4(€€€™½È€¡Í¥é•}Ð¤ôÀí¤ñ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð ™¡…¹•¤ì¬­¤¤4(€€€€€€€¥˜€¡±…ÕÍ•}•¹Ñ¥Ñå}É½±” ™¡…¹•±¤¤ôõÉ½±”¤ì4(€€€€€€€€€€€¥˜€¡¥¹‘•à„õ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð ™¡…¹•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€€€€€€€€¥¹‘•àõ¤ì4(€€€€€€€ô4(€€€¥˜€¡¥¹‘•àôõ±…ÕÍ•}•¹Ñ¥Ñå}½Õ¹Ð ™¡…¹•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€¹Ñ¥ÑäÉ•Á±…•µ•¹ÐõìÁôì4(€€€¥˜€ …É½±•}•‘¥Ñ}•¹Ñ¥Ñä¡Í±¥”¡•‘¥Ð´ùÉ•Á±…•µ•¹Ð±•‘¥Ð´ùÉ•Á±…•µ•¹Ñ}±•¹Ñ ¤±•¹±¥Í ±É½±”°™¡…¹•°™É•Á±…•µ•¹Ð¤ñð4(€€€€€€€€…ÁÉ•Í•¹Ð ™É•Á±…•µ•¹Ð¤¤É•ÑÕÉ¸™…±Í”ì4(€€€€©±…ÕÍ•}•¹Ñ¥Ñä ™¡…¹•±¥¹‘•à¤õÉ•Á±…•µ•¹Ðì4(€€€¥˜€ …±…ÕÍ•}É½±•Í}µ…Ñ  ™¡…¹•¤¤É•ÑÕÉ¸™…±Í”ì4(€€€Í•¹Ñ•¹”´ù¹½‘•ÍmÍ•±•Ñ•‘t¹±…ÕÍ”õ¡…¹•ì4(€€€É•ÑÕÉ¸ÑÉÕ”ì4)ô4(4)ÍÑ…Ñ¥Œ5‘1…¹Õ…•MÑ…ÑÕÌ±…¹Õ…•}•¹•É…Ñ•}¥¹Ñ•É¹…°¡5‘1…¹Õ…•=Á•É…Ñ¥½¸½Á•É…Ñ¥½¸°½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð±•¹Ñ °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Í¥é•}Ð‰•¥¸°Í¥é•}Ð•¹°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•I½±•‘¥Ð€©É½±•}•‘¥Ð°5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€¥˜€¡½Á•É…Ñ¥½¸€ð5}19U}QI9M1Qñð½Á•É…Ñ¥½¸€ø5}19U}I]I%Qñð€…½ÁÑ¥½¹Ìñð½ÁÑ¥½¹Ì´ù½‰Í•ÉÙ…Ñ¥½¹Ìñð4(€€€€€€€½ÁÑ¥½¹Ì´ù‘É…™Ñ}±¥Ñ•É…°ñð4(€€€€€€€€…Í…™•}±…‰•°¡½ÁÑ¥½¹Ì´ùÁÕÉÁ½Í”¤ñð€…Í…™•}±…‰•°¡½ÁÑ¥½¹Ì´ù…Õ‘¥•¹”¤ñð€…Í…™•}±…‰•°¡½ÁÑ¥½¹Ì´ù‘•…‘±¥¹”¤ñð4(€€€€€€€€…Í½ÕÉ”ñð±•¹Ñ €ø5}QaQ}1%5%Pñð€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±±•¹Ñ ¤¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€¡…ÈÅÕ•ÍÑ¥½¹}Ñ•áÑm5}19U}A%}Atì4(€€€A…ÉÍ•‘½¹Ù•ÉÍ…Ñ¥½¹MÑ…Ñ•µ•¹ÐÉ½±•}ÅÕ•ÍÑ¥½¸õìÁôì4(€€€Õ¹Í¥¹••‘¥Ñ•‘}É½±”ôÀì4(€€€¥˜€¡É½±•}•‘¥Ð€˜˜€¡½Á•É…Ñ¥½¸„õ5}19U}QI9M1Qñð4(€€€€€€€€…Á…ÉÍ•}É½±•}•‘¥Ð¡É½±•}•‘¥Ð±ÅÕ•ÍÑ¥½¹}Ñ•áÐ°™É½±•}ÅÕ•ÍÑ¥½¸°™•‘¥Ñ•‘}É½±”¤¤¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€‰½½°½¹Ñ•áÑÕ…±}‘É…™Ð€ô½ÁÑ¥½¹Ì´ù…Õ‘¥•¹”ñð½ÁÑ¥½¹Ì´ùÁÕÉÁ½Í”ñð½ÁÑ¥½¹Ì´ù‘•…‘±¥¹”ì4(€€€5‘¡…ÑI•ÍÕ±ÐÍ•¹Ñ•¹•Ìì4(€€€5‘¡…ÑMÑ…ÑÕÌÍ•±•Ñ•€ôµ‘}¡…Ñ}Í•±•Ð¡5}!Q}aQIP±Í½ÕÉ”±±•¹Ñ ±‰•¥¸±•¹±9U10°À°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€5}19U}A%}1%5%P°™Í•¹Ñ•¹•Ì¤ì4(€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}%9Y1%¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}1%5%PñðÍ•¹Ñ•¹•Ì¹µ½É”¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€¥˜€¡Í•±•Ñ•€„ô5}!Q}=U9¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€M•¹Ñ•¹”€©Í•¹Ñ•¹”€ôµ…±±½Œ¡Í¥é•½˜€©Í•¹Ñ•¹”¤ì4(€€€¥˜€ …Í•¹Ñ•¹”¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€Í¥é•}ÐÑ½Ñ…°€ô€Àì4(€€€Í¥é•}ÐÉ½±•}•‘¥Ñ}µ…Ñ¡•ÌôÀì4(€€€‰½½°¡•…‘¥¹œ€ô™…±Í”ì4(€€€¥Í½ÕÉÍ”‘¥Í½ÕÉÍ”€ôìÁôì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÍ•¹Ñ•¹•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€5‘1…¹Õ…•A¥•”€©Á¥•”€ô€™½ÕÐ´ùÁ¥••Ím½ÕÐ´ù½Õ¹Ñtì4(€€€€€€€Á¥•”´ùÍ½ÕÉ”€ôÍ•¹Ñ•¹•Ì¹ÍÁ…¹Ím¥tì4(€€€€€€€M±¥”½É¥¥¹…°€ôÍ±¥”¡Í½ÕÉ”­Á¥•”´ùÍ½ÕÉ”¹‰•¥¸±Á¥•”´ùÍ½ÕÉ”¹•¹µÁ¥•”´ùÍ½ÕÉ”¹‰•¥¸¤ì4(€€€€€€€¥˜€ ¡‘¥Í½ÕÉÍ”¹½Õ¹Ðñð‘¥Í½ÕÉÍ”¹Í…ÑÕÉ…Ñ•¤€˜˜4(€€€€€€€€€€€€…µ‘}¡…Ñ}Í½ÕÉ•}…Á}±•…È¡Í½ÕÉ”±±•¹Ñ ±‘¥Í½ÕÉÍ”¹Í½ÕÉ”¹•¹±Á¥•”´ùÍ½ÕÉ”¹‰•¥¸¤¤ì4(€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(€€€€€€€ô4(€€€€€€€½¹ÍÐ¹Ñ¥Ñä€©ÁÉ¥½É}Ñ½Á¥Œ€ô½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”€üÁÉ•Ù¥½ÕÍ}Ñ½Á¥Œ ™‘¥Í½ÕÉÍ”¤€è9U10ì4(€€€€€€€¹Ñ¥ÑäÁÉ¥½É}Ñ½Á¥}½Áä€ôÁÉ¥½É}Ñ½Á¥Œ€ü€©ÁÉ¥½É}Ñ½Á¥Œ€è€¡¹Ñ¥Ñä¥ìÁôì4(€€€€€€€‰½½°ÁÉ¥½É}•¹±¥Í €ô‘¥Í½ÕÉÍ”¹•¹±¥Í ì4(€€€€€€€5‘1…¹Õ…•É••Ñ¥¹œÉ••Ñ¥¹œõ5}19U}IQ%9}9UQI0ì4(€€€€€€€‰½½°É••Ñ¥¹}•¹±¥Í õ™…±Í”ì4(€€€€€€€‰½½°É••Ñ¥¹}Í•¹Ñ•¹”õ½Á•É…Ñ¥½¸ôõ5}19U}QI9M1Q€˜˜4(€€€€€€€€€€€µ‘}±…¹Õ…•}É••Ñ¥¹œ¡½É¥¥¹…°¹Ñ•áÐ±½É¥¥¹…°¹‰åÑ•Ì°™É••Ñ¥¹œ°™É••Ñ¥¹}•¹±¥Í ¤ì4(€€€€€€€‰½½°Ñ…É•Ñ}•¹±¥Í õ½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”€üÉ••Ñ¥¹}•¹±¥Í €è½ÁÑ¥½¹Ì´ù•¹±¥Í ì4(€€€€€€€¥˜€¡É••Ñ¥¹}Í•¹Ñ•¹”€˜˜É••Ñ¥¹}•¹±¥Í „õÑ…É•Ñ}•¹±¥Í ¤ì4(€€€€€€€€€€€½¹ÍÐ¡…È€©É•¹‘•É•õµ‘}±…¹Õ…•}É••Ñ¥¹}Ñ•áÐ¡É••Ñ¥¹œ±Ñ…É•Ñ}•¹±¥Í ¤ì4(€€€€€€€€€€€Í¥é•}ÐÉ•¹‘•É•‘}‰åÑ•ÌõÉ•¹‘•É•€üÍÑÉ±•¸¡É•¹‘•É•¤€è€ÁÔì4(€€€€€€€€€€€¥˜€ …É•¹‘•É•ñðÉ•¹‘•É•‘}‰åÑ•ÌøõÍ¥é•½˜Á¥•”´ùÑ•áÐñðÉ•¹‘•É•‘}‰åÑ•ÌøÐÀäÙÔµÑ½Ñ…°¤ì4(€€€€€€€€€€€€€€€™É•”¡Í•¹Ñ•¹”¤ì4(€€€€€€€€€€€€€€€É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€€€€€ô4(€€€€€€€€€€€µ•µÁä¡Á¥•”´ùÑ•áÐ±É•¹‘•É•±É•¹‘•É•‘}‰åÑ•Ì¬ÅÔ¤ì4(€€€€€€€€€€€Á¥•”´ùÉ•Í½±Ù•õÑÉÕ”ì4(€€€€€€€€€€€Á¥•”´ù…¹…±åÍ¥Í}½µÁ±•Ñ”õÑÉÕ”ì4(€€€€€€€€€€€€¬­½ÕÐ´ù½Õ¹Ðì4(€€€€€€€€€€€Ñ½Ñ…°¬õÉ•¹‘•É•‘}‰åÑ•Ìì4(€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€ô4(€€€€€€€‰½½°•¹±¥Í¡}Á…ÉÍ•ì4(€€€€€€€I•™•É•¹•UÍ”ÕÍ•€ôì¹Í•¹Ñ•¹•}Ñ•áÐõ½É¥¥¹…°¹Ñ•áÐ°¹Í•¹Ñ•¹•}‰•¥¸õÁ¥•”´ùÍ½ÕÉ”¹‰•¥¸°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í½Á•õ½ÁÑ¥½¹Ì´ù…ÍÁ•ÑÕ…°°¹É½Õ¹‘•õ½ÁÑ¥½¹Ì´ùÉ½Õ¹‘•‘}É•™•É•¹•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í•¹Í•}…±¥¹µ•¹Ðõ½ÁÑ¥½¹Ì´ùÍ•¹Í•}…±¥¹µ•¹Ð°¹•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ìõ½ÁÑ¥½¹Ì´ù•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Õ¹•áÁÉ•ÍÍ•‘}…•¹Ðõ½Á•É…Ñ¥½¸€ôô5}19U}QI9M1Q€˜˜½ÁÑ¥½¹Ì´ùÕ¹•áÁÉ•ÍÍ•‘}…•¹Ð€˜˜4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½ÁÑ¥½¹Ì´ù•¹±¥Í €˜˜€…½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…•ôì4(€€€€€€€‰½½°­¹½Ý¸€ôÁ…ÉÍ•}‘½Õµ•¹Ñ}Í•¹Ñ•¹”¡½É¥¥¹…°±½ÁÑ¥½¹Ì°™‘¥Í½ÕÉÍ”°™•¹±¥Í¡}Á…ÉÍ•°™ÕÍ•±Í•¹Ñ•¹”¤ì4(€€€€€€€¥˜€¡­¹½Ý¸€˜˜É½±•}•‘¥Ð€˜˜€…É½±•}•‘¥Ñ}Í•¹Ñ•¹”¡Í•¹Ñ•¹”°™É½±•}ÅÕ•ÍÑ¥½¸¹Í•¹Ñ•¹”¹¹½‘•ÍlÁt¹±…ÕÍ”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€•‘¥Ñ•‘}É½±”±É½±•}•‘¥Ð±É½±•}ÅÕ•ÍÑ¥½¸¹•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€™‘¥Í½ÕÉÍ”°™É½±•}•‘¥Ñ}µ…Ñ¡•Ì¤¤ì4(€€€€€€€€€€€™É•”¡Í•¹Ñ•¹”¤ì4(€€€€€€€€€€€€©½ÕÐô¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€€€€€ô4(€€€€€€€¥˜€¡½Á•É…Ñ¥½¸€ôô5}19U}QI9M1Q€˜˜½ÁÑ¥½¹Ì´ùÁÉ•Í•ÉÙ•}Ñ•¹Í”€˜˜4(€€€€€€€€€€€€ …­¹½Ý¸ñð€…Í•¹Ñ•¹•}Ñ•¹Í•}Õ¹…µ‰¥Õ½ÕÌ¡Í•¹Ñ•¹”°À¤¤¤ì4(€€€€€€€€€€€™É•”¡Í•¹Ñ•¹”¤ì4(€€€€€€€€€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}=9MQI%9Pì4(€€€€€€€ô4(€€€€€€€¥˜€¡­¹½Ý¸€˜˜€…Í•¹Ñ•¹•}¹Õµ‰•É}ÍÕÁÁ½ÉÑ•¡Í•¹Ñ•¹”°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”€ü•¹±¥Í¡}Á…ÉÍ•€è½ÁÑ¥½¹Ì´ù•¹±¥Í ¤¤4(€€€€€€€€€€€­¹½Ý¸€ô™…±Í”ì4(€€€€€€€¥˜€ …­¹½Ý¸€˜˜½Á•É…Ñ¥½¸€ôô5}19U}QI9M1Q€˜˜½ÁÑ¥½¹Ì´ùÁ…ÉÑ¥…±}±…ÕÍ•Ì€˜˜4(€€€€€€€€€€€ÑÉ…¹Í±…Ñ•}Á…ÉÑ¥…°¡Í½ÕÉ”±½É¥¥¹…°±½ÁÑ¥½¹Ì°™‘¥Í½ÕÉÍ”±Í•¹Ñ•¹•Ì¹½Õ¹Ðµ¤´Ä±½ÕÐ°™Ñ½Ñ…°¤¤ì4(€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€ô4(€€€€€€€¥˜€ …­¹½Ý¸€˜˜½Á•É…Ñ¥½¸€ôô5}19U}QI9M1Q¤4(€€€€€€€€€€€­¹½Ý¸€ôÁ…ÉÍ•}Á…ÉÑ¥…±}¹½µ¥¹…±Ì¡½É¥¥¹…°±½ÁÑ¥½¹Ì°™‘¥Í½ÕÉÍ”°™•¹±¥Í¡}Á…ÉÍ•°™ÕÍ•±Í•¹Ñ•¹”±Á¥•”¤ì4(€€€€€€€€¬­½ÕÐ´ù½Õ¹Ðì4(€€€€€€€¥˜€¡½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤ì4(€€€€€€€€€€€¥˜€¡­¹½Ý¸¤ì4(€€€€€€€€€€€€€€€Á¥•”´ù…¹Ñ••‘•¹Ð€ôÕÍ•¹ÁÉ•Ù¥½ÕÌì4(€€€€€€€€€€€€€€€Á¥•”´ù…¹Ñ••‘•¹Ñ}±…ÕÍ”€ôÕÍ•¹±…ÕÍ”ì4(€€€€€€€€€€€€€€€Á¥•”´ùÑ•¹Í•}‰…Í¥Ì€ôÕÍ•¹Ñ•¹Í•}‰…Í¥Ìì4(€€€€€€€€€€€€€€€¥˜€¡ÕÍ•¹ÑÉ…¹Í¥Ñ¥½¸¹‰åÑ•Ì¤ì4(€€€€€€€€€€€€€€€€€€€Á¥•”´ù±•…‘¥¹}±¥¹¬€ôÕÍ•¹ÑÉ…¹Í¥Ñ¥½¹}±¥¹¬ì4(€€€€€€€€€€€€€€€€€€€Á¥•”´ù±¥¹­}Í½ÕÉ”€ô…‰Í½±ÕÑ•}ÍÁ…¸¡Í½ÕÉ”±ÕÍ•¹ÑÉ…¹Í¥Ñ¥½¸¤ì4(€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€€€€€É•µ•µ‰•É}Í•¹Ñ•¹” ™‘¥Í½ÕÉÍ”±Í•¹Ñ•¹”±Á¥•”´ùÍ½ÕÉ”±•¹±¥Í¡}Á…ÉÍ•±É•™•É•¹•}¥‘•¹Ñ¥Ñä ™ÕÍ•¤¤ì4(€€€€€€€€€€€ô•±Í”ì4(€€€€€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€€€€€¥¹ÐÍ½ÕÉ•}±…¹Õ…”€ô­¹½Ý¸€ü€¡¥¹Ð¥•¹±¥Í¡}Á…ÉÍ•€è±…¹Õ…•}¡¥¹Ð¡½É¥¥¹…°¤ì4(€€€€€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÁÉ•Í•¹Ñ…Ñ¥½¸€ô€©½ÁÑ¥½¹Ìì4(€€€€€€€¥˜€¡½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”€˜˜Í½ÕÉ•}±…¹Õ…”€øô€À¤ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €ôÍ½ÕÉ•}±…¹Õ…”€„ô€Àì4(€€€€€€€‰½½°½µ¥Ñ}ÍÕ‰©•Ð€ô­¹½Ý¸€˜˜€…ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €˜˜ÕÍ•¹ÍÕ‰©•Ñ}¥¹¡•É¥Ñ•ì4(€€€€€€€½¹ÍÐM•¹Ñ•¹•9½‘”€©É½½Ð€ô­¹½Ý¸€ü€™Í•¹Ñ•¹”´ù¹½‘•ÍlÁt€è9U10ì4(€€€€€€€¥˜€¡­¹½Ý¸€˜˜½ÁÑ¥½¹Ì´ù½¹¥Í”€˜˜ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €˜˜4(€€€€€€€€€€€€ …½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”ñðÁÉ¥½É}•¹±¥Í ¤€˜˜4(€€€€€€€€€€€€¡Á¥•”´ù±•…‘¥¹}±¥¹¬€ôô5}19U}1%9-}9ñðÁ¥•”´ù±•…‘¥¹}±¥¹¬€ôô5}19U}1%9-}Q!8¤€˜˜4(€€€€€€€€€€€É½½Ð´ù©½¥¸€ôô)=%9}9=9€˜˜ÁÉ¥½É}Ñ½Á¥Œ€˜˜ÁÉ•Í•¹Ð ™É½½Ð´ù±…ÕÍ”¹ÍÕ‰©•Ð¤€˜˜4(€€€€€€€€€€€É½½Ð´ùµ½½€ôôMQQ59P€˜˜€…É½½Ð´ù±…ÕÍ”¹Á…ÍÍ¥Ù•}Á…ÉÑ¥¥Á±”€˜˜4(€€€€€€€€€€€€…É½½Ð´ù±…ÕÍ”¹™É½¹Ñ•‘}Í¥Ñ”€˜˜€…É½½Ð´ù±…ÕÍ”¹Í¥Ñ•}Ñ½Á¥Œ€˜˜€…•¹±¥Í¡}™É½¹Ñ•‘}±¥¹¬ ™É½½Ð´ù±…ÕÍ”¤€˜˜4(€€€€€€€€€€€Í…µ•}É•™•É•¹Ð ™ÁÉ¥½É}Ñ½Á¥}½Áä°™É½½Ð´ù±…ÕÍ”¹ÍÕ‰©•Ð±É•™•É•¹•}¥‘•¹Ñ¥Ñä ™ÕÍ•¤¤¤ì4(€€€€€€€€€€€½µ¥Ñ}ÍÕ‰©•Ð€ôÑÉÕ”ì4(€€€€€€€€€€€Á¥•”´ùÍ¡…É•‘}ÍÕ‰©•Ð€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€‰½½°Í…µ•}±…¹Õ…”€ô€¡¥¹Ð¥ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €ôôÍ½ÕÉ•}±…¹Õ…”ì4(€€€€€€€‰½½°½Áå}•‘¥Ð€ô€¡½Á•É…Ñ¥½¸€ôô5}19U}A=1%M ñð4(€€€€€€€€€€€€€€€€€€€€€€€€€€¡½Á•É…Ñ¥½¸€ôô5}19U}IP€˜˜½¹Ñ•áÑÕ…±}‘É…™Ð¤¤€˜˜4(€€€€€€€€€€€€€€€€€€€€€€€€Í…µ•}±…¹Õ…”€˜˜€ …½ÁÑ¥½¹Ì´ùÁ½±¥Ñ”ñð­¹½Ý¸¤ì4(€€€€€€€‰½½°…¹}•¹•É…Ñ”€ô€¡­¹½Ý¸€˜˜½Á•É…Ñ¥½¸€„ô5}19U}IP¤ñð½Áå}•‘¥Ðñð4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€¡­¹½Ý¸€˜˜½Á•É…Ñ¥½¸€ôô5}19U}IP€˜˜½¹Ñ•áÑÕ…±}‘É…™Ð¤ì4(€€€€€€€¥˜€ ……¹}•¹•É…Ñ”¤ì4(€€€€€€€€€€€€¬­½ÕÐ´ùÕ¹É•Í½±Ù•ì4(€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€ô4(€€€€€€€5‘]É¥Ñ•ÈÜ€ôíÁ¥•”´ùÑ•áÐ°À±Í¥é•½˜¡Á¥•”´ùÑ•áÐ¤±ÑÉÕ•ôì4(€€€€€€€‰½½°…‘‘Í}¡•…‘¥¹œ€ô½Á•É…Ñ¥½¸€ôô5}19U}IP€˜˜€…¡•…‘¥¹œì4(€€€€€€€¥˜€¡…‘‘Í}¡•…‘¥¹œ¤ì4(€€€€€€€€€€€‘É…™Ñ}¡•…‘¥¹œ ™Ü°™ÁÉ•Í•¹Ñ…Ñ¥½¸¤ì4(€€€€€€€€€€€¡•…‘¥¹œ€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€‰½½°½Á¥•Í}Í½ÕÉ”€ô½Áå}•‘¥Ð€˜˜€ …­¹½Ý¸ñð€…½ÁÑ¥½¹Ì´ùÁ½±¥Ñ”¤ì4(€€€€€€€¥˜€ …½Á¥•Í}Í½ÕÉ”¤ÝÉ¥Ñ•}±•…‘¥¹}±¥¹¬ ™Ü±Á¥•”´ù±•…‘¥¹}±¥¹¬±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Á¥•”´ùÍ¡…É•‘}ÍÕ‰©•Ð¤ì4(€€€€€€€¥˜€¡½Á¥•Í}Í½ÕÉ”¤ì4(€€€€€€€€€€€¥˜€¡½Á•É…Ñ¥½¸€ôô5}19U}IP¤ÝÉ¥Ñ•}Í±¥” ™Ü±½É¥¥¹…°¤ì4(€€€€€€€€€€€•±Í”Á½±¥Í¡}ÍÁ…” ™Ü±½É¥¥¹…°¤ì4(€€€€€€€ô•±Í”ÝÉ¥Ñ•}Í•¹Ñ•¹” ™Ü±Í•¹Ñ•¹”°À°™ÁÉ•Í•¹Ñ…Ñ¥½¸±)=%9}9=9°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Á¥•”´ù±•…‘¥¹}±¥¹¬ôõ5}19U}1%9-}9=9±ÑÉÕ”±½µ¥Ñ}ÍÕ‰©•Ð¤ì4(€€€€€€€¥˜€ …Ü¹½¬ñðÜ¹±•¸€ø€ÐÀäØµÑ½Ñ…°¤ì™É•”¡Í•¹Ñ•¹”¤ìÉ•ÑÕÉ¸5}19U}1%5%Pìô4(€€€€€€€¥˜€¡½Á•É…Ñ¥½¸€ôô5}19U}QI9M1Q€˜˜½ÁÑ¥½¹Ì´ùÁÉ•Í•ÉÙ•}¹…µ•Ì€˜˜4(€€€€€€€€€€€€…Í•¹Ñ•¹•}¹…µ•Í}ÁÉ•Í•ÉÙ•¡Í•¹Ñ•¹”±Á¥•”´ùÑ•áÐ±Ü¹±•¸¤¤ì4(€€€€€€€€€€€™É•”¡Í•¹Ñ•¹”¤ì4(€€€€€€€€€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}=9MQI%9Pì4(€€€€€€€ô4(€€€€€€€Ñ½Ñ…°€¬ôÜ¹±•¸ì4(€€€€€€€Á¥•”´ùÉ•Í½±Ù•€ôÑÉÕ”ì4(€€€€€€€Á¥•”´ù…¹…±åÍ¥Í}½µÁ±•Ñ”€ô­¹½Ý¸€˜˜€……‘‘Í}¡•…‘¥¹œ€˜˜€…Á¥•”´ùÑ•Éµ}½Õ¹Ðì4(€€€€€€€Á¥•”´ù¡…Í}ÁÉ½Á•É}¹…µ”€ô­¹½Ý¸€˜˜Í•¹Ñ•¹•}¡…Í}ÁÉ½Á•É}¹…µ”¡Í•¹Ñ•¹”¤ì4(€€€€€€€Á¥•”´ùÕ¹•áÁÉ•ÍÍ•‘}…•¹Ð€ô­¹½Ý¸€˜˜Í•¹Ñ•¹•}Õ¹•áÁÉ•ÍÍ•‘}…•¹Ð¡Í•¹Ñ•¹”¤ì4(€€€€€€€¥˜€¡Á¥•”´ùÑ•Éµ}½Õ¹Ð¤€¬­½ÕÐ´ùÕ¹É•Í½±Ù•ì4(€€€ô4(€€€5‘1…¹Õ…•MÑ…ÑÕÌÉ•ÍÕ±Ñ}ÍÑ…ÑÕÌ€ô½ÕÐ´ùÕ¹É•Í½±Ù•€ü5}19U}U9MUAA=IQ€è5}19U}=5A1Qì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð½ÕÐ´ù½Õ¹Ðì€¬­¤¤4(€€€€€€€¥˜€¡½ÕÐ´ùÁ¥••Ím¥t¹É•Í½±Ù•€˜˜É•ÍÕ±Ñ}ÍÑ…ÑÕÌ€ôô5}19U}U9MUAA=IQ¤4(€€€€€€€€€€€É•ÍÕ±Ñ}ÍÑ…ÑÕÌ€ô5}19U}AIQ%0ì4(€€€™É•”¡Í•¹Ñ•¹”¤ì4(€€€½ÕÐ´ùÉ½±•}•‘¥ÑÌõÉ½±•}•‘¥Ñ}µ…Ñ¡•Ìì4(€€€¥˜€¡½Á•É…Ñ¥½¸€ôô5}19U}QI9M1Q€˜˜½ÁÑ¥½¹Ì´ùÁÉ•Í•ÉÙ•}¹…µ•Ì€˜˜4(€€€€€€€É•ÍÕ±Ñ}ÍÑ…ÑÕÌ€„ô5}19U}=5A1Q¤ì4(€€€€€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€€€€€É•ÑÕÉ¸5}19U}=9MQI%9Pì4(€€€ô4(€€€É•ÑÕÉ¸É•ÍÕ±Ñ}ÍÑ…ÑÕÌì4)ô4(4)5‘1…¹Õ…•MÑ…ÑÕÌµ‘}±…¹Õ…•}•¹•É…Ñ”¡5‘1…¹Õ…•=Á•É…Ñ¥½¸½Á•É…Ñ¥½¸°½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð±•¹Ñ °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Í¥é•}Ð‰•¥¸°Í¥é•}Ð•¹°½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€É•ÑÕÉ¸±…¹Õ…•}•¹•É…Ñ•}¥¹Ñ•É¹…°¡½Á•É…Ñ¥½¸±Í½ÕÉ”±±•¹Ñ ±‰•¥¸±•¹±½ÁÑ¥½¹Ì±9U10±½ÕÐ¤ì4)ô4(4)5‘1…¹Õ…•MÑ…ÑÕÌµ‘}±…¹Õ…•}É•ÝÉ¥Ñ•}É½±”¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð±•¹Ñ °Í¥é•}Ð‰•¥¸°Í¥é•}Ð•¹°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°½¹ÍÐ5‘1…¹Õ…•I½±•‘¥Ð€©•‘¥Ð°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€É•ÑÕÉ¸±…¹Õ…•}•¹•É…Ñ•}¥¹Ñ•É¹…°¡5}19U}QI9M1Q±Í½ÕÉ”±±•¹Ñ ±‰•¥¸±•¹±½ÁÑ¥½¹Ì±•‘¥Ð±½ÕÐ¤ì4)ô4(4)5‘1…¹Õ…•MÑ…ÑÕÌµ‘}±…¹Õ…•}ÍÕµµ…É¥é•}É…¹•Ì¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð±•¹Ñ °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘¡…ÑMÁ…¸€©É…¹•Ì°Í¥é•}ÐÉ…¹•}½Õ¹Ð°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¡…È€©Ñ½Á¥Œ°Í¥é•}ÐÑ½Á¥}±•¹Ñ °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€¥˜€ …½ÕÐ¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€€©½ÕÐ€ô€¡5‘1…¹Õ…•I•ÍÕ±Ð¥ìÁôì4(€€€¥˜€ …Í½ÕÉ”ñð±•¹Ñ €ø5}QaQ}1%5%Pñð€…É…¹•Ìñð€…É…¹•}½Õ¹Ðñð4(€€€€€€€É…¹•}½Õ¹Ð€ø5}19U}A%}1%5%Pñð4(€€€€€€€€…µ‘}ÕÑ˜á}Ù…±¥¡Í½ÕÉ”±±•¹Ñ ¤ñðµ•µ¡È¡Í½ÕÉ”°pÀœ±±•¹Ñ ¤ñð4(€€€€€€€€ …Ñ½Á¥Œ€˜˜Ñ½Á¥}±•¹Ñ ¤ñð€¡Ñ½Á¥Œ€˜˜4(€€€€€€€€€¡Ñ½Á¥}±•¹Ñ €ø5}QaQ}1%5%Pñð€…µ‘}ÕÑ˜á}Ù…±¥¡Ñ½Á¥Œ±Ñ½Á¥}±•¹Ñ ¤ñðµ•µ¡È¡Ñ½Á¥Œ°pÀœ±Ñ½Á¥}±•¹Ñ ¤¤¤ñð4(€€€€€€€€…½ÁÑ¥½¹Ìñð½ÁÑ¥½¹Ì´ù½‰Í•ÉÙ…Ñ¥½¹Ìñð½ÁÑ¥½¹Ì´ù‘É…™Ñ}±¥Ñ•É…°ñð4(€€€€€€€€¡½ÁÑ¥½¹Ì´ùÍ•µ…¹Ñ¥}É½±•Ì€˜˜€…½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤ñð4(€€€€€€€€…Í…™•}±…‰•°¡½ÁÑ¥½¹Ì´ùÁÕÉÁ½Í”¤ñð€…Í…™•}±…‰•°¡½ÁÑ¥½¹Ì´ù…Õ‘¥•¹”¤ñð€…Í…™•}±…‰•°¡½ÁÑ¥½¹Ì´ù‘•…‘±¥¹”¤ñð4(€€€€€€€€…Í…™•}Í½ÕÉ”¡Í½ÕÉ”±±•¹Ñ ¤¤É•ÑÕÉ¸5}19U}%9Y1%ì4(4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÉ…¹•}½Õ¹Ðì€¬­¤¤4(€€€€€€€¥˜€¡É…¹•Ím¥t¹‰•¥¸€øôÉ…¹•Ím¥t¹•¹ñðÉ…¹•Ím¥t¹•¹€ø±•¹Ñ ñð4(€€€€€€€€€€€€¡¤€˜˜É…¹•Ím¤´ÅÕt¹•¹€øÉ…¹•Ím¥t¹‰•¥¸¤¤É•ÑÕÉ¸5}19U}%9Y1%ì4(4(€€€5‘¡…ÑMÕµµ…ÉäÍ•±•Ñ¥½¸€ôìÁôì4(€€€5‘¡…ÑI•ÍÕ±ÐÁ…ÍÍ…•Ì€ôìÁôì4(€€€™½È€¡Í¥é•}ÐÈ€ô€ÀìÈ€ðÉ…¹•}½Õ¹Ðì€¬­È¤ì4(€€€€€€€5‘¡…ÑMÕµµ…Éä±½…±}Í•±•Ñ¥½¸€ôìÁôì4(€€€€€€€5‘¡…ÑMÑ…ÑÕÌÍ•±•Ñ•€ôµ‘}¡…Ñ}ÍÕµµ…É¥é•}Í•µ…¹Ñ¥Œ¡Í½ÕÉ”±±•¹Ñ ±É…¹•ÍmÉt¹‰•¥¸±É…¹•ÍmÉt¹•¹°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Ñ½Á¥Œ±Ñ½Á¥}±•¹Ñ ±5}19U}A%}1%5%P°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€™±½…±}Í•±•Ñ¥½¸¤ì4(€€€€€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}%9Y1%¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€€€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}1%5%Pñð±½…±}Í•±•Ñ¥½¸¹Í•±•Ñ•¹µ½É”¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}=U9¤ì4(€€€€€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð±½…±}Í•±•Ñ¥½¸¹Í•±•Ñ•¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€€€€€€€€€¥˜€¡Í•±•Ñ¥½¸¹Í•±•Ñ•¹½Õ¹Ð€ôô5}19U}A%}1%5%P¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€€€€€€€€€Í•±•Ñ¥½¸¹Í•±•Ñ•¹ÍÁ…¹ÍmÍ•±•Ñ¥½¸¹Í•±•Ñ•¹½Õ¹Ð¬­t€ô±½…±}Í•±•Ñ¥½¸¹Í•±•Ñ•¹ÍÁ…¹Ím¥tì4(€€€€€€€€€€€ô4(€€€€€€€ô•±Í”¥˜€¡Í•±•Ñ•€„ô5}!Q}9=Q}=U9ñð€…Ñ½Á¥}±•¹Ñ ¤ì4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€€€€€ô4(4(€€€€€€€5‘¡…ÑI•ÍÕ±Ð±½…±}Á…ÍÍ…•Ì€ôìÁôì4(€€€€€€€Í•±•Ñ•€ôµ‘}¡…Ñ}Í•±•Ð¡5}!Q}aQIP±Í½ÕÉ”±±•¹Ñ ±É…¹•ÍmÉt¹‰•¥¸±É…¹•ÍmÉt¹•¹°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€9U10°À±5}19U}A%}1%5%P°™±½…±}Á…ÍÍ…•Ì¤ì4(€€€€€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}%9Y1%¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€€€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}1%5%Pñð±½…±}Á…ÍÍ…•Ì¹µ½É”¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€¥˜€¡Í•±•Ñ•€ôô5}!Q}=U9¤ì4(€€€€€€€€€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ð±½…±}Á…ÍÍ…•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€€€€€€€€€¥˜€¡Á…ÍÍ…•Ì¹½Õ¹Ð€ôô5}19U}A%}1%5%P¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€€€€€€€€€Á…ÍÍ…•Ì¹ÍÁ…¹ÍmÁ…ÍÍ…•Ì¹½Õ¹Ð¬­t€ô±½…±}Á…ÍÍ…•Ì¹ÍÁ…¹Ím¥tì4(€€€€€€€€€€€ô4(€€€€€€€ô•±Í”¥˜€¡Í•±•Ñ•€„ô5}!Q}9=Q}=U9¤ì4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€€€€€ô4(€€€ô4(€€€¥˜€ …Í•±•Ñ¥½¸¹Í•±•Ñ•¹½Õ¹Ðñð€…Á…ÍÍ…•Ì¹½Õ¹Ð¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(4(€€€5‘1…¹Õ…•I•ÍÕ±ÐÉ•ÍÕ±Ð€ôìÁôì4(€€€5‘1…¹Õ…•A¥•”€©Á¥•”€ô€™É•ÍÕ±Ð¹Á¥••ÍlÁtì4(€€€5‘]É¥Ñ•ÈÝÉ¥Ñ•È€ôíÁ¥•”´ùÑ•áÐ°À±Í¥é•½˜¡Á¥•”´ùÑ•áÐ¤±ÑÉÕ•ôì4(€€€¥Í½ÕÉÍ”‘¥Í½ÕÉÍ”€ôìÁôì4(€€€5‘1…¹Õ…•=ÁÑ¥½¹ÌÁÉ•Í•¹Ñ…Ñ¥½¸€ô€©½ÁÑ¥½¹Ìì4(€€€‰½½°½ÕÑÁÕÑ}±…¹Õ…•}­¹½Ý¸€ô™…±Í”°¡…Í}½ÕÑÁÕÐ€ô™…±Í”°ÁÉ½Á•É}¹…µ”€ô™…±Í”ì4(€€€Í¥é•}Ð™¥ÉÍÑ}Í½ÕÉ”€ôÉ…¹•ÍlÁt¹•¹°±…ÍÑ}Í½ÕÉ”€ôÉ…¹•ÍlÁt¹‰•¥¸ì4(€€€Í¥é•}ÐÁ…ÍÍ…•}É…¹”€ô€Àì4(€€€™½È€¡Í¥é•}Ð¤€ô€Àì¤€ðÁ…ÍÍ…•Ì¹½Õ¹Ðì€¬­¤¤ì4(€€€€€€€5‘¡…ÑMÁ…¸ÍÁ…¸€ôÁ…ÍÍ…•Ì¹ÍÁ…¹Ím¥tì4(€€€€€€€Ý¡¥±”€¡Á…ÍÍ…•}É…¹”€ðÉ…¹•}½Õ¹Ð€˜˜ÍÁ…¸¹‰•¥¸€øôÉ…¹•ÍmÁ…ÍÍ…•}É…¹•t¹•¹¤€¬­Á…ÍÍ…•}É…¹”ì4(€€€€€€€¥˜€¡Á…ÍÍ…•}É…¹”€øôÉ…¹•}½Õ¹ÐñðÍÁ…¸¹‰•¥¸€ðÉ…¹•ÍmÁ…ÍÍ…•}É…¹•t¹‰•¥¸ñð4(€€€€€€€€€€€ÍÁ…¸¹•¹€øÉ…¹•ÍmÁ…ÍÍ…•}É…¹•t¹•¹¤É•ÑÕÉ¸5}19U}%9Y1%ì4(€€€€€€€M±¥”Ñ•áÐ€ôÍ±¥”¡Í½ÕÉ”­ÍÁ…¸¹‰•¥¸±ÍÁ…¸¹•¹µÍÁ…¸¹‰•¥¸¤ì4(€€€€€€€‰½½°¥¹±Õ‘”€ô™…±Í”ì4(€€€€€€€™½È€¡Í¥é•}ÐÌ€ô€ÀìÌ€ðÍ•±•Ñ¥½¸¹Í•±•Ñ•¹½Õ¹Ðì€¬­Ì¤4(€€€€€€€€€€€¥˜€¡Í•±•Ñ¥½¸¹Í•±•Ñ•¹ÍÁ…¹ÍmÍt¹‰•¥¸€ôôÍÁ…¸¹‰•¥¸€˜˜4(€€€€€€€€€€€€€€€Í•±•Ñ¥½¸¹Í•±•Ñ•¹ÍÁ…¹ÍmÍt¹•¹€ôôÍÁ…¸¹•¹¤ì4(€€€€€€€€€€€€€€€¥¹±Õ‘”€ôÑÉÕ”ì4(€€€€€€€€€€€€€€€‰É•…¬ì4(€€€€€€€€€€€ô4(€€€€€€€¥˜€ ¡‘¥Í½ÕÉÍ”¹½Õ¹Ðñð‘¥Í½ÕÉÍ”¹Í…ÑÕÉ…Ñ•¤€˜˜4(€€€€€€€€€€€€…µ‘}¡…Ñ}Í½ÕÉ•}…Á}±•…È¡Í½ÕÉ”±±•¹Ñ ±‘¥Í½ÕÉÍ”¹Í½ÕÉ”¹•¹±ÍÁ…¸¹‰•¥¸¤¤4(€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(4(€€€€€€€M•¹Ñ•¹”Í•¹Ñ•¹”ì4(€€€€€€€‰½½°Í½ÕÉ•}•¹±¥Í €ô™…±Í”ì4(€€€€€€€I•™•É•¹•UÍ”ÕÍ•€ôì¹Í•¹Ñ•¹•}Ñ•áÐõÑ•áÐ¹Ñ•áÐ°¹Í•¹Ñ•¹•}‰•¥¸õÍÁ…¸¹‰•¥¸°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í½Á•õ½ÁÑ¥½¹Ì´ù…ÍÁ•ÑÕ…°°¹É½Õ¹‘•õ½ÁÑ¥½¹Ì´ùÉ½Õ¹‘•‘}É•™•É•¹•Ì°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹Í•¹Í•}…±¥¹µ•¹Ðõ½ÁÑ¥½¹Ì´ùÍ•¹Í•}…±¥¹µ•¹Ð°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€¹•ÅÕ¥Ù…±•¹Ñ}±…‰•±Ìõ½ÁÑ¥½¹Ì´ù•ÅÕ¥Ù…±•¹Ñ}±…‰•±Íôì4(€€€€€€€¥˜€ …Á…ÉÍ•}‘½Õµ•¹Ñ}Í•¹Ñ•¹”¡Ñ•áÐ±½ÁÑ¥½¹Ì°™‘¥Í½ÕÉÍ”°™Í½ÕÉ•}•¹±¥Í °™ÕÍ•°™Í•¹Ñ•¹”¤ñð4(€€€€€€€€€€€Í•¹Ñ•¹”¹¹½‘•ÍlÁt¹µ½½€„ôMQQ59P¤ì4(€€€€€€€€€€€¥˜€¡Ñ½Á¥}±•¹Ñ €˜˜€…¥¹±Õ‘”¤ì4(€€€€€€€€€€€€€€€É•Í•Ñ}‘¥Í½ÕÉÍ” ™‘¥Í½ÕÉÍ”¤ì4(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì4(€€€€€€€€€€€ô4(€€€€€€€€€€€É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€€€€€ô4(€€€€€€€¥˜€¡¥¹±Õ‘”¤ì4(€€€€€€€€€€€¥˜€ …½ÕÑÁÕÑ}±…¹Õ…•}­¹½Ý¸¤ì4(€€€€€€€€€€€€€€€¥˜€¡½ÁÑ¥½¹Ì´ù­••Á}Í½ÕÉ•}±…¹Õ…”¤ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €ôÍ½ÕÉ•}•¹±¥Í ì4(€€€€€€€€€€€€€€€½ÕÑÁÕÑ}±…¹Õ…•}­¹½Ý¸€ôÑÉÕ”ì4(€€€€€€€€€€€ô4(€€€€€€€€€€€¥˜€ …Í•¹Ñ•¹•}¹Õµ‰•É}ÍÕÁÁ½ÉÑ• ™Í•¹Ñ•¹”±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í ¤¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€€€€€€€€€½µÁ…Ñ}É•Á•…Ñ•‘}É•™•É•¹ÑÌ ™Í•¹Ñ•¹”°™‘¥Í½ÕÉÍ”±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í ¤ì4(€€€€€€€€€€€¥˜€¡¡…Í}½ÕÑÁÕÐ¤µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €ü€ˆ°…¹€ˆ€è€‹ŽŽwŽ_Ž˜ˆ¤ì4(€€€€€€€€€€€ÝÉ¥Ñ•}Í•¹Ñ•¹” ™ÝÉ¥Ñ•È°™Í•¹Ñ•¹”°À°™ÁÉ•Í•¹Ñ…Ñ¥½¸±)=%9}9=9°…¡…Í}½ÕÑÁÕÐ±™…±Í”±™…±Í”¤ì4(€€€€€€€€€€€¥˜€ …ÝÉ¥Ñ•È¹½¬¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€€€€€€€€€¥˜€ …¡…Í}½ÕÑÁÕÐ¤™¥ÉÍÑ}Í½ÕÉ”€ôÍÁ…¸¹‰•¥¸ì4(€€€€€€€€€€€¥˜€¡ÕÍ•¹ÁÉ•Ù¥½ÕÌ¹‰•¥¸€ðÕÍ•¹ÁÉ•Ù¥½ÕÌ¹•¹€˜˜ÕÍ•¹ÁÉ•Ù¥½ÕÌ¹‰•¥¸€ð™¥ÉÍÑ}Í½ÕÉ”¤ì4(€€€€€€€€€€€€€€€™¥ÉÍÑ}Í½ÕÉ”€ôÕÍ•¹ÁÉ•Ù¥½ÕÌ¹‰•¥¸ì4(€€€€€€€€€€€€€€€Á¥•”´ù…¹Ñ••‘•¹Ð€ôÕÍ•¹ÁÉ•Ù¥½ÕÌì4(€€€€€€€€€€€ô4(€€€€€€€€€€€¥˜€¡ÍÁ…¸¹•¹€ø±…ÍÑ}Í½ÕÉ”¤±…ÍÑ}Í½ÕÉ”€ôÍÁ…¸¹•¹ì4(€€€€€€€€€€€ÁÉ½Á•É}¹…µ”€ôÁÉ½Á•É}¹…µ”ñðÍ•¹Ñ•¹•}¡…Í}ÁÉ½Á•É}¹…µ” ™Í•¹Ñ•¹”¤ì4(€€€€€€€€€€€¡…Í}½ÕÑÁÕÐ€ôÑÉÕ”ì4(€€€€€€€ô4(€€€€€€€¥˜€¡½ÁÑ¥½¹Ì´ù‘¥Í½ÕÉÍ”¤4(€€€€€€€€€€€É•µ•µ‰•É}Í•¹Ñ•¹” ™‘¥Í½ÕÉÍ”°™Í•¹Ñ•¹”±ÍÁ…¸±Í½ÕÉ•}•¹±¥Í ±É•™•É•¹•}¥‘•¹Ñ¥Ñä ™ÕÍ•¤¤ì4(€€€ô4(€€€¥˜€ …¡…Í}½ÕÑÁÕÐñð™¥ÉÍÑ}Í½ÕÉ”€øô±…ÍÑ}Í½ÕÉ”¤É•ÑÕÉ¸5}19U}U9MUAA=IQì4(€€€µ‘}ÝÉ¥Ñ” ™ÝÉ¥Ñ•È±ÁÉ•Í•¹Ñ…Ñ¥½¸¹•¹±¥Í €ü€ˆ¸ˆ€è€‹Žˆ¤ì4(€€€¥˜€ …ÝÉ¥Ñ•È¹½¬¤É•ÑÕÉ¸5}19U}1%5%Pì4(€€€Á¥•”´ùÍ½ÕÉ”€ô€¡5‘¡…ÑMÁ…¸¥í™¥ÉÍÑ}Í½ÕÉ”±±…ÍÑ}Í½ÕÉ•ôì4(€€€Á¥•”´ùÉ•Í½±Ù•€ôÑÉÕ”ì4(€€€Á¥•”´ù…¹…±åÍ¥Í}½µÁ±•Ñ”€ôÑÉÕ”ì4(€€€Á¥•”´ù¡…Í}ÁÉ½Á•É}¹…µ”€ôÁÉ½Á•É}¹…µ”ì4(€€€É•ÍÕ±Ð¹½Õ¹Ð€ô€Äì4(€€€€©½ÕÐ€ôÉ•ÍÕ±Ðì4(€€€É•ÑÕÉ¸5}19U}=5A1Qì4)ô4(4)5‘1…¹Õ…•MÑ…ÑÕÌµ‘}±…¹Õ…•}ÍÕµµ…É¥é”¡½¹ÍÐ¡…È€©Í½ÕÉ”°Í¥é•}Ð±•¹Ñ °Í¥é•}Ð‰•¥¸°Í¥é•}Ð•¹°4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ¡…È€©Ñ½Á¥Œ°Í¥é•}ÐÑ½Á¥}±•¹Ñ °4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹ÍÐ5‘1…¹Õ…•=ÁÑ¥½¹Ì€©½ÁÑ¥½¹Ì°5‘1…¹Õ…•I•ÍÕ±Ð€©½ÕÐ¤ì4(€€€5‘¡…ÑMÁ…¸É…¹”€ôí‰•¥¸±•¹‘ôì4(€€€É•ÑÕÉ¸µ‘}±…¹Õ…•}ÍÕµµ…É¥é•}É…¹•Ì¡Í½ÕÉ”±±•¹Ñ °™É…¹”°ÅÔ±Ñ½Á¥Œ±Ñ½Á¥}±•¹Ñ ±½ÁÑ¥½¹Ì±½ÕÐ¤ì4)ô4(4(
+static void english_plural(char out[NOUN_KEY_CAP], const char *base) {
+    size_t n = strlen(base);
+    if (!n || n >= NOUN_KEY_CAP-3) { out[0] = '\0'; return; }
+    memcpy(out,base,n+1);
+    char last = base[n-1], before = n > 1 ? base[n-2] : '\0';
+    if (last == 'y' && !strchr("aeiou",before)) memcpy(out+n-1,"ies",4);
+    else if (last == 's' || last == 'x' || last == 'z' ||
+             (last == 'h' && (before == 'c' || before == 's'))) memcpy(out+n,"es",3);
+    else memcpy(out+n,"s",2);
+}
+
+static uint32_t unanimous_concept(MdSenseSet readings) {
+    if (!readings.count || readings.incomplete) return 0;
+    uint32_t synset = readings.items[0].synset;
+    bool established = false;
+    for (size_t i = 0; i < readings.count; ++i) {
+        if (readings.items[i].synset != synset) return 0;
+        if (readings.items[i].flags & MD_SENSE_EXACT) established = true;
+    }
+    return established ? synset : 0;
+}
+
+static bool compatible_readings(MdSenseSet selected, MdSenseSet alternative) {
+    if (!alternative.count && !alternative.incomplete) return true;
+    uint32_t concept = unanimous_concept(selected);
+    return concept && concept == unanimous_concept(alternative);
+}
+
+static MdSenseSet regular_plural_readings(const char *word, size_t length, char *base) {
+    if (length < 3 || word[length-1] != 's') return (MdSenseSet){0};
+    char form[NOUN_KEY_CAP];
+    MdSenseSet readings = {0};
+    const size_t endings[] = {1,2,3};
+    for (size_t i = 0; i < sizeof(endings)/sizeof(*endings); ++i) {
+        if (i == 1 && word[length-2] != 'e') continue;
+        if (i == 2 && memcmp(word+length-3,"ies",3)) continue;
+        size_t prefix = length-endings[i];
+        char lemma[NOUN_KEY_CAP];
+        memcpy(lemma,word,prefix);
+        if (i == 2) lemma[prefix++] = 'y';
+        lemma[prefix] = '\0';
+        english_plural(form,lemma);
+        if (strcmp(form,word)) continue;
+        MdSenseSet candidate = md_senses_lookup(true,lemma,prefix);
+        if (!candidate.count && !candidate.incomplete) continue;
+        if (readings.count || readings.incomplete)
+            return (MdSenseSet){.incomplete=true,.incomplete_types=MD_SEM_OTHER};
+        readings = candidate;
+        if (base) memcpy(base,lemma,prefix+1u);
+    }
+    return readings;
+}
+
+bool md_language_plural_base(const char *word, size_t bytes, char *out, size_t capacity) {
+    if (!word || !out || !bytes || bytes>=NOUN_KEY_CAP-3u) return false;
+    char regular[NOUN_KEY_CAP] = {0};
+    MdSenseSet readings=regular_plural_readings(word,bytes,regular);
+    const char *base=NULL;
+    size_t exceptions=md_senses_english_bases(word,bytes,&base);
+    if (exceptions>1u || (readings.incomplete && !readings.count)) return false;
+    if (base && regular[0] && strcmp(base,regular)) return false;
+    /* In explicit plural syntax an attested nominal heading can remain
+       unchanged, as with number-invariant nouns. */
+    if (!base) base=regular[0] ? regular : md_senses_common_heading(true,word,bytes);
+    if (!base) return false;
+    size_t size=strlen(base);
+    if (!size || size>=capacity || !md_senses_common_heading(true,base,size)) return false;
+    memcpy(out,base,size+1u);
+    return true;
+}
+
+static MdSenseSet noun_readings(Slice s, bool english, bool morphology, NounNumber number, bool *plural) {
+    if (!english) return md_senses_lookup(false,s.text,s.bytes);
+    if (!s.bytes || s.bytes >= NOUN_KEY_CAP-3) return (MdSenseSet){0};
+    char word[NOUN_KEY_CAP];
+    size_t length = 0;
+    for (size_t i = 0; i < s.bytes; ++i) {
+        unsigned char next = (unsigned char)s.text[i];
+        if (blank(next)) {
+            if (length && word[length-1] != ' ') word[length++] = ' ';
+        } else {
+            word[length++] = (char)fold(next);
+        }
+    }
+    word[length] = '\0';
+    MdSenseSet exact_readings = md_senses_lookup(true,word,length);
+    if (morphology) {
+        const char *base = NULL;
+        size_t versions = md_senses_english_bases(word,length,&base);
+        if (versions) {
+            if (versions == 1 && base) {
+                if (!strcmp(base,word)) {
+                    if (number == NUMBER_SINGULAR ||
+                        compatible_readings(exact_readings,regular_plural_readings(word,length,NULL))) {
+                        *plural = number == NUMBER_PLURAL;
+                        return exact_readings;
+                    }
+                } else if (number != NUMBER_SINGULAR) {
+                    MdSenseSet based = md_senses_lookup(true,base,strlen(base));
+                    /* Explicit plurality cannot choose between distinct
+                       meanings of a surface, regular form and irregular form. */
+                    if ((based.count || based.incomplete) &&
+                        compatible_readings(based,exact_readings) &&
+                        compatible_readings(based,regular_plural_readings(word,length,NULL))) {
+                        *plural = true;
+                        return based;
+                    }
+                }
+            }
+            return (MdSenseSet){.incomplete=true,.incomplete_types=MD_SEM_OTHER};
+        }
+    }
+    if (exact_readings.count || exact_readings.incomplete) return exact_readings;
+    MdSenseSet readings = regular_plural_readings(word,length,NULL);
+    *plural = readings.count != 0 || readings.incomplete;
+    return readings;
+}
+
+static uint32_t opaque_rune(const unsigned char **cursor) {
+    const unsigned char *p = *cursor;
+    uint32_t ch = *p++;
+    if (ch >= 0x80u) {
+        unsigned tails = ch < 0xe0u ? 1u : ch < 0xf0u ? 2u : 3u;
+        ch &= 0x7fu >> (tails+1u);
+        while (tails--) ch = (ch<<6) | (*p++ & 0x3fu);
+    }
+    *cursor = p;
+    return ch;
+}
+
+static bool opaque_word(Slice value, bool english, bool hiragana) {
+    if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
+    const unsigned char *p = (const unsigned char *)value.text;
+    const unsigned char *end = p+value.bytes;
+    while (p < end) {
+        uint32_t ch = opaque_rune(&p);
+        if (english) {
+            if (ch > 0x7fu || fold(ch) < 'a' || fold(ch) > 'z') return false;
+            continue;
+        }
+        if (!((hiragana && ch >= 0x3041u && ch <= 0x3096u) ||
+              (ch >= 0x30a1u && ch <= 0x30fau) || ch == 0x30fcu ||
+              (ch >= 0x3400u && ch <= 0x4dbfu) || (ch >= 0x4e00u && ch <= 0x9fffu) ||
+              (ch >= 0x20000u && ch <= 0x323afu))) return false;
+    }
+    return true;
+}
+
+typedef enum { WORD_OTHER, WORD_LETTER, WORD_DECIMAL, WORD_MARK, WORD_NUMBER } WordKind;
+
+static WordKind word_character(uint32_t codepoint) {
+    static const struct { uint32_t first, last; WordKind kind; } ranges[] = {
+#include "../../data/language/word-characters.inc"
+    };
+    size_t low = 0, high = sizeof(ranges)/sizeof(*ranges);
+    while (low < high) {
+        size_t at = low+(high-low)/2;
+        if (codepoint < ranges[at].first) high = at;
+        else if (codepoint > ranges[at].last) low = at+1;
+        else return ranges[at].kind;
+    }
+    return WORD_OTHER;
+}
+
+static bool japanese_katakana_name(Slice value) {
+    if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
+    const unsigned char *p=(const unsigned char *)value.text,*end=p+value.bytes;
+    size_t letters=0;
+    while (p<end) {
+        uint32_t ch=opaque_rune(&p);
+        if (ch>=0x30a1u && ch<=0x30fau) ++letters;
+        else if (ch!=0x30fcu || !letters) return false;
+    }
+    return letters>=2u;
+}
+
+bool md_language_letter_or_number(uint32_t codepoint)
+{
+    WordKind kind=word_character(codepoint);
+    return kind==WORD_LETTER || kind==WORD_DECIMAL || kind==WORD_NUMBER;
+}
+
+static bool opaque_japanese_noun(Slice value) {
+    if (!value.bytes || value.bytes >= NOUN_KEY_CAP || !md_utf8_valid(value.text,value.bytes)) return false;
+    const unsigned char *start = (const unsigned char *)value.text;
+    const unsigned char *end = start+value.bytes;
+    bool letter = false;
+    for (const unsigned char *p = start; p < end;) {
+        bool first = p == start;
+        uint32_t ch = opaque_rune(&p);
+        /* Hiragana can contain case markers and other grammatical boundaries. */
+        if (ch >= 0x3041u && ch <= 0x3096u) return false;
+        WordKind kind = word_character(ch);
+        if (kind == WORD_OTHER || kind == WORD_NUMBER || (first && kind == WORD_MARK)) return false;
+        letter |= kind == WORD_LETTER;
+    }
+    return letter;
+}
+
+static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
+                       const Clause *grammar, bool plural_hint, Nominal *e) {
+    if (!s.bytes) return false;
+    Determiner expressed_determiner = determiner;
+    for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
+        if (en ? folded(s,object ? pronouns[i].object : pronouns[i].en) : exact(s,pronouns[i].ja)) {
+            if (determiner != DET_NONE) return false;
+            *e = (Nominal){.pronoun=&pronouns[i],.plural=pronouns[i].plural,.japanese_source=!en,
+                          .surface=grammar->observations || grammar->interaction_activity ? s : (Slice){0}};
+            return true;
+        }
+    }
+    if ((grammar->observations || grammar->interaction_activity) && !en && determiner == DET_NONE) {
+        static const struct { const char *word; size_t pronoun; } spoken_subjects[] = {
+            {"ã‚ãŸã—",P_I},{"åƒ•",P_I},{"ã¼ã",P_I},{"ä¿º",P_I},{"ãŠã‚Œ",P_I},
+            {"ã‚ãŸã—ãŸã¡",P_WE},{"ç§é”",P_WE},{"åƒ•ãŸã¡",P_WE},{"åƒ•é”",P_WE},{"ä¿ºãŸã¡",P_WE}
+        };
+        for (size_t i = 0; i < sizeof(spoken_subjects)/sizeof(*spoken_subjects); ++i) {
+            if (!exact(s,spoken_subjects[i].word)) continue;
+            const Pronoun *subject = &pronouns[spoken_subjects[i].pronoun];
+            *e = (Nominal){.pronoun=subject,.plural=subject->plural,.japanese_source=true,.surface=s};
+            return true;
+        }
+    }
+    for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
+        bool plural = en && folded(s,nouns[i].plural);
+        if (plural || (en ? folded(s,nouns[i].en) : exact(s,nouns[i].ja))) {
+            if (plural && (determiner == DET_INDEFINITE || determiner == DET_ONE)) return false;
+            if (!en && determiner == DET_NONE && nouns[i].plural) determiner = DET_DEFINITE;
+            *e = (Nominal){.noun=&nouns[i],.determiner=determiner,.expressed_determiner=expressed_determiner,
+                          .plural=plural,.japanese_source=!en,
+                          .surface=grammar->semantic_roles ? s : (Slice){0}};
+            return true;
+        }
+    }
+    if (grammar->semantic_roles) {
+        bool plural = false;
+        NounNumber number = plural_hint ? NUMBER_PLURAL :
+                            determiner == DET_ONE || determiner == DET_INDEFINITE ||
+                            determiner == DET_THIS || determiner == DET_THAT ? NUMBER_SINGULAR :
+                            NUMBER_UNSPECIFIED;
+        MdSenseSet readings = noun_readings(s,en,grammar->noun_morphology,number,&plural);
+        if (readings.count) {
+            if (plural && (determiner == DET_INDEFINITE || determiner == DET_ONE)) return false;
+            *e = (Nominal){.candidates=readings,.determiner=determiner,.plural=plural,.surface=s,
+                          .japanese_source=!en,.noun_morphology=grammar->noun_morphology};
+            return true;
+        }
+        if (grammar->opaque_nouns && determiner != DET_NONE && opaque_word(s,en,false)) {
+            *e = (Nominal){.opaque=true,.surface=s,.determiner=determiner,.plural=plural_hint};
+            return true;
+        }
+        if (readings.incomplete) return false;
+    } else if (grammar->lexical_entities) {
+        MdLexiconMatch match;
+        const MdLexiconStatus status = md_lexicon_lookup(
+            en ? MD_LEXICON_ENGLISH : MD_LEXICON_JAPANESE,
+            MD_LEXICON_NOUN,s.text,s.bytes,&match);
+        /* Use the supplied number. Japanese definiteness does not resolve
+           number for English, and the dictionary carries no number feature. */
+        if (status == MD_LEXICON_MATCH && object &&
+            (determiner == DET_ONE || (en && (determiner == DET_DEFINITE ||
+                                             determiner == DET_NONE)))) {
+            *e = (Nominal){.lexical=match,.determiner=determiner};
+            return true;
+        }
+        if (status != MD_LEXICON_UNKNOWN) return false;
+    }
+    if (determiner != DET_NONE || !name_span(s)) return false;
+    *e = (Nominal){.name=s};
+    return true;
+}
+
+static const Modifier *adjective_english(Slice word) {
+    for (size_t i = 0; i < sizeof(adjectives)/sizeof(*adjectives); ++i)
+        if (folded(word,adjectives[i].en)) return &adjectives[i];
+    return NULL;
+}
+
+static const Modifier *adjective_japanese(Slice *s) {
+    for (size_t i = 0; i < sizeof(adjectives)/sizeof(*adjectives); ++i)
+        if (consume_prefix(s,adjectives[i].ja)) {
+            *s = trim(*s);
+            return &adjectives[i];
+        }
+    return NULL;
+}
+
+static bool single_quoted_name(Slice name) {
+    static const char *const open[] = {"\"","ã€Œ"};
+    static const char *const close[] = {"\"","ã€"};
+    for (size_t i = 0; i < sizeof(open)/sizeof(*open); ++i) {
+        if (!consume_prefix(&name,open[i])) continue;
+        if (!consume_suffix(&name,close[i])) return false;
+        size_t n = strlen(close[i]);
+        for (size_t at = 0; at+n <= name.bytes; ++at)
+            if (!memcmp(name.text+at,close[i],n)) return false;
+        return true;
+    }
+    return true;
+}
+
+static const Pronoun *consume_possessor(Slice *s, bool english) {
+    for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
+        const Pronoun *p = &pronouns[i];
+        if (english) {
+            if (folded(*s,p->possessive)) return p;
+        } else {
+            Slice rest = *s;
+            if (consume_prefix(&rest,p->ja) && consume_prefix(&rest,"ã®")) {
+                *s = trim(rest);
+                return p;
+            }
+        }
+    }
+    return NULL;
+}
+
+static bool japanese_nominal(Slice s, bool object, bool case_marked, const Clause *grammar, Nominal *e) {
+    s = trim(s);
+    const Pronoun *possessor = grammar->contextual ? consume_possessor(&s,false) : NULL;
+    Determiner d = possessor ? DET_NONE : consume_prefix(&s,"ãã®") ? DET_DEFINITE : consume_prefix(&s,"ã‚ã‚‹") ? DET_INDEFINITE :
+                   consume_prefix(&s,"ã“ã®") ? DET_THIS : consume_prefix(&s,"ã‚ã®") ? DET_THAT : DET_NONE;
+    if (grammar->lexical_entities && d == DET_NONE && !possessor &&
+        (consume_prefix(&s,"ä¸€ã¤ã®") || consume_prefix(&s,"1ã¤ã®") || consume_prefix(&s,"ï¼‘ã¤ã®")))
+        d = DET_ONE;
+    bool plural = consume_prefix(&s,"è¤‡æ•°ã®");
+    if (plural && d == DET_ONE) return false;
+    const Modifier *modifiers[ADJECTIVE_LIMIT];
+    size_t count = 0;
+    while (grammar->extended && count < ADJECTIVE_LIMIT && (modifiers[count] = adjective_japanese(&s))) ++count;
+    if (case_marked && grammar->mood==QUESTION && grammar->opaque_nouns && dialogue_wh_nominal(s,false)) {
+        *e = (Nominal){.opaque=true,.surface=s,.determiner=d,.plural=plural};
+    } else if (!noun_value(s,false,object,d,grammar,plural,e)) {
+        if (!case_marked || !grammar->mixed_script_nominals || !grammar->opaque_nouns ||
+            !opaque_japanese_noun(s)) return false;
+        /* The adjacent particle proves this syntactic slot; the token has no adopted meaning. */
+        *e = (Nominal){.opaque=true,.surface=s,.determiner=d};
+    }
+    if ((plural && !e->candidates.count && (!e->noun || !e->noun->plural) &&
+         !(grammar->mixed_script_nominals && e->opaque)) ||
+        ((count || possessor) && !has_noun(e))) return false;
+    if (grammar->extended && e->name.bytes && !single_quoted_name(e->name)) {
+        Slice bare = e->name;
+        if (!grammar->semantic_roles ||
+            !(consume_suffix(&bare,"ã•ã‚“") || consume_suffix(&bare,"æ°"))) return false;
+    }
+    e->possessor = possessor;
+    e->expressed_determiner = d;
+    if (possessor) e->determiner = DET_NONE;
+    if (plural) e->plural = true;
+    for (size_t i = 0; i < count; ++i) e->adjectives[i] = modifiers[i];
+    e->adjective_count = count;
+    return true;
+}
+
+static bool attachable_nominal(const Nominal *nominal) {
+    return has_noun(nominal) || nominal->name.bytes;
+}
+
+static bool japanese_attachment(const Nominal *nominal) {
+    if (!nominal->name.bytes) return has_noun(nominal);
+    Slice name = nominal->name;
+    if (consume_prefix(&name,"ã€Œ") || consume_prefix(&name,"\"")) return true;
+    if (!consume_suffix(&name,"ã•ã‚“")) (void)consume_suffix(&name,"æ°");
+    /* A bare name inside an attachment must not consume case-marked terms. */
+    return opaque_japanese_noun(name);
+}
+
+static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause *grammar, Entity *out) {
+    *out = (Entity){0};
+    if (japanese_nominal(s,object,case_marked,grammar,&out->head)) return true;
+    if (!grammar->nominal_relations) return false;
+    const size_t marker = strlen("ã®");
+    Entity candidate = {0};
+    for (size_t i = 1; i+marker < s.bytes; ++i) {
+        Slice after = slice(s.text+i,s.bytes-i);
+        if (!consume_prefix(&after,"ã®")) continue;
+        Entity trial = {.relation=NOMINAL_GENITIVE};
+        if (!japanese_nominal(slice(s.text,i),true,case_marked,grammar,&trial.related) ||
+            !japanese_attachment(&trial.related) ||
+            !japanese_nominal(after,object,case_marked,grammar,&trial.head) ||
+            !has_noun(&trial.head) || trial.head.possessor) continue;
+        if (candidate.relation != NOMINAL_SIMPLE) return false;
+        candidate = trial;
+    }
+    if (candidate.relation == NOMINAL_SIMPLE) return false;
+    *out = candidate;
+    return true;
+}
+
+static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
+                            Nominal *out) {
+    if (*cursor >= count) return false;
+    Slice s = terms[*cursor];
+    const Pronoun *possessor = grammar->contextual ? consume_possessor(&s,true) : NULL;
+    bool plural_det = folded(s,"these") || folded(s,"those");
+    Determiner d = folded(s,"the") ? DET_DEFINITE : folded(s,"a") || folded(s,"an") ? DET_INDEFINITE :
+                   folded(s,"this") || folded(s,"these") ? DET_THIS :
+                   folded(s,"that") || folded(s,"those") ? DET_THAT : DET_NONE;
+    if (grammar->lexical_entities && d == DET_NONE && folded(s,"one")) d = DET_ONE;
+    if (possessor || d != DET_NONE) {
+        if (++*cursor >= count) return false;
+        s = terms[*cursor];
+    }
+    const Modifier *modifiers[ADJECTIVE_LIMIT];
+    size_t used = 0;
+    while (grammar->extended && used < ADJECTIVE_LIMIT && (modifiers[used] = adjective_english(s))) {
+        if (++*cursor >= count) return false;
+        s = terms[*cursor];
+        ++used;
+    }
+    bool demonstrative = d == DET_THIS || d == DET_THAT;
+    size_t consumed = 1;
+    bool matched = false;
+    if (grammar->semantic_roles) {
+        size_t max_width = count-*cursor;
+        if (max_width > 6) max_width = 6;
+        for (size_t width = max_width; width > 1; --width) {
+            Slice last = terms[*cursor+width-1];
+            Slice first = slice(s.text,(size_t)(last.text-s.text)+last.bytes);
+            if (!noun_value(first,true,object,d,grammar,plural_det,out) || !out->candidates.count) continue;
+            matched = true;
+            consumed = width;
+            break;
+        }
+    } else if (grammar->lexical_entities && object && count-*cursor > 1 &&
+        (!grammar->verb || !grammar->verb->link || grammar->adjunct)) {
+        Slice last = terms[count-1];
+        Slice phrase = slice(s.text,(size_t)(last.text-s.text)+last.bytes);
+        matched = noun_value(phrase,true,object,d,grammar,plural_det,out) && out->lexical.entry;
+        if (matched) consumed = count-*cursor;
+    }
+    if ((!matched && !noun_value(s,true,object,d,grammar,plural_det,out)) ||
+        (plural_det && !out->plural && (grammar->noun_morphology || !out->candidates.count)) ||
+        ((used || possessor) && !has_noun(out)) ||
+        (grammar->contextual && demonstrative && plural_det != out->plural &&
+         !(grammar->semantic_roles && plural_det && out->candidates.count))) return false;
+    if (grammar->semantic_roles && plural_det) out->plural = true;
+    out->possessor = possessor;
+    out->expressed_determiner = d;
+    for (size_t i = 0; i < used; ++i) out->adjectives[i] = modifiers[i];
+    out->adjective_count = used;
+    *cursor += consumed;
+    return true;
+}
+
+static bool english_genitive_marker(Slice *term, bool *bare) {
+    if (consume_suffix(term,"'s") || consume_suffix(term,"â€™s")) {
+        *bare = false;
+        return term->bytes != 0;
+    }
+    if (consume_suffix(term,"'") || consume_suffix(term,"â€™")) {
+        *bare = true;
+        return term->bytes && fold((unsigned char)term->text[term->bytes-1]) == 's';
+    }
+    return false;
+}
+
+static bool entity_prefix(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
+                          Entity *out) {
+    *out = (Entity){0};
+    if (!grammar->nominal_relations) return english_nominal(terms,count,cursor,object,grammar,&out->head);
+    const size_t begin = *cursor;
+    for (size_t i = begin; i+1 < count && i-begin < 8; ++i) {
+        Slice saved = terms[i], base = saved;
+        bool bare;
+        if (!english_genitive_marker(&base,&bare)) continue;
+        Entity trial = {.relation=NOMINAL_GENITIVE};
+        size_t next = begin;
+        terms[i] = base;
+        bool found = english_nominal(terms,i+1,&next,true,grammar,&trial.related);
+        terms[i] = saved;
+        if (!found || next != i+1 || !attachable_nominal(&trial.related) ||
+            (bare && !trial.related.plural && !trial.related.name.bytes)) continue;
+        if (!english_nominal(terms,count,&next,object,grammar,&trial.head) ||
+            !has_noun(&trial.head) || trial.head.possessor || trial.head.determiner != DET_NONE) continue;
+        *out = trial;
+        *cursor = next;
+        return true;
+    }
+    if (!english_nominal(terms,count,cursor,object,grammar,&out->head)) return false;
+    if (*cursor == count || !has_noun(&out->head) || out->head.possessor ||
+        !folded(terms[*cursor],"of")) return true;
+    size_t next = *cursor+1;
+    if (!english_nominal(terms,count,&next,true,grammar,&out->related) ||
+        !attachable_nominal(&out->related)) return false;
+    out->relation = NOMINAL_OF;
+    *cursor = next;
+    return true;
+}
+
+static bool third_singular(const Entity *e) {
+    return !e->head.plural && e->head.pronoun != &pronouns[P_I];
+}
+
+static void english_finite(char out[32], const Verb *verb, Tense tense, bool third) {
+    if (tense == PAST) {
+        memcpy(out,verb->past,strlen(verb->past)+1);
+        return;
+    }
+    size_t n = strlen(verb->en);
+    memcpy(out,verb->en,n+1);
+    if (tense != PRESENT || !third) return;
+    char last = out[n-1], before = n > 1 ? out[n-2] : '\0';
+    if (last == 'y' && !strchr("aeiou",before)) memcpy(out+n-1,"ies",4);
+    else if (last == 's' || last == 'x' || last == 'z' || last == 'o' ||
+             (last == 'h' && (before == 'c' || before == 's'))) memcpy(out+n,"es",3);
+    else memcpy(out+n,"s",2);
+}
+
+static void english_progressive(char out[32], const Verb *verb) {
+    const char *base = verb->en;
+    size_t n = strlen(base);
+    memcpy(out,base,n);
+    if (n >= 2 && base[n-2] == 'i' && base[n-1] == 'e') {
+        memcpy(out+n-2,"ying",5);
+        return;
+    }
+    if (n >= 2 && base[n-1] == 'e' && !strchr("eoy",base[n-2])) --n;
+    else if (n >= 3 && !strchr("aeiouwxy",base[n-1]) &&
+             strchr("aeiou",base[n-2]) && !strchr("aeiou",base[n-3])) {
+        bool regular_double = strlen(verb->past) == n+3 && !memcmp(verb->past,base,n) &&
+                              verb->past[n] == base[n-1] && !strcmp(verb->past+n+1,"ed");
+        size_t vowels = 0;
+        for (size_t i = 0; i < n; ++i)
+            if (strchr("aeiou",base[i]) && (!i || !strchr("aeiou",base[i-1]))) ++vowels;
+        if (regular_double || vowels == 1) { out[n] = base[n-1]; ++n; }
+    }
+    memcpy(out+n,"ing",4);
+}
+
+static const struct { const char *ending, *a, *i, *ta, *te, *e; } japanese_forms[] = {
+    {"ã†","ã‚","ã„","ã£ãŸ","ã£ã¦","ãˆ"},{"ã","ã‹","ã","ã„ãŸ","ã„ã¦","ã‘"},
+    {"ã","ãŒ","ãŽ","ã„ã ","ã„ã§","ã’"},{"ã™","ã•","ã—","ã—ãŸ","ã—ã¦","ã›"},
+    {"ã¤","ãŸ","ã¡","ã£ãŸ","ã£ã¦","ã¦"},{"ã¬","ãª","ã«","ã‚“ã ","ã‚“ã§","ã­"},
+    {"ã¶","ã°","ã³","ã‚“ã ","ã‚“ã§","ã¹"},{"ã‚€","ã¾","ã¿","ã‚“ã ","ã‚“ã§","ã‚"},
+    {"ã‚‹","ã‚‰","ã‚Š","ã£ãŸ","ã£ã¦","ã‚Œ"},{"ã‚‹","","","ãŸ","ã¦","ã‚Œ"},
+    {"ã™ã‚‹","ã—","ã—","ã—ãŸ","ã—ã¦","ã™ã‚Œ"},{"æ¥ã‚‹","æ¥","æ¥","æ¥ãŸ","æ¥ã¦","æ¥ã‚Œ"},
+    {"ã","ã‹","ã","ã£ãŸ","ã£ã¦","ã‘"}
+};
+
+static void japanese_finite(char out[96], const Verb *verb, Tense tense, bool neg, bool polite, Mood mood) {
+    MdWriter w = {out,0,96,true};
+    const char *ending = japanese_forms[verb->conjugation].ending;
+    if (mood != DIRECTIVE && !polite && !neg && tense != PAST) {
+        md_write(&w,verb->ja);
+        return;
+    }
+    size_t stem = strlen(verb->ja) - strlen(ending);
+    memcpy(out,verb->ja,stem);
+    out[stem] = '\0';
+    w.len = stem;
+    if (mood == DIRECTIVE && !neg) {
+        md_write(&w,japanese_forms[verb->conjugation].te);
+        md_write(&w,"ãã ã•ã„");
+    } else if (polite && mood != DIRECTIVE) {
+        md_write(&w,japanese_forms[verb->conjugation].i);
+        md_write(&w,tense == PAST ? neg ? "ã¾ã›ã‚“ã§ã—ãŸ" : "ã¾ã—ãŸ" : neg ? "ã¾ã›ã‚“" : "ã¾ã™");
+    } else if (neg) {
+        md_write(&w,verb->conjugation == V_KURU ? "æ¥" : japanese_forms[verb->conjugation].a);
+        md_write(&w,mood == DIRECTIVE ? "ãªã„ã§ãã ã•ã„" : tense == PAST ? "ãªã‹ã£ãŸ" : "ãªã„");
+    } else md_write(&w,japanese_forms[verb->conjugation].ta);
+}
+
+
+static const char *copula(const Entity *e, Tense tense) {
+    if (tense == PAST) return e->head.plural ? "were" : "was";
+    return e->head.pronoun == &pronouns[P_I] ? "am" : e->head.plural ? "are" : "is";
+}
+
+static const char *japanese_predicate(const Predicate *p, Tense tense, bool neg, bool polite,
+                                     char scratch[96]) {
+    if (neg) {
+        const char *base = tense == PAST ? p->past_negative : p->negative;
+        if (!polite) return base;
+        MdWriter w = {scratch,0,96,true};
+        md_write(&w,base);
+        md_write(&w,"ã§ã™");
+        return scratch;
+    }
+    if (polite) return tense == PAST ? p->polite_past : p->polite;
+    return tense == PAST ? p->past : p->ja;
+}
+
+static const Modifier *predicate_quality(const Modifier *m) {
+    if (!m) return NULL;
+    for (size_t i = 0; i < sizeof(predicates)/sizeof(*predicates); ++i)
+        if (!strcmp(m->en,predicates[i].en)) return NULL;
+    return m;
+}
+
+static void japanese_quality(char out[96], const Modifier *quality, Tense tense,
+                             bool neg, bool polite, Join dependent) {
+    Slice stem = slice(quality->ja,strlen(quality->ja));
+    bool inflecting = consume_suffix(&stem,"ã„");
+    if (!inflecting) (void)consume_suffix(&stem,"ãª");
+    memcpy(out,stem.text,stem.bytes);
+    out[stem.bytes] = '\0';
+    MdWriter writer = {out,stem.bytes,96,true};
+    if (inflecting) {
+        md_write(&writer,tense == PAST ? neg ? "ããªã‹ã£ãŸ" : "ã‹ã£ãŸ" : neg ? "ããªã„" : "ã„");
+        if (polite) md_write(&writer,"ã§ã™");
+    } else {
+        const char *ending = tense == PAST ? neg ? "ã§ã¯ãªã‹ã£ãŸ" : polite ? "ã§ã—ãŸ" : "ã ã£ãŸ" :
+                             neg ? "ã§ã¯ãªã„" : polite ? "ã§ã™" :
+                             dependent == JOIN_IF ? "" : dependent > JOIN_IF ? "ãª" : "ã ";
+        md_write(&writer,ending);
+        if (neg && polite) md_write(&writer,"ã§ã™");
+    }
+}
+
+static const Verb state_change = {.en="become",.past="became",.ja="ãªã‚‹",.conjugation=V_RU};
+static const Verb state_persist = {.en="remain",.past="remained",.ja="ã„ã‚‹",.conjugation=V_ICHIDAN};
+static const Predicate state_persist_copula = {NULL,"ã ","ã ã£ãŸ","ã§ã¯ãªã„","ã§ã¯ãªã‹ã£ãŸ","ã§ã™","ã§ã—ãŸ"};
+
+static bool predicative_complement(const Clause *c, Slice *stem, bool *inflecting) {
+    const char *word = c->predicate ? c->predicate->ja : c->quality ? c->quality->ja : NULL;
+    if (!word) return false;
+    *stem = slice(word,strlen(word));
+    *inflecting = consume_suffix(stem,"ã„");
+    return *inflecting || consume_suffix(stem,"ã ") || consume_suffix(stem,"ãª");
+}
+
+static bool japanese_state_aspect(char out[96], const Clause *c, Tense tense, bool polite,
+                                  Join dependent, bool verbal_persistence) {
+    if (c->state_word && c->quality && !c->quality->ja) {
+        if (c->state_aspect != STATE_CHANGE || !c->state_word->japanese_verb) return false;
+        japanese_finite(out,c->state_word->japanese_verb,tense,c->negative,polite,STATEMENT);
+        return true;
+    }
+    Slice stem;
+    bool inflecting;
+    if (!predicative_complement(c,&stem,&inflecting)) return false;
+    if (stem.bytes >= 96u) return false;
+    memcpy(out,stem.text,stem.bytes);
+    out[stem.bytes] = '\0';
+    MdWriter w = {out,stem.bytes,96,true};
+    char aux[96];
+    if (c->state_aspect == STATE_CHANGE) {
+        md_write(&w,inflecting ? "ã" : "ã«");
+        japanese_finite(aux,&state_change,tense,c->negative,polite,STATEMENT);
+        md_write(&w,aux);
+    } else {
+        md_write(&w,inflecting ? "ã„ã¾ã¾" : "ãªã¾ã¾");
+        if (verbal_persistence) {
+            md_write(&w,"ã§");
+            japanese_finite(aux,&state_persist,tense,c->negative,polite,STATEMENT);
+            md_write(&w,aux);
+        } else if (tense == PRESENT && !c->negative && !polite && dependent >= JOIN_IF) {
+            if (dependent > JOIN_IF) md_write(&w,"ãª");
+        } else {
+            md_write(&w,japanese_predicate(&state_persist_copula,tense,c->negative,polite,aux));
+        }
+    }
+    return w.ok;
+}
+
+static void japanese_position(char out[96], const Clause *c, Tense tense, bool polite) {
+    static const Verb animated = {.ja="ã„ã‚‹",.conjugation=V_ICHIDAN};
+    static const Verb physical = {.ja="ã‚ã‚‹",.conjugation=V_RU};
+    bool animate = c->placement_subject_types == POSITION_ANIMATE;
+    if (!animate && c->negative && !polite) {
+        const char *form = tense == PAST ? "ãªã‹ã£ãŸ" : "ãªã„";
+        memcpy(out,form,strlen(form)+1u);
+        return;
+    }
+    japanese_finite(out,animate ? &animated : &physical,tense,c->negative,polite,STATEMENT);
+}
+
+static void japanese_te_form(char out[96], const Verb *verb) {
+    japanese_finite(out,verb,PAST,false,false,STATEMENT);
+    size_t bytes = strlen(out);
+    const char *ending = out+bytes-strlen("ãŸ");
+    memcpy(out+bytes-strlen("ãŸ"),!strcmp(ending,"ã ") ? "ã§" : "ã¦",sizeof("ã¦"));
+}
+
+static const char *japanese_progressive_suffix(Tense tense, bool neg, bool polite) {
+    if (polite) return tense == PAST ? (neg ? "ã„ã¾ã›ã‚“ã§ã—ãŸ" : "ã„ã¾ã—ãŸ") : (neg ? "ã„ã¾ã›ã‚“" : "ã„ã¾ã™");
+    return tense == PAST ? (neg ? "ã„ãªã‹ã£ãŸ" : "ã„ãŸ") : (neg ? "ã„ãªã„" : "ã„ã‚‹");
+}
+
+static void japanese_progressive(char out[96], const Verb *verb, Tense tense, bool neg, bool polite) {
+    japanese_te_form(out,verb);
+    MdWriter writer = {out,strlen(out),96,true};
+    md_write(&writer,japanese_progressive_suffix(tense,neg,polite));
+}
+
+static bool japanese_teiru(const Clause *c) {
+    return c->progressive || c->verbal_kind == VERBAL_RESULT_STATE ||
+           (c->perfect && (c->negative || c->tense == PAST ||
+                           c->verbal_kind == VERBAL_DURATIVE_STATE));
+}
+
+static void japanese_ability(char out[96], const Verb *verb, bool neg, bool polite) {
+    Slice base = slice(verb->ja,strlen(verb->ja));
+    bool compound = verb->conjugation == V_SURU && consume_suffix(&base,"ã™ã‚‹");
+    memcpy(out,base.text,base.bytes);
+    out[base.bytes] = '\0';
+    MdWriter writer = {out,base.bytes,96,true};
+    if (!compound) md_write(&writer,"ã“ã¨ãŒ");
+    md_write(&writer,neg ? polite ? "ã§ãã¾ã›ã‚“" : "ã§ããªã„" : polite ? "ã§ãã¾ã™" : "ã§ãã‚‹");
+}
+
+static bool inflected_condition(Join form) { return form == FORM_TARA || form == FORM_BA; }
+
+static bool replace_japanese_ending(char out[96], const char *ending, const char *replacement) {
+    Slice prefix = slice(out,strlen(out));
+    if (!consume_suffix(&prefix,ending)) return false;
+    size_t bytes = strlen(replacement);
+    if (prefix.bytes + bytes >= 96u) return false;
+    memcpy(out+prefix.bytes,replacement,bytes+1);
+    return true;
+}
+
+/* Return the predicative part before -ra or -ba. The -ta form used
+   to construct -tara places no past-time assertion in the clause. */
+static bool japanese_conditional(char out[96], const Clause *c, Join form, bool polite) {
+    Tense shape = form == FORM_TARA ? PAST : PRESENT;
+    if (c->place) {
+        japanese_position(out,c,shape,polite);
+    } else if (c->state_aspect != STATE_STATIC) {
+        if (!japanese_state_aspect(out,c,shape,polite,JOIN_NONE,false)) return false;
+    } else if (c->predicate) {
+        const char *word = japanese_predicate(c->predicate,shape,c->negative,polite,out);
+        if (word != out) memcpy(out,word,strlen(word)+1);
+    } else if (c->quality) {
+        if (!c->quality->ja && c->state_word)
+            japanese_progressive(out,c->state_word->japanese_verb,shape,c->negative,polite);
+        else japanese_quality(out,c->quality,shape,c->negative,polite,JOIN_NONE);
+    } else if (japanese_teiru(c)) {
+        japanese_progressive(out,c->verb,shape,c->negative,polite);
+    } else if (c->ability) {
+        japanese_ability(out,c->verb,c->negative,polite);
+        if (form == FORM_TARA) {
+            return polite
+                ? replace_japanese_ending(out,c->negative ? "ã¾ã›ã‚“" : "ã¾ã™",
+                                           c->negative ? "ã¾ã›ã‚“ã§ã—ãŸ" : "ã¾ã—ãŸ")
+                : replace_japanese_ending(out,c->negative ? "ãªã„" : "ã‚‹",
+                                           c->negative ? "ãªã‹ã£ãŸ" : "ãŸ");
+        }
+    } else {
+        if (!c->verb) return false;
+        japanese_finite(out,c->verb,shape,c->negative,polite,STATEMENT);
+        if (form == FORM_BA && !c->negative) {
+            Conjugation group = c->verb->conjugation;
+            return replace_japanese_ending(out,japanese_forms[group].ending,japanese_forms[group].e);
+        }
+    }
+    if (form == FORM_TARA) {
+        Slice text = slice(out,strlen(out));
+        return consume_suffix(&text,"ãŸ") || consume_suffix(&text,"ã ");
+    }
+    if (c->negative) {
+        return replace_japanese_ending(out,"ã§ã¯ãªã„","ã§ãªã‘ã‚Œ") ||
+               replace_japanese_ending(out,"ãªã„","ãªã‘ã‚Œ");
+    }
+    /* Non-verbal predicates use a copular or adjectival ending. The
+       progressive and ability auxiliaries here have an ichidan ending. */
+    return replace_japanese_ending(out,"ã ","ã§ã‚ã‚Œ") ||
+           replace_japanese_ending(out,"ã‚‹","ã‚Œ") ||
+           replace_japanese_ending(out,"ã„","ã‘ã‚Œ");
+}
+
+static bool alternate_japanese_condition(char out[96], Join form) {
+    if (form == FORM_TARA) return replace_japanese_ending(out,"ã§ã¯ãªã‹ã£ãŸ","ã§ãªã‹ã£ãŸ");
+    return replace_japanese_ending(out,"ã§ã‚ã‚Œ","ãªã‚‰") ||
+           replace_japanese_ending(out,"ã§ãªã‘ã‚Œ","ã§ã¯ãªã‘ã‚Œ");
+}
+
+static bool ambient_clause(const Clause *c) {
+    return c->verb && (c->verb->flags & VB_AMBIENT) != 0u;
+}
+
+static unsigned linked_role(const Verb *verb) {
+    return verb->roles & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE);
+}
+
+static unsigned entity_types(const Nominal *entity) {
+    if (entity->sense) return entity->sense_types;
+    if (entity->noun) return entity->noun->types;
+    if (entity->candidates.count) {
+        unsigned types = entity->candidates.incomplete_types;
+        for (size_t i = 0; i < entity->candidates.count; ++i) types |= entity->candidates.items[i].types;
+        return types;
+    }
+    if (entity->pronoun && entity->pronoun != &pronouns[P_IT] &&
+        entity->pronoun != &pronouns[P_THEY]) return MD_SEM_PERSON;
+    Slice name = entity->name;
+    if (consume_suffix(&name,"ã•ã‚“") || consume_suffix(&name,"æ°")) return MD_SEM_PERSON;
+    return MD_SEM_OTHER;
+}
+
+static bool fits_role(const Nominal *e, unsigned allowed) {
+    if (!allowed || (!attachable_nominal(e) && !e->pronoun)) return true;
+    unsigned types = entity_types(e);
+    return (types & (allowed|MD_SEM_OTHER)) != 0;
+}
+
+typedef struct { unsigned types, refined_types, subtypes; bool strict; } RoleConstraint;
+typedef enum { ROLE_EXCLUDED, ROLE_UNPROVED, ROLE_MATCH } RoleMatch;
+
+static RoleConstraint clause_role(const Clause *clause, size_t role) {
+    if (role >= 4u) {
+        if (role >= clause_entity_count(clause)) return (RoleConstraint){0};
+        const ArgumentRelation *relation = argument_relation(clause->arguments[role-4u].role);
+        return (RoleConstraint){.types=relation ? relation->types : 0};
+    }
+    if (role == 3 || (clause->place && role == 2)) return (RoleConstraint){.types=PLACE_TYPES};
+    if (clause->place && role == 0) return (RoleConstraint){.types=clause->placement_subject_types};
+    if (clause->predicative_sense && role == 0) {
+        const PredicativeSense *sense = clause->predicative_sense;
+        if (!clause->predicative_unbound) return (RoleConstraint){.types=sense->japanese_subjects};
+        unsigned types = 0;
+        for (size_t i = 0; i < sizeof(predicative_senses)/sizeof(*predicative_senses); ++i)
+            if (!strcmp(sense->surface.en,predicative_senses[i].surface.en))
+                types |= predicative_senses[i].english_subjects;
+        return (RoleConstraint){.types=types};
+    }
+    if (clause->state_word && !clause->observations && role == 0)
+        return (RoleConstraint){.types=POSITION_ANIMATE};
+    const Verb *verb = clause->semantic_roles ? clause->verb : NULL;
+    if (!verb) return (RoleConstraint){0};
+    unsigned flags = clause->argument_subtypes ? verb->flags : 0u;
+    if (role == 0)
+        return (RoleConstraint){.types=verb->subject_types,.refined_types=MD_SEM_ARTIFACT,
+                                .subtypes=(flags & VB_SUBJECT_CONVEYANCE) ? MD_FINE_CONVEYANCE : 0u};
+    if (role == 1) return (RoleConstraint){.types=verb->object_types};
+    unsigned types = verb->link_types;
+    if (flags & VB_LINK_BOARDABLE) {
+        if (clause->japanese_entry)
+            return (RoleConstraint){.types=types|MD_SEM_ANIMAL,.refined_types=MD_SEM_ARTIFACT|MD_SEM_ANIMAL,
+                                    .subtypes=MD_FINE_BOARDABLE|MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE};
+        return (RoleConstraint){.types=types,.refined_types=MD_SEM_ARTIFACT,.subtypes=MD_FINE_BOARDABLE};
+    }
+    if (flags & VB_ENTRY_ENCLOSED)
+        return (RoleConstraint){.types=types,.refined_types=MD_SEM_ARTIFACT,.subtypes=MD_FINE_ENTERABLE};
+    if (flags & VB_ENTRY_MOUNTED)
+        return (RoleConstraint){.types=types,.refined_types=MD_SEM_ARTIFACT|MD_SEM_ANIMAL,
+                                .subtypes=MD_FINE_MOUNTABLE|MD_FINE_BOARDABLE};
+    return (RoleConstraint){.types=types};
+}
+
+static RoleConstraint clause_argument(const Clause *clause, size_t role) {
+    RoleConstraint allowed = clause_role(clause,role);
+    allowed.strict = clause->strict_role_proof;
+    return allowed;
+}
+
+static RoleMatch subtype_match(RoleConstraint allowed, unsigned supported, unsigned excluded) {
+    if (supported & allowed.subtypes) return ROLE_MATCH;
+    return (excluded & allowed.subtypes) == allowed.subtypes ? ROLE_EXCLUDED : ROLE_UNPROVED;
+}
+
+static RoleMatch reading_match(const MdSense *reading, RoleConstraint allowed) {
+    if (!allowed.types) return ROLE_MATCH;
+    unsigned taxonomy = allowed.strict ? md_senses_reading_taxonomy(reading) : 0u;
+    unsigned types = md_senses_reconcile_role_types(reading->types,taxonomy);
+    unsigned matching = types & allowed.types;
+    if (!taxonomy && allowed.strict && !allowed.subtypes &&
+        md_senses_role_needs_taxonomy(types,allowed.types)) return ROLE_UNPROVED;
+    if (!matching) return types & MD_SEM_OTHER ?
+                          (allowed.subtypes ? ROLE_UNPROVED : ROLE_MATCH) : ROLE_EXCLUDED;
+    if (!allowed.subtypes || (matching & ~allowed.refined_types)) return ROLE_MATCH;
+    uint32_t excluded = 0;
+    unsigned supported = allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE) ?
+                         md_senses_entry_roles_for(reading,allowed.subtypes,&excluded) :
+                         md_senses_fine_roles(reading,&excluded);
+    return subtype_match(allowed,supported,excluded);
+}
+
+static RoleMatch nominal_argument_match(const Nominal *entity, RoleConstraint allowed) {
+    bool attested = allowed.strict && allowed.types && (entity->candidates.count || entity->sense);
+    if (!attested && !fits_role(entity,allowed.types)) return ROLE_EXCLUDED;
+    if ((!attested && !allowed.subtypes) || (!attachable_nominal(entity) && !entity->pronoun)) return ROLE_MATCH;
+    if (attested && entity->sense && !entity->sense_established && !allowed.subtypes) {
+        /* The previous frame may already have excluded some readings. Match
+           the surviving types without reopening the original candidate set. */
+        unsigned selected = entity->sense_types;
+        if (!selected || (selected & MD_SEM_OTHER)) return ROLE_UNPROVED;
+        if (!(selected & allowed.types)) return ROLE_EXCLUDED;
+        return (selected & ~allowed.types) ? ROLE_UNPROVED : ROLE_MATCH;
+    }
+    /* The Japanese plural personal form carries information that English
+       'they' does not supply before an antecedent is established. */
+    if (entity->japanese_source && entity->pronoun == &pronouns[P_THEY])
+        return (allowed.types & MD_SEM_PERSON) ? ROLE_MATCH : ROLE_EXCLUDED;
+    unsigned matching = entity_types(entity) & allowed.types;
+    if (entity->noun) {
+        if (matching & ~allowed.refined_types) return ROLE_MATCH;
+        uint32_t excluded = 0;
+        unsigned supported = allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE) ?
+                             md_senses_synset_entry_roles(entity->noun->synset,&excluded) :
+                             md_senses_synset_fine_roles(entity->noun->synset,&excluded);
+        return subtype_match(allowed,supported,excluded);
+    }
+    if (entity->sense_established && entity->sense) return reading_match(entity->sense,allowed);
+    const MdSenseSet *candidates = &entity->candidates;
+    RoleMatch first = ROLE_UNPROVED;
+    if (!candidates->count) return (matching & ~allowed.refined_types) ? ROLE_MATCH : ROLE_UNPROVED;
+    if (candidates->incomplete && (!candidates->incomplete_types ||
+        (candidates->incomplete_types & (allowed.types|MD_SEM_OTHER)))) return ROLE_UNPROVED;
+    for (size_t i = 0; i < candidates->count; ++i) {
+        RoleMatch result = reading_match(&candidates->items[i],allowed);
+        if (result == ROLE_UNPROVED || (i && result != first)) return ROLE_UNPROVED;
+        first = result;
+    }
+    return first;
+}
+
+static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
+    return nominal_argument_match(&entity->head,allowed);
+}
+
+static bool select_role_name(Entity *entity, RoleConstraint allowed) {
+    Nominal *nominal=&entity->head;
+    if (nominal_argument_match(nominal,allowed)!=ROLE_EXCLUDED ||
+        entity->relation!=NOMINAL_SIMPLE || !nominal->candidates.count || nominal->candidates.incomplete ||
+        nominal->noun || nominal->lexical.entry || nominal->sense || nominal->plural ||
+        nominal->determiner!=DET_NONE || nominal->expressed_determiner!=DET_NONE ||
+        nominal->possessor || nominal->adjective_count || !name_span(nominal->surface)) return false;
+    Nominal name={.surface=nominal->surface,.name=nominal->surface,.japanese_source=nominal->japanese_source};
+    if (nominal_argument_match(&name,allowed)==ROLE_EXCLUDED) return false;
+    *nominal=name;
+    return true;
+}
+
+static bool linked_place(const Clause *c, unsigned role) {
+    if (c->place) return true;
+    if (role == ARG_SITE) return true;
+    return role == ARG_DESTINATION && c->verb &&
+           (c->verb->link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT)) &&
+           !(c->verb->flags & (VB_LINK_BOARDABLE|VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED));
+}
+
+static bool locative_uncontested(const Clause *c) {
+    if (c->locative == LOCATIVE_LOCATION) return !present(&c->location) && !present(&c->site);
+    if (c->locative == LOCATIVE_SITE)
+        return !present(&c->site) && (!linked_place(c,c->adjunct) || !present(&c->location));
+    return true;
+}
+
+static bool clause_roles_match(Clause *clause) {
+    if (!clause->semantic_roles) return true;
+    Clause resolved=*clause;
+    Entity *fixed[] = {&resolved.subject,&resolved.object,&resolved.location,&resolved.site};
+    for (size_t i = 0; i < sizeof(fixed)/sizeof(*fixed); ++i)
+        if (argument_match(fixed[i],clause_argument(&resolved,i)) == ROLE_EXCLUDED &&
+            !select_role_name(fixed[i],clause_argument(&resolved,i))) return false;
+    for (size_t i = 0; i < resolved.argument_count; ++i)
+        if (argument_match(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)) == ROLE_EXCLUDED &&
+            !select_role_name(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)))
+            return false;
+    *clause=resolved;
+    return true;
+}
+
+static unsigned missing_roles(const Clause *c) {
+    unsigned supplied = (present(&c->object) ? ARG_DIRECT : 0u) | c->adjunct;
+    for (size_t i = 0; i < c->argument_count; ++i) supplied |= c->arguments[i].role;
+    return c->verb ? c->verb->required & ~supplied : 0;
+}
+
+typedef struct {
+    Clause best;
+    unsigned missing;
+    bool found, ambiguous;
+} ClauseChoice;
+
+static unsigned clause_choice_missing(const Clause *clause) {
+    unsigned absent = missing_roles(clause);
+    return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(&clause->subject) ? 1u : 0u) +
+           ((absent & ARG_DIRECT) ? 1u : 0u) + ((absent & ~ARG_DIRECT) ? 1u : 0u);
+}
+
+static bool same_clause_candidate(const Clause *a, const Clause *b) {
+    return a->verb == b->verb && a->predicate == b->predicate && a->quality == b->quality &&
+           a->state_aspect == b->state_aspect && a->place == b->place &&
+           a->placement_subject_types == b->placement_subject_types && a->tense == b->tense &&
+           a->negative == b->negative && a->mood == b->mood && a->ability == b->ability &&
+           a->progressive == b->progressive && a->perfect == b->perfect &&
+           a->verbal_kind == b->verbal_kind;
+}
+
+static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
+    unsigned missing = clause_choice_missing(candidate);
+    if (!choice->found || missing < choice->missing) {
+        choice->best = *candidate;
+        choice->missing = missing;
+        choice->found = true;
+        choice->ambiguous = false;
+    } else if (missing == choice->missing && !same_clause_candidate(&choice->best,candidate)) {
+        choice->ambiguous = true;
+    }
+}
+
+static bool clause_choice_result(const ClauseChoice *choice, Clause *out) {
+    if (!choice->found || choice->ambiguous) return false;
+    *out = choice->best;
+    return true;
+}
+
+static const Verb *clause_verbs(const Clause *c, size_t *count) {
+    *count = c->semantic_roles ? sizeof(contextual_verbs)/sizeof(*contextual_verbs) :
+                                 sizeof(verbs)/sizeof(*verbs);
+    return c->semantic_roles ? contextual_verbs : verbs;
+}
+
+static bool verb_available(const Clause *clause, const Verb *verb, bool english) {
+    return (clause->aspectual || !(verb->flags & VB_NEW)) &&
+           (clause->verbal_aspect || !(verb->flags & VB_VERBAL_NEW)) &&
+           (clause->composite_predicates || !verb_parts_id(verb)) &&
+           (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) || (clause->transport_entry && english)) &&
+           (!(verb->flags & VB_ENGLISH_ONLY) || english) && (!(verb->flags & VB_JAPANESE_ONLY) || !english);
+}
+
+static const Modifier *manner_english(Slice word) {
+    for (size_t i = 0; i < sizeof(manners)/sizeof(*manners); ++i)
+        if (exact(word,manners[i].en)) return &manners[i];
+    return NULL;
+}
+
+static int english_double_object(Slice *tokens, size_t n, size_t at, Clause *c) {
+    for (size_t boundary = at+1; boundary < n; ++boundary) {
+        size_t recipient = at, object = boundary;
+        Clause trial = *c;
+        trial.adjunct = ARG_RECIPIENT;
+        if (!entity_prefix(tokens,boundary,&recipient,true,&trial,&trial.location) ||
+            recipient != boundary || !entity_prefix(tokens,n,&object,true,&trial,&trial.object) ||
+            object != n || !clause_roles_match(&trial)) continue;
+        if (c->adjunct) return -1;
+        *c = trial;
+    }
+    return c->adjunct ? 1 : 0;
+}
+
+static const char *english_site_link(Slice word) {
+    return folded(word,"at") ? "at" : folded(word,"in") ? "in" : NULL;
+}
+
+static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, Clause *c) {
+    if (present(&c->site) || !entity_prefix(tokens,n,&at,true,c,&c->site) || at != n) return false;
+    c->site_link = link;
+    return true;
+}
+
+static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
+                                         const char *displaced_particle, Clause *c) {
+    const Verb *v = c->verb;
+    if (v->double_object) {
+        bool linked = false;
+        for (size_t i = at; i < n; ++i) if (folded(tokens[i],v->link)) linked = true;
+        if (!linked && n-at > 1) {
+            Clause trial = *c;
+            int parsed = english_double_object(tokens,n,at,&trial);
+            if (parsed < 0) return false;
+            if (parsed > 0) { *c = trial; return true; }
+        }
+    }
+    if (at < n && (v->roles & ARG_DIRECT) &&
+        !(v->link && *v->link && folded(tokens[at],v->link))) {
+        if (v->object_link && !folded(tokens[at++],v->object_link)) return false;
+        size_t begin = at;
+        size_t boundary = n;
+        if (displaced_particle) {
+            boundary = at;
+            while (boundary < n && !folded(tokens[boundary],displaced_particle)) ++boundary;
+            if (boundary == n) return false;
+        }
+        if (!entity_prefix(tokens,boundary,&at,true,c,&c->object)) return false;
+        if (c->interaction_activity)
+            c->interaction_object = slice(tokens[begin].text,
+                (size_t)(tokens[at-1].text-tokens[begin].text)+tokens[at-1].bytes);
+        if (displaced_particle) {
+            if (at != boundary) return false;
+            ++at;
+        }
+    }
+    if (displaced_particle && !present(&c->object)) return false;
+    if (at < n) {
+        if (c->locative == LOCATIVE_LOCATION || !v->link ||
+            (*v->link && !folded(tokens[at++],v->link))) return false;
+        c->adjunct = linked_role(v);
+        if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
+    }
+    return (c->lexical_entities || !missing_roles(c)) && clause_roles_match(c);
+}
+
+static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
+                                    const char *displaced_particle, Clause *c) {
+    if (!c->verb) return english_arguments_base_parse(tokens,n,at,displaced_particle,c);
+    Clause winner = {0};
+    bool found = false;
+    for (size_t boundary = at; boundary < n; ++boundary) {
+        for (size_t r = 0; r < sizeof(argument_relations)/sizeof(*argument_relations); ++r) {
+            unsigned role = argument_relations[r].role;
+            if (!argument_relations[r].english || !folded(tokens[boundary],argument_relations[r].english) ||
+                !(c->verb->roles & role) || clause_has_argument(c,role)) continue;
+            Clause trial = *c;
+            if (!clause_add_argument(&trial,role,(Entity){0})) continue;
+            Entity *argument = clause_entity(&trial,clause_entity_count(&trial)-1u);
+            size_t tail = boundary+1u;
+            if (!entity_prefix(tokens,n,&tail,true,&trial,argument) || tail != n ||
+                !english_arguments_parse(tokens,boundary,at,displaced_particle,&trial) ||
+                !clause_roles_match(&trial)) continue;
+            if (found) return false;
+            winner = trial;
+            found = true;
+        }
+    }
+    if (found) {
+        *c = winner;
+        return true;
+    }
+    return english_arguments_base_parse(tokens,n,at,displaced_particle,c);
+}
+
+static bool english_argument_groups(Slice *tokens, size_t n, size_t at,
+                                    const char *displaced_particle, Clause *c) {
+    if (!c->semantic_roles) return english_arguments_parse(tokens,n,at,displaced_particle,c);
+    if (c->locative_references && at < n && folded(tokens[n-1],"there")) {
+        unsigned role = linked_role(c->verb);
+        if (c->locative || present(&c->site) || role == ARG_RECIPIENT) return false;
+        Clause trial = *c;
+        if (linked_place(&trial,role)) {
+            trial.locative = LOCATIVE_LOCATION;
+            trial.adjunct = role;
+        } else {
+            if (role == ARG_DESTINATION) return false;
+            trial.locative = LOCATIVE_SITE;
+            trial.site_link = "at";
+        }
+        if (!english_arguments_parse(tokens,n-1,at,displaced_particle,&trial) ||
+            !locative_uncontested(&trial)) return false;
+        *c = trial;
+        return true;
+    }
+    Clause regular = *c;
+    if (english_arguments_parse(tokens,n,at,displaced_particle,&regular) &&
+        !(regular.adjunct == ARG_SITE && present(&regular.site))) {
+        *c = regular;
+        return true;
+    }
+    if (present(&c->site)) return false;
+    bool found = false;
+    Clause winner = {0};
+    for (size_t i = at; i < n; ++i) {
+        const char *link = english_site_link(tokens[i]);
+        if (!link) continue;
+        Clause trial = *c;
+        if (!english_site(tokens,n,i+1,link,&trial)) continue;
+        Slice last = i > at ? tokens[i-1] : (Slice){0};
+        bool separated = i > at && consume_suffix(&tokens[i-1],",");
+        bool parsed = english_arguments_parse(tokens,i,at,displaced_particle,&trial);
+        if (i > at) tokens[i-1] = last;
+        /* An unmarked phrase after a linked nominal may qualify that nominal. */
+        if (!parsed || trial.adjunct == ARG_SITE || (trial.adjunct && !separated)) continue;
+        if (found) return false;
+        winner = trial;
+        found = true;
+    }
+    if (found) *c = winner;
+    return found;
+}
+
+static size_t predicate_word_count(const char *const *words) {
+    size_t count = 0;
+    while (words[count]) ++count;
+    return count;
+}
+
+static bool predicate_words_match(const Slice *tokens, const char *const *words) {
+    for (size_t i = 0; words[i]; ++i)
+        if (!folded(tokens[i],words[i])) return false;
+    return true;
+}
+
+static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
+    if (c->extended && at < n) {
+        const Modifier *last = manner_english(tokens[n-1]);
+        if (last) {
+            if (c->manner || c->negative) return false;
+            c->manner = last;
+            --n;
+        }
+    }
+    if (!verb_parts_id(c->verb)) return english_argument_groups(tokens,n,at,NULL,c);
+    const PredicateParts *parts = verb_parts(c->verb);
+    size_t before = predicate_word_count(parts->before), after = predicate_word_count(parts->after);
+    if (after > n-at || !predicate_words_match(tokens+n-after,parts->after)) return false;
+    n -= after;
+    Clause attached = *c;
+    bool adjacent = before <= n-at && predicate_words_match(tokens+at,parts->before) &&
+                    english_argument_groups(tokens,n,at+before,NULL,&attached) &&
+                    (!parts->separable || !attached.object.head.pronoun);
+    if (!parts->separable) {
+        if (adjacent) *c = attached;
+        return adjacent;
+    }
+    /* A direct object can intervene only for an explicitly separable particle. */
+    Clause separated = *c;
+    bool split = english_argument_groups(tokens,n,at,parts->before[0],&separated);
+    if (adjacent == split) return false;
+    *c = adjacent ? attached : separated;
+    return true;
+}
+
+enum { MAX_TOKENS = 40 };
+
+static size_t english_tokens(Slice sentence, Slice tokens[MAX_TOKENS]) {
+    size_t n = 0;
+    while ((sentence = trim(sentence)).bytes) {
+        if (n == MAX_TOKENS) return 0;
+        size_t width = 0;
+        if (sentence.text[0] == '"') {
+            width = 1;
+            while (width < sentence.bytes && sentence.text[width] != '"') ++width;
+            if (width == sentence.bytes) return 0;
+            ++width;
+        } else if (sentence.bytes >= strlen("ã€Œ") && !memcmp(sentence.text,"ã€Œ",strlen("ã€Œ"))) {
+            width = strlen("ã€Œ");
+            while (width+strlen("ã€") <= sentence.bytes &&
+                   memcmp(sentence.text+width,"ã€",strlen("ã€"))) ++width;
+            if (width+strlen("ã€") > sentence.bytes) return 0;
+            width += strlen("ã€");
+        } else {
+            while (width < sentence.bytes && !blank((unsigned char)sentence.text[width])) ++width;
+        }
+        if (width < sentence.bytes && !blank((unsigned char)sentence.text[width])) return 0;
+        tokens[n++] = slice(sentence.text,width);
+        sentence.text += width;
+        sentence.bytes -= width;
+    }
+    return n;
+}
+
+static size_t english_front_site(Slice *tokens, size_t n, Clause *c) {
+    const char *link = n ? english_site_link(tokens[0]) : NULL;
+    if (!link) return 0;
+    for (size_t i = 1; i+1 < n; ++i) {
+        Slice saved = tokens[i];
+        if (!consume_suffix(&tokens[i],",")) continue;
+        Clause trial = *c;
+        bool parsed = english_site(tokens,i+1,1,link,&trial);
+        tokens[i] = saved;
+        if (parsed) {
+            trial.fronted_site = true;
+            *c = trial;
+            return i+1;
+        }
+        break;
+    }
+    return 0;
+}
+
+static bool token_time(Slice *tokens, size_t n, bool leading, const MdLanguageOptions *options,
+                       size_t *used, Time *time) {
+    for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
+        if (!time_available((Time)i,options->observations || options->interaction_activity) ||
+            (i == TIME_YET && (!options->semantic_roles || leading))) continue;
+        const char *t = times[i].en, *split = strchr(t,' ');
+        size_t width = split ? 2u : 1u;
+        if (width >= n) continue;
+        size_t at = leading ? 0 : n-width;
+        Slice a = tokens[at], b = tokens[at+width-1];
+        if (leading) {
+            (void)consume_suffix(&b,",");
+            a = width == 1 ? b : a;
+        }
+        Slice first = slice(t,split ? (size_t)(split-t) : strlen(t));
+        if (a.bytes != first.bytes) continue;
+        bool same = true;
+        for (size_t x = 0; x < first.bytes; ++x)
+            if (fold((unsigned char)a.text[x]) != (unsigned char)first.text[x]) same = false;
+        if (same && (width == 1 || folded(b,split+1))) {
+            *used = width;
+            *time = (Time)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool past_time(Time time) { return time == TIME_YESTERDAY || time == TIME_LAST_WEEK; }
+static bool future_time(Time time) { return time == TIME_TOMORROW || time == TIME_NEXT_WEEK; }
+
+/* Compare relative date intervals without consulting today's date. It is
+   contradictory only if no weekday and no day within either interval fit. */
+static bool ordered_intervals(Time earlier, Time later) {
+    const TimeWord *first = &times[earlier], *second = &times[later];
+    if (first->unit == TIME_UNBOUNDED || second->unit == TIME_UNBOUNDED) return true;
+    for (int weekday = 0; weekday < 7; ++weekday) {
+        int earliest = first->unit == TIME_DAY ? first->displacement : 7*first->displacement-weekday;
+        int latest = second->unit == TIME_DAY ? second->displacement : 7*second->displacement-weekday+6;
+        if (earliest <= latest) return true;
+    }
+    return false;
+}
+
+static bool auxiliary(Slice token, Tense *tense, bool *neg, bool *third, bool *simple) {
+    *neg = false;
+    *third = false;
+    *simple = false;
+    if (folded(token,"will") || folded(token,"won't")) {
+        *tense = FUTURE;
+        *neg = folded(token,"won't");
+        return true;
+    }
+    if (folded(token,"did") || folded(token,"didn't")) {
+        *tense = PAST;
+        *neg = folded(token,"didn't");
+        return true;
+    }
+    if (folded(token,"does") || folded(token,"doesn't") || folded(token,"do") || folded(token,"don't")) {
+        *tense = PRESENT;
+        *third = folded(token,"does") || folded(token,"doesn't");
+        *neg = folded(token,"doesn't") || folded(token,"don't");
+        *simple = true;
+        return true;
+    }
+    return false;
+}
+
+static bool clause_auxiliary(Slice token, Clause *c, bool *third, bool *simple, const char **be) {
+    if (c->aspectual) {
+        static const struct { const char *plain, *negative; Tense tense; bool third, simple; } perfect[] = {
+            {"have","haven't",PRESENT,false,true},{"has","hasn't",PRESENT,true,true},
+            {"had","hadn't",PAST,false,false}
+        };
+        for (size_t i = 0; i < sizeof(perfect)/sizeof(*perfect); ++i) {
+            bool negated = folded(token,perfect[i].negative);
+            if (!negated && !folded(token,perfect[i].plain)) continue;
+            c->tense = perfect[i].tense;
+            c->perfect = true;
+            c->negative = negated;
+            *third = perfect[i].third;
+            *simple = perfect[i].simple;
+            *be = NULL;
+            return true;
+        }
+        static const struct { const char *plain, *negative; Tense tense; } carriers[] = {
+            {"am",NULL,PRESENT},{"is","isn't",PRESENT},{"are","aren't",PRESENT},
+            {"was","wasn't",PAST},{"were","weren't",PAST}
+        };
+        for (size_t i = 0; i < sizeof(carriers)/sizeof(*carriers); ++i) {
+            bool negated = folded(token,carriers[i].negative);
+            if (!negated && !folded(token,carriers[i].plain)) continue;
+            c->tense = carriers[i].tense;
+            c->progressive = true;
+            c->negative = negated;
+            *be = carriers[i].plain;
+            *third = *simple = false;
+            return true;
+        }
+    }
+    if (c->semantic_roles && (folded(token,"can") || folded(token,"cannot") || folded(token,"can't"))) {
+        c->tense = PRESENT;
+        c->negative = !folded(token,"can");
+        c->ability = true;
+        *third = false;
+        *simple = false;
+        return true;
+    }
+    return auxiliary(token,&c->tense,&c->negative,third,simple);
+}
+
+static bool consume_not(Slice *tokens, size_t n, size_t *at, bool *negative) {
+    if (*at < n && folded(tokens[*at],"not")) {
+        if (*negative) return false;
+        *negative = true;
+        ++*at;
+    }
+    return true;
+}
+
+static const StateWord *state_word(Slice word) {
+    for (size_t i = 0; i < sizeof(state_words)/sizeof(*state_words); ++i)
+        if (folded(word,state_words[i].adjective.en)) return &state_words[i];
+    return NULL;
+}
+
+static const char *shortened_copula(Slice token, const Clause *c, Entity *subject) {
+    static const struct { const char *plain, *curved, *carrier; } forms[] = {
+        {"'m","â€™m","am"},{"'re","â€™re","are"},{"'s","â€™s","is"}
+    };
+    for (size_t i = 0; i < sizeof(forms)/sizeof(*forms); ++i) {
+        Slice base = token;
+        if (!(consume_suffix(&base,forms[i].plain) || consume_suffix(&base,forms[i].curved))) continue;
+        if (noun_value(base,true,false,DET_NONE,c,false,&subject->head) && subject->head.pronoun &&
+            !strcmp(copula(subject,PRESENT),forms[i].carrier)) return forms[i].carrier;
+    }
+    return NULL;
+}
+
+static bool english_state(Slice *tokens, size_t n, Clause *c) {
+    const char *contracted = shortened_copula(tokens[0],c,&c->subject);
+    size_t at = contracted ? 1u : 0u;
+    if (!contracted && (!entity_prefix(tokens,n,&at,false,c,&c->subject) || at == n)) return false;
+    if (c->subject.head.pronoun != &pronouns[P_I] && c->subject.head.pronoun != &pronouns[P_WE]) return false;
+    const char *start = contracted ? c->subject.head.surface.text+c->subject.head.surface.bytes : tokens[at].text;
+    bool third = false, simple = false;
+    const char *be = contracted;
+    if (contracted || clause_auxiliary(tokens[at],c,&third,&simple,&be)) {
+        if (!contracted) ++at;
+        if (c->ability || (be && strcmp(be,copula(&c->subject,c->tense))) ||
+            (simple && third != third_singular(&c->subject)) ||
+            !consume_not(tokens,n,&at,&c->negative)) return false;
+        if (be) {
+            if (at < n && folded(tokens[at],"feeling")) ++at;
+        } else {
+            if (at == n || !(folded(tokens[at],"feel") ||
+                (c->tense == FUTURE && folded(tokens[at],"be")))) return false;
+            ++at;
+        }
+    } else {
+        static const Verb feel = {.en="feel",.past="felt"};
+        char finite[32];
+        english_finite(finite,&feel,PRESENT,third_singular(&c->subject));
+        if (folded(tokens[at],feel.past)) c->tense = PAST;
+        else if (!folded(tokens[at],finite)) return false;
+        ++at;
+    }
+    if (!c->negative && at+1 < n &&
+        (folded(tokens[at],"very") || folded(tokens[at],"really") ||
+         folded(tokens[at],"quite") || folded(tokens[at],"rather"))) ++at;
+    else if (c->interaction_activity && !c->negative && at+2 < n &&
+             folded(tokens[at],"a") && folded(tokens[at+1],"little")) at += 2;
+    if (at+1 != n || !(c->state_word = state_word(tokens[at]))) return false;
+    c->finite_surface = slice(start,(size_t)(tokens[at].text-start)+tokens[at].bytes);
+    return true;
+}
+
+static const PredicativeSense *predicative_sense(Slice word) {
+    for (size_t i = 0; i < sizeof(predicative_senses)/sizeof(*predicative_senses); ++i)
+        if (folded(word,predicative_senses[i].surface.en)) return &predicative_senses[i];
+    return NULL;
+}
+
+static bool english_predicative(Slice word, Clause *c) {
+    if (c->predicative_aspect && (c->predicative_sense = predicative_sense(word))) {
+        c->quality = &c->predicative_sense->surface;
+        c->predicative_unbound = true;
+        return true;
+    }
+    for (size_t i = 0; i < sizeof(predicates)/sizeof(*predicates); ++i)
+        if (folded(word,predicates[i].en)) {
+            c->predicate = &predicates[i];
+            return true;
+        }
+    if (c->semantic_roles) c->quality = predicate_quality(adjective_english(word));
+    if (!c->quality && c->predicative_aspect) {
+        const StateWord *state = state_word(word);
+        if (state && (state->adjective.ja || state->japanese_verb)) {
+            c->state_word = state;
+            c->quality = &state->adjective;
+        }
+    }
+    return c->quality != NULL && (!c->state_word || clause_roles_match(c));
+}
+
+static bool english_verbal_result(Slice word, Clause *c) {
+    if (!c->verbal_aspect) return false;
+    size_t count;
+    const Verb *inventory = clause_verbs(c,&count);
+    const Verb *winner = NULL;
+    for (size_t i = 0; i < count; ++i) {
+        const Verb *verb = &inventory[i];
+        const VerbAspect *aspect = verb_aspect(verb);
+        if (!aspect->english_copular_input || !folded(word,aspect->english_state) ||
+            !verb_available(c,verb,true)) continue;
+        Clause trial = *c;
+        trial.verb = verb;
+        if (!clause_roles_match(&trial)) continue;
+        if (winner) return false;
+        winner = verb;
+    }
+    if (!winner) return false;
+    c->verb = winner;
+    c->verbal_kind = VERBAL_RESULT_STATE;
+    return true;
+}
+
+static bool english_predicative_complement(Slice *tokens, size_t n, size_t at, Clause *c) {
+    if (at+1 == n) {
+        if (c->locative_references && folded(tokens[at],"there")) {
+            if (c->locative || present(&c->site)) return false;
+            c->place = PLACE_AT;
+            c->placement_subject_types = POSITION_ANIMATE | POSITION_PHYSICAL;
+            c->locative = LOCATIVE_LOCATION;
+            return true;
+        }
+        return english_verbal_result(tokens[at],c) || english_predicative(tokens[at],c);
+    }
+    if (!c->predicative_aspect || at+1 >= n || present(&c->site)) return false;
+    PositionalRelation relation = folded(tokens[at],"at") ? PLACE_AT :
+                                  folded(tokens[at],"in") ? PLACE_WITHIN : PLACE_NONE;
+    if (!relation) return false;
+    Clause trial = *c;
+    trial.place = relation;
+    trial.placement_subject_types = POSITION_ANIMATE | POSITION_PHYSICAL;
+    ++at;
+    if (!entity_prefix(tokens,n,&at,true,&trial,&trial.location) || at != n ||
+        !clause_roles_match(&trial)) return false;
+    *c = trial;
+    return true;
+}
+
+static bool parse_english_copula(Slice *tokens, size_t n, bool question, Clause *c) {
+    if (c->observations) return !question && english_state(tokens,n,c);
+    size_t at = 0;
+    Slice carrier;
+    if (question) {
+        carrier = tokens[at++];
+        if (!entity_prefix(tokens,n,&at,false,c,&c->subject)) return false;
+    } else {
+        Entity subject = {0};
+        const char *contracted = c->predicative_aspect && !present(&c->subject) ?
+                                 shortened_copula(tokens[0],c,&subject) : NULL;
+        if (contracted) {
+            c->subject = subject;
+            carrier = slice(contracted,strlen(contracted));
+            at = 1;
+        } else {
+            if ((!present(&c->subject) && !entity_prefix(tokens,n,&at,false,c,&c->subject)) || at == n)
+                return false;
+            carrier = tokens[at++];
+        }
+    }
+    if (folded(carrier,copula(&c->subject,PRESENT))) c->tense = PRESENT;
+    else if (folded(carrier,copula(&c->subject,PAST))) c->tense = PAST;
+    else if (c->predicative_aspect) {
+        bool third, simple;
+        const char *be = NULL;
+        if (!clause_auxiliary(carrier,c,&third,&simple,&be) || !be ||
+            strcmp(be,copula(&c->subject,c->tense))) return false;
+        c->progressive = false;
+    } else return false;
+    return consume_not(tokens,n,&at,&c->negative) && at < n && english_predicative_complement(tokens,n,at,c);
+}
+
+static bool english_state_aspect(Slice form, Slice word, bool auxiliary, Clause *c) {
+    static const Verb *const carriers[] = {&state_change,&state_persist};
+    if (!c->predicative_aspect || c->manner || c->progressive || c->ability) return false;
+    for (size_t i = 0; i < sizeof(carriers)/sizeof(*carriers); ++i) {
+        const Verb *carrier = carriers[i];
+        char finite[32];
+        english_finite(finite,carrier,PRESENT,third_singular(&c->subject));
+        bool past = !auxiliary && folded(form,carrier->past);
+        if (!past && !folded(form,auxiliary ? carrier->en : finite)) continue;
+        Clause trial = *c;
+        trial.state_aspect = i == 0 ? STATE_CHANGE : STATE_PERSIST;
+        if (past) trial.tense = PAST;
+        if (!english_predicative(word,&trial)) return false;
+        Slice stem;
+        bool inflecting;
+        if (!predicative_complement(&trial,&stem,&inflecting) &&
+            !(trial.state_aspect == STATE_CHANGE && trial.state_word && trial.state_word->japanese_verb))
+            return false;
+        *c = trial;
+        return true;
+    }
+    return false;
+}
+
+static const char *english_participle(const Verb *verb);
+
+static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Clause *shared,
+                               Clause *c) {
+    size_t at = 0;
+    Slice form;
+    bool has_aux = false, aux_third = false, simple = false;
+    const char *be = NULL;
+    if (question) {
+        if (!clause_auxiliary(tokens[at++],c,&aux_third,&simple,&be) ||
+            !entity_prefix(tokens,n,&at,false,c,&c->subject)) return false;
+        has_aux = true;
+    } else {
+        if ((!present(&c->subject) && !entity_prefix(tokens,n,&at,false,c,&c->subject)) || at == n)
+            return false;
+        if (c->interaction_activity && at)
+            c->interaction_subject = slice(tokens[0].text,
+                (size_t)(tokens[at-1].text-tokens[0].text)+tokens[at-1].bytes);
+        if (clause_auxiliary(tokens[at],c,&aux_third,&simple,&be)) {
+            has_aux = true;
+            ++at;
+        } else if (shared && shared->future_auxiliary && !shared->negative) {
+            c->tense = FUTURE;
+            has_aux = true;
+        }
+    }
+    if (has_aux && ((be && strcmp(be,copula(&c->subject,c->tense))) ||
+        (simple && aux_third != third_singular(&c->subject)) ||
+        !consume_not(tokens,n,&at,&c->negative))) return false;
+    c->future_auxiliary = has_aux && c->tense == FUTURE;
+    if (at == n) return false;
+    if (c->extended && (c->manner = manner_english(tokens[at]))) {
+        if (c->negative || ++at == n) return false;
+    }
+    form = tokens[at++];
+    if ((!c->manner && has_aux && !c->progressive && !c->ability && folded(form,"be") && at < n &&
+         english_predicative_complement(tokens,n,at,c)) ||
+        (at+1 == n && english_state_aspect(form,tokens[at],has_aux,c))) return true;
+    while (c->aspectual && at < n) {
+        if (c->future_auxiliary && !c->perfect && folded(form,"have")) {
+            c->perfect = true;
+            form = tokens[at++];
+            continue;
+        }
+        if ((c->future_auxiliary && !c->perfect && folded(form,"be")) ||
+            (c->perfect && folded(form,"been"))) {
+            c->progressive = true;
+            form = tokens[at++];
+            continue;
+        }
+        break;
+    }
+    size_t count;
+    const Verb *inventory = clause_verbs(c,&count);
+    ClauseChoice choice = {0};
+    for (size_t i = 0; i < count; ++i) {
+        Clause trial = *c;
+        trial.verb = &inventory[i];
+        if (!verb_available(&trial,trial.verb,true)) continue;
+        if (ambient_clause(&trial) &&
+            (trial.ability || trial.subject.head.pronoun != &pronouns[P_IT])) continue;
+        if (trial.progressive) {
+            if (!(trial.verb->flags & VB_ACTIVITY)) continue;
+            char form_ing[32];
+            english_progressive(form_ing,trial.verb);
+            if (!folded(form,form_ing)) continue;
+        } else if (trial.perfect) {
+            const char *participle = english_participle(trial.verb);
+            if (!participle || !folded(form,participle)) continue;
+        } else if (has_aux) {
+            if (!folded(form,trial.verb->en)) continue;
+        } else {
+            char finite[32];
+            english_finite(finite,trial.verb,PRESENT,third_singular(&trial.subject));
+            bool present_form = folded(form,finite), past_form = folded(form,trial.verb->past);
+            if (!(present_form || past_form)) continue;
+            if (shared && shared->verb && shared->negative && folded(form,trial.verb->en)) return false;
+            if (present_form && past_form) {
+                if (!trial.temporal_evidence && !trial.time) return false;
+                /* Today, this week and habitual periods can include the past
+                   and the present. They do not determine this finite form. */
+                trial.ambiguous_tense = trial.temporal_evidence && trial.time != TIME_NOW &&
+                                        !past_time(trial.time) && !future_time(trial.time);
+            }
+            trial.tense = past_form && (!present_form || past_time(trial.time)) ? PAST : PRESENT;
+        }
+        if (!trial.semantic_roles) {
+            *c = trial;
+            return english_tail(tokens,n,at,c);
+        }
+        if (ambient_clause(&trial)) trial.subject = (Entity){0};
+        if (!english_tail(tokens,n,at,&trial)) continue;
+        if (trial.verbal_aspect) {
+            if (trial.progressive) trial.verbal_kind = VERBAL_ACTIVITY;
+            else if (!trial.ability && verb_aspect(trial.verb)->aspect == VERBAL_DURATIVE_STATE) {
+                trial.verbal_kind = VERBAL_DURATIVE_STATE;
+                if (!trial.perfect)
+                    trial.progressive = trial.tense != FUTURE && !future_time(trial.time);
+            }
+        }
+        if (trial.interaction_activity) trial.finite_surface = form;
+        clause_choice_consider(&choice,&trial);
+    }
+    return clause_choice_result(&choice,c);
+}
+
+static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
+    size_t at = folded(tokens[0],"please") ? 1u : 0u;
+    if (at == n) return false;
+    if (folded(tokens[at],"don't")) c->negative = true, ++at;
+    if (at+1 < n && folded(tokens[at],"do") && folded(tokens[at+1],"not")) {
+        c->negative = true;
+        at += 2;
+    }
+    if (at == n) return false;
+    if (c->extended && (c->manner = manner_english(tokens[at]))) {
+        if (c->negative || ++at == n) return false;
+    }
+    Slice form = tokens[at++];
+    size_t count;
+    const Verb *inventory = clause_verbs(c,&count);
+    ClauseChoice choice = {0};
+    for (size_t i = 0; i < count; ++i) {
+        if (!folded(form,inventory[i].en) || (inventory[i].flags & VB_AMBIENT) ||
+            !verb_available(c,&inventory[i],true)) continue;
+        Clause trial = *c;
+        trial.verb = &inventory[i];
+        trial.mood = DIRECTIVE;
+        if (!trial.semantic_roles) {
+            *c = trial;
+            return english_tail(tokens,n,at,c);
+        }
+        if (!english_tail(tokens,n,at,&trial)) continue;
+        clause_choice_consider(&choice,&trial);
+    }
+    return clause_choice_result(&choice,c);
+}
+
+static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *shared,
+                          bool sentence_question, Clause *out) {
+    bool question = consume_suffix(&s,"?") || sentence_question;
+    if (question && shared) return false;
+    if (!question) {
+        if (!consume_suffix(&s,".")) (void)consume_suffix(&s,"!");
+    }
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(s,tokens), width = 0;
+    if (!n) return false;
+    Time time = TIME_NONE;
+    Slice time_surface = {0};
+    Slice *start = tokens;
+    bool fronted_time = token_time(tokens,n,true,o,&width,&time);
+    if (fronted_time) {
+        if (o->observations || o->interaction_activity) {
+            Slice last = tokens[width-1];
+            (void)consume_suffix(&last,",");
+            time_surface = slice(tokens[0].text,(size_t)(last.text-tokens[0].text)+last.bytes);
+        }
+        n -= width;
+        start += width;
+    } else if (token_time(tokens,n,false,o,&width,&time)) {
+        if (o->observations || o->interaction_activity)
+            time_surface = slice(tokens[n-width].text,(size_t)(tokens[n-1].text-tokens[n-width].text)+tokens[n-1].bytes);
+        n -= width;
+    } else if (shared && shared->fronted_time) {
+        time = shared->time;
+        fronted_time = true;
+    }
+    if (!n) return false;
+    Clause frame = {.time=time,.time_surface=time_surface,.observations=o->observations,
+                    .interaction_activity=o->interaction_activity,
+                    .nominal_relations=o->nominal_relations,
+                    .extended=o->extended,.contextual=o->contextual,
+                    .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
+                    .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
+                    .strict_role_proof=o->strict_role_proof,
+                    .composite_predicates=o->composite_predicates,
+                    .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
+                    .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
+                    .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
+                    .locative_references=o->locative_references,.mood=question ? QUESTION : STATEMENT};
+    if (o->locative_references && !question && n > 2u && folded(start[0],"there,")) {
+        frame.locative = LOCATIVE_SITE;
+        frame.site_link = "at";
+        frame.fronted_site = true;
+        ++start;
+        --n;
+    } else if (o->semantic_roles) {
+        size_t site = english_front_site(start,n,&frame);
+        start += site;
+        n -= site;
+    }
+    bool subject_wh = false;
+    bool stranded_wh = false;
+    unsigned stranded_role=0;
+    DialogueWhKind wh_kind=question && !shared && n ? dialogue_wh_kind(start[0],true) : DIALOGUE_WH_NONE;
+    if (wh_kind != DIALOGUE_WH_NONE && n > 1u) {
+        Slice variable = start[0];
+        bool third=false, simple=false;
+        const char *be=NULL;
+        subject_wh = !clause_auxiliary(start[1],&frame,&third,&simple,&be);
+        Entity entity={.head={.opaque=true,.surface=variable}};
+        if (subject_wh) frame.subject=entity;
+        ++start;
+        --n;
+        if (!subject_wh && n && (folded(start[n-1u],"to") ||
+                                 folded(start[n-1u],"at") || folded(start[n-1u],"in"))) {
+            Slice link=start[n-1u];
+            stranded_role=folded(link,"to") ? ARG_RECIPIENT|ARG_DESTINATION : ARG_SITE;
+            frame.location=entity;
+            frame.adjunct=stranded_role;
+            stranded_wh=true;
+            --n;
+        } else if (!subject_wh && wh_kind==DIALOGUE_WH_SITE) frame.site=entity;
+        else if (!subject_wh) frame.object=entity;
+    }
+    size_t subject_at = question && !subject_wh ? 1u : 0u;
+    if (!n || (o->locative_references && subject_at < n && folded(start[subject_at],"there"))) return false;
+    if (shared) frame.subject = shared->subject;
+    Clause c = frame;
+    bool parse_inversion = question && !subject_wh;
+    bool found = parse_english_copula(start,n,parse_inversion,&c);
+    if (!found) {
+        c = frame;
+        found = parse_english_verb(start,n,parse_inversion,shared,&c);
+    }
+    if (found && stranded_wh) {
+        unsigned linked=linked_role(c.verb);
+        if (!(linked & stranded_role)) return false;
+        c.adjunct=linked & stranded_role;
+    }
+    if (!found && !question && !shared) {
+        c = frame;
+        found = parse_directive(start,n,&c);
+    }
+    if (!found || !locative_uncontested(&c) || (time == TIME_YET && !c.negative) || (c.mood != DIRECTIVE &&
+        ((past_time(time) && c.tense != PAST) || (future_time(time) && c.tense == PAST)))) return false;
+    if (o->observations && future_time(time) && c.tense != FUTURE) return false;
+    if (future_time(time) && c.tense == PRESENT && c.mood != DIRECTIVE) c.tense = FUTURE;
+    *out = c;
+    return true;
+}
+
+static bool particle_at(Slice s, size_t at, const char *key) {
+    size_t n = strlen(key);
+    return n <= s.bytes-at && !memcmp(s.text+at,key,n);
+}
+
+static Slice after_japanese_constituent(Slice rest, const Clause *c) {
+    if (!c->reader_commas) return rest;
+    rest = trim(rest);
+    (void)consume_prefix(&rest,"ã€");
+    return rest;
+}
+
+static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *topic);
+
+static bool japanese_arguments(Slice s, Clause *c) {
+    s = trim(s);
+    if (!s.bytes) {
+        if (c->compose_dialogue && !present(&c->subject)) {
+            static const char speaker[] = "ç§";
+            Entity inferred = {0};
+            if (!japanese_entity(slice(speaker,sizeof(speaker)-1u),false,true,c,&inferred)) return false;
+            c->subject = inferred;
+        }
+        return clause_roles_match(c);
+    }
+    if (!c->verb && !c->semantic_roles) return false;
+    if (c->aspectual && !c->time) {
+        size_t longest = 0;
+        if (c->observations || c->interaction_activity) {
+            for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
+                size_t width = strlen(times[i].ja);
+                if (width > longest && particle_at(s,0,times[i].ja)) longest = width;
+            }
+        }
+        for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
+            Slice rest = s;
+            size_t width = strlen(times[i].ja);
+            if (!time_available((Time)i,c->observations || c->interaction_activity) || (longest && width != longest) ||
+                !consume_prefix(&rest,times[i].ja)) continue;
+            if (c->observations || c->interaction_activity) (void)consume_prefix(&rest,"ã¯");
+            (void)consume_prefix(&rest,"ã€");
+            Clause trial = *c;
+            trial.time = (Time)i;
+            if (c->observations || c->interaction_activity) trial.time_surface = slice(s.text,width);
+            if (!japanese_arguments(rest,&trial)) continue;
+            *c = trial;
+            return true;
+        }
+    }
+    if (c->observations && !c->negative && c->finite_surface.bytes) {
+        static const struct { const char *text; bool dialogue; } degree[] = {
+            {"ã¨ã¦ã‚‚",false},{"ã‹ãªã‚Š",false},{"ã™ã”ã",false},{"æœ¬å½“ã«",false},{"ã»ã‚“ã¨ã«",false},
+            {"å°‘ã—",true},{"ã‚„ã‚„",true}
+        };
+        for (size_t i = 0; i < sizeof(degree)/sizeof(*degree); ++i) {
+            if ((degree[i].dialogue && !c->interaction_activity) || !exact(s,degree[i].text)) continue;
+            c->finite_surface = slice(s.text,(size_t)(c->finite_surface.text-s.text)+c->finite_surface.bytes);
+            return clause_roles_match(c);
+        }
+    }
+    if (c->extended && !c->manner && !c->negative) {
+        for (size_t i = 0; i < sizeof(manners)/sizeof(*manners); ++i) {
+            Slice rest = s;
+            if (!consume_prefix(&rest,manners[i].ja)) continue;
+            Clause trial = *c;
+            trial.manner = &manners[i];
+            if (!japanese_arguments(after_japanese_constituent(rest,&trial),&trial)) continue;
+            *c = trial;
+            return true;
+        }
+    }
+    static const ArgumentRelation position_particles[] = {
+        {ARG_DESTINATION,NULL,"ã®ä¸­ã«",0},{ARG_DESTINATION,NULL,"ã«",0},
+        {ARG_SUBJECT,NULL,"ã¯",0},{ARG_SUBJECT,NULL,"ãŒ",0}
+    };
+    const ArgumentRelation *particles = c->place ? position_particles : argument_relations;
+    size_t count = c->place ? sizeof(position_particles)/sizeof(*position_particles) :
+                             sizeof(argument_relations)/sizeof(*argument_relations);
+    for (size_t i = 0; i < count; ++i) {
+        const ArgumentRelation *p = &particles[i];
+        unsigned role = (c->place ? ARG_DESTINATION : c->verb ? c->verb->roles : 0u) & p->role;
+        if (p->japanese && !strcmp(p->japanese,"ã¸") && c->verb &&
+            (c->verb->roles & ARG_RECIPIENT) && !(c->verb->roles & ARG_DESTINATION))
+            role = ARG_RECIPIENT;
+        bool site = c->semantic_roles && p->role == ARG_SITE && !role;
+        if (site) {
+            if (present(&c->site) || c->locative == LOCATIVE_SITE) continue;
+            role = ARG_SITE;
+        } else if (c->semantic_roles && p->role == ARG_SUBJECT) {
+            if (present(&c->subject) || c->mood == DIRECTIVE) continue;
+            role = ARG_SUBJECT;
+        } else if (!role ||
+                   (role == ARG_DIRECT && present(&c->object)) ||
+                   ((role & (ARG_DESTINATION|ARG_RECIPIENT)) && c->adjunct != 0) ||
+                   (role == ARG_SITE && present(&c->site)) ||
+                   (!(role & (ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_SUBJECT)) &&
+                    clause_has_argument(c,role))) continue;
+        for (size_t at = 1; at < s.bytes; ++at) {
+            Entity argument = {0};
+            if (!p->japanese || !particle_at(s,at,p->japanese)) continue;
+            Slice raw = trim(slice(s.text,at));
+            size_t after = at+strlen(p->japanese);
+            if (!strcmp(p->japanese,"ã¸") && role == ARG_RECIPIENT &&
+                particle_at(s,after,"ã®")) after += strlen("ã®");
+            Clause trial = *c;
+            if (c->locative_references && exact(raw,"ãã“")) {
+                if (c->locative || (role != ARG_SITE && role != ARG_DESTINATION) || !linked_place(c,role) ||
+                    (c->place && i == 0)) continue;
+                /* Clause-initial ãã“ã§ also introduces a consequence. */
+                if (role == ARG_SITE && !present(&c->subject) && !present(&c->object) &&
+                    !c->adjunct && !c->time && !c->manner) continue;
+                trial.locative = site ? LOCATIVE_SITE : LOCATIVE_LOCATION;
+            } else if (c->dialogue_references && role == ARG_DIRECT && japanese_dialogue_reference(raw,NULL)) {
+                argument = (Entity){.head={.opaque=true,.surface=raw}};
+            } else if (!japanese_entity(slice(s.text,at),role != ARG_SUBJECT,true,c,&argument)) continue;
+            if (site) { trial.site = argument; trial.site_link = "at"; }
+            else if (role == ARG_SUBJECT) {
+                trial.subject = argument;
+                if (c->interaction_activity) trial.interaction_subject = raw;
+            } else if (role == ARG_DIRECT) {
+                trial.object = argument;
+                if (c->interaction_activity) trial.interaction_object = raw;
+            } else if (role & (ARG_DESTINATION|ARG_RECIPIENT)) {
+                trial.location = argument;
+                trial.adjunct = role;
+                trial.location_marker = p->japanese;
+                if (c->place) trial.place = i == 0 ? PLACE_WITHIN : PLACE_AT;
+            } else if (!clause_add_argument(&trial,role,argument)) continue;
+            if (!c->place && c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
+                particle_at(s,after,"ã¯")) {
+                if (site) trial.site_topic = true;
+                else trial.topic_location_particle = p->japanese;
+                after += strlen("ã¯");
+            }
+            Slice rest = after_japanese_constituent(slice(s.text+after,s.bytes-after),&trial);
+            if (japanese_arguments(rest,&trial)) {
+                *c = trial;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool japanese_participants(Slice s, const Clause *shared, Clause *c) {
+    static const char *const markers[] = {"ã¯","ãŒ"};
+    s = trim(s);
+    if (c->semantic_roles) {
+        if (!japanese_arguments(s,c)) return false;
+        if (shared && c->mood == STATEMENT && !present(&c->subject)) c->subject = shared->subject;
+        return clause_roles_match(c) && locative_uncontested(c);
+    }
+    if (c->mood == DIRECTIVE) return japanese_arguments(s,c);
+    for (size_t i = 0; i < sizeof(markers)/sizeof(*markers); ++i) {
+        size_t n = strlen(markers[i]);
+        for (size_t at = 1; at < s.bytes; ++at) {
+            Entity subject;
+            if (!particle_at(s,at,markers[i]) || !japanese_entity(slice(s.text,at),false,true,c,&subject))
+                continue;
+            Clause trial = *c;
+            trial.subject = subject;
+            Slice rest = after_japanese_constituent(slice(s.text+at+n,s.bytes-at-n),&trial);
+            if (japanese_arguments(rest,&trial)) {
+                *c = trial;
+                return true;
+            }
+        }
+    }
+    if (c->mood != STATEMENT || (!shared && !c->semantic_roles)) return false;
+    if (shared) c->subject = shared->subject;
+    return japanese_arguments(s,c);
+}
+
+static bool ordered_time(Join join) { return join == JOIN_BEFORE || join == JOIN_AFTER; }
+
+static Tense japanese_relative_tense(Join join) { return join == JOIN_BEFORE ? PRESENT : PAST; }
+
+static const char *dependent_predicate(const Predicate *p, Join join, const char *normal,
+                                       char scratch[96]) {
+    Slice stem = slice(p->ja,strlen(p->ja));
+    if (join < JOIN_IF || normal != p->ja || !consume_suffix(&stem,"ã ")) return normal;
+    memcpy(scratch,stem.text,stem.bytes);
+    const char *ending = join == JOIN_IF ? "" : "ãª";
+    memcpy(scratch+stem.bytes,ending,strlen(ending)+1);
+    return scratch;
+}
+
+static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join dependent,
+                           const Clause *shared, Clause *out) {
+    Slice s = input;
+    bool inflected = inflected_condition(dependent);
+    bool hypothetical = o->conditional_inflection && (dependent == JOIN_IF || inflected) &&
+                        consume_prefix(&s,"ã‚‚ã—");
+    if (hypothetical) {
+        s = trim(s);
+        (void)consume_prefix(&s,"ã€");
+        s = trim(s);
+    }
+    bool question = consume_suffix(&s,"ï¼Ÿ") || consume_suffix(&s,"?");
+    if (!question) {
+        if (!consume_suffix(&s,"ã€‚") && !consume_suffix(&s,"ï¼")) (void)consume_suffix(&s,".");
+    }
+    if (consume_suffix(&s,"ã‹")) question = true;
+    if (question) (void)consume_suffix(&s,"ã®");
+    Time time = TIME_NONE;
+    for (size_t i = 1; !o->observations && i < TIME_RECENTLY; ++i)
+        if ((i != TIME_YET || o->semantic_roles) && consume_prefix(&s,times[i].ja)) {
+            (void)consume_prefix(&s,"ã¯");
+            (void)consume_prefix(&s,"ã€");
+            time = (Time)i;
+            break;
+        }
+    size_t verb_count;
+    const Verb *inventory = clause_verbs(&(Clause){.semantic_roles=o->semantic_roles},&verb_count);
+    ClauseChoice choice = {0};
+    size_t inventory_types = o->observations ? (o->interaction_activity ? 5u : 4u) :
+                             o->predicative_aspect ? 7u : o->semantic_roles ? 3u : 2u;
+    for (size_t type = 0; type < inventory_types; ++type) {
+        if (o->observations && (type == 0 || type == 2)) continue;
+        bool position = type == 5, typed_quality = type == 6;
+        unsigned aspects = o->predicative_aspect && type != 0 && !position ? STATE_PERSIST+1u : 1u;
+        size_t n = type == 0 ? verb_count : type == 1 ? sizeof(predicates)/sizeof(*predicates) :
+                    type == 2 ? sizeof(adjectives)/sizeof(*adjectives) :
+                    position ? 2u : typed_quality ? sizeof(predicative_senses)/sizeof(*predicative_senses) :
+                    sizeof(state_words)/sizeof(*state_words);
+        for (size_t candidate = 0; candidate < n*aspects; ++candidate) {
+            size_t entry = candidate % n;
+            const char *basic = type == 1 ? predicates[entry].en : type == 2 ? adjectives[entry].en : NULL;
+            if (o->predicative_aspect && basic && predicative_sense(slice(basic,strlen(basic)))) continue;
+            const StateWord *observation = type == 3 || type == 4 ? &state_words[entry] : NULL;
+            const Verb *state_verb = type == 4 ? observation->japanese_alternate :
+                                     observation ? observation->japanese_verb : NULL;
+            const Verb *verb = type == 0 ? &inventory[entry] : o->observations ? state_verb : NULL;
+            if ((type == 4 && !state_verb) || (observation && !state_verb && !observation->adjective.ja)) continue;
+            if (o->observations && type == 1 &&
+                !state_word(slice(predicates[entry].en,strlen(predicates[entry].en)))) continue;
+            unsigned forms = verb && o->aspectual ? 40u :
+                             verb && o->semantic_roles ? 24u : verb && !question ? 10u : 8u;
+            for (unsigned form = 0; form < forms; ++form) {
+                if (form >= 24u && form < 32u) continue;
+                if ((form & 8u) && (question || form >= 10u)) continue;
+                if ((form & 16u) && (form & 2u)) continue;
+                if (inflected && ((form & 10u) || (dependent == FORM_BA && (form & 4u)))) continue;
+                Clause c = {0};
+                c.explicit_hypothesis = hypothetical;
+                c.state_aspect = (PredicativeAspect)(candidate/n);
+                if (position) {
+                    c.place = PLACE_AT;
+                    c.placement_subject_types = entry ? POSITION_PHYSICAL : POSITION_ANIMATE;
+                }
+                c.time = time;
+                c.observations = o->observations;
+                c.interaction_activity = o->interaction_activity;
+                c.nominal_relations = o->nominal_relations;
+                c.extended = o->extended;
+                c.contextual = o->contextual;
+                c.lexical_entities = o->discourse;
+                c.semantic_roles = o->semantic_roles;
+                c.compose_dialogue = o->compose_dialogue;
+                c.strict_role_proof = o->strict_role_proof;
+                c.argument_subtypes = o->argument_subtypes;
+                c.transport_entry = c.japanese_entry = o->transport_entry;
+                c.composite_predicates = o->composite_predicates;
+                c.aspectual = o->aspectual;
+                c.verbal_aspect = o->verbal_aspect;
+                c.locative_references = o->locative_references;
+                c.noun_morphology = o->noun_morphology;
+                c.opaque_nouns = o->opaque_nouns;
+                c.mixed_script_nominals = o->mixed_script_nominals;
+                c.reader_commas = o->reader_commas;
+                c.tense = (form & 2u) ? PAST : PRESENT;
+                c.negative = (form & 1u) != 0;
+                c.ability = (form & 16u) != 0;
+                c.progressive = (form & 32u) != 0;
+                bool polite = (form & 4u) != 0;
+                c.mood = (form & 8u) ? DIRECTIVE : question ? QUESTION : STATEMENT;
+                char finite[96];
+                const char *ending;
+                c.state_word = observation;
+                if (verb) {
+                    c.verb = verb;
+                    if (!verb_available(&c,c.verb,false) ||
+                        (ambient_clause(&c) && (c.mood == DIRECTIVE || c.ability)) ||
+                        ((verb->flags & VB_VERBAL_NEW) && !c.progressive)) continue;
+                    if (c.verbal_aspect && c.mood != DIRECTIVE && !c.ability) {
+                        VerbalAspect lexical = verb_aspect(verb)->aspect;
+                        if (c.progressive || lexical == VERBAL_DURATIVE_STATE)
+                            c.verbal_kind = lexical;
+                        if (c.progressive && c.verbal_kind == VERBAL_SIMPLE && (verb->flags & VB_ACTIVITY))
+                            c.verbal_kind = VERBAL_ACTIVITY;
+                    }
+                } else if (type == 1) {
+                    c.predicate = &predicates[entry];
+                } else if (typed_quality) {
+                    c.predicative_sense = &predicative_senses[entry];
+                    c.quality = &c.predicative_sense->surface;
+                } else if (observation) {
+                    c.quality = &observation->adjective;
+                } else if (!position) {
+                    c.quality = predicate_quality(&adjectives[entry]);
+                    if (!c.quality) continue;
+                }
+
+                if (inflected) {
+                    if (c.mood != STATEMENT || !japanese_conditional(finite,&c,dependent,polite)) continue;
+                    ending = finite;
+                } else if (c.verb) {
+                    if (c.progressive) japanese_progressive(finite,c.verb,c.tense,c.negative,polite);
+                    else if (c.ability) japanese_ability(finite,c.verb,c.negative,polite);
+                    else japanese_finite(finite,c.verb,c.tense,c.negative,polite,c.mood);
+                    ending = finite;
+                } else if (c.place) {
+                    japanese_position(finite,&c,c.tense,polite);
+                    ending = finite;
+                } else if (state_verb && c.state_aspect == STATE_STATIC) {
+                    japanese_progressive(finite,state_verb,c.tense,c.negative,polite);
+                    ending = finite;
+                } else if (c.state_aspect != STATE_STATIC) {
+                    if (type == 4 || !japanese_state_aspect(finite,&c,c.tense,polite,dependent,false)) continue;
+                    ending = finite;
+                } else if (c.predicate) {
+                    ending = japanese_predicate(c.predicate,c.tense,c.negative,polite,finite);
+                    ending = dependent_predicate(c.predicate,dependent,ending,finite);
+                } else {
+                    japanese_quality(finite,c.quality,c.tense,c.negative,polite,dependent);
+                    ending = finite;
+                }
+                Slice prefix = s;
+                bool matched = consume_suffix(&prefix,ending);
+                if (!matched && !inflected && c.state_aspect == STATE_PERSIST &&
+                    japanese_state_aspect(finite,&c,c.tense,polite,dependent,true))
+                    matched = consume_suffix(&prefix,finite);
+                if (!matched && inflected && alternate_japanese_condition(finite,dependent))
+                    matched = consume_suffix(&prefix,finite);
+                if (!matched && o->observations && observation && c.mood == STATEMENT) {
+                    if (c.progressive) {
+                        const char *standard = japanese_progressive_suffix(c.tense,c.negative,polite);
+                        (void)replace_japanese_ending(finite,standard,standard+strlen("ã„"));
+                        matched = consume_suffix(&prefix,finite);
+                    } else if (c.quality && !polite && !c.negative && c.tense == PRESENT &&
+                               replace_japanese_ending(finite,"ã ","")) {
+                        matched = consume_suffix(&prefix,finite);
+                    }
+                }
+                if (!matched) {
+                    if (!c.semantic_roles || dependent != JOIN_AFTER || !c.verb ||
+                        c.tense != PAST || c.negative || c.mood != STATEMENT || polite || c.ability || c.progressive)
+                        continue;
+                    japanese_te_form(finite,c.verb);
+                    if (!consume_suffix(&prefix,finite)) continue;
+                }
+                if (o->composite_predicates || o->observations || o->interaction_activity)
+                    c.finite_surface = slice(prefix.text+prefix.bytes,s.bytes-prefix.bytes);
+                if (!japanese_participants(prefix,ambient_clause(&c) ? NULL : shared,&c) ||
+                    (c.verbal_kind == VERBAL_RESULT_STATE && c.manner) ||
+                    (c.place && !present(&c.location) && c.locative != LOCATIVE_LOCATION) ||
+                    (ambient_clause(&c) && present(&c.subject))) continue;
+                if (c.verb && c.progressive && c.negative && c.time == TIME_YET) {
+                    c.perfect = true;
+                    c.progressive = false;
+                }
+                if (c.verb && c.progressive && c.verbal_kind == VERBAL_SIMPLE &&
+                    !(c.verb->flags & VB_ACTIVITY)) continue;
+                if ((c.time == TIME_YET && !c.negative) ||
+                    (c.progressive && c.negative && c.verbal_kind != VERBAL_RESULT_STATE &&
+                     c.verbal_kind != VERBAL_DURATIVE_STATE && !inflected &&
+                     c.time != TIME_NOW && !observation)) continue;
+                if (inflected) {
+                    c.tense = past_time(c.time) ? PAST : PRESENT;
+                    if (c.ability && c.tense == PAST) continue;
+                } else if (ordered_time(dependent)) {
+                    if ((!c.verb && c.state_aspect != STATE_CHANGE) || c.negative || c.progressive ||
+                        c.tense != japanese_relative_tense(dependent))
+                        continue;
+                } else {
+                    if (c.mood != DIRECTIVE && past_time(c.time) && c.tense != PAST) continue;
+                    if (o->observations && future_time(c.time) && c.tense == PAST) continue;
+                    if (c.mood != DIRECTIVE && future_time(c.time) && c.tense == PRESENT)
+                        c.tense = FUTURE;
+                }
+                if (!o->semantic_roles) {
+                    *out = c;
+                    return true;
+                }
+                clause_choice_consider(&choice,&c);
+            }
+        }
+    }
+    return clause_choice_result(&choice,out);
+}
+
+
+/* Each dependent relation stores its qualifier first, regardless of surface order.
+   Unmarked mixtures of relations are held because their scope is underdetermined. */
+static const struct { const char *en, *ja, *separator, *ja_alternate; } join_words[] = {
+    {NULL,NULL,NULL,NULL},
+    {"and","ã€ãã—ã¦",", and ",NULL},{"or","ã€ã¾ãŸã¯"," or ",NULL},
+    {"but","ãŒã€",", but ",NULL},{"then","ã€ãã‚Œã‹ã‚‰",", then ",NULL},
+    {"if","ãªã‚‰ã€",NULL,NULL},{"because","ã®ã§ã€",NULL,NULL},
+    {"when","ã¨ãã€",NULL,NULL},{"although","ã®ã«ã€",NULL,NULL},
+    {"before","å‰ã«ã€",NULL,"å‰ã€"},{"after","å¾Œã«ã€",NULL,"å¾Œã§"},
+    {"while","é–“ã«ã€",NULL,"é–“ã€"}
+};
+
+static const struct { Join relation; const char *english, *japanese; } join_aliases[] = {
+    {JOIN_THEN,"next","æ¬¡ã«"},{JOIN_THEN,NULL,"ã¤ãŽã«"},
+    {JOIN_THEN,NULL,"ç¶šã„ã¦"},{JOIN_THEN,NULL,"ãã®å¾Œ"}
+};
+
+static bool english_boundary(Slice s, size_t at);
+
+static Join read_join_alias(Slice source, size_t at, bool english, size_t last, size_t *width) {
+    if (at > source.bytes) return JOIN_NONE;
+    for (size_t i = 0; i < sizeof(join_aliases)/sizeof(*join_aliases); ++i) {
+        Join relation = join_aliases[i].relation;
+        const char *surface = english ? join_aliases[i].english : join_aliases[i].japanese;
+        if (!surface) continue;
+        size_t bytes = strlen(surface);
+        if ((size_t)relation > last || bytes > source.bytes-at ||
+            (english ? !folded(slice(source.text+at,bytes),surface) ||
+                       !english_boundary(source,at+bytes) :
+                       memcmp(source.text+at,surface,bytes) != 0)) continue;
+        *width = bytes;
+        return relation;
+    }
+    return JOIN_NONE;
+}
+
+enum { LANGUAGE_NODE_LIMIT = 15, LANGUAGE_GROUP_LIMIT = 8 };
+typedef struct {
+    Clause clause;
+    Slice source, raw, connector, tense_basis;
+    Join join, condition_form;
+    size_t first, second;
+    Mood mood;
+    bool grouped, opaque;
+} SentenceNode;
+typedef struct {
+    SentenceNode nodes[LANGUAGE_NODE_LIMIT];
+    size_t count;
+} Sentence;
+
+static const struct { const char *open, *close; bool quote; } language_groups[] = {
+    {"(",")",false},{"ï¼ˆ","ï¼‰",false},{"[","]",false},{"ï¼»","ï¼½",false},
+    {"ã€Œ","ã€",true},{"ã€Ž","ã€",true},{"\"","\"",true},{"â€œ","â€",true}
+};
+
+typedef struct {
+    Join join, lead, condition_form;
+    size_t begin, end, first_comma, group_end;
+    bool reason_first;
+} SentenceSplit;
+
+static Join japanese_condition_form(Slice source, size_t at) {
+    size_t bytes = strlen("ãŸ");
+    if (at >= bytes && particle_at(source,at,"ã‚‰ã€") &&
+        (particle_at(source,at-bytes,"ãŸ") || particle_at(source,at-bytes,"ã "))) return FORM_TARA;
+    return particle_at(source,at,"ã°ã€") ? FORM_BA : JOIN_NONE;
+}
+
+static bool english_boundary(Slice s, size_t at) {
+    return at == s.bytes || blank((unsigned char)s.text[at]) || s.text[at] == ',';
+}
+
+static Join read_join(Slice s, size_t at, bool english, const MdLanguageOptions *options, size_t *width) {
+    if (english && at && !english_boundary(s,at-1)) return JOIN_NONE;
+    if (!english && options->draft_literal && at >= strlen("ã“ã¨") &&
+        particle_at(s,at-strlen("ã“ã¨"),"ã“ã¨ã¨")) {
+        *width = strlen("ã¨");
+        return JOIN_AND;
+    }
+    if (english && s.bytes-at >= 8 && folded(slice(s.text+at,8),"and then") &&
+        english_boundary(s,at+8)) {
+        *width = 8;
+        return JOIN_THEN;
+    }
+    if (!english && options->semantic_roles && particle_at(s,at,"å¾Œã€")) {
+        *width = strlen("å¾Œ");
+        return JOIN_AFTER;
+    }
+    if (!english && options->semantic_roles && at >= strlen("ã¦") && particle_at(s,at,"ã‹ã‚‰ã€") &&
+        (!memcmp(s.text+at-strlen("ã¦"),"ã¦",strlen("ã¦")) ||
+         !memcmp(s.text+at-strlen("ã§"),"ã§",strlen("ã§")))) {
+        *width = strlen("ã‹ã‚‰");
+        return JOIN_AFTER;
+    }
+    size_t last = options->aspectual ? JOIN_WHILE : options->discourse ? JOIN_AFTER : JOIN_CONCESSION;
+    for (size_t i = JOIN_AND; i <= last; ++i) {
+        const char *word = english ? join_words[i].en : join_words[i].ja;
+        size_t n = strlen(word);
+        if (!english && (ordered_time((Join)i) || i == JOIN_WHILE)) {
+            const char *alternate = join_words[i].ja_alternate;
+            if (particle_at(s,at,alternate)) {
+                *width = strlen(alternate);
+                return (Join)i;
+            }
+            n -= strlen("ã€");
+        }
+        if (n > s.bytes-at) continue;
+        if (english ? folded(slice(s.text+at,n),word) && english_boundary(s,at+n) :
+                      !memcmp(s.text+at,word,n)) {
+            *width = n;
+            return (Join)i;
+        }
+    }
+    return read_join_alias(s,at,english,last,width);
+}
+
+static MdLanguageLink independent_link(Join join);
+
+static Join sentence_initial_join(Slice source, bool english, const MdLanguageOptions *options,
+                                  size_t *width)
+{
+    Slice start = trim(source);
+    size_t offset = (size_t)(start.text-source.text);
+    size_t marker = 0;
+    if (english) {
+        Join join = read_join(start,0,true,options,&marker);
+        if (independent_link(join) == MD_LANGUAGE_LINK_NONE) return JOIN_NONE;
+        *width = offset+marker;
+        return join;
+    }
+
+    size_t punctuation = consume_prefix(&start,"ã€") ? strlen("ã€") : 0u;
+    static const Join candidates[] = {JOIN_AND,JOIN_THEN};
+    for (size_t i = 0; i < sizeof(candidates)/sizeof(*candidates); ++i) {
+        Join join = candidates[i];
+        const char *word = join_words[join].ja;
+        if (particle_at((Slice){word,strlen(word)},0,"ã€")) word += strlen("ã€");
+        size_t bytes = strlen(word);
+        if (bytes > start.bytes || memcmp(start.text,word,bytes)) continue;
+        *width = offset+punctuation+bytes;
+        return join;
+    }
+    size_t alias_bytes = 0;
+    Join alias = read_join_alias(start,0,false,JOIN_THEN,&alias_bytes);
+    if (independent_link(alias) != MD_LANGUAGE_LINK_NONE) {
+        *width = offset+punctuation+alias_bytes;
+        return alias;
+    }
+    return JOIN_NONE;
+}
+
+static Slice after_sentence_initial_join(Slice source, size_t width, bool english)
+{
+    Slice rest = trim(slice(source.text+width,source.bytes-width));
+    if (english) (void)consume_prefix(&rest,",");
+    else (void)consume_prefix(&rest,"ã€");
+    return trim(rest);
+}
+
+enum { READER_COMMA_LIMIT = 4 };
+typedef struct {
+    Slice surface;
+    bool contained, needs_finite;
+} BoundaryChoice;
+typedef struct {
+    BoundaryChoice choices[READER_COMMA_LIMIT], pending;
+    size_t count;
+} LanguageBoundaries;
+
+static bool relation_overlaps_particle(Slice source, size_t at, size_t width) {
+    for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i) {
+        const char *particle = argument_relations[i].japanese;
+        if (!particle) continue;
+        size_t bytes = strlen(particle);
+        if (bytes + strlen("ã€") == width && particle_at(source,at,particle) &&
+            particle_at(source,at+bytes,"ã€")) return true;
+    }
+    return false;
+}
+
+static bool sentence_split(Slice s, bool english, const MdLanguageOptions *options,
+                           LanguageBoundaries *boundaries, SentenceSplit *split) {
+    size_t expected[LANGUAGE_GROUP_LIMIT], depth = 0;
+    bool mixed = false;
+    split->first_comma = s.bytes;
+    for (size_t at = 0; at < s.bytes;) {
+        if (depth) {
+            size_t kind = expected[depth-1];
+            const char *close = language_groups[kind].close;
+            if (particle_at(s,at,close)) {
+                at += strlen(close);
+                if (!--depth && !split->group_end) split->group_end = at;
+                continue;
+            }
+            if (language_groups[kind].quote) {
+                ++at;
+                continue;
+            }
+        }
+        size_t group = 0;
+        for (; group < sizeof(language_groups)/sizeof(*language_groups); ++group)
+            if (particle_at(s,at,language_groups[group].open)) break;
+        if (group != sizeof(language_groups)/sizeof(*language_groups)) {
+            if (depth == LANGUAGE_GROUP_LIMIT) return false;
+            expected[depth++] = group;
+            at += strlen(language_groups[group].open);
+            continue;
+        }
+        if (depth) {
+            ++at;
+            continue;
+        }
+        if (s.text[at] == ',' && split->first_comma == s.bytes) split->first_comma = at;
+        size_t width = 0;
+        bool reason_first = false;
+        if (english && options->aspectual && at && s.bytes-at >= 2 &&
+            folded(slice(s.text+at,2),"so") && english_boundary(s,at+2)) {
+            size_t before = at;
+            while (before && blank((unsigned char)s.text[before-1])) --before;
+            reason_first = before > 0 && s.text[before-1] == ',';
+        }
+        Join form = !english && options->conditional_inflection ? japanese_condition_form(s,at) : JOIN_NONE;
+        Join join = reason_first ? JOIN_CAUSE : form != JOIN_NONE ? JOIN_IF :
+                    read_join(s,at,english,options,&width);
+        if (reason_first) width = 2;
+        else if (form != JOIN_NONE) width = strlen("ã‚‰ã€");
+        if (join == JOIN_NONE) {
+            ++at;
+            continue;
+        }
+        /* Unpunctuated temporal surfaces can also be part of an inflected
+           predicate. Either interpretation must satisfy the full tree grammar. */
+        bool temporal_overlap = !english && options->composite_predicates &&
+                                (ordered_time(join) || join == JOIN_WHILE) &&
+                                !(width >= strlen("ã€") && particle_at(s,at+width-strlen("ã€"),"ã€")) &&
+                                !particle_at(s,at+width,"ã€");
+        if (boundaries && (temporal_overlap || relation_overlaps_particle(s,at,width))) {
+            size_t choice = 0;
+            while (choice < boundaries->count && boundaries->choices[choice].surface.text != s.text+at) ++choice;
+            if (choice == boundaries->count) {
+                boundaries->pending = (BoundaryChoice){.surface=slice(s.text+at,width),.needs_finite=temporal_overlap};
+                return false;
+            }
+            if (boundaries->choices[choice].contained) {
+                at += width;
+                continue;
+            }
+        }
+        if (!at && english && join >= JOIN_IF) {
+            split->lead = join;
+        } else if (split->join == JOIN_NONE) {
+            split->join = join;
+            split->begin = at;
+            split->end = at+width;
+            split->reason_first = reason_first;
+            split->condition_form = form;
+        } else if (join != split->join || (join != JOIN_AND && join != JOIN_OR && join != JOIN_THEN)) {
+            mixed = true;
+        }
+        at += width;
+    }
+    return !depth && (split->lead || !mixed);
+}
+
+static Slice before_join(Slice s, size_t at) {
+    Slice left = trim(slice(s.text,at));
+    (void)consume_suffix(&left,",");
+    return trim(left);
+}
+
+static bool participant_in_context(const Entity *entity) {
+    return entity->head.name.bytes || entity->head.pronoun || entity->head.possessor || entity->head.lexical.entry ||
+           (entity->head.sense && (entity->head.sense_types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ORGANIZATION))) ||
+           (entity->head.noun && entity->head.noun->participant);
+}
+
+static const Clause *shared_predicate_subject(const SentenceNode *left, Join join, bool english) {
+    if (left->join || left->mood != STATEMENT || !present(&left->clause.subject) || join >= JOIN_IF)
+        return NULL;
+    const Clause *clause = &left->clause;
+    if (english) return clause;
+    /* Additive and sequential coordination can inherit a sole local topic.
+       Other participant roles keep an omitted subject unresolved. */
+    if ((join != JOIN_AND && join != JOIN_THEN) || clause->subject.head.possessor ||
+        participant_in_context(&clause->object) || participant_in_context(&clause->location))
+        return NULL;
+    return clause;
+}
+
+static bool principal_tense(const Sentence *sentence, size_t index, Tense *tense) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) {
+        if (node->clause.ambiguous_tense) return false;
+        *tense = node->clause.tense;
+        return true;
+    }
+    if (!principal_tense(sentence,node->second,tense)) return false;
+    if (node->join >= JOIN_IF) return true;
+    Tense other;
+    return principal_tense(sentence,node->first,&other) && other == *tense;
+}
+
+static void set_tense_from(SentenceNode *node, Tense tense, Slice basis) {
+    node->clause.tense = tense;
+    node->clause.ambiguous_tense = false;
+    node->tense_basis = basis;
+}
+
+/* Only an asserted, completed past event sets a past sequence. */
+static bool historical_event(const SentenceNode *node) {
+    const Clause *event = &node->clause;
+    return node->join == JOIN_NONE && (event->verb || event->state_aspect == STATE_CHANGE) &&
+           event->mood == STATEMENT &&
+           !event->ambiguous_tense && event->tense == PAST &&
+           !event->negative && !event->ability && !event->progressive && event->verbal_kind == VERBAL_SIMPLE;
+}
+
+static bool inherit_sequence_tense(SentenceNode *next, Slice basis) {
+    if (next->join != JOIN_NONE || next->mood != STATEMENT ||
+        !next->clause.ambiguous_tense || next->clause.time != TIME_NONE) return false;
+    set_tense_from(next,PAST,basis);
+    return true;
+}
+
+static bool ordered_events(const SentenceNode *earlier, const SentenceNode *later) {
+    if (earlier->join || later->join) return true;
+    const Clause *a = &earlier->clause, *b = &later->clause;
+    return ordered_intervals(a->time,b->time) &&
+           (a->ambiguous_tense || b->ambiguous_tense || a->tense != FUTURE || b->tense != PAST);
+}
+
+static bool normalize_temporal_anchor(Sentence *sentence, const SentenceNode *relation, bool english) {
+    SentenceNode *anchor = &sentence->nodes[relation->first];
+    SentenceNode *main = &sentence->nodes[relation->second];
+    Clause *event = &anchor->clause;
+    /* A clause describing a stated event supplies a boundary. An unfulfilled
+       event, a state, and an unspecified combination need a richer time model. */
+    if (anchor->join || (!event->verb && event->state_aspect != STATE_CHANGE) ||
+        event->mood != STATEMENT || event->negative ||
+        event->future_auxiliary || event->ability || event->progressive ||
+        event->verbal_kind != VERBAL_SIMPLE) return false;
+    if (english && relation->join == JOIN_BEFORE && historical_event(anchor) &&
+        main->join == JOIN_NONE && main->mood == STATEMENT && main->clause.ambiguous_tense &&
+        main->clause.time == TIME_NONE)
+        set_tense_from(main,PAST,anchor->source);
+    Tense tense;
+    if (!principal_tense(sentence,relation->second,&tense)) return false;
+    Tense anchored = past_time(event->time) ? PAST : future_time(event->time) ? PRESENT :
+                     tense == PAST ? PAST : PRESENT;
+    if (event->ambiguous_tense) {
+        /* An event before a known past event must also be past. The reverse
+           ordering leaves open whether the other event has happened yet. */
+        if (!english || relation->join != JOIN_AFTER || tense != PAST ||
+            event->time != TIME_NONE || !historical_event(main)) return false;
+        set_tense_from(anchor,PAST,main->source);
+    }
+    if (english && event->tense != anchored &&
+        !(event->tense == FUTURE && future_time(event->time))) return false;
+    event->tense = anchored;
+    return true;
+}
+
+static bool normalize_overlap(Sentence *sentence, const SentenceNode *relation, bool english) {
+    SentenceNode *anchor = &sentence->nodes[relation->first];
+    SentenceNode *main = &sentence->nodes[relation->second];
+    Clause *event = &anchor->clause;
+    const Clause *concurrent = &main->clause;
+    /* An explicit Japanese interval can use an ongoing activity or a state. */
+    bool state = event->verbal_kind == VERBAL_RESULT_STATE || event->verbal_kind == VERBAL_DURATIVE_STATE;
+    bool interval = event->progressive && (!state || !english);
+    if (anchor->join || main->join || !interval || !concurrent->verb ||
+        event->mood != STATEMENT || concurrent->mood != STATEMENT ||
+        event->negative || concurrent->negative || concurrent->ability ||
+        event->tense == FUTURE || concurrent->tense == FUTURE ||
+        (event->time && concurrent->time && event->time != concurrent->time) ||
+        (concurrent->time == TIME_NOW && event->tense == PAST)) return false;
+    if (concurrent->ambiguous_tense)
+        set_tense_from(main,event->tense,anchor->source);
+    if (event->time == TIME_NOW && concurrent->tense != PRESENT) return false;
+    if (event->tense == concurrent->tense) return true;
+    /* Japanese relative nonpast can describe an activity underway at a
+       past main event. An explicitly past qualifier cannot move forward. */
+    if (english || event->tense != PRESENT || concurrent->tense != PAST) return false;
+    if (state) set_tense_from(anchor,PAST,main->source);
+    else event->tense = PAST;
+    return true;
+}
+
+static bool independent_join(Join join) {
+    return join == JOIN_AND || join == JOIN_BUT || join == JOIN_THEN;
+}
+
+static bool folded_ending(Slice word, const char *ending) {
+    size_t bytes = strlen(ending);
+    return word.bytes > bytes && folded(slice(word.text+word.bytes-bytes,bytes),ending);
+}
+
+static bool opaque_english_predicate(Slice word) {
+    static const char *const function_words[] = {
+        "a","an","the","this","that","these","those","of","with","without","through","by","for","to","at","in",
+        "as","unless","until","since","once","though","whereas","where","when","whenever","wherever","provided",
+        "lest","otherwise","however","therefore","rather","even","only","not","nor","yes","no","so","yet",
+        "what","who","whom","whose","which","why","how"
+    };
+    if (!opaque_word(word,true,false)) return false;
+    for (size_t i = JOIN_AND; i <= JOIN_WHILE; ++i)
+        if (folded(word,join_words[i].en)) return false;
+    for (size_t i = 0; i < sizeof(function_words)/sizeof(*function_words); ++i)
+        if (folded(word,function_words[i])) return false;
+    return true;
+}
+
+static Clause opaque_grammar(const MdLanguageOptions *options) {
+    return (Clause){.extended=options->extended,.contextual=options->contextual,.aspectual=options->aspectual,
+                    .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
+                    .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
+                    .strict_role_proof=options->strict_role_proof,
+                    .composite_predicates=options->composite_predicates,
+                    .nominal_relations=options->nominal_relations,
+                    .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
+                    .reader_commas=options->reader_commas};
+}
+
+static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    if (!consume_suffix(&raw,".")) (void)consume_suffix(&raw,"!");
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(raw,tokens), at = 0;
+    if (!n) return false;
+
+    Clause clause = opaque_grammar(options);
+    if (entity_prefix(tokens,n,&at,false,&clause,&clause.subject) && at < n) {
+        bool third, present_form;
+        const char *be = NULL;
+        bool aux = clause_auxiliary(tokens[at],&clause,&third,&present_form,&be);
+        if (aux) {
+            ++at;
+            if ((be && strcmp(be,copula(&clause.subject,clause.tense))) ||
+                (present_form && third != third_singular(&clause.subject)) ||
+                !consume_not(tokens,n,&at,&clause.negative)) return false;
+        }
+        if (at < n && opaque_english_predicate(tokens[at])) {
+            Slice verb = tokens[at++];
+            bool past = folded_ending(verb,"ed");
+            bool finite = past || (third_singular(&clause.subject) && folded_ending(verb,"s"));
+            if ((aux && (!clause.progressive || folded_ending(verb,"ing"))) || (!aux && finite)) {
+                if (!aux && past) clause.tense = PAST;
+                if (at < n && (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n))
+                    return false;
+                *out = clause;
+                return true;
+            }
+        }
+    }
+
+    clause = opaque_grammar(options);
+    clause.mood = DIRECTIVE;
+    at = folded(tokens[0],"please") ? 1u : 0u;
+    bool marked = at != 0;
+    if (at < n && folded(tokens[at],"don't")) {
+        clause.negative = true;
+        ++at;
+    } else if (at+1 < n && folded(tokens[at],"do") && folded(tokens[at+1],"not")) {
+        clause.negative = true;
+        at += 2;
+    }
+    if (at == n || !opaque_english_predicate(tokens[at++])) return false;
+    if (at < n) {
+        if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) return false;
+        if (!marked && !clause.negative &&
+            clause.object.head.determiner == DET_NONE && !clause.object.head.possessor) return false;
+    } else if (!marked && !clause.negative) return false;
+    *out = clause;
+    return true;
+}
+
+static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    static const Verb slots = {.roles=ARG_DIRECT};
+    static const char *const finite[] = {
+        "ã¾ã—ãŸ","ã¾ã›ã‚“","ã—ãŸ","ãªã‹ã£ãŸ","ã¾ã™","ãªã„","ã£ãŸ","ã„ãŸ","ã‚“ã ","ã„ã ","ãŸ","ã‚‹","ã","ã™"
+    };
+    if (!consume_suffix(&raw,"ã€‚") && !consume_suffix(&raw,"ï¼")) (void)consume_suffix(&raw,".");
+    for (size_t at = 0; at < raw.bytes; ++at) {
+        if (((unsigned char)raw.text[at] & 0xc0u) == 0x80u) continue;
+        Slice prefix = slice(raw.text,at);
+        Slice verb = trim(slice(raw.text+at,raw.bytes-at));
+        if (!opaque_word(verb,false,true)) continue;
+        Slice ending = verb;
+        bool directive = (consume_suffix(&ending,"ã¦ãã ã•ã„") || consume_suffix(&ending,"ã§ãã ã•ã„")) &&
+                         ending.bytes != 0;
+        bool framed = false;
+        for (size_t i = 0; !directive && !framed && i < sizeof(finite)/sizeof(*finite); ++i) {
+            ending = verb;
+            framed = consume_suffix(&ending,finite[i]) && ending.bytes != 0;
+        }
+        if (!directive && !framed) continue;
+
+        Clause clause = opaque_grammar(options);
+        clause.verb = &slots;
+        clause.mood = directive ? DIRECTIVE : STATEMENT;
+        if (!prefix.bytes || !japanese_arguments(prefix,&clause)) continue;
+        if (!directive && !present(&clause.subject)) continue;
+        if (directive && !present(&clause.object)) continue;
+        clause.verb = NULL;
+        *out = clause;
+        return true;
+    }
+    return false;
+}
+
+static bool draft_literal_english(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    if (!consume_suffix(&raw,".")) (void)consume_suffix(&raw,"!");
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(raw,tokens), at = 0, width = 0;
+    if (!n) return false;
+    Clause clause = opaque_grammar(options);
+    if (token_time(tokens,n,true,options,&width,&clause.time)) {
+        at += width;
+        clause.fronted_time = true;
+    } else if (token_time(tokens,n,false,options,&width,&clause.time)) n -= width;
+    if (at >= n) return false;
+    Slice last = tokens[n-1];
+    if (at+1 < n && (folded(last,"later") || folded(last,"earlier") || folded(last,"soon"))) --n;
+    bool no_subject = folded(tokens[at],"no");
+    if (no_subject) tokens[at] = slice("the",3);
+    if (!entity_prefix(tokens,n,&at,false,&clause,&clause.subject) || at == n) return false;
+    Slice carrier = tokens[at++];
+    bool passive_perfect = folded(carrier,"have") || folded(carrier,"has") || folded(carrier,"had");
+    if (passive_perfect) {
+        if ((!folded(carrier,"had") && folded(carrier,"has") != third_singular(&clause.subject)) ||
+            !consume_not(tokens,n,&at,&clause.negative) || at == n ||
+            !folded(tokens[at++],"been") || at == n || !folded_ending(tokens[at],"ed"))
+            return false;
+        clause.tense = folded(carrier,"had") ? PAST : PRESENT;
+    } else {
+        bool third, simple;
+        const char *be = NULL;
+        if (!clause_auxiliary(carrier,&clause,&third,&simple,&be) || be || clause.ability ||
+            (simple && third != third_singular(&clause.subject)) ||
+            !consume_not(tokens,n,&at,&clause.negative) || at == n) return false;
+    }
+    Slice complement = tokens[at++];
+    if (!opaque_english_predicate(complement)) return false;
+    if (!passive_perfect) {
+        size_t count;
+        const Verb *verbs_for_clause = clause_verbs(&clause,&count);
+        bool base = false;
+        for (size_t i = 0; i < count; ++i)
+            if (verb_available(&clause,&verbs_for_clause[i],true) &&
+                folded(complement,verbs_for_clause[i].en)) {
+                base = true;
+                break;
+            }
+        if (!base) return false;
+    }
+    if (at < n && (passive_perfect || !entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n))
+        return false;
+    clause.negative |= no_subject;
+    *out = clause;
+    return true;
+}
+
+static bool draft_literal_japanese(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    if (!consume_suffix(&raw,"ã€‚") && !consume_suffix(&raw,"ï¼")) (void)consume_suffix(&raw,".");
+    if (!consume_suffix(&raw,"ã“ã¨")) return false;
+    raw = trim(raw);
+    return opaque_japanese_clause(raw,options,out) && out->mood == STATEMENT;
+}
+
+static bool prove_contained_boundaries(Slice leaf, Slice finite, const LanguageBoundaries *boundaries) {
+    if (!boundaries) return true;
+    for (size_t i = 0; i < boundaries->count; ++i) {
+        const BoundaryChoice *choice = &boundaries->choices[i];
+        const char *start = choice->surface.text;
+        if (!choice->contained || !choice->needs_finite ||
+            start < leaf.text || start >= leaf.text+leaf.bytes) continue;
+        if (!finite.bytes || start < finite.text || start+choice->surface.bytes > finite.text+finite.bytes)
+            return false;
+    }
+    return true;
+}
+
+static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Join dependent,
+                           const Clause *shared, bool sentence_question, unsigned depth,
+                           bool opaque_scope, LanguageBoundaries *boundaries, Sentence *sentence) {
+    s = trim(s);
+    if (!s.bytes || depth > LANGUAGE_GROUP_LIMIT || sentence->count == LANGUAGE_NODE_LIMIT) return false;
+    SentenceSplit split = {0};
+    if (o->extended && !sentence_split(s,english,o,boundaries,&split)) return false;
+    if (o->draft_literal && (split.lead || (split.join && split.join != JOIN_AND))) return false;
+    Slice grouped = s;
+    (void)consume_suffix(&grouped,english ? "." : "ã€‚");
+    if (o->extended && !split.lead && split.group_end == grouped.bytes) {
+        Slice raw = s;
+        s = grouped;
+        for (size_t i = 0; i < sizeof(language_groups)/sizeof(*language_groups); ++i) {
+            if (language_groups[i].quote || !consume_prefix(&s,language_groups[i].open)) continue;
+            if (!consume_suffix(&s,language_groups[i].close)) return false;
+            size_t grouped_node = sentence->count;
+            if (!parse_sentence(s,english,o,dependent,shared,sentence_question,depth+1,opaque_scope,boundaries,sentence))
+                return false;
+            sentence->nodes[grouped_node].raw = raw;
+            sentence->nodes[grouped_node].grouped = true;
+            return true;
+        }
+        if (o->opaque_nouns) s = raw;
+    }
+    SentenceNode *node = &sentence->nodes[sentence->count++];
+    *node = (SentenceNode){.source=s,.raw=s};
+    if (!(split.lead || split.join)) {
+        bool found;
+        if (english) {
+            found = parse_english(s,o,NULL,sentence_question,&node->clause);
+            if (shared && (!found || node->clause.mood == DIRECTIVE) &&
+                parse_english(s,o,shared,sentence_question,&node->clause)) found = true;
+        } else {
+            found = parse_japanese(s,o,dependent,shared,&node->clause);
+        }
+        if (!found && o->draft_literal && !sentence_question) {
+            found = english ? draft_literal_english(s,o,&node->clause) :
+                              draft_literal_japanese(s,o,&node->clause);
+            node->opaque = found;
+        } else if (!found && opaque_scope && !sentence_question && !inflected_condition(dependent)) {
+            found = english ? opaque_english_clause(s,o,&node->clause) :
+                              opaque_japanese_clause(s,o,&node->clause);
+            node->opaque = found;
+        }
+        node->mood = node->clause.mood;
+        return found && prove_contained_boundaries(s,node->clause.finite_surface,boundaries);
+    }
+    node->join = split.lead ? split.lead : split.join;
+    node->condition_form = split.condition_form;
+    Slice first, second;
+    if (split.lead) {
+        size_t begin = strlen(join_words[node->join].en);
+        if (split.first_comma <= begin || split.first_comma == s.bytes) return false;
+        first = slice(s.text+begin,split.first_comma-begin);
+        second = slice(s.text+split.first_comma+1,s.bytes-split.first_comma-1);
+    } else {
+        node->connector = slice(s.text+split.begin,split.end-split.begin);
+        first = before_join(s,split.begin);
+        second = slice(s.text+split.end,s.bytes-split.end);
+        if (!english) (void)consume_prefix(&second,"ã€");
+        if (english && node->join >= JOIN_IF && !split.reason_first) {
+            if (consume_suffix(&second,"?")) {
+                if (!ordered_time(node->join)) return false;
+                sentence_question = true;
+            }
+            (void)consume_suffix(&second,".");
+            (void)consume_suffix(&second,"!");
+            Slice main = first;
+            first = second;
+            second = main;
+        }
+    }
+    bool subordinate = node->join >= JOIN_IF;
+    bool child_opaque = false;
+    if (o->opaque_nouns && independent_join(node->join)) {
+        Slice boundary = trim(slice(s.text,split.begin));
+        child_opaque = !english || consume_suffix(&boundary,",");
+    } else if (opaque_scope && (node->join == JOIN_IF || node->join == JOIN_OR)) {
+        /* A quoted or grouped logical scope stays atomic when shown as raw. */
+        child_opaque = true;
+    }
+    node->first = sentence->count;
+    Join qualifier_form = node->condition_form ? node->condition_form : subordinate ? node->join : JOIN_NONE;
+    if (!parse_sentence(first,english,o,qualifier_form,
+                        subordinate ? NULL : shared,false,depth+1,child_opaque,boundaries,sentence)) return false;
+    node->second = sentence->count;
+    const SentenceNode *preceding = &sentence->nodes[node->first];
+    shared = !o->draft_literal && !preceding->opaque && o->contextual && (english || !o->aspectual) ?
+             shared_predicate_subject(preceding,node->join,english) : NULL;
+    if (!parse_sentence(second,english,o,dependent,shared,sentence_question,depth+1,child_opaque,boundaries,sentence))
+        return false;
+    if (node->condition_form) {
+        const SentenceNode *main = &sentence->nodes[node->second];
+        Tense tense;
+        /* An affirmative past result can report an actual sequence. The
+           conditional suffix alone does not decide that reading. */
+        if (main->opaque || (main->mood != DIRECTIVE &&
+                             (!principal_tense(sentence,node->second,&tense) || tense == PAST)))
+            return false;
+    }
+    if (ordered_time(node->join)) {
+        const SentenceNode *qualifier = &sentence->nodes[node->first];
+        const SentenceNode *main = &sentence->nodes[node->second];
+        if (o->temporal_evidence &&
+            !(node->join == JOIN_BEFORE ? ordered_events(main,qualifier) : ordered_events(qualifier,main)))
+            return false;
+        if (!normalize_temporal_anchor(sentence,node,english)) return false;
+    }
+    if (node->join == JOIN_WHILE && !normalize_overlap(sentence,node,english)) return false;
+    if (o->temporal_evidence && node->join == JOIN_THEN) {
+        SentenceNode *earlier = &sentence->nodes[node->first];
+        SentenceNode *later = &sentence->nodes[node->second];
+        if (!ordered_events(earlier,later)) return false;
+        if (english && historical_event(earlier))
+            (void)inherit_sequence_tense(later,earlier->source);
+        if (english && historical_event(later))
+            (void)inherit_sequence_tense(earlier,later->source);
+    }
+    Mood first_mood = sentence->nodes[node->first].mood;
+    node->mood = sentence->nodes[node->second].mood;
+    return subordinate ? first_mood == STATEMENT : first_mood == node->mood && node->mood != QUESTION;
+}
+
+static bool explore_boundaries(Slice source, const MdLanguageOptions *options,
+                               LanguageBoundaries *boundaries, Sentence *trial, Sentence *winner) {
+    if (boundaries->count == READER_COMMA_LIMIT) return false;
+    BoundaryChoice *choice = &boundaries->choices[boundaries->count++];
+    *choice = boundaries->pending;
+
+    bool unique = true;
+    for (unsigned candidate = 0; candidate < 2u; ++candidate) {
+        choice->contained = candidate != 0;
+        boundaries->pending = (BoundaryChoice){0};
+        trial->count = 0;
+        if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,boundaries,trial)) {
+            if (winner->count) { unique = false; break; }
+            winner->count = trial->count;
+            memcpy(winner->nodes,trial->nodes,trial->count*sizeof(*trial->nodes));
+        } else if (boundaries->pending.surface.text && !explore_boundaries(source,options,boundaries,trial,winner)) {
+            unique = false;
+            break;
+        }
+    }
+    --boundaries->count;
+    return unique;
+}
+
+static bool parse_japanese_sentence(Slice source, const MdLanguageOptions *options,
+                                    Sentence *sentence) {
+    LanguageBoundaries boundaries = {0};
+    if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,
+                       options->reader_commas || options->composite_predicates ? &boundaries : NULL,sentence)) return true;
+    if (!boundaries.pending.surface.text) return false;
+    Sentence trial;
+    sentence->count = 0;
+    return explore_boundaries(source,options,&boundaries,&trial,sentence) && sentence->count != 0;
+}
+
+static bool nominal_has_proper_name(const Nominal *e) {
+    /* Only the lexical names of languages start in upper case. */
+    return e->name.bytes || (e->noun && e->noun->en[0] != (char)fold((unsigned char)e->noun->en[0]));
+}
+
+static bool entity_has_proper_name(const Entity *e) {
+    return nominal_has_proper_name(&e->head) || nominal_has_proper_name(&e->related);
+}
+
+static bool sentence_has_proper_name(const Sentence *sentence) {
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const Clause *c = &sentence->nodes[i].clause;
+        for (size_t role = 0; role < clause_entity_count(c); ++role)
+            if (entity_has_proper_name(clause_entity_const(c,role))) return true;
+    }
+    return false;
+}
+
+static bool output_contains_name(const Nominal *nominal, const char *output, size_t bytes) {
+    if (!nominal->name.bytes) return true;
+    if (nominal->name.bytes > bytes) return false;
+    for (size_t i = 0; i <= bytes-nominal->name.bytes; ++i)
+        if (!memcmp(output+i,nominal->name.text,nominal->name.bytes)) return true;
+    return false;
+}
+
+static bool sentence_names_preserved(const Sentence *sentence, const char *output, size_t bytes) {
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const Clause *clause = &sentence->nodes[i].clause;
+        for (size_t role = 0; role < clause_entity_count(clause); ++role) {
+            const Entity *entity = clause_entity_const(clause,role);
+            if (!output_contains_name(&entity->head,output,bytes) ||
+                !output_contains_name(&entity->related,output,bytes)) return false;
+        }
+    }
+    return true;
+}
+
+static bool sentence_tense_unambiguous(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) return !node->clause.ambiguous_tense;
+    return sentence_tense_unambiguous(sentence,node->first) &&
+           sentence_tense_unambiguous(sentence,node->second);
+}
+
+static bool sentence_unexpressed_agent(const Sentence *sentence) {
+    for (size_t i = 0; i < sentence->count; ++i)
+        if (sentence->nodes[i].clause.passive_participle) return true;
+    return false;
+}
+
+static bool sentence_number_supported(const Sentence *sentence, bool english) {
+    if (!english) return true;
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join != JOIN_NONE) continue;
+        const Clause *c = &node->clause;
+        for (size_t j = 0; j < clause_entity_count(c); ++j) {
+            const Entity *entity = clause_entity_const(c,j);
+            const Nominal *terms[] = {&entity->head,&entity->related};
+            for (size_t k = 0; k < sizeof(terms)/sizeof(*terms); ++k) {
+                const Nominal *e = terms[k];
+                if (!e->noun_morphology || !e->sense || !e->plural || !e->japanese_source) continue;
+                const char *form = NULL;
+                const char *base = md_senses_label(e->sense, true);
+                if (md_senses_english_plurals(base,strlen(base),&form) > 1) return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void write_slice(MdWriter *w, Slice s) {
+    if (!w->ok || s.bytes >= w->cap-w->len) {
+        w->ok = false;
+        return;
+    }
+    memcpy(w->buf+w->len,s.text,s.bytes);
+    w->len += s.bytes;
+    w->buf[w->len] = '\0';
+}
+
+static void english_word(MdWriter *w, const char *word, bool capital) {
+    if (capital && *word >= 'a' && *word <= 'z') {
+        char first[2] = {(char)(*word-'a'+'A'),'\0'};
+        md_write(w,first);
+        ++word;
+    }
+    md_write(w,word);
+}
+
+static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, bool first,
+                          bool genitive_head,bool concise) {
+    (void)concise;
+    const Pronoun *pronoun = e->anaphoric_surface ? e->anaphoric_surface : e->pronoun;
+    if (pronoun) {
+        if (en) english_word(w,object ? pronoun->object : pronoun->en,first);
+        else md_write(w,pronoun->ja);
+        return;
+    }
+    if (e->name.bytes) {
+        write_slice(w,e->name);
+        return;
+    }
+    if (!has_noun(e)) return;
+    if (en) {
+        const char *word = e->held_label ? NULL : e->sense ? md_senses_label(e->sense, true) :
+                           e->lexical.entry ? e->lexical.english : e->noun ?
+                           e->plural && e->noun->plural ? e->noun->plural : e->noun->en : NULL;
+        char plural[NOUN_KEY_CAP];
+        if (!e->held_label && e->sense && e->plural) {
+            const char *inflected = NULL;
+            if (e->noun_morphology && !e->japanese_source && e->surface.bytes &&
+                e->surface.bytes < sizeof(plural)) {
+                memcpy(plural,e->surface.text,e->surface.bytes);
+                plural[e->surface.bytes] = '\0';
+                inflected = plural;
+            } else if (e->noun_morphology &&
+                       md_senses_english_plurals(word,strlen(word),&inflected) > 1) {
+                w->ok = false;
+                return;
+            }
+            if (!inflected) {
+                english_plural(plural,word);
+                if (!plural[0]) { w->ok = false; return; }
+                inflected = plural;
+            }
+            word = inflected;
+        }
+        const char *article = e->possessor ? e->possessor->possessive : NULL;
+        const char *article_next = e->adjective_count ? e->adjectives[0]->en : word ? word : "term";
+        switch (e->determiner) {
+        case DET_DEFINITE: article = "the"; break;
+        case DET_INDEFINITE: article = strchr("aeiou",fold((unsigned char)article_next[0])) ? "an" : "a"; break;
+        case DET_THIS: article = e->plural ? "these" : "this"; break;
+        case DET_THAT: article = e->plural ? "those" : "that"; break;
+        case DET_ONE: article = "one"; break;
+        default:
+            if (!article && e->sense && e->japanese_source && !e->plural &&
+                (e->sense_types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ARTIFACT|MD_SEM_LOCATION|
+                                   MD_SEM_ORGANIZATION|MD_SEM_EVENT|MD_SEM_BODY|MD_SEM_PLANT)))
+                article = "the";
+            break;
+        }
+        if (genitive_head) article = NULL;
+        if (article) {
+            english_word(w,article,first);
+            md_write(w," ");
+        }
+        for (size_t i = 0; i < e->adjective_count; ++i) {
+            english_word(w,e->adjectives[i]->en,first && !article && i == 0);
+            md_write(w," ");
+        }
+        if (e->held_label) {
+            md_write(w,"â€œ");
+            write_slice(w,e->surface);
+            md_write(w,"â€");
+        } else if (word) english_word(w,word,first && !article && !e->adjective_count);
+        else write_slice(w,e->surface);
+    } else {
+        const char *prefix = NULL;
+        Determiner displayed_determiner = e->japanese_source ? e->expressed_determiner : e->determiner;
+        switch (displayed_determiner) {
+        case DET_DEFINITE:
+        case DET_INDEFINITE:
+            if (e->japanese_source) prefix = displayed_determiner == DET_DEFINITE ? "ãã®" : "ã‚ã‚‹";
+            break;
+        case DET_THIS: prefix = "ã“ã®"; break;
+        case DET_THAT: prefix = "ã‚ã®"; break;
+        case DET_ONE: prefix = "ä¸€ã¤ã®"; break;
+        default: break;
+        }
+        if (e->possessor) {
+            md_write(w,e->possessor->ja);
+            md_write(w,"ã®");
+        } else if (prefix) md_write(w,prefix);
+        if (e->plural) md_write(w,"è¤‡æ•°ã®");
+        for (size_t i = 0; i < e->adjective_count; ++i) md_write(w,e->adjectives[i]->ja);
+        if (e->held_label) {
+            md_write(w,"ã€Œ");
+            write_slice(w,e->surface);
+            md_write(w,"ã€");
+        } else if (e->sense) md_write(w,md_senses_label(e->sense,false));
+        else if (e->lexical.entry) md_write(w,e->lexical.japanese);
+        else if (e->noun) md_write(w,e->noun->ja);
+        else write_slice(w,e->surface);
+    }
+}
+
+static void write_entity(MdWriter *w, const Entity *e, bool en, bool object, bool first,bool concise) {
+    if (e->relation == NOMINAL_SIMPLE || e->head.anaphoric_surface) {
+        write_nominal(w,&e->head,en,object,first,false,concise);
+    } else if (!en) {
+        write_nominal(w,&e->related,false,false,false,false,concise);
+        md_write(w,"ã®");
+        Nominal head = e->head;
+        if (e->relation == NOMINAL_OF && head.determiner == DET_DEFINITE) head.determiner = DET_NONE;
+        write_nominal(w,&head,false,object,false,false,concise);
+    } else if (e->relation == NOMINAL_OF || e->definite_reference || e->related.held_label ||
+               (e->head.determiner != DET_NONE && e->head.determiner != DET_DEFINITE)) {
+        write_nominal(w,&e->head,true,object,first,false,concise);
+        md_write(w," of ");
+        write_nominal(w,&e->related,true,true,false,false,concise);
+    } else {
+        write_nominal(w,&e->related,true,false,first,false,concise);
+        bool suffix_s = w->ok && w->len && fold((unsigned char)w->buf[w->len-1]) == 's';
+        md_write(w,e->related.plural && suffix_s ? "' " : "'s ");
+        write_nominal(w,&e->head,true,object,false,true,concise);
+    }
+}
+
+static void word_space(MdWriter *w, const char *word) {
+    md_write(w," ");
+    md_write(w,word);
+}
+
+/* Keep the complete complement sequence together for multiword predicates.
+   The Japanese topic remains recorded on its grammatical argument. */
+static bool english_fronted_link(const Clause *c) {
+    return c->topic_location_particle && !verb_parts_id(c->verb);
+}
+
+static bool topic_strands_link(const Clause *c) {
+    return (c->verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) != 0;
+}
+
+static void english_arguments(MdWriter *w,const Clause *c,bool concise) {
+    const PredicateParts *parts = verb_parts(c->verb);
+    bool after_verb = !c->passive_participle && present(&c->object);
+    bool separate = parts->separable && after_verb && c->object.head.pronoun != NULL;
+    if (!separate)
+        for (size_t i = 0; parts->before[i]; ++i) word_space(w,parts->before[i]);
+    if (after_verb) {
+        if (c->verb->object_link) word_space(w,c->verb->object_link);
+        md_write(w," ");
+        write_entity(w,&c->object,true,true,false,concise);
+    }
+    if (separate) word_space(w,parts->before[0]);
+    bool fronted = english_fronted_link(c);
+    if (c->locative == LOCATIVE_LOCATION) {
+        if (!fronted) word_space(w,"there");
+    } else if (present(&c->location) && (!fronted || topic_strands_link(c))) {
+        if (*c->verb->link) word_space(w,c->verb->link);
+        if (!fronted) {
+            md_write(w," ");
+            write_entity(w,&c->location,true,true,false,concise);
+        }
+    }
+    for (size_t i = 0; parts->after[i]; ++i) word_space(w,parts->after[i]);
+    for (size_t i = 0; i < c->argument_count; ++i) {
+        const ClauseArgument *argument = &c->arguments[i];
+        const ArgumentRelation *relation = argument_relation(argument->role);
+        if (!relation) { w->ok = false; return; }
+        word_space(w,relation->english);
+        md_write(w," ");
+        write_entity(w,&argument->entity,true,true,false,concise);
+    }
+}
+
+static void write_passive_patient(MdWriter *w,const Entity *patient,bool first,bool concise) {
+    Entity surface = *patient;
+    Nominal *head = &surface.head;
+    /* Use the same count-noun realization when the dictionary candidate and
+       the existing nominal inventory identify the same concept and label. */
+    if (!head->held_label && !head->plural && head->determiner == DET_NONE && !head->possessor &&
+        head->sense && head->sense_established && head->sense->synset) {
+        for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i) {
+            if (nouns[i].plural && nouns[i].synset == head->sense->synset &&
+                !strcmp(nouns[i].en,md_senses_label(head->sense, true))) {
+                head->determiner = DET_DEFINITE;
+                break;
+            }
+        }
+    }
+    write_entity(w,&surface,true,false,first,concise);
+}
+
+static void write_english_topic(MdWriter *w,const Entity *entity,const char *link,bool first,bool concise) {
+    if (link && *link) {
+        english_word(w,link,first);
+        md_write(w," ");
+    }
+    write_entity(w,entity,true,true,first && (!link || !*link),concise);
+    md_write(w,", ");
+}
+
+static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions *o,
+                          bool first, bool omit_subject) {
+    Entity speech_reason;
+    if (o->compose_dialogue && compose_speech_act(c,&speech_reason) == COMPOSE_SPEECH_THANK) {
+        md_write(w,first ? "Thank you" : "thank you");
+        if (present(&speech_reason)) {
+            md_write(w," for ");
+            write_entity(w,&speech_reason,true,true,false,o->concise);
+        }
+        return;
+    }
+    if (english_fronted_link(c)) {
+        if (c->locative == LOCATIVE_LOCATION) {
+            english_word(w,"there",first);
+            md_write(w,", ");
+        } else write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first,o->concise);
+        first = false;
+    }
+    bool front_site = c->fronted_site || c->site_topic ||
+                      (c->locative == LOCATIVE_SITE && c->verb && linked_role(c->verb) == ARG_RECIPIENT);
+    if (front_site) {
+        if (c->locative == LOCATIVE_SITE) {
+            english_word(w,"there",first);
+            md_write(w,", ");
+        } else write_english_topic(w,&c->site,c->site_link,first,o->concise);
+        first = false;
+    }
+    if (c->mood == DIRECTIVE) {
+        /* An explicit instruction stays an instruction. */
+        bool first_verb = first && !o->polite && !c->negative;
+        if (o->polite) md_write(w,first ? "Please " : "please ");
+        if (c->negative) md_write(w,first && !o->polite ? "Do not " : "do not ");
+        english_word(w,c->verb->en,first_verb);
+        english_arguments(w,c,o->concise);
+    } else if (c->passive_participle) {
+        write_passive_patient(w,&c->object,first,o->concise);
+        word_space(w,copula(&c->object,c->tense));
+        word_space(w,c->passive_participle);
+        english_arguments(w,c,o->concise);
+    } else {
+        bool question = c->mood == QUESTION;
+        bool static_state = c->state_aspect == STATE_STATIC && (c->predicate || c->quality || c->place);
+        bool result_state = c->verbal_kind == VERBAL_RESULT_STATE;
+        bool perfect_event = c->perfect && c->verb && !result_state && !c->ability;
+        bool activity = c->progressive && !perfect_event &&
+                        c->verbal_kind != VERBAL_DURATIVE_STATE && !result_state;
+        const char *aux;
+        if (c->ability) aux = "can";
+        else if (perfect_event && c->tense != FUTURE)
+            aux = c->tense == PAST ? "had" : third_singular(&c->subject) ? "has" : "have";
+        else if (c->tense == FUTURE) aux = "will";
+        else if (static_state || result_state || activity) aux = copula(&c->subject,c->tense);
+        else aux = (question || c->negative) ? c->tense == PAST ? "did" :
+                       third_singular(&c->subject) ? "does" : "do" : NULL;
+        if (question && aux) {
+            english_word(w,aux,first);
+            md_write(w," ");
+        }
+        if (!omit_subject) {
+            if (ambient_clause(c)) english_word(w,"it",first && !question);
+            else write_entity(w,&c->subject,true,false,first && !question,o->concise);
+        }
+        if (!question && aux) word_space(w,aux);
+        if (c->negative) word_space(w,"not");
+        if (c->place) {
+            if (c->tense == FUTURE) word_space(w,"be");
+            if (c->locative == LOCATIVE_LOCATION) word_space(w,"there");
+            else {
+                word_space(w,c->place == PLACE_WITHIN ? "in" : "at");
+                md_write(w," ");
+                write_entity(w,&c->location,true,true,false,o->concise);
+            }
+        } else if (c->predicate || c->quality) {
+            if (static_state) {
+                if (c->tense == FUTURE) word_space(w,"be");
+            } else {
+                char finite[32];
+                const Verb *verb = c->state_aspect == STATE_CHANGE ? &state_change : &state_persist;
+                english_finite(finite,verb,aux ? PRESENT : c->tense,!aux && third_singular(&c->subject));
+                word_space(w,finite);
+            }
+            word_space(w,c->predicate ? c->predicate->en : c->quality->en);
+        } else if (result_state) {
+            if (c->tense == FUTURE) word_space(w,"be");
+            word_space(w,verb_aspect(c->verb)->english_state);
+        } else {
+            char finite[32];
+            if (perfect_event) {
+                if (c->tense == FUTURE) word_space(w,"have");
+                if (c->progressive) {
+                    word_space(w,"been");
+                    english_progressive(finite,c->verb);
+                    word_space(w,finite);
+                } else {
+                    const char *participle = english_participle(c->verb);
+                    if (!participle) { w->ok = false; return; }
+                    word_space(w,participle);
+                }
+            } else if (activity) {
+                if (c->tense == FUTURE) word_space(w,"be");
+                english_progressive(finite,c->verb);
+                word_space(w,finite);
+            } else {
+                english_finite(finite,c->verb,aux ? PRESENT : c->tense,aux ? false : third_singular(&c->subject));
+                word_space(w,finite);
+            }
+            english_arguments(w,c,o->concise);
+        }
+    }
+    if (present(&c->site) && !front_site) {
+        if (c->locative == LOCATIVE_SITE) word_space(w,"there");
+        else {
+            word_space(w,c->site_link);
+            md_write(w," ");
+            write_entity(w,&c->site,true,true,false,o->concise);
+        }
+    }
+    if (c->manner) word_space(w,c->manner->en);
+    if (c->time) word_space(w,times[c->time].en);
+}
+
+static void write_japanese_linked_argument(MdWriter *w, const Clause *c) {
+    if (!present(&c->location)) return;
+    if (c->locative == LOCATIVE_LOCATION) md_write(w,"ãã“");
+    else write_entity(w,&c->location,false,true,false,false);
+    bool directional_reference = c->locative == LOCATIVE_LOCATION && c->location_marker &&
+                                 !strcmp(c->location_marker,"ã¸");
+    md_write(w,c->place == PLACE_WITHIN ? "ã®ä¸­ã«" : c->topic_location_particle ? c->topic_location_particle :
+               c->adjunct == ARG_SITE ? "ã§" : directional_reference ? "ã¸" : "ã«");
+    if (c->topic_location_particle) md_write(w,"ã¯");
+}
+
+static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions *o,
+                           Join dependent, bool omit_subject) {
+    Entity speech_reason;
+    if (o->compose_dialogue && compose_speech_act(c,&speech_reason) == COMPOSE_SPEECH_THANK) {
+        if (present(&speech_reason)) write_entity(w,&speech_reason,false,true,false,false);
+        md_write(w,o->polite || o->friendly ? "ã‚ã‚ŠãŒã¨ã†ã”ã–ã„ã¾ã™" : "ã‚ã‚ŠãŒã¨ã†");
+        return;
+    }
+    bool temporal = ordered_time(dependent), dependent_clause = dependent >= JOIN_IF;
+    if (c->explicit_hypothesis) md_write(w,"ã‚‚ã—ã€");
+    if (!temporal && c->tense == FUTURE && !future_time(c->time)) {
+        md_write(w,"ä»Šå¾Œ");
+        if (c->time) md_write(w,"ã¯");
+    }
+    if (c->time) md_write(w,times[c->time].ja);
+    if (c->time || (!temporal && c->tense == FUTURE)) md_write(w,"ã€");
+    if (present(&c->subject) && !omit_subject) {
+        write_entity(w,&c->subject,false,false,false,false);
+        md_write(w,dependent_clause ? "ãŒ" : "ã¯");
+    }
+    if (present(&c->site)) {
+        if (c->locative == LOCATIVE_SITE) md_write(w,"ãã“");
+        else write_entity(w,&c->site,false,true,false,false);
+        md_write(w,c->site_topic ? "ã§ã¯" : "ã§");
+    }
+    bool abstract_destination = present(&c->location) && c->verb &&
+        linked_role(c->verb) == ARG_DESTINATION && (c->verb->link_types & MD_SEM_ABSTRACT) &&
+        !(c->verb->link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT));
+    if (!abstract_destination) write_japanese_linked_argument(w,c);
+    if (present(&c->object)) {
+        write_entity(w,&c->object,false,true,false,false);
+        md_write(w,"ã‚’");
+    }
+    if (abstract_destination) write_japanese_linked_argument(w,c);
+    for (size_t i = 0; i < c->argument_count; ++i) {
+        const ClauseArgument *argument = &c->arguments[i];
+        const ArgumentRelation *relation = argument_relation(argument->role);
+        if (!relation) { w->ok = false; return; }
+        write_entity(w,&argument->entity,false,true,false,false);
+        md_write(w,relation->japanese);
+    }
+    if (c->manner) md_write(w,c->manner->ja);
+    char finite[96];
+    bool polite = o->polite && dependent < JOIN_IF;
+    if (inflected_condition(dependent)) {
+        if (!japanese_conditional(finite,c,dependent,false)) w->ok = false;
+        else md_write(w,finite);
+    } else if (c->place) {
+        japanese_position(finite,c,c->tense,polite);
+        md_write(w,finite);
+    } else if (c->state_aspect != STATE_STATIC) {
+        Tense tense = temporal ? japanese_relative_tense(dependent) : c->tense;
+        if (!japanese_state_aspect(finite,c,tense,polite,dependent,false)) w->ok = false;
+        else md_write(w,finite);
+    } else if (c->predicate) {
+        const char *word = japanese_predicate(c->predicate,c->tense,c->negative,polite,finite);
+        md_write(w,dependent_predicate(c->predicate,dependent,word,finite));
+    } else if (c->quality) {
+        if (!c->quality->ja && c->state_word)
+            japanese_progressive(finite,c->state_word->japanese_verb,c->tense,c->negative,polite);
+        else japanese_quality(finite,c->quality,c->tense,c->negative,polite,dependent);
+        md_write(w,finite);
+    } else {
+        Tense tense = temporal ? japanese_relative_tense(dependent) :
+                      c->perfect && c->tense == PRESENT && !japanese_teiru(c) ? PAST : c->tense;
+        if (japanese_teiru(c)) japanese_progressive(finite,c->verb,tense,c->negative,polite);
+        else if (c->ability) japanese_ability(finite,c->verb,c->negative,polite);
+        else japanese_finite(finite,c->verb,tense,c->negative,polite,c->mood);
+        md_write(w,finite);
+    }
+}
+
+static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
+                           const MdLanguageOptions *o, Join dependent, bool first,
+                           bool root, bool omit_subject) {
+    const SentenceNode *node = &s->nodes[index];
+    if (node->join == JOIN_NONE) {
+        if (o->english) write_english(w,&node->clause,o,first,omit_subject);
+        else write_japanese(w,&node->clause,o,dependent,omit_subject);
+    } else {
+        const SentenceNode *first_node = &s->nodes[node->first];
+        const SentenceNode *second_node = &s->nodes[node->second];
+        bool shared_subject = o->concise &&
+            (node->join == JOIN_AND || node->join == JOIN_THEN || node->join == JOIN_BUT) &&
+            first_node->join == JOIN_NONE && second_node->join == JOIN_NONE &&
+            first_node->clause.mood != QUESTION && second_node->clause.mood != QUESTION &&
+            present(&first_node->clause.subject) && present(&second_node->clause.subject) &&
+            same_referent(&first_node->clause.subject,&second_node->clause.subject,IDENTITY_DESCRIPTION);
+        bool subordinate = node->join >= JOIN_IF;
+        if (!root) md_write(w,o->english ? "(" : "ï¼ˆ");
+        if (o->english && subordinate) {
+            english_word(w,join_words[node->join].en,first);
+            const SentenceNode *qualifier = &s->nodes[node->first];
+            bool topic = qualifier->join == JOIN_NONE &&
+                         (english_fronted_link(&qualifier->clause) || qualifier->clause.site_topic);
+            md_write(w,topic ? ", " : " ");
+        }
+        Join qualifier = node->condition_form ? node->condition_form : subordinate ? node->join : JOIN_NONE;
+        write_sentence(w,s,node->first,o,qualifier,first && !subordinate,false,false);
+        if (o->english && shared_subject) {
+            md_write(w," ");
+            md_write(w,join_words[node->join].en);
+        } else {
+            md_write(w,o->english ? subordinate ? ", " : join_words[node->join].separator :
+                       node->condition_form == FORM_TARA ? "ã‚‰ã€" :
+                       node->condition_form == FORM_BA ? "ã°ã€" : join_words[node->join].ja);
+        }
+        write_sentence(w,s,node->second,o,dependent,false,false,shared_subject);
+        if (!root) md_write(w,o->english ? ")" : "ï¼‰");
+    }
+    if (!root) return;
+    if (o->english) md_write(w,node->mood == QUESTION ? "?" : o->friendly ? "!" : ".");
+    else if (node->mood == QUESTION) md_write(w,o->polite ? "ã‹ï¼Ÿ" : "ï¼Ÿ");
+    else md_write(w,o->friendly ? "ï¼" : "ã€‚");
+}
+
+static bool safe_label(const char *s) {
+    if (!s) return true;
+    size_t n = strlen(s);
+    if (!n || n > 256 || !md_utf8_valid(s,n)) return false;
+    for (size_t i = 0; i < n; ++i)
+        if ((unsigned char)s[i] < 0x20u || (unsigned char)s[i] == 0x7fu) return false;
+    return true;
+}
+
+static bool safe_source(const char *s, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char ch = (unsigned char)s[i];
+        if ((ch < 0x20u && !blank(ch)) || ch == 0x7fu) return false;
+    }
+    return true;
+}
+
+static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *options,
+                                    bool *english, Sentence *sentence) {
+    sentence->count = 0;
+    int language = md_language_locale_hint(source.text,source.bytes);
+    *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence);
+    if (*english) return true;
+    sentence->count = 0;
+    if (language == 1) return false;
+    return parse_japanese_sentence(source,options,sentence);
+}
+
+enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
+typedef struct {
+    Entity entity;
+    MdChatSpan source, place_source;
+    unsigned roles;
+    bool subject, anchor_only, place_description_matches;
+} Referent;
+typedef struct {
+    Referent items[REFERENT_LIMIT];
+    size_t count;
+    MdChatSpan source;
+    bool english, saturated, past_event, ambiguous_place;
+    Time event_time;
+    ReferentIdentity identity;
+} Discourse;
+
+static unsigned referent_kind(const Entity *entity) {
+    const Pronoun *p = entity->head.anaphoric_surface ? entity->head.anaphoric_surface : entity->head.pronoun;
+    if (p && p != &pronouns[P_IT] && p != &pronouns[P_THEY]) return REFERENT_PERSON;
+    if (entity->head.noun) return entity->head.noun->person ? REFERENT_PERSON : REFERENT_THING;
+    if (entity->head.sense || entity->head.candidates.count) {
+        unsigned types = entity_types(&entity->head);
+        if (types & MD_SEM_OTHER) return REFERENT_PERSON | REFERENT_THING;
+        return (types & MD_SEM_PERSON ? REFERENT_PERSON : 0u) |
+               (types & ~MD_SEM_PERSON ? REFERENT_THING : 0u);
+    }
+    Slice name = entity->head.name;
+    if (consume_suffix(&name,"ã•ã‚“") || consume_suffix(&name,"æ°")) return REFERENT_PERSON;
+    return REFERENT_PERSON | REFERENT_THING;
+}
+
+static bool same_nominal(const Nominal *a, const Nominal *b, ReferentIdentity identity) {
+    if (identity == IDENTITY_DESCRIPTION) {
+        const char *a_origin = a->antecedent_identity ? a->antecedent_identity : a->surface.text;
+        const char *b_origin = b->antecedent_identity ? b->antecedent_identity : b->surface.text;
+        if (a_origin && a_origin == b_origin) return true;
+        if (a->name.bytes)
+            return a->name.bytes == b->name.bytes && !memcmp(a->name.text,b->name.text,a->name.bytes);
+        return a->pronoun && a->pronoun == b->pronoun;
+    }
+    if (identity == IDENTITY_OCCURRENCE && a->surface.bytes && a->surface.text == b->surface.text &&
+        a->surface.bytes == b->surface.bytes) return true;
+    if (a->discourse_identity && b->discourse_identity)
+        return a->discourse_identity == b->discourse_identity;
+    if (a->name.bytes)
+        return a->name.bytes == b->name.bytes && !memcmp(a->name.text,b->name.text,a->name.bytes);
+    if (a->surface.bytes && b->surface.bytes && a->plural == b->plural &&
+        a->determiner == DET_DEFINITE && b->determiner == DET_DEFINITE) {
+        if (a->noun && a->noun == b->noun) return true;
+        if (a->sense_established && b->sense_established &&
+            a->sense->synset == b->sense->synset) return true;
+    }
+    return a->pronoun && a->pronoun == b->pronoun;
+}
+
+static bool same_attachment(const Entity *a, const Entity *b) {
+    if (a->relation == NOMINAL_SIMPLE || b->relation == NOMINAL_SIMPLE) return a->relation == b->relation;
+    if (a->related.plural != b->related.plural || a->related.possessor != b->related.possessor) return false;
+    if (a->related.surface.bytes && a->related.surface.text == b->related.surface.text &&
+        a->related.surface.bytes == b->related.surface.bytes) return true;
+    return !a->related.ambiguous_reference && !b->related.ambiguous_reference &&
+           same_nominal(&a->related,&b->related,IDENTITY_DESCRIPTION);
+}
+
+static bool same_referent(const Entity *a, const Entity *b, ReferentIdentity identity) {
+    return same_nominal(&a->head,&b->head,identity) &&
+           (same_attachment(a,b) || (identity == IDENTITY_DESCRIPTION &&
+            (a->relation == NOMINAL_SIMPLE || b->relation == NOMINAL_SIMPLE)));
+}
+
+static void compact_repeated_referents(Sentence *sentence, const Discourse *discourse, bool english) {
+    if (!discourse || !discourse->count || discourse->saturated) return;
+    for (size_t i = 0; i < sentence->count; ++i) {
+        SentenceNode *node = &sentence->nodes[i];
+        if (node->join != JOIN_NONE) continue;
+        Clause *clause = &node->clause;
+        for (size_t role = 0; role < clause_entity_count(clause); ++role) {
+            Entity *entity = clause_entity(clause,role);
+            Nominal *head = &entity->head;
+            if (!present(entity) || head->pronoun || head->anaphoric_surface ||
+                head->ambiguous_reference || referent_kind(entity) != REFERENT_THING) continue;
+            const Referent *match = NULL;
+            for (size_t prior = 0; prior < discourse->count; ++prior) {
+                const Referent *candidate = &discourse->items[prior];
+                if (referent_kind(&candidate->entity) != REFERENT_THING ||
+                    !same_referent(entity,&candidate->entity,discourse->identity)) continue;
+                if (match && !same_referent(&match->entity,&candidate->entity,discourse->identity)) {
+                    match = NULL;
+                    break;
+                }
+                match = candidate;
+            }
+            if (!match) continue;
+            unsigned types = entity_types(head);
+            if (!(types & (MD_SEM_PERSON|MD_SEM_ANIMAL)) && referent_kind(entity) == REFERENT_THING)
+                head->anaphoric_surface = &pronouns[P_IT];
+            else if (!english && (head->determiner == DET_DEFINITE || head->determiner == DET_THAT)) {
+                head->determiner = DET_NONE;
+                head->expressed_determiner = DET_NONE;
+            }
+        }
+    }
+}
+
+static bool same_place_description(const Entity *a, const Entity *b) {
+    if (a->relation != b->relation || !same_attachment(a,b) ||
+        a->head.possessor != b->head.possessor || a->head.plural != b->head.plural ||
+        a->head.adjective_count != b->head.adjective_count) return false;
+    for (size_t i = 0; i < a->head.adjective_count; ++i)
+        if (a->head.adjectives[i] != b->head.adjectives[i]) return false;
+    if (a->head.noun && a->head.noun == b->head.noun) return true;
+    if (a->head.name.bytes || b->head.name.bytes)
+        return a->head.name.bytes && same_nominal(&a->head,&b->head,IDENTITY_DESCRIPTION);
+    if (a->head.sense_established && b->head.sense_established)
+        return a->head.sense->synset == b->head.sense->synset;
+    Slice first = a->head.surface, second = b->head.surface;
+    return first.bytes && first.bytes == second.bytes && !memcmp(first.text,second.text,first.bytes);
+}
+
+static bool explicit_place_identity(const Entity *entity) {
+    Determiner determiner = entity->head.expressed_determiner;
+    return determiner == DET_DEFINITE || determiner == DET_THIS || determiner == DET_THAT ||
+           entity->head.possessor || entity->relation != NOMINAL_SIMPLE ||
+           nominal_has_proper_name(&entity->head);
+}
+
+static void remember_place(Discourse *discourse, Referent *referent, const Entity *stated) {
+    bool same_description = same_place_description(&referent->entity,stated);
+    if (referent->place_source.end && (!referent->place_description_matches ||
+                                      !same_description || !explicit_place_identity(stated))) {
+        discourse->ambiguous_place = true;
+        return;
+    }
+    referent->place_description_matches = same_description;
+    referent->place_source = discourse->source;
+}
+
+static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role, bool anchor_only,
+                              bool place) {
+    if (!present(entity) || discourse->saturated) return;
+    if (entity->head.ambiguous_reference) {
+        if (place) discourse->ambiguous_place = true;
+        return;
+    }
+    for (size_t i = 0; i < discourse->count; ++i) {
+        Referent *known = &discourse->items[i];
+        if (!same_referent(&known->entity,entity,discourse->identity)) continue;
+        known->roles |= role;
+        known->subject = known->subject || (role == ARG_SUBJECT);
+        known->anchor_only = known->anchor_only && anchor_only;
+        if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
+        if (place) remember_place(discourse,known,entity);
+        const Pronoun *surface = entity->head.anaphoric_surface;
+        if (surface) known->entity.head.anaphoric_surface = surface;
+        return;
+    }
+    if (discourse->count == REFERENT_LIMIT) {
+        discourse->count = 0;
+        discourse->saturated = true;
+        return;
+    }
+    Referent *added = &discourse->items[discourse->count++];
+    *added = (Referent){.entity=*entity,.source=discourse->source,.roles=role,
+                        .subject=role == ARG_SUBJECT,.anchor_only=anchor_only};
+    if (place) remember_place(discourse,added,entity);
+    added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
+}
+
+static void reset_discourse(Discourse *discourse) {
+    discourse->count = 0;
+    discourse->saturated = false;
+    discourse->past_event = false;
+    discourse->ambiguous_place = false;
+}
+
+static bool place_argument(const Clause *clause, size_t role) {
+    return role == 3 || (role == 2 && linked_place(clause,clause->adjunct));
+}
+
+static void remember_clause(Discourse *discourse, const Clause *clause) {
+    for (size_t i = 0; i < clause_entity_count(clause); ++i) {
+        const Entity *entity = clause_entity_const(clause,i);
+        bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
+        remember_referent(discourse,entity,clause_entity_role(clause,i),false,stated_place);
+        const Pronoun *possessor = entity->head.possessor;
+        if (possessor) {
+            Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
+            remember_referent(discourse,&owner,0u,false,false);
+        }
+        if (entity->relation != NOMINAL_SIMPLE) {
+            Entity anchor = {.head=entity->related};
+            remember_referent(discourse,&anchor,0u,true,false);
+        }
+    }
+}
+
+static bool asserted_join(Join join) {
+    return join == JOIN_AND || join == JOIN_BUT || join == JOIN_THEN ||
+           join == JOIN_CAUSE || join == JOIN_AFTER || join == JOIN_WHEN || join == JOIN_WHILE;
+}
+
+static bool past_branch(const Sentence *sentence, size_t index) {
+    Tense tense;
+    return principal_tense(sentence,index,&tense) && tense == PAST;
+}
+
+static bool factual_relation(const Sentence *sentence, const SentenceNode *node) {
+    if (!asserted_join(node->join) || node->mood != STATEMENT) return false;
+    if (node->join == JOIN_AFTER || node->join == JOIN_WHEN || node->join == JOIN_WHILE)
+        return past_branch(sentence,node->first) && past_branch(sentence,node->second);
+    Tense first, second;
+    return principal_tense(sentence,node->first,&first) && first != FUTURE &&
+           principal_tense(sentence,node->second,&second) && second != FUTURE;
+}
+
+static bool asserted_branch(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    const Clause *c = &node->clause;
+    if (node->join == JOIN_NONE)
+        return node->mood == STATEMENT && !c->negative && c->tense != FUTURE && !c->ability &&
+               !c->passive_participle;
+    return factual_relation(sentence,node) && asserted_branch(sentence,node->first) &&
+           asserted_branch(sentence,node->second);
+}
+
+static void remember_sentence(Discourse *discourse, const Sentence *sentence,
+                              MdChatSpan source, bool english, ReferentIdentity identity) {
+    if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
+    bool asserted = asserted_branch(sentence,0);
+    discourse->source = source;
+    discourse->english = english;
+    discourse->past_event = asserted && english && historical_event(&sentence->nodes[0]);
+    discourse->event_time = discourse->past_event ? sentence->nodes[0].clause.time : TIME_NONE;
+    discourse->identity = identity;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        discourse->items[i].roles = 0u;
+        discourse->items[i].subject = false;
+    }
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join == JOIN_NONE) remember_clause(discourse,&node->clause);
+    }
+}
+
+static const Entity *previous_topic(const Discourse *discourse) {
+    const Entity *subject = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *referent = &discourse->items[i];
+        if (!referent->subject) continue;
+        if (subject) return NULL;
+        subject = &referent->entity;
+    }
+    if (!subject) return NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Entity *competitor = &discourse->items[i].entity;
+        if (competitor == subject) continue;
+        if (participant_in_context(subject) ? participant_in_context(competitor) :
+            (referent_kind(competitor) & REFERENT_THING) != 0u) return NULL;
+    }
+    return subject;
+}
+
+static bool third_person_reference(const Pronoun *pronoun) {
+    return pronoun == &pronouns[P_HE] || pronoun == &pronouns[P_SHE] ||
+           pronoun == &pronouns[P_IT] || pronoun == &pronouns[P_THEY];
+}
+
+static bool referent_compatible(const Entity *candidate, const Entity *reference,
+                                const Entity *exclude, ReferentIdentity identity) {
+    if (!present(candidate) ||
+        (exclude && (exclude == candidate || same_referent(exclude,candidate,identity))))
+        return false;
+    const Pronoun *pronoun = reference->head.pronoun;
+    unsigned kinds = pronoun == &pronouns[P_IT] ? REFERENT_THING :
+                     pronoun == &pronouns[P_THEY] ? REFERENT_PERSON | REFERENT_THING : REFERENT_PERSON;
+    const Pronoun *surface = candidate->head.anaphoric_surface ?
+                             candidate->head.anaphoric_surface : candidate->head.pronoun;
+    return (!surface || third_person_reference(surface)) && candidate->head.plural == reference->head.plural &&
+           (referent_kind(candidate) & kinds) != 0u &&
+           !(surface == &pronouns[P_HE] && pronoun == &pronouns[P_SHE]) &&
+           !(surface == &pronouns[P_SHE] && pronoun == &pronouns[P_HE]);
+}
+
+static const Referent *compatible_referent(const Discourse *discourse, const Entity *reference,
+                                           const Entity *exclude, RoleConstraint allowed, unsigned role) {
+    const Referent *matched = NULL;
+    bool matched_role = false;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        if (!referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
+            argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
+        bool same_role = role && (candidate->roles & role);
+        if (!matched || (same_role && !matched_role)) {
+            matched = candidate;
+            matched_role = same_role;
+        } else if (same_role == matched_role) return NULL;
+    }
+    if (matched && (argument_match(&matched->entity,allowed) != ROLE_MATCH ||
+        (reference->head.pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
+    return matched;
+}
+
+static void include_reference(MdChatSpan *reference, MdChatSpan source) {
+    if (!reference->end || source.begin < reference->begin) reference->begin = source.begin;
+    if (source.end > reference->end) reference->end = source.end;
+}
+
+typedef struct {
+    MdChatSpan previous, clause, tense_basis;
+    Slice transition;
+    MdLanguageLink transition_link;
+    const char *sentence_text;
+    size_t sentence_begin;
+    bool scoped, grounded, sense_alignment, equivalent_labels, unexpressed_agent, subject_inherited;
+    MdLanguagePiece *partial_nominals;
+} ReferenceUse;
+
+static ReferentIdentity reference_identity(const ReferenceUse *used) {
+    return used->grounded ? IDENTITY_DESCRIPTION : used->scoped ? IDENTITY_OCCURRENCE : IDENTITY_LEGACY;
+}
+
+static void use_reference(ReferenceUse *used, MdChatSpan source) {
+    MdChatSpan *span = used->scoped && source.begin >= used->sentence_begin ? &used->clause : &used->previous;
+    include_reference(span,source);
+}
+
+static bool competing_clause(const Sentence *sentence, size_t current, const Entity *reference,
+                             const Entity *exclude, const Entity *matched, RoleConstraint allowed,
+                             ReferentIdentity identity) {
+    /* New mentions in a compound are outside the preceding sentence's binding.
+       Their presence makes an otherwise unique preceding candidate insufficient. */
+    for (size_t i = 0; i < sentence->count; ++i) {
+        if (i == current || sentence->nodes[i].join != JOIN_NONE) continue;
+        const Clause *c = &sentence->nodes[i].clause;
+        for (size_t j = 0; j < clause_entity_count(c); ++j) {
+            const Entity *role = clause_entity_const(c,j);
+            Entity anchor = {.head=role->related};
+            const Entity *mentions[] = {role,&anchor};
+            for (size_t k = 0; k < sizeof(mentions)/sizeof(*mentions); ++k) {
+                const Entity *entity = mentions[k];
+                if (entity->head.pronoun || same_referent(matched,entity,identity)) continue;
+                if (referent_compatible(entity,reference,exclude,identity) &&
+                    argument_match(entity,allowed) != ROLE_EXCLUDED) return true;
+            }
+        }
+    }
+    return false;
+}
+
+static uint32_t role_concept(const MdSense *reading, RoleConstraint allowed) {
+    if (reading->synset) return reading->synset;
+    return (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) ?
+            md_senses_entry_concept_for(reading,allowed.subtypes) : 0;
+}
+
+/* A narrower target label can preserve an established meaning through the
+   same argument constraints, even when another synonym also names other concepts. */
+static bool reversible_label(const MdSense *reading, RoleConstraint allowed, bool english) {
+    uint32_t concept = role_concept(reading,allowed);
+    if (!concept) return false;
+    const char *label = md_senses_label(reading, !english);
+    MdSenseSet reverse = md_senses_lookup(!english,label,strlen(label));
+    if (reverse.incomplete && (!reverse.incomplete_types ||
+        (reverse.incomplete_types & (allowed.types|MD_SEM_OTHER)))) return false;
+    bool covered = false;
+    for (size_t i = 0; i < reverse.count; ++i) {
+        const MdSense *other = &reverse.items[i];
+        RoleMatch result = reading_match(other,allowed);
+        if (result == ROLE_EXCLUDED) continue;
+        if (result != ROLE_MATCH || role_concept(other,allowed) != concept) return false;
+        covered = true;
+    }
+    return covered;
+}
+
+static unsigned entry_concept_types(uint32_t concept, RoleConstraint allowed) {
+    unsigned supported = md_senses_synset_entry_roles(concept,NULL);
+    if (!(supported & allowed.subtypes)) return 0;
+    /* The frozen conveyance, boarding and enclosure classes are artifacts.
+       The mounting projection additionally includes animals. */
+    if (supported & (MD_FINE_CONVEYANCE|MD_FINE_BOARDABLE|MD_FINE_ENTERABLE)) return MD_SEM_ARTIFACT;
+    return supported & MD_FINE_MOUNTABLE ? MD_SEM_ARTIFACT|MD_SEM_ANIMAL : 0u;
+}
+
+static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment,
+                         bool preserve_role_types) {
+    if (e->opaque) return false;
+    const MdSenseSet *readings = &e->candidates;
+    if (e->sense || !readings->count) {
+        RoleMatch match = nominal_argument_match(e,allowed);
+        /* Preserve an explicit name verbatim when the frame admits both
+           ordinary participants and a qualified artifact class. The name
+           remains unproved for subsequent inference or reference binding. */
+        bool literal_name = e->name.bytes && (allowed.types & ~allowed.refined_types);
+        return match == ROLE_MATCH || (match == ROLE_UNPROVED &&
+                                      (literal_name || third_person_reference(e->pronoun)));
+    }
+    if (readings->incomplete &&
+        (!allowed.types || !readings->incomplete_types ||
+         (readings->incomplete_types & (allowed.types|MD_SEM_OTHER)) ||
+         (allowed.strict && md_senses_role_needs_taxonomy(readings->incomplete_types,allowed.types)))) return false;
+    const MdSense *first = NULL, *proved = NULL, *aligned = NULL, *reversible = NULL;
+    bool same_output = true, same_concept = true, has_role_evidence = !allowed.types;
+    uint32_t first_concept = 0;
+    unsigned types = 0;
+    for (size_t i = 0; i < readings->count; ++i) {
+        const MdSense *reading = &readings->items[i];
+        RoleMatch match = reading_match(reading,allowed);
+        if (match == ROLE_EXCLUDED) continue;
+        if (match == ROLE_UNPROVED) return false;
+        uint32_t concept = role_concept(reading,allowed);
+        bool conditioned = concept && !reading->synset;
+        unsigned taxonomy = allowed.strict ? md_senses_reading_taxonomy(reading) : 0u;
+        unsigned reading_types = md_senses_reconcile_role_types(reading->types,taxonomy);
+        if (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) has_role_evidence = true;
+        if (reading_types & allowed.types) {
+            unsigned proved_types = role_evidence ? md_senses_role_types(reading) : 0u;
+            if (proved_types) proved_types = md_senses_reconcile_role_types(proved_types,taxonomy);
+            if ((reading->flags & MD_SENSE_EXACT) || (proved_types && !(proved_types & ~allowed.types)))
+                has_role_evidence = true;
+        }
+        if (!first) { first = reading; first_concept = concept; }
+        else {
+            const char *a = md_senses_label(first, !english);
+            const char *b = md_senses_label(reading, !english);
+            same_output = same_output && !strcmp(a,b);
+            same_concept = same_concept && first_concept && first_concept == concept;
+        }
+        if ((!proved || !proved->synset) && reading->synset && (reading->flags & MD_SENSE_EXACT)) proved = reading;
+        if (!proved && conditioned) proved = reading;
+        if (!reversible && (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) &&
+            (conditioned || (reading->flags & MD_SENSE_EXACT) || (alignment && md_senses_aligned(reading))) &&
+            reversible_label(reading,allowed,english)) reversible = reading;
+        if (alignment && !aligned && reading->synset && md_senses_aligned(reading) &&
+            (!allowed.types || ((md_senses_alignment_role_types(reading) | taxonomy) & reading_types & allowed.types)))
+            aligned = reading;
+        types |= reading_types;
+        if (allowed.strict && !taxonomy && (reading_types & MD_SEM_ANIMAL)) types |= MD_SEM_BODY;
+    }
+    /* Independent translation evidence can choose a rendering for one
+       surviving concept. It cannot eliminate a competing concept. */
+    if (same_concept && aligned) {
+        has_role_evidence = true;
+        if (!proved) proved = aligned;
+    }
+    if (same_concept && reversible) proved = reversible;
+    if (!first || !has_role_evidence || (!same_output && (!same_concept || !proved))) return false;
+    e->sense = same_concept && proved ? proved : first;
+    e->sense_established = same_concept && proved && proved->synset;
+    if (preserve_role_types && same_concept && first_concept && !e->sense->synset && allowed.subtypes) {
+        unsigned proved_types = entry_concept_types(first_concept,allowed);
+        if (proved_types) types = proved_types;
+    }
+    e->sense_types = types;
+    return true;
+}
+
+static const Referent *stated_referent(const Entity *e, const Discourse *discourse,
+                                       bool english, RoleConstraint allowed) {
+    if (!discourse || !e->head.candidates.count || e->head.possessor ||
+        (e->head.determiner != DET_DEFINITE && e->head.determiner != DET_THIS && e->head.determiner != DET_THAT))
+        return NULL;
+    const Referent *match = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *prior = &discourse->items[i];
+        const MdSense *sense = prior->entity.head.sense;
+        if (!sense || !prior->entity.head.sense_established ||
+            prior->entity.head.plural != e->head.plural || !same_attachment(e,&prior->entity) ||
+            argument_match(&prior->entity,allowed) != ROLE_MATCH) continue;
+        Slice raw = prior->entity.head.surface;
+        if (e->head.surface.bytes != raw.bytes) continue;
+        size_t pos = 0;
+        for (; pos < raw.bytes; ++pos) {
+            unsigned a = (unsigned char)raw.text[pos], b = (unsigned char)e->head.surface.text[pos];
+            if (english ? fold(a) != fold(b) : a != b) break;
+        }
+        if (pos != raw.bytes) continue;
+        if (match) return NULL;
+        match = prior;
+    }
+    return match;
+}
+
+/* A description may narrow the antecedent's modifiers. The reverse would
+   assign an attribute to an earlier mention without evidence. */
+static bool matching_description(const Entity *stated, const Entity *prior, bool english,
+                                 RoleConstraint allowed, bool alignment, const MdSense **reading) {
+    if (stated->head.plural != prior->head.plural || stated->head.possessor != prior->head.possessor ||
+        (stated->relation != NOMINAL_SIMPLE && !same_attachment(stated,prior))) return false;
+    for (size_t i = 0; i < stated->head.adjective_count; ++i) {
+        size_t j = 0;
+        while (j < prior->head.adjective_count && stated->head.adjectives[i] != prior->head.adjectives[j]) ++j;
+        if (j == prior->head.adjective_count) return false;
+    }
+    if (stated->head.noun) return stated->head.noun == prior->head.noun;
+    if (!prior->head.sense_established) return false;
+    uint32_t synset = prior->head.sense->synset;
+    if (stated->head.sense_established) return stated->head.sense->synset == synset;
+    if (stated->head.determiner != DET_THIS && stated->head.determiner != DET_THAT) {
+        Slice a = stated->head.surface, b = prior->head.surface;
+        if (!a.bytes || a.bytes != b.bytes) return false;
+        for (size_t i = 0; i < a.bytes; ++i) {
+            unsigned left = (unsigned char)a.text[i], right = (unsigned char)b.text[i];
+            if (english ? fold(left) != fold(right) : left != right) return false;
+        }
+    }
+    /* A demonstrative can point to an established concept under a different
+       label. Its own dictionary reading must independently attest that concept. */
+    for (size_t i = 0; i < stated->head.candidates.count; ++i) {
+        const MdSense *candidate = &stated->head.candidates.items[i];
+        if (candidate->synset != synset || (allowed.types && !(candidate->types & allowed.types)) ||
+            reading_match(candidate,allowed) != ROLE_MATCH) continue;
+        if (!(candidate->flags & MD_SENSE_EXACT) &&
+            (!alignment || !md_senses_aligned(candidate) ||
+             (allowed.types && !(md_senses_alignment_role_types(candidate) & candidate->types & allowed.types)))) continue;
+        *reading = candidate;
+        return true;
+    }
+    return false;
+}
+
+static bool ground_description(Entity *entity, const Discourse *discourse, bool english,
+                               RoleConstraint allowed, bool selected, ReferenceUse *used) {
+    if (!discourse || !entity->head.surface.bytes || third_person_reference(entity->head.possessor) ||
+        entity->head.determiner == DET_INDEFINITE || entity->head.determiner == DET_ONE ||
+        (english && entity->head.determiner == DET_NONE && !entity->head.possessor &&
+         entity->relation == NOMINAL_SIMPLE) ||
+        (entity->relation != NOMINAL_SIMPLE &&
+         (entity->related.determiner == DET_INDEFINITE || entity->related.determiner == DET_ONE))) return selected;
+    const Referent *match = NULL;
+    const MdSense *matched_reading = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        const MdSense *reading = NULL;
+        if (argument_match(&candidate->entity,allowed) != ROLE_MATCH ||
+            !matching_description(entity,&candidate->entity,english,allowed,used->sense_alignment,&reading) ||
+            (!selected && !reading)) continue;
+        if (match) {
+            /* The description can still be rendered as written, but it
+               adds no independently identified referent to later sentences. */
+            entity->head.ambiguous_reference = true;
+            return selected;
+        }
+        match = candidate;
+        matched_reading = reading;
+    }
+    if (!match) return selected;
+    const Entity *prior = &match->entity;
+    entity->head.antecedent_identity = prior->head.antecedent_identity ? prior->head.antecedent_identity : prior->head.surface.text;
+    if (!selected) {
+        entity->head.sense = matched_reading;
+        entity->head.sense_established = true;
+        unsigned taxonomy = allowed.strict ? md_senses_reading_taxonomy(matched_reading) : 0u;
+        entity->head.sense_types = md_senses_reconcile_role_types(matched_reading->types,taxonomy);
+        use_reference(used,match->source);
+    }
+    return true;
+}
+
+static void bind_referent(Entity *entity, const Referent *antecedent, ReferenceUse *used) {
+    *entity = antecedent->entity;
+    if (used->grounded && (entity->head.determiner == DET_INDEFINITE || entity->head.determiner == DET_ONE))
+        entity->head.determiner = DET_DEFINITE;
+    if (used->grounded && entity->relation != NOMINAL_SIMPLE &&
+        (entity->related.determiner == DET_INDEFINITE || entity->related.determiner == DET_ONE)) {
+        entity->definite_reference = true;
+        if (entity->head.determiner == DET_NONE) entity->head.determiner = DET_DEFINITE;
+    }
+    use_reference(used,antecedent->source);
+}
+
+static bool bind_place_reference(const Sentence *sentence, size_t index, Clause *c,
+                                 const Discourse *discourse, ReferenceUse *used) {
+    if (!c->locative) return true;
+    if (!discourse || discourse->saturated || discourse->ambiguous_place || !locative_uncontested(c))
+        return false;
+
+    size_t role = c->locative == LOCATIVE_LOCATION ? 2u : 3u;
+    RoleConstraint allowed = clause_argument(c,role);
+    const Referent *match = NULL;
+    for (size_t i = 0; i < discourse->count; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        if (candidate->anchor_only || !candidate->place_source.end ||
+            argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
+        if (match) return false;
+        match = candidate;
+    }
+    if (!match) return false;
+    unsigned types = entity_types(&match->entity.head);
+    if (types & MD_SEM_LOCATION) types &= ~MD_SEM_ORGANIZATION;
+    if (!types || !allowed.types || (types & ~allowed.types) ||
+        argument_match(&match->entity,allowed) != ROLE_MATCH) return false;
+
+    for (size_t i = 0; i < sentence->count; ++i) {
+        const SentenceNode *node = &sentence->nodes[i];
+        if (node->join == JOIN_IF || node->join == JOIN_OR) return false;
+        if (i == index || node->join != JOIN_NONE) continue;
+        const Clause *other = &node->clause;
+        const Entity *mentions[] = {&other->location,&other->site};
+        for (size_t j = 0; j < sizeof mentions/sizeof *mentions; ++j) {
+            const Entity *entity = mentions[j];
+            if (!place_argument(other,j+2u) || !present(entity) ||
+                same_referent(&match->entity,entity,discourse->identity)) continue;
+            if (argument_match(entity,allowed) != ROLE_EXCLUDED) return false;
+        }
+    }
+
+    Referent place = *match;
+    place.source = place.place_source;
+    bind_referent(role == 2 ? &c->location : &c->site,&place,used);
+    return true;
+}
+
+typedef struct {
+    const Referent *current[3], *result[3];
+    unsigned matches;
+} OmissionSearch;
+
+static void search_omissions(const Discourse *discourse, Entity **roles, const RoleConstraint *allowed,
+                             unsigned missing, size_t role, OmissionSearch *search) {
+    while (role < 3 && !(missing & (1u << role))) ++role;
+    if (role == 3) {
+        for (size_t i = 0; i < 3; ++i) search->result[i] = search->current[i];
+        ++search->matches;
+        return;
+    }
+    for (size_t i = 0; i < discourse->count && search->matches < 2; ++i) {
+        const Referent *candidate = &discourse->items[i];
+        /* A nominal attachment is not an unexpressed participant of another event. */
+        if (candidate->anchor_only) continue;
+        const Entity *entity = &candidate->entity;
+        if (argument_match(entity,allowed[role]) == ROLE_EXCLUDED) continue;
+        if (!role && !allowed[role].types && !candidate->subject && !participant_in_context(entity)) continue;
+        bool repeated = false;
+        for (size_t j = 0; j < 3; ++j) {
+            const Entity *other = search->current[j] ? &search->current[j]->entity : roles[j];
+            if (j != role && same_referent(entity,other,discourse->identity)) repeated = true;
+        }
+        if (repeated) continue;
+        search->current[role] = candidate;
+        search_omissions(discourse,roles,allowed,missing,role+1,search);
+        search->current[role] = NULL;
+    }
+}
+
+static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint *allowed,
+                           const Discourse *discourse, ReferenceUse *used) {
+    unsigned absent = missing_roles(clause);
+    unsigned link = clause->verb ? linked_role(clause->verb) : 0;
+    unsigned missing = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
+                       (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
+    bool infer_optional_link = (link & (ARG_DESTINATION|ARG_RECIPIENT)) != 0u && !present(roles[2]);
+    if (!missing && !infer_optional_link) return true;
+    if (!discourse || discourse->saturated) return !missing;
+    OmissionSearch search = {0};
+    unsigned unresolved = missing;
+    if (missing & 1u) {
+        const Referent *topic = NULL;
+        bool ambiguous_topic = false;
+        for (size_t i = 0; i < discourse->count; ++i) {
+            const Referent *candidate = &discourse->items[i];
+            if (!candidate->subject || candidate->anchor_only ||
+                argument_match(&candidate->entity,allowed[0]) != ROLE_MATCH) continue;
+            if (topic && !same_referent(&topic->entity,&candidate->entity,discourse->identity)) {
+                ambiguous_topic = true;
+                break;
+            }
+            topic = candidate;
+        }
+        if (topic && !ambiguous_topic) {
+            search.current[0] = topic;
+            unresolved &= ~1u;
+        }
+    }
+    search_omissions(discourse,roles,allowed,unresolved,0,&search);
+    if (search.matches != 1) return false;
+    if (search.result[0] && !allowed[0].types && !search.result[0]->subject) return false;
+    /* An unresolved concept still competes during search. Only a unique
+       assignment across all candidates can be bound, with proof for each role. */
+    for (size_t i = 0; i < 3; ++i)
+        if (search.result[i] && argument_match(&search.result[i]->entity,allowed[i]) != ROLE_MATCH) return false;
+    for (size_t i = 0; i < 3; ++i) {
+        if (!search.result[i]) continue;
+        bind_referent(roles[i],search.result[i],used);
+        if (i == 2) clause->adjunct = link;
+    }
+    if (infer_optional_link && !present(roles[2])) {
+        const Referent *participant = NULL;
+        bool ambiguous = false;
+        for (size_t i = 0; i < discourse->count; ++i) {
+            const Referent *candidate = &discourse->items[i];
+            const Entity *entity = &candidate->entity;
+            if (candidate->anchor_only || argument_match(entity,allowed[2]) != ROLE_MATCH ||
+                same_referent(entity,roles[0],discourse->identity) ||
+                same_referent(entity,roles[1],discourse->identity)) continue;
+            if (participant && !same_referent(&participant->entity,entity,discourse->identity)) {
+                ambiguous = true;
+                break;
+            }
+            participant = candidate;
+        }
+        if (participant && !ambiguous) {
+            bind_referent(roles[2],participant,used);
+            clause->adjunct = link;
+        }
+    }
+    return true;
+}
+
+static const char *english_participle(const Verb *verb) {
+    static const struct { const char *base, *past, *participle; } irregular[] = {
+        {"break","broke","broken"},{"bring","brought","brought"},{"buy","bought","bought"},
+        {"choose","chose","chosen"},{"drink","drank","drunk"},{"eat","ate","eaten"},
+        {"come","came","come"},{"find","found","found"},{"forget","forgot","forgotten"},
+        {"get","got","got"},{"give","gave","given"},{"go","went","gone"},
+        {"leave","left","left"},{"meet","met","met"},
+        {"lend","lent","lent"},{"make","made","made"},{"pay","paid","paid"},
+        {"read","read","read"},{"run","ran","run"},{"see","saw","seen"},{"sell","sold","sold"},
+        {"send","sent","sent"},{"show","showed","shown"},{"sleep","slept","slept"},
+        {"swim","swam","swum"},{"take","took","taken"},
+        {"teach","taught","taught"},{"tell","told","told"},
+        {"understand","understood","understood"},{"write","wrote","written"}
+    };
+    for (size_t i = 0; i < sizeof(irregular)/sizeof(*irregular); ++i)
+        if (!strcmp(verb->en,irregular[i].base) && !strcmp(verb->past,irregular[i].past))
+            return irregular[i].participle;
+    size_t bytes = strlen(verb->past);
+    return bytes >= 2u && !strcmp(verb->past+bytes-2u,"ed") ? verb->past : NULL;
+}
+
+static bool agentless_event_shape(const SentenceNode *node) {
+    const Clause *clause = &node->clause;
+    const Verb *verb = clause->verb;
+    return historical_event(node) && verb && (verb->roles & ARG_DIRECT) && !verb->object_link &&
+           !missing_roles(clause) && !present(&clause->subject) && present(&clause->object) &&
+           clause->time != TIME_EVERY_DAY;
+}
+
+static bool choose_unexpressed_agent(SentenceNode *node, Entity **roles, const RoleConstraint *allowed,
+                                     const Discourse *discourse) {
+    if (!agentless_event_shape(node) || (discourse && discourse->saturated)) return false;
+    for (size_t role = 1; role < 4; ++role) {
+        const Entity *entity = roles[role];
+        if (!present(entity)) continue;
+        const Nominal *head = &entity->head;
+        if (head->opaque || (allowed[role].types && !head->held_label &&
+            (!(entity_types(head) & allowed[role].types & ~MD_SEM_OTHER) ||
+             argument_match(entity,allowed[role]) != ROLE_MATCH))) return false;
+    }
+
+    const char *participle = english_participle(node->clause.verb);
+    if (!participle) return false;
+    /* A bare form shared by the result-state grammar can describe a state
+       instead of the source event. */
+    for (size_t i = 0; i < sizeof(verb_aspects)/sizeof(*verb_aspects); ++i)
+        if (verb_aspects[i].english_state && !strcmp(verb_aspects[i].english_state,participle))
+            return false;
+    node->clause.passive_participle = participle;
+    return true;
+}
+
+static bool choose_entry_rendering(Clause *clause) {
+    if (!clause->japanese_entry || !clause->verb || !(clause->verb->flags & VB_LINK_BOARDABLE)) return true;
+    Clause candidate = *clause;
+    candidate.japanese_entry = false;
+    if (argument_match(&clause->location,clause_argument(&candidate,2)) == ROLE_MATCH) return true;
+    const Verb *selected = NULL;
+    for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
+        const Verb *verb = &contextual_verbs[i];
+        if (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED))) continue;
+        candidate.verb = verb;
+        if (argument_match(&clause->location,clause_argument(&candidate,2)) != ROLE_MATCH) continue;
+        if (selected) return false;
+        selected = verb;
+    }
+    if (!selected) return false;
+    clause->verb = selected;
+    return true;
+}
+
+static bool resolve_nominal_label(Nominal *nominal, RoleConstraint allowed, bool english,
+                                  const Clause *clause, const ReferenceUse *used) {
+    if (!clause->semantic_roles || select_sense(nominal,allowed,english,clause->aspectual,
+                                                used->sense_alignment,clause->composite_predicates)) return true;
+    if (!used->equivalent_labels || nominal->opaque || nominal->sense || allowed.subtypes) return false;
+    uint32_t types;
+    const MdSense *label = md_senses_equivalent_label(nominal->candidates,english,allowed.types,allowed.strict,&types);
+    if (!label) return false;
+    nominal->sense = label;
+    nominal->sense_established = false;
+    nominal->sense_types = types;
+    return true;
+}
+
+static bool resolve_predicative_sense(Clause *c, bool english) {
+    const PredicativeSense *sense = c->predicative_sense;
+    if (!sense) return true;
+    unsigned types = entity_types(&c->subject.head);
+    if (!types || (types & MD_SEM_OTHER)) return false;
+    if (types & MD_SEM_LOCATION) types &= ~MD_SEM_ORGANIZATION;
+    if (!english) return !(types & ~sense->japanese_subjects);
+    const PredicativeSense *selected = NULL;
+    for (size_t i = 0; i < sizeof(predicative_senses)/sizeof(*predicative_senses); ++i) {
+        const PredicativeSense *candidate = &predicative_senses[i];
+        if (strcmp(sense->surface.en,candidate->surface.en) || (types & ~candidate->english_subjects)) continue;
+        if (selected) return false;
+        selected = candidate;
+    }
+    if (!selected) return false;
+    c->predicative_sense = selected;
+    c->quality = &selected->surface;
+    return true;
+}
+
+static bool term_role_evidence(const Nominal *nominal, RoleConstraint allowed) {
+    /* Rendering a refined argument may depend on which specific sense it has. */
+    if (allowed.subtypes) return false;
+    unsigned types = allowed.types & ~MD_SEM_OTHER;
+    for (size_t i = 0; i < nominal->candidates.count; ++i) {
+        const MdSense *reading = &nominal->candidates.items[i];
+        if (reading_match(reading,allowed) != ROLE_MATCH) continue;
+        unsigned lexical = md_senses_role_types(reading) & ~MD_SEM_OTHER;
+        unsigned taxonomic = md_senses_alignment_role_types(reading) & ~MD_SEM_OTHER;
+        if (!types && (lexical | taxonomic)) return true;
+        /* The coarse WordNet animal class also includes animal body parts. */
+        if (((lexical & ~MD_SEM_ANIMAL) | taxonomic) & types) return true;
+    }
+    return false;
+}
+
+static MdLanguageTermRole term_role(const Clause *c, size_t index) {
+    unsigned role = clause_entity_role(c,index);
+    if (role == ARG_SUBJECT) return MD_LANGUAGE_TERM_SUBJECT;
+    if (role == ARG_DIRECT) return MD_LANGUAGE_TERM_OBJECT;
+    if (role == ARG_TOPIC) return MD_LANGUAGE_TERM_TOPIC;
+    if (role == ARG_INTERLOCUTOR) return MD_LANGUAGE_TERM_INTERLOCUTOR;
+    if (role == ARG_SOURCE) return MD_LANGUAGE_TERM_SOURCE;
+    if (index >= 4u) return MD_LANGUAGE_TERM_ATTACHMENT;
+    if (role == ARG_SITE) return MD_LANGUAGE_TERM_SITE;
+    if (c->place || (c->verbal_kind == VERBAL_DURATIVE_STATE && linked_place(c,role)))
+        return MD_LANGUAGE_TERM_LOCATION;
+    return role == ARG_RECIPIENT ? MD_LANGUAGE_TERM_RECIPIENT : MD_LANGUAGE_TERM_DESTINATION;
+}
+
+static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLanguageTermRole role,
+                               Slice clause, ReferenceUse *used) {
+    MdLanguagePiece *piece = used->partial_nominals;
+    Slice raw = nominal->surface;
+    if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT || nominal->opaque ||
+        nominal->pronoun || nominal->name.bytes || nominal->ambiguous_reference || !raw.bytes ||
+        nominal->expressed_determiner == DET_THIS || nominal->expressed_determiner == DET_THAT ||
+        third_person_reference(nominal->possessor) ||
+        raw.text < clause.text || raw.text+raw.bytes > clause.text+clause.bytes ||
+        !term_role_evidence(nominal,allowed)) return false;
+    size_t begin = used->sentence_begin + (size_t)(raw.text-used->sentence_text);
+    MdLanguageTerm term = {{begin,begin+raw.bytes},role};
+    size_t at = piece->term_count++;
+    while (at && piece->terms[at-1u].source.begin > begin) {
+        piece->terms[at] = piece->terms[at-1u];
+        --at;
+    }
+    piece->terms[at] = term;
+    nominal->held_label = true;
+    return true;
+}
+
+static bool result_subject_proved(const Clause *clause) {
+    if (clause->verbal_kind != VERBAL_RESULT_STATE) return true;
+    const Entity *subject = &clause->subject;
+    const Nominal *head = &subject->head;
+    unsigned char initial = head->surface.bytes ? (unsigned char)head->surface.text[0] : 0u;
+    /* A bare capitalized dictionary candidate can still denote a proper name. */
+    if (!head->noun && head->candidates.count && head->expressed_determiner == DET_NONE &&
+        !head->possessor && subject->relation == NOMINAL_SIMPLE && !head->antecedent_identity &&
+        initial >= 'A' && initial <= 'Z') return false;
+    unsigned types = entity_types(head);
+    RoleConstraint allowed = clause_argument(clause,0);
+    return types && !(types & ~allowed.types) && argument_match(subject,allowed) == ROLE_MATCH;
+}
+
+static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *discourse,
+                           bool source_english, bool factual, ReferenceUse *used) {
+    SentenceNode *node = &sentence->nodes[index];
+    Clause *c = &node->clause;
+    if (c->ambiguous_tense) return false;
+    if (c->locative_references) {
+        c->stated_location = place_argument(c,2) && present(&c->location) && !c->location.head.pronoun;
+        c->stated_site = present(&c->site) && !c->site.head.pronoun;
+    }
+    if (node->tense_basis.bytes) {
+        size_t begin = used->sentence_begin + (size_t)(node->tense_basis.text-used->sentence_text);
+        include_reference(&used->tense_basis,(MdChatSpan){begin,begin+node->tense_basis.bytes});
+    }
+    Entity *roles[4u+CLAUSE_ARGUMENT_LIMIT];
+    size_t role_count = clause_entity_count(c);
+    for (size_t role = 0; role < role_count; ++role) roles[role] = clause_entity(c,role);
+    const Entity *subject = roles[0];
+    RoleConstraint allowed[4u+CLAUSE_ARGUMENT_LIMIT];
+    for (size_t role = 0; role < role_count; ++role)
+        allowed[role] = clause_argument(c,role);
+    for (size_t role = 0; role < role_count; ++role) {
+        Entity *entity = roles[role];
+        if (entity->relation != NOMINAL_SIMPLE) {
+            Entity anchor = {.head=entity->related};
+            RoleConstraint association = {0};
+            bool known = resolve_nominal_label(&anchor.head,association,source_english,c,used);
+            if (!ground_description(&anchor,discourse,source_english,association,known,used) &&
+                !hold_nominal_label(&anchor.head,association,MD_LANGUAGE_TERM_ATTACHMENT,node->raw,used))
+                return false;
+            entity->related = anchor.head;
+        }
+        bool selected = resolve_nominal_label(&entity->head,allowed[role],source_english,c,used);
+        if (used->grounded) {
+            if (!ground_description(entity,discourse,source_english,allowed[role],selected,used) &&
+                !hold_nominal_label(&entity->head,allowed[role],term_role(c,role),node->raw,used))
+                return false;
+        } else if (!selected) {
+            const Referent *known = stated_referent(entity,discourse,source_english,allowed[role]);
+            if (!known) return false;
+            entity->head.sense = known->entity.head.sense;
+            entity->head.sense_established = true;
+            entity->head.sense_types = known->entity.head.sense_types;
+            entity->head.discourse_identity = known->entity.head.discourse_identity;
+            use_reference(used,known->source);
+        }
+        const Pronoun *pronoun = entity->head.pronoun;
+        if (entity->head.anaphoric_surface || !third_person_reference(pronoun)) continue;
+        if (discourse && discourse->saturated) return false;
+        if (!discourse || !discourse->count) {
+            if (pronoun == &pronouns[P_IT] || argument_match(entity,allowed[role]) != ROLE_MATCH) return false;
+            continue;
+        }
+        const Entity *exclude = role ? subject : NULL;
+        const Referent *antecedent = compatible_referent(discourse,entity,exclude,allowed[role],
+                                                        clause_entity_role(c,role));
+        if (!antecedent || competing_clause(sentence,index,entity,exclude,&antecedent->entity,
+                                           allowed[role],reference_identity(used)))
+            return false;
+        bind_referent(entity,antecedent,used);
+        /* Personal pronouns carry perspective and gender in the source.
+           Realize an inanimate reference as its identified noun instead. */
+        entity->head.anaphoric_surface = referent_kind(&antecedent->entity) != REFERENT_THING ?
+                                    pronoun : NULL;
+        if (!role) subject = &antecedent->entity;
+    }
+    if (!bind_place_reference(sentence,index,c,discourse,used)) return false;
+    if (c->semantic_roles && !bind_omissions(c,roles,allowed,discourse,used) &&
+        !(used->unexpressed_agent && !source_english && factual &&
+          choose_unexpressed_agent(node,roles,allowed,discourse)))
+        return false;
+    if (!result_subject_proved(c)) return false;
+    if (c->place) {
+        unsigned types = entity_types(&c->subject.head);
+        if (types & MD_SEM_LOCATION) types &= ~MD_SEM_ORGANIZATION;
+        unsigned placement = types && !(types & ~POSITION_ANIMATE) ? POSITION_ANIMATE :
+                             types && !(types & ~POSITION_PHYSICAL) ? POSITION_PHYSICAL : 0u;
+        if (!(placement & c->placement_subject_types)) return false;
+        c->placement_subject_types = placement;
+    }
+    return resolve_predicative_sense(c,source_english) && choose_entry_rendering(c);
+}
+
+static void remember_branch(Discourse *discourse, const Sentence *sentence, size_t index,
+                            const ReferenceUse *used) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join != JOIN_NONE) {
+        remember_branch(discourse,sentence,node->first,used);
+        remember_branch(discourse,sentence,node->second,used);
+        return;
+    }
+    size_t begin = used->sentence_begin + (size_t)(node->source.text-used->sentence_text);
+    discourse->source = (MdChatSpan){begin,begin+node->source.bytes};
+    remember_clause(discourse,&node->clause);
+}
+
+static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
+                         bool english, bool flow, ReferenceUse *used);
+
+static bool resolve_after_assertion(Sentence *sentence, size_t preceding, size_t following,
+                                    const Discourse *discourse, bool english, ReferenceUse *used) {
+    Discourse context = {0};
+    if (discourse) context = *discourse;
+    context.english = english;
+    context.identity = reference_identity(used);
+    for (size_t i = 0; i < context.count; ++i) {
+        context.items[i].roles = 0u;
+        context.items[i].subject = false;
+    }
+    remember_branch(&context,sentence,preceding,used);
+    return resolve_tree(sentence,following,&context,english,true,used);
+}
+
+static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
+                         bool english, bool flow, ReferenceUse *used) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) return resolve_clause(sentence,index,discourse,english,flow,used);
+    flow = flow && factual_relation(sentence,node);
+    if (!flow)
+        return resolve_tree(sentence,node->first,discourse,english,false,used) &&
+               resolve_tree(sentence,node->second,discourse,english,false,used);
+    /* The tree stores a qualifier first. References follow source order. */
+    bool qualifier_first = sentence->nodes[node->first].source.text <
+                           sentence->nodes[node->second].source.text;
+    size_t preceding = qualifier_first ? node->first : node->second;
+    size_t following = qualifier_first ? node->second : node->first;
+    size_t held_before = used->partial_nominals ? used->partial_nominals->term_count : 0u;
+    if (!resolve_tree(sentence,preceding,discourse,english,true,used)) return false;
+    if (!asserted_branch(sentence,preceding) ||
+        (used->partial_nominals && used->partial_nominals->term_count != held_before))
+        return resolve_tree(sentence,following,discourse,english,true,used);
+    return resolve_after_assertion(sentence,preceding,following,discourse,english,used);
+}
+
+static bool resolve_discourse(Sentence *sentence, const Discourse *discourse, bool source_english,
+                              ReferenceUse *used) {
+    if (used->scoped) return resolve_tree(sentence,0,discourse,source_english,true,used);
+    for (size_t i = 0; i < sentence->count; ++i)
+        if (sentence->nodes[i].join == JOIN_NONE &&
+            !resolve_clause(sentence,i,discourse,source_english,false,used)) return false;
+    return true;
+}
+
+static bool parse_document_sentence(Slice source, const MdLanguageOptions *options,
+                                    const Discourse *discourse, bool *english, ReferenceUse *used,
+                                    Sentence *sentence) {
+    bool parsed = parse_bilingual_sentence(source,options,english,sentence);
+    size_t marker = 0;
+    if (!parsed && options->temporal_evidence && discourse && discourse->past_event &&
+        read_join(source,0,true,options,&marker) == JOIN_THEN) {
+        Slice rest = after_sentence_initial_join(source,marker,true);
+        sentence->count = 0;
+        if (parse_sentence(rest,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence) &&
+            sentence->nodes[0].join == JOIN_NONE && sentence->nodes[0].mood == STATEMENT &&
+            ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time)) {
+            if (inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
+                include_reference(&used->tense_basis,discourse->source);
+            used->transition = slice(source.text,marker);
+            used->transition_link = MD_LANGUAGE_LINK_THEN;
+            use_reference(used,discourse->source);
+            *english = parsed = true;
+        } else sentence->count = 0;
+    }
+    Slice trimmed = trim(source);
+    int source_hint = md_language_locale_hint(trimmed.text,trimmed.bytes);
+    bool source_english = source_hint >= 0 ? source_hint != 0 :
+                          discourse ? discourse->english : options->english;
+    Slice parse_source = source;
+    const Entity *topic = options->discourse && discourse && discourse->count ?
+                          previous_topic(discourse) : NULL;
+    if (!parsed && options->discourse && discourse && discourse->count) {
+        Join leading = sentence_initial_join(source,source_english,options,&marker);
+        MdLanguageLink link = independent_link(leading);
+        if (link != MD_LANGUAGE_LINK_NONE) {
+            Slice rest = after_sentence_initial_join(source,marker,source_english);
+            bool trial_english = false;
+            sentence->count = 0;
+            if (parse_bilingual_sentence(rest,options,&trial_english,sentence) &&
+                trial_english == source_english) {
+                *english = trial_english;
+                parse_source = rest;
+                used->transition = slice(source.text,marker);
+                used->transition_link = link;
+                use_reference(used,discourse->source);
+                parsed = true;
+            } else sentence->count = 0;
+        }
+    }
+    if (options->discourse && !source_english && topic &&
+        (!parsed || (sentence->count == 1u && sentence->nodes[0].join == JOIN_NONE &&
+                     !present(&sentence->nodes[0].clause.subject)))) {
+        Clause shared = {.subject=*topic}, trial;
+        if (parse_japanese(parse_source,options,JOIN_NONE,&shared,&trial)) {
+            if (!parsed) {
+                sentence->count = 0;
+                sentence->nodes[0] = (SentenceNode){.clause=trial,.mood=trial.mood};
+                sentence->count = 1;
+                *english = false;
+                parsed = true;
+            } else {
+                sentence->nodes[0].clause = trial;
+                sentence->nodes[0].mood = trial.mood;
+            }
+            /* A unique prior topic supplies an omitted Japanese subject. */
+            sentence->nodes[0].clause.subject.head.anaphoric_surface =
+                topic->head.anaphoric_surface ? topic->head.anaphoric_surface : topic->head.pronoun;
+            used->subject_inherited = true;
+            use_reference(used,discourse->source);
+        }
+    }
+    if (!parsed) return false;
+    const Discourse *context = options->discourse ? discourse : NULL;
+    return resolve_discourse(sentence,context,*english,used);
+}
+
+static bool parse_partial_nominals(Slice source, const MdLanguageOptions *options, const Discourse *discourse,
+                                   bool *english, ReferenceUse *used, Sentence *sentence, MdLanguagePiece *piece) {
+    if (!options->partial_nominals || options->keep_source_language || !options->grounded_references ||
+        options->opaque_nouns || options->draft_literal) return false;
+    ReferenceUse partial = {.sentence_text=source.text,.sentence_begin=piece->source.begin,
+        .scoped=options->aspectual,.grounded=options->grounded_references,
+        .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+        .unexpressed_agent=options->unexpressed_agent && options->english,
+        .partial_nominals=piece};
+    if (!parse_document_sentence(source,options,discourse,english,&partial,sentence) ||
+        *english == options->english || !piece->term_count ||
+        !sentence_number_supported(sentence,options->english)) {
+        piece->term_count = 0;
+        return false;
+    }
+    *used = partial;
+    return true;
+}
+
+static bool parse_label(Slice label, bool *has_name) {
+    label = trim(label);
+    if (!label.bytes) return false;
+    for (size_t i = 1; i < TIME_RECENTLY; ++i)
+        if (folded(label,times[i].en) || exact(label,times[i].ja)) return true;
+    const Clause grammar = {.extended=true,.contextual=true};
+    Entity entity;
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(label,tokens);
+    for (unsigned form = 0; form < 2; ++form) {
+        size_t cursor = 0;
+        if ((entity_prefix(tokens,n,&cursor,form != 0,&grammar,&entity) && cursor == n) ||
+            japanese_entity(label,form != 0,false,&grammar,&entity)) {
+            *has_name = entity_has_proper_name(&entity);
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A definite or indefinite lowercase noun phrase can be checked from the
+   frozen common-noun dictionary. Unknown spellings or missing alternatives
+   do not establish the absence of a restricted name. */
+static bool confirmed_common_label(Slice text) {
+    for (size_t i = 0; i < text.bytes; ++i) {
+        unsigned char c = (unsigned char)text.text[i];
+        if (!(c >= 'a' && c <= 'z') && c != ' ' && c != '-') return false;
+    }
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(text,tokens), cursor = 0;
+    Clause grammar = {.extended=true,.contextual=true,.semantic_roles=true,.noun_morphology=true};
+    Entity entity;
+    if (n < 2 || (!folded(tokens[0],"the") && !folded(tokens[0],"a") && !folded(tokens[0],"an")) ||
+        !entity_prefix(tokens,n,&cursor,false,&grammar,&entity) || cursor != n ||
+        entity_has_proper_name(&entity) || !entity.head.candidates.count || entity.head.candidates.incomplete) return false;
+    for (size_t i = 0; i < entity.head.candidates.count; ++i) {
+        const MdSense *reading = &entity.head.candidates.items[i];
+        if (!(reading->types & ~MD_SEM_OTHER) || (reading->types & MD_SEM_OTHER)) return false;
+    }
+    return true;
+}
+
+bool md_language_check_names(const char *field, size_t bytes, bool message, bool grounded_labels, bool *has_name) {
+    if (!has_name) return false;
+    *has_name = false;
+    if (!field || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(field,bytes) ||
+        !md_utf8_valid(field,bytes)) return false;
+    if (!message) return parse_label(slice(field,bytes),has_name) ||
+                         (grounded_labels && confirmed_common_label(slice(field,bytes)));
+    MdChatResult source;
+    if (md_chat_select(MD_CHAT_EXTRACT,field,bytes,0,bytes,NULL,0,MD_LANGUAGE_PIECE_LIMIT,&source)
+        != MD_CHAT_FOUND || source.more) return false;
+    const MdLanguageOptions grammar = {.extended=true,.contextual=true};
+    bool complete = true;
+    for (size_t i = 0; i < source.count; ++i) {
+        MdChatSpan span = source.spans[i];
+        Sentence sentence;
+        bool english;
+        if (parse_bilingual_sentence(slice(field+span.begin,span.end-span.begin),&grammar,
+                                     &english,&sentence)) {
+            *has_name = *has_name || sentence_has_proper_name(&sentence);
+        } else {
+            complete = false;
+        }
+    }
+    return complete;
+}
+
+static int language_hint(Slice s) {
+    const unsigned char *text = (const unsigned char *)s.text;
+    bool latin = false;
+    for (size_t i = 0; i < s.bytes;) {
+        uint32_t ch = text[i++];
+        if (ch >= 0x80u) {
+            unsigned width = ch < 0xe0u ? 2u : ch < 0xf0u ? 3u : 4u;
+            ch &= 0x7fu >> width;
+            for (unsigned part = 1; part < width; ++part) ch = (ch<<6)|(text[i++]&0x3fu);
+        }
+        if ((ch >= 0x3041u && ch <= 0x30ffu) || (ch >= 0x3400u && ch <= 0x9fffu) ||
+            (ch >= 0x20000u && ch <= 0x323afu)) return 0;
+        if ((fold(ch) >= 'a' && fold(ch) <= 'z') ||
+            (ch >= 0xc0u && ch <= 0x24fu && ch != 0xd7u && ch != 0xf7u)) latin = true;
+    }
+    return latin ? 1 : -1;
+}
+
+int md_language_locale_hint(const char *field, size_t bytes) {
+    if (!field || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(field,bytes) ||
+        !md_utf8_valid(field,bytes)) return -1;
+    return language_hint(slice(field,bytes));
+}
+
+bool md_language_greeting(const char *source,size_t bytes,MdLanguageGreeting *greeting,
+                          bool *source_english) {
+    static const struct { const char *surface; MdLanguageGreeting kind; bool english; } forms[]={
+        {"hello",MD_LANGUAGE_GREETING_NEUTRAL,true},{"hi",MD_LANGUAGE_GREETING_NEUTRAL,true},
+        {"hey",MD_LANGUAGE_GREETING_NEUTRAL,true},{"good morning",MD_LANGUAGE_GREETING_MORNING,true},
+        {"good afternoon",MD_LANGUAGE_GREETING_AFTERNOON,true},{"good evening",MD_LANGUAGE_GREETING_EVENING,true},
+        {"ã“ã‚“ã«ã¡ã¯",MD_LANGUAGE_GREETING_NEUTRAL,false},{"ã‚„ã‚",MD_LANGUAGE_GREETING_NEUTRAL,false},
+        {"ãŠã¯ã‚ˆã†",MD_LANGUAGE_GREETING_MORNING,false},{"ãŠã¯ã‚ˆã†ã”ã–ã„ã¾ã™",MD_LANGUAGE_GREETING_MORNING,false},
+        {"ã“ã‚“ã°ã‚“ã¯",MD_LANGUAGE_GREETING_EVENING,false}
+    };
+    if (!source || !bytes || bytes>MD_TEXT_LIMIT || !greeting || !source_english ||
+        !safe_source(source,bytes) || !md_utf8_valid(source,bytes)) return false;
+    Slice text=trim(slice(source,bytes));
+    static const char *const punctuation[]={".","!","?","ã€‚","ï¼","ï¼Ÿ"};
+    bool trimmed=true;
+    while (text.bytes && trimmed) {
+        trimmed=false;
+        for (size_t i=0;i<sizeof(punctuation)/sizeof(*punctuation);++i) {
+            size_t n=strlen(punctuation[i]);
+            if (text.bytes>=n && !memcmp(text.text+text.bytes-n,punctuation[i],n)) {
+                text=trim(slice(text.text,text.bytes-n)); trimmed=true; break;
+            }
+        }
+    }
+    for (size_t i=0;i<sizeof(forms)/sizeof(*forms);++i) {
+        if (!(forms[i].english ? folded(text,forms[i].surface) : exact(text,forms[i].surface))) continue;
+        *greeting=forms[i].kind; *source_english=forms[i].english; return true;
+    }
+    return false;
+}
+
+const char *md_language_greeting_text(MdLanguageGreeting greeting,bool english) {
+    static const char *const japanese[]={"ã“ã‚“ã«ã¡ã¯ã€‚","ãŠã¯ã‚ˆã†ã”ã–ã„ã¾ã™ã€‚","ã“ã‚“ã«ã¡ã¯ã€‚","ã“ã‚“ã°ã‚“ã¯ã€‚"};
+    static const char *const english_text[]={"Hello.","Good morning.","Good afternoon.","Good evening."};
+    if ((unsigned)greeting>MD_LANGUAGE_GREETING_EVENING) return NULL;
+    return english ? english_text[greeting] : japanese[greeting];
+}
+
+static void header_line(MdWriter *w, const char *label, const char *data, bool concise) {
+    if (!data) return;
+    if (w->len && concise) md_write(w," / ");
+    md_write(w,label);
+    md_write(w,data);
+    if (!concise) md_write(w,"\n");
+}
+
+static void draft_heading(MdWriter *w, const MdLanguageOptions *o) {
+    header_line(w,o->english ? "To " : "å®›å…ˆ ",o->audience,o->concise);
+    header_line(w,o->english ? "Subject " : "ä»¶å ",o->purpose,o->concise);
+    const char *deadline = o->deadline;
+    if (deadline && o->deadline_kind) {
+        for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+            if (!strcmp(o->deadline_kind,times[i].en)) {
+                deadline = o->english ? times[i].en : times[i].ja;
+                break;
+            }
+    }
+    header_line(w,o->english ? "Due " : "æœŸé™ ",deadline,o->concise);
+    if (w->len) md_write(w,o->concise ? "\n\n" : "\n");
+}
+
+/* Conservative editorial changes only touch spacing outside quotations.
+   Punctuation, spellings, and content of the evidence remain available. */
+static void polish_space(MdWriter *w, Slice s) {
+    static const char *const open[] = {"\"","â€œ","ã€Œ","ã€Ž"};
+    static const char *const close[] = {"\"","â€","ã€","ã€"};
+    const char *expected[16];
+    size_t depth = 0;
+    bool pending = false;
+    for (size_t at = 0; at < s.bytes && w->ok;) {
+        Slice rest = slice(s.text+at,s.bytes-at);
+        size_t width = 1;
+        if (depth && consume_prefix(&rest,expected[depth-1])) {
+            width = strlen(expected[--depth]);
+        } else {
+            for (size_t i = 0; i < sizeof(open)/sizeof(*open); ++i) {
+                if (!consume_prefix(&rest,open[i])) continue;
+                if (depth == sizeof(expected)/sizeof(*expected)) {
+                    write_slice(w,slice(s.text+at,s.bytes-at));
+                    return;
+                }
+                expected[depth++] = close[i];
+                width = strlen(open[i]);
+                break;
+            }
+        }
+        unsigned char ch = (unsigned char)s.text[at];
+        if (!depth && blank(ch)) {
+            pending = true;
+            ++at;
+            continue;
+        }
+        if (pending && ch != ',' && ch != '.' && ch != '!' && ch != '?' && ch != ';' && w->len)
+            md_write(w," ");
+        pending = false;
+        write_slice(w,slice(s.text+at,width));
+        at += width;
+    }
+}
+
+typedef struct {
+    Slice raw, connector;
+    MdLanguageLink leading_link;
+    Mood mood;
+} PartialOperand;
+
+static MdLanguageLink independent_link(Join join) {
+    switch (join) {
+    case JOIN_AND: return MD_LANGUAGE_LINK_AND;
+    case JOIN_BUT: return MD_LANGUAGE_LINK_BUT;
+    case JOIN_THEN: return MD_LANGUAGE_LINK_THEN;
+    default: return MD_LANGUAGE_LINK_NONE;
+    }
+}
+
+const char *md_language_link_word(MdLanguageLink link, bool english) {
+    switch (link) {
+    case MD_LANGUAGE_LINK_AND: return english ? "And" : "ãã—ã¦";
+    case MD_LANGUAGE_LINK_BUT: return english ? "But" : "ã—ã‹ã—";
+    case MD_LANGUAGE_LINK_THEN: return english ? "Then" : "ãã‚Œã‹ã‚‰";
+    default: return NULL;
+    }
+}
+
+static void write_leading_link(MdWriter *writer, MdLanguageLink link, bool english, bool lowercase) {
+    const char *word = md_language_link_word(link,english);
+    if (!word) return;
+    if (english && lowercase) {
+        word = link == MD_LANGUAGE_LINK_AND ? "and" :
+               link == MD_LANGUAGE_LINK_BUT ? "but" : "then";
+    }
+    md_write(writer,word);
+    if (!(english && lowercase)) md_write(writer,english ? " " : "ã€");
+}
+
+static bool separated_operands(const Sentence *sentence, const SentenceNode *node, bool english) {
+    const SentenceNode *left = &sentence->nodes[node->first];
+    if (!english || node->join == JOIN_BUT || left->grouped || left->join != JOIN_NONE ||
+        !left->clause.negative) return true;
+    /* Without a marked boundary, the negation may cover both operands. */
+    Slice prefix = trim(slice(node->source.text,(size_t)(node->connector.text-node->source.text)));
+    return consume_suffix(&prefix,",");
+}
+
+static bool collect_operands(const Sentence *sentence, size_t index, Join outer, bool english,
+                             Slice connector, MdLanguageLink leading, PartialOperand *parts,
+                             size_t *count, size_t capacity) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (!node->grouped && node->join == outer) {
+        if (!separated_operands(sentence,node,english)) return false;
+        return collect_operands(sentence,node->first,outer,english,connector,leading,parts,count,capacity) &&
+               collect_operands(sentence,node->second,outer,english,node->connector,
+                                independent_link(outer),parts,count,capacity);
+    }
+    if (*count == capacity) return false;
+    parts[(*count)++] = (PartialOperand){node->raw,connector,leading,node->mood};
+    return true;
+}
+
+static MdChatSpan absolute_span(const char *source, Slice part) {
+    size_t start = (size_t)(part.text-source);
+    return (MdChatSpan){start,start+part.bytes};
+}
+
+static bool draft_has_local_time(const Sentence *sentence, size_t index) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (node->join == JOIN_NONE) return node->clause.time != TIME_NONE;
+    return node->join == JOIN_AND && draft_has_local_time(sentence,node->first) &&
+           draft_has_local_time(sentence,node->second);
+}
+
+static bool draft_separates_addition(const Sentence *sentence, const SentenceNode *node, bool english) {
+    if (node->join != JOIN_AND || node->grouped || !separated_operands(sentence,node,english)) return false;
+    const SentenceNode *left = &sentence->nodes[node->first];
+    if (left->grouped || left->join != JOIN_NONE || !left->clause.time) return true;
+    bool leading = left->clause.fronted_time ||
+                   (!english && particle_at(trim(left->source),0,times[left->clause.time].ja));
+    /* A fronted time may govern the full coordination. An independent
+       realization needs time evidence for the following statements too. */
+    return !leading || draft_has_local_time(sentence,node->second);
+}
+
+static void write_literal_report(MdWriter *writer, Slice raw, bool english, bool polite, bool introduction) {
+    raw = trim(raw);
+    bool terminal = consume_suffix(&raw,english ? "." : "ã€‚");
+    bool exclamation = consume_suffix(&raw,english ? "!" : "ï¼");
+    if (!english) {
+        write_slice(writer,raw);
+        if (!consume_suffix(&raw,"ã“ã¨")) md_write(writer,"ã“ã¨");
+        md_write(writer,polite ? "ã‚’ãŠçŸ¥ã‚‰ã›ã„ãŸã—ã¾ã™ã€‚" : "ã‚’ãŠçŸ¥ã‚‰ã›ã—ã¾ã™ã€‚");
+        return;
+    }
+    bool lower = false;
+    if (introduction) {
+        static const char *const common_initials[] = {"the","a","an","no","this","these","that","those",
+                                                     "today","yesterday","tomorrow"};
+        size_t end = 0;
+        while (end < raw.bytes && raw.text[end] != ',' && !blank((unsigned char)raw.text[end])) ++end;
+        Slice word = slice(raw.text,end);
+        for (size_t i = 0; i < sizeof(common_initials)/sizeof(*common_initials); ++i)
+            lower |= folded(word,common_initials[i]);
+    }
+    unsigned ch = (unsigned char)raw.text[0];
+    if ((introduction && lower && ch >= 'A' && ch <= 'Z') ||
+        (!introduction && ch >= 'a' && ch <= 'z')) {
+        char first[2] = {(char)(introduction ? fold(ch) : ch-'a'+'A'),'\0'};
+        md_write(writer,first);
+        ++raw.text;
+        --raw.bytes;
+    }
+    write_slice(writer,raw);
+    md_write(writer,exclamation && !terminal ? "!" : ".");
+}
+
+static bool draft_body_node(const char *source, const Sentence *sentence, size_t index, bool source_english,
+                            const MdLanguageOptions *options, const ReferenceUse *used, bool literal, size_t *extra,
+                            MdLanguageResult *out) {
+    const SentenceNode *node = &sentence->nodes[index];
+    if (*extra && draft_separates_addition(sentence,node,source_english)) {
+        --*extra;
+        return draft_body_node(source,sentence,node->first,source_english,options,used,literal,extra,out) &&
+               draft_body_node(source,sentence,node->second,source_english,options,used,literal,extra,out);
+    }
+    if (out->count == MD_LANGUAGE_PIECE_LIMIT) return false;
+    bool introduction = !out->count && options->english && options->polite;
+    MdLanguagePiece *piece = &out->pieces[out->count++];
+    piece->source = absolute_span(source,node->raw);
+    piece->antecedent = used->previous;
+    piece->antecedent_clause = used->clause;
+    piece->tense_basis = used->tense_basis;
+    if (index == 0 && used->transition.bytes) {
+        piece->leading_link = used->transition_link;
+        piece->link_source = absolute_span(source,used->transition);
+    }
+    piece->has_proper_name = !literal && sentence_has_proper_name(sentence);
+    MdWriter writer = {piece->text,0,sizeof(piece->text),true};
+    if (introduction) md_write(&writer,"Please note that ");
+    write_leading_link(&writer,piece->leading_link,options->english,false);
+    if (literal) write_literal_report(&writer,node->raw,source_english,options->polite,introduction);
+    else write_sentence(&writer,sentence,index,options,JOIN_NONE,
+                        !introduction && piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
+    piece->resolved = writer.ok;
+    piece->analysis_complete = writer.ok && !literal;
+    return writer.ok;
+}
+
+MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,
+                                       const MdLanguageOptions *options, MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (!source || !bytes || bytes > MD_TEXT_LIMIT || !options || options->observations || options->draft_literal ||
+        (options->semantic_roles && !options->discourse) ||
+        !safe_source(source,bytes)) return MD_LANGUAGE_INVALID;
+    if (sentences > MD_LANGUAGE_PIECE_LIMIT) return MD_LANGUAGE_LIMIT;
+    MdChatResult passages;
+    MdChatStatus selected = md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,
+                                           MD_LANGUAGE_PIECE_LIMIT,&passages);
+    if (selected == MD_CHAT_LIMIT || passages.more) return MD_LANGUAGE_LIMIT;
+    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+    if (selected != MD_CHAT_FOUND) return MD_LANGUAGE_UNSUPPORTED;
+
+    MdLanguageResult result = {0};
+    Discourse discourse = {0};
+    size_t extra = sentences > passages.count ? sentences-passages.count : 0;
+    for (size_t i = 0; i < passages.count; ++i) {
+        MdChatSpan span = passages.spans[i];
+        Slice text = slice(source+span.begin,span.end-span.begin);
+        if ((discourse.count || discourse.saturated) &&
+            !md_chat_source_gap_clear(source,bytes,discourse.source.end,span.begin))
+            reset_discourse(&discourse);
+        Sentence sentence;
+        bool english;
+        ReferenceUse used = {.sentence_text=text.text,.sentence_begin=span.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
+        bool literal = false;
+        if (!parse_document_sentence(text,options,&discourse,&english,&used,&sentence) ||
+            sentence.nodes[0].mood != STATEMENT || !sentence_number_supported(&sentence,options->english)) {
+            MdLanguageOptions shape = *options;
+            shape.draft_literal = shape.opaque_nouns = true;
+            sentence.count = 0;
+            english = options->english;
+            bool proved = english ? parse_sentence(text,true,&shape,JOIN_NONE,NULL,false,0,false,NULL,&sentence) :
+                                      parse_japanese_sentence(text,&shape,&sentence);
+            if (!proved || sentence.nodes[0].mood != STATEMENT) return MD_LANGUAGE_UNSUPPORTED;
+            /* Only the authored text is realized. The shape pass cannot
+               establish an identity, sense, or antecedent. */
+            used = (ReferenceUse){0};
+            reset_discourse(&discourse);
+            literal = true;
+        }
+        if (!draft_body_node(source,&sentence,0,english,options,&used,literal,&extra,&result))
+            return MD_LANGUAGE_LIMIT;
+        if (!literal && options->discourse)
+            remember_sentence(&discourse,&sentence,span,english,reference_identity(&used));
+    }
+    if (sentences && (extra || result.count != sentences)) return MD_LANGUAGE_CONSTRAINT;
+    *out = result;
+    return MD_LANGUAGE_COMPLETE;
+}
+
+static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const char **lemma) {
+    if (!form.text || form.bytes < 4u || form.bytes >= 32u || !options) return false;
+    char candidates[3][32] = {{0}};
+    size_t candidate_count = 0;
+    if (form.bytes > 4u && folded(slice(form.text+form.bytes-4u,4u),"ying")) {
+        size_t stem = form.bytes-4u;
+        memcpy(candidates[candidate_count],form.text,stem);
+        memcpy(candidates[candidate_count]+stem,"ie",3u);
+        ++candidate_count;
+    } else if (folded(slice(form.text+form.bytes-3u,3u),"ing")) {
+        size_t stem = form.bytes-3u;
+        memcpy(candidates[candidate_count],form.text,stem);
+        candidates[candidate_count++][stem] = '\0';
+        if (stem+1u < sizeof(candidates[0])) {
+            memcpy(candidates[candidate_count],form.text,stem);
+            candidates[candidate_count][stem] = 'e';
+            candidates[candidate_count++][stem+1u] = '\0';
+        }
+        if (stem > 1u && form.text[stem-1u] == form.text[stem-2u]) {
+            memcpy(candidates[candidate_count],form.text,stem-1u);
+            candidates[candidate_count++][stem-1u] = '\0';
+        }
+    } else return false;
+
+    Clause profile = {.extended=options->extended,.contextual=options->contextual,
+                      .semantic_roles=options->semantic_roles,.aspectual=options->aspectual,
+                      .composite_predicates=options->composite_predicates,
+                      .transport_entry=options->transport_entry,.verbal_aspect=options->verbal_aspect};
+    size_t count = 0;
+    const Verb *inventory = clause_verbs(&profile,&count), *found = NULL;
+    for (size_t i = 0; i < count; ++i) {
+        if (!verb_available(&profile,&inventory[i],true)) continue;
+        for (size_t j = 0; j < candidate_count; ++j) {
+            if (!folded(slice(candidates[j],strlen(candidates[j])),inventory[i].en)) continue;
+            if (found && strcmp(found->en,inventory[i].en)) return false;
+            found = &inventory[i];
+        }
+    }
+    if (!found) return false;
+    *lemma = found->en;
+    return true;
+}
+
+static bool normalize_gerund_action(const char *source, size_t bytes,
+                                    const MdLanguageOptions *options,
+                                    char normalized[MD_TEXT_LIMIT+1u]) {
+    if (bytes > MD_TEXT_LIMIT) return false;
+    Slice tokens[MAX_TOKENS];
+    size_t count = english_tokens(slice(source,bytes),tokens);
+    const char *lemma = NULL;
+    if (count && gerund_lemma(tokens[0],options,&lemma)) {
+        size_t begin = (size_t)(tokens[0].text-source), end = begin+tokens[0].bytes;
+        size_t lemma_bytes = strlen(lemma), tail = bytes-end;
+        if (lemma_bytes+2u+tail > MD_TEXT_LIMIT) return false;
+        normalized[0] = 'I';
+        normalized[1] = ' ';
+        memcpy(normalized+2u,lemma,lemma_bytes);
+        memcpy(normalized+2u+lemma_bytes,source+end,tail);
+        normalized[2u+lemma_bytes+tail] = '\0';
+        return true;
+    }
+    memcpy(normalized,source,bytes);
+    normalized[bytes] = '\0';
+    return true;
+}
+
+static bool composition_result_ready(MdLanguageStatus status, const MdLanguageResult *result)
+{
+    return status == MD_LANGUAGE_COMPLETE && result && result->count == 1u && !result->unresolved &&
+           result->pieces[0].resolved && result->pieces[0].analysis_complete;
+}
+
+MdLanguageStatus md_language_compose_intent(const char *source, size_t bytes,
+                                            const MdLanguageOptions *options,
+                                            char out[MD_LANGUAGE_PIECE_CAP]) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    out[0] = '\0';
+    if (!source || !bytes || bytes > MD_TEXT_LIMIT || !options || options->observations ||
+        options->draft_literal || (options->semantic_roles && !options->discourse) ||
+        !md_utf8_valid(source,bytes) || memchr(source,'\0',bytes) || !safe_source(source,bytes))
+        return MD_LANGUAGE_INVALID;
+
+    char normalized[MD_TEXT_LIMIT+1u];
+    if (!normalize_gerund_action(source,bytes,options,normalized)) return MD_LANGUAGE_LIMIT;
+    MdLanguageOptions presentation = *options;
+    presentation.keep_source_language = false;
+    size_t length = strlen(normalized);
+    MdLanguageResult generated = {0};
+    MdLanguageStatus status = md_language_generate(MD_LANGUAGE_TRANSLATE,normalized,length,
+                                                    0,length,&presentation,&generated);
+    if (!composition_result_ready(status,&generated))
+        return status == MD_LANGUAGE_COMPLETE ? MD_LANGUAGE_UNSUPPORTED : status;
+    size_t rendered = strlen(generated.pieces[0].text);
+    if (!rendered || rendered >= MD_LANGUAGE_PIECE_CAP) return MD_LANGUAGE_LIMIT;
+    memcpy(out,generated.pieces[0].text,rendered+1u);
+    return MD_LANGUAGE_COMPLETE;
+}
+
+static bool conversation_utterance(const char *source, size_t bytes, Slice *input, MdChatSpan *span) {
+    if (!source || !bytes || bytes > MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
+    *input = trim(slice(source,bytes));
+    if (!input->bytes) return false;
+    *span = absolute_span(source,*input);
+    return true;
+}
+
+typedef struct {
+    Slice input;
+    MdChatSpan span;
+    Sentence sentence;
+    bool english;
+} ParsedConversationStatement;
+
+static MdLanguageOptions dialogue_grammar(void) {
+    return (MdLanguageOptions){
+        .extended=true,.contextual=true,.semantic_roles=true,.aspectual=true,
+        .reader_commas=true,.conditional_inflection=true,.composite_predicates=true,
+        .nominal_relations=true,.noun_morphology=true,.temporal_evidence=true,.opaque_nouns=true,
+        .mixed_script_nominals=true,.interaction_activity=true
+    };
+}
+
+static bool parse_language_sentence(Slice input, const MdLanguageOptions *grammar,
+                                   bool *english, Sentence *sentence) {
+    return grammar && english && sentence &&
+           parse_bilingual_sentence(input,grammar,english,sentence) && sentence->count == 1u;
+}
+
+static bool parse_conversation_statement(const char *source, size_t bytes,
+                                         const MdLanguageOptions *grammar,
+                                         ParsedConversationStatement *out) {
+    if (!out || !grammar) return false;
+    *out = (ParsedConversationStatement){0};
+    if (!conversation_utterance(source,bytes,&out->input,&out->span)) return false;
+    for (size_t at = 0; at < out->input.bytes; ++at)
+        for (size_t i = 0; i < sizeof(language_groups)/sizeof(*language_groups); ++i)
+            if (language_groups[i].quote &&
+                (particle_at(out->input,at,language_groups[i].open) ||
+                 particle_at(out->input,at,language_groups[i].close))) return false;
+    return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
+}
+
+static MdLanguageOptions meaning_grammar(bool strict_role_proof) {
+    MdLanguageOptions grammar = {
+        .extended=true,.contextual=true,.discourse=true,.semantic_roles=true,.aspectual=true,
+        .noun_morphology=true,.grounded_references=true,.temporal_evidence=true,.reader_commas=true,
+        .sense_alignment=true,.conditional_inflection=true,.argument_subtypes=true,
+        .transport_entry=true,.composite_predicates=true,.nominal_relations=true,.predicative_aspect=true,
+        .strict_role_proof=strict_role_proof
+    };
+    return grammar;
+}
+
+static void meaning_number(MdWriter *writer, unsigned value) {
+    char text[24];
+    int bytes = snprintf(text,sizeof(text),",%u",value);
+    if (bytes < 0 || (size_t)bytes >= sizeof(text)) writer->ok = false;
+    else md_write(writer,text);
+}
+
+enum { MEANING_NUMBER_UNSTATED = NUMBER_PLURAL + 1 };
+
+static bool meaning_nominal(MdWriter *writer, const Nominal *nominal, bool english,
+                            MdLanguageMeaning *comparison) {
+    Determiner determiner = nominal->expressed_determiner;
+    if (nominal->opaque || nominal->pronoun || nominal->possessor || nominal->anaphoric_surface ||
+        nominal->ambiguous_reference || determiner == DET_THIS || determiner == DET_THAT) return false;
+    if (nominal->name.bytes) {
+        if (determiner != DET_NONE || nominal->plural || nominal->adjective_count) return false;
+        Slice name = nominal->name;
+        if (!consume_suffix(&name,"ã•ã‚“")) (void)consume_suffix(&name,"æ°");
+        md_write(writer,"[\"name\",");
+        md_quote_n(writer,name.text,name.bytes);
+        md_write(writer,"]");
+        return writer->ok;
+    }
+    unsigned concept = nominal->noun ? nominal->noun->synset :
+                       nominal->sense_established && nominal->sense ? nominal->sense->synset : 0u;
+    if (!concept && !nominal->noun) return false;
+    unsigned number = NUMBER_UNSPECIFIED;
+    if (nominal->plural) number = NUMBER_PLURAL;
+    else if (determiner == DET_ONE || (determiner == DET_INDEFINITE && (english || !comparison)))
+        number = NUMBER_SINGULAR;
+    else if (!nominal->noun || nominal->noun->plural) {
+        if (english) {
+            const char *base = NULL;
+            if (nominal->surface.bytes &&
+                md_senses_english_bases(nominal->surface.text,nominal->surface.bytes,&base) == 1u &&
+                folded(nominal->surface,base)) return false;
+            number = NUMBER_SINGULAR;
+        } else {
+            if (!comparison) return false;
+            number = MEANING_NUMBER_UNSTATED;
+        }
+    }
+    md_write(writer,concept ? "[\"concept\"" : "[\"noun\"");
+    meaning_number(writer,concept ? concept : (unsigned)(nominal->noun-nouns));
+    if (comparison) {
+        if (comparison->qualification_count == MD_LANGUAGE_MEANING_NOMINALS) return false;
+        comparison->qualifications[comparison->qualification_count++] = (MdLanguageNominalQualification){
+            .determiner=(unsigned char)determiner,.number=(unsigned char)number,
+            .determiner_unstated=!english && determiner == DET_NONE
+        };
+    } else {
+        meaning_number(writer,determiner);
+        meaning_number(writer,number);
+    }
+    for (size_t i = 0; i < nominal->adjective_count; ++i) {
+        const Modifier *modifier = nominal->adjectives[i];
+        /* An attributive sense needs the same evidence as its predicative
+           use when the vocabulary records more than one reading. */
+        const PredicativeSense *typed = NULL;
+        for (size_t j = 0; j < sizeof(predicative_senses)/sizeof(*predicative_senses); ++j) {
+            const PredicativeSense *sense = &predicative_senses[j];
+            if (!strcmp(modifier->en,sense->surface.en) && !strcmp(modifier->ja,sense->surface.ja)) {
+                typed = sense;
+                break;
+            }
+        }
+        if (typed) {
+            Clause reading = {.subject={.head=*nominal},.predicative_sense=typed};
+            if (!resolve_predicative_sense(&reading,english) || reading.predicative_sense != typed)
+                return false;
+        }
+        md_write(writer,",");
+        md_quote_n(writer,modifier->ja,strlen(modifier->ja));
+    }
+    md_write(writer,"]");
+    return writer->ok;
+}
+
+static bool meaning_entity(MdWriter *writer, const Entity *entity, bool english, MdLanguageMeaning *comparison) {
+    if (!present(entity)) {
+        md_write(writer,",null");
+        return writer->ok;
+    }
+    md_write(writer,",[");
+    if (!meaning_nominal(writer,&entity->head,english,comparison)) return false;
+    meaning_number(writer,entity->relation);
+    if (entity->relation != NOMINAL_SIMPLE) {
+        md_write(writer,",");
+        if (!meaning_nominal(writer,&entity->related,english,comparison)) return false;
+    }
+    md_write(writer,"]");
+    return writer->ok;
+}
+
+static bool language_meaning(const char *source, size_t bytes, bool comparison, MdLanguageMeaning *out) {
+    if (!out) return false;
+    *out = (MdLanguageMeaning){0};
+    MdLanguageOptions grammar = meaning_grammar(comparison);
+    ParsedConversationStatement parsed;
+    if (!parse_conversation_statement(source,bytes,&grammar,&parsed)) return false;
+    Slice input = parsed.input;
+    MdChatSpan span = parsed.span;
+    Sentence *sentence = &parsed.sentence;
+    bool english = parsed.english;
+    const SentenceNode *node = &sentence->nodes[0];
+    const Clause *clause = &node->clause;
+    if (node->grouped || node->opaque || node->mood != STATEMENT || clause->ambiguous_tense ||
+        clause->ability || clause->explicit_hypothesis ||
+        (clause->time != TIME_NONE && clause->time != TIME_EVERY_DAY) ||
+        (!english && clause->tense == PRESENT && clause->time == TIME_NONE && !clause->progressive &&
+         (clause->verb || clause->state_aspect == STATE_CHANGE))) return false;
+    ReferenceUse used = {.sentence_text=input.text,.sentence_begin=span.begin,
+                         .scoped=true,.grounded=true,.sense_alignment=true};
+    if (!resolve_discourse(sentence,NULL,english,&used) || used.previous.end || used.clause.end ||
+        used.tense_basis.end) return false;
+
+    MdLanguageMeaning result = {.negative=clause->negative};
+    MdWriter writer = {result.key,0,sizeof(result.key),true};
+    if (clause->verb) {
+        md_write(&writer,"[\"verb\"");
+        meaning_number(&writer,(unsigned)(clause->verb-contextual_verbs));
+    } else if (clause->place) {
+        md_write(&writer,"[\"place\"");
+        meaning_number(&writer,clause->place);
+    } else {
+        const char *quality = clause->predicate ? clause->predicate->ja :
+                              clause->quality ? clause->quality->ja : NULL;
+        if (!quality) return false;
+        md_write(&writer,"[\"quality\",");
+        md_quote_n(&writer,quality,strlen(quality));
+    }
+    meaning_number(&writer,clause->tense);
+    meaning_number(&writer,clause->state_aspect);
+    meaning_number(&writer,clause->progressive);
+    meaning_number(&writer,clause->time);
+    meaning_number(&writer,clause->place ? 0u : clause->adjunct);
+    meaning_number(&writer,clause->site_topic);
+    meaning_number(&writer,clause->topic_location_particle != NULL);
+    meaning_number(&writer,clause->location_marker && !strcmp(clause->location_marker,"ã¸"));
+    const char *modifiers[] = {clause->site_link,clause->manner ? clause->manner->ja : NULL};
+    for (size_t i = 0; i < sizeof(modifiers)/sizeof(*modifiers); ++i) {
+        if (!modifiers[i]) md_write(&writer,",null");
+        else {
+            md_write(&writer,",");
+            md_quote_n(&writer,modifiers[i],strlen(modifiers[i]));
+        }
+    }
+    const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
+    for (size_t i = 0; i < sizeof(roles)/sizeof(*roles); ++i)
+        if (!meaning_entity(&writer,roles[i],english,comparison ? &result : NULL)) return false;
+    for (size_t i = 0; i < clause->argument_count; ++i) {
+        md_write(&writer,",[\"argument\"");
+        meaning_number(&writer,clause->arguments[i].role);
+        if (!meaning_entity(&writer,&clause->arguments[i].entity,english,comparison ? &result : NULL))
+            return false;
+        md_write(&writer,"]");
+    }
+    md_write(&writer,"]");
+    if (!writer.ok) return false;
+    *out = result;
+    return true;
+}
+
+bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
+    return language_meaning(source,bytes,false,out);
+}
+
+static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool english, bool first,
+                                  bool source_english, RoleConstraint allowed) {
+    if (!present(entity)) return false;
+    Entity resolved=*entity;
+    if (source_english!=english && resolved.head.candidates.count && !resolved.head.sense)
+        (void)select_sense(&resolved.head,allowed,source_english,true,true,false);
+    if (source_english!=english && resolved.related.candidates.count && !resolved.related.sense)
+        (void)select_sense(&resolved.related,(RoleConstraint){0},source_english,true,true,false);
+    write_entity(writer,&resolved,english,true,first,false);
+    return writer->ok;
+}
+
+static bool dialogue_question_variable(const Entity *entity) {
+    if (!present(entity) || !entity->head.opaque) return false;
+    return dialogue_wh_nominal(entity->head.surface,true) ||
+           dialogue_wh_nominal(entity->head.surface,false);
+}
+
+static bool dialogue_question_role(const Clause *clause, unsigned *role) {
+    unsigned found=0;
+    for (size_t i=0;i<clause_entity_count(clause);++i) {
+        if (!dialogue_question_variable(clause_entity_const(clause,i))) continue;
+        unsigned current=clause_entity_role(clause,i);
+        if (!current) return false;
+        if (found) return false;
+        found=current;
+    }
+    if (!found) return false;
+    *role=found;
+    return true;
+}
+
+static const Entity *dialogue_role_entity(const Clause *clause, unsigned role, RoleConstraint *allowed) {
+    for (size_t i=0;i<clause_entity_count(clause);++i)
+        if (clause_entity_role(clause,i)==role && present(clause_entity_const(clause,i))) {
+            if (allowed) *allowed=clause_argument(clause,i);
+            return clause_entity_const(clause,i);
+        }
+    return NULL;
+}
+
+static void dialogue_role_label(MdWriter *writer, bool english, unsigned role) {
+    if (role==ARG_SUBJECT) md_write(writer,english ? "subject" : "ä¸»èªž");
+    else if (role==ARG_DIRECT) md_write(writer,english ? "object" : "å¯¾è±¡");
+    else if (role==ARG_RECIPIENT) md_write(writer,english ? "recipient" : "ç›¸æ‰‹");
+    else if (role==ARG_DESTINATION) md_write(writer,english ? "destination" : "åˆ°é”å…ˆ");
+    else if (role==ARG_SITE) md_write(writer,english ? "location" : "å ´æ‰€");
+    else if (role==ARG_REASON) md_write(writer,english ? "reason" : "ç†ç”±");
+    else if (role==ARG_TOPIC) md_write(writer,english ? "topic" : "è©±é¡Œ");
+    else if (role==ARG_INTERLOCUTOR) md_write(writer,english ? "interlocutor" : "ä¼šè©±ç›¸æ‰‹");
+    else if (role==ARG_SOURCE) md_write(writer,english ? "source" : "æƒ…å ±æº");
+    else md_write(writer,english ? "argument" : "è£œè¶³å¯¾è±¡");
+}
+
+static bool write_dialogue_role(MdWriter *writer, bool english, bool source_english, unsigned role,
+                                RoleConstraint allowed,
+                                const Entity *entity, bool *first) {
+    if (!entity || !present(entity)) return true;
+    if (!*first) md_write(writer,english ? "; " : "ã€");
+    if (english) {
+        md_write(writer,"the ");
+        dialogue_role_label(writer,true,role);
+        md_write(writer," is â€œ");
+        if (!write_dialogue_entity(writer,entity,true,false,source_english,allowed)) return false;
+        md_write(writer,"â€");
+    } else {
+        dialogue_role_label(writer,false,role);
+        md_write(writer,"ã¯ã€Œ");
+        if (!write_dialogue_entity(writer,entity,false,false,source_english,allowed)) return false;
+        md_write(writer,"ã€");
+    }
+    *first=false;
+    return writer->ok;
+}
+
+bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
+                                  const char *question, size_t question_bytes,
+                                  char *out, size_t capacity) {
+    if (!out || !capacity) return false;
+    out[0]='\0';
+    MdLanguageOptions grammar=dialogue_grammar();
+    ParsedConversationStatement prior={0}, followup={0};
+    if (!parse_conversation_statement(statement,statement_bytes,&grammar,&prior)) return false;
+    const SentenceNode *prior_node=&prior.sentence.nodes[0];
+    const Clause *clause=&prior_node->clause;
+    if (prior_node->mood!=STATEMENT) return false;
+    if (!clause->verb || !clause->finite_surface.bytes) return false;
+
+    bool answer_english=prior.english;
+    unsigned role=0;
+    bool parsed_question=parse_conversation_statement(question,question_bytes,&grammar,&followup);
+    if (parsed_question) answer_english=followup.english;
+    if (parsed_question && followup.sentence.nodes[0].mood==QUESTION) {
+        const Clause *asked=&followup.sentence.nodes[0].clause;
+        if (!asked->verb || asked->verb!=clause->verb || !dialogue_question_role(asked,&role)) return false;
+        RoleConstraint allowed={0};
+        const Entity *answer=dialogue_role_entity(clause,role,&allowed);
+        if (!answer) return false;
+        MdWriter writer={out,0,capacity,true};
+        if (!write_dialogue_entity(&writer,answer,answer_english,true,prior.english,allowed)) return false;
+        md_write(&writer,answer_english ? "." : "ã§ã™ã€‚");
+        return writer.ok && writer.len>0;
+    }
+
+    MdWriter writer={out,0,capacity,true};
+    bool first=true;
+    md_write(&writer,answer_english ? "In this sentence, " : "ã“ã®æ–‡ã§ã¯ã€");
+    if (!write_dialogue_role(&writer,answer_english,prior.english,clause_entity_role(clause,0),
+                             clause_argument(clause,0),
+                             clause_entity_const(clause,0),&first)) return false;
+    if (!first) md_write(&writer,answer_english ? "; " : "ã€");
+    if (answer_english) md_write(&writer,"the action is â€œ");
+    else md_write(&writer,"è¿°èªžã¯ã€Œ");
+    write_slice(&writer,clause->finite_surface);
+    md_write(&writer,answer_english ? "â€" : "ã€");
+    first=false;
+    for (size_t i=1;i<clause_entity_count(clause);++i)
+        if (!write_dialogue_role(&writer,answer_english,prior.english,clause_entity_role(clause,i),
+                                 clause_argument(clause,i),
+                                 clause_entity_const(clause,i),&first)) return false;
+    md_write(&writer,answer_english ? "." : "ã§ã™ã€‚");
+    return writer.ok && writer.len>0;
+}
+
+bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
+    return language_meaning(source,bytes,true,out);
+}
+
+MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right) {
+    if (!left || !right || !left->key[0] || !right->key[0] || strcmp(left->key,right->key) ||
+        left->qualification_count != right->qualification_count ||
+        left->qualification_count > MD_LANGUAGE_MEANING_NOMINALS) return MD_LANGUAGE_MEANING_DIFFERENT;
+    bool qualified = false;
+    for (size_t i = 0; i < left->qualification_count; ++i) {
+        MdLanguageNominalQualification a = left->qualifications[i], b = right->qualifications[i];
+        bool number_open = a.number == MEANING_NUMBER_UNSTATED || b.number == MEANING_NUMBER_UNSTATED;
+        bool determiner_open = a.determiner_unstated || b.determiner_unstated;
+        if ((a.number != b.number && !number_open) || (a.determiner != b.determiner && !determiner_open))
+            return MD_LANGUAGE_MEANING_DIFFERENT;
+        /* Matching bare non-count terms leaves the same reference form.
+           A counted term or a supplied determination requires comparison. */
+        qualified |= number_open || (determiner_open &&
+                     (a.determiner != b.determiner || a.number != NUMBER_UNSPECIFIED || b.number != NUMBER_UNSPECIFIED));
+    }
+    return qualified ? MD_LANGUAGE_MEANING_QUALIFIED : MD_LANGUAGE_MEANING_EQUAL;
+}
+
+static const MdLanguageOptions observation_grammar = {
+    .extended=true,.contextual=true,.semantic_roles=true,.aspectual=true,
+    .reader_commas=true,.conditional_inflection=true,.composite_predicates=true
+};
+
+bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
+                         MdLanguageObservation *out) {
+    if (!out) return false;
+    *out = (MdLanguageObservation){0};
+    Slice input;
+    MdChatSpan span;
+    if (!conversation_utterance(source,bytes,&input,&span)) return false;
+    MdLanguageOptions grammar = options ? *options : observation_grammar;
+    grammar.observations = true;
+    grammar.opaque_nouns = false;
+    Sentence sentence;
+    bool english;
+    if (!parse_bilingual_sentence(input,&grammar,&english,&sentence) || sentence.count != 1) return false;
+    const SentenceNode *node = &sentence.nodes[0];
+    const Clause *c = &node->clause;
+    if (node->grouped || node->opaque || c->mood != STATEMENT || c->ability ||
+        present(&c->object) || present(&c->location) || present(&c->site) || c->manner ||
+        !c->finite_surface.bytes) return false;
+    const StateWord *word = c->state_word;
+    if (!word && c->predicate) word = state_word(slice(c->predicate->en,strlen(c->predicate->en)));
+    if (!word) return false;
+
+    MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_UNSTATED;
+    if (c->subject.head.pronoun == &pronouns[P_I]) subject = MD_LANGUAGE_SUBJECT_SPEAKER;
+    else if (c->subject.head.pronoun == &pronouns[P_WE]) subject = MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+    else if (english || present(&c->subject)) return false;
+    MdLanguageObservationTense tense = c->tense == PAST ? MD_LANGUAGE_TENSE_PAST :
+                                       c->tense == FUTURE ? MD_LANGUAGE_TENSE_FUTURE : MD_LANGUAGE_TENSE_PRESENT;
+    *out = (MdLanguageObservation){.subject=subject,.kind=word->kind,.state=word->state,.tense=tense,
+        .time=c->time ? times[c->time].ja : NULL,.negative=c->negative,.source_english=english,
+        .source=span,.predicate_source=absolute_span(source,c->finite_surface)};
+    for (size_t i = 0; i < sizeof(state_words)/sizeof(*state_words); ++i) {
+        if (strcmp(state_words[i].state,word->state)) continue;
+        out->state_english = state_words[i].adjective.en;
+        break;
+    }
+    if (c->subject.head.surface.bytes) out->subject_source = absolute_span(source,c->subject.head.surface);
+    if (c->time_surface.bytes) out->time_source = absolute_span(source,c->time_surface);
+    return true;
+}
+
+bool md_language_observe_dialogue(const char *source, size_t bytes, MdLanguageObservation *out) {
+    MdLanguageOptions grammar = observation_grammar;
+    grammar.interaction_activity = true;
+    return md_language_observe(source,bytes,&grammar,out);
+}
+
+typedef struct {
+    MdLanguageInteractionKind kind;
+    MdLanguageObservationSubject subject;
+    Tense tense;
+    Time time;
+    Slice actor, term, temporal;
+    const char *label, *label_english;
+    MdLanguageInteractionTopic topic;
+} Interaction;
+
+static MdLanguageObservationSubject dialogue_subject(const Pronoun *pronoun) {
+    if (pronoun == &pronouns[P_I]) return MD_LANGUAGE_SUBJECT_SPEAKER;
+    if (pronoun == &pronouns[P_WE]) return MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+    if (pronoun == &pronouns[P_YOU]) return MD_LANGUAGE_SUBJECT_ADDRESSEE;
+    return MD_LANGUAGE_SUBJECT_UNSTATED;
+}
+
+static bool is_speaker(MdLanguageObservationSubject subject) {
+    return subject == MD_LANGUAGE_SUBJECT_SPEAKER || subject == MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+}
+
+static bool japanese_demonstrative(Slice *term) {
+    return consume_prefix(term,"ã“ã®") || consume_prefix(term,"ãã®") || consume_prefix(term,"ã‚ã®");
+}
+
+static MdLanguageInteractionTopic classified_dialogue_topic(Slice noun, bool english) {
+    static const struct {
+        const char *singular, *plural, *japanese;
+        MdLanguageInteractionTopic kind;
+    } words[] = {
+        {"feeling","feelings","æ°—æŒã¡",MD_LANGUAGE_TOPIC_STATE},
+        {"mood","moods","æ°—åˆ†",MD_LANGUAGE_TOPIC_STATE},
+        {"emotion","emotions","æ„Ÿæƒ…",MD_LANGUAGE_TOPIC_STATE},
+        {"sentiment","sentiments","å¿ƒå¢ƒ",MD_LANGUAGE_TOPIC_STATE},
+        {"activity","activities","æ´»å‹•",MD_LANGUAGE_TOPIC_ACTIVITY},
+        {"event","events","å‡ºæ¥äº‹",MD_LANGUAGE_TOPIC_ACTIVITY}
+    };
+    for (size_t i = 0; i < sizeof(words)/sizeof(*words); ++i)
+        if (english ? folded(noun,words[i].singular) || folded(noun,words[i].plural) :
+                      exact(noun,words[i].japanese)) return words[i].kind;
+    return MD_LANGUAGE_TOPIC_EXPLICIT;
+}
+
+static bool japanese_dialogue_topic(Slice term, MdLanguageInteractionTopic *topic) {
+    static const char *const referents[] = {"ã“ã‚Œ","ãã‚Œ","ã‚ã‚Œ"};
+    static const char *const topics[] = {"è©±","è©±é¡Œ","ã“ã¨","ä»¶","ç¶šã"};
+    for (size_t i = 0; i < sizeof(referents)/sizeof(*referents); ++i)
+        if (exact(term,referents[i])) return true;
+    (void)japanese_demonstrative(&term);
+    term = trim(term);
+    for (size_t i = 0; i < sizeof(topics)/sizeof(*topics); ++i)
+        if (exact(term,topics[i])) return true;
+    *topic = classified_dialogue_topic(term,false);
+    return *topic != MD_LANGUAGE_TOPIC_EXPLICIT;
+}
+
+/* A temporal determiner can locate a discourse topic, and a part word can
+   select a portion of that topic. The whole phrase remains a reference. */
+static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *topic) {
+    static const char *const relative_times[] = {"å…ˆã»ã©","ã•ã£ã","å‰"};
+    static const char *const parts[] = {"ç¶šã","è¦ç‚¹","ä¸€éƒ¨"};
+    term = trim(term);
+    for (size_t i = 0; i < sizeof(parts)/sizeof(*parts); ++i) {
+        Slice base = term;
+        if (consume_suffix(&base,parts[i]) && consume_suffix(&base,"ã®")) {
+            term = trim(base);
+            break;
+        }
+    }
+    MdLanguageInteractionTopic kind = MD_LANGUAGE_TOPIC_ANY;
+    bool matched = japanese_dialogue_topic(term,&kind);
+    for (size_t at = 1; !matched && at < term.bytes; ++at) {
+        if (!particle_at(term,at,"ã®")) continue;
+        Slice reference = trim(slice(term.text,at));
+        size_t begin = at+strlen("ã®");
+        Slice described = trim(slice(term.text+begin,term.bytes-begin));
+        kind = MD_LANGUAGE_TOPIC_ANY;
+        if (!japanese_dialogue_topic(described,&kind)) continue;
+        for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i)
+            if (exact(reference,times[i].ja)) matched = true;
+        for (size_t i = 0; i < sizeof(relative_times)/sizeof(*relative_times); ++i)
+            if (exact(reference,relative_times[i])) matched = true;
+    }
+    if (matched && topic) *topic = kind;
+    return matched;
+}
+
+static bool dialogue_verb_available(const Verb *verb, bool english) {
+    const unsigned dialogue = VB_DIALOGUE_TALK|VB_DIALOGUE_LISTEN|VB_DIALOGUE_CONTINUE;
+    return (verb->flags & dialogue) && (!(verb->flags & VB_ENGLISH_ONLY) || english) &&
+           (!(verb->flags & VB_JAPANESE_ONLY) || !english);
+}
+
+static bool dialogue_link_matches(const Verb *verb, Slice link) {
+    if (verb->object_link && folded(link,verb->object_link)) return true;
+    for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i)
+        if (argument_relations[i].english && (verb->roles & argument_relations[i].role) &&
+            folded(link,argument_relations[i].english))
+            return true;
+    return false;
+}
+
+static bool english_checkin(Slice *words, size_t n, Interaction *out) {
+    static const Verb ongoing[] = {{.en="do"},{.en="feel"}};
+    if (n < 3 || !folded(words[0],"how") || !folded(words[2],pronouns[P_YOU].en)) return false;
+    const Entity addressee = {.head={.pronoun=&pronouns[P_YOU],.plural=true}};
+    Tense tense = folded(words[1],copula(&addressee,PAST)) ? PAST : PRESENT;
+    bool perfect = folded(words[1],"have");
+    if (!perfect && !folded(words[1],copula(&addressee,tense))) return false;
+    size_t at = 3;
+    Slice term = words[0];
+    if (perfect) {
+        if (at == n || !folded(words[at],"been") || past_time(out->time)) return false;
+        term = words[at++];
+    }
+    if (at < n) {
+        if (at+1 != n) return false;
+        bool progress = false;
+        for (size_t i = 0; i < sizeof(ongoing)/sizeof(*ongoing); ++i) {
+            char form[32];
+            english_progressive(form,&ongoing[i]);
+            if (folded(words[at],form)) progress = true;
+        }
+        if (!progress) return false;
+        term = words[at];
+    }
+    if (future_time(out->time) || (past_time(out->time) && tense != PAST)) return false;
+    out->kind = MD_LANGUAGE_INTERACTION_CHECKIN;
+    out->subject = MD_LANGUAGE_SUBJECT_ADDRESSEE;
+    out->actor = words[2];
+    out->term = term;
+    out->tense = tense;
+    out->label = "è¿‘æ³";
+    out->label_english = "wellbeing";
+    return true;
+}
+
+static bool english_dialogue_reference(Slice *words, size_t n, MdLanguageInteractionTopic *topic) {
+    if (n == 1 && (folded(words[0],"it") || folded(words[0],"this") || folded(words[0],"that") ||
+                   folded(words[0],"these") || folded(words[0],"those"))) return true;
+    Clause grammar = {.extended=true,.contextual=true,.semantic_roles=true,.noun_morphology=true};
+    Nominal nominal;
+    size_t cursor = 0;
+    if (!english_nominal(words,n,&cursor,true,&grammar,&nominal) ||
+        cursor != n || (!has_noun(&nominal) && !nominal.pronoun && !nominal.name.bytes)) return false;
+    if (topic) *topic = classified_dialogue_topic(nominal.surface,true);
+    return true;
+}
+
+static bool english_conversation(Slice *words, size_t n, bool question, Interaction *out) {
+    size_t at = 0, end = n;
+    MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_ADDRESSEE;
+    bool desire = false;
+    Slice actor = {0}, first = words[at];
+    Slice contracted = first;
+    bool shortened = consume_suffix(&contracted,"'d") || consume_suffix(&contracted,"â€™d");
+    if (shortened && (folded(contracted,pronouns[P_I].en) || folded(contracted,pronouns[P_WE].en))) {
+        if (question || n < 4 || !folded(words[1],"like") || !folded(words[2],"to")) return false;
+        actor = contracted;
+        subject = dialogue_subject(folded(actor,pronouns[P_I].en) ? &pronouns[P_I] : &pronouns[P_WE]);
+        at = 3;
+        desire = true;
+    } else if (folded(first,pronouns[P_I].en) || folded(first,pronouns[P_WE].en)) {
+        if (question || n < 4) return false;
+        if (folded(words[1],"want") && folded(words[2],"to")) at = 3;
+        else if (n >= 5 && folded(words[1],"would") && folded(words[2],"like") &&
+                 folded(words[3],"to")) at = 4;
+        else return false;
+        actor = first;
+        subject = dialogue_subject(folded(first,pronouns[P_I].en) ? &pronouns[P_I] : &pronouns[P_WE]);
+        desire = true;
+    } else if (folded(first,"can") || folded(first,"could") || folded(first,"would")) {
+        if (n < 3) return false;
+        actor = words[1];
+        if (!folded(actor,pronouns[P_YOU].en)) {
+            if (folded(first,"would") || !(folded(actor,pronouns[P_I].en) || folded(actor,pronouns[P_WE].en)))
+                return false;
+            subject = dialogue_subject(folded(actor,pronouns[P_I].en) ? &pronouns[P_I] : &pronouns[P_WE]);
+            desire = true;
+        }
+        at = 2;
+    } else if (question) return false;
+    if (!desire && folded(words[at],"please")) ++at;
+    if (!desire && end > at && folded(words[end-1],"please")) --end;
+    if (at >= end || past_time(out->time) || future_time(out->time)) return false;
+
+    Slice predicate = words[at++];
+    const Verb *verb = NULL;
+    bool listening = false;
+    for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
+        const Verb *candidate = &contextual_verbs[i];
+        if (!dialogue_verb_available(candidate,true)) continue;
+        bool candidate_listening = (candidate->flags & VB_DIALOGUE_LISTEN) != 0u;
+        if (candidate_listening == desire || !folded(predicate,candidate->en)) continue;
+        verb = candidate;
+        listening = candidate_listening;
+        break;
+    }
+    if (!verb) return false;
+    if (verb->flags & VB_DIALOGUE_CONTINUE) {
+        if (at == end || !folded(words[at],"talking")) return false;
+        ++at;
+    }
+    Slice term = predicate;
+    if (at < end) {
+        if (at+1 == end || !dialogue_link_matches(verb,words[at])) return false;
+        ++at;
+        if (!english_dialogue_reference(words+at,end-at,&out->topic) && (desire || at+1 != end ||
+            (!folded(words[at],pronouns[P_I].object) && !folded(words[at],pronouns[P_WE].object)))) return false;
+        term = slice(words[at].text,(size_t)(words[end-1].text-words[at].text)+words[end-1].bytes);
+    }
+    out->kind = MD_LANGUAGE_INTERACTION_LISTEN;
+    out->subject = subject;
+    out->actor = actor;
+    out->term = term;
+    out->label = desire ? "è©±ã™" : "èžã";
+    out->label_english = desire ? "talk" : "listen";
+    return true;
+}
+
+static bool english_interaction(Slice whole, const MdLanguageOptions *grammar, Interaction *out) {
+    bool question = consume_suffix(&whole,"?");
+    if (!question && !consume_suffix(&whole,".")) (void)consume_suffix(&whole,"!");
+    Slice tokens[MAX_TOKENS];
+    size_t n = english_tokens(whole,tokens), width, at = 0;
+    if (!n) return false;
+    if (token_time(tokens,n,true,grammar,&width,&out->time)) {
+        Slice last = tokens[width-1];
+        (void)consume_suffix(&last,",");
+        out->temporal = slice(tokens[0].text,(size_t)(last.text-tokens[0].text)+last.bytes);
+        at = width;
+    } else if (token_time(tokens,n,false,grammar,&width,&out->time)) {
+        out->temporal = slice(tokens[n-width].text,(size_t)(tokens[n-1].text-tokens[n-width].text)+tokens[n-1].bytes);
+        n -= width;
+    }
+    return english_checkin(tokens+at,n-at,out) || english_conversation(tokens+at,n-at,question,out);
+}
+
+static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, Interaction *out) {
+    Clause c = {.verb=verb,.contextual=true,.semantic_roles=true,.aspectual=true,
+                .reader_commas=true,.interaction_activity=true,.dialogue_references=true};
+    if (!japanese_participants(prefix,NULL,&c) || present(&c.site) || present(&c.location) || c.manner)
+        return false;
+    MdLanguageObservationSubject subject = dialogue_subject(c.subject.head.pronoun);
+    if (subject == MD_LANGUAGE_SUBJECT_UNSTATED && present(&c.subject)) return false;
+    const ClauseArgument *topic = NULL;
+    for (size_t i = 0; i < c.argument_count; ++i)
+        if (c.arguments[i].role == ARG_TOPIC) {
+            topic = &c.arguments[i];
+            break;
+        }
+    c.object.head.surface = trim(c.object.head.surface);
+    if (present(&c.object)) {
+        if (c.object.relation != NOMINAL_SIMPLE ||
+            (c.object.head.possessor && !is_speaker(dialogue_subject(c.object.head.possessor)))) return false;
+        if (c.object.head.opaque) {
+            if (!japanese_dialogue_reference(c.interaction_object,&out->topic) &&
+                !japanese_dialogue_reference(c.object.head.surface,&out->topic)) return false;
+        } else {
+            if (!has_noun(&c.object.head) && !c.object.head.pronoun && !c.object.head.name.bytes)
+                return false;
+            out->topic = classified_dialogue_topic(c.object.head.surface,false);
+        }
+    }
+    if (topic) {
+        const Nominal *head = &topic->entity.head;
+        if (head->opaque) {
+            if (!japanese_dialogue_reference(head->surface,&out->topic)) return false;
+        } else if (!has_noun(head) && !head->pronoun && !head->name.bytes) return false;
+        else out->topic = classified_dialogue_topic(head->surface,false);
+        out->term = head->surface;
+    }
+    out->subject = subject;
+    out->actor = c.interaction_subject;
+    if (!topic && c.interaction_object.bytes) out->term = c.interaction_object;
+    out->time = c.time;
+    out->temporal = c.time_surface;
+    return true;
+}
+
+static bool japanese_checkin(Slice body, Interaction *out) {
+    Tense tense = PRESENT;
+    if (!consume_suffix(&body,"ã§ã™") && !consume_suffix(&body,"ã ")) {
+        if (consume_suffix(&body,"ã§ã—ãŸ") || consume_suffix(&body,"ã ã£ãŸ")) tense = PAST;
+    }
+    Slice prefix = trim(body);
+    bool wellbeing = consume_suffix(&prefix,"å…ƒæ°—");
+    if (wellbeing) (void)consume_suffix(&prefix,"ãŠ");
+    else if (!consume_suffix(&prefix,"ã©ã†")) return false;
+    if (!dialogue_japanese_arguments(prefix,NULL,out) ||
+        (out->subject != MD_LANGUAGE_SUBJECT_UNSTATED && out->subject != MD_LANGUAGE_SUBJECT_ADDRESSEE) ||
+        (!wellbeing && !out->actor.bytes && !out->time) ||
+        future_time(out->time) || (past_time(out->time) && tense != PAST)) return false;
+    out->kind = MD_LANGUAGE_INTERACTION_CHECKIN;
+    out->subject = MD_LANGUAGE_SUBJECT_ADDRESSEE;
+    out->tense = tense;
+    out->term = slice(prefix.text+prefix.bytes,body.bytes-prefix.bytes);
+    out->label = "è¿‘æ³";
+    out->label_english = "wellbeing";
+    return true;
+}
+
+static bool japanese_conversation(Slice body, bool question, Interaction *out) {
+    static const char *const benefactive[] = {"ãã‚Œã‚‹","ãã‚Œã¾ã™"};
+    static const char *const permission[] = {"ã„ã„","ã‚ˆã„"};
+    for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
+        const Verb *verb = &contextual_verbs[i];
+        if (!dialogue_verb_available(verb,false)) continue;
+        bool listening = (verb->flags & VB_DIALOGUE_LISTEN) != 0u;
+        Slice prefix = body;
+        char form[96];
+        if (question) {
+            bool auxiliary = false;
+            if (listening) {
+                for (size_t j = 0; j < sizeof(benefactive)/sizeof(*benefactive); ++j)
+                    if (consume_suffix(&prefix,benefactive[j])) {
+                        auxiliary = true;
+                        break;
+                    }
+            } else {
+                (void)consume_suffix(&prefix,"ã§ã™");
+                for (size_t j = 0; j < sizeof(permission)/sizeof(*permission); ++j)
+                    if (consume_suffix(&prefix,permission[j])) {
+                        auxiliary = true;
+                        break;
+                    }
+                auxiliary = auxiliary && consume_suffix(&prefix,"ã‚‚");
+            }
+            if (!auxiliary) continue;
+            japanese_te_form(form,verb);
+            if (!consume_suffix(&prefix,form)) continue;
+        } else if (listening) {
+            japanese_finite(form,verb,PRESENT,false,false,DIRECTIVE);
+            if (!consume_suffix(&prefix,form)) {
+                japanese_te_form(form,verb);
+                if (!consume_suffix(&prefix,form)) continue;
+            }
+        } else {
+            (void)consume_suffix(&prefix,"ã§ã™");
+            size_t group = verb->conjugation;
+            const char *ending = japanese_forms[group].ending;
+            size_t stem = strlen(verb->ja)-strlen(ending);
+            memcpy(form,verb->ja,stem);
+            form[stem] = '\0';
+            MdWriter w = {form,stem,sizeof(form),true};
+            md_write(&w,japanese_forms[group].i);
+            md_write(&w,"ãŸã„");
+            if (!consume_suffix(&prefix,form)) continue;
+        }
+        Interaction trial = {0};
+        if (!dialogue_japanese_arguments(prefix,verb,&trial) || past_time(trial.time) ||
+            future_time(trial.time) || (trial.subject != MD_LANGUAGE_SUBJECT_UNSTATED &&
+            (listening ? trial.subject != MD_LANGUAGE_SUBJECT_ADDRESSEE : !is_speaker(trial.subject))) ||
+            ((verb->flags & VB_DIALOGUE_CONTINUE) && !trial.term.bytes))
+            continue;
+        if (!trial.term.bytes) trial.term = slice(prefix.text+prefix.bytes,body.bytes-prefix.bytes);
+        trial.kind = MD_LANGUAGE_INTERACTION_LISTEN;
+        if (listening) trial.subject = MD_LANGUAGE_SUBJECT_ADDRESSEE;
+        trial.label = listening ? "èžã" : "è©±ã™";
+        trial.label_english = listening ? "listen" : "talk";
+        *out = trial;
+        return true;
+    }
+    return false;
+}
+
+static bool japanese_interaction(Slice text, Interaction *out) {
+    bool question = consume_suffix(&text,"ï¼Ÿ") || consume_suffix(&text,"?");
+    if (!question) {
+        if (!consume_suffix(&text,"ã€‚") && !consume_suffix(&text,"ï¼"))
+            (void)consume_suffix(&text,"!");
+    }
+    if (consume_suffix(&text,"ã‹")) question = true;
+    text = trim(text);
+    return (question && japanese_checkin(text,out)) || japanese_conversation(text,question,out);
+}
+
+static bool next_step_question(Slice q)
+{
+    q=trim(q);
+    if (!consume_suffix(&q,"ï¼Ÿ") && !consume_suffix(&q,"?")) (void)consume_suffix(&q,"ã€‚");
+    Slice japanese=q;
+    if (consume_suffix(&japanese,"ã§ã—ã‚‡ã†ã‹") || consume_suffix(&japanese,"ã§ã™ã‹") ||
+        consume_suffix(&japanese,"ã‹")) {
+        (void)consume_suffix(&japanese,"ã®");
+        if (consume_suffix(&japanese,"ã„ã„") || consume_suffix(&japanese,"ã‚ˆã„") ||
+            consume_suffix(&japanese,"è‰¯ã„")) {
+            if (consume_suffix(&japanese,"ã™ã‚Œã°") || consume_suffix(&japanese,"ã—ãŸã‚‰") ||
+                consume_suffix(&japanese,"ã‚Œã°") || consume_suffix(&japanese,"ãŸã‚‰"))
+                return japanese.bytes>0;
+        }
+    }
+    Slice words[MAX_TOKENS];
+    size_t n=english_tokens(q,words);
+    bool wh=folded(words[0],"what") || folded(words[0],"how");
+    bool modal=folded(words[1],"should") || folded(words[1],"can");
+    if (n>=4u && wh && modal && (folded(words[2],"i") || folded(words[2],"we")))
+        return true;
+    return n>=6u && (folded(words[0],"can") || folded(words[0],"could") || folded(words[0],"would")) &&
+           folded(words[1],"you") && folded(words[2],"help") && folded(words[3],"me");
+}
+
+bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
+{
+    if (!out || !source || bytes>800u || !safe_source(source,bytes)) return false;
+    *out=(MdDialogueEvent){0};
+    MdLanguageOptions grammar=dialogue_grammar();
+    ParsedConversationStatement direct={0};
+    if (parse_conversation_statement(source,bytes,&grammar,&direct)) {
+        const SentenceNode *node=&direct.sentence.nodes[0];
+        const Clause *clause=&node->clause;
+        if (!node->grouped && !node->opaque && node->mood==STATEMENT && !clause->ambiguous_tense &&
+            !clause->ability && !clause->explicit_hypothesis && clause->verb &&
+            clause->finite_surface.bytes) {
+            out->statement=absolute_span(source,direct.input);
+            out->predicate=absolute_span(source,clause->finite_surface);
+            out->focus=out->statement;
+            out->negative=clause->negative;
+            out->english=direct.english;
+            out->act=MD_EVENT_ACTIVITY;
+            return true;
+        }
+        if (node->mood==QUESTION && next_step_question(direct.input)) {
+            out->act=MD_EVENT_FOCUS;
+            out->focus=absolute_span(source,direct.input);
+            out->statement=out->focus;
+            out->english=direct.english;
+            return true;
+        }
+    }
+    MdChatResult fragments;
+    if (md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,2,&fragments)!=MD_CHAT_FOUND ||
+        fragments.more || !fragments.count || fragments.count>2u) return false;
+    bool consult=fragments.count==2u;
+    if (consult) {
+        out->question=fragments.spans[1];
+        if (!next_step_question(slice(source+out->question.begin,out->question.end-out->question.begin))) return false;
+    }
+    MdChatSpan first=fragments.spans[0];
+    Slice statement=trim(slice(source+first.begin,first.end-first.begin));
+    if (!consume_suffix(&statement,"ã€‚")) (void)consume_suffix(&statement,".");
+    if (!statement.bytes) return false;
+    out->statement=absolute_span(source,statement);
+    out->act=consult ? MD_EVENT_ADVICE : MD_EVENT_ACTIVITY;
+    if (!consult && next_step_question(statement)) {
+        out->act=MD_EVENT_FOCUS;
+        out->focus=out->statement;
+        return true;
+    }
+    ParsedConversationStatement parsed;
+    if (parse_conversation_statement(statement.text,statement.bytes,&grammar,&parsed)) {
+        const SentenceNode *node=&parsed.sentence.nodes[0];
+        const Clause *clause=&node->clause;
+        if (!node->grouped && !node->opaque && node->mood==STATEMENT && !clause->ambiguous_tense &&
+            !clause->ability && !clause->explicit_hypothesis && clause->verb &&
+            clause->finite_surface.bytes) {
+            out->predicate=absolute_span(source,clause->finite_surface);
+            out->focus=out->statement;
+            out->negative=clause->negative;
+            out->english=parsed.english;
+            return true;
+        }
+    }
+    if (consult || !consume_suffix(&statement,"ã§ã™") || !statement.bytes || statement.bytes>150u) return false;
+    /* This is only a possible nominal answer; the core requires a pending focus. */
+    for (size_t i=0;i<statement.bytes;++i) {
+        unsigned char c=(unsigned char)statement.text[i];
+        if (c<128u && !(c==' ' || (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9'))) return false;
+    }
+    out->act=MD_EVENT_FOCUS;
+    out->focus=absolute_span(source,statement);
+    return true;
+}
+
+static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
+    Sentence sentence;
+    if (!parse_language_sentence(input,grammar,english,&sentence)) return false;
+    const SentenceNode *node = &sentence.nodes[0];
+    const Clause *c = &node->clause;
+    if (node->grouped || node->opaque || !c->verb || !c->finite_surface.bytes ||
+        c->mood != STATEMENT || c->negative || c->ability || c->ambiguous_tense ||
+        c->tense == FUTURE) return false;
+    MdLanguageObservationSubject subject = dialogue_subject(c->subject.head.pronoun);
+    const Entity *term = &c->object;
+    bool event_subject = c->verb->subject_types != 0 &&
+                         !(c->verb->subject_types & ~(MD_SEM_ABSTRACT|MD_SEM_EVENT));
+    if (event_subject) {
+        term = &c->subject;
+        if (!present(term) || (*english && !is_speaker(dialogue_subject(term->head.possessor)))) return false;
+    } else {
+        if (subject == MD_LANGUAGE_SUBJECT_ADDRESSEE ||
+            (subject == MD_LANGUAGE_SUBJECT_UNSTATED && (*english || present(&c->subject)))) return false;
+        if (c->verb->subject_types && !(c->verb->subject_types & MD_SEM_PERSON)) return false;
+    }
+    if (subject == MD_LANGUAGE_SUBJECT_UNSTATED && c->tense != PAST && !c->progressive) return false;
+    if (term->relation != NOMINAL_SIMPLE ||
+        (term->head.possessor && !is_speaker(dialogue_subject(term->head.possessor))) ||
+        term->head.name.bytes) return false;
+    Slice term_surface = event_subject ? c->interaction_subject : c->interaction_object;
+    *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,.subject=subject,
+        .tense=c->tense,.time=c->time,.actor=event_subject ? (Slice){0} : c->interaction_subject,
+        .term=term_surface.bytes ? term_surface : c->finite_surface,.temporal=c->time_surface,
+        .label=c->verb->ja,.label_english=c->verb->en};
+    return true;
+}
+
+bool md_language_interact(const char *source, size_t bytes, const MdLanguageOptions *options,
+                          MdLanguageInteraction *out) {
+    if (!out) return false;
+    *out = (MdLanguageInteraction){0};
+    Slice input;
+    MdChatSpan span;
+    if (!conversation_utterance(source,bytes,&input,&span)) return false;
+    MdLanguageOptions grammar = options ? *options : dialogue_grammar();
+    grammar.observations = false;
+    grammar.opaque_nouns = false;
+    grammar.interaction_activity = true;
+    Interaction result = {0};
+    bool english = english_interaction(input,&grammar,&result);
+    if (!english) {
+        result = (Interaction){0};
+        if (!japanese_interaction(input,&result) && !dialogue_activity(input,&grammar,&english,&result))
+            return false;
+    }
+    *out = (MdLanguageInteraction){.kind=result.kind,.subject=result.subject,
+        .tense=result.tense == PAST ? MD_LANGUAGE_TENSE_PAST :
+               result.tense == FUTURE ? MD_LANGUAGE_TENSE_FUTURE : MD_LANGUAGE_TENSE_PRESENT,
+        .time=result.time ? times[result.time].ja : NULL,
+        .label=result.label,.label_english=result.label_english,.source_english=english,.source=span,
+        .topic=result.topic};
+    if (result.actor.bytes) out->subject_source = absolute_span(source,result.actor);
+    if (result.term.bytes) out->term_source = absolute_span(source,result.term);
+    if (result.temporal.bytes) out->time_source = absolute_span(source,result.temporal);
+    return true;
+}
+
+static bool translate_partial(const char *source, Slice original, const MdLanguageOptions *options,
+                              Discourse *discourse, size_t reserved, MdLanguageResult *out,
+                              size_t *total) {
+    size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
+    if (capacity < 2) return false;
+    bool english;
+    Sentence sentence;
+    MdLanguageOptions structural = *options;
+    structural.opaque_nouns = true;
+    if (!parse_bilingual_sentence(original,&structural,&english,&sentence)) return false;
+    const SentenceNode *root = &sentence.nodes[0];
+    if (root->grouped || independent_link(root->join) == MD_LANGUAGE_LINK_NONE) return false;
+
+    PartialOperand parts[MD_LANGUAGE_PIECE_LIMIT];
+    size_t count = 0;
+    if (!collect_operands(&sentence,0,root->join,english,(Slice){0},MD_LANGUAGE_LINK_NONE,
+                          parts,&count,capacity)) return false;
+
+    MdLanguageOptions presentation = *options;
+    if (options->keep_source_language) presentation.english = english;
+    MdLanguagePiece staged[MD_LANGUAGE_PIECE_LIMIT] = {0};
+    Discourse working = *discourse;
+    size_t written = 0, unresolved = 0, generated = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const PartialOperand *part = &parts[i];
+        bool operand_english;
+        MdLanguagePiece *piece = &staged[i];
+        piece->source = absolute_span(source,part->raw);
+        piece->leading_link = part->leading_link;
+        if (part->connector.bytes) piece->link_source = absolute_span(source,part->connector);
+        ReferenceUse used = {.sentence_text=part->raw.text,.sentence_begin=piece->source.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+                             .unexpressed_agent=options->unexpressed_agent && options->english &&
+                                                  !options->keep_source_language};
+        bool parsed = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
+                      operand_english == english && sentence.nodes[0].mood == part->mood;
+        const Discourse *context = NULL;
+        if (i > 0 && options->discourse && (working.count || working.saturated)) {
+            context = &working;
+        } else if (parsed && i == 0 && used.unexpressed_agent && !operand_english &&
+                   (working.count || working.saturated)) {
+            for (size_t node = 0; node < sentence.count; ++node)
+                if (agentless_event_shape(&sentence.nodes[node])) {
+                    context = &working;
+                    break;
+                }
+        }
+        bool exact = parsed && resolve_discourse(&sentence,context,operand_english,&used) &&
+                     sentence_number_supported(&sentence,presentation.english);
+        if (!exact) {
+            ++unresolved;
+            Discourse isolated = {0};
+            if (!parse_partial_nominals(part->raw,options,context ? context : &isolated,
+                                        &operand_english,&used,&sentence,piece) ||
+                operand_english != english || sentence.nodes[0].mood != part->mood) {
+                piece->term_count = 0;
+                reset_discourse(&working);
+                continue;
+            }
+        }
+        MdWriter writer = {piece->text,0,sizeof(piece->text),true};
+        write_leading_link(&writer,piece->leading_link,presentation.english,false);
+        write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,
+                       piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
+        if (!writer.ok || writer.len > 4096-*total-written) return false;
+        written += writer.len;
+        ++generated;
+        piece->resolved = true;
+        piece->analysis_complete = exact;
+        piece->has_proper_name = sentence_has_proper_name(&sentence);
+        piece->unexpressed_agent = sentence_unexpressed_agent(&sentence);
+        piece->antecedent = used.previous;
+        piece->antecedent_clause = used.clause;
+        piece->tense_basis = used.tense_basis;
+        if (options->discourse)
+            remember_sentence(&working,&sentence,piece->source,operand_english,reference_identity(&used));
+    }
+    if (!unresolved || !generated) return false;
+    for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
+    out->unresolved += unresolved;
+    *total += written;
+    if (options->discourse) *discourse = working;
+    return true;
+}
+
+static bool parse_role_edit(const MdLanguageRoleEdit *edit, char question_text[MD_LANGUAGE_PIECE_CAP],
+                            ParsedConversationStatement *question, unsigned *role) {
+    if (!edit || !edit->question || !edit->replacement || !edit->question_length ||
+        !edit->replacement_length || edit->question_length >= MD_LANGUAGE_PIECE_CAP-1u ||
+        edit->replacement_length >= MD_LANGUAGE_PIECE_CAP ||
+        !safe_source(edit->question,edit->question_length) ||
+        !safe_source(edit->replacement,edit->replacement_length) ||
+        !md_utf8_valid(edit->question,edit->question_length) ||
+        !md_utf8_valid(edit->replacement,edit->replacement_length)) return false;
+    Slice text=trim(slice(edit->question,edit->question_length));
+    if (!text.bytes || text.bytes >= MD_LANGUAGE_PIECE_CAP-1u) return false;
+    memcpy(question_text,text.text,text.bytes);
+    Slice clean=slice(question_text,text.bytes);
+    const char *punctuation[]={".","!","?","ã€‚","ï¼","ï¼Ÿ"};
+    bool stripped;
+    do {
+        stripped=false;
+        for (size_t i=0;i<sizeof(punctuation)/sizeof(*punctuation);++i)
+            if (consume_suffix(&clean,punctuation[i])) { stripped=true; break; }
+        if (stripped) clean=trim(clean);
+    } while (stripped);
+    size_t length=clean.bytes;
+    if (question_text!=clean.text) memmove(question_text,clean.text,length);
+    if (!length || length+1u >= MD_LANGUAGE_PIECE_CAP) return false;
+    question_text[length++]='?';
+    MdLanguageOptions grammar=dialogue_grammar();
+    if (!parse_conversation_statement(question_text,length,&grammar,question) ||
+        question->sentence.count!=1u || question->sentence.nodes[0].mood!=QUESTION ||
+        question->sentence.nodes[0].grouped || question->sentence.nodes[0].opaque ||
+        !dialogue_question_role(&question->sentence.nodes[0].clause,role)) return false;
+    return true;
+}
+
+static bool role_edit_entity(Slice phrase, bool english, unsigned role, Clause *frame, Entity *out) {
+    phrase=trim(phrase);
+    while (phrase.bytes && (consume_suffix(&phrase,".") || consume_suffix(&phrase,"!") ||
+                            consume_suffix(&phrase,"?") || consume_suffix(&phrase,"ã€‚") ||
+                            consume_suffix(&phrase,"ï¼") || consume_suffix(&phrase,"ï¼Ÿ")))
+        phrase=trim(phrase);
+    if (!phrase.bytes) return false;
+    Clause grammar=*frame;
+    grammar.japanese_entry=!english;
+    if (!english) return japanese_entity(phrase,role!=ARG_SUBJECT,false,&grammar,out);
+    Slice terms[MAX_TOKENS];
+    size_t count=english_tokens(phrase,terms), cursor=0;
+    return count && entity_prefix(terms,count,&cursor,role!=ARG_SUBJECT,&grammar,out) && cursor==count;
+}
+
+static bool role_edit_clause_matches(const Clause *candidate, const Clause *question, unsigned edited_role,
+                                     const Discourse *discourse) {
+    if (!candidate->verb || candidate->verb!=question->verb || candidate->tense!=question->tense ||
+        candidate->negative!=question->negative || candidate->progressive!=question->progressive ||
+        candidate->perfect!=question->perfect || candidate->ability!=question->ability ||
+        candidate->predicate!=question->predicate || candidate->quality!=question->quality ||
+        candidate->state_word!=question->state_word) return false;
+    for (size_t i=0;i<clause_entity_count(question);++i) {
+        unsigned role=clause_entity_role(question,i);
+        const Entity *asked=clause_entity_const(question,i);
+        if (!role || role==edited_role || !present(asked)) continue;
+        size_t target=clause_entity_count(candidate);
+        for (size_t j=0;j<clause_entity_count(candidate);++j)
+            if (clause_entity_role(candidate,j)==role) {
+                if (target!=clause_entity_count(candidate)) return false;
+                target=j;
+            }
+        if (target==clause_entity_count(candidate)) return false;
+        const Entity *actual=clause_entity_const(candidate,target);
+        if (asked->head.pronoun && third_person_reference(asked->head.pronoun)) {
+            const Referent *referent=compatible_referent(discourse,asked,NULL,
+                                                         clause_argument(candidate,target),role);
+            if (!referent || !same_referent(&referent->entity,actual,discourse->identity)) return false;
+        } else {
+            const MdSense *reading=NULL;
+            if (!same_referent(asked,actual,IDENTITY_LEGACY) &&
+                !matching_description(asked,actual,!question->japanese_entry,
+                                     clause_argument(candidate,target),false,&reading)) return false;
+        }
+    }
+    return true;
+}
+
+static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsigned role,
+                               const MdLanguageRoleEdit *edit, bool english,
+                               const Discourse *discourse, size_t *matches) {
+    size_t selected=sentence->count;
+    for (size_t i=0;i<sentence->count;++i) {
+        SentenceNode *node=&sentence->nodes[i];
+        if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped) continue;
+        if (!role_edit_clause_matches(&node->clause,question,role,discourse)) continue;
+        selected=i;
+        if (++*matches>1u) return false;
+    }
+    if (selected==sentence->count) return true;
+    Clause changed=sentence->nodes[selected].clause;
+    size_t index=clause_entity_count(&changed);
+    for (size_t i=0;i<clause_entity_count(&changed);++i)
+        if (clause_entity_role(&changed,i)==role) {
+            if (index!=clause_entity_count(&changed)) return false;
+            index=i;
+        }
+    if (index==clause_entity_count(&changed)) return false;
+    Entity replacement={0};
+    if (!role_edit_entity(slice(edit->replacement,edit->replacement_length),english,role,&changed,&replacement) ||
+        !present(&replacement)) return false;
+    *clause_entity(&changed,index)=replacement;
+    if (!clause_roles_match(&changed)) return false;
+    sentence->nodes[selected].clause=changed;
+    return true;
+}
+
+static MdLanguageStatus language_generate_internal(MdLanguageOperation operation, const char *source, size_t length,
+                                                    size_t begin, size_t end, const MdLanguageOptions *options,
+                                                    const MdLanguageRoleEdit *role_edit, MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options || options->observations ||
+        options->draft_literal ||
+        !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
+        !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+    char question_text[MD_LANGUAGE_PIECE_CAP];
+    ParsedConversationStatement role_question={0};
+    unsigned edited_role=0;
+    if (role_edit && (operation!=MD_LANGUAGE_TRANSLATE ||
+        !parse_role_edit(role_edit,question_text,&role_question,&edited_role))) return MD_LANGUAGE_UNSUPPORTED;
+    bool contextual_draft = options->audience || options->purpose || options->deadline;
+    MdChatResult sentences;
+    MdChatStatus selected = md_chat_select(MD_CHAT_EXTRACT,source,length,begin,end,NULL,0,
+                                           MD_LANGUAGE_PIECE_LIMIT,&sentences);
+    if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+    if (selected == MD_CHAT_LIMIT || sentences.more) return MD_LANGUAGE_LIMIT;
+    if (selected != MD_CHAT_FOUND) return MD_LANGUAGE_UNSUPPORTED;
+    Sentence *sentence = malloc(sizeof *sentence);
+    if (!sentence) return MD_LANGUAGE_LIMIT;
+    size_t total = 0;
+    size_t role_edit_matches=0;
+    bool heading = false;
+    Discourse discourse = {0};
+    for (size_t i = 0; i < sentences.count; ++i) {
+        MdLanguagePiece *piece = &out->pieces[out->count];
+        piece->source = sentences.spans[i];
+        Slice original = slice(source+piece->source.begin,piece->source.end-piece->source.begin);
+        if ((discourse.count || discourse.saturated) &&
+            !md_chat_source_gap_clear(source,length,discourse.source.end,piece->source.begin)) {
+            reset_discourse(&discourse);
+        }
+        const Entity *prior_topic = options->discourse ? previous_topic(&discourse) : NULL;
+        Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
+        bool prior_english = discourse.english;
+        MdLanguageGreeting greeting=MD_LANGUAGE_GREETING_NEUTRAL;
+        bool greeting_english=false;
+        bool greeting_sentence=operation==MD_LANGUAGE_TRANSLATE &&
+            md_language_greeting(original.text,original.bytes,&greeting,&greeting_english);
+        bool target_english=options->keep_source_language ? greeting_english : options->english;
+        if (greeting_sentence && greeting_english!=target_english) {
+            const char *rendered=md_language_greeting_text(greeting,target_english);
+            size_t rendered_bytes=rendered ? strlen(rendered) : 0u;
+            if (!rendered || rendered_bytes>=sizeof piece->text || rendered_bytes>4096u-total) {
+                free(sentence);
+                return MD_LANGUAGE_LIMIT;
+            }
+            memcpy(piece->text,rendered,rendered_bytes+1u);
+            piece->resolved=true;
+            piece->analysis_complete=true;
+            ++out->count;
+            total+=rendered_bytes;
+            reset_discourse(&discourse);
+            continue;
+        }
+        bool english_parsed;
+        ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+                             .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
+                                                  options->english && !options->keep_source_language};
+        bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
+        if (known && role_edit && !role_edit_sentence(sentence,&role_question.sentence.nodes[0].clause,
+                                                       edited_role,role_edit,role_question.english,
+                                                       &discourse,&role_edit_matches)) {
+            free(sentence);
+            *out=(MdLanguageResult){0};
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+        if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_tense &&
+            (!known || !sentence_tense_unambiguous(sentence,0))) {
+            free(sentence);
+            *out = (MdLanguageResult){0};
+            return MD_LANGUAGE_CONSTRAINT;
+        }
+        if (known && !sentence_number_supported(sentence,
+                                                options->keep_source_language ? english_parsed : options->english))
+            known = false;
+        if (!known && operation == MD_LANGUAGE_TRANSLATE && options->partial_clauses &&
+            translate_partial(source,original,options,&discourse,sentences.count-i-1,out,&total)) {
+            continue;
+        }
+        if (!known && operation == MD_LANGUAGE_TRANSLATE)
+            known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,sentence,piece);
+        ++out->count;
+        if (options->discourse) {
+            if (known) {
+                piece->antecedent = used.previous;
+                piece->antecedent_clause = used.clause;
+                piece->tense_basis = used.tense_basis;
+                if (used.transition.bytes) {
+                    piece->leading_link = used.transition_link;
+                    piece->link_source = absolute_span(source,used.transition);
+                }
+                remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
+            } else {
+                reset_discourse(&discourse);
+            }
+        }
+        int source_language = known ? (int)english_parsed : language_hint(original);
+        MdLanguageOptions presentation = *options;
+        if (options->keep_source_language && source_language >= 0) presentation.english = source_language != 0;
+        bool omit_subject = known && !presentation.english && used.subject_inherited;
+        const SentenceNode *root = known ? &sentence->nodes[0] : NULL;
+        if (known && options->concise && presentation.english &&
+            (!options->keep_source_language || prior_english) &&
+            (piece->leading_link == MD_LANGUAGE_LINK_AND || piece->leading_link == MD_LANGUAGE_LINK_THEN) &&
+            root->join == JOIN_NONE && prior_topic && present(&root->clause.subject) &&
+            root->mood == STATEMENT && !root->clause.passive_participle &&
+            !root->clause.fronted_site && !root->clause.site_topic && !english_fronted_link(&root->clause) &&
+            same_referent(&prior_topic_copy,&root->clause.subject,reference_identity(&used))) {
+            omit_subject = true;
+            piece->shared_subject = true;
+        }
+        bool same_language = (int)presentation.english == source_language;
+        bool copy_edit = (operation == MD_LANGUAGE_POLISH ||
+                          (operation == MD_LANGUAGE_DRAFT && contextual_draft)) &&
+                         same_language && (!options->polite || known);
+        bool can_generate = (known && operation != MD_LANGUAGE_DRAFT) || copy_edit ||
+                            (known && operation == MD_LANGUAGE_DRAFT && contextual_draft);
+        if (!can_generate) {
+            ++out->unresolved;
+            continue;
+        }
+        MdWriter w = {piece->text,0,sizeof(piece->text),true};
+        bool adds_heading = operation == MD_LANGUAGE_DRAFT && !heading;
+        if (adds_heading) {
+            draft_heading(&w,&presentation);
+            heading = true;
+        }
+        bool copies_source = copy_edit && (!known || !options->polite);
+        if (!copies_source) write_leading_link(&w,piece->leading_link,presentation.english,
+                                              piece->shared_subject);
+        if (copies_source) {
+            if (operation == MD_LANGUAGE_DRAFT) write_slice(&w,original);
+            else polish_space(&w,original);
+        } else write_sentence(&w,sentence,0,&presentation,JOIN_NONE,
+                              piece->leading_link==MD_LANGUAGE_LINK_NONE,true,omit_subject);
+        if (!w.ok || w.len > 4096-total) { free(sentence); return MD_LANGUAGE_LIMIT; }
+        if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_names &&
+            !sentence_names_preserved(sentence,piece->text,w.len)) {
+            free(sentence);
+            *out = (MdLanguageResult){0};
+            return MD_LANGUAGE_CONSTRAINT;
+        }
+        total += w.len;
+        piece->resolved = true;
+        piece->analysis_complete = known && !adds_heading && !piece->term_count;
+        piece->has_proper_name = known && sentence_has_proper_name(sentence);
+        piece->unexpressed_agent = known && sentence_unexpressed_agent(sentence);
+        if (piece->term_count) ++out->unresolved;
+    }
+    MdLanguageStatus result_status = out->unresolved ? MD_LANGUAGE_UNSUPPORTED : MD_LANGUAGE_COMPLETE;
+    for (size_t i = 0; i < out->count; ++i)
+        if (out->pieces[i].resolved && result_status == MD_LANGUAGE_UNSUPPORTED)
+            result_status = MD_LANGUAGE_PARTIAL;
+    free(sentence);
+    out->role_edits=role_edit_matches;
+    if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_names &&
+        result_status != MD_LANGUAGE_COMPLETE) {
+        *out = (MdLanguageResult){0};
+        return MD_LANGUAGE_CONSTRAINT;
+    }
+    return result_status;
+}
+
+MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char *source, size_t length,
+                                      size_t begin, size_t end, const MdLanguageOptions *options,
+                                      MdLanguageResult *out) {
+    return language_generate_internal(operation,source,length,begin,end,options,NULL,out);
+}
+
+MdLanguageStatus md_language_rewrite_role(const char *source, size_t length, size_t begin, size_t end,
+                                          const MdLanguageOptions *options, const MdLanguageRoleEdit *edit,
+                                          MdLanguageResult *out) {
+    return language_generate_internal(MD_LANGUAGE_TRANSLATE,source,length,begin,end,options,edit,out);
+}
+
+MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
+                                              const MdChatSpan *ranges, size_t range_count,
+                                              const char *topic, size_t topic_length,
+                                              const MdLanguageOptions *options, MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (!source || length > MD_TEXT_LIMIT || !ranges || !range_count ||
+        range_count > MD_LANGUAGE_PIECE_LIMIT ||
+        !md_utf8_valid(source,length) || memchr(source,'\0',length) ||
+        (!topic && topic_length) || (topic &&
+         (topic_length > MD_TEXT_LIMIT || !md_utf8_valid(topic,topic_length) || memchr(topic,'\0',topic_length))) ||
+        !options || options->observations || options->draft_literal ||
+        (options->semantic_roles && !options->discourse) ||
+        !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
+        !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+
+    for (size_t i = 0; i < range_count; ++i)
+        if (ranges[i].begin >= ranges[i].end || ranges[i].end > length ||
+            (i && ranges[i-1u].end > ranges[i].begin)) return MD_LANGUAGE_INVALID;
+
+    MdChatSummary selection = {0};
+    MdChatResult passages = {0};
+    for (size_t r = 0; r < range_count; ++r) {
+        MdChatSummary local_selection = {0};
+        MdChatStatus selected = md_chat_summarize_semantic(source,length,ranges[r].begin,ranges[r].end,
+                                                           topic,topic_length,MD_LANGUAGE_PIECE_LIMIT,
+                                                           &local_selection);
+        if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+        if (selected == MD_CHAT_LIMIT || local_selection.selected.more) return MD_LANGUAGE_LIMIT;
+        if (selected == MD_CHAT_FOUND) {
+            for (size_t i = 0; i < local_selection.selected.count; ++i) {
+                if (selection.selected.count == MD_LANGUAGE_PIECE_LIMIT) return MD_LANGUAGE_LIMIT;
+                selection.selected.spans[selection.selected.count++] = local_selection.selected.spans[i];
+            }
+        } else if (selected != MD_CHAT_NOT_FOUND || !topic_length) {
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+
+        MdChatResult local_passages = {0};
+        selected = md_chat_select(MD_CHAT_EXTRACT,source,length,ranges[r].begin,ranges[r].end,
+                                  NULL,0,MD_LANGUAGE_PIECE_LIMIT,&local_passages);
+        if (selected == MD_CHAT_INVALID) return MD_LANGUAGE_INVALID;
+        if (selected == MD_CHAT_LIMIT || local_passages.more) return MD_LANGUAGE_LIMIT;
+        if (selected == MD_CHAT_FOUND) {
+            for (size_t i = 0; i < local_passages.count; ++i) {
+                if (passages.count == MD_LANGUAGE_PIECE_LIMIT) return MD_LANGUAGE_LIMIT;
+                passages.spans[passages.count++] = local_passages.spans[i];
+            }
+        } else if (selected != MD_CHAT_NOT_FOUND) {
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+    }
+    if (!selection.selected.count || !passages.count) return MD_LANGUAGE_UNSUPPORTED;
+
+    MdLanguageResult result = {0};
+    MdLanguagePiece *piece = &result.pieces[0];
+    MdWriter writer = {piece->text,0,sizeof(piece->text),true};
+    Discourse discourse = {0};
+    MdLanguageOptions presentation = *options;
+    bool output_language_known = false, has_output = false, proper_name = false;
+    size_t first_source = ranges[0].end, last_source = ranges[0].begin;
+    size_t passage_range = 0;
+    for (size_t i = 0; i < passages.count; ++i) {
+        MdChatSpan span = passages.spans[i];
+        while (passage_range < range_count && span.begin >= ranges[passage_range].end) ++passage_range;
+        if (passage_range >= range_count || span.begin < ranges[passage_range].begin ||
+            span.end > ranges[passage_range].end) return MD_LANGUAGE_INVALID;
+        Slice text = slice(source+span.begin,span.end-span.begin);
+        bool include = false;
+        for (size_t s = 0; s < selection.selected.count; ++s)
+            if (selection.selected.spans[s].begin == span.begin &&
+                selection.selected.spans[s].end == span.end) {
+                include = true;
+                break;
+            }
+        if ((discourse.count || discourse.saturated) &&
+            !md_chat_source_gap_clear(source,length,discourse.source.end,span.begin))
+            reset_discourse(&discourse);
+
+        Sentence sentence;
+        bool source_english = false;
+        ReferenceUse used = {.sentence_text=text.text,.sentence_begin=span.begin,
+                             .scoped=options->aspectual,.grounded=options->grounded_references,
+                             .sense_alignment=options->sense_alignment,
+                             .equivalent_labels=options->equivalent_labels};
+        if (!parse_document_sentence(text,options,&discourse,&source_english,&used,&sentence) ||
+            sentence.nodes[0].mood != STATEMENT) {
+            if (topic_length && !include) {
+                reset_discourse(&discourse);
+                continue;
+            }
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+        if (include) {
+            if (!output_language_known) {
+                if (options->keep_source_language) presentation.english = source_english;
+                output_language_known = true;
+            }
+            if (!sentence_number_supported(&sentence,presentation.english)) return MD_LANGUAGE_UNSUPPORTED;
+            compact_repeated_referents(&sentence,&discourse,presentation.english);
+            if (has_output) md_write(&writer,presentation.english ? ", and " : "ã€ãã—ã¦");
+            write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,!has_output,false,false);
+            if (!writer.ok) return MD_LANGUAGE_LIMIT;
+            if (!has_output) first_source = span.begin;
+            if (used.previous.begin < used.previous.end && used.previous.begin < first_source) {
+                first_source = used.previous.begin;
+                piece->antecedent = used.previous;
+            }
+            if (span.end > last_source) last_source = span.end;
+            proper_name = proper_name || sentence_has_proper_name(&sentence);
+            has_output = true;
+        }
+        if (options->discourse)
+            remember_sentence(&discourse,&sentence,span,source_english,reference_identity(&used));
+    }
+    if (!has_output || first_source >= last_source) return MD_LANGUAGE_UNSUPPORTED;
+    md_write(&writer,presentation.english ? "." : "ã€‚");
+    if (!writer.ok) return MD_LANGUAGE_LIMIT;
+    piece->source = (MdChatSpan){first_source,last_source};
+    piece->resolved = true;
+    piece->analysis_complete = true;
+    piece->has_proper_name = proper_name;
+    result.count = 1;
+    *out = result;
+    return MD_LANGUAGE_COMPLETE;
+}
+
+MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t begin, size_t end,
+                                      const char *topic, size_t topic_length,
+                                      const MdLanguageOptions *options, MdLanguageResult *out) {
+    MdChatSpan range = {begin,end};
+    return md_language_summarize_ranges(source,length,&range,1u,topic,topic_length,options,out);
+}
+
