@@ -933,6 +933,11 @@ static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool obj
         s = terms[*cursor];
         ++used;
     }
+    if (grammar->semantic_roles && *cursor && d == DET_NONE && !possessor && !used && name_span(s)) {
+        *out = (Nominal){.surface=s,.name=s};
+        ++*cursor;
+        return true;
+    }
     bool demonstrative = d == DET_THIS || d == DET_THAT;
     size_t consumed = 1;
     bool matched = false;
@@ -1437,9 +1442,16 @@ static RoleMatch argument_match(const Entity *entity, RoleConstraint allowed) {
 
 static bool select_role_name(Entity *entity, RoleConstraint allowed) {
     Nominal *nominal=&entity->head;
-    if (nominal_argument_match(nominal,allowed)!=ROLE_EXCLUDED ||
-        entity->relation!=NOMINAL_SIMPLE || !nominal->candidates.count || nominal->candidates.incomplete ||
-        nominal->noun || nominal->lexical.entry || nominal->sense || nominal->plural ||
+    RoleMatch match=nominal_argument_match(nominal,allowed);
+    /* Keep a capitalized participant as a name when the lexicon has common readings. */
+    bool named_participant=!nominal->japanese_source && nominal->surface.bytes &&
+        nominal->surface.text[0]>='A' && nominal->surface.text[0]<='Z' &&
+        (allowed.types & (MD_SEM_PERSON|MD_SEM_ANIMAL|MD_SEM_ORGANIZATION));
+    if ((match!=ROLE_EXCLUDED && !named_participant) ||
+        entity->relation!=NOMINAL_SIMPLE ||
+        (!nominal->candidates.count && !(named_participant && (nominal->noun || nominal->lexical.entry))) ||
+        nominal->candidates.incomplete ||
+        ((nominal->noun || nominal->lexical.entry) && !named_participant) || nominal->sense || nominal->plural ||
         nominal->determiner!=DET_NONE || nominal->expressed_determiner!=DET_NONE ||
         nominal->possessor || nominal->adjective_count || !name_span(nominal->surface)) return false;
     Nominal name={.surface=nominal->surface,.name=nominal->surface,.japanese_source=nominal->japanese_source};
@@ -1468,11 +1480,11 @@ static bool clause_roles_match(Clause *clause) {
     Clause resolved=*clause;
     Entity *fixed[] = {&resolved.subject,&resolved.object,&resolved.location,&resolved.site};
     for (size_t i = 0; i < sizeof(fixed)/sizeof(*fixed); ++i)
-        if (argument_match(fixed[i],clause_argument(&resolved,i)) == ROLE_EXCLUDED &&
-            !select_role_name(fixed[i],clause_argument(&resolved,i))) return false;
+        if (!select_role_name(fixed[i],clause_argument(&resolved,i)) &&
+            argument_match(fixed[i],clause_argument(&resolved,i)) == ROLE_EXCLUDED) return false;
     for (size_t i = 0; i < resolved.argument_count; ++i)
-        if (argument_match(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)) == ROLE_EXCLUDED &&
-            !select_role_name(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)))
+        if (!select_role_name(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)) &&
+            argument_match(&resolved.arguments[i].entity,clause_argument(&resolved,4u+i)) == ROLE_EXCLUDED)
             return false;
     *clause=resolved;
     return true;
