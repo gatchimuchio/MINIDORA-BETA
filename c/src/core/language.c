@@ -17,7 +17,7 @@ typedef struct {
 static const Noun nouns[] = {
     {"book","books","本",false,false,MD_SEM_ARTIFACT,2870092},{"letter","letters","手紙",false,false,MD_SEM_ARTIFACT,6624161},{"report","reports","報告書",false,false,MD_SEM_ARTIFACT,7218470},
     {"file","files","ファイル",false,false,MD_SEM_ARTIFACT,6508816},{"document","documents","資料",false,false,MD_SEM_ARTIFACT,6470073},{"message","messages","メッセージ",false,false,MD_SEM_ABSTRACT,0},
-    {"gratitude",NULL,"お礼",false,false,MD_SEM_ABSTRACT,0},
+    {"gratitude",NULL,"感謝",false,false,MD_SEM_ABSTRACT,0},{"thanks",NULL,"お礼",false,false,MD_SEM_ABSTRACT,0},
     {"door","doors","ドア",false,false,MD_SEM_ARTIFACT,3221720},{"window","windows","窓",false,false,MD_SEM_ARTIFACT,4587648},{"room","rooms","部屋",false,false,MD_SEM_LOCATION,0},
     {"school","schools","学校",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"office","offices","事務所",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},{"project","projects","計画",false,false,MD_SEM_ABSTRACT,0},
     {"meeting","meetings","会議",false,false,MD_SEM_EVENT,0},{"work",NULL,"仕事",false,false,MD_SEM_ABSTRACT,0},{"task","tasks","作業",false,false,MD_SEM_ABSTRACT,0},
