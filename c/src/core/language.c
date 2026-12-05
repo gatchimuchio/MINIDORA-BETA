@@ -3040,13 +3040,17 @@ static void set_tense_from(SentenceNode *node, Tense tense, Slice basis) {
     node->tense_basis = basis;
 }
 
-/* Only an asserted, completed past event sets a past sequence. */
-static bool historical_event(const SentenceNode *node) {
+static bool simple_asserted_event(const SentenceNode *node, Tense tense) {
     const Clause *event = &node->clause;
     return node->join == JOIN_NONE && (event->verb || event->state_aspect == STATE_CHANGE) &&
            event->mood == STATEMENT &&
-           !event->ambiguous_tense && event->tense == PAST &&
+           !event->ambiguous_tense && event->tense == tense &&
            !event->negative && !event->ability && !event->progressive && event->verbal_kind == VERBAL_SIMPLE;
+}
+
+/* Only a completed past event establishes past sequence tense. */
+static bool historical_event(const SentenceNode *node) {
+    return simple_asserted_event(node,PAST);
 }
 
 static bool inherit_sequence_tense(SentenceNode *next, Slice basis) {
@@ -4045,7 +4049,8 @@ typedef struct {
     Referent items[REFERENT_LIMIT];
     size_t count;
     MdChatSpan source;
-    bool english, saturated, past_event, ambiguous_place;
+    bool english, saturated, sequence_event, ambiguous_place;
+    Tense event_tense;
     Time event_time;
     ReferentIdentity identity;
 } Discourse;
@@ -4205,7 +4210,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
 static void reset_discourse(Discourse *discourse) {
     discourse->count = 0;
     discourse->saturated = false;
-    discourse->past_event = false;
+    discourse->sequence_event = false;
     discourse->ambiguous_place = false;
 }
 
@@ -4265,8 +4270,11 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     bool asserted = asserted_branch(sentence,0);
     discourse->source = source;
     discourse->english = english;
-    discourse->past_event = asserted && english && historical_event(&sentence->nodes[0]);
-    discourse->event_time = discourse->past_event ? sentence->nodes[0].clause.time : TIME_NONE;
+    bool past_event = historical_event(&sentence->nodes[0]);
+    bool present_event = simple_asserted_event(&sentence->nodes[0],PRESENT);
+    discourse->sequence_event = asserted && english && (past_event || present_event);
+    discourse->event_tense = past_event ? PAST : PRESENT;
+    discourse->event_time = discourse->sequence_event && past_event ? sentence->nodes[0].clause.time : TIME_NONE;
     discourse->identity = identity;
     for (size_t i = 0; i < discourse->count; ++i) {
         discourse->items[i].roles = 0u;
@@ -5061,7 +5069,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                                     Sentence *sentence) {
     bool parsed = parse_bilingual_sentence(source,options,english,sentence);
     size_t marker = 0;
-    if (!parsed && options->temporal_evidence && discourse && discourse->past_event &&
+    if (!parsed && options->temporal_evidence && discourse && discourse->sequence_event &&
         read_join(source,0,true,options,&marker) == JOIN_THEN) {
         Slice rest = after_sentence_initial_join(source,marker,true);
         const Entity *topic = options->discourse ? previous_topic(discourse) : NULL;
@@ -5070,8 +5078,11 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         sentence->count = 0;
         if (parse_sentence(rest,true,options,JOIN_NONE,topic ? &shared : NULL,false,0,false,NULL,sentence) &&
             sentence->nodes[0].join == JOIN_NONE && sentence->nodes[0].mood == STATEMENT &&
-            ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time)) {
-            if (inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
+            (discourse->event_tense == PAST ?
+                (sentence->nodes[0].clause.tense == PAST || sentence->nodes[0].clause.ambiguous_tense) &&
+                    ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time) :
+                simple_asserted_event(&sentence->nodes[0],PRESENT))) {
+            if (discourse->event_tense == PAST && inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
                 include_reference(&used->tense_basis,discourse->source);
             used->transition = slice(source.text,marker);
             used->transition_link = MD_LANGUAGE_LINK_THEN;
