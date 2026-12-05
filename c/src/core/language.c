@@ -6636,15 +6636,123 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
     return true;
 }
 
-MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char *source, size_t length,
-                                      size_t begin, size_t end, const MdLanguageOptions *options,
-                                      MdLanguageResult *out) {
+static bool parse_role_edit(const MdLanguageRoleEdit *edit, char question_text[MD_LANGUAGE_PIECE_CAP],
+                            ParsedConversationStatement *question, unsigned *role) {
+    if (!edit || !edit->question || !edit->replacement || !edit->question_length ||
+        !edit->replacement_length || edit->question_length >= MD_LANGUAGE_PIECE_CAP-1u ||
+        edit->replacement_length >= MD_LANGUAGE_PIECE_CAP ||
+        !safe_source(edit->question,edit->question_length) ||
+        !safe_source(edit->replacement,edit->replacement_length) ||
+        !md_utf8_valid(edit->question,edit->question_length) ||
+        !md_utf8_valid(edit->replacement,edit->replacement_length)) return false;
+    Slice text=trim(slice(edit->question,edit->question_length));
+    if (!text.bytes || text.bytes >= MD_LANGUAGE_PIECE_CAP-1u) return false;
+    memcpy(question_text,text.text,text.bytes);
+    Slice clean=slice(question_text,text.bytes);
+    const char *punctuation[]={".","!","?","。","！","？"};
+    bool stripped;
+    do {
+        stripped=false;
+        for (size_t i=0;i<sizeof(punctuation)/sizeof(*punctuation);++i)
+            if (consume_suffix(&clean,punctuation[i])) { stripped=true; break; }
+        if (stripped) clean=trim(clean);
+    } while (stripped);
+    size_t length=clean.bytes;
+    if (question_text!=clean.text) memmove(question_text,clean.text,length);
+    if (!length || length+1u >= MD_LANGUAGE_PIECE_CAP) return false;
+    question_text[length++]='?';
+    MdLanguageOptions grammar=dialogue_grammar();
+    if (!parse_conversation_statement(question_text,length,&grammar,question) ||
+        question->sentence.count!=1u || question->sentence.nodes[0].mood!=QUESTION ||
+        question->sentence.nodes[0].grouped || question->sentence.nodes[0].opaque ||
+        !dialogue_question_role(&question->sentence.nodes[0].clause,role)) return false;
+    return true;
+}
+
+static bool role_edit_entity(Slice phrase, bool english, unsigned role, Clause *frame, Entity *out) {
+    phrase=trim(phrase);
+    while (phrase.bytes && (consume_suffix(&phrase,".") || consume_suffix(&phrase,"!") ||
+                            consume_suffix(&phrase,"?") || consume_suffix(&phrase,"。") ||
+                            consume_suffix(&phrase,"！") || consume_suffix(&phrase,"？")))
+        phrase=trim(phrase);
+    if (!phrase.bytes) return false;
+    if (!english) return japanese_entity(phrase,role!=ARG_SUBJECT,false,frame,out);
+    Slice terms[MAX_TOKENS];
+    size_t count=english_tokens(phrase,terms), cursor=0;
+    return count && entity_prefix(terms,count,&cursor,role!=ARG_SUBJECT,frame,out) && cursor==count;
+}
+
+static bool role_edit_clause_matches(const Clause *candidate, const Clause *question, unsigned edited_role,
+                                     const Discourse *discourse) {
+    if (!candidate->verb || candidate->verb!=question->verb || candidate->tense!=question->tense ||
+        candidate->negative!=question->negative || candidate->progressive!=question->progressive ||
+        candidate->perfect!=question->perfect || candidate->ability!=question->ability ||
+        candidate->predicate!=question->predicate || candidate->quality!=question->quality ||
+        candidate->state_word!=question->state_word) return false;
+    for (size_t i=0;i<clause_entity_count(question);++i) {
+        unsigned role=clause_entity_role(question,i);
+        const Entity *asked=clause_entity_const(question,i);
+        if (!role || role==edited_role || !present(asked)) continue;
+        size_t target=clause_entity_count(candidate);
+        for (size_t j=0;j<clause_entity_count(candidate);++j)
+            if (clause_entity_role(candidate,j)==role) {
+                if (target!=clause_entity_count(candidate)) return false;
+                target=j;
+            }
+        if (target==clause_entity_count(candidate)) return false;
+        const Entity *actual=clause_entity_const(candidate,target);
+        if (asked->head.pronoun && third_person_reference(asked->head.pronoun)) {
+            const Referent *referent=compatible_referent(discourse,asked,NULL,
+                                                         clause_argument(candidate,target),role);
+            if (!referent || !same_referent(&referent->entity,actual,discourse->identity)) return false;
+        } else if (!same_referent(asked,actual,IDENTITY_LEGACY)) return false;
+    }
+    return true;
+}
+
+static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsigned role,
+                               const MdLanguageRoleEdit *edit, bool english,
+                               const Discourse *discourse, size_t *matches) {
+    size_t selected=sentence->count;
+    for (size_t i=0;i<sentence->count;++i) {
+        SentenceNode *node=&sentence->nodes[i];
+        if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped ||
+            !role_edit_clause_matches(&node->clause,question,role,discourse)) continue;
+        selected=i;
+        if (++*matches>1u) return false;
+    }
+    if (selected==sentence->count) return true;
+    Clause changed=sentence->nodes[selected].clause;
+    size_t index=clause_entity_count(&changed);
+    for (size_t i=0;i<clause_entity_count(&changed);++i)
+        if (clause_entity_role(&changed,i)==role) {
+            if (index!=clause_entity_count(&changed)) return false;
+            index=i;
+        }
+    if (index==clause_entity_count(&changed)) return false;
+    Entity replacement={0};
+    if (!role_edit_entity(slice(edit->replacement,edit->replacement_length),english,role,&changed,&replacement) ||
+        !present(&replacement)) return false;
+    *clause_entity(&changed,index)=replacement;
+    if (!clause_roles_match(&changed)) return false;
+    sentence->nodes[selected].clause=changed;
+    return true;
+}
+
+static MdLanguageStatus language_generate_internal(MdLanguageOperation operation, const char *source, size_t length,
+                                                    size_t begin, size_t end, const MdLanguageOptions *options,
+                                                    const MdLanguageRoleEdit *role_edit, MdLanguageResult *out) {
     if (!out) return MD_LANGUAGE_INVALID;
     *out = (MdLanguageResult){0};
     if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options || options->observations ||
         options->draft_literal ||
         !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
         !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+    char question_text[MD_LANGUAGE_PIECE_CAP];
+    ParsedConversationStatement role_question={0};
+    unsigned edited_role=0;
+    if (role_edit && (operation!=MD_LANGUAGE_TRANSLATE ||
+        !parse_role_edit(role_edit,question_text,&role_question,&edited_role))) return MD_LANGUAGE_UNSUPPORTED;
     bool contextual_draft = options->audience || options->purpose || options->deadline;
     MdChatResult sentences;
     MdChatStatus selected = md_chat_select(MD_CHAT_EXTRACT,source,length,begin,end,NULL,0,
@@ -6655,6 +6763,7 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
     Sentence *sentence = malloc(sizeof *sentence);
     if (!sentence) return MD_LANGUAGE_LIMIT;
     size_t total = 0;
+    size_t role_edit_matches=0;
     bool heading = false;
     Discourse discourse = {0};
     for (size_t i = 0; i < sentences.count; ++i) {
@@ -6694,6 +6803,13 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
                              .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
                                                   options->english && !options->keep_source_language};
         bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
+        if (known && role_edit && !role_edit_sentence(sentence,&role_question.sentence.nodes[0].clause,
+                                                       edited_role,role_edit,role_question.english,
+                                                       &discourse,&role_edit_matches)) {
+            free(sentence);
+            *out=(MdLanguageResult){0};
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
         if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_tense &&
             (!known || !sentence_tense_unambiguous(sentence,0))) {
             free(sentence);
@@ -6777,12 +6893,25 @@ MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char 
         if (out->pieces[i].resolved && result_status == MD_LANGUAGE_UNSUPPORTED)
             result_status = MD_LANGUAGE_PARTIAL;
     free(sentence);
+    out->role_edits=role_edit_matches;
     if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_names &&
         result_status != MD_LANGUAGE_COMPLETE) {
         *out = (MdLanguageResult){0};
         return MD_LANGUAGE_CONSTRAINT;
     }
     return result_status;
+}
+
+MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char *source, size_t length,
+                                      size_t begin, size_t end, const MdLanguageOptions *options,
+                                      MdLanguageResult *out) {
+    return language_generate_internal(operation,source,length,begin,end,options,NULL,out);
+}
+
+MdLanguageStatus md_language_rewrite_role(const char *source, size_t length, size_t begin, size_t end,
+                                          const MdLanguageOptions *options, const MdLanguageRoleEdit *edit,
+                                          MdLanguageResult *out) {
+    return language_generate_internal(MD_LANGUAGE_TRANSLATE,source,length,begin,end,options,edit,out);
 }
 
 MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,

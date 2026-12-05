@@ -213,7 +213,15 @@ typedef struct {
 typedef struct {
     size_t count, unresolved;
     MdLanguagePiece pieces[MD_LANGUAGE_PIECE_LIMIT];
+    size_t role_edits;
 } MdLanguageResult;
+
+typedef struct {
+    const char *question;
+    size_t question_length;
+    const char *replacement;
+    size_t replacement_length;
+} MdLanguageRoleEdit;
 
 /* The result's spans index the input UTF-8 bytes, including unresolved
    passages. Purpose, audience and deadline are supplied labels, not facts
@@ -221,6 +229,11 @@ typedef struct {
 MdLanguageStatus md_language_generate(MdLanguageOperation op, const char *source, size_t length,
                                       size_t begin, size_t end, const MdLanguageOptions *options,
                                       MdLanguageResult *out);
+MdLanguageStatus md_language_rewrite_role(const char *source, size_t length,
+                                          size_t begin, size_t end,
+                                          const MdLanguageOptions *options,
+                                          const MdLanguageRoleEdit *edit,
+                                          MdLanguageResult *out);
 
 /* Compose all selected, fully analyzed statements from source material into
    one grounded sentence. Topic filtering preserves sentence-to-sentence

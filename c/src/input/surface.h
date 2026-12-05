@@ -83,6 +83,7 @@ typedef struct {
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;
     MdSurfaceSpan message, action, correction_judgment, draft_meta;
+    MdSurfaceSpan role_question, role_replacement;
     bool draft_reported, draft_literal_word, save_output;
     const char *deadline_kind, *draft_format;
     size_t selection;

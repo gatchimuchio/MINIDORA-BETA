@@ -1245,14 +1245,21 @@ static bool dialogue_topic(Cursor c, MdSurface *out)
 
 static bool dialogue_replacement(Cursor c, MdSurface *out)
 {
-    bool verb = take(&c,REPLACE);
-    bool suffix = c.at < c.end && c.tokens[c.end-1].kind == REPLACE;
+    bool verb = take(&c,REPLACE) || take(&c,SWITCH);
+    bool suffix = c.at < c.end && (c.tokens[c.end-1].kind == REPLACE ||
+                                   (c.profile.c70_revision>=70u && c.tokens[c.end-1].kind == SWITCH));
     bool alternative = c.at < c.end && c.tokens[c.end-1].kind == INSTEAD;
     bool leading = take(&c,INSTEAD);
     if (suffix || alternative) --c.end;
     if (leading) (void)take(&c,COMMA);
     if (leading || alternative) (void)take(&c,CHOOSE);
-    for (size_t i = c.at+1; i+1 < c.end; ++i) {
+    bool role_question=c.at<c.end &&
+        (c.tokens[c.at].kind==WHO || c.tokens[c.at].kind==WHAT ||
+         c.tokens[c.at].kind==WHICH || c.tokens[c.at].kind==WHERE);
+    bool role_replacement=c.profile.c70_revision>=70u && role_question && (verb || suffix);
+    size_t split_count=c.end-c.at>=3u ? c.end-c.at-2u : 0u;
+    for (size_t offset=0; offset<split_count; ++offset) {
+        size_t i=role_replacement ? c.end-2u-offset : c.at+1u+offset;
         TokenKind kind = c.tokens[i].kind;
         if (kind != INSTEAD && (!verb && !suffix)) continue;
         if (kind != MOD_WITH && kind != OBJECT && kind != TO && kind != INSTEAD && kind != COMMA) continue;
@@ -1263,9 +1270,26 @@ static bool dialogue_replacement(Cursor c, MdSurface *out)
             --previous.end;
         if (suffix && replacement.at < replacement.end && replacement.tokens[replacement.end-1].kind == TO)
             --replacement.end;
+        Cursor question_target=previous;
+        if (role_replacement && question_target.end>question_target.at &&
+            question_target.tokens[question_target.end-1u].kind==QUERY) --question_target.end;
         MdSurface trial = *out;
-        if (chat_target(previous,&trial.comparison,&trial.comparison_kind,false) &&
+        if (chat_target(question_target,&trial.comparison,&trial.comparison_kind,false) &&
             chat_target(replacement,&trial.object,&trial.object_kind,false)) {
+            if (role_replacement) {
+                trial.kind=MD_SURFACE_CHAT;
+                trial.operation="書換え";
+                trial.role_question=(MdSurfaceSpan){previous.tokens[previous.at].extent.begin,
+                                                    previous.tokens[previous.end-1u].extent.end};
+                trial.role_replacement=trial.object;
+                trial.object=(MdSurfaceSpan){0};
+                trial.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                trial.comparison=(MdSurfaceSpan){0};
+                trial.comparison_kind=MD_SURFACE_TARGET_NONE;
+                trial.after_previous=true;
+                *out=trial;
+                return true;
+            }
             /* Reference correction requires both concrete IDs of the same kind.
                An unbound expression stays local to this clause. */
             if (dialogue_since(&c,34u) && (trial.comparison_kind != trial.object_kind ||
@@ -1301,7 +1325,7 @@ static bool dialogue_request(Cursor c, MdSurface *out)
             if (!dialogue_reply(c,&trial)) return false;
         }
     }
-    trial.kind = MD_SURFACE_DIALOGUE;
+    if (trial.kind != MD_SURFACE_CHAT) trial.kind = MD_SURFACE_DIALOGUE;
     *out = trial;
     return true;
 }

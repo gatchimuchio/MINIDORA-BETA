@@ -11770,11 +11770,13 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
 typedef struct {
     MdWriter *wire;
     const MdLanguageOptions *options;
+    const MdLanguageRoleEdit *role_edit;
     const LanguageProhibition *prohibition;
     const RequestContext *restore_context;
     MdLanguageOperation operation;
     const char *source_id;
     size_t output_count, text_count, unknown, chars;
+    size_t role_edits;
     size_t selected_part, part_index;
     bool copied, bullet, shared_result;
 } LanguageProjection;
@@ -11841,9 +11843,13 @@ static const char *project_language_text(LanguageProjection *p, const MdJson *j,
     }
     MdLanguageResult result = {0};
     MdLanguageStatus status = source.length > MD_TEXT_LIMIT ? MD_LANGUAGE_LIMIT :
-        md_language_generate(p->operation,source.text,source.length,0,source.end,p->options,&result);
+        p->role_edit ? md_language_rewrite_role(source.text,source.length,0,source.end,p->options,p->role_edit,&result) :
+                       md_language_generate(p->operation,source.text,source.length,0,source.end,p->options,&result);
     if (status == MD_LANGUAGE_LIMIT) return "CHAT_RESOURCE_LIMIT";
     if (status == MD_LANGUAGE_INVALID) return "CHAT_LANGUAGE_INPUT_INVALID";
+    if (p->role_edit && status==MD_LANGUAGE_UNSUPPORTED && !result.count) return "CHAT_LANGUAGE_UNSUPPORTED";
+    p->role_edits+=result.role_edits;
+    if (p->role_edits>1u) return "CHAT_LANGUAGE_UNSUPPORTED";
     if (!result.count) {
         if (!projection_separator(p)) return "CHAT_RESOURCE_LIMIT";
         MdLanguagePiece unparsed = {.source = {0,source.length}};
@@ -11924,7 +11930,7 @@ static const char *language_origin_source(const RequestContext *ctx,const char *
 
 static bool collect_language_run(LanguageRun *run,const RequestContext *ctx,const MdJson *j,
                                  int first,size_t ordinal,const char *parent,const char *key,
-                                 bool source_mode,MdJson *archive) {
+                                 bool source_mode,bool edit_source,MdJson *archive) {
     int origin=language_block_origin(j,first,source_mode);
     const char *id=identifier_node(j,field(j,origin,"資料ID"));
     if (!id) return false;
@@ -11950,7 +11956,7 @@ static bool collect_language_run(LanguageRun *run,const RequestContext *ctx,cons
         if (origin<0 || !str_is(j,field(j,origin,"資料ID"),id) ||
             !span_value(j,field(j,origin,"原文位置"),source,run->source_length,&begin,&end) ||
             (run->count && !md_chat_source_gap_clear(source,run->source_length,previous_end,begin))) break;
-        if (source_mode) {
+        if (source_mode && !edit_source) {
             const MdJsonNode *body=&j->nodes[field(j,block,"本文")];
             if (end-begin!=body->text_len || memcmp(source+begin,body->text,body->text_len)) return false;
         }
@@ -12021,13 +12027,20 @@ static const char *project_language_run(LanguageProjection *p,const MdJson *j,in
     *consumed=0;
     MdJson archive={0};
     LanguageRun run={0};
-    if (!collect_language_run(&run,p->restore_context,j,first,ordinal,parent,key,source_mode,&archive))
+    if (!collect_language_run(&run,p->restore_context,j,first,ordinal,parent,key,source_mode,
+                              p->role_edit!=NULL,&archive))
         return NULL;
     if (!source_mode && run.count<2) return NULL;
     MdLanguageResult result={0};
-    MdLanguageStatus status=md_language_generate(p->operation,run.text,run.bytes,0,run.bytes,p->options,&result);
+    MdLanguageStatus status=p->role_edit ?
+        md_language_rewrite_role(run.text,run.bytes,0,run.bytes,p->options,p->role_edit,&result) :
+        md_language_generate(p->operation,run.text,run.bytes,0,run.bytes,p->options,&result);
     if (status==MD_LANGUAGE_LIMIT) return source_mode ? "CHAT_RESOURCE_LIMIT" : NULL;
     if (status==MD_LANGUAGE_INVALID) return source_mode ? "CHAT_LANGUAGE_INPUT_INVALID" : NULL;
+    if (p->role_edit && status==MD_LANGUAGE_UNSUPPORTED && !result.count)
+        return "CHAT_LANGUAGE_UNSUPPORTED";
+    p->role_edits+=result.role_edits;
+    if (p->role_edits>1u) return "CHAT_LANGUAGE_UNSUPPORTED";
     if (!result.count) return source_mode ? "CHAT_LANGUAGE_UNSUPPORTED" : NULL;
     bool included[MD_LANGUAGE_PIECE_LIMIT]={false};
     size_t indices[MD_LANGUAGE_PIECE_LIMIT];
@@ -12265,6 +12278,8 @@ static MdStatus rewrite_judgment(const RequestContext *ctx, const MdJson *j, int
     projection->selected_part = selected_part;
     if (projection->bullet) md_write(&output,"{\"種別\":\"一覧\",\"項目\":[");
     const char *failure = project_language_judgment(projection,&saved,0,"",part && !local ? id : NULL);
+    if (!failure && projection->role_edit && projection->role_edits!=1u)
+        failure="CHAT_LANGUAGE_UNSUPPORTED";
     if (!failure && selected_part && projection->part_index<selected_part) failure="CHAT_TARGET_MISSING";
     if (projection->bullet && !failure) md_write(&output,"]}");
     bool has_prohibition = projection->prohibition->literal || projection->prohibition->categories;
@@ -12444,6 +12459,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
 
 static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op, int target,
                                int display, MdLanguageOperation operation,
+                               const MdLanguageRoleEdit *role_edit,
                                const MdLanguageOptions *draft_view, DecisionDetails *d,
                                const char **reason) {
     int lang = field(j,display,"言語"), count = field(j,display,"量");
@@ -12633,7 +12649,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         (str_is(j,type,"判断") || (ctx->bound_id && !ctx->bound_document && str_is(j,type,"未確定")))) {
         if (locale) d->locale = locale;
         LanguageProjection projection = {
-            .options = &options, .prohibition = &prohibition, .operation = operation, .bullet = bullet,
+            .options = &options, .role_edit = role_edit, .prohibition = &prohibition,
+            .operation = role_edit ? MD_LANGUAGE_TRANSLATE : operation, .bullet = bullet,
             .restore_context = (ctx->grammar >= MD_INPUT_C50_R27) ? ctx : NULL
         };
         return rewrite_judgment(ctx,j,target,&projection,limit,characters,selected_part,d,reason);
@@ -12804,7 +12821,7 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
 
     *handled = true;
     MdStatus status = chat_language(&rerun,&request,op,field(&request,op,"参照"),
-                                    field(&request,op,"表示"),MD_LANGUAGE_DRAFT,view,details,reason);
+                                    field(&request,op,"表示"),MD_LANGUAGE_DRAFT,NULL,view,details,reason);
     if (status == MD_OK && details->content_id) {
         use_judgment(details,prior->id);
         if ((ctx->grammar >= MD_INPUT_C50_R17)) {
@@ -13460,6 +13477,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     int unresolved = field(j,op,"未解決制約位置");
     int semantic_constraints = field(j,op,"意味制約");
     int result_part = field(j,op,"参照部分");
+    int role_edit_node = field(j,op,"役割変更");
     MdLanguageOperation language_task = MD_LANGUAGE_TRANSLATE;
     bool language = (ctx->grammar >= MD_INPUT_C50_R2) && chat_language_operation(j,action,&language_task);
     bool focused_selection = focus >= 0 &&
@@ -13467,12 +13485,33 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
          (ctx->grammar >= MD_INPUT_C50_R23 && str_is(j,action,"要約")));
     if (!object_size(j,op,4u+(peer >= 0 ? 1u : 0u)+(composition >= 0 ? 1u : 0u)+
                      (focus >= 0 ? 1u : 0u)+(unresolved >= 0 ? 1u : 0u)+
-                     (semantic_constraints >= 0 ? 1u : 0u)+(result_part >= 0 ? 1u : 0u)) ||
+                     (semantic_constraints >= 0 ? 1u : 0u)+(result_part >= 0 ? 1u : 0u)+
+                     (role_edit_node >= 0 ? 1u : 0u)) ||
         !nonempty_string(j,action) || !kind(j,target,MD_JSON_OBJECT) || !kind(j,display,MD_JSON_OBJECT) ||
         (composition >= 0 && (!language || !kind(j,composition,MD_JSON_OBJECT))) ||
         (focus >= 0 && !focused_selection) ||
         (result_part >= 0 && !language) ||
         (language && peer >= 0)) return MD_REJECTED;
+    MdLanguageRoleEdit role_edit={0};
+    const MdLanguageRoleEdit *role_edit_ptr=NULL;
+    if (role_edit_node>=0) {
+        int question_node=field(j,role_edit_node,"質問位置");
+        int replacement_node=field(j,role_edit_node,"置換位置");
+        size_t question_begin=0,question_end=0,replacement_begin=0,replacement_end=0;
+        if (!(ctx->grammar>=MD_INPUT_C70_R70) || !language || language_task!=MD_LANGUAGE_REWRITE ||
+            unresolved>=0 || !str_is(j,action,"書換え") || !str_is(j,field(j,target,"種別"),"判断") ||
+            !object_size(j,role_edit_node,2u) ||
+            !span_value(j,question_node,ctx->source,ctx->source_len,&question_begin,&question_end) ||
+            !span_value(j,replacement_node,ctx->source,ctx->source_len,&replacement_begin,&replacement_end) ||
+            question_begin<ctx->begin || question_begin>=question_end || question_end>ctx->end ||
+            replacement_begin<question_end || replacement_begin>=replacement_end || replacement_end>ctx->end ||
+            question_end-question_begin>=MD_LANGUAGE_PIECE_CAP-1u ||
+            replacement_end-replacement_begin>=MD_LANGUAGE_PIECE_CAP) return MD_REJECTED;
+        role_edit=(MdLanguageRoleEdit){.question=ctx->source+question_begin,
+            .question_length=question_end-question_begin,.replacement=ctx->source+replacement_begin,
+            .replacement_length=replacement_end-replacement_begin};
+        role_edit_ptr=&role_edit;
+    }
     if (semantic_constraints >= 0) {
         int names = field(j,semantic_constraints,"固有名詞保持");
         int tense = field(j,semantic_constraints,"時制保持");
@@ -13495,12 +13534,12 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         if (!span_value(j,unresolved,ctx->source,ctx->source_len,&begin,&end) ||
             begin < ctx->begin || end > ctx->end || begin >= end) return MD_REJECTED;
         if (language && language_task == MD_LANGUAGE_TRANSLATE && lang < 0 && !ctx->bound_locale)
-            return chat_language(ctx,j,op,target,display,language_task,NULL,details,reason);
+            return chat_language(ctx,j,op,target,display,language_task,role_edit_ptr,NULL,details,reason);
         if (!details->locale && ctx->bound_locale) details->locale = ctx->bound_locale;
         *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED";
         return MD_OK;
     }
-    if (language) return chat_language(ctx,j,op,target,display,language_task,NULL,details,reason);
+    if (language) return chat_language(ctx,j,op,target,display,language_task,role_edit_ptr,NULL,details,reason);
     size_t limit = 0;
     if (count >= 0 && (!nonnegative_index(j,count,MD_CHAT_RESULT_LIMIT,&limit) || limit == 0)) {
         *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
