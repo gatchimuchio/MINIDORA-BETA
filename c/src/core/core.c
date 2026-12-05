@@ -1905,45 +1905,57 @@ static bool append_chat_result_value(MdWriter *w,const MdJson *j,int text,size_t
     return w->ok;
 }
 
-static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t *count,bool *partial)
+typedef enum { CHAT_RESULT_TYPED_TEXT, CHAT_RESULT_JSON_TEXT } ChatResultKind;
+typedef bool (*ChatResultLeaf)(const MdJson *record,int node,int text,ChatResultKind kind,
+                               bool *partial,void *context);
+
+static bool visit_chat_result(const MdJson *j,int node,bool *partial,
+                              ChatResultLeaf visit,void *context)
 {
+    if (node<0) return false;
     if (kind(j,node,MD_JSON_ARRAY)) {
-        for (int item=j->nodes[node].child;item>=0;item=j->nodes[item].next)
-            if (!append_chat_result_text(w,j,item,count,partial)) return false;
+        for (int child=j->nodes[node].child;child>=0;child=j->nodes[child].next)
+            if (!visit_chat_result(j,child,partial,visit,context)) return false;
         return true;
     }
-    if (!kind(j,node,MD_JSON_OBJECT)) return false;
-    int type=field(j,node,"種別"), text=field(j,node,"本文");
+    if (!kind(j,node,MD_JSON_OBJECT)) return true;
+    int type=field(j,node,"種別");
     if (str_is(j,type,"未変換")) {
         if (partial) *partial=true;
         return true;
     }
-    if (str_is(j,type,"文") || str_is(j,type,"引用")) {
-        return append_chat_result_value(w,j,text,count);
-    }
+    if (str_is(j,type,"文") || str_is(j,type,"部分文") || str_is(j,type,"引用"))
+        return visit(j,node,field(j,node,"本文"),CHAT_RESULT_TYPED_TEXT,partial,context);
     if (str_is(j,type,"JSON")) {
         int value=field(j,node,"値");
-        int output=field(j,value,"訳文");
-        if (output<0) output=field(j,value,"本文");
-        if (output>=0) return append_chat_result_value(w,j,output,count);
+        if (value<0) return false;
+        int text=field(j,value,"訳文");
+        if (text<0) text=field(j,value,"本文");
+        if (text>=0 && !visit(j,node,text,CHAT_RESULT_JSON_TEXT,partial,context)) return false;
+        return visit_chat_result(j,value,partial,visit,context);
     }
-    int items=field(j,node,"項目");
-    if (kind(j,items,MD_JSON_ARRAY))
-        return append_chat_result_text(w,j,items,count,partial);
-    int blocks=field(j,node,"成果ブロック");
-    if (kind(j,blocks,MD_JSON_ARRAY))
-        return append_chat_result_text(w,j,blocks,count,partial);
-    int parts=field(j,node,"部分");
-    if (kind(j,parts,MD_JSON_ARRAY)) {
-        for (int part=j->nodes[parts].child;part>=0;part=j->nodes[part].next) {
-            int judgment=field(j,part,"判断");
-            int body=field(j,judgment,"本体");
-            int result=field(j,body,"成果ブロック");
-            if (!kind(j,result,MD_JSON_ARRAY) || !append_chat_result_text(w,j,result,count,partial)) return false;
-        }
-        return true;
-    }
-    return false;
+    for (int child=j->nodes[node].child;child>=0;child=j->nodes[child].next)
+        if ((kind(j,child,MD_JSON_ARRAY) || kind(j,child,MD_JSON_OBJECT)) &&
+            !visit_chat_result(j,child,partial,visit,context)) return false;
+    return true;
+}
+
+typedef struct { MdWriter *writer; size_t *count; } ChatResultText;
+
+static bool append_chat_result_leaf(const MdJson *j,int node,int text_node,ChatResultKind kind,
+                                    bool *partial,void *context)
+{
+    (void)node;
+    (void)kind;
+    (void)partial;
+    ChatResultText *output=context;
+    return append_chat_result_value(output->writer,j,text_node,output->count);
+}
+
+static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t *count,bool *partial)
+{
+    ChatResultText text={w,count};
+    return visit_chat_result(j,node,partial,append_chat_result_leaf,&text);
 }
 
 static bool append_chat_source_span(ChatSource *source,size_t begin,size_t end)
@@ -1962,61 +1974,49 @@ static bool append_chat_source_span(ChatSource *source,size_t begin,size_t end)
     return true;
 }
 
+typedef struct { ChatSource *source; } ChatSourceSpanContext;
+
+static bool collect_chat_source_leaf(const MdJson *j,int node,int text_node,ChatResultKind kind,
+                                     bool *partial,void *context)
+{
+    (void)text_node;
+    (void)partial;
+    if (kind==CHAT_RESULT_JSON_TEXT) return true;
+    ChatSourceSpanContext *span=context;
+    int id=field(j,node,"資料ID"), position=field(j,node,"原文位置");
+    size_t begin,end;
+    return nonempty_string(j,id) && !strcmp(j->nodes[id].text,span->source->id) &&
+           span_value(j,position,span->source->text,span->source->length,&begin,&end) &&
+           append_chat_source_span(span->source,begin,end);
+}
+
 static bool collect_chat_source_spans(ChatSource *source,const MdJson *record,int node,bool *partial)
 {
-    if (kind(record,node,MD_JSON_ARRAY)) {
-        for (int item=record->nodes[node].child;item>=0;item=record->nodes[item].next)
-            if (!collect_chat_source_spans(source,record,item,partial)) return false;
-        return true;
-    }
-    if (!kind(record,node,MD_JSON_OBJECT)) return false;
+    ChatSourceSpanContext context={source};
+    return visit_chat_result(record,node,partial,collect_chat_source_leaf,&context);
+}
 
-    int type=field(record,node,"種別");
-    if (str_is(record,type,"未変換")) {
-        *partial=true;
-        return true;
-    }
-    if (str_is(record,type,"文") || str_is(record,type,"部分文") || str_is(record,type,"引用")) {
-        int id=field(record,node,"資料ID"), position=field(record,node,"原文位置");
-        size_t begin,end;
-        if (!nonempty_string(record,id) || strcmp(record->nodes[id].text,source->id) ||
-            !span_value(record,position,source->text,source->length,&begin,&end) ||
-            !append_chat_source_span(source,begin,end)) return false;
-        return true;
-    }
+typedef struct { const char **id; } ChatSourceIdContext;
 
-    static const char *const nested[] = {"成果ブロック","項目","部分","行","値"};
-    for (size_t i=0;i<sizeof(nested)/sizeof(*nested);++i) {
-        int child=field(record,node,nested[i]);
-        if (child>=0 && !collect_chat_source_spans(source,record,child,partial)) return false;
-    }
+static bool collect_chat_source_id(const MdJson *j,int node,int text_node,ChatResultKind kind,
+                                   bool *partial,void *context)
+{
+    (void)text_node;
+    (void)partial;
+    if (kind==CHAT_RESULT_JSON_TEXT) return true;
+    ChatSourceIdContext *source=context;
+    int id=field(j,node,"資料ID");
+    if (!nonempty_string(j,id)) return false;
+    const char *found=j->nodes[id].text;
+    if (*source->id && strcmp(*source->id,found)) return false;
+    *source->id=found;
     return true;
 }
 
 static bool chat_result_source_id(const MdJson *record,int node,const char **id)
 {
-    if (kind(record,node,MD_JSON_ARRAY)) {
-        for (int item=record->nodes[node].child;item>=0;item=record->nodes[item].next)
-            if (!chat_result_source_id(record,item,id)) return false;
-        return true;
-    }
-    if (!kind(record,node,MD_JSON_OBJECT)) return false;
-    int type=field(record,node,"種別");
-    if (str_is(record,type,"未変換")) return true;
-    if (str_is(record,type,"文") || str_is(record,type,"部分文") || str_is(record,type,"引用")) {
-        int source=field(record,node,"資料ID");
-        if (!nonempty_string(record,source)) return false;
-        const char *found=record->nodes[source].text;
-        if (*id && strcmp(*id,found)) return false;
-        *id=found;
-        return true;
-    }
-    static const char *const nested[] = {"成果ブロック","項目","部分","行","値"};
-    for (size_t i=0;i<sizeof(nested)/sizeof(*nested);++i) {
-        int child=field(record,node,nested[i]);
-        if (child>=0 && !chat_result_source_id(record,child,id)) return false;
-    }
-    return true;
+    ChatSourceIdContext context={id};
+    return visit_chat_result(record,node,NULL,collect_chat_source_id,&context);
 }
 
 static bool assign_original_chat_source_wire(const RequestContext *ctx,const char *wire,
