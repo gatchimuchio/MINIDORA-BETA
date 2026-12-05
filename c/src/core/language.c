@@ -56,10 +56,10 @@ enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
        VB_ENGLISH_ONLY = 1u << 14, VB_JAPANESE_ONLY = 1u << 15,
        VB_DIALOGUE_TALK = 1u << 16, VB_DIALOGUE_LISTEN = 1u << 17,
        VB_DIALOGUE_CONTINUE = 1u << 18 };
-enum { VB_PARTS_SHIFT = 7, VB_ASPECT_SHIFT = 9, VB_VERBAL_NEW = 1u << 13,
+enum { VB_PARTS_SHIFT = 7, VB_ASPECT_SHIFT = 10, VB_VERBAL_NEW = 1u << 13,
        VB_PARTS_MASK = (1u << (VB_ASPECT_SHIFT - VB_PARTS_SHIFT)) - 1u,
        VB_ASPECT_MASK = (VB_VERBAL_NEW - 1u) >> VB_ASPECT_SHIFT };
-typedef enum { PARTS_NONE, PARTS_MAKE_IN_TIME, PARTS_ARRIVE_IN_TIME, PARTS_HAND_OVER } PredicatePartsId;
+typedef enum { PARTS_NONE, PARTS_MAKE_IN_TIME, PARTS_ARRIVE_IN_TIME, PARTS_HAND_OVER, PARTS_PICK_UP } PredicatePartsId;
 typedef struct {
     const char *before[4], *after[4];
     bool separable;
@@ -68,7 +68,8 @@ static const PredicateParts predicate_parts[] = {
     [PARTS_NONE] = {{NULL},{NULL},false},
     [PARTS_MAKE_IN_TIME] = {{"it","in","time"},{NULL},false},
     [PARTS_ARRIVE_IN_TIME] = {{NULL},{"in","time"},false},
-    [PARTS_HAND_OVER] = {{"over"},{NULL},true}
+    [PARTS_HAND_OVER] = {{"over"},{NULL},true},
+    [PARTS_PICK_UP] = {{"up"},{NULL},true}
 };
 typedef enum { VERBAL_SIMPLE, VERBAL_ACTIVITY, VERBAL_RESULT_STATE, VERBAL_DURATIVE_STATE } VerbalAspect;
 typedef enum {
