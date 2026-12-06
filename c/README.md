@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot 0.1.0-dev.C80.1 (input contract C70.r74). The C17 implementation has its own build, CLI, public C API, and conversation state.
+Development snapshot 0.1.0-dev.C80.2 (input contract C70.r74). The C17 implementation has its own build, CLI, public C API, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -28,7 +28,7 @@ Run `sh build.sh` from this directory with a C17 compiler. The executable is `bu
 
 ## Embedding
 
-The public C17 interface is `include/minidora.h` (`MINIDORA_C_API_VERSION`). Both build entries produce a static library alongside the CLI: `build/minidora.lib` on Windows and `build/libminidora.a` on POSIX. Link an application against that library and call `md_session_open`, `md_session_step`, `md_session_history`, `md_session_cancel`, `md_result_release`, and `md_session_close` to use the same session core as the CLI. Input text is UTF-8 and `md_session_step` reads the supplied byte span during the call. Release each `MdResult` with `md_result_release`; its returned strings do not borrow the input buffer. Session-owned binary results remain valid until the session closes. `md_session_cancel` records cancellation through the core for the selected result and its dependent results; it does not interrupt a C call that is already running.
+The public C17 interface is `include/minidora.h` (`MINIDORA_C_API_VERSION`). Both build entries produce a static library alongside the CLI: `build/minidora.lib` on Windows and `build/libminidora.a` on POSIX. Link an application against that library and call `md_session_open`, `md_session_step`, `md_session_history`, `md_session_cancel`, `md_result_release`, and `md_session_close` to use the same session core as the CLI. Input text is UTF-8 and `md_session_step` reads the supplied byte span during the call. Release each `MdResult` with `md_result_release`; its returned strings do not borrow the input buffer. Session-owned binary results remain valid until the session closes. `md_session_cancel` records cancellation through the core for the selected result and its dependent results; it does not interrupt a C call that is already running. `md_state_file_is_sqlite` checks an existing state file's SQLite signature without modifying it.
 
 ```c
 #include <stdio.h>
@@ -51,6 +51,12 @@ int main(void) {
 Build the CLI and library first. For MSVC, compile the embedding program with `/std:c17 /MT /Iinclude` and link `build\minidora.lib`. On POSIX, use `-std=c17 -Iinclude` and link `build/libminidora.a` with the same optional system libraries enabled for the CLI build. `MdStatus` reports the API call outcome; inspect the returned wire/state fields for the core's specific decision or hold reason.
 
 The C80 API and library are implementation work in progress. Windows execution, API consumer integration, and old-state compatibility have not been confirmed here; C80 acceptance remains open.
+
+## Local browser interface
+
+The browser interface is an explicit mode on the same executable and session core. On Windows, run `build\minidora.exe --browser --state conversation.jsonl`. It prints `http://127.0.0.1:17770/`; open that address in a browser. Choose another loopback port with `--browser PORT`. The server binds only to IPv4 loopback, checks the request host and per-process token, and stops when the process is interrupted. Normal CLI startup does not open a listener. The state file is required so request IDs and results survive a retry or process restart. Use `--lang en` for English labels and responses. A SQLite file passed as `--state` is identified and refused without changing the original; SQLite-to-C JSONL migration is not implemented.
+
+The page submits each turn through the existing keyed session operation, so retrying an uncertain network response reuses the same request ID. It reads the saved case history and renders returned text as text content. File uploads, browsing from other devices, and remote access are not provided by this local interface.
 
 ## Conversation history and short texts
 
@@ -150,7 +156,7 @@ On Windows or a Linux build with HTTPS enabled, start with `--state news.jsonl -
 
 ## Retrying a request
 
-Pass `--state chat.jsonl --input-id task-27 --input-version 1` to submit one line with an identity you can reuse across restarts. Repeating the same ID, version and content returns the recorded response. Use `--lookup-input task-27 --input-version 1` to retrieve it without submitting any input or granting file or network access. An ID belongs to its actor and case. To submit only if the case is still at a known turn, add `--expected-turn N`. A recorded conflict or interrupted request stays visible when queried. Start a new request with a distinct ID when you intend a second action.
+Pass `--state chat.jsonl --input-id task-27 --input-version 1` to submit one line with an identity you can reuse across restarts. Repeating the same ID, version and content returns the recorded response. Use `--lookup-input task-27 --input-version 1` to retrieve it without submitting any input or granting file or network access; an unknown ID/version pair returns JSON `null`. An ID belongs to its actor and case. To submit only if the case is still at a known turn, add `--expected-turn N`. A recorded conflict or interrupted request stays visible when queried. Start a new request with a distinct ID when you intend a second action.
 
 ## Comparing documents and correcting functions
 

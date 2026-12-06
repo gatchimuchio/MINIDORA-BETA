@@ -24,9 +24,11 @@ cl.exe /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /I..\src /I..\include /c /Foobj\ 
 if errorlevel 1 goto build_failed
 cl.exe /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /I..\src /I..\include /c /Fomain.obj ..\src\main.c
 if errorlevel 1 goto build_failed
+cl.exe /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /I..\src /I..\include /c /Foobj\ ..\src\input\http_browser.c
+if errorlevel 1 goto build_failed
 lib.exe /nologo /out:minidora.lib obj\*.obj
 if errorlevel 1 goto build_failed
-link.exe /nologo /out:minidora.exe main.obj obj\*.obj /STACK:2097152
+link.exe /nologo /out:minidora.exe main.obj obj\*.obj bcrypt.lib ws2_32.lib /STACK:2097152
 if errorlevel 1 goto build_failed
 popd
 popd

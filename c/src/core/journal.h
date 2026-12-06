@@ -18,6 +18,7 @@ typedef bool (*MdJournalReplay)(void *context, const char *origin,
 
 MdJournal *md_journal_open(const char *utf8_path);
 MdJournal *md_journal_open_existing(const char *utf8_path);
+bool md_journal_is_sqlite(const char *utf8_path);
 /* Wait for an active writer to release its turn; set contended on a real lock collision. */
 MdJournal *md_journal_open_request(const char *utf8_path,bool existing_only,bool *contended);
 bool md_journal_append_admission(MdJournal *journal,const char *record,bool ends_request);

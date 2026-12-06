@@ -49,6 +49,7 @@ for source in $sources; do
     # The bundled dictionaries use string blocks above the ISO translation minimum.
     "${CC:-cc}" $common_flags -c "$source" -o "$object"
 done
+"${CC:-cc}" $common_flags -c src/input/http_browser.c -o build/obj/http_browser.o
 "${AR:-ar}" rcs build/libminidora.a build/obj/*.o
 "${CC:-cc}" $common_flags -c src/main.c -o build/obj/main.o
 "${CC:-cc}" build/obj/main.o -Lbuild -lminidora $web_libs $jpeg_libs $icu_libs -o build/minidora

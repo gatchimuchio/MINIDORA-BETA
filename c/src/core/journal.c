@@ -416,6 +416,20 @@ MdJournal *md_journal_open_request(const char *path,bool existing,bool *collisio
     return open_journal(path,existing,collision);
 }
 
+bool md_journal_is_sqlite(const char *path)
+{
+    if (!path || !*path) return false;
+    MdJournal *reader=calloc(1,sizeof *reader);
+    if (!reader) return false;
+    reader->observing=true;
+    if (!open_file(reader,path,true)) { free(reader); return false; }
+    unsigned char header[16];
+    size_t amount=0;
+    bool read=read_file(reader,header,sizeof header,&amount);
+    md_journal_close(reader);
+    return read && amount==sizeof header && !memcmp(header,"SQLite format 3\0",sizeof header);
+}
+
 static bool finish_replay(MdJournal *journal, size_t consumed)
 {
     if (journal->memory ? journal->memory_size != consumed : !file_size_matches(journal, consumed)) {

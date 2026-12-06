@@ -5,6 +5,7 @@
 #include "../include/minidora.h"
 #include "input/web.h"
 #include "output/speech.h"
+#include "input/http_browser.h"
 #include "input/voice.h"
 #include "common/json.h"
 #include "core/document.h"
@@ -357,6 +358,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       /profile use NAME | /profile run | /profile off") &&
            put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
            put_line(stream, "       minidora --state FILE --case ID [--history own|inherited [--page N] | --result ID | --branch-info]") &&
+           put_line(stream, "       minidora --browser [PORT] --state FILE [--actor ID] [--case ID] [--lang ja|en]") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--multiline reads standard input through EOF as one UTF-8 request.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
@@ -635,6 +637,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool structured = false;
     bool multiline = false;
     bool trace = false;
+    bool browser_mode = false;
+    unsigned browser_port = 17770u;
 
     if (!configure_streams()) {
         return MD_ERROR;
@@ -651,6 +655,13 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             structured = true;
         } else if (strcmp(arg, "--multiline") == 0) {
             multiline = true;
+        } else if (!browser_mode && !strcmp(arg,"--browser")) {
+            browser_mode=true;
+            if (i+1<argc && argv[i+1][0]!='-') {
+                unsigned port=0;
+                if (!admission_argument(argv[++i],&port) || !port || port>65535u) return MD_REJECTED;
+                browser_port=port;
+            }
         } else if (strcmp(arg, "--trace") == 0) {
             trace = true;
         } else if (i+1<argc && !input_id && !strcmp(arg,"--input-id")) {
@@ -784,6 +795,14 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
     bool stored=state_path || actor_root;
     bool keyed=input_id || lookup_input;
+    if (browser_mode && (!stored || structured || multiline || keyed || input_version || supplied_turn ||
+        profiles || fork_case || fork_path || at_result || history || result_id || branch_info || page ||
+        speech_id || asr_assets || wave_input || binary_result || document_original || output_format || trace)) {
+        (void)put_line(stderr,diagnostic(locale,
+            "ブラウザーモードには保存先を指定し、単一会話の通常入力設定を使ってください。",
+            "Browser mode requires stored state and a single ordinary conversation configuration."));
+        return MD_REJECTED;
+    }
     if (multiline && (structured || lookup_input || profiles || speech_id || binary_result ||
         wave_input || fork_case || fork_path || at_result || history || result_id || branch_info || page)) {
         (void)put_line(stderr,diagnostic(locale,"--multiline は標準入力から一つの自然文依頼を受け付けます。",
@@ -1019,9 +1038,16 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             return MD_REJECTED;
         }
     }
+    if (state_path && md_state_file_is_sqlite(state_path)) {
+        (void)put_line(stderr,diagnostic(locale,
+            "このSQLite保存データはC17 JSONL状態として未対応です。元ファイルは変更していません。",
+            "This SQLite store is not supported as C17 JSONL state. The original file was not changed."));
+        return MD_REJECTED;
+    }
     MdSession *session = actor_root ? md_session_open_actor_memory(actor,conversation,locale,actor_root,knowledge_dir,
-                                                     lookup_input!=NULL || speech_id!=NULL || binary_read!=NULL,keyed) :
-                         keyed ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
+                                                     lookup_input!=NULL || speech_id!=NULL || binary_read!=NULL,
+                                                     keyed || browser_mode) :
+                         (keyed || browser_mode) ? md_session_open_request(actor,conversation,locale,state_path,knowledge_dir,lookup_input!=NULL) :
                          (speech_id || binary_read) ?
                              md_session_open_existing(actor,conversation,locale,state_path,knowledge_dir) :
                              md_session_open_configured(actor,conversation,locale,state_path,knowledge_dir);
@@ -1130,6 +1156,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                               "The WAV or pinned recognition assets could not produce an utterance."));
         }
         if (status!=MD_OK) {md_session_close(session);return status;}
+    }
+
+    if (browser_mode) {
+        MdStatus status=md_http_browser_serve(session,browser_port,locale);
+        md_session_close(session);
+        return status;
     }
 
     PurposeChoice *choice=profiles ? calloc(1,sizeof *choice) : NULL;

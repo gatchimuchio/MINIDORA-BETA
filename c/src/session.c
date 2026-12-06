@@ -3759,7 +3759,14 @@ MdStatus md_session_lookup_input(MdSession *s,const char *id,unsigned version,Md
     *out=(MdResult){0};
     if (!s || !s->journal || !external_id_valid(id) || !positive_version(version)) return MD_REJECTED;
     MdAdmission *entry=find_admission(s,id,version);
-    return entry?stored_response(s,entry,out):MD_REJECTED;
+    if (entry) return stored_response(s,entry,out);
+    out->text=md_copy("null");
+    out->wire=md_copy("null");
+    if (!out->text || !out->wire) {
+        md_result_release(out);
+        return MD_ERROR;
+    }
+    return MD_OK;
 }
 
 MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size_t expected_turn,
@@ -4274,6 +4281,8 @@ MdSession *md_session_open_configured(const char *actor,const char *conversation
     return open_configured(actor,conversation,locale,state,knowledge,false,false,NULL);
 }
 
+bool md_state_file_is_sqlite(const char *path) { return md_journal_is_sqlite(path); }
+
 MdSession *md_session_open_existing(const char *actor,const char *conversation,const char *locale,
                                     const char *state,const char *knowledge) {
     return state ? open_configured(actor,conversation,locale,state,knowledge,true,false,NULL) : NULL;
@@ -4570,4 +4579,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C80.1 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C80.2 (JSONL 1)"; }

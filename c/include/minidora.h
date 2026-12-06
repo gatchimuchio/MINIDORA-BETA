@@ -34,6 +34,8 @@ typedef struct {
 } MdResult;
 
 MdSession *md_session_open(const char *actor, const char *conversation, const char *locale);
+/* Read-only signature check for an existing legacy SQLite state file. */
+bool md_state_file_is_sqlite(const char *utf8_path);
 MdSession *md_session_open_with_state(const char *actor, const char *conversation, const char *locale,
                                       const char *utf8_path);
 MdSession *md_session_open_configured(const char *actor, const char *conversation, const char *locale,
