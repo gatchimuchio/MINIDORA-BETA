@@ -4169,10 +4169,40 @@ static bool conversion_document(Cursor c, MdSurface *out)
 static bool english_conversion(Cursor c, MdSurface *out)
 {
     bool imperative = take_word(&c,"convert");
-    if (!imperative && (!take_word(&c,"what") || !take_word(&c,"is"))) return false;
+    if (!imperative) {
+        Cursor question = c;
+        if (take_word(&question,"what") && take_word(&question,"is")) {
+            c = question;
+        } else {
+            Cursor count = c;
+            if (take_word(&count,"how") && take_word(&count,"many")) {
+                size_t copula = count.at;
+                while (copula < count.end && count.tokens[copula].kind != COPULA) ++copula;
+                if (copula == count.end) return false;
+                Cursor target = count;
+                target.end = copula;
+                Cursor quantity = count;
+                quantity.at = copula + 1u;
+                return unit_span(target,&out->conversion_to) &&
+                       numeric_amount(&quantity,&out->conversion_amount,true) &&
+                       unit_span(quantity,&out->conversion_from);
+            }
+            Cursor quantity = c;
+            if (!numeric_amount(&quantity,&out->conversion_amount,true)) return false;
+            size_t marker = quantity.at;
+            while (marker < quantity.end && !token_is(&quantity,marker,"to") &&
+                   !token_is(&quantity,marker,"in")) ++marker;
+            if (marker == quantity.end) return false;
+            Cursor from = quantity, to = quantity;
+            from.end = marker;
+            to.at = marker + 1u;
+            return unit_span(from,&out->conversion_from) &&
+                   unit_span(to,&out->conversion_to);
+        }
+    }
     if (!numeric_amount(&c,&out->conversion_amount,true)) return false;
     for (size_t i = c.at+1u; i+1u < c.end; ++i) {
-        if (!token_is(&c,i,imperative ? "to" : "in")) continue;
+        if (!token_is(&c,i,"to") && (imperative || !token_is(&c,i,"in"))) continue;
         Cursor from = c, to = c;
         from.end = i;
         to.at = i+1u;
@@ -4202,6 +4232,24 @@ static bool japanese_conversion(Cursor c, MdSurface *out)
             break;
         }
     }
+    if (finish == c.end) {
+        Cursor quantity = c;
+        if (!numeric_amount(&quantity,&out->conversion_amount,true)) return false;
+        size_t topic = quantity.at;
+        while (topic < c.end && !token_is(&c,topic,"は")) ++topic;
+        if (topic == c.end) return false;
+        Cursor from = quantity;
+        from.end = topic;
+        size_t interrogative = topic + 1u;
+        while (interrogative < c.end && c.tokens[interrogative].kind != WHAT)
+            ++interrogative;
+        if (interrogative == c.end) return false;
+        Cursor to = c;
+        to.at = interrogative + 1u;
+        while (to.end > to.at && to.tokens[to.end-1u].kind == COPULA) --to.end;
+        return unit_span(from,&out->conversion_from) &&
+               unit_span(to,&out->conversion_to);
+    }
     if (finish == c.end || !token_is(&c,finish-1u,"に")) return false;
     c.end = finish-1u;
     Cursor number = c;
@@ -4228,6 +4276,7 @@ static bool conversion_request(Cursor c, MdSurface *out)
 {
     while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
         --c.end;
+    while (c.at < c.end && c.tokens[c.end-1u].kind == PLEASE) --c.end;
     (void)take(&c,PLEASE);
     if (c.at == c.end) return false;
     MdSurface candidate = *out;

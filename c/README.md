@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot `0.1.0-dev.C70.96` (input contract `C70.r72`). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot 0.1.0-dev.C70.97 (input contract C70.r73). The C17 implementation has its own build, CLI, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -20,7 +20,7 @@ Use Visual Studio 2022 Build Tools with MSVC and the Windows SDK. From this dire
 '13 * 17' | .\build\minidora.exe
 ```
 
-Run the executable without arguments for the interactive CLI. Input and JSONL use UTF-8. Use `--lang en` for English output and `--output jsonl` for decision records. Pass `--state conversation.jsonl` to save and resume a conversation. Use `--knowledge .\data\knowledge` for the bundled source-linked knowledge pack.
+Run the executable without arguments for the interactive CLI. Input and JSONL use UTF-8. The bundled source-linked knowledge pack loads from the executable's ../data/knowledge directory; --knowledge DIR selects another pack. Use --lang en for English output and --output jsonl for decision records. Pass --state conversation.jsonl to save and resume a conversation.
 
 ## POSIX
 

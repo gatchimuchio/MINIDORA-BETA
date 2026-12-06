@@ -45,6 +45,39 @@ static HANDLE console_handle(DWORD stream)
 #include <unistd.h>
 #endif
 
+#define MD_DEFAULT_KNOWLEDGE_PATH_CAP 32768u
+
+static bool bundled_knowledge_path(char out[MD_DEFAULT_KNOWLEDGE_PATH_CAP],
+                                   const char *program)
+{
+    char executable[MD_DEFAULT_KNOWLEDGE_PATH_CAP];
+#ifdef _WIN32
+    (void)program;
+    wchar_t wide[MD_DEFAULT_KNOWLEDGE_PATH_CAP];
+    DWORD units = GetModuleFileNameW(NULL,wide,
+                                    (DWORD)(sizeof wide / sizeof wide[0]));
+    if (units == 0 || units >= sizeof wide / sizeof wide[0]) return false;
+    wide[units] = L'\0';
+    int bytes = WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,-1,
+                                    executable,(int)sizeof executable,NULL,NULL);
+    if (bytes <= 0 || (size_t)bytes > sizeof executable) return false;
+#else
+    if (!program || !*program || !realpath(program,executable)) return false;
+#endif
+    char *separator = strrchr(executable,'/');
+#ifdef _WIN32
+    char *windows_separator = strrchr(executable,'\\');
+    if (windows_separator && (!separator || windows_separator > separator))
+        separator = windows_separator;
+#endif
+    if (!separator) return false;
+    if (separator == executable) separator[1] = '\0';
+    else *separator = '\0';
+    int length = snprintf(out,MD_DEFAULT_KNOWLEDGE_PATH_CAP,
+                          "%s/../data/knowledge",executable);
+    return length >= 0 && (size_t)length < MD_DEFAULT_KNOWLEDGE_PATH_CAP;
+}
+
 static bool configure_streams(void)
 {
 #ifdef _WIN32
@@ -727,6 +760,16 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             (void)usage(stderr);
             return MD_ERROR;
         }
+    }
+    char bundled_knowledge[MD_DEFAULT_KNOWLEDGE_PATH_CAP];
+    if (!knowledge_dir) {
+        if (!bundled_knowledge_path(bundled_knowledge,argc > 0 ? argv[0] : NULL)) {
+            (void)put_line(stderr,diagnostic(locale,
+                "実行ファイルと同梱知識の位置を解決できません。",
+                "The bundled knowledge location could not be resolved."));
+            return MD_ERROR;
+        }
+        knowledge_dir = bundled_knowledge;
     }
     if ((strcmp(locale,"ja") && strcmp(locale,"en")) ||
         (output_format && strcmp(output_format,"text") && strcmp(output_format,"jsonl"))) {
