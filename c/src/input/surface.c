@@ -470,7 +470,8 @@ static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_L
     while (at < n) {
         size_t start = at;
         uint32_t c = rune(source,&at);
-        if (c == ' ' || c == '\t' || c == 0x3000u || c == 0x00a0u) continue;
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' ||
+            c == 0x3000u || c == 0x00a0u) continue;
         if (count == TOKEN_LIMIT) return 0;
         TokenKind kind = punctuation(c);
         const ChatLexeme *chat_word = NULL;
@@ -6510,7 +6511,8 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
     bool dialogue_r36=profile.dialogue && profile.dialogue_revision>=36u;
     Token tokens[TOKEN_LIMIT];
     Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
-    if (profile.c70_revision>=49u && memchr(text,'\n',bytes)) return marked_list(input,bytes,out);
+    if (profile.c70_revision>=49u && memchr(text,'\n',bytes) && marked_list(input,bytes,out))
+        return true;
     input.end = dialogue_r36 ?
         tokenize_quoted(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,
                         dialogue_r13,QUOTE_FLAT) :

@@ -115,6 +115,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R71] = MD_INPUT_VERSION_C70_R71,
     [MD_INPUT_C70_R72] = MD_INPUT_VERSION_C70_R72,
     [MD_INPUT_C70_R73] = MD_INPUT_VERSION_C70_R73,
+    [MD_INPUT_C70_R74] = MD_INPUT_VERSION_C70_R74,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -216,8 +217,7 @@ static void write_constraints(MdWriter *w, const char *source, const MdSurface *
 static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                         bool structured, MdInputGrammar grammar, MdInput *input) {
     if (!source || n == 0 || n > (structured ? MD_RECORD_LIMIT : MD_TEXT_LIMIT) ||
-        !md_utf8_valid(source, n) || memchr(source, '\0', n) || memchr(source, '\r', n) ||
-        memchr(source, '\n', n) ||
+        !md_utf8_valid(source, n) || memchr(source, '\0', n) ||
         (n >= 3 && memcmp(source, "\xef\xbb\xbf", 3) == 0)) return MD_REJECTED;
     input->rechecking = false;
     input->effect_access = NULL;
@@ -1360,7 +1360,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R73) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R74) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;
@@ -1378,10 +1378,11 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
         if (grammar >= MD_INPUT_C70_R49 && memchr(source,'\n',n)) {
             MdSurfaceDocument list;
             bool parsed=md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&list);
-            if (!parsed) return MD_REJECTED;
-            return prepare_surface(scope,turn,source,n,&list,grammar,input);
+            if (parsed) return prepare_surface(scope,turn,source,n,&list,grammar,input);
+            if (grammar < MD_INPUT_C70_R74) return MD_REJECTED;
         }
-        if (memchr(source,'\r',n) || memchr(source,'\n',n)) return MD_REJECTED;
+        if (grammar < MD_INPUT_C70_R74 &&
+            (memchr(source,'\r',n) || memchr(source,'\n',n))) return MD_REJECTED;
         if (grammar >= MD_INPUT_C70_R51) {
             MdSurfaceDocument web;
             MdSurfaceWebStatus parsed=md_surface_web_request(source,n,&web);
@@ -1421,6 +1422,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R73,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R74,"ja",input);
 }
 
