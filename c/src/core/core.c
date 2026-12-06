@@ -6236,18 +6236,30 @@ static MdStatus prior_distribution_input(const RequestContext *ctx,MdChatSpan ev
 
 static MdStatus inline_analysis_source(const RequestContext *ctx,const MdJson *j,int op,
                                         ChatSource *source,DecisionDetails *details,MdJson *data,
-                                        const char **reason)
+                                        bool *linear_equations,const char **reason)
 {
     int mode=field(j,op,"計算種別"), ref=field(j,op,"参照"), name=field(j,op,"演算");
     bool distribution=str_is(j,name,"有限分布");
     bool previous=str_is(j,mode,"前回分布"), bare=str_is(j,mode,"列挙");
+    bool natural_equations=str_is(j,mode,"自然式");
+    if (linear_equations) *linear_equations=false;
     if (!(ctx->grammar >= MD_INPUT_C70_R19) || ctx->parts || !object_size(j,op,4u) ||
         (!distribution && !str_is(j,name,"連立一次方程式")) ||
-        (!previous && !bare && !str_is(j,mode,"配列"))) return MD_REJECTED;
+        (!previous && !bare && !natural_equations && !str_is(j,mode,"配列"))) return MD_REJECTED;
     MdChatSpan spans[3]; size_t count;
     if (!input_spans(ctx,j,op,spans,3u,&count)) return MD_REJECTED;
     for (size_t i=0;i<count;++i)
         if (spans[i].begin>=spans[i].end) return MD_REJECTED;
+    if (natural_equations) {
+        size_t begin,end;
+        if (distribution || count!=1u || !linear_equations ||
+            !algebra_source_span(ctx,j,ref,&begin,&end) ||
+            begin!=spans[0].begin || end!=spans[0].end) return MD_REJECTED;
+        source->id=ctx->oid; source->text=ctx->source; source->length=ctx->source_len;
+        source->begin=begin; source->end=end; source->literal=true;
+        *linear_equations=true;
+        return MD_OK;
+    }
     char raw[MD_JSON_LIMIT+1u];
     MdWriter out={raw,0,sizeof raw,true};
     if (previous) {
@@ -6275,7 +6287,7 @@ static MdStatus inline_analysis_source(const RequestContext *ctx,const MdJson *j
     }
     if (!out.ok) { *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK; }
     if (!md_json_parse_document(data,raw,out.len,NULL)) { *reason="ANALYSIS_INPUT_INVALID";return MD_OK; }
-    if (!previous) {
+    if (!previous && !natural_equations) {
         for (size_t i=1;i<data->count;++i) {
             if (data->nodes[i].kind!=MD_JSON_OBJECT) continue;
             *reason=distribution ? "DISTRIBUTION_VALUE_INVALID" : "LINEAR_VALUE_INVALID";
@@ -6296,8 +6308,9 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
     ChatSource source = {0};
     MdJson data;
     MdStatus status;
+    bool linear_equations=false;
     if (inline_data) {
-        status=inline_analysis_source(ctx,j,op,&source,details,&data,reason);
+        status=inline_analysis_source(ctx,j,op,&source,details,&data,&linear_equations,reason);
         if (status!=MD_OK || !source.text) return status;
     } else {
         if (!object_size(j,op,2) || !kind(j,ref,MD_JSON_OBJECT)) return MD_REJECTED;
@@ -6324,6 +6337,9 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
         if (object_size(&data,0,fields) && weights>=0 && (event<0 || values>=0))
             status=storage ? md_math_distribution_report(&data,weights,values,event,inline_data,result,&value,&evidence) :
                              md_math_distribution_inputs(&data,weights,values,event,inline_data,result);
+    } else if (linear_equations) {
+        status=md_math_linear_equations_report(source.text+source.begin,source.end-source.begin,
+                                               result,storage ? &value : NULL,storage ? &evidence : NULL);
     } else {
         int matrix = field(&data,0,"係数"), constants = field(&data,0,"定数");
         status=MD_REJECTED;

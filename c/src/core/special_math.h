@@ -100,6 +100,9 @@ MdStatus md_math_linear_system_inputs(const MdJson *request, int coefficients, i
 MdStatus md_math_linear_system_report(const MdJson *request, int coefficients, int constants,
                                       bool scalar_expressions, MdMathResult *result,
                                       MdWriter *value, MdWriter *evidence);
+/* Parse and solve bounded natural-language equation lists through the same exact solver. */
+MdStatus md_math_linear_equations_report(const char *text, size_t bytes, MdMathResult *result,
+                                        MdWriter *value, MdWriter *evidence);
 
 /* The chart uses an exact mean and an independent finite display scale. Scale
    compares each exact value to the largest magnitude and truncates geometry

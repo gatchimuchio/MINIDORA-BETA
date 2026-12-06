@@ -7684,7 +7684,52 @@ static bool analysis_bracket_fields(const char *text,MdSurfaceSpan raw,AnalysisA
 {
     raw=algebra_trim(text,raw);
     if (analysis_take(text,&raw,":") || analysis_take(text,&raw,"：")) raw=algebra_trim(text,raw);
-    if (!analysis_array(text,&raw,form==ANALYSIS_SYSTEM ? 2u : 1u,&clause->fields[0])) return false;
+    MdSurfaceSpan equation_text=raw;
+    if (!analysis_array(text,&raw,form==ANALYSIS_SYSTEM ? 2u : 1u,&clause->fields[0])) {
+        if (form!=ANALYSIS_SYSTEM) return false;
+        equation_text=algebra_trim(text,equation_text);
+        if (ja_form) {
+            static const char *const endings[]={"を解いてください","を求めてください","を解いて","を求めて","を解け"};
+            for (size_t i=0;i<sizeof endings/sizeof *endings;++i)
+                if (algebra_tail(text,&equation_text,endings[i])) break;
+        } else {
+            (void)algebra_tail(text,&equation_text,"solve");
+            (void)algebra_tail(text,&equation_text,"find");
+        }
+        size_t equations=0,start=equation_text.begin;
+        for (size_t at=equation_text.begin;at<=equation_text.end;) {
+            bool end=at==equation_text.end;
+            size_t separator=0;
+            if (!end) {
+                if (text[at]=='\n' || text[at]=='\r' || text[at]==';') separator=1u;
+                else if (equation_text.end-at>=3u && !memcmp(text+at,"；",3u)) separator=3u;
+            }
+            if (!end && !separator) {++at;continue;}
+            MdSurfaceSpan row=algebra_trim(text,(MdSurfaceSpan){start,at});
+            if (row.begin<row.end) {
+                size_t split=row.end,equal_width=0;
+                for (size_t pos=row.begin;pos<row.end;++pos) {
+                    size_t width=text[pos]=='=' ? 1u : row.end-pos>=3u && !memcmp(text+pos,"＝",3u) ? 3u : 0u;
+                    if (!width) continue;
+                    if (split!=row.end) return false;
+                    split=pos; equal_width=width; pos+=width-1u;
+                }
+                if (!equal_width || algebra_trim(text,(MdSurfaceSpan){row.begin,split}).begin==split ||
+                    algebra_trim(text,(MdSurfaceSpan){split+equal_width,row.end}).begin==row.end) return false;
+                if (++equations>16u) return false;
+            }
+            if (end) break;
+            at+=separator;
+            if (text[at-1u]=='\r' && at<equation_text.end && text[at]=='\n') ++at;
+            start=at;
+        }
+        if (equations<2u || equation_text.begin==equation_text.end) return false;
+        clause->operation="連立一次方程式";
+        clause->referenced_operation="自然式";
+        clause->fields[0]=equation_text;
+        clause->amount=1u;
+        return true;
+    }
     clause->amount=1u;
     if (form==ANALYSIS_SYSTEM) {
         raw=algebra_trim(text,raw);

@@ -1317,7 +1317,7 @@ static bool verify_solution(const Rational *original, size_t rows, size_t column
 }
 
 static bool write_linear(size_t rows, size_t columns, const Rational *original, Rational *matrix,
-                         MdWriter *writer, MdWriter *evidence)
+                         const char *const *variables,MdWriter *writer, MdWriter *evidence)
 {
     size_t pivot_columns[LINEAR_COLUMNS], rank = 0;
     size_t width = columns+1u+rows;
@@ -1339,9 +1339,18 @@ static bool write_linear(size_t rows, size_t columns, const Rational *original, 
     }
     char text[64];
     const char *classification = inconsistent ? "矛盾" : unique ? "一意" : "パラメータ付き";
-    (void)snprintf(text,sizeof text,"{\"階数\":%u,\"拡大階数\":%u,\"解の種類\":",(unsigned)rank,
+    (void)snprintf(text,sizeof text,"{\"階数\":%u,\"拡大階数\":%u",(unsigned)rank,
                    (unsigned)(rank+(inconsistent ? 1u : 0u)));
     md_write(writer,text);
+    if (variables) {
+        md_write(writer,",\"変数列\":[");
+        for (size_t col=0;col<columns;++col) {
+            if (col) md_write(writer,",");
+            md_quote_n(writer,variables[col],strlen(variables[col]));
+        }
+        md_write(writer,"]");
+    }
+    md_write(writer,",\"解の種類\":");
     md_quote_n(writer,classification,strlen(classification));
     md_write(writer,",\"解\":");
     if (inconsistent) md_write(writer,"null");
@@ -1443,7 +1452,7 @@ MdStatus md_math_linear_system_report(const MdJson *request, int coefficients, i
         for (size_t col = 0; col < rows; ++col) target[columns+1u+col] = small_number(col == row ? 1u : 0u);
         first = request->nodes[first].next;
     }
-    if (!reason && !write_linear(rows,columns,original,matrix,value,evidence)) reason = "ARITHMETIC_RESOURCE_LIMIT";
+    if (!reason && !write_linear(rows,columns,original,matrix,NULL,value,evidence)) reason = "ARITHMETIC_RESOURCE_LIMIT";
     free(original);
     if (reason) return math_stop(result,reason);
     result->adopted = true;
@@ -2070,6 +2079,155 @@ static bool read_polynomial(AlgebraWork *work, const char *text, size_t bytes, P
     if (!parse_polynomial_expression(&parser,0,out)) return false;
     algebra_skip_space(&parser);
     return parser.at==parser.end || algebra_fail(work,algebra_invalid);
+}
+
+typedef struct { size_t begin,end,equal,equal_width; } LinearEquationSpan;
+
+static size_t linear_skip_document_space(const char *text,size_t bytes,size_t at)
+{
+    while (at<bytes) {
+        size_t width;
+        if (!algebra_space(algebra_character(text+at,&width))) break;
+        at+=width;
+    }
+    return at;
+}
+
+static size_t linear_trim_document_end(const char *text,size_t begin,size_t end)
+{
+    while (end>begin) {
+        size_t at=end-1u;
+        while (at>begin && (((unsigned char)text[at]&0xc0u)==0x80u)) --at;
+        size_t width;
+        if (!algebra_space(algebra_character(text+at,&width)) || at+width!=end) break;
+        end=at;
+    }
+    return end;
+}
+
+static NumberStatus linear_equation_spans(const char *text,size_t bytes,
+                                          LinearEquationSpan spans[LINEAR_ROWS],size_t *count)
+{
+    *count=0;
+    size_t start=0;
+    for (size_t at=0;at<=bytes;) {
+        bool end=at==bytes;
+        size_t separator=0;
+        if (!end) {
+            if (text[at]=='\n' || text[at]=='\r' || text[at]==';') separator=1u;
+            else if (bytes-at>=3u && !memcmp(text+at,"；",3u)) separator=3u;
+        }
+        if (!end && !separator) {++at;continue;}
+        size_t begin=linear_skip_document_space(text,at,start);
+        size_t finish=linear_trim_document_end(text,begin,at);
+        if (begin<finish) {
+            size_t equal=finish,equal_width=0;
+            for (size_t pos=begin;pos<finish;++pos) {
+                size_t width=text[pos]=='=' ? 1u : finish-pos>=3u && !memcmp(text+pos,"＝",3u) ? 3u : 0u;
+                if (!width) continue;
+                if (equal!=finish) return NUMBER_INVALID;
+                equal=pos; equal_width=width; pos+=width-1u;
+            }
+            if (!equal_width || linear_skip_document_space(text,equal,begin)==equal ||
+                linear_skip_document_space(text,finish,equal+equal_width)==finish)
+                return NUMBER_INVALID;
+            if (*count==LINEAR_ROWS) return NUMBER_LIMIT;
+            spans[*count]=(LinearEquationSpan){begin,finish,equal,equal_width};
+            ++*count;
+        }
+        if (end) break;
+        at+=separator;
+        if (text[at-1u]=='\r' && at<bytes && text[at]=='\n') ++at;
+        start=at;
+    }
+    return *count>=2u ? NUMBER_OK : NUMBER_INVALID;
+}
+
+MdStatus md_math_linear_equations_report(const char *text,size_t bytes,MdMathResult *result,
+                                        MdWriter *value,MdWriter *evidence)
+{
+    if (!result || !text || !bytes) return MD_REJECTED;
+    MdWriter inline_value={result->value,0,sizeof result->value,true};
+    MdWriter inline_evidence={result->evidence,0,sizeof result->evidence,true};
+    if (!value) value=&inline_value;
+    if (!evidence) evidence=&inline_evidence;
+    if (!start_math_report(result,value,evidence)) return MD_REJECTED;
+    if (bytes>MD_TEXT_LIMIT || !md_utf8_valid(text,bytes) || memchr(text,'\0',bytes))
+        return math_stop(result,"LINEAR_VALUE_INVALID");
+    LinearEquationSpan spans[LINEAR_ROWS];
+    size_t rows=0;
+    NumberStatus parsed=linear_equation_spans(text,bytes,spans,&rows);
+    if (parsed==NUMBER_INVALID) return math_stop(result,"LINEAR_VALUE_INVALID");
+    if (parsed!=NUMBER_OK) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    size_t row_width=LINEAR_COLUMNS+1u;
+    Rational *temporary=calloc(rows*row_width,sizeof *temporary);
+    if (!temporary) return MD_ERROR;
+    for (size_t i=0;i<rows*row_width;++i) temporary[i]=small_number(0);
+    AlgebraWork work={0};
+    for (size_t row=0;row<rows;++row) {
+        const LinearEquationSpan *span=&spans[row];
+        Polynomial left={0},right={0},difference={0};
+        size_t left_end=linear_trim_document_end(text,span->begin,span->equal);
+        size_t right_begin=linear_skip_document_space(text,span->end,span->equal+span->equal_width);
+        bool ok=read_polynomial(&work,text+span->begin,left_end-span->begin,&left) &&
+                read_polynomial(&work,text+right_begin,span->end-right_begin,&right);
+        if (ok) {
+            difference=left;
+            left=(Polynomial){0};
+            ok=polynomial_sum(&work,&difference,&right,true);
+        }
+        polynomial_release(&left);
+        polynomial_release(&right);
+        Rational *coefficients=temporary+row*row_width;
+        for (size_t term_index=0;term_index<difference.count && ok;++term_index) {
+            const AlgebraTerm *term=&difference.terms[term_index];
+            size_t variable=work.name_count,degree=0;
+            for (size_t name=0;name<work.name_count;++name) {
+                int exponent=term->exponents[name];
+                if (exponent<0 || exponent>1) { ok=false; break; }
+                if (exponent) { variable=name; ++degree; }
+            }
+            if (!ok || degree>1u) { ok=false; break; }
+            Rational *slot=degree ? &coefficients[variable] : &coefficients[LINEAR_COLUMNS];
+            Rational value_to_add=term->coefficient;
+            if (!degree && value_to_add.numerator.used) value_to_add.negative=!value_to_add.negative;
+            if (!sum(slot,&value_to_add,false)) ok=false;
+        }
+        polynomial_release(&difference);
+        if (!ok) {
+            free(temporary);
+            if (work.allocation_failed) return MD_ERROR;
+            return math_stop(result,work.reason==algebra_limit ? "ARITHMETIC_RESOURCE_LIMIT" : "LINEAR_VALUE_INVALID");
+        }
+    }
+    size_t columns=work.name_count;
+    if (!columns) { free(temporary); return math_stop(result,"LINEAR_SHAPE_INVALID"); }
+    size_t width=columns+1u+rows;
+    Rational *original=calloc(rows*(columns+1u)+rows*width,sizeof *original);
+    if (!original) { free(temporary); return MD_ERROR; }
+    Rational *matrix=original+rows*(columns+1u);
+    for (size_t row=0;row<rows;++row) {
+        Rational *equation=original+row*(columns+1u);
+        memcpy(equation,temporary+row*row_width,columns*sizeof *equation);
+        equation[columns]=temporary[row*row_width+LINEAR_COLUMNS];
+        Rational *target=matrix+row*width;
+        memcpy(target,equation,(columns+1u)*sizeof *target);
+        for (size_t col=0;col<rows;++col) target[columns+1u+col]=small_number(col==row ? 1u : 0u);
+    }
+    free(temporary);
+    char variable_storage[ALGEBRA_VARIABLES][65];
+    const char *variables[ALGEBRA_VARIABLES];
+    for (size_t i=0;i<columns;++i) {
+        memcpy(variable_storage[i],work.names[i].text,work.names[i].bytes);
+        variable_storage[i][work.names[i].bytes]='\0';
+        variables[i]=variable_storage[i];
+    }
+    bool written=write_linear(rows,columns,original,matrix,variables,value,evidence);
+    free(original);
+    if (!written) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
+    result->adopted=true;
+    result->reason="EXACT_LINEAR_SYSTEM";
+    return MD_OK;
 }
 
 static NumberStatus read_constant_expression(const char *text, size_t bytes, Rational *value)
