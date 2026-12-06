@@ -359,6 +359,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
            put_line(stream, "       minidora --state FILE --case ID [--history own|inherited [--page N] | --result ID | --branch-info]") &&
            put_line(stream, "       minidora --browser [PORT] --state FILE [--actor ID] [--case ID] [--lang ja|en]") &&
+           put_line(stream, "       minidora --preview [PORT] [--lang ja|en]") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--multiline reads standard input through EOF as one UTF-8 request.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
@@ -610,6 +611,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     const char *actor = "local";
     const char *conversation = "default";
     const char *locale = "ja";
+    bool actor_explicit=false,conversation_explicit=false;
     const char *state_path = NULL, *actor_root=NULL;
     const char *input_id=NULL,*lookup_input=NULL;
     unsigned input_version=0,expected_turn=0;
@@ -638,7 +640,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool multiline = false;
     bool trace = false;
     bool browser_mode = false;
+    bool preview_mode = false;
+    bool knowledge_explicit = false;
     unsigned browser_port = 17770u;
+    unsigned preview_port = 7860u;
 
     if (!configure_streams()) {
         return MD_ERROR;
@@ -655,12 +660,19 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             structured = true;
         } else if (strcmp(arg, "--multiline") == 0) {
             multiline = true;
-        } else if (!browser_mode && !strcmp(arg,"--browser")) {
+        } else if (!browser_mode && !preview_mode && !strcmp(arg,"--browser")) {
             browser_mode=true;
             if (i+1<argc && argv[i+1][0]!='-') {
                 unsigned port=0;
                 if (!admission_argument(argv[++i],&port) || !port || port>65535u) return MD_REJECTED;
                 browser_port=port;
+            }
+        } else if (!browser_mode && !preview_mode && !strcmp(arg,"--preview")) {
+            preview_mode=true;
+            if (i+1<argc && argv[i+1][0]!='-') {
+                unsigned port=0;
+                if (!admission_argument(argv[++i],&port) || !port || port>65535u) return MD_REJECTED;
+                preview_port=port;
             }
         } else if (strcmp(arg, "--trace") == 0) {
             trace = true;
@@ -695,8 +707,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                 !(page=(size_t)strtoul(value,NULL,10))) return MD_REJECTED;
         } else if (i + 1 < argc && strcmp(arg, "--actor") == 0) {
             actor = argv[++i];
+            actor_explicit=true;
         } else if (i + 1 < argc && strcmp(arg, "--case") == 0) {
             conversation = argv[++i];
+            conversation_explicit=true;
         } else if (i + 1 < argc && strcmp(arg, "--lang") == 0) {
             locale = argv[++i];
         } else if (i + 1 < argc && !asr_assets && !strcmp(arg,"--asr-assets")) {
@@ -717,6 +731,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             state_path = argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--knowledge") == 0) {
             knowledge_dir = argv[++i];
+            knowledge_explicit = true;
         } else if (i + 1 < argc && web_host_count < MD_WEB_GRANT_LIMIT && strcmp(arg,"--allow-web") == 0) {
             web_hosts[web_host_count++] = argv[++i];
         } else if (i+1 < argc && news_feed_count < MD_WEB_GRANT_LIMIT && !strcmp(arg,"--news-feed")) {
@@ -786,6 +801,29 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         (output_format && strcmp(output_format,"text") && strcmp(output_format,"jsonl"))) {
         (void)usage(stderr);
         return MD_ERROR;
+    }
+
+    if (preview_mode) {
+        if (browser_mode || actor_explicit || conversation_explicit || state_path || actor_root ||
+            input_id || lookup_input || input_version || supplied_turn || fork_case || fork_path ||
+            at_result || history || result_id || branch_info || page || profiles || profile_wasm ||
+            structured || multiline || trace || output_format || speech_id || asr_assets || wave_input ||
+            binary_result || document_original || effect_outbox || web_host_count || news_feed_count ||
+            web_bytes || web_start_limited || document_count || part_count || leading_source || ocr_assets ||
+            knowledge_explicit) {
+            (void)put_line(stderr,diagnostic(locale,
+                "プレビューモードでは言語とポートだけを指定してください。",
+                "Preview mode accepts only a language and a port."));
+            return MD_REJECTED;
+        }
+#ifdef _WIN32
+        (void)put_line(stderr,diagnostic(locale,
+            "プレビュー候補はPOSIXコンテナ向けです。Windowsではローカルブラウザー入口を使用してください。",
+            "The preview candidate targets a POSIX container. Use the local browser entry on Windows."));
+        return MD_REJECTED;
+#else
+        return md_http_browser_serve_preview(preview_port,locale,knowledge_dir);
+#endif
     }
 
     if(actor_root && (state_path || fork_case || fork_path || at_result)) {

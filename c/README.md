@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot 0.1.0-dev.C80.2 (input contract C70.r74). The C17 implementation has its own build, CLI, public C API, and conversation state.
+Development snapshot 0.1.0-dev.C90 (input contract C70.r74). The C17 implementation has its own build, CLI, public C API, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -57,6 +57,12 @@ The C80 API and library are implementation work in progress. Windows execution, 
 The browser interface is an explicit mode on the same executable and session core. On Windows, run `build\minidora.exe --browser --state conversation.jsonl`. It prints `http://127.0.0.1:17770/`; open that address in a browser. Choose another loopback port with `--browser PORT`. The server binds only to IPv4 loopback, checks the request host and per-process token, and stops when the process is interrupted. Normal CLI startup does not open a listener. The state file is required so request IDs and results survive a retry or process restart. Use `--lang en` for English labels and responses. A SQLite file passed as `--state` is identified and refused without changing the original; SQLite-to-C JSONL migration is not implemented.
 
 The page submits each turn through the existing keyed session operation, so retrying an uncertain network response reuses the same request ID. It reads the saved case history and renders returned text as text content. File uploads, browsing from other devices, and remote access are not provided by this local interface.
+
+## Hosted preview candidate
+
+`package/huggingface/stage.ps1` creates a C-only Docker Space candidate under `dist/huggingface-preview`. The candidate builds and runs this same C core on port 7860; its explicit `--preview` entry binds to the container interface. Each browser gets a random HttpOnly cookie and a separate temporary JSONL journal. The preview allows up to 16 visitors and 4 KiB per input. API requests open journals up to 1 MiB; one accepted turn may cross that ceiling, after which later API requests are refused. Visitors are no longer accepted after 30 minutes idle; expired files are removed during the next visitor admission or graceful shutdown. It exposes no document upload, local outbox, arbitrary local path, or granted web host. Those preview limits do not apply to the desktop CLI. The candidate is not published or deployed.
+
+See the [Japanese user guide](docs/USER_GUIDE_JA.md) and [English user guide](docs/USER_GUIDE_EN.md) for installation, restart, embedding, errors, and limits. The Windows installer source and build entry are in `package/windows/`; the installer itself is generated locally in `dist/`.
 
 ## Conversation history and short texts
 

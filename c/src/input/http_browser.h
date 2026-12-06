@@ -4,5 +4,6 @@
 #include "../../include/minidora.h"
 
 MdStatus md_http_browser_serve(MdSession *session, unsigned port, const char *locale);
+MdStatus md_http_browser_serve_preview(unsigned port, const char *locale, const char *knowledge);
 
 #endif

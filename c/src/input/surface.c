@@ -4184,6 +4184,11 @@ static bool english_conversion(Cursor c, MdSurface *out)
                 target.end = copula;
                 Cursor quantity = count;
                 quantity.at = copula + 1u;
+                if (take_word(&quantity,"there")) {
+                    if (!take_word(&quantity,"in")) return false;
+                } else {
+                    (void)take_word(&quantity,"in");
+                }
                 return unit_span(target,&out->conversion_to) &&
                        numeric_amount(&quantity,&out->conversion_amount,true) &&
                        unit_span(quantity,&out->conversion_from);

@@ -21,10 +21,15 @@ static void http_close(HttpSocket socket) { (void)closesocket(socket); }
 static bool http_interrupted(void) { return WSAGetLastError()==WSAEINTR; }
 #else
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <signal.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <time.h>
+#include <utime.h>
 #include <unistd.h>
 typedef int HttpSocket;
 #define HTTP_INVALID_SOCKET (-1)
@@ -34,7 +39,9 @@ static bool http_interrupted(void) { return errno==EINTR; }
 
 enum { HTTP_HEADER_LIMIT=8192, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
        HTTP_REQUEST_CAP=HTTP_HEADER_LIMIT+HTTP_BODY_LIMIT+4,
-       HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20 };
+       HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20,
+       HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
+       HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800 };
 
 typedef struct {
     char *data;
@@ -43,9 +50,9 @@ typedef struct {
 } HttpWriter;
 
 typedef struct {
-    char method[8],path[64],host[96],origin[128],token[65],content_type[64];
+    char method[8],path[64],host[256],origin[320],token[65],content_type[64],cookie[1024],forwarded_host[256],forwarded_proto[16];
     size_t content_length;
-    bool has_length,has_host,has_origin,has_token,has_content_type;
+    bool has_length,has_host,has_origin,has_token,has_content_type,has_cookie,has_forwarded_host,has_forwarded_proto;
 } HttpRequest;
 
 typedef struct { HttpWriter *writer; bool first; } HistoryWriter;
@@ -230,6 +237,15 @@ static bool parse_request(char *data,size_t header_end,size_t body_size,HttpRequ
         } else if (equal_ascii(cursor,name_size,"content-type")) {
             if (request->has_content_type || !copy_header(request->content_type,sizeof request->content_type,value,value_size)) return false;
             request->has_content_type=true;
+        } else if (equal_ascii(cursor,name_size,"cookie")) {
+            if (request->has_cookie || !copy_header(request->cookie,sizeof request->cookie,value,value_size)) return false;
+            request->has_cookie=true;
+        } else if (equal_ascii(cursor,name_size,"x-forwarded-host")) {
+            if (request->has_forwarded_host || !copy_header(request->forwarded_host,sizeof request->forwarded_host,value,value_size)) return false;
+            request->has_forwarded_host=true;
+        } else if (equal_ascii(cursor,name_size,"x-forwarded-proto")) {
+            if (request->has_forwarded_proto || !copy_header(request->forwarded_proto,sizeof request->forwarded_proto,value,value_size)) return false;
+            request->has_forwarded_proto=true;
         } else if (equal_ascii(cursor,name_size,"expect")) return false;
         cursor=end+2u;
     }
@@ -244,7 +260,11 @@ static bool send_all(HttpSocket socket,const char *data,size_t size)
 #ifdef _WIN32
         int amount=send(socket,data+(int)sent,(int)(size-sent),0);
 #else
+        #ifdef MSG_NOSIGNAL
+        ssize_t amount=send(socket,data+sent,size-sent,MSG_NOSIGNAL);
+        #else
         ssize_t amount=send(socket,data+sent,size-sent,0);
+        #endif
 #endif
         if (amount<=0) return false;
         sent+=(size_t)amount;
@@ -252,19 +272,28 @@ static bool send_all(HttpSocket socket,const char *data,size_t size)
     return true;
 }
 
-static bool send_response(HttpSocket socket,unsigned status,const char *reason,
-                          const char *content_type,const char *body,size_t body_size,
-                          const char *token)
+static bool send_response_extra(HttpSocket socket,unsigned status,const char *reason,
+                                const char *content_type,const char *body,size_t body_size,
+                                const char *token,const char *set_cookie)
 {
-    char header[1200];
+    char header[1600];
     int count=snprintf(header,sizeof header,
         "HTTP/1.1 %u %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
         "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
         "X-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; "
-        "script-src 'nonce-%s'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n\r\n",
-        status,reason,content_type,body_size,token);
+        "script-src 'nonce-%s'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+        "%s%s%s\r\n",
+        status,reason,content_type,body_size,token,
+        set_cookie?"Set-Cookie: ":"",set_cookie?set_cookie:"",set_cookie?"\r\n":"");
     return count>0 && (size_t)count<sizeof header && send_all(socket,header,(size_t)count) &&
            send_all(socket,body,body_size);
+}
+
+static bool send_response(HttpSocket socket,unsigned status,const char *reason,
+                          const char *content_type,const char *body,size_t body_size,
+                          const char *token)
+{
+    return send_response_extra(socket,status,reason,content_type,body,body_size,token,NULL);
 }
 
 static bool send_error(HttpSocket socket,unsigned status,const char *reason,const char *message,
@@ -272,7 +301,8 @@ static bool send_error(HttpSocket socket,unsigned status,const char *reason,cons
 {
     char body[512];
     HttpWriter writer={body,0,sizeof body,true};
-    const char *code=status==400u?"BAD_REQUEST":status==403u?"FORBIDDEN":
+    const char *code=status==400u?"BAD_REQUEST":status==403u?"FORBIDDEN":status==429u?"RESOURCE_LIMIT":
+        status==503u?"SERVICE_UNAVAILABLE":
         status==404u?"NOT_FOUND":status==409u?"CONFLICT":
         status==413u?"CONTENT_TOO_LARGE":status==415u?"UNSUPPORTED_MEDIA_TYPE":"INTERNAL_ERROR";
     writer_text(&writer,"{\"status\":1,\"code\":");
@@ -388,6 +418,12 @@ static bool send_history(HttpSocket socket,MdSession *session,const char *token)
     return ok;
 }
 
+static bool send_empty_history(HttpSocket socket,const char *token)
+{
+    static const char body[]="{\"rows\":[]}";
+    return send_response(socket,200,"OK","application/json; charset=utf-8",body,sizeof body-1u,token);
+}
+
 static const char *browser_page_template=
     "<!doctype html><html lang=\"%s\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     "<title>MINIDORA</title><style>body{font:16px system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem;color:#17202a}"
@@ -445,6 +481,211 @@ static bool make_random_token(char token[65])
     return true;
 }
 
+#ifndef _WIN32
+static bool preview_id_valid(const char *id)
+{
+    if (!id || strlen(id)!=64u) return false;
+    for (size_t i=0;i<64u;++i)
+        if (!((id[i]>='0' && id[i]<='9') || (id[i]>='a' && id[i]<='f'))) return false;
+    return true;
+}
+
+static bool preview_cookie_id(const HttpRequest *request,char id[65])
+{
+    if (!request->has_cookie) return false;
+    const char *cursor=request->cookie;
+    bool found=false;
+    while (*cursor) {
+        while (*cursor==' ' || *cursor=='\t' || *cursor==';') ++cursor;
+        const char *end=strchr(cursor,';');
+        if (!end) end=cursor+strlen(cursor);
+        const char *equals=memchr(cursor,'=',(size_t)(end-cursor));
+        if (equals && (size_t)(equals-cursor)==16u && !memcmp(cursor,"minidora_session",16u)) {
+            const char *value=equals+1u;
+            while (value<end && (*value==' ' || *value=='\t')) ++value;
+            while (end>value && (end[-1]==' ' || end[-1]=='\t')) --end;
+            if (found || (size_t)(end-value)!=64u) return false;
+            memcpy(id,value,64u);
+            id[64]='\0';
+            if (!preview_id_valid(id)) return false;
+            found=true;
+        }
+        cursor=*end?end+1u:end;
+    }
+    return found;
+}
+
+static bool preview_path(char out[512],const char *root,const char *id,const char *suffix)
+{
+    if (!preview_id_valid(id)) return false;
+    int n=snprintf(out,512,"%s/%s%s",root,id,suffix);
+    return n>0 && n<512;
+}
+
+static bool preview_state_directory(char root[128])
+{
+    char path[]="/tmp/minidora-preview-XXXXXX";
+    char *created=mkdtemp(path);
+    if (!created || strlen(created)>=128u) return false;
+    memcpy(root,created,strlen(created)+1u);
+    return true;
+}
+
+static bool preview_marker_exists(const char *root,const char *id)
+{
+    char marker[512];
+    struct stat status;
+    if (!preview_path(marker,root,id,".visitor") || lstat(marker,&status)!=0 ||
+        !S_ISREG(status.st_mode)) return false;
+    time_t now=time(NULL);
+    if (now>=status.st_mtime && now-status.st_mtime>HTTP_PREVIEW_IDLE_SECONDS) return false;
+    return true;
+}
+
+static bool preview_expire_and_count(const char *root,size_t *count)
+{
+    DIR *directory=opendir(root);
+    if (!directory) return false;
+    *count=0;
+    time_t now=time(NULL);
+    struct dirent *entry;
+    bool ok=true;
+    while ((entry=readdir(directory))!=NULL) {
+        size_t name_size=strlen(entry->d_name);
+        if (name_size!=72u || strcmp(entry->d_name+64u,".visitor")) continue;
+        char id[65],marker[512],state[512];
+        memcpy(id,entry->d_name,64u);id[64]='\0';
+        struct stat status;
+        if (!preview_id_valid(id) || !preview_path(marker,root,id,".visitor") ||
+            lstat(marker,&status)!=0 || !S_ISREG(status.st_mode)) continue;
+        if (now>=status.st_mtime && now-status.st_mtime>HTTP_PREVIEW_IDLE_SECONDS) {
+            if (!preview_path(state,root,id,".jsonl") ||
+                (unlink(marker)!=0 && errno!=ENOENT) ||
+                (unlink(state)!=0 && errno!=ENOENT)) ok=false;
+        } else ++*count;
+    }
+    if (closedir(directory)!=0) ok=false;
+    return ok;
+}
+
+static bool preview_create_visitor(const char *root,char id[65])
+{
+    size_t count=0;
+    if (!preview_expire_and_count(root,&count) || count>=HTTP_PREVIEW_VISITOR_LIMIT) return false;
+    for (unsigned attempt=0;attempt<4u;++attempt) {
+        char marker[512];
+        if (!make_random_token(id) || !preview_path(marker,root,id,".visitor")) return false;
+        int fd=open(marker,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+        if (fd<0) {
+            if (errno==EEXIST) continue;
+            return false;
+        }
+        struct stat status;
+        bool ok=fstat(fd,&status)==0 && S_ISREG(status.st_mode);
+        if (close(fd)!=0) ok=false;
+        if (!ok) { (void)unlink(marker); return false; }
+        return true;
+    }
+    return false;
+}
+
+static bool preview_touch_visitor(const char *root,const char *id)
+{
+    char marker[512];
+    if (!preview_path(marker,root,id,".visitor") || !preview_marker_exists(root,id)) return false;
+    return utime(marker,NULL)==0;
+}
+
+static MdSession *preview_open_session(const char *root,const char *id,const char *locale,
+                                       const char *knowledge,bool existing_only,bool *missing)
+{
+    char state[512];
+    struct stat status;
+    *missing=false;
+    if (!preview_path(state,root,id,".jsonl")) return NULL;
+    if (lstat(state,&status)!=0) {
+        if (errno==ENOENT && existing_only) { *missing=true; return NULL; }
+        if (errno!=ENOENT) return NULL;
+    } else if (!S_ISREG(status.st_mode) || status.st_size<0 ||
+               status.st_size>(off_t)HTTP_PREVIEW_STATE_LIMIT) return NULL;
+    return md_session_open_request("preview",id,locale,state,knowledge,existing_only);
+}
+
+static void preview_remove_all(const char *root)
+{
+    DIR *directory=opendir(root);
+    if (!directory) return;
+    struct dirent *entry;
+    while ((entry=readdir(directory))!=NULL) {
+        size_t size=strlen(entry->d_name);
+        if (size==72u && !strcmp(entry->d_name+64u,".visitor")) {
+            char id[65],path[512];
+            memcpy(id,entry->d_name,64u);id[64]='\0';
+            if (preview_path(path,root,id,".visitor")) (void)unlink(path);
+            if (preview_path(path,root,id,".jsonl")) (void)unlink(path);
+        }
+    }
+    (void)closedir(directory);
+    (void)rmdir(root);
+}
+
+static bool preview_origin(const HttpRequest *request,char origin[384],bool *secure)
+{
+    if (!request->host[0]) return false;
+    const char *host=request->has_forwarded_host?request->forwarded_host:request->host;
+    if (!*host) return false;
+    for (const unsigned char *p=(const unsigned char *)host;*p;++p)
+        if (!(isalnum(*p) || *p=='.' || *p=='-' || *p==':' || *p=='[' || *p==']')) return false;
+    const char *scheme="http";
+    *secure=false;
+    if (request->has_forwarded_proto) {
+        if (!strcmp(request->forwarded_proto,"https")) { scheme="https";*secure=true; }
+        else if (strcmp(request->forwarded_proto,"http")) return false;
+    } else if (request->has_origin) {
+        if (!strncmp(request->origin,"https://",8u)) { scheme="https";*secure=true; }
+        else if (strncmp(request->origin,"http://",7u)) return false;
+    }
+    int n=snprintf(origin,384,"%s://%s",scheme,host);
+    return n>0 && n<384 && (!request->has_origin || !strcmp(request->origin,origin));
+}
+
+static volatile sig_atomic_t preview_stop_requested;
+
+static void preview_request_stop(int signal_number)
+{
+    (void)signal_number;
+    preview_stop_requested=1;
+}
+
+static bool preview_signals_install(struct sigaction *old_interrupt,struct sigaction *old_terminate)
+{
+    struct sigaction action;
+    memset(&action,0,sizeof action);
+    action.sa_handler=preview_request_stop;
+    if (sigemptyset(&action.sa_mask)!=0 || sigaction(SIGINT,&action,old_interrupt)!=0) return false;
+    if (sigaction(SIGTERM,&action,old_terminate)!=0) {
+        (void)sigaction(SIGINT,old_interrupt,NULL);
+        return false;
+    }
+    return true;
+}
+#else
+static bool preview_cookie_id(const HttpRequest *request,char id[65])
+{ (void)request;(void)id;return false; }
+static bool preview_marker_exists(const char *root,const char *id)
+{ (void)root;(void)id;return false; }
+static bool preview_create_visitor(const char *root,char id[65])
+{ (void)root;(void)id;return false; }
+static bool preview_touch_visitor(const char *root,const char *id)
+{ (void)root;(void)id;return false; }
+static MdSession *preview_open_session(const char *root,const char *id,const char *locale,
+                                       const char *knowledge,bool existing_only,bool *missing)
+{ (void)root;(void)id;(void)locale;(void)knowledge;(void)existing_only;*missing=false;return NULL; }
+static void preview_remove_all(const char *root) { (void)root; }
+static bool preview_origin(const HttpRequest *request,char origin[384],bool *secure)
+{ (void)request;(void)origin;(void)secure;return false; }
+#endif
+
 static bool set_socket_timeout(HttpSocket socket)
 {
 #ifdef _WIN32
@@ -459,7 +700,8 @@ static bool set_socket_timeout(HttpSocket socket)
 }
 
 static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
-                          const char *locale,const char *token,const char *page)
+                          const char *locale,const char *token,const char *page,
+                          const char *preview_root,const char *knowledge)
 {
     char data[HTTP_REQUEST_CAP];
     size_t used=0,header_end=0,body_size=0;
@@ -468,21 +710,60 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
     HttpRequest request;
     if (!parse_request(data,header_end,body_size,&request))
         return send_error(client,400,"Bad Request","Malformed request headers",token);
-    char expected_host[96],expected_origin[128];
-    int host_size=snprintf(expected_host,sizeof expected_host,"127.0.0.1:%u",port);
-    int origin_size=snprintf(expected_origin,sizeof expected_origin,"http://127.0.0.1:%u",port);
-    if (host_size<=0 || (size_t)host_size>=sizeof expected_host ||
-        origin_size<=0 || (size_t)origin_size>=sizeof expected_origin ||
-        strcmp(request.host,expected_host))
-        return send_error(client,403,"Forbidden","Host is outside the loopback origin",token);
+    char expected_host[96],expected_origin[384];
+    bool secure=false;
+    if (preview_root) {
+        if (!preview_origin(&request,expected_origin,&secure))
+            return send_error(client,403,"Forbidden","Preview origin is invalid",token);
+    } else {
+        int host_size=snprintf(expected_host,sizeof expected_host,"127.0.0.1:%u",port);
+        int origin_size=snprintf(expected_origin,sizeof expected_origin,"http://127.0.0.1:%u",port);
+        if (host_size<=0 || (size_t)host_size>=sizeof expected_host ||
+            origin_size<=0 || (size_t)origin_size>=sizeof expected_origin ||
+            strcmp(request.host,expected_host))
+            return send_error(client,403,"Forbidden","Host is outside the loopback origin",token);
+    }
     if (!strcmp(request.method,"GET") && !strcmp(request.path,"/")) {
         if (body_size) return send_error(client,400,"Bad Request","GET body is unsupported",token);
+        if (preview_root) {
+            char id[65],cookie[192];
+            bool created=false;
+            if (!preview_cookie_id(&request,id) || !preview_marker_exists(preview_root,id)) {
+                if (!preview_create_visitor(preview_root,id))
+                    return send_error(client,429,"Too Many Requests","Preview visitor capacity is full",token);
+                created=true;
+            } else if (!preview_touch_visitor(preview_root,id)) {
+                return send_error(client,503,"Service Unavailable","Preview visitor state is unavailable",token);
+            }
+            const char *set_cookie=NULL;
+            if (created) {
+                int cookie_size=snprintf(cookie,sizeof cookie,
+                    "minidora_session=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%u%s",
+                    id,(unsigned)HTTP_PREVIEW_IDLE_SECONDS,secure?"; Secure":"");
+                if (cookie_size<=0 || (size_t)cookie_size>=sizeof cookie)
+                    return send_error(client,500,"Internal Server Error","Preview cookie could not be prepared",token);
+                set_cookie=cookie;
+            }
+            return send_response_extra(client,200,"OK","text/html; charset=utf-8",page,strlen(page),token,set_cookie);
+        }
         return send_response(client,200,"OK","text/html; charset=utf-8",page,strlen(page),token);
     }
     if (!strcmp(request.method,"GET") && !strcmp(request.path,"/api/history")) {
         if (body_size) return send_error(client,400,"Bad Request","GET body is unsupported",token);
         if (!request_token(&request,token,expected_origin,false))
             return send_error(client,403,"Forbidden","Same-origin token required",token);
+        if (preview_root) {
+            char id[65];
+            if (!preview_cookie_id(&request,id) || !preview_touch_visitor(preview_root,id))
+                return send_error(client,409,"Conflict","Preview visitor session is missing or expired",token);
+            bool missing=false;
+            MdSession *visitor=preview_open_session(preview_root,id,locale,knowledge,true,&missing);
+            if (missing) return send_empty_history(client,token);
+            if (!visitor) return send_error(client,503,"Service Unavailable","Preview visitor state could not be opened",token);
+            bool sent=send_history(client,visitor,token);
+            md_session_close(visitor);
+            return sent;
+        }
         return send_history(client,session,token);
     }
     if (!request_token(&request,token,expected_origin,true))
@@ -501,33 +782,63 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
         return send_error(client,400,"Bad Request","Input, request ID or version is invalid",token);
     int input_node=md_json_get(&json,0,"input");
     size_t input_size=json.nodes[input_node].text_len;
-    if (!input_size || input_size>MD_RECORD_LIMIT || memchr(input,'\0',input_size))
+    if (!input_size || input_size>(preview_root?HTTP_PREVIEW_INPUT_LIMIT:MD_RECORD_LIMIT) ||
+        memchr(input,'\0',input_size))
         return send_error(client,413,"Content Too Large","Input exceeds the supported limit",token);
+    MdSession *visitor=NULL;
+    if (preview_root) {
+        char visitor_id[65];
+        if (!preview_cookie_id(&request,visitor_id) || !preview_touch_visitor(preview_root,visitor_id))
+            return send_error(client,409,"Conflict","Preview visitor session is missing or expired",token);
+        bool missing=false;
+        visitor=preview_open_session(preview_root,visitor_id,locale,knowledge,false,&missing);
+        if (!visitor) return send_error(client,503,"Service Unavailable","Preview visitor state could not be opened",token);
+        session=visitor;
+    }
     MdResult result={0};
     MdStatus status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
     bool sent=write_result(client,status,&result,token);
     md_result_release(&result);
+    if (visitor) md_session_close(visitor);
     (void)locale;
     return sent;
 }
 
-MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale)
+static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *locale,
+                                   const char *knowledge,bool preview)
 {
-    if (!session || !port || port>65535u || !locale ||
+    if ((!preview && !session) || !port || port>65535u || !locale ||
         (strcmp(locale,"ja") && strcmp(locale,"en"))) return MD_REJECTED;
+#ifdef _WIN32
+    if (preview) return MD_REJECTED;
+#endif
+    char state_root[128]={0};
+#ifndef _WIN32
+    if (preview && !preview_state_directory(state_root)) return MD_ERROR;
+#endif
     char token[65],page[8192];
-    if (!make_random_token(token) || !make_browser_page(page,locale,token)) return MD_ERROR;
+    MdStatus status=MD_ERROR;
+#ifdef _WIN32
+    bool winsock_started=false;
+#else
+    struct sigaction old_interrupt,old_terminate;
+    bool signals_installed=false;
+#endif
+    HttpSocket listener=HTTP_INVALID_SOCKET;
+    if (!make_random_token(token) || !make_browser_page(page,locale,token)) goto done;
 #ifdef _WIN32
     WSADATA winsock;
-    if (WSAStartup(MAKEWORD(2,2),&winsock)!=0) return MD_ERROR;
-#endif
-    HttpSocket listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
-    if (listener==HTTP_INVALID_SOCKET) {
-#ifdef _WIN32
-        (void)WSACleanup();
-#endif
-        return MD_ERROR;
+    if (WSAStartup(MAKEWORD(2,2),&winsock)!=0) goto done;
+    winsock_started=true;
+#else
+    if (preview) {
+        preview_stop_requested=0;
+        if (!preview_signals_install(&old_interrupt,&old_terminate)) goto done;
+        signals_installed=true;
     }
+#endif
+    listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    if (listener==HTTP_INVALID_SOCKET) goto done;
 #ifdef _WIN32
     BOOL exclusive=TRUE;
     bool socket_ready=setsockopt(listener,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,
@@ -539,27 +850,22 @@ MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *loca
     memset(&address,0,sizeof address);
     address.sin_family=AF_INET;
     address.sin_port=htons((unsigned short)port);
-    address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr=htonl(preview?INADDR_ANY:INADDR_LOOPBACK);
     if (!socket_ready || bind(listener,(struct sockaddr *)&address,sizeof address)!=0 ||
-        listen(listener,8)!=0) {
-        http_close(listener);
-#ifdef _WIN32
-        (void)WSACleanup();
-#endif
-        return MD_ERROR;
+        listen(listener,8)!=0) goto done;
+    if (preview) {
+        if (printf("MINIDORA preview candidate listening on port %u\n",port)<0 || fflush(stdout)!=0) goto done;
+    } else {
+        char url[96];
+        int url_size=snprintf(url,sizeof url,"http://127.0.0.1:%u/",port);
+        if (url_size<=0 || (size_t)url_size>=sizeof url ||
+            printf("MINIDORA browser: %s\n",url)<0 || fflush(stdout)!=0) goto done;
     }
-    char url[96];
-    int url_size=snprintf(url,sizeof url,"http://127.0.0.1:%u/",port);
-    if (url_size<=0 || (size_t)url_size>=sizeof url ||
-        printf("MINIDORA browser: %s\n",url)<0 || fflush(stdout)!=0) {
-        http_close(listener);
-#ifdef _WIN32
-        (void)WSACleanup();
-#endif
-        return MD_ERROR;
-    }
-    MdStatus status=MD_OK;
+    status=MD_OK;
     for (;;) {
+#ifndef _WIN32
+        if (preview && preview_stop_requested) break;
+#endif
         struct sockaddr_in peer;
 #ifdef _WIN32
         int peer_size=(int)sizeof peer;
@@ -568,20 +874,43 @@ MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *loca
 #endif
         HttpSocket client=accept(listener,(struct sockaddr *)&peer,&peer_size);
         if (client==HTTP_INVALID_SOCKET) {
-            if (http_interrupted()) continue;
+            if (http_interrupted()) {
+#ifndef _WIN32
+                if (preview && preview_stop_requested) break;
+#endif
+                continue;
+            }
             status=MD_ERROR;
             break;
         }
-        if (peer.sin_family!=AF_INET || ntohl(peer.sin_addr.s_addr)!=INADDR_LOOPBACK) {
+        if (!preview && (peer.sin_family!=AF_INET || ntohl(peer.sin_addr.s_addr)!=INADDR_LOOPBACK)) {
             (void)send_error(client,403,"Forbidden","Loopback clients only",token);
         } else {
-            (void)handle_client(client,session,port,locale,token,page);
+            (void)handle_client(client,session,port,locale,token,page,
+                                preview?state_root:NULL,knowledge);
         }
         http_close(client);
     }
-    http_close(listener);
+done:
+    if (listener!=HTTP_INVALID_SOCKET) http_close(listener);
 #ifdef _WIN32
-    (void)WSACleanup();
+    if (winsock_started) (void)WSACleanup();
+#else
+    if (preview && state_root[0]) preview_remove_all(state_root);
+    if (signals_installed) {
+        (void)sigaction(SIGINT,&old_interrupt,NULL);
+        (void)sigaction(SIGTERM,&old_terminate,NULL);
+    }
 #endif
     return status;
+}
+
+MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale)
+{
+    return http_browser_serve(session,port,locale,NULL,false);
+}
+
+MdStatus md_http_browser_serve_preview(unsigned port,const char *locale,const char *knowledge)
+{
+    return http_browser_serve(NULL,port,locale,knowledge,true);
 }
