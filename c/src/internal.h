@@ -1,7 +1,7 @@
 #ifndef MD_INTERNAL_H
 #define MD_INTERNAL_H
 
-#include "md.h"
+#include "../include/minidora.h"
 #include "common/json.h"
 #include "common/artifact.h"
 #include "input/web.h"

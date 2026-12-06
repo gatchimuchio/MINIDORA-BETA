@@ -1,7 +1,7 @@
 #ifndef MD_DOCUMENT_MEDIA_H
 #define MD_DOCUMENT_MEDIA_H
 
-#include "../md.h"
+#include "minidora.h"
 #include "../common/ocr_layout.h"
 
 #define MD_MEDIA_INPUT_LIMIT 192000u

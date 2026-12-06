@@ -2,7 +2,7 @@
 set -eu
 
 CDPATH='' cd "$(dirname "$0")"
-mkdir -p build
+mkdir -p build/obj
 icu_flags=
 icu_libs=
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists icu-i18n; then
@@ -34,8 +34,21 @@ if [ "$(uname -s)" = Linux ]; then
         echo 'libcurl development files unavailable: building with offline web receipt replay.' >&2
     fi
 fi
-# The bundled dictionaries use string blocks above the ISO translation minimum.
-"${CC:-cc}" -std=c17 -Wall -Wextra -Wpedantic -Werror -Wno-overlength-strings -O2 -Isrc $icu_flags $jpeg_flags $web_cflags \
-    src/main.c src/session.c src/common/json.c src/common/artifact.c \
-    src/input/input.c src/input/document_media.c src/input/document_pdf_win.c src/input/document_ocr_win.c src/input/surface.c src/input/fiction_request.c src/core/fiction.c src/input/spanish_request.c src/core/spanish.c src/core/notice_time.c src/input/web.c src/input/web_catalog.c src/core/core.c src/core/condition.c src/core/relation.c src/core/relation_document.c src/core/journal.c src/core/purpose.c src/core/effect.c src/core/knowledge.c src/core/grounding.c src/core/special_math.c src/core/special_csv.c src/core/special_json_diff.c src/core/special_code.c src/core/special_int.c src/core/special_science.c src/core/special_decision.c src/core/goal.c src/core/actor_memory.c src/core/special_graphics.c src/core/graphics_codec.c src/core/special_chart.c src/core/special_wasm.c src/core/document.c src/core/web_receipt.c src/core/web_query.c src/core/web_privacy.c src/input/web_content.c src/core/chat.c src/core/language.c src/core/lexicon.c src/core/senses.c src/core/composition.c src/output/output.c src/output/speech.c src/input/voice.c \
-    $web_source $web_libs $jpeg_libs $icu_libs -o build/minidora
+
+common_flags="-std=c17 -Wall -Wextra -Wpedantic -Werror -Wno-overlength-strings -O2 -Isrc -Iinclude $icu_flags $jpeg_flags $web_cflags"
+sources="
+src/session.c src/common/json.c src/common/artifact.c
+src/input/input.c src/input/document_media.c src/input/document_pdf_win.c src/input/document_ocr_win.c src/input/surface.c src/input/fiction_request.c src/core/fiction.c src/input/spanish_request.c src/core/spanish.c src/core/notice_time.c src/input/web.c src/input/web_catalog.c src/core/core.c src/core/condition.c src/core/relation.c src/core/relation_document.c src/core/journal.c src/core/purpose.c src/core/effect.c src/core/knowledge.c src/core/grounding.c src/core/special_math.c src/core/special_csv.c src/core/special_json_diff.c src/core/special_code.c src/core/special_int.c src/core/special_science.c src/core/special_decision.c src/core/goal.c src/core/actor_memory.c src/core/special_graphics.c src/core/graphics_codec.c src/core/special_chart.c src/core/special_wasm.c src/core/document.c src/core/web_receipt.c src/core/web_query.c src/core/web_privacy.c src/input/web_content.c src/core/chat.c src/core/language.c src/core/lexicon.c src/core/senses.c src/core/composition.c src/output/output.c src/output/speech.c src/input/voice.c"
+if [ -n "$web_source" ]; then
+    sources="$sources $web_source"
+fi
+
+for source in $sources; do
+    name=${source##*/}
+    object="build/obj/${name%.c}.o"
+    # The bundled dictionaries use string blocks above the ISO translation minimum.
+    "${CC:-cc}" $common_flags -c "$source" -o "$object"
+done
+"${AR:-ar}" rcs build/libminidora.a build/obj/*.o
+"${CC:-cc}" $common_flags -c src/main.c -o build/obj/main.o
+"${CC:-cc}" build/obj/main.o -Lbuild -lminidora $web_libs $jpeg_libs $icu_libs -o build/minidora

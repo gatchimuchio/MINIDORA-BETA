@@ -1,6 +1,6 @@
 #include "artifact.h"
 #include "json.h"
-#include "../md.h"
+#include "minidora.h"
 
 #include <stdint.h>
 #include <string.h>

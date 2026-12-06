@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot 0.1.0-dev.C70.100 (input contract C70.r74). The C17 implementation has its own build, CLI, and conversation state.
+Development snapshot 0.1.0-dev.C80.1 (input contract C70.r74). The C17 implementation has its own build, CLI, public C API, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 
@@ -25,6 +25,32 @@ Run the executable without arguments for the interactive CLI. Input and JSONL us
 ## POSIX
 
 Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. Linux HTTPS uses libcurl 8.5 or later and the system CA store. Install the development package for the system C compiler before building. Windows uses WinHTTP and the system ICU library. On Linux, the online build also needs ICU development files (`pkg-config icu-i18n`) for Unicode normalization and checking user-declared private values before transmission. Offline sessions can read saved receipts.
+
+## Embedding
+
+The public C17 interface is `include/minidora.h` (`MINIDORA_C_API_VERSION`). Both build entries produce a static library alongside the CLI: `build/minidora.lib` on Windows and `build/libminidora.a` on POSIX. Link an application against that library and call `md_session_open`, `md_session_step`, `md_session_history`, `md_session_cancel`, `md_result_release`, and `md_session_close` to use the same session core as the CLI. Input text is UTF-8 and `md_session_step` reads the supplied byte span during the call. Release each `MdResult` with `md_result_release`; its returned strings do not borrow the input buffer. Session-owned binary results remain valid until the session closes. `md_session_cancel` records cancellation through the core for the selected result and its dependent results; it does not interrupt a C call that is already running.
+
+```c
+#include <stdio.h>
+#include <string.h>
+#include "minidora.h"
+
+int main(void) {
+    MdSession *session = md_session_open("example-user", "example-case", "ja");
+    if (!session) return 1;
+    const char *input = "13 * 17";
+    MdResult result = {0};
+    MdStatus status = md_session_step(session, input, strlen(input), false, &result);
+    if (result.text) fputs(result.text, stdout);
+    md_result_release(&result);
+    md_session_close(session);
+    return status == MD_ERROR;
+}
+```
+
+Build the CLI and library first. For MSVC, compile the embedding program with `/std:c17 /MT /Iinclude` and link `build\minidora.lib`. On POSIX, use `-std=c17 -Iinclude` and link `build/libminidora.a` with the same optional system libraries enabled for the CLI build. `MdStatus` reports the API call outcome; inspect the returned wire/state fields for the core's specific decision or hold reason.
+
+The C80 API and library are implementation work in progress. Windows execution, API consumer integration, and old-state compatibility have not been confirmed here; C80 acceptance remains open.
 
 ## Conversation history and short texts
 

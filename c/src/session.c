@@ -3015,6 +3015,22 @@ static bool finish_session_request(MdWriter *w, size_t begin)
     return w->ok;
 }
 
+MdStatus md_session_cancel(MdSession *s,const char *result_id,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !result_id || !md_identifier(result_id,strlen(result_id))) return MD_REJECTED;
+    char wire[MD_WIRE_CAP];
+    MdWriter w={wire,0,sizeof wire,true};
+    if (!start_session_request(&w,&s->scope,s->accepted_turns+1u,"会話状態","記録")) return MD_ERROR;
+    size_t begin=w.len;
+    field_string(&w,"演算","取消");
+    md_write(&w,",");
+    field_string(&w,"対象ID",result_id);
+    if (!finish_session_request(&w,begin)) return MD_ERROR;
+    return md_session_step(s,wire,w.len,true,out);
+}
+
 static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
                                         size_t plan,MdResult *out)
 {
@@ -4554,4 +4570,4 @@ MdStatus md_session_answer_text(const MdSession *session, const char *judgment_i
     return MD_REJECTED;
 }
 
-const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C70.100 (JSONL 1)"; }
+const char *md_version(void) { return "MINIDORA C 0.1.0-dev.C80.1 (JSONL 1)"; }

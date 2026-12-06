@@ -11,7 +11,7 @@
 #endif
 
 #include "effect.h"
-#include "../md.h"
+#include "minidora.h"
 #include "../common/json.h"
 
 #include <inttypes.h>

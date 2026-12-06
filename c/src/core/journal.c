@@ -12,7 +12,7 @@
 
 #include "journal.h"
 #include "../input/web.h"
-#include "../md.h"
+#include "minidora.h"
 #include "../common/artifact.h"
 #include "effect.h"
 

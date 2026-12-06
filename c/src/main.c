@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
-#include "md.h"
+#include "../include/minidora.h"
 #include "input/web.h"
 #include "output/speech.h"
 #include "input/voice.h"

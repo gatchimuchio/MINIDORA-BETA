@@ -6277,14 +6277,12 @@ static bool english_conversation(Slice *words, size_t n, bool question, Interact
 
     Slice predicate = words[at++];
     const Verb *verb = NULL;
-    bool listening = false;
     for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
         const Verb *candidate = &contextual_verbs[i];
         if (!dialogue_verb_available(candidate,true)) continue;
         bool candidate_listening = (candidate->flags & VB_DIALOGUE_LISTEN) != 0u;
         if (candidate_listening == desire || !folded(predicate,candidate->en)) continue;
         verb = candidate;
-        listening = candidate_listening;
         break;
     }
     if (!verb) return false;

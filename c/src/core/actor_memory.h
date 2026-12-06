@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include "../md.h"
+#include "minidora.h"
 
 enum { MD_ACTOR_TERM=65, MD_ACTOR_VIEW=2300 };
 typedef enum {

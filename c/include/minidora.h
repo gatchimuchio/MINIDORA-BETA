@@ -1,9 +1,10 @@
-#ifndef MD_H
-#define MD_H
+#ifndef MINIDORA_H
+#define MINIDORA_H
 
 #include <stdbool.h>
 #include <stddef.h>
 
+#define MINIDORA_C_API_VERSION "minidora-c/v1"
 #define MD_RECORD_LIMIT 8192
 #define MD_DOCUMENT_LIMIT 3072
 #define MD_PDF_TEXT_LIMIT 256000u
@@ -52,6 +53,8 @@ bool md_session_history(MdSession *session, bool inherited, size_t page, const c
                         MdHistoryVisitor visit, void *context);
 bool md_session_grant_effect_outbox(MdSession *session, const char *existing_local_directory);
 MdStatus md_session_step(MdSession *session, const char *input, size_t n, bool structured, MdResult *result);
+/* Cancels an adopted record and its dependent results through the core. */
+MdStatus md_session_cancel(MdSession *session,const char *result_id,MdResult *result);
 /* A keyed submission binds one external request to all of its internal turns. */
 #define MD_CURRENT_TURN ((size_t)-1)
 MdSession *md_session_open_request(const char *actor,const char *conversation,const char *locale,
