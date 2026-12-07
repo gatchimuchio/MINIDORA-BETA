@@ -5019,9 +5019,7 @@ static bool attached_collection(Cursor c,bool tables,MdSurface *out)
     if (c.profile.c70_revision < 9) return false;
     (void)take(&c,DEFINITE);
     (void)take_word(&c,"all");
-    bool selected = tables ? take_specialized_phrase(&c,"attached tables") :
-        take_specialized_phrase(&c,"attached documents");
-    if (!selected) selected=take_attachment_reference(&c,tables,false,NULL);
+    bool selected=take_attachment_reference(&c,tables,false,NULL);
     if (!selected || c.at != c.end) return false;
     out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
     out->referenced_operation="添付集合";
@@ -5177,26 +5175,14 @@ static bool filtered_table_sum_request(Cursor c,MdSurface *out)
 
 static const char *document_sum_medium(Cursor *c,bool in_english)
 {
-    if (in_english) {
-        (void)take(c,DEFINITE);
-        if (!take_word(c,"attached")) return NULL;
-        if (take_word(c,"csv")) return "CSV";
-        if (take_word(c,"table") || take_word(c,"tables")) return "表";
-        if (take_word(c,"excel") || take_word(c,"xlsx")) return "XLSX";
-        return NULL;
-    }
     Cursor attached=*c;
     const char *kind=NULL;
-    if (take_phrase(&attached,"で") &&
-        take_attachment_reference(&attached,true,false,&kind) && take_phrase(&attached,"の")) {
-        *c=attached;
-        return kind;
-    }
-    if (take_phrase(c,"で添付表の")) return "表";
-    if (!take_phrase(c,"で添付")) return NULL;
-    const char *medium=take_word(c,"csv") ? "CSV" :
-                       (take_word(c,"excel") || take_word(c,"xlsx")) ? "XLSX" : NULL;
-    return medium && take_phrase(c,"の") ? medium : NULL;
+    if (in_english) {
+        if (!take_attachment_reference(&attached,true,false,&kind)) return NULL;
+    } else if (!take_phrase(&attached,"で") ||
+               !take_attachment_reference(&attached,true,false,&kind) || !take_phrase(&attached,"の")) return NULL;
+    *c=attached;
+    return kind;
 }
 
 static bool document_table_sum_request(Cursor c,MdSurface *out)
@@ -5210,11 +5196,9 @@ static bool document_table_sum_request(Cursor c,MdSurface *out)
         if (!out->document_media || !take_word(&c,"where") ||
             !specialized_quote(&c,&out->fields[0]) || !take_word(&c,"equals") ||
             !take_word(&c,"field") || !specialized_quote(&c,&out->fields[2]) ||
-            !take_word(&c,"in")) return false;
-        (void)take(&c,DEFINITE);
-        if (!take_specialized_phrase(&c,"attached document") || c.at!=c.end) return false;
+            !take_word(&c,"in") || !take_attachment_reference(&c,false,false,NULL) || c.at!=c.end) return false;
     } else {
-        if (!(take_phrase(&c,"添付資料の") || take_phrase(&c,"添付した資料の")) ||
+        if (!take_attachment_reference(&c,false,false,NULL) || !take_phrase(&c,"の") ||
             !specialized_quote(&c,&out->fields[2])) return false;
         out->document_media=document_sum_medium(&c,false);
         if (!out->document_media || !specialized_quote(&c,&out->fields[0]) ||
@@ -5284,8 +5268,6 @@ static bool csv_extended_request(Cursor c, MdSurface *out)
     return c.at == c.end;
 }
 
-static bool take_attachment_source(Cursor *c);
-
 static bool document_search_request(Cursor c, MdSurface *out)
 {
     bool use_english = take_word(&c,"find") || take_specialized_phrase(&c,"search for");
@@ -5294,7 +5276,7 @@ static bool document_search_request(Cursor c, MdSurface *out)
             !take_word(&c,"in") || (!conversion_document(c,out) && !attached_collection(c,false,out))) return false;
     } else {
         Cursor left=c;
-        if (c.profile.c70_revision >= 9 && take_attachment_source(&left)) {
+        if (c.profile.c70_revision >= 9 && take_attachment_reference(&left,false,true,NULL)) {
             out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
             out->referenced_operation="添付集合";
             c=left;
@@ -5322,7 +5304,7 @@ static bool document_line_search_request(Cursor c,MdSurface *out)
             (!attached_collection(c,false,out) && !conversion_document(c,out))) return false;
     } else {
         bool source=false;
-        if (c.profile.c70_revision>=9u) source=take_attachment_source(&c);
+        if (c.profile.c70_revision>=9u) source=take_attachment_reference(&c,false,true,NULL);
         else {
             const char *const sources[]={"添付資料から","添付文書から","添付した資料から","添付した文書から"};
             for (size_t i=0;i<sizeof sources/sizeof *sources && !source;++i) source=take_phrase(&c,sources[i]);
@@ -5501,6 +5483,9 @@ static bool natural_chart_collection(Cursor c,MdSurface *out)
 {
     if (c.profile.c70_revision<10u) return false;
     MdSurfaceSpan group={0}, value={0};
+    Cursor english_cursor=c;
+    bool english_chart=take_word(&english_cursor,"chart") &&
+        take_attachment_reference(&english_cursor,true,false,NULL) && take_word(&english_cursor,"by");
     Cursor update=c;
     bool english_filter=take_specialized_phrase(&update,"filter the chart where");
     if (specialized_quote(&update,&group) &&
@@ -5517,8 +5502,8 @@ static bool natural_chart_collection(Cursor c,MdSurface *out)
         return true;
     }
     bool unique=false;
-    if (take_specialized_phrase(&c,"chart the attached tables by") ||
-        take_specialized_phrase(&c,"chart attached tables by")) {
+    if (english_chart) {
+        c=english_cursor;
         if (!specialized_quote(&c,&group) || !take_word(&c,"using") ||
             !specialized_quote(&c,&value)) return false;
         if (take_specialized_phrase(&c,"as values")) unique=true;
@@ -5564,9 +5549,43 @@ static bool attachment_text_one(const char *text,size_t bytes,size_t *at,
     return false;
 }
 
+static bool take_english_attachment_reference(Cursor *c,bool tables,bool require_relation,
+                                              const char **kind)
+{
+    Cursor reference=*c;
+    (void)take(&reference,DEFINITE);
+    if (!take_word(&reference,"attached")) return false;
+    (void)(take_specialized_phrase(&reference,"most recent") || take_word(&reference,"updated") ||
+           take_word(&reference,"new") || take_word(&reference,"latest"));
+    const char *selected=NULL;
+    if (tables) {
+        if (take_word(&reference,"table") || take_word(&reference,"tables") ||
+            take_word(&reference,"spreadsheet") || take_word(&reference,"spreadsheets")) selected="表";
+        else if (take_word(&reference,"csv") || take_word(&reference,"CSV")) selected="CSV";
+        else if (take_word(&reference,"excel") || take_word(&reference,"Excel") ||
+                 take_word(&reference,"xlsx") || take_word(&reference,"XLSX")) selected="XLSX";
+    } else {
+        if (take_word(&reference,"document") || take_word(&reference,"documents") ||
+            take_word(&reference,"file") || take_word(&reference,"files") ||
+            take_word(&reference,"notice") || take_word(&reference,"notices") ||
+            take_word(&reference,"message") || take_word(&reference,"messages") ||
+            take_word(&reference,"text") || take_word(&reference,"pdf") || take_word(&reference,"PDF") ||
+            take_word(&reference,"csv") || take_word(&reference,"CSV") ||
+            take_word(&reference,"xlsx") || take_word(&reference,"XLSX")) selected="資料";
+    }
+    if (!selected) return false;
+    if (require_relation && !(take_word(&reference,"from") || take_word(&reference,"using") ||
+                              take_specialized_phrase(&reference,"based on") ||
+                              take_specialized_phrase(&reference,"according to"))) return false;
+    if (kind) *kind=selected;
+    *c=reference;
+    return true;
+}
+
 static bool take_attachment_reference(Cursor *c,bool tables,bool require_relation,const char **kind)
 {
     if (!c || c->at==c->end) return false;
+    if (take_english_attachment_reference(c,tables,require_relation,kind)) return true;
     size_t begin=c->tokens[c->at].extent.begin;
     size_t limit=c->tokens[c->end-1u].extent.end;
     const char *text=c->source+begin;
@@ -5594,11 +5613,6 @@ static bool take_attachment_reference(Cursor *c,bool tables,bool require_relatio
     return false;
 }
 
-static bool take_attachment_source(Cursor *c)
-{
-    return take_attachment_reference(c,false,true,NULL);
-}
-
 static bool decision_attachment_revision(Cursor c,MdSurface *out)
 {
     MdSurfaceSpan candidate, property;
@@ -5607,7 +5621,7 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
         if (!specialized_quote(&c,&candidate) || !take_word(&c,"field") || !specialized_quote(&c,&property) ||
             c.at!=c.end) return false;
     } else {
-        if (!take_attachment_source(&c)) return false;
+        if (!take_attachment_reference(&c,false,true,NULL)) return false;
         if (peek(&c)==COMMA) ++c.at;
         if (!(take_phrase(&c,"前の") || take_phrase(&c,"前回の") || take_phrase(&c,"直前の") ||
               take_phrase(&c,"さっきの") || take_phrase(&c,"先ほどの") || take_phrase(&c,"その"))) return false;
