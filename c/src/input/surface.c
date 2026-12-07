@@ -213,7 +213,15 @@ static const ChatLexeme japanese_chat[] = {
     GRAMMAR("保持",MOD_PRESERVE), GRAMMAR("保って",MOD_PRESERVE), GRAMMAR("保つ",MOD_PRESERVE),
     GRAMMAR("名前",MOD_PRESERVE_NAMES), GRAMMAR("固有名詞",MOD_PRESERVE_NAMES),
     GRAMMAR("時制",MOD_PRESERVE_TENSE),
-    {"詳しく",MOD_STYLE,"詳述"}, {"詳細に",MOD_STYLE,"詳述"}
+    {"詳しく",MOD_STYLE,"詳述"}, {"詳細に",MOD_STYLE,"詳述"},
+    GRAMMAR("くれませんか",PLEASE), GRAMMAR("くれますか",PLEASE),
+    GRAMMAR("くれる",PLEASE), GRAMMAR("くれ",PLEASE),
+    GRAMMAR("もらえませんか",PLEASE), GRAMMAR("もらえますか",PLEASE),
+    GRAMMAR("もらえる",PLEASE),
+    GRAMMAR("いただけませんか",PLEASE), GRAMMAR("いただけますか",PLEASE),
+    GRAMMAR("いただける",PLEASE),
+    GRAMMAR("頂けませんか",PLEASE), GRAMMAR("頂けますか",PLEASE),
+    GRAMMAR("頂ける",PLEASE)
 };
 
 static const ChatLexeme english_dialogue[] = {
