@@ -48,7 +48,7 @@ if not exist "c\dist\." mkdir "c\dist"
     echo WINDOWS_BUILD=MSVC C17 x64
     echo INSTALLER_BUILDER=NSIS 3.13
 ) > "c\dist\BUILD-INFO-%SOURCE_SHORT%.txt"
-"%MAKENSIS%" /V2 "/DPROJECT_ROOT=%CD%" "/DNSIS_ROOT=%NSIS_ROOT%" /DPRODUCT_VERSION=0.1.0-dev.C90 /DSOURCE_COMMIT=%SOURCE_COMMIT% /DSOURCE_SHORT=%SOURCE_SHORT% c\package\windows\minidora.nsi
+"%MAKENSIS%" /V2 /INPUTCHARSET UTF8 "/DPROJECT_ROOT=%CD%" "/DNSIS_ROOT=%NSIS_ROOT%" /DPRODUCT_VERSION=0.1.0-dev.C90 /DSOURCE_COMMIT=%SOURCE_COMMIT% /DSOURCE_SHORT=%SOURCE_SHORT% c\package\windows\minidora.nsi
 if errorlevel 1 goto failed
 
 popd

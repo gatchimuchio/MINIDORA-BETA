@@ -1,4 +1,3 @@
-!pragma codepage 65001
 Unicode true
 !include "MUI2.nsh"
 
