@@ -1166,7 +1166,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
 
     if (browser_mode) {
-        MdStatus status=md_http_browser_serve(session,browser_port,locale);
+        MdStatus status=md_http_browser_serve(session,browser_port,locale,actor,conversation);
         md_session_close(session);
         return status;
     }
@@ -1282,4 +1282,5 @@ int wmain(int argc, wchar_t **wide_argv)
 #else
 int main(int argc, char **argv) { return run_cli(argc, argv); }
 #endif
+
 

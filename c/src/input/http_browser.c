@@ -6,6 +6,7 @@
 #include "../common/json.h"
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,8 @@ enum { HTTP_HEADER_LIMIT=8192, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
        HTTP_REQUEST_CAP=HTTP_HEADER_LIMIT+HTTP_BODY_LIMIT+4,
        HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20,
        HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
-       HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800 };
+       HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800,
+       HTTP_SESSION_ID_LIMIT=64 };
 
 typedef struct {
     char *data;
@@ -50,9 +52,9 @@ typedef struct {
 } HttpWriter;
 
 typedef struct {
-    char method[8],path[64],host[256],origin[320],token[65],content_type[64],cookie[1024],forwarded_host[256],forwarded_proto[16];
+    char method[8],path[64],host[256],origin[320],token[65],authorization[96],content_type[64],accept[64],cookie[1024],forwarded_host[256],forwarded_proto[16];
     size_t content_length;
-    bool has_length,has_host,has_origin,has_token,has_content_type,has_cookie,has_forwarded_host,has_forwarded_proto;
+    bool has_length,has_host,has_origin,has_token,has_authorization,has_content_type,has_accept,has_cookie,has_forwarded_host,has_forwarded_proto;
 } HttpRequest;
 
 typedef struct { HttpWriter *writer; bool first; } HistoryWriter;
@@ -234,9 +236,15 @@ static bool parse_request(char *data,size_t header_end,size_t body_size,HttpRequ
         } else if (equal_ascii(cursor,name_size,"x-minidora-token")) {
             if (request->has_token || !copy_header(request->token,sizeof request->token,value,value_size)) return false;
             request->has_token=true;
+        } else if (equal_ascii(cursor,name_size,"authorization")) {
+            if (request->has_authorization || !copy_header(request->authorization,sizeof request->authorization,value,value_size)) return false;
+            request->has_authorization=true;
         } else if (equal_ascii(cursor,name_size,"content-type")) {
             if (request->has_content_type || !copy_header(request->content_type,sizeof request->content_type,value,value_size)) return false;
             request->has_content_type=true;
+        } else if (equal_ascii(cursor,name_size,"accept")) {
+            if (request->has_accept || !copy_header(request->accept,sizeof request->accept,value,value_size)) return false;
+            request->has_accept=true;
         } else if (equal_ascii(cursor,name_size,"cookie")) {
             if (request->has_cookie || !copy_header(request->cookie,sizeof request->cookie,value,value_size)) return false;
             request->has_cookie=true;
@@ -304,7 +312,8 @@ static bool send_error(HttpSocket socket,unsigned status,const char *reason,cons
     const char *code=status==400u?"BAD_REQUEST":status==403u?"FORBIDDEN":status==429u?"RESOURCE_LIMIT":
         status==503u?"SERVICE_UNAVAILABLE":
         status==404u?"NOT_FOUND":status==409u?"CONFLICT":
-        status==413u?"CONTENT_TOO_LARGE":status==415u?"UNSUPPORTED_MEDIA_TYPE":"INTERNAL_ERROR";
+        status==413u?"CONTENT_TOO_LARGE":status==415u?"UNSUPPORTED_MEDIA_TYPE":
+        status==422u?"UNSUPPORTED_REQUEST":"INTERNAL_ERROR";
     writer_text(&writer,"{\"status\":1,\"code\":");
     writer_json(&writer,code);
     writer_text(&writer,",\"text\":");
@@ -317,8 +326,12 @@ static bool send_error(HttpSocket socket,unsigned status,const char *reason,cons
 static bool request_token(const HttpRequest *request,const char *token,const char *origin,
                           bool require_origin)
 {
-    return request->has_token && !strcmp(request->token,token) &&
-           (request->has_origin ? !strcmp(request->origin,origin) : !require_origin);
+    bool header=request->has_token && !strcmp(request->token,token);
+    bool bearer=request->has_authorization && strlen(request->authorization)==71u &&
+        equal_ascii(request->authorization,7,"Bearer ") &&
+        !strcmp(request->authorization+7,token);
+    bool authenticated=request->has_token && request->has_authorization ? header && bearer : header || bearer;
+    return authenticated && (request->has_origin ? !strcmp(request->origin,origin) : !require_origin);
 }
 
 static bool required_id(const MdJson *json,int root,const char *key,const char **out)
@@ -349,6 +362,102 @@ static bool positive_version(const MdJson *json,int root,unsigned *version)
     return true;
 }
 
+static bool positive_integer(const MdJson *json,int root,const char *key,unsigned *value)
+{
+    int node=md_json_get(json,root,key);
+    if (node<0 || json->nodes[node].kind!=MD_JSON_NUMBER) return false;
+    const char *text=json->nodes[node].text;
+    size_t size=json->nodes[node].text_len,number=0;
+    if (!size) return false;
+    for (size_t i=0;i<size;++i) {
+        if (text[i]<'0' || text[i]>'9') return false;
+        size_t digit=(size_t)(text[i]-'0');
+        if (number>(UINT_MAX-digit)/10u) return false;
+        number=number*10u+digit;
+    }
+    if (!number) return false;
+    *value=(unsigned)number;
+    return true;
+}
+
+static bool empty_array(const MdJson *json,int node)
+{
+    return node>=0 && json->nodes[node].kind==MD_JSON_ARRAY && json->nodes[node].child<0;
+}
+
+static bool null_or_missing(const MdJson *json,int node)
+{
+    return node<0 || json->nodes[node].kind==MD_JSON_NULL;
+}
+
+static bool envelope_keys(const MdJson *json,int object,const char *const *keys,size_t count)
+{
+    if (object<0 || json->nodes[object].kind!=MD_JSON_OBJECT) return false;
+    for (int node=json->nodes[object].child;node>=0;node=json->nodes[node].next) {
+        bool found=false;
+        for (size_t i=0;i<count;++i) {
+            size_t n=strlen(keys[i]);
+            if (json->nodes[node].key_len==n && !memcmp(json->nodes[node].key,keys[i],n)) {
+                found=true;
+                break;
+            }
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+static bool default_permissions(const MdJson *json,int node)
+{
+    static const char *const keys[]={"read_hosts","write_paths","wasm_execution"};
+    if (!envelope_keys(json,node,keys,sizeof keys/sizeof keys[0])) return false;
+    int hosts=md_json_get(json,node,"read_hosts"),paths=md_json_get(json,node,"write_paths");
+    int wasm=md_json_get(json,node,"wasm_execution");
+    return empty_array(json,hosts) && empty_array(json,paths) &&
+           (wasm<0 || json->nodes[wasm].kind==MD_JSON_FALSE);
+}
+
+static bool default_budget(const MdJson *json,int node)
+{
+    static const char *const keys[]={"max_input_bytes","max_evidence_bytes","max_actions","deadline_ms"};
+    if (!envelope_keys(json,node,keys,sizeof keys/sizeof keys[0])) return false;
+    int input=md_json_get(json,node,"max_input_bytes"),evidence=md_json_get(json,node,"max_evidence_bytes");
+    int actions=md_json_get(json,node,"max_actions"),deadline=md_json_get(json,node,"deadline_ms");
+    return input>=0 && json->nodes[input].kind==MD_JSON_NUMBER && !strcmp(json->nodes[input].text,"256000") &&
+           evidence>=0 && json->nodes[evidence].kind==MD_JSON_NUMBER && !strcmp(json->nodes[evidence].text,"2000000") &&
+           actions>=0 && json->nodes[actions].kind==MD_JSON_NUMBER && !strcmp(json->nodes[actions].text,"32") &&
+           deadline>=0 && json->nodes[deadline].kind==MD_JSON_NUMBER && !strcmp(json->nodes[deadline].text,"30000");
+}
+
+static unsigned validate_legacy_envelope(const MdJson *json,const char *actor,const char *conversation,
+                                         const char *locale,const char **id,unsigned *version,
+                                         const char **text,size_t *text_size)
+{
+    static const char *const keys[]={"case_id","input_id","input_version","actor_id","text","locale",
+        "permissions","attachments","speech","purpose","output_path","context_ref","budget"};
+    if (json->nodes[0].kind!=MD_JSON_OBJECT ||
+        !envelope_keys(json,0,keys,sizeof keys/sizeof keys[0])) return 400u;
+    const char *case_id=NULL,*actor_id=NULL,*request_locale=NULL;
+    if (!required_id(json,0,"case_id",&case_id) || !required_id(json,0,"actor_id",&actor_id) ||
+        !required_id(json,0,"input_id",id) || !positive_integer(json,0,"input_version",version) ||
+        !required_id(json,0,"text",text) || !required_id(json,0,"locale",&request_locale)) return 400u;
+    if (strcmp(actor_id,actor) || strcmp(case_id,conversation)) return 403u;
+    if (strcmp(request_locale,locale)) return 409u;
+    int permissions=md_json_get(json,0,"permissions"),attachments=md_json_get(json,0,"attachments");
+    int budget=md_json_get(json,0,"budget");
+    if (permissions<0 || !default_permissions(json,permissions)) return 403u;
+    if ((attachments>=0 && !empty_array(json,attachments)) ||
+        !null_or_missing(json,md_json_get(json,0,"speech")) ||
+        !null_or_missing(json,md_json_get(json,0,"purpose")) ||
+        !null_or_missing(json,md_json_get(json,0,"output_path")) ||
+        !null_or_missing(json,md_json_get(json,0,"context_ref")) ||
+        budget<0 || !default_budget(json,budget)) return 422u;
+    int input=md_json_get(json,0,"text");
+    *text_size=json->nodes[input].text_len;
+    if (!*text_size || *text_size>MD_RECORD_LIMIT || memchr(*text,'\0',*text_size)) return 413u;
+    return 0;
+}
+
 static bool write_result(HttpSocket socket,MdStatus status,MdResult *result,const char *token)
 {
     char *body=malloc(HTTP_RESPONSE_CAP);
@@ -356,7 +465,9 @@ static bool write_result(HttpSocket socket,MdStatus status,MdResult *result,cons
     HttpWriter writer={body,0,HTTP_RESPONSE_CAP,true};
     char number[24];
     int n=snprintf(number,sizeof number,"%u",(unsigned)status);
-    writer_text(&writer,"{\"status\":");
+    writer_text(&writer,"{\"api_version\":");
+    writer_json(&writer,MINIDORA_C_API_VERSION);
+    writer_text(&writer,",\"status\":");
     if (n<=0 || (size_t)n>=sizeof number) writer.ok=false;
     else writer_bytes(&writer,number,(size_t)n);
     writer_text(&writer,",\"text\":"); writer_json(&writer,result->text);
@@ -369,6 +480,94 @@ static bool write_result(HttpSocket socket,MdStatus status,MdResult *result,cons
     bool ok=writer.ok && send_response(socket,200,"OK","application/json; charset=utf-8",
                                        body,writer.size,token);
     free(body);
+    return ok;
+}
+
+static bool json_text(const MdJson *json,int object,const char *key,const char **value)
+{
+    if (object<0) return false;
+    int node=md_json_get(json,object,key);
+    if (node<0 || json->nodes[node].kind!=MD_JSON_STRING ||
+        memchr(json->nodes[node].text,'\0',json->nodes[node].text_len)) return false;
+    *value=json->nodes[node].text;
+    return true;
+}
+
+static bool write_stream_record(HttpWriter *writer,MdStatus status,const MdResult *result,
+                                const char *input_id,unsigned input_version)
+{
+    if (!result->wire || !result->text || status==MD_ERROR) return false;
+    MdJson decision;
+    const char *id=NULL,*state=NULL,*adoption=NULL,*reason=NULL,*lifecycle="SUSPEND";
+    if (!md_json_parse(&decision,result->wire,strlen(result->wire)) ||
+        !json_text(&decision,0,"識別",&id)) return false;
+    int body=md_json_get(&decision,0,"本体");
+    if (body<0 || !json_text(&decision,body,"状態",&state) ||
+        !json_text(&decision,body,"採否",&adoption)) return false;
+    (void)json_text(&decision,body,"理由",&reason);
+    if (status==MD_REJECTED || !strcmp(adoption,"不採用")) lifecycle="REJECT";
+    else if (!strcmp(state,"取消") || !strcmp(state,"取消済み")) lifecycle="CANCEL";
+    else if (!strcmp(state,"回答確定") && !strcmp(adoption,"採用")) lifecycle="COMMIT";
+    writer_text(writer,"{\"id\":"); writer_json(writer,id);
+    writer_text(writer,",\"input_id\":"); writer_json(writer,input_id);
+    writer_text(writer,",\"input_version\":");
+    char number[24];
+    int count=snprintf(number,sizeof number,"%u",input_version);
+    if (count<=0 || (size_t)count>=sizeof number) writer->ok=false;
+    else writer_bytes(writer,number,(size_t)count);
+    writer_text(writer,",\"lifecycle\":"); writer_json(writer,lifecycle);
+    writer_text(writer,",\"text\":"); writer_json(writer,result->text);
+    writer_text(writer,",\"reason\":"); writer_json(writer,reason);
+    writer_text(writer,",\"guarantee\":\"UNKNOWN\",\"calculation\":null,\"content_plan\":null,\"render\":null,\"receipts\":[],\"evidence\":[],\"dependencies\":[],\"actor_memory_revision\":null,\"execution_graph_ref\":null,\"branch_outcomes\":[],\"c_wire\":");
+    writer_text(writer,result->wire);
+    writer_text(writer,"}");
+    return writer->ok;
+}
+
+static bool send_stream_result(HttpSocket socket,MdStatus status,const MdResult *result,
+                               const char *case_id,const char *input_id,unsigned input_version,
+                               const char *token)
+{
+    char *body=malloc(HTTP_RESPONSE_CAP);
+    if (!body) return send_error(socket,500,"Internal Server Error","Response allocation failed",token);
+    HttpWriter writer={body,0,HTTP_RESPONSE_CAP,true};
+    char stream_id[2u*HTTP_SESSION_ID_LIMIT+2u];
+    int size=snprintf(stream_id,sizeof stream_id,"%s:%s",case_id,input_id);
+    if (size<=0 || (size_t)size>=sizeof stream_id || status==MD_ERROR) {
+        free(body);
+        return send_error(socket,409,"Conflict","The C session did not produce a final result",token);
+    }
+    writer_text(&writer,"event: provisional\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
+    writer_json(&writer,stream_id);
+    writer_text(&writer,",\"input_id\":"); writer_json(&writer,input_id);
+    writer_text(&writer,",\"phase\":\"PROVISIONAL\",\"authority\":\"NONE\",\"content\":null}\n\n");
+    MdJson decision;
+    const char *id=NULL,*state=NULL,*adoption=NULL;
+    const char *lifecycle="SUSPEND";
+    if (!result->wire || !result->text || !md_json_parse(&decision,result->wire,strlen(result->wire)) ||
+        !json_text(&decision,0,"識別",&id) ||
+        !json_text(&decision,md_json_get(&decision,0,"本体"),"状態",&state) ||
+        !json_text(&decision,md_json_get(&decision,0,"本体"),"採否",&adoption)) writer.ok=false;
+    if (writer.ok) {
+        if (status==MD_REJECTED || !strcmp(adoption,"不採用")) lifecycle="REJECT";
+        else if (!strcmp(state,"取消") || !strcmp(state,"取消済み")) lifecycle="CANCEL";
+        else if (!strcmp(state,"回答確定") && !strcmp(adoption,"採用")) lifecycle="COMMIT";
+    }
+    if (writer.ok && strcmp(lifecycle,"COMMIT")) {
+        writer_text(&writer,"event: invalidated\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
+        writer_json(&writer,stream_id);
+        writer_text(&writer,",\"phase\":\"INVALIDATED\",\"authority\":\"NONE\",\"reason\":\"CORE_TERMINAL_RESULT_NOT_COMMIT\"}\n\n");
+    }
+    if (writer.ok) {
+        writer_text(&writer,"event: final\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
+        writer_json(&writer,stream_id);
+        writer_text(&writer,",\"phase\":\"FINAL\",\"result\":");
+        (void)write_stream_record(&writer,status,result,input_id,input_version);
+        writer_text(&writer,"}\n\n");
+    }
+    bool ok=writer.ok && send_response(socket,200,"OK","text/event-stream; charset=utf-8",body,writer.size,token);
+    free(body);
+    if (!ok && !writer.ok) return send_error(socket,409,"Conflict","The C session result could not be represented by the stream contract",token);
     return ok;
 }
 
@@ -478,6 +677,19 @@ static bool make_random_token(char token[65])
         token[i*2u+1u]=hex[bytes[i]&15u];
     }
     token[64]='\0';
+    return true;
+}
+
+static bool make_browser_token(char token[65])
+{
+    const char *configured=getenv("MINIDORA_API_TOKEN");
+    if (!configured || !*configured) return make_random_token(token);
+    if (strlen(configured)!=64u) return false;
+    for (size_t i=0;i<64u;++i) {
+        unsigned char c=(unsigned char)configured[i];
+        if (!((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))) return false;
+    }
+    memcpy(token,configured,65u);
     return true;
 }
 
@@ -700,7 +912,8 @@ static bool set_socket_timeout(HttpSocket socket)
 }
 
 static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
-                          const char *locale,const char *token,const char *page,
+                          const char *locale,const char *actor,const char *conversation,
+                          const char *token,const char *page,
                           const char *preview_root,const char *knowledge)
 {
     char data[HTTP_REQUEST_CAP];
@@ -766,8 +979,53 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
         }
         return send_history(client,session,token);
     }
-    if (!request_token(&request,token,expected_origin,true))
-        return send_error(client,403,"Forbidden","Same-origin token required",token);
+    bool legacy_stream=!strcmp(request.path,"/v1/execute/stream");
+    bool legacy_execute=!strcmp(request.path,"/v1/execute") || legacy_stream;
+    bool legacy_health=!strcmp(request.path,"/health");
+    if (!request_token(&request,token,expected_origin,!(legacy_execute || legacy_health)))
+        return send_error(client,403,"Forbidden","Same-origin token or bearer authorization required",token);
+    if (legacy_health) {
+        if (preview_root || strcmp(request.method,"GET") || body_size)
+            return send_error(client,404,"Not Found","Route not found",token);
+        char body[160];
+        int size=snprintf(body,sizeof body,"{\"status\":\"ok\",\"api_version\":\"%s\",\"version\":\"%s\"}",
+                          MINIDORA_C_API_VERSION,md_version());
+        return size>0 && (size_t)size<sizeof body ?
+            send_response(client,200,"OK","application/json; charset=utf-8",body,(size_t)size,token) :
+            send_error(client,500,"Internal Server Error","Health response could not be prepared",token);
+    }
+    if (legacy_execute) {
+        if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
+        if (strcmp(request.method,"POST")) return send_error(client,404,"Not Found","Route not found",token);
+        if (!request.has_content_type || strcmp(request.content_type,"application/json") || !body_size)
+            return send_error(client,415,"Unsupported Media Type","Expected a RequestEnvelope JSON body",token);
+        if (legacy_stream && (!request.has_accept || strcmp(request.accept,"text/event-stream")))
+            return send_error(client,406,"Not Acceptable","The stream route requires Accept: text/event-stream",token);
+        MdJson json;
+        const char *id=NULL,*input=NULL;
+        unsigned version=0;
+        size_t input_size=0;
+        const char *body=data+header_end;
+        if (!md_json_parse(&json,body,body_size))
+            return send_error(client,400,"Bad Request","RequestEnvelope JSON is invalid or exceeds the supported limit",token);
+        unsigned invalid=validate_legacy_envelope(&json,actor,conversation,locale,&id,&version,&input,&input_size);
+        if (invalid) {
+            const char *message=invalid==403u ? "Request identity or permissions exceed this local session." :
+                invalid==409u ? "Request locale differs from the configured session." :
+                invalid==413u ? "Text input exceeds the C session limit." :
+                invalid==422u ? "This C endpoint accepts text-only requests with its default resource budget." :
+                "RequestEnvelope fields are invalid or unsupported.";
+            const char *reason=invalid==403u?"Forbidden":invalid==409u?"Conflict":
+                invalid==413u?"Content Too Large":invalid==422u?"Unprocessable Content":"Bad Request";
+            return send_error(client,invalid,reason,message,token);
+        }
+        MdResult result={0};
+        MdStatus status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
+        bool sent=legacy_stream ? send_stream_result(client,status,&result,conversation,id,version,token) :
+                                 write_result(client,status,&result,token);
+        md_result_release(&result);
+        return sent;
+    }
     if (strcmp(request.method,"POST") || strcmp(request.path,"/api/turn"))
         return send_error(client,404,"Not Found","Route not found",token);
     if (!request.has_content_type || strcmp(request.content_type,"application/json") || !body_size)
@@ -805,10 +1063,12 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
 }
 
 static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *locale,
+                                   const char *actor,const char *conversation,
                                    const char *knowledge,bool preview)
 {
     if ((!preview && !session) || !port || port>65535u || !locale ||
-        (strcmp(locale,"ja") && strcmp(locale,"en"))) return MD_REJECTED;
+        (strcmp(locale,"ja") && strcmp(locale,"en")) ||
+        (!preview && (!actor || !conversation))) return MD_REJECTED;
 #ifdef _WIN32
     if (preview) return MD_REJECTED;
 #endif
@@ -825,7 +1085,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
     bool signals_installed=false;
 #endif
     HttpSocket listener=HTTP_INVALID_SOCKET;
-    if (!make_random_token(token) || !make_browser_page(page,locale,token)) goto done;
+    if (!make_browser_token(token) || !make_browser_page(page,locale,token)) goto done;
 #ifdef _WIN32
     WSADATA winsock;
     if (WSAStartup(MAKEWORD(2,2),&winsock)!=0) goto done;
@@ -886,7 +1146,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
         if (!preview && (peer.sin_family!=AF_INET || ntohl(peer.sin_addr.s_addr)!=INADDR_LOOPBACK)) {
             (void)send_error(client,403,"Forbidden","Loopback clients only",token);
         } else {
-            (void)handle_client(client,session,port,locale,token,page,
+            (void)handle_client(client,session,port,locale,actor,conversation,token,page,
                                 preview?state_root:NULL,knowledge);
         }
         http_close(client);
@@ -905,12 +1165,14 @@ done:
     return status;
 }
 
-MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale)
+MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale,
+                               const char *actor,const char *conversation)
 {
-    return http_browser_serve(session,port,locale,NULL,false);
+    return http_browser_serve(session,port,locale,actor,conversation,NULL,false);
 }
 
 MdStatus md_http_browser_serve_preview(unsigned port,const char *locale,const char *knowledge)
 {
-    return http_browser_serve(NULL,port,locale,knowledge,true);
+    return http_browser_serve(NULL,port,locale,NULL,NULL,knowledge,true);
 }
+
