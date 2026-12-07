@@ -1208,7 +1208,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             continue;
         }
 
-        bool purpose_request=choice && md_purpose_request(line);
+        bool purpose_request=choice && !document_count && !part_count && !leading_source &&
+                             md_purpose_request(line);
         if (choice && !purpose_request && !strncmp(line,"/profile",8) &&
             (!line[8] || line[8]==' ' || line[8]=='\t')) {
             if (!profile_command(session,choice,profiles,actor,parts,part_count,line+8,locale)) {

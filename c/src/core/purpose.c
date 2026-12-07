@@ -2,6 +2,7 @@
 #include "journal.h"
 #include "chat.h"
 #include "../input/input.h"
+#include "../input/surface.h"
 #include "../input/web.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -254,40 +255,25 @@ bool md_purpose_review(const MdPurpose *p,const char *const *ids,MdWriter *w)
     return w->ok;
 }
 
-/* A bounded document request grammar; arbitrary instructions remain chat. */
+/* Keep profile control explicit and reuse the shared document grammar for prose. */
 bool md_purpose_request(const char *text)
 {
     if (!text) return false;
-    char compact[192];
+    char command[32];
     size_t n=0;
     for (const unsigned char *p=(const unsigned char *)text;*p;++p) {
         if (*p==' ' || *p=='\t') continue;
-        if (n+1>=sizeof compact) return false;
-        compact[n++]=(char)(*p>='A'&&*p<='Z'? *p+32:*p);
+        if (n+1>=sizeof command) { n=0; break; }
+        command[n++]=(char)(*p>='A'&&*p<='Z'? *p+32:*p);
     }
-    compact[n]='\0';
-    if (!strcmp(compact,"/profilerun")) return true;
-    const char *const subject[]={"用途の","設定した","選択した","保存した"};
-    const char *const object[]={"資料","文書","添付資料"};
-    const char *const verb[]={"を確認して","を読んで","を調べて"};
-    for (size_t i=0;i<sizeof subject/sizeof *subject;++i) {
-        size_t a=strlen(subject[i]); if (strncmp(compact,subject[i],a)) continue;
-        for (size_t j=0;j<sizeof object/sizeof *object;++j) {
-            size_t b=strlen(object[j]); if (strncmp(compact+a,object[j],b)) continue;
-            for (size_t k=0;k<sizeof verb/sizeof *verb;++k) {
-                size_t c=strlen(verb[k]); if (strncmp(compact+a+b,verb[k],c)) continue;
-                const char *tail=compact+a+b+c;
-                if (!strncmp(tail,"ください",strlen("ください"))) tail+=strlen("ください");
-                return !*tail || !strcmp(tail,"。");
-            }
-        }
-    }
-    const char *v=compact;
-    if (!strncmp(v,"review",6)) v+=6; else if (!strncmp(v,"check",5)) v+=5;
-    else if (!strncmp(v,"read",4)) v+=4; else return false;
-    if (!strncmp(v,"the",3)) v+=3;
-    if (!strncmp(v,"saved",5)) v+=5;
-    if (strncmp(v,"profile",7)) return false;
-    v+=7;
-    return !strcmp(v,"documents") || !strcmp(v,"documents.") || !strcmp(v,"document") || !strcmp(v,"document.");
+    command[n]='\0';
+    if (!strcmp(command,"/profilerun")) return true;
+
+    size_t bytes=strlen(text);
+    MdSurfaceDocument request={0};
+    if (!bytes || bytes>MD_TEXT_LIMIT || !md_surface_parse_chat(text,bytes,&request) || !request.count)
+        return false;
+    for (size_t i=0;i<request.count;++i)
+        if (request.clauses[i].kind!=MD_SURFACE_DOCUMENT) return false;
+    return true;
 }
