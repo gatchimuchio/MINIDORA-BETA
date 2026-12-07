@@ -11647,7 +11647,7 @@ typedef struct {
 } CapabilityContractProfile;
 
 struct SpecializedCapability {
-    const char *operation, *target, *id, *version;
+    const char *operation, *target, *purpose, *id, *version;
     const char *applicability_ref;
     const CapabilityContractProfile *contract;
     const char *invoker;
@@ -11807,11 +11807,11 @@ static const CapabilityHistoryLink capability_history_links[] = {
 };
 
 #define REGISTER_SPECIALIZED(op, target, id, fn, profile) \
-    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, NULL, fn}
+    {op, target, "専門処理", id, "1", "core.specialized.operation-target.v1", &profile, #fn, NULL, fn}
 #define REGISTER_CONTINUATION(op, target, id, from, fn, profile) \
-    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, from, fn}
-#define REGISTER_PORT(op, target, id, ref, fn, profile) \
-    {op, target, id, "1", ref, &profile, #fn, NULL, NULL}
+    {op, target, "専門処理", id, "1", "core.specialized.operation-target.v1", &profile, #fn, from, fn}
+#define REGISTER_PORT(op, target, purpose, id, ref, fn, profile) \
+    {op, target, purpose, id, "1", ref, &profile, #fn, NULL, NULL}
 
 /* Core-selected operations use a pure evaluator or a registered action port.
  * Network retrieval and result export retain their separate authority checks. */
@@ -11851,7 +11851,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     REGISTER_SPECIALIZED("会話文脈更新","会話文脈","contextual-dialogue-event",evaluate_discourse,capability_state),
     REGISTER_SPECIALIZED("会話結果選択","会話文脈","context-result-selection",evaluate_context_result_selection,capability_state),
     REGISTER_SPECIALIZED("主体記憶","会話文脈","actor-memory",evaluate_actor_memory,capability_state),
-    REGISTER_PORT("書誌候補探索","公開資料","web-metadata-candidates","web.catalog.query.v1",dispatch_web,capability_web_catalog),
+    REGISTER_PORT("書誌候補探索","公開資料","原典候補の探索","web-metadata-candidates","web.catalog.query.v1",dispatch_web,capability_web_catalog),
     REGISTER_SPECIALIZED("ニュース本文選択","資料","dated-news-evidence",evaluate_saved_news,capability_evidence),
     REGISTER_CONTINUATION("ニュース記事照会","資料","dated-news-source-selection","dated-news-evidence",evaluate_news_article,capability_evidence),
     REGISTER_SPECIALIZED("複素行列判定","資料","complex-matrix-classification",evaluate_specialized_science,capability_analysis),
@@ -11938,7 +11938,7 @@ static const SpecializedCapability *select_specialized(const MdJson *j, int name
     for (size_t i = 0; i < sizeof specialized_capabilities/sizeof *specialized_capabilities; ++i)
         if (str_is(j,name,specialized_capabilities[i].operation)) {
             *recognized=true;
-            if (!str_is(j,purpose,"専門処理") ||
+            if (!str_is(j,purpose,specialized_capabilities[i].purpose) ||
                 !str_is(j,target,specialized_capabilities[i].target)) return NULL;
             return &specialized_capabilities[i];
         }
