@@ -9,7 +9,7 @@ if not defined SOURCE_COMMIT (
     goto failed
 )
 set "SOURCE_SHORT="
-for /f "tokens=*" %%i in ('git rev-parse --short=12 --verify HEAD') do set "SOURCE_SHORT=%%i"
+set "SOURCE_SHORT=%SOURCE_COMMIT:~0,12%"
 if not defined SOURCE_SHORT (
     >&2 echo The source commit identifier could not be shortened.
     goto failed
