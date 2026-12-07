@@ -335,6 +335,66 @@ static bool number_token(const char *s, size_t n, uint64_t *value)
     return true;
 }
 
+typedef struct { char word[128]; size_t length; } EnglishForm;
+
+static void add_english_form(EnglishForm forms[6],size_t *count,const char *word,size_t length,char suffix)
+{
+    size_t total=length+(suffix?1u:0u);
+    if (total>=sizeof forms[0].word || *count==6u) return;
+    for (size_t i=0;i<*count;++i)
+        if (forms[i].length==total && !memcmp(forms[i].word,word,length) &&
+            (!suffix || forms[i].word[length]==suffix)) return;
+    memcpy(forms[*count].word,word,length);
+    if (suffix) forms[*count].word[length]=suffix;
+    forms[*count].word[total]='\0';
+    forms[*count].length=total;
+    ++*count;
+}
+
+static bool english_vowel(char c)
+{
+    return c=='a' || c=='e' || c=='i' || c=='o' || c=='u';
+}
+
+static size_t english_inflections(const char *source,size_t length,EnglishForm forms[6])
+{
+    char word[128];
+    if (!length || length>=sizeof word) return 0;
+    for (size_t i=0;i<length;++i) {
+        unsigned char c=(unsigned char)source[i];
+        word[i]=(char)(c>='A' && c<='Z' ? c+('a'-'A') : c);
+    }
+    word[length]='\0';
+    size_t count=0u, stem=length;
+    if (length>3u && (!memcmp(word+length-3u,"ies",3u) || !memcmp(word+length-3u,"ied",3u))) {
+        add_english_form(forms,&count,word,length-3u,'y');
+    } else if (length>3u && !memcmp(word+length-3u,"ing",3u)) {
+        stem=length-3u;
+        add_english_form(forms,&count,word,stem,0);
+        if (stem>1u && word[stem-1u]==word[stem-2u] && !english_vowel(word[stem-1u]))
+            add_english_form(forms,&count,word,stem-1u,0);
+        add_english_form(forms,&count,word,stem,'e');
+    } else if (length>2u && !memcmp(word+length-2u,"ed",2u)) {
+        stem=length-2u;
+        add_english_form(forms,&count,word,stem,0);
+        if (stem>1u && word[stem-1u]==word[stem-2u] && !english_vowel(word[stem-1u]))
+            add_english_form(forms,&count,word,stem-1u,0);
+        add_english_form(forms,&count,word,stem,'e');
+    } else if (length>2u && !memcmp(word+length-2u,"es",2u)) {
+        add_english_form(forms,&count,word,length-2u,0);
+        add_english_form(forms,&count,word,length-1u,0);
+    } else if (length>1u && word[length-1u]=='s' && word[length-2u]!='s') {
+        add_english_form(forms,&count,word,length-1u,0);
+    }
+    return count;
+}
+
+static bool english_surface_verb(TokenKind kind)
+{
+    return kind==ADD || kind==SUBTRACT || kind==MULTIPLY || kind==PRODUCT ||
+           kind==CALCULATE || kind==QUOTE_VERB;
+}
+
 static TokenKind english_word(const char *s, size_t n, bool enhanced)
 {
     for (size_t i = 0; i < sizeof english / sizeof *english; ++i)
@@ -344,11 +404,22 @@ static TokenKind english_word(const char *s, size_t n, bool enhanced)
             if (same_word(s,n,english_extended[i].spelling)) return english_extended[i].kind;
         uint64_t value;
         if (number_token(s,n,&value)) return NUMBER_WORD;
+        EnglishForm forms[6]={0};
+        size_t count=english_inflections(s,n,forms);
+        for (size_t f=0;f<count;++f) {
+            for (size_t i=0;i<sizeof english/sizeof *english;++i)
+                if (english_surface_verb(english[i].kind) &&
+                    same_word(forms[f].word,forms[f].length,english[i].spelling)) return english[i].kind;
+            for (size_t i=0;i<sizeof english_extended/sizeof *english_extended;++i)
+                if (english_surface_verb(english_extended[i].kind) &&
+                    same_word(forms[f].word,forms[f].length,english_extended[i].spelling))
+                    return english_extended[i].kind;
+        }
     }
     return NAME;
 }
 
-static const ChatLexeme *english_chat_word(const char *s, size_t n, bool dialogue)
+static const ChatLexeme *english_chat_word_exact(const char *s, size_t n, bool dialogue)
 {
     if (dialogue) {
         for (size_t i = 0; i < sizeof english_dialogue / sizeof *english_dialogue; ++i)
@@ -356,6 +427,25 @@ static const ChatLexeme *english_chat_word(const char *s, size_t n, bool dialogu
     }
     for (size_t i = 0; i < sizeof english_chat / sizeof *english_chat; ++i)
         if (same_word(s,n,english_chat[i].spelling)) return &english_chat[i];
+    return NULL;
+}
+
+static bool english_chat_verb(TokenKind kind)
+{
+    return kind==CHAT_ACTION || kind==WORK || kind==CAUSE || kind==MEAN ||
+           kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH;
+}
+
+static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue)
+{
+    const ChatLexeme *exact=english_chat_word_exact(s,n,dialogue);
+    if (exact) return exact;
+    EnglishForm forms[6]={0};
+    size_t count=english_inflections(s,n,forms);
+    for (size_t f=0;f<count;++f) {
+        const ChatLexeme *word=english_chat_word_exact(forms[f].word,forms[f].length,dialogue);
+        if (word && english_chat_verb(word->kind)) return word;
+    }
     return NULL;
 }
 
