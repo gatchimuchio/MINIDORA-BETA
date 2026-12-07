@@ -82,7 +82,7 @@ static const Lexeme japanese[] = {
     {"掛け算",MULTIPLY}, {"かけ算",MULTIPLY}, {"掛けて",MULTIPLY},
     {"かけて",MULTIPLY}, {"掛ける",MULTIPLY}, {"かける",MULTIPLY}, {"乗算",MULTIPLY},
     {"プラス",SIGN_PLUS}, {"マイナス",SIGN_MINUS},
-    {"と",AND}, {"に",TO}, {"から",FROM}, {"を",OBJECT}, {"は",TOPIC},
+    {"と",AND}, {"に",TO}, {"へ",TO}, {"から",FROM}, {"を",OBJECT}, {"は",TOPIC},
     {"計算してください",CALCULATE}, {"計算して",CALCULATE}, {"計算する",CALCULATE},
     {"計算",CALCULATE}, {"求めて",CALCULATE},
     {"計算しないで",NOWANT}, {"しないで",NOWANT},
@@ -184,7 +184,10 @@ static const ChatLexeme japanese_chat[] = {
     ACTION("列挙して","項目抽出"), ACTION("挙げて","項目抽出"),
     ACTION("比較して","比較"), ACTION("比べて","比較"), ACTION("比較","比較"),
     ACTION("整理して","整理"), ACTION("分類して","整理"), ACTION("整理","整理"),
-    ACTION("変換して","形式変換"), ACTION("変換","形式変換"), ACTION("にして","形式変換"),
+    ACTION("変換してください","形式変換"), ACTION("変換して","形式変換"),
+    ACTION("変換","形式変換"), ACTION("換算してください","形式変換"),
+    ACTION("換算して","形式変換"), ACTION("換算する","形式変換"),
+    ACTION("換算","形式変換"), ACTION("にして","形式変換"),
     ACTION("言い直して","再表示"), ACTION("再表示して","再表示"), ACTION("再表示","再表示"),
     ACTION("繰り返して","再表示"), ACTION("言い換えて","書換え"),
     ACTION("翻訳して","翻訳"), ACTION("訳して","翻訳"), ACTION("翻訳","翻訳"),
@@ -4211,13 +4214,19 @@ static bool conversion_document(Cursor c, MdSurface *out)
     return chat_target(c,&out->object,&out->object_kind,false) && document_operand(out->object_kind);
 }
 
+static bool conversion_action(const Cursor *c,size_t at)
+{
+    if (at>=c->end) return false;
+    const Token *token=&c->tokens[at];
+    return token->kind==SWITCH ||
+           (token->kind==CHAT_ACTION && token->value && !strcmp(token->value,"形式変換"));
+}
+
 static bool english_conversion(Cursor c, MdSurface *out)
 {
     bool imperative = take_word(&c,"convert");
     if (!imperative && c.profile.c70_revision >= 81u) {
-        bool conversion_action = peek(&c) == CHAT_ACTION && c.tokens[c.at].value &&
-                                 !strcmp(c.tokens[c.at].value,"形式変換");
-        if (conversion_action || peek(&c) == SWITCH) {
+        if (conversion_action(&c,c.at)) {
             ++c.at;
             imperative = true;
         }
@@ -4281,6 +4290,40 @@ static bool english_conversion(Cursor c, MdSurface *out)
 
 static bool japanese_conversion(Cursor c, MdSurface *out)
 {
+    if (c.profile.c70_revision>=82u) {
+        Cursor action=c;
+        while (action.end>action.at &&
+               (action.tokens[action.end-1u].kind==STOP || action.tokens[action.end-1u].kind==QUERY ||
+                action.tokens[action.end-1u].kind==PLEASE)) --action.end;
+        if (action.end>action.at && conversion_action(&action,action.end-1u)) {
+            --action.end;
+            Cursor quantity=action;
+            if (!numeric_amount(&quantity,&out->conversion_amount,true)) {
+                size_t source=action.at;
+                while (source<action.end && !token_is(&action,source,"から") &&
+                       !token_is(&action,source,"の")) ++source;
+                if (source==action.end) return false;
+                Cursor document=action;
+                document.end=source;
+                quantity=action;
+                quantity.at=source+1u;
+                if (!conversion_document(document,out) ||
+                    !numeric_amount(&quantity,&out->conversion_amount,true)) return false;
+            }
+            size_t boundary=quantity.at;
+            while (boundary<action.end && action.tokens[boundary].kind!=OBJECT &&
+                   !token_is(&action,boundary,"から")) ++boundary;
+            if (boundary==action.end) return false;
+            Cursor from=quantity,to=action;
+            from.end=boundary;
+            to.at=boundary+1u;
+            while (to.end>to.at && to.tokens[to.end-1u].kind==TO) --to.end;
+            if (!unit_span(from,&out->conversion_from) || !unit_span(to,&out->conversion_to))
+                return false;
+            out->kind=MD_SURFACE_CONVERSION;
+            return true;
+        }
+    }
     size_t finish = c.end;
     for (size_t i = c.at+1u; i < c.end; ++i) {
         Cursor suffix = c;
