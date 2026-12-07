@@ -1,0 +1,20 @@
+{"識別":"C70.O03","種類":"C80引渡し索引","版":"2.1","正本":"C70_LINEAGE.jsonl","正本SHA256":"3d43e15861f0be217c5d3a3277841a88eadd9546dea72cdc3b50c62e5eb64ef6","選定条件":"能力行の『C経路と対応条件』がC80を明示","対象件数":19,"施工境界":{"C70":"共通C入口で処理・結果・根拠・権限を結ぶ","C80":"各行に記載された旧入口・旧状態・OS・配備互換を閉じる"},"注意":"C80施工の完了を示さない。能力詳細は正本の同一能力IDを参照する。"}
+{"種類":"引渡し対象","能力ID":"PY-CLOUD-EVIDENCE","正本能力ID":"PY-CLOUD-EVIDENCE","C経路と対応条件":"C60/C70/C80"}
+{"種類":"引渡し対象","能力ID":"PY-BETA-TRIPATH","正本能力ID":"PY-BETA-TRIPATH","C経路と対応条件":"C10/C20/C80; 旧呼出契約はC80"}
+{"種類":"引渡し対象","能力ID":"RS-DOCUMENT-CSV","正本能力ID":"RS-DOCUMENT-CSV","C経路と対応条件":"C70/C80"}
+{"種類":"引渡し対象","能力ID":"RS-STATE-NATIVE","正本能力ID":"RS-STATE-NATIVE","C経路と対応条件":"C20/C80"}
+{"種類":"引渡し対象","能力ID":"RS-V5-UNKNOWN-RECONCILE","正本能力ID":"RS-V5-UNKNOWN-RECONCILE","C経路と対応条件":"C20/C70 実作用と証拠による再判定、旧保存の移送はC80"}
+{"種類":"引渡し対象","能力ID":"RS-V5-STATISTICS-REUSE","正本能力ID":"RS-V5-STATISTICS-REUSE","C経路と対応条件":"C70 型付き統計と追問、C80 組み込みとCLIの同値"}
+{"種類":"引渡し対象","能力ID":"RS-V61-COMPOSITE-DELIVERY","正本能力ID":"RS-V61-COMPOSITE-DELIVERY","C経路と対応条件":"C70 結合成果の許可保存、C80 旧パス指定と作用参照"}
+{"種類":"引渡し対象","能力ID":"RS-V6-LOOPBACK-CONSUMER","正本能力ID":"RS-V6-LOOPBACK-CONSUMER","C経路と対応条件":"C70 共通コア、C80 既存HTTP・ブラウザー・旧保存"}
+{"種類":"引渡し対象","能力ID":"RS-SCHEMA-ALPHA7-TO-8","正本能力ID":"RS-SCHEMA-ALPHA7-TO-8","C経路と対応条件":"C80 旧状態非破壊認識。C70.O03で検査入口を引き渡す"}
+{"種類":"引渡し対象","能力ID":"RS-ACTOR-MEMORY-SHARING","正本能力ID":"RS-ACTOR-MEMORY-SHARING","C経路と対応条件":"C20/C70 適用可能状態への汎化、C80設定移送"}
+{"種類":"引渡し対象","能力ID":"RS-CASE-FORK","正本能力ID":"RS-CASE-FORK","C経路と対応条件":"C20/C70 会話枝と固定参照、C80旧API"}
+{"種類":"引渡し対象","能力ID":"RS-ATTACH-PAGED","正本能力ID":"RS-ATTACH-PAGED","C経路と対応条件":"C40/C70 文書入力と局所本文検索、C80旧入口"}
+{"種類":"引渡し対象","能力ID":"RS-ATTACH-OCR","正本能力ID":"RS-ATTACH-OCR","C経路と対応条件":"C70 専門読取と根拠、C80旧添付・実Windows条件"}
+{"種類":"引渡し対象","能力ID":"RS-LOCAL-WASM","正本能力ID":"RS-LOCAL-WASM","C経路と対応条件":"C70 専門実行の同値・権限・有限性、C80旧入口"}
+{"種類":"引渡し対象","能力ID":"RS-LOCAL-VOICE-INPUT","正本能力ID":"RS-LOCAL-VOICE-INPUT","C経路と対応条件":"C40/C70 音声入力、C80対応OS・API"}
+{"種類":"引渡し対象","能力ID":"RS-LOCAL-VOICE-OUTPUT","正本能力ID":"RS-LOCAL-VOICE-OUTPUT","C経路と対応条件":"C70 音声出力・実成果と作用、C80旧媒体"}
+{"種類":"引渡し対象","能力ID":"RS-WEB-RESUME-SAVED-LISTING","正本能力ID":"RS-WEB-RESUME-SAVED-LISTING","C経路と対応条件":"C60/C70 候補再利用と旧本文上限、C80旧保存識別"}
+{"種類":"引渡し対象","能力ID":"RS-V5-SAME-GOAL-CONCURRENT","正本能力ID":"RS-V5-SAME-GOAL-CONCURRENT","C経路と対応条件":"C20/C70 作用一回性・排他、C80旧入力IDと失敗保存"}
+{"種類":"引渡し対象","能力ID":"RS-DOCUMENT-BOUND-CSV-AGGREGATION","正本能力ID":"RS-DOCUMENT-BOUND-CSV-AGGREGATION","C経路と対応条件":"C70.45の日英通常CLI。資料項目を等値条件へ束縛し、CSV・XLSX投影・混在表の数値列を正確に合計。WindowsはPDF・XLSX原本、WSLは保存した投影を再利用。旧ファイルパス入口の対応はC80。"}
