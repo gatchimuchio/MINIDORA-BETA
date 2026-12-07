@@ -10119,7 +10119,8 @@ static bool research_has_rated_support(const MdRelDirectMatches *direct,size_t q
 
 static unsigned research_direct_score(size_t sources)
 {
-    static const unsigned scores[]={0,100,135,150};
+    static const unsigned scores[]={0,RESEARCH_SCORE_SCALE,
+                                    135u*MD_REL_MATCH_SCALE,150u*MD_REL_MATCH_SCALE};
     return scores[sources<RESEARCH_CORROBORATIONS ? sources : RESEARCH_CORROBORATIONS];
 }
 
@@ -10341,7 +10342,7 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     if (corroborate) {
         size_t minimum=relation_selection ? 1u : 2u;
         unsigned threshold=ranked ? 60u*MD_REL_MATCH_SCALE : research_direct_score(minimum);
-        unsigned margin=ranked ? 15u*MD_REL_MATCH_SCALE : 15u;
+        unsigned margin=15u*MD_REL_MATCH_SCALE;
         bool eligible=best>=threshold && (!ranked || proof[selected].direct.count>=minimum);
         corroborated=eligible && best-second>=margin;
         if (eligible && !corroborated) conflict=true;
