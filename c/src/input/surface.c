@@ -2472,6 +2472,16 @@ static bool chat_body(Cursor c, MdSurface *out)
     return chat_targets(c,out);
 }
 
+static bool chat_action_body(Cursor c, MdSurface *out)
+{
+    if (chat_body(c,out)) return true;
+    if (c.at != c.end || !dialogue_since(&c,35u) || !out->operation) return false;
+    out->object = (MdSurfaceSpan){0};
+    out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    out->referenced_operation = NULL;
+    return true;
+}
+
 static bool object_and_modifiers(Cursor c, MdSurface *out, bool require_modifiers)
 {
     for (size_t i = c.at; i < c.end; ++i) {
@@ -2515,7 +2525,7 @@ static bool chat_suffix(Cursor c, MdSurface *out)
     if (object_and_modifiers(c,out,false)) return true;
     for (size_t i = c.at; i < c.end; ++i)
         if (c.tokens[i].kind == OBJECT) return false;
-    return chat_body(c,out);
+    return chat_action_body(c,out);
 }
 
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
@@ -2956,7 +2966,7 @@ static bool chat_request(Cursor c, MdSurface *out)
         trial.operation = c.tokens[c.at++].value;
         if (!strcmp(trial.operation,"項目抽出")) (void)take(&c,ACTION_PARTICLE);
         (void)take(&c,PLEASE);
-        if (!chat_body(c,&trial)) return false;
+        if (!chat_action_body(c,&trial)) return false;
     } else if (!chat_suffix(c,&trial)) {
         trial = *out;
         if (!chat_question(c,interrogative,&trial)) {
