@@ -12473,6 +12473,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
         .purpose = purpose, .audience = audience, .deadline = deadline,
         .keep_source_language = !locale, .deadline_kind = deadline_kind,
         .extended = (ctx->grammar >= MD_INPUT_C50_R3), .contextual = (ctx->grammar >= MD_INPUT_C50_R4),
+        .dictionary_modifiers = (ctx->grammar >= MD_INPUT_C70_R76),
         .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
         .aspectual = (ctx->grammar >= MD_INPUT_C50_R7), .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8),
         .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8), .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9),

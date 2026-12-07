@@ -245,6 +245,7 @@ static const Modifier manners[] = {
     {"carefully","慎重に"},{"slowly","ゆっくり"},{"quickly","素早く"},{"quietly","静かに"},
     {"accurately","正確に"},{"immediately","すぐに"},{"together","一緒に"},{"again","再び"}
 };
+#include "../../data/language/modifiers.inc"
 enum { ADJECTIVE_LIMIT = 3 };
 
 typedef enum { DET_NONE, DET_DEFINITE, DET_INDEFINITE, DET_THIS, DET_THAT, DET_ONE } Determiner;
@@ -335,7 +336,7 @@ typedef struct {
     Mood mood;
     unsigned adjunct;
     bool negative;
-    bool extended, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
+    bool extended, dictionary_modifiers, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
@@ -794,19 +795,78 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
     return true;
 }
 
-static const Modifier *adjective_english(Slice word) {
-    for (size_t i = 0; i < sizeof(adjectives)/sizeof(*adjectives); ++i)
-        if (folded(word,adjectives[i].en)) return &adjectives[i];
+static const Modifier *indexed_modifier_english(Slice word, const Modifier *const *index, size_t count) {
+    size_t low=0, high=count;
+    while (low<high) {
+        size_t middle=low+(high-low)/2u;
+        const char *key=index[middle]->en;
+        size_t key_bytes=strlen(key), shared=word.bytes<key_bytes ? word.bytes : key_bytes;
+        size_t at=0;
+        while (at<shared) {
+            unsigned a=fold((unsigned char)word.text[at]), b=fold((unsigned char)key[at]);
+            if (a<b) break;
+            if (a>b) break;
+            ++at;
+        }
+        int order=at<shared ?
+            fold((unsigned char)word.text[at])<fold((unsigned char)key[at]) ? -1 : 1 :
+            word.bytes<key_bytes ? -1 : word.bytes>key_bytes ? 1 : 0;
+        if (order<0) high=middle;
+        else if (order>0) low=middle+1u;
+        else return index[middle];
+    }
     return NULL;
 }
 
-static const Modifier *adjective_japanese(Slice *s) {
+static bool longer_modifier_prefix(Slice source, const Modifier *modifier, const Modifier **selected,
+                                   Slice *remainder, size_t *selected_bytes) {
+    Slice after=source;
+    if (!consume_prefix(&after,modifier->ja)) return false;
+    size_t consumed=source.bytes-after.bytes;
+    if (consumed>*selected_bytes) {
+        *selected=modifier;
+        *remainder=after;
+        *selected_bytes=consumed;
+    }
+    return true;
+}
+
+static const Modifier *modifier_japanese_prefix(Slice *source, const Modifier *curated, size_t curated_count,
+                                                const Modifier *const *generated, size_t generated_count) {
+    const Modifier *selected=NULL;
+    Slice remainder={0};
+    size_t selected_bytes=0;
+    for (size_t i=0;i<curated_count;++i)
+        (void)longer_modifier_prefix(*source,&curated[i],&selected,&remainder,&selected_bytes);
+    for (size_t i=0;i<generated_count;++i)
+        (void)longer_modifier_prefix(*source,generated[i],&selected,&remainder,&selected_bytes);
+    if (!selected) return NULL;
+    *source=remainder;
+    return selected;
+}
+
+static size_t adjective_count(bool dictionary_modifiers) {
+    return sizeof(adjectives)/sizeof(*adjectives)+
+           (dictionary_modifiers ? sizeof(md_generated_adjectives)/sizeof(*md_generated_adjectives) : 0u);
+}
+
+static const Modifier *adjective_at(size_t index, bool dictionary_modifiers) {
+    size_t curated=sizeof(adjectives)/sizeof(*adjectives);
+    return index<curated || !dictionary_modifiers ? &adjectives[index] : &md_generated_adjectives[index-curated];
+}
+
+static const Modifier *adjective_english(Slice word, bool dictionary_modifiers) {
     for (size_t i = 0; i < sizeof(adjectives)/sizeof(*adjectives); ++i)
-        if (consume_prefix(s,adjectives[i].ja)) {
-            *s = trim(*s);
-            return &adjectives[i];
-        }
-    return NULL;
+        if (folded(word,adjectives[i].en)) return &adjectives[i];
+    if (!dictionary_modifiers) return NULL;
+    return indexed_modifier_english(word,md_generated_adjectives_en,
+                                    sizeof(md_generated_adjectives_en)/sizeof(*md_generated_adjectives_en));
+}
+
+static const Modifier *adjective_japanese(Slice *s, bool dictionary_modifiers) {
+    return modifier_japanese_prefix(s,adjectives,sizeof(adjectives)/sizeof(*adjectives),
+                                    dictionary_modifiers ? md_generated_adjectives_ja : NULL,
+                                    dictionary_modifiers ? sizeof(md_generated_adjectives_ja)/sizeof(*md_generated_adjectives_ja) : 0u);
 }
 
 static bool single_quoted_name(Slice name) {
@@ -851,7 +911,8 @@ static bool japanese_nominal(Slice s, bool object, bool case_marked, const Claus
     if (plural && d == DET_ONE) return false;
     const Modifier *modifiers[ADJECTIVE_LIMIT];
     size_t count = 0;
-    while (grammar->extended && count < ADJECTIVE_LIMIT && (modifiers[count] = adjective_japanese(&s))) ++count;
+    while (grammar->extended && count < ADJECTIVE_LIMIT &&
+           (modifiers[count] = adjective_japanese(&s,grammar->dictionary_modifiers))) ++count;
     if (case_marked && grammar->mood==QUESTION && grammar->opaque_nouns && dialogue_wh_nominal(s,false)) {
         *e = (Nominal){.opaque=true,.surface=s,.determiner=d,.plural=plural};
     } else if (!noun_value(s,false,object,d,grammar,plural,e)) {
@@ -928,7 +989,8 @@ static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool obj
     }
     const Modifier *modifiers[ADJECTIVE_LIMIT];
     size_t used = 0;
-    while (grammar->extended && used < ADJECTIVE_LIMIT && (modifiers[used] = adjective_english(s))) {
+    while (grammar->extended && used < ADJECTIVE_LIMIT &&
+           (modifiers[used] = adjective_english(s,grammar->dictionary_modifiers))) {
         if (++*cursor >= count) return false;
         s = terms[*cursor];
         ++used;
@@ -1549,10 +1611,12 @@ static bool verb_available(const Clause *clause, const Verb *verb, bool english)
            (!(verb->flags & VB_ENGLISH_ONLY) || english) && (!(verb->flags & VB_JAPANESE_ONLY) || !english);
 }
 
-static const Modifier *manner_english(Slice word) {
+static const Modifier *manner_english(Slice word, bool dictionary_modifiers) {
     for (size_t i = 0; i < sizeof(manners)/sizeof(*manners); ++i)
         if (exact(word,manners[i].en)) return &manners[i];
-    return NULL;
+    if (!dictionary_modifiers) return NULL;
+    return indexed_modifier_english(word,md_generated_adverbs_en,
+                                    sizeof(md_generated_adverbs_en)/sizeof(*md_generated_adverbs_en));
 }
 
 static int english_double_object(Slice *tokens, size_t n, size_t at, Clause *c) {
@@ -1712,7 +1776,7 @@ static bool predicate_words_match(const Slice *tokens, const char *const *words)
 
 static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
     if (c->extended && at < n) {
-        const Modifier *last = manner_english(tokens[n-1]);
+        const Modifier *last = manner_english(tokens[n-1],c->dictionary_modifiers);
         if (last) {
             if (c->manner || c->negative) return false;
             c->manner = last;
@@ -1982,7 +2046,7 @@ static bool english_predicative(Slice word, Clause *c) {
             c->predicate = &predicates[i];
             return true;
         }
-    if (c->semantic_roles) c->quality = predicate_quality(adjective_english(word));
+    if (c->semantic_roles) c->quality = predicate_quality(adjective_english(word,c->dictionary_modifiers));
     if (!c->quality && c->predicative_aspect) {
         const StateWord *state = state_word(word);
         if (state && (state->adjective.ja || state->japanese_verb)) {
@@ -2128,7 +2192,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
         !consume_not(tokens,n,&at,&c->negative))) return false;
     c->future_auxiliary = has_aux && c->tense == FUTURE;
     if (at == n) return false;
-    if (c->extended && (c->manner = manner_english(tokens[at]))) {
+    if (c->extended && (c->manner = manner_english(tokens[at],c->dictionary_modifiers))) {
         if (c->negative || ++at == n) return false;
     }
     form = tokens[at++];
@@ -2212,7 +2276,7 @@ static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
         at += 2;
     }
     if (at == n) return false;
-    if (c->extended && (c->manner = manner_english(tokens[at]))) {
+    if (c->extended && (c->manner = manner_english(tokens[at],c->dictionary_modifiers))) {
         if (c->negative || ++at == n) return false;
     }
     Slice form = tokens[at++];
@@ -2269,7 +2333,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     Clause frame = {.time=time,.time_surface=time_surface,.observations=o->observations,
                     .interaction_activity=o->interaction_activity,
                     .nominal_relations=o->nominal_relations,
-                    .extended=o->extended,.contextual=o->contextual,
+                    .extended=o->extended,.dictionary_modifiers=o->dictionary_modifiers,.contextual=o->contextual,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
                     .strict_role_proof=o->strict_role_proof,
@@ -2401,14 +2465,17 @@ static bool japanese_arguments(Slice s, Clause *c) {
         }
     }
     if (c->extended && !c->manner && !c->negative) {
-        for (size_t i = 0; i < sizeof(manners)/sizeof(*manners); ++i) {
-            Slice rest = s;
-            if (!consume_prefix(&rest,manners[i].ja)) continue;
+        Slice rest=s;
+        const Modifier *manner=modifier_japanese_prefix(&rest,manners,sizeof(manners)/sizeof(*manners),
+                                                         c->dictionary_modifiers ? md_generated_adverbs_ja : NULL,
+                                                         c->dictionary_modifiers ? sizeof(md_generated_adverbs_ja)/sizeof(*md_generated_adverbs_ja) : 0u);
+        if (manner) {
             Clause trial = *c;
-            trial.manner = &manners[i];
-            if (!japanese_arguments(after_japanese_constituent(rest,&trial),&trial)) continue;
-            *c = trial;
-            return true;
+            trial.manner = manner;
+            if (japanese_arguments(after_japanese_constituent(rest,&trial),&trial)) {
+                *c = trial;
+                return true;
+            }
         }
     }
     static const ArgumentRelation position_particles[] = {
@@ -2554,6 +2621,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
         }
     size_t verb_count;
     const Verb *inventory = clause_verbs(&(Clause){.semantic_roles=o->semantic_roles},&verb_count);
+    size_t adjectives_count=adjective_count(o->dictionary_modifiers);
     ClauseChoice choice = {0};
     size_t inventory_types = o->observations ? (o->interaction_activity ? 5u : 4u) :
                              o->predicative_aspect ? 7u : o->semantic_roles ? 3u : 2u;
@@ -2562,12 +2630,13 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
         bool position = type == 5, typed_quality = type == 6;
         unsigned aspects = o->predicative_aspect && type != 0 && !position ? STATE_PERSIST+1u : 1u;
         size_t n = type == 0 ? verb_count : type == 1 ? sizeof(predicates)/sizeof(*predicates) :
-                    type == 2 ? sizeof(adjectives)/sizeof(*adjectives) :
+                    type == 2 ? adjectives_count :
                     position ? 2u : typed_quality ? sizeof(predicative_senses)/sizeof(*predicative_senses) :
                     sizeof(state_words)/sizeof(*state_words);
         for (size_t candidate = 0; candidate < n*aspects; ++candidate) {
             size_t entry = candidate % n;
-            const char *basic = type == 1 ? predicates[entry].en : type == 2 ? adjectives[entry].en : NULL;
+            const Modifier *adjective = type == 2 ? adjective_at(entry,o->dictionary_modifiers) : NULL;
+            const char *basic = type == 1 ? predicates[entry].en : adjective ? adjective->en : NULL;
             if (o->predicative_aspect && basic && predicative_sense(slice(basic,strlen(basic)))) continue;
             const StateWord *observation = type == 3 || type == 4 ? &state_words[entry] : NULL;
             const Verb *state_verb = type == 4 ? observation->japanese_alternate :
@@ -2595,6 +2664,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.interaction_activity = o->interaction_activity;
                 c.nominal_relations = o->nominal_relations;
                 c.extended = o->extended;
+                c.dictionary_modifiers = o->dictionary_modifiers;
                 c.contextual = o->contextual;
                 c.lexical_entities = o->discourse;
                 c.semantic_roles = o->semantic_roles;
@@ -2639,7 +2709,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 } else if (observation) {
                     c.quality = &observation->adjective;
                 } else if (!position) {
-                    c.quality = predicate_quality(&adjectives[entry]);
+                    c.quality = predicate_quality(adjective);
                     if (!c.quality) continue;
                 }
 
@@ -3149,7 +3219,8 @@ static bool opaque_english_predicate(Slice word) {
 }
 
 static Clause opaque_grammar(const MdLanguageOptions *options) {
-    return (Clause){.extended=options->extended,.contextual=options->contextual,.aspectual=options->aspectual,
+    return (Clause){.extended=options->extended,.dictionary_modifiers=options->dictionary_modifiers,
+                    .contextual=options->contextual,.aspectual=options->aspectual,
                     .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .strict_role_proof=options->strict_role_proof,
