@@ -12,6 +12,8 @@ c\package\windows\build.cmd
 
 インストーラは `c\dist\MINIDORA-C-0.1.0-dev.C90-Setup.exe` に生成されます。実行物は `bin`、同梱の知識JSONLと索引は `data\knowledge` に入り、利用案内と出典表示も同梱されます。スタートメニューのショートカットが通常の起動口です。会話は `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` に保存され、次回も同じファイルから再開します。
 
+インストール完了画面から、その保存先を使ってCLIを起動できます。
+
 ソースからビルドする場合は、Visual Studio 2022 Build ToolsのC++ワークロードとWindows SDKを用意し、`c\build.cmd` を実行します。実行物は `c\build\minidora.exe` です。
 
 ## コマンドラインから起動・再開

@@ -12,6 +12,8 @@ c\package\windows\build.cmd
 
 The installer is written to `c\dist\MINIDORA-C-0.1.0-dev.C90-Setup.exe`. It installs the executable under `bin`, the bundled knowledge JSONL and index under `data\knowledge`, the source notices, and these guides. Its Start-menu shortcut is the normal entry point. The shortcut stores the conversation in `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` and resumes that file on the next launch.
 
+The finish page can start the CLI with that same state file immediately after installation.
+
 For a source build, install Visual Studio 2022 Build Tools with the C++ workload and Windows SDK, then run `c\build.cmd`. The executable is `c\build\minidora.exe`.
 
 ## Start and resume from the command line

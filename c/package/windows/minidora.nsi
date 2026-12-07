@@ -21,6 +21,9 @@ InstallDir "$LOCALAPPDATA\Programs\MINIDORA C17"
 InstallDirRegKey HKCU "${PRODUCT_KEY}" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+!define MUI_FINISHPAGE_RUN "$INSTDIR\bin\minidora.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Start MINIDORA C17"
+!define MUI_FINISHPAGE_RUN_PARAMETERS "--state $\"$LOCALAPPDATA\MINIDORA\conversation.jsonl$\""
 VIProductVersion "0.1.0.90"
 VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
