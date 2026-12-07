@@ -38,7 +38,7 @@ static void http_close(HttpSocket socket) { (void)close(socket); }
 static bool http_interrupted(void) { return errno==EINTR; }
 #endif
 
-enum { HTTP_HEADER_LIMIT=8192, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
+enum { HTTP_HEADER_LIMIT=8192, HTTP_TOKEN_LIMIT=256, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
        HTTP_REQUEST_CAP=HTTP_HEADER_LIMIT+HTTP_BODY_LIMIT+4,
        HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20,
        HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
@@ -52,7 +52,7 @@ typedef struct {
 } HttpWriter;
 
 typedef struct {
-    char method[8],path[64],host[256],origin[320],token[65],authorization[96],content_type[64],accept[64],cookie[1024],forwarded_host[256],forwarded_proto[16];
+    char method[8],path[64],host[256],origin[320],token[HTTP_TOKEN_LIMIT+1],authorization[HTTP_TOKEN_LIMIT+8],content_type[64],accept[64],cookie[1024],forwarded_host[256],forwarded_proto[16];
     size_t content_length;
     bool has_length,has_host,has_origin,has_token,has_authorization,has_content_type,has_accept,has_cookie,has_forwarded_host,has_forwarded_proto;
 } HttpRequest;
@@ -326,10 +326,18 @@ static bool send_error(HttpSocket socket,unsigned status,const char *reason,cons
 static bool request_token(const HttpRequest *request,const char *token,const char *origin,
                           bool require_origin)
 {
-    bool header=request->has_token && !strcmp(request->token,token);
-    bool bearer=request->has_authorization && strlen(request->authorization)==71u &&
-        equal_ascii(request->authorization,7,"Bearer ") &&
-        !strcmp(request->authorization+7,token);
+    size_t token_size=strlen(token);
+    unsigned header_difference=0,bearer_difference=0;
+    for (size_t i=0;i<HTTP_TOKEN_LIMIT;++i) {
+        unsigned char expected=i<token_size?(unsigned char)token[i]:0;
+        unsigned char supplied_header=i<token_size?(unsigned char)request->token[i]:0;
+        unsigned char supplied_bearer=i<token_size?(unsigned char)request->authorization[i+7u]:0;
+        header_difference|=(unsigned)(expected^supplied_header);
+        bearer_difference|=(unsigned)(expected^supplied_bearer);
+    }
+    bool header=request->has_token && strlen(request->token)==token_size && !header_difference;
+    bool bearer=request->has_authorization && strlen(request->authorization)==token_size+7u &&
+        equal_ascii(request->authorization,7,"Bearer ") && !bearer_difference;
     bool authenticated=request->has_token && request->has_authorization ? header && bearer : header || bearer;
     return authenticated && (request->has_origin ? !strcmp(request->origin,origin) : !require_origin);
 }
@@ -680,16 +688,17 @@ static bool make_random_token(char token[65])
     return true;
 }
 
-static bool make_browser_token(char token[65])
+static bool make_browser_token(char token[HTTP_TOKEN_LIMIT+1])
 {
     const char *configured=getenv("MINIDORA_API_TOKEN");
     if (!configured || !*configured) return make_random_token(token);
-    if (strlen(configured)!=64u) return false;
-    for (size_t i=0;i<64u;++i) {
+    size_t size=strlen(configured);
+    if (size<32u || size>HTTP_TOKEN_LIMIT) return false;
+    for (size_t i=0;i<size;++i) {
         unsigned char c=(unsigned char)configured[i];
-        if (!((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))) return false;
+        if (c<33u || c>126u) return false;
     }
-    memcpy(token,configured,65u);
+    memcpy(token,configured,size+1u);
     return true;
 }
 
@@ -982,8 +991,6 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
     bool legacy_stream=!strcmp(request.path,"/v1/execute/stream");
     bool legacy_execute=!strcmp(request.path,"/v1/execute") || legacy_stream;
     bool legacy_health=!strcmp(request.path,"/health");
-    if (!request_token(&request,token,expected_origin,!(legacy_execute || legacy_health)))
-        return send_error(client,403,"Forbidden","Same-origin token or bearer authorization required",token);
     if (legacy_health) {
         if (preview_root || strcmp(request.method,"GET") || body_size)
             return send_error(client,404,"Not Found","Route not found",token);
@@ -994,6 +1001,8 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
             send_response(client,200,"OK","application/json; charset=utf-8",body,(size_t)size,token) :
             send_error(client,500,"Internal Server Error","Health response could not be prepared",token);
     }
+    if (!request_token(&request,token,expected_origin,!legacy_execute))
+        return send_error(client,403,"Forbidden","Same-origin token or bearer authorization required",token);
     if (legacy_execute) {
         if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
         if (strcmp(request.method,"POST")) return send_error(client,404,"Not Found","Route not found",token);
@@ -1076,7 +1085,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
 #ifndef _WIN32
     if (preview && !preview_state_directory(state_root)) return MD_ERROR;
 #endif
-    char token[65],page[8192];
+    char token[HTTP_TOKEN_LIMIT+1],page[8192];
     MdStatus status=MD_ERROR;
 #ifdef _WIN32
     bool winsock_started=false;
