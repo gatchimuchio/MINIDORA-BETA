@@ -1712,21 +1712,12 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                    str_is(&saved,field(&saved,body,"採否"),"採用");
     if (explain && !detail && !json && !adopted && !partial_language &&
         kind(&saved,state,MD_JSON_STRING)) {
-        const MdJsonNode *reason_node = kind(&saved,prior_reason,MD_JSON_STRING) ?
-                                        &saved.nodes[prior_reason] : NULL;
-        const MdJsonNode *state_node = &saved.nodes[state];
         char message[2048];
         MdWriter text={message,0,sizeof message,true};
         bool english=details->locale && strcmp(details->locale,"ja");
-        md_write(&text,english ? "The previous turn did not produce a confirmed answer. Recorded state: " :
-                                 "前回の処理は回答として確定していません。記録状態: ");
-        md_write(&text,state_node->text);
-        if (reason_node) {
-            md_write(&text,english ? ". Recorded reason: " : "。記録理由: ");
-            md_write(&text,reason_node->text);
-        }
-        md_write(&text,english ? ". This describes the previous processing outcome, not an answer to the underlying question." :
-                                 "。これは質問への答えではなく、前回処理の結果状態を示しています。");
+        md_write(&text,english ?
+            "The previous input did not resolve to one supported operation, so no answer was confirmed. The original question is still unanswered; specify the intended subject or condition to continue." :
+            "前回の入力を対応可能な一つの処理に確定できず、回答は保留されています。元の質問への答えはまだ出ていません。対象や条件を言い換えると続けられます。");
         if (!text.ok) return MD_ERROR;
         MdWriter answer={details->quote,0,sizeof details->quote,true};
         md_write(&answer,"{\"種別\":\"文\",\"本文\":");
