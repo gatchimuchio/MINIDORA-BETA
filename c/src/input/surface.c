@@ -4762,8 +4762,141 @@ static bool web_candidate_request(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool take_news_period(Cursor *c, const char **period)
+{
+    Cursor rest=*c;
+    if (take_specialized_phrase(&rest,"today's") || take_word(&rest,"today") ||
+        take_word(&rest,"now")) {
+        (void)take_phrase(&rest,"'s");
+        (void)take_phrase(&rest,"の");
+        *c=rest;
+        *period="当日";
+        return true;
+    }
+    rest=*c;
+    if (take_specialized_phrase(&rest,"yesterday's") || take_word(&rest,"yesterday")) {
+        (void)take_phrase(&rest,"'s");
+        (void)take_phrase(&rest,"の");
+        *c=rest;
+        *period="前日";
+        return true;
+    }
+    rest=*c;
+    if (take_word(&rest,"latest") || take_word(&rest,"newest") || take_word(&rest,"current")) {
+        (void)take_phrase(&rest,"の");
+        *c=rest;
+        *period="当日";
+        return true;
+    }
+    rest=*c;
+    if (take_phrase(&rest,"今日") || take_phrase(&rest,"今")) {
+        (void)take_phrase(&rest,"の");
+        *c=rest;
+        *period="当日";
+        return true;
+    }
+    rest=*c;
+    if (take_phrase(&rest,"昨日")) {
+        (void)take_phrase(&rest,"の");
+        *c=rest;
+        *period="前日";
+        return true;
+    }
+    rest=*c;
+    if (take_phrase(&rest,"最新")) {
+        (void)take_phrase(&rest,"の");
+        *c=rest;
+        *period="当日";
+        return true;
+    }
+    return false;
+}
+
+static bool take_news_date(Cursor *c, MdSurfaceSpan *date)
+{
+    if (c->at==c->end) return false;
+    size_t begin=c->tokens[c->at].extent.begin, end=begin+10u, split=c->at;
+    while (split<c->end && c->tokens[split].extent.end<end) ++split;
+    if (split==c->end || c->tokens[split].extent.end!=end) return false;
+    char value[11];
+    memcpy(value,c->source+begin,10u);
+    value[10]='\0';
+    int64_t day;
+    if (!md_web_japan_day(value,&day)) return false;
+    *date=(MdSurfaceSpan){begin,end};
+    c->at=split+1u;
+    return true;
+}
+
+static bool take_news_topic(Cursor *c)
+{
+    (void)take_word(c,"the");
+    return take_word(c,"news") || take_word(c,"headlines") ||
+           take_phrase(c,"ニュース") || take_phrase(c,"見出し");
+}
+
+static bool take_news_request_tail(Cursor *c, bool *requested)
+{
+    (void)take_phrase(c,"について");
+    (void)(take_phrase(c,"は") || take_phrase(c,"を"));
+    if (take_phrase(c,"何が") || take_phrase(c,"何") || take_phrase(c,"なに") ||
+        take_phrase(c,"どう")) {
+        *requested=true;
+        (void)take_phrase(c,"あった");
+        (void)take_phrase(c,"です");
+        (void)take_phrase(c,"でした");
+        (void)take_phrase(c,"か");
+    }
+    if (take_phrase(c,"教えてください") || take_phrase(c,"教えて") ||
+        take_phrase(c,"見せてください") || take_phrase(c,"見せて") ||
+        take_phrase(c,"聞かせてください") || take_phrase(c,"聞かせて"))
+        *requested=true;
+    if (take_word(c,"please")) *requested=true;
+    return c->at==c->end;
+}
+
+static bool composed_saved_news_request(Cursor c, MdSurface *out)
+{
+    bool question=false, requested=false, explicit_period=false, explicit_date=false;
+    while (c.at<c.end && (c.tokens[c.end-1u].kind==STOP || c.tokens[c.end-1u].kind==QUERY)) {
+        question|=c.tokens[--c.end].kind==QUERY;
+    }
+    if (take(&c,PLEASE)) requested=true;
+    if (take_word(&c,"show")) { (void)take_word(&c,"me"); requested=true; }
+    else if (take_specialized_phrase(&c,"tell me")) {
+        (void)take_word(&c,"about");
+        requested=true;
+    } else if (take_specialized_phrase(&c,"what is") || take_specialized_phrase(&c,"what are") ||
+               take_phrase(&c,"what's")) requested=true;
+
+    const char *period=NULL;
+    MdSurfaceSpan date={0};
+    if (take_news_date(&c,&date)) {
+        explicit_date=true;
+        explicit_period=true;
+        (void)take_phrase(&c,"の");
+    } else {
+        Cursor prefixed=c;
+        bool article=take_word(&prefixed,"the");
+        if (take_news_period(&prefixed,&period)) {
+            c=prefixed;
+            explicit_period=true;
+        } else if (take_news_period(&c,&period)) explicit_period=true;
+        else if (article) c=prefixed;
+    }
+    if (!take_news_topic(&c)) return false;
+    if (!explicit_period && take_news_period(&c,&period)) explicit_period=true;
+    if (!take_news_request_tail(&c,&requested)) return false;
+    if (!question && !requested && !explicit_period && !explicit_date) return false;
+    out->kind=MD_SURFACE_SAVED_NEWS;
+    out->operation=period ? period : explicit_date ? NULL : "当日";
+    if (explicit_date) out->object=date;
+    return true;
+}
+
 static bool saved_news_request(Cursor c, MdSurface *out)
 {
+    if (c.profile.c70_revision>=75u && composed_saved_news_request(c,out)) return true;
     static const struct { const char *en, *ja, *mode; } periods[] = {
         {"today's news","今日のニュース","当日"},
         {"yesterday's news","昨日のニュース","前日"}
