@@ -4959,13 +4959,7 @@ static bool article_followup_request(Cursor c, MdSurface *out)
     (void)take(&c,PLEASE);
     bool use_english = take_word(&c,"select") || take_word(&c,"show");
     (void)(use_english && take(&c,DEFINITE));
-    if (use_english ? !take_word(&c,"article") : !take_phrase(&c,"記事")) {
-        if (!use_english && take_phrase(&c,"ピックアップして") && c.at == c.end) {
-            out->kind = MD_SURFACE_NEWS_ARTICLE;
-            return true;
-        }
-        return false;
-    }
+    if (use_english ? !take_word(&c,"article") : !take_phrase(&c,"記事")) return false;
     MdSurfaceSpan span;
     char rank[192];
     size_t ordinal = 0;
