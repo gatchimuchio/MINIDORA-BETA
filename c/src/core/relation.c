@@ -1253,13 +1253,18 @@ static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *le
         left[left_count++]=md_utf8_next(&wanted_at);
     }
     while (available_at<available_end) right[right_count++]=md_utf8_next(&available_at);
-    unsigned char common[MD_ID_LIMIT+1u][MD_ID_LIMIT+1u]={{0}};
+    unsigned char previous_storage[MD_ID_LIMIT+1u]={0},current_storage[MD_ID_LIMIT+1u]={0};
+    unsigned char *previous=previous_storage,*current=current_storage;
     size_t best=0;
-    for (size_t i=0;i<left_count;++i) for (size_t j=0;j<right_count;++j) {
-        if (left[i]!=right[j]) continue;
-        size_t run=(size_t)common[i][j]+1u;
-        common[i+1u][j+1u]=(unsigned char)run;
-        if (run>best) best=run;
+    for (size_t i=0;i<left_count;++i) {
+        memset(current,0,(right_count+1u)*sizeof *current);
+        for (size_t j=0;j<right_count;++j) if (left[i]==right[j]) {
+            current[j+1u]=(unsigned char)(previous[j]+1u);
+            if (current[j+1u]>best) best=current[j+1u];
+        }
+        unsigned char *swap=previous;
+        previous=current;
+        current=swap;
     }
     *length=left_count;
     return best;
