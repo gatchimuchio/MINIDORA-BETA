@@ -1234,6 +1234,37 @@ static bool name_part_has_number(NamePart part)
     return false;
 }
 
+/* A query label may be inside a longer same-script phrase. Keep partial
+   matching contiguous and use it only for direct evidence ranking. */
+static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *length)
+{
+    const unsigned char *wanted_start=(const unsigned char *)wanted.text;
+    const unsigned char *available_start=(const unsigned char *)available.text;
+    const unsigned char *wanted_at=wanted_start,*available_at=available_start;
+    const unsigned char *wanted_end=wanted_start+wanted.bytes;
+    const unsigned char *available_end=available_start+available.bytes;
+    uint32_t left[MD_ID_LIMIT],right[MD_ID_LIMIT];
+    size_t left_count=0,right_count=0;
+    NameScript script=name_script(md_utf8_next(&wanted_at));
+    const unsigned char *first=available_at;
+    if (script!=name_script(md_utf8_next(&first))) return 0;
+    wanted_at=wanted_start;
+    while (wanted_at<wanted_end) {
+        left[left_count++]=md_utf8_next(&wanted_at);
+    }
+    while (available_at<available_end) right[right_count++]=md_utf8_next(&available_at);
+    unsigned char common[MD_ID_LIMIT+1u][MD_ID_LIMIT+1u]={{0}};
+    size_t best=0;
+    for (size_t i=0;i<left_count;++i) for (size_t j=0;j<right_count;++j) {
+        if (left[i]!=right[j]) continue;
+        size_t run=(size_t)common[i][j]+1u;
+        common[i+1u][j+1u]=(unsigned char)run;
+        if (run>best) best=run;
+    }
+    *length=left_count;
+    return best;
+}
+
 static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
                          uint64_t *hits,uint64_t *total)
 {
@@ -1246,7 +1277,20 @@ static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
     uint64_t matched=0, used=0;
     for (size_t i=0;i<n;++i) {
         size_t k=0;
-        while (k<m && !name_part_equal(wanted[i],available[k])) ++k;
+        while (k<m && ((used&(UINT64_C(1)<<k)) || !name_part_equal(wanted[i],available[k]))) ++k;
+        if (k==m && split_scripts && !name_part_has_number(wanted[i])) {
+            size_t best=0,best_index=m;
+            for (size_t candidate=0;candidate<m;++candidate) {
+                if ((used&(UINT64_C(1)<<candidate)) || name_part_has_number(available[candidate])) continue;
+                size_t length=0;
+                size_t overlap=name_part_common_run(wanted[i],available[candidate],&length);
+                if (overlap>=2u && 5u*overlap>=3u*length && overlap>best) {
+                    best=overlap;
+                    best_index=candidate;
+                }
+            }
+            if (best_index<m) k=best_index;
+        }
         if (k<m) {
             ++matched;
             used|=UINT64_C(1)<<k;
