@@ -73,6 +73,7 @@ See the [Japanese user guide](docs/USER_GUIDE_JA.md) and [English user guide](do
 - In a supported English event sequence introduced by `Then`, an omitted subject carries forward from the last asserted clause; explicit commands stay commands.
 - Japanese draft requests keep recognized audience, purpose, and deadline as metadata; when content is missing, the CLI asks for that content.
 - Verb-specific argument frames use one shared subject, object, and recipient path; `tell` and `say` accept content arguments rather than physical artifacts.
+- The same clause parser also consumes a pinned JMdict/WordNet verb projection for unambiguous dictionary verbs; unresolved mappings and unsafe English inflections remain unsupported instead of being guessed.
 - `短い童話を書いて。主人公は澪。舞台は岬。小道具は鈴。読者は幼児。本文は三文。` composes a labeled fictional narrative from the specified brief. `その物語を二文にして` changes its length. A brief supports one to eight sentences and up to three props. The JSONL result contains the plot, ordered events, source references and text.
 - `「図書館は明日9時30分に開館しません。」をスペイン語に翻訳して` translates a supported short sentence. `Haz esa traducción más informal.` revises the register of the earlier translation in the same conversation. Unsupported words and unresolved tense are reported.
 
