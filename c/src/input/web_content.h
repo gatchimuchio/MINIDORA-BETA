@@ -24,7 +24,7 @@ typedef struct {
     size_t text_size, span_count, candidate_count;
     MdWebSpan spans[MD_WEB_SPAN_LIMIT];
     MdWebCandidate candidates[MD_WEB_CANDIDATE_LIMIT];
-    bool candidate_limit;
+    bool candidate_invalid, candidate_limit;
 } MdWebContent;
 
 /* A pure parser over a verified, complete entity. All source ranges use

@@ -85,7 +85,10 @@ static const char *observed_status(const MdWebObservation *o, MdWebMode mode) {
 }
 
 static void candidate_records(MdWriter *w, const MdWebContent *c) {
-    md_write(w,c->candidate_limit ? ",\"候補制限\":true,\"候補\":[" : ",\"候補制限\":false,\"候補\":[");
+    /* Preserve the receipt contract: the list was incomplete if a source row
+       was rejected or the bounded candidate capacity was reached. */
+    md_write(w,(c->candidate_invalid || c->candidate_limit) ?
+             ",\"候補制限\":true,\"候補\":[" : ",\"候補制限\":false,\"候補\":[");
     for (size_t i = 0; i < c->candidate_count; ++i) {
         const MdWebCandidate *candidate = &c->candidates[i];
         char index[128];
