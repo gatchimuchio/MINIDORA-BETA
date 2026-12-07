@@ -6992,12 +6992,13 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
     input.end = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,
                                    dialogue_r4,dialogue_r13,profile.c70_revision);
     if (!input.end) return false;
-    if (leading_chat_action(input,bytes,out)) return true;
     MdSurfaceDocument result = {0};
     size_t budget = 384;
-    if (!partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) return false;
-    *out = result;
-    return true;
+    if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
+        *out = result;
+        return true;
+    }
+    return leading_chat_action(input,bytes,out);
 }
 
 static bool parse_document(const char *text, size_t bytes, MdSurfaceProfile profile,
