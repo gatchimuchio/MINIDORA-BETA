@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 typedef struct MdKnowledge MdKnowledge;
+#define MD_KNOWLEDGE_PATH_LIMIT 32768u
 typedef enum MdKnowledgeStatus {
     MD_KNOW_OK,
     MD_KNOW_UNKNOWN,
@@ -25,6 +26,12 @@ typedef bool (*MdKnowledgeVisit)(void *context, const char *jsonl,
 /* Read the pack metadata and retain read-only streams until close. The same
    instance belongs to one session and must not be used concurrently. */
 MdKnowledge *md_knowledge_open(const char *utf8_pack_dir);
+/* Resolve the pack beside the executable's ../data/knowledge directory. A
+   caller may supply argv[0] where the platform needs it; NULL uses the process
+   image path. */
+bool md_knowledge_default_directory(char *out, size_t capacity,
+                                    const char *program);
+MdKnowledge *md_knowledge_open_default(void);
 void md_knowledge_close(MdKnowledge *knowledge);
 const char *md_knowledge_generation(const MdKnowledge *knowledge);
 

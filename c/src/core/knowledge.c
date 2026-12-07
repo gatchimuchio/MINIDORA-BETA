@@ -1,3 +1,7 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "knowledge.h"
 #include "../internal.h"
 #include "condition.h"
@@ -10,6 +14,11 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 #define KEY_SIZE 64
@@ -36,6 +45,58 @@ struct MdKnowledge {
     size_t data_size;
     char generation[KEY_SIZE];
 };
+
+static bool executable_path(char *out,size_t capacity,const char *program)
+{
+    if (!out || capacity < 2u) return false;
+#ifdef _WIN32
+    (void)program;
+    wchar_t wide[MD_KNOWLEDGE_PATH_LIMIT];
+    DWORD units=GetModuleFileNameW(NULL,wide,(DWORD)(sizeof wide/sizeof wide[0]));
+    if (!units || units>=sizeof wide/sizeof wide[0]) return false;
+    wide[units]=L'\0';
+    int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,-1,
+                                  out,(int)capacity,NULL,NULL);
+    return bytes>0 && (size_t)bytes<=capacity;
+#else
+    if (program && *program && realpath(program,out)) return strlen(out)<capacity;
+#if defined(__linux__)
+    ssize_t length=readlink("/proc/self/exe",out,capacity-1u);
+    if (length>0 && (size_t)length<capacity) {
+        out[length]='\0';
+        return true;
+    }
+#elif defined(__APPLE__)
+    uint32_t length=(uint32_t)capacity;
+    if (_NSGetExecutablePath(out,&length)==0) {
+        char resolved[MD_KNOWLEDGE_PATH_LIMIT];
+        if (realpath(out,resolved)) {
+            size_t size=strlen(resolved);
+            if (size<capacity) { memcpy(out,resolved,size+1u); return true; }
+        }
+    }
+#endif
+    return false;
+#endif
+}
+
+bool md_knowledge_default_directory(char *out,size_t capacity,const char *program)
+{
+    if (!out || capacity<32u) return false;
+    char executable[MD_KNOWLEDGE_PATH_LIMIT];
+    if (!executable_path(executable,sizeof executable,program)) return false;
+    char *separator=strrchr(executable,'/');
+#ifdef _WIN32
+    char *windows_separator=strrchr(executable,'\\');
+    if (windows_separator && (!separator || windows_separator>separator))
+        separator=windows_separator;
+#endif
+    if (!separator) return false;
+    if (separator==executable) separator[1]='\0';
+    else *separator='\0';
+    int length=snprintf(out,capacity,"%s/../data/knowledge",executable);
+    return length>=0 && (size_t)length<capacity;
+}
 
 typedef struct IndexRow {
     char concept[KEY_SIZE];
@@ -200,6 +261,13 @@ MdKnowledge *md_knowledge_open(const char *utf8_pack_dir)
     knowledge->aliases = open_pack_file(utf8_pack_dir, "aliases.tsv");
     knowledge->quantities = open_pack_file(utf8_pack_dir, "quantities.tsv");
     return knowledge;
+}
+
+MdKnowledge *md_knowledge_open_default(void)
+{
+    char directory[MD_KNOWLEDGE_PATH_LIMIT];
+    if (!md_knowledge_default_directory(directory,sizeof directory,NULL)) return NULL;
+    return md_knowledge_open(directory);
 }
 
 void md_knowledge_close(MdKnowledge *knowledge)

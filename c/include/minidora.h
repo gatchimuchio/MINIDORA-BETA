@@ -33,11 +33,13 @@ typedef struct {
     char *effect_wire;
 } MdResult;
 
+/* Loads the bundled ../data/knowledge pack relative to the host executable. */
 MdSession *md_session_open(const char *actor, const char *conversation, const char *locale);
 /* Read-only signature check for an existing legacy SQLite state file. */
 bool md_state_file_is_sqlite(const char *utf8_path);
 MdSession *md_session_open_with_state(const char *actor, const char *conversation, const char *locale,
                                       const char *utf8_path);
+/* A NULL knowledge directory selects the bundled pack. */
 MdSession *md_session_open_configured(const char *actor, const char *conversation, const char *locale,
                                       const char *utf8_state, const char *utf8_knowledge_directory);
 bool md_session_set_web_budget(MdSession *session, size_t bytes);
