@@ -6113,38 +6113,15 @@ static const Entity *dialogue_role_entity(const Clause *clause, unsigned role, R
     return NULL;
 }
 
-static void dialogue_role_label(MdWriter *writer, bool english, unsigned role) {
-    if (role==ARG_SUBJECT) md_write(writer,english ? "subject" : "主語");
-    else if (role==ARG_DIRECT) md_write(writer,english ? "object" : "対象");
-    else if (role==ARG_RECIPIENT) md_write(writer,english ? "recipient" : "相手");
-    else if (role==ARG_DESTINATION) md_write(writer,english ? "destination" : "到達先");
-    else if (role==ARG_SITE) md_write(writer,english ? "location" : "場所");
-    else if (role==ARG_REASON) md_write(writer,english ? "reason" : "理由");
-    else if (role==ARG_TOPIC) md_write(writer,english ? "topic" : "話題");
-    else if (role==ARG_INTERLOCUTOR) md_write(writer,english ? "interlocutor" : "会話相手");
-    else if (role==ARG_SOURCE) md_write(writer,english ? "source" : "情報源");
-    else md_write(writer,english ? "argument" : "補足対象");
-}
+static bool role_edit_clause_matches(const Clause *candidate, const Clause *question,
+                                     unsigned edited_role, const Discourse *discourse);
 
-static bool write_dialogue_role(MdWriter *writer, bool english, bool source_english, unsigned role,
-                                RoleConstraint allowed,
-                                const Entity *entity, bool *first) {
-    if (!entity || !present(entity)) return true;
-    if (!*first) md_write(writer,english ? "; " : "、");
-    if (english) {
-        md_write(writer,"the ");
-        dialogue_role_label(writer,true,role);
-        md_write(writer," is “");
-        if (!write_dialogue_entity(writer,entity,true,false,source_english,allowed)) return false;
-        md_write(writer,"”");
-    } else {
-        dialogue_role_label(writer,false,role);
-        md_write(writer,"は「");
-        if (!write_dialogue_entity(writer,entity,false,false,source_english,allowed)) return false;
-        md_write(writer,"」");
-    }
-    *first=false;
-    return writer->ok;
+static bool factual_clause_path(const Sentence *sentence, size_t index, size_t target) {
+    const SentenceNode *node=&sentence->nodes[index];
+    if (node->join==JOIN_NONE) return index==target && node->mood==STATEMENT;
+    if (!factual_relation(sentence,node)) return false;
+    return factual_clause_path(sentence,node->first,target) ||
+           factual_clause_path(sentence,node->second,target);
 }
 
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
@@ -6152,48 +6129,74 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                                   char *out, size_t capacity) {
     if (!out || !capacity) return false;
     out[0]='\0';
+    if (!statement || !statement_bytes || statement_bytes>MD_TEXT_LIMIT ||
+        !question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
+        !safe_source(statement,statement_bytes) || !safe_source(question,question_bytes)) return false;
     MdLanguageOptions grammar=dialogue_grammar();
     grammar.verb_argument_profiles=true;
-    ParsedConversationStatement prior={0}, followup={0};
-    if (!parse_conversation_statement(statement,statement_bytes,&grammar,&prior)) return false;
-    const SentenceNode *prior_node=&prior.sentence.nodes[0];
-    const Clause *clause=&prior_node->clause;
-    if (prior_node->mood!=STATEMENT) return false;
-    if (!clause->verb || !clause->finite_surface.bytes) return false;
-
-    bool answer_english=prior.english;
+    grammar.discourse=true;
+    grammar.contextual_omissions=true;
+    ParsedConversationStatement followup={0};
+    if (!parse_conversation_statement(question,question_bytes,&grammar,&followup) ||
+        followup.sentence.nodes[0].mood!=QUESTION) return false;
+    const Clause *asked=&followup.sentence.nodes[0].clause;
     unsigned role=0;
-    bool parsed_question=parse_conversation_statement(question,question_bytes,&grammar,&followup);
-    if (parsed_question) answer_english=followup.english;
-    if (parsed_question && followup.sentence.nodes[0].mood==QUESTION) {
-        const Clause *asked=&followup.sentence.nodes[0].clause;
-        if (!asked->verb || asked->verb!=clause->verb || !dialogue_question_role(asked,&role)) return false;
-        RoleConstraint allowed={0};
-        const Entity *answer=dialogue_role_entity(clause,role,&allowed);
-        if (!answer) return false;
-        MdWriter writer={out,0,capacity,true};
-        if (!write_dialogue_entity(&writer,answer,answer_english,true,prior.english,allowed)) return false;
-        md_write(&writer,answer_english ? "." : "です。");
-        return writer.ok && writer.len>0;
+    if (!asked->verb || !dialogue_question_role(asked,&role)) return false;
+
+    MdChatResult spans;
+    MdChatStatus selected=md_chat_select(MD_CHAT_EXTRACT,statement,statement_bytes,0,statement_bytes,
+                                         NULL,0,MD_LANGUAGE_PIECE_LIMIT,&spans);
+    if (selected!=MD_CHAT_FOUND || spans.more || !spans.count) return false;
+
+    Discourse discourse={0};
+    Entity answer={0};
+    RoleConstraint answer_allowed={0};
+    bool found=false, answer_source_english=false;
+    for (size_t i=0;i<spans.count;++i) {
+        MdChatSpan span=spans.spans[i];
+        if (span.begin>=span.end || span.end>statement_bytes) return false;
+        if ((discourse.count || discourse.saturated) &&
+            !md_chat_source_gap_clear(statement,statement_bytes,discourse.source.end,span.begin))
+            reset_discourse(&discourse);
+
+        Slice source=slice(statement+span.begin,span.end-span.begin);
+        Sentence sentence={0};
+        bool source_english=false;
+        ReferenceUse used={.sentence_text=statement,.sentence_begin=span.begin};
+        const Discourse *context=(discourse.count || discourse.saturated) ? &discourse : NULL;
+        if (!parse_document_sentence(source,&grammar,context,&source_english,&used,&sentence)) {
+            reset_discourse(&discourse);
+            continue;
+        }
+        Discourse candidate_context=discourse;
+        remember_sentence(&candidate_context,&sentence,span,source_english,reference_identity(&used));
+        for (size_t node_index=0;node_index<sentence.count;++node_index) {
+            const SentenceNode *node=&sentence.nodes[node_index];
+            if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped ||
+                !factual_clause_path(&sentence,0,node_index)) continue;
+            const Clause *candidate=&node->clause;
+            if (candidate->verb!=asked->verb ||
+                !role_edit_clause_matches(candidate,asked,role,&candidate_context)) continue;
+            RoleConstraint allowed={0};
+            const Entity *entity=dialogue_role_entity(candidate,role,&allowed);
+            if (!entity) continue;
+            if (found) {
+                if (!same_referent(&answer,entity,candidate_context.identity)) return false;
+                continue;
+            }
+            answer=*entity;
+            answer_allowed=allowed;
+            answer_source_english=source_english;
+            found=true;
+        }
+        discourse=candidate_context;
     }
+    if (!found) return false;
 
     MdWriter writer={out,0,capacity,true};
-    bool first=true;
-    md_write(&writer,answer_english ? "In this sentence, " : "この文では、");
-    if (!write_dialogue_role(&writer,answer_english,prior.english,clause_entity_role(clause,0),
-                             clause_argument(clause,0),
-                             clause_entity_const(clause,0),&first)) return false;
-    if (!first) md_write(&writer,answer_english ? "; " : "、");
-    if (answer_english) md_write(&writer,"the action is “");
-    else md_write(&writer,"述語は「");
-    write_slice(&writer,clause->finite_surface);
-    md_write(&writer,answer_english ? "”" : "」");
-    first=false;
-    for (size_t i=1;i<clause_entity_count(clause);++i)
-        if (!write_dialogue_role(&writer,answer_english,prior.english,clause_entity_role(clause,i),
-                                 clause_argument(clause,i),
-                                 clause_entity_const(clause,i),&first)) return false;
-    md_write(&writer,answer_english ? "." : "です。");
+    if (!write_dialogue_entity(&writer,&answer,followup.english,true,
+                               answer_source_english,answer_allowed)) return false;
+    md_write(&writer,followup.english ? "." : "です。");
     return writer.ok && writer.len>0;
 }
 
