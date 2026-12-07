@@ -8271,6 +8271,40 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
                                       "DIALOGUE_ACTIVITY_RECORDED");
 }
 
+static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const ChatSource *source,
+                                               DecisionDetails *details,MdMathResult *result,
+                                               const char **reason,bool *solved)
+{
+    if (solved) *solved=false;
+    MdStatus status=md_science_choice(ctx->knowledge,source->text+source->begin,
+                                     source->end-source->begin,
+                                     ctx->grammar>=MD_INPUT_C70_R10,
+                                     ctx->grammar>=MD_INPUT_C70_R48,result);
+    if (status==MD_REJECTED) {
+        *reason="ANALYSIS_INPUT_INVALID";
+        return MD_OK;
+    }
+    if (status!=MD_OK) return status;
+    *reason=result->reason;
+    if (!result->adopted) return MD_OK;
+    details->language_partial=(ctx->grammar>=MD_INPUT_C70_R48) &&
+                              !strcmp(result->reason,"SCIENCE_CHOICE_CONDITIONAL");
+    result->adopted=false;
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
+    md_write(&w,result->value);
+    if (result->evidence[0] && strcmp(result->evidence,"[]")) {
+        md_write(&w,",\"検算\":");
+        md_write(&w,result->evidence);
+    }
+    md_write(&w,",\"根拠\":");
+    write_specialized_origin(&w,source,source->begin,source->end);
+    md_write(&w,"}}");
+    status=complete_specialized_block(ctx,details,result,&w,reason,result->reason);
+    if (status==MD_OK && solved) *solved=true;
+    return status;
+}
+
 static MdStatus evaluate_specialized_science(const RequestContext *ctx, const MdJson *j, int op,
                                               DecisionDetails *details, MdMathResult *result,
                                               const char **reason)
@@ -8292,18 +8326,14 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     ChatSource source = {0};
     MdStatus status = chat_source(ctx,j,reference,&source,details,reason);
     if (status != MD_OK || !source.text) return status;
-    if (choice) {
-        status=md_science_choice(ctx->knowledge,source.text+source.begin,source.end-source.begin,
-                                 (ctx->grammar >= MD_INPUT_C70_R10),(ctx->grammar >= MD_INPUT_C70_R48),result);
-    } else {
-        MdJson data;
-        if (!md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
-            *reason = "JSON_SOURCE_INVALID";
-            return MD_OK;
-        }
-        status = model ? md_science_model(ctx->knowledge,&data,0,result) :
-                         md_science_evaluate(&data,0,modes[mode].operation,result);
+    if (choice) return evaluate_science_choice_source(ctx,&source,details,result,reason,NULL);
+    MdJson data;
+    if (!md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
+        *reason = "JSON_SOURCE_INVALID";
+        return MD_OK;
     }
+    status = model ? md_science_model(ctx->knowledge,&data,0,result) :
+                     md_science_evaluate(&data,0,modes[mode].operation,result);
     if (status == MD_REJECTED) {
         *reason = "ANALYSIS_INPUT_INVALID";
         return MD_OK;
@@ -10184,6 +10214,19 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
 
     const char *text=question.text+question.begin;
     size_t length=question.end-question.begin;
+    if (!revisit && !public_lookup && !corroborate && mode<0 && extra<0) {
+        MdMathResult exact={0};
+        const char *science_reason=NULL;
+        bool solved=false;
+        MdStatus numeric=evaluate_science_choice_source(ctx,&question,details,&exact,
+                                                         &science_reason,&solved);
+        if (numeric!=MD_OK) return numeric;
+        if (solved) {
+            *result=exact;
+            *reason=science_reason;
+            return MD_OK;
+        }
+    }
     char digest[65];
     if (!basis || !md_artifact_sha256(text,length,digest)) return MD_ERROR;
     if (revisit && !str_is(&previous,field(&previous,before,"問題SHA256"),digest)) return MD_ERROR;
