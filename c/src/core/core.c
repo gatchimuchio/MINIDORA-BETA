@@ -9007,11 +9007,9 @@ static MdStatus attached_option_update(const RequestContext *ctx,const MdJson *j
         *reason="DECISION_ATTACHMENT_FORMAT";return MD_OK;
     }
     int form=field(record,view.projection,"形式");
-    if (view.projection>=0 && !str_is(record,form,"PDF")) {
-        *reason="DECISION_ATTACHMENT_FORMAT";return MD_OK;
-    }
-    bool bound=view.csv ? md_document_bound_csv_field(source->text,source->length,names[0],names[1],facts) :
-                          md_document_bound_field(source->text,source->length,names[0],names[1],facts);
+    bool table=view.csv || str_is(record,form,"XLSX");
+    bool bound=table ? md_document_bound_csv_field(source->text,source->length,names[0],names[1],facts) :
+                       md_document_bound_field(source->text,source->length,names[0],names[1],facts);
     if (!bound)
         *reason="DECISION_ATTACHMENT_CANDIDATE";
     else if (facts->limited) *reason="OPTION_DECISION_RESOURCE_LIMIT";

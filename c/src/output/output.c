@@ -2984,7 +2984,7 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
                                  "処理に使う定義か、同じ処理の前の結果を指定してください。");
     static const struct {const char *reason,*en,*ja;} attachment_holds[]={
         {"DECISION_ATTACHMENT_AMBIGUOUS","Attach only the document to use for the update.","更新の根拠となる資料を一つ指定してください。"},
-        {"DECISION_ATTACHMENT_FORMAT","Use a text document or a PDF page with readable text.","文字資料か文字を抽出できるPDFページを指定してください。"},
+        {"DECISION_ATTACHMENT_FORMAT","Use readable text, a CSV table, an XLSX sheet range, or a PDF/image OCR projection.","読める文字資料、CSV表、XLSXのシート範囲、またはPDF／画像のOCR投影を指定してください。"},
         {"DECISION_ATTACHMENT_TARGET","Specify a candidate and field from the previous comparison.","前回の比較にある候補と項目を指定してください。"},
         {"DECISION_ATTACHMENT_CANDIDATE","The document does not identify the specified candidate.","指定された候補名を資料で確認できません。"},
         {"DECISION_ATTACHMENT_FIELD_MISSING","The field is missing from the candidate's section.","候補の記載範囲に指定の項目が見つかりません。"},
