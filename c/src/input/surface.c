@@ -2546,6 +2546,11 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             (void)take(&c,DO);
             if (c.at < c.end && c.tokens[c.end-1].kind == WORK) --c.end;
         }
+        if (c.at == c.end) {
+            if (!interrogative) return false;
+            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            return true;
+        }
         return chat_body(c,out);
     }
     if (take(&c,HOW)) {
@@ -2557,6 +2562,11 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         }
         (void)take(&c,DO);
         if (c.at < c.end && c.tokens[c.end-1].kind == WORK) --c.end;
+        if (c.at == c.end) {
+            if (!interrogative) return false;
+            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            return true;
+        }
         return chat_body(c,out);
     }
     bool what = take(&c,WHAT);
