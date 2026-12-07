@@ -6673,17 +6673,8 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
                                                   !options->keep_source_language};
         bool parsed = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
                       operand_english == english && sentence.nodes[0].mood == part->mood;
-        const Discourse *context = NULL;
-        if (i > 0 && options->discourse && (working.count || working.saturated)) {
-            context = &working;
-        } else if (parsed && i == 0 && used.unexpressed_agent && !operand_english &&
-                   (working.count || working.saturated)) {
-            for (size_t node = 0; node < sentence.count; ++node)
-                if (agentless_event_shape(&sentence.nodes[node])) {
-                    context = &working;
-                    break;
-                }
-        }
+        const Discourse *context = options->discourse && (working.count || working.saturated) ?
+                                   &working : NULL;
         bool exact = parsed && resolve_discourse(&sentence,context,operand_english,&used) &&
                      sentence_number_supported(&sentence,presentation.english);
         if (!exact) {
