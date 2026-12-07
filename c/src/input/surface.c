@@ -5670,8 +5670,20 @@ static bool specialized_request(Cursor c, MdSurface *out)
     return false;
 }
 
+static Cursor request_body(Cursor c)
+{
+    (void)take(&c,PLEASE);
+    Cursor request = c;
+    if (take(&request,AUXILIARY) && take(&request,YOU)) {
+        (void)take(&request,PLEASE);
+        return request;
+    }
+    return c;
+}
+
 static bool clause(Cursor c, MdSurface *out)
 {
+    c = request_body(c);
     if (c.profile.c70_revision >= 3 && (web_dialogue_request(c,out) || saved_news_request(c,out) ||
                        article_followup_request(c,out))) return true;
     if (c.profile.c70_revision >= 2 && specialized_request(c,out)) return true;

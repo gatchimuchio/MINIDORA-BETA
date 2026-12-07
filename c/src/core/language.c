@@ -4727,11 +4727,15 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
                            const Discourse *discourse, ReferenceUse *used) {
     unsigned absent = missing_roles(clause);
     unsigned link = clause->verb ? linked_role(clause->verb) : 0;
-    unsigned missing = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
-                       (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
+    unsigned required = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
+                        (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
+    unsigned missing = required;
+    if (clause->verb && !present(roles[1]) && (clause->verb->roles & ARG_DIRECT)) missing |= 2u;
+    if (clause->verb && link && !(link & (link-1u)) && !(clause->adjunct & link) &&
+        !present(roles[2])) missing |= 4u;
     if (!missing) return true;
-    if (!discourse || discourse->saturated) return !missing;
-    OmissionSearch search = {0};
+    if (!discourse || discourse->saturated) return required == 0u;
+    OmissionSearch seed = {0};
     unsigned unresolved = missing;
     if (missing & 1u) {
         const Referent *topic = NULL;
@@ -4747,12 +4751,21 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
             topic = candidate;
         }
         if (topic && !ambiguous_topic) {
-            search.current[0] = topic;
+            seed.current[0] = topic;
             unresolved &= ~1u;
         }
     }
+    OmissionSearch search = seed;
     search_omissions(discourse,roles,allowed,unresolved,0,&search);
-    if (search.matches != 1) return false;
+    if (search.matches != 1u) {
+        if (!required) return true;
+        unsigned mandatory = required;
+        OmissionSearch required_search = seed;
+        if (required_search.current[0]) mandatory &= ~1u;
+        search_omissions(discourse,roles,allowed,mandatory,0,&required_search);
+        if (required_search.matches != 1u) return false;
+        search = required_search;
+    }
     if (search.result[0] && !allowed[0].types && !search.result[0]->subject) return false;
     /* An unresolved concept still competes during search. Only a unique
        assignment across all candidates can be bound, with proof for each role. */
