@@ -7932,8 +7932,13 @@ static MdStatus evaluate_news_article(const RequestContext *ctx, const MdJson *j
 {
     size_t ordinal = 0;
     bool contextual = (ctx->grammar >= MD_INPUT_C70_R5) && str_is(j,field(j,op,"発話行為"),"選択");
-    if (!(ctx->grammar >= MD_INPUT_C70_R3) || !object_size(j,op,2) ||
-        (!contextual && !nonnegative_index(j,field(j,op,"番号"),MD_WEB_CANDIDATE_LIMIT,&ordinal))) return MD_REJECTED;
+    int number=field(j,op,"番号");
+    if (!(ctx->grammar >= MD_INPUT_C70_R3) ||
+        (contextual ? !object_size(j,op,number>=0 ? 3u : 2u) :
+                      !object_size(j,op,2) || number<0) ||
+        (number>=0 && !nonnegative_index(j,number,MD_WEB_CANDIDATE_LIMIT,&ordinal)) ||
+        (contextual && number>=0 && !ordinal))
+        return MD_REJECTED;
     const MdRecorded *previous = latest_typed_result(ctx,NULL,"ニュース本文選択");
     if (!previous) { *reason = "NEWS_RESULT_UNAVAILABLE"; return MD_OK; }
     const char *wire = md_record_wire(previous);
@@ -8237,6 +8242,10 @@ static MdStatus evaluate_named_topic(const RequestContext *ctx,const MdJson *j,i
     return complete_specialized_block(ctx,details,result,&w,reason,opening ? "DIALOGUE_TOPIC_OPENED" : "DIALOGUE_TOPIC_RESUMED");
 }
 
+static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const MdJson *j,int op,
+                                             DecisionDetails *details,MdMathResult *result,
+                                             const char **reason);
+
 static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int op,
                                    DecisionDetails *details,MdMathResult *result,const char **reason)
 {
@@ -8248,6 +8257,11 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     }
     bool pickup=str_is(j,act,"選択"), refine=str_is(j,act,"焦点"), advice=str_is(j,act,"相談");
     if (!(ctx->grammar >= MD_INPUT_C70_R5) || (!pickup && !refine && !advice && !str_is(j,act,"活動"))) return MD_REJECTED;
+    if (pickup) {
+        MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,result,reason);
+        if (selected!=MD_OK || !*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE")) return selected;
+        *reason=NULL;
+    }
     const MdRecorded *previous=NULL;
     MdJson stored;
     int frame=-1;
@@ -8262,8 +8276,6 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
             int b=field(&stored,0,"本体");
             if (str_is(&stored,field(&stored,b,"理由"),"CONVERSATION_PREMISE_NEGATED")) break;
             if (!entry->active || !str_is(&stored,field(&stored,b,"状態"),"回答確定")) continue;
-            if (pickup && str_is(&stored,field(&stored,b,"理由"),"NEWS_SAVED_ARTICLES"))
-                return evaluate_news_article(ctx,j,op,details,result,reason);
             int blocks=field(&stored,b,"成果ブロック");
             if (kind(&stored,blocks,MD_JSON_ARRAY))
                 frame=field(&stored,stored.nodes[blocks].child,"会話記述");
@@ -8295,7 +8307,12 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
         memcpy(focus_text,ctx->source+start,end-start); focus_text[end-start]='\0';
         memcpy(source_text,ctx->source+first,last-first); source_text[last-first]='\0';
         focus=focus_text; statement=source_text; topic=focus;
-    } else if (!object_size(j,op,2)) return MD_REJECTED;
+    } else {
+        int number=field(j,op,"番号");
+        size_t ordinal=0;
+        if ((number>=0 && (!nonnegative_index(j,number,MD_MAX_TURNS,&ordinal) || !ordinal)) ||
+            !object_size(j,op,number>=0 ? 3u : 2u)) return MD_REJECTED;
+    }
     const char *prior_focus=NULL;
     bool consult=advice || refine;
     if (previous) {
@@ -8329,6 +8346,89 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     return complete_specialized_block(ctx,details,result,&w,reason,pickup ? "DIALOGUE_EVENT_SELECTED" :
                                       refine ? "DIALOGUE_FOCUS_REFINED" : advice ? "DIALOGUE_ADVICE_OPENED" :
                                       "DIALOGUE_ACTIVITY_RECORDED");
+}
+
+static MdStatus latest_adopted_judgment(const RequestContext *ctx,MdJson *saved,
+                                        const MdRecorded **selected)
+{
+    *selected=NULL;
+    size_t visible=chat_judgment_horizon(ctx,NULL);
+    for (size_t i=visible;i;--i) {
+        const MdRecorded *entry=&ctx->records[i-1u];
+        if (entry->topic_break) break;
+        if (entry->cancelled || entry->kind!=MD_SAVE_JUDGMENT) continue;
+        const char *wire=md_record_wire(entry);
+        if (!wire || !md_json_parse(saved,wire,strlen(wire)) ||
+            !header(saved,"判断",entry->id,ctx->scope)) return MD_ERROR;
+        int body=field(saved,0,"本体");
+        if (str_is(saved,field(saved,body,"理由"),"CONVERSATION_PREMISE_NEGATED")) break;
+        if (!entry->active || !str_is(saved,field(saved,body,"状態"),"回答確定") ||
+            !str_is(saved,field(saved,body,"採否"),"採用")) continue;
+        *selected=entry;
+        return MD_OK;
+    }
+    return MD_OK;
+}
+
+typedef struct { int node; size_t matches; } ContextResultArray;
+
+static void find_context_result_arrays(const MdJson *j,int node,unsigned depth,ContextResultArray *found)
+{
+    if (node<0 || depth>MD_JSON_WIDE_DEPTH_LIMIT || found->matches>1u) return;
+    const MdJsonNode *value=&j->nodes[node];
+    if (value->kind==MD_JSON_ARRAY) {
+        if (!found->matches) found->node=node;
+        ++found->matches;
+        return;
+    }
+    if (value->kind!=MD_JSON_OBJECT) return;
+    for (int child=value->child;child>=0;child=j->nodes[child].next)
+        find_context_result_arrays(j,child,depth+1u,found);
+}
+
+static MdStatus evaluate_context_result_selection(const RequestContext *ctx,const MdJson *j,int op,
+                                                  DecisionDetails *details,MdMathResult *result,
+                                                  const char **reason)
+{
+    MdJson saved;
+    const MdRecorded *previous=NULL;
+    MdStatus status=latest_adopted_judgment(ctx,&saved,&previous);
+    if (status!=MD_OK) return status;
+    if (!previous) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
+    int number=field(j,op,"番号");
+    size_t ordinal=0;
+    if (number>=0 && (!nonnegative_index(j,number,MD_MAX_TURNS,&ordinal) || !ordinal)) return MD_REJECTED;
+    int body=field(&saved,0,"本体"), blocks=field(&saved,body,"成果ブロック");
+    if (!kind(&saved,blocks,MD_JSON_ARRAY)) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
+    ContextResultArray arrays={.node=-1};
+    for (int block=saved.nodes[blocks].child;block>=0 && arrays.matches<2u;block=saved.nodes[block].next) {
+        int value=field(&saved,block,"値");
+        find_context_result_arrays(&saved,value,0u,&arrays);
+    }
+    if (!arrays.matches) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
+    use_judgment(details,previous->id);
+    if (arrays.matches>1u) { *reason="CONTEXT_SELECTION_AMBIGUOUS"; return MD_OK; }
+    size_t count=children(&saved,arrays.node);
+    if (!count) { *reason="CONTEXT_SELECTION_EMPTY"; return MD_OK; }
+    if (ordinal>count) { *reason="CONTEXT_SELECTION_ITEM_NOT_FOUND"; return MD_OK; }
+    if (!ordinal && count!=1u) { *reason="CONTEXT_SELECTION_ITEM_REQUIRED"; return MD_OK; }
+    int item=saved.nodes[arrays.node].child;
+    for (size_t i=1u;i<(ordinal ? ordinal : 1u);++i) item=saved.nodes[item].next;
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"選択元判断\":");
+    md_quote_n(&w,previous->id,strlen(previous->id));
+    if (ordinal) {
+        char number_text[32];
+        int length=snprintf(number_text,sizeof number_text,"%zu",ordinal);
+        if (length<1 || (size_t)length>=sizeof number_text) { *reason="SPECIALIZED_RESOURCE_LIMIT"; return MD_OK; }
+        md_write(&w,",\"番号\":");
+        md_write(&w,number_text);
+    }
+    md_write(&w,",\"項目\":");
+    md_write_json(&w,&saved,item);
+    md_write(&w,"}}");
+    if (!w.ok) { *reason="SPECIALIZED_RESOURCE_LIMIT"; return MD_OK; }
+    return complete_specialized_block(ctx,details,result,&w,reason,"CONTEXT_RESULT_ITEM_SELECTED");
 }
 
 static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const ChatSource *source,
@@ -11542,6 +11642,7 @@ struct SpecializedCapability {
     const char *applicability_ref;
     const CapabilityContractProfile *contract;
     const char *invoker;
+    const char *continuation_from;
     SpecializedEvaluator evaluate;
 };
 
@@ -11604,6 +11705,7 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"contextual-dialogue-event","RS-V62-CONSULTATION"},
     {"contextual-dialogue-event","RS-V62-PARTIAL-FOLLOWUP"},
     {"contextual-dialogue-event","RS-V6-LOOPBACK-CONSUMER"},
+    {"context-result-selection","RS-V62-PARTIAL-FOLLOWUP"},
     {"csv-group-statistics","RS-CSV-EXACT-GROUP"},
     {"csv-group-statistics","RS-DOCUMENT-BOUND-CSV-AGGREGATION"},
     {"csv-group-statistics","RS-V5-STATISTICS-REUSE"},
@@ -11655,7 +11757,9 @@ static const CapabilityHistoryLink capability_history_links[] = {
 };
 
 #define REGISTER_SPECIALIZED(op, target, id, fn, profile) \
-    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, fn}
+    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, NULL, fn}
+#define REGISTER_CONTINUATION(op, target, id, from, fn, profile) \
+    {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, from, fn}
 
 /* Only a core-selected operation reaches one of these pure evaluators.
  * Network retrieval and result export retain their separate authority checks. */
@@ -11693,9 +11797,10 @@ static const SpecializedCapability specialized_capabilities[] = {
     REGISTER_SPECIALIZED("関数検算","資料","finite-function-verification",evaluate_specialized_code,capability_code),
     REGISTER_SPECIALIZED("関数生成","資料","finite-function-generation",evaluate_specialized_code,capability_code),
     REGISTER_SPECIALIZED("会話文脈更新","会話文脈","contextual-dialogue-event",evaluate_discourse,capability_state),
+    REGISTER_SPECIALIZED("会話結果選択","会話文脈","context-result-selection",evaluate_context_result_selection,capability_state),
     REGISTER_SPECIALIZED("主体記憶","会話文脈","actor-memory",evaluate_actor_memory,capability_state),
     REGISTER_SPECIALIZED("ニュース本文選択","資料","dated-news-evidence",evaluate_saved_news,capability_evidence),
-    REGISTER_SPECIALIZED("ニュース記事照会","資料","dated-news-source-selection",evaluate_news_article,capability_evidence),
+    REGISTER_CONTINUATION("ニュース記事照会","資料","dated-news-source-selection","dated-news-evidence",evaluate_news_article,capability_evidence),
     REGISTER_SPECIALIZED("複素行列判定","資料","complex-matrix-classification",evaluate_specialized_science,capability_analysis),
     REGISTER_SPECIALIZED("密度行列の変換保存","資料","density-matrix-similarity",evaluate_specialized_science,capability_analysis),
     REGISTER_SPECIALIZED("量子期待値","資料","exact-quantum-expectation",evaluate_specialized_science,capability_analysis),
@@ -11724,6 +11829,7 @@ static const SpecializedCapability specialized_capabilities[] = {
 };
 
 #undef REGISTER_SPECIALIZED
+#undef REGISTER_CONTINUATION
 
 static void write_specialized_capability(MdWriter *w,
                                          const SpecializedCapability *capability,
@@ -11783,6 +11889,60 @@ static const SpecializedCapability *select_specialized(const MdJson *j, int name
             return &specialized_capabilities[i];
         }
     return NULL;
+}
+
+static const SpecializedCapability *specialized_by_id(const char *id)
+{
+    if (!id) return NULL;
+    for (size_t i=0;i<sizeof specialized_capabilities/sizeof *specialized_capabilities;++i)
+        if (!strcmp(id,specialized_capabilities[i].id)) return &specialized_capabilities[i];
+    return NULL;
+}
+
+static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const MdJson *j,int op,
+                                              DecisionDetails *details,MdMathResult *result,
+                                              const char **reason)
+{
+    MdJson saved;
+    const MdRecorded *previous=NULL;
+    MdStatus status=latest_adopted_judgment(ctx,&saved,&previous);
+    if (status!=MD_OK) return status;
+    if (!previous) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
+    int body=field(&saved,0,"本体"), blocks=field(&saved,body,"成果ブロック");
+    const SpecializedCapability *continuation=NULL;
+    if (kind(&saved,blocks,MD_JSON_ARRAY)) {
+        for (int block=saved.nodes[blocks].child;block>=0;block=saved.nodes[block].next) {
+            int capability=field(&saved,field(&saved,block,"専門能力"),"識別");
+            if (!nonempty_string(&saved,capability)) continue;
+            for (size_t i=0;i<sizeof specialized_capabilities/sizeof *specialized_capabilities;++i) {
+                const SpecializedCapability *candidate=&specialized_capabilities[i];
+                if (!candidate->continuation_from ||
+                    strcmp(candidate->continuation_from,saved.nodes[capability].text)) continue;
+                if (continuation && continuation!=candidate) {
+                    use_judgment(details,previous->id);
+                    *reason="CONTEXT_SELECTION_AMBIGUOUS";
+                    return MD_OK;
+                }
+                continuation=candidate;
+            }
+        }
+    }
+    if (continuation) {
+        *reason=NULL;
+        status=continuation->evaluate(ctx,j,op,details,result,reason);
+        if (status!=MD_REJECTED) {
+            if (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))
+                details->capability=continuation;
+            return status;
+        }
+    }
+    const SpecializedCapability *generic=specialized_by_id("context-result-selection");
+    if (!generic) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
+    *reason=NULL;
+    status=generic->evaluate(ctx,j,op,details,result,reason);
+    if (status==MD_OK && (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE")))
+        details->capability=generic;
+    return status;
 }
 
 static void write_language_basis(MdWriter *w, const ChatSource *source, const MdLanguagePiece *piece) {

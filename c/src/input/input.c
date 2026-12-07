@@ -981,6 +981,13 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     } else if (clause->kind == MD_SURFACE_EVENT) {
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"会話文脈\",\"操作\":{\"演算\":\"会話文脈更新\",\"発話行為\":");
         md_quote_n(w,clause->operation,strlen(clause->operation));
+        if (!strcmp(clause->operation,"選択") && clause->selection) {
+            char number[32];
+            int length=snprintf(number,sizeof number,"%zu",clause->selection);
+            if (length<1 || (size_t)length>=sizeof number) { w->ok=false; return; }
+            md_write(w,",\"番号\":");
+            md_write(w,number);
+        }
         if (!strcmp(clause->operation,"話題復帰") || !strcmp(clause->operation,"話題開始")) {
             md_write(w,",\"話題位置\":"); span_json(w,clause->focus);
             if (clause->message.end) { md_write(w,",\"付記位置\":"); span_json(w,clause->message); }

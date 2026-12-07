@@ -6983,16 +6983,78 @@ static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocume
     return true;
 }
 
+static bool contextual_selection_action(const Cursor *c,size_t at)
+{
+    const Token *token=&c->tokens[at];
+    return token->kind==CHOOSE ||
+           (token->kind==CHAT_ACTION && token->value &&
+            (!strcmp(token->value,"項目抽出") || !strcmp(token->value,"選択")));
+}
+
+static bool contextual_selection_modifier(const Cursor *c,size_t at)
+{
+    TokenKind kind=c->tokens[at].kind;
+    if (kind==PLEASE || kind==OBJECT || kind==TO || kind==DEFINITE || kind==ANAPHOR ||
+        kind==LAST || kind==RESULT || kind==DOCUMENT || kind==ARTICLE || kind==ACTION_PARTICLE ||
+        kind==STOP || kind==QUERY || kind==MOD_COUNT || kind==TERM_OF) return true;
+    return kind==NAME && (token_is(c,at,"item") || token_is(c,at,"items") ||
+                          token_is(c,at,"option") || token_is(c,at,"options") ||
+                          token_is(c,at,"choice") || token_is(c,at,"choices") ||
+                          token_is(c,at,"article") || token_is(c,at,"articles") ||
+                          token_is(c,at,"項目") || token_is(c,at,"候補") ||
+                          token_is(c,at,"記事") || token_is(c,at,"結果"));
+}
+
+static bool contextual_selection_surface(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
+    Cursor c={.source=text,.tokens=tokens,.end=count,.profile=surface_profile(true,true,4u,0u)};
+    if (!count) return false;
+    while (c.end && (tokens[c.end-1u].kind==STOP || tokens[c.end-1u].kind==QUERY)) --c.end;
+    (void)take(&c,PLEASE);
+    if (c.at==c.end) return false;
+    bool action=false,valid=true;
+    for (size_t i=c.at;i<c.end;++i) {
+        if (contextual_selection_action(&c,i)) action=true;
+        else if (!contextual_selection_modifier(&c,i)) { valid=false; break; }
+    }
+    if (valid && action) {
+        *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_EVENT,
+            .span={0,bytes},.operation="選択"}}};
+        return true;
+    }
+    size_t selected=0;
+    bool found=false;
+    for (size_t start=c.at;start<c.end;++start) for (size_t end=start+1u;end<=c.end;++end) {
+        Cursor ordinal=c;
+        ordinal.at=start;
+        ordinal.end=end;
+        size_t value=0;
+        if (!candidate_ordinal(ordinal,true,&value) || !value) continue;
+        bool has_action=false, matches=true;
+        for (size_t i=c.at;i<c.end;++i) {
+            if (i>=start && i<end) continue;
+            if (contextual_selection_action(&c,i)) has_action=true;
+            else if (!contextual_selection_modifier(&c,i)) { matches=false; break; }
+        }
+        if (!matches || !has_action) continue;
+        if (found && selected!=value) return false;
+        selected=value;
+        found=true;
+    }
+    if (!found) return false;
+    *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_EVENT,
+        .span={0,bytes},.operation="選択",.selection=selected}}};
+    return true;
+}
+
 static bool parse_recent(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
+    if (contextual_selection_surface(text,bytes,out)) return true;
     MdSurfaceProfile profile=surface_profile(true,true,34u,revision);
-    bool existing = parse_document(text,bytes,profile,out);
-    bool pickup = existing && out->count == 1 && out->clauses[0].kind == MD_SURFACE_NEWS_ARTICLE &&
-                  out->clauses[0].selection == 0;
-    if (existing && !pickup) return true;
-    if (!pickup) return dialogue_event_surface(text,bytes,out);
-    *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_EVENT,.span={0,bytes},.operation="選択"}}};
-    return true;
+    if (parse_document(text,bytes,profile,out)) return true;
+    return dialogue_event_surface(text,bytes,out);
 }
 
 static bool md_surface_parse_c70_r5(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -9191,6 +9253,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
+    if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,out)) return true;
     if (!multiline && parse_c70_modern_capabilities(text,bytes,revision,out)) return true;
     bool parsed = parse_document_versioned(text,bytes,profile,&request);
     bool contains_chat=false;
