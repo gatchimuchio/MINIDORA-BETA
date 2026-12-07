@@ -4874,7 +4874,7 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
 
 static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint *allowed,
                            const Discourse *discourse, ReferenceUse *used) {
-    Entity omitted[CLAUSE_ARGUMENT_LIMIT] = {{0}};
+    Entity omitted[CLAUSE_ARGUMENT_LIMIT] = {[0] = {.head={0},.related={0}}};
     Entity *slots[OMISSION_SLOT_LIMIT] = {roles[0],roles[1],roles[2]};
     RoleConstraint constraints[OMISSION_SLOT_LIMIT] = {allowed[0],allowed[1],allowed[2]};
     unsigned expected_roles[OMISSION_SLOT_LIMIT] = {ARG_SUBJECT,ARG_DIRECT,0u};
@@ -5165,7 +5165,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         size_t begin = used->sentence_begin + (size_t)(node->tense_basis.text-used->sentence_text);
         include_reference(&used->tense_basis,(MdChatSpan){begin,begin+node->tense_basis.bytes});
     }
-    Entity *roles[4u+CLAUSE_ARGUMENT_LIMIT];
+    Entity *roles[4u+CLAUSE_ARGUMENT_LIMIT] = {0};
     size_t role_count = clause_entity_count(c);
     for (size_t role = 0; role < role_count; ++role) roles[role] = clause_entity(c,role);
     const Entity *subject = roles[0];
