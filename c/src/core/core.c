@@ -1708,6 +1708,34 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
          (detail && explainable_leaf(&saved,leaf)) ||
          ((ctx->grammar >= MD_INPUT_C50_R22) && str_is(&saved,prior_reason,"CHAT_COMPARED_PARTIAL")) ||
          ((ctx->grammar >= MD_INPUT_C50_R11) && str_is(&saved,prior_reason,"CHAT_DRAFT_MESSAGE_REQUIRED")));
+    bool adopted = str_is(&saved,state,"回答確定") &&
+                   str_is(&saved,field(&saved,body,"採否"),"採用");
+    if (explain && !detail && !json && !adopted && !partial_language &&
+        kind(&saved,state,MD_JSON_STRING)) {
+        const MdJsonNode *reason_node = kind(&saved,prior_reason,MD_JSON_STRING) ?
+                                        &saved.nodes[prior_reason] : NULL;
+        const MdJsonNode *state_node = &saved.nodes[state];
+        char message[2048];
+        MdWriter text={message,0,sizeof message,true};
+        bool english=details->locale && strcmp(details->locale,"ja");
+        md_write(&text,english ? "The previous turn did not produce a confirmed answer. Recorded state: " :
+                                 "前回の処理は回答として確定していません。記録状態: ");
+        md_write(&text,state_node->text);
+        if (reason_node) {
+            md_write(&text,english ? ". Recorded reason: " : "。記録理由: ");
+            md_write(&text,reason_node->text);
+        }
+        md_write(&text,english ? ". This describes the previous processing outcome, not an answer to the underlying question." :
+                                 "。これは質問への答えではなく、前回処理の結果状態を示しています。");
+        if (!text.ok) return MD_ERROR;
+        MdWriter answer={details->quote,0,sizeof details->quote,true};
+        md_write(&answer,"{\"種別\":\"文\",\"本文\":");
+        md_quote_n(&answer,message,text.len);
+        md_write(&answer,"}");
+        if (!answer.ok) return MD_ERROR;
+        finish_chat_history(prior->id,&answer,false,details,reason);
+        return MD_OK;
+    }
     if ((!str_is(&saved,state,"回答確定") && !partial_language) ||
         (json && (partial_language || !str_is(&saved,field(&saved,body,"採否"),"採用") ||
                   str_is(&saved,field(&saved,body,"選択範囲"),"一部")))) {
