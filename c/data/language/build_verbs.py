@@ -252,9 +252,18 @@ def apply_argument_profiles(rows, profiles):
 def curated_role_profiles(curated_verbs, profiles):
     projected = []
     for english in sorted(curated_verbs):
-        _, _, _, subject, object_ = verb_argument_profile(profiles.get(english, []))
-        if subject != "0" or object_ != "0":
-            projected.append((english, subject, object_))
+        recipient, interlocutor, double_object, subject, object_ = verb_argument_profile(
+            profiles.get(english, []))
+        roles = []
+        if recipient:
+            roles.append("ARG_RECIPIENT")
+        if interlocutor:
+            roles.append("ARG_INTERLOCUTOR")
+        roles = " | ".join(roles) if roles else "0"
+        link = '"to"' if recipient else "NULL"
+        link_types = "MD_SEM_PERSON | MD_SEM_ORGANIZATION" if recipient else "0"
+        if roles != "0" or subject != "0" or object_ != "0":
+            projected.append((english, link, roles, subject, object_, link_types, double_object))
     return projected
 
 
@@ -347,8 +356,8 @@ def emit(path, version, rows):
 def emit_role_profiles(path, version, rows):
     with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write("/* Generated from pinned WordNet 3.0; see README.md. */\n")
-        for english, subject, object_ in rows:
-            out.write(f'    {{"{english}",{subject},{object_}}},\n')
+        for english, link, roles, subject, object_, link_types, double_object in rows:
+            out.write(f'    {{"{english}",{link},{roles},{subject},{object_},{link_types},{str(double_object).lower()}}},\n')
         out.write(f'/* {version} */\n')
 
 
@@ -370,7 +379,7 @@ def main():
         args.source, english_verbs, irregular, curated_en, curated_ja)
     rows = apply_argument_profiles(rows, profiles)
     role_profiles = curated_role_profiles(curated_en, profiles)
-    identity = sha256(f"jmdict-verb-p4\n{source_sha}\n{wordnet_sha}\n".encode())
+    identity = sha256(f"jmdict-verb-p5\n{source_sha}\n{wordnet_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
@@ -378,7 +387,7 @@ def main():
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
     identity.update(json.dumps(role_profiles, separators=(",", ":")).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p4"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p5"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     role_data = args.output / "verb-role-profiles.inc"
@@ -399,8 +408,11 @@ def main():
                    "object_role_rows": sum(1 for value in rows.values() if value[4] != "0"),
                    "double_object_rows": sum(1 for value in rows.values() if value[6]),
                    "curated_role_profile_rows": len(role_profiles),
-                   "curated_subject_role_rows": sum(1 for _, subject, _ in role_profiles if subject != "0"),
-                   "curated_object_role_rows": sum(1 for _, _, object_ in role_profiles if object_ != "0"),
+                   "curated_recipient_role_rows": sum(1 for _, _, roles, *_ in role_profiles if "ARG_RECIPIENT" in roles),
+                   "curated_interlocutor_role_rows": sum(1 for _, _, roles, *_ in role_profiles if "ARG_INTERLOCUTOR" in roles),
+                   "curated_subject_role_rows": sum(1 for _, _, _, subject, *_ in role_profiles if subject != "0"),
+                   "curated_object_role_rows": sum(1 for _, _, _, _, object_, *_ in role_profiles if object_ != "0"),
+                   "curated_double_object_rows": sum(1 for *_, double_object in role_profiles if double_object),
                    "english_curated": len(curated_en), "japanese_curated": len(curated_ja),
                    **dict(sorted(counters.items()))},
         "index_sha256": sha256(data.read_bytes()).hexdigest(), "index_bytes": data.stat().st_size,

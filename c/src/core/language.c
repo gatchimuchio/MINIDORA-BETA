@@ -103,7 +103,11 @@ typedef struct {
     bool double_object;
     unsigned flags;
 } Verb;
-typedef struct { const char *en; unsigned subject_types, object_types; } VerbRoleProfile;
+typedef struct {
+    const char *en, *link;
+    unsigned roles, subject_types, object_types, link_types;
+    bool double_object;
+} VerbRoleProfile;
 static const VerbRoleProfile curated_verb_role_profiles[] = {
 #include "../../data/language/verb-role-profiles.inc"
 };
@@ -363,6 +367,9 @@ typedef struct {
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
     const Modifier *manner;
 } Clause;
+
+static Verb verb_argument_frame(const Clause *clause);
+static const char *verb_link(const Clause *clause);
 
 static bool clause_add_argument(Clause *clause, unsigned role, Entity entity) {
     if (!clause || !role || (role & (role-1u)) || clause->argument_count == CLAUSE_ARGUMENT_LIMIT)
@@ -1032,7 +1039,7 @@ static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool obj
             break;
         }
     } else if (grammar->lexical_entities && object && count-*cursor > 1 &&
-        (!grammar->verb || !grammar->verb->link || grammar->adjunct)) {
+        (!grammar->verb || !verb_link(grammar) || grammar->adjunct)) {
         Slice last = terms[count-1];
         Slice phrase = slice(s.text,(size_t)(last.text-s.text)+last.bytes);
         matched = noun_value(phrase,true,object,d,grammar,plural_det,out) && out->lexical.entry;
@@ -1379,8 +1386,33 @@ static bool ambient_clause(const Clause *c) {
     return c->verb && (c->verb->flags & VB_AMBIENT) != 0u;
 }
 
-static unsigned linked_role(const Verb *verb) {
-    return verb->roles & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE);
+static Verb verb_argument_frame(const Clause *clause) {
+    if (!clause || !clause->verb) return (Verb){0};
+    Verb frame = *clause->verb;
+    if (!clause->verb_argument_profiles || !frame.en) return frame;
+    const VerbRoleProfile *profile = verb_role_profile(frame.en);
+    if (!profile) return frame;
+    if (!frame.subject_types) frame.subject_types = profile->subject_types;
+    if (!frame.object_types) frame.object_types = profile->object_types;
+    const unsigned linked = ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_INTERLOCUTOR|ARG_SOURCE;
+    if (!(frame.roles & linked)) {
+        frame.roles |= profile->roles;
+        if (profile->roles & ARG_RECIPIENT) {
+            frame.link = profile->link;
+            frame.link_types = profile->link_types;
+            frame.double_object = profile->double_object;
+        }
+    }
+    return frame;
+}
+
+static const char *verb_link(const Clause *clause) {
+    return verb_argument_frame(clause).link;
+}
+
+static unsigned linked_role(const Clause *clause) {
+    Verb frame = verb_argument_frame(clause);
+    return frame.roles & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE);
 }
 
 static unsigned entity_types(const Nominal *entity) {
@@ -1426,18 +1458,16 @@ static RoleConstraint clause_role(const Clause *clause, size_t role) {
     }
     if (clause->state_word && !clause->observations && role == 0)
         return (RoleConstraint){.types=POSITION_ANIMATE};
-    const Verb *verb = clause->semantic_roles ? clause->verb : NULL;
-    if (!verb) return (RoleConstraint){0};
-    const VerbRoleProfile *profile = clause->verb_argument_profiles && verb->en ?
-                                     verb_role_profile(verb->en) : NULL;
-    unsigned subject_types=verb->subject_types ? verb->subject_types : profile ? profile->subject_types : 0u;
-    unsigned object_types=verb->object_types ? verb->object_types : profile ? profile->object_types : 0u;
-    unsigned flags = clause->argument_subtypes ? verb->flags : 0u;
+    if (!clause->semantic_roles || !clause->verb) return (RoleConstraint){0};
+    Verb frame = verb_argument_frame(clause);
+    unsigned subject_types=frame.subject_types;
+    unsigned object_types=frame.object_types;
+    unsigned flags = clause->argument_subtypes ? frame.flags : 0u;
     if (role == 0)
         return (RoleConstraint){.types=subject_types,.refined_types=MD_SEM_ARTIFACT,
                                 .subtypes=(flags & VB_SUBJECT_CONVEYANCE) ? MD_FINE_CONVEYANCE : 0u};
     if (role == 1) return (RoleConstraint){.types=object_types};
-    unsigned types = verb->link_types;
+    unsigned types = frame.link_types;
     if (flags & VB_LINK_BOARDABLE) {
         if (clause->japanese_entry)
             return (RoleConstraint){.types=types|MD_SEM_ANIMAL,.refined_types=MD_SEM_ARTIFACT|MD_SEM_ANIMAL,
@@ -1546,8 +1576,9 @@ static bool select_role_name(Entity *entity, RoleConstraint allowed) {
 static bool linked_place(const Clause *c, unsigned role) {
     if (c->place) return true;
     if (role == ARG_SITE) return true;
+    Verb frame = verb_argument_frame(c);
     return role == ARG_DESTINATION && c->verb &&
-           (c->verb->link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT)) &&
+           (frame.link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT)) &&
            !(c->verb->flags & (VB_LINK_BOARDABLE|VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED));
 }
 
@@ -1666,7 +1697,8 @@ static bool english_site(Slice *tokens, size_t n, size_t at, const char *link, C
 
 static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
                                          const char *displaced_particle, Clause *c) {
-    const Verb *v = c->verb;
+    Verb frame = verb_argument_frame(c);
+    const Verb *v = &frame;
     if (v->double_object) {
         bool linked = false;
         for (size_t i = at; i < n; ++i) if (folded(tokens[i],v->link)) linked = true;
@@ -1700,7 +1732,7 @@ static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
     if (at < n) {
         if (c->locative == LOCATIVE_LOCATION || !v->link ||
             (*v->link && !folded(tokens[at++],v->link))) return false;
-        c->adjunct = linked_role(v);
+        c->adjunct = linked_role(c);
         if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
     }
     return (c->lexical_entities || !missing_roles(c)) && clause_roles_match(c);
@@ -1709,13 +1741,14 @@ static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
 static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
                                     const char *displaced_particle, Clause *c) {
     if (!c->verb) return english_arguments_base_parse(tokens,n,at,displaced_particle,c);
+    Verb frame = verb_argument_frame(c);
     Clause winner = {0};
     bool found = false;
     for (size_t boundary = at; boundary < n; ++boundary) {
         for (size_t r = 0; r < sizeof(argument_relations)/sizeof(*argument_relations); ++r) {
             unsigned role = argument_relations[r].role;
             if (!argument_relations[r].english || !folded(tokens[boundary],argument_relations[r].english) ||
-                !(c->verb->roles & role) || clause_has_argument(c,role)) continue;
+                !(frame.roles & role) || clause_has_argument(c,role)) continue;
             Clause trial = *c;
             if (!clause_add_argument(&trial,role,(Entity){0})) continue;
             Entity *argument = clause_entity(&trial,clause_entity_count(&trial)-1u);
@@ -1739,7 +1772,7 @@ static bool english_argument_groups(Slice *tokens, size_t n, size_t at,
                                     const char *displaced_particle, Clause *c) {
     if (!c->semantic_roles) return english_arguments_parse(tokens,n,at,displaced_particle,c);
     if (c->locative_references && at < n && folded(tokens[n-1],"there")) {
-        unsigned role = linked_role(c->verb);
+        unsigned role = linked_role(c);
         if (c->locative || present(&c->site) || role == ARG_RECIPIENT) return false;
         Clause trial = *c;
         if (linked_place(&trial,role)) {
@@ -2411,7 +2444,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
         found = parse_english_verb(start,n,parse_inversion,shared,&c);
     }
     if (found && stranded_wh) {
-        unsigned linked=linked_role(c.verb);
+        unsigned linked=linked_role(&c);
         if (!(linked & stranded_role)) return false;
         c.adjunct=linked & stranded_role;
     }
@@ -2508,11 +2541,12 @@ static bool japanese_arguments(Slice s, Clause *c) {
     const ArgumentRelation *particles = c->place ? position_particles : argument_relations;
     size_t count = c->place ? sizeof(position_particles)/sizeof(*position_particles) :
                              sizeof(argument_relations)/sizeof(*argument_relations);
+    Verb frame = verb_argument_frame(c);
     for (size_t i = 0; i < count; ++i) {
         const ArgumentRelation *p = &particles[i];
-        unsigned role = (c->place ? ARG_DESTINATION : c->verb ? c->verb->roles : 0u) & p->role;
+        unsigned role = (c->place ? ARG_DESTINATION : frame.roles) & p->role;
         if (p->japanese && !strcmp(p->japanese,"へ") && c->verb &&
-            (c->verb->roles & ARG_RECIPIENT) && !(c->verb->roles & ARG_DESTINATION))
+            (frame.roles & ARG_RECIPIENT) && !(frame.roles & ARG_DESTINATION))
             role = ARG_RECIPIENT;
         bool site = c->semantic_roles && p->role == ARG_SITE && !role;
         if (site) {
@@ -3800,13 +3834,14 @@ static bool topic_strands_link(const Clause *c) {
 }
 
 static void english_arguments(MdWriter *w,const Clause *c,bool concise) {
+    Verb frame = verb_argument_frame(c);
     const PredicateParts *parts = verb_parts(c->verb);
     bool after_verb = !c->passive_participle && present(&c->object);
     bool separate = parts->separable && after_verb && c->object.head.pronoun != NULL;
     if (!separate)
         for (size_t i = 0; parts->before[i]; ++i) word_space(w,parts->before[i]);
     if (after_verb) {
-        if (c->verb->object_link) word_space(w,c->verb->object_link);
+        if (frame.object_link) word_space(w,frame.object_link);
         md_write(w," ");
         write_entity(w,&c->object,true,true,false,concise);
     }
@@ -3815,7 +3850,7 @@ static void english_arguments(MdWriter *w,const Clause *c,bool concise) {
     if (c->locative == LOCATIVE_LOCATION) {
         if (!fronted) word_space(w,"there");
     } else if (present(&c->location) && (!fronted || topic_strands_link(c))) {
-        if (*c->verb->link) word_space(w,c->verb->link);
+        if (frame.link && *frame.link) word_space(w,frame.link);
         if (!fronted) {
             md_write(w," ");
             write_entity(w,&c->location,true,true,false,concise);
@@ -3874,11 +3909,11 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (c->locative == LOCATIVE_LOCATION) {
             english_word(w,"there",first);
             md_write(w,", ");
-        } else write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : c->verb->link,first,o->concise);
+        } else write_english_topic(w,&c->location,topic_strands_link(c) ? NULL : verb_link(c),first,o->concise);
         first = false;
     }
     bool front_site = c->fronted_site || c->site_topic ||
-                      (c->locative == LOCATIVE_SITE && c->verb && linked_role(c->verb) == ARG_RECIPIENT);
+                      (c->locative == LOCATIVE_SITE && c->verb && linked_role(c) == ARG_RECIPIENT);
     if (front_site) {
         if (c->locative == LOCATIVE_SITE) {
             english_word(w,"there",first);
@@ -4016,9 +4051,10 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         else write_entity(w,&c->site,false,true,false,false);
         md_write(w,c->site_topic ? "では" : "で");
     }
+    Verb frame = verb_argument_frame(c);
     bool abstract_destination = present(&c->location) && c->verb &&
-        linked_role(c->verb) == ARG_DESTINATION && (c->verb->link_types & MD_SEM_ABSTRACT) &&
-        !(c->verb->link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT));
+        linked_role(c) == ARG_DESTINATION && (frame.link_types & MD_SEM_ABSTRACT) &&
+        !(frame.link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT));
     if (!abstract_destination) write_japanese_linked_argument(w,c);
     if (present(&c->object)) {
         write_entity(w,&c->object,false,true,false,false);
@@ -4837,11 +4873,12 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
 static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint *allowed,
                            const Discourse *discourse, ReferenceUse *used) {
     unsigned absent = missing_roles(clause);
-    unsigned link = clause->verb ? linked_role(clause->verb) : 0;
+    Verb frame = verb_argument_frame(clause);
+    unsigned link = linked_role(clause);
     unsigned required = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
                         (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
     unsigned missing = required;
-    if (clause->verb && !present(roles[1]) && (clause->verb->roles & ARG_DIRECT)) missing |= 2u;
+    if (clause->verb && !present(roles[1]) && (frame.roles & ARG_DIRECT)) missing |= 2u;
     if (clause->verb && link && !(link & (link-1u)) && !(clause->adjunct & link) &&
         !present(roles[2])) missing |= 4u;
     if (!missing) return true;
@@ -4915,8 +4952,8 @@ static const char *english_participle(const Verb *verb) {
 
 static bool agentless_event_shape(const SentenceNode *node) {
     const Clause *clause = &node->clause;
-    const Verb *verb = clause->verb;
-    return historical_event(node) && verb && (verb->roles & ARG_DIRECT) && !verb->object_link &&
+    Verb frame = verb_argument_frame(clause);
+    return historical_event(node) && clause->verb && (frame.roles & ARG_DIRECT) && !frame.object_link &&
            !missing_roles(clause) && !present(&clause->subject) && present(&clause->object) &&
            clause->time != TIME_EVERY_DAY;
 }
@@ -6327,10 +6364,12 @@ static bool dialogue_verb_available(const Verb *verb, bool english) {
            (!(verb->flags & VB_JAPANESE_ONLY) || !english);
 }
 
-static bool dialogue_link_matches(const Verb *verb, Slice link) {
-    if (verb->object_link && folded(link,verb->object_link)) return true;
+static bool dialogue_link_matches(const Verb *verb, bool verb_argument_profiles, Slice link) {
+    Clause clause = {.verb=verb,.verb_argument_profiles=verb_argument_profiles};
+    Verb frame = verb_argument_frame(&clause);
+    if (frame.object_link && folded(link,frame.object_link)) return true;
     for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i)
-        if (argument_relations[i].english && (verb->roles & argument_relations[i].role) &&
+        if (argument_relations[i].english && (frame.roles & argument_relations[i].role) &&
             folded(link,argument_relations[i].english))
             return true;
     return false;
@@ -6383,7 +6422,8 @@ static bool english_dialogue_reference(Slice *words, size_t n, MdLanguageInterac
     return true;
 }
 
-static bool english_conversation(Slice *words, size_t n, bool question, Interaction *out) {
+static bool english_conversation(Slice *words, size_t n, bool question, bool verb_argument_profiles,
+                                 Interaction *out) {
     size_t at = 0, end = n;
     MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_ADDRESSEE;
     bool desire = false;
@@ -6437,7 +6477,7 @@ static bool english_conversation(Slice *words, size_t n, bool question, Interact
     }
     Slice term = predicate;
     if (at < end) {
-        if (at+1 == end || !dialogue_link_matches(verb,words[at])) return false;
+        if (at+1 == end || !dialogue_link_matches(verb,verb_argument_profiles,words[at])) return false;
         ++at;
         if (!english_dialogue_reference(words+at,end-at,&out->topic) && (desire || at+1 != end ||
             (!folded(words[at],pronouns[P_I].object) && !folded(words[at],pronouns[P_WE].object)))) return false;
@@ -6467,12 +6507,15 @@ static bool english_interaction(Slice whole, const MdLanguageOptions *grammar, I
         out->temporal = slice(tokens[n-width].text,(size_t)(tokens[n-1].text-tokens[n-width].text)+tokens[n-1].bytes);
         n -= width;
     }
-    return english_checkin(tokens+at,n-at,out) || english_conversation(tokens+at,n-at,question,out);
+    return english_checkin(tokens+at,n-at,out) ||
+           english_conversation(tokens+at,n-at,question,grammar->verb_argument_profiles,out);
 }
 
-static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, Interaction *out) {
+static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, bool verb_argument_profiles,
+                                        Interaction *out) {
     Clause c = {.verb=verb,.contextual=true,.semantic_roles=true,.aspectual=true,
-                .reader_commas=true,.interaction_activity=true,.dialogue_references=true};
+                .reader_commas=true,.interaction_activity=true,.dialogue_references=true,
+                .verb_argument_profiles=verb_argument_profiles};
     if (!japanese_participants(prefix,NULL,&c) || present(&c.site) || present(&c.location) || c.manner)
         return false;
     MdLanguageObservationSubject subject = dialogue_subject(c.subject.head.pronoun);
@@ -6512,7 +6555,7 @@ static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, Interact
     return true;
 }
 
-static bool japanese_checkin(Slice body, Interaction *out) {
+static bool japanese_checkin(Slice body, bool verb_argument_profiles, Interaction *out) {
     Tense tense = PRESENT;
     if (!consume_suffix(&body,"です") && !consume_suffix(&body,"だ")) {
         if (consume_suffix(&body,"でした") || consume_suffix(&body,"だった")) tense = PAST;
@@ -6521,7 +6564,7 @@ static bool japanese_checkin(Slice body, Interaction *out) {
     bool wellbeing = consume_suffix(&prefix,"元気");
     if (wellbeing) (void)consume_suffix(&prefix,"お");
     else if (!consume_suffix(&prefix,"どう")) return false;
-    if (!dialogue_japanese_arguments(prefix,NULL,out) ||
+    if (!dialogue_japanese_arguments(prefix,NULL,verb_argument_profiles,out) ||
         (out->subject != MD_LANGUAGE_SUBJECT_UNSTATED && out->subject != MD_LANGUAGE_SUBJECT_ADDRESSEE) ||
         (!wellbeing && !out->actor.bytes && !out->time) ||
         future_time(out->time) || (past_time(out->time) && tense != PAST)) return false;
@@ -6534,7 +6577,8 @@ static bool japanese_checkin(Slice body, Interaction *out) {
     return true;
 }
 
-static bool japanese_conversation(Slice body, bool question, Interaction *out) {
+static bool japanese_conversation(Slice body, bool question, bool verb_argument_profiles,
+                                  Interaction *out) {
     static const char *const benefactive[] = {"くれる","くれます"};
     static const char *const permission[] = {"いい","よい"};
     for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
@@ -6582,7 +6626,7 @@ static bool japanese_conversation(Slice body, bool question, Interaction *out) {
             if (!consume_suffix(&prefix,form)) continue;
         }
         Interaction trial = {0};
-        if (!dialogue_japanese_arguments(prefix,verb,&trial) || past_time(trial.time) ||
+        if (!dialogue_japanese_arguments(prefix,verb,verb_argument_profiles,&trial) || past_time(trial.time) ||
             future_time(trial.time) || (trial.subject != MD_LANGUAGE_SUBJECT_UNSTATED &&
             (listening ? trial.subject != MD_LANGUAGE_SUBJECT_ADDRESSEE : !is_speaker(trial.subject))) ||
             ((verb->flags & VB_DIALOGUE_CONTINUE) && !trial.term.bytes))
@@ -6598,7 +6642,7 @@ static bool japanese_conversation(Slice body, bool question, Interaction *out) {
     return false;
 }
 
-static bool japanese_interaction(Slice text, Interaction *out) {
+static bool japanese_interaction(Slice text, bool verb_argument_profiles, Interaction *out) {
     bool question = consume_suffix(&text,"？") || consume_suffix(&text,"?");
     if (!question) {
         if (!consume_suffix(&text,"。") && !consume_suffix(&text,"！"))
@@ -6606,7 +6650,8 @@ static bool japanese_interaction(Slice text, Interaction *out) {
     }
     if (consume_suffix(&text,"か")) question = true;
     text = trim(text);
-    return (question && japanese_checkin(text,out)) || japanese_conversation(text,question,out);
+    return (question && japanese_checkin(text,verb_argument_profiles,out)) ||
+           japanese_conversation(text,question,verb_argument_profiles,out);
 }
 
 static bool next_step_question(Slice q)
@@ -6753,7 +6798,8 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
     bool english = english_interaction(input,&grammar,&result);
     if (!english) {
         result = (Interaction){0};
-        if (!japanese_interaction(input,&result) && !dialogue_activity(input,&grammar,&english,&result))
+        if (!japanese_interaction(input,grammar.verb_argument_profiles,&result) &&
+            !dialogue_activity(input,&grammar,&english,&result))
             return false;
     }
     *out = (MdLanguageInteraction){.kind=result.kind,.subject=result.subject,

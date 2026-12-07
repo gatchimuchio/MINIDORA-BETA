@@ -877,4 +877,4 @@
     {"writhe","writhed","もがく",V_KU,0,NULL,0,0,0,0,NULL,false,VB_ENGLISH_ONLY},
     {"yell","yelled","怒鳴る",V_RU,0,NULL,0,0,0,0,NULL,false,VB_JAPANESE_ONLY},
     {"yelp","yelped","吠える",V_ICHIDAN,0,NULL,0,MD_SEM_ANIMAL | MD_SEM_ARTIFACT | MD_SEM_LOCATION | MD_SEM_SUBSTANCE | MD_SEM_ABSTRACT | MD_SEM_ORGANIZATION | MD_SEM_FOOD | MD_SEM_EVENT | MD_SEM_BODY | MD_SEM_PLANT,0,0,NULL,false,VB_ENGLISH_ONLY},
-/* jmdict-b-ng/2026-12-07/72d1e30f324f147b91145d5c783615eb58fdf191e619d3c15ea6040d093a3de4/verb-p4 */
+/* jmdict-b-ng/2026-12-07/39d975f13df102f6dc16e8b28dc3dc76ee3c828a8aece4f2c482fa5f6eb59ccc/verb-p5 */

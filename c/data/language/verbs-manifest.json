@@ -1,5 +1,5 @@
 {
-  "projection": "jmdict-b-ng/2026-12-07/72d1e30f324f147b91145d5c783615eb58fdf191e619d3c15ea6040d093a3de4/verb-p4",
+  "projection": "jmdict-b-ng/2026-12-07/39d975f13df102f6dc16e8b28dc3dc76ee3c828a8aece4f2c482fa5f6eb59ccc/verb-p5",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
@@ -28,18 +28,21 @@
     "subject_role_rows": 333,
     "object_role_rows": 406,
     "double_object_rows": 23,
-    "curated_role_profile_rows": 50,
+    "curated_role_profile_rows": 76,
+    "curated_recipient_role_rows": 23,
+    "curated_interlocutor_role_rows": 5,
     "curated_subject_role_rows": 30,
     "curated_object_role_rows": 27,
+    "curated_double_object_rows": 15,
     "english_curated": 126,
     "japanese_curated": 140,
     "sense_pairs": 6018
   },
-  "index_sha256": "092468aec9ed130e9de20d635878a79463b6deb5d81a07a9a72e8b3c1645cdd9",
+  "index_sha256": "6474921551ae41c857ec0eef98d6e2518fa8c27c8e11758d78539ace71aea94a",
   "index_bytes": 154748,
   "argument_profile_index": {
     "path": "verb-role-profiles.inc",
-    "sha256": "e61566acb30e73bb7cbaced4563f61f249616d433f68cb9e5d9dbeaa3b114211",
-    "bytes": 6024
+    "sha256": "377c93630eb97112ffb8d838b216c163115ac357b68a05b78712cb7fdefc1e47",
+    "bytes": 8764
   }
 }
