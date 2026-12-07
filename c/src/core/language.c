@@ -4825,17 +4825,19 @@ static bool bind_place_reference(const Sentence *sentence, size_t index, Clause 
     return true;
 }
 
+enum { OMISSION_SLOT_LIMIT = 3 + CLAUSE_ARGUMENT_LIMIT };
 typedef struct {
-    const Referent *current[3], *result[3];
+    const Referent *current[OMISSION_SLOT_LIMIT], *result[OMISSION_SLOT_LIMIT];
     unsigned matches, score, best_score;
     bool found, prefer_roles;
 } OmissionSearch;
 
 static void search_omissions(const Discourse *discourse, Entity **roles, const RoleConstraint *allowed,
-                             const unsigned expected_roles[3], unsigned missing, size_t role,
+                             const unsigned expected_roles[OMISSION_SLOT_LIMIT], unsigned missing,
+                             size_t slot_count, size_t role,
                              OmissionSearch *search) {
-    while (role < 3 && !(missing & (1u << role))) ++role;
-    if (role == 3) {
+    while (role < slot_count && !(missing & (1u << role))) ++role;
+    if (role == slot_count) {
         if (!search->found || (search->prefer_roles && search->score > search->best_score)) {
             search->found = true;
             search->best_score = search->score;
@@ -4843,7 +4845,7 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
         }
         if (!search->prefer_roles || search->score == search->best_score) {
             if (search->matches < 2u) {
-                for (size_t i = 0; i < 3; ++i) search->result[i] = search->current[i];
+                for (size_t i = 0; i < slot_count; ++i) search->result[i] = search->current[i];
                 ++search->matches;
             }
         }
@@ -4857,14 +4859,14 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
         if (argument_match(entity,allowed[role]) == ROLE_EXCLUDED) continue;
         if (!role && !allowed[role].types && !candidate->subject && !participant_in_context(entity)) continue;
         bool repeated = false;
-        for (size_t j = 0; j < 3; ++j) {
+        for (size_t j = 0; j < slot_count; ++j) {
             const Entity *other = search->current[j] ? &search->current[j]->entity : roles[j];
             if (j != role && same_referent(entity,other,discourse->identity)) repeated = true;
         }
         if (repeated) continue;
         search->current[role] = candidate;
         if (search->prefer_roles && (candidate->roles & expected_roles[role])) ++search->score;
-        search_omissions(discourse,roles,allowed,expected_roles,missing,role+1,search);
+        search_omissions(discourse,roles,allowed,expected_roles,missing,slot_count,role+1,search);
         if (search->prefer_roles && (candidate->roles & expected_roles[role])) --search->score;
         search->current[role] = NULL;
     }
@@ -4872,18 +4874,67 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
 
 static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint *allowed,
                            const Discourse *discourse, ReferenceUse *used) {
-    unsigned absent = missing_roles(clause);
+    Entity omitted[CLAUSE_ARGUMENT_LIMIT] = {{0}};
+    Entity *slots[OMISSION_SLOT_LIMIT] = {roles[0],roles[1],roles[2]};
+    RoleConstraint constraints[OMISSION_SLOT_LIMIT] = {allowed[0],allowed[1],allowed[2]};
+    unsigned expected_roles[OMISSION_SLOT_LIMIT] = {ARG_SUBJECT,ARG_DIRECT,0u};
+    bool new_argument[OMISSION_SLOT_LIMIT] = {false};
+    unsigned required_roles = missing_roles(clause);
     Verb frame = verb_argument_frame(clause);
     unsigned link = linked_role(clause);
-    unsigned required = (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(roles[0]) ? 1u : 0u) |
-                        (absent & ARG_DIRECT ? 2u : 0u) | (absent & link ? 4u : 0u);
-    unsigned missing = required;
-    if (clause->verb && !present(roles[1]) && (frame.roles & ARG_DIRECT)) missing |= 2u;
-    if (clause->verb && link && !(link & (link-1u)) && !(clause->adjunct & link) &&
-        !present(roles[2])) missing |= 4u;
+    size_t slot_count = 3u, omitted_count = 0u;
+    unsigned missing = 0u, required = 0u;
+    if (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(slots[0])) {
+        missing |= 1u;
+        required |= 1u;
+    }
+    if (((frame.roles | frame.required) & ARG_DIRECT) && !present(slots[1])) {
+        missing |= 2u;
+        if (required_roles & ARG_DIRECT) required |= 2u;
+    }
+    if (link && !(link & (link-1u)) && !(clause->adjunct & link) && !present(slots[2])) {
+        missing |= 4u;
+        expected_roles[2] = link;
+        if (required_roles & link) required |= 4u;
+    }
+    static const unsigned additional_roles[] = {ARG_REASON,ARG_TOPIC,ARG_INTERLOCUTOR,ARG_SOURCE};
+    for (size_t pass = 0; pass < 2u; ++pass) {
+        for (size_t i = 0; i < sizeof additional_roles/sizeof *additional_roles; ++i) {
+            unsigned role = additional_roles[i];
+            bool mandatory = (required_roles & role) != 0u;
+            if (mandatory != (pass == 0u) || !((frame.roles | frame.required) & role)) continue;
+            size_t argument = clause->argument_count;
+            for (size_t j = 0; j < clause->argument_count; ++j)
+                if (clause->arguments[j].role == role) { argument = j; break; }
+            bool existing = argument < clause->argument_count;
+            if (!existing && clause->argument_count + omitted_count == CLAUSE_ARGUMENT_LIMIT) {
+                if (mandatory) return false;
+                continue;
+            }
+            if (slot_count == OMISSION_SLOT_LIMIT) {
+                if (mandatory) return false;
+                continue;
+            }
+            size_t slot = slot_count++;
+            expected_roles[slot] = role;
+            if (existing) {
+                slots[slot] = &clause->arguments[argument].entity;
+                constraints[slot] = clause_argument(clause,4u+argument);
+            } else {
+                slots[slot] = &omitted[omitted_count++];
+                new_argument[slot] = true;
+                const ArgumentRelation *relation = argument_relation(role);
+                constraints[slot] = (RoleConstraint){.types=relation ? relation->types : 0u,
+                                                     .strict=clause->strict_role_proof};
+            }
+            if (!present(slots[slot])) {
+                missing |= 1u << slot;
+                if (mandatory) required |= 1u << slot;
+            }
+        }
+    }
     if (!missing) return true;
     if (!discourse || discourse->saturated) return required == 0u;
-    const unsigned expected_roles[] = {ARG_SUBJECT,ARG_DIRECT,link};
     OmissionSearch seed = {.prefer_roles=clause->contextual_omissions};
     unsigned unresolved = missing;
     if (missing & 1u) {
@@ -4905,25 +4956,26 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         }
     }
     OmissionSearch search = seed;
-    search_omissions(discourse,roles,allowed,expected_roles,unresolved,0,&search);
+    search_omissions(discourse,slots,constraints,expected_roles,unresolved,slot_count,0,&search);
     if (search.matches != 1u) {
         if (!required) return true;
         unsigned mandatory = required;
         OmissionSearch required_search = seed;
         if (required_search.current[0]) mandatory &= ~1u;
-        search_omissions(discourse,roles,allowed,expected_roles,mandatory,0,&required_search);
+        search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,0,&required_search);
         if (required_search.matches != 1u) return false;
         search = required_search;
     }
-    if (search.result[0] && !allowed[0].types && !search.result[0]->subject) return false;
+    if (search.result[0] && !constraints[0].types && !search.result[0]->subject) return false;
     /* An unresolved concept still competes during search. Only a unique
        assignment across all candidates can be bound, with proof for each role. */
-    for (size_t i = 0; i < 3; ++i)
-        if (search.result[i] && argument_match(&search.result[i]->entity,allowed[i]) != ROLE_MATCH) return false;
-    for (size_t i = 0; i < 3; ++i) {
+    for (size_t i = 0; i < slot_count; ++i)
+        if (search.result[i] && argument_match(&search.result[i]->entity,constraints[i]) != ROLE_MATCH) return false;
+    for (size_t i = 0; i < slot_count; ++i) {
         if (!search.result[i]) continue;
-        bind_referent(roles[i],search.result[i],used);
+        bind_referent(slots[i],search.result[i],used);
         if (i == 2) clause->adjunct = link;
+        if (new_argument[i] && !clause_add_argument(clause,expected_roles[i],*slots[i])) return false;
     }
 
     return true;
