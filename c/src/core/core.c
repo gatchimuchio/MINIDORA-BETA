@@ -11737,6 +11737,7 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"evidence-choice","PY-RESEARCH-CORE"},
     {"evidence-choice","PY-RESEARCH-SPECIAL"},
     {"web-metadata-candidates","RS-WEB-METADATA-CANDIDATES"},
+    {"web-metadata-candidates","RS-WEB-RESUME-SAVED-LISTING"},
     {"evidence-choice","PY-HDS-DIRECT-CORROBORATION"},
     {"evidence-choice","PY-PROTO-EXTERNAL"},
     {"evidence-choice","PY-RESEARCH-30"},
