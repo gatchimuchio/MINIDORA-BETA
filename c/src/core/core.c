@@ -762,6 +762,12 @@ typedef struct {
     size_t count;
 } ArchivedCsvViews;
 
+typedef struct CompoundDocumentScope {
+    const struct CompoundDocumentScope *parent;
+    const MdRecorded *const *records;
+    size_t count;
+} CompoundDocumentScope;
+
 typedef struct {
     const MdScope *scope;
     const MdRecorded *records;
@@ -771,6 +777,7 @@ typedef struct {
     MdKnowledge *knowledge;
     const MdRecorded *parts;
     size_t part_count;
+    const CompoundDocumentScope *compound_documents;
     const char *jid, *qid, *pid, *oid;
     size_t begin, end, turn;
     const char *source;
@@ -1140,9 +1147,32 @@ static size_t visible_history(const RequestContext *ctx,const char *id)
     return visible;
 }
 
+static const MdRecorded *compound_document(const RequestContext *ctx,const char *id)
+{
+    if (!id) return NULL;
+    for (const CompoundDocumentScope *scope=ctx->compound_documents;scope;scope=scope->parent)
+        for (size_t i=0;i<scope->count;++i) {
+            const MdRecorded *record=scope->records[i];
+            if (record && record->kind==MD_SAVE_EVIDENCE && record->active && !record->cancelled &&
+                record->wire && !strcmp(record->id,id)) return record;
+        }
+    return NULL;
+}
+
 static MdStatus find_document(const RequestContext *ctx, const char *id, MdJson *saved,
                               MdDocumentView *document, const MdRecorded **selected) {
     *selected = NULL;
+    for (const CompoundDocumentScope *scope=ctx->compound_documents;scope;scope=scope->parent)
+        for (size_t at=0;at<scope->count;++at) {
+            const MdRecorded *r=scope->records[at];
+            if (!r || r->kind!=MD_SAVE_EVIDENCE || !r->active || r->cancelled || !r->wire ||
+                (id && strcmp(r->id,id))) continue;
+            if (!md_json_parse(saved,r->wire,strlen(r->wire)) || !header(saved,"根拠",r->id,ctx->scope))
+                return MD_ERROR;
+            if (!md_document_read(saved,document)) continue;
+            *selected=r;
+            return MD_OK;
+        }
     size_t visible = visible_history(ctx,id);
     for (size_t i = visible; i != 0; --i) {
         const MdRecorded *r = &ctx->records[i-1];
@@ -2341,12 +2371,41 @@ static MdStatus attached_records(const RequestContext *ctx,bool tables,
                                  const MdRecorded *records[DOCUMENT_COLLECTION_LIMIT],
                                  size_t *count,const char **reason)
 {
-    size_t visible=ctx->count<ctx->turn ? ctx->count : ctx->turn-1u;
     *count=0;
+    *reason=NULL;
+    for (const CompoundDocumentScope *scope=ctx->compound_documents;scope;scope=scope->parent)
+        for (size_t at=0;at<scope->count;++at) {
+            const MdRecorded *r=scope->records[at];
+            if (!r || !r->active || r->cancelled || r->kind!=MD_SAVE_EVIDENCE || !r->wire) continue;
+            bool duplicate=false;
+            for (size_t i=0;i<*count;++i) if (!strcmp(records[i]->id,r->id)) duplicate=true;
+            if (duplicate) continue;
+            MdJson doc;
+            if (!md_json_parse(&doc,r->wire,strlen(r->wire)) || !header(&doc,"根拠",r->id,ctx->scope))
+                return MD_ERROR;
+            int body=field(&doc,0,"本体");
+            if (!str_is(&doc,field(&doc,body,"情報源区分"),"資料入力")) continue;
+            MdDocumentView view;
+            if (!md_document_read(&doc,&view)) return MD_ERROR;
+            if (tables) {
+                bool xlsx=str_is(&doc,field(&doc,view.projection,"形式"),"XLSX");
+                if (!xlsx && (view.projection>=0 || !md_document_csv_name(view.label->text))) continue;
+            }
+            if (*count==DOCUMENT_COLLECTION_LIMIT) {
+                *count=0;
+                *reason="SPECIALIZED_RESOURCE_LIMIT";
+                return MD_OK;
+            }
+            records[(*count)++]=r;
+        }
+    size_t visible=ctx->count<ctx->turn ? ctx->count : ctx->turn-1u;
     for (size_t i=visible;i>0;--i) {
         const MdRecorded *r=&ctx->records[i-1u];
         if (r->topic_break) break;
         if (!r->active || r->kind!=MD_SAVE_EVIDENCE || !r->wire) continue;
+        bool duplicate=false;
+        for (size_t k=0;k<*count;++k) if (!strcmp(records[k]->id,r->id)) duplicate=true;
+        if (duplicate) continue;
         MdJson doc;
         if (!md_json_parse(&doc,r->wire,strlen(r->wire)) || !header(&doc,"根拠",r->id,ctx->scope))
             return MD_ERROR;
@@ -16330,6 +16389,60 @@ static bool archived_compound_reports(const RequestContext *ctx,MdReportView vie
            md_compound_reports(&original,0,prior->binary,prior->binary_size,views);
 }
 
+static bool append_compound_document(const RequestContext *ctx,const char *id,
+                                     const MdRecorded *documents[DOCUMENT_COLLECTION_LIMIT],size_t *count)
+{
+    const MdRecorded *record=compound_document(ctx,id);
+    if (!record) {
+        record=record_by_id(ctx->records,ctx->count,id);
+        if (!record || record->kind!=MD_SAVE_EVIDENCE || !record->active || record->cancelled || !record->wire)
+            return true;
+    }
+    for (size_t i=0;i<*count;++i) if (!strcmp(documents[i]->id,record->id)) return true;
+    if (*count==DOCUMENT_COLLECTION_LIMIT) return false;
+    documents[(*count)++]=record;
+    return true;
+}
+
+static bool compound_result_documents(const RequestContext *ctx,const MdRecorded *part,
+                                      const MdRecorded *documents[DOCUMENT_COLLECTION_LIMIT],size_t *count)
+{
+    const char *wire=md_record_wire(part);
+    MdJson judgment;
+    if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) || !header(&judgment,"判断",part->id,ctx->scope))
+        return false;
+    int dependencies=field(&judgment,0,"依存");
+    if (!kind(&judgment,dependencies,MD_JSON_ARRAY)) return false;
+    for (int edge=judgment.nodes[dependencies].child;edge>=0;edge=judgment.nodes[edge].next) {
+        if (!str_is(&judgment,field(&judgment,edge,"役割"),"根拠")) continue;
+        const char *id=identifier_node(&judgment,field(&judgment,edge,"対象ID"));
+        if (!id || !append_compound_document(ctx,id,documents,count)) return false;
+    }
+    return true;
+}
+
+static bool compound_dependency_documents(const RequestContext *ctx,const MdJson *j,int dependencies,
+                                         const MdRecorded *parts,size_t count,size_t own,
+                                         const MdRecorded *documents[DOCUMENT_COLLECTION_LIMIT],size_t *used)
+{
+    *used=0;
+    for (int edge=j->nodes[dependencies].child;edge>=0;edge=j->nodes[edge].next) {
+        const char *id=identifier_node(j,field(j,edge,"対象ID"));
+        if (!id) return false;
+        if (str_is(j,field(j,edge,"役割"),"根拠")) {
+            if (!append_compound_document(ctx,id,documents,used)) return false;
+            continue;
+        }
+        if (!str_is(j,field(j,edge,"役割"),"判断")) continue;
+        for (size_t i=0;i<count;++i) {
+            if (i==own || strcmp(parts[i].id,id) || !parts[i].wire) continue;
+            if (!compound_result_documents(ctx,&parts[i],documents,used)) return false;
+            break;
+        }
+    }
+    return true;
+}
+
 static MdStatus evaluate_compound_parts(const RequestContext *context, const MdJson *j, int items,bool save,
                                         int conditions, const Evaluation *domain,const DecisionDetails *details,
                                         char decision[MD_WIRE_CAP], MdChange *change,
@@ -16412,6 +16525,13 @@ static MdStatus evaluate_compound_parts(const RequestContext *context, const MdJ
             child.parts = results;
             child.part_count = n;
             child.compound_slot = i;
+            const MdRecorded *dependency_documents[DOCUMENT_COLLECTION_LIMIT];
+            size_t dependency_document_count=0;
+            if (!compound_dependency_documents(context,j,deps,results,n,i,
+                                               dependency_documents,&dependency_document_count)) return MD_REJECTED;
+            CompoundDocumentScope dependency_scope={context->compound_documents,
+                                                     dependency_documents,dependency_document_count};
+            child.compound_documents=&dependency_scope;
             child.jid = results[i].id;
             child.pid = p->process;
             child.begin = p->begin;
