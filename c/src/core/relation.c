@@ -38,11 +38,10 @@ typedef struct {
 
 static size_t trace_step(TraceArena *arena, const TraceStep *step)
 {
-    enum { TRACE_CAPTURE_LIMIT = 32768 };
     if (!arena || arena->limited) return 0;
     for (size_t i = 0; i < step->parent_count; ++i)
         if (!step->parents[i]) return 0;
-    if (arena->count == TRACE_CAPTURE_LIMIT) {
+    if (arena->count == MD_REL_TRACE_CAPTURE_LIMIT) {
         arena->limited = true;
         return 0;
     }
@@ -2697,7 +2696,7 @@ void md_rel_document_trace_free(MdRelDocumentTrace *trace)
 static void collect_document_trace(const FormulaProgram *program, const FormulaProof proof[2],
                                    MdRelTraceLabel label, void *context, MdRelDocumentTrace *out)
 {
-    enum { TRACE_ROW_LIMIT = 256, TRACE_TEXT_LIMIT = 65536 };
+    const size_t text_limit=MD_STRUCTURED_REPORT_LIMIT;
     const TraceArena *arena = program->trace;
     if ((proof[0].found && !proof[0].trace) || (proof[1].found && !proof[1].trace)) {
         out->limited = true;
@@ -2721,7 +2720,7 @@ static void collect_document_trace(const FormulaProgram *program, const FormulaP
         for (size_t i = 0; i < step->parent_count; ++i) ids[step->parents[i]] = 1;
         ++count;
     }
-    if (count <= TRACE_ROW_LIMIT) out->nodes = calloc(count, sizeof *out->nodes);
+    if (count <= MD_REL_TRACE_CAPTURE_LIMIT) out->nodes = calloc(count, sizeof *out->nodes);
     if (!out->nodes) out->limited = true;
     size_t text = 0;
     for (size_t id = 1; id <= arena->count && !out->limited; ++id) {
@@ -2730,7 +2729,7 @@ static void collect_document_trace(const FormulaProgram *program, const FormulaP
         char formula[MD_WIRE_CAP];
         MdWriter writer = {formula,0,sizeof formula,true};
         write_trace_formula(&writer, program, step->formula, step->binding, label, context);
-        if (!writer.ok || writer.len + 1u > TRACE_TEXT_LIMIT - text) {
+        if (!writer.ok || writer.len + 1u > text_limit - text) {
             out->limited = true;
             break;
         }

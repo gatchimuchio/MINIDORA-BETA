@@ -2056,8 +2056,9 @@ static bool decision_named_report(const MdJson *record,const char *name,const ch
 
 static bool decision_readable_report(const MdJson *record)
 {
+    int descriptor=md_decision_binary_descriptor(record,0);
     return decision_named_report(record,md_document_search_report_name,"DOCUMENT_LINE_SEARCHED") ||
-           decision_named_report(record,MD_DOCUMENT_FIELD_REPORT,"DOCUMENT_FIELDS_COMPARED");
+           md_document_output_limit(record,0,descriptor)>MD_BINARY_OUTPUT_LIMIT;
 }
 
 static bool project_compound_reports(const MdJson *original,const MdReportView stored[MD_COMPOUND_LIMIT],
@@ -2692,9 +2693,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     }
     bool wave=decision_wave_output(&judgment);
     if (wave && !md_artifact_valid(MD_ARTIFACT_WAV,s->binary_output.data,s->binary_output.size)) return MD_ERROR;
+    size_t output_limit=md_document_output_limit(&judgment,0,md_decision_binary_descriptor(&judgment,0));
     if (!compound && !wave && s->binary_output.size>MD_BINARY_OUTPUT_LIMIT &&
-        (grammar<MD_INPUT_C70_R57 || s->binary_output.size>MD_STRUCTURED_REPORT_LIMIT ||
-         !decision_named_report(&judgment,MD_DOCUMENT_FIELD_REPORT,"DOCUMENT_FIELDS_COMPARED"))) return MD_ERROR;
+        (grammar<MD_INPUT_C70_R57 || s->binary_output.size>output_limit)) return MD_ERROR;
     if (!compound && !replay_binary_matches(s,wave)) return MD_ERROR;
     bool withdrawn=false;
     if(s->actor_lease && change.kind==MD_CANCEL_RECORD &&

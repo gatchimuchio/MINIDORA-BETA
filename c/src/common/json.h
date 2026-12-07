@@ -9,6 +9,9 @@
 #define MD_JSON_NODES 512
 #define MD_JSON_WIDE_BYTE_LIMIT 256000u
 #define MD_JSON_WIDE_NODE_LIMIT 32768u
+/* A bounded 32,768-step proof report needs at most 27 JSON value nodes per
+   step, plus its document and report envelope. */
+#define MD_JSON_STRUCTURED_REPORT_NODE_LIMIT 1048576u
 #define MD_JSON_WIDE_DEPTH_LIMIT 64u
 
 typedef enum MdJsonKind {

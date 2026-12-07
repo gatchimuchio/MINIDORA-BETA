@@ -2066,10 +2066,10 @@ static bool write_field_review(MdWriter *w,const MdJson *j,int blocks,bool engli
 static char *render_wide_document(const char *json,size_t size,bool envelope,bool english,
                                   const char *format,bool field_review)
 {
-    size_t limit=field_review ? MD_STRUCTURED_REPORT_LIMIT : MD_BINARY_OUTPUT_LIMIT;
+    size_t limit=MD_STRUCTURED_REPORT_LIMIT;
     if (!json || !size || size>limit) return NULL;
     bool as_json=format && !strcmp(format,"JSON");
-    size_t capacity=size<MD_JSON_WIDE_NODE_LIMIT ? size : MD_JSON_WIDE_NODE_LIMIT;
+    size_t capacity=size<MD_JSON_STRUCTURED_REPORT_NODE_LIMIT ? size : MD_JSON_STRUCTURED_REPORT_NODE_LIMIT;
     MdJsonNode *nodes=malloc(capacity*sizeof(*nodes));
     MdJsonSpan *spans=as_json ? malloc(capacity*sizeof(*spans)) : NULL;
     char *arena=malloc(size+1u);

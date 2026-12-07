@@ -10869,7 +10869,7 @@ typedef struct {
 static bool retry_document_write(DocumentWriter *document,size_t start)
 {
     MdWriter *w=&document->text;
-    const size_t limit=MD_BINARY_OUTPUT_LIMIT+1u;
+    const size_t limit=MD_STRUCTURED_REPORT_LIMIT+1u;
     if (w->ok || !document->expandable || w->cap>=limit) return false;
     size_t capacity=w->cap>limit/2u ? limit : w->cap*2u;
     bool was_inline=document->allocated==NULL;
@@ -11135,7 +11135,8 @@ static bool write_document_report_summary(MdWriter *small,const MdWriter *base,c
         small->len=0;
         small->ok=true;
         write_document_summary(small,base,formal,label,!base_fits || pass>0u);
-        if (!record_binary_output(small,md_document_report_name,report->buf,report->len,NULL)) small->ok=false;
+        if (report->len>MD_STRUCTURED_REPORT_LIMIT ||
+            !record_output_descriptor(small,md_document_report_name,report->buf,report->len)) small->ok=false;
         md_write(small,"}");
         if (document_evidence_fits(small,verified)) return true;
     }

@@ -1243,6 +1243,28 @@ static int report_relation(const MdJson *decision)
     return md_json_get(decision,md_json_get(decision,0,"本体"),"資料横断");
 }
 
+static const struct { const char *label,*reason; bool adopted; } document_outcomes[]={
+    {"支持","RELATION_DOCUMENT_SUPPORTED",true},
+    {"反証","RELATION_DOCUMENT_REFUTED",true},
+    {"資料別","RELATION_DOCUMENT_COLLECTION_EVALUATED",true},
+    {"未確定","RELATION_DOCUMENT_UNRESOLVED",false},
+    {"矛盾","RELATION_DOCUMENT_CONFLICT",false},
+};
+
+size_t md_document_output_limit(const MdJson *decision,int root,int descriptor)
+{
+    if (!decision || descriptor<0) return MD_BINARY_OUTPUT_LIMIT;
+    int body=md_json_get(decision,root,"本体");
+    if (equals(decision,descriptor,"名称",MD_DOCUMENT_FIELD_REPORT) &&
+        equals(decision,body,"理由","DOCUMENT_FIELDS_COMPARED")) return MD_STRUCTURED_REPORT_LIMIT;
+    if (!equals(decision,descriptor,"名称",md_document_report_name)) return MD_BINARY_OUTPUT_LIMIT;
+    int relation=md_json_get(decision,body,"資料横断");
+    for (size_t i=0;i<sizeof document_outcomes/sizeof *document_outcomes;++i)
+        if (equals(decision,relation,"判定",document_outcomes[i].label) &&
+            equals(decision,body,"理由",document_outcomes[i].reason)) return MD_STRUCTURED_REPORT_LIMIT;
+    return MD_BINARY_OUTPUT_LIMIT;
+}
+
 static const MdRecorded *report_prior_record(const MdRecorded *records,size_t turn,
                                               const MdJsonNode *id,size_t *found)
 {
@@ -1295,17 +1317,10 @@ static bool report_original(const MdRecorded *records,size_t turn,const MdJson *
     if (md_json_get(decision,relation,"資料説明元")>=0 ||
         !report_dependency(records,turn,decision,NULL)) return false;
 
-    static const struct { const char *label,*reason; bool adopted; } outcomes[]={
-        {"支持","RELATION_DOCUMENT_SUPPORTED",true},
-        {"反証","RELATION_DOCUMENT_REFUTED",true},
-        {"資料別","RELATION_DOCUMENT_COLLECTION_EVALUATED",true},
-        {"未確定","RELATION_DOCUMENT_UNRESOLVED",false},
-        {"矛盾","RELATION_DOCUMENT_CONFLICT",false},
-    };
-    for (size_t i=0;i<sizeof outcomes/sizeof *outcomes;++i) {
-        if (!equals(decision,relation,"判定",outcomes[i].label) ||
-            !equals(decision,body,"理由",outcomes[i].reason)) continue;
-        if (outcomes[i].adopted)
+    for (size_t i=0;i<sizeof document_outcomes/sizeof *document_outcomes;++i) {
+        if (!equals(decision,relation,"判定",document_outcomes[i].label) ||
+            !equals(decision,body,"理由",document_outcomes[i].reason)) continue;
+        if (document_outcomes[i].adopted)
             return active && equals(decision,body,"状態","回答確定") && equals(decision,body,"採否","採用");
         return equals(decision,body,"状態","確認待ち") && equals(decision,body,"採否","未確定");
     }
@@ -1320,9 +1335,10 @@ static bool report_descriptor(const MdJson *decision,int descriptor,const char *
            !strcmp(decision->nodes[bytes].text,size) && equals(decision,descriptor,"SHA256",digest);
 }
 
-static bool report_payload(const void *data,size_t size,const char *owner,char bytes[32],char digest[65])
+static bool report_payload(const void *data,size_t size,size_t limit,const char *owner,
+                           char bytes[32],char digest[65])
 {
-    if (!data || size>MD_BINARY_OUTPUT_LIMIT) return false;
+    if (!data || size>limit) return false;
     char prefix[MD_ID_LIMIT+64];
     int lead=snprintf(prefix,sizeof prefix,"{\"版\":1,\"判断ID\":\"%s\",\"資料横断\":{",owner);
     int count=snprintf(bytes,32,"%zu",size);
@@ -1377,9 +1393,10 @@ bool md_document_report_resolve(const MdScope *scope,const MdRecorded *records,s
 
     const void *data=owner ? owner->binary : fresh->data;
     size_t size=owner ? owner->binary_size : fresh->size;
+    size_t limit=md_document_output_limit(original,0,original_descriptor);
     char bytes[32],digest[65];
     if (!report_original(records,original_turn,original,original_relation,active) ||
-        !report_payload(data,size,id,bytes,digest) ||
+        !report_payload(data,size,limit,id,bytes,digest) ||
         !report_descriptor(original,original_descriptor,bytes,digest) ||
         (reference>=0 && !report_descriptor(decision,descriptor,bytes,digest))) return false;
     *out=(MdDocumentReport){data,size,owner};
@@ -1403,10 +1420,7 @@ bool md_compound_report_size(const MdJson *decision,int leaf,size_t *size)
     if (bytes<0 || decision->nodes[bytes].kind!=MD_JSON_NUMBER ||
         !string_value(decision,md_json_get(decision,descriptor,"名称"))) return false;
     const char *digits=decision->nodes[bytes].text;
-    size_t limit=MD_BINARY_OUTPUT_LIMIT;
-    int body=md_json_get(decision,leaf,"本体");
-    if (equals(decision,descriptor,"名称",MD_DOCUMENT_FIELD_REPORT) &&
-        equals(decision,body,"理由","DOCUMENT_FIELDS_COMPARED")) limit=MD_STRUCTURED_REPORT_LIMIT;
+    size_t limit=md_document_output_limit(decision,leaf,descriptor);
     size_t length=0;
     if (*digits=='0') return false;
     for (;*digits;++digits) {

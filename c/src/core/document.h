@@ -162,6 +162,8 @@ typedef struct {
 
 extern const char md_document_report_name[];
 extern const char md_document_search_report_name[];
+/* Select the ordinary artifact or established structured-report size bound. */
+size_t md_document_output_limit(const MdJson *decision, int root, int descriptor);
 /* Resolve the current judgment's documentary report within one scope.
    Saved decisions are parsed from the current effective record. A non-NULL
    fresh describes the not-yet-saved decision at count+1 (possibly empty).
