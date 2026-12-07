@@ -36,7 +36,7 @@ typedef struct {
 
 /* Loads the bundled ../data/knowledge pack relative to the host executable. */
 MdSession *md_session_open(const char *actor, const char *conversation, const char *locale);
-/* Read-only signature check for an existing legacy SQLite state file. */
+/* Read-only signature check for a legacy SQLite file or its state root. */
 bool md_state_file_is_sqlite(const char *utf8_path);
 MdSession *md_session_open_with_state(const char *actor, const char *conversation, const char *locale,
                                       const char *utf8_path);

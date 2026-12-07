@@ -24,7 +24,7 @@ From the repository root:
 .\c\build\minidora.exe --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
 ```
 
-Exit with Ctrl+C or end standard input. Start the same command again with the same `--state` path to resume. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A legacy SQLite file is identified and refused without modifying the original; SQLite-to-JSONL migration is not implemented.
+Exit with Ctrl+C or end standard input. Start the same command again with the same `--state` path to resume. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A legacy SQLite file or Rust-style state root containing `state.sqlite3` is identified and refused without modifying the original; SQLite-to-JSONL migration is not implemented.
 
 ## Local browser entry
 

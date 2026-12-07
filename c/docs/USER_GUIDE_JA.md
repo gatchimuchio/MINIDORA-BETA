@@ -24,7 +24,7 @@ c\package\windows\build.cmd
 .\c\build\minidora.exe --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
 ```
 
-Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付けて再起動すると会話を再開します。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。旧SQLiteファイルは識別して拒否し、元ファイルを変更しません。SQLiteからJSONLへの移行は未実装です。
+Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付けて再起動すると会話を再開します。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。旧SQLiteファイルまたは `state.sqlite3` を含むRust形式の状態ディレクトリは識別して拒否し、元ファイルを変更しません。SQLiteからJSONLへの移行は未実装です。
 
 ## ローカルブラウザー
 

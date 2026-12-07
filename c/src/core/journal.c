@@ -416,9 +416,8 @@ MdJournal *md_journal_open_request(const char *path,bool existing,bool *collisio
     return open_journal(path,existing,collision);
 }
 
-bool md_journal_is_sqlite(const char *path)
+static bool sqlite_header_at(const char *path)
 {
-    if (!path || !*path) return false;
     MdJournal *reader=calloc(1,sizeof *reader);
     if (!reader) return false;
     reader->observing=true;
@@ -428,6 +427,30 @@ bool md_journal_is_sqlite(const char *path)
     bool read=read_file(reader,header,sizeof header,&amount);
     md_journal_close(reader);
     return read && amount==sizeof header && !memcmp(header,"SQLite format 3\0",sizeof header);
+}
+
+bool md_journal_is_sqlite(const char *path)
+{
+    if (!path || !*path) return false;
+    if (sqlite_header_at(path)) return true;
+
+    /* Rust stores the database under a state root; C callers may pass either
+       that root or the database file itself. Probe the conventional child
+       read-only so the original store is identified before JSONL open. */
+    size_t length=strlen(path);
+    bool separator=path[length-1u]!='/' && path[length-1u]!='\\';
+    static const char child[]="state.sqlite3";
+    if (length>SIZE_MAX-sizeof child-(separator?1u:0u)) return false;
+    size_t size=length+(separator?1u:0u)+sizeof child;
+    char *candidate=malloc(size);
+    if (!candidate) return false;
+    memcpy(candidate,path,length);
+    size_t at=length;
+    if (separator) candidate[at++]='/';
+    memcpy(candidate+at,child,sizeof child);
+    bool found=sqlite_header_at(candidate);
+    free(candidate);
+    return found;
 }
 
 static bool finish_replay(MdJournal *journal, size_t consumed)
