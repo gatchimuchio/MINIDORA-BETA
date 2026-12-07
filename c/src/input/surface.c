@@ -4214,6 +4214,14 @@ static bool conversion_document(Cursor c, MdSurface *out)
 static bool english_conversion(Cursor c, MdSurface *out)
 {
     bool imperative = take_word(&c,"convert");
+    if (!imperative && c.profile.c70_revision >= 81u) {
+        bool conversion_action = peek(&c) == CHAT_ACTION && c.tokens[c.at].value &&
+                                 !strcmp(c.tokens[c.at].value,"形式変換");
+        if (conversion_action || peek(&c) == SWITCH) {
+            ++c.at;
+            imperative = true;
+        }
+    }
     if (!imperative) {
         Cursor question = c;
         if (take_word(&question,"what") && take_word(&question,"is")) {
@@ -4252,7 +4260,9 @@ static bool english_conversion(Cursor c, MdSurface *out)
     }
     if (!numeric_amount(&c,&out->conversion_amount,true)) return false;
     for (size_t i = c.at+1u; i+1u < c.end; ++i) {
-        if (!token_is(&c,i,"to") && (imperative || !token_is(&c,i,"in"))) continue;
+        bool destination = token_is(&c,i,"to") ||
+                           (c.profile.c70_revision >= 81u && c.tokens[i].kind == MOD_IN);
+        if (!destination && (imperative || !token_is(&c,i,"in"))) continue;
         Cursor from = c, to = c;
         from.end = i;
         to.at = i+1u;
