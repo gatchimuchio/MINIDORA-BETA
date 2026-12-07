@@ -2346,10 +2346,17 @@ static bool chat_delimited_target(Cursor modifiers, Cursor target, MdSurface *ou
     MdSurface trial = *out;
     while (modifiers.at < modifiers.end && modifiers.tokens[modifiers.end-1].kind == PLEASE)
         --modifiers.end;
-    if (!display_start(peek(&modifiers)) || target.end-target.at != 1u || peek(&target) != QUOTE ||
-        !chat_modifiers(modifiers,&trial) ||
-        !(trial.output_locale || trial.output_format || trial.style || trial.amount) ||
-        !chat_targets(target,&trial)) return false;
+    if (!display_start(peek(&modifiers)) || target.at == target.end || !chat_modifiers(modifiers,&trial) ||
+        !(trial.output_locale || trial.output_format || trial.style || trial.amount)) return false;
+    if (target.end-target.at == 1u && peek(&target) == QUOTE) {
+        trial.object = target.tokens[target.at].span;
+    } else {
+        trial.object = (MdSurfaceSpan){target.tokens[target.at].extent.begin,
+                                       target.tokens[target.end-1u].extent.end};
+    }
+    if (trial.object.end <= trial.object.begin) return false;
+    trial.object_kind = MD_SURFACE_TARGET_TEXT;
+    trial.referenced_operation = NULL;
     *out = trial;
     return true;
 }
@@ -2480,17 +2487,19 @@ static bool object_and_modifiers(Cursor c, MdSurface *out, bool require_modifier
 
 static bool chat_suffix(Cursor c, MdSurface *out)
 {
-    if (dialogue_since(&c,19u) && c.end-c.at >= 4u && display_colon(&c,c.end-2)) {
-        Cursor prefix = display_prefix(c), target = c;
-        prefix.end = c.end-2;
-        while (prefix.at < prefix.end && prefix.tokens[prefix.end-1].kind == PLEASE) --prefix.end;
-        target.at = c.end-1;
-        if (prefix.at < prefix.end && prefix.tokens[prefix.end-1].kind == CHAT_ACTION) {
-            const Token *verb = &prefix.tokens[--prefix.end];
-            if ((unsigned char)c.source[verb->span.begin] >= 0x80u) {
-                out->operation = verb->value;
-                return chat_delimited_target(prefix,target,out);
-            }
+    if (dialogue_since(&c,19u)) {
+        for (size_t colon=c.at+1u; colon+1u<c.end; ++colon) {
+            if (!display_colon(&c,colon)) continue;
+            Cursor prefix=c, target=c;
+            prefix.end=colon;
+            prefix=display_prefix(prefix);
+            while (prefix.at<prefix.end && prefix.tokens[prefix.end-1u].kind==PLEASE) --prefix.end;
+            target.at=colon+1u;
+            if (prefix.at==prefix.end || prefix.tokens[prefix.end-1u].kind!=CHAT_ACTION) continue;
+            const Token *verb=&prefix.tokens[--prefix.end];
+            if ((unsigned char)c.source[verb->span.begin]<0x80u) continue;
+            out->operation=verb->value;
+            if (chat_delimited_target(prefix,target,out)) return true;
         }
     }
     if (c.at == c.end || c.tokens[c.end-1].kind != CHAT_ACTION) return false;
