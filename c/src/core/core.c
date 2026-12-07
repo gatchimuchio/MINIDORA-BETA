@@ -1712,16 +1712,12 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                    str_is(&saved,field(&saved,body,"採否"),"採用");
     if (explain && !detail && !json && !adopted && !partial_language &&
         kind(&saved,state,MD_JSON_STRING)) {
-        char message[2048];
-        MdWriter text={message,0,sizeof message,true};
-        bool english=details->locale && strcmp(details->locale,"ja");
-        md_write(&text,english ?
-            "The previous input did not resolve to one supported operation, so no answer was confirmed. The original question is still unanswered; specify the intended subject or condition to continue." :
-            "前回の入力を対応可能な一つの処理に確定できず、回答は保留されています。元の質問への答えはまだ出ていません。対象や条件を言い換えると続けられます。");
-        if (!text.ok) return MD_ERROR;
         MdWriter answer={details->quote,0,sizeof details->quote,true};
-        md_write(&answer,"{\"種別\":\"文\",\"本文\":");
-        md_quote_n(&answer,message,text.len);
+        md_write(&answer,"{\"種別\":\"会話処理状況\",\"状態\":");
+        md_write_json(&answer,&saved,state);
+        md_write(&answer,",\"理由\":");
+        if (kind(&saved,prior_reason,MD_JSON_STRING)) md_write_json(&answer,&saved,prior_reason);
+        else md_write(&answer,"null");
         md_write(&answer,"}");
         if (!answer.ok) return MD_ERROR;
         finish_chat_history(prior->id,&answer,false,details,reason);

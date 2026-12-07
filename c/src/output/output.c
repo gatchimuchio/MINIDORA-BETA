@@ -2416,6 +2416,51 @@ static char *render_science_conditions(const MdJson *j,int blocks,bool english)
     return w.ok ? md_copy(text) : NULL;
 }
 
+static bool text_has_prefix(const char *text,const char *prefix)
+{
+    return text && prefix && strncmp(text,prefix,strlen(prefix))==0;
+}
+
+static char *render_chat_history_status(const MdJson *j,int blocks,bool english)
+{
+    int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
+    if (block<0 || strcmp(string_field(j,block,"種別") ? string_field(j,block,"種別") : "",
+                           "会話処理状況")) return NULL;
+    const char *state=string_field(j,block,"状態"), *reason=string_field(j,block,"理由");
+    if (!state) return NULL;
+    char text[TEXT_CAP];
+    MdWriter w={text,0,sizeof text,true};
+    bool partial=!strcmp(state,"部分確定") || (reason &&
+                  (strstr(reason,"PARTIAL") || strstr(reason,"SUSPEND")));
+    md_write(&w,english ? "The previous turn was not confirmed as a complete answer. " :
+                          "前回の処理は回答として確定していません。");
+    if (partial) {
+        md_write(&w,english ? "Only part of the result was settled; the unresolved part remains unanswered." :
+                              "一部だけが確定し、未確定部分は回答されていません。");
+    } else if (reason && (!strcmp(reason,"CAPABILITY_UNAVAILABLE") ||
+                          text_has_prefix(reason,"CHAT_LANGUAGE_UNSUPPORTED") ||
+                          text_has_prefix(reason,"CHAT_TARGET_UNSUPPORTED"))) {
+        md_write(&w,english ? "The input could not be connected to a supported meaning and operation." :
+                              "入力の意味を対応可能な処理に結び付けられませんでした。");
+    } else if (reason && (text_has_prefix(reason,"CHAT_TARGET") ||
+                          text_has_prefix(reason,"CONTEXT_REFERENCE"))) {
+        md_write(&w,english ? "The referenced subject or information could not be resolved." :
+                              "参照先または必要な情報を確定できませんでした。");
+    } else if (reason && (!strcmp(reason,"WEB_NOT_ALLOWED") || strstr(reason,"PERMISSION") ||
+                          strstr(reason,"NOT_ALLOWED"))) {
+        md_write(&w,english ? "The required permission was not available, so the action was not performed." :
+                              "必要な許可を確認できず、作用は実行されていません。");
+    } else if (text_has_prefix(reason,"WEB_")) {
+        md_write(&w,english ? "Required external information was not obtained, so a grounded answer was not confirmed." :
+                              "必要な外部情報を取得できず、根拠付きの回答を確定できませんでした。");
+    } else {
+        md_write(&w,english ? "The recorded processing conditions were not met, so the request remains incomplete." :
+                              "記録された処理条件が満たされず、依頼は未完了です。");
+    }
+    md_write(&w,english ? " The original request remains unanswered." : " 元の依頼への回答はまだありません。");
+    return w.ok ? md_copy(text) : NULL;
+}
+
 static char *render_body_with_report(const MdJson *j,int root,bool english,const void *report,size_t size,
                                      const MdReportView parts[MD_COMPOUND_LIMIT]) {
     int body=md_json_get(j,root,"本体");
@@ -2442,6 +2487,10 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
                         md_output_document_relation(j,relation,english,format);
     }
     int blocks = md_json_get(j,body,"成果ブロック");
+    if (!strcmp(reason,"CHAT_REDISPLAYED")) {
+        char *status=render_chat_history_status(j,blocks,english);
+        if (status) return status;
+    }
     if (!strcmp(reason,"DOCUMENT_FIELDS_COMPARED") && node_is(j,blocks,MD_JSON_ARRAY)) {
         int value=md_json_get(j,j->nodes[blocks].child,"値");
         if (md_json_get(j,value,"記録出力")>=0)
