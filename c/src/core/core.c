@@ -12477,6 +12477,8 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                  ctx->grammar >= MD_INPUT_C70_R76),
         .contextual_omissions = ((ctx->grammar >= MD_INPUT_C50_R38 && ctx->grammar < MD_INPUT_C70_R1) ||
                                  ctx->grammar >= MD_INPUT_C70_R77),
+        .verb_argument_profiles = ((ctx->grammar >= MD_INPUT_C50_R39 && ctx->grammar < MD_INPUT_C70_R1) ||
+                                   ctx->grammar >= MD_INPUT_C70_R78),
         .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
         .aspectual = (ctx->grammar >= MD_INPUT_C50_R7), .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8),
         .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8), .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9),

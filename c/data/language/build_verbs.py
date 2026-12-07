@@ -249,6 +249,15 @@ def apply_argument_profiles(rows, profiles):
     return projected
 
 
+def curated_role_profiles(curated_verbs, profiles):
+    projected = []
+    for english in sorted(curated_verbs):
+        _, _, _, subject, object_ = verb_argument_profile(profiles.get(english, []))
+        if subject != "0" or object_ != "0":
+            projected.append((english, subject, object_))
+    return projected
+
+
 def collect(source, english_verbs, irregular, curated_en, curated_ja):
     pairs = defaultdict(int)
     counters = defaultdict(int)
@@ -335,6 +344,14 @@ def emit(path, version, rows):
         out.write(f'/* {version} */\n')
 
 
+def emit_role_profiles(path, version, rows):
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("/* Generated from pinned WordNet 3.0; see README.md. */\n")
+        for english, subject, object_ in rows:
+            out.write(f'    {{"{english}",{subject},{object_}}},\n')
+        out.write(f'/* {version} */\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -352,16 +369,20 @@ def main():
     edition, pairs, by_english, by_japanese, rows, counters = collect(
         args.source, english_verbs, irregular, curated_en, curated_ja)
     rows = apply_argument_profiles(rows, profiles)
-    identity = sha256(f"jmdict-verb-p3\n{source_sha}\n{wordnet_sha}\n".encode())
+    role_profiles = curated_role_profiles(curated_en, profiles)
+    identity = sha256(f"jmdict-verb-p4\n{source_sha}\n{wordnet_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
                                separators=(",", ":")).encode())
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p3"
+    identity.update(json.dumps(role_profiles, separators=(",", ":")).encode())
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p4"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
+    role_data = args.output / "verb-role-profiles.inc"
+    emit_role_profiles(role_data, version, role_profiles)
     repo = Path(__file__).parents[2].resolve()
     manifest = {
         "projection": version, "source": SOURCE, "xml_version": "1.10",
@@ -377,9 +398,16 @@ def main():
                    "subject_role_rows": sum(1 for value in rows.values() if value[3] != "0"),
                    "object_role_rows": sum(1 for value in rows.values() if value[4] != "0"),
                    "double_object_rows": sum(1 for value in rows.values() if value[6]),
+                   "curated_role_profile_rows": len(role_profiles),
+                   "curated_subject_role_rows": sum(1 for _, subject, _ in role_profiles if subject != "0"),
+                   "curated_object_role_rows": sum(1 for _, _, object_ in role_profiles if object_ != "0"),
                    "english_curated": len(curated_en), "japanese_curated": len(curated_ja),
                    **dict(sorted(counters.items()))},
         "index_sha256": sha256(data.read_bytes()).hexdigest(), "index_bytes": data.stat().st_size,
+        "argument_profile_index": {
+            "path": role_data.name, "sha256": sha256(role_data.read_bytes()).hexdigest(),
+            "bytes": role_data.stat().st_size,
+        },
     }
     (args.output / "verbs-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                                                        encoding="utf-8", newline="\n")

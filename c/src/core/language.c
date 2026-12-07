@@ -103,6 +103,10 @@ typedef struct {
     bool double_object;
     unsigned flags;
 } Verb;
+typedef struct { const char *en; unsigned subject_types, object_types; } VerbRoleProfile;
+static const VerbRoleProfile curated_verb_role_profiles[] = {
+#include "../../data/language/verb-role-profiles.inc"
+};
 #define LEGACY_VERB(en, past, ja, conjugation, roles, link) \
     {en,past,ja,conjugation,roles,link,0,0,0,0,NULL,false,0}
 
@@ -144,6 +148,18 @@ static const PredicateParts *verb_parts(const Verb *verb) {
 
 static const VerbAspect *verb_aspect(const Verb *verb) {
     return &verb_aspects[(verb->flags >> VB_ASPECT_SHIFT) & VB_ASPECT_MASK];
+}
+
+static const VerbRoleProfile *verb_role_profile(const char *english) {
+    size_t first=0u, last=sizeof(curated_verb_role_profiles)/sizeof(*curated_verb_role_profiles);
+    while (first<last) {
+        size_t middle=first+(last-first)/2u;
+        int order=strcmp(english,curated_verb_role_profiles[middle].en);
+        if (!order) return &curated_verb_role_profiles[middle];
+        if (order<0) last=middle;
+        else first=middle+1u;
+    }
+    return NULL;
 }
 
 typedef struct {
@@ -337,7 +353,7 @@ typedef struct {
     unsigned adjunct;
     bool negative;
     bool extended, dictionary_modifiers, contextual, contextual_omissions;
-    bool lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
+    bool lexical_entities, semantic_roles, verb_argument_profiles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
@@ -1412,11 +1428,15 @@ static RoleConstraint clause_role(const Clause *clause, size_t role) {
         return (RoleConstraint){.types=POSITION_ANIMATE};
     const Verb *verb = clause->semantic_roles ? clause->verb : NULL;
     if (!verb) return (RoleConstraint){0};
+    const VerbRoleProfile *profile = clause->verb_argument_profiles && verb->en ?
+                                     verb_role_profile(verb->en) : NULL;
+    unsigned subject_types=verb->subject_types ? verb->subject_types : profile ? profile->subject_types : 0u;
+    unsigned object_types=verb->object_types ? verb->object_types : profile ? profile->object_types : 0u;
     unsigned flags = clause->argument_subtypes ? verb->flags : 0u;
     if (role == 0)
-        return (RoleConstraint){.types=verb->subject_types,.refined_types=MD_SEM_ARTIFACT,
+        return (RoleConstraint){.types=subject_types,.refined_types=MD_SEM_ARTIFACT,
                                 .subtypes=(flags & VB_SUBJECT_CONVEYANCE) ? MD_FINE_CONVEYANCE : 0u};
-    if (role == 1) return (RoleConstraint){.types=verb->object_types};
+    if (role == 1) return (RoleConstraint){.types=object_types};
     unsigned types = verb->link_types;
     if (flags & VB_LINK_BOARDABLE) {
         if (clause->japanese_entry)
@@ -2336,7 +2356,8 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
                     .nominal_relations=o->nominal_relations,
                     .extended=o->extended,.dictionary_modifiers=o->dictionary_modifiers,
                     .contextual=o->contextual,.contextual_omissions=o->contextual_omissions,
-                    .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
+                    .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,
+                    .verb_argument_profiles=o->verb_argument_profiles,.aspectual=o->aspectual,
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
                     .strict_role_proof=o->strict_role_proof,
                     .composite_predicates=o->composite_predicates,
@@ -2670,6 +2691,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.contextual = o->contextual;
                 c.lexical_entities = o->discourse;
                 c.semantic_roles = o->semantic_roles;
+                c.verb_argument_profiles = o->verb_argument_profiles;
                 c.compose_dialogue = o->compose_dialogue;
                 c.strict_role_proof = o->strict_role_proof;
                 c.argument_subtypes = o->argument_subtypes;
@@ -3224,7 +3246,8 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
     return (Clause){.extended=options->extended,.dictionary_modifiers=options->dictionary_modifiers,
                     .contextual=options->contextual,.contextual_omissions=options->contextual_omissions,
                     .aspectual=options->aspectual,
-                    .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
+                    .semantic_roles=options->semantic_roles,.verb_argument_profiles=options->verb_argument_profiles,
+                    .noun_morphology=options->noun_morphology,
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .strict_role_proof=options->strict_role_proof,
                     .composite_predicates=options->composite_predicates,
@@ -5716,7 +5739,8 @@ static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const cha
     } else return false;
 
     Clause profile = {.extended=options->extended,.contextual=options->contextual,
-                      .semantic_roles=options->semantic_roles,.aspectual=options->aspectual,
+                      .semantic_roles=options->semantic_roles,
+                      .verb_argument_profiles=options->verb_argument_profiles,.aspectual=options->aspectual,
                       .composite_predicates=options->composite_predicates,
                       .transport_entry=options->transport_entry,.verbal_aspect=options->verbal_aspect};
     size_t count = 0;
