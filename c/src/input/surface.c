@@ -7465,6 +7465,41 @@ static bool md_surface_parse_c70_r10(const char *text,size_t bytes,MdSurfaceDocu
            parse_c70_r8(text,bytes,10u,out);
 }
 
+static bool research_choice_space(char ch)
+{
+    return ch==' ' || ch=='\t' || ch=='\n' || ch=='\r' || ch=='\f' || ch=='\v';
+}
+
+static bool research_choice_shape(const char *text,size_t bytes)
+{
+    char close[32];
+    size_t depth=0,choices=0,first=bytes;
+    bool question=false;
+    for (size_t i=0;i<bytes;++i) {
+        if (!depth && choices==0 && text[i]=='?') question=true;
+        if (!depth && choices==0 && bytes-i>=3u && !memcmp(text+i,"？",3u)) {
+            question=true;
+            i+=2u;
+            continue;
+        }
+        if (!depth && i && bytes-i>=3u && research_choice_space(text[i-1u]) &&
+            text[i]>='A' && text[i]<='Z' && text[i+1u]==')' && research_choice_space(text[i+2u])) {
+            if (choices>=26u || text[i]!=(char)('A'+choices)) return false;
+            if (!choices) first=i;
+            ++choices;
+            ++i;
+            continue;
+        }
+        if (text[i]=='(' || text[i]=='[' || text[i]=='{') {
+            if (depth==sizeof close) return false;
+            close[depth++]=text[i]=='(' ? ')' : text[i]=='[' ? ']' : '}';
+        } else if (text[i]==')' || text[i]==']' || text[i]=='}') {
+            if (!depth || close[--depth]!=text[i]) return false;
+        }
+    }
+    return !depth && question && first>0u && choices>=2u;
+}
+
 static bool research_choice_request(const char *text,size_t bytes,bool allow_corroboration,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
@@ -7489,25 +7524,30 @@ static bool research_choice_request(const char *text,size_t bytes,bool allow_cor
             request.object_kind=MD_SURFACE_TARGET_TEXT;
         } else {
             c=input;
-            if (take_specialized_phrase(&c,"recheck the choices")) {
-                request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
-                if (take_word(&c,"from")) {
-                    if (c.at==c.end || !id_prefixed(&c,c.tokens[c.at].span,"judgment-")) return false;
-                    request.object_kind=MD_SURFACE_TARGET_JUDGMENT_ID;
-                    request.object=c.tokens[c.at++].span;
-                }
-                if (take_word(&c,"with")) {
-                    if (c.at==c.end || !id_prefixed(&c,c.tokens[c.at].span,"evidence-")) return false;
-                    request.comparison_kind=MD_SURFACE_TARGET_DOCUMENT_ID;
-                    request.comparison=c.tokens[c.at++].span;
-                }
-            } else if (take_phrase(&c,"選択肢をもう一度判定して")) {
-                request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
-            } else return false;
-            if (c.at!=c.end) return false;
-            request.operation="根拠選択再判断";
-            public_lookup=false;
-            corroborate=false;
+            if (research_choice_shape(text,bytes)) {
+                request.object_kind=MD_SURFACE_TARGET_TEXT;
+                request.object=(MdSurfaceSpan){0,bytes};
+            } else {
+                if (take_specialized_phrase(&c,"recheck the choices")) {
+                    request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                    if (take_word(&c,"from")) {
+                        if (c.at==c.end || !id_prefixed(&c,c.tokens[c.at].span,"judgment-")) return false;
+                        request.object_kind=MD_SURFACE_TARGET_JUDGMENT_ID;
+                        request.object=c.tokens[c.at++].span;
+                    }
+                    if (take_word(&c,"with")) {
+                        if (c.at==c.end || !id_prefixed(&c,c.tokens[c.at].span,"evidence-")) return false;
+                        request.comparison_kind=MD_SURFACE_TARGET_DOCUMENT_ID;
+                        request.comparison=c.tokens[c.at++].span;
+                    }
+                } else if (take_phrase(&c,"選択肢をもう一度判定して")) {
+                    request.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                } else return false;
+                if (c.at!=c.end) return false;
+                request.operation="根拠選択再判断";
+                public_lookup=false;
+                corroborate=false;
+            }
         }
     }
     request.referenced_operation=public_lookup ? "公開照会" : corroborate ? "独立資料" : NULL;
