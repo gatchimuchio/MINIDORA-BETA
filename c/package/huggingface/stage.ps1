@@ -1,10 +1,13 @@
 [CmdletBinding()]
-param()
+param(
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,63}$')]
+    [string]$Name = 'huggingface-preview'
+)
 
 $ErrorActionPreference = 'Stop'
 $cRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $cRoot '..'))
-$target = Join-Path $cRoot 'dist\huggingface-preview'
+$target = Join-Path $cRoot "dist\$Name"
 
 if (Test-Path -LiteralPath $target) {
     throw "Refusing to overwrite existing candidate directory: $target"
