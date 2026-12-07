@@ -2739,7 +2739,8 @@ static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *d
 
 static char *math_report_buffers(const RequestContext *ctx,MdWriter *value,MdWriter *evidence)
 {
-    if (!(ctx->grammar >= MD_INPUT_C70_R21) || ctx->parts) return NULL;
+    if (!(ctx->grammar >= MD_INPUT_C70_R21) ||
+        (ctx->parts && (!(ctx->grammar >= MD_INPUT_C70_R59) || !ctx->binary_output))) return NULL;
     size_t capacity=MD_BINARY_OUTPUT_LIMIT+1u;
     char *storage=malloc(2u*capacity);
     if (storage) {
@@ -2760,7 +2761,7 @@ static bool math_report_inline(MdMathResult *result,const MdWriter *value,const 
 static MdStatus evaluate_algebra(const RequestContext *ctx,const MdJson *j,int op,
                                  DecisionDetails *details,MdMathResult *result,const char **reason)
 {
-    if (!(ctx->grammar >= MD_INPUT_C70_R18) || ctx->parts) return MD_REJECTED;
+    if (!(ctx->grammar >= MD_INPUT_C70_R18)) return MD_REJECTED;
     static const struct { const char *name; MdAlgebraOperation operation; } kinds[] = {
         {"多項式評価",MD_ALGEBRA_EVALUATE}, {"多項式簡約",MD_ALGEBRA_SIMPLIFY},
         {"多項式微分",MD_ALGEBRA_DERIVATIVE}, {"多項式積分",MD_ALGEBRA_INTEGRAL},
@@ -2808,7 +2809,7 @@ static MdStatus evaluate_algebra(const RequestContext *ctx,const MdJson *j,int o
             free(storage);
             return MD_OK;
         }
-    } else if (!storage) return MD_ERROR;
+    }
     details->quote[0]='\0';
     result->adopted=false;
     *reason="ALGEBRA_RESOURCE_LIMIT";
@@ -6258,7 +6259,7 @@ static MdStatus inline_analysis_source(const RequestContext *ctx,const MdJson *j
     bool previous=str_is(j,mode,"前回分布"), bare=str_is(j,mode,"列挙");
     bool natural_equations=str_is(j,mode,"自然式");
     if (linear_equations) *linear_equations=false;
-    if (!(ctx->grammar >= MD_INPUT_C70_R19) || ctx->parts || !object_size(j,op,4u) ||
+    if (!(ctx->grammar >= MD_INPUT_C70_R19) || !object_size(j,op,4u) ||
         (!distribution && !str_is(j,name,"連立一次方程式")) ||
         (!previous && !bare && !natural_equations && !str_is(j,mode,"配列"))) return MD_REJECTED;
     MdChatSpan spans[3]; size_t count;
