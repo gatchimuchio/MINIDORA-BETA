@@ -5098,47 +5098,58 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                                     Sentence *sentence) {
     bool parsed = parse_bilingual_sentence(source,options,english,sentence);
     size_t marker = 0;
-    if (!parsed && options->temporal_evidence && discourse && discourse->sequence_event &&
-        read_join(source,0,true,options,&marker) == JOIN_THEN) {
-        Slice rest = after_sentence_initial_join(source,marker,true);
-        const Entity *topic = options->discourse ? previous_topic(discourse) : NULL;
-        Clause shared = {0};
-        if (topic) shared.subject = *topic;
-        sentence->count = 0;
-        if (parse_sentence(rest,true,options,JOIN_NONE,topic ? &shared : NULL,false,0,false,NULL,sentence) &&
-            sentence->nodes[0].join == JOIN_NONE && sentence->nodes[0].mood == STATEMENT &&
-            (discourse->event_tense == PAST ?
-                (sentence->nodes[0].clause.tense == PAST || sentence->nodes[0].clause.ambiguous_tense) &&
-                    ordered_intervals(discourse->event_time,sentence->nodes[0].clause.time) :
-                simple_asserted_event(&sentence->nodes[0],PRESENT))) {
-            if (discourse->event_tense == PAST && inherit_sequence_tense(&sentence->nodes[0],(Slice){0}))
-                include_reference(&used->tense_basis,discourse->source);
-            used->transition = slice(source.text,marker);
-            used->transition_link = MD_LANGUAGE_LINK_THEN;
-            use_reference(used,discourse->source);
-            *english = parsed = true;
-        } else sentence->count = 0;
-    }
     Slice trimmed = trim(source);
     int source_hint = md_language_locale_hint(trimmed.text,trimmed.bytes);
     bool source_english = source_hint >= 0 ? source_hint != 0 :
                           discourse ? discourse->english : options->english;
     Slice parse_source = source;
+    Join leading = sentence_initial_join(source,source_english,options,&marker);
+    MdLanguageLink link = independent_link(leading);
+    if (link != MD_LANGUAGE_LINK_NONE)
+        parse_source = after_sentence_initial_join(source,marker,source_english);
     const Entity *topic = options->discourse && discourse && discourse->count ?
                           previous_topic(discourse) : NULL;
     if (!parsed && options->discourse && discourse && discourse->count) {
-        Join leading = sentence_initial_join(source,source_english,options,&marker);
-        MdLanguageLink link = independent_link(leading);
         if (link != MD_LANGUAGE_LINK_NONE) {
-            Slice rest = after_sentence_initial_join(source,marker,source_english);
             bool trial_english = false;
             sentence->count = 0;
-            if (parse_bilingual_sentence(rest,options,&trial_english,sentence) &&
+            if (parse_bilingual_sentence(parse_source,options,&trial_english,sentence) &&
                 trial_english == source_english) {
                 *english = trial_english;
-                parse_source = rest;
                 used->transition = slice(source.text,marker);
                 used->transition_link = link;
+                use_reference(used,discourse->source);
+                parsed = true;
+            } else sentence->count = 0;
+        }
+        if (!parsed && topic &&
+            (!source_english || leading == JOIN_AND || leading == JOIN_BUT ||
+             (options->temporal_evidence && discourse->sequence_event &&
+              (leading == JOIN_THEN || leading == JOIN_NONE)))) {
+            sentence->count = 0;
+            Clause shared = {.subject=*topic};
+            bool inherited = source_english &&
+                parse_sentence(parse_source,true,options,JOIN_NONE,&shared,false,0,false,NULL,sentence) &&
+                sentence->count == 1u && sentence->nodes[0].join == JOIN_NONE &&
+                sentence->nodes[0].mood == STATEMENT &&
+                same_referent(&sentence->nodes[0].clause.subject,topic,reference_identity(used));
+            if (inherited && leading == JOIN_THEN) {
+                SentenceNode *next = &sentence->nodes[0];
+                inherited = discourse->event_tense == PAST ?
+                    (next->clause.tense == PAST || next->clause.ambiguous_tense) &&
+                        ordered_intervals(discourse->event_time,next->clause.time) :
+                    simple_asserted_event(next,PRESENT);
+                if (inherited && discourse->event_tense == PAST &&
+                    inherit_sequence_tense(next,(Slice){0}))
+                    include_reference(&used->tense_basis,discourse->source);
+            }
+            if (inherited) {
+                *english = true;
+                used->subject_inherited = true;
+                if (link != MD_LANGUAGE_LINK_NONE) {
+                    used->transition = slice(source.text,marker);
+                    used->transition_link = link;
+                }
                 use_reference(used,discourse->source);
                 parsed = true;
             } else sentence->count = 0;
@@ -5159,10 +5170,14 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                 sentence->nodes[0].clause = trial;
                 sentence->nodes[0].mood = trial.mood;
             }
-            /* A unique prior topic supplies an omitted Japanese subject. */
+            /* A unique prior topic supplies an omitted subject to the shared discourse frame. */
             sentence->nodes[0].clause.subject.head.anaphoric_surface =
                 topic->head.anaphoric_surface ? topic->head.anaphoric_surface : topic->head.pronoun;
             used->subject_inherited = true;
+            if (link != MD_LANGUAGE_LINK_NONE && used->transition_link == MD_LANGUAGE_LINK_NONE) {
+                used->transition = slice(source.text,marker);
+                used->transition_link = link;
+            }
             use_reference(used,discourse->source);
         }
     }
