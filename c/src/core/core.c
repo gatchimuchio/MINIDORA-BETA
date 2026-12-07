@@ -16541,7 +16541,7 @@ static MdStatus finish_compound_save(const RequestContext *ctx,size_t adopted,si
     MdJson complete;
     const size_t length=strlen(decision);
     if (length<2u || !md_json_parse(&complete,decision,length)) return MD_ERROR;
-    bool all=adopted==count, has_reports=false;
+    bool all=adopted==count;
     int parts=md_judgment_parts(&complete,0);
     if (parts<0) return MD_ERROR;
     for (int item=complete.nodes[parts].child;all && item>=0;item=complete.nodes[item].next) {
@@ -16549,22 +16549,10 @@ static MdStatus finish_compound_save(const RequestContext *ctx,size_t adopted,si
         int body=field(&complete,leaf,"本体");
         all=str_is(&complete,field(&complete,body,"状態"),"回答確定") &&
             str_is(&complete,field(&complete,body,"採否"),"採用");
-        has_reports|=(ctx->grammar >= MD_INPUT_C70_R59) && md_decision_binary_descriptor(&complete,leaf)>=0;
     }
     if (ctx->rechecking || ctx->prior_judgment) status="再実行なし";
-    /* The bounded text outbox cannot carry separately retained report bytes. */
-    else if (all && has_reports) status="出力上限";
-    else if (all) {
-        MdWriter payload={change->effect_payload,0,sizeof change->effect_payload,true};
-        md_write(&payload,"{\"判断ID\":");
-        md_quote_n(&payload,ctx->jid,strlen(ctx->jid));
-        md_write(&payload,",\"成果\":");
-        md_write_json(&payload,&complete,field(&complete,field(&complete,0,"本体"),"成果"));
-        md_write(&payload,"}\n");
-        if (!payload.ok) status="出力上限";
-        else if (!ctx->effect_access || ctx->effect_access->replay_preflight) status="許可なし";
-        else status="作用予約";
-    }
+    else if (all && ctx->effect_access && !ctx->effect_access->replay_preflight) status="作用予約";
+    else if (all) status="許可なし";
     /* Commit an intent only if both the result and the intent fit the
        durable, replay-validated decision. */
     MdWriter w={decision,length-2u,MD_WIRE_CAP,true};
@@ -16576,7 +16564,7 @@ static MdStatus finish_compound_save(const RequestContext *ctx,size_t adopted,si
         md_quote_n(&w,ctx->effect_access->id,strlen(ctx->effect_access->id));
         md_write(&w,",\"権限境界\":");
         md_quote_n(&w,ctx->effect_access->boundary,strlen(ctx->effect_access->boundary));
-        const char *method=md_artifact_method(MD_ARTIFACT_TEXT);
+        const char *method=md_artifact_method(MD_ARTIFACT_JSONL);
         md_write(&w,",\"手段\":");
         md_quote_n(&w,method,strlen(method));
     }
@@ -16589,6 +16577,7 @@ static MdStatus finish_compound_save(const RequestContext *ctx,size_t adopted,si
     }
     if (pending) {
         change->effect=MD_EFFECT_SEND;
+        change->effect_format=MD_ARTIFACT_JSONL;
         change->effect_access=ctx->effect_access;
         change->effect_compound=true;
     }

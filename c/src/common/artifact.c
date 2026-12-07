@@ -178,8 +178,8 @@ bool md_artifact_valid(MdArtifactFormat format, const void *data, size_t bytes)
     static const unsigned char wasm[] = {0,97,115,109,1,0,0,0};
     const unsigned char *p = data;
     size_t limit = format==MD_ARTIFACT_WAV ? MD_WAVE_OUTPUT_LIMIT :
-        (format==MD_ARTIFACT_SVG || format==MD_ARTIFACT_JSONL) ?
-        MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT;
+        format==MD_ARTIFACT_JSONL ? MD_ARTIFACT_JSONL_LIMIT :
+        format==MD_ARTIFACT_SVG ? MD_BINARY_OUTPUT_LIMIT : MD_ARTIFACT_LIMIT;
     if (!data || !bytes || bytes > limit)
         return false;
     switch (format) {

@@ -42,6 +42,7 @@ typedef struct {
     char id[MD_ID_LIMIT+1];
     char boundary[MD_EFFECT_BOUNDARY_CAP];
     char *payload;
+    char payload_hash[65];
     MdArtifactFormat format;
     size_t bytes;
     size_t turn;
@@ -336,7 +337,7 @@ static bool bind_effect_premises(const MdSession *s,MdEffectRecord *r,const char
     return premise_digest(s,r,NULL,false,r->premise_digest);
 }
 
-static bool make_receipt(const MdSession *s, const MdEffectRecord *record,
+static bool make_receipt(const MdSession *s, MdEffectRecord *record,
                          MdEffectStatus status, MdEffectObservation observation,
                          char wire[MD_WIRE_CAP]) {
     char id[MD_ID_LIMIT+1], intent[MD_ID_LIMIT+1], query[MD_ID_LIMIT+1];
@@ -365,12 +366,14 @@ static bool make_receipt(const MdSession *s, const MdEffectRecord *record,
         md_write(&w,",");field_string(&w,"元前提SHA256",record->premise_digest);
     }
     if (record->format != MD_ARTIFACT_TEXT) {
-        char count[64], hash[65];
+        char count[64];
         int n = snprintf(count,sizeof count,",\"バイト数\":%zu,",record->bytes);
-        if (n < 1 || (size_t)n >= sizeof count || !md_artifact_sha256(record->payload,record->bytes,hash))
+        if (n < 1 || (size_t)n >= sizeof count ||
+            (!record->payload_hash[0] &&
+             !md_artifact_sha256(record->payload,record->bytes,record->payload_hash)))
             return false;
         md_write(&w,count);
-        field_string(&w,"SHA256",hash);
+        field_string(&w,"SHA256",record->payload_hash);
     }
     md_write(&w,"}}");
     return w.ok;
@@ -380,6 +383,10 @@ static void apply_receipt(MdSession *s, MdEffectRecord *record, MdEffectStatus s
     record->status = status;
     record->read_turn = s->accepted_turns;
     ++s->receipt_count;
+    if (status != MD_EFFECT_UNKNOWN) {
+        free(record->payload);
+        record->payload=NULL;
+    }
 }
 
 static bool replay_receipt(MdSession *s, const char *wire) {
@@ -2537,6 +2544,103 @@ static bool prepare_compound_web(const MdSession *s,size_t turn,MdCompoundFrame 
     return compound_frame_write(input,frame);
 }
 
+static void effect_base64(MdWriter *w,const MdReportView *report)
+{
+    static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const unsigned char *bytes=report->data;
+    char chunk[4096];
+    size_t used=0;
+    for (size_t i=0;i<report->size && w->ok;i+=3u) {
+        unsigned a=bytes[i], b=i+1u<report->size ? bytes[i+1u] : 0u;
+        unsigned c=i+2u<report->size ? bytes[i+2u] : 0u;
+        if (used+4u>=sizeof chunk) {
+            chunk[used]='\0';
+            md_write(w,chunk);
+            used=0;
+        }
+        chunk[used++]=alphabet[a>>2];
+        chunk[used++]=alphabet[((a&3u)<<4)|(b>>4)];
+        chunk[used++]=i+1u<report->size ? alphabet[((b&15u)<<2)|(c>>6)] : '=';
+        chunk[used++]=i+2u<report->size ? alphabet[c&63u] : '=';
+    }
+    if (used && w->ok) {
+        chunk[used]='\0';
+        md_write(w,chunk);
+    }
+}
+
+static char *compound_effect_payload(const MdJson *j,const char *wire,
+                                     const MdReportView reports[MD_COMPOUND_LIMIT],size_t *bytes)
+{
+    int body=md_json_get(j,0,"本体"), result=md_json_get(j,body,"成果");
+    int parts=md_judgment_parts(j,0), id=md_json_get(j,0,"識別");
+    if (parts<0 || result<0 || j->nodes[result].kind!=MD_JSON_OBJECT || id<0 ||
+        j->nodes[id].kind!=MD_JSON_STRING || !wire || !reports || !bytes) return NULL;
+
+    size_t encoded=0, slot=0, attached=0;
+    for (int item=j->nodes[parts].child;item>=0;item=j->nodes[item].next,++slot) {
+        if (slot>=MD_COMPOUND_LIMIT) return NULL;
+        int leaf=md_json_get(j,item,"判断");
+        int descriptor=md_decision_binary_descriptor(j,leaf);
+        if (descriptor<0) {
+            if (reports[slot].data || reports[slot].size) return NULL;
+            continue;
+        }
+        size_t size=0;
+        if (!reports[slot].data || !reports[slot].size ||
+            !md_compound_report_size(j,leaf,&size) || size!=reports[slot].size) return NULL;
+        size_t groups=size/3u+(size%3u!=0u);
+        if (groups>(SIZE_MAX-encoded)/4u) return NULL;
+        encoded+=groups*4u;
+        ++attached;
+    }
+    if (slot<2u) return NULL;
+
+    size_t source_bytes=strlen(wire), capacity;
+    if (attached) {
+        const size_t overhead=MD_RECORD_LIMIT+512u;
+        if (source_bytes>(SIZE_MAX-overhead)/2u) return NULL;
+        capacity=source_bytes*2u+overhead;
+        if (encoded>SIZE_MAX-capacity) return NULL;
+        capacity+=encoded;
+    } else {
+        if (source_bytes>SIZE_MAX-512u) return NULL;
+        capacity=source_bytes+512u;
+    }
+    char *payload=malloc(capacity);
+    if (!payload) return NULL;
+    MdWriter w={payload,0,capacity,true};
+    md_write(&w,"{\"判断ID\":");
+    md_quote_n(&w,j->nodes[id].text,j->nodes[id].text_len);
+    md_write(&w,",\"成果\":");
+    md_write_json(&w,j,result);
+    if (attached) {
+        md_write(&w,",\"成果データ\":[");
+        slot=0;
+        for (int item=j->nodes[parts].child;item>=0;item=j->nodes[item].next,++slot) {
+            int leaf=md_json_get(j,item,"判断");
+            int descriptor=md_decision_binary_descriptor(j,leaf);
+            if (descriptor<0) continue;
+            if (w.len && w.buf[w.len-1u]!='[') md_write(&w,",");
+            md_write(&w,"{\"部分ID\":");
+            md_write_json(&w,j,md_json_get(j,item,"部分ID"));
+            md_write(&w,",\"記録出力\":");
+            md_write_json(&w,j,descriptor);
+            md_write(&w,",\"Base64\":\"");
+            effect_base64(&w,&reports[slot]);
+            md_write(&w,"\"}");
+        }
+        md_write(&w,"]");
+    }
+    md_write(&w,"}\n");
+    if (!w.ok) {
+        free(payload);
+        return NULL;
+    }
+    *bytes=w.len;
+    return payload;
+}
+
 static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
                              const DocumentInput *document, bool compact_replay, MdResult *out) {
@@ -2761,15 +2865,27 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                 return MD_REJECTED;
             }
         } else {
-            payload_bytes = change.effect_format == MD_ARTIFACT_TEXT ? strlen(change.effect_payload) :
-                                                                         change.effect_bytes;
-            if (effect || s->effect_count >= MD_MAX_TURNS || !(new_payload = malloc(payload_bytes+1u))) {
+            if (effect || s->effect_count >= MD_MAX_TURNS) {
                 release_rechecks(&recheck_plan);
                 return MD_ERROR;
             }
-            memcpy(new_payload,change.effect_payload_ref ?
-                   change.effect_payload_ref : change.effect_payload,payload_bytes);
-            new_payload[payload_bytes] = '\0';
+            if (change.effect_compound && change.effect_format==MD_ARTIFACT_JSONL) {
+                new_payload=compound_effect_payload(&judgment,result,part_reports,&payload_bytes);
+                if (!new_payload) {
+                    release_rechecks(&recheck_plan);
+                    return MD_ERROR;
+                }
+            } else {
+                payload_bytes=change.effect_format==MD_ARTIFACT_TEXT && !change.effect_payload_ref ?
+                              strlen(change.effect_payload) : change.effect_bytes;
+                if (!(new_payload=malloc(payload_bytes+1u))) {
+                    release_rechecks(&recheck_plan);
+                    return MD_ERROR;
+                }
+                memcpy(new_payload,change.effect_payload_ref ?
+                       change.effect_payload_ref : change.effect_payload,payload_bytes);
+                new_payload[payload_bytes]='\0';
+            }
             effect = &s->effects[s->effect_count];
             if(grammar>=MD_INPUT_C70_R8 && !bind_effect_premises(s,effect,result)) {
                 free(new_payload);release_rechecks(&recheck_plan);return MD_ERROR;
