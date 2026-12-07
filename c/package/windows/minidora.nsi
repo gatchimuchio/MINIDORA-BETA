@@ -32,6 +32,7 @@ VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
 VIAddVersionKey "FileDescription" "MINIDORA C17 installer"
 VIAddVersionKey "FileVersion" "0.1.0.90"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 がっちむち♂"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
