@@ -10,7 +10,7 @@ Visual Studio 2022 Build ToolsとWindows SDKで実行物をビルドし、NSIS 3
 c\package\windows\build.cmd
 ```
 
-インストーラは `c\dist\MINIDORA-C-0.1.0-dev.C90-Setup.exe` に生成されます。実行物は `bin`、同梱の知識JSONLと索引は `data\knowledge` に入り、利用案内と出典表示も同梱されます。スタートメニューのショートカットが通常の起動口です。会話は `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` に保存され、次回も同じファイルから再開します。
+インストーラは `c\dist\MINIDORA-C-0.1.0-dev.C90-<SOURCE_SHORT>-Setup.exe` に生成されます。`SOURCE_SHORT` はコミット済みソースSHAの先頭12桁です。実行物は `bin`、同梱の知識JSONLと索引は `data\knowledge` に入り、利用案内と出典表示も同梱されます。スタートメニューのショートカットが通常の起動口です。会話は `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` に保存され、次回も同じファイルから再開します。
 
 インストール完了画面から、その保存先を使ってCLIを起動できます。
 
@@ -59,3 +59,4 @@ C APIは呼出結果として `MD_OK`、`MD_REJECTED`、`MD_ERROR` を返しま�
 ## ビルド時と実行時の依存
 
 Windows CLIはMSVCのC17、Windows SDK、システムWinHTTPとWindows ICUライブラリを使います。インストーラ作成にはNSIS 3.13を追加で使います。NSISはビルド時のみで、MINIDORAの実行時依存ではありません。POSIX CLIはC17コンパイラとシステムICUを使い、HTTPS取得には利用可能なlibcurl 8.5以降を使います。Docker候補はUbuntu 24.04でビルドし、最終イメージには対応する実行時ライブラリだけを入れます。製品経路にPython、Rust、LLMランタイムは不要です。
+

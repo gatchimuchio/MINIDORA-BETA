@@ -10,7 +10,7 @@ Build the installer from a Windows developer prompt with Visual Studio 2022 Buil
 c\package\windows\build.cmd
 ```
 
-The installer is written to `c\dist\MINIDORA-C-0.1.0-dev.C90-Setup.exe`. It installs the executable under `bin`, the bundled knowledge JSONL and index under `data\knowledge`, the source notices, and these guides. Its Start-menu shortcut is the normal entry point. The shortcut stores the conversation in `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` and resumes that file on the next launch.
+The installer is written to `c\dist\MINIDORA-C-0.1.0-dev.C90-<SOURCE_SHORT>-Setup.exe`, where `SOURCE_SHORT` is the first 12 characters of the committed source SHA. It installs the executable under `bin`, the bundled knowledge JSONL and index under `data\knowledge`, the source notices, and these guides. Its Start-menu shortcut is the normal entry point. The shortcut stores the conversation in `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` and resumes that file on the next launch.
 
 The finish page can start the CLI with that same state file immediately after installation.
 
@@ -59,3 +59,4 @@ The C API returns `MD_OK`, `MD_REJECTED`, or `MD_ERROR` for the call. Read the r
 ## Build-time and runtime dependencies
 
 The Windows CLI build uses C17 with MSVC, the Windows SDK, system WinHTTP, and the Windows ICU libraries. The installer build additionally uses NSIS 3.13; NSIS is a build-time dependency, not a runtime dependency of MINIDORA. The POSIX CLI uses a C17 compiler, system ICU, and (when available) libcurl 8.5 or later for HTTPS acquisition. The Docker candidate builds on Ubuntu 24.04 and installs only the corresponding runtime libraries in its final image. Neither product path requires Python, Rust, or an LLM runtime.
+
