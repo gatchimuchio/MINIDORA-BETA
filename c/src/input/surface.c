@@ -5263,6 +5263,8 @@ static bool csv_extended_request(Cursor c, MdSurface *out)
     return c.at == c.end;
 }
 
+static bool take_attachment_source(Cursor *c);
+
 static bool document_search_request(Cursor c, MdSurface *out)
 {
     bool use_english = take_word(&c,"find") || take_specialized_phrase(&c,"search for");
@@ -5271,7 +5273,7 @@ static bool document_search_request(Cursor c, MdSurface *out)
             !take_word(&c,"in") || (!conversion_document(c,out) && !attached_collection(c,false,out))) return false;
     } else {
         Cursor left=c;
-        if (c.profile.c70_revision >= 9 && (take_phrase(&left,"添付資料から") || take_phrase(&left,"添付した資料から"))) {
+        if (c.profile.c70_revision >= 9 && take_attachment_source(&left)) {
             out->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
             out->referenced_operation="添付集合";
             c=left;
@@ -5298,10 +5300,13 @@ static bool document_line_search_request(Cursor c,MdSurface *out)
             !specialized_quote(&c,&out->fields[0]) || !take_word(&c,"in") ||
             (!attached_collection(c,false,out) && !conversion_document(c,out))) return false;
     } else {
-        const char *const sources[]={"添付資料から","添付文書から","添付した資料から","添付した文書から"};
-        size_t selected=0;
-        while (selected<sizeof sources/sizeof *sources && !take_phrase(&c,sources[selected])) ++selected;
-        if (selected==sizeof sources/sizeof *sources ||
+        bool source=false;
+        if (c.profile.c70_revision>=9u) source=take_attachment_source(&c);
+        else {
+            const char *const sources[]={"添付資料から","添付文書から","添付した資料から","添付した文書から"};
+            for (size_t i=0;i<sizeof sources/sizeof *sources && !source;++i) source=take_phrase(&c,sources[i]);
+        }
+        if (!source ||
             !specialized_quote(&c,&out->fields[0]) ||
             !(take_phrase(&c,"を含む行を検索してください") || take_phrase(&c,"を含む行を検索して") ||
               take_phrase(&c,"を含む行を探してください") || take_phrase(&c,"を含む行を探して")) ||
@@ -5534,7 +5539,7 @@ static bool attachment_text_one(const char *text,size_t bytes,size_t *at,
     return false;
 }
 
-static bool attached_decision_source(Cursor *c)
+static bool take_attachment_source(Cursor *c)
 {
     if (c->at==c->end) return false;
     size_t begin=c->tokens[c->at].extent.begin;
@@ -5544,7 +5549,7 @@ static bool attached_decision_source(Cursor *c)
     static const char *const connectors[]={"の","した"};
     static const char *const qualifiers[]={"更新された","新しい","最新の","最新"};
     static const char *const names[]={"お知らせ","資料","案内","文書","ファイル","文面"};
-    static const char *const relations[]={"をもとに","を基に","に基づいて","を根拠に","を使って","で"};
+    static const char *const relations[]={"をもとに","を基に","に基づいて","を根拠に","を使って","から","で"};
     if (!attachment_text_piece(text,bytes,&at,"添付")) return false;
     (void)attachment_text_one(text,bytes,&at,connectors,sizeof connectors/sizeof *connectors);
     (void)attachment_text_one(text,bytes,&at,qualifiers,sizeof qualifiers/sizeof *qualifiers);
@@ -5566,7 +5571,7 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
         if (!specialized_quote(&c,&candidate) || !take_word(&c,"field") || !specialized_quote(&c,&property) ||
             c.at!=c.end) return false;
     } else {
-        if (!attached_decision_source(&c)) return false;
+        if (!take_attachment_source(&c)) return false;
         if (peek(&c)==COMMA) ++c.at;
         if (!(take_phrase(&c,"前の") || take_phrase(&c,"前回の") || take_phrase(&c,"直前の") ||
               take_phrase(&c,"さっきの") || take_phrase(&c,"先ほどの") || take_phrase(&c,"その"))) return false;
