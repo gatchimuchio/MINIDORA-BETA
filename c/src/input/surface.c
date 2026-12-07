@@ -82,7 +82,7 @@ static const Lexeme japanese[] = {
     {"掛け算",MULTIPLY}, {"かけ算",MULTIPLY}, {"掛けて",MULTIPLY},
     {"かけて",MULTIPLY}, {"掛ける",MULTIPLY}, {"かける",MULTIPLY}, {"乗算",MULTIPLY},
     {"プラス",SIGN_PLUS}, {"マイナス",SIGN_MINUS},
-    {"と",AND}, {"に",TO}, {"へ",TO}, {"から",FROM}, {"を",OBJECT}, {"は",TOPIC},
+    {"と",AND}, {"に",TO}, {"から",FROM}, {"を",OBJECT}, {"は",TOPIC},
     {"計算してください",CALCULATE}, {"計算して",CALCULATE}, {"計算する",CALCULATE},
     {"計算",CALCULATE}, {"求めて",CALCULATE},
     {"計算しないで",NOWANT}, {"しないで",NOWANT},
@@ -95,6 +95,10 @@ static const Lexeme japanese[] = {
     {"か",QUERY}, {"。",STOP}, {"、",COMMA},
     {"個",UNIT}, {"本",UNIT}, {"冊",UNIT}, {"人",UNIT}, {"円",UNIT},
     {"秒",UNIT}, {"分",UNIT}, {"時間",UNIT}, {"キロ",UNIT}, {"メートル",UNIT}
+};
+
+static const Lexeme japanese_c70_r82[] = {
+    {"へ",TO}
 };
 
 static const Lexeme english_extended[] = {
@@ -184,10 +188,7 @@ static const ChatLexeme japanese_chat[] = {
     ACTION("列挙して","項目抽出"), ACTION("挙げて","項目抽出"),
     ACTION("比較して","比較"), ACTION("比べて","比較"), ACTION("比較","比較"),
     ACTION("整理して","整理"), ACTION("分類して","整理"), ACTION("整理","整理"),
-    ACTION("変換してください","形式変換"), ACTION("変換して","形式変換"),
-    ACTION("変換","形式変換"), ACTION("換算してください","形式変換"),
-    ACTION("換算して","形式変換"), ACTION("換算する","形式変換"),
-    ACTION("換算","形式変換"), ACTION("にして","形式変換"),
+    ACTION("変換して","形式変換"), ACTION("変換","形式変換"), ACTION("にして","形式変換"),
     ACTION("言い直して","再表示"), ACTION("再表示して","再表示"), ACTION("再表示","再表示"),
     ACTION("繰り返して","再表示"), ACTION("言い換えて","書換え"),
     ACTION("翻訳して","翻訳"), ACTION("訳して","翻訳"), ACTION("翻訳","翻訳"),
@@ -225,6 +226,11 @@ static const ChatLexeme japanese_chat[] = {
     GRAMMAR("いただける",PLEASE),
     GRAMMAR("頂けませんか",PLEASE), GRAMMAR("頂けますか",PLEASE),
     GRAMMAR("頂ける",PLEASE)
+};
+
+static const ChatLexeme japanese_chat_c70_r82[] = {
+    ACTION("変換してください","形式変換"), ACTION("換算してください","形式変換"),
+    ACTION("換算して","形式変換"), ACTION("換算する","形式変換"), ACTION("換算","形式変換")
 };
 
 static const ChatLexeme english_dialogue[] = {
@@ -361,13 +367,17 @@ static void match_lexemes(const char *s, size_t n, const Lexeme *words, size_t c
     }
 }
 
-static TokenKind japanese_word(const char *s, size_t n, size_t *consumed, bool enhanced)
+static TokenKind japanese_word(const char *s, size_t n, size_t *consumed, bool enhanced,
+                               unsigned c70_revision)
 {
     TokenKind kind = NAME;
     size_t best = 0;
     match_lexemes(s,n,japanese,sizeof japanese / sizeof *japanese,&best,&kind);
     if (enhanced)
         match_lexemes(s,n,japanese_extended,sizeof japanese_extended / sizeof *japanese_extended,&best,&kind);
+    if (c70_revision >= 82u)
+        match_lexemes(s,n,japanese_c70_r82,sizeof japanese_c70_r82/sizeof *japanese_c70_r82,
+                      &best,&kind);
     if (best) *consumed = best;
     return kind;
 }
@@ -402,13 +412,18 @@ static const ChatLexeme *japanese_style_adjective(const char *s, size_t n, size_
 }
 
 static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *consumed,
-                                           bool dialogue)
+                                           bool dialogue, unsigned c70_revision)
 {
     const ChatLexeme *word = longer_chat_word(s,n,consumed,japanese_chat,
                                              sizeof japanese_chat / sizeof *japanese_chat);
     if (dialogue) {
         const ChatLexeme *next = longer_chat_word(s,n,consumed,japanese_dialogue,
                                                  sizeof japanese_dialogue / sizeof *japanese_dialogue);
+        if (next) word = next;
+    }
+    if (c70_revision >= 82u) {
+        const ChatLexeme *next = longer_chat_word(s,n,consumed,japanese_chat_c70_r82,
+                                                  sizeof japanese_chat_c70_r82/sizeof *japanese_chat_c70_r82);
         if (next) word = next;
     }
     const ChatLexeme *adjective = japanese_style_adjective(s,n,consumed);
@@ -475,7 +490,7 @@ static TokenKind punctuation(uint32_t c)
 
 static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
                               bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
-                              bool dialogue_r13, QuoteMode quotes)
+                              bool dialogue_r13, unsigned c70_revision, QuoteMode quotes)
 {
     size_t count = 0, at = 0;
     while (at < n) {
@@ -518,8 +533,8 @@ static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_L
             }
         } else if (kind == UNKNOWN && c >= 0x80u) {
             size_t consumed = at-start;
-            kind = japanese_word(source+start,n-start,&consumed,enhanced);
-            if (chat) chat_word = japanese_chat_word(source+start,n-start,&consumed,dialogue);
+            kind = japanese_word(source+start,n-start,&consumed,enhanced,c70_revision);
+            if (chat) chat_word = japanese_chat_word(source+start,n-start,&consumed,dialogue,c70_revision);
             if (dialogue_r13 && !chat_word) {
                 static const Lexeme social[] = {
                     {"ありがとうございます",GRATITUDE},{"ありがとう",GRATITUDE},
@@ -557,7 +572,16 @@ static size_t tokenize(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
                        bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
                        bool dialogue_r13)
 {
-    return tokenize_quoted(source,n,tokens,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,dialogue_r13,QUOTE_FLAT);
+    return tokenize_quoted(source,n,tokens,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,
+                           dialogue_r13,0u,QUOTE_FLAT);
+}
+
+static size_t tokenize_versioned(const char *source,size_t n,Token tokens[TOKEN_LIMIT],
+                                 bool enhanced,bool chat,bool dialogue,bool dialogue_r3,bool dialogue_r4,
+                                 bool dialogue_r13,unsigned c70_revision)
+{
+    return tokenize_quoted(source,n,tokens,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,
+                           dialogue_r13,c70_revision,QUOTE_FLAT);
 }
 
 static TokenKind peek(const Cursor *c) { return c->at < c->end ? c->tokens[c->at].kind : END; }
@@ -6855,15 +6879,12 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
     bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
     bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
     bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
-    bool dialogue_r36=profile.dialogue && profile.dialogue_revision>=36u;
     Token tokens[TOKEN_LIMIT];
     Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
     if (profile.c70_revision>=49u && memchr(text,'\n',bytes) && marked_list(input,bytes,out))
         return true;
-    input.end = dialogue_r36 ?
-        tokenize_quoted(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,
-                        dialogue_r13,QUOTE_FLAT) :
-        tokenize(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,dialogue_r13);
+    input.end = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,
+                                   dialogue_r4,dialogue_r13,profile.c70_revision);
     if (!input.end) return false;
     if (leading_chat_action(input,bytes,out)) return true;
     MdSurfaceDocument result = {0};
@@ -7685,7 +7706,7 @@ static bool document_relation_request(const char *text,size_t bytes,bool single_
                                       bool named_independent,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,quotes);
+    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,0u,quotes);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
@@ -7754,7 +7775,7 @@ static bool md_surface_parse_c70_r16(const char *text,size_t bytes,MdSurfaceDocu
 static bool registered_relation_request(const char *text,size_t bytes,QuoteMode quotes,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,quotes);
+    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,0u,quotes);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
