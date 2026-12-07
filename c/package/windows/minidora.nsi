@@ -10,13 +10,16 @@ Unicode true
 !ifndef SOURCE_COMMIT
   !define SOURCE_COMMIT "unknown"
 !endif
+!ifndef SOURCE_SHORT
+  !define SOURCE_SHORT "unknown"
+!endif
 
 !define PRODUCT_NAME "MINIDORA C17"
 !define PRODUCT_KEY "Software\MINIDORA\C17"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MINIDORA-C17"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
-OutFile "${PROJECT_ROOT}\c\dist\MINIDORA-C-${PRODUCT_VERSION}-Setup.exe"
+OutFile "${PROJECT_ROOT}\c\dist\MINIDORA-C-${PRODUCT_VERSION}-${SOURCE_SHORT}-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\MINIDORA C17"
 InstallDirRegKey HKCU "${PRODUCT_KEY}" "InstallDir"
 RequestExecutionLevel user
@@ -52,7 +55,7 @@ Section "MINIDORA C17" SEC_MAIN
   File "${PROJECT_ROOT}\LICENSE"
   File "${PROJECT_ROOT}\c\docs\USER_GUIDE_EN.md"
   File "${PROJECT_ROOT}\c\docs\USER_GUIDE_JA.md"
-  File "${PROJECT_ROOT}\c\dist\BUILD-INFO.txt"
+  File "${PROJECT_ROOT}\c\dist\BUILD-INFO-${SOURCE_SHORT}.txt"
   File /oname=NSIS-COPYING.txt "${NSIS_ROOT}\COPYING"
 
   SetOutPath "$INSTDIR"
