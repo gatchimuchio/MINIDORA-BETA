@@ -8963,8 +8963,12 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (!multiline && parse_c70_modern_capabilities(text,bytes,revision,out)) return true;
     bool parsed = parse_document_versioned(text,bytes,profile,&request);
-    if (parsed && request.count == 1 && request.clauses[0].kind == MD_SURFACE_CHAT) {
-        if (parse_c70_legacy(text,bytes,47u,out)) return true;
+    bool contains_chat=false;
+    if (parsed) for (size_t i=0;i<request.count;++i)
+        contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;
+    /* Keep a complete capability parse ahead of the generic chat fallback. */
+    if (contains_chat && parse_c70_legacy(text,bytes,47u,out)) return true;
+    if (parsed && request.count == 1 && contains_chat) {
         *out=request;
         return true;
     }
