@@ -8966,8 +8966,9 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     bool contains_chat=false;
     if (parsed) for (size_t i=0;i<request.count;++i)
         contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;
-    /* Keep a complete capability parse ahead of the generic chat fallback. */
-    if (contains_chat && parse_c70_legacy(text,bytes,47u,out)) return true;
+    /* Resolve registered legacy capabilities before a generic document fallback,
+       including multiline inputs that the document parser accepted as clauses. */
+    if ((contains_chat || multiline) && parse_c70_legacy(text,bytes,47u,out)) return true;
     if (parsed && request.count == 1 && contains_chat) {
         *out=request;
         return true;
