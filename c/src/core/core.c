@@ -11687,6 +11687,10 @@ static const CapabilityContractProfile capability_evidence = {
     "出典付き資料・取得参照", "資料版・時点・本文位置を保持", "根拠付き選択または照合結果",
     "通信・保存はコアの許可と作用記録を経由", {"適用外","本文未取得","根拠不足","資源上限","技術失敗"}, 5u
 };
+static const CapabilityContractProfile capability_web_catalog = {
+    "意味形式の書誌候補要求", "provider順位・原応答位置を保持", "本文と区別した出典付き候補一覧",
+    "コアが許可した公開先への必要時通信", {"適用外","通信不許可","候補なし","資源上限","取得失敗"}, 5u
+};
 static const CapabilityContractProfile capability_media = {
     "型付き媒体または描画要求", "出力寸法・長さ・バイト数を制限", "媒体成果と形式情報",
     "ファイル保存はコアの作用許可を経由", {"適用外","資材不足","形式不一致","資源上限","技術失敗"}, 5u
@@ -11732,6 +11736,7 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"document-field-review","RS-DOCUMENT-FIELD-REVIEW"},
     {"evidence-choice","PY-RESEARCH-CORE"},
     {"evidence-choice","PY-RESEARCH-SPECIAL"},
+    {"web-metadata-candidates","RS-WEB-METADATA-CANDIDATES"},
     {"evidence-choice","PY-HDS-DIRECT-CORROBORATION"},
     {"evidence-choice","PY-PROTO-EXTERNAL"},
     {"evidence-choice","PY-RESEARCH-30"},
@@ -11805,8 +11810,10 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, NULL, fn}
 #define REGISTER_CONTINUATION(op, target, id, from, fn, profile) \
     {op, target, id, "1", "core.specialized.operation-target.v1", &profile, #fn, from, fn}
+#define REGISTER_PORT(op, target, id, ref, fn, profile) \
+    {op, target, id, "1", ref, &profile, #fn, NULL, NULL}
 
-/* Only a core-selected operation reaches one of these pure evaluators.
+/* Core-selected operations use a pure evaluator or a registered action port.
  * Network retrieval and result export retain their separate authority checks. */
 static const SpecializedCapability specialized_capabilities[] = {
     REGISTER_SPECIALIZED("創作文数変更","文章","fiction-revision",evaluate_fiction,capability_text),
@@ -11844,6 +11851,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     REGISTER_SPECIALIZED("会話文脈更新","会話文脈","contextual-dialogue-event",evaluate_discourse,capability_state),
     REGISTER_SPECIALIZED("会話結果選択","会話文脈","context-result-selection",evaluate_context_result_selection,capability_state),
     REGISTER_SPECIALIZED("主体記憶","会話文脈","actor-memory",evaluate_actor_memory,capability_state),
+    REGISTER_PORT("書誌候補探索","公開資料","web-metadata-candidates","web.catalog.query.v1",dispatch_web,capability_web_catalog),
     REGISTER_SPECIALIZED("ニュース本文選択","資料","dated-news-evidence",evaluate_saved_news,capability_evidence),
     REGISTER_CONTINUATION("ニュース記事照会","資料","dated-news-source-selection","dated-news-evidence",evaluate_news_article,capability_evidence),
     REGISTER_SPECIALIZED("複素行列判定","資料","complex-matrix-classification",evaluate_specialized_science,capability_analysis),
@@ -11875,6 +11883,7 @@ static const SpecializedCapability specialized_capabilities[] = {
 
 #undef REGISTER_SPECIALIZED
 #undef REGISTER_CONTINUATION
+#undef REGISTER_PORT
 
 static void write_specialized_capability(MdWriter *w,
                                          const SpecializedCapability *capability,
@@ -15758,7 +15767,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool topic = str_is(j,op_name,"話題転換") && children(j,op) > 1;
     bool chat = str_is(j,op_name,"会話") && children(j,op) > 1;
     bool quote = str_is(j,op_name,"引用") && children(j,op) > 1;
-    bool web = (md_web_operation(j->nodes[op_name].text) && children(j,op)>1) || ((context->grammar >= MD_INPUT_C70_R8) && str_is(j,op_name,"公開送信保留"));
+    bool web = md_web_operation(j->nodes[op_name].text) ||
+               ((context->grammar >= MD_INPUT_C70_R8) && str_is(j,op_name,"公開送信保留"));
     bool compound = str_is(j,op_name,"複合");
     int save_complete=field(j,op,"全件保存");
     bool save=compound && (context->grammar >= MD_INPUT_C70_R10) && kind(j,save_complete,MD_JSON_TRUE);
@@ -16040,6 +16050,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         if (!md_web_query_read(j,op,&query_action) || !str_is(j,target,"公開資料") ||
             !str_is(j,purpose,query_action.mode != MD_WEB_SOURCE ? "原典候補の探索" : "原典の取得"))
             return MD_REJECTED;
+        if (specialized) details.capability=specialized;
         const MdWebAccess *access = context->web_access;
         if (query_action.next_direct) {
             if (!(context->grammar >= MD_INPUT_C70_R51) || context->parts) return MD_REJECTED;
@@ -16095,6 +16106,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                 reason = "WEB_INTENT";
             }
         }
+        if (specialized) details.capability_state=status;
     } else if (quote) {
         if (!str_is(j,purpose,"引用") || !str_is(j,target,"資料")) return MD_REJECTED;
         MdStatus extracted = make_quote(context,j,op,&details,&reason);
