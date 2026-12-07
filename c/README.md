@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot 0.1.0-dev.C90 (input contract C70.r76). The C17 implementation has its own build, CLI, public C API, and conversation state.
+Development snapshot 0.1.0-dev.C90 (input contract C70.r77). The C17 implementation has its own build, CLI, public C API, and conversation state.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 

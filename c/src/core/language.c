@@ -336,7 +336,8 @@ typedef struct {
     Mood mood;
     unsigned adjunct;
     bool negative;
-    bool extended, dictionary_modifiers, contextual, lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
+    bool extended, dictionary_modifiers, contextual, contextual_omissions;
+    bool lexical_entities, semantic_roles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
@@ -2333,7 +2334,8 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     Clause frame = {.time=time,.time_surface=time_surface,.observations=o->observations,
                     .interaction_activity=o->interaction_activity,
                     .nominal_relations=o->nominal_relations,
-                    .extended=o->extended,.dictionary_modifiers=o->dictionary_modifiers,.contextual=o->contextual,
+                    .extended=o->extended,.dictionary_modifiers=o->dictionary_modifiers,
+                    .contextual=o->contextual,.contextual_omissions=o->contextual_omissions,
                     .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,.aspectual=o->aspectual,
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
                     .strict_role_proof=o->strict_role_proof,
@@ -3220,7 +3222,8 @@ static bool opaque_english_predicate(Slice word) {
 
 static Clause opaque_grammar(const MdLanguageOptions *options) {
     return (Clause){.extended=options->extended,.dictionary_modifiers=options->dictionary_modifiers,
-                    .contextual=options->contextual,.aspectual=options->aspectual,
+                    .contextual=options->contextual,.contextual_omissions=options->contextual_omissions,
+                    .aspectual=options->aspectual,
                     .semantic_roles=options->semantic_roles,.noun_morphology=options->noun_morphology,
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .strict_role_proof=options->strict_role_proof,
@@ -4390,7 +4393,7 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     }
 }
 
-static const Entity *previous_topic(const Discourse *discourse) {
+static const Entity *previous_topic(const Discourse *discourse, bool prefer_explicit_subject) {
     if (discourse->sequence_event && discourse->sequence_subject_valid &&
         discourse->sequence_subject < discourse->count)
         return &discourse->items[discourse->sequence_subject].entity;
@@ -4402,6 +4405,7 @@ static const Entity *previous_topic(const Discourse *discourse) {
         subject = &referent->entity;
     }
     if (!subject) return NULL;
+    if (prefer_explicit_subject) return subject;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Entity *competitor = &discourse->items[i].entity;
         if (competitor == subject) continue;
@@ -4764,18 +4768,29 @@ static bool bind_place_reference(const Sentence *sentence, size_t index, Clause 
 
 typedef struct {
     const Referent *current[3], *result[3];
-    unsigned matches;
+    unsigned matches, score, best_score;
+    bool found, prefer_roles;
 } OmissionSearch;
 
 static void search_omissions(const Discourse *discourse, Entity **roles, const RoleConstraint *allowed,
-                             unsigned missing, size_t role, OmissionSearch *search) {
+                             const unsigned expected_roles[3], unsigned missing, size_t role,
+                             OmissionSearch *search) {
     while (role < 3 && !(missing & (1u << role))) ++role;
     if (role == 3) {
-        for (size_t i = 0; i < 3; ++i) search->result[i] = search->current[i];
-        ++search->matches;
+        if (!search->found || (search->prefer_roles && search->score > search->best_score)) {
+            search->found = true;
+            search->best_score = search->score;
+            search->matches = 0u;
+        }
+        if (!search->prefer_roles || search->score == search->best_score) {
+            if (search->matches < 2u) {
+                for (size_t i = 0; i < 3; ++i) search->result[i] = search->current[i];
+                ++search->matches;
+            }
+        }
         return;
     }
-    for (size_t i = 0; i < discourse->count && search->matches < 2; ++i) {
+    for (size_t i = 0; i < discourse->count && (search->prefer_roles || search->matches < 2u); ++i) {
         const Referent *candidate = &discourse->items[i];
         /* A nominal attachment is not an unexpressed participant of another event. */
         if (candidate->anchor_only) continue;
@@ -4789,7 +4804,9 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
         }
         if (repeated) continue;
         search->current[role] = candidate;
-        search_omissions(discourse,roles,allowed,missing,role+1,search);
+        if (search->prefer_roles && (candidate->roles & expected_roles[role])) ++search->score;
+        search_omissions(discourse,roles,allowed,expected_roles,missing,role+1,search);
+        if (search->prefer_roles && (candidate->roles & expected_roles[role])) --search->score;
         search->current[role] = NULL;
     }
 }
@@ -4806,7 +4823,8 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         !present(roles[2])) missing |= 4u;
     if (!missing) return true;
     if (!discourse || discourse->saturated) return required == 0u;
-    OmissionSearch seed = {0};
+    const unsigned expected_roles[] = {ARG_SUBJECT,ARG_DIRECT,link};
+    OmissionSearch seed = {.prefer_roles=clause->contextual_omissions};
     unsigned unresolved = missing;
     if (missing & 1u) {
         const Referent *topic = NULL;
@@ -4827,13 +4845,13 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         }
     }
     OmissionSearch search = seed;
-    search_omissions(discourse,roles,allowed,unresolved,0,&search);
+    search_omissions(discourse,roles,allowed,expected_roles,unresolved,0,&search);
     if (search.matches != 1u) {
         if (!required) return true;
         unsigned mandatory = required;
         OmissionSearch required_search = seed;
         if (required_search.current[0]) mandatory &= ~1u;
-        search_omissions(discourse,roles,allowed,mandatory,0,&required_search);
+        search_omissions(discourse,roles,allowed,expected_roles,mandatory,0,&required_search);
         if (required_search.matches != 1u) return false;
         search = required_search;
     }
@@ -5206,7 +5224,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     if (link != MD_LANGUAGE_LINK_NONE)
         parse_source = after_sentence_initial_join(source,marker,source_english);
     const Entity *topic = options->discourse && discourse && discourse->count ?
-                          previous_topic(discourse) : NULL;
+                          previous_topic(discourse,options->contextual_omissions) : NULL;
     bool has_discourse = options->discourse && discourse && discourse->count;
     if (!parsed && has_discourse) {
         if (link != MD_LANGUAGE_LINK_NONE) {
@@ -6948,7 +6966,8 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             !md_chat_source_gap_clear(source,length,discourse.source.end,piece->source.begin)) {
             reset_discourse(&discourse);
         }
-        const Entity *prior_topic = options->discourse ? previous_topic(&discourse) : NULL;
+        const Entity *prior_topic = options->discourse ?
+            previous_topic(&discourse,options->contextual_omissions) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
         bool prior_english = discourse.english;
         MdLanguageGreeting greeting=MD_LANGUAGE_GREETING_NEUTRAL;
