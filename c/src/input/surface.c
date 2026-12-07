@@ -108,6 +108,7 @@ static const Lexeme english_extended[] = {
     {"also",ALSO}, {"next",THEN}, {"first",FIRST},
     {"today",TEMPORAL}, {"yesterday",TEMPORAL}, {"tomorrow",TEMPORAL}, {"now",TEMPORAL},
     {"quote",QUOTE_VERB}, {"cite",QUOTE_VERB}, {"excerpt",QUOTE_VERB},
+    {"read",QUOTE_VERB}, {"check",QUOTE_VERB}, {"review",QUOTE_VERB},
     {"document",DOCUMENT}, {"attachment",DOCUMENT}, {"source",DOCUMENT},
     {"m",UNIT}, {"meter",UNIT}, {"metre",UNIT}, {"kilogram",UNIT}, {"kilograms",UNIT},
     {"minute",UNIT}, {"second",UNIT}, {"hour",UNIT}, {"hours",UNIT}, {"dollar",UNIT}
@@ -123,6 +124,9 @@ static const Lexeme japanese_extended[] = {
     {"引用してください",QUOTE_VERB}, {"引用して",QUOTE_VERB}, {"引用する",QUOTE_VERB},
     {"引用しないで",NO_QUOTE_VERB}, {"抜粋しないで",NO_QUOTE_VERB},
     {"抜粋して",QUOTE_VERB}, {"引用",QUOTE_VERB}, {"抜粋",QUOTE_VERB},
+    {"確認してください",QUOTE_VERB}, {"確認して",QUOTE_VERB}, {"確認する",QUOTE_VERB},
+    {"読んでください",QUOTE_VERB}, {"読んで",QUOTE_VERB}, {"読む",QUOTE_VERB},
+    {"調べてください",QUOTE_VERB}, {"調べて",QUOTE_VERB}, {"調べる",QUOTE_VERB},
     {"資料",DOCUMENT}, {"文書",DOCUMENT}, {"添付資料",DOCUMENT}, {"添付",DOCUMENT},
     {"キログラム",UNIT}, {"グラム",UNIT}, {"キロメートル",UNIT}, {"センチメートル",UNIT},
     {"ミリメートル",UNIT}, {"ドル",UNIT}
@@ -1014,6 +1018,18 @@ static bool document_object(Cursor *c, MdSurface *out)
     (void)take(c,DEFINITE);
     bool reference = take(c,ANAPHOR) || take(c,LAST);
     bool noun = take(c,DOCUMENT);
+    if (!noun) {
+        Cursor qualified = *c;
+        bool modifier = false;
+        while (peek(&qualified) == NAME || peek(&qualified) == TERM_OF) {
+            ++qualified.at;
+            modifier = true;
+        }
+        if (modifier && take(&qualified,DOCUMENT)) {
+            *c = qualified;
+            noun = true;
+        }
+    }
     if (peek(c) != END) {
         const Token *t = &c->tokens[c->at];
         if (t->kind != QUOTE && id_prefixed(c,t->span,"evidence-")) {
