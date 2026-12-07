@@ -1166,7 +1166,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
 
     if (browser_mode) {
-        MdStatus status=md_http_browser_serve(session,browser_port,locale,actor,conversation);
+        MdStatus status=md_http_browser_serve(session,browser_port,locale,actor,conversation,
+                                              state_path,knowledge_dir);
         md_session_close(session);
         return status;
     }

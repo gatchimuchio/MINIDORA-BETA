@@ -4,17 +4,20 @@
 
 #include "http_browser.h"
 #include "../common/json.h"
+#include "../internal.h"
 
 #include <ctype.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #include <bcrypt.h>
 typedef SOCKET HttpSocket;
 #define HTTP_INVALID_SOCKET INVALID_SOCKET
@@ -26,7 +29,6 @@ static bool http_interrupted(void) { return WSAGetLastError()==WSAEINTR; }
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <signal.h>
-#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <time.h>
@@ -43,7 +45,7 @@ enum { HTTP_HEADER_LIMIT=8192, HTTP_TOKEN_LIMIT=256, HTTP_BODY_LIMIT=MD_RECORD_L
        HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20,
        HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
        HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800,
-       HTTP_SESSION_ID_LIMIT=64 };
+       HTTP_SESSION_ID_LIMIT=64, HTTP_CASE_PREVIEW_CHARS=256 };
 
 typedef struct {
     char *data;
@@ -631,6 +633,339 @@ static bool send_empty_history(HttpSocket socket,const char *token)
     return send_response(socket,200,"OK","application/json; charset=utf-8",body,sizeof body-1u,token);
 }
 
+typedef enum { CASE_ROW_COUNT, CASE_ROW_ENTRY, CASE_ROW_INHERITED, CASE_ROW_RESULT } CaseRowMode;
+typedef struct { HttpWriter *writer; CaseRowMode mode; bool first; size_t count; } CaseHistoryWriter;
+
+static void writer_json_preview(HttpWriter *writer,const char *text)
+{
+    if (!text) { writer_json(writer,NULL); return; }
+    size_t length=strlen(text),bytes=0,characters=0;
+    while (bytes<length && characters<HTTP_CASE_PREVIEW_CHARS) {
+        unsigned char lead=(unsigned char)text[bytes];
+        size_t width=lead<0x80u?1u:lead<0xe0u?2u:lead<0xf0u?3u:4u;
+        if (width>length-bytes) width=1u;
+        for (size_t i=1;i<width;++i)
+            if (((unsigned char)text[bytes+i]&0xc0u)!=0x80u) { width=1u; break; }
+        bytes+=width;
+        ++characters;
+    }
+    if (bytes==length) { writer_json(writer,text); return; }
+    char preview[4u*HTTP_CASE_PREVIEW_CHARS+4u];
+    memcpy(preview,text,bytes);
+    memcpy(preview+bytes,"…",4u);
+    writer_json(writer,preview);
+}
+
+static bool case_revision_number(const char *result_id,size_t *revision)
+{
+    static const char prefix[]="judgment-";
+    if (!result_id || strncmp(result_id,prefix,sizeof prefix-1u)) return false;
+    const char *p=result_id+sizeof prefix-1u;
+    if (!*p || (*p=='0' && p[1])) return false;
+    size_t value=0;
+    for (;*p;++p) {
+        if (*p<'0' || *p>'9') return false;
+        size_t digit=(size_t)(*p-'0');
+        if (value>(SIZE_MAX-digit)/10u) return false;
+        value=value*10u+digit;
+    }
+    if (!value) return false;
+    *revision=value;
+    return true;
+}
+
+static bool write_case_branch(HttpWriter *writer,const char *marker,const char *expected_case)
+{
+    if (!marker) { writer_text(writer,"null"); return true; }
+    MdJson json;
+    const char *result_id=NULL,*source_case=NULL,*case_id=NULL,*state_hash=NULL;
+    if (!md_json_parse(&json,marker,strlen(marker)) || !json_text(&json,0,"識別",&result_id)) return false;
+    int scope=md_json_get(&json,0,"範囲"),body=md_json_get(&json,0,"本体");
+    if (!json_text(&json,scope,"会話",&source_case) ||
+        !json_text(&json,body,"分岐先",&case_id) ||
+        !json_text(&json,body,"状態SHA256",&state_hash) ||
+        (expected_case && strcmp(case_id,expected_case))) return false;
+    size_t revision=0;
+    char number[32];
+    if (!case_revision_number(result_id,&revision)) return false;
+    int n=snprintf(number,sizeof number,"%zu",revision);
+    if (n<=0 || (size_t)n>=sizeof number) return false;
+    writer_text(writer,"{\"case_id\":"); writer_json(writer,case_id);
+    writer_text(writer,",\"source_case_id\":"); writer_json(writer,source_case);
+    writer_text(writer,",\"source_result_id\":"); writer_json(writer,result_id);
+    writer_text(writer,",\"source_revision\":"); writer_bytes(writer,number,(size_t)n);
+    writer_text(writer,",\"source_state_sha256\":"); writer_json(writer,state_hash);
+    writer_text(writer,"}");
+    return writer->ok;
+}
+
+static bool case_record_fields(const char *decision,MdJson *json,const char **id,
+                               const char **lifecycle,const char **reason)
+{
+    const char *state=NULL,*adoption=NULL;
+    if (!decision || !md_json_parse(json,decision,strlen(decision)) ||
+        !json_text(json,0,"識別",id)) return false;
+    int body=md_json_get(json,0,"本体");
+    if (!json_text(json,body,"状態",&state) || !json_text(json,body,"採否",&adoption)) return false;
+    if (!json_text(json,body,"理由",reason)) *reason=NULL;
+    *lifecycle="SUSPEND";
+    if (!strcmp(state,"取消") || !strcmp(state,"取消済み")) *lifecycle="CANCEL";
+    else if (!strcmp(adoption,"不採用")) *lifecycle="REJECT";
+    else if (!strcmp(state,"回答確定") && !strcmp(adoption,"採用")) *lifecycle="COMMIT";
+    return true;
+}
+
+static bool case_history_row(void *context,bool inherited,const char *origin,
+                             const char *decision,const char *rendered)
+{
+    CaseHistoryWriter *history=context;
+    if (history->mode==CASE_ROW_COUNT) { ++history->count; return true; }
+    HttpWriter *writer=history->writer;
+    MdJson judgment;
+    const char *id=NULL,*lifecycle=NULL,*reason=NULL;
+    if (!case_record_fields(decision,&judgment,&id,&lifecycle,&reason)) return false;
+    if (history->mode==CASE_ROW_INHERITED) {
+        MdJson input;
+        const char *source_case=NULL,*input_text=NULL;
+        if (!inherited || !origin || !md_json_parse(&input,origin,strlen(origin)) ||
+            !json_text(&input,md_json_get(&input,0,"範囲"),"会話",&source_case) ||
+            !json_text(&input,md_json_get(&input,0,"本体"),"原文",&input_text)) return false;
+        if (!history->first) writer_text(writer,",");
+        history->first=false;
+        writer_text(writer,"{\"source_case_id\":"); writer_json(writer,source_case);
+        writer_text(writer,",\"result_id\":"); writer_json(writer,id);
+        writer_text(writer,",\"input_text\":"); writer_json_preview(writer,input_text);
+        writer_text(writer,",\"text\":"); writer_json_preview(writer,rendered);
+        writer_text(writer,"}");
+    } else {
+        if (history->mode==CASE_ROW_ENTRY) {
+            if (!history->first) writer_text(writer,",");
+            history->first=false;
+        }
+        writer_text(writer,"{\"id\":"); writer_json(writer,id);
+        writer_text(writer,",\"lifecycle\":"); writer_json(writer,lifecycle);
+        writer_text(writer,",\"text\":"); writer_json_preview(writer,rendered);
+        writer_text(writer,",\"reason\":"); writer_json_preview(writer,reason);
+        if (history->mode==CASE_ROW_RESULT) {
+            writer_text(writer,",\"guarantee\":\"UNKNOWN\",\"input_id\":null,\"c_wire\":");
+            writer_text(writer,decision);
+        }
+        writer_text(writer,"}");
+    }
+    ++history->count;
+    return writer->ok;
+}
+
+static char *case_state_path(const char *base,const char *base_case,const char *case_id)
+{
+    if (!base || !*base || !case_id || !md_identifier(case_id,strlen(case_id))) return NULL;
+    if (!strcmp(base_case,case_id)) return md_copy(base);
+    size_t base_size=strlen(base),id_size=strlen(case_id);
+    if (base_size>SIZE_MAX-id_size-13u) return NULL;
+    size_t capacity=base_size+id_size+13u;
+    char *path=malloc(capacity);
+    if (!path) return NULL;
+    int size=snprintf(path,capacity,"%s.case-%s.jsonl",base,case_id);
+    if (size<=0 || (size_t)size>=capacity) { free(path); return NULL; }
+    return path;
+}
+
+static int http_state_file_status(const char *path)
+{
+#ifdef _WIN32
+    int length=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,NULL,0);
+    if (length<=0) return -1;
+    wchar_t *wide=malloc((size_t)length*sizeof(*wide));
+    if (!wide) return -1;
+    int status=-1;
+    if (MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wide,length)) {
+        DWORD attributes=GetFileAttributesW(wide);
+        if (attributes!=INVALID_FILE_ATTRIBUTES && !(attributes&FILE_ATTRIBUTE_DIRECTORY)) status=1;
+        else if (attributes==INVALID_FILE_ATTRIBUTES &&
+                 (GetLastError()==ERROR_FILE_NOT_FOUND || GetLastError()==ERROR_PATH_NOT_FOUND)) status=0;
+    }
+    free(wide);
+    return status;
+#else
+    struct stat info;
+    if (stat(path,&info)==0) return S_ISREG(info.st_mode)?1:-1;
+    return errno==ENOENT || errno==ENOTDIR ? 0 : -1;
+#endif
+}
+
+static MdSession *case_open_session(MdSession *root,const char *actor,const char *conversation,
+                                    const char *locale,const char *state,const char *knowledge,
+                                    const char *case_id,MdSession **owned,bool *missing)
+{
+    *owned=NULL; *missing=false;
+    if (!strcmp(case_id,conversation)) return root;
+    char *path=case_state_path(state,conversation,case_id);
+    if (!path) return NULL;
+    int file_status=http_state_file_status(path);
+    if (file_status==0) { *missing=true; free(path); return NULL; }
+    if (file_status<0) { free(path); return NULL; }
+    MdSession *session=md_session_open_request(actor,case_id,locale,path,knowledge,true);
+    free(path);
+    if (session) *owned=session;
+    return session;
+}
+
+static bool writer_size(HttpWriter *writer,size_t value)
+{
+    char number[32];
+    int size=snprintf(number,sizeof number,"%zu",value);
+    if (size<=0 || (size_t)size>=sizeof number) return false;
+    writer_bytes(writer,number,(size_t)size);
+    return writer->ok;
+}
+
+static bool send_case_history(HttpSocket socket,MdSession *root,const char *locale,
+                              const char *actor,const char *conversation,const char *state,
+                              const char *knowledge,const char *body,size_t body_size,const char *token)
+{
+    static const char *const keys[]={"actor_id","case_id","page","inherited_page","result_id"};
+    MdJson request;
+    const char *requested_actor=NULL,*case_id=NULL,*result_id=NULL;
+    unsigned page=1,inherited_page=1;
+    if (!md_json_parse(&request,body,body_size) || request.nodes[0].kind!=MD_JSON_OBJECT ||
+        !envelope_keys(&request,0,keys,sizeof keys/sizeof keys[0]) ||
+        !required_id(&request,0,"actor_id",&requested_actor) ||
+        !required_id(&request,0,"case_id",&case_id) || !md_identifier(case_id,strlen(case_id)))
+        return send_error(socket,400,"Bad Request","Case history fields are invalid or unsupported",token);
+    if (strcmp(requested_actor,actor))
+        return send_error(socket,403,"Forbidden","Requested actor does not match the local session",token);
+    int page_node=md_json_get(&request,0,"page"),inherited_node=md_json_get(&request,0,"inherited_page");
+    if ((page_node>=0 && !positive_integer(&request,0,"page",&page)) ||
+        (inherited_node>=0 && !positive_integer(&request,0,"inherited_page",&inherited_page)))
+        return send_error(socket,400,"Bad Request","History pages must be positive integers",token);
+    int result_node=md_json_get(&request,0,"result_id");
+    if (result_node>=0 && request.nodes[result_node].kind!=MD_JSON_NULL &&
+        (!json_text(&request,0,"result_id",&result_id) || !md_identifier(result_id,strlen(result_id))))
+        return send_error(socket,400,"Bad Request","Result ID is invalid for the C session",token);
+
+    MdSession *owned=NULL;
+    bool missing=false;
+    MdSession *session=case_open_session(root,actor,conversation,locale,state,knowledge,case_id,&owned,&missing);
+    if (!session && !missing) return send_error(socket,409,"Conflict","Case state could not be opened",token);
+    if (!session && result_id) return send_error(socket,404,"Not Found","Result was not found in this case",token);
+    bool has_more=false,inherited_has_more=false;
+    if (session && page<UINT_MAX) {
+        CaseHistoryWriter more={NULL,CASE_ROW_COUNT,true,0};
+        if (!md_session_history(session,false,(size_t)page+1u,NULL,case_history_row,&more)) {
+            md_session_close(owned);
+            return send_error(socket,409,"Conflict","Case history could not be read",token);
+        }
+        has_more=more.count!=0;
+    }
+    if (session && inherited_page<UINT_MAX) {
+        CaseHistoryWriter more={NULL,CASE_ROW_COUNT,true,0};
+        if (!md_session_history(session,true,(size_t)inherited_page+1u,NULL,case_history_row,&more)) {
+            md_session_close(owned);
+            return send_error(socket,409,"Conflict","Inherited history could not be read",token);
+        }
+        inherited_has_more=more.count!=0;
+    }
+
+    char *response=malloc(HTTP_RESPONSE_CAP);
+    if (!response) { md_session_close(owned); return send_error(socket,500,"Internal Server Error","History allocation failed",token); }
+    HttpWriter writer={response,0,HTTP_RESPONSE_CAP,true};
+    writer_text(&writer,"{\"api_version\":\"minidora-cases/v1\",\"case_id\":"); writer_json(&writer,case_id);
+    writer_text(&writer,",\"registered\":"); writer_text(&writer,session?"true":"false");
+    writer_text(&writer,",\"can_fork\":"); writer_text(&writer,session && md_session_can_fork(session)?"true":"false");
+    writer_text(&writer,",\"branch\":");
+    if (!write_case_branch(&writer,session?md_session_branch_info(session):NULL,case_id)) writer.ok=false;
+    writer_text(&writer,",\"page\":"); (void)writer_size(&writer,page);
+    writer_text(&writer,",\"entries\":[");
+    CaseHistoryWriter entries={&writer,CASE_ROW_ENTRY,true,0};
+    bool read=!session || md_session_history(session,false,page,NULL,case_history_row,&entries);
+    if (!read) {
+        bool ok=writer.ok; free(response); md_session_close(owned);
+        return send_error(socket,ok?409:500,ok?"Conflict":"Internal Server Error",
+                          ok?"Case history could not be read":"History response exceeded its limit",token);
+    }
+    writer_text(&writer,"],\"has_more\":"); writer_text(&writer,has_more?"true":"false");
+    writer_text(&writer,",\"inherited_page\":"); (void)writer_size(&writer,inherited_page);
+    writer_text(&writer,",\"inherited\":[");
+    CaseHistoryWriter inherited={&writer,CASE_ROW_INHERITED,true,0};
+    if (session) read=md_session_history(session,true,inherited_page,NULL,case_history_row,&inherited);
+    if (!read) {
+        bool ok=writer.ok; free(response); md_session_close(owned);
+        return send_error(socket,ok?409:500,ok?"Conflict":"Internal Server Error",
+                          ok?"Inherited history could not be read":"History response exceeded its limit",token);
+    }
+    writer_text(&writer,"],\"inherited_has_more\":"); writer_text(&writer,inherited_has_more?"true":"false");
+    writer_text(&writer,",\"result\":");
+    if (!session || !result_id) writer_text(&writer,"null");
+    else {
+        CaseHistoryWriter result={&writer,CASE_ROW_RESULT,true,0};
+        bool found=md_session_history(session,false,1,result_id,case_history_row,&result);
+        if (!found || !result.count) {
+            bool ok=writer.ok; free(response); md_session_close(owned);
+            return send_error(socket,ok?404:500,ok?"Not Found":"Internal Server Error",
+                              ok?"Result was not found in this case":"History response exceeded its limit",token);
+        }
+    }
+    writer_text(&writer,"}");
+    md_session_close(owned);
+    if (!writer.ok) { free(response); return send_error(socket,500,"Internal Server Error","History response exceeded its limit",token); }
+    bool sent=send_response(socket,200,"OK","application/json; charset=utf-8",response,writer.size,token);
+    free(response);
+    return sent;
+}
+
+static bool send_case_fork(HttpSocket socket,MdSession *root,const char *locale,
+                           const char *actor,const char *conversation,const char *state,
+                           const char *knowledge,const char *body,size_t body_size,const char *token)
+{
+    static const char *const keys[]={"actor_id","source_case_id","case_id","source_result_id"};
+    MdJson request;
+    const char *requested_actor=NULL,*source_case=NULL,*case_id=NULL,*result_id=NULL;
+    if (!md_json_parse(&request,body,body_size) || request.nodes[0].kind!=MD_JSON_OBJECT ||
+        !envelope_keys(&request,0,keys,sizeof keys/sizeof keys[0]) ||
+        !required_id(&request,0,"actor_id",&requested_actor) ||
+        !required_id(&request,0,"source_case_id",&source_case) ||
+        !required_id(&request,0,"case_id",&case_id) ||
+        !md_identifier(source_case,strlen(source_case)) || !md_identifier(case_id,strlen(case_id)))
+        return send_error(socket,400,"Bad Request","Case fork fields are invalid or unsupported",token);
+    if (strcmp(requested_actor,actor))
+        return send_error(socket,403,"Forbidden","Requested actor does not match the local session",token);
+    if (!strcmp(source_case,case_id))
+        return send_error(socket,400,"Bad Request","Fork destination must differ from its source",token);
+    int result_node=md_json_get(&request,0,"source_result_id");
+    if (result_node>=0 && request.nodes[result_node].kind!=MD_JSON_NULL &&
+        (!json_text(&request,0,"source_result_id",&result_id) || !md_identifier(result_id,strlen(result_id))))
+        return send_error(socket,400,"Bad Request","Source result ID is invalid for the C session",token);
+
+    char *destination=case_state_path(state,conversation,case_id);
+    if (!destination) return send_error(socket,400,"Bad Request","Fork destination path is invalid",token);
+    int destination_status=http_state_file_status(destination);
+    if (destination_status>0) { free(destination); return send_error(socket,409,"Conflict","Fork destination is already registered",token); }
+    if (destination_status<0) { free(destination); return send_error(socket,500,"Internal Server Error","Fork destination could not be checked",token); }
+    MdSession *owned=NULL;
+    bool missing=false;
+    MdSession *source=case_open_session(root,actor,conversation,locale,state,knowledge,source_case,&owned,&missing);
+    if (!source) {
+        free(destination); md_session_close(owned);
+        return missing ? send_error(socket,404,"Not Found","Source case was not found",token) :
+                         send_error(socket,409,"Conflict","Source case state could not be opened",token);
+    }
+    char marker[MD_RECORD_LIMIT+1]={0};
+    bool forked=md_session_fork(source,case_id,destination,result_id,marker);
+    free(destination);
+    md_session_close(owned);
+    if (!forked) return send_error(socket,409,"Conflict","Source result cannot be forked or destination is in use",token);
+    char *response=malloc(4096);
+    if (!response) return send_error(socket,500,"Internal Server Error","Fork response allocation failed",token);
+    HttpWriter writer={response,0,4096,true};
+    writer_text(&writer,"{\"api_version\":\"minidora-cases/v1\",\"branch\":");
+    if (!write_case_branch(&writer,marker,case_id)) writer.ok=false;
+    writer_text(&writer,"}");
+    if (!writer.ok) { free(response); return send_error(socket,500,"Internal Server Error","Fork result could not be represented",token); }
+    bool sent=send_response(socket,200,"OK","application/json; charset=utf-8",response,writer.size,token);
+    free(response);
+    return sent;
+}
+
 static const char *browser_page_template=
     "<!doctype html><html lang=\"%s\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     "<title>MINIDORA</title><style>body{font:16px system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem;color:#17202a}"
@@ -922,8 +1257,8 @@ static bool set_socket_timeout(HttpSocket socket)
 
 static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
                           const char *locale,const char *actor,const char *conversation,
-                          const char *token,const char *page,
-                          const char *preview_root,const char *knowledge)
+                          const char *state,const char *knowledge,const char *token,const char *page,
+                          const char *preview_root)
 {
     char data[HTTP_REQUEST_CAP];
     size_t used=0,header_end=0,body_size=0;
@@ -1003,6 +1338,19 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
     }
     if (!request_token(&request,token,expected_origin,!legacy_execute))
         return send_error(client,403,"Forbidden","Same-origin token or bearer authorization required",token);
+    bool case_fork=!strcmp(request.path,"/v1/cases/fork");
+    bool case_history=!strcmp(request.path,"/v1/cases/history");
+    if (case_fork || case_history) {
+        if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
+        if (strcmp(request.method,"POST")) return send_error(client,404,"Not Found","Route not found",token);
+        if (!request.has_content_type || strcmp(request.content_type,"application/json") || !body_size)
+            return send_error(client,415,"Unsupported Media Type","Expected a JSON case request",token);
+        const char *body=data+header_end;
+        return case_fork ? send_case_fork(client,session,locale,actor,conversation,state,knowledge,
+                                          body,body_size,token) :
+                           send_case_history(client,session,locale,actor,conversation,state,knowledge,
+                                             body,body_size,token);
+    }
     if (legacy_execute) {
         if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
         if (strcmp(request.method,"POST")) return send_error(client,404,"Not Found","Route not found",token);
@@ -1073,11 +1421,11 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
 
 static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *locale,
                                    const char *actor,const char *conversation,
-                                   const char *knowledge,bool preview)
+                                   const char *state,const char *knowledge,bool preview)
 {
     if ((!preview && !session) || !port || port>65535u || !locale ||
         (strcmp(locale,"ja") && strcmp(locale,"en")) ||
-        (!preview && (!actor || !conversation))) return MD_REJECTED;
+        (!preview && (!actor || !conversation || !state || !*state))) return MD_REJECTED;
 #ifdef _WIN32
     if (preview) return MD_REJECTED;
 #endif
@@ -1155,8 +1503,8 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
         if (!preview && (peer.sin_family!=AF_INET || ntohl(peer.sin_addr.s_addr)!=INADDR_LOOPBACK)) {
             (void)send_error(client,403,"Forbidden","Loopback clients only",token);
         } else {
-            (void)handle_client(client,session,port,locale,actor,conversation,token,page,
-                                preview?state_root:NULL,knowledge);
+            (void)handle_client(client,session,port,locale,actor,conversation,state,knowledge,
+                                token,page,preview?state_root:NULL);
         }
         http_close(client);
     }
@@ -1175,12 +1523,13 @@ done:
 }
 
 MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale,
-                               const char *actor,const char *conversation)
+                               const char *actor,const char *conversation,
+                               const char *state,const char *knowledge)
 {
-    return http_browser_serve(session,port,locale,actor,conversation,NULL,false);
+    return http_browser_serve(session,port,locale,actor,conversation,state,knowledge,false);
 }
 
 MdStatus md_http_browser_serve_preview(unsigned port,const char *locale,const char *knowledge)
 {
-    return http_browser_serve(NULL,port,locale,NULL,NULL,knowledge,true);
+    return http_browser_serve(NULL,port,locale,NULL,NULL,NULL,knowledge,true);
 }

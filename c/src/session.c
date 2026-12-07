@@ -4506,6 +4506,14 @@ bool md_session_document_original(const MdSession *s,const char *id,const void *
 
 const char *md_session_branch_info(const MdSession *s) { return s ? s->branch_info : NULL; }
 
+bool md_session_can_fork(const MdSession *s)
+{
+    if (!s || !s->journal || s->cancelled_head) return false;
+    for (size_t i=s->inherited_turns;i<s->accepted_turns;++i)
+        if (s->committed[i]) return true;
+    return false;
+}
+
 bool md_session_fork(MdSession *s,const char *target,const char *path,const char *result_id,
                      char marker[MD_RECORD_LIMIT+1])
 {
