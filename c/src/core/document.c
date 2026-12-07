@@ -441,6 +441,92 @@ bool md_document_bound_field(const char *text,size_t bytes,const char *subject,c
     return named;
 }
 
+static MdCsvStatus csv_column_alias(const MdCsvTable *table,const char *const *aliases,size_t count,
+                                    size_t *column)
+{
+    size_t found=SIZE_MAX;
+    for (size_t i=0;i<count;++i) {
+        size_t current=0;
+        MdCsvStatus status=md_csv_column(table,aliases[i],strlen(aliases[i]),&current);
+        if (status==MD_CSV_COLUMN_NOT_FOUND) continue;
+        if (status!=MD_CSV_OK || (found!=SIZE_MAX && found!=current)) return MD_CSV_DUPLICATE_COLUMN;
+        found=current;
+    }
+    if (found==SIZE_MAX) return MD_CSV_COLUMN_NOT_FOUND;
+    *column=found;
+    return MD_CSV_OK;
+}
+
+bool md_document_bound_csv_field(const char *text,size_t bytes,const char *subject,const char *label,
+                                 MdBoundFieldObservation *out)
+{
+    if (!out) return false;
+    *out=(MdBoundFieldObservation){0};
+    if (!text || !subject || !*subject || !label || !*label) return false;
+    for (size_t i=0;i<sizeof field_binding_labels/sizeof *field_binding_labels;++i)
+        if (!strcmp(label,field_binding_labels[i])) return false;
+
+    MdCsvTable table={0};
+    MdCsvStatus status=md_csv_parse(text,bytes,0,bytes,MD_CSV_UTF8_TEXT,&table);
+    if (status!=MD_CSV_OK) {
+        out->limited=status==MD_CSV_LIMIT || status==MD_CSV_NO_MEMORY;
+        md_csv_release(&table);
+        return out->limited;
+    }
+    size_t subject_column=0, value_column=0;
+    status=csv_column_alias(&table,field_binding_labels,
+                            sizeof field_binding_labels/sizeof *field_binding_labels,&subject_column);
+    if (status!=MD_CSV_OK) {
+        out->gap=status==MD_CSV_DUPLICATE_COLUMN;
+        md_csv_release(&table);
+        return out->gap;
+    }
+    status=md_csv_column(&table,label,strlen(label),&value_column);
+    if (status!=MD_CSV_OK || value_column==subject_column) {
+        out->gap=true;
+        md_csv_release(&table);
+        return true;
+    }
+
+    bool named=false;
+    for (size_t row=1;row<table.rows;++row) {
+        const MdCsvCell *candidate=md_csv_cell(&table,row,subject_column);
+        char name[MD_BOUND_FIELD_VALUE_BYTES];
+        if (!candidate || !md_csv_decode(&table,candidate,name,sizeof name)) {
+            out->limited=true;
+            break;
+        }
+        if (candidate->decoded_bytes!=strlen(subject) || memcmp(name,subject,candidate->decoded_bytes)) continue;
+        named=true;
+        const MdCsvCell *value=md_csv_cell(&table,row,value_column);
+        if (!value) {
+            out->gap=true;
+            continue;
+        }
+        if (!value->decoded_bytes) {
+            out->gap=true;
+            continue;
+        }
+        if (out->count==MD_BOUND_FIELD_WITNESSES) {
+            out->limited=true;
+            break;
+        }
+        MdFieldWitness binding={row+1u,candidate->begin,candidate->end,candidate->begin,candidate->end};
+        MdFieldWitness field={row+1u,value->begin,value->end,value->begin,value->end};
+        if (!md_csv_decode(&table,value,out->pairs[out->count].decoded_value,
+                           sizeof out->pairs[out->count].decoded_value)) {
+            out->limited=true;
+            break;
+        }
+        out->pairs[out->count].binding=binding;
+        out->pairs[out->count].value=field;
+        out->pairs[out->count].decoded_bytes=value->decoded_bytes;
+        ++out->count;
+    }
+    md_csv_release(&table);
+    return named || out->limited;
+}
+
 
 static bool range_space(char c)
 {

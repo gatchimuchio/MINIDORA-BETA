@@ -9010,10 +9010,12 @@ static MdStatus attached_option_update(const RequestContext *ctx,const MdJson *j
     if (view.projection>=0 && !str_is(record,form,"PDF")) {
         *reason="DECISION_ATTACHMENT_FORMAT";return MD_OK;
     }
-    if (!md_document_bound_field(source->text,source->length,names[0],names[1],facts))
+    bool bound=view.csv ? md_document_bound_csv_field(source->text,source->length,names[0],names[1],facts) :
+                          md_document_bound_field(source->text,source->length,names[0],names[1],facts);
+    if (!bound)
         *reason="DECISION_ATTACHMENT_CANDIDATE";
-    else if (facts->gap) *reason="DECISION_ATTACHMENT_SCOPE";
     else if (facts->limited) *reason="OPTION_DECISION_RESOURCE_LIMIT";
+    else if (facts->gap) *reason="DECISION_ATTACHMENT_SCOPE";
     else {
         char wire[2048];
         MdWriter update={wire,0,sizeof wire,true};

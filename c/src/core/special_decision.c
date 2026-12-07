@@ -1021,8 +1021,12 @@ const char *md_decision_attached_update(MdKnowledge *pack,const MdJson *base,int
     Atom stable={0};
     for (size_t i=0;i<facts->count;++i) {
         const MdFieldWitness *hit=&facts->pairs[i].value;
+        const char *observed=facts->pairs[i].decoded_bytes ? facts->pairs[i].decoded_value :
+                             text+hit->value_begin;
+        size_t observed_bytes=facts->pairs[i].decoded_bytes ? facts->pairs[i].decoded_bytes :
+                              hit->value_end-hit->value_begin;
         MdWriter buffer={value,0,sizeof value,true};
-        const char *failure=attached_value(pack,text+hit->value_begin,hit->value_end-hit->value_begin,&buffer);
+        const char *failure=attached_value(pack,observed,observed_bytes,&buffer);
         MdJson parsed;
         Atom actual;
         if (failure) return failure;

@@ -100,13 +100,20 @@ void md_document_direct_field(const char *text, size_t bytes, const char *label,
                               MdFieldObservation *result);
 /* Bind each observed field to its explicitly named subject and record both locations. */
 enum { MD_BOUND_FIELD_WITNESSES = 16 };
+enum { MD_BOUND_FIELD_VALUE_BYTES = 1536 };
 typedef struct {
-    struct { MdFieldWitness binding, value; } pairs[MD_BOUND_FIELD_WITNESSES];
+    struct {
+        MdFieldWitness binding, value;
+        char decoded_value[MD_BOUND_FIELD_VALUE_BYTES];
+        size_t decoded_bytes;
+    } pairs[MD_BOUND_FIELD_WITNESSES];
     size_t count;
     bool gap, limited;
 } MdBoundFieldObservation;
 bool md_document_bound_field(const char *text, size_t bytes, const char *subject, const char *label,
                              MdBoundFieldObservation *result);
+bool md_document_bound_csv_field(const char *text, size_t bytes, const char *subject, const char *label,
+                                 MdBoundFieldObservation *result);
 typedef enum {
     MD_DOCUMENT_RANGE_ABSENT,
     MD_DOCUMENT_RANGE_FOUND,
