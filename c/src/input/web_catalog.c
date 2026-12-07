@@ -232,7 +232,6 @@ MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *co
     for (int row = json.nodes[rows].child; row >= 0; row = json.nodes[row].next) {
         MdWebCandidate candidate = {0};
         if (!catalog_row(&json,row,type,&candidate)) {
-            content->candidate_limit = true;
             continue;
         }
         bool duplicate = false;
