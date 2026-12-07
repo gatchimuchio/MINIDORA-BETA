@@ -10172,7 +10172,7 @@ static bool research_unresolved(const ResearchProof *proof)
 static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int op,
                                    DecisionDetails *details,MdMathResult *result,const char **reason)
 {
-    if (!(ctx->grammar >= MD_INPUT_C70_R11) || ctx->parts) return MD_REJECTED;
+    if (!(ctx->grammar >= MD_INPUT_C70_R11)) return MD_REJECTED;
     int reference=field(j,op,"参照"), mode=field(j,op,"計算種別"), extra=field(j,op,"比較参照");
     bool revisit=str_is(j,field(j,op,"演算"),"根拠選択再判断");
     bool public_lookup=str_is(j,mode,"公開照会");
