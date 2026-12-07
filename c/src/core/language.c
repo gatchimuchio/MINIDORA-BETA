@@ -6153,6 +6153,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     if (!out || !capacity) return false;
     out[0]='\0';
     MdLanguageOptions grammar=dialogue_grammar();
+    grammar.verb_argument_profiles=true;
     ParsedConversationStatement prior={0}, followup={0};
     if (!parse_conversation_statement(statement,statement_bytes,&grammar,&prior)) return false;
     const SentenceNode *prior_node=&prior.sentence.nodes[0];

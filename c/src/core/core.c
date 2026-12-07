@@ -13506,6 +13506,54 @@ static MdStatus project_document_judgment(const RequestContext *ctx,const char *
     return MD_OK;
 }
 
+static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *j, int op,
+                                      DecisionDetails *details, const char **reason) {
+    int target=field(j,op,"参照"), display=field(j,op,"表示");
+    if (!object_size(j,op,4u) || !object_size(j,target,1u) ||
+        !str_is(j,field(j,target,"種別"),"判断") || !object_size(j,display,0u))
+        return MD_REJECTED;
+
+    const MdRecorded *prior=latest_judgment(ctx,NULL);
+    const char *prior_wire=prior ? md_record_wire(prior) : NULL;
+    if (!prior || !prior_wire || !prior->origin_wire || prior->cancelled) {
+        *reason="CHAT_CONTEXT_UNAVAILABLE";
+        return MD_OK;
+    }
+    MdJson judgment, origin;
+    if (!md_json_parse(&judgment,prior_wire,strlen(prior_wire)) ||
+        !header(&judgment,"判断",prior->id,ctx->scope)) return MD_ERROR;
+    int judgment_body=field(&judgment,0,"本体");
+    const char *origin_id=identifier_node(&judgment,field(&judgment,judgment_body,"原文参照"));
+    if (!origin_id || !md_json_parse(&origin,prior->origin_wire,strlen(prior->origin_wire)) ||
+        !header(&origin,"原文",origin_id,ctx->scope)) return MD_ERROR;
+    int origin_body=field(&origin,0,"本体"), prior_text=field(&origin,origin_body,"原文");
+    if (!str_is(&origin,field(&origin,origin_body,"入力種別"),"自然文") ||
+        !str_is(&origin,field(&origin,origin_body,"主体"),ctx->scope->actor) ||
+        !nonempty_string(&origin,prior_text) || !ctx->source || ctx->begin>=ctx->end ||
+        ctx->end>ctx->source_len) {
+        *reason="CHAT_CONTEXT_UNAVAILABLE";
+        return MD_OK;
+    }
+
+    char answer[MD_LANGUAGE_PIECE_CAP];
+    if (!md_language_contextual_answer(origin.nodes[prior_text].text,
+                                       origin.nodes[prior_text].text_len,
+                                       ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                       answer,sizeof answer)) {
+        *reason="CHAT_CONTEXT_UNAVAILABLE";
+        return MD_OK;
+    }
+    MdWriter writer={details->quote,0,sizeof details->quote,true};
+    md_write(&writer,"{\"種別\":\"文\",\"本文\":");
+    md_quote_n(&writer,answer,strlen(answer));
+    md_write(&writer,"}");
+    if (!writer.ok) return MD_ERROR;
+    use_judgment(details,prior->id);
+    details->content_id=prior->id;
+    *reason="CHAT_CONTEXTUAL_ANSWER";
+    return MD_OK;
+}
+
 static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op,
                               DecisionDetails *details,MdMathResult *scratch,const char **reason) {
     int action = field(j,op,"機能"), target = field(j,op,"参照"), display = field(j,op,"表示");
@@ -13582,6 +13630,9 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
     int type = field(j,target,"種別");
+    if (str_is(j,action,"文脈回答") &&
+        (ctx->grammar==MD_INPUT_C50_R41 || ctx->grammar>=MD_INPUT_C70_R80))
+        return contextual_role_answer(ctx,j,op,details,reason);
     if ((ctx->grammar >= MD_INPUT_C70_R31) && str_is(j,field(j,display,"形式"),"差分JSON")) {
         if (ctx->parts || !str_is(j,action,"再表示") || !str_is(j,type,"判断") ||
             !object_size(j,target,1u) || !object_size(j,display,1u+(size_t)(lang>=0))) return MD_REJECTED;

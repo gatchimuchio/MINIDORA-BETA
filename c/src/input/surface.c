@@ -2530,6 +2530,7 @@ static bool chat_suffix(Cursor c, MdSurface *out)
 
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
 {
+    Cursor original = c;
     if (take(&c,WHY)) {
         out->operation = "理由";
         (void)take(&c,COPULA);
@@ -2600,6 +2601,20 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         if (c.tokens[c.end-1].kind == TERM_OF || c.tokens[c.end-1].kind == TOPIC) --c.end;
         out->operation = "定義";
         return c.at < c.end && chat_body(c,out);
+    }
+    if (interrogative &&
+        ((original.profile.c70_revision == 0u && dialogue_since(&original,41u)) ||
+         original.profile.c70_revision >= 80u)) {
+        size_t variables = 0;
+        for (size_t i = original.at; i < original.end; ++i)
+            if (original.tokens[i].kind == WHO || original.tokens[i].kind == WHICH ||
+                original.tokens[i].kind == WHERE || original.tokens[i].kind == WHAT)
+                ++variables;
+        if (variables == 1u) {
+            out->operation = "文脈回答";
+            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            return true;
+        }
     }
     return false;
 }
