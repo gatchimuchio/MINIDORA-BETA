@@ -1,18 +1,18 @@
 {
-  "projection": "jmdict-b-ng/2026-11-30/01aa787199d000ac8cea6255fb5bc0b22a6b6abc9d48099a4d9a56eaca0dac66/verb-p1",
+  "projection": "jmdict-b-ng/2026-11-30/928258754f88fe6924866e7b7da062012b786d72aa7be34d7f709dbe7197a0f9/verb-p2",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbe78d38dbc0",
   "wordnet": {
-    "source": "https://wordnetcode.princeton.edu/3.0/WNdb-3.0.tar.gz",
-    "version": "3.0",
-    "compressed_sha256": "658b1ba191f5f98c2e9bae3e25c186013158f30ef779f191d2a44e5d25046dc8"
-  },
-  "wordnet_morphology": {
     "source": "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz",
     "version": "3.0",
     "compressed_sha256": "640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52",
-    "member": "WordNet-3.0/dict/verb.exc"
+    "members": [
+      "dict/index.verb",
+      "dict/data.verb",
+      "dict/frames.vrb",
+      "dict/verb.exc"
+    ]
   },
   "curated_sources": [
     "src/core/language.c",
@@ -23,10 +23,12 @@
     "english_keys": 2170,
     "japanese_keys": 1647,
     "rows": 876,
+    "recipient_frame_rows": 5,
+    "double_object_rows": 2,
     "english_curated": 126,
     "japanese_curated": 140,
     "sense_pairs": 6012
   },
-  "index_sha256": "c3645bdf4bff5367412ed9af0c25c8d752be248f38d3996c4a0110456de079a4",
-  "index_bytes": 82677
+  "index_sha256": "03d0a5aaeacf171d922c5a2c17e0c121f404a6f104fb59b95e618f2639202f32",
+  "index_bytes": 82925
 }

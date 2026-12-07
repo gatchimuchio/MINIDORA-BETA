@@ -12,7 +12,7 @@
 
 ## 動詞語彙
 
-`verbs-manifest.json` が固定する JMdict 2026-11-30 と WordNet 3.0 から、単語の動詞グロスと現代語の活用型を抽出します。英語見出しは WordNet の動詞索引で照合し、WordNet の `verb.exc` にある不規則形と安全に活用形を生成できない形は一般投影から除外します。日英いずれかの入力側で一意な対応がある行だけを `verbs.inc` に収録し、逆側が曖昧な場合はその入力方向で候補にしません。既存の格枠が扱う語は一般投影から外し、同じ通常文法で照合します。動詞行は語彙対応と他動性を補いますが、主語・目的語・相手・場所の意味型や事実の採否は決めません。
+`verbs-manifest.json` が固定する JMdict 2026-11-30 と WordNet 3.0 から、単語の動詞グロスと現代語の活用型を抽出します。英語見出しは WordNet の動詞索引で照合し、WordNet の `verb.exc` にある不規則形と安全に活用形を生成できない形は一般投影から除外します。日英いずれかの入力側で一意な対応がある行だけを `verbs.inc` に収録し、逆側が曖昧な場合はその入力方向で候補にしません。既存の格枠が扱う語は一般投影から外し、同じ通常文法で照合します。WordNet の全語義に直接対象と `to somebody` の共通構文がある場合だけ、一般の直接対象・相手格として投影します。二重目的語も全語義で `somebody something` と `something to somebody` の両方が一致する場合に限ります。主語・目的語の意味型は英語グロスから推測せず、事実の採否も決めません。
 
 索引はビルド時に組み込み、通常実行と保存再生はローカルのC17資材で完結します。各能力版が参照する索引は固定します。
 
@@ -22,5 +22,5 @@
 
 ```text
 python data/language/build_lexicon.py JMdict_b_NG.gz --sha256 <JMdictの固定SHA-256> --wordnet WNdb-3.0.tar.gz --wordnet-sha256 <WordNetの固定SHA-256> --output <生成先ディレクトリ>
-python data/language/build_verbs.py JMdict_b_NG.gz --sha256 c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbE78d38dbc0 --wordnet WNdb-3.0.tar.gz --wordnet-sha256 658b1ba191f5f98c2e9bae3e25c186013158f30ef779f191d2a44e5d25046dc8 --wordnet-morphology WordNet-3.0.tar.gz --wordnet-morphology-sha256 640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52 --output <生成先ディレクトリ>
+python data/language/build_verbs.py JMdict_b_NG.gz --sha256 c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbe78d38dbc0 --wordnet WordNet-3.0.tar.gz --wordnet-sha256 640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52 --output <生成先ディレクトリ>
 ```

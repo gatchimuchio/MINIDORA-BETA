@@ -11,7 +11,7 @@ import tarfile
 import xml.etree.ElementTree as ET
 
 from build_lexicon import (
-    SOURCE, WORDNET, XML_LANG, checked_digest, has_priority, variants,
+    SOURCE, XML_LANG, checked_digest, has_priority, variants,
     written_target,
 )
 
@@ -43,6 +43,7 @@ POS_CONJUGATION = {"V_U": "う", "V_KU": "く", "V_GU": "ぐ", "V_SU": "す",
 ENGLISH_WORD = re.compile(r"[A-Za-z]+\Z")
 GRAMMAR_WORDS = {"be", "am", "is", "are", "was", "were", "do", "does", "did",
                  "have", "has", "had"}
+WORDNET_SOURCE = "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz"
 
 
 def regular_past(word):
@@ -83,33 +84,122 @@ def curated_forms(language_source, frame_source):
 
 
 def wordnet_verbs(wordnet_source):
-    verbs = set()
+    verbs, synsets, irregular = set(), {}, set()
     with tarfile.open(wordnet_source, "r:gz") as archive:
-        member = archive.getmember("dict/index.verb")
-        if not member.isfile() or member.size > 15_000_000:
-            raise ValueError("unexpected WordNet verb index")
-        with archive.extractfile(member) as stream:
+        index = archive.getmember("WordNet-3.0/dict/index.verb")
+        exceptions = archive.getmember("WordNet-3.0/dict/verb.exc")
+        frames_file = archive.getmember("WordNet-3.0/dict/frames.vrb")
+        data = archive.getmember("WordNet-3.0/dict/data.verb")
+        if (not index.isfile() or index.size > 15_000_000 or
+                not exceptions.isfile() or exceptions.size > 250_000 or
+                not frames_file.isfile() or frames_file.size > 250_000 or
+                not data.isfile() or data.size > 15_000_000):
+            raise ValueError("unexpected WordNet verb files")
+        with archive.extractfile(index) as stream:
             for line in stream:
                 if line.startswith(b" "):
                     continue
-                verbs.add(line.decode("ascii").split()[0].replace("_", " "))
-    if not verbs:
-        raise ValueError("WordNet verb index is empty")
-    return verbs
-
-
-def irregular_bases(wordnet_source):
-    bases = set()
-    with tarfile.open(wordnet_source, "r:gz") as archive:
-        member = archive.getmember("WordNet-3.0/dict/verb.exc")
-        if not member.isfile() or member.size > 250_000:
-            raise ValueError("unexpected WordNet verb exception file")
-        with archive.extractfile(member) as stream:
+                fields = line.decode("ascii").split()
+                if len(fields) < 6 or fields[1] != "v":
+                    raise ValueError("malformed WordNet verb index")
+                count, pointers = int(fields[2]), int(fields[3])
+                first = 4 + pointers + 2
+                offsets = fields[first:first + count]
+                if len(offsets) != count:
+                    raise ValueError("truncated WordNet verb index")
+                lemma = fields[0].replace("_", " ")
+                verbs.add(lemma)
+                synsets[lemma] = offsets
+        with archive.extractfile(exceptions) as stream:
             for line in stream:
                 parts = line.decode("ascii").split()
                 if len(parts) > 1:
-                    bases.update(parts[1:])
-    return bases
+                    irregular.update(parts[1:])
+        frame_text = {}
+        with archive.extractfile(frames_file) as stream:
+            for line in stream:
+                match = re.match(rb"\s*(\d+)\s+(.*)", line)
+                if match:
+                    frame_text[int(match.group(1))] = match.group(2).decode("ascii").strip()
+        synset_words = {}
+        with archive.extractfile(data) as stream:
+            for line in stream:
+                if line.startswith(b" "):
+                    continue
+                fields = line.split(b"|", 1)[0].split()
+                offset = fields[0].decode("ascii")
+                word_count = int(fields[3], 16)
+                position = 4
+                words = []
+                for _ in range(word_count):
+                    words.append(fields[position].decode("ascii").replace("_", " "))
+                    position += 2
+                pointer_count = int(fields[position])
+                position += 1 + 4 * pointer_count
+                frame_count = int(fields[position])
+                position += 1
+                word_frames = [set() for _ in words]
+                for _ in range(frame_count):
+                    if position + 2 >= len(fields) or fields[position] != b"+":
+                        raise ValueError("malformed WordNet verb frame data")
+                    frame_id = int(fields[position + 1])
+                    word_number = int(fields[position + 2], 16)
+                    if frame_id not in frame_text or word_number > len(words):
+                        raise ValueError("WordNet verb frame reference is invalid")
+                    targets = range(len(words)) if word_number == 0 else (word_number - 1,)
+                    for target in targets:
+                        word_frames[target].add(frame_id)
+                    position += 3
+                synset_words[offset] = (words, word_frames)
+    if not verbs or not frame_text:
+        raise ValueError("WordNet verb resources are empty")
+    profiles = {}
+    for lemma, offsets in synsets.items():
+        senses = []
+        for offset in offsets:
+            words, word_frames = synset_words[offset]
+            frames = set()
+            for index, word in enumerate(words):
+                if word == lemma:
+                    frames.update(word_frames[index])
+            senses.append({frame_text[frame] for frame in frames})
+        profiles[lemma] = senses
+    return verbs, irregular, profiles
+
+
+def verb_argument_profile(senses):
+    if not senses or any(not frames for frames in senses):
+        return False, False
+
+    def complement(frame):
+        match = re.search(r"----s\s*(.*)$", frame, re.IGNORECASE)
+        return match.group(1).strip().lower() if match else ""
+
+    def has_to_recipient(frames):
+        return any(re.match(r"something\s+to\s+somebody(?:\s|$)", complement(frame))
+                   for frame in frames)
+
+    recipient = all(has_to_recipient(frames) for frames in senses)
+    double_object = recipient and all(
+        any(re.match(r"somebody\s+something(?:\s|$)", complement(frame)) for frame in frames)
+        for frames in senses
+    )
+    return recipient, double_object
+
+
+def apply_argument_profiles(rows, profiles):
+    projected = {}
+    for (english, japanese, conjugation, flags), (past, roles) in rows.items():
+        recipient, double_object = verb_argument_profile(profiles.get(english, []))
+        if recipient:
+            roles = "ARG_DIRECT | ARG_RECIPIENT"
+            link = '"to"'
+            link_types = "MD_SEM_PERSON | MD_SEM_ORGANIZATION"
+        else:
+            link, link_types, double_object = "NULL", "0", False
+        projected[(english, japanese, conjugation, flags)] = (
+            past, roles, link, link_types, double_object)
+    return projected
 
 
 def collect(source, english_verbs, irregular, curated_en, curated_ja):
@@ -192,8 +282,8 @@ def collect(source, english_verbs, irregular, curated_en, curated_ja):
 def emit(path, version, rows):
     with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write("/* Generated from pinned JMdict NG and WordNet 3.0; see README.md. */\n")
-        for (english, japanese, conjugation, flags), (past, roles) in sorted(rows.items()):
-            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},NULL,0,0,0,0,NULL,false,{flags}}},\n')
+        for (english, japanese, conjugation, flags), (past, roles, link, link_types, double_object) in sorted(rows.items()):
+            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},{link},0,0,0,{link_types},NULL,{str(double_object).lower()},{flags}}},\n')
         out.write(f'/* {version} */\n')
 
 
@@ -203,40 +293,39 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--wordnet", required=True, type=Path)
     parser.add_argument("--wordnet-sha256", required=True)
-    parser.add_argument("--wordnet-morphology", required=True, type=Path)
-    parser.add_argument("--wordnet-morphology-sha256", required=True)
     parser.add_argument("--language-source", type=Path, default=Path(__file__).parents[2] / "src/core/language.c")
     parser.add_argument("--frame-source", type=Path, default=Path(__file__).parents[2] / "src/core/verb_frames.inc")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args()
     source_sha = checked_digest(args.source, args.sha256)
     wordnet_sha = checked_digest(args.wordnet, args.wordnet_sha256)
-    morphology_sha = checked_digest(args.wordnet_morphology, args.wordnet_morphology_sha256)
     curated_en, curated_ja = curated_forms(args.language_source, args.frame_source)
-    english_verbs = wordnet_verbs(args.wordnet)
-    irregular = irregular_bases(args.wordnet_morphology)
+    english_verbs, irregular, profiles = wordnet_verbs(args.wordnet)
     edition, pairs, by_english, by_japanese, rows, counters = collect(
         args.source, english_verbs, irregular, curated_en, curated_ja)
-    identity = sha256(f"jmdict-verb-p1\n{source_sha}\n{wordnet_sha}\n{morphology_sha}\n".encode())
+    rows = apply_argument_profiles(rows, profiles)
+    identity = sha256(f"jmdict-verb-p2\n{source_sha}\n{wordnet_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
+    identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
+                               separators=(",", ":")).encode())
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p1"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p2"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     repo = Path(__file__).parents[2].resolve()
     manifest = {
         "projection": version, "source": SOURCE, "xml_version": "1.10",
         "compressed_sha256": source_sha,
-        "wordnet": {"source": WORDNET, "version": "3.0", "compressed_sha256": wordnet_sha},
-        "wordnet_morphology": {"source": "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz",
-                               "version": "3.0", "compressed_sha256": morphology_sha,
-                               "member": "WordNet-3.0/dict/verb.exc"},
+        "wordnet": {"source": WORDNET_SOURCE, "version": "3.0", "compressed_sha256": wordnet_sha,
+                    "members": ["dict/index.verb", "dict/data.verb", "dict/frames.vrb", "dict/verb.exc"]},
         "curated_sources": [args.language_source.resolve().relative_to(repo).as_posix(),
                              args.frame_source.resolve().relative_to(repo).as_posix()],
         "counts": {"bilingual_pairs": len(pairs), "english_keys": len(by_english),
                    "japanese_keys": len(by_japanese), "rows": len(rows),
+                   "recipient_frame_rows": sum(1 for value in rows.values() if value[2] != "NULL"),
+                   "double_object_rows": sum(1 for value in rows.values() if value[4]),
                    "english_curated": len(curated_en), "japanese_curated": len(curated_ja),
                    **dict(sorted(counters.items()))},
         "index_sha256": sha256(data.read_bytes()).hexdigest(), "index_bytes": data.stat().st_size,
