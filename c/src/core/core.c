@@ -1742,12 +1742,21 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                    str_is(&saved,field(&saved,body,"採否"),"採用");
     if (explain && !detail && !json && !adopted && !partial_language &&
         kind(&saved,state,MD_JSON_STRING)) {
+        MdJson original;
+        const char *request_text=NULL;
+        size_t request_bytes=0;
+        bool has_original=chat_natural_source(ctx,prior,&original,&request_text,&request_bytes) &&
+                          request_bytes<=1024u;
         MdWriter answer={details->quote,0,sizeof details->quote,true};
         md_write(&answer,"{\"種別\":\"会話処理状況\",\"状態\":");
         md_write_json(&answer,&saved,state);
         md_write(&answer,",\"理由\":");
         if (kind(&saved,prior_reason,MD_JSON_STRING)) md_write_json(&answer,&saved,prior_reason);
         else md_write(&answer,"null");
+        if (has_original) {
+            md_write(&answer,",\"元依頼\":");
+            md_quote_n(&answer,request_text,request_bytes);
+        }
         md_write(&answer,"}");
         if (!answer.ok) return MD_ERROR;
         finish_chat_history(prior->id,&answer,false,details,reason);

@@ -2428,12 +2428,18 @@ static char *render_chat_history_status(const MdJson *j,int blocks,bool english)
                            "会話処理状況")) return NULL;
     const char *state=string_field(j,block,"状態"), *reason=string_field(j,block,"理由");
     if (!state) return NULL;
+    const char *original=string_field(j,block,"元依頼");
     char text[TEXT_CAP];
     MdWriter w={text,0,sizeof text,true};
     bool partial=!strcmp(state,"部分確定") || (reason &&
                   (strstr(reason,"PARTIAL") || strstr(reason,"SUSPEND")));
     md_write(&w,english ? "The previous turn was not confirmed as a complete answer. " :
                           "前回の処理は回答として確定していません。");
+    if (original && *original) {
+        md_write(&w,english ? "The prior request was “" : "前回の依頼「");
+        write_display(&w,original,DISPLAY_INLINE,false);
+        md_write(&w,english ? "”. " : "」");
+    }
     if (partial) {
         md_write(&w,english ? "Only part of the result was settled; the unresolved part remains unanswered." :
                               "一部だけが確定し、未確定部分は回答されていません。");
