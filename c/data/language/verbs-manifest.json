@@ -1,8 +1,8 @@
 {
-  "projection": "jmdict-b-ng/2026-11-30/928258754f88fe6924866e7b7da062012b786d72aa7be34d7f709dbe7197a0f9/verb-p2",
+  "projection": "jmdict-b-ng/2026-12-07/b6e52782c239f65569723f096b1a2f3e547c9deaaf5f34da73ad05d841513f75/verb-p3",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
-  "compressed_sha256": "c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbe78d38dbc0",
+  "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
   "wordnet": {
     "source": "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz",
     "version": "3.0",
@@ -19,16 +19,19 @@
     "src/core/verb_frames.inc"
   ],
   "counts": {
-    "bilingual_pairs": 5923,
-    "english_keys": 2170,
-    "japanese_keys": 1647,
-    "rows": 876,
-    "recipient_frame_rows": 5,
-    "double_object_rows": 2,
+    "bilingual_pairs": 5928,
+    "english_keys": 2171,
+    "japanese_keys": 1648,
+    "rows": 878,
+    "recipient_frame_rows": 46,
+    "interlocutor_frame_rows": 10,
+    "subject_role_rows": 333,
+    "object_role_rows": 406,
+    "double_object_rows": 23,
     "english_curated": 126,
     "japanese_curated": 140,
-    "sense_pairs": 6012
+    "sense_pairs": 6018
   },
-  "index_sha256": "03d0a5aaeacf171d922c5a2c17e0c121f404a6f104fb59b95e618f2639202f32",
-  "index_bytes": 82925
+  "index_sha256": "cd2962909af020c7c2445a940e90748ad10dd9cce9d4056235ec19b4e205fbab",
+  "index_bytes": 154748
 }

@@ -45,6 +45,15 @@ GRAMMAR_WORDS = {"be", "am", "is", "are", "was", "were", "do", "does", "did",
                  "have", "has", "had"}
 WORDNET_SOURCE = "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz"
 
+ROLE_TYPES = {
+    "somebody": ("MD_SEM_PERSON | MD_SEM_ANIMAL", (1 << 0) | (1 << 1)),
+    "something": ("MD_SEM_ANIMAL | MD_SEM_ARTIFACT | MD_SEM_LOCATION | MD_SEM_SUBSTANCE | "
+                   "MD_SEM_ABSTRACT | MD_SEM_ORGANIZATION | MD_SEM_FOOD | MD_SEM_EVENT | "
+                   "MD_SEM_BODY | MD_SEM_PLANT",
+                   (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) |
+                   (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11)),
+}
+
 
 def regular_past(word):
     if word.endswith("e"):
@@ -169,36 +178,74 @@ def wordnet_verbs(wordnet_source):
 
 def verb_argument_profile(senses):
     if not senses or any(not frames for frames in senses):
-        return False, False
+        return False, False, False, "0", "0"
 
-    def complement(frame):
+    def parts(frame):
         match = re.search(r"----s\s*(.*)$", frame, re.IGNORECASE)
-        return match.group(1).strip().lower() if match else ""
+        if not match:
+            return None, ""
+        subject = frame[:match.start()].strip().lower()
+        return subject if subject in ROLE_TYPES else None, match.group(1).strip().lower()
 
-    def has_to_recipient(frames):
-        return any(re.match(r"something\s+to\s+somebody(?:\s|$)", complement(frame))
-                   for frame in frames)
+    def type_profile(slot):
+        classes = set()
+        for frames in senses:
+            for frame in frames:
+                subject, complement_text = parts(frame)
+                if slot == "subject":
+                    if subject is None:
+                        return "0"
+                    classes.add(subject)
+                    continue
+                double_object = re.match(r"^somebody\s+something(?:\s|$)", complement_text)
+                direct_object = re.match(r"^(somebody|something)(?:\s|$)", complement_text)
+                if double_object:
+                    classes.add("something")
+                elif direct_object:
+                    classes.add(direct_object.group(1))
+        if len(classes) != 1:
+            return "0"
+        return ROLE_TYPES[next(iter(classes))][0]
 
-    recipient = all(has_to_recipient(frames) for frames in senses)
-    double_object = recipient and all(
-        any(re.match(r"somebody\s+something(?:\s|$)", complement(frame)) for frame in frames)
-        for frames in senses
-    )
-    return recipient, double_object
+    linked_roles = set()
+    has_double_object = False
+    for frames in senses:
+        for frame in frames:
+            complement_text = parts(frame)[1]
+            double = re.match(r"^somebody\s+something(?:\s|$)", complement_text)
+            to_person = re.search(r"\bto\s+somebody(?:\s|$)", complement_text)
+            if double:
+                linked_roles.add("recipient")
+                has_double_object = True
+            elif to_person:
+                before_recipient = complement_text[:to_person.start()].strip()
+                linked_roles.add("recipient" if before_recipient else "interlocutor")
+
+    recipient = linked_roles == {"recipient"}
+    interlocutor = linked_roles == {"interlocutor"}
+    double_object = recipient and has_double_object
+    return recipient, interlocutor, double_object, type_profile("subject"), type_profile("object")
 
 
 def apply_argument_profiles(rows, profiles):
     projected = {}
     for (english, japanese, conjugation, flags), (past, roles) in rows.items():
-        recipient, double_object = verb_argument_profile(profiles.get(english, []))
+        recipient, interlocutor, double_object, subject_types, object_types = verb_argument_profile(profiles.get(english, []))
+        role_set = [] if roles == "0" else roles.split(" | ")
         if recipient:
-            roles = "ARG_DIRECT | ARG_RECIPIENT"
+            for role in ("ARG_DIRECT", "ARG_RECIPIENT"):
+                if role not in role_set:
+                    role_set.append(role)
             link = '"to"'
             link_types = "MD_SEM_PERSON | MD_SEM_ORGANIZATION"
         else:
-            link, link_types, double_object = "NULL", "0", False
+            link, link_types = "NULL", "0"
+            double_object = False
+        if interlocutor:
+            role_set.append("ARG_INTERLOCUTOR")
+        roles = " | ".join(role_set) if role_set else "0"
         projected[(english, japanese, conjugation, flags)] = (
-            past, roles, link, link_types, double_object)
+            past, roles, link, subject_types, object_types, link_types, double_object)
     return projected
 
 
@@ -282,8 +329,9 @@ def collect(source, english_verbs, irregular, curated_en, curated_ja):
 def emit(path, version, rows):
     with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write("/* Generated from pinned JMdict NG and WordNet 3.0; see README.md. */\n")
-        for (english, japanese, conjugation, flags), (past, roles, link, link_types, double_object) in sorted(rows.items()):
-            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},{link},0,0,0,{link_types},NULL,{str(double_object).lower()},{flags}}},\n')
+        for (english, japanese, conjugation, flags), values in sorted(rows.items()):
+            past, roles, link, subject_types, object_types, link_types, double_object = values
+            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},{link},0,{subject_types},{object_types},{link_types},NULL,{str(double_object).lower()},{flags}}},\n')
         out.write(f'/* {version} */\n')
 
 
@@ -304,14 +352,14 @@ def main():
     edition, pairs, by_english, by_japanese, rows, counters = collect(
         args.source, english_verbs, irregular, curated_en, curated_ja)
     rows = apply_argument_profiles(rows, profiles)
-    identity = sha256(f"jmdict-verb-p2\n{source_sha}\n{wordnet_sha}\n".encode())
+    identity = sha256(f"jmdict-verb-p3\n{source_sha}\n{wordnet_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
                                separators=(",", ":")).encode())
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p2"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p3"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     repo = Path(__file__).parents[2].resolve()
@@ -325,7 +373,10 @@ def main():
         "counts": {"bilingual_pairs": len(pairs), "english_keys": len(by_english),
                    "japanese_keys": len(by_japanese), "rows": len(rows),
                    "recipient_frame_rows": sum(1 for value in rows.values() if value[2] != "NULL"),
-                   "double_object_rows": sum(1 for value in rows.values() if value[4]),
+                   "interlocutor_frame_rows": sum(1 for value in rows.values() if "ARG_INTERLOCUTOR" in value[1]),
+                   "subject_role_rows": sum(1 for value in rows.values() if value[3] != "0"),
+                   "object_role_rows": sum(1 for value in rows.values() if value[4] != "0"),
+                   "double_object_rows": sum(1 for value in rows.values() if value[6]),
                    "english_curated": len(curated_en), "japanese_curated": len(curated_ja),
                    **dict(sorted(counters.items()))},
         "index_sha256": sha256(data.read_bytes()).hexdigest(), "index_bytes": data.stat().st_size,

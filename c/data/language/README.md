@@ -12,7 +12,7 @@
 
 ## 動詞語彙
 
-`verbs-manifest.json` が固定する JMdict 2026-11-30 と WordNet 3.0 から、単語の動詞グロスと現代語の活用型を抽出します。英語見出しは WordNet の動詞索引で照合し、WordNet の `verb.exc` にある不規則形と安全に活用形を生成できない形は一般投影から除外します。日英いずれかの入力側で一意な対応がある行だけを `verbs.inc` に収録し、逆側が曖昧な場合はその入力方向で候補にしません。既存の格枠が扱う語は一般投影から外し、同じ通常文法で照合します。WordNet の全語義に直接対象と `to somebody` の共通構文がある場合だけ、一般の直接対象・相手格として投影します。二重目的語も全語義で `somebody something` と `something to somebody` の両方が一致する場合に限ります。主語・目的語の意味型は英語グロスから推測せず、事実の採否も決めません。
+`verbs-manifest.json` が固定する JMdict 2026-12-07 と WordNet 3.0 から、動詞の日英対応・活用型・構文枠を抽出します。英語見出しは WordNet の動詞索引で照合し、不規則形と安全に活用形を生成できない形は一般投影から除外します。日英いずれかの入力側で一意な対応がある行を収録し、逆側が曖昧な場合はその入力方向で候補にしません。主語・目的語の型は、WordNetの全構文枠で `somebody` または `something` が一種類に揃う場合だけ共通コアへ渡し、混在・未知の構文は無制約にします。`to somebody` の相手役割は、目的語の後ろなら受取人、単独なら会話相手として投影し、両方が混在する語は誤って固定しません。`somebody something` は二重目的語の共通構文として同じ格処理に渡します。これらは名詞候補の文脈選択に使う制約であり、英語グロスから事実や語義を推測したり、採否を決めたりしません。
 
 ## 形容詞・副詞
 
@@ -32,5 +32,5 @@ python data/language/build_modifiers.py data/language/sources/JMdict_b_NG-2026-1
 
 ```text
 python data/language/build_lexicon.py JMdict_b_NG.gz --sha256 <JMdictの固定SHA-256> --wordnet WNdb-3.0.tar.gz --wordnet-sha256 <WordNetの固定SHA-256> --output <生成先ディレクトリ>
-python data/language/build_verbs.py JMdict_b_NG.gz --sha256 c3778fe0893cd91bcbb71470c134a1264a9ca78f541f19524726dbe78d38dbc0 --wordnet WordNet-3.0.tar.gz --wordnet-sha256 640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52 --output <生成先ディレクトリ>
+python data/language/build_verbs.py data/language/sources/JMdict_b_NG-2026-12-07.gz --sha256 2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85 --wordnet WordNet-3.0.tar.gz --wordnet-sha256 640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52 --output data/language
 ```
