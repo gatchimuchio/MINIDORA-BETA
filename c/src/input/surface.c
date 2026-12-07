@@ -2536,6 +2536,16 @@ static bool chat_suffix(Cursor c, MdSurface *out)
     return chat_action_body(c,out);
 }
 
+static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
+{
+    if (c.at == c.end) {
+        if (!interrogative) return false;
+        out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        return true;
+    }
+    return chat_body(c,out);
+}
+
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
 {
     Cursor original = c;
@@ -2546,12 +2556,7 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             (void)take(&c,DO);
             if (c.at < c.end && c.tokens[c.end-1].kind == WORK) --c.end;
         }
-        if (c.at == c.end) {
-            if (!interrogative) return false;
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
-            return true;
-        }
-        return chat_body(c,out);
+        return chat_question_body(c,interrogative,out);
     }
     if (take(&c,HOW)) {
         out->operation = "仕組み";
@@ -2562,17 +2567,12 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         }
         (void)take(&c,DO);
         if (c.at < c.end && c.tokens[c.end-1].kind == WORK) --c.end;
-        if (c.at == c.end) {
-            if (!interrogative) return false;
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
-            return true;
-        }
-        return chat_body(c,out);
+        return chat_question_body(c,interrogative,out);
     }
     bool what = take(&c,WHAT);
     if (c.profile.dialogue && what && take(&c,CAUSE)) {
         out->operation = "理由";
-        return c.at < c.end && chat_body(c,out);
+        return chat_question_body(c,interrogative,out);
     }
     if (take(&c,WHAT_IS) || (what && take(&c,COPULA))) {
         out->operation = "定義";
