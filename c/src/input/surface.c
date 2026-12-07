@@ -5516,6 +5516,48 @@ static bool natural_chart_collection(Cursor c,MdSurface *out)
     return true;
 }
 
+static bool attachment_text_piece(const char *text,size_t bytes,size_t *at,const char *piece)
+{
+    size_t length=strlen(piece);
+    if (*at>bytes || length>bytes-*at || memcmp(text+*at,piece,length)) return false;
+    *at+=length;
+    return true;
+}
+
+static bool attachment_text_one(const char *text,size_t bytes,size_t *at,
+                                const char *const *choices,size_t count)
+{
+    for (size_t i=0;i<count;++i) {
+        size_t end=*at;
+        if (attachment_text_piece(text,bytes,&end,choices[i])) {*at=end;return true;}
+    }
+    return false;
+}
+
+static bool attached_decision_source(Cursor *c)
+{
+    if (c->at==c->end) return false;
+    size_t begin=c->tokens[c->at].extent.begin;
+    size_t limit=c->tokens[c->end-1u].extent.end;
+    const char *text=c->source+begin;
+    size_t bytes=limit-begin,at=0;
+    static const char *const connectors[]={"の","した"};
+    static const char *const qualifiers[]={"更新された","新しい","最新の","最新"};
+    static const char *const names[]={"お知らせ","資料","案内","文書","ファイル","文面"};
+    static const char *const relations[]={"をもとに","を基に","に基づいて","を根拠に","を使って","で"};
+    if (!attachment_text_piece(text,bytes,&at,"添付")) return false;
+    (void)attachment_text_one(text,bytes,&at,connectors,sizeof connectors/sizeof *connectors);
+    (void)attachment_text_one(text,bytes,&at,qualifiers,sizeof qualifiers/sizeof *qualifiers);
+    if (!attachment_text_one(text,bytes,&at,names,sizeof names/sizeof *names) ||
+        !attachment_text_one(text,bytes,&at,relations,sizeof relations/sizeof *relations)) return false;
+    size_t end=begin+at;
+    for (size_t i=c->at;i<c->end;++i) {
+        if (c->tokens[i].extent.end==end) {c->at=i+1u;return true;}
+        if (c->tokens[i].extent.end>end) return false;
+    }
+    return false;
+}
+
 static bool decision_attachment_revision(Cursor c,MdSurface *out)
 {
     MdSurfaceSpan candidate, property;
@@ -5524,10 +5566,7 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
         if (!specialized_quote(&c,&candidate) || !take_word(&c,"field") || !specialized_quote(&c,&property) ||
             c.at!=c.end) return false;
     } else {
-        if (!(take_phrase(&c,"添付資料") || take_phrase(&c,"添付の資料") || take_phrase(&c,"添付した資料") ||
-              take_phrase(&c,"添付の新しい資料") || take_phrase(&c,"添付の最新資料"))) return false;
-        if (!(take_phrase(&c,"をもとに") || take_phrase(&c,"を基に") || take_phrase(&c,"に基づいて") ||
-              take_phrase(&c,"を根拠に") || take_phrase(&c,"を使って") || take_phrase(&c,"で"))) return false;
+        if (!attached_decision_source(&c)) return false;
         if (peek(&c)==COMMA) ++c.at;
         if (!(take_phrase(&c,"前の") || take_phrase(&c,"前回の") || take_phrase(&c,"直前の") ||
               take_phrase(&c,"さっきの") || take_phrase(&c,"先ほどの") || take_phrase(&c,"その"))) return false;
