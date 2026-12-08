@@ -248,7 +248,8 @@ static const ChatLexeme english_dialogue[] = {
     {"tenth",ORDINAL,"10"}, GRAMMAR("option",ORDINAL_END), GRAMMAR("choice",ORDINAL_END),
     GRAMMAR("tell",TELL), GRAMMAR("me",ME), GRAMMAR("us",ME), GRAMMAR("about",ABOUT),
     GRAMMAR("for",FOR), GRAMMAR("addressed",AUDIENCE), GRAMMAR("before",DEADLINE),
-    GRAMMAR("within",DEADLINE), GRAMMAR("deadline",DEADLINE), GRAMMAR("without",PROHIBITION),
+    GRAMMAR("within",DEADLINE), GRAMMAR("deadline",DEADLINE), GRAMMAR("audience",AUDIENCE),
+    GRAMMAR("purpose",ABOUT), GRAMMAR("without",PROHIBITION),
     GRAMMAR("monday",CALENDAR), GRAMMAR("tuesday",CALENDAR), GRAMMAR("wednesday",CALENDAR),
     GRAMMAR("thursday",CALENDAR), GRAMMAR("friday",CALENDAR), GRAMMAR("saturday",CALENDAR),
     GRAMMAR("sunday",CALENDAR), GRAMMAR("causes",CAUSE), GRAMMAR("cause",CAUSE),
@@ -267,6 +268,7 @@ static const ChatLexeme japanese_dialogue[] = {
     GRAMMAR("番目",ORDINAL_END), GRAMMAR("番",ORDINAL_END), GRAMMAR("候補",ORDINAL_END),
     GRAMMAR("について",ABOUT), GRAMMAR("向けに",SUFFIX_AUDIENCE), GRAMMAR("向け",SUFFIX_AUDIENCE),
     GRAMMAR("宛てに",SUFFIX_AUDIENCE), GRAMMAR("宛て",SUFFIX_AUDIENCE),
+    GRAMMAR("目的",ABOUT), GRAMMAR("読者",AUDIENCE), GRAMMAR("宛先",AUDIENCE),
     GRAMMAR("期限",DEADLINE), GRAMMAR("までに",SUFFIX_DEADLINE), GRAMMAR("まで",SUFFIX_DEADLINE),
     GRAMMAR("触れずに",SUFFIX_PROHIBITION), GRAMMAR("除いて",SUFFIX_PROHIBITION),
     {"原因",FOCUS,"理由"}, GRAMMAR("が起こる",WORK), GRAMMAR("が生じる",WORK),
@@ -3061,6 +3063,134 @@ static bool result_style_followup(Cursor c, MdSurface *out)
     return true;
 }
 
+static const char *draft_role_name(ComposeRole role)
+{
+    if (role == ROLE_AUDIENCE) return "読者";
+    if (role == ROLE_PURPOSE) return "目的";
+    if (role == ROLE_DEADLINE) return "期限";
+    return NULL;
+}
+
+static bool draft_role_action(TokenKind kind, const char *value)
+{
+    return kind == REPLACE || kind == SWITCH ||
+           (kind == CHAT_ACTION && value && (!strcmp(value,"書換え") || !strcmp(value,"推敲")));
+}
+
+static bool draft_role_value(Cursor c, size_t begin, size_t end, MdSurfaceSpan *value)
+{
+    if (begin >= end) return false;
+    for (size_t i = begin; i < end; ++i) {
+        TokenKind kind = c.tokens[i].kind;
+        if (kind == SEPARATOR || kind == STOP || kind == QUERY || kind == IF || kind == UNLESS ||
+            kind == THEN || kind == ALSO || kind == REPLACE || kind == SWITCH || kind == CHAT_ACTION)
+            return false;
+    }
+    const Token *first = &c.tokens[begin], *last = &c.tokens[end-1u];
+    *value = end-begin == 1u && first->kind == QUOTE ? first->span :
+             (MdSurfaceSpan){first->extent.begin,last->extent.end};
+    return value->begin < value->end;
+}
+
+static bool set_draft_role_revision(Cursor c, MdSurface *out, const char *role,
+                                    size_t target_begin, size_t target_end,
+                                    size_t value_begin, size_t value_end)
+{
+    MdSurfaceSpan target = {0}, value = {0};
+    MdSurfaceTargetKind target_kind = MD_SURFACE_TARGET_NONE;
+    if (!role || !draft_role_value(c,value_begin,value_end,&value)) return false;
+    if (target_begin < target_end) {
+        Cursor named = c;
+        named.at = target_begin;
+        named.end = target_end;
+        if (!chat_target(named,&target,&target_kind,false) ||
+            (target_kind != MD_SURFACE_TARGET_LATEST_JUDGMENT &&
+             target_kind != MD_SURFACE_TARGET_JUDGMENT_ID)) return false;
+    } else target_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    out->object = target;
+    out->object_kind = target_kind;
+    out->draft_role = role;
+    out->role_replacement = value;
+    out->operation = "書換え";
+    out->kind = MD_SURFACE_CHAT;
+    out->after_previous = true;
+    return true;
+}
+
+static bool draft_role_revision(Cursor c, MdSurface *out)
+{
+    if (c.profile.c70_revision < 84u || !dialogue_since(&c,35u) || c.at == c.end) return false;
+    bool action = false;
+    if (draft_role_action(peek(&c),c.tokens[c.at].value)) {
+        ++c.at;
+        action = true;
+    }
+    if (c.at < c.end && draft_role_action(c.tokens[c.end-1u].kind,c.tokens[c.end-1u].value)) {
+        --c.end;
+        action = true;
+    }
+    if (!action || c.at == c.end) return false;
+
+    /* Target-first forms: "前の回答の読者を...に変更". */
+    for (size_t separator = c.at+1u; separator+1u < c.end; ++separator) {
+        if (c.tokens[separator].kind != TERM_OF || !token_is(&c,separator,"の")) continue;
+        ComposeRole role = composition_role(&c,separator+1u,true);
+        const char *name = draft_role_name(role);
+        if (!name) continue;
+        size_t value_start = separator+2u;
+        if (value_start < c.end && c.tokens[value_start].kind == OBJECT) ++value_start;
+        for (size_t replacement = value_start+1u; replacement < c.end; ++replacement) {
+            if (c.tokens[replacement].kind != TO) continue;
+            MdSurface trial = *out;
+            if (set_draft_role_revision(c,&trial,name,c.at,separator,value_start,replacement)) {
+                *out = trial;
+                return true;
+            }
+        }
+    }
+
+    /* Role-first forms: "change the audience of the previous answer to...";
+       omitting the target means the latest result in this same conversation. */
+    size_t role_at = c.at;
+    if (role_at < c.end && (c.tokens[role_at].kind == ARTICLE || c.tokens[role_at].kind == DEFINITE)) ++role_at;
+    ComposeRole role = role_at < c.end ? composition_role(&c,role_at,true) : ROLE_NONE;
+    const char *name = draft_role_name(role);
+    if (!name) return false;
+    size_t after_role = role_at+1u;
+    if (after_role < c.end && c.tokens[after_role].kind == OBJECT) ++after_role;
+    size_t of = c.end;
+    for (size_t i = after_role; i < c.end; ++i)
+        if (c.tokens[i].kind == TERM_OF) { of = i; break; }
+    if (of < c.end) {
+        size_t target_begin = of+1u;
+        for (size_t replacement = target_begin+1u; replacement < c.end; ++replacement) {
+            if (c.tokens[replacement].kind != TO) continue;
+            MdSurface trial = *out;
+            if (set_draft_role_revision(c,&trial,name,target_begin,replacement,
+                                        replacement+1u,c.end)) {
+                *out = trial;
+                return true;
+            }
+        }
+    }
+    if (after_role < c.end && c.tokens[after_role].kind == TO) {
+        MdSurface trial = *out;
+        if (set_draft_role_revision(c,&trial,name,c.end,c.end,after_role+1u,c.end)) {
+            *out = trial;
+            return true;
+        }
+    }
+    for (size_t replacement = after_role+1u; replacement < c.end; ++replacement) {
+        if (c.tokens[replacement].kind != TO) continue;
+        MdSurface trial = *out;
+        if (set_draft_role_revision(c,&trial,name,c.end,c.end,after_role,replacement)) {
+            *out = trial;
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool chat_request(Cursor c, MdSurface *out)
 {
     bool interrogative = false;
@@ -3091,6 +3221,10 @@ static bool chat_request(Cursor c, MdSurface *out)
     }
     if (!trial.negative_request && !interrogative && result_style_followup(c,&trial)) {
         trial.kind = MD_SURFACE_CHAT;
+        *out = trial;
+        return true;
+    }
+    if (!trial.negative_request && !interrogative && draft_role_revision(c,&trial)) {
         *out = trial;
         return true;
     }

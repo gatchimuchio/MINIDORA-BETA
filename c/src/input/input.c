@@ -130,6 +130,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R81] = MD_INPUT_VERSION_C70_R81,
     [MD_INPUT_C70_R82] = MD_INPUT_VERSION_C70_R82,
     [MD_INPUT_C70_R83] = MD_INPUT_VERSION_C70_R83,
+    [MD_INPUT_C70_R84] = MD_INPUT_VERSION_C70_R84,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -664,10 +665,16 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
         md_write(w,",\"未解決制約位置\":");
         span_json(w,clause->unresolved_constraint);
     }
-    if (clause->role_question.end || clause->role_replacement.end) {
-        if (!clause->role_question.end || !clause->role_replacement.end) { w->ok=false; return; }
-        md_write(w,",\"役割変更\":{\"質問位置\":");
-        span_json(w,clause->role_question);
+    if (clause->role_question.end || clause->role_replacement.end || clause->draft_role) {
+        if (!clause->role_replacement.end || (clause->draft_role && clause->role_question.end)) { w->ok=false; return; }
+        if (clause->draft_role) {
+            md_write(w,",\"役割変更\":{\"作文項目\":");
+            md_quote_n(w,clause->draft_role,strlen(clause->draft_role));
+        } else {
+            if (!clause->role_question.end) { w->ok=false; return; }
+            md_write(w,",\"役割変更\":{\"質問位置\":");
+            span_json(w,clause->role_question);
+        }
         md_write(w,",\"置換位置\":");
         span_json(w,clause->role_replacement);
         md_write(w,"}");
@@ -1381,7 +1388,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R83) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R84) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;
@@ -1443,6 +1450,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R83,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R84,"ja",input);
 }
 

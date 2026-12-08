@@ -35,6 +35,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define MD_DRAFT_ROLE_VALUE_CAP 256u
+
 typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
 
 typedef struct {
@@ -12155,10 +12157,19 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
     md_write(w,"}");
 }
 
+typedef enum { DRAFT_ROLE_AUDIENCE, DRAFT_ROLE_PURPOSE, DRAFT_ROLE_DEADLINE } DraftRole;
+
+typedef struct {
+    DraftRole role;
+    const char *value;
+    size_t bytes;
+} DraftRoleEdit;
+
 typedef struct {
     MdWriter *wire;
     const MdLanguageOptions *options;
     const MdLanguageRoleEdit *role_edit;
+    const DraftRoleEdit *draft_role_edit;
     const LanguageProhibition *prohibition;
     const RequestContext *restore_context;
     MdLanguageOperation operation;
@@ -12600,6 +12611,7 @@ static const char *project_language_judgment(LanguageProjection *p, const MdJson
 
 static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecorded *prior,
                                        const MdJson *saved, const MdLanguageOptions *view,
+                                       const DraftRoleEdit *draft_role_edit,
                                        bool *handled, DecisionDetails *details, const char **reason);
 
 static MdStatus rewrite_judgment(const RequestContext *ctx, const MdJson *j, int target,
@@ -12639,12 +12651,20 @@ static MdStatus rewrite_judgment(const RequestContext *ctx, const MdJson *j, int
         return MD_OK;
     }
     const MdLanguageOptions *view = projection->options;
+    if (projection->draft_role_edit) {
+        if (part) { *reason = "CHAT_TARGET_UNSUPPORTED"; return MD_OK; }
+        bool handled = false;
+        MdStatus status = restyle_archived_draft(ctx,prior,&saved,view,projection->draft_role_edit,
+                                                &handled,d,reason);
+        if (!handled && status == MD_OK) *reason = "CHAT_TARGET_UNSUPPORTED";
+        return status;
+    }
     if ((ctx->grammar >= MD_INPUT_C50_R13) && !part && !limit && !projection->bullet &&
         projection->operation != MD_LANGUAGE_TRANSLATE && view->keep_source_language &&
         view->polite && !view->concise &&
         !projection->prohibition->literal && !projection->prohibition->categories) {
         bool handled = false;
-        MdStatus status = restyle_archived_draft(ctx,prior,&saved,view,&handled,d,reason);
+        MdStatus status = restyle_archived_draft(ctx,prior,&saved,view,NULL,&handled,d,reason);
         if (handled || status != MD_OK) return status;
     }
     MdLanguageOptions inherited_view;
@@ -12854,6 +12874,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
 static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op, int target,
                                int display, MdLanguageOperation operation,
                                const MdLanguageRoleEdit *role_edit,
+                               const DraftRoleEdit *draft_role_edit,
                                const MdLanguageOptions *draft_view, DecisionDetails *d,
                                const char **reason) {
     int lang = field(j,display,"言語"), count = field(j,display,"量");
@@ -12872,7 +12893,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         return MD_REJECTED;
     bool bullet = str_is(j,format,"箇条書き"), characters = str_is(j,unit,"文字");
     const char *const role_keys[] = {"目的","読者","期限","禁止事項","伝達内容","依頼行動"};
-    char values[4][257] = {{0}};
+    char values[4][MD_DRAFT_ROLE_VALUE_CAP+1u] = {{0}};
     char direct_message[1025], direct_action[513];
     size_t content_begin = 0, content_end = 0;
     const char *roles[6] = {0};
@@ -12949,6 +12970,19 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
             ++fields;
         }
         if (!object_size(j,composition,fields)) return MD_REJECTED;
+    }
+    if (draft_role_edit && operation == MD_LANGUAGE_DRAFT) {
+        size_t index = draft_role_edit->role == DRAFT_ROLE_PURPOSE ? 0u :
+                       draft_role_edit->role == DRAFT_ROLE_AUDIENCE ? 1u : 2u;
+        if (!draft_role_edit->value || !draft_role_edit->bytes ||
+            draft_role_edit->bytes >= sizeof(values[index])) {
+            *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
+            return MD_OK;
+        }
+        memcpy(values[index],draft_role_edit->value,draft_role_edit->bytes);
+        values[index][draft_role_edit->bytes] = '\0';
+        roles[index] = values[index];
+        if (index == 2u) { deadline_kind = NULL; literal_deadline = false; }
     }
     const char *locale = lang >= 0 ? j->nodes[lang].text : ctx->bound_locale;
     if (operation == MD_LANGUAGE_TRANSLATE && !locale) {
@@ -13044,6 +13078,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
         if (locale) d->locale = locale;
         LanguageProjection projection = {
             .options = &options, .role_edit = role_edit, .prohibition = &prohibition,
+            .draft_role_edit = draft_role_edit,
             .operation = role_edit ? MD_LANGUAGE_TRANSLATE : operation, .bullet = bullet,
             .restore_context = (ctx->grammar >= MD_INPUT_C50_R27) ? ctx : NULL
         };
@@ -13141,6 +13176,7 @@ static const char *archived_draft_dependency(const MdJson *saved, const char *ro
 
 static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecorded *prior,
                                        const MdJson *saved, const MdLanguageOptions *view,
+                                       const DraftRoleEdit *draft_role_edit,
                                        bool *handled, DecisionDetails *details, const char **reason) {
     int result = field(saved,0,"本体");
     const MdRecorded *draft = prior;
@@ -13215,7 +13251,8 @@ static MdStatus restyle_archived_draft(const RequestContext *ctx, const MdRecord
 
     *handled = true;
     MdStatus status = chat_language(&rerun,&request,op,field(&request,op,"参照"),
-                                    field(&request,op,"表示"),MD_LANGUAGE_DRAFT,NULL,view,details,reason);
+                                    field(&request,op,"表示"),MD_LANGUAGE_DRAFT,NULL,
+                                    draft_role_edit,view,details,reason);
     if (status == MD_OK && details->content_id) {
         use_judgment(details,prior->id);
         if ((ctx->grammar >= MD_INPUT_C50_R17)) {
@@ -13942,23 +13979,41 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         (language && peer >= 0)) return MD_REJECTED;
     MdLanguageRoleEdit role_edit={0};
     const MdLanguageRoleEdit *role_edit_ptr=NULL;
+    DraftRoleEdit draft_role_edit={0};
+    const DraftRoleEdit *draft_role_edit_ptr=NULL;
     if (role_edit_node>=0) {
+        int composition_role_node=field(j,role_edit_node,"作文項目");
         int question_node=field(j,role_edit_node,"質問位置");
         int replacement_node=field(j,role_edit_node,"置換位置");
         size_t question_begin=0,question_end=0,replacement_begin=0,replacement_end=0;
-        if (!(ctx->grammar>=MD_INPUT_C70_R70) || !language || language_task!=MD_LANGUAGE_REWRITE ||
-            unresolved>=0 || !str_is(j,action,"書換え") || !str_is(j,field(j,target,"種別"),"判断") ||
+        if (!language || language_task!=MD_LANGUAGE_REWRITE || unresolved>=0 ||
+            !str_is(j,action,"書換え") || !str_is(j,field(j,target,"種別"),"判断") ||
             !object_size(j,role_edit_node,2u) ||
-            !span_value(j,question_node,ctx->source,ctx->source_len,&question_begin,&question_end) ||
             !span_value(j,replacement_node,ctx->source,ctx->source_len,&replacement_begin,&replacement_end) ||
-            question_begin<ctx->begin || question_begin>=question_end || question_end>ctx->end ||
-            replacement_begin<question_end || replacement_begin>=replacement_end || replacement_end>ctx->end ||
-            question_end-question_begin>=MD_LANGUAGE_PIECE_CAP-1u ||
-            replacement_end-replacement_begin>=MD_LANGUAGE_PIECE_CAP) return MD_REJECTED;
-        role_edit=(MdLanguageRoleEdit){.question=ctx->source+question_begin,
-            .question_length=question_end-question_begin,.replacement=ctx->source+replacement_begin,
-            .replacement_length=replacement_end-replacement_begin};
-        role_edit_ptr=&role_edit;
+            replacement_begin<ctx->begin || replacement_begin>=replacement_end || replacement_end>ctx->end)
+            return MD_REJECTED;
+        if (composition_role_node>=0) {
+            if (!(ctx->grammar>=MD_INPUT_C70_R84) || question_node>=0 ||
+                replacement_end-replacement_begin>MD_DRAFT_ROLE_VALUE_CAP) return MD_REJECTED;
+            if (str_is(j,composition_role_node,"読者")) draft_role_edit.role=DRAFT_ROLE_AUDIENCE;
+            else if (str_is(j,composition_role_node,"目的")) draft_role_edit.role=DRAFT_ROLE_PURPOSE;
+            else if (str_is(j,composition_role_node,"期限")) draft_role_edit.role=DRAFT_ROLE_DEADLINE;
+            else return MD_REJECTED;
+            draft_role_edit.value=ctx->source+replacement_begin;
+            draft_role_edit.bytes=replacement_end-replacement_begin;
+            draft_role_edit_ptr=&draft_role_edit;
+        } else {
+            if (!(ctx->grammar>=MD_INPUT_C70_R70) ||
+                !span_value(j,question_node,ctx->source,ctx->source_len,&question_begin,&question_end) ||
+                question_begin<ctx->begin || question_begin>=question_end || question_end>ctx->end ||
+                replacement_begin<question_end ||
+                question_end-question_begin>=MD_LANGUAGE_PIECE_CAP-1u ||
+                replacement_end-replacement_begin>=MD_LANGUAGE_PIECE_CAP) return MD_REJECTED;
+            role_edit=(MdLanguageRoleEdit){.question=ctx->source+question_begin,
+                .question_length=question_end-question_begin,.replacement=ctx->source+replacement_begin,
+                .replacement_length=replacement_end-replacement_begin};
+            role_edit_ptr=&role_edit;
+        }
     }
     if (semantic_constraints >= 0) {
         int names = field(j,semantic_constraints,"固有名詞保持");
@@ -13982,12 +14037,14 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         if (!span_value(j,unresolved,ctx->source,ctx->source_len,&begin,&end) ||
             begin < ctx->begin || end > ctx->end || begin >= end) return MD_REJECTED;
         if (language && language_task == MD_LANGUAGE_TRANSLATE && lang < 0 && !ctx->bound_locale)
-            return chat_language(ctx,j,op,target,display,language_task,role_edit_ptr,NULL,details,reason);
+            return chat_language(ctx,j,op,target,display,language_task,role_edit_ptr,
+                                 draft_role_edit_ptr,NULL,details,reason);
         if (!details->locale && ctx->bound_locale) details->locale = ctx->bound_locale;
         *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED";
         return MD_OK;
     }
-    if (language) return chat_language(ctx,j,op,target,display,language_task,role_edit_ptr,NULL,details,reason);
+    if (language) return chat_language(ctx,j,op,target,display,language_task,role_edit_ptr,
+                                       draft_role_edit_ptr,NULL,details,reason);
     size_t limit = 0;
     if (count >= 0 && (!nonnegative_index(j,count,MD_CHAT_RESULT_LIMIT,&limit) || limit == 0)) {
         *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
