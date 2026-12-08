@@ -4617,12 +4617,9 @@ bool md_session_grant_web_host(MdSession *s, const char *host) {
     if (granted_web_host(s,probe)) return true;
     if (s->web_host_count >= MD_WEB_GRANT_LIMIT) return false;
     memcpy(s->web_hosts[s->web_host_count++],host,strlen(host)+1u);
-    static const char *const listings[] = {"https://news.web.nhk/n-data/conf/na/rss/cat0.xml",
-                                          "https://www.sankei.com/flash/"};
-    if (!s->custom_news_feeds)
-        for (size_t i = 0; i < sizeof listings/sizeof *listings; ++i)
-            if (md_web_url_allowed(listings[i],host)) return append_news_feed(s,listings[i]);
-    return true;
+    /* A grant supplies a generic publisher index. An explicit feed replaces
+       these defaults through md_session_set_news_feed(). */
+    return s->custom_news_feeds || append_news_feed(s,probe);
 }
 
 bool md_session_set_web_budget(MdSession *s, size_t bytes) {

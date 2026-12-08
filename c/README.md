@@ -131,7 +131,7 @@ Historical compatibility remains in progress. The default finite code grammar ev
 
 ## Sources, documents and scientific models
 
-`Search Wikipedia for Earth.` and `Open candidate 1.` use separate authorized requests. A candidate receipt does not contain article text. On the Wikipedia route the second request retrieves a bounded introduction. Use `--state FILE --allow-web en.wikipedia.org` for this example. Typed Crossref and Europe PMC metadata requests use the same per-host acquisition boundary and return candidates when the service is reachable. Dated news requests can reuse previously acquired HTML or acquire articles from a configured feed. The article's publication timestamp determines its Japan date; if the article has none, a supported timestamp from the exact selected feed listing is retained with its listing action ID.
+`Search Wikipedia for Earth.` and `Open candidate 1.` use separate authorized requests. A candidate receipt does not contain article text. On the Wikipedia route the second request retrieves a bounded introduction. Use `--state FILE --allow-web en.wikipedia.org` for this example. Typed Crossref and Europe PMC metadata requests use the same per-host acquisition boundary and return candidates when the service is reachable. Dated news requests reuse recent authorized publisher indexes or explicitly configured feed listings, then retrieve article bodies separately. An article's publication timestamp determines its Japan date; an explicit feed timestamp is retained with its listing action ID when the article has no date.
 
 Repeat `--document FILE` to register up to eight documents with individual evidence IDs. On Windows an XLSX input may use `--document-sheet NAME` and is projected into the shared table operations with worksheet coordinates. A text-layer PDF may use `--document-page N` and provides its page number and source digest. Use `Find "term" in the document.` for exact source ranges. A scan can use the optional OCR reader described below. Unsupported PDF layouts, encrypted inputs and unsupported formula cells return a bounded refusal.
 
@@ -153,7 +153,7 @@ Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfi
 
 ## 会話で試す
 
-Windowsで今日のニュースを聞くには、`build\minidora.exe --state news.jsonl --allow-web news.web.nhk` を起動し、`今日のニュースは？` と入力します。記事に掲載日時があればその日時を、なければ選択したフィード一覧の日時とその根拠、引用箇所、出典URLを確認できます。同じ会話を開き直し、`記事1を選んで` と入力すると、保存した記事を参照できます。
+Windowsで今日のニュースを聞くには、`build\minidora.exe --state news.jsonl --allow-web news.web.nhk` を起動し、`今日のニュースは？` と入力します。許可したホストのトップページを候補一覧として使います。`--news-feed HTTPS_URL` を指定した場合は、許可ホスト内の明示フィードを一覧に使います。記事に掲載日時があればその日時を、明示フィードに掲載日時があればその一覧と根拠、引用箇所、出典URLを確認できます。同じ会話を開き直し、`記事1を選んで` と入力すると、保存した記事を参照できます。
 
 日常会話では活動の対象と肯否、相談の話題と焦点を保存します。たとえば仕事の相談を始め、何について困っているかを短く答えた後、同じ `--actor`、`--case`、`--state` で続きを話せます。会話履歴は `--history own`、特定の結果は `--result judgment-N` で確認できます。
 
@@ -165,7 +165,7 @@ Start with `--profiles EXISTING_DIRECTORY --document FILE`. In the chat, `/profi
 
 ## News and source reuse
 
-On Windows or a Linux build with HTTPS enabled, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader follows candidates from the authorized feed and returns excerpts with links. It uses an article's publication time when present, otherwise the timestamp on the exact selected feed listing, retained with its listing action ID. Repeat `--allow-web HOST` and `--news-feed HTTPS_URL` to include multiple sources. Every feed and article must match an authorized host. Each news request shares a total budget of up to 2,000,000 bytes, with at most 1,500,000 bytes per news response. Use `--web-max-bytes N` to lower the budget. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
+On Windows or a Linux build with HTTPS enabled, start with `--state news.jsonl --allow-web news.web.nhk` and ask `今日のニュースは？`. The reader uses each authorized host's top page as a candidate listing and returns excerpts with links. Supply `--news-feed HTTPS_URL` to use explicit listing URLs instead; every listing and article must match an authorized host. It uses an article's publication time when present, otherwise the timestamp on the exact selected listing when available, retained with its listing action ID. Each news request shares a total budget of up to 2,000,000 bytes, with at most 1,500,000 bytes per news response. Use `--web-max-bytes N` to lower the budget. An acquisition above its limit remains unresolved. `Open candidate 4.` resumes a saved listing. The journal preserves the bounded original entity and its SHA-256 for later citation.
 
 ## Retrying a request
 
