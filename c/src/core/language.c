@@ -5235,12 +5235,14 @@ static bool english_verb_inflection_matches(const Verb *verb, Slice form)
     return folded(form,progressive) || english_participle_matches(verb,form);
 }
 
-bool md_language_english_verb_lemma(const char *surface, size_t bytes,
-                                    char *lemma, size_t capacity)
+bool md_language_english_verb_frame(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity,
+                                    const char **japanese_meaning)
 {
     if (!surface || !bytes || !lemma || !capacity) return false;
     Slice form=slice(surface,bytes);
-    const char *winner=NULL;
+    const char *winner=NULL, *meaning=NULL;
+    bool meaning_unique=true;
     for (size_t table=0;table<2u;++table) {
         const Verb *inventory=table ? contextual_verbs : verbs;
         size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
@@ -5250,13 +5252,23 @@ bool md_language_english_verb_lemma(const char *surface, size_t bytes,
             if (!english_verb_inflection_matches(verb,form)) continue;
             if (winner && strcmp(winner,verb->en)) return false;
             winner=verb->en;
+            if (!verb->ja || !*verb->ja) meaning_unique=false;
+            else if (!meaning) meaning=verb->ja;
+            else if (strcmp(meaning,verb->ja)) meaning_unique=false;
         }
     }
     if (!winner) return false;
     size_t length=strlen(winner);
     if (length>=capacity) return false;
     memcpy(lemma,winner,length+1u);
+    if (japanese_meaning) *japanese_meaning=meaning_unique ? meaning : NULL;
     return true;
+}
+
+bool md_language_english_verb_lemma(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity)
+{
+    return md_language_english_verb_frame(surface,bytes,lemma,capacity,NULL);
 }
 
 static bool agentless_event_shape(const SentenceNode *node) {

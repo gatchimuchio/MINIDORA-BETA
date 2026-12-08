@@ -498,9 +498,21 @@ static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
     }
     if (c70_revision>=94u) {
         char lemma[128];
-        if (md_language_english_verb_lemma(s,n,lemma,sizeof lemma)) {
+        const char *meaning=NULL;
+        if (md_language_english_verb_frame(s,n,lemma,sizeof lemma,&meaning)) {
             const ChatLexeme *word=english_chat_word_exact(lemma,strlen(lemma),dialogue);
             if (word && english_chat_verb(word->kind)) return word;
+            if (c70_revision>=95u && meaning) {
+                const ChatLexeme *action=NULL;
+                for (size_t i=0;i<sizeof japanese_chat_action_lemmas/
+                                   sizeof *japanese_chat_action_lemmas;++i) {
+                    const ChatLexeme *candidate=&japanese_chat_action_lemmas[i].lexeme;
+                    if (strcmp(meaning,candidate->spelling)) continue;
+                    if (action && strcmp(action->value,candidate->value)) return NULL;
+                    action=candidate;
+                }
+                if (action) return action;
+            }
         }
     }
     return NULL;

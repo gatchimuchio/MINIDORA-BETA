@@ -12,6 +12,13 @@ bool md_language_letter_or_number(uint32_t codepoint);
 bool md_language_english_verb_lemma(const char *surface, size_t bytes,
                                     char *lemma, size_t capacity);
 
+/* Resolve a unique shared English verb frame. The Japanese meaning is
+   returned only when every matching frame has the same gloss; it does not
+   select a contextual sense or make a core judgment. */
+bool md_language_english_verb_frame(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity,
+                                    const char **japanese_meaning);
+
 typedef enum {
     MD_JAPANESE_VERB_U, MD_JAPANESE_VERB_KU, MD_JAPANESE_VERB_GU,
     MD_JAPANESE_VERB_SU, MD_JAPANESE_VERB_TSU, MD_JAPANESE_VERB_NU,
