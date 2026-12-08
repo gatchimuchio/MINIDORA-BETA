@@ -26,7 +26,6 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !define MUI_FINISHPAGE_RUN "$INSTDIR\bin\minidora.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start MINIDORA C17"
-!define MUI_FINISHPAGE_RUN_PARAMETERS "--state $\"$LOCALAPPDATA\MINIDORA\conversation.jsonl$\""
 VIProductVersion "0.1.0.90"
 VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
@@ -61,7 +60,6 @@ Section "MINIDORA C17" SEC_MAIN
 
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateDirectory "$LOCALAPPDATA\MINIDORA"
   WriteRegStr HKCU "${PRODUCT_KEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME} ${PRODUCT_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
@@ -71,7 +69,7 @@ Section "MINIDORA C17" SEC_MAIN
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   CreateDirectory "$SMPROGRAMS\MINIDORA C17"
   SetOutPath "$INSTDIR\bin"
-  CreateShortCut "$SMPROGRAMS\MINIDORA C17\MINIDORA.lnk" "$INSTDIR\bin\minidora.exe" '--state "$LOCALAPPDATA\MINIDORA\conversation.jsonl"'
+  CreateShortCut "$SMPROGRAMS\MINIDORA C17\MINIDORA.lnk" "$INSTDIR\bin\minidora.exe"
   CreateShortCut "$SMPROGRAMS\MINIDORA C17\English Guide.lnk" "$INSTDIR\docs\USER_GUIDE_EN.md"
   CreateShortCut "$SMPROGRAMS\MINIDORA C17\Japanese Guide.lnk" "$INSTDIR\docs\USER_GUIDE_JA.md"
 SectionEnd
