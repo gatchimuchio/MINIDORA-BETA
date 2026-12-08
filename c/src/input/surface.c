@@ -88,7 +88,7 @@ static const Lexeme japanese[] = {
     {"計算しないで",NOWANT}, {"しないで",NOWANT},
     {"お願いします",PLEASE}, {"下さい",PLEASE}, {"ください",PLEASE},
     {"いくつ",WHAT}, {"幾つ",WHAT}, {"何",WHAT}, {"誰",WHO}, {"だれ",WHO}, {"どなた",WHO},
-    {"どれ",WHICH}, {"どちら",WHICH}, {"どこ",WHERE}, {"いつ",WHEN}, {"です",COPULA}, {"だ",COPULA},
+    {"どれ",WHICH}, {"どちら",WHICH}, {"どこ",WHERE}, {"いつ",WHEN}, {"何時",WHEN}, {"です",COPULA}, {"だ",COPULA},
     {"になります",COPULA}, {"になる",COPULA},
     {"ではありません",NOT_COPULA}, {"ではない",NOT_COPULA}, {"じゃない",NOT_COPULA},
     {"もし",IF}, {"なら",THEN}, {"の場合",THEN}, {"ただし",UNLESS},
@@ -3012,6 +3012,10 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             if (original.tokens[i].kind == WHO || original.tokens[i].kind == WHICH ||
                 original.tokens[i].kind == WHERE || original.tokens[i].kind == WHAT)
                 ++variables;
+        if (original.profile.c70_revision>=109u) {
+            for (size_t i=original.at;i<original.end;++i)
+                if (original.tokens[i].kind==WHEN) ++variables;
+        }
         if (variables == 1u) {
             out->operation = "文脈回答";
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;

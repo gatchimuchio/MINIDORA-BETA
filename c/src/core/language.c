@@ -445,6 +445,7 @@ typedef struct {
     bool compose_dialogue;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
+    bool time_question;
     const Modifier *manner;
 } Clause;
 
@@ -528,13 +529,20 @@ static bool folded(Slice s, const char *key) {
         if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
     return true;
 }
-typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE } DialogueWhKind;
+typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE, DIALOGUE_WH_TIME } DialogueWhKind;
+static const char *const dialogue_time_en[] = {"when"};
+static const char *const dialogue_time_ja[] = {"いつ","何時"};
 
 static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
     static const char *const en_entity[] = {"what","who","whom","which"};
     static const char *const ja_entity[] = {"何","なに","なん","誰","だれ","どなた","どちら","どれ"};
     static const char *const en_site[] = {"where"};
     static const char *const ja_site[] = {"どこ"};
+    const char *const *time = english ? dialogue_time_en : dialogue_time_ja;
+    size_t time_count = english ? sizeof dialogue_time_en/sizeof *dialogue_time_en :
+                                  sizeof dialogue_time_ja/sizeof *dialogue_time_ja;
+    for (size_t i=0;i<time_count;++i)
+        if (english ? folded(word,time[i]) : exact(word,time[i])) return DIALOGUE_WH_TIME;
     const char *const *site = english ? en_site : ja_site;
     size_t site_count = english ? sizeof en_site/sizeof *en_site : sizeof ja_site/sizeof *ja_site;
     for (size_t i=0;i<site_count;++i)
@@ -547,8 +555,10 @@ static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
 }
 
 static bool dialogue_wh_nominal(Slice word, bool english) {
-    return dialogue_wh_kind(word,english) != DIALOGUE_WH_NONE;
+    DialogueWhKind kind=dialogue_wh_kind(word,english);
+    return kind==DIALOGUE_WH_ENTITY || kind==DIALOGUE_WH_SITE;
 }
+
 static const ArgumentRelation *argument_relation(unsigned role) {
     for (size_t i = 0; i < sizeof(argument_relations)/sizeof(*argument_relations); ++i)
         if (argument_relations[i].role == role) return &argument_relations[i];
@@ -597,6 +607,17 @@ static bool consume_prefix(Slice *s, const char *prefix) {
     s->text += n;
     s->bytes -= n;
     return true;
+}
+
+static bool dialogue_time_question_prefix(Slice *surface) {
+    for (size_t i=0;i<sizeof dialogue_time_ja/sizeof *dialogue_time_ja;++i) {
+        Slice rest=*surface;
+        if (!consume_prefix(&rest,dialogue_time_ja[i])) continue;
+        (void)consume_prefix(&rest,"に");
+        *surface=trim(rest);
+        return true;
+    }
+    return false;
 }
 
 static bool time_available(Time time, bool observations) {
@@ -2842,7 +2863,11 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     bool stranded_wh = false;
     unsigned stranded_role=0;
     DialogueWhKind wh_kind=question && !shared && n ? dialogue_wh_kind(start[0],true) : DIALOGUE_WH_NONE;
-    if (wh_kind != DIALOGUE_WH_NONE && n > 1u) {
+    if (wh_kind==DIALOGUE_WH_TIME && n>1u) {
+        frame.time_question=true;
+        ++start;
+        --n;
+    } else if (wh_kind != DIALOGUE_WH_NONE && n > 1u) {
         Slice variable = start[0];
         bool third=false, simple=false;
         const char *be=NULL;
@@ -2905,6 +2930,17 @@ static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *
 
 static bool japanese_arguments(Slice s, Clause *c) {
     s = trim(s);
+    if (c->interaction_activity && c->mood==QUESTION && !c->time_question) {
+        Slice rest=s;
+        if (dialogue_time_question_prefix(&rest)) {
+            Clause trial=*c;
+            trial.time_question=true;
+            if (japanese_arguments(rest,&trial)) {
+                *c=trial;
+                return true;
+            }
+        }
+    }
     if (!s.bytes) {
         if (c->compose_dialogue && !present(&c->subject)) {
             static const char speaker[] = "私";
@@ -6852,7 +6888,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         followup.sentence.nodes[0].mood!=QUESTION) return false;
     const Clause *asked=&followup.sentence.nodes[0].clause;
     unsigned role=0;
-    if (!asked->verb || !dialogue_question_role(asked,&role)) return false;
+    bool time_question=asked->time_question;
+    if (!asked->verb || (!time_question && !dialogue_question_role(asked,&role))) return false;
 
     MdChatResult spans;
     MdChatStatus selected=md_chat_select(MD_CHAT_EXTRACT,statement,statement_bytes,0,statement_bytes,
@@ -6863,6 +6900,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     Entity answer={0};
     RoleConstraint answer_allowed={0};
     bool found=false, answer_source_english=false;
+    Time answer_time=TIME_NONE;
     for (size_t i=0;i<spans.count;++i) {
         MdChatSpan span=spans.spans[i];
         if (span.begin>=span.end || span.end>statement_bytes) return false;
@@ -6887,7 +6925,15 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 !factual_clause_path(&sentence,0,node_index)) continue;
             const Clause *candidate=&node->clause;
             if (candidate->verb!=asked->verb ||
-                !role_edit_clause_matches(candidate,asked,role,&candidate_context)) continue;
+                !role_edit_clause_matches(candidate,asked,time_question ? 0u : role,&candidate_context)) continue;
+            if (time_question) {
+                if (candidate->time==TIME_NONE) continue;
+                if (found && answer_time!=candidate->time) return false;
+                answer_time=candidate->time;
+                answer_source_english=source_english;
+                found=true;
+                continue;
+            }
             RoleConstraint allowed={0};
             const Entity *entity=dialogue_role_entity(candidate,role,&allowed);
             if (!entity) continue;
@@ -6905,6 +6951,14 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     if (!found) return false;
 
     MdWriter writer={out,0,capacity,true};
+    if (time_question) {
+        if (answer_time<=TIME_NONE || (size_t)answer_time>=sizeof times/sizeof *times) return false;
+        const char *label=followup.english ? times[answer_time].en : times[answer_time].ja;
+        if (!label) return false;
+        md_write(&writer,label);
+        md_write(&writer,followup.english ? "." : "です。");
+        return writer.ok && writer.len>0;
+    }
     if (!write_dialogue_entity(&writer,&answer,followup.english,true,
                                answer_source_english,answer_allowed)) return false;
     md_write(&writer,followup.english ? "." : "です。");
