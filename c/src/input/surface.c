@@ -7344,7 +7344,7 @@ static bool class_term(const char *s,MdSurfaceSpan span)
 /* A definite class statement from the speaker is a premise. Restrict this
  * grammar to explicit nominal terms; an event, advice or a compound clause
  * belongs to its own grammar. */
-static bool discourse_class(const char *s,MdSurfaceSpan line,MdSurfaceDocument *out)
+static bool discourse_class(const char *s,MdSurfaceSpan line,bool contextual_pronouns,MdSurfaceDocument *out)
 {
     MdSurfaceSpan original=line;
     static const char *const stops[]={"。","？","?",".","!"};
@@ -7369,25 +7369,30 @@ static bool discourse_class(const char *s,MdSurfaceSpan line,MdSurfaceDocument *
         break;
     }
     if (!subject.end) {
-        static const char *const copulas[]={" is not an "," is not a "," is an "," is a "};
+        static const char *const copulas[]={" are not an "," are not a "," are an "," are a ",
+                                            " is not an "," is not a "," is an "," is a "};
         static const char *const articles[]={" not an "," not a "," an "," a "};
-        query=dialogue_prefix(s,line,(const char *const[]){"is "},1)!=0;
+        static const char *const query_copulas[]={"are ","is "};
+        size_t query_length=dialogue_prefix(s,line,query_copulas,sizeof query_copulas/sizeof *query_copulas);
+        query=query_length!=0;
         if (qmark && !query) return false;
-        if (query) line.begin+=3;
+        if (query) line.begin+=query_length;
         for (size_t i=line.begin+1;i<line.end;++i) {
-            for (size_t k=0;k<4;++k) {
+            size_t forms=query ? sizeof articles/sizeof *articles : sizeof copulas/sizeof *copulas;
+            for (size_t k=0;k<forms;++k) {
                 const char *form=query ? articles[k] : copulas[k];
                 if (!dialogue_prefix(s,(MdSurfaceSpan){i,line.end},&form,1)) continue;
                 subject=(MdSurfaceSpan){line.begin,i};object=(MdSurfaceSpan){i+strlen(form),line.end};
-                negative=k<2;break;
+                negative=query ? k<2 : (k<2 || (k>=4 && k<6));break;
             }
             if (subject.end) break;
         }
     }
     if (!class_term(s,subject) || !class_term(s,object)) return false;
-    static const char *const anaphors[]={"それ","it"};
-    bool pronoun=false;
-    for (size_t i=0;i<2;++i) if (phrase_is(s+subject.begin,subject.end-subject.begin,anaphors[i])) pronoun=true;
+    bool pronoun=contextual_pronouns ?
+        md_language_is_third_person_pronoun(s+subject.begin,subject.end-subject.begin) :
+        phrase_is(s+subject.begin,subject.end-subject.begin,"それ") ||
+        phrase_is(s+subject.begin,subject.end-subject.begin,"it");
     *out=(MdSurfaceDocument){0};out->count=1;
     out->clauses[0]=(MdSurface){.kind=MD_SURFACE_RELATION,.span=original,.subject=subject,.object=object,
         .negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
@@ -7403,10 +7408,10 @@ static bool actor_term(const char *s,size_t bytes,char dest[MD_ACTOR_TERM])
     memcpy(dest,s,bytes);dest[bytes]='\0';return true;
 }
 
-bool md_surface_actor_input(const char *text,size_t bytes,MdActorInput *out)
+bool md_surface_actor_input_versioned(const char *text,size_t bytes,unsigned input_revision,MdActorInput *out)
 {
-    if (!text || !out || !bytes || bytes>1024 || memchr(text,0,bytes)) return false;
-    *out=(MdActorInput){0};
+    if (!text || !out || !bytes || bytes>1024 || memchr(text,0,bytes) || input_revision<84u) return false;
+    *out=(MdActorInput){.input_revision=input_revision};
     static const struct {const char *words;MdActorOperation op;} commands[]={
         {"会話をまたぐ記憶をオンにして",MD_ACTOR_ENABLE},{"会話をまたぐ記憶をオフにして",MD_ACTOR_DISABLE},
         {"会話をまたぐ記憶の設定を確認して",MD_ACTOR_INSPECT},{"記憶の設定を確認して",MD_ACTOR_INSPECT},
@@ -7439,10 +7444,11 @@ bool md_surface_actor_input(const char *text,size_t bytes,MdActorInput *out)
         out->operation=MD_ACTOR_CORRECT;return true;
     }
     MdSurfaceDocument doc={0};
-    if(!discourse_class(clause,line,&doc)) {
+    bool contextual_pronouns=input_revision>=85u;
+    if(!discourse_class(clause,line,contextual_pronouns,&doc)) {
         /* In a scoped assertion Japanese can omit the final copula. */
         memcpy(clause+line.end,"です",sizeof("です"));line.end+=strlen("です");
-        if(!discourse_class(clause,line,&doc))return false;
+        if(!discourse_class(clause,line,contextual_pronouns,&doc))return false;
     }
     const MdSurface *c=&doc.clauses[0];
     if(!actor_term(clause+c->subject.begin,c->subject.end-c->subject.begin,out->subject) ||
@@ -7450,6 +7456,11 @@ bool md_surface_actor_input(const char *text,size_t bytes,MdActorInput *out)
     out->operation=strstr(c->operation,"照会")?MD_ACTOR_QUERY:MD_ACTOR_ASSERT;
     out->negative=c->negative_relation;out->pronoun=strstr(c->operation,"代名詞")!=NULL;
     return true;
+}
+
+bool md_surface_actor_input(const char *text,size_t bytes,MdActorInput *out)
+{
+    return md_surface_actor_input_versioned(text,bytes,84u,out);
 }
 
 static bool named_return_surface(const char *text,size_t bytes,MdSurfaceDocument *out,bool explicit_only)
@@ -7505,7 +7516,7 @@ static bool named_return_surface(const char *text,size_t bytes,MdSurfaceDocument
         if (!marker) { marker=dialogue_prefix(text,tail,open_ja,4); opening=marker!=0; }
         if (!marker) {
             if (explicit_only) return false;
-            if (!discourse_class(text,dialogue_trim(text,(MdSurfaceSpan){0,bytes}),out)) return false;
+            if (!discourse_class(text,dialogue_trim(text,(MdSurfaceSpan){0,bytes}),false,out)) return false;
             /* The copula alone cannot choose between a class premise, a
              * knowledge question, or another previously defined operation.
              * Only fill an unbound clause or bind a typed relation subject. */
@@ -7944,7 +7955,7 @@ static bool hypothesis_request(const char *text,size_t bytes,MdSurfaceDocument *
         if (!specialized_quote(&c,&statement)) return false;
     } else if (!specialized_quote(&c,&statement) ||
                !take_phrase(&c,"の仮説候補を出して")) return false;
-    if (c.at!=c.end || !discourse_class(text,statement,out)) return false;
+    if (c.at!=c.end || !discourse_class(text,statement,false,out)) return false;
     if (strcmp(out->clauses[0].operation,"前提提示")) return false;
     out->clauses[0].operation="仮説候補";
     out->clauses[0].span=(MdSurfaceSpan){0,bytes};

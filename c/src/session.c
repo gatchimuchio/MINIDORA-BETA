@@ -2681,8 +2681,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     }
     if (st==MD_OK && pdf && !seal_pdf_origin(&input,&s->attachment)) return MD_REJECTED;
     MdActorInput actor_input;
+    unsigned actor_input_revision=grammar>=MD_INPUT_C70_R85 ? 85u : 84u;
     if (st==MD_OK && s->actor_lease && !document && !structured && grammar>=MD_INPUT_C70_R8 &&
-        md_surface_actor_input(text,n,&actor_input)) {
+        md_surface_actor_input_versioned(text,n,actor_input_revision,&actor_input)) {
         if (!md_actor_exchange(s->actor_lease,turn,text,n,&actor_input,replay_decision!=NULL,s->actor_views[turn-1]) ||
             !actor_request(s,turn,n,&input)) return MD_REJECTED;
     } else if (s->actor_lease && !md_actor_turn_available(s->actor_lease,turn)) return MD_REJECTED;
@@ -3194,7 +3195,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
     if (s->accepted_turns==plan && !conclude_without_sources) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R84,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R85,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -3501,7 +3502,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R84,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R85,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -3549,7 +3550,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R84,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R85,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;

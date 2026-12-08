@@ -13,12 +13,14 @@ typedef enum {
 typedef struct {
     MdActorOperation operation;
     char scope[MD_ACTOR_TERM],subject[MD_ACTOR_TERM],object[MD_ACTOR_TERM],before[MD_ACTOR_TERM];
+    unsigned input_revision;
     bool negative,pronoun;
 } MdActorInput;
 typedef struct MdActorMemory MdActorMemory;
 typedef struct MdActorLease MdActorLease;
 
 bool md_surface_actor_input(const char *raw,size_t bytes,MdActorInput *out);
+bool md_surface_actor_input_versioned(const char *raw,size_t bytes,unsigned input_revision,MdActorInput *out);
 MdActorMemory *md_actor_memory_open(const char *root,const char *actor,const char *conversation);
 void md_actor_memory_close(MdActorMemory *m);
 const char *md_actor_state_path(const MdActorMemory *m);

@@ -4479,6 +4479,17 @@ static bool third_person_reference(const Pronoun *pronoun) {
            pronoun == &pronouns[P_IT] || pronoun == &pronouns[P_THEY];
 }
 
+bool md_language_is_third_person_pronoun(const char *text, size_t bytes) {
+    if (!text || !bytes || bytes > 80u || !md_utf8_valid(text,bytes) || memchr(text,'\0',bytes))
+        return false;
+    Slice value = slice(text,bytes);
+    for (size_t i = 0; i < sizeof(pronouns)/sizeof(*pronouns); ++i) {
+        if (!third_person_reference(&pronouns[i])) continue;
+        if (folded(value,pronouns[i].en) || exact(value,pronouns[i].ja)) return true;
+    }
+    return false;
+}
+
 static bool referent_compatible(const Entity *candidate, const Entity *reference,
                                 const Entity *exclude, ReferentIdentity identity) {
     if (!present(candidate) ||

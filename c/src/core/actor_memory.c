@@ -208,7 +208,9 @@ static bool transition(MdActorLease *l,const char *conversation,size_t turn,cons
     md_write(&w,"{");property(&w,"actor",l->memory->actor);md_write(&w,",");property(&w,"case",conversation);
     md_write(&w,",\"turn\":");number(&w,turn);md_write(&w,",\"revision\":");number(&w,revision);
     md_write(&w,",");property(&w,"epoch",l->epoch);md_write(&w,"}");
-    MdWriter q={request,0,sizeof request,true};md_write(&q,"{\"text\":");md_quote_n(&q,raw,bytes);md_write(&q,"}");
+    MdWriter q={request,0,sizeof request,true};md_write(&q,"{\"text\":");md_quote_n(&q,raw,bytes);
+    if(input->input_revision>=85u) {md_write(&q,",\"input_revision\":");number(&q,input->input_revision);}
+    md_write(&q,"}");
     MdWriter v={e->view,0,sizeof e->view,true};
     md_write(&v,"{\"種別\":\"主体記憶\",");property(&v,"判定",outcome);md_write(&v,",\"採用\":");
     md_write(&v,accepted?"true":"false");md_write(&v,",\"共有\":");md_write(&v,l->share?"true":"false");
@@ -279,9 +281,22 @@ static bool read_entry(void *context,const char *a,const char *b,const char *c,c
     int ti=md_json_get(&j,0,"turn");MdActorInput in;
     if(!conversation || !raw || ti<0 || j.nodes[ti].kind!=MD_JSON_NUMBER)return false;
     if(!strncmp(raw,"withdraw:",9) && record_turn(raw+9)) {
-        in=(MdActorInput){.operation=MD_ACTOR_WITHDRAW};
+        in=(MdActorInput){.operation=MD_ACTOR_WITHDRAW,.input_revision=84u};
         memcpy(in.before,raw+9,strlen(raw+9)+1);
-    } else if(!md_surface_actor_input(raw,strlen(raw),&in))return false;
+    } else {
+        unsigned input_revision=84u;
+        int version=md_json_get(&k,0,"input_revision");
+        if(version>=0) {
+            char *end=NULL;
+            unsigned long parsed;
+            if(k.nodes[version].kind!=MD_JSON_NUMBER || !k.nodes[version].text_len ||
+               k.nodes[version].text_len>8u) return false;
+            parsed=strtoul(k.nodes[version].text,&end,10);
+            if(!end || *end || parsed<84u || parsed>10000u) return false;
+            input_revision=(unsigned)parsed;
+        }
+        if(!md_surface_actor_input_versioned(raw,strlen(raw),input_revision,&in))return false;
+    }
     return transition(l,conversation,(size_t)strtoul(j.nodes[ti].text,NULL,10),raw,strlen(raw),&in,true,a,b,c,d);
 }
 

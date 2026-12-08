@@ -179,6 +179,9 @@ unsigned md_language_known_noun_types(const char *text, size_t bytes);
 /* Copy the single attested English base of an explicitly plural noun. */
 bool md_language_plural_base(const char *word, size_t bytes, char *out, size_t capacity);
 
+/* Classify a complete third-person pronoun using the shared bilingual lexicon. */
+bool md_language_is_third_person_pronoun(const char *text, size_t bytes);
+
 typedef enum {
     MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN
 } MdLanguageLink;
