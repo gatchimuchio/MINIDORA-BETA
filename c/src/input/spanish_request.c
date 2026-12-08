@@ -216,7 +216,7 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
     else if (!revision(cmd, &op)) {
         const char *from = NULL, *to = NULL, *style = "preserve";
         Phrase content = v;
-        bool bound = false, notice = false;
+        bool bound = false;
         size_t sep = v.b;
         while (sep < v.e && text[sep] != ':' && !(v.e - sep >= 3 && !memcmp(text + sep, "：", 3)))
             ++sep;
@@ -229,7 +229,7 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
                 from = "en";
                 (void)take(&head, "this ", false);
                 if (extended10)
-                    notice = take(&head,"notice ",false);
+                    (void)take(&head,"notice ",false);
                 if (take(&head, "from ", false))
                     from = lang(&head, false);
                 if (take(&head, "into ", false) || take(&head, "to ", false))
@@ -243,7 +243,7 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
                 if (take(&head, "al ", false) || take(&head, "a ", false))
                     to = lang(&head, false);
             } else if (take(&head, "次の文を", false) || take(&head, "次の文章を", false) ||
-                       (extended10 && (notice = take(&head,"次のお知らせを",false)))) {
+                       (extended10 && take(&head,"次のお知らせを",false))) {
                 from = "ja";
                 const char *first = lang(&head, false);
                 if (first && take(&head, "から", false)) {
@@ -289,12 +289,12 @@ static bool span_request(const char *text, size_t bytes, MdSurfaceDocument *out,
         op.output_locale = to;
         op.output_format = from;
         op.style = style;
-        if (extended10 && !notice && strcmp(from,"es") && strcmp(to,"es") && !strcmp(style,"preserve")) {
+        if (extended10 && strcmp(from,"es") && strcmp(to,"es")) {
             op.kind = MD_SURFACE_CHAT;
             op.operation = "翻訳";
             op.object_kind = MD_SURFACE_TARGET_TEXT;
             op.output_format = NULL;
-            op.style = NULL;
+            op.style = !strcmp(style,"polite") ? "丁寧" : NULL;
         }
     }
     out->count = 1;
