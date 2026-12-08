@@ -5343,7 +5343,8 @@ static bool bind_place_reference(const Sentence *sentence, size_t index, Clause 
 enum { OMISSION_SLOT_LIMIT = 3 + CLAUSE_ARGUMENT_LIMIT };
 typedef struct {
     const Referent *current[OMISSION_SLOT_LIMIT], *result[OMISSION_SLOT_LIMIT];
-    unsigned matches, score, best_score;
+    const Referent *consensus[OMISSION_SLOT_LIMIT];
+    unsigned matches, score, best_score, stable_roles;
     bool found, prefer_roles;
 } OmissionSearch;
 
@@ -5357,8 +5358,21 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
             search->found = true;
             search->best_score = search->score;
             search->matches = 0u;
+            if (search->prefer_roles) {
+                search->stable_roles = missing;
+                for (size_t i = 0; i < slot_count; ++i) search->consensus[i] = search->current[i];
+            }
         }
         if (!search->prefer_roles || search->score == search->best_score) {
+            if (search->prefer_roles) {
+                for (size_t i = 0; i < slot_count; ++i) {
+                    unsigned bit = 1u << i;
+                    if ((search->stable_roles & bit) && search->consensus[i] != search->current[i]) {
+                        search->stable_roles &= ~bit;
+                        search->consensus[i] = NULL;
+                    }
+                }
+            }
             if (search->matches < 2u) {
                 for (size_t i = 0; i < slot_count; ++i) search->result[i] = search->current[i];
                 ++search->matches;
@@ -5472,22 +5486,30 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     }
     OmissionSearch search = seed;
     search_omissions(discourse,slots,constraints,expected_roles,unresolved,slot_count,0,&search);
+    unsigned bind_roles = missing;
     if (search.matches != 1u) {
-        if (!required) return true;
-        unsigned mandatory = required;
-        OmissionSearch required_search = seed;
-        if (required_search.current[0]) mandatory &= ~1u;
-        search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,0,&required_search);
-        if (required_search.matches != 1u) return false;
-        search = required_search;
+        if (!required) {
+            if (!search.prefer_roles || !search.matches) return true;
+            bind_roles = search.stable_roles;
+        } else {
+            unsigned mandatory = required;
+            OmissionSearch required_search = seed;
+            if (required_search.current[0]) mandatory &= ~1u;
+            search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,0,&required_search);
+            if (required_search.matches != 1u) return false;
+            search = required_search;
+            bind_roles = mandatory;
+        }
     }
-    if (search.result[0] && !constraints[0].types && !search.result[0]->subject) return false;
-    /* An unresolved concept still competes during search. Only a unique
-       assignment across all candidates can be bound, with proof for each role. */
+    if (seed.current[0] && search.result[0]) bind_roles |= 1u;
+    if ((bind_roles & 1u) && search.result[0] && !constraints[0].types && !search.result[0]->subject)
+        return false;
+    /* Bind only roles shared by the best assignments, with proof for each role. */
     for (size_t i = 0; i < slot_count; ++i)
-        if (search.result[i] && argument_match(&search.result[i]->entity,constraints[i]) != ROLE_MATCH) return false;
+        if (search.result[i] && (bind_roles & (1u << i)) &&
+            argument_match(&search.result[i]->entity,constraints[i]) != ROLE_MATCH) return false;
     for (size_t i = 0; i < slot_count; ++i) {
-        if (!search.result[i]) continue;
+        if (!search.result[i] || !(bind_roles & (1u << i))) continue;
         bind_referent(slots[i],search.result[i],used);
         if (i == 2) clause->adjunct = link;
         if (new_argument[i] && !clause_add_argument(clause,expected_roles[i],*slots[i])) return false;
