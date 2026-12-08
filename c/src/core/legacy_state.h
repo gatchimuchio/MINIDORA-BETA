@@ -12,6 +12,9 @@ bool md_legacy_state_history(const MdLegacyState *state,size_t page,const char *
                              MdHistoryVisitor visit,void *context);
 MdStatus md_legacy_state_lookup_input(const MdLegacyState *state,const char *input_id,
                                       unsigned version,MdResult *result);
+bool md_legacy_state_input_matches(const MdLegacyState *state,const char *input_id,
+                                   unsigned version,const char *input,size_t bytes,
+                                   bool structured,bool *found);
 void md_legacy_state_close(MdLegacyState *state);
 
 #endif

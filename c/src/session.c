@@ -3932,8 +3932,16 @@ MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size
                                const char *input,size_t n,bool structured,MdResult *out) {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
-    if (!s || !s->journal || !external_id_valid(id) || !positive_version(version) || !input ||
+    if (!s || !external_id_valid(id) || !positive_version(version) || !input ||
         !n || n>MD_RECORD_LIMIT || memchr(input,0,n) || !md_utf8_valid(input,n)) return MD_REJECTED;
+    if (s->legacy_state) {
+        bool found=false;
+        bool matches=md_legacy_state_input_matches(s->legacy_state,id,version,input,n,structured,&found);
+        if (found) return matches ? md_session_lookup_input(s,id,version,out) :
+            line_error(out,s->english?"The input ID and version already bind different content.":
+                                      "この入力IDと版には別の内容が登録されています。",MD_REJECTED);
+    }
+    if (!s->journal) return MD_REJECTED;
     char digest[65],wire[MD_WIRE_CAP];
     if (!md_artifact_sha256(input,n,digest)) return MD_ERROR;
     MdAdmission *entry=find_admission(s,id,version);
@@ -4426,9 +4434,10 @@ static MdSession *open_configured(const char *actor, const char *conversation, c
         if (!legacy) { free(legacy_path);md_session_close(s);return NULL; }
         utf8_path=legacy_path;
     }
-    MdJournal *journal = wait ? md_journal_open_request(utf8_path,existing,&s->writer_collision) :
-                         existing ? md_journal_open_existing(utf8_path) : md_journal_open(utf8_path);
-    bool journal_ready=journal ? md_journal_replay(journal,replay_group,s) : legacy && existing;
+    bool existing_only=existing && !legacy;
+    MdJournal *journal = wait ? md_journal_open_request(utf8_path,existing_only,&s->writer_collision) :
+                         existing_only ? md_journal_open_existing(utf8_path) : md_journal_open(utf8_path);
+    bool journal_ready=journal && md_journal_replay(journal,replay_group,s);
     free(legacy_path);
     if (!journal_ready || (actor_root && !(s->actor_lease=md_actor_lease(s->actor_memory))) ||
         strcmp(s->scope.conversation,conversation)) {

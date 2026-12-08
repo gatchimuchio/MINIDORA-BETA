@@ -490,6 +490,22 @@ MdStatus md_legacy_state_lookup_input(const MdLegacyState *state,const char *inp
     return MD_REJECTED;
 }
 
+bool md_legacy_state_input_matches(const MdLegacyState *state,const char *input_id,
+                                   unsigned version,const char *input,size_t bytes,
+                                   bool structured,bool *found)
+{
+    if (!found) return false;
+    *found=false;
+    if (!state || !input_id || !input) return false;
+    for (size_t i=0;i<state->count;++i) {
+        const MdLegacyTurn *turn=&state->turns[i];
+        if (turn->version!=version || strcmp(turn->input_id,input_id)) continue;
+        *found=true;
+        return !structured && strlen(turn->input)==bytes && !memcmp(turn->input,input,bytes);
+    }
+    return false;
+}
+
 bool md_legacy_state_history(const MdLegacyState *state,size_t page,const char *result_id,
                              MdHistoryVisitor visit,void *context)
 {
