@@ -14776,63 +14776,96 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
                                         md_language_observe(source,end-begin,NULL,&observation);
     if (!recognized || !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
 
-    /* Invite the speaker to elaborate on what they brought up.
-       The observation is scoped to this response. It creates no fact about a person. */
-    static const struct {
-        MdLanguageObservationKind kind;
-        const char *en, *ja;
-    } openings[] = {
-        {MD_LANGUAGE_STATE_WELLBEING,
-         "Would it help to talk about how you've been feeling physically?",
-         "体の調子について、気になることがあれば聞かせてください。"},
-        {MD_LANGUAGE_STATE_MOOD,
-         "Would you like to talk about what brought up that feeling?",
-         "その気持ちについて、話せるところから聞かせてください。"},
-        {MD_LANGUAGE_STATE_WORKLOAD,
-         "Would you like to talk through what's been on your mind about your schedule?",
-         "予定や抱えていることを、一緒に整理しましょうか？"},
-        {MD_LANGUAGE_STATE_READINESS,
-         "What are you getting ready for?",
-         "何に向けた準備か、よければ聞かせてください。"}
-    };
     char message[640] = "";
     MdWriter reply = {message,0,sizeof(message),true};
     bool english = observation.source_english;
-    const char *opening = NULL;
-    for (size_t i = 0; i < sizeof openings / sizeof openings[0]; ++i) {
-        if (openings[i].kind != observation.kind) continue;
-        opening = english ? openings[i].en : openings[i].ja;
-        break;
-    }
-    if (!opening || !observation.state_english) return MD_ERROR;
-
-    if (observation.negative) {
+    if (ctx->grammar >= MD_INPUT_C70_R102) {
+        if (!observation.state) return MD_ERROR;
         if (english) {
-            md_write(&reply,"You said you ");
-            md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ? "didn't feel " :
-                           observation.tense == MD_LANGUAGE_TENSE_FUTURE ? "won't feel " : "don't feel ");
+            if (!observation.state_english) return MD_ERROR;
+            if (observation.negative) {
+                md_write(&reply,"You said you ");
+                md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ? "didn't feel " :
+                               observation.tense == MD_LANGUAGE_TENSE_FUTURE ? "won't feel " : "don't feel ");
+                md_write(&reply,observation.state_english);
+                md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ?
+                         ". Would you like to share more about what was happening then?" :
+                         ". Would you like to say more about what would help?");
+            } else if (observation.tense == MD_LANGUAGE_TENSE_PAST) {
+                md_write(&reply,"You said you felt ");
+                md_write(&reply,observation.state_english);
+                md_write(&reply,". Would you like to share more about that?");
+            } else if (observation.tense == MD_LANGUAGE_TENSE_FUTURE) {
+                md_write(&reply,"You expect to feel ");
+                md_write(&reply,observation.state_english);
+                md_write(&reply,". What are you hoping for?");
+            } else {
+                md_write(&reply,"You mentioned feeling ");
+                md_write(&reply,observation.state_english);
+                md_write(&reply,". Would you like to say more about it?");
+            }
+        } else {
+            size_t predicate_begin = observation.predicate_source.begin;
+            size_t predicate_end = observation.predicate_source.end;
+            if (predicate_begin >= predicate_end || predicate_end > end-begin) return MD_ERROR;
+            md_write(&reply,"「");
+            md_write_n(&reply,source+predicate_begin,predicate_end-predicate_begin);
+            md_write(&reply,"」なんですね。よければ、そのことについてもう少し聞かせてください。");
+        }
+    } else {
+        /* Keep the response contract of saved input versions. */
+        static const struct {
+            MdLanguageObservationKind kind;
+            const char *en, *ja;
+        } openings[] = {
+            {MD_LANGUAGE_STATE_WELLBEING,
+             "Would it help to talk about how you've been feeling physically?",
+             "体の調子について、気になることがあれば聞かせてください。"},
+            {MD_LANGUAGE_STATE_MOOD,
+             "Would you like to talk about what brought up that feeling?",
+             "その気持ちについて、話せるところから聞かせてください。"},
+            {MD_LANGUAGE_STATE_WORKLOAD,
+             "Would you like to talk through what's been on your mind about your schedule?",
+             "予定や抱えていることを、一緒に整理しましょうか？"},
+            {MD_LANGUAGE_STATE_READINESS,
+             "What are you getting ready for?",
+             "何に向けた準備か、よければ聞かせてください。"}
+        };
+        const char *opening = NULL;
+        for (size_t i = 0; i < sizeof openings / sizeof openings[0]; ++i) {
+            if (openings[i].kind != observation.kind) continue;
+            opening = english ? openings[i].en : openings[i].ja;
+            break;
+        }
+        if (!opening || !observation.state_english) return MD_ERROR;
+        if (observation.negative) {
+            if (english) {
+                md_write(&reply,"You said you ");
+                md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ? "didn't feel " :
+                               observation.tense == MD_LANGUAGE_TENSE_FUTURE ? "won't feel " : "don't feel ");
+                md_write(&reply,observation.state_english);
+                md_write(&reply,". ");
+            }
+            opening = english ? "Is there anything about how you do feel that you'd like to share?" :
+                                "どんな調子か、もう少し聞いてもいいですか？";
+        } else if (observation.tense == MD_LANGUAGE_TENSE_FUTURE) {
+            opening = english ? "What are you expecting from that situation?" :
+                                "これからのことについて、よければもう少し聞かせてください。";
+        } else if (english) {
+            md_write(&reply,"You mentioned feeling ");
             md_write(&reply,observation.state_english);
             md_write(&reply,". ");
+        } else if (observation.kind == MD_LANGUAGE_STATE_WELLBEING &&
+                   (!strcmp(observation.state,"疲労") || !strcmp(observation.state,"眠気"))) {
+            opening = observation.tense == MD_LANGUAGE_TENSE_PAST ?
+                      "疲れのこと、話したいことがあれば聞かせてください。" :
+                      "少し休める時間はありそうですか？ 話したいことがあれば聞かせてください。";
+        } else if (observation.kind == MD_LANGUAGE_STATE_MOOD &&
+                   (!strcmp(observation.state,"喜び") || !strcmp(observation.state,"安心"))) {
+            opening = "よかったですね。どんなことがあったのか、よければ聞かせてください。";
         }
-        opening = english ? "Is there anything about how you do feel that you'd like to share?" :
-                            "どんな調子か、もう少し聞いてもいいですか？";
-    } else if (observation.tense == MD_LANGUAGE_TENSE_FUTURE) {
-        opening = english ? "What are you expecting from that situation?" :
-                            "これからのことについて、よければもう少し聞かせてください。";
-    } else if (english) {
-        md_write(&reply,"You mentioned feeling ");
-        md_write(&reply,observation.state_english);
-        md_write(&reply,". ");
-    } else if (observation.kind == MD_LANGUAGE_STATE_WELLBEING &&
-               (!strcmp(observation.state,"疲労") || !strcmp(observation.state,"眠気"))) {
-        opening = observation.tense == MD_LANGUAGE_TENSE_PAST ?
-                  "疲れのこと、話したいことがあれば聞かせてください。" :
-                  "少し休める時間はありそうですか？ 話したいことがあれば聞かせてください。";
-    } else if (observation.kind == MD_LANGUAGE_STATE_MOOD &&
-               (!strcmp(observation.state,"喜び") || !strcmp(observation.state,"安心"))) {
-        opening = "よかったですね。どんなことがあったのか、よければ聞かせてください。";
+        md_write(&reply,opening);
     }
-    md_write(&reply,opening);
     if (!reply.ok) return MD_ERROR;
 
     d->locale = j->nodes[lang].text;

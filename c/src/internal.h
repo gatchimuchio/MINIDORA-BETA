@@ -208,6 +208,14 @@ static inline void md_write(MdWriter *w, const char *s) {
     w->buf[w->len] = '\0';
 }
 
+static inline void md_write_n(MdWriter *w, const char *s, size_t n) {
+    if (!w->ok) return;
+    if (w->len >= w->cap || n >= w->cap-w->len) { w->ok = false; return; }
+    memcpy(w->buf+w->len,s,n);
+    w->len += n;
+    w->buf[w->len] = '\0';
+}
+
 static inline void md_quote_n(MdWriter *w, const char *s, size_t n) {
     if (w->ok) w->ok = md_json_quote(w->buf, w->cap, &w->len, s, n);
 }
