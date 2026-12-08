@@ -6,6 +6,13 @@
 typedef struct { size_t begin, end; } MdSurfaceSpan;
 
 typedef struct {
+    MdSurfaceSpan name, predecessor;
+    unsigned duration_minutes;
+} MdSurfacePlanTask;
+
+enum { MD_SURFACE_PLAN_TASK_LIMIT = 10 };
+
+typedef struct {
     unsigned dialogue_revision;
     unsigned c70_revision;
     bool chat, dialogue;
@@ -89,6 +96,12 @@ typedef struct {
     const char *deadline_kind, *draft_format;
     size_t selection;
     MdSurfaceSpan fields[8];
+    struct {
+        MdSurfacePlanTask tasks[MD_SURFACE_PLAN_TASK_LIMIT];
+        size_t count;
+        unsigned deadline_minutes, people;
+        bool parallel;
+    } plan;
     struct {
         const char *genre, *tone, *audience, *voice, *issue;
         MdSurfaceSpan protagonist, setting, props[3];

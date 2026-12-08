@@ -149,6 +149,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R100] = MD_INPUT_VERSION_C70_R100,
     [MD_INPUT_C70_R101] = MD_INPUT_VERSION_C70_R101,
     [MD_INPUT_C70_R102] = MD_INPUT_VERSION_C70_R102,
+    [MD_INPUT_C70_R103] = MD_INPUT_VERSION_C70_R103,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -200,6 +201,13 @@ static const char *parse_expression(const char *s, size_t n, char left[22], char
 
 static void write_span(MdWriter *w, const char *source, MdSurfaceSpan span) {
     md_quote_n(w, source+span.begin, span.end-span.begin);
+}
+
+static void write_surface_uint(MdWriter *w, unsigned value) {
+    char number[16];
+    int n=snprintf(number,sizeof number,"%u",value);
+    if (n<1 || (size_t)n>=sizeof number) { w->ok=false; return; }
+    md_write(w,number);
 }
 
 static void write_operand(MdWriter *w, const char *source, const MdSurfaceOperand *operand) {
@@ -887,6 +895,30 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                 md_quote_n(w,clause->output_format,strlen(clause->output_format));
                 md_write(w,"}");
             }
+        } else if (clause->plan.count) {
+            md_write(w,",\"定義\":{\"工程\":[");
+            for (size_t i=0;i<clause->plan.count;++i) {
+                const MdSurfacePlanTask *task=&clause->plan.tasks[i];
+                if (i) md_write(w,",");
+                md_write(w,"{\"識別\":");
+                write_span(w,source,task->name);
+                md_write(w,",\"所要分\":");
+                write_surface_uint(w,task->duration_minutes);
+                if (task->predecessor.end) {
+                    md_write(w,",\"先行\":[");
+                    write_span(w,source,task->predecessor);
+                    md_write(w,"]");
+                }
+                md_write(w,"}");
+            }
+            md_write(w,"],\"期限分\":");
+            write_surface_uint(w,clause->plan.deadline_minutes);
+            if (clause->plan.people) {
+                md_write(w,",\"人数\":");
+                write_surface_uint(w,clause->plan.people);
+            }
+            if (clause->plan.parallel) md_write(w,",\"並行可\":true");
+            md_write(w,"}");
         } else if (clause->fields[0].end) {
             MdSurfaceSpan span = clause->fields[0];
             MdJson json;
@@ -1426,7 +1458,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R102) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R103) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;

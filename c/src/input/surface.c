@@ -101,6 +101,10 @@ static const Lexeme japanese_c70_r82[] = {
     {"へ",TO}
 };
 
+static const Lexeme japanese_c70_r103[] = {
+    {"日",UNIT}
+};
+
 static const Lexeme english_extended[] = {
     {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
     {"these",ANAPHOR}, {"those",ANAPHOR}, {"the",DEFINITE},
@@ -111,7 +115,8 @@ static const Lexeme english_extended[] = {
     {"read",QUOTE_VERB}, {"check",QUOTE_VERB}, {"review",QUOTE_VERB},
     {"document",DOCUMENT}, {"attachment",DOCUMENT}, {"source",DOCUMENT},
     {"m",UNIT}, {"meter",UNIT}, {"metre",UNIT}, {"kilogram",UNIT}, {"kilograms",UNIT},
-    {"minute",UNIT}, {"second",UNIT}, {"hour",UNIT}, {"hours",UNIT}, {"dollar",UNIT}
+    {"minute",UNIT}, {"second",UNIT}, {"hour",UNIT}, {"hours",UNIT}, {"day",UNIT}, {"days",UNIT},
+    {"person",UNIT}, {"people",UNIT}, {"dollar",UNIT}
 };
 
 static const Lexeme japanese_extended[] = {
@@ -552,6 +557,9 @@ static TokenKind japanese_word(const char *s, size_t n, size_t *consumed, bool e
     if (c70_revision >= 82u)
         match_lexemes(s,n,japanese_c70_r82,sizeof japanese_c70_r82/sizeof *japanese_c70_r82,
                       &best,&kind);
+    if (c70_revision >= 103u)
+        match_lexemes(s,n,japanese_c70_r103,sizeof japanese_c70_r103/sizeof *japanese_c70_r103,
+                      &best,&kind);
     if (best) *consumed = best;
     return kind;
 }
@@ -869,6 +877,25 @@ static bool next_number_word(const Cursor *c, size_t at, uint64_t *out)
     return number_token(c->source+span.begin,span.end-span.begin,out);
 }
 
+static bool surface_unsigned_number(const Cursor *c, size_t at, uint64_t *out)
+{
+    if (at>=c->end) return false;
+    const Token *token=&c->tokens[at];
+    if (token->kind==NUMBER_WORD)
+        return number_token(c->source+token->span.begin,token->span.end-token->span.begin,out);
+    if (token->kind!=NUMBER) return false;
+    char canonical[22];
+    if (!surface_integer(c->source+token->span.begin,token->span.end-token->span.begin,false,canonical))
+        return false;
+    uint64_t value=0;
+    for (size_t i=0;canonical[i];++i) {
+        unsigned digit_value=(unsigned)(canonical[i]-'0');
+        if (value>(UINT64_MAX-digit_value)/10u) return false;
+        value=value*10u+digit_value;
+    }
+    *out=value;
+    return true;
+}
 static bool english_small(Cursor *c, uint64_t *out)
 {
     uint64_t first, second;
@@ -951,15 +978,18 @@ static const UnitAlias unit_alias[] = {
     {"mm","mm"}, {"ミリメートル","mm"}, {"キロ","kilo-unspecified"},
     {"minute","minute"}, {"minutes","minute"}, {"分","minute"},
     {"second","second"}, {"seconds","second"}, {"秒","second"},
-    {"hour","hour"}, {"hours","hour"}, {"時間","hour"},
+    {"hour","hour"}, {"hours","hour"}, {"時間","hour"}, {"day","day"}, {"days","day"}, {"日","day"},
     {"yen","yen"}, {"円","yen"}, {"dollar","dollar"}, {"dollars","dollar"}, {"ドル","dollar"},
-{"個","item"}, {"枚","flat-item"}, {"本","long-item"}, {"冊","volume"}, {"人","person"}
+    {"個","item"}, {"枚","flat-item"}, {"本","long-item"}, {"冊","volume"},
+    {"人","person"}, {"person","person"}, {"people","person"}
 };
 
 static const char *unit_id(const Cursor *c, size_t i)
 {
-    for (size_t k = 0; k < sizeof unit_alias / sizeof *unit_alias; ++k)
+    for (size_t k = 0; k < sizeof unit_alias / sizeof *unit_alias; ++k) {
+        if (!strcmp(unit_alias[k].word,"日") && c->profile.c70_revision<103u) continue;
         if (token_is(c,i,unit_alias[k].word)) return unit_alias[k].id;
+    }
     return NULL;
 }
 
@@ -6133,9 +6163,132 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
     return true;
 }
 
+static bool plan_marker(const Cursor *c,size_t first,size_t last)
+{
+    static const char *const markers[]={"deadline","due","within","期限","締切","までに"};
+    for (size_t i=first;i<last;++i)
+        for (size_t k=0;k<sizeof markers/sizeof *markers;++k)
+            if (token_is(c,i,markers[k])) return true;
+    return false;
+}
+
+static MdSurfaceSpan plan_label(Cursor c,size_t first,size_t last)
+{
+    static const char *const suffixes[]={"takes","take","needs","need","requires","require",
+        "所要時間は","所要時間","所要は","所要","に","は","が","を","で","の",":","："};
+    if (first>=last || last>c.end) return (MdSurfaceSpan){0};
+    while (last>first) {
+        bool removed=false;
+        for (size_t k=0;k<sizeof suffixes/sizeof *suffixes;++k) {
+            size_t n=strlen(suffixes[k]);
+            size_t begin=c.tokens[last-1u].extent.begin, end=c.tokens[last-1u].extent.end;
+            if (end-begin==n && !memcmp(c.source+begin,suffixes[k],n)) {
+                --last;
+                removed=true;
+                break;
+            }
+        }
+        if (!removed) break;
+    }
+    if (first>=last) return (MdSurfaceSpan){0};
+    MdSurfaceSpan span={c.tokens[first].extent.begin,c.tokens[last-1u].extent.end};
+    while (span.begin<span.end && (c.source[span.begin]==' ' || c.source[span.begin]=='\t')) ++span.begin;
+    while (span.end>span.begin && (c.source[span.end-1u]==' ' || c.source[span.end-1u]=='\t' ||
+           c.source[span.end-1u]==':' || c.source[span.end-1u]=='：')) --span.end;
+    if (span.end-span.begin>96u) return (MdSurfaceSpan){0};
+    return span;
+}
+
+static MdSurfaceSpan plan_predecessor(Cursor c,size_t first,size_t last)
+{
+    for (size_t i=first;i<last;++i) {
+        if (token_is(&c,i,"after")) {
+            MdSurfaceSpan span=plan_label(c,i+1u,last);
+            while (span.begin<span.end && (c.source[span.begin]==' ' || c.source[span.begin]=='\t')) ++span.begin;
+            return span;
+        }
+        if (token_is(&c,i,"後")) {
+            size_t end=i;
+            if (end>first && token_is(&c,end-1u,"の")) --end;
+            while (first<end && (token_is(&c,first,"は") || token_is(&c,first,"に") ||
+                                 token_is(&c,first,"after"))) ++first;
+            return plan_label(c,first,end);
+        }
+    }
+    return (MdSurfaceSpan){0};
+}
+
+static bool natural_work_plan(Cursor c,MdSurface *out)
+{
+    if (c.profile.c70_revision<103u) return false;
+    Cursor body=c;
+    (void)take(&body,PLEASE);
+    bool intent=take_specialized_phrase(&body,"plan work") ||
+                take_specialized_phrase(&body,"plan the work") ||
+                take_specialized_phrase(&body,"plan tasks") ||
+                take_phrase(&body,"工程計画") || take_phrase(&body,"作業計画");
+    if (!intent) return false;
+    while (body.at<body.end && (body.tokens[body.at].kind==COMMA ||
+           body.tokens[body.at].kind==SEPARATOR || body.tokens[body.at].kind==STOP)) ++body.at;
+    MdSurface candidate=*out;
+    candidate.kind=MD_SURFACE_TYPED_MODEL;
+    candidate.operation="工程計画";
+    candidate.output_format="定義";
+    bool has_deadline=false, has_people=false;
+    size_t segment=body.at;
+    for (size_t stop=body.at;stop<=body.end;++stop) {
+        bool boundary=stop==body.end || body.tokens[stop].kind==COMMA ||
+                      body.tokens[stop].kind==SEPARATOR || body.tokens[stop].kind==STOP ||
+                      body.tokens[stop].kind==QUERY || body.tokens[stop].kind==AND;
+        if (!boundary) continue;
+        if (segment<stop) {
+            Cursor part=body;
+            part.at=segment; part.end=stop;
+            bool deadline=plan_marker(&part,part.at,part.end);
+            for (size_t i=part.at;i+1u<part.end;++i) {
+                uint64_t value=0;
+                if (!surface_unsigned_number(&part,i,&value)) continue;
+                const char *unit=unit_id(&part,i+1u);
+                if (!unit) continue;
+                if (!strcmp(unit,"person")) {
+                    if (has_people || value>8u || value==0u) return false;
+                    candidate.plan.people=(unsigned)value;
+                    has_people=true;
+                    ++i;
+                    continue;
+                }
+                unsigned scale=!strcmp(unit,"minute") ? 1u :
+                               !strcmp(unit,"hour") ? 60u : !strcmp(unit,"day") ? 1440u : 0u;
+                if (!scale || value>65535u/scale) continue;
+                unsigned minutes=(unsigned)value*scale;
+                if (deadline) {
+                    if (has_deadline) return false;
+                    candidate.plan.deadline_minutes=minutes;
+                    has_deadline=true;
+                } else {
+                    if (candidate.plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return false;
+                    MdSurfacePlanTask *task=&candidate.plan.tasks[candidate.plan.count];
+                    task->name=plan_label(part,part.at,i);
+                    if (!task->name.end || task->name.end-task->name.begin>96u) return false;
+                    task->duration_minutes=minutes;
+                    task->predecessor=plan_predecessor(part,i+2u,part.end);
+                    ++candidate.plan.count;
+                }
+                ++i;
+            }
+        }
+        segment=stop+1u;
+    }
+    if (!candidate.plan.count || !has_deadline) return false;
+    for (size_t i=0;i<body.end;++i)
+        if (token_is(&body,i,"parallel") || token_is(&body,i,"並行")) candidate.plan.parallel=true;
+    *out=candidate;
+    return true;
+}
+
 static bool typed_model_request(Cursor c,MdSurface *out)
 {
-    if (natural_chart_collection(c,out) || decision_attachment_revision(c,out)) return true;
+    if (natural_chart_collection(c,out) || decision_attachment_revision(c,out) || natural_work_plan(c,out)) return true;
     static const struct { const char *en, *ja, *operation, *field; bool source; } modes[] = {
         {"plan work","工程計画","工程計画","定義",false},
         {"compare options","候補比較","候補比較","定義",false},
