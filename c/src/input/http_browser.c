@@ -795,19 +795,29 @@ static int http_state_file_status(const char *path)
 
 static MdSession *case_open_session(MdSession *root,const char *actor,const char *conversation,
                                     const char *locale,const char *state,const char *knowledge,
-                                    const char *case_id,MdSession **owned,bool *missing)
+                                    const char *case_id,MdSession **owned,bool *missing,
+                                    bool *legacy_state)
 {
-    *owned=NULL; *missing=false;
+    *owned=NULL; *missing=false; *legacy_state=false;
     if (!strcmp(case_id,conversation)) return root;
+    if (state && md_state_file_is_sqlite(state)) { *legacy_state=true; return NULL; }
     char *path=case_state_path(state,conversation,case_id);
     if (!path) return NULL;
     int file_status=http_state_file_status(path);
     if (file_status==0) { *missing=true; free(path); return NULL; }
     if (file_status<0) { free(path); return NULL; }
+    if (md_state_file_is_sqlite(path)) { *legacy_state=true; free(path); return NULL; }
     MdSession *session=md_session_open_request(actor,case_id,locale,path,knowledge,true);
     free(path);
     if (session) *owned=session;
     return session;
+}
+
+static bool send_legacy_state_error(HttpSocket socket,const char *locale,const char *token)
+{
+    return send_error(socket,409,"Conflict",
+        !strcmp(locale,"en") ? "LEGACY_SQLITE_UNSUPPORTED: the original SQLite state is unchanged" :
+                                "LEGACY_SQLITE_UNSUPPORTED: 旧SQLite状態は未対応です。元データは変更していません",token);
 }
 
 static bool writer_size(HttpWriter *writer,size_t value)
@@ -844,8 +854,9 @@ static bool send_case_history(HttpSocket socket,MdSession *root,const char *loca
         return send_error(socket,400,"Bad Request","Result ID is invalid for the C session",token);
 
     MdSession *owned=NULL;
-    bool missing=false;
-    MdSession *session=case_open_session(root,actor,conversation,locale,state,knowledge,case_id,&owned,&missing);
+    bool missing=false,legacy_state=false;
+    MdSession *session=case_open_session(root,actor,conversation,locale,state,knowledge,case_id,&owned,&missing,&legacy_state);
+    if (!session && legacy_state) return send_legacy_state_error(socket,locale,token);
     if (!session && !missing) return send_error(socket,409,"Conflict","Case state could not be opened",token);
     if (!session && result_id) return send_error(socket,404,"Not Found","Result was not found in this case",token);
     bool has_more=false,inherited_has_more=false;
@@ -942,10 +953,11 @@ static bool send_case_fork(HttpSocket socket,MdSession *root,const char *locale,
     if (destination_status>0) { free(destination); return send_error(socket,409,"Conflict","Fork destination is already registered",token); }
     if (destination_status<0) { free(destination); return send_error(socket,500,"Internal Server Error","Fork destination could not be checked",token); }
     MdSession *owned=NULL;
-    bool missing=false;
-    MdSession *source=case_open_session(root,actor,conversation,locale,state,knowledge,source_case,&owned,&missing);
+    bool missing=false,legacy_state=false;
+    MdSession *source=case_open_session(root,actor,conversation,locale,state,knowledge,source_case,&owned,&missing,&legacy_state);
     if (!source) {
         free(destination); md_session_close(owned);
+        if (legacy_state) return send_legacy_state_error(socket,locale,token);
         return missing ? send_error(socket,404,"Not Found","Source case was not found",token) :
                          send_error(socket,409,"Conflict","Source case state could not be opened",token);
     }
