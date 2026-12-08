@@ -100,7 +100,7 @@ typedef struct {
         MdSurfacePlanTask tasks[MD_SURFACE_PLAN_TASK_LIMIT];
         size_t count;
         unsigned deadline_minutes, people;
-        bool parallel;
+        bool deadline_present, parallel;
     } plan;
     struct {
         const char *genre, *tone, *audience, *voice, *issue;

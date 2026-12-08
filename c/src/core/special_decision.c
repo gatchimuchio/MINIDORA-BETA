@@ -90,7 +90,7 @@ typedef struct {
     Task tasks[TASKS];
     size_t count, order[TASKS];
     unsigned people, due, changes;
-    bool parallel, global_change;
+    bool due_known, parallel, global_change;
 } Plan;
 
 typedef struct { unsigned start, end; } Slot;
@@ -124,10 +124,12 @@ static bool read_plan(const MdJson *j, int root, Plan *plan)
 {
     int list = md_json_get(j,root,"工程"), due = md_json_get(j,root,"期限分");
     int people = md_json_get(j,root,"人数"), parallel = md_json_get(j,root,"並行可"), purpose = md_json_get(j,root,"目的");
-    size_t fields = 2u+(people >= 0 ? 1u : 0u)+(parallel >= 0 ? 1u : 0u)+(purpose >= 0 ? 1u : 0u);
+    size_t fields = 1u+(due >= 0 ? 1u : 0u)+(people >= 0 ? 1u : 0u)+
+                    (parallel >= 0 ? 1u : 0u)+(purpose >= 0 ? 1u : 0u);
     if (!shape(j,root,MD_JSON_OBJECT,fields) || !kind(j,list,MD_JSON_ARRAY) ||
-        !unsigned_member(j,due,65535u,&plan->due) ||
+        (due >= 0 && !unsigned_member(j,due,65535u,&plan->due)) ||
         (people >= 0 && !unsigned_member(j,people,STAFF_LIMIT,&plan->people))) return false;
+    plan->due_known=due >= 0;
     plan->parallel = true;
     if (parallel >= 0 && !flag(j,parallel,&plan->parallel)) return false;
     if (purpose >= 0 && !(plan->purpose = label(j,purpose))) return false;
@@ -158,7 +160,8 @@ static bool change_plan(const MdJson *j, int root, Plan *plan)
         (people >= 0 && !unsigned_member(j,people,STAFF_LIMIT,&plan->people)) ||
         (due >= 0 && !unsigned_member(j,due,65535u,&plan->due)) ||
         (parallel >= 0 && !flag(j,parallel,&plan->parallel))) return false;
-    plan->global_change = people >= 0 || parallel >= 0;
+    if (due >= 0) plan->due_known=true;
+    plan->global_change = people >= 0 || due >= 0 || parallel >= 0;
     if (tasks < 0) return true;
     if (!kind(j,tasks,MD_JSON_ARRAY) || !members(j,tasks)) return false;
     for (int i = j->nodes[tasks].child; i >= 0; i = j->nodes[i].next) {
@@ -328,8 +331,11 @@ static void write_plan_definition(MdWriter *w, const Plan *plan)
         write_task_names(w,plan,task->predecessors);
         md_write(w,"}");
     }
-    md_write(w,"],\"期限分\":");
-    natural(w,plan->due);
+    md_write(w,"]");
+    if (plan->due_known) {
+        md_write(w,",\"期限分\":");
+        natural(w,plan->due);
+    }
     md_write(w,plan->parallel ? ",\"並行可\":true" : ",\"並行可\":false");
     if (plan->people) {
         md_write(w,",\"人数\":");
@@ -394,7 +400,15 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
     Schedule schedule = {0};
     bool conditional = !plan.people && (!plan.parallel || end_bound(&plan,NULL,0) == serial);
     bool short_staffed = plan.people && plan.people < required;
-    if (!plan.people && !conditional) state = optimistic > plan.due ? "期限不能" : "人数確認";
+    if (!plan.due_known) {
+        if (short_staffed) state="人数不足";
+        else {
+            Plan available=plan;
+            if (!available.people) available.people=required;
+            if (!schedule_plan(&available,&schedule)) return "WORK_PLAN_SCHEDULE_INVALID";
+            state=plan.people ? "期限未指定" : "期限未指定・人数条件付き";
+        }
+    } else if (!plan.people && !conditional) state = optimistic > plan.due ? "期限不能" : "人数確認";
     else if (short_staffed) state = "人数不足";
     else {
         Plan available = plan;
@@ -406,13 +420,16 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
     }
     md_write(value,"{\"計画状態\":");
     quoted(value,state);
-    md_write(value,",\"期限分\":");
-    natural(value,plan.due);
+    if (plan.due_known) {
+        md_write(value,",\"期限分\":");
+        natural(value,plan.due);
+    }
     md_write(value,",\"工程に必要な最低人数\":");
     natural(value,required);
     md_write(value,",\"最良条件での下限分\":");
     natural(value,optimistic);
-    if (!plan.people && optimistic <= plan.due) md_write(value,",\"確認項目\":\"人数\"");
+    if (plan.due_known && !plan.people && optimistic <= plan.due)
+        md_write(value,",\"確認項目\":\"人数\"");
     if (plan.people) {
         md_write(value,",\"人数\":");
         natural(value,plan.people);

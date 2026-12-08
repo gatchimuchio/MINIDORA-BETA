@@ -150,6 +150,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R101] = MD_INPUT_VERSION_C70_R101,
     [MD_INPUT_C70_R102] = MD_INPUT_VERSION_C70_R102,
     [MD_INPUT_C70_R103] = MD_INPUT_VERSION_C70_R103,
+    [MD_INPUT_C70_R104] = MD_INPUT_VERSION_C70_R104,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -911,8 +912,11 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                 }
                 md_write(w,"}");
             }
-            md_write(w,"],\"期限分\":");
-            write_surface_uint(w,clause->plan.deadline_minutes);
+            md_write(w,"]");
+            if (clause->plan.deadline_present) {
+                md_write(w,",\"期限分\":");
+                write_surface_uint(w,clause->plan.deadline_minutes);
+            }
             if (clause->plan.people) {
                 md_write(w,",\"人数\":");
                 write_surface_uint(w,clause->plan.people);
@@ -1458,7 +1462,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R103) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R104) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;

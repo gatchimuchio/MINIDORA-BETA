@@ -6255,6 +6255,7 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
             Cursor part=body;
             part.at=segment; part.end=stop;
             bool deadline=plan_marker(&part,part.at,part.end);
+            bool deadline_value=false;
             for (size_t i=part.at;i+1u<part.end;++i) {
                 uint64_t value=0;
                 if (!surface_unsigned_number(&part,i,&value)) continue;
@@ -6275,6 +6276,7 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                     if (has_deadline) return false;
                     candidate.plan.deadline_minutes=minutes;
                     has_deadline=true;
+                    deadline_value=true;
                 } else {
                     if (candidate.plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return false;
                     MdSurfacePlanTask *task=&candidate.plan.tasks[candidate.plan.count];
@@ -6286,10 +6288,12 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                 }
                 ++i;
             }
+            if (deadline && !deadline_value) return false;
         }
         segment=stop+1u;
     }
-    if (!candidate.plan.count || !has_deadline) return false;
+    if (!candidate.plan.count || (!has_deadline && c.profile.c70_revision<104u)) return false;
+    candidate.plan.deadline_present=has_deadline;
     for (size_t i=0;i<body.end;++i)
         if (token_is(&body,i,"parallel") || token_is(&body,i,"並行")) candidate.plan.parallel=true;
     *out=candidate;
