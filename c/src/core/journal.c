@@ -383,7 +383,7 @@ static LineStatus read_line(Reader *reader, char *line)
 
 static MdJournal *open_journal(const char *utf8_path, bool existing_only,bool *collision)
 {
-    if (utf8_path == NULL || *utf8_path == '\0') {
+    if (utf8_path == NULL || *utf8_path == '\0' || md_journal_is_sqlite(utf8_path)) {
         return NULL;
     }
     MdJournal *journal = calloc(1, sizeof(*journal));
