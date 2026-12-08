@@ -1,9 +1,0 @@
-{
-  "projection": "jmdict-b-ng/2026-11-30/3e2830586fced469e26e248eb6ba84124dd0066acf14d7c236df55387fee3ed6/noun-p4",
-  "base_projection": "jmdict-b-ng/2026-11-30/a45fdfe2a902305d72f131358ebeeb8b155189fc271092b057cf1a6f578d5b5a/noun-p3",
-  "base_index_sha256": "a82bd6a4d148363b465e36b3e132347a30b8bcabe4c3aebd8c08de6aef9e07d5",
-  "base_rows": 201409,
-  "new_role_evidence_rows": 40835,
-  "index_sha256": "2966f712102c85db26d1629371f8be7973d3d909b1e964d0f7a739eb5aa5d2a9",
-  "index_bytes": 79705
-}

@@ -334,12 +334,108 @@ static bool usage(FILE *stream)
            put_line(stream, "--document registers local text, worksheet, PDF page, image, WASM or .bin data.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
            put_line(stream, "--source-confidence records 0 to 1 with up to six decimal places for a plain-text document with --source.") &&
+           put_line(stream, "Without --state, ordinary CLI conversations are saved per actor and case in the local user state directory. Reopen with the same --case ID.") &&
            put_line(stream, "--trace writes decision records to stderr.");
 }
 
 static const char *diagnostic(const char *locale, const char *ja, const char *en)
 {
     return strcmp(locale, "ja") == 0 ? ja : en;
+}
+
+static bool append_path_component(char *path,size_t capacity,const char *component,char separator)
+{
+    size_t length=strlen(path), size=strlen(component);
+    if (length>=capacity) return false;
+    bool needs_separator=length && path[length-1u]!=separator;
+    size_t room=capacity-length;
+    if (needs_separator) {
+        if (room<2u) return false;
+        --room;
+    }
+    if (size>=room) return false;
+    if (needs_separator) path[length++]=separator;
+    memcpy(path+length,component,size+1u);
+    return true;
+}
+
+static bool ensure_state_directory(const char *path)
+{
+#ifdef _WIN32
+    wchar_t wide[MD_KNOWLEDGE_PATH_LIMIT];
+    int units=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wide,
+                                  (int)(sizeof wide/sizeof *wide));
+    if (units<=0) return false;
+    size_t length=(size_t)units-1u;
+    bool unc=length>=2u && wide[0]==L'\\' && wide[1]==L'\\';
+    for (size_t i=0;i<=length;++i) {
+        if (i<length && wide[i]!=L'\\' && wide[i]!=L'/') continue;
+        if (i==0u || (unc && i<2u) || (i==2u && wide[1]==L':')) continue;
+        wchar_t saved=wide[i];
+        wide[i]=L'\0';
+        if (!CreateDirectoryW(wide,NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) {
+            wide[i]=saved;
+            return false;
+        }
+        DWORD attributes=GetFileAttributesW(wide);
+        wide[i]=saved;
+        if (attributes==INVALID_FILE_ATTRIBUTES || !(attributes&FILE_ATTRIBUTE_DIRECTORY)) return false;
+    }
+    return true;
+#else
+    char copy[MD_KNOWLEDGE_PATH_LIMIT];
+    size_t length=strlen(path);
+    if (!length || length>=sizeof copy) return false;
+    memcpy(copy,path,length+1u);
+    for (char *at=copy+1; ; ++at) {
+        if (*at!='/' && *at!='\0') continue;
+        char saved=*at;
+        *at='\0';
+        if (*copy && mkdir(copy,0700)!=0 && errno!=EEXIST) return false;
+        struct stat info;
+        if (*copy && (stat(copy,&info)!=0 || !S_ISDIR(info.st_mode))) return false;
+        if (!saved) break;
+        *at=saved;
+    }
+    return true;
+#endif
+}
+
+static bool default_state_path(char *out,size_t capacity,const char *actor,const char *conversation)
+{
+    if (!out || capacity<2u || !actor || !conversation ||
+        !md_identifier(actor,strlen(actor)) || !md_identifier(conversation,strlen(conversation))) return false;
+    out[0]='\0';
+#ifdef _WIN32
+    wchar_t root[MD_KNOWLEDGE_PATH_LIMIT];
+    DWORD units=GetEnvironmentVariableW(L"LOCALAPPDATA",root,(DWORD)(sizeof root/sizeof *root));
+    if (!units || units>=sizeof root/sizeof *root) return false;
+    int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,root,-1,out,
+                                  capacity>INT_MAX?INT_MAX:(int)capacity,NULL,NULL);
+    if (bytes<=0) return false;
+    const char separator='\\';
+#else
+    const char *root=getenv("XDG_STATE_HOME");
+    if (!root || root[0]!='/') {
+        const char *home=getenv("HOME");
+        if (!home || home[0]!='/') return false;
+        int written=snprintf(out,capacity,"%s/.local/state",home);
+        if (written<0 || (size_t)written>=capacity) return false;
+    } else {
+        size_t length=strlen(root);
+        if (length>=capacity) return false;
+        memcpy(out,root,length+1u);
+    }
+    const char separator='/';
+#endif
+    if (!append_path_component(out,capacity,"MINIDORA-C-BETA",separator) ||
+        !append_path_component(out,capacity,"state",separator) ||
+        !append_path_component(out,capacity,actor,separator) ||
+        !ensure_state_directory(out)) return false;
+    char file[MD_ID_LIMIT+8u];
+    int written=snprintf(file,sizeof file,"%s.jsonl",conversation);
+    return written>0 && (size_t)written<sizeof file &&
+           append_path_component(out,capacity,file,separator);
 }
 
 static bool report_result(const MdResult *result, MdStatus status, bool trace,
@@ -1026,6 +1122,17 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             if (count!=1) return MD_ERROR;
             parts[part_count++]=(AttachedPart){.attachment=a,.media=decoded};
         }
+    }
+
+    char default_state[MD_KNOWLEDGE_PATH_LIMIT];
+    if (!state_path && !actor_root && !keyed && !browser_mode) {
+        if (!default_state_path(default_state,sizeof default_state,actor,conversation)) {
+            (void)put_line(stderr,diagnostic(locale,
+                "既定の会話保存先を利用できません。--state で保存先を指定してください。",
+                "The local conversation state directory is unavailable. Specify --state."));
+            return MD_ERROR;
+        }
+        state_path=default_state;
     }
 
     char line[MD_RECORD_LIMIT+2];
