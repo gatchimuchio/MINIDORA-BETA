@@ -159,6 +159,7 @@ bool md_document_encode_with_confidence(const MdScope *scope, size_t turn, const
 
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
                              const char *host, const MdWebObservation *observation, bool rich,
+                             const char *candidate_published, const char *candidate_listing_action,
                              char wire[MD_WIRE_CAP]);
 
 typedef struct {

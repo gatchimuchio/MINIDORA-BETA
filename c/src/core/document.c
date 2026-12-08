@@ -2,6 +2,7 @@
 #include "language.h"
 #include "notice_time.h"
 #include "special_csv.h"
+#include "web_query.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1280,6 +1281,7 @@ bool md_document_encode(const MdScope *scope, size_t turn, const char *label, co
 
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
                              const char *host, const MdWebObservation *observation, bool rich,
+                             const char *candidate_published, const char *candidate_listing_action,
                              char wire[MD_WIRE_CAP]) {
     const MdWebResult *web = &observation->response;
     const MdWebContent *content = &observation->content;
@@ -1301,9 +1303,21 @@ bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
         md_write(&w,",\"原典対応\":");
         md_web_write_spans(&w,content);
     }
-    if (rich && content->published[0]) {
+    const bool use_candidate_time=rich && !content->published[0] &&
+                                  candidate_published && candidate_published[0];
+    const char *published=content->published[0] ? content->published :
+                          use_candidate_time ? candidate_published : NULL;
+    if (use_candidate_time &&
+        (!candidate_listing_action || !*candidate_listing_action ||
+         strlen(candidate_listing_action)>MD_ID_LIMIT || !md_web_stamp_valid(candidate_published)))
+        return false;
+    if (rich && published) {
         md_write(&w,",\"情報時点\":");
-        md_quote_n(&w,content->published,strlen(content->published));
+        md_quote_n(&w,published,strlen(published));
+        if (use_candidate_time) {
+            md_write(&w,",\"情報時点根拠作用ID\":");
+            md_quote_n(&w,candidate_listing_action,strlen(candidate_listing_action));
+        }
     }
     if (rich && content->version[0]) {
         md_write(&w,",\"資料版\":");

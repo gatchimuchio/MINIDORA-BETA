@@ -17,6 +17,7 @@ bool md_web_clock(char stamp[21]);
 bool md_web_unix_seconds(const char *stamp, int64_t *seconds);
 bool md_web_publication_time(const char *stamp, int64_t *seconds);
 bool md_web_feed_time(const char *stamp, int64_t *seconds);
+bool md_web_stamp_from_seconds(int64_t seconds, char stamp[21]);
 bool md_web_japan_day(const char *iso_date, int64_t *day);
 bool md_web_stamp_valid(const char *stamp);
 bool md_web_fresh(const char *recorded, const char *evaluated, unsigned maximum);

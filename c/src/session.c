@@ -65,6 +65,7 @@ typedef struct {
     MdWebCandidate *candidates;
     size_t candidate_count, entity_bytes;
     char published[41];
+    char candidate_published[21], candidate_listing_action[MD_ID_LIMIT+1];
     size_t invocation, route_limit, route_host_count, starts, observed_count;
     const char *retry_url;
     MdWebRetryReference retry;
@@ -458,7 +459,9 @@ static MdStatus observe_effect(MdSession *s, MdEffectRecord *record,
     return out->effect_wire && out->text ? MD_OK : MD_ERROR;
 }
 
-static const MdWebCandidate *selected_web_candidate(const MdSession *s,const MdWebQuery *query) {
+static const MdWebCandidate *selected_web_candidate(const MdSession *s,const MdWebQuery *query,
+                                                     const MdWebAttempt **listing) {
+    if (listing) *listing=NULL;
     if (!query->index_id && !query->latest_catalog) return NULL;
     for (size_t i = s->accepted_turns; i != 0; --i) {
         const MdWebAttempt *a = &s->web[i-1];
@@ -466,15 +469,11 @@ static const MdWebCandidate *selected_web_candidate(const MdSession *s,const MdW
         if (!a->url || a->mode == MD_WEB_SOURCE) continue;
         if (query->index_id && strcmp(a->id,query->index_id)) continue;
         /* A newer search with no usable candidates cannot resolve into an older one. */
-        return a->completed && query->candidate <= a->candidate_count ?
-               &a->candidates[query->candidate-1] : NULL;
+        if (!a->completed || !query->candidate || query->candidate>a->candidate_count) return NULL;
+        if (listing) *listing=a;
+        return &a->candidates[query->candidate-1];
     }
     return NULL;
-}
-
-static const char *selected_web_url(const MdSession *s,const MdWebQuery *query) {
-    const MdWebCandidate *item=selected_web_candidate(s,query);
-    return item ? item->url : query->url;
 }
 
 static const char *granted_web_host(const MdSession *s, const char *url) {
@@ -487,7 +486,7 @@ static bool web_withheld(const MdSession *s,const MdJson *j,int op,const MdWebDi
 {
     MdWebQuery query;
     if (op<0 || !md_web_query_read(j,op,&query)) return false;
-    const MdWebCandidate *item=selected_web_candidate(s,&query);
+    const MdWebCandidate *item=selected_web_candidate(s,&query,NULL);
     const char *url=item ? item->url : query.url;
     return url && (!md_private_allows(policy,url,true) ||
                    (item && !md_private_allows(policy,item->label,false)));
@@ -652,9 +651,17 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
             return true;
         }
     } else {
-        const char *url = selected_web_url(s,&query);
+        const MdWebAttempt *listing=NULL;
+        const MdWebCandidate *item=selected_web_candidate(s,&query,&listing);
+        const char *url = item ? item->url : query.url;
         if (!url || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return true;
         memcpy(requested,url,strlen(url)+1);
+        if (item && listing && item->published[0]) {
+            int64_t seconds;
+            if (md_web_feed_time(item->published,&seconds) &&
+                md_web_stamp_from_seconds(seconds,access->candidate_published))
+                memcpy(access->candidate_listing_action,listing->id,strlen(listing->id)+1u);
+        }
     }
     if (!replay && (!s->journal || !s->web_host_count)) return true;
     MdJson stored;
@@ -797,7 +804,8 @@ static bool prepare_web_record(const MdSession *s, size_t turn, const MdWebAttem
             grant+=strlen(grant)+1u;
         }
         if (!md_document_encode_web(&s->scope,turn,attempt->id,host,observation,
-                                    attempt->rich,wire)) return false;
+                                    attempt->rich,attempt->candidate_published,
+                                    attempt->candidate_listing_action,wire)) return false;
         *material = md_copy(wire);
         if (!*material) return false;
     } else if (attempt->rich && attempt->mode!=MD_WEB_SOURCE &&
@@ -3072,6 +3080,10 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         attempt->invocation = web_access.invocation;
         attempt->rich = change.web->rich;
         attempt->wait_evidence=change.web->wait_evidence;
+        memcpy(attempt->candidate_published,web_access.candidate_published,
+               sizeof(attempt->candidate_published));
+        memcpy(attempt->candidate_listing_action,web_access.candidate_listing_action,
+               sizeof(attempt->candidate_listing_action));
         attempt->metered = grammar >= MD_INPUT_C70_R6;
         if (!replay_decision) return dispatch_web(s,turn,out);
     }

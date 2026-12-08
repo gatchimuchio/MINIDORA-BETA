@@ -308,6 +308,22 @@ bool md_web_feed_time(const char *stamp, int64_t *seconds)
     return n>0 && (size_t)n<sizeof iso && md_web_publication_time(iso,seconds);
 }
 
+bool md_web_stamp_from_seconds(int64_t seconds, char stamp[21])
+{
+    if (!stamp || seconds<0) return false;
+    time_t value=(time_t)seconds;
+    if ((int64_t)value!=seconds) return false;
+    struct tm result;
+#ifdef _WIN32
+    if (gmtime_s(&result,&value)!=0) return false;
+#else
+    struct tm *native=gmtime(&value);
+    if (!native) return false;
+    result=*native;
+#endif
+    return strftime(stamp,21,"%Y-%m-%dT%H:%M:%SZ",&result)==20 && md_web_stamp_valid(stamp);
+}
+
 bool md_web_japan_day(const char *iso_date, int64_t *day)
 {
     if (!iso_date || strlen(iso_date) != 10u) return false;

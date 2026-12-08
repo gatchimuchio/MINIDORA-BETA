@@ -92,6 +92,7 @@ typedef struct {
 typedef struct {
     const char *id, *host, *cached_document, *url;
     char evaluated_at[21];
+    char candidate_published[21], candidate_listing_action[MD_ID_LIMIT+1];
     size_t invocation;
     MdWebRetryReference retry;
     MdWebNext next;
