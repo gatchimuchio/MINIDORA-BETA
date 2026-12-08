@@ -132,6 +132,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R83] = MD_INPUT_VERSION_C70_R83,
     [MD_INPUT_C70_R84] = MD_INPUT_VERSION_C70_R84,
     [MD_INPUT_C70_R85] = MD_INPUT_VERSION_C70_R85,
+    [MD_INPUT_C70_R86] = MD_INPUT_VERSION_C70_R86,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -376,8 +377,28 @@ static bool chat_consumes_result(const MdSurface *clause) {
             !strcmp(op,"再表示") || !strcmp(op,"形式変換") || detailed_explanation(clause));
 }
 
+static bool chat_source_operation(const MdSurface *clause) {
+    if (!clause || clause->kind != MD_SURFACE_CHAT || !clause->operation) return false;
+    if (detailed_explanation(clause)) return true;
+    static const char *const operations[] = {
+        "要約","項目抽出","比較","整理","形式変換","再表示","翻訳","推敲","書換え"
+    };
+    for (size_t i = 0; i < sizeof operations/sizeof *operations; ++i)
+        if (!strcmp(clause->operation,operations[i])) return true;
+    return false;
+}
+
+static bool bind_judgment_result(SurfaceDependencies *deps,const char *id) {
+    if (!deps || !id) return false;
+    size_t n=strlen(id);
+    if (!n || n>MD_ID_LIMIT || !md_identifier(id,n)) return false;
+    memcpy(deps->previous,id,n+1u);
+    deps->chat_result=true;
+    return true;
+}
+
 static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
-                                  size_t part, MdInputGrammar grammar,
+                                  size_t part, MdInputGrammar grammar, const char *previous_judgment,
                                   SurfaceDependencies *deps) {
     *deps = (SurfaceDependencies){0};
     bool chat_results = grammar >= MD_INPUT_C50_R14;
@@ -428,6 +449,20 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     if (chat_results && details && part > 1 && !clause->after_previous && !clause->referenced_operation) {
         deps->missing_result = true;
         return true;
+    }
+    if (grammar >= MD_INPUT_C70_R86 && chat_source_operation(clause) && !clause->referenced_operation) {
+        bool explicit_result=clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT && clause->object.end;
+        bool omitted_result=clause->object_kind==MD_SURFACE_TARGET_NONE && !clause->object.end &&
+                            clause->comparison_kind==MD_SURFACE_TARGET_NONE;
+        if (explicit_result || omitted_result) {
+            if (part && (explicit_result || clause->after_previous))
+                return result_part_id(deps,turn,part-1u);
+            if (!part && previous_judgment) return bind_judgment_result(deps,previous_judgment);
+            if (explicit_result) {
+                deps->missing_result=true;
+                return true;
+            }
+        }
     }
     bool consumes_chat_result = grammar >= MD_INPUT_C70_R68 ?
                                 clause->kind == MD_SURFACE_CHAT : chat_consumes_result(clause);
@@ -1247,7 +1282,8 @@ static bool budgeted_document(const MdSurfaceDocument *document)
 }
 
 static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                const MdSurfaceDocument *document, MdInputGrammar grammar, MdInput *input) {
+                                const MdSurfaceDocument *document, MdInputGrammar grammar,
+                                const char *previous_judgment, MdInput *input) {
     const char *version = input_versions[grammar];
     char oid[MD_ID_LIMIT+1], qid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn) || !md_make_id(qid,"request",turn) ||
@@ -1255,7 +1291,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
         return MD_ERROR;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
     for (size_t i = 0; i < document->count; ++i)
-        if (!surface_dependencies(document,source,turn,i,grammar,&deps[i]))
+        if (!surface_dependencies(document,source,turn,i,grammar,previous_judgment,&deps[i]))
             return MD_REJECTED;
     input->source = source;
     input->source_len = n;
@@ -1389,7 +1425,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R85) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R86) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;
@@ -1399,15 +1435,16 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
     return profile;
 }
 
-MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                  bool structured, MdInputGrammar grammar, const char *presentation_locale,
-                                  MdInput *input) {
+MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn, const char *source, size_t n,
+                                               bool structured, MdInputGrammar grammar,
+                                               const char *presentation_locale,
+                                               const char *previous_judgment, MdInput *input) {
     if (grammar >= MD_INPUT_C40_R2 && !structured && source && n && n <= MD_TEXT_LIMIT &&
         md_utf8_valid(source,n) && !memchr(source,'\0',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         if (grammar >= MD_INPUT_C70_R49 && memchr(source,'\n',n)) {
             MdSurfaceDocument list;
             bool parsed=md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&list);
-            if (parsed) return prepare_surface(scope,turn,source,n,&list,grammar,input);
+            if (parsed) return prepare_surface(scope,turn,source,n,&list,grammar,previous_judgment,input);
             if (grammar < MD_INPUT_C70_R74) return MD_REJECTED;
         }
         if (grammar < MD_INPUT_C70_R74 &&
@@ -1416,7 +1453,7 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
             MdSurfaceDocument web;
             MdSurfaceWebStatus parsed=md_surface_web_request(source,n,&web);
             if (parsed==MD_SURFACE_WEB_REQUEST)
-                return prepare_surface(scope,turn,source,n,&web,grammar,input);
+                return prepare_surface(scope,turn,source,n,&web,grammar,previous_judgment,input);
             if (parsed==MD_SURFACE_INVALID_WEB_REQUEST) return MD_REJECTED;
         }
         char left[22], right[22];
@@ -1434,23 +1471,30 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
                 md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&document)) {
                 if (grammar>=MD_INPUT_C70_R30 && budgeted_document(&document))
                     document.clauses[0].output_locale=presentation_locale;
-                return prepare_surface(scope,turn,source,n,&document,grammar,input);
+                    return prepare_surface(scope,turn,source,n,&document,grammar,previous_judgment,input);
             }
             if (grammar == MD_INPUT_C50_R1 &&
                 md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&document)) {
                 for (size_t i = 0; i < document.count; ++i)
                     if (document.clauses[i].kind == MD_SURFACE_CHAT)
-                        return prepare_surface(scope,turn,source,n,&document,grammar,input);
+                        return prepare_surface(scope,turn,source,n,&document,grammar,previous_judgment,input);
             }
             if (md_surface_parse_document(source,n,&document))
-                return prepare_surface(scope,turn,source,n,&document,grammar,input);
+                return prepare_surface(scope,turn,source,n,&document,grammar,previous_judgment,input);
         }
     }
     return prepare(scope,turn,source,n,structured,grammar,input);
 }
 
+MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
+                                  bool structured, MdInputGrammar grammar, const char *presentation_locale,
+                                  MdInput *input) {
+    return md_input_prepare_version_with_context(scope,turn,source,n,structured,grammar,
+                                                presentation_locale,NULL,input);
+}
+
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R85,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R86,"ja",input);
 }
 

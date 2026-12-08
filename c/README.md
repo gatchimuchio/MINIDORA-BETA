@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Development snapshot 0.1.0-dev.C90 (input contract C70.r85). The C17 implementation has its own build, CLI, public C API, and conversation state.
+Development snapshot 0.1.0-dev.C90 (input contract C70.r86). The C17 implementation has its own build, CLI, public C API, and conversation state. Source-bound chat actions carry an omitted or explicit anaphoric target to the latest active judgment in the same topic as an input dependency; explicit topics and interrupted topics remain distinct.
 
 Acceptance of the full set of C70 inherited capabilities remains open.
 

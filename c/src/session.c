@@ -2641,6 +2641,18 @@ static char *compound_effect_payload(const MdJson *j,const char *wire,
     return payload;
 }
 
+static const char *latest_context_judgment(const MdSession *s)
+{
+    if (!s) return NULL;
+    for (size_t i=s->accepted_turns;i;i--) {
+        const MdRecorded *record=&s->records[i-1u];
+        if (record->topic_break) return NULL;
+        if (record->kind==MD_SAVE_JUDGMENT && record->active && !record->cancelled &&
+            !record->replacement_turn && record->id[0]) return record->id;
+    }
+    return NULL;
+}
+
 static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
                              const DocumentInput *document, bool compact_replay, MdResult *out) {
@@ -2675,9 +2687,11 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         st=w.ok?MD_OK:MD_REJECTED;
     } else {
         const char *locale=replay_decision ? s->replay_presentation_locale : s->english ? "en" : "ja";
+        const char *previous_judgment=!replay_decision && !document && !structured ? latest_context_judgment(s) : NULL;
         st=document ? md_input_prepare_document_with_confidence(&s->scope,turn,document->label,
                          document->source,text,n,document->projection,document->confidence,grammar,&input) :
-                      md_input_prepare_version(&s->scope,turn,text,n,structured,grammar,locale,&input);
+                      md_input_prepare_version_with_context(&s->scope,turn,text,n,structured,grammar,locale,
+                                                            previous_judgment,&input);
     }
     if (st==MD_OK && pdf && !seal_pdf_origin(&input,&s->attachment)) return MD_REJECTED;
     MdActorInput actor_input;
@@ -3195,7 +3209,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
     if (s->accepted_turns==plan && !conclude_without_sources) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R85,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R86,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -3502,7 +3516,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R85,NULL,false,out);
+    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_C70_R86,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -3550,7 +3564,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R85,NULL,false,&answer);
+    status = session_step(s,text,n,false,NULL,MD_INPUT_C70_R86,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
