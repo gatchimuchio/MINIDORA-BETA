@@ -1434,7 +1434,7 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
                         return prepare_surface(scope,turn,source,n,&document,grammar,input);
             }
             if (md_surface_parse_document(source,n,&document))
-                return prepare_surface(scope,turn,source,n,&document,MD_INPUT_C40_R2,input);
+                return prepare_surface(scope,turn,source,n,&document,grammar,input);
         }
     }
     return prepare(scope,turn,source,n,structured,grammar,input);
