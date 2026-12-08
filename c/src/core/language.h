@@ -6,6 +6,21 @@
 
 bool md_language_letter_or_number(uint32_t codepoint);
 
+typedef enum {
+    MD_JAPANESE_VERB_U, MD_JAPANESE_VERB_KU, MD_JAPANESE_VERB_GU,
+    MD_JAPANESE_VERB_SU, MD_JAPANESE_VERB_TSU, MD_JAPANESE_VERB_NU,
+    MD_JAPANESE_VERB_BU, MD_JAPANESE_VERB_MU, MD_JAPANESE_VERB_RU,
+    MD_JAPANESE_VERB_ICHIDAN, MD_JAPANESE_VERB_SURU,
+    MD_JAPANESE_VERB_KURU, MD_JAPANESE_VERB_IKU,
+    MD_JAPANESE_VERB_CLASS_COUNT
+} MdJapaneseVerbClass;
+
+/* Return the longest dictionary or inflected prefix for a Japanese verb.
+   A suru entry supplies its nominal stem; other classes supply the dictionary form. */
+size_t md_language_japanese_verb_prefix(const char *source, size_t bytes,
+                                        const char *lemma, MdJapaneseVerbClass conjugation,
+                                        unsigned input_revision);
+
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_PIECE_CAP 1024
 #define MD_LANGUAGE_TERM_LIMIT 8
