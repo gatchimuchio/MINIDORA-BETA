@@ -1129,6 +1129,7 @@ static void english_finite(char out[32], const Verb *verb, Tense tense, bool thi
     if (tense != PRESENT || !third) return;
     char last = out[n-1], before = n > 1 ? out[n-2] : '\0';
     if (last == 'y' && !strchr("aeiou",before)) memcpy(out+n-1,"ies",4);
+    else if (last == 'z' && (n < 2u || before != 'z')) memcpy(out+n,"zes",4);
     else if (last == 's' || last == 'x' || last == 'z' || last == 'o' ||
              (last == 'h' && (before == 'c' || before == 's'))) memcpy(out+n,"es",3);
     else memcpy(out+n,"s",2);

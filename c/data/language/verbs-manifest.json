@@ -1,5 +1,5 @@
 {
-  "projection": "jmdict-b-ng/2026-12-07/39d975f13df102f6dc16e8b28dc3dc76ee3c828a8aece4f2c482fa5f6eb59ccc/verb-p5",
+  "projection": "jmdict-b-ng/2026-12-07/08f91451de694b931100a4c183eb3d5492cb073b5fa7fd3bdfbd44a1e7cc8767/verb-p6",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
@@ -22,12 +22,13 @@
     "bilingual_pairs": 5928,
     "english_keys": 2171,
     "japanese_keys": 1648,
-    "rows": 878,
-    "recipient_frame_rows": 46,
-    "interlocutor_frame_rows": 10,
-    "subject_role_rows": 333,
-    "object_role_rows": 406,
-    "double_object_rows": 23,
+    "rows": 1068,
+    "recipient_frame_rows": 55,
+    "interlocutor_frame_rows": 12,
+    "subject_role_rows": 403,
+    "object_role_rows": 475,
+    "double_object_rows": 30,
+    "irregular_past_rows": 190,
     "curated_role_profile_rows": 76,
     "curated_recipient_role_rows": 23,
     "curated_interlocutor_role_rows": 5,
@@ -38,11 +39,11 @@
     "japanese_curated": 140,
     "sense_pairs": 6018
   },
-  "index_sha256": "6474921551ae41c857ec0eef98d6e2518fa8c27c8e11758d78539ace71aea94a",
-  "index_bytes": 154748,
+  "index_sha256": "21e90f5f4df3b163027f970987830b11c2f1564850ab1fde152d7be096aaeaa6",
+  "index_bytes": 185246,
   "argument_profile_index": {
     "path": "verb-role-profiles.inc",
-    "sha256": "377c93630eb97112ffb8d838b216c163115ac357b68a05b78712cb7fdefc1e47",
+    "sha256": "c5781b5a7f1bc6005ea35d77ed82d99b23e59aa98ab22ccb1e4e9539b0e1ec75",
     "bytes": 8764
   }
 }

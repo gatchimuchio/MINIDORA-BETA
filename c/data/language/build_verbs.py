@@ -67,6 +67,29 @@ def regular_past(word):
     return word + "ed"
 
 
+def regular_third_person(word):
+    if word.endswith("y") and len(word) > 1 and word[-2] not in "aeiou":
+        return word[:-1] + "ies"
+    if word.endswith("z") and not word.endswith("zz"):
+        return word + "zes"
+    if word.endswith(("s", "x", "z", "o", "ch", "sh")):
+        return word + "es"
+    return word + "s"
+
+
+def unambiguous_irregular_past(word, forms):
+    # WordNet records surface-to-lemma links without tense labels. Remove the
+    # productive present/progressive forms and the common -en participle form;
+    # use an irregular surface only when one past-like candidate remains.
+    third_person = regular_third_person(word)
+    candidates = {form for form in forms.get(word, ())
+                  if form != word and form != third_person and
+                  not form.endswith("ing") and not form.endswith("en")}
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    return None
+
+
 def curated_forms(language_source, frame_source):
     source = language_source.read_text(encoding="utf-8")
     frames = frame_source.read_text(encoding="utf-8")
@@ -93,7 +116,7 @@ def curated_forms(language_source, frame_source):
 
 
 def wordnet_verbs(wordnet_source):
-    verbs, synsets, irregular = set(), {}, set()
+    verbs, synsets, irregular, inflections = set(), {}, set(), defaultdict(set)
     with tarfile.open(wordnet_source, "r:gz") as archive:
         index = archive.getmember("WordNet-3.0/dict/index.verb")
         exceptions = archive.getmember("WordNet-3.0/dict/verb.exc")
@@ -123,7 +146,9 @@ def wordnet_verbs(wordnet_source):
             for line in stream:
                 parts = line.decode("ascii").split()
                 if len(parts) > 1:
-                    irregular.update(parts[1:])
+                    for lemma in parts[1:]:
+                        irregular.add(lemma)
+                        inflections[lemma].add(parts[0])
         frame_text = {}
         with archive.extractfile(frames_file) as stream:
             for line in stream:
@@ -173,7 +198,7 @@ def wordnet_verbs(wordnet_source):
                     frames.update(word_frames[index])
             senses.append({frame_text[frame] for frame in frames})
         profiles[lemma] = senses
-    return verbs, irregular, profiles
+    return verbs, irregular, inflections, profiles
 
 
 def verb_argument_profile(senses):
@@ -267,7 +292,7 @@ def curated_role_profiles(curated_verbs, profiles):
     return projected
 
 
-def collect(source, english_verbs, irregular, curated_en, curated_ja):
+def collect(source, english_verbs, irregular, inflections, curated_en, curated_ja):
     pairs = defaultdict(int)
     counters = defaultdict(int)
     with gzip.open(source, "rb") as stream:
@@ -327,7 +352,9 @@ def collect(source, english_verbs, irregular, curated_en, curated_ja):
         if english in curated_en:
             continue
         past = regular_past(english)
-        if not past or english in irregular:
+        if english in irregular:
+            past = unambiguous_irregular_past(english,inflections)
+        if not past:
             continue
         flags = "VB_ENGLISH_ONLY" if japanese not in japanese_unique or japanese in curated_ja else "0"
         roles = "ARG_DIRECT" if pairs[(english, japanese, conjugation)] else "0"
@@ -336,7 +363,9 @@ def collect(source, english_verbs, irregular, curated_en, curated_ja):
         if japanese in curated_ja or english in curated_en:
             continue
         past = regular_past(english)
-        if not past or english in irregular:
+        if english in irregular:
+            past = unambiguous_irregular_past(english,inflections)
+        if not past:
             continue
         flags = "VB_JAPANESE_ONLY" if english not in english_unique or english in curated_en else "0"
         roles = "ARG_DIRECT" if pairs[(english, japanese, conjugation)] else "0"
@@ -374,12 +403,12 @@ def main():
     source_sha = checked_digest(args.source, args.sha256)
     wordnet_sha = checked_digest(args.wordnet, args.wordnet_sha256)
     curated_en, curated_ja = curated_forms(args.language_source, args.frame_source)
-    english_verbs, irregular, profiles = wordnet_verbs(args.wordnet)
+    english_verbs, irregular, inflections, profiles = wordnet_verbs(args.wordnet)
     edition, pairs, by_english, by_japanese, rows, counters = collect(
-        args.source, english_verbs, irregular, curated_en, curated_ja)
+        args.source, english_verbs, irregular, inflections, curated_en, curated_ja)
     rows = apply_argument_profiles(rows, profiles)
     role_profiles = curated_role_profiles(curated_en, profiles)
-    identity = sha256(f"jmdict-verb-p5\n{source_sha}\n{wordnet_sha}\n".encode())
+    identity = sha256(f"jmdict-verb-p6\n{source_sha}\n{wordnet_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
@@ -387,7 +416,7 @@ def main():
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
     identity.update(json.dumps(role_profiles, separators=(",", ":")).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p5"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p6"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     role_data = args.output / "verb-role-profiles.inc"
@@ -407,6 +436,7 @@ def main():
                    "subject_role_rows": sum(1 for value in rows.values() if value[3] != "0"),
                    "object_role_rows": sum(1 for value in rows.values() if value[4] != "0"),
                    "double_object_rows": sum(1 for value in rows.values() if value[6]),
+                   "irregular_past_rows": sum(1 for key in rows if key[0] in irregular),
                    "curated_role_profile_rows": len(role_profiles),
                    "curated_recipient_role_rows": sum(1 for _, _, roles, *_ in role_profiles if "ARG_RECIPIENT" in roles),
                    "curated_interlocutor_role_rows": sum(1 for _, _, roles, *_ in role_profiles if "ARG_INTERLOCUTOR" in roles),
