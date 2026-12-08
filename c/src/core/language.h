@@ -209,11 +209,16 @@ typedef enum {
    identify a real-world individual or assert the statement's truth. */
 bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
 
-/* Resolve one role question against a statement sequence in its discourse.
-   Other expressed roles constrain candidates; ambiguity remains unresolved. */
+enum {
+    MD_LANGUAGE_CONTEXT_REASON_QUESTION = 1u << 0,
+    MD_LANGUAGE_CONTEXT_MANNER_QUESTION = 1u << 1
+};
+
+/* Resolve a contextual question against its statement sequence.
+   The mask gates versioned reason/manner forms; expressed roles constrain candidates. */
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
-                                  bool allow_reason_question,
+                                  unsigned contextual_questions,
                                   char *out, size_t capacity);
 
 /* Comparison keeps unavailable nominal specifications separate from the
