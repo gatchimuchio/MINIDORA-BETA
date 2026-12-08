@@ -146,6 +146,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R97] = MD_INPUT_VERSION_C70_R97,
     [MD_INPUT_C70_R98] = MD_INPUT_VERSION_C70_R98,
     [MD_INPUT_C70_R99] = MD_INPUT_VERSION_C70_R99,
+    [MD_INPUT_C70_R100] = MD_INPUT_VERSION_C70_R100,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1423,7 +1424,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R99) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R100) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;
@@ -1493,6 +1494,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R99,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R100,"ja",input);
 }
 

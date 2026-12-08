@@ -4789,6 +4789,10 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
 static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role, bool anchor_only,
                               bool place) {
     if (!present(entity) || discourse->saturated) return;
+    for (size_t term = 0; term < entity_nominal_count(entity); ++term) {
+        const Nominal *nominal = entity_nominal_const(entity,term);
+        if (nominal->opaque || nominal->held_label) return;
+    }
     if (entity->head.ambiguous_reference) {
         if (place) discourse->ambiguous_place = true;
         return;
@@ -5728,12 +5732,12 @@ static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLangu
                                Slice clause, ReferenceUse *used) {
     MdLanguagePiece *piece = used->partial_nominals;
     Slice raw = nominal->surface;
-    if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT || nominal->opaque ||
+    if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT ||
         nominal->pronoun || nominal->name.bytes || nominal->ambiguous_reference || !raw.bytes ||
         nominal->expressed_determiner == DET_THIS || nominal->expressed_determiner == DET_THAT ||
         third_person_reference(nominal->possessor) ||
         raw.text < clause.text || raw.text+raw.bytes > clause.text+clause.bytes ||
-        !term_role_evidence(nominal,allowed)) return false;
+        (!nominal->opaque && !term_role_evidence(nominal,allowed))) return false;
     size_t begin = used->sentence_begin + (size_t)(raw.text-used->sentence_text);
     MdLanguageTerm term = {{begin,begin+raw.bytes},role};
     size_t at = piece->term_count++;
@@ -6020,7 +6024,9 @@ static bool parse_partial_nominals(Slice source, const MdLanguageOptions *option
         .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
         .unexpressed_agent=options->unexpressed_agent && options->english,
         .partial_nominals=piece};
-    if (!parse_document_sentence(source,options,discourse,english,&partial,sentence) ||
+    MdLanguageOptions partial_options=*options;
+    partial_options.opaque_nouns=true;
+    if (!parse_document_sentence(source,&partial_options,discourse,english,&partial,sentence) ||
         *english == options->english || !piece->term_count ||
         !sentence_number_supported(sentence,options->english)) {
         piece->term_count = 0;
