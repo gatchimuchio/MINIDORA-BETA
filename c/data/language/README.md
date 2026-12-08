@@ -12,7 +12,9 @@
 
 ## 動詞語彙
 
-`verbs-manifest.json` が固定する JMdict 2026-12-07 と WordNet 3.0 から、動詞の日英対応・活用型・構文枠を抽出します。英語見出しは WordNet の動詞索引で照合し、`verb.exc` の変化形から三単現・`-ing`形・語尾が `-en` の候補を除いて過去形候補が一つに絞れる動詞を一般投影へ収録します。不規則過去分詞は既存の形態表から識別できない場合に生成せず、その複合時制を保留します。日英いずれかの入力側で一意な対応がある行を収録し、逆側が曖昧な場合はその入力方向で候補にしません。主語・目的語の型は、WordNetの全構文枠で `somebody` または `something` が一種類に揃う場合だけ共通コアへ渡し、混在・未知の構文は無制約にします。`verb-role-profiles.inc` は、手書き動詞表にある語の未指定の主語・対象型と連結役割を共通フレームへ補い、明示済みのフレームを優先します。`to somebody` の相手役割は、目的語の後ろなら受取人、単独なら会話相手として投影し、両方が混在する語は誤って固定しません。`somebody something` は二重目的語の共通構文として同じ格処理に渡します。これらは名詞候補の文脈選択に使う制約であり、英語グロスから事実や語義を推測したり、採否を決めたりしません。C50.r40とC70.r79の通常入力から共通解析器が利用し、旧入力文法の保存記録には適用しません。
+`verbs-manifest.json` が固定する JMdict 2026-12-07、WordNet 3.0、EnglishCue の英語動詞形データから、日英対応・活用型・構文枠・過去分詞形を生成します。WordNet の動詞索引と `verb.exc` は語彙候補・過去形・構文枠の根拠に使います。`verb-participles.inc` は、対応する英語見出しと過去形に一致する過去分詞の候補を保持し、入力では候補形を受け付け、出力では過去形と同じ候補を優先して安定した形を使います。対応する形態データがない不規則形は複合時制を確定しません。英語動詞形の固定原本 `sources/english-verb-forms-2026-12-08.csv` は [EnglishCueの英語動詞形データ](https://englishcue.app/datasets/english-verb-forms) の2026-12-08時点のスナップショットで、CC BY 4.0です。出典表示は `NOTICE` にあります。
+
+日英いずれかの入力側で一意な対応がある行を収録し、逆側が曖昧な場合はその入力方向で候補にしません。主語・目的語の型は、WordNetの全構文枠で `somebody` または `something` が一種類に揃う場合だけ共通コアへ渡し、混在・未知の構文は無制約にします。`verb-role-profiles.inc` は、既存動詞表にある語の未指定の主語・対象型と連結役割を共通フレームへ補い、明示済みのフレームを優先します。`to somebody` の相手役割は、目的語の後ろなら受取人、単独なら会話相手として投影し、両方が混在する語は誤って固定しません。`somebody something` は二重目的語の共通構文として同じ格処理に渡します。これらは名詞候補の文脈選択に使う制約であり、英語グロスから事実や語義を推測したり、採否を決めたりしません。C50.r40とC70.r79の通常入力から共通解析器が利用し、旧入力文法の保存記録には適用しません。
 
 ## 形容詞・副詞
 
@@ -32,5 +34,5 @@ python data/language/build_modifiers.py data/language/sources/JMdict_b_NG-2026-1
 
 ```text
 python data/language/build_lexicon.py JMdict_b_NG.gz --sha256 <JMdictの固定SHA-256> --wordnet WNdb-3.0.tar.gz --wordnet-sha256 <WordNetの固定SHA-256> --output <生成先ディレクトリ>
-python data/language/build_verbs.py data/language/sources/JMdict_b_NG-2026-12-07.gz --sha256 2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85 --wordnet WordNet-3.0.tar.gz --wordnet-sha256 640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52 --output data/language
+python data/language/build_verbs.py data/language/sources/JMdict_b_NG-2026-12-07.gz --sha256 2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85 --wordnet build/WordNet-3.0.tar.gz --wordnet-sha256 640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52 --english-forms data/language/sources/english-verb-forms-2026-12-08.csv --english-forms-sha256 66dad6298c62274bb521206898e80fce77c152628b83f80b2d572499346aa547 --output data/language
 ```

@@ -4,6 +4,7 @@ from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
 import argparse
+import csv
 import gzip
 import json
 import re
@@ -94,25 +95,74 @@ def curated_forms(language_source, frame_source):
     source = language_source.read_text(encoding="utf-8")
     frames = frame_source.read_text(encoding="utf-8")
     english, japanese = set(), set()
-    for match in re.finditer(r'LEGACY_VERB\("([^"\\]+)"\s*,\s*"[^"\\]*"\s*,\s*"([^"\\]+)"', source):
+    pairs = set()
+    for match in re.finditer(r'LEGACY_VERB\("([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', source):
         english.add(match.group(1).lower())
-        japanese.add(match.group(2))
+        japanese.add(match.group(3))
+        if match.group(2):
+            pairs.add((match.group(1).lower(), match.group(2).lower()))
     block = re.search(r"static const Verb contextual_verbs\[\]\s*=\s*\{(.*?)\n\};", frames, re.S)
     if not block:
         raise ValueError("contextual verb frame table was not found")
     for line in block.group(1).splitlines():
-        match = re.match(r'\s*\{"([^"\\]+)"\s*,\s*"[^"\\]*"\s*,\s*"([^"\\]+)"', line)
+        match = re.match(r'\s*\{"([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', line)
         if not match:
             continue
         flags = line.split("}", 1)[0]
         if "VB_JAPANESE_ONLY" not in flags:
             english.add(match.group(1).lower())
         if "VB_ENGLISH_ONLY" not in flags:
-            japanese.add(match.group(2))
-    for match in re.finditer(r"static const Verb \w+\s*=\s*\{\.en=\"([^\"]+)\".*?\.ja=\"([^\"]+)\"", source):
-        english.add(match.group(1).lower())
-        japanese.add(match.group(2))
-    return english, japanese
+            japanese.add(match.group(3))
+        if match.group(2):
+            pairs.add((match.group(1).lower(), match.group(2).lower()))
+    for match in re.finditer(r"static const Verb \w+\s*=\s*\{([^}]+)\}", source, re.S):
+        body = match.group(1)
+        english_match = re.search(r'\.en\s*=\s*"([^"\\]+)"', body)
+        past_match = re.search(r'\.past\s*=\s*"([^"\\]+)"', body)
+        japanese_match = re.search(r'\.ja\s*=\s*"([^"\\]+)"', body)
+        if english_match:
+            english.add(english_match.group(1).lower())
+            if past_match and past_match.group(1):
+                pairs.add((english_match.group(1).lower(), past_match.group(1).lower()))
+            if japanese_match:
+                japanese.add(japanese_match.group(1))
+    return english, japanese, pairs
+
+
+def english_verb_form_index(source, expected_sha, supported_pairs):
+    source_sha = checked_digest(source, expected_sha)
+    forms = defaultdict(set)
+
+    def variants(value):
+        return {part.strip().lower() for part in value.split("/")
+                if ENGLISH_WORD.fullmatch(part.strip().lower())}
+
+    with source.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not {"verb", "past_simple", "past_participle"}.issubset(reader.fieldnames or ()):
+            raise ValueError("English verb forms source has an unexpected header")
+        for row in reader:
+            base = row["verb"].strip().lower()
+            if not ENGLISH_WORD.fullmatch(base):
+                continue
+            participles = variants(row["past_participle"] or "")
+            if not participles:
+                continue
+            for past in variants(row["past_simple"] or ""):
+                key = (base, past)
+                if key in supported_pairs:
+                    forms[key].update(participles)
+    return source_sha, forms
+
+
+def emit_verb_participles(path, forms):
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("/* Generated from the pinned EnglishCue verb-form dataset; see README.md. */\n")
+        for (base, past), participles in sorted(forms.items()):
+            if participles == {past} and past.endswith("ed"):
+                continue
+            for participle in sorted(participles):
+                out.write(f'    {{"{base}","{past}","{participle}"}},\n')
 
 
 def wordnet_verbs(wordnet_source):
@@ -396,19 +446,26 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--wordnet", required=True, type=Path)
     parser.add_argument("--wordnet-sha256", required=True)
+    parser.add_argument("--english-forms", required=True, type=Path)
+    parser.add_argument("--english-forms-sha256", required=True)
     parser.add_argument("--language-source", type=Path, default=Path(__file__).parents[2] / "src/core/language.c")
     parser.add_argument("--frame-source", type=Path, default=Path(__file__).parents[2] / "src/core/verb_frames.inc")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args()
     source_sha = checked_digest(args.source, args.sha256)
     wordnet_sha = checked_digest(args.wordnet, args.wordnet_sha256)
-    curated_en, curated_ja = curated_forms(args.language_source, args.frame_source)
+    curated_en, curated_ja, curated_pairs = curated_forms(args.language_source, args.frame_source)
     english_verbs, irregular, inflections, profiles = wordnet_verbs(args.wordnet)
     edition, pairs, by_english, by_japanese, rows, counters = collect(
         args.source, english_verbs, irregular, inflections, curated_en, curated_ja)
     rows = apply_argument_profiles(rows, profiles)
     role_profiles = curated_role_profiles(curated_en, profiles)
-    identity = sha256(f"jmdict-verb-p6\n{source_sha}\n{wordnet_sha}\n".encode())
+    supported_pairs = curated_pairs | {(key[0], values[0]) for key, values in rows.items()}
+    english_forms_sha, participles = english_verb_form_index(
+        args.english_forms, args.english_forms_sha256, supported_pairs)
+    participle_data = args.output / "verb-participles.inc"
+    emit_verb_participles(participle_data, participles)
+    identity = sha256(f"jmdict-verb-p7\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
@@ -416,7 +473,7 @@ def main():
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
     identity.update(json.dumps(role_profiles, separators=(",", ":")).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p6"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p7"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     role_data = args.output / "verb-role-profiles.inc"
@@ -427,6 +484,19 @@ def main():
         "compressed_sha256": source_sha,
         "wordnet": {"source": WORDNET_SOURCE, "version": "3.0", "compressed_sha256": wordnet_sha,
                     "members": ["dict/index.verb", "dict/data.verb", "dict/frames.vrb", "dict/verb.exc"]},
+        "english_verb_forms": {
+            "source": "https://englishcue.app/datasets/english-verb-forms",
+            "snapshot": "2026-12-08", "license": "CC BY 4.0",
+            "attribution": "EnglishCue (2026). English verb forms dataset.",
+            "sha256": english_forms_sha,
+            "path": args.english_forms.resolve().relative_to(repo).as_posix(),
+            "index_path": participle_data.name,
+            "index_sha256": sha256(participle_data.read_bytes()).hexdigest(),
+            "index_bytes": participle_data.stat().st_size,
+            "supported_pairs": len(supported_pairs),
+            "matched_pairs": len(participles),
+            "participle_forms": sum(len(forms) for forms in participles.values()),
+        },
         "curated_sources": [args.language_source.resolve().relative_to(repo).as_posix(),
                              args.frame_source.resolve().relative_to(repo).as_posix()],
         "counts": {"bilingual_pairs": len(pairs), "english_keys": len(by_english),

@@ -119,6 +119,10 @@ typedef struct {
     unsigned roles, subject_types, object_types, link_types;
     bool double_object;
 } VerbRoleProfile;
+typedef struct { const char *base, *past, *participle; } VerbParticiple;
+static const VerbParticiple verb_participles[] = {
+#include "../../data/language/verb-participles.inc"
+};
 static const VerbRoleProfile curated_verb_role_profiles[] = {
 #include "../../data/language/verb-role-profiles.inc"
 };
@@ -2402,6 +2406,7 @@ static bool english_state_aspect(Slice form, Slice word, bool auxiliary, Clause 
 }
 
 static const char *english_participle(const Verb *verb);
+static bool english_participle_matches(const Verb *verb, Slice form);
 
 static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Clause *shared,
                                Clause *c) {
@@ -2468,8 +2473,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             english_progressive(form_ing,trial.verb);
             if (!folded(form,form_ing)) continue;
         } else if (trial.perfect) {
-            const char *participle = english_participle(trial.verb);
-            if (!participle || !folded(form,participle)) continue;
+            if (!english_participle_matches(trial.verb,form)) continue;
         } else if (has_aux) {
             if (!folded(form,trial.verb->en)) continue;
         } else {
@@ -5178,25 +5182,46 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     return true;
 }
 
+static bool english_participle_range(const Verb *verb, size_t *first, size_t *last) {
+    size_t low=0u, high=sizeof verb_participles/sizeof *verb_participles;
+    if (!verb || !verb->en || !verb->past) return false;
+    while (low<high) {
+        size_t middle=low+(high-low)/2u;
+        int order=strcmp(verb_participles[middle].base,verb->en);
+        if (!order) order=strcmp(verb_participles[middle].past,verb->past);
+        if (order<0) low=middle+1u;
+        else high=middle;
+    }
+    size_t end=low;
+    while (end<sizeof verb_participles/sizeof *verb_participles &&
+           !strcmp(verb_participles[end].base,verb->en) &&
+           !strcmp(verb_participles[end].past,verb->past)) ++end;
+    if (end==low) return false;
+    *first=low;
+    *last=end;
+    return true;
+}
+
 static const char *english_participle(const Verb *verb) {
-    static const struct { const char *base, *past, *participle; } irregular[] = {
-        {"break","broke","broken"},{"bring","brought","brought"},{"buy","bought","bought"},
-        {"choose","chose","chosen"},{"drink","drank","drunk"},{"eat","ate","eaten"},
-        {"come","came","come"},{"find","found","found"},{"forget","forgot","forgotten"},
-        {"get","got","got"},{"give","gave","given"},{"go","went","gone"},
-        {"leave","left","left"},{"meet","met","met"},
-        {"lend","lent","lent"},{"make","made","made"},{"pay","paid","paid"},
-        {"read","read","read"},{"run","ran","run"},{"see","saw","seen"},{"sell","sold","sold"},
-        {"send","sent","sent"},{"show","showed","shown"},{"sleep","slept","slept"},
-        {"swim","swam","swum"},{"take","took","taken"},
-        {"teach","taught","taught"},{"tell","told","told"},
-        {"understand","understood","understood"},{"write","wrote","written"}
-    };
-    for (size_t i = 0; i < sizeof(irregular)/sizeof(*irregular); ++i)
-        if (!strcmp(verb->en,irregular[i].base) && !strcmp(verb->past,irregular[i].past))
-            return irregular[i].participle;
+    size_t first, last;
+    if (english_participle_range(verb,&first,&last)) {
+        for (size_t i=first;i<last;++i)
+            if (!strcmp(verb_participles[i].participle,verb->past)) return verb->past;
+        return verb_participles[first].participle;
+    }
     size_t bytes = strlen(verb->past);
     return bytes >= 2u && !strcmp(verb->past+bytes-2u,"ed") ? verb->past : NULL;
+}
+
+static bool english_participle_matches(const Verb *verb, Slice form) {
+    size_t first, last;
+    if (english_participle_range(verb,&first,&last)) {
+        for (size_t i=first;i<last;++i)
+            if (folded(form,verb_participles[i].participle)) return true;
+        return false;
+    }
+    const char *participle=english_participle(verb);
+    return participle && folded(form,participle);
 }
 
 static bool agentless_event_shape(const SentenceNode *node) {

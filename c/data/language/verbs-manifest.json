@@ -1,5 +1,5 @@
 {
-  "projection": "jmdict-b-ng/2026-12-07/08f91451de694b931100a4c183eb3d5492cb073b5fa7fd3bdfbd44a1e7cc8767/verb-p6",
+  "projection": "jmdict-b-ng/2026-12-07/f6ebf97e5dd97cf8b640f431549474bb0701e5f582915d8d5d6c6b71d382e2ed/verb-p7",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
@@ -13,6 +13,20 @@
       "dict/frames.vrb",
       "dict/verb.exc"
     ]
+  },
+  "english_verb_forms": {
+    "source": "https://englishcue.app/datasets/english-verb-forms",
+    "snapshot": "2026-12-08",
+    "license": "CC BY 4.0",
+    "attribution": "EnglishCue (2026). English verb forms dataset.",
+    "sha256": "66dad6298c62274bb521206898e80fce77c152628b83f80b2d572499346aa547",
+    "path": "data/language/sources/english-verb-forms-2026-12-08.csv",
+    "index_path": "verb-participles.inc",
+    "index_sha256": "2764b4d24244f3ffb916fd822d6ec2a9b7ecd0420917b5e64275bf84bde036f3",
+    "index_bytes": 2269,
+    "supported_pairs": 1138,
+    "matched_pairs": 394,
+    "participle_forms": 400
   },
   "curated_sources": [
     "src/core/language.c",
@@ -35,15 +49,15 @@
     "curated_subject_role_rows": 30,
     "curated_object_role_rows": 27,
     "curated_double_object_rows": 15,
-    "english_curated": 126,
+    "english_curated": 127,
     "japanese_curated": 140,
     "sense_pairs": 6018
   },
-  "index_sha256": "21e90f5f4df3b163027f970987830b11c2f1564850ab1fde152d7be096aaeaa6",
+  "index_sha256": "252e5f411b863d62e32302a0f9beb1bed402492d532e4ee242542e6b9c7acfe4",
   "index_bytes": 185246,
   "argument_profile_index": {
     "path": "verb-role-profiles.inc",
-    "sha256": "c5781b5a7f1bc6005ea35d77ed82d99b23e59aa98ab22ccb1e4e9539b0e1ec75",
+    "sha256": "43a7d527384c35d9afd0431508cca817d827663b1cff247f1062555767c65715",
     "bytes": 8764
   }
 }

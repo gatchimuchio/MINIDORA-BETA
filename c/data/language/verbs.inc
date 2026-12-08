@@ -1067,4 +1067,4 @@
     {"yell","yelled","怒鳴る",V_RU,0,NULL,0,0,0,0,NULL,false,VB_JAPANESE_ONLY},
     {"yelp","yelped","吠える",V_ICHIDAN,0,NULL,0,MD_SEM_ANIMAL | MD_SEM_ARTIFACT | MD_SEM_LOCATION | MD_SEM_SUBSTANCE | MD_SEM_ABSTRACT | MD_SEM_ORGANIZATION | MD_SEM_FOOD | MD_SEM_EVENT | MD_SEM_BODY | MD_SEM_PLANT,0,0,NULL,false,VB_ENGLISH_ONLY},
     {"zigzag","zigzagged","曲がりくねる",V_RU,0,NULL,0,0,0,0,NULL,false,0},
-/* jmdict-b-ng/2026-12-07/08f91451de694b931100a4c183eb3d5492cb073b5fa7fd3bdfbd44a1e7cc8767/verb-p6 */
+/* jmdict-b-ng/2026-12-07/f6ebf97e5dd97cf8b640f431549474bb0701e5f582915d8d5d6c6b71d382e2ed/verb-p7 */
