@@ -1,0 +1,337 @@
+#ifndef MD_LANGUAGE_H
+#define MD_LANGUAGE_H
+
+#include "chat.h"
+#include <stdint.h>
+
+bool md_language_letter_or_number(uint32_t codepoint);
+
+/* Return the dictionary lemma only when one registered English verb frame
+   uniquely supports the inflected surface form. This is lexical input
+   normalization; it does not select a sense or make a core judgment. */
+bool md_language_english_verb_lemma(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity);
+
+/* Resolve a unique shared English verb frame. The Japanese meaning is
+   returned only when every matching frame has the same gloss; it does not
+   select a contextual sense or make a core judgment. */
+bool md_language_english_verb_frame(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity,
+                                    const char **japanese_meaning);
+
+/* Return a shared Japanese meaning only when every matching English frame
+   agrees. Unlike the lemma lookup, this remains useful for synonyms. */
+bool md_language_english_verb_meaning(const char *surface, size_t bytes,
+                                      const char **japanese_meaning);
+
+typedef enum {
+    MD_JAPANESE_VERB_U, MD_JAPANESE_VERB_KU, MD_JAPANESE_VERB_GU,
+    MD_JAPANESE_VERB_SU, MD_JAPANESE_VERB_TSU, MD_JAPANESE_VERB_NU,
+    MD_JAPANESE_VERB_BU, MD_JAPANESE_VERB_MU, MD_JAPANESE_VERB_RU,
+    MD_JAPANESE_VERB_ICHIDAN, MD_JAPANESE_VERB_SURU,
+    MD_JAPANESE_VERB_KURU, MD_JAPANESE_VERB_IKU,
+    MD_JAPANESE_VERB_CLASS_COUNT
+} MdJapaneseVerbClass;
+
+typedef enum {
+    MD_JAPANESE_VERB_MATCH_LEGACY_ACTION,
+    MD_JAPANESE_VERB_MATCH_PRODUCTIVE
+} MdJapaneseVerbMatchMode;
+
+/* Return the longest dictionary or inflected prefix for a Japanese verb.
+   A suru entry supplies its nominal stem; other classes supply the dictionary form.
+   The caller selects historical action forms or productive conjugations. */
+size_t md_language_japanese_verb_prefix(const char *source, size_t bytes,
+                                        const char *lemma, MdJapaneseVerbClass conjugation,
+                                        MdJapaneseVerbMatchMode mode);
+
+/* Resolve a Japanese inflected verb through the shared bilingual frame table.
+   Only the longest match with one English lemma is returned. */
+bool md_language_japanese_verb_frame(const char *surface, size_t bytes,
+                                     char *english_lemma, size_t capacity,
+                                     size_t *matched_bytes);
+
+#define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
+#define MD_LANGUAGE_PIECE_CAP 1024
+#define MD_LANGUAGE_TERM_LIMIT 8
+
+typedef enum { MD_LANGUAGE_TRANSLATE, MD_LANGUAGE_DRAFT, MD_LANGUAGE_POLISH, MD_LANGUAGE_REWRITE } MdLanguageOperation;
+typedef enum {
+    MD_LANGUAGE_COMPLETE, MD_LANGUAGE_PARTIAL, MD_LANGUAGE_UNSUPPORTED,
+    MD_LANGUAGE_LIMIT, MD_LANGUAGE_INVALID, MD_LANGUAGE_CONSTRAINT
+} MdLanguageStatus;
+
+typedef struct {
+    bool english, polite, concise, friendly;
+    const char *purpose, *audience, *deadline;
+    bool keep_source_language;
+    bool preserve_names, preserve_tense;
+    const char *deadline_kind;
+    bool extended; /* Enable the versioned compound grammar and modifiers. */
+    bool dictionary_modifiers; /* Enable the pinned bilingual adjective and adverb projection. */
+    bool contextual_omissions; /* Prefer a unique current topic and matching prior argument roles. */
+    bool common_role_resolution; /* Resolve omitted participants through the shared verb frame. */
+    bool contextual; /* Enable shared subjects and possessive noun phrases. */
+    bool discourse; /* Enable R5 reference resolution and fixed lexical arguments. */
+    bool semantic_roles; /* Enable R6 shared sense candidates and argument constraints. */
+    bool contextual_verb_selection; /* Prefer verb frames supported by explicit semantic roles. */
+    bool verb_argument_profiles; /* Fill unspecified verb roles from the pinned shared frame projection. */
+    bool aspectual; /* Enable R7 aspect and clause-local context. */
+    bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
+    bool noun_morphology; /* Enable R8 WordNet nominal inflections. */
+    bool opaque_nouns; /* Recognize nominal positions in a structural probe only. */
+    bool grounded_references; /* Distinguish lexical descriptions from discourse identity. */
+    bool mixed_script_nominals; /* Mixed-script case-marked nominals in a structural probe. */
+    bool temporal_evidence; /* Resolve ambiguous finite morphology from time and event relations. */
+    bool reader_commas; /* Allow a pause after a parsed Japanese constituent. */
+    bool sense_alignment; /* Confirm lexical correspondences against independent bilingual evidence. */
+    bool conditional_inflection; /* Resolve Japanese conditional inflections in the shared clause tree. */
+    bool argument_subtypes; /* Refine coarse argument classes with independently attested concepts. */
+    bool transport_entry; /* Resolve a common boarding event before choosing its target-language form. */
+    bool composite_predicates; /* Analyze lexical complements and inflection separately. */
+    bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
+    bool observations; /* Parse the state lexicon only for an observation request. */
+    bool nominal_relations; /* Enable explicit nominal attachments. */
+    bool nominal_relation_chains; /* Keep up to five linked nominals in the shared grammar. */
+    bool draft_literal; /* Internal syntax proof for same-language reporting. */
+    bool interaction_activity; /* Keep raw clause positions for dialogue recognition. */
+    bool predicative_aspect; /* Interpret predicative change, persistence, and location. */
+    bool verbal_aspect; /* Distinguish verbal activity, result states, and durative states. */
+    bool locative_references; /* Bind case-marked places to an established antecedent. */
+    bool partial_nominals; /* Quote a case-bound noun whose translation is unresolved. */
+    bool strict_role_proof; /* Check attested noun concepts against the required role types. */
+    bool unexpressed_agent; /* Translate an established event whose Japanese agent is unstated. */
+    bool compose_dialogue; /* Realize a typed action as a direct conversational message. */
+} MdLanguageOptions;
+
+typedef enum {
+    MD_LANGUAGE_SUBJECT_UNSTATED,
+    MD_LANGUAGE_SUBJECT_SPEAKER,
+    MD_LANGUAGE_SUBJECT_SPEAKER_GROUP,
+    MD_LANGUAGE_SUBJECT_ADDRESSEE
+} MdLanguageObservationSubject;
+
+typedef enum {
+    MD_LANGUAGE_STATE_WELLBEING,
+    MD_LANGUAGE_STATE_MOOD,
+    MD_LANGUAGE_STATE_WORKLOAD,
+    MD_LANGUAGE_STATE_READINESS
+} MdLanguageObservationKind;
+
+typedef enum {
+    MD_LANGUAGE_TENSE_PRESENT, MD_LANGUAGE_TENSE_PAST, MD_LANGUAGE_TENSE_FUTURE
+} MdLanguageObservationTense;
+
+typedef enum {
+    MD_LANGUAGE_GREETING_NEUTRAL,
+    MD_LANGUAGE_GREETING_MORNING,
+    MD_LANGUAGE_GREETING_AFTERNOON,
+    MD_LANGUAGE_GREETING_EVENING
+} MdLanguageGreeting;
+
+bool md_language_greeting(const char *source, size_t bytes, MdLanguageGreeting *greeting,
+                         bool *source_english);
+const char *md_language_greeting_text(MdLanguageGreeting greeting, bool english);
+
+typedef struct {
+    MdLanguageObservationSubject subject;
+    MdLanguageObservationKind kind;
+    MdLanguageObservationTense tense;
+    const char *state, *time; /* Stable Japanese labels. An absent time is NULL. */
+    const char *state_english; /* Canonical English adjective for the same state. */
+    bool negative, source_english;
+    MdChatSpan source, subject_source, predicate_source, time_source;
+} MdLanguageObservation;
+
+/* Recognize a self state in one declarative statement. Missing Japanese
+   subjects remain unspecified. NULL options use the current state grammar.
+   All ranges index the source's UTF-8 bytes. */
+bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
+                         MdLanguageObservation *out);
+bool md_language_observe_dialogue(const char *source, size_t bytes, MdLanguageObservation *out);
+
+typedef enum {
+    MD_LANGUAGE_INTERACTION_CHECKIN,
+    MD_LANGUAGE_INTERACTION_LISTEN,
+    MD_LANGUAGE_INTERACTION_ACTIVITY
+} MdLanguageInteractionKind;
+
+typedef enum {
+    MD_LANGUAGE_TOPIC_ANY, MD_LANGUAGE_TOPIC_STATE, MD_LANGUAGE_TOPIC_ACTIVITY,
+    MD_LANGUAGE_TOPIC_EXPLICIT
+} MdLanguageInteractionTopic;
+
+typedef struct {
+    MdLanguageInteractionKind kind;
+    MdLanguageObservationSubject subject;
+    MdLanguageObservationTense tense;
+    const char *time, *label, *label_english;
+    bool source_english;
+    MdChatSpan source, subject_source, term_source, time_source;
+    MdLanguageInteractionTopic topic;
+} MdLanguageInteraction;
+
+/* Recognize one direct dialogue act. Unexpressed source spans are empty.
+   A referential term reports the source phrase without resolving it. */
+bool md_language_interact(const char *source, size_t bytes, const MdLanguageOptions *options,
+                          MdLanguageInteraction *out);
+
+typedef enum { MD_EVENT_ACTIVITY, MD_EVENT_ADVICE, MD_EVENT_FOCUS } MdDialogueAct;
+typedef struct {
+    MdDialogueAct act;
+    MdChatSpan focus, predicate, statement, question;
+    bool negative, english;
+} MdDialogueEvent;
+
+bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
+
+#define MD_LANGUAGE_MEANING_NOMINALS 8
+
+typedef struct {
+    unsigned char determiner, number;
+    bool determiner_unstated;
+} MdLanguageNominalQualification;
+
+typedef struct {
+    char key[1024];
+    bool negative;
+    size_t qualification_count;
+    MdLanguageNominalQualification qualifications[MD_LANGUAGE_MEANING_NOMINALS];
+} MdLanguageMeaning;
+
+typedef enum {
+    MD_LANGUAGE_MEANING_DIFFERENT,
+    MD_LANGUAGE_MEANING_QUALIFIED,
+    MD_LANGUAGE_MEANING_EQUAL
+} MdLanguageMeaningMatch;
+
+/* The key represents the content of one resolved statement. It does not
+   identify a real-world individual or assert the statement's truth. */
+bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
+
+enum {
+    MD_LANGUAGE_CONTEXT_REASON_QUESTION = 1u << 0,
+    MD_LANGUAGE_CONTEXT_MANNER_QUESTION = 1u << 1
+};
+
+/* Resolve a contextual question against its statement sequence.
+   The mask gates versioned reason/manner forms; expressed roles constrain candidates. */
+bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
+                                  const char *question, size_t question_bytes,
+                                  unsigned contextual_questions,
+                                  char *out, size_t capacity);
+
+/* Comparison keeps unavailable nominal specifications separate from the
+   proven proposition. Matching reports coverage without comparing polarity. */
+bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
+MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right);
+
+/* Type mask for a whole built-in noun label. Unrecognized or conflicting
+   entries return zero. A returned mask can still contain several role types. */
+unsigned md_language_known_noun_types(const char *text, size_t bytes);
+
+/* Copy the single attested English base of an explicitly plural noun. */
+bool md_language_plural_base(const char *word, size_t bytes, char *out, size_t capacity);
+
+/* Classify a complete third-person pronoun using the shared bilingual lexicon. */
+bool md_language_is_third_person_pronoun(const char *text, size_t bytes);
+
+typedef enum {
+    MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN
+} MdLanguageLink;
+
+const char *md_language_link_word(MdLanguageLink link, bool english);
+
+typedef enum {
+    MD_LANGUAGE_TERM_SUBJECT, MD_LANGUAGE_TERM_OBJECT, MD_LANGUAGE_TERM_RECIPIENT,
+    MD_LANGUAGE_TERM_DESTINATION, MD_LANGUAGE_TERM_SITE, MD_LANGUAGE_TERM_LOCATION,
+    MD_LANGUAGE_TERM_ATTACHMENT, MD_LANGUAGE_TERM_TOPIC, MD_LANGUAGE_TERM_INTERLOCUTOR,
+    MD_LANGUAGE_TERM_SOURCE
+} MdLanguageTermRole;
+
+typedef struct {
+    MdChatSpan source;
+    MdLanguageTermRole role;
+} MdLanguageTerm;
+
+typedef struct {
+    MdChatSpan source;
+    char text[MD_LANGUAGE_PIECE_CAP];
+    bool resolved;
+    /* A raw edit or caller-supplied heading may contain unanalyzed text. */
+    bool analysis_complete, has_proper_name;
+    bool unexpressed_agent; /* The source leaves the agent unstated; no actor was resolved. */
+    MdChatSpan antecedent; /* Source range covering the preceding sentences used for a reference. */
+    MdChatSpan antecedent_clause; /* Earlier asserted clause within the source sentence. */
+    MdChatSpan tense_basis; /* Supporting interval or event in the original text. */
+    MdLanguageLink leading_link;
+    bool shared_subject; /* This linked English clause omits its repeated subject. */
+    MdChatSpan link_source; /* Source connector before this translated or unresolved clause. */
+    size_t term_count;
+    MdLanguageTerm terms[MD_LANGUAGE_TERM_LIMIT];
+} MdLanguagePiece;
+
+typedef struct {
+    size_t count, unresolved;
+    MdLanguagePiece pieces[MD_LANGUAGE_PIECE_LIMIT];
+    size_t role_edits;
+} MdLanguageResult;
+
+typedef struct {
+    const char *question;
+    size_t question_length;
+    const char *replacement;
+    size_t replacement_length;
+} MdLanguageRoleEdit;
+
+/* The result's spans index the input UTF-8 bytes, including unresolved
+   passages. Purpose, audience and deadline are supplied labels, not facts
+   inferred by the generator. The caller owns the source and all options. */
+MdLanguageStatus md_language_generate(MdLanguageOperation op, const char *source, size_t length,
+                                      size_t begin, size_t end, const MdLanguageOptions *options,
+                                      MdLanguageResult *out);
+MdLanguageStatus md_language_rewrite_role(const char *source, size_t length,
+                                          size_t begin, size_t end,
+                                          const MdLanguageOptions *options,
+                                          const MdLanguageRoleEdit *edit,
+                                          MdLanguageResult *out);
+
+/* Compose all selected, fully analyzed statements from source material into
+   one grounded sentence. Topic filtering preserves sentence-to-sentence
+   discourse while excluding unrelated propositions. */
+MdLanguageStatus md_language_summarize(const char *source, size_t length, size_t begin, size_t end,
+                                      const char *topic, size_t topic_length,
+                                      const MdLanguageOptions *options, MdLanguageResult *out);
+
+/* Compose one sentence from a bounded, ordered set of accepted source ranges.
+   Ranges remain tied to the original UTF-8 source; rendered results are not
+   treated as a replacement source for the decision. */
+MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
+                                              const MdChatSpan *ranges, size_t range_count,
+                                              const char *topic, size_t topic_length,
+                                              const MdLanguageOptions *options,
+                                              MdLanguageResult *out);
+
+/* Render the supplied propositional body with an optional exact sentence
+   count. Failure leaves no generated body. Source ranges remain in UTF-8. */
+MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t sentences,
+                                        const MdLanguageOptions *options, MdLanguageResult *out);
+
+/* Turn an action described in a composition request into a sentence through
+   the same typed clause grammar and bilingual renderer used by translation. */
+MdLanguageStatus md_language_compose_intent(const char *source, size_t bytes,
+                                            const MdLanguageOptions *options,
+                                            char out[MD_LANGUAGE_PIECE_CAP]);
+
+/* An analyzed field is a whole noun phrase, time expression, or message.
+   A partial analysis may still positively identify a proper name. */
+bool md_language_check_names(const char *field, size_t bytes, bool message, bool grounded_labels, bool *has_name);
+
+/* Return the target-language label for a known relative time expression. */
+const char *md_language_time_label(const char *text, size_t bytes, bool english);
+
+/* Script-based hint only. Returns 0 for Japanese, 1 for English, and -1 if unknown. */
+int md_language_locale_hint(const char *field, size_t bytes);
+
+#endif
+

@@ -1,0 +1,19 @@
+MINIDORA C17 — bundled data and attribution
+
+MINIDORA software and documentation follow ../LICENSE. Third-party data is governed by the applicable upstream terms.
+
+- JMdict, Electronic Dictionary Research and Development Group (EDRDG). The lexical and bilingual sense projections incorporate JMdict data, including the derived noun tables, verb projection, and associated evidence tables. See data/language/EDRDG-LICENSE.html, data/language/CC-BY-SA-4.0.txt, and the manifests for attribution, upstream terms, and changes.
+- WordNet 3.0, Princeton University. See data/language/WORDNET-3.0-LICENSE.txt, data/language/SENSES.md, and data/language/verbs-manifest.json for lexical evidence, role types, noun morphology, transport and entry classes, bilingual concept-set equivalence, and verb morphology inputs.
+- EnglishCue (2026), English verb forms dataset. The pinned source snapshot and generated participle index are attributed under CC BY 4.0. See data/language/sources/english-verb-forms-2026-12-08.csv, data/language/verbs-manifest.json, and https://englishcue.app/datasets/english-verb-forms.
+- Japanese WordNet 1.1, National Institute of Information and Communications Technology (NICT). See data/language/WORDNET-JA-LICENSE.txt and data/language/senses-alignment-manifest.json for the reviewed bilingual alignment data. The transport-role projections are documented in data/language/senses-fine-roles-manifest.json and data/language/senses-entry-roles-manifest.json. The bilingual equivalence projection is documented in data/language/senses-equivalence-manifest.json.
+- Unicode 15.0.0 character properties. See data/language/UNICODE-LICENSE.txt for the character range table.
+- The bundled knowledge pack records its sources per entry. See data/knowledge/README.md and data/knowledge/manifest.json.
+
+Code identifier tables use the Unicode Character Database 15.0.0
+(https://www.unicode.org/Public/zipped/15.0.0/UCD.zip).
+See data/language/UNICODE-15-LICENSE.txt for the Unicode license.
+
+Optional Windows PDF processing uses the separately installed PDFium
+library. The library is not included here. See
+https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE
+and the package notices for the pinned DLL.

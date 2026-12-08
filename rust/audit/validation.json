@@ -1,0 +1,294 @@
+{
+  "status": "DEVELOPMENT_ALPHA_NOT_FULL_ACCEPTANCE",
+  "version": "0.7.0-alpha.7",
+  "recorded_at": "2026-11-10T02:01:29+09:00",
+  "base_commit": "1c546e77007afa0a9eeb3a44f07da99d84c383eb",
+  "source_snapshot_sha256": "3c724b84c011c7ca52943ff92f773de8baf61490f6af943642cdca2caf672887",
+  "binary_sha256": "e90a4209337cd1b51fe1dd4e814c79d83b36581ee7cff38d7b08b2cbc0cb22ff",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "rust_toolchain": "1.99.1",
+  "commands": {
+    "cargo_metadata_locked": "PASS; 155 locked packages with declared licenses",
+    "cargo_fmt_all_check": "PASS",
+    "cargo_check_workspace_all_targets_locked": "PASS",
+    "cargo_clippy_workspace_all_targets_locked_D_warnings": "PASS",
+    "cargo_test_workspace_all_features_locked": "PASS",
+    "cargo_build_workspace_locked": "PASS",
+    "combined_python_and_rust_install_script": "PASS"
+  },
+  "rust_test_suites": [
+    {
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 22,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 99,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "rust_tests_passed": 134,
+  "rust_tests_failed": 0,
+  "rust_tests_ignored": 0,
+  "zero_test_doc_suites": 2,
+  "frozen_beta_selected_tests": {
+    "passed": 313,
+    "failed": 0,
+    "separate_predecessor_not_rust_acceptance": true
+  },
+  "local_tls_fixture": {
+    "passed": 8,
+    "external_forwarding": false,
+    "live_benchmark": false,
+    "evidence": "TLS_LOCAL_FIXTURE_FINAL.json"
+  },
+  "domain_target_vector": {
+    "native": "x86_64-unknown-linux-gnu",
+    "virtual": "wasm32-wasip1 Node24 WASI",
+    "result": "equal; independent Python canonical/hash check passed",
+    "coverage": "domain canonical record and lifecycle only",
+    "evidence": "target-conformance.json"
+  },
+  "original_files_changed": false,
+  "broad_required_populations": {
+    "current_capability_obligations": 93,
+    "full_acceptance": "UNVERIFIED",
+    "semantic_route_inventory": "INCOMPLETE; baseline metadata alone is not semantic audit",
+    "quality_24_12_10_30": "AUTHOR_CREATED_DIAGNOSTIC; ALPHA1 116/116 SUSPEND; ALPHA2 THROUGH ALPHA7 30/30 MEAN TRANSFORMATIONS COMMIT AND 86/86 OTHER RESPONSE UNITS SUSPEND; ALL RUNS NOT SCORED; historical source/rubric unrecovered; no owner-approved threshold",
+    "GPQA198_LIVE_ONLY": "NOT_RUN; public provider connectivity blocked and full benchmark prerequisites not established",
+    "all_upstream359_test_paths": "identity accounted for, full semantic applicability/migration not complete"
+  },
+  "external_blocks": {
+    "public_search_hosts": "CONNECT403 on en.wikipedia.org, api.crossref.org, www.ebi.ac.uk; ja.wikipedia.org absent from effective policy",
+    "environment_config_draft": "INVALID_ARGUMENT from both read_environment_config_draft and update_environment_config_draft; read says the current draft could not be verified and update could not confirm saving; diagnostic history is not_found with no legacy snapshot. Current runtime remains running, connected, and restricted egress is enforced. The local fallback payload was synchronized from rust/tools; backend draft persistence and application remain unconfirmed."
+  },
+  "material_implementation_gaps": [
+    "General unrestricted language understanding, novel writing/code/science/research are not fully implemented by the limited declarative grammar",
+    "Full source-to-Rust semantic/compatibility review and equivalent regression population incomplete",
+    "Remote delivery/modality/translation/application providers not connected",
+    "Long-history bounded working memory, protected-data encryption and full power-loss matrix not accepted",
+    "Full Core cross-backend equivalence and Windows/macOS/8GB physical validation not performed"
+  ],
+  "publication": "Alpha 6 commits were pushed to public origin/main through 40c80bf; alpha 7 is a local validation snapshot at recorded_at. No GitHub Release or deployment has been performed.",
+  "quality_diagnostic_v0_1_0": {
+    "status": "DIAGNOSTIC_RUNS_NOT_SCORED",
+    "manifest": "quality-v0.1.0/manifest.json",
+    "historical_reconstruction": false,
+    "owner_approved_acceptance_threshold": null,
+    "counts": {
+      "questions": 24,
+      "writing_tasks": 12,
+      "conversation_sessions": 10,
+      "turns_per_session": 5,
+      "meaning_transformations": 30,
+      "scored_response_units": 116,
+      "maximum_points": 536
+    },
+    "alpha1": {
+      "observations": "quality-v0.1.0/diagnostic-alpha1-observations.jsonl",
+      "source_commit": "66ec59dfd797905d54f43852542980f173bd2a29",
+      "source_snapshot_sha256": "14036e4be1837fe4bcd3de05c4e4ef757ed247c542d69c8a03bbbef0900842ee",
+      "binary_sha256": "12f410eb52c3ce8aac53dce21ca0ed2c506263fbe35696e9a5f723bc78de87b4",
+      "observed": 116,
+      "terminal_state_counts": {
+        "SUSPEND": 116
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "SUSPEND": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    },
+    "alpha2": {
+      "observations": "quality-v0.1.0/diagnostic-alpha2-observations.jsonl",
+      "source_commit": "66ec59dfd797905d54f43852542980f173bd2a29",
+      "source_snapshot_sha256": "a80f6bbdf516e1446bf81651de440d5f55810f98a1fe2c7726caa81d7d036946",
+      "binary_sha256": "6287e22de4546a748062931acfd656de5363b4edbbcf2b29e36ef385206f7a45",
+      "working_tree_dirty": true,
+      "observed": 116,
+      "terminal_state_counts": {
+        "COMMIT": 30,
+        "SUSPEND": 86
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "COMMIT": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    },
+    "measured_scores": null,
+    "alpha3": {
+      "observations": "quality-v0.1.0/diagnostic-alpha3-observations.jsonl",
+      "source_commit": "1d67049c290e988c939ac155ca7cded05c24f08f",
+      "source_snapshot_sha256": "c61918bb938faab484676b5d90bd65d4a204d7e63765b3ac7b9e5540032fb73b",
+      "binary_sha256": "666b2c0924beef57667be74b44e923288496a5534b1f2117ddb2d1a441adba31",
+      "working_tree_dirty": true,
+      "observed": 116,
+      "terminal_state_counts": {
+        "COMMIT": 30,
+        "SUSPEND": 86
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "COMMIT": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    },
+    "alpha4": {
+      "observations": "quality-v0.1.0/diagnostic-alpha4-observations.jsonl",
+      "source_commit": "d390e3845d2263844aee228bfd4db5cc76d75e96",
+      "source_snapshot_sha256": "9b644595d9b986d28c77739f4d4347ced03fbe2a9f1bd6b8e3cab12e89414dfa",
+      "binary_sha256": "fccc65f896d9db4629c7b73c742a9971e8b1fd3608b8402653f8360233e991b1",
+      "working_tree_dirty": true,
+      "observed": 116,
+      "terminal_state_counts": {
+        "COMMIT": 30,
+        "SUSPEND": 86
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "COMMIT": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    },
+    "alpha5": {
+      "observations": "quality-v0.1.0/diagnostic-alpha5-observations.jsonl",
+      "source_commit": "e8a67963f4f32bffbabe3892e662fa200226ff5e",
+      "source_snapshot_sha256": "6d40440c3d40164fba9144a02e7700121776714c1e8128a2c0303d72b7ad9aa2",
+      "binary_sha256": "82adf6d041544338b5863a8060cef32cf4c12dd70f378cf07f673365f28f876d",
+      "working_tree_dirty": true,
+      "observed": 116,
+      "terminal_state_counts": {
+        "COMMIT": 30,
+        "SUSPEND": 86
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "COMMIT": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    },
+    "alpha6": {
+      "observations": "quality-v0.1.0/diagnostic-alpha6-observations.jsonl",
+      "source_commit": "af7c2a034ad78cc3d40810950fefc9787842e2d6",
+      "source_snapshot_sha256": "4553e8d06957ce965366c0a5a51298c9fac4bd5917a562c94bff192d4d743c32",
+      "binary_sha256": "4a7bd71c343406fca9180760219830b4c41e53098d9c763d373d1a16b8a5eff9",
+      "working_tree_dirty": true,
+      "observed": 116,
+      "terminal_state_counts": {
+        "COMMIT": 30,
+        "SUSPEND": 86
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "COMMIT": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    },
+    "alpha7": {
+      "observations": "quality-v0.1.0/diagnostic-alpha7-observations.jsonl",
+      "source_commit": "40c80bf6079813b667573953a7a2411a9e1fcf99",
+      "source_snapshot_sha256": "3c724b84c011c7ca52943ff92f773de8baf61490f6af943642cdca2caf672887",
+      "binary_sha256": "e90a4209337cd1b51fe1dd4e814c79d83b36581ee7cff38d7b08b2cbc0cb22ff",
+      "working_tree_dirty": true,
+      "observed": 116,
+      "terminal_state_counts": {
+        "COMMIT": 30,
+        "SUSPEND": 86
+      },
+      "terminal_states_by_suite": {
+        "conversation": {
+          "SUSPEND": 50
+        },
+        "meaning_transformation": {
+          "COMMIT": 30
+        },
+        "questions": {
+          "SUSPEND": 24
+        },
+        "writing": {
+          "SUSPEND": 12
+        }
+      }
+    }
+  },
+  "evidence_logs": {
+    "cargo_test": "/workspace/.minidora-cloud/rust-setup/test-alpha7.log",
+    "cargo_build": "/workspace/.minidora-cloud/rust-setup/build-alpha7.log"
+  }
+}

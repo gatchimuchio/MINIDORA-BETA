@@ -1,0 +1,38 @@
+# MINIDORA License Scope
+
+Copyright 2026 がっちむち♂
+
+**Licenses are assigned by type of artifact.** This repository is **not** dual-licensed in a way that lets a recipient freely choose either Apache-2.0 or CC BY 4.0 for every file.
+
+## Apache License 2.0 — software
+
+The following executable or software-related assets are licensed under Apache License 2.0:
+
+- Source code
+- Runtimes, compilers and libraries
+- Test code
+- Tools and scripts
+- Build, CI and packaging configurations
+- Other executable implementations or software components
+
+Full terms: [`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)  
+SPDX identifier: `Apache-2.0`
+
+## Creative Commons Attribution 4.0 International — documentation
+
+The following explanatory or intellectual works are licensed under Creative Commons Attribution 4.0 International:
+
+- Specifications and design documents
+- Theory papers, technical papers and explanatory materials
+- Diagrams and charts
+- Observation, structuring and evaluation documents
+- README files and other descriptive documentation
+
+Scope notice and official legal terms: [`LICENSE-CC-BY-4.0`](LICENSE-CC-BY-4.0)  
+SPDX identifier: `CC-BY-4.0`
+
+## Precedence and third-party material
+
+A specific file's own license notice, if present, takes precedence for that file. Source code, documents, datasets and model-related artifacts originating from third parties remain subject to their respective authors' copyright and license/terms.
+
+See [`NOTICE`](NOTICE) for attribution and third-party dependencies. The English wording here describes the repository's existing licensing split; it does not replace the full authoritative texts of Apache-2.0 or CC BY 4.0.

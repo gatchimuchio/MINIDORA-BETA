@@ -1,0 +1,530 @@
+"""Build the unambiguous verb projection used by the C17 language core."""
+
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+import argparse
+import csv
+import gzip
+import json
+import re
+import tarfile
+import xml.etree.ElementTree as ET
+
+from build_lexicon import (
+    SOURCE, XML_LANG, checked_digest, has_priority, variants,
+    written_target,
+)
+
+
+VERB_POS = {
+    "Ichidan verb": "V_ICHIDAN",
+    "Ichidan verb - kureru special class": "V_ICHIDAN",
+    "Godan verb - -aru special class": "V_RU",
+    "Godan verb - Iku/Yuku special class": "V_IKU",
+    "Godan verb with 'u' ending": "V_U",
+    "Godan verb with 'u' ending (special class)": "V_U",
+    "Godan verb with 'ku' ending": "V_KU",
+    "Godan verb with 'gu' ending": "V_GU",
+    "Godan verb with 'su' ending": "V_SU",
+    "Godan verb with 'tsu' ending": "V_TSU",
+    "Godan verb with 'nu' ending": "V_NU",
+    "Godan verb with 'bu' ending": "V_BU",
+    "Godan verb with 'mu' ending": "V_MU",
+    "Godan verb with 'ru' ending": "V_RU",
+    "Godan verb with 'ru' ending (irregular verb)": "V_RU",
+    "Suru verb - included": "V_SURU",
+    "Suru verb - special class": "V_SURU",
+    "Kuru verb - special class": "V_KURU",
+}
+POS_CONJUGATION = {"V_U": "う", "V_KU": "く", "V_GU": "ぐ", "V_SU": "す",
+                   "V_TSU": "つ", "V_NU": "ぬ", "V_BU": "ぶ", "V_MU": "む",
+                   "V_RU": "る", "V_ICHIDAN": "る", "V_SURU": "する",
+                   "V_KURU": "来る", "V_IKU": "く"}
+ENGLISH_WORD = re.compile(r"[A-Za-z]+\Z")
+GRAMMAR_WORDS = {"be", "am", "is", "are", "was", "were", "do", "does", "did",
+                 "have", "has", "had"}
+WORDNET_SOURCE = "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz"
+
+ROLE_TYPES = {
+    "somebody": ("MD_SEM_PERSON | MD_SEM_ANIMAL", (1 << 0) | (1 << 1)),
+    "something": ("MD_SEM_ANIMAL | MD_SEM_ARTIFACT | MD_SEM_LOCATION | MD_SEM_SUBSTANCE | "
+                   "MD_SEM_ABSTRACT | MD_SEM_ORGANIZATION | MD_SEM_FOOD | MD_SEM_EVENT | "
+                   "MD_SEM_BODY | MD_SEM_PLANT",
+                   (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) |
+                   (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11)),
+}
+
+
+def regular_past(word):
+    if word.endswith("e"):
+        return word + "d"
+    if len(word) > 2 and word.endswith("y") and word[-2] not in "aeiou":
+        return word[:-1] + "ied"
+    if word.endswith("c"):
+        return None
+    if len(word) > 2 and word[-1] not in "aeiouwxy" and word[-2] in "aeiou" and word[-3] not in "aeiou":
+        return None
+    return word + "ed"
+
+
+def regular_third_person(word):
+    if word.endswith("y") and len(word) > 1 and word[-2] not in "aeiou":
+        return word[:-1] + "ies"
+    if word.endswith("z") and not word.endswith("zz"):
+        return word + "zes"
+    if word.endswith(("s", "x", "z", "o", "ch", "sh")):
+        return word + "es"
+    return word + "s"
+
+
+def unambiguous_irregular_past(word, forms):
+    # WordNet records surface-to-lemma links without tense labels. Remove the
+    # productive present/progressive forms and the common -en participle form;
+    # use an irregular surface only when one past-like candidate remains.
+    third_person = regular_third_person(word)
+    candidates = {form for form in forms.get(word, ())
+                  if form != word and form != third_person and
+                  not form.endswith("ing") and not form.endswith("en")}
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    return None
+
+
+def curated_forms(language_source, frame_source):
+    source = language_source.read_text(encoding="utf-8")
+    frames = frame_source.read_text(encoding="utf-8")
+    english, japanese = set(), set()
+    pairs = set()
+    for match in re.finditer(r'LEGACY_VERB\("([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', source):
+        english.add(match.group(1).lower())
+        japanese.add(match.group(3))
+        if match.group(2):
+            pairs.add((match.group(1).lower(), match.group(2).lower()))
+    block = re.search(r"static const Verb contextual_verbs\[\]\s*=\s*\{(.*?)\n\};", frames, re.S)
+    if not block:
+        raise ValueError("contextual verb frame table was not found")
+    for line in block.group(1).splitlines():
+        match = re.match(r'\s*\{"([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', line)
+        if not match:
+            continue
+        flags = line.split("}", 1)[0]
+        if "VB_JAPANESE_ONLY" not in flags:
+            english.add(match.group(1).lower())
+        if "VB_ENGLISH_ONLY" not in flags:
+            japanese.add(match.group(3))
+        if match.group(2):
+            pairs.add((match.group(1).lower(), match.group(2).lower()))
+    for match in re.finditer(r"static const Verb \w+\s*=\s*\{([^}]+)\}", source, re.S):
+        body = match.group(1)
+        english_match = re.search(r'\.en\s*=\s*"([^"\\]+)"', body)
+        past_match = re.search(r'\.past\s*=\s*"([^"\\]+)"', body)
+        japanese_match = re.search(r'\.ja\s*=\s*"([^"\\]+)"', body)
+        if english_match:
+            english.add(english_match.group(1).lower())
+            if past_match and past_match.group(1):
+                pairs.add((english_match.group(1).lower(), past_match.group(1).lower()))
+            if japanese_match:
+                japanese.add(japanese_match.group(1))
+    return english, japanese, pairs
+
+
+def english_verb_form_index(source, expected_sha, supported_pairs):
+    source_sha = checked_digest(source, expected_sha)
+    forms = defaultdict(set)
+
+    def variants(value):
+        return {part.strip().lower() for part in value.split("/")
+                if ENGLISH_WORD.fullmatch(part.strip().lower())}
+
+    with source.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not {"verb", "past_simple", "past_participle"}.issubset(reader.fieldnames or ()):
+            raise ValueError("English verb forms source has an unexpected header")
+        for row in reader:
+            base = row["verb"].strip().lower()
+            if not ENGLISH_WORD.fullmatch(base):
+                continue
+            participles = variants(row["past_participle"] or "")
+            if not participles:
+                continue
+            for past in variants(row["past_simple"] or ""):
+                key = (base, past)
+                if key in supported_pairs:
+                    forms[key].update(participles)
+    return source_sha, forms
+
+
+def emit_verb_participles(path, forms):
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("/* Generated from the pinned EnglishCue verb-form dataset; see README.md. */\n")
+        for (base, past), participles in sorted(forms.items()):
+            if participles == {past} and past.endswith("ed"):
+                continue
+            for participle in sorted(participles):
+                out.write(f'    {{"{base}","{past}","{participle}"}},\n')
+
+
+def wordnet_verbs(wordnet_source):
+    verbs, synsets, irregular, inflections = set(), {}, set(), defaultdict(set)
+    with tarfile.open(wordnet_source, "r:gz") as archive:
+        index = archive.getmember("WordNet-3.0/dict/index.verb")
+        exceptions = archive.getmember("WordNet-3.0/dict/verb.exc")
+        frames_file = archive.getmember("WordNet-3.0/dict/frames.vrb")
+        data = archive.getmember("WordNet-3.0/dict/data.verb")
+        if (not index.isfile() or index.size > 15_000_000 or
+                not exceptions.isfile() or exceptions.size > 250_000 or
+                not frames_file.isfile() or frames_file.size > 250_000 or
+                not data.isfile() or data.size > 15_000_000):
+            raise ValueError("unexpected WordNet verb files")
+        with archive.extractfile(index) as stream:
+            for line in stream:
+                if line.startswith(b" "):
+                    continue
+                fields = line.decode("ascii").split()
+                if len(fields) < 6 or fields[1] != "v":
+                    raise ValueError("malformed WordNet verb index")
+                count, pointers = int(fields[2]), int(fields[3])
+                first = 4 + pointers + 2
+                offsets = fields[first:first + count]
+                if len(offsets) != count:
+                    raise ValueError("truncated WordNet verb index")
+                lemma = fields[0].replace("_", " ")
+                verbs.add(lemma)
+                synsets[lemma] = offsets
+        with archive.extractfile(exceptions) as stream:
+            for line in stream:
+                parts = line.decode("ascii").split()
+                if len(parts) > 1:
+                    for lemma in parts[1:]:
+                        irregular.add(lemma)
+                        inflections[lemma].add(parts[0])
+        frame_text = {}
+        with archive.extractfile(frames_file) as stream:
+            for line in stream:
+                match = re.match(rb"\s*(\d+)\s+(.*)", line)
+                if match:
+                    frame_text[int(match.group(1))] = match.group(2).decode("ascii").strip()
+        synset_words = {}
+        with archive.extractfile(data) as stream:
+            for line in stream:
+                if line.startswith(b" "):
+                    continue
+                fields = line.split(b"|", 1)[0].split()
+                offset = fields[0].decode("ascii")
+                word_count = int(fields[3], 16)
+                position = 4
+                words = []
+                for _ in range(word_count):
+                    words.append(fields[position].decode("ascii").replace("_", " "))
+                    position += 2
+                pointer_count = int(fields[position])
+                position += 1 + 4 * pointer_count
+                frame_count = int(fields[position])
+                position += 1
+                word_frames = [set() for _ in words]
+                for _ in range(frame_count):
+                    if position + 2 >= len(fields) or fields[position] != b"+":
+                        raise ValueError("malformed WordNet verb frame data")
+                    frame_id = int(fields[position + 1])
+                    word_number = int(fields[position + 2], 16)
+                    if frame_id not in frame_text or word_number > len(words):
+                        raise ValueError("WordNet verb frame reference is invalid")
+                    targets = range(len(words)) if word_number == 0 else (word_number - 1,)
+                    for target in targets:
+                        word_frames[target].add(frame_id)
+                    position += 3
+                synset_words[offset] = (words, word_frames)
+    if not verbs or not frame_text:
+        raise ValueError("WordNet verb resources are empty")
+    profiles = {}
+    for lemma, offsets in synsets.items():
+        senses = []
+        for offset in offsets:
+            words, word_frames = synset_words[offset]
+            frames = set()
+            for index, word in enumerate(words):
+                if word == lemma:
+                    frames.update(word_frames[index])
+            senses.append({frame_text[frame] for frame in frames})
+        profiles[lemma] = senses
+    return verbs, irregular, inflections, profiles
+
+
+def verb_argument_profile(senses):
+    if not senses or any(not frames for frames in senses):
+        return False, False, False, "0", "0"
+
+    def parts(frame):
+        match = re.search(r"----s\s*(.*)$", frame, re.IGNORECASE)
+        if not match:
+            return None, ""
+        subject = frame[:match.start()].strip().lower()
+        return subject if subject in ROLE_TYPES else None, match.group(1).strip().lower()
+
+    def type_profile(slot):
+        classes = set()
+        for frames in senses:
+            for frame in frames:
+                subject, complement_text = parts(frame)
+                if slot == "subject":
+                    if subject is None:
+                        return "0"
+                    classes.add(subject)
+                    continue
+                double_object = re.match(r"^somebody\s+something(?:\s|$)", complement_text)
+                direct_object = re.match(r"^(somebody|something)(?:\s|$)", complement_text)
+                if double_object:
+                    classes.add("something")
+                elif direct_object:
+                    classes.add(direct_object.group(1))
+        if len(classes) != 1:
+            return "0"
+        return ROLE_TYPES[next(iter(classes))][0]
+
+    linked_roles = set()
+    has_double_object = False
+    for frames in senses:
+        for frame in frames:
+            complement_text = parts(frame)[1]
+            double = re.match(r"^somebody\s+something(?:\s|$)", complement_text)
+            to_person = re.search(r"\bto\s+somebody(?:\s|$)", complement_text)
+            if double:
+                linked_roles.add("recipient")
+                has_double_object = True
+            elif to_person:
+                before_recipient = complement_text[:to_person.start()].strip()
+                linked_roles.add("recipient" if before_recipient else "interlocutor")
+
+    recipient = linked_roles == {"recipient"}
+    interlocutor = linked_roles == {"interlocutor"}
+    double_object = recipient and has_double_object
+    return recipient, interlocutor, double_object, type_profile("subject"), type_profile("object")
+
+
+def apply_argument_profiles(rows, profiles):
+    projected = {}
+    for (english, japanese, conjugation, flags), (past, roles) in rows.items():
+        recipient, interlocutor, double_object, subject_types, object_types = verb_argument_profile(profiles.get(english, []))
+        role_set = [] if roles == "0" else roles.split(" | ")
+        if recipient:
+            for role in ("ARG_DIRECT", "ARG_RECIPIENT"):
+                if role not in role_set:
+                    role_set.append(role)
+            link = '"to"'
+            link_types = "MD_SEM_PERSON | MD_SEM_ORGANIZATION"
+        else:
+            link, link_types = "NULL", "0"
+            double_object = False
+        if interlocutor:
+            role_set.append("ARG_INTERLOCUTOR")
+        roles = " | ".join(role_set) if role_set else "0"
+        projected[(english, japanese, conjugation, flags)] = (
+            past, roles, link, subject_types, object_types, link_types, double_object)
+    return projected
+
+
+def curated_role_profiles(curated_verbs, profiles):
+    projected = []
+    for english in sorted(curated_verbs):
+        recipient, interlocutor, double_object, subject, object_ = verb_argument_profile(
+            profiles.get(english, []))
+        roles = []
+        if recipient:
+            roles.append("ARG_RECIPIENT")
+        if interlocutor:
+            roles.append("ARG_INTERLOCUTOR")
+        roles = " | ".join(roles) if roles else "0"
+        link = '"to"' if recipient else "NULL"
+        link_types = "MD_SEM_PERSON | MD_SEM_ORGANIZATION" if recipient else "0"
+        if roles != "0" or subject != "0" or object_ != "0":
+            projected.append((english, link, roles, subject, object_, link_types, double_object))
+    return projected
+
+
+def collect(source, english_verbs, irregular, inflections, curated_en, curated_ja):
+    pairs = defaultdict(int)
+    counters = defaultdict(int)
+    with gzip.open(source, "rb") as stream:
+        records = ET.iterparse(stream, events=("start", "end"))
+        _, root = next(records)
+        if root.tag != "JMdict" or root.get("version") != "1.10":
+            raise ValueError("expected JMdict NG XML version 1.10")
+        edition = root.get("created", "")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", edition):
+            raise ValueError("missing JMdict creation date")
+        for event, entry in records:
+            if event != "end" or entry.tag != "entry":
+                continue
+            inherited_pos = set()
+            for sense in entry.findall("sense"):
+                inherited_pos = {node.text for node in sense.findall("pos")} or inherited_pos
+                conjugations = {VERB_POS[pos] for pos in inherited_pos if pos in VERB_POS}
+                if len(conjugations) != 1:
+                    continue
+                conjugation = next(iter(conjugations))
+                if not (0 < int(entry.findtext("ent_seq")) < (1 << 24)):
+                    raise ValueError("JMdict entry ID exceeds projection representation")
+                writings, readings = variants(entry, sense)
+                if not any(has_priority(node) for _, node in writings + readings):
+                    continue
+                japanese = written_target(writings, "ke_inf") if writings else None
+                if not japanese:
+                    japanese = written_target(readings, "re_inf")
+                if not japanese or not japanese.endswith(POS_CONJUGATION[conjugation]):
+                    continue
+                glosses = {node.text for node in sense.findall("gloss")
+                           if node.get(XML_LANG, "eng") == "eng" and not node.get("g_type")}
+                for gloss in glosses:
+                    if gloss and gloss.startswith("to "):
+                        gloss = gloss[3:]
+                    if not gloss or not ENGLISH_WORD.fullmatch(gloss):
+                        continue
+                    english = gloss.lower()
+                    if english in GRAMMAR_WORDS or english not in english_verbs:
+                        continue
+                    role = 1 if "transitive verb" in inherited_pos else 0
+                    pairs[(english, japanese, conjugation)] |= role
+                    counters["sense_pairs"] += 1
+            entry.clear()
+
+    by_english, by_japanese = defaultdict(set), defaultdict(set)
+    for english, japanese, conjugation in pairs:
+        by_english[english].add((japanese, conjugation))
+        by_japanese[japanese].add((english, conjugation))
+    english_unique = {word: next(iter(candidates)) for word, candidates in by_english.items()
+                      if len(candidates) == 1}
+    japanese_unique = {word: next(iter(candidates)) for word, candidates in by_japanese.items()
+                       if len(candidates) == 1}
+
+    rows = {}
+    for english, (japanese, conjugation) in english_unique.items():
+        if english in curated_en:
+            continue
+        past = regular_past(english)
+        if english in irregular:
+            past = unambiguous_irregular_past(english,inflections)
+        if not past:
+            continue
+        flags = "VB_ENGLISH_ONLY" if japanese not in japanese_unique or japanese in curated_ja else "0"
+        roles = "ARG_DIRECT" if pairs[(english, japanese, conjugation)] else "0"
+        rows[(english, japanese, conjugation, flags)] = (past, roles)
+    for japanese, (english, conjugation) in japanese_unique.items():
+        if japanese in curated_ja or english in curated_en:
+            continue
+        past = regular_past(english)
+        if english in irregular:
+            past = unambiguous_irregular_past(english,inflections)
+        if not past:
+            continue
+        flags = "VB_JAPANESE_ONLY" if english not in english_unique or english in curated_en else "0"
+        roles = "ARG_DIRECT" if pairs[(english, japanese, conjugation)] else "0"
+        rows[(english, japanese, conjugation, flags)] = (past, roles)
+    return edition, pairs, by_english, by_japanese, rows, counters
+
+
+def emit(path, version, rows):
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("/* Generated from pinned JMdict NG and WordNet 3.0; see README.md. */\n")
+        for (english, japanese, conjugation, flags), values in sorted(rows.items()):
+            past, roles, link, subject_types, object_types, link_types, double_object = values
+            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},{link},0,{subject_types},{object_types},{link_types},NULL,{str(double_object).lower()},{flags}}},\n')
+        out.write(f'/* {version} */\n')
+
+
+def emit_role_profiles(path, version, rows):
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("/* Generated from pinned WordNet 3.0; see README.md. */\n")
+        for english, link, roles, subject, object_, link_types, double_object in rows:
+            out.write(f'    {{"{english}",{link},{roles},{subject},{object_},{link_types},{str(double_object).lower()}}},\n')
+        out.write(f'/* {version} */\n')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--wordnet", required=True, type=Path)
+    parser.add_argument("--wordnet-sha256", required=True)
+    parser.add_argument("--english-forms", required=True, type=Path)
+    parser.add_argument("--english-forms-sha256", required=True)
+    parser.add_argument("--language-source", type=Path, default=Path(__file__).parents[2] / "src/core/language.c")
+    parser.add_argument("--frame-source", type=Path, default=Path(__file__).parents[2] / "src/core/verb_frames.inc")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
+    args = parser.parse_args()
+    source_sha = checked_digest(args.source, args.sha256)
+    wordnet_sha = checked_digest(args.wordnet, args.wordnet_sha256)
+    curated_en, curated_ja, curated_pairs = curated_forms(args.language_source, args.frame_source)
+    english_verbs, irregular, inflections, profiles = wordnet_verbs(args.wordnet)
+    edition, pairs, by_english, by_japanese, rows, counters = collect(
+        args.source, english_verbs, irregular, inflections, curated_en, curated_ja)
+    rows = apply_argument_profiles(rows, profiles)
+    role_profiles = curated_role_profiles(curated_en, profiles)
+    supported_pairs = curated_pairs | {(key[0], values[0]) for key, values in rows.items()}
+    english_forms_sha, participles = english_verb_form_index(
+        args.english_forms, args.english_forms_sha256, supported_pairs)
+    participle_data = args.output / "verb-participles.inc"
+    emit_verb_participles(participle_data, participles)
+    identity = sha256(f"jmdict-verb-p7\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
+    identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
+                               ensure_ascii=False, separators=(",", ":")).encode())
+    identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
+                               separators=(",", ":")).encode())
+    identity.update("\n".join(sorted(curated_en)).encode())
+    identity.update("\n".join(sorted(curated_ja)).encode())
+    identity.update(json.dumps(role_profiles, separators=(",", ":")).encode())
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p7"
+    data = args.output / "verbs.inc"
+    emit(data, version, rows)
+    role_data = args.output / "verb-role-profiles.inc"
+    emit_role_profiles(role_data, version, role_profiles)
+    repo = Path(__file__).parents[2].resolve()
+    manifest = {
+        "projection": version, "source": SOURCE, "xml_version": "1.10",
+        "compressed_sha256": source_sha,
+        "wordnet": {"source": WORDNET_SOURCE, "version": "3.0", "compressed_sha256": wordnet_sha,
+                    "members": ["dict/index.verb", "dict/data.verb", "dict/frames.vrb", "dict/verb.exc"]},
+        "english_verb_forms": {
+            "source": "https://englishcue.app/datasets/english-verb-forms",
+            "snapshot": "2026-12-08", "license": "CC BY 4.0",
+            "attribution": "EnglishCue (2026). English verb forms dataset.",
+            "sha256": english_forms_sha,
+            "path": args.english_forms.resolve().relative_to(repo).as_posix(),
+            "index_path": participle_data.name,
+            "index_sha256": sha256(participle_data.read_bytes()).hexdigest(),
+            "index_bytes": participle_data.stat().st_size,
+            "supported_pairs": len(supported_pairs),
+            "matched_pairs": len(participles),
+            "participle_forms": sum(len(forms) for forms in participles.values()),
+        },
+        "curated_sources": [args.language_source.resolve().relative_to(repo).as_posix(),
+                             args.frame_source.resolve().relative_to(repo).as_posix()],
+        "counts": {"bilingual_pairs": len(pairs), "english_keys": len(by_english),
+                   "japanese_keys": len(by_japanese), "rows": len(rows),
+                   "recipient_frame_rows": sum(1 for value in rows.values() if value[2] != "NULL"),
+                   "interlocutor_frame_rows": sum(1 for value in rows.values() if "ARG_INTERLOCUTOR" in value[1]),
+                   "subject_role_rows": sum(1 for value in rows.values() if value[3] != "0"),
+                   "object_role_rows": sum(1 for value in rows.values() if value[4] != "0"),
+                   "double_object_rows": sum(1 for value in rows.values() if value[6]),
+                   "irregular_past_rows": sum(1 for key in rows if key[0] in irregular),
+                   "curated_role_profile_rows": len(role_profiles),
+                   "curated_recipient_role_rows": sum(1 for _, _, roles, *_ in role_profiles if "ARG_RECIPIENT" in roles),
+                   "curated_interlocutor_role_rows": sum(1 for _, _, roles, *_ in role_profiles if "ARG_INTERLOCUTOR" in roles),
+                   "curated_subject_role_rows": sum(1 for _, _, _, subject, *_ in role_profiles if subject != "0"),
+                   "curated_object_role_rows": sum(1 for _, _, _, _, object_, *_ in role_profiles if object_ != "0"),
+                   "curated_double_object_rows": sum(1 for *_, double_object in role_profiles if double_object),
+                   "english_curated": len(curated_en), "japanese_curated": len(curated_ja),
+                   **dict(sorted(counters.items()))},
+        "index_sha256": sha256(data.read_bytes()).hexdigest(), "index_bytes": data.stat().st_size,
+        "argument_profile_index": {
+            "path": role_data.name, "sha256": sha256(role_data.read_bytes()).hexdigest(),
+            "bytes": role_data.stat().st_size,
+        },
+    }
+    (args.output / "verbs-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                                                       encoding="utf-8", newline="\n")
+    print(json.dumps(manifest, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

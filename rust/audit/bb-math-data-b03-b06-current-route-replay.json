@@ -1,0 +1,149 @@
+{
+  "work_item": "BB-MATH-DATA current route replay for bounded B03 mathematics and B06 multi-step calculation",
+  "recorded_at": "2026-11-13T00:40:25Z",
+  "phase": "BODY-1",
+  "base_commit": "8b54978d7d179de63fcb4e27c9852ac0fb38c103",
+  "final_commit_at_observation": null,
+  "software_version": "0.7.0-alpha.8",
+  "schema_version": "minidora-rust/0.7.0-alpha.8",
+  "parser_version": "declarative-ja-en-v52-search-candidate-body",
+  "toolchain": {
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+  },
+  "platform": {
+    "os": "Linux",
+    "kernel": "6.18.57",
+    "architecture": "x86_64"
+  },
+  "working_directory": "rust/",
+  "source_and_artifact_sha256": {
+    "rust/crates/minidora-engine/src/language.rs": "087aedd7ffda14e848c3893b91dc9a09423a09dea5e7f6480c023c4a6ba0120e",
+    "rust/crates/minidora-engine/src/scheduler.rs": "8fa52123f47fdfca1d1be9d8d1482fd15e5bdead83e9050a90d5721535916543",
+    "rust/crates/minidora-engine/src/output.rs": "cfd0fc6d5808239e67dc82ee4c5af03835b59b75022bbf143705590b97dc129e",
+    "rust/crates/minidora-engine/src/store.rs": "e5d942dfdfcf75c2d9df96ab8313b157fd8d4bb0971a4643df29ed1946e3a11e",
+    "rust/apps/cli/tests/normal_route.rs": "c2f8c6abf2ee30a120f83c0009da5c434eab8e71da615816de1f090d38676bb8",
+    "rust/crates/minidora-engine/src/math.rs": "90abd0d673f5f60edc36f907f273efa5b266f52fdf05e674ae7de95a0eda9aee",
+    "rust/crates/minidora-engine/src/core.rs": "0a0f4beaae8d76a44e8aa932597e4da4748c4cd04ade2e002c88fc58ac478493",
+    "rust/crates/minidora-engine/src/recovery.rs": "0d540d0b1c53be253c8a517cf4d4e3e90abbdffbaffe810f807351432720761e",
+    "rust/crates/minidora-engine/src/input.rs": "9ec2d1e2e8f56846286cb8a01ccd49531d1783120db83692a557356cc2efe775",
+    "rust/target/debug/minidora-rust": "591b9c55f837e9b062107174dcbeea9e58e4429a08fd38074fac24aedea21399",
+    "rust/target/debug/deps/normal_route-b20cbcd277bfbfe1": "e56da2c64debf45aa911fc67477032e0df82c53027cd5ef92e172185d6e2c9af",
+    "rust/README.md": "4c104f673b5c4f3b05f68033f9ab0b6ff3c54035c60fc813439f96465917aa10",
+    "rust/audit/IMPLEMENTATION_STATUS.md": "99055c9a95a74ee4f22dd054156feaf41410bd31ab722e315fa1ff535353bb00",
+    "rust/audit/requirements.tsv": "1d8676dce4322efb5ac1483b47582479de060540f2213a0cf43ff9e5f3a27a8a"
+  },
+  "test_execution": {
+    "route_method": "The normal_route integration tests start the actual minidora-rust executable in child processes with fresh temporary stores; no result or action is injected. Assertions inspect returned and stored route values.",
+    "selected_test_total": 12,
+    "passed": 12,
+    "failed": 0,
+    "full_workspace_tests": "NOT_RUN during BODY-1",
+    "commands": [
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route calculation_sequence_route",
+        "exit_code": 0,
+        "passed": 5,
+        "failed": 0,
+        "test_names": [
+          "calculation_sequence_route_scalar_maps_order_and_capacity",
+          "calculation_sequence_route_units_consume_whole_exact_operands",
+          "calculation_sequence_route_typed_stops_preserve_only_actual_progress",
+          "calculation_sequence_route_retry_explanation_and_version_history",
+          "calculation_sequence_route_file_effect_is_confirmed_once"
+        ]
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route decimal_statistics_are_exact_and_retain_actual_observations -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route probability_normalization_reports_exact_intermediate_values_on_the_normal_route -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route finite_expectation_and_variance_report_exact_intermediate_values -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route finite_event_probability_reports_membership_and_exact_mass_on_the_normal_route -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route polynomial_evaluation_reports_each_exact_contribution_on_the_normal_route -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route explicit_linear_and_quadratic_equations_reach_the_normal_cli_route -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      },
+      {
+        "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route linear_equation_result_preserves_matrix_and_exact_solution -- --exact",
+        "exit_code": 0,
+        "passed": 1
+      }
+    ],
+    "unproductive_filter_probe": {
+      "command": "/home/agent/.cargo/bin/cargo test --locked -p minidora-cli --test normal_route calculation_sequence_route -- --exact",
+      "exit_code": 0,
+      "selected_tests": 0,
+      "counted_as_pass": false,
+      "reason": "The exact filter did not match the five suffixed test names; the corrected non-exact filter above ran those five tests."
+    }
+  },
+  "route_observations": {
+    "B03": {
+      "scope": "Selected normal CLI cases, not the complete algebra/statistics/probability contract.",
+      "tests": 7,
+      "observed": [
+        "Japanese decimal statistics input [0.1,0.2,0.3] retains the original decimal lexemes and reports exact sum 3/5, mean/median 1/5, extrema 1/10 and 3/10, population variance 1/150 and sample variance 1/100.",
+        "Japanese and English finite-weight normalization reports exact normalized fractions and sum 1; zero-total weights produce a typed SUSPEND.",
+        "Japanese and English finite expectation/variance reports include normalized probabilities and per-outcome contribution arrays; examples report expectation 2/1 and variance 3.",
+        "Japanese and English finite-event probability reports include membership and exact per-outcome mass; examples report 9/10 and 1/4.",
+        "Japanese and English bounded polynomial evaluation reports each exact term contribution; examples report 3 and 17.",
+        "Normal CLI linear/quadratic equation cases report exact rational solutions, identity and contradiction classes, and suspend on an unsupported degree; a supplied 2x2 linear system retains its original matrix and exact solution [2,1]."
+      ],
+      "follow_up": "Nine exact same-case math reports now have bounded recompute/explanation consumers: Statistics, normalized weights, finite expectation/variance, finite-event probability, polynomial evaluation, LinearSolution, LinearEquationSolution, QuadraticSolution and SymbolicResult simplify/derive/integrate. See bb-context-b03-math-reports-followup-v52-route-validation.json."
+    },
+    "B06": {
+      "scope": "Bounded declared calculation sequences; not general natural-language multi-step planning.",
+      "tests": 5,
+      "example_request": "calculation-sequence:\nu: 2+3\nfinal: @{u}*2",
+      "observed": [
+        "The final step consumes the exact prior value 5 and yields 10; the sequence report, graph and result retain step identities and dependencies.",
+        "A fresh CLI process follow-up `詳しく説明して` references the saved result and exact calculation; explicit version 2 computes 14 while preserving the original result.",
+        "Malformed references, unsupported quantity contexts, action/deadline/evidence limits and arithmetic errors preserve only actual step progress and do not create a final report or effect receipt.",
+        "With an exact local write grant, emitted file bytes match rendered text and one CONFIRMED receipt records the target/hash/length; exact retry leaves bytes and modification time unchanged and retains one action receipt."
+      ],
+      "regression_after_current_math_context_change": "All five calculation_sequence_route tests passed after the symbolic-report context extension."
+    }
+  },
+  "requirements_trace": {
+    "updated": [
+      "A07",
+      "A14",
+      "B03",
+      "B06",
+      "F04"
+    ],
+    "acceptance_status": "UNVERIFIED for all mapped rows; no release or acceptance claim",
+    "baseline_source_identity": "UNMAPPED remains as recorded; this replay maps only the current Rust route.",
+    "full_successor_acceptance": "UNVERIFIED"
+  },
+  "not_run_or_not_established": [
+    "Full workspace tests, Clippy, full B02/B03/B04/B06 acceptance, independent held-out mathematics population, general scientific reasoning, unrestricted natural-language multi-step planning, broad inherited coverage, non-Linux targets, physical 8 GB envelope, release and deployment.",
+    "General natural-language Q&A and open-ended writing remain an upstream BB-LANG/BB-CONTENT BUILD_GAP."
+  ],
+  "documentation_snapshot_sha256": {
+    "rust/README.md": "4c104f673b5c4f3b05f68033f9ab0b6ff3c54035c60fc813439f96465917aa10",
+    "rust/audit/IMPLEMENTATION_STATUS.md": "99055c9a95a74ee4f22dd054156feaf41410bd31ab722e315fa1ff535353bb00",
+    "rust/audit/requirements.tsv": "1d8676dce4322efb5ac1483b47582479de060540f2213a0cf43ff9e5f3a27a8a"
+  },
+  "working_tree_snapshot": "Hashes bind the source and documentation tree after exact context coverage for statistics, probability, equations, polynomial evaluation and symbolic operations. The containing Git commit records this tested snapshot."
+}
