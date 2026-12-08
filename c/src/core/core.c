@@ -16092,7 +16092,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             if (looked_up != MD_OK) return looked_up;
         }
         bool topical = anchor.length || ((context->grammar >= MD_INPUT_C50_R2) && topic_action &&
-                                         str_is(j,field(j,ref,"種別"),"話題"));
+                                         (str_is(j,field(j,ref,"種別"),"話題") ||
+                                          ((context->grammar >= MD_INPUT_C70_R89) &&
+                                           str_is(j,field(j,ref,"種別"),"原文"))));
         bool observation = (context->grammar >= MD_INPUT_C50_R15) && str_is(j,verb,"近況共有");
         bool greeting = (context->grammar >= MD_INPUT_C50_R2) && (str_is(j,verb,"挨拶") ||
                          ((context->grammar >= MD_INPUT_C50_R13) && str_is(j,verb,"感謝")));
