@@ -24,7 +24,7 @@ c\package\windows\build.cmd
 .\c\build\minidora.exe --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
 ```
 
-Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付けて再起動すると会話を再開します。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。旧SQLiteファイルまたは `state.sqlite3` を含むRust形式の状態ディレクトリは識別して拒否し、元ファイルを変更しません。SQLiteからJSONLへの移行は未実装です。
+Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付けて再起動すると会話を再開します。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。対応する旧Rust SQLiteファイルまたは `state.sqlite3` を含む状態ディレクトリは、継承履歴として読み取り専用で開きます。新しいCのターンは隣接する別JSONLへ保存し、元DBとblobは変更しません。未対応・破損状態は元を変更せず拒否し、インプレース移行はしません。
 
 ## ローカルブラウザー
 
@@ -48,7 +48,7 @@ Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付け
 
 ## 通信とローカルデータ
 
-通常起動は待受をせず、外部ホストも許可しません。Windows CLIでは `--allow-web HOST` でホストを明示できます。取得の可否はコアの既存認可が引き続き判断します。初期知識は `data\knowledge` に同梱されます。会話状態はローカルJSONLです。凍結されたPython版・Rust版の状態形式とは分けてください。
+通常起動は待受をせず、外部ホストも許可しません。Windows CLIでは `--allow-web HOST` でホストを明示できます。取得の可否はコアの既存認可が引き続き判断します。初期知識は `data\knowledge` に同梱されます。Cの会話状態はローカルJSONLです。旧Rust SQLiteは履歴参照元として読み取り専用で扱い、C側は別のJSONLを使います。凍結Rustの保存状態は変更しません。
 
 任意のWindows PDFium/OCR資材はアプリが取得せず、通常会話にも不要です。詳しい挙動と出典は[C17 README](../README.md)、[知識パック案内](../data/knowledge/README.md)、[NOTICE](../NOTICE)を参照してください。
 

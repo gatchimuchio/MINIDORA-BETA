@@ -24,7 +24,7 @@ From the repository root:
 .\c\build\minidora.exe --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
 ```
 
-Exit with Ctrl+C or end standard input. Start the same command again with the same `--state` path to resume. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A legacy SQLite file or Rust-style state root containing `state.sqlite3` is identified and refused without modifying the original; SQLite-to-JSONL migration is not implemented.
+Exit with Ctrl+C or end standard input. Start the same command again with the same `--state` path to resume. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A supported legacy Rust SQLite file or state root containing `state.sqlite3` is opened read-only as inherited history. New C turns use an adjacent JSONL sidecar; the original database and blobs are not modified. Unsupported or damaged stores are refused without modification, and no in-place migration is performed.
 
 ## Local browser entry
 
@@ -48,7 +48,7 @@ Build first, then include `c\include\minidora.h` and link `c\build\minidora.lib`
 
 ## Network and local data
 
-Ordinary startup does not open a listener or grant an external host. A Windows CLI caller can explicitly grant a host with `--allow-web HOST`; the existing per-request core authorization still decides whether acquisition is allowed. Knowledge assets are bundled under `data\knowledge`. A state file is a local JSONL conversation journal; keep it separate from the frozen Python and Rust state formats.
+Ordinary startup does not open a listener or grant an external host. A Windows CLI caller can explicitly grant a host with `--allow-web HOST`; the existing per-request core authorization still decides whether acquisition is allowed. Knowledge assets are bundled under `data\knowledge`. C conversation state is a local JSONL journal. Legacy Rust SQLite state is an optional read-only history source with a separate C sidecar; the frozen Rust store itself remains unchanged.
 
 Optional Windows PDFium/OCR assets are not downloaded by the application and are not required for ordinary chat. See the main [C17 README](../README.md), [knowledge pack notes](../data/knowledge/README.md), and [NOTICE](../NOTICE) for exact behavior and third-party sources/licenses.
 
