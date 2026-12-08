@@ -1367,6 +1367,39 @@ size_t md_language_japanese_verb_prefix(const char *source,size_t bytes,
     return best;
 }
 
+bool md_language_japanese_verb_frame(const char *surface,size_t bytes,
+                                     char *english_lemma,size_t capacity,
+                                     size_t *matched_bytes)
+{
+    if (!surface || !bytes || !english_lemma || !capacity || !matched_bytes) return false;
+    const char *winner=NULL;
+    size_t best=0u;
+    bool unique=true;
+    for (size_t table=0;table<2u;++table) {
+        const Verb *inventory=table ? contextual_verbs : verbs;
+        size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
+                             sizeof verbs/sizeof *verbs;
+        for (size_t i=0;i<count;++i) {
+            const Verb *verb=&inventory[i];
+            if (!verb->en || !verb->ja || (verb->flags & VB_ENGLISH_ONLY)) continue;
+            size_t match=md_language_japanese_verb_prefix(surface,bytes,verb->ja,
+                            verb->conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE);
+            if (!match || match<best) continue;
+            if (match>best) {
+                best=match;
+                winner=verb->en;
+                unique=true;
+            } else if (strcmp(winner,verb->en)) unique=false;
+        }
+    }
+    if (!winner || !unique) return false;
+    size_t length=strlen(winner);
+    if (length>=capacity) return false;
+    memcpy(english_lemma,winner,length+1u);
+    *matched_bytes=best;
+    return true;
+}
+
 
 static const char *copula(const Entity *e, Tense tense) {
     if (tense == PAST) return e->head.plural ? "were" : "was";

@@ -627,6 +627,18 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
         MdJapaneseVerbMatchMode mode=c70_revision<=90u ? MD_JAPANESE_VERB_MATCH_LEGACY_ACTION :
                                                         MD_JAPANESE_VERB_MATCH_PRODUCTIVE;
         const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,mode);
+        if (!action && c70_revision>=96u && dialogue) {
+            char lemma[128];
+            size_t frame_bytes=0u;
+            if (md_language_japanese_verb_frame(s,n,lemma,sizeof lemma,&frame_bytes) &&
+                frame_bytes>=matched) {
+                const ChatLexeme *shared=english_chat_word_exact(lemma,strlen(lemma),dialogue);
+                if (shared && english_chat_verb(shared->kind)) {
+                    action=shared;
+                    matched=frame_bytes;
+                }
+            }
+        }
         if (action) { word=action; best=matched; }
         *consumed=best;
     } else {

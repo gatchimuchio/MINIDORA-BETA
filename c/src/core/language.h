@@ -40,6 +40,12 @@ size_t md_language_japanese_verb_prefix(const char *source, size_t bytes,
                                         const char *lemma, MdJapaneseVerbClass conjugation,
                                         MdJapaneseVerbMatchMode mode);
 
+/* Resolve a Japanese inflected verb through the shared bilingual frame table.
+   Only the longest match with one English lemma is returned. */
+bool md_language_japanese_verb_frame(const char *surface, size_t bytes,
+                                     char *english_lemma, size_t capacity,
+                                     size_t *matched_bytes);
+
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_PIECE_CAP 1024
 #define MD_LANGUAGE_TERM_LIMIT 8
