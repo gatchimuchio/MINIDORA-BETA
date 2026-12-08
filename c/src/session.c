@@ -4587,7 +4587,7 @@ bool md_session_history(MdSession *s,bool inherited,size_t page,const char *resu
     if (!s || !visit || !page) return false;
     if (inherited && s->legacy_state)
         return md_legacy_state_history(s->legacy_state,page,result_id,visit,context);
-    if (!s->journal) return false;
+    if (!s->journal) return s->legacy_state && !inherited;
     size_t first=inherited ? 1 : s->inherited_turns+1;
     size_t last=inherited ? s->inherited_turns : s->accepted_turns;
     if (result_id) {
