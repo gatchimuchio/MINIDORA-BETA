@@ -485,6 +485,20 @@ static bool english_chat_verb(TokenKind kind)
            kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH;
 }
 
+static const ChatLexeme *english_chat_action_for_meaning(const char *meaning)
+{
+    if (!meaning) return NULL;
+    const ChatLexeme *action=NULL;
+    for (size_t i=0;i<sizeof japanese_chat_action_lemmas/
+                       sizeof *japanese_chat_action_lemmas;++i) {
+        const ChatLexeme *candidate=&japanese_chat_action_lemmas[i].lexeme;
+        if (strcmp(meaning,candidate->spelling)) continue;
+        if (action && strcmp(action->value,candidate->value)) return NULL;
+        action=candidate;
+    }
+    return action;
+}
+
 static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
                                            unsigned c70_revision)
 {
@@ -499,21 +513,18 @@ static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
     if (c70_revision>=94u) {
         char lemma[128];
         const char *meaning=NULL;
-        if (md_language_english_verb_frame(s,n,lemma,sizeof lemma,&meaning)) {
+        bool has_frame=md_language_english_verb_frame(s,n,lemma,sizeof lemma,&meaning);
+        if (has_frame) {
             const ChatLexeme *word=english_chat_word_exact(lemma,strlen(lemma),dialogue);
             if (word && english_chat_verb(word->kind)) return word;
             if (c70_revision>=95u && meaning) {
-                const ChatLexeme *action=NULL;
-                for (size_t i=0;i<sizeof japanese_chat_action_lemmas/
-                                   sizeof *japanese_chat_action_lemmas;++i) {
-                    const ChatLexeme *candidate=&japanese_chat_action_lemmas[i].lexeme;
-                    if (strcmp(meaning,candidate->spelling)) continue;
-                    if (action && strcmp(action->value,candidate->value)) return NULL;
-                    action=candidate;
-                }
+                const ChatLexeme *action=english_chat_action_for_meaning(meaning);
                 if (action) return action;
             }
         }
+        if (c70_revision>=99u && !has_frame &&
+            md_language_english_verb_meaning(s,n,&meaning))
+            return english_chat_action_for_meaning(meaning);
     }
     return NULL;
 }
@@ -574,17 +585,26 @@ static const ChatLexeme *longer_chat_word_without_actions(const char *s,size_t n
 }
 
 static const ChatLexeme *japanese_chat_action_word(const char *source,size_t bytes,size_t *consumed,
-                                                  MdJapaneseVerbMatchMode mode)
+                                                  MdJapaneseVerbMatchMode mode,
+                                                  bool require_consensus)
 {
     size_t best=*consumed;
     const JapaneseChatAction *selected=NULL;
+    bool ambiguous=false;
     for (size_t i=0;i<sizeof japanese_chat_action_lemmas/sizeof *japanese_chat_action_lemmas;++i) {
         const JapaneseChatAction *action=&japanese_chat_action_lemmas[i];
         size_t candidate=md_language_japanese_verb_prefix(source,bytes,
                                     action->lexeme.spelling,action->conjugation,mode);
-        if (candidate>=best && candidate) { best=candidate; selected=action; }
+        if (!candidate || candidate<best) continue;
+        if (candidate>best) {
+            best=candidate;
+            selected=action;
+            ambiguous=false;
+        } else if (!require_consensus) selected=action;
+        else if (selected && strcmp(selected->lexeme.value,action->lexeme.value)) ambiguous=true;
+        else if (!selected) selected=action;
     }
-    if (!selected) return NULL;
+    if (!selected || ambiguous) return NULL;
     *consumed=best;
     return &selected->lexeme;
 }
@@ -626,7 +646,7 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
         matched=best;
         MdJapaneseVerbMatchMode mode=c70_revision<=90u ? MD_JAPANESE_VERB_MATCH_LEGACY_ACTION :
                                                         MD_JAPANESE_VERB_MATCH_PRODUCTIVE;
-        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,mode);
+        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,mode,c70_revision>=99u);
         if (!action && c70_revision>=96u && dialogue) {
             char lemma[128];
             size_t frame_bytes=0u;

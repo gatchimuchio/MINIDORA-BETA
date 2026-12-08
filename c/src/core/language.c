@@ -5575,6 +5575,34 @@ bool md_language_english_verb_frame(const char *surface, size_t bytes,
     return true;
 }
 
+bool md_language_english_verb_meaning(const char *surface, size_t bytes,
+                                      const char **japanese_meaning)
+{
+    if (!surface || !bytes || !japanese_meaning) return false;
+    Slice form=slice(surface,bytes);
+    const char *meaning=NULL;
+    bool found=false, unique=true;
+    for (size_t table=0;table<2u;++table) {
+        const Verb *inventory=table ? contextual_verbs : verbs;
+        size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
+                             sizeof verbs/sizeof *verbs;
+        for (size_t i=0;i<count;++i) {
+            const Verb *verb=&inventory[i];
+            if (!english_verb_inflection_matches(verb,form)) continue;
+            found=true;
+            if (!verb->ja || !*verb->ja) {
+                unique=false;
+                continue;
+            }
+            if (!meaning) meaning=verb->ja;
+            else if (strcmp(meaning,verb->ja)) unique=false;
+        }
+    }
+    if (!found || !unique || !meaning) return false;
+    *japanese_meaning=meaning;
+    return true;
+}
+
 bool md_language_english_verb_lemma(const char *surface, size_t bytes,
                                     char *lemma, size_t capacity)
 {

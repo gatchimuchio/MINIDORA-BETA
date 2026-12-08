@@ -19,6 +19,11 @@ bool md_language_english_verb_frame(const char *surface, size_t bytes,
                                     char *lemma, size_t capacity,
                                     const char **japanese_meaning);
 
+/* Return a shared Japanese meaning only when every matching English frame
+   agrees. Unlike the lemma lookup, this remains useful for synonyms. */
+bool md_language_english_verb_meaning(const char *surface, size_t bytes,
+                                      const char **japanese_meaning);
+
 typedef enum {
     MD_JAPANESE_VERB_U, MD_JAPANESE_VERB_KU, MD_JAPANESE_VERB_GU,
     MD_JAPANESE_VERB_SU, MD_JAPANESE_VERB_TSU, MD_JAPANESE_VERB_NU,
