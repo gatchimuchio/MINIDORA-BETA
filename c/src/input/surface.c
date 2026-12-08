@@ -6228,22 +6228,48 @@ static MdSurfaceSpan plan_predecessor(Cursor c,size_t first,size_t last)
     return (MdSurfaceSpan){0};
 }
 
+static MdSurfacePlanTask *plan_change_task(MdSurface *plan,Cursor c,MdSurfaceSpan name)
+{
+    size_t length=name.end-name.begin;
+    if (!length || length>96u) return NULL;
+    for (size_t i=0;i<plan->plan.count;++i) {
+        MdSurfacePlanTask *task=&plan->plan.tasks[i];
+        if (task->name.end-task->name.begin==length &&
+            !memcmp(c.source+task->name.begin,c.source+name.begin,length)) return task;
+    }
+    if (plan->plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return NULL;
+    MdSurfacePlanTask *task=&plan->plan.tasks[plan->plan.count++];
+    task->name=name;
+    return task;
+}
+
+static bool plan_global_people(Cursor c,MdSurfaceSpan name)
+{
+    static const char *const fields[]={"人数","人員","スタッフ数","担当者数","people","staff","team"};
+    for (size_t i=0;i<sizeof fields/sizeof *fields;++i)
+        if (name.end>name.begin && same_word(c.source+name.begin,name.end-name.begin,fields[i])) return true;
+    return name.end==name.begin;
+}
+
 static bool natural_work_plan(Cursor c,MdSurface *out)
 {
     if (c.profile.c70_revision<103u) return false;
     Cursor body=c;
     (void)take(&body,PLEASE);
-    bool intent=take_specialized_phrase(&body,"plan work") ||
+    bool revision=take_specialized_phrase(&body,"revise work plan") ||
+                  take_phrase(&body,"工程計画を変更") || take_phrase(&body,"工程計画を修正");
+    bool intent=revision || take_specialized_phrase(&body,"plan work") ||
                 take_specialized_phrase(&body,"plan the work") ||
                 take_specialized_phrase(&body,"plan tasks") ||
                 take_phrase(&body,"工程計画") || take_phrase(&body,"作業計画");
-    if (!intent) return false;
+    if (!intent || (revision && c.profile.c70_revision<105u)) return false;
     while (body.at<body.end && (body.tokens[body.at].kind==COMMA ||
            body.tokens[body.at].kind==SEPARATOR || body.tokens[body.at].kind==STOP)) ++body.at;
     MdSurface candidate=*out;
     candidate.kind=MD_SURFACE_TYPED_MODEL;
     candidate.operation="工程計画";
-    candidate.output_format="定義";
+    candidate.output_format=revision ? "差替え" : "定義";
+    candidate.plan.revision=revision;
     bool has_deadline=false, has_people=false;
     size_t segment=body.at;
     for (size_t stop=body.at;stop<=body.end;++stop) {
@@ -6262,9 +6288,18 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                 const char *unit=unit_id(&part,i+1u);
                 if (!unit) continue;
                 if (!strcmp(unit,"person")) {
-                    if (has_people || value>8u || value==0u) return false;
-                    candidate.plan.people=(unsigned)value;
-                    has_people=true;
+                    if (value>8u || value==0u) return false;
+                    MdSurfaceSpan name=plan_label(part,part.at,i);
+                    if (revision && !plan_global_people(part,name)) {
+                        MdSurfacePlanTask *task=plan_change_task(&candidate,part,name);
+                        if (!task || task->people_present) return false;
+                        task->people=(unsigned)value;
+                        task->people_present=true;
+                    } else {
+                        if (has_people) return false;
+                        candidate.plan.people=(unsigned)value;
+                        has_people=true;
+                    }
                     ++i;
                     continue;
                 }
@@ -6277,13 +6312,27 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                     candidate.plan.deadline_minutes=minutes;
                     has_deadline=true;
                     deadline_value=true;
+                } else if (revision) {
+                    MdSurfaceSpan name=plan_label(part,part.at,i);
+                    MdSurfacePlanTask *task=plan_change_task(&candidate,part,name);
+                    if (!task || task->duration_present) return false;
+                    task->duration_minutes=minutes;
+                    task->duration_present=true;
+                    MdSurfaceSpan predecessor=plan_predecessor(part,i+2u,part.end);
+                    if (predecessor.end) {
+                        if (task->predecessor_present) return false;
+                        task->predecessor=predecessor;
+                        task->predecessor_present=true;
+                    }
                 } else {
                     if (candidate.plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return false;
                     MdSurfacePlanTask *task=&candidate.plan.tasks[candidate.plan.count];
                     task->name=plan_label(part,part.at,i);
                     if (!task->name.end || task->name.end-task->name.begin>96u) return false;
                     task->duration_minutes=minutes;
+                    task->duration_present=true;
                     task->predecessor=plan_predecessor(part,i+2u,part.end);
+                    task->predecessor_present=task->predecessor.end!=0;
                     ++candidate.plan.count;
                 }
                 ++i;
@@ -6292,10 +6341,21 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
         }
         segment=stop+1u;
     }
-    if (!candidate.plan.count || (!has_deadline && c.profile.c70_revision<104u)) return false;
+    if (!revision && (!candidate.plan.count || (!has_deadline && c.profile.c70_revision<104u))) return false;
     candidate.plan.deadline_present=has_deadline;
-    for (size_t i=0;i<body.end;++i)
-        if (token_is(&body,i,"parallel") || token_is(&body,i,"並行")) candidate.plan.parallel=true;
+    for (size_t i=0;i<body.end;++i) {
+        if (!token_is(&body,i,"parallel") && !token_is(&body,i,"並行")) continue;
+        bool enabled=!((i && (token_is(&body,i-1u,"not") || token_is(&body,i-1u,"don't") ||
+                              token_is(&body,i-1u,"不可") || token_is(&body,i-1u,"禁止"))) ||
+                       (i+1u<body.end && (token_is(&body,i+1u,"not") || token_is(&body,i+1u,"不可") ||
+                                           token_is(&body,i+1u,"禁止") || token_is(&body,i+1u,"しない") ||
+                                           token_is(&body,i+1u,"できない"))));
+        if (candidate.plan.parallel_present && candidate.plan.parallel!=enabled) return false;
+        candidate.plan.parallel=enabled;
+        if (revision) candidate.plan.parallel_present=true;
+    }
+    if (revision && !candidate.plan.count && !has_deadline && !has_people && !candidate.plan.parallel_present)
+        return false;
     *out=candidate;
     return true;
 }

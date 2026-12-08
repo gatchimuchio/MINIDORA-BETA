@@ -151,6 +151,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R102] = MD_INPUT_VERSION_C70_R102,
     [MD_INPUT_C70_R103] = MD_INPUT_VERSION_C70_R103,
     [MD_INPUT_C70_R104] = MD_INPUT_VERSION_C70_R104,
+    [MD_INPUT_C70_R105] = MD_INPUT_VERSION_C70_R105,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -896,6 +897,51 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                 md_quote_n(w,clause->output_format,strlen(clause->output_format));
                 md_write(w,"}");
             }
+        } else if (clause->plan.revision) {
+            md_write(w,",\"差替え\":{");
+            bool field=false;
+            if (clause->plan.count) {
+                md_write(w,"\"工程変更\":[");
+                for (size_t i=0;i<clause->plan.count;++i) {
+                    const MdSurfacePlanTask *task=&clause->plan.tasks[i];
+                    if (i) md_write(w,",");
+                    md_write(w,"{\"識別\":");
+                    write_span(w,source,task->name);
+                    if (task->duration_present) {
+                        md_write(w,",\"所要分\":");
+                        write_surface_uint(w,task->duration_minutes);
+                    }
+                    if (task->people_present) {
+                        md_write(w,",\"人数\":");
+                        write_surface_uint(w,task->people);
+                    }
+                    if (task->predecessor_present) {
+                        md_write(w,",\"先行\":[");
+                        write_span(w,source,task->predecessor);
+                        md_write(w,"]");
+                    }
+                    md_write(w,"}");
+                }
+                md_write(w,"]");
+                field=true;
+            }
+            if (clause->plan.deadline_present) {
+                if (field) md_write(w,",");
+                md_write(w,"\"期限分\":");
+                write_surface_uint(w,clause->plan.deadline_minutes);
+                field=true;
+            }
+            if (clause->plan.people) {
+                if (field) md_write(w,",");
+                md_write(w,"\"人数\":");
+                write_surface_uint(w,clause->plan.people);
+                field=true;
+            }
+            if (clause->plan.parallel_present) {
+                if (field) md_write(w,",");
+                md_write(w,clause->plan.parallel ? "\"並行可\":true" : "\"並行可\":false");
+            }
+            md_write(w,"}");
         } else if (clause->plan.count) {
             md_write(w,",\"定義\":{\"工程\":[");
             for (size_t i=0;i<clause->plan.count;++i) {
@@ -1462,7 +1508,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R104) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R105) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;

@@ -7,7 +7,8 @@ typedef struct { size_t begin, end; } MdSurfaceSpan;
 
 typedef struct {
     MdSurfaceSpan name, predecessor;
-    unsigned duration_minutes;
+    unsigned duration_minutes, people;
+    bool duration_present, people_present, predecessor_present;
 } MdSurfacePlanTask;
 
 enum { MD_SURFACE_PLAN_TASK_LIMIT = 10 };
@@ -100,7 +101,7 @@ typedef struct {
         MdSurfacePlanTask tasks[MD_SURFACE_PLAN_TASK_LIMIT];
         size_t count;
         unsigned deadline_minutes, people;
-        bool deadline_present, parallel;
+        bool deadline_present, parallel, parallel_present, revision;
     } plan;
     struct {
         const char *genre, *tone, *audience, *voice, *issue;
