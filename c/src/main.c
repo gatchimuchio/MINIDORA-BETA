@@ -325,7 +325,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       /profile save NAME summarize|find \"phrase\" [+save] [+web=HOST] [+wasm]") &&
            put_line(stream, "       /profile use NAME | /profile run | /profile off") &&
            put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
-           put_line(stream, "       minidora --state FILE --case ID [--history own|inherited [--page N] | --result ID | --branch-info]") &&
+           put_line(stream, "       minidora [--state FILE] [--actor ID] [--case ID] [--history own|inherited [--page N] | --result ID | --branch-info]") &&
            put_line(stream, "       minidora --browser [PORT] --state FILE [--actor ID] [--case ID] [--lang ja|en]") &&
            put_line(stream, "       minidora --preview [PORT] [--lang ja|en]") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
@@ -896,8 +896,18 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                               "Actor memory owns its case journals in the selected directory."));
         return MD_REJECTED;
     }
-    bool stored=state_path || actor_root;
     bool keyed=input_id || lookup_input;
+    char default_state[MD_KNOWLEDGE_PATH_LIMIT];
+    if (!state_path && !actor_root && !keyed && !browser_mode) {
+        if (!default_state_path(default_state,sizeof default_state,actor,conversation)) {
+            (void)put_line(stderr,diagnostic(locale,
+                "既定の会話保存先を利用できません。--state で保存先を指定してください。",
+                "The local conversation state directory is unavailable. Specify --state."));
+            return MD_ERROR;
+        }
+        state_path=default_state;
+    }
+    bool stored=state_path || actor_root;
     if (browser_mode && (!stored || structured || multiline || keyed || input_version || supplied_turn ||
         profiles || fork_case || fork_path || at_result || history || result_id || branch_info || page ||
         speech_id || asr_assets || wave_input || binary_result || document_original || output_format || trace)) {
@@ -1122,17 +1132,6 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             if (count!=1) return MD_ERROR;
             parts[part_count++]=(AttachedPart){.attachment=a,.media=decoded};
         }
-    }
-
-    char default_state[MD_KNOWLEDGE_PATH_LIMIT];
-    if (!state_path && !actor_root && !keyed && !browser_mode) {
-        if (!default_state_path(default_state,sizeof default_state,actor,conversation)) {
-            (void)put_line(stderr,diagnostic(locale,
-                "既定の会話保存先を利用できません。--state で保存先を指定してください。",
-                "The local conversation state directory is unavailable. Specify --state."));
-            return MD_ERROR;
-        }
-        state_path=default_state;
     }
 
     char line[MD_RECORD_LIMIT+2];
