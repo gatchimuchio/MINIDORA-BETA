@@ -84,6 +84,12 @@ static char *copy_bytes(const char *bytes,size_t size)
     return copy;
 }
 
+static bool add_capacity(size_t *capacity,size_t amount)
+{
+    if (*capacity>SIZE_MAX-amount) return false;
+    *capacity+=amount;return true;
+}
+
 static bool utf8_path_file(const char *path,FILE **file)
 {
 #ifdef _WIN32
@@ -436,6 +442,52 @@ static char *legacy_decision(const MdLegacyState *state,const MdLegacyTurn *turn
     md_write(&w,",\"旧版\":");md_quote_n(&w,state->schema,strlen(state->schema));md_write(&w,"}}");
     if (!w.ok) { free(wire);return NULL; }
     return wire;
+}
+
+static char *legacy_request(const MdLegacyState *state,const MdLegacyTurn *turn,size_t ordinal)
+{
+    char id[MD_ID_LIMIT+1];
+    size_t input_size=strlen(turn->input);
+    size_t schema_size=strlen(state->schema),input_id_size=strlen(turn->input_id),capacity=0;
+    if (input_size>SIZE_MAX/6u || schema_size>SIZE_MAX/6u || input_id_size>SIZE_MAX/6u ||
+        !add_capacity(&capacity,input_size*6u) || !add_capacity(&capacity,schema_size*6u) ||
+        !add_capacity(&capacity,input_id_size*6u) || !add_capacity(&capacity,512u) ||
+        !md_make_id(id,"legacy-request",ordinal)) return NULL;
+    char *wire=malloc(capacity);
+    if (!wire) return NULL;
+    MdWriter w={wire,0,capacity,true};
+    md_record_start(&w,"要求",id,&state->scope);
+    md_write(&w,"\"本体\":{\"原文\":");md_quote_n(&w,turn->input,input_size);
+    md_write(&w,",\"旧入力ID\":");md_quote_n(&w,turn->input_id,strlen(turn->input_id));
+    md_write(&w,",\"旧入力版\":");char version[32];int n=snprintf(version,sizeof version,"%u",turn->version);
+    if (n<=0 || (size_t)n>=sizeof version) w.ok=false;else md_write(&w,version);
+    md_write(&w,",\"旧版\":");md_quote_n(&w,state->schema,strlen(state->schema));md_write(&w,"}}");
+    if (!w.ok) { free(wire);return NULL; }
+    return wire;
+}
+
+MdStatus md_legacy_state_lookup_input(const MdLegacyState *state,const char *input_id,
+                                      unsigned version,MdResult *result)
+{
+    if (!result) return MD_ERROR;
+    *result=(MdResult){0};
+    if (!state || !input_id) return MD_REJECTED;
+    for (size_t i=0;i<state->count;++i) {
+        const MdLegacyTurn *turn=&state->turns[i];
+        if (turn->version!=version || strcmp(turn->input_id,input_id)) continue;
+        size_t ordinal=i+1u;
+        result->origin_wire=legacy_origin(state,turn,ordinal);
+        result->input_wire=legacy_request(state,turn,ordinal);
+        result->wire=legacy_decision(state,turn,ordinal);
+        const char *rendered=turn->answer?turn->answer:turn->reason?turn->reason:turn->lifecycle;
+        result->text=md_copy(rendered);
+        if (!result->origin_wire || !result->input_wire || !result->wire || !result->text) {
+            md_result_release(result);
+            return MD_ERROR;
+        }
+        return MD_OK;
+    }
+    return MD_REJECTED;
 }
 
 bool md_legacy_state_history(const MdLegacyState *state,size_t page,const char *result_id,

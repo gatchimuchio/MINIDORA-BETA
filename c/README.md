@@ -54,7 +54,7 @@ int main(void) {
 
 Build the CLI and library first. For MSVC, compile the embedding program with `/std:c17 /MT /Iinclude` and link `build\minidora.lib`. On POSIX, use `-std=c17 -Iinclude` and link `build/libminidora.a` with the same optional system libraries enabled for the CLI build. `MdStatus` reports the API call outcome; inspect the returned wire/state fields for the core's specific decision or hold reason.
 
-The public C API and local text request endpoint are connected to the same session core. The endpoint accepts the text-only subset documented above. A supported Rust SQLite store can be opened read-only as inherited history; new C turns are written to a separate JSONL sidecar, leaving the database and blobs untouched. Unsupported or damaged stores are rejected before a journal is opened. This is a read-only compatibility entrance, not an in-place migration. Legacy behavior beyond the supported history and entry paths remains open for C80.
+The public C API and local text request endpoint are connected to the same session core. The endpoint accepts the text-only subset documented above. A supported Rust SQLite store can be opened read-only as inherited history; new C turns are written to a separate JSONL sidecar, leaving the database and blobs untouched. `md_session_lookup_input` can resolve a stored legacy input ID and version from that read-only history. Unsupported or damaged stores are rejected before a journal is opened. This is a read-only compatibility entrance, not an in-place migration. Legacy behavior beyond the supported history and entry paths remains open for C80.
 
 ## Local browser interface
 

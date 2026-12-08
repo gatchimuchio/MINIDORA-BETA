@@ -3911,9 +3911,14 @@ static MdStatus stored_response(MdSession *s,MdAdmission *entry,MdResult *out) {
 MdStatus md_session_lookup_input(MdSession *s,const char *id,unsigned version,MdResult *out) {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
-    if (!s || !s->journal || !external_id_valid(id) || !positive_version(version)) return MD_REJECTED;
-    MdAdmission *entry=find_admission(s,id,version);
+    if (!s || (!s->journal && !s->legacy_state) || !external_id_valid(id) || !positive_version(version))
+        return MD_REJECTED;
+    MdAdmission *entry=s->journal?find_admission(s,id,version):NULL;
     if (entry) return stored_response(s,entry,out);
+    if (s->legacy_state) {
+        MdStatus legacy=md_legacy_state_lookup_input(s->legacy_state,id,version,out);
+        if (legacy!=MD_REJECTED) return legacy;
+    }
     out->text=md_copy("null");
     out->wire=md_copy("null");
     if (!out->text || !out->wire) {
