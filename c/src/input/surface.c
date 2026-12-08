@@ -496,7 +496,7 @@ static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
         const ChatLexeme *word=english_chat_word_exact(forms[f].word,forms[f].length,dialogue);
         if (word && english_chat_verb(word->kind)) return word;
     }
-    if (c70_revision>=93u) {
+    if (c70_revision>=94u) {
         char lemma[128];
         if (md_language_english_verb_lemma(s,n,lemma,sizeof lemma)) {
             const ChatLexeme *word=english_chat_word_exact(lemma,strlen(lemma),dialogue);

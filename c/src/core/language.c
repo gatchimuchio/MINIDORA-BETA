@@ -5241,11 +5241,16 @@ bool md_language_english_verb_lemma(const char *surface, size_t bytes,
     if (!surface || !bytes || !lemma || !capacity) return false;
     Slice form=slice(surface,bytes);
     const char *winner=NULL;
-    for (size_t i=0;i<sizeof verbs/sizeof *verbs;++i) {
-        const Verb *verb=&verbs[i];
-        if (!english_verb_inflection_matches(verb,form)) continue;
-        if (winner && strcmp(winner,verb->en)) return false;
-        winner=verb->en;
+    for (size_t table=0;table<2u;++table) {
+        const Verb *inventory=table ? contextual_verbs : verbs;
+        size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
+                             sizeof verbs/sizeof *verbs;
+        for (size_t i=0;i<count;++i) {
+            const Verb *verb=&inventory[i];
+            if (!english_verb_inflection_matches(verb,form)) continue;
+            if (winner && strcmp(winner,verb->en)) return false;
+            winner=verb->en;
+        }
     }
     if (!winner) return false;
     size_t length=strlen(winner);
