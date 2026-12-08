@@ -8122,16 +8122,26 @@ static int discourse_subject(const MdJson *j,int atom)
     return field(j,field(j,atom,"役割"),"subject");
 }
 
+static const MdRecorded *previous_active_record_in_topic(const MdRecorded *records,size_t *cursor)
+{
+    while (records && cursor && *cursor) {
+        const MdRecorded *record=&records[--*cursor];
+        if (record->topic_break) return NULL;
+        if (record->active && !record->cancelled) return record;
+    }
+    return NULL;
+}
+
 /* Resolve through the active topic to the nearest supported relation or
  * explicitly stated premise. A held or unrelated turn does not erase context. */
 static int prior_discourse_subject(const MdScope *scope,const MdRecorded *records,size_t count,
                                    MdJson *saved,const MdRecorded **source)
 {
     *source=NULL;
-    for (size_t i=count;i>0;--i) {
-        const MdRecorded *prior=&records[i-1u];
-        if (prior->topic_break) break;
-        if (!prior->active || prior->cancelled || !prior->wire ||
+    size_t cursor=count;
+    const MdRecorded *prior;
+    while ((prior=previous_active_record_in_topic(records,&cursor))) {
+        if (!prior->wire ||
             (prior->kind!=MD_SAVE_EVIDENCE && prior->kind!=MD_SAVE_JUDGMENT)) continue;
         const char *wire=md_record_wire(prior);
         if (!wire || !md_json_parse(saved,wire,strlen(wire))) return -1;
@@ -13869,11 +13879,10 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
     const MdRecorded *prior=NULL;
     char answer[MD_LANGUAGE_PIECE_CAP];
     size_t visible=chat_judgment_horizon(ctx,NULL);
-    for (size_t i=visible;i>0;--i) {
-        const MdRecorded *candidate=&ctx->records[i-1u];
-        if (candidate->topic_break) break;
-        if (!candidate->active || candidate->cancelled || candidate->kind!=MD_SAVE_JUDGMENT ||
-            !candidate->origin_wire) continue;
+    size_t cursor=visible;
+    const MdRecorded *candidate;
+    while ((candidate=previous_active_record_in_topic(ctx->records,&cursor))) {
+        if (candidate->kind!=MD_SAVE_JUDGMENT || !candidate->origin_wire) continue;
         const char *wire=md_record_wire(candidate);
         MdJson judgment, origin;
         if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
