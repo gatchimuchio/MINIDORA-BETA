@@ -69,6 +69,7 @@ typedef struct {
     bool contextual; /* Enable shared subjects and possessive noun phrases. */
     bool discourse; /* Enable R5 reference resolution and fixed lexical arguments. */
     bool semantic_roles; /* Enable R6 shared sense candidates and argument constraints. */
+    bool contextual_verb_selection; /* Prefer verb frames supported by explicit semantic roles. */
     bool verb_argument_profiles; /* Fill unspecified verb roles from the pinned shared frame projection. */
     bool aspectual; /* Enable R7 aspect and clause-local context. */
     bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
