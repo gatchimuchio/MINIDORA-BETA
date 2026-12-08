@@ -237,6 +237,60 @@ static const ChatLexeme japanese_chat_c70_r82[] = {
     ACTION("換算して","形式変換"), ACTION("換算する","形式変換"), ACTION("換算","形式変換")
 };
 
+typedef enum {
+    JAPANESE_ACTION_SURU,
+    JAPANESE_ACTION_ICHIDAN,
+    JAPANESE_ACTION_GODAN_S,
+    JAPANESE_ACTION_GODAN_K
+} JapaneseActionClass;
+
+typedef struct {
+    ChatLexeme lexeme;
+    JapaneseActionClass conjugation;
+} JapaneseChatAction;
+
+/* Store action meaning once. Surface inflections are shared below; the old
+   exact-form lexicon remains available to historical input-contract versions. */
+#define ACTION_LEMMA(word,value,conjugation) {{word,CHAT_ACTION,value},conjugation}
+static const JapaneseChatAction japanese_chat_action_lemmas[] = {
+    ACTION_LEMMA("説明","説明",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("教える","説明",JAPANESE_ACTION_ICHIDAN),
+    ACTION_LEMMA("定義","定義",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("要約","要約",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("まとめる","要約",JAPANESE_ACTION_ICHIDAN),
+    ACTION_LEMMA("抽出","項目抽出",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("抜き出す","項目抽出",JAPANESE_ACTION_GODAN_S),
+    ACTION_LEMMA("取り出す","項目抽出",JAPANESE_ACTION_GODAN_S),
+    ACTION_LEMMA("ピックアップ","項目抽出",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("列挙","項目抽出",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("挙げる","項目抽出",JAPANESE_ACTION_ICHIDAN),
+    ACTION_LEMMA("比較","比較",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("比べる","比較",JAPANESE_ACTION_ICHIDAN),
+    ACTION_LEMMA("整理","整理",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("分類","整理",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("変換","形式変換",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("換算","形式変換",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("言い直す","再表示",JAPANESE_ACTION_GODAN_S),
+    ACTION_LEMMA("再表示","再表示",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("繰り返す","再表示",JAPANESE_ACTION_GODAN_S),
+    ACTION_LEMMA("言い換える","書換え",JAPANESE_ACTION_ICHIDAN),
+    ACTION_LEMMA("翻訳","翻訳",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("訳す","翻訳",JAPANESE_ACTION_GODAN_S),
+    ACTION_LEMMA("起草","起草",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("作成","起草",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("書く","起草",JAPANESE_ACTION_GODAN_K),
+    ACTION_LEMMA("推敲","推敲",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("校正","推敲",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("添削","推敲",JAPANESE_ACTION_SURU),
+    ACTION_LEMMA("書き換える","書換え",JAPANESE_ACTION_ICHIDAN),
+    ACTION_LEMMA("書き直す","書換え",JAPANESE_ACTION_GODAN_S)
+};
+#undef ACTION_LEMMA
+
+static const ChatLexeme japanese_chat_fixed_actions[] = {
+    ACTION("にして","形式変換")
+};
+
 static const ChatLexeme english_dialogue[] = {
     GRAMMAR("reply",REPLY), GRAMMAR("respond",REPLY), GRAMMAR("choose",CHOOSE),
     GRAMMAR("select",CHOOSE), GRAMMAR("use",CHOOSE), GRAMMAR("replace",REPLACE),
@@ -492,6 +546,100 @@ static const ChatLexeme *longer_chat_word(const char *s, size_t n, size_t *consu
     return result;
 }
 
+static const ChatLexeme *longer_chat_word_without_actions(const char *s,size_t n,size_t *consumed,
+                                                          const ChatLexeme *words,size_t count)
+{
+    const ChatLexeme *result=NULL;
+    for (size_t i=0;i<count;++i) {
+        size_t length=strlen(words[i].spelling);
+        if (words[i].kind==CHAT_ACTION || length<*consumed || length>n ||
+            memcmp(s,words[i].spelling,length)) continue;
+        result=&words[i];
+        *consumed=length;
+    }
+    return result;
+}
+
+static size_t japanese_action_form(const char *source,size_t bytes,const char *base,size_t base_bytes,
+                                   const char *const *endings,size_t ending_count)
+{
+    if (base_bytes>bytes || memcmp(source,base,base_bytes)) return 0;
+    size_t ending=0;
+    for (size_t i=0;i<ending_count;++i) {
+        size_t length=strlen(endings[i]);
+        if (length>ending && length<=bytes-base_bytes &&
+            !memcmp(source+base_bytes,endings[i],length)) ending=length;
+    }
+    return ending ? base_bytes+ending : 0;
+}
+
+static size_t japanese_action_te_form(const char *source,size_t bytes,const char *stem,size_t stem_bytes,
+                                      const char *te_form)
+{
+    static const char *const complements[]={
+        "いただけませんか","いただけますか","いただける",
+        "もらえませんか","もらえますか","もらえる",
+        "くださいませんか","ください","下さい","くれませんか","くれますか","くれ",
+        "ほしい","欲しい"
+    };
+    size_t te_bytes=strlen(te_form);
+    if (stem_bytes+te_bytes>bytes || memcmp(source,stem,stem_bytes) ||
+        memcmp(source+stem_bytes,te_form,te_bytes)) return 0;
+    size_t best=0,remaining=bytes-stem_bytes-te_bytes;
+    for (size_t i=0;i<sizeof complements/sizeof *complements;++i) {
+        size_t length=strlen(complements[i]);
+        if (length>best && length<=remaining &&
+            !memcmp(source+stem_bytes+te_bytes,complements[i],length)) best=length;
+    }
+    return stem_bytes+te_bytes+best;
+}
+
+static const ChatLexeme *japanese_chat_action_word(const char *source,size_t bytes,size_t *consumed)
+{
+    static const char *const suru_endings[]={
+        "しませんでした","しませんか","しません","しました",
+        "しますか","します","しない","する","しろ","せよ","しよう"
+    };
+    static const char *const masu_endings[]={"ませんか","ません","ました","ますか","ます"};
+    static const char *const godan_s_masu_endings[]={"しませんか","しません","しました","しますか","します"};
+    static const char *const godan_k_masu_endings[]={"きませんか","きません","きました","きますか","きます"};
+    size_t best=*consumed;
+    const JapaneseChatAction *selected=NULL;
+    for (size_t i=0;i<sizeof japanese_chat_action_lemmas/sizeof *japanese_chat_action_lemmas;++i) {
+        const JapaneseChatAction *action=&japanese_chat_action_lemmas[i];
+        size_t lemma_bytes=strlen(action->lexeme.spelling),candidate=0;
+        if (lemma_bytes<=bytes && !memcmp(source,action->lexeme.spelling,lemma_bytes)) candidate=lemma_bytes;
+        if (action->conjugation==JAPANESE_ACTION_SURU) {
+            size_t form=japanese_action_te_form(source,bytes,action->lexeme.spelling,lemma_bytes,"して");
+            if (form>candidate) candidate=form;
+            form=japanese_action_form(source,bytes,action->lexeme.spelling,lemma_bytes,
+                                      suru_endings,sizeof suru_endings/sizeof *suru_endings);
+            if (form>candidate) candidate=form;
+        } else if (lemma_bytes>=3u) {
+            size_t stem_bytes=lemma_bytes-3u;
+            const char *te = action->conjugation==JAPANESE_ACTION_ICHIDAN ? "て" :
+                             action->conjugation==JAPANESE_ACTION_GODAN_S ? "して" : "いて";
+            static const char *const ichidan_masu[]={"ませんか","ません","ました","ますか","ます"};
+            const char *const *masu = action->conjugation==JAPANESE_ACTION_ICHIDAN ?
+                                     ichidan_masu : action->conjugation==JAPANESE_ACTION_GODAN_S ?
+                                     godan_s_masu_endings : godan_k_masu_endings;
+            size_t masu_count=action->conjugation==JAPANESE_ACTION_ICHIDAN ?
+                              sizeof ichidan_masu/sizeof *ichidan_masu :
+                              action->conjugation==JAPANESE_ACTION_GODAN_S ?
+                              sizeof godan_s_masu_endings/sizeof *godan_s_masu_endings :
+                              sizeof godan_k_masu_endings/sizeof *godan_k_masu_endings;
+            size_t form=japanese_action_te_form(source,bytes,action->lexeme.spelling,stem_bytes,te);
+            if (form>candidate) candidate=form;
+            form=japanese_action_form(source,bytes,action->lexeme.spelling,stem_bytes,masu,masu_count);
+            if (form>candidate) candidate=form;
+        }
+        if (candidate>=best && candidate) { best=candidate; selected=action; }
+    }
+    if (!selected) return NULL;
+    *consumed=best;
+    return &selected->lexeme;
+}
+
 static const ChatLexeme *japanese_style_adjective(const char *s, size_t n, size_t *consumed)
 {
     const ChatLexeme *result = NULL;
@@ -510,17 +658,39 @@ static const ChatLexeme *japanese_style_adjective(const char *s, size_t n, size_
 static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *consumed,
                                            bool dialogue, unsigned c70_revision)
 {
-    const ChatLexeme *word = longer_chat_word(s,n,consumed,japanese_chat,
-                                             sizeof japanese_chat / sizeof *japanese_chat);
-    if (dialogue) {
-        const ChatLexeme *next = longer_chat_word(s,n,consumed,japanese_dialogue,
-                                                 sizeof japanese_dialogue / sizeof *japanese_dialogue);
-        if (next) word = next;
-    }
-    if (c70_revision >= 82u) {
-        const ChatLexeme *next = longer_chat_word(s,n,consumed,japanese_chat_c70_r82,
-                                                  sizeof japanese_chat_c70_r82/sizeof *japanese_chat_c70_r82);
-        if (next) word = next;
+    const ChatLexeme *word=NULL;
+    if (c70_revision>=90u) {
+        size_t best=*consumed;
+        word=longer_chat_word_without_actions(s,n,&best,japanese_chat,
+                                               sizeof japanese_chat/sizeof *japanese_chat);
+        if (dialogue) {
+            size_t matched=best;
+            const ChatLexeme *next=longer_chat_word(s,n,&matched,japanese_dialogue,
+                                                    sizeof japanese_dialogue/sizeof *japanese_dialogue);
+            if (next) { word=next; best=matched; }
+        }
+        size_t matched=best;
+        const ChatLexeme *fixed=longer_chat_word(s,n,&matched,japanese_chat_fixed_actions,
+                                                  sizeof japanese_chat_fixed_actions/
+                                                  sizeof *japanese_chat_fixed_actions);
+        if (fixed) { word=fixed; best=matched; }
+        matched=best;
+        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched);
+        if (action) { word=action; best=matched; }
+        *consumed=best;
+    } else {
+        word=longer_chat_word(s,n,consumed,japanese_chat,
+                              sizeof japanese_chat/sizeof *japanese_chat);
+        if (dialogue) {
+            const ChatLexeme *next=longer_chat_word(s,n,consumed,japanese_dialogue,
+                                                    sizeof japanese_dialogue/sizeof *japanese_dialogue);
+            if (next) word=next;
+        }
+        if (c70_revision>=82u) {
+            const ChatLexeme *next=longer_chat_word(s,n,consumed,japanese_chat_c70_r82,
+                                                    sizeof japanese_chat_c70_r82/sizeof *japanese_chat_c70_r82);
+            if (next) word=next;
+        }
     }
     const ChatLexeme *adjective = japanese_style_adjective(s,n,consumed);
     if (adjective) word = adjective;
