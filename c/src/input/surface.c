@@ -2398,6 +2398,18 @@ static bool requested_result(Cursor c, MdSurface *out) {
     return false;
 }
 
+bool md_surface_chat_source_operation(const char *operation)
+{
+    if (!operation) return false;
+    static const char *const source_operations[] = {
+        "定義","説明","理由","要約","項目抽出","比較","整理",
+        "形式変換","再表示","翻訳","推敲","書換え"
+    };
+    for (size_t i=0;i<sizeof source_operations/sizeof *source_operations;++i)
+        if (!strcmp(operation,source_operations[i])) return true;
+    return false;
+}
+
 static bool chat_targets(Cursor c, MdSurface *out)
 {
     if (c.profile.dialogue && composition_action(out->operation) && !composition_arguments(&c,out)) return false;
@@ -2417,10 +2429,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
         focused_chat_selection(c,out)) return true;
     if (c.profile.c70_revision < 68u && requested_result(c,out)) return true;
     if (c.at == c.end) {
-        if (!strcmp(out->operation,"再表示") || !strcmp(out->operation,"理由") ||
-            !strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約") ||
-            !strcmp(out->operation,"形式変換") ||
-            !strcmp(out->operation,"説明"))
+        if (md_surface_chat_source_operation(out->operation))
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
         return true;
     }

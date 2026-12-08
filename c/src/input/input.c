@@ -133,6 +133,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R84] = MD_INPUT_VERSION_C70_R84,
     [MD_INPUT_C70_R85] = MD_INPUT_VERSION_C70_R85,
     [MD_INPUT_C70_R86] = MD_INPUT_VERSION_C70_R86,
+    [MD_INPUT_C70_R87] = MD_INPUT_VERSION_C70_R87,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -377,17 +378,6 @@ static bool chat_consumes_result(const MdSurface *clause) {
             !strcmp(op,"再表示") || !strcmp(op,"形式変換") || detailed_explanation(clause));
 }
 
-static bool chat_source_operation(const MdSurface *clause) {
-    if (!clause || clause->kind != MD_SURFACE_CHAT || !clause->operation) return false;
-    if (detailed_explanation(clause)) return true;
-    static const char *const operations[] = {
-        "要約","項目抽出","比較","整理","形式変換","再表示","翻訳","推敲","書換え"
-    };
-    for (size_t i = 0; i < sizeof operations/sizeof *operations; ++i)
-        if (!strcmp(clause->operation,operations[i])) return true;
-    return false;
-}
-
 static bool bind_judgment_result(SurfaceDependencies *deps,const char *id) {
     if (!deps || !id) return false;
     size_t n=strlen(id);
@@ -450,19 +440,15 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         deps->missing_result = true;
         return true;
     }
-    if (grammar >= MD_INPUT_C70_R86 && chat_source_operation(clause) && !clause->referenced_operation) {
-        bool explicit_result=clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT && clause->object.end;
-        bool omitted_result=clause->object_kind==MD_SURFACE_TARGET_NONE && !clause->object.end &&
-                            clause->comparison_kind==MD_SURFACE_TARGET_NONE;
-        if (explicit_result || omitted_result) {
-            if (part && (explicit_result || clause->after_previous))
-                return result_part_id(deps,turn,part-1u);
-            if (!part && previous_judgment) return bind_judgment_result(deps,previous_judgment);
-            if (explicit_result) {
-                deps->missing_result=true;
-                return true;
-            }
-        }
+    if (grammar >= MD_INPUT_C70_R87 && clause->kind==MD_SURFACE_CHAT &&
+        !clause->referenced_operation && md_surface_chat_source_operation(clause->operation) &&
+        clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
+        bool explicit_result=clause->object.end>clause->object.begin;
+        if (part && (explicit_result || clause->after_previous))
+            return result_part_id(deps,turn,part-1u);
+        if (previous_judgment) return bind_judgment_result(deps,previous_judgment);
+        deps->missing_result=true;
+        return true;
     }
     bool consumes_chat_result = grammar >= MD_INPUT_C70_R68 ?
                                 clause->kind == MD_SURFACE_CHAT : chat_consumes_result(clause);
@@ -1425,7 +1411,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R86) {
+    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_C70_R87) {
         unsigned c70_revision=grammar_revision(grammar);
         profile.chat=true;
         profile.dialogue=true;
@@ -1495,6 +1481,6 @@ MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char 
 
 MdStatus md_input_prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                           bool structured, MdInput *input) {
-    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R86,"ja",input);
+    return md_input_prepare_version(scope,turn,source,n,structured,MD_INPUT_C70_R87,"ja",input);
 }
 
