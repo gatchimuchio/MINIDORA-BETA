@@ -8170,7 +8170,6 @@ static int prior_discourse_subject(const MdScope *scope,const MdRecorded *record
 
 MdStatus md_core_bind_discourse(const MdScope *scope,size_t turn,const MdRecorded *records,MdInput *input)
 {
-    if (!strstr(input->request,"\"演算\":\"前提提示\"") && !strstr(input->request,"\"演算\":\"代名詞")) return MD_OK;
     MdJson draft,saved;
     if (!md_json_parse(&draft,input->request,strlen(input->request))) return MD_ERROR;
     int op=field(&draft,field(&draft,0,"本体"),"操作"), mode=field(&draft,op,"演算");
