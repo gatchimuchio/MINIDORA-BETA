@@ -86,7 +86,8 @@ typedef struct {
     bool composite_predicates; /* Analyze lexical complements and inflection separately. */
     bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
     bool observations; /* Parse the state lexicon only for an observation request. */
-    bool nominal_relations; /* Enable a single explicit nominal attachment. */
+    bool nominal_relations; /* Enable explicit nominal attachments. */
+    bool nominal_relation_chains; /* Keep up to five linked nominals in the shared grammar. */
     bool draft_literal; /* Internal syntax proof for same-language reporting. */
     bool interaction_activity; /* Keep raw clause positions for dialogue recognition. */
     bool predicative_aspect; /* Interpret predicative change, persistence, and location. */

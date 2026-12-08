@@ -12867,6 +12867,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
         .conditional_inflection = (ctx->grammar >= MD_INPUT_C50_R11), .argument_subtypes = (ctx->grammar >= MD_INPUT_C50_R12),
         .transport_entry = (ctx->grammar >= MD_INPUT_C50_R13), .composite_predicates = (ctx->grammar >= MD_INPUT_C50_R14),
         .equivalent_labels = (ctx->grammar >= MD_INPUT_C50_R14), .nominal_relations = (ctx->grammar >= MD_INPUT_C50_R16),
+        .nominal_relation_chains = ctx->grammar >= MD_INPUT_C70_R98,
         .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19), .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25),
         .locative_references = (ctx->grammar >= MD_INPUT_C50_R26), .partial_nominals = (ctx->grammar >= MD_INPUT_C50_R28),
         .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31), .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33)
