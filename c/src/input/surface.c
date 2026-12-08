@@ -6182,10 +6182,78 @@ static bool plan_marker(const Cursor *c,size_t first,size_t last)
     return false;
 }
 
+static bool plan_edit_token(const Token *token)
+{
+    if (!token) return false;
+    if (token->kind==SWITCH || token->kind==REPLACE) return true;
+    return token->kind==CHAT_ACTION && token->value &&
+           (!strcmp(token->value,"書換え") || !strcmp(token->value,"推敲"));
+}
+
+static bool plan_edit_action(Cursor c)
+{
+    for (size_t i=c.at;i<c.end;++i) {
+        if (!plan_edit_token(&c.tokens[i])) continue;
+        if ((i && (c.tokens[i-1u].kind==NOT || c.tokens[i-1u].kind==NOWANT ||
+                   c.tokens[i-1u].kind==NOT_COPULA)) ||
+            (i+1u<c.end && (c.tokens[i+1u].kind==NOT || c.tokens[i+1u].kind==NOWANT ||
+                            c.tokens[i+1u].kind==NOT_COPULA))) continue;
+        return true;
+    }
+    return false;
+}
+
+static bool take_plan_revision_intro(Cursor *c)
+{
+    Cursor intro=*c;
+    if (plan_edit_token(intro.at<intro.end ? &intro.tokens[intro.at] : NULL)) {
+        ++intro.at;
+        (void)(take_word(&intro,"the") || take_word(&intro,"this") ||
+               take_word(&intro,"current") || take_phrase(&intro,"この") ||
+               take_phrase(&intro,"その"));
+        if (!take_specialized_phrase(&intro,"work plan") &&
+            !take_specialized_phrase(&intro,"project plan") &&
+            !take_phrase(&intro,"計画")) return false;
+        *c=intro;
+        return true;
+    }
+    intro=*c;
+    if (!take_specialized_phrase(&intro,"work plan") &&
+        !take_specialized_phrase(&intro,"project plan") &&
+        !take_phrase(&intro,"工程計画") && !take_phrase(&intro,"作業計画") &&
+        !take_phrase(&intro,"計画")) return false;
+    (void)(take_phrase(&intro,"を") || take_phrase(&intro,"の"));
+    if (!plan_edit_token(intro.at<intro.end ? &intro.tokens[intro.at] : NULL)) return false;
+    ++intro.at;
+    *c=intro;
+    return true;
+}
+
+static bool plan_update_field(Cursor c)
+{
+    static const char *const fields[]={"duration","staffing","people","staff","team",
+        "所要時間","所要","人員","人数","スタッフ数","担当者数","parallel","並行"};
+    for (size_t i=c.at;i<c.end;++i) {
+        if (plan_marker(&c,i,i+1u)) return true;
+        for (size_t k=0;k<sizeof fields/sizeof *fields;++k)
+            if (token_is(&c,i,fields[k])) return true;
+        if (token_is(&c,i,"task") || token_is(&c,i,"工程") || token_is(&c,i,"作業")) {
+            for (size_t j=i+1u;j+1u<c.end;++j) {
+                uint64_t value=0;
+                const char *unit=unit_id(&c,j+1u);
+                if (surface_unsigned_number(&c,j,&value) && unit &&
+                    (!strcmp(unit,"minute") || !strcmp(unit,"hour") || !strcmp(unit,"day"))) return true;
+            }
+        }
+    }
+    return false;
+}
+
 static MdSurfaceSpan plan_label(Cursor c,size_t first,size_t last)
 {
     static const char *const suffixes[]={"takes","take","needs","need","requires","require",
-        "所要時間は","所要時間","所要は","所要","に","は","が","を","で","の",":","："};
+        "duration","time","to","for","所要時間は","所要時間","所要は","所要",
+        "に","は","が","を","で","の",":","："};
     if (first>=last || last>c.end) return (MdSurfaceSpan){0};
     while (last>first) {
         bool removed=false;
@@ -6200,6 +6268,10 @@ static MdSurfaceSpan plan_label(Cursor c,size_t first,size_t last)
         }
         if (!removed) break;
     }
+    for (size_t i=first;i<last;++i)
+        if (token_is(&c,i,"of") || token_is(&c,i,"for")) first=i+1u;
+    while (first<last && (plan_edit_token(&c.tokens[first]) || token_is(&c,first,"task"))) ++first;
+    while (last>first && plan_edit_token(&c.tokens[last-1u])) --last;
     if (first>=last) return (MdSurfaceSpan){0};
     MdSurfaceSpan span={c.tokens[first].extent.begin,c.tokens[last-1u].extent.end};
     while (span.begin<span.end && (c.source[span.begin]==' ' || c.source[span.begin]=='\t')) ++span.begin;
@@ -6245,7 +6317,7 @@ static MdSurfacePlanTask *plan_change_task(MdSurface *plan,Cursor c,MdSurfaceSpa
 
 static bool plan_global_people(Cursor c,MdSurfaceSpan name)
 {
-    static const char *const fields[]={"人数","人員","スタッフ数","担当者数","people","staff","team"};
+    static const char *const fields[]={"人数","人員","スタッフ数","担当者数","people","staff","staffing","team"};
     for (size_t i=0;i<sizeof fields/sizeof *fields;++i)
         if (name.end>name.begin && same_word(c.source+name.begin,name.end-name.begin,fields[i])) return true;
     return name.end==name.begin;
@@ -6258,6 +6330,13 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
     (void)take(&body,PLEASE);
     bool revision=take_specialized_phrase(&body,"revise work plan") ||
                   take_phrase(&body,"工程計画を変更") || take_phrase(&body,"工程計画を修正");
+    if (!revision && c.profile.c70_revision>=106u) {
+        Cursor intro=body;
+        if (take_plan_revision_intro(&intro)) {
+            revision=true;
+            body=intro;
+        } else if (plan_edit_action(body) && plan_update_field(body)) revision=true;
+    }
     bool intent=revision || take_specialized_phrase(&body,"plan work") ||
                 take_specialized_phrase(&body,"plan the work") ||
                 take_specialized_phrase(&body,"plan tasks") ||
