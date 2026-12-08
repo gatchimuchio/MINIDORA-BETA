@@ -5370,7 +5370,9 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     bool continuation_allowed = !source_english || leading == JOIN_AND || leading == JOIN_BUT ||
         (has_discourse && options->temporal_evidence && discourse->sequence_event &&
          (leading == JOIN_THEN || leading == JOIN_NONE));
-    if (topic && continuation_allowed && (japanese_subject_missing || english_subject_missing)) {
+    bool parse_with_topic = !options->common_role_resolution || source_english || !parsed;
+    if (topic && continuation_allowed && parse_with_topic &&
+        (japanese_subject_missing || english_subject_missing)) {
         bool inherited = parse_topic_continuation(parse_source,options,source_english,topic,
                                                    japanese_subject_missing && parsed,used,sentence);
         if (inherited && source_english && leading == JOIN_THEN) {
@@ -5384,11 +5386,15 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                 include_reference(&used->tense_basis,discourse->source);
         }
         if (inherited) {
-            if (!source_english)
+            bool bind_through_common_roles = options->common_role_resolution && !source_english;
+            if (bind_through_common_roles) {
+                sentence->nodes[0].clause.subject = (Entity){0};
+            } else if (!source_english) {
                 sentence->nodes[0].clause.subject.head.anaphoric_surface =
                     topic->head.anaphoric_surface ? topic->head.anaphoric_surface : topic->head.pronoun;
+            }
             *english = source_english;
-            used->subject_inherited = true;
+            used->subject_inherited = !bind_through_common_roles;
             if (link != MD_LANGUAGE_LINK_NONE && used->transition_link == MD_LANGUAGE_LINK_NONE) {
                 used->transition = slice(source.text,marker);
                 used->transition_link = link;
@@ -5399,7 +5405,12 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     }
     if (!parsed) return false;
     const Discourse *context = options->discourse ? discourse : NULL;
-    return resolve_discourse(sentence,context,*english,used);
+    bool omitted_japanese_subject = options->common_role_resolution && !*english && sentence->count == 1u &&
+        sentence->nodes[0].join == JOIN_NONE && !present(&sentence->nodes[0].clause.subject);
+    if (!resolve_discourse(sentence,context,*english,used)) return false;
+    if (omitted_japanese_subject && present(&sentence->nodes[0].clause.subject))
+        used->subject_inherited = true;
+    return true;
 }
 
 static bool parse_partial_nominals(Slice source, const MdLanguageOptions *options, const Discourse *discourse,

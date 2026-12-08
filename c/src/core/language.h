@@ -25,6 +25,7 @@ typedef struct {
     bool extended; /* Enable the versioned compound grammar and modifiers. */
     bool dictionary_modifiers; /* Enable the pinned bilingual adjective and adverb projection. */
     bool contextual_omissions; /* Prefer a unique current topic and matching prior argument roles. */
+    bool common_role_resolution; /* Resolve omitted participants through the shared verb frame. */
     bool contextual; /* Enable shared subjects and possessive noun phrases. */
     bool discourse; /* Enable R5 reference resolution and fixed lexical arguments. */
     bool semantic_roles; /* Enable R6 shared sense candidates and argument constraints. */
