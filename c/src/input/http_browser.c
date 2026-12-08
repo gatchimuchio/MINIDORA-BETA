@@ -605,6 +605,27 @@ static bool history_row(void *context,bool inherited,const char *origin,const ch
     return writer->ok;
 }
 
+static void writer_json_preview(HttpWriter *writer,const char *text);
+
+static bool inherited_history_row(void *context,bool inherited,const char *origin,
+                                  const char *decision,const char *rendered)
+{
+    (void)decision;
+    if (!inherited) return true;
+    HistoryWriter *history=context;
+    MdJson json;
+    if (!origin || !md_json_parse(&json,origin,strlen(origin))) return false;
+    int body=md_json_get(&json,0,"本体"),input=md_json_get(&json,body,"原文");
+    if (input<0 || json.nodes[input].kind!=MD_JSON_STRING) return false;
+    HttpWriter *writer=history->writer;
+    if (!history->first) writer_text(writer,",");
+    history->first=false;
+    writer_text(writer,"{\"input\":");writer_json_preview(writer,json.nodes[input].text);
+    writer_text(writer,",\"text\":");writer_json_preview(writer,rendered);
+    writer_text(writer,"}");
+    return writer->ok;
+}
+
 static bool send_history(HttpSocket socket,MdSession *session,const char *token)
 {
     char *body=malloc(HTTP_RESPONSE_CAP);
@@ -616,6 +637,13 @@ static bool send_history(HttpSocket socket,MdSession *session,const char *token)
     if (!read) {
         free(body);
         return send_error(socket,409,"Conflict","History could not be read",token);
+    }
+    writer_text(&writer,"],\"inherited\":[");
+    HistoryWriter inherited={&writer,true};
+    read=md_session_history(session,true,1,NULL,inherited_history_row,&inherited);
+    if (!read) {
+        free(body);
+        return send_error(socket,409,"Conflict","Inherited history could not be read",token);
     }
     writer_text(&writer,"]}");
     if (!writer.ok) {
@@ -706,6 +734,10 @@ static bool case_record_fields(const char *decision,MdJson *json,const char **id
     if (!decision || !md_json_parse(json,decision,strlen(decision)) ||
         !json_text(json,0,"識別",id)) return false;
     int body=md_json_get(json,0,"本体");
+    if (json_text(json,body,"旧状態",lifecycle)) {
+        if (!json_text(json,body,"理由",reason)) *reason=NULL;
+        return true;
+    }
     if (!json_text(json,body,"状態",&state) || !json_text(json,body,"採否",&adoption)) return false;
     if (!json_text(json,body,"理由",reason)) *reason=NULL;
     *lifecycle="SUSPEND";
@@ -795,29 +827,20 @@ static int http_state_file_status(const char *path)
 
 static MdSession *case_open_session(MdSession *root,const char *actor,const char *conversation,
                                     const char *locale,const char *state,const char *knowledge,
-                                    const char *case_id,MdSession **owned,bool *missing,
-                                    bool *legacy_state)
+                                    const char *case_id,MdSession **owned,bool *missing)
 {
-    *owned=NULL; *missing=false; *legacy_state=false;
+    *owned=NULL; *missing=false;
     if (!strcmp(case_id,conversation)) return root;
-    if (state && md_state_file_is_sqlite(state)) { *legacy_state=true; return NULL; }
-    char *path=case_state_path(state,conversation,case_id);
+    bool legacy=state && md_state_file_is_sqlite(state);
+    char *path=legacy?md_copy(state):case_state_path(state,conversation,case_id);
     if (!path) return NULL;
-    int file_status=http_state_file_status(path);
+    int file_status=legacy?1:http_state_file_status(path);
     if (file_status==0) { *missing=true; free(path); return NULL; }
     if (file_status<0) { free(path); return NULL; }
-    if (md_state_file_is_sqlite(path)) { *legacy_state=true; free(path); return NULL; }
     MdSession *session=md_session_open_request(actor,case_id,locale,path,knowledge,true);
     free(path);
     if (session) *owned=session;
     return session;
-}
-
-static bool send_legacy_state_error(HttpSocket socket,const char *locale,const char *token)
-{
-    return send_error(socket,409,"Conflict",
-        !strcmp(locale,"en") ? "LEGACY_SQLITE_UNSUPPORTED: the original SQLite state is unchanged" :
-                                "LEGACY_SQLITE_UNSUPPORTED: 旧SQLite状態は未対応です。元データは変更していません",token);
 }
 
 static bool writer_size(HttpWriter *writer,size_t value)
@@ -854,9 +877,8 @@ static bool send_case_history(HttpSocket socket,MdSession *root,const char *loca
         return send_error(socket,400,"Bad Request","Result ID is invalid for the C session",token);
 
     MdSession *owned=NULL;
-    bool missing=false,legacy_state=false;
-    MdSession *session=case_open_session(root,actor,conversation,locale,state,knowledge,case_id,&owned,&missing,&legacy_state);
-    if (!session && legacy_state) return send_legacy_state_error(socket,locale,token);
+    bool missing=false;
+    MdSession *session=case_open_session(root,actor,conversation,locale,state,knowledge,case_id,&owned,&missing);
     if (!session && !missing) return send_error(socket,409,"Conflict","Case state could not be opened",token);
     if (!session && result_id) return send_error(socket,404,"Not Found","Result was not found in this case",token);
     bool has_more=false,inherited_has_more=false;
@@ -910,6 +932,11 @@ static bool send_case_history(HttpSocket socket,MdSession *root,const char *loca
     else {
         CaseHistoryWriter result={&writer,CASE_ROW_RESULT,true,0};
         bool found=md_session_history(session,false,1,result_id,case_history_row,&result);
+        if ((!found || !result.count) && writer.ok) {
+            result.count=0;
+            result.first=true;
+            found=md_session_history(session,true,1,result_id,case_history_row,&result);
+        }
         if (!found || !result.count) {
             bool ok=writer.ok; free(response); md_session_close(owned);
             return send_error(socket,ok?404:500,ok?"Not Found":"Internal Server Error",
@@ -953,11 +980,10 @@ static bool send_case_fork(HttpSocket socket,MdSession *root,const char *locale,
     if (destination_status>0) { free(destination); return send_error(socket,409,"Conflict","Fork destination is already registered",token); }
     if (destination_status<0) { free(destination); return send_error(socket,500,"Internal Server Error","Fork destination could not be checked",token); }
     MdSession *owned=NULL;
-    bool missing=false,legacy_state=false;
-    MdSession *source=case_open_session(root,actor,conversation,locale,state,knowledge,source_case,&owned,&missing,&legacy_state);
+    bool missing=false;
+    MdSession *source=case_open_session(root,actor,conversation,locale,state,knowledge,source_case,&owned,&missing);
     if (!source) {
         free(destination); md_session_close(owned);
-        if (legacy_state) return send_legacy_state_error(socket,locale,token);
         return missing ? send_error(socket,404,"Not Found","Source case was not found",token) :
                          send_error(socket,409,"Conflict","Source case state could not be opened",token);
     }
@@ -990,7 +1016,7 @@ static const char *browser_page_template=
     "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.'}:{retry:'通信結果が不明です。同じ入力を再送します。',error:'ミニドラに接続できません。'};"
     "function row(cls,text){const d=document.createElement('div');d.className='row '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;}"
     "let pending=null;try{pending=JSON.parse(sessionStorage.getItem('minidora.pending')||'null');}catch(e){}"
-    "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text);}}catch(e){}}"
+    "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of (d.inherited||[]).reverse()){row('user',x.input);row('bot',x.text);}for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text);}}catch(e){}}"
     "history();if(pending){input.value=pending.input;row('user',pending.input);row('bot',labels.retry);}"
     "document.getElementById('form').addEventListener('submit',async e=>{e.preventDefault();if(!pending){const text=input.value;if(!text.trim())return;pending={id:'browser-'+crypto.randomUUID(),input:text};sessionStorage.setItem('minidora.pending',JSON.stringify(pending));row('user',text);}"
     "button.disabled=true;try{const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id:pending.id,version:1,input:pending.input})});"

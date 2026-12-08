@@ -10,6 +10,7 @@
 #include "core/choice_memo.h"
 #include "core/effect.h"
 #include "core/knowledge.h"
+#include "core/legacy_state.h"
 #include "core/relation.h"
 #include "input/input.h"
 #include "output/speech.h"
@@ -128,6 +129,7 @@ struct MdSession {
     bool legacy_rechecks;
     bool dependency_replay;
     bool replaying_effects;
+    MdLegacyState *legacy_state;
     struct MdChoiceMemo *choice_memo;
     MdEffectPort *effect_port;
     MdEffectRecord effects[MD_MAX_TURNS];
@@ -4412,16 +4414,26 @@ static MdSession *open_configured(const char *actor, const char *conversation, c
         utf8_path=md_actor_state_path(s->actor_memory);
     }
     if (!utf8_path) return s;
+    MdLegacyState *legacy=NULL;
+    char *legacy_path=NULL;
+    if (!actor_root && md_state_file_is_sqlite(utf8_path)) {
+        legacy=md_legacy_state_open(utf8_path,actor,conversation,&legacy_path);
+        if (!legacy) { free(legacy_path);md_session_close(s);return NULL; }
+        utf8_path=legacy_path;
+    }
     MdJournal *journal = wait ? md_journal_open_request(utf8_path,existing,&s->writer_collision) :
                          existing ? md_journal_open_existing(utf8_path) : md_journal_open(utf8_path);
-    if (!journal || (actor_root && !(s->actor_lease=md_actor_lease(s->actor_memory))) ||
-        !md_journal_replay(journal,replay_group,s) ||
+    bool journal_ready=journal ? md_journal_replay(journal,replay_group,s) : legacy && existing;
+    free(legacy_path);
+    if (!journal_ready || (actor_root && !(s->actor_lease=md_actor_lease(s->actor_memory))) ||
         strcmp(s->scope.conversation,conversation)) {
         md_journal_close(journal);
+        md_legacy_state_close(legacy);
         md_session_close(s);
         return NULL;
     }
     s->journal = journal;
+    s->legacy_state=legacy;
     md_actor_release(s->actor_lease);s->actor_lease=NULL;
     s->request_port=wait;
     return s;
@@ -4572,7 +4584,10 @@ bool md_session_fork(MdSession *s,const char *target,const char *path,const char
 bool md_session_history(MdSession *s,bool inherited,size_t page,const char *result_id,
                         MdHistoryVisitor visit,void *context)
 {
-    if (!s || !s->journal || !visit || !page) return false;
+    if (!s || !visit || !page) return false;
+    if (inherited && s->legacy_state)
+        return md_legacy_state_history(s->legacy_state,page,result_id,visit,context);
+    if (!s->journal) return false;
     size_t first=inherited ? 1 : s->inherited_turns+1;
     size_t last=inherited ? s->inherited_turns : s->accepted_turns;
     if (result_id) {
@@ -4683,6 +4698,7 @@ void md_session_close(MdSession *s) {
         free(s->branch_info);
         for (size_t i=0;i<s->ancestor_count;++i) free(s->ancestors[i]);
         md_journal_close(s->journal);
+        md_legacy_state_close(s->legacy_state);
         for (size_t i=0;i<MD_MAX_TURNS;++i) md_private_release(&s->protected_turn[i]);
         md_actor_release(s->actor_lease);
         md_actor_memory_close(s->actor_memory);

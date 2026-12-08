@@ -1045,12 +1045,6 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             return MD_REJECTED;
         }
     }
-    if (state_path && md_state_file_is_sqlite(state_path)) {
-        (void)put_line(stderr,diagnostic(locale,
-            "このSQLite保存データはC17 JSONL状態として未対応です。元ファイルは変更していません。",
-            "This SQLite store is not supported as C17 JSONL state. The original file was not changed."));
-        return MD_REJECTED;
-    }
     MdSession *session = actor_root ? md_session_open_actor_memory(actor,conversation,locale,actor_root,knowledge_dir,
                                                      lookup_input!=NULL || speech_id!=NULL || binary_read!=NULL,
                                                      keyed || browser_mode) :
