@@ -6,6 +6,12 @@
 
 bool md_language_letter_or_number(uint32_t codepoint);
 
+/* Return the dictionary lemma only when one registered English verb frame
+   uniquely supports the inflected surface form. This is lexical input
+   normalization; it does not select a sense or make a core judgment. */
+bool md_language_english_verb_lemma(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity);
+
 typedef enum {
     MD_JAPANESE_VERB_U, MD_JAPANESE_VERB_KU, MD_JAPANESE_VERB_GU,
     MD_JAPANESE_VERB_SU, MD_JAPANESE_VERB_TSU, MD_JAPANESE_VERB_NU,

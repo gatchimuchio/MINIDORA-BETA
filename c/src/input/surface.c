@@ -485,7 +485,8 @@ static bool english_chat_verb(TokenKind kind)
            kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH;
 }
 
-static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue)
+static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
+                                           unsigned c70_revision)
 {
     const ChatLexeme *exact=english_chat_word_exact(s,n,dialogue);
     if (exact) return exact;
@@ -494,6 +495,13 @@ static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue)
     for (size_t f=0;f<count;++f) {
         const ChatLexeme *word=english_chat_word_exact(forms[f].word,forms[f].length,dialogue);
         if (word && english_chat_verb(word->kind)) return word;
+    }
+    if (c70_revision>=93u) {
+        char lemma[128];
+        if (md_language_english_verb_lemma(s,n,lemma,sizeof lemma)) {
+            const ChatLexeme *word=english_chat_word_exact(lemma,strlen(lemma),dialogue);
+            if (word && english_chat_verb(word->kind)) return word;
+        }
     }
     return NULL;
 }
@@ -722,7 +730,7 @@ static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_L
                 else break;
             }
             kind = english_word(source+start,at-start,enhanced);
-            if (chat) chat_word = english_chat_word(source+start,at-start,dialogue);
+            if (chat) chat_word = english_chat_word(source+start,at-start,dialogue,c70_revision);
             if (dialogue_r13) {
                 if (same_word(source+start,at-start,"thank") || same_word(source+start,at-start,"thanks"))
                     kind = GRATITUDE;

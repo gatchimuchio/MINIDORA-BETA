@@ -5224,6 +5224,36 @@ static bool english_participle_matches(const Verb *verb, Slice form) {
     return participle && folded(form,participle);
 }
 
+static bool english_verb_inflection_matches(const Verb *verb, Slice form)
+{
+    if (!verb->en || !verb->past || (verb->flags & VB_JAPANESE_ONLY)) return false;
+    char finite[32], progressive[32];
+    english_finite(finite,verb,PRESENT,true);
+    if (folded(form,finite) ||
+        (strcmp(verb->en,verb->past) && folded(form,verb->past))) return true;
+    english_progressive(progressive,verb);
+    return folded(form,progressive) || english_participle_matches(verb,form);
+}
+
+bool md_language_english_verb_lemma(const char *surface, size_t bytes,
+                                    char *lemma, size_t capacity)
+{
+    if (!surface || !bytes || !lemma || !capacity) return false;
+    Slice form=slice(surface,bytes);
+    const char *winner=NULL;
+    for (size_t i=0;i<sizeof verbs/sizeof *verbs;++i) {
+        const Verb *verb=&verbs[i];
+        if (!english_verb_inflection_matches(verb,form)) continue;
+        if (winner && strcmp(winner,verb->en)) return false;
+        winner=verb->en;
+    }
+    if (!winner) return false;
+    size_t length=strlen(winner);
+    if (length>=capacity) return false;
+    memcpy(lemma,winner,length+1u);
+    return true;
+}
+
 static bool agentless_event_shape(const SentenceNode *node) {
     const Clause *clause = &node->clause;
     Verb frame = verb_argument_frame(clause);
