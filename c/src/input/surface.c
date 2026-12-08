@@ -6273,7 +6273,8 @@ static bool take_plan_revision_intro(Cursor *c)
 static bool plan_update_field(Cursor c)
 {
     static const char *const fields[]={"duration","staffing","people","staff","team",
-        "所要時間","所要","人員","人数","スタッフ数","担当者数","parallel","並行"};
+        "所要時間","所要","人員","人数","スタッフ数","担当者数","parallel","並行",
+        "after","後"};
     for (size_t i=c.at;i<c.end;++i) {
         if (plan_marker(&c,i,i+1u)) return true;
         for (size_t k=0;k<sizeof fields/sizeof *fields;++k)
@@ -6341,6 +6342,74 @@ static MdSurfaceSpan plan_predecessor(Cursor c,size_t first,size_t last)
     return (MdSurfaceSpan){0};
 }
 
+static size_t plan_duration_anchor(Cursor c,size_t first,size_t last)
+{
+    for (size_t i=first;i+1u<last;++i) {
+        uint64_t value=0;
+        if (!surface_unsigned_number(&c,i,&value)) continue;
+        const char *unit=unit_id(&c,i+1u);
+        if (unit && (!strcmp(unit,"minute") || !strcmp(unit,"hour") || !strcmp(unit,"day")))
+            return i;
+    }
+    return SIZE_MAX;
+}
+
+static bool plan_span_same_text(Cursor c,MdSurfaceSpan left,MdSurfaceSpan right)
+{
+    size_t a=left.end-left.begin,b=right.end-right.begin;
+    return a && a==b && !memcmp(c.source+left.begin,c.source+right.begin,a);
+}
+
+static bool plan_dependency(Cursor c,bool *present,MdSurfaceSpan *task_name,
+                            MdSurfaceSpan *predecessor)
+{
+    if (!present || !task_name || !predecessor) return false;
+    *present=false;
+    *task_name=(MdSurfaceSpan){0};
+    *predecessor=(MdSurfaceSpan){0};
+    size_t relation=SIZE_MAX;
+    bool japanese_relation=false;
+    for (size_t i=c.at;i<c.end;++i) {
+        if (!token_is(&c,i,"after") && !token_is(&c,i,"後")) continue;
+        if (relation!=SIZE_MAX) return false;
+        relation=i;
+        japanese_relation=token_is(&c,i,"後");
+    }
+    if (relation==SIZE_MAX) return true;
+    *present=true;
+    size_t duration=plan_duration_anchor(c,c.at,relation);
+    if (!japanese_relation) {
+        if (duration!=SIZE_MAX) {
+            *task_name=plan_label(c,c.at,duration);
+            *predecessor=plan_label(c,duration+2u,relation);
+        } else {
+            *task_name=plan_label(c,c.at,relation);
+            *predecessor=plan_label(c,relation+1u,c.end);
+        }
+    } else {
+        size_t particle=SIZE_MAX;
+        for (size_t i=c.at;i<relation;++i) {
+            if (!token_is(&c,i,"は") && !token_is(&c,i,"が") && !token_is(&c,i,"を")) continue;
+            if (particle!=SIZE_MAX) return false;
+            particle=i;
+        }
+        if (particle!=SIZE_MAX) {
+            *task_name=plan_label(c,c.at,particle);
+            *predecessor=plan_label(c,particle+1u,relation);
+        } else if (relation+1u<c.end && token_is(&c,relation+1u,"に")) {
+            *predecessor=plan_label(c,c.at,relation);
+            *task_name=plan_label(c,relation+2u,c.end);
+        } else if (duration!=SIZE_MAX) {
+            *task_name=plan_label(c,c.at,duration);
+            *predecessor=plan_label(c,duration+2u,relation);
+        } else return false;
+    }
+    if (!task_name->end || task_name->end<=task_name->begin ||
+        !predecessor->end || predecessor->end<=predecessor->begin ||
+        plan_span_same_text(c,*task_name,*predecessor)) return false;
+    return true;
+}
+
 static MdSurfacePlanTask *plan_change_task(MdSurface *plan,Cursor c,MdSurfaceSpan name)
 {
     size_t length=name.end-name.begin;
@@ -6402,6 +6471,18 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
             part.at=segment; part.end=stop;
             bool deadline=plan_marker(&part,part.at,part.end);
             bool deadline_value=false;
+            bool dependency_present=false;
+            MdSurfaceSpan dependency_task={0},dependency_predecessor={0};
+            if (!plan_dependency(part,&dependency_present,&dependency_task,&dependency_predecessor))
+                return false;
+            if (revision && dependency_present) {
+                MdSurfacePlanTask *task=plan_change_task(&candidate,part,dependency_task);
+                if (!task || (task->predecessor_present &&
+                              !plan_span_same_text(part,task->predecessor,dependency_predecessor)))
+                    return false;
+                task->predecessor=dependency_predecessor;
+                task->predecessor_present=true;
+            }
             for (size_t i=part.at;i+1u<part.end;++i) {
                 uint64_t value=0;
                 if (!surface_unsigned_number(&part,i,&value)) continue;
@@ -6433,25 +6514,28 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                     has_deadline=true;
                     deadline_value=true;
                 } else if (revision) {
-                    MdSurfaceSpan name=plan_label(part,part.at,i);
+                    MdSurfaceSpan name=dependency_present ? dependency_task : plan_label(part,part.at,i);
                     MdSurfacePlanTask *task=plan_change_task(&candidate,part,name);
                     if (!task || task->duration_present) return false;
                     task->duration_minutes=minutes;
                     task->duration_present=true;
-                    MdSurfaceSpan predecessor=plan_predecessor(part,i+2u,part.end);
+                    MdSurfaceSpan predecessor=dependency_present ? dependency_predecessor :
+                                               plan_predecessor(part,i+2u,part.end);
                     if (predecessor.end) {
-                        if (task->predecessor_present) return false;
+                        if (task->predecessor_present &&
+                            !plan_span_same_text(part,task->predecessor,predecessor)) return false;
                         task->predecessor=predecessor;
                         task->predecessor_present=true;
                     }
                 } else {
                     if (candidate.plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return false;
                     MdSurfacePlanTask *task=&candidate.plan.tasks[candidate.plan.count];
-                    task->name=plan_label(part,part.at,i);
+                    task->name=dependency_present ? dependency_task : plan_label(part,part.at,i);
                     if (!task->name.end || task->name.end-task->name.begin>96u) return false;
                     task->duration_minutes=minutes;
                     task->duration_present=true;
-                    task->predecessor=plan_predecessor(part,i+2u,part.end);
+                    task->predecessor=dependency_present ? dependency_predecessor :
+                                      plan_predecessor(part,i+2u,part.end);
                     task->predecessor_present=task->predecessor.end!=0;
                     ++candidate.plan.count;
                 }
