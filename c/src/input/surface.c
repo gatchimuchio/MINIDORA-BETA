@@ -287,6 +287,12 @@ static const JapaneseChatAction japanese_chat_action_lemmas[] = {
     ACTION_LEMMA("書き換える","書換え",ICHIDAN),
     ACTION_LEMMA("書き直す","書換え",SU)
 };
+static const JapaneseChatAction japanese_chat_action_c70_r107[] = {
+    ACTION_LEMMA("修正","書換え",SURU),
+    ACTION_LEMMA("更新","書換え",SURU),
+    ACTION_LEMMA("改訂","書換え",SURU),
+    ACTION_LEMMA("直す","書換え",SU)
+};
 #undef ACTION_LEMMA
 
 static const ChatLexeme japanese_chat_fixed_actions[] = {
@@ -332,6 +338,11 @@ static const ChatLexeme japanese_dialogue[] = {
 };
 #undef ACTION
 #undef GRAMMAR
+
+static const ChatLexeme english_chat_c70_r107[] = {
+    {"adjust",CHAT_ACTION,"書換え"}, {"modify",CHAT_ACTION,"書換え"},
+    {"revise",CHAT_ACTION,"書換え"}, {"update",CHAT_ACTION,"書換え"}
+};
 
 typedef struct { const char *spelling; uint64_t value; } NumberWord;
 static const NumberWord english_numbers[] = {
@@ -480,8 +491,13 @@ static TokenKind english_word(const char *s, size_t n, bool enhanced, unsigned c
     return NAME;
 }
 
-static const ChatLexeme *english_chat_word_exact(const char *s, size_t n, bool dialogue)
+static const ChatLexeme *english_chat_word_exact(const char *s, size_t n, bool dialogue,
+                                                        unsigned c70_revision)
 {
+    if (c70_revision>=107u)
+        for (size_t i=0;i<sizeof english_chat_c70_r107/sizeof *english_chat_c70_r107;++i)
+            if (same_word(s,n,english_chat_c70_r107[i].spelling))
+                return &english_chat_c70_r107[i];
     if (dialogue) {
         for (size_t i = 0; i < sizeof english_dialogue / sizeof *english_dialogue; ++i)
             if (same_word(s,n,english_dialogue[i].spelling)) return &english_dialogue[i];
@@ -497,16 +513,36 @@ static bool english_chat_verb(TokenKind kind)
            kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH;
 }
 
-static const ChatLexeme *english_chat_action_for_meaning(const char *meaning)
+static bool text_revision_action(TokenKind kind,const char *value)
+{
+    return kind==CHAT_ACTION && value &&
+           (!strcmp(value,"書換え") || !strcmp(value,"推敲"));
+}
+
+static bool revision_action(TokenKind kind,const char *value)
+{
+    return kind==SWITCH || kind==REPLACE || text_revision_action(kind,value);
+}
+
+static const ChatLexeme *english_chat_action_for_meaning(const char *meaning,
+                                                            unsigned c70_revision)
 {
     if (!meaning) return NULL;
     const ChatLexeme *action=NULL;
-    for (size_t i=0;i<sizeof japanese_chat_action_lemmas/
-                       sizeof *japanese_chat_action_lemmas;++i) {
-        const ChatLexeme *candidate=&japanese_chat_action_lemmas[i].lexeme;
-        if (strcmp(meaning,candidate->spelling)) continue;
-        if (action && strcmp(action->value,candidate->value)) return NULL;
-        action=candidate;
+    size_t sets=c70_revision>=107u ? 2u : 1u;
+    for (size_t set=0;set<sets;++set) {
+        const JapaneseChatAction *items=set ? japanese_chat_action_c70_r107 :
+                                              japanese_chat_action_lemmas;
+        size_t count=set ? sizeof japanese_chat_action_c70_r107/
+                              sizeof *japanese_chat_action_c70_r107 :
+                           sizeof japanese_chat_action_lemmas/
+                              sizeof *japanese_chat_action_lemmas;
+        for (size_t i=0;i<count;++i) {
+            const ChatLexeme *candidate=&items[i].lexeme;
+            if (strcmp(meaning,candidate->spelling)) continue;
+            if (action && strcmp(action->value,candidate->value)) return NULL;
+            action=candidate;
+        }
     }
     return action;
 }
@@ -514,12 +550,13 @@ static const ChatLexeme *english_chat_action_for_meaning(const char *meaning)
 static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
                                            unsigned c70_revision)
 {
-    const ChatLexeme *exact=english_chat_word_exact(s,n,dialogue);
+    const ChatLexeme *exact=english_chat_word_exact(s,n,dialogue,c70_revision);
     if (exact) return exact;
     EnglishForm forms[6]={0};
     size_t count=english_inflections(s,n,forms);
     for (size_t f=0;f<count;++f) {
-        const ChatLexeme *word=english_chat_word_exact(forms[f].word,forms[f].length,dialogue);
+        const ChatLexeme *word=english_chat_word_exact(forms[f].word,forms[f].length,
+                                                       dialogue,c70_revision);
         if (word && english_chat_verb(word->kind)) return word;
     }
     if (c70_revision>=94u) {
@@ -527,16 +564,17 @@ static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
         const char *meaning=NULL;
         bool has_frame=md_language_english_verb_frame(s,n,lemma,sizeof lemma,&meaning);
         if (has_frame) {
-            const ChatLexeme *word=english_chat_word_exact(lemma,strlen(lemma),dialogue);
+            const ChatLexeme *word=english_chat_word_exact(lemma,strlen(lemma),dialogue,
+                                                                c70_revision);
             if (word && english_chat_verb(word->kind)) return word;
             if (c70_revision>=95u && meaning) {
-                const ChatLexeme *action=english_chat_action_for_meaning(meaning);
+                const ChatLexeme *action=english_chat_action_for_meaning(meaning,c70_revision);
                 if (action) return action;
             }
         }
         if (c70_revision>=99u && !has_frame &&
             md_language_english_verb_meaning(s,n,&meaning))
-            return english_chat_action_for_meaning(meaning);
+            return english_chat_action_for_meaning(meaning,c70_revision);
     }
     return NULL;
 }
@@ -601,23 +639,32 @@ static const ChatLexeme *longer_chat_word_without_actions(const char *s,size_t n
 
 static const ChatLexeme *japanese_chat_action_word(const char *source,size_t bytes,size_t *consumed,
                                                   MdJapaneseVerbMatchMode mode,
-                                                  bool require_consensus)
+                                                  bool require_consensus,unsigned c70_revision)
 {
     size_t best=*consumed;
     const JapaneseChatAction *selected=NULL;
     bool ambiguous=false;
-    for (size_t i=0;i<sizeof japanese_chat_action_lemmas/sizeof *japanese_chat_action_lemmas;++i) {
-        const JapaneseChatAction *action=&japanese_chat_action_lemmas[i];
-        size_t candidate=md_language_japanese_verb_prefix(source,bytes,
-                                    action->lexeme.spelling,action->conjugation,mode);
-        if (!candidate || candidate<best) continue;
-        if (candidate>best) {
-            best=candidate;
-            selected=action;
-            ambiguous=false;
-        } else if (!require_consensus) selected=action;
-        else if (selected && strcmp(selected->lexeme.value,action->lexeme.value)) ambiguous=true;
-        else if (!selected) selected=action;
+    size_t sets=c70_revision>=107u ? 2u : 1u;
+    for (size_t set=0;set<sets;++set) {
+        const JapaneseChatAction *items=set ? japanese_chat_action_c70_r107 :
+                                              japanese_chat_action_lemmas;
+        size_t count=set ? sizeof japanese_chat_action_c70_r107/
+                              sizeof *japanese_chat_action_c70_r107 :
+                           sizeof japanese_chat_action_lemmas/
+                              sizeof *japanese_chat_action_lemmas;
+        for (size_t i=0;i<count;++i) {
+            const JapaneseChatAction *action=&items[i];
+            size_t candidate=md_language_japanese_verb_prefix(source,bytes,
+                                        action->lexeme.spelling,action->conjugation,mode);
+            if (!candidate || candidate<best) continue;
+            if (candidate>best) {
+                best=candidate;
+                selected=action;
+                ambiguous=false;
+            } else if (!require_consensus) selected=action;
+            else if (selected && strcmp(selected->lexeme.value,action->lexeme.value)) ambiguous=true;
+            else if (!selected) selected=action;
+        }
     }
     if (!selected || ambiguous) return NULL;
     *consumed=best;
@@ -661,13 +708,13 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
         matched=best;
         MdJapaneseVerbMatchMode mode=c70_revision<=90u ? MD_JAPANESE_VERB_MATCH_LEGACY_ACTION :
                                                         MD_JAPANESE_VERB_MATCH_PRODUCTIVE;
-        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,mode,c70_revision>=99u);
+        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,mode,c70_revision>=99u,c70_revision);
         if (!action && c70_revision>=96u && dialogue) {
             char lemma[128];
             size_t frame_bytes=0u;
             if (md_language_japanese_verb_frame(s,n,lemma,sizeof lemma,&frame_bytes) &&
                 frame_bytes>=matched) {
-                const ChatLexeme *shared=english_chat_word_exact(lemma,strlen(lemma),dialogue);
+                const ChatLexeme *shared=english_chat_word_exact(lemma,strlen(lemma),dialogue,c70_revision);
                 if (shared && english_chat_verb(shared->kind)) {
                     action=shared;
                     matched=frame_bytes;
@@ -3219,9 +3266,7 @@ static bool result_style_followup(Cursor c, MdSurface *out)
     MdSurfaceSpan target = {0};
     bool japanese_input = (unsigned char)trial.source[trial.tokens[trial.at].extent.begin] >= 0x80u;
 
-    if (peek(&trial) == CHAT_ACTION && trial.tokens[trial.at].value &&
-        (!strcmp(trial.tokens[trial.at].value,"書換え") ||
-         !strcmp(trial.tokens[trial.at].value,"推敲"))) {
+    if (text_revision_action(peek(&trial),trial.tokens[trial.at].value)) {
         operation = trial.tokens[trial.at++].value;
         if (!style_result_reference(&trial,operation,&target,&referenced_operation,&result_part)) return false;
         explicit_target = true;
@@ -3275,8 +3320,7 @@ static const char *draft_role_name(ComposeRole role)
 
 static bool draft_role_action(TokenKind kind, const char *value)
 {
-    return kind == REPLACE || kind == SWITCH ||
-           (kind == CHAT_ACTION && value && (!strcmp(value,"書換え") || !strcmp(value,"推敲")));
+    return revision_action(kind,value);
 }
 
 static bool draft_role_value(Cursor c, size_t begin, size_t end, MdSurfaceSpan *value)
@@ -6184,10 +6228,7 @@ static bool plan_marker(const Cursor *c,size_t first,size_t last)
 
 static bool plan_edit_token(const Token *token)
 {
-    if (!token) return false;
-    if (token->kind==SWITCH || token->kind==REPLACE) return true;
-    return token->kind==CHAT_ACTION && token->value &&
-           (!strcmp(token->value,"書換え") || !strcmp(token->value,"推敲"));
+    return token && revision_action(token->kind,token->value);
 }
 
 static bool plan_edit_action(Cursor c)
