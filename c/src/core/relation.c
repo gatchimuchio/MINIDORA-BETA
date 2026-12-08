@@ -1234,9 +1234,34 @@ static bool name_part_has_number(NamePart part)
     return false;
 }
 
+static size_t name_number_parts(const char *name,NamePart parts[MD_ID_LIMIT])
+{
+    size_t count=0;
+    const unsigned char *cursor=(const unsigned char *)name;
+    while (*cursor) {
+        if (*cursor<'0' || *cursor>'9') { ++cursor; continue; }
+        const unsigned char *start=cursor++;
+        while (*cursor>='0' && *cursor<='9') ++cursor;
+        parts[count++]=(NamePart){(const char *)start,(size_t)(cursor-start)};
+    }
+    return count;
+}
+
+static bool name_numbers_equal(const char *left,const char *right)
+{
+    NamePart left_parts[MD_ID_LIMIT],right_parts[MD_ID_LIMIT];
+    size_t left_count=name_number_parts(left,left_parts);
+    size_t right_count=name_number_parts(right,right_parts);
+    if (left_count!=right_count) return false;
+    for (size_t i=0;i<left_count;++i)
+        if (!name_part_equal(left_parts[i],right_parts[i])) return false;
+    return true;
+}
+
 /* A query label may be inside a longer same-script phrase. Keep partial
    matching contiguous and use it only for direct evidence ranking. */
-static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *length)
+static size_t name_common_run(NamePart wanted,NamePart available,bool compact_spaces,
+                              size_t *length)
 {
     const unsigned char *wanted_start=(const unsigned char *)wanted.text;
     const unsigned char *available_start=(const unsigned char *)available.text;
@@ -1245,14 +1270,15 @@ static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *le
     const unsigned char *available_end=available_start+available.bytes;
     uint32_t left[MD_ID_LIMIT],right[MD_ID_LIMIT];
     size_t left_count=0,right_count=0;
-    NameScript script=name_script(md_utf8_next(&wanted_at));
-    const unsigned char *first=available_at;
-    if (script!=name_script(md_utf8_next(&first))) return 0;
-    wanted_at=wanted_start;
     while (wanted_at<wanted_end) {
-        left[left_count++]=md_utf8_next(&wanted_at);
+        uint32_t code=md_utf8_next(&wanted_at);
+        if (!compact_spaces || code!=' ') left[left_count++]=code;
     }
-    while (available_at<available_end) right[right_count++]=md_utf8_next(&available_at);
+    while (available_at<available_end) {
+        uint32_t code=md_utf8_next(&available_at);
+        if (!compact_spaces || code!=' ') right[right_count++]=code;
+    }
+    if (!left_count || !right_count || name_script(left[0])!=name_script(right[0])) return 0;
     unsigned char previous_storage[MD_ID_LIMIT+1u]={0},current_storage[MD_ID_LIMIT+1u]={0};
     unsigned char *previous=previous_storage,*current=current_storage;
     size_t best=0;
@@ -1270,12 +1296,24 @@ static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *le
     return best;
 }
 
+static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *length)
+{
+    return name_common_run(wanted,available,false,length);
+}
+
+static size_t name_compact_common_run(const char *wanted,const char *available,size_t *length)
+{
+    NamePart left={wanted,strlen(wanted)},right={available,strlen(available)};
+    return name_common_run(left,right,true,length);
+}
+
 static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
                          uint64_t *hits,uint64_t *total)
 {
     if (terms_equal(goal,fact)) { *hits=*total=1u; return true; }
     if (goal->kind!=fact->kind || goal->literal_name!=fact->literal_name ||
         goal->kind==TERM_INTEGER || goal->kind==TERM_VARIABLE) return false;
+    if (split_scripts && !name_numbers_equal(goal->value.id,fact->value.id)) return false;
     NamePart wanted[MD_ID_LIMIT], available[MD_ID_LIMIT];
     size_t n=name_parts(goal->value.id,wanted,split_scripts);
     size_t m=name_parts(fact->value.id,available,split_scripts);
@@ -1299,13 +1337,18 @@ static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
         if (k<m) {
             ++matched;
             used|=UINT64_C(1)<<k;
-        } else if (split_scripts && name_part_has_number(wanted[i])) return false;
+        }
     }
-    if (split_scripts) for (size_t k=0;k<m;++k)
-        if (!(used & (UINT64_C(1)<<k)) && name_part_has_number(available[k])) return false;
     *hits=matched;
     *total=n;
-    return n && 5u*matched>=3u*n;
+    if (n && 5u*matched>=3u*n) return true;
+    if (!split_scripts) return false;
+    size_t length=0;
+    size_t overlap=name_compact_common_run(goal->value.id,fact->value.id,&length);
+    if (overlap<2u || !length || 5u*overlap<3u*length) return false;
+    *hits=overlap;
+    *total=length;
+    return true;
 }
 
 static unsigned direct_match_strength(const Atom *goal,const Atom *fact,bool split_scripts)
