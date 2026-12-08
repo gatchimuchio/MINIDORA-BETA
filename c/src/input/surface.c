@@ -105,6 +105,10 @@ static const Lexeme japanese_c70_r103[] = {
     {"日",UNIT}
 };
 
+static const Lexeme english_c70_r103[] = {
+    {"day",UNIT}, {"days",UNIT}, {"person",UNIT}, {"people",UNIT}
+};
+
 static const Lexeme english_extended[] = {
     {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
     {"these",ANAPHOR}, {"those",ANAPHOR}, {"the",DEFINITE},
@@ -115,8 +119,8 @@ static const Lexeme english_extended[] = {
     {"read",QUOTE_VERB}, {"check",QUOTE_VERB}, {"review",QUOTE_VERB},
     {"document",DOCUMENT}, {"attachment",DOCUMENT}, {"source",DOCUMENT},
     {"m",UNIT}, {"meter",UNIT}, {"metre",UNIT}, {"kilogram",UNIT}, {"kilograms",UNIT},
-    {"minute",UNIT}, {"second",UNIT}, {"hour",UNIT}, {"hours",UNIT}, {"day",UNIT}, {"days",UNIT},
-    {"person",UNIT}, {"people",UNIT}, {"dollar",UNIT}
+    {"minute",UNIT}, {"second",UNIT}, {"hour",UNIT}, {"hours",UNIT},
+    {"dollar",UNIT}
 };
 
 static const Lexeme japanese_extended[] = {
@@ -449,13 +453,16 @@ static bool english_surface_verb(TokenKind kind)
            kind==CALCULATE || kind==QUOTE_VERB;
 }
 
-static TokenKind english_word(const char *s, size_t n, bool enhanced)
+static TokenKind english_word(const char *s, size_t n, bool enhanced, unsigned c70_revision)
 {
     for (size_t i = 0; i < sizeof english / sizeof *english; ++i)
         if (same_word(s,n,english[i].spelling)) return english[i].kind;
     if (enhanced) {
         for (size_t i = 0; i < sizeof english_extended / sizeof *english_extended; ++i)
             if (same_word(s,n,english_extended[i].spelling)) return english_extended[i].kind;
+        if (c70_revision>=103u)
+            for (size_t i=0;i<sizeof english_c70_r103/sizeof *english_c70_r103;++i)
+                if (same_word(s,n,english_c70_r103[i].spelling)) return english_c70_r103[i].kind;
         uint64_t value;
         if (number_token(s,n,&value)) return NUMBER_WORD;
         EnglishForm forms[6]={0};
@@ -781,7 +788,7 @@ static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_L
                          (letter((unsigned char)source[at+1]) || digit((unsigned char)source[at+1]))) ++at;
                 else break;
             }
-            kind = english_word(source+start,at-start,enhanced);
+            kind = english_word(source+start,at-start,enhanced,c70_revision);
             if (chat) chat_word = english_chat_word(source+start,at-start,dialogue,c70_revision);
             if (dialogue_r13) {
                 if (same_word(source+start,at-start,"thank") || same_word(source+start,at-start,"thanks"))
@@ -987,8 +994,11 @@ static const UnitAlias unit_alias[] = {
 static const char *unit_id(const Cursor *c, size_t i)
 {
     for (size_t k = 0; k < sizeof unit_alias / sizeof *unit_alias; ++k) {
-        if (!strcmp(unit_alias[k].word,"日") && c->profile.c70_revision<103u) continue;
-        if (token_is(c,i,unit_alias[k].word)) return unit_alias[k].id;
+        const char *word=unit_alias[k].word;
+        if (c->profile.c70_revision<103u &&
+            (!strcmp(word,"day") || !strcmp(word,"days") || !strcmp(word,"person") ||
+             !strcmp(word,"people") || !strcmp(word,"日"))) continue;
+        if (token_is(c,i,word)) return unit_alias[k].id;
     }
     return NULL;
 }
