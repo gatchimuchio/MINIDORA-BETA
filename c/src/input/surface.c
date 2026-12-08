@@ -7334,12 +7334,13 @@ static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocume
     return true;
 }
 
-static bool contextual_selection_action(const Cursor *c,size_t at)
+static bool contextual_selection_action(const Cursor *c,size_t at,bool legacy_extraction)
 {
     const Token *token=&c->tokens[at];
     return token->kind==CHOOSE ||
            (token->kind==CHAT_ACTION && token->value &&
-            (!strcmp(token->value,"項目抽出") || !strcmp(token->value,"選択")));
+            (!strcmp(token->value,"選択") ||
+             (legacy_extraction && !strcmp(token->value,"項目抽出"))));
 }
 
 static bool contextual_selection_modifier(const Cursor *c,size_t at)
@@ -7356,7 +7357,8 @@ static bool contextual_selection_modifier(const Cursor *c,size_t at)
                           token_is(c,at,"記事") || token_is(c,at,"結果"));
 }
 
-static bool contextual_selection_surface(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool contextual_selection_surface(const char *text,size_t bytes,unsigned revision,
+                                         MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
     size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
@@ -7367,7 +7369,7 @@ static bool contextual_selection_surface(const char *text,size_t bytes,MdSurface
     if (c.at==c.end) return false;
     bool action=false,valid=true;
     for (size_t i=c.at;i<c.end;++i) {
-        if (contextual_selection_action(&c,i)) action=true;
+        if (contextual_selection_action(&c,i,revision<92u)) action=true;
         else if (!contextual_selection_modifier(&c,i)) { valid=false; break; }
     }
     if (valid && action) {
@@ -7386,7 +7388,7 @@ static bool contextual_selection_surface(const char *text,size_t bytes,MdSurface
         bool has_action=false, matches=true;
         for (size_t i=c.at;i<c.end;++i) {
             if (i>=start && i<end) continue;
-            if (contextual_selection_action(&c,i)) has_action=true;
+            if (contextual_selection_action(&c,i,revision<92u)) has_action=true;
             else if (!contextual_selection_modifier(&c,i)) { matches=false; break; }
         }
         if (!matches || !has_action) continue;
@@ -7402,7 +7404,7 @@ static bool contextual_selection_surface(const char *text,size_t bytes,MdSurface
 
 static bool parse_recent(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
-    if (contextual_selection_surface(text,bytes,out)) return true;
+    if (contextual_selection_surface(text,bytes,revision,out)) return true;
     MdSurfaceProfile profile=surface_profile(true,true,34u,revision);
     if (parse_document(text,bytes,profile,out)) return true;
     return dialogue_event_surface(text,bytes,out);
@@ -9615,7 +9617,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
-    if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,out)) return true;
+    if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
     if (!multiline && parse_c70_modern_capabilities(text,bytes,revision,out)) return true;
     bool parsed = parse_document_versioned(text,bytes,profile,&request);
     bool contains_chat=false;
