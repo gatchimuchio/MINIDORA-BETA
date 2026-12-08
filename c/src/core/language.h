@@ -15,11 +15,17 @@ typedef enum {
     MD_JAPANESE_VERB_CLASS_COUNT
 } MdJapaneseVerbClass;
 
+typedef enum {
+    MD_JAPANESE_VERB_MATCH_LEGACY_ACTION,
+    MD_JAPANESE_VERB_MATCH_PRODUCTIVE
+} MdJapaneseVerbMatchMode;
+
 /* Return the longest dictionary or inflected prefix for a Japanese verb.
-   A suru entry supplies its nominal stem; other classes supply the dictionary form. */
+   A suru entry supplies its nominal stem; other classes supply the dictionary form.
+   The caller selects historical action forms or productive conjugations. */
 size_t md_language_japanese_verb_prefix(const char *source, size_t bytes,
                                         const char *lemma, MdJapaneseVerbClass conjugation,
-                                        unsigned input_revision);
+                                        MdJapaneseVerbMatchMode mode);
 
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_PIECE_CAP 1024

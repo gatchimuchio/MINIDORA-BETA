@@ -554,14 +554,14 @@ static const ChatLexeme *longer_chat_word_without_actions(const char *s,size_t n
 }
 
 static const ChatLexeme *japanese_chat_action_word(const char *source,size_t bytes,size_t *consumed,
-                                                  unsigned input_revision)
+                                                  MdJapaneseVerbMatchMode mode)
 {
     size_t best=*consumed;
     const JapaneseChatAction *selected=NULL;
     for (size_t i=0;i<sizeof japanese_chat_action_lemmas/sizeof *japanese_chat_action_lemmas;++i) {
         const JapaneseChatAction *action=&japanese_chat_action_lemmas[i];
         size_t candidate=md_language_japanese_verb_prefix(source,bytes,
-                                    action->lexeme.spelling,action->conjugation,input_revision);
+                                    action->lexeme.spelling,action->conjugation,mode);
         if (candidate>=best && candidate) { best=candidate; selected=action; }
     }
     if (!selected) return NULL;
@@ -604,7 +604,9 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
                                                   sizeof *japanese_chat_fixed_actions);
         if (fixed) { word=fixed; best=matched; }
         matched=best;
-        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,c70_revision);
+        MdJapaneseVerbMatchMode mode=c70_revision<=90u ? MD_JAPANESE_VERB_MATCH_LEGACY_ACTION :
+                                                        MD_JAPANESE_VERB_MATCH_PRODUCTIVE;
+        const ChatLexeme *action=japanese_chat_action_word(s,n,&matched,mode);
         if (action) { word=action; best=matched; }
         *consumed=best;
     } else {

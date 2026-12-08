@@ -1204,6 +1204,25 @@ static void japanese_join_form(char out[128],const char *stem,const char *ending
     out[stem_bytes+ending_bytes]='\0';
 }
 
+static const char *const japanese_te_complements[]={
+    "いただけませんか","いただけますか","いただける",
+    "もらえませんか","もらえますか","もらえる",
+    "くださいませんか","ください","下さい","くれませんか","くれますか","くれ",
+    "ほしい","欲しい"
+};
+
+static size_t japanese_te_complement_length(const char *source,size_t bytes,size_t prefix_bytes)
+{
+    if (prefix_bytes>bytes) return 0u;
+    size_t best=0u,remaining=bytes-prefix_bytes;
+    for (size_t i=0;i<sizeof japanese_te_complements/sizeof *japanese_te_complements;++i) {
+        size_t suffix=strlen(japanese_te_complements[i]);
+        if (suffix>best && suffix<=remaining &&
+            !memcmp(source+prefix_bytes,japanese_te_complements[i],suffix)) best=suffix;
+    }
+    return best;
+}
+
 static size_t japanese_legacy_verb_prefix(const char *source,size_t bytes,const char *lemma,
                                           MdJapaneseVerbClass conjugation,size_t best)
 {
@@ -1214,12 +1233,6 @@ static size_t japanese_legacy_verb_prefix(const char *source,size_t bytes,const 
     static const char *const masu_endings[]={"ませんか","ません","ました","ますか","ます"};
     static const char *const su_masu_endings[]={"しませんか","しません","しました","しますか","します"};
     static const char *const ku_masu_endings[]={"きませんか","きません","きました","きますか","きます"};
-    static const char *const te_complements[]={
-        "いただけませんか","いただけますか","いただける",
-        "もらえませんか","もらえますか","もらえる",
-        "くださいませんか","ください","下さい","くれませんか","くれますか","くれ",
-        "ほしい","欲しい"
-    };
     size_t lemma_bytes=strlen(lemma);
     best=japanese_prefix_length(source,bytes,lemma,best);
     if (conjugation==V_SURU) {
@@ -1232,13 +1245,8 @@ static size_t japanese_legacy_verb_prefix(const char *source,size_t bytes,const 
         size_t te_bytes=strlen(form);
         best=japanese_prefix_length(source,bytes,form,best);
         if (te_bytes<=bytes && !memcmp(source,form,te_bytes)) {
-            size_t suffix_best=0u,remaining=bytes-te_bytes;
-            for (size_t i=0;i<sizeof te_complements/sizeof *te_complements;++i) {
-                size_t suffix=strlen(te_complements[i]);
-                if (suffix>suffix_best && suffix<=remaining &&
-                    !memcmp(source+te_bytes,te_complements[i],suffix)) suffix_best=suffix;
-            }
-            if (suffix_best) best=te_bytes+suffix_best;
+            size_t suffix=japanese_te_complement_length(source,bytes,te_bytes);
+            if (te_bytes+suffix>best) best=te_bytes+suffix;
         }
         return best;
     }
@@ -1253,13 +1261,8 @@ static size_t japanese_legacy_verb_prefix(const char *source,size_t bytes,const 
     size_t te_bytes=strlen(form);
     best=japanese_prefix_length(source,bytes,form,best);
     if (te_bytes<=bytes && !memcmp(source,form,te_bytes)) {
-        size_t suffix_best=0u,remaining=bytes-te_bytes;
-        for (size_t i=0;i<sizeof te_complements/sizeof *te_complements;++i) {
-            size_t suffix=strlen(te_complements[i]);
-            if (suffix>suffix_best && suffix<=remaining &&
-                !memcmp(source+te_bytes,te_complements[i],suffix)) suffix_best=suffix;
-        }
-        if (suffix_best) best=te_bytes+suffix_best;
+        size_t suffix=japanese_te_complement_length(source,bytes,te_bytes);
+        if (te_bytes+suffix>best) best=te_bytes+suffix;
     }
     const char *const *masu=NULL;
     size_t masu_count=0u;
@@ -1275,22 +1278,17 @@ static size_t japanese_legacy_verb_prefix(const char *source,size_t bytes,const 
 
 size_t md_language_japanese_verb_prefix(const char *source,size_t bytes,
                                         const char *lemma,MdJapaneseVerbClass conjugation,
-                                        unsigned input_revision)
+                                        MdJapaneseVerbMatchMode mode)
 {
-    static const char *const te_complements[]={
-        "いただけませんか","いただけますか","いただける",
-        "もらえませんか","もらえますか","もらえる",
-        "くださいませんか","ください","下さい","くれませんか","くれますか","くれ",
-        "ほしい","欲しい"
-    };
     static const char *const godan_volitional[]={
         "おう","こう","ごう","そう","とう","のう","ぼう","もう","ろう"
     };
     if (!source || !bytes || !lemma || !*lemma ||
-        (unsigned)conjugation>=MD_JAPANESE_VERB_CLASS_COUNT) return 0;
+        (unsigned)conjugation>=MD_JAPANESE_VERB_CLASS_COUNT ||
+        (unsigned)mode>MD_JAPANESE_VERB_MATCH_PRODUCTIVE) return 0;
 
     size_t base_match=japanese_prefix_length(source,bytes,lemma,0u);
-    if (input_revision<=90u)
+    if (mode==MD_JAPANESE_VERB_MATCH_LEGACY_ACTION)
         return japanese_legacy_verb_prefix(source,bytes,lemma,conjugation,base_match);
 
     char base[128],form[128];
@@ -1331,12 +1329,7 @@ size_t md_language_japanese_verb_prefix(const char *source,size_t bytes,
         size_t te_length=stem_bytes+te_bytes;
         best=japanese_prefix_length(source,bytes,form,best);
         if (te_length<=bytes && !memcmp(source,form,te_length)) {
-            size_t complement_best=0u,remaining=bytes-te_length;
-            for (size_t i=0;i<sizeof te_complements/sizeof *te_complements;++i) {
-                size_t suffix=strlen(te_complements[i]);
-                if (suffix>complement_best && suffix<=remaining &&
-                    !memcmp(source+te_length,te_complements[i],suffix)) complement_best=suffix;
-            }
+            size_t complement_best=japanese_te_complement_length(source,bytes,te_length);
             if (complement_best) best=te_length+complement_best;
         }
     }
