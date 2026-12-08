@@ -445,7 +445,7 @@ typedef struct {
     bool compose_dialogue;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
-    bool time_question;
+    bool time_question, reason_question;
     const Modifier *manner;
 } Clause;
 
@@ -529,9 +529,12 @@ static bool folded(Slice s, const char *key) {
         if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
     return true;
 }
-typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE, DIALOGUE_WH_TIME } DialogueWhKind;
+typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE,
+               DIALOGUE_WH_TIME, DIALOGUE_WH_REASON } DialogueWhKind;
 static const char *const dialogue_time_en[] = {"when"};
 static const char *const dialogue_time_ja[] = {"いつ","何時"};
+static const char *const dialogue_reason_en[] = {"why"};
+static const char *const dialogue_reason_ja[] = {"なぜ","どうして"};
 
 static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
     static const char *const en_entity[] = {"what","who","whom","which"};
@@ -543,6 +546,11 @@ static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
                                   sizeof dialogue_time_ja/sizeof *dialogue_time_ja;
     for (size_t i=0;i<time_count;++i)
         if (english ? folded(word,time[i]) : exact(word,time[i])) return DIALOGUE_WH_TIME;
+    const char *const *reason = english ? dialogue_reason_en : dialogue_reason_ja;
+    size_t reason_count = english ? sizeof dialogue_reason_en/sizeof *dialogue_reason_en :
+                                    sizeof dialogue_reason_ja/sizeof *dialogue_reason_ja;
+    for (size_t i=0;i<reason_count;++i)
+        if (english ? folded(word,reason[i]) : exact(word,reason[i])) return DIALOGUE_WH_REASON;
     const char *const *site = english ? en_site : ja_site;
     size_t site_count = english ? sizeof en_site/sizeof *en_site : sizeof ja_site/sizeof *ja_site;
     for (size_t i=0;i<site_count;++i)
@@ -609,15 +617,21 @@ static bool consume_prefix(Slice *s, const char *prefix) {
     return true;
 }
 
-static bool dialogue_time_question_prefix(Slice *surface) {
+static DialogueWhKind dialogue_question_prefix(Slice *surface) {
     for (size_t i=0;i<sizeof dialogue_time_ja/sizeof *dialogue_time_ja;++i) {
         Slice rest=*surface;
         if (!consume_prefix(&rest,dialogue_time_ja[i])) continue;
         (void)consume_prefix(&rest,"に");
         *surface=trim(rest);
-        return true;
+        return DIALOGUE_WH_TIME;
     }
-    return false;
+    for (size_t i=0;i<sizeof dialogue_reason_ja/sizeof *dialogue_reason_ja;++i) {
+        Slice rest=*surface;
+        if (!consume_prefix(&rest,dialogue_reason_ja[i])) continue;
+        *surface=trim(rest);
+        return DIALOGUE_WH_REASON;
+    }
+    return DIALOGUE_WH_NONE;
 }
 
 static bool time_available(Time time, bool observations) {
@@ -2863,8 +2877,9 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     bool stranded_wh = false;
     unsigned stranded_role=0;
     DialogueWhKind wh_kind=question && !shared && n ? dialogue_wh_kind(start[0],true) : DIALOGUE_WH_NONE;
-    if (wh_kind==DIALOGUE_WH_TIME && n>1u) {
-        frame.time_question=true;
+    if ((wh_kind==DIALOGUE_WH_TIME || wh_kind==DIALOGUE_WH_REASON) && n>1u) {
+        frame.time_question=wh_kind==DIALOGUE_WH_TIME;
+        frame.reason_question=wh_kind==DIALOGUE_WH_REASON;
         ++start;
         --n;
     } else if (wh_kind != DIALOGUE_WH_NONE && n > 1u) {
@@ -2930,11 +2945,13 @@ static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *
 
 static bool japanese_arguments(Slice s, Clause *c) {
     s = trim(s);
-    if (c->interaction_activity && c->mood==QUESTION && !c->time_question) {
+    if (c->interaction_activity && c->mood==QUESTION && !c->time_question && !c->reason_question) {
         Slice rest=s;
-        if (dialogue_time_question_prefix(&rest)) {
+        DialogueWhKind question=dialogue_question_prefix(&rest);
+        if (question!=DIALOGUE_WH_NONE) {
             Clause trial=*c;
-            trial.time_question=true;
+            trial.time_question=question==DIALOGUE_WH_TIME;
+            trial.reason_question=question==DIALOGUE_WH_REASON;
             if (japanese_arguments(rest,&trial)) {
                 *c=trial;
                 return true;
@@ -6871,8 +6888,34 @@ static bool factual_clause_path(const Sentence *sentence, size_t index, size_t t
            factual_clause_path(sentence,node->second,target);
 }
 
+static bool sentence_contains_node(const Sentence *sentence, size_t root, size_t target) {
+    if (root>=sentence->count || target>=sentence->count) return false;
+    if (root==target) return true;
+    const SentenceNode *node=&sentence->nodes[root];
+    return node->join!=JOIN_NONE &&
+           (sentence_contains_node(sentence,node->first,target) ||
+            sentence_contains_node(sentence,node->second,target));
+}
+
+/* Causal trees keep the reason in the qualifier branch and the described
+   event in the dependent branch. Prefer the nearest explicit reason. */
+static bool sentence_reason_for(const Sentence *sentence, size_t root, size_t target,
+                                size_t *reason) {
+    if (root>=sentence->count || target>=sentence->count || root==target) return false;
+    const SentenceNode *node=&sentence->nodes[root];
+    if (node->join==JOIN_NONE) return false;
+    if (sentence_contains_node(sentence,node->first,target))
+        return sentence_reason_for(sentence,node->first,target,reason);
+    if (!sentence_contains_node(sentence,node->second,target)) return false;
+    if (sentence_reason_for(sentence,node->second,target,reason)) return true;
+    if (node->join!=JOIN_CAUSE || !factual_relation(sentence,node)) return false;
+    *reason=node->first;
+    return true;
+}
+
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
+                                   bool allow_reason_question,
                                   char *out, size_t capacity) {
     if (!out || !capacity) return false;
     out[0]='\0';
@@ -6889,7 +6932,9 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     const Clause *asked=&followup.sentence.nodes[0].clause;
     unsigned role=0;
     bool time_question=asked->time_question;
-    if (!asked->verb || (!time_question && !dialogue_question_role(asked,&role))) return false;
+    bool reason_question=asked->reason_question;
+    if (reason_question && !allow_reason_question) return false;
+    if (!asked->verb || (!time_question && !reason_question && !dialogue_question_role(asked,&role))) return false;
 
     MdChatResult spans;
     MdChatStatus selected=md_chat_select(MD_CHAT_EXTRACT,statement,statement_bytes,0,statement_bytes,
@@ -6901,6 +6946,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     RoleConstraint answer_allowed={0};
     bool found=false, answer_source_english=false;
     Time answer_time=TIME_NONE;
+    bool reason_missing=false;
+    char answer_reason[MD_LANGUAGE_PIECE_CAP]={0};
     for (size_t i=0;i<spans.count;++i) {
         MdChatSpan span=spans.spans[i];
         if (span.begin>=span.end || span.end>statement_bytes) return false;
@@ -6925,11 +6972,34 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 !factual_clause_path(&sentence,0,node_index)) continue;
             const Clause *candidate=&node->clause;
             if (candidate->verb!=asked->verb ||
-                !role_edit_clause_matches(candidate,asked,time_question ? 0u : role,&candidate_context)) continue;
+                !role_edit_clause_matches(candidate,asked,(time_question || reason_question) ? 0u : role,
+                                          &candidate_context)) continue;
             if (time_question) {
                 if (candidate->time==TIME_NONE) continue;
                 if (found && answer_time!=candidate->time) return false;
                 answer_time=candidate->time;
+                answer_source_english=source_english;
+                found=true;
+                continue;
+            }
+            if (reason_question) {
+                size_t reason_node;
+                if (!sentence_reason_for(&sentence,0,node_index,&reason_node)) {
+                    if (found) return false;
+                    reason_missing=true;
+                    continue;
+                }
+                if (reason_missing) return false;
+                char phrase[MD_LANGUAGE_PIECE_CAP];
+                MdWriter rendered={phrase,0,sizeof phrase,true};
+                MdLanguageOptions response_grammar=grammar;
+                response_grammar.english=followup.english;
+                response_grammar.friendly=false;
+                response_grammar.polite=true;
+                write_sentence(&rendered,&sentence,reason_node,&response_grammar,JOIN_NONE,true,true,false);
+                if (!rendered.ok || !rendered.len) return false;
+                if (found && strcmp(answer_reason,phrase)) return false;
+                if (!found) memcpy(answer_reason,phrase,rendered.len+1u);
                 answer_source_english=source_english;
                 found=true;
                 continue;
@@ -6951,6 +7021,11 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     if (!found) return false;
 
     MdWriter writer={out,0,capacity,true};
+    if (reason_question) {
+        md_write(&writer,followup.english ? "The stated reason is: " : "文脈に示された理由: ");
+        md_write(&writer,answer_reason);
+        return writer.ok && writer.len>0;
+    }
     if (time_question) {
         if (answer_time<=TIME_NONE || (size_t)answer_time>=sizeof times/sizeof *times) return false;
         const char *label=followup.english ? times[answer_time].en : times[answer_time].ja;

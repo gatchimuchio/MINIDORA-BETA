@@ -213,6 +213,7 @@ bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *ou
    Other expressed roles constrain candidates; ambiguity remains unresolved. */
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
+                                  bool allow_reason_question,
                                   char *out, size_t capacity);
 
 /* Comparison keeps unavailable nominal specifications separate from the

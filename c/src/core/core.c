@@ -1782,6 +1782,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                 char response[2048];
                 if (md_language_contextual_answer(statement,statement_bytes,
                                                   ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                                  ctx->grammar >= MD_INPUT_C70_R110,
                                                   response,sizeof response)) {
                     MdWriter answer={details->quote,0,sizeof details->quote,true};
                     md_write(&answer,"{\"種別\":\"文\",\"本文\":");
@@ -13939,6 +13940,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         if (!md_language_contextual_answer(origin.nodes[prior_text].text,
                                            origin.nodes[prior_text].text_len,
                                            ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                           ctx->grammar >= MD_INPUT_C70_R110,
                                            answer,sizeof answer)) continue;
         prior=candidate;
         break;
