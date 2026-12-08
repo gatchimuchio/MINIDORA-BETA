@@ -8122,26 +8122,40 @@ static int discourse_subject(const MdJson *j,int atom)
     return field(j,field(j,atom,"役割"),"subject");
 }
 
-/* Bind only the preceding, scoped, still-supported relation judgment or the
- * premise that was itself explicitly added through that judgment. */
-static int prior_discourse_subject(const MdScope *scope,const MdRecorded *prior,MdJson *saved)
+/* Resolve through the active topic to the nearest supported relation or
+ * explicitly stated premise. A held or unrelated turn does not erase context. */
+static int prior_discourse_subject(const MdScope *scope,const MdRecorded *records,size_t count,
+                                   MdJson *saved,const MdRecorded **source)
 {
-    if (!prior || !prior->active || prior->cancelled || !prior->wire) return -1;
-    const char *wire=md_record_wire(prior);
-    if (!md_json_parse(saved,wire,strlen(wire))) return -1;
-    int body=field(saved,0,"本体");
-    if (prior->kind==MD_SAVE_EVIDENCE) {
-        if (!header(saved,"根拠",prior->id,scope) || !kind(saved,field(saved,0,"依存"),MD_JSON_ARRAY) ||
-            !str_is(saved,field(saved,body,"認識種別"),"仮定")) return -1;
-        return discourse_subject(saved,field(saved,body,"命題"));
+    *source=NULL;
+    for (size_t i=count;i>0;--i) {
+        const MdRecorded *prior=&records[i-1u];
+        if (prior->topic_break) break;
+        if (!prior->active || prior->cancelled || !prior->wire ||
+            (prior->kind!=MD_SAVE_EVIDENCE && prior->kind!=MD_SAVE_JUDGMENT)) continue;
+        const char *wire=md_record_wire(prior);
+        if (!wire || !md_json_parse(saved,wire,strlen(wire))) return -1;
+        int body=field(saved,0,"本体");
+        if (prior->kind==MD_SAVE_EVIDENCE) {
+            if (!header(saved,"根拠",prior->id,scope) || !kind(saved,field(saved,0,"依存"),MD_JSON_ARRAY))
+                return -1;
+            if (!str_is(saved,field(saved,body,"認識種別"),"仮定")) continue;
+            int subject=discourse_subject(saved,field(saved,body,"命題"));
+            if (subject>=0) { *source=prior; return subject; }
+            continue;
+        }
+        if (!header(saved,"判断",prior->id,scope)) return -1;
+        if (!str_is(saved,field(saved,body,"状態"),"回答確定") ||
+            (!str_is(saved,field(saved,body,"理由"),"RELATION_SUPPORTED") &&
+             !str_is(saved,field(saved,body,"理由"),"RELATION_REFUTED"))) continue;
+        if (!prior->request_wire ||
+            !md_json_parse(saved,prior->request_wire,strlen(prior->request_wire))) return -1;
+        int op=field(saved,field(saved,0,"本体"),"操作");
+        if (!str_is(saved,field(saved,op,"演算"),"関係照会")) continue;
+        int subject=discourse_subject(saved,field(saved,op,"命題"));
+        if (subject>=0) { *source=prior; return subject; }
     }
-    if (prior->kind!=MD_SAVE_JUDGMENT || !header(saved,"判断",prior->id,scope) || !prior->request_wire ||
-        !str_is(saved,field(saved,body,"状態"),"回答確定") ||
-        (!str_is(saved,field(saved,body,"理由"),"RELATION_SUPPORTED") &&
-         !str_is(saved,field(saved,body,"理由"),"RELATION_REFUTED"))) return -1;
-    if (!md_json_parse(saved,prior->request_wire,strlen(prior->request_wire))) return -1;
-    int op=field(saved,field(saved,0,"本体"),"操作");
-    return str_is(saved,field(saved,op,"演算"),"関係照会") ? discourse_subject(saved,field(saved,op,"命題")) : -1;
+    return -1;
 }
 
 MdStatus md_core_bind_discourse(const MdScope *scope,size_t turn,const MdRecorded *records,MdInput *input)
@@ -8154,9 +8168,9 @@ MdStatus md_core_bind_discourse(const MdScope *scope,size_t turn,const MdRecorde
     if (!pronoun && !str_is(&draft,mode,"前提提示")) return MD_OK;
     int atom=field(&draft,op,"命題");
     if (!md_rel_goal_valid(&draft,atom)) return MD_REJECTED;
-    const MdRecorded *prior=turn>=2 ? &records[turn-2] : NULL;
+    const MdRecorded *prior=NULL;
     if (pronoun) {
-        int ref=prior_discourse_subject(scope,prior,&saved);
+        int ref=prior_discourse_subject(scope,records,turn ? turn-1u : 0u,&saved,&prior);
         if (ref<0) return MD_OK; /* Core will report the unresolved reference. */
         int source=field(&saved,ref,"識別");
         if (source<0) source=field(&saved,ref,"表記");
@@ -15564,12 +15578,12 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
             if (!natural_discourse || grammar<MD_INPUT_C70_R7 || turn<2 || turn-1>count ||
                 !object_size(&j,0,6) || !kind(&j,anchors,MD_JSON_ARRAY) || children(&j,anchors)!=1 ||
                 !str_is(&j,field(&j,eb,"認識種別"),"仮定")) return MD_REJECTED;
-            anchor=&records[turn-2];
             int edge=j.nodes[anchors].child;
             MdJson previous;
-            int prior_subject=prior_discourse_subject(scope,anchor,&previous);
+            int prior_subject=prior_discourse_subject(scope,records,turn-1u,&previous,&anchor);
             int bound=discourse_subject(&j,field(&j,eb,"命題"));
-            if (prior_subject<0 || !object_size(&j,edge,2) || !str_is(&j,field(&j,edge,"対象ID"),anchor->id) ||
+            if (prior_subject<0 || !anchor || !object_size(&j,edge,2) ||
+                !str_is(&j,field(&j,edge,"対象ID"),anchor->id) ||
                 !str_is(&j,field(&j,edge,"役割"),anchor->kind==MD_SAVE_EVIDENCE ? "根拠" : "判断")) return MD_REJECTED;
             const char *key=field(&previous,prior_subject,"識別")>=0 ? "識別" : "表記";
             int name=field(&previous,prior_subject,key);
