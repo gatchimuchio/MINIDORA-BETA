@@ -984,7 +984,8 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                 md_write(w,",\"人数\":");
                 write_surface_uint(w,clause->plan.people);
             }
-            if (clause->plan.parallel) md_write(w,",\"並行可\":true");
+            if (clause->plan.parallel_present)
+                md_write(w,clause->plan.parallel ? ",\"並行可\":true" : ",\"並行可\":false");
             md_write(w,"}");
         } else if (clause->fields[0].end) {
             MdSurfaceSpan span = clause->fields[0];

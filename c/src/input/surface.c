@@ -6589,8 +6589,8 @@ static bool plan_has_typed_structure(Cursor c)
         if (unit && (!strcmp(unit,"minute") || !strcmp(unit,"hour") || !strcmp(unit,"day"))) ++durations;
         else if (unit && !strcmp(unit,"person")) resources=true;
     }
-    return durations && ((task && (deadline || dependency || resources)) ||
-                         (durations>1u && (deadline || dependency)));
+    return durations && ((task && (deadline || dependency || resources)) || dependency ||
+                         (durations>1u && deadline));
 }
 
 static bool natural_work_plan(Cursor c,MdSurface *out)
@@ -6732,12 +6732,64 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                                            token_is(&body,i+1u,"できない"))));
         if (candidate.plan.parallel_present && candidate.plan.parallel!=enabled) return false;
         candidate.plan.parallel=enabled;
-        if (revision) candidate.plan.parallel_present=true;
+        candidate.plan.parallel_present=true;
     }
     if (revision && !candidate.plan.count && !has_deadline && !has_people && !candidate.plan.parallel_present)
         return false;
     *out=candidate;
     return true;
+}
+
+static bool work_plan_definition(const MdSurface *clause)
+{
+    return clause->kind==MD_SURFACE_TYPED_MODEL && clause->operation &&
+           !strcmp(clause->operation,"工程計画") && clause->output_format &&
+           !strcmp(clause->output_format,"定義") && !clause->plan.revision;
+}
+
+static bool merge_work_plan_definition(Cursor c,MdSurface *target,const MdSurface *source)
+{
+    if (!work_plan_definition(target) || !work_plan_definition(source) ||
+        target->plan.count+source->plan.count>MD_SURFACE_PLAN_TASK_LIMIT ||
+        (target->plan.deadline_present && source->plan.deadline_present &&
+         target->plan.deadline_minutes!=source->plan.deadline_minutes) ||
+        (target->plan.people && source->plan.people && target->plan.people!=source->plan.people) ||
+        (target->plan.parallel_present && source->plan.parallel_present &&
+         target->plan.parallel!=source->plan.parallel)) return false;
+    MdSurface merged=*target;
+    for (size_t i=0;i<source->plan.count;++i) {
+        const MdSurfacePlanTask *task=&source->plan.tasks[i];
+        for (size_t j=0;j<merged.plan.count;++j)
+            if (plan_span_same_text(c,merged.plan.tasks[j].name,task->name)) return false;
+        merged.plan.tasks[merged.plan.count++]=*task;
+    }
+    if (!merged.plan.deadline_present && source->plan.deadline_present) {
+        merged.plan.deadline_minutes=source->plan.deadline_minutes;
+        merged.plan.deadline_present=true;
+    }
+    if (!merged.plan.people) merged.plan.people=source->plan.people;
+    if (source->plan.parallel_present) {
+        merged.plan.parallel=source->plan.parallel;
+        merged.plan.parallel_present=true;
+    }
+    merged.span.end=source->span.end;
+    *target=merged;
+    return true;
+}
+
+static void merge_work_plan_definitions(const char *text,MdSurfaceDocument *document)
+{
+    if (!text || !document || document->count<2u) return;
+    Cursor source={.source=text};
+    MdSurfaceDocument merged={.save_complete=document->save_complete,
+                              .serial_sources=document->serial_sources};
+    for (size_t i=0;i<document->count;++i) {
+        MdSurface clause=document->clauses[i];
+        if (merged.count && merge_work_plan_definition(source,&merged.clauses[merged.count-1u],&clause))
+            continue;
+        merged.clauses[merged.count++]=clause;
+    }
+    *document=merged;
 }
 
 static bool typed_model_request(Cursor c,MdSurface *out)
@@ -10674,8 +10726,10 @@ bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile p
     if (profile.c70_revision>=49u) {
         bool dialogue_r35=profile.dialogue_revision>=35u;
         bool dialogue_r36=profile.dialogue_revision>=36u;
-        return parse_modern_document_versioned(text,bytes,profile.c70_revision,
-                                               dialogue_r35,dialogue_r36,out);
+        if (!parse_modern_document_versioned(text,bytes,profile.c70_revision,
+                                             dialogue_r35,dialogue_r36,out)) return false;
+        if (profile.c70_revision>=103u) merge_work_plan_definitions(text,out);
+        return true;
     }
     if (profile.c70_revision>=5u)
         return parse_c70_legacy(text,bytes,profile.c70_revision,out);
