@@ -521,6 +521,11 @@ static unsigned clause_entity_role(const Clause *clause, size_t index) {
 static unsigned fold(unsigned ch) { return ch >= 'A' && ch <= 'Z' ? ch + 'a' - 'A' : ch; }
 
 static Slice slice(const char *s, size_t n) { return (Slice){s,n}; }
+
+static Slice token_span(const Slice *tokens, size_t first, size_t end) {
+    return first < end ? slice(tokens[first].text,
+        (size_t)(tokens[end-1u].text-tokens[first].text)+tokens[end-1u].bytes) : (Slice){0};
+}
 static bool exact(Slice s, const char *key) {
     return key && s.bytes == strlen(key) && !memcmp(s.text,key,s.bytes);
 }
@@ -2155,6 +2160,8 @@ static int english_double_object(Slice *tokens, size_t n, size_t at, Clause *c) 
         if (!entity_prefix(tokens,boundary,&recipient,true,&trial,&trial.location) ||
             recipient != boundary || !entity_prefix(tokens,n,&object,true,&trial,&trial.object) ||
             object != n || !clause_roles_match(&trial)) continue;
+        if (trial.interaction_activity)
+            trial.interaction_counterpart = token_span(tokens,at,boundary);
         if (c->adjunct) return -1;
         *c = trial;
     }
@@ -2209,7 +2216,11 @@ static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
         if (c->locative == LOCATIVE_LOCATION || !v->link ||
             (*v->link && !folded(tokens[at++],v->link))) return false;
         c->adjunct = linked_role(c);
+        size_t begin = at;
         if (!entity_prefix(tokens,n,&at,true,c,&c->location) || at != n) return false;
+        if (c->interaction_activity &&
+            (c->adjunct == ARG_INTERLOCUTOR || c->adjunct == ARG_RECIPIENT))
+            c->interaction_counterpart = token_span(tokens,begin,at);
     }
     return (c->lexical_entities || !missing_roles(c)) && clause_roles_match(c);
 }
@@ -2232,6 +2243,9 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
             if (!entity_prefix(tokens,n,&tail,true,&trial,argument) || tail != n ||
                 !english_arguments_parse(tokens,boundary,at,displaced_particle,&trial) ||
                 !clause_roles_match(&trial)) continue;
+            if (trial.interaction_activity &&
+                (role == ARG_INTERLOCUTOR || role == ARG_RECIPIENT))
+                trial.interaction_counterpart = token_span(tokens,boundary+1u,tail);
             if (found) return false;
             winner = trial;
             found = true;
@@ -3820,6 +3834,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
 
     Clause clause = opaque_grammar(options);
     if (entity_prefix(tokens,n,&at,false,&clause,&clause.subject) && at < n) {
+        size_t subject_end = at;
         bool third, present_form;
         const char *be = NULL;
         bool aux = clause_auxiliary(tokens[at],&clause,&third,&present_form,&be);
@@ -3835,8 +3850,17 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
             bool finite = past || (third_singular(&clause.subject) && folded_ending(verb,"s"));
             if ((aux && (!clause.progressive || folded_ending(verb,"ing"))) || (!aux && finite)) {
                 if (!aux && past) clause.tense = PAST;
-                if (at < n && (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n))
-                    return false;
+                if (options->interaction_activity) {
+                    clause.finite_surface = verb;
+                    clause.interaction_subject = token_span(tokens,0,subject_end);
+                }
+                if (at < n) {
+                    size_t object_begin = at;
+                    if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n)
+                        return false;
+                    if (options->interaction_activity)
+                        clause.interaction_object = token_span(tokens,object_begin,at);
+                }
                 *out = clause;
                 return true;
             }
@@ -7785,7 +7809,8 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
     Slice term_surface = event_subject ? c->interaction_subject : c->interaction_object;
     *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,.subject=subject,
         .tense=c->tense,.time=c->time,.actor=event_subject ? (Slice){0} : c->interaction_subject,
-        .term=term_surface.bytes ? term_surface : c->finite_surface,.temporal=c->time_surface,
+        .term=term_surface.bytes ? term_surface : c->finite_surface,
+        .counterpart=c->interaction_counterpart,.temporal=c->time_surface,
         .label=c->verb->ja,.label_english=c->verb->en};
     return true;
 }
