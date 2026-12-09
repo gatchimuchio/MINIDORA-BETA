@@ -6471,6 +6471,25 @@ static bool plan_global_people(Cursor c,MdSurfaceSpan name)
     return name.end==name.begin;
 }
 
+static bool plan_has_typed_structure(Cursor c)
+{
+    size_t durations=0;
+    bool task=false, deadline=plan_marker(&c,c.at,c.end), dependency=false, resources=false;
+    for (size_t i=c.at;i<c.end;++i) {
+        if (token_is(&c,i,"task") || token_is(&c,i,"工程") || token_is(&c,i,"作業")) task=true;
+        if (token_is(&c,i,"after") || token_is(&c,i,"後")) dependency=true;
+        if (token_is(&c,i,"parallel") || token_is(&c,i,"並行")) resources=true;
+        if (i+1u>=c.end) continue;
+        uint64_t value=0;
+        if (!surface_unsigned_number(&c,i,&value)) continue;
+        const char *unit=unit_id(&c,i+1u);
+        if (unit && (!strcmp(unit,"minute") || !strcmp(unit,"hour") || !strcmp(unit,"day"))) ++durations;
+        else if (unit && !strcmp(unit,"person")) resources=true;
+    }
+    return durations && ((task && (deadline || dependency || resources)) ||
+                         (durations>1u && (deadline || dependency)));
+}
+
 static bool natural_work_plan(Cursor c,MdSurface *out)
 {
     if (c.profile.c70_revision<103u) return false;
@@ -6485,7 +6504,7 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
             body=intro;
         } else if (plan_edit_action(body) && plan_update_field(body)) revision=true;
     }
-    bool intent=revision || take_specialized_phrase(&body,"plan work") ||
+    bool intent=revision || plan_has_typed_structure(body) || take_specialized_phrase(&body,"plan work") ||
                 take_specialized_phrase(&body,"plan the work") ||
                 take_specialized_phrase(&body,"plan tasks") ||
                 take_phrase(&body,"工程計画") || take_phrase(&body,"作業計画");
