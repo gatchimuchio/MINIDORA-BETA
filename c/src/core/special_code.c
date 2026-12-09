@@ -798,6 +798,7 @@ static bool following(Reader *r, size_t level, const char *name) {
 }
 
 static int read_suite(Reader *r, size_t parent, unsigned depth, unsigned loops, bool function);
+static int read_inline_suite(Reader *r, unsigned depth, unsigned loops, bool docstring);
 
 static void finish_span(const Reader *r, Span *span) {
     span->end=r->at;
@@ -808,11 +809,13 @@ static int read_body(Reader *r, size_t level, unsigned depth, unsigned loops, Sp
     if (!symbol(r,":")) return -1;
     finish_span(r,span);
     horizontal_space(r);
-    return end_of_line(r) ? read_suite(r,level,depth+1,loops,false) : -1;
+    if (end_of_line(r)) return read_suite(r,level,depth+1,loops,false);
+    return r->extended ? read_inline_suite(r,depth+1,loops,false) : -1;
 }
 
 static int read_statement(Reader *r, size_t level, unsigned depth,
-                          unsigned loops, bool docstring, bool elif) {
+                          unsigned loops, bool docstring, bool elif,
+                          bool semicolon_suite, bool simple_only) {
     if (r->statement_count==r->statement_capacity || depth>CODE_DEPTH) {
         r->limited=true;
         return -1;
@@ -820,7 +823,7 @@ static int read_statement(Reader *r, size_t level, unsigned depth,
     int index=(int)r->statement_count++;
     Statement s={.slot=-1,.expression=-1,.body=-1,.alternative=-1,.next=-1,
                  .span={r->at,r->at}};
-    if (keyword(r,elif ? "elif" : "if")) {
+    if (!simple_only && keyword(r,elif ? "elif" : "if")) {
         s.kind=IF;
         s.expression=expression(r,1,1);
         if (s.expression<0) return -1;
@@ -828,14 +831,14 @@ static int read_statement(Reader *r, size_t level, unsigned depth,
         if (s.body<0) return -1;
         if (following(r,level,"elif")) {
             r->at-=4;
-            s.alternative=read_statement(r,level,depth+1,loops,false,true);
+            s.alternative=read_statement(r,level,depth+1,loops,false,true,false,false);
             if (s.alternative<0) return -1;
         } else if (following(r,level,"else")) {
             Span ignored={r->at,r->at};
             s.alternative=read_body(r,level,depth,loops,&ignored);
             if (s.alternative<0) return -1;
         }
-    } else if (keyword(r,"for")) {
+    } else if (!simple_only && keyword(r,"for")) {
         s.kind=FOR;
         Span name=identifier(r);
         if (!variable_name(r,name) || !keyword(r,"in")) return -1;
@@ -900,10 +903,30 @@ static int read_statement(Reader *r, size_t level, unsigned depth,
         }
         finish_span(r,&s.span);
         horizontal_space(r);
-        if (!end_of_line(r)) return -1;
+        if (semicolon_suite) {
+            char ch=current(r);
+            if (ch!=';' && ch!='#' && !newline(ch) && ch!='\0') return -1;
+        } else if (!end_of_line(r)) return -1;
     }
     r->statements[index]=s;
     return index;
+}
+
+static int read_inline_suite(Reader *r, unsigned depth, unsigned loops, bool docstring) {
+    int first=-1,last=-1;
+    for (;;) {
+        int item=read_statement(r,0,depth,loops,docstring && first<0,false,true,true);
+        if (item<0) return -1;
+        if (first<0) first=item;
+        else r->statements[last].next=item;
+        last=item;
+        horizontal_space(r);
+        if (current(r)!=';') return first;
+        ++r->at;
+        horizontal_space(r);
+        char ch=current(r);
+        if (ch=='#' || newline(ch) || ch=='\0') return first;
+    }
 }
 
 static int read_suite(Reader *r, size_t parent, unsigned depth, unsigned loops, bool function) {
@@ -920,7 +943,7 @@ static int read_suite(Reader *r, size_t parent, unsigned depth, unsigned loops, 
         if (next<level) break;
         if (next!=level) return -1;
         r->at=token;
-        int item=read_statement(r,level,depth,loops,function && first<0,false);
+        int item=read_statement(r,level,depth,loops,function && first<0,false,false,false);
         if (item<0) return -1;
         if (first<0) first=item;
         else r->statements[last].next=item;
@@ -966,6 +989,15 @@ static int read_function(Reader *r) {
     }
     if (!symbol(r,":")) return -1;
     horizontal_space(r);
+    if (r->extended && current(r)!='#' && !newline(current(r))) {
+        int suite=read_inline_suite(r,1,0,true);
+        blank_lines(r);
+        if (suite<0 || r->at!=r->bytes || !bindings_valid(r)) return -1;
+        if (r->statement_count==1 && r->statements[suite].kind==RETURN)
+            return r->statements[suite].expression;
+        r->statement_root=suite;
+        return 0;
+    }
     if (current(r) == '#' || newline(current(r))) {
         if (!end_of_line(r)) return -1;
         if (r->extended) {
