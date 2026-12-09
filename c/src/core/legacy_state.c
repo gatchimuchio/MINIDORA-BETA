@@ -24,7 +24,7 @@
 enum { LEGACY_TURN_LIMIT=MD_MAX_TURNS };
 
 typedef struct {
-    char *input_id,*input,*answer,*reason,*lifecycle;
+    char *input_id,*input,*answer,*reason,*lifecycle,*result_id,*evidence,*calculation;
     unsigned version;
 } MdLegacyTurn;
 
@@ -181,6 +181,127 @@ static bool storage_number(const MdJsonStorage *storage,const char *path,uint64_
     *value=(uint64_t)parsed;return true;
 }
 
+static int storage_member(const MdJsonStorage *storage,int object,const char *key)
+{
+    if (!storage || object<0 || (size_t)object>=storage->count || !key ||
+        storage->nodes[object].kind!=MD_JSON_OBJECT) return -1;
+    size_t length=strlen(key);
+    for (int child=storage->nodes[object].child;child>=0;child=storage->nodes[child].next)
+        if (storage->nodes[child].key_len==length &&
+            !memcmp(storage->nodes[child].key,key,length)) return child;
+    return -1;
+}
+
+static bool storage_raw_value(const MdJsonStorage *storage,const char *source,size_t source_size,
+                              int node,const char **value,size_t *length)
+{
+    if (!storage || !storage->spans || node<0 || (size_t)node>=storage->count || !source ||
+        !value || !length) return false;
+    MdJsonSpan span=storage->spans[node];
+    if (span.end<span.begin || span.end>source_size) return false;
+    *value=source+span.begin;*length=span.end-span.begin;
+    return true;
+}
+
+typedef struct {
+    const char *source_key,*wire_key;
+    MdJsonKind kind;
+    bool required,nullable;
+} LegacyEvidenceField;
+
+static const LegacyEvidenceField legacy_evidence_fields[]={
+    {"id","識別",MD_JSON_STRING,true,false},
+    {"mode","方式",MD_JSON_STRING,true,false},
+    {"packet_kind","種別",MD_JSON_STRING,true,false},
+    {"request_uri","依頼URI",MD_JSON_STRING,true,false},
+    {"final_uri","最終URI",MD_JSON_STRING,true,false},
+    {"redirect_chain","転送履歴",MD_JSON_ARRAY,true,false},
+    {"observed_at_unix_ms","観測時刻MS",MD_JSON_NUMBER,true,false},
+    {"provider_id","提供元",MD_JSON_STRING,true,false},
+    {"http_status","HTTP状態",MD_JSON_NUMBER,true,false},
+    {"raw_sha256","本文SHA256",MD_JSON_STRING,true,false},
+    {"extracted_text","抽出本文",MD_JSON_STRING,false,true},
+    {"parser_version","抽出器版",MD_JSON_STRING,true,false},
+    {"independence_group","独立群",MD_JSON_STRING,true,false},
+    {"failure","失敗",MD_JSON_STRING,false,true},
+    {"retry_after","再試行",MD_JSON_OBJECT,false,true}
+};
+
+static bool legacy_evidence_item(const MdJsonStorage *storage,const char *source,size_t source_size,
+                                 int item,size_t *capacity,MdWriter *writer)
+{
+    if (item<0 || (size_t)item>=storage->count || storage->nodes[item].kind!=MD_JSON_OBJECT)
+        return false;
+    bool first=true;
+    if (capacity && !add_capacity(capacity,2u)) return false;
+    if (writer) md_write(writer,"{");
+    for (size_t i=0;i<sizeof legacy_evidence_fields/sizeof *legacy_evidence_fields;++i) {
+        const LegacyEvidenceField *field=&legacy_evidence_fields[i];
+        int value_node=storage_member(storage,item,field->source_key);
+        if (value_node<0) {
+            if (field->required) return false;
+            continue;
+        }
+        MdJsonKind kind=storage->nodes[value_node].kind;
+        if (kind!=field->kind && !(field->nullable && kind==MD_JSON_NULL)) return false;
+        const char *raw_value=NULL;size_t raw_length=0;
+        if (!storage_raw_value(storage,source,source_size,value_node,&raw_value,&raw_length)) return false;
+        size_t key_length=strlen(field->wire_key);
+        if (capacity) {
+            if ((!first && !add_capacity(capacity,1u)) || !add_capacity(capacity,key_length+3u) ||
+                !add_capacity(capacity,raw_length)) return false;
+        }
+        if (writer) {
+            if (!first) md_write(writer,",");
+            md_quote_n(writer,field->wire_key,key_length);md_write(writer,":");
+            md_write_n(writer,raw_value,raw_length);
+        }
+        first=false;
+    }
+    if (first) return false;
+    if (writer) md_write(writer,"}");
+    return !writer || writer->ok;
+}
+
+static bool legacy_evidence_array(const MdJsonStorage *storage,const char *source,size_t source_size,
+                                  int evidence_node,char **out)
+{
+    *out=NULL;
+    if (evidence_node<0) return true;
+    if ((size_t)evidence_node>=storage->count || storage->nodes[evidence_node].kind!=MD_JSON_ARRAY)
+        return false;
+    size_t capacity=3u;
+    size_t count=0;
+    for (int item=storage->nodes[evidence_node].child;item>=0;item=storage->nodes[item].next) {
+        if (count++ && !add_capacity(&capacity,1u)) return false;
+        if (!legacy_evidence_item(storage,source,source_size,item,&capacity,NULL)) return false;
+    }
+    char *wire=malloc(capacity);
+    if (!wire) return false;
+    MdWriter writer={wire,0,capacity,true};md_write(&writer,"[");
+    count=0;
+    for (int item=storage->nodes[evidence_node].child;item>=0;item=storage->nodes[item].next) {
+        if (count++) md_write(&writer,",");
+        if (!legacy_evidence_item(storage,source,source_size,item,NULL,&writer)) writer.ok=false;
+    }
+    md_write(&writer,"]");
+    if (!writer.ok) { free(wire);return false; }
+    *out=wire;return true;
+}
+
+static bool legacy_calculation(const MdJsonStorage *storage,const char *source,size_t source_size,
+                              int result_node,char **out)
+{
+    *out=NULL;
+    int calculation=storage_member(storage,result_node,"calculation");
+    if (calculation<0 || storage->nodes[calculation].kind==MD_JSON_NULL) return true;
+    if (storage->nodes[calculation].kind!=MD_JSON_OBJECT) return false;
+    const char *value=NULL;size_t length=0;
+    if (!storage_raw_value(storage,source,source_size,calculation,&value,&length)) return false;
+    *out=copy_bytes(value,length);
+    return *out!=NULL;
+}
+
 static bool storage_equal(const MdJsonStorage *storage,const char *path,const char *expected)
 {
     const MdJsonNode *node=storage_string(storage,path);
@@ -230,13 +351,14 @@ static bool parse_state(const char *raw,size_t size,const char *actor,const char
                         uint64_t revision,const char *lifecycle,MdLegacyTurn *turn,bool *included)
 {
     *included=false;
-    MdJsonNode *nodes=calloc(MD_JSON_WIDE_NODE_LIMIT,sizeof *nodes);
-    MdJsonSpan *spans=calloc(MD_JSON_WIDE_NODE_LIMIT,sizeof *spans);
+    size_t node_cap=size/2u+1u;
+    MdJsonNode *nodes=calloc(node_cap,sizeof *nodes);
+    MdJsonSpan *spans=calloc(node_cap,sizeof *spans);
     size_t arena_size=size>SIZE_MAX/2u?0:size*2u+1u;
     char *arena=arena_size?malloc(arena_size):NULL;
     if (!nodes || !spans || !arena) { free(nodes);free(spans);free(arena);return false; }
     MdJsonStorage storage={.nodes=nodes,.spans=spans,.arena=arena,
-        .node_cap=MD_JSON_WIDE_NODE_LIMIT,.arena_cap=arena_size,.byte_cap=size,
+        .node_cap=node_cap,.arena_cap=arena_size,.byte_cap=size,
         .depth_limit=MD_JSON_WIDE_DEPTH_LIMIT};
     bool ok=md_json_parse_document_into(&storage,raw,size,NULL)==MD_JSON_PARSE_OK;
     const MdJsonNode *actor_node=ok?storage_string(&storage,"/actor_id"):NULL;
@@ -272,6 +394,23 @@ static bool parse_state(const char *raw,size_t size,const char *actor,const char
     if (ok && !answer && !reason && !strcmp(lifecycle,"COMMIT")) ok=false;
     if (ok && answer && (!md_utf8_valid(answer->text,answer->text_len) || memchr(answer->text,'\0',answer->text_len))) ok=false;
     if (ok && reason && (!md_utf8_valid(reason->text,reason->text_len) || memchr(reason->text,'\0',reason->text_len))) ok=false;
+    int result_node=ok?storage_member(&storage,0,"result"):-1;
+    if (ok && result_node>=0 && storage.nodes[result_node].kind!=MD_JSON_NULL &&
+        storage.nodes[result_node].kind!=MD_JSON_OBJECT) ok=false;
+    if (ok && result_node>=0 && storage.nodes[result_node].kind==MD_JSON_OBJECT) {
+        int id_node=storage_member(&storage,result_node,"id");
+        if (id_node<0 || storage.nodes[id_node].kind!=MD_JSON_STRING ||
+            !storage.nodes[id_node].text_len || storage.nodes[id_node].text_len>MD_ID_LIMIT ||
+            !md_utf8_valid(storage.nodes[id_node].text,storage.nodes[id_node].text_len) ||
+            memchr(storage.nodes[id_node].text,'\0',storage.nodes[id_node].text_len)) ok=false;
+        else {
+            turn->result_id=copy_bytes(storage.nodes[id_node].text,storage.nodes[id_node].text_len);
+            if (!turn->result_id) ok=false;
+        }
+        int evidence_node=storage_member(&storage,result_node,"evidence");
+        if (ok) ok=legacy_evidence_array(&storage,raw,size,evidence_node,&turn->evidence) &&
+                   legacy_calculation(&storage,raw,size,result_node,&turn->calculation);
+    }
     if (ok) {
         turn->input_id=copy_bytes(input_id->text,input_id->text_len);
         turn->input=copy_bytes(input->text,input->text_len);
@@ -290,6 +429,7 @@ static bool parse_state(const char *raw,size_t size,const char *actor,const char
 static void turn_release(MdLegacyTurn *turn)
 {
     free(turn->input_id);free(turn->input);free(turn->answer);free(turn->reason);free(turn->lifecycle);
+    free(turn->result_id);free(turn->evidence);free(turn->calculation);
     *turn=(MdLegacyTurn){0};
 }
 
@@ -417,14 +557,21 @@ static char *legacy_origin(const MdLegacyState *state,const MdLegacyTurn *turn,s
 static char *legacy_decision(const MdLegacyState *state,const MdLegacyTurn *turn,size_t ordinal)
 {
     char id[MD_ID_LIMIT+1];
-    if (!md_make_id(id,"legacy",ordinal)) return NULL;
+    const char *result_id=turn->result_id;
+    if (!result_id) {
+        if (!md_make_id(id,"legacy",ordinal)) return NULL;
+        result_id=id;
+    }
     size_t reason_size=turn->reason?strlen(turn->reason):0u;
-    size_t capacity=reason_size*6u+strlen(state->schema)*6u+512u;
-    if (capacity<reason_size) return NULL;
+    size_t schema_size=strlen(state->schema),capacity=512u;
+    if (reason_size>SIZE_MAX/6u || schema_size>SIZE_MAX/6u ||
+        !add_capacity(&capacity,reason_size*6u) || !add_capacity(&capacity,schema_size*6u) ||
+        (turn->evidence && !add_capacity(&capacity,strlen(turn->evidence)+(sizeof ",\"旧根拠\":")-1u)) ||
+        (turn->calculation && !add_capacity(&capacity,strlen(turn->calculation)+(sizeof ",\"旧計算\":")-1u))) return NULL;
     char *wire=malloc(capacity);
     if (!wire) return NULL;
     MdWriter w={wire,0,capacity,true};
-    md_record_start(&w,"判断",id,&state->scope);
+    md_record_start(&w,"判断",result_id,&state->scope);
     const char *decision_state="継続",*adoption="未確定";
     if (!strcmp(turn->lifecycle,"COMMIT")) { decision_state="回答確定";adoption="採用"; }
     else if (!strcmp(turn->lifecycle,"REJECT")) { decision_state="回答確定";adoption="不採用"; }
@@ -439,7 +586,10 @@ static char *legacy_decision(const MdLegacyState *state,const MdLegacyTurn *turn
     md_write(&w,",\"入力ID\":");md_quote_n(&w,turn->input_id,strlen(turn->input_id));
     md_write(&w,",\"入力版\":");char version[32];int n=snprintf(version,sizeof version,"%u",turn->version);
     if (n<=0 || (size_t)n>=sizeof version) w.ok=false;else md_write(&w,version);
-    md_write(&w,",\"旧版\":");md_quote_n(&w,state->schema,strlen(state->schema));md_write(&w,"}}");
+    md_write(&w,",\"旧版\":");md_quote_n(&w,state->schema,strlen(state->schema));
+    if (turn->evidence) {md_write(&w,",\"旧根拠\":");md_write(&w,turn->evidence);}
+    if (turn->calculation) {md_write(&w,",\"旧計算\":");md_write(&w,turn->calculation);}
+    md_write(&w,"}}");
     if (!w.ok) { free(wire);return NULL; }
     return wire;
 }
@@ -514,8 +664,8 @@ bool md_legacy_state_history(const MdLegacyState *state,size_t page,const char *
     if (result_id) {
         first=last=0;
         for (size_t i=1;i<=state->count;++i) {
-            char id[MD_ID_LIMIT+1];
-            if (md_make_id(id,"legacy",i) && !strcmp(id,result_id)) { first=last=i;break; }
+            const MdLegacyTurn *turn=&state->turns[i-1u];
+            if (turn->result_id && !strcmp(turn->result_id,result_id)) { first=last=i;break; }
         }
         if (!last) return false;
     }
