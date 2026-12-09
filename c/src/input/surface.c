@@ -6258,9 +6258,12 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
 static bool plan_marker(const Cursor *c,size_t first,size_t last)
 {
     static const char *const markers[]={"deadline","due","within","期限","締切","までに"};
-    for (size_t i=first;i<last;++i)
+    for (size_t i=first;i<last;++i) {
+        if (c->tokens[i].kind==DEADLINE || c->tokens[i].kind==BY ||
+            c->tokens[i].kind==SUFFIX_DEADLINE) return true;
         for (size_t k=0;k<sizeof markers/sizeof *markers;++k)
             if (token_is(c,i,markers[k])) return true;
+    }
     return false;
 }
 
@@ -6390,6 +6393,34 @@ static size_t plan_duration_anchor(Cursor c,size_t first,size_t last)
             return i;
     }
     return SIZE_MAX;
+}
+
+static bool plan_duration_at(Cursor c,size_t at)
+{
+    if (at+1u>=c.end) return false;
+    const char *unit=unit_id(&c,at+1u);
+    return unit && (!strcmp(unit,"minute") || !strcmp(unit,"hour") || !strcmp(unit,"day"));
+}
+
+static bool plan_deadline_duration(Cursor c,size_t first,size_t last,
+                                   bool *marked,size_t *anchor)
+{
+    if (!marked || !anchor) return false;
+    *marked=false;
+    *anchor=SIZE_MAX;
+    for (size_t i=first;i<last;++i) {
+        if (!plan_marker(&c,i,i+1u)) continue;
+        *marked=true;
+        size_t selected=SIZE_MAX;
+        if (c.tokens[i].kind==SUFFIX_DEADLINE && i>=first+2u &&
+            plan_duration_at(c,i-2u)) selected=i-2u;
+        if (selected==SIZE_MAX)
+            for (size_t j=i+1u;j<last;++j)
+                if (plan_duration_at(c,j)) { selected=j; break; }
+        if (selected==SIZE_MAX || (*anchor!=SIZE_MAX && *anchor!=selected)) return false;
+        *anchor=selected;
+    }
+    return true;
 }
 
 static bool plan_span_same_text(Cursor c,MdSurfaceSpan left,MdSurfaceSpan right)
@@ -6526,7 +6557,10 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
         if (segment<stop) {
             Cursor part=body;
             part.at=segment; part.end=stop;
-            bool deadline=plan_marker(&part,part.at,part.end);
+            bool deadline=false;
+            size_t deadline_duration=SIZE_MAX;
+            if (!plan_deadline_duration(part,part.at,part.end,&deadline,&deadline_duration))
+                return false;
             bool deadline_value=false;
             bool dependency_present=false;
             MdSurfaceSpan dependency_task={0},dependency_predecessor={0};
@@ -6565,7 +6599,7 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                                !strcmp(unit,"hour") ? 60u : !strcmp(unit,"day") ? 1440u : 0u;
                 if (!scale || value>65535u/scale) continue;
                 unsigned minutes=(unsigned)value*scale;
-                if (deadline) {
+                if (i==deadline_duration) {
                     if (has_deadline) return false;
                     candidate.plan.deadline_minutes=minutes;
                     has_deadline=true;
