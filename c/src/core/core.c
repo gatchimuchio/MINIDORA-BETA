@@ -11182,9 +11182,9 @@ static MdStatus scoped_relation_verdict(const RequestContext *ctx,
             !md_artifact_sha256(item->source.text,item->source.length,item->digest)) {
             status=MD_ERROR; goto finish;
         }
-        if (item->usable && (single || formal) && (ctx->grammar >= MD_INPUT_C70_R27))
+        if (item->usable && (ctx->grammar >= MD_INPUT_C70_R27))
             md_rel_doc_enable_extended_quantification(&item->scope);
-        else if (item->usable && (single || formal) && (ctx->grammar >= MD_INPUT_C70_R26))
+        else if (item->usable && (ctx->grammar >= MD_INPUT_C70_R26))
             md_rel_doc_enable_multiple_quantification(&item->scope);
         else if (item->usable && (ctx->grammar >= MD_INPUT_C70_R17)) md_rel_doc_enable_quantification(&item->scope);
         if (item->usable && (ctx->grammar >= MD_INPUT_C70_R22)) md_rel_doc_enable_nullary(&item->scope);
