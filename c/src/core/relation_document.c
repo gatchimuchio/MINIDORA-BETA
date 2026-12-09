@@ -922,7 +922,6 @@ typedef enum { GROUND_ATOM, GROUND_AND, GROUND_OR, GROUND_NOT, GROUND_IF, GROUND
 typedef struct {
     GroundLogic logic;
     GroundAtom atom;
-    Slice binding;
     int children[GROUND_CHILD_LIMIT];
     unsigned count, subject, binder;
 } GroundNode;
@@ -1031,41 +1030,42 @@ static CutStatus quantifier_parts(Slice text, bool multiple, QuantifierParts *ou
     return CUT_FOUND;
 }
 
-static int quantifier_node(GroundFormula *out, GroundLogic logic, Slice binding, unsigned binder, int body)
+static int quantifier_node(GroundFormula *out, GroundLogic logic, unsigned binder, int body)
 {
     if (body<0) return -1;
     int index=formula_node(out,logic);
     if (index<0 || !formula_append(out,&out->nodes[index],body)) return -1;
     /* A binder's body never becomes the discourse antecedent. */
     out->nodes[index].subject=UNBOUND_SUBJECT;
-    out->nodes[index].binding=binding;
     out->nodes[index].binder=binder;
     return index;
-}
-
-static int categorical_body(const MdRelDocHeader *header, const QuantifierParts *parts, Slice time, bool local,
-                            unsigned binder, GroundFormula *out)
-{
-    GroundAtom category={.roles={BOUND_VARIABLE+binder},.count=1u};
-    GroundAtom property={.roles={BOUND_VARIABLE+binder},.count=1u};
-    if (!predicate_key(header,parts->category,NULL,time,local,category.relation) ||
-        !state_predicate(header,parts->body,false,true,time,local,&property)) return -1;
-    /* The ordinary negative universal can describe either every member's
-       negation or a counterexample. Only explicit scope selects one. */
-    if (parts->logic==GROUND_ALL && property.negative) return -1;
-    int left=formula_node(out,GROUND_ATOM), right=formula_node(out,GROUND_ATOM);
-    int body=formula_node(out,parts->logic==GROUND_ALL ? GROUND_IF : GROUND_AND);
-    if (left<0 || right<0 || body<0) return -1;
-    out->nodes[left].atom=category;
-    out->nodes[right].atom=property;
-    (void)formula_append(out,&out->nodes[body],left);
-    (void)formula_append(out,&out->nodes[body],right);
-    return body;
 }
 
 static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *names, Slice text,
                              bool bare, unsigned prior, bool implicit, Slice time, const Bindings *bindings,
                              unsigned depth, GroundFormula *out);
+
+static int categorical_body(const MdRelDocHeader *header, const QuantifierParts *parts, Slice time, bool local,
+                            MdRelDocLocalNames *names, const Bindings *bindings, unsigned binder,
+                            unsigned depth, GroundFormula *out)
+{
+    GroundAtom category={.roles={BOUND_VARIABLE+binder},.count=1u};
+    if (!predicate_key(header,parts->category,NULL,time,local,category.relation)) return -1;
+    int property=read_formula_node(header,names,parts->body,false,BOUND_VARIABLE+binder,true,time,
+                                   bindings,depth+1u,out);
+    if (property<0) return -1;
+    /* The ordinary negative universal can describe either every member's
+       negation or a counterexample. Only explicit scope selects one. */
+    const GroundNode *predicate=&out->nodes[property];
+    if (parts->logic==GROUND_ALL && predicate->logic==GROUND_ATOM && predicate->atom.negative) return -1;
+    int left=formula_node(out,GROUND_ATOM);
+    int body=formula_node(out,parts->logic==GROUND_ALL ? GROUND_IF : GROUND_AND);
+    if (left<0 || body<0) return -1;
+    out->nodes[left].atom=category;
+    if (!formula_append(out,&out->nodes[body],left) ||
+        !formula_append(out,&out->nodes[body],property)) return -1;
+    return body;
+}
 
 static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, const GroundFormula *formula,
                                    int index, unsigned depth, size_t *json_nodes, bool quoted);
@@ -1102,7 +1102,7 @@ static bool quote_group(Slice text, Slice *out)
     return out->bytes!=0;
 }
 
-static CutStatus attribution_parts(Slice text, AttributionParts *out)
+static CutStatus attribution_parts(Slice text, bool inherited_speaker, AttributionParts *out)
 {
     static const char *const markers[]={"によると","は","が"};
     Slice rest=text;
@@ -1125,6 +1125,18 @@ static CutStatus attribution_parts(Slice text, AttributionParts *out)
         if (!quote_group(quoted,&body)) return BAD_GROUP;
         *out=(AttributionParts){trim(section(text,0,speaker_end)),body,
                                section(text,speaker_end,text.bytes),kind};
+        return CUT_FOUND;
+    }
+    if (status==NO_CUT && inherited_speaker && (starts(text,"「") || starts(text,"『"))) {
+        static const char *const report_suffix[]={"と"};
+        Cut ending;
+        status=cut_at(text,report_suffix,1u,&ending);
+        if (status!=CUT_FOUND) return status;
+        Slice body, quoted=trim(section(text,0,ending.offset));
+        Slice tail=trim(section(text,ending.offset,text.bytes));
+        AttributionKind kind;
+        if (!quote_group(quoted,&body) || !attribution_kind(tail,&kind)) return BAD_GROUP;
+        *out=(AttributionParts){(Slice){0},body,tail,kind};
         return CUT_FOUND;
     }
     return status;
@@ -1150,7 +1162,7 @@ static bool attribution_key(const MdRelDocHeader *header, const GroundFormula *f
 
 static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *names,
                             const AttributionParts *parts, Slice time, const Bindings *bindings,
-                            unsigned depth, GroundFormula *out)
+                            unsigned prior, bool implicit, unsigned depth, GroundFormula *out)
 {
     size_t saved_names=names->count, count=0;
     int clauses[GROUND_CHILD_LIMIT], root=-1;
@@ -1179,7 +1191,7 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
                     (void)formula_append(out,&out->nodes[root],clauses[i]);
         }
     }
-    GroundAtom claim={.count=1u};
+    GroundAtom claim={.count=1u,.has_subject=true};
     if (root>=0 && !attribution_key(header,out,root,parts,time,claim.relation)) {
         out->limited=true;
         root=-1;
@@ -1188,7 +1200,8 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
        individuals or discourse antecedents of the enclosing document. */
     names->count=saved_names;
     if (root<0) return -1;
-    claim.roles[0]=role_index(header,names,bindings,parts->speaker,true);
+    claim.roles[0]=parts->speaker.bytes ? role_index(header,names,bindings,parts->speaker,true) :
+                   implicit ? prior : UNBOUND_SUBJECT;
     if (claim.roles[0]==UNBOUND_SUBJECT ||
         !remember_label(header,claim.relation,parts->label,NULL,time,true)) return -1;
     int index=formula_node(out,GROUND_ATOM);
@@ -1267,25 +1280,28 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
         if (status==CUT_FOUND) {
             Bindings nested=bindings ? *bindings : (Bindings){0};
             unsigned slot=nested.count;
+            Slice binding=quantifier.category.bytes ? quantifier.category : quantifier.variable;
+            if (!binding.bytes) return -1;
             for (unsigned i=0;i<slot;++i)
-                if (quantifier.variable.bytes && nested.names[i].bytes &&
-                    equal(quantifier.variable,nested.names[i])) return -1;
+                if (nested.names[i].bytes && equal(binding,nested.names[i])) return -1;
             if (slot>=out->binder_limit) {
                 if (out->binder_limit>1u) out->limited=true;
                 return -1;
             }
-            nested.names[nested.count++]=quantifier.variable;
-            int body=quantifier.category.bytes ? categorical_body(header,&quantifier,time,names!=NULL,slot,out) :
+            nested.names[nested.count++]=binding;
+            int body=quantifier.category.bytes ? categorical_body(header,&quantifier,time,names!=NULL,
+                                                                   names,&nested,slot,depth+1u,out) :
                 read_formula_node(header,names,quantifier.body,false,UNBOUND_SUBJECT,false,time,
                                   &nested,depth+1u,out);
-            return quantifier_node(out,quantifier.logic,quantifier.variable,slot,body);
+            return quantifier_node(out,quantifier.logic,slot,body);
         }
     }
     if (header->attribution && names) {
         AttributionParts report;
-        status=attribution_parts(text,&report);
+        status=attribution_parts(text,implicit && prior!=UNBOUND_SUBJECT,&report);
         if (status==BAD_GROUP) return -1;
-        if (status==CUT_FOUND) return read_attribution(header,names,&report,time,bindings,depth,out);
+        if (status==CUT_FOUND)
+            return read_attribution(header,names,&report,time,bindings,prior,implicit,depth,out);
     }
     int index=formula_node(out,GROUND_ATOM);
     if (index<0) return -1;
@@ -1325,8 +1341,8 @@ static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, co
     md_quote_n(w,op,strlen(op));
     if (bound) {
         md_write(w,",\"変数\":");
-        Slice name=quoted ? node->binding : (Slice){bound_identifier(node->binder),2u};
-        md_quote_n(w,name.bytes ? name.text : "",name.bytes);
+        const char *name=bound_identifier(node->binder);
+        md_quote_n(w,name,2u);
     }
     md_write(w,",\"対象\":[");
     uint32_t aliases=0;
@@ -1514,7 +1530,6 @@ static int copy_formula_node(GroundFormula *to, const GroundFormula *from, int i
     if (at<0) return -1;
     GroundNode *copy=&to->nodes[at];
     copy->atom=node->atom;
-    copy->binding=node->binding;
     copy->binder=node->binder;
     copy->subject=node->subject;
     for (size_t i=0;i<node->count;++i) {
