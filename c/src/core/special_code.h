@@ -6,8 +6,8 @@
 typedef enum { MD_CODE_INSPECT, MD_CODE_EVALUATE, MD_CODE_VERIFY, MD_CODE_GENERATE, MD_CODE_REPAIR } MdCodeOperation;
 
 typedef struct {
-    char value[2560];
-    char evidence[6144];
+    char value[MD_WIRE_CAP];
+    char evidence[MD_WIRE_CAP];
     const char *reason;
     bool adopted;
 } MdCodeResult;

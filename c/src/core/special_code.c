@@ -10,7 +10,6 @@
 
 #define CODE_SOURCE_LIMIT 32768u
 #define CODE_PARAMETERS 16
-#define CODE_CASES 32
 #define CODE_NODES 2048
 #define CODE_DEPTH 40
 #define CODE_NAME_LIMIT 64
@@ -1986,7 +1985,7 @@ static bool arguments(const Reader *r, ValueStore *store, const MdJson *input,
 }
 
 static const char *read_tests(const Reader *r, ValueStore *store, const MdJson *input, int options,
-                              MdCodeOperation operation, Test tests[CODE_CASES],
+                              MdCodeOperation operation, Test *tests,size_t capacity,
                               size_t *count, size_t *max_steps) {
     if (!input || options < 0 || (size_t)options >= input->count ||
         input->nodes[options].kind != MD_JSON_OBJECT) return arguments_invalid;
@@ -2011,7 +2010,7 @@ static const char *read_tests(const Reader *r, ValueStore *store, const MdJson *
     if (cases < 0 || input->nodes[cases].kind != MD_JSON_ARRAY ||
         !only_members(input,options,cases,limit,operation==MD_CODE_REPAIR ? member(input,options,"情報源","source") : -1)) return arguments_invalid;
     for (int i = input->nodes[cases].child; i >= 0; i = input->nodes[i].next) {
-        if (*count == CODE_CASES) return resource_limit;
+        if (*count == capacity) return resource_limit;
         if (input->nodes[i].kind != MD_JSON_OBJECT) return arguments_invalid;
         int args = member(input,i,"引数","arguments");
         int expected = member(input,i,"期待値","expected");
@@ -2022,6 +2021,16 @@ static const char *read_tests(const Reader *r, ValueStore *store, const MdJson *
         ++*count;
     }
     return *count ? NULL : arguments_invalid;
+}
+
+static size_t test_capacity(const MdJson *input,int options,MdCodeOperation operation) {
+    if (operation==MD_CODE_EVALUATE) return 1u;
+    if (!input || options<0 || (size_t)options>=input->count) return 0;
+    int cases=member(input,options,"試験","tests");
+    if (cases<0 || input->nodes[cases].kind!=MD_JSON_ARRAY) return 0;
+    size_t count=0;
+    for (int i=input->nodes[cases].child;i>=0;i=input->nodes[i].next) ++count;
+    return count;
 }
 
 static void write_number(MdWriter *w, size_t value) {
@@ -2136,10 +2145,49 @@ static void write_totals(MdWriter *w, size_t count, size_t agrees, size_t stoppe
 /* No host code runs. A change is admissible only at an observed integer
  * boundary with unchanged neighbours and one verified explanation. */
 typedef struct {
-    unsigned char visit[CODE_CASES][CODE_NODES];
-    bool match[CODE_CASES];
+    unsigned char *visit;
+    bool *match;
+    size_t case_count,statement_count,visit_count;
     size_t matches;
 } RepairRun;
+
+static bool repair_run_prepare(RepairRun *run,size_t cases,size_t statements) {
+    if (!cases || (statements && cases>SIZE_MAX/statements)) return false;
+    size_t visits=cases*statements;
+    run->visit=visits ? calloc(visits,sizeof *run->visit) : NULL;
+    run->match=calloc(cases,sizeof *run->match);
+    if ((visits && !run->visit) || !run->match) {
+        free(run->visit);
+        free(run->match);
+        *run=(RepairRun){0};
+        return false;
+    }
+    run->case_count=cases;
+    run->statement_count=statements;
+    run->visit_count=visits;
+    return true;
+}
+
+static void repair_run_reset(RepairRun *run) {
+    if (run->visit_count) memset(run->visit,0,run->visit_count*sizeof *run->visit);
+    memset(run->match,0,run->case_count*sizeof *run->match);
+    run->matches=0;
+}
+
+static void repair_run_release(RepairRun *run) {
+    free(run->visit);
+    free(run->match);
+    *run=(RepairRun){0};
+}
+
+static unsigned char *repair_case_visits(RepairRun *run,size_t index) {
+    return run->statement_count ? run->visit+index*run->statement_count : NULL;
+}
+
+static unsigned char repair_visit(const RepairRun *run,size_t index,size_t statement) {
+    return index<run->case_count && statement<run->statement_count ?
+           run->visit[index*run->statement_count+statement] : 0u;
+}
 
 typedef struct {
     size_t statement, parameter;
@@ -2193,7 +2241,7 @@ static size_t neighbor_case(const Reader *r,const ValueStore *store,const Test *
                             const MdCodeInteger *wanted,bool direction) {
     for (size_t i=0;i<count;++i) {
         const Scalar *arg=&tests[i].arguments[g->parameter];
-        if (!run->match[i] || run->visit[i][g->statement]!=(direction?2u:1u) ||
+        if (!run->match[i] || repair_visit(run,i,g->statement)!=(direction?2u:1u) ||
             arg->kind!=INTEGER_VALUE || md_int_compare(&arg->integer,wanted)) continue;
         size_t j=0;
         while (j<r->parameters && (j==g->parameter ||
@@ -2204,7 +2252,7 @@ static size_t neighbor_case(const Reader *r,const ValueStore *store,const Test *
 }
 
 static bool repair_witnesses(const Reader *r,const ValueStore *store,const Test *tests,size_t count,
-                             const RepairRun *before,const Boundary *g,size_t witnesses[][2]) {
+                             const RepairRun *before,const Boundary *g,size_t (*witnesses)[2]) {
     MdCodeInteger plus=md_int_small(1), minus=plus, lower,upper;
     md_int_negate(&minus);
     if (!md_int_add(&g->threshold,&minus,&lower) || !md_int_add(&g->threshold,&plus,&upper)) return false;
@@ -2213,7 +2261,7 @@ static bool repair_witnesses(const Reader *r,const ValueStore *store,const Test 
         if (arg->kind!=INTEGER_VALUE) return false;
         if (before->match[i]) continue;
         if (md_int_compare(&arg->integer,&g->threshold) ||
-            before->visit[i][g->statement]!=(g->inclusive?2u:1u)) return false;
+            repair_visit(before,i,g->statement)!=(g->inclusive?2u:1u)) return false;
         witnesses[i][0]=neighbor_case(r,store,tests,count,before,g,i,&lower,g->below);
         witnesses[i][1]=neighbor_case(r,store,tests,count,before,g,i,&upper,!g->below);
         if (witnesses[i][0]==count || witnesses[i][1]==count) return false;
@@ -2224,11 +2272,11 @@ static bool repair_witnesses(const Reader *r,const ValueStore *store,const Test 
 static const char *repair_observe(const Reader *r,int root,ValueStore *store,Test *tests,size_t count,
                                   size_t limit,size_t *remaining,RepairRun *run,MdWriter *rows) {
     size_t items=store->used, bytes=store->text_used;
-    memset(run,0,sizeof *run);
+    repair_run_reset(run);
     md_write(rows,"[");
     for (size_t i=0;i<count;++i) {
         Test *t=&tests[i];
-        t->reason=execute(r,store,root,t,*remaining<limit ? *remaining:limit,run->visit[i]);
+        t->reason=execute(r,store,root,t,*remaining<limit ? *remaining:limit,repair_case_visits(run,i));
         *remaining-=t->steps;
         if (t->reason) return t->reason==resource_limit ? resource_limit : "CODE_REPAIR_BASELINE_FAILED";
         run->match[i]=matched(store,t);
@@ -2244,53 +2292,68 @@ static const char *repair_observe(const Reader *r,int root,ValueStore *store,Tes
 
 static const char *repair_function(const Reader *r,int root,const MdJson *data,int options,
                                    ValueStore *store,MdCodeResult *result) {
-    Test tests[CODE_CASES]={0};
-    size_t count=0,limit=0,remaining=300000,attempts=0;
-    const char *error=read_tests(r,store,data,options,MD_CODE_REPAIR,tests,&count,&limit);
-    if (error) return store->limited ? resource_limit : error;
-    RepairRun before,after;
-    char before_rows[3072],after_rows[3072];
-    MdWriter before_writer={before_rows,0,sizeof before_rows,true};
-    error=repair_observe(r,root,store,tests,count,limit,&remaining,&before,&before_writer);
-    if (error) return error;
-    if (before.matches==count) return "CODE_REPAIR_NO_MISMATCH";
+    size_t capacity=test_capacity(data,options,MD_CODE_REPAIR),count=0,limit=0;
+    size_t remaining=300000,attempts=0;
+    Test *tests=NULL;
+    size_t (*triples)[2]=NULL;
+    char *before_rows=NULL,*after_rows=NULL;
+    RepairRun before={0},after={0};
+    const char *error=resource_limit;
     bool found=false;
+    if (!capacity) {error=arguments_invalid;goto cleanup;}
+    tests=calloc(capacity,sizeof *tests);
+    triples=calloc(capacity,sizeof *triples);
+    before_rows=malloc(MD_WIRE_CAP);
+    after_rows=malloc(MD_WIRE_CAP);
+    if (!tests || !triples || !before_rows || !after_rows ||
+        !repair_run_prepare(&before,capacity,r->statement_count) ||
+        !repair_run_prepare(&after,capacity,r->statement_count)) goto cleanup;
+    error=read_tests(r,store,data,options,MD_CODE_REPAIR,tests,capacity,&count,&limit);
+    if (error) {if (store->limited) error=resource_limit; goto cleanup;}
+    MdWriter before_writer={before_rows,0,MD_WIRE_CAP,true};
+    error=repair_observe(r,root,store,tests,count,limit,&remaining,&before,&before_writer);
+    if (error) goto cleanup;
+    if (before.matches==count) {error="CODE_REPAIR_NO_MISMATCH";goto cleanup;}
     for (size_t i=0;i<r->statement_count;++i) {
         Boundary g;
-        size_t triples[CODE_CASES][2];
         if (!boundary_at(r,i,&g) || !repair_witnesses(r,store,tests,count,&before,&g,triples)) continue;
-        if (++attempts>16) return resource_limit;
+        if (++attempts>16) {error=resource_limit;goto cleanup;}
         char corrected[CODE_SOURCE_LIMIT+1];
         size_t n=r->bytes-g.inclusive+(!g.inclusive);
-        if (n>CODE_SOURCE_LIMIT) return resource_limit;
+        if (n>CODE_SOURCE_LIMIT) {error=resource_limit;goto cleanup;}
         size_t next=g.edit.begin+1;
         memcpy(corrected,r->text,next);
         if (!g.inclusive) corrected[next++]='=';
         memcpy(corrected+next,r->text+g.edit.end,r->bytes-g.edit.end);
         corrected[n]='\0';
         Reader revised={0};
-        if (!reader_prepare(&revised,corrected,n,true)) return resource_limit;
+        if (!reader_prepare(&revised,corrected,n,true)) {error=resource_limit;goto cleanup;}
         int updated=read_function(&revised);
         if (updated<0 || revised.statement_count!=r->statement_count) {
             reader_release(&revised);
-            return unsupported;
+            error=unsupported;
+            goto cleanup;
         }
-        MdWriter after_writer={after_rows,0,sizeof after_rows,true};
+        MdWriter after_writer={after_rows,0,MD_WIRE_CAP,true};
         error=repair_observe(&revised,updated,store,tests,count,limit,&remaining,&after,&after_writer);
         reader_release(&revised);
-        if (error) return error;
+        if (error) goto cleanup;
         if (after.matches!=count) continue;
         bool observed=true;
         for (size_t j=0;j<count;++j) if (!before.match[j]) {
             size_t lo=triples[j][0],hi=triples[j][1];
-            if (after.visit[j][i]!=(g.inclusive?1u:2u) ||
-                after.visit[lo][i]!=before.visit[lo][i] || after.visit[hi][i]!=before.visit[hi][i]) observed=false;
+            if (repair_visit(&after,j,i)!=(g.inclusive?1u:2u) ||
+                repair_visit(&after,lo,i)!=repair_visit(&before,lo,i) ||
+                repair_visit(&after,hi,i)!=repair_visit(&before,hi,i)) observed=false;
         }
         if (!observed) continue;
-        if (found) return "CODE_REPAIR_AMBIGUOUS";
+        if (found) {error="CODE_REPAIR_AMBIGUOUS";goto cleanup;}
         found=true;
         char old_hash[65],new_hash[65],threshold[MD_CODE_INTEGER_DECIMAL];
-        if (!md_artifact_sha256(r->text,r->bytes,old_hash) || !md_artifact_sha256(corrected,n,new_hash)) return resource_limit;
+        if (!md_artifact_sha256(r->text,r->bytes,old_hash) || !md_artifact_sha256(corrected,n,new_hash)) {
+            error=resource_limit;
+            goto cleanup;
+        }
         md_int_decimal(&g.threshold,threshold);
         MdWriter value={result->value,0,sizeof result->value,true},proof={result->evidence,0,sizeof result->evidence,true};
         md_write(&value,"{\"コード\":"); md_quote_n(&value,corrected,n);
@@ -2320,9 +2383,17 @@ static const char *repair_function(const Reader *r,int root,const MdJson *data,i
             write_number(&proof,j); md_write(&proof,","); write_number(&proof,triples[j][1]); md_write(&proof,"]");
         }
         md_write(&proof,"]}");
-        if (!value.ok || !proof.ok) return resource_limit;
+        if (!value.ok || !proof.ok) {error=resource_limit;goto cleanup;}
     }
-    return found ? NULL : "CODE_REPAIR_NO_JUSTIFIED_EDIT";
+    error=found ? NULL : "CODE_REPAIR_NO_JUSTIFIED_EDIT";
+cleanup:
+    repair_run_release(&before);
+    repair_run_release(&after);
+    free(tests);
+    free(triples);
+    free(before_rows);
+    free(after_rows);
+    return error;
 }
 
 MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJson *input,
@@ -2362,7 +2433,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
     }
     if (operation==MD_CODE_REPAIR) {
         ValueStore *store=calloc(1,sizeof *store);
-        if (!store) {result->reason=resource_limit;return MD_OK;}
+        if (!store) {result->reason=resource_limit;reader_release(&reader);return MD_OK;}
         const char *error=repair_function(&reader,root,input,options,store,result);
         free(store);
         result->adopted=error==NULL;
@@ -2384,24 +2455,40 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
         write_signature(&value,&reader);
         result->reason = "CODE_READ_READY";
     } else if (operation == MD_CODE_EVALUATE || operation == MD_CODE_VERIFY) {
-        Test tests[CODE_CASES] = {0};
+        size_t capacity=test_capacity(input,options,operation);
+        Test *tests=calloc(capacity ? capacity : 1u,sizeof *tests);
         size_t count = 0, limit = 0, agrees = 0, stopped = 0;
         ValueStore *store=reader.extended ? calloc(1,sizeof *store) : NULL;
-        if (reader.extended && !store) {
+        if (!tests) {
             result->reason=resource_limit;
+            free(store);
             reader_release(&reader);
             return MD_OK;
         }
-        const char *error=read_tests(&reader,store,input,options,operation,tests,&count,&limit);
+        if (reader.extended && !store) {
+            result->reason=resource_limit;
+            free(tests);
+            reader_release(&reader);
+            return MD_OK;
+        }
+        const char *error=read_tests(&reader,store,input,options,operation,tests,capacity,&count,&limit);
         if (error) {
             result->reason=store && store->limited ? resource_limit : error;
             free(store);
+            free(tests);
             reader_release(&reader);
             return MD_OK;
         }
         size_t inputs=store ? store->used : 0, input_text=store ? store->text_used : 0;
         md_write(&evidence,"{\"構造\":");
         write_signature(&evidence,&reader);
+        if (!evidence.ok) {
+            result->reason=resource_limit;
+            free(store);
+            free(tests);
+            reader_release(&reader);
+            return MD_OK;
+        }
         if (operation == MD_CODE_VERIFY) md_write(&evidence,",\"各試験\":[");
         for (size_t i = 0; i < count; ++i) {
             Test *test = &tests[i];
@@ -2411,6 +2498,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
                     result->evidence[0] = '\0';
                     result->reason = test->reason;
                     free(store);
+                    free(tests);
                     reader_release(&reader);
                     return MD_OK;
                 }
@@ -2427,8 +2515,16 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
                 store->used=inputs;
                 store->text_used=input_text;
             }
+            if (!value.ok || !evidence.ok) {
+                result->reason=resource_limit;
+                free(store);
+                free(tests);
+                reader_release(&reader);
+                return MD_OK;
+            }
         }
         free(store);
+        free(tests);
         if (operation == MD_CODE_EVALUATE) result->reason = "CODE_EVALUATED";
         else {
             md_write(&evidence,"]");
