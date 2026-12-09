@@ -6225,38 +6225,96 @@ static bool take_attachment_reference(Cursor *c,bool tables,bool require_relatio
     return false;
 }
 
+static bool consume_revision_action(Cursor *c)
+{
+    if (!c || c->at==c->end || !revision_action(peek(c),c->tokens[c->at].value)) return false;
+    ++c->at;
+    return true;
+}
+
+static bool take_prior_option_comparison(Cursor *c)
+{
+    Cursor rest=*c;
+    (void)take(&rest,DEFINITE);
+    if (take(&rest,LAST)) {
+        (void)(take_word(&rest,"option") || take_word(&rest,"options"));
+        if (!take_word(&rest,"comparison")) return false;
+    } else {
+        if (!(take_phrase(&rest,"前の") || take_phrase(&rest,"前回の") || take_phrase(&rest,"直前の") ||
+              take_phrase(&rest,"さっきの") || take_phrase(&rest,"先ほどの") || take_phrase(&rest,"その")) ||
+            !(take_phrase(&rest,"候補比較の") || take_phrase(&rest,"候補比較で") ||
+              take_phrase(&rest,"比較の") || take_phrase(&rest,"比較で"))) return false;
+    }
+    *c=rest;
+    return true;
+}
+
+static bool take_related_attachment_reference(Cursor *c)
+{
+    Cursor rest=*c;
+    bool before=take_word(&rest,"from") || take_word(&rest,"using") ||
+                take_specialized_phrase(&rest,"based on") ||
+                take_specialized_phrase(&rest,"according to");
+    if (before) {
+        if (!take_attachment_reference(&rest,false,false,NULL)) return false;
+        *c=rest;
+        return true;
+    }
+    return take_attachment_reference(c,false,true,NULL);
+}
+
+static bool take_decision_attachment_fields(Cursor *c,MdSurfaceSpan *candidate,MdSurfaceSpan *property)
+{
+    Cursor english_fields=*c;
+    (void)take_word(&english_fields,"for");
+    (void)take_word(&english_fields,"candidate");
+    if (specialized_quote(&english_fields,candidate) &&
+        (take_word(&english_fields,"field") || take_word(&english_fields,"property")) &&
+        specialized_quote(&english_fields,property)) {
+        *c=english_fields;
+        return true;
+    }
+
+    Cursor japanese_fields=*c;
+    if (!specialized_quote(&japanese_fields,candidate)) {
+        size_t start=japanese_fields.at;
+        while (japanese_fields.at<japanese_fields.end &&
+               !token_is(&japanese_fields,japanese_fields.at,"の")) ++japanese_fields.at;
+        if (japanese_fields.at==start || japanese_fields.at==japanese_fields.end) return false;
+        *candidate=(MdSurfaceSpan){japanese_fields.tokens[start].extent.begin,
+                                   japanese_fields.tokens[japanese_fields.at-1u].extent.end};
+    }
+    if (!take_phrase(&japanese_fields,"の")) return false;
+    if (!specialized_quote(&japanese_fields,property)) {
+        size_t start=japanese_fields.at;
+        while (japanese_fields.at<japanese_fields.end &&
+               !token_is(&japanese_fields,japanese_fields.at,"を") &&
+               !token_is(&japanese_fields,japanese_fields.at,"の")) ++japanese_fields.at;
+        if (japanese_fields.at==start || japanese_fields.at==japanese_fields.end) return false;
+        *property=(MdSurfaceSpan){japanese_fields.tokens[start].extent.begin,
+                                  japanese_fields.tokens[japanese_fields.at-1u].extent.end};
+    }
+    *c=japanese_fields;
+    return true;
+}
+
 static bool decision_attachment_revision(Cursor c,MdSurface *out)
 {
-    MdSurfaceSpan candidate, property;
+    MdSurfaceSpan candidate,property;
     if (c.profile.c70_revision<10u) return false;
-    if (take_specialized_phrase(&c,"update the previous comparison from the attached document")) {
-        if (!specialized_quote(&c,&candidate) || !take_word(&c,"field") || !specialized_quote(&c,&property) ||
-            c.at!=c.end) return false;
+    bool action_first=consume_revision_action(&c);
+    if (action_first) {
+        (void)take(&c,ARTICLE);
+        if (!take_prior_option_comparison(&c) || !take_related_attachment_reference(&c) ||
+            !take_decision_attachment_fields(&c,&candidate,&property) || c.at!=c.end) return false;
     } else {
         if (!take_attachment_reference(&c,false,true,NULL)) return false;
         if (peek(&c)==COMMA) ++c.at;
-        if (!(take_phrase(&c,"前の") || take_phrase(&c,"前回の") || take_phrase(&c,"直前の") ||
-              take_phrase(&c,"さっきの") || take_phrase(&c,"先ほどの") || take_phrase(&c,"その"))) return false;
-        if (!(take_phrase(&c,"候補比較の") || take_phrase(&c,"候補比較で") || take_phrase(&c,"比較の") ||
-              take_phrase(&c,"比較で"))) return false;
+        if (!take_prior_option_comparison(&c)) return false;
         if (peek(&c)==COMMA) ++c.at;
-        if (!specialized_quote(&c,&candidate)) {
-            size_t start=c.at;
-            while (c.at<c.end && !token_is(&c,c.at,"の")) ++c.at;
-            if (c.at==start || c.at==c.end) return false;
-            candidate=(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1].extent.end};
-        }
-        if (!take_phrase(&c,"の")) return false;
-        if (!specialized_quote(&c,&property)) {
-            size_t start=c.at;
-            while (c.at<c.end && !token_is(&c,c.at,"を") && !token_is(&c,c.at,"の")) ++c.at;
-            if (c.at==start || c.at==c.end) return false;
-            property=(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1].extent.end};
-        }
+        if (!take_decision_attachment_fields(&c,&candidate,&property)) return false;
         if (c.profile.c70_revision>=115u) {
-            if (!take(&c,OBJECT) || c.at==c.end ||
-                !revision_action(peek(&c),c.tokens[c.at].value)) return false;
-            ++c.at;
+            if (!take(&c,OBJECT) || !consume_revision_action(&c)) return false;
             (void)take(&c,PLEASE);
             if (c.at!=c.end) return false;
         } else if (!(take_phrase(&c,"を更新してください") || take_phrase(&c,"を更新して") ||
@@ -6272,7 +6330,6 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
     out->fields[1]=property;
     return true;
 }
-
 static bool plan_marker(const Cursor *c,size_t first,size_t last)
 {
     static const char *const markers[]={"deadline","due","within","期限","締切","までに"};
