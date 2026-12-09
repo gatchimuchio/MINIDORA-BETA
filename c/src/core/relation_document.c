@@ -1368,16 +1368,14 @@ static bool quantifier_body_shape(const GroundFormula *formula, const GroundNode
 {
     int index=binder->children[0];
     const GroundNode *body=&formula->nodes[index];
-    bool universal=(binder->logic==GROUND_ALL)!=negative;
     while (body->logic==GROUND_NOT) {
         negative=!negative;
         index=body->children[0];
         body=&formula->nodes[index];
     }
     if (quantifier_logic(body->logic))
-        return universal && ((body->logic==GROUND_ALL)!=negative) &&
-               quantifier_body_shape(formula,body,negative);
-    bool rule=universal && !negative && body->logic==GROUND_IF;
+        return quantifier_body_shape(formula,body,negative);
+    bool rule=!negative && body->logic==GROUND_IF;
     return document_shape(formula,index,rule,negative);
 }
 

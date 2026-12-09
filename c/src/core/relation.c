@@ -1712,17 +1712,10 @@ static MdRelStatus validate_document_formula(const FormulaProgram *program, size
     const Formula *formula = &program->formulas[index];
     if (formula->kind == FORMULA_ALL || formula->kind == FORMULA_EXISTS) {
         const Formula *body = &program->formulas[formula->operands[0]];
-        if (formula->kind == FORMULA_ALL && scoped_quantifiers(program)) {
-            unsigned width = 1u;
-            while (body->kind == FORMULA_ALL) {
-                if (++width > program->quantifier_depth) return MD_REL_LIMIT;
-                body = &program->formulas[body->operands[0]];
-            }
-        }
         if (body->flat || (formula->kind == FORMULA_ALL && body->kind == FORMULA_IF &&
             program->formulas[body->operands[0]].flat && program->formulas[body->operands[1]].flat))
             return MD_REL_OK;
-        return MD_REL_INVALID;
+        return validate_document_formula(program, formula->operands[0]);
     }
     if (formula->flat) return MD_REL_OK;
     if (formula->kind == FORMULA_IF)
@@ -2102,6 +2095,57 @@ static MdRelStatus ground_document_formula(FormulaProgram *program, size_t index
     return intern_formula(program, &formula, out);
 }
 
+/* Apply available outer bindings without capturing variables owned by an
+   inner quantifier. Materialization can then continue at that binder. */
+static MdRelStatus bind_document_formula(FormulaProgram *program, size_t index,
+                                          const DocumentBinding *binding, size_t *out)
+{
+    Formula formula = program->formulas[index];
+    if (formula.ground) {
+        *out = index;
+        return MD_REL_OK;
+    }
+    if (formula.kind == FORMULA_ATOM) {
+        formula.ground = true;
+        formula.free_slots = 0;
+        for (size_t i = 0; i < formula.atom.count; ++i) {
+            Term *term = &formula.atom.roles[i].term;
+            if (term->kind != TERM_VARIABLE) continue;
+            unsigned slot = formula_variable_slot(program, term);
+            if (binding->values[slot]) *term = *binding->values[slot];
+            else {
+                formula.ground = false;
+                formula.free_slots |= 1u << slot;
+            }
+        }
+        return intern_formula(program, &formula, out);
+    }
+    if (formula.kind == FORMULA_ALL || formula.kind == FORMULA_EXISTS) {
+        DocumentBinding nested = *binding;
+        nested.values[formula.binder] = NULL;
+        size_t body;
+        MdRelStatus status = bind_document_formula(program, formula.operands[0], &nested, &body);
+        if (status != MD_REL_OK) return status;
+        formula.operands[0] = body;
+        formula.free_slots = program->formulas[body].free_slots & ~(1u << formula.binder);
+        formula.flat = formula.ground = false;
+        formula.quantified = true;
+        return intern_formula(program, &formula, out);
+    }
+    size_t children = formula.count;
+    formula.count = 0;
+    formula.free_slots = 0;
+    formula.ground = true;
+    formula.quantified = false;
+    for (size_t i = 0; i < children; ++i) {
+        size_t child;
+        MdRelStatus status = bind_document_formula(program, formula.operands[i], binding, &child);
+        if (status != MD_REL_OK) return status;
+        formula_add_operand(program, &formula, child);
+    }
+    return intern_formula(program, &formula, out);
+}
+
 static MdRelStatus remember_document_row(const FormulaProgram *program, FormulaRows *set,
                                           size_t index, size_t source, size_t trace,
                                           MdRelTraceOperation operation)
@@ -2125,7 +2169,7 @@ static MdRelStatus remember_document_row(const FormulaProgram *program, FormulaR
 }
 
 static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDocument *document,
-                                          size_t index, size_t source, size_t trace)
+                                          size_t index, size_t source, size_t trace, unsigned scope)
 {
     const Formula formula = program->formulas[index];
     if (formula.kind == FORMULA_AND) {
@@ -2133,7 +2177,7 @@ static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDoc
             size_t child = formula.operands[i];
             size_t part = trace_formula(program->trace, MD_REL_TRACE_AND_ELIM, child,
                                         MD_REL_DOCUMENT_LIMIT, 0, NULL, &trace, 1);
-            MdRelStatus status = collect_quantified_row(program, document, child, source, part);
+            MdRelStatus status = collect_quantified_row(program, document, child, source, part, scope);
             if (status != MD_REL_OK) return status;
         }
         return MD_REL_OK;
@@ -2146,14 +2190,15 @@ static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDoc
         if (n < 0 || (size_t)n >= sizeof witness.value.id) return MD_REL_ERROR;
         MdRelStatus status = remember_document_term(document, &witness);
         if (status != MD_REL_OK) return status;
-        DocumentBinding binding = {.values={&witness}};
-        status = ground_document_formula(program, formula.operands[0], &binding, &index);
+        DocumentBinding binding = {0};
+        binding.values[formula.binder] = &witness;
+        status = bind_document_formula(program, formula.operands[0], &binding, &index);
         if (status != MD_REL_OK) return status;
         size_t witness_trace = trace_formula(program->trace, MD_REL_TRACE_LOCAL_WITNESS, index,
                                               MD_REL_DOCUMENT_LIMIT, 0, NULL, &trace, 1);
-        return collect_quantified_row(program, document, index, source, witness_trace);
+        return collect_quantified_row(program, document, index, source, witness_trace, scope);
     }
-    return remember_document_row(program, &document->scoped[0], index, source, trace, MD_REL_TRACE_NONE);
+    return remember_document_row(program, &document->scoped[scope], index, source, trace, MD_REL_TRACE_NONE);
 }
 
 static MdRelStatus instantiate_universals(FormulaProgram *program, const FormulaRows *universal,
@@ -2199,7 +2244,7 @@ static MdRelStatus prepare_quantified_document(FormulaProgram *program, const si
     }
     for (size_t i = 0; i < count; ++i) {
         size_t trace = trace_formula(program->trace, MD_REL_TRACE_DOCUMENT, material[i], i, 0, NULL, NULL, 0);
-        MdRelStatus status = collect_quantified_row(program, document, material[i], i, trace);
+        MdRelStatus status = collect_quantified_row(program, document, material[i], i, trace, 0u);
         if (status != MD_REL_OK) return status;
     }
     qsort(document->domain, document->terms, sizeof document->domain[0], compare_document_terms);
@@ -2423,11 +2468,12 @@ static MdRelStatus plan_universal_assignments(UniversalPlan *plan, DocumentBindi
     if (depth == plan->slot_count) {
         if (!plan->eligible[scope]) return MD_REL_OK;
         if (program->planning++ == FORMULA_PLAN_WORK) return MD_REL_LIMIT;
-        size_t grounded;
-        MdRelStatus status = ground_document_formula(program, plan->body, binding, &grounded);
-        return status == MD_REL_OK ?
-            remember_document_row(program, &plan->document->scoped[scope], grounded, plan->row.source,
-                                  plan->row.trace, MD_REL_TRACE_ALL_INSTANCE) : status;
+        size_t instantiated;
+        MdRelStatus status = bind_document_formula(program, plan->body, binding, &instantiated);
+        if (status != MD_REL_OK) return status;
+        size_t trace = trace_formula(program->trace, MD_REL_TRACE_ALL_INSTANCE, instantiated,
+                                     plan->row.source, scope, NULL, &plan->row.trace, 1);
+        return collect_quantified_row(program, plan->document, instantiated, plan->row.source, trace, scope);
     }
 
     unsigned slot = plan->slots[depth];
@@ -2925,11 +2971,13 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
         status = quantified ? prepare_quantified_document(&program, material, count, quantified) : MD_REL_ERROR;
         if (scoped) {
             program.document = quantified;
-            for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i) {
-                if (lazy) mark_quantifier_scopes(&program, quantified, query[i], 0u);
-                else status = plan_quantified_formula(&program, quantified, query[i], empty, 0u, &query[i]);
-            }
+            for (size_t i = 0; i < 2; ++i)
+                mark_quantifier_scopes(&program, quantified, query[i], 0u);
             if (status == MD_REL_OK) status = prepare_scoped_universals(&program, quantified);
+            if (!lazy) {
+                for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
+                    status = plan_quantified_formula(&program, quantified, query[i], empty, 0u, &query[i]);
+            }
         } else {
             for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
                 status = prepare_quantified_query(&program, quantified, query[i], &quantified_queries[i]);
