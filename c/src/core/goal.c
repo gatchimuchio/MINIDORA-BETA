@@ -25,7 +25,7 @@ typedef struct {
     int rule, operands[3];
     size_t arity;
     GoalOperation operation;
-    bool visiting, required, observed, input_invalid, input_changed;
+    bool visiting, resolving, required, observed, input_invalid, input_changed, input_bound;
     MdGoalValue value;
 } GoalNode;
 
@@ -34,6 +34,8 @@ typedef struct {
     int order[MD_GOAL_STEP_LIMIT];
     size_t count, steps;
     MdGoalStorage storage;
+    const MdJson *program, *current, *previous;
+    int rules, inputs, previous_inputs;
     bool typed, selective;
     MdGoalRead reader;
     void *context;
@@ -196,6 +198,9 @@ static const char *require(Goal *g,const MdJson *j,int rules,int node)
         int operand=j->nodes[head].next;
         for (size_t i=0;i<q->arity;++i,operand=j->nodes[operand].next) {
             q->operands[i]=slot(g,name(j,operand));
+            bool deferred=(q->operation==GOAL_SELECT && i>0u) ||
+                          ((q->operation==GOAL_AND || q->operation==GOAL_OR) && i==1u);
+            if (deferred) continue;
             const char *stop=require(g,j,rules,q->operands[i]);
             if (stop) return stop;
         }
@@ -354,9 +359,11 @@ static const char *bind_inputs(Goal *g,const MdJson *j,int inputs,const MdJson *
     bool changed=false;
     for (size_t i=0;i<g->count;++i) {
         GoalNode *q=&g->nodes[i];
+        if ((g->selective && !q->required) || q->input_bound) continue;
         int n=md_json_get(j,inputs,q->name);
         if (q->rule>=0) {
             if (n>=0) return "GOAL_DEFINITION_INVALID";
+            q->input_bound=true;
             continue;
         }
         q->input_invalid=!input_value(g,j,n,g->typed,&q->value);
@@ -369,8 +376,9 @@ static const char *bind_inputs(Goal *g,const MdJson *j,int inputs,const MdJson *
                              (!q->input_invalid && !earlier_invalid && !equal(g,&q->value,&earlier));
             changed|=q->input_changed;
         }
+        q->input_bound=true;
     }
-    return prior && !changed ? "GOAL_INPUT_UNCHANGED" : NULL;
+    return prior && !changed && !g->selective ? "GOAL_INPUT_UNCHANGED" : NULL;
 }
 
 static void write_bytes(MdWriter *w,const char *bytes,size_t length)
@@ -598,46 +606,63 @@ static MdStatus resolve(Goal *g,int index,const char **reason)
 {
     GoalNode *q=&g->nodes[index];
     q->observed=true;
+    if (q->resolving) {
+        *reason="GOAL_DEPENDENCY_CYCLE";
+        g->stopped=index;
+        return MD_OK;
+    }
     if (q->value.kind) return MD_OK;
     if (q->rule<0) {
         *reason=q->input_invalid ? "GOAL_CONDITIONAL_INPUT_INVALID" : "GOAL_INPUT_MISSING";
         g->stopped=index;
         return MD_OK;
     }
+    q->resolving=true;
     int used[2]={q->operands[0],q->arity>1u ? q->operands[1] : -1};
     MdStatus status=resolve(g,used[0],reason);
-    if (status!=MD_OK || *reason) return status;
+    if (status!=MD_OK || *reason) goto done;
     if (q->operation==GOAL_SELECT) {
         const MdGoalValue *condition=&g->nodes[used[0]].value;
         if (condition->kind!=MD_GOAL_BOOLEAN) {
             *reason="GOAL_OPERATION_TYPE_MISMATCH";
             g->stopped=index;
-            return MD_OK;
+            goto done;
         }
         used[1]=q->operands[value_data(&g->storage,condition)[0]=='1' ? 1 : 2];
     } else if (q->operation==GOAL_NOT) {
         status=advance(g,q,used,1u,reason);
         if (*reason) g->stopped=index;
-        return status;
+        goto done;
     } else if (q->operation==GOAL_AND || q->operation==GOAL_OR) {
         const MdGoalValue *condition=&g->nodes[used[0]].value;
         if (condition->kind!=MD_GOAL_BOOLEAN) {
             *reason="GOAL_OPERATION_TYPE_MISMATCH";
             g->stopped=index;
-            return MD_OK;
+            goto done;
         }
         bool value=value_data(&g->storage,condition)[0]=='1';
         if ((q->operation==GOAL_AND && !value) || (q->operation==GOAL_OR && value)) {
             used[1]=-1;
             status=advance(g,q,used,1u,reason);
             if (*reason) g->stopped=index;
-            return status;
+            goto done;
+        }
+    }
+    if (q->operation==GOAL_SELECT || q->operation==GOAL_AND || q->operation==GOAL_OR) {
+        const char *stop=require(g,g->program,g->rules,used[1]);
+        if (!stop) stop=bind_inputs(g,g->current,g->inputs,g->previous,g->previous_inputs);
+        if (stop) {
+            *reason=stop;
+            g->stopped=index;
+            goto done;
         }
     }
     status=resolve(g,used[1],reason);
-    if (status!=MD_OK || *reason) return status;
+    if (status!=MD_OK || *reason) goto done;
     status=advance(g,q,used,2u,reason);
     if (*reason) g->stopped=index;
+done:
+    q->resolving=false;
     return status;
 }
 
@@ -706,6 +731,12 @@ MdStatus md_goal_evaluate(const MdJson *program,int definition,const MdJson *cur
     g->reader=reader;
     g->context=context;
     g->proof=&proof;
+    g->program=program;
+    g->current=current;
+    g->previous=previous;
+    g->rules=rules;
+    g->inputs=inputs;
+    g->previous_inputs=old;
     g->available=soft<maximum ? soft : maximum;
     g->extra=extra;
     g->maximum=maximum;
