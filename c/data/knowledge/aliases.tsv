@@ -1,4 +1,4 @@
-minidora-topic-alias-v1	base-20261130-v1
+minidora-topic-alias-v1	base-20261210-v2
 role	定義	definition
 role	定義	ratio
 role	定義	factor
@@ -157,6 +157,7 @@ alias	tonnes	unit.tonne
 alias	utc day	calendar.utc.day
 alias	utc日	calendar.utc.day
 alias	water condensation	cycle.water.condensation
+alias	water cycle	cycle.water
 alias	water evaporation	cycle.water.evaporation
 alias	water infiltration	cycle.water.infiltration
 alias	うるう年	calendar.gregorian.year
@@ -208,8 +209,10 @@ alias	日	unit.day
 alias	時間	unit.hour
 alias	暦年	calendar.gregorian.year
 alias	水の凝結	cycle.water.condensation
+alias	水の循環	cycle.water
 alias	水の浸透	cycle.water.infiltration
 alias	水の蒸発	cycle.water.evaporation
+alias	水循環	cycle.water
 alias	浸透	cycle.water.infiltration
 alias	液体の降水	cycle.water.liquid-precipitation
 alias	秒	unit.second
