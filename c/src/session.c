@@ -109,6 +109,7 @@ struct MdSession {
     const char *purpose_utterance;
     bool purpose_wasm_granted;
     char *ancestors[MD_MAX_TURNS];
+    size_t branch_turns[MD_MAX_TURNS];
     size_t ancestor_count;
     bool committed[MD_MAX_TURNS], cancelled_head;
     size_t generation;
@@ -4004,7 +4005,8 @@ static bool enter_branch(MdSession *s,const char *target)
         if (!strcmp(s->ancestors[i],target)) return false;
     char *parent=md_copy(s->scope.conversation);
     if (!parent) return false;
-    s->ancestors[s->ancestor_count++]=parent;
+    s->ancestors[s->ancestor_count]=parent;
+    s->branch_turns[s->ancestor_count++]=s->accepted_turns;
     for (size_t i=0;i<s->accepted_turns;++i) {
         MdRecorded *r=&s->records[i];
         MdRetainedInput *retained=&s->retained[i];
@@ -4581,10 +4583,17 @@ bool md_session_document_original(const MdSession *s,const char *id,const void *
 
 const char *md_session_branch_info(const MdSession *s) { return s ? s->branch_info : NULL; }
 
+static const char *branch_source_case(const MdSession *s,size_t turn)
+{
+    for (size_t i=0;i<s->ancestor_count;++i)
+        if (turn<=s->branch_turns[i]) return s->ancestors[i];
+    return s->scope.conversation;
+}
+
 bool md_session_can_fork(const MdSession *s)
 {
     if (!s || !s->journal || s->cancelled_head) return false;
-    for (size_t i=s->inherited_turns;i<s->accepted_turns;++i)
+    for (size_t i=0;i<s->accepted_turns;++i)
         if (s->committed[i]) return true;
     return false;
 }
@@ -4594,20 +4603,26 @@ bool md_session_fork(MdSession *s,const char *target,const char *path,const char
 {
     if (!s || !s->journal || !path || !marker || !target || !md_identifier(target,strlen(target)) ||
         !strcmp(s->scope.conversation,target) || s->cancelled_head) return false;
+    for (size_t i=0;i<s->ancestor_count;++i)
+        if (!strcmp(s->ancestors[i],target)) return false;
     size_t turn=history_turn(s,result_id);
-    if (turn<=s->inherited_turns || !s->committed[turn-1]) return false;
+    if (!turn || !s->committed[turn-1]) return false;
+    MdScope source=s->scope;
+    const char *source_case=branch_source_case(s,turn);
+    if (!source_case || strlen(source_case)>MD_ID_LIMIT) return false;
+    memcpy(source.conversation,source_case,strlen(source_case)+1u);
     size_t bytes;
     char hash[65];
     char *prefix=md_journal_prefix(s->journal,turn,&bytes);
     bool valid=prefix && md_artifact_sha256(prefix,bytes,hash) &&
-               branch_marker(&s->scope,target,turn,hash,marker);
+               branch_marker(&source,target,turn,hash,marker);
     /* Validate the complete destination projection before making it visible.
      * A longer case name may make an inherited record unrepresentable. */
-    MdSession *preview=valid ? session_create(s->scope.actor,s->scope.conversation,s->english?"en":"ja") : NULL;
+    MdSession *preview=valid ? session_create(source.actor,source.conversation,s->english?"en":"ja") : NULL;
     if (preview) {
         preview->knowledge=s->knowledge;
         valid=md_journal_replay_prefix(prefix,bytes,replay_group,preview) &&
-              !strcmp(preview->scope.conversation,s->scope.conversation) &&
+              !strcmp(preview->scope.conversation,source.conversation) &&
               replay_group(preview,NULL,hash,marker,NULL,NULL);
         preview->knowledge=NULL;
         md_session_close(preview);
