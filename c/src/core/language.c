@@ -59,7 +59,8 @@ typedef MdJapaneseVerbClass Conjugation;
 #define V_KURU MD_JAPANESE_VERB_KURU
 #define V_IKU MD_JAPANESE_VERB_IKU
 enum { ARG_DIRECT = 1, ARG_DESTINATION = 2, ARG_RECIPIENT = 4, ARG_SITE = 8, ARG_SUBJECT = 16,
-       ARG_REASON = 32, ARG_TOPIC = 64, ARG_INTERLOCUTOR = 128, ARG_SOURCE = 256 };
+       ARG_REASON = 32, ARG_TOPIC = 64, ARG_INTERLOCUTOR = 128, ARG_SOURCE = 256,
+       ARG_UNRESOLVED = 512 };
 enum { PLACE_TYPES = MD_SEM_LOCATION | MD_SEM_ORGANIZATION };
 enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
        VB_SUBJECT_CONVEYANCE = 8, VB_LINK_BOARDABLE = 16,
@@ -441,7 +442,7 @@ typedef struct {
     bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
     bool observations, nominal_relations, nominal_relation_chains;
-    bool interaction_activity, dialogue_references;
+    bool interaction_activity, dialogue_references, unbound_predicate_arguments;
     bool compose_dialogue;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
@@ -2960,6 +2961,13 @@ static Slice after_japanese_constituent(Slice rest, const Clause *c) {
 
 static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *topic);
 
+static unsigned unbound_japanese_argument_role(const ArgumentRelation *relation) {
+    if (!relation) return 0u;
+    if ((relation->japanese && !strcmp(relation->japanese,"に")) ||
+        (relation->japanese && !strcmp(relation->japanese,"について"))) return ARG_UNRESOLVED;
+    return relation->role;
+}
+
 static bool japanese_arguments(Slice s, Clause *c) {
     s = trim(s);
     if (c->interaction_activity && c->mood==QUESTION && !c->time_question &&
@@ -3045,11 +3053,13 @@ static bool japanese_arguments(Slice s, Clause *c) {
     Verb frame = verb_argument_frame(c);
     for (size_t i = 0; i < count; ++i) {
         const ArgumentRelation *p = &particles[i];
-        unsigned role = (c->place ? ARG_DESTINATION : frame.roles) & p->role;
+        unsigned role = c->unbound_predicate_arguments ? unbound_japanese_argument_role(p) :
+                        (c->place ? ARG_DESTINATION : frame.roles) & p->role;
         if (p->japanese && !strcmp(p->japanese,"へ") && c->verb &&
             (frame.roles & ARG_RECIPIENT) && !(frame.roles & ARG_DESTINATION))
             role = ARG_RECIPIENT;
-        bool site = c->semantic_roles && p->role == ARG_SITE && !role;
+        bool site = c->semantic_roles && p->role == ARG_SITE &&
+                    (c->unbound_predicate_arguments || !role);
         if (site) {
             if (present(&c->site) || c->locative == LOCATIVE_SITE) continue;
             role = ARG_SITE;
@@ -3796,6 +3806,8 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                     .composite_predicates=options->composite_predicates,
                      .nominal_relations=options->nominal_relations,
                      .nominal_relation_chains=options->nominal_relation_chains,
+                     .interaction_activity=options->interaction_activity,
+                     .unbound_predicate_arguments=options->interaction_activity,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
                     .reader_commas=options->reader_commas};
 }
@@ -3854,8 +3866,11 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
 
 static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
     static const Verb slots = {.roles=ARG_DIRECT};
-    static const char *const finite[] = {
-        "ました","ません","した","なかった","ます","ない","った","いた","んだ","いだ","た","る","く","す"
+    static const struct { const char *ending; Tense tense; bool negative; } finite[] = {
+        {"ました",PAST,false},{"ません",PRESENT,true},{"した",PAST,false},{"なかった",PAST,true},
+        {"ます",PRESENT,false},{"ない",PRESENT,true},{"った",PAST,false},{"いた",PAST,false},
+        {"んだ",PAST,false},{"いだ",PAST,false},{"た",PAST,false},{"る",PRESENT,false},
+        {"く",PRESENT,false},{"す",PRESENT,false}
     };
     if (!consume_suffix(&raw,"。") && !consume_suffix(&raw,"！")) (void)consume_suffix(&raw,".");
     for (size_t at = 0; at < raw.bytes; ++at) {
@@ -3866,18 +3881,29 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         Slice ending = verb;
         bool directive = (consume_suffix(&ending,"てください") || consume_suffix(&ending,"でください")) &&
                          ending.bytes != 0;
+        const size_t form_count=sizeof(finite)/sizeof(*finite);
+        size_t form=form_count;
         bool framed = false;
-        for (size_t i = 0; !directive && !framed && i < sizeof(finite)/sizeof(*finite); ++i) {
+        for (size_t i = 0; !directive && !framed && i < form_count; ++i) {
             ending = verb;
-            framed = consume_suffix(&ending,finite[i]) && ending.bytes != 0;
+            framed = consume_suffix(&ending,finite[i].ending) && ending.bytes != 0;
+            if (framed) form=i;
         }
         if (!directive && !framed) continue;
 
         Clause clause = opaque_grammar(options);
         clause.verb = &slots;
         clause.mood = directive ? DIRECTIVE : STATEMENT;
+        if (framed) {
+            clause.finite_surface=verb;
+            clause.tense=finite[form].tense;
+            clause.negative=finite[form].negative;
+        }
         if (!prefix.bytes || !japanese_arguments(prefix,&clause)) continue;
-        if (!directive && !present(&clause.subject)) continue;
+        if (!directive && !present(&clause.subject) &&
+            !(options->interaction_activity &&
+              (present(&clause.object) || present(&clause.location) || present(&clause.site) ||
+               clause.argument_count))) continue;
         if (directive && !present(&clause.object)) continue;
         clause.verb = NULL;
         *out = clause;
@@ -7728,6 +7754,15 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
     }
     const SentenceNode *node = &sentence.nodes[0];
     const Clause *c = &node->clause;
+    if (node->opaque && c->interaction_activity && c->finite_surface.bytes &&
+        c->mood == STATEMENT && !c->negative && c->tense != FUTURE) {
+        Slice term = c->interaction_object.bytes ? c->interaction_object : c->finite_surface;
+        *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,
+            .subject=dialogue_subject(c->subject.head.pronoun),.tense=c->tense,.time=c->time,
+            .actor=c->interaction_subject,.term=term,.counterpart=c->interaction_counterpart,
+            .temporal=c->time_surface,.topic=MD_LANGUAGE_TOPIC_ACTIVITY};
+        return true;
+    }
     if (node->grouped || node->opaque || !c->verb || !c->finite_surface.bytes ||
         c->mood != STATEMENT || c->negative || c->ability || c->ambiguous_tense ||
         c->tense == FUTURE) return false;
