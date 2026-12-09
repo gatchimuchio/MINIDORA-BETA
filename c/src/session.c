@@ -2006,15 +2006,13 @@ static bool actor_request(MdSession *s,size_t turn,size_t bytes,MdInput *input)
 
 static const char attachment_prefix[]="{\"保管\":\"添付資材.v1\",\"形式\":\"";
 
-static bool pdf_evidence_page(const void *data,size_t bytes,MdPdfBundle *bundle,MdPdfPage *page)
+static bool pdf_evidence_page(const void *data,size_t bytes,size_t page_number,
+                              MdPdfBundle *bundle,MdPdfPage *page)
 {
-    if (!md_pdf_bundle_read(data,bytes,bundle) || !md_pdf_bundle_page(bundle,bundle->count-1u,page))
+    if (!md_pdf_bundle_read(data,bytes,bundle) ||
+        !md_pdf_bundle_page(bundle,page_number ? page_number-1u : bundle->count-1u,page))
         return false;
-    if (page->bytes>MD_DOCUMENT_LIMIT) {
-        page->projection.external_text_bytes=page->bytes;
-        page->text="";
-        page->bytes=0;
-    }
+    md_pdf_page_externalize(page);
     return true;
 }
 
@@ -3735,7 +3733,7 @@ MdStatus md_session_submit_pdf(MdSession *s,const char *label,const char *source
     *out=(MdResult){0};
     MdPdfBundle bundle;
     MdPdfPage page;
-    if (!pdf_evidence_page(data,bytes,&bundle,&page)) return MD_REJECTED;
+    if (!pdf_evidence_page(data,bytes,0,&bundle,&page)) return MD_REJECTED;
     const DocumentInput document={.label=label,.source=source,.projection=&page.projection};
     return submit_attachment(s,&document,data,bytes,MD_ATTACHMENT_PDF,page.bytes ? page.text : "",
                              page.bytes,MD_INPUT_C40_R2,out);
@@ -4100,8 +4098,26 @@ bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOS
             (doc.projection>=0 && !md_document_projection_read(&j,doc.projection,&projection))) return false;
         const DocumentInput document={.label=doc.label->text,.source=doc.source?doc.source->text:NULL,
                                       .projection=doc.projection>=0?&projection:NULL};
+        const MdPurposePdfBundle *pdf_source=NULL;
+        MdPdfPage pdf_page;
+        unsigned char *pdf_copy=NULL;
+        if (doc.external_text_bytes) {
+            if (doc.projection<0 || !md_purpose_pdf_source(p,&projection,&pdf_source,&pdf_page) ||
+                pdf_source->size>MD_STRUCTURED_REPORT_LIMIT) return false;
+            pdf_copy=malloc(pdf_source->size);
+            if (!pdf_copy) return false;
+            memcpy(pdf_copy,pdf_source->data,pdf_source->size);
+            s->attachment=(MdJournalBlob){pdf_copy,pdf_source->size,MD_JOURNAL_BLOB_GENERIC};
+            s->attachment_kind=MD_ATTACHMENT_PDF;
+        }
+        size_t prior_turns=s->accepted_turns;
         MdStatus status=session_step(s,doc.text->text,doc.text->text_len,false,NULL,
                                      doc.csv ? MD_INPUT_C70_R41 : MD_INPUT_C40_R2,&document,false,&result);
+        s->attachment=(MdJournalBlob){0};
+        s->attachment_kind=MD_ATTACHMENT_NONE;
+        bool adopted=pdf_copy && s->accepted_turns>prior_turns &&
+                     s->records[prior_turns].binary==pdf_copy;
+        if (pdf_copy && !adopted) free(pdf_copy);
         md_result_release(&result);
         if (status!=MD_OK || !md_make_id(ids[i],"evidence",s->accepted_turns)) return false;
     }
@@ -4206,7 +4222,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         const char *version=text_field(j,pdf_marker,"版");
         if (!document || structured || projected<0 || !version || strcmp(version,"PDF.v1") ||
             !blob || blob->kind!=MD_JOURNAL_BLOB_GENERIC || s->attachment.data ||
-            !pdf_evidence_page(blob->data,blob->size,&pdf_bundle,&pdf_page) ||
+            !pdf_evidence_page(blob->data,blob->size,projection.page_number,&pdf_bundle,&pdf_page) ||
             pdf_page.projection.external_text_bytes!=projection.external_text_bytes ||
             pdf_page.bytes!=text->text_len ||
             (pdf_page.bytes && memcmp(pdf_page.text,text->text,pdf_page.bytes))) return false;

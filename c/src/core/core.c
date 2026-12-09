@@ -1206,7 +1206,8 @@ static const char *document_source_bytes(const MdRecorded *record,const MdDocume
         *length=0;
         if (record->attachment_kind!=MD_ATTACHMENT_PDF ||
             !md_pdf_bundle_read(record->binary,record->binary_size,&bundle) ||
-            !md_pdf_bundle_page(&bundle,bundle.count-1u,&page) ||
+            !document->page_number || document->page_number>bundle.count ||
+            !md_pdf_bundle_page(&bundle,document->page_number-1u,&page) ||
             page.bytes!=document->external_text_bytes) return NULL;
         *length=page.bytes;
         return page.text;
@@ -7784,17 +7785,28 @@ static MdStatus evaluate_purpose(const RequestContext *ctx,const MdJson *j,int o
     for (int i=j->nodes[refs].child;i>=0;i=j->nodes[i].next) {
         const char *id=identifier_node(j,i);
         MdJson saved; MdDocumentView doc; const MdRecorded *record=NULL;
-        MdDocumentProjection projection;
+        MdDocumentProjection projection={0};
         if (!id) { status=MD_REJECTED; break; }
         status=find_document(ctx,id,&saved,&doc,&record);
         if (status!=MD_OK) break;
         if (!record || !record->active) { *reason="DOCUMENT_NOT_AVAILABLE"; break; }
         if (doc.has_confidence) { *reason="DOCUMENT_NOT_AVAILABLE"; break; }
-        if (record->attachment_kind==MD_ATTACHMENT_TEXT || doc.external_text_bytes) {
+        if (record->attachment_kind==MD_ATTACHMENT_TEXT) {
             *reason="DOCUMENT_RESOURCE_LIMIT";break;
         }
-        if ((doc.projection>=0 && !md_document_projection_read(&saved,doc.projection,&projection)) ||
-            !md_document_encode(&neutral,p->count+1,doc.label->text,doc.source?doc.source->text:NULL,
+        if (doc.projection>=0 && !md_document_projection_read(&saved,doc.projection,&projection)) {
+            status=MD_REJECTED; break;
+        }
+        if (doc.external_text_bytes) {
+            const MdPurposePdfBundle *pdf_source;
+            MdPdfPage pdf_page;
+            if (record->attachment_kind!=MD_ATTACHMENT_PDF || !record->binary ||
+                !md_purpose_add_pdf(p,record->binary,record->binary_size,projection.sha256) ||
+                !md_purpose_pdf_source(p,&projection,&pdf_source,&pdf_page)) {
+                *reason="DOCUMENT_RESOURCE_LIMIT"; break;
+            }
+        }
+        if (!md_document_encode(&neutral,p->count+1,doc.label->text,doc.source?doc.source->text:NULL,
                                 doc.text->text,doc.text->text_len,doc.projection>=0?&projection:NULL,doc.csv,
                                 p->documents[p->count])) { status=MD_REJECTED; break; }
         details->source_ids[p->count++]=record->id;

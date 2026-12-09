@@ -42,13 +42,14 @@ typedef struct {
 /* All ranges are borrowed from the validated journal attachment. */
 bool md_pdf_bundle_read(const void *data,size_t bytes,MdPdfBundle *out);
 bool md_pdf_bundle_page(const MdPdfBundle *bundle,size_t index,MdPdfPage *page);
+void md_pdf_page_externalize(MdPdfPage *page);
 bool md_pdf_bundle_pack(const void *original,size_t bytes,const MdPdfPage *pages,size_t count,
                         MdBinaryOutput *output);
 
 typedef struct {
     const MdJsonNode *label, *source, *text;
     int projection;
-    size_t external_text_bytes;
+    size_t external_text_bytes, page_number;
     bool csv;
     unsigned confidence; /* Millionths, present only when has_confidence is true. */
     bool has_confidence;

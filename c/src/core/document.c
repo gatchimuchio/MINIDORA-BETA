@@ -1129,6 +1129,15 @@ bool md_pdf_bundle_page(const MdPdfBundle *bundle,size_t index,MdPdfPage *page)
     return true;
 }
 
+void md_pdf_page_externalize(MdPdfPage *page)
+{
+    if (page && page->text && page->bytes>MD_DOCUMENT_LIMIT) {
+        page->projection.external_text_bytes=page->bytes;
+        page->text="";
+        page->bytes=0;
+    }
+}
+
 bool md_pdf_bundle_read(const void *data,size_t bytes,MdPdfBundle *out)
 {
     if (!data || !out || bytes<PDF_BUNDLE_HEADER || bytes>MD_STRUCTURED_REPORT_LIMIT ||
@@ -1204,6 +1213,7 @@ bool md_document_read(const MdJson *j, MdDocumentView *d) {
     if (d->projection >= 0 && (web || !md_document_projection_read(j,d->projection,&projection)))
         return false;
     d->external_text_bytes=projection.external_text_bytes;
+    d->page_number=projection.page_number;
     d->label = string_value(j,md_json_get(j,doc,"名称"));
     int content=md_json_get(j,doc,"本文");
     d->text=content>=0 && j->nodes[content].kind==MD_JSON_STRING ? &j->nodes[content] : NULL;

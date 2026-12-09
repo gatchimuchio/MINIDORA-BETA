@@ -6,15 +6,28 @@
 #define MD_PURPOSE_DOCUMENTS 8
 #define MD_PURPOSE_HOSTS 16
 typedef struct {
+    const void *data;
+    size_t size;
+    char original_sha256[65], bundle_sha256[65];
+    bool owned;
+} MdPurposePdfBundle;
+typedef struct {
     char name[97], query[513], version[65];
     char hosts[MD_PURPOSE_HOSTS][MD_WEB_HOST_LIMIT+1];
     size_t host_count, count;
+    unsigned storage_version;
+    size_t pdf_count;
+    MdPurposePdfBundle pdf[MD_PURPOSE_DOCUMENTS];
     bool write_files, wasm;
     char documents[MD_PURPOSE_DOCUMENTS][MD_WIRE_CAP];
 } MdPurpose;
 
 bool md_purpose_load(const char *directory,const char *actor,const char *name,MdPurpose *out);
 bool md_purpose_save(const char *directory,const char *actor,MdPurpose *profile);
+void md_purpose_release(MdPurpose *profile);
+bool md_purpose_add_pdf(MdPurpose *profile,const void *data,size_t bytes,const char *original_sha256);
+bool md_purpose_pdf_source(const MdPurpose *profile,const MdDocumentProjection *projection,
+                           const MdPurposePdfBundle **bundle,MdPdfPage *page);
 bool md_purpose_host(const MdPurpose *profile,const char *host);
 bool md_purpose_request(const char *text);
 bool md_purpose_header(const char *actor,const MdPurpose *profile,char out[MD_WIRE_CAP]);

@@ -596,6 +596,7 @@ static bool profile_command(MdSession *s,PurposeChoice *choice,const char *direc
                                      diagnostic(locale,"用途は未選択です。","No profile selected."));
     choice->selected=false; choice->held=true;
     md_session_restrict_purpose(s,NULL,false);
+    md_purpose_release(&choice->profile);
     if (!take_word(&command,&name)) return false;
     if (!strcmp(action,"off")) {
         if (name) return false;
@@ -637,7 +638,10 @@ static bool profile_command(MdSession *s,PurposeChoice *choice,const char *direc
                 bundle.count>MD_PURPOSE_DOCUMENTS-p->count) return false;
             for (size_t page=0;page<bundle.count;++page) {
                 MdPdfPage view;
-                if (!md_pdf_bundle_page(&bundle,page,&view) ||
+                if (!md_pdf_bundle_page(&bundle,page,&view)) return false;
+                md_pdf_page_externalize(&view);
+                if ((view.projection.external_text_bytes &&
+                     !md_purpose_add_pdf(p,parts[i].binary,parts[i].binary_size,view.projection.sha256)) ||
                     !md_document_encode(&neutral,p->count+1u,a->label,a->source,view.text,view.bytes,
                                         &view.projection,false,p->documents[p->count])) return false;
                 ++p->count;
@@ -1317,6 +1321,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                 choice->selected=false;
                 choice->held=true;
                 md_session_restrict_purpose(session,NULL,false);
+                md_purpose_release(&choice->profile);
                 (void)put_line(stderr,diagnostic(locale,"用途を確定できません。選び直すか /profile off で解除してください。",
                                                   "Profile unresolved. Select a saved profile or use /profile off."));
                 exit_status=MD_REJECTED;
@@ -1346,6 +1351,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
 
     md_session_close(session);
+    if (choice) md_purpose_release(&choice->profile);
     free(choice);
     return exit_status;
 }
