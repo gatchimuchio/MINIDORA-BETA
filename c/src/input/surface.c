@@ -1471,6 +1471,24 @@ static bool chat_target(Cursor c, MdSurfaceSpan *span, MdSurfaceTargetKind *kind
     return true;
 }
 
+static bool chat_translation_target(Cursor c, MdSurface *out)
+{
+    if (chat_target(c,&out->object,&out->object_kind,false)) {
+        if (out->object_kind == MD_SURFACE_TARGET_TOPIC)
+            out->object_kind = MD_SURFACE_TARGET_TEXT;
+        return true;
+    }
+    if (c.at == c.end) return false;
+    for (size_t i = c.at; i < c.end; ++i) {
+        TokenKind token = c.tokens[i].kind;
+        if ((token == AND || token == COMMA || token == ALSO) && i+1u < c.end &&
+            c.tokens[i+1u].kind == CHAT_ACTION) return false;
+    }
+    out->object = (MdSurfaceSpan){c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
+    out->object_kind = MD_SURFACE_TARGET_TEXT;
+    return true;
+}
+
 static bool chat_amount(Cursor *c, size_t *out);
 
 static bool numbered_id(const Cursor *c, size_t at, const char *prefix, bool part)
@@ -2704,6 +2722,8 @@ static bool chat_targets(Cursor c, MdSurface *out)
             c = focus;
         }
     }
+    if (c.profile.c70_revision >= 114u && !strcmp(out->operation,"翻訳"))
+        return chat_translation_target(c,out);
     return chat_target(c,&out->object,&out->object_kind,topic_action(out->operation));
 }
 
@@ -2876,13 +2896,20 @@ static bool chat_action_body(Cursor c, MdSurface *out)
 
 static bool object_and_modifiers(Cursor c, MdSurface *out, bool require_modifiers)
 {
-    for (size_t i = c.at; i < c.end; ++i) {
+    bool translation = c.profile.c70_revision >= 114u && out->operation &&
+                       !strcmp(out->operation,"翻訳");
+    size_t count = c.end-c.at;
+    for (size_t step = 0; step < count; ++step) {
+        size_t i = translation ? c.end-1u-step : c.at+step;
         if (c.tokens[i].kind != OBJECT || (require_modifiers && i+1 == c.end)) continue;
         Cursor target = c, modifiers = c;
         target.end = i;
         modifiers.at = i+1;
         MdSurface trial = *out;
-        if (chat_modifiers(modifiers,&trial) && chat_targets(target,&trial)) { *out = trial; return true; }
+        if (!chat_modifiers(modifiers,&trial) || (translation && trial.unresolved_constraint.end) ||
+            !chat_targets(target,&trial)) continue;
+        *out = trial;
+        return true;
     }
     return false;
 }
