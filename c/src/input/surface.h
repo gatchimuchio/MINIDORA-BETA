@@ -5,13 +5,14 @@
 
 typedef struct { size_t begin, end; } MdSurfaceSpan;
 
-typedef struct {
-    MdSurfaceSpan name, predecessor;
-    unsigned duration_minutes, people;
-    bool duration_present, people_present, predecessor_present;
-} MdSurfacePlanTask;
-
 enum { MD_SURFACE_PLAN_TASK_LIMIT = 10 };
+
+typedef struct {
+    MdSurfaceSpan name, predecessors[MD_SURFACE_PLAN_TASK_LIMIT];
+    unsigned duration_minutes, people;
+    size_t predecessor_count;
+    bool duration_present, people_present;
+} MdSurfacePlanTask;
 
 typedef struct {
     unsigned dialogue_revision;

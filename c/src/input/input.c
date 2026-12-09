@@ -926,9 +926,12 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                         md_write(w,",\"人数\":");
                         write_surface_uint(w,task->people);
                     }
-                    if (task->predecessor_present) {
+                    if (task->predecessor_count) {
                         md_write(w,",\"先行\":[");
-                        write_span(w,source,task->predecessor);
+                        for (size_t predecessor=0;predecessor<task->predecessor_count;++predecessor) {
+                            if (predecessor) md_write(w,",");
+                            write_span(w,source,task->predecessors[predecessor]);
+                        }
                         md_write(w,"]");
                     }
                     md_write(w,"}");
@@ -962,9 +965,12 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                 write_span(w,source,task->name);
                 md_write(w,",\"所要分\":");
                 write_surface_uint(w,task->duration_minutes);
-                if (task->predecessor.end) {
+                if (task->predecessor_count) {
                     md_write(w,",\"先行\":[");
-                    write_span(w,source,task->predecessor);
+                    for (size_t predecessor=0;predecessor<task->predecessor_count;++predecessor) {
+                        if (predecessor) md_write(w,",");
+                        write_span(w,source,task->predecessors[predecessor]);
+                    }
                     md_write(w,"]");
                 }
                 md_write(w,"}");

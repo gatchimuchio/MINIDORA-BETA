@@ -6429,13 +6429,46 @@ static bool plan_span_same_text(Cursor c,MdSurfaceSpan left,MdSurfaceSpan right)
     return a && a==b && !memcmp(c.source+left.begin,c.source+right.begin,a);
 }
 
-static bool plan_dependency(Cursor c,bool *present,MdSurfaceSpan *task_name,
-                            MdSurfaceSpan *predecessor)
+static bool plan_span_sets_same_text(Cursor c,const MdSurfaceSpan *left,size_t left_count,
+                                     const MdSurfaceSpan *right,size_t right_count)
 {
-    if (!present || !task_name || !predecessor) return false;
+    if (left_count!=right_count) return false;
+    for (size_t i=0;i<left_count;++i) {
+        bool found=false;
+        for (size_t j=0;j<right_count;++j)
+            if (plan_span_same_text(c,left[i],right[j])) { found=true; break; }
+        if (!found) return false;
+    }
+    return true;
+}
+
+static bool plan_dependency_list(Cursor c,size_t first,size_t last,
+                                 MdSurfaceSpan *predecessors,size_t *count)
+{
+    if (!predecessors || !count || first>last || last>c.end) return false;
+    *count=0;
+    size_t start=first;
+    for (size_t stop=first;stop<=last;++stop) {
+        if (stop<last && c.tokens[stop].kind!=AND) continue;
+        MdSurfaceSpan name=plan_label(c,start,stop);
+        if (!name.end || name.end<=name.begin || name.end-name.begin>96u ||
+            *count==MD_SURFACE_PLAN_TASK_LIMIT) return false;
+        for (size_t i=0;i<*count;++i)
+            if (plan_span_same_text(c,predecessors[i],name)) return false;
+        predecessors[(*count)++]=name;
+        start=stop+1u;
+    }
+    return *count!=0;
+}
+
+static bool plan_dependency(Cursor c,bool *present,MdSurfaceSpan *task_name,
+                            MdSurfaceSpan *predecessors,size_t *predecessor_count)
+{
+    if (!present || !task_name || !predecessors || !predecessor_count) return false;
     *present=false;
     *task_name=(MdSurfaceSpan){0};
-    *predecessor=(MdSurfaceSpan){0};
+    *predecessor_count=0;
+    for (size_t i=0;i<MD_SURFACE_PLAN_TASK_LIMIT;++i) predecessors[i]=(MdSurfaceSpan){0};
     size_t relation=SIZE_MAX;
     bool japanese_relation=false;
     for (size_t i=c.at;i<c.end;++i) {
@@ -6447,13 +6480,16 @@ static bool plan_dependency(Cursor c,bool *present,MdSurfaceSpan *task_name,
     if (relation==SIZE_MAX) return true;
     *present=true;
     size_t duration=plan_duration_anchor(c,c.at,relation);
+    size_t predecessor_first=0,predecessor_last=0;
     if (!japanese_relation) {
         if (duration!=SIZE_MAX) {
             *task_name=plan_label(c,c.at,duration);
-            *predecessor=plan_label(c,duration+2u,relation);
+            predecessor_first=duration+2u;
+            predecessor_last=relation;
         } else {
             *task_name=plan_label(c,c.at,relation);
-            *predecessor=plan_label(c,relation+1u,c.end);
+            predecessor_first=relation+1u;
+            predecessor_last=c.end;
         }
     } else {
         size_t particle=SIZE_MAX;
@@ -6464,19 +6500,42 @@ static bool plan_dependency(Cursor c,bool *present,MdSurfaceSpan *task_name,
         }
         if (particle!=SIZE_MAX) {
             *task_name=plan_label(c,c.at,particle);
-            *predecessor=plan_label(c,particle+1u,relation);
+            predecessor_first=particle+1u;
+            predecessor_last=relation;
         } else if (relation+1u<c.end && token_is(&c,relation+1u,"に")) {
-            *predecessor=plan_label(c,c.at,relation);
+            predecessor_first=c.at;
+            predecessor_last=relation;
             *task_name=plan_label(c,relation+2u,c.end);
         } else if (duration!=SIZE_MAX) {
             *task_name=plan_label(c,c.at,duration);
-            *predecessor=plan_label(c,duration+2u,relation);
+            predecessor_first=duration+2u;
+            predecessor_last=relation;
         } else return false;
     }
     if (!task_name->end || task_name->end<=task_name->begin ||
-        !predecessor->end || predecessor->end<=predecessor->begin ||
-        plan_span_same_text(c,*task_name,*predecessor)) return false;
+        !plan_dependency_list(c,predecessor_first,predecessor_last,
+                              predecessors,predecessor_count)) return false;
+    for (size_t i=0;i<*predecessor_count;++i)
+        if (plan_span_same_text(c,*task_name,predecessors[i])) return false;
     return true;
+}
+
+static bool plan_dependency_and(Cursor c,size_t first,size_t at)
+{
+    bool english_relation_before=false,japanese_relation_before=false,duration_before=false;
+    for (size_t i=first;i<at;++i) {
+        if (token_is(&c,i,"after")) english_relation_before=true;
+        if (token_is(&c,i,"後")) japanese_relation_before=true;
+        if (plan_duration_at(c,i)) duration_before=true;
+    }
+    if (japanese_relation_before || (duration_before && !english_relation_before)) return false;
+    for (size_t i=at+1u;i<c.end;++i) {
+        TokenKind kind=c.tokens[i].kind;
+        if (kind==COMMA || kind==SEPARATOR || kind==STOP || kind==QUERY) break;
+        if (token_is(&c,i,"後")) return true;
+        if (token_is(&c,i,"after") || plan_duration_at(c,i)) return false;
+    }
+    return english_relation_before;
 }
 
 static MdSurfacePlanTask *plan_change_task(MdSurface *plan,Cursor c,MdSurfaceSpan name)
@@ -6490,8 +6549,21 @@ static MdSurfacePlanTask *plan_change_task(MdSurface *plan,Cursor c,MdSurfaceSpa
     }
     if (plan->plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return NULL;
     MdSurfacePlanTask *task=&plan->plan.tasks[plan->plan.count++];
+    *task=(MdSurfacePlanTask){0};
     task->name=name;
     return task;
+}
+
+static bool plan_assign_predecessors(Cursor c,MdSurfacePlanTask *task,
+                                     const MdSurfaceSpan *predecessors,size_t count)
+{
+    if (!task || count>MD_SURFACE_PLAN_TASK_LIMIT ||
+        (task->predecessor_count &&
+         !plan_span_sets_same_text(c,task->predecessors,task->predecessor_count,
+                                   predecessors,count))) return false;
+    if (count) memcpy(task->predecessors,predecessors,count*sizeof *predecessors);
+    task->predecessor_count=count;
+    return true;
 }
 
 static bool plan_global_people(Cursor c,MdSurfaceSpan name)
@@ -6550,9 +6622,11 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
     bool has_deadline=false, has_people=false;
     size_t segment=body.at;
     for (size_t stop=body.at;stop<=body.end;++stop) {
+        bool conjunction=stop<body.end && body.tokens[stop].kind==AND;
         bool boundary=stop==body.end || body.tokens[stop].kind==COMMA ||
                       body.tokens[stop].kind==SEPARATOR || body.tokens[stop].kind==STOP ||
-                      body.tokens[stop].kind==QUERY || body.tokens[stop].kind==AND;
+                      body.tokens[stop].kind==QUERY ||
+                      (conjunction && !plan_dependency_and(body,segment,stop));
         if (!boundary) continue;
         if (segment<stop) {
             Cursor part=body;
@@ -6563,16 +6637,16 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                 return false;
             bool deadline_value=false;
             bool dependency_present=false;
-            MdSurfaceSpan dependency_task={0},dependency_predecessor={0};
-            if (!plan_dependency(part,&dependency_present,&dependency_task,&dependency_predecessor))
+            MdSurfaceSpan dependency_task={0};
+            MdSurfaceSpan dependency_predecessors[MD_SURFACE_PLAN_TASK_LIMIT]={0};
+            size_t dependency_count=0;
+            if (!plan_dependency(part,&dependency_present,&dependency_task,
+                                 dependency_predecessors,&dependency_count))
                 return false;
             if (revision && dependency_present) {
                 MdSurfacePlanTask *task=plan_change_task(&candidate,part,dependency_task);
-                if (!task || (task->predecessor_present &&
-                              !plan_span_same_text(part,task->predecessor,dependency_predecessor)))
+                if (!task || !plan_assign_predecessors(part,task,dependency_predecessors,dependency_count))
                     return false;
-                task->predecessor=dependency_predecessor;
-                task->predecessor_present=true;
             }
             for (size_t i=part.at;i+1u<part.end;++i) {
                 uint64_t value=0;
@@ -6610,24 +6684,35 @@ static bool natural_work_plan(Cursor c,MdSurface *out)
                     if (!task || task->duration_present) return false;
                     task->duration_minutes=minutes;
                     task->duration_present=true;
-                    MdSurfaceSpan predecessor=dependency_present ? dependency_predecessor :
-                                               plan_predecessor(part,i+2u,part.end);
-                    if (predecessor.end) {
-                        if (task->predecessor_present &&
-                            !plan_span_same_text(part,task->predecessor,predecessor)) return false;
-                        task->predecessor=predecessor;
-                        task->predecessor_present=true;
+                    MdSurfaceSpan predecessors[MD_SURFACE_PLAN_TASK_LIMIT]={0};
+                    size_t predecessor_count=0;
+                    if (dependency_present) {
+                        memcpy(predecessors,dependency_predecessors,dependency_count*sizeof *predecessors);
+                        predecessor_count=dependency_count;
+                    } else {
+                        MdSurfaceSpan predecessor=plan_predecessor(part,i+2u,part.end);
+                        if (predecessor.end) predecessors[predecessor_count++]=predecessor;
                     }
+                    if (predecessor_count &&
+                        !plan_assign_predecessors(part,task,predecessors,predecessor_count)) return false;
                 } else {
                     if (candidate.plan.count==MD_SURFACE_PLAN_TASK_LIMIT) return false;
                     MdSurfacePlanTask *task=&candidate.plan.tasks[candidate.plan.count];
+                    *task=(MdSurfacePlanTask){0};
                     task->name=dependency_present ? dependency_task : plan_label(part,part.at,i);
                     if (!task->name.end || task->name.end-task->name.begin>96u) return false;
                     task->duration_minutes=minutes;
                     task->duration_present=true;
-                    task->predecessor=dependency_present ? dependency_predecessor :
-                                      plan_predecessor(part,i+2u,part.end);
-                    task->predecessor_present=task->predecessor.end!=0;
+                    if (dependency_present) {
+                        if (!plan_assign_predecessors(part,task,dependency_predecessors,dependency_count))
+                            return false;
+                    } else {
+                        MdSurfaceSpan predecessor=plan_predecessor(part,i+2u,part.end);
+                        if (predecessor.end) {
+                            task->predecessors[0]=predecessor;
+                            task->predecessor_count=1u;
+                        }
+                    }
                     ++candidate.plan.count;
                 }
                 ++i;
