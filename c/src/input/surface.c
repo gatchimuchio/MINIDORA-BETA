@@ -1,4 +1,5 @@
 #include "surface.h"
+#include "../common/choice.h"
 #include "../core/actor_memory.h"
 #include "web.h"
 #include "web_catalog.h"
@@ -8750,39 +8751,10 @@ static bool md_surface_parse_c70_r10(const char *text,size_t bytes,MdSurfaceDocu
            parse_c70_r8(text,bytes,10u,out);
 }
 
-static bool research_choice_space(char ch)
-{
-    return ch==' ' || ch=='\t' || ch=='\n' || ch=='\r' || ch=='\f' || ch=='\v';
-}
-
 static bool research_choice_shape(const char *text,size_t bytes)
 {
-    char close[32];
-    size_t depth=0,choices=0,first=bytes;
-    bool question=false;
-    for (size_t i=0;i<bytes;++i) {
-        if (!depth && choices==0 && text[i]=='?') question=true;
-        if (!depth && choices==0 && bytes-i>=3u && !memcmp(text+i,"？",3u)) {
-            question=true;
-            i+=2u;
-            continue;
-        }
-        if (!depth && i && bytes-i>=3u && research_choice_space(text[i-1u]) &&
-            text[i]>='A' && text[i]<='Z' && text[i+1u]==')' && research_choice_space(text[i+2u])) {
-            if (choices>=26u || text[i]!=(char)('A'+choices)) return false;
-            if (!choices) first=i;
-            ++choices;
-            ++i;
-            continue;
-        }
-        if (text[i]=='(' || text[i]=='[' || text[i]=='{') {
-            if (depth==sizeof close) return false;
-            close[depth++]=text[i]=='(' ? ')' : text[i]=='[' ? ']' : '}';
-        } else if (text[i]==')' || text[i]==']' || text[i]=='}') {
-            if (!depth || close[--depth]!=text[i]) return false;
-        }
-    }
-    return !depth && question && first>0u && choices>=2u;
+    MdChoiceText parsed;
+    return md_choice_text_parse(text,bytes,&parsed) && parsed.has_question_mark;
 }
 
 static bool research_choice_request(const char *text,size_t bytes,bool allow_corroboration,MdSurfaceDocument *out)

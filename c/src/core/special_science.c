@@ -2,6 +2,7 @@
 #include "chat.h"
 #include "relation.h"
 #include "senses.h"
+#include "../common/choice.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1396,27 +1397,13 @@ static bool choice_token(ScienceSpan *span, const char *symbol)
 /* Keep the question and answer text as byte ranges in the caller's source. */
 static size_t choice_split(ScienceSpan source, ScienceSpan *question, ScienceSpan *options)
 {
-    char close[32];
-    size_t count = 0, depth = 0;
-    for (const char *at = source.begin; at != source.end; ++at) {
-        if (!depth && source.end-at >= 3 && at != source.begin && choice_space(at[-1]) &&
-            *at >= 'A' && *at <= 'Z' && at[1] == ')' && choice_space(at[2])) {
-            if (count == SCIENCE_CHOICE_LIMIT || *at != 'A'+(int)count) return 0;
-            if (count) options[count-1u] = choice_trim((ScienceSpan){options[count-1u].begin,at});
-            else *question = choice_trim((ScienceSpan){source.begin,at});
-            options[count++] = (ScienceSpan){at+2,source.end};
-            at += 2;
-        } else if (*at == '(' || *at == '[' || *at == '{') {
-            if (depth == sizeof close) return 0;
-            close[depth++] = *at == '(' ? ')' : *at == '[' ? ']' : '}';
-        } else if (*at == ')' || *at == ']' || *at == '}') {
-            if (!depth || close[--depth] != *at) return 0;
-        }
-    }
-    if (depth || !count || question->begin == question->end) return 0;
-    options[count-1u] = choice_trim(options[count-1u]);
-    for (size_t i=0;i<count;++i) if (options[i].begin == options[i].end) return 0;
-    return count;
+    MdChoiceText parsed;
+    if (!md_choice_text_parse(source.begin,(size_t)(source.end-source.begin),&parsed) ||
+        parsed.count>SCIENCE_CHOICE_LIMIT) return 0;
+    *question=(ScienceSpan){source.begin+parsed.question.begin,source.begin+parsed.question.end};
+    for (size_t i=0;i<parsed.count;++i)
+        options[i]=(ScienceSpan){source.begin+parsed.options[i].begin,source.begin+parsed.options[i].end};
+    return parsed.count;
 }
 
 static bool choice_scalar(ScienceSpan *source, Scalar *value)
