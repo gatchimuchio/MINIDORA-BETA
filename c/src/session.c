@@ -4711,10 +4711,13 @@ bool md_session_set_news_feed(MdSession *s, const char *url) {
     return append_news_feed(s,url);
 }
 
-bool md_session_grant_effect_outbox(MdSession *s, const char *path) {
-    if (!s || !s->journal || s->effect_port || !path) return false;
-    s->effect_port = md_effect_open(path);
-    if (!s->effect_port) return false;
+static bool grant_effect_port(MdSession *s,MdEffectPort *port)
+{
+    if (!s || !s->journal || s->effect_port || !port) {
+        md_effect_close(port);
+        return false;
+    }
+    s->effect_port=port;
     /* A duplicate keyed request may only read its old outcome. Explicit
        reconciliation remains available as a new, authorized request. */
     if (s->request_port) return true;
@@ -4729,6 +4732,18 @@ bool md_session_grant_effect_outbox(MdSession *s, const char *path) {
         }
     }
     return true;
+}
+
+bool md_session_grant_effect_outbox(MdSession *s, const char *path)
+{
+    if (!s || !s->journal || s->effect_port || !path) return false;
+    return grant_effect_port(s,md_effect_open(path));
+}
+
+bool md_session_grant_effect_file(MdSession *s,const char *path)
+{
+    if (!s || !s->journal || s->effect_port || !path) return false;
+    return grant_effect_port(s,md_effect_open_file(path));
 }
 
 void md_result_release(MdResult *r) {

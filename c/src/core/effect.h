@@ -16,6 +16,8 @@ typedef enum {
 /* The caller grants this capability by explicitly opening an existing
  * local directory. The boundary identifies the opened object, not its path. */
 MdEffectPort *md_effect_open(const char *utf8_existing_local_directory);
+/* Grant one exact local file path. Its parent must already exist. */
+MdEffectPort *md_effect_open_file(const char *utf8_exact_local_file);
 const char *md_effect_boundary(const MdEffectPort *port);
 void md_effect_close(MdEffectPort *port);
 

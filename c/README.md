@@ -54,7 +54,7 @@ int main(void) {
 }
 ```
 
-Build the CLI and library first. For MSVC, compile the embedding program with `/std:c17 /MT /Iinclude` and link `build\minidora.lib`. On POSIX, use `-std=c17 -Iinclude` and link `build/libminidora.a` with the same optional system libraries enabled for the CLI build. `MdStatus` reports the API call outcome; inspect the returned wire/state fields for the core's specific decision or hold reason.
+Build the CLI and library first. The Windows build completed on 2026-12-10 with Visual Studio 2022 Build Tools, MSVC 19.44.35229.0 (toolset 14.44.35207, x64); `build.cmd` uses `/std:c17 /utf-8 /W4 /WX /O2 /MT`. For MSVC embedding, compile with `/std:c17 /MT /Iinclude` and link `build\minidora.lib`. On POSIX, use `-std=c17 -Iinclude` and link `build/libminidora.a` with the same optional system libraries enabled for the CLI build. `MdStatus` reports the API call outcome; inspect the returned wire/state fields for the core's specific decision or hold reason.
 
 The public C API and local text request endpoint are connected to the same session core. The endpoint accepts the text-only subset documented above. A supported Rust SQLite store can be opened read-only as inherited history; C creates or reopens a separate JSONL sidecar for new turns, leaving the database and blobs untouched. `md_session_lookup_input` resolves a stored legacy input ID and version, while history selection retains the original Rust result ID. Legacy result records expose their stored calculation and compact evidence display (source URI, observation time, status, body hash, and extracted text) in the C judgement wire; raw response bodies remain only in the unchanged source store. A matching keyed resubmission returns the inherited result without executing it again. Unsupported or damaged stores are rejected before the sidecar is opened. This is a read-only compatibility entrance, not an in-place migration; full C80 operation remains open.
 
@@ -122,7 +122,7 @@ The Windows CLI supports exact rational arithmetic, averages of up to eight expl
 
 An explicit request such as `Fetch "https://host/path".` uses the existing HTTPS authorization and journal. Use `--state FILE --allow-web HOST` to permit that host. Fetched material can be reused across processes. `Convert the CSV in the document to JSON.` preserves cell values, order, and UTF-8 source ranges. `Show the CSV in the document as a table.` uses the first row as the header.
 
-`Save judgment-N.` writes an accepted result as UTF-8 JSON in the configured local outbox when started with `--state FILE --effect-outbox DIR`. The save has its own recorded receipt and uses a generated filename in that directory. Bounded inputs and results can be declined when a required source, unit relation, or capacity is unavailable.
+`Save judgment-N.` writes an accepted result as UTF-8 JSON when started with `--state FILE` and an effect grant. `--effect-outbox DIR` selects a generated filename in an existing directory. `--effect-file PATH` (also accepted as the legacy `--allow-write PATH`) grants and selects one exact absolute local path whose parent directory already exists. An exact target is created once and never overwritten; the journal records its receipt, and recovery only inspects the same target. Bounded inputs and results can be declined when a required source, unit relation, or capacity is unavailable.
 
 
 
@@ -155,7 +155,7 @@ Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfi
 
 `Inspect wasm evidence-1` and `Run wasm evidence-1` use a registered `.wasm` file. The bounded C interpreter has virtual input, output and declared files. Execution observes guest exits and traps. `Compile CSV to WASM evidence-1 with 「{"群列":"region","実行":true}」` runs a grouped count. Omit `実行` to generate a module, then run the result in the same conversation to reconstruct and verify its input from the saved source.
 
-`Save judgment-N.` writes an accepted PNG, SVG, WASM or CSV artifact only when the session has `--state FILE --effect-outbox DIR`. The effect receipt gives the byte count and SHA-256. Artifacts in judgment records are bounded to 4096 bytes. Local binary attachments must fit the smaller document record limit.
+`Save judgment-N.` writes an accepted PNG, SVG, WASM or CSV artifact only when the session has `--state FILE` and either `--effect-outbox DIR` or an exact `--effect-file PATH` grant. The effect receipt gives the byte count and SHA-256. Artifacts in judgment records are bounded to 4096 bytes. Local binary attachments must fit the smaller document record limit.
 
 ## 会話で試す
 
@@ -217,7 +217,7 @@ Register a WASM module and binary standard input using `--document echo.wasm --d
 
 ## Charts from attached tables
 
-Use `Chart the attached tables by "group" using "value".` after attaching compatible CSV files or XLSX sheets. The chart groups rows and computes their exact means. Add `as values` to require one nonmissing value per group. `Filter the chart where "quarter" is "Q2".` uses the same source tables and replaces their row filter. An SVG retained in a session can be retrieved with `--read-binary-result JUDGMENT_ID`, and `Save JUDGMENT_ID.` writes it when an outbox is granted.
+Use `Chart the attached tables by "group" using "value".` after attaching compatible CSV files or XLSX sheets. The chart groups rows and computes their exact means. Add `as values` to require one nonmissing value per group. `Filter the chart where "quarter" is "Q2".` uses the same source tables and replaces their row filter. An SVG retained in a session can be retrieved with `--read-binary-result JUDGMENT_ID`, and `Save JUDGMENT_ID.` writes it when an outbox or exact-file grant is present.
 
 ## Short notice translation
 
@@ -229,7 +229,7 @@ Attach UTF-8 plain text files with `--document`. A long attachment is retained w
 
 ## Composed results and candidate updates
 
-`13 * 17; 8 + 20; Save all results.` exports both confirmed results to one UTF-8 file if an outbox is granted. A partial answer or missing permission prevents the export. The journal records the result and its export receipt.
+`13 * 17; 8 + 20; Save all results.` exports both confirmed results to one UTF-8 file if an outbox or exact-file grant is present. A partial answer or missing permission prevents the export. The journal records the result and its export receipt.
 
 When revising a prior candidate comparison, an attached source can supply a named candidate's field. The revision requires a unique matching candidate and compatible field value. The resulting decision identifies the source and its original byte positions.
 
@@ -559,11 +559,11 @@ Ask `Sum "amount" across the attached CSV where "category" equals field "target"
 
 ### Find original lines across attached documents
 
-Ask `Find lines containing "registration fee" in the attached documents.` The answer records the matching source lines, their UTF-8 byte ranges and the source SHA-256. For a registered PDF page it gives the page number and locates each line in the retained text. Each original can display up to four matching lines of at most 2,048 UTF-8 bytes each. Longer lines still count toward matches. Read gaps are reported separately. With `--state FILE --effect-outbox DIR`, use `Save judgment-N.` to save the adopted result.
+Ask `Find lines containing "registration fee" in the attached documents.` The answer records the matching source lines, their UTF-8 byte ranges and the source SHA-256. For a registered PDF page it gives the page number and locates each line in the retained text. Each original can display up to four matching lines of at most 2,048 UTF-8 bytes each. Longer lines still count toward matches. Read gaps are reported separately. With `--state FILE` and either `--effect-outbox DIR` or `--effect-file PATH`, use `Save judgment-N.` to save the adopted result.
 
 ### Save an adopted response as WAV
 
-On Windows, use a compatible installed speech voice. With `--state FILE --effect-outbox DIR`, ask `Save judgment-N as WAV.` For a recorded Japanese follow-up, use the same session and the existing `--asr-assets DIR --listen WAV` input with `前の回答を音声ファイルにして。` The result identifies the spoken response and records a 48 kHz, 16-bit mono PCM WAV of up to 15 seconds. Local output requires the outbox grant. A recovered session checks recorded bytes without synthesizing or sending them again.
+On Windows, use a compatible installed speech voice. With `--state FILE` and either `--effect-outbox DIR` or `--effect-file PATH`, ask `Save judgment-N as WAV.` For a recorded Japanese follow-up, use the same session and the existing `--asr-assets DIR --listen WAV` input with `前の回答を音声ファイルにして。` The result identifies the spoken response and records a 48 kHz, 16-bit mono PCM WAV of up to 15 seconds. Local output requires the explicit effect grant. A recovered session checks recorded bytes without synthesizing or sending them again.
 
 ### Scientific choices with incomplete premises
 

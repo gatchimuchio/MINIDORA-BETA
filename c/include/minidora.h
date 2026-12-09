@@ -49,6 +49,8 @@ bool md_session_set_news_feed(MdSession *session, const char *https_url);
 bool md_session_grant_web_host(MdSession *session, const char *host);
 MdSession *md_session_open_existing(const char *actor, const char *conversation, const char *locale,
                                     const char *utf8_state, const char *utf8_knowledge_directory);
+/* Grant one exact local file target; its parent must exist and the target is never replaced. */
+bool md_session_grant_effect_file(MdSession *session, const char *utf8_exact_local_file);
 bool md_session_fork(MdSession *source, const char *new_case, const char *new_path,
                      const char *result_id, char marker[MD_RECORD_LIMIT+1]);
 typedef bool (*MdHistoryVisitor)(void *context, bool inherited, const char *origin,

@@ -311,7 +311,7 @@ static MdStatus read_document(const char *path,char *text,size_t limit,size_t *s
 static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
-           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
+           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR | --effect-file FILE | --allow-write FILE] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
@@ -690,6 +690,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     size_t page=0;
     bool branch_info=false;
     const char *effect_outbox = NULL;
+    const char *effect_file = NULL;
     const char *web_hosts[MD_WEB_GRANT_LIMIT], *news_feeds[MD_WEB_GRANT_LIMIT];
     size_t web_host_count = 0, news_feed_count = 0;
     size_t web_bytes=0, web_starts=0;
@@ -824,6 +825,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             web_start_limited=true;
         } else if (i + 1 < argc && strcmp(arg, "--effect-outbox") == 0) {
             effect_outbox = argv[++i];
+        } else if (i + 1 < argc && (!strcmp(arg,"--effect-file") || !strcmp(arg,"--allow-write"))) {
+            effect_file = argv[++i];
         } else if (i + 1 < argc && !ocr_assets && !strcmp(arg,"--ocr-assets")) {
             ocr_assets = argv[++i];
         } else if (i + 1 < argc && document_count < sizeof attachments/sizeof *attachments &&
@@ -872,12 +875,20 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         return MD_ERROR;
     }
 
+    if (effect_outbox && effect_file) {
+        (void)put_line(stderr,diagnostic(locale,
+            "作用の出力先はディレクトリか正確なファイルのどちらか一つを指定してください。",
+            "Grant either an effect outbox or one exact effect file, not both."));
+        return MD_REJECTED;
+    }
+    bool effect_requested=effect_outbox || effect_file;
+
     if (preview_mode) {
         if (browser_mode || actor_explicit || conversation_explicit || state_path || actor_root ||
             input_id || lookup_input || input_version || supplied_turn || fork_case || fork_path ||
             at_result || history || result_id || branch_info || page || profiles || profile_wasm ||
             structured || multiline || trace || output_format || speech_id || asr_assets || wave_input ||
-            binary_result || document_original || effect_outbox || web_host_count || news_feed_count ||
+            binary_result || document_original || effect_requested || web_host_count || news_feed_count ||
             web_bytes || web_start_limited || document_count || part_count || leading_source || ocr_assets ||
             knowledge_explicit) {
             (void)put_line(stderr,diagnostic(locale,
@@ -932,14 +943,14 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         structured || keyed || input_version || supplied_turn || fork_case || fork_path || at_result ||
         history || result_id || branch_info || page || speech_id || asr_assets || wave_input ||
         document_count || leading_source || ocr_assets || profiles || profile_wasm ||
-        effect_outbox || web_host_count || news_feed_count || web_bytes || web_start_limited || output_format || trace)) {
+        effect_requested || web_host_count || news_feed_count || web_bytes || web_start_limited || output_format || trace)) {
         (void)usage(stderr);
         return MD_REJECTED;
     }
     if (((input_version || supplied_turn) && !keyed) || (keyed &&
         (!stored || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
          document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history ||
-         result_id || branch_info || page || (lookup_input && (effect_outbox || web_host_count || web_bytes || web_start_limited ||
+         result_id || branch_info || page || (lookup_input && (effect_requested || web_host_count || web_bytes || web_start_limited ||
          news_feed_count || supplied_turn || structured))))) {
         (void)usage(stderr);return MD_REJECTED;
     }
@@ -952,7 +963,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             (at_result && !fork_case) || (page && !history) || structured || trace ||
             (history && strcmp(history,"own") && strcmp(history,"inherited")) ||
             speech_id || asr_assets || wave_input || document_count || leading_source || ocr_assets ||
-            effect_outbox || web_host_count || news_feed_count || profiles) {
+            effect_requested || web_host_count || news_feed_count || profiles) {
             (void)usage(stderr);
             return MD_REJECTED;
         }
@@ -976,7 +987,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             "Could not verify the case, committed result, history or new branch destination."));
         return ok ? MD_OK : MD_REJECTED;
     }
-    if ((effect_outbox || web_host_count) && !stored) {
+    if ((effect_requested || web_host_count) && !stored) {
         (void)put_line(stderr,diagnostic(locale,"作用には会話の保存先が必要です。",
                                           "Effects require a session journal."));
         return MD_ERROR;
@@ -986,7 +997,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         return MD_REJECTED;
     }
     if (speech_id && (!stored || !md_identifier(speech_id,strlen(speech_id)) ||
-                       structured || output_format || document_count || effect_outbox || web_host_count)) {
+                       structured || output_format || document_count || effect_requested || web_host_count)) {
         (void)usage(stderr);
         return MD_REJECTED;
     }
@@ -1208,9 +1219,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         md_session_close(session);
         return MD_ERROR;
     }
-    if (effect_outbox && !md_session_grant_effect_outbox(session,effect_outbox)) {
+    if ((effect_outbox && !md_session_grant_effect_outbox(session,effect_outbox)) ||
+        (effect_file && !md_session_grant_effect_file(session,effect_file))) {
         (void)put_line(stderr,diagnostic(locale,"作用の出力先を開くか照合することができませんでした。",
-                                          "The effect outbox could not be opened or reconciled."));
+                                          "The effect target could not be opened or reconciled."));
         md_session_close(session);
         return MD_ERROR;
     }

@@ -15,6 +15,7 @@
 #include "../common/json.h"
 
 #include <inttypes.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +46,7 @@ struct MdEffectPort {
     int directory;
 #endif
     char boundary[96];
+    char *target;
 };
 
 static void hex_bytes(char *out, const unsigned char *bytes, size_t count)
@@ -74,6 +76,68 @@ static bool target_name(char out[NAME_CAP], const char *id, MdArtifactFormat for
     memcpy(out, "effect-", 7);
     hex_bytes(out + 7, (const unsigned char *)id, n);
     memcpy(out + 7 + n * 2, suffix, strlen(suffix)+1u);
+    return true;
+}
+
+static bool split_file_path(const char *path,char **parent,char **leaf)
+{
+    *parent=NULL;*leaf=NULL;
+    if (!path || !*path || !md_utf8_valid(path,strlen(path))) return false;
+#ifdef _WIN32
+    if (strlen(path)<3u) return false;
+    if (!(((path[0]>='A' && path[0]<='Z') || (path[0]>='a' && path[0]<='z')) &&
+          path[1]==':' && (path[2]=='\\' || path[2]=='/'))) return false;
+    const char *slash=strrchr(path,'/'),*backslash=strrchr(path,'\\');
+    const char *last=slash;
+    if (backslash && (!last || backslash>last)) last=backslash;
+#else
+    if (path[0]!='/') return false;
+    const char *last=strrchr(path,'/');
+#endif
+    if (!last || !last[1]) return false;
+    size_t parent_size=(size_t)(last-path);
+#ifdef _WIN32
+    if (last==path+2 && path[1]==':') parent_size=3u;
+#else
+    if (!parent_size) parent_size=1u;
+#endif
+    const char *name=last+1;
+    if (!strcmp(name,".") || !strcmp(name,"..")) return false;
+#ifdef _WIN32
+    if (strpbrk(name,"/\\:*?\"<>|") || name[strlen(name)-1u]=='.' || name[strlen(name)-1u]==' ')
+        return false;
+#endif
+    size_t leaf_size=strlen(name);
+    char *directory=malloc(parent_size+1u);
+    char *filename=malloc(leaf_size+1u);
+    if (!directory || !filename) { free(directory);free(filename);return false; }
+    memcpy(directory,path,parent_size);directory[parent_size]='\0';
+    memcpy(filename,name,leaf_size+1u);
+    *parent=directory;*leaf=filename;
+    return true;
+}
+
+static bool install_file_target(MdEffectPort *port,char *leaf)
+{
+    size_t boundary_size=strlen(port->boundary),leaf_size=strlen(leaf);
+    if (leaf_size>SIZE_MAX-boundary_size-1u) return false;
+    size_t identity_size=boundary_size+1u+leaf_size;
+    char *identity=malloc(identity_size);
+    if (!identity) return false;
+    memcpy(identity,port->boundary,boundary_size);identity[boundary_size]='\0';
+    for (size_t i=0;i<leaf_size;++i) {
+        unsigned char c=(unsigned char)leaf[i];
+#ifdef _WIN32
+        if (c>='A' && c<='Z') c=(unsigned char)(c-'A'+'a');
+#endif
+        identity[boundary_size+1u+i]=(char)c;
+    }
+    char hash[65];
+    bool ok=md_artifact_sha256(identity,identity_size,hash);
+    free(identity);
+    if (!ok) return false;
+    memcpy(port->boundary,"file-",5u);memcpy(port->boundary+5u,hash,sizeof hash);
+    port->target=leaf;
     return true;
 }
 
@@ -141,11 +205,19 @@ static bool open_directory(MdEffectPort *port, const char *path)
 static HANDLE open_target(const MdEffectPort *port, const char *name, bool create,
                           ULONG *error)
 {
-    size_t units = strlen(name);
-    wchar_t wide[NAME_CAP];
-    for (size_t i = 0; i <= units; ++i) wide[i] = (wchar_t)(unsigned char)name[i];
+    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,NULL,0);
+    if (count<=1 || (unsigned)count>USHRT_MAX/sizeof(wchar_t)) {
+        *error=ERROR_INVALID_NAME;
+        return INVALID_HANDLE_VALUE;
+    }
+    wchar_t *wide=malloc((size_t)count*sizeof *wide);
+    if (!wide || MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,wide,count)!=count) {
+        free(wide);*error=ERROR_INVALID_NAME;
+        return INVALID_HANDLE_VALUE;
+    }
+    size_t units=(size_t)count-1u;
     UNICODE_STRING relative = {(USHORT)(units * sizeof(wchar_t)),
-                              (USHORT)((units + 1) * sizeof(wchar_t)), wide};
+                              (USHORT)((units + 1u) * sizeof(wchar_t)), wide};
     OBJECT_ATTRIBUTES attr = {0};
     attr.Length = (ULONG)sizeof(attr);
     attr.RootDirectory = port->directory;
@@ -160,6 +232,7 @@ static HANDLE open_target(const MdEffectPort *port, const char *name, bool creat
                                   FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE |
                                   FILE_OPEN_REPARSE_POINT,
                                   NULL, 0);
+    free(wide);
     if (status < 0) {
         *error = RtlNtStatusToDosError(status);
         return INVALID_HANDLE_VALUE;
@@ -423,10 +496,26 @@ MdEffectPort *md_effect_open(const char *utf8_existing_local_directory)
 {
     const char *path = utf8_existing_local_directory;
     if (path == NULL || *path == '\0' || !md_utf8_valid(path, strlen(path))) return NULL;
-    MdEffectPort *port = malloc(sizeof(*port));
+    MdEffectPort *port = calloc(1,sizeof(*port));
     if (port != NULL && !open_directory(port, path)) {
         free(port);
         port = NULL;
+    }
+    return port;
+}
+
+MdEffectPort *md_effect_open_file(const char *utf8_exact_local_file)
+{
+    char *parent=NULL,*leaf=NULL;
+    if (!split_file_path(utf8_exact_local_file,&parent,&leaf)) return NULL;
+    MdEffectPort *port=calloc(1,sizeof *port);
+    bool directory_opened=port && open_directory(port,parent);
+    bool opened=directory_opened && install_file_target(port,leaf);
+    free(parent);
+    if (!opened) {
+        free(leaf);
+        if (port) { if(directory_opened) close_directory(port);free(port); }
+        return NULL;
     }
     return port;
 }
@@ -440,6 +529,7 @@ void md_effect_close(MdEffectPort *port)
 {
     if (port != NULL) {
         close_directory(port);
+        free(port->target);
         free(port);
     }
 }
@@ -458,19 +548,19 @@ bool md_effect_id(char out[65])
 MdEffectStatus md_effect_dispatch(MdEffectPort *port, const char *effect_id,
                                   MdArtifactFormat format, const char *payload, size_t length)
 {
-    char name[NAME_CAP];
-    if (!port || !target_name(name,effect_id,format) || !md_artifact_valid(format,payload,length)) {
+    char generated[NAME_CAP];
+    if (!port || !target_name(generated,effect_id,format) || !md_artifact_valid(format,payload,length)) {
         return MD_EFFECT_FAILED;
     }
-    return dispatch_target(port, name, payload, length);
+    return dispatch_target(port,port->target?port->target:generated,payload,length);
 }
 
 MdEffectStatus md_effect_reconcile(MdEffectPort *port, const char *effect_id,
                                    MdArtifactFormat format, const char *payload, size_t length)
 {
-    char name[NAME_CAP];
-    if (!port || !target_name(name,effect_id,format) || !md_artifact_valid(format,payload,length)) {
+    char generated[NAME_CAP];
+    if (!port || !target_name(generated,effect_id,format) || !md_artifact_valid(format,payload,length)) {
         return MD_EFFECT_UNKNOWN;
     }
-    return inspect_target(port, name, payload, length);
+    return inspect_target(port,port->target?port->target:generated,payload,length);
 }
