@@ -7649,7 +7649,51 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
 
 static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
     Sentence sentence;
-    if (!parse_language_sentence(input,grammar,english,&sentence)) return false;
+    if (!parse_language_sentence(input,grammar,english,&sentence)) {
+        static const struct { const char *ending; Tense tense; } productive_progressives[] = {
+            {"していました",PAST},{"しています",PRESENT},{"していた",PAST},
+            {"している",PRESENT},{"してます",PRESENT},{"してた",PAST},{"してる",PRESENT}
+        };
+        Slice source = trim(input), predicate = source;
+        if (source.bytes && source.text[source.bytes-1u] == '?') return false;
+        (void)consume_suffix(&source,"。");
+        (void)consume_suffix(&source,"！");
+        (void)consume_suffix(&source,".");
+        predicate = trim(source);
+        Tense tense = PRESENT;
+        size_t matched = 0u;
+        for (size_t i=0;i<sizeof productive_progressives/sizeof *productive_progressives;++i) {
+            Slice candidate = source;
+            if (!consume_suffix(&candidate,productive_progressives[i].ending)) continue;
+            if (strlen(productive_progressives[i].ending) <= matched) continue;
+            matched = strlen(productive_progressives[i].ending);
+            predicate = candidate;
+            tense = productive_progressives[i].tense;
+        }
+        predicate = trim(predicate);
+        if (!matched || !predicate.bytes) return false;
+        Slice actor = {0};
+        MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_UNSTATED;
+        Clause entity_grammar = {.extended=true,.contextual=true,.semantic_roles=true,
+                                 .nominal_relations=true,.nominal_relation_chains=true};
+        for (size_t at=1u;at<predicate.bytes;++at) {
+            const char *particle = particle_at(predicate,at,"は") ? "は" :
+                                   particle_at(predicate,at,"が") ? "が" : NULL;
+            if (!particle) continue;
+            Slice candidate = trim(slice(predicate.text,at));
+            Entity parsed = {0};
+            if (!candidate.bytes || !japanese_entity(candidate,false,true,&entity_grammar,&parsed)) continue;
+            actor = candidate;
+            subject = dialogue_subject(parsed.head.pronoun);
+            predicate = trim(slice(predicate.text+at+strlen(particle),
+                                   predicate.bytes-at-strlen(particle)));
+            break;
+        }
+        if (!predicate.bytes) return false;
+        *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,.subject=subject,
+            .tense=tense,.actor=actor,.term=predicate,.topic=MD_LANGUAGE_TOPIC_ACTIVITY};
+        return true;
+    }
     const SentenceNode *node = &sentence.nodes[0];
     const Clause *c = &node->clause;
     if (node->grouped || node->opaque || !c->verb || !c->finite_surface.bytes ||
