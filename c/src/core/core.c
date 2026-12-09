@@ -1990,6 +1990,7 @@ static bool visit_chat_result(const MdJson *j,int node,bool *partial,
         if (partial) *partial=true;
         return true;
     }
+    if (str_is(j,type,"部分文") && partial) *partial=true;
     if (str_is(j,type,"文") || str_is(j,type,"部分文") || str_is(j,type,"引用"))
         return visit(j,node,field(j,node,"本文"),CHAT_RESULT_TYPED_TEXT,partial,context);
     if (str_is(j,type,"JSON")) {
