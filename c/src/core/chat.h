@@ -43,6 +43,12 @@ MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_
                             size_t begin, size_t end, const char *topic, size_t topic_length,
                             size_t limit, MdChatResult *out);
 
+/* Select across accepted source ranges without making their gaps readable. */
+MdChatStatus md_chat_select_ranges(MdChatOperation operation, const char *source, size_t length,
+                                   const MdChatSpan *ranges, size_t range_count,
+                                   const char *topic, size_t topic_length, size_t limit,
+                                   MdChatResult *out);
+
 typedef bool (*MdChatVisitPassage)(void *context, MdChatSpan span);
 
 /* Visit every complete source passage in order without a result-count cap.

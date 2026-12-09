@@ -13398,12 +13398,15 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
 
     MdChatSummary summary = {0};
     MdChatResult *selected = &summary.selected;
-    MdChatStatus found = (ctx->grammar >= MD_INPUT_C50_R23) && operation == MD_CHAT_SUMMARY &&
-                         !extractive_summary
-        ? md_chat_summarize_semantic(source.text,source.length,source.begin,source.end,
-                                     topic,topic_length,limit,&summary)
-        : md_chat_select(operation,source.text,source.length,source.begin,source.end,
-                         topic,topic_length,limit,selected);
+    MdChatStatus found;
+    if ((ctx->grammar >= MD_INPUT_C50_R23) && operation == MD_CHAT_SUMMARY && !extractive_summary)
+        found=md_chat_summarize_semantic(source.text,source.length,source.begin,source.end,
+                                         topic,topic_length,limit,&summary);
+    else if (source.accepted_source_count)
+        found=md_chat_select_ranges(operation,source.text,source.length,source.accepted_source_spans,
+                                    source.accepted_source_count,topic,topic_length,limit,selected);
+    else found=md_chat_select(operation,source.text,source.length,source.begin,source.end,
+                              topic,topic_length,limit,selected);
     if (found != MD_CHAT_FOUND) {
         *reason = found == MD_CHAT_LIMIT ? "CHAT_RESOURCE_LIMIT" : "CHAT_NO_EXTRACT";
         return MD_OK;

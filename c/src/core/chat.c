@@ -369,16 +369,21 @@ static bool summarize(const char *text, Passage *all, size_t count, size_t limit
 }
 
 static MdChatStatus select_passages(MdChatOperation operation, const char *source, size_t length,
-                                    size_t begin, size_t end, const char *topic, size_t topic_length,
-                                    size_t limit, MdChatResult *out, MdChatSummary *semantic) {
+                                    const MdChatSpan *ranges, size_t range_count,
+                                    const char *topic, size_t topic_length, size_t limit,
+                                    MdChatResult *out, MdChatSummary *semantic) {
     if (!out) return MD_CHAT_INVALID;
     *out = (MdChatResult){0};
     if (!(operation == MD_CHAT_SUMMARY || operation == MD_CHAT_EXTRACT || operation == MD_CHAT_LINES) ||
-        !source || length > MD_TEXT_LIMIT || !bounds(source,length,begin,end) ||
+        !source || length > MD_TEXT_LIMIT || !ranges || !range_count ||
+        range_count > MD_CHAT_PASSAGE_LIMIT ||
         !md_utf8_valid(source,length) || memchr(source,'\0',length) ||
         (!topic && topic_length) || (topic &&
          (topic_length > MD_TEXT_LIMIT || !md_utf8_valid(topic,topic_length) || memchr(topic,'\0',topic_length))))
         return MD_CHAT_INVALID;
+    for (size_t i=0; i<range_count; ++i)
+        if (!bounds(source,length,ranges[i].begin,ranges[i].end) ||
+            (i && ranges[i-1u].end > ranges[i].begin)) return MD_CHAT_INVALID;
     if (limit > MD_CHAT_RESULT_LIMIT) return MD_CHAT_LIMIT;
     if (!limit) limit = operation == MD_CHAT_SUMMARY ? 3u : MD_CHAT_RESULT_LIMIT;
     MdChatSpan focus = topic ? trim(topic,0,topic_length) : (MdChatSpan){0,0};
@@ -392,10 +397,11 @@ static MdChatStatus select_passages(MdChatOperation operation, const char *sourc
 
     Passage all[MD_CHAT_PASSAGE_LIMIT] = {0};
     PassageList list = {.all=all};
-    size_t hits = 0;
-    if (!passages(source,begin,end,operation == MD_CHAT_LINES,false,append_passage,&list))
-        return MD_CHAT_LIMIT;
+    for (size_t i=0; i<range_count; ++i)
+        if (!passages(source,ranges[i].begin,ranges[i].end,operation == MD_CHAT_LINES,false,
+                      append_passage,&list)) return MD_CHAT_LIMIT;
     const size_t count = list.count;
+    size_t hits = 0;
     for (size_t i = 0; i < count; ++i) {
         all[i].matches = match_topic(source,all[i].span,topic,focus,words,word_count);
         if (all[i].matches) ++hits;
@@ -431,7 +437,16 @@ static MdChatStatus select_passages(MdChatOperation operation, const char *sourc
 MdChatStatus md_chat_select(MdChatOperation operation, const char *source, size_t length,
                             size_t begin, size_t end, const char *topic, size_t topic_length,
                             size_t limit, MdChatResult *out) {
-    return select_passages(operation,source,length,begin,end,topic,topic_length,limit,out,NULL);
+    MdChatSpan range={begin,end};
+    return select_passages(operation,source,length,&range,1u,topic,topic_length,limit,out,NULL);
+}
+
+MdChatStatus md_chat_select_ranges(MdChatOperation operation, const char *source, size_t length,
+                                   const MdChatSpan *ranges, size_t range_count,
+                                   const char *topic, size_t topic_length, size_t limit,
+                                   MdChatResult *out) {
+    return select_passages(operation,source,length,ranges,range_count,topic,topic_length,
+                           limit,out,NULL);
 }
 
 MdChatStatus md_chat_summarize_semantic(const char *source, size_t length, size_t begin, size_t end,
@@ -439,5 +454,7 @@ MdChatStatus md_chat_summarize_semantic(const char *source, size_t length, size_
                                        MdChatSummary *out) {
     if (!out) return MD_CHAT_INVALID;
     *out = (MdChatSummary){0};
-    return select_passages(MD_CHAT_SUMMARY,source,length,begin,end,topic,topic_length,limit,&out->selected,out);
+    MdChatSpan range={begin,end};
+    return select_passages(MD_CHAT_SUMMARY,source,length,&range,1u,topic,topic_length,limit,
+                           &out->selected,out);
 }
