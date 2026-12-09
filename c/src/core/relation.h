@@ -85,7 +85,7 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
 
 enum {
     MD_REL_DOCUMENT_LIMIT=128, MD_REL_DOCUMENT_PREMISES=8,
-    MD_REL_DOCUMENT_QUERY_BINDERS=8, MD_REL_DOCUMENT_SOURCE_BINDERS=2
+    MD_REL_DOCUMENT_BINDERS=8, MD_REL_DOCUMENT_MULTIPLE_BINDERS=2
 };
 typedef struct { const char *wire; size_t bytes; } MdRelDocumentPremise;
 typedef struct {
@@ -131,9 +131,9 @@ typedef struct {
    Candidate offsets and lengths select normalized antecedent JSON in antecedents.
    Candidate proofs stay within this scope and never introduce premises. An
    incomplete optional review preserves the definitive document verdict.
-   quantifier_depth selects the historical limits 0, 1 and 2 or the current
-   MD_REL_DOCUMENT_QUERY_BINDERS. The material binding width stays at most
-   MD_REL_DOCUMENT_SOURCE_BINDERS. Proof assumptions stay local to this review. */
+   quantifier_depth selects the historical limits 0, 1 and 2 or the shared
+   MD_REL_DOCUMENT_BINDERS limit for queries and material. Proof assumptions
+   stay local to this review. */
 MdRelStatus md_rel_support_document_review(const char *goal, size_t bytes,
                                            const MdRelDocumentPremise *items, size_t count,
                                            unsigned quantifier_depth, bool allow_nullary, MdRelDocumentReview *out);

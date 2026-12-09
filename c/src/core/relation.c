@@ -22,7 +22,7 @@ typedef struct {
     union { char id[MD_ID_LIMIT + 1]; int64_t integer; } value;
 } Term;
 
-typedef struct { const Term *values[MD_REL_DOCUMENT_QUERY_BINDERS]; } DocumentBinding;
+typedef struct { const Term *values[MD_REL_DOCUMENT_BINDERS]; } DocumentBinding;
 
 typedef struct {
     MdRelTraceOperation operation;
@@ -1512,7 +1512,7 @@ MdRelStatus md_rel_support_document(const char *goal, size_t bytes,
 enum { FORMULA_DEPTH=24, FORMULA_NODES=256, FORMULA_SYMBOLS=1024, FORMULA_SCOPED_SYMBOLS=4096,
        FORMULA_PROOF_DEPTH=8, FORMULA_PROOF_WORK=12000, FORMULA_GROUND_WORK=16777216,
        FORMULA_PLAN_WORK=50000, FORMULA_EAGER_BINDERS=2,
-       FORMULA_SCOPES=1u<<MD_REL_DOCUMENT_QUERY_BINDERS };
+       FORMULA_SCOPES=1u<<MD_REL_DOCUMENT_BINDERS };
 
 typedef enum {
     FORMULA_ATOM, FORMULA_AND, FORMULA_OR, FORMULA_IF, FORMULA_ALL, FORMULA_EXISTS,
@@ -1543,10 +1543,10 @@ typedef struct {
 } FormulaProgram;
 
 typedef struct { bool found, used[MD_MAX_TURNS]; size_t trace; } FormulaProof;
-typedef struct { char names[MD_REL_DOCUMENT_QUERY_BINDERS][MD_ID_LIMIT+1u]; unsigned count; } FormulaBinders;
+typedef struct { char names[MD_REL_DOCUMENT_BINDERS][MD_ID_LIMIT+1u]; unsigned count; } FormulaBinders;
 
 static const char formula_slots[][3]={"q0","q1","q2","q3","q4","q5","q6","q7"};
-_Static_assert(sizeof formula_slots / sizeof formula_slots[0] == MD_REL_DOCUMENT_QUERY_BINDERS,
+_Static_assert(sizeof formula_slots / sizeof formula_slots[0] == MD_REL_DOCUMENT_BINDERS,
                "wire names for canonical document binders");
 
 static bool scoped_quantifiers(const FormulaProgram *program)
@@ -1715,7 +1715,7 @@ static MdRelStatus validate_document_formula(const FormulaProgram *program, size
         if (formula->kind == FORMULA_ALL && scoped_quantifiers(program)) {
             unsigned width = 1u;
             while (body->kind == FORMULA_ALL) {
-                if (++width > MD_REL_DOCUMENT_SOURCE_BINDERS) return MD_REL_LIMIT;
+                if (++width > program->quantifier_depth) return MD_REL_LIMIT;
                 body = &program->formulas[body->operands[0]];
             }
         }
@@ -2039,7 +2039,7 @@ struct QuantifiedDocument {
 
 typedef struct { size_t goals[QUANTIFIED_TERMS], formula, count; unsigned depth; bool arbitrary; } QuantifiedQuery;
 
-static const Term arbitrary_terms[MD_REL_DOCUMENT_QUERY_BINDERS] = {
+static const Term arbitrary_terms[MD_REL_DOCUMENT_BINDERS] = {
     {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary"}},
     {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary2"}},
     {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary3"}},
@@ -2407,6 +2407,43 @@ static const Term *quantified_value(const QuantifiedDocument *document, size_t p
     return &arbitrary_terms[slot];
 }
 
+typedef struct {
+    FormulaProgram *program;
+    QuantifiedDocument *document;
+    const bool *eligible;
+    FormulaRow row;
+    size_t body, candidates;
+    unsigned slots[MD_REL_DOCUMENT_BINDERS], slot_count, used_slots;
+} UniversalPlan;
+
+static MdRelStatus plan_universal_assignments(UniversalPlan *plan, DocumentBinding *binding,
+                                              unsigned depth, unsigned scope)
+{
+    FormulaProgram *program = plan->program;
+    if (depth == plan->slot_count) {
+        if (!plan->eligible[scope]) return MD_REL_OK;
+        if (program->planning++ == FORMULA_PLAN_WORK) return MD_REL_LIMIT;
+        size_t grounded;
+        MdRelStatus status = ground_document_formula(program, plan->body, binding, &grounded);
+        return status == MD_REL_OK ?
+            remember_document_row(program, &plan->document->scoped[scope], grounded, plan->row.source,
+                                  plan->row.trace, MD_REL_TRACE_ALL_INSTANCE) : status;
+    }
+
+    unsigned slot = plan->slots[depth];
+    if (!(plan->used_slots & (1u << slot)))
+        return plan_universal_assignments(plan, binding, depth + 1u, scope);
+
+    for (size_t i = 0; i < plan->candidates; ++i) {
+        unsigned selected_scope = scope;
+        binding->values[slot] = quantified_value(plan->document, i, &selected_scope);
+        MdRelStatus status = plan_universal_assignments(plan, binding, depth + 1u, selected_scope);
+        binding->values[slot] = NULL;
+        if (status != MD_REL_OK) return status;
+    }
+    return MD_REL_OK;
+}
+
 static void mark_quantifier_scopes(const FormulaProgram *program, QuantifiedDocument *document,
                                    size_t index, unsigned scope)
 {
@@ -2428,34 +2465,26 @@ static MdRelStatus prepare_scoped_universals(FormulaProgram *program, Quantified
     for (unsigned mask = 1u; mask < scopes; ++mask) {
         if (!document->required_scopes[mask]) continue;
         for (unsigned needed = mask; needed; needed = (needed - 1u) & mask)
-            if (scope_size(needed) <= MD_REL_DOCUMENT_SOURCE_BINDERS) eligible[needed] = true;
+            if (scope_size(needed) <= program->quantifier_depth) eligible[needed] = true;
     }
     size_t candidates = document->terms + program->quantifier_depth;
     for (size_t i = 0; i < document->universal.count; ++i) {
         FormulaRow row = document->universal.rows[i];
-        size_t body = program->formulas[row.formula].operands[0];
-        bool binary = program->formulas[body].kind == FORMULA_ALL;
-        if (binary) body = program->formulas[body].operands[0];
-        /* An unused binder can take the same admissible individual as the
-           other binder. Its alternatives do not change this ground row. */
-        bool pair = binary && (program->quantifier_depth <= FORMULA_EAGER_BINDERS ||
-                               scope_size(program->formulas[body].free_slots) > 1u);
-        size_t second = pair ? candidates : 1u;
-        for (size_t a = 0; a < candidates; ++a) {
-            for (size_t b = 0; b < second; ++b) {
-                unsigned mask = 0;
-                DocumentBinding binding = {.values={quantified_value(document, a, &mask)}};
-                if (binary) binding.values[1] = pair ? quantified_value(document, b, &mask) : binding.values[0];
-                if (!eligible[mask]) continue;
-                if (program->planning++ == FORMULA_PLAN_WORK) return MD_REL_LIMIT;
-                size_t grounded;
-                MdRelStatus status = ground_document_formula(program, body, &binding, &grounded);
-                if (status == MD_REL_OK)
-                    status = remember_document_row(program, &document->scoped[mask], grounded, row.source,
-                                                   row.trace, MD_REL_TRACE_ALL_INSTANCE);
-                if (status != MD_REL_OK) return status;
-            }
+        UniversalPlan plan={.program=program,.document=document,.eligible=eligible,.row=row,
+                            .candidates=candidates};
+        size_t formula=row.formula;
+        while (program->formulas[formula].kind==FORMULA_ALL) {
+            if (plan.slot_count==MD_REL_DOCUMENT_BINDERS) return MD_REL_LIMIT;
+            const Formula *quantifier=&program->formulas[formula];
+            plan.slots[plan.slot_count++]=quantifier->binder;
+            formula=quantifier->operands[0];
         }
+        if (!plan.slot_count) return MD_REL_INVALID;
+        plan.body=formula;
+        plan.used_slots=program->formulas[formula].free_slots;
+        DocumentBinding binding={0};
+        MdRelStatus status=plan_universal_assignments(&plan,&binding,0u,0u);
+        if (status!=MD_REL_OK) return status;
     }
     return MD_REL_OK;
 }
@@ -2862,7 +2891,7 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     *out = (MdRelDocumentProof){0};
     if (count > MD_REL_DOCUMENT_LIMIT) return MD_REL_LIMIT;
     MdJson j;
-    if (quantifier_depth > MD_REL_DOCUMENT_QUERY_BINDERS || (!items && count) || !read_source_json(&j, goal, bytes))
+    if (quantifier_depth > MD_REL_DOCUMENT_BINDERS || (!items && count) || !read_source_json(&j, goal, bytes))
         return MD_REL_INVALID;
     TraceArena arena = {0};
     FormulaProgram program = {

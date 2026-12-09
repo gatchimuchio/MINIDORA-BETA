@@ -10,7 +10,7 @@ enum { FIELD_LIMIT = 64, DOCUMENT_LIMIT = 16000, PASSAGE_LIMIT = 64,
        UNBOUND_SUBJECT = MD_REL_DOC_LOCAL_NAME_CAP, BOUND_VARIABLE };
 
 typedef struct { const char *text; size_t bytes; } Slice;
-typedef struct { Slice names[MD_REL_DOCUMENT_QUERY_BINDERS]; unsigned count; } Bindings;
+typedef struct { Slice names[MD_REL_DOCUMENT_BINDERS]; unsigned count; } Bindings;
 typedef struct { size_t offset, width; unsigned tag; } Cut;
 
 typedef enum { NO_CUT, CUT_FOUND, BAD_GROUP } CutStatus;
@@ -639,12 +639,12 @@ void md_rel_doc_enable_quantification(MdRelDocHeader *header)
 
 void md_rel_doc_enable_multiple_quantification(MdRelDocHeader *header)
 {
-    if (header) header->quantifier_depth=MD_REL_DOCUMENT_SOURCE_BINDERS;
+    if (header) header->quantifier_depth=MD_REL_DOCUMENT_MULTIPLE_BINDERS;
 }
 
 void md_rel_doc_enable_extended_quantification(MdRelDocHeader *header)
 {
-    if (header) header->quantifier_depth=MD_REL_DOCUMENT_QUERY_BINDERS;
+    if (header) header->quantifier_depth=MD_REL_DOCUMENT_BINDERS;
 }
 
 void md_rel_doc_enable_nullary(MdRelDocHeader *header)
@@ -729,7 +729,7 @@ static bool read_atom(const MdRelDocHeader *header, MdRelDocLocalNames *names, S
 static const char *bound_identifier(unsigned slot)
 {
     static const char names[][3]={"q0","q1","q2","q3","q4","q5","q6","q7"};
-    _Static_assert(sizeof names/sizeof *names==MD_REL_DOCUMENT_QUERY_BINDERS,"canonical bound identifiers");
+    _Static_assert(sizeof names/sizeof *names==MD_REL_DOCUMENT_BINDERS,"canonical bound identifiers");
     return names[slot];
 }
 
@@ -1389,7 +1389,7 @@ MdRelDocStatus md_rel_doc_formula_goal(MdRelDocHeader *header, const char *text,
     if (!formula_size(input)) return MD_REL_DOC_INVALID;
     input=trim(input);
     (void)remove_suffix(&input,"。");
-    if (header->quantifier_depth>MD_REL_DOCUMENT_QUERY_BINDERS) return MD_REL_DOC_INVALID;
+    if (header->quantifier_depth>MD_REL_DOCUMENT_BINDERS) return MD_REL_DOC_INVALID;
     GroundFormula formula={.binder_limit=header->quantifier_depth};
     MdRelDocLocalNames *names=header->local ? &header->names : NULL;
     formula.root=read_formula_node(header,names,input,false,UNBOUND_SUBJECT,false,(Slice){0},NULL,0,&formula);
@@ -1490,7 +1490,6 @@ static bool read_formula_material(const MdRelDocHeader *header, MdRelDocLocalNam
                                    Slice text, unsigned prior, bool exception, GroundFormula *out)
 {
     unsigned binders=header->quantifier_depth;
-    if (binders>MD_REL_DOCUMENT_SOURCE_BINDERS) binders=MD_REL_DOCUMENT_SOURCE_BINDERS;
     *out=(GroundFormula){.root=-1,.binder_limit=binders};
     if (!formula_size(text) || (exception && !exception_parts(&text,&out->exception_only))) return false;
     size_t names_before=names ? names->count : 0u;
