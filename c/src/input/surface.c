@@ -39,6 +39,8 @@ typedef struct {
     MdSurfaceProfile profile;
 } Cursor;
 
+static bool trim_request_suffix(Cursor *c,bool *polite);
+
 static bool dialogue_since(const Cursor *c, unsigned revision)
 {
     return c->profile.dialogue && c->profile.dialogue_revision >= revision;
@@ -1727,9 +1729,9 @@ static bool dialogue_replacement(Cursor c, MdSurface *out)
 
 static bool dialogue_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1].kind == STOP || c.tokens[c.end-1].kind == PLEASE)) --c.end;
+    bool interrogative=trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
-    if (c.at == c.end || c.tokens[c.end-1].kind == QUERY) return false;
+    if (c.at == c.end || interrogative) return false;
     MdSurface trial = *out;
     if (dialogue_since(&c,3u) && dialogue_condition_replacement(c,&trial)) {
         trial.kind = MD_SURFACE_DIALOGUE;
@@ -4703,7 +4705,7 @@ static bool japanese_quantity_correction(Cursor c, MdSurface *out)
 
 static bool quantity_correction(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1].kind == STOP || c.tokens[c.end-1].kind == PLEASE)) --c.end;
+    if (trim_request_suffix(&c,NULL)) return false;
     MdSurface base = *out;
     correction_target(&c,&base);
     MdSurface trial = base;
@@ -5096,8 +5098,7 @@ static bool part_reference(Cursor *c, size_t *ordinal, MdSurfaceSpan *span)
 
 static bool exact_reference(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
-        --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     static const struct { const char *verb, *link, *operation; } forms[] = {
         {"add","to","加算"}, {"subtract","from","減算"},
@@ -5181,8 +5182,7 @@ static bool exact_reference(Cursor c, MdSurface *out)
 
 static bool exact_calculation(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
-        --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (take_word(&c,"what") && !take_word(&c,"is")) return false;
     (void)take_word(&c,"calculate");
@@ -5197,7 +5197,7 @@ static bool exact_calculation(Cursor c, MdSurface *out)
 
 static bool explicit_web_source(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && c.tokens[c.end-1u].kind == STOP) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     bool leading_verb = take_word(&c,"fetch") || take_word(&c,"retrieve") ||
                         (c.profile.c70_revision >= 49 && take_phrase(&c,"取得"));
@@ -5224,7 +5224,7 @@ static bool explicit_web_source(Cursor c, MdSurface *out)
 
 static bool save_result_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && c.tokens[c.end-1u].kind == STOP) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (!take_word(&c,"save")) {
         size_t finish = c.end;
@@ -5269,7 +5269,7 @@ static const char *csv_presentation(Cursor c, bool en)
 
 static bool csv_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && c.tokens[c.end-1u].kind == STOP) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     bool en = take_word(&c,"convert") || take_word(&c,"show");
     Cursor source = c;
@@ -5801,8 +5801,7 @@ static const char *document_sum_medium(Cursor *c,bool in_english)
 
 static bool document_table_sum_request(Cursor c,MdSurface *out)
 {
-    while (c.at<c.end && (c.tokens[c.end-1u].kind==STOP ||
-                         c.tokens[c.end-1u].kind==QUERY)) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (take_word(&c,"sum")) {
         if (!specialized_quote(&c,&out->fields[1]) || !take_word(&c,"across")) return false;
@@ -5909,8 +5908,7 @@ static bool document_search_request(Cursor c, MdSurface *out)
 
 static bool document_line_search_request(Cursor c,MdSurface *out)
 {
-    while (c.at<c.end && (c.tokens[c.end-1u].kind==STOP ||
-                         c.tokens[c.end-1u].kind==QUERY)) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (take_word(&c,"find") || take_specialized_phrase(&c,"search for")) {
         if (!take_specialized_phrase(&c,"lines containing") ||
@@ -7079,8 +7077,7 @@ static bool document_field_request(Cursor c, MdSurface *out)
 
 static bool specialized_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
-                           c.tokens[c.end-1u].kind == QUERY)) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (c.profile.c70_revision >= 6 && document_field_request(c,out)) return true;
     if (c.profile.c70_revision >= 4 && typed_model_request(c,out)) return true;
@@ -8095,7 +8092,7 @@ static bool contextual_selection_surface(const char *text,size_t bytes,unsigned 
     size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
     Cursor c={.source=text,.tokens=tokens,.end=count,.profile=surface_profile(true,true,4u,0u)};
     if (!count) return false;
-    while (c.end && (tokens[c.end-1u].kind==STOP || tokens[c.end-1u].kind==QUERY)) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (c.at==c.end) return false;
     bool action=false,valid=true;
@@ -10300,7 +10297,7 @@ static bool speech_japanese_action(Cursor c,bool *save)
 
 static bool answer_audio_request(Cursor c,MdSurface *out)
 {
-    while (c.at<c.end && c.tokens[c.end-1u].kind==STOP) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (c.at==c.end || peek(&c)==QUOTE) return false;
     Cursor verb=c;
