@@ -3485,13 +3485,15 @@ static bool draft_role_revision(Cursor c, MdSurface *out)
     return false;
 }
 
-static bool trim_request_suffix(Cursor *c)
+static bool trim_request_suffix(Cursor *c,bool *polite)
 {
     bool interrogative=false;
+    if (polite) *polite=false;
     while (c->at<c->end) {
         TokenKind kind=c->tokens[c->end-1u].kind;
         if (kind==QUERY) interrogative=true;
         else if (kind!=STOP && kind!=PLEASE && kind!=COMMA) break;
+        if (kind==PLEASE && polite) *polite=true;
         --c->end;
     }
     return interrogative;
@@ -3499,7 +3501,7 @@ static bool trim_request_suffix(Cursor *c)
 
 static bool chat_request(Cursor c, MdSurface *out)
 {
-    bool interrogative=trim_request_suffix(&c);
+    bool interrogative=trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
     if (peek(&c) == DO && c.at+1 < c.end && c.tokens[c.at+1].kind == NOT) {
@@ -4942,7 +4944,7 @@ static bool japanese_conversion(Cursor c, MdSurface *out)
 
 static bool conversion_request(Cursor c, MdSurface *out)
 {
-    (void)trim_request_suffix(&c);
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     if (c.at == c.end) return false;
     MdSurface candidate = *out;
@@ -5506,10 +5508,9 @@ static bool take_news_request_tail(Cursor *c, bool *requested)
 
 static bool composed_saved_news_request(Cursor c, MdSurface *out)
 {
-    bool question=false, requested=false, explicit_period=false, explicit_date=false;
-    while (c.at<c.end && (c.tokens[c.end-1u].kind==STOP || c.tokens[c.end-1u].kind==QUERY)) {
-        question|=c.tokens[--c.end].kind==QUERY;
-    }
+    bool polite=false;
+    bool question=trim_request_suffix(&c,&polite);
+    bool requested=polite, explicit_period=false, explicit_date=false;
     if (take(&c,PLEASE)) requested=true;
     if (take_word(&c,"show")) { (void)take_word(&c,"me"); requested=true; }
     else if (take_specialized_phrase(&c,"tell me")) {
@@ -5550,8 +5551,7 @@ static bool saved_news_request(Cursor c, MdSurface *out)
         {"today's news","今日のニュース","当日"},
         {"yesterday's news","昨日のニュース","前日"}
     };
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
-        --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     (void)(take_word(&c,"show") || take_specialized_phrase(&c,"what is") ||
            take_specialized_phrase(&c,"what are"));
@@ -5588,8 +5588,7 @@ static bool saved_news_request(Cursor c, MdSurface *out)
 
 static bool article_followup_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
-        --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     bool use_english = take_word(&c,"select") || take_word(&c,"show");
     (void)(use_english && take(&c,DEFINITE));
@@ -5612,8 +5611,7 @@ static bool article_followup_request(Cursor c, MdSurface *out)
 
 static bool web_dialogue_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP ||
-                           c.tokens[c.end-1u].kind == QUERY)) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     return web_catalog_request(c,out) || web_candidate_request(c,out);
 }
