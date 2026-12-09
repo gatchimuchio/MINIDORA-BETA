@@ -16,6 +16,7 @@ typedef struct {
 
 typedef struct {
     unsigned dialogue_revision;
+    unsigned c50_revision;
     unsigned c70_revision;
     bool chat, dialogue;
 } MdSurfaceProfile;

@@ -12887,6 +12887,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                               bool polite, bool concise, const char *purpose,
                                               const char *audience, const char *deadline,
                                               const char *deadline_kind) {
+    bool c50_shared_language = ctx->grammar >= MD_INPUT_C50_R42 && ctx->grammar < MD_INPUT_C70_R1;
     return (MdLanguageOptions){
         .english = locale && !strcmp(locale,"en"), .polite = polite, .concise = concise,
         .purpose = purpose, .audience = audience, .deadline = deadline,
@@ -12896,9 +12897,9 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                  ctx->grammar >= MD_INPUT_C70_R76),
         .contextual_omissions = ((ctx->grammar >= MD_INPUT_C50_R38 && ctx->grammar < MD_INPUT_C70_R1) ||
                                  ctx->grammar >= MD_INPUT_C70_R77),
-        .common_role_resolution = ctx->grammar >= MD_INPUT_C70_R88,
-        .cross_sentence_role_resolution = ctx->grammar >= MD_INPUT_C70_R113,
-        .contextual_verb_selection = ctx->grammar >= MD_INPUT_C70_R97,
+        .common_role_resolution = c50_shared_language || ctx->grammar >= MD_INPUT_C70_R88,
+        .cross_sentence_role_resolution = c50_shared_language || ctx->grammar >= MD_INPUT_C70_R113,
+        .contextual_verb_selection = c50_shared_language || ctx->grammar >= MD_INPUT_C70_R97,
         .verb_argument_profiles = ((ctx->grammar >= MD_INPUT_C50_R40 && ctx->grammar < MD_INPUT_C70_R1) ||
                                    ctx->grammar >= MD_INPUT_C70_R79),
         .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
@@ -14109,7 +14110,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     }
     int type = field(j,target,"種別");
     if (str_is(j,action,"文脈回答") &&
-        (ctx->grammar==MD_INPUT_C50_R41 || ctx->grammar>=MD_INPUT_C70_R80))
+        ((ctx->grammar>=MD_INPUT_C50_R41 && ctx->grammar<MD_INPUT_C70_R1) || ctx->grammar>=MD_INPUT_C70_R80))
         return contextual_role_answer(ctx,j,op,details,reason);
     if ((ctx->grammar >= MD_INPUT_C70_R31) && str_is(j,field(j,display,"形式"),"差分JSON")) {
         if (ctx->parts || !str_is(j,action,"再表示") || !str_is(j,type,"判断") ||

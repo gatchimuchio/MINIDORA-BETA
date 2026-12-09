@@ -51,6 +51,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R39] = MD_INPUT_VERSION_C50_R39,
     [MD_INPUT_C50_R40] = MD_INPUT_VERSION_C50_R40,
     [MD_INPUT_C50_R41] = MD_INPUT_VERSION_C50_R41,
+    [MD_INPUT_C50_R42] = MD_INPUT_VERSION_C50_R42,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1521,8 +1522,9 @@ static unsigned grammar_revision(MdInputGrammar grammar)
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R41) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R42) {
         profile.chat=true;
+        profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         if (grammar>=MD_INPUT_C50_R2) {
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
