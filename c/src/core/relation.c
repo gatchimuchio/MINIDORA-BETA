@@ -1609,9 +1609,10 @@ static MdRelStatus read_formula_node(FormulaProgram *program, const MdJson *j, i
         for (size_t k = 0; k < formula.atom.count; ++k) {
             Term *term = &formula.atom.roles[k].term;
             if (term->kind != TERM_VARIABLE) continue;
-            unsigned slot = 0;
-            while (slot < bound->count && strcmp(bound->names[slot], term->value.id) != 0) ++slot;
-            if (slot == bound->count) return MD_REL_INVALID;
+            unsigned slot = bound->count;
+            while (slot && strcmp(bound->names[slot-1u], term->value.id) != 0) --slot;
+            if (!slot) return MD_REL_INVALID;
+            --slot;
             if (scoped_quantifiers(program)) memcpy(term->value.id, formula_slots[slot], sizeof formula_slots[slot]);
             formula.ground = false;
             formula.free_slots |= 1u << slot;
@@ -1637,8 +1638,6 @@ static MdRelStatus read_formula_node(FormulaProgram *program, const MdJson *j, i
         unsigned slot = bound->count;
         char *binder = bound->names[slot];
         if (!read_id(j, md_json_get(j, i, "変数"), binder)) return MD_REL_INVALID;
-        for (unsigned k = 0; k < slot; ++k)
-            if (!strcmp(bound->names[k], binder)) return MD_REL_INVALID;
         size_t operand;
         ++bound->count;
         MdRelStatus status = read_formula_node(program, j, child, negate, depth + 1, nodes, bound, &operand);

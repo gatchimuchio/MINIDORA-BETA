@@ -380,8 +380,8 @@ static bool remember_label(const MdRelDocHeader *header,const char key[65],Slice
 static unsigned role_index(const MdRelDocHeader *header, MdRelDocLocalNames *names,
                            const Bindings *bindings, Slice name, bool delimited)
 {
-    for (unsigned i=0;bindings && i<bindings->count;++i)
-        if (bindings->names[i].bytes && equal(bindings->names[i],name)) return BOUND_VARIABLE+i;
+    for (unsigned i=bindings ? bindings->count : 0u;i;--i)
+        if (bindings->names[i-1u].bytes && equal(bindings->names[i-1u],name)) return BOUND_VARIABLE+i-1u;
     if (names) {
         if (!label_valid(name,true,header->attribution && delimited)) return UNBOUND_SUBJECT;
         char tuple[(LABEL_LIMIT*4u)*2u+72u], key[65];
@@ -1282,8 +1282,6 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
             unsigned slot=nested.count;
             Slice binding=quantifier.category.bytes ? quantifier.category : quantifier.variable;
             if (!binding.bytes) return -1;
-            for (unsigned i=0;i<slot;++i)
-                if (nested.names[i].bytes && equal(binding,nested.names[i])) return -1;
             if (slot>=out->binder_limit) {
                 if (out->binder_limit>1u) out->limited=true;
                 return -1;
