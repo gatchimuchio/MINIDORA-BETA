@@ -17,6 +17,7 @@
 
 static const Verb contextual_verbs[] = {
 #include "../../data/language/verbs.inc"
+#include "../../data/language/verb-ja-candidates.inc"
     /* 物や情報の受渡し */
     {"send","sent","送る",V_RU,ARG_DIRECT|ARG_RECIPIENT,"to",ARG_DIRECT,FRAME_SOCIAL,FRAME_TRANSFERABLE,FRAME_SOCIAL,NULL,true,0},
     {"receive","received","受け取る",V_RU,ARG_DIRECT,NULL,ARG_DIRECT,FRAME_SOCIAL,FRAME_TRANSFERABLE,0,NULL,false,0},

@@ -1,5 +1,5 @@
 {
-  "projection": "jmdict-b-ng/2026-12-07/f6ebf97e5dd97cf8b640f431549474bb0701e5f582915d8d5d6c6b71d382e2ed/verb-p7",
+  "projection": "jmdict-b-ng/2026-12-07/c9576e56b8cc2edbc6f4da7beea3514727113d4da601d37279bd5853ef3e81a5/verb-p7",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
@@ -22,11 +22,11 @@
     "sha256": "66dad6298c62274bb521206898e80fce77c152628b83f80b2d572499346aa547",
     "path": "data/language/sources/english-verb-forms-2026-12-08.csv",
     "index_path": "verb-participles.inc",
-    "index_sha256": "2764b4d24244f3ffb916fd822d6ec2a9b7ecd0420917b5e64275bf84bde036f3",
-    "index_bytes": 2269,
-    "supported_pairs": 1138,
-    "matched_pairs": 394,
-    "participle_forms": 400
+    "index_sha256": "d05e167e2d0d7a5223ff1cb527114180382e09760c8552b84ed10af8e41c6b4b",
+    "index_bytes": 2514,
+    "supported_pairs": 1277,
+    "matched_pairs": 463,
+    "participle_forms": 470
   },
   "curated_sources": [
     "src/core/language.c",
@@ -43,21 +43,28 @@
     "object_role_rows": 475,
     "double_object_rows": 30,
     "irregular_past_rows": 190,
-    "curated_role_profile_rows": 76,
-    "curated_recipient_role_rows": 23,
+    "curated_role_profile_rows": 78,
+    "contextual_japanese_candidate_rows": 324,
+    "contextual_japanese_candidate_groups": 101,
+    "curated_recipient_role_rows": 25,
     "curated_interlocutor_role_rows": 5,
     "curated_subject_role_rows": 30,
-    "curated_object_role_rows": 27,
+    "curated_object_role_rows": 28,
     "curated_double_object_rows": 15,
-    "english_curated": 127,
-    "japanese_curated": 140,
+    "english_curated": 130,
+    "japanese_curated": 144,
     "sense_pairs": 6018
   },
-  "index_sha256": "252e5f411b863d62e32302a0f9beb1bed402492d532e4ee242542e6b9c7acfe4",
+  "index_sha256": "662061589f343b3b624cfa7d65e40d67b528e55fceb5f4108b2197e4ad3c346b",
   "index_bytes": 185246,
   "argument_profile_index": {
     "path": "verb-role-profiles.inc",
-    "sha256": "43a7d527384c35d9afd0431508cca817d827663b1cff247f1062555767c65715",
-    "bytes": 8764
+    "sha256": "cf544c3f63bce22f43a76f12d9045042125cfa820e34cd561d8fb5322a687693",
+    "bytes": 9090
+  },
+  "contextual_japanese_candidates": {
+    "path": "verb-ja-candidates.inc",
+    "sha256": "b200c180122c40a5cbdb80a20a93f0346a80987fe73764aa78f638f6d894ccdf",
+    "bytes": 70430
   }
 }
