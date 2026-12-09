@@ -1,6 +1,7 @@
 #include "relation_document.h"
 #include "relation.h"
 #include "../common/artifact.h"
+#include "language.h"
 
 #include <string.h>
 
@@ -1069,24 +1070,25 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
 static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, const GroundFormula *formula,
                                    int index, unsigned depth, size_t *json_nodes, bool quoted);
 
-typedef struct { Slice speaker, body, label; const char *kind; } AttributionParts;
+typedef enum { ATTRIBUTION_SPEECH, ATTRIBUTION_PAST_SPEECH, ATTRIBUTION_BELIEF,
+               ATTRIBUTION_PAST_BELIEF, ATTRIBUTION_HEARSAY } AttributionKind;
+typedef struct { Slice speaker, body, label; AttributionKind kind; } AttributionParts;
 
-static const char *attribution_kind(Slice ending)
+static const char *attribution_name(AttributionKind kind)
 {
-    static const struct { const char *text,*kind; } endings[]={
-        {"と述べている","発言"},{"と述べています","発言"},
-        {"と言っている","発言"},{"と言っています","発言"},
-        {"と述べた","過去発言"},{"と述べました","過去発言"},
-        {"と言った","過去発言"},{"と言いました","過去発言"},
-        {"と発言した","過去発言"},{"と発言しました","過去発言"},
-        {"と考えている","信念"},{"と考えています","信念"},
-        {"と信じている","信念"},{"と信じています","信念"},
-        {"と考えていた","過去信念"},{"と考えていました","過去信念"},
-        {"と信じていた","過去信念"},{"と信じていました","過去信念"}
-    };
-    for (size_t i=0;i<sizeof endings/sizeof *endings;++i)
-        if (equal(ending,(Slice){endings[i].text,strlen(endings[i].text)})) return endings[i].kind;
-    return NULL;
+    static const char *const names[]={"発言","過去発言","信念","過去信念","伝聞"};
+    return (unsigned)kind<sizeof names/sizeof *names ? names[kind] : NULL;
+}
+
+static bool attribution_kind(Slice ending, AttributionKind *out)
+{
+    if (!remove_prefix(&ending,"と")) return false;
+    MdJapaneseContentKind kind;
+    bool past;
+    if (!md_language_japanese_content_frame(ending.text,ending.bytes,&kind,&past)) return false;
+    *out=kind==MD_JAPANESE_CONTENT_SPEECH ? (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+                                             (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+    return true;
 }
 
 static bool quote_group(Slice text, Slice *out)
@@ -1111,16 +1113,16 @@ static CutStatus attribution_parts(Slice text, AttributionParts *out)
         rest=section(rest,marker.offset+marker.width,rest.bytes);
         Slice report=trim(rest);
         if (!starts(report,"「") && !starts(report,"『")) continue;
-        const char *kind="伝聞";
+        AttributionKind kind=ATTRIBUTION_HEARSAY;
         Slice quoted=report, body;
         if (marker.tag!=0) {
             static const char *const report_suffix[]={"と"};
             Cut ending;
             if (cut_at(report,report_suffix,1u,&ending)!=CUT_FOUND) return BAD_GROUP;
             quoted=trim(section(report,0,ending.offset));
-            kind=attribution_kind(trim(section(report,ending.offset,report.bytes)));
+            if (!attribution_kind(trim(section(report,ending.offset,report.bytes)),&kind)) return BAD_GROUP;
         }
-        if (!kind || !quote_group(quoted,&body)) return BAD_GROUP;
+        if (!quote_group(quoted,&body)) return BAD_GROUP;
         *out=(AttributionParts){trim(section(text,0,speaker_end)),body,
                                section(text,speaker_end,text.bytes),kind};
         return CUT_FOUND;
@@ -1134,7 +1136,9 @@ static bool attribution_key(const MdRelDocHeader *header, const GroundFormula *f
     char identity[MD_REL_DOC_WIRE_CAP];
     MdWriter w={identity,0,sizeof identity,true};
     md_write(&w,"document-attribution:v1:[");
-    md_quote_n(&w,parts->kind,strlen(parts->kind));
+    const char *kind=attribution_name(parts->kind);
+    if (!kind) return false;
+    md_quote_n(&w,kind,strlen(kind));
     md_write(&w,",");
     md_quote_n(&w,time.bytes ? time.text : "",time.bytes);
     md_write(&w,",");

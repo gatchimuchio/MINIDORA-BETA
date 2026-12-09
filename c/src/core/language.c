@@ -67,7 +67,8 @@ enum { VB_ACTIVITY = 1, VB_AMBIENT = 2, VB_NEW = 4,
        VB_ENTRY_ENCLOSED = 32, VB_ENTRY_MOUNTED = 64,
        VB_ENGLISH_ONLY = 1u << 14, VB_JAPANESE_ONLY = 1u << 15,
        VB_DIALOGUE_TALK = 1u << 16, VB_DIALOGUE_LISTEN = 1u << 17,
-       VB_DIALOGUE_CONTINUE = 1u << 18 };
+       VB_DIALOGUE_CONTINUE = 1u << 18, VB_CONTENT_SPEECH = 1u << 19,
+       VB_CONTENT_BELIEF = 1u << 20 };
 enum { VB_PARTS_SHIFT = 7, VB_ASPECT_SHIFT = 10, VB_VERBAL_NEW = 1u << 13,
        VB_PARTS_MASK = (1u << (VB_ASPECT_SHIFT - VB_PARTS_SHIFT)) - 1u,
        VB_ASPECT_MASK = (VB_VERBAL_NEW - 1u) >> VB_ASPECT_SHIFT };
@@ -1594,6 +1595,81 @@ bool md_language_japanese_verb_frame(const char *surface,size_t bytes,
     if (length>=capacity) return false;
     memcpy(english_lemma,winner,length+1u);
     *matched_bytes=best;
+    return true;
+}
+
+static bool exact_japanese_form(Slice surface, const char *form)
+{
+    size_t bytes=strlen(form);
+    return surface.bytes==bytes && !memcmp(surface.text,form,bytes);
+}
+
+static bool japanese_content_form(const Verb *verb, Slice surface, bool *past)
+{
+    char form[128], te[128], auxiliary_form[128], compound[256];
+    for (int tense=PRESENT;tense<=PAST;++tense) {
+        for (unsigned polite=0;polite<2u;++polite) {
+            japanese_finite(form,verb,(Tense)tense,false,polite!=0,STATEMENT);
+            if (exact_japanese_form(surface,form)) {
+                *past=tense==PAST;
+                return true;
+            }
+        }
+    }
+
+    size_t base_bytes=strlen(verb->ja), ending_bytes=strlen(japanese_forms[verb->conjugation].ending);
+    if (ending_bytes>base_bytes || memcmp(verb->ja+base_bytes-ending_bytes,
+                                          japanese_forms[verb->conjugation].ending,ending_bytes)) return false;
+    char stem[128];
+    size_t stem_bytes=base_bytes-ending_bytes;
+    if (stem_bytes>=sizeof stem) return false;
+    memcpy(stem,verb->ja,stem_bytes);
+    stem[stem_bytes]='\0';
+    japanese_join_form(te,stem,japanese_forms[verb->conjugation].te);
+    if (!te[0]) return false;
+
+    Verb auxiliary={.ja="いる",.conjugation=V_ICHIDAN};
+    for (int tense=PRESENT;tense<=PAST;++tense) {
+        for (unsigned polite=0;polite<2u;++polite) {
+            japanese_finite(auxiliary_form,&auxiliary,(Tense)tense,false,polite!=0,STATEMENT);
+            int written=snprintf(compound,sizeof compound,"%s%s",te,auxiliary_form);
+            if (written<0 || (size_t)written>=sizeof compound || !exact_japanese_form(surface,compound)) continue;
+            *past=tense==PAST;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool md_language_japanese_content_frame(const char *surface,size_t bytes,
+                                        MdJapaneseContentKind *kind,bool *past)
+{
+    if (!surface || !bytes || !kind || !past) return false;
+    Slice form={surface,bytes};
+    bool found=false, unique=true, selected_past=false;
+    MdJapaneseContentKind selected=MD_JAPANESE_CONTENT_NONE;
+    for (size_t table=0;table<2u;++table) {
+        const Verb *inventory=table ? contextual_verbs : verbs;
+        size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
+                             sizeof verbs/sizeof *verbs;
+        for (size_t i=0;i<count;++i) {
+            const Verb *verb=&inventory[i];
+            unsigned flags=verb->flags & (VB_CONTENT_SPEECH|VB_CONTENT_BELIEF);
+            bool candidate_past;
+            if (!verb->ja || !flags || flags==(VB_CONTENT_SPEECH|VB_CONTENT_BELIEF) ||
+                !japanese_content_form(verb,form,&candidate_past)) continue;
+            MdJapaneseContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_JAPANESE_CONTENT_SPEECH :
+                                                                       MD_JAPANESE_CONTENT_BELIEF;
+            if (!found) {
+                selected=candidate;
+                selected_past=candidate_past;
+                found=true;
+            } else if (selected!=candidate || selected_past!=candidate_past) unique=false;
+        }
+    }
+    if (!found || !unique) return false;
+    *kind=selected;
+    *past=selected_past;
     return true;
 }
 
