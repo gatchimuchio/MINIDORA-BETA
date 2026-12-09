@@ -8751,10 +8751,20 @@ static bool md_surface_parse_c70_r10(const char *text,size_t bytes,MdSurfaceDocu
            parse_c70_r8(text,bytes,10u,out);
 }
 
-static bool research_choice_shape(const char *text,size_t bytes)
+static bool research_choice_prompt(const char *text,size_t bytes)
 {
     MdChoiceText parsed;
-    return md_choice_text_parse(text,bytes,&parsed) && parsed.has_question_mark;
+    if (!md_choice_text_parse(text,bytes,&parsed)) return false;
+    if (parsed.has_question_mark) return true;
+    Token tokens[TOKEN_LIMIT];
+    size_t length=parsed.question.end-parsed.question.begin;
+    size_t count=tokenize(text+parsed.question.begin,length,tokens,true,true,true,true,true,true);
+    for (size_t i=0;i<count;++i) {
+        TokenKind kind=tokens[i].kind;
+        if (kind==WHAT || kind==WHO || kind==WHICH || kind==WHERE || kind==WHEN ||
+            kind==WHAT_IS || kind==HOW || kind==WHY || kind==CHOOSE) return true;
+    }
+    return false;
 }
 
 static bool research_choice_request(const char *text,size_t bytes,bool allow_corroboration,MdSurfaceDocument *out)
@@ -8781,7 +8791,7 @@ static bool research_choice_request(const char *text,size_t bytes,bool allow_cor
             request.object_kind=MD_SURFACE_TARGET_TEXT;
         } else {
             c=input;
-            if (research_choice_shape(text,bytes)) {
+            if (research_choice_prompt(text,bytes)) {
                 request.object_kind=MD_SURFACE_TARGET_TEXT;
                 request.object=(MdSurfaceSpan){0,bytes};
             } else {
