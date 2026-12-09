@@ -15,7 +15,7 @@
 #define CODE_DEPTH 40
 #define CODE_NAME_LIMIT 64
 #define CODE_UNICODE_NAME_LIMIT 80
-#define CODE_VARIABLES 128
+#define CODE_VARIABLES CODE_NODES
 #define CODE_ITEMS 2048
 #define CODE_VALUE_NODES 4096
 #define CODE_VALUE_TEXT 65536
@@ -63,14 +63,14 @@ typedef struct {
     const char *text;
     size_t bytes, at, used, parameters;
     size_t statement_count, variable_count, literal_bytes;
-    size_t node_capacity, statement_capacity, literal_capacity;
+    size_t node_capacity, statement_capacity, variable_capacity, literal_capacity;
     int statement_root;
     bool limited, extended;
     char indent_char;
     Span name, names[CODE_PARAMETERS], returning;
     Node *nodes;
     Statement *statements;
-    Variable variables[CODE_VARIABLES];
+    Variable *variables;
     char *literals;
 } Reader;
 
@@ -85,16 +85,20 @@ static bool reader_prepare(Reader *r,const char *text,size_t bytes,bool extended
     r->extended=extended;
     r->node_capacity=capacity;
     r->statement_capacity=capacity;
+    r->variable_capacity=capacity;
     r->literal_capacity=bytes;
     r->nodes=malloc(capacity*sizeof *r->nodes);
     r->statements=malloc(capacity*sizeof *r->statements);
+    r->variables=malloc(capacity*sizeof *r->variables);
     r->literals=malloc(bytes);
-    if (!capacity || !r->nodes || !r->statements || !r->literals) {
+    if (!r->nodes || !r->statements || !r->variables || !r->literals) {
         free(r->nodes);
         free(r->statements);
+        free(r->variables);
         free(r->literals);
         r->nodes=NULL;
         r->statements=NULL;
+        r->variables=NULL;
         r->literals=NULL;
         r->limited=true;
         return false;
@@ -105,9 +109,11 @@ static bool reader_prepare(Reader *r,const char *text,size_t bytes,bool extended
 static void reader_release(Reader *r) {
     free(r->nodes);
     free(r->statements);
+    free(r->variables);
     free(r->literals);
     r->nodes=NULL;
     r->statements=NULL;
+    r->variables=NULL;
     r->literals=NULL;
 }
 
@@ -392,7 +398,7 @@ static int variable(Reader *r, Span name) {
     for (size_t i=0; i<r->variable_count; ++i)
         if (same_name(r,r->variables[i].name,r->text+name.begin,name.end-name.begin))
             return (int)i;
-    if (r->variable_count==CODE_VARIABLES) {
+    if (r->variable_count==r->variable_capacity) {
         r->limited=true;
         return -1;
     }
@@ -1221,11 +1227,11 @@ static const char *comparison(const ValueStore *store, Expression kind,
     return compare(kind,order,result);
 }
 
+typedef struct { Scalar value; bool bound; } RuntimeVariable;
 typedef struct {
     const Reader *reader;
     ValueStore *store;
-    Scalar values[CODE_VARIABLES];
-    bool bound[CODE_VARIABLES];
+    RuntimeVariable *variables;
     size_t steps, limit;
     unsigned char *branches;
     const char *reason;
@@ -1462,8 +1468,8 @@ static const char *evaluate(Runtime *run, int i, Scalar *value) {
         case LITERAL: *value=n->value; return NULL;
         case LARGE_LITERAL: return resource_limit;
         case ARGUMENT:
-            if (!run->bound[n->left]) return domain_error;
-            *value=run->values[n->left];
+            if (!run->variables[n->left].bound) return domain_error;
+            *value=run->variables[n->left].value;
             return NULL;
         case LIST_LITERAL:
         case DICTIONARY_LITERAL:
@@ -1535,8 +1541,8 @@ static Execution execute_for(Runtime *run, const Statement *statement, Scalar *v
             run->reason=resource_limit;
             return EXEC_ERROR;
         }
-        run->values[statement->slot]=item_at(run->store,&sequence,i);
-        run->bound[statement->slot]=true;
+        run->variables[statement->slot].value=item_at(run->store,&sequence,i);
+        run->variables[statement->slot].bound=true;
         Execution flow=execute_suite(run,statement->body,value);
         if (flow==EXEC_BREAK) return EXEC_CONTINUE;
         if (flow==EXEC_RETURN || flow==EXEC_ERROR) return flow;
@@ -1571,14 +1577,14 @@ static Execution execute_statement(Runtime *run, const Statement *statement, Sca
         case STORE:
             if (statement->kind==UPDATE) {
                 Scalar updated={0};
-                if (!run->bound[statement->slot]) run->reason=domain_error;
+                if (!run->variables[statement->slot].bound) run->reason=domain_error;
                 else run->reason=aggregate_arithmetic(run,statement->operation,
-                    &run->values[statement->slot],&result,&updated);
+                    &run->variables[statement->slot].value,&result,&updated);
                 if (run->reason) return EXEC_ERROR;
                 result=updated;
             }
-            run->values[statement->slot]=result;
-            run->bound[statement->slot]=true;
+            run->variables[statement->slot].value=result;
+            run->variables[statement->slot].bound=true;
             return EXEC_CONTINUE;
         default: return EXEC_ERROR;
     }
@@ -1594,10 +1600,13 @@ static Execution execute_suite(Runtime *run, int first, Scalar *value) {
 
 static const char *execute(const Reader *reader, ValueStore *store, int root,
                            Test *test, size_t limit,unsigned char *branches) {
-    Runtime run={.reader=reader,.store=store,.limit=limit,.branches=branches};
+    size_t count=reader->variable_count>reader->parameters ? reader->variable_count : reader->parameters;
+    RuntimeVariable *variables=count ? calloc(count,sizeof *variables) : NULL;
+    if (count && !variables) return resource_limit;
+    Runtime run={.reader=reader,.store=store,.variables=variables,.limit=limit,.branches=branches};
     for (size_t i=0; i<reader->parameters; ++i) {
-        run.values[i]=test->arguments[i];
-        run.bound[i]=true;
+        run.variables[i].value=test->arguments[i];
+        run.variables[i].bound=true;
     }
     if (reader->statement_root<0) run.reason=evaluate(&run,root,&test->actual);
     else {
@@ -1606,6 +1615,7 @@ static const char *execute(const Reader *reader, ValueStore *store, int root,
         else if (flow!=EXEC_RETURN && !run.reason) run.reason=unsupported;
     }
     test->steps=run.steps;
+    free(variables);
     return run.reason;
 }
 
