@@ -3485,13 +3485,21 @@ static bool draft_role_revision(Cursor c, MdSurface *out)
     return false;
 }
 
+static bool trim_request_suffix(Cursor *c)
+{
+    bool interrogative=false;
+    while (c->at<c->end) {
+        TokenKind kind=c->tokens[c->end-1u].kind;
+        if (kind==QUERY) interrogative=true;
+        else if (kind!=STOP && kind!=PLEASE && kind!=COMMA) break;
+        --c->end;
+    }
+    return interrogative;
+}
+
 static bool chat_request(Cursor c, MdSurface *out)
 {
-    bool interrogative = false;
-    while (c.at < c.end && (c.tokens[c.end-1].kind == QUERY || c.tokens[c.end-1].kind == STOP ||
-                           c.tokens[c.end-1].kind == PLEASE)) {
-        interrogative |= c.tokens[--c.end].kind == QUERY;
-    }
+    bool interrogative=trim_request_suffix(&c);
     (void)take(&c,PLEASE);
     if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
     if (peek(&c) == DO && c.at+1 < c.end && c.tokens[c.at+1].kind == NOT) {
@@ -4934,9 +4942,7 @@ static bool japanese_conversion(Cursor c, MdSurface *out)
 
 static bool conversion_request(Cursor c, MdSurface *out)
 {
-    while (c.at < c.end && (c.tokens[c.end-1u].kind == STOP || c.tokens[c.end-1u].kind == QUERY))
-        --c.end;
-    while (c.at < c.end && c.tokens[c.end-1u].kind == PLEASE) --c.end;
+    (void)trim_request_suffix(&c);
     (void)take(&c,PLEASE);
     if (c.at == c.end) return false;
     MdSurface candidate = *out;
