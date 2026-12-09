@@ -470,6 +470,7 @@ static const MdWebCandidate *selected_web_candidate(const MdSession *s,const MdW
         if (query->latest_catalog && s->records[i-1].topic_break) break;
         if (!a->url || a->mode == MD_WEB_SOURCE) continue;
         if (query->index_id && strcmp(a->id,query->index_id)) continue;
+        if (s->records[i-1].cancelled) return NULL;
         /* A newer search with no usable candidates cannot resolve into an older one. */
         if (!a->completed || !query->candidate || query->candidate>a->candidate_count) return NULL;
         if (listing) *listing=a;
