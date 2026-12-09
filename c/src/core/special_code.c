@@ -8,10 +8,10 @@
 
 #include "../../data/language/code-identifiers.inc"
 
-#define CODE_SOURCE_LIMIT MD_TEXT_LIMIT
+#define CODE_SOURCE_LIMIT 32768u
 #define CODE_PARAMETERS 16
 #define CODE_CASES 32
-#define CODE_NODES 256
+#define CODE_NODES 2048
 #define CODE_DEPTH 40
 #define CODE_NAME_LIMIT 64
 #define CODE_UNICODE_NAME_LIMIT 80
@@ -63,15 +63,53 @@ typedef struct {
     const char *text;
     size_t bytes, at, used, parameters;
     size_t statement_count, variable_count, literal_bytes;
+    size_t node_capacity, statement_capacity, literal_capacity;
     int statement_root;
     bool limited, extended;
     char indent_char;
     Span name, names[CODE_PARAMETERS], returning;
-    Node nodes[CODE_NODES];
-    Statement statements[CODE_NODES];
+    Node *nodes;
+    Statement *statements;
     Variable variables[CODE_VARIABLES];
-    char literals[CODE_SOURCE_LIMIT];
+    char *literals;
 } Reader;
+
+static bool reader_prepare(Reader *r,const char *text,size_t bytes,bool extended) {
+    if (!bytes) {
+        r->limited=true;
+        return false;
+    }
+    size_t capacity=bytes<CODE_NODES ? bytes : CODE_NODES;
+    r->text=text;
+    r->bytes=bytes;
+    r->extended=extended;
+    r->node_capacity=capacity;
+    r->statement_capacity=capacity;
+    r->literal_capacity=bytes;
+    r->nodes=malloc(capacity*sizeof *r->nodes);
+    r->statements=malloc(capacity*sizeof *r->statements);
+    r->literals=malloc(bytes);
+    if (!capacity || !r->nodes || !r->statements || !r->literals) {
+        free(r->nodes);
+        free(r->statements);
+        free(r->literals);
+        r->nodes=NULL;
+        r->statements=NULL;
+        r->literals=NULL;
+        r->limited=true;
+        return false;
+    }
+    return true;
+}
+
+static void reader_release(Reader *r) {
+    free(r->nodes);
+    free(r->statements);
+    free(r->literals);
+    r->nodes=NULL;
+    r->statements=NULL;
+    r->literals=NULL;
+}
 
 typedef struct {
     Scalar value;
@@ -389,7 +427,7 @@ static int node(Reader *r, Expression kind, int left, int right, Scalar value) {
     size_t left_depth = left < 0 || kind == ARGUMENT ? 0 : r->nodes[left].depth;
     size_t right_depth = right < 0 ? 0 : r->nodes[right].depth;
     size_t depth = 1 + (left_depth > right_depth ? left_depth : right_depth);
-    if (r->used == CODE_NODES || depth > CODE_DEPTH) {
+    if (r->used == r->node_capacity || depth > CODE_DEPTH) {
         r->limited = true;
         return -1;
     }
@@ -411,7 +449,7 @@ static const char *const builtin_names[]={
 static bool codepoint(Reader *r, uint32_t ch) {
     if (ch>0x10ffffu || (ch>=0xd800u && ch<=0xdfffu)) return false;
     unsigned size=ch<0x80u ? 1u : ch<0x800u ? 2u : ch<0x10000u ? 3u : 4u;
-    if (size>sizeof r->literals-r->literal_bytes) {
+    if (size>r->literal_capacity-r->literal_bytes) {
         r->limited=true;
         return false;
     }
@@ -475,13 +513,13 @@ static int string_literal(Reader *r, bool raw) {
             if (!string_escape(r)) return -1;
             continue;
         }
-        if (r->literal_bytes==sizeof r->literals) {
+        if (r->literal_bytes==r->literal_capacity) {
             r->limited=true;
             return -1;
         }
         r->literals[r->literal_bytes++]=ch;
         if (raw && ch=='\\' && r->at<r->bytes) {
-            if (r->literal_bytes==sizeof r->literals) {
+            if (r->literal_bytes==r->literal_capacity) {
                 r->limited=true;
                 return -1;
             }
@@ -770,7 +808,7 @@ static int read_body(Reader *r, size_t level, unsigned depth, unsigned loops, Sp
 
 static int read_statement(Reader *r, size_t level, unsigned depth,
                           unsigned loops, bool docstring, bool elif) {
-    if (r->statement_count==CODE_NODES || depth>CODE_DEPTH) {
+    if (r->statement_count==r->statement_capacity || depth>CODE_DEPTH) {
         r->limited=true;
         return -1;
     }
@@ -2220,11 +2258,16 @@ static const char *repair_function(const Reader *r,int root,const MdJson *data,i
         if (!g.inclusive) corrected[next++]='=';
         memcpy(corrected+next,r->text+g.edit.end,r->bytes-g.edit.end);
         corrected[n]='\0';
-        Reader revised={.text=corrected,.bytes=n,.extended=true};
+        Reader revised={0};
+        if (!reader_prepare(&revised,corrected,n,true)) return resource_limit;
         int updated=read_function(&revised);
-        if (updated<0 || revised.statement_count!=r->statement_count) return unsupported;
+        if (updated<0 || revised.statement_count!=r->statement_count) {
+            reader_release(&revised);
+            return unsupported;
+        }
         MdWriter after_writer={after_rows,0,sizeof after_rows,true};
         error=repair_observe(&revised,updated,store,tests,count,limit,&remaining,&after,&after_writer);
+        reader_release(&revised);
         if (error) return error;
         if (after.matches!=count) continue;
         bool observed=true;
@@ -2297,12 +2340,14 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
     if (!source || !source_bytes || source_bytes > CODE_SOURCE_LIMIT ||
         memchr(source,'\0',source_bytes) || !md_utf8_valid(source,source_bytes)) return MD_OK;
     Reader reader = {0};
-    reader.text = source;
-    reader.bytes = source_bytes;
-    reader.extended = revision >= 3;
+    if (!reader_prepare(&reader,source,source_bytes,revision>=3)) {
+        result->reason=resource_limit;
+        return MD_OK;
+    }
     int root = read_function(&reader);
     if (root < 0) {
         if (reader.limited) result->reason = resource_limit;
+        reader_release(&reader);
         return MD_OK;
     }
     if (operation==MD_CODE_REPAIR) {
@@ -2312,6 +2357,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
         free(store);
         result->adopted=error==NULL;
         result->reason=error ? error : "CODE_REPAIR_VERIFIED";
+        reader_release(&reader);
         return MD_OK;
     }
     MdWriter value = { result->value,0,sizeof result->value,true };
@@ -2333,12 +2379,14 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
         ValueStore *store=reader.extended ? calloc(1,sizeof *store) : NULL;
         if (reader.extended && !store) {
             result->reason=resource_limit;
+            reader_release(&reader);
             return MD_OK;
         }
         const char *error=read_tests(&reader,store,input,options,operation,tests,&count,&limit);
         if (error) {
             result->reason=store && store->limited ? resource_limit : error;
             free(store);
+            reader_release(&reader);
             return MD_OK;
         }
         size_t inputs=store ? store->used : 0, input_text=store ? store->text_used : 0;
@@ -2353,6 +2401,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
                     result->evidence[0] = '\0';
                     result->reason = test->reason;
                     free(store);
+                    reader_release(&reader);
                     return MD_OK;
                 }
                 write_value(&value,store,&test->actual);
@@ -2378,12 +2427,16 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
                 agrees == count ? "CODE_VERIFIED" : "CODE_VERIFICATION_MISMATCH";
         }
         md_write(&evidence,"}");
-    } else return MD_ERROR;
+    } else {
+        reader_release(&reader);
+        return MD_ERROR;
+    }
     if (!value.ok || !evidence.ok) {
         result->value[0] = '\0';
         result->evidence[0] = '\0';
         result->reason = resource_limit;
     } else result->adopted = true;
+    reader_release(&reader);
     return MD_OK;
 }
 
