@@ -1292,6 +1292,7 @@ bool md_document_encode(const MdScope *scope, size_t turn, const char *label, co
 bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
                              const char *host, const MdWebObservation *observation, bool rich,
                              const char *candidate_published, const char *candidate_listing_action,
+                             size_t candidate_number,
                              char wire[MD_WIRE_CAP]) {
     const MdWebResult *web = &observation->response;
     const MdWebContent *content = &observation->content;
@@ -1301,6 +1302,9 @@ bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
         return false;
     char evidence[MD_ID_LIMIT+1];
     if (!md_make_id(evidence,"evidence",turn)) return false;
+    const bool selected=candidate_listing_action && candidate_listing_action[0];
+    if (selected!=(candidate_number!=0) ||
+        (selected && strlen(candidate_listing_action)>MD_ID_LIMIT)) return false;
     MdWriter w = {wire,0,MD_WIRE_CAP,true};
     md_record_start(&w,"根拠",evidence,scope);
     md_write(&w,"\"本体\":{\"情報源区分\":\"外部取得\",\"認識種別\":\"資料記載\",\"取得\":{\"作用ID\":");
@@ -1309,6 +1313,15 @@ bool md_document_encode_web(const MdScope *scope, size_t turn, const char *id,
     md_quote_n(&w,web->retrieved_at,strlen(web->retrieved_at));
     md_write(&w,",\"内容SHA256\":");
     md_quote_n(&w,web->content_sha256,strlen(web->content_sha256));
+    if (selected) {
+        char number[3u*sizeof(size_t)+1u];
+        int n=snprintf(number,sizeof(number),"%zu",candidate_number);
+        if (n<0 || (size_t)n>=sizeof(number)) return false;
+        md_write(&w,",\"候補一覧作用ID\":");
+        md_quote_n(&w,candidate_listing_action,strlen(candidate_listing_action));
+        md_write(&w,",\"候補番号\":");
+        md_write_n(&w,number,(size_t)n);
+    }
     if (rich && content->span_count) {
         md_write(&w,",\"原典対応\":");
         md_web_write_spans(&w,content);

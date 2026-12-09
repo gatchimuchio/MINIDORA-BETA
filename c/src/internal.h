@@ -93,7 +93,7 @@ typedef struct {
     const char *id, *host, *cached_document, *url;
     char evaluated_at[21];
     char candidate_published[21], candidate_listing_action[MD_ID_LIMIT+1];
-    size_t invocation;
+    size_t invocation, candidate_number;
     MdWebRetryReference retry;
     MdWebNext next;
     char route_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];

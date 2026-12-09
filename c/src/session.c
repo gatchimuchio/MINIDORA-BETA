@@ -67,7 +67,7 @@ typedef struct {
     size_t candidate_count, entity_bytes;
     char published[41];
     char candidate_published[21], candidate_listing_action[MD_ID_LIMIT+1];
-    size_t invocation, route_limit, route_host_count, starts, observed_count;
+    size_t invocation, candidate_number, route_limit, route_host_count, starts, observed_count;
     const char *retry_url;
     MdWebRetryReference retry;
     MdCompoundFrame compound;
@@ -659,11 +659,15 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
         const char *url = item ? item->url : query.url;
         if (!url || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT) return true;
         memcpy(requested,url,strlen(url)+1);
-        if (item && listing && item->published[0]) {
-            int64_t seconds;
-            if (md_web_feed_time(item->published,&seconds) &&
-                md_web_stamp_from_seconds(seconds,access->candidate_published))
-                memcpy(access->candidate_listing_action,listing->id,strlen(listing->id)+1u);
+        if (item && listing) {
+            memcpy(access->candidate_listing_action,listing->id,strlen(listing->id)+1u);
+            access->candidate_number=query.candidate;
+            if (item->published[0]) {
+                int64_t seconds;
+                if (!md_web_feed_time(item->published,&seconds) ||
+                    !md_web_stamp_from_seconds(seconds,access->candidate_published))
+                    access->candidate_published[0]='\0';
+            }
         }
     }
     if (!replay && (!s->journal || !s->web_host_count)) return true;
@@ -808,7 +812,7 @@ static bool prepare_web_record(const MdSession *s, size_t turn, const MdWebAttem
         }
         if (!md_document_encode_web(&s->scope,turn,attempt->id,host,observation,
                                     attempt->rich,attempt->candidate_published,
-                                    attempt->candidate_listing_action,wire)) return false;
+                                    attempt->candidate_listing_action,attempt->candidate_number,wire)) return false;
         *material = md_copy(wire);
         if (!*material) return false;
     } else if (attempt->rich && attempt->mode!=MD_WEB_SOURCE &&
@@ -3085,6 +3089,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                sizeof(attempt->candidate_published));
         memcpy(attempt->candidate_listing_action,web_access.candidate_listing_action,
                sizeof(attempt->candidate_listing_action));
+        attempt->candidate_number=web_access.candidate_number;
         attempt->metered = grammar >= MD_INPUT_C70_R6;
         if (!replay_decision) return dispatch_web(s,turn,out);
     }
