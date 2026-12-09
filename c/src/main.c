@@ -310,7 +310,7 @@ static MdStatus read_document(const char *path,char *text,size_t limit,size_t *s
 
 static bool usage(FILE *stream)
 {
-    return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl]") &&
+    return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl|FILE]") &&
            put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR | --effect-file FILE | --allow-write FILE] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
@@ -691,6 +691,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool branch_info=false;
     const char *effect_outbox = NULL;
     const char *effect_file = NULL;
+    const char *output_path = NULL;
     const char *web_hosts[MD_WEB_GRANT_LIMIT], *news_feeds[MD_WEB_GRANT_LIMIT];
     size_t web_host_count = 0, news_feed_count = 0;
     size_t web_bytes=0, web_starts=0;
@@ -793,7 +794,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         } else if (i + 1 < argc && !document_original && !strcmp(arg,"--read-document-original")) {
             document_original=argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--output") == 0) {
-            output_format = argv[++i];
+            const char *value=argv[++i];
+            if (output_format || output_path) return MD_REJECTED;
+            if (!strcmp(value,"text") || !strcmp(value,"jsonl")) output_format=value;
+            else output_path=value;
         } else if (i + 1 < argc && !actor_root && !strcmp(arg,"--actor-memory")) {
             actor_root=argv[++i];
         } else if (i + 1 < argc && strcmp(arg, "--state") == 0) {
@@ -826,7 +830,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         } else if (i + 1 < argc && strcmp(arg, "--effect-outbox") == 0) {
             effect_outbox = argv[++i];
         } else if (i + 1 < argc && (!strcmp(arg,"--effect-file") || !strcmp(arg,"--allow-write"))) {
-            effect_file = argv[++i];
+            const char *value=argv[++i];
+            if (effect_file && strcmp(effect_file,value)) return MD_REJECTED;
+            effect_file=value;
         } else if (i + 1 < argc && !ocr_assets && !strcmp(arg,"--ocr-assets")) {
             ocr_assets = argv[++i];
         } else if (i + 1 < argc && document_count < sizeof attachments/sizeof *attachments &&
@@ -875,10 +881,16 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         return MD_ERROR;
     }
 
-    if (effect_outbox && effect_file) {
+    if (effect_outbox && (effect_file || output_path)) {
         (void)put_line(stderr,diagnostic(locale,
             "作用の出力先はディレクトリか正確なファイルのどちらか一つを指定してください。",
             "Grant either an effect outbox or one exact effect file, not both."));
+        return MD_REJECTED;
+    }
+    if (output_path && (!effect_file || strcmp(output_path,effect_file))) {
+        (void)put_line(stderr,diagnostic(locale,
+            "--output の保存先は --effect-file または --allow-write で許可した同一パスを指定してください。",
+            "--output must match the exact path granted with --effect-file or --allow-write."));
         return MD_REJECTED;
     }
     bool effect_requested=effect_outbox || effect_file;
