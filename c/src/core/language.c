@@ -6064,6 +6064,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                      !present(&sentence->nodes[0].clause.subject)));
     bool english_subject_missing = has_discourse && source_english && !parsed;
     bool continuation_allowed = !source_english || leading == JOIN_AND || leading == JOIN_BUT ||
+        (has_discourse && options->cross_sentence_role_resolution) ||
         (has_discourse && options->temporal_evidence && discourse->sequence_event &&
          (leading == JOIN_THEN || leading == JOIN_NONE));
     bool parse_with_topic = !options->common_role_resolution || source_english || !parsed;
@@ -6082,7 +6083,8 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                 include_reference(&used->tense_basis,discourse->source);
         }
         if (inherited) {
-            bool bind_through_common_roles = options->common_role_resolution && !source_english;
+            bool bind_through_common_roles = options->common_role_resolution &&
+                (!source_english || options->cross_sentence_role_resolution);
             if (bind_through_common_roles) {
                 sentence->nodes[0].clause.subject = (Entity){0};
             } else if (!source_english) {
@@ -6090,7 +6092,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                     topic->head.anaphoric_surface ? topic->head.anaphoric_surface : topic->head.pronoun;
             }
             *english = source_english;
-            used->subject_inherited = !bind_through_common_roles;
+            used->subject_inherited = !bind_through_common_roles || options->cross_sentence_role_resolution;
             if (link != MD_LANGUAGE_LINK_NONE && used->transition_link == MD_LANGUAGE_LINK_NONE) {
                 used->transition = slice(source.text,marker);
                 used->transition_link = link;

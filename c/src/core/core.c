@@ -12865,6 +12865,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
         .contextual_omissions = ((ctx->grammar >= MD_INPUT_C50_R38 && ctx->grammar < MD_INPUT_C70_R1) ||
                                  ctx->grammar >= MD_INPUT_C70_R77),
         .common_role_resolution = ctx->grammar >= MD_INPUT_C70_R88,
+        .cross_sentence_role_resolution = ctx->grammar >= MD_INPUT_C70_R113,
         .contextual_verb_selection = ctx->grammar >= MD_INPUT_C70_R97,
         .verb_argument_profiles = ((ctx->grammar >= MD_INPUT_C50_R40 && ctx->grammar < MD_INPUT_C70_R1) ||
                                    ctx->grammar >= MD_INPUT_C70_R79),
