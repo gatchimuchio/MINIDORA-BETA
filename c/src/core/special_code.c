@@ -46,7 +46,7 @@ typedef struct {
     Scalar value;
 } Node;
 
-typedef enum { STORE, UPDATE, RETURN, IF, FOR, BREAK, CONTINUE, PASS } StatementKind;
+typedef enum { STORE, UPDATE, RETURN, IF, FOR, WHILE, BREAK, CONTINUE, PASS } StatementKind;
 typedef struct {
     StatementKind kind;
     Expression operation;
@@ -859,6 +859,17 @@ static int read_statement(Reader *r, size_t level, unsigned depth,
             s.alternative=read_body(r,level,depth,loops,&ignored);
             if (s.alternative<0) return -1;
         }
+    } else if (!simple_only && keyword(r,"while")) {
+        s.kind=WHILE;
+        s.expression=expression(r,1,1);
+        if (s.expression<0) return -1;
+        s.body=read_body(r,level,depth,loops+1,&s.span);
+        if (s.body<0) return -1;
+        if (following(r,level,"else")) {
+            Span ignored={r->at,r->at};
+            s.alternative=read_body(r,level,depth,loops,&ignored);
+            if (s.alternative<0) return -1;
+        }
     } else {
         if (keyword(r,"return")) {
             s.kind=RETURN;
@@ -1590,6 +1601,18 @@ static Execution execute_for(Runtime *run, const Statement *statement, Scalar *v
     return execute_suite(run,statement->alternative,value);
 }
 
+static Execution execute_while(Runtime *run, const Statement *statement, Scalar *value) {
+    for (;;) {
+        Scalar condition;
+        run->reason=evaluate(run,statement->expression,&condition);
+        if (run->reason) return EXEC_ERROR;
+        if (!truth(&condition)) return execute_suite(run,statement->alternative,value);
+        Execution flow=execute_suite(run,statement->body,value);
+        if (flow==EXEC_BREAK) return EXEC_CONTINUE;
+        if (flow==EXEC_RETURN || flow==EXEC_ERROR) return flow;
+    }
+}
+
 static Execution execute_statement(Runtime *run, const Statement *statement, Scalar *value) {
     if (!step(run)) {
         run->reason=resource_limit;
@@ -1600,6 +1623,7 @@ static Execution execute_statement(Runtime *run, const Statement *statement, Sca
         case BREAK: return EXEC_BREAK;
         case CONTINUE: return EXEC_NEXT;
         case FOR: return execute_for(run,statement,value);
+        case WHILE: return execute_while(run,statement,value);
         default: break;
     }
     Scalar result;
