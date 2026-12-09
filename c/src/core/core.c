@@ -2025,6 +2025,38 @@ static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t 
     return visit_chat_result(j,node,partial,append_chat_result_leaf,&text);
 }
 
+static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const MdJson *record,
+                                                  ChatSource *source,DecisionDetails *details,
+                                                  bool allow_partial,const char **reason)
+{
+    int body=field(record,0,"本体"),blocks=field(record,body,"成果ブロック");
+    bool complete=str_is(record,field(record,body,"状態"),"回答確定");
+    bool partial=str_is(record,field(record,body,"状態"),"部分確定");
+    if (!complete && !(allow_partial && partial)) {
+        *reason="CHAT_TARGET_PARTIAL";
+        return MD_OK;
+    }
+    if (!source->result_buffer || source->result_buffer_capacity<2u ||
+        !kind(record,blocks,MD_JSON_ARRAY)) {
+        *reason="CHAT_TARGET_UNSUPPORTED";
+        return MD_OK;
+    }
+    MdWriter text={source->result_buffer,0,source->result_buffer_capacity,true};
+    size_t count=0;
+    if (!append_chat_result_text(&text,record,blocks,&count,&partial) || !text.ok || !count) {
+        *reason=text.ok ? "CHAT_TARGET_UNSUPPORTED" : "CHAT_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    use_judgment(details,owner->id);
+    source->text=text.buf;
+    source->id=owner->id;
+    source->length=source->end=text.len;
+    source->begin=0;
+    source->derived=true;
+    source->partial_result=partial;
+    return MD_OK;
+}
+
 static bool append_chat_source_span(ChatSource *source,size_t begin,size_t end)
 {
     if (begin>=end || end>source->length) return false;
@@ -2155,23 +2187,37 @@ static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded 
     }
 
     source->result_owner=owner;
-    const MdRecorded *selected=NULL;
-    MdDocumentView doc={0};
-    MdStatus status=find_document(ctx,source_id,&source->saved,&doc,&selected);
-    if (status!=MD_OK) return status;
-    if (selected) {
-        if (!selected->active) {
-            *reason = "DOCUMENT_NOT_AVAILABLE";
+    const MdRecorded *judgment=latest_judgment(ctx,source_id);
+    if (judgment && judgment->kind==MD_SAVE_JUDGMENT) {
+        if (judgment==owner) {
+            *reason="CHAT_TARGET_UNSUPPORTED";
             return MD_OK;
         }
-        details->document_id=selected->id;
-        if (!assign_attached_source(source,selected,&doc)) return MD_ERROR;
-    } else if (!assign_original_chat_source(ctx,owner,source_id,source)) {
-        *reason = "CHAT_TARGET_UNSUPPORTED";
-        return MD_OK;
+        const char *result_wire=md_record_wire(judgment);
+        MdJson result;
+        if (!result_wire || !md_json_parse(&result,result_wire,strlen(result_wire)) ||
+            !header(&result,"判断",source_id,ctx->scope)) return MD_ERROR;
+        MdStatus materialized=materialize_chat_judgment_result(judgment,&result,source,details,true,reason);
+        if (materialized!=MD_OK || !source->text) return materialized;
+    } else {
+        const MdRecorded *selected=NULL;
+        MdDocumentView doc={0};
+        MdStatus status=find_document(ctx,source_id,&source->saved,&doc,&selected);
+        if (status!=MD_OK) return status;
+        if (selected) {
+            if (!selected->active) {
+                *reason = "DOCUMENT_NOT_AVAILABLE";
+                return MD_OK;
+            }
+            details->document_id=selected->id;
+            if (!assign_attached_source(source,selected,&doc)) return MD_ERROR;
+        } else if (!assign_original_chat_source(ctx,owner,source_id,source)) {
+            *reason = "CHAT_TARGET_UNSUPPORTED";
+            return MD_OK;
+        }
     }
 
-    bool partial=str_is(&prior,field(&prior,body,"状態"),"部分確定");
+    bool partial=source->partial_result || str_is(&prior,field(&prior,body,"状態"),"部分確定");
     if (!collect_chat_source_spans(source,&prior,blocks,&partial) || !source->accepted_source_count) {
         *reason = "CHAT_TARGET_UNSUPPORTED";
         return MD_OK;
@@ -2338,33 +2384,16 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
             if (!md_json_parse(record,wire,strlen(wire)) || !header(record,"判断",prior->id,ctx->scope))
                 return MD_ERROR;
             int body = field(record,0,"本体"), blocks = field(record,body,"成果ブロック");
-            bool complete = str_is(record,field(record,body,"状態"),"回答確定");
-            bool partial = str_is(record,field(record,body,"状態"),"部分確定");
-            if (!complete && !(source->prefer_result && source->allow_partial_result && partial)) {
-                *reason = "CHAT_TARGET_PARTIAL";
+            if (source->prefer_result) {
+                MdStatus materialized=materialize_chat_judgment_result(prior,record,source,d,
+                                                                        source->allow_partial_result,reason);
+                if (materialized!=MD_OK || !source->text) return materialized;
+                source->result_owner=prior;
                 return MD_OK;
             }
-            if (source->prefer_result) {
-                if (!source->result_buffer || source->result_buffer_capacity < 2u ||
-                    !kind(record,blocks,MD_JSON_ARRAY)) {
-                    *reason = "CHAT_TARGET_UNSUPPORTED";
-                    return MD_OK;
-                }
-                MdWriter text={source->result_buffer,0,source->result_buffer_capacity,true};
-                size_t count=0;
-                bool partial_result=partial;
-                if (!append_chat_result_text(&text,record,blocks,&count,&partial_result) || !text.ok || !count) {
-                    *reason = text.ok ? "CHAT_TARGET_UNSUPPORTED" : "CHAT_RESOURCE_LIMIT";
-                    return MD_OK;
-                }
-                use_judgment(d,prior->id);
-                source->text=text.buf;
-                source->id=prior->id;
-                source->length=source->end=text.len;
-                source->begin=0;
-                source->derived=true;
-                source->result_owner=prior;
-                source->partial_result=partial_result;
+            bool complete = str_is(record,field(record,body,"状態"),"回答確定");
+            if (!complete) {
+                *reason = "CHAT_TARGET_PARTIAL";
                 return MD_OK;
             }
             int block = kind(record,blocks,MD_JSON_ARRAY) && children(record,blocks) == 1 ?
@@ -13355,14 +13384,12 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
                               MdChatOperation operation, size_t limit, bool table, bool json,
                               const char *topic, size_t topic_length, DecisionDetails *d, const char **reason) {
     char result_text[MD_TEXT_LIMIT+1u];
-    ChatSource source = {0};
+    ChatSource source = {.result_buffer=result_text,.result_buffer_capacity=sizeof result_text};
     int expected_node=field(j,target,"成果操作"), id_node=field(j,target,"識別");
     bool local_part=id_node>=0 && nonempty_string(j,id_node) &&
                     local_chat_result(ctx,j->nodes[id_node].text)!=NULL;
     if (operation==MD_CHAT_SUMMARY && expected_node<0 && !local_part) source.prefer_source=true;
     else {
-        source.result_buffer=result_text;
-        source.result_buffer_capacity=sizeof result_text;
         source.prefer_result=true;
         source.allow_partial_result=true;
     }
