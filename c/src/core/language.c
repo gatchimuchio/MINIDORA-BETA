@@ -7655,8 +7655,10 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
             {"いました",PAST},{"います",PRESENT},{"いた",PAST},{"いる",PRESENT},
             {"ました",PAST},{"ます",PRESENT},{"た",PAST},{"る",PRESENT}
         };
-        static const struct { const char *ending; Tense tense; } suru_forms[] = {
-            {"しました",PAST},{"します",PRESENT},{"した",PAST},{"する",PRESENT}
+        static const struct { const char *ending; Tense tense; } finite_forms[] = {
+            {"しました",PAST},{"します",PRESENT},{"ました",PAST},{"ます",PRESENT},
+            {"った",PAST},{"んだ",PAST},{"いた",PAST},{"いだ",PAST},
+            {"した",PAST},{"する",PRESENT},{"た",PAST}
         };
         Slice body = trim(input);
         if ((body.bytes && body.text[body.bytes-1u] == '?') ||
@@ -7666,6 +7668,9 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
         (void)consume_suffix(&body,"！");
         (void)consume_suffix(&body,".");
         body = trim(body);
+        Slice adjectival = body;
+        if (consume_suffix(&adjectival,"かった") || consume_suffix(&adjectival,"だった") ||
+            consume_suffix(&adjectival,"でした")) return false;
         Slice stem = body;
         Tense tense = PRESENT;
         size_t matched = 0u;
@@ -7681,14 +7686,14 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
                 tense = auxiliaries[j].tense;
             }
         }
-        for (size_t i=0;i<sizeof suru_forms/sizeof *suru_forms;++i) {
+        for (size_t i=0;i<sizeof finite_forms/sizeof *finite_forms;++i) {
             Slice candidate = body;
-            if (!consume_suffix(&candidate,suru_forms[i].ending) || !candidate.bytes) continue;
+            if (!consume_suffix(&candidate,finite_forms[i].ending) || !candidate.bytes) continue;
             size_t width = body.bytes-candidate.bytes;
             if (width <= matched) continue;
             matched = width;
             stem = candidate;
-            tense = suru_forms[i].tense;
+            tense = finite_forms[i].tense;
         }
         if (!matched || !stem.bytes) return false;
         stem = trim(stem);
