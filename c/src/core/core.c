@@ -14097,17 +14097,6 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         (focus >= 0 && !focused_selection) ||
         (result_part >= 0 && !language) ||
         (language && peer >= 0)) return MD_REJECTED;
-    if (ctx->grammar >= MD_INPUT_C70_R112 && str_is(j,action,"項目抽出") &&
-        str_is(j,field(j,target,"種別"),"判断") && field(j,target,"識別") < 0 &&
-        focus < 0 && result_part < 0) {
-        const char *selection_reason=NULL;
-        MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,scratch,&selection_reason);
-        if (selected!=MD_OK) return selected;
-        if (!selection_reason || strcmp(selection_reason,"CONTEXT_SELECTION_NOT_APPLICABLE")) {
-            *reason=selection_reason;
-            return MD_OK;
-        }
-    }
     MdLanguageRoleEdit role_edit={0};
     const MdLanguageRoleEdit *role_edit_ptr=NULL;
     DraftRoleEdit draft_role_edit={0};
