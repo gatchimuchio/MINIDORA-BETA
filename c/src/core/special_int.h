@@ -21,6 +21,7 @@ bool md_int_fits_i64(const MdCodeInteger *value);
 bool md_int_accumulate(MdCodeInteger *value, uint32_t base, uint32_t digit);
 bool md_int_add(const MdCodeInteger *left, const MdCodeInteger *right, MdCodeInteger *out);
 bool md_int_multiply(const MdCodeInteger *left, const MdCodeInteger *right, MdCodeInteger *out);
+bool md_int_power(const MdCodeInteger *base, const MdCodeInteger *exponent, MdCodeInteger *out);
 /* Quotient rounds down. The nonzero remainder has the sign of the divisor. */
 bool md_int_floor_divmod(const MdCodeInteger *left, const MdCodeInteger *right,
                          MdCodeInteger *quotient, MdCodeInteger *remainder);

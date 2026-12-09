@@ -33,7 +33,7 @@ typedef struct {
 
 typedef enum {
     LITERAL, LARGE_LITERAL, ARGUMENT, POSITIVE, NEGATIVE, ABSOLUTE,
-    ADD, SUBTRACT, MULTIPLY, FLOOR_DIVIDE, MODULO, MINIMUM, MAXIMUM,
+    ADD, SUBTRACT, MULTIPLY, POWER, FLOOR_DIVIDE, MODULO, MINIMUM, MAXIMUM,
     EQUAL, NOT_EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL,
     MEMBER_OF, NOT_MEMBER_OF, LOGICAL_NOT, LOGICAL_AND, LOGICAL_OR,
     CONDITIONAL, LIST_LITERAL, DICTIONARY_LITERAL, DICTIONARY_ITEM, SUBSCRIPT, CALL
@@ -705,6 +705,11 @@ static int atom(Reader *r, unsigned depth, bool allow_not) {
         if (key<0 || !symbol(r,"]")) return -1;
         value=node(r,SUBSCRIPT,value,key,(Scalar){0});
     }
+    if (r->extended && value>=0 && symbol(r,"**")) {
+        int exponent=atom(r,depth+1,false);
+        if (exponent<0) return -1;
+        value=node(r,POWER,value,exponent,(Scalar){0});
+    }
     return value;
 }
 
@@ -884,7 +889,7 @@ static int read_statement(Reader *r, size_t level, unsigned depth,
                 s.kind=PASS;
             } else {
                 static const struct { const char *token; Expression operation; } assign[]={
-                    {"+=",ADD},{"-=",SUBTRACT},{"*=",MULTIPLY},{"//=",FLOOR_DIVIDE},
+                    {"+=",ADD},{"-=",SUBTRACT},{"**=",POWER},{"*=",MULTIPLY},{"//=",FLOOR_DIVIDE},
                     {"%=",MODULO},{"=",LITERAL}
                 };
                 if (!variable_name(r,name)) return -1;
@@ -1041,6 +1046,10 @@ static const char *arithmetic(Expression kind, const MdCodeInteger *a,
         }
         case MULTIPLY:
             if (!md_int_multiply(a,b,&value)) return resource_limit;
+            break;
+        case POWER:
+            if (b->negative) return domain_error;
+            if (!md_int_power(a,b,&value)) return resource_limit;
             break;
         case FLOOR_DIVIDE:
         case MODULO: {

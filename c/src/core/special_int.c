@@ -114,6 +114,54 @@ bool md_int_multiply(const MdCodeInteger *left, const MdCodeInteger *right, MdCo
     return true;
 }
 
+bool md_int_power(const MdCodeInteger *base, const MdCodeInteger *exponent, MdCodeInteger *out)
+{
+    if (exponent->negative) return false;
+    MdCodeInteger one=md_int_small(1), magnitude=*base;
+    magnitude.negative=false;
+    if (md_int_is_zero(exponent)) {
+        *out=one;
+        return true;
+    }
+    if (md_int_is_zero(base)) {
+        *out=(MdCodeInteger){0};
+        return true;
+    }
+    if (compare_magnitude(&magnitude,&one)==0) {
+        *out=one;
+        out->negative=base->negative && (exponent->words[0]&1u)!=0;
+        return true;
+    }
+
+    size_t bits=0;
+    for (size_t word=MD_CODE_INTEGER_WORDS; word>0; --word) {
+        uint32_t remaining=exponent->words[word-1];
+        if (!remaining) continue;
+        unsigned width=0;
+        while (remaining) {
+            ++width;
+            remaining>>=1;
+        }
+        bits=(word-1)*32u+width;
+        break;
+    }
+    MdCodeInteger result=one, factor=*base;
+    for (size_t bit=0; bit<bits; ++bit) {
+        if ((exponent->words[bit/32u]>>(bit%32u))&1u) {
+            MdCodeInteger product;
+            if (!md_int_multiply(&result,&factor,&product)) return false;
+            result=product;
+        }
+        if (bit+1<bits) {
+            MdCodeInteger square;
+            if (!md_int_multiply(&factor,&factor,&square)) return false;
+            factor=square;
+        }
+    }
+    *out=result;
+    return true;
+}
+
 static bool shift_in(MdCodeInteger *value, uint32_t bit)
 {
     for (size_t i=0; i<MD_CODE_INTEGER_WORDS; ++i) {
