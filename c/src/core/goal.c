@@ -16,7 +16,8 @@ struct MdGoalStorage {
 
 typedef enum {
     GOAL_ADD, GOAL_SUBTRACT, GOAL_MULTIPLY, GOAL_DIVIDE,
-    GOAL_EQUAL, GOAL_JOIN, GOAL_SELECT, GOAL_READ
+    GOAL_EQUAL, GOAL_NOT_EQUAL, GOAL_LESS, GOAL_LESS_EQUAL, GOAL_GREATER, GOAL_GREATER_EQUAL,
+    GOAL_AND, GOAL_OR, GOAL_NOT, GOAL_JOIN, GOAL_SELECT, GOAL_READ
 } GoalOperation;
 
 typedef struct {
@@ -167,7 +168,11 @@ static const char *require(Goal *g,const MdJson *j,int rules,int node)
 {
     static const struct { const char *id; GoalOperation operation; size_t arity; } kinds[]={
         {"加算",GOAL_ADD,2},{"減算",GOAL_SUBTRACT,2},{"乗算",GOAL_MULTIPLY,2},{"除算",GOAL_DIVIDE,2},
-        {"一致",GOAL_EQUAL,2},{"連結",GOAL_JOIN,2},{"選択",GOAL_SELECT,3},{"読取",GOAL_READ,2}
+        {"一致",GOAL_EQUAL,2},{"不一致",GOAL_NOT_EQUAL,2},
+        {"より小さい",GOAL_LESS,2},{"以下",GOAL_LESS_EQUAL,2},
+        {"より大きい",GOAL_GREATER,2},{"以上",GOAL_GREATER_EQUAL,2},
+        {"かつ",GOAL_AND,2},{"または",GOAL_OR,2},{"否定",GOAL_NOT,1},
+        {"連結",GOAL_JOIN,2},{"選択",GOAL_SELECT,3},{"読取",GOAL_READ,2}
     };
     if (node<0) return "GOAL_DEFINITION_INVALID";
     GoalNode *q=&g->nodes[node];
@@ -176,7 +181,7 @@ static const char *require(Goal *g,const MdJson *j,int rules,int node)
     q->visiting=true;
     q->rule=md_json_get(j,rules,q->name);
     if (q->rule>=0) {
-        if (!type(j,q->rule,MD_JSON_ARRAY) || members(j,q->rule)<3u ||
+        if (!type(j,q->rule,MD_JSON_ARRAY) || members(j,q->rule)<2u ||
             (!g->typed && members(j,q->rule)!=3u)) return "GOAL_DEFINITION_INVALID";
         int head=j->nodes[q->rule].child;
         const char *op=name(j,head);
@@ -186,7 +191,8 @@ static const char *require(Goal *g,const MdJson *j,int rules,int node)
         q->operation=kinds[k].operation;
         q->arity=kinds[k].arity;
         if (members(j,q->rule)!=q->arity+1u) return "GOAL_DEFINITION_INVALID";
-        if (q->operation==GOAL_SELECT) g->selective=true;
+        if (q->operation==GOAL_SELECT || q->operation==GOAL_AND || q->operation==GOAL_OR)
+            g->selective=true;
         int operand=j->nodes[head].next;
         for (size_t i=0;i<q->arity;++i,operand=j->nodes[operand].next) {
             q->operands[i]=slot(g,name(j,operand));
@@ -335,6 +341,14 @@ static bool numeric_kind(MdGoalValueKind kind)
     return kind==MD_GOAL_NUMBER || kind==MD_GOAL_QUANTITY;
 }
 
+static bool comparable_scalar(const Goal *g,const MdGoalValue *left,const MdGoalValue *right)
+{
+    return left->kind==right->kind && scalar_kind(left->kind) &&
+           (left->kind!=MD_GOAL_QUANTITY ||
+            same_bytes(value_unit(&g->storage,left),left->unit_bytes,
+                       value_unit(&g->storage,right),right->unit_bytes));
+}
+
 static const char *bind_inputs(Goal *g,const MdJson *j,int inputs,const MdJson *prior,int old)
 {
     bool changed=false;
@@ -444,20 +458,55 @@ static const char *arithmetic(Goal *g,GoalNode *q,const MdGoalValue *a,const MdG
 
 static MdStatus produce(Goal *g,GoalNode *q,int used[2],MdWriter *evidence,const char **reason)
 {
-    const MdGoalValue *a=&g->nodes[used[0]].value,*b=&g->nodes[used[1]].value;
+    const MdGoalValue *a=&g->nodes[used[0]].value;
+    const MdGoalValue *b=used[1]>=0 ? &g->nodes[used[1]].value : NULL;
     switch (q->operation) {
     case GOAL_ADD: case GOAL_SUBTRACT: case GOAL_MULTIPLY: case GOAL_DIVIDE:
         *reason=arithmetic(g,q,a,b);
         break;
-    case GOAL_EQUAL:
-        if (a->kind!=b->kind || !scalar_kind(a->kind) ||
-            (a->kind==MD_GOAL_QUANTITY && !same_bytes(value_unit(&g->storage,a),a->unit_bytes,
-                                                       value_unit(&g->storage,b),b->unit_bytes)))
+    case GOAL_EQUAL: case GOAL_NOT_EQUAL:
+        if (!b || !comparable_scalar(g,a,b))
             *reason="GOAL_OPERATION_TYPE_MISMATCH";
-        else if (!boolean(&g->storage,&q->value,equal(g,a,b))) *reason="SPECIALIZED_RESOURCE_LIMIT";
+        else if (!boolean(&g->storage,&q->value,
+                          equal(g,a,b)==(q->operation==GOAL_EQUAL))) *reason="SPECIALIZED_RESOURCE_LIMIT";
+        break;
+    case GOAL_LESS: case GOAL_LESS_EQUAL: case GOAL_GREATER: case GOAL_GREATER_EQUAL: {
+        if (!b || !numeric_kind(a->kind) || !numeric_kind(b->kind) || a->kind!=b->kind ||
+            (a->kind==MD_GOAL_QUANTITY && !same_bytes(value_unit(&g->storage,a),a->unit_bytes,
+                                                       value_unit(&g->storage,b),b->unit_bytes))) {
+            *reason="GOAL_OPERATION_TYPE_MISMATCH";
+            break;
+        }
+        int order;
+        if (!md_math_compare_literals(value_data(&g->storage,a),a->data_bytes,
+                                      value_data(&g->storage,b),b->data_bytes,&order))
+            *reason="ARITHMETIC_RESOURCE_LIMIT";
+        else {
+            bool value=q->operation==GOAL_LESS ? order<0 :
+                       q->operation==GOAL_LESS_EQUAL ? order<=0 :
+                       q->operation==GOAL_GREATER ? order>0 : order>=0;
+            if (!boolean(&g->storage,&q->value,value)) *reason="SPECIALIZED_RESOURCE_LIMIT";
+        }
+        break;
+    }
+    case GOAL_AND: case GOAL_OR:
+        if (a->kind!=MD_GOAL_BOOLEAN || (b && b->kind!=MD_GOAL_BOOLEAN))
+            *reason="GOAL_OPERATION_TYPE_MISMATCH";
+        else if (!b) q->value=*a;
+        else if (!boolean(&g->storage,&q->value,
+                          q->operation==GOAL_AND ? value_data(&g->storage,a)[0]=='1' &&
+                                                   value_data(&g->storage,b)[0]=='1' :
+                                                   value_data(&g->storage,a)[0]=='1' ||
+                                                   value_data(&g->storage,b)[0]=='1'))
+            *reason="SPECIALIZED_RESOURCE_LIMIT";
+        break;
+    case GOAL_NOT:
+        if (a->kind!=MD_GOAL_BOOLEAN) *reason="GOAL_OPERATION_TYPE_MISMATCH";
+        else if (!boolean(&g->storage,&q->value,value_data(&g->storage,a)[0]!='1'))
+            *reason="SPECIALIZED_RESOURCE_LIMIT";
         break;
     case GOAL_JOIN:
-        if (a->kind!=MD_GOAL_TEXT || b->kind!=MD_GOAL_TEXT) *reason="GOAL_OPERATION_TYPE_MISMATCH";
+        if (!b || a->kind!=MD_GOAL_TEXT || b->kind!=MD_GOAL_TEXT) *reason="GOAL_OPERATION_TYPE_MISMATCH";
         else {
             if (a->data_bytes>(size_t)MD_RECORD_LIMIT-b->data_bytes) *reason="SPECIALIZED_RESOURCE_LIMIT";
             else {
@@ -471,9 +520,9 @@ static MdStatus produce(Goal *g,GoalNode *q,int used[2],MdWriter *evidence,const
             }
         }
         break;
-    case GOAL_SELECT: q->value=*b; break;
+    case GOAL_SELECT: if (b) q->value=*b; else *reason="GOAL_OPERATION_TYPE_MISMATCH"; break;
     case GOAL_READ:
-        if (b->kind!=MD_GOAL_TEXT) *reason="GOAL_OPERATION_TYPE_MISMATCH";
+        if (!b || b->kind!=MD_GOAL_TEXT) *reason="GOAL_OPERATION_TYPE_MISMATCH";
         else if (a->kind==MD_GOAL_JSON) {
             MdJson document;
             int selected;
@@ -512,7 +561,7 @@ static MdStatus produce(Goal *g,GoalNode *q,int used[2],MdWriter *evidence,const
     return MD_OK;
 }
 
-static MdStatus advance(Goal *g,GoalNode *q,int used[2],const char **reason)
+static MdStatus advance(Goal *g,GoalNode *q,int used[2],size_t read_count,const char **reason)
 {
     if (g->completed==g->available && g->completed && g->extra && g->available<g->maximum) {
         unsigned room=g->maximum-g->available;
@@ -531,9 +580,10 @@ static MdStatus advance(Goal *g,GoalNode *q,int used[2],const char **reason)
     if (g->completed++) md_write(proof,",");
     md_write(proof,"{\"成果名\":");md_quote_n(proof,q->name,strlen(q->name));
     md_write(proof,",\"読取\":[");
-    md_quote_n(proof,g->nodes[used[0]].name,strlen(g->nodes[used[0]].name));
-    md_write(proof,",");
-    md_quote_n(proof,g->nodes[used[1]].name,strlen(g->nodes[used[1]].name));
+    for (size_t i=0;i<read_count;++i) {
+        if (i) md_write(proof,",");
+        md_quote_n(proof,g->nodes[used[i]].name,strlen(g->nodes[used[i]].name));
+    }
     md_write(proof,"],\"値\":");write_value(g,proof,&q->value);
     if (evidence.len) {
         md_write(proof,",\"読取根拠\":");
@@ -554,7 +604,7 @@ static MdStatus resolve(Goal *g,int index,const char **reason)
         g->stopped=index;
         return MD_OK;
     }
-    int used[2]={q->operands[0],q->operands[1]};
+    int used[2]={q->operands[0],q->arity>1u ? q->operands[1] : -1};
     MdStatus status=resolve(g,used[0],reason);
     if (status!=MD_OK || *reason) return status;
     if (q->operation==GOAL_SELECT) {
@@ -565,10 +615,28 @@ static MdStatus resolve(Goal *g,int index,const char **reason)
             return MD_OK;
         }
         used[1]=q->operands[value_data(&g->storage,condition)[0]=='1' ? 1 : 2];
+    } else if (q->operation==GOAL_NOT) {
+        status=advance(g,q,used,1u,reason);
+        if (*reason) g->stopped=index;
+        return status;
+    } else if (q->operation==GOAL_AND || q->operation==GOAL_OR) {
+        const MdGoalValue *condition=&g->nodes[used[0]].value;
+        if (condition->kind!=MD_GOAL_BOOLEAN) {
+            *reason="GOAL_OPERATION_TYPE_MISMATCH";
+            g->stopped=index;
+            return MD_OK;
+        }
+        bool value=value_data(&g->storage,condition)[0]=='1';
+        if ((q->operation==GOAL_AND && !value) || (q->operation==GOAL_OR && value)) {
+            used[1]=-1;
+            status=advance(g,q,used,1u,reason);
+            if (*reason) g->stopped=index;
+            return status;
+        }
     }
     status=resolve(g,used[1],reason);
     if (status!=MD_OK || *reason) return status;
-    status=advance(g,q,used,reason);
+    status=advance(g,q,used,2u,reason);
     if (*reason) g->stopped=index;
     return status;
 }
