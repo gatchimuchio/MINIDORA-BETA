@@ -10398,7 +10398,7 @@ static MdSurfaceWebStatus web_continuation(const char *text, size_t bytes, MdSur
     Token tokens[TOKEN_LIMIT];
     size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
     Cursor c={.source=text,.tokens=tokens,.end=count};
-    while (c.end && tokens[c.end-1u].kind==STOP) --c.end;
+    (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
     MdSurface clause={.kind=MD_SURFACE_WEB_CONTINUE,.span={0,bytes}};
     if (!take_phrase(&c,"前回の取得で未接続の次のURLを取得して") &&
