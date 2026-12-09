@@ -15077,6 +15077,8 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
         !md_language_interact(ctx->source+begin,end-begin,NULL,&act) || act.kind != expected ||
         !str_is(j,lang,act.source_english ? "en" : "ja")) return MD_REJECTED;
     const bool english = act.source_english;
+    const bool has_counterpart = act.counterpart_source.begin < act.counterpart_source.end &&
+                                 act.counterpart_source.end <= end-begin;
     d->locale = j->nodes[lang].text;
     ConversationReport report = {0};
     if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN) {
@@ -15103,11 +15105,19 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
             md_write(&message,excerpt);
             md_write(&message,english ? "”. " : "」ということですね。");
         }
-        prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
-            (english ? "How did it go? Tell me what you’d like to talk about." :
-                       "どうでしたか？ 話したいところから聞かせてください。") :
-            (english ? "How is it going? I can listen if you’d like to talk about it." :
-                       "どんな様子ですか？ 話したいことがあれば聞かせてください。");
+        if (has_counterpart) {
+            prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
+                (english ? "How did things go with them? Tell me what you’d like to talk about." :
+                           "その方とのことはどうでしたか？ 話したいところから聞かせてください。") :
+                (english ? "How are things with them? I can listen if you’d like to talk about it." :
+                           "その方とのことはどんな様子ですか？ 話したいことがあれば聞かせてください。");
+        } else {
+            prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
+                (english ? "How did it go? Tell me what you’d like to talk about." :
+                           "どうでしたか？ 話したいところから聞かせてください。") :
+                (english ? "How is it going? I can listen if you’d like to talk about it." :
+                           "どんな様子ですか？ 話したいことがあれば聞かせてください。");
+        }
         *reason = "CHAT_ACTIVITY";
     } else if (report.judgment) {
         const char *label = english ? report.english_label : report.label;

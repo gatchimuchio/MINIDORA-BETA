@@ -419,7 +419,7 @@ typedef struct {
     const char *topic_location_particle, *location_marker;
     Slice finite_surface;
     Slice time_surface;
-    Slice interaction_subject, interaction_object;
+    Slice interaction_subject, interaction_object, interaction_counterpart;
     const Predicate *predicate;
     const Modifier *quality;
     const StateWord *state_word;
@@ -3091,8 +3091,12 @@ static bool japanese_arguments(Slice s, Clause *c) {
                 trial.location = argument;
                 trial.adjunct = role;
                 trial.location_marker = p->japanese;
+                if (c->interaction_activity && role == ARG_RECIPIENT)
+                    trial.interaction_counterpart = raw;
                 if (c->place) trial.place = i == 0 ? PLACE_WITHIN : PLACE_AT;
             } else if (!clause_add_argument(&trial,role,argument)) continue;
+            if (c->interaction_activity && role == ARG_INTERLOCUTOR)
+                trial.interaction_counterpart = raw;
             if (!c->place && c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
                 particle_at(s,after,"は")) {
                 if (site) trial.site_topic = true;
@@ -7172,7 +7176,7 @@ typedef struct {
     MdLanguageObservationSubject subject;
     Tense tense;
     Time time;
-    Slice actor, term, temporal;
+    Slice actor, term, counterpart, temporal;
     const char *label, *label_english;
     MdLanguageInteractionTopic topic;
 } Interaction;
@@ -7412,7 +7416,8 @@ static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, bool ver
     Clause c = {.verb=verb,.contextual=true,.semantic_roles=true,.aspectual=true,
                 .reader_commas=true,.interaction_activity=true,.dialogue_references=true,
                 .verb_argument_profiles=verb_argument_profiles};
-    if (!japanese_participants(prefix,NULL,&c) || present(&c.site) || present(&c.location) || c.manner)
+    if (!japanese_participants(prefix,NULL,&c) || present(&c.site) || c.manner ||
+        (present(&c.location) && c.adjunct != ARG_RECIPIENT))
         return false;
     MdLanguageObservationSubject subject = dialogue_subject(c.subject.head.pronoun);
     if (subject == MD_LANGUAGE_SUBJECT_UNSTATED && present(&c.subject)) return false;
@@ -7445,6 +7450,7 @@ static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, bool ver
     }
     out->subject = subject;
     out->actor = c.interaction_subject;
+    out->counterpart = c.interaction_counterpart;
     if (!topic && c.interaction_object.bytes) out->term = c.interaction_object;
     out->time = c.time;
     out->temporal = c.time_surface;
@@ -7776,6 +7782,7 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
         .topic=result.topic};
     if (result.actor.bytes) out->subject_source = absolute_span(source,result.actor);
     if (result.term.bytes) out->term_source = absolute_span(source,result.term);
+    if (result.counterpart.bytes) out->counterpart_source = absolute_span(source,result.counterpart);
     if (result.temporal.bytes) out->time_source = absolute_span(source,result.temporal);
     return true;
 }

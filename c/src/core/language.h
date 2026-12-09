@@ -168,7 +168,7 @@ typedef struct {
     MdLanguageObservationTense tense;
     const char *time, *label, *label_english;
     bool source_english;
-    MdChatSpan source, subject_source, term_source, time_source;
+    MdChatSpan source, subject_source, term_source, counterpart_source, time_source;
     MdLanguageInteractionTopic topic;
 } MdLanguageInteraction;
 
