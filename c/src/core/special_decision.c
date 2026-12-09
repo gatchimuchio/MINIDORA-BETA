@@ -36,24 +36,31 @@ static const char *label(const MdJson *j, int n)
     return node->text;
 }
 
-static bool unsigned_member(const MdJson *j, int n, unsigned limit, unsigned *out)
+static bool unsigned_value(const MdJson *j, int n, unsigned limit, unsigned *out)
 {
     if (kind(j,n,MD_JSON_NUMBER)) {
         const MdJsonNode *node = &j->nodes[n];
-        unsigned value = 0;
+        uint64_t value = 0;
+        if (!node->text_len) return false;
         for (size_t i = 0; i < node->text_len; ++i) {
-            unsigned digit = (unsigned char)node->text[i] - (unsigned)'0';
-            if (digit > 9u || value > limit/10u) return false;
+            unsigned char c = (unsigned char)node->text[i];
+            if (c < '0' || c > '9') return false;
+            unsigned digit = (unsigned)(c-'0');
+            if (value > limit/10u || (value == limit/10u && digit > limit%10u)) return false;
             value = value*10u+digit;
-            if (value > limit) return false;
         }
-        *out = value;
-        return value != 0;
+        *out = (unsigned)value;
+        return true;
     }
     int64_t value;
-    if (!md_integer_term(j,n,&value) || value <= 0 || value > (int64_t)limit) return false;
+    if (!md_integer_term(j,n,&value) || value < 0 || value > (int64_t)limit) return false;
     *out = (unsigned)value;
     return true;
+}
+
+static bool unsigned_member(const MdJson *j, int n, unsigned limit, unsigned *out)
+{
+    return unsigned_value(j,n,limit,out) && *out!=0;
 }
 
 static bool flag(const MdJson *j, int n, bool *out)
@@ -90,7 +97,7 @@ typedef struct {
     Task tasks[TASKS];
     size_t count, order[TASKS];
     unsigned people, due, changes;
-    bool due_known, parallel, global_change;
+    bool due_known, parallel, global_change, personnel_change, deadline_change, parallel_change;
 } Plan;
 
 typedef struct { unsigned start, end; } Slot;
@@ -161,6 +168,9 @@ static bool change_plan(const MdJson *j, int root, Plan *plan)
         (due >= 0 && !unsigned_member(j,due,65535u,&plan->due)) ||
         (parallel >= 0 && !flag(j,parallel,&plan->parallel))) return false;
     if (due >= 0) plan->due_known=true;
+    plan->personnel_change=people>=0;
+    plan->deadline_change=due>=0;
+    plan->parallel_change=parallel>=0;
     plan->global_change = people >= 0 || due >= 0 || parallel >= 0;
     if (tasks < 0) return true;
     if (!kind(j,tasks,MD_JSON_ARRAY) || !members(j,tasks)) return false;
@@ -223,6 +233,62 @@ static unsigned load_at(const Plan *plan, const Slot *slots, unsigned present, u
     return occupied;
 }
 
+static bool schedule_valid(const Plan *plan,const Slot *slots,unsigned present)
+{
+    unsigned capacity=plan->parallel ? plan->people : 1u;
+    for (size_t i=0;i<plan->count;++i) {
+        if (!(present&bit(i))) continue;
+        if (slots[i].end<=slots[i].start || slots[i].end-slots[i].start!=plan->tasks[i].duration ||
+            (plan->tasks[i].predecessors&present)!=plan->tasks[i].predecessors) return false;
+        for (size_t p=0;p<plan->count;++p)
+            if ((plan->tasks[i].predecessors&bit(p)) && slots[p].end>slots[i].start) return false;
+        if (plan->tasks[i].people>plan->people) return false;
+    }
+    for (size_t i=0;i<plan->count;++i)
+        if ((present&bit(i)) && load_at(plan,slots,present,slots[i].start)>capacity) return false;
+    return true;
+}
+
+static bool previous_schedule(const MdJson *j,const Plan *plan,Schedule *schedule,unsigned *present)
+{
+    int body=md_json_get(j,0,"本体"), blocks=md_json_get(j,body,"成果ブロック");
+    if (!kind(j,blocks,MD_JSON_ARRAY) || members(j,blocks)!=1u) return false;
+    int block=j->nodes[blocks].child, data=md_json_get(j,block,"値");
+    int result=md_json_get(j,data,"結果");
+    *present=0;
+    *schedule=(Schedule){0};
+    if (result<0 || !kind(j,result,MD_JSON_OBJECT)) return false;
+    int entries=md_json_get(j,result,"工程時刻");
+    if (entries<0) return true;
+    if (!kind(j,entries,MD_JSON_ARRAY) || members(j,entries)!=plan->count) return false;
+    for (int i=j->nodes[entries].child;i>=0;i=j->nodes[i].next) {
+        size_t index=task_index(plan,label(j,md_json_get(j,i,"識別")));
+        unsigned start,end;
+        if (index==plan->count || (*present&bit(index)) || !shape(j,i,MD_JSON_OBJECT,3u) ||
+            !unsigned_value(j,md_json_get(j,i,"開始分"),UINT32_MAX,&start) ||
+            !unsigned_value(j,md_json_get(j,i,"終了分"),UINT32_MAX,&end) || end<=start ||
+            end-start!=plan->tasks[index].duration) return false;
+        schedule->slots[index]=(Slot){start,end};
+        *present|=bit(index);
+        schedule->finish=maximum(schedule->finish,end);
+    }
+    if (*present!=bit(plan->count)-1u) return false;
+    for (size_t i=0;i<plan->count;++i)
+        for (size_t p=0;p<plan->count;++p)
+            if ((plan->tasks[i].predecessors&bit(p)) && schedule->slots[p].end>schedule->slots[i].start)
+                return false;
+    unsigned finish,bound;
+    int optimal=md_json_get(j,result,"最短確認済み");
+    if (!unsigned_value(j,md_json_get(j,result,"全所要分"),UINT32_MAX,&finish) ||
+        !finish || finish!=schedule->finish ||
+        !unsigned_value(j,md_json_get(j,result,"下限分"),UINT32_MAX,&bound) || !bound || bound>finish ||
+        (!kind(j,optimal,MD_JSON_TRUE) && !kind(j,optimal,MD_JSON_FALSE)) ||
+        (kind(j,optimal,MD_JSON_TRUE) && bound!=finish)) return false;
+    schedule->bound=bound;
+    schedule->truncated=kind(j,optimal,MD_JSON_FALSE);
+    return true;
+}
+
 static bool place(const Plan *plan, const Slot *slots, unsigned present, size_t task, Slot *out)
 {
     unsigned release = 0;
@@ -279,18 +345,39 @@ static unsigned lower_bound(const Plan *plan, unsigned people)
     return plan->parallel ? maximum(end_bound(plan,NULL,0),(work+people-1u)/people) : serial;
 }
 
-static bool schedule_plan(const Plan *plan, Schedule *result)
+/* Fixed slots stay attached to their tasks; the search moves only the rest. */
+static bool schedule_plan(const Plan *plan, Schedule *result,const Schedule *prior,unsigned fixed)
 {
-    unsigned present = 0;
+    unsigned all=bit(plan->count)-1u;
+    if (fixed&~all) return false;
+    *result=(Schedule){0};
+    if (fixed) {
+        if (!prior) return false;
+        for (size_t i=0;i<plan->count;++i)
+            if (fixed&bit(i)) {
+                result->slots[i]=prior->slots[i];
+                result->finish=maximum(result->finish,result->slots[i].end);
+            }
+        if (!schedule_valid(plan,result->slots,fixed)) return false;
+        if (fixed==all) {
+            result->bound=prior->bound;
+            result->truncated=prior->truncated;
+            return true;
+        }
+    }
+    unsigned present=fixed;
     for (size_t step = 0; step < plan->count; ++step) {
         size_t i = plan->order[step];
+        if (present&bit(i)) continue;
         if (!place(plan,result->slots,present,i,&result->slots[i])) return false;
         present |= bit(i);
         result->finish = maximum(result->finish,result->slots[i].end);
     }
     result->bound = lower_bound(plan,plan->people);
     Slot slots[TASKS] = {0};
-    search_slots(plan,result,slots,0);
+    for (size_t i=0;i<plan->count;++i)
+        if (fixed&bit(i)) slots[i]=prior->slots[i];
+    search_slots(plan,result,slots,fixed);
     unsigned observed_finish = 0;
     for (size_t i = 0; i < plan->count; ++i) {
         const Slot slot = result->slots[i];
@@ -369,9 +456,8 @@ static void write_schedule(MdWriter *w, const Plan *plan, const Schedule *schedu
     md_write(w,"]");
 }
 
-static unsigned affected_tasks(const Plan *plan, const Plan *prior)
+static unsigned task_affected(const Plan *plan,const Plan *prior)
 {
-    if (plan->global_change) return bit(plan->count)-1u;
     unsigned mask = plan->changes, visited;
     do {
         visited = mask;
@@ -379,6 +465,11 @@ static unsigned affected_tasks(const Plan *plan, const Plan *prior)
             if ((plan->tasks[i].predecessors|prior->tasks[i].predecessors) & mask) mask |= bit(i);
     } while (mask != visited);
     return mask;
+}
+
+static unsigned affected_tasks(const Plan *plan,const Plan *prior)
+{
+    return plan->global_change ? bit(plan->count)-1u : task_affected(plan,prior);
 }
 
 static const char *evaluate_plan(const MdJson *base, int object, const MdJson *changes, int update,
@@ -390,6 +481,17 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
     Plan original = plan;
     if (changes && (!change_plan(changes,update,&plan) || !order_plan(&plan)))
         return "WORK_PLAN_REVISION_INVALID";
+    Schedule previous={0};
+    unsigned previous_present=0, fixed=0;
+    if (changes) {
+        if (!previous_schedule(base,&original,&previous,&previous_present))
+            return "WORK_PLAN_PREVIOUS_SCHEDULE_INVALID";
+        if (previous_present && !plan.personnel_change && !plan.parallel_change) {
+            unsigned all=bit(plan.count)-1u;
+            if (plan.changes) fixed=all&~task_affected(&plan,&original);
+            else if (plan.deadline_change) fixed=all;
+        }
+    }
     unsigned required = 0, serial = 0;
     for (size_t i = 0; i < plan.count; ++i) {
         required = maximum(required,plan.tasks[i].people);
@@ -405,7 +507,8 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
         else {
             Plan available=plan;
             if (!available.people) available.people=required;
-            if (!schedule_plan(&available,&schedule)) return "WORK_PLAN_SCHEDULE_INVALID";
+            if (!schedule_plan(&available,&schedule,fixed?&previous:NULL,fixed))
+                return "WORK_PLAN_SCHEDULE_INVALID";
             state=plan.people ? "期限未指定" : "期限未指定・人数条件付き";
         }
     } else if (!plan.people && !conditional) state = optimistic > plan.due ? "期限不能" : "人数確認";
@@ -413,7 +516,8 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
     else {
         Plan available = plan;
         if (conditional) available.people = required;
-        if (!schedule_plan(&available,&schedule)) return "WORK_PLAN_SCHEDULE_INVALID";
+        if (!schedule_plan(&available,&schedule,fixed?&previous:NULL,fixed))
+            return "WORK_PLAN_SCHEDULE_INVALID";
         if (conditional) state = schedule.finish <= plan.due ? "人数条件付き" : "期限不能";
         else if (schedule.finish <= plan.due) state = "期限内";
         else state = !schedule.truncated || schedule.bound > plan.due ? "期限不能" : "期限未確定";
@@ -439,7 +543,7 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
         Plan alternative = plan;
         Schedule trial = {0};
         alternative.people = required;
-        if (!schedule_plan(&alternative,&trial)) return "WORK_PLAN_SCHEDULE_INVALID";
+        if (!schedule_plan(&alternative,&trial,NULL,0)) return "WORK_PLAN_SCHEDULE_INVALID";
         md_write(value,",\"代案\":{\"人数\":");
         natural(value,required);
         write_schedule(value,&alternative,&trial);
@@ -454,6 +558,8 @@ static const char *evaluate_plan(const MdJson *base, int object, const MdJson *c
         write_task_names(evidence,&plan,plan.changes);
         md_write(evidence,",\"依存と人員変更の影響工程\":");
         write_task_names(evidence,&plan,affected_tasks(&plan,&original));
+        md_write(evidence,",\"割当て固定工程\":");
+        write_task_names(evidence,&plan,fixed);
         md_write(evidence,",\"差替え\":");
         md_write_json(evidence,changes,update);
     }
