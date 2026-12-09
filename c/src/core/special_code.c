@@ -46,7 +46,7 @@ typedef struct {
     Scalar value;
 } Node;
 
-typedef enum { STORE, UPDATE, RETURN, IF, FOR, WHILE, BREAK, CONTINUE, PASS } StatementKind;
+typedef enum { STORE, UPDATE, RETURN, ASSERT, IF, FOR, WHILE, BREAK, CONTINUE, PASS } StatementKind;
 typedef struct {
     StatementKind kind;
     Expression operation;
@@ -137,6 +137,7 @@ typedef struct {
 static const char unsupported[] = "CODE_UNSUPPORTED";
 static const char arguments_invalid[] = "CODE_ARGUMENTS_INVALID";
 static const char domain_error[] = "CODE_DOMAIN_ERROR";
+static const char assertion_failed[] = "CODE_ASSERTION_FAILED";
 static const char resource_limit[] = "CODE_RESOURCE_LIMIT";
 
 static Scalar boolean(bool state) {
@@ -871,7 +872,15 @@ static int read_statement(Reader *r, size_t level, unsigned depth,
             if (s.alternative<0) return -1;
         }
     } else {
-        if (keyword(r,"return")) {
+        if (keyword(r,"assert")) {
+            s.kind=ASSERT;
+            s.expression=expression(r,1,1);
+            if (s.expression<0) return -1;
+            if (symbol(r,",")) {
+                s.alternative=expression(r,1,1);
+                if (s.alternative<0) return -1;
+            }
+        } else if (keyword(r,"return")) {
             s.kind=RETURN;
             horizontal_space(r);
             s.value_span.begin=r->at;
@@ -1630,6 +1639,15 @@ static Execution execute_statement(Runtime *run, const Statement *statement, Sca
     run->reason=evaluate(run,statement->expression,&result);
     if (run->reason) return EXEC_ERROR;
     switch (statement->kind) {
+        case ASSERT:
+            if (truth(&result)) return EXEC_CONTINUE;
+            if (statement->alternative>=0) {
+                Scalar message;
+                run->reason=evaluate(run,statement->alternative,&message);
+                if (run->reason) return EXEC_ERROR;
+            }
+            run->reason=assertion_failed;
+            return EXEC_ERROR;
         case RETURN: *value=result; return EXEC_RETURN;
         case IF:
             if (run->branches) {

@@ -2939,6 +2939,8 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
          "指定された関数は有限関数として扱える文法の範囲外です。"},
         {"CODE_DOMAIN_ERROR","The function could not be evaluated for these arguments.",
          "指定された引数では関数の値を計算できません。"},
+        {"CODE_ASSERTION_FAILED","The function's assertion was not satisfied.",
+         "関数内の検証条件が満たされませんでした。"},
         {"CODE_RESOURCE_LIMIT","The function evaluation reached its processing limit.",
          "関数の処理量が上限に達しました。"}
     };

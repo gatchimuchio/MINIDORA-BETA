@@ -16332,7 +16332,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                    !strcmp(reason,"SPEECH_SOURCE_CHANGED"))
             status = "局所停止";
         else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED") ||
-                 !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED")) status = "失敗";
+                 !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED") ||
+                 !strcmp(reason,"CODE_ASSERTION_FAILED")) status = "失敗";
         details.capability_state=status;
     } else if (knowledge) {
         if (!str_is(j,purpose,"基盤知識の参照") || !str_is(j,target,"根拠")) return MD_REJECTED;
