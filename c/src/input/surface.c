@@ -6235,9 +6235,16 @@ static bool decision_attachment_revision(Cursor c,MdSurface *out)
             if (c.at==start || c.at==c.end) return false;
             property=(MdSurfaceSpan){c.tokens[start].extent.begin,c.tokens[c.at-1].extent.end};
         }
-        if (!(take_phrase(&c,"を更新してください") || take_phrase(&c,"を更新して") ||
-              take_phrase(&c,"を訂正してください") || take_phrase(&c,"を訂正して") ||
-              take_phrase(&c,"を修正してください") || take_phrase(&c,"を修正して")) || c.at!=c.end) return false;
+        if (c.profile.c70_revision>=115u) {
+            if (!take(&c,OBJECT) || c.at==c.end ||
+                !revision_action(peek(&c),c.tokens[c.at].value)) return false;
+            ++c.at;
+            (void)take(&c,PLEASE);
+            if (c.at!=c.end) return false;
+        } else if (!(take_phrase(&c,"を更新してください") || take_phrase(&c,"を更新して") ||
+                     take_phrase(&c,"を訂正してください") || take_phrase(&c,"を訂正して") ||
+                     take_phrase(&c,"を修正してください") || take_phrase(&c,"を修正して")) || c.at!=c.end)
+            return false;
     }
     out->kind=MD_SURFACE_TYPED_MODEL;
     out->operation="候補比較";
