@@ -904,6 +904,18 @@ static bool take(Cursor *c, TokenKind kind)
     return true;
 }
 
+static bool take_what_is(Cursor *c, bool accept_contraction)
+{
+    Cursor candidate=*c;
+    if (take(&candidate,WHAT_IS)) {
+        if (!accept_contraction) return false;
+    } else if (!take(&candidate,WHAT) || !take(&candidate,COPULA)) {
+        return false;
+    }
+    *c=candidate;
+    return true;
+}
+
 static bool identifier(const Cursor *c, MdSurfaceSpan span)
 {
     return md_identifier(c->source+span.begin,span.end-span.begin);
@@ -4692,12 +4704,11 @@ static bool quantity_correction(Cursor c, MdSurface *out)
 
 static bool quantity_total_followup(Cursor c, MdSurface *out)
 {
-    if (!take_word(&c,"what")) {
+    if (!take_what_is(&c,c.profile.c70_revision>=117u)) {
         if (!take_phrase(&c,"合計") && !take_phrase(&c,"全部で")) return false;
         (void)take(&c,TOPIC);
         if (take(&c,WHAT)) (void)take(&c,COPULA);
     } else {
-        if (!take(&c,COPULA)) return false;
         (void)take(&c,DEFINITE);
         if (!take_word(&c,"new")) (void)take_word(&c,"current");
         if (!take_word(&c,"total")) return false;
@@ -4774,7 +4785,7 @@ static bool english_conversion(Cursor c, MdSurface *out)
     }
     if (!imperative) {
         Cursor question = c;
-        if (take_word(&question,"what") && take_word(&question,"is")) {
+        if (take_what_is(&question,c.profile.c70_revision>=117u)) {
             c = question;
         } else {
             Cursor count = c;
@@ -6959,7 +6970,7 @@ static bool automatic_review_english(Cursor c,bool *follow)
 {
     bool compare=take_word(&c,"compare") || take_word(&c,"contrast");
     if (!compare) {
-        bool question=take(&c,WHAT) && take(&c,COPULA);
+        bool question=take_what_is(&c,c.profile.c70_revision>=117u);
         if (!question && !(take_word(&c,"show") || take_word(&c,"explain") ||
                            take_word(&c,"summarize") || take_word(&c,"summarise"))) return false;
     }
