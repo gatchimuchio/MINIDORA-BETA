@@ -401,6 +401,7 @@ static const ArgumentRelation argument_relations[] = {
     {ARG_REASON,"for","について",0},
     {ARG_TOPIC,"about","について",0},
     {ARG_INTERLOCUTOR,"to","と",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_INTERLOCUTOR,"with","と",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
     {ARG_INTERLOCUTOR,NULL,"に",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
     {ARG_SOURCE,"to","から",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
     {ARG_DIRECT,NULL,"を",0},
