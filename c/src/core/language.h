@@ -61,6 +61,7 @@ bool md_language_japanese_content_frame(const char *surface, size_t bytes,
                                         MdJapaneseContentKind *kind, bool *past);
 
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
+#define MD_LANGUAGE_GROUNDING_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_PIECE_CAP 1024
 #define MD_LANGUAGE_TERM_LIMIT 8
 
@@ -285,6 +286,8 @@ typedef struct {
     size_t count, unresolved;
     MdLanguagePiece pieces[MD_LANGUAGE_PIECE_LIMIT];
     size_t role_edits;
+    size_t grounding_count;
+    MdChatSpan grounding[MD_LANGUAGE_GROUNDING_LIMIT];
 } MdLanguageResult;
 
 typedef struct {

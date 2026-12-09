@@ -2040,6 +2040,25 @@ static bool append_chat_source_span(ChatSource *source,size_t begin,size_t end)
     return true;
 }
 
+static bool append_chat_source_positions(ChatSource *source,const MdJson *j,int array)
+{
+    if (!kind(j,array,MD_JSON_ARRAY)) return false;
+    int child=j->nodes[array].child;
+    size_t pairs=0;
+    while (child>=0) {
+        int end_node=j->nodes[child].next;
+        size_t begin,end;
+        if (end_node<0 || ++pairs>MD_CHAT_RESULT_LIMIT ||
+            !nonnegative_index(j,child,source->length,&begin) ||
+            !nonnegative_index(j,end_node,source->length,&end) || begin>=end ||
+            ((unsigned char)source->text[begin]&0xc0u)==0x80u ||
+            (end<source->length && ((unsigned char)source->text[end]&0xc0u)==0x80u) ||
+            !append_chat_source_span(source,begin,end)) return false;
+        child=j->nodes[end_node].next;
+    }
+    return pairs!=0;
+}
+
 typedef struct { ChatSource *source; } ChatSourceSpanContext;
 
 static bool collect_chat_source_leaf(const MdJson *j,int node,int text_node,ChatResultKind kind,
@@ -2050,9 +2069,12 @@ static bool collect_chat_source_leaf(const MdJson *j,int node,int text_node,Chat
     if (kind==CHAT_RESULT_JSON_TEXT) return true;
     ChatSourceSpanContext *span=context;
     int id=field(j,node,"資料ID"), position=field(j,node,"原文位置");
+    int positions=field(j,node,"原文位置列");
+    if (position>=0 && positions>=0) return false;
+    if (!nonempty_string(j,id) || strcmp(j->nodes[id].text,span->source->id)) return false;
+    if (positions>=0) return append_chat_source_positions(span->source,j,positions);
     size_t begin,end;
-    return nonempty_string(j,id) && !strcmp(j->nodes[id].text,span->source->id) &&
-           span_value(j,position,span->source->text,span->source->length,&begin,&end) &&
+    return span_value(j,position,span->source->text,span->source->length,&begin,&end) &&
            append_chat_source_span(span->source,begin,end);
 }
 
@@ -13369,21 +13391,41 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
         if (status != MD_LANGUAGE_COMPLETE || composed.count != 1u) extractive_summary=true;
         if (!extractive_summary) {
             const MdLanguagePiece *piece = &composed.pieces[0];
-            if (!source.id || !*source.id || piece->source.begin >= piece->source.end ||
-                piece->source.end > source.length) {
+            if (!source.id || !*source.id || !composed.grounding_count ||
+                composed.grounding_count>MD_LANGUAGE_GROUNDING_LIMIT) {
                 *reason = "CHAT_TARGET_UNSUPPORTED";
                 return MD_OK;
+            }
+            for (size_t i=0;i<composed.grounding_count;++i) {
+                MdChatSpan span=composed.grounding[i];
+                if (span.begin>=span.end || span.end>source.length ||
+                    ((unsigned char)source.text[span.begin]&0xc0u)==0x80u ||
+                    (span.end<source.length && ((unsigned char)source.text[span.end]&0xc0u)==0x80u) ||
+                    (i && composed.grounding[i-1u].end>=span.begin)) {
+                    *reason = "CHAT_TARGET_UNSUPPORTED";
+                    return MD_OK;
+                }
             }
             MdWriter generated = {d->quote,0,sizeof d->quote,true};
             md_write(&generated,"{\"種別\":\"文\",\"本文\":");
             md_quote_n(&generated,piece->text,strlen(piece->text));
             md_write(&generated,",\"資料ID\":");
             md_quote_n(&generated,source.id,strlen(source.id));
-            char position[96];
-            int position_bytes = snprintf(position,sizeof(position),
-                ",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}}",piece->source.begin,piece->source.end);
-            if (position_bytes < 1 || (size_t)position_bytes >= sizeof(position)) generated.ok = false;
-            else md_write(&generated,position);
+            if (composed.grounding_count==1u) {
+                write_language_span(&generated,"原文位置",composed.grounding[0]);
+            } else {
+                md_write(&generated,",\"原文位置列\":[");
+                for (size_t i=0;i<composed.grounding_count;++i) {
+                    if (i) md_write(&generated,",");
+                    char pair[48];
+                    int bytes=snprintf(pair,sizeof pair,"%zu,%zu",
+                                       composed.grounding[i].begin,composed.grounding[i].end);
+                    if (bytes<0 || (size_t)bytes>=sizeof pair) generated.ok=false;
+                    else md_write(&generated,pair);
+                }
+                md_write(&generated,"]");
+            }
+            md_write(&generated,"}");
             if (!generated.ok || generated.len > MD_WIRE_CAP-1200) {
                 d->quote[0] = '\0';
                 *reason = "CHAT_RESOURCE_LIMIT";

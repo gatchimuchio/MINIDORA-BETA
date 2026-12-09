@@ -8293,6 +8293,43 @@ MdLanguageStatus md_language_rewrite_role(const char *source, size_t length, siz
     return language_generate_internal(MD_LANGUAGE_TRANSLATE,source,length,begin,end,options,edit,out);
 }
 
+static bool summary_grounding_add(MdLanguageResult *result,const MdChatSpan *ranges,
+                                  size_t range_count,MdChatSpan span) {
+    if (span.begin>=span.end) return true;
+    bool allowed=false;
+    for (size_t i=0;i<range_count;++i)
+        if (span.begin>=ranges[i].begin && span.end<=ranges[i].end) {
+            allowed=true;
+            break;
+        }
+    if (!allowed) return false;
+    size_t at=0;
+    while (at<result->grounding_count && result->grounding[at].end<span.begin) ++at;
+    if (at<result->grounding_count && result->grounding[at].begin<=span.end) {
+        MdChatSpan *merged=&result->grounding[at];
+        if (span.begin<merged->begin) merged->begin=span.begin;
+        if (span.end>merged->end) merged->end=span.end;
+        size_t next=at+1u;
+        while (next<result->grounding_count && result->grounding[next].begin<=merged->end) {
+            if (result->grounding[next].end>merged->end) merged->end=result->grounding[next].end;
+            ++next;
+        }
+        if (next>at+1u) {
+            size_t removed=next-at-1u;
+            memmove(result->grounding+at+1u,result->grounding+next,
+                    (result->grounding_count-next)*sizeof result->grounding[0]);
+            result->grounding_count-=removed;
+        }
+        return true;
+    }
+    if (result->grounding_count==MD_LANGUAGE_GROUNDING_LIMIT) return false;
+    memmove(result->grounding+at+1u,result->grounding+at,
+            (result->grounding_count-at)*sizeof result->grounding[0]);
+    result->grounding[at]=span;
+    ++result->grounding_count;
+    return true;
+}
+
 MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
                                               const MdChatSpan *ranges, size_t range_count,
                                               const char *topic, size_t topic_length,
@@ -8387,6 +8424,11 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
             return MD_LANGUAGE_UNSUPPORTED;
         }
         if (include) {
+            if (!summary_grounding_add(&result,ranges,range_count,span) ||
+                !summary_grounding_add(&result,ranges,range_count,used.previous) ||
+                !summary_grounding_add(&result,ranges,range_count,used.clause) ||
+                !summary_grounding_add(&result,ranges,range_count,used.tense_basis))
+                return MD_LANGUAGE_UNSUPPORTED;
             if (!output_language_known) {
                 if (options->keep_source_language) presentation.english = source_english;
                 output_language_known = true;
