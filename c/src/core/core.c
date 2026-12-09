@@ -12018,7 +12018,18 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
     }
     if (continuation) {
         *reason=NULL;
-        status=continuation->evaluate(ctx,j,op,details,result,reason);
+        const MdJson *continuation_input=j;
+        int continuation_op=op;
+        if (ctx->grammar >= MD_INPUT_C70_R116 &&
+            str_is(j,field(j,op,"機能"),"項目抽出")) {
+            static const char selection[] =
+                "{\"操作\":{\"発話行為\":\"選択\",\"参照\":{\"種別\":\"判断\"}}}";
+            if (!md_json_parse(&saved,selection,sizeof selection-1u)) return MD_ERROR;
+            continuation_input=&saved;
+            continuation_op=field(&saved,0,"操作");
+            if (continuation_op<0) return MD_ERROR;
+        }
+        status=continuation->evaluate(ctx,continuation_input,continuation_op,details,result,reason);
         if (status!=MD_REJECTED) {
             if (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))
                 details->capability=continuation;
