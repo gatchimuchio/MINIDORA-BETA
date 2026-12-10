@@ -487,13 +487,14 @@ MdJsonParseStatus md_json_parse_document_into(MdJsonStorage *storage,
     return parse(storage,input,size,true,fault);
 }
 
-static MdJsonPointerStatus json_pointer(const MdJsonNode *nodes, size_t count,
+static MdJsonPointerStatus json_pointer(const MdJsonNode *nodes, size_t count, int root,
                                         const char *path, size_t length, bool legacy,
                                         int *selected)
 {
     if (!selected) return MD_POINTER_INVALID;
     *selected = -1;
-    if (!nodes || !count || length > MD_JSON_LIMIT || !md_utf8_valid(path,length) ||
+    if (!nodes || root < 0 || (size_t)root >= count || length > MD_JSON_LIMIT ||
+        !md_utf8_valid(path,length) ||
         (length && path[0] != '/')) return MD_POINTER_INVALID;
     size_t invalid_escape = length;
     for (size_t i = 0; i < length; ++i) {
@@ -505,7 +506,7 @@ static MdJsonPointerStatus json_pointer(const MdJsonNode *nodes, size_t count,
         ++i;
     }
     if (legacy && invalid_escape != length) return MD_POINTER_INVALID;
-    int current = 0;
+    int current = root;
     for (size_t at = 0; at < length;) {
         char token[MD_JSON_LIMIT];
         size_t n = 0;
@@ -542,17 +543,23 @@ static MdJsonPointerStatus json_pointer(const MdJsonNode *nodes, size_t count,
     return MD_POINTER_OK;
 }
 
+MdJsonPointerStatus md_json_pointer_at(const MdJson *json, int root, const char *path,
+                                       size_t length, int *selected)
+{
+    return json_pointer(json ? json->nodes : NULL, json ? json->count : 0,root,
+                        path,length,true,selected);
+}
+
 MdJsonPointerStatus md_json_pointer(const MdJson *json, const char *path,
                                     size_t length, int *selected)
 {
-    return json_pointer(json ? json->nodes : NULL, json ? json->count : 0,
-                        path,length,true,selected);
+    return md_json_pointer_at(json,0,path,length,selected);
 }
 
 MdJsonPointerStatus md_json_storage_pointer(const MdJsonStorage *storage, const char *path,
                                             size_t length, int *selected)
 {
-    return json_pointer(storage ? storage->nodes : NULL, storage ? storage->count : 0,
+    return json_pointer(storage ? storage->nodes : NULL, storage ? storage->count : 0,0,
                         path,length,false,selected);
 }
 

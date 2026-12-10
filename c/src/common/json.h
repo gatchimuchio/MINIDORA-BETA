@@ -78,6 +78,9 @@ bool md_json_escaped_range(const char *source,size_t size,MdJsonSpan decoded,MdJ
 typedef enum { MD_POINTER_OK, MD_POINTER_INVALID, MD_POINTER_MISSING } MdJsonPointerStatus;
 MdJsonPointerStatus md_json_pointer(const MdJson *json, const char *path,
                                     size_t length, int *selected);
+/* Resolve a pointer from an existing node. An empty path selects that node. */
+MdJsonPointerStatus md_json_pointer_at(const MdJson *json, int root, const char *path,
+                                       size_t length, int *selected);
 /* Resolve a pointer in a parsed document. Array indices must be canonical
    nonnegative decimal integers. */
 MdJsonPointerStatus md_json_storage_pointer(const MdJsonStorage *storage, const char *path,

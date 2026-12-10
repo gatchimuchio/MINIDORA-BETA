@@ -1937,11 +1937,19 @@ typedef struct {
     bool literal, derived, prefer_result, allow_partial_result, prefer_source;
     bool partial_result, shared_result, prefer_code;
     const char *result_path;
+    const MdJsonNode *result_pointer;
     const MdJson *origin_record;
     int origin_block;
     const LanguageSourceMap *language_sources;
     size_t language_source_count, language_source_index;
 } ChatSource;
+
+static int judgment_single_block(const MdJson *decision,int body)
+{
+    int blocks=field(decision,body,"成果ブロック");
+    return kind(decision,blocks,MD_JSON_ARRAY) && children(decision,blocks)==1u ?
+           decision->nodes[blocks].child : -1;
+}
 
 static bool assign_attached_source(ChatSource *source,const MdRecorded *record,const MdDocumentView *doc)
 {
@@ -2440,6 +2448,78 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
     return assign_attached_source(source,selected,&doc) ? MD_OK : MD_ERROR;
 }
 
+static MdStatus analysis_json_source(const RequestContext *ctx,const MdJson *request,int reference,
+                                     DecisionDetails *details,ChatSource *source,
+                                     MdJson *data,int *root,const char **reason)
+{
+    int pointer=field(request,reference,"ポインター");
+    if (pointer<0 || ctx->grammar<MD_INPUT_C70_R119) {
+        MdStatus status=chat_source(ctx,request,reference,source,details,reason);
+        if (status!=MD_OK || !source->text) return status;
+        if (md_json_parse_document(data,source->text+source->begin,source->end-source->begin,NULL)) {
+            *root=0;
+        } else {
+            source->text=NULL;
+            *reason="JSON_SOURCE_INVALID";
+        }
+        return MD_OK;
+    }
+    int type=field(request,reference,"種別"), id=field(request,reference,"識別");
+    const char *wanted=identifier_node(request,id);
+    if (!kind(request,pointer,MD_JSON_STRING) || request->nodes[pointer].text_len>256u ||
+        (id>=0 && !wanted) || !object_size(request,reference,2u+(size_t)(id>=0))) return MD_REJECTED;
+    if (id<0 && str_is(request,type,"未確定")) {
+        *reason="CHAT_TARGET_MISSING";
+        return MD_OK;
+    }
+    if (!str_is(request,type,"判断")) return MD_REJECTED;
+    if (!ctx->bound_document && ctx->bound_id &&
+        (!wanted || (ctx->replacement_from && !strcmp(wanted,ctx->replacement_from))))
+        wanted=ctx->bound_id;
+    wanted=chat_recheck_target(ctx,wanted,details);
+    bool known=preserve_chat_dependency(ctx,wanted,details);
+    const MdRecorded *prior=explanation_record(ctx,wanted);
+    if (!prior) {
+        *reason=known ? "CHAT_TARGET_PARTIAL" : "CHAT_TARGET_MISSING";
+        return MD_OK;
+    }
+    const char *wire=md_record_wire(prior);
+    size_t length=wire ? strlen(wire) : 0u;
+    MdJsonSpan positions[MD_JSON_NODES];
+    if (!wire || !md_json_parse_document(data,wire,length,positions) ||
+        !header(data,"判断",prior->id,ctx->scope)) return MD_ERROR;
+    int leaf=explanation_leaf(ctx,data,wanted,details);
+    int body=field(data,leaf,"本体"), block=judgment_single_block(data,body);
+    if (!str_is(data,field(data,body,"状態"),"回答確定") ||
+        !str_is(data,field(data,body,"採否"),"採用")) {
+        *reason="CHAT_TARGET_PARTIAL";
+        return MD_OK;
+    }
+    int value=field(data,block,"値");
+    const char *used=identifier_node(data,field(data,leaf,"識別"));
+    if (!used) return MD_ERROR;
+    memcpy(details->numeric_judgment_id,used,strlen(used)+1u);
+    use_judgment(details,details->numeric_judgment_id);
+    if (!str_is(data,field(data,block,"種別"),"JSON") || value<0) {
+        *reason="CHAT_TARGET_UNSUPPORTED";
+        return MD_OK;
+    }
+    const MdJsonNode *path=&request->nodes[pointer];
+    MdJsonPointerStatus selected=md_json_pointer_at(data,value,path->text,path->text_len,root);
+    if (selected!=MD_POINTER_OK) {
+        *reason=selected==MD_POINTER_INVALID ? "JSON_POINTER_INVALID" : "JSON_POINTER_NOT_FOUND";
+        return MD_OK;
+    }
+    source->id=used;
+    source->result_pointer=path;
+    source->text=wire;
+    source->length=length;
+    source->begin=positions[*root].begin;
+    source->end=positions[*root].end;
+    source->derived=true;
+    return MD_OK;
+}
+
 static MdStatus attached_records(const RequestContext *ctx,bool tables,
                                  const MdRecorded *records[DOCUMENT_COLLECTION_LIMIT],
                                  size_t *count,const char **reason)
@@ -2866,7 +2946,7 @@ static bool record_output_descriptor(MdWriter *w,const char *name,const void *da
 static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *details,
                                     MdMathResult *result,const char *operation,
                                     const MdWriter *value,const MdWriter *evidence,
-                                    const ChatSource *source,const MdJson *distribution,
+                                    const ChatSource *source,const MdJson *distribution,int distribution_root,
                                     const char **reason);
 
 static char *math_report_buffers(const RequestContext *ctx,MdWriter *value,MdWriter *evidence)
@@ -2948,7 +3028,7 @@ static MdStatus evaluate_algebra(const RequestContext *ctx,const MdJson *j,int o
     if (storage) {
         ChatSource source={.id=ctx->oid,.text=ctx->source,.length=ctx->source_len,
                            .begin=first,.end=last,.literal=true};
-        status=publish_math_report(ctx,details,result,"厳密代数",&value,&evidence,&source,NULL,reason);
+        status=publish_math_report(ctx,details,result,"厳密代数",&value,&evidence,&source,NULL,-1,reason);
     }
     free(storage);
     return status;
@@ -3348,6 +3428,15 @@ static void write_named_origin(MdWriter *w,const ChatSource *source,size_t begin
                                const char *content_digest,const char *label,
                                const MdDocumentProjection *projection)
 {
+    if (source->result_pointer) {
+        md_write(w,"{\"判断ID\":");
+        md_quote_n(w,source->id,strlen(source->id));
+        md_write(w,",\"ポインター\":");
+        md_quote_n(w,source->result_pointer->text,source->result_pointer->text_len);
+        write_language_span(w,"成果位置",(MdChatSpan){begin,end});
+        md_write(w,"}");
+        return;
+    }
     md_write(w,"{\"資料ID\":");
     md_quote_n(w,source->id,strlen(source->id));
     if (label) {
@@ -3419,7 +3508,7 @@ static bool matches_binary_result(const RequestContext *ctx,const void *payload,
 static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *details,
                                     MdMathResult *result,const char *operation,
                                     const MdWriter *value,const MdWriter *evidence,
-                                    const ChatSource *source,const MdJson *distribution,
+                                    const ChatSource *source,const MdJson *distribution,int distribution_root,
                                     const char **reason)
 {
     if (!value->ok || !evidence->ok ||
@@ -3431,12 +3520,12 @@ static MdStatus publish_math_report(const RequestContext *ctx,DecisionDetails *d
     md_quote_n(&report,operation,strlen(operation));
     md_write(&report,",\"判断ID\":");
     md_quote_n(&report,ctx->jid,strlen(ctx->jid));
-    int outcomes=distribution ? field(distribution,0,"値") : -1;
+    int outcomes=field(distribution,distribution_root,"値");
     if (outcomes>=0) {
         md_write(&report,",\"入力\":{\"値\":");
         md_write_json(&report,distribution,outcomes);
         md_write(&report,",\"重み\":");
-        md_write_json(&report,distribution,field(distribution,0,"重み"));
+        md_write_json(&report,distribution,field(distribution,distribution_root,"重み"));
         md_write(&report,"}");
     }
     md_write(&report,"}");
@@ -6457,41 +6546,38 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
     MdJson data;
     MdStatus status;
     bool linear_equations=false;
+    int root=0;
     if (inline_data) {
         status=inline_analysis_source(ctx,j,op,&source,details,&data,&linear_equations,reason);
         if (status!=MD_OK || !source.text) return status;
     } else {
         if (!object_size(j,op,2) || !kind(j,ref,MD_JSON_OBJECT)) return MD_REJECTED;
-        status=chat_source(ctx,j,ref,&source,details,reason);
+        status=analysis_json_source(ctx,j,ref,details,&source,&data,&root,reason);
         if (status!=MD_OK || !source.text) return status;
-        if (!md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
-            *reason="JSON_SOURCE_INVALID";
-            return MD_OK;
-        }
     }
     bool statistics=str_is(j,name,"記述統計"), distribution=str_is(j,name,"有限分布");
     MdWriter value={0}, evidence={0};
     char *storage=statistics ? NULL : math_report_buffers(ctx,&value,&evidence);
     if (statistics) {
-        bool array = kind(&data,0,MD_JSON_ARRAY);
-        int values = array ? 0 : field(&data,0,"数値");
-        status = (array || object_size(&data,0,1)) && values >= 0 ?
+        bool array = kind(&data,root,MD_JSON_ARRAY);
+        int values = array ? root : field(&data,root,"数値");
+        status = (array || object_size(&data,root,1)) && values >= 0 ?
                  md_math_statistics_json(&data,values,result) : MD_REJECTED;
     } else if (distribution) {
-        int weights = field(&data,0,"重み"), values = field(&data,0,"値");
-        int event = field(&data,0,"事象値");
+        int weights = field(&data,root,"重み"), values = field(&data,root,"値");
+        int event = field(&data,root,"事象値");
         size_t fields = 1u+(values >= 0 ? 1u : 0u)+(event >= 0 ? 1u : 0u);
         status=MD_REJECTED;
-        if (object_size(&data,0,fields) && weights>=0 && (event<0 || values>=0))
+        if (object_size(&data,root,fields) && weights>=0 && (event<0 || values>=0))
             status=storage ? md_math_distribution_report(&data,weights,values,event,inline_data,result,&value,&evidence) :
                              md_math_distribution_inputs(&data,weights,values,event,inline_data,result);
     } else if (linear_equations) {
         status=md_math_linear_equations_report(source.text+source.begin,source.end-source.begin,
                                                result,storage ? &value : NULL,storage ? &evidence : NULL);
     } else {
-        int matrix = field(&data,0,"係数"), constants = field(&data,0,"定数");
+        int matrix = field(&data,root,"係数"), constants = field(&data,root,"定数");
         status=MD_REJECTED;
-        if (object_size(&data,0,2) && matrix>=0 && constants>=0)
+        if (object_size(&data,root,2) && matrix>=0 && constants>=0)
             status=storage ? md_math_linear_system_report(&data,matrix,constants,inline_data,result,&value,&evidence) :
                              md_math_linear_system_inputs(&data,matrix,constants,inline_data,result);
     }
@@ -6518,7 +6604,7 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
             }
             if (status==MD_OK && storage && !result->adopted)
                 status=publish_math_report(ctx,details,result,distribution ? "有限分布" : "連立一次方程式",
-                                           &value,&evidence,&source,distribution ? &data : NULL,reason);
+                                           &value,&evidence,&source,distribution ? &data : NULL,root,reason);
         }
     }
     free(storage);
@@ -8603,16 +8689,17 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     bool choice = (ctx->grammar >= MD_INPUT_C70_R9) && str_is(j,name,"科学選択判定");
     if (!(ctx->grammar >= MD_INPUT_C70_R3) || (!model && !choice && mode == sizeof modes/sizeof *modes)) return MD_REJECTED;
     ChatSource source = {0};
-    MdStatus status = chat_source(ctx,j,reference,&source,details,reason);
-    if (status != MD_OK || !source.text) return status;
-    if (choice) return evaluate_science_choice_source(ctx,&source,details,result,reason,NULL);
-    MdJson data;
-    if (!md_json_parse_document(&data,source.text+source.begin,source.end-source.begin,NULL)) {
-        *reason = "JSON_SOURCE_INVALID";
-        return MD_OK;
+    if (choice) {
+        MdStatus status=chat_source(ctx,j,reference,&source,details,reason);
+        if (status!=MD_OK || !source.text) return status;
+        return evaluate_science_choice_source(ctx,&source,details,result,reason,NULL);
     }
-    status = model ? md_science_model(ctx->knowledge,&data,0,result) :
-                     md_science_evaluate(&data,0,modes[mode].operation,result);
+    MdJson data;
+    int root=0;
+    MdStatus status=analysis_json_source(ctx,j,reference,details,&source,&data,&root,reason);
+    if (status!=MD_OK || !source.text) return status;
+    status = model ? md_science_model(ctx->knowledge,&data,root,result) :
+                     md_science_evaluate(&data,root,modes[mode].operation,result);
     if (status == MD_REJECTED) {
         *reason = "ANALYSIS_INPUT_INVALID";
         return MD_OK;
@@ -9099,31 +9186,21 @@ static MdStatus goal_read_judgment(GoalReadContext *call,const char *id,const ch
     MdJson saved;
     if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
         !header(&saved,"判断",record->id,ctx->scope)) return MD_ERROR;
-    int body=field(&saved,0,"本体"),blocks=field(&saved,body,"成果ブロック");
+    int body=field(&saved,0,"本体");
     if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
         !str_is(&saved,field(&saved,body,"採否"),"採用")) {
         *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
     }
-    int selected=field(&saved,body,"成果");
-    if (kind(&saved,blocks,MD_JSON_ARRAY) && children(&saved,blocks)==1u) {
-        int block=saved.nodes[blocks].child,tag=field(&saved,block,"種別");
-        if (str_is(&saved,tag,"文") || str_is(&saved,tag,"引用")) selected=field(&saved,block,"本文");
-        else if (str_is(&saved,tag,"値") || str_is(&saved,tag,"JSON")) selected=field(&saved,block,"値");
+    int selected=field(&saved,body,"成果"), block=judgment_single_block(&saved,body);
+    int tag=field(&saved,block,"種別");
+    if (str_is(&saved,tag,"文") || str_is(&saved,tag,"引用")) selected=field(&saved,block,"本文");
+    else if (str_is(&saved,tag,"値") || str_is(&saved,tag,"JSON")) selected=field(&saved,block,"値");
+    int node=selected;
+    if (*pointer && selected>=0 &&
+        md_json_pointer_at(&saved,selected,pointer,strlen(pointer),&node)!=MD_POINTER_OK) {
+        *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
     }
-    bool read=false;
-    if (*pointer && selected>=0) {
-        char projected[MD_WIRE_CAP];
-        MdWriter serialization={projected,0,sizeof projected,true};
-        md_write_json(&serialization,&saved,selected);
-        MdJson result;
-        if (!serialization.ok || !md_json_parse_document(&result,projected,serialization.len,NULL))
-            return MD_ERROR;
-        int node;
-        if (md_json_pointer(&result,pointer,strlen(pointer),&node)!=MD_POINTER_OK) {
-            *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
-        }
-        read=md_goal_read_value(storage,&result,node,true,value);
-    } else if (!*pointer) read=md_goal_read_value(storage,&saved,selected,true,value);
+    bool read=md_goal_read_value(storage,&saved,node,true,value);
     if (!read) {*reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;}
     md_write(evidence,"{\"判断ID\":");md_quote_n(evidence,record->id,strlen(record->id));
     md_write(evidence,",\"ポインター\":");md_quote_n(evidence,pointer,strlen(pointer));md_write(evidence,"}");
@@ -16133,8 +16210,10 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         const char *id = identifier_node(j,field(j,field(j,op,"数値参照"),"識別"));
         if (id) explicit_prior[explicit_count++] = id;
     }
-    if (specialized && (context->grammar >= MD_INPUT_C70_R49) && str_is(j,op_name,"JSON値選択")) {
-        int reference = field(j,op,"参照");
+    int source_reference=field(j,op,"参照");
+    if (specialized && ((context->grammar>=MD_INPUT_C70_R49 && str_is(j,op_name,"JSON値選択")) ||
+        (context->grammar>=MD_INPUT_C70_R119 && field(j,source_reference,"ポインター")>=0))) {
+        int reference = source_reference;
         if (str_is(j,field(j,reference,"種別"),"判断")) {
             const char *id = identifier_node(j,field(j,reference,"識別"));
             if (id) explicit_prior[explicit_count++] = id;

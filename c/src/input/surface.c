@@ -5097,6 +5097,30 @@ static bool part_reference(Cursor *c, size_t *ordinal, MdSurfaceSpan *span)
     return true;
 }
 
+/* A quoted JSON pointer qualifies the result immediately before it. */
+static bool split_result_pointer(Cursor *selection,bool english_input,MdSurfaceSpan *pointer)
+{
+    if (selection->end-selection->at<3u) return false;
+    size_t quote=selection->end-1u;
+    if (selection->tokens[quote].kind!=QUOTE) return false;
+    for (size_t i=selection->at+1u;i<quote;++i) {
+        Cursor marker=*selection;
+        marker.at=i;
+        marker.end=quote;
+        bool matched=english_input ? take_word(&marker,"at") : take_phrase(&marker,"のJSONポインター");
+        if (!matched || marker.at!=quote) continue;
+        *pointer=selection->tokens[quote].span;
+        selection->end=i;
+        return true;
+    }
+    return false;
+}
+
+static bool bounded_result_pointer(MdSurfaceSpan pointer)
+{
+    return pointer.begin<pointer.end && pointer.end-pointer.begin<=256u;
+}
+
 static bool exact_reference(Cursor c, MdSurface *out)
 {
     (void)trim_request_suffix(&c,NULL);
@@ -5120,15 +5144,7 @@ static bool exact_reference(Cursor c, MdSurface *out)
         left.end = args.at-1u;
         Cursor selection = number_first ? args : left;
         Cursor operand = number_first ? left : args;
-        if (selection.end-selection.at >= 3u && selection.tokens[selection.end-1u].kind == QUOTE) {
-            Cursor selector = selection;
-            selector.at = selector.end-2u;
-            if (take_word(&selector,"at")) {
-                pointer = selector.tokens[selector.at].span;
-                if (pointer.end-pointer.begin > 256u || pointer.end <= pointer.begin) return false;
-                selection.end -= 2u;
-            }
-        }
+        if (split_result_pointer(&selection,true,&pointer) && !bounded_result_pointer(pointer)) return false;
         (void)take(&selection,DEFINITE);
         Cursor part = selection;
         if (take(&part,RESULT) && !take_word(&part,"of")) part = selection;
@@ -5662,11 +5678,23 @@ static bool exact_table_target(Cursor c,MdSurface *target,bool result_refs)
 
 static bool take_folded_phrase(Cursor *c,const char *phrase);
 
-typedef enum { SOURCE_REFERENCE, TABLE_DOCUMENT, TABLE_RESULT } TableReference;
+static bool specialized_analysis_target(Cursor source,MdSurface *out,bool english_input)
+{
+    MdSurfaceSpan pointer={0};
+    if (source.profile.c70_revision<119u || !split_result_pointer(&source,english_input,&pointer))
+        return english_input ? conversion_document(source,out) : specialized_target(source,out);
+    if (pointer.end-pointer.begin>256u ||
+        (pointer.begin<pointer.end && source.source[pointer.begin]!='/') ||
+        !specialized_target(source,out) || !table_judgment(out->object_kind)) return false;
+    out->fields[0]=pointer;
+    return true;
+}
+
+typedef enum { SOURCE_REFERENCE, TABLE_DOCUMENT, TABLE_RESULT, ANALYSIS_REFERENCE } TableReference;
 
 static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison,TableReference mode)
 {
-    bool exact=mode!=SOURCE_REFERENCE;
+    bool exact=mode==TABLE_DOCUMENT || mode==TABLE_RESULT;
     for (size_t i = c->at+1u; i < c->end; ++i) {
         Cursor tail = *c;
         tail.at = i;
@@ -5674,7 +5702,9 @@ static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool com
         Cursor source = *c;
         source.end = i;
         MdSurface target = {0};
-        if (!(exact ? exact_table_target(source,&target,mode==TABLE_RESULT) : specialized_target(source,&target))) continue;
+        bool found=mode==ANALYSIS_REFERENCE ? specialized_analysis_target(source,&target,false) :
+                   exact ? exact_table_target(source,&target,mode==TABLE_RESULT) : specialized_target(source,&target);
+        if (!found) continue;
         if (comparison) {
             out->comparison = target.object;
             out->comparison_kind = target.object_kind;
@@ -5682,6 +5712,7 @@ static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool com
             out->object = target.object;
             out->object_kind = target.object_kind;
             out->part_reference = target.part_reference;
+            if (mode==ANALYSIS_REFERENCE) out->fields[0]=target.fields[0];
         }
         *c = tail;
         return true;
@@ -5953,13 +5984,16 @@ static bool specialized_analysis_request(Cursor c, MdSurface *out)
     };
     for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
         if (c.profile.c70_revision < modes[i].revision) continue;
+        bool calculation=strcmp(modes[i].operation,"科学選択判定")!=0;
         Cursor rest = c;
-        if (take_specialized_phrase(&rest,modes[i].en) && conversion_document(rest,out)) {
+        if (take_specialized_phrase(&rest,modes[i].en) &&
+            (calculation ? specialized_analysis_target(rest,out,true) : conversion_document(rest,out))) {
             out->operation = modes[i].operation;
             return true;
         }
         rest = c;
-        if (specialized_document_before(&rest,modes[i].ja,out,false) && rest.at == rest.end) {
+        TableReference reference=calculation ? ANALYSIS_REFERENCE : SOURCE_REFERENCE;
+        if (document_before(&rest,modes[i].ja,out,false,reference) && rest.at == rest.end) {
             out->operation = modes[i].operation;
             return true;
         }
@@ -10403,6 +10437,9 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
         for (size_t i=0;i<request.count;++i)
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
                 request.clauses[i].kind==MD_SURFACE_WEB_SOURCE ||
+                (revision>=119u && request.clauses[i].kind==MD_SURFACE_SPECIALIZED &&
+                 !request.clauses[i].amount && request.clauses[i].fields[0].end &&
+                 table_judgment(request.clauses[i].object_kind)) ||
                 (revision>=54 && request.clauses[i].kind==MD_SURFACE_FIELD_REVIEW &&
                  !request.clauses[i].amount) ||
                 (revision>=60 && request.clauses[i].kind==MD_SURFACE_CHAT)) {

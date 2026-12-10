@@ -166,6 +166,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R116] = MD_INPUT_VERSION_C70_R116,
     [MD_INPUT_C70_R117] = MD_INPUT_VERSION_C70_R117,
     [MD_INPUT_C70_R118] = MD_INPUT_VERSION_C70_R118,
+    [MD_INPUT_C70_R119] = MD_INPUT_VERSION_C70_R119,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -426,6 +427,14 @@ static bool bind_judgment_result(SurfaceDependencies *deps,const char *id) {
     return true;
 }
 
+static MdSurfaceSpan specialized_result_pointer(const MdSurface *clause)
+{
+    if (clause->kind==MD_SURFACE_SPECIALIZED && !clause->amount &&
+        (clause->object_kind==MD_SURFACE_TARGET_JUDGMENT_ID ||
+         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT)) return clause->fields[0];
+    return (MdSurfaceSpan){0};
+}
+
 static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
                                   size_t part, MdInputGrammar grammar, const char *previous_judgment,
                                   SurfaceDependencies *deps) {
@@ -514,10 +523,11 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         deps->chat_result = true;
         return result_part_id(deps,turn,(size_t)selected);
     }
-    if (clause->kind == MD_SURFACE_EXACT_CALCULATION) {
+    if (clause->kind == MD_SURFACE_EXACT_CALCULATION ||
+        (grammar>=MD_INPUT_C70_R119 && specialized_result_pointer(clause).end)) {
         if (clause->object_kind == MD_SURFACE_TARGET_JUDGMENT_ID) {
             size_t n = clause->object.end-clause->object.begin;
-            if (!md_identifier(source+clause->object.begin,n)) return false;
+            if (n>MD_ID_LIMIT || !md_identifier(source+clause->object.begin,n)) return false;
             memcpy(deps->previous,source+clause->object.begin,n);
             deps->chat_result = true;
         } else if (part && clause->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT) {
@@ -600,8 +610,15 @@ static void write_name(MdWriter *w, const char *source, MdSurfaceSpan span) {
     write_span(w,source,span);
 }
 
-static void write_chat_target(MdWriter *w, const char *source, MdSurfaceTargetKind type,
-                               MdSurfaceSpan span) {
+static void write_reference_pointer(MdWriter *w,const char *source,MdSurfaceSpan pointer)
+{
+    if (!pointer.end) return;
+    md_write(w,",\"ポインター\":");
+    write_span(w,source,pointer);
+}
+
+static void write_chat_target_path(MdWriter *w,const char *source,MdSurfaceTargetKind type,
+                                   MdSurfaceSpan span,MdSurfaceSpan pointer) {
     switch (type) {
     case MD_SURFACE_TARGET_DOCUMENT_ID:
     case MD_SURFACE_TARGET_LATEST_DOCUMENT:
@@ -633,7 +650,13 @@ static void write_chat_target(MdWriter *w, const char *source, MdSurfaceTargetKi
         md_write(w,",\"識別\":");
         write_span(w,source,span);
     }
+    write_reference_pointer(w,source,pointer);
     md_write(w,"}");
+}
+
+static void write_chat_target(MdWriter *w,const char *source,MdSurfaceTargetKind type,MdSurfaceSpan span)
+{
+    write_chat_target_path(w,source,type,span,(MdSurfaceSpan){0});
 }
 
 static bool write_count(MdWriter *w, size_t value) {
@@ -1026,19 +1049,23 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":");
         md_quote_n(w,clause->operation,strlen(clause->operation));
         md_write(w,",\"参照\":");
+        MdSurfaceSpan pointer=specialized_result_pointer(clause);
         if (clause->document_media) {
             md_write(w,"{\"種別\":\"資料\",\"媒体\":");
             md_quote_n(w,clause->document_media,strlen(clause->document_media));
             md_write(w,"}");
         } else if (deps->missing_result && clause->part_reference) {
-            md_write(w,"{\"種別\":\"未確定\"}");
-        } else if (deps->chat_result && (clause->part_reference ||
+            md_write(w,"{\"種別\":\"未確定\"");
+            write_reference_pointer(w,source,pointer);
+            md_write(w,"}");
+        } else if (deps->chat_result && (clause->part_reference || pointer.end ||
                    (clause->after_previous && !strcmp(clause->operation,"JSON値選択")))) {
             md_write(w,"{\"種別\":\"判断\",\"識別\":");
             md_quote_n(w,deps->previous,strlen(deps->previous));
+            write_reference_pointer(w,source,pointer);
             md_write(w,"}");
         } else {
-            write_chat_target(w,source,clause->object_kind,clause->object);
+            write_chat_target_path(w,source,clause->object_kind,clause->object,pointer);
         }
         if (clause->numeric_selection) md_write(w,",\"数値限定\":true");
         if (clause->comparison_kind != MD_SURFACE_TARGET_NONE) {
