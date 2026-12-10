@@ -34,7 +34,7 @@ Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付け
 .\c\build\minidora.exe --browser --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
 ```
 
-表示されたloopback URLを開きます。CLIと同じ保存会話を使い、プロセス終了で待受を停止します。ファイル添付とリモート接続は提供しません。
+表示されたloopback URLを開きます。CLIと同じ保存会話を使い、プロセス終了で待受を停止します。画面からUTF-8テキスト、CSV、PDF、XLSX、PNG、JPEGを最大8件・合計2 MiBまで添付できます。添付はCLIと同じC文書読取器・会話コアに渡します。画像OCRには起動時の `--ocr-assets` 指定が必要です。ホスト型プレビューでは添付を受け付けません。リモート接続も提供しません。
 
 ## ホスト型プレビュー候補
 

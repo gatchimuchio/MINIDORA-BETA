@@ -4,7 +4,9 @@
 
 #include "http_browser.h"
 #include "../common/json.h"
+#include "../core/document.h"
 #include "../internal.h"
+#include "document_media.h"
 #include "voice.h"
 
 #include <ctype.h>
@@ -43,9 +45,11 @@ static bool http_interrupted(void) { return errno==EINTR; }
 
 enum { HTTP_HEADER_LIMIT=8192, HTTP_TOKEN_LIMIT=256, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
        HTTP_WAVE_BODY_LIMIT=4*MD_ASR_WAVE_LIMIT+MD_RECORD_LIMIT,
+       HTTP_ATTACHMENT_BODY_LIMIT=4*1024*1024,
        HTTP_RESPONSE_CAP=512*1024, HTTP_BROWSER_PAGE_CAP=16384, HTTP_HISTORY_PAGE=20,
        HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
        HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800,
+       HTTP_ATTACHMENT_COUNT=8, HTTP_ATTACHMENT_TOTAL_LIMIT=2*1024*1024,
        HTTP_SESSION_ID_LIMIT=64, HTTP_CASE_PREVIEW_CHARS=256 };
 
 typedef struct {
@@ -182,6 +186,18 @@ static bool wave_request_line(const char *data,size_t header_bytes)
            !memcmp(first+1u,path,sizeof path-1u);
 }
 
+static bool attachment_request_line(const char *data,size_t header_bytes)
+{
+    char *line_end=find_bytes((char *)data,header_bytes,"\r\n",2);
+    if (!line_end) return false;
+    char *first=memchr(data,' ',(size_t)(line_end-data));
+    char *second=first?memchr(first+1u,' ',(size_t)(line_end-first-1u)):NULL;
+    static const char modern[]="/api/turn";
+    size_t path_size=second&&first?(size_t)(second-first-1u):0;
+    return first && (size_t)(first-data)==4u && !memcmp(data,"POST",4u) && second &&
+           path_size==sizeof modern-1u && !memcmp(first+1u,modern,sizeof modern-1u);
+}
+
 static bool read_http_request(HttpSocket client,char **request,size_t *used,
                               size_t *header_end,size_t *body_size,bool *oversized)
 {
@@ -205,7 +221,8 @@ static bool read_http_request(HttpSocket client,char **request,size_t *used,
     if (*header_end>HTTP_HEADER_LIMIT) return false;
     size_t content_length=0;
     bool has_length=false;
-    size_t body_limit=wave_request_line(header,*header_end)?HTTP_WAVE_BODY_LIMIT:HTTP_BODY_LIMIT;
+    size_t body_limit=wave_request_line(header,*header_end)?HTTP_WAVE_BODY_LIMIT:
+                      attachment_request_line(header,*header_end)?HTTP_ATTACHMENT_BODY_LIMIT:HTTP_BODY_LIMIT;
     if (!parse_content_length(header,*header_end-2u,body_limit,&content_length,&has_length,oversized)) return false;
     *body_size=has_length?content_length:0;
     if (*header_end>SIZE_MAX-*body_size-1u) return false;
@@ -463,6 +480,268 @@ static bool default_budget(const MdJson *json,int node)
            evidence>=0 && json->nodes[evidence].kind==MD_JSON_NUMBER && !strcmp(json->nodes[evidence].text,"2000000") &&
            actions>=0 && json->nodes[actions].kind==MD_JSON_NUMBER && !strcmp(json->nodes[actions].text,"32") &&
            deadline>=0 && json->nodes[deadline].kind==MD_JSON_NUMBER && !strcmp(json->nodes[deadline].text,"30000");
+}
+
+typedef struct {
+    MdJsonStorage parsed;
+    MdJsonNode *nodes;
+    char *arena;
+} HttpJsonDoc;
+
+static void http_json_close(HttpJsonDoc *doc);
+
+static bool http_json_open(HttpJsonDoc *doc,const char *data,size_t bytes)
+{
+    memset(doc,0,sizeof *doc);
+    if (!data || !bytes || bytes>HTTP_ATTACHMENT_BODY_LIMIT ||
+        bytes>SIZE_MAX-(MD_JSON_NODES*2u+1u)) return false;
+    size_t arena_bytes=bytes+MD_JSON_NODES*2u+1u;
+    doc->nodes=calloc(MD_JSON_NODES,sizeof *doc->nodes);
+    doc->arena=malloc(arena_bytes);
+    if (!doc->nodes || !doc->arena) { http_json_close(doc); return false; }
+    doc->parsed=(MdJsonStorage){.nodes=doc->nodes,.arena=doc->arena,
+        .node_cap=MD_JSON_NODES,.arena_cap=arena_bytes,.byte_cap=bytes,
+        .object_member_limit=32u,.depth_limit=16u};
+    if (md_json_parse_document_into(&doc->parsed,data,bytes,NULL)==MD_JSON_PARSE_OK) return true;
+    http_json_close(doc);
+    return false;
+}
+
+static void http_json_close(HttpJsonDoc *doc)
+{
+    if (!doc) return;
+    free(doc->nodes);free(doc->arena);*doc=(HttpJsonDoc){0};
+}
+
+static int http_json_get(const HttpJsonDoc *json,int object,const char *key)
+{
+    if (!json || object<0 || (size_t)object>=json->parsed.count ||
+        json->nodes[object].kind!=MD_JSON_OBJECT || !key) return -1;
+    size_t length=strlen(key);
+    for (int node=json->nodes[object].child;node>=0;node=json->nodes[node].next)
+        if (json->nodes[node].key_len==length && json->nodes[node].key &&
+            !memcmp(json->nodes[node].key,key,length)) return node;
+    return -1;
+}
+
+static bool http_json_keys(const HttpJsonDoc *json,int object,const char *const *keys,size_t key_count)
+{
+    if (!json || object<0 || (size_t)object>=json->parsed.count ||
+        json->nodes[object].kind!=MD_JSON_OBJECT) return false;
+    size_t count=0;
+    for (int node=json->nodes[object].child;node>=0;node=json->nodes[node].next) {
+        bool found=false;
+        for (size_t i=0;i<key_count;++i) {
+            size_t n=strlen(keys[i]);
+            if (json->nodes[node].key_len==n && json->nodes[node].key &&
+                !memcmp(json->nodes[node].key,keys[i],n)) { found=true;break; }
+        }
+        if (!found) return false;
+        ++count;
+    }
+    return count<=key_count;
+}
+
+static bool http_json_string(const HttpJsonDoc *json,int object,const char *key,
+                             const char **text,size_t *bytes)
+{
+    int node=http_json_get(json,object,key);
+    if (node<0 || json->nodes[node].kind!=MD_JSON_STRING) return false;
+    *text=json->nodes[node].text;*bytes=json->nodes[node].text_len;
+    return *text!=NULL;
+}
+
+static bool http_json_positive_version(const HttpJsonDoc *json,int object,unsigned *version)
+{
+    int node=http_json_get(json,object,"version");
+    if (node<0 || json->nodes[node].kind!=MD_JSON_NUMBER) return false;
+    const char *text=json->nodes[node].text;
+    size_t size=json->nodes[node].text_len,value=0;
+    if (!size) return false;
+    for (size_t i=0;i<size;++i) {
+        if (text[i]<'0' || text[i]>'9') return false;
+        size_t digit=(size_t)(text[i]-'0');
+        if (value>(2147483647u-digit)/10u) return false;
+        value=value*10u+digit;
+    }
+    if (!value) return false;
+    *version=(unsigned)value;
+    return true;
+}
+
+typedef struct {
+    char label[MD_DOCUMENT_LABEL_LIMIT+1];
+    const void *raw;
+    size_t raw_bytes,media_count;
+    void *owned_raw;
+    bool plain_text,pdf;
+    MdMediaDocument *media;
+    char *pdf_text;
+    MdBinaryOutput pdf_bundle;
+} BrowserAttachment;
+
+static bool http_label_suffix(const char *label,const char *suffix)
+{
+    const char *dot=strrchr(label,'.');
+    if (!dot) return false;
+    while (*suffix) {
+        char c=*dot++;
+        if (c>='A' && c<='Z') c=(char)(c-'A'+'a');
+        if (c!=*suffix++) return false;
+    }
+    return *dot=='\0';
+}
+
+static void browser_attachments_release(BrowserAttachment attachments[HTTP_ATTACHMENT_COUNT],size_t count)
+{
+    for (size_t i=0;i<count;++i) {
+        free(attachments[i].owned_raw);
+        free(attachments[i].media);
+        free(attachments[i].pdf_text);
+        free(attachments[i].pdf_bundle.data);
+    }
+}
+
+static MdMediaStatus prepare_browser_attachments(const HttpJsonDoc *json,int node,const char *ocr_assets,
+                                                 BrowserAttachment out[HTTP_ATTACHMENT_COUNT],size_t *count)
+{
+    *count=0;
+    if (node<0) return MD_MEDIA_OK;
+    if (json->nodes[node].kind!=MD_JSON_ARRAY) return MD_MEDIA_INVALID;
+    size_t total=0;
+    for (int child=json->nodes[node].child;child>=0;child=json->nodes[child].next) {
+        if (*count==HTTP_ATTACHMENT_COUNT) return MD_MEDIA_WORK_LIMIT;
+        BrowserAttachment *attachment=&out[*count];
+        ++*count;
+        static const char *const keys[]={"name","text","binary_base64","data_base64"};
+        if (!http_json_keys(json,child,keys,sizeof keys/sizeof keys[0])) return MD_MEDIA_INVALID;
+        const char *name=NULL,*text=NULL,*encoded=NULL;
+        size_t name_bytes=0,text_bytes=0,encoded_bytes=0;
+        int text_node=http_json_get(json,child,"text");
+        int binary_node=http_json_get(json,child,"binary_base64");
+        int data_node=http_json_get(json,child,"data_base64");
+        bool has_text=text_node>=0,has_binary=binary_node>=0,has_data=data_node>=0;
+        if ((has_text&&json->nodes[text_node].kind!=MD_JSON_STRING) ||
+            (has_binary&&json->nodes[binary_node].kind!=MD_JSON_STRING) ||
+            (has_data&&json->nodes[data_node].kind!=MD_JSON_STRING)) return MD_MEDIA_INVALID;
+        if (has_text) {text=json->nodes[text_node].text;text_bytes=json->nodes[text_node].text_len;}
+        if (has_binary) {encoded=json->nodes[binary_node].text;encoded_bytes=json->nodes[binary_node].text_len;}
+        if (has_data) {encoded=json->nodes[data_node].text;encoded_bytes=json->nodes[data_node].text_len;}
+        if (!http_json_string(json,child,"name",&name,&name_bytes) ||
+            !name_bytes || name_bytes>MD_DOCUMENT_LABEL_LIMIT || !md_utf8_valid(name,name_bytes) ||
+            memchr(name,0,name_bytes) || memchr(name,'/',name_bytes) || memchr(name,'\\',name_bytes) ||
+            (unsigned)has_text+(unsigned)has_binary+(unsigned)has_data!=1u ||
+            (has_text&&(!text_bytes || memchr(text,0,text_bytes))) || (!has_text&&!encoded_bytes))
+            return MD_MEDIA_INVALID;
+        for (size_t i=0;i<name_bytes;++i)
+            if ((unsigned char)name[i]<0x20u || (unsigned char)name[i]==0x7fu) return MD_MEDIA_INVALID;
+        memcpy(attachment->label,name,name_bytes);attachment->label[name_bytes]='\0';
+        attachment->plain_text=md_document_media_plain_text(attachment->label);
+        attachment->pdf=http_label_suffix(attachment->label,".pdf");
+        size_t per_file_limit=attachment->pdf?MD_MEDIA_PDF_INPUT_LIMIT:
+                              attachment->plain_text?MD_PLAINTEXT_DOCUMENT_LIMIT:MD_MEDIA_INPUT_LIMIT;
+        if (has_text) {
+            attachment->raw=text;attachment->raw_bytes=text_bytes;
+        } else {
+            if (!encoded_bytes || encoded_bytes>HTTP_ATTACHMENT_BODY_LIMIT || encoded_bytes%4u) return MD_MEDIA_INVALID;
+            size_t cap=encoded_bytes/4u*3u;
+            if (cap>per_file_limit) cap=per_file_limit;
+            if (!cap) return MD_MEDIA_INVALID;
+            attachment->owned_raw=malloc(cap);
+            if (!attachment->owned_raw) return MD_MEDIA_UNAVAILABLE;
+            if (!md_base64_decode(encoded,encoded_bytes,attachment->owned_raw,cap,&attachment->raw_bytes))
+                return MD_MEDIA_INVALID;
+            attachment->raw=attachment->owned_raw;
+        }
+        if (!attachment->raw_bytes || attachment->raw_bytes>per_file_limit ||
+            attachment->raw_bytes>HTTP_ATTACHMENT_TOTAL_LIMIT-total) return MD_MEDIA_LIMIT;
+        total+=attachment->raw_bytes;
+        if (attachment->plain_text) {
+            bool valid=md_document_csv_name(attachment->label)?
+                md_document_csv_text(attachment->raw,attachment->raw_bytes):
+                md_document_text_valid(attachment->raw,attachment->raw_bytes,true);
+            if (!valid) return MD_MEDIA_INVALID;
+            continue;
+        }
+        size_t capacity=attachment->pdf?MD_MEDIA_PART_LIMIT:1u;
+        attachment->media=calloc(capacity,sizeof *attachment->media);
+        if (!attachment->media) return MD_MEDIA_UNAVAILABLE;
+        if (attachment->pdf) {
+            attachment->pdf_text=malloc(MD_MEDIA_PDF_TEXT_LIMIT+MD_MEDIA_PART_LIMIT);
+            if (!attachment->pdf_text) return MD_MEDIA_UNAVAILABLE;
+        }
+        MdMediaStatus status=md_document_media_read_parts(attachment->label,attachment->raw,
+            attachment->raw_bytes,NULL,ocr_assets,attachment->media,capacity,&attachment->media_count,
+            attachment->pdf_text);
+        if (status!=MD_MEDIA_OK) return status;
+        for (size_t i=0;i<attachment->media_count;++i) {
+            MdMediaDocument *part=&attachment->media[i];
+            const char *part_text=md_document_media_text(part,attachment->pdf_text);
+            bool valid=md_document_csv_name(attachment->label)?
+                md_document_csv_text(part_text,part->bytes):md_document_text_valid(part_text,part->bytes,true);
+            if (valid) continue;
+            if (!part->page_count) return MD_MEDIA_INVALID;
+            part->page_status=MD_MEDIA_INVALID;part->text[0]='\0';part->bytes=0;
+            part->ocr=(MdOcrLayout){0};
+        }
+        if (attachment->pdf) {
+            if (!attachment->media_count || attachment->media_count>MD_DOCUMENT_PDF_PAGES) return MD_MEDIA_WORK_LIMIT;
+            MdPdfPage pages[MD_DOCUMENT_PDF_PAGES];
+            for (size_t i=0;i<attachment->media_count;++i) {
+                MdMediaDocument *part=&attachment->media[i];
+                pages[i]=(MdPdfPage){md_document_media_text(part,attachment->pdf_text),part->bytes,
+                                      md_document_media_projection(part)};
+            }
+            if (!md_pdf_bundle_pack(attachment->raw,attachment->raw_bytes,pages,attachment->media_count,
+                                    &attachment->pdf_bundle)) return MD_MEDIA_UNAVAILABLE;
+            free(attachment->media);attachment->media=NULL;
+            free(attachment->pdf_text);attachment->pdf_text=NULL;
+            attachment->media_count=0;
+        } else if (attachment->media_count!=1u) return MD_MEDIA_WORK_LIMIT;
+    }
+    return MD_MEDIA_OK;
+}
+
+static bool browser_attachment_id(const char *request_id,size_t index,char out[65])
+{
+    char binding[HTTP_SESSION_ID_LIMIT+24],ordinal[24],digest[65];
+    int n=snprintf(ordinal,sizeof ordinal,"%zu",index);
+    if (!request_id || n<=0 || (size_t)n>=sizeof ordinal) return false;
+    size_t id_size=strlen(request_id);
+    if (id_size>=HTTP_SESSION_ID_LIMIT || id_size+1u+(size_t)n>=sizeof binding) return false;
+    memcpy(binding,request_id,id_size);binding[id_size]=':';
+    memcpy(binding+id_size+1u,ordinal,(size_t)n);
+    if (!md_artifact_sha256(binding,id_size+1u+(size_t)n,digest)) return false;
+    int written=snprintf(out,65,"upload-%.*s",32,digest);
+    return written>0 && written<65;
+}
+
+static MdStatus submit_browser_attachments(MdSession *session,const BrowserAttachment attachments[HTTP_ATTACHMENT_COUNT],
+                                           size_t count,const char *request_id,unsigned version)
+{
+    for (size_t i=0;i<count;++i) {
+        const BrowserAttachment *attachment=&attachments[i];
+        char id[65];
+        if (!browser_attachment_id(request_id,i,id)) return MD_REJECTED;
+        MdResult result={0};
+        MdStatus status;
+        if (attachment->pdf) {
+            status=md_session_submit_pdf_keyed(session,attachment->label,"browser",attachment->pdf_bundle.data,
+                attachment->pdf_bundle.size,id,version,MD_CURRENT_TURN,&result);
+        } else if (attachment->plain_text) {
+            status=md_session_submit_document_keyed(session,attachment->label,"browser",attachment->raw,
+                attachment->raw_bytes,id,version,MD_CURRENT_TURN,&result);
+        } else {
+            const MdMediaDocument *media=&attachment->media[0];
+            MdDocumentProjection projection=md_document_media_projection(media);
+            const char *text=md_document_media_text(media,NULL);
+            status=md_session_submit_projected_keyed(session,attachment->label,"browser",text,media->bytes,
+                &projection,attachment->raw,attachment->raw_bytes,id,version,MD_CURRENT_TURN,&result);
+        }
+        md_result_release(&result);
+        if (status!=MD_OK) return status;
+    }
+    return MD_OK;
 }
 
 static unsigned validate_legacy_envelope(const MdJson *json,const char *actor,const char *conversation,
@@ -1355,14 +1634,15 @@ static const char *browser_page_template=
     "<title>MINIDORA</title><style>body{font:16px system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem;color:#17202a}"
     "#log{min-height:16rem;border:1px solid #ccd1d1;border-radius:.5rem;padding:1rem;white-space:pre-wrap}"
     ".row{padding:.5rem;margin:.4rem 0;border-radius:.4rem;background:#f4f6f7}.user{background:#e8f6f3}"
-    "form,.speech{display:flex;gap:.5rem;margin-top:1rem}.speech{align-items:center;flex-wrap:wrap}textarea{flex:1;min-height:4rem;font:inherit}button{font:inherit;padding:.5rem 1rem}</style></head>"
+    "form,.speech,.attachments{display:flex;gap:.5rem;margin-top:1rem}.speech,.attachments{align-items:center;flex-wrap:wrap}textarea{flex:1;min-height:4rem;font:inherit}button{font:inherit;padding:.5rem 1rem}</style></head>"
     "<body data-actor=\"%s\" data-case=\"%s\"><h1>MINIDORA</h1><div id=\"log\" aria-live=\"polite\"></div>"
     "<form id=\"form\"><textarea id=\"input\" aria-label=\"%s\" placeholder=\"%s\" required></textarea><button id=\"send\" type=\"submit\">%s</button></form>"
+    "<div class=\"attachments\"%s><label for=\"attachments\">%s</label><input id=\"attachments\" type=\"file\" multiple accept=\".txt,.md,.csv,.json,.pdf,.xlsx,.png,.jpg,.jpeg\"></div>"
     "<div class=\"speech\"%s><label for=\"wave\">%s</label><input id=\"wave\" type=\"file\" accept=\".wav,audio/wav,audio/x-wav\"><button id=\"wave-send\" type=\"button\">%s</button>"
     "<button id=\"mic-start\" type=\"button\">%s</button><button id=\"mic-stop\" type=\"button\" disabled>%s</button><button id=\"mic-discard\" type=\"button\" disabled>%s</button><span id=\"mic-status\" role=\"status\"></span></div>"
-    "<script nonce=\"%s\">const token=%s,english=%s,waveEnabled=%s,log=document.getElementById('log'),input=document.getElementById('input'),button=document.getElementById('send'),wave=document.getElementById('wave'),waveButton=document.getElementById('wave-send');"
+    "<script nonce=\"%s\">const token=%s,english=%s,waveEnabled=%s,log=document.getElementById('log'),input=document.getElementById('input'),button=document.getElementById('send'),attachments=document.getElementById('attachments'),wave=document.getElementById('wave'),waveButton=document.getElementById('wave-send');"
     "const micStart=document.getElementById('mic-start'),micStop=document.getElementById('mic-stop'),micDiscard=document.getElementById('mic-discard'),micStatus=document.getElementById('mic-status');"
-    "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.',wave:'Choose a 16 kHz, 16-bit mono PCM WAV no longer than ten seconds.',sendWave:'Send WAV',micUnsupported:'Microphone recording is unavailable in this browser.',micDenied:'Microphone access was not granted.',micFailed:'Could not record audio.',micEmpty:'No audio was recorded.',micReady:'Recording ready to send.',micFull:'Recording limit reached. Ready to send.',micRecording:'Recording. Select stop when finished.',micStarting:'Waiting for microphone access.'}:{retry:'通信結果が不明です。同じ入力を再送してください。',error:'ミニドラに接続できません。',wave:'16 kHz・16 bit・モノラルPCM WAV（最長10秒）を選択してください。',sendWave:'音声を送信',micUnsupported:'このブラウザーではマイク録音を使えません。',micDenied:'マイクへのアクセスが許可されませんでした。',micFailed:'録音できませんでした。',micEmpty:'音声が録音されていません。',micReady:'録音しました。送信できます。',micFull:'録音上限に達しました。送信できます。',micRecording:'録音中です。話し終えたら停止してください。',micStarting:'マイクの使用許可を待っています。'};"
+    "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.',attachments:'Choose up to 8 supported files within 2 MiB total.',wave:'Choose a 16 kHz, 16-bit mono PCM WAV no longer than ten seconds.',micUnsupported:'Microphone recording is unavailable in this browser.',micDenied:'Microphone access was not granted.',micFailed:'Could not record audio.',micEmpty:'No audio was recorded.',micReady:'Recording ready to send.',micFull:'Recording limit reached. Ready to send.',micRecording:'Recording. Select stop when finished.',micStarting:'Waiting for microphone access.'}:{retry:'通信結果が不明です。同じ入力を再送してください。',error:'ミニドラに接続できません。',attachments:'対応ファイルを8件以内、合計2 MiB以内で選択してください。',wave:'16 kHz・16 bit・モノラルPCM WAV（最長10秒）を選択してください。',micUnsupported:'このブラウザーではマイク録音を使えません。',micDenied:'マイクへのアクセスが許可されませんでした。',micFailed:'録音できませんでした。',micEmpty:'音声が録音されていません。',micReady:'録音しました。送信できます。',micFull:'録音上限に達しました。送信できます。',micRecording:'録音中です。話し終えたら停止してください。',micStarting:'マイクの使用許可を待っています。'};"
     "const waveUrls=new Set();addEventListener('pagehide',()=>{for(const url of waveUrls)URL.revokeObjectURL(url);waveUrls.clear();});"
     "function audioOutput(parent,id){if(!id)return;const controls=document.createElement('div'),play=document.createElement('button'),status=document.createElement('span');controls.style.marginTop='.5rem';play.type='button';play.textContent=english?'Play or save WAV':'WAVを再生／保存';"
     "play.addEventListener('click',async()=>{play.disabled=true;status.textContent='';try{const r=await fetch('/api/wave',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id})});if(!r.ok)throw new Error(english?'Saved WAV is unavailable.':'保存済みWAVが見つかりません。');const url=URL.createObjectURL(await r.blob());waveUrls.add(url);const audio=document.createElement('audio');audio.controls=true;audio.src=url;const save=document.createElement('a');save.href=url;save.download='minidora.wav';save.textContent=english?'Download WAV':'WAVを保存';save.style.marginInlineStart='.5rem';controls.replaceChildren(audio,save);}catch(e){status.textContent=e instanceof Error?e.message:(english?'Could not retrieve the saved WAV.':'保存済みWAVを取得できません。');play.disabled=false;}});controls.append(play,status);parent.appendChild(controls);}"
@@ -1370,9 +1650,10 @@ static const char *browser_page_template=
     "let pending=null,pendingWave=null;try{pending=JSON.parse(sessionStorage.getItem('minidora.pending')||'null');}catch(e){}"
     "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of (d.inherited||[]).reverse()){row('user',x.input);row('bot',x.text,x.audio_result);}for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text,x.audio_result);}}catch(e){}}"
     "history();if(pending){input.value=pending.input;row('user',pending.input);row('bot',labels.retry);}"
-    "document.getElementById('form').addEventListener('submit',async e=>{e.preventDefault();if(!pending){const text=input.value;if(!text.trim())return;pending={id:'browser-'+crypto.randomUUID(),input:text};sessionStorage.setItem('minidora.pending',JSON.stringify(pending));row('user',text);}"
-    "button.disabled=true;try{const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id:pending.id,version:1,input:pending.input})});"
-    "const d=await r.json();if(r.status<500){row('bot',d.text||'',d.audio_result);pending=null;sessionStorage.removeItem('minidora.pending');input.value='';}else row('bot',labels.retry);}"
+    "async function encodeAttachments(files){if(files.length>8)throw new Error(labels.attachments);let total=0;const out=[];for(const file of files){total+=file.size;if(!file.size||total>2097152)throw new Error(labels.attachments);const bytes=new Uint8Array(await file.arrayBuffer()),chunks=[];for(let i=0;i<bytes.length;i+=32768)chunks.push(String.fromCharCode(...bytes.subarray(i,i+32768)));out.push({name:file.name,binary_base64:btoa(chunks.join(''))});}return out;}"
+    "document.getElementById('form').addEventListener('submit',async e=>{e.preventDefault();if(!pending){const text=input.value;if(!text.trim())return;try{const files=await encodeAttachments(Array.from(attachments.files||[]));pending={id:'browser-'+crypto.randomUUID(),input:text,attachments:files};const saved=JSON.stringify(pending);if(new TextEncoder().encode(JSON.stringify({id:pending.id,version:1,input:text,attachments:files})).length>4194304)throw new Error(labels.attachments);sessionStorage.setItem('minidora.pending',saved);row('user',text+(files.length?'\\n'+files.map(f=>f.name).join(', '):''));}catch(e){row('bot',e instanceof Error?e.message:labels.attachments);pending=null;return;}}"
+    "button.disabled=true;try{const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id:pending.id,version:1,input:pending.input,attachments:pending.attachments||[]})});"
+    "const d=await r.json();if(r.status<500){row('bot',d.text||'',d.audio_result);pending=null;sessionStorage.removeItem('minidora.pending');input.value='';attachments.value='';}else row('bot',labels.retry);}"
     "catch(e){row('bot',labels.error);}finally{button.disabled=false;input.focus();}});"
     "waveButton.disabled=!waveEnabled;if(waveEnabled)waveButton.addEventListener('click',async()=>{const file=microphoneFile||wave.files[0];if(!file||waveButton.disabled||waveSending)return;waveSending=true;updateMicrophoneControls();try{const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.length||bytes.length>324096)throw new Error(labels.wave);"
     "const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join(''),inputId=pendingWave&&pendingWave.digest===digest?pendingWave.id:'browser-'+crypto.randomUUID();pendingWave={digest,id:inputId};"
@@ -1383,7 +1664,8 @@ static const char *browser_page_template=
     "%s</script></body></html>";
 
 static bool make_browser_page(char page[HTTP_BROWSER_PAGE_CAP],const char *locale,const char *token,const char *nonce,
-                              const char *actor,const char *conversation,bool wave_enabled)
+                              const char *actor,const char *conversation,bool wave_enabled,
+                              bool attachments_enabled)
 {
     bool english=!strcmp(locale,"en");
     char safe_token[HTTP_TOKEN_LIMIT*6u+3u];
@@ -1396,6 +1678,8 @@ static bool make_browser_page(char page[HTTP_BROWSER_PAGE_CAP],const char *local
         english?"Message":"メッセージ",
         english?"Type a message":"メッセージを入力",
         english?"Send":"送信",
+        attachments_enabled?"":" hidden",
+        english?"Attach files":"資料を添付",
         wave_enabled?"":" hidden",
         english?"Japanese speech WAV":"日本語の音声WAV",
         english?"Send speech":"音声を送信",
@@ -1680,7 +1964,8 @@ static bool set_socket_timeout(HttpSocket socket)
 
 static bool handle_client_request(HttpSocket client,MdSession *session,unsigned port,
                                   const char *locale,const char *actor,const char *conversation,
-                                  const char *state,const char *knowledge,const char *asr_assets,
+                                  const char *state,const char *knowledge,const char *ocr_assets,
+                                  const char *asr_assets,
                                   const char *nonce,const char *token,const char *page,
                                   const char *preview_root,char *data,size_t header_end,size_t body_size)
 {
@@ -1870,31 +2155,74 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
         return send_error(client,404,"Not Found","Route not found",token);
     if (!request.has_content_type || strcmp(request.content_type,"application/json") || !body_size)
         return send_error(client,415,"Unsupported Media Type","Expected a JSON input",token);
-    MdJson json;
+    static const char *const keys[]={"id","version","input","attachments"};
+    HttpJsonDoc json={0};
+    BrowserAttachment attachments[HTTP_ATTACHMENT_COUNT]={0};
+    size_t attachment_count=0;
     const char *id=NULL,*input=NULL;
     unsigned version=0;
     size_t header_bytes=header_end;
-    char *body=data+header_bytes;
-    if (!md_json_parse(&json,body,body_size) || !required_id(&json,0,"id",&id) ||
-        !positive_version(&json,0,&version) || !required_id(&json,0,"input",&input))
+    const char *body=data+header_bytes;
+    size_t id_size=0,input_size=0;
+    if (!http_json_open(&json,body,body_size) ||
+        !http_json_keys(&json,0,keys,sizeof keys/sizeof keys[0]) ||
+        !http_json_string(&json,0,"id",&id,&id_size) || !id_size ||
+        id_size>MD_ID_LIMIT || !md_identifier(id,id_size) ||
+        !http_json_positive_version(&json,0,&version) ||
+        !http_json_string(&json,0,"input",&input,&input_size)) {
+        http_json_close(&json);
         return send_error(client,400,"Bad Request","Input, request ID or version is invalid",token);
-    int input_node=md_json_get(&json,0,"input");
-    size_t input_size=json.nodes[input_node].text_len;
+    }
     if (!input_size || input_size>(preview_root?HTTP_PREVIEW_INPUT_LIMIT:MD_RECORD_LIMIT) ||
-        memchr(input,'\0',input_size))
+        memchr(input,'\0',input_size) || !md_utf8_valid(input,input_size)) {
+        http_json_close(&json);
         return send_error(client,413,"Content Too Large","Input exceeds the supported limit",token);
+    }
+    int attachments_node=http_json_get(&json,0,"attachments");
+    MdMediaStatus media_status=prepare_browser_attachments(&json,attachments_node,ocr_assets,
+                                                          attachments,&attachment_count);
+    if (media_status!=MD_MEDIA_OK) {
+        browser_attachments_release(attachments,attachment_count);
+        http_json_close(&json);
+        unsigned code=media_status==MD_MEDIA_UNAVAILABLE?503u:
+                      media_status==MD_MEDIA_LIMIT || media_status==MD_MEDIA_WORK_LIMIT?413u:422u;
+        const char *reason=code==503u?"Service Unavailable":
+                           code==413u?"Content Too Large":"Unprocessable Content";
+        const char *message=code==503u?"The local attachment reader is unavailable.":
+                            code==413u?"Attachment count or size exceeds the supported limit.":
+                            "One or more attachments are invalid or unsupported.";
+        return send_error(client,code,reason,message,token);
+    }
+    if (preview_root && attachment_count) {
+        browser_attachments_release(attachments,attachment_count);
+        http_json_close(&json);
+        return send_error(client,422,"Unprocessable Content","Attachments are unavailable in preview mode.",token);
+    }
     MdSession *visitor=NULL;
     if (preview_root) {
         char visitor_id[65];
         if (!preview_cookie_id(&request,visitor_id) || !preview_touch_visitor(preview_root,visitor_id))
-            return send_error(client,409,"Conflict","Preview visitor session is missing or expired",token);
+            { browser_attachments_release(attachments,attachment_count);http_json_close(&json);
+              return send_error(client,409,"Conflict","Preview visitor session is missing or expired",token); }
         bool missing=false;
         visitor=preview_open_session(preview_root,visitor_id,locale,knowledge,false,&missing);
-        if (!visitor) return send_error(client,503,"Service Unavailable","Preview visitor state could not be opened",token);
+        if (!visitor) { browser_attachments_release(attachments,attachment_count);http_json_close(&json);
+            return send_error(client,503,"Service Unavailable","Preview visitor state could not be opened",token); }
         session=visitor;
     }
     MdResult result={0};
-    MdStatus status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
+    MdStatus status=submit_browser_attachments(session,attachments,attachment_count,id,version);
+    if (status==MD_OK)
+        status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
+    browser_attachments_release(attachments,attachment_count);
+    http_json_close(&json);
+    if (status!=MD_OK) {
+        md_result_release(&result);
+        if (visitor) md_session_close(visitor);
+        return status==MD_REJECTED ?
+            send_error(client,409,"Conflict","The input ID is already bound to another request.",token) :
+            send_error(client,503,"Service Unavailable","The input was not fully recorded. Retry the same request.",token);
+    }
     bool sent=write_result(client,session,status,&result,token);
     md_result_release(&result);
     if (visitor) md_session_close(visitor);
@@ -1904,7 +2232,8 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
 
 static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
                           const char *locale,const char *actor,const char *conversation,
-                          const char *state,const char *knowledge,const char *asr_assets,
+                          const char *state,const char *knowledge,const char *ocr_assets,
+                          const char *asr_assets,
                           const char *nonce,const char *token,const char *page,
                           const char *preview_root)
 {
@@ -1917,7 +2246,7 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
         return send_error(client,oversized?413u:400u,oversized?"Content Too Large":"Bad Request",
                           oversized?"Request body exceeds the route limit":"Malformed or oversized request",token);
     bool sent=handle_client_request(client,session,port,locale,actor,conversation,state,knowledge,
-                                    asr_assets,nonce,token,page,preview_root,data,header_end,body_size);
+                                    ocr_assets,asr_assets,nonce,token,page,preview_root,data,header_end,body_size);
     free(data);
     return sent;
 }
@@ -1925,7 +2254,7 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
 static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *locale,
                                    const char *actor,const char *conversation,
                                    const char *state,const char *knowledge,
-                                   const char *asr_assets,bool preview)
+                                   const char *ocr_assets,const char *asr_assets,bool preview)
 {
     if ((!preview && !session) || !port || port>65535u || !locale ||
         (strcmp(locale,"ja") && strcmp(locale,"en")) ||
@@ -1947,7 +2276,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
 #endif
     HttpSocket listener=HTTP_INVALID_SOCKET;
     if (!make_browser_token(token) || !make_random_token(nonce) ||
-        !make_browser_page(page,locale,token,nonce,actor,conversation,asr_assets!=NULL)) goto done;
+        !make_browser_page(page,locale,token,nonce,actor,conversation,asr_assets!=NULL,!preview)) goto done;
 #ifdef _WIN32
     WSADATA winsock;
     if (WSAStartup(MAKEWORD(2,2),&winsock)!=0) goto done;
@@ -2008,7 +2337,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
         if (!preview && (peer.sin_family!=AF_INET || ntohl(peer.sin_addr.s_addr)!=INADDR_LOOPBACK)) {
             (void)send_error(client,403,"Forbidden","Loopback clients only",token);
         } else {
-            (void)handle_client(client,session,port,locale,actor,conversation,state,knowledge,asr_assets,
+            (void)handle_client(client,session,port,locale,actor,conversation,state,knowledge,ocr_assets,asr_assets,
                                 nonce,token,page,preview?state_root:NULL);
         }
         http_close(client);
@@ -2029,12 +2358,13 @@ done:
 
 MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale,
                                const char *actor,const char *conversation,
-                               const char *state,const char *knowledge,const char *asr_assets)
+                               const char *state,const char *knowledge,const char *ocr_assets,
+                               const char *asr_assets)
 {
-    return http_browser_serve(session,port,locale,actor,conversation,state,knowledge,asr_assets,false);
+    return http_browser_serve(session,port,locale,actor,conversation,state,knowledge,ocr_assets,asr_assets,false);
 }
 
 MdStatus md_http_browser_serve_preview(unsigned port,const char *locale,const char *knowledge)
 {
-    return http_browser_serve(NULL,port,locale,NULL,NULL,NULL,knowledge,NULL,true);
+    return http_browser_serve(NULL,port,locale,NULL,NULL,NULL,knowledge,NULL,NULL,true);
 }

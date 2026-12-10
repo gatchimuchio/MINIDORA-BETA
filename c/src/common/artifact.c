@@ -63,9 +63,9 @@ static int sextet(char c)
     return digit ? (int)(digit-alphabet) : -1;
 }
 
-bool md_artifact_decode(const char *text, size_t length, void *out, size_t cap, size_t *bytes)
+bool md_base64_decode(const char *text,size_t length,void *out,size_t cap,size_t *bytes)
 {
-    if (!text || !out || !bytes || !length || length >= MD_ARTIFACT_ENCODED_CAP || length % 4u)
+    if (!text || !out || !bytes || !length || length % 4u)
         return false;
     unsigned char *p = out;
     size_t n = 0;
@@ -78,13 +78,19 @@ bool md_artifact_decode(const char *text, size_t length, void *out, size_t cap, 
             (padded_c && (!padded_d || (b & 15))) || (!padded_c && padded_d && (c & 3)))
             return false;
         size_t add = padded_c ? 1u : padded_d ? 2u : 3u;
-        if (n+add > cap || n+add > MD_ARTIFACT_LIMIT) return false;
+        if (n+add > cap) return false;
         p[n++] = (unsigned char)((a << 2) | (b >> 4));
         if (add > 1u) p[n++] = (unsigned char)((b << 4) | (c >> 2));
         if (add > 2u) p[n++] = (unsigned char)((c << 6) | d);
     }
     *bytes = n;
     return true;
+}
+
+bool md_artifact_decode(const char *text, size_t length, void *out, size_t cap, size_t *bytes)
+{
+    size_t limit=cap<MD_ARTIFACT_LIMIT?cap:MD_ARTIFACT_LIMIT;
+    return length<MD_ARTIFACT_ENCODED_CAP && md_base64_decode(text,length,out,limit,bytes);
 }
 
 static uint32_t rotate_right(uint32_t value,unsigned count)

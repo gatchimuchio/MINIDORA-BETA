@@ -3,6 +3,7 @@
 
 #include "minidora.h"
 #include "../common/ocr_layout.h"
+#include "../core/document.h"
 
 #define MD_MEDIA_INPUT_LIMIT 192000u
 #define MD_MEDIA_PDF_INPUT_LIMIT 256000u
@@ -30,6 +31,8 @@ typedef struct {
     char raw_sha256[65];
     MdOcrLayout ocr;
 } MdMediaDocument;
+
+MdDocumentProjection md_document_media_projection(const MdMediaDocument *document);
 
 static inline const char *md_document_media_text(const MdMediaDocument *part,const char *pdf_text)
 {

@@ -70,6 +70,16 @@ bool md_document_projection_unreadable(const MdDocumentProjection *projection);
 MdStatus md_session_submit_projected(MdSession *session, const char *label, const char *source,
                                      const char *text, size_t bytes, const MdDocumentProjection *projection,
                                      MdResult *result);
+MdStatus md_session_submit_document_keyed(MdSession *session,const char *label,const char *source,
+                                          const char *text,size_t bytes,const char *input_id,
+                                          unsigned input_version,size_t expected_turn,MdResult *result);
+MdStatus md_session_submit_projected_keyed(MdSession *session,const char *label,const char *source,
+                                           const char *text,size_t bytes,const MdDocumentProjection *projection,
+                                           const void *content,size_t content_bytes,const char *input_id,
+                                           unsigned input_version,size_t expected_turn,MdResult *result);
+MdStatus md_session_submit_pdf_keyed(MdSession *session,const char *label,const char *source,
+                                     const void *data,size_t bytes,const char *input_id,
+                                     unsigned input_version,size_t expected_turn,MdResult *result);
 
 enum { MD_REVIEW_FIELDS = 8, MD_REVIEW_WITNESSES = 4 };
 enum { MD_DISCOVERED_FIELDS = 16 };

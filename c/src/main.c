@@ -492,24 +492,6 @@ static bool attachment_suffix(const char *label,const char *suffix)
     return *dot=='\0';
 }
 
-static MdDocumentProjection attachment_projection(const MdMediaDocument *m)
-{
-    MdDocumentPageStatus status=MD_DOCUMENT_PAGE_READABLE;
-    if (m->kind==MD_MEDIA_PDF) {
-        switch (m->page_status) {
-        case MD_MEDIA_OK: break;
-        case MD_MEDIA_NO_TEXT: status=MD_DOCUMENT_PAGE_NO_TEXT; break;
-        case MD_MEDIA_LIMIT: status=MD_DOCUMENT_PAGE_LIMIT; break;
-        case MD_MEDIA_ENCRYPTED: status=MD_DOCUMENT_PAGE_ENCRYPTED; break;
-        default: status=m->page_count ? MD_DOCUMENT_PAGE_FAILED : MD_DOCUMENT_PAGE_INVALID; break;
-        }
-    }
-    return (MdDocumentProjection){.part=m->part[0] ? m->part : NULL,.sha256=m->raw_sha256,
-        .first_row=m->first_row,.first_column=m->first_column,.last_row=m->last_row,
-        .last_column=m->last_column,.page_number=m->page_number,.ocr=m->ocr,
-        .page_count=m->page_count,.page_status=status};
-}
-
 static MdStatus speak_result(const MdSession *session,const char *id,const char *locale,bool trace)
 {
 #ifdef _WIN32
@@ -649,7 +631,7 @@ static bool profile_command(MdSession *s,PurposeChoice *choice,const char *direc
             continue;
         }
         const MdMediaDocument *m=parts[i].media;
-        MdDocumentProjection projection=attachment_projection(m);
+        MdDocumentProjection projection=md_document_media_projection(m);
         if (p->count==MD_PURPOSE_DOCUMENTS || !md_document_encode(&neutral,p->count+1u,a->label,a->source,m->text,m->bytes,
                                 m->kind==MD_MEDIA_TEXT?NULL:&projection,
                                 m->kind==MD_MEDIA_TEXT && md_document_csv_name(a->label),p->documents[p->count])) return false;
@@ -1146,7 +1128,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             if (count>MD_DOCUMENT_PDF_PAGES) { free(pdf_text); free(original); return MD_ERROR; }
             for (size_t n=0;n<count;++n)
                 pages[n]=(MdPdfPage){md_document_media_text(&decoded[n],pdf_text),decoded[n].bytes,
-                                     attachment_projection(&decoded[n])};
+                                     md_document_media_projection(&decoded[n])};
             MdBinaryOutput packed={0};
             bool ready=md_pdf_bundle_pack(original,length,pages,count,&packed);
             free(pdf_text);
@@ -1268,7 +1250,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             status=md_session_submit_binary(session,a->label,a->source,parts[i].binary,
                                             parts[i].binary_size,parts[i].format==MD_ATTACHMENT_WASM,&result);
         } else {
-            MdDocumentProjection p=attachment_projection(m);
+            MdDocumentProjection p=md_document_media_projection(m);
             status=md_session_submit_projected(session,a->label,a->source,m->text,m->bytes,&p,&result);
         }
         bool written = report_result(&result,status,trace,output_json,locale);
@@ -1296,7 +1278,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
 
     if (browser_mode) {
         MdStatus status=md_http_browser_serve(session,browser_port,locale,actor,conversation,
-                                              state_path,knowledge_dir,asr_assets);
+                                              state_path,knowledge_dir,ocr_assets,asr_assets);
         md_session_close(session);
         return status;
     }

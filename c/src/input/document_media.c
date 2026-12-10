@@ -755,6 +755,24 @@ bool md_document_media_plain_text(const char *label)
            attachment_media_format(label)==MD_ARTIFACT_TEXT;
 }
 
+MdDocumentProjection md_document_media_projection(const MdMediaDocument *m)
+{
+    MdDocumentPageStatus status=MD_DOCUMENT_PAGE_READABLE;
+    if (m->kind==MD_MEDIA_PDF) {
+        switch (m->page_status) {
+        case MD_MEDIA_OK: break;
+        case MD_MEDIA_NO_TEXT: status=MD_DOCUMENT_PAGE_NO_TEXT; break;
+        case MD_MEDIA_LIMIT: status=MD_DOCUMENT_PAGE_LIMIT; break;
+        case MD_MEDIA_ENCRYPTED: status=MD_DOCUMENT_PAGE_ENCRYPTED; break;
+        default: status=m->page_count ? MD_DOCUMENT_PAGE_FAILED : MD_DOCUMENT_PAGE_INVALID; break;
+        }
+    }
+    return (MdDocumentProjection){.part=m->part[0] ? m->part : NULL,.sha256=m->raw_sha256,
+        .first_row=m->first_row,.first_column=m->first_column,.last_row=m->last_row,
+        .last_column=m->last_column,.page_number=m->page_number,.ocr=m->ocr,
+        .page_count=m->page_count,.page_status=status};
+}
+
 MdMediaStatus md_document_media_read_parts(const char *label,const void *data,size_t bytes,
                                           const char *part,const char *ocr_assets,
                                           MdMediaDocument *out,size_t capacity,size_t *count,char *pdf_text)

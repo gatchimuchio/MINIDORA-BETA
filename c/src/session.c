@@ -3948,9 +3948,44 @@ MdStatus md_session_lookup_input(MdSession *s,const char *id,unsigned version,Md
     return MD_OK;
 }
 
-static bool keyed_input_digest(const MdSession *s,const char *input,size_t bytes,char digest[65])
+static bool keyed_input_digest(const MdSession *s,const char *input,size_t bytes,
+                               const DocumentInput *document,const void *attachment_data,
+                               size_t attachment_bytes,char digest[65])
 {
-    if (!s->voice_origin) return md_artifact_sha256(input,bytes,digest);
+    if (!document && !s->voice_origin) return md_artifact_sha256(input,bytes,digest);
+    if (document) {
+        if (s->voice_origin) return false;
+        char binding[MD_RECORD_LIMIT+MD_DOCUMENT_LABEL_LIMIT+MD_DOCUMENT_SOURCE_LIMIT+4096];
+        char projection[4096],attachment_digest[65];
+        MdWriter writer={projection,0,sizeof projection,true};
+        size_t at=0;
+        if (bytes>MD_RECORD_LIMIT || bytes+1u>sizeof binding) return false;
+        memcpy(binding+at,input,bytes);at+=bytes;binding[at++]=0;
+        if (document->label) {
+            size_t n=strlen(document->label);
+            if (n>MD_DOCUMENT_LABEL_LIMIT || n+1u>sizeof binding-at) return false;
+            memcpy(binding+at,document->label,n);at+=n;
+        }
+        binding[at++]=0;
+        if (document->source) {
+            size_t n=strlen(document->source);
+            if (n>MD_DOCUMENT_SOURCE_LIMIT || n+1u>sizeof binding-at) return false;
+            memcpy(binding+at,document->source,n);at+=n;
+        }
+        binding[at++]=0;
+        if (document->projection) {
+            md_document_projection_write(&writer,document->projection);
+            if (!writer.ok || writer.len+1u>sizeof binding-at) return false;
+            memcpy(binding+at,projection,writer.len);at+=writer.len;
+        }
+        binding[at++]=0;
+        if (attachment_data && attachment_bytes) {
+            if (!md_artifact_sha256(attachment_data,attachment_bytes,attachment_digest) ||
+                sizeof attachment_digest>sizeof binding-at) return false;
+            memcpy(binding+at,attachment_digest,sizeof attachment_digest);at+=sizeof attachment_digest;
+        }
+        return md_artifact_sha256(binding,at,digest);
+    }
     char binding[MD_RECORD_LIMIT+192],frames[24];
     size_t at=0,model_size=sizeof MD_ASR_MODEL-1u;
     int count=snprintf(frames,sizeof frames,"%u",s->voice_origin->frames);
@@ -3969,8 +4004,11 @@ static bool keyed_input_digest(const MdSession *s,const char *input,size_t bytes
     return md_artifact_sha256(binding,at,digest);
 }
 
-MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size_t expected_turn,
-                               const char *input,size_t n,bool structured,MdResult *out) {
+static MdStatus session_step_keyed_document(MdSession *s,const char *id,unsigned version,size_t expected_turn,
+                                             const char *input,size_t n,bool structured,
+                                             MdInputGrammar grammar,const DocumentInput *document,
+                                             const void *attachment_data,size_t attachment_bytes,
+                                             MdResult *out) {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     if (!s || !external_id_valid(id) || !positive_version(version) || !input ||
@@ -3979,13 +4017,15 @@ MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size
     if (s->legacy_state) {
         bool found=false;
         bool matches=md_legacy_state_input_matches(s->legacy_state,id,version,input,n,structured,&found);
+        if (found && document) return line_error(out,s->english?"The input ID already exists with different document content.":
+                                                       "この入力IDは既存の文書内容と異なるため使用できません。",MD_REJECTED);
         if (found) return matches ? md_session_lookup_input(s,id,version,out) :
             line_error(out,s->english?"The input ID and version already bind different content.":
                                       "この入力IDと版には別の内容が登録されています。",MD_REJECTED);
     }
     if (!s->journal) return MD_REJECTED;
     char digest[65],wire[MD_WIRE_CAP];
-    if (!keyed_input_digest(s,input,n,digest)) return MD_ERROR;
+    if (!keyed_input_digest(s,input,n,document,attachment_data,attachment_bytes,digest)) return MD_ERROR;
     MdAdmission *entry=find_admission(s,id,version);
     if (entry) {
         if (strcmp(entry->digest,digest) || entry->structured!=structured)
@@ -4008,7 +4048,7 @@ MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size
     if (conflict) return stored_response(s,entry,out);
     s->pending=entry;
     s->submitting=true;
-    MdStatus status=md_session_step(s,input,n,structured,out);
+    MdStatus status=session_step(s,input,n,structured,NULL,grammar,document,false,out);
     s->submitting=false;
     if (status!=MD_OK) {
         AdmissionState terminal=status==MD_REJECTED && s->accepted_turns==entry->first?INPUT_DECLINED:INPUT_UNKNOWN;
@@ -4033,6 +4073,82 @@ MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size
         !md_journal_append_admission(s->journal,wire,true)) return unsealed_response(s,out);
     entry->state=INPUT_FINISHED;entry->last=s->accepted_turns;s->pending=NULL;
     return MD_OK;
+}
+
+MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size_t expected_turn,
+                               const char *input,size_t n,bool structured,MdResult *out)
+{
+    return session_step_keyed_document(s,id,version,expected_turn,input,n,structured,
+                                       MD_INPUT_C40_R2,NULL,NULL,0,out);
+}
+
+static MdStatus session_step_keyed_attachment(MdSession *s,const char *id,unsigned version,size_t expected_turn,
+                                               const char *input,size_t n,const DocumentInput *document,
+                                               MdInputGrammar grammar,const void *data,size_t bytes,
+                                               MdAttachmentKind kind,MdResult *out)
+{
+    if (!s || !document || !data || !bytes || s->attachment.data) return MD_REJECTED;
+    void *copy=attachment_copy(data,bytes,kind);
+    if (!copy) return MD_ERROR;
+    s->attachment=(MdJournalBlob){.data=copy,.size=bytes};
+    s->attachment_kind=kind;
+    size_t before=s->accepted_turns;
+    MdStatus status=session_step_keyed_document(s,id,version,expected_turn,input,n,false,grammar,
+                                                 document,data,bytes,out);
+    s->attachment=(MdJournalBlob){0};
+    s->attachment_kind=MD_ATTACHMENT_NONE;
+    if (s->accepted_turns==before || s->records[before].binary!=copy) free(copy);
+    return status;
+}
+
+MdStatus md_session_submit_document_keyed(MdSession *s,const char *label,const char *source,
+                                          const char *text,size_t bytes,const char *id,
+                                          unsigned version,size_t expected_turn,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !label || !text || !bytes || bytes>MD_PLAINTEXT_DOCUMENT_LIMIT ||
+        !md_document_text_valid(text,bytes,true)) return MD_REJECTED;
+    const DocumentInput document={.label=label,.source=source};
+    bool csv=md_document_csv_name(label);
+    MdInputGrammar grammar=csv?MD_INPUT_C70_R41:plaintext_document_grammar(bytes,false);
+    if (bytes<=MD_DOCUMENT_LIMIT)
+        return session_step_keyed_document(s,id,version,expected_turn,text,bytes,false,grammar,
+                                            &document,NULL,0,out);
+    char wire[192];
+    size_t n=attachment_descriptor(text,bytes,MD_ATTACHMENT_TEXT,csv,wire);
+    if (!n) return MD_REJECTED;
+    return session_step_keyed_attachment(s,id,version,expected_turn,wire,n,&document,grammar,
+                                          text,bytes,MD_ATTACHMENT_TEXT,out);
+}
+
+MdStatus md_session_submit_projected_keyed(MdSession *s,const char *label,const char *source,
+                                           const char *text,size_t bytes,const MdDocumentProjection *projection,
+                                           const void *content,size_t content_bytes,const char *id,
+                                           unsigned version,size_t expected_turn,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!label || !projection || !text || !content || !content_bytes || !md_document_text_valid(text,bytes,true))
+        return MD_REJECTED;
+    const DocumentInput document={.label=label,.source=source,.projection=projection};
+    return session_step_keyed_document(s,id,version,expected_turn,text,bytes,false,MD_INPUT_C40_R2,
+                                        &document,content,content_bytes,out);
+}
+
+MdStatus md_session_submit_pdf_keyed(MdSession *s,const char *label,const char *source,
+                                     const void *data,size_t bytes,const char *id,
+                                     unsigned version,size_t expected_turn,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!label || !data || !bytes) return MD_REJECTED;
+    MdPdfBundle bundle;
+    MdPdfPage page;
+    if (!pdf_evidence_page(data,bytes,0,&bundle,&page)) return MD_REJECTED;
+    const DocumentInput document={.label=label,.source=source,.projection=&page.projection};
+    return session_step_keyed_attachment(s,id,version,expected_turn,page.text?page.text:"",page.bytes,
+                                          &document,MD_INPUT_C40_R2,data,bytes,MD_ATTACHMENT_PDF,out);
 }
 
 static bool enter_branch(MdSession *s,const char *target)

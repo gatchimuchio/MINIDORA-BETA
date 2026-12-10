@@ -34,7 +34,7 @@ For one local user, start:
 .\c\build\minidora.exe --browser --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
 ```
 
-Open the printed loopback URL. This mode binds only to `127.0.0.1`, uses the same saved conversation as the CLI, and stops with the process. It does not accept uploads or remote connections.
+Open the printed loopback URL. This mode binds only to `127.0.0.1`, uses the same saved conversation as the CLI, and stops with the process. The page accepts up to eight UTF-8 text, CSV, PDF, XLSX, PNG, or JPEG attachments with 2 MiB total raw input. Attachments use the same C document reader and session core as the CLI. Image OCR requires `--ocr-assets` at startup. Hosted preview does not accept attachments, and remote connections are not provided.
 
 ## Hosted preview candidate
 
