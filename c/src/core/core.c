@@ -12234,6 +12234,7 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"exact-scientific-model","PY-SCIENCE-CHEMISTRY"},
     {"exact-scientific-model","PY-SCIENCE-EXTENSION"},
     {"exact-scientific-model","PY-SCIENCE-FIELD"},
+    {"exact-scientific-model","PY-SCIENCE-FISSION"},
     {"exact-scientific-model","PY-SCIENCE-PROBABILITY"},
     {"exact-scientific-model","PY-SCIENCE-QUANTUM"},
     {"exact-scientific-model","PY-SCIENCE-RELATIVITY"},
