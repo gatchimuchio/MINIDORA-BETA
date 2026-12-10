@@ -14539,6 +14539,13 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     if ((ctx->grammar >= MD_INPUT_C70_R8) && str_is(j,action,"形式変換") && str_is(j,field(j,display,"形式"),"引用") &&
         str_is(j,type,"判断") && object_size(j,target,1) && object_size(j,display,1))
         return cite_prior_answer(ctx,details,reason);
+    if ((ctx->grammar >= MD_INPUT_C70_R116) && str_is(j,action,"項目抽出") &&
+        str_is(j,type,"判断") && object_size(j,target,1u)) {
+        MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,scratch,reason);
+        if (selected!=MD_OK || !*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))
+            return selected;
+        *reason=NULL;
+    }
     bool redisplay = str_is(j,action,"再表示");
     bool explain = str_is(j,action,"説明") || str_is(j,action,"理由");
     bool detail = (ctx->grammar >= MD_INPUT_C50_R20) && str_is(j,action,"説明") && str_is(j,field(j,display,"文体"),"詳細");
