@@ -10174,6 +10174,8 @@ typedef struct {
 
 typedef struct {
     char identity[RESEARCH_SOURCE_LIMIT][65];
+    char content[RESEARCH_SOURCE_LIMIT][65];
+    size_t group[RESEARCH_SOURCE_LIMIT];
     unsigned confidence[RESEARCH_SOURCE_LIMIT];
     uint64_t rated_facts;
     MdJsonSpan witness[MD_REL_SOURCE_FACT_LIMIT][RESEARCH_SOURCE_LIMIT];
@@ -10370,14 +10372,15 @@ static bool research_article_applies(const MdScienceEvidenceQuestion *compiled,
 static bool research_match_source(const MdScienceEvidenceQuestion *compiled,
                                   const char *anchor,const char *question,size_t length,
                                   const ChatSource *source,MdScienceEvidenceMatch matches[MD_SCIENCE_EVIDENCE_LIMIT],
-                                  ResearchSourcePass *pass)
+                                  ResearchSourcePass *pass,char *content_identity)
 {
     int body=field(&source->saved,0,"本体");
     int material=field(&source->saved,body,"資料");
     if (!str_is(&source->saved,field(&source->saved,material,"媒体"),"application/json")) {
         if (pass && !md_science_evidence_visit_relations(source->text,source->length,compiled->grammar,
                                                         collect_research_relation,pass)) return false;
-        return md_science_evidence_match(compiled,source->text,source->length,matches);
+        return md_science_evidence_match(compiled,source->text,source->length,matches) &&
+               (!content_identity || md_artifact_sha256(source->text,source->length,content_identity));
     }
 
     /* A catalog response is an envelope. Only its checked article body
@@ -10408,7 +10411,7 @@ static bool research_match_source(const MdScienceEvidenceQuestion *compiled,
             *span=(MdJsonSpan){entry.begin+raw.begin,entry.begin+raw.end};
         }
     }
-    return true;
+    return !content_identity || md_artifact_sha256(entry.text,entry_bytes,content_identity);
 }
 
 static bool research_origin(const ChatSource *source,char identity[65])
@@ -10433,6 +10436,26 @@ static bool research_origin(const ChatSource *source,char identity[65])
         name[i]=ch>='A' && ch<='Z' ? (char)(ch+('a'-'A')) : ch;
     }
     return md_artifact_sha256(name,length,identity);
+}
+
+/* Merge whole groups when either identity matches. A source may connect two
+   groups even when it supplies no witness for the option under evaluation. */
+static void research_origin_groups(ResearchOrigins *origins,size_t count)
+{
+    for (size_t doc=0;doc<count;++doc) {
+        origins->group[doc]=doc;
+        if (!origins->identity[doc][0]) continue;
+        for (size_t other=0;other<doc;++other) {
+            if (!origins->identity[other][0] || origins->group[doc]==origins->group[other]) continue;
+            bool same_origin=!strcmp(origins->identity[doc],origins->identity[other]);
+            bool same_body=origins->content[doc][0] && origins->content[other][0] &&
+                           !strcmp(origins->content[doc],origins->content[other]);
+            if (!same_origin && !same_body) continue;
+            size_t from=origins->group[doc],to=origins->group[other];
+            for (size_t member=0;member<=doc;++member)
+                if (origins->group[member]==from) origins->group[member]=to;
+        }
+    }
 }
 
 typedef struct {
@@ -10461,7 +10484,7 @@ static ResearchCorroboration research_corroboration(const ResearchOrigins *origi
         }
         if (!best.position.end) continue;
         size_t group=0;
-        while (group<distinct && strcmp(origins->identity[doc],origins->identity[unique[group].source]))
+        while (group<distinct && origins->group[doc]!=origins->group[unique[group].source])
             ++group;
         if (group==distinct) unique[distinct++]=best;
         else if (best.weight>unique[group].weight) unique[group]=best;
@@ -10666,19 +10689,21 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
         return MD_OK;
     }
     bool rankable=(ctx->grammar >= MD_INPUT_C70_R43) && !public_lookup && query_count==compiled->count;
+    bool track_origins=corroborate || rankable;
+    bool match_body=track_origins && ctx->grammar>=MD_INPUT_C70_R120;
     for (size_t k=0;k<total;++k) {
         ChatSource source={0};
         MdScienceEvidenceMatch matches[MD_SCIENCE_EVIDENCE_LIMIT];
         if (!read_attached_source(ctx,records[k],&source)) return MD_ERROR;
         if (!source.length) continue;
-        bool track_origins=corroborate || rankable;
         if (track_origins && !research_origin(&source,origins.identity[k])) return MD_ERROR;
         origins.confidence[k]=source.has_confidence ? source.confidence : MD_DOCUMENT_CONFIDENCE_MAX;
         ResearchSourcePass pass={.relations=&relations,.origins=track_origins ? &origins : NULL,
                                  .record=(size_t)(records[k]-ctx->records),.slot=k,
                                  .rated=source.has_confidence};
         if (!research_match_source(compiled,has_anchor ? anchor : NULL,(ctx->grammar >= MD_INPUT_C70_R39) ? text : NULL,length,
-                                   &source,matches,query_count ? &pass : NULL)) {
+                                   &source,matches,query_count ? &pass : NULL,
+                                   match_body ? origins.content[k] : NULL)) {
             *reason=relations.limited ? "SPECIALIZED_RESOURCE_LIMIT" : "RESEARCH_SOURCE_UNRESOLVED";
             return MD_OK;
         }
@@ -10694,6 +10719,7 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
             }
         }
     }
+    if (track_origins) research_origin_groups(&origins,total);
     bool score_direct=rankable && (corroborate || origins.rated_facts);
     MdRelDirectMatches direct={.opposite=compiled->negative_question,
                               .script_components=(ctx->grammar >= MD_INPUT_C70_R44)};
