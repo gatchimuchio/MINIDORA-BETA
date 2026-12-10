@@ -4340,10 +4340,14 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     if (!s || !p || s->purpose!=p || !utterance || !*utterance) return MD_REJECTED;
+    bool previous=wasm_turn_enter(s);
     char header[MD_WIRE_CAP],wire[MD_WIRE_CAP],qid[65],oid[65],pid[65];
     size_t turn=s->accepted_turns+1;
     if (!md_purpose_header(s->scope.actor,p,header) || !md_make_id(qid,"request",turn) ||
-        !md_make_id(oid,"origin",turn) || !md_make_id(pid,"process",turn)) return MD_REJECTED;
+        !md_make_id(oid,"origin",turn) || !md_make_id(pid,"process",turn)) {
+        wasm_turn_leave(s,previous);
+        return MD_REJECTED;
+    }
     MdWriter w={wire,0,sizeof wire,true};
     md_record_start(&w,"要求",qid,&s->scope);
     md_write(&w,"\"依存\":["); emit_dependency(&w,"原文",oid);
@@ -4356,10 +4360,14 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
     char end[100];
     snprintf(end,sizeof end,"]},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":0,\"終了\":%zu}}}",strlen(utterance));
     md_write(&w,end);
-    if (!w.ok) return MD_REJECTED;
+    if (!w.ok) {
+        wasm_turn_leave(s,previous);
+        return MD_REJECTED;
+    }
     s->purpose_utterance=utterance;
     MdStatus status=session_step(s,wire,w.len,true,NULL,MD_INPUT_C70_R37,NULL,false,out);
     s->purpose_utterance=NULL;
+    wasm_turn_leave(s,previous);
     return status;
 }
 

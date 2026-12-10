@@ -1375,12 +1375,13 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         MdResult result = {0};
         MdStatus status;
-        if (purpose_request) {
-            status=md_session_use_documents(session,&choice->profile,choice->ids) ?
-                md_session_run_purpose(session,&choice->profile,choice->ids,line,&result) : MD_REJECTED;
+        if (purpose_request && !md_session_use_documents(session,&choice->profile,choice->ids)) {
+            status=MD_REJECTED;
         } else {
             if (allow_wasm_turn) md_session_allow_wasm_once(session);
-            status=md_session_step(session, line, length, structured, &result);
+            status=purpose_request ?
+                md_session_run_purpose(session,&choice->profile,choice->ids,line,&result) :
+                md_session_step(session,line,length,structured,&result);
         }
         bool written = report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);
