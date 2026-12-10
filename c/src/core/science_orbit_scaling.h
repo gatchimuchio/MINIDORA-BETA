@@ -4,11 +4,13 @@
 typedef enum {
     ORBIT_PERIOD,ORBIT_TEMPERATURE,ORBIT_VELOCITY,ORBIT_SHIFT,ORBIT_MASS,ORBIT_INCLINATION,ORBIT_UNKNOWN
 } OrbitRole;
+enum { ORBIT_BINARY_ROLE_MASK=(1u<<ORBIT_PERIOD)|(1u<<ORBIT_VELOCITY) };
 
-static const struct { const char *english,*japanese; } orbit_roles[]={
-    {"orbital period","軌道周期"},{"equilibrium temperature","平衡温度"},
-    {"radial velocity semi-amplitude","視線速度半振幅"},{"wavelength shift semi-amplitude","波長ずれ半振幅"},
-    {"planet mass","惑星質量"},{"inclination sine","傾斜角の正弦"}
+static const struct { const char *english,*japanese,*english_alias,*japanese_alias; } orbit_roles[]={
+    {"orbital period","軌道周期",NULL,NULL},{"equilibrium temperature","平衡温度",NULL,NULL},
+    {"radial velocity semi-amplitude","視線速度半振幅","radial velocity amplitude","視線速度振幅"},
+    {"wavelength shift semi-amplitude","波長ずれ半振幅",NULL,NULL},
+    {"planet mass","惑星質量",NULL,NULL},{"inclination sine","傾斜角の正弦",NULL,NULL}
 };
 
 static OrbitRole orbit_role_id(const char *name)
@@ -287,20 +289,53 @@ static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked,b
 
 static const char *orbit_next_role(ScienceSpan text,OrbitRole role,size_t *width)
 {
-    const char *english=choice_phrase(text,orbit_roles[role].english);
-    const char *japanese=choice_phrase(text,orbit_roles[role].japanese);
-    char plural[40];
-    int bytes=snprintf(plural,sizeof plural,"%ss",orbit_roles[role].english);
-    const char *many=bytes>0 && (size_t)bytes<sizeof plural ? choice_phrase(text,plural) : NULL;
-    if (many && (!english || many<english)) {
-        english=many;
-        *width=(size_t)bytes;
-    } else *width=strlen(orbit_roles[role].english);
-    if (japanese && (!english || japanese<english)) {
-        *width=strlen(orbit_roles[role].japanese);
-        return japanese;
+    *width=0;
+    const char *terms[]={orbit_roles[role].english,orbit_roles[role].japanese,
+                         orbit_roles[role].english_alias,orbit_roles[role].japanese_alias};
+    const char *found=NULL;
+    size_t found_width=0;
+    for (size_t i=0;i<sizeof terms/sizeof *terms;++i) {
+        const char *term=terms[i];
+        if (!term) continue;
+        const char *match=choice_phrase(text,term);
+        size_t match_width=strlen(term);
+        if (i%2u==0u) {
+            char plural[80];
+            int bytes=snprintf(plural,sizeof plural,"%ss",term);
+            const char *many=bytes>0 && (size_t)bytes<sizeof plural ? choice_phrase(text,plural) : NULL;
+            if (many && (!match || many<match)) {
+                match=many;
+                match_width=(size_t)bytes;
+            }
+        }
+        if (match && (!found || match<found)) {
+            found=match;
+            found_width=match_width;
+        }
     }
-    return english;
+    if (found) *width=found_width;
+    return found;
+}
+
+static bool orbit_role_at(ScienceSpan *text,OrbitRole *role,unsigned allowed)
+{
+    const char *found=NULL;
+    size_t width=0;
+    OrbitRole selected=ORBIT_UNKNOWN;
+    for (OrbitRole candidate=ORBIT_PERIOD;candidate<ORBIT_UNKNOWN;candidate=(OrbitRole)(candidate+1)) {
+        if (!(allowed&(1u<<(unsigned)candidate))) continue;
+        size_t candidate_width=0;
+        const char *match=orbit_next_role(*text,candidate,&candidate_width);
+        if (match && (!found || match<found)) {
+            found=match;
+            width=candidate_width;
+            selected=candidate;
+        }
+    }
+    if (!found) return false;
+    text->begin=found+width;
+    *role=selected;
+    return true;
 }
 
 static void orbit_reverse_pair(OrbitPair *pair)
@@ -876,16 +911,6 @@ static bool orbit_binary_request(ScienceSpan question,ScienceSpan names[2],bool 
     return found;
 }
 
-typedef enum { BINARY_NO_ROLE,BINARY_PERIOD,BINARY_AMPLITUDES } BinaryRole;
-
-static BinaryRole orbit_binary_role(ScienceSpan *text)
-{
-    if (orbit_word(text,"orbital period") || choice_token(text,"軌道周期")) return BINARY_PERIOD;
-    if (orbit_word(text,"radial velocity amplitudes") || orbit_word(text,"radial velocity semi-amplitudes") ||
-        choice_token(text,"視線速度振幅") || choice_token(text,"視線速度半振幅")) return BINARY_AMPLITUDES;
-    return BINARY_NO_ROLE;
-}
-
 static bool orbit_binary_value_link(ScienceSpan *text)
 {
     return orbit_relation_value(text) || choice_token(text,":") || choice_token(text,"：");
@@ -895,13 +920,16 @@ static bool orbit_binary_scope(ScienceSpan *text,ScienceSpan *label)
 {
     return orbit_binary_label(text,label,true) &&
         (choice_token(text,":") || choice_token(text,"：") || orbit_word(text,"has") ||
-         choice_token(text,"の") || choice_token(text,"は"));
+         choice_token(text,"'s") || choice_token(text,"’s") || choice_token(text,"の") ||
+         choice_token(text,"は") || choice_token(text,",") || choice_token(text,";") ||
+         choice_token(text,"；"));
 }
 
-static bool orbit_binary_values(ScienceSpan *text,BinaryRole role,ChoiceNumber value[2])
+static bool orbit_binary_values(ScienceSpan *text,OrbitRole role,ChoiceNumber value[2])
 {
+    if (role!=ORBIT_PERIOD && role!=ORBIT_VELOCITY) return false;
     if (!choice_binary_number(text,&value[0])) return false;
-    if (role==BINARY_PERIOD) {
+    if (role==ORBIT_PERIOD) {
         if (value[0].dimension!=CHOICE_TIME) return false;
     } else {
         if (!orbit_quantity_join(text,true) || !choice_binary_number(text,&value[1]) ||
@@ -917,8 +945,9 @@ static bool orbit_binary_values(ScienceSpan *text,BinaryRole role,ChoiceNumber v
     for (const char *space=following.begin;space<following.end && choice_space(*space);++space)
         if (*space=='\n') return true;
     ScienceSpan next=following,unused;
+    OrbitRole next_role=ORBIT_UNKNOWN;
     bool next_field=orbit_quantity_join(&next,true) &&
-        (orbit_binary_role(&next)!=BINARY_NO_ROLE || orbit_binary_scope(&next,&unused));
+        (orbit_role_at(&next,&next_role,ORBIT_BINARY_ROLE_MASK) || orbit_binary_scope(&next,&unused));
     return orbit_clause_end(following,true) || choice_token(&following,"；") ||
            next_field;
 }
@@ -942,8 +971,8 @@ static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered
             continue;
         }
         tail=(ScienceSpan){at,question.end};
-        BinaryRole role=orbit_binary_role(&tail);
-        if (role==BINARY_NO_ROLE) {
+        OrbitRole role=ORBIT_UNKNOWN;
+        if (!orbit_role_at(&tail,&role,ORBIT_BINARY_ROLE_MASK)) {
             if (choice_digit(*at) || *at=='+' || *at=='-' || *at=='.') {
                 ChoiceNumber unbound={0};
                 if (choice_binary_number(&tail,&unbound) &&
@@ -973,10 +1002,11 @@ static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered
             invalid=true;
             continue;
         }
-        unsigned member=1u << (2u*group+(unsigned)role-1u);
+        unsigned field=role==ORBIT_PERIOD ? 0u : 1u;
+        unsigned member=1u << (2u*group+field);
         if (seen&member) invalid=true;
         seen|=member;
-        if (role==BINARY_PERIOD) ordered[group]=value[0];
+        if (role==ORBIT_PERIOD) ordered[group]=value[0];
         else {
             ordered[2u+2u*group]=value[0];
             ordered[3u+2u*group]=value[1];
