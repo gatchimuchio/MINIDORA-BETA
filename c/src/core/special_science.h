@@ -36,7 +36,7 @@ MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, b
 /* Bind a question to the same model used by choice evaluation.
    An answer item is set when the model and requested quantity were identified. */
 MdStatus md_science_question(MdKnowledge *pack, const char *text, size_t length,
-                             MdScienceObservations observations,bool unique,
+                             MdScienceObservations observations,bool unique,bool shared_directives,
                              MdMathResult *result,const char **item);
 
 

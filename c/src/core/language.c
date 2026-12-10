@@ -7780,6 +7780,21 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
     return true;
 }
 
+bool md_language_directive(const char *source,size_t bytes,bool *negative)
+{
+    if (!negative || !source || !bytes || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes))
+        return false;
+    MdLanguageOptions grammar=dialogue_grammar();
+    ParsedConversationStatement parsed={0};
+    if (!parse_conversation_statement(source,bytes,&grammar,&parsed) ||
+        parsed.sentence.count!=1u) return false;
+    const SentenceNode *node=&parsed.sentence.nodes[0];
+    if (node->join!=JOIN_NONE || node->grouped || node->mood!=DIRECTIVE || !node->clause.verb)
+        return false;
+    *negative=node->clause.negative;
+    return true;
+}
+
 static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
     Sentence sentence;
     if (!parse_language_sentence(input,grammar,english,&sentence)) {

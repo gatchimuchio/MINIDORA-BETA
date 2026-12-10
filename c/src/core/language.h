@@ -196,6 +196,10 @@ typedef struct {
 
 bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
 
+/* Recognize one lexically framed directive. This reports sentence mood and
+   polarity only; it does not interpret the requested operation. */
+bool md_language_directive(const char *source, size_t bytes, bool *negative);
+
 #define MD_LANGUAGE_MEANING_NOMINALS 8
 
 typedef struct {

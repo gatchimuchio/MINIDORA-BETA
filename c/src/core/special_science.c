@@ -5370,29 +5370,36 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     return choice_status;
 }
 
-static bool science_question_intent(ScienceSpan question,bool unique)
+static bool science_question_intent(ScienceSpan question,bool unique,bool shared_directives)
 {
     static const char *const commands[]={"calculate","compute","determine","find"};
     static const char *const requests[]={"求め","計算して","いくら","いくつ","何倍"};
     if (unique) {
         question=choice_trim(question);
         if (question.begin==question.end) return false;
-        for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
-            if (premise_presence(question,commands[i],NULL)&PREMISE_DENIED) return false;
+        if (shared_directives) {
+            bool negative=false;
+            if (md_language_directive(question.begin,(size_t)(question.end-question.begin),&negative))
+                return !negative;
+        } else {
+            for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
+                if (premise_presence(question,commands[i],NULL)&PREMISE_DENIED) return false;
+        }
         const char *mark=choice_phrase(question,"？");
         if (question.end[-1]=='?' || (mark && mark+strlen("？")==question.end)) return true;
 
-        /* A command inside quotation, a premise, or another operation does
-           not make the whole utterance a standalone calculation request. */
-        for (const char *at=question.begin;at<question.end;) {
-            const char *end=at;
-            while (end<question.end && !premise_boundary(*end)) ++end;
-            ScienceSpan clause=choice_trim((ScienceSpan){at,end});
-            if (choice_phrase(clause,"please")==clause.begin)
-                clause=choice_trim((ScienceSpan){clause.begin+strlen("please"),clause.end});
-            for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
-                if (choice_phrase(clause,commands[i])==clause.begin) return true;
-            at=end<question.end ? end+1 : end;
+        if (!shared_directives) {
+            /* A command inside a quotation or premise is not a direct request. */
+            for (const char *at=question.begin;at<question.end;) {
+                const char *end=at;
+                while (end<question.end && !premise_boundary(*end)) ++end;
+                ScienceSpan clause=choice_trim((ScienceSpan){at,end});
+                if (choice_phrase(clause,"please")==clause.begin)
+                    clause=choice_trim((ScienceSpan){clause.begin+strlen("please"),clause.end});
+                for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
+                    if (choice_phrase(clause,commands[i])==clause.begin) return true;
+                at=end<question.end ? end+1 : end;
+            }
         }
         static const char *const endings[]={
             "求めよ","求めて","求めてください","計算して","計算してください","いくら","いくつ","何倍"
@@ -5418,7 +5425,7 @@ static bool science_question_intent(ScienceSpan question,bool unique)
 
 static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
                              bool conditional,MdScienceObservations observations,bool unique,
-                             MdMathResult *result,const char **item)
+                             bool shared_directives,MdMathResult *result,const char **item)
 {
     if (!text || !result) return MD_REJECTED;
     *result=(MdMathResult){0};
@@ -5428,7 +5435,7 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
     ScienceSpan input={text,text+length},question={0},options[SCIENCE_CHOICE_LIMIT];
     size_t count=choice_split(input,&question,options);
     if (item) {
-        if (count || !science_question_intent(input,unique)) return MD_OK;
+        if (count || !science_question_intent(input,unique,shared_directives)) return MD_OK;
         question=choice_trim(input);
     } else if (count<2u) return MD_OK;
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
@@ -5442,15 +5449,15 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
 MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
                            bool conditional,MdScienceObservations observations,MdMathResult *result)
 {
-    return science_text(pack,text,length,extended,conditional,observations,false,result,NULL);
+    return science_text(pack,text,length,extended,conditional,observations,false,false,result,NULL);
 }
 
 MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
-                             MdScienceObservations observations,bool unique,
+                             MdScienceObservations observations,bool unique,bool shared_directives,
                              MdMathResult *result,const char **item)
 {
     if (!item) return MD_REJECTED;
-    return science_text(pack,text,length,true,true,observations,unique,result,item);
+    return science_text(pack,text,length,true,true,observations,unique,shared_directives,result,item);
 }
 
 
