@@ -1901,6 +1901,10 @@ static bool interaction_mass_dimension(Model *model,int data,MdWriter *writer);
 static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer);
 static bool complex_formation_equilibrium(Model *model,int data,MdWriter *writer);
 static bool spin_direction_eigenstate(Model *model,int data,MdWriter *writer);
+static bool complex_species_distribution(Model *model,int data,MdWriter *writer);
+static bool measurement_trend_consistency(Model *model,int data,MdWriter *writer);
+static bool weak_acid_titration(Model *model,int data,MdWriter *writer);
+static bool polyprotic_speciation(Model *model,int data,MdWriter *writer);
 
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
@@ -1945,6 +1949,10 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"相互作用項の質量次元","自然単位と正準運動項に基づくパワーカウンティング。",interaction_mass_dimension},
         {"磁気電荷を含むマクスウェル方程式","磁気電荷・電流を仮定した真空中の古典場の方程式。",magnetic_source_maxwell},
         {"一対一錯形成の平衡","与えられた条件で有効な一対一の濃度生成定数と金属・配位子の全濃度。",complex_formation_equilibrium},
+        {"単核錯体の分布","一種類の遊離配位子と単核金属。指定した濃度基準の累積生成定数を用いる。",complex_species_distribution},
+        {"一価弱酸の滴定","一価弱酸と一価強塩基の水溶液。体積加成、25℃、濃度での理想近似。",weak_acid_titration},
+        {"多価酸の化学種分布","段階酸解離定数と酸・塩の投入量。25℃、濃度での理想近似。",polyprotic_speciation},
+        {"測定系列の方向整合","水準ごとの反復平均が指定の期待方向を満たすかを判定する。",measurement_trend_consistency},
         {"スピン方向の固有状態","スピン1/2。固有値の符号と観測方向を指定し、大域位相と全体の規格化を除いた状態を扱う。",spin_direction_eigenstate},
         {"パウリ方向ハミルトニアン","実単位方向 n のパウリ演算子をエネルギー係数でスケールする。",pauli_direction_spectrum},
         {"量子ビットのブロッホベクトル","トレース1の正半定値エルミートな2次元密度行列。",qubit_bloch_model},
@@ -1987,13 +1995,15 @@ typedef enum {
     CHOICE_NUMBER, CHOICE_PERCENT, CHOICE_TIME, CHOICE_SPEED, CHOICE_ENERGY,
     CHOICE_TEMPERATURE, CHOICE_VOLUME, CHOICE_CONCENTRATION, CHOICE_MOLAR_HEAT,
     CHOICE_LENGTH, CHOICE_LIGHT_SPEED, CHOICE_REFERENCE_ENERGY, CHOICE_ANGLE,
-    CHOICE_WAVE_NUMBER, CHOICE_VOLTAGE, CHOICE_MAGNETIC_FIELD, CHOICE_HBAR, CHOICE_ENTROPY
+    CHOICE_WAVE_NUMBER, CHOICE_VOLTAGE, CHOICE_MAGNETIC_FIELD, CHOICE_HBAR, CHOICE_ENTROPY,
+    CHOICE_MASS, CHOICE_MOLAR_MASS
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
     COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA,
     COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
-    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE
+    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE,
+    COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND
 } ChoiceMeasure;
 
 typedef struct {
@@ -2230,6 +2240,9 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"nM","unit.nanomole-per-litre",CHOICE_CONCENTRATION},
         {"M","unit.mole-per-litre",CHOICE_CONCENTRATION},
         {"mL","unit.millilitre",CHOICE_VOLUME},{"ml","unit.millilitre",CHOICE_VOLUME},
+        {"cm3","unit.millilitre",CHOICE_VOLUME},{"cm³","unit.millilitre",CHOICE_VOLUME},
+        {"g/mol","unit.gram-per-mole",CHOICE_MOLAR_MASS},
+        {"g","unit.gram",CHOICE_MASS},
         {"L","unit.litre",CHOICE_VOLUME},
         {"TeV","unit.teraelectronvolt",CHOICE_ENERGY},
         {"GeV","unit.gigaelectronvolt",CHOICE_ENERGY},
@@ -2240,6 +2253,7 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"J K⁻¹","unit.joule-per-kelvin",CHOICE_ENTROPY},{"k_B","unit.boltzmann-constant",CHOICE_ENTROPY},
         {"kJ","unit.kilojoule",CHOICE_ENERGY},{"J","unit.joule",CHOICE_ENERGY},
         {"K","unit.kelvin",CHOICE_TEMPERATURE},{"k","unit.kelvin",CHOICE_TEMPERATURE},
+        {"°C","unit.degree-celsius",CHOICE_TEMPERATURE},{"℃","unit.degree-celsius",CHOICE_TEMPERATURE},
         {"seconds","unit.second",CHOICE_TIME},{"second","unit.second",CHOICE_TIME},{"s","unit.second",CHOICE_TIME},
         {"sec","unit.second",CHOICE_TIME},{"secs","unit.second",CHOICE_TIME},
         {"ms","unit.millisecond",CHOICE_TIME},{"µs","unit.microsecond",CHOICE_TIME},
@@ -3297,14 +3311,18 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
             !length_scale(number.unit,&scale)) return false;
         if (!scalar_op(&number.value,&number.value,&scale,MD_MATH_MULTIPLY)) return false;
         return choice_values_match(answer,&number.value,&scale,(ScienceSpan){literal,literal_end},approximate,same);
-    } else if (measure == COMPARE_PROBABILITY && number.dimension == CHOICE_PERCENT) {
-        static const Scalar hundred = {"100"};
-        if (!scalar_op(&number.value,&number.value,&hundred,MD_MATH_DIVIDE)) return false;
+    } else if ((measure==COMPARE_PROBABILITY || measure==COMPARE_DISPLAYED_PROBABILITY) &&
+               number.dimension==CHOICE_PERCENT) {
+        static const Scalar percent={"1/100"};
+        return scalar_op(&number.value,&number.value,&percent,MD_MATH_MULTIPLY) &&
+               choice_values_match(answer,&number.value,&percent,(ScienceSpan){literal,literal_end},
+                                   measure==COMPARE_DISPLAYED_PROBABILITY,same);
     } else if (number.dimension != CHOICE_NUMBER) {
         return false;
     }
     return choice_values_match(answer,&number.value,&one,(ScienceSpan){literal,literal_end},
-                               (approximate && measure==COMPARE_SCALAR) || measure==COMPARE_DISPLAYED_SCALAR,same);
+                               (approximate && measure==COMPARE_SCALAR) || measure==COMPARE_DISPLAYED_SCALAR ||
+                               measure==COMPARE_DISPLAYED_PROBABILITY,same);
 }
 
 static bool relation_text(ScienceSpan source,char *out,size_t capacity)
@@ -3470,6 +3488,7 @@ static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,b
 static bool power_counting_candidate(ScienceSpan option,const Scalar *expected,bool *same);
 static bool magnetic_source_choice_relation(ScienceSpan option,const char *expected,bool *same);
 static bool spin_eigenstate_candidate(ScienceSpan option,const char *expected,bool *same);
+static bool trend_choice_candidate(ScienceSpan option,const char *expected,bool *same);
 
 static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMeasure measure,
                                 const char *unit,const Scalar *value,const char *relation,
@@ -3497,6 +3516,9 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (measure==COMPARE_EIGENSTATE) {
             if (!relation || !spin_eigenstate_candidate(options[i],relation,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        } else if (measure==COMPARE_TREND) {
+            if (!relation || !trend_choice_candidate(options[i],relation,&same))
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (measure==COMPARE_POWER_COUNTING) {
             if (!value || !power_counting_candidate(options[i],value,&same))
@@ -3631,8 +3653,6 @@ static const char *formula_close(const char *open,const char *end)
     return NULL;
 }
 
-#include "science_formula_roots.h"
-
 static ScienceSpan formula_unwrap(ScienceSpan expression)
 {
     while (expression.end-expression.begin>1 && *expression.begin=='(' &&
@@ -3648,6 +3668,8 @@ static bool formula_text_is(ScienceSpan text,const char *word)
     size_t length=strlen(word);
     return (size_t)(text.end-text.begin)==length && !memcmp(text.begin,word,length);
 }
+
+#include "science_formula_roots.h"
 
 /* Square only after identifying the principal branch and exterior scale. */
 static bool formula_square(const ScienceFormula *domain,ScienceSpan expression,bool c_units,char *out,size_t capacity,
@@ -4741,6 +4763,8 @@ static const char *choice_forward_scattering(ScienceSpan question,MdWriter *data
 #include "science_oscillator.h"
 #include "science_mass_dimension.h"
 #include "science_equilibrium.h"
+#include "science_acid_base.h"
+#include "science_calibration.h"
 
 static const char *choice_quantum_linewidth(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                            ChoiceNumber *observed)
@@ -4865,8 +4889,10 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     if (conditional && conditional_choice(pack,text,question,options,count,result,workspace)) return MD_OK;
     if (extended) {
         const char *claim=choice_phrase(question,"which statement is true");
-        if (claim && choice_claim_end((ScienceSpan){claim,question.end},"which statement is true"))
-            return choice_matrix_question(text,(ScienceSpan){question.begin,claim},options,count,result);
+        if (claim && choice_claim_end((ScienceSpan){claim,question.end},"which statement is true")) {
+            MdStatus status=choice_matrix_question(text,(ScienceSpan){question.begin,claim},options,count,result);
+            if (status!=MD_OK || strcmp(result->reason,"SCIENCE_CHOICE_MODEL_UNRESOLVED")) return status;
+        }
         if (choice_phrase(question,"partition function"))
             return choice_partition_question(pack,text,question,options,count,result);
     }
@@ -4894,7 +4920,10 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         if (!answer) answer=choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_blackbody(question,&data,&measure);
         if (!answer) answer=choice_black_hole_entropy(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_complex_distribution(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_complex_formation(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_acid_base(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_measurement_trend(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_mass_dimension(question,&data,&measure);
         if (!answer) answer=choice_magnetic_source(question,&data,&measure);
         if (!answer) answer=choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference);
@@ -4933,7 +4962,8 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
                   measure==COMPARE_CONCENTRATION ||
                   measure==COMPARE_LENGTH || minimum;
-    bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET || measure==COMPARE_EIGENSTATE;
+    bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET ||
+                    measure==COMPARE_EIGENSTATE || measure==COMPARE_TREND;
     bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");
     ChoiceTuple tuple={0};
     ScienceFormula formula={0};
@@ -4991,7 +5021,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     if (choice_status==MD_OK && result->adopted) {
         if (minimum) result->reason="SCIENCE_CHOICE_MINIMUM_SUFFICIENT";
         else if (measure==COMPARE_MAGNITUDE) result->reason="SCIENCE_CHOICE_ORDER_OF_MAGNITUDE";
-        else if (computed_approximate || measure==COMPARE_DISPLAYED_SCALAR)
+        else if (computed_approximate || measure==COMPARE_DISPLAYED_SCALAR || measure==COMPARE_DISPLAYED_PROBABILITY)
             result->reason="SCIENCE_CHOICE_ROUNDED_MATCH";
     }
     return choice_status;

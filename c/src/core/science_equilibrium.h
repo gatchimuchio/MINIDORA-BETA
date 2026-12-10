@@ -72,22 +72,29 @@ static const struct { const char *term; unsigned species; } complex_names[]={
     {"ca2+",COMPLEX_METAL},{"ca²⁺",COMPLEX_METAL},{"ca^{2+}",COMPLEX_METAL},
     {"ca^2+",COMPLEX_METAL},{"ca",COMPLEX_METAL},
     {"metal",COMPLEX_METAL},{"金属",COMPLEX_METAL},{"m",COMPLEX_METAL},
-    {"edta",COMPLEX_LIGAND},{"ligand",COMPLEX_LIGAND},{"配位子",COMPLEX_LIGAND},{"l",COMPLEX_LIGAND}
+    {"edta",COMPLEX_LIGAND},{"ligand",COMPLEX_LIGAND},{"配位子",COMPLEX_LIGAND},{"l",COMPLEX_LIGAND},
+    {"scn",COMPLEX_LIGAND},{"thiocyanate",COMPLEX_LIGAND},{"チオシアン酸",COMPLEX_LIGAND}
 };
 
-static unsigned complex_species_at(ScienceSpan *text)
+static unsigned complex_species_match(ScienceSpan *text,bool numeric_suffix)
 {
     *text=choice_trim(*text);
     for (size_t i=0;i<sizeof complex_names/sizeof *complex_names;++i) {
         const char *name=complex_names[i].term;
         size_t length=strlen(name);
         if (choice_prefix(*text,name) &&
-            (text->begin+length==text->end || !choice_word(text->begin[length]))) {
+            (text->begin+length==text->end || !choice_word(text->begin[length]) ||
+             (numeric_suffix && choice_digit(text->begin[length])))) {
             text->begin+=length;
             return complex_names[i].species;
         }
     }
     return COMPLEX_SPECIES;
+}
+
+static unsigned complex_species_at(ScienceSpan *text)
+{
+    return complex_species_match(text,false);
 }
 
 static bool complex_single_ligand(ScienceSpan text)
@@ -282,4 +289,207 @@ static const char *choice_complex_formation(ScienceSpan question,MdWriter *data,
     return complex_result_keys[target];
 }
 
+
+enum { COMPLEX_DISTRIBUTION_LIMIT=16 };
+
+static bool complex_species_distribution(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    int list=md_json_get(json,data,"累積生成定数");
+    Scalar ligand,index;
+    if (!model_shape(model,data,MD_JSON_OBJECT,4u) || !node_kind(json,list,MD_JSON_ARRAY) ||
+        !size_of(json,list)) return model_stop(model,"SCIENCE_INPUT_INVALID");
+    size_t count=size_of(json,list);
+    if (count>COMPLEX_DISTRIBUTION_LIMIT) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    if (!read_concentration_moles_per_litre(model,md_json_get(json,data,"遊離配位子濃度"),&ligand) ||
+        !model_number(model,md_json_get(json,data,"対象配位数"),&index)) return false;
+    long target=-1;
+    if (!model_domain(model,ligand.text[0]!='-' && bounded_integer(&index,&target) &&
+                      target>=0 && (size_t)target<=count)) return false;
+
+    Scalar power=one,sum=one,weight=target==0L ? one : zero;
+    size_t n=1u;
+    for (int node=json->nodes[list].child;node>=0;node=json->nodes[node].next,++n) {
+        Scalar beta,term;
+        if (!model_number(model,node,&beta) || !model_domain(model,scalar_positive(&beta))) return false;
+        if (!scalar_op(&power,&power,&ligand,MD_MATH_MULTIPLY) ||
+            !scalar_op(&term,&beta,&power,MD_MATH_MULTIPLY) ||
+            !scalar_op(&sum,&sum,&term,MD_MATH_ADD))
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        if (n==(size_t)target) weight=term;
+    }
+    Scalar fraction;
+    if (!scalar_op(&fraction,&weight,&sum,MD_MATH_DIVIDE))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+
+    md_write(writer,",\"対象配位数\":");
+    write_scalar(writer,&index);
+    md_write(writer,",\"分率\":");
+    write_scalar(writer,&fraction);
+    md_write(writer,",\"生成定数の規約\":\"βₙ=[MLₙ]/([M][L]ⁿ)。[L]はmol/Lで指定する遊離配位子濃度。"
+                    "βₙは累積値で、段階定数K₁…Kₙの積。β₀=1。\"");
+    md_write(writer,",\"前提\":\"指定した単核種M、ML₁からMLₙまでで金属の物質収支が閉じる。"
+                    "濃度基準の定数を用い、活量係数は定数に含めるか無視できる条件を前提とする。"
+                    "遊離配位子濃度を投入全濃度から推定しない。\"");
+    if (model->conversion_count) md_write(model->proof,",");
+    md_write(model->proof,"{\"関係\":\"累積生成定数と単核錯体の生成分率\","
+                          "\"出所\":\"https://books.rsc.org/books/edited-volume/2137/chapter/7793312/"
+                          "Thermodynamic-Measurements-Potentiometry-UV-Vis\"}");
+    return true;
+}
+
+static bool complex_beta_index(ScienceSpan *text,long *index)
+{
+    ScienceSpan rest=*text;
+    (void)choice_token(&rest,"_");
+    static const char *const subscripts[]={"₀","₁","₂","₃","₄","₅","₆","₇","₈","₉"};
+    for (size_t i=0;i<sizeof subscripts/sizeof *subscripts;++i)
+        if (choice_token(&rest,subscripts[i])) {
+            *index=(long)i;
+            *text=rest;
+            return true;
+        }
+    if (!choice_exponent_group(&rest,index)) return false;
+    *text=rest;
+    return true;
+}
+
+static bool complex_beta_unit(ScienceSpan suffix,long n)
+{
+    suffix=choice_trim(suffix);
+    if (suffix.begin==suffix.end || !choice_word(*suffix.begin) ||
+        choice_prefix(suffix,"and ") || choice_prefix(suffix,"at ") ||
+        choice_prefix(suffix,"for ") || choice_prefix(suffix,"where ")) return true;
+    if (n==1 && (choice_token(&suffix,"L/mol"))) return true;
+    if (*suffix.begin!='M') return false;
+    ++suffix.begin;
+    if (!choice_token(&suffix,"^")) return n==1 && choice_token(&suffix,"⁻¹");
+    long power;
+    return choice_exponent_group(&suffix,&power) && power==-n;
+}
+
+static size_t complex_beta_series(ScienceSpan question,Scalar beta[COMPLEX_DISTRIBUTION_LIMIT])
+{
+    size_t largest=0;
+    for (const char *at=question.begin;at<question.end;++at) {
+        if (choice_space(*at) || (at!=question.begin && choice_word(at[-1]))) continue;
+        ScienceSpan constant={at,question.end};
+        if (!choice_token(&constant,"beta") && !choice_token(&constant,"β")) continue;
+        long index;
+        if (!complex_beta_index(&constant,&index) || !choice_token(&constant,"=")) continue;
+        const char *symbol=at>question.begin && at[-1]=='\\' ? at-1 : at;
+        if (index<1L || index>COMPLEX_DISTRIBUTION_LIMIT ||
+            complex_logarithmic_constant((ScienceSpan){question.begin,symbol})) return 0;
+        Scalar value;
+        if (!choice_scalar(&constant,&value) || !scalar_positive(&value) ||
+            !complex_beta_unit(constant,index)) return 0;
+        size_t slot=(size_t)index-1u;
+        if (beta[slot].text[0] && !scalar_equal(&beta[slot],&value)) return 0;
+        beta[slot]=value;
+        if ((size_t)index>largest) largest=(size_t)index;
+        at=constant.begin-1;
+    }
+    for (size_t i=0;i<largest;++i)
+        if (!beta[i].text[0]) return 0;
+    return largest;
+}
+
+static bool complex_ligand_role(ScienceSpan text)
+{
+    for (size_t i=0;i<sizeof complex_names/sizeof *complex_names;++i)
+        if (complex_names[i].species==COMPLEX_LIGAND && choice_phrase(text,complex_names[i].term))
+            return true;
+    return false;
+}
+
+static const ChoiceNumber *complex_free_ligand(ScienceSpan question,ChoiceNumber *numbers)
+{
+    size_t count=choice_observations(question,numbers);
+    const ChoiceNumber *ligand=NULL;
+    for (size_t i=0;i<count;++i) {
+        if (numbers[i].dimension!=CHOICE_CONCENTRATION) continue;
+        ScienceSpan suffix={numbers[i].end,question.end};
+        if (choice_token(&suffix,"^") || choice_token(&suffix,"⁻")) continue;
+        const char *start=numbers[i].begin,*end=numbers[i].end;
+        while (start>question.begin && !premise_boundary(start[-1])) --start;
+        while (end<question.end && !premise_boundary(*end)) ++end;
+        ScienceSpan before={start,numbers[i].begin};
+        ScienceSpan after={numbers[i].end,end};
+        ScienceSpan clause={start,end};
+        if (choice_phrase(clause,"total") || choice_phrase(clause,"analytical") ||
+            choice_phrase(clause,"initial") || choice_phrase(clause,"stock") ||
+            choice_phrase(clause,"全濃度") || choice_phrase(clause,"初濃度")) continue;
+        (void)choice_token(&after,"of");
+        (void)choice_token(&after,"free");
+        (void)choice_token(&after,"遊離");
+        if (!complex_ligand_role(before) && complex_species_at(&after)!=COMPLEX_LIGAND) continue;
+        if (ligand) return NULL;
+        ligand=&numbers[i];
+    }
+    return ligand;
+}
+
+static long complex_asked_stage(ScienceSpan text)
+{
+    static const char *const quantities[]={"fraction","percentage","分率","割合","百分率"};
+    static const char *const boundaries[]={"if","given","when","where"};
+    const char *request=complex_first_phrase(text,quantities,sizeof quantities/sizeof *quantities);
+    if (!request) return -1;
+    text.begin=request;
+    const char *bound=complex_first_phrase(text,boundaries,sizeof boundaries/sizeof *boundaries);
+    if (bound) text.end=bound;
+    long stage=(choice_phrase(text,"uncomplexed metal") || choice_phrase(text,"free metal") ||
+                choice_phrase(text,"遊離金属")) ? 0 : -1;
+    for (const char *at=text.begin;at<text.end;++at) {
+        if (choice_space(*at) || (at!=text.begin && choice_word(at[-1]))) continue;
+        ScienceSpan term={at,text.end};
+        long found=-1;
+        if (choice_token(&term,"ML") || choice_token(&term,"配位数")) {
+            if (!complex_beta_index(&term,&found)) continue;
+        } else if (choice_exponent(&term,&found)) {
+            (void)choice_token(&term,"molecules of");
+            (void)choice_token(&term,"ions of");
+            if (!choice_token(&term,"ligands") &&
+                complex_species_at(&term)!=COMPLEX_LIGAND) continue;
+        } else {
+            if (complex_species_match(&term,true)!=COMPLEX_LIGAND) continue;
+            bool group=choice_token(&term,")");
+            if (!complex_beta_index(&term,&found)) continue;
+            /* A plain final number followed by + or - can be a charge. */
+            if (group && term.begin!=term.end && (*term.begin=='+' || *term.begin=='-')) continue;
+        }
+        if (found<0L || found>COMPLEX_DISTRIBUTION_LIMIT || (stage>=0L && stage!=found)) return -1;
+        stage=found;
+        at=term.begin-1;
+    }
+    return stage;
+}
+
+static const char *choice_complex_distribution(ScienceSpan question,MdWriter *data,
+                                               ChoiceMeasure *measure,ChoiceNumber *numbers)
+{
+    long stage=complex_asked_stage(question);
+    if (stage<0L || choice_phrase(question,"ligand activity") ||
+        choice_phrase(question,"配位子の活量")) return NULL;
+    Scalar beta[COMPLEX_DISTRIBUTION_LIMIT]={0};
+    size_t count=complex_beta_series(question,beta);
+    if (!count || (size_t)stage>count) return NULL;
+    const ChoiceNumber *ligand=complex_free_ligand(question,numbers);
+    if (!ligand) return NULL;
+
+    char index[24];
+    (void)snprintf(index,sizeof index,"%ld",stage);
+    md_write(data,"{\"モデル\":\"単核錯体の分布\",\"対象配位数\":");
+    md_write(data,index);
+    md_write(data,",\"遊離配位子濃度\":");
+    write_quantity(data,&ligand->value,ligand->unit);
+    md_write(data,",\"累積生成定数\":[");
+    for (size_t i=0;i<count;++i) {
+        if (i) md_write(data,",");
+        write_scalar(data,&beta[i]);
+    }
+    md_write(data,"]}");
+    *measure=COMPARE_DISPLAYED_PROBABILITY;
+    return "分率";
+}
 #endif
