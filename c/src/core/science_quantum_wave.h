@@ -190,18 +190,84 @@ static bool wave_interval(ScienceSpan text,Scalar bounds[2])
     return known==3u;
 }
 
-static bool wave_expression(ScienceSpan text,Scalar *constant,Scalar *slope,Scalar *imaginary)
+static bool wave_symbol(ScienceSpan *text,char *symbol)
 {
-    const char *numerator;
-    ScienceSpan formula;
-    for (;;) {
-        numerator=choice_phrase(text,"N");
-        if (!numerator) return false;
-        formula=(ScienceSpan){numerator+1,text.end};
-        if (choice_token(&formula,"/")) break;
-        text.begin=numerator+1;
+    ScienceSpan token=choice_trim(*text);
+    if (token.begin==token.end) return false;
+    char lower=choice_lower(*token.begin);
+    if (lower<'a' || lower>'z' || (token.end-token.begin>1 && choice_word(token.begin[1])))
+        return false;
+    *symbol=*token.begin;
+    text->begin=token.begin+1;
+    return true;
+}
+
+static bool wave_target(ScienceSpan text,char *requested)
+{
+    static const char *const requests[]={"value of","solve for","what is","determine","calculate","find"};
+    *requested=0;
+    for (size_t i=0;i<sizeof requests/sizeof *requests;++i) {
+        ScienceSpan rest=text;
+        const char *role;
+        while ((role=choice_phrase(rest,requests[i]))!=NULL) {
+            rest.begin=role+strlen(requests[i]);
+            ScienceSpan target=rest;
+            const char *close=choice_token(&target,"(") ? ")" : choice_token(&target,"$") ? "$" : NULL;
+            char name;
+            if (!wave_symbol(&target,&name) || (close && !choice_token(&target,close))) continue;
+            target=choice_trim(target);
+            if (target.begin!=target.end && !strchr(".,;:?!",*target.begin) &&
+                choice_phrase(target,"for")!=target.begin &&
+                choice_phrase(target,"in")!=target.begin &&
+                choice_phrase(target,"when")!=target.begin &&
+                choice_phrase(target,"so that")!=target.begin) continue;
+            if (*requested && *requested!=name) return false;
+            *requested=name;
+        }
     }
-    if (!choice_token(&formula,"sqrt") && !choice_token(&formula,"\\sqrt")) return false;
+    return true;
+}
+
+static bool wave_expression_start(ScienceSpan text,const char *numerator,size_t *groups)
+{
+    static const char *const descriptions[]={
+        "wave function","wavefunction","wave function is","wavefunction is",
+        "given by","defined by","of the form","波動関数"
+    };
+    *groups=0;
+    while (numerator>text.begin && (choice_space(numerator[-1]) || numerator[-1]=='(')) {
+        --numerator;
+        if (*numerator=='(') ++*groups;
+    }
+    if (numerator>text.begin && numerator[-1]=='$') --numerator;
+    while (numerator>text.begin && choice_space(numerator[-1])) --numerator;
+    if (numerator==text.begin) return true;
+    if (numerator[-1]=='=' || numerator[-1]==':') {
+        return numerator-text.begin<2 || !strchr("<>!=:",numerator[-2]);
+    }
+    for (size_t i=0;i<sizeof descriptions/sizeof *descriptions;++i) {
+        size_t size=strlen(descriptions[i]);
+        if ((size_t)(numerator-text.begin)<size) continue;
+        const char *start=numerator-size;
+        if ((start==text.begin || !choice_word(start[-1])) &&
+            choice_prefix((ScienceSpan){start,numerator},descriptions[i])) return true;
+    }
+    return false;
+}
+
+static void wave_close_groups(ScienceSpan *text,size_t *groups)
+{
+    while (*groups) {
+        ScienceSpan next=*text;
+        if (!choice_token(&next,")")) break;
+        *text=next;
+        --*groups;
+    }
+}
+
+static bool wave_formula(ScienceSpan formula,size_t groups,Scalar *constant,
+                         Scalar *slope,Scalar *imaginary)
+{
     const char *end=choice_token(&formula,"(") ? ")" : choice_token(&formula,"{") ? "}" : NULL;
     if (!end || !choice_scalar(&formula,constant)) return false;
     *slope=zero;
@@ -213,29 +279,65 @@ static bool wave_expression(ScienceSpan text,Scalar *constant,Scalar *slope,Scal
         if (!choice_token(&formula,"x") || !choice_token(&formula,end)) return false;
         if (negative) scalar_negative(slope);
     }
+    wave_close_groups(&formula,&groups);
     *imaginary=zero;
     ScienceSpan imaginary_term=formula;
     bool negative=choice_token(&imaginary_term,"-");
     if (negative || choice_token(&imaginary_term,"+")) {
         if (choice_scalar(&imaginary_term,imaginary)) (void)choice_token(&imaginary_term,"*");
         else *imaginary=one;
-        if (!choice_token(&imaginary_term,"i")) return false;
+        if (!choice_token(&imaginary_term,"i") ||
+            (imaginary_term.begin!=imaginary_term.end && choice_word(*imaginary_term.begin))) return false;
         if (negative) scalar_negative(imaginary);
         formula=imaginary_term;
+        wave_close_groups(&formula,&groups);
     }
-    return wave_term_end(formula);
+    ScienceSpan tail=choice_trim(formula);
+    if (groups) return false;
+    (void)choice_token(&tail,"$");
+    tail=choice_trim(tail);
+    if (tail.begin==tail.end || strchr(",;?!",*tail.begin)) return true;
+    if (*tail.begin=='.') return tail.end-tail.begin==1 || !choice_digit(tail.begin[1]);
+    return choice_phrase(tail,"for")==tail.begin || choice_phrase(tail,"on")==tail.begin ||
+           choice_phrase(tail,"where")==tail.begin || choice_phrase(tail,"when")==tail.begin ||
+           choice_phrase(tail,"if")==tail.begin || choice_prefix(tail,"。") || choice_prefix(tail,"、");
+}
+
+static bool wave_expression(ScienceSpan text,char target,Scalar *constant,Scalar *slope,Scalar *imaginary)
+{
+    bool found=false;
+    text=choice_trim(text);
+    for (const char *at=text.begin;at<text.end;++at) {
+        if (choice_space(*at) || (at!=text.begin && choice_word(at[-1]))) continue;
+        ScienceSpan formula={at,text.end};
+        char name;
+        size_t groups;
+        if (!wave_symbol(&formula,&name) || (target && name!=target) ||
+            !wave_expression_start(text,at,&groups) || !choice_token(&formula,"/") ||
+            (!choice_token(&formula,"sqrt") && !choice_token(&formula,"\\sqrt"))) continue;
+        if (found || !wave_formula(formula,groups,constant,slope,imaginary)) return false;
+        found=true;
+    }
+    return found;
 }
 
 static bool wave_question(ScienceSpan question,MdWriter *data)
 {
-    if ((!choice_phrase(question,"wave function") && !choice_phrase(question,"wavefunction") &&
-        !choice_phrase(question,"波動関数")) ||
-        (!choice_phrase(question,"normalization") && !choice_phrase(question,"normalize") &&
-         !choice_phrase(question,"normalisation") && !choice_phrase(question,"normalise") &&
-         !choice_phrase(question,"normalized") && !choice_phrase(question,"normalised") &&
-         !choice_phrase(question,"規格化"))) return false;
+    if (!choice_phrase(question,"wave function") && !choice_phrase(question,"wavefunction") &&
+        !choice_phrase(question,"波動関数")) return false;
+    char target;
+    if (!wave_target(question,&target)) return false;
+    bool normalization=choice_phrase(question,"normalization") || choice_phrase(question,"normalize") ||
+        choice_phrase(question,"normalisation") || choice_phrase(question,"normalise") ||
+        premise_presence(question,"normalized",NULL)==PREMISE_AFFIRMED ||
+        premise_presence(question,"normalised",NULL)==PREMISE_AFFIRMED ||
+        choice_phrase(question,"規格化");
+    bool finite_support=choice_phrase(question,"zero elsewhere") || choice_phrase(question,"zero otherwise") ||
+        choice_phrase(question,"zero outside") || choice_phrase(question,"区間外ではゼロ");
+    if (!normalization && !(target && finite_support)) return false;
     Scalar constant,slope,imaginary,bounds[2];
-    if (!wave_expression(question,&constant,&slope,&imaginary) || !wave_interval(question,bounds)) return false;
+    if (!wave_expression(question,target,&constant,&slope,&imaginary) ||
+        !wave_interval(question,bounds)) return false;
     md_write(data,"{\"モデル\":\"波動関数の規格化\",");
     write_named_scalar(data,"定数項",&constant);
     md_write(data,",");
