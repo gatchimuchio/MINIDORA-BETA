@@ -178,6 +178,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R128] = MD_INPUT_VERSION_C70_R128,
     [MD_INPUT_C70_R129] = MD_INPUT_VERSION_C70_R129,
     [MD_INPUT_C70_R130] = MD_INPUT_VERSION_C70_R130,
+    [MD_INPUT_C70_R131] = MD_INPUT_VERSION_C70_R131,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1420,7 +1421,8 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
 static MdStatus prepare_relation_rule(const MdScope *scope,size_t turn,const char *source,size_t n,
                                       const MdSurface *rule,const char *version,MdInput *input)
 {
-    if (rule->negative_request || rule->unresolved_condition.end || rule->condition_exception)
+    if (rule->negative_request || rule->unresolved_condition.end || rule->condition_exception ||
+        !rule->rule_premise_count || rule->rule_premise_count>MD_SURFACE_RULE_PREMISE_LIMIT)
         return MD_REJECTED;
     char oid[MD_ID_LIMIT+1], eid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn) || !md_make_id(eid,"evidence",turn)) return MD_ERROR;
@@ -1436,11 +1438,14 @@ static MdStatus prepare_relation_rule(const MdScope *scope,size_t turn,const cha
     MdWriter record={input->request,0,sizeof input->request,true};
     md_record_start(&record,"根拠",eid,scope);
     md_write(&record,"\"本体\":{\"情報源区分\":\"明示入力\",\"認識種別\":\"仮定\",\"規則\":{\"前件\":[");
-    write_is_a(&record,source,variable ? rule->rule_variable : rule->subject,rule->object,
-               rule->negative_relation,variable);
+    for (size_t i=0;i<rule->rule_premise_count;++i) {
+        if (i) md_write(&record,",");
+        write_is_a(&record,source,variable ? rule->rule_variable : rule->rule_premises[i].subject,
+                   rule->rule_premises[i].object,rule->rule_premises[i].negative,variable);
+    }
     md_write(&record,"],\"後件\":");
-    write_is_a(&record,source,variable ? rule->rule_variable : rule->rule_subject,rule->rule_object,
-               rule->rule_negative,variable);
+    write_is_a(&record,source,variable ? rule->rule_variable : rule->rule_subject,
+               rule->rule_object,rule->rule_negative,variable);
     md_write(&record,"}");
     if (rule->condition.end) {
         md_write(&record,",\"適用条件\":[");

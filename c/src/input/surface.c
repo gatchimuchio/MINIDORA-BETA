@@ -108,6 +108,10 @@ static const Lexeme japanese_c70_r103[] = {
     {"日",UNIT}
 };
 
+static const Lexeme japanese_c70_r131[] = {
+    {"かつ",AND}
+};
+
 static const Lexeme english_c70_r103[] = {
     {"day",UNIT}, {"days",UNIT}, {"person",UNIT}, {"people",UNIT}
 };
@@ -607,6 +611,9 @@ static TokenKind japanese_word(const char *s, size_t n, size_t *consumed, bool e
                       &best,&kind);
     if (c70_revision >= 103u)
         match_lexemes(s,n,japanese_c70_r103,sizeof japanese_c70_r103/sizeof *japanese_c70_r103,
+                      &best,&kind);
+    if (c70_revision >= 131u)
+        match_lexemes(s,n,japanese_c70_r131,sizeof japanese_c70_r131/sizeof *japanese_c70_r131,
                       &best,&kind);
     if (best) *consumed = best;
     return kind;
@@ -8452,6 +8459,26 @@ static bool rule_atom(Cursor c,bool japanese_rule,bool antecedent,MdSurface *ato
     return japanese_rule && rule_japanese_atom(c,antecedent,atom);
 }
 
+static bool rule_premises(Cursor c,bool japanese_rule,MdSurfaceRuleAtom out[MD_SURFACE_RULE_PREMISE_LIMIT],
+                          size_t *count)
+{
+    *count=0;
+    while (c.at<c.end) {
+        size_t end=c.at;
+        while (end<c.end && c.tokens[end].kind!=AND) ++end;
+        if (*count==MD_SURFACE_RULE_PREMISE_LIMIT || end==c.at) return false;
+        Cursor atom_cursor=c;
+        atom_cursor.end=end;
+        MdSurface atom={0};
+        if (!rule_atom(atom_cursor,japanese_rule,true,&atom)) return false;
+        out[(*count)++]=(MdSurfaceRuleAtom){atom.subject,atom.object,atom.negative_relation};
+        if (end==c.end) break;
+        c.at=end+1u;
+        if (c.at==c.end) return false;
+    }
+    return *count>0;
+}
+
 static bool rule_intent(Cursor *c,bool *japanese_rule)
 {
     (void)take(c,PLEASE);
@@ -8490,6 +8517,8 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out)
     if (!rule_variable(&c,japanese_rule,&variable)) return false;
     if (japanese_rule) (void)take_word(&c,"もし");
     else if (!take_word(&c,"if")) return false;
+    MdSurfaceRuleAtom premises[MD_SURFACE_RULE_PREMISE_LIMIT]={0};
+    size_t premise_count=0;
     MdSurface first={0},second={0};
     bool found=false;
     for (size_t i=c.at+1u;i<c.end;++i) {
@@ -8503,22 +8532,41 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out)
         if (!joined) continue;
         if (left.end>left.at && left.tokens[left.end-1u].kind==COMMA) --left.end;
         (void)take(&right,COMMA);
-        MdSurface a={0},b={0};
-        if (!rule_atom(left,japanese_rule,true,&a) || !rule_atom(right,japanese_rule,false,&b)) continue;
+        MdSurface b={0};
+        MdSurfaceRuleAtom parsed[MD_SURFACE_RULE_PREMISE_LIMIT]={0};
+        size_t parsed_count=0;
+        if ((c.profile.c70_revision>=131u ?
+             !rule_premises(left,japanese_rule,parsed,&parsed_count) :
+             !rule_atom(left,japanese_rule,true,&first)) ||
+            !rule_atom(right,japanese_rule,false,&b)) continue;
+        if (c.profile.c70_revision>=131u) {
+            first.subject=parsed[0].subject;
+            first.object=parsed[0].object;
+            first.negative_relation=parsed[0].negative;
+        } else {
+            parsed[0]=(MdSurfaceRuleAtom){first.subject,first.object,first.negative_relation};
+            parsed_count=1u;
+        }
         if (found) return false;
-        first=a;
+        memcpy(premises,parsed,parsed_count*sizeof *premises);
         second=b;
+        premise_count=parsed_count;
         found=true;
     }
-    if (!found || (variable.end &&
-        (!rule_same_term(c.source,variable,first.subject) ||
-         !rule_same_term(c.source,variable,second.subject) ||
-         rule_same_term(c.source,variable,first.object) ||
-         rule_same_term(c.source,variable,second.object)))) return false;
+    if (!found) return false;
+    if (variable.end) {
+        if (!rule_same_term(c.source,variable,second.subject) ||
+            rule_same_term(c.source,variable,second.object)) return false;
+        for (size_t i=0;i<premise_count;++i)
+            if (!rule_same_term(c.source,variable,premises[i].subject) ||
+                rule_same_term(c.source,variable,premises[i].object)) return false;
+    }
     out->kind=MD_SURFACE_RELATION_RULE;
     out->subject=first.subject;
     out->object=first.object;
     out->negative_relation=first.negative_relation;
+    memcpy(out->rule_premises,premises,premise_count*sizeof *premises);
+    out->rule_premise_count=premise_count;
     out->rule_subject=second.subject;
     out->rule_object=second.object;
     out->rule_negative=second.negative_relation;
