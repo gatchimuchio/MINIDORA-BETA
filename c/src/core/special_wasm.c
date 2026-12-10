@@ -15,6 +15,7 @@ enum {
     TYPE_BLOCK_VOID=0x40,
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
     DATA_LIMIT=64, ELEMENT_LIMIT=64, TABLE_LIMIT=1024,
+    BULK_MEMORY_INIT=8, BULK_DATA_DROP=9,
     BULK_MEMORY_COPY=10, BULK_MEMORY_FILL=11,
     LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
     CALL_LIMIT=32, PAGE_LIMIT=128, PAGE_BYTES=65536, IOV_LIMIT=1024
@@ -39,7 +40,7 @@ typedef struct {
     uint64_t bits;
 } Global;
 typedef struct { Slice name; uint32_t index; uint8_t kind; } Export;
-typedef struct { uint32_t offset; Slice source; } Data;
+typedef struct { uint32_t offset; Slice source; bool passive; } Data;
 typedef struct {
     Signature types[TYPE_LIMIT];
     Function functions[FUNCTION_LIMIT];
@@ -370,15 +371,21 @@ static void data_section(Cursor *c, Module *m, uint32_t n)
 {
     if (!limited_count(c,n,DATA_LIMIT)) return;
     for (size_t i=0; i<n && c->status==MD_WASM_OK; ++i) {
-        uint32_t memory=u32(c);
-        if (!m->memory || memory!=0) {
-            if (c->status==MD_WASM_OK) c->status=MD_WASM_UNSUPPORTED;
+        uint32_t flags=u32(c), memory=0, offset=0;
+        bool passive=flags==1;
+        if (flags==0 || flags==2) {
+            if (flags==2) memory=u32(c);
+            if (c->status!=MD_WASM_OK) return;
+            if (memory) {c->status=MD_WASM_UNSUPPORTED;return;}
+            if (!m->memory) {c->status=MD_WASM_INVALID;return;}
+            offset=(uint32_t)initializer(c,TYPE_I32);
+        } else if (!passive) {
+            c->status=MD_WASM_UNSUPPORTED;
             return;
         }
-        uint32_t offset=(uint32_t)initializer(c,TYPE_I32);
         Slice source=vector(c);
         if (c->status!=MD_WASM_OK) return;
-        m->segments[i]=(Data){offset,source};
+        m->segments[i]=(Data){offset,source,passive};
     }
     m->segment_count=n;
 }
@@ -713,7 +720,27 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             uint32_t subcode=u32(src), first=0, second=0;
             in->index=subcode;
             if (src->status!=MD_WASM_OK) return false;
-            if (subcode==BULK_MEMORY_COPY) {
+            if (subcode==BULK_MEMORY_INIT) {
+                first=u32(src);
+                second=u32(src);
+                if (src->status!=MD_WASM_OK) return false;
+                if (!m->has_data_count || first>=m->segment_count) {
+                    src->status=MD_WASM_INVALID;
+                    return false;
+                }
+                if (second) {src->status=MD_WASM_UNSUPPORTED;return false;}
+                if (!m->memory) {src->status=MD_WASM_INVALID;return false;}
+                in->value=first;
+            } else if (subcode==BULK_DATA_DROP) {
+                first=u32(src);
+                if (src->status!=MD_WASM_OK) return false;
+                if (!m->has_data_count || first>=m->segment_count) {
+                    src->status=MD_WASM_INVALID;
+                    return false;
+                }
+                in->value=first;
+                return true;
+            } else if (subcode==BULK_MEMORY_COPY) {
                 first=u32(src);
                 second=u32(src);
             } else if (subcode==BULK_MEMORY_FILL) {
@@ -723,10 +750,14 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
                 return false;
             }
             if (src->status!=MD_WASM_OK) return false;
-            if (!m->memory) {src->status=MD_WASM_INVALID;return false;}
-            if (first || (subcode==BULK_MEMORY_COPY && second)) {
-                src->status=MD_WASM_UNSUPPORTED;
-                return false;
+            if (subcode!=BULK_DATA_DROP) {
+                if (!m->memory) {src->status=MD_WASM_INVALID;return false;}
+                if (subcode==BULK_MEMORY_COPY || subcode==BULK_MEMORY_FILL) {
+                    if (first || (subcode==BULK_MEMORY_COPY && second)) {
+                        src->status=MD_WASM_UNSUPPORTED;
+                        return false;
+                    }
+                }
             }
             for (unsigned i=0; i<3; ++i)
                 if (!check_pop(v,TYPE_I32,NULL)) return false;
@@ -851,6 +882,7 @@ typedef struct {
     VirtualFile files[MD_WASM_FILE_LIMIT];
     Handle handles[MD_WASM_FILE_LIMIT];
     bool standard[4], exited;
+    bool dropped_segments[DATA_LIMIT];
     uint32_t exit_code, pages;
     uint8_t *memory;
     size_t read_position, created_files;
@@ -1507,6 +1539,23 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             return m->status==MD_WASM_OK;
         }
         case 0xfc: {
+            if (in->index==BULK_DATA_DROP) {
+                m->dropped_segments[(size_t)in->value]=true;
+                return true;
+            }
+            if (in->index==BULK_MEMORY_INIT) {
+                uint32_t length=(uint32_t)f->stack[--f->depth];
+                uint32_t source=(uint32_t)f->stack[--f->depth];
+                uint32_t destination=(uint32_t)f->stack[--f->depth];
+                size_t segment_index=(size_t)in->value;
+                const Data *segment=&mod->segments[segment_index];
+                size_t available=m->dropped_segments[segment_index] ? 0 : segment->source.size;
+                uint8_t *to=address(m,destination,length);
+                if (!to || source>available || length>available-source || !charge(m,length))
+                    return false;
+                if (length) memcpy(to,segment->source.data+source,length);
+                return true;
+            }
             uint32_t length=(uint32_t)f->stack[--f->depth];
             if (in->index==BULK_MEMORY_COPY) {
                 uint32_t source=(uint32_t)f->stack[--f->depth];
@@ -1579,9 +1628,11 @@ static bool initialize(Machine *m)
     for (size_t i=0; i<mod->global_count; ++i) m->globals[i]=mod->globals[i].bits;
     for (size_t i=0; i<mod->segment_count; ++i) {
         const Data *segment=&mod->segments[i];
+        if (segment->passive) continue;
         uint8_t *dest=address(m,segment->offset,segment->source.size);
         if (!dest) {m->status=MD_WASM_TRAP;return false;}
-        memcpy(dest,segment->source.data,segment->source.size);
+        if (segment->source.size) memcpy(dest,segment->source.data,segment->source.size);
+        m->dropped_segments[i]=true;
     }
     for (size_t i=0; i<4; ++i) m->standard[i]=true;
     if (mod->has_start) {
