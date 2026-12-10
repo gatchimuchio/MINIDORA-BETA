@@ -15,6 +15,7 @@ enum {
     TYPE_BLOCK_VOID=0x40,
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
     DATA_LIMIT=64, ELEMENT_LIMIT=64, TABLE_LIMIT=1024,
+    BULK_MEMORY_COPY=10, BULK_MEMORY_FILL=11,
     LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
     CALL_LIMIT=32, PAGE_LIMIT=128, PAGE_BYTES=65536, IOV_LIMIT=1024
 };
@@ -47,8 +48,8 @@ typedef struct {
     Data segments[DATA_LIMIT];
     uint32_t table_entries[TABLE_LIMIT], table_size;
     size_t type_count, function_count, import_count, global_count, export_count, segment_count;
-    uint32_t pages, max_pages, start_function;
-    bool memory, table, has_start;
+    uint32_t pages, max_pages, start_function, data_count;
+    bool memory, table, has_start, has_data_count;
 } Module;
 
 static uint8_t byte(Cursor *c)
@@ -393,6 +394,20 @@ static void start_section(Cursor *c, Module *m)
     m->has_start=true;
 }
 
+static uint8_t section_order(uint8_t id)
+{
+    return id==12 ? 10 : id==10 ? 11 : id==11 ? 12 : id;
+}
+
+static void data_count_section(Cursor *c, Module *m)
+{
+    uint32_t count=u32(c);
+    if (c->status!=MD_WASM_OK) return;
+    if (count>DATA_LIMIT) {c->status=MD_WASM_LIMIT;return;}
+    m->data_count=count;
+    m->has_data_count=true;
+}
+
 static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
 {
     static const uint8_t header[]={0,0x61,0x73,0x6d,1,0,0,0};
@@ -403,6 +418,7 @@ static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
     uint8_t previous=0;
     while (reader.p<reader.end) {
         uint8_t id=byte(&reader);
+        if (id>12) return MD_WASM_UNSUPPORTED;
         Slice body=vector(&reader);
         if (reader.status!=MD_WASM_OK) return reader.status;
         Cursor section={body.data,body.data+body.size,MD_WASM_OK};
@@ -411,15 +427,21 @@ static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
             if (section.status!=MD_WASM_OK) return section.status;
             continue;
         }
-        if (id<=previous) return MD_WASM_INVALID;
-        previous=id;
+        uint8_t order=section_order(id);
+        if (order<=previous) return MD_WASM_INVALID;
+        previous=order;
         if (id==8) {
             start_section(&section,m);
             if (section.status!=MD_WASM_OK) return section.status;
             if (section.p!=section.end) return MD_WASM_INVALID;
             continue;
         }
-        if (id==12 || id>12) return MD_WASM_UNSUPPORTED;
+        if (id==12) {
+            data_count_section(&section,m);
+            if (section.status!=MD_WASM_OK) return section.status;
+            if (section.p!=section.end) return MD_WASM_INVALID;
+            continue;
+        }
         uint32_t n=u32(&section);
         if (section.status!=MD_WASM_OK) return section.status;
         switch (id) {
@@ -438,6 +460,7 @@ static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
         if (section.status!=MD_WASM_OK) return section.status;
         if (section.p!=section.end) return MD_WASM_INVALID;
     }
+    if (m->has_data_count && m->data_count!=m->segment_count) return MD_WASM_INVALID;
     for (size_t i=m->import_count; i<m->function_count; ++i)
         if (!m->functions[i].body.size) return MD_WASM_INVALID;
     return MD_WASM_OK;
@@ -686,6 +709,29 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
         case 0x3f: case 0x40:
             return byte(src)==0 && m->memory &&
                    (in->opcode==0x3f || check_pop(v,TYPE_I32,NULL)) && check_push(v,TYPE_I32);
+        case 0xfc: {
+            uint32_t subcode=u32(src), first=0, second=0;
+            in->index=subcode;
+            if (src->status!=MD_WASM_OK) return false;
+            if (subcode==BULK_MEMORY_COPY) {
+                first=u32(src);
+                second=u32(src);
+            } else if (subcode==BULK_MEMORY_FILL) {
+                first=u32(src);
+            } else {
+                src->status=MD_WASM_UNSUPPORTED;
+                return false;
+            }
+            if (src->status!=MD_WASM_OK) return false;
+            if (!m->memory) {src->status=MD_WASM_INVALID;return false;}
+            if (first || (subcode==BULK_MEMORY_COPY && second)) {
+                src->status=MD_WASM_UNSUPPORTED;
+                return false;
+            }
+            for (unsigned i=0; i<3; ++i)
+                if (!check_pop(v,TYPE_I32,NULL)) return false;
+            return true;
+        }
         case 0x41: case 0x42:
             in->value=leb(src,in->opcode==0x41 ? 32u : 64u,true);
             if (in->opcode==0x41) in->value=(uint32_t)in->value;
@@ -1459,6 +1505,27 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             uint64_t delta=f->stack[--f->depth];
             f->stack[f->depth++]=grow_memory(m,delta);
             return m->status==MD_WASM_OK;
+        }
+        case 0xfc: {
+            uint32_t length=(uint32_t)f->stack[--f->depth];
+            if (in->index==BULK_MEMORY_COPY) {
+                uint32_t source=(uint32_t)f->stack[--f->depth];
+                uint32_t destination=(uint32_t)f->stack[--f->depth];
+                uint8_t *to=address(m,destination,length);
+                uint8_t *from=address(m,source,length);
+                if (!to || !from || !charge(m,length)) return false;
+                memmove(to,from,length);
+                return true;
+            }
+            if (in->index==BULK_MEMORY_FILL) {
+                uint8_t value=(uint8_t)f->stack[--f->depth];
+                uint32_t destination=(uint32_t)f->stack[--f->depth];
+                uint8_t *to=address(m,destination,length);
+                if (!to || !charge(m,length)) return false;
+                memset(to,value,length);
+                return true;
+            }
+            return false;
         }
         case 0x41: case 0x42: case 0x43: case 0x44:
             f->stack[f->depth++]=in->value;return true;
