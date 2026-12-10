@@ -12153,6 +12153,12 @@ static const CapabilityContractProfile capability_web_catalog = {
     "意味形式の書誌候補要求", "provider順位・原応答位置を保持", "本文と区別した出典付き候補一覧",
     "コアが許可した公開先への必要時通信", {"適用外","通信不許可","候補なし","資源上限","取得失敗"}, 5u
 };
+static const CapabilityContractProfile capability_web_source = {
+    "許可済み公開HTTPS原典取得要求", "起点・転送先・応答位置・本文範囲を同一作用IDで保持",
+    "最終出典・本文参照・HTTP状態と受領結果",
+    "各通信・転送先をコアが許可した作用IDと範囲で照合",
+    {"適用外","通信不許可","転送先不許可","資源上限","取得失敗"}, 5u
+};
 static const CapabilityContractProfile capability_media = {
     "型付き媒体または描画要求", "出力寸法・長さ・バイト数を制限", "媒体成果と形式情報",
     "ファイル保存はコアの作用許可を経由", {"適用外","資材不足","形式不一致","資源上限","技術失敗"}, 5u
@@ -12210,6 +12216,7 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"evidence-choice","PY-RESEARCH-SPECIAL"},
     {"web-metadata-candidates","RS-WEB-METADATA-CANDIDATES"},
     {"web-metadata-candidates","RS-WEB-RESUME-SAVED-LISTING"},
+    {"bounded-web-source-retrieval","RS-WEB-BOUNDED-REDIRECTION"},
     {"evidence-choice","PY-HDS-DIRECT-CORROBORATION"},
     {"evidence-choice","PY-PROTO-EXTERNAL"},
     {"evidence-choice","PY-RESEARCH-30"},
@@ -12332,6 +12339,7 @@ static const SpecializedCapability specialized_capabilities[] = {
     REGISTER_SPECIALIZED("会話結果選択","会話文脈","context-result-selection",evaluate_context_result_selection,capability_state),
     REGISTER_SPECIALIZED("主体記憶","会話文脈","actor-memory",evaluate_actor_memory,capability_state),
     REGISTER_PORT("書誌候補探索","公開資料","原典候補の探索","web-metadata-candidates","web.catalog.query.v1",dispatch_web,capability_web_catalog),
+    REGISTER_PORT("ウェブ取得","公開資料","原典の取得","bounded-web-source-retrieval","web.source.fetch.v1",dispatch_web,capability_web_source),
     REGISTER_PORT("作用送出","出力受渡し","外部作用","authorized-output-delivery","effect.artifact.delivery.v1",observe_effect,capability_delivery),
     REGISTER_PORT("複合","処理集合","複合依頼","authorized-output-delivery","compound.result.delivery.v1",observe_effect,capability_delivery),
     REGISTER_SPECIALIZED("ニュース本文選択","資料","dated-news-evidence",evaluate_saved_news,capability_evidence),
