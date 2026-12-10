@@ -8562,11 +8562,15 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out)
                 rule_same_term(c.source,variable,premises[i].object)) return false;
     }
     out->kind=MD_SURFACE_RELATION_RULE;
-    out->subject=first.subject;
-    out->object=first.object;
-    out->negative_relation=first.negative_relation;
-    memcpy(out->rule_premises,premises,premise_count*sizeof *premises);
-    out->rule_premise_count=premise_count;
+    out->subject=premises[0].subject;
+    out->object=premises[0].object;
+    out->negative_relation=premises[0].negative;
+    if (premise_count>1u) {
+        out->rule_extra_premise_subject=premises[1].subject;
+        out->rule_extra_premise_object=premises[1].object;
+        out->rule_extra_premise_negative=premises[1].negative;
+        out->rule_has_extra_premise=true;
+    }
     out->rule_subject=second.subject;
     out->rule_object=second.object;
     out->rule_negative=second.negative_relation;

@@ -73,8 +73,8 @@ typedef struct {
     size_t quantity_count;
     MdSurfaceSpan subject, object;
     MdSurfaceSpan rule_subject, rule_object, rule_variable;
-    MdSurfaceRuleAtom rule_premises[MD_SURFACE_RULE_PREMISE_LIMIT];
-    size_t rule_premise_count;
+    MdSurfaceSpan rule_extra_premise_subject, rule_extra_premise_object;
+    bool rule_extra_premise_negative, rule_has_extra_premise;
     bool rule_negative;
     MdSurfaceSpan condition, unresolved_condition;
     bool negative_relation, negative_request;
