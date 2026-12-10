@@ -326,7 +326,7 @@ Input grammar `0.1.0-dev.C70.r126` also routes bounded equation lists under `連
 Input grammar `0.1.0-dev.C70.r127` uses the shared bilingual sentence grammar to recognize lexically framed direct science directives, including their polarity. Earlier saved input grammar revisions keep their prior request-intent rules.
 Input grammar `0.1.0-dev.C70.r129` uses the shared bilingual grammar for direct Japanese request inflections and quantity wh-questions before existing science-model resolution. Earlier saved input grammar revisions retain their previous question-intent rules.
 
-Input grammar `0.1.0-dev.C70.r130` permits a direct science question or request to follow declarative context through the shared bilingual sentence parser. Earlier saved input grammar revisions retain their previous single-sentence routing.
+Input grammar `0.1.0-dev.C70.r130` permits a direct science question or request to follow declarative context through the shared bilingual sentence parser. Earlier saved input grammar revisions retain their previous question-intent parsing.
 
 After an in-topic distribution with specified values, `前回の分布で、値が4になる確率を求めて` uses the saved values and weights, with a dependency on that judgment. `詳しく説明して` recalculates a direct report from the saved input.
 
