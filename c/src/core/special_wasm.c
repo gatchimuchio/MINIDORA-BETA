@@ -50,6 +50,8 @@ typedef struct {
     uint32_t table_entries[TABLE_LIMIT], table_size;
     size_t type_count, function_count, import_count, global_count, export_count, segment_count;
     uint32_t pages, max_pages, start_function, data_count;
+    const uint8_t *binary;
+    size_t binary_length;
     bool memory, table, has_start, has_data_count;
 } Module;
 
@@ -421,6 +423,8 @@ static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
     if (!bytes || length<sizeof header || memcmp(bytes,header,sizeof header))
         return MD_WASM_INVALID;
     if (length>MD_WASM_BYTE_LIMIT) return MD_WASM_LIMIT;
+    m->binary=bytes;
+    m->binary_length=length;
     Cursor reader={bytes+sizeof header,bytes+length,MD_WASM_OK};
     uint8_t previous=0;
     while (reader.p<reader.end) {
@@ -678,6 +682,32 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             if (conditional && !check_pop(v,TYPE_I32,NULL)) return false;
             if (value && !check_pop(v,value,NULL)) return false;
             if (conditional) return !value || check_push(v,value);
+            make_unreachable(v);
+            return true;
+        }
+        case 0x0e: {
+            uint32_t count=u32(src);
+            if (src->status!=MD_WASM_OK) return false;
+            size_t remaining=(size_t)(src->end-src->p);
+            if ((uint64_t)count>=remaining) {
+                src->status=MD_WASM_INVALID;
+                return false;
+            }
+            in->index=count;
+            in->alternate=(uint32_t)(src->p-m->binary);
+            uint8_t result=0;
+            bool has_result=false;
+            for (uint64_t i=0; i<=(uint64_t)count; ++i) {
+                uint32_t depth=u32(src);
+                if (src->status!=MD_WASM_OK || depth>=v->levels) return false;
+                const Control *target=&v->control[v->levels-1u-depth];
+                uint8_t kind=target->opcode==0x03 ? 0 : target->result;
+                if (has_result && kind!=result) return false;
+                result=kind;
+                has_result=true;
+            }
+            if (!check_pop(v,TYPE_I32,NULL)) return false;
+            if (result && !check_pop(v,result,NULL)) return false;
             make_unreachable(v);
             return true;
         }
@@ -1523,6 +1553,17 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
         case 0x0c: case 0x0d: case 0x0f:
             if (in->opcode!=0x0d || f->stack[--f->depth]) branch(f,in->index);
             return true;
+        case 0x0e: {
+            uint32_t selector=(uint32_t)f->stack[--f->depth];
+            uint32_t target=selector<in->index ? selector : in->index;
+            if (!charge(m,(uint64_t)target+1u)) return false;
+            Cursor entries={mod->binary+in->alternate,mod->binary+mod->binary_length,MD_WASM_OK};
+            uint32_t branch_depth=0;
+            for (uint32_t i=0; i<=target; ++i) branch_depth=u32(&entries);
+            if (entries.status!=MD_WASM_OK) return false;
+            branch(f,branch_depth);
+            return true;
+        }
         case 0x10: {
             const Signature *s=&mod->types[mod->functions[in->index].type];
             uint64_t value=0;
