@@ -827,7 +827,7 @@ static bool prefix_factor(Model *model, Scalar *value, const char *from, const c
         if (parsec) {
             source="https://www.iau.org/static/resolutions/IAU2015_English.pdf#page=5";
             md_write(proof,",\"精度\":\"定義 648000 au/π のメートル換算表示値\"");
-        } else if (!strcmp(from,"unit.angstrom"))
+        } else if (!strcmp(from,"unit.angstrom") || !strcmp(from,"unit.milliangstrom"))
             source="https://goldbook.iupac.org/terms/view/N00350";
         md_write(proof,",\"出所\":");
         md_quote_n(proof,source,strlen(source));
@@ -1007,19 +1007,49 @@ static bool read_energy(Model *model,int node,const char **base,Scalar *energy)
     return !strcmp(q.unit,*base) || prefix_factor(model,energy,q.unit,*base,&scale);
 }
 
+static bool angle_degree_scale(const char *unit,Scalar *scale)
+{
+    if (!strcmp(unit,"unit.degree")) *scale=one;
+    else if (!strcmp(unit,"unit.arcsecond")) *scale=(Scalar){"1/3600"};
+    else if (!strcmp(unit,"unit.milliarcsecond")) *scale=(Scalar){"1/3600000"};
+    else if (!strcmp(unit,"unit.microarcsecond")) *scale=(Scalar){"1/3600000000"};
+    else if (!strcmp(unit,"unit.pi-radian")) *scale=(Scalar){"180"};
+    else if (!strcmp(unit,"unit.radian")) return scalar_from_double(180.0/acos(-1.0),scale);
+    else return false;
+    return true;
+}
+
 static bool read_angle_radians(Model *model,int node,double *radians)
 {
     Quantity angle;
     if (!model_quantity(model,node,&angle)) return false;
     if (!scalar_to_double(&angle.value,radians))
         return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
-    if (!strcmp(angle.unit,"unit.degree")) *radians*=acos(-1.0)/180.0;
-    else if (!strcmp(angle.unit,"unit.pi-radian")) *radians*=acos(-1.0);
-    else if (!strcmp(angle.unit,"unit.arcsecond")) *radians*=acos(-1.0)/648000.0;
-    else if (!strcmp(angle.unit,"unit.milliarcsecond")) *radians*=acos(-1.0)/648000000.0;
-    else if (!strcmp(angle.unit,"unit.microarcsecond")) *radians*=acos(-1.0)/648000000000.0;
-    else if (strcmp(angle.unit,"unit.radian")) return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+    if (!strcmp(angle.unit,"unit.radian")) return true;
+    Scalar scale;
+    double degrees;
+    if (!angle_degree_scale(angle.unit,&scale)) return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+    if (!scalar_to_double(&scale,&degrees)) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    *radians*=degrees*(acos(-1.0)/180.0);
     return isfinite(*radians) || model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+}
+
+static bool duration_seconds_scale(const char *unit,Scalar *scale)
+{
+    if (!strcmp(unit,"unit.second")) *scale=one;
+    else if (!strcmp(unit,"unit.minute")) *scale=(Scalar){"60"};
+    else if (!strcmp(unit,"unit.hour")) *scale=(Scalar){"3600"};
+    else if (!strcmp(unit,"unit.day")) *scale=(Scalar){"86400"};
+    else return false;
+    return true;
+}
+
+static bool volume_litres_scale(const char *unit,Scalar *scale)
+{
+    if (!strcmp(unit,"unit.litre")) *scale=one;
+    else if (!strcmp(unit,"unit.millilitre")) *scale=(Scalar){"1/1000"};
+    else return false;
+    return true;
 }
 
 static bool length_scale(const char *unit,Scalar *scale);
@@ -1905,6 +1935,13 @@ static bool complex_species_distribution(Model *model,int data,MdWriter *writer)
 static bool measurement_trend_consistency(Model *model,int data,MdWriter *writer);
 static bool weak_acid_titration(Model *model,int data,MdWriter *writer);
 static bool polyprotic_speciation(Model *model,int data,MdWriter *writer);
+static bool hydroxide_dissolution(Model *model,int data,MdWriter *writer);
+static bool parallax_distribution_model(Model *model,int data,MdWriter *writer);
+static bool starspot_dimming_model(Model *model,int data,MdWriter *writer);
+static bool orbit_scaling_ratio(Model *model,int data,MdWriter *writer);
+static bool orbit_transit_limit(Model *model,int data,MdWriter *writer);
+static bool black_hole_angular_size(Model *model,int data,MdWriter *writer);
+static bool spectral_redshift(Model *model,int data,MdWriter *writer);
 
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
@@ -1952,6 +1989,13 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"単核錯体の分布","一種類の遊離配位子と単核金属。指定した濃度基準の累積生成定数を用いる。",complex_species_distribution},
         {"一価弱酸の滴定","一価弱酸と一価強塩基の水溶液。体積加成、25℃、濃度での理想近似。",weak_acid_titration},
         {"多価酸の化学種分布","段階酸解離定数と酸・塩の投入量。25℃、濃度での理想近似。",polyprotic_speciation},
+        {"溶解度積による水酸化物の溶解","25℃の理想濃度。水酸化物、単価強酸、最終液量を指定し、全量溶解の境界を求める。",hydroxide_dissolution},
+        {"視差距離分布変換","正の距離・視差。測度変換にはヤコビアンの絶対値を使う。",parallax_distribution_model},
+        {"黒点による減光","黒体の全波長放射、見える恒星円盤上の黒点充填率、周辺減光なし。",starspot_dimming_model},
+        {"軌道周期・平衡温度・視線速度の比","同じ主星の軌道。平衡温度には同じアルベドと熱再分配、視線速度には円軌道と質量比・視線角の条件。",orbit_scaling_ratio},
+        {"共面円軌道のトランジット上限","同じ主星を回る共面の円軌道。惑星質量は無視し、完全・かすめの境界を入力で区別する。",orbit_transit_limit},
+        {"ブラックホールの角度","シュワルツシルト時空。遠方小角近似で地平面と理想シャドウの半径・直径を区別する。",black_hole_angular_size},
+        {"スペクトル線の赤方偏移","同じ線の真空波長比、または指定観測帯域の短波長側境界。",spectral_redshift},
         {"測定系列の方向整合","水準ごとの反復平均が指定の期待方向を満たすかを判定する。",measurement_trend_consistency},
         {"スピン方向の固有状態","スピン1/2。固有値の符号と観測方向を指定し、大域位相と全体の規格化を除いた状態を扱う。",spin_direction_eigenstate},
         {"パウリ方向ハミルトニアン","実単位方向 n のパウリ演算子をエネルギー係数でスケールする。",pauli_direction_spectrum},
@@ -2003,7 +2047,7 @@ typedef enum {
     COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA,
     COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
     COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE,
-    COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND
+    COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND, COMPARE_VOLUME, COMPARE_TIME, COMPARE_ANGLE
 } ChoiceMeasure;
 
 typedef struct {
@@ -2238,11 +2282,16 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"μM","unit.micromole-per-litre",CHOICE_CONCENTRATION},
         {"uM","unit.micromole-per-litre",CHOICE_CONCENTRATION},
         {"nM","unit.nanomole-per-litre",CHOICE_CONCENTRATION},
+        {"M☉","unit.nominal-solar-mass",CHOICE_MASS},
         {"M","unit.mole-per-litre",CHOICE_CONCENTRATION},
         {"mL","unit.millilitre",CHOICE_VOLUME},{"ml","unit.millilitre",CHOICE_VOLUME},
         {"cm3","unit.millilitre",CHOICE_VOLUME},{"cm³","unit.millilitre",CHOICE_VOLUME},
         {"g/mol","unit.gram-per-mole",CHOICE_MOLAR_MASS},
         {"g","unit.gram",CHOICE_MASS},
+        {"solar masses","unit.nominal-solar-mass",CHOICE_MASS},
+        {"solar mass","unit.nominal-solar-mass",CHOICE_MASS},
+        {"M_sun","unit.nominal-solar-mass",CHOICE_MASS},
+        {"太陽質量","unit.nominal-solar-mass",CHOICE_MASS},
         {"L","unit.litre",CHOICE_VOLUME},
         {"TeV","unit.teraelectronvolt",CHOICE_ENERGY},
         {"GeV","unit.gigaelectronvolt",CHOICE_ENERGY},
@@ -2273,6 +2322,8 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"μm","unit.micrometre",CHOICE_LENGTH},{"um","unit.micrometre",CHOICE_LENGTH},
         {"nm","unit.nanometre",CHOICE_LENGTH},{"fm","unit.femtometre",CHOICE_LENGTH},
         {"angstroms","unit.angstrom",CHOICE_LENGTH},{"angstrom","unit.angstrom",CHOICE_LENGTH},
+        {"milliangstroms","unit.milliangstrom",CHOICE_LENGTH},{"milliangstrom","unit.milliangstrom",CHOICE_LENGTH},
+        {"mÅ","unit.milliangstrom",CHOICE_LENGTH},
         {"ångström","unit.angstrom",CHOICE_LENGTH},{"Å","unit.angstrom",CHOICE_LENGTH},
         {"オングストローム","unit.angstrom",CHOICE_LENGTH},
         {"parsecs","unit.parsec",CHOICE_LENGTH},{"parsec","unit.parsec",CHOICE_LENGTH},
@@ -3189,6 +3240,7 @@ static bool length_scale(const char *unit,Scalar *scale)
         {"unit.centimetre","1/100"},{"unit.millimetre","1/1000"},
         {"unit.micrometre","1/1000000"},{"unit.nanometre","1/1000000000"},
         {"unit.angstrom","1/10000000000"},
+        {"unit.milliangstrom","1/10000000000000"},
         {"unit.parsec","30856775814913673"},
         {"unit.femtometre","1/1000000000000000"}
     };
@@ -3241,6 +3293,33 @@ static bool entropy_unit(const char *unit)
     return unit && (!strcmp(unit,"unit.joule-per-kelvin") || !strcmp(unit,"unit.boltzmann-constant"));
 }
 
+typedef struct {
+    const char *unit;
+    ChoiceDimension dimension;
+    bool (*scale)(const char *,Scalar *);
+} ChoiceQuantityBasis;
+
+static const ChoiceQuantityBasis *quantity_basis(const char *unit)
+{
+    static const ChoiceQuantityBasis bases[]={
+        {"unit.metre",CHOICE_LENGTH,length_scale},
+        {"unit.litre",CHOICE_VOLUME,volume_litres_scale},
+        {"unit.second",CHOICE_TIME,duration_seconds_scale},
+        {"unit.degree",CHOICE_ANGLE,angle_degree_scale},
+        {"unit.mole-per-litre",CHOICE_CONCENTRATION,concentration_scale}
+    };
+    for (size_t i=0;i<sizeof bases/sizeof *bases;++i)
+        if (!strcmp(bases[i].unit,unit)) return &bases[i];
+    return NULL;
+}
+
+static bool choice_measure_quantity(ChoiceMeasure measure)
+{
+    return measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
+           measure==COMPARE_CONCENTRATION || measure==COMPARE_LENGTH || measure==COMPARE_VOLUME ||
+           measure==COMPARE_TIME || measure==COMPARE_ANGLE || measure==COMPARE_MINIMUM_ENERGY;
+}
+
 static bool choice_quantity_value(ScienceSpan candidate,const char *unit,ChoiceNumber *number,Scalar *scale)
 {
     if (!choice_number(&candidate,number,false)) return false;
@@ -3254,9 +3333,12 @@ static bool choice_quantity_value(ScienceSpan candidate,const char *unit,ChoiceN
             if (!strcmp(unit,"unit.joule-per-kelvin")) *scale=si_boltzmann;
             else if (!scalar_op(scale,&one,&si_boltzmann,MD_MATH_DIVIDE)) return false;
         }
-    } else if (!strcmp(unit,"unit.mole-per-litre")) {
-        if (number->dimension!=CHOICE_CONCENTRATION || !concentration_scale(number->unit,scale)) return false;
-    } else if (!choice_energy_scale(number,unit,scale)) return false;
+    } else {
+        const ChoiceQuantityBasis *basis=quantity_basis(unit);
+        if (basis) {
+            if (number->dimension!=basis->dimension || !basis->scale(number->unit,scale)) return false;
+        } else if (!choice_energy_scale(number,unit,scale)) return false;
+    }
     return scalar_op(&number->value,&number->value,scale,MD_MATH_MULTIPLY);
 }
 
@@ -3264,8 +3346,7 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
                              const Scalar *answer, bool approximate, bool *same)
 {
     ChoiceNumber number = {0};
-    if (measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
-        measure==COMPARE_CONCENTRATION) {
+    if (choice_measure_quantity(measure)) {
         Scalar scale;
         if (!choice_quantity_value(candidate,answer_unit,&number,&scale)) return false;
         if (measure==COMPARE_MAGNITUDE) {
@@ -3305,14 +3386,8 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
     choice_unit(&candidate,&number);
     candidate = choice_trim(candidate);
     if (candidate.begin != candidate.end) return false;
-    if (measure == COMPARE_LENGTH) {
-        Scalar scale;
-        if (number.dimension!=CHOICE_LENGTH || strcmp(answer_unit,"unit.metre") ||
-            !length_scale(number.unit,&scale)) return false;
-        if (!scalar_op(&number.value,&number.value,&scale,MD_MATH_MULTIPLY)) return false;
-        return choice_values_match(answer,&number.value,&scale,(ScienceSpan){literal,literal_end},approximate,same);
-    } else if ((measure==COMPARE_PROBABILITY || measure==COMPARE_DISPLAYED_PROBABILITY) &&
-               number.dimension==CHOICE_PERCENT) {
+    if ((measure==COMPARE_PROBABILITY || measure==COMPARE_DISPLAYED_PROBABILITY) &&
+        number.dimension==CHOICE_PERCENT) {
         static const Scalar percent={"1/100"};
         return scalar_op(&number.value,&number.value,&percent,MD_MATH_MULTIPLY) &&
                choice_values_match(answer,&number.value,&percent,(ScienceSpan){literal,literal_end},
@@ -3469,7 +3544,10 @@ static bool choice_tuple_candidate(ScienceSpan candidate,const ChoiceTuple *tupl
         const ChoiceNumber *v=&values[i];
         const char *unit=tuple->units[i];
         Scalar scale=one,actual=v->value;
-        if (!strcmp(unit,"unit.joule") || !strcmp(unit,"unit.electronvolt")) {
+        const ChoiceQuantityBasis *basis=quantity_basis(unit);
+        if (basis) {
+            if (v->dimension!=basis->dimension || !basis->scale(v->unit,&scale)) return false;
+        } else if (!strcmp(unit,"unit.joule") || !strcmp(unit,"unit.electronvolt")) {
             if (!choice_energy_scale(v,unit,&scale)) return false;
         } else if (!strcmp(unit,"unit.one") && v->dimension==CHOICE_PERCENT) {
             scale=(Scalar){"1/100"};
@@ -4765,6 +4843,9 @@ static const char *choice_forward_scattering(ScienceSpan question,MdWriter *data
 #include "science_equilibrium.h"
 #include "science_acid_base.h"
 #include "science_calibration.h"
+#include "science_orbit_scaling.h"
+#include "science_stellar_observation.h"
+#include "science_redshift.h"
 
 static const char *choice_quantum_linewidth(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                            ChoiceNumber *observed)
@@ -4919,10 +5000,15 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         if (!answer) answer=choice_larmor_formula(question,&data,&measure);
         if (!answer) answer=choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_blackbody(question,&data,&measure);
-        if (!answer) answer=choice_black_hole_entropy(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_black_hole(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_spectral_redshift(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_orbit_scaling(question,&data,&measure);
+        if (!answer) answer=choice_orbit_transit(question,&data,&measure);
+        if (!answer) answer=choice_stellar_observation(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_complex_distribution(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_complex_formation(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_acid_base(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_hydroxide_dissolution(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_measurement_trend(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_mass_dimension(question,&data,&measure);
         if (!answer) answer=choice_magnetic_source(question,&data,&measure);
@@ -4959,9 +5045,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     const char *unit=NULL;
     const char *relation=NULL;
     bool minimum=measure==COMPARE_MINIMUM_ENERGY;
-    bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
-                  measure==COMPARE_CONCENTRATION ||
-                  measure==COMPARE_LENGTH || minimum;
+    bool quantity=choice_measure_quantity(measure);
     bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET ||
                     measure==COMPARE_EIGENSTATE || measure==COMPARE_TREND;
     bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");

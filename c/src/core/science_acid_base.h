@@ -165,15 +165,78 @@ static bool polyprotic_speciation(Model *model,int data,MdWriter *writer)
     return writer->ok && model->proof->ok;
 }
 
-static bool acid_constant(ScienceSpan question,size_t stage,Scalar *value)
+
+static bool hydroxide_dissolution(Model *model,int data,MdWriter *writer)
 {
-    static const char *const names[][4]={
-        {"Ka","K_a","K_{a}",NULL},{"Ka1","Ka_1","K_a1","K_{a1}"},
-        {"Ka2","Ka_2","K_a2","K_{a2}"},{"Ka3","Ka_3","K_a3","K_{a3}"}
-    };
+    const MdJson *json=model->input;
+    Scalar moles,count,ksp,volume,stock,metal;
+    long ions=0;
+    if (!model_shape(model,data,MD_JSON_OBJECT,6u) ||
+        !quantity_in(model,md_json_get(json,data,"水酸化物の物質量"),"unit.mole",&moles) ||
+        !model_number(model,md_json_get(json,data,"水酸化物のOH数"),&count) ||
+        !model_number(model,md_json_get(json,data,"溶解度積"),&ksp) ||
+        !quantity_in(model,md_json_get(json,data,"最終液量"),"unit.litre",&volume) ||
+        !read_concentration_moles_per_litre(model,md_json_get(json,data,"強酸の濃度"),&stock) ||
+        !model_domain(model,scalar_positive(&moles) && scalar_positive(&ksp) &&
+                      scalar_positive(&volume) && scalar_positive(&stock) &&
+                      bounded_integer(&count,&ions) && ions>0L)) return false;
+    double cm,k,v,ca;
+    if (!scalar_op(&metal,&moles,&volume,MD_MATH_DIVIDE) ||
+        !scalar_to_double(&metal,&cm) || !scalar_to_double(&ksp,&k) ||
+        !scalar_to_double(&volume,&v) || !scalar_to_double(&stock,&ca) ||
+        cm<=0.0 || k<=0.0 || v<=0.0 || ca<=0.0)
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+
+    /* With no acid: [OH−]−[H+]=n[M]. The positive root adds two positive terms. */
+    double half_charge=(0.5*(double)ions)*cm;
+    double water_oh=half_charge+hypot(half_charge,1e-7);
+    if (!isfinite(water_oh)) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    double water_log=log10(water_oh);
+    double saturation_log=(log10(k)-log10(cm))/(double)ions;
+    bool needs_acid=saturation_log<water_log;
+    double log_oh=needs_acid ? saturation_log : water_log;
+    double acid_volume=0.0;
+    if (needs_acid) {
+        /* C_acid = n[M]+[H+]−[OH−] = ([OH−]_water+[H+])*(1−[OH−]/[OH−]_water). */
+        double h=pow(10.0,-14.0-log_oh);
+        double fraction=-expm1((log_oh-water_log)*log(10.0));
+        double required=water_oh*fraction+h*fraction;
+        if (!isfinite(required)) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        if (!model_domain(model,required<=ca)) return false;
+        acid_volume=(required/ca)*v;
+        if (acid_volume<=0.0) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    }
+    Scalar ph,acid;
+    if (!scalar_from_double(14.0+log_oh,&ph) || !scalar_from_double(acid_volume,&acid))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+
+    md_write(writer,",");
+    write_named_scalar(writer,"pH",&ph);
+    md_write(writer,",\"必要な酸の体積\":");
+    write_quantity(writer,&acid,"unit.litre");
+    md_write(writer,",\"pHと酸体積\":[");
+    write_quantity(writer,&ph,"unit.one");
+    md_write(writer,",");
+    write_quantity(writer,&acid,"unit.litre");
+    md_write(writer,"],\"溶解条件\":");
+    const char *condition=needs_acid ? "酸を加えた全量溶解の飽和境界" : "添加酸ゼロで全量が溶解";
+    md_quote_n(writer,condition,strlen(condition));
+    md_write(writer,",\"式\":\"Ksp=[M][OH⁻]ⁿ（飽和）。C酸=n[M]+[H⁺]−[OH⁻]。"
+                    "25℃では[H⁺][OH⁻]=10⁻¹⁴。pH=−log10([H⁺]/(1 mol/L))。\","
+                    "\"近似条件\":\"濃度で活量を近似する。一種の金属イオンと完全解離する一価強酸を扱う。"
+                    "従来の酸量式は残存OH⁻がn[M]+[H⁺]より十分小さい場合の近似。\"");
+    write_approximation(model,writer);
+    if (model->conversion_count) md_write(model->proof,",");
+    md_write(model->proof,"{\"関係\":\"溶解度積と結合平衡\","
+                          "\"出所\":\"https://openstax.org/books/chemistry-atoms-first-2e/pages/15-3-coupled-equilibria\"}");
+    return writer->ok && model->proof->ok;
+}
+static bool acid_named_constant(ScienceSpan question,const char *const names[],size_t count,Scalar *value)
+{
     bool found=false;
-    for (size_t i=0;i<4u && names[stage][i];++i) {
-        const char *name=names[stage][i];
+    for (size_t i=0;i<count;++i) {
+        const char *name=names[i];
+        if (!name) continue;
         ScienceSpan remaining=question;
         const char *at;
         while ((at=choice_phrase(remaining,name))!=NULL) {
@@ -188,6 +251,15 @@ static bool acid_constant(ScienceSpan question,size_t stage,Scalar *value)
         }
     }
     return found;
+}
+
+static bool acid_constant(ScienceSpan question,size_t stage,Scalar *value)
+{
+    static const char *const names[][4]={
+        {"Ka","K_a","K_{a}",NULL},{"Ka1","Ka_1","K_a1","K_{a1}"},
+        {"Ka2","Ka_2","K_a2","K_{a2}"},{"Ka3","Ka_3","K_a3","K_{a3}"}
+    };
+    return acid_named_constant(question,names[stage],4u,value);
 }
 
 static bool acid_reference_temperature(const ChoiceNumber *numbers,size_t count)
@@ -314,6 +386,134 @@ static const char *choice_phosphate_speciation(ScienceSpan question,MdWriter *da
     return "指定種濃度";
 }
 
+
+static bool hydroxide_formula(ScienceSpan text,long *count)
+{
+    (void)choice_token(&text,"of");
+    (void)choice_token(&text,"solid");
+    text=choice_trim(text);
+    if (text.begin==text.end || *text.begin<'A' || *text.begin>'Z') return false;
+    ++text.begin;
+    if (text.begin!=text.end && *text.begin>='a' && *text.begin<='z') ++text.begin;
+    *count=1;
+    if (choice_prefix(text,"(OH)")) {
+        text.begin+=4;
+        (void)choice_token(&text,"_");
+        ScienceSpan subscript=text;
+        if (choice_exponent_group(&subscript,count)) text=subscript;
+        else {
+            static const char *const digits[]={"₀","₁","₂","₃","₄","₅","₆","₇","₈","₉"};
+            for (size_t i=0;i<sizeof digits/sizeof *digits;++i)
+                if (choice_token(&text,digits[i])) {
+                    *count=(long)i;
+                    break;
+                }
+        }
+    } else if (choice_prefix(text,"OH")) text.begin+=2;
+    else return false;
+    return *count>0L && (text.begin==text.end ||
+           (!choice_word(*text.begin) && !choice_prefix(text,"·")));
+}
+
+static bool hydroxide_stock(ScienceSpan text)
+{
+    static const char *const acids[]={
+        "strong acid","hydrochloric acid","hydrobromic acid","hydroiodic acid",
+        "nitric acid","perchloric acid","HCl","HBr","HI","HNO3","HClO4","強酸","塩酸","硝酸"
+    };
+    for (size_t i=0;i<sizeof acids/sizeof *acids;++i)
+        if (choice_phrase(text,acids[i])) return true;
+    return false;
+}
+
+static bool hydroxide_acid_volume_requested(ScienceSpan text)
+{
+    static const char *const requests[]={
+        "acid volume","volume of acid","volume of strong acid","volume of the acid",
+        "volume of the strong acid","volume of HCl","how much acid","how much strong acid",
+        "how many milliliters","how many millilitres","酸の体積","酸は何mL","強酸を何mL"
+    };
+    for (size_t i=0;i<sizeof requests/sizeof *requests;++i)
+        if (choice_phrase(text,requests[i])) return true;
+    const char *of=choice_phrase(text,"volume of");
+    if (of && hydroxide_stock((ScienceSpan){of+sizeof "volume of"-1u,text.end})) {
+        ScienceSpan subject=choice_trim((ScienceSpan){of+sizeof "volume of"-1u,text.end});
+        if (!choice_prefix(subject,"the solution") && !choice_prefix(subject,"solution")) return true;
+    }
+    return choice_phrase(text,"volume required") || choice_phrase(text,"volume needed") ||
+           choice_phrase(text,"required volume") ||
+           (choice_phrase(text,"pH and volume") && hydroxide_stock(text));
+}
+static const char *choice_hydroxide_dissolution(ScienceSpan question,MdWriter *data,
+                                               ChoiceMeasure *measure,ChoiceNumber *numbers)
+{
+    static const char *const names[]={"Ksp","K_sp","K_{sp}","溶解度積"};
+    Scalar ksp;
+    if (!acid_named_constant(question,names,sizeof names/sizeof *names,&ksp) ||
+        !hydroxide_stock(question) ||
+        choice_phrase(question,"H2SO4") || choice_phrase(question,"H₂SO₄") ||
+        choice_phrase(question,"sulfuric acid") ||
+        choice_phrase(question,"硫酸") || choice_phrase(question,"diprotic") ||
+        choice_phrase(question,"二価強酸")) return NULL;
+
+    size_t count=choice_observations(question,numbers);
+    if (!acid_reference_temperature(numbers,count)) return NULL;
+    const ChoiceNumber *mass=NULL,*molar=NULL,*volume=NULL,*acid=NULL;
+    long ions=0;
+    for (size_t i=0;i<count;++i) {
+        const ChoiceNumber *item=&numbers[i];
+        ScienceSpan before={i ? numbers[i-1u].end : question.begin,item->begin};
+        ScienceSpan after={item->end,i+1u<count ? numbers[i+1u].begin : question.end};
+        if (item->dimension==CHOICE_MASS) {
+            if (mass || !hydroxide_formula((ScienceSpan){item->end,question.end},&ions)) return NULL;
+            mass=item;
+        } else if (item->dimension==CHOICE_MOLAR_MASS ||
+                   (item->dimension==CHOICE_NUMBER &&
+                    (choice_phrase(before,"molar mass") || choice_phrase(before,"モル質量")))) {
+            if (molar) return NULL;
+            molar=item;
+        } else if (item->dimension==CHOICE_VOLUME) {
+            ScienceSpan solvent=after;
+            bool source_of=choice_token(&solvent,"of");
+            (void)choice_token(&solvent,"の");
+            solvent=choice_trim(solvent);
+            bool stock_volume=source_of &&
+                ((solvent.begin==solvent.end && i+1u<count && numbers[i+1u].dimension==CHOICE_CONCENTRATION) ||
+                 (hydroxide_stock(solvent) && !choice_phrase(solvent,"solution")));
+            if (volume || stock_volume || choice_phrase(before,"initial volume") ||
+                choice_phrase(before,"初期液量") || choice_prefix(solvent,"water") ||
+                choice_prefix(solvent,"水")) return NULL;
+            volume=item;
+        } else if (item->dimension==CHOICE_CONCENTRATION &&
+                   (hydroxide_stock(after) || hydroxide_stock(before) ||
+                    choice_phrase(after,"acid"))) {
+            if (acid) return NULL;
+            acid=item;
+        }
+    }
+    Scalar moles;
+    if (!mass || !molar || !volume || !acid || !scalar_positive(&molar->value) ||
+        !scalar_op(&moles,&mass->value,&molar->value,MD_MATH_DIVIDE)) return NULL;
+
+    bool pH=choice_phrase(question,"pH")!=NULL;
+    bool acid_volume=hydroxide_acid_volume_requested(question);
+    if (!pH && !acid_volume) return NULL;
+    char subscript[24];
+    (void)snprintf(subscript,sizeof subscript,"%ld",ions);
+    md_write(data,"{\"モデル\":\"溶解度積による水酸化物の溶解\",\"水酸化物のOH数\":");
+    md_write(data,subscript);
+    md_write(data,",\"水酸化物の物質量\":");
+    write_quantity(data,&moles,"unit.mole");
+    md_write(data,",\"最終液量\":");
+    write_quantity(data,&volume->value,volume->unit);
+    md_write(data,",\"強酸の濃度\":");
+    write_quantity(data,&acid->value,acid->unit);
+    md_write(data,",");
+    write_named_scalar(data,"溶解度積",&ksp);
+    md_write(data,"}");
+    *measure=pH && acid_volume ? COMPARE_TUPLE : pH ? COMPARE_SCALAR : COMPARE_VOLUME;
+    return pH && acid_volume ? "pHと酸体積" : pH ? "pH" : "必要な酸の体積";
+}
 static const char *choice_acid_base(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                     ChoiceNumber *numbers)
 {
