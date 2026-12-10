@@ -730,6 +730,15 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
                 !check_pop(v,a,&b)) return false;
             return check_push(v,a ? a : b);
         }
+        case 0x1c: {
+            uint32_t count=u32(src);
+            if (src->status!=MD_WASM_OK) return false;
+            if (count!=1) {src->status=MD_WASM_INVALID;return false;}
+            uint8_t kind=type(src);
+            return src->status==MD_WASM_OK && check_pop(v,TYPE_I32,NULL) &&
+                   check_pop(v,kind,NULL) && check_pop(v,kind,NULL) &&
+                   check_push(v,kind);
+        }
         case 0x20: case 0x21: case 0x22: {
             in->index=u32(src);
             if (in->index>=v->local_count) return false;
@@ -1585,7 +1594,7 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             return true;
         }
         case 0x1a: --f->depth;return true;
-        case 0x1b: {
+        case 0x1b: case 0x1c: {
             uint64_t condition=f->stack[--f->depth], other=f->stack[--f->depth];
             if (!condition) f->stack[f->depth-1u]=other;
             return true;
