@@ -3300,21 +3300,52 @@ static const char *choice_character(ScienceSpan span, char ch)
     return memchr(span.begin,ch,(size_t)(span.end-span.begin));
 }
 
-static bool choice_numeric_tuple(ScienceSpan *text, MdWriter *data, size_t *count)
+static bool choice_complex_scalar(ScienceSpan *text,Complex *value)
+{
+    *value=(Complex){zero,zero};
+    bool real=false,imaginary=false;
+    for (size_t terms=0;terms<2u;++terms) {
+        Scalar coefficient;
+        const char *begin=text->begin;
+        if (!pauli_coefficient(text,terms==0u,&coefficient)) return false;
+        bool is_imaginary=choice_token(text,"i") || choice_token(text,"j");
+        if (begin==text->begin && !is_imaginary) return false;
+        if (is_imaginary) {
+            if (imaginary) return false;
+            value->imaginary=coefficient;
+            imaginary=true;
+        } else {
+            if (real) return false;
+            value->real=coefficient;
+            real=true;
+        }
+        ScienceSpan rest=choice_trim(*text);
+        if (rest.begin==rest.end || *rest.begin==',' || *rest.begin==')') {
+            *text=rest;
+            return true;
+        }
+        if (*rest.begin!='+' && *rest.begin!='-') return false;
+        *text=rest;
+    }
+    return false;
+}
+
+static bool choice_complex_tuple(ScienceSpan *text,MdWriter *data,size_t *count)
 {
     if (!choice_token(text,"(")) return false;
-    size_t n = 0;
+    size_t values=0;
     md_write(data,"[");
     for (;;) {
-        Scalar value;
-        if (n == SCIENCE_ORDER_LIMIT || !choice_scalar(text,&value)) return false;
-        if (n++) md_write(data,",");
-        write_scalar(data,&value);
+        if (values==SCIENCE_ORDER_LIMIT) return false;
+        Complex value;
+        if (!choice_complex_scalar(text,&value)) return false;
+        if (values++) md_write(data,",");
+        write_complex(data,&value);
         if (choice_token(text,")")) break;
         if (!choice_token(text,",")) return false;
     }
     md_write(data,"]");
-    *count = n;
+    *count=values;
     return data->ok;
 }
 
@@ -3340,43 +3371,149 @@ static bool same_measurement_time(ScienceSpan text)
     return true;
 }
 
-/* Bind a real column state and the rows of a declared observable. */
-static bool choice_spectral(ScienceSpan question, MdWriter *data)
+typedef struct { const char *begin,*after; ScienceSpan label; } ChoiceMatrixDeclaration;
+
+static const char *choice_matrix_declaration(ScienceSpan text,ChoiceMatrixDeclaration *declaration)
 {
-    const char *state = choice_phrase(question,"column matrix");
-    const char *observable = choice_phrase(question,"observable is represented by matrix");
-    if (!observable) observable = choice_phrase(question,"observable matrix");
-    const char *eigenvalue = choice_phrase(question,"measurement will yield");
-    if (!state || !observable || !eigenvalue || state >= observable || observable >= eigenvalue ||
-        !choice_phrase((ScienceSpan){observable,eigenvalue},"probability") ||
-        !same_measurement_time(question)) return false;
-    const char *vector = choice_character((ScienceSpan){state,observable},'(');
-    if (!vector) return false;
-    ScienceSpan vector_text = {vector,observable};
-    ScienceSpan matrix_text = {observable,eigenvalue};
-    ScienceSpan measure_text = {eigenvalue+strlen("measurement will yield"),question.end};
-    size_t dimension, width;
-    Scalar measured;
-    if (!choice_scalar(&measure_text,&measured)) return false;
-    if (choice_token(&measure_text,"at time")) {
-        measure_text = choice_trim(measure_text);
-        while (measure_text.begin != measure_text.end && choice_word(*measure_text.begin)) ++measure_text.begin;
-    }
-    if (!pauli_end(measure_text)) return false;
-    md_write(data,"{\"状態\":");
-    if (!choice_numeric_tuple(&vector_text,data,&dimension)) return false;
-    md_write(data,",\"観測量\":[");
-    for (size_t row=0;row<dimension;++row) {
-        matrix_text.begin = choice_character(matrix_text,'(');
-        if (!matrix_text.begin) return false;
+    const char *begin=choice_phrase(text,"operator");
+    if (!begin) return NULL;
+    ScienceSpan tail=choice_trim((ScienceSpan){begin+strlen("operator"),text.end});
+    if (choice_token(&tail,"for")) tail=choice_trim(tail);
+    const char *end=tail.begin;
+    while (end!=tail.end && choice_word(*end)) ++end;
+    if (end==tail.begin || end-tail.begin>16) return NULL;
+    declaration->begin=begin;
+    declaration->label=(ScienceSpan){tail.begin,end};
+    declaration->after=end;
+    return begin;
+}
+
+static bool choice_identifier_equal(ScienceSpan left,ScienceSpan right)
+{
+    if (left.end-left.begin!=right.end-right.begin) return false;
+    while (left.begin!=left.end)
+        if (choice_lower(*left.begin++)!=choice_lower(*right.begin++)) return false;
+    return true;
+}
+
+static bool choice_spectral_matrix(ScienceSpan text,size_t order,MdWriter *data)
+{
+    md_write(data,"[");
+    for (size_t row=0;row<order;++row) {
+        text.begin=choice_character(text,'(');
+        if (!text.begin) return false;
+        size_t width;
         if (row) md_write(data,",");
-        if (!choice_numeric_tuple(&matrix_text,data,&width) || width != dimension) return false;
+        if (!choice_complex_tuple(&text,data,&width) || width!=order) return false;
     }
-    if (choice_character(matrix_text,'(')) return false;
-    md_write(data,"],\"固有値\":");
-    write_scalar(data,&measured);
-    md_write(data,"}");
+    if (choice_character(text,'(')) return false;
+    md_write(data,"]");
     return data->ok;
+}
+
+static bool choice_spectral_value_for(ScienceSpan question,ScienceSpan label,Scalar *value)
+{
+    bool found=false;
+    ScienceSpan search=question;
+    const char *at;
+    while ((at=choice_phrase(search,"for"))!=NULL) {
+        ScienceSpan named=choice_trim((ScienceSpan){at+strlen("for"),question.end});
+        const char *end=named.begin;
+        while (end!=named.end && choice_word(*end)) ++end;
+        if (choice_identifier_equal((ScienceSpan){named.begin,end},label)) {
+            const char *value_end=at;
+            while (value_end>question.begin && choice_space(value_end[-1])) --value_end;
+            const char *value_begin=value_end;
+            while (value_begin>question.begin &&
+                   (choice_digit(value_begin[-1]) || strchr("+-./eE",value_begin[-1]))) --value_begin;
+            ScienceSpan prefix={question.begin,value_begin};
+            bool measurement=choice_phrase(prefix,"getting") || choice_phrase(prefix,"get") ||
+                             choice_phrase(prefix,"yielding") || choice_phrase(prefix,"yield") ||
+                             choice_phrase(prefix,"measurement will yield");
+            ScienceSpan amount={value_begin,value_end};
+            Scalar candidate;
+            if (measurement && choice_scalar(&amount,&candidate) && amount.begin==amount.end) {
+                if (found) return false;
+                *value=candidate;
+                found=true;
+            }
+        }
+        search.begin=at+strlen("for");
+    }
+    return found;
+}
+
+static const char *choice_spectral_measurement(ScienceSpan question,Scalar *value)
+{
+    static const char *const phrases[]={"measurement will yield","getting","yielding","yield","get"};
+    const char *found=NULL,*phrase=NULL;
+    for (size_t i=0;i<sizeof phrases/sizeof *phrases;++i) {
+        const char *candidate=choice_phrase(question,phrases[i]);
+        if (candidate && (!found || candidate<found)) { found=candidate; phrase=phrases[i]; }
+    }
+    if (!found) return NULL;
+    ScienceSpan tail={found+strlen(phrase),question.end};
+    if (!choice_scalar(&tail,value)) return NULL;
+    if (choice_token(&tail,"at time")) {
+        tail=choice_trim(tail);
+        while (tail.begin!=tail.end && choice_word(*tail.begin)) ++tail.begin;
+    }
+    if (!pauli_end(tail)) return NULL;
+    return found;
+}
+
+/* Bind one or two named Hermitian observables to the shared exact projector. */
+static bool choice_spectral(ScienceSpan question,MdWriter *data)
+{
+    const char *state=choice_phrase(question,"column matrix");
+    if (!state || !choice_phrase(question,"probability") || !same_measurement_time(question)) return false;
+    ChoiceMatrixDeclaration declarations[2],extra;
+    size_t matrices=0;
+    ScienceSpan search={state+strlen("column matrix"),question.end};
+    while (matrices<2u && choice_matrix_declaration(search,&declarations[matrices])) {
+        if (declarations[matrices].begin<=state) return false;
+        for (size_t i=0;i<matrices;++i)
+            if (choice_identifier_equal(declarations[i].label,declarations[matrices].label)) return false;
+        search.begin=declarations[matrices++].after;
+    }
+    if (choice_matrix_declaration(search,&extra)) return false;
+    const char *observable=choice_phrase(question,"observable is represented by matrix");
+    if (!observable) observable=choice_phrase(question,"observable matrix");
+    if (!matrices && (!observable || observable<=state)) return false;
+    const char *vector_end=matrices ? declarations[0].begin : observable;
+    const char *vector=choice_character((ScienceSpan){state,vector_end},'(');
+    if (!vector) return false;
+
+    MdWriter trial={data->buf,0,data->cap,true};
+    size_t dimension;
+    md_write(&trial,"{\"状態\":");
+    ScienceSpan vector_text={vector,vector_end};
+    if (!choice_complex_tuple(&vector_text,&trial,&dimension)) return false;
+    Scalar measured[2];
+    for (size_t i=0;i<matrices;++i) {
+        const char *end=i+1u<matrices ? declarations[i+1u].begin : question.end;
+        ScienceSpan body={declarations[i].after,end};
+        md_write(&trial,i ? ",\"次の観測量\":" : ",\"観測量\":");
+        if (!choice_spectral_matrix(body,dimension,&trial)) return false;
+        if (!choice_spectral_value_for(question,declarations[i].label,&measured[i]) &&
+            (matrices!=1u || !choice_spectral_measurement(question,&measured[i]))) return false;
+    }
+    if (!matrices) {
+        ScienceSpan body={observable,question.end};
+        md_write(&trial,",\"観測量\":");
+        if (!choice_spectral_matrix(body,dimension,&trial) ||
+            !choice_spectral_measurement(question,&measured[0])) return false;
+    }
+    md_write(&trial,",\"固有値\":");
+    write_scalar(&trial,&measured[0]);
+    if (matrices==2u) {
+        md_write(&trial,",\"次の固有値\":");
+        write_scalar(&trial,&measured[1]);
+    }
+    md_write(&trial,"}");
+    if (!trial.ok) return false;
+    *data=trial;
+    return true;
 }
 
 static bool displayed_resolution(ScienceSpan number,Scalar *resolution)
