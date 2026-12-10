@@ -750,6 +750,10 @@ static bool scalar_positive(const Scalar *value)
 static bool bounded_integer(const Scalar *value, long *out)
 {
     if (strlen(value->text) > 5u || strchr(value->text,'/')) return false;
+    const char *digit=value->text;
+    if (*digit=='+' || *digit=='-') ++digit;
+    if (!*digit) return false;
+    for (;*digit;++digit) if (*digit<'0' || *digit>'9') return false;
     *out = strtol(value->text,NULL,10);
     return true;
 }
@@ -1156,11 +1160,13 @@ static bool exponential_waiting(Model *model, int data, MdWriter *writer)
                  (bounded_integer(&exponent,&power) && scalar_power(&powered,&survival,power));
     if (exact && scalar_op(&result,&one,&powered,MD_MATH_SUBTRACT)) write_scalar(writer,&result);
     else {
-        md_write(writer,"{\"種別\":\"式\",\"演算\":\"1−a^b\",\"底\":");
-        write_scalar(writer,&survival);
-        md_write(writer,",\"指数\":");
-        write_scalar(writer,&exponent);
-        md_write(writer,"}");
+        double base_value,power_value;
+        if (!scalar_to_double(&survival,&base_value) || !scalar_to_double(&exponent,&power_value) ||
+            base_value<=0.0 || base_value>1.0 || power_value<0.0 ||
+            !scalar_from_double(1.0-pow(base_value,power_value),&result))
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        write_scalar(writer,&result);
+        write_approximation(model,writer);
     }
     return writer->ok;
 }
@@ -2551,11 +2557,14 @@ static size_t choice_observations(ScienceSpan question,ChoiceNumber *numbers)
 
 static bool assume_exponential_waiting(ScienceSpan question)
 {
-    return choice_prefix(question,"for a memoryless waiting time,") ||
-           choice_prefix(question,"assuming a memoryless waiting time,") ||
-           choice_prefix(question,"for an exponential waiting time,") ||
-           choice_prefix(question,"assuming an exponential waiting time,") ||
-           choice_prefix(question,"無記憶の待ち時間を仮定して、");
+    bool explicit_model=choice_prefix(question,"for a memoryless waiting time,") ||
+                        choice_prefix(question,"assuming a memoryless waiting time,") ||
+                        choice_prefix(question,"for an exponential waiting time,") ||
+                        choice_prefix(question,"assuming an exponential waiting time,") ||
+                        choice_prefix(question,"無記憶の待ち時間を仮定して、");
+    bool legacy_decay=choice_phrase(question,"decay") && choice_phrase(question,"probability") &&
+                      choice_phrase(question,"next");
+    return explicit_model || legacy_decay;
 }
 
 static bool equal_binary_orbits(ScienceSpan question)
@@ -2634,13 +2643,48 @@ static bool write_waiting_model(MdWriter *data,
     return true;
 }
 
+static bool waiting_model_numbers(const ChoiceNumber *numbers,size_t count,ChoiceNumber ordered[3])
+{
+    size_t percentage=SIZE_MAX,times[2],time_count=0,base=SIZE_MAX;
+    if (count!=3u) return false;
+    for (size_t i=0;i<count;++i) {
+        if (numbers[i].dimension==CHOICE_PERCENT) {
+            if (percentage!=SIZE_MAX) return false;
+            percentage=i;
+        } else if (numbers[i].dimension==CHOICE_TIME && time_count<2u) times[time_count++]=i;
+        else return false;
+    }
+    if (percentage==SIZE_MAX || time_count!=2u) return false;
+    for (size_t i=0;i<2u;++i) {
+        const ChoiceNumber *time=&numbers[times[i]];
+        ScienceSpan between={numbers[percentage].end,time->begin};
+        if (time->begin>=numbers[percentage].end && choice_phrase(between,"within")) {
+            if (base!=SIZE_MAX) return false;
+            base=times[i];
+        }
+    }
+    if (base==SIZE_MAX) {
+        for (size_t i=0;i<2u;++i) {
+            size_t index=times[i];
+            if (numbers[index].end<=numbers[percentage].begin &&
+                (base==SIZE_MAX || numbers[index].end>numbers[base].end)) base=index;
+        }
+    }
+    if (base==SIZE_MAX) base=times[0];
+    ordered[0]=numbers[base];
+    ordered[1]=numbers[percentage];
+    ordered[2]=numbers[times[0]==base ? 1u : 0u];
+    return true;
+}
+
 /* Bind observations to the same typed models used by science documents. */
 static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                 bool conditional,bool grouped_binary)
 {
     bool waiting=assume_exponential_waiting(question);
-    if (conditional && ((premise_presence(question,"memoryless",NULL) |
-                         premise_presence(question,"exponential waiting time",NULL))&PREMISE_DENIED))
+    if ((conditional || waiting) &&
+        ((premise_presence(question,"memoryless",NULL) |
+          premise_presence(question,"exponential waiting time",NULL))&PREMISE_DENIED))
         waiting=false;
     bool binary = equal_binary_orbits(question) &&
                   (choice_phrase(question,"compare binary systems") || choice_phrase(question,"mass ratio") ||
@@ -2659,7 +2703,9 @@ static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasur
     if (waiting==binary) return NULL;
     size_t count=grouped ? 6u : choice_observations(question,numbers);
     if (waiting) {
-        if (!write_waiting_model(data,numbers,count)) return NULL;
+        ChoiceNumber ordered[3];
+        if (!waiting_model_numbers(numbers,count,ordered) ||
+            !write_waiting_model(data,ordered,3u)) return NULL;
         *measure = COMPARE_PROBABILITY;
         return "確率";
     }
