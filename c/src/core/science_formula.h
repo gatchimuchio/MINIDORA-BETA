@@ -1,0 +1,359 @@
+#ifndef MD_SCIENCE_FORMULA_H
+#define MD_SCIENCE_FORMULA_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+
+/* A bounded presentation adapter. Physical domains and identities are checked by the caller. */
+typedef struct {
+    const char *at,*end;
+    char *out;
+    size_t used,capacity;
+} MdFormulaText;
+
+static bool formula_letter(char c)
+{
+    return (c>='a' && c<='z') || (c>='A' && c<='Z');
+}
+
+static bool formula_digit(char c)
+{
+    return c>='0' && c<='9';
+}
+
+static bool formula_take(MdFormulaText *text,const char *token)
+{
+    size_t n=strlen(token);
+    if ((size_t)(text->end-text->at)<n || memcmp(text->at,token,n)) return false;
+    text->at+=n;
+    return true;
+}
+
+static bool formula_command(MdFormulaText *text,const char *token)
+{
+    const char *saved=text->at;
+    if (!formula_take(text,token)) return false;
+    if (text->at!=text->end && formula_letter(*text->at)) {
+        text->at=saved;
+        return false;
+    }
+    return true;
+}
+
+static bool formula_write(MdFormulaText *text,const char *source,size_t n)
+{
+    if (n>=text->capacity-text->used) return false;
+    memcpy(text->out+text->used,source,n);
+    text->used+=n;
+    return true;
+}
+
+static bool formula_put(MdFormulaText *text,const char *token)
+{
+    return formula_write(text,token,strlen(token));
+}
+
+static bool formula_gap(MdFormulaText *text)
+{
+    bool line=false;
+    for (;;) {
+        while (text->at!=text->end && strchr(" \t\r\n",*text->at) && *text->at) {
+            if (*text->at=='\r' || *text->at=='\n') line=true;
+            ++text->at;
+        }
+        if (!formula_take(text," ") && !formula_take(text," ") && !formula_take(text," ") &&
+            !formula_take(text,"\\,") && !formula_take(text,"\\:") && !formula_take(text,"\\;") &&
+            !formula_take(text,"\\!") && !formula_take(text,"\\ ") &&
+            !formula_command(text,"\\quad") && !formula_command(text,"\\qquad")) return line;
+    }
+}
+
+static size_t formula_base_name(MdFormulaText *text,char name[65])
+{
+    static const struct {const char *tex,*unicode,*ascii;} letters[]={
+        {"\\epsilon","ε","eps"},{"\\varepsilon","ϵ","eps"},{"\\mu","μ","mu"},
+        {"\\pi","π","pi"},{"\\Phi","Φ","V"},{"\\phi","φ","V"},{"\\varphi","ϕ","V"}
+    };
+    if (formula_command(text,"\\vec") || formula_command(text,"\\mathbf") ||
+        formula_command(text,"\\boldsymbol")) {
+        (void)formula_gap(text);
+        bool braced=formula_take(text,"{");
+        (void)formula_gap(text);
+        if (text->at==text->end || !strchr("dDvArR",*text->at) || !*text->at) return 0;
+        name[0]=*text->at=='d' ? 'D' : *text->at;
+        ++text->at;
+        if (braced) {
+            (void)formula_gap(text);
+            if (!formula_take(text,"}")) return 0;
+        }
+        name[1]='\0';
+        return 1u;
+    }
+    for (size_t i=0;i<sizeof letters/sizeof *letters;++i) {
+        if (!formula_command(text,letters[i].tex) && !formula_take(text,letters[i].unicode)) continue;
+        size_t bytes=strlen(letters[i].ascii);
+        memcpy(name,letters[i].ascii,bytes+1u);
+        return bytes;
+    }
+    bool styled=formula_command(text,"\\mathrm") || formula_command(text,"\\mathit");
+    if (styled) {
+        (void)formula_gap(text);
+        if (!formula_take(text,"{")) return 0;
+    }
+    const char *first=text->at;
+    if (first==text->end || !formula_letter(*first)) return 0;
+    while (text->at!=text->end && (formula_letter(*text->at) || formula_digit(*text->at))) ++text->at;
+    size_t size=(size_t)(text->at-first);
+    if (size>64u || (styled && !formula_take(text,"}"))) return 0;
+    memcpy(name,first,size);
+    name[size]='\0';
+    return size;
+}
+
+static size_t formula_name(MdFormulaText *text,char name[65])
+{
+    size_t bytes=formula_base_name(text,name);
+    if (!bytes) return 0;
+    if (formula_take(text,"₀")) {
+        if (bytes==64u) return 0;
+        name[bytes++]='0';
+    } else if (formula_take(text,"_")) {
+        (void)formula_gap(text);
+        bool braced=formula_take(text,"{");
+        (void)formula_gap(text);
+        bool styled=formula_command(text,"\\mathrm") || formula_command(text,"\\mathit");
+        if (styled && !formula_take(text,"{")) return 0;
+        const char *first=text->at;
+        size_t width=0;
+        if (formula_command(text,"\\max")) {
+            first="max";
+            width=3u;
+        } else {
+            while (text->at!=text->end && (formula_letter(*text->at) || formula_digit(*text->at))) ++text->at;
+            width=(size_t)(text->at-first);
+        }
+        if (styled && !formula_take(text,"}")) return 0;
+        if (braced) {
+            (void)formula_gap(text);
+            if (!formula_take(text,"}")) return 0;
+        }
+        if (!width || width>64u-bytes) return 0;
+        /* Preserve arbitrary identifier boundaries. These indices have conventional spellings. */
+        bool compact=(!strcmp(name,"v") && width==3u && !memcmp(first,"max",3u)) ||
+                     ((!strcmp(name,"mu") || !strcmp(name,"eps")) && width==1u && *first=='0');
+        if (!compact && width==64u-bytes) return 0;
+        if (!compact) name[bytes++]='_';
+        memcpy(name+bytes,first,width);
+        bytes+=width;
+    }
+    name[bytes]='\0';
+    return bytes;
+}
+
+static bool formula_has_assignment(MdFormulaText text)
+{
+    char name[65];
+    if (!formula_take(&text,"$$") && !formula_take(&text,"$") && !formula_take(&text,"\\("))
+        (void)formula_take(&text,"\\[");
+    (void)formula_gap(&text);
+    if (!formula_name(&text,name)) return false;
+    (void)formula_gap(&text);
+    return formula_take(&text,"=");
+}
+
+static bool formula_dot(MdFormulaText *text)
+{
+    (void)formula_gap(text);
+    return formula_take(text,"·") || formula_take(text,"⋅") || formula_take(text,".") ||
+           formula_command(text,"\\cdot") || formula_command(text,"\\cdotp");
+}
+
+static bool formula_write_name(MdFormulaText *text,char name[65],size_t bytes,bool bare_divisor)
+{
+    if (bytes==1u && (name[0]=='D' || name[0]=='v')) {
+        MdFormulaText rest=*text;
+        char right[65];
+        if (formula_dot(&rest)) {
+            (void)formula_gap(&rest);
+            if (formula_name(&rest,right)==1u &&
+                ((name[0]=='D' && right[0]=='v') || (name[0]=='v' && right[0]=='D'))) {
+                text->at=rest.at;
+                return formula_put(text,"s");
+            }
+        }
+    }
+    /* Juxtaposition of single-letter quantities in conventional physics notation. */
+    for (size_t i=0;i<bytes;++i)
+        if (!strchr("AckdDmqrv",name[i])) return formula_write(text,name,bytes);
+    if (bare_divisor && bytes>1u) return false;
+    for (size_t i=0;i<bytes;++i) {
+        if (i && !formula_put(text,"*")) return false;
+        if (!formula_write(text,name+i,1u)) return false;
+    }
+    return true;
+}
+
+static bool formula_symbols(MdFormulaText *text,char close,unsigned depth);
+
+static bool formula_group(MdFormulaText *text,unsigned depth)
+{
+    (void)formula_gap(text);
+    char close;
+    if (formula_take(text,"{")) close='}';
+    else if (formula_take(text,"(")) close=')';
+    else if (formula_take(text,"[")) close=']';
+    else return false;
+    return formula_symbols(text,close,depth+1u);
+}
+
+static bool formula_number(MdFormulaText *text)
+{
+    const char *first=text->at;
+    while (text->at!=text->end && formula_digit(*text->at)) ++text->at;
+    if (formula_take(text,"."))
+        while (text->at!=text->end && formula_digit(*text->at)) ++text->at;
+    if (text->at==first || (text->at-first==1 && *first=='.')) return false;
+    const char *exponent=text->at;
+    if (formula_take(text,"e") || formula_take(text,"E")) {
+        if (!formula_take(text,"+")) (void)formula_take(text,"-");
+        const char *digits=text->at;
+        while (text->at!=text->end && formula_digit(*text->at)) ++text->at;
+        if (digits==text->at) text->at=exponent;
+    }
+    return formula_write(text,first,(size_t)(text->at-first));
+}
+
+static bool formula_atom(MdFormulaText *text,unsigned depth,bool *bare_divisor)
+{
+    if (formula_command(text,"\\frac") || formula_command(text,"\\dfrac") ||
+        formula_command(text,"\\tfrac")) {
+        *bare_divisor=false;
+        return formula_put(text,"((") && formula_group(text,depth) && formula_put(text,")/(") &&
+               formula_group(text,depth) && formula_put(text,"))");
+    }
+    if (formula_command(text,"sqrt") || formula_command(text,"\\sqrt") || formula_take(text,"√")) {
+        *bare_divisor=false;
+        return formula_put(text,"sqrt(") && formula_group(text,depth) && formula_put(text,")");
+    }
+    if (text->at!=text->end && strchr("([{",*text->at) && *text->at) {
+        if (!text->used || text->out[text->used-1u]!='^') *bare_divisor=false;
+        return formula_put(text,"(") && formula_group(text,depth) && formula_put(text,")");
+    }
+    if (text->at!=text->end && (formula_digit(*text->at) || *text->at=='.')) return formula_number(text);
+    char name[65];
+    size_t bytes=formula_name(text,name);
+    return bytes && formula_write_name(text,name,bytes,*bare_divisor);
+}
+
+static bool formula_superscript(MdFormulaText *text,bool *handled)
+{
+    static const char *const digits[]={"⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"};
+    const char *start=text->at;
+    bool negative=formula_take(text,"⁻");
+    size_t count=0;
+    for (;;) {
+        size_t digit=0;
+        while (digit<10u && !formula_take(text,digits[digit])) ++digit;
+        if (digit==10u) break;
+        if (!count && !formula_put(text,negative ? "^(-" : "^")) return false;
+        char value=(char)('0'+digit);
+        if (!formula_write(text,&value,1u)) return false;
+        ++count;
+    }
+    *handled=count!=0;
+    if (!count) text->at=start;
+    return !count || !negative || formula_put(text,")");
+}
+
+static bool formula_symbols(MdFormulaText *text,char close,unsigned depth)
+{
+    if (depth>20u) return false;
+    unsigned math_delimiter=0;
+    bool atom=false,assignment=false,bare_divisor=false;
+    for (;;) {
+        bool line=formula_gap(text);
+        if (text->at==text->end) return !close && !math_delimiter && atom;
+        if (close && *text->at==close) {
+            ++text->at;
+            return atom;
+        }
+        if (!close && !math_delimiter && line && assignment && atom && formula_has_assignment(*text)) {
+            if (!formula_put(text,";")) return false;
+            atom=assignment=bare_divisor=false;
+        }
+        if (formula_command(text,"\\left") || formula_command(text,"\\bigl")) {
+            (void)formula_gap(text);
+            if (text->at==text->end || (*text->at!='(' && *text->at!='[')) return false;
+        } else if (formula_command(text,"\\right") || formula_command(text,"\\bigr")) {
+            (void)formula_gap(text);
+            if (!close || text->at==text->end || *text->at!=close) return false;
+            ++text->at;
+            return atom;
+        }
+        if (!close && formula_take(text,"$$")) {
+            if (math_delimiter && math_delimiter!=2u) return false;
+            math_delimiter=math_delimiter ? 0u : 2u;
+            continue;
+        }
+        if (!close && formula_take(text,"$")) {
+            if (math_delimiter && math_delimiter!=1u) return false;
+            math_delimiter=math_delimiter ? 0u : 1u;
+            continue;
+        }
+        if (!close && (formula_take(text,"\\(") || formula_take(text,"\\["))) {
+            if (math_delimiter) return false;
+            math_delimiter=text->at[-1]=='(' ? 3u : 4u;
+            continue;
+        }
+        if (!close && (formula_take(text,"\\)") || formula_take(text,"\\]"))) {
+            if (math_delimiter!=(text->at[-1]==')' ? 3u : 4u)) return false;
+            math_delimiter=0;
+            continue;
+        }
+        if (!close && (formula_take(text,",") || formula_take(text,";") || formula_take(text,"\\\\"))) {
+            if (!atom || !formula_put(text,";")) return false;
+            atom=assignment=bare_divisor=false;
+            continue;
+        }
+        if (formula_take(text,"=")) {
+            if (close || assignment || !atom || !formula_put(text,"=")) return false;
+            assignment=true;
+            atom=bare_divisor=false;
+            continue;
+        }
+        const char *operation=NULL;
+        if (formula_take(text,"+") || formula_take(text,"＋")) operation="+";
+        else if (formula_take(text,"-") || formula_take(text,"−")) operation="-";
+        else if (formula_take(text,"**") || formula_take(text,"^")) operation="^";
+        else if (formula_take(text,"*") || formula_take(text,"×") || formula_take(text,"·") ||
+                 formula_take(text,"⋅") ||
+                 formula_command(text,"\\cdot") || formula_command(text,"\\times")) operation="*";
+        else if (formula_take(text,"/") || formula_take(text,"÷")) operation="/";
+        if (operation) {
+            if ((!atom && *operation!='+' && *operation!='-') || !formula_put(text,operation)) return false;
+            if (atom && *operation!='^') bare_divisor=*operation=='/';
+            atom=false;
+            continue;
+        }
+        if (atom) {
+            bool handled;
+            if (!formula_superscript(text,&handled)) return false;
+            if (handled) continue;
+            if (bare_divisor || !formula_put(text,"*")) return false;
+        }
+        if (!formula_atom(text,depth,&bare_divisor)) return false;
+        atom=true;
+    }
+}
+
+static bool md_science_normalize_formula(const char *source,size_t length,char *out,size_t capacity)
+{
+    if (!source || !out || !length || length>8192u || !capacity || memchr(source,0,length)) return false;
+    MdFormulaText text={.at=source,.end=source+length,.out=out,.capacity=capacity};
+    if (!formula_symbols(&text,'\0',0u)) return false;
+    out[text.used]='\0';
+    return true;
+}
+
+#endif

@@ -1,6 +1,7 @@
 #include "special_science.h"
 #include "chat.h"
 #include "relation.h"
+#include "science_formula.h"
 #include "senses.h"
 #include "../common/choice.h"
 
@@ -1572,6 +1573,36 @@ static bool grouped_curve_target(Model *model,int data,MdWriter *writer)
     return writer->ok;
 }
 
+static bool relativistic_oscillator_formula(Model *model,int data,MdWriter *writer)
+{
+    if (!model_shape(model,data,MD_JSON_OBJECT,2u) ||
+        !model_domain(model,true_member(model->input,data,"保存的な調和ポテンシャル"))) return false;
+    md_write(model->proof,"{\"出所\":\"https://arxiv.org/html/1712.09501\",\"箇所\":\"Theoretical background\"}");
+    md_write(writer,",\"エネルギー保存\":\"mc²+k a²/2=γmax mc²\","
+                    "\"式比較\":{\"記号\":[\"c\",\"k\",\"a\",\"m\"],\"正値\":[\"c\",\"k\",\"m\"],"
+                    "\"成分\":[{\"変数\":\"vmax\",\"式\":\"c*sqrt(1-1/(1+k*a^2/(2*m*c^2))^2)\","
+                    "\"主平方根\":true}]},\"記号の意味\":\"a は振幅、k はばね定数、m は静止質量、c は光速。\"");
+    return writer->ok && model->proof->ok;
+}
+
+static bool retarded_potential_formula(Model *model,int data,MdWriter *writer)
+{
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u) ||
+        !model_domain(model,true_member(model->input,data,"真空中の点電荷") &&
+                      true_member(model->input,data,"遅延時刻"))) return false;
+    md_write(model->proof,"{\"出所\":\"https://ocw.mit.edu/courses/8-07-electromagnetism-ii-fall-2012/"
+                          "d936ba66d0231ca4a1904845fba0a473_MIT8_07F12_ln16.pdf#page=2\","
+                          "\"箇所\":\"Liénard–Wiechert potentials, (1)–(4)\"}");
+    md_write(writer,",\"遅延時刻の関係\":\"tr=t−d/c\","
+                    "\"記号の意味\":\"D は遅延位置から観測点への変位、d=|D|>0、v は遅延速度、s=D·v。"
+                    "q は電荷。|v|<c により d*c−s は正。\","
+                    "\"式比較\":{\"記号\":[\"q\",\"c\",\"pi\",\"eps0\",\"mu0\",\"d\",\"s\",\"v\"],"
+                    "\"正値\":[\"c\",\"pi\",\"eps0\",\"mu0\",\"d\"],\"正値式\":[\"d*c-s\",\"d*c+s\"],"
+                    "\"成分\":[{\"変数\":\"V\",\"式\":\"q*c/(4*pi*eps0*(d*c-s))\"},"
+                    "{\"変数\":\"A\",\"式\":\"mu0*q*c*v/(4*pi*(d*c-s))\"}]}");
+    return writer->ok && model->proof->ok;
+}
+
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
     if (!input || !result) return MD_REJECTED;
@@ -1596,6 +1627,8 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"二体崩壊運動学","親粒子は静止し、娘粒子と質量なし粒子へ二体崩壊する。入力エネルギーは同一単位系。",two_body_decay_kinematics},
         {"相対論的崩壊生存率","指数崩壊で、二つの生存確率に対応するローレンツ因子の比を求める。",lorentz_decay_survival},
         {"相対論的移動距離","一定速度の直線運動。崩壊幅は固有系の全幅、生存確率は指数崩壊を仮定した下限。",relativistic_distance},
+        {"相対論的調和振動子","特殊相対論の運動エネルギーと時間によらないフック型ポテンシャル。非散逸。",relativistic_oscillator_formula},
+        {"遅延電磁ポテンシャル","真空中を光速未満で動く点電荷。SIとローレンツゲージ。観測点は電荷と異なる。",retarded_potential_formula},
         {"ボルツマン温度間比","二温度での状態数比。エネルギー差と温度は同じ系の量。",boltzmann_temperature_ratio},
         {"平均自由行程追加散乱","独立な散乱過程を追加した同じビームの比較。",mean_free_path_after_scattering},
         {"反復測定傾き適合","5水準を各3回測定したqPCR標準曲線。指定傾き−3.3の観測差に合う候補を選ぶ。",grouped_curve_target}
@@ -1636,7 +1669,7 @@ typedef enum {
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
-    COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH
+    COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA
 } ChoiceMeasure;
 
 typedef struct {
@@ -2944,10 +2977,14 @@ static bool choice_tuple_candidate(ScienceSpan candidate,const Scalar expected[2
     return true;
 }
 
+typedef struct ScienceFormula ScienceFormula;
+static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,bool *same);
+
 static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMeasure measure,
                                 const char *unit,const Scalar *value,const char *relation,
                                 const Scalar tuple[2],const char *const tuple_units[2],
-                                bool approximate,bool symbolic,size_t *selected,Scalar *fit_score)
+                                bool approximate,bool symbolic,size_t *selected,Scalar *fit_score,
+                                const ScienceFormula *formula)
 {
     static const char *const symbols[]={"R","r","pi"};
     size_t exact=0;
@@ -2955,7 +2992,10 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
     Scalar best={"0"};
     for (size_t i=0;i<count;++i) {
         bool same;
-        if (measure==COMPARE_TUPLE) {
+        if (measure==COMPARE_FORMULA) {
+            if (!formula || !formula_candidate(options[i],formula,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        } else if (measure==COMPARE_TUPLE) {
             if (!tuple || !tuple_units || !choice_tuple_candidate(options[i],tuple,tuple_units,approximate,&same))
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (measure==COMPARE_RELATION) {
@@ -2989,6 +3029,188 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
         return NULL;
     }
     return exact ? "SCIENCE_CHOICE_AMBIGUOUS" : "SCIENCE_CHOICE_NO_MATCH";
+}
+
+enum { FORMULA_SYMBOL_LIMIT=8, FORMULA_PART_LIMIT=2, FORMULA_TEXT_LIMIT=768 };
+
+typedef struct {
+    const char *name,*expression;
+    bool principal_root;
+} ScienceFormulaPart;
+
+struct ScienceFormula {
+    const char *symbols[FORMULA_SYMBOL_LIMIT],*positive[FORMULA_SYMBOL_LIMIT],*positive_factors[FORMULA_SYMBOL_LIMIT];
+    size_t symbol_count,positive_count,factor_count,count;
+    ScienceFormulaPart parts[FORMULA_PART_LIMIT];
+};
+
+static bool formula_result_symbols(const MdJson *json,int array,const char **names,size_t *count)
+{
+    if (!node_kind(json,array,MD_JSON_ARRAY)) return false;
+    *count=size_of(json,array);
+    if (*count>FORMULA_SYMBOL_LIMIT) return false;
+    size_t i=0;
+    for (int item=json->nodes[array].child;item>=0;item=json->nodes[item].next,++i)
+        if (!(names[i]=string_at(json,item))) return false;
+    return true;
+}
+
+static bool formula_result(const MdJson *json,int object,ScienceFormula *formula)
+{
+    int parts=md_json_get(json,object,"成分");
+    if (!node_kind(json,parts,MD_JSON_ARRAY) ||
+        !formula_result_symbols(json,md_json_get(json,object,"記号"),formula->symbols,&formula->symbol_count) ||
+        !formula_result_symbols(json,md_json_get(json,object,"正値"),formula->positive,&formula->positive_count))
+        return false;
+    int factors=md_json_get(json,object,"正値式");
+    if (factors>=0 && !formula_result_symbols(json,factors,formula->positive_factors,&formula->factor_count))
+        return false;
+    formula->count=size_of(json,parts);
+    if (!formula->count || formula->count>FORMULA_PART_LIMIT) return false;
+    size_t i=0;
+    for (int item=json->nodes[parts].child;item>=0;item=json->nodes[item].next,++i) {
+        ScienceFormulaPart *part=&formula->parts[i];
+        part->name=string_at(json,md_json_get(json,item,"変数"));
+        part->expression=string_at(json,md_json_get(json,item,"式"));
+        part->principal_root=true_member(json,item,"主平方根");
+        if (!part->name || !part->expression) return false;
+    }
+    return true;
+}
+
+static const char *formula_close(const char *open,const char *end)
+{
+    size_t depth=0;
+    for (const char *at=open;at<end;++at) {
+        if (*at=='(') ++depth;
+        else if (*at==')' && --depth==0u) return at;
+    }
+    return NULL;
+}
+
+static ScienceSpan formula_unwrap(ScienceSpan expression)
+{
+    while (expression.end-expression.begin>1 && *expression.begin=='(' &&
+           formula_close(expression.begin,expression.end)==expression.end-1) {
+        ++expression.begin;
+        --expression.end;
+    }
+    return expression;
+}
+
+static bool formula_text_is(ScienceSpan text,const char *word)
+{
+    size_t length=strlen(word);
+    return (size_t)(text.end-text.begin)==length && !memcmp(text.begin,word,length);
+}
+
+/* Square only after identifying the principal branch and exterior scale. */
+static bool formula_square(ScienceSpan expression,bool c_units,char *out,size_t capacity,
+                           bool *principal,bool *negative)
+{
+    expression=formula_unwrap(expression);
+    if (expression.begin==expression.end) return false;
+    ScienceSpan full=expression;
+    *negative=*expression.begin=='-';
+    if (*negative || *expression.begin=='+') ++expression.begin;
+    expression=formula_unwrap(expression);
+    const char *root=expression.begin;
+    while (expression.end-root>=5 && memcmp(root,"sqrt(",5u)) ++root;
+    if (expression.end-root<5) {
+        int bytes=snprintf(out,capacity,"%s(%.*s)^2",c_units ? "c^2*" : "",
+                           (int)(full.end-full.begin),full.begin);
+        *principal=false;
+        return bytes>0 && (size_t)bytes<capacity;
+    }
+    const char *close=formula_close(root+4,expression.end);
+    if (!close || close==root+5) return false;
+    ScienceSpan exterior={root,root};
+    if (root!=expression.begin) {
+        if (root[-1]!='*' || close+1!=expression.end) return false;
+        exterior=formula_unwrap((ScienceSpan){expression.begin,root-1});
+    } else if (close+1!=expression.end) {
+        if (close[1]!='*') return false;
+        exterior=formula_unwrap((ScienceSpan){close+2,expression.end});
+    }
+    bool c_factor=formula_text_is(exterior,"c");
+    if (exterior.begin!=exterior.end && !c_factor && !formula_text_is(exterior,"1")) return false;
+    const char *scale=c_factor && c_units ? "c^4*" : c_factor || c_units ? "c^2*" : "";
+    int bytes=snprintf(out,capacity,"%s(%.*s)",scale,(int)(close-(root+5)),root+5);
+    *principal=true;
+    return bytes>0 && (size_t)bytes<capacity;
+}
+
+static bool formula_component_match(const ScienceFormula *formula,const ScienceFormulaPart *part,
+                                    ScienceSpan actual,bool c_units,bool *same)
+{
+    char squared[FORMULA_TEXT_LIMIT+24u],expected[FORMULA_TEXT_LIMIT+24u];
+    const char *right=part->expression;
+    bool principal=false,negative=false;
+    if (part->principal_root) {
+        bool expected_principal,expected_negative;
+        if (!formula_square(actual,c_units,squared,sizeof squared,&principal,&negative) ||
+            !formula_square((ScienceSpan){right,right+strlen(right)},false,expected,sizeof expected,
+                            &expected_principal,&expected_negative) ||
+            !expected_principal || expected_negative) return false;
+        actual=(ScienceSpan){squared,squared+strlen(squared)};
+        right=expected;
+    }
+    if (!md_math_equivalent_rational_expressions(actual.begin,(size_t)(actual.end-actual.begin),
+            right,strlen(right),formula->symbols,formula->symbol_count,formula->positive,formula->positive_count,
+            formula->positive_factors,formula->factor_count,same)) return false;
+    if (part->principal_root && *same) {
+        if (negative && principal) *same=false;
+        else if (!principal) return false;
+    }
+    return true;
+}
+
+static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,bool *same)
+{
+    char normalized[FORMULA_TEXT_LIMIT];
+    if (!md_science_normalize_formula(option.begin,(size_t)(option.end-option.begin),normalized,sizeof normalized))
+        return false;
+    char *cursor=normalized;
+    unsigned matched=0;
+    for (size_t i=0;i<formula->count;++i) {
+        char *next=strchr(cursor,';');
+        if ((next!=NULL)!=(i+1u<formula->count)) return false;
+        if (next) *next='\0';
+        char *equal=strchr(cursor,'=');
+        if (equal && strchr(equal+1,'=')) return false;
+        if (equal) *equal='\0';
+        char *expression=equal ? equal+1 : cursor;
+        if (!*expression) return false;
+        for (char *at=expression;formula->count==1u && *at;++at)
+            if (*at=='A') *at='a'; /* The amplitude is commonly written A or a. */
+        ScienceSpan value={expression,expression+strlen(expression)};
+        bool compared=false,found=false;
+        for (size_t j=0;j<formula->count;++j) {
+            unsigned bit=1u<<(unsigned)j;
+            const ScienceFormulaPart *part=&formula->parts[j];
+            if (matched&bit) continue;
+            bool c_units=equal && part->principal_root && (!strcmp(cursor,"vmax/c") || !strcmp(cursor,"v/c"));
+            bool alias=equal && (part->principal_root ? !strcmp(cursor,"v") :
+                                 (!strcmp(part->name,"V") && !strcmp(cursor,"phi")));
+            if (equal && strcmp(cursor,part->name) && !c_units && !alias) continue;
+            bool identical;
+            if (!formula_component_match(formula,part,value,c_units,&identical)) continue;
+            compared=true;
+            if (identical) {
+                matched|=bit;
+                found=true;
+                break;
+            }
+        }
+        if (!compared) return false;
+        if (!found) {
+            *same=false;
+            return true;
+        }
+        if (next) cursor=next+1;
+    }
+    *same=true;
+    return true;
 }
 
 static void write_identity_comparison(MdWriter *writer)
@@ -3559,7 +3781,7 @@ static void write_calculated_candidate(ConditionalChoice *choice,MdKnowledge *pa
     md_write(&choice->report,"}");
     size_t selected=0;
     const char *problem=choice_match(choice->options,choice->option_count,measure,
-                                     NULL,&answer,NULL,NULL,NULL,false,true,&selected,NULL);
+                                     NULL,&answer,NULL,NULL,NULL,false,true,&selected,NULL,NULL);
     if (!problem) {
         write_selected_choice(choice,selected);
         if (measure==COMPARE_PI) write_identity_comparison(&choice->report);
@@ -3721,6 +3943,37 @@ static bool conditional_choice(MdKnowledge *pack,const char *source,ScienceSpan 
     return true;
 }
 
+static const char *choice_relativistic_formula(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
+{
+    unsigned oscillator=premise_presence(question,"relativistic harmonic oscillator",NULL) |
+                        premise_presence(question,"相対論的調和振動子",NULL);
+    bool speed=choice_phrase(question,"maximum speed") || choice_phrase(question,"maximum velocity") ||
+               choice_phrase(question,"最大速度") || choice_phrase(question,"最大速さ");
+    bool scalar=choice_phrase(question,"scalar potential") || choice_phrase(question,"スカラーポテンシャル");
+    bool vector=choice_phrase(question,"vector potential") || choice_phrase(question,"ベクトルポテンシャル");
+    unsigned retarded=premise_presence(question,"retarded time",NULL) |
+                      premise_presence(question,"earlier time",NULL) |
+                      premise_presence(question,"遅延時刻",NULL);
+    bool named=choice_phrase(question,"Liénard–Wiechert") || choice_phrase(question,"Lienard-Wiechert") ||
+               choice_phrase(question,"リエナール");
+    bool point=choice_phrase(question,"point charge") || choice_phrase(question,"点電荷") ||
+               (choice_phrase(question,"field generating") && choice_phrase(question,"charge"));
+    bool harmonic=(oscillator==PREMISE_AFFIRMED) && speed;
+    bool potentials=scalar && vector && (named || (retarded==PREMISE_AFFIRMED && point)) &&
+                    !(retarded&PREMISE_DENIED);
+    if (harmonic==potentials) return NULL;
+    if (harmonic) {
+        if (choice_phrase(question,"damped") || choice_phrase(question,"dissipative") ||
+            choice_phrase(question,"減衰")) return NULL;
+        md_write(data,"{\"モデル\":\"相対論的調和振動子\",\"保存的な調和ポテンシャル\":true}");
+    } else {
+        if (choice_phrase(question,"dielectric medium") || choice_phrase(question,"誘電体")) return NULL;
+        md_write(data,"{\"モデル\":\"遅延電磁ポテンシャル\",\"真空中の点電荷\":true,\"遅延時刻\":true}");
+    }
+    *measure=COMPARE_FORMULA;
+    return "式比較";
+}
+
 static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,ScienceSpan question,
                                         const ScienceSpan *options,size_t count,bool extended,
                                         bool conditional,MdMathResult *result,
@@ -3747,7 +4000,8 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     else if (spectral) { answer = "確率"; measure = COMPARE_PROBABILITY; }
     else {
         data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
-        answer = choice_model(question,&data,&measure,conditional);
+        answer = choice_relativistic_formula(question,&data,&measure);
+        if (!answer) answer = choice_model(question,&data,&measure,conditional);
         if (!answer) {
             data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
             answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,
@@ -3781,7 +4035,13 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");
     Scalar tuple_values[2];
     const char *tuple_units[2]={NULL,NULL};
-    if (measure==COMPARE_TUPLE) {
+    ScienceFormula formula={0};
+    if (measure==COMPARE_FORMULA) {
+        if (!formula_result(parsed,result_node,&formula)) {
+            result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+            return MD_OK;
+        }
+    } else if (measure==COMPARE_TUPLE) {
         int values_node=result_node;
         if (!node_kind(parsed,values_node,MD_JSON_ARRAY) || size_of(parsed,values_node)!=2u) {
             result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
@@ -3811,7 +4071,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         result_node=md_json_get(parsed,result_node,"値");
     }
     if (measure==COMPARE_RELATION) relation=string_at(parsed,result_node);
-    else if (measure!=COMPARE_TUPLE && ((quantity && !unit) ||
+    else if (measure!=COMPARE_TUPLE && measure!=COMPARE_FORMULA && ((quantity && !unit) ||
              parse_scalar(parsed,result_node,&value) != READ_OK)) {
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         return MD_OK;
@@ -3819,11 +4079,13 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     size_t selected=0;
     Scalar fit_score={"0"};
     const char *problem=choice_match(options,count,measure,unit,
-                                     measure==COMPARE_RELATION || measure==COMPARE_TUPLE ? NULL : &value,
+                                     measure==COMPARE_RELATION || measure==COMPARE_TUPLE ||
+                                     measure==COMPARE_FORMULA ? NULL : &value,
                                      relation,measure==COMPARE_TUPLE ? tuple_values : NULL,
                                      measure==COMPARE_TUPLE ? tuple_units : NULL,
                                      reference!=NULL || quantity || computed_approximate,
-                                     conditional,&selected,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL);
+                                     conditional,&selected,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,
+                                     measure==COMPARE_FORMULA ? &formula : NULL);
     if (problem) {
         result->reason=problem;
         return MD_OK;

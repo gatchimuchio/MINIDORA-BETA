@@ -38,6 +38,15 @@ bool md_math_equivalent_expressions(const char *left,size_t left_bytes,const cha
                                      size_t right_bytes,const char *const *symbols,
                                      size_t symbol_count,bool *same);
 
+/* Exact rational comparison on the caller's domain. Each divisor must have
+   a proved nonzero sign before cancellation. Positive names and factors
+   are facts established by the caller. */
+bool md_math_equivalent_rational_expressions(const char *left,size_t left_bytes,const char *right,
+                                             size_t right_bytes,const char *const *symbols,
+                                             size_t symbol_count,const char *const *positive,
+                                             size_t positive_count,const char *const *positive_factors,
+                                             size_t factor_count,bool *same);
+
 /* Produce an exact numeric term from ASCII integer, decimal or fraction text. */
 bool md_math_amount_from_text(const char *text, size_t length, char value[256]);
 

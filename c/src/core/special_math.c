@@ -1591,13 +1591,27 @@ enum { ALGEBRA_VARIABLES=8, ALGEBRA_TERMS=256, ALGEBRA_INTERMEDIATE=512,
 
 typedef struct { const char *text; size_t bytes; } AlgebraName;
 typedef struct { signed char exponents[ALGEBRA_VARIABLES]; Rational coefficient; } AlgebraTerm;
-typedef struct { AlgebraTerm *terms; size_t count, capacity; unsigned mentioned; } Polynomial;
+typedef struct Polynomial {
+    AlgebraTerm *terms;
+    size_t count, capacity;
+    unsigned mentioned;
+    /* In rational comparison only, the denominator is a plain positive polynomial. */
+    struct Polynomial *denominator;
+    int sign;
+} Polynomial;
+
+typedef struct {
+    const char *const *positive;
+    size_t positive_count, factor_count;
+    const Polynomial *factors;
+} AlgebraDomain;
 
 typedef struct {
     AlgebraName names[ALGEBRA_VARIABLES];
     size_t name_count, nodes, operations;
     const char *reason;
     bool allocation_failed, scalar, compare;
+    const AlgebraDomain *domain;
 } AlgebraWork;
 
 typedef enum { ALGEBRA_TAIL_NAME, ALGEBRA_TAIL_NUMBER, ALGEBRA_TAIL_GROUP, ALGEBRA_TAIL_PI } AlgebraTail;
@@ -1631,6 +1645,10 @@ static bool algebra_arithmetic(AlgebraWork *work, Rational *left, const Rational
 static void polynomial_release(Polynomial *polynomial)
 {
     free(polynomial->terms);
+    if (polynomial->denominator) {
+        free(polynomial->denominator->terms);
+        free(polynomial->denominator);
+    }
     *polynomial=(Polynomial){0};
 }
 
@@ -1777,6 +1795,172 @@ static bool polynomial_power(AlgebraWork *work, Polynomial *base, unsigned expon
     return ok;
 }
 
+static void polynomial_negate(Polynomial *value)
+{
+    for (size_t i=0;i<value->count;++i)
+        value->terms[i].coefficient.negative=!value->terms[i].coefficient.negative;
+    value->sign=-value->sign;
+}
+
+static unsigned positive_symbol_mask(const AlgebraWork *work)
+{
+    unsigned mask=0;
+    for (size_t i=0;i<work->name_count;++i) {
+        AlgebraName name=work->names[i];
+        for (size_t j=0;j<work->domain->positive_count;++j) {
+            const char *positive=work->domain->positive[j];
+            if (positive && strlen(positive)==name.bytes && !memcmp(name.text,positive,name.bytes)) {
+                mask|=1u<<i;
+                break;
+            }
+        }
+    }
+    return mask;
+}
+
+/* Bound an expression by its supplied positive factor times a monomial
+   in positive symbols. The proportionality is proved over exact coefficients. */
+static int polynomial_factor_sign(AlgebraWork *work,const Polynomial *value,unsigned positive,
+                                  const Polynomial *factor)
+{
+    if (value->count!=factor->count) return 0;
+    int shift[ALGEBRA_VARIABLES];
+    for (size_t j=0;j<ALGEBRA_VARIABLES;++j) {
+        shift[j]=value->terms[0].exponents[j]-factor->terms[0].exponents[j];
+        if (shift[j] && !(positive&(1u<<j))) return 0;
+    }
+    Rational ratio=value->terms[0].coefficient;
+    if (!algebra_arithmetic(work,&ratio,&factor->terms[0].coefficient,
+                            MD_MATH_DIVIDE,ALGEBRA_COEFFICIENT_WORDS)) return 0;
+    for (size_t i=1;i<value->count;++i) {
+        for (size_t j=0;j<ALGEBRA_VARIABLES;++j)
+            if (value->terms[i].exponents[j]-factor->terms[i].exponents[j]!=shift[j]) return 0;
+        Rational scaled=factor->terms[i].coefficient;
+        if (!algebra_arithmetic(work,&scaled,&ratio,MD_MATH_MULTIPLY,ALGEBRA_COEFFICIENT_WORDS) ||
+            !exact_equal(&scaled,&value->terms[i].coefficient)) return 0;
+    }
+    return ratio.negative ? -1 : 1;
+}
+
+static int factored_polynomial_sign(AlgebraWork *work,const Polynomial *value,unsigned positive)
+{
+    for (size_t i=0;i<work->domain->factor_count;++i) {
+        int sign=polynomial_factor_sign(work,value,positive,&work->domain->factors[i]);
+        if (sign || work->reason) return sign;
+    }
+    return 0;
+}
+
+/* A same-sign sum is strict when at least one summand is nonzero
+   and every other monomial is of the same sign or zero on the domain. */
+static int fraction_sign(AlgebraWork *work,const Polynomial *value)
+{
+    if (value->sign || !value->count) return value->sign;
+    unsigned positive=positive_symbol_mask(work);
+    bool negative=value->terms[0].coefficient.negative,strict=false;
+    for (size_t i=0;i<value->count;++i) {
+        const AlgebraTerm *term=&value->terms[i];
+        if (term->coefficient.negative!=negative)
+            return factored_polynomial_sign(work,value,positive);
+        bool term_strict=true;
+        for (size_t j=0;j<ALGEBRA_VARIABLES;++j) {
+            int exponent=term->exponents[j];
+            if (!exponent || (positive&(1u<<j))) continue;
+            if (exponent<0 || exponent%2) return factored_polynomial_sign(work,value,positive);
+            term_strict=false;
+        }
+        strict=strict || term_strict;
+    }
+    return strict ? (negative ? -1 : 1) : factored_polynomial_sign(work,value,positive);
+}
+
+static bool fraction_reciprocal(AlgebraWork *work,Polynomial *value)
+{
+    if (!value->count) return algebra_fail(work,algebra_zero_divisor);
+    int sign=fraction_sign(work,value);
+    if (!sign) return algebra_fail(work,algebra_unsupported);
+    Polynomial *denominator=malloc(sizeof *denominator);
+    if (!denominator) {
+        work->allocation_failed=true;
+        return false;
+    }
+    Polynomial *previous=value->denominator;
+    if (previous) {
+        *denominator=*value;
+        *value=*previous;
+        free(previous);
+    } else {
+        Polynomial numerator={0};
+        if (!polynomial_insert(work,&numerator,(AlgebraTerm){.coefficient=small_number(1)})) {
+            free(denominator);
+            polynomial_release(&numerator);
+            return false;
+        }
+        *denominator=*value;
+        *value=numerator;
+    }
+    denominator->denominator=NULL;
+    value->denominator=denominator;
+    if (sign<0) {
+        polynomial_negate(denominator);
+        polynomial_negate(value);
+    }
+    value->sign=sign;
+    return true;
+}
+
+static bool fraction_binary(AlgebraWork *work,Polynomial *left,Polynomial *right,MdMathOperation op)
+{
+    bool add=op==MD_MATH_ADD || op==MD_MATH_SUBTRACT;
+    if (op==MD_MATH_DIVIDE && !right->denominator && right->count==1u) {
+        int sign=fraction_sign(work,right);
+        if (!sign) return algebra_fail(work,algebra_unsupported);
+        left->sign=fraction_sign(work,left)*sign;
+        return polynomial_divide(work,left,right);
+    }
+    if (op==MD_MATH_DIVIDE && !fraction_reciprocal(work,right)) return false;
+    int left_sign=fraction_sign(work,left),right_sign=fraction_sign(work,right);
+    if (op==MD_MATH_SUBTRACT) right_sign=-right_sign;
+    Polynomial *left_denominator=left->denominator,*right_denominator=right->denominator;
+    left->denominator=NULL;
+    right->denominator=NULL;
+    bool ok;
+    if (add) {
+        ok=(!right_denominator || polynomial_multiply(work,left,right_denominator)) &&
+           (!left_denominator || polynomial_multiply(work,right,left_denominator)) &&
+           polynomial_sum(work,left,right,op==MD_MATH_SUBTRACT);
+        left->sign=left_sign==right_sign ? left_sign : 0;
+    } else {
+        ok=polynomial_multiply(work,left,right);
+        left->sign=left_sign*right_sign;
+    }
+    left->denominator=left_denominator;
+    right->denominator=right_denominator;
+    if (ok && right_denominator) {
+        if (left_denominator) ok=polynomial_multiply(work,left_denominator,right_denominator);
+        else {
+            left->denominator=right_denominator;
+            right->denominator=NULL;
+        }
+    }
+    return ok;
+}
+
+static bool fraction_power(AlgebraWork *work,Polynomial *base,unsigned exponent,bool inverse)
+{
+    if (inverse && !fraction_reciprocal(work,base)) return false;
+    /* Unknown 0^0 cannot acquire a domain merely by exponent reduction. */
+    int sign=fraction_sign(work,base);
+    if (!exponent && !sign) return algebra_fail(work,algebra_unsupported);
+    Polynomial *denominator=base->denominator;
+    base->denominator=NULL;
+    bool ok=polynomial_power(work,base,exponent) &&
+            (!denominator || polynomial_power(work,denominator,exponent));
+    base->denominator=denominator;
+    base->sign=!exponent ? 1 : (exponent%2u ? sign : sign*sign);
+    return ok;
+}
+
 static uint32_t algebra_character(const char *at, size_t *width)
 {
     unsigned char first=(unsigned char)*at;
@@ -1920,12 +2104,17 @@ static bool parse_polynomial_atom(AlgebraParser *parser, unsigned depth, Polynom
     return polynomial_insert(parser->work,out,term);
 }
 
-static bool parse_polynomial_exponent(AlgebraParser *parser, unsigned depth, unsigned *out)
+static bool parse_polynomial_exponent(AlgebraParser *parser, unsigned depth, unsigned *out,bool *inverse)
 {
     if (!algebra_node(parser,depth)) return false;
     if (algebra_take(parser,'(')) {
-        return parse_polynomial_exponent(parser,depth+1u,out) &&
+        return parse_polynomial_exponent(parser,depth+1u,out,inverse) &&
             (algebra_take(parser,')') || algebra_fail(parser->work,algebra_unsupported));
+    }
+    if (parser->work->domain) {
+        *inverse=algebra_take(parser,'-');
+        if (!*inverse) (void)algebra_take(parser,'+');
+        algebra_skip_space(parser);
     }
     const char *start=parser->at;
     unsigned exponent=0;
@@ -1974,9 +2163,7 @@ static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polyno
     bool negative=algebra_take(parser,'-');
     if (negative || algebra_take(parser,'+')) {
         if (!parse_polynomial_unary(parser,depth+1u,out)) return false;
-        if (negative) {
-            for (size_t i=0;i<out->count;++i) out->terms[i].coefficient.negative=!out->terms[i].coefficient.negative;
-        }
+        if (negative) polynomial_negate(out);
         return true;
     }
     if (!parse_polynomial_atom(parser,depth+1u,out)) return false;
@@ -1988,10 +2175,12 @@ static bool parse_polynomial_unary(AlgebraParser *parser, unsigned depth, Polyno
     if (!algebra_node(parser,depth)) return false;
     if (parser->work->scalar) return parse_scalar_power(parser,depth+1u,out);
     unsigned exponent;
-    if (!parse_polynomial_exponent(parser,depth+1u,&exponent)) return false;
+    bool inverse=false;
+    if (!parse_polynomial_exponent(parser,depth+1u,&exponent,&inverse)) return false;
     if (parser->work->compare && !out->count && !exponent)
         return algebra_fail(parser->work,algebra_invalid);
     parser->tail=ALGEBRA_TAIL_NUMBER;
+    if (parser->work->domain) return fraction_power(parser->work,out,exponent,inverse && exponent);
     return polynomial_power(parser->work,out,exponent);
 }
 
@@ -2038,6 +2227,8 @@ static bool parse_polynomial_product(AlgebraParser *parser, unsigned depth, Poly
         bool ok=algebra_node(parser,depth) && parse_polynomial_unary(parser,depth,&right);
         if (ok) {
             if (remainder) ok=scalar_remainder(parser->work,out,&right);
+            else if (parser->work->domain)
+                ok=fraction_binary(parser->work,out,&right,divide ? MD_MATH_DIVIDE : MD_MATH_MULTIPLY);
             else if (divide) ok=polynomial_divide(parser->work,out,&right);
             else ok=polynomial_multiply(parser->work,out,&right);
         }
@@ -2053,8 +2244,12 @@ static bool parse_polynomial_expression(AlgebraParser *parser, unsigned depth, P
         bool subtract_right=algebra_take(parser,'-');
         if (!subtract_right && !algebra_take(parser,'+')) return true;
         Polynomial right={0};
-        bool ok=algebra_node(parser,depth) && parse_polynomial_product(parser,depth,&right) &&
-                polynomial_sum(parser->work,out,&right,subtract_right);
+        bool ok=algebra_node(parser,depth) && parse_polynomial_product(parser,depth,&right);
+        if (ok) {
+            if (parser->work->domain)
+                ok=fraction_binary(parser->work,out,&right,subtract_right ? MD_MATH_SUBTRACT : MD_MATH_ADD);
+            else ok=polynomial_sum(parser->work,out,&right,subtract_right);
+        }
         polynomial_release(&right);
         if (!ok) return false;
     }
@@ -2342,6 +2537,42 @@ bool md_math_equivalent_expressions(const char *left,size_t left_bytes,const cha
     if (comparable) *same=polynomial_equal(&a,&b);
     polynomial_release(&a);
     polynomial_release(&b);
+    return comparable;
+}
+
+bool md_math_equivalent_rational_expressions(const char *left,size_t left_bytes,const char *right,
+                                             size_t right_bytes,const char *const *symbols,
+                                             size_t symbol_count,const char *const *positive,
+                                             size_t positive_count,const char *const *positive_factors,
+                                             size_t factor_count,bool *same)
+{
+    if (!same || (positive_count && !positive) || (factor_count && !positive_factors) ||
+        positive_count>ALGEBRA_VARIABLES || factor_count>ALGEBRA_VARIABLES) return false;
+    AlgebraWork work={.compare=true};
+    Polynomial factors[ALGEBRA_VARIABLES]={{0}},a={0},b={0};
+    AlgebraDomain domain={positive,positive_count,factor_count,factors};
+    bool comparable=true;
+    for (size_t i=0;i<factor_count && comparable;++i) {
+        const char *factor=positive_factors[i];
+        comparable=factor && read_polynomial(&work,factor,strlen(factor),&factors[i]) && factors[i].count;
+    }
+    work.domain=&domain;
+    if (comparable) comparable=read_polynomial(&work,left,left_bytes,&a) &&
+                              read_polynomial(&work,right,right_bytes,&b) && !work.reason &&
+                              algebra_comparison_symbols(&work,symbols,symbol_count);
+    if (comparable) {
+        Polynomial *a_denominator=a.denominator,*b_denominator=b.denominator;
+        a.denominator=NULL;
+        b.denominator=NULL;
+        comparable=(!b_denominator || polynomial_multiply(&work,&a,b_denominator)) &&
+                   (!a_denominator || polynomial_multiply(&work,&b,a_denominator));
+        a.denominator=a_denominator;
+        b.denominator=b_denominator;
+    }
+    if (comparable) *same=polynomial_equal(&a,&b);
+    polynomial_release(&a);
+    polynomial_release(&b);
+    for (size_t i=0;i<factor_count;++i) polynomial_release(&factors[i]);
     return comparable;
 }
 
