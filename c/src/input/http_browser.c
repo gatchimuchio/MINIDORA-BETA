@@ -60,7 +60,7 @@ typedef struct {
     bool has_length,has_host,has_origin,has_token,has_authorization,has_content_type,has_accept,has_cookie,has_forwarded_host,has_forwarded_proto;
 } HttpRequest;
 
-typedef struct { HttpWriter *writer; bool first; } HistoryWriter;
+typedef struct { HttpWriter *writer; MdSession *session; bool first; } HistoryWriter;
 
 static void writer_bytes(HttpWriter *writer,const char *text,size_t size)
 {
@@ -316,7 +316,7 @@ static bool send_response_extra(HttpSocket socket,unsigned status,const char *re
         "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
         "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n"
         "Permissions-Policy: camera=(), microphone=(self), geolocation=()\r\n"
-        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; "
+        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; media-src blob:; "
         "script-src 'self' 'nonce-%s'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
         "%s%s%s\r\n",
         status,reason,content_type,body_size,token,
@@ -687,12 +687,32 @@ static unsigned parse_wave_request(const char *body,size_t body_size,MdJson *jso
     return default_budget(json,md_json_get(json,0,"budget"))?0u:422u;
 }
 
-static bool write_result(HttpSocket socket,MdStatus status,MdResult *result,const char *token)
+static bool stored_wave_result(const MdSession *session,const char *wire,char result_id[MD_ID_LIMIT+1u])
+{
+    if (!session || !wire || !result_id) return false;
+    MdJson json;
+    if (!md_json_parse(&json,wire,strlen(wire))) return false;
+    int node=md_json_get(&json,0,"識別");
+    if (node<0 || json.nodes[node].kind!=MD_JSON_STRING || !json.nodes[node].text_len ||
+        json.nodes[node].text_len>MD_ID_LIMIT ||
+        memchr(json.nodes[node].text,'\0',json.nodes[node].text_len)) return false;
+    memcpy(result_id,json.nodes[node].text,json.nodes[node].text_len);
+    result_id[json.nodes[node].text_len]='\0';
+    const void *data=NULL;
+    size_t bytes=0;
+    return md_session_binary_result(session,result_id,&data,&bytes) &&
+           md_artifact_valid(MD_ARTIFACT_WAV,data,bytes);
+}
+
+static bool write_result(HttpSocket socket,MdSession *session,MdStatus status,
+                         MdResult *result,const char *token)
 {
     char *body=malloc(HTTP_RESPONSE_CAP);
     if (!body) return send_error(socket,500,"Internal Server Error","Response allocation failed",token);
     HttpWriter writer={body,0,HTTP_RESPONSE_CAP,true};
     char number[24];
+    char audio_id[MD_ID_LIMIT+1u];
+    bool has_audio=stored_wave_result(session,result->wire,audio_id);
     int n=snprintf(number,sizeof number,"%u",(unsigned)status);
     writer_text(&writer,"{\"api_version\":");
     writer_json(&writer,MINIDORA_C_API_VERSION);
@@ -705,6 +725,8 @@ static bool write_result(HttpSocket socket,MdStatus status,MdResult *result,cons
     writer_text(&writer,",\"wire\":"); writer_json(&writer,result->wire);
     writer_text(&writer,",\"state\":"); writer_json(&writer,result->state_wire);
     writer_text(&writer,",\"effect\":"); writer_json(&writer,result->effect_wire);
+    writer_text(&writer,",\"audio_result\":");
+    if (has_audio) writer_json(&writer,audio_id); else writer_text(&writer,"null");
     writer_text(&writer,"}");
     bool ok=writer.ok && send_response(socket,200,"OK","application/json; charset=utf-8",
                                        body,writer.size,token);
@@ -722,7 +744,8 @@ static bool json_text(const MdJson *json,int object,const char *key,const char *
     return true;
 }
 
-static bool write_stream_record(HttpWriter *writer,MdStatus status,const MdResult *result,
+static bool write_stream_record(HttpWriter *writer,MdSession *session,MdStatus status,
+                                const MdResult *result,
                                 const char *input_id,unsigned input_version)
 {
     if (!result->wire || !result->text || status==MD_ERROR) return false;
@@ -737,6 +760,8 @@ static bool write_stream_record(HttpWriter *writer,MdStatus status,const MdResul
     if (status==MD_REJECTED || !strcmp(adoption,"不採用")) lifecycle="REJECT";
     else if (!strcmp(state,"取消") || !strcmp(state,"取消済み")) lifecycle="CANCEL";
     else if (!strcmp(state,"回答確定") && !strcmp(adoption,"採用")) lifecycle="COMMIT";
+    char audio_id[MD_ID_LIMIT+1u];
+    bool has_audio=stored_wave_result(session,result->wire,audio_id);
     writer_text(writer,"{\"id\":"); writer_json(writer,id);
     writer_text(writer,",\"input_id\":"); writer_json(writer,input_id);
     writer_text(writer,",\"input_version\":");
@@ -747,13 +772,16 @@ static bool write_stream_record(HttpWriter *writer,MdStatus status,const MdResul
     writer_text(writer,",\"lifecycle\":"); writer_json(writer,lifecycle);
     writer_text(writer,",\"text\":"); writer_json(writer,result->text);
     writer_text(writer,",\"reason\":"); writer_json(writer,reason);
+    writer_text(writer,",\"audio_result\":");
+    if (has_audio) writer_json(writer,audio_id); else writer_text(writer,"null");
     writer_text(writer,",\"guarantee\":\"UNKNOWN\",\"calculation\":null,\"content_plan\":null,\"render\":null,\"receipts\":[],\"evidence\":[],\"dependencies\":[],\"actor_memory_revision\":null,\"execution_graph_ref\":null,\"branch_outcomes\":[],\"c_wire\":");
     writer_text(writer,result->wire);
     writer_text(writer,"}");
     return writer->ok;
 }
 
-static bool send_stream_result(HttpSocket socket,MdStatus status,const MdResult *result,
+static bool send_stream_result(HttpSocket socket,MdSession *session,MdStatus status,
+                               const MdResult *result,
                                const char *case_id,const char *input_id,unsigned input_version,
                                const MdUtterance *utterance,const char *token)
 {
@@ -791,7 +819,7 @@ static bool send_stream_result(HttpSocket socket,MdStatus status,const MdResult 
         writer_text(&writer,"event: final\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
         writer_json(&writer,stream_id);
         writer_text(&writer,",\"phase\":\"FINAL\",\"result\":");
-        (void)write_stream_record(&writer,status,result,input_id,input_version);
+        (void)write_stream_record(&writer,session,status,result,input_id,input_version);
         if (utterance) {
             writer_text(&writer,",\"recognition\":{\"text\":");
             writer_json(&writer,utterance->text);
@@ -851,6 +879,8 @@ static bool history_row(void *context,bool inherited,const char *origin,const ch
     input=md_json_get(&json,body,"原文");
     if (input<0 || json.nodes[input].kind!=MD_JSON_STRING) return true;
     HttpWriter *writer=history->writer;
+    char audio_id[MD_ID_LIMIT+1u];
+    bool has_audio=stored_wave_result(history->session,decision,audio_id);
     if (!history->first) writer_text(writer,",");
     history->first=false;
     writer_text(writer,"{\"input\":");
@@ -859,6 +889,8 @@ static bool history_row(void *context,bool inherited,const char *origin,const ch
     writer_json(writer,rendered);
     writer_text(writer,",\"decision\":");
     writer_json(writer,decision);
+    writer_text(writer,",\"audio_result\":");
+    if (has_audio) writer_json(writer,audio_id); else writer_text(writer,"null");
     writer_text(writer,inherited?",\"inherited\":true}":",\"inherited\":false}");
     return writer->ok;
 }
@@ -868,7 +900,6 @@ static void writer_json_preview(HttpWriter *writer,const char *text);
 static bool inherited_history_row(void *context,bool inherited,const char *origin,
                                   const char *decision,const char *rendered)
 {
-    (void)decision;
     if (!inherited) return true;
     HistoryWriter *history=context;
     MdJson json;
@@ -876,10 +907,14 @@ static bool inherited_history_row(void *context,bool inherited,const char *origi
     int body=md_json_get(&json,0,"本体"),input=md_json_get(&json,body,"原文");
     if (input<0 || json.nodes[input].kind!=MD_JSON_STRING) return false;
     HttpWriter *writer=history->writer;
+    char audio_id[MD_ID_LIMIT+1u];
+    bool has_audio=stored_wave_result(history->session,decision,audio_id);
     if (!history->first) writer_text(writer,",");
     history->first=false;
     writer_text(writer,"{\"input\":");writer_json_preview(writer,json.nodes[input].text);
     writer_text(writer,",\"text\":");writer_json_preview(writer,rendered);
+    writer_text(writer,",\"audio_result\":");
+    if (has_audio) writer_json(writer,audio_id); else writer_text(writer,"null");
     writer_text(writer,"}");
     return writer->ok;
 }
@@ -890,14 +925,14 @@ static bool send_history(HttpSocket socket,MdSession *session,const char *token)
     if (!body) return send_error(socket,500,"Internal Server Error","History allocation failed",token);
     HttpWriter writer={body,0,HTTP_RESPONSE_CAP,true};
     writer_text(&writer,"{\"rows\":[");
-    HistoryWriter history={&writer,true};
+    HistoryWriter history={&writer,session,true};
     bool read=md_session_history(session,false,1,NULL,history_row,&history);
     if (!read) {
         free(body);
         return send_error(socket,409,"Conflict","History could not be read",token);
     }
     writer_text(&writer,"],\"inherited\":[");
-    HistoryWriter inherited={&writer,true};
+    HistoryWriter inherited={&writer,session,true};
     read=md_session_history(session,true,1,NULL,inherited_history_row,&inherited);
     if (!read) {
         free(body);
@@ -1328,20 +1363,23 @@ static const char *browser_page_template=
     "<script nonce=\"%s\">const token=%s,english=%s,waveEnabled=%s,log=document.getElementById('log'),input=document.getElementById('input'),button=document.getElementById('send'),wave=document.getElementById('wave'),waveButton=document.getElementById('wave-send');"
     "const micStart=document.getElementById('mic-start'),micStop=document.getElementById('mic-stop'),micDiscard=document.getElementById('mic-discard'),micStatus=document.getElementById('mic-status');"
     "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.',wave:'Choose a 16 kHz, 16-bit mono PCM WAV no longer than ten seconds.',sendWave:'Send WAV',micUnsupported:'Microphone recording is unavailable in this browser.',micDenied:'Microphone access was not granted.',micFailed:'Could not record audio.',micEmpty:'No audio was recorded.',micReady:'Recording ready to send.',micFull:'Recording limit reached. Ready to send.',micRecording:'Recording. Select stop when finished.',micStarting:'Waiting for microphone access.'}:{retry:'通信結果が不明です。同じ入力を再送してください。',error:'ミニドラに接続できません。',wave:'16 kHz・16 bit・モノラルPCM WAV（最長10秒）を選択してください。',sendWave:'音声を送信',micUnsupported:'このブラウザーではマイク録音を使えません。',micDenied:'マイクへのアクセスが許可されませんでした。',micFailed:'録音できませんでした。',micEmpty:'音声が録音されていません。',micReady:'録音しました。送信できます。',micFull:'録音上限に達しました。送信できます。',micRecording:'録音中です。話し終えたら停止してください。',micStarting:'マイクの使用許可を待っています。'};"
-    "function row(cls,text){const d=document.createElement('div');d.className='row '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;}"
+    "const waveUrls=new Set();addEventListener('pagehide',()=>{for(const url of waveUrls)URL.revokeObjectURL(url);waveUrls.clear();});"
+    "function audioOutput(parent,id){if(!id)return;const controls=document.createElement('div'),play=document.createElement('button'),status=document.createElement('span');controls.style.marginTop='.5rem';play.type='button';play.textContent=english?'Play or save WAV':'WAVを再生／保存';"
+    "play.addEventListener('click',async()=>{play.disabled=true;status.textContent='';try{const r=await fetch('/api/wave',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id})});if(!r.ok)throw new Error(english?'Saved WAV is unavailable.':'保存済みWAVが見つかりません。');const url=URL.createObjectURL(await r.blob());waveUrls.add(url);const audio=document.createElement('audio');audio.controls=true;audio.src=url;const save=document.createElement('a');save.href=url;save.download='minidora.wav';save.textContent=english?'Download WAV':'WAVを保存';save.style.marginInlineStart='.5rem';controls.replaceChildren(audio,save);}catch(e){status.textContent=e instanceof Error?e.message:(english?'Could not retrieve the saved WAV.':'保存済みWAVを取得できません。');play.disabled=false;}});controls.append(play,status);parent.appendChild(controls);}"
+    "function row(cls,text,audioId){const d=document.createElement('div');d.className='row '+cls;d.textContent=text;log.appendChild(d);audioOutput(d,audioId);log.scrollTop=log.scrollHeight;}"
     "let pending=null,pendingWave=null;try{pending=JSON.parse(sessionStorage.getItem('minidora.pending')||'null');}catch(e){}"
-    "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of (d.inherited||[]).reverse()){row('user',x.input);row('bot',x.text);}for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text);}}catch(e){}}"
+    "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of (d.inherited||[]).reverse()){row('user',x.input);row('bot',x.text,x.audio_result);}for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text,x.audio_result);}}catch(e){}}"
     "history();if(pending){input.value=pending.input;row('user',pending.input);row('bot',labels.retry);}"
     "document.getElementById('form').addEventListener('submit',async e=>{e.preventDefault();if(!pending){const text=input.value;if(!text.trim())return;pending={id:'browser-'+crypto.randomUUID(),input:text};sessionStorage.setItem('minidora.pending',JSON.stringify(pending));row('user',text);}"
     "button.disabled=true;try{const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id:pending.id,version:1,input:pending.input})});"
-    "const d=await r.json();if(r.status<500){row('bot',d.text||'');pending=null;sessionStorage.removeItem('minidora.pending');input.value='';}else row('bot',labels.retry);}"
+    "const d=await r.json();if(r.status<500){row('bot',d.text||'',d.audio_result);pending=null;sessionStorage.removeItem('minidora.pending');input.value='';}else row('bot',labels.retry);}"
     "catch(e){row('bot',labels.error);}finally{button.disabled=false;input.focus();}});"
     "waveButton.disabled=!waveEnabled;if(waveEnabled)waveButton.addEventListener('click',async()=>{const file=microphoneFile||wave.files[0];if(!file||waveButton.disabled||waveSending)return;waveSending=true;updateMicrophoneControls();try{const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.length||bytes.length>324096)throw new Error(labels.wave);"
     "const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join(''),inputId=pendingWave&&pendingWave.digest===digest?pendingWave.id:'browser-'+crypto.randomUUID();pendingWave={digest,id:inputId};"
     "const response=await fetch('/v1/execute/wave/stream',{method:'POST',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+token,Accept:'text/event-stream','Content-Type':'application/json'},"
     "body:JSON.stringify({actor_id:document.body.dataset.actor,case_id:document.body.dataset.case,input_id:inputId,input_version:1,wave:Array.from(bytes),budget:{max_input_bytes:256000,max_evidence_bytes:2000000,max_actions:32,deadline_ms:30000}})}),raw=await response.text();"
     "if(!response.ok){let message=raw;try{message=JSON.parse(raw).text||raw;}catch(e){}throw new Error(message);}let final=null,failure=null;for(const block of raw.trim().split(/\\r?\\n\\r?\\n/)){let event='',data=[];for(const line of block.split(/\\r?\\n/)){if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data.push(line.slice(5).trim());}if(event==='final')final=JSON.parse(data.join('\\n'));else if(event==='error')failure=JSON.parse(data.join('\\n'));}"
-    "if(failure)throw new Error(failure.error||labels.error);if(!final||!final.result||final.result.input_id!==inputId)throw new Error(labels.error);row('user',final.recognition&&final.recognition.text||file.name);row('bot',final.result.text||'');pendingWave=null;if(file===microphoneFile){microphoneFile=null;micStatus.textContent='';}else wave.value='';}catch(e){row('bot',e instanceof Error?e.message:labels.error);}finally{waveSending=false;updateMicrophoneControls();}});"
+    "if(failure)throw new Error(failure.error||labels.error);if(!final||!final.result||final.result.input_id!==inputId)throw new Error(labels.error);row('user',final.recognition&&final.recognition.text||file.name);row('bot',final.result.text||'',final.result.audio_result);pendingWave=null;if(file===microphoneFile){microphoneFile=null;micStatus.textContent='';}else wave.value='';}catch(e){row('bot',e instanceof Error?e.message:labels.error);}finally{waveSending=false;updateMicrophoneControls();}});"
     "%s</script></body></html>";
 
 static bool make_browser_page(char page[HTTP_BROWSER_PAGE_CAP],const char *locale,const char *token,const char *nonce,
@@ -1729,6 +1767,22 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
         return send_error(client,403,"Forbidden","Same-origin token or bearer authorization required",token);
     bool case_fork=!strcmp(request.path,"/v1/cases/fork");
     bool case_history=!strcmp(request.path,"/v1/cases/history");
+    if (!strcmp(request.path,"/api/wave")) {
+        if (preview_root || strcmp(request.method,"POST"))
+            return send_error(client,404,"Not Found","Route not found",token);
+        if (!request.has_content_type || strcmp(request.content_type,"application/json") || !body_size)
+            return send_error(client,415,"Unsupported Media Type","Expected a WAV result ID",token);
+        MdJson json;
+        const char *id=NULL;
+        const void *wave=NULL;
+        size_t wave_size=0;
+        if (!md_json_parse(&json,data+header_end,body_size) || !required_id(&json,0,"id",&id))
+            return send_error(client,400,"Bad Request","WAV result ID is invalid",token);
+        if (!md_session_binary_result(session,id,&wave,&wave_size) ||
+            !md_artifact_valid(MD_ARTIFACT_WAV,wave,wave_size))
+            return send_error(client,404,"Not Found","Stored WAV result was not found",token);
+        return send_response(client,200,"OK","audio/wav",wave,wave_size,token);
+    }
     if (case_fork || case_history) {
         if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
         if (strcmp(request.method,"POST")) return send_error(client,404,"Not Found","Route not found",token);
@@ -1776,7 +1830,7 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
         if (status!=MD_OK) return send_stream_error(client,case_id,id,token);
         MdResult result={0};
         status=md_session_submit_voice_keyed(session,&utterance,id,version,MD_CURRENT_TURN,&result);
-        bool sent=send_stream_result(client,status,&result,case_id,id,version,&utterance,token);
+        bool sent=send_stream_result(client,session,status,&result,case_id,id,version,&utterance,token);
         md_result_release(&result);
         return sent;
     }
@@ -1807,8 +1861,8 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
         }
         MdResult result={0};
         MdStatus status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
-        bool sent=legacy_stream ? send_stream_result(client,status,&result,conversation,id,version,NULL,token) :
-                                 write_result(client,status,&result,token);
+        bool sent=legacy_stream ? send_stream_result(client,session,status,&result,conversation,id,version,NULL,token) :
+                                 write_result(client,session,status,&result,token);
         md_result_release(&result);
         return sent;
     }
@@ -1841,7 +1895,7 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
     }
     MdResult result={0};
     MdStatus status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
-    bool sent=write_result(client,status,&result,token);
+    bool sent=write_result(client,session,status,&result,token);
     md_result_release(&result);
     if (visitor) md_session_close(visitor);
     (void)locale;
