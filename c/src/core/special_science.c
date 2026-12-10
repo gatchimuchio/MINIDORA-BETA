@@ -1209,6 +1209,27 @@ static bool molar_quantity(Model *model, int node, const char *base, const char 
     return prefix_factor(model,out,quantity.unit,base,factor);
 }
 
+static bool concentration_scale(const char *unit,Scalar *scale)
+{
+    if (!strcmp(unit,"unit.mole-per-litre")) *scale=one;
+    else if (!strcmp(unit,"unit.millimole-per-litre")) *scale=(Scalar){"1/1000"};
+    else if (!strcmp(unit,"unit.micromole-per-litre")) *scale=(Scalar){"1/1000000"};
+    else if (!strcmp(unit,"unit.nanomole-per-litre")) *scale=(Scalar){"1/1000000000"};
+    else return false;
+    return true;
+}
+
+static bool read_concentration_moles_per_litre(Model *model,int node,Scalar *out)
+{
+    Quantity quantity;
+    Scalar scale;
+    if (!model_quantity(model,node,&quantity)) return false;
+    if (!concentration_scale(quantity.unit,&scale)) return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+    *out=quantity.value;
+    return !strcmp(quantity.unit,"unit.mole-per-litre") ||
+           prefix_factor(model,out,quantity.unit,"unit.mole-per-litre",&scale);
+}
+
 static bool solution_equivalents(Model *model, int row, Scalar *equivalents, bool *is_acid)
 {
     const MdJson *json = model->input;
@@ -1217,10 +1238,9 @@ static bool solution_equivalents(Model *model, int row, Scalar *equivalents, boo
     if (!side || (strcmp(side,"酸") && strcmp(side,"塩基"))) return model_stop(model,"SCIENCE_INPUT_INVALID");
     *is_acid = !strcmp(side,"酸");
     Scalar volume, concentration, count, moles;
-    static const Scalar milli = {"1/1000"};
     if (!quantity_in(model,md_json_get(json,row,"体積"),"unit.litre",&volume) ||
-        !molar_quantity(model,md_json_get(json,row,"濃度"),"unit.mole-per-litre","unit.millimole-per-litre",
-                        &milli,&concentration) || !model_number(model,md_json_get(json,row,"当量数"),&count)) return false;
+        !read_concentration_moles_per_litre(model,md_json_get(json,row,"濃度"),&concentration) ||
+        !model_number(model,md_json_get(json,row,"当量数"),&count)) return false;
     return model_domain(model,scalar_positive(&volume) && scalar_positive(&concentration) && scalar_positive(&count)) &&
            scalar_op(&moles,&volume,&concentration,MD_MATH_MULTIPLY) &&
            scalar_op(equivalents,&moles,&count,MD_MATH_MULTIPLY);
@@ -1398,10 +1418,12 @@ static bool spin_partition(Model *model, int data, MdWriter *writer)
 static bool two_fragment_energy_partition(Model *model, int data, MdWriter *writer)
 {
     const MdJson *json=model->input;
-    Scalar initial,fraction,ratio,available,denominator,heavy,light;
+    bool relative=md_json_get(json,data,"相対論補正")>=0;
+    Scalar initial,fraction,ratio,released_fraction,available,denominator,heavy,light;
     const char *unit=NULL;
     int fraction_order_zero,fraction_order_one,ratio_order_one;
-    if (!model_shape(model,data,MD_JSON_OBJECT,4u) ||
+    if (!model_shape(model,data,MD_JSON_OBJECT,relative ? 5u : 4u) ||
+        (relative && !model_domain(model,true_member(json,data,"相対論補正"))) ||
         !read_energy(model,md_json_get(json,data,"初期エネルギー"),&unit,&initial) ||
         !model_number(model,md_json_get(json,data,"静止質量割合"),&fraction) ||
         !model_number(model,md_json_get(json,data,"質量比"),&ratio)) return false;
@@ -1411,8 +1433,8 @@ static bool two_fragment_energy_partition(Model *model, int data, MdWriter *writ
         return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
     if (!model_domain(model,scalar_positive(&initial) && fraction_order_zero>=0 &&
                       fraction_order_one<=0 && ratio_order_one>=0)) return false;
-    if (!scalar_op(&available,&one,&fraction,MD_MATH_SUBTRACT) ||
-        !scalar_op(&available,&initial,&available,MD_MATH_MULTIPLY) ||
+    if (!scalar_op(&released_fraction,&one,&fraction,MD_MATH_SUBTRACT) ||
+        !scalar_op(&available,&initial,&released_fraction,MD_MATH_MULTIPLY) ||
         !scalar_op(&denominator,&ratio,&one,MD_MATH_ADD) ||
         !scalar_op(&heavy,&available,&denominator,MD_MATH_DIVIDE) ||
         !scalar_op(&light,&available,&ratio,MD_MATH_MULTIPLY) ||
@@ -1425,7 +1447,28 @@ static bool two_fragment_energy_partition(Model *model, int data, MdWriter *writ
     md_write(writer,",\"軽い断片の運動エネルギー\":");
     write_quantity(writer,&light,unit);
     md_write(writer,",\"式\":\"Q=E₀(1−f), K重=Q/(r+1), K軽=rQ/(r+1)\"");
-    return writer->ok;
+    if (relative) {
+        static const Scalar two={"2"};
+        Scalar increment,mass_difference,heavy_relative,light_relative;
+        if (!model_domain(model,scalar_positive(&fraction)) ||
+            !scalar_op(&mass_difference,&ratio,&one,MD_MATH_SUBTRACT) ||
+            !scalar_op(&increment,&heavy,&mass_difference,MD_MATH_MULTIPLY) ||
+            !scalar_op(&increment,&increment,&released_fraction,MD_MATH_MULTIPLY) ||
+            !scalar_op(&increment,&increment,&two,MD_MATH_DIVIDE) ||
+            !scalar_op(&heavy_relative,&heavy,&increment,MD_MATH_ADD) ||
+            !scalar_op(&light_relative,&light,&increment,MD_MATH_SUBTRACT)) return false;
+        if (model->conversion_count) md_write(model->proof,",");
+        md_write(model->proof,"{\"出所\":\"https://pdg.lbl.gov/2025/reviews/rpp2024-rev-kinematics.pdf#page=3\","
+                              "\"箇所\":\"49.4.2 Two-body decays, Eq. (49.16)\"}");
+        md_write(writer,",\"重い断片の相対論的運動エネルギー\":");
+        write_quantity(writer,&heavy_relative,unit);
+        md_write(writer,",\"軽い断片の相対論的運動エネルギー\":");
+        write_quantity(writer,&light_relative,unit);
+        md_write(writer,",\"古典値との差の大きさ\":");
+        write_quantity(writer,&increment,unit);
+        md_write(writer,",\"補正式\":\"ΔK=Q(1−f)(r−1)/(2(r+1))。重い断片に足し、軽い断片から引く。\"");
+    }
+    return writer->ok && model->proof->ok;
 }
 
 static bool two_body_decay_kinematics(Model *model,int data,MdWriter *writer)
@@ -1856,6 +1899,8 @@ static bool black_hole_entropy(Model *model,int data,MdWriter *writer);
 static bool anisotropic_oscillator_spectrum(Model *model,int data,MdWriter *writer);
 static bool interaction_mass_dimension(Model *model,int data,MdWriter *writer);
 static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer);
+static bool complex_formation_equilibrium(Model *model,int data,MdWriter *writer);
+static bool spin_direction_eigenstate(Model *model,int data,MdWriter *writer);
 
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
@@ -1877,7 +1922,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"完全中和","入力が示す当量数で完全に中和し、指定モル反応熱を使う。混合や希釈の熱は含めない。",neutralization},
         {"球面放射束","球面と放射状の場は同心で、場の大きさは指定されたべき則に従う。球面の法線は外向き。",spherical_flux},
         {"イジング分配和","二値スピンの有限系。E=−Σ Jᵢⱼ sᵢsⱼ−Σ hᵢ sᵢ。指定された結合と外場を使う。",spin_partition},
-        {"二断片分裂エネルギー","非相対論的二体分裂。二片の運動量の大きさは等しく、質量比は重い断片/軽い断片。静止質量割合は初期エネルギーに対する割合。",two_fragment_energy_partition},
+        {"二断片分裂エネルギー","親の静止系で二体に分かれる。質量比は重い断片/軽い断片。静止質量割合は初期エネルギーに対する割合。補正指定時は相対論値と古典値を比較する。",two_fragment_energy_partition},
         {"二体崩壊運動学","親粒子は静止し、娘粒子と質量なし粒子へ二体崩壊する。入力エネルギーは同一単位系。",two_body_decay_kinematics},
         {"相対論的崩壊生存率","指数崩壊で、二つの生存確率に対応するローレンツ因子の比を求める。",lorentz_decay_survival},
         {"相対論的移動距離","一定速度の直線運動。崩壊幅は固有系の全幅、生存確率は指数崩壊を仮定した下限。",relativistic_distance},
@@ -1899,6 +1944,8 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"異方的調和振動子の準位","独立な調和振動の方向ごとの準位の和。角振動数は正、量子数は非負整数。",anisotropic_oscillator_spectrum},
         {"相互作用項の質量次元","自然単位と正準運動項に基づくパワーカウンティング。",interaction_mass_dimension},
         {"磁気電荷を含むマクスウェル方程式","磁気電荷・電流を仮定した真空中の古典場の方程式。",magnetic_source_maxwell},
+        {"一対一錯形成の平衡","与えられた条件で有効な一対一の濃度生成定数と金属・配位子の全濃度。",complex_formation_equilibrium},
+        {"スピン方向の固有状態","スピン1/2。固有値の符号と観測方向を指定し、大域位相と全体の規格化を除いた状態を扱う。",spin_direction_eigenstate},
         {"パウリ方向ハミルトニアン","実単位方向 n のパウリ演算子をエネルギー係数でスケールする。",pauli_direction_spectrum},
         {"量子ビットのブロッホベクトル","トレース1の正半定値エルミートな2次元密度行列。",qubit_bloch_model},
         {"スピン成分測定","スピン1/2の状態と測定方向を指定する。期待値はℏの係数。",spin_component_model},
@@ -1946,7 +1993,7 @@ typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
     COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA,
     COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
-    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET
+    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE
 } ChoiceMeasure;
 
 typedef struct {
@@ -2172,6 +2219,15 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"J/mol","unit.joule-per-mole",CHOICE_MOLAR_HEAT},
         {"mmol/L","unit.millimole-per-litre",CHOICE_CONCENTRATION},
         {"mol/L","unit.mole-per-litre",CHOICE_CONCENTRATION},
+        {"µmol/L","unit.micromole-per-litre",CHOICE_CONCENTRATION},
+        {"μmol/L","unit.micromole-per-litre",CHOICE_CONCENTRATION},
+        {"umol/L","unit.micromole-per-litre",CHOICE_CONCENTRATION},
+        {"nmol/L","unit.nanomole-per-litre",CHOICE_CONCENTRATION},
+        {"mM","unit.millimole-per-litre",CHOICE_CONCENTRATION},
+        {"µM","unit.micromole-per-litre",CHOICE_CONCENTRATION},
+        {"μM","unit.micromole-per-litre",CHOICE_CONCENTRATION},
+        {"uM","unit.micromole-per-litre",CHOICE_CONCENTRATION},
+        {"nM","unit.nanomole-per-litre",CHOICE_CONCENTRATION},
         {"M","unit.mole-per-litre",CHOICE_CONCENTRATION},
         {"mL","unit.millilitre",CHOICE_VOLUME},{"ml","unit.millilitre",CHOICE_VOLUME},
         {"L","unit.litre",CHOICE_VOLUME},
@@ -2705,7 +2761,8 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     const char *probability_model=choice_probability_model(question,data,measure);
     if (probability_model) return probability_model;
     bool fission=choice_phrase(question,"fission") ||
-                 (choice_phrase(question,"split") && choice_phrase(question,"fragment"));
+                 (choice_phrase(question,"split") &&
+                  (choice_phrase(question,"fragment") || choice_phrase(question,"fragments")));
     bool neutral = choice_phrase(question,"enthalpy of neutralization") != NULL;
     bool at_rest=choice_phrase(question,"stationary") || choice_phrase(question,"at rest");
     bool decay=choice_phrase(question,"decay") != NULL;
@@ -2758,46 +2815,48 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     }
     *measure=COMPARE_ENERGY;
     if (fission) {
-        const char *mass_ratio=choice_phrase(question,"mass ratio");
-        const char *more_massive=choice_phrase(question,"more massive");
-        const char *rest_masses=choice_phrase(question,"rest masses");
-        const char *rest_masses_hyphenated=choice_phrase(question,"rest-masses");
-        const char *initial_energy=choice_phrase(question,"initial rest-mass energy");
-        if (!initial_energy) initial_energy=choice_phrase(question,"initial rest mass energy");
-        if (!initial_energy) initial_energy=choice_phrase(question,"initial energy");
-        if (count!=3u || (!mass_ratio && !more_massive) ||
-            (!rest_masses && !rest_masses_hyphenated) || !initial_energy) return NULL;
-        size_t ratio_index=0,percent_index=0,energy_index=0;
-        bool ratio_found=false,percent_found=false,energy_found=false;
+        bool classical=choice_phrase(question,"classical") || choice_phrase(question,"nonrelativistic") ||
+                       choice_phrase(question,"non-relativistic");
+        bool relativistic=premise_presence(question,"relativistic",NULL)==PREMISE_AFFIRMED &&
+                          !choice_phrase(question,"non-relativistic");
+        bool difference=classical && (choice_phrase(question,"correction") || choice_phrase(question,"difference") ||
+                                       choice_phrase(question,"error") || choice_phrase(question,"differ"));
+        if (classical && relativistic && !difference) return NULL;
+        const ChoiceNumber *ratio=NULL,*retained=NULL,*initial=NULL;
         for (size_t i=0;i<count;++i) {
-            if (values[i].dimension==CHOICE_NUMBER && !ratio_found) {
-                ratio_index=i;
-                ratio_found=true;
-            } else if (values[i].dimension==CHOICE_PERCENT && !percent_found) {
-                percent_index=i;
-                percent_found=true;
-            } else if (values[i].dimension==CHOICE_ENERGY && !energy_found) {
-                energy_index=i;
-                energy_found=true;
-            } else return NULL;
+            const ChoiceNumber *number=&values[i];
+            ScienceSpan prefix={i ? values[i-1u].end : question.begin,number->begin};
+            ScienceSpan suffix=choice_trim((ScienceSpan){number->end,i+1u<count ? values[i+1u].begin : question.end});
+            const ChoiceNumber **slot=NULL;
+            if (number->dimension==CHOICE_NUMBER &&
+                (choice_phrase(prefix,"mass ratio") || choice_phrase(suffix,"times more massive")==suffix.begin))
+                slot=&ratio;
+            else if (number->dimension==CHOICE_PERCENT &&
+                     (choice_phrase(prefix,"rest masses") || choice_phrase(prefix,"rest-masses")))
+                slot=&retained;
+            else if (number->dimension==CHOICE_ENERGY &&
+                     (choice_phrase(prefix,"initial energy") || choice_phrase(prefix,"rest-mass energy") ||
+                      choice_phrase(prefix,"rest mass energy")))
+                slot=&initial;
+            if (slot) {
+                if (*slot) return NULL;
+                *slot=number;
+            }
         }
-        const char *ratio_anchor=mass_ratio ? mass_ratio : more_massive;
-        const char *rest_anchor=rest_masses ? rest_masses : rest_masses_hyphenated;
-        if (!ratio_found || !percent_found || !energy_found ||
-            (mass_ratio && values[ratio_index].begin<ratio_anchor) ||
-            (!mass_ratio && more_massive && values[ratio_index].end>more_massive) ||
-            values[percent_index].begin<rest_anchor || values[energy_index].begin<initial_energy)
-            return NULL;
+        if (!ratio || !retained || !initial) return NULL;
         static const Scalar hundred={"100"};
         Scalar fraction;
-        if (!scalar_op(&fraction,&values[percent_index].value,&hundred,MD_MATH_DIVIDE)) return NULL;
+        if (!scalar_op(&fraction,&retained->value,&hundred,MD_MATH_DIVIDE)) return NULL;
         md_write(data,"{\"モデル\":\"二断片分裂エネルギー\",\"初期エネルギー\":");
-        write_quantity(data,&values[energy_index].value,values[energy_index].unit);
+        write_quantity(data,&initial->value,initial->unit);
         md_write(data,",\"静止質量割合\":");
         write_scalar(data,&fraction);
         md_write(data,",\"質量比\":");
-        write_scalar(data,&values[ratio_index].value);
+        write_scalar(data,&ratio->value);
+        if (difference || (relativistic && !classical)) md_write(data,",\"相対論補正\":true");
         md_write(data,"}");
+        if (difference) return "古典値との差の大きさ";
+        if (relativistic && !classical) return "重い断片の相対論的運動エネルギー";
         return "重い断片の運動エネルギー";
     }
     if (photons) {
@@ -3181,6 +3240,8 @@ static bool choice_quantity_value(ScienceSpan candidate,const char *unit,ChoiceN
             if (!strcmp(unit,"unit.joule-per-kelvin")) *scale=si_boltzmann;
             else if (!scalar_op(scale,&one,&si_boltzmann,MD_MATH_DIVIDE)) return false;
         }
+    } else if (!strcmp(unit,"unit.mole-per-litre")) {
+        if (number->dimension!=CHOICE_CONCENTRATION || !concentration_scale(number->unit,scale)) return false;
     } else if (!choice_energy_scale(number,unit,scale)) return false;
     return scalar_op(&number->value,&number->value,scale,MD_MATH_MULTIPLY);
 }
@@ -3189,7 +3250,8 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
                              const Scalar *answer, bool approximate, bool *same)
 {
     ChoiceNumber number = {0};
-    if (measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY) {
+    if (measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
+        measure==COMPARE_CONCENTRATION) {
         Scalar scale;
         if (!choice_quantity_value(candidate,answer_unit,&number,&scale)) return false;
         if (measure==COMPARE_MAGNITUDE) {
@@ -3407,6 +3469,7 @@ typedef struct ScienceFormula ScienceFormula;
 static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,bool *same);
 static bool power_counting_candidate(ScienceSpan option,const Scalar *expected,bool *same);
 static bool magnetic_source_choice_relation(ScienceSpan option,const char *expected,bool *same);
+static bool spin_eigenstate_candidate(ScienceSpan option,const char *expected,bool *same);
 
 static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMeasure measure,
                                 const char *unit,const Scalar *value,const char *relation,
@@ -3431,6 +3494,9 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
             if (!relation || !relation_equal(options[i],relation,&same)) continue;
         } else if (measure==COMPARE_RELATION_SET) {
             if (!relation || !magnetic_source_choice_relation(options[i],relation,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        } else if (measure==COMPARE_EIGENSTATE) {
+            if (!relation || !spin_eigenstate_candidate(options[i],relation,&same))
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (measure==COMPARE_POWER_COUNTING) {
             if (!value || !power_counting_candidate(options[i],value,&same))
@@ -3476,7 +3542,8 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
     return exact ? "SCIENCE_CHOICE_AMBIGUOUS" : "SCIENCE_CHOICE_NO_MATCH";
 }
 
-enum { FORMULA_SYMBOL_LIMIT=8, FORMULA_PART_LIMIT=2, FORMULA_TEXT_LIMIT=768 };
+enum { FORMULA_SYMBOL_LIMIT=8, FORMULA_PART_LIMIT=2, FORMULA_TEXT_LIMIT=768,
+       FORMULA_ALIAS_LIMIT=4, FORMULA_ROOT_LIMIT=4 };
 
 typedef struct {
     const char *name,*expression;
@@ -3487,8 +3554,9 @@ struct ScienceFormula {
     const char *symbols[FORMULA_SYMBOL_LIMIT],*positive[FORMULA_SYMBOL_LIMIT],*positive_factors[FORMULA_SYMBOL_LIMIT];
     const char *angle;
     size_t symbol_count,positive_count,factor_count,count;
-    struct { const char *name,*expression; } aliases[FORMULA_PART_LIMIT];
-    size_t alias_count;
+    struct { const char *name,*expression; } aliases[FORMULA_ALIAS_LIMIT];
+    struct { const char *name,*radicand; } roots[FORMULA_ROOT_LIMIT];
+    size_t alias_count,root_count;
     ScienceFormulaPart parts[FORMULA_PART_LIMIT];
 };
 
@@ -3516,7 +3584,7 @@ static bool formula_result(const MdJson *json,int object,ScienceFormula *formula
     formula->angle=string_at(json,md_json_get(json,object,"角度"));
     int aliases=md_json_get(json,object,"略記");
     if (aliases>=0) {
-        if (!node_kind(json,aliases,MD_JSON_OBJECT) || size_of(json,aliases)>FORMULA_PART_LIMIT)
+        if (!node_kind(json,aliases,MD_JSON_OBJECT) || size_of(json,aliases)>FORMULA_ALIAS_LIMIT)
             return false;
         for (int item=json->nodes[aliases].child;item>=0;item=json->nodes[item].next) {
             const char *expression=string_at(json,item);
@@ -3524,6 +3592,20 @@ static bool formula_result(const MdJson *json,int object,ScienceFormula *formula
             size_t i=formula->alias_count++;
             formula->aliases[i].name=json->nodes[item].key;
             formula->aliases[i].expression=expression;
+        }
+    }
+    int roots=md_json_get(json,object,"正根");
+    if (roots>=0) {
+        if (!node_kind(json,roots,MD_JSON_OBJECT) || size_of(json,roots)>FORMULA_ROOT_LIMIT) return false;
+        for (int item=json->nodes[roots].child;item>=0;item=json->nodes[item].next) {
+            const char *name=json->nodes[item].key;
+            const char *radicand=string_at(json,item);
+            size_t j=0;
+            while (j<formula->positive_count && strcmp(formula->positive[j],name)) ++j;
+            if (!radicand || j==formula->positive_count) return false;
+            size_t i=formula->root_count++;
+            formula->roots[i].name=name;
+            formula->roots[i].radicand=radicand;
         }
     }
     formula->count=size_of(json,parts);
@@ -3548,6 +3630,8 @@ static const char *formula_close(const char *open,const char *end)
     }
     return NULL;
 }
+
+#include "science_formula_roots.h"
 
 static ScienceSpan formula_unwrap(ScienceSpan expression)
 {
@@ -3638,8 +3722,10 @@ static bool expand_formula_names(const ScienceFormula *formula,ScienceSpan *sour
 static bool formula_component_match(const ScienceFormula *formula,const ScienceFormulaPart *part,
                                     ScienceSpan actual,FormulaProjection projection,bool *same)
 {
-    char squared[FORMULA_TEXT_LIMIT+24u],expected[FORMULA_TEXT_LIMIT+24u],expanded[FORMULA_TEXT_LIMIT];
-    if (!expand_formula_names(formula,&actual,expanded,sizeof expanded)) return false;
+    char squared[FORMULA_TEXT_LIMIT+24u],expected[FORMULA_TEXT_LIMIT+24u];
+    char expanded[FORMULA_TEXT_LIMIT],substituted[FORMULA_TEXT_LIMIT];
+    if (!formula_substitute_roots(formula,&actual,substituted,sizeof substituted) ||
+        !expand_formula_names(formula,&actual,expanded,sizeof expanded)) return false;
     const char *right=part->expression;
     bool principal=false,negative=false;
     if (part->principal_root) {
@@ -4654,6 +4740,7 @@ static const char *choice_forward_scattering(ScienceSpan question,MdWriter *data
 #include "science_entropy.h"
 #include "science_oscillator.h"
 #include "science_mass_dimension.h"
+#include "science_equilibrium.h"
 
 static const char *choice_quantum_linewidth(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                            ChoiceNumber *observed)
@@ -4807,6 +4894,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         if (!answer) answer=choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_blackbody(question,&data,&measure);
         if (!answer) answer=choice_black_hole_entropy(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_complex_formation(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_mass_dimension(question,&data,&measure);
         if (!answer) answer=choice_magnetic_source(question,&data,&measure);
         if (!answer) answer=choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference);
@@ -4843,8 +4931,9 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     const char *relation=NULL;
     bool minimum=measure==COMPARE_MINIMUM_ENERGY;
     bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
+                  measure==COMPARE_CONCENTRATION ||
                   measure==COMPARE_LENGTH || minimum;
-    bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET;
+    bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET || measure==COMPARE_EIGENSTATE;
     bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");
     ChoiceTuple tuple={0};
     ScienceFormula formula={0};

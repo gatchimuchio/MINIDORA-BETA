@@ -16,27 +16,35 @@ static bool anisotropic_oscillator_spectrum(Model *model,int data,MdWriter *writ
         return false;
 
     size_t count=(size_t)directions;
-    bool exact_ratios=curvatures>=0;
+    bool exact[3]={false};
+    size_t axis[3]={0u,1u,2u};
     if (curvatures>=0) {
         if (!model_shape(model,curvatures,MD_JSON_ARRAY,count)) return false;
         int item=json->nodes[curvatures].child;
         for (size_t i=0;i<count;++i,item=json->nodes[item].next) {
             if (!model_number(model,item,&curvature[i]) ||
                 !model_domain(model,scalar_positive(&curvature[i]))) return false;
-            if (!wave_exact_root(&curvature[i],&ratio[i])) exact_ratios=false;
+            for (size_t j=0;j<i;++j) {
+                if (scalar_equal(&curvature[i],&curvature[j])) {
+                    axis[i]=j;
+                    break;
+                }
+            }
+            if (axis[i]==i) exact[i]=wave_exact_root(&curvature[i],&ratio[i]);
+            else if ((exact[i]=exact[axis[i]])) ratio[i]=ratio[axis[i]];
         }
     }
 
     char text[FORMULA_TEXT_LIMIT];
     MdWriter expression={text,0,sizeof text,true};
-    md_write(&expression,exact_ratios ? "hbar*omega*(" : "hbar*(");
+    md_write(&expression,"hbar*(");
     for (size_t i=0;i<count;++i) {
         if (i) md_write(&expression,"+");
-        if (exact_ratios) {
-            md_write(&expression,"(");
+        if (exact[i]) {
+            md_write(&expression,"omega*(");
             md_write(&expression,ratio[i].text);
             md_write(&expression,")");
-        } else md_write(&expression,frequency[i]);
+        } else md_write(&expression,frequency[axis[i]]);
         md_write(&expression,"*(");
         md_write(&expression,quantum[i]);
         md_write(&expression,"+1/2)");
@@ -50,7 +58,7 @@ static bool anisotropic_oscillator_spectrum(Model *model,int data,MdWriter *writ
         md_write(writer,",\"基準角振動数\":\"omega=sqrt(k/m)、k>0、m>0\",\"基準角振動数に対する各方向の比\":[");
         for (size_t i=0;i<count;++i) {
             if (i) md_write(writer,",");
-            if (exact_ratios) write_scalar(writer,&ratio[i]);
+            if (exact[i]) write_scalar(writer,&ratio[i]);
             else {
                 char root[SCALAR_WIRE_CAP+8u];
                 int bytes=snprintf(root,sizeof root,"sqrt(%s)",curvature[i].text);
@@ -62,8 +70,9 @@ static bool anisotropic_oscillator_spectrum(Model *model,int data,MdWriter *writ
         md_write(writer,"]");
     }
     md_write(writer,",\"式比較\":{\"記号\":[\"hbar\"");
-    if (exact_ratios) md_write(writer,",\"omega\"");
-    else for (size_t i=0;i<count;++i) {
+    if (curvatures>=0) md_write(writer,",\"omega\"");
+    for (size_t i=0;i<count;++i) {
+        if (exact[i] || axis[i]!=i) continue;
         md_write(writer,",");
         md_quote_n(writer,frequency[i],strlen(frequency[i]));
     }
@@ -72,12 +81,42 @@ static bool anisotropic_oscillator_spectrum(Model *model,int data,MdWriter *writ
         md_quote_n(writer,quantum[i],strlen(quantum[i]));
     }
     md_write(writer,"],\"正値\":[\"hbar\"");
-    if (exact_ratios) md_write(writer,",\"omega\"");
-    else for (size_t i=0;i<count;++i) {
+    if (curvatures>=0) md_write(writer,",\"omega\",\"k\",\"m\"");
+    for (size_t i=0;i<count;++i) {
         md_write(writer,",");
         md_quote_n(writer,frequency[i],strlen(frequency[i]));
     }
-    md_write(writer,"],\"成分\":[{\"変数\":\"E\",\"式\":");
+    md_write(writer,"]");
+    if (curvatures>=0) {
+        md_write(writer,",\"正根\":{\"omega\":\"k/m\"");
+        for (size_t i=0;i<count;++i) {
+            if (axis[i]!=i || scalar_equal(&curvature[i],&one)) continue;
+            md_write(writer,",");
+            md_quote_n(writer,frequency[i],strlen(frequency[i]));
+            md_write(writer,":\"(");
+            md_write(writer,curvature[i].text);
+            md_write(writer,")*k/m\"");
+        }
+        md_write(writer,"}");
+        bool aliases=false;
+        for (size_t i=0;i<count;++i) {
+            if (!exact[i] && axis[i]==i) continue;
+            md_write(writer,aliases ? "," : ",\"略記\":{");
+            aliases=true;
+            md_quote_n(writer,frequency[i],strlen(frequency[i]));
+            md_write(writer,":");
+            if (exact[i]) {
+                md_write(writer,"\"omega*(");
+                md_write(writer,ratio[i].text);
+                md_write(writer,")\"");
+            } else {
+                const char *base=frequency[axis[i]];
+                md_quote_n(writer,base,strlen(base));
+            }
+        }
+        if (aliases) md_write(writer,"}");
+    }
+    md_write(writer,",\"成分\":[{\"変数\":\"E\",\"式\":");
     md_quote_n(writer,text,expression.len);
     md_write(writer,"}]}");
     return writer->ok && model->proof->ok;

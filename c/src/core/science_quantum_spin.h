@@ -466,11 +466,343 @@ static const char *choice_angular_projection(ScienceSpan question,MdWriter *data
     return "同時確率";
 }
 
+
+static bool spin_direction_eigenstate(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    int matrix_node=md_json_get(json,data,"演算子");
+    if (matrix_node>=0) {
+        if (!model_shape(model,data,MD_JSON_OBJECT,4u)) return false;
+        Matrix *matrix=malloc(sizeof *matrix);
+        if (!matrix) return model_stop(model,"SCIENCE_MEMORY_UNAVAILABLE");
+        Complex vector[SCIENCE_ORDER_LIMIT],norm;
+        Scalar lambda;
+        ReadStatus status=parse_matrix(json,matrix_node,matrix);
+        if (status==READ_OK)
+            status=parse_vector(json,md_json_get(json,data,"状態"),matrix->order,vector);
+        bool ok=status==READ_OK &&
+                model_number(model,md_json_get(json,data,"固有値"),&lambda) &&
+                model_domain(model,adjoint_relation(matrix,false)) &&
+                inner_product(vector,vector,matrix->order,&norm);
+        if (ok && scalar_equal(&norm.real,&zero))
+            ok=model_stop(model,"SCIENCE_NONZERO_STATE_REQUIRED");
+        if (ok && !verify_eigenvector(matrix,vector,&lambda))
+            ok=model_stop(model,"SCIENCE_EIGENSTATE_UNPROVED");
+        free(matrix);
+        if (status==READ_INVALID) return model_stop(model,"SCIENCE_INPUT_INVALID");
+        if (!ok) return false;
+        md_write(model->proof,"{\"根拠\":\"エルミート演算子と非零状態に対して Aψ=λψ を厳密比較\"}");
+        md_write(writer,",\"固有状態\":true");
+        return writer->ok && model->proof->ok;
+    }
+    const Scalar half={"1/2"}, minus_half={"-1/2"};
+    Scalar lambda;
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u) ||
+        !model_domain(model,true_member(json,data,"正のzから正のxへの有向角")) ||
+        !model_number(model,md_json_get(json,data,"固有値のℏ係数"),&lambda)) return false;
+    bool positive=scalar_equal(&lambda,&half);
+    if (!model_domain(model,positive || scalar_equal(&lambda,&minus_half))) return false;
+    md_write(model->proof,"{\"出所\":\"https://ocw.mit.edu/courses/8-05-quantum-physics-ii-fall-2013/"
+                          "a56c316e4ec548d8bd0a554fac9a74e8_MIT8_05F13_Chap_02.pdf#page=16\","
+                          "\"箇所\":\"4 Spin states in arbitrary direction\","
+                          "\"根拠\":\"(σ_z cos θ+σ_x sin θ)ψ=±ψ。半角成分が cos²(θ/2)+sin²(θ/2)=1 を満たす。\"}");
+    md_write(writer,",\"基底\":\"σ_z の正・負の固有状態の順\","
+                    "\"記号\":\"c=cos(θ/2)、s=sin(θ/2)。実数θの全域を扱う。\",");
+    write_named_scalar(writer,"固有値のℏ係数",&lambda);
+    md_write(writer,positive ? ",\"固有状態比較\":\"(c,s)\"" : ",\"固有状態比較\":\"(-s,c)\"");
+    return writer->ok && model->proof->ok;
+}
+
+static bool spin_theta(ScienceSpan *span)
+{
+    return choice_token(span,"\\theta") || choice_token(span,"theta") || choice_token(span,"θ");
+}
+
+static bool spin_theta_argument(ScienceSpan *span,bool *half)
+{
+    spin_math_space(span);
+    bool paren=choice_token(span,"(");
+    bool brace=!paren && choice_token(span,"{");
+    bool fraction=choice_token(span,"\\frac") || choice_token(span,"\\tfrac") ||
+                  choice_token(span,"\\dfrac");
+    *half=fraction;
+    if (fraction) {
+        if (!choice_token(span,"{") || !spin_theta(span) || !choice_token(span,"}") ||
+            !choice_token(span,"{") || !choice_token(span,"2") || !choice_token(span,"}")) return false;
+    } else {
+        if (!spin_theta(span)) return false;
+        *half=(paren || brace) && choice_token(span,"/");
+        if (*half && !choice_token(span,"2")) return false;
+    }
+    spin_math_space(span);
+    return (!paren || choice_token(span,")")) && (!brace || choice_token(span,"}"));
+}
+
+static bool spin_component_expression(ScienceSpan input,char *out,size_t capacity)
+{
+    char buffer[FORMULA_TEXT_LIMIT]={0};
+    MdWriter rewritten={buffer,0,sizeof buffer,true};
+    while (input.begin!=input.end) {
+        ScienceSpan trig=input;
+        bool cosine=choice_token(&trig,"\\cos") || choice_token(&trig,"cos");
+        bool sine=!cosine && (choice_token(&trig,"\\sin") || choice_token(&trig,"sin"));
+        if (cosine || sine) {
+            bool half;
+            if (!spin_theta_argument(&trig,&half)) return false;
+            md_write(&rewritten,half ? (cosine ? "(c)" : "(s)") :
+                           (cosine ? "(c^2-s^2)" : "(2*c*s)"));
+            input=trig;
+        } else {
+            md_write_n(&rewritten,input.begin,1u);
+            ++input.begin;
+        }
+    }
+    return rewritten.ok && formula_normalize(buffer,rewritten.len,NULL,true,out,capacity);
+}
+
+static bool spin_braced(ScienceSpan *text,ScienceSpan *body)
+{
+    if (!choice_token(text,"{")) return false;
+    const char *begin=text->begin;
+    unsigned depth=1;
+    for (const char *at=begin;at<text->end;++at) {
+        if (*at=='{') ++depth;
+        else if (*at=='}' && --depth==0u) {
+            *body=(ScienceSpan){begin,at};
+            text->begin=at+1;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool spin_option_pair(ScienceSpan text,ScienceSpan components[2])
+{
+    spin_math_space(&text);
+    if (choice_token(&text,"\\binom"))
+        return spin_braced(&text,&components[0]) && spin_braced(&text,&components[1]) &&
+               spin_suffix(text);
+    const char *outer=choice_token(&text,"(") ? ")" : choice_token(&text,"[") ? "]" : NULL;
+    const char *ending=NULL;
+    if (choice_token(&text,"\\begin{pmatrix}")) ending="\\end{pmatrix}";
+    else if (choice_token(&text,"\\begin{bmatrix}")) ending="\\end{bmatrix}";
+    else if (choice_token(&text,"\\begin{matrix}")) ending="\\end{matrix}";
+    else if (choice_token(&text,"\\begin{array}")) {
+        ScienceSpan layout;
+        if (!spin_braced(&text,&layout) || layout.end-layout.begin!=1 ||
+            !strchr("clr",*layout.begin)) return false;
+        ending="\\end{array}";
+    } else {
+        ending=outer;
+        outer=NULL;
+    }
+    if (!ending) return false;
+
+    const char *begin=text.begin;
+    unsigned depth=0;
+    bool split=false;
+    for (const char *at=begin;at<text.end;++at) {
+        ScienceSpan token={at,text.end};
+        if (!depth && (choice_prefix(token,ending) || choice_prefix(token,"\\right"))) {
+            if (!split) return false;
+            components[1]=(ScienceSpan){begin,at};
+            spin_math_space(&token);
+            if (!choice_token(&token,ending)) return false;
+            spin_math_space(&token);
+            return (!outer || choice_token(&token,outer)) && spin_suffix(token);
+        }
+        if (strchr("([{",*at)) ++depth;
+        else if (strchr(")]}",*at)) {
+            if (!depth) return false;
+            --depth;
+        } else if (!depth && (*at==',' || *at==';' || choice_prefix(token,"\\\\"))) {
+            if (split) return false;
+            components[0]=(ScienceSpan){begin,at};
+            if (*at=='\\') ++at;
+            begin=at+1;
+            split=true;
+        }
+    }
+    return false;
+}
+
+static bool spin_exterior_scale(ScienceSpan *text,bool *nonzero)
+{
+    spin_math_space(text);
+    ScienceSpan prefactor=*text, exponent;
+    Complex scale;
+    bool sign=choice_token(&prefactor,"-") || choice_token(&prefactor,"−") ||
+              choice_token(&prefactor,"+");
+    ScienceSpan phase=prefactor;
+    if (choice_token(&phase,"e^") && spin_braced(&phase,&exponent)) {
+        if (!choice_token(&exponent,"i") ||
+            (!choice_token(&exponent,"\\phi") && !choice_token(&exponent,"\\alpha") &&
+             !choice_token(&exponent,"φ") && !choice_token(&exponent,"α") &&
+             !spin_theta(&exponent) && !choice_scalar(&exponent,&scale.real)) ||
+            choice_trim(exponent).begin!=exponent.end) return false;
+        *nonzero=true;
+        *text=phase;
+    } else {
+        bool paren=choice_token(&prefactor,"(");
+        if (choice_matrix_entry(&prefactor,&scale) && (!paren || choice_token(&prefactor,")"))) {
+            *nonzero=!complex_is_zero(&scale);
+            *text=prefactor;
+        } else if (sign) {
+            (void)(choice_token(text,"-") || choice_token(text,"−") || choice_token(text,"+"));
+            *nonzero=true;
+        } else return false;
+    }
+    (void)(choice_token(text,"*") || choice_token(text,"\\cdot") || choice_token(text,"·"));
+    return true;
+}
+
+static bool spin_eval_symbolic(const char *expr,const char *bindings,Scalar *out)
+{
+    MdMathResult result;
+    return md_math_algebra(MD_ALGEBRA_EVALUATE,expr,strlen(expr),bindings,strlen(bindings),
+                           &result)==MD_OK && result.adopted && read_canonical_wire(result.value,out);
+}
+
+static bool spin_identity(const char *a,const char *b,bool *same)
+{
+    static const char *const symbols[]={"c","s","i"};
+    return md_math_equivalent_rational_expressions(a,strlen(a),b,strlen(b),symbols,
+                           sizeof symbols/sizeof *symbols,NULL,0u,NULL,0u,same);
+}
+
+static bool spin_eigenstate_candidate(ScienceSpan option,const char *expected,bool *same)
+{
+    *same=false;
+    if (choice_phrase(option,"hbar") || choice_phrase(option,"ℏ") || choice_phrase(option,"ħ")) return true;
+    ScienceSpan components[2],candidate=option;
+    bool nonzero=true;
+    if (!spin_option_pair(candidate,components)) {
+        if (!spin_exterior_scale(&candidate,&nonzero) || !spin_option_pair(candidate,components)) return false;
+        if (!nonzero) return true;
+    }
+    bool positive=!strcmp(expected,"(c,s)");
+    if (!positive && strcmp(expected,"(-s,c)")) return false;
+    const char *x=positive ? "c" : "(-s)",*y=positive ? "s" : "c";
+    char a[FORMULA_TEXT_LIMIT],b[FORMULA_TEXT_LIMIT],lhs[FORMULA_TEXT_LIMIT*2u],
+         rhs[FORMULA_TEXT_LIMIT*2u];
+    if (!spin_component_expression(components[0],a,sizeof a) ||
+        !spin_component_expression(components[1],b,sizeof b)) return false;
+    int m=snprintf(lhs,sizeof lhs,"(%s)*%s",a,y);
+    int n=snprintf(rhs,sizeof rhs,"(%s)*%s",b,x);
+    bool proportional;
+    if (m<0 || (size_t)m>=sizeof lhs || n<0 || (size_t)n>=sizeof rhs ||
+        !spin_identity(lhs,rhs,&proportional)) return false;
+    if (!proportional) return true;
+    bool zero_a,zero_b;
+    if (!spin_identity(a,"0",&zero_a) || !spin_identity(b,"0",&zero_b)) return false;
+    if (zero_a && zero_b) return true;
+
+    /* Identify a possible constant complex multiplier, then prove it identically.
+       Both trig components cannot vanish, even at θ=π where tan(θ/2) has a pole. */
+    Scalar plus_i,minus_i,re,im;
+    if (!spin_eval_symbolic(a,positive ? "c=1,s=0,i=1" : "c=0,s=-1,i=1",&plus_i) ||
+        !spin_eval_symbolic(a,positive ? "c=1,s=0,i=-1" : "c=0,s=-1,i=-1",&minus_i) ||
+        !scalar_op(&re,&plus_i,&minus_i,MD_MATH_ADD) ||
+        !scalar_op(&im,&plus_i,&minus_i,MD_MATH_SUBTRACT) ||
+        !scalar_op(&re,&re,&spin_two,MD_MATH_DIVIDE) ||
+        !scalar_op(&im,&im,&spin_two,MD_MATH_DIVIDE)) return false;
+    if (scalar_equal(&re,&zero) && scalar_equal(&im,&zero)) return false;
+    n=snprintf(rhs,sizeof rhs,"((%s)+(%s)*i)*%s",re.text,im.text,x);
+    if (n<0 || (size_t)n>=sizeof rhs || !spin_identity(a,rhs,same)) return false;
+    return *same;
+}
+
+static bool spin_direction_terms(ScienceSpan question)
+{
+    for (const char *at=question.begin;at<question.end;++at) {
+        if (at!=question.begin && choice_word(at[-1])) continue;
+        ScienceSpan equation={at,question.end};
+        bool half;
+        Scalar y;
+        if (direction_symbol(&equation) && choice_token(&equation,"=") &&
+            choice_token(&equation,"(") &&
+            (choice_token(&equation,"\\sin") || choice_token(&equation,"sin")) &&
+            spin_theta_argument(&equation,&half) && !half &&
+            choice_token(&equation,",") && choice_scalar(&equation,&y) && scalar_equal(&y,&zero) &&
+            choice_token(&equation,",") &&
+            (choice_token(&equation,"\\cos") || choice_token(&equation,"cos")) &&
+            spin_theta_argument(&equation,&half) && !half && choice_token(&equation,")")) return true;
+    }
+    return false;
+}
+
+static bool spin_hbar_eigenvalue(ScienceSpan target,Scalar *value)
+{
+    spin_math_space(&target);
+    bool negative=choice_token(&target,"-") || choice_token(&target,"−");
+    if (!negative) (void)choice_token(&target,"+");
+    ChoiceNumber lambda;
+    if (choice_token(&target,"\\frac") || choice_token(&target,"\\tfrac") ||
+        choice_token(&target,"\\dfrac")) {
+        ScienceSpan numerator,denominator;
+        Scalar divisor;
+        if (!spin_braced(&target,&numerator) || !spin_braced(&target,&denominator) ||
+            !choice_number(&numerator,&lambda,true) || lambda.dimension!=CHOICE_HBAR ||
+            choice_trim(numerator).begin!=numerator.end ||
+            !choice_scalar(&denominator,&divisor) || !scalar_positive(&divisor) ||
+            choice_trim(denominator).begin!=denominator.end ||
+            !scalar_op(value,&lambda.value,&divisor,MD_MATH_DIVIDE)) return false;
+    } else {
+        if (!choice_number(&target,&lambda,true) || lambda.dimension!=CHOICE_HBAR) return false;
+        *value=lambda.value;
+    }
+    if (negative) scalar_negative(value);
+    return spin_suffix(target) || choice_prefix(target,"of ") || choice_prefix(target,"for ");
+}
+
+static const char *choice_spin_direction_eigenstate(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
+{
+    if ((!choice_phrase(question,"eigenvector") && !choice_phrase(question,"eigenstate") &&
+         !choice_phrase(question,"固有状態") && !choice_phrase(question,"固有ベクトル")) ||
+        (!choice_phrase(question,"spin-1/2") && !choice_phrase(question,"spin 1/2") &&
+         !choice_phrase(question,"spinor") && !choice_phrase(question,"spin-half") &&
+         !choice_phrase(question,"spin-½") && !choice_phrase(question,"スピン1/2"))) return NULL;
+    if (!spin_direction_terms(question)) {
+        bool plane=choice_phrase(question,"x-z plane") || choice_phrase(question,"x–z plane") ||
+                   choice_phrase(question,"xz plane") ||
+                   choice_phrase(question,"xz平面");
+        bool from=choice_phrase(question,"from +z") || choice_phrase(question,"from the positive z") ||
+                  choice_phrase(question,"from the z-axis") || choice_phrase(question,"from the z axis") ||
+                  choice_phrase(question,"正のz軸から");
+        bool toward=choice_phrase(question,"toward +x") || choice_phrase(question,"towards +x") ||
+                    choice_phrase(question,"toward the positive x") ||
+                    choice_phrase(question,"towards the positive x") || choice_phrase(question,"正のx軸方向");
+        if (!plane || !from || !toward ||
+            (!choice_phrase(question,"theta") && !choice_phrase(question,"θ"))) return NULL;
+    }
+    const char *label="eigenvalue";
+    const char *at=choice_phrase(question,label);
+    if (!at) {
+        label="固有値";
+        at=choice_phrase(question,label);
+    }
+    if (!at) return NULL;
+    ScienceSpan target={at+strlen(label),question.end};
+    (void)(choice_token(&target,"of") || choice_token(&target,"is") ||
+           choice_token(&target,"=") || choice_token(&target,"が"));
+    Scalar lambda;
+    const Scalar half={"1/2"},minus_half={"-1/2"};
+    if (!spin_hbar_eigenvalue(target,&lambda) ||
+        (!scalar_equal(&lambda,&half) && !scalar_equal(&lambda,&minus_half))) return NULL;
+    md_write(data,"{\"モデル\":\"スピン方向の固有状態\",\"正のzから正のxへの有向角\":true,\"固有値のℏ係数\":");
+    write_scalar(data,&lambda);
+    md_write(data,"}");
+    *measure=COMPARE_EIGENSTATE;
+    return "固有状態比較";
+}
+
+
 static const char *choice_quantum_spin(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
 {
     const char *result=choice_bloch(question,data,measure);
     if (!result) result=choice_angular_projection(question,data,measure);
     if (!result) result=choice_spin_component(question,data,measure);
+    if (!result) result=choice_spin_direction_eigenstate(question,data,measure);
     if (result) return result;
     if (!pauli_unit_direction(question) || !pauli_direction_equation(question) ||
         (!choice_phrase(question,"eigenvalues") && !choice_phrase(question,"eigenvalue") &&
