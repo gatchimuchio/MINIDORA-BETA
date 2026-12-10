@@ -1981,7 +1981,8 @@ static bool voice_origin_write(MdInput *input,const MdVoiceOrigin *voice)
     if (end<2 || strcmp(input->origin+end-2,"}}")) return false;
     char *tail=input->origin+end-2;
     size_t room=sizeof input->origin-end+2;
-    int n=snprintf(tail,room,",\"音声入力\":{\"認識版\":\"" MD_ASR_MODEL "\",\"原音SHA256\":\"%s\","
+    int n=snprintf(tail,room,",\"音声入力\":{\"能力ID\":\"local-voice-input\",\"版\":\"1\","
+                   "\"履歴能力ID\":[\"RS-LOCAL-VOICE-INPUT\"],\"認識版\":\"" MD_ASR_MODEL "\",\"原音SHA256\":\"%s\","
                    "\"標本化周波数\":16000,\"開始フレーム\":0,\"終了フレーム\":%u}}}",
                    voice->sha256,voice->frames);
     return n>0 && (size_t)n<room;
