@@ -12357,15 +12357,10 @@ static const SpecializedCapability specialized_capabilities[] = {
 #undef REGISTER_CONTINUATION
 #undef REGISTER_PORT
 
-static void write_specialized_capability(MdWriter *w,
-                                         const SpecializedCapability *capability,
-                                         const char *state)
+static bool write_capability_contract(MdWriter *w,const SpecializedCapability *capability)
 {
-    md_write(w,",\"専門能力\":{\"識別\":");
-    md_quote_n(w,capability->id,strlen(capability->id));
-    md_write(w,",\"版\":");
-    md_write(w,capability->version);
-    md_write(w,",\"適用条件参照\":");
+    if (!w || !capability || !capability->contract) return false;
+    md_write(w,"\"適用条件参照\":");
     md_quote_n(w,capability->applicability_ref,strlen(capability->applicability_ref));
     md_write(w,",\"適用条件\":{\"演算\":");
     md_quote_n(w,capability->operation,strlen(capability->operation));
@@ -12396,7 +12391,21 @@ static void write_specialized_capability(MdWriter *w,
         md_quote_n(w,link->history_id,strlen(link->history_id));
         first_history=false;
     }
-    md_write(w,"],\"結果状態\":");
+    md_write(w,"]");
+    return w->ok;
+}
+
+static void write_specialized_capability(MdWriter *w,
+                                         const SpecializedCapability *capability,
+                                         const char *state)
+{
+    md_write(w,",\"専門能力\":{\"識別\":");
+    md_quote_n(w,capability->id,strlen(capability->id));
+    md_write(w,",\"版\":");
+    md_write(w,capability->version);
+    md_write(w,",");
+    if (!write_capability_contract(w,capability)) w->ok=false;
+    md_write(w,",\"結果状態\":");
     md_quote_n(w,state ? state : "結果不明",strlen(state ? state : "結果不明"));
     md_write(w,"}");
 }
@@ -12437,6 +12446,9 @@ static bool write_goal_capability_value(MdGoalStorage *storage,const char *reque
     if (capability) {
         md_write(&writer,",\"版\":");
         md_quote_n(&writer,capability->version,strlen(capability->version));
+        md_write(&writer,",\"登録契約\":{");
+        if (!write_capability_contract(&writer,capability)) writer.ok=false;
+        md_write(&writer,"}");
     }
     md_write(&writer,",\"状態\":");
     md_quote_n(&writer,state,strlen(state));
