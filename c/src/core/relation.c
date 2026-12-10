@@ -1159,6 +1159,42 @@ static bool read_source_atom(const char *wire, size_t bytes, Atom *atom)
     return read_source_json(&j, wire, bytes) && read_atom(&j, 0, false, atom);
 }
 
+MdRelStatus md_rel_bind_source_atom(const char *wire,size_t bytes,MdRelSourceIdentity resolve,
+                                   void *context,MdWriter *out,bool *bound)
+{
+    if (!bound) return MD_REL_INVALID;
+    *bound=false;
+    if (!wire || !bytes || !resolve || !out || !out->buf) return MD_REL_INVALID;
+    if (bytes>MD_RECORD_LIMIT || !out->ok || out->len>=out->cap) return MD_REL_LIMIT;
+
+    Atom atom;
+    if (!read_source_atom(wire,bytes,&atom)) return MD_REL_INVALID;
+    /* Named entities establish the context before concepts are resolved. */
+    for (unsigned phase=0;phase<2u;++phase) {
+        for (size_t i=0;i<atom.count;++i) {
+            Term *term=&atom.roles[i].term;
+            bool concept=term->kind==TERM_CONCEPT;
+            if (term->kind==TERM_INTEGER || concept!=(phase==1u)) continue;
+            const char *key=resolve(context,term->value.id,strlen(term->value.id),concept);
+            if (!key) return MD_REL_OK;
+            size_t length=strlen(key);
+            if (!md_identifier(key,length)) return MD_REL_INVALID;
+            memmove(term->value.id,key,length+1u);
+            term->literal_name=false;
+        }
+    }
+
+    MdWriter projected=*out;
+    write_atom(&projected,&atom);
+    if (!projected.ok) {
+        out->buf[out->len]='\0';
+        return MD_REL_LIMIT;
+    }
+    *out=projected;
+    *bound=true;
+    return MD_REL_OK;
+}
+
 static bool source_document(const MdRecorded *record)
 {
     MdJson j;
@@ -1417,8 +1453,9 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
                 bool exact=same_atom(&source->atom,goal,false);
                 bool same_sign=source->atom.positive==goal->positive;
                 if (direct && same_sign!=direct->opposite) {
-                    unsigned strength=exact ? MD_REL_MATCH_SCALE :
-                                      direct_match_strength(goal,&source->atom,direct->script_components);
+                    unsigned strength=exact ? MD_REL_MATCH_SCALE : 0u;
+                    if (!exact && !direct->exact_terms)
+                        strength=direct_match_strength(goal,&source->atom,direct->script_components);
                     direct->strength[i][k]=strength;
                     if (strength && !exact && !direct->refutation[i]) {
                         for (size_t other=0;other<fact_count;++other) {

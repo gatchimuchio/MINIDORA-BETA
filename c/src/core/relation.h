@@ -56,6 +56,12 @@ enum { MD_REL_SOURCE_FACT_LIMIT=64, MD_REL_SOURCE_QUERY_LIMIT=8 };
 typedef struct { const char *wire; size_t bytes; } MdRelSourceQuery;
 typedef struct { const char *wire; size_t bytes, record; } MdRelSourceFact;
 
+typedef const char *(*MdRelSourceIdentity)(void *context,const char *name,size_t bytes,bool concept);
+/* Append one grounded atom after resolving all its named terms. A NULL
+   resolution leaves the writer untouched and returns OK with bound false. */
+MdRelStatus md_rel_bind_source_atom(const char *wire,size_t bytes,MdRelSourceIdentity resolve,
+                                   void *context,MdWriter *out,bool *bound);
+
 typedef struct {
     MdTruth truth;
     uint64_t support_facts, refutation_facts;
@@ -65,7 +71,7 @@ typedef struct {
 
 enum { MD_REL_MATCH_SCALE = 1000000 };
 typedef struct {
-    bool opposite, script_components;
+    bool opposite, script_components, exact_terms;
     uint64_t refutation[MD_REL_SOURCE_QUERY_LIMIT];
     unsigned strength[MD_REL_SOURCE_QUERY_LIMIT][MD_REL_SOURCE_FACT_LIMIT];
 } MdRelDirectMatches;

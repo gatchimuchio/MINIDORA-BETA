@@ -2800,6 +2800,9 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
     if (!strcmp(reason,"RESEARCH_QUESTION_UNAVAILABLE"))
         return md_copy(english ? "No previous choice question is available in this topic." :
                                  "この話題で再判定する選択問題を特定できません。");
+    if (!strcmp(reason,"RESEARCH_SCOPE_UNRESOLVED"))
+        return md_copy(english ? "The subject identity, reference time, or applicable conditions are missing or conflicting. The decision is on hold." :
+                                 "対象の識別、基準時点、適用条件のいずれかが不足または競合しているため、判定を保留しました。");
     if (!strcmp(reason,"RESEARCH_FORM_UNRESOLVED"))
         return md_copy(english ? "I could not identify the question and its labelled choices." :
                                  "問題文と記号付きの選択肢を特定できません。");

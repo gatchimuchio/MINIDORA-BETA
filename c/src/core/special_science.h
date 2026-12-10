@@ -61,6 +61,10 @@ typedef struct {
 
 typedef struct { MdJsonSpan support, refutation; } MdScienceEvidenceMatch;
 
+/* Canonicalize an explicitly declared alias without natural-language role inference. */
+bool md_science_evidence_alias(const char *text, size_t bytes,
+                               char out[MD_SCIENCE_EVIDENCE_TERM_CAP]);
+
 bool md_science_evidence_prepare(const char *text, size_t bytes, MdChoiceGrammar grammar,
                                  MdScienceEvidenceQuestion *out);
 

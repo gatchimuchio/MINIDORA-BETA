@@ -5221,6 +5221,37 @@ static bool evidence_contains(ScienceSpan span, const char *needle)
     return false;
 }
 
+static bool normalize_evidence_term(ScienceSpan span,char text[MD_SCIENCE_EVIDENCE_TERM_CAP],bool role)
+{
+    span=choice_trim(span);
+    if (span.begin==span.end ||
+        (role && (size_t)(span.end-span.begin)>=MD_SCIENCE_EVIDENCE_TERM_CAP))
+        return false;
+    bool space=false, substantive=false;
+    size_t used=0;
+    for (const char *at=span.begin;at<span.end;++at) {
+        unsigned char ch=(unsigned char)*at;
+        if (choice_space((char)ch)) { space=true; continue; }
+        if (ch<0x20u || ch==0x7fu ||
+            (role && !(ch>=0x80u || choice_word((char)ch) ||
+                       ch=='-' || ch=='+' || ch=='%' || ch=='/' || ch=='\'' || ch=='.')))
+            return false;
+        if (ch>=0x80u || choice_word((char)ch)) substantive=true;
+        if (used+(size_t)(space && used)>=MD_SCIENCE_EVIDENCE_TERM_CAP-1u) return false;
+        if (space && used) text[used++]=' ';
+        space=false;
+        text[used++]=(char)ch;
+    }
+    text[used]='\0';
+    /* Leading English articles may inherit capitalization from sentence
+       position. All other case stays significant, including chemical units. */
+    size_t first=strcspn(text," ");
+    if (text[first]==' ' && ((first==1u && text[0]=='A') ||
+        (first==2u && !memcmp(text,"An",2u)) || (first==3u && !memcmp(text,"The",3u))))
+        text[0]=(char)choice_lower(text[0]);
+    return !role || substantive;
+}
+
 static bool evidence_term(ScienceSpan span, char text[MD_SCIENCE_EVIDENCE_TERM_CAP])
 {
     /* Open domain terms are accepted only as bounded single roles. Sentence
@@ -5237,8 +5268,7 @@ static bool evidence_term(ScienceSpan span, char text[MD_SCIENCE_EVIDENCE_TERM_C
         "これ","それ","あれ","彼","彼女","ここ","そこ","あそこ"
     };
     span=choice_trim(span);
-    if (span.begin==span.end || (size_t)(span.end-span.begin)>=MD_SCIENCE_EVIDENCE_TERM_CAP)
-        return false;
+    if (!normalize_evidence_term(span,text,true)) return false;
     for (size_t i=0;i<sizeof operators/sizeof *operators;++i)
         if (choice_phrase(span,operators[i])) return false;
     for (size_t i=0;i<sizeof unbound/sizeof *unbound;++i)
@@ -5248,27 +5278,7 @@ static bool evidence_term(ScienceSpan span, char text[MD_SCIENCE_EVIDENCE_TERM_C
                                                  "なら","場合","によれば","によると","かもしれ","だろう"};
     for (size_t i=0;i<sizeof scope_markers/sizeof *scope_markers;++i)
         if (evidence_contains(span,scope_markers[i])) return false;
-    bool space=false, substantive=false;
-    size_t used=0;
-    for (const char *at=span.begin;at<span.end;++at) {
-        unsigned char ch=(unsigned char)*at;
-        if (choice_space((char)ch)) { space=true; continue; }
-        if (!(ch>=0x80u || choice_word((char)ch) ||
-              ch=='-' || ch=='+' || ch=='%' || ch=='/' || ch=='\'' || ch=='.'))
-            return false;
-        if (ch>=0x80u || choice_word((char)ch)) substantive=true;
-        if (space && used) text[used++]=' ';
-        space=false;
-        text[used++]=(char)ch;
-    }
-    text[used]='\0';
-    /* Leading English articles may inherit capitalization from sentence
-       position. All other case stays significant, including chemical units. */
-    size_t first=strcspn(text," ");
-    if (text[first]==' ' && ((first==1u && text[0]=='A') ||
-        (first==2u && !memcmp(text,"An",2u)) || (first==3u && !memcmp(text,"The",3u))))
-        text[0]=(char)choice_lower(text[0]);
-    return substantive;
+    return true;
 }
 
 static bool evidence_value(ScienceSpan value, char text[MD_SCIENCE_EVIDENCE_TERM_CAP])
@@ -5535,6 +5545,25 @@ static bool evidence_article(ScienceSpan *text)
     return true;
 }
 
+static void fold_evidence_latin(char *text)
+{
+    for (const unsigned char *at=(const unsigned char *)text;*at;++at)
+        if (*at>=0x80u) return;
+    for (char *at=text;*at;++at) *at=(char)choice_lower(*at);
+}
+
+bool md_science_evidence_alias(const char *text,size_t bytes,char out[MD_SCIENCE_EVIDENCE_TERM_CAP])
+{
+    if (!out) return false;
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || !md_utf8_valid(text,bytes) ||
+        !normalize_evidence_term((ScienceSpan){text,text+bytes},out,false)) {
+        out[0]='\0';
+        return false;
+    }
+    fold_evidence_latin(out);
+    return true;
+}
+
 static bool evidence_label(ScienceSpan span, char out[MD_SCIENCE_EVIDENCE_TERM_CAP],
                            bool fold_case)
 {
@@ -5573,8 +5602,7 @@ static bool evidence_label(ScienceSpan span, char out[MD_SCIENCE_EVIDENCE_TERM_C
             if ((at==out || at[-1]==' ') && (*at<'A' || *at>'Z')) name=false;
         if (!name && !md_senses_common_heading(true,out,strlen(out))) return false;
     }
-    if (latin && fold_case)
-        for (char *at=out;*at;++at) *at=(char)choice_lower(*at);
+    if (latin && fold_case) fold_evidence_latin(out);
     return true;
 }
 

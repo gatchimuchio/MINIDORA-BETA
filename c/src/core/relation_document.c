@@ -178,12 +178,14 @@ static CutStatus cut_at(Slice text, const char *const *words, size_t count, Cut 
     return depth ? BAD_GROUP : NO_CUT;
 }
 
+static const char *const passage_separators[] = {"。","\r\n","\n","\r","；",";"};
+
 static CutStatus passage(Slice *remaining, Slice *out, Slice *raw)
 {
-    static const char *const separators[] = {"。","\r\n","\n","\r","；",";"};
     while (remaining->bytes) {
         Cut cut;
-        CutStatus status=cut_at(*remaining,separators,sizeof separators/sizeof *separators,&cut);
+        CutStatus status=cut_at(*remaining,passage_separators,
+                                sizeof passage_separators/sizeof *passage_separators,&cut);
         if (status==BAD_GROUP) return status;
         size_t end=status==CUT_FOUND ? cut.offset : remaining->bytes;
         Slice clause=section(*remaining,0,end);
@@ -233,31 +235,74 @@ static bool scope_field(MdRelDocHeader *header, MdRelDocField *field, Slice valu
     return true;
 }
 
-static bool scoped_key(const MdRelDocHeader *header, MdRelDocAlias *alias)
+static bool sealed_tuple(const Slice *fields,size_t count,char key[65])
 {
-    const MdRelDocField *fields[] = {&header->system,&header->time,&header->condition,&alias->id};
     char tuple[4u*(FIELD_LIMIT*4u*2u+4u)+2u];
     MdWriter writer={tuple,0,sizeof tuple,true};
     md_write(&writer,"[");
-    for (size_t i=0;i<sizeof fields/sizeof *fields;++i) {
-        Slice value=referenced(header,fields[i]->value);
+    for (size_t i=0;i<count;++i) {
         if (i) md_write(&writer,",");
-        md_quote_n(&writer,value.text,value.bytes);
+        md_quote_n(&writer,fields[i].text,fields[i].bytes);
     }
     md_write(&writer,"]");
-    return writer.ok && md_artifact_sha256(tuple,writer.len,alias->key);
+    return writer.ok && md_artifact_sha256(tuple,writer.len,key);
 }
 
-static bool add_alias(MdRelDocHeader *header, Slice alias, Slice id, MdJsonSpan witness)
+static void scope_parts(const MdRelDocHeader *header,Slice fields[3])
+{
+    fields[0]=referenced(header,header->system.value);
+    fields[1]=referenced(header,header->time.value);
+    fields[2]=referenced(header,header->condition.value);
+}
+
+static bool scoped_key(const MdRelDocHeader *header,MdRelDocAlias *alias)
+{
+    Slice fields[4];
+    scope_parts(header,fields);
+    fields[3]=referenced(header,alias->id.value);
+    return sealed_tuple(fields,4u,alias->key);
+}
+
+bool md_rel_doc_scope_key(const MdRelDocHeader *header,char key[65])
+{
+    if (!header || !header->source || header->local || !key ||
+        !header->system.witness.end || !header->time.witness.end || !header->condition.witness.end)
+        return false;
+    Slice fields[3];
+    scope_parts(header,fields);
+    return sealed_tuple(fields,3u,key);
+}
+
+static bool valid_digest(const char digest[65])
+{
+    if (!digest) return false;
+    for (size_t i=0;i<64u;++i) {
+        char ch=digest[i];
+        if ((ch<'0' || ch>'9') && (ch<'a' || ch>'f')) return false;
+    }
+    return !digest[64];
+}
+
+bool md_rel_doc_concept_key(const char scope[65],const char *name,size_t bytes,char key[65])
+{
+    Slice label={name,bytes};
+    if (!key || !valid_digest(scope) || !name || !bytes || bytes>FIELD_LIMIT*4u ||
+        !md_utf8_valid(name,bytes) || !value_valid(label)) return false;
+    const Slice fields[]={{scope,64u},{"概念",strlen("概念")},label};
+    return sealed_tuple(fields,sizeof fields/sizeof *fields,key);
+}
+
+static MdRelDocStatus add_alias(MdRelDocHeader *header,Slice alias,Slice id,MdJsonSpan witness)
 {
     for (size_t i=0;i<header->alias_count;++i) {
         const MdRelDocAlias *known=&header->aliases[i];
-        if (equal(referenced(header,known->name),alias)) return equal(referenced(header,known->id.value),id);
+        if (equal(referenced(header,known->name),alias))
+            return equal(referenced(header,known->id.value),id) ? MD_REL_DOC_OK : MD_REL_DOC_INVALID;
     }
-    if (header->alias_count==MD_REL_DOC_ALIAS_LIMIT) return false;
+    if (header->alias_count==MD_REL_DOC_ALIAS_LIMIT) return MD_REL_DOC_LIMIT;
     header->aliases[header->alias_count++]=(MdRelDocAlias){.name=position(header->source,alias),
         .id={position(header->source,id),witness}};
-    return true;
+    return MD_REL_DOC_OK;
 }
 
 static bool exception_lead(Slice text)
@@ -266,25 +311,74 @@ static bool exception_lead(Slice text)
            starts(text,"ただ") || starts(text,"しかし");
 }
 
-MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeader *out)
+static const char *const declaration_labels[]={"識別体系","時点","適用条件","対象"};
+
+static bool declaration_like(Slice line)
+{
+    for (size_t i=0;i<sizeof declaration_labels/sizeof *declaration_labels;++i) {
+        Slice tail=line;
+        if (!remove_prefix(&tail,declaration_labels[i])) continue;
+        tail=trim(tail);
+        bool declaration=starts(tail,"：") || starts(tail,":") ||
+                         (i!=3u && starts(tail,"は")) || starts(tail,"「");
+        if (!declaration) continue;
+        /* A temporal premise uses the same initial label as a declaration. */
+        Slice time;
+        if (i==1u && quote(&tail,&time) && remove_prefix(&tail,"では") &&
+            (starts(trim(tail),"(") || starts(trim(tail),"（"))) continue;
+        return true;
+    }
+    return false;
+}
+
+/* A broken group may hide a malformed later declaration. Use the same
+   passage delimiters to detect a declaration lead in that unread region. */
+static bool unread_declaration(Slice rest)
+{
+    size_t begin=0;
+    for (size_t at=0;at<rest.bytes;) {
+        Slice tail=section(rest,at,rest.bytes);
+        size_t i=0;
+        while (i<sizeof passage_separators/sizeof *passage_separators &&
+               !starts(tail,passage_separators[i])) ++i;
+        if (i==sizeof passage_separators/sizeof *passage_separators) {
+            (void)codepoint(rest.text,&at);
+            continue;
+        }
+        if (declaration_like(trim(section(rest,begin,at)))) return true;
+        at+=strlen(passage_separators[i]);
+        begin=at;
+    }
+    return declaration_like(trim(section(rest,begin,rest.bytes)));
+}
+
+static bool bounded_document(Slice source)
+{
+    if (source.bytes>DOCUMENT_LIMIT*4u) return false;
+    size_t size=0;
+    for (size_t at=0;at<source.bytes;) {
+        (void)codepoint(source.text,&at);
+        if (++size>DOCUMENT_LIMIT) return false;
+    }
+    return true;
+}
+
+static MdRelDocStatus read_document_header(const char *source,size_t bytes,
+                                           MdRelDocHeader *out,bool evidence)
 {
     if (!out) return MD_REL_DOC_INVALID;
     *out=(MdRelDocHeader){.source=source,.bytes=bytes,.body=bytes};
-    if (!source || !bytes || bytes>DOCUMENT_LIMIT*4u || !md_utf8_valid(source,bytes) ||
-        memchr(source,'\0',bytes)) return MD_REL_DOC_INVALID;
-    size_t size=0;
-    for (size_t at=0;at<bytes;) {
-        (void)codepoint(source,&at);
-        if (++size>DOCUMENT_LIMIT) return MD_REL_DOC_LIMIT;
-    }
-    static const char *const labels[] = {"識別体系","時点","適用条件"};
+    if (!source || !bytes || (!evidence && bytes>DOCUMENT_LIMIT*4u) ||
+        !md_utf8_valid(source,bytes) || memchr(source,'\0',bytes)) return MD_REL_DOC_INVALID;
+    if (!evidence && !bounded_document((Slice){source,bytes})) return MD_REL_DOC_LIMIT;
     MdRelDocField *fields[]={&out->system,&out->time,&out->condition};
     Slice rest={source,bytes}, line, raw;
     size_t count=0;
-    bool previous_declaration=false, body=false;
+    bool previous_declaration=false, body=false, declared=false;
     CutStatus status;
     while ((status=passage(&rest,&line,&raw))==CUT_FOUND) {
-        if (++count>PASSAGE_LIMIT) return MD_REL_DOC_LIMIT;
+        ++count;
+        if ((!evidence || declared) && count>PASSAGE_LIMIT) return MD_REL_DOC_LIMIT;
         Slice declaration=line;
         MdJsonSpan witness=position(source,line);
         bool alias=remove_prefix(&declaration,"対象");
@@ -294,7 +388,7 @@ MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeade
             declaration=line;
             for (;field<sizeof fields/sizeof *fields;++field) {
                 Slice candidate=line;
-                if (!remove_prefix(&candidate,labels[field])) continue;
+                if (!remove_prefix(&candidate,declaration_labels[field])) continue;
                 if (starts(trim(candidate),"は")) {
                     declaration=candidate;
                     (void)remove_prefix(&declaration,"は");
@@ -303,7 +397,7 @@ MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeade
             }
         }
         if (!alias && field==sizeof fields/sizeof *fields) {
-            if (previous_declaration && exception_lead(line)) {
+            if ((previous_declaration && exception_lead(line)) || (evidence && declaration_like(line))) {
                 out->problem=witness;
                 return MD_REL_DOC_INVALID;
             }
@@ -318,12 +412,18 @@ MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeade
             out->problem=witness;
             return MD_REL_DOC_INVALID;
         }
+        if (evidence && !declared && !bounded_document((Slice){source,bytes})) return MD_REL_DOC_LIMIT;
+        declared=true;
         Slice first={0},second={0};
         bool valid=quote(&declaration,&first);
         if (valid && alias) {
             valid=label_valid(first,true,false) && remove_prefix(&declaration,"の識別子は") &&
                   quote(&declaration,&second) && declaration_end(declaration);
-            if (valid && !add_alias(out,first,second,witness)) valid=false;
+            if (valid) {
+                MdRelDocStatus added=add_alias(out,first,second,witness);
+                if (evidence && added==MD_REL_DOC_LIMIT) return added;
+                valid=added==MD_REL_DOC_OK;
+            }
         } else if (valid) valid=declaration_end(declaration) && scope_field(out,fields[field],first,witness);
         if (!valid) {
             out->problem=witness;
@@ -331,12 +431,24 @@ MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeade
         }
         previous_declaration=true;
     }
-    if (status==BAD_GROUP) return MD_REL_DOC_INVALID;
+    if (status==BAD_GROUP && (!evidence || declared || unread_declaration(rest)))
+        return MD_REL_DOC_INVALID;
+    if (evidence && !declared) out->local=true;
     if (!out->system.witness.end || !out->time.witness.end || !out->condition.witness.end ||
-        !out->alias_count) return MD_REL_DOC_INCOMPLETE;
+        (!evidence && !out->alias_count)) return MD_REL_DOC_INCOMPLETE;
     for (size_t i=0;i<out->alias_count;++i)
         if (!scoped_key(out,&out->aliases[i])) return MD_REL_DOC_INVALID;
     return MD_REL_DOC_OK;
+}
+
+MdRelDocStatus md_rel_doc_header(const char *source,size_t bytes,MdRelDocHeader *out)
+{
+    return read_document_header(source,bytes,out,false);
+}
+
+MdRelDocStatus md_rel_doc_evidence_scope(const char *source,size_t bytes,MdRelDocHeader *out)
+{
+    return read_document_header(source,bytes,out,true);
 }
 
 bool md_rel_doc_scope_equal(const MdRelDocHeader *a, const MdRelDocHeader *b)
@@ -588,22 +700,11 @@ MdRelDocStatus md_rel_doc_local_header(const char *source, size_t bytes, MdRelDo
        spelling uses 時点 followed by a quoted date. */
     out->local=true;
     Slice rest={source,bytes}, line;
-    static const char *const labels[]={"識別体系","時点","適用条件","対象"};
     while (passage(&rest,&line,NULL)==CUT_FOUND) {
-        for (size_t i=0;i<sizeof labels/sizeof *labels;++i) {
-            Slice tail=line;
-            if (!remove_prefix(&tail,labels[i])) continue;
-            tail=trim(tail);
-            bool declaration=starts(tail,"：") || starts(tail,":") ||
-                             (i!=3u && starts(tail,"は")) || starts(tail,"「");
-            if (!declaration) continue;
-            Slice time;
-            if (i==1u && quote(&tail,&time) && remove_prefix(&tail,"では") &&
-                (starts(trim(tail),"(") || starts(trim(tail),"（"))) continue;
-            out->problem=position(source,line);
-            out->local=false;
-            return MD_REL_DOC_INVALID;
-        }
+        if (!declaration_like(line)) continue;
+        out->problem=position(source,line);
+        out->local=false;
+        return MD_REL_DOC_INVALID;
     }
     if (!md_artifact_sha256(source,bytes,out->names.scope)) {
         out->local=false;
@@ -617,12 +718,8 @@ bool md_rel_doc_set_premise_scope(MdRelDocHeader *header, const char digest[65])
 {
     if (!header || !header->source || !header->local || header->premise_scope || header->body ||
         header->alias_count || header->system.witness.end || header->time.witness.end ||
-        header->condition.witness.end || header->names.count || header->names.full || !digest) return false;
-    for (size_t i=0;i<64u;++i) {
-        char ch=digest[i];
-        if ((ch<'0' || ch>'9') && (ch<'a' || ch>'f')) return false;
-    }
-    if (digest[64]) return false;
+        header->condition.witness.end || header->names.count || header->names.full ||
+        !valid_digest(digest)) return false;
     static const char domain[]="minidora:premise-set:v1:";
     char identity[sizeof domain-1u+64u], key[65];
     memcpy(identity,domain,sizeof domain-1u);

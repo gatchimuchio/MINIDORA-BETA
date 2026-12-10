@@ -10182,18 +10182,142 @@ typedef struct {
 } ResearchOrigins;
 
 typedef struct {
+    char name[MD_ID_LIMIT+1u], key[65];
+    uint32_t sources;
+    size_t context;
+} ResearchAlias;
+
+typedef struct {
+    ResearchAlias aliases[(RESEARCH_SOURCE_LIMIT+1u)*MD_REL_DOC_ALIAS_LIMIT];
+    char contexts[RESEARCH_SOURCE_LIMIT+1u][65];
+    size_t alias_count, context_count;
+    bool declared;
+} ResearchScopes;
+
+typedef struct {
+    const ResearchScopes *scopes;
+    size_t required, selected;
+    uint32_t sources;
+    char concept[65];
+} ResearchBinding;
+
+typedef struct {
     ResearchRelations *relations;
     ResearchOrigins *origins;
-    size_t record, slot;
+    ResearchScopes *scopes;
+    ResearchBinding *binding;
+    size_t record, slot, body_start;
     const char *encoded;
     MdJsonSpan encoded_span;
     bool rated;
 } ResearchSourcePass;
 
+static MdRelDocStatus research_scope_read(ResearchScopes *scopes,const char *body,size_t bytes,
+                                           size_t slot,size_t *context,size_t *body_start)
+{
+    MdRelDocHeader header;
+    MdRelDocStatus status=md_rel_doc_evidence_scope(body,bytes,&header);
+    *context=SIZE_MAX;
+    *body_start=0;
+    if (status==MD_REL_DOC_INCOMPLETE && header.local) return MD_REL_DOC_OK;
+    scopes->declared=true;
+    if (status!=MD_REL_DOC_OK) return status;
+
+    char key[65];
+    if (!md_rel_doc_scope_key(&header,key)) return MD_REL_DOC_INVALID;
+    size_t index=0;
+    while (index<scopes->context_count && strcmp(scopes->contexts[index],key)) ++index;
+    if (index==scopes->context_count) {
+        if (index==sizeof scopes->contexts/sizeof *scopes->contexts) return MD_REL_DOC_LIMIT;
+        memcpy(scopes->contexts[scopes->context_count++],key,sizeof key);
+    }
+    uint32_t source=UINT32_C(1)<<slot;
+    for (size_t i=0;i<header.alias_count;++i) {
+        const MdRelDocAlias *alias=&header.aliases[i];
+        char name[MD_SCIENCE_EVIDENCE_TERM_CAP];
+        if (!md_science_evidence_alias(body+alias->name.begin,alias->name.end-alias->name.begin,name) ||
+            strlen(name)>MD_ID_LIMIT) continue;
+        size_t at=0;
+        while (at<scopes->alias_count &&
+               (strcmp(scopes->aliases[at].name,name) || strcmp(scopes->aliases[at].key,alias->key))) ++at;
+        if (at==scopes->alias_count) {
+            if (at==sizeof scopes->aliases/sizeof *scopes->aliases) return MD_REL_DOC_LIMIT;
+            ResearchAlias *stored=&scopes->aliases[scopes->alias_count++];
+            memcpy(stored->name,name,strlen(name)+1u);
+            memcpy(stored->key,alias->key,sizeof stored->key);
+            stored->context=index;
+            stored->sources=0;
+        }
+        scopes->aliases[at].sources|=source;
+    }
+    *context=index;
+    *body_start=header.body;
+    return MD_REL_DOC_OK;
+}
+
+static const char *research_entity_key(void *opaque,const char *name,size_t bytes,bool concept)
+{
+    ResearchBinding *binding=opaque;
+    const ResearchScopes *scopes=binding->scopes;
+    if (concept) {
+        size_t context=binding->selected;
+        if (context==SIZE_MAX && scopes->context_count==1u) context=0;
+        if (context==SIZE_MAX || !md_rel_doc_concept_key(scopes->contexts[context],name,bytes,binding->concept))
+            return NULL;
+        binding->selected=context;
+        return binding->concept;
+    }
+
+    const ResearchAlias *found=NULL;
+    for (size_t i=0;i<scopes->alias_count;++i) {
+        const ResearchAlias *alias=&scopes->aliases[i];
+        if ((binding->sources && !(alias->sources&binding->sources)) ||
+            (binding->required!=SIZE_MAX && alias->context!=binding->required) ||
+            strlen(alias->name)!=bytes || memcmp(alias->name,name,bytes)) continue;
+        if (found) return NULL;
+        found=alias;
+    }
+    if (!found || (binding->selected!=SIZE_MAX && binding->selected!=found->context)) return NULL;
+    binding->selected=found->context;
+    return found->key;
+}
+
+static MdRelStatus research_bind_queries(const ResearchScopes *scopes,size_t question_scope,
+                                          MdRelSourceQuery *queries,size_t count,
+                                          char output[][MD_SCIENCE_RELATION_WIRE_CAP],bool *all_bound)
+{
+    *all_bound=false;
+    for (size_t i=0;i<count;++i) {
+        ResearchBinding binding={.scopes=scopes,.required=question_scope,.selected=question_scope,
+                                 .sources=question_scope==SIZE_MAX ? 0u : UINT32_C(1)<<RESEARCH_SOURCE_LIMIT};
+        MdWriter writer={output[i],0,MD_SCIENCE_RELATION_WIRE_CAP,true};
+        bool bound=false;
+        MdRelStatus status=md_rel_bind_source_atom(queries[i].wire,queries[i].bytes,research_entity_key,
+                                                   &binding,&writer,&bound);
+        if (status!=MD_REL_OK || !bound) return status;
+        queries[i]=(MdRelSourceQuery){writer.buf,writer.len};
+    }
+    *all_bound=true;
+    return MD_REL_OK;
+}
+
 static bool collect_research_relation(void *opaque,const char *wire,size_t bytes,MdJsonSpan span)
 {
     ResearchSourcePass *pass=opaque;
     ResearchRelations *relations=pass->relations;
+    char resolved[MD_SCIENCE_RELATION_WIRE_CAP];
+    if (pass->binding) {
+        MdWriter writer={resolved,0,sizeof resolved,true};
+        bool bound=false;
+        MdRelStatus status=md_rel_bind_source_atom(wire,bytes,research_entity_key,pass->binding,&writer,&bound);
+        if (status!=MD_REL_OK) {
+            relations->limited=status==MD_REL_LIMIT;
+            return false;
+        }
+        if (!bound) return true;
+        wire=writer.buf;
+        bytes=writer.len;
+    }
     size_t i=0;
     for (;i<relations->count;++i)
         if (relations->facts[i].bytes==bytes && !memcmp(relations->facts[i].wire,wire,bytes)) break;
@@ -10203,6 +10327,8 @@ static bool collect_research_relation(void *opaque,const char *wire,size_t bytes
         relations->limited=true;
         return false;
     }
+    span.begin+=pass->body_start;
+    span.end+=pass->body_start;
     if (pass->encoded) {
         MdJsonSpan raw;
         MdJsonSpan encoded=pass->encoded_span;
@@ -10376,42 +10502,69 @@ static bool research_match_source(const MdScienceEvidenceQuestion *compiled,
 {
     int body=field(&source->saved,0,"本体");
     int material=field(&source->saved,body,"資料");
-    if (!str_is(&source->saved,field(&source->saved,material,"媒体"),"application/json")) {
-        if (pass && !md_science_evidence_visit_relations(source->text,source->length,compiled->grammar,
-                                                        collect_research_relation,pass)) return false;
-        return md_science_evidence_match(compiled,source->text,source->length,matches) &&
-               (!content_identity || md_artifact_sha256(source->text,source->length,content_identity));
-    }
-
-    /* A catalog response is an envelope. Only its checked article body
-       provides statements, and all witnesses still address the raw JSON. */
+    bool catalog=str_is(&source->saved,field(&source->saved,material,"媒体"),"application/json");
+    const char *text=source->text;
+    size_t bytes=source->length, body_start=0;
     memset(matches,0,MD_SCIENCE_EVIDENCE_LIMIT*sizeof *matches);
     MdWikiDefinition entry;
-    if (!source->citation) return true;
-    if (question) {
-        if (!md_web_catalog_article(source->citation,source->text,source->length,&entry) ||
-            !research_article_applies(compiled,question,length,&entry)) return true;
-    } else if (!anchor ||
-               !md_web_catalog_definition(source->citation,source->text,source->length,anchor,&entry)) return true;
-    size_t entry_bytes=strlen(entry.text);
-    if (pass) {
-        pass->encoded=source->text;
-        pass->encoded_span=(MdJsonSpan){entry.begin,entry.end};
-        if (!md_science_evidence_visit_relations(entry.text,entry_bytes,compiled->grammar,collect_research_relation,pass))
-            return false;
+    MdJsonSpan encoded={0};
+    if (catalog) {
+        if (!source->citation) return true;
+        if (question) {
+            if (!md_web_catalog_article(source->citation,text,bytes,&entry) ||
+                !research_article_applies(compiled,question,length,&entry)) return true;
+        } else if (!anchor || !md_web_catalog_definition(source->citation,text,bytes,anchor,&entry)) return true;
+        encoded=(MdJsonSpan){entry.begin,entry.end};
+        if (pass) {
+            pass->encoded=text;
+            pass->encoded_span=encoded;
+        }
+        text=entry.text;
+        bytes=strlen(entry.text);
     }
-    if (!md_science_evidence_match(compiled,entry.text,entry_bytes,matches)) return false;
-    for (size_t i=0;i<compiled->count;++i) {
+
+    ResearchBinding binding;
+    bool scoped=false;
+    if (pass && pass->scopes) {
+        ResearchScopes *scopes=pass->scopes;
+        bool declared=scopes->declared;
+        size_t context;
+        MdRelDocStatus status=research_scope_read(scopes,text,bytes,pass->slot,&context,&body_start);
+        if (!declared && scopes->declared) {
+            if (pass->relations) pass->relations->count=0;
+            if (pass->origins) {
+                pass->origins->rated_facts=0;
+                memset(pass->origins->witness,0,sizeof pass->origins->witness);
+            }
+        }
+        if (status==MD_REL_DOC_LIMIT) {
+            if (pass->relations) pass->relations->limited=true;
+            return false;
+        }
+        if (status!=MD_REL_DOC_OK || (scopes->declared && context==SIZE_MAX)) return true;
+        scoped=context!=SIZE_MAX;
+        if (scoped) {
+            binding=(ResearchBinding){.scopes=scopes,.required=context,.selected=context,
+                                      .sources=UINT32_C(1)<<pass->slot};
+            pass->binding=&binding;
+            pass->body_start=body_start;
+        }
+    }
+    if (pass && pass->relations &&
+        !md_science_evidence_visit_relations(text+body_start,bytes-body_start,compiled->grammar,
+                                            collect_research_relation,pass)) return false;
+    if (!scoped && !md_science_evidence_match(compiled,text,bytes,matches)) return false;
+    if (catalog && !scoped) for (size_t i=0;i<compiled->count;++i) {
         MdJsonSpan *spans[]={&matches[i].support,&matches[i].refutation};
         for (size_t s=0;s<sizeof spans/sizeof *spans;++s) {
             MdJsonSpan *span=spans[s],raw;
             if (span->begin==span->end) continue;
-            if (!md_json_escaped_range(source->text+entry.begin,entry.end-entry.begin,*span,&raw))
+            if (!md_json_escaped_range(source->text+encoded.begin,encoded.end-encoded.begin,*span,&raw))
                 return false;
-            *span=(MdJsonSpan){entry.begin+raw.begin,entry.begin+raw.end};
+            *span=(MdJsonSpan){encoded.begin+raw.begin,encoded.begin+raw.end};
         }
     }
-    return !content_identity || md_artifact_sha256(entry.text,entry_bytes,content_identity);
+    return !content_identity || md_artifact_sha256(text,bytes,content_identity);
 }
 
 static bool research_origin(const ChatSource *source,char identity[65])
@@ -10582,7 +10735,20 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
 
     const char *text=question.text+question.begin;
     size_t length=question.end-question.begin;
-    if (!revisit && !public_lookup && !corroborate && mode<0 && extra<0) {
+    ResearchScopes scopes;
+    scopes.alias_count=scopes.context_count=0;
+    scopes.declared=false;
+    size_t question_scope=SIZE_MAX, question_body=0;
+    bool bind_scopes=ctx->grammar>=MD_INPUT_C70_R121;
+    if (bind_scopes) {
+        MdRelDocStatus status=research_scope_read(&scopes,text,length,RESEARCH_SOURCE_LIMIT,
+                                                  &question_scope,&question_body);
+        if (status!=MD_REL_DOC_OK) {
+            *reason=status==MD_REL_DOC_LIMIT ? "SPECIALIZED_RESOURCE_LIMIT" : "RESEARCH_SCOPE_UNRESOLVED";
+            return MD_OK;
+        }
+    }
+    if (!scopes.declared && !revisit && !public_lookup && !corroborate && mode<0 && extra<0) {
         MdMathResult exact={0};
         const char *science_reason=NULL;
         bool solved=false;
@@ -10598,9 +10764,12 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     char digest[65];
     if (!basis || !md_artifact_sha256(text,length,digest)) return MD_ERROR;
     if (revisit && !str_is(&previous,field(&previous,before,"問題SHA256"),digest)) return MD_ERROR;
+    size_t choice_offset=question.begin+question_body;
+    text+=question_body;
+    length-=question_body;
     MdScienceEvidenceQuestion local;
     const MdScienceEvidenceQuestion *compiled=&local;
-    struct MdChoiceMemo *memo=ctx->rechecking ? NULL : ctx->choice_memo;
+    struct MdChoiceMemo *memo=ctx->rechecking || question_body ? NULL : ctx->choice_memo;
     MdChoiceGrammar grammar=(ctx->grammar >= MD_INPUT_C70_R43) ? MD_CHOICE_ROLE_SELECTORS :
                             (ctx->grammar >= MD_INPUT_C70_R40) ? MD_CHOICE_COMPOSED :
                             (ctx->grammar >= MD_INPUT_C70_R14) ? MD_CHOICE_CONVERSATIONAL :
@@ -10698,11 +10867,13 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
         if (!source.length) continue;
         if (track_origins && !research_origin(&source,origins.identity[k])) return MD_ERROR;
         origins.confidence[k]=source.has_confidence ? source.confidence : MD_DOCUMENT_CONFIDENCE_MAX;
-        ResearchSourcePass pass={.relations=&relations,.origins=track_origins ? &origins : NULL,
+        ResearchSourcePass pass={.relations=query_count ? &relations : NULL,
+                                 .origins=track_origins ? &origins : NULL,
+                                 .scopes=bind_scopes ? &scopes : NULL,
                                  .record=(size_t)(records[k]-ctx->records),.slot=k,
                                  .rated=source.has_confidence};
         if (!research_match_source(compiled,has_anchor ? anchor : NULL,(ctx->grammar >= MD_INPUT_C70_R39) ? text : NULL,length,
-                                   &source,matches,query_count ? &pass : NULL,
+                                   &source,matches,query_count || bind_scopes ? &pass : NULL,
                                    match_body ? origins.content[k] : NULL)) {
             *reason=relations.limited ? "SPECIALIZED_RESOURCE_LIMIT" : "RESEARCH_SOURCE_UNRESOLVED";
             return MD_OK;
@@ -10720,11 +10891,29 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
         }
     }
     if (track_origins) research_origin_groups(&origins,total);
-    bool score_direct=rankable && (corroborate || origins.rated_facts);
+    bool scope_unresolved=false;
+    char bound_queries[MD_REL_SOURCE_QUERY_LIMIT][MD_SCIENCE_RELATION_WIRE_CAP];
+    if (scopes.declared) {
+        memset(proof,0,sizeof proof);
+        bool bound=false;
+        if (query_count==compiled->count) {
+            MdRelStatus bound_status=research_bind_queries(&scopes,question_scope,queries,query_count,
+                                                           bound_queries,&bound);
+            if (bound_status==MD_REL_LIMIT) {
+                *reason="SPECIALIZED_RESOURCE_LIMIT";
+                return MD_OK;
+            }
+            if (bound_status!=MD_REL_OK) return MD_ERROR;
+        }
+        scope_unresolved=!bound;
+    }
+    bool score_direct=!scope_unresolved && rankable && (corroborate || origins.rated_facts);
     MdRelDirectMatches direct={.opposite=compiled->negative_question,
-                              .script_components=(ctx->grammar >= MD_INPUT_C70_R44)};
-    MdRelStatus closure=research_relation_support(ctx,compiled,queries,choices,query_count,
-                                                &relations,proof,details,score_direct ? &direct : NULL);
+                              .script_components=(ctx->grammar >= MD_INPUT_C70_R44),
+                              .exact_terms=scopes.declared};
+    MdRelStatus closure=scope_unresolved ? MD_REL_OK :
+        research_relation_support(ctx,compiled,queries,choices,query_count,
+                                  &relations,proof,details,score_direct ? &direct : NULL);
     if (closure==MD_REL_LIMIT) {
         *reason="SPECIALIZED_RESOURCE_LIMIT";
         return MD_OK;
@@ -10775,7 +10964,7 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     md_write(&evidence,"]");
     if (corroborate) md_write(&evidence,",\"候補判定\":\"独立資料\"");
     else if (relation_selection) md_write(&evidence,",\"候補判定\":\"関係\"");
-    bool can_lookup=public_lookup && open && !conflict && supports<2u &&
+    bool can_lookup=!scope_unresolved && public_lookup && open && !conflict && supports<2u &&
                     (!relation_selection || !supports);
     if (can_lookup && !(ctx->grammar >= MD_INPUT_C70_R39) && has_anchor) {
         md_write(&evidence,",\"探索語\":");
@@ -10788,13 +10977,13 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
         char label=(char)('A'+i);
         md_write(&evidence,"{\"記号\":"); md_quote_n(&evidence,&label,1u);
         MdJsonSpan span=compiled->options[i].span;
-        write_language_span(&evidence,"候補位置",(MdChatSpan){question.begin+span.begin,question.begin+span.end});
+        write_language_span(&evidence,"候補位置",(MdChatSpan){choice_offset+span.begin,choice_offset+span.end});
         MdJsonSpan lookup=compiled->options[i].anchor;
         if ((ctx->grammar >= MD_INPUT_C70_R39) && can_lookup && retained<RESEARCH_WEB_LIMIT &&
             research_unresolved(&proof[i]) && research_lookup_title(lookup,length)) {
             size_t start=evidence.len;
-            write_language_span(&evidence,"探索位置",(MdChatSpan){question.begin+lookup.begin,
-                                                                  question.begin+lookup.end});
+            write_language_span(&evidence,"探索位置",(MdChatSpan){choice_offset+lookup.begin,
+                                                                  choice_offset+lookup.end});
             lookup_bytes+=evidence.len-start;
         }
         if (proof[i].scope_conflict && (!proof[i].positive_facts || !proof[i].negative_facts))
@@ -10844,7 +11033,8 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     }
     details->research=result->evidence;
     for (size_t i=0;i<total;++i) details->source_ids[i]=records[i]->id;
-    if (conflict || (!corroborate && supports>1u)) *reason="RESEARCH_EVIDENCE_CONFLICT";
+    if (scope_unresolved) *reason="RESEARCH_SCOPE_UNRESOLVED";
+    else if (conflict || (!corroborate && supports>1u)) *reason="RESEARCH_EVIDENCE_CONFLICT";
     else if (corroborate ? !corroborated : open && (!relation_selection || !supports))
         *reason="RESEARCH_MORE_EVIDENCE";
     else if (!supports) *reason="RESEARCH_NO_SUPPORTED_CHOICE";

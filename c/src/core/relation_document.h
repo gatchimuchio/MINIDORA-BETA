@@ -68,6 +68,15 @@ typedef struct {
 /* Fields refer to immutable attachment bytes owned by the caller. Repeated
    agreeing declarations retain their first witness. */
 MdRelDocStatus md_rel_doc_header(const char *source, size_t bytes, MdRelDocHeader *out);
+
+/* The evidence reader uses the same declarations without applying scoped
+   document limits to undeclared text. INCOMPLETE with local=true means no
+   declarations. All three scope fields are required for OK. */
+MdRelDocStatus md_rel_doc_evidence_scope(const char *source,size_t bytes,MdRelDocHeader *out);
+/* A complete scope key outlives the parsed body. The concept name is already
+   normalized by the relation parser. Existing declared entity keys are unchanged. */
+bool md_rel_doc_scope_key(const MdRelDocHeader *header,char key[65]);
+bool md_rel_doc_concept_key(const char scope[65],const char *name,size_t bytes,char key[65]);
 /* A plain single attachment can supply names only to its own evaluation.
    Declaration-like headers must pass md_rel_doc_header independently. */
 MdRelDocStatus md_rel_doc_local_header(const char *source, size_t bytes, MdRelDocHeader *out);
