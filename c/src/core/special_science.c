@@ -5370,9 +5370,13 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     return choice_status;
 }
 
-static bool science_question_intent(ScienceSpan question,bool unique,bool shared_directives,
-                                    bool shared_wh_questions)
+static bool science_question_intent(ScienceSpan question,MdScienceInputProfile profile)
 {
+    bool unique=profile>=MD_SCIENCE_INPUT_UNIQUE;
+    bool shared_directives=profile>=MD_SCIENCE_INPUT_SHARED_DIRECTIVE;
+    bool shared_wh_questions=profile>=MD_SCIENCE_INPUT_SHARED_WH;
+    MdLanguageGrammarProfile grammar_profile=profile>=MD_SCIENCE_INPUT_COMPOSITIONAL ?
+        MD_LANGUAGE_GRAMMAR_COMPOSITIONAL : MD_LANGUAGE_GRAMMAR_STANDARD;
     static const char *const commands[]={"calculate","compute","determine","find"};
     static const char *const requests[]={"求め","計算して","いくら","いくつ","何倍"};
     if (unique) {
@@ -5380,7 +5384,8 @@ static bool science_question_intent(ScienceSpan question,bool unique,bool shared
         if (question.begin==question.end) return false;
         if (shared_directives) {
             bool negative=false;
-            if (md_language_directive(question.begin,(size_t)(question.end-question.begin),&negative))
+            if (md_language_directive(question.begin,(size_t)(question.end-question.begin),
+                                     grammar_profile,&negative))
                 return !negative;
         } else {
             for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
@@ -5389,7 +5394,8 @@ static bool science_question_intent(ScienceSpan question,bool unique,bool shared
         const char *mark=choice_phrase(question,"？");
         if (question.end[-1]=='?' || (mark && mark+strlen("？")==question.end)) return true;
         if (shared_wh_questions &&
-            md_language_wh_question(question.begin,(size_t)(question.end-question.begin))) return true;
+            md_language_wh_question(question.begin,(size_t)(question.end-question.begin),
+                                    grammar_profile)) return true;
 
         if (!shared_directives) {
             /* A command inside a quotation or premise is not a direct request. */
@@ -5404,6 +5410,7 @@ static bool science_question_intent(ScienceSpan question,bool unique,bool shared
                 at=end<question.end ? end+1 : end;
             }
         }
+        if (profile>=MD_SCIENCE_INPUT_COMPOSITIONAL) return false;
         static const char *const endings[]={
             "求めよ","求めて","求めてください","計算して","計算してください","いくら","いくつ","何倍"
         };
@@ -5427,10 +5434,11 @@ static bool science_question_intent(ScienceSpan question,bool unique,bool shared
 }
 
 static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
-                             bool conditional,MdScienceObservations observations,bool unique,
-                             bool shared_directives,bool shared_wh_questions,
+                             bool conditional,MdScienceObservations observations,
+                             MdScienceInputProfile profile,
                              MdMathResult *result,const char **item)
 {
+    bool unique=profile>=MD_SCIENCE_INPUT_UNIQUE;
     if (!text || !result) return MD_REJECTED;
     *result=(MdMathResult){0};
     result->reason="SCIENCE_CHOICE_INPUT_INVALID";
@@ -5439,7 +5447,7 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
     ScienceSpan input={text,text+length},question={0},options[SCIENCE_CHOICE_LIMIT];
     size_t count=choice_split(input,&question,options);
     if (item) {
-        if (count || !science_question_intent(input,unique,shared_directives,shared_wh_questions)) return MD_OK;
+        if (count || !science_question_intent(input,profile)) return MD_OK;
         question=choice_trim(input);
     } else if (count<2u) return MD_OK;
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
@@ -5453,17 +5461,16 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
 MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
                            bool conditional,MdScienceObservations observations,MdMathResult *result)
 {
-    return science_text(pack,text,length,extended,conditional,observations,false,false,false,result,NULL);
+    return science_text(pack,text,length,extended,conditional,observations,
+                        MD_SCIENCE_INPUT_LEGACY,result,NULL);
 }
 
 MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
-                             MdScienceObservations observations,bool unique,bool shared_directives,
-                             bool shared_wh_questions,
+                             MdScienceObservations observations,MdScienceInputProfile profile,
                              MdMathResult *result,const char **item)
 {
     if (!item) return MD_REJECTED;
-    return science_text(pack,text,length,true,true,observations,unique,shared_directives,
-                        shared_wh_questions,result,item);
+    return science_text(pack,text,length,true,true,observations,profile,result,item);
 }
 
 

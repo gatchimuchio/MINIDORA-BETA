@@ -71,6 +71,11 @@ typedef enum {
     MD_LANGUAGE_LIMIT, MD_LANGUAGE_INVALID, MD_LANGUAGE_CONSTRAINT
 } MdLanguageStatus;
 
+typedef enum {
+    MD_LANGUAGE_GRAMMAR_STANDARD,
+    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL
+} MdLanguageGrammarProfile;
+
 typedef struct {
     bool english, polite, concise, friendly;
     const char *purpose, *audience, *deadline;
@@ -113,6 +118,7 @@ typedef struct {
     bool strict_role_proof; /* Check attested noun concepts against the required role types. */
     bool unexpressed_agent; /* Translate an established event whose Japanese agent is unstated. */
     bool compose_dialogue; /* Realize a typed action as a direct conversational message. */
+    MdLanguageGrammarProfile grammar_profile;
 } MdLanguageOptions;
 
 typedef enum {
@@ -198,11 +204,13 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
 
 /* Recognize one lexically framed directive. This reports sentence mood and
    polarity only; it does not interpret the requested operation. */
-bool md_language_directive(const char *source, size_t bytes, bool *negative);
+bool md_language_directive(const char *source, size_t bytes,
+                           MdLanguageGrammarProfile profile, bool *negative);
 
 /* Classify one direct wh-question through shared grammar. Unmarked input is
    parsed with a temporary terminal marker; source bytes remain unchanged. */
-bool md_language_wh_question(const char *source, size_t bytes);
+bool md_language_wh_question(const char *source, size_t bytes,
+                             MdLanguageGrammarProfile profile);
 
 #define MD_LANGUAGE_MEANING_NOMINALS 8
 

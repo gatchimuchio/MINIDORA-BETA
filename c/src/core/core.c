@@ -8682,6 +8682,15 @@ static MdScienceObservations science_observations(MdInputGrammar grammar)
     return MD_SCIENCE_OBSERVATIONS_BASIC;
 }
 
+static MdScienceInputProfile science_input_profile(MdInputGrammar grammar)
+{
+    if (grammar>=MD_INPUT_C70_R129) return MD_SCIENCE_INPUT_COMPOSITIONAL;
+    if (grammar>=MD_INPUT_C70_R128) return MD_SCIENCE_INPUT_SHARED_WH;
+    if (grammar>=MD_INPUT_C70_R127) return MD_SCIENCE_INPUT_SHARED_DIRECTIVE;
+    if (grammar>=MD_INPUT_C70_R125) return MD_SCIENCE_INPUT_UNIQUE;
+    return MD_SCIENCE_INPUT_LEGACY;
+}
+
 static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const ChatSource *source,
                                                DecisionDetails *details,MdMathResult *result,
                                                const char **reason,bool *solved)
@@ -16879,9 +16888,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     if (science_eligible) {
         const char *item=NULL;
         MdStatus evaluated=md_science_question(context->knowledge,context->source+begin,end-begin,
-                                               science_observations(context->grammar),unique_science,
-                                               context->grammar>=MD_INPUT_C70_R127,
-                                               context->grammar>=MD_INPUT_C70_R128,
+                                               science_observations(context->grammar),
+                                               science_input_profile(context->grammar),
                                                &converted,&item);
         if (evaluated!=MD_OK) return evaluated;
         if (item) {

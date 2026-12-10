@@ -450,6 +450,7 @@ typedef struct {
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
     bool time_question, reason_question, manner_question;
     const Modifier *manner;
+    MdLanguageGrammarProfile grammar_profile;
 } Clause;
 
 static Verb verb_argument_frame(const Clause *clause);
@@ -538,7 +539,8 @@ static bool folded(Slice s, const char *key) {
     return true;
 }
 typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE,
-               DIALOGUE_WH_TIME, DIALOGUE_WH_REASON, DIALOGUE_WH_MANNER } DialogueWhKind;
+               DIALOGUE_WH_TIME, DIALOGUE_WH_REASON, DIALOGUE_WH_MANNER,
+               DIALOGUE_WH_QUANTITY } DialogueWhKind;
 static const char *const dialogue_time_en[] = {"when"};
 static const char *const dialogue_time_ja[] = {"いつ","何時"};
 static const char *const dialogue_reason_en[] = {"why"};
@@ -546,7 +548,8 @@ static const char *const dialogue_reason_ja[] = {"なぜ","どうして"};
 static const char *const dialogue_manner_en[] = {"how"};
 static const char *const dialogue_manner_ja[] = {"どうやって","どのように","どんなふうに"};
 
-static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
+static DialogueWhKind dialogue_wh_kind(Slice word, bool english,
+                                       MdLanguageGrammarProfile profile) {
     static const char *const en_entity[] = {"what","who","whom","which"};
     static const char *const ja_entity[] = {"何","なに","なん","誰","だれ","どなた","どちら","どれ"};
     static const char *const en_site[] = {"where"};
@@ -574,12 +577,30 @@ static DialogueWhKind dialogue_wh_kind(Slice word, bool english) {
     size_t entity_count = english ? sizeof en_entity/sizeof *en_entity : sizeof ja_entity/sizeof *ja_entity;
     for (size_t i=0;i<entity_count;++i)
         if (english ? folded(word,entity[i]) : exact(word,entity[i])) return DIALOGUE_WH_ENTITY;
+    if (profile >= MD_LANGUAGE_GRAMMAR_COMPOSITIONAL) {
+        if (!english) {
+            if (exact(word,"何故")) return DIALOGUE_WH_REASON;
+            static const char *const quantity[] = {"いくら","幾ら","いくつ","幾つ"};
+            for (size_t i=0;i<sizeof quantity/sizeof *quantity;++i)
+                if (exact(word,quantity[i])) return DIALOGUE_WH_QUANTITY;
+            if (word.bytes > strlen("何") && !memcmp(word.text,"何",strlen("何")))
+                return DIALOGUE_WH_ENTITY;
+        } else {
+            static const char *const quantity[] = {"how many","how much"};
+            for (size_t i=0;i<sizeof quantity/sizeof *quantity;++i) {
+                size_t length=strlen(quantity[i]);
+                if (word.bytes>=length && folded(slice(word.text,length),quantity[i]) &&
+                    (word.bytes==length || blank((unsigned char)word.text[length])))
+                    return DIALOGUE_WH_QUANTITY;
+            }
+        }
+    }
     return DIALOGUE_WH_NONE;
 }
 
-static bool dialogue_wh_nominal(Slice word, bool english) {
-    DialogueWhKind kind=dialogue_wh_kind(word,english);
-    return kind==DIALOGUE_WH_ENTITY || kind==DIALOGUE_WH_SITE;
+static bool dialogue_wh_nominal(Slice word, bool english, MdLanguageGrammarProfile profile) {
+    DialogueWhKind kind=dialogue_wh_kind(word,english,profile);
+    return kind==DIALOGUE_WH_ENTITY || kind==DIALOGUE_WH_SITE || kind==DIALOGUE_WH_QUANTITY;
 }
 
 static const ArgumentRelation *argument_relation(unsigned role) {
@@ -1073,7 +1094,8 @@ static bool japanese_nominal(Slice s, bool object, bool case_marked, const Claus
     size_t count = 0;
     while (grammar->extended && count < ADJECTIVE_LIMIT &&
            (modifiers[count] = adjective_japanese(&s,grammar->dictionary_modifiers))) ++count;
-    if (case_marked && grammar->mood==QUESTION && grammar->opaque_nouns && dialogue_wh_nominal(s,false)) {
+    if (case_marked && grammar->mood==QUESTION && grammar->opaque_nouns &&
+        dialogue_wh_nominal(s,false,grammar->grammar_profile)) {
         *e = (Nominal){.opaque=true,.surface=s,.determiner=d,.plural=plural};
     } else if (!noun_value(s,false,object,d,grammar,plural,e)) {
         if (!case_marked || !grammar->mixed_script_nominals || !grammar->opaque_nouns ||
@@ -1408,6 +1430,36 @@ static void japanese_join_form(char out[128],const char *stem,const char *ending
     out[stem_bytes+ending_bytes]='\0';
 }
 
+static size_t japanese_imperative_forms(const Verb *verb,char forms[2][128])
+{
+    if (!verb || !verb->ja || (unsigned)verb->conjugation>=sizeof japanese_forms/sizeof *japanese_forms)
+        return 0u;
+    const char *ending=japanese_forms[verb->conjugation].ending;
+    size_t verb_bytes=strlen(verb->ja),ending_bytes=strlen(ending);
+    if (ending_bytes>verb_bytes || memcmp(verb->ja+verb_bytes-ending_bytes,ending,ending_bytes)) return 0u;
+    size_t stem_bytes=verb_bytes-ending_bytes;
+    char stem[128];
+    if (stem_bytes>=sizeof stem) return 0u;
+    memcpy(stem,verb->ja,stem_bytes);
+    stem[stem_bytes]='\0';
+    const char *suffixes[2]={NULL,NULL};
+    if (verb->conjugation==V_SURU) { suffixes[0]="しろ"; suffixes[1]="せよ"; }
+    else if (verb->conjugation==V_KURU) suffixes[0]="来い";
+    else if (verb->conjugation==V_ICHIDAN) { suffixes[0]="ろ"; suffixes[1]="よ"; }
+    else suffixes[0]=japanese_forms[verb->conjugation].e;
+    size_t count=0u;
+    for (size_t i=0;i<2u;++i) {
+        if (!suffixes[i] || !*suffixes[i]) continue;
+        if (verb->conjugation==V_KURU) {
+            size_t bytes=strlen(suffixes[i]);
+            if (bytes>=sizeof forms[count]) continue;
+            memcpy(forms[count],suffixes[i],bytes+1u);
+        } else japanese_join_form(forms[count],stem,suffixes[i]);
+        if (forms[count][0]) ++count;
+    }
+    return count;
+}
+
 static const char *const japanese_te_complements[]={
     "いただけませんか","いただけますか","いただける",
     "もらえませんか","もらえますか","もらえる",
@@ -1538,23 +1590,17 @@ size_t md_language_japanese_verb_prefix(const char *source,size_t bytes,
         }
     }
 
-    const char *imperatives[2]={NULL,NULL};
     const char *volitional=NULL;
-    if (conjugation==V_SURU) { imperatives[0]="しろ"; imperatives[1]="せよ"; volitional="しよう"; }
-    else if (conjugation==V_KURU) { imperatives[0]="来い"; volitional="来よう"; }
-    else if (conjugation==V_ICHIDAN) { imperatives[0]="ろ"; imperatives[1]="よ"; volitional="よう"; }
+    if (conjugation==V_SURU) volitional="しよう";
+    else if (conjugation==V_KURU) volitional="来よう";
+    else if (conjugation==V_ICHIDAN) volitional="よう";
     else {
-        imperatives[0]=japanese_forms[conjugation].e;
         volitional=conjugation==V_IKU ? godan_volitional[V_KU] : godan_volitional[conjugation];
     }
-    for (size_t i=0;i<2u;++i) if (imperatives[i] && *imperatives[i]) {
-        if (conjugation==V_KURU) {
-            size_t length=strlen(imperatives[i]);
-            if (length<sizeof form) memcpy(form,imperatives[i],length+1u);
-            else form[0]='\0';
-        } else japanese_join_form(form,stem,imperatives[i]);
-        best=japanese_prefix_length(source,bytes,form,best);
-    }
+    char imperatives[2][128];
+    size_t imperative_count=japanese_imperative_forms(&verb,imperatives);
+    for (size_t i=0;i<imperative_count;++i)
+        best=japanese_prefix_length(source,bytes,imperatives[i],best);
     if (volitional && *volitional) {
         if (conjugation==V_KURU) {
             size_t length=strlen(volitional);
@@ -1784,6 +1830,19 @@ static void japanese_te_form(char out[96], const Verb *verb) {
     size_t bytes = strlen(out);
     const char *ending = out+bytes-strlen("た");
     memcpy(out+bytes-strlen("た"),!strcmp(ending,"だ") ? "で" : "て",sizeof("て"));
+}
+
+static bool japanese_imperative_suffix(Slice *source,const Verb *verb)
+{
+    char forms[2][128];
+    size_t count=japanese_imperative_forms(verb,forms);
+    for (size_t i=0;i<count;++i) {
+        Slice trial=*source;
+        if (!consume_suffix(&trial,forms[i])) continue;
+        *source=trial;
+        return true;
+    }
+    return false;
 }
 
 static const char *japanese_progressive_suffix(Tense tense, bool neg, bool polite) {
@@ -2965,8 +3024,9 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
                     .composite_predicates=o->composite_predicates,
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
-                    .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
-                    .locative_references=o->locative_references,.mood=question ? QUESTION : STATEMENT};
+                     .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
+                     .locative_references=o->locative_references,.mood=question ? QUESTION : STATEMENT,
+                     .grammar_profile=o->grammar_profile};
     if (o->locative_references && !question && n > 2u && folded(start[0],"there,")) {
         frame.locative = LOCATIVE_SITE;
         frame.site_link = "at";
@@ -2981,7 +3041,14 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
     bool subject_wh = false;
     bool stranded_wh = false;
     unsigned stranded_role=0;
-    DialogueWhKind wh_kind=question && !shared && n ? dialogue_wh_kind(start[0],true) : DIALOGUE_WH_NONE;
+    DialogueWhKind wh_kind=question && !shared && n ?
+        dialogue_wh_kind(start[0],true,o->grammar_profile) : DIALOGUE_WH_NONE;
+    size_t wh_width=1u;
+    if (question && !shared && o->grammar_profile>=MD_LANGUAGE_GRAMMAR_COMPOSITIONAL && n>1u &&
+        folded(start[0],"how") && (folded(start[1],"many") || folded(start[1],"much"))) {
+        wh_kind=DIALOGUE_WH_QUANTITY;
+        wh_width=2u;
+    }
     if (wh_kind==DIALOGUE_WH_MANNER && n>1u) {
         frame.manner_question=true;
         ++start;
@@ -2991,15 +3058,25 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
         frame.reason_question=wh_kind==DIALOGUE_WH_REASON;
         ++start;
         --n;
-    } else if (wh_kind != DIALOGUE_WH_NONE && n > 1u) {
-        Slice variable = start[0];
+    } else if (wh_kind != DIALOGUE_WH_NONE && n > wh_width) {
+        size_t variable_width=wh_width;
+        if (wh_kind==DIALOGUE_WH_QUANTITY && wh_width==2u) {
+            bool third=false,simple=false;
+            const char *be=NULL;
+            if (!clause_auxiliary(start[wh_width],&frame,&third,&simple,&be)) ++variable_width;
+        }
+        if (n<=variable_width) return false;
+        Slice variable = variable_width==1u ? start[0] : token_span(start,0u,variable_width);
         bool third=false, simple=false;
         const char *be=NULL;
-        subject_wh = !clause_auxiliary(start[1],&frame,&third,&simple,&be);
+        bool auxiliary=clause_auxiliary(start[variable_width],&frame,&third,&simple,&be);
+        subject_wh = !auxiliary;
+        if (wh_kind==DIALOGUE_WH_QUANTITY && variable_width>wh_width && auxiliary)
+            subject_wh=be!=NULL || variable_width+1u==n;
         Entity entity={.head={.opaque=true,.surface=variable}};
         if (subject_wh) frame.subject=entity;
-        ++start;
-        --n;
+        start+=variable_width;
+        n-=variable_width;
         if (!subject_wh && n && (folded(start[n-1u],"to") ||
                                  folded(start[n-1u],"at") || folded(start[n-1u],"in"))) {
             Slice link=start[n-1u];
@@ -3342,6 +3419,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.aspectual = o->aspectual;
                 c.verbal_aspect = o->verbal_aspect;
                 c.locative_references = o->locative_references;
+                c.grammar_profile = o->grammar_profile;
                 c.noun_morphology = o->noun_morphology;
                 c.opaque_nouns = o->opaque_nouns;
                 c.mixed_script_nominals = o->mixed_script_nominals;
@@ -3419,6 +3497,12 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                                replace_japanese_ending(finite,"だ","")) {
                         matched = consume_suffix(&prefix,finite);
                     }
+                }
+                if (!matched && !inflected && !c.negative && c.verb && c.mood == DIRECTIVE &&
+                    c.grammar_profile >= MD_LANGUAGE_GRAMMAR_COMPOSITIONAL) {
+                    japanese_te_form(finite,c.verb);
+                    matched=consume_suffix(&prefix,finite);
+                    if (!matched) matched=japanese_imperative_suffix(&prefix,c.verb);
                 }
                 if (!matched) {
                     if (!c.semantic_roles || dependent != JOIN_AFTER || !c.verb ||
@@ -7000,16 +7084,16 @@ static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool e
     return writer->ok;
 }
 
-static bool dialogue_question_variable(const Entity *entity) {
+static bool dialogue_question_variable(const Entity *entity,MdLanguageGrammarProfile profile) {
     if (!present(entity) || !entity->head.opaque) return false;
-    return dialogue_wh_nominal(entity->head.surface,true) ||
-           dialogue_wh_nominal(entity->head.surface,false);
+    return dialogue_wh_nominal(entity->head.surface,true,profile) ||
+           dialogue_wh_nominal(entity->head.surface,false,profile);
 }
 
-static bool dialogue_question_role(const Clause *clause, unsigned *role) {
+static bool dialogue_question_role(const Clause *clause,MdLanguageGrammarProfile profile,unsigned *role) {
     unsigned found=0;
     for (size_t i=0;i<clause_entity_count(clause);++i) {
-        if (!dialogue_question_variable(clause_entity_const(clause,i))) continue;
+        if (!dialogue_question_variable(clause_entity_const(clause,i),profile)) continue;
         unsigned current=clause_entity_role(clause,i);
         if (!current) return false;
         if (found) return false;
@@ -7089,7 +7173,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     if ((reason_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
         (manner_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) return false;
     if (!asked->verb || (!time_question && !reason_question && !manner_question &&
-                         !dialogue_question_role(asked,&role))) return false;
+                         !dialogue_question_role(asked,MD_LANGUAGE_GRAMMAR_STANDARD,&role))) return false;
 
     MdChatResult spans;
     MdChatStatus selected=md_chat_select(MD_CHAT_EXTRACT,statement,statement_bytes,0,statement_bytes,
@@ -7780,11 +7864,12 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
     return true;
 }
 
-bool md_language_directive(const char *source,size_t bytes,bool *negative)
+bool md_language_directive(const char *source,size_t bytes,MdLanguageGrammarProfile profile,bool *negative)
 {
     if (!negative || !source || !bytes || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes))
         return false;
     MdLanguageOptions grammar=dialogue_grammar();
+    grammar.grammar_profile=profile;
     ParsedConversationStatement parsed={0};
     if (!parse_conversation_statement(source,bytes,&grammar,&parsed) ||
         parsed.sentence.count!=1u) return false;
@@ -7795,7 +7880,7 @@ bool md_language_directive(const char *source,size_t bytes,bool *negative)
     return true;
 }
 
-bool md_language_wh_question(const char *source,size_t bytes)
+bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarProfile profile)
 {
     if (!source || !bytes || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
     Slice input=trim(slice(source,bytes));
@@ -7823,6 +7908,7 @@ bool md_language_wh_question(const char *source,size_t bytes)
     marked[marked_bytes]='\0';
 
     MdLanguageOptions grammar=dialogue_grammar();
+    grammar.grammar_profile=profile;
     ParsedConversationStatement parsed={0};
     bool recognized=parse_conversation_statement(marked,marked_bytes,&grammar,&parsed);
     if (recognized) {
@@ -7832,7 +7918,7 @@ bool md_language_wh_question(const char *source,size_t bytes)
         recognized=parsed.sentence.count==1u && node->join==JOIN_NONE && !node->grouped &&
             node->mood==QUESTION && clause->verb &&
             (clause->time_question || clause->reason_question || clause->manner_question ||
-             dialogue_question_role(clause,&role));
+             dialogue_question_role(clause,profile,&role));
     }
     free(marked);
     return recognized;
@@ -8088,7 +8174,8 @@ static bool parse_role_edit(const MdLanguageRoleEdit *edit, char question_text[M
     if (!parse_conversation_statement(question_text,length,&grammar,question) ||
         question->sentence.count!=1u || question->sentence.nodes[0].mood!=QUESTION ||
         question->sentence.nodes[0].grouped || question->sentence.nodes[0].opaque ||
-        !dialogue_question_role(&question->sentence.nodes[0].clause,role)) return false;
+        !dialogue_question_role(&question->sentence.nodes[0].clause,
+                                MD_LANGUAGE_GRAMMAR_STANDARD,role)) return false;
     return true;
 }
 

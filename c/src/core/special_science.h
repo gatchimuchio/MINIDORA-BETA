@@ -24,6 +24,14 @@ typedef enum {
     MD_SCIENCE_OBSERVATIONS_GROUPED_BINARY
 } MdScienceObservations;
 
+typedef enum {
+    MD_SCIENCE_INPUT_LEGACY,
+    MD_SCIENCE_INPUT_UNIQUE,
+    MD_SCIENCE_INPUT_SHARED_DIRECTIVE,
+    MD_SCIENCE_INPUT_SHARED_WH,
+    MD_SCIENCE_INPUT_COMPOSITIONAL
+} MdScienceInputProfile;
+
 /* Apply an explicitly selected scientific model to its typed observations. */
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
                           MdScienceObservations observations,MdMathResult *result);
@@ -36,8 +44,7 @@ MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, b
 /* Bind a question to the same model used by choice evaluation.
    An answer item is set when the model and requested quantity were identified. */
 MdStatus md_science_question(MdKnowledge *pack, const char *text, size_t length,
-                             MdScienceObservations observations,bool unique,bool shared_directives,
-                             bool shared_wh_questions,
+                             MdScienceObservations observations,MdScienceInputProfile profile,
                              MdMathResult *result,const char **item);
 
 
