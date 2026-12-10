@@ -92,7 +92,7 @@ MdRelStatus md_rel_support_sources(const MdRelSourceQuery *queries, size_t query
                                    MdRelSourceResult *results, MdRelDirectMatches *direct);
 
 enum {
-    MD_REL_DOCUMENT_LIMIT=128, MD_REL_DOCUMENT_PREMISES=8,
+    MD_REL_DOCUMENT_LIMIT=128,
     MD_REL_DOCUMENT_BINDERS=8, MD_REL_DOCUMENT_MULTIPLE_BINDERS=2
 };
 typedef struct { const char *wire; size_t bytes; } MdRelDocumentPremise;

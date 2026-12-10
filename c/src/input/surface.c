@@ -8459,14 +8459,15 @@ static bool rule_atom(Cursor c,bool japanese_rule,bool antecedent,MdSurface *ato
     return japanese_rule && rule_japanese_atom(c,antecedent,atom);
 }
 
-static bool rule_premises(Cursor c,bool japanese_rule,MdSurfaceRuleAtom out[MD_SURFACE_RULE_PREMISE_LIMIT],
-                          size_t *count)
+static bool rule_premises(Cursor c,bool japanese_rule,size_t limit,
+                          MdSurfaceRuleAtom out[MD_SURFACE_RULE_PREMISE_LIMIT],size_t *count)
 {
+    if (!limit || limit>MD_SURFACE_RULE_PREMISE_LIMIT) return false;
     *count=0;
     while (c.at<c.end) {
         size_t end=c.at;
         while (end<c.end && c.tokens[end].kind!=AND) ++end;
-        if (*count==MD_SURFACE_RULE_PREMISE_LIMIT || end==c.at) return false;
+        if (*count==limit || end==c.at) return false;
         Cursor atom_cursor=c;
         atom_cursor.end=end;
         MdSurface atom={0};
@@ -8519,6 +8520,7 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out)
     else if (!take_word(&c,"if")) return false;
     MdSurfaceRuleAtom premises[MD_SURFACE_RULE_PREMISE_LIMIT]={0};
     size_t premise_count=0;
+    size_t premise_limit=c.profile.c70_revision>=132u ? MD_SURFACE_RULE_PREMISE_LIMIT : 2u;
     MdSurface first={0},second={0};
     bool found=false;
     for (size_t i=c.at+1u;i<c.end;++i) {
@@ -8536,14 +8538,10 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out)
         MdSurfaceRuleAtom parsed[MD_SURFACE_RULE_PREMISE_LIMIT]={0};
         size_t parsed_count=0;
         if ((c.profile.c70_revision>=131u ?
-             !rule_premises(left,japanese_rule,parsed,&parsed_count) :
+             !rule_premises(left,japanese_rule,premise_limit,parsed,&parsed_count) :
              !rule_atom(left,japanese_rule,true,&first)) ||
             !rule_atom(right,japanese_rule,false,&b)) continue;
-        if (c.profile.c70_revision>=131u) {
-            first.subject=parsed[0].subject;
-            first.object=parsed[0].object;
-            first.negative_relation=parsed[0].negative;
-        } else {
+        if (c.profile.c70_revision<131u) {
             parsed[0]=(MdSurfaceRuleAtom){first.subject,first.object,first.negative_relation};
             parsed_count=1u;
         }
@@ -8562,15 +8560,8 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out)
                 rule_same_term(c.source,variable,premises[i].object)) return false;
     }
     out->kind=MD_SURFACE_RELATION_RULE;
-    out->subject=premises[0].subject;
-    out->object=premises[0].object;
-    out->negative_relation=premises[0].negative;
-    if (premise_count>1u) {
-        out->rule_extra_premise_subject=premises[1].subject;
-        out->rule_extra_premise_object=premises[1].object;
-        out->rule_extra_premise_negative=premises[1].negative;
-        out->rule_has_extra_premise=true;
-    }
+    memcpy(out->rule_premises,premises,premise_count*sizeof *premises);
+    out->rule_premise_count=premise_count;
     out->rule_subject=second.subject;
     out->rule_object=second.object;
     out->rule_negative=second.negative_relation;
