@@ -12162,8 +12162,9 @@ static const CapabilityContractProfile capability_control = {
     "外部作用なし", {"適用外","前提不足","型不一致","資源上限","技術失敗"}, 5u
 };
 static const CapabilityContractProfile capability_delivery = {
-    "確定済み複合結果", "UTF-8 JSONLの順序と依存を保持", "作用ID付き保存要求と受領状態",
-    "コアの一回許可と作用受領を必須", {"未確定成果","許可不足","作用結果不明","資源上限","技術失敗"}, 5u
+    "確定済み成果または作用要求", "結果型・作用ID・UTF-8 JSONLの順序を保持",
+    "成果参照または作用ID付き受渡し要求と受領状態",
+    "コアの一回許可と作用受領を必須", {"適用外","未確定成果","許可不足","作用結果不明","資源・技術失敗"}, 5u
 };
 
 typedef struct {
@@ -12174,8 +12175,8 @@ typedef struct {
 /* Shared many-to-many links keep lineage out of per-capability fixed arrays. */
 static const CapabilityHistoryLink capability_history_links[] = {
     {"actor-memory","RS-ACTOR-MEMORY-SHARING"},
-    {"authorized-compound-delivery","RS-V5-SAME-GOAL-CONCURRENT"},
-    {"authorized-compound-delivery","RS-V61-COMPOSITE-DELIVERY"},
+    {"authorized-output-delivery","RS-V5-SAME-GOAL-CONCURRENT"},
+    {"authorized-output-delivery","RS-V61-COMPOSITE-DELIVERY"},
     {"answer-speech-output","RS-LOCAL-VOICE-OUTPUT"},
     {"bounded-goal-calculation","PY-BETA-PROGRESS-BOUNDS"},
     {"bounded-goal-calculation","PY-GOAL-PROGRESS"},
@@ -12330,7 +12331,8 @@ static const SpecializedCapability specialized_capabilities[] = {
     REGISTER_SPECIALIZED("会話結果選択","会話文脈","context-result-selection",evaluate_context_result_selection,capability_state),
     REGISTER_SPECIALIZED("主体記憶","会話文脈","actor-memory",evaluate_actor_memory,capability_state),
     REGISTER_PORT("書誌候補探索","公開資料","原典候補の探索","web-metadata-candidates","web.catalog.query.v1",dispatch_web,capability_web_catalog),
-    REGISTER_PORT("複合","複合依頼","処理集合","authorized-compound-delivery","compound.result.delivery.v1",observe_effect,capability_delivery),
+    REGISTER_PORT("作用送出","出力受渡し","外部作用","authorized-output-delivery","effect.artifact.delivery.v1",observe_effect,capability_delivery),
+    REGISTER_PORT("複合","処理集合","複合依頼","authorized-output-delivery","compound.result.delivery.v1",observe_effect,capability_delivery),
     REGISTER_SPECIALIZED("ニュース本文選択","資料","dated-news-evidence",evaluate_saved_news,capability_evidence),
     REGISTER_CONTINUATION("ニュース記事照会","資料","dated-news-source-selection","dated-news-evidence",evaluate_news_article,capability_evidence),
     REGISTER_SPECIALIZED("複素行列判定","資料","complex-matrix-classification",evaluate_specialized_science,capability_analysis),
@@ -17144,6 +17146,10 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     if (context->answer && change->kind == MD_SAVE_JUDGMENT) {
         change->answer_count = 1;
         memcpy(change->answers[0],context->answer,strlen(context->answer)+1);
+    }
+    if ((export || effect) && specialized) {
+        details.capability=specialized;
+        details.capability_state=status;
     }
     if (!make_judgment(scope,jid,qid,pid,oid,&details,status,reason,begin,end,adopted_value,change,
                        j,conditions,truth,&domain,query ? &relation : NULL,grounded.concept ? &grounded : NULL,decision)) return MD_ERROR;
