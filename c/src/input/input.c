@@ -1203,7 +1203,12 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_quote_n(w,url,strlen(url));
     } else if (clause->kind == MD_SURFACE_WEB_CANDIDATE) {
         char number[2] = {(char)('0'+clause->selection),'\0'};
-        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"候補選択\":{\"直近\":true,\"番号\":");
+        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"候補選択\":{");
+        if (clause->object.end>clause->object.begin) {
+            md_write(w,"\"作用ID\":");
+            write_span(w,source,clause->object);
+        } else md_write(w,"\"直近\":true");
+        md_write(w,",\"番号\":");
         md_write(w,number);
         md_write(w,"}");
     } else if (clause->kind == MD_SURFACE_WEB_SOURCE || clause->kind == MD_SURFACE_WEB_CONTINUE) {

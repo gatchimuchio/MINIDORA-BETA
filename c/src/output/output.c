@@ -3183,7 +3183,14 @@ static char *render_web(const MdJson *j, int body, bool english) {
         char *list=malloc(capacity);
         if (!list) return NULL;
         MdWriter w={list,0,capacity,true};
-        md_write(&w,english ? "Candidates discovered.\n" : "原典候補を表示します。\n");
+        const char *receipt=string_field(j,0,"識別");
+        md_write(&w,english ? "Candidates discovered" : "原典候補を表示します");
+        if (receipt && !strncmp(receipt,"web-receipt-",12u)) {
+            md_write(&w,english ? " (" : "（");
+            write_display(&w,receipt,false,false);
+            md_write(&w,english ? ")" : "）");
+        }
+        md_write(&w,english ? ".\n" : "。\n");
         for (int i = j->nodes[entries].child; i >= 0; i = j->nodes[i].next) {
             const char *number = number_text(j,md_json_get(j,i,"番号"));
             const char *url = string_field(j,i,"URL"), *name = string_field(j,i,"名称");

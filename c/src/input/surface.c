@@ -5421,18 +5421,27 @@ static bool web_catalog_request(Cursor c, MdSurface *out)
 static bool web_candidate_request(Cursor c, MdSurface *out)
 {
     bool use_english = take_word(&c,"open") || take_word(&c,"fetch");
+    MdSurfaceSpan listing={0};
     if (use_english) (void)take(&c,DEFINITE);
-    if (use_english ? !(take_word(&c,"candidate") || take_specialized_phrase(&c,"search result")) :
-                      !take_phrase(&c,"候補")) return false;
+    if (use_english) {
+        if (!(take_word(&c,"candidate") || take_specialized_phrase(&c,"search result"))) return false;
+    } else {
+        Cursor referenced=c;
+        if (take_numbered_id(&referenced,"web-receipt-",false,&listing) &&
+            take(&referenced,TERM_OF) && take_phrase(&referenced,"候補")) c=referenced;
+        else if (!take_phrase(&c,"候補")) return false;
+    }
     MdSurfaceSpan span;
     char value[192];
     if (!numeric_amount(&c,&span,false) ||
         !md_surface_number_text(c.source+span.begin,span.end-span.begin,value) ||
         value[0] < '1' || value[0] > '8' || value[1]) return false;
-    if (!use_english && !(take_phrase(&c,"を開いて") || take_phrase(&c,"を取得して")))
-        return false;
+    if (use_english) {
+        if (take(&c,FROM) && !take_numbered_id(&c,"web-receipt-",false,&listing)) return false;
+    } else if (!(take_phrase(&c,"を開いて") || take_phrase(&c,"を取得して"))) return false;
     if (c.at != c.end) return false;
     out->kind = MD_SURFACE_WEB_CANDIDATE;
+    out->object = listing;
     out->selection = (size_t)(value[0]-'0');
     return true;
 }
