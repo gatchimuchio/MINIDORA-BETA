@@ -5,7 +5,7 @@
 
 MdStatus md_http_browser_serve(MdSession *session, unsigned port, const char *locale,
                               const char *actor, const char *conversation,
-                              const char *state, const char *knowledge);
+                              const char *state, const char *knowledge, const char *asr_assets);
 MdStatus md_http_browser_serve_preview(unsigned port, const char *locale, const char *knowledge);
 
 #endif

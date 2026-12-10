@@ -3614,6 +3614,21 @@ MdStatus md_session_submit_voice(MdSession *s,const MdUtterance *utterance,MdRes
     return result;
 }
 
+MdStatus md_session_submit_voice_keyed(MdSession *s,const MdUtterance *utterance,const char *input_id,
+                                       unsigned input_version,size_t expected_turn,MdResult *out)
+{
+    if (!out) return MD_ERROR;
+    *out=(MdResult){0};
+    if (!s || !utterance || s->voice_origin || !utterance->text[0]) return MD_ERROR;
+    s->voice_origin=&utterance->origin;
+    s->voice_turn=s->accepted_turns+1u;
+    MdStatus status=md_session_step_keyed(s,input_id,input_version,expected_turn,
+        utterance->text,strlen(utterance->text),false,out);
+    s->voice_origin=NULL;
+    s->voice_turn=0;
+    return status;
+}
+
 bool md_document_text_valid(const char *text,size_t bytes,bool multiline)
 {
     if (!text || !md_utf8_valid(text,bytes)) return false;
@@ -3933,12 +3948,34 @@ MdStatus md_session_lookup_input(MdSession *s,const char *id,unsigned version,Md
     return MD_OK;
 }
 
+static bool keyed_input_digest(const MdSession *s,const char *input,size_t bytes,char digest[65])
+{
+    if (!s->voice_origin) return md_artifact_sha256(input,bytes,digest);
+    char binding[MD_RECORD_LIMIT+192],frames[24];
+    size_t at=0,model_size=sizeof MD_ASR_MODEL-1u;
+    int count=snprintf(frames,sizeof frames,"%u",s->voice_origin->frames);
+    const char *sha_end=memchr(s->voice_origin->sha256,'\0',sizeof s->voice_origin->sha256);
+    if (count<=0 || (size_t)count>=sizeof frames || bytes>MD_RECORD_LIMIT ||
+        bytes+1u+64u+1u+model_size+1u+(size_t)count>sizeof binding ||
+        !sha_end || (size_t)(sha_end-s->voice_origin->sha256)!=64u ||
+        !s->voice_origin->frames || s->voice_origin->frames>MD_ASR_MAX_FRAMES) return false;
+    for (size_t i=0;i<64u;++i)
+        if (!((s->voice_origin->sha256[i]>='0' && s->voice_origin->sha256[i]<='9') ||
+              (s->voice_origin->sha256[i]>='a' && s->voice_origin->sha256[i]<='f'))) return false;
+    memcpy(binding+at,input,bytes);at+=bytes;binding[at++]=0;
+    memcpy(binding+at,s->voice_origin->sha256,64u);at+=64u;binding[at++]=0;
+    memcpy(binding+at,MD_ASR_MODEL,model_size);at+=model_size;binding[at++]=0;
+    memcpy(binding+at,frames,(size_t)count);at+=(size_t)count;
+    return md_artifact_sha256(binding,at,digest);
+}
+
 MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size_t expected_turn,
                                const char *input,size_t n,bool structured,MdResult *out) {
     if (!out) return MD_ERROR;
     *out=(MdResult){0};
     if (!s || !external_id_valid(id) || !positive_version(version) || !input ||
         !n || n>MD_RECORD_LIMIT || memchr(input,0,n) || !md_utf8_valid(input,n)) return MD_REJECTED;
+    if (s->voice_origin && s->legacy_state) return MD_REJECTED;
     if (s->legacy_state) {
         bool found=false;
         bool matches=md_legacy_state_input_matches(s->legacy_state,id,version,input,n,structured,&found);
@@ -3948,7 +3985,7 @@ MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size
     }
     if (!s->journal) return MD_REJECTED;
     char digest[65],wire[MD_WIRE_CAP];
-    if (!md_artifact_sha256(input,n,digest)) return MD_ERROR;
+    if (!keyed_input_digest(s,input,n,digest)) return MD_ERROR;
     MdAdmission *entry=find_admission(s,id,version);
     if (entry) {
         if (strcmp(entry->digest,digest) || entry->structured!=structured)

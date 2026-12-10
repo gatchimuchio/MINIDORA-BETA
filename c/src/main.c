@@ -937,7 +937,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool stored=state_path || actor_root;
     if (browser_mode && (!stored || structured || multiline || keyed || input_version || supplied_turn ||
         profiles || fork_case || fork_path || at_result || history || result_id || branch_info || page ||
-        speech_id || asr_assets || wave_input || binary_result || document_original || output_format || trace)) {
+        speech_id || wave_input || binary_result || document_original || output_format || trace)) {
         (void)put_line(stderr,diagnostic(locale,
             "ブラウザーモードには保存先を指定し、単一会話の通常入力設定を使ってください。",
             "Browser mode requires stored state and a single ordinary conversation configuration."));
@@ -1004,7 +1004,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                           "Effects require a session journal."));
         return MD_ERROR;
     }
-    if ((asr_assets==NULL)!=(wave_input==NULL) || (wave_input && (speech_id || structured))) {
+    if ((!browser_mode && ((asr_assets==NULL)!=(wave_input==NULL))) ||
+        (browser_mode && wave_input) || (wave_input && (speech_id || structured))) {
         (void)usage(stderr);
         return MD_REJECTED;
     }
@@ -1295,7 +1296,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
 
     if (browser_mode) {
         MdStatus status=md_http_browser_serve(session,browser_port,locale,actor,conversation,
-                                              state_path,knowledge_dir);
+                                              state_path,knowledge_dir,asr_assets);
         md_session_close(session);
         return status;
     }

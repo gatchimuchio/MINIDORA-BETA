@@ -5,6 +5,7 @@
 #include "http_browser.h"
 #include "../common/json.h"
 #include "../internal.h"
+#include "voice.h"
 
 #include <ctype.h>
 #include <limits.h>
@@ -41,7 +42,7 @@ static bool http_interrupted(void) { return errno==EINTR; }
 #endif
 
 enum { HTTP_HEADER_LIMIT=8192, HTTP_TOKEN_LIMIT=256, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
-       HTTP_REQUEST_CAP=HTTP_HEADER_LIMIT+HTTP_BODY_LIMIT+4,
+       HTTP_WAVE_BODY_LIMIT=4*MD_ASR_WAVE_LIMIT+MD_RECORD_LIMIT,
        HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20,
        HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
        HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800,
@@ -141,13 +142,15 @@ static bool copy_header(char *destination,size_t capacity,const char *value,size
     return true;
 }
 
-static bool parse_content_length(const char *data,size_t header_bytes,size_t *length,bool *present)
+static bool parse_content_length(const char *data,size_t header_bytes,size_t body_limit,
+                                 size_t *length,bool *present,bool *oversized)
 {
     char *line_end=find_bytes((char *)data,header_bytes,"\r\n",2);
     if (!line_end) return false;
     size_t offset=(size_t)(line_end-data)+2u;
     size_t stop=header_bytes>=2u ? header_bytes-2u : 0u;
     *present=false;
+    *oversized=false;
     while (offset<stop) {
         char *end=find_bytes((char *)data+offset,stop-offset,"\r\n",2);
         if (!end) return false;
@@ -158,7 +161,8 @@ static bool parse_content_length(const char *data,size_t header_bytes,size_t *le
         size_t name_size=(size_t)(colon-(data+offset));
         if (equal_ascii(data+offset,name_size,"transfer-encoding")) return false;
         if (equal_ascii(data+offset,name_size,"content-length")) {
-            if (*present || !decimal_size(colon+1u,line_size-name_size-1u,HTTP_BODY_LIMIT,length)) return false;
+            if (*present || !decimal_size(colon+1u,line_size-name_size-1u,(size_t)-1,length)) return false;
+            if (*length>body_limit) { *oversized=true; return false; }
             *present=true;
         }
         offset+=line_size+2u;
@@ -166,41 +170,61 @@ static bool parse_content_length(const char *data,size_t header_bytes,size_t *le
     return true;
 }
 
-static bool read_http_request(HttpSocket client,char request[HTTP_REQUEST_CAP],
-                              size_t *used,size_t *header_end,size_t *body_size)
+static bool wave_request_line(const char *data,size_t header_bytes)
 {
+    char *line_end=find_bytes((char *)data,header_bytes,"\r\n",2);
+    if (!line_end) return false;
+    char *first=memchr(data,' ',(size_t)(line_end-data));
+    char *second=first?memchr(first+1u,' ',(size_t)(line_end-first-1u)):NULL;
+    static const char path[]="/v1/execute/wave/stream";
+    return first && (size_t)(first-data)==4u && !memcmp(data,"POST",4u) && second &&
+           (size_t)(second-first-1u)==sizeof path-1u &&
+           !memcmp(first+1u,path,sizeof path-1u);
+}
+
+static bool read_http_request(HttpSocket client,char **request,size_t *used,
+                              size_t *header_end,size_t *body_size,bool *oversized)
+{
+    char header[HTTP_HEADER_LIMIT];
+    *request=NULL;
     *used=0;
+    *oversized=false;
     char *separator=NULL;
     while (!separator) {
         if (*used>=HTTP_HEADER_LIMIT) return false;
 #ifdef _WIN32
-        int count=recv(client,request+(int)*used,(int)(HTTP_HEADER_LIMIT-*used),0);
+        int count=recv(client,header+(int)*used,(int)(HTTP_HEADER_LIMIT-*used),0);
 #else
-        ssize_t count=recv(client,request+*used,HTTP_HEADER_LIMIT-*used,0);
+        ssize_t count=recv(client,header+*used,HTTP_HEADER_LIMIT-*used,0);
 #endif
         if (count<=0) return false;
         *used+=(size_t)count;
-        separator=find_bytes(request,*used,"\r\n\r\n",4);
+        separator=find_bytes(header,*used,"\r\n\r\n",4);
     }
-    *header_end=(size_t)(separator-request)+4u;
+    *header_end=(size_t)(separator-header)+4u;
     if (*header_end>HTTP_HEADER_LIMIT) return false;
     size_t content_length=0;
     bool has_length=false;
-    if (!parse_content_length(request,*header_end-2u,&content_length,&has_length)) return false;
+    size_t body_limit=wave_request_line(header,*header_end)?HTTP_WAVE_BODY_LIMIT:HTTP_BODY_LIMIT;
+    if (!parse_content_length(header,*header_end-2u,body_limit,&content_length,&has_length,oversized)) return false;
     *body_size=has_length?content_length:0;
-    if (has_length && content_length>HTTP_BODY_LIMIT) return false;
+    if (*header_end>SIZE_MAX-*body_size-1u) return false;
     size_t target=*header_end+*body_size;
-    if (target>=HTTP_REQUEST_CAP) return false;
+    if (*used>target) return false;
+    char *data=malloc(target+1u);
+    if (!data) return false;
+    memcpy(data,header,*used);
     while (*used<target) {
 #ifdef _WIN32
-        int count=recv(client,request+(int)*used,(int)(target-*used),0);
+        int count=recv(client,data+(int)*used,(int)(target-*used),0);
 #else
-        ssize_t count=recv(client,request+*used,target-*used,0);
+        ssize_t count=recv(client,data+*used,target-*used,0);
 #endif
-        if (count<=0) return false;
+        if (count<=0) { free(data); return false; }
         *used+=(size_t)count;
     }
-    request[*used]='\0';
+    data[*used]='\0';
+    *request=data;
     return *used==target;
 }
 
@@ -468,6 +492,199 @@ static unsigned validate_legacy_envelope(const MdJson *json,const char *actor,co
     return 0;
 }
 
+static void json_space(const char **cursor,const char *end)
+{
+    while (*cursor<end && (**cursor==' ' || **cursor=='\t' || **cursor=='\r' || **cursor=='\n')) ++*cursor;
+}
+
+static int json_hex(unsigned char c)
+{
+    if (c>='0' && c<='9') return c-'0';
+    if (c>='a' && c<='f') return c-'a'+10;
+    if (c>='A' && c<='F') return c-'A'+10;
+    return -1;
+}
+
+static const char *json_string_end(const char *cursor,const char *end)
+{
+    if (cursor>=end || *cursor!='"') return NULL;
+    for (++cursor;cursor<end;++cursor) {
+        unsigned char c=(unsigned char)*cursor;
+        if (c=='"') return cursor+1u;
+        if (c<0x20u) return NULL;
+        if (c!='\\') continue;
+        if (++cursor>=end) return NULL;
+        c=(unsigned char)*cursor;
+        if (c=='"' || c=='\\' || c=='/') continue;
+        if (c=='b' || c=='f' || c=='n' || c=='r' || c=='t') continue;
+        if (c!='u' || (size_t)(end-cursor)<5u) return NULL;
+        for (unsigned i=1;i<=4u;++i) if (json_hex((unsigned char)cursor[i])<0) return NULL;
+        cursor+=4u;
+    }
+    return NULL;
+}
+
+static bool json_key_is(const char *start,const char *end,const char *expected)
+{
+    char decoded[32];
+    size_t used=0;
+    if (start>=end || *start!='"' || end-start<2) return false;
+    const char *p=start+1u,*stop=end-1u;
+    while (p<stop) {
+        unsigned char c=(unsigned char)*p++;
+        if (c=='\\') {
+            c=(unsigned char)*p++;
+            if (c=='u') {
+                unsigned code=0;
+                for (unsigned i=0;i<4u;++i) code=code*16u+(unsigned)json_hex((unsigned char)*p++);
+                if (code>0x7fu) return false;
+                c=(unsigned char)code;
+            } else if (c=='"' || c=='\\' || c=='/') { }
+            else if (c=='b') c='\b';
+            else if (c=='f') c='\f';
+            else if (c=='n') c='\n';
+            else if (c=='r') c='\r';
+            else if (c=='t') c='\t';
+            else return false;
+        } else if (c>=0x80u) return false;
+        if (used==sizeof decoded) return false;
+        decoded[used++]=(char)c;
+    }
+    size_t expected_size=strlen(expected);
+    return used==expected_size && !memcmp(decoded,expected,used);
+}
+
+static const char *json_value_end(const char *cursor,const char *end)
+{
+    if (cursor>=end) return NULL;
+    if (*cursor=='"') return json_string_end(cursor,end);
+    if (*cursor=='{' || *cursor=='[') {
+        char closing[32];
+        size_t depth=1;
+        closing[0]=*cursor=='{'?'}':']';
+        for (++cursor;cursor<end;++cursor) {
+            if (*cursor=='"') {
+                cursor=json_string_end(cursor,end);
+                if (!cursor) return NULL;
+                --cursor;
+            } else if (*cursor=='{' || *cursor=='[') {
+                if (depth==sizeof closing) return NULL;
+                closing[depth++]=*cursor=='{'?'}':']';
+            } else if (*cursor=='}' || *cursor==']') {
+                if (*cursor!=closing[depth-1u]) return NULL;
+                if (!--depth) return cursor+1u;
+            }
+        }
+        return NULL;
+    }
+    const char *start=cursor;
+    while (cursor<end && *cursor!=',' && *cursor!=']' && *cursor!='}' &&
+           *cursor!=' ' && *cursor!='\t' && *cursor!='\r' && *cursor!='\n') ++cursor;
+    return cursor==start?NULL:cursor;
+}
+
+static bool parse_wave_array(const char **cursor,const char *end,unsigned char *wave,size_t *wave_size)
+{
+    *wave_size=0;
+    json_space(cursor,end);
+    if (*cursor>=end || *(*cursor)++!='[') return false;
+    json_space(cursor,end);
+    if (*cursor<end && **cursor==']') { ++*cursor; return true; }
+    for (;;) {
+        json_space(cursor,end);
+        if (*cursor>=end || **cursor<'0' || **cursor>'9' || *wave_size>=MD_ASR_WAVE_LIMIT) return false;
+        unsigned value=0;
+        const char *start=*cursor;
+        while (*cursor<end && **cursor>='0' && **cursor<='9') {
+            unsigned digit=(unsigned)(**cursor-'0');
+            if (value>(255u-digit)/10u) return false;
+            value=value*10u+digit;
+            ++*cursor;
+        }
+        if (*cursor-start>1u && *start=='0') return false;
+        wave[(*wave_size)++]=(unsigned char)value;
+        json_space(cursor,end);
+        if (*cursor>=end) return false;
+        if (**cursor==']') { ++*cursor; return true; }
+        if (*(*cursor)++!=',') return false;
+        json_space(cursor,end);
+        if (*cursor>=end || **cursor==']') return false;
+    }
+}
+
+typedef struct { const char *text; size_t size; } WaveJsonValue;
+
+static bool append_json_value(char *out,size_t capacity,size_t *used,const char *text,size_t size)
+{
+    if (size>=capacity-*used) return false;
+    memcpy(out+*used,text,size);
+    *used+=size;
+    out[*used]='\0';
+    return true;
+}
+
+static unsigned parse_wave_request(const char *body,size_t body_size,MdJson *json,
+                                   const char **actor,const char **case_id,const char **input_id,
+                                   unsigned *version,unsigned char *wave,size_t *wave_size)
+{
+    static const char *const names[]={"actor_id","case_id","input_id","input_version","budget"};
+    enum { ALL_FIELDS=(1u<<6)-1u };
+    WaveJsonValue values[5]={{0}};
+    const char *cursor=body,*end=body+body_size;
+    unsigned seen=0;
+    json_space(&cursor,end);
+    if (cursor>=end || *cursor++!='{') return 400u;
+    json_space(&cursor,end);
+    if (cursor<end && *cursor=='}') return 400u;
+    for (;;) {
+        const char *key=cursor,*key_end=json_string_end(cursor,end);
+        if (!key_end) return 400u;
+        int field=-1;
+        for (size_t i=0;i<sizeof names/sizeof names[0];++i)
+            if (json_key_is(key,key_end,names[i])) { field=(int)i; break; }
+        if (field<0 && json_key_is(key,key_end,"wave")) field=5;
+        if (field<0 || (seen&(1u<<(unsigned)field))) return 400u;
+        seen|=1u<<(unsigned)field;
+        cursor=key_end;
+        json_space(&cursor,end);
+        if (cursor>=end || *cursor++!=':') return 400u;
+        json_space(&cursor,end);
+        if (field==5) {
+            if (!parse_wave_array(&cursor,end,wave,wave_size)) return 400u;
+        } else {
+            const char *value_end=json_value_end(cursor,end);
+            if (!value_end) return 400u;
+            values[field]=(WaveJsonValue){cursor,(size_t)(value_end-cursor)};
+            cursor=value_end;
+        }
+        json_space(&cursor,end);
+        if (cursor>=end) return 400u;
+        if (*cursor=='}') { ++cursor; break; }
+        if (*cursor++!=',') return 400u;
+        json_space(&cursor,end);
+        if (cursor>=end || *cursor=='}') return 400u;
+    }
+    json_space(&cursor,end);
+    if (cursor!=end || seen!=ALL_FIELDS) return 400u;
+    char compact[MD_RECORD_LIMIT+1u];
+    size_t used=0;
+    compact[0]='\0';
+    if (!append_json_value(compact,sizeof compact,&used,"{",1u)) return 400u;
+    for (size_t i=0;i<sizeof names/sizeof names[0];++i) {
+        if (i && !append_json_value(compact,sizeof compact,&used,",",1u)) return 400u;
+        if (!append_json_value(compact,sizeof compact,&used,"\"",1u) ||
+            !append_json_value(compact,sizeof compact,&used,names[i],strlen(names[i])) ||
+            !append_json_value(compact,sizeof compact,&used,"\":",2u) ||
+            !append_json_value(compact,sizeof compact,&used,values[i].text,values[i].size)) return 400u;
+    }
+    if (!append_json_value(compact,sizeof compact,&used,",\"wave\":[]}",11u) ||
+        !md_json_parse(json,compact,used) ||
+        !required_id(json,0,"actor_id",actor) || !required_id(json,0,"case_id",case_id) ||
+        !required_id(json,0,"input_id",input_id) || !positive_integer(json,0,"input_version",version) || !*wave_size)
+        return 400u;
+    return default_budget(json,md_json_get(json,0,"budget"))?0u:422u;
+}
+
 static bool write_result(HttpSocket socket,MdStatus status,MdResult *result,const char *token)
 {
     char *body=malloc(HTTP_RESPONSE_CAP);
@@ -536,7 +753,7 @@ static bool write_stream_record(HttpWriter *writer,MdStatus status,const MdResul
 
 static bool send_stream_result(HttpSocket socket,MdStatus status,const MdResult *result,
                                const char *case_id,const char *input_id,unsigned input_version,
-                               const char *token)
+                               const MdUtterance *utterance,const char *token)
 {
     char *body=malloc(HTTP_RESPONSE_CAP);
     if (!body) return send_error(socket,500,"Internal Server Error","Response allocation failed",token);
@@ -573,11 +790,43 @@ static bool send_stream_result(HttpSocket socket,MdStatus status,const MdResult 
         writer_json(&writer,stream_id);
         writer_text(&writer,",\"phase\":\"FINAL\",\"result\":");
         (void)write_stream_record(&writer,status,result,input_id,input_version);
+        if (utterance) {
+            writer_text(&writer,",\"recognition\":{\"text\":");
+            writer_json(&writer,utterance->text);
+            writer_text(&writer,"}");
+        }
         writer_text(&writer,"}\n\n");
     }
     bool ok=writer.ok && send_response(socket,200,"OK","text/event-stream; charset=utf-8",body,writer.size,token);
     free(body);
     if (!ok && !writer.ok) return send_error(socket,409,"Conflict","The C session result could not be represented by the stream contract",token);
+    return ok;
+}
+
+static bool send_stream_error(HttpSocket socket,const char *case_id,const char *input_id,
+                              const char *token)
+{
+    char *body=malloc(HTTP_RESPONSE_CAP);
+    if (!body) return send_error(socket,500,"Internal Server Error","Response allocation failed",token);
+    HttpWriter writer={body,0,HTTP_RESPONSE_CAP,true};
+    char stream_id[2u*HTTP_SESSION_ID_LIMIT+2u];
+    int size=snprintf(stream_id,sizeof stream_id,"%s:%s",case_id,input_id);
+    if (size<=0 || (size_t)size>=sizeof stream_id) {
+        free(body);
+        return send_error(socket,409,"Conflict","The C session identity cannot be represented by the stream contract",token);
+    }
+    writer_text(&writer,"event: provisional\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
+    writer_json(&writer,stream_id);
+    writer_text(&writer,",\"input_id\":"); writer_json(&writer,input_id);
+    writer_text(&writer,",\"phase\":\"PROVISIONAL\",\"authority\":\"NONE\",\"content\":null}\n\n");
+    writer_text(&writer,"event: invalidated\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
+    writer_json(&writer,stream_id);
+    writer_text(&writer,",\"phase\":\"INVALIDATED\",\"authority\":\"NONE\",\"reason\":\"CORE_EXECUTION_ERROR\"}\n\n");
+    writer_text(&writer,"event: error\ndata: {\"api_version\":\"minidora-stream/v1\",\"stream_id\":");
+    writer_json(&writer,stream_id);
+    writer_text(&writer,",\"phase\":\"ERROR\",\"status\":409,\"error\":\"engine rejected request; inspect durable state with the trusted local CLI\"}\n\n");
+    bool ok=writer.ok && send_response(socket,200,"OK","text/event-stream; charset=utf-8",body,writer.size,token);
+    free(body);
     return ok;
 }
 
@@ -1004,34 +1253,69 @@ static bool send_case_fork(HttpSocket socket,MdSession *root,const char *locale,
     return sent;
 }
 
+static bool javascript_literal(char *out,size_t capacity,const char *text)
+{
+    char quoted[HTTP_TOKEN_LIMIT*6u+3u];
+    size_t size=0,used=0;
+    if (!md_json_quote(quoted,sizeof quoted,&size,text,strlen(text))) return false;
+    for (size_t i=0;i<size;++i) {
+        if (quoted[i]=='<') {
+            static const char escape[]="\\u003c";
+            if (sizeof escape-1u>=capacity-used) return false;
+            memcpy(out+used,escape,sizeof escape-1u);used+=sizeof escape-1u;
+        } else {
+            if (used+1u>=capacity) return false;
+            out[used++]=quoted[i];
+        }
+    }
+    out[used]='\0';
+    return true;
+}
+
 static const char *browser_page_template=
     "<!doctype html><html lang=\"%s\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     "<title>MINIDORA</title><style>body{font:16px system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem;color:#17202a}"
     "#log{min-height:16rem;border:1px solid #ccd1d1;border-radius:.5rem;padding:1rem;white-space:pre-wrap}"
     ".row{padding:.5rem;margin:.4rem 0;border-radius:.4rem;background:#f4f6f7}.user{background:#e8f6f3}"
-    "form{display:flex;gap:.5rem;margin-top:1rem}textarea{flex:1;min-height:4rem;font:inherit}button{font:inherit;padding:.5rem 1rem}</style></head>"
-    "<body><h1>MINIDORA</h1><div id=\"log\" aria-live=\"polite\"></div><form id=\"form\"><textarea id=\"input\" aria-label=\"%s\" placeholder=\"%s\" required></textarea>"
-    "<button id=\"send\" type=\"submit\">%s</button></form><script nonce=\"%s\">"
-    "const token='%s',english=%s,log=document.getElementById('log'),input=document.getElementById('input'),button=document.getElementById('send');"
-    "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.'}:{retry:'通信結果が不明です。同じ入力を再送します。',error:'ミニドラに接続できません。'};"
+    "form,.speech{display:flex;gap:.5rem;margin-top:1rem}.speech{align-items:center;flex-wrap:wrap}textarea{flex:1;min-height:4rem;font:inherit}button{font:inherit;padding:.5rem 1rem}</style></head>"
+    "<body data-actor=\"%s\" data-case=\"%s\"><h1>MINIDORA</h1><div id=\"log\" aria-live=\"polite\"></div>"
+    "<form id=\"form\"><textarea id=\"input\" aria-label=\"%s\" placeholder=\"%s\" required></textarea><button id=\"send\" type=\"submit\">%s</button></form>"
+    "<div class=\"speech\"%s><label for=\"wave\">%s</label><input id=\"wave\" type=\"file\" accept=\".wav,audio/wav,audio/x-wav\"><button id=\"wave-send\" type=\"button\">%s</button></div>"
+    "<script nonce=\"%s\">const token=%s,english=%s,waveEnabled=%s,log=document.getElementById('log'),input=document.getElementById('input'),button=document.getElementById('send'),wave=document.getElementById('wave'),waveButton=document.getElementById('wave-send');"
+    "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.',wave:'Choose a 16 kHz, 16-bit mono PCM WAV no longer than ten seconds.',sendWave:'Send WAV'}:{retry:'通信結果が不明です。同じ入力を再送してください。',error:'ミニドラに接続できません。',wave:'16 kHz・16 bit・モノラルPCM WAV（最長10秒）を選択してください。',sendWave:'音声を送信'};"
     "function row(cls,text){const d=document.createElement('div');d.className='row '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;}"
-    "let pending=null;try{pending=JSON.parse(sessionStorage.getItem('minidora.pending')||'null');}catch(e){}"
+    "let pending=null,pendingWave=null;try{pending=JSON.parse(sessionStorage.getItem('minidora.pending')||'null');}catch(e){}"
     "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of (d.inherited||[]).reverse()){row('user',x.input);row('bot',x.text);}for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text);}}catch(e){}}"
     "history();if(pending){input.value=pending.input;row('user',pending.input);row('bot',labels.retry);}"
     "document.getElementById('form').addEventListener('submit',async e=>{e.preventDefault();if(!pending){const text=input.value;if(!text.trim())return;pending={id:'browser-'+crypto.randomUUID(),input:text};sessionStorage.setItem('minidora.pending',JSON.stringify(pending));row('user',text);}"
     "button.disabled=true;try{const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id:pending.id,version:1,input:pending.input})});"
     "const d=await r.json();if(r.status<500){row('bot',d.text||'');pending=null;sessionStorage.removeItem('minidora.pending');input.value='';}else row('bot',labels.retry);}"
-    "catch(e){row('bot',labels.error);}finally{button.disabled=false;input.focus();}});</script></body></html>";
+    "catch(e){row('bot',labels.error);}finally{button.disabled=false;input.focus();}});"
+    "waveButton.disabled=!waveEnabled;if(waveEnabled)waveButton.addEventListener('click',async()=>{const file=wave.files[0];if(!file||waveButton.disabled)return;waveButton.disabled=true;try{const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.length||bytes.length>324096)throw new Error(labels.wave);"
+    "const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join(''),inputId=pendingWave&&pendingWave.digest===digest?pendingWave.id:'browser-'+crypto.randomUUID();pendingWave={digest,id:inputId};"
+    "const response=await fetch('/v1/execute/wave/stream',{method:'POST',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+token,Accept:'text/event-stream','Content-Type':'application/json'},"
+    "body:JSON.stringify({actor_id:document.body.dataset.actor,case_id:document.body.dataset.case,input_id:inputId,input_version:1,wave:Array.from(bytes),budget:{max_input_bytes:256000,max_evidence_bytes:2000000,max_actions:32,deadline_ms:30000}})}),raw=await response.text();"
+    "if(!response.ok){let message=raw;try{message=JSON.parse(raw).text||raw;}catch(e){}throw new Error(message);}let final=null,failure=null;for(const block of raw.trim().split(/\\r?\\n\\r?\\n/)){let event='',data=[];for(const line of block.split(/\\r?\\n/)){if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data.push(line.slice(5).trim());}if(event==='final')final=JSON.parse(data.join('\\n'));else if(event==='error')failure=JSON.parse(data.join('\\n'));}"
+    "if(failure)throw new Error(failure.error||labels.error);if(!final||!final.result||final.result.input_id!==inputId)throw new Error(labels.error);row('user',final.recognition&&final.recognition.text||file.name);row('bot',final.result.text||'');pendingWave=null;wave.value='';}catch(e){row('bot',e instanceof Error?e.message:labels.error);}finally{waveButton.disabled=false;}});</script></body></html>";
 
-static bool make_browser_page(char page[8192],const char *locale,const char *token)
+static bool make_browser_page(char page[8192],const char *locale,const char *token,const char *nonce,
+                              const char *actor,const char *conversation,bool wave_enabled)
 {
     bool english=!strcmp(locale,"en");
+    char safe_token[HTTP_TOKEN_LIMIT*6u+3u];
+    if (!javascript_literal(safe_token,sizeof safe_token,token) ||
+        (wave_enabled && (!actor || !conversation || !md_identifier(actor,strlen(actor)) ||
+                          !md_identifier(conversation,strlen(conversation))))) return false;
     int size=snprintf(page,8192,browser_page_template,
         english?"en":"ja",
+        actor?actor:"",conversation?conversation:"",
         english?"Message":"メッセージ",
         english?"Type a message":"メッセージを入力",
         english?"Send":"送信",
-        token,token,english?"true":"false");
+        wave_enabled?"":" hidden",
+        english?"Japanese speech WAV":"日本語の音声WAV",
+        english?"Send speech":"音声を送信",
+        nonce,safe_token,english?"true":"false",wave_enabled?"true":"false");
     return size>0 && size<8192;
 }
 
@@ -1293,15 +1577,12 @@ static bool set_socket_timeout(HttpSocket socket)
 #endif
 }
 
-static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
-                          const char *locale,const char *actor,const char *conversation,
-                          const char *state,const char *knowledge,const char *token,const char *page,
-                          const char *preview_root)
+static bool handle_client_request(HttpSocket client,MdSession *session,unsigned port,
+                                  const char *locale,const char *actor,const char *conversation,
+                                  const char *state,const char *knowledge,const char *asr_assets,
+                                  const char *nonce,const char *token,const char *page,
+                                  const char *preview_root,char *data,size_t header_end,size_t body_size)
 {
-    char data[HTTP_REQUEST_CAP];
-    size_t used=0,header_end=0,body_size=0;
-    if (!set_socket_timeout(client) || !read_http_request(client,data,&used,&header_end,&body_size))
-        return send_error(client,400,"Bad Request","Malformed or oversized request",token);
     HttpRequest request;
     if (!parse_request(data,header_end,body_size,&request))
         return send_error(client,400,"Bad Request","Malformed request headers",token);
@@ -1339,9 +1620,9 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
                     return send_error(client,500,"Internal Server Error","Preview cookie could not be prepared",token);
                 set_cookie=cookie;
             }
-            return send_response_extra(client,200,"OK","text/html; charset=utf-8",page,strlen(page),token,set_cookie);
+            return send_response_extra(client,200,"OK","text/html; charset=utf-8",page,strlen(page),nonce,set_cookie);
         }
-        return send_response(client,200,"OK","text/html; charset=utf-8",page,strlen(page),token);
+        return send_response(client,200,"OK","text/html; charset=utf-8",page,strlen(page),nonce);
     }
     if (!strcmp(request.method,"GET") && !strcmp(request.path,"/api/history")) {
         if (body_size) return send_error(client,400,"Bad Request","GET body is unsupported",token);
@@ -1361,7 +1642,8 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
         }
         return send_history(client,session,token);
     }
-    bool legacy_stream=!strcmp(request.path,"/v1/execute/stream");
+    bool legacy_wave_stream=!strcmp(request.path,"/v1/execute/wave/stream");
+    bool legacy_stream=!strcmp(request.path,"/v1/execute/stream") || legacy_wave_stream;
     bool legacy_execute=!strcmp(request.path,"/v1/execute") || legacy_stream;
     bool legacy_health=!strcmp(request.path,"/health");
     if (legacy_health) {
@@ -1388,6 +1670,46 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
                                           body,body_size,token) :
                            send_case_history(client,session,locale,actor,conversation,state,knowledge,
                                              body,body_size,token);
+    }
+    if (legacy_wave_stream) {
+        if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
+        if (strcmp(request.method,"POST")) return send_error(client,404,"Not Found","Route not found",token);
+        if (!request.has_content_type || strcmp(request.content_type,"application/json") || !body_size)
+            return send_error(client,415,"Unsupported Media Type","Expected a wave request JSON body",token);
+        if (!request.has_accept || strcmp(request.accept,"text/event-stream"))
+            return send_error(client,406,"Not Acceptable","The stream route requires Accept: text/event-stream",token);
+        unsigned char *wave=malloc(MD_ASR_WAVE_LIMIT);
+        if (!wave) return send_error(client,500,"Internal Server Error","Wave allocation failed",token);
+        MdJson json;
+        const char *wave_actor=NULL,*case_id=NULL,*id=NULL;
+        unsigned version=0;
+        size_t wave_size=0;
+        unsigned invalid=parse_wave_request(data+header_end,body_size,&json,&wave_actor,&case_id,&id,
+                                            &version,wave,&wave_size);
+        if (invalid) {
+            free(wave);
+            const char *message=invalid==422u ?
+                "This C endpoint accepts the default resource budget for wave requests." :
+                "Wave request fields or byte array are invalid or unsupported.";
+            return send_error(client,invalid,invalid==422u?"Unprocessable Content":"Bad Request",message,token);
+        }
+        if (strcmp(wave_actor,actor) || strcmp(case_id,conversation)) {
+            free(wave);
+            return send_error(client,403,"Forbidden","Request identity exceeds this local session.",token);
+        }
+        if (!asr_assets) {
+            free(wave);
+            return send_stream_error(client,case_id,id,token);
+        }
+        MdUtterance utterance={0};
+        MdStatus status=md_voice_recognize_bytes(asr_assets,wave,wave_size,&utterance);
+        free(wave);
+        if (status!=MD_OK) return send_stream_error(client,case_id,id,token);
+        MdResult result={0};
+        status=md_session_submit_voice_keyed(session,&utterance,id,version,MD_CURRENT_TURN,&result);
+        bool sent=send_stream_result(client,status,&result,case_id,id,version,&utterance,token);
+        md_result_release(&result);
+        return sent;
     }
     if (legacy_execute) {
         if (preview_root) return send_error(client,404,"Not Found","Route not found",token);
@@ -1416,7 +1738,7 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
         }
         MdResult result={0};
         MdStatus status=md_session_step_keyed(session,id,version,MD_CURRENT_TURN,input,input_size,false,&result);
-        bool sent=legacy_stream ? send_stream_result(client,status,&result,conversation,id,version,token) :
+        bool sent=legacy_stream ? send_stream_result(client,status,&result,conversation,id,version,NULL,token) :
                                  write_result(client,status,&result,token);
         md_result_release(&result);
         return sent;
@@ -1457,9 +1779,30 @@ static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
     return sent;
 }
 
+static bool handle_client(HttpSocket client,MdSession *session,unsigned port,
+                          const char *locale,const char *actor,const char *conversation,
+                          const char *state,const char *knowledge,const char *asr_assets,
+                          const char *nonce,const char *token,const char *page,
+                          const char *preview_root)
+{
+    char *data=NULL;
+    size_t used=0,header_end=0,body_size=0;
+    bool oversized=false;
+    if (!set_socket_timeout(client))
+        return send_error(client,400,"Bad Request","Malformed or oversized request",token);
+    if (!read_http_request(client,&data,&used,&header_end,&body_size,&oversized))
+        return send_error(client,oversized?413u:400u,oversized?"Content Too Large":"Bad Request",
+                          oversized?"Request body exceeds the route limit":"Malformed or oversized request",token);
+    bool sent=handle_client_request(client,session,port,locale,actor,conversation,state,knowledge,
+                                    asr_assets,nonce,token,page,preview_root,data,header_end,body_size);
+    free(data);
+    return sent;
+}
+
 static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *locale,
                                    const char *actor,const char *conversation,
-                                   const char *state,const char *knowledge,bool preview)
+                                   const char *state,const char *knowledge,
+                                   const char *asr_assets,bool preview)
 {
     if ((!preview && !session) || !port || port>65535u || !locale ||
         (strcmp(locale,"ja") && strcmp(locale,"en")) ||
@@ -1471,7 +1814,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
 #ifndef _WIN32
     if (preview && !preview_state_directory(state_root)) return MD_ERROR;
 #endif
-    char token[HTTP_TOKEN_LIMIT+1],page[8192];
+    char token[HTTP_TOKEN_LIMIT+1],nonce[65],page[8192];
     MdStatus status=MD_ERROR;
 #ifdef _WIN32
     bool winsock_started=false;
@@ -1480,7 +1823,8 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
     bool signals_installed=false;
 #endif
     HttpSocket listener=HTTP_INVALID_SOCKET;
-    if (!make_browser_token(token) || !make_browser_page(page,locale,token)) goto done;
+    if (!make_browser_token(token) || !make_random_token(nonce) ||
+        !make_browser_page(page,locale,token,nonce,actor,conversation,asr_assets!=NULL)) goto done;
 #ifdef _WIN32
     WSADATA winsock;
     if (WSAStartup(MAKEWORD(2,2),&winsock)!=0) goto done;
@@ -1541,8 +1885,8 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
         if (!preview && (peer.sin_family!=AF_INET || ntohl(peer.sin_addr.s_addr)!=INADDR_LOOPBACK)) {
             (void)send_error(client,403,"Forbidden","Loopback clients only",token);
         } else {
-            (void)handle_client(client,session,port,locale,actor,conversation,state,knowledge,
-                                token,page,preview?state_root:NULL);
+            (void)handle_client(client,session,port,locale,actor,conversation,state,knowledge,asr_assets,
+                                nonce,token,page,preview?state_root:NULL);
         }
         http_close(client);
     }
@@ -1562,12 +1906,12 @@ done:
 
 MdStatus md_http_browser_serve(MdSession *session,unsigned port,const char *locale,
                                const char *actor,const char *conversation,
-                               const char *state,const char *knowledge)
+                               const char *state,const char *knowledge,const char *asr_assets)
 {
-    return http_browser_serve(session,port,locale,actor,conversation,state,knowledge,false);
+    return http_browser_serve(session,port,locale,actor,conversation,state,knowledge,asr_assets,false);
 }
 
 MdStatus md_http_browser_serve_preview(unsigned port,const char *locale,const char *knowledge)
 {
-    return http_browser_serve(NULL,port,locale,NULL,NULL,NULL,knowledge,true);
+    return http_browser_serve(NULL,port,locale,NULL,NULL,NULL,knowledge,NULL,true);
 }

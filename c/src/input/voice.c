@@ -23,7 +23,7 @@ static const struct {const wchar_t *name; DWORD size; const char *digest;} asset
     {L"model\\lang_m\\bccwj.60k.htkdic",2691767,"4ffa0555e815d70419bba551ab44c44d2c5153a0d83fe147b1336401a6175c55"}
 };
 #define ASSET_COUNT (sizeof assets/sizeof *assets)
-enum {PATH_CAP=2048, CAPTURE_LIMIT=256*1024, WAVE_LIMIT=320000+4096};
+enum {PATH_CAP=2048, CAPTURE_LIMIT=256*1024};
 
 static bool local_path(const char *utf8,wchar_t path[PATH_CAP])
 {
@@ -247,23 +247,22 @@ static bool decoder_input(const wchar_t *path,char input[PATH_CAP+3])
     return true;
 }
 
-MdStatus md_voice_recognize(const char *kit,const char *wave_path,MdUtterance *utterance)
+static MdStatus recognize_wave_data(const char *kit,const unsigned char *data,size_t bytes,
+                                    MdUtterance *utterance)
 {
-    if (!kit || !wave_path || !utterance) return MD_ERROR;
+    if (!kit || !data || !bytes || !utterance) return MD_ERROR;
     *utterance=(MdUtterance){0};
     wchar_t root[PATH_CAP],path[PATH_CAP],exe[PATH_CAP],temp[MAX_PATH]={0},dir[MAX_PATH]={0};
-    if (!local_path(kit,root) || !local_path(wave_path,path)) return MD_REJECTED;
+    if (bytes>MD_ASR_WAVE_LIMIT || !local_path(kit,root) || !wave_origin(data,bytes,&utterance->origin))
+        return MD_REJECTED;
     size_t root_len=wcslen(root);
     while (root_len>3 && root[root_len-1]==L'\\') root[--root_len]=0;
-    DWORD bytes=0,got=0;
-    HANDLE wave=regular_file(path,WAVE_LIMIT,&bytes),snapshot=NULL;
+    DWORD got=0;
+    HANDLE snapshot=NULL;
     HANDLE pins[ASSET_COUNT]={0};
     DirectoryLocks locks={0};
-    unsigned char *data=wave ? malloc(bytes) : NULL;
     MdStatus status=MD_REJECTED;
     char input[PATH_CAP+3];
-    if (!wave || !data || !ReadFile(wave,data,bytes,&got,NULL) || got!=bytes ||
-        !wave_origin(data,bytes,&utterance->origin)) goto done;
     for (size_t i=0;i<ASSET_COUNT;++i) {
         if (swprintf(path,PATH_CAP,L"%ls\\%ls",root,assets[i].name)<0 || !hold_dirs(&locks,path)) goto done;
         pins[i]=regular_file(path,assets[i].size,&got);
@@ -282,20 +281,50 @@ MdStatus md_voice_recognize(const char *kit,const char *wave_path,MdUtterance *u
     snapshot=CreateFileW(temp,GENERIC_WRITE|GENERIC_READ,FILE_SHARE_READ,NULL,CREATE_NEW,
                          FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_OPEN_REPARSE_POINT,NULL);
     if (snapshot==INVALID_HANDLE_VALUE) goto done;
-    if (!WriteFile(snapshot,data,bytes,&got,NULL) || got!=bytes ||
+    if (!WriteFile(snapshot,data,(DWORD)bytes,&got,NULL) || got!=bytes ||
         !SetEndOfFile(snapshot) || !FlushFileBuffers(snapshot) || !decoder_input(temp,input)) goto done;
     if (decode(exe,root,input,utterance)) status=MD_OK;
 done:
     for (size_t i=0;i<ASSET_COUNT;++i) close_handle(pins[i]);
     for (size_t i=0;i<locks.count;++i) close_handle(locks.dir[i]);
-    close_handle(wave);close_handle(snapshot);free(data);
+    close_handle(snapshot);
     if (snapshot && snapshot!=INVALID_HANDLE_VALUE && !DeleteFileW(temp)) status=MD_ERROR;
+    return status;
+}
+
+MdStatus md_voice_recognize_bytes(const char *kit,const void *wave,size_t bytes,MdUtterance *utterance)
+{
+    return recognize_wave_data(kit,wave,bytes,utterance);
+}
+
+MdStatus md_voice_recognize(const char *kit,const char *wave_path,MdUtterance *utterance)
+{
+    if (!kit || !wave_path || !utterance) return MD_ERROR;
+    *utterance=(MdUtterance){0};
+    wchar_t path[PATH_CAP];
+    if (!local_path(wave_path,path)) return MD_REJECTED;
+    DWORD bytes=0,got=0;
+    HANDLE wave=regular_file(path,MD_ASR_WAVE_LIMIT,&bytes);
+    unsigned char *data=wave?malloc(bytes):NULL;
+    if (!wave || !data || !ReadFile(wave,data,bytes,&got,NULL) || got!=bytes) {
+        close_handle(wave);free(data);return MD_REJECTED;
+    }
+    close_handle(wave);
+    MdStatus status=recognize_wave_data(kit,data,bytes,utterance);
+    free(data);
     return status;
 }
 #else
 MdStatus md_voice_recognize(const char *kit,const char *wave_path,MdUtterance *utterance)
 {
     (void)kit;(void)wave_path;
+    if (!utterance) return MD_ERROR;
+    *utterance=(MdUtterance){0};
+    return MD_REJECTED;
+}
+MdStatus md_voice_recognize_bytes(const char *kit,const void *wave,size_t bytes,MdUtterance *utterance)
+{
+    (void)kit;(void)wave;(void)bytes;
     if (!utterance) return MD_ERROR;
     *utterance=(MdUtterance){0};
     return MD_REJECTED;
