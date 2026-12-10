@@ -6600,6 +6600,7 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
                              md_math_distribution_inputs(&data,weights,values,event,inline_data,result);
     } else if (linear_equations) {
         status=md_math_linear_equations_report(source.text+source.begin,source.end-source.begin,
+                                               ctx->grammar>=MD_INPUT_C70_R126 ? 1u : 2u,
                                                result,storage ? &value : NULL,storage ? &evidence : NULL);
     } else {
         int matrix = field(&data,root,"係数"), constants = field(&data,root,"定数");

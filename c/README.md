@@ -321,6 +321,8 @@ The C17 algebra evaluator uses exact rational coefficients. Results keep the app
 
 `連立方程式 [[2,1],[1,-1]] = [5,1]` solves the system with exact coefficients and shows its verification. `expected-value [0,4] weights [3,1]` returns expectation and variance. Direct requests can also normalize a weight array or evaluate membership in an event. Array numbers and quoted constant expressions use exact arithmetic.
 
+Input grammar `0.1.0-dev.C70.r126` also routes bounded equation lists under `連立方程式:` or `linear system:` through that same exact solver, including a single equation. Earlier saved input grammar revisions retain their two-equation minimum.
+
 After an in-topic distribution with specified values, `前回の分布で、値が4になる確率を求めて` uses the saved values and weights, with a dependency on that judgment. `詳しく説明して` recalculates a direct report from the saved input.
 
 

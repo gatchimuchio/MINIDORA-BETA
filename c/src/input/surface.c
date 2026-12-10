@@ -9509,7 +9509,7 @@ static bool analysis_conversational(const char *text,MdSurfaceSpan raw,MdSurface
 typedef enum { ANALYSIS_SYSTEM, ANALYSIS_WEIGHTS, ANALYSIS_MOMENTS, ANALYSIS_EVENT } AnalysisArrayForm;
 
 static bool analysis_bracket_fields(const char *text,MdSurfaceSpan raw,AnalysisArrayForm form,
-                                     bool ja_form,MdSurface *clause)
+                                     bool ja_form,bool allow_single_equation,MdSurface *clause)
 {
     raw=algebra_trim(text,raw);
     if (analysis_take(text,&raw,":") || analysis_take(text,&raw,"：")) raw=algebra_trim(text,raw);
@@ -9552,7 +9552,8 @@ static bool analysis_bracket_fields(const char *text,MdSurfaceSpan raw,AnalysisA
             if (text[at-1u]=='\r' && at<equation_text.end && text[at]=='\n') ++at;
             start=at;
         }
-        if (equations<2u || equation_text.begin==equation_text.end) return false;
+        if ((!allow_single_equation && equations<2u) || !equations ||
+            equation_text.begin==equation_text.end) return false;
         clause->operation="連立一次方程式";
         clause->referenced_operation="自然式";
         clause->fields[0]=equation_text;
@@ -9584,7 +9585,8 @@ static bool analysis_bracket_fields(const char *text,MdSurfaceSpan raw,AnalysisA
     return algebra_trim(text,raw).begin==raw.end;
 }
 
-static bool analysis_bracket_request(const char *text,MdSurfaceSpan raw,MdSurface *clause)
+static bool analysis_bracket_request(const char *text,MdSurfaceSpan raw,bool allow_single_equation,
+                                     MdSurface *clause)
 {
     static const struct { const char *head; AnalysisArrayForm form; bool ja_form; } shapes[]={
         {"連立方程式",ANALYSIS_SYSTEM,true},{"linear system",ANALYSIS_SYSTEM,false},
@@ -9594,11 +9596,13 @@ static bool analysis_bracket_request(const char *text,MdSurfaceSpan raw,MdSurfac
     };
     for (size_t i=0;i<sizeof shapes/sizeof *shapes;++i)
         if (analysis_take(text,&raw,shapes[i].head))
-            return analysis_bracket_fields(text,raw,shapes[i].form,shapes[i].ja_form,clause);
+            return analysis_bracket_fields(text,raw,shapes[i].form,shapes[i].ja_form,
+                                           allow_single_equation,clause);
     return false;
 }
 
-static bool analysis_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool analysis_request(const char *text,size_t bytes,bool allow_single_equation,
+                             MdSurfaceDocument *out)
 {
     if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) || !md_utf8_valid(text,bytes))
         return false;
@@ -9608,7 +9612,8 @@ static bool analysis_request(const char *text,size_t bytes,MdSurfaceDocument *ou
            algebra_tail(text,&raw,"？") || algebra_tail(text,&raw,"?")) {}
     MdSurface clause={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation="有限分布",
                       .referenced_operation="配列",.object_kind=MD_SURFACE_TARGET_TEXT};
-    if (!analysis_bracket_request(text,raw,&clause) && !analysis_conversational(text,raw,&clause)) return false;
+    if (!analysis_bracket_request(text,raw,allow_single_equation,&clause) &&
+        !analysis_conversational(text,raw,&clause)) return false;
     if (clause.object_kind==MD_SURFACE_TARGET_TEXT)
         clause.object=(MdSurfaceSpan){clause.fields[0].begin,clause.fields[clause.amount-1u].end};
     *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
@@ -9617,7 +9622,12 @@ static bool analysis_request(const char *text,size_t bytes,MdSurfaceDocument *ou
 
 static bool md_surface_parse_c70_r19(const char *text,size_t bytes,MdSurfaceDocument *out)
 {
-    return analysis_request(text,bytes,out);
+    return analysis_request(text,bytes,false,out);
+}
+
+static bool md_surface_parse_c70_r126(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return analysis_request(text,bytes,true,out);
 }
 
 static bool premise_quote(const char *text,MdSurfaceSpan *raw,bool nested,MdSurfaceSpan *span)
@@ -11059,7 +11069,8 @@ static const SurfaceCapability c70_modern_capabilities[] = {
     {65u,md_surface_evidence_request},
     {66u,md_surface_fiction},
     {67u,md_surface_named_return_explicit},
-    {124u,md_surface_parse_c70_r124}
+    {124u,md_surface_parse_c70_r124},
+    {126u,md_surface_parse_c70_r126}
 };
 
 static bool parse_c70_capabilities(const SurfaceCapability *capabilities,size_t count,

@@ -2301,7 +2301,8 @@ static size_t linear_trim_document_end(const char *text,size_t begin,size_t end)
 }
 
 static NumberStatus linear_equation_spans(const char *text,size_t bytes,
-                                          LinearEquationSpan spans[LINEAR_ROWS],size_t *count)
+                                          LinearEquationSpan spans[LINEAR_ROWS],size_t minimum_rows,
+                                          size_t *count)
 {
     *count=0;
     size_t start=0;
@@ -2335,10 +2336,11 @@ static NumberStatus linear_equation_spans(const char *text,size_t bytes,
         if (text[at-1u]=='\r' && at<bytes && text[at]=='\n') ++at;
         start=at;
     }
-    return *count>=2u ? NUMBER_OK : NUMBER_INVALID;
+    return *count>=minimum_rows ? NUMBER_OK : NUMBER_INVALID;
 }
 
-MdStatus md_math_linear_equations_report(const char *text,size_t bytes,MdMathResult *result,
+MdStatus md_math_linear_equations_report(const char *text,size_t bytes,size_t minimum_rows,
+                                        MdMathResult *result,
                                         MdWriter *value,MdWriter *evidence)
 {
     if (!result || !text || !bytes) return MD_REJECTED;
@@ -2351,7 +2353,7 @@ MdStatus md_math_linear_equations_report(const char *text,size_t bytes,MdMathRes
         return math_stop(result,"LINEAR_VALUE_INVALID");
     LinearEquationSpan spans[LINEAR_ROWS];
     size_t rows=0;
-    NumberStatus parsed=linear_equation_spans(text,bytes,spans,&rows);
+    NumberStatus parsed=linear_equation_spans(text,bytes,spans,minimum_rows,&rows);
     if (parsed==NUMBER_INVALID) return math_stop(result,"LINEAR_VALUE_INVALID");
     if (parsed!=NUMBER_OK) return math_stop(result,"ARITHMETIC_RESOURCE_LIMIT");
     size_t row_width=LINEAR_COLUMNS+1u;
