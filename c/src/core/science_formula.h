@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 /* A bounded presentation adapter. Physical domains and identities are checked by the caller. */
@@ -77,6 +78,7 @@ static size_t formula_base_name(MdFormulaText *text,char name[65])
         {"\\epsilon","ε","eps"},{"\\varepsilon","ϵ","eps"},{"\\mu","μ","mu"},
         {"\\pi","π","pi"},{"\\Phi","Φ","V"},{"\\phi","φ","V"},{"\\varphi","ϕ","V"},
         {"\\gamma","γ","gamma"},{"\\omega","ω","omega"},{"\\alpha","α","alpha"},{"\\theta","θ","theta"},
+        {"\\Delta","Δ","Delta"},
         {"\\rho","ρ","rho"},
         {"\\hbar","ℏ","hbar"},{"\\hbar","ħ","hbar"}
     };
@@ -309,6 +311,58 @@ static bool formula_number(MdFormulaText *text)
     return formula_write(text,first,(size_t)(text->at-first));
 }
 
+/* Closed integer function values are opaque symbols for exact identity comparison. */
+static bool formula_numeric_function(MdFormulaText *text)
+{
+    static const char *const functions[]={
+        "ln","log","exp","sin","cos","tan","sinh","cosh","tanh",
+        "asin","acos","atan","arcsin","arccos","arctan"
+    };
+    const char *saved=text->at,*function=NULL;
+    for (size_t i=0;i<sizeof functions/sizeof *functions;++i) {
+        char command[16];
+        int length=snprintf(command,sizeof command,"\\%s",functions[i]);
+        if (length>0 && (size_t)length<sizeof command &&
+            (formula_command(text,command) || formula_command(text,functions[i]))) {
+            function=functions[i];
+            break;
+        }
+    }
+    if (!function) {
+        text->at=saved;
+        return false;
+    }
+    (void)formula_gap(text);
+    char close;
+    if (formula_take(text,"(")) close=')';
+    else if (formula_take(text,"{")) close='}';
+    else {
+        text->at=saved;
+        return false;
+    }
+    (void)formula_gap(text);
+    bool negative=formula_take(text,"-");
+    if (!negative) (void)formula_take(text,"+");
+    const char *digits=text->at;
+    while (text->at!=text->end && formula_digit(*text->at)) ++text->at;
+    if (digits==text->at) {
+        text->at=saved;
+        return false;
+    }
+    const char *digits_end=text->at;
+    const char *canonical=digits;
+    while (canonical+1<digits_end && *canonical=='0') ++canonical;
+    (void)formula_gap(text);
+    if (text->at==text->end || *text->at++!=close) {
+        text->at=saved;
+        return false;
+    }
+    char symbol[96];
+    int length=snprintf(symbol,sizeof symbol,"fn_%s_%s%.*s",function,negative?"m":"",
+                         (int)(digits_end-canonical),canonical);
+    return length>0 && (size_t)length<sizeof symbol && formula_put(text,symbol);
+}
+
 /* Read exponents attached to a trigonometric symbol or its argument. */
 static bool formula_angle_exponent(MdFormulaText *text,unsigned *power,bool *present)
 {
@@ -408,6 +462,10 @@ static bool formula_atom(MdFormulaText *text,unsigned depth,bool *bare_divisor)
         if (formula_dot(text)) return formula_put(text,"div");
         if (formula_take(text,"×") || formula_command(text,"\\times")) return formula_put(text,"curl");
         return false;
+    }
+    if (formula_numeric_function(text)) {
+        *bare_divisor=false;
+        return true;
     }
     if (text->angle && (formula_command(text,"\\cos") || formula_command(text,"cos")))
         return formula_trig(text,false);

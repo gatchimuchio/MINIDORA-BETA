@@ -1682,6 +1682,18 @@ static bool boltzmann_temperature_ratio(Model *model,int data,MdWriter *writer)
     return writer->ok;
 }
 
+static bool boltzmann_temperature_relation(Model *model,int data,MdWriter *writer)
+{
+    if (!model_shape(model,data,MD_JSON_OBJECT,1u) ||
+        !true_member(model->input,data,"二倍の占有数")) return model_stop(model,"SCIENCE_INPUT_INVALID");
+    md_write(writer,",\"式\":\"ln(2)=ΔE/k_B·(1/T₂−1/T₁)\","
+                    "\"式比較\":{\"記号\":[\"fn_ln_2\",\"Delta\",\"E\",\"k_B\",\"T_1\",\"T_2\"],"
+                    "\"正値\":[\"fn_ln_2\",\"k_B\",\"T_1\",\"T_2\"],"
+                    "\"成分\":[{\"変数\":\"fn_ln_2\","
+                    "\"式\":\"Delta*E/k_B*(1/T_2-1/T_1)\"}]}");
+    return writer->ok;
+}
+
 static bool mean_free_path_after_scattering(Model *model,int data,MdWriter *writer)
 {
     if (!model_shape(model,data,MD_JSON_OBJECT,2u) ||
@@ -2035,6 +2047,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
         {"スピン成分測定","スピン1/2の状態と測定方向を指定する。期待値はℏの係数。",spin_component_model},
         {"合成角運動量の射影","指定された合成状態における個別射影の結合確率。",angular_projection_model},
         {"ボルツマン温度間比","二温度での状態数比。エネルギー差と温度は同じ系の量。",boltzmann_temperature_ratio},
+        {"ボルツマン温度関係","二状態のボルツマン平衡占有数比が2。絶対温度とボルツマン定数は正。",boltzmann_temperature_relation},
         {"平均自由行程追加散乱","独立な散乱過程を追加した同じビームの比較。",mean_free_path_after_scattering},
         {"反復測定傾き適合","5水準を各3回測定したqPCR標準曲線。指定傾き−3.3の観測差に合う候補を選ぶ。",grouped_curve_target}
     };
@@ -2809,25 +2822,33 @@ static const char *choice_probability_model(ScienceSpan question,MdWriter *data,
         const char *energy_difference=choice_phrase(question,"energy difference");
         size_t temperatures=0,energy_index=0;
         Scalar temperature[2];
+        bool supported=true;
         for (size_t i=0;i<count;++i) {
             if (numbers[i].dimension==CHOICE_TEMPERATURE && temperatures<2u)
                 temperature[temperatures++]=numbers[i].value;
             else if (numbers[i].dimension==CHOICE_ENERGY && !energy_index)
                 energy_index=i+1u;
-            else return NULL;
+            else supported=false;
         }
-        if (!energy_difference || temperatures!=2u || !energy_index || count!=3u ||
-            numbers[energy_index-1u].unit==NULL || strcmp(numbers[energy_index-1u].unit,"unit.joule") ||
-            numbers[energy_index-1u].begin<energy_difference) return NULL;
-        *measure=COMPARE_SCALAR;
-        md_write(data,"{\"モデル\":\"ボルツマン温度間比\",\"温度K\":[");
-        write_scalar(data,&temperature[0]);
-        md_write(data,",");
-        write_scalar(data,&temperature[1]);
-        md_write(data,"],\"エネルギー差\":");
-        write_quantity(data,&numbers[energy_index-1u].value,numbers[energy_index-1u].unit);
-        md_write(data,"}");
-        return "個数比";
+        if (supported && energy_difference && temperatures==2u && energy_index && count==3u &&
+            numbers[energy_index-1u].unit && !strcmp(numbers[energy_index-1u].unit,"unit.joule") &&
+            numbers[energy_index-1u].begin>energy_difference) {
+            *measure=COMPARE_SCALAR;
+            md_write(data,"{\"モデル\":\"ボルツマン温度間比\",\"温度K\":[");
+            write_scalar(data,&temperature[0]);
+            md_write(data,",");
+            write_scalar(data,&temperature[1]);
+            md_write(data,"],\"エネルギー差\":");
+            write_quantity(data,&numbers[energy_index-1u].value,numbers[energy_index-1u].unit);
+            md_write(data,"}");
+            return "個数比";
+        }
+        if (choice_phrase(question,"twice as excited")) {
+            *measure=COMPARE_FORMULA;
+            md_write(data,"{\"モデル\":\"ボルツマン温度関係\",\"二倍の占有数\":true}");
+            return "式比較";
+        }
+        return NULL;
     }
     if (mean_free) {
         *measure=COMPARE_RELATION;
@@ -4257,6 +4278,25 @@ static bool formula_component_match(const ScienceFormula *formula,const ScienceF
     return true;
 }
 
+static bool formula_equation_candidate(const ScienceFormula *formula,const ScienceFormulaPart *part,
+                                       ScienceSpan left,ScienceSpan right,bool *same)
+{
+    char expanded_left[FORMULA_TEXT_LIMIT],expanded_right[FORMULA_TEXT_LIMIT];
+    char left_product[FORMULA_TEXT_LIMIT*2u+8u],right_product[FORMULA_TEXT_LIMIT*2u+8u];
+    if (!expand_formula_names(formula,&left,expanded_left,sizeof expanded_left) ||
+        !expand_formula_names(formula,&right,expanded_right,sizeof expanded_right)) return false;
+    int left_bytes=snprintf(left_product,sizeof left_product,"(%s)*(%s)",
+                            expanded_left,part->expression);
+    int right_bytes=snprintf(right_product,sizeof right_product,"(%s)*(%s)",
+                             expanded_right,part->name);
+    if (left_bytes<=0 || right_bytes<=0 ||
+        (size_t)left_bytes>=sizeof left_product || (size_t)right_bytes>=sizeof right_product) return false;
+    return md_math_equivalent_rational_expressions(left_product,(size_t)left_bytes,
+            right_product,(size_t)right_bytes,formula->symbols,formula->symbol_count,
+            formula->positive,formula->positive_count,formula->positive_factors,
+            formula->factor_count,same);
+}
+
 static bool formula_label(const ScienceFormulaPart *part,const char *label,FormulaProjection *projection)
 {
     *projection=FORMULA_VALUE;
@@ -4298,6 +4338,15 @@ static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,b
     if (!(formula->angle ?
           md_science_normalize_formula_with_angle(option.begin,length,formula->angle,normalized,sizeof normalized) :
           md_science_normalize_formula(option.begin,length,normalized,sizeof normalized))) return false;
+    if (formula->count==1u && !formula->parts[0].principal_root && !strchr(normalized,';')) {
+        char *equal=strchr(normalized,'=');
+        if (equal && !strchr(equal+1,'=')) {
+            *equal='\0';
+            return formula_equation_candidate(formula,&formula->parts[0],
+                    (ScienceSpan){normalized,normalized+strlen(normalized)},
+                    (ScienceSpan){equal+1,equal+1+strlen(equal+1)},same);
+        }
+    }
     if (pair) {
         size_t bytes=strlen(normalized);
         if (strpbrk(normalized,"=;") || 2u*bytes+5u>sizeof normalized) return false;
