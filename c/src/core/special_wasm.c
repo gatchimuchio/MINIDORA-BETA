@@ -15,7 +15,7 @@ enum {
     TYPE_BLOCK_VOID=0x40,
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
     DATA_LIMIT=64, ELEMENT_LIMIT=64, TABLE_LIMIT=1024,
-    BULK_MEMORY_INIT=8, BULK_DATA_DROP=9,
+    TRUNC_SAT_LAST=7, BULK_MEMORY_INIT=8, BULK_DATA_DROP=9,
     BULK_MEMORY_COPY=10, BULK_MEMORY_FILL=11,
     LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
     CALL_LIMIT=32, PAGE_LIMIT=128, PAGE_BYTES=65536, IOV_LIMIT=1024
@@ -720,6 +720,11 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             uint32_t subcode=u32(src), first=0, second=0;
             in->index=subcode;
             if (src->status!=MD_WASM_OK) return false;
+            if (subcode<=TRUNC_SAT_LAST) {
+                uint8_t input=(subcode&2u) ? TYPE_F64 : TYPE_F32;
+                uint8_t result=subcode<4 ? TYPE_I32 : TYPE_I64;
+                return check_pop(v,input,NULL) && check_push(v,result);
+            }
             if (subcode==BULK_MEMORY_INIT) {
                 first=u32(src);
                 second=u32(src);
@@ -1297,17 +1302,34 @@ static double minimum_maximum(double a, double b, bool maximum)
     return maximum ? (a>b ? a : b) : (a<b ? a : b);
 }
 
-static bool float_to_integer(double value, bool is_signed, unsigned width, uint64_t *out)
+static bool float_to_integer(double value, bool is_signed, unsigned width,
+                             uint64_t *out, bool saturating)
 {
-    if (!isfinite(value)) return false;
+    if (isnan(value)) {
+        if (!saturating) return false;
+        *out=0;
+        return true;
+    }
+    if (!saturating && !isfinite(value)) return false;
     double integer=trunc(value);
     if (is_signed) {
         double bound=width==32 ? 0x1p31 : 0x1p63;
-        if (integer < -bound || integer >= bound) return false;
+        if (integer < -bound || integer >= bound) {
+            if (!saturating) return false;
+            if (integer<0.0)
+                *out=width==32 ? UINT32_C(0x80000000) : UINT64_C(0x8000000000000000);
+            else
+                *out=width==32 ? UINT32_C(0x7fffffff) : UINT64_C(0x7fffffffffffffff);
+            return true;
+        }
         *out=width==32 ? (uint32_t)(int32_t)integer : (uint64_t)(int64_t)integer;
     } else {
         double bound=width==32 ? 0x1p32 : 0x1p64;
-        if (integer<0.0 || integer>=bound) return false;
+        if (integer<0.0 || integer>=bound) {
+            if (!saturating) return false;
+            *out=integer<0.0 ? 0 : width==32 ? UINT32_MAX : UINT64_MAX;
+            return true;
+        }
         *out=width==32 ? (uint32_t)integer : (uint64_t)integer;
     }
     return true;
@@ -1361,11 +1383,11 @@ static bool compute_float(uint8_t opcode, uint64_t a, uint64_t b, uint64_t *out)
     }
     if (opcode>=0xa8 && opcode<=0xab) {
         double value=opcode<=0xa9 ? (double)f32_from_bits(a) : f64_from_bits(a);
-        return float_to_integer(value,(opcode&1u)==0,32,out);
+        return float_to_integer(value,(opcode&1u)==0,32,out,false);
     }
     if (opcode>=0xae && opcode<=0xb1) {
         double value=opcode<=0xaf ? (double)f32_from_bits(a) : f64_from_bits(a);
-        return float_to_integer(value,(opcode&1u)==0,64,out);
+        return float_to_integer(value,(opcode&1u)==0,64,out,false);
     }
     if (opcode>=0xb2 && opcode<=0xb5) {
         unsigned width=opcode<=0xb3 ? 32u : 64u;
@@ -1539,6 +1561,16 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             return m->status==MD_WASM_OK;
         }
         case 0xfc: {
+            if (in->index<=TRUNC_SAT_LAST) {
+                uint64_t operand=f->stack[--f->depth], result=0;
+                unsigned width=in->index<4 ? 32u : 64u;
+                bool is_signed=(in->index&1u)==0;
+                double value=(in->index&2u) ? f64_from_bits(operand) :
+                                                   (double)f32_from_bits(operand);
+                if (!float_to_integer(value,is_signed,width,&result,true)) return false;
+                f->stack[f->depth++]=result;
+                return true;
+            }
             if (in->index==BULK_DATA_DROP) {
                 m->dropped_segments[(size_t)in->value]=true;
                 return true;
