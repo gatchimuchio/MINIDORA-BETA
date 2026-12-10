@@ -77,6 +77,7 @@ static size_t formula_base_name(MdFormulaText *text,char name[65])
         {"\\epsilon","ε","eps"},{"\\varepsilon","ϵ","eps"},{"\\mu","μ","mu"},
         {"\\pi","π","pi"},{"\\Phi","Φ","V"},{"\\phi","φ","V"},{"\\varphi","ϕ","V"},
         {"\\gamma","γ","gamma"},{"\\omega","ω","omega"},{"\\alpha","α","alpha"},{"\\theta","θ","theta"},
+        {"\\rho","ρ","rho"},
         {"\\hbar","ℏ","hbar"},{"\\hbar","ħ","hbar"}
     };
     if (formula_command(text,"\\vec") || formula_command(text,"\\mathbf") ||
@@ -84,7 +85,7 @@ static size_t formula_base_name(MdFormulaText *text,char name[65])
         (void)formula_gap(text);
         bool braced=formula_take(text,"{");
         (void)formula_gap(text);
-        if (text->at==text->end || !strchr("dDvArR",*text->at) || !*text->at) return 0;
+        if (text->at==text->end || !formula_letter(*text->at) || !*text->at) return 0;
         name[0]=*text->at=='d' ? 'D' : *text->at;
         ++text->at;
         if (braced) {
@@ -150,6 +151,20 @@ static size_t formula_name(MdFormulaText *text,char name[65])
         if (!compact) name[bytes++]='_';
         memcpy(name+bytes,first,width);
         bytes+=width;
+    } else {
+        static const struct { const char *unicode; char ascii; } subscripts[]={
+            {"ₐ",'a'},{"ₑ",'e'},{"ₕ",'h'},{"ᵢ",'i'},{"ⱼ",'j'},{"ₖ",'k'},
+            {"ₗ",'l'},{"ₘ",'m'},{"ₙ",'n'},{"ₒ",'o'},{"ₚ",'p'},{"ᵣ",'r'},
+            {"ₛ",'s'},{"ₜ",'t'},{"ᵤ",'u'},{"ᵥ",'v'},{"ₓ",'x'}
+        };
+        for (size_t i=0;i<sizeof subscripts/sizeof *subscripts;++i) {
+            if (!formula_take(text,subscripts[i].unicode)) continue;
+            if (bytes>62u) return 0;
+            name[bytes++]='_';
+            name[bytes++]=subscripts[i].ascii;
+            name[bytes]='\0';
+            break;
+        }
     }
     name[bytes]='\0';
     return bytes;
@@ -161,6 +176,13 @@ static bool formula_has_assignment(MdFormulaText text)
     if (!formula_take(&text,"$$") && !formula_take(&text,"$") && !formula_take(&text,"\\("))
         (void)formula_take(&text,"\\[");
     (void)formula_gap(&text);
+    if (formula_command(&text,"\\nabla") || formula_take(&text,"∇")) {
+        (void)formula_gap(&text);
+        if (!formula_take(&text,"·") && !formula_take(&text,"⋅") &&
+            !formula_command(&text,"\\cdot") && !formula_take(&text,"×") &&
+            !formula_command(&text,"\\times")) return false;
+        (void)formula_gap(&text);
+    }
     if (!formula_name(&text,name)) return false;
     (void)formula_gap(&text);
     return formula_take(&text,"=");
@@ -210,6 +232,64 @@ static bool formula_group(MdFormulaText *text,unsigned depth)
     else if (formula_take(text,"[")) close=']';
     else return false;
     return formula_symbols(text,close,depth+1u);
+}
+
+static bool formula_partial_group(MdFormulaText *text,char variable[65])
+{
+    (void)formula_gap(text);
+    if (!formula_take(text,"{")) return false;
+    (void)formula_gap(text);
+    if (!formula_command(text,"\\partial") && !formula_take(text,"∂")) return false;
+    (void)formula_gap(text);
+    if (!formula_name(text,variable)) return false;
+    (void)formula_gap(text);
+    return formula_take(text,"}");
+}
+
+static bool formula_derivative_symbol(const char *variable,char symbol[65])
+{
+    size_t length=strlen(variable);
+    if (!length || length>61u) return false;
+    symbol[0]='d';
+    memcpy(symbol+1u,variable,length);
+    memcpy(symbol+1u+length,"dt",3u);
+    return true;
+}
+
+static bool formula_partial_fraction(MdFormulaText *text)
+{
+    const char *saved=text->at;
+    char numerator[65],denominator[65],symbol[65];
+    if ((!formula_command(text,"\\frac") && !formula_command(text,"\\dfrac") &&
+         !formula_command(text,"\\tfrac")) || !formula_partial_group(text,numerator) ||
+        !formula_partial_group(text,denominator) || strcmp(denominator,"t") ||
+        !formula_derivative_symbol(numerator,symbol) || !formula_put(text,symbol)) {
+        text->at=saved;
+        return false;
+    }
+    return true;
+}
+
+static bool formula_partial_derivative(MdFormulaText *text,bool *recognized)
+{
+    const char *saved=text->at;
+    char variable[65],time[65],symbol[65];
+    if (!formula_command(text,"\\partial") && !formula_take(text,"∂")) {
+        *recognized=false;
+        return true;
+    }
+    *recognized=true;
+    (void)formula_gap(text);
+    if (!formula_name(text,variable)) return false;
+    (void)formula_gap(text);
+    if (!formula_take(text,"/")) return false;
+    (void)formula_gap(text);
+    if ((!formula_command(text,"\\partial") && !formula_take(text,"∂")) ||
+        !formula_name(text,time) || strcmp(time,"t") || !formula_derivative_symbol(variable,symbol)) {
+        text->at=saved;
+        return false;
+    }
+    return formula_put(text,symbol);
 }
 
 static bool formula_number(MdFormulaText *text)
@@ -312,6 +392,23 @@ static bool formula_trig(MdFormulaText *text,bool sine)
 
 static bool formula_atom(MdFormulaText *text,unsigned depth,bool *bare_divisor)
 {
+    bool derivative;
+    if (!formula_partial_derivative(text,&derivative)) return false;
+    if (derivative) {
+        *bare_divisor=false;
+        return true;
+    }
+    if (formula_partial_fraction(text)) {
+        *bare_divisor=false;
+        return true;
+    }
+    if (formula_command(text,"\\nabla") || formula_take(text,"∇")) {
+        (void)formula_gap(text);
+        *bare_divisor=false;
+        if (formula_dot(text)) return formula_put(text,"div");
+        if (formula_take(text,"×") || formula_command(text,"\\times")) return formula_put(text,"curl");
+        return false;
+    }
     if (text->angle && (formula_command(text,"\\cos") || formula_command(text,"cos")))
         return formula_trig(text,false);
     if (text->angle && (formula_command(text,"\\sin") || formula_command(text,"sin")))
@@ -381,6 +478,20 @@ static bool formula_symbols(MdFormulaText *text,char close,unsigned depth)
         if (!close && !math_delimiter && line && assignment && atom && formula_has_assignment(*text)) {
             if (!formula_put(text,";")) return false;
             atom=assignment=bare_divisor=false;
+        }
+        if (!close && !math_delimiter && assignment && atom) {
+            MdFormulaText next=*text;
+            bool conjunction=formula_command(&next,"and") || formula_take(&next,"および") ||
+                             formula_take(&next,"及び") || formula_take(&next,"と");
+            if (conjunction) {
+                (void)formula_gap(&next);
+                if (formula_has_assignment(next)) {
+                    text->at=next.at;
+                    if (!formula_put(text,";")) return false;
+                    atom=assignment=bare_divisor=false;
+                    continue;
+                }
+            }
         }
         if (formula_command(text,"\\left") || formula_command(text,"\\bigl")) {
             (void)formula_gap(text);

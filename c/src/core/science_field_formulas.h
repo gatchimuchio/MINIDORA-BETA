@@ -214,11 +214,11 @@ static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer)
     if ((!static_fields && strcmp(fields,"一般")) || (!zero_current && strcmp(current,"許容")))
         return model_stop(model,"SCIENCE_INPUT_INVALID");
 
-    const char *faraday=static_fields ? (zero_current ? "∇×E=0" : "∇×E=−μ₀Jm") :
-                                       (zero_current ? "∇×E=−∂B/∂t" : "∇×E=−∂B/∂t−μ₀Jm");
-    const char *ampere=static_fields ? "∇×B=μ₀Je" : "∇×B=μ₀Je+μ₀ε₀∂E/∂t";
-    const char *continuity=static_fields ? (zero_current ? "Jm=0、∂ρm/∂t=0" : "∇·Jm=0") :
-                                          (zero_current ? "∂ρm/∂t=0" : "∂ρm/∂t+∇·Jm=0");
+    const char *faraday=static_fields ? (zero_current ? "∇×E=0" : "∇×E=−μ₀J_m") :
+                                       (zero_current ? "∇×E=−∂B/∂t" : "∇×E=−∂B/∂t−μ₀J_m");
+    const char *ampere=static_fields ? "∇×B=μ₀J_e" : "∇×B=μ₀J_e+μ₀ε₀∂E/∂t";
+    const char *continuity=static_fields ? (zero_current ? "J_m=0、∂ρ_m/∂t=0" : "∇·J_m=0") :
+                                          (zero_current ? "∂ρ_m/∂t=0" : "∂ρ_m/∂t+∇·J_m=0");
     md_write(model->proof,"{\"出所\":\"https://users.physics.ox.ac.uk/~palmerc/2emfiles/2em_lectures.pdf#page=13\","
                           "\"箇所\":\"Maxwell’s Equations — Duality\"}");
     md_write(writer,",\"仮定\":\"真空の微分形、SIで磁荷の単位をA·mとする規約。磁気単極子は仮定。"
@@ -229,8 +229,8 @@ static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer)
     md_quote_n(writer,fields,strlen(fields));
     md_write(writer,",\"磁気電流\":");
     md_quote_n(writer,current,strlen(current));
-    md_write(writer,",\"方程式\":{\"電場のガウス則\":\"∇·E=ρe/ε₀\","
-                    "\"磁場のガウス則\":\"∇·B=μ₀ρm\",\"ファラデー則\":");
+    md_write(writer,",\"方程式\":{\"電場のガウス則\":\"∇·E=ρ_e/ε₀\","
+                    "\"磁場のガウス則\":\"∇·B=μ₀ρ_m\",\"ファラデー則\":");
     md_quote_n(writer,faraday,strlen(faraday));
     md_write(writer,",\"アンペール・マクスウェル則\":");
     md_quote_n(writer,ampere,strlen(ampere));
@@ -239,6 +239,13 @@ static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer)
     md_write(writer,",\"変更式ID集合\":");
     const char *changes=zero_current ? "divB" : "divB,curlE";
     md_quote_n(writer,changes,strlen(changes));
+    md_write(writer,",\"式比較\":{\"記号\":[\"mu0\",\"rho_m\",\"dBdt\",\"J_m\"],"
+                    "\"正値\":[],\"成分\":[{\"変数\":\"div*B\",\"式\":\"mu0*rho_m\"}");
+    if (!zero_current) {
+        md_write(writer,",{\"変数\":\"curl*E\",\"式\":\"");
+        md_write(writer,static_fields ? "-mu0*J_m\"}" : "-dBdt-mu0*J_m\"}");
+    }
+    md_write(writer,"]}");
     return writer->ok && model->proof->ok;
 }
 
@@ -287,8 +294,8 @@ static const char *choice_magnetic_source(ScienceSpan question,MdWriter *data,Ch
     md_write(data,",\"磁気電流\":");
     md_quote_n(data,flow_mode,strlen(flow_mode));
     md_write(data,"}");
-    *measure=COMPARE_RELATION_SET;
-    return "変更式ID集合";
+    *measure=COMPARE_RELATION_FORMULA;
+    return "式比較";
 }
 
 enum { MAXWELL_DIVERGENCE=1u, MAXWELL_CURL=2u, MAXWELL_ELECTRIC=4u, MAXWELL_MAGNETIC=8u };

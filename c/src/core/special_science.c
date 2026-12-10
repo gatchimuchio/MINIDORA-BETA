@@ -2072,7 +2072,8 @@ typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
     COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA,
     COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
-    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE,
+    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_RELATION_FORMULA,
+    COMPARE_CONCENTRATION, COMPARE_EIGENSTATE,
     COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND, COMPARE_VOLUME, COMPARE_TIME, COMPARE_ANGLE,
     COMPARE_DEX, COMPARE_LOWER_BOUND
 } ChoiceMeasure;
@@ -3803,6 +3804,14 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
         } else if (measure==COMPARE_RELATION_SET) {
             if (!relation || !magnetic_source_choice_relation(options[i],relation,&same))
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        } else if (measure==COMPARE_RELATION_FORMULA) {
+            size_t length=(size_t)(options[i].end-options[i].begin);
+            bool equation=memchr(options[i].begin,'=',length)!=NULL;
+            if (formula && formula_candidate(options[i],formula,&same)) {
+                /* Compare complete candidate equations when they are present. */
+            } else if (equation || !relation || !magnetic_source_choice_relation(options[i],relation,&same)) {
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+            }
         } else if (measure==COMPARE_EIGENSTATE) {
             if (!relation || !spin_eigenstate_candidate(options[i],relation,&same))
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
@@ -4098,7 +4107,7 @@ static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,b
         ++option.begin;
         --option.end;
     }
-    if (formula->count==2u) option=formula_unwrap(option);
+    option=formula_unwrap(option);
     bool pair=formula->count==2u &&
               (choice_token(&option,"±") || choice_token(&option,"∓") ||
                choice_token(&option,"\\pm") || choice_token(&option,"\\mp"));
@@ -5311,11 +5320,12 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     bool minimum=measure==COMPARE_MINIMUM_ENERGY;
     bool quantity=choice_measure_quantity(measure);
     bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET ||
+                    measure==COMPARE_RELATION_FORMULA ||
                     measure==COMPARE_EIGENSTATE || measure==COMPARE_TREND;
     bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");
     ChoiceTuple tuple={0};
     ScienceFormula formula={0};
-    if (measure==COMPARE_FORMULA) {
+    if (measure==COMPARE_FORMULA || measure==COMPARE_RELATION_FORMULA) {
         if (!formula_result(parsed,result_node,&formula)) {
             result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
             return MD_OK;
@@ -5342,7 +5352,9 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         unit=string_at(parsed,md_json_get(parsed,result_node,"単位ID"));
         result_node=md_json_get(parsed,result_node,"値");
     }
-    if (relational) relation=string_at(parsed,result_node);
+    if (measure==COMPARE_RELATION_FORMULA)
+        relation=string_at(parsed,md_json_get(parsed,0,"変更式ID集合"));
+    else if (relational) relation=string_at(parsed,result_node);
     else if (measure!=COMPARE_TUPLE && measure!=COMPARE_FORMULA && ((quantity && !unit) ||
              parse_scalar(parsed,result_node,&value) != READ_OK)) {
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
@@ -5356,7 +5368,7 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
                                      relation,measure==COMPARE_TUPLE ? &tuple : NULL,
                                      reference!=NULL || quantity || computed_approximate,
                                       conditional,&selected_index,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,
-                                     measure==COMPARE_FORMULA ? &formula : NULL);
+                                     measure==COMPARE_FORMULA || measure==COMPARE_RELATION_FORMULA ? &formula : NULL);
     if (problem) {
         result->reason=problem;
         return MD_OK;
