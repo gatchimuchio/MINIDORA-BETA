@@ -7201,10 +7201,15 @@ static bool document_field_request(Cursor c, MdSurface *out)
     return false;
 }
 
+static bool json_table_request(const char *text,MdSurfaceSpan raw,bool table_results,MdSurface *request);
+
 static bool specialized_request(Cursor c, MdSurface *out)
 {
     (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
+    if (c.profile.c70_revision>=124u && c.at<c.end &&
+        json_table_request(c.source,(MdSurfaceSpan){c.tokens[c.at].extent.begin,
+                           c.tokens[c.end-1u].extent.end},true,out)) return true;
     if (c.profile.c70_revision >= 6 && document_field_request(c,out)) return true;
     if (c.profile.c70_revision >= 4 && typed_model_request(c,out)) return true;
     MdSurface search = *out;
@@ -9720,9 +9725,60 @@ static bool source_named_document(const char *text,MdSurfaceSpan *raw,bool ja_fo
     return true;
 }
 
-static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,
-                              bool ja_form,MdSurface *request)
+static const char *const table_previous_japanese[]={"前回の","前の","直前の","その"};
+
+static bool previous_table_prefix(const char *text,MdSurfaceSpan *raw)
 {
+    for (size_t i=0;i<sizeof table_previous_japanese/sizeof *table_previous_japanese;++i)
+        if (analysis_take(text,raw,table_previous_japanese[i])) return true;
+    return false;
+}
+
+static bool table_judgment_reference(Cursor source,MdSurface *out)
+{
+    source.profile.c70_revision=124u;
+    source.profile.dialogue_revision=36u;
+    MdSurface target={0};
+    if (specialized_target(source,&target) &&
+        (target.object_kind==MD_SURFACE_TARGET_JUDGMENT_ID ||
+         (target.object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT && explicit_prior_result(source)))) {
+        out->object_kind=target.object_kind;
+        out->object=target.object;
+        out->part_reference=target.part_reference;
+    } else {
+        /* A modifier and a table noun qualify the same preceding result. */
+        (void)take(&source,DEFINITE);
+        bool previous=take(&source,LAST) || take(&source,ANAPHOR);
+        for (size_t i=0;!previous && i<sizeof table_previous_japanese/sizeof *table_previous_japanese;++i)
+            previous=take_phrase(&source,table_previous_japanese[i]);
+        if (!previous ||
+            (!take_specialized_phrase(&source,"json table") && !take_word(&source,"table") &&
+             !take_folded_phrase(&source,"json表") && !take_phrase(&source,"表") && !take(&source,RESULT)) ||
+            source.at!=source.end) return false;
+        out->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+    }
+    out->table_result_reference=true;
+    return true;
+}
+
+static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,
+                              bool ja_form,bool table_results,MdSurface *request)
+{
+    if (ja_form && table_results) {
+        MdSurfaceSpan inherited=raw;
+        if (previous_table_prefix(text,&inherited)) {
+            MdSurfaceSpan fields=inherited;
+            bool table=analysis_take(text,&fields,shape->ja_inline);
+            if (!table && !strncmp(shape->ja_inline,"json",4u))
+                table=analysis_take(text,&fields,shape->ja_inline+4u);
+            if (table && source_arguments(text,&fields,shape,true,request,NULL) &&
+                fields.begin==fields.end) {
+                request->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                request->table_result_reference=true;
+                return true;
+            }
+        }
+    }
     if (source_named_document(text,&raw,ja_form,request)) {
         if (ja_form && (!analysis_take(text,&raw,shape->ja_attachment) ||
                         !source_arguments(text,&raw,shape,true,request,NULL)))
@@ -9762,16 +9818,16 @@ static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceReq
             }
         }
         if (!arguments.end) return false;
-        if (!conversion_document(c,request) || !source_arguments(text,&arguments,shape,true,request,NULL) ||
-            arguments.begin!=arguments.end) return false;
+        if ((!(table_results && table_judgment_reference(c,request)) && !conversion_document(c,request)) ||
+            !source_arguments(text,&arguments,shape,true,request,NULL) || arguments.begin!=arguments.end) return false;
     } else {
         Cursor attached=c;
         (void)take(&attached,DEFINITE);
         if (take_specialized_phrase(&attached,"attached document") && attached.at==attached.end)
             request->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
-        else if (!conversion_document(c,request)) return false;
+        else if (!(table_results && table_judgment_reference(c,request)) && !conversion_document(c,request)) return false;
     }
-    if (request->object_kind!=MD_SURFACE_TARGET_LATEST_DOCUMENT &&
+    if (!request->table_result_reference && request->object_kind!=MD_SURFACE_TARGET_LATEST_DOCUMENT &&
         request->object_kind!=MD_SURFACE_TARGET_DOCUMENT_ID) return false;
     if (request->object.end) {
         request->object.begin+=raw.begin;
@@ -9780,13 +9836,14 @@ static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceReq
     return true;
 }
 
-static bool source_request(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,MdSurface *request)
+static bool source_request_mode(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,
+                                bool table_results,MdSurface *request)
 {
     MdSurfaceSpan rest=raw;
     bool ja_form=shape->ja_inline && analysis_take(text,&rest,shape->ja_inline);
     if (!ja_form && !analysis_take(text,&rest,shape->en_command)) {
         (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
-        return source_attachment(text,raw,shape,true,request);
+        return source_attachment(text,raw,shape,true,table_results,request);
     }
     bool separated=!ja_form && table_header_space(text,&rest);
     bool has_arguments=shape->columns || shape->arguments!=SOURCE_COLUMNS;
@@ -9805,7 +9862,12 @@ static bool source_request(const char *text,MdSurfaceSpan raw,const SourceReques
     if (ja_form || !(has_arguments ? trailing_space : separated) ||
         !analysis_take(text,&rest,"from") || !table_header_space(text,&rest)) return false;
     (void)algebra_tail(text,&rest,".");
-    return source_attachment(text,rest,shape,false,request);
+    return source_attachment(text,rest,shape,false,table_results,request);
+}
+
+static bool source_request(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,MdSurface *request)
+{
+    return source_request_mode(text,raw,shape,false,request);
 }
 
 static bool table_compare_pair(const char *text,MdSurfaceSpan raw,bool result_refs,MdSurface *request)
@@ -10260,11 +10322,12 @@ static bool md_surface_parse_c70_r35(const char *text,size_t bytes,MdSurfaceDocu
     return false;
 }
 
-static bool table_csv_reference(const char *text,MdSurfaceSpan raw,MdSurface *request)
+static bool table_csv_reference(const char *text,MdSurfaceSpan raw,bool table_results,MdSurface *request)
 {
     (void)(algebra_tail(text,&raw,"。") || algebra_tail(text,&raw,"."));
     MdSurfaceSpan rest=raw;
-    if (analysis_take(text,&rest,"前回の") || analysis_take(text,&rest,"その")) {
+    if ((table_results && previous_table_prefix(text,&rest)) ||
+        analysis_take(text,&rest,"前回の") || analysis_take(text,&rest,"その")) {
         if (!analysis_take(text,&rest,"json表をcsvに") ||
             !(analysis_take(text,&rest,"変換して") || analysis_take(text,&rest,"戻して"))) return false;
         (void)analysis_take(text,&rest,"ください");
@@ -10284,11 +10347,13 @@ static bool table_csv_reference(const char *text,MdSurfaceSpan raw,MdSurface *re
     if (!count) return false;
     Cursor c={.source=text+rest.begin,.tokens=tokens,.end=count};
     if (command) {
-        if (!chat_target(c,&request->object,&request->object_kind,false) ||
-            (request->object_kind!=MD_SURFACE_TARGET_LATEST_JUDGMENT &&
-             request->object_kind!=MD_SURFACE_TARGET_JUDGMENT_ID)) return false;
-        request->object.begin+=rest.begin;
-        request->object.end+=rest.begin;
+        if (!(table_results && table_judgment_reference(c,request)) &&
+            (!chat_target(c,&request->object,&request->object_kind,false) || !table_judgment(request->object_kind)))
+            return false;
+        if (request->object.end) {
+            request->object.begin+=rest.begin;
+            request->object.end+=rest.begin;
+        }
     } else {
         (void)take(&c,PLEASE);
         if (!take_word(&c,"convert")) return false;
@@ -10300,24 +10365,49 @@ static bool table_csv_reference(const char *text,MdSurfaceSpan raw,MdSurface *re
     return true;
 }
 
-static bool md_surface_parse_c70_r36(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool json_table_request(const char *text,MdSurfaceSpan raw,bool table_results,MdSurface *out)
 {
-    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
-        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
-    MdSurfaceSpan raw=algebra_trim(text,(MdSurfaceSpan){0,bytes});
-    MdSurface request={.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation="JSON表CSV化"};
-    if (table_csv_reference(text,raw,&request)) {
-        *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    MdSurface base=*out;
+    base.kind=MD_SURFACE_SPECIALIZED;
+    base.span=raw;
+    MdSurface request=base;
+    request.operation="JSON表CSV化";
+    if (table_csv_reference(text,raw,table_results,&request)) {
+        request.table_result_reference=table_results;
+        *out=request;
         return true;
     }
     for (size_t i=0;i<sizeof json_table_transforms/sizeof *json_table_transforms;++i) {
         const SourceRequest *shape=&json_table_transforms[i];
-        request=(MdSurface){.kind=MD_SURFACE_SPECIALIZED,.span={0,bytes},.operation=shape->operation};
-        if (!source_request(text,raw,shape,&request)) continue;
-        *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+        request=base;
+        request.operation=shape->operation;
+        if (!source_request_mode(text,raw,shape,table_results,&request)) continue;
+        *out=request;
         return true;
     }
     return false;
+}
+
+static bool parse_json_table_request(const char *text,size_t bytes,bool table_results,MdSurfaceDocument *out)
+{
+    if (!text || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        memchr(text,'\n',bytes) || memchr(text,'\r',bytes) || !md_utf8_valid(text,bytes)) return false;
+    MdSurface request={0};
+    if (!json_table_request(text,algebra_trim(text,(MdSurfaceSpan){0,bytes}),table_results,&request))
+        return false;
+    request.span=(MdSurfaceSpan){0,bytes};
+    *out=(MdSurfaceDocument){.count=1,.clauses={request}};
+    return true;
+}
+
+static bool md_surface_parse_c70_r36(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_json_table_request(text,bytes,false,out);
+}
+
+static bool md_surface_parse_c70_r124(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    return parse_json_table_request(text,bytes,true,out);
 }
 
 static bool md_surface_parse_c70_r42(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -10472,7 +10562,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
                 request.clauses[i].kind==MD_SURFACE_WEB_SOURCE ||
                 (revision>=119u && request.clauses[i].kind==MD_SURFACE_SPECIALIZED &&
-                 request.clauses[i].result_pointer.end) ||
+                 (request.clauses[i].result_pointer.end || request.clauses[i].table_result_reference)) ||
                 (revision>=54 && request.clauses[i].kind==MD_SURFACE_FIELD_REVIEW &&
                  !request.clauses[i].amount) ||
                 (revision>=60 && request.clauses[i].kind==MD_SURFACE_CHAT)) {
@@ -10809,7 +10899,8 @@ static const SurfaceCapability c70_legacy_capabilities[] = {
 static const SurfaceCapability c70_modern_capabilities[] = {
     {65u,md_surface_evidence_request},
     {66u,md_surface_fiction},
-    {67u,md_surface_named_return_explicit}
+    {67u,md_surface_named_return_explicit},
+    {124u,md_surface_parse_c70_r124}
 };
 
 static bool parse_c70_capabilities(const SurfaceCapability *capabilities,size_t count,

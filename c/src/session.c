@@ -1396,10 +1396,10 @@ static MdStatus evaluate_saved(const MdSession *s, size_t i, const MdRecorded *r
     return md_core_reevaluate(&s->scope,i+1,&original,records,count,prior_wire,changed,decision,outcome);
 }
 
-static void add_prospective_evidence(const MdSession *s,MdRecorded *entry, const MdChange *change, const MdInput *input) {
+static void add_prospective_material(const MdSession *s,MdRecorded *entry, const MdChange *change, const MdInput *input) {
     memcpy(entry->id,change->id,strlen(change->id)+1);
     entry->wire = input->request;
-    entry->kind = MD_SAVE_EVIDENCE;
+    entry->kind = change->kind;
     entry->active = true;
     entry->binary = s->attachment.data;
     entry->binary_size = s->attachment.size;
@@ -1423,11 +1423,18 @@ static bool scalar_changes_reference(const MdSession *s, const MdChange *change,
     return false;
 }
 
-static bool affected_claim_conditions(const MdSession *s, const MdChange *change,
-                                      const MdJson *claim, int conditions, bool *affected) {
+static bool affected_material_conditions(const MdSession *s, const MdChange *change,
+                                         const MdJson *material, int conditions, bool *affected) {
     *affected = false;
-    for (int i = claim->nodes[conditions].child; i >= 0; i = claim->nodes[i].next) {
-        const char *id = claim->nodes[i].text;
+    for (int i = material->nodes[conditions].child; i >= 0; i = material->nodes[i].next) {
+        const char *id = material->nodes[i].text;
+        if (change->kind == MD_SAVE_CONDITION) {
+            if (!strcmp(change->id,id)) {
+                *affected = true;
+                return true;
+            }
+            continue;
+        }
         for (size_t k = 0; k < s->accepted_turns; ++k) {
             const MdRecorded *r = &s->records[k];
             if (!r->active || r->kind != MD_SAVE_CONDITION || strcmp(r->id,id)) continue;
@@ -1462,20 +1469,25 @@ static bool mark_related_judgments(const MdSession *s, size_t turn, const MdChan
         if (!md_document_read(&material,&view)) return false;
         text_document=view.projection<0;
     }
-    bool changed_claims[MD_MAX_TURNS] = {false};
+    bool changed_materials[MD_MAX_TURNS] = {false};
     if (!relation && !text_document) {
-        if (md_json_get(&material,body,"値") < 0) return true;
+        bool new_condition = change->kind == MD_SAVE_CONDITION;
+        if (!new_condition && md_json_get(&material,body,"値") < 0) return true;
         bool any = false;
         for (size_t i = 0; i < s->accepted_turns; ++i) {
             const MdRecorded *r = &s->records[i];
             if (!r->active || r->kind != MD_SAVE_EVIDENCE || !r->wire) continue;
             MdJson stored;
             if (!md_json_parse(&stored,r->wire,strlen(r->wire))) return false;
-            MdRelDocument source;
-            if (!md_rel_web_evidence(&stored,md_json_get(&stored,0,"本体"),&source)) continue;
-            if (!affected_claim_conditions(s,change,&stored,source.conditions,&changed_claims[i]))
+            int stored_body=md_json_get(&stored,0,"本体");
+            /* A newly defined condition can activate a previously dormant rule.
+               Keep the historical registration behavior of external claims. */
+            if (new_condition && md_json_get(&stored,stored_body,"規則")<0) continue;
+            int conditions=md_rel_applicability(&stored,stored_body);
+            if (conditions<0) continue;
+            if (!affected_material_conditions(s,change,&stored,conditions,&changed_materials[i]))
                 return false;
-            any |= changed_claims[i];
+            any |= changed_materials[i];
         }
         if (!any) return true;
     }
@@ -1487,7 +1499,7 @@ static bool mark_related_judgments(const MdSession *s, size_t turn, const MdChan
         if (change->replaces[0] && !strcmp(prospective[i].id,change->replaces))
             prospective[i].replacement_turn = turn;
     }
-    add_prospective_evidence(s,&prospective[turn-1],change,input);
+    add_prospective_material(s,&prospective[turn-1],change,input);
     size_t topic_start=s->accepted_turns;
     if (text_document)
         while (topic_start && !s->records[topic_start-1u].topic_break) --topic_start;
@@ -1513,11 +1525,11 @@ static bool mark_related_judgments(const MdSession *s, size_t turn, const MdChan
             affected = md_rel_material_may_affect(&material,&decision,prospective,turn);
         } else {
             for (size_t k = 0; k < s->accepted_turns && !affected; ++k) {
-                if (!changed_claims[k]) continue;
+                if (!changed_materials[k]) continue;
                 const char *wire = s->records[k].wire;
-                MdJson claim;
-                if (!md_json_parse(&claim,wire,strlen(wire))) return false;
-                affected = md_rel_material_may_affect(&claim,&decision,prospective,turn);
+                MdJson affected_material;
+                if (!md_json_parse(&affected_material,wire,strlen(wire))) return false;
+                affected = md_rel_material_may_affect(&affected_material,&decision,prospective,turn);
             }
         }
         if (!affected) continue;
@@ -1540,8 +1552,8 @@ static bool plan_rechecks(const MdSession *s, size_t turn, const MdChange *chang
         if (change->replaces[0] && !strcmp(prospective[i].id,change->replaces))
             prospective[i].replacement_turn = turn;
     }
-    if (change->kind == MD_SAVE_EVIDENCE)
-        add_prospective_evidence(s,&prospective[turn-1],change,input);
+    if (change->kind == MD_SAVE_EVIDENCE || change->kind == MD_SAVE_CONDITION)
+        add_prospective_material(s,&prospective[turn-1],change,input);
 
     for (size_t i = 0; i < s->accepted_turns; ++i) {
         const MdRecorded *record = &s->records[i];
@@ -2837,7 +2849,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     const char *deactivate = change.kind == MD_CANCEL_RECORD ? change.id :
                              change.replaces[0] ? change.replaces : NULL;
     if (deactivate && !dependency_invalidation(s,deactivate,invalid)) return MD_ERROR;
-    if (!s->legacy_rechecks && change.kind == MD_SAVE_EVIDENCE) {
+    if (!s->legacy_rechecks && (change.kind == MD_SAVE_EVIDENCE ||
+        (grammar >= MD_INPUT_C70_R124 && change.kind == MD_SAVE_CONDITION))) {
         if (!mark_related_judgments(s,turn,&change,&input,grammar>=MD_INPUT_C70_R17,invalid) ||
             !dependency_invalidation(s,NULL,invalid)) return MD_ERROR;
     }

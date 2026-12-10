@@ -70,7 +70,7 @@ typedef struct {
     MdSurfaceReference document_reference;
     const char *document_media;
     size_t part_reference, result_part;
-    bool numeric_selection;
+    bool numeric_selection, table_result_reference;
     MdSurfaceSpan span, temporal;
     const char *time_kind;
     bool after_previous, condition_exception, conversational_followup;

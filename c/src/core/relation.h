@@ -31,6 +31,8 @@ typedef bool (*MdRelConditionGate)(void *context, const MdJson *material, int co
 /* Validate admitted relation material or a ground query atom. The caller
    owns the record envelope, session scope and correction permission. */
 bool md_rel_material_valid(const MdJson *j, int body);
+/* Return the nonempty condition list of already validated relation material. */
+int md_rel_applicability(const MdJson *j,int body);
 bool md_rel_same_target(const MdJson *a, int ab, const MdJson *b, int bb);
 bool md_rel_goal_valid(const MdJson *j, int atom);
 bool md_rel_write_goal(MdWriter *w, const MdJson *j, int atom);

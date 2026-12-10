@@ -297,7 +297,7 @@ typedef struct {
     size_t relation_count;
     bool relation_used[MD_MAX_TURNS];
     char explanation_concept[MD_ID_LIMIT+1], speech_source[MD_ID_LIMIT+1];
-    char numeric_judgment_id[MD_ID_LIMIT+1];
+    char selected_judgment_id[MD_ID_LIMIT+1];
     const char *question_type, *answer, *answer_origin;
     const char *other_document, *corrected_id;
     const char *condition_from, *condition_to;
@@ -2499,8 +2499,8 @@ static MdStatus analysis_json_source(const RequestContext *ctx,const MdJson *req
     int value=field(data,block,"値");
     const char *used=identifier_node(data,field(data,leaf,"識別"));
     if (!used) return MD_ERROR;
-    memcpy(details->numeric_judgment_id,used,strlen(used)+1u);
-    use_judgment(details,details->numeric_judgment_id);
+    memcpy(details->selected_judgment_id,used,strlen(used)+1u);
+    use_judgment(details,details->selected_judgment_id);
     if (!str_is(data,field(data,block,"種別"),"JSON") || value<0) {
         *reason="CHAT_TARGET_UNSUPPORTED";
         return MD_OK;
@@ -2819,8 +2819,8 @@ static MdStatus exact_result_operand(const RequestContext *ctx, const MdJson *j,
     const char *used = identifier_node(&saved,field(&saved,leaf,"識別"));
     if (!used) return MD_ERROR;
     if ((ctx->grammar >= MD_INPUT_C70_R49)) {
-        memcpy(details->numeric_judgment_id,used,strlen(used)+1u);
-        used = details->numeric_judgment_id;
+        memcpy(details->selected_judgment_id,used,strlen(used)+1u);
+        used = details->selected_judgment_id;
     }
     use_judgment(details,used);
     int body = field(&saved,leaf,"本体");
@@ -5312,6 +5312,13 @@ static const JsonTableCapability json_table_queries[]={
     {"JSON表件数集計","json-table-count-by","JSON_TABLE_COUNTED","JSON_TABLE_GROUP_COLUMN",JSON_TABLE_COUNT},
 };
 
+static const JsonTableCapability *json_table_query(const MdJson *j,int operation)
+{
+    for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i)
+        if (str_is(j,operation,json_table_queries[i].name)) return &json_table_queries[i];
+    return NULL;
+}
+
 static bool json_table_query_id(const char *capability)
 {
     if (!capability) return false;
@@ -5519,22 +5526,25 @@ static MdStatus publish_json_table_query(const RequestContext *ctx,const ChatSou
     return publish_document_output(ctx,report,start,summary,"json-table-query.jsonl",query->success,details,result,reason);
 }
 
+static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int ref,
+                                 DecisionDetails *details,ChatSource *source,const char **reason);
+
 static MdStatus evaluate_json_table_query(const RequestContext *ctx,const MdJson *j,int op,
                                           DecisionDetails *details,MdMathResult *result,const char **reason)
 {
     if (!(ctx->grammar >= MD_INPUT_C70_R36)) return MD_REJECTED;
-    const JsonTableCapability *query=NULL;
-    for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i)
-        if (str_is(j,field(j,op,"演算"),json_table_queries[i].name)) { query=&json_table_queries[i]; break; }
+    const JsonTableCapability *query=json_table_query(j,field(j,op,"演算"));
     if (!query) return MD_REJECTED;
     int mode=field(j,op,"計算種別"), ref=field(j,op,"参照"), type=field(j,ref,"種別");
+    bool previous=ctx->grammar>=MD_INPUT_C70_R124 &&
+        (str_is(j,type,"判断") || str_is(j,type,"未確定"));
     bool named=str_is(j,mode,"資料名"), project=query->operation==JSON_TABLE_PROJECT;
     bool filter=query->operation==JSON_TABLE_FILTER;
     bool sort=query->operation==JSON_TABLE_ASCENDING || query->operation==JSON_TABLE_DESCENDING;
     size_t count;
     MdChatSpan args[2];
-    if (!object_size(j,op,3u+(size_t)named) || (mode>=0 && !named) ||
-        !(str_is(j,type,"資料") || str_is(j,type,"原文")) ||
+    if (!object_size(j,op,3u+(size_t)named) || (mode>=0 && (!named || previous)) ||
+        !(previous || str_is(j,type,"資料") || str_is(j,type,"原文")) ||
         !input_spans(ctx,j,op,args,2u,&count) || count!=1u+(size_t)filter) return MD_REJECTED;
     MdJson names, decoded_match;
     CsvName column={0},match={0};
@@ -5550,12 +5560,14 @@ static MdStatus evaluate_json_table_query(const RequestContext *ctx,const MdJson
                (filter && !table_query_argument(ctx,args[1],&decoded_match,&match))) return MD_REJECTED;
 
     ChatSource source={0};
-    MdStatus status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+    MdStatus status=previous ? prior_json_table(ctx,j,ref,details,&source,reason) :
+                    named ? named_table_source(ctx,j,ref,&source,details,reason) :
                             chat_source(ctx,j,ref,&source,details,reason);
     if (status!=MD_OK || !source.text) return status;
     MdCsvTable table;
     MdCsvStatus parsed=md_json_table_parse_wide_detailed(source.text,source.length,source.begin,source.end,&table);
     if (parsed!=MD_CSV_OK) {
+        if (previous) return MD_ERROR;
         *reason=parsed==MD_CSV_JSON_NONSTRING_CELL ? "JSON_TABLE_COMPARE_CELL" :
                 parsed==MD_CSV_JSON_NONSTRING_COLUMN ? "JSON_TABLE_COMPARE_COLUMNS" :
                 parsed==MD_CSV_NOT_RECTANGULAR ? "JSON_TABLE_COMPARE_ROWS" : csv_extended_failure(parsed);
@@ -5685,58 +5697,80 @@ static MdStatus convert_query_table(const RequestContext *ctx,const char *source
                                    details,result,reason);
 }
 
-static MdStatus evaluate_json_table_csv(const RequestContext *ctx,const MdJson *j,int op,
-                                        DecisionDetails *details,MdMathResult *result,const char **reason)
+static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int ref,
+                                 DecisionDetails *details,ChatSource *source,const char **reason)
 {
-    int ref=field(j,op,"参照"), id_node=field(j,ref,"識別");
-    if (!(ctx->grammar >= MD_INPUT_C70_R36) || !object_size(j,op,2u) || !object_size(j,ref,id_node>=0 ? 2u : 1u) ||
-        !str_is(j,field(j,ref,"種別"),"判断")) return MD_REJECTED;
+    int id_node=field(j,ref,"識別"), type=field(j,ref,"種別");
     const char *id=identifier_node(j,id_node);
-    if (id_node>=0 && !id) return MD_REJECTED;
-    const MdRecorded *prior=NULL;
-    if (id) prior=latest_judgment(ctx,id);
-    else {
-        size_t visible=chat_judgment_horizon(ctx,NULL);
-        if (visible && ctx->records[visible-1u].kind==MD_SAVE_JUDGMENT &&
-            ctx->records[visible-1u].active && !ctx->records[visible-1u].topic_break) prior=&ctx->records[visible-1u];
-    }
+    bool linked=ctx->grammar>=MD_INPUT_C70_R124;
+    if (!object_size(j,ref,1u+(size_t)(id_node>=0)) || (id_node>=0 && !id)) return MD_REJECTED;
     *reason="PREVIOUS_JSON_TABLE_CONTEXT_INVALID";
+    if (linked && !id && str_is(j,type,"未確定")) return MD_OK;
+    if (!str_is(j,type,"判断")) return MD_REJECTED;
+    if (linked) {
+        if (!ctx->bound_document && ctx->bound_id &&
+            (!id || (ctx->replacement_from && !strcmp(id,ctx->replacement_from)))) id=ctx->bound_id;
+        id=chat_recheck_target(ctx,id,details);
+        (void)preserve_chat_dependency(ctx,id,details);
+    }
+    const MdRecorded *prior=linked || !id ? explanation_record(ctx,id) : latest_judgment(ctx,id);
     if (!prior || prior->cancelled) return MD_OK;
     const char *wire=md_record_wire(prior);
-    MdJson saved;
+    size_t size=wire ? strlen(wire) : 0u;
+    MdJson *saved=&source->saved;
     MdJsonSpan spans[MD_JSON_NODES];
-    if (!wire || !md_json_parse_document(&saved,wire,strlen(wire),spans) ||
-        !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
-    int body=field(&saved,0,"本体");
-    if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
-        !str_is(&saved,field(&saved,body,"採否"),"採用")) return MD_OK;
-    int cap=field(&saved,field(&saved,body,"専門能力"),"識別");
+    if (!wire || !md_json_parse_document(saved,wire,size,spans) ||
+        !header(saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
+    int leaf=linked ? explanation_leaf(ctx,saved,id,details) : 0;
+    int body=field(saved,leaf,"本体");
+    if (!str_is(saved,field(saved,body,"状態"),"回答確定") ||
+        !str_is(saved,field(saved,body,"採否"),"採用")) return MD_OK;
+    int cap=field(saved,field(saved,body,"専門能力"),"識別");
     const JsonTableCapability *query=NULL;
     for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i) {
         const JsonTableCapability *candidate=&json_table_queries[i];
         if (candidate->operation!=JSON_TABLE_SELECT && candidate->operation!=JSON_TABLE_COUNT &&
-            str_is(&saved,cap,candidate->capability)) { query=candidate; break; }
+            str_is(saved,cap,candidate->capability)) { query=candidate; break; }
     }
     if (!query) return MD_OK;
-    int blocks=field(&saved,body,"成果ブロック");
-    if (!kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) return MD_ERROR;
-    int value=field(&saved,saved.nodes[blocks].child,"値");
-    if (!str_is(&saved,field(&saved,value,"処理"),query->name)) return MD_ERROR;
-    int inline_table=field(&saved,value,"表"), archive=field(&saved,value,"記録出力");
-    size_t source_length=strlen(wire);
+    int value=field(saved,judgment_single_block(saved,body),"値");
+    if (!str_is(saved,field(saved,value,"処理"),query->name)) return MD_ERROR;
+    int inline_table=field(saved,value,"表"), archive=field(saved,value,"記録出力");
     MdJsonSpan range;
-    if (inline_table>=0 && archive<0 && kind(&saved,inline_table,MD_JSON_OBJECT)) range=spans[inline_table];
-    else if (inline_table<0 && archive>=0 && archived_query_table(prior,&saved,archive,query->name,&range)) {
+    if (inline_table>=0 && archive<0 && kind(saved,inline_table,MD_JSON_OBJECT)) range=spans[inline_table];
+    else if (inline_table<0 && archive>=0 && archived_query_table(prior,saved,archive,query->name,&range)) {
         wire=prior->binary;
-        source_length=prior->binary_size;
+        size=prior->binary_size;
     } else return MD_ERROR;
+
+    const char *used=identifier_node(saved,field(saved,leaf,"識別"));
+    if (!used) return MD_ERROR;
+    memcpy(details->selected_judgment_id,used,strlen(used)+1u);
+    use_judgment(details,details->selected_judgment_id);
+    static const MdJsonNode table_path={.kind=MD_JSON_STRING,.text="/表",.text_len=sizeof "/表"-1u};
+    source->id=details->selected_judgment_id;
+    source->text=wire;
+    source->length=size;
+    source->begin=range.begin;
+    source->end=range.end;
+    source->derived=true;
+    source->result_pointer=&table_path;
+    return MD_OK;
+}
+
+static MdStatus evaluate_json_table_csv(const RequestContext *ctx,const MdJson *j,int op,
+                                        DecisionDetails *details,MdMathResult *result,const char **reason)
+{
+    if (ctx->grammar<MD_INPUT_C70_R36 || !object_size(j,op,2u)) return MD_REJECTED;
+    ChatSource source={0};
+    MdStatus status=prior_json_table(ctx,j,field(j,op,"参照"),details,&source,reason);
+    if (status!=MD_OK || !source.text) return status;
     MdCsvTable table;
-    MdCsvStatus parsed=md_json_table_parse_wide(wire,source_length,range.begin,range.end,&table);
-    if (parsed!=MD_CSV_OK) return MD_ERROR;
-    use_judgment(details,prior->id);
-    MdStatus emitted=convert_query_table(ctx,prior->id,&table,details,result,reason);
+    if (md_json_table_parse_wide(source.text,source.length,source.begin,source.end,&table)!=MD_CSV_OK)
+        return MD_ERROR;
+    status=convert_query_table(ctx,source.id,&table,details,result,reason);
     md_csv_release(&table);
-    return emitted;
+    return status;
 }
 
 static bool diff_archive_list(const MdRecorded *prior,const char *format,bool structural,
@@ -16429,7 +16463,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     }
     int source_reference=field(j,op,"参照");
     if (specialized && ((context->grammar>=MD_INPUT_C70_R49 && str_is(j,op_name,"JSON値選択")) ||
-        (context->grammar>=MD_INPUT_C70_R119 && field(j,source_reference,"ポインター")>=0))) {
+        (context->grammar>=MD_INPUT_C70_R119 && field(j,source_reference,"ポインター")>=0) ||
+        (context->grammar>=MD_INPUT_C70_R124 &&
+         (json_table_query(j,op_name) || str_is(j,op_name,"JSON表CSV化"))))) {
         int reference = source_reference;
         if (str_is(j,field(j,reference,"種別"),"判断")) {
             const char *id = identifier_node(j,field(j,reference,"識別"));
@@ -16765,6 +16801,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             }
         }
     } else if (query) {
+        if (context->grammar>=MD_INPUT_C70_R124) change->track_judgment=true;
         MdRelStatus matched = md_rel_support_scoped(j,relation.atom,records,count,
                                                     scoped_claim_conditions,&domain,&relation.result);
         if (matched == MD_REL_INVALID) return MD_REJECTED;

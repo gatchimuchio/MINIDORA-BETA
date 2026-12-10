@@ -80,6 +80,7 @@ typedef struct {
     Atom head;
     unsigned priority;
     size_t source;
+    uint64_t condition_dependencies[(MD_MAX_TURNS + 63u) / 64u];
     bool relevant;
     bool ground;
     BinaryKinds binary_kinds[MD_REL_PREMISES];
@@ -309,6 +310,29 @@ static bool bounded_offset(const MdJson *j, int node, size_t *out)
     return true;
 }
 
+static bool valid_applicability(const MdJson *j,int conditions)
+{
+    if (!kind_is(j,conditions,MD_JSON_ARRAY)) return false;
+    size_t count = 0;
+    char previous[MD_ID_LIMIT + 1] = {0};
+    for (int i = j->nodes[conditions].child; i >= 0; i = j->nodes[i].next) {
+        char id[MD_ID_LIMIT + 1];
+        if (++count > MD_REL_APPLICABILITY_LIMIT || !read_id(j,i,id) ||
+            strcmp(previous,id) >= 0) return false;
+        memcpy(previous,id,strlen(id) + 1);
+    }
+    return true;
+}
+
+int md_rel_applicability(const MdJson *j,int body)
+{
+    if (!j) return -1;
+    if (!string_is(j,md_json_get(j,body,"情報源区分"),"外部取得") &&
+        (!explicit_assumption(j,body) || md_json_get(j,body,"規則")<0)) return -1;
+    int conditions=md_json_get(j,body,"適用条件");
+    return kind_is(j,conditions,MD_JSON_ARRAY) && j->nodes[conditions].child>=0 ? conditions : -1;
+}
+
 bool md_rel_web_evidence(const MdJson *j, int body, MdRelDocument *out)
 {
     if (!j || !out || !object_size(j,body,5) ||
@@ -322,15 +346,7 @@ bool md_rel_web_evidence(const MdJson *j, int body, MdRelDocument *out)
         !object_size(j,span,2) ||
         !bounded_offset(j,md_json_get(j,span,"開始"),&ref.begin) ||
         !bounded_offset(j,md_json_get(j,span,"終了"),&ref.end) ||
-        ref.begin >= ref.end || !kind_is(j,conditions,MD_JSON_ARRAY)) return false;
-    size_t count = 0;
-    char previous[MD_ID_LIMIT + 1] = {0};
-    for (int i = j->nodes[conditions].child; i >= 0; i = j->nodes[i].next) {
-        char id[MD_ID_LIMIT + 1];
-        if (++count > MD_REL_APPLICABILITY_LIMIT || !read_id(j,i,id) ||
-            strcmp(previous,id) >= 0) return false;
-        memcpy(previous,id,strlen(id) + 1);
-    }
+        ref.begin >= ref.end || !valid_applicability(j,conditions)) return false;
     ref.conditions = conditions;
     *out = ref;
     return true;
@@ -350,8 +366,13 @@ static bool read_material(const MdJson *j, int body, Atom *atom, Rule *rule,
     int pattern = md_json_get(j, body, "規則");
     int rank = md_json_get(j, body, "優先");
     int corrects = md_json_get(j, body, "訂正対象");
+    int conditions = md_json_get(j,body,"適用条件");
     size_t fields = 3;
     if (rank != -1) ++fields;
+    if (conditions >= 0) {
+        if (pattern < 0 || !valid_applicability(j,conditions)) return false;
+        ++fields;
+    }
     if (corrects != -1) {
         char id[MD_ID_LIMIT + 1];
         if (!read_id(j, corrects, id)) return false;
@@ -442,7 +463,7 @@ bool md_rel_same_target(const MdJson *a, int ab, const MdJson *b, int bb)
         left_rule != right_rule) return false;
     if (!left_rule) return same_atom(&left, &right, false);
 
-    /* A changed rule must be cancelled and registered as new. */
+    /* Changing the premise or conclusion requires cancelling the rule and registering a new one. */
     if (lhs.count != rhs.count || !same_atom(&lhs.head, &rhs.head, true)) return false;
     for (size_t i = 0; i < lhs.count; ++i) {
         if (!same_atom(&lhs.premises[i], &rhs.premises[i], true)) return false;
@@ -577,6 +598,17 @@ static MdRelStatus add_fact(Closure *c, const Fact *fact, bool *changed)
     return add_fact_traced(c, fact, NULL, changed);
 }
 
+static void collect_rule_dependencies(const Rule *rule,bool used[MD_MAX_TURNS])
+{
+    if (rule->source >= MD_MAX_TURNS) return;
+    used[rule->source] = true;
+    for (size_t word = 0; word < sizeof rule->condition_dependencies / sizeof *rule->condition_dependencies; ++word) {
+        uint64_t bits = rule->condition_dependencies[word];
+        for (size_t bit = 0; bits; ++bit, bits >>= 1)
+            if (bits & UINT64_C(1)) used[64u * word + bit] = true;
+    }
+}
+
 static MdRelStatus derive(Closure *c, const Rule *rule, const Bindings *bindings,
                           const Fact *const *premises, bool *changed)
 {
@@ -597,7 +629,7 @@ static MdRelStatus derive(Closure *c, const Rule *rule, const Bindings *bindings
         candidate.source_facts |= premise->source_facts;
         for (size_t i = 0; i < MD_MAX_TURNS; ++i) candidate.used[i] |= premise->used[i];
     }
-    if (rule->source < MD_MAX_TURNS) candidate.used[rule->source] = true;
+    collect_rule_dependencies(rule,candidate.used);
     if (c->trace) {
         /* Material-to-supported promotion shares the selected proof. */
         if (rule->trace_operation == MD_REL_TRACE_NONE) {
@@ -786,19 +818,23 @@ static MdRelStatus load_evidence(Closure *c, const MdRecorded *records, size_t c
         bool is_rule, changed;
         unsigned priority;
         if (!read_material(&j, body, &fact.atom, rule, &is_rule, &priority)) return MD_REL_ERROR;
+        int conditions = md_rel_applicability(&j,body);
+        if (c->facts && conditions >= 0) {
+            bool applies = false;
+            if (c->gate && !c->gate(c->gate_context,&j,conditions,&applies,fact.used))
+                return MD_REL_ERROR;
+            if (!applies) continue;
+        }
         if (is_rule) {
             rule->priority = priority;
             rule->source = i;
+            memset(rule->condition_dependencies,0,sizeof rule->condition_dependencies);
+            if (c->facts && conditions >= 0) {
+                for (size_t d = 0; d < count; ++d)
+                    if (fact.used[d]) rule->condition_dependencies[d / 64u] |= UINT64_C(1) << (d % 64u);
+            }
             ++c->rule_count;
         } else if (c->facts) {
-            MdRelDocument ref;
-            if (md_rel_web_evidence(&j,body,&ref) &&
-                j.nodes[ref.conditions].child >= 0) {
-                bool applies = false;
-                if (c->gate && !c->gate(c->gate_context,&j,ref.conditions,&applies,fact.used))
-                    return MD_REL_ERROR;
-                if (!applies) continue;
-            }
             fact.priority = priority;
             fact.used[i] = true;
             MdRelStatus status = add_fact(c, &fact, &changed);
@@ -1038,7 +1074,7 @@ static MdRelStatus collect_explanations(const Closure *closure,const Atom *obser
         if (excluded) continue;
         if (ungrounded) {
             ++out->ungrounded;
-            out->used[rule->source]=true;
+            collect_rule_dependencies(rule,out->used);
             continue;
         }
         /* A rule with incompatible premises cannot explain an observation. */
@@ -1046,7 +1082,7 @@ static MdRelStatus collect_explanations(const Closure *closure,const Atom *obser
         bool duplicate=false;
         for (size_t k=0;k<out->count;++k)
             if (same_premises(&prior[k],&next)) duplicate=true;
-        out->used[rule->source]=true;
+        collect_rule_dependencies(rule,out->used);
         if (duplicate) continue;
         if (out->count==MD_REL_EXPLANATION_LIMIT) return MD_REL_LIMIT;
         if (out->count) md_write(&list,",");

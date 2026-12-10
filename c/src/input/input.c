@@ -171,6 +171,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R121] = MD_INPUT_VERSION_C70_R121,
     [MD_INPUT_C70_R122] = MD_INPUT_VERSION_C70_R122,
     [MD_INPUT_C70_R123] = MD_INPUT_VERSION_C70_R123,
+    [MD_INPUT_C70_R124] = MD_INPUT_VERSION_C70_R124,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -520,7 +521,8 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         return result_part_id(deps,turn,(size_t)selected);
     }
     if (clause->kind == MD_SURFACE_EXACT_CALCULATION ||
-        (grammar>=MD_INPUT_C70_R119 && clause->kind==MD_SURFACE_SPECIALIZED && clause->result_pointer.end)) {
+        (grammar>=MD_INPUT_C70_R119 && clause->kind==MD_SURFACE_SPECIALIZED &&
+         (clause->result_pointer.end || clause->table_result_reference))) {
         if (clause->object_kind == MD_SURFACE_TARGET_JUDGMENT_ID) {
             size_t n = clause->object.end-clause->object.begin;
             if (n>MD_ID_LIMIT || !md_identifier(source+clause->object.begin,n)) return false;
@@ -1054,7 +1056,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
             md_write(w,"{\"種別\":\"未確定\"");
             write_reference_pointer(w,source,pointer);
             md_write(w,"}");
-        } else if (deps->chat_result && (clause->part_reference || pointer.end ||
+        } else if (deps->chat_result && (clause->part_reference || pointer.end || clause->table_result_reference ||
                    (clause->after_previous && !strcmp(clause->operation,"JSON値選択")))) {
             md_write(w,"{\"種別\":\"判断\",\"識別\":");
             md_quote_n(w,deps->previous,strlen(deps->previous));
