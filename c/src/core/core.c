@@ -804,6 +804,7 @@ typedef struct {
     const char *prior_judgment;
     const MdChangedJudgments *changed_judgments;
     const DraftMessage *draft_message;
+    unsigned capability_depth;
 } RequestContext;
 
 static unsigned contextual_question_features(const RequestContext *ctx)
@@ -12504,17 +12505,19 @@ static MdStatus goal_execute_capability(void *context,MdGoalStorage *storage,con
             capability=select_specialized(&input,field(&input,operation,"演算"),
                 field(&input,0,"目的"),field(&input,0,"対象"),true,&recognized);
             if (capability && strcmp(capability->id,capability_id)) capability=NULL;
-            if (capability && capability->contract && capability->evaluate &&
-                capability->evaluate!=evaluate_goal) {
-                RequestContext nested_request=*call->request;
-                nested_request.binary_output=NULL;
-                nested.blocks=nested_request.grammar>=MD_INPUT_C40_R2;
-                nested.quantity_relation=-1;
-                nested.capability=capability;
-                nested.answer=nested_request.answer;
-                nested.answer_origin=nested_request.answer_origin;
-                const char *nested_reason=NULL;
-                {
+            if (capability && capability->contract && capability->evaluate) {
+                if (call->request->capability_depth>=MD_GOAL_STEP_LIMIT) {
+                    state="利用不可";failure="SPECIALIZED_RESOURCE_LIMIT";
+                } else {
+                    RequestContext nested_request=*call->request;
+                    nested_request.binary_output=NULL;
+                    nested_request.capability_depth++;
+                    nested.blocks=nested_request.grammar>=MD_INPUT_C40_R2;
+                    nested.quantity_relation=-1;
+                    nested.capability=capability;
+                    nested.answer=nested_request.answer;
+                    nested.answer_origin=nested_request.answer_origin;
+                    const char *nested_reason=NULL;
                     MdStatus status=capability->evaluate(&nested_request,&input,operation,&nested,&answer,&nested_reason);
                     if (status==MD_REJECTED) {
                         state="適用外";failure="GOAL_CAPABILITY_INAPPLICABLE";
