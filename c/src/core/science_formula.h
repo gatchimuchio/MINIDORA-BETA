@@ -74,7 +74,8 @@ static size_t formula_base_name(MdFormulaText *text,char name[65])
 {
     static const struct {const char *tex,*unicode,*ascii;} letters[]={
         {"\\epsilon","ε","eps"},{"\\varepsilon","ϵ","eps"},{"\\mu","μ","mu"},
-        {"\\pi","π","pi"},{"\\Phi","Φ","V"},{"\\phi","φ","V"},{"\\varphi","ϕ","V"}
+        {"\\pi","π","pi"},{"\\Phi","Φ","V"},{"\\phi","φ","V"},{"\\varphi","ϕ","V"},
+        {"\\gamma","γ","gamma"},{"\\omega","ω","omega"}
     };
     if (formula_command(text,"\\vec") || formula_command(text,"\\mathbf") ||
         formula_command(text,"\\boldsymbol")) {
