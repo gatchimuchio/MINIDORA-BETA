@@ -29,7 +29,8 @@ typedef enum {
     MD_SCIENCE_INPUT_UNIQUE,
     MD_SCIENCE_INPUT_SHARED_DIRECTIVE,
     MD_SCIENCE_INPUT_SHARED_WH,
-    MD_SCIENCE_INPUT_COMPOSITIONAL
+    MD_SCIENCE_INPUT_COMPOSITIONAL,
+    MD_SCIENCE_INPUT_CONTEXTUAL
 } MdScienceInputProfile;
 
 /* Apply an explicitly selected scientific model to its typed observations. */

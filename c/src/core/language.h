@@ -73,7 +73,8 @@ typedef enum {
 
 typedef enum {
     MD_LANGUAGE_GRAMMAR_STANDARD,
-    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL
+    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL,
+    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT
 } MdLanguageGrammarProfile;
 
 typedef struct {
@@ -202,13 +203,13 @@ typedef struct {
 
 bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
 
-/* Recognize one lexically framed directive. This reports sentence mood and
-   polarity only; it does not interpret the requested operation. */
+/* Recognize a final direct directive, optionally preceded by statements in
+   the contextual profile. This reports mood and polarity only. */
 bool md_language_directive(const char *source, size_t bytes,
                            MdLanguageGrammarProfile profile, bool *negative);
 
-/* Classify one direct wh-question through shared grammar. Unmarked input is
-   parsed with a temporary terminal marker; source bytes remain unchanged. */
+/* Classify a direct wh-question through shared grammar. The contextual profile
+   permits preceding statements. Unmarked input uses a temporary marker. */
 bool md_language_wh_question(const char *source, size_t bytes,
                              MdLanguageGrammarProfile profile);
 

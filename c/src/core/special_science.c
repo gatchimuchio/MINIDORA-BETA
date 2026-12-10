@@ -5375,8 +5375,10 @@ static bool science_question_intent(ScienceSpan question,MdScienceInputProfile p
     bool unique=profile>=MD_SCIENCE_INPUT_UNIQUE;
     bool shared_directives=profile>=MD_SCIENCE_INPUT_SHARED_DIRECTIVE;
     bool shared_wh_questions=profile>=MD_SCIENCE_INPUT_SHARED_WH;
-    MdLanguageGrammarProfile grammar_profile=profile>=MD_SCIENCE_INPUT_COMPOSITIONAL ?
-        MD_LANGUAGE_GRAMMAR_COMPOSITIONAL : MD_LANGUAGE_GRAMMAR_STANDARD;
+    MdLanguageGrammarProfile grammar_profile=profile>=MD_SCIENCE_INPUT_CONTEXTUAL ?
+        MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT :
+        profile>=MD_SCIENCE_INPUT_COMPOSITIONAL ? MD_LANGUAGE_GRAMMAR_COMPOSITIONAL :
+        MD_LANGUAGE_GRAMMAR_STANDARD;
     static const char *const commands[]={"calculate","compute","determine","find"};
     static const char *const requests[]={"求め","計算して","いくら","いくつ","何倍"};
     if (unique) {

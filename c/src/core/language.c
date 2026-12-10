@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static bool blank(unsigned char ch);
+
 /* Lexical entries denote roles shared by the two grammars. Inflection,
    argument placement, polarity and temporal qualification are compositional. */
 typedef struct {
@@ -7864,6 +7866,55 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
     return true;
 }
 
+static const SentenceNode *final_direct_clause(const ParsedConversationStatement *parsed,
+                                               MdLanguageGrammarProfile profile)
+{
+    if (!parsed || !parsed->sentence.count ||
+        (parsed->sentence.count>1u && profile<MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT))
+        return NULL;
+    for (size_t i=0;i+1u<parsed->sentence.count;++i) {
+        const SentenceNode *prior=&parsed->sentence.nodes[i];
+        if (prior->opaque || prior->grouped || prior->mood!=STATEMENT) return NULL;
+    }
+    const SentenceNode *last=&parsed->sentence.nodes[parsed->sentence.count-1u];
+    return last->join==JOIN_NONE && !last->opaque && !last->grouped ? last : NULL;
+}
+
+static bool parse_direct_act(const char *source,size_t bytes,const MdLanguageOptions *grammar,
+                             MdLanguageGrammarProfile profile,Mood expected,
+                             ParsedConversationStatement *out)
+{
+    if (profile<MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT) {
+        ParsedConversationStatement parsed={0};
+        if (!parse_conversation_statement(source,bytes,grammar,&parsed)) return false;
+        const SentenceNode *node=final_direct_clause(&parsed,profile);
+        if (!node || node->mood!=expected) return false;
+        if (out) *out=parsed;
+        return true;
+    }
+
+    MdChatResult pieces;
+    MdChatStatus split=md_chat_select(MD_CHAT_EXTRACT,source,bytes,0,bytes,NULL,0,
+                                      MD_LANGUAGE_PIECE_LIMIT,&pieces);
+    if (split!=MD_CHAT_FOUND || pieces.more || !pieces.count) return false;
+    for (size_t i=0;i<pieces.count;++i) {
+        MdChatSpan span=pieces.spans[i];
+        if (span.begin>=span.end || span.end>bytes) return false;
+        ParsedConversationStatement parsed={0};
+        if (!parse_conversation_statement(source+span.begin,span.end-span.begin,grammar,&parsed))
+            return false;
+        const SentenceNode *node=final_direct_clause(&parsed,profile);
+        if (!node) return false;
+        if (i+1u<pieces.count) {
+            if (node->mood!=STATEMENT) return false;
+        } else {
+            if (node->mood!=expected) return false;
+            if (out) *out=parsed;
+        }
+    }
+    return true;
+}
+
 bool md_language_directive(const char *source,size_t bytes,MdLanguageGrammarProfile profile,bool *negative)
 {
     if (!negative || !source || !bytes || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes))
@@ -7871,11 +7922,9 @@ bool md_language_directive(const char *source,size_t bytes,MdLanguageGrammarProf
     MdLanguageOptions grammar=dialogue_grammar();
     grammar.grammar_profile=profile;
     ParsedConversationStatement parsed={0};
-    if (!parse_conversation_statement(source,bytes,&grammar,&parsed) ||
-        parsed.sentence.count!=1u) return false;
-    const SentenceNode *node=&parsed.sentence.nodes[0];
-    if (node->join!=JOIN_NONE || node->grouped || node->mood!=DIRECTIVE || !node->clause.verb)
-        return false;
+    if (!parse_direct_act(source,bytes,&grammar,profile,DIRECTIVE,&parsed)) return false;
+    const SentenceNode *node=final_direct_clause(&parsed,profile);
+    if (!node || !node->clause.verb) return false;
     *negative=node->clause.negative;
     return true;
 }
@@ -7910,13 +7959,12 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
     MdLanguageOptions grammar=dialogue_grammar();
     grammar.grammar_profile=profile;
     ParsedConversationStatement parsed={0};
-    bool recognized=parse_conversation_statement(marked,marked_bytes,&grammar,&parsed);
+    bool recognized=parse_direct_act(marked,marked_bytes,&grammar,profile,QUESTION,&parsed);
     if (recognized) {
-        const SentenceNode *node=&parsed.sentence.nodes[0];
-        const Clause *clause=&node->clause;
+        const SentenceNode *node=final_direct_clause(&parsed,profile);
+        const Clause *clause=node ? &node->clause : NULL;
         unsigned role=0;
-        recognized=parsed.sentence.count==1u && node->join==JOIN_NONE && !node->grouped &&
-            node->mood==QUESTION && clause->verb &&
+        recognized=node && clause->verb &&
             (clause->time_question || clause->reason_question || clause->manner_question ||
              dialogue_question_role(clause,profile,&role));
     }

@@ -8684,6 +8684,7 @@ static MdScienceObservations science_observations(MdInputGrammar grammar)
 
 static MdScienceInputProfile science_input_profile(MdInputGrammar grammar)
 {
+    if (grammar>=MD_INPUT_C70_R130) return MD_SCIENCE_INPUT_CONTEXTUAL;
     if (grammar>=MD_INPUT_C70_R129) return MD_SCIENCE_INPUT_COMPOSITIONAL;
     if (grammar>=MD_INPUT_C70_R128) return MD_SCIENCE_INPUT_SHARED_WH;
     if (grammar>=MD_INPUT_C70_R127) return MD_SCIENCE_INPUT_SHARED_DIRECTIVE;
