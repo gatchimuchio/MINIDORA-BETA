@@ -14,7 +14,8 @@ enum {
     TYPE_I32=0x7f, TYPE_I64=0x7e, TYPE_F32=0x7d, TYPE_F64=0x7c,
     TYPE_BLOCK_VOID=0x40,
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
-    DATA_LIMIT=64, LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
+    DATA_LIMIT=64, ELEMENT_LIMIT=64, TABLE_LIMIT=1024,
+    LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
     CALL_LIMIT=32, PAGE_LIMIT=128, PAGE_BYTES=65536, IOV_LIMIT=1024
 };
 
@@ -44,9 +45,10 @@ typedef struct {
     Global globals[GLOBAL_LIMIT];
     Export exports[EXPORT_LIMIT];
     Data segments[DATA_LIMIT];
+    uint32_t table_entries[TABLE_LIMIT], table_size;
     size_t type_count, function_count, import_count, global_count, export_count, segment_count;
     uint32_t pages, max_pages;
-    bool memory;
+    bool memory, table;
 } Module;
 
 static uint8_t byte(Cursor *c)
@@ -250,6 +252,25 @@ static void memory_section(Cursor *c, Module *m, uint32_t n)
     m->max_pages=max;
 }
 
+static void table_section(Cursor *c, Module *m, uint32_t n)
+{
+    if (!n) return;
+    if (n!=1 || byte(c)!=0x70) {
+        if (c->status==MD_WASM_OK) c->status=MD_WASM_UNSUPPORTED;
+        return;
+    }
+    uint32_t flags=u32(c), minimum, maximum;
+    if (flags>1) {c->status=MD_WASM_UNSUPPORTED;return;}
+    minimum=u32(c);
+    maximum=flags ? u32(c) : TABLE_LIMIT;
+    if (c->status!=MD_WASM_OK) return;
+    if (minimum>maximum) {c->status=MD_WASM_INVALID;return;}
+    if (minimum>TABLE_LIMIT) {c->status=MD_WASM_LIMIT;return;}
+    m->table=true;
+    m->table_size=minimum;
+    for (size_t i=0; i<TABLE_LIMIT; ++i) m->table_entries[i]=UINT32_MAX;
+}
+
 static uint64_t initializer(Cursor *c, uint8_t wanted)
 {
     uint8_t op=byte(c);
@@ -295,6 +316,7 @@ static void export_section(Cursor *c, Module *m, uint32_t n)
         bool valid;
         switch (e.kind) {
             case 0: valid=e.index<m->function_count; break;
+            case 1: valid=m->table && e.index==0; break;
             case 2: valid=m->memory && e.index==0; break;
             case 3: valid=e.index<m->global_count; break;
             default: valid=false; break;
@@ -305,6 +327,32 @@ static void export_section(Cursor *c, Module *m, uint32_t n)
         m->exports[i]=e;
     }
     m->export_count=n;
+}
+
+static void element_section(Cursor *c, Module *m, uint32_t n)
+{
+    if (!limited_count(c,n,ELEMENT_LIMIT)) return;
+    for (size_t i=0; i<n && c->status==MD_WASM_OK; ++i) {
+        uint32_t flags=u32(c), table=0;
+        if (flags==2) table=u32(c);
+        else if (flags!=0) {c->status=MD_WASM_UNSUPPORTED;return;}
+        if (table!=0) {c->status=MD_WASM_UNSUPPORTED;return;}
+        if (!m->table) {c->status=MD_WASM_INVALID;return;}
+        uint32_t offset=(uint32_t)initializer(c,TYPE_I32);
+        if (flags==2 && byte(c)!=0) {c->status=MD_WASM_UNSUPPORTED;return;}
+        uint32_t count=u32(c);
+        if (c->status!=MD_WASM_OK) return;
+        if (offset>m->table_size || count>m->table_size-offset) {
+            c->status=MD_WASM_INVALID;
+            return;
+        }
+        for (size_t j=0; j<count; ++j) {
+            uint32_t function=u32(c);
+            if (c->status!=MD_WASM_OK) return;
+            if (function>=m->function_count) {c->status=MD_WASM_INVALID;return;}
+            m->table_entries[offset+j]=function;
+        }
+    }
 }
 
 static void code_section(Cursor *c, Module *m, uint32_t n)
@@ -361,7 +409,8 @@ static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
             case 1: type_section(&section,m,n); break;
             case 2: import_section(&section,m,n); break;
             case 3: function_section(&section,m,n); break;
-            case 4: case 9: if (n) section.status=MD_WASM_UNSUPPORTED; break;
+            case 4: table_section(&section,m,n); break;
+            case 9: element_section(&section,m,n); break;
             case 5: memory_section(&section,m,n); break;
             case 6: global_section(&section,m,n); break;
             case 7: export_section(&section,m,n); break;
@@ -589,6 +638,14 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             in->index=u32(src);
             return in->index<m->function_count &&
                    check_arguments(v,&m->types[m->functions[in->index].type]);
+        case 0x11: {
+            in->index=u32(src);
+            uint32_t table=u32(src);
+            if (src->status!=MD_WASM_OK || in->index>=m->type_count) return false;
+            if (table) {src->status=MD_WASM_UNSUPPORTED;return false;}
+            if (!m->table) return false;
+            return check_pop(v,TYPE_I32,NULL) && check_arguments(v,&m->types[in->index]);
+        }
         case 0x1a: return check_pop(v,0,NULL);
         case 0x1b: {
             uint8_t a,b;
@@ -1354,6 +1411,18 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             uint64_t value=0;
             f->depth-=s->count;
             if (!invoke(m,in->index,f->stack+f->depth,depth+1,&value)) return false;
+            if (s->result) f->stack[f->depth++]=value;
+            return true;
+        }
+        case 0x11: {
+            uint32_t slot=(uint32_t)f->stack[--f->depth];
+            if (slot>=mod->table_size) return false;
+            uint32_t function=mod->table_entries[slot];
+            if (function>=mod->function_count || mod->functions[function].type!=in->index) return false;
+            const Signature *s=&mod->types[in->index];
+            uint64_t value=0;
+            f->depth-=s->count;
+            if (!invoke(m,function,f->stack+f->depth,depth+1,&value)) return false;
             if (s->result) f->stack[f->depth++]=value;
             return true;
         }
