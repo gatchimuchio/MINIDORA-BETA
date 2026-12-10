@@ -42,6 +42,45 @@ static bool orbit_ratio_input(Model *model,int data,OrbitRole role,Scalar *ratio
            model_stop(model,"SCIENCE_RESOURCE_LIMIT");
 }
 
+static const char *orbit_observed_ratio(const Quantity pair[2],bool mass,Scalar *ratio,bool *nominal)
+{
+    Scalar values[2];
+    bool basis[2]={false,false};
+    for (size_t i=0;i<2u;++i) {
+        Scalar scale;
+        if (!scalar_positive(&pair[i].value)) return "SCIENCE_MODEL_CONDITION_UNPROVED";
+        if (!pair[i].unit || !(mass ? orbital_mass_scale(pair[i].unit,&scale,&basis[i]) :
+                                      orbital_radius_scale(pair[i].unit,&scale)))
+            return "SCIENCE_UNIT_UNSUPPORTED";
+        if (!scalar_op(&values[i],&pair[i].value,&scale,MD_MATH_MULTIPLY))
+            return "SCIENCE_RESOURCE_LIMIT";
+        if (!mass) basis[i]=!length_scale(pair[i].unit,&scale);
+    }
+    if (mass && basis[0]!=basis[1]) return "SCIENCE_UNIT_UNSUPPORTED";
+    if (nominal) *nominal=basis[0] || basis[1];
+    return scalar_op(ratio,&values[0],&values[1],MD_MATH_DIVIDE) ? NULL : "SCIENCE_RESOURCE_LIMIT";
+}
+
+static bool orbit_model_observed_ratio(Model *model,int direct,int first,int second,bool mass,
+                                       Scalar *ratio,bool *nominal)
+{
+    if (first<0 && second<0)
+        return model_number(model,direct,ratio) && model_domain(model,scalar_positive(ratio));
+    Quantity pair[2];
+    if (!model_quantity(model,first,&pair[0]) || !model_quantity(model,second,&pair[1])) return false;
+    const char *error=orbit_observed_ratio(pair,mass,ratio,nominal);
+    if (error) return model_stop(model,error);
+    if (direct<0) return true;
+    Scalar supplied;
+    return model_number(model,direct,&supplied) && model_domain(model,scalar_equal(ratio,&supplied));
+}
+
+static void orbit_nominal_evidence(MdWriter *proof)
+{
+    md_write(proof,",{\"出所\":\"https://www.iau.org/common/Uploaded%20files/IAUGA2015-Resolution-B3-recommended-nominal-conversion.pdf\","
+                   "\"箇所\":\"IAU 2015 Resolution B3, nominal conversion constants\"}");
+}
+
 static bool orbit_cube_root(const Scalar *value,Scalar *root,bool *approximate)
 {
     char *end;
@@ -77,9 +116,20 @@ static bool orbit_scaling_ratio(Model *model,int data,MdWriter *writer)
                                 true_member(json,data,"低速ドップラー近似"))))) return false;
 
     Scalar ratio,mass=one,sine=one,projection=one,scale,result;
+    bool nominal=false;
     if (!orbit_ratio_input(model,data,source,&ratio)) return false;
     if (velocity) {
-        if (!model_number(model,md_json_get(json,data,"惑星質量比"),&mass) ||
+        int observations=model->orbital_quantities ? md_json_get(json,data,"惑星質量") : -1;
+        int first=-1,second=-1;
+        if (observations>=0) {
+            if (!model_shape(model,observations,MD_JSON_ARRAY,2u)) return false;
+            first=json->nodes[observations].child;
+            second=json->nodes[first].next;
+        }
+        int direct=md_json_get(json,data,"惑星質量比");
+        if (!(model->orbital_quantities ?
+              orbit_model_observed_ratio(model,direct,first,second,true,&mass,&nominal) :
+              model_number(model,direct,&mass)) ||
             !model_number(model,md_json_get(json,data,"傾斜角の正弦比"),&sine) ||
             !model_domain(model,scalar_positive(&mass) && scalar_positive(&sine))) return false;
         if (!scalar_op(&projection,&mass,&sine,MD_MATH_MULTIPLY))
@@ -106,6 +156,7 @@ static bool orbit_scaling_ratio(Model *model,int data,MdWriter *writer)
                                           "\"箇所\":\"SI, (S1)\"}");
     if (source==ORBIT_SHIFT) md_write(model->proof,",{\"出所\":\"https://openstax.org/books/university-physics-volume-3/pages/5-7-doppler-effect-for-light\","
                                                   "\"箇所\":\"Red Shifts and Blue Shifts\"}");
+    if (nominal) orbit_nominal_evidence(model->proof);
     md_write(writer,",\"比の順序\":\"入力の第1惑星／第2惑星\","
                     "\"共通尺度\":\"h=(P1/P2)^(-1/3)\"");
     if (temperature) md_write(writer,",\"温度の関係\":\"T1/T2=h\"");
@@ -176,8 +227,14 @@ static bool orbit_clause_end(ScienceSpan text,bool linked)
            (linked && (choice_prefix(text,"。") || choice_prefix(text,"、")));
 }
 
-static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked)
+static bool orbit_read_number(ScienceSpan *text,ChoiceNumber *value,bool orbital_quantities)
 {
+    return orbital_quantities ? choice_orbital_number(text,value) : choice_number(text,value,false);
+}
+
+static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked,bool orbital_quantities)
+{
+    if (orbital_quantities) (void)choice_token(&text,"の比");
     (void)orbit_word(&text,"ratio");
     (void)orbit_word(&text,"of");
     if (!orbit_planet(&text,&pair->names[0])) return false;
@@ -202,9 +259,10 @@ static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked)
         pair->has_ratio=ratio && orbit_clause_end(text,linked);
         return pair->has_ratio;
     }
-    pair->has_values=choice_number(&text,&pair->values[0],false) &&
-        (orbit_word(&text,"and") || choice_token(&text,",")) &&
-        choice_number(&text,&pair->values[1],false) &&
+    pair->has_values=orbit_read_number(&text,&pair->values[0],orbital_quantities) &&
+        (orbit_word(&text,"and") || choice_token(&text,",") ||
+         (orbital_quantities && (choice_token(&text,"と") || choice_token(&text,"、")))) &&
+        orbit_read_number(&text,&pair->values[1],orbital_quantities) &&
         (orbit_clause_end(text,linked) ||
          (orbit_word(&text,"respectively") && (!linked || orbit_clause_end(text,linked))));
     return pair->has_values;
@@ -235,7 +293,70 @@ static void orbit_reverse_pair(OrbitPair *pair)
     pair->values[1]=first;
 }
 
+static bool orbit_choice_ratio(const ChoiceNumber values[2],bool mass,Scalar *ratio)
+{
+    Quantity pair[2]={{values[0].value,values[0].unit},{values[1].value,values[1].unit}};
+    return orbit_observed_ratio(pair,mass,ratio,NULL)==NULL;
+}
+
 typedef enum { ORBIT_MISSING,ORBIT_OBSERVED,ORBIT_INCONSISTENT } OrbitObservation;
+
+static bool orbit_possessor(ScienceSpan stem,const char *at,ScienceSpan *name)
+{
+    static const char owner_prefix[]="惑星",possessive[]="の";
+    const size_t prefix_size=sizeof owner_prefix-1u,post_size=sizeof possessive-1u;
+    if ((size_t)(at-stem.begin)<post_size || memcmp(at-post_size,possessive,post_size)) return false;
+    const char *end=at-post_size,*begin=end;
+    while (begin>stem.begin && choice_word(begin[-1])) --begin;
+    if (begin==end || (size_t)(begin-stem.begin)<prefix_size ||
+        memcmp(begin-prefix_size,owner_prefix,prefix_size)) return false;
+    *name=(ScienceSpan){begin,end};
+    return true;
+}
+
+static OrbitObservation orbit_named_value(ScienceSpan stem,const char *english,const char *japanese,
+                                           const char *owned_role,const ScienceSpan *want,
+                                           ScienceSpan *name,ChoiceNumber *value,bool orbital_quantities)
+{
+    ScienceSpan remaining=stem;
+    bool found=false;
+    for (;;) {
+        const char *head=choice_phrase(remaining,english),*ja=choice_phrase(remaining,japanese);
+        size_t width=strlen(english);
+        if (ja && (!head || ja<head)) { head=ja; width=strlen(japanese); }
+        const char *owned=orbital_quantities && owned_role ? choice_phrase(remaining,owned_role) : NULL;
+        ScienceSpan owner={0};
+        bool bound_owner=owned && (want || name) && orbit_possessor(stem,owned,&owner);
+        bool possessive=owned && (!head || owned<head || (owned==head && bound_owner));
+        if (possessive) { head=owned; width=strlen(owned_role); }
+        if (!head) return found ? ORBIT_OBSERVED : ORBIT_MISSING;
+        remaining.begin=head+width;
+        ScienceSpan rest=remaining,label={0};
+        if (possessive && (want || name)) {
+            if (!bound_owner) continue;
+            label=owner;
+        } else if (want || name) {
+            (void)orbit_word(&rest,"of");
+            if (orbital_quantities) (void)choice_token(&rest,"の");
+            if (!orbit_planet(&rest,&label)) continue;
+        }
+        if ((want && !blackbody_same_entity(*want,label)) ||
+            (orbital_quantities ? !orbit_relation_value(&rest) :
+                                 (!choice_token(&rest,"=") && !orbit_word(&rest,"is")))) continue;
+        ChoiceNumber observation={0};
+        if (!orbit_read_number(&rest,&observation,orbital_quantities) ||
+            !orbit_clause_end(rest,orbital_quantities)) {
+            OrbitPair pair={0};
+            if (orbital_quantities && !(orbit_pair(remaining,&pair,false,true,true) && pair.has_ratio))
+                return ORBIT_INCONSISTENT;
+            continue;
+        }
+        if (found) return ORBIT_INCONSISTENT;
+        if (name) *name=label;
+        *value=observation;
+        found=true;
+    }
+}
 
 typedef struct {
     ScienceSpan name;
@@ -341,10 +462,12 @@ static OrbitObservation orbit_ratio_series(ScienceSpan text,OrbitRatioGraph *gra
 }
 
 static OrbitObservation orbit_measurement(ScienceSpan text,OrbitRole role,const ScienceSpan request[2],
-                                          OrbitPair *value,bool linked)
+                                          OrbitPair *value,bool linked,bool orbital_quantities)
 {
     OrbitRatioGraph graph;
     graph.count=0;
+    ScienceSpan stem=text;
+    const bool observed_mass=orbital_quantities && role==ORBIT_MASS;
     size_t width;
     const char *head;
     bool measured=false;
@@ -356,7 +479,7 @@ static OrbitObservation orbit_measurement(ScienceSpan text,OrbitRole role,const 
             if (series==ORBIT_OBSERVED) continue;
         }
         OrbitPair row={0};
-        if (!orbit_pair(text,&row,false,linked)) continue;
+        if (!orbit_pair(text,&row,false,linked,orbital_quantities)) continue;
         if (row.has_ratio && linked) {
             if (!orbit_graph_link(&graph,row.names[0],row.names[1],&row.ratio,row.approximate))
                 return ORBIT_INCONSISTENT;
@@ -371,6 +494,21 @@ static OrbitObservation orbit_measurement(ScienceSpan text,OrbitRole role,const 
         *value=row;
         measured=true;
     }
+    if (observed_mass) {
+        ChoiceNumber values[2];
+        OrbitObservation positions[2];
+        for (size_t i=0;i<2u;++i) {
+            positions[i]=orbit_named_value(stem,orbit_roles[role].english,orbit_roles[role].japanese,
+                                           "質量",&request[i],NULL,&values[i],true);
+            if (positions[i]==ORBIT_INCONSISTENT) return ORBIT_INCONSISTENT;
+        }
+        if (positions[0]!=positions[1] || (positions[0]==ORBIT_OBSERVED && measured))
+            return ORBIT_INCONSISTENT;
+        if (positions[0]==ORBIT_OBSERVED) {
+            *value=(OrbitPair){.values={values[0],values[1]},.has_values=true};
+            measured=true;
+        }
+    }
     size_t left=orbit_graph_index(&graph,request[0],false),right=orbit_graph_index(&graph,request[1],false);
     if (left==SCIENCE_CHOICE_NUMBERS || right==SCIENCE_CHOICE_NUMBERS)
         return measured ? ORBIT_OBSERVED : ORBIT_MISSING;
@@ -383,11 +521,13 @@ static OrbitObservation orbit_measurement(ScienceSpan text,OrbitRole role,const 
     if (!scalar_op(&ratio,&left_relative,&right_relative,MD_MATH_DIVIDE)) return ORBIT_INCONSISTENT;
     if (measured) {
         Scalar direct;
-        if (!value->values[0].unit || !value->values[1].unit ||
-            strcmp(value->values[0].unit,value->values[1].unit) ||
-            !scalar_op(&direct,&value->values[0].value,&value->values[1].value,MD_MATH_DIVIDE) ||
-            !scalar_equal(&direct,&ratio)) return ORBIT_INCONSISTENT;
-    } else {
+        bool comparable=observed_mass ? orbit_choice_ratio(value->values,true,&direct) :
+            value->values[0].unit && value->values[1].unit &&
+            !strcmp(value->values[0].unit,value->values[1].unit) &&
+            scalar_op(&direct,&value->values[0].value,&value->values[1].value,MD_MATH_DIVIDE);
+        if (!comparable || !scalar_equal(&direct,&ratio)) return ORBIT_INCONSISTENT;
+    }
+    if (!measured || observed_mass) {
         value->ratio=ratio;
         value->has_ratio=true;
         value->approximate=approximate;
@@ -403,12 +543,18 @@ static bool orbit_condition(ScienceSpan text,const char *first,const char *secon
 }
 
 static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
-                                         bool linked)
+                                         bool linked,bool orbital_quantities)
 {
     ScienceSpan request=choice_trim(question);
     if (request.begin!=request.end && request.end[-1]=='.') --request.end;
-    for (const char *at=request.begin;at<request.end;++at)
+    for (const char *at=request.begin;at<request.end;++at) {
         if ((*at=='.' && (at+1==question.end || !choice_digit(at[1]))) || *at==';') request.begin=at+1;
+        else if (orbital_quantities && (choice_prefix((ScienceSpan){at,request.end},"。") ||
+                                        choice_prefix((ScienceSpan){at,request.end},"；")) &&
+                 choice_trim((ScienceSpan){at+strlen("。"),request.end}).begin!=request.end) {
+            request.begin=at+strlen("。");
+        }
+    }
     if (!choice_character(request,'?') && !choice_phrase(request,"what") &&
         !choice_phrase(request,"find") && !choice_phrase(request,"determine") &&
         !choice_phrase(request,"calculate") && !choice_phrase(request,"求め")) return NULL;
@@ -425,7 +571,7 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         const char *at=orbit_next_role(request,(OrbitRole)i,&width);
         if (!at) continue;
         OrbitPair row={0};
-        if (!orbit_pair((ScienceSpan){at+width,request.end},&row,true,linked)) continue;
+        if (!orbit_pair((ScienceSpan){at+width,request.end},&row,true,linked,orbital_quantities)) continue;
         if (target!=ORBIT_UNKNOWN) return NULL;
         target=(OrbitRole)i;
         wanted=row;
@@ -436,7 +582,7 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         if (role==target || (role==ORBIT_SHIFT && target==ORBIT_VELOCITY)) continue;
         OrbitPair row={0};
         OrbitObservation observed=orbit_measurement((ScienceSpan){question.begin,request.begin},
-                                                    role,wanted.names,&row,linked);
+                                                    role,wanted.names,&row,linked,orbital_quantities);
         if (observed==ORBIT_INCONSISTENT) return NULL;
         if (observed==ORBIT_MISSING) continue;
         if (source!=ORBIT_UNKNOWN) return NULL;
@@ -455,22 +601,28 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         return NULL;
 
     Scalar mass=one,sine=one;
+    OrbitPair mass_observations={0};
     bool approximate=given.approximate;
     if (velocity) {
-        OrbitPair row={0};
         bool same_mass=orbit_condition(question,"equal planet masses","same planet mass","惑星質量が等しい");
         bool same_inclination=orbit_condition(question,"same inclination","equal orbital inclinations","傾斜角が等しい");
         const OrbitRole roles[]={ORBIT_MASS,ORBIT_INCLINATION};
         const bool equal[]={same_mass,same_inclination};
         Scalar *ratios[]={&mass,&sine};
         for (size_t i=0;i<sizeof roles/sizeof *roles;++i) {
-            OrbitObservation observed=orbit_measurement(question,roles[i],wanted.names,&row,linked);
+            OrbitPair row={0};
+            OrbitObservation observed=orbit_measurement(question,roles[i],wanted.names,&row,linked,orbital_quantities);
             if (observed==ORBIT_INCONSISTENT) return NULL;
-            if (observed==ORBIT_OBSERVED && row.has_ratio) {
+            if (orbital_quantities && roles[i]==ORBIT_MASS && row.has_values) {
+                if (!orbit_choice_ratio(row.values,true,&mass) ||
+                    (equal[i] && !scalar_equal(&mass,&one))) return NULL;
+                mass_observations=row;
+            } else if (observed==ORBIT_OBSERVED && row.has_ratio) {
                 if (linked && equal[i] && !scalar_equal(&row.ratio,&one)) return NULL;
                 *ratios[i]=row.ratio;
-                approximate=approximate || row.approximate;
             } else if (!equal[i] || (linked && observed==ORBIT_OBSERVED)) return NULL;
+            if (observed==ORBIT_OBSERVED)
+                approximate=approximate || row.approximate;
         }
     }
     if (given.has_values) {
@@ -500,8 +652,17 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
     if (temperature) md_write(data,",\"ボンドアルベドと熱再分配が等しい\":true");
     if (source==ORBIT_SHIFT) md_write(data,",\"同じ静止波長\":true,\"低速ドップラー近似\":true");
     if (velocity) {
-        md_write(data,",");
-        write_named_scalar(data,"惑星質量比",&mass);
+        if (!mass_observations.has_values || mass_observations.has_ratio) {
+            md_write(data,",");
+            write_named_scalar(data,"惑星質量比",&mass);
+        }
+        if (mass_observations.has_values) {
+            md_write(data,",\"惑星質量\":[");
+            write_quantity(data,&mass_observations.values[0].value,mass_observations.values[0].unit);
+            md_write(data,",");
+            write_quantity(data,&mass_observations.values[1].value,mass_observations.values[1].unit);
+            md_write(data,"]");
+        }
         md_write(data,",");
         write_named_scalar(data,"傾斜角の正弦比",&sine);
     }
@@ -516,13 +677,18 @@ static bool orbit_transit_limit(Model *model,int data,MdWriter *writer)
     const MdJson *json=model->input;
     const char *condition=string_at(json,md_json_get(json,data,"通過条件"));
     bool full=condition && !strcmp(condition,"完全");
+    bool nominal=false;
+    int direct=md_json_get(json,data,"惑星対恒星半径比");
     Scalar period,impact,size,boundary,scale,root,limit;
     if (!model_domain(model,condition && (full || !strcmp(condition,"かすめを含む")) &&
         true_member(json,data,"同じ主星") && true_member(json,data,"共面円軌道") &&
         true_member(json,data,"惑星質量は主星より十分小さい")) ||
         !lifetime_seconds(model,md_json_get(json,data,"基準周期"),&period) ||
         !model_number(model,md_json_get(json,data,"基準インパクトパラメータ"),&impact) ||
-        !model_number(model,md_json_get(json,data,"惑星対恒星半径比"),&size) ||
+        !(model->orbital_quantities ?
+          orbit_model_observed_ratio(model,direct,md_json_get(json,data,"惑星半径"),
+                                    md_json_get(json,data,"主星半径"),false,&size,&nominal) :
+          model_number(model,direct,&size)) ||
         !model_domain(model,scalar_positive(&period) && impact.text[0]!='-' && scalar_positive(&size)))
         return false;
     if (!scalar_op(&boundary,&one,&size,full ? MD_MATH_SUBTRACT : MD_MATH_ADD))
@@ -543,6 +709,7 @@ static bool orbit_transit_limit(Model *model,int data,MdWriter *writer)
     if (model->conversion_count) md_write(model->proof,",");
     md_write(model->proof,"{\"出所\":\"https://arxiv.org/abs/1001.2010\","
                           "\"箇所\":\"Winn, Transits and Occultations, §2.1\"}");
+    if (nominal) orbit_nominal_evidence(model->proof);
     md_write(writer,",\"式\":\"P上限=P基準(b境界/b基準)^(3/2)\","
                     "\"境界の意味\":\"接触の極限。正の完全通過時間または遮蔽面積は上限より短い周期で成立。\",");
     write_named_scalar(writer,"境界インパクトパラメータ",&boundary);
@@ -552,31 +719,8 @@ static bool orbit_transit_limit(Model *model,int data,MdWriter *writer)
     return writer->ok && model->proof->ok;
 }
 
-static bool orbit_named_value(ScienceSpan stem,const char *english,const char *japanese,
-                              const ScienceSpan *want,ScienceSpan *name,ChoiceNumber *value)
-{
-    bool found=false;
-    for (;;) {
-        const char *en=choice_phrase(stem,english),*ja=choice_phrase(stem,japanese);
-        if (!en && !ja) return found;
-        bool english_first=en && (!ja || en<ja);
-        stem.begin=english_first ? en+strlen(english) : ja+strlen(japanese);
-        ScienceSpan rest=stem,label;
-        (void)orbit_word(&rest,"of");
-        ChoiceNumber observation={0};
-        if (!orbit_planet(&rest,&label) || (want && !blackbody_same_entity(*want,label)) ||
-            (!choice_token(&rest,"=") && !orbit_word(&rest,"is")) ||
-            !choice_number(&rest,&observation,false)) continue;
-        rest=choice_trim(rest);
-        if (rest.begin!=rest.end && !strchr(".,;?!",*rest.begin)) continue;
-        if (found) return false;
-        *name=label;
-        *value=observation;
-        found=true;
-    }
-}
-
-static const char *choice_orbit_transit(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
+static const char *choice_orbit_transit(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
+                                        bool orbital_quantities)
 {
     ScienceSpan request=blackbody_named_clause(question,"maximum orbital period","最大軌道周期");
     if (request.begin==request.end ||
@@ -589,16 +733,36 @@ static const char *choice_orbit_transit(ScienceSpan question,MdWriter *data,Choi
     bool full=orbit_condition(question,"full transit","non-grazing transit","完全トランジット");
     bool partial=orbit_condition(question,"any transit","grazing allowed","かすめも含む");
     if (full==partial) return NULL;
-    (void)orbit_word(&request,"of");
-    ScienceSpan target,reference,matched;
-    ChoiceNumber impact,period,radius;
+    if (!orbit_word(&request,"of") && orbital_quantities) (void)choice_token(&request,"の");
+    ScienceSpan target,reference;
+    ChoiceNumber impact,period,radius,sizes[2];
     if (!orbit_planet(&request,&target) ||
-        !orbit_named_value(question,"impact parameter","インパクトパラメータ",NULL,&reference,&impact) ||
+        orbit_named_value(question,"impact parameter","インパクトパラメータ","インパクトパラメータ",
+                         NULL,&reference,&impact,orbital_quantities)!=ORBIT_OBSERVED ||
         blackbody_same_entity(target,reference) ||
-        !orbit_named_value(question,"orbital period","軌道周期",&reference,&matched,&period) ||
-        !orbit_named_value(question,"planet-to-star radius ratio","惑星対恒星半径比",&target,&matched,&radius) ||
-        impact.dimension!=CHOICE_NUMBER || period.dimension!=CHOICE_TIME || radius.dimension!=CHOICE_NUMBER)
+        orbit_named_value(question,"orbital period","軌道周期","軌道周期",
+                         &reference,NULL,&period,orbital_quantities)!=ORBIT_OBSERVED ||
+        impact.dimension!=CHOICE_NUMBER || period.dimension!=CHOICE_TIME)
         return NULL;
+    OrbitObservation ratio=orbit_named_value(question,"planet-to-star radius ratio","惑星対恒星半径比",
+                                            "惑星対恒星半径比",&target,NULL,&radius,orbital_quantities);
+    if (ratio==ORBIT_INCONSISTENT || (ratio==ORBIT_OBSERVED && radius.dimension!=CHOICE_NUMBER))
+        return NULL;
+    bool have_sizes=false;
+    if (orbital_quantities) {
+        OrbitObservation planet=orbit_named_value(question,"planet radius","惑星半径","半径",
+                                                 &target,NULL,&sizes[0],true);
+        OrbitObservation star=orbit_named_value(question,"stellar radius","主星半径","主星の半径",
+                                               NULL,NULL,&sizes[1],true);
+        if (star!=planet || planet==ORBIT_INCONSISTENT) return NULL;
+        have_sizes=planet==ORBIT_OBSERVED;
+        if (have_sizes) {
+            Scalar measured;
+            if (!orbit_choice_ratio(sizes,false,&measured) ||
+                (ratio==ORBIT_OBSERVED && !scalar_equal(&radius.value,&measured))) return NULL;
+        }
+    }
+    if (ratio==ORBIT_MISSING && !have_sizes) return NULL;
     md_write(data,"{\"モデル\":\"共面円軌道のトランジット上限\",\"同じ主星\":true,"
                   "\"共面円軌道\":true,\"惑星質量は主星より十分小さい\":true,\"通過条件\":");
     const char *condition=full ? "完全" : "かすめを含む";
@@ -607,8 +771,16 @@ static const char *choice_orbit_transit(ScienceSpan question,MdWriter *data,Choi
     write_quantity(data,&period.value,period.unit);
     md_write(data,",");
     write_named_scalar(data,"基準インパクトパラメータ",&impact.value);
-    md_write(data,",");
-    write_named_scalar(data,"惑星対恒星半径比",&radius.value);
+    if (ratio==ORBIT_OBSERVED) {
+        md_write(data,",");
+        write_named_scalar(data,"惑星対恒星半径比",&radius.value);
+    }
+    if (have_sizes) {
+        md_write(data,",\"惑星半径\":");
+        write_quantity(data,&sizes[0].value,sizes[0].unit);
+        md_write(data,",\"主星半径\":");
+        write_quantity(data,&sizes[1].value,sizes[1].unit);
+    }
     md_write(data,"}");
     if (!data->ok) return NULL;
     *measure=COMPARE_TIME;

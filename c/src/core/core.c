@@ -8646,6 +8646,13 @@ static MdStatus complete_science_result(const RequestContext *ctx,const ChatSour
     return complete_specialized_block(ctx,details,result,&w,reason,result->reason);
 }
 
+static MdScienceObservations science_observations(MdInputGrammar grammar)
+{
+    if (grammar>=MD_INPUT_C70_R122) return MD_SCIENCE_OBSERVATIONS_QUANTITIES;
+    if (grammar>=MD_INPUT_C70_R118) return MD_SCIENCE_OBSERVATIONS_LINKED;
+    return MD_SCIENCE_OBSERVATIONS_BASIC;
+}
+
 static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const ChatSource *source,
                                                DecisionDetails *details,MdMathResult *result,
                                                const char **reason,bool *solved)
@@ -8655,7 +8662,7 @@ static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const C
                                      source->end-source->begin,
                                      ctx->grammar>=MD_INPUT_C70_R10,
                                      ctx->grammar>=MD_INPUT_C70_R48,
-                                     ctx->grammar>=MD_INPUT_C70_R118,result);
+                                     science_observations(ctx->grammar),result);
     if (status==MD_REJECTED) {
         *reason="ANALYSIS_INPUT_INVALID";
         return MD_OK;
@@ -8698,7 +8705,7 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     int root=0;
     MdStatus status=analysis_json_source(ctx,j,reference,details,&source,&data,&root,reason);
     if (status!=MD_OK || !source.text) return status;
-    status = model ? md_science_model(ctx->knowledge,&data,root,result) :
+    status = model ? md_science_model(ctx->knowledge,&data,root,science_observations(ctx->grammar),result) :
                      md_science_evaluate(&data,root,modes[mode].operation,result);
     if (status == MD_REJECTED) {
         *reason = "ANALYSIS_INPUT_INVALID";
@@ -16812,7 +16819,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
          (chat && str_is(j,field(j,op,"機能"),"定義") && !strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE")))) {
         const char *item=NULL;
         MdStatus evaluated=md_science_question(context->knowledge,context->source+begin,end-begin,
-                                                &converted,&item);
+                                                science_observations(context->grammar),&converted,&item);
         if (evaluated!=MD_OK) return evaluated;
         if (item) {
             reason=converted.reason;

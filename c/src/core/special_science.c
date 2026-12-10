@@ -712,7 +712,7 @@ typedef struct {
     MdKnowledge *pack;
     MdWriter *proof;
     const char *reason;
-    bool approximate;
+    bool approximate,orbital_quantities;
     struct { const char *from, *to; } conversions[16];
     size_t conversion_count;
 } Model;
@@ -1944,13 +1944,15 @@ static bool orbit_transit_limit(Model *model,int data,MdWriter *writer);
 static bool black_hole_angular_size(Model *model,int data,MdWriter *writer);
 static bool spectral_redshift(Model *model,int data,MdWriter *writer);
 
-MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
+MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
+                          MdScienceObservations observations,MdMathResult *result)
 {
     if (!input || !result) return MD_REJECTED;
     *result = (MdMathResult){0};
     MdWriter value = {result->value,0,sizeof result->value,true};
     MdWriter proof = {result->evidence,0,sizeof result->evidence,true};
-    Model model = {.input=input,.pack=pack,.proof=&proof};
+    Model model = {.input=input,.pack=pack,.proof=&proof,
+                   .orbital_quantities=observations==MD_SCIENCE_OBSERVATIONS_QUANTITIES};
     const char *name = string_at(input,md_json_get(input,object,"モデル"));
     static const struct {
         const char *name, *assumptions;
@@ -2050,7 +2052,7 @@ typedef enum {
     COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
     COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE,
     COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND, COMPARE_VOLUME, COMPARE_TIME, COMPARE_ANGLE,
-    COMPARE_DEX
+    COMPARE_DEX, COMPARE_LOWER_BOUND
 } ChoiceMeasure;
 
 typedef struct {
@@ -2408,6 +2410,72 @@ static bool choice_number(ScienceSpan *span,ChoiceNumber *number,bool symbolic_u
     }
     number->end=rest.begin;
     *span=rest;
+    return true;
+}
+
+/* Keep orbital spellings out of the legacy numeric scanner. A longer
+   orbital symbol, such as M⊕, can extend an ordinary unit prefix. */
+static bool choice_orbital_number(ScienceSpan *span,ChoiceNumber *number)
+{
+    if (!choice_number(span,number,false)) return false;
+    static const struct {
+        const char *spelling,*unit;
+        ChoiceDimension dimension;
+        bool symbol;
+    } units[]={
+        {"solar radii","unit.nominal-solar-radius",CHOICE_LENGTH,false},
+        {"solar radius","unit.nominal-solar-radius",CHOICE_LENGTH,false},
+        {"太陽半径","unit.nominal-solar-radius",CHOICE_LENGTH,false},
+        {"R_{☉}","unit.nominal-solar-radius",CHOICE_LENGTH,true},
+        {"R_{\\odot}","unit.nominal-solar-radius",CHOICE_LENGTH,true},
+        {"R_\\odot","unit.nominal-solar-radius",CHOICE_LENGTH,true},
+        {"R_sun","unit.nominal-solar-radius",CHOICE_LENGTH,true},
+        {"R☉","unit.nominal-solar-radius",CHOICE_LENGTH,true},
+        {"R⊙","unit.nominal-solar-radius",CHOICE_LENGTH,true},
+        {"Earth equatorial radii","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,false},
+        {"Earth equatorial radius","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,false},
+        {"Earth radii","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,false},
+        {"Earth radius","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,false},
+        {"地球赤道半径","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,false},
+        {"地球半径","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,false},
+        {"R_{\\oplus}","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,true},
+        {"R_\\oplus","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,true},
+        {"R_earth","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,true},
+        {"R_E","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,true},
+        {"R⊕","unit.nominal-terrestrial-equatorial-radius",CHOICE_LENGTH,true},
+        {"Earth masses","unit.nominal-terrestrial-mass",CHOICE_MASS,false},
+        {"Earth mass","unit.nominal-terrestrial-mass",CHOICE_MASS,false},
+        {"地球質量","unit.nominal-terrestrial-mass",CHOICE_MASS,false},
+        {"M_{\\oplus}","unit.nominal-terrestrial-mass",CHOICE_MASS,true},
+        {"M_\\oplus","unit.nominal-terrestrial-mass",CHOICE_MASS,true},
+        {"M_earth","unit.nominal-terrestrial-mass",CHOICE_MASS,true},
+        {"M_E","unit.nominal-terrestrial-mass",CHOICE_MASS,true},
+        {"M⊕","unit.nominal-terrestrial-mass",CHOICE_MASS,true},
+        {"solar masses","unit.nominal-solar-mass",CHOICE_MASS,false},
+        {"solar mass","unit.nominal-solar-mass",CHOICE_MASS,false},
+        {"M_{\\odot}","unit.nominal-solar-mass",CHOICE_MASS,true},
+        {"M_\\odot","unit.nominal-solar-mass",CHOICE_MASS,true},
+        {"M⊙","unit.nominal-solar-mass",CHOICE_MASS,true},
+        {"kilograms","unit.kilogram",CHOICE_MASS,false},
+        {"kilogram","unit.kilogram",CHOICE_MASS,false},
+        {"キログラム","unit.kilogram",CHOICE_MASS,false},
+        {"kg","unit.kilogram",CHOICE_MASS,true},
+        {"grams","unit.gram",CHOICE_MASS,false},
+        {"gram","unit.gram",CHOICE_MASS,false},
+        {"グラム","unit.gram",CHOICE_MASS,false}
+    };
+    ScienceSpan suffix=choice_trim((ScienceSpan){number->value_end,span->end});
+    for (size_t i=0;i<sizeof units/sizeof *units;++i) {
+        const char *alias=units[i].spelling;
+        size_t length=strlen(alias);
+        if ((size_t)(suffix.end-suffix.begin)<length ||
+            (units[i].symbol ? memcmp(suffix.begin,alias,length)!=0 : !choice_prefix(suffix,alias)) ||
+            (suffix.begin+length!=suffix.end && choice_word(suffix.begin[length]))) continue;
+        number->dimension=units[i].dimension;
+        number->unit=units[i].unit;
+        number->end=span->begin=suffix.begin+length;
+        break;
+    }
     return true;
 }
 
@@ -3256,6 +3324,36 @@ static bool length_scale(const char *unit,Scalar *scale)
     return false;
 }
 
+/* The nominal units use the exact IAU 2015 B3 conversion constants.
+   https://www.iau.org/common/Uploaded%20files/IAUGA2015-Resolution-B3-recommended-nominal-conversion.pdf */
+static bool orbital_radius_scale(const char *unit,Scalar *scale)
+{
+    if (!unit) return false;
+    if (!strcmp(unit,"unit.nominal-solar-radius")) *scale=(Scalar){"695700000"};
+    else if (!strcmp(unit,"unit.nominal-terrestrial-equatorial-radius")) *scale=(Scalar){"6378100"};
+    else return length_scale(unit,scale);
+    return true;
+}
+
+/* Nominal scales convert to GM. SI scales convert to kilograms. */
+static bool orbital_mass_scale(const char *unit,Scalar *scale,bool *nominal)
+{
+    if (!unit) return false;
+    if (!strcmp(unit,"unit.nominal-solar-mass")) {
+        *scale=(Scalar){"132712440000000000000"};
+        *nominal=true;
+    } else if (!strcmp(unit,"unit.nominal-terrestrial-mass")) {
+        *scale=(Scalar){"398600400000000"};
+        *nominal=true;
+    } else {
+        *nominal=false;
+        if (!strcmp(unit,"unit.kilogram")) *scale=one;
+        else if (!strcmp(unit,"unit.gram")) *scale=(Scalar){"1/1000"};
+        else return false;
+    }
+    return true;
+}
+
 static bool rounded_scalar_match(const Scalar *answer,const Scalar *candidate,const Scalar *scale,
                                  ScienceSpan literal,bool *same)
 {
@@ -3345,9 +3443,12 @@ static bool choice_quantity_value(ScienceSpan candidate,const char *unit,ChoiceN
     return scalar_op(&number->value,&number->value,scale,MD_MATH_MULTIPLY);
 }
 
+static bool choice_redshift_lower_bound(ScienceSpan candidate,const Scalar *answer,bool *same);
+
 static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const char *answer_unit,
                              const Scalar *answer, bool approximate, bool *same)
 {
+    if (measure==COMPARE_LOWER_BOUND) return choice_redshift_lower_bound(candidate,answer,same);
     ChoiceNumber number = {0};
     if (choice_measure_quantity(measure)) {
         Scalar scale;
@@ -4374,7 +4475,7 @@ static MdStatus choice_partition_question(MdKnowledge *pack,const char *text,Sci
     MdJson observations;
     if (!md_json_parse_document(&observations,encoded,data.len,NULL)) return MD_ERROR;
     MdMathResult computed;
-    MdStatus status=md_science_model(pack,&observations,0,&computed);
+    MdStatus status=md_science_model(pack,&observations,0,MD_SCIENCE_OBSERVATIONS_BASIC,&computed);
     if (status!=MD_OK) return status;
     result->reason=computed.reason;
     if (!computed.adopted) return MD_OK;
@@ -4497,7 +4598,7 @@ static void write_calculated_candidate(ConditionalChoice *choice,MdKnowledge *pa
     MdJson *parsed=&choice->workspace->parsed;
     MdMathResult *computed=&choice->workspace->computed;
     if (!model->ok || !md_json_parse_document(parsed,model->buf,model->len,NULL) ||
-        md_science_model(pack,parsed,0,computed)!=MD_OK || !computed->adopted ||
+        md_science_model(pack,parsed,0,MD_SCIENCE_OBSERVATIONS_BASIC,computed)!=MD_OK || !computed->adopted ||
         !md_json_parse_document(parsed,computed->value,strlen(computed->value),NULL)) {
         md_write(&choice->report,"]}");
         return;
@@ -4968,9 +5069,11 @@ static const char *choice_relativistic_formula(ScienceSpan question,MdWriter *da
 
 static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,ScienceSpan question,
                                         const ScienceSpan *options,size_t count,bool extended,
-                                        bool conditional,bool linked_observations,MdMathResult *result,
+                                        bool conditional,MdScienceObservations observations,MdMathResult *result,
                                         const char **answer_item,ScienceChoiceWorkspace *workspace)
 {
+    bool linked_observations=observations>=MD_SCIENCE_OBSERVATIONS_LINKED;
+    bool orbital_quantities=observations==MD_SCIENCE_OBSERVATIONS_QUANTITIES;
     if (count && conditional && conditional_choice(pack,text,question,options,count,result,workspace))
         return MD_OK;
     if (count && extended) {
@@ -5006,9 +5109,9 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         if (!answer) answer=choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_blackbody(question,&data,&measure);
         if (!answer) answer=choice_black_hole(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_spectral_redshift(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_orbit_scaling(question,&data,&measure,linked_observations);
-        if (!answer) answer=choice_orbit_transit(question,&data,&measure);
+        if (!answer) answer=choice_spectral_redshift(question,&data,&measure,workspace->numbers,orbital_quantities);
+        if (!answer) answer=choice_orbit_scaling(question,&data,&measure,linked_observations,orbital_quantities);
+        if (!answer) answer=choice_orbit_transit(question,&data,&measure,orbital_quantities);
         if (!answer) answer=choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations);
         if (!answer) answer=choice_complex_distribution(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_complex_formation(question,&data,&measure,workspace->numbers);
@@ -5040,7 +5143,7 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     MdStatus status = pauli || spectral ?
         md_science_evaluate(parsed,0,pauli ? MD_SCIENCE_QUANTUM_EXPECTATION :
                             MD_SCIENCE_SPECTRAL_PROBABILITY,computed) :
-        md_science_model(pack,parsed,0,computed);
+        md_science_model(pack,parsed,0,observations,computed);
     if (status != MD_OK) return status;
     if (answer_item && !computed->adopted) *answer_item=answer;
     result->reason = computed->reason;
@@ -5118,7 +5221,7 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         if (minimum) result->reason="SCIENCE_CHOICE_MINIMUM_SUFFICIENT";
         else if (measure==COMPARE_MAGNITUDE) result->reason="SCIENCE_CHOICE_ORDER_OF_MAGNITUDE";
         else if (computed_approximate || measure==COMPARE_DISPLAYED_SCALAR || measure==COMPARE_DISPLAYED_PROBABILITY ||
-                 measure==COMPARE_DEX)
+                 measure==COMPARE_DEX || measure==COMPARE_LOWER_BOUND)
             result->reason="SCIENCE_CHOICE_ROUNDED_MATCH";
     }
     return choice_status;
@@ -5137,7 +5240,7 @@ static bool science_question_intent(ScienceSpan question)
 }
 
 static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
-                             bool conditional,bool linked_observations,MdMathResult *result,
+                             bool conditional,MdScienceObservations observations,MdMathResult *result,
                              const char **item)
 {
     if (!text || !result) return MD_REJECTED;
@@ -5154,22 +5257,22 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
     if (!workspace) return MD_ERROR;
     MdStatus status=evaluate_science_text(pack,text,question,options,count,extended,conditional,
-                                          linked_observations,result,item,workspace);
+                                          observations,result,item,workspace);
     free(workspace);
     return status;
 }
 
 MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
-                           bool conditional,bool linked_observations,MdMathResult *result)
+                           bool conditional,MdScienceObservations observations,MdMathResult *result)
 {
-    return science_text(pack,text,length,extended,conditional,linked_observations,result,NULL);
+    return science_text(pack,text,length,extended,conditional,observations,result,NULL);
 }
 
 MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
-                             MdMathResult *result,const char **item)
+                             MdScienceObservations observations,MdMathResult *result,const char **item)
 {
     if (!item) return MD_REJECTED;
-    return science_text(pack,text,length,true,true,true,result,item);
+    return science_text(pack,text,length,true,true,observations,result,item);
 }
 
 

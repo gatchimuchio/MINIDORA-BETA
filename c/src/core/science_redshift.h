@@ -36,8 +36,45 @@ static bool spectral_redshift(Model *model,int data,MdWriter *writer)
     return writer->ok && model->proof->ok;
 }
 
+static bool redshift_bound_order(ScienceSpan *text,bool *greater)
+{
+    if (choice_token(text,">=") || choice_token(text,"≥") ||
+        choice_token(text,"\\geq") || choice_token(text,">")) {
+        *greater=true;
+        return true;
+    }
+    if (choice_token(text,"<=") || choice_token(text,"≤") ||
+        choice_token(text,"\\leq") || choice_token(text,"<")) {
+        *greater=false;
+        return true;
+    }
+    return false;
+}
+
+static bool choice_redshift_lower_bound(ScienceSpan candidate,const Scalar *answer,bool *same)
+{
+    ScienceSpan text=candidate;
+    bool variable_first=choice_token(&text,"z");
+    bool greater=false;
+    if (variable_first && !redshift_bound_order(&text,&greater)) return false;
+    const char *begin=choice_trim(text).begin;
+    Scalar endpoint;
+    if (!choice_scalar(&text,&endpoint)) return false;
+    const char *end=text.begin;
+    if (!variable_first && !redshift_bound_order(&text,&greater))
+        return choice_candidate(candidate,COMPARE_DISPLAYED_SCALAR,NULL,answer,false,same);
+    if (!variable_first && !choice_token(&text,"z")) return false;
+    text=choice_trim(text);
+    if (text.begin!=text.end) return false;
+    if (greater!=variable_first) {
+        *same=false;
+        return true;
+    }
+    return choice_values_match(answer,&endpoint,&one,(ScienceSpan){begin,end},true,same);
+}
+
 static const char *choice_spectral_redshift(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
-                                            ChoiceNumber *numbers)
+                                            ChoiceNumber *numbers,bool observation_quantities)
 {
     bool ly_alpha=choice_phrase(question,"Lyman alpha") || choice_phrase(question,"Lyman-alpha") ||
                   choice_phrase(question,"Lyman-α") || choice_phrase(question,"ライマンα") ||
@@ -76,7 +113,7 @@ static const char *choice_spectral_redshift(ScienceSpan question,MdWriter *data,
         write_quantity(data,&rest->value,rest->unit);
     } else md_write(data,",\"基準線\":\"ライマンα\"");
     md_write(data,"}");
-    *measure=COMPARE_DISPLAYED_SCALAR;
+    *measure=boundary && observation_quantities ? COMPARE_LOWER_BOUND : COMPARE_DISPLAYED_SCALAR;
     return boundary ? "短波長境界の赤方偏移" : "赤方偏移";
 }
 
