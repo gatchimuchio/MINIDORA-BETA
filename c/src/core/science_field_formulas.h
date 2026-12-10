@@ -203,4 +203,215 @@ static const char *choice_field_formula(ScienceSpan question,MdWriter *data,Choi
     return "式比較";
 }
 
+static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u)) return false;
+    const char *fields=string_at(json,md_json_get(json,data,"場の時間依存"));
+    const char *current=string_at(json,md_json_get(json,data,"磁気電流"));
+    if (!fields || !current) return model_stop(model,"SCIENCE_INPUT_INVALID");
+    bool static_fields=!strcmp(fields,"静的"),zero_current=!strcmp(current,"ゼロ");
+    if ((!static_fields && strcmp(fields,"一般")) || (!zero_current && strcmp(current,"許容")))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+
+    const char *faraday=static_fields ? (zero_current ? "∇×E=0" : "∇×E=−μ₀Jm") :
+                                       (zero_current ? "∇×E=−∂B/∂t" : "∇×E=−∂B/∂t−μ₀Jm");
+    const char *ampere=static_fields ? "∇×B=μ₀Je" : "∇×B=μ₀Je+μ₀ε₀∂E/∂t";
+    const char *continuity=static_fields ? (zero_current ? "Jm=0、∂ρm/∂t=0" : "∇·Jm=0") :
+                                          (zero_current ? "∂ρm/∂t=0" : "∂ρm/∂t+∇·Jm=0");
+    md_write(model->proof,"{\"出所\":\"https://users.physics.ox.ac.uk/~palmerc/2emfiles/2em_lectures.pdf#page=13\","
+                          "\"箇所\":\"Maxwell’s Equations — Duality\"}");
+    md_write(writer,",\"仮定\":\"真空の微分形、SIで磁荷の単位をA·mとする規約。磁気単極子は仮定。"
+                    "ρe,Jeは電荷密度と電流密度、ρm,Jmは磁荷密度と磁気電流密度。\","
+                    "\"比較基準\":\"同じ時間条件で磁気源を含まない式との比較。"
+                    "磁気電流を許容する場合は、特定の領域でJmが非ゼロであるとは限らない。\","
+                    "\"場の時間依存\":");
+    md_quote_n(writer,fields,strlen(fields));
+    md_write(writer,",\"磁気電流\":");
+    md_quote_n(writer,current,strlen(current));
+    md_write(writer,",\"方程式\":{\"電場のガウス則\":\"∇·E=ρe/ε₀\","
+                    "\"磁場のガウス則\":\"∇·B=μ₀ρm\",\"ファラデー則\":");
+    md_quote_n(writer,faraday,strlen(faraday));
+    md_write(writer,",\"アンペール・マクスウェル則\":");
+    md_quote_n(writer,ampere,strlen(ampere));
+    md_write(writer,"},\"磁荷の連続条件\":");
+    md_quote_n(writer,continuity,strlen(continuity));
+    md_write(writer,",\"変更式ID集合\":");
+    const char *changes=zero_current ? "divB" : "divB,curlE";
+    md_quote_n(writer,changes,strlen(changes));
+    return writer->ok && model->proof->ok;
+}
+
+static const char *choice_magnetic_source(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
+{
+    static const char *const poles[]={"magnetic monopoles","magnetic monopole","magnetic charge density",
+                                       "magnetic charges","isolated north pole","isolated south pole",
+                                       "isolated magnetic pole","isolated magnetic poles","磁気単極子","磁荷"};
+    static const char *const no_current[]={"no magnetic current","without magnetic current","zero magnetic current",
+                                       "磁気電流なし","磁気電流はゼロ"};
+    static const char *const resting[]={"stationary magnetic monopoles","stationary magnetic monopole",
+                                       "monopoles at rest","monopole at rest","magnetic charges at rest",
+                                       "静止した磁荷","静止した磁気単極子"};
+    static const char *const moving[]={"moving magnetic monopoles","moving magnetic monopole",
+                                        "moving magnetic charges","nonzero magnetic current",
+                                        "磁荷の移動","磁気単極子が移動","磁気電流が流れる"};
+    static const char *const static_fields[]={"static fields","static electromagnetic fields","the static limit",
+                                               "time-independent fields","場が静的","静的な場","時間に依存しない場"};
+    static const char *const changing_fields[]={"time-dependent fields","time-varying fields",
+                                                 "時間に依存する場","時間変化する場"};
+    bool maxwell=choice_phrase(question,"Maxwell") || choice_phrase(question,"マクスウェル");
+    bool asks_roles=choice_phrase(question,"which") || choice_phrase(question,"どの") ||
+                    choice_phrase(question,"どれ");
+    bool altered=choice_phrase(question,"change") || choice_phrase(question,"changes") ||
+                 choice_phrase(question,"changed") || choice_phrase(question,"rewritten") ||
+                 choice_phrase(question,"modified") || choice_phrase(question,"affected") ||
+                 choice_phrase(question,"altered") || choice_phrase(question,"修正") ||
+                 choice_phrase(question,"変更") || choice_phrase(question,"変化") || choice_phrase(question,"変わる");
+    if (!maxwell || !asks_roles || !altered ||
+        field_premises(question,poles,sizeof poles/sizeof *poles)!=PREMISE_AFFIRMED ||
+        choice_phrase(question,"Gaussian units") || choice_phrase(question,"ガウス単位系")) return NULL;
+
+    unsigned rests=field_premises(question,resting,sizeof resting/sizeof *resting);
+    bool at_rest=(rests==PREMISE_AFFIRMED);
+    for (size_t i=0;i<sizeof no_current/sizeof *no_current;++i)
+        if (choice_phrase(question,no_current[i])) at_rest=true;
+    unsigned moves=field_premises(question,moving,sizeof moving/sizeof *moving);
+    unsigned statics=field_premises(question,static_fields,sizeof static_fields/sizeof *static_fields);
+    unsigned dynamics=field_premises(question,changing_fields,sizeof changing_fields/sizeof *changing_fields);
+    if (rests==(PREMISE_AFFIRMED|PREMISE_DENIED) || (at_rest && (moves&PREMISE_AFFIRMED)) ||
+        ((statics&PREMISE_AFFIRMED) && ((statics&PREMISE_DENIED) || (dynamics&PREMISE_AFFIRMED)))) return NULL;
+    const char *field_mode=statics==PREMISE_AFFIRMED ? "静的" : "一般";
+    const char *flow_mode=at_rest ? "ゼロ" : "許容";
+    md_write(data,"{\"モデル\":\"磁気電荷を含むマクスウェル方程式\",\"場の時間依存\":");
+    md_quote_n(data,field_mode,strlen(field_mode));
+    md_write(data,",\"磁気電流\":");
+    md_quote_n(data,flow_mode,strlen(flow_mode));
+    md_write(data,"}");
+    *measure=COMPARE_RELATION_SET;
+    return "変更式ID集合";
+}
+
+enum { MAXWELL_DIVERGENCE=1u, MAXWELL_CURL=2u, MAXWELL_ELECTRIC=4u, MAXWELL_MAGNETIC=8u };
+
+static bool maxwell_complete_role(unsigned term)
+{
+    unsigned operation=term&(MAXWELL_DIVERGENCE|MAXWELL_CURL);
+    unsigned field=term&(MAXWELL_ELECTRIC|MAXWELL_MAGNETIC);
+    return (operation==MAXWELL_DIVERGENCE || operation==MAXWELL_CURL) &&
+           (field==MAXWELL_ELECTRIC || field==MAXWELL_MAGNETIC);
+}
+
+/* A changed equation is an operation paired with exactly one field. */
+static bool maxwell_role_set(ScienceSpan text,unsigned *set)
+{
+    static const struct { const char *word; unsigned role; } vocabulary[]={
+        {"divE",MAXWELL_DIVERGENCE|MAXWELL_ELECTRIC},{"divB",MAXWELL_DIVERGENCE|MAXWELL_MAGNETIC},
+        {"curlE",MAXWELL_CURL|MAXWELL_ELECTRIC},{"curlB",MAXWELL_CURL|MAXWELL_MAGNETIC},
+        {"Faraday's",MAXWELL_CURL|MAXWELL_ELECTRIC},{"Faraday’s",MAXWELL_CURL|MAXWELL_ELECTRIC},
+        {"Faraday",MAXWELL_CURL|MAXWELL_ELECTRIC},{"ファラデー則",MAXWELL_CURL|MAXWELL_ELECTRIC},
+        {"Ampère–Maxwell",MAXWELL_CURL|MAXWELL_MAGNETIC},{"Ampere-Maxwell",MAXWELL_CURL|MAXWELL_MAGNETIC},
+        {"Ampère's",MAXWELL_CURL|MAXWELL_MAGNETIC},{"Ampère’s",MAXWELL_CURL|MAXWELL_MAGNETIC},
+        {"Ampere's",MAXWELL_CURL|MAXWELL_MAGNETIC},{"Ampere’s",MAXWELL_CURL|MAXWELL_MAGNETIC},
+        {"Ampère",MAXWELL_CURL|MAXWELL_MAGNETIC},{"Ampere",MAXWELL_CURL|MAXWELL_MAGNETIC},
+        {"アンペール・マクスウェル則",MAXWELL_CURL|MAXWELL_MAGNETIC},
+        {"Gauss's",MAXWELL_DIVERGENCE},{"Gauss’s",MAXWELL_DIVERGENCE},
+        {"Gauss’",MAXWELL_DIVERGENCE},{"Gauss",MAXWELL_DIVERGENCE},
+        {"ガウス則",MAXWELL_DIVERGENCE},{"ガウスの法則",MAXWELL_DIVERGENCE},
+        {"divergence",MAXWELL_DIVERGENCE},{"flux",MAXWELL_DIVERGENCE},{"div",MAXWELL_DIVERGENCE},
+        {"\\cdot",MAXWELL_DIVERGENCE},{"·",MAXWELL_DIVERGENCE},{"⋅",MAXWELL_DIVERGENCE},
+        {"発散",MAXWELL_DIVERGENCE},{"流束",MAXWELL_DIVERGENCE},
+        {"circulation",MAXWELL_CURL},{"curl",MAXWELL_CURL},{"rot",MAXWELL_CURL},
+        {"\\times",MAXWELL_CURL},{"×",MAXWELL_CURL},{"循環",MAXWELL_CURL},{"回転",MAXWELL_CURL},
+        {"electricity",MAXWELL_ELECTRIC},{"electric",MAXWELL_ELECTRIC},{"電場",MAXWELL_ELECTRIC},
+        {"電界",MAXWELL_ELECTRIC},{"E",MAXWELL_ELECTRIC},
+        {"magnetism",MAXWELL_MAGNETIC},{"magnetic",MAXWELL_MAGNETIC},{"磁束密度",MAXWELL_MAGNETIC},
+        {"磁場",MAXWELL_MAGNETIC},{"B",MAXWELL_MAGNETIC},
+        {"of",0u},{"the",0u},{"for",0u},{"law",0u},{"field",0u},{"equation",0u},{"only",0u},{"both",0u},
+        {"through",0u},{"a",0u},{"closed",0u},{"surface",0u},{"induction",0u},
+        {"\\nabla",0u},{"∇",0u},{"\\vec",0u},{"\\mathbf",0u},{"のみ",0u},{"だけ",0u},{"の",0u}
+    };
+    static const char *const none[]={"no changes","no change","none of the equations","変更なし","変更はない"};
+    unsigned term=0,roles=0;
+    char close[16];
+    size_t depth=0;
+    bool after_separator=false;
+    text=choice_trim(text);
+    for (size_t i=0;i<sizeof none/sizeof *none;++i) {
+        ScienceSpan tail=text;
+        if (!choice_token(&tail,none[i])) continue;
+        tail=choice_trim(tail);
+        if (tail.begin==tail.end || (tail.end-tail.begin==1 && *tail.begin=='.')) {
+            *set=0u;
+            return true;
+        }
+    }
+    while (text.begin!=text.end) {
+        const char *at=text.begin;
+        char ch=*at;
+        if (ch=='(' || ch=='{') {
+            if (depth==sizeof close) return false;
+            close[depth++]=ch=='(' ? ')' : '}';
+            ++text.begin;
+            continue;
+        }
+        if (ch==')' || ch=='}') {
+            if (!depth || close[--depth]!=ch) return false;
+            ++text.begin;
+            continue;
+        }
+        if (ch=='$' || ch=='.') { ++text.begin; continue; }
+        ScienceSpan following=text;
+        bool conjunction=choice_token(&following,"and") &&
+                         (following.begin==following.end || !choice_word(*following.begin));
+        following=text;
+        bool japanese=choice_token(&following,"および") || choice_token(&following,"及び") ||
+                      choice_token(&following,"と") || choice_token(&following,"、");
+        bool punctuation=ch==',' || ch==';' || ch=='&' || ch=='+';
+        bool end=!depth && (conjunction || japanese || punctuation);
+        if (end) {
+            if (after_separator && !term && conjunction) {
+                text.begin=at+3;
+                text=choice_trim(text);
+                continue;
+            }
+            if (!maxwell_complete_role(term)) return false;
+            unsigned bit=1u<<term;
+            if (roles&bit) return false;
+            roles|=bit;
+            term=0;
+            after_separator=true;
+            text.begin=conjunction ? at+3 : japanese ? following.begin : at+1;
+        } else {
+            bool recognized=false;
+            for (size_t i=0;i<sizeof vocabulary/sizeof *vocabulary;++i) {
+                ScienceSpan word=text;
+                if (!choice_token(&word,vocabulary[i].word) ||
+                    (choice_word(word.begin[-1]) && word.begin!=word.end && choice_word(*word.begin))) continue;
+                if (term&vocabulary[i].role) return false;
+                term|=vocabulary[i].role;
+                recognized=true;
+                text=word;
+                if (vocabulary[i].role) after_separator=false;
+                break;
+            }
+            if (!recognized) return false;
+        }
+        text=choice_trim(text);
+    }
+    if (depth || after_separator || !maxwell_complete_role(term)) return false;
+    unsigned bit=1u<<term;
+    if (roles&bit) return false;
+    *set=roles|bit;
+    return true;
+}
+
+static bool magnetic_source_choice_relation(ScienceSpan option,const char *expected,bool *same)
+{
+    unsigned actual,wanted;
+    if (!maxwell_role_set(option,&actual) ||
+        !maxwell_role_set((ScienceSpan){expected,expected+strlen(expected)},&wanted)) return false;
+    *same=actual==wanted;
+    return true;
+}
+
 #endif

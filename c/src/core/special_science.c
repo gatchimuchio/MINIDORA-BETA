@@ -26,6 +26,7 @@ typedef enum { READ_OK, READ_INVALID, READ_LIMIT } ReadStatus;
 static const Scalar zero = {"0"}, one = {"1"};
 static const Scalar si_electronvolt_joule={"801088317/5000000000000000000000000000"};
 static const double si_light_speed=299792458.0, si_planck=6.62607015e-34, si_charge=1.602176634e-19;
+static const Scalar si_boltzmann={"1380649/100000000000000000000000000000"};
 
 static bool node_kind(const MdJson *json, int node, MdJsonKind kind)
 {
@@ -812,6 +813,8 @@ static bool quantity_in(Model *model, int node, const char *unit, Scalar *out)
 static bool prefix_factor(Model *model, Scalar *value, const char *from, const char *to, const Scalar *ratio)
 {
     if (!scalar_op(value,value,ratio,MD_MATH_MULTIPLY)) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    bool parsec=!strcmp(from,"unit.parsec");
+    if (parsec) model->approximate=true;
     if (first_conversion(model,from,to)) {
         MdWriter *proof = model->proof;
         md_write(proof,"{\"原単位ID\":");
@@ -820,8 +823,12 @@ static bool prefix_factor(Model *model, Scalar *value, const char *from, const c
         md_quote_n(proof,to,strlen(to));
         md_write(proof,",\"比\":");
         write_scalar(proof,ratio);
-        const char *source=!strcmp(from,"unit.angstrom") ? "https://goldbook.iupac.org/terms/view/N00350" :
-                           "https://www.bipm.org/en/measurement-units/si-prefixes";
+        const char *source="https://www.bipm.org/en/measurement-units/si-prefixes";
+        if (parsec) {
+            source="https://www.iau.org/static/resolutions/IAU2015_English.pdf#page=5";
+            md_write(proof,",\"精度\":\"定義 648000 au/π のメートル換算表示値\"");
+        } else if (!strcmp(from,"unit.angstrom"))
+            source="https://goldbook.iupac.org/terms/view/N00350";
         md_write(proof,",\"出所\":");
         md_quote_n(proof,source,strlen(source));
         md_write(proof,"}");
@@ -1008,6 +1015,9 @@ static bool read_angle_radians(Model *model,int node,double *radians)
         return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
     if (!strcmp(angle.unit,"unit.degree")) *radians*=acos(-1.0)/180.0;
     else if (!strcmp(angle.unit,"unit.pi-radian")) *radians*=acos(-1.0);
+    else if (!strcmp(angle.unit,"unit.arcsecond")) *radians*=acos(-1.0)/648000.0;
+    else if (!strcmp(angle.unit,"unit.milliarcsecond")) *radians*=acos(-1.0)/648000000.0;
+    else if (!strcmp(angle.unit,"unit.microarcsecond")) *radians*=acos(-1.0)/648000000000.0;
     else if (strcmp(angle.unit,"unit.radian")) return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
     return isfinite(*radians) || model_stop(model,"SCIENCE_RESOURCE_LIMIT");
 }
@@ -1842,6 +1852,10 @@ static bool angular_projection_model(Model *model,int data,MdWriter *writer);
 static bool wavefunction_normalization(Model *model,int data,MdWriter *writer);
 static bool infinite_well_fermion_energies(Model *model,int data,MdWriter *writer);
 static bool blackbody_luminosity_ratio(Model *model,int data,MdWriter *writer);
+static bool black_hole_entropy(Model *model,int data,MdWriter *writer);
+static bool anisotropic_oscillator_spectrum(Model *model,int data,MdWriter *writer);
+static bool interaction_mass_dimension(Model *model,int data,MdWriter *writer);
+static bool magnetic_source_maxwell(Model *model,int data,MdWriter *writer);
 
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
@@ -1881,6 +1895,10 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"波動関数の規格化","有限区間の一次複素振幅。規格化定数は非負の大きさ。",wavefunction_normalization},
         {"無限井戸の多体エネルギー","一次元無限井戸。非相互作用の同種フェルミ粒子について異なるエネルギーを昇順に求める。",infinite_well_fermion_energies},
         {"黒体の光度比","同一観測者に対する視線上の共線運動。後退を正とし、静止系の全波長光度を比較する。",blackbody_luminosity_ratio},
+        {"ブラックホールの面積エントロピー","シュワルツシルト時空の遠方小角近似。地平面の幾何角または理想シャドウの角を区別する。",black_hole_entropy},
+        {"異方的調和振動子の準位","独立な調和振動の方向ごとの準位の和。角振動数は正、量子数は非負整数。",anisotropic_oscillator_spectrum},
+        {"相互作用項の質量次元","自然単位と正準運動項に基づくパワーカウンティング。",interaction_mass_dimension},
+        {"磁気電荷を含むマクスウェル方程式","磁気電荷・電流を仮定した真空中の古典場の方程式。",magnetic_source_maxwell},
         {"パウリ方向ハミルトニアン","実単位方向 n のパウリ演算子をエネルギー係数でスケールする。",pauli_direction_spectrum},
         {"量子ビットのブロッホベクトル","トレース1の正半定値エルミートな2次元密度行列。",qubit_bloch_model},
         {"スピン成分測定","スピン1/2の状態と測定方向を指定する。期待値はℏの係数。",spin_component_model},
@@ -1922,12 +1940,13 @@ typedef enum {
     CHOICE_NUMBER, CHOICE_PERCENT, CHOICE_TIME, CHOICE_SPEED, CHOICE_ENERGY,
     CHOICE_TEMPERATURE, CHOICE_VOLUME, CHOICE_CONCENTRATION, CHOICE_MOLAR_HEAT,
     CHOICE_LENGTH, CHOICE_LIGHT_SPEED, CHOICE_REFERENCE_ENERGY, CHOICE_ANGLE,
-    CHOICE_WAVE_NUMBER, CHOICE_VOLTAGE, CHOICE_MAGNETIC_FIELD, CHOICE_HBAR
+    CHOICE_WAVE_NUMBER, CHOICE_VOLTAGE, CHOICE_MAGNETIC_FIELD, CHOICE_HBAR, CHOICE_ENTROPY
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
     COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA,
-    COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_ENERGY_MAGNITUDE, COMPARE_DISPLAYED_SCALAR
+    COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
+    COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET
 } ChoiceMeasure;
 
 typedef struct {
@@ -2161,6 +2180,8 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"MeV","unit.megaelectronvolt",CHOICE_ENERGY},
         {"keV","unit.kiloelectronvolt",CHOICE_ENERGY},
         {"eV","unit.electronvolt",CHOICE_ENERGY},
+        {"J/K","unit.joule-per-kelvin",CHOICE_ENTROPY},{"J K^-1","unit.joule-per-kelvin",CHOICE_ENTROPY},
+        {"J K⁻¹","unit.joule-per-kelvin",CHOICE_ENTROPY},{"k_B","unit.boltzmann-constant",CHOICE_ENTROPY},
         {"kJ","unit.kilojoule",CHOICE_ENERGY},{"J","unit.joule",CHOICE_ENERGY},
         {"K","unit.kelvin",CHOICE_TEMPERATURE},{"k","unit.kelvin",CHOICE_TEMPERATURE},
         {"seconds","unit.second",CHOICE_TIME},{"second","unit.second",CHOICE_TIME},{"s","unit.second",CHOICE_TIME},
@@ -2184,6 +2205,8 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"angstroms","unit.angstrom",CHOICE_LENGTH},{"angstrom","unit.angstrom",CHOICE_LENGTH},
         {"ångström","unit.angstrom",CHOICE_LENGTH},{"Å","unit.angstrom",CHOICE_LENGTH},
         {"オングストローム","unit.angstrom",CHOICE_LENGTH},
+        {"parsecs","unit.parsec",CHOICE_LENGTH},{"parsec","unit.parsec",CHOICE_LENGTH},
+        {"pc","unit.parsec",CHOICE_LENGTH},{"パーセク","unit.parsec",CHOICE_LENGTH},
         {"m","unit.metre",CHOICE_LENGTH},
         {"c","unit.light-speed",CHOICE_LIGHT_SPEED},
         {"mc^2","unit.reference-rest-energy",CHOICE_REFERENCE_ENERGY},
@@ -2194,6 +2217,9 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"degrees","unit.degree",CHOICE_ANGLE},{"degree","unit.degree",CHOICE_ANGLE},
         {"deg","unit.degree",CHOICE_ANGLE},{"°","unit.degree",CHOICE_ANGLE},{"度","unit.degree",CHOICE_ANGLE},
         {"^{\\circ}","unit.degree",CHOICE_ANGLE},{"^\\circ","unit.degree",CHOICE_ANGLE},
+        {"arcseconds","unit.arcsecond",CHOICE_ANGLE},{"arcsec","unit.arcsecond",CHOICE_ANGLE},
+        {"″","unit.arcsecond",CHOICE_ANGLE},{"mas","unit.milliarcsecond",CHOICE_ANGLE},
+        {"µas","unit.microarcsecond",CHOICE_ANGLE},{"μas","unit.microarcsecond",CHOICE_ANGLE},
         {"radians","unit.radian",CHOICE_ANGLE},{"radian","unit.radian",CHOICE_ANGLE},
         {"rad","unit.radian",CHOICE_ANGLE},{"ラジアン","unit.radian",CHOICE_ANGLE},
         {"MV","unit.megavolt",CHOICE_VOLTAGE},{"kV","unit.kilovolt",CHOICE_VOLTAGE},
@@ -3090,6 +3116,7 @@ static bool length_scale(const char *unit,Scalar *scale)
         {"unit.centimetre","1/100"},{"unit.millimetre","1/1000"},
         {"unit.micrometre","1/1000000"},{"unit.nanometre","1/1000000000"},
         {"unit.angstrom","1/10000000000"},
+        {"unit.parsec","30856775814913673"},
         {"unit.femtometre","1/1000000000000000"}
     };
     for (size_t i=0;i<sizeof units/sizeof *units;++i) {
@@ -3136,22 +3163,36 @@ static bool choice_energy_scale(const ChoiceNumber *number,const char *unit,Scal
     return false;
 }
 
-static bool choice_energy_value(ScienceSpan candidate,const char *unit,ChoiceNumber *number,Scalar *scale)
+static bool entropy_unit(const char *unit)
 {
-    if (!choice_number(&candidate,number,false) || !choice_energy_scale(number,unit,scale)) return false;
+    return unit && (!strcmp(unit,"unit.joule-per-kelvin") || !strcmp(unit,"unit.boltzmann-constant"));
+}
+
+static bool choice_quantity_value(ScienceSpan candidate,const char *unit,ChoiceNumber *number,Scalar *scale)
+{
+    if (!choice_number(&candidate,number,false)) return false;
     candidate=choice_trim(candidate);
-    return candidate.begin==candidate.end &&
-           scalar_op(&number->value,&number->value,scale,MD_MATH_MULTIPLY);
+    if (candidate.begin!=candidate.end) return false;
+    if (entropy_unit(unit)) {
+        *scale=one;
+        if (number->dimension==CHOICE_NUMBER) return true;
+        if (number->dimension!=CHOICE_ENTROPY) return false;
+        if (strcmp(unit,number->unit)) {
+            if (!strcmp(unit,"unit.joule-per-kelvin")) *scale=si_boltzmann;
+            else if (!scalar_op(scale,&one,&si_boltzmann,MD_MATH_DIVIDE)) return false;
+        }
+    } else if (!choice_energy_scale(number,unit,scale)) return false;
+    return scalar_op(&number->value,&number->value,scale,MD_MATH_MULTIPLY);
 }
 
 static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const char *answer_unit,
                              const Scalar *answer, bool approximate, bool *same)
 {
     ChoiceNumber number = {0};
-    if (measure==COMPARE_ENERGY || measure==COMPARE_ENERGY_MAGNITUDE) {
+    if (measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY) {
         Scalar scale;
-        if (!choice_energy_value(candidate,answer_unit,&number,&scale)) return false;
-        if (measure==COMPARE_ENERGY_MAGNITUDE) {
+        if (!choice_quantity_value(candidate,answer_unit,&number,&scale)) return false;
+        if (measure==COMPARE_MAGNITUDE) {
             /* The geometric midpoints with adjacent powers of ten define one magnitude. */
             Scalar ratio,squared;
             int low,high;
@@ -3364,6 +3405,8 @@ static bool choice_tuple_candidate(ScienceSpan candidate,const ChoiceTuple *tupl
 
 typedef struct ScienceFormula ScienceFormula;
 static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,bool *same);
+static bool power_counting_candidate(ScienceSpan option,const Scalar *expected,bool *same);
+static bool magnetic_source_choice_relation(ScienceSpan option,const char *expected,bool *same);
 
 static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMeasure measure,
                                 const char *unit,const Scalar *value,const char *relation,
@@ -3386,13 +3429,19 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (measure==COMPARE_RELATION) {
             if (!relation || !relation_equal(options[i],relation,&same)) continue;
+        } else if (measure==COMPARE_RELATION_SET) {
+            if (!relation || !magnetic_source_choice_relation(options[i],relation,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        } else if (measure==COMPARE_POWER_COUNTING) {
+            if (!value || !power_counting_candidate(options[i],value,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (fit || minimum) {
             Scalar score;
             if (minimum) {
                 ChoiceNumber candidate;
                 Scalar scale;
                 int relative;
-                if (!unit || !value || !choice_energy_value(options[i],unit,&candidate,&scale))
+                if (!unit || !value || !choice_quantity_value(options[i],unit,&candidate,&scale))
                     return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
                 score=candidate.value;
                 if (!md_math_compare_literals(score.text,strlen(score.text),value->text,strlen(value->text),&relative))
@@ -3710,7 +3759,7 @@ static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,b
 
 static void write_identity_comparison(MdWriter *writer)
 {
-    md_write(writer,",\"比較方法\":\"正の半径全域での式の恒等比較\"");
+    md_write(writer,",\"比較方法\":\"モデルの定義域での式の恒等比較\"");
 }
 
 static MdStatus write_choice(const char *text,ScienceSpan selected,size_t index,
@@ -4602,6 +4651,9 @@ static const char *choice_forward_scattering(ScienceSpan question,MdWriter *data
 #include "science_quantum_spin.h"
 #include "science_quantum_wave.h"
 #include "science_blackbody.h"
+#include "science_entropy.h"
+#include "science_oscillator.h"
+#include "science_mass_dimension.h"
 
 static const char *choice_quantum_linewidth(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                            ChoiceNumber *observed)
@@ -4683,7 +4735,7 @@ static const char *choice_kinetic_uncertainty(ScienceSpan question,MdWriter *dat
     md_write(data,",\"位置の標準偏差\":");
     write_quantity(data,&spread->value,spread->unit);
     md_write(data,"}");
-    *measure=order ? COMPARE_ENERGY_MAGNITUDE : COMPARE_ENERGY;
+    *measure=order ? COMPARE_MAGNITUDE : COMPARE_ENERGY;
     return "エネルギー標準偏差の下限近似";
 }
 
@@ -4749,10 +4801,14 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         if (!answer) answer=choice_magnetic_model(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_quantum_spin(question,&data,&measure);
         if (!answer) answer=choice_quantum_wave(question,&data,&measure);
+        if (!answer) answer=choice_anisotropic_oscillator(question,&data,&measure);
         if (!answer) answer=choice_quantum_linewidth(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_larmor_formula(question,&data,&measure);
         if (!answer) answer=choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_blackbody(question,&data,&measure);
+        if (!answer) answer=choice_black_hole_entropy(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_mass_dimension(question,&data,&measure);
+        if (!answer) answer=choice_magnetic_source(question,&data,&measure);
         if (!answer) answer=choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference);
         if (!answer) answer=choice_loop_count(question,&data,workspace->numbers);
         if (!answer) answer = choice_model(question,&data,&measure,conditional);
@@ -4786,8 +4842,9 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     const char *unit=NULL;
     const char *relation=NULL;
     bool minimum=measure==COMPARE_MINIMUM_ENERGY;
-    bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_ENERGY_MAGNITUDE ||
+    bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_MAGNITUDE || measure==COMPARE_ENTROPY ||
                   measure==COMPARE_LENGTH || minimum;
+    bool relational=measure==COMPARE_RELATION || measure==COMPARE_RELATION_SET;
     bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");
     ChoiceTuple tuple={0};
     ScienceFormula formula={0};
@@ -4818,7 +4875,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         unit=string_at(parsed,md_json_get(parsed,result_node,"単位ID"));
         result_node=md_json_get(parsed,result_node,"値");
     }
-    if (measure==COMPARE_RELATION) relation=string_at(parsed,result_node);
+    if (relational) relation=string_at(parsed,result_node);
     else if (measure!=COMPARE_TUPLE && measure!=COMPARE_FORMULA && ((quantity && !unit) ||
              parse_scalar(parsed,result_node,&value) != READ_OK)) {
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
@@ -4827,7 +4884,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     size_t selected=0;
     Scalar fit_score={"0"};
     const char *problem=choice_match(options,count,measure,unit,
-                                     measure==COMPARE_RELATION || measure==COMPARE_TUPLE ||
+                                     relational || measure==COMPARE_TUPLE ||
                                      measure==COMPARE_FORMULA ? NULL : &value,
                                      relation,measure==COMPARE_TUPLE ? &tuple : NULL,
                                      reference!=NULL || quantity || computed_approximate,
@@ -4844,7 +4901,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         result->reason="SCIENCE_CHOICE_BEST_FIT";
     if (choice_status==MD_OK && result->adopted) {
         if (minimum) result->reason="SCIENCE_CHOICE_MINIMUM_SUFFICIENT";
-        else if (measure==COMPARE_ENERGY_MAGNITUDE) result->reason="SCIENCE_CHOICE_ORDER_OF_MAGNITUDE";
+        else if (measure==COMPARE_MAGNITUDE) result->reason="SCIENCE_CHOICE_ORDER_OF_MAGNITUDE";
         else if (computed_approximate || measure==COMPARE_DISPLAYED_SCALAR)
             result->reason="SCIENCE_CHOICE_ROUNDED_MATCH";
     }
