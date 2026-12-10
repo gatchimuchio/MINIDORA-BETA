@@ -43,7 +43,7 @@ static bool http_interrupted(void) { return errno==EINTR; }
 
 enum { HTTP_HEADER_LIMIT=8192, HTTP_TOKEN_LIMIT=256, HTTP_BODY_LIMIT=MD_RECORD_LIMIT,
        HTTP_WAVE_BODY_LIMIT=4*MD_ASR_WAVE_LIMIT+MD_RECORD_LIMIT,
-       HTTP_RESPONSE_CAP=512*1024, HTTP_HISTORY_PAGE=20,
+       HTTP_RESPONSE_CAP=512*1024, HTTP_BROWSER_PAGE_CAP=16384, HTTP_HISTORY_PAGE=20,
        HTTP_PREVIEW_VISITOR_LIMIT=16, HTTP_PREVIEW_INPUT_LIMIT=4096,
        HTTP_PREVIEW_STATE_LIMIT=1024*1024, HTTP_PREVIEW_IDLE_SECONDS=1800,
        HTTP_SESSION_ID_LIMIT=64, HTTP_CASE_PREVIEW_CHARS=256 };
@@ -314,8 +314,10 @@ static bool send_response_extra(HttpSocket socket,unsigned status,const char *re
     int count=snprintf(header,sizeof header,
         "HTTP/1.1 %u %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
         "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-        "X-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; "
-        "script-src 'nonce-%s'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+        "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n"
+        "Permissions-Policy: camera=(), microphone=(self), geolocation=()\r\n"
+        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; "
+        "script-src 'self' 'nonce-%s'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
         "%s%s%s\r\n",
         status,reason,content_type,body_size,token,
         set_cookie?"Set-Cookie: ":"",set_cookie?set_cookie:"",set_cookie?"\r\n":"");
@@ -793,6 +795,13 @@ static bool send_stream_result(HttpSocket socket,MdStatus status,const MdResult 
         if (utterance) {
             writer_text(&writer,",\"recognition\":{\"text\":");
             writer_json(&writer,utterance->text);
+            writer_text(&writer,",\"recognizer\":"); writer_json(&writer,MD_ASR_MODEL);
+            writer_text(&writer,",\"wave_sha256\":"); writer_json(&writer,utterance->origin.sha256);
+            writer_text(&writer,",\"sample_rate\":16000,\"start_frame\":0,\"end_frame\":");
+            char frames[24];
+            int count=snprintf(frames,sizeof frames,"%u",utterance->origin.frames);
+            if (count<=0 || (size_t)count>=sizeof frames) writer.ok=false;
+            else writer_bytes(&writer,frames,(size_t)count);
             writer_text(&writer,"}");
         }
         writer_text(&writer,"}\n\n");
@@ -1272,6 +1281,40 @@ static bool javascript_literal(char *out,size_t capacity,const char *text)
     return true;
 }
 
+static const char browser_microphone_script[]=
+    "const micMaxFrames=Math.min(160000,Math.floor((256000-44-2048)/2));let microphone=null,microphoneFile=null,waveSending=false;"
+    "function updateMicrophoneControls(){const active=!!microphone,staged=!!microphoneFile;micStart.disabled=!waveEnabled||active||staged||waveSending||wave.files.length>0;"
+    "micStop.disabled=!active||!microphone.node||microphone.stopping;micDiscard.disabled=(!active&&!staged)||waveSending;wave.disabled=active||staged||waveSending;waveButton.disabled=!waveEnabled||active||waveSending;}"
+    "function encodeMicrophoneWav(samples){const waveBytes=new Uint8Array(44+samples.length*2),view=new DataView(waveBytes.buffer);"
+    "waveBytes.set(new TextEncoder().encode('RIFF'),0);view.setUint32(4,waveBytes.length-8,true);waveBytes.set(new TextEncoder().encode('WAVEfmt '),8);"
+    "view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,16000,true);view.setUint32(28,32000,true);"
+    "view.setUint16(32,2,true);view.setUint16(34,16,true);waveBytes.set(new TextEncoder().encode('data'),36);view.setUint32(40,samples.length*2,true);"
+    "for(let i=0;i<samples.length;i++){const sample=Math.max(-1,Math.min(1,samples[i]));view.setInt16(44+i*2,Math.round(sample*(sample<0?32768:32767)),true);}"
+    "return new File([waveBytes],'microphone.wav',{type:'audio/wav'});}"
+    "function cleanupMicrophone(capture){clearTimeout(capture.timer);capture.node?.disconnect();capture.source?.disconnect();capture.stream?.getTracks().forEach(track=>track.stop());"
+    "if(capture.context&&capture.context.state!=='closed')void capture.context.close().catch(()=>{});}"
+    "function microphoneError(capture,message){if(microphone!==capture)return;microphone=null;cleanupMicrophone(capture);micStatus.textContent=message;updateMicrophoneControls();}"
+    "function microphoneReady(capture,data){if(microphone!==capture)return;microphone=null;cleanupMicrophone(capture);const samples=data&&data.samples;"
+    "if(!(samples instanceof Float32Array)||!samples.length||samples.length>micMaxFrames){micStatus.textContent=labels.micEmpty;updateMicrophoneControls();return;}"
+    "try{microphoneFile=encodeMicrophoneWav(samples);wave.value='';micStatus.textContent=data.full?labels.micFull:labels.micReady;}catch(e){micStatus.textContent=labels.micFailed;}updateMicrophoneControls();}"
+    "function stopMicrophone(){const capture=microphone;if(!capture||!capture.node||capture.stopping)return;clearTimeout(capture.timer);capture.stopping=true;capture.node.port.postMessage('stop');"
+    "capture.stream.getTracks().forEach(track=>track.stop());capture.timer=setTimeout(()=>microphoneError(capture,labels.micFailed),1500);updateMicrophoneControls();}"
+    "function discardMicrophone(){const capture=microphone;if(capture){microphone=null;cleanupMicrophone(capture);}microphoneFile=null;micStatus.textContent='';updateMicrophoneControls();}"
+    "async function startMicrophone(){if(!waveEnabled||microphone||microphoneFile||waveSending||wave.files.length)return;"
+    "if(!navigator.mediaDevices?.getUserMedia||typeof AudioContext!=='function'||typeof AudioWorkletNode!=='function'){micStatus.textContent=labels.micUnsupported;return;}"
+    "const capture={stream:null,context:null,source:null,node:null,timer:null,stopping:false};microphone=capture;micStatus.textContent=labels.micStarting;updateMicrophoneControls();"
+    "try{capture.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});if(microphone!==capture){cleanupMicrophone(capture);return;}"
+    "capture.context=new AudioContext({sampleRate:16000});if(capture.context.sampleRate!==16000)throw new Error('16 kHz capture is unavailable');"
+    "await capture.context.audioWorklet.addModule('/microphone-worklet.js');if(microphone!==capture){cleanupMicrophone(capture);return;}"
+    "capture.source=capture.context.createMediaStreamSource(capture.stream);capture.node=new AudioWorkletNode(capture.context,'minidora-microphone',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit',processorOptions:{maxFrames:micMaxFrames}});"
+    "capture.node.port.onmessage=({data})=>microphoneReady(capture,data);capture.node.addEventListener('processorerror',()=>microphoneError(capture,labels.micFailed),{once:true});"
+    "capture.stream.getAudioTracks().forEach(track=>track.addEventListener('ended',()=>{if(!capture.stopping)microphoneError(capture,labels.micFailed);},{once:true}));"
+    "capture.source.connect(capture.node);capture.node.connect(capture.context.destination);await capture.context.resume();if(microphone!==capture)return;"
+    "micStatus.textContent=labels.micRecording;capture.timer=setTimeout(stopMicrophone,Math.ceil(micMaxFrames/16000*1000)+700);updateMicrophoneControls();}"
+    "catch(error){microphoneError(capture,error&&(error.name==='NotAllowedError'||error.name==='PermissionDeniedError')?labels.micDenied:labels.micFailed);}}"
+    "micStart.addEventListener('click',startMicrophone);micStop.addEventListener('click',stopMicrophone);micDiscard.addEventListener('click',discardMicrophone);"
+    "wave.addEventListener('change',()=>{if(wave.files.length)micStatus.textContent='';updateMicrophoneControls();});updateMicrophoneControls();";
+
 static const char *browser_page_template=
     "<!doctype html><html lang=\"%s\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     "<title>MINIDORA</title><style>body{font:16px system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem;color:#17202a}"
@@ -1280,9 +1323,11 @@ static const char *browser_page_template=
     "form,.speech{display:flex;gap:.5rem;margin-top:1rem}.speech{align-items:center;flex-wrap:wrap}textarea{flex:1;min-height:4rem;font:inherit}button{font:inherit;padding:.5rem 1rem}</style></head>"
     "<body data-actor=\"%s\" data-case=\"%s\"><h1>MINIDORA</h1><div id=\"log\" aria-live=\"polite\"></div>"
     "<form id=\"form\"><textarea id=\"input\" aria-label=\"%s\" placeholder=\"%s\" required></textarea><button id=\"send\" type=\"submit\">%s</button></form>"
-    "<div class=\"speech\"%s><label for=\"wave\">%s</label><input id=\"wave\" type=\"file\" accept=\".wav,audio/wav,audio/x-wav\"><button id=\"wave-send\" type=\"button\">%s</button></div>"
+    "<div class=\"speech\"%s><label for=\"wave\">%s</label><input id=\"wave\" type=\"file\" accept=\".wav,audio/wav,audio/x-wav\"><button id=\"wave-send\" type=\"button\">%s</button>"
+    "<button id=\"mic-start\" type=\"button\">%s</button><button id=\"mic-stop\" type=\"button\" disabled>%s</button><button id=\"mic-discard\" type=\"button\" disabled>%s</button><span id=\"mic-status\" role=\"status\"></span></div>"
     "<script nonce=\"%s\">const token=%s,english=%s,waveEnabled=%s,log=document.getElementById('log'),input=document.getElementById('input'),button=document.getElementById('send'),wave=document.getElementById('wave'),waveButton=document.getElementById('wave-send');"
-    "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.',wave:'Choose a 16 kHz, 16-bit mono PCM WAV no longer than ten seconds.',sendWave:'Send WAV'}:{retry:'通信結果が不明です。同じ入力を再送してください。',error:'ミニドラに接続できません。',wave:'16 kHz・16 bit・モノラルPCM WAV（最長10秒）を選択してください。',sendWave:'音声を送信'};"
+    "const micStart=document.getElementById('mic-start'),micStop=document.getElementById('mic-stop'),micDiscard=document.getElementById('mic-discard'),micStatus=document.getElementById('mic-status');"
+    "const labels=english?{retry:'Network response unknown. Retry the same input.',error:'Could not reach MiniDora.',wave:'Choose a 16 kHz, 16-bit mono PCM WAV no longer than ten seconds.',sendWave:'Send WAV',micUnsupported:'Microphone recording is unavailable in this browser.',micDenied:'Microphone access was not granted.',micFailed:'Could not record audio.',micEmpty:'No audio was recorded.',micReady:'Recording ready to send.',micFull:'Recording limit reached. Ready to send.',micRecording:'Recording. Select stop when finished.',micStarting:'Waiting for microphone access.'}:{retry:'通信結果が不明です。同じ入力を再送してください。',error:'ミニドラに接続できません。',wave:'16 kHz・16 bit・モノラルPCM WAV（最長10秒）を選択してください。',sendWave:'音声を送信',micUnsupported:'このブラウザーではマイク録音を使えません。',micDenied:'マイクへのアクセスが許可されませんでした。',micFailed:'録音できませんでした。',micEmpty:'音声が録音されていません。',micReady:'録音しました。送信できます。',micFull:'録音上限に達しました。送信できます。',micRecording:'録音中です。話し終えたら停止してください。',micStarting:'マイクの使用許可を待っています。'};"
     "function row(cls,text){const d=document.createElement('div');d.className='row '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;}"
     "let pending=null,pendingWave=null;try{pending=JSON.parse(sessionStorage.getItem('minidora.pending')||'null');}catch(e){}"
     "async function history(){try{const r=await fetch('/api/history',{headers:{'X-MiniDora-Token':token}});if(!r.ok)return;const d=await r.json();for(const x of (d.inherited||[]).reverse()){row('user',x.input);row('bot',x.text);}for(const x of d.rows.reverse()){row('user',x.input);row('bot',x.text);}}catch(e){}}"
@@ -1291,14 +1336,15 @@ static const char *browser_page_template=
     "button.disabled=true;try{const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json','X-MiniDora-Token':token},body:JSON.stringify({id:pending.id,version:1,input:pending.input})});"
     "const d=await r.json();if(r.status<500){row('bot',d.text||'');pending=null;sessionStorage.removeItem('minidora.pending');input.value='';}else row('bot',labels.retry);}"
     "catch(e){row('bot',labels.error);}finally{button.disabled=false;input.focus();}});"
-    "waveButton.disabled=!waveEnabled;if(waveEnabled)waveButton.addEventListener('click',async()=>{const file=wave.files[0];if(!file||waveButton.disabled)return;waveButton.disabled=true;try{const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.length||bytes.length>324096)throw new Error(labels.wave);"
+    "waveButton.disabled=!waveEnabled;if(waveEnabled)waveButton.addEventListener('click',async()=>{const file=microphoneFile||wave.files[0];if(!file||waveButton.disabled||waveSending)return;waveSending=true;updateMicrophoneControls();try{const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.length||bytes.length>324096)throw new Error(labels.wave);"
     "const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join(''),inputId=pendingWave&&pendingWave.digest===digest?pendingWave.id:'browser-'+crypto.randomUUID();pendingWave={digest,id:inputId};"
     "const response=await fetch('/v1/execute/wave/stream',{method:'POST',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+token,Accept:'text/event-stream','Content-Type':'application/json'},"
     "body:JSON.stringify({actor_id:document.body.dataset.actor,case_id:document.body.dataset.case,input_id:inputId,input_version:1,wave:Array.from(bytes),budget:{max_input_bytes:256000,max_evidence_bytes:2000000,max_actions:32,deadline_ms:30000}})}),raw=await response.text();"
     "if(!response.ok){let message=raw;try{message=JSON.parse(raw).text||raw;}catch(e){}throw new Error(message);}let final=null,failure=null;for(const block of raw.trim().split(/\\r?\\n\\r?\\n/)){let event='',data=[];for(const line of block.split(/\\r?\\n/)){if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data.push(line.slice(5).trim());}if(event==='final')final=JSON.parse(data.join('\\n'));else if(event==='error')failure=JSON.parse(data.join('\\n'));}"
-    "if(failure)throw new Error(failure.error||labels.error);if(!final||!final.result||final.result.input_id!==inputId)throw new Error(labels.error);row('user',final.recognition&&final.recognition.text||file.name);row('bot',final.result.text||'');pendingWave=null;wave.value='';}catch(e){row('bot',e instanceof Error?e.message:labels.error);}finally{waveButton.disabled=false;}});</script></body></html>";
+    "if(failure)throw new Error(failure.error||labels.error);if(!final||!final.result||final.result.input_id!==inputId)throw new Error(labels.error);row('user',final.recognition&&final.recognition.text||file.name);row('bot',final.result.text||'');pendingWave=null;if(file===microphoneFile){microphoneFile=null;micStatus.textContent='';}else wave.value='';}catch(e){row('bot',e instanceof Error?e.message:labels.error);}finally{waveSending=false;updateMicrophoneControls();}});"
+    "%s</script></body></html>";
 
-static bool make_browser_page(char page[8192],const char *locale,const char *token,const char *nonce,
+static bool make_browser_page(char page[HTTP_BROWSER_PAGE_CAP],const char *locale,const char *token,const char *nonce,
                               const char *actor,const char *conversation,bool wave_enabled)
 {
     bool english=!strcmp(locale,"en");
@@ -1306,7 +1352,7 @@ static bool make_browser_page(char page[8192],const char *locale,const char *tok
     if (!javascript_literal(safe_token,sizeof safe_token,token) ||
         (wave_enabled && (!actor || !conversation || !md_identifier(actor,strlen(actor)) ||
                           !md_identifier(conversation,strlen(conversation))))) return false;
-    int size=snprintf(page,8192,browser_page_template,
+    int size=snprintf(page,HTTP_BROWSER_PAGE_CAP,browser_page_template,
         english?"en":"ja",
         actor?actor:"",conversation?conversation:"",
         english?"Message":"メッセージ",
@@ -1315,9 +1361,26 @@ static bool make_browser_page(char page[8192],const char *locale,const char *tok
         wave_enabled?"":" hidden",
         english?"Japanese speech WAV":"日本語の音声WAV",
         english?"Send speech":"音声を送信",
-        nonce,safe_token,english?"true":"false",wave_enabled?"true":"false");
-    return size>0 && size<8192;
+        english?"Start microphone":"録音開始",
+        english?"Stop":"停止",
+        english?"Discard":"破棄",
+        nonce,safe_token,english?"true":"false",wave_enabled?"true":"false",
+        browser_microphone_script);
+    return size>0 && size<HTTP_BROWSER_PAGE_CAP;
 }
+
+static const char microphone_worklet[]=
+    "\"use strict\";class MinidoraMicrophone extends AudioWorkletProcessor{" 
+    "constructor({processorOptions}={}){super();const n=processorOptions?.maxFrames;"
+    "if(!Number.isSafeInteger(n)||n<1||n>160000)throw new RangeError('invalid frame limit');"
+    "this.samples=new Float32Array(n);this.length=0;this.port.onmessage=({data})=>{if(data==='stop')this.finish(false);};}"
+    "finish(full){if(this.samples===null)return;const samples=this.samples.slice(0,this.length);this.samples=null;"
+    "this.port.postMessage({samples,full},[samples.buffer]);}"
+    "process(inputs,outputs){for(const channels of outputs)for(const channel of channels)channel.fill(0);"
+    "if(this.samples===null)return false;const mono=inputs[0]?.[0];if(!mono)return true;"
+    "const n=Math.min(mono.length,this.samples.length-this.length);this.samples.set(mono.subarray(0,n),this.length);"
+    "this.length+=n;if(this.length<this.samples.length)return true;this.finish(true);return false;}}"
+    "registerProcessor('minidora-microphone',MinidoraMicrophone);";
 
 static bool make_random_token(char token[65])
 {
@@ -1624,6 +1687,12 @@ static bool handle_client_request(HttpSocket client,MdSession *session,unsigned 
         }
         return send_response(client,200,"OK","text/html; charset=utf-8",page,strlen(page),nonce);
     }
+    if (!strcmp(request.method,"GET") && !strcmp(request.path,"/microphone-worklet.js")) {
+        if (preview_root || !asr_assets || body_size)
+            return send_error(client,404,"Not Found","Route not found",token);
+        return send_response(client,200,"OK","application/javascript; charset=utf-8",
+                             microphone_worklet,strlen(microphone_worklet),nonce);
+    }
     if (!strcmp(request.method,"GET") && !strcmp(request.path,"/api/history")) {
         if (body_size) return send_error(client,400,"Bad Request","GET body is unsupported",token);
         if (!request_token(&request,token,expected_origin,false))
@@ -1814,7 +1883,7 @@ static MdStatus http_browser_serve(MdSession *session,unsigned port,const char *
 #ifndef _WIN32
     if (preview && !preview_state_directory(state_root)) return MD_ERROR;
 #endif
-    char token[HTTP_TOKEN_LIMIT+1],nonce[65],page[8192];
+    char token[HTTP_TOKEN_LIMIT+1],nonce[65],page[HTTP_BROWSER_PAGE_CAP];
     MdStatus status=MD_ERROR;
 #ifdef _WIN32
     bool winsock_started=false;
