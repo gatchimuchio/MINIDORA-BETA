@@ -24,6 +24,7 @@ typedef struct {
 typedef enum { READ_OK, READ_INVALID, READ_LIMIT } ReadStatus;
 
 static const Scalar zero = {"0"}, one = {"1"};
+static const double si_light_speed=299792458.0, si_planck=6.62607015e-34, si_charge=1.602176634e-19;
 
 static bool node_kind(const MdJson *json, int node, MdJsonKind kind)
 {
@@ -994,6 +995,18 @@ static bool read_energy(Model *model,int node,const char **base,Scalar *energy)
     return !strcmp(q.unit,*base) || prefix_factor(model,energy,q.unit,*base,&scale);
 }
 
+static bool read_angle_radians(Model *model,int node,double *radians)
+{
+    Quantity angle;
+    if (!model_quantity(model,node,&angle)) return false;
+    if (!scalar_to_double(&angle.value,radians))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    if (!strcmp(angle.unit,"unit.degree")) *radians*=acos(-1.0)/180.0;
+    else if (!strcmp(angle.unit,"unit.pi-radian")) *radians*=acos(-1.0);
+    else if (strcmp(angle.unit,"unit.radian")) return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+    return isfinite(*radians) || model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+}
+
 static bool equal_energy_photons(Model *model,int data,MdWriter *writer)
 {
     const MdJson *json=model->input;
@@ -1494,11 +1507,10 @@ static bool relativistic_distance(Model *model,int data,MdWriter *writer)
         if (!scalar_to_double(&value,&gamma) || gamma<=0.0)
             return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
         /* The SI defining values of h and e are exact. */
-        const double h=6.62607015e-34,e=1.602176634e-19;
-        tau=(h/(2.0*acos(-1.0)))/(strcmp(width_unit,"unit.joule") ? e : 1.0)/gamma;
+        tau=(si_planck/(2.0*acos(-1.0)))/(strcmp(width_unit,"unit.joule") ? si_charge : 1.0)/gamma;
         proper_scale="ℏ/Γ";
     }
-    distance=sqrt(beta_gamma_squared)*(299792458.0*tau);
+    distance=sqrt(beta_gamma_squared)*(si_light_speed*tau);
     if (survival>=0) {
         double probability;
         if (!model_number(model,survival,&value) ||
@@ -1603,6 +1615,111 @@ static bool retarded_potential_formula(Model *model,int data,MdWriter *writer)
     return writer->ok && model->proof->ok;
 }
 
+static bool loop_integral_count(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    Scalar exponent,dimension,count;
+    long d;
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u) ||
+        !model_number(model,md_json_get(json,data,"因子の指数"),&exponent) ||
+        !model_number(model,md_json_get(json,data,"時空次元"),&dimension) ||
+        !model_domain(model,bounded_integer(&dimension,&d) && d>0L)) return false;
+    if (!scalar_op(&count,&exponent,&(Scalar){"-2"},MD_MATH_MULTIPLY) ||
+        !scalar_op(&count,&count,&dimension,MD_MATH_DIVIDE)) return false;
+    if (!model_domain(model,count.text[0]!='-' && !strchr(count.text,'/'))) return false;
+    md_write(model->proof,"{\"出所\":\"https://qcdloop.fnal.gov/dimreg.pdf\","
+                          "\"箇所\":\"D-dimensional loop integration measure\"}");
+    md_write(writer,",\"ループ数\":");
+    write_scalar(writer,&count);
+    md_write(writer,",\"式\":\"(4π)^(-D L/2)\"");
+    return writer->ok && model->proof->ok;
+}
+
+enum { SCIENCE_PARTIAL_WAVES=32 };
+
+static bool scattering_wavelength(Model *model,int data,double *inverse_k)
+{
+    const MdJson *json=model->input;
+    int wave=md_json_get(json,data,"波数");
+    if (wave>=0) {
+        Quantity k;
+        double value,scale;
+        if (!model_quantity(model,wave,&k) || !model_domain(model,scalar_positive(&k.value))) return false;
+        if (!strcmp(k.unit,"unit.per-metre")) scale=1.0;
+        else if (!strcmp(k.unit,"unit.per-femtometre")) scale=1e-15;
+        else if (!strcmp(k.unit,"unit.per-nanometre")) scale=1e-9;
+        else return model_stop(model,"SCIENCE_UNIT_UNSUPPORTED");
+        if (!scalar_to_double(&k.value,&value) || value<=0.0)
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        *inverse_k=scale/value;
+    } else {
+        const char *unit=NULL;
+        const char *dispersion=string_at(json,md_json_get(json,data,"分散関係"));
+        bool classical=dispersion && !strcmp(dispersion,"非相対論");
+        if (dispersion && !classical && strcmp(dispersion,"相対論"))
+            return model_stop(model,"SCIENCE_INPUT_INVALID");
+        Scalar kinetic,rest;
+        if (!read_energy(model,md_json_get(json,data,"入射運動エネルギー"),&unit,&kinetic) ||
+            !read_energy(model,md_json_get(json,data,"静止エネルギー"),&unit,&rest) ||
+            !model_domain(model,scalar_positive(&kinetic) && scalar_positive(&rest))) return false;
+        double t,m;
+        if (!scalar_to_double(&kinetic,&t) || !scalar_to_double(&rest,&m) || t<=0.0 || m<=0.0)
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        const double pc=sqrt(t)*sqrt(2.0*m+(classical ? 0.0 : t));
+        const double hbar_c=si_planck*si_light_speed/(2.0*acos(-1.0));
+        *inverse_k=hbar_c/pc/(!strcmp(unit,"unit.joule") ? 1.0 : si_charge);
+    }
+    return (isfinite(*inverse_k) && *inverse_k>0.0) || model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+}
+
+static bool forward_partial_wave(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    int phases=md_json_get(json,data,"位相差");
+    bool wave=md_json_get(json,data,"波数")>=0;
+    bool dispersion=md_json_get(json,data,"分散関係")>=0;
+    if (!model_shape(model,data,MD_JSON_OBJECT,wave ? 3u : 4u+dispersion) ||
+        (wave && (dispersion || md_json_get(json,data,"入射運動エネルギー")>=0 ||
+                  md_json_get(json,data,"静止エネルギー")>=0)) ||
+        !node_kind(json,phases,MD_JSON_ARRAY) || !size_of(json,phases))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    if (size_of(json,phases)>SCIENCE_PARTIAL_WAVES) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    double inverse_k;
+    if (!scattering_wavelength(model,data,&inverse_k)) return false;
+    long orders[SCIENCE_PARTIAL_WAVES];
+    size_t count=0;
+    double sum=0.0;
+    for (int item=json->nodes[phases].child;item>=0;item=json->nodes[item].next) {
+        Scalar order;
+        long l;
+        double delta;
+        if (!model_shape(model,item,MD_JSON_OBJECT,2u) ||
+            !model_number(model,md_json_get(json,item,"角運動量"),&order) ||
+            !model_domain(model,bounded_integer(&order,&l) && l>=0L) ||
+            !read_angle_radians(model,md_json_get(json,item,"角度"),&delta)) return false;
+        for (size_t i=0;i<count;++i)
+            if (orders[i]==l) return model_stop(model,"SCIENCE_INPUT_INVALID");
+        orders[count++]=l;
+        const double projection=sin(delta);
+        sum+=(2.0*l+1.0)*projection*projection;
+    }
+    Scalar amplitude;
+    if (!scalar_from_double(sum*inverse_k,&amplitude)) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    if (model->conversion_count) md_write(model->proof,",");
+    md_write(model->proof,"{\"出所\":\"https://galileo.phys.virginia.edu/classes/752.mf1i.spring03/Scattering_II.htm\","
+                          "\"箇所\":\"The Optical Theorem\"}");
+    md_write(writer,",\"前方散乱振幅の虚部\":");
+    write_quantity(writer,&amplitude,"unit.metre");
+    md_write(writer,",\"式\":\"Im f(0)=Σ(2l+1) sin²δ_l/k\"");
+    write_approximation(model,writer);
+    return writer->ok && model->proof->ok;
+}
+
+static bool sphere_exterior_formula(Model *model,int data,MdWriter *writer);
+static bool rhombohedral_metric_formula(Model *model,int data,MdWriter *writer);
+static bool zeeman_energy_scale(Model *model,int data,MdWriter *writer);
+static bool synchrocyclotron_turns(Model *model,int data,MdWriter *writer);
+
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
     if (!input || !result) return MD_REJECTED;
@@ -1629,6 +1746,12 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"相対論的移動距離","一定速度の直線運動。崩壊幅は固有系の全幅、生存確率は指数崩壊を仮定した下限。",relativistic_distance},
         {"相対論的調和振動子","特殊相対論の運動エネルギーと時間によらないフック型ポテンシャル。非散逸。",relativistic_oscillator_formula},
         {"遅延電磁ポテンシャル","真空中を光速未満で動く点電荷。SIとローレンツゲージ。観測点は電荷と異なる。",retarded_potential_formula},
+        {"ループ積分の次数","D次元の正規化されたガウス積分に由来する4π因子のみを数える。各独立ループの測度はd^Dk/(2π)^D。",loop_integral_count},
+        {"前方散乱の虚部","弾性散乱の部分波規約。指定次数の寄与を合計する。非相対論指定時は運動エネルギーが静止エネルギーより十分小さいとする。",forward_partial_wave},
+        {"中空導体球の外部電場","球面は等電位。外部の電荷・電場がない静電平衡で球の外側を扱う。",sphere_exterior_formula},
+        {"菱面体晶の面間隔","長さが等しい3本の実格子基底と共通角を持つ。ミラー指数は同時にゼロにならない。",rhombohedral_metric_formula},
+        {"ゼーマンエネルギー比較","ボーア磁子と磁束密度の積の尺度を真空波長の光子エネルギーと比べる。",zeeman_energy_scale},
+        {"シンクロサイクロトロン周回数","電圧・同期位相・加速通過回数を一定とする連続近似。",synchrocyclotron_turns},
         {"ボルツマン温度間比","二温度での状態数比。エネルギー差と温度は同じ系の量。",boltzmann_temperature_ratio},
         {"平均自由行程追加散乱","独立な散乱過程を追加した同じビームの比較。",mean_free_path_after_scattering},
         {"反復測定傾き適合","5水準を各3回測定したqPCR標準曲線。指定傾き−3.3の観測差に合う候補を選ぶ。",grouped_curve_target}
@@ -1665,7 +1788,8 @@ typedef struct { const char *begin, *end; } ScienceSpan;
 typedef enum {
     CHOICE_NUMBER, CHOICE_PERCENT, CHOICE_TIME, CHOICE_SPEED, CHOICE_ENERGY,
     CHOICE_TEMPERATURE, CHOICE_VOLUME, CHOICE_CONCENTRATION, CHOICE_MOLAR_HEAT,
-    CHOICE_LENGTH, CHOICE_LIGHT_SPEED, CHOICE_REST_ENERGY_RATIO
+    CHOICE_LENGTH, CHOICE_LIGHT_SPEED, CHOICE_REST_ENERGY_RATIO, CHOICE_ANGLE,
+    CHOICE_WAVE_NUMBER, CHOICE_VOLTAGE, CHOICE_MAGNETIC_FIELD
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
@@ -1896,6 +2020,10 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"days","unit.day",CHOICE_TIME},{"day","unit.day",CHOICE_TIME},
         {"秒","unit.second",CHOICE_TIME},{"分","unit.minute",CHOICE_TIME},
         {"時間","unit.hour",CHOICE_TIME},{"日","unit.day",CHOICE_TIME},
+        {"fm^{-1}","unit.per-femtometre",CHOICE_WAVE_NUMBER},{"fm^-1","unit.per-femtometre",CHOICE_WAVE_NUMBER},
+        {"fm⁻¹","unit.per-femtometre",CHOICE_WAVE_NUMBER},
+        {"m^{-1}","unit.per-metre",CHOICE_WAVE_NUMBER},{"m^-1","unit.per-metre",CHOICE_WAVE_NUMBER},
+        {"m⁻¹","unit.per-metre",CHOICE_WAVE_NUMBER},
         {"km","unit.kilometre",CHOICE_LENGTH},{"cm","unit.centimetre",CHOICE_LENGTH},
         {"mm","unit.millimetre",CHOICE_LENGTH},{"µm","unit.micrometre",CHOICE_LENGTH},
         {"μm","unit.micrometre",CHOICE_LENGTH},{"um","unit.micrometre",CHOICE_LENGTH},
@@ -1904,6 +2032,16 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"c","unit.light-speed",CHOICE_LIGHT_SPEED},
         {"mc^2","unit.reference-rest-energy",CHOICE_REST_ENERGY_RATIO},
         {"mc²","unit.reference-rest-energy",CHOICE_REST_ENERGY_RATIO},
+        {"degrees","unit.degree",CHOICE_ANGLE},{"degree","unit.degree",CHOICE_ANGLE},
+        {"deg","unit.degree",CHOICE_ANGLE},{"°","unit.degree",CHOICE_ANGLE},{"度","unit.degree",CHOICE_ANGLE},
+        {"radians","unit.radian",CHOICE_ANGLE},{"radian","unit.radian",CHOICE_ANGLE},
+        {"rad","unit.radian",CHOICE_ANGLE},{"ラジアン","unit.radian",CHOICE_ANGLE},
+        {"MV","unit.megavolt",CHOICE_VOLTAGE},{"kV","unit.kilovolt",CHOICE_VOLTAGE},
+        {"V","unit.volt",CHOICE_VOLTAGE},{"ボルト","unit.volt",CHOICE_VOLTAGE},
+        {"mT","unit.millitesla",CHOICE_MAGNETIC_FIELD},{"T","unit.tesla",CHOICE_MAGNETIC_FIELD},
+        {"テスラ","unit.tesla",CHOICE_MAGNETIC_FIELD},
+        {"revolutions",NULL,CHOICE_NUMBER},{"turns",NULL,CHOICE_NUMBER},
+        {"loops",NULL,CHOICE_NUMBER},{"ループ",NULL,CHOICE_NUMBER},{"周",NULL,CHOICE_NUMBER},
         {"percent",NULL,CHOICE_PERCENT},{"%",NULL,CHOICE_PERCENT}
     };
     ScienceSpan suffix = choice_trim(*span);
@@ -2826,44 +2964,52 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
 
 static bool relation_text(ScienceSpan source,char *out,size_t capacity)
 {
+    static const struct { const char *source,*ascii; } notation[]={
+        {"λ","lambda"},{"\\lambda","lambda"},{"₁","1"},{"₂","2"},
+        {"≤","<="},{"≥",">="},{"≪","<<"},{"≫",">>"},{"∼","~"},{"≈","~"},
+        {"\\leq","<="},{"\\geq",">="},{"\\ll","<<"},{"\\gg",">>"},
+        {"\\sim","~"},{"\\approx","~"}
+    };
     size_t used=0;
     source=choice_trim(source);
     for (const char *at=source.begin;at<source.end;) {
-        if (choice_space(*at)) { ++at; continue; }
-        if ((size_t)(source.end-at)>=2u && (unsigned char)at[0]==0xCEu && (unsigned char)at[1]==0xBBu) {
-            if (capacity-used<6u) return false;
-            memcpy(out+used,"lambda",6u); used+=6u; at+=2; continue;
-        }
-        if ((size_t)(source.end-at)>=3u && (unsigned char)at[0]==0xE2u &&
-            (unsigned char)at[1]==0x82u && ((unsigned char)at[2]==0x81u || (unsigned char)at[2]==0x82u)) {
-            if (used+1u>=capacity) return false;
-            out[used++]=(unsigned char)at[2]==0x81u ? '1' : '2'; at+=3; continue;
-        }
-        if (*at=='_') { ++at; continue; }
-        if ((size_t)(source.end-at)>=3u && (unsigned char)at[0]==0xE2u &&
-            (unsigned char)at[1]==0x89u && ((unsigned char)at[2]==0xA4u || (unsigned char)at[2]==0xA5u)) {
-            if (used+2u>=capacity) return false;
-            out[used++]= (unsigned char)at[2]==0xA4u ? '<' : '>';
-            out[used++]='='; at+=3; continue;
-        }
-        if (*at=='<' || *at=='>') {
-            if (used+1u>=capacity) return false;
-            out[used++]=*at++;
-            if (at<source.end && *at=='=') out[used++]=*at++;
+        if (choice_space(*at) || *at=='_' || *at=='{' || *at=='}' || *at=='$') {
+            ++at;
             continue;
         }
-        if ((unsigned char)*at<0x80u && ((*at>='a' && *at<='z') || (*at>='A' && *at<='Z') ||
-                                         (*at>='0' && *at<='9'))) {
-            if (used+1u>=capacity) return false;
-            char c=*at++;
-            out[used++]=c>='A' && c<='Z' ? (char)(c+('a'-'A')) : c;
+        const char *token=NULL;
+        for (size_t i=0;i<sizeof notation/sizeof *notation;++i) {
+            size_t n=strlen(notation[i].source);
+            if ((size_t)(source.end-at)<n || memcmp(at,notation[i].source,n)) continue;
+            if (at[0]=='\\' && at+n!=source.end && choice_word(at[n])) continue;
+            token=notation[i].ascii;
+            at+=n;
+            break;
+        }
+        if (token) {
+            size_t n=strlen(token);
+            if (n>=capacity-used) return false;
+            memcpy(out+used,token,n);
+            used+=n;
             continue;
         }
-        return false;
+        if (used+1u>=capacity || (!choice_word(*at) && *at!='<' && *at!='>' && *at!='=' && *at!='~'))
+            return false;
+        out[used++]=(char)choice_lower(*at++);
     }
     if (!used || used>=capacity) return false;
     out[used]='\0';
     return true;
+}
+
+static const char *relation_role(const char *identifier)
+{
+    static const struct { const char *word,*role; } roles[]={
+        {"ezeeman","ez"},{"zeeman","ez"},{"photon","ephoton"}
+    };
+    for (size_t i=0;i<sizeof roles/sizeof *roles;++i)
+        if (!strcmp(identifier,roles[i].word)) return roles[i].role;
+    return identifier;
 }
 
 static bool relation_equal(ScienceSpan candidate,const char *expected,bool *same)
@@ -2871,31 +3017,23 @@ static bool relation_equal(ScienceSpan candidate,const char *expected,bool *same
     char actual[128],wanted[128];
     if (!relation_text(candidate,actual,sizeof actual) ||
         !relation_text((ScienceSpan){expected,expected+strlen(expected)},wanted,sizeof wanted)) return false;
-    char *actual_op=strpbrk(actual,"<>");
-    char *wanted_op=strpbrk(wanted,"<>");
-    if (!actual_op || !wanted_op) return false;
-    size_t actual_operator=actual_op[1]=='=' ? 2u : 1u;
-    size_t wanted_operator=wanted_op[1]=='=' ? 2u : 1u;
-    if (strpbrk(actual_op+actual_operator,"<>") || strpbrk(wanted_op+wanted_operator,"<>")) return false;
-    char actual_left[64],actual_right[64],wanted_left[64],wanted_right[64];
-    size_t al=(size_t)(actual_op-actual), ar=strlen(actual)-(al+actual_operator);
-    size_t wl=(size_t)(wanted_op-wanted), wr=strlen(wanted)-(wl+wanted_operator);
-    if (!al || !ar || !wl || !wr || al>=sizeof actual_left || ar>=sizeof actual_right ||
-        wl>=sizeof wanted_left || wr>=sizeof wanted_right) return false;
-    memcpy(actual_left,actual,al); actual_left[al]='\0';
-    memcpy(actual_right,actual_op+actual_operator,ar); actual_right[ar]='\0';
-    memcpy(wanted_left,wanted,wl); wanted_left[wl]='\0';
-    memcpy(wanted_right,wanted_op+wanted_operator,wr); wanted_right[wr]='\0';
-    const char *actual_symbol=actual_op;
-    const char *wanted_symbol=wanted_op;
-    bool same_order=!strcmp(actual_left,wanted_left) && !strcmp(actual_right,wanted_right);
-    bool reversed=!strcmp(actual_left,wanted_right) && !strcmp(actual_right,wanted_left);
-    if (same_order) *same=actual_operator==wanted_operator && !memcmp(actual_symbol,wanted_symbol,actual_operator);
-    else if (reversed) {
-        char inverse= wanted_symbol[0]=='<' ? '>' : '<';
-        *same=actual_operator==wanted_operator && actual_symbol[0]==inverse &&
-              (wanted_operator==1u || actual_symbol[1]=='=');
-    } else *same=false;
+    char *actual_op=strpbrk(actual,"<>~="),*wanted_op=strpbrk(wanted,"<>~=");
+    if (!actual_op || !wanted_op || actual_op==actual || wanted_op==wanted) return false;
+    char a=*actual_op,w=*wanted_op;
+    char ar=(a=='<' || a=='>') && (actual_op[1]==a || actual_op[1]=='=') ? actual_op[1] : '\0';
+    char wr=(w=='<' || w=='>') && (wanted_op[1]==w || wanted_op[1]=='=') ? wanted_op[1] : '\0';
+    const char *actual_right=actual_op+1+(ar!=0);
+    const char *wanted_right=wanted_op+1+(wr!=0);
+    if (!*actual_right || !*wanted_right || strpbrk(actual_right,"<>~=") ||
+        strpbrk(wanted_right,"<>~=")) return false;
+    *actual_op=*wanted_op='\0';
+    const char *left=relation_role(actual),*right=relation_role(actual_right);
+    const char *target_left=relation_role(wanted),*target_right=relation_role(wanted_right);
+    bool same_order=!strcmp(left,target_left) && !strcmp(right,target_right);
+    bool reversed=!strcmp(left,target_right) && !strcmp(right,target_left);
+    char inverse=w=='<' ? '>' : w=='>' ? '<' : w;
+    *same=(same_order && a==w && ar==wr) ||
+          (reversed && a==inverse && ar==(wr==w ? inverse : wr));
     return true;
 }
 
@@ -3040,7 +3178,10 @@ typedef struct {
 
 struct ScienceFormula {
     const char *symbols[FORMULA_SYMBOL_LIMIT],*positive[FORMULA_SYMBOL_LIMIT],*positive_factors[FORMULA_SYMBOL_LIMIT];
+    const char *angle;
     size_t symbol_count,positive_count,factor_count,count;
+    struct { const char *name,*expression; } aliases[FORMULA_PART_LIMIT];
+    size_t alias_count;
     ScienceFormulaPart parts[FORMULA_PART_LIMIT];
 };
 
@@ -3065,6 +3206,19 @@ static bool formula_result(const MdJson *json,int object,ScienceFormula *formula
     int factors=md_json_get(json,object,"正値式");
     if (factors>=0 && !formula_result_symbols(json,factors,formula->positive_factors,&formula->factor_count))
         return false;
+    formula->angle=string_at(json,md_json_get(json,object,"角度"));
+    int aliases=md_json_get(json,object,"略記");
+    if (aliases>=0) {
+        if (!node_kind(json,aliases,MD_JSON_OBJECT) || size_of(json,aliases)>FORMULA_PART_LIMIT)
+            return false;
+        for (int item=json->nodes[aliases].child;item>=0;item=json->nodes[item].next) {
+            const char *expression=string_at(json,item);
+            if (!expression) return false;
+            size_t i=formula->alias_count++;
+            formula->aliases[i].name=json->nodes[item].key;
+            formula->aliases[i].expression=expression;
+        }
+    }
     formula->count=size_of(json,parts);
     if (!formula->count || formula->count>FORMULA_PART_LIMIT) return false;
     size_t i=0;
@@ -3105,7 +3259,7 @@ static bool formula_text_is(ScienceSpan text,const char *word)
 }
 
 /* Square only after identifying the principal branch and exterior scale. */
-static bool formula_square(ScienceSpan expression,bool c_units,char *out,size_t capacity,
+static bool formula_square(const ScienceFormula *domain,ScienceSpan expression,bool c_units,char *out,size_t capacity,
                            bool *principal,bool *negative)
 {
     expression=formula_unwrap(expression);
@@ -3132,44 +3286,113 @@ static bool formula_square(ScienceSpan expression,bool c_units,char *out,size_t 
         if (close[1]!='*') return false;
         exterior=formula_unwrap((ScienceSpan){close+2,expression.end});
     }
-    bool c_factor=formula_text_is(exterior,"c");
-    if (exterior.begin!=exterior.end && !c_factor && !formula_text_is(exterior,"1")) return false;
-    const char *scale=c_factor && c_units ? "c^4*" : c_factor || c_units ? "c^2*" : "";
-    int bytes=snprintf(out,capacity,"%s(%.*s)",scale,(int)(close-(root+5)),root+5);
+    const char *factor="1";
+    if (exterior.begin!=exterior.end && !formula_text_is(exterior,"1")) {
+        factor=NULL;
+        for (size_t i=0;i<domain->positive_count;++i)
+            if (formula_text_is(exterior,domain->positive[i])) factor=domain->positive[i];
+        if (!factor) return false;
+    }
+    int bytes=snprintf(out,capacity,"%s%s^2*(%.*s)",c_units ? "c^2*" : "",factor,
+                       (int)(close-(root+5)),root+5);
     *principal=true;
     return bytes>0 && (size_t)bytes<capacity;
 }
 
-static bool formula_component_match(const ScienceFormula *formula,const ScienceFormulaPart *part,
-                                    ScienceSpan actual,bool c_units,bool *same)
+typedef enum { FORMULA_VALUE,FORMULA_C_UNITS,FORMULA_SQUARED,FORMULA_INVERSE_SQUARE } FormulaProjection;
+
+static bool expand_formula_names(const ScienceFormula *formula,ScienceSpan *source,char *out,size_t capacity)
 {
-    char squared[FORMULA_TEXT_LIMIT+24u],expected[FORMULA_TEXT_LIMIT+24u];
+    if (!formula->alias_count) return true;
+    size_t used=0;
+    for (const char *at=source->begin;at<source->end;) {
+        const char *end=at+1;
+        if (choice_word(*at)) while (end<source->end && choice_word(*end)) ++end;
+        const char *name=NULL;
+        for (size_t i=0;i<formula->alias_count;++i)
+            if (formula_text_is((ScienceSpan){at,end},formula->aliases[i].name))
+                name=formula->aliases[i].expression;
+        if (name) {
+            int length=snprintf(out+used,capacity-used,"(%s)",name);
+            if (length<0 || (size_t)length>=capacity-used) return false;
+            used+=(size_t)length;
+        } else {
+            size_t length=(size_t)(end-at);
+            if (length>=capacity-used) return false;
+            memcpy(out+used,at,length);
+            used+=length;
+        }
+        at=end;
+    }
+    *source=(ScienceSpan){out,out+used};
+    return true;
+}
+
+static bool formula_component_match(const ScienceFormula *formula,const ScienceFormulaPart *part,
+                                    ScienceSpan actual,FormulaProjection projection,bool *same)
+{
+    char squared[FORMULA_TEXT_LIMIT+24u],expected[FORMULA_TEXT_LIMIT+24u],expanded[FORMULA_TEXT_LIMIT];
+    if (!expand_formula_names(formula,&actual,expanded,sizeof expanded)) return false;
     const char *right=part->expression;
     bool principal=false,negative=false;
     if (part->principal_root) {
         bool expected_principal,expected_negative;
-        if (!formula_square(actual,c_units,squared,sizeof squared,&principal,&negative) ||
-            !formula_square((ScienceSpan){right,right+strlen(right)},false,expected,sizeof expected,
+        if (!formula_square(formula,(ScienceSpan){right,right+strlen(right)},false,expected,sizeof expected,
                             &expected_principal,&expected_negative) ||
             !expected_principal || expected_negative) return false;
-        actual=(ScienceSpan){squared,squared+strlen(squared)};
+        if (projection==FORMULA_INVERSE_SQUARE) {
+            int bytes=snprintf(squared,sizeof squared,"1/(%.*s)",(int)(actual.end-actual.begin),actual.begin);
+            if (bytes<=0 || (size_t)bytes>=sizeof squared) return false;
+            actual=(ScienceSpan){squared,squared+(size_t)bytes};
+        } else if (projection!=FORMULA_SQUARED) {
+            if (!formula_square(formula,actual,projection==FORMULA_C_UNITS,squared,sizeof squared,
+                                &principal,&negative)) return false;
+            actual=(ScienceSpan){squared,squared+strlen(squared)};
+        }
         right=expected;
     }
     if (!md_math_equivalent_rational_expressions(actual.begin,(size_t)(actual.end-actual.begin),
             right,strlen(right),formula->symbols,formula->symbol_count,formula->positive,formula->positive_count,
             formula->positive_factors,formula->factor_count,same)) return false;
-    if (part->principal_root && *same) {
+    if (part->principal_root && *same && (projection==FORMULA_VALUE || projection==FORMULA_C_UNITS)) {
         if (negative && principal) *same=false;
         else if (!principal) return false;
     }
     return true;
 }
 
+static bool formula_label(const ScienceFormulaPart *part,const char *label,FormulaProjection *projection)
+{
+    *projection=FORMULA_VALUE;
+    if (!label || !strcmp(label,part->name)) return true;
+    if (!part->principal_root) return !strcmp(part->name,"V") && !strcmp(label,"phi");
+    if (!strcmp(part->name,"vmax")) {
+        if (!strcmp(label,"v")) return true;
+        if (!strcmp(label,"vmax/c") || !strcmp(label,"v/c")) {
+            *projection=FORMULA_C_UNITS;
+            return true;
+        }
+    }
+    bool inverse=!strncmp(label,"1/",2u);
+    ScienceSpan span={label+(inverse?2:0),label+strlen(label)};
+    span=formula_unwrap(span);
+    const char *power=choice_character(span,'^');
+    ScienceSpan base={span.begin,power ? power : span.end};
+    if (!formula_text_is(base,part->name) &&
+        (strcmp(part->name,"d") || !formula_text_is(base,"d_hkl"))) return false;
+    if (!power) return !inverse;
+    if (!formula_text_is(formula_unwrap((ScienceSpan){power+1,span.end}),"2")) return false;
+    *projection=inverse ? FORMULA_INVERSE_SQUARE : FORMULA_SQUARED;
+    return true;
+}
+
 static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,bool *same)
 {
     char normalized[FORMULA_TEXT_LIMIT];
-    if (!md_science_normalize_formula(option.begin,(size_t)(option.end-option.begin),normalized,sizeof normalized))
-        return false;
+    size_t length=(size_t)(option.end-option.begin);
+    if (!(formula->angle ?
+          md_science_normalize_formula_with_angle(option.begin,length,formula->angle,normalized,sizeof normalized) :
+          md_science_normalize_formula(option.begin,length,normalized,sizeof normalized))) return false;
     char *cursor=normalized;
     unsigned matched=0;
     for (size_t i=0;i<formula->count;++i) {
@@ -3181,7 +3404,7 @@ static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,b
         if (equal) *equal='\0';
         char *expression=equal ? equal+1 : cursor;
         if (!*expression) return false;
-        for (char *at=expression;formula->count==1u && *at;++at)
+        for (char *at=expression;!strcmp(formula->parts[0].name,"vmax") && *at;++at)
             if (*at=='A') *at='a'; /* The amplitude is commonly written A or a. */
         ScienceSpan value={expression,expression+strlen(expression)};
         bool compared=false,found=false;
@@ -3189,12 +3412,10 @@ static bool formula_candidate(ScienceSpan option,const ScienceFormula *formula,b
             unsigned bit=1u<<(unsigned)j;
             const ScienceFormulaPart *part=&formula->parts[j];
             if (matched&bit) continue;
-            bool c_units=equal && part->principal_root && (!strcmp(cursor,"vmax/c") || !strcmp(cursor,"v/c"));
-            bool alias=equal && (part->principal_root ? !strcmp(cursor,"v") :
-                                 (!strcmp(part->name,"V") && !strcmp(cursor,"phi")));
-            if (equal && strcmp(cursor,part->name) && !c_units && !alias) continue;
+            FormulaProjection projection;
+            if (!formula_label(part,equal ? cursor : NULL,&projection)) continue;
             bool identical;
-            if (!formula_component_match(formula,part,value,c_units,&identical)) continue;
+            if (!formula_component_match(formula,part,value,projection,&identical)) continue;
             compared=true;
             if (identical) {
                 matched|=bit;
@@ -3943,6 +4164,168 @@ static bool conditional_choice(MdKnowledge *pack,const char *source,ScienceSpan 
     return true;
 }
 
+static bool named_assignment(ScienceSpan prefix,char symbol)
+{
+    prefix=choice_trim(prefix);
+    if (prefix.begin==prefix.end || prefix.end[-1]!='=') return false;
+    --prefix.end;
+    prefix=choice_trim(prefix);
+    return prefix.end!=prefix.begin && prefix.end[-1]==symbol &&
+           (prefix.end-prefix.begin==1 || !choice_word(prefix.end[-2]));
+}
+
+static bool loop_factor_exponent(ScienceSpan question,long *exponent)
+{
+    bool found=false;
+    for (const char *at=question.begin;at<question.end;++at) {
+        if (*at!='(') continue;
+        ScienceSpan cursor={at+1,question.end};
+        Scalar factor;
+        if (!choice_scalar(&cursor,&factor) || !scalar_equal(&factor,&(Scalar){"4"})) continue;
+        (void)choice_token(&cursor,"*");
+        if ((!choice_token(&cursor,"pi") && !choice_token(&cursor,"π") && !choice_token(&cursor,"\\pi")) ||
+            !choice_token(&cursor,")")) continue;
+        if (found) return false;
+        ScienceSpan prefix=choice_trim((ScienceSpan){question.begin,at});
+        const char tex[]="\\frac{1}{";
+        bool inverse=(prefix.begin!=prefix.end && prefix.end[-1]=='/') ||
+                     ((size_t)(prefix.end-prefix.begin)>=sizeof(tex)-1u &&
+                      !memcmp(prefix.end-(sizeof(tex)-1u),tex,sizeof(tex)-1u));
+        long power=1L;
+        if (choice_token(&cursor,"^")) {
+            char close=0;
+            if (choice_token(&cursor,"{")) close='}';
+            else if (choice_token(&cursor,"(")) close=')';
+            cursor=choice_trim(cursor);
+            if (!choice_exponent(&cursor,&power)) return false;
+            cursor=choice_trim(cursor);
+            if (close && (cursor.begin==cursor.end || *cursor.begin!=close)) return false;
+            if (!close && cursor.begin!=cursor.end && *cursor.begin=='.' &&
+                cursor.end-cursor.begin>1 && choice_digit(cursor.begin[1])) return false;
+        }
+        *exponent=inverse ? -power : power;
+        found=true;
+    }
+    return found;
+}
+
+static const char *choice_loop_count(ScienceSpan question,MdWriter *data,ChoiceNumber *values)
+{
+    if (!choice_phrase(question,"how many loops") && !choice_phrase(question,"number of loops") &&
+        !choice_phrase(question,"ループ数")) return NULL;
+    long exponent;
+    if (!loop_factor_exponent(question,&exponent)) return NULL;
+    const ChoiceNumber *dimension=NULL;
+    size_t count=choice_observations(question,values);
+    for (size_t i=0;i<count;++i) {
+        const ChoiceNumber *v=&values[i];
+        ScienceSpan suffix=choice_trim((ScienceSpan){v->end,question.end});
+        ScienceSpan prefix={i ? values[i-1u].end : question.begin,v->begin};
+        if (v->dimension==CHOICE_NUMBER &&
+            (choice_prefix(suffix,"-dimension") || choice_prefix(suffix,"dimensions") ||
+             choice_prefix(suffix,"次元") || named_assignment(prefix,'D'))) {
+            if (dimension) return NULL;
+            dimension=v;
+        }
+    }
+    /* Historical convention for unqualified loop-prefactor questions. */
+    long d=4;
+    if (dimension && (!bounded_integer(&dimension->value,&d) || d<=0L)) return NULL;
+    char json[192];
+    int bytes=snprintf(json,sizeof json,"{\"モデル\":\"ループ積分の次数\",\"因子の指数\":%ld,\"時空次元\":%ld}",
+                       exponent,d);
+    if (bytes<=0 || (size_t)bytes>=sizeof json) return NULL;
+    md_write(data,json);
+    return "ループ数";
+}
+
+static bool phase_order(ScienceSpan prefix,long *order)
+{
+    prefix=choice_trim(prefix);
+    if (prefix.begin==prefix.end || prefix.end[-1]!='=') return false;
+    --prefix.end;
+    for (const char *at=prefix.begin;at<prefix.end;++at) {
+        if (at!=prefix.begin && choice_word(at[-1])) continue;
+        ScienceSpan label={at,prefix.end};
+        if (!choice_token(&label,"\\delta") && !choice_token(&label,"delta") &&
+            !choice_token(&label,"δ")) continue;
+        (void)choice_token(&label,"_");
+        bool braces=choice_token(&label,"{");
+        label=choice_trim(label);
+        long value;
+        if (label.begin==label.end || !choice_digit(*label.begin) ||
+            !choice_exponent(&label,&value) || (braces && !choice_token(&label,"}"))) continue;
+        label=choice_trim(label);
+        if (label.begin==label.end) {
+            *order=value;
+            return true;
+        }
+    }
+    return false;
+}
+
+static const char *choice_forward_scattering(ScienceSpan question,MdWriter *data,
+                                             ChoiceMeasure *measure,ChoiceNumber *values,
+                                             const ChoiceReference **reference)
+{
+    if (!(choice_phrase(question,"phase shifts") || choice_phrase(question,"位相差")) ||
+        !(choice_phrase(question,"imaginary part") || choice_phrase(question,"虚部")) ||
+        !(choice_phrase(question,"forward") || choice_phrase(question,"f(0)") ||
+          choice_phrase(question,"前方散乱")) ||
+        !(choice_phrase(question,"elastic") || choice_phrase(question,"弾性散乱"))) return NULL;
+    size_t count=choice_observations(question,values),phase_count=0;
+    const ChoiceNumber *wave=NULL,*kinetic=NULL;
+    const ChoiceNumber *phases[SCIENCE_CHOICE_NUMBERS];
+    long orders[SCIENCE_CHOICE_NUMBERS];
+    for (size_t i=0;i<count;++i) {
+        const ChoiceNumber *v=&values[i];
+        ScienceSpan prefix={i ? values[i-1u].end : question.begin,v->begin};
+        if (v->dimension==CHOICE_WAVE_NUMBER && !wave) wave=v;
+        else if (v->dimension==CHOICE_ENERGY && !kinetic &&
+                 (choice_phrase(prefix,"kinetic energy") || choice_phrase(prefix,"elastic scattering of") ||
+                  choice_phrase(prefix,"運動エネルギー"))) kinetic=v;
+        else if (v->dimension==CHOICE_ANGLE && phase_order(prefix,&orders[phase_count]))
+            phases[phase_count++]=v;
+        else if (v->dimension==CHOICE_NUMBER && scalar_equal(&v->value,&zero) &&
+                 v->begin-question.begin>=2 && choice_lower(v->begin[-2])=='f' && v->begin[-1]=='(' &&
+                 v->end<question.end && *v->end==')') continue;
+        else return NULL;
+    }
+    if (!phase_count || ((wave!=NULL)==(kinetic!=NULL)) ||
+        (kinetic && !choice_phrase(question,"electron") && !choice_phrase(question,"electrons") &&
+         !choice_phrase(question,"電子"))) return NULL;
+    unsigned classical=premise_presence(question,"nonrelativistic",NULL) |
+                       premise_presence(question,"non-relativistic",NULL) |
+                       premise_presence(question,"非相対論",NULL);
+    md_write(data,"{\"モデル\":\"前方散乱の虚部\"");
+    if (wave) {
+        md_write(data,",\"波数\":");
+        write_quantity(data,&wave->value,wave->unit);
+    } else {
+        md_write(data,",\"入射運動エネルギー\":");
+        write_quantity(data,&kinetic->value,kinetic->unit);
+        md_write(data,",\"静止エネルギー\":");
+        write_quantity(data,&electron_rest_energy.value,electron_rest_energy.unit);
+        *reference=&electron_rest_energy;
+        if (classical==PREMISE_AFFIRMED) md_write(data,",\"分散関係\":\"非相対論\"");
+    }
+    md_write(data,",\"位相差\":[");
+    for (size_t i=0;i<phase_count;++i) {
+        char part[64];
+        int bytes=snprintf(part,sizeof part,"%s{\"角運動量\":%ld,\"角度\":",i ? "," : "",orders[i]);
+        if (bytes<=0 || (size_t)bytes>=sizeof part) return NULL;
+        md_write(data,part);
+        write_quantity(data,&phases[i]->value,phases[i]->unit);
+        md_write(data,"}");
+    }
+    md_write(data,"]}");
+    *measure=COMPARE_LENGTH;
+    return "前方散乱振幅の虚部";
+}
+
+#include "science_field_formulas.h"
+#include "science_magnetic.h"
+
 static const char *choice_relativistic_formula(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
 {
     unsigned oscillator=premise_presence(question,"relativistic harmonic oscillator",NULL) |
@@ -4001,6 +4384,10 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     else {
         data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
         answer = choice_relativistic_formula(question,&data,&measure);
+        if (!answer) answer=choice_field_formula(question,&data,&measure);
+        if (!answer) answer=choice_magnetic_model(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference);
+        if (!answer) answer=choice_loop_count(question,&data,workspace->numbers);
         if (!answer) answer = choice_model(question,&data,&measure,conditional);
         if (!answer) {
             data=(MdWriter){workspace->document,0,sizeof workspace->document,true};

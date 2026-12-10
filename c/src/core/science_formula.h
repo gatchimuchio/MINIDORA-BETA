@@ -8,6 +8,7 @@
 /* A bounded presentation adapter. Physical domains and identities are checked by the caller. */
 typedef struct {
     const char *at,*end;
+    const char *angle;
     char *out;
     size_t used,capacity;
 } MdFormulaText;
@@ -185,7 +186,8 @@ static bool formula_write_name(MdFormulaText *text,char name[65],size_t bytes,bo
     }
     /* Juxtaposition of single-letter quantities in conventional physics notation. */
     for (size_t i=0;i<bytes;++i)
-        if (!strchr("AckdDmqrv",name[i])) return formula_write(text,name,bytes);
+        if (!strchr("AckdDmqrv",name[i]) && !(text->angle && strchr("hl",name[i])))
+            return formula_write(text,name,bytes);
     if (bare_divisor && bytes>1u) return false;
     for (size_t i=0;i<bytes;++i) {
         if (i && !formula_put(text,"*")) return false;
@@ -224,8 +226,94 @@ static bool formula_number(MdFormulaText *text)
     return formula_write(text,first,(size_t)(text->at-first));
 }
 
+/* Read exponents attached to a trigonometric symbol or its argument. */
+static bool formula_angle_exponent(MdFormulaText *text,unsigned *power,bool *present)
+{
+    static const char *const superscript[]={"⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"};
+    MdFormulaText cursor=*text;
+    (void)formula_gap(&cursor);
+    *present=false;
+    *power=0u;
+    if (formula_take(&cursor,"^")) {
+        (void)formula_gap(&cursor);
+        char close='\0';
+        if (formula_take(&cursor,"{")) close='}';
+        else if (formula_take(&cursor,"(")) close=')';
+        (void)formula_gap(&cursor);
+        const char *digits=cursor.at;
+        while (cursor.at!=cursor.end && formula_digit(*cursor.at)) {
+            *power=*power*10u+(unsigned)(*cursor.at++-'0');
+            if (*power>32u) return false;
+        }
+        if (digits==cursor.at) return false;
+        if (close) {
+            (void)formula_gap(&cursor);
+            if (cursor.at==cursor.end || *cursor.at++!=close) return false;
+        }
+        *present=true;
+    } else {
+        for (;;) {
+            unsigned digit=0;
+            while (digit<10u && !formula_take(&cursor,superscript[digit])) ++digit;
+            if (digit==10u) break;
+            *power=*power*10u+digit;
+            if (*power>32u) return false;
+            *present=true;
+        }
+    }
+    if (*present) *text=cursor;
+    return true;
+}
+
+static bool formula_angle_argument(MdFormulaText *text)
+{
+    (void)formula_gap(text);
+    bool sized=formula_command(text,"\\left") || formula_command(text,"\\bigl");
+    if (sized) (void)formula_gap(text);
+    char close='\0';
+    if (formula_take(text,"(")) close=')';
+    else if (formula_take(text,"{")) close='}';
+    else if (formula_take(text,"[")) close=']';
+    (void)formula_gap(text);
+    if (sized && !close) return false;
+    bool spelled=formula_command(text,text->angle);
+    if (!spelled && formula_take(text,"\\")) spelled=formula_command(text,text->angle);
+    if (!spelled && !strcmp(text->angle,"alpha")) spelled=formula_take(text,"α");
+    if (!spelled || (text->at!=text->end && (formula_digit(*text->at) || *text->at=='_'))) return false;
+    if (close) {
+        (void)formula_gap(text);
+        if (sized && !formula_command(text,"\\right") && !formula_command(text,"\\bigr")) return false;
+        if (sized) (void)formula_gap(text);
+        if (text->at==text->end || *text->at++!=close) return false;
+    }
+    return true;
+}
+
+/* Within a declared angle domain, t is its cosine and sin^2(angle)=1-t^2. */
+static bool formula_trig(MdFormulaText *text,bool sine)
+{
+    unsigned power;
+    bool present;
+    if (!formula_angle_exponent(text,&power,&present) || !formula_angle_argument(text) ||
+        (!present && !formula_angle_exponent(text,&power,&present))) return false;
+    if (!present) power=1u;
+    if (sine && (power%2u)) return false;
+    if (sine) power/=2u;
+    if (!formula_put(text,sine ? "((1-t^2)" : "(t")) return false;
+    if (power!=1u) {
+        char digits[2]={(char)('0'+power/10u),(char)('0'+power%10u)};
+        if (!formula_put(text,"^") ||
+            !formula_write(text,digits+(power<10u ? 1u : 0u),power<10u ? 1u : 2u)) return false;
+    }
+    return formula_put(text,")");
+}
+
 static bool formula_atom(MdFormulaText *text,unsigned depth,bool *bare_divisor)
 {
+    if (text->angle && (formula_command(text,"\\cos") || formula_command(text,"cos")))
+        return formula_trig(text,false);
+    if (text->angle && (formula_command(text,"\\sin") || formula_command(text,"sin")))
+        return formula_trig(text,true);
     if (formula_command(text,"\\frac") || formula_command(text,"\\dfrac") ||
         formula_command(text,"\\tfrac")) {
         *bare_divisor=false;
@@ -347,13 +435,20 @@ static bool formula_symbols(MdFormulaText *text,char close,unsigned depth)
     }
 }
 
-static bool md_science_normalize_formula(const char *source,size_t length,char *out,size_t capacity)
+static bool md_science_normalize_formula_with_angle(const char *source,size_t length,const char *angle,
+                                                    char *out,size_t capacity)
 {
-    if (!source || !out || !length || length>8192u || !capacity || memchr(source,0,length)) return false;
-    MdFormulaText text={.at=source,.end=source+length,.out=out,.capacity=capacity};
+    if (!source || !out || !length || length>8192u || !capacity || (angle && !*angle) ||
+        memchr(source,0,length)) return false;
+    MdFormulaText text={.at=source,.end=source+length,.angle=angle,.out=out,.capacity=capacity};
     if (!formula_symbols(&text,'\0',0u)) return false;
     out[text.used]='\0';
     return true;
+}
+
+static bool md_science_normalize_formula(const char *source,size_t length,char *out,size_t capacity)
+{
+    return md_science_normalize_formula_with_angle(source,length,NULL,out,capacity);
 }
 
 #endif
