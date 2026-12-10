@@ -319,7 +319,7 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --state FILE --read-binary-result last|JUDGMENT_ID > output.bin") &&
            put_line(stream, "       minidora --state FILE --read-document-original EVIDENCE_ID > original.pdf") &&
            put_line(stream, "       minidora --version") &&
-           put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N] [--multiline]") &&
+           put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N] [--allow-wasm-execution] [--multiline]") &&
            put_line(stream, "       minidora --state FILE --lookup-input ID [--input-version N]") &&
            put_line(stream, "       minidora --profiles EXISTING_DIR [--profile-wasm] [--document FILE] [--state FILE]") &&
            put_line(stream, "       minidora [--allow-wasm-execution] [--jsonl | --multiline] [--state FILE]") &&
@@ -951,8 +951,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
     if (((input_version || supplied_turn) && !keyed) || (keyed &&
         (!stored || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
-         document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history || allow_wasm_execution ||
-         result_id || branch_info || page || (lookup_input && (effect_requested || web_host_count || web_bytes || web_start_limited ||
+         document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history ||
+         result_id || branch_info || page || (lookup_input && (allow_wasm_execution || effect_requested || web_host_count || web_bytes || web_start_limited ||
          news_feed_count || supplied_turn || structured))))) {
         (void)usage(stderr);return MD_REJECTED;
     }
@@ -1232,6 +1232,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
 
     bool output_json = output_format ? !strcmp(output_format,"jsonl") : structured;
     if (keyed) {
+        if (input_id && allow_wasm_next) {
+            md_session_allow_wasm_once(session);
+            allow_wasm_next=false;
+        }
         MdResult result={0};
         unsigned version=input_version?input_version:1u;
         MdStatus status=lookup_input ? md_session_lookup_input(session,lookup_input,version,&result) :

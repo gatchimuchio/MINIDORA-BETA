@@ -179,7 +179,7 @@ On Windows or a Linux build with HTTPS enabled, start with `--state news.jsonl -
 
 ## Retrying a request
 
-Pass `--state chat.jsonl --input-id task-27 --input-version 1` to submit one line with an identity you can reuse across restarts. Repeating the same ID, version and content returns the recorded response. Use `--lookup-input task-27 --input-version 1` to retrieve it without submitting any input or granting file or network access; an unknown ID/version pair returns JSON `null`. An ID belongs to its actor and case. To submit only if the case is still at a known turn, add `--expected-turn N`. A recorded conflict or interrupted request stays visible when queried. Start a new request with a distinct ID when you intend a second action.
+Pass `--state chat.jsonl --input-id task-27 --input-version 1` to submit one line with an identity you can reuse across restarts. Repeating the same ID, version and content returns the recorded response. Use `--lookup-input task-27 --input-version 1` to retrieve it without submitting any input or granting file or network access; an unknown ID/version pair returns JSON `null`. An ID belongs to its actor and case. To submit only if the case is still at a known turn, add `--expected-turn N`. A keyed request that runs WebAssembly can use `--allow-wasm-execution` for that submission; lookup-only requests do not accept execution permission. A recorded conflict or interrupted request stays visible when queried. Start a new request with a distinct ID when you intend a second action.
 
 ## Comparing documents and correcting functions
 
