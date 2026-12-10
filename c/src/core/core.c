@@ -16850,7 +16850,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             memcpy(change->id,jid,strlen(jid)+1);
         }
     } else if (operation == OP_UNKNOWN) {
-        science_candidate=str_is(j,op_name,"未解決");
+        science_candidate=true;
         reason = details.quantity_goal ? "QUANTITY_PREMISE_REQUIRED" :
                  str_is(j,op_name,"未解決") ? "MEANING_NOT_BOUND" : "OPERATION_NOT_AVAILABLE";
         if (property_end) {
