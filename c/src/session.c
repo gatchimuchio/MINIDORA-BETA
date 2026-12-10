@@ -1992,6 +1992,11 @@ static bool executes_wasm(const MdJson *j,int op)
     const char *name=text_field(j,op,"演算");
     if (!name) return false;
     if (!strcmp(name,"WASM実行")) return true;
+    if (!strcmp(name,"WASM CSV集計")) {
+        int definition=md_json_get(j,op,"定義");
+        int run=md_json_get(j,definition,"実行");
+        if (run>=0 && j->nodes[run].kind==MD_JSON_TRUE) return true;
+    }
     if (strcmp(name,"複合")) return false;
     int parts=md_json_get(j,op,"部分");
     if (parts<0 || j->nodes[parts].kind!=MD_JSON_ARRAY) return false;
