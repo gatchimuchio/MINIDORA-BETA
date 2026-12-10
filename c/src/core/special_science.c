@@ -861,39 +861,100 @@ static bool scalar_pair(Model *model, int array, Scalar out[2])
     return model_number(model,first,&out[0]) && model_number(model,model->input->nodes[first].next,&out[1]);
 }
 
+static bool lorentz_radicand(Model *model,const Scalar *speed,Scalar *squared,Scalar *radicand)
+{
+    return scalar_op(squared,speed,speed,MD_MATH_MULTIPLY) &&
+           scalar_op(radicand,&one,squared,MD_MATH_SUBTRACT) &&
+           model_domain(model,scalar_positive(radicand));
+}
+
+static void write_approximation(Model *model,MdWriter *writer)
+{
+    model->approximate=true;
+    md_write(writer,",\"精度\":\"倍精度浮動小数点による近似\"");
+}
+
+static bool read_energy(Model *model,int node,const char **base,Scalar *energy);
+
 static bool collinear_relativity(Model *model, int data, MdWriter *writer)
 {
     const MdJson *json = model->input;
-    int optional = md_json_get(json,data,"静止エネルギー比");
+    int ratios=md_json_get(json,data,"静止エネルギー比");
+    int quantities=md_json_get(json,data,"静止エネルギー");
+    int evaluate=md_json_get(json,data,"数値評価");
+    int motion=md_json_get(json,data,"光速比");
+    if (!node_kind(json,motion,MD_JSON_ARRAY) || (quantities>=0 && ratios>=0) ||
+        (evaluate>=0 && !node_kind(json,evaluate,MD_JSON_TRUE)))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    size_t count=size_of(json,motion);
+    int rest=ratios>=0 ? ratios : quantities;
+    if (!count || count>2u || (count==1u && rest<0) || (evaluate>=0 && rest<0) ||
+        !model_shape(model,data,MD_JSON_OBJECT,2u+(rest>=0)+(evaluate>=0)) ||
+        (rest>=0 && !model_shape(model,rest,MD_JSON_ARRAY,count)))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+
     Scalar speeds[2], energy[2], roots[2];
-    if (!model_shape(model,data,MD_JSON_OBJECT,optional < 0 ? 2u : 3u) ||
-        !scalar_pair(model,md_json_get(json,data,"光速比"),speeds) ||
-        (optional >= 0 && !scalar_pair(model,optional,energy))) return false;
-    for (size_t i = 0; i < 2u; ++i) {
+    const char *unit=NULL;
+    int rest_item=rest<0 ? -1 : json->nodes[rest].child;
+    size_t i=0;
+    for (int node=json->nodes[motion].child;node>=0;node=json->nodes[node].next,++i) {
         Scalar squared;
-        if (!scalar_op(&squared,&speeds[i],&speeds[i],MD_MATH_MULTIPLY) ||
-            !scalar_op(&roots[i],&one,&squared,MD_MATH_SUBTRACT) ||
-            !model_domain(model,scalar_positive(&roots[i]) && (optional < 0 || scalar_positive(&energy[i])))) return false;
+        if (!model_number(model,node,&speeds[i]) || !lorentz_radicand(model,&speeds[i],&squared,&roots[i]))
+            return false;
+        if (rest_item<0) continue;
+        if (!(quantities>=0 ? read_energy(model,rest_item,&unit,&energy[i]) :
+                              model_number(model,rest_item,&energy[i])) ||
+            !model_domain(model,scalar_positive(&energy[i]))) return false;
+        rest_item=json->nodes[rest_item].next;
     }
-    Scalar difference, product, denominator, relative;
-    if (!scalar_op(&difference,&speeds[0],&speeds[1],MD_MATH_SUBTRACT) ||
-        !scalar_op(&product,&speeds[0],&speeds[1],MD_MATH_MULTIPLY) ||
-        !scalar_op(&denominator,&one,&product,MD_MATH_SUBTRACT) ||
-        !scalar_op(&relative,&difference,&denominator,MD_MATH_DIVIDE)) return false;
-    if (relative.text[0] == '-') scalar_negative(&relative);
-    md_write(writer,",\"相対速さと光速の比\":");
-    write_scalar(writer,&relative);
-    md_write(writer,",\"速度の式\":\"|β1−β2|/(1−β1β2)\"");
-    if (optional >= 0) {
-        md_write(writer,",\"総エネルギー比\":{\"式\":\"Σ eᵢ/√(1−βᵢ²)\",\"項\":[");
-        for (size_t i = 0; i < 2u; ++i) {
-            md_write(writer,i ? ",{\"分子\":" : "{\"分子\":");
-            write_scalar(writer,&energy[i]);
+    Scalar relative;
+    if (count==2u) {
+        Scalar difference,product,denominator;
+        if (!scalar_op(&difference,&speeds[0],&speeds[1],MD_MATH_SUBTRACT) ||
+            !scalar_op(&product,&speeds[0],&speeds[1],MD_MATH_MULTIPLY) ||
+            !scalar_op(&denominator,&one,&product,MD_MATH_SUBTRACT) ||
+            !scalar_op(&relative,&difference,&denominator,MD_MATH_DIVIDE)) return false;
+        if (relative.text[0]=='-') scalar_negative(&relative);
+        md_write(writer,",\"相対速さと光速の比\":");
+        write_scalar(writer,&relative);
+        md_write(writer,",\"速度の式\":\"|β1−β2|/(1−β1β2)\"");
+    }
+    if (rest>=0) {
+        md_write(writer,unit ? ",\"総エネルギーの式\":" : ",\"総エネルギー比\":");
+        md_write(writer,"{\"式\":\"Σ eᵢ/√(1−βᵢ²)\",\"項\":[");
+        for (size_t at=0;at<count;++at) {
+            md_write(writer,at ? ",{\"分子\":" : "{\"分子\":");
+            if (unit) write_quantity(writer,&energy[at],unit);
+            else write_scalar(writer,&energy[at]);
             md_write(writer,",\"分母平方根の被開平数\":");
-            write_scalar(writer,&roots[i]);
+            write_scalar(writer,&roots[at]);
             md_write(writer,"}");
         }
         md_write(writer,"]}");
+    }
+    if (evaluate>=0) {
+        double sum=0.0;
+        for (size_t at=0;at<count;++at) {
+            double rest_energy,radicand;
+            if (!scalar_to_double(&energy[at],&rest_energy) || rest_energy<=0.0 ||
+                !scalar_to_double(&roots[at],&radicand) || radicand<=0.0)
+                return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+            sum+=rest_energy/sqrt(radicand);
+        }
+        Scalar total;
+        if (!scalar_from_double(sum,&total) || !scalar_positive(&total))
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        write_approximation(model,writer);
+        md_write(writer,",\"総エネルギー近似値\":");
+        if (unit) write_quantity(writer,&total,unit);
+        else write_scalar(writer,&total);
+        if (count==2u) {
+            md_write(writer,",\"比較値\":[");
+            write_quantity(writer,&relative,"unit.light-speed");
+            md_write(writer,",");
+            write_quantity(writer,&total,unit ? unit : "unit.reference-rest-energy");
+            md_write(writer,"]");
+        }
     }
     return writer->ok;
 }
@@ -919,7 +980,7 @@ static bool energy_unit(const char *unit, const char **base, Scalar *scale)
     return false;
 }
 
-static bool photon_energy(Model *model,int node,const char **base,Scalar *energy)
+static bool read_energy(Model *model,int node,const char **base,Scalar *energy)
 {
     Quantity q;
     const char *unit_base;
@@ -932,6 +993,38 @@ static bool photon_energy(Model *model,int node,const char **base,Scalar *energy
     return !strcmp(q.unit,*base) || prefix_factor(model,energy,q.unit,*base,&scale);
 }
 
+static bool equal_energy_photons(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    Scalar gamma,mass_ratio,minus,plus,momentum_squared,total,cosine_squared,cosine,opening;
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u) ||
+        !model_number(model,md_json_get(json,data,"入射ローレンツ因子"),&gamma) ||
+        !model_number(model,md_json_get(json,data,"標的対入射静止エネルギー比"),&mass_ratio) ||
+        !scalar_op(&minus,&gamma,&one,MD_MATH_SUBTRACT) ||
+        !model_domain(model,scalar_positive(&minus) && scalar_positive(&mass_ratio)) ||
+        !scalar_op(&plus,&gamma,&one,MD_MATH_ADD) ||
+        !scalar_op(&momentum_squared,&minus,&plus,MD_MATH_MULTIPLY) ||
+        !scalar_op(&total,&gamma,&mass_ratio,MD_MATH_ADD) ||
+        !scalar_op(&total,&total,&total,MD_MATH_MULTIPLY) ||
+        !scalar_op(&cosine_squared,&momentum_squared,&total,MD_MATH_DIVIDE) ||
+        !scalar_op(&opening,&cosine_squared,&cosine_squared,MD_MATH_ADD) ||
+        !scalar_op(&opening,&opening,&one,MD_MATH_SUBTRACT)) return false;
+    double squared;
+    if (!scalar_to_double(&cosine_squared,&squared) ||
+        !scalar_from_double(sqrt(squared),&cosine) ||
+        (scalar_positive(&cosine_squared) && !scalar_positive(&cosine)))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    md_write(writer,",\"方向余弦の二乗\":");
+    write_scalar(writer,&cosine_squared);
+    md_write(writer,",\"方向余弦\":");
+    write_scalar(writer,&cosine);
+    md_write(writer,",\"光子間角の余弦\":");
+    write_scalar(writer,&opening);
+    md_write(writer,",\"式\":\"cos θ=√(γ²−1)/(γ+r)\"");
+    write_approximation(model,writer);
+    return writer->ok;
+}
+
 static bool two_photon_threshold(Model *model,int data,MdWriter *writer)
 {
     const MdJson *j=model->input;
@@ -941,7 +1034,7 @@ static bool two_photon_threshold(Model *model,int data,MdWriter *writer)
     if (size_of(j,masses)>32u) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
     const char *unit=NULL;
     Scalar target,cosine,angular,lower,total=zero,denom,numerator,threshold;
-    if (!photon_energy(model,md_json_get(j,data,"標的光子エネルギー"),&unit,&target) ||
+    if (!read_energy(model,md_json_get(j,data,"標的光子エネルギー"),&unit,&target) ||
         !model_number(model,md_json_get(j,data,"交差角の余弦"),&cosine) ||
         !scalar_op(&angular,&one,&cosine,MD_MATH_SUBTRACT) ||
         !scalar_op(&lower,&one,&cosine,MD_MATH_ADD) ||
@@ -949,7 +1042,7 @@ static bool two_photon_threshold(Model *model,int data,MdWriter *writer)
         return false;
     for (int n=j->nodes[masses].child;n>=0;n=j->nodes[n].next) {
         Scalar rest;
-        if (!photon_energy(model,n,&unit,&rest) || !model_domain(model,rest.text[0]!='-') ||
+        if (!read_energy(model,n,&unit,&rest) || !model_domain(model,rest.text[0]!='-') ||
             !scalar_op(&total,&total,&rest,MD_MATH_ADD)) return false;
     }
     if (!model_domain(model,scalar_positive(&total)) ||
@@ -1267,7 +1360,7 @@ static bool two_fragment_energy_partition(Model *model, int data, MdWriter *writ
     const char *unit=NULL;
     int fraction_order_zero,fraction_order_one,ratio_order_one;
     if (!model_shape(model,data,MD_JSON_OBJECT,4u) ||
-        !photon_energy(model,md_json_get(json,data,"初期エネルギー"),&unit,&initial) ||
+        !read_energy(model,md_json_get(json,data,"初期エネルギー"),&unit,&initial) ||
         !model_number(model,md_json_get(json,data,"静止質量割合"),&fraction) ||
         !model_number(model,md_json_get(json,data,"質量比"),&ratio)) return false;
     if (!md_math_compare_literals(fraction.text,strlen(fraction.text),"0",1u,&fraction_order_zero) ||
@@ -1300,8 +1393,8 @@ static bool two_body_decay_kinematics(Model *model,int data,MdWriter *writer)
     Scalar parent,daughter,parent_squared,daughter_squared,difference,sum,denominator;
     Scalar momentum,energy,kinetic;
     if (!model_shape(model,data,MD_JSON_OBJECT,3u) ||
-        !photon_energy(model,md_json_get(json,data,"親の静止エネルギー"),&unit,&parent) ||
-        !photon_energy(model,md_json_get(json,data,"娘粒子の静止エネルギー"),&unit,&daughter) ||
+        !read_energy(model,md_json_get(json,data,"親の静止エネルギー"),&unit,&parent) ||
+        !read_energy(model,md_json_get(json,data,"娘粒子の静止エネルギー"),&unit,&daughter) ||
         !model_domain(model,scalar_positive(&parent) && parent.text[0]!='-' && daughter.text[0]!='-'))
         return false;
     if (!scalar_op(&parent_squared,&parent,&parent,MD_MATH_MULTIPLY) ||
@@ -1372,16 +1465,15 @@ static bool relativistic_distance(Model *model,int data,MdWriter *writer)
         if (!velocity_in_metres_per_second(model,speed,&a) ||
             !model_domain(model,a.text[0]!='-') ||
             !scalar_op(&ratio,&a,&light_speed,MD_MATH_DIVIDE)) return false;
-    } else if (!photon_energy(model,total,&unit,&a) ||
-               !photon_energy(model,rest,&unit,&b) ||
+    } else if (!read_energy(model,total,&unit,&a) ||
+               !read_energy(model,rest,&unit,&b) ||
                !model_domain(model,scalar_positive(&a) && scalar_positive(&b)) ||
                !scalar_op(&ratio,&a,&b,MD_MATH_DIVIDE)) return false;
-    if (!scalar_op(&squared,&ratio,&ratio,MD_MATH_MULTIPLY)) return false;
     if (speed>=0) {
-        if (!scalar_op(&radicand,&one,&squared,MD_MATH_SUBTRACT) ||
-            !model_domain(model,scalar_positive(&radicand)) ||
+        if (!lorentz_radicand(model,&ratio,&squared,&radicand) ||
             !scalar_op(&radicand,&squared,&radicand,MD_MATH_DIVIDE)) return false;
-    } else if (!scalar_op(&radicand,&squared,&one,MD_MATH_SUBTRACT) ||
+    } else if (!scalar_op(&squared,&ratio,&ratio,MD_MATH_MULTIPLY) ||
+               !scalar_op(&radicand,&squared,&one,MD_MATH_SUBTRACT) ||
                !model_domain(model,radicand.text[0]!='-')) return false;
 
     double beta_gamma_squared,tau,distance;
@@ -1396,7 +1488,7 @@ static bool relativistic_distance(Model *model,int data,MdWriter *writer)
     } else {
         const char *width_unit=NULL;
         double gamma;
-        if (!photon_energy(model,width,&width_unit,&value) ||
+        if (!read_energy(model,width,&width_unit,&value) ||
             !model_domain(model,scalar_positive(&value))) return false;
         if (!scalar_to_double(&value,&gamma) || gamma<=0.0)
             return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
@@ -1417,13 +1509,12 @@ static bool relativistic_distance(Model *model,int data,MdWriter *writer)
     }
     if ((distance==0.0 && scalar_positive(&radicand)) || !scalar_from_double(distance,&value))
         return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
-    model->approximate=true;
     md_write(writer,",\"移動距離\":");
     write_quantity(writer,&value,"unit.metre");
     md_write(writer,",\"式\":\"βγ c (");
     md_write(writer,proper_scale);
     md_write(writer,survival>=0 ? ")·(−ln p)\"" : ")\"");
-    md_write(writer,",\"精度\":\"倍精度浮動小数点による近似\"");
+    write_approximation(model,writer);
     return writer->ok;
 }
 
@@ -1495,6 +1586,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
     } models[] = {
         {"共線相対論","同一慣性系の共線速度。必要な静止エネルギー比には共通の基準を使う。",collinear_relativity},
         {"二光子反応閾値","真空中の二光子衝突。閾値で終状態粒子は重心系に対して静止。指定したエネルギーは同一単位系。",two_photon_threshold},
+        {"等エネルギー二光子","静止標的と入射粒子の全エネルギー・運動量を二光子が担う。同じエネルギーの光子を観測する慣性系で入射方向を基準にする。",equal_energy_photons},
         {"指数待ち時間","一定の発生率を持つ指数待ち時間。観測確率は観測間隔中の少なくとも一回の発生確率。",exponential_waiting},
         {"分光連星質量比","二体ケプラー軌道の二重線分光連星。二系の離心率と軌道傾斜角が等しい。",spectroscopic_mass_ratio},
         {"完全中和","入力が示す当量数で完全に中和し、指定モル反応熱を使う。混合や希釈の熱は含めない。",neutralization},
@@ -1540,7 +1632,7 @@ typedef struct { const char *begin, *end; } ScienceSpan;
 typedef enum {
     CHOICE_NUMBER, CHOICE_PERCENT, CHOICE_TIME, CHOICE_SPEED, CHOICE_ENERGY,
     CHOICE_TEMPERATURE, CHOICE_VOLUME, CHOICE_CONCENTRATION, CHOICE_MOLAR_HEAT,
-    CHOICE_LENGTH
+    CHOICE_LENGTH, CHOICE_LIGHT_SPEED, CHOICE_REST_ENERGY_RATIO
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
@@ -1551,7 +1643,7 @@ typedef struct {
     Scalar value;
     ChoiceDimension dimension;
     const char *unit;
-    const char *begin, *end;
+    const char *begin, *value_end, *end;
 } ChoiceNumber;
 
 typedef struct {
@@ -1776,6 +1868,9 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"μm","unit.micrometre",CHOICE_LENGTH},{"um","unit.micrometre",CHOICE_LENGTH},
         {"nm","unit.nanometre",CHOICE_LENGTH},{"fm","unit.femtometre",CHOICE_LENGTH},
         {"m","unit.metre",CHOICE_LENGTH},
+        {"c","unit.light-speed",CHOICE_LIGHT_SPEED},
+        {"mc^2","unit.reference-rest-energy",CHOICE_REST_ENERGY_RATIO},
+        {"mc²","unit.reference-rest-energy",CHOICE_REST_ENERGY_RATIO},
         {"percent",NULL,CHOICE_PERCENT},{"%",NULL,CHOICE_PERCENT}
     };
     ScienceSpan suffix = choice_trim(*span);
@@ -1795,7 +1890,7 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
     }
 }
 
-static size_t choice_observations(ScienceSpan question, ChoiceNumber *numbers)
+static size_t choice_observations_bounded(ScienceSpan question,ChoiceNumber *numbers,size_t capacity)
 {
     size_t count = 0;
     for (const char *at=question.begin; at != question.end; ++at) {
@@ -1805,9 +1900,14 @@ static size_t choice_observations(ScienceSpan question, ChoiceNumber *numbers)
             (at != question.begin && choice_word(at[-1])) ||
             (at-question.begin>=2 && at[-1]=='{' && at[-2]=='_')) continue;
         ScienceSpan rest = {at,question.end};
-        if (count == SCIENCE_CHOICE_NUMBERS) return 0;
+        if (count==capacity) {
+            Scalar excess;
+            if (choice_scalar(&rest,&excess)) return 0;
+            continue;
+        }
         ChoiceNumber *number = &numbers[count];
         if (!choice_scalar(&rest,&number->value)) continue;
+        number->value_end=rest.begin;
         choice_unit(&rest,number);
         number->begin=at;
         number->end=rest.begin;
@@ -1815,6 +1915,11 @@ static size_t choice_observations(ScienceSpan question, ChoiceNumber *numbers)
         at = rest.begin-1;
     }
     return count;
+}
+
+static size_t choice_observations(ScienceSpan question,ChoiceNumber *numbers)
+{
+    return choice_observations_bounded(question,numbers,SCIENCE_CHOICE_NUMBERS);
 }
 
 static bool assume_exponential_waiting(ScienceSpan question)
@@ -2068,6 +2173,138 @@ static bool bind_distance_model(ScienceSpan question,const ChoiceNumber *values,
     return data->ok;
 }
 
+static bool mass_number_role(ScienceSpan prefix)
+{
+    if (choice_phrase(prefix,"mass number") || choice_phrase(prefix,"質量数")) return true;
+    prefix=choice_trim(prefix);
+    if (prefix.begin==prefix.end || prefix.end[-1]!='=') return false;
+    --prefix.end;
+    prefix=choice_trim(prefix);
+    return prefix.begin!=prefix.end && prefix.end[-1]=='A' &&
+           (prefix.end-prefix.begin==1 || !choice_word(prefix.end[-2]));
+}
+
+static const char *bind_collinear_model(ScienceSpan question,const ChoiceNumber *values,size_t count,
+                                       MdWriter *data,ChoiceMeasure *measure)
+{
+    const ChoiceNumber *speed[2],*energy[2],*nucleons=NULL;
+    size_t speeds=0,energies=0;
+    bool relative=choice_phrase(question,"relative speed") || choice_phrase(question,"相対速度") ||
+                  choice_phrase(question,"相対速さ");
+    bool has_mass=choice_phrase(question,"masses") || choice_phrase(question,"mass") ||
+                  choice_phrase(question,"質量");
+    for (size_t i=0;i<count;++i) {
+        const ChoiceNumber *v=&values[i];
+        ScienceSpan prefix={i ? values[i-1u].end : question.begin,v->begin};
+        if (v->dimension==CHOICE_LIGHT_SPEED && speeds<2u) speed[speeds++]=v;
+        else if (v->dimension==CHOICE_ENERGY && energies<2u &&
+                 (choice_phrase(prefix,"rest energy") || choice_phrase(prefix,"rest energies") ||
+                  choice_phrase(prefix,"rest mass") || choice_phrase(prefix,"rest masses") ||
+                  choice_phrase(prefix,"静止エネルギー") || choice_phrase(prefix,"静止質量") ||
+                  (energies==1u && (choice_prefix(choice_trim(prefix),"and ") ||
+                                    choice_prefix(choice_trim(prefix),"と")))))
+            energy[energies++]=v;
+        else if (v->dimension==CHOICE_LENGTH && energies<2u && relative && has_mass &&
+                 !strcmp(v->unit,"unit.metre")) energy[energies++]=v;
+        else if (v->dimension==CHOICE_NUMBER && !nucleons && mass_number_role(prefix)) nucleons=v;
+        else return NULL;
+    }
+    if (speeds!=(relative ? 2u : 1u) || (nucleons ? (relative || energies) : energies!=speeds) ||
+        (!relative && energies && energy[0]->dimension!=CHOICE_ENERGY)) return NULL;
+    if (relative && energy[0]->dimension!=energy[1]->dimension) return NULL;
+    Scalar nucleus;
+    if (nucleons) {
+        long a;
+        /* Legacy approximate rest energy per nucleon, expressed in GeV. */
+        if (!bounded_integer(&nucleons->value,&a) || a<=0L ||
+            !scalar_op(&nucleus,&nucleons->value,&(Scalar){"1863/2000"},MD_MATH_MULTIPLY))
+            return NULL;
+    }
+    Scalar second;
+    if (relative) {
+        bool paired=speed[0]->begin<energy[1]->begin && energy[0]->begin<speed[1]->begin;
+        if (!paired && !choice_phrase(question,"respectively") && !choice_phrase(question,"それぞれ"))
+            return NULL;
+        unsigned same=premise_presence(question,"same direction",NULL) |
+                      premise_presence(question,"同じ方向",NULL);
+        unsigned opposite=premise_presence(question,"opposite directions",NULL) |
+                          premise_presence(question,"逆方向",NULL);
+        bool explicit_direction=((same | opposite)&PREMISE_AFFIRMED)!=0u;
+        bool signed_opposite=(speed[0]->value.text[0]=='-') != (speed[1]->value.text[0]=='-');
+        if (((same | opposite)&PREMISE_DENIED) ||
+            ((same&PREMISE_AFFIRMED) && ((opposite&PREMISE_AFFIRMED) || signed_opposite)) ||
+            (!explicit_direction && !signed_opposite)) return NULL;
+        second=speed[1]->value;
+        if ((opposite&PREMISE_AFFIRMED) && !signed_opposite) scalar_negative(&second);
+    }
+    bool quantity=nucleons || energy[0]->dimension==CHOICE_ENERGY;
+    md_write(data,"{\"モデル\":\"共線相対論\",\"数値評価\":true,\"光速比\":[");
+    write_scalar(data,&speed[0]->value);
+    if (relative) {
+        md_write(data,",");
+        write_scalar(data,&second);
+    }
+    md_write(data,quantity ? "],\"静止エネルギー\":[" : "],\"静止エネルギー比\":[");
+    if (nucleons) write_quantity(data,&nucleus,"unit.gigaelectronvolt");
+    else for (size_t i=0;i<energies;++i) {
+        if (i) md_write(data,",");
+        if (quantity) write_quantity(data,&energy[i]->value,energy[i]->unit);
+        else write_scalar(data,&energy[i]->value);
+    }
+    md_write(data,"]}");
+    *measure=relative ? COMPARE_TUPLE : COMPARE_ENERGY;
+    return relative ? "比較値" : "総エネルギー近似値";
+}
+
+static const char *bind_equal_energy_photons(ScienceSpan question,const ChoiceNumber *values,size_t count,
+                                             MdWriter *data)
+{
+    const bool along_beam=choice_phrase(question,"incident direction") ||
+                         choice_phrase(question,"beam direction") ||
+                         choice_phrase(question,"direction of the positron") ||
+                         choice_phrase(question,"direction of the incident positron") ||
+                         choice_phrase(question,"入射方向");
+    const bool opening=choice_phrase(question,"between the photons") ||
+                       choice_phrase(question,"between the two photons") ||
+                       choice_phrase(question,"光子間");
+    if (!count || count>2u || along_beam==opening ||
+        !((choice_phrase(question,"positron") && choice_phrase(question,"electron")) ||
+          (choice_phrase(question,"陽電子") && choice_phrase(question,"電子"))) ||
+        !(choice_phrase(question,"annihilation") || choice_phrase(question,"annihilates") ||
+          choice_phrase(question,"対消滅")) ||
+        !(choice_phrase(question,"two photons") || choice_phrase(question,"2 photons") ||
+          choice_phrase(question,"二つの光子") || choice_phrase(question,"二光子") ||
+          choice_phrase(question,"2光子")) ||
+        !(choice_phrase(question,"cosine") || choice_phrase(question,"cos") ||
+          choice_phrase(question,"余弦"))) return NULL;
+    const ChoiceNumber *factor=NULL;
+    for (size_t i=0;i<count;++i) {
+        const ChoiceNumber *v=&values[i];
+        if (v->dimension!=CHOICE_NUMBER) return NULL;
+        ScienceSpan suffix=choice_trim((ScienceSpan){v->end,question.end});
+        if (scalar_equal(&v->value,&(Scalar){"2"}) &&
+            (choice_prefix(suffix,"photons") || choice_prefix(suffix,"光子"))) continue;
+        if (factor) return NULL;
+        factor=v;
+    }
+    if (!factor) return NULL;
+    ScienceSpan prefix={question.begin,factor->begin};
+    if ((premise_presence(prefix,"lorentz factor",NULL) |
+         premise_presence(prefix,"ローレンツ因子",NULL))!=PREMISE_AFFIRMED ||
+        (premise_presence(question,"stationary electron",NULL) |
+         premise_presence(question,"electron","at rest") |
+         premise_presence(question,"静止電子",NULL) |
+         premise_presence(question,"静止した電子",NULL))!=PREMISE_AFFIRMED ||
+        (premise_presence(question,"equal energy",NULL) |
+         premise_presence(question,"same energy",NULL) |
+         premise_presence(question,"equal energies",NULL) |
+         premise_presence(question,"同じエネルギー",NULL))!=PREMISE_AFFIRMED) return NULL;
+    md_write(data,"{\"モデル\":\"等エネルギー二光子\",\"標的対入射静止エネルギー比\":1,\"入射ローレンツ因子\":");
+    write_scalar(data,&factor->value);
+    md_write(data,"}");
+    return opening ? "光子間角の余弦" : "方向余弦";
+}
+
 static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                              const ChoiceReference **reference,bool conditional,
                                              ChoiceNumber *values)
@@ -2087,12 +2324,19 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     bool distance=choice_phrase(question,"distance") || choice_phrase(question,"resolution") ||
                   choice_phrase(question,"距離") || choice_phrase(question,"分解能");
     unsigned recognized=(unsigned)fission+(unsigned)neutral+(unsigned)photons+(unsigned)two_body;
-    if (recognized>1u || (!recognized && !distance)) return NULL;
+    bool energy=choice_phrase(question,"total energy") || choice_phrase(question,"total relativistic energy") ||
+                choice_phrase(question,"総エネルギー");
+    bool annihilation=(choice_phrase(question,"positron") && choice_phrase(question,"lorentz factor")) ||
+                      (choice_phrase(question,"陽電子") && choice_phrase(question,"ローレンツ因子"));
+    if (recognized>1u || (!recognized && !distance && !energy && !annihilation)) return NULL;
     size_t count=choice_observations(question,values);
     if (!recognized) {
-        if (!bind_distance_model(question,values,count,data)) return NULL;
-        *measure=COMPARE_LENGTH;
-        return "移動距離";
+        if (distance && bind_distance_model(question,values,count,data)) {
+            *measure=COMPARE_LENGTH;
+            return "移動距離";
+        }
+        const char *answer=annihilation ? bind_equal_energy_photons(question,values,count,data) : NULL;
+        return !answer && energy ? bind_collinear_model(question,values,count,data,measure) : answer;
     }
     if (two_body) {
         const char *rest_mass=choice_phrase(question,"rest mass");
@@ -2500,6 +2744,15 @@ static bool rounded_scalar_match(const Scalar *answer,const Scalar *candidate,co
     return true;
 }
 
+static bool choice_values_match(const Scalar *answer,const Scalar *candidate,const Scalar *scale,
+                                ScienceSpan literal,bool approximate,bool *same)
+{
+    if (approximate && !choice_character(literal,'/'))
+        return rounded_scalar_match(answer,candidate,scale,literal,same);
+    *same=scalar_equal(answer,candidate);
+    return true;
+}
+
 static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const char *answer_unit,
                              const Scalar *answer, bool approximate, bool *same)
 {
@@ -2527,17 +2780,15 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
         } else if (number.dimension!=CHOICE_LENGTH || strcmp(answer_unit,"unit.metre") ||
                    !length_scale(number.unit,&scale)) return false;
         if (!scalar_op(&number.value,&number.value,&scale,MD_MATH_MULTIPLY)) return false;
-        if (approximate && !choice_character((ScienceSpan){literal,literal_end},'/')) {
-            return rounded_scalar_match(answer,&number.value,&scale,(ScienceSpan){literal,literal_end},same);
-        }
+        return choice_values_match(answer,&number.value,&scale,(ScienceSpan){literal,literal_end},approximate,same);
     } else if (measure == COMPARE_PROBABILITY && number.dimension == CHOICE_PERCENT) {
         static const Scalar hundred = {"100"};
         if (!scalar_op(&number.value,&number.value,&hundred,MD_MATH_DIVIDE)) return false;
     } else if (number.dimension != CHOICE_NUMBER) {
         return false;
     }
-    *same=scalar_equal(answer,&number.value);
-    return true;
+    return choice_values_match(answer,&number.value,&one,(ScienceSpan){literal,literal_end},
+                               approximate && measure==COMPARE_SCALAR,same);
 }
 
 static bool relation_text(ScienceSpan source,char *out,size_t capacity)
@@ -2668,19 +2919,27 @@ static bool grouped_fit_score(ScienceSpan candidate,const Scalar *target,Scalar 
 }
 
 static bool choice_tuple_candidate(ScienceSpan candidate,const Scalar expected[2],
-                                   const char *const units[2],bool *same)
+                                   const char *const units[2],bool approximate,bool *same)
 {
-    ChoiceNumber values[SCIENCE_CHOICE_NUMBERS];
-    size_t count=choice_observations(candidate,values);
-    if (count!=2u) return false;
+    ChoiceNumber values[2];
+    if (choice_observations_bounded(candidate,values,2u)!=2u) return false;
     *same=true;
     for (size_t i=0;i<2u;++i) {
-        const char *base;
-        Scalar scale,actual;
-        if (values[i].dimension!=CHOICE_ENERGY ||
-            !energy_unit(values[i].unit,&base,&scale) || strcmp(base,units[i]) ||
-            !scalar_op(&actual,&values[i].value,&scale,MD_MATH_MULTIPLY)) return false;
-        if (!scalar_equal(&actual,&expected[i])) *same=false;
+        const ChoiceNumber *v=&values[i];
+        Scalar scale=one,actual=v->value;
+        if (v->dimension==CHOICE_ENERGY) {
+            const char *base;
+            if (!energy_unit(v->unit,&base,&scale) || strcmp(base,units[i]) ||
+                !scalar_op(&actual,&v->value,&scale,MD_MATH_MULTIPLY)) return false;
+        } else {
+            if (strcmp(units[i],"unit.light-speed") && strcmp(units[i],"unit.reference-rest-energy"))
+                return false;
+            if (v->dimension!=CHOICE_NUMBER && (!v->unit || strcmp(v->unit,units[i]))) return false;
+        }
+        bool matches;
+        if (!choice_values_match(&expected[i],&actual,&scale,(ScienceSpan){v->begin,v->value_end},
+                                 approximate,&matches)) return false;
+        *same=*same && matches;
     }
     return true;
 }
@@ -2697,7 +2956,7 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
     for (size_t i=0;i<count;++i) {
         bool same;
         if (measure==COMPARE_TUPLE) {
-            if (!tuple || !tuple_units || !choice_tuple_candidate(options[i],tuple,tuple_units,&same))
+            if (!tuple || !tuple_units || !choice_tuple_candidate(options[i],tuple,tuple_units,approximate,&same))
                 return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         } else if (measure==COMPARE_RELATION) {
             if (!relation || !relation_equal(options[i],relation,&same)) continue;
@@ -3519,6 +3778,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     const char *unit=NULL;
     const char *relation=NULL;
     bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_LENGTH;
+    bool computed_approximate=!strcmp(computed->reason,"APPROXIMATE_SCIENTIFIC_MODEL");
     Scalar tuple_values[2];
     const char *tuple_units[2]={NULL,NULL};
     if (measure==COMPARE_TUPLE) {
@@ -3539,7 +3799,9 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
             }
             const char *base;
             Scalar scale;
-            if (!energy_unit(tuple_units[i],&base,&scale) || strcmp(base,tuple_units[i])) {
+            if (strcmp(tuple_units[i],"unit.light-speed") &&
+                strcmp(tuple_units[i],"unit.reference-rest-energy") &&
+                (!energy_unit(tuple_units[i],&base,&scale) || strcmp(base,tuple_units[i]))) {
                 result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
                 return MD_OK;
             }
@@ -3560,7 +3822,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
                                      measure==COMPARE_RELATION || measure==COMPARE_TUPLE ? NULL : &value,
                                      relation,measure==COMPARE_TUPLE ? tuple_values : NULL,
                                      measure==COMPARE_TUPLE ? tuple_units : NULL,
-                                     reference!=NULL || quantity,
+                                     reference!=NULL || quantity || computed_approximate,
                                      conditional,&selected,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL);
     if (problem) {
         result->reason=problem;
@@ -3571,7 +3833,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
                                         measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,result);
     if (choice_status==MD_OK && measure==COMPARE_GROUPED_FIT && result->adopted)
         result->reason="SCIENCE_CHOICE_BEST_FIT";
-    if (choice_status==MD_OK && measure==COMPARE_LENGTH && result->adopted)
+    if (choice_status==MD_OK && computed_approximate && result->adopted)
         result->reason="SCIENCE_CHOICE_ROUNDED_MATCH";
     return choice_status;
 }
