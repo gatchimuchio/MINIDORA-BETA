@@ -16264,6 +16264,13 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
     return status;
 }
 
+static bool science_local_reference(const MdJson *j,int reference)
+{
+    int type=field(j,reference,"種別");
+    return reference<0 || str_is(j,type,"原文") || str_is(j,type,"話題") ||
+           str_is(j,type,"未確定");
+}
+
 static MdStatus evaluate_operation(const RequestContext *context, const MdJson *j,
                                     int purpose, int target, int conditions, int constraint, int op,
                                     int deps, char decision[MD_WIRE_CAP], MdChange *change) {
@@ -16532,6 +16539,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     MdMathResult converted = {0};
     char concept[64], relation_key[64];
     const char *reason = NULL, *status = "確認待ち";
+    bool science_candidate=false;
     int64_t value;
     const int64_t *adopted_value = NULL;
     if (!have_bound) {
@@ -16578,6 +16586,17 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         int verb = field(j,op,"機能"), ref = field(j,op,"参照");
         bool topic_action = str_is(j,verb,"定義") || str_is(j,verb,"説明") ||
                             str_is(j,verb,"理由") || str_is(j,verb,"仕組み");
+        if (context->grammar>=MD_INPUT_C70_R125) {
+            int peer=field(j,op,"比較先");
+            /* The generic question parser uses an unnamed history slot. */
+            bool implicit_question=str_is(j,verb,"文脈回答") && object_size(j,ref,1u) &&
+                                   str_is(j,field(j,ref,"種別"),"判断");
+            science_candidate=(topic_action || str_is(j,verb,"比較") || implicit_question) &&
+                              object_size(j,op,4u+(size_t)(peer>=0)) &&
+                              object_size(j,field(j,op,"表示"),0u) &&
+                              (implicit_question || science_local_reference(j,ref)) &&
+                              science_local_reference(j,peer);
+        }
         bool explanation_followup = (context->grammar >= MD_INPUT_C50_R20) && str_is(j,verb,"説明") &&
                                     str_is(j,field(j,field(j,op,"表示"),"文体"),"詳細");
         TopicAnchor anchor = {0};
@@ -16820,6 +16839,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             memcpy(change->id,jid,strlen(jid)+1);
         }
     } else if (operation == OP_UNKNOWN) {
+        science_candidate=str_is(j,op_name,"未解決");
         reason = details.quantity_goal ? "QUANTITY_PREMISE_REQUIRED" :
                  str_is(j,op_name,"未解決") ? "MEANING_NOT_BOUND" : "OPERATION_NOT_AVAILABLE";
         if (property_end) {
@@ -16844,13 +16864,22 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         change->kind = MD_SAVE_JUDGMENT;
         memcpy(change->id,jid,strlen(jid)+1);
     }
-    if (context->grammar>=MD_INPUT_C70_R118 && context->natural_input &&
+    bool unique_science=context->grammar>=MD_INPUT_C70_R125;
+    bool science_eligible=context->grammar>=MD_INPUT_C70_R118 && context->natural_input &&
+        (unique_science ? science_candidate && !strcmp(status,"確認待ち") && !details.quote[0] && !grounded.adopted &&
+        !details.context_missing && !details.context_ambiguous && !details.used_count &&
+        !explicit_count && !count_conditions && object_size(j,constraint,0u) &&
+        !context->parts && !context->rechecking && !context->answer && !context->corrected_id &&
+        !context->bound_id && !context->bound_locale && !context->bound_condition &&
+        change->kind==MD_KEEP_STATE && change->effect==MD_EFFECT_NONE && !change->fetch_web :
         (!strcmp(reason,"MEANING_NOT_BOUND") ||
          (chat && str_is(j,field(j,op,"機能"),"文脈回答") && !strcmp(reason,"CHAT_CONTEXT_UNAVAILABLE")) ||
-         (chat && str_is(j,field(j,op,"機能"),"定義") && !strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE")))) {
+         (chat && str_is(j,field(j,op,"機能"),"定義") && !strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE"))));
+    if (science_eligible) {
         const char *item=NULL;
         MdStatus evaluated=md_science_question(context->knowledge,context->source+begin,end-begin,
-                                                science_observations(context->grammar),&converted,&item);
+                                               science_observations(context->grammar),unique_science,
+                                               &converted,&item);
         if (evaluated!=MD_OK) return evaluated;
         if (item) {
             reason=converted.reason;

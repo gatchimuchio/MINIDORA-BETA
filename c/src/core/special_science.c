@@ -2996,8 +2996,6 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
                                              const ChoiceReference **reference,bool conditional,
                                              ChoiceNumber *values)
 {
-    const char *probability_model=choice_probability_model(question,data,measure);
-    if (probability_model) return probability_model;
     bool fission=choice_phrase(question,"fission") ||
                  (choice_phrase(question,"split") &&
                   (choice_phrase(question,"fragment") || choice_phrase(question,"fragments")));
@@ -4619,7 +4617,10 @@ static MdStatus choice_partition_question(MdKnowledge *pack,const char *text,Sci
 /* Result rendering and journal replay may already carry parsed documents.
    Keep one bounded workspace for all models and assumptions in this choice. */
 typedef struct {
-    MdJson parsed;
+    union {
+        MdJson parsed;
+        char candidate[MD_WIRE_CAP];
+    };
     MdMathResult computed;
     ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS];
     char document[MD_WIRE_CAP];
@@ -5169,9 +5170,32 @@ static const char *choice_relativistic_formula(ScienceSpan question,MdWriter *da
     return "式比較";
 }
 
+#define SCIENCE_MODEL_BINDING (-1)
+
+typedef struct {
+    const char *item;
+    const ChoiceReference *reference;
+    ChoiceMeasure measure;
+    int operation;
+} ScienceBinding;
+
+static bool select_science_binding(ScienceBinding *selected,MdWriter *input,
+                                   ScienceBinding candidate,const MdWriter *trial)
+{
+    if (!selected->item) {
+        *selected=candidate;
+        md_write_n(input,trial->buf,trial->len);
+        return true;
+    }
+    return selected->operation==candidate.operation && selected->reference==candidate.reference &&
+           selected->measure==candidate.measure && !strcmp(selected->item,candidate.item) &&
+           input->len==trial->len && !memcmp(input->buf,trial->buf,trial->len);
+}
+
 static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,ScienceSpan question,
                                         const ScienceSpan *options,size_t count,bool extended,
-                                        bool conditional,MdScienceObservations observations,MdMathResult *result,
+                                        bool conditional,MdScienceObservations observations,bool unique,
+                                        MdMathResult *result,
                                         const char **answer_item,ScienceChoiceWorkspace *workspace)
 {
     bool linked_observations=observations>=MD_SCIENCE_OBSERVATIONS_LINKED;
@@ -5188,65 +5212,81 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         if (choice_phrase(question,"partition function"))
             return choice_partition_question(pack,text,question,options,count,result);
     }
-    MdWriter data={workspace->document,0,sizeof workspace->document,true};
-    ChoiceMeasure measure = COMPARE_SCALAR;
+    MdWriter input={workspace->document,0,sizeof workspace->document,true};
+    MdWriter data=input;
+    ChoiceMeasure measure=COMPARE_SCALAR;
     const ChoiceReference *reference=NULL;
-    bool pauli = choice_pauli(question,&data), spectral = false;
-    if (!pauli) {
-        data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
-        spectral = choice_spectral(question,&data);
-    }
-    const char *answer;
-    if (pauli) answer = "期待値";
-    else if (spectral) { answer = "確率"; measure = COMPARE_PROBABILITY; }
-    else {
-        data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
-        answer = choice_relativistic_formula(question,&data,&measure);
-        if (!answer) answer=choice_field_formula(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_magnetic_model(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_quantum_spin(question,&data,&measure);
-        if (!answer) answer=choice_quantum_wave(question,&data,&measure);
-        if (!answer) answer=choice_anisotropic_oscillator(question,&data,&measure);
-        if (!answer) answer=choice_quantum_linewidth(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_larmor_formula(question,&data,&measure);
-        if (!answer) answer=choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_blackbody(question,&data,&measure);
-        if (!answer) answer=choice_black_hole(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_spectral_redshift(question,&data,&measure,workspace->numbers,orbital_quantities);
-        if (!answer) answer=choice_orbit_scaling(question,&data,&measure,linked_observations,orbital_quantities);
-        if (!answer) answer=choice_orbit_transit(question,&data,&measure,orbital_quantities);
-        if (!answer) answer=choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations);
-        if (!answer) answer=choice_complex_distribution(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_complex_formation(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_acid_base(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_hydroxide_dissolution(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_measurement_trend(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_mass_dimension(question,&data,&measure);
-        if (!answer) answer=choice_magnetic_source(question,&data,&measure);
-        if (!answer) answer=choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference);
-        if (!answer) answer=choice_loop_count(question,&data,workspace->numbers);
-        if (!answer) answer = choice_model(question,&data,&measure,conditional,grouped_binary);
-        if (!answer) {
-            data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
-            answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,
-                                               conditional,workspace->numbers);
-        }
-        if (!answer) {
-            data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
-            answer = choice_radial_flux(question,&data,&measure,conditional);
-        }
-    }
+    ScienceBinding selected={0};
+    /* Direct questions can claim the shared model only when their typed binding
+       is unique. Choices and archived questions retain the original order. */
+#define TRY_BINDING(reset,probability,operation,expression) do { \
+    if (unique || !selected.item) { \
+        if (unique) { \
+            data=(MdWriter){workspace->candidate,0,sizeof workspace->candidate,true}; \
+            measure=COMPARE_SCALAR; \
+            reference=NULL; \
+        } else if (reset) data=input; \
+        const char *item=(expression); \
+        if (item) { \
+            ScienceBinding candidate={item,reference, \
+                (probability) ? COMPARE_PROBABILITY : measure,(int)(operation)}; \
+            if (!unique) selected=candidate; \
+            else if (!data.ok || !select_science_binding(&selected,&input,candidate,&data)) { \
+                result->reason=data.ok ? "SCIENCE_QUESTION_AMBIGUOUS" : "SCIENCE_RESOURCE_LIMIT"; \
+                if (answer_item && data.ok) *answer_item="科学モデル選択"; \
+                return MD_OK; \
+            } \
+        } \
+    } \
+} while (0)
+#define TRY_MODEL(reset,expression) TRY_BINDING(reset,false,SCIENCE_MODEL_BINDING,expression)
+    TRY_BINDING(false,false,MD_SCIENCE_QUANTUM_EXPECTATION,choice_pauli(question,&data) ? "期待値" : NULL);
+    TRY_BINDING(true,true,MD_SCIENCE_SPECTRAL_PROBABILITY,choice_spectral(question,&data) ? "確率" : NULL);
+    TRY_MODEL(true,choice_relativistic_formula(question,&data,&measure));
+    TRY_MODEL(false,choice_field_formula(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_magnetic_model(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_quantum_spin(question,&data,&measure));
+    TRY_MODEL(false,choice_quantum_wave(question,&data,&measure));
+    TRY_MODEL(false,choice_anisotropic_oscillator(question,&data,&measure));
+    TRY_MODEL(false,choice_quantum_linewidth(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_larmor_formula(question,&data,&measure));
+    TRY_MODEL(false,choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_blackbody(question,&data,&measure));
+    TRY_MODEL(false,choice_black_hole(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_spectral_redshift(question,&data,&measure,workspace->numbers,orbital_quantities));
+    TRY_MODEL(false,choice_orbit_scaling(question,&data,&measure,linked_observations,orbital_quantities));
+    TRY_MODEL(false,choice_orbit_transit(question,&data,&measure,orbital_quantities));
+    TRY_MODEL(false,choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations));
+    TRY_MODEL(false,choice_complex_distribution(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_complex_formation(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_acid_base(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_hydroxide_dissolution(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_measurement_trend(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(false,choice_mass_dimension(question,&data,&measure));
+    TRY_MODEL(false,choice_magnetic_source(question,&data,&measure));
+    TRY_MODEL(false,choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference));
+    TRY_MODEL(false,choice_loop_count(question,&data,workspace->numbers));
+    TRY_MODEL(false,choice_model(question,&data,&measure,conditional,grouped_binary));
+    TRY_MODEL(true,choice_probability_model(question,&data,&measure));
+    TRY_MODEL(false,choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,
+                                             conditional,workspace->numbers));
+    TRY_MODEL(true,choice_radial_flux(question,&data,&measure,conditional));
+#undef TRY_MODEL
+#undef TRY_BINDING
+    if (unique) data=input;
+    const char *answer=selected.item;
     if (!answer || !data.ok) {
         result->reason = "SCIENCE_CHOICE_MODEL_UNRESOLVED";
         return MD_OK;
     }
+    measure=selected.measure;
+    reference=selected.reference;
     MdJson *parsed=&workspace->parsed;
     MdMathResult *computed=&workspace->computed;
     if (!md_json_parse_document(parsed,data.buf,data.len,NULL)) return MD_ERROR;
-    MdStatus status = pauli || spectral ?
-        md_science_evaluate(parsed,0,pauli ? MD_SCIENCE_QUANTUM_EXPECTATION :
-                            MD_SCIENCE_SPECTRAL_PROBABILITY,computed) :
-        md_science_model(pack,parsed,0,observations,computed);
+    MdStatus status=selected.operation==SCIENCE_MODEL_BINDING ?
+        md_science_model(pack,parsed,0,observations,computed) :
+        md_science_evaluate(parsed,0,(MdScienceOperation)selected.operation,computed);
     if (status != MD_OK) return status;
     if (answer_item && !computed->adopted) *answer_item=answer;
     result->reason = computed->reason;
@@ -5302,20 +5342,20 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         return MD_OK;
     }
-    size_t selected=0;
+    size_t selected_index=0;
     Scalar fit_score={"0"};
     const char *problem=choice_match(options,count,measure,unit,
                                      relational || measure==COMPARE_TUPLE ||
                                      measure==COMPARE_FORMULA ? NULL : &value,
                                      relation,measure==COMPARE_TUPLE ? &tuple : NULL,
                                      reference!=NULL || quantity || computed_approximate,
-                                     conditional,&selected,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,
+                                      conditional,&selected_index,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,
                                      measure==COMPARE_FORMULA ? &formula : NULL);
     if (problem) {
         result->reason=problem;
         return MD_OK;
     }
-    MdStatus choice_status=write_choice(text,options[selected],selected,computed,reference,
+    MdStatus choice_status=write_choice(text,options[selected_index],selected_index,computed,reference,
                                         conditional && measure==COMPARE_PI,
                                         measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,result);
     if (choice_status==MD_OK && measure==COMPARE_GROUPED_FIT && result->adopted)
@@ -5330,21 +5370,55 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     return choice_status;
 }
 
-static bool science_question_intent(ScienceSpan question)
+static bool science_question_intent(ScienceSpan question,bool unique)
 {
-    static const char *const requests[]={
-        "calculate","compute","determine","find","求め","計算して","いくら","いくつ","何倍"
-    };
+    static const char *const commands[]={"calculate","compute","determine","find"};
+    static const char *const requests[]={"求め","計算して","いくら","いくつ","何倍"};
+    if (unique) {
+        question=choice_trim(question);
+        if (question.begin==question.end) return false;
+        for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
+            if (premise_presence(question,commands[i],NULL)&PREMISE_DENIED) return false;
+        const char *mark=choice_phrase(question,"？");
+        if (question.end[-1]=='?' || (mark && mark+strlen("？")==question.end)) return true;
+
+        /* A command inside quotation, a premise, or another operation does
+           not make the whole utterance a standalone calculation request. */
+        for (const char *at=question.begin;at<question.end;) {
+            const char *end=at;
+            while (end<question.end && !premise_boundary(*end)) ++end;
+            ScienceSpan clause=choice_trim((ScienceSpan){at,end});
+            if (choice_phrase(clause,"please")==clause.begin)
+                clause=choice_trim((ScienceSpan){clause.begin+strlen("please"),clause.end});
+            for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
+                if (choice_phrase(clause,commands[i])==clause.begin) return true;
+            at=end<question.end ? end+1 : end;
+        }
+        static const char *const endings[]={
+            "求めよ","求めて","求めてください","計算して","計算してください","いくら","いくつ","何倍"
+        };
+        size_t bytes=(size_t)(question.end-question.begin);
+        if (bytes>=strlen("。") && !memcmp(question.end-strlen("。"),"。",strlen("。")))
+            question.end-=strlen("。");
+        for (size_t i=0;i<sizeof endings/sizeof *endings;++i) {
+            size_t length=strlen(endings[i]);
+            if ((size_t)(question.end-question.begin)>=length &&
+                !memcmp(question.end-length,endings[i],length)) return true;
+        }
+        return false;
+    }
     if (memchr(question.begin,'?',(size_t)(question.end-question.begin)) ||
         choice_phrase(question,"？")) return true;
+    for (size_t i=0;i<sizeof commands/sizeof *commands;++i)
+        if (choice_phrase(question,commands[i])) return true;
     for (size_t i=0;i<sizeof requests/sizeof *requests;++i)
         if (choice_phrase(question,requests[i])) return true;
     return false;
 }
 
 static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
-                             bool conditional,MdScienceObservations observations,MdMathResult *result,
-                             const char **item)
+                             bool conditional,MdScienceObservations observations,bool unique,
+                             MdMathResult *result,const char **item)
 {
     if (!text || !result) return MD_REJECTED;
     *result=(MdMathResult){0};
@@ -5354,13 +5428,13 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
     ScienceSpan input={text,text+length},question={0},options[SCIENCE_CHOICE_LIMIT];
     size_t count=choice_split(input,&question,options);
     if (item) {
-        if (count || !science_question_intent(input)) return MD_OK;
+        if (count || !science_question_intent(input,unique)) return MD_OK;
         question=choice_trim(input);
     } else if (count<2u) return MD_OK;
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
     if (!workspace) return MD_ERROR;
     MdStatus status=evaluate_science_text(pack,text,question,options,count,extended,conditional,
-                                          observations,result,item,workspace);
+                                          observations,unique,result,item,workspace);
     free(workspace);
     return status;
 }
@@ -5368,14 +5442,15 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
 MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
                            bool conditional,MdScienceObservations observations,MdMathResult *result)
 {
-    return science_text(pack,text,length,extended,conditional,observations,result,NULL);
+    return science_text(pack,text,length,extended,conditional,observations,false,result,NULL);
 }
 
 MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
-                             MdScienceObservations observations,MdMathResult *result,const char **item)
+                             MdScienceObservations observations,bool unique,
+                             MdMathResult *result,const char **item)
 {
     if (!item) return MD_REJECTED;
-    return science_text(pack,text,length,true,true,observations,result,item);
+    return science_text(pack,text,length,true,true,observations,unique,result,item);
 }
 
 

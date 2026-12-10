@@ -7288,10 +7288,11 @@ static bool qualify(Cursor c, MdSurfaceSpan raw, MdSurface *out)
     return true;
 }
 
-static bool qualified_clause(Cursor input, size_t byte_end, MdSurface *out)
+static bool qualified_clause_with(Cursor input,size_t byte_end,MdSurface *out,
+                                    bool (*parse)(Cursor,MdSurface *))
 {
     MdSurface trial = *out;
-    if (clause(input,&trial)) { *out = trial; return true; }
+    if (parse(input,&trial)) { *out = trial; return true; }
     const Token *tokens = input.tokens;
     if (peek(&input) == IF || peek(&input) == UNLESS) {
         for (size_t i = input.at+2; i+1 < input.end; ++i) {
@@ -7303,7 +7304,7 @@ static bool qualified_clause(Cursor input, size_t byte_end, MdSurface *out)
             if (input.enhanced) (void)take(&body,COMMA);
             trial = *out;
             MdSurfaceSpan raw = {tokens[input.at].span.begin,tokens[i].span.begin};
-            if (qualify(guard,raw,&trial) && clause(body,&trial)) { *out = trial; return true; }
+            if (qualify(guard,raw,&trial) && parse(body,&trial)) { *out = trial; return true; }
         }
     } else {
         if (input.enhanced) {
@@ -7319,7 +7320,7 @@ static bool qualified_clause(Cursor input, size_t byte_end, MdSurface *out)
                     trial.unresolved_condition = (MdSurfaceSpan){tokens[input.at].extent.begin,
                                                                tokens[i].extent.end};
                 }
-                if (clause(body,&trial)) { *out = trial; return true; }
+                if (parse(body,&trial)) { *out = trial; return true; }
             }
         }
         for (size_t i = input.at+1; i < input.end; ++i) {
@@ -7330,10 +7331,15 @@ static bool qualified_clause(Cursor input, size_t byte_end, MdSurface *out)
             if (tokens[input.end-1].kind == STOP || tokens[input.end-1].kind == QUERY) --guard.end;
             trial = *out;
             MdSurfaceSpan raw = {tokens[i].span.begin,byte_end};
-            if (qualify(guard,raw,&trial) && clause(body,&trial)) { *out = trial; return true; }
+            if (qualify(guard,raw,&trial) && parse(body,&trial)) { *out = trial; return true; }
         }
     }
     return false;
+}
+
+static bool qualified_clause(Cursor input,size_t byte_end,MdSurface *out)
+{
+    return qualified_clause_with(input,byte_end,out,clause);
 }
 
 bool md_surface_parse(const char *text, size_t bytes, MdSurface *out)
@@ -8082,6 +8088,8 @@ static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
     return true;
 }
 
+static bool explicit_rule_clause(Cursor c,MdSurface *out);
+
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
 {
@@ -8090,11 +8098,18 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
     bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
     Token tokens[TOKEN_LIMIT];
     Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
-    if (profile.c70_revision>=49u && memchr(text,'\n',bytes) && marked_list(input,bytes,out))
-        return true;
+    bool multiline=memchr(text,'\n',bytes)!=NULL;
+    if (profile.c70_revision>=49u && multiline && marked_list(input,bytes,out)) return true;
     input.end = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,
                                    dialogue_r4,dialogue_r13,profile.c70_revision);
     if (!input.end) return false;
+    if (profile.c70_revision>=125u && !multiline) {
+        MdSurface rule={.span={0,bytes}};
+        if (qualified_clause_with(input,bytes,&rule,explicit_rule_clause)) {
+            *out=(MdSurfaceDocument){.count=1,.clauses={rule}};
+            return true;
+        }
+    }
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
@@ -8312,10 +8327,22 @@ static bool class_term(const char *s,MdSurfaceSpan span)
     return true;
 }
 
+static bool class_japanese_terms(const char *text,MdSurfaceSpan clause,bool nominative,
+                                 MdSurfaceSpan *subject,MdSurfaceSpan *object)
+{
+    for (size_t at=clause.begin;at+3u<clause.end;++at) {
+        if (memcmp(text+at,"は",3u) && (!nominative || memcmp(text+at,"が",3u))) continue;
+        *subject=(MdSurfaceSpan){clause.begin,at};
+        *object=(MdSurfaceSpan){at+3u,clause.end};
+        return true;
+    }
+    return false;
+}
+
 /* A definite class statement from the speaker is a premise. Restrict this
  * grammar to explicit nominal terms; an event, advice or a compound clause
  * belongs to its own grammar. */
-static bool discourse_class(const char *s,MdSurfaceSpan line,bool contextual_pronouns,MdSurfaceDocument *out)
+static bool discourse_class_atom(const char *s,MdSurfaceSpan line,bool contextual_pronouns,MdSurface *out)
 {
     MdSurfaceSpan original=line;
     static const char *const stops[]={"。","？","?",".","!"};
@@ -8333,10 +8360,7 @@ static bool discourse_class(const char *s,MdSurfaceSpan line,bool contextual_pro
         size_t n=strlen(ja_end[i]);
         if (n>=line.end-line.begin || memcmp(s+line.end-n,ja_end[i],n)) continue;
         negative=i<6;query=i<3 || i==6 || qmark;
-        size_t stop=line.end-n;
-        for (size_t k=line.begin;k+3<stop;++k) if (!memcmp(s+k,"は",3)) {
-            subject=(MdSurfaceSpan){line.begin,k};object=(MdSurfaceSpan){k+3,stop};break;
-        }
+        (void)class_japanese_terms(s,(MdSurfaceSpan){line.begin,line.end-n},false,&subject,&object);
         break;
     }
     if (!subject.end) {
@@ -8364,10 +8388,141 @@ static bool discourse_class(const char *s,MdSurfaceSpan line,bool contextual_pro
         md_language_is_third_person_pronoun(s+subject.begin,subject.end-subject.begin) :
         phrase_is(s+subject.begin,subject.end-subject.begin,"それ") ||
         phrase_is(s+subject.begin,subject.end-subject.begin,"it");
-    *out=(MdSurfaceDocument){0};out->count=1;
-    out->clauses[0]=(MdSurface){.kind=MD_SURFACE_RELATION,.span=original,.subject=subject,.object=object,
+    *out=(MdSurface){.kind=MD_SURFACE_RELATION,.span=original,.subject=subject,.object=object,
         .negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
                                                      (pronoun ? "代名詞提示" : "前提提示")};
+    return true;
+}
+
+static bool discourse_class(const char *s,MdSurfaceSpan line,bool contextual_pronouns,MdSurfaceDocument *out)
+{
+    MdSurface atom;
+    if (!discourse_class_atom(s,line,contextual_pronouns,&atom)) return false;
+    *out=(MdSurfaceDocument){.count=1,.clauses={atom}};
+    return true;
+}
+
+static bool rule_same_term(const char *text,MdSurfaceSpan left,MdSurfaceSpan right)
+{
+    return left.end-left.begin==right.end-right.begin &&
+           !memcmp(text+left.begin,text+right.begin,left.end-left.begin);
+}
+
+static bool rule_nominal_term(const char *text,MdSurfaceSpan value)
+{
+    static const char *const unbound[]={
+        "i","me","you","we","us","this","that","these","those","someone","something",
+        "anyone","anything","everyone","everything","who","what","here","there",
+        "私","僕","私たち","あなた","誰か","何か","これ","それ","あれ","ここ","そこ"
+    };
+    if (!class_term(text,value) ||
+        md_language_is_third_person_pronoun(text+value.begin,value.end-value.begin)) return false;
+    for (size_t i=0;i<sizeof unbound/sizeof *unbound;++i)
+        if (phrase_is(text+value.begin,value.end-value.begin,unbound[i])) return false;
+    return true;
+}
+
+static bool rule_japanese_atom(Cursor c,bool antecedent,MdSurface *atom)
+{
+    if (c.at==c.end) return false;
+    TokenKind ending=c.tokens[c.end-1u].kind;
+    bool negative=ending==NOT_COPULA;
+    if (negative || ending==COPULA) --c.end;
+    else if (!antecedent) return false;
+    if (c.at==c.end) return false;
+    MdSurfaceSpan clause={c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
+    if (!class_japanese_terms(c.source,clause,true,&atom->subject,&atom->object)) return false;
+    atom->subject=dialogue_trim(c.source,atom->subject);
+    atom->object=dialogue_trim(c.source,atom->object);
+    atom->negative_relation=negative;
+    return rule_nominal_term(c.source,atom->subject) && rule_nominal_term(c.source,atom->object);
+}
+
+static bool rule_atom(Cursor c,bool japanese_rule,bool antecedent,MdSurface *atom)
+{
+    if (c.at==c.end) return false;
+    for (size_t i=c.at;i<c.end;++i) {
+        if (c.tokens[i].kind==QUOTE || c.tokens[i].kind==QUERY ||
+            c.tokens[i].kind==STOP || c.tokens[i].kind==COMMA) return false;
+    }
+    MdSurfaceSpan text={c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
+    if (discourse_class_atom(c.source,text,true,atom))
+        return !strcmp(atom->operation,"前提提示") &&
+               rule_nominal_term(c.source,atom->subject) && rule_nominal_term(c.source,atom->object);
+    return japanese_rule && rule_japanese_atom(c,antecedent,atom);
+}
+
+static bool rule_intent(Cursor *c,bool *japanese_rule)
+{
+    (void)take(c,PLEASE);
+    bool register_rule=take_word(c,"register") || take_word(c,"define");
+    if (register_rule) {
+        (void)(take(c,ARTICLE) || take(c,DEFINITE));
+        if (!take_word(c,"rule")) return false;
+        *japanese_rule=false;
+    } else {
+        if (!take_phrase(c,"規則として登録") && !take_phrase(c,"規則を登録して") &&
+            !take_phrase(c,"規則として")) return false;
+        *japanese_rule=true;
+    }
+    return take_word(c,":") || take_word(c,"：") || take_word(c,",") || take_word(c,"、");
+}
+
+static bool rule_variable(Cursor *c,bool japanese_rule,MdSurfaceSpan *bound)
+{
+    if (!(japanese_rule ? take_folded_phrase(c,"任意の") : take_specialized_phrase(c,"for any")))
+        return true;
+    if (c->at==c->end || c->tokens[c->at].kind==QUOTE) return false;
+    *bound=c->tokens[c->at++].span;
+    if (!identifier(c,*bound) || !letter((unsigned char)c->source[bound->begin]) ||
+        !rule_nominal_term(c->source,*bound)) return false;
+    if (japanese_rule && !take_folded_phrase(c,"について")) return false;
+    return take_word(c,",") || take_word(c,"、");
+}
+
+static bool explicit_rule_clause(Cursor c,MdSurface *out)
+{
+    if (out->unresolved_condition.end || out->negative_request || c.at==c.end) return false;
+    if (c.tokens[c.end-1u].kind==STOP) --c.end;
+    bool japanese_rule;
+    if (!rule_intent(&c,&japanese_rule)) return false;
+    MdSurfaceSpan variable={0};
+    if (!rule_variable(&c,japanese_rule,&variable)) return false;
+    if (japanese_rule) (void)take_word(&c,"もし");
+    else if (!take_word(&c,"if")) return false;
+    MdSurface first={0},second={0};
+    bool found=false;
+    for (size_t i=c.at+1u;i<c.end;++i) {
+        Cursor left=c,right=c;
+        left.end=i;
+        right.at=i;
+        bool joined=japanese_rule ? (take_folded_phrase(&right,"ならば") ||
+                                 take_folded_phrase(&right,"なら") ||
+                                 take_folded_phrase(&right,"であれば")) :
+                                take_word(&right,"then");
+        if (!joined) continue;
+        if (left.end>left.at && left.tokens[left.end-1u].kind==COMMA) --left.end;
+        (void)take(&right,COMMA);
+        MdSurface a={0},b={0};
+        if (!rule_atom(left,japanese_rule,true,&a) || !rule_atom(right,japanese_rule,false,&b)) continue;
+        if (found) return false;
+        first=a;
+        second=b;
+        found=true;
+    }
+    if (!found || (variable.end &&
+        (!rule_same_term(c.source,variable,first.subject) ||
+         !rule_same_term(c.source,variable,second.subject) ||
+         rule_same_term(c.source,variable,first.object) ||
+         rule_same_term(c.source,variable,second.object)))) return false;
+    out->kind=MD_SURFACE_RELATION_RULE;
+    out->subject=first.subject;
+    out->object=first.object;
+    out->negative_relation=first.negative_relation;
+    out->rule_subject=second.subject;
+    out->rule_object=second.object;
+    out->rule_negative=second.negative_relation;
+    out->rule_variable=variable;
     return true;
 }
 
@@ -10545,6 +10700,10 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
     if (!multiline && parse_c70_modern_capabilities(text,bytes,revision,out)) return true;
     bool parsed = parse_document_versioned(text,bytes,profile,&request);
+    if (parsed && request.count==1u && request.clauses[0].kind==MD_SURFACE_RELATION_RULE) {
+        *out=request;
+        return true;
+    }
     bool contains_chat=false;
     if (parsed) for (size_t i=0;i<request.count;++i)
         contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;

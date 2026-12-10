@@ -2584,6 +2584,9 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
                             md_copy(document_report_unavailable(english));
     }
     if (!strcmp(reason,"SCIENCE_CHOICE_CONDITIONAL")) return render_science_conditions(j,blocks,english);
+    if (!strcmp(reason,"SCIENCE_QUESTION_AMBIGUOUS"))
+        return md_copy(english ? "This question matches more than one scientific model. Please specify the intended quantity or condition." :
+                                 "この質問には複数の科学モデルが当てはまります。求める量か条件を絞ってください。");
     if (!strcmp(reason,"SPEECH_OUTPUT_READY")) return render_speech_output(j,blocks,english);
     if (!strcmp(reason,"SPEECH_SOURCE_UNAVAILABLE"))
         return md_copy(english ? "There is no available response matching that reference in this conversation." :

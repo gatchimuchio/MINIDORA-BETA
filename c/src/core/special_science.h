@@ -36,7 +36,8 @@ MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, b
 /* Bind a question to the same model used by choice evaluation.
    An answer item is set when the model and requested quantity were identified. */
 MdStatus md_science_question(MdKnowledge *pack, const char *text, size_t length,
-                             MdScienceObservations observations,MdMathResult *result,const char **item);
+                             MdScienceObservations observations,bool unique,
+                             MdMathResult *result,const char **item);
 
 
 enum { MD_SCIENCE_EVIDENCE_LIMIT = 8, MD_SCIENCE_EVIDENCE_TERM_CAP = 256,

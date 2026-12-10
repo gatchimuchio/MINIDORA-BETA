@@ -172,6 +172,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R122] = MD_INPUT_VERSION_C70_R122,
     [MD_INPUT_C70_R123] = MD_INPUT_VERSION_C70_R123,
     [MD_INPUT_C70_R124] = MD_INPUT_VERSION_C70_R124,
+    [MD_INPUT_C70_R125] = MD_INPUT_VERSION_C70_R125,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -608,6 +609,17 @@ static void write_name(MdWriter *w, const char *source, MdSurfaceSpan span) {
     write_span(w,source,span);
 }
 
+static void write_is_a(MdWriter *w,const char *source,MdSurfaceSpan subject,MdSurfaceSpan object,
+                       bool negative,bool variable)
+{
+    md_write(w,"{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":");
+    md_write(w,variable ? "\"束縛変数\"" : "\"対象\"");
+    write_name(w,source,subject);
+    md_write(w,"},\"object\":{\"種別\":\"概念\"");
+    write_name(w,source,object);
+    md_write(w,negative ? "}},\"極性\":\"否定\"}" : "}},\"極性\":\"肯定\"}");
+}
+
 static void write_reference_pointer(MdWriter *w,const char *source,MdSurfaceSpan pointer)
 {
     if (!pointer.end) return;
@@ -868,11 +880,8 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         if (!act || (strcmp(act,"前提提示") && strcmp(act,"代名詞提示") &&
                      strcmp(act,"代名詞照会") && strcmp(act,"仮説候補"))) act="関係照会";
         md_quote_n(w,act,strlen(act));
-        md_write(w,",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\"");
-        write_name(w,source,clause->subject);
-        md_write(w,"},\"object\":{\"種別\":\"概念\"");
-        write_name(w,source,clause->object);
-        md_write(w,clause->negative_relation ? "}},\"極性\":\"否定\"}" : "}},\"極性\":\"肯定\"}");
+        md_write(w,",\"命題\":");
+        write_is_a(w,source,clause->subject,clause->object,clause->negative_relation,false);
     } else if (clause->kind == MD_SURFACE_CHAT) {
         write_chat_operation(w,source,clause,deps);
     } else if (clause->kind == MD_SURFACE_DIALOGUE) {
@@ -1403,6 +1412,40 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
     return origin.ok && record.ok ? MD_OK : MD_REJECTED;
 }
 
+static MdStatus prepare_relation_rule(const MdScope *scope,size_t turn,const char *source,size_t n,
+                                      const MdSurface *rule,const char *version,MdInput *input)
+{
+    if (rule->negative_request || rule->unresolved_condition.end || rule->condition_exception)
+        return MD_REJECTED;
+    char oid[MD_ID_LIMIT+1], eid[MD_ID_LIMIT+1];
+    if (!md_make_id(oid,"origin",turn) || !md_make_id(eid,"evidence",turn)) return MD_ERROR;
+    *input=(MdInput){.source=source,.source_len=n};
+    MdWriter origin={input->origin,0,sizeof input->origin,true};
+    md_record_start(&origin,"原文",oid,scope);
+    write_origin_text(&origin,scope,"自然文",source,n);
+    md_write(&origin,",\"入力版\":");
+    md_quote_n(&origin,version,strlen(version));
+    md_write(&origin,"}}");
+
+    const bool variable=rule->rule_variable.end!=0;
+    MdWriter record={input->request,0,sizeof input->request,true};
+    md_record_start(&record,"根拠",eid,scope);
+    md_write(&record,"\"本体\":{\"情報源区分\":\"明示入力\",\"認識種別\":\"仮定\",\"規則\":{\"前件\":[");
+    write_is_a(&record,source,variable ? rule->rule_variable : rule->subject,rule->object,
+               rule->negative_relation,variable);
+    md_write(&record,"],\"後件\":");
+    write_is_a(&record,source,variable ? rule->rule_variable : rule->rule_subject,rule->rule_object,
+               rule->rule_negative,variable);
+    md_write(&record,"}");
+    if (rule->condition.end) {
+        md_write(&record,",\"適用条件\":[");
+        write_span(&record,source,rule->condition);
+        md_write(&record,"]");
+    }
+    md_write(&record,"}}");
+    return origin.ok && record.ok ? MD_OK : MD_REJECTED;
+}
+
 static bool budgeted_document(const MdSurfaceDocument *document)
 {
     const MdSurface *clause=&document->clauses[0];
@@ -1414,6 +1457,11 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                                 const MdSurfaceDocument *document, MdInputGrammar grammar,
                                 const char *previous_judgment, MdInput *input) {
     const char *version = input_versions[grammar];
+    if (document->count==1u && !document->save_complete && !document->serial_sources &&
+        document->clauses[0].kind==MD_SURFACE_RELATION_RULE) {
+        if (grammar<MD_INPUT_C70_R125) return MD_REJECTED;
+        return prepare_relation_rule(scope,turn,source,n,&document->clauses[0],version,input);
+    }
     char oid[MD_ID_LIMIT+1], qid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
     if (!md_make_id(oid,"origin",turn) || !md_make_id(qid,"request",turn) ||
         !md_make_id(pid,"process",turn) || !document->count || document->count > MD_SURFACE_CLAUSES)
