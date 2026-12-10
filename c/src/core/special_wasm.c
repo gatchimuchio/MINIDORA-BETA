@@ -16,7 +16,9 @@ enum {
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
     DATA_LIMIT=64, ELEMENT_LIMIT=64, TABLE_LIMIT=1024,
     TRUNC_SAT_LAST=7, BULK_MEMORY_INIT=8, BULK_DATA_DROP=9,
-    BULK_MEMORY_COPY=10, BULK_MEMORY_FILL=11,
+    BULK_MEMORY_COPY=10, BULK_MEMORY_FILL=11, BULK_TABLE_INIT=12,
+    BULK_ELEMENT_DROP=13, BULK_TABLE_COPY=14, BULK_TABLE_GROW=15,
+    BULK_TABLE_SIZE=16, BULK_TABLE_FILL=17,
     LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
     CALL_LIMIT=32, PAGE_LIMIT=128, PAGE_BYTES=65536, IOV_LIMIT=1024
 };
@@ -41,15 +43,18 @@ typedef struct {
 } Global;
 typedef struct { Slice name; uint32_t index; uint8_t kind; } Export;
 typedef struct { uint32_t offset; Slice source; bool passive; } Data;
+typedef struct { size_t bytes; uint32_t count; bool expressions, passive; } Element;
 typedef struct {
     Signature types[TYPE_LIMIT];
     Function functions[FUNCTION_LIMIT];
     Global globals[GLOBAL_LIMIT];
     Export exports[EXPORT_LIMIT];
     Data segments[DATA_LIMIT];
-    uint32_t table_entries[TABLE_LIMIT], table_size;
+    Element elements[ELEMENT_LIMIT];
+    uint32_t table_entries[TABLE_LIMIT], table_size, table_max;
     uint32_t declared_functions[(FUNCTION_LIMIT+31u)/32u];
-    size_t type_count, function_count, import_count, global_count, export_count, segment_count;
+    size_t type_count, function_count, import_count, global_count, export_count;
+    size_t segment_count, element_count;
     uint32_t pages, max_pages, start_function, data_count;
     const uint8_t *binary;
     size_t binary_length;
@@ -279,6 +284,7 @@ static void table_section(Cursor *c, Module *m, uint32_t n)
     if (minimum>TABLE_LIMIT) {c->status=MD_WASM_LIMIT;return;}
     m->table=true;
     m->table_size=minimum;
+    m->table_max=maximum<TABLE_LIMIT ? maximum : TABLE_LIMIT;
     for (size_t i=0; i<TABLE_LIMIT; ++i) m->table_entries[i]=UINT32_MAX;
 }
 
@@ -316,6 +322,11 @@ static uint64_t initializer(Cursor *c, uint8_t wanted)
     } else value=leb(c,wanted==TYPE_I32 ? 32u : 64u,true);
     if (byte(c)!=0x0b) c->status=MD_WASM_INVALID;
     return wanted==TYPE_I32 || wanted==TYPE_F32 ? (uint32_t)value : value;
+}
+
+static uint32_t element_value(Cursor *c, bool expressions)
+{
+    return expressions ? (uint32_t)initializer(c,TYPE_FUNCREF) : u32(c);
 }
 
 static void global_section(Cursor *c, Module *m, uint32_t n)
@@ -389,31 +400,34 @@ static void element_section(Cursor *c, Module *m, uint32_t n)
             c->status=MD_WASM_INVALID;
             return;
         }
+        size_t bytes=(size_t)(c->p-m->binary);
+        bool passive=flags==1 || flags==5;
+        m->elements[i]=(Element){bytes,count,expressions,passive};
         for (size_t j=0; j<count; ++j) {
-            uint32_t reference;
-            if (expressions) {
-                reference=(uint32_t)initializer(c,TYPE_FUNCREF);
-                if (c->status!=MD_WASM_OK) return;
-                if (reference!=UINT32_MAX && reference>=m->function_count) {
-                    c->status=MD_WASM_INVALID;
-                    return;
-                }
-            } else {
-                reference=u32(c);
-                if (c->status!=MD_WASM_OK) return;
-                if (reference>=m->function_count) {c->status=MD_WASM_INVALID;return;}
+            uint32_t reference=element_value(c,expressions);
+            if (c->status!=MD_WASM_OK) return;
+            if ((!expressions || reference!=UINT32_MAX) && reference>=m->function_count) {
+                c->status=MD_WASM_INVALID;
+                return;
             }
             if (reference!=UINT32_MAX)
                 m->declared_functions[reference>>5]|=UINT32_C(1)<<(reference&31u);
             if (active) m->table_entries[offset+j]=reference;
         }
     }
+    m->element_count=n;
 }
 
 static bool function_declared(const Module *m, uint32_t function)
 {
     return function<m->function_count &&
            (m->declared_functions[function>>5]&(UINT32_C(1)<<(function&31u)))!=0;
+}
+
+static bool function_reference_valid(const Module *m, uint64_t reference)
+{
+    return reference==UINT32_MAX ||
+           (reference<=UINT32_MAX && function_declared(m,(uint32_t)reference));
 }
 
 static void code_section(Cursor *c, Module *m, uint32_t n)
@@ -834,6 +848,48 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
                 uint8_t result=subcode<4 ? TYPE_I32 : TYPE_I64;
                 return check_pop(v,input,NULL) && check_push(v,result);
             }
+            if (subcode==BULK_TABLE_INIT) {
+                first=u32(src);
+                second=u32(src);
+                if (src->status!=MD_WASM_OK) return false;
+                if (first) {src->status=MD_WASM_UNSUPPORTED;return false;}
+                if (!m->table) {src->status=MD_WASM_INVALID;return false;}
+                if (second>=m->element_count) {src->status=MD_WASM_INVALID;return false;}
+                in->value=second;
+                for (unsigned i=0; i<3; ++i)
+                    if (!check_pop(v,TYPE_I32,NULL)) return false;
+                return true;
+            }
+            if (subcode==BULK_ELEMENT_DROP) {
+                first=u32(src);
+                if (src->status!=MD_WASM_OK) return false;
+                if (first>=m->element_count) {src->status=MD_WASM_INVALID;return false;}
+                in->value=first;
+                return true;
+            }
+            if (subcode==BULK_TABLE_COPY) {
+                first=u32(src);
+                second=u32(src);
+                if (src->status!=MD_WASM_OK) return false;
+                if (first || second) {src->status=MD_WASM_UNSUPPORTED;return false;}
+                if (!m->table) {src->status=MD_WASM_INVALID;return false;}
+                for (unsigned i=0; i<3; ++i)
+                    if (!check_pop(v,TYPE_I32,NULL)) return false;
+                return true;
+            }
+            if (subcode==BULK_TABLE_SIZE || subcode==BULK_TABLE_GROW ||
+                subcode==BULK_TABLE_FILL) {
+                first=u32(src);
+                if (src->status!=MD_WASM_OK) return false;
+                if (first) {src->status=MD_WASM_UNSUPPORTED;return false;}
+                if (!m->table) {src->status=MD_WASM_INVALID;return false;}
+                if (subcode==BULK_TABLE_SIZE) return check_push(v,TYPE_I32);
+                if (subcode==BULK_TABLE_GROW)
+                    return check_pop(v,TYPE_I32,NULL) && check_pop(v,TYPE_FUNCREF,NULL) &&
+                           check_push(v,TYPE_I32);
+                return check_pop(v,TYPE_I32,NULL) && check_pop(v,TYPE_FUNCREF,NULL) &&
+                       check_pop(v,TYPE_I32,NULL);
+            }
             if (subcode==BULK_MEMORY_INIT) {
                 first=u32(src);
                 second=u32(src);
@@ -1008,7 +1064,8 @@ typedef struct {
     Handle handles[MD_WASM_FILE_LIMIT];
     bool standard[4], exited;
     bool dropped_segments[DATA_LIMIT];
-    uint32_t exit_code, pages;
+    bool dropped_elements[ELEMENT_LIMIT];
+    uint32_t exit_code, pages, table_size;
     uint32_t table_entries[TABLE_LIMIT];
     uint8_t *memory;
     size_t read_position, created_files;
@@ -1665,7 +1722,7 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
         }
         case 0x11: {
             uint32_t slot=(uint32_t)f->stack[--f->depth];
-            if (slot>=mod->table_size) return false;
+            if (slot>=m->table_size) return false;
             uint32_t function=m->table_entries[slot];
             if (function>=mod->function_count || mod->functions[function].type!=in->index) return false;
             const Signature *s=&mod->types[in->index];
@@ -1677,15 +1734,14 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
         }
         case 0x25: {
             uint32_t slot=(uint32_t)f->stack[--f->depth];
-            if (slot>=mod->table_size) return false;
+            if (slot>=m->table_size) return false;
             f->stack[f->depth++]=m->table_entries[slot];
             return true;
         }
         case 0x26: {
             uint64_t reference=f->stack[--f->depth];
             uint32_t slot=(uint32_t)f->stack[--f->depth];
-            if (slot>=mod->table_size || reference>UINT32_MAX ||
-                (reference!=UINT32_MAX && !function_declared(mod,(uint32_t)reference)))
+            if (slot>=m->table_size || !function_reference_valid(mod,reference))
                 return false;
             m->table_entries[slot]=(uint32_t)reference;
             return true;
@@ -1740,6 +1796,72 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
                 if (!to || source>available || length>available-source || !charge(m,length))
                     return false;
                 if (length) memcpy(to,segment->source.data+source,length);
+                return true;
+            }
+            if (in->index==BULK_ELEMENT_DROP) {
+                m->dropped_elements[(size_t)in->value]=true;
+                return true;
+            }
+            if (in->index==BULK_TABLE_INIT) {
+                uint32_t length=(uint32_t)f->stack[--f->depth];
+                uint32_t source=(uint32_t)f->stack[--f->depth];
+                uint32_t destination=(uint32_t)f->stack[--f->depth];
+                size_t segment_index=(size_t)in->value;
+                const Element *segment=&mod->elements[segment_index];
+                uint32_t available=m->dropped_elements[segment_index] ? 0 : segment->count;
+                if (destination>m->table_size || length>m->table_size-destination ||
+                    source>available || length>available-source ||
+                    !charge(m,(uint64_t)source+length)) return false;
+                Cursor entries={mod->binary+segment->bytes,mod->binary+mod->binary_length,MD_WASM_OK};
+                for (uint32_t i=0; i<source; ++i) (void)element_value(&entries,segment->expressions);
+                if (entries.status!=MD_WASM_OK) return false;
+                for (uint32_t i=0; i<length; ++i) {
+                    uint32_t reference=element_value(&entries,segment->expressions);
+                    if (entries.status!=MD_WASM_OK || !function_reference_valid(mod,reference))
+                        return false;
+                    m->table_entries[destination+i]=reference;
+                }
+                return true;
+            }
+            if (in->index==BULK_TABLE_COPY) {
+                uint32_t length=(uint32_t)f->stack[--f->depth];
+                uint32_t source=(uint32_t)f->stack[--f->depth];
+                uint32_t destination=(uint32_t)f->stack[--f->depth];
+                if (destination>m->table_size || length>m->table_size-destination ||
+                    source>m->table_size || length>m->table_size-source ||
+                    !charge(m,length)) return false;
+                memmove(m->table_entries+destination,m->table_entries+source,
+                        (size_t)length*sizeof m->table_entries[0]);
+                return true;
+            }
+            if (in->index==BULK_TABLE_SIZE) {
+                f->stack[f->depth++]=m->table_size;
+                return true;
+            }
+            if (in->index==BULK_TABLE_GROW) {
+                uint32_t delta=(uint32_t)f->stack[--f->depth];
+                uint64_t reference=f->stack[--f->depth];
+                uint32_t previous=m->table_size;
+                if (!function_reference_valid(mod,reference)) return false;
+                if (delta>mod->table_max-previous) {
+                    f->stack[f->depth++]=UINT32_MAX;
+                    return true;
+                }
+                if (!charge(m,delta)) return false;
+                for (uint32_t i=0; i<delta; ++i)
+                    m->table_entries[previous+i]=(uint32_t)reference;
+                m->table_size+=delta;
+                f->stack[f->depth++]=previous;
+                return true;
+            }
+            if (in->index==BULK_TABLE_FILL) {
+                uint32_t length=(uint32_t)f->stack[--f->depth];
+                uint64_t reference=f->stack[--f->depth];
+                uint32_t destination=(uint32_t)f->stack[--f->depth];
+                if (destination>m->table_size || length>m->table_size-destination ||
+                    !function_reference_valid(mod,reference) || !charge(m,length)) return false;
+                for (uint32_t i=0; i<length; ++i)
+                    m->table_entries[destination+i]=(uint32_t)reference;
                 return true;
             }
             uint32_t length=(uint32_t)f->stack[--f->depth];
@@ -1806,13 +1928,16 @@ static bool initialize(Machine *m)
     const Module *mod=&m->program->module;
     m->status=MD_WASM_OK;
     m->pages=mod->pages;
+    m->table_size=mod->table_size;
     if (mod->memory) {
         size_t bytes=(size_t)m->pages*PAGE_BYTES;
         m->memory=calloc(bytes ? bytes : 1,1);
         if (!m->memory) {m->status=MD_WASM_NO_MEMORY;return false;}
     }
-    memcpy(m->table_entries,mod->table_entries,mod->table_size*sizeof mod->table_entries[0]);
+    memcpy(m->table_entries,mod->table_entries,m->table_size*sizeof mod->table_entries[0]);
     for (size_t i=0; i<mod->global_count; ++i) m->globals[i]=mod->globals[i].bits;
+    for (size_t i=0; i<mod->element_count; ++i)
+        if (!mod->elements[i].passive) m->dropped_elements[i]=true;
     for (size_t i=0; i<mod->segment_count; ++i) {
         const Data *segment=&mod->segments[i];
         if (segment->passive) continue;
