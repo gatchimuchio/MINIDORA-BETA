@@ -916,16 +916,26 @@ static bool orbit_binary_value_link(ScienceSpan *text)
     return orbit_relation_value(text) || choice_token(text,":") || choice_token(text,"：");
 }
 
-static bool orbit_binary_scope(ScienceSpan *text,ScienceSpan *label)
+static bool orbit_binary_scope(ScienceSpan *text,ScienceSpan *label,
+                               const ScienceSpan names[2],bool directed)
 {
-    return orbit_binary_label(text,label,true) &&
-        (choice_token(text,":") || choice_token(text,"：") || orbit_word(text,"has") ||
-         choice_token(text,"'s") || choice_token(text,"’s") || choice_token(text,"の") ||
-         choice_token(text,"は") || choice_token(text,",") || choice_token(text,";") ||
-         choice_token(text,"；"));
+    ScienceSpan rest=*text,entity={0};
+    if (!orbit_binary_label(&rest,&entity,true)) {
+        rest=*text;
+        if (!directed || !orbit_name(&rest,&entity) ||
+            (!blackbody_same_entity(entity,names[0]) && !blackbody_same_entity(entity,names[1]))) return false;
+    }
+    if (!(choice_token(&rest,":") || choice_token(&rest,"：") || orbit_word(&rest,"has") ||
+          choice_token(&rest,"'s") || choice_token(&rest,"’s") || choice_token(&rest,"の") ||
+          choice_token(&rest,"は") || choice_token(&rest,",") || choice_token(&rest,";") ||
+          choice_token(&rest,"；"))) return false;
+    *text=rest;
+    *label=entity;
+    return true;
 }
 
-static bool orbit_binary_values(ScienceSpan *text,OrbitRole role,ChoiceNumber value[2])
+static bool orbit_binary_values(ScienceSpan *text,OrbitRole role,ChoiceNumber value[2],
+                                const ScienceSpan names[2],bool directed)
 {
     if (role!=ORBIT_PERIOD && role!=ORBIT_VELOCITY) return false;
     if (!choice_binary_number(text,&value[0])) return false;
@@ -947,7 +957,8 @@ static bool orbit_binary_values(ScienceSpan *text,OrbitRole role,ChoiceNumber va
     ScienceSpan next=following,unused;
     OrbitRole next_role=ORBIT_UNKNOWN;
     bool next_field=orbit_quantity_join(&next,true) &&
-        (orbit_role_at(&next,&next_role,ORBIT_BINARY_ROLE_MASK) || orbit_binary_scope(&next,&unused));
+        (orbit_role_at(&next,&next_role,ORBIT_BINARY_ROLE_MASK) ||
+         orbit_binary_scope(&next,&unused,names,directed));
     return orbit_clause_end(following,true) || choice_token(&following,"；") ||
            next_field;
 }
@@ -964,7 +975,7 @@ static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered
         if ((*at=='.' && (at+1==question.end || !choice_digit(at[1]))) ||
             *at=='?' || *at=='!' || choice_prefix(tail,"。")) scope=(ScienceSpan){0};
         if (at!=question.begin && choice_word(at[-1])) continue;
-        if (orbit_binary_scope(&tail,&label)) {
+        if (orbit_binary_scope(&tail,&label,names,directed)) {
             scope=label;
             *claimed=true;
             at=tail.begin-1;
@@ -992,7 +1003,7 @@ static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered
         }
         (void)orbit_binary_value_link(&tail);
         ChoiceNumber value[2]={{0}};
-        if (!orbit_binary_values(&tail,role,value) || !label.begin || !directed) {
+        if (!orbit_binary_values(&tail,role,value,names,directed) || !label.begin || !directed) {
             invalid=true;
             continue;
         }
