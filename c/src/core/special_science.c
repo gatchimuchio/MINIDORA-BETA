@@ -5504,6 +5504,7 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     TRY_MODEL(false,choice_orbit_scaling(question,&data,&measure,linked_observations,orbital_quantities));
     TRY_MODEL(false,choice_orbit_transit(question,&data,&measure,orbital_quantities));
     TRY_MODEL(false,choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations));
+    TRY_MODEL(true,choice_ising_parameters(question,&data) ? "式" : NULL);
     TRY_MODEL(false,choice_complex_distribution(question,&data,&measure,workspace->numbers));
     TRY_MODEL(false,choice_complex_formation(question,&data,&measure,workspace->numbers));
     TRY_MODEL(false,choice_acid_base(question,&data,&measure,workspace->numbers));
