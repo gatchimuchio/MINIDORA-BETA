@@ -1292,6 +1292,38 @@ static bool two_fragment_energy_partition(Model *model, int data, MdWriter *writ
     return writer->ok;
 }
 
+static bool two_body_decay_kinematics(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    const char *unit=NULL;
+    Scalar parent,daughter,parent_squared,daughter_squared,difference,sum,denominator;
+    Scalar momentum,energy,kinetic;
+    if (!model_shape(model,data,MD_JSON_OBJECT,3u) ||
+        !photon_energy(model,md_json_get(json,data,"親の静止エネルギー"),&unit,&parent) ||
+        !photon_energy(model,md_json_get(json,data,"娘粒子の静止エネルギー"),&unit,&daughter) ||
+        !model_domain(model,scalar_positive(&parent) && parent.text[0]!='-' && daughter.text[0]!='-'))
+        return false;
+    if (!scalar_op(&parent_squared,&parent,&parent,MD_MATH_MULTIPLY) ||
+        !scalar_op(&daughter_squared,&daughter,&daughter,MD_MATH_MULTIPLY) ||
+        !scalar_op(&difference,&parent_squared,&daughter_squared,MD_MATH_SUBTRACT) ||
+        !scalar_op(&sum,&parent_squared,&daughter_squared,MD_MATH_ADD) ||
+        !scalar_op(&denominator,&parent,&parent,MD_MATH_ADD) ||
+        !model_domain(model,scalar_positive(&difference)) ||
+        !scalar_op(&momentum,&difference,&denominator,MD_MATH_DIVIDE) ||
+        !scalar_op(&energy,&sum,&denominator,MD_MATH_DIVIDE) ||
+        !scalar_op(&kinetic,&energy,&daughter,MD_MATH_SUBTRACT)) return false;
+    md_write(writer,",\"娘粒子の運動エネルギー\":");
+    write_quantity(writer,&kinetic,unit);
+    md_write(writer,",\"運動量c\":");
+    write_quantity(writer,&momentum,unit);
+    md_write(writer,",\"比較値\":[");
+    write_quantity(writer,&kinetic,unit);
+    md_write(writer,",");
+    write_quantity(writer,&momentum,unit);
+    md_write(writer,"],\"式\":\"K=(M−m)²/(2M), pc=(M²−m²)/(2M)\"");
+    return writer->ok;
+}
+
 static bool lorentz_decay_survival(Model *model,int data,MdWriter *writer)
 {
     const MdJson *json=model->input;
@@ -1392,6 +1424,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"球面放射束","球面と放射状の場は同心で、場の大きさは指定されたべき則に従う。球面の法線は外向き。",spherical_flux},
         {"イジング分配和","二値スピンの有限系。E=−Σ Jᵢⱼ sᵢsⱼ−Σ hᵢ sᵢ。指定された結合と外場を使う。",spin_partition},
         {"二断片分裂エネルギー","非相対論的二体分裂。二片の運動量の大きさは等しく、質量比は重い断片/軽い断片。静止質量割合は初期エネルギーに対する割合。",two_fragment_energy_partition},
+        {"二体崩壊運動学","親粒子は静止し、娘粒子と質量なし粒子へ二体崩壊する。入力エネルギーは同一単位系。",two_body_decay_kinematics},
         {"相対論的崩壊生存率","指数崩壊で、二つの生存確率に対応するローレンツ因子の比を求める。",lorentz_decay_survival},
         {"ボルツマン温度間比","二温度での状態数比。エネルギー差と温度は同じ系の量。",boltzmann_temperature_ratio},
         {"平均自由行程追加散乱","独立な散乱過程を追加した同じビームの比較。",mean_free_path_after_scattering},
@@ -1432,7 +1465,7 @@ typedef enum {
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
-    COMPARE_RELATION, COMPARE_GROUPED_FIT
+    COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE
 } ChoiceMeasure;
 
 typedef struct {
@@ -1888,12 +1921,41 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     bool fission=choice_phrase(question,"fission") ||
                  (choice_phrase(question,"split") && choice_phrase(question,"fragment"));
     bool neutral = choice_phrase(question,"enthalpy of neutralization") != NULL;
+    bool at_rest=choice_phrase(question,"stationary") || choice_phrase(question,"at rest");
+    bool decay=choice_phrase(question,"decay") != NULL;
+    bool massless=choice_phrase(question,"photon") || choice_phrase(question,"massless");
+    bool two_body=at_rest && decay && massless;
     bool photons = (choice_prefix(question,"for head-on ") || choice_prefix(question,"in a head-on ")) &&
                    (choice_phrase(question,"two-photon") || choice_phrase(question,"gamma-gamma")) &&
                    choice_phrase(question,"threshold");
-    if ((unsigned)fission+(unsigned)neutral+(unsigned)photons!=1u) return NULL;
+    if ((unsigned)fission+(unsigned)neutral+(unsigned)photons+(unsigned)two_body!=1u) return NULL;
     ChoiceNumber values[SCIENCE_CHOICE_NUMBERS];
     size_t count=choice_observations(question,values);
+    if (two_body) {
+        const char *rest_mass=choice_phrase(question,"rest mass");
+        Scalar energies[2],scales[2];
+        const char *units[2];
+        int order;
+        if (!rest_mass || count!=2u || values[0].begin<rest_mass || values[1].begin<rest_mass)
+            return NULL;
+        for (size_t i=0;i<2u;++i) {
+            if (values[i].dimension!=CHOICE_ENERGY ||
+                !energy_unit(values[i].unit,&units[i],&scales[i]) ||
+                !scalar_op(&energies[i],&values[i].value,&scales[i],MD_MATH_MULTIPLY)) return NULL;
+            if (i && strcmp(units[0],units[i])) return NULL;
+        }
+        if (!md_math_compare_literals(energies[0].text,strlen(energies[0].text),
+                                      energies[1].text,strlen(energies[1].text),&order)) return NULL;
+        if (!order) return NULL;
+        size_t parent=order>0 ? 0u : 1u, daughter=1u-parent;
+        md_write(data,"{\"モデル\":\"二体崩壊運動学\",\"親の静止エネルギー\":");
+        write_quantity(data,&energies[parent],units[parent]);
+        md_write(data,",\"娘粒子の静止エネルギー\":");
+        write_quantity(data,&energies[daughter],units[daughter]);
+        md_write(data,"}");
+        *measure=COMPARE_TUPLE;
+        return "比較値";
+    }
     *measure=COMPARE_ENERGY;
     if (fission) {
         const char *mass_ratio=choice_phrase(question,"mass ratio");
@@ -2413,8 +2475,27 @@ static bool grouped_fit_score(ScienceSpan candidate,const Scalar *target,Scalar 
     return true;
 }
 
+static bool choice_tuple_candidate(ScienceSpan candidate,const Scalar expected[2],
+                                   const char *const units[2],bool *same)
+{
+    ChoiceNumber values[SCIENCE_CHOICE_NUMBERS];
+    size_t count=choice_observations(candidate,values);
+    if (count!=2u) return false;
+    *same=true;
+    for (size_t i=0;i<2u;++i) {
+        const char *base;
+        Scalar scale,actual;
+        if (values[i].dimension!=CHOICE_ENERGY ||
+            !energy_unit(values[i].unit,&base,&scale) || strcmp(base,units[i]) ||
+            !scalar_op(&actual,&values[i].value,&scale,MD_MATH_MULTIPLY)) return false;
+        if (!scalar_equal(&actual,&expected[i])) *same=false;
+    }
+    return true;
+}
+
 static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMeasure measure,
                                 const char *unit,const Scalar *value,const char *relation,
+                                const Scalar tuple[2],const char *const tuple_units[2],
                                 bool approximate,bool symbolic,size_t *selected,Scalar *fit_score)
 {
     static const char *const symbols[]={"R","r","pi"};
@@ -2423,7 +2504,10 @@ static const char *choice_match(const ScienceSpan *options,size_t count,ChoiceMe
     Scalar best={"0"};
     for (size_t i=0;i<count;++i) {
         bool same;
-        if (measure==COMPARE_RELATION) {
+        if (measure==COMPARE_TUPLE) {
+            if (!tuple || !tuple_units || !choice_tuple_candidate(options[i],tuple,tuple_units,&same))
+                return "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+        } else if (measure==COMPARE_RELATION) {
             if (!relation || !relation_equal(options[i],relation,&same)) continue;
         } else if (fit) {
             Scalar score;
@@ -3024,7 +3108,7 @@ static void write_calculated_candidate(ConditionalChoice *choice,MdKnowledge *pa
     md_write(&choice->report,"}");
     size_t selected=0;
     const char *problem=choice_match(choice->options,choice->option_count,measure,
-                                     NULL,&answer,NULL,false,true,&selected,NULL);
+                                     NULL,&answer,NULL,NULL,NULL,false,true,&selected,NULL);
     if (!problem) {
         write_selected_choice(choice,selected);
         if (measure==COMPARE_PI) write_identity_comparison(&choice->report);
@@ -3241,19 +3325,48 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     int result_node=md_json_get(parsed,0,answer);
     const char *unit=NULL;
     const char *relation=NULL;
-    if (measure==COMPARE_ENERGY) {
+    Scalar tuple_values[2];
+    const char *tuple_units[2]={NULL,NULL};
+    if (measure==COMPARE_TUPLE) {
+        int values_node=result_node;
+        if (!node_kind(parsed,values_node,MD_JSON_ARRAY) || size_of(parsed,values_node)!=2u) {
+            result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+            return MD_OK;
+        }
+        size_t i=0;
+        for (int item=parsed->nodes[values_node].child;item>=0;item=parsed->nodes[item].next,++i) {
+            const char *kind=string_at(parsed,md_json_get(parsed,item,"種別"));
+            tuple_units[i]=string_at(parsed,md_json_get(parsed,item,"単位ID"));
+            if (!node_kind(parsed,item,MD_JSON_OBJECT) || size_of(parsed,item)!=3u ||
+                !kind || strcmp(kind,"数量") || !tuple_units[i] || !model_unit_id(tuple_units[i]) ||
+                parse_scalar(parsed,md_json_get(parsed,item,"値"),&tuple_values[i])!=READ_OK) {
+                result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+                return MD_OK;
+            }
+            const char *base;
+            Scalar scale;
+            if (!energy_unit(tuple_units[i],&base,&scale) || strcmp(base,tuple_units[i])) {
+                result->reason="SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
+                return MD_OK;
+            }
+        }
+    } else if (measure==COMPARE_ENERGY) {
         unit=string_at(parsed,md_json_get(parsed,result_node,"単位ID"));
         result_node=md_json_get(parsed,result_node,"値");
     }
     if (measure==COMPARE_RELATION) relation=string_at(parsed,result_node);
-    else if ((measure==COMPARE_ENERGY && !unit) || parse_scalar(parsed,result_node,&value) != READ_OK) {
+    else if (measure!=COMPARE_TUPLE && ((measure==COMPARE_ENERGY && !unit) ||
+             parse_scalar(parsed,result_node,&value) != READ_OK)) {
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         return MD_OK;
     }
     size_t selected=0;
     Scalar fit_score={"0"};
-    const char *problem=choice_match(options,count,measure,unit,measure==COMPARE_RELATION ? NULL : &value,
-                                     relation,reference!=NULL || measure==COMPARE_ENERGY,
+    const char *problem=choice_match(options,count,measure,unit,
+                                     measure==COMPARE_RELATION || measure==COMPARE_TUPLE ? NULL : &value,
+                                     relation,measure==COMPARE_TUPLE ? tuple_values : NULL,
+                                     measure==COMPARE_TUPLE ? tuple_units : NULL,
+                                     reference!=NULL || measure==COMPARE_ENERGY,
                                      conditional,&selected,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL);
     if (problem) {
         result->reason=problem;
