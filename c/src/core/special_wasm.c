@@ -12,7 +12,7 @@ _Static_assert(sizeof(float)==4 && sizeof(double)==8 && FLT_RADIX==2 &&
 
 enum {
     TYPE_I32=0x7f, TYPE_I64=0x7e, TYPE_F32=0x7d, TYPE_F64=0x7c,
-    TYPE_BLOCK_VOID=0x40, TYPE_FUNCREF=0x70,
+    TYPE_BLOCK_VOID=0x40, TYPE_EXTERNREF=0x6f, TYPE_FUNCREF=0x70,
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
     TABLE_COUNT_LIMIT=64,
     DATA_LIMIT=64, ELEMENT_LIMIT=64, TABLE_LIMIT=1024,
@@ -44,8 +44,8 @@ typedef struct {
 } Global;
 typedef struct { Slice name; uint32_t index; uint8_t kind; } Export;
 typedef struct { uint32_t offset; Slice source; bool passive; } Data;
-typedef struct { size_t bytes; uint32_t count; bool expressions, passive; } Element;
-typedef struct { uint32_t offset, initial_size, maximum; } Table;
+typedef struct { size_t bytes; uint32_t count; uint8_t type; bool expressions, passive; } Element;
+typedef struct { uint32_t offset, initial_size, maximum; uint8_t type; } Table;
 typedef struct {
     Signature types[TYPE_LIMIT];
     Function functions[FUNCTION_LIMIT];
@@ -137,10 +137,15 @@ static bool same(Slice a, Slice b)
     return a.size==b.size && (!a.size || memcmp(a.data,b.data,a.size)==0);
 }
 
+static bool reference_type(uint8_t type)
+{
+    return type==TYPE_EXTERNREF || type==TYPE_FUNCREF;
+}
+
 static bool value_type(uint8_t type)
 {
     return type==TYPE_I32 || type==TYPE_I64 || type==TYPE_F32 ||
-           type==TYPE_F64 || type==TYPE_FUNCREF;
+           type==TYPE_F64 || reference_type(type);
 }
 
 static bool number_type(uint8_t type)
@@ -151,6 +156,14 @@ static bool number_type(uint8_t type)
 static uint8_t type(Cursor *c)
 {
     uint8_t value=byte(c);
+    if (value==0x63) {
+        uint64_t heap=leb(c,33,true);
+        if (c->status!=MD_WASM_OK) return 0;
+        if (heap==(uint64_t)(int64_t)-16) return TYPE_FUNCREF;
+        if (heap==(uint64_t)(int64_t)-17) return TYPE_EXTERNREF;
+        c->status=MD_WASM_UNSUPPORTED;
+        return 0;
+    }
     if (c->status==MD_WASM_OK && !value_type(value)) c->status=MD_WASM_UNSUPPORTED;
     return value;
 }
@@ -276,8 +289,10 @@ static void table_section(Cursor *c, Module *m, uint32_t n)
     if (!n) return;
     if (!limited_count(c,n,TABLE_COUNT_LIMIT)) return;
     for (size_t i=0; i<n && c->status==MD_WASM_OK; ++i) {
-        if (byte(c)!=TYPE_FUNCREF) {
-            if (c->status==MD_WASM_OK) c->status=MD_WASM_UNSUPPORTED;
+        uint8_t ref_type=type(c);
+        if (c->status!=MD_WASM_OK) return;
+        if (!reference_type(ref_type)) {
+            c->status=MD_WASM_UNSUPPORTED;
             return;
         }
         uint32_t flags=u32(c);
@@ -289,7 +304,7 @@ static void table_section(Cursor *c, Module *m, uint32_t n)
         uint32_t maximum=declared_maximum<TABLE_LIMIT ? declared_maximum : TABLE_LIMIT;
         if (maximum<minimum) {c->status=MD_WASM_LIMIT;return;}
         uint32_t offset=m->table_capacity;
-        m->tables[m->table_count++]=(Table){offset,minimum,maximum};
+        m->tables[m->table_count++]=(Table){offset,minimum,maximum,ref_type};
         for (uint32_t j=0; j<minimum; ++j) m->table_entries[offset+j]=UINT32_MAX;
         m->table_capacity+=minimum;
     }
@@ -300,16 +315,18 @@ static uint64_t initializer(Cursor *c, uint8_t wanted)
     uint8_t op=byte(c);
     if (c->status!=MD_WASM_OK) return 0;
     uint64_t value;
-    if (wanted==TYPE_FUNCREF) {
+    if (reference_type(wanted)) {
         if (op==0xd0) {
             uint64_t heap=leb(c,33,true);
             if (c->status!=MD_WASM_OK) return 0;
-            if (heap!=(uint64_t)(int64_t)-16) {
+            uint64_t expected=wanted==TYPE_FUNCREF ? (uint64_t)(int64_t)-16 :
+                                                       (uint64_t)(int64_t)-17;
+            if (heap!=expected) {
                 c->status=MD_WASM_UNSUPPORTED;
                 return 0;
             }
             value=UINT32_MAX;
-        } else if (op==0xd2) value=u32(c);
+        } else if (wanted==TYPE_FUNCREF && op==0xd2) value=u32(c);
         else {c->status=MD_WASM_UNSUPPORTED;return 0;}
         if (c->status!=MD_WASM_OK) return 0;
         if (byte(c)!=0x0b) c->status=MD_WASM_INVALID;
@@ -331,9 +348,9 @@ static uint64_t initializer(Cursor *c, uint8_t wanted)
     return wanted==TYPE_I32 || wanted==TYPE_F32 ? (uint32_t)value : value;
 }
 
-static uint32_t element_value(Cursor *c, bool expressions)
+static uint32_t element_value(Cursor *c, uint8_t ref_type, bool expressions)
 {
-    return expressions ? (uint32_t)initializer(c,TYPE_FUNCREF) : u32(c);
+    return expressions ? (uint32_t)initializer(c,ref_type) : u32(c);
 }
 
 static void global_section(Cursor *c, Module *m, uint32_t n)
@@ -391,13 +408,16 @@ static void element_section(Cursor *c, Module *m, uint32_t n)
             if (table>=m->table_count) {c->status=MD_WASM_INVALID;return;}
             offset=(uint32_t)initializer(c,TYPE_I32);
         }
+        uint8_t ref_type=TYPE_FUNCREF;
         if (expressions && flags!=4) {
-            if (type(c)!=TYPE_FUNCREF) {
-                if (c->status==MD_WASM_OK) c->status=MD_WASM_UNSUPPORTED;
-                return;
-            }
+            ref_type=type(c);
+            if (c->status!=MD_WASM_OK) return;
         } else if (!expressions && flags!=0 && byte(c)!=0) {
             c->status=MD_WASM_UNSUPPORTED;
+            return;
+        }
+        if (!reference_type(ref_type) || (active && m->tables[table].type!=ref_type)) {
+            c->status=MD_WASM_INVALID;
             return;
         }
         uint32_t count=u32(c);
@@ -409,15 +429,16 @@ static void element_section(Cursor *c, Module *m, uint32_t n)
         }
         size_t bytes=(size_t)(c->p-m->binary);
         bool passive=flags==1 || flags==5;
-        m->elements[i]=(Element){bytes,count,expressions,passive};
+        m->elements[i]=(Element){bytes,count,ref_type,expressions,passive};
         for (size_t j=0; j<count; ++j) {
-            uint32_t reference=element_value(c,expressions);
+            uint32_t reference=element_value(c,ref_type,expressions);
             if (c->status!=MD_WASM_OK) return;
-            if ((!expressions || reference!=UINT32_MAX) && reference>=m->function_count) {
+            if (ref_type==TYPE_FUNCREF &&
+                ((!expressions || reference!=UINT32_MAX) && reference>=m->function_count)) {
                 c->status=MD_WASM_INVALID;
                 return;
             }
-            if (reference!=UINT32_MAX)
+            if (ref_type==TYPE_FUNCREF && reference!=UINT32_MAX)
                 m->declared_functions[reference>>5]|=UINT32_C(1)<<(reference&31u);
             if (active) m->table_entries[m->tables[table].offset+offset+j]=reference;
         }
@@ -435,6 +456,13 @@ static bool function_reference_valid(const Module *m, uint64_t reference)
 {
     return reference==UINT32_MAX ||
            (reference<=UINT32_MAX && function_declared(m,(uint32_t)reference));
+}
+
+static bool table_reference_valid(const Module *m,uint32_t table,uint64_t reference)
+{
+    if (table>=m->table_count) return false;
+    return m->tables[table].type==TYPE_FUNCREF ? function_reference_valid(m,reference) :
+           reference<=UINT32_MAX;
 }
 
 static void code_section(Cursor *c, Module *m, uint32_t n)
@@ -809,6 +837,7 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             uint32_t table=u32(src);
             if (src->status!=MD_WASM_OK || in->index>=m->type_count) return false;
             if (table>=m->table_count) {src->status=MD_WASM_INVALID;return false;}
+            if (m->tables[table].type!=TYPE_FUNCREF) {src->status=MD_WASM_INVALID;return false;}
             in->value=table;
             return check_pop(v,TYPE_I32,NULL) && check_arguments(v,&m->types[in->index]);
         }
@@ -850,8 +879,9 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             in->index=u32(src);
             if (src->status!=MD_WASM_OK) return false;
             if (in->index>=m->table_count) {src->status=MD_WASM_INVALID;return false;}
-            return in->opcode==0x25 ? check_pop(v,TYPE_I32,NULL) && check_push(v,TYPE_FUNCREF) :
-                   check_pop(v,TYPE_FUNCREF,NULL) && check_pop(v,TYPE_I32,NULL);
+            return in->opcode==0x25 ? check_pop(v,TYPE_I32,NULL) &&
+                   check_push(v,m->tables[in->index].type) :
+                   check_pop(v,m->tables[in->index].type,NULL) && check_pop(v,TYPE_I32,NULL);
         case 0x3f: case 0x40:
             return byte(src)==0 && m->memory &&
                    (in->opcode==0x3f || check_pop(v,TYPE_I32,NULL)) && check_push(v,TYPE_I32);
@@ -872,6 +902,10 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
                     src->status=MD_WASM_INVALID;
                     return false;
                 }
+                if (m->elements[first].type!=m->tables[second].type) {
+                    src->status=MD_WASM_INVALID;
+                    return false;
+                }
                 in->value=first;
                 in->alternate=second;
                 for (unsigned i=0; i<3; ++i)
@@ -889,7 +923,8 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
                 first=u32(src);
                 second=u32(src);
                 if (src->status!=MD_WASM_OK) return false;
-                if (first>=m->table_count || second>=m->table_count) {
+                if (first>=m->table_count || second>=m->table_count ||
+                    m->tables[first].type!=m->tables[second].type) {
                     src->status=MD_WASM_INVALID;
                     return false;
                 }
@@ -907,9 +942,11 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
                 in->alternate=first;
                 if (subcode==BULK_TABLE_SIZE) return check_push(v,TYPE_I32);
                 if (subcode==BULK_TABLE_GROW)
-                    return check_pop(v,TYPE_I32,NULL) && check_pop(v,TYPE_FUNCREF,NULL) &&
+                    return check_pop(v,TYPE_I32,NULL) &&
+                           check_pop(v,m->tables[first].type,NULL) &&
                            check_push(v,TYPE_I32);
-                return check_pop(v,TYPE_I32,NULL) && check_pop(v,TYPE_FUNCREF,NULL) &&
+                return check_pop(v,TYPE_I32,NULL) &&
+                       check_pop(v,m->tables[first].type,NULL) &&
                        check_pop(v,TYPE_I32,NULL);
             }
             if (subcode==BULK_MEMORY_INIT) {
@@ -958,10 +995,16 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
         case 0xd0: {
             uint64_t heap=leb(src,33,true);
             if (src->status!=MD_WASM_OK) return false;
-            if (heap!=(uint64_t)(int64_t)-16) {src->status=MD_WASM_UNSUPPORTED;return false;}
-            return check_push(v,TYPE_FUNCREF);
+            if (heap==(uint64_t)(int64_t)-16) in->result=TYPE_FUNCREF;
+            else if (heap==(uint64_t)(int64_t)-17) in->result=TYPE_EXTERNREF;
+            else {src->status=MD_WASM_UNSUPPORTED;return false;}
+            return check_push(v,in->result);
         }
-        case 0xd1: return check_pop(v,TYPE_FUNCREF,NULL) && check_push(v,TYPE_I32);
+        case 0xd1: {
+            uint8_t reference;
+            return check_pop(v,0,&reference) && (!reference || reference_type(reference)) &&
+                   check_push(v,TYPE_I32);
+        }
         case 0xd2:
             in->index=u32(src);
             return src->status==MD_WASM_OK && function_declared(m,in->index) &&
@@ -1115,7 +1158,7 @@ static bool grow_table(Machine *m,uint32_t table,uint32_t delta,uint64_t referen
     const Module *mod=&m->program->module;
     uint32_t size=m->table_sizes[table];
     *previous=size;
-    if (!function_reference_valid(mod,reference)) return false;
+    if (!table_reference_valid(mod,table,reference)) return false;
     if (delta>mod->tables[table].maximum-size || delta>TABLE_LIMIT-m->table_total) {
         *previous=UINT32_MAX;
         return true;
@@ -1816,7 +1859,8 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
         case 0x26: {
             uint64_t reference=f->stack[--f->depth];
             uint32_t slot=(uint32_t)f->stack[--f->depth];
-            if (!table_range(m,in->index,slot,1) || !function_reference_valid(mod,reference))
+            if (!table_range(m,in->index,slot,1) ||
+                !table_reference_valid(mod,in->index,reference))
                 return false;
             *table_entry(m,in->index,slot)=(uint32_t)reference;
             return true;
@@ -1889,11 +1933,13 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
                     source>available || length>available-source ||
                     !charge(m,(uint64_t)source+length)) return false;
                 Cursor entries={mod->binary+segment->bytes,mod->binary+mod->binary_length,MD_WASM_OK};
-                for (uint32_t i=0; i<source; ++i) (void)element_value(&entries,segment->expressions);
+                for (uint32_t i=0; i<source; ++i)
+                    (void)element_value(&entries,segment->type,segment->expressions);
                 if (entries.status!=MD_WASM_OK) return false;
                 for (uint32_t i=0; i<length; ++i) {
-                    uint32_t reference=element_value(&entries,segment->expressions);
-                    if (entries.status!=MD_WASM_OK || !function_reference_valid(mod,reference))
+                    uint32_t reference=element_value(&entries,segment->type,segment->expressions);
+                    if (entries.status!=MD_WASM_OK ||
+                        !table_reference_valid(mod,table,reference))
                         return false;
                     *table_entry(m,table,destination+i)=reference;
                 }
@@ -1930,7 +1976,7 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
                 uint32_t destination=(uint32_t)f->stack[--f->depth];
                 uint32_t table=in->alternate;
                 if (!table_range(m,table,destination,length) ||
-                    !function_reference_valid(mod,reference) || !charge(m,length)) return false;
+                    !table_reference_valid(mod,table,reference) || !charge(m,length)) return false;
                 for (uint32_t i=0; i<length; ++i)
                     *table_entry(m,table,destination+i)=(uint32_t)reference;
                 return true;
@@ -2092,11 +2138,11 @@ MdWasmStatus md_wasm_evaluate(const uint8_t *module, size_t bytes, const char *e
     if (status==MD_WASM_OK) {
         const Signature *sig=&program.module.types[program.module.functions[function->index].type];
         if (sig->count!=argument_count) status=MD_WASM_INVALID;
-        else if (sig->result==TYPE_FUNCREF) status=MD_WASM_UNSUPPORTED;
+        else if (reference_type(sig->result)) status=MD_WASM_UNSUPPORTED;
         uint64_t values[MD_WASM_ARGUMENT_LIMIT];
         for (size_t i=0; i<argument_count && status==MD_WASM_OK; ++i) {
             uint8_t wasm_type=sig->parameters[i];
-            if (wasm_type==TYPE_FUNCREF) {status=MD_WASM_UNSUPPORTED;break;}
+            if (reference_type(wasm_type)) {status=MD_WASM_UNSUPPORTED;break;}
             MdWasmType kind=wasm_type==TYPE_I32 ? MD_WASM_I32 :
                             wasm_type==TYPE_I64 ? MD_WASM_I64 :
                             wasm_type==TYPE_F32 ? MD_WASM_F32 : MD_WASM_F64;
