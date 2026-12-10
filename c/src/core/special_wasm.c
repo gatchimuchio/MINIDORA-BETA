@@ -627,6 +627,12 @@ static bool check_arguments(Validation *v, const Signature *signature)
     return !signature->result || check_push(v,signature->result);
 }
 
+static bool same_signature(const Signature *left, const Signature *right)
+{
+    return left->count==right->count && left->result==right->result &&
+           !memcmp(left->parameters,right->parameters,left->count);
+}
+
 typedef struct { uint8_t type, bytes; bool sign, store; } MemoryOp;
 
 static MemoryOp memory_operation(uint8_t op)
@@ -799,6 +805,10 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             if (!m->table) return false;
             return check_pop(v,TYPE_I32,NULL) && check_arguments(v,&m->types[in->index]);
         }
+        case 0x14:
+            in->index=u32(src);
+            return src->status==MD_WASM_OK && in->index<m->type_count &&
+                   check_pop(v,TYPE_FUNCREF,NULL) && check_arguments(v,&m->types[in->index]);
         case 0x1a: return check_pop(v,0,NULL);
         case 0x1b: {
             uint8_t a,b;
@@ -1672,6 +1682,19 @@ static void branch(Frame *f, uint32_t depth)
 static bool invoke(Machine *m, uint32_t index, const uint64_t arguments[],
                    unsigned depth, uint64_t *result);
 
+static bool invoke_from_stack(Machine *m, Frame *f, uint32_t function,
+                              const Signature *expected, unsigned depth)
+{
+    const Module *mod=&m->program->module;
+    if (function>=mod->function_count ||
+        !same_signature(expected,&mod->types[mod->functions[function].type])) return false;
+    uint64_t result=0;
+    f->depth-=expected->count;
+    if (!invoke(m,function,f->stack+f->depth,depth+1u,&result)) return false;
+    if (expected->result) f->stack[f->depth++]=result;
+    return true;
+}
+
 static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, unsigned depth)
 {
     const Module *mod=&m->program->module;
@@ -1714,23 +1737,18 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
         }
         case 0x10: {
             const Signature *s=&mod->types[mod->functions[in->index].type];
-            uint64_t value=0;
-            f->depth-=s->count;
-            if (!invoke(m,in->index,f->stack+f->depth,depth+1,&value)) return false;
-            if (s->result) f->stack[f->depth++]=value;
-            return true;
+            return invoke_from_stack(m,f,in->index,s,depth);
         }
         case 0x11: {
             uint32_t slot=(uint32_t)f->stack[--f->depth];
             if (slot>=m->table_size) return false;
             uint32_t function=m->table_entries[slot];
-            if (function>=mod->function_count || mod->functions[function].type!=in->index) return false;
-            const Signature *s=&mod->types[in->index];
-            uint64_t value=0;
-            f->depth-=s->count;
-            if (!invoke(m,function,f->stack+f->depth,depth+1,&value)) return false;
-            if (s->result) f->stack[f->depth++]=value;
-            return true;
+            return invoke_from_stack(m,f,function,&mod->types[in->index],depth);
+        }
+        case 0x14: {
+            uint64_t reference=f->stack[--f->depth];
+            if (!function_reference_valid(mod,reference) || reference==UINT32_MAX) return false;
+            return invoke_from_stack(m,f,(uint32_t)reference,&mod->types[in->index],depth);
         }
         case 0x25: {
             uint32_t slot=(uint32_t)f->stack[--f->depth];
