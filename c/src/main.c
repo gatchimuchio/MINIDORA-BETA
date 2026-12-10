@@ -312,7 +312,7 @@ static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl|FILE]") &&
            put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR | --effect-file FILE | --allow-write FILE] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
-           put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document FILE [--document-sheet NAME | --document-page N|all]") &&
+           put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document|--attach FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
@@ -331,7 +331,7 @@ static bool usage(FILE *stream)
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--multiline reads standard input through EOF as one UTF-8 request.") &&
            put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
-           put_line(stream, "--document registers local text, worksheet, PDF page, image, WASM or .bin data.") &&
+           put_line(stream, "--document and the legacy --attach option register local text, worksheet, PDF page, image, WASM or .bin data.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
            put_line(stream, "--source-confidence records 0 to 1 with up to six decimal places for a plain-text document with --source.") &&
            put_line(stream, "Without --state, ordinary CLI conversations are saved per actor and case in the local user state directory. Reopen with the same --case ID.") &&
@@ -836,7 +836,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         } else if (i + 1 < argc && !ocr_assets && !strcmp(arg,"--ocr-assets")) {
             ocr_assets = argv[++i];
         } else if (i + 1 < argc && document_count < sizeof attachments/sizeof *attachments &&
-                   !strcmp(arg, "--document")) {
+                   (!strcmp(arg, "--document") || !strcmp(arg, "--attach"))) {
             attachments[document_count].path = argv[++i];
             if (document_count == 0) attachments[0].source = leading_source;
             ++document_count;

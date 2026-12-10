@@ -26,6 +26,8 @@ Use Visual Studio 2022 Build Tools with MSVC and the Windows SDK. From this dire
 
 Run the executable without arguments for the interactive CLI. Input and JSONL use UTF-8. The bundled source-linked knowledge pack loads from the executable's ../data/knowledge directory; --knowledge DIR selects another pack. Use --lang en for English output and --output jsonl for decision records. Pass --state conversation.jsonl to save and resume a conversation.
 
+`--attach FILE` is the legacy spelling of `--document FILE`; both use the same C document reader, evidence path, page and worksheet options.
+
 ## POSIX
 
 Run `sh build.sh` from this directory with a C17 compiler. The executable is `build/minidora`. Linux HTTPS uses libcurl 8.5 or later and the system CA store. Install the development package for the system C compiler before building. Windows uses WinHTTP and the system ICU library. On Linux, the online build also needs ICU development files (`pkg-config icu-i18n`) for Unicode normalization and checking user-declared private values before transmission. Offline sessions can read saved receipts.
