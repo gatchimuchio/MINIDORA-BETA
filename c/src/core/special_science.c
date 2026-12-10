@@ -1124,6 +1124,7 @@ static bool two_photon_threshold(Model *model,int data,MdWriter *writer)
         !scalar_op(&denom,&target,&angular,MD_MATH_MULTIPLY) ||
         !scalar_op(&denom,&denom,&denom,MD_MATH_ADD) ||
         !scalar_op(&threshold,&numerator,&denom,MD_MATH_DIVIDE)) return false;
+    md_write(model->proof,"{\"根拠\":\"s=2E₁E₂(1−cosθ)。閾値ではs=(Σmᵢc²)²となる。歴史的なγγ対生成式は正面衝突(cosθ=−1)を仮定する。\"}");
     md_write(writer,",\"入射光子の閾エネルギー\":");
     write_quantity(writer,&threshold,unit);
     md_write(writer,",\"終状態の静止エネルギー和\":");
@@ -3004,9 +3005,12 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     bool decay=choice_phrase(question,"decay") != NULL;
     bool massless=choice_phrase(question,"photon") || choice_phrase(question,"massless");
     bool two_body=at_rest && decay && massless;
-    bool photons = (choice_prefix(question,"for head-on ") || choice_prefix(question,"in a head-on ")) &&
-                   (choice_phrase(question,"two-photon") || choice_phrase(question,"gamma-gamma")) &&
-                   choice_phrase(question,"threshold");
+    bool head_on=choice_prefix(question,"for head-on ") || choice_prefix(question,"in a head-on ");
+    bool two_photon=choice_phrase(question,"two-photon") || choice_phrase(question,"gamma-gamma");
+    bool pair=choice_phrase(question,"electron-positron") || choice_phrase(question,"e+e-") ||
+              choice_phrase(question,"e^{+}e^{-}");
+    bool pair_photon_energy=pair && choice_phrase(question,"photon energy");
+    bool photons=(head_on && two_photon && choice_phrase(question,"threshold")) || pair_photon_energy;
     bool distance=choice_phrase(question,"distance") || choice_phrase(question,"resolution") ||
                   choice_phrase(question,"距離") || choice_phrase(question,"分解能");
     unsigned recognized=(unsigned)fission+(unsigned)neutral+(unsigned)photons+(unsigned)two_body;
@@ -3098,9 +3102,11 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     if (photons) {
         const char *target=choice_phrase(question,"target photon energy");
         if (!target) target=choice_phrase(question,"background photon energy");
+        if (!target) target=choice_phrase(question,"average photon energy");
+        if (!target && pair_photon_energy) target=choice_phrase(question,"photon energy");
         const char *rest=choice_phrase(question,"rest energies");
         if (!count || !target || target>=values[0].begin) return NULL;
-        if (count==1u && reference && !rest && choice_phrase(question,"electron-positron pair"))
+        if (count==1u && reference && !rest && pair)
             *reference=&electron_rest_energy;
         else if (count<2u || !rest || values[0].end>=rest || rest>=values[1].begin) return NULL;
         for (size_t i=0;i<count;++i) if (values[i].dimension != CHOICE_ENERGY) return NULL;
