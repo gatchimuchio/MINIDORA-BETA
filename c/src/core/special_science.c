@@ -708,6 +708,7 @@ typedef struct {
     MdKnowledge *pack;
     MdWriter *proof;
     const char *reason;
+    bool approximate;
     struct { const char *from, *to; } conversions[16];
     size_t conversion_count;
 } Model;
@@ -1350,6 +1351,82 @@ static bool lorentz_decay_survival(Model *model,int data,MdWriter *writer)
     return writer->ok;
 }
 
+static bool relativistic_distance(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    const int speed=md_json_get(json,data,"速さ");
+    const int total=md_json_get(json,data,"総エネルギー");
+    const int rest=md_json_get(json,data,"静止エネルギー");
+    const int time=md_json_get(json,data,"固有時間");
+    const int width=md_json_get(json,data,"崩壊幅");
+    const int survival=md_json_get(json,data,"生存確率");
+    const Scalar light_speed={"299792458"};
+    const char *unit=NULL;
+    const char *proper_scale;
+    Scalar ratio,a,b,squared,radicand,value;
+    if ((speed>=0 ? (total>=0 || rest>=0) : (total<0 || rest<0)) ||
+        ((time>=0)==(width>=0)) ||
+        !model_shape(model,data,MD_JSON_OBJECT,3u+(total>=0)+(survival>=0)))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    if (speed>=0) {
+        if (!velocity_in_metres_per_second(model,speed,&a) ||
+            !model_domain(model,a.text[0]!='-') ||
+            !scalar_op(&ratio,&a,&light_speed,MD_MATH_DIVIDE)) return false;
+    } else if (!photon_energy(model,total,&unit,&a) ||
+               !photon_energy(model,rest,&unit,&b) ||
+               !model_domain(model,scalar_positive(&a) && scalar_positive(&b)) ||
+               !scalar_op(&ratio,&a,&b,MD_MATH_DIVIDE)) return false;
+    if (!scalar_op(&squared,&ratio,&ratio,MD_MATH_MULTIPLY)) return false;
+    if (speed>=0) {
+        if (!scalar_op(&radicand,&one,&squared,MD_MATH_SUBTRACT) ||
+            !model_domain(model,scalar_positive(&radicand)) ||
+            !scalar_op(&radicand,&squared,&radicand,MD_MATH_DIVIDE)) return false;
+    } else if (!scalar_op(&radicand,&squared,&one,MD_MATH_SUBTRACT) ||
+               !model_domain(model,radicand.text[0]!='-')) return false;
+
+    double beta_gamma_squared,tau,distance;
+    if (!scalar_to_double(&radicand,&beta_gamma_squared))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    if (time>=0) {
+        if (!quantity_in(model,time,"unit.second",&value) ||
+            !model_domain(model,scalar_positive(&value))) return false;
+        if (!scalar_to_double(&value,&tau) || tau<=0.0)
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        proper_scale="τ";
+    } else {
+        const char *width_unit=NULL;
+        double gamma;
+        if (!photon_energy(model,width,&width_unit,&value) ||
+            !model_domain(model,scalar_positive(&value))) return false;
+        if (!scalar_to_double(&value,&gamma) || gamma<=0.0)
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        /* The SI defining values of h and e are exact. */
+        const double h=6.62607015e-34,e=1.602176634e-19;
+        tau=(h/(2.0*acos(-1.0)))/(strcmp(width_unit,"unit.joule") ? e : 1.0)/gamma;
+        proper_scale="ℏ/Γ";
+    }
+    distance=sqrt(beta_gamma_squared)*(299792458.0*tau);
+    if (survival>=0) {
+        double probability;
+        if (!model_number(model,survival,&value) ||
+            !scalar_op(&a,&one,&value,MD_MATH_SUBTRACT) ||
+            !model_domain(model,scalar_positive(&value) && scalar_positive(&a))) return false;
+        if (!scalar_to_double(&value,&probability) || probability<=0.0 || probability>=1.0)
+            return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        distance*=-log(probability);
+    }
+    if ((distance==0.0 && scalar_positive(&radicand)) || !scalar_from_double(distance,&value))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    model->approximate=true;
+    md_write(writer,",\"移動距離\":");
+    write_quantity(writer,&value,"unit.metre");
+    md_write(writer,",\"式\":\"βγ c (");
+    md_write(writer,proper_scale);
+    md_write(writer,survival>=0 ? ")·(−ln p)\"" : ")\"");
+    md_write(writer,",\"精度\":\"倍精度浮動小数点による近似\"");
+    return writer->ok;
+}
+
 static bool boltzmann_temperature_ratio(Model *model,int data,MdWriter *writer)
 {
     const MdJson *json=model->input;
@@ -1426,6 +1503,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"二断片分裂エネルギー","非相対論的二体分裂。二片の運動量の大きさは等しく、質量比は重い断片/軽い断片。静止質量割合は初期エネルギーに対する割合。",two_fragment_energy_partition},
         {"二体崩壊運動学","親粒子は静止し、娘粒子と質量なし粒子へ二体崩壊する。入力エネルギーは同一単位系。",two_body_decay_kinematics},
         {"相対論的崩壊生存率","指数崩壊で、二つの生存確率に対応するローレンツ因子の比を求める。",lorentz_decay_survival},
+        {"相対論的移動距離","一定速度の直線運動。崩壊幅は固有系の全幅、生存確率は指数崩壊を仮定した下限。",relativistic_distance},
         {"ボルツマン温度間比","二温度での状態数比。エネルギー差と温度は同じ系の量。",boltzmann_temperature_ratio},
         {"平均自由行程追加散乱","独立な散乱過程を追加した同じビームの比較。",mean_free_path_after_scattering},
         {"反復測定傾き適合","5水準を各3回測定したqPCR標準曲線。指定傾き−3.3の観測差に合う候補を選ぶ。",grouped_curve_target}
@@ -1451,7 +1529,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         memcpy(result->evidence,"[]",3);
         return !strcmp(model.reason,"SCIENCE_MEMORY_UNAVAILABLE") ? MD_ERROR : MD_OK;
     }
-    result->reason = "EXACT_SCIENTIFIC_MODEL";
+    result->reason = model.approximate ? "APPROXIMATE_SCIENTIFIC_MODEL" : "EXACT_SCIENTIFIC_MODEL";
     result->adopted = true;
     return MD_OK;
 }
@@ -1461,11 +1539,12 @@ enum { SCIENCE_CHOICE_LIMIT = MD_SCIENCE_EVIDENCE_LIMIT, SCIENCE_CHOICE_NUMBERS 
 typedef struct { const char *begin, *end; } ScienceSpan;
 typedef enum {
     CHOICE_NUMBER, CHOICE_PERCENT, CHOICE_TIME, CHOICE_SPEED, CHOICE_ENERGY,
-    CHOICE_TEMPERATURE, CHOICE_VOLUME, CHOICE_CONCENTRATION, CHOICE_MOLAR_HEAT
+    CHOICE_TEMPERATURE, CHOICE_VOLUME, CHOICE_CONCENTRATION, CHOICE_MOLAR_HEAT,
+    CHOICE_LENGTH
 } ChoiceDimension;
 typedef enum {
     COMPARE_SCALAR, COMPARE_PROBABILITY, COMPARE_ENERGY, COMPARE_PI,
-    COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE
+    COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH
 } ChoiceMeasure;
 
 typedef struct {
@@ -1580,6 +1659,36 @@ static bool choice_token(ScienceSpan *span, const char *symbol)
     return true;
 }
 
+static bool choice_exponent(ScienceSpan *span,long *power)
+{
+    const char *at=span->begin;
+    bool negative=at!=span->end && *at=='-';
+    if (at!=span->end && (*at=='+' || *at=='-')) ++at;
+    const char *first=at;
+    long value=0;
+    while (at!=span->end && choice_digit(*at)) {
+        value=10*value+(*at++-'0');
+        if (value>1024) return false;
+    }
+    if (at==first) return false;
+    *power=negative ? -value : value;
+    span->begin=at;
+    return true;
+}
+
+static bool choice_decimal_power(ScienceSpan *span,long *power)
+{
+    ScienceSpan cursor=*span;
+    if (!choice_token(&cursor,"x") && !choice_token(&cursor,"*") &&
+        !choice_token(&cursor,"×") && !choice_token(&cursor,"\\times")) return false;
+    if (!choice_token(&cursor,"10")) return false;
+    (void)choice_token(&cursor,"^");
+    bool braced=choice_token(&cursor,"{");
+    if (!choice_exponent(&cursor,power) || (braced && !choice_token(&cursor,"}"))) return false;
+    *span=cursor;
+    return true;
+}
+
 /* Keep the question and answer text as byte ranges in the caller's source. */
 static size_t choice_split(ScienceSpan source, ScienceSpan *question, ScienceSpan *options)
 {
@@ -1620,36 +1729,13 @@ static bool choice_scalar(ScienceSpan *source, Scalar *value)
     if (*text.begin == '+') ++text.begin;
     if (!md_math_canonicalize_text(text.begin,(size_t)(at-text.begin),wire,sizeof wire) ||
         !read_canonical_wire(wire,value)) return false;
-    const char *suffix=at;
-    while (suffix!=text.end && choice_space(*suffix)) ++suffix;
-    if (suffix!=text.end && (choice_lower(*suffix)=='x' || *suffix=='*')) {
-        const char *exponent=suffix+1;
-        while (exponent!=text.end && choice_space(*exponent)) ++exponent;
-        if (text.end-exponent>=2 && exponent[0]=='1' && exponent[1]=='0') {
-            exponent+=2;
-            while (exponent!=text.end && choice_space(*exponent)) ++exponent;
-            if (exponent!=text.end && *exponent=='^') ++exponent;
-            while (exponent!=text.end && choice_space(*exponent)) ++exponent;
-            const char *power_begin=exponent;
-            if (exponent!=text.end && (*exponent=='+' || *exponent=='-')) ++exponent;
-            const char *exponent_digits=exponent;
-            while (exponent!=text.end && choice_digit(*exponent)) ++exponent;
-            if (exponent!=exponent_digits) {
-                char exponent_wire[64];
-                Scalar exponent_value,power,ten={"10"},scaled;
-                long power_of_ten;
-                if ((size_t)(exponent-power_begin)>=sizeof exponent_wire ||
-                    !md_math_canonicalize_text(power_begin,(size_t)(exponent-power_begin),
-                                               exponent_wire,sizeof exponent_wire) ||
-                    !read_canonical_wire(exponent_wire,&exponent_value) ||
-                    !bounded_integer(&exponent_value,&power_of_ten) ||
-                    power_of_ten<-1024 || power_of_ten>1024 ||
-                    !scalar_power(&power,&ten,power_of_ten) ||
-                    !scalar_op(&scaled,value,&power,MD_MATH_MULTIPLY)) return false;
-                *value=scaled;
-                at=exponent;
-            }
-        }
+    ScienceSpan suffix={at,text.end};
+    long exponent;
+    if (choice_decimal_power(&suffix,&exponent)) {
+        Scalar power;
+        if (!scalar_power(&power,&(Scalar){"10"},exponent) ||
+            !scalar_op(value,value,&power,MD_MATH_MULTIPLY)) return false;
+        at=suffix.begin;
     }
     source->begin = at;
     return true;
@@ -1679,12 +1765,17 @@ static void choice_unit(ScienceSpan *span, ChoiceNumber *number)
         {"eV","unit.electronvolt",CHOICE_ENERGY},
         {"kJ","unit.kilojoule",CHOICE_ENERGY},{"J","unit.joule",CHOICE_ENERGY},
         {"K","unit.kelvin",CHOICE_TEMPERATURE},{"k","unit.kelvin",CHOICE_TEMPERATURE},
-        {"seconds","unit.second",CHOICE_TIME},{"second","unit.second",CHOICE_TIME},
+        {"seconds","unit.second",CHOICE_TIME},{"second","unit.second",CHOICE_TIME},{"s","unit.second",CHOICE_TIME},
         {"minutes","unit.minute",CHOICE_TIME},{"minute","unit.minute",CHOICE_TIME},
         {"hours","unit.hour",CHOICE_TIME},{"hour","unit.hour",CHOICE_TIME},
         {"days","unit.day",CHOICE_TIME},{"day","unit.day",CHOICE_TIME},
         {"秒","unit.second",CHOICE_TIME},{"分","unit.minute",CHOICE_TIME},
         {"時間","unit.hour",CHOICE_TIME},{"日","unit.day",CHOICE_TIME},
+        {"km","unit.kilometre",CHOICE_LENGTH},{"cm","unit.centimetre",CHOICE_LENGTH},
+        {"mm","unit.millimetre",CHOICE_LENGTH},{"µm","unit.micrometre",CHOICE_LENGTH},
+        {"μm","unit.micrometre",CHOICE_LENGTH},{"um","unit.micrometre",CHOICE_LENGTH},
+        {"nm","unit.nanometre",CHOICE_LENGTH},{"fm","unit.femtometre",CHOICE_LENGTH},
+        {"m","unit.metre",CHOICE_LENGTH},
         {"percent",NULL,CHOICE_PERCENT},{"%",NULL,CHOICE_PERCENT}
     };
     ScienceSpan suffix = choice_trim(*span);
@@ -1711,7 +1802,8 @@ static size_t choice_observations(ScienceSpan question, ChoiceNumber *numbers)
         bool sign = *at == '+' || *at == '-';
         bool decimal = *at == '.' && question.end-at > 1 && choice_digit(at[1]);
         if ((!choice_digit(*at) && !sign && !decimal) ||
-            (at != question.begin && choice_word(at[-1]))) continue;
+            (at != question.begin && choice_word(at[-1])) ||
+            (at-question.begin>=2 && at[-1]=='{' && at[-2]=='_')) continue;
         ScienceSpan rest = {at,question.end};
         if (count == SCIENCE_CHOICE_NUMBERS) return 0;
         ChoiceNumber *number = &numbers[count];
@@ -1913,8 +2005,72 @@ static const char *choice_probability_model(ScienceSpan question,MdWriter *data,
     return "群間目標差";
 }
 
+static bool bind_distance_model(ScienceSpan question,const ChoiceNumber *values,size_t count,MdWriter *data)
+{
+    enum { SPEED, TOTAL, REST, TIME, WIDTH, SURVIVAL, SLOTS };
+    static const struct {
+        int slot;
+        const char *key, *aliases[5];
+    } roles[]={
+        {WIDTH,"崩壊幅",{"width","崩壊幅"}},
+        {REST,"静止エネルギー",{"rest energy","rest mass","mass","静止エネルギー","質量"}},
+        {TOTAL,"総エネルギー",{"total energy","production energy","energy","エネルギー"}},
+        {SPEED,"速さ",{NULL}},
+        {TIME,"固有時間",{"proper time","proper lifetime","rest-frame lifetime","rest frame","固有時間"}},
+        {SURVIVAL,"生存確率",{"at least","survival","生存確率","以上"}}
+    };
+    const ChoiceNumber *slots[SLOTS]={0};
+    bool proper_time=false;
+    for (size_t i=0;i<sizeof roles/sizeof *roles;++i) {
+        if (roles[i].slot!=TIME) continue;
+        for (size_t j=0;j<sizeof roles[i].aliases/sizeof *roles[i].aliases;++j)
+            if (roles[i].aliases[j] && choice_phrase(question,roles[i].aliases[j])) proper_time=true;
+    }
+    for (size_t i=0;i<count;++i) {
+        const ChoiceNumber *v=&values[i];
+        ScienceSpan prefix={i ? values[i-1u].end : question.begin,v->begin};
+        int slot=-1;
+        if (v->dimension==CHOICE_SPEED) slot=SPEED;
+        else if (v->dimension==CHOICE_TIME && proper_time) slot=TIME;
+        else if (v->dimension==CHOICE_ENERGY || v->dimension==CHOICE_PERCENT) {
+            for (size_t r=0;r<sizeof roles/sizeof *roles && slot<0;++r) {
+                int candidate=roles[r].slot;
+                if (v->dimension==CHOICE_PERCENT ? candidate!=SURVIVAL :
+                    (candidate!=WIDTH && candidate!=REST && candidate!=TOTAL)) continue;
+                for (size_t j=0;j<sizeof roles[r].aliases/sizeof *roles[r].aliases;++j) {
+                    const char *alias=roles[r].aliases[j];
+                    if (alias && premise_presence(prefix,alias,NULL)==PREMISE_AFFIRMED) {
+                        slot=candidate;
+                        break;
+                    }
+                }
+            }
+        }
+        if (slot<0 || slots[slot]) return false;
+        slots[slot]=v;
+    }
+    if ((slots[SPEED] ? (slots[TOTAL] || slots[REST]) : (!slots[TOTAL] || !slots[REST])) ||
+        ((!slots[TIME])==(!slots[WIDTH]))) return false;
+    Scalar p;
+    if (slots[SURVIVAL] &&
+        !scalar_op(&p,&slots[SURVIVAL]->value,&(Scalar){"100"},MD_MATH_DIVIDE)) return false;
+    md_write(data,"{\"モデル\":\"相対論的移動距離\"");
+    for (size_t i=0;i<sizeof roles/sizeof *roles;++i) {
+        int slot=roles[i].slot;
+        if (!slots[slot]) continue;
+        md_write(data,",");
+        md_quote_n(data,roles[i].key,strlen(roles[i].key));
+        md_write(data,":");
+        if (slot==SURVIVAL) write_scalar(data,&p);
+        else write_quantity(data,&slots[slot]->value,slots[slot]->unit);
+    }
+    md_write(data,"}");
+    return data->ok;
+}
+
 static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
-                                             const ChoiceReference **reference,bool conditional)
+                                             const ChoiceReference **reference,bool conditional,
+                                             ChoiceNumber *values)
 {
     const char *probability_model=choice_probability_model(question,data,measure);
     if (probability_model) return probability_model;
@@ -1928,9 +2084,16 @@ static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data
     bool photons = (choice_prefix(question,"for head-on ") || choice_prefix(question,"in a head-on ")) &&
                    (choice_phrase(question,"two-photon") || choice_phrase(question,"gamma-gamma")) &&
                    choice_phrase(question,"threshold");
-    if ((unsigned)fission+(unsigned)neutral+(unsigned)photons+(unsigned)two_body!=1u) return NULL;
-    ChoiceNumber values[SCIENCE_CHOICE_NUMBERS];
+    bool distance=choice_phrase(question,"distance") || choice_phrase(question,"resolution") ||
+                  choice_phrase(question,"距離") || choice_phrase(question,"分解能");
+    unsigned recognized=(unsigned)fission+(unsigned)neutral+(unsigned)photons+(unsigned)two_body;
+    if (recognized>1u || (!recognized && !distance)) return NULL;
     size_t count=choice_observations(question,values);
+    if (!recognized) {
+        if (!bind_distance_model(question,values,count,data)) return NULL;
+        *measure=COMPARE_LENGTH;
+        return "移動距離";
+    }
     if (two_body) {
         const char *rest_mass=choice_phrase(question,"rest mass");
         Scalar energies[2],scales[2];
@@ -2284,23 +2447,57 @@ static bool displayed_resolution(ScienceSpan number,Scalar *resolution)
     unsigned decimals=0;
     bool fraction=false;
     const char *at=number.begin;
-    while (at!=number.end && choice_lower(*at)!='e') {
-        if (fraction && choice_digit(*at)) ++decimals;
+    if (at!=number.end && (*at=='+' || *at=='-')) ++at;
+    while (at!=number.end && (choice_digit(*at) || (*at=='.' && !fraction))) {
         if (*at=='.') fraction=true;
+        else if (fraction) ++decimals;
         ++at;
     }
     long power=0;
     if (at!=number.end) {
-        Scalar exponent;
-        ScienceSpan suffix={at+1,number.end};
-        if (!choice_scalar(&suffix,&exponent) || suffix.begin!=suffix.end ||
-            !bounded_integer(&exponent,&power)) return false;
+        ScienceSpan suffix={at,number.end};
+        if (choice_lower(*at)=='e') {
+            ++suffix.begin;
+            if (!choice_exponent(&suffix,&power)) return false;
+        } else if (!choice_decimal_power(&suffix,&power)) return false;
+        if (suffix.begin!=suffix.end) return false;
     }
     char decimal[36], wire[SCALAR_WIRE_CAP];
     int length=snprintf(decimal,sizeof decimal,"1e%ld",power-(long)decimals);
     return length>0 && (size_t)length<sizeof decimal &&
            md_math_canonicalize_text(decimal,(size_t)length,wire,sizeof wire) &&
            read_canonical_wire(wire,resolution);
+}
+
+static bool length_scale(const char *unit,Scalar *scale)
+{
+    static const struct { const char *unit,*ratio; } units[]={
+        {"unit.metre","1"},{"unit.kilometre","1000"},
+        {"unit.centimetre","1/100"},{"unit.millimetre","1/1000"},
+        {"unit.micrometre","1/1000000"},{"unit.nanometre","1/1000000000"},
+        {"unit.femtometre","1/1000000000000000"}
+    };
+    for (size_t i=0;i<sizeof units/sizeof *units;++i) {
+        if (strcmp(unit,units[i].unit)) continue;
+        size_t bytes=strlen(units[i].ratio)+1u;
+        memcpy(scale->text,units[i].ratio,bytes);
+        return true;
+    }
+    return false;
+}
+
+static bool rounded_scalar_match(const Scalar *answer,const Scalar *candidate,const Scalar *scale,
+                                 ScienceSpan literal,bool *same)
+{
+    Scalar resolution,difference,remaining;
+    if (!displayed_resolution(literal,&resolution) ||
+        !scalar_op(&resolution,&resolution,scale,MD_MATH_MULTIPLY) ||
+        !scalar_op(&difference,answer,candidate,MD_MATH_SUBTRACT)) return false;
+    if (difference.text[0]=='-') scalar_negative(&difference);
+    if (!scalar_op(&difference,&difference,&difference,MD_MATH_ADD) ||
+        !scalar_op(&remaining,&resolution,&difference,MD_MATH_SUBTRACT)) return false;
+    *same=scalar_positive(&remaining);
+    return true;
 }
 
 static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const char *answer_unit,
@@ -2321,22 +2518,17 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
     choice_unit(&candidate,&number);
     candidate = choice_trim(candidate);
     if (candidate.begin != candidate.end) return false;
-    if (measure == COMPARE_ENERGY) {
-        const char *base;
+    if (measure == COMPARE_ENERGY || measure == COMPARE_LENGTH) {
         Scalar scale;
-        if (number.dimension != CHOICE_ENERGY || !energy_unit(number.unit,&base,&scale) ||
-            strcmp(base,answer_unit) ||
-            !scalar_op(&number.value,&number.value,&scale,MD_MATH_MULTIPLY)) return false;
+        if (measure==COMPARE_ENERGY) {
+            const char *base;
+            if (number.dimension!=CHOICE_ENERGY || !energy_unit(number.unit,&base,&scale) ||
+                strcmp(base,answer_unit)) return false;
+        } else if (number.dimension!=CHOICE_LENGTH || strcmp(answer_unit,"unit.metre") ||
+                   !length_scale(number.unit,&scale)) return false;
+        if (!scalar_op(&number.value,&number.value,&scale,MD_MATH_MULTIPLY)) return false;
         if (approximate && !choice_character((ScienceSpan){literal,literal_end},'/')) {
-            Scalar resolution, difference, remaining;
-            if (!displayed_resolution((ScienceSpan){literal,literal_end},&resolution) ||
-                !scalar_op(&resolution,&resolution,&scale,MD_MATH_MULTIPLY) ||
-                !scalar_op(&difference,answer,&number.value,MD_MATH_SUBTRACT)) return false;
-            if (difference.text[0]=='-') scalar_negative(&difference);
-            if (!scalar_op(&difference,&difference,&difference,MD_MATH_ADD) ||
-                !scalar_op(&remaining,&resolution,&difference,MD_MATH_SUBTRACT)) return false;
-            *same=scalar_positive(&remaining);
-            return true;
+            return rounded_scalar_match(answer,&number.value,&scale,(ScienceSpan){literal,literal_end},same);
         }
     } else if (measure == COMPARE_PROBABILITY && number.dimension == CHOICE_PERCENT) {
         static const Scalar hundred = {"100"};
@@ -3299,7 +3491,8 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         answer = choice_model(question,&data,&measure,conditional);
         if (!answer) {
             data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
-            answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,conditional);
+            answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,
+                                               conditional,workspace->numbers);
         }
         if (!answer) {
             data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
@@ -3325,6 +3518,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     int result_node=md_json_get(parsed,0,answer);
     const char *unit=NULL;
     const char *relation=NULL;
+    bool quantity=measure==COMPARE_ENERGY || measure==COMPARE_LENGTH;
     Scalar tuple_values[2];
     const char *tuple_units[2]={NULL,NULL};
     if (measure==COMPARE_TUPLE) {
@@ -3350,12 +3544,12 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
                 return MD_OK;
             }
         }
-    } else if (measure==COMPARE_ENERGY) {
+    } else if (quantity) {
         unit=string_at(parsed,md_json_get(parsed,result_node,"単位ID"));
         result_node=md_json_get(parsed,result_node,"値");
     }
     if (measure==COMPARE_RELATION) relation=string_at(parsed,result_node);
-    else if (measure!=COMPARE_TUPLE && ((measure==COMPARE_ENERGY && !unit) ||
+    else if (measure!=COMPARE_TUPLE && ((quantity && !unit) ||
              parse_scalar(parsed,result_node,&value) != READ_OK)) {
         result->reason = "SCIENCE_CHOICE_VALUE_UNCOMPARABLE";
         return MD_OK;
@@ -3366,7 +3560,7 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
                                      measure==COMPARE_RELATION || measure==COMPARE_TUPLE ? NULL : &value,
                                      relation,measure==COMPARE_TUPLE ? tuple_values : NULL,
                                      measure==COMPARE_TUPLE ? tuple_units : NULL,
-                                     reference!=NULL || measure==COMPARE_ENERGY,
+                                     reference!=NULL || quantity,
                                      conditional,&selected,measure==COMPARE_GROUPED_FIT ? &fit_score : NULL);
     if (problem) {
         result->reason=problem;
@@ -3377,6 +3571,8 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
                                         measure==COMPARE_GROUPED_FIT ? &fit_score : NULL,result);
     if (choice_status==MD_OK && measure==COMPARE_GROUPED_FIT && result->adopted)
         result->reason="SCIENCE_CHOICE_BEST_FIT";
+    if (choice_status==MD_OK && measure==COMPARE_LENGTH && result->adopted)
+        result->reason="SCIENCE_CHOICE_ROUNDED_MATCH";
     return choice_status;
 }
 
