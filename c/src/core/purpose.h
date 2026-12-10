@@ -34,6 +34,7 @@ bool md_purpose_header(const char *actor,const MdPurpose *profile,char out[MD_WI
 bool md_purpose_verify(const char *actor,const char *header,const char *expected,MdPurpose *materials);
 bool md_purpose_review(const MdPurpose *profile,const char *const *ids,MdWriter *writer);
 void md_session_restrict_purpose(MdSession *session,const MdPurpose *profile,bool allow_wasm);
+void md_session_allow_wasm_once(MdSession *session);
 bool md_session_use_documents(MdSession *session,const MdPurpose *profile,
                               char ids[MD_PURPOSE_DOCUMENTS][MD_ID_LIMIT+1]);
 MdStatus md_session_run_purpose(MdSession *session,const MdPurpose *profile,

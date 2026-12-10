@@ -322,8 +322,11 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --state FILE --input-id ID [--input-version N] [--expected-turn N] [--multiline]") &&
            put_line(stream, "       minidora --state FILE --lookup-input ID [--input-version N]") &&
            put_line(stream, "       minidora --profiles EXISTING_DIR [--profile-wasm] [--document FILE] [--state FILE]") &&
+           put_line(stream, "       minidora [--allow-wasm-execution] [--jsonl | --multiline] [--state FILE]") &&
            put_line(stream, "       /profile save NAME summarize|find \"phrase\" [+save] [+web=HOST] [+wasm]") &&
            put_line(stream, "       /profile use NAME | /profile run | /profile off") &&
+           put_line(stream, "       /allow-exec permits WebAssembly execution for the next request only.") &&
+           put_line(stream, "       --profile-wasm enables profile use; --allow-wasm-execution or /allow-exec grants one request.") &&
            put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
            put_line(stream, "       minidora [--state FILE] [--actor ID] [--case ID] [--history own|inherited [--page N] | --result ID | --branch-info]") &&
            put_line(stream, "       minidora --browser [PORT] --state FILE [--actor ID] [--case ID] [--lang ja|en]") &&
@@ -668,6 +671,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool supplied_turn=false;
     const char *profiles=NULL;
     bool profile_wasm=false;
+    bool allow_wasm_execution=false;
+    bool allow_wasm_next=false;
     const char *fork_case=NULL, *fork_path=NULL, *at_result=NULL, *history=NULL, *result_id=NULL;
     size_t page=0;
     bool branch_info=false;
@@ -743,6 +748,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             profiles=argv[++i];
         } else if (!profile_wasm && !strcmp(arg,"--profile-wasm")) {
             profile_wasm=true;
+        } else if (!allow_wasm_execution && !strcmp(arg,"--allow-wasm-execution")) {
+            allow_wasm_execution=true;
+            allow_wasm_next=true;
         } else if (i+1<argc && !fork_path && !strcmp(arg,"--fork-state")) {
             fork_path=argv[++i];
         } else if (i+1<argc && !at_result && !strcmp(arg,"--at-result")) {
@@ -880,7 +888,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     if (preview_mode) {
         if (browser_mode || actor_explicit || conversation_explicit || state_path || actor_root ||
             input_id || lookup_input || input_version || supplied_turn || fork_case || fork_path ||
-            at_result || history || result_id || branch_info || page || profiles || profile_wasm ||
+            at_result || history || result_id || branch_info || page || profiles || profile_wasm || allow_wasm_execution ||
             structured || multiline || trace || output_format || speech_id || asr_assets || wave_input ||
             binary_result || document_original || effect_requested || web_host_count || news_feed_count ||
             web_bytes || web_start_limited || document_count || part_count || leading_source || ocr_assets ||
@@ -918,7 +926,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
     bool stored=state_path || actor_root;
     if (browser_mode && (!stored || structured || multiline || keyed || input_version || supplied_turn ||
-        profiles || fork_case || fork_path || at_result || history || result_id || branch_info || page ||
+        profiles || fork_case || fork_path || at_result || history || result_id || branch_info || page || allow_wasm_execution ||
         speech_id || wave_input || binary_result || document_original || output_format || trace)) {
         (void)put_line(stderr,diagnostic(locale,
             "ブラウザーモードには保存先を指定し、単一会話の通常入力設定を使ってください。",
@@ -936,14 +944,14 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         !md_identifier(binary_read,strlen(binary_read)) || multiline ||
         structured || keyed || input_version || supplied_turn || fork_case || fork_path || at_result ||
         history || result_id || branch_info || page || speech_id || asr_assets || wave_input ||
-        document_count || leading_source || ocr_assets || profiles || profile_wasm ||
+        document_count || leading_source || ocr_assets || profiles || profile_wasm || allow_wasm_execution ||
         effect_requested || web_host_count || news_feed_count || web_bytes || web_start_limited || output_format || trace)) {
         (void)usage(stderr);
         return MD_REJECTED;
     }
     if (((input_version || supplied_turn) && !keyed) || (keyed &&
         (!stored || (input_id && lookup_input) || profiles || wave_input || asr_assets || speech_id ||
-         document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history ||
+         document_count || ocr_assets || leading_source || fork_case || fork_path || at_result || history || allow_wasm_execution ||
          result_id || branch_info || page || (lookup_input && (effect_requested || web_host_count || web_bytes || web_start_limited ||
          news_feed_count || supplied_turn || structured))))) {
         (void)usage(stderr);return MD_REJECTED;
@@ -956,7 +964,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         if (!stored || modes!=1 || ((fork_case==NULL)!=(fork_path==NULL)) ||
             (at_result && !fork_case) || (page && !history) || structured || trace ||
             (history && strcmp(history,"own") && strcmp(history,"inherited")) ||
-            speech_id || asr_assets || wave_input || document_count || leading_source || ocr_assets ||
+            speech_id || asr_assets || wave_input || document_count || leading_source || ocr_assets || allow_wasm_execution ||
             effect_requested || web_host_count || news_feed_count || profiles) {
             (void)usage(stderr);
             return MD_REJECTED;
@@ -1266,6 +1274,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         MdResult result={0};
         MdStatus status=md_voice_recognize(asr_assets,wave_input,&utterance);
         if (status==MD_OK) {
+            if (allow_wasm_next) {
+                md_session_allow_wasm_once(session);
+                allow_wasm_next=false;
+            }
             status=md_session_submit_voice(session,&utterance,&result);
             if (!report_result(&result,status,trace,output_json,locale)) status=MD_ERROR;
             md_result_release(&result);
@@ -1306,6 +1318,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             break;
         }
         if (read_status != LINE_OK) {
+            allow_wasm_next=false;
             const char *message =
                 read_status == LINE_TOO_LONG
                     ? diagnostic(locale, "入力行が上限を超えました。",
@@ -1317,6 +1330,21 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                 break;
             }
             exit_status = MD_REJECTED;
+            continue;
+        }
+
+        if (!strcmp(line,"/allow-exec")) {
+            allow_wasm_next=false;
+            if (choice && choice->held) {
+                (void)put_line(stderr,diagnostic(locale,"先に用途を確定してください。","Select a profile before granting WASM execution."));
+            } else if (choice && choice->selected && (!choice->profile.wasm || !choice->allow_wasm)) {
+                (void)put_line(stderr,diagnostic(locale,"現在の用途ではWASM実行が許可されていません。",
+                                                  "The selected profile does not permit WASM execution."));
+            } else {
+                allow_wasm_next=true;
+                (void)put_line(stderr,diagnostic(locale,"次の発話1件だけWASM実行を許可しました。",
+                                                  "WASM execution is allowed for the next request only."));
+            }
             continue;
         }
 
@@ -1335,6 +1363,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             }
             continue;
         }
+        bool allow_wasm_turn=allow_wasm_next;
+        allow_wasm_next=false;
         if (choice && (choice->held || (purpose_request && !choice->selected))) {
             (void)put_line(stderr,diagnostic(locale,"用途未確定のため送信を保留しました。","Input held until profile selection."));
             exit_status=MD_REJECTED; continue;
@@ -1344,7 +1374,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         if (purpose_request) {
             status=md_session_use_documents(session,&choice->profile,choice->ids) ?
                 md_session_run_purpose(session,&choice->profile,choice->ids,line,&result) : MD_REJECTED;
-        } else status = md_session_step(session, line, length, structured, &result);
+        } else {
+            if (allow_wasm_turn) md_session_allow_wasm_once(session);
+            status=md_session_step(session, line, length, structured, &result);
+        }
         bool written = report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);
         if (!written || status == MD_ERROR) {

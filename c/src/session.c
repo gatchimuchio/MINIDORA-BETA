@@ -107,7 +107,7 @@ struct MdSession {
     char *branch_info;
     const MdPurpose *purpose;
     const char *purpose_utterance;
-    bool purpose_wasm_granted;
+    bool purpose_wasm_allowed, wasm_grant_pending, wasm_grant_current;
     char *ancestors[MD_MAX_TURNS];
     size_t branch_turns[MD_MAX_TURNS];
     size_t ancestor_count;
@@ -2737,12 +2737,14 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (st==MD_OK && s->voice_origin && s->voice_turn==turn &&
         (document || structured || !voice_origin_write(&input,s->voice_origin))) return MD_REJECTED;
     input.knowledge = s->knowledge;
-    if (st==MD_OK && !replay_decision && s->purpose && !s->purpose_wasm_granted) {
+    if (st==MD_OK && !replay_decision &&
+        (!s->wasm_grant_current || (s->purpose && !s->purpose_wasm_allowed))) {
         MdJson j;
-        if (!md_json_parse(&j,input.request,strlen(input.request))) return MD_REJECTED;
-        if (executes_wasm(&j,md_json_get(&j,md_json_get(&j,0,"本体"),"操作")))
-            return line_error(out,s->english ? "WASM execution needs the profile and current execution grant." :
-                              "WASMの実行には用途と今回の実行許可の両方が必要です。",MD_REJECTED);
+        if (md_json_parse(&j,input.request,strlen(input.request)) &&
+            executes_wasm(&j,md_json_get(&j,md_json_get(&j,0,"本体"),"操作")))
+            return line_error(out,s->english ?
+                "WASM execution needs a one-turn grant via /allow-exec or --allow-wasm-execution; the selected profile must also permit WASM." :
+                "WASMの実行には今回の許可が必要です。次の発話前に/allow-execまたは--allow-wasm-executionを指定してください。用途選択中はWASM許可も必要です。",MD_REJECTED);
     }
     /* Old records also contribute their local declarations to future R8
        turns. Replaying a decision uses the historical disclosure outcome. */
@@ -3607,9 +3609,23 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     return status;
 }
 
+static bool wasm_turn_enter(MdSession *s)
+{
+    bool previous=s->wasm_grant_current;
+    s->wasm_grant_current=previous || s->wasm_grant_pending;
+    s->wasm_grant_pending=false;
+    return previous;
+}
+
+static void wasm_turn_leave(MdSession *s,bool previous)
+{
+    s->wasm_grant_current=previous;
+}
+
 MdStatus md_session_step(MdSession *s,const char *text,size_t n,bool structured,MdResult *out)
 {
     if (!s) return session_step_user(s,text,n,structured,out);
+    bool previous=wasm_turn_enter(s);
     struct MdChoiceMemo memo={0};
     s->choice_memo=&memo;
     s->invocation_turn=s->accepted_turns+1u;
@@ -3617,6 +3633,7 @@ MdStatus md_session_step(MdSession *s,const char *text,size_t n,bool structured,
     s->invocation_turn=0;
     s->choice_memo=NULL;
     free(memo.question);
+    wasm_turn_leave(s,previous);
     return status;
 }
 
@@ -4096,8 +4113,13 @@ static MdStatus session_step_keyed_document(MdSession *s,const char *id,unsigned
 MdStatus md_session_step_keyed(MdSession *s,const char *id,unsigned version,size_t expected_turn,
                                const char *input,size_t n,bool structured,MdResult *out)
 {
-    return session_step_keyed_document(s,id,version,expected_turn,input,n,structured,
-                                       MD_INPUT_C40_R2,NULL,NULL,0,out);
+    if (!s) return session_step_keyed_document(s,id,version,expected_turn,input,n,structured,
+                                                MD_INPUT_C40_R2,NULL,NULL,0,out);
+    bool previous=wasm_turn_enter(s);
+    MdStatus status=session_step_keyed_document(s,id,version,expected_turn,input,n,structured,
+                                                MD_INPUT_C40_R2,NULL,NULL,0,out);
+    wasm_turn_leave(s,previous);
+    return status;
 }
 
 static MdStatus session_step_keyed_attachment(MdSession *s,const char *id,unsigned version,size_t expected_turn,
@@ -4245,7 +4267,16 @@ static bool branch_marker(const MdScope *source,const char *target,size_t turn,
 
 void md_session_restrict_purpose(MdSession *s,const MdPurpose *p,bool allow_wasm)
 {
-    if (s) { s->purpose=p; s->purpose_wasm_granted=p && p->wasm && allow_wasm; }
+    if (s) {
+        s->purpose=p;
+        s->purpose_wasm_allowed=p && p->wasm && allow_wasm;
+        s->wasm_grant_pending=false;
+    }
+}
+
+void md_session_allow_wasm_once(MdSession *s)
+{
+    if (s) s->wasm_grant_pending=true;
 }
 
 bool md_session_use_documents(MdSession *s,const MdPurpose *p,char ids[MD_PURPOSE_DOCUMENTS][MD_ID_LIMIT+1])
