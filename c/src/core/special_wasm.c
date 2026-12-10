@@ -1,11 +1,18 @@
 #include "special_wasm.h"
 #include "../common/json.h"
 
+#include <float.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
+_Static_assert(sizeof(float)==4 && sizeof(double)==8 && FLT_RADIX==2 &&
+               FLT_MANT_DIG==24 && DBL_MANT_DIG==53,
+               "WASM requires binary32 and binary64 host values");
+
 enum {
-    TYPE_I32=0x7f, TYPE_I64=0x7e, TYPE_BLOCK_VOID=0x40,
+    TYPE_I32=0x7f, TYPE_I64=0x7e, TYPE_F32=0x7d, TYPE_F64=0x7c,
+    TYPE_BLOCK_VOID=0x40,
     TYPE_LIMIT=64, FUNCTION_LIMIT=128, GLOBAL_LIMIT=64, EXPORT_LIMIT=64,
     DATA_LIMIT=64, LOCAL_LIMIT=256, STACK_LIMIT=512, CONTROL_LIMIT=128,
     CALL_LIMIT=32, PAGE_LIMIT=128, PAGE_BYTES=65536, IOV_LIMIT=1024
@@ -13,6 +20,7 @@ enum {
 
 typedef struct { const uint8_t *data; size_t size; } Slice;
 typedef struct { const uint8_t *p, *end; MdWasmStatus status; } Cursor;
+static uint64_t load_le(const uint8_t *p, unsigned n);
 typedef struct {
     uint8_t parameters[MD_WASM_ARGUMENT_LIMIT], result, count;
 } Signature;
@@ -114,15 +122,15 @@ static bool same(Slice a, Slice b)
     return a.size==b.size && (!a.size || memcmp(a.data,b.data,a.size)==0);
 }
 
-static bool integer_type(uint8_t type)
+static bool value_type(uint8_t type)
 {
-    return type==TYPE_I32 || type==TYPE_I64;
+    return type==TYPE_I32 || type==TYPE_I64 || type==TYPE_F32 || type==TYPE_F64;
 }
 
 static uint8_t type(Cursor *c)
 {
     uint8_t value=byte(c);
-    if (c->status==MD_WASM_OK && !integer_type(value)) c->status=MD_WASM_UNSUPPORTED;
+    if (c->status==MD_WASM_OK && !value_type(value)) c->status=MD_WASM_UNSUPPORTED;
     return value;
 }
 
@@ -246,13 +254,21 @@ static uint64_t initializer(Cursor *c, uint8_t wanted)
 {
     uint8_t op=byte(c);
     if (c->status!=MD_WASM_OK) return 0;
-    if (op!=(wanted==TYPE_I32 ? 0x41 : 0x42)) {
+    uint8_t expected=wanted==TYPE_I32 ? 0x41 : wanted==TYPE_I64 ? 0x42 :
+                     wanted==TYPE_F32 ? 0x43 : wanted==TYPE_F64 ? 0x44 : 0;
+    if (!expected || op!=expected) {
         c->status=MD_WASM_UNSUPPORTED;
         return 0;
     }
-    uint64_t value=leb(c,wanted==TYPE_I32 ? 32u : 64u,true);
+    uint64_t value;
+    if (wanted==TYPE_F32 || wanted==TYPE_F64) {
+        unsigned bytes=wanted==TYPE_F32 ? 4u : 8u;
+        Slice raw=take(c,bytes);
+        if (c->status!=MD_WASM_OK) return 0;
+        value=load_le(raw.data,bytes);
+    } else value=leb(c,wanted==TYPE_I32 ? 32u : 64u,true);
     if (byte(c)!=0x0b) c->status=MD_WASM_INVALID;
-    return wanted==TYPE_I32 ? (uint32_t)value : value;
+    return wanted==TYPE_I32 || wanted==TYPE_F32 ? (uint32_t)value : value;
 }
 
 static void global_section(Cursor *c, Module *m, uint32_t n)
@@ -440,13 +456,15 @@ typedef struct { uint8_t type, bytes; bool sign, store; } MemoryOp;
 static MemoryOp memory_operation(uint8_t op)
 {
     static const MemoryOp kinds[]={
-        {TYPE_I32,4,false,false},{TYPE_I64,8,false,false},{0},{0},
+        {TYPE_I32,4,false,false},{TYPE_I64,8,false,false},
+        {TYPE_F32,4,false,false},{TYPE_F64,8,false,false},
         {TYPE_I32,1,true,false},{TYPE_I32,1,false,false},
         {TYPE_I32,2,true,false},{TYPE_I32,2,false,false},
         {TYPE_I64,1,true,false},{TYPE_I64,1,false,false},
         {TYPE_I64,2,true,false},{TYPE_I64,2,false,false},
         {TYPE_I64,4,true,false},{TYPE_I64,4,false,false},
-        {TYPE_I32,4,false,true},{TYPE_I64,8,false,true},{0},{0},
+        {TYPE_I32,4,false,true},{TYPE_I64,8,false,true},
+        {TYPE_F32,4,false,true},{TYPE_F64,8,false,true},
         {TYPE_I32,1,false,true},{TYPE_I32,2,false,true},
         {TYPE_I64,1,false,true},{TYPE_I64,2,false,true},{TYPE_I64,4,false,true}
     };
@@ -482,6 +500,26 @@ static NumericOp numeric_operation(uint8_t op)
     }
     if (op==0xa7) return (NumericOp){TYPE_I64,TYPE_I32,1};
     if (op==0xac || op==0xad) return (NumericOp){TYPE_I32,TYPE_I64,1};
+    if (op>=0x5b && op<=0x60) return (NumericOp){TYPE_F32,TYPE_I32,2};
+    if (op>=0x61 && op<=0x66) return (NumericOp){TYPE_F64,TYPE_I32,2};
+    if (op>=0x8b && op<=0x98)
+        return (NumericOp){TYPE_F32,TYPE_F32,op<=0x91 ? 1u : 2u};
+    if (op>=0x99 && op<=0xa6)
+        return (NumericOp){TYPE_F64,TYPE_F64,op<=0x9f ? 1u : 2u};
+    if (op>=0xa8 && op<=0xab)
+        return (NumericOp){op<=0xa9 ? TYPE_F32 : TYPE_F64,TYPE_I32,1};
+    if (op>=0xae && op<=0xb1)
+        return (NumericOp){op<=0xaf ? TYPE_F32 : TYPE_F64,TYPE_I64,1};
+    if (op>=0xb2 && op<=0xb5)
+        return (NumericOp){op<=0xb3 ? TYPE_I32 : TYPE_I64,TYPE_F32,1};
+    if (op==0xb6) return (NumericOp){TYPE_F64,TYPE_F32,1};
+    if (op>=0xb7 && op<=0xba)
+        return (NumericOp){op<=0xb8 ? TYPE_I32 : TYPE_I64,TYPE_F64,1};
+    if (op==0xbb) return (NumericOp){TYPE_F32,TYPE_F64,1};
+    if (op==0xbc) return (NumericOp){TYPE_F32,TYPE_I32,1};
+    if (op==0xbd) return (NumericOp){TYPE_F64,TYPE_I64,1};
+    if (op==0xbe) return (NumericOp){TYPE_I32,TYPE_F32,1};
+    if (op==0xbf) return (NumericOp){TYPE_I64,TYPE_F64,1};
     if (op>=0xc0 && op<=0xc4) {
         uint8_t kind=op<=0xc1 ? TYPE_I32 : TYPE_I64;
         return (NumericOp){kind,kind,1};
@@ -504,7 +542,7 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
         case 0x01: return true;
         case 0x02: case 0x03: case 0x04: {
             uint8_t block=byte(src);
-            if (block!=TYPE_BLOCK_VOID && !integer_type(block)) {
+            if (block!=TYPE_BLOCK_VOID && !value_type(block)) {
                 if (src->status==MD_WASM_OK) src->status=MD_WASM_UNSUPPORTED;
                 return false;
             }
@@ -578,6 +616,14 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             in->value=leb(src,in->opcode==0x41 ? 32u : 64u,true);
             if (in->opcode==0x41) in->value=(uint32_t)in->value;
             return check_push(v,in->opcode==0x41 ? TYPE_I32 : TYPE_I64);
+        case 0x43: case 0x44: {
+            unsigned bytes=in->opcode==0x43 ? 4u : 8u;
+            Slice raw=take(src,bytes);
+            if (src->status!=MD_WASM_OK) return false;
+            in->value=load_le(raw.data,bytes);
+            if (in->opcode==0x43) in->value=(uint32_t)in->value;
+            return check_push(v,in->opcode==0x43 ? TYPE_F32 : TYPE_F64);
+        }
         default: src->status=MD_WASM_UNSUPPORTED; return false;
     }
 }
@@ -1050,8 +1096,153 @@ static bool compare_integer(uint8_t opcode, unsigned width, uint64_t a, uint64_t
     }
 }
 
+static float f32_from_bits(uint64_t bits)
+{
+    uint32_t raw=(uint32_t)bits;
+    float value;
+    memcpy(&value,&raw,sizeof value);
+    return value;
+}
+
+static double f64_from_bits(uint64_t bits)
+{
+    double value;
+    memcpy(&value,&bits,sizeof value);
+    return value;
+}
+
+static uint64_t f32_to_bits(float value)
+{
+    uint32_t bits;
+    if (isnan(value)) return UINT32_C(0x7fc00000);
+    memcpy(&bits,&value,sizeof bits);
+    return bits;
+}
+
+static uint64_t f64_to_bits(double value)
+{
+    uint64_t bits;
+    if (isnan(value)) return UINT64_C(0x7ff8000000000000);
+    memcpy(&bits,&value,sizeof bits);
+    return bits;
+}
+
+static double nearest_even(double value)
+{
+    if (!isfinite(value) || value==0.0 || fabs(value)>=0x1p52) return value;
+    double lower=floor(value), fraction=value-lower;
+    double rounded=fraction<0.5 ? lower : fraction>0.5 ? lower+1.0 :
+                   fmod(lower,2.0)==0.0 ? lower : lower+1.0;
+    return rounded==0.0 ? copysign(0.0,value) : rounded;
+}
+
+static double minimum_maximum(double a, double b, bool maximum)
+{
+    if (isnan(a) || isnan(b)) return NAN;
+    if (a==b && a==0.0)
+        return copysign(0.0,maximum ? (signbit(a) && signbit(b) ? -1.0 : 1.0) :
+                                      (signbit(a) || signbit(b) ? -1.0 : 1.0));
+    return maximum ? (a>b ? a : b) : (a<b ? a : b);
+}
+
+static bool float_to_integer(double value, bool is_signed, unsigned width, uint64_t *out)
+{
+    if (!isfinite(value)) return false;
+    double integer=trunc(value);
+    if (is_signed) {
+        double bound=width==32 ? 0x1p31 : 0x1p63;
+        if (integer < -bound || integer >= bound) return false;
+        *out=width==32 ? (uint32_t)(int32_t)integer : (uint64_t)(int64_t)integer;
+    } else {
+        double bound=width==32 ? 0x1p32 : 0x1p64;
+        if (integer<0.0 || integer>=bound) return false;
+        *out=width==32 ? (uint32_t)integer : (uint64_t)integer;
+    }
+    return true;
+}
+
+static bool compute_float(uint8_t opcode, uint64_t a, uint64_t b, uint64_t *out)
+{
+    if (opcode>=0x5b && opcode<=0x66) {
+        bool wide=opcode>=0x61;
+        double left=wide ? f64_from_bits(a) : (double)f32_from_bits(a);
+        double right=wide ? f64_from_bits(b) : (double)f32_from_bits(b);
+        unsigned comparison=opcode-(wide ? 0x61u : 0x5bu);
+        switch (comparison) {
+            case 0: *out=left==right; break;
+            case 1: *out=left!=right; break;
+            case 2: *out=left<right; break;
+            case 3: *out=left>right; break;
+            case 4: *out=left<=right; break;
+            default: *out=left>=right; break;
+        }
+        return true;
+    }
+    if (opcode>=0x8b && opcode<=0xa6) {
+        bool wide=opcode>=0x99;
+        unsigned operation=opcode-(wide ? 0x99u : 0x8bu);
+        double x=wide ? f64_from_bits(a) : (double)f32_from_bits(a), result;
+        double y=wide ? f64_from_bits(b) : (double)f32_from_bits(b);
+        if (operation<=6) {
+            switch (operation) {
+                case 0: result=wide ? fabs(x) : (double)fabsf((float)x); break;
+                case 1: result=wide ? -x : (double)-(float)x; break;
+                case 2: result=wide ? ceil(x) : (double)ceilf((float)x); break;
+                case 3: result=wide ? floor(x) : (double)floorf((float)x); break;
+                case 4: result=wide ? trunc(x) : (double)truncf((float)x); break;
+                case 5: result=nearest_even(x); break;
+                default: result=wide ? sqrt(x) : (double)sqrtf((float)x); break;
+            }
+        } else {
+            switch (operation) {
+                case 7: result=wide ? x+y : (double)((float)x+(float)y); break;
+                case 8: result=wide ? x-y : (double)((float)x-(float)y); break;
+                case 9: result=wide ? x*y : (double)((float)x*(float)y); break;
+                case 10: result=wide ? x/y : (double)((float)x/(float)y); break;
+                case 11: result=minimum_maximum(x,y,false); break;
+                case 12: result=minimum_maximum(x,y,true); break;
+                default: result=wide ? copysign(x,y) : (double)copysignf((float)x,(float)y); break;
+            }
+        }
+        *out=wide ? f64_to_bits(result) : f32_to_bits((float)result);
+        return true;
+    }
+    if (opcode>=0xa8 && opcode<=0xab) {
+        double value=opcode<=0xa9 ? (double)f32_from_bits(a) : f64_from_bits(a);
+        return float_to_integer(value,(opcode&1u)==0,32,out);
+    }
+    if (opcode>=0xae && opcode<=0xb1) {
+        double value=opcode<=0xaf ? (double)f32_from_bits(a) : f64_from_bits(a);
+        return float_to_integer(value,(opcode&1u)==0,64,out);
+    }
+    if (opcode>=0xb2 && opcode<=0xb5) {
+        unsigned width=opcode<=0xb3 ? 32u : 64u;
+        double value;
+        if (opcode&1u) value=width==32 ? (double)(uint32_t)a : (double)a;
+        else value=width==32 ? (double)(int32_t)(uint32_t)a : (double)signed_bits(a);
+        *out=f32_to_bits((float)value);
+        return true;
+    }
+    switch (opcode) {
+        case 0xb6: *out=f32_to_bits((float)f64_from_bits(a)); return true;
+        case 0xb7: *out=f64_to_bits((double)(int32_t)(uint32_t)a); return true;
+        case 0xb8: *out=f64_to_bits((double)(uint32_t)a); return true;
+        case 0xb9: *out=f64_to_bits((double)signed_bits(a)); return true;
+        case 0xba: *out=f64_to_bits((double)a); return true;
+        case 0xbb: *out=f64_to_bits((double)f32_from_bits(a)); return true;
+        case 0xbc: *out=(uint32_t)a; return true;
+        case 0xbd: *out=a; return true;
+        case 0xbe: *out=(uint32_t)a; return true;
+        case 0xbf: *out=a; return true;
+        default: return false;
+    }
+}
+
 static bool compute_number(uint8_t opcode, NumericOp operation, uint64_t a, uint64_t b, uint64_t *out)
 {
+    if ((opcode>=0x5b && opcode<=0x66) || (opcode>=0x8b && opcode<=0xa6) ||
+        (opcode>=0xa8 && opcode<=0xbf && opcode!=0xac && opcode!=0xad))
+        return compute_float(opcode,a,b,out);
     unsigned width=operation.type==TYPE_I32 ? 32u : 64u;
     if (opcode<=0x5a) {
         *out=compare_integer(opcode,width,a,b);
@@ -1183,7 +1374,8 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             f->stack[f->depth++]=grow_memory(m,delta);
             return m->status==MD_WASM_OK;
         }
-        case 0x41: case 0x42: f->stack[f->depth++]=in->value;return true;
+        case 0x41: case 0x42: case 0x43: case 0x44:
+            f->stack[f->depth++]=in->value;return true;
         default: return false;
     }
 }
@@ -1306,8 +1498,12 @@ MdWasmStatus md_wasm_evaluate(const uint8_t *module, size_t bytes, const char *e
         if (sig->count!=argument_count) status=MD_WASM_INVALID;
         uint64_t values[MD_WASM_ARGUMENT_LIMIT];
         for (size_t i=0; i<argument_count && status==MD_WASM_OK; ++i) {
-            MdWasmType kind=sig->parameters[i]==TYPE_I32 ? MD_WASM_I32 : MD_WASM_I64;
-            if (arguments[i].type!=kind || (kind==MD_WASM_I32 && arguments[i].bits>UINT32_MAX))
+            uint8_t wasm_type=sig->parameters[i];
+            MdWasmType kind=wasm_type==TYPE_I32 ? MD_WASM_I32 :
+                            wasm_type==TYPE_I64 ? MD_WASM_I64 :
+                            wasm_type==TYPE_F32 ? MD_WASM_F32 : MD_WASM_F64;
+            if (arguments[i].type!=kind ||
+                ((kind==MD_WASM_I32 || kind==MD_WASM_F32) && arguments[i].bits>UINT32_MAX))
                 status=MD_WASM_INVALID;
             else values[i]=arguments[i].bits;
         }
@@ -1320,7 +1516,8 @@ MdWasmStatus md_wasm_evaluate(const uint8_t *module, size_t bytes, const char *e
             if (instructions) *instructions=machine.instructions;
             if (status==MD_WASM_OK)
                 *out=(MdWasmValue){sig->result==TYPE_I32 ? MD_WASM_I32 :
-                    sig->result==TYPE_I64 ? MD_WASM_I64 : MD_WASM_VOID,result};
+                    sig->result==TYPE_I64 ? MD_WASM_I64 : sig->result==TYPE_F32 ? MD_WASM_F32 :
+                    sig->result==TYPE_F64 ? MD_WASM_F64 : MD_WASM_VOID,result};
         }
     }
     free(program.instructions);
