@@ -16881,6 +16881,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         MdStatus evaluated=md_science_question(context->knowledge,context->source+begin,end-begin,
                                                science_observations(context->grammar),unique_science,
                                                context->grammar>=MD_INPUT_C70_R127,
+                                               context->grammar>=MD_INPUT_C70_R128,
                                                &converted,&item);
         if (evaluated!=MD_OK) return evaluated;
         if (item) {

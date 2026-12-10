@@ -200,6 +200,10 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
    polarity only; it does not interpret the requested operation. */
 bool md_language_directive(const char *source, size_t bytes, bool *negative);
 
+/* Classify one direct wh-question through shared grammar. Unmarked input is
+   parsed with a temporary terminal marker; source bytes remain unchanged. */
+bool md_language_wh_question(const char *source, size_t bytes);
+
 #define MD_LANGUAGE_MEANING_NOMINALS 8
 
 typedef struct {

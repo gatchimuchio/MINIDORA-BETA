@@ -5370,7 +5370,8 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
     return choice_status;
 }
 
-static bool science_question_intent(ScienceSpan question,bool unique,bool shared_directives)
+static bool science_question_intent(ScienceSpan question,bool unique,bool shared_directives,
+                                    bool shared_wh_questions)
 {
     static const char *const commands[]={"calculate","compute","determine","find"};
     static const char *const requests[]={"求め","計算して","いくら","いくつ","何倍"};
@@ -5387,6 +5388,8 @@ static bool science_question_intent(ScienceSpan question,bool unique,bool shared
         }
         const char *mark=choice_phrase(question,"？");
         if (question.end[-1]=='?' || (mark && mark+strlen("？")==question.end)) return true;
+        if (shared_wh_questions &&
+            md_language_wh_question(question.begin,(size_t)(question.end-question.begin))) return true;
 
         if (!shared_directives) {
             /* A command inside a quotation or premise is not a direct request. */
@@ -5425,7 +5428,8 @@ static bool science_question_intent(ScienceSpan question,bool unique,bool shared
 
 static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
                              bool conditional,MdScienceObservations observations,bool unique,
-                             bool shared_directives,MdMathResult *result,const char **item)
+                             bool shared_directives,bool shared_wh_questions,
+                             MdMathResult *result,const char **item)
 {
     if (!text || !result) return MD_REJECTED;
     *result=(MdMathResult){0};
@@ -5435,7 +5439,7 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
     ScienceSpan input={text,text+length},question={0},options[SCIENCE_CHOICE_LIMIT];
     size_t count=choice_split(input,&question,options);
     if (item) {
-        if (count || !science_question_intent(input,unique,shared_directives)) return MD_OK;
+        if (count || !science_question_intent(input,unique,shared_directives,shared_wh_questions)) return MD_OK;
         question=choice_trim(input);
     } else if (count<2u) return MD_OK;
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
@@ -5449,15 +5453,17 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
 MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
                            bool conditional,MdScienceObservations observations,MdMathResult *result)
 {
-    return science_text(pack,text,length,extended,conditional,observations,false,false,result,NULL);
+    return science_text(pack,text,length,extended,conditional,observations,false,false,false,result,NULL);
 }
 
 MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
                              MdScienceObservations observations,bool unique,bool shared_directives,
+                             bool shared_wh_questions,
                              MdMathResult *result,const char **item)
 {
     if (!item) return MD_REJECTED;
-    return science_text(pack,text,length,true,true,observations,unique,shared_directives,result,item);
+    return science_text(pack,text,length,true,true,observations,unique,shared_directives,
+                        shared_wh_questions,result,item);
 }
 
 

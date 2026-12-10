@@ -37,6 +37,7 @@ MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, b
    An answer item is set when the model and requested quantity were identified. */
 MdStatus md_science_question(MdKnowledge *pack, const char *text, size_t length,
                              MdScienceObservations observations,bool unique,bool shared_directives,
+                             bool shared_wh_questions,
                              MdMathResult *result,const char **item);
 
 

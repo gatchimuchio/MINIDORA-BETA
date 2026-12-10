@@ -7795,6 +7795,49 @@ bool md_language_directive(const char *source,size_t bytes,bool *negative)
     return true;
 }
 
+bool md_language_wh_question(const char *source,size_t bytes)
+{
+    if (!source || !bytes || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
+    Slice input=trim(slice(source,bytes));
+    if (!input.bytes) return false;
+    static const char question_mark[]="\xEF\xBC\x9F";
+    static const char *const sentence_end[]={"\xE3\x80\x82","\xEF\xBC\x81"};
+    size_t full_question_bytes=sizeof question_mark-1u;
+    bool ascii_question=input.text[input.bytes-1u]=='?';
+    bool full_question=input.bytes>=full_question_bytes &&
+        !memcmp(input.text+input.bytes-full_question_bytes,question_mark,full_question_bytes);
+    if (!ascii_question && !full_question) {
+        if (input.text[input.bytes-1u]=='.' || input.text[input.bytes-1u]=='!') return false;
+        for (size_t i=0;i<sizeof sentence_end/sizeof *sentence_end;++i) {
+            size_t end_bytes=strlen(sentence_end[i]);
+            if (input.bytes>=end_bytes &&
+                !memcmp(input.text+input.bytes-end_bytes,sentence_end[i],end_bytes)) return false;
+        }
+    }
+    size_t copied=input.bytes-(full_question ? full_question_bytes : 0u);
+    char *marked=malloc(input.bytes+2u);
+    if (!marked) return false;
+    memcpy(marked,input.text,copied);
+    size_t marked_bytes=copied;
+    if (!ascii_question) marked[marked_bytes++]='?';
+    marked[marked_bytes]='\0';
+
+    MdLanguageOptions grammar=dialogue_grammar();
+    ParsedConversationStatement parsed={0};
+    bool recognized=parse_conversation_statement(marked,marked_bytes,&grammar,&parsed);
+    if (recognized) {
+        const SentenceNode *node=&parsed.sentence.nodes[0];
+        const Clause *clause=&node->clause;
+        unsigned role=0;
+        recognized=parsed.sentence.count==1u && node->join==JOIN_NONE && !node->grouped &&
+            node->mood==QUESTION && clause->verb &&
+            (clause->time_question || clause->reason_question || clause->manner_question ||
+             dialogue_question_role(clause,&role));
+    }
+    free(marked);
+    return recognized;
+}
+
 static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
     Sentence sentence;
     if (!parse_language_sentence(input,grammar,english,&sentence)) {
