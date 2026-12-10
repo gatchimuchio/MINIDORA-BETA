@@ -17,7 +17,7 @@ struct MdGoalStorage {
 typedef enum {
     GOAL_ADD, GOAL_SUBTRACT, GOAL_MULTIPLY, GOAL_DIVIDE,
     GOAL_EQUAL, GOAL_NOT_EQUAL, GOAL_LESS, GOAL_LESS_EQUAL, GOAL_GREATER, GOAL_GREATER_EQUAL,
-    GOAL_AND, GOAL_OR, GOAL_NOT, GOAL_JOIN, GOAL_SELECT, GOAL_READ
+    GOAL_AND, GOAL_OR, GOAL_NOT, GOAL_JOIN, GOAL_SELECT, GOAL_READ, GOAL_SPECIALIZED
 } GoalOperation;
 
 typedef struct {
@@ -38,6 +38,7 @@ typedef struct {
     int rules, inputs, previous_inputs;
     bool typed, selective;
     MdGoalRead reader;
+    MdGoalExecute execute;
     void *context;
     MdWriter *proof;
     unsigned completed, available, extra, maximum, extensions;
@@ -93,6 +94,11 @@ static const char *value_data(const MdGoalStorage *storage,const MdGoalValue *va
     return storage && value && value->data_offset<=storage->used &&
            value->data_bytes<=storage->used-value->data_offset ?
            storage->bytes+value->data_offset : "";
+}
+
+const char *md_goal_value_data(const MdGoalStorage *storage,const MdGoalValue *value)
+{
+    return value_data(storage,value);
 }
 
 static const char *value_unit(const MdGoalStorage *storage,const MdGoalValue *value)
@@ -174,7 +180,8 @@ static const char *require(Goal *g,const MdJson *j,int rules,int node)
         {"より小さい",GOAL_LESS,2},{"以下",GOAL_LESS_EQUAL,2},
         {"より大きい",GOAL_GREATER,2},{"以上",GOAL_GREATER_EQUAL,2},
         {"かつ",GOAL_AND,2},{"または",GOAL_OR,2},{"否定",GOAL_NOT,1},
-        {"連結",GOAL_JOIN,2},{"選択",GOAL_SELECT,3},{"読取",GOAL_READ,2}
+        {"連結",GOAL_JOIN,2},{"選択",GOAL_SELECT,3},{"読取",GOAL_READ,2},
+        {"専門実行",GOAL_SPECIALIZED,2}
     };
     if (node<0) return "GOAL_DEFINITION_INVALID";
     GoalNode *q=&g->nodes[node];
@@ -565,6 +572,21 @@ static MdStatus produce(Goal *g,GoalNode *q,int used[2],MdWriter *evidence,const
             memcpy(path,value_data(&g->storage,b),b->data_bytes);path[b->data_bytes]='\0';
             return g->reader(g->context,&g->storage,a->kind,id,path,&q->value,evidence,reason);
         }
+    case GOAL_SPECIALIZED:
+        if (!b || a->kind!=MD_GOAL_TEXT || b->kind!=MD_GOAL_JSON ||
+            !a->data_bytes || a->data_bytes>MD_ID_LIMIT ||
+            memchr(value_data(&g->storage,a),0,a->data_bytes))
+            *reason="GOAL_OPERATION_TYPE_MISMATCH";
+        else if (!g->execute) *reason="GOAL_CAPABILITY_UNAVAILABLE";
+        else {
+            char id[MD_ID_LIMIT+1u];
+            memcpy(id,value_data(&g->storage,a),a->data_bytes);id[a->data_bytes]='\0';
+            MdStatus status=g->execute(g->context,&g->storage,id,b,&q->value,evidence,reason);
+            if (status==MD_OK && !*reason && (!q->value.kind || !result_kind(q->value.kind)))
+                *reason="GOAL_CAPABILITY_OUTPUT_INVALID";
+            return status;
+        }
+        break;
     }
     return MD_OK;
 }
@@ -672,7 +694,8 @@ bool md_goal_revision_accepted(const char *reason)
         "GOAL_RESULT_VERIFIED","GOAL_INPUT_MISSING","GOAL_INPUT_UNCHANGED",
         "GOAL_BUDGET_EXHAUSTED","GOAL_VALIDATION_FAILED",
         "ARITHMETIC_DIVISION_BY_ZERO","ARITHMETIC_RESOURCE_LIMIT","SPECIALIZED_RESOURCE_LIMIT",
-        "GOAL_READ_UNAVAILABLE","GOAL_READ_TYPE_UNAVAILABLE","GOAL_OPERATION_TYPE_MISMATCH"
+        "GOAL_READ_UNAVAILABLE","GOAL_READ_TYPE_UNAVAILABLE","GOAL_OPERATION_TYPE_MISMATCH",
+        "GOAL_CAPABILITY_UNAVAILABLE","GOAL_CAPABILITY_INAPPLICABLE","GOAL_CAPABILITY_NOT_ADOPTED"
     };
     for (size_t i=0;i<sizeof valid/sizeof *valid;++i) if (reason && !strcmp(reason,valid[i])) return true;
     return false;
@@ -694,7 +717,8 @@ static void write_goal_output(const Goal *g,const MdGoalValue *answer,MdWriter *
 
 MdStatus md_goal_evaluate(const MdJson *program,int definition,const MdJson *current,int update,
                           const MdJson *previous,int previous_inputs,bool typed,
-                          MdGoalRead reader,void *context,MdMathResult *result,MdWriter *output)
+                          MdGoalRead reader,MdGoalExecute execute,void *context,
+                          MdMathResult *result,MdWriter *output)
 {
     *result=(MdMathResult){.reason="GOAL_DEFINITION_INVALID"};
     if (!output || !output->buf || !output->ok || output->len>=output->cap) return MD_REJECTED;
@@ -730,6 +754,7 @@ MdStatus md_goal_evaluate(const MdJson *program,int definition,const MdJson *cur
     MdWriter proof={result->evidence,0,sizeof result->evidence,true};
     g->typed=typed;
     g->reader=reader;
+    g->execute=execute;
     g->context=context;
     g->proof=&proof;
     g->program=program;

@@ -9162,15 +9162,27 @@ static bool goal_history(const RequestContext *ctx,GoalHistory *history)
 
 typedef struct {
     const RequestContext *request;
+    DecisionDetails *details;
     const char *documents[MD_GOAL_STEP_LIMIT], *judgments[MD_GOAL_STEP_LIMIT];
 } GoalReadContext;
 
-static void add_goal_dependency(const char **ids,size_t capacity,const char *id)
+static bool add_goal_dependency(const char **ids,size_t capacity,const char *id)
 {
     for (size_t i=0;i<capacity;++i) {
-        if (!ids[i]) {ids[i]=id;return;}
-        if (!strcmp(ids[i],id)) return;
+        if (!ids[i]) {ids[i]=id;return true;}
+        if (!strcmp(ids[i],id)) return true;
     }
+    return false;
+}
+
+static bool add_goal_source(DecisionDetails *details,const char *id)
+{
+    if (!details || !id || !*id) return true;
+    for (size_t i=0;i<DOCUMENT_COLLECTION_LIMIT;++i) {
+        if (!details->source_ids[i]) {details->source_ids[i]=id;return true;}
+        if (!strcmp(details->source_ids[i],id)) return true;
+    }
+    return false;
 }
 
 static MdStatus goal_read_document(GoalReadContext *call,const char *id,const char *pointer,
@@ -9188,7 +9200,9 @@ static MdStatus goal_read_document(GoalReadContext *call,const char *id,const ch
     if (!record || !record->active || record->cancelled) {
         *reason="GOAL_READ_UNAVAILABLE";return MD_OK;
     }
-    add_goal_dependency(call->documents,MD_GOAL_STEP_LIMIT,record->id);
+    if (!add_goal_dependency(call->documents,MD_GOAL_STEP_LIMIT,record->id)) {
+        *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+    }
     if (md_attachment_binary_only(record->attachment_kind)) {
         *reason="GOAL_READ_TYPE_UNAVAILABLE";return MD_OK;
     }
@@ -9227,7 +9241,9 @@ static MdStatus goal_read_judgment(GoalReadContext *call,const char *id,const ch
         id=ctx->bound_id;
     const MdRecorded *record=latest_judgment(ctx,id);
     if (!record || record->cancelled) {*reason="GOAL_READ_UNAVAILABLE";return MD_OK;}
-    add_goal_dependency(call->judgments,MD_GOAL_STEP_LIMIT,record->id);
+    if (!add_goal_dependency(call->judgments,MD_GOAL_STEP_LIMIT,record->id)) {
+        *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+    }
     const char *wire=md_record_wire(record);
     MdJson saved;
     if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
@@ -9262,19 +9278,23 @@ static MdStatus goal_read_record(void *context,MdGoalStorage *storage,MdGoalValu
                                       goal_read_judgment(call,id,pointer,storage,value,evidence,reason);
 }
 
+static MdStatus goal_execute_capability(void *context,MdGoalStorage *storage,const char *capability_id,
+                                       const MdGoalValue *request,MdGoalValue *value,MdWriter *evidence,
+                                       const char **reason);
+
 static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
                               DecisionDetails *details,MdMathResult *result,const char **reason)
 {
     int definition=field(j,op,"定義"),update=field(j,op,"差替え");
     if (!(ctx->grammar >= MD_INPUT_C70_R8) || !object_size(j,op,2) || !kind(j,definition>=0 ? definition : update,MD_JSON_OBJECT))
         return MD_REJECTED;
-    GoalReadContext lookup={.request=ctx};
+    GoalReadContext lookup={.request=ctx,.details=details};
     details->quote[0]='\0';
     MdWriter output={details->quote,0,sizeof details->quote,true};
     MdStatus status;
     if (definition>=0) {
         status=md_goal_evaluate(j,definition,j,definition,NULL,-1,(ctx->grammar >= MD_INPUT_C70_R11),
-                                goal_read_record,&lookup,result,&output);
+                                goal_read_record,goal_execute_capability,&lookup,result,&output);
     } else {
         GoalHistory *history=calloc(1,sizeof *history);
         if (!history) return MD_ERROR;
@@ -9287,7 +9307,7 @@ static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
         use_judgment(details,history->latest_id);
         status=md_goal_evaluate(&history->program,history->definition,j,update,
                                 &history->latest,history->snapshot,(ctx->grammar >= MD_INPUT_C70_R11),
-                                goal_read_record,&lookup,result,&output);
+                                goal_read_record,goal_execute_capability,&lookup,result,&output);
         free(history);
     }
     if (status!=MD_OK) return status;
@@ -9295,7 +9315,10 @@ static MdStatus evaluate_goal(const RequestContext *ctx,const MdJson *j,int op,
     details->goal=result;
     if (strcmp(result->reason,"GOAL_INPUT_UNCHANGED")) {
         for (size_t i=0;i<MD_GOAL_STEP_LIMIT;++i) {
-            details->source_ids[i]=lookup.documents[i];
+            if (lookup.documents[i] && !add_goal_source(details,lookup.documents[i])) {
+                result->adopted=false;result->reason="SPECIALIZED_RESOURCE_LIMIT";
+                *reason=result->reason;return MD_OK;
+            }
             details->goal_judgments[i]=lookup.judgments[i];
         }
     }
@@ -12399,6 +12422,144 @@ static const SpecializedCapability *specialized_by_id(const char *id)
     for (size_t i=0;i<sizeof specialized_capabilities/sizeof *specialized_capabilities;++i)
         if (!strcmp(id,specialized_capabilities[i].id)) return &specialized_capabilities[i];
     return NULL;
+}
+
+static bool write_goal_capability_value(MdGoalStorage *storage,const char *requested_id,
+                                        const SpecializedCapability *capability,const char *state,
+                                        const char *failure,const DecisionDetails *details,
+                                        const MdMathResult *answer,MdGoalValue *value,MdWriter *evidence)
+{
+    char output[MD_RECORD_LIMIT+1u];
+    MdWriter writer={output,0,sizeof output,true};
+    md_write(&writer,"{\"能力ID\":");
+    md_quote_n(&writer,requested_id,strlen(requested_id));
+    if (capability) {
+        md_write(&writer,",\"版\":");
+        md_quote_n(&writer,capability->version,strlen(capability->version));
+    }
+    md_write(&writer,",\"状態\":");
+    md_quote_n(&writer,state,strlen(state));
+    if (failure) {
+        md_write(&writer,",\"理由\":");
+        md_quote_n(&writer,failure,strlen(failure));
+    }
+    if (answer && answer->adopted) {
+        const char *surface=details && details->quote[0] ? details->quote : answer->value;
+        size_t surface_bytes=strlen(surface);
+        MdJson structured;
+        md_write(&writer,",\"結果\":");
+        if (surface_bytes && md_json_parse_document(&structured,surface,surface_bytes,NULL))
+            md_write_json(&writer,&structured,0);
+        else {
+            md_write(&writer,"{\"種別\":\"文\",\"本文\":");
+            md_quote_n(&writer,surface,surface_bytes);
+            md_write(&writer,"}");
+        }
+    }
+    if (answer && answer->evidence[0]) {
+        size_t bytes=strlen(answer->evidence);
+        MdJson structured;
+        md_write(&writer,",\"根拠\":");
+        if (md_json_parse_document(&structured,answer->evidence,bytes,NULL))
+            md_write_json(&writer,&structured,0);
+        else md_quote_n(&writer,answer->evidence,bytes);
+    }
+    md_write(&writer,"}");
+    if (!writer.ok || writer.len>(size_t)MD_RECORD_LIMIT) return false;
+    md_write(evidence,"{\"能力ID\":");
+    md_quote_n(evidence,requested_id,strlen(requested_id));
+    if (capability) {
+        md_write(evidence,",\"版\":");
+        md_quote_n(evidence,capability->version,strlen(capability->version));
+    }
+    md_write(evidence,",\"状態\":");
+    md_quote_n(evidence,state,strlen(state));
+    md_write(evidence,"}");
+    return evidence->ok && md_goal_value_set(storage,value,MD_GOAL_JSON,output,writer.len);
+}
+
+static MdStatus goal_execute_capability(void *context,MdGoalStorage *storage,const char *capability_id,
+                                       const MdGoalValue *request,MdGoalValue *value,MdWriter *evidence,
+                                       const char **reason)
+{
+    GoalReadContext *call=context;
+    if (!call || !call->request || !call->details || !storage || !capability_id || !request ||
+        request->kind!=MD_GOAL_JSON || request->data_bytes>(size_t)MD_RECORD_LIMIT ||
+        !md_identifier(capability_id,strlen(capability_id))) {
+        *reason="GOAL_CAPABILITY_UNAVAILABLE";
+        return MD_OK;
+    }
+    const char *state="未登録", *failure="GOAL_CAPABILITY_UNAVAILABLE";
+    MdJson input;
+    const SpecializedCapability *capability=NULL;
+    DecisionDetails nested={0};
+    MdMathResult answer={0};
+    bool ran=false;
+    const char *wire=md_goal_value_data(storage,request);
+    int operation=-1;
+    if (md_json_parse(&input,wire,request->data_bytes) && kind(&input,0,MD_JSON_OBJECT)) {
+        operation=field(&input,0,"操作");
+        if (kind(&input,operation,MD_JSON_OBJECT)) {
+            bool recognized=false;
+            capability=select_specialized(&input,field(&input,operation,"演算"),
+                field(&input,0,"目的"),field(&input,0,"対象"),true,&recognized);
+            if (capability && strcmp(capability->id,capability_id)) capability=NULL;
+            if (capability && capability->contract && capability->evaluate &&
+                capability->evaluate!=evaluate_goal) {
+                RequestContext nested_request=*call->request;
+                nested_request.binary_output=NULL;
+                nested.blocks=nested_request.grammar>=MD_INPUT_C40_R2;
+                nested.quantity_relation=-1;
+                nested.capability=capability;
+                nested.answer=nested_request.answer;
+                nested.answer_origin=nested_request.answer_origin;
+                const char *nested_reason=NULL;
+                {
+                    MdStatus status=capability->evaluate(&nested_request,&input,operation,&nested,&answer,&nested_reason);
+                    if (status==MD_REJECTED) {
+                        state="適用外";failure="GOAL_CAPABILITY_INAPPLICABLE";
+                    } else if (status!=MD_OK) return status;
+                    else if (nested_reason || !answer.adopted) {
+                        state="未採用";failure=nested_reason ? nested_reason : "GOAL_CAPABILITY_NOT_ADOPTED";
+                    } else {
+                        state="採用";failure=NULL;
+                    }
+                    ran=true;
+                }
+            } else if (capability) {
+                state="利用不可";failure="GOAL_CAPABILITY_UNAVAILABLE";
+            } else {
+                state=recognized ? "適用外" : "未登録";
+                failure=recognized ? "GOAL_CAPABILITY_INAPPLICABLE" : "GOAL_CAPABILITY_UNAVAILABLE";
+            }
+        } else {
+            state="適用外";failure="GOAL_CAPABILITY_INAPPLICABLE";
+        }
+    } else {
+        state="適用外";failure="GOAL_CAPABILITY_INAPPLICABLE";
+    }
+    if (ran) {
+        for (size_t i=0;i<DOCUMENT_COLLECTION_LIMIT;++i)
+            if (nested.source_ids[i] && !add_goal_source(call->details,nested.source_ids[i])) {
+                *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+            }
+        if (nested.document_id && !add_goal_source(call->details,nested.document_id)) {
+            *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+        }
+        for (size_t i=0;i<sizeof nested.used/sizeof *nested.used;++i)
+            if (nested.used[i] && !add_goal_dependency(call->judgments,MD_GOAL_STEP_LIMIT,nested.used[i])) {
+                *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+            }
+        for (size_t i=0;i<MD_GOAL_STEP_LIMIT;++i)
+            if (nested.goal_judgments[i] &&
+                !add_goal_dependency(call->judgments,MD_GOAL_STEP_LIMIT,nested.goal_judgments[i])) {
+                *reason="SPECIALIZED_RESOURCE_LIMIT";return MD_OK;
+            }
+    }
+    if (!write_goal_capability_value(storage,capability_id,capability,state,failure,&nested,
+                                     ran ? &answer : NULL,value,evidence))
+        *reason="SPECIALIZED_RESOURCE_LIMIT";
+    return MD_OK;
 }
 
 static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const MdJson *j,int op,
