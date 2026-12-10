@@ -2026,7 +2026,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
         {"パウリ方向ハミルトニアン","実単位方向 n のパウリ演算子をエネルギー係数でスケールする。",pauli_direction_spectrum},
         {"量子ビットのブロッホベクトル","トレース1の正半定値エルミートな2次元密度行列。",qubit_bloch_model},
         {"スピン成分測定","スピン1/2の状態と測定方向を指定する。期待値はℏの係数。",spin_component_model},
-        {"合成角運動量の射影","指定された合成射影を持つ状態に対する同時射影。射影の和が一致しない組合せを除く。",angular_projection_model},
+        {"合成角運動量の射影","指定された合成状態における個別射影の結合確率。",angular_projection_model},
         {"ボルツマン温度間比","二温度での状態数比。エネルギー差と温度は同じ系の量。",boltzmann_temperature_ratio},
         {"平均自由行程追加散乱","独立な散乱過程を追加した同じビームの比較。",mean_free_path_after_scattering},
         {"反復測定傾き適合","5水準を各3回測定したqPCR標準曲線。指定傾き−3.3の観測差に合う候補を選ぶ。",grouped_curve_target}

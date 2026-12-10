@@ -115,6 +115,107 @@ static bool projection_allowed(long spin,long projection)
     return labs(projection)<=spin && (spin-projection)%2==0;
 }
 
+enum { ANGULAR_COUPLING_LIMIT=64, ANGULAR_FACTORIAL_LIMIT=97, ANGULAR_FACTORIAL_BYTES=192 };
+
+static bool angular_factorials(char factorials[ANGULAR_FACTORIAL_LIMIT+1][ANGULAR_FACTORIAL_BYTES],
+                               unsigned maximum)
+{
+    if (maximum>ANGULAR_FACTORIAL_LIMIT) return false;
+    memcpy(factorials[0],"1",2u);
+    for (unsigned i=1;i<=maximum;++i) {
+        Scalar previous, multiplier, current;
+        int a=snprintf(previous.text,sizeof previous.text,"%s",factorials[i-1u]);
+        int b=snprintf(multiplier.text,sizeof multiplier.text,"%u",i);
+        if (a<0 || (size_t)a>=sizeof previous.text || b<0 ||
+            (size_t)b>=sizeof multiplier.text ||
+            !scalar_op(&current,&previous,&multiplier,MD_MATH_MULTIPLY)) return false;
+        size_t bytes=strlen(current.text)+1u;
+        if (bytes>ANGULAR_FACTORIAL_BYTES) return false;
+        memcpy(factorials[i],current.text,bytes);
+    }
+    return true;
+}
+
+static bool angular_factorial(char factorials[ANGULAR_FACTORIAL_LIMIT+1][ANGULAR_FACTORIAL_BYTES],
+                              long twice_argument,Scalar *value)
+{
+    if (twice_argument<0 || twice_argument%2L || twice_argument/2L>ANGULAR_FACTORIAL_LIMIT)
+        return false;
+    size_t bytes=strlen(factorials[twice_argument/2L])+1u;
+    if (bytes>sizeof value->text) return false;
+    memcpy(value->text,factorials[twice_argument/2L],bytes);
+    return true;
+}
+
+static bool angular_factorial_product(
+    char factorials[ANGULAR_FACTORIAL_LIMIT+1][ANGULAR_FACTORIAL_BYTES],
+    const long *twice_arguments,size_t count,Scalar *product)
+{
+    *product=one;
+    for (size_t i=0;i<count;++i) {
+        Scalar factor;
+        if (!angular_factorial(factorials,twice_arguments[i],&factor) ||
+            !scalar_op(product,product,&factor,MD_MATH_MULTIPLY)) return false;
+    }
+    return true;
+}
+
+/* The product-basis probability is the squared Clebsch-Gordan coefficient.
+   Keep the finite 3j sum exact; factorial bounds match the shared rational core. */
+static bool angular_coupling_probability(long j1,long j2,long j,long m,
+                                        long m1,long m2,Scalar *probability)
+{
+    if (j1>ANGULAR_COUPLING_LIMIT || j2>ANGULAR_COUPLING_LIMIT ||
+        j>ANGULAR_COUPLING_LIMIT) return false;
+    long maximum_twice=j1+j2+j+2L;
+    if (maximum_twice<0 || maximum_twice%2L) return false;
+    unsigned maximum=(unsigned)(maximum_twice/2L);
+    char factorials[ANGULAR_FACTORIAL_LIMIT+1][ANGULAR_FACTORIAL_BYTES]={{0}};
+    if (!angular_factorials(factorials,maximum)) return false;
+
+    const long numerator_arguments[]={
+        j+j1-j2,j-j1+j2,j1+j2-j,j+m,j-m,j1-m1,j1+m1,j2-m2,j2+m2
+    };
+    const long denominator_argument[]={j1+j2+j+2L};
+    Scalar numerator,denominator,prefactor,multiplier;
+    if (!angular_factorial_product(factorials,numerator_arguments,
+                                    sizeof numerator_arguments/sizeof *numerator_arguments,&numerator) ||
+        !angular_factorial_product(factorials,denominator_argument,1u,&denominator) ||
+        !scalar_op(&prefactor,&numerator,&denominator,MD_MATH_DIVIDE)) return false;
+    int count=snprintf(multiplier.text,sizeof multiplier.text,"%ld",j+1L);
+    if (count<0 || (size_t)count>=sizeof multiplier.text ||
+        !scalar_op(&prefactor,&prefactor,&multiplier,MD_MATH_MULTIPLY)) return false;
+
+    long lower=0;
+    long bounds[]={j2-j-m1,j1-j+m2};
+    for (size_t i=0;i<sizeof bounds/sizeof *bounds;++i) {
+        if (bounds[i]%2L) return false;
+        long bound=bounds[i]/2L;
+        if (bound>lower) lower=bound;
+    }
+    long sum_twice=j1+j2-j;
+    long upper_twice=sum_twice;
+    if (j1-m1<upper_twice) upper_twice=j1-m1;
+    if (j2+m2<upper_twice) upper_twice=j2+m2;
+    if (sum_twice%2L || upper_twice%2L) return false;
+    long upper=upper_twice/2L;
+    Scalar sum=zero;
+    for (long k=lower;k<=upper;++k) {
+        long twice_k=2L*k;
+        const long term_arguments[]={twice_k,sum_twice-twice_k,j1-m1-twice_k,
+            j2+m2-twice_k,j-j2+m1+twice_k,j-j1-m2+twice_k};
+        Scalar divisor,term,next;
+        if (!angular_factorial_product(factorials,term_arguments,
+                                       sizeof term_arguments/sizeof *term_arguments,&divisor) ||
+            !scalar_op(&term,&one,&divisor,MD_MATH_DIVIDE) ||
+            !scalar_op(&next,&sum,&term,(k%2L) ? MD_MATH_SUBTRACT : MD_MATH_ADD)) return false;
+        sum=next;
+    }
+    Scalar squared;
+    return scalar_op(&squared,&sum,&sum,MD_MATH_MULTIPLY) &&
+           scalar_op(probability,&prefactor,&squared,MD_MATH_MULTIPLY);
+}
+
 static bool angular_projection_model(Model *model,int data,MdWriter *writer)
 {
     const MdJson *json=model->input;
@@ -125,16 +226,21 @@ static bool angular_projection_model(Model *model,int data,MdWriter *writer)
     long j1=coupled[0],j2=coupled[1],j=coupled[2],m=coupled[3];
     if (!model_domain(model,j1>=0 && j2>=0 && j>=labs(j1-j2) && j<=j1+j2 &&
                       (j1+j2-j)%2==0 && projection_allowed(j,m))) return false;
+    Scalar computed=zero;
     const Scalar *probability=&zero;
     if (projection_allowed(j1,projections[0]) && projection_allowed(j2,projections[1]) &&
         projections[0]+projections[1]==m) {
         long first=-j1>m-j2 ? -j1 : m-j2;
         long last=j1<m+j2 ? j1 : m+j2;
-        if (first!=last) return model_stop(model,"SCIENCE_COUPLING_COEFFICIENT_REQUIRED");
-        probability=&one;
+        if (first==last) probability=&one;
+        else {
+            if (!angular_coupling_probability(j1,j2,j,m,projections[0],projections[1],&computed))
+                return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+            probability=&computed;
+        }
     }
-    md_write(model->proof,"{\"出所\":\"https://www.pas.rochester.edu/~dmw/phys237/Lectures/Lecture_21.pdf#page=3\","
-                          "\"根拠\":\"J_z=L_{1z}+L_{2z}。合成状態と同じMの組だけが寄与し、可能な組が一つなら確率は1。\"}");
+    md_write(model->proof,"{\"出所\":\"https://dlmf.nist.gov/34.2.E4\","
+                          "\"根拠\":\"同時確率はClebsch–Gordan係数の二乗。可能な組が一つなら1、複数なら有限3j和の二乗を厳密有理数で計算する。\"}");
     md_write(writer,",");
     write_named_scalar(writer,"同時確率",probability);
     return writer->ok && model->proof->ok;
