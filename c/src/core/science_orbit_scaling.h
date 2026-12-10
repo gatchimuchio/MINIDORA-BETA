@@ -114,6 +114,10 @@ static bool orbit_scaling_ratio(Model *model,int data,MdWriter *writer)
     md_write(writer,",");
     write_named_scalar(writer,"比",&result);
     if (approximate) write_approximation(model,writer);
+    if (true_member(json,data,"入力比に概算を含む")) {
+        model->approximate=true;
+        md_write(writer,",\"入力精度\":\"記載された概算比から算出\"");
+    }
     return writer->ok && model->proof->ok;
 }
 
@@ -148,33 +152,61 @@ typedef struct {
     ScienceSpan names[2];
     Scalar ratio;
     ChoiceNumber values[2];
-    bool has_ratio,has_values;
+    bool has_ratio,has_values,approximate;
 } OrbitPair;
 
-static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query)
+static bool orbit_relation_value(ScienceSpan *text)
+{
+    return choice_token(text,"=") || orbit_word(text,"is") || orbit_word(text,"are") ||
+           choice_token(text,"は");
+}
+
+static bool orbit_ratio_value(ScienceSpan *text,Scalar *value,bool *approximate)
+{
+    bool qualifier=orbit_word(text,"approximately") || orbit_word(text,"about") ||
+                   choice_token(text,"約");
+    *approximate=*approximate || qualifier;
+    return choice_scalar(text,value) && scalar_positive(value);
+}
+
+static bool orbit_clause_end(ScienceSpan text,bool linked)
+{
+    text=choice_trim(text);
+    return text.begin==text.end || strchr(".,;?!",*text.begin) ||
+           (linked && (choice_prefix(text,"。") || choice_prefix(text,"、")));
+}
+
+static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked)
 {
     (void)orbit_word(&text,"ratio");
     (void)orbit_word(&text,"of");
     if (!orbit_planet(&text,&pair->names[0])) return false;
     bool directed=choice_token(&text,"/") || orbit_word(&text,"to") || orbit_word(&text,"over") ||
         orbit_word(&text,"relative to") || choice_token(&text,"対");
-    if (!directed && !orbit_word(&text,"and") && !choice_token(&text,"と")) return false;
+    if (!directed && !orbit_word(&text,"and") && !choice_token(&text,"と")) {
+        pair->has_ratio=linked && !query && orbit_relation_value(&text) &&
+            orbit_ratio_value(&text,&pair->ratio,&pair->approximate) &&
+            orbit_word(&text,"times") && orbit_word(&text,"that of") &&
+            orbit_planet(&text,&pair->names[1]) && orbit_clause_end(text,linked);
+        return pair->has_ratio;
+    }
     if (!orbit_planet(&text,&pair->names[1]) ||
         blackbody_same_entity(pair->names[0],pair->names[1])) return false;
     if (query) return directed && !choice_token(&text,"=");
 
-    if (!choice_token(&text,"=") && !orbit_word(&text,"is") && !orbit_word(&text,"are"))
-        return false;
+    if (linked ? !orbit_relation_value(&text) :
+        !choice_token(&text,"=") && !orbit_word(&text,"is") && !orbit_word(&text,"are")) return false;
     if (directed) {
-        pair->has_ratio=choice_scalar(&text,&pair->ratio) && scalar_positive(&pair->ratio) &&
-            (choice_trim(text).begin==text.end || strchr(".,;?!",*choice_trim(text).begin));
+        bool ratio=linked ? orbit_ratio_value(&text,&pair->ratio,&pair->approximate) :
+                             choice_scalar(&text,&pair->ratio) && scalar_positive(&pair->ratio);
+        pair->has_ratio=ratio && orbit_clause_end(text,linked);
         return pair->has_ratio;
     }
     pair->has_values=choice_number(&text,&pair->values[0],false) &&
         (orbit_word(&text,"and") || choice_token(&text,",")) &&
         choice_number(&text,&pair->values[1],false) &&
-        (choice_trim(text).begin==text.end || strchr(".,;?!",*choice_trim(text).begin) ||
-         orbit_word(&text,"respectively"));
+        (orbit_clause_end(text,linked) ||
+         (orbit_word(&text,"respectively") && (!linked || orbit_clause_end(text,linked))));
     return pair->has_values;
 }
 
@@ -203,24 +235,164 @@ static void orbit_reverse_pair(OrbitPair *pair)
     pair->values[1]=first;
 }
 
-static bool orbit_measurement(ScienceSpan text,OrbitRole role,const ScienceSpan request[2],OrbitPair *value)
+typedef enum { ORBIT_MISSING,ORBIT_OBSERVED,ORBIT_INCONSISTENT } OrbitObservation;
+
+typedef struct {
+    ScienceSpan name;
+    Scalar ratio_to_parent;
+    size_t parent;
+    bool approximate,conflict;
+} OrbitVertex;
+
+typedef struct {
+    OrbitVertex nodes[SCIENCE_CHOICE_NUMBERS];
+    size_t count;
+} OrbitRatioGraph;
+
+static size_t orbit_graph_index(OrbitRatioGraph *graph,ScienceSpan name,bool insert)
 {
+    for (size_t i=0;i<graph->count;++i)
+        if (blackbody_same_entity(name,graph->nodes[i].name)) return i;
+    if (!insert || graph->count==SCIENCE_CHOICE_NUMBERS) return SCIENCE_CHOICE_NUMBERS;
+    size_t index=graph->count++;
+    graph->nodes[index]=(OrbitVertex){.name=name,.parent=index};
+    return index;
+}
+
+static bool orbit_graph_root(const OrbitRatioGraph *graph,size_t *index,Scalar *relative,bool *approximate)
+{
+    *relative=one;
+    while (*index!=graph->nodes[*index].parent) {
+        const OrbitVertex *node=&graph->nodes[*index];
+        if (!scalar_op(relative,relative,&node->ratio_to_parent,MD_MATH_MULTIPLY)) return false;
+        *approximate=*approximate || node->approximate;
+        *index=node->parent;
+    }
+    return true;
+}
+
+/* An edge records numerator/denominator. Joining rooted components cannot create a cycle. */
+static bool orbit_graph_link(OrbitRatioGraph *graph,ScienceSpan numerator,ScienceSpan denominator,
+                             const Scalar *ratio,bool approximate)
+{
+    size_t left=orbit_graph_index(graph,numerator,true),right=orbit_graph_index(graph,denominator,true);
+    Scalar left_relative,right_relative;
+    if (left==SCIENCE_CHOICE_NUMBERS || right==SCIENCE_CHOICE_NUMBERS ||
+        !orbit_graph_root(graph,&left,&left_relative,&approximate) ||
+        !orbit_graph_root(graph,&right,&right_relative,&approximate)) return false;
+    if (left==right) {
+        Scalar implied;
+        if (!scalar_op(&implied,&left_relative,&right_relative,MD_MATH_DIVIDE)) return false;
+        if (!scalar_equal(&implied,ratio)) graph->nodes[left].conflict=true;
+        return true;
+    }
+    OrbitVertex *joined=&graph->nodes[left];
+    if (!scalar_op(&joined->ratio_to_parent,ratio,&right_relative,MD_MATH_MULTIPLY) ||
+        !scalar_op(&joined->ratio_to_parent,&joined->ratio_to_parent,&left_relative,MD_MATH_DIVIDE))
+        return false;
+    graph->nodes[right].conflict=graph->nodes[right].conflict || joined->conflict;
+    joined->parent=right;
+    joined->approximate=approximate;
+    return true;
+}
+
+static OrbitObservation orbit_ratio_series(ScienceSpan text,OrbitRatioGraph *graph)
+{
+    bool ratio_prefix=orbit_word(&text,"ratio");
+    (void)orbit_word(&text,"of");
+    (void)orbit_word(&text,"the");
+    (void)orbit_word(&text,"planets");
+    ScienceSpan ids[SCIENCE_CHOICE_NUMBERS];
+    size_t count=0;
+    for (;;) {
+        if (count==SCIENCE_CHOICE_NUMBERS || !orbit_planet(&text,&ids[count])) return ORBIT_MISSING;
+        ++count;
+        bool comma=choice_token(&text,",") || choice_token(&text,"、");
+        bool join=orbit_word(&text,"and") || choice_token(&text,"と");
+        if (!comma && !join) break;
+    }
+    if (count<2u) return ORBIT_MISSING;
+    bool ratio_suffix=choice_token(&text,"の比は");
+    if (!ratio_suffix) {
+        if (!orbit_relation_value(&text) && !(ratio_prefix && choice_token(&text,":")))
+            return ORBIT_MISSING;
+        (void)orbit_word(&text,"in");
+        (void)(orbit_word(&text,"a") || orbit_word(&text,"the"));
+        ratio_suffix=orbit_word(&text,"ratio");
+    }
+    if (!ratio_prefix && !ratio_suffix) return ORBIT_MISSING;
+    (void)orbit_word(&text,"of");
+    bool approximate=false;
+    Scalar reference;
+    if (!orbit_ratio_value(&text,&reference,&approximate) || !choice_token(&text,":"))
+        return ORBIT_INCONSISTENT;
+    for (size_t i=1u;i<count;++i) {
+        for (size_t j=0;j<i;++j) if (blackbody_same_entity(ids[i],ids[j])) return ORBIT_INCONSISTENT;
+        Scalar value,ratio;
+        bool estimated=approximate;
+        if (!orbit_ratio_value(&text,&value,&estimated) ||
+            !scalar_op(&ratio,&value,&reference,MD_MATH_DIVIDE) ||
+            !orbit_graph_link(graph,ids[i],ids[0],&ratio,estimated)) return ORBIT_INCONSISTENT;
+        if (i+1u<count && !choice_token(&text,":")) return ORBIT_INCONSISTENT;
+    }
+    if (!orbit_clause_end(text,true) && !(orbit_word(&text,"respectively") && orbit_clause_end(text,true)))
+        return ORBIT_INCONSISTENT;
+    return ORBIT_OBSERVED;
+}
+
+static OrbitObservation orbit_measurement(ScienceSpan text,OrbitRole role,const ScienceSpan request[2],
+                                          OrbitPair *value,bool linked)
+{
+    OrbitRatioGraph graph;
+    graph.count=0;
     size_t width;
     const char *head;
-    bool found=false;
+    bool measured=false;
     while ((head=orbit_next_role(text,role,&width))!=NULL) {
         text.begin=head+width;
+        if (linked) {
+            OrbitObservation series=orbit_ratio_series(text,&graph);
+            if (series==ORBIT_INCONSISTENT) return series;
+            if (series==ORBIT_OBSERVED) continue;
+        }
         OrbitPair row={0};
+        if (!orbit_pair(text,&row,false,linked)) continue;
+        if (row.has_ratio && linked) {
+            if (!orbit_graph_link(&graph,row.names[0],row.names[1],&row.ratio,row.approximate))
+                return ORBIT_INCONSISTENT;
+            continue;
+        }
         bool reverse;
-        if (!orbit_pair(text,&row,false) || !blackbody_order(request,row.names,&reverse)) continue;
+        if (!blackbody_order(request,row.names,&reverse)) continue;
         if (reverse && row.has_ratio &&
-            !scalar_op(&row.ratio,&one,&row.ratio,MD_MATH_DIVIDE)) return false;
+            !scalar_op(&row.ratio,&one,&row.ratio,MD_MATH_DIVIDE)) return ORBIT_MISSING;
         if (reverse && row.has_values) orbit_reverse_pair(&row);
-        if (found) return false;
+        if (measured) return linked ? ORBIT_INCONSISTENT : ORBIT_MISSING;
         *value=row;
-        found=true;
+        measured=true;
     }
-    return found;
+    size_t left=orbit_graph_index(&graph,request[0],false),right=orbit_graph_index(&graph,request[1],false);
+    if (left==SCIENCE_CHOICE_NUMBERS || right==SCIENCE_CHOICE_NUMBERS)
+        return measured ? ORBIT_OBSERVED : ORBIT_MISSING;
+    Scalar left_relative,right_relative,ratio;
+    bool approximate=false;
+    if (!orbit_graph_root(&graph,&left,&left_relative,&approximate) ||
+        !orbit_graph_root(&graph,&right,&right_relative,&approximate) ||
+        graph.nodes[left].conflict || graph.nodes[right].conflict) return ORBIT_INCONSISTENT;
+    if (left!=right) return measured ? ORBIT_OBSERVED : ORBIT_MISSING;
+    if (!scalar_op(&ratio,&left_relative,&right_relative,MD_MATH_DIVIDE)) return ORBIT_INCONSISTENT;
+    if (measured) {
+        Scalar direct;
+        if (!value->values[0].unit || !value->values[1].unit ||
+            strcmp(value->values[0].unit,value->values[1].unit) ||
+            !scalar_op(&direct,&value->values[0].value,&value->values[1].value,MD_MATH_DIVIDE) ||
+            !scalar_equal(&direct,&ratio)) return ORBIT_INCONSISTENT;
+    } else {
+        value->ratio=ratio;
+        value->has_ratio=true;
+        value->approximate=approximate;
+    }
+    return ORBIT_OBSERVED;
 }
 
 static bool orbit_condition(ScienceSpan text,const char *first,const char *second,const char *japanese)
@@ -230,7 +402,8 @@ static bool orbit_condition(ScienceSpan text,const char *first,const char *secon
     return flags==PREMISE_AFFIRMED;
 }
 
-static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
+static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
+                                         bool linked)
 {
     ScienceSpan request=choice_trim(question);
     if (request.begin!=request.end && request.end[-1]=='.') --request.end;
@@ -252,7 +425,7 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         const char *at=orbit_next_role(request,(OrbitRole)i,&width);
         if (!at) continue;
         OrbitPair row={0};
-        if (!orbit_pair((ScienceSpan){at+width,request.end},&row,true)) continue;
+        if (!orbit_pair((ScienceSpan){at+width,request.end},&row,true,linked)) continue;
         if (target!=ORBIT_UNKNOWN) return NULL;
         target=(OrbitRole)i;
         wanted=row;
@@ -262,7 +435,10 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         OrbitRole role=(OrbitRole)i;
         if (role==target || (role==ORBIT_SHIFT && target==ORBIT_VELOCITY)) continue;
         OrbitPair row={0};
-        if (!orbit_measurement((ScienceSpan){question.begin,request.begin},role,wanted.names,&row)) continue;
+        OrbitObservation observed=orbit_measurement((ScienceSpan){question.begin,request.begin},
+                                                    role,wanted.names,&row,linked);
+        if (observed==ORBIT_INCONSISTENT) return NULL;
+        if (observed==ORBIT_MISSING) continue;
         if (source!=ORBIT_UNKNOWN) return NULL;
         source=role;
         given=row;
@@ -279,14 +455,23 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         return NULL;
 
     Scalar mass=one,sine=one;
+    bool approximate=given.approximate;
     if (velocity) {
         OrbitPair row={0};
-        if (orbit_measurement(question,ORBIT_MASS,wanted.names,&row) && row.has_ratio) mass=row.ratio;
-        else if (!orbit_condition(question,"equal planet masses","same planet mass","惑星質量が等しい"))
-            return NULL;
-        if (orbit_measurement(question,ORBIT_INCLINATION,wanted.names,&row) && row.has_ratio) sine=row.ratio;
-        else if (!orbit_condition(question,"same inclination","equal orbital inclinations","傾斜角が等しい"))
-            return NULL;
+        bool same_mass=orbit_condition(question,"equal planet masses","same planet mass","惑星質量が等しい");
+        bool same_inclination=orbit_condition(question,"same inclination","equal orbital inclinations","傾斜角が等しい");
+        const OrbitRole roles[]={ORBIT_MASS,ORBIT_INCLINATION};
+        const bool equal[]={same_mass,same_inclination};
+        Scalar *ratios[]={&mass,&sine};
+        for (size_t i=0;i<sizeof roles/sizeof *roles;++i) {
+            OrbitObservation observed=orbit_measurement(question,roles[i],wanted.names,&row,linked);
+            if (observed==ORBIT_INCONSISTENT) return NULL;
+            if (observed==ORBIT_OBSERVED && row.has_ratio) {
+                if (linked && equal[i] && !scalar_equal(&row.ratio,&one)) return NULL;
+                *ratios[i]=row.ratio;
+                approximate=approximate || row.approximate;
+            } else if (!equal[i] || (linked && observed==ORBIT_OBSERVED)) return NULL;
+        }
     }
     if (given.has_values) {
         static const ChoiceDimension dimensions[]={CHOICE_TIME,CHOICE_TEMPERATURE,CHOICE_SPEED,CHOICE_LENGTH};
@@ -311,6 +496,7 @@ static const char *choice_orbit_scaling(ScienceSpan question,MdWriter *data,Choi
         write_quantity(data,&given.values[1].value,given.values[1].unit);
         md_write(data,"]");
     }
+    if (approximate) md_write(data,",\"入力比に概算を含む\":true");
     if (temperature) md_write(data,",\"ボンドアルベドと熱再分配が等しい\":true");
     if (source==ORBIT_SHIFT) md_write(data,",\"同じ静止波長\":true,\"低速ドップラー近似\":true");
     if (velocity) {

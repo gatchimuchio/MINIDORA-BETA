@@ -1207,6 +1207,75 @@ static bool write_table_group_maximum(MdWriter *w,const MdJson *j,int value,bool
     return w->ok;
 }
 
+static bool write_science_amount(MdWriter *w,const MdJson *j,int amount);
+
+static bool write_science_result_value(MdWriter *w,const MdJson *j,int value)
+{
+    if (value<0) return false;
+    if (node_is(j,value,MD_JSON_ARRAY)) {
+        md_write(w,"[");
+        for (int c=j->nodes[value].child;c>=0;c=j->nodes[c].next) {
+            if (c!=j->nodes[value].child) md_write(w,", ");
+            if (!write_science_result_value(w,j,c)) return false;
+        }
+        md_write(w,"]");
+    } else if (node_is(j,value,MD_JSON_STRING)) {
+        const char *text=node_string(j,value);
+        if (!text) return false;
+        write_display(w,text,DISPLAY_INLINE,false);
+    } else if (string_field(j,value,"種別")) {
+        const char *unit=string_field(j,value,"単位ID");
+        if (unit && !strcmp(unit,"unit.one")) return render_value(w,j,md_json_get(j,value,"値"));
+        return write_science_amount(w,j,value);
+    } else {
+        md_write_json(w,j,value);
+    }
+    return w->ok;
+}
+
+static bool write_science_result(MdWriter *w,const MdJson *j,int value,bool english)
+{
+    const char *field=string_field(j,value,"結果項目");
+    int result=md_json_get(j,value,"結果");
+    int selected=field ? md_json_get(j,result,field) : -1;
+    if (selected<0) return false;
+    write_display(w,field,DISPLAY_INLINE,false);
+    md_write(w," ");
+    if (!write_science_result_value(w,j,selected)) return false;
+
+    static const LocalLabel labels[]={
+        {"適用条件","Conditions"}, {"前提","Assumptions"},
+        {"出力尺度","Scale"}, {"比の順序","Ratio order"},
+        {"近似条件","Approximation"}, {"入力精度","Input precision"}, {"精度","Precision"}
+    };
+    for (size_t i=0;i<sizeof labels/sizeof *labels;++i) {
+        const char *condition=string_field(j,result,labels[i].meaning);
+        if (!condition || !*condition) continue;
+        md_write(w,"\n");
+        md_write(w,english ? labels[i].en : labels[i].meaning);
+        md_write(w," ");
+        write_display(w,condition,DISPLAY_INLINE,false);
+    }
+    int evidence=md_json_get(j,value,"検算");
+    if (node_is(j,evidence,MD_JSON_ARRAY)) {
+        for (int i=j->nodes[evidence].child;i>=0;i=j->nodes[i].next) {
+            const char *source=string_field(j,i,"出所");
+            if (!source) source=string_field(j,i,"URL");
+            if (!source || !*source) continue;
+            md_write(w,english ? "\nSource " : "\n出典 ");
+            write_display(w,source,DISPLAY_INLINE,false);
+        }
+    }
+    int origin=md_json_get(j,value,"根拠");
+    const char *source=string_field(j,origin,"出所");
+    if (!source) source=string_field(j,origin,"資料ID");
+    if (source && *source) {
+        md_write(w,english ? "\nInput reference " : "\n入力の参照 ");
+        write_display(w,source,DISPLAY_INLINE,false);
+    }
+    return w->ok;
+}
+
 static char *render_blocks(const MdJson *j, int body, int blocks, const char *state, bool english) {
     char text[TEXT_CAP] = "";
     MdWriter w = {text,0,sizeof(text),true};
@@ -1244,7 +1313,18 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     else if (id && !strcmp(id,"document-field-review")) valid = write_field_review(&w,j,blocks,english);
     else if (id && !strcmp(id,"document-guidance-comparison"))
         valid=write_guidance_comparison(&w,j,blocks,english);
-    else if (id && !strcmp(id,"evidence-choice"))
+    else if (id && !strcmp(id,"exact-scientific-model") && string_field(j,value,"結果項目")) {
+        MdWriter projected=w;
+        if (write_science_result(&projected,j,value,english)) {
+            w=projected;
+            valid=true;
+        } else {
+            w.buf[w.len]='\0';
+            valid=write_sequence(&w,j,blocks,english,false,0);
+        }
+    }
+    else if (id && !strcmp(id,"evidence-choice") &&
+             node_is(j,md_json_get(j,body,"選択問題"),MD_JSON_OBJECT))
         valid=write_evidence_choice(&w,j,body,blocks,english);
     else if (id && !strcmp(id,"finite-function-boundary-repair")) valid = write_code_repair(&w,j,blocks,english);
     else if (id && !strcmp(id,"purpose-document-review")) valid = write_purpose_review(&w,j,blocks,english);

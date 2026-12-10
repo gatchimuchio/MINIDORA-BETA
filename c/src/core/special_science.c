@@ -1938,6 +1938,7 @@ static bool polyprotic_speciation(Model *model,int data,MdWriter *writer);
 static bool hydroxide_dissolution(Model *model,int data,MdWriter *writer);
 static bool parallax_distribution_model(Model *model,int data,MdWriter *writer);
 static bool starspot_dimming_model(Model *model,int data,MdWriter *writer);
+static bool stellar_abundance_ratio(Model *model,int data,MdWriter *writer);
 static bool orbit_scaling_ratio(Model *model,int data,MdWriter *writer);
 static bool orbit_transit_limit(Model *model,int data,MdWriter *writer);
 static bool black_hole_angular_size(Model *model,int data,MdWriter *writer);
@@ -1992,6 +1993,7 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"溶解度積による水酸化物の溶解","25℃の理想濃度。水酸化物、単価強酸、最終液量を指定し、全量溶解の境界を求める。",hydroxide_dissolution},
         {"視差距離分布変換","正の距離・視差。測度変換にはヤコビアンの絶対値を使う。",parallax_distribution_model},
         {"黒点による減光","黒体の全波長放射、見える恒星円盤上の黒点充填率、周辺減光なし。",starspot_dimming_model},
+        {"元素存在量の対数比","同じ元素対と観測系の個数比を使い、常用対数と参照系との差を区別する。",stellar_abundance_ratio},
         {"軌道周期・平衡温度・視線速度の比","同じ主星の軌道。平衡温度には同じアルベドと熱再分配、視線速度には円軌道と質量比・視線角の条件。",orbit_scaling_ratio},
         {"共面円軌道のトランジット上限","同じ主星を回る共面の円軌道。惑星質量は無視し、完全・かすめの境界を入力で区別する。",orbit_transit_limit},
         {"ブラックホールの角度","シュワルツシルト時空。遠方小角近似で地平面と理想シャドウの半径・直径を区別する。",black_hole_angular_size},
@@ -2047,7 +2049,8 @@ typedef enum {
     COMPARE_RELATION, COMPARE_GROUPED_FIT, COMPARE_TUPLE, COMPARE_LENGTH, COMPARE_FORMULA,
     COMPARE_MINIMUM_ENERGY, COMPARE_HBAR, COMPARE_MAGNITUDE, COMPARE_DISPLAYED_SCALAR,
     COMPARE_ENTROPY, COMPARE_POWER_COUNTING, COMPARE_RELATION_SET, COMPARE_CONCENTRATION, COMPARE_EIGENSTATE,
-    COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND, COMPARE_VOLUME, COMPARE_TIME, COMPARE_ANGLE
+    COMPARE_DISPLAYED_PROBABILITY, COMPARE_TREND, COMPARE_VOLUME, COMPARE_TIME, COMPARE_ANGLE,
+    COMPARE_DEX
 } ChoiceMeasure;
 
 typedef struct {
@@ -3383,7 +3386,8 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
         *same=scalar_equal(answer,&number.value) && (has_pi || scalar_equal(answer,&zero));
         return true;
     }
-    choice_unit(&candidate,&number);
+    if (measure==COMPARE_DEX) (void)choice_token(&candidate,"dex");
+    else choice_unit(&candidate,&number);
     candidate = choice_trim(candidate);
     if (candidate.begin != candidate.end) return false;
     if ((measure==COMPARE_PROBABILITY || measure==COMPARE_DISPLAYED_PROBABILITY) &&
@@ -3397,7 +3401,7 @@ static bool choice_candidate(ScienceSpan candidate, ChoiceMeasure measure, const
     }
     return choice_values_match(answer,&number.value,&one,(ScienceSpan){literal,literal_end},
                                (approximate && measure==COMPARE_SCALAR) || measure==COMPARE_DISPLAYED_SCALAR ||
-                               measure==COMPARE_DISPLAYED_PROBABILITY,same);
+                               measure==COMPARE_DISPLAYED_PROBABILITY || measure==COMPARE_DEX,same);
 }
 
 static bool relation_text(ScienceSpan source,char *out,size_t capacity)
@@ -4962,13 +4966,14 @@ static const char *choice_relativistic_formula(ScienceSpan question,MdWriter *da
     return "式比較";
 }
 
-static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,ScienceSpan question,
+static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,ScienceSpan question,
                                         const ScienceSpan *options,size_t count,bool extended,
-                                        bool conditional,MdMathResult *result,
-                                        ScienceChoiceWorkspace *workspace)
+                                        bool conditional,bool linked_observations,MdMathResult *result,
+                                        const char **answer_item,ScienceChoiceWorkspace *workspace)
 {
-    if (conditional && conditional_choice(pack,text,question,options,count,result,workspace)) return MD_OK;
-    if (extended) {
+    if (count && conditional && conditional_choice(pack,text,question,options,count,result,workspace))
+        return MD_OK;
+    if (count && extended) {
         const char *claim=choice_phrase(question,"which statement is true");
         if (claim && choice_claim_end((ScienceSpan){claim,question.end},"which statement is true")) {
             MdStatus status=choice_matrix_question(text,(ScienceSpan){question.begin,claim},options,count,result);
@@ -5002,9 +5007,9 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         if (!answer) answer=choice_blackbody(question,&data,&measure);
         if (!answer) answer=choice_black_hole(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_spectral_redshift(question,&data,&measure,workspace->numbers);
-        if (!answer) answer=choice_orbit_scaling(question,&data,&measure);
+        if (!answer) answer=choice_orbit_scaling(question,&data,&measure,linked_observations);
         if (!answer) answer=choice_orbit_transit(question,&data,&measure);
-        if (!answer) answer=choice_stellar_observation(question,&data,&measure,workspace->numbers);
+        if (!answer) answer=choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations);
         if (!answer) answer=choice_complex_distribution(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_complex_formation(question,&data,&measure,workspace->numbers);
         if (!answer) answer=choice_acid_base(question,&data,&measure,workspace->numbers);
@@ -5037,11 +5042,18 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
                             MD_SCIENCE_SPECTRAL_PROBABILITY,computed) :
         md_science_model(pack,parsed,0,computed);
     if (status != MD_OK) return status;
+    if (answer_item && !computed->adopted) *answer_item=answer;
     result->reason = computed->reason;
     if (!computed->adopted) return MD_OK;
     Scalar value;
     if (!md_json_parse_document(parsed,computed->value,strlen(computed->value),NULL)) return MD_ERROR;
     int result_node=md_json_get(parsed,0,answer);
+    if (answer_item) {
+        if (result_node<0 || measure==COMPARE_GROUPED_FIT) return MD_OK;
+        *answer_item=answer;
+        *result=*computed;
+        return MD_OK;
+    }
     const char *unit=NULL;
     const char *relation=NULL;
     bool minimum=measure==COMPARE_MINIMUM_ENERGY;
@@ -5105,27 +5117,59 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
     if (choice_status==MD_OK && result->adopted) {
         if (minimum) result->reason="SCIENCE_CHOICE_MINIMUM_SUFFICIENT";
         else if (measure==COMPARE_MAGNITUDE) result->reason="SCIENCE_CHOICE_ORDER_OF_MAGNITUDE";
-        else if (computed_approximate || measure==COMPARE_DISPLAYED_SCALAR || measure==COMPARE_DISPLAYED_PROBABILITY)
+        else if (computed_approximate || measure==COMPARE_DISPLAYED_SCALAR || measure==COMPARE_DISPLAYED_PROBABILITY ||
+                 measure==COMPARE_DEX)
             result->reason="SCIENCE_CHOICE_ROUNDED_MATCH";
     }
     return choice_status;
 }
 
-MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
-                           bool conditional,MdMathResult *result)
+static bool science_question_intent(ScienceSpan question)
+{
+    static const char *const requests[]={
+        "calculate","compute","determine","find","求め","計算して","いくら","いくつ","何倍"
+    };
+    if (memchr(question.begin,'?',(size_t)(question.end-question.begin)) ||
+        choice_phrase(question,"？")) return true;
+    for (size_t i=0;i<sizeof requests/sizeof *requests;++i)
+        if (choice_phrase(question,requests[i])) return true;
+    return false;
+}
+
+static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
+                             bool conditional,bool linked_observations,MdMathResult *result,
+                             const char **item)
 {
     if (!text || !result) return MD_REJECTED;
     *result=(MdMathResult){0};
     result->reason="SCIENCE_CHOICE_INPUT_INVALID";
+    if (item) *item=NULL;
     if (!length || length>MD_TEXT_LIMIT || memchr(text,'\0',length)) return MD_OK;
-    ScienceSpan question={0},options[SCIENCE_CHOICE_LIMIT];
-    size_t count=choice_split((ScienceSpan){text,text+length},&question,options);
-    if (count<2u) return MD_OK;
+    ScienceSpan input={text,text+length},question={0},options[SCIENCE_CHOICE_LIMIT];
+    size_t count=choice_split(input,&question,options);
+    if (item) {
+        if (count || !science_question_intent(input)) return MD_OK;
+        question=choice_trim(input);
+    } else if (count<2u) return MD_OK;
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
     if (!workspace) return MD_ERROR;
-    MdStatus status=evaluate_science_choice(pack,text,question,options,count,extended,conditional,result,workspace);
+    MdStatus status=evaluate_science_text(pack,text,question,options,count,extended,conditional,
+                                          linked_observations,result,item,workspace);
     free(workspace);
     return status;
+}
+
+MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
+                           bool conditional,bool linked_observations,MdMathResult *result)
+{
+    return science_text(pack,text,length,extended,conditional,linked_observations,result,NULL);
+}
+
+MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
+                             MdMathResult *result,const char **item)
+{
+    if (!item) return MD_REJECTED;
+    return science_text(pack,text,length,true,true,true,result,item);
 }
 
 

@@ -286,11 +286,395 @@ static const char *choice_starspot(ScienceSpan question,MdWriter *data,ChoiceMea
     return mode;
 }
 
+
+enum { ABUNDANCE_EDGE_LIMIT=16, ABUNDANCE_ELEMENT_LIMIT=2*ABUNDANCE_EDGE_LIMIT+2 };
+typedef enum { ABUNDANCE_TARGET,ABUNDANCE_REFERENCE,ABUNDANCE_DELTA,ABUNDANCE_FRAME_COUNT } AbundanceFrame;
+
+static const char *const abundance_frames[]={"対象","参照","差"};
+
+typedef struct {
+    size_t numerator,denominator;
+    AbundanceFrame frame;
+    Scalar value;
+} AbundanceEdge;
+
+typedef struct {
+    const char *names[ABUNDANCE_ELEMENT_LIMIT];
+    size_t count;
+    AbundanceEdge edges[ABUNDANCE_EDGE_LIMIT];
+    size_t used;
+    Scalar potential[ABUNDANCE_ELEMENT_LIMIT];
+} AbundanceSystem;
+
+static bool abundance_atom(const char *name,size_t length)
+{
+    return name && (length==1u || length==2u) && name[0]>='A' && name[0]<='Z' &&
+           (length==1u || (name[1]>='a' && name[1]<='z'));
+}
+
+static bool abundance_index(Model *model,AbundanceSystem *system,int data,const char *key,size_t *index)
+{
+    const char *name=string_at(model->input,md_json_get(model->input,data,key));
+    if (!name || !abundance_atom(name,strlen(name))) return model_stop(model,"SCIENCE_INPUT_INVALID");
+    size_t at=0;
+    while (at<system->count && strcmp(name,system->names[at])) ++at;
+    if (at==system->count) {
+        if (at==ABUNDANCE_ELEMENT_LIMIT) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+        system->names[system->count++]=name;
+    }
+    *index=at;
+    return true;
+}
+
+static bool abundance_observation(Model *model,AbundanceSystem *system,int data)
+{
+    const MdJson *json=model->input;
+    const char *frame=string_at(json,md_json_get(json,data,"枠"));
+    const char *unit=string_at(json,md_json_get(json,data,"尺度"));
+    if (!model_shape(model,data,MD_JSON_OBJECT,5u) || !frame || !unit)
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    size_t role=0;
+    while (role<ABUNDANCE_FRAME_COUNT && strcmp(frame,abundance_frames[role])) ++role;
+    if (role==ABUNDANCE_FRAME_COUNT || strcmp(unit,role==ABUNDANCE_DELTA ? "dex" : "常用対数"))
+        return model_stop(model,"SCIENCE_ABUNDANCE_SCALE_MISMATCH");
+    AbundanceEdge *edge=&system->edges[system->used++];
+    edge->frame=(AbundanceFrame)role;
+    return abundance_index(model,system,data,"分子",&edge->numerator) &&
+           abundance_index(model,system,data,"分母",&edge->denominator) &&
+           model_number(model,md_json_get(json,data,"値"),&edge->value);
+}
+
+/* Recover relative potentials from a common denominator and verify every
+   encountered redundant relation. A missing path remains unresolved. */
+static bool abundance_offset(Model *model,AbundanceSystem *system,AbundanceFrame frame,
+                             size_t numerator,size_t denominator,Scalar *offset,bool *known)
+{
+    bool seen[ABUNDANCE_ELEMENT_LIMIT]={0};
+    size_t queue[ABUNDANCE_ELEMENT_LIMIT],size=1u;
+    queue[0]=denominator;
+    system->potential[denominator]=zero;
+    seen[denominator]=true;
+    for (size_t at=0;at<size;++at) {
+        size_t source=queue[at];
+        for (size_t i=0;i<system->used;++i) {
+            const AbundanceEdge *edge=&system->edges[i];
+            if (edge->frame!=frame || (edge->numerator!=source && edge->denominator!=source)) continue;
+            bool forward=edge->denominator==source;
+            size_t adjacent=forward ? edge->numerator : edge->denominator;
+            Scalar projected;
+            if (!scalar_op(&projected,&system->potential[source],&edge->value,
+                           forward ? MD_MATH_ADD : MD_MATH_SUBTRACT)) return false;
+            if (seen[adjacent]) {
+                if (!scalar_equal(&projected,&system->potential[adjacent]))
+                    return model_stop(model,"SCIENCE_ABUNDANCE_CONFLICTING");
+            } else {
+                system->potential[adjacent]=projected;
+                seen[adjacent]=true;
+                queue[size++]=adjacent;
+            }
+        }
+    }
+    *known=seen[numerator];
+    if (*known) *offset=system->potential[numerator];
+    return true;
+}
+
+static bool abundance_complete(Model *model,Scalar results[ABUNDANCE_FRAME_COUNT],
+                               bool found[ABUNDANCE_FRAME_COUNT],AbundanceFrame required)
+{
+    const size_t known=(size_t)found[0]+(size_t)found[1]+(size_t)found[2];
+    if (known<2u) return found[required] || model_stop(model,"SCIENCE_ABUNDANCE_PATH_UNRESOLVED");
+    Scalar answer;
+    if (found[ABUNDANCE_TARGET] && found[ABUNDANCE_REFERENCE]) {
+        if (!scalar_op(&answer,&results[ABUNDANCE_TARGET],&results[ABUNDANCE_REFERENCE],MD_MATH_SUBTRACT))
+            return false;
+        if (found[ABUNDANCE_DELTA] && !scalar_equal(&answer,&results[ABUNDANCE_DELTA]))
+            return model_stop(model,"SCIENCE_ABUNDANCE_CONFLICTING");
+        results[ABUNDANCE_DELTA]=answer;
+    } else if (found[ABUNDANCE_TARGET]) {
+        if (!scalar_op(&results[ABUNDANCE_REFERENCE],&results[ABUNDANCE_TARGET],&results[ABUNDANCE_DELTA],
+                       MD_MATH_SUBTRACT)) return false;
+    } else if (!scalar_op(&results[ABUNDANCE_TARGET],&results[ABUNDANCE_REFERENCE],&results[ABUNDANCE_DELTA],
+                          MD_MATH_ADD)) return false;
+    return true;
+}
+
+static bool stellar_abundance_ratio(Model *model,int data,MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    const char *target=string_at(json,md_json_get(json,data,"対象系"));
+    const char *reference=string_at(json,md_json_get(json,data,"参照系"));
+    const char *frame=string_at(json,md_json_get(json,data,"出力枠"));
+    const char *scale=string_at(json,md_json_get(json,data,"出力尺度"));
+    int observations=md_json_get(json,data,"観測");
+    if (!model_shape(model,data,MD_JSON_OBJECT,8u) || !target || !reference || !frame || !scale ||
+        !node_kind(json,observations,MD_JSON_ARRAY) || !size_of(json,observations))
+        return model_stop(model,"SCIENCE_INPUT_INVALID");
+    if (!strcmp(target,reference)) return model_stop(model,"SCIENCE_ABUNDANCE_FRAME_MISMATCH");
+    size_t required=0;
+    while (required<ABUNDANCE_FRAME_COUNT && strcmp(frame,abundance_frames[required])) ++required;
+    bool linear=!strcmp(scale,"個数比");
+    if (required==ABUNDANCE_FRAME_COUNT ||
+        (!linear && strcmp(scale,required==ABUNDANCE_DELTA ? "dex" : "常用対数")))
+        return model_stop(model,"SCIENCE_ABUNDANCE_SCALE_MISMATCH");
+    if (size_of(json,observations)>ABUNDANCE_EDGE_LIMIT) return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    AbundanceSystem *system=calloc(1,sizeof *system);
+    if (!system) return model_stop(model,"SCIENCE_MEMORY_UNAVAILABLE");
+    size_t numerator=0,denominator=0;
+    bool ok=abundance_index(model,system,data,"分子",&numerator) &&
+            abundance_index(model,system,data,"分母",&denominator);
+    for (int row=json->nodes[observations].child;row>=0 && ok;row=json->nodes[row].next)
+        ok=abundance_observation(model,system,row);
+    bool found[ABUNDANCE_FRAME_COUNT];
+    Scalar results[ABUNDANCE_FRAME_COUNT];
+    for (size_t i=0;i<ABUNDANCE_FRAME_COUNT && ok;++i)
+        ok=abundance_offset(model,system,(AbundanceFrame)i,numerator,denominator,&results[i],&found[i]);
+    free(system);
+    if (!ok || !abundance_complete(model,results,found,(AbundanceFrame)required)) return false;
+
+    md_write(model->proof,"{\"出所\":\"https://www.sdss4.org/dr15/irspec/aspcap/\","
+                          "\"箇所\":\"The APOGEE abundance scale\","
+                          "\"根拠\":\"dex差は対象系の常用対数比から同じ参照系の常用対数比を引いた量。"
+                          "同じ枠では比の対数を連結する。\"}");
+    md_write(writer,",\"出力枠\":");
+    md_quote_n(writer,frame,strlen(frame));
+    md_write(writer,",\"出力尺度\":");
+    md_quote_n(writer,scale,strlen(scale));
+    const char *num=string_at(json,md_json_get(json,data,"分子"));
+    const char *den=string_at(json,md_json_get(json,data,"分母"));
+    md_write(writer,",\"分子\":");
+    md_quote_n(writer,num,strlen(num));
+    md_write(writer,",\"分母\":");
+    md_quote_n(writer,den,strlen(den));
+    md_write(writer,",\"系の順序\":[");
+    md_quote_n(writer,target,strlen(target));
+    md_write(writer,",");
+    md_quote_n(writer,reference,strlen(reference));
+    md_write(writer,"],");
+    write_named_scalar(writer,"対数比",&results[required]);
+    if (linear) {
+        const Scalar ten={"10"};
+        Scalar ratio;
+        long integral;
+        if (bounded_integer(&results[required],&integral)) {
+            if (!scalar_power(&ratio,&ten,integral)) return false;
+        } else {
+            double exponent;
+            if (!scalar_to_double(&results[required],&exponent) ||
+                !scalar_from_double(pow(10.0,exponent),&ratio) || !scalar_positive(&ratio)) return false;
+            write_approximation(model,writer);
+        }
+        md_write(writer,",");
+        write_named_scalar(writer,"個数比",&ratio);
+    }
+    return writer->ok && model->proof->ok;
+}
+
+typedef enum { ABUNDANCE_RAW, ABUNDANCE_LOG, ABUNDANCE_BRACKET } AbundanceNotation;
+
+typedef struct {
+    ScienceSpan numerator,denominator;
+    AbundanceNotation notation;
+} AbundanceRatio;
+
+static bool abundance_element(ScienceSpan *text,bool counts,ScienceSpan *symbol)
+{
+    *text=choice_trim(*text);
+    bool wrapper=choice_token(text,"\\mathrm");
+    bool braces=choice_token(text,"{");
+    if (wrapper && !braces) return false;
+    *text=choice_trim(*text);
+    bool index=false;
+    if (counts && text->end-text->begin>1 && (*text->begin=='N' || *text->begin=='n') &&
+        (text->begin[1]=='_' || (text->begin[1]>='A' && text->begin[1]<='Z'))) {
+        ++text->begin;
+        if (choice_token(text,"_")) index=choice_token(text,"{");
+    }
+    bool nested=choice_token(text,"\\mathrm");
+    if (nested && !choice_token(text,"{")) return false;
+    const char *start=choice_trim(*text).begin,*end=start;
+    if (end!=text->end && *end>='A' && *end<='Z') ++end;
+    if (end!=start && end!=text->end && *end>='a' && *end<='z') ++end;
+    if (!abundance_atom(start,(size_t)(end-start)) || (end!=text->end && choice_word(*end))) return false;
+    *symbol=(ScienceSpan){start,end};
+    text->begin=end;
+    return (!nested || choice_token(text,"}")) && (!index || choice_token(text,"}")) &&
+           (!braces || choice_token(text,"}"));
+}
+
+static bool abundance_ratio(ScienceSpan *text,AbundanceRatio *ratio)
+{
+    spin_math_space(text);
+    bool bracket=choice_token(text,"[");
+    bool log10=!bracket && (choice_token(text,"\\log_{10}") || choice_token(text,"log_{10}") ||
+                           choice_token(text,"\\log10") || choice_token(text,"log10"));
+    if (log10) {
+        spin_math_space(text);
+        if (!choice_token(text,"(")) return false;
+    }
+    if (!abundance_element(text,!bracket,&ratio->numerator) || !choice_token(text,"/") ||
+        !abundance_element(text,!bracket,&ratio->denominator)) return false;
+    spin_math_space(text);
+    ratio->notation=bracket ? ABUNDANCE_BRACKET : log10 ? ABUNDANCE_LOG : ABUNDANCE_RAW;
+    return (!bracket || choice_token(text,"]")) && (!log10 || choice_token(text,")"));
+}
+
+static int abundance_clause_frame(ScienceSpan span,int fallback)
+{
+    static const char *const target[]={"target star","for the star","in the star","対象星","恒星の"};
+    static const char *const reference[]={"the Sun","solar","太陽"};
+    unsigned first=0,second=0;
+    for (size_t i=0;i<sizeof target/sizeof *target;++i) first|=premise_presence(span,target[i],NULL);
+    for (size_t i=0;i<sizeof reference/sizeof *reference;++i)
+        second|=premise_presence(span,reference[i],NULL);
+    if (first==PREMISE_AFFIRMED && !second) return ABUNDANCE_TARGET;
+    if (second==PREMISE_AFFIRMED && !first) return ABUNDANCE_REFERENCE;
+    return (first || second) ? -1 : fallback;
+}
+
+static const char *abundance_sentence_start(ScienceSpan source)
+{
+    const char *start=source.begin;
+    for (const char *at=source.begin;at<source.end;++at) {
+        if ((*at=='.' && (at+1==source.end || !choice_digit(at[1]))) || *at==';' || *at=='\n')
+            start=at+1;
+        else if (choice_prefix((ScienceSpan){at,source.end},"。") ||
+                 choice_prefix((ScienceSpan){at,source.end},"；")) {
+            at+=strlen("。")-1u;
+            start=at+1;
+        }
+    }
+    return start;
+}
+
+static void abundance_write_pair(MdWriter *data,const AbundanceRatio *ratio)
+{
+    md_write(data,",\"分子\":");
+    md_quote_n(data,ratio->numerator.begin,(size_t)(ratio->numerator.end-ratio->numerator.begin));
+    md_write(data,",\"分母\":");
+    md_quote_n(data,ratio->denominator.begin,(size_t)(ratio->denominator.end-ratio->denominator.begin));
+}
+
+static bool abundance_natural_observations(ScienceSpan source,MdWriter *writer)
+{
+    int inherited=-1;
+    const char *previous=source.begin;
+    size_t count=0;
+    for (const char *at=source.begin;at<source.end;++at) {
+        if (at!=source.begin && choice_word(at[-1])) continue;
+        ScienceSpan input={at,source.end};
+        AbundanceRatio ratio;
+        if (!abundance_ratio(&input,&ratio) || ratio.notation==ABUNDANCE_RAW ||
+            !choice_token(&input,"=")) continue;
+        bool negative=choice_token(&input,"−");
+        Scalar value;
+        if (!choice_scalar(&input,&value) || (negative && value.text[0]=='-') ||
+            count==ABUNDANCE_EDGE_LIMIT) return false;
+        if (negative) scalar_negative(&value);
+        const char *scope=abundance_sentence_start((ScienceSpan){previous,at});
+        if (scope!=previous) inherited=-1;
+        ScienceSpan prefix={scope,at};
+        int frame=abundance_clause_frame(prefix,inherited);
+        if (ratio.notation==ABUNDANCE_BRACKET) {
+            if (choice_token(&input,"dex")) {
+                if (input.begin!=input.end && choice_word(*input.begin)) return false;
+            } else if (input.begin!=input.end && choice_word(*input.begin) &&
+                       !choice_prefix(input,"and")) return false;
+            if (choice_phrase(prefix,"in the Sun") || choice_phrase(prefix,"for the Sun") ||
+                choice_phrase(prefix,"太陽では")) return false;
+            frame=ABUNDANCE_DELTA;
+        } else {
+            ScienceSpan suffix=choice_trim(input);
+            if (choice_token(&suffix,"in the Sun") || choice_token(&suffix,"for the Sun") ||
+                choice_token(&suffix,"は太陽")) {
+                if (frame==ABUNDANCE_TARGET) return false;
+                frame=ABUNDANCE_REFERENCE;
+                input=suffix;
+            } else if (choice_token(&suffix,"in the target star") ||
+                       choice_token(&suffix,"for the target star") || choice_token(&suffix,"は対象星")) {
+                if (frame==ABUNDANCE_REFERENCE) return false;
+                frame=ABUNDANCE_TARGET;
+                input=suffix;
+            }
+            if (frame<0) return false;
+            inherited=frame;
+        }
+        if (count++) md_write(writer,",");
+        md_write(writer,"{\"枠\":");
+        md_quote_n(writer,abundance_frames[frame],strlen(abundance_frames[frame]));
+        md_write(writer,frame==ABUNDANCE_DELTA ? ",\"尺度\":\"dex\"" : ",\"尺度\":\"常用対数\"");
+        abundance_write_pair(writer,&ratio);
+        md_write(writer,",");
+        write_named_scalar(writer,"値",&value);
+        md_write(writer,"}");
+        previous=input.begin;
+        at=input.begin-1;
+    }
+    return count && writer->ok;
+}
+
+static const char *choice_stellar_abundance(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure)
+{
+    if ((!choice_phrase(question,"elemental abundances") && !choice_phrase(question,"elemental abundance") &&
+         !choice_phrase(question,"元素存在量")) ||
+        (!choice_phrase(question,"solar reference") && !choice_phrase(question,"the Sun") &&
+         !choice_phrase(question,"solar abundances") && !choice_phrase(question,"太陽")) ||
+        choice_phrase(question,"reference star") || choice_phrase(question,"別の参照") ||
+        choice_phrase(question,"natural logarithm") || choice_phrase(question,"ln") ||
+        choice_phrase(question,"自然対数")) return NULL;
+    ScienceSpan sentence=choice_trim(question);
+    if (sentence.begin!=sentence.end &&
+        (sentence.end[-1]=='.' || sentence.end[-1]=='?' || sentence.end[-1]=='!')) --sentence.end;
+    if ((size_t)(sentence.end-sentence.begin)>=strlen("。") &&
+        (!memcmp(sentence.end-strlen("。"),"。",strlen("。")) ||
+         !memcmp(sentence.end-strlen("？"),"？",strlen("？")))) sentence.end-=strlen("。");
+    ScienceSpan request={abundance_sentence_start(sentence),sentence.end};
+    const char *ask=choice_phrase(request,"what");
+    if (!ask) ask=choice_phrase(request,"find");
+    if (!ask) ask=choice_phrase(request,"calculate");
+    if (ask) request.begin=ask;
+    if (request.begin==request.end) return NULL;
+    AbundanceRatio ratio={0};
+    bool seen=false;
+    for (const char *at=request.begin;at<request.end;++at) {
+        if (at!=request.begin && choice_word(at[-1])) continue;
+        ScienceSpan pending={at,request.end};
+        if (!abundance_ratio(&pending,&ratio)) continue;
+        if (!choice_token(&pending,"=")) seen=true;
+        if (seen) break;
+    }
+    if (!seen) return NULL;
+    bool linear=ratio.notation==ABUNDANCE_RAW;
+    int frame=ratio.notation==ABUNDANCE_BRACKET ? ABUNDANCE_DELTA : abundance_clause_frame(request,-1);
+    if (linear) {
+        if (!choice_phrase(request,"number ratio") && !choice_phrase(request,"個数比")) return NULL;
+        if (choice_phrase(request,"relative to the Sun") || choice_phrase(request,"太陽に対する"))
+            frame=ABUNDANCE_DELTA;
+    }
+    if (frame<0) return NULL;
+    MdWriter draft=*data;
+    md_write(&draft,"{\"モデル\":\"元素存在量の対数比\",\"対象系\":\"対象星\",\"参照系\":\"太陽\",\"出力枠\":");
+    md_quote_n(&draft,abundance_frames[frame],strlen(abundance_frames[frame]));
+    const char *scale=linear ? "個数比" : frame==ABUNDANCE_DELTA ? "dex" : "常用対数";
+    md_write(&draft,",\"出力尺度\":");
+    md_quote_n(&draft,scale,strlen(scale));
+    abundance_write_pair(&draft,&ratio);
+    md_write(&draft,",\"観測\":[");
+    if (!abundance_natural_observations((ScienceSpan){question.begin,request.begin},&draft)) return NULL;
+    md_write(&draft,"]}");
+    if (!draft.ok) return NULL;
+    *data=draft;
+    *measure=linear ? COMPARE_DISPLAYED_SCALAR : frame==ABUNDANCE_DELTA ? COMPARE_DEX : COMPARE_SCALAR;
+    return linear ? "個数比" : "対数比";
+}
+
+
 static const char *choice_stellar_observation(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
-                                             ChoiceNumber *numbers)
+                                             ChoiceNumber *numbers,bool linked_observations)
 {
     const char *result=choice_parallax_distribution(question,data,measure);
-    return result ? result : choice_starspot(question,data,measure,numbers);
+    if (!result) result=choice_starspot(question,data,measure,numbers);
+    return result || !linked_observations ? result : choice_stellar_abundance(question,data,measure);
 }
 
 #endif

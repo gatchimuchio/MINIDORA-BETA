@@ -774,7 +774,7 @@ typedef struct {
     const MdScope *scope;
     const MdRecorded *records;
     size_t count;
-    bool rechecking;
+    bool rechecking, natural_input;
     const MdEffectAccess *effect_access;
     MdKnowledge *knowledge;
     const MdRecorded *parts;
@@ -8538,6 +8538,28 @@ static MdStatus evaluate_context_result_selection(const RequestContext *ctx,cons
     return complete_specialized_block(ctx,details,result,&w,reason,"CONTEXT_RESULT_ITEM_SELECTED");
 }
 
+static MdStatus complete_science_result(const RequestContext *ctx,const ChatSource *source,
+                                        DecisionDetails *details,MdMathResult *result,
+                                        const char **reason,const char *item)
+{
+    result->adopted=false;
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
+    md_write(&w,result->value);
+    if (item) {
+        md_write(&w,",\"結果項目\":");
+        md_quote_n(&w,item,strlen(item));
+    }
+    if (result->evidence[0] && strcmp(result->evidence,"[]")) {
+        md_write(&w,",\"検算\":");
+        md_write(&w,result->evidence);
+    }
+    md_write(&w,",\"根拠\":");
+    write_specialized_origin(&w,source,source->begin,source->end);
+    md_write(&w,"}}");
+    return complete_specialized_block(ctx,details,result,&w,reason,result->reason);
+}
+
 static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const ChatSource *source,
                                                DecisionDetails *details,MdMathResult *result,
                                                const char **reason,bool *solved)
@@ -8546,7 +8568,8 @@ static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const C
     MdStatus status=md_science_choice(ctx->knowledge,source->text+source->begin,
                                      source->end-source->begin,
                                      ctx->grammar>=MD_INPUT_C70_R10,
-                                     ctx->grammar>=MD_INPUT_C70_R48,result);
+                                     ctx->grammar>=MD_INPUT_C70_R48,
+                                     ctx->grammar>=MD_INPUT_C70_R118,result);
     if (status==MD_REJECTED) {
         *reason="ANALYSIS_INPUT_INVALID";
         return MD_OK;
@@ -8556,19 +8579,8 @@ static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const C
     if (!result->adopted) return MD_OK;
     details->language_partial=(ctx->grammar>=MD_INPUT_C70_R48) &&
                               !strcmp(result->reason,"SCIENCE_CHOICE_CONDITIONAL");
-    result->adopted=false;
-    MdWriter w={details->quote,0,sizeof details->quote,true};
-    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
-    md_write(&w,result->value);
-    if (result->evidence[0] && strcmp(result->evidence,"[]")) {
-        md_write(&w,",\"検算\":");
-        md_write(&w,result->evidence);
-    }
-    md_write(&w,",\"根拠\":");
-    write_specialized_origin(&w,source,source->begin,source->end);
-    md_write(&w,"}}");
-    status=complete_specialized_block(ctx,details,result,&w,reason,result->reason);
-    if (status==MD_OK && solved) *solved=true;
+    status=complete_science_result(ctx,source,details,result,reason,NULL);
+    if (status==MD_OK && solved) *solved=result->adopted;
     return status;
 }
 
@@ -8609,18 +8621,7 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     *reason = result->reason;
     if (!result->adopted) return MD_OK;
     details->language_partial=(ctx->grammar >= MD_INPUT_C70_R48) && !strcmp(result->reason,"SCIENCE_CHOICE_CONDITIONAL");
-    result->adopted = false;
-    MdWriter w = {details->quote,0,sizeof details->quote,true};
-    md_write(&w,"{\"種別\":\"JSON\",\"値\":{\"結果\":");
-    md_write(&w,result->value);
-    if (result->evidence[0] && strcmp(result->evidence,"[]")) {
-        md_write(&w,",\"検算\":");
-        md_write(&w,result->evidence);
-    }
-    md_write(&w,",\"根拠\":");
-    write_specialized_origin(&w,&source,source.begin,source.end);
-    md_write(&w,"}}");
-    return complete_specialized_block(ctx,details,result,&w,reason,result->reason);
+    return complete_science_result(ctx,&source,details,result,reason,NULL);
 }
 
 static MdStatus generate_function_expression(const RequestContext *ctx, const MdJson *j, int op,
@@ -15920,7 +15921,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .scope = scope, .records = records, .count = count, .rechecking = input->rechecking,
         .effect_access = input->effect_access, .knowledge = input->knowledge,
         .jid = jid, .qid = qid, .pid = pid, .oid = oid, .begin = begin, .end = end, .turn = turn,
-        .source = input->source, .source_len = source_len,
+        .source = input->source, .source_len = source_len, .natural_input = natural_discourse,
         .web_access = input->web_access, .compound_web = input->compound_web,
         .web_disclosure = input->web_disclosure, .reference_time = input->reference_time,
         .grammar = grammar, .speech_port = input->speech_port,
@@ -16509,6 +16510,33 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         adopted_value = &value;
         change->kind = MD_SAVE_JUDGMENT;
         memcpy(change->id,jid,strlen(jid)+1);
+    }
+    if (context->grammar>=MD_INPUT_C70_R118 && context->natural_input &&
+        (!strcmp(reason,"MEANING_NOT_BOUND") ||
+         (chat && str_is(j,field(j,op,"機能"),"文脈回答") && !strcmp(reason,"CHAT_CONTEXT_UNAVAILABLE")) ||
+         (chat && str_is(j,field(j,op,"機能"),"定義") && !strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE")))) {
+        const char *item=NULL;
+        MdStatus evaluated=md_science_question(context->knowledge,context->source+begin,end-begin,
+                                                &converted,&item);
+        if (evaluated!=MD_OK) return evaluated;
+        if (item) {
+            reason=converted.reason;
+            details.capability=specialized_by_id("exact-scientific-model");
+            change->track_judgment=true;
+            if (converted.adopted) {
+                ChatSource source={.text=context->source,.id=oid,.begin=begin,.end=end,
+                                   .length=context->source_len,.literal=true};
+                evaluated=complete_science_result(context,&source,&details,&converted,&reason,item);
+                if (evaluated!=MD_OK) return evaluated;
+            }
+            if (converted.adopted) {
+                status="回答確定";
+                change->kind=MD_SAVE_JUDGMENT;
+                memcpy(change->id,jid,strlen(jid)+1);
+            } else if (!strcmp(reason,"SCIENCE_RESOURCE_LIMIT") || !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT"))
+                status="局所停止";
+            details.capability_state=status;
+        }
     }
     if ((context->grammar >= MD_INPUT_C70_R5) && !strcmp(reason,"CONVERSATION_PREMISE_NEGATED"))
         change->track_judgment = true;

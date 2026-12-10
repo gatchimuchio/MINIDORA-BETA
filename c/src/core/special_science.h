@@ -23,7 +23,12 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
 /* Resolve a science question with consecutive A), B), ... choices.
    SCIENCE_CHOICE_CONDITIONAL supplies a result for presentation only. */
 MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, bool extended,
-                           bool conditional,MdMathResult *result);
+                           bool conditional,bool linked_observations,MdMathResult *result);
+
+/* Bind a question to the same model used by choice evaluation.
+   An answer item is set when the model and requested quantity were identified. */
+MdStatus md_science_question(MdKnowledge *pack, const char *text, size_t length,
+                             MdMathResult *result, const char **item);
 
 
 enum { MD_SCIENCE_EVIDENCE_LIMIT = 8, MD_SCIENCE_EVIDENCE_TERM_CAP = 256,
