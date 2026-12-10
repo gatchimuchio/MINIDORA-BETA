@@ -47,8 +47,8 @@ typedef struct {
     Data segments[DATA_LIMIT];
     uint32_t table_entries[TABLE_LIMIT], table_size;
     size_t type_count, function_count, import_count, global_count, export_count, segment_count;
-    uint32_t pages, max_pages;
-    bool memory, table;
+    uint32_t pages, max_pages, start_function;
+    bool memory, table, has_start;
 } Module;
 
 static uint8_t byte(Cursor *c)
@@ -382,6 +382,17 @@ static void data_section(Cursor *c, Module *m, uint32_t n)
     m->segment_count=n;
 }
 
+static void start_section(Cursor *c, Module *m)
+{
+    uint32_t function=u32(c);
+    if (c->status!=MD_WASM_OK) return;
+    if (function>=m->function_count) {c->status=MD_WASM_INVALID;return;}
+    const Signature *signature=&m->types[m->functions[function].type];
+    if (signature->count || signature->result) {c->status=MD_WASM_INVALID;return;}
+    m->start_function=function;
+    m->has_start=true;
+}
+
 static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
 {
     static const uint8_t header[]={0,0x61,0x73,0x6d,1,0,0,0};
@@ -402,7 +413,13 @@ static MdWasmStatus parse_module(const uint8_t *bytes, size_t length, Module *m)
         }
         if (id<=previous) return MD_WASM_INVALID;
         previous=id;
-        if (id==8 || id==12 || id>12) return MD_WASM_UNSUPPORTED;
+        if (id==8) {
+            start_section(&section,m);
+            if (section.status!=MD_WASM_OK) return section.status;
+            if (section.p!=section.end) return MD_WASM_INVALID;
+            continue;
+        }
+        if (id==12 || id>12) return MD_WASM_UNSUPPORTED;
         uint32_t n=u32(&section);
         if (section.status!=MD_WASM_OK) return section.status;
         switch (id) {
@@ -1500,6 +1517,10 @@ static bool initialize(Machine *m)
         memcpy(dest,segment->source.data,segment->source.size);
     }
     for (size_t i=0; i<4; ++i) m->standard[i]=true;
+    if (mod->has_start) {
+        uint64_t ignored=0;
+        if (!invoke(m,mod->start_function,NULL,0,&ignored)) return false;
+    }
     return true;
 }
 
