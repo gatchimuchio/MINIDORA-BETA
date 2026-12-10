@@ -182,6 +182,17 @@ static bool orbit_word(ScienceSpan *text,const char *word)
     return true;
 }
 
+static bool orbit_name(ScienceSpan *text,ScienceSpan *label)
+{
+    ScienceSpan next=choice_trim(*text);
+    const char *begin=next.begin;
+    while (next.begin<next.end && choice_word(*next.begin)) ++next.begin;
+    if (next.begin==begin) return false;
+    *label=(ScienceSpan){begin,next.begin};
+    *text=next;
+    return true;
+}
+
 static bool orbit_planet(ScienceSpan *text,ScienceSpan *label)
 {
     ScienceSpan next=choice_trim(*text);
@@ -190,11 +201,7 @@ static bool orbit_planet(ScienceSpan *text,ScienceSpan *label)
         next.begin+=6;
         (void)choice_token(&next,"_");
     } else (void)choice_token(&next,"惑星");
-    next=choice_trim(next);
-    const char *begin=next.begin;
-    while (next.begin<next.end && choice_word(*next.begin)) ++next.begin;
-    if (next.begin==begin) return false;
-    *label=(ScienceSpan){begin,next.begin};
+    if (!orbit_name(&next,label)) return false;
     *text=next;
     return true;
 }
@@ -232,14 +239,25 @@ static bool orbit_read_number(ScienceSpan *text,ChoiceNumber *value,bool orbital
     return orbital_quantities ? choice_orbital_number(text,value) : choice_number(text,value,false);
 }
 
+static bool orbit_ratio_order(ScienceSpan *text)
+{
+    return choice_token(text,"/") || orbit_word(text,"to") || orbit_word(text,"over") ||
+           orbit_word(text,"relative to") || choice_token(text,"対");
+}
+
+static bool orbit_quantity_join(ScienceSpan *text,bool japanese)
+{
+    return orbit_word(text,"and") || choice_token(text,",") ||
+           (japanese && (choice_token(text,"と") || choice_token(text,"、")));
+}
+
 static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked,bool orbital_quantities)
 {
     if (orbital_quantities) (void)choice_token(&text,"の比");
     (void)orbit_word(&text,"ratio");
     (void)orbit_word(&text,"of");
     if (!orbit_planet(&text,&pair->names[0])) return false;
-    bool directed=choice_token(&text,"/") || orbit_word(&text,"to") || orbit_word(&text,"over") ||
-        orbit_word(&text,"relative to") || choice_token(&text,"対");
+    bool directed=orbit_ratio_order(&text);
     if (!directed && !orbit_word(&text,"and") && !choice_token(&text,"と")) {
         pair->has_ratio=linked && !query && orbit_relation_value(&text) &&
             orbit_ratio_value(&text,&pair->ratio,&pair->approximate) &&
@@ -260,8 +278,7 @@ static bool orbit_pair(ScienceSpan text,OrbitPair *pair,bool query,bool linked,b
         return pair->has_ratio;
     }
     pair->has_values=orbit_read_number(&text,&pair->values[0],orbital_quantities) &&
-        (orbit_word(&text,"and") || choice_token(&text,",") ||
-         (orbital_quantities && (choice_token(&text,"と") || choice_token(&text,"、")))) &&
+        orbit_quantity_join(&text,orbital_quantities) &&
         orbit_read_number(&text,&pair->values[1],orbital_quantities) &&
         (orbit_clause_end(text,linked) ||
          (orbit_word(&text,"respectively") && (!linked || orbit_clause_end(text,linked))));
@@ -785,6 +802,187 @@ static const char *choice_orbit_transit(ScienceSpan question,MdWriter *data,Choi
     if (!data->ok) return NULL;
     *measure=COMPARE_TIME;
     return "周期上限";
+}
+
+static bool orbit_binary_label(ScienceSpan *text,ScienceSpan *name,bool require_kind)
+{
+    ScienceSpan tail=*text;
+    bool binary=orbit_word(&tail,"binary");
+    bool named=binary || orbit_word(&tail,"system") ||
+        choice_token(&tail,"連星系") || choice_token(&tail,"連星") || choice_token(&tail,"系");
+    if (binary) (void)orbit_word(&tail,"system");
+    if ((require_kind && !named) || !orbit_name(&tail,name)) return false;
+    *text=tail;
+    return true;
+}
+
+static OrbitObservation orbit_binary_order_at(ScienceSpan before,ScienceSpan tail,bool japanese,
+                                             ScienceSpan names[2])
+{
+    (void)orbit_word(&tail,"of");
+    ScienceSpan first=tail;
+    if (orbit_binary_label(&tail,&names[0],false)) {
+        bool directed=orbit_ratio_order(&tail);
+        if (directed || orbit_quantity_join(&tail,true) || orbit_binary_label(&first,&names[0],true)) {
+            return directed && orbit_binary_label(&tail,&names[1],false) &&
+                   !blackbody_same_entity(names[0],names[1]) &&
+                   (orbit_clause_end(tail,true) || choice_token(&tail,"を")) ?
+                   ORBIT_OBSERVED : ORBIT_INCONSISTENT;
+        }
+    } else if (orbit_ratio_order(&first)) return ORBIT_INCONSISTENT;
+    if (!japanese) return ORBIT_MISSING;
+    for (const char *at=before.begin;at<before.end;++at) {
+        if (at!=before.begin && choice_word(at[-1])) continue;
+        ScienceSpan left={at,before.end};
+        if (!orbit_binary_label(&left,&names[0],false)) continue;
+        bool directed=orbit_ratio_order(&left);
+        if ((!directed && !orbit_quantity_join(&left,true)) ||
+            !orbit_binary_label(&left,&names[1],false) || !choice_token(&left,"の")) continue;
+        (void)choice_token(&left,"総");
+        (void)choice_token(&left,"全");
+        if (choice_trim(left).begin==left.end)
+            return directed && !blackbody_same_entity(names[0],names[1]) ? ORBIT_OBSERVED : ORBIT_INCONSISTENT;
+    }
+    return ORBIT_MISSING;
+}
+
+static bool orbit_binary_request(ScienceSpan question,ScienceSpan names[2],bool *claimed)
+{
+    bool found=false,unspecified=false;
+    const char *start=question.begin;
+    for (const char *at=question.begin;at<question.end;++at) {
+        if (at!=question.begin && choice_word(at[-1])) continue;
+        ScienceSpan tail={at,question.end};
+        bool japanese=choice_prefix(tail,"質量比");
+        if (!japanese && !choice_prefix(tail,"mass ratio")) continue;
+        tail.begin+=strlen(japanese ? "質量比" : "mass ratio");
+        if (tail.begin!=tail.end && choice_word(*tail.begin)) continue;
+        ScienceSpan next[2];
+        OrbitObservation request=orbit_binary_order_at((ScienceSpan){start,at},tail,japanese,next);
+        start=tail.begin;
+        at=start-1;
+        if (request==ORBIT_MISSING && !found && !unspecified) {
+            unspecified=true;
+            continue;
+        }
+        *claimed=true;
+        if (request!=ORBIT_OBSERVED || unspecified ||
+            (found && (!blackbody_same_entity(names[0],next[0]) || !blackbody_same_entity(names[1],next[1]))))
+            return false;
+        names[0]=next[0];
+        names[1]=next[1];
+        found=true;
+    }
+    return found;
+}
+
+typedef enum { BINARY_NO_ROLE,BINARY_PERIOD,BINARY_AMPLITUDES } BinaryRole;
+
+static BinaryRole orbit_binary_role(ScienceSpan *text)
+{
+    if (orbit_word(text,"orbital period") || choice_token(text,"軌道周期")) return BINARY_PERIOD;
+    if (orbit_word(text,"radial velocity amplitudes") || orbit_word(text,"radial velocity semi-amplitudes") ||
+        choice_token(text,"視線速度振幅") || choice_token(text,"視線速度半振幅")) return BINARY_AMPLITUDES;
+    return BINARY_NO_ROLE;
+}
+
+static bool orbit_binary_value_link(ScienceSpan *text)
+{
+    return orbit_relation_value(text) || choice_token(text,":") || choice_token(text,"：");
+}
+
+static bool orbit_binary_scope(ScienceSpan *text,ScienceSpan *label)
+{
+    return orbit_binary_label(text,label,true) &&
+        (choice_token(text,":") || choice_token(text,"：") || orbit_word(text,"has") ||
+         choice_token(text,"の") || choice_token(text,"は"));
+}
+
+static bool orbit_binary_values(ScienceSpan *text,BinaryRole role,ChoiceNumber value[2])
+{
+    if (!choice_binary_number(text,&value[0])) return false;
+    if (role==BINARY_PERIOD) {
+        if (value[0].dimension!=CHOICE_TIME) return false;
+    } else {
+        if (!orbit_quantity_join(text,true) || !choice_binary_number(text,&value[1]) ||
+            value[1].dimension!=CHOICE_SPEED) return false;
+        /* A unit at the end of a two-value list also applies to an unqualified first value. */
+        if (value[0].dimension==CHOICE_NUMBER) {
+            value[0].unit=value[1].unit;
+            value[0].dimension=value[1].dimension;
+        }
+        if (value[0].dimension!=CHOICE_SPEED) return false;
+    }
+    ScienceSpan following=*text;
+    for (const char *space=following.begin;space<following.end && choice_space(*space);++space)
+        if (*space=='\n') return true;
+    ScienceSpan next=following,unused;
+    bool next_field=orbit_quantity_join(&next,true) &&
+        (orbit_binary_role(&next)!=BINARY_NO_ROLE || orbit_binary_scope(&next,&unused));
+    return orbit_clause_end(following,true) || choice_token(&following,"；") ||
+           next_field;
+}
+
+static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered[6],bool *claimed)
+{
+    *claimed=false;
+    ScienceSpan names[2],scope={0};
+    const bool directed=orbit_binary_request(question,names,claimed);
+    unsigned seen=0;
+    bool invalid=false;
+    for (const char *at=question.begin;at<question.end;++at) {
+        ScienceSpan tail={at,question.end},label;
+        if ((*at=='.' && (at+1==question.end || !choice_digit(at[1]))) ||
+            *at=='?' || *at=='!' || choice_prefix(tail,"。")) scope=(ScienceSpan){0};
+        if (at!=question.begin && choice_word(at[-1])) continue;
+        if (orbit_binary_scope(&tail,&label)) {
+            scope=label;
+            *claimed=true;
+            at=tail.begin-1;
+            continue;
+        }
+        tail=(ScienceSpan){at,question.end};
+        BinaryRole role=orbit_binary_role(&tail);
+        if (role==BINARY_NO_ROLE) {
+            if (choice_digit(*at) || *at=='+' || *at=='-' || *at=='.') {
+                ChoiceNumber unbound={0};
+                if (choice_binary_number(&tail,&unbound) &&
+                    (unbound.dimension==CHOICE_TIME || unbound.dimension==CHOICE_SPEED)) invalid=true;
+            }
+            continue;
+        }
+        label=scope;
+        if (orbit_word(&tail,"of")) {
+            ScienceSpan owned=tail,owner;
+            if (orbit_binary_label(&owned,&owner,false) && orbit_binary_value_link(&owned)) {
+                if (label.begin && !blackbody_same_entity(label,owner)) invalid=true;
+                label=owner;
+                tail=owned;
+                *claimed=true;
+            }
+        }
+        (void)orbit_binary_value_link(&tail);
+        ChoiceNumber value[2]={{0}};
+        if (!orbit_binary_values(&tail,role,value) || !label.begin || !directed) {
+            invalid=true;
+            continue;
+        }
+        at=tail.begin-1;
+        size_t group=blackbody_same_entity(label,names[0]) ? 0u : 1u;
+        if (!blackbody_same_entity(label,names[group])) {
+            invalid=true;
+            continue;
+        }
+        unsigned member=1u << (2u*group+(unsigned)role-1u);
+        if (seen&member) invalid=true;
+        seen|=member;
+        if (role==BINARY_PERIOD) ordered[group]=value[0];
+        else {
+            ordered[2u+2u*group]=value[0];
+            ordered[3u+2u*group]=value[1];
+        }
+    }
+    return directed && !invalid && seen==15u;
 }
 
 #endif

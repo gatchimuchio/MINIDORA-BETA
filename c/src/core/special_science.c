@@ -712,7 +712,7 @@ typedef struct {
     MdKnowledge *pack;
     MdWriter *proof;
     const char *reason;
-    bool approximate,orbital_quantities;
+    bool approximate,orbital_quantities,grouped_binary;
     struct { const char *from, *to; } conversions[16];
     size_t conversion_count;
 } Model;
@@ -829,6 +829,8 @@ static bool prefix_factor(Model *model, Scalar *value, const char *from, const c
             md_write(proof,",\"精度\":\"定義 648000 au/π のメートル換算表示値\"");
         } else if (!strcmp(from,"unit.angstrom") || !strcmp(from,"unit.milliangstrom"))
             source="https://goldbook.iupac.org/terms/view/N00350";
+        else if (!strcmp(from,"unit.julian-year"))
+            source="https://ssd.jpl.nasa.gov/astro_par.html";
         md_write(proof,",\"出所\":");
         md_quote_n(proof,source,strlen(source));
         md_write(proof,"}");
@@ -1184,12 +1186,24 @@ static bool velocity_in_metres_per_second(Model *model, int node, Scalar *out)
            scalar_op(out,out,&seconds,MD_MATH_DIVIDE);
 }
 
+static bool binary_period_seconds(Model *model, int node, Scalar *period)
+{
+    if (!model->grouped_binary) return quantity_in(model,node,"unit.second",period);
+    Quantity quantity;
+    if (!model_quantity(model,node,&quantity)) return false;
+    *period=quantity.value;
+    if (strcmp(quantity.unit,"unit.julian-year"))
+        return apply_unit_ratio(model,period,quantity.unit,"unit.second");
+    static const Scalar seconds_per_julian_year={"31557600"};
+    return prefix_factor(model,period,quantity.unit,"unit.second",&seconds_per_julian_year);
+}
+
 static bool binary_parameters(Model *model, int row, Scalar *period, Scalar *amplitude)
 {
     const MdJson *json = model->input;
     int velocities = md_json_get(json,row,"速度振幅");
     if (!model_shape(model,row,MD_JSON_OBJECT,2u) ||
-        !quantity_in(model,md_json_get(json,row,"周期"),"unit.second",period) ||
+        !binary_period_seconds(model,md_json_get(json,row,"周期"),period) ||
         !model_shape(model,velocities,MD_JSON_ARRAY,2u)) return false;
     int first = json->nodes[velocities].child;
     Scalar other;
@@ -1225,6 +1239,12 @@ static bool spectroscopic_mass_ratio(Model *model, int data, MdWriter *writer)
     md_write(writer,",");
     write_named_scalar(writer,"速度振幅和の比",&amplitude_ratio);
     md_write(writer,",\"式\":\"(P₁/P₂)((K₁ₐ+K₁ᵦ)/(K₂ₐ+K₂ᵦ))³\"");
+    if (model->grouped_binary) {
+        if (model->conversion_count) md_write(model->proof,",");
+        md_write(model->proof,"{\"関係\":\"M_total sin³ i = P(K₁+K₂)³(1−e²)^(3/2)/(2πG)\","
+                 "\"条件\":\"K₁とK₂は同じ連星内の視線速度半振幅。両連星の離心率と傾斜角が等しいため比では消去できる。\","
+                 "\"出所\":\"https://academic.oup.com/mnras/article/432/1/327/1122072\"}");
+    }
     return writer->ok;
 }
 
@@ -1952,7 +1972,8 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
     MdWriter value = {result->value,0,sizeof result->value,true};
     MdWriter proof = {result->evidence,0,sizeof result->evidence,true};
     Model model = {.input=input,.pack=pack,.proof=&proof,
-                   .orbital_quantities=observations==MD_SCIENCE_OBSERVATIONS_QUANTITIES};
+                   .orbital_quantities=observations>=MD_SCIENCE_OBSERVATIONS_QUANTITIES,
+                   .grouped_binary=observations>=MD_SCIENCE_OBSERVATIONS_GROUPED_BINARY};
     const char *name = string_at(input,md_json_get(input,object,"モデル"));
     static const struct {
         const char *name, *assumptions;
@@ -2479,6 +2500,25 @@ static bool choice_orbital_number(ScienceSpan *span,ChoiceNumber *number)
     return true;
 }
 
+static bool choice_binary_number(ScienceSpan *span,ChoiceNumber *number)
+{
+    if (!choice_number(span,number,false)) return false;
+    if (number->unit) return true;
+    static const char *const years[]={
+        "Julian years","Julian year","julian-year","years","year","yrs","yr","ユリウス年","年"
+    };
+    ScienceSpan suffix=choice_trim(*span);
+    for (size_t i=0;i<sizeof years/sizeof *years;++i) {
+        ScienceSpan end=suffix;
+        if (!choice_token(&end,years[i]) || (end.begin!=end.end && choice_word(*end.begin))) continue;
+        number->dimension=CHOICE_TIME;
+        number->unit="unit.julian-year";
+        number->end=span->begin=end.begin;
+        break;
+    }
+    return true;
+}
+
 static size_t choice_observations_bounded(ScienceSpan question,ChoiceNumber *numbers,size_t capacity,
                                           bool symbolic_units)
 {
@@ -2523,6 +2563,57 @@ static bool equal_binary_orbits(ScienceSpan question)
            choice_phrase(question,"傾斜角と離心率が等しい");
 }
 
+static bool grouped_binary_premises(ScienceSpan question)
+{
+    enum { BINARY_INCLINATION=1u, BINARY_ECCENTRICITY=2u,
+           BINARY_ORBIT=BINARY_INCLINATION|BINARY_ECCENTRICITY };
+    static const struct { const char *term; unsigned elements; } affirmations[]={
+        {"same inclination and eccentricity",BINARY_ORBIT},
+        {"same orbital inclination and eccentricity",BINARY_ORBIT},
+        {"same orbital inclinations and eccentricities",BINARY_ORBIT},
+        {"same eccentricity and inclination",BINARY_ORBIT},
+        {"same eccentricity and orbital inclination",BINARY_ORBIT},
+        {"equal inclinations and eccentricities",BINARY_ORBIT},
+        {"same inclinations and eccentricities",BINARY_ORBIT},
+        {"傾斜角と離心率が等しい",BINARY_ORBIT},
+        {"離心率と傾斜角が等しい",BINARY_ORBIT},
+        {"傾斜角と離心率が同じ",BINARY_ORBIT},
+        {"離心率と傾斜角が同じ",BINARY_ORBIT},
+        {"same inclination",BINARY_INCLINATION},
+        {"same orbital inclination",BINARY_INCLINATION},
+        {"equal inclinations",BINARY_INCLINATION},
+        {"傾斜角が等しい",BINARY_INCLINATION},
+        {"same eccentricity",BINARY_ECCENTRICITY},
+        {"equal eccentricities",BINARY_ECCENTRICITY},
+        {"離心率が等しい",BINARY_ECCENTRICITY}
+    };
+    static const char *const denials[]={
+        "different inclinations","different eccentricities","inclinations differ","eccentricities differ",
+        "傾斜角が異なる","離心率が異なる","傾斜角が等しくない","離心率が等しくない"
+    };
+    unsigned elements=0;
+    for (size_t i=0;i<sizeof denials/sizeof *denials;++i)
+        if (premise_presence(question,denials[i],NULL)==PREMISE_AFFIRMED) return false;
+    for (size_t i=0;i<sizeof affirmations/sizeof *affirmations;++i) {
+        unsigned premise=premise_presence(question,affirmations[i].term,NULL);
+        if (premise&PREMISE_DENIED) return false;
+        if (premise==PREMISE_AFFIRMED) elements|=affirmations[i].elements;
+    }
+    return elements==BINARY_ORBIT;
+}
+
+static bool binary_total_mass_intent(ScienceSpan question)
+{
+    if (choice_phrase(question,"総質量比") || choice_phrase(question,"総質量の比") ||
+        choice_phrase(question,"全質量の比")) return true;
+    bool requested=choice_phrase(question,"ratio") || choice_phrase(question,"times");
+    return (requested && (choice_phrase(question,"total mass") || choice_phrase(question,"total masses") ||
+                          choice_phrase(question,"combined mass") || choice_phrase(question,"combined masses"))) ||
+           (choice_phrase(question,"総質量") && choice_phrase(question,"何倍"));
+}
+
+static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered[6],bool *claimed);
+
 static bool write_waiting_model(MdWriter *data,
                                 const ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS],size_t count)
 {
@@ -2542,7 +2633,8 @@ static bool write_waiting_model(MdWriter *data,
 }
 
 /* Bind observations to the same typed models used by science documents. */
-static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,bool conditional)
+static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
+                                bool conditional,bool grouped_binary)
 {
     bool waiting=assume_exponential_waiting(question);
     if (conditional && ((premise_presence(question,"memoryless",NULL) |
@@ -2552,9 +2644,18 @@ static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasur
                   (choice_phrase(question,"compare binary systems") || choice_phrase(question,"mass ratio") ||
                    choice_phrase(question,"質量比")) &&
                   (choice_phrase(question,"radial velocity amplitudes") || choice_phrase(question,"視線速度振幅"));
-    if (waiting == binary) return NULL;
     ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS];
-    size_t count = choice_observations(question,numbers);
+    bool grouped=false;
+    if (grouped_binary) {
+        bool equal=grouped_binary_premises(question),total=binary_total_mass_intent(question);
+        bool claimed=false;
+        if (equal && (binary || total))
+            grouped=choice_binary_observations(question,numbers,&claimed);
+        if ((claimed || grouped) && (!grouped || !total)) return NULL;
+        binary=equal && (binary || grouped);
+    }
+    if (waiting==binary) return NULL;
+    size_t count=grouped ? 6u : choice_observations(question,numbers);
     if (waiting) {
         if (!write_waiting_model(data,numbers,count)) return NULL;
         *measure = COMPARE_PROBABILITY;
@@ -2574,6 +2675,7 @@ static const char *choice_model(ScienceSpan question,MdWriter *data,ChoiceMeasur
         md_write(data,"]}");
     }
     md_write(data,"]}");
+    if (grouped) *measure=COMPARE_DISPLAYED_SCALAR;
     return "第一系と第二系の質量比";
 }
 
@@ -5073,7 +5175,8 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
                                         const char **answer_item,ScienceChoiceWorkspace *workspace)
 {
     bool linked_observations=observations>=MD_SCIENCE_OBSERVATIONS_LINKED;
-    bool orbital_quantities=observations==MD_SCIENCE_OBSERVATIONS_QUANTITIES;
+    bool orbital_quantities=observations>=MD_SCIENCE_OBSERVATIONS_QUANTITIES;
+    bool grouped_binary=observations>=MD_SCIENCE_OBSERVATIONS_GROUPED_BINARY;
     if (count && conditional && conditional_choice(pack,text,question,options,count,result,workspace))
         return MD_OK;
     if (count && extended) {
@@ -5122,7 +5225,7 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         if (!answer) answer=choice_magnetic_source(question,&data,&measure);
         if (!answer) answer=choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference);
         if (!answer) answer=choice_loop_count(question,&data,workspace->numbers);
-        if (!answer) answer = choice_model(question,&data,&measure,conditional);
+        if (!answer) answer = choice_model(question,&data,&measure,conditional,grouped_binary);
         if (!answer) {
             data=(MdWriter){workspace->document,0,sizeof workspace->document,true};
             answer = choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,

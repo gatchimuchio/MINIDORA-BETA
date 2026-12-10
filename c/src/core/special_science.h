@@ -20,7 +20,8 @@ MdStatus md_science_evaluate(const MdJson *input, int object, MdScienceOperation
 typedef enum {
     MD_SCIENCE_OBSERVATIONS_BASIC,
     MD_SCIENCE_OBSERVATIONS_LINKED,
-    MD_SCIENCE_OBSERVATIONS_QUANTITIES
+    MD_SCIENCE_OBSERVATIONS_QUANTITIES,
+    MD_SCIENCE_OBSERVATIONS_GROUPED_BINARY
 } MdScienceObservations;
 
 /* Apply an explicitly selected scientific model to its typed observations. */

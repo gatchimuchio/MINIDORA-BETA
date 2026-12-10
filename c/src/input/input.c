@@ -170,6 +170,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R120] = MD_INPUT_VERSION_C70_R120,
     [MD_INPUT_C70_R121] = MD_INPUT_VERSION_C70_R121,
     [MD_INPUT_C70_R122] = MD_INPUT_VERSION_C70_R122,
+    [MD_INPUT_C70_R123] = MD_INPUT_VERSION_C70_R123,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -430,14 +431,6 @@ static bool bind_judgment_result(SurfaceDependencies *deps,const char *id) {
     return true;
 }
 
-static MdSurfaceSpan specialized_result_pointer(const MdSurface *clause)
-{
-    if (clause->kind==MD_SURFACE_SPECIALIZED && !clause->amount &&
-        (clause->object_kind==MD_SURFACE_TARGET_JUDGMENT_ID ||
-         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT)) return clause->fields[0];
-    return (MdSurfaceSpan){0};
-}
-
 static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
                                   size_t part, MdInputGrammar grammar, const char *previous_judgment,
                                   SurfaceDependencies *deps) {
@@ -527,7 +520,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         return result_part_id(deps,turn,(size_t)selected);
     }
     if (clause->kind == MD_SURFACE_EXACT_CALCULATION ||
-        (grammar>=MD_INPUT_C70_R119 && specialized_result_pointer(clause).end)) {
+        (grammar>=MD_INPUT_C70_R119 && clause->kind==MD_SURFACE_SPECIALIZED && clause->result_pointer.end)) {
         if (clause->object_kind == MD_SURFACE_TARGET_JUDGMENT_ID) {
             size_t n = clause->object.end-clause->object.begin;
             if (n>MD_ID_LIMIT || !md_identifier(source+clause->object.begin,n)) return false;
@@ -1052,7 +1045,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":");
         md_quote_n(w,clause->operation,strlen(clause->operation));
         md_write(w,",\"参照\":");
-        MdSurfaceSpan pointer=specialized_result_pointer(clause);
+        MdSurfaceSpan pointer=clause->result_pointer;
         if (clause->document_media) {
             md_write(w,"{\"種別\":\"資料\",\"媒体\":");
             md_quote_n(w,clause->document_media,strlen(clause->document_media));

@@ -2450,13 +2450,13 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
 
 static MdStatus analysis_json_source(const RequestContext *ctx,const MdJson *request,int reference,
                                      DecisionDetails *details,ChatSource *source,
-                                     MdJson *data,int *root,const char **reason)
+                                     MdJson *data,int *root,MdJsonSpan *positions,const char **reason)
 {
     int pointer=field(request,reference,"ポインター");
     if (pointer<0 || ctx->grammar<MD_INPUT_C70_R119) {
         MdStatus status=chat_source(ctx,request,reference,source,details,reason);
         if (status!=MD_OK || !source->text) return status;
-        if (md_json_parse_document(data,source->text+source->begin,source->end-source->begin,NULL)) {
+        if (md_json_parse_document(data,source->text+source->begin,source->end-source->begin,positions)) {
             *root=0;
         } else {
             source->text=NULL;
@@ -2485,7 +2485,8 @@ static MdStatus analysis_json_source(const RequestContext *ctx,const MdJson *req
     }
     const char *wire=md_record_wire(prior);
     size_t length=wire ? strlen(wire) : 0u;
-    MdJsonSpan positions[MD_JSON_NODES];
+    MdJsonSpan source_positions[MD_JSON_NODES];
+    if (!positions) positions=source_positions;
     if (!wire || !md_json_parse_document(data,wire,length,positions) ||
         !header(data,"判断",prior->id,ctx->scope)) return MD_ERROR;
     int leaf=explanation_leaf(ctx,data,wanted,details);
@@ -2836,22 +2837,17 @@ static MdStatus exact_result_operand(const RequestContext *ctx, const MdJson *j,
         bool selection = json && str_is(&saved,field(&saved,body,"理由"),"JSON_POINTER_SELECTED");
         if (path >= 0) {
             /* The selector addresses exposed result data within the block. */
-            char projection[MD_WIRE_CAP];
-            MdWriter value = {projection,0,sizeof projection,true};
-            MdJson projected;
             if (candidate < 0) return MD_OK;
-            md_write_json(&value,&saved,candidate);
-            if (!value.ok || !md_json_parse(&projected,projection,value.len)) return MD_ERROR;
             int choice = -1;
             MdJsonPointerStatus found =
-                md_json_pointer(&projected,j->nodes[path].text,j->nodes[path].text_len,&choice);
+                md_json_pointer_at(&saved,candidate,j->nodes[path].text,j->nodes[path].text_len,&choice);
             if (found != MD_POINTER_OK) return MD_OK;
-            if (json && kind(&projected,choice,MD_JSON_NUMBER))
-                return exact_json_operand(&projected.nodes[choice],&saved,
+            if (json && kind(&saved,choice,MD_JSON_NUMBER))
+                return exact_json_operand(&saved.nodes[choice],&saved,
                                           selection && str_is(j,path,"/選択値") ? candidate : -1,
                                           used,j->nodes[path].text,request,evidence,reason);
-            if (!exact_scalar(&projected,choice)) return MD_OK;
-            md_write_json(request,&projected,choice);
+            if (!exact_scalar(&saved,choice)) return MD_OK;
+            md_write_json(request,&saved,choice);
             *reason = NULL;
             return request->ok ? MD_OK : MD_ERROR;
         }
@@ -3619,16 +3615,13 @@ static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson 
         !object_size(j,op,2u+count+(size_t)(numeric >= 0)) || (count == 1u) != (mode < 0) ||
         (numeric >= 0 && (!(ctx->grammar >= MD_INPUT_C70_R49) || !kind(j,numeric,MD_JSON_TRUE))))
         return MD_REJECTED;
+    if (ctx->grammar<MD_INPUT_C70_R123 && field(j,target,"ポインター")>=0) return MD_REJECTED;
     ChatSource source = {0};
-    MdStatus status = chat_source(ctx,j,target,&source,details,reason);
-    if (status != MD_OK || !source.text) return status;
     MdJson document;
     MdJsonSpan positions[MD_JSON_NODES];
-    if (!md_json_parse_document(&document,source.text+source.begin,
-                                source.end-source.begin,positions)) {
-        *reason = "JSON_SOURCE_INVALID";
-        return MD_OK;
-    }
+    int root=0;
+    MdStatus status=analysis_json_source(ctx,j,target,details,&source,&document,&root,positions,reason);
+    if (status!=MD_OK || !source.text) return status;
     const char *path = ctx->source+inputs[0].begin;
     size_t bytes = inputs[0].end-inputs[0].begin;
     /* ASCII double quotes use JSON string escapes. Other quote styles
@@ -3645,7 +3638,7 @@ static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson 
         bytes = escaped.nodes[0].text_len;
     }
     int selected;
-    MdJsonPointerStatus pointer = md_json_pointer(&document,path,bytes,&selected);
+    MdJsonPointerStatus pointer = md_json_pointer_at(&document,root,path,bytes,&selected);
     if (pointer != MD_POINTER_OK) {
         *reason = pointer == MD_POINTER_INVALID ? "JSON_POINTER_INVALID" : "JSON_POINTER_NOT_FOUND";
         return MD_OK;
@@ -3685,19 +3678,19 @@ static MdStatus evaluate_json_selection(const RequestContext *ctx, const MdJson 
     md_write(&w,",\"選択値\":");
     md_write_json(&w,&document,selected);
     if (numeric >= 0) md_write(&w,",\"数値限定\":true");
+    size_t offset=source.result_pointer ? 0u : source.begin;
+    MdJsonSpan position={offset+positions[selected].begin,offset+positions[selected].end};
     if (document.nodes[selected].kind == MD_JSON_STRING ||
         document.nodes[selected].kind == MD_JSON_NUMBER) {
         md_write(&w,",\"原表記\":");
-        md_quote_n(&w,source.text+source.begin+positions[selected].begin,
-                    positions[selected].end-positions[selected].begin);
+        md_quote_n(&w,source.text+position.begin,position.end-position.begin);
     }
     if (mode >= 0) {
         md_write(&w,",\"計算結果\":");
         md_write(&w,result->value);
     }
     md_write(&w,",\"根拠\":");
-    write_specialized_origin(&w,&source,source.begin+positions[selected].begin,
-                             source.begin+positions[selected].end);
+    write_specialized_origin(&w,&source,position.begin,position.end);
     md_write(&w,"}}");
     return complete_specialized_block(ctx,details,result,&w,reason,
                                       mode >= 0 ? "JSON_POINTER_CALCULATED" : "JSON_POINTER_SELECTED");
@@ -6552,7 +6545,7 @@ static MdStatus evaluate_specialized_analysis(const RequestContext *ctx, const M
         if (status!=MD_OK || !source.text) return status;
     } else {
         if (!object_size(j,op,2) || !kind(j,ref,MD_JSON_OBJECT)) return MD_REJECTED;
-        status=analysis_json_source(ctx,j,ref,details,&source,&data,&root,reason);
+        status=analysis_json_source(ctx,j,ref,details,&source,&data,&root,NULL,reason);
         if (status!=MD_OK || !source.text) return status;
     }
     bool statistics=str_is(j,name,"記述統計"), distribution=str_is(j,name,"有限分布");
@@ -8648,6 +8641,7 @@ static MdStatus complete_science_result(const RequestContext *ctx,const ChatSour
 
 static MdScienceObservations science_observations(MdInputGrammar grammar)
 {
+    if (grammar>=MD_INPUT_C70_R123) return MD_SCIENCE_OBSERVATIONS_GROUPED_BINARY;
     if (grammar>=MD_INPUT_C70_R122) return MD_SCIENCE_OBSERVATIONS_QUANTITIES;
     if (grammar>=MD_INPUT_C70_R118) return MD_SCIENCE_OBSERVATIONS_LINKED;
     return MD_SCIENCE_OBSERVATIONS_BASIC;
@@ -8703,7 +8697,7 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     }
     MdJson data;
     int root=0;
-    MdStatus status=analysis_json_source(ctx,j,reference,details,&source,&data,&root,reason);
+    MdStatus status=analysis_json_source(ctx,j,reference,details,&source,&data,&root,NULL,reason);
     if (status!=MD_OK || !source.text) return status;
     status = model ? md_science_model(ctx->knowledge,&data,root,science_observations(ctx->grammar),result) :
                      md_science_evaluate(&data,root,modes[mode].operation,result);

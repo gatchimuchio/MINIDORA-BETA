@@ -75,7 +75,7 @@ typedef struct {
     const char *time_kind;
     bool after_previous, condition_exception, conversational_followup;
     MdSurfaceTargetKind object_kind, comparison_kind;
-    MdSurfaceSpan comparison, focus;
+    MdSurfaceSpan comparison, focus, result_pointer;
     MdSurfaceSpan counted_target;
     MdSurfaceSpan quantity_selector, quantity_relation_span, quantity_scope;
     MdSurfaceQuantityRelation quantity_relation;

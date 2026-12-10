@@ -5678,46 +5678,76 @@ static bool exact_table_target(Cursor c,MdSurface *target,bool result_refs)
 
 static bool take_folded_phrase(Cursor *c,const char *phrase);
 
-static bool specialized_analysis_target(Cursor source,MdSurface *out,bool english_input)
+static bool explicit_prior_result(Cursor text)
+{
+    Cursor reference=text;
+    MdSurfaceSpan named;
+    if (!result_reference(&reference,&named) || reference.at!=reference.end) return false;
+    for (size_t i=text.at;i<text.end;++i)
+        if (text.tokens[i].kind==RESULT) return true;
+    return false;
+}
+
+static bool specialized_result_target(Cursor source,MdSurface *out,bool english_input,bool whole_result)
 {
     MdSurfaceSpan pointer={0};
-    if (source.profile.c70_revision<119u || !split_result_pointer(&source,english_input,&pointer))
-        return english_input ? conversion_document(source,out) : specialized_target(source,out);
+    bool selected=split_result_pointer(&source,english_input,&pointer);
+    if (!selected && !whole_result) return false;
+    MdSurface target={0};
+    if (!specialized_target(source,&target) || !table_judgment(target.object_kind)) return false;
+    if (!selected) {
+        if (target.part_reference || (target.object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT &&
+                                      !explicit_prior_result(source))) return false;
+        pointer=(MdSurfaceSpan){target.object.end,target.object.end};
+    }
     if (pointer.end-pointer.begin>256u ||
-        (pointer.begin<pointer.end && source.source[pointer.begin]!='/') ||
-        !specialized_target(source,out) || !table_judgment(out->object_kind)) return false;
-    out->fields[0]=pointer;
+        (pointer.begin<pointer.end && source.source[pointer.begin]!='/')) return false;
+    out->object_kind=target.object_kind;
+    out->object=target.object;
+    out->part_reference=target.part_reference;
+    out->result_pointer=pointer;
     return true;
 }
 
-typedef enum { SOURCE_REFERENCE, TABLE_DOCUMENT, TABLE_RESULT, ANALYSIS_REFERENCE } TableReference;
+typedef enum {
+    SOURCE_REFERENCE, TABLE_DOCUMENT, TABLE_RESULT, ANALYSIS_REFERENCE, JSON_SELECTION_REFERENCE
+} TableReference;
 
 static bool document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison,TableReference mode)
 {
     bool exact=mode==TABLE_DOCUMENT || mode==TABLE_RESULT;
+    bool english_input=letter((unsigned char)marker[0]);
+    Cursor matched={0};
+    MdSurface target={0};
     for (size_t i = c->at+1u; i < c->end; ++i) {
         Cursor tail = *c;
         tail.at = i;
         if (!(exact ? take_folded_phrase(&tail,marker) : take_specialized_phrase(&tail,marker))) continue;
         Cursor source = *c;
         source.end = i;
-        MdSurface target = {0};
-        bool found=mode==ANALYSIS_REFERENCE ? specialized_analysis_target(source,&target,false) :
-                   exact ? exact_table_target(source,&target,mode==TABLE_RESULT) : specialized_target(source,&target);
-        if (!found) continue;
-        if (comparison) {
-            out->comparison = target.object;
-            out->comparison_kind = target.object_kind;
-        } else {
-            out->object = target.object;
-            out->object_kind = target.object_kind;
-            out->part_reference = target.part_reference;
-            if (mode==ANALYSIS_REFERENCE) out->fields[0]=target.fields[0];
-        }
-        *c = tail;
-        return true;
+        MdSurface pending={0};
+        bool result=mode==ANALYSIS_REFERENCE && c->profile.c70_revision>=119u;
+        bool selection=mode==JSON_SELECTION_REFERENCE;
+        bool found=((result || selection) && specialized_result_target(source,&pending,english_input,selection)) ||
+                   (exact ? exact_table_target(source,&pending,mode==TABLE_RESULT) : specialized_target(source,&pending));
+        if (!found || (matched.at && !pending.result_pointer.end)) continue;
+        matched=tail;
+        target=pending;
+        /* A Japanese JSON selection may follow an explicitly qualified result. */
+        if (!selection || english_input || !target.result_pointer.end) break;
     }
-    return false;
+    if (!matched.at) return false;
+    if (comparison) {
+        out->comparison=target.object;
+        out->comparison_kind=target.object_kind;
+    } else {
+        out->object=target.object;
+        out->object_kind=target.object_kind;
+        out->part_reference=target.part_reference;
+        out->result_pointer=target.result_pointer;
+    }
+    *c=matched;
+    return true;
 }
 
 static bool specialized_document_before(Cursor *c,const char *marker,MdSurface *out,bool comparison)
@@ -5729,14 +5759,17 @@ static bool json_pointer_request(Cursor c, MdSurface *out)
 {
     bool use_english = take_specialized_phrase(&c,"read json pointer") ||
                        take_specialized_phrase(&c,"select json pointer");
-    if (!use_english && !specialized_document_before(&c,"のJSONポインター",out,false) &&
-        (c.profile.c70_revision < 49 || !specialized_document_before(&c,"のJSON",out,false))) return false;
+    bool adopted_result=c.profile.c70_revision>=123u;
+    TableReference reference=adopted_result ? JSON_SELECTION_REFERENCE : SOURCE_REFERENCE;
+    if (!use_english && !document_before(&c,"のJSONポインター",out,false,reference) &&
+        (c.profile.c70_revision < 49 || !document_before(&c,"のJSON",out,false,reference))) return false;
     if (!specialized_quote(&c,&out->fields[0])) return false;
     out->amount = 1;
     if (use_english) {
         if (!take_word(&c,"from") && !take_word(&c,"in")) return false;
-        if (!specialized_document_before(&c,"and",out,false)) {
-            if (!(c.profile.c70_revision >= 49 && specialized_target(c,out) && out->part_reference) &&
+        if (!document_before(&c,"and",out,false,reference)) {
+            if (!(adopted_result && specialized_result_target(c,out,true,true)) &&
+                !(c.profile.c70_revision >= 49 && specialized_target(c,out) && out->part_reference) &&
                 !conversion_document(c,out)) return false;
             c.at = c.end;
         }
@@ -5987,7 +6020,8 @@ static bool specialized_analysis_request(Cursor c, MdSurface *out)
         bool calculation=strcmp(modes[i].operation,"科学選択判定")!=0;
         Cursor rest = c;
         if (take_specialized_phrase(&rest,modes[i].en) &&
-            (calculation ? specialized_analysis_target(rest,out,true) : conversion_document(rest,out))) {
+            ((calculation && c.profile.c70_revision>=119u && specialized_result_target(rest,out,true,false)) ||
+             conversion_document(rest,out))) {
             out->operation = modes[i].operation;
             return true;
         }
@@ -10438,8 +10472,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
             if (request.clauses[i].part_reference || request.clauses[i].numeric_selection ||
                 request.clauses[i].kind==MD_SURFACE_WEB_SOURCE ||
                 (revision>=119u && request.clauses[i].kind==MD_SURFACE_SPECIALIZED &&
-                 !request.clauses[i].amount && request.clauses[i].fields[0].end &&
-                 table_judgment(request.clauses[i].object_kind)) ||
+                 request.clauses[i].result_pointer.end) ||
                 (revision>=54 && request.clauses[i].kind==MD_SURFACE_FIELD_REVIEW &&
                  !request.clauses[i].amount) ||
                 (revision>=60 && request.clauses[i].kind==MD_SURFACE_CHAT)) {
