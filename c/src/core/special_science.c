@@ -1227,6 +1227,39 @@ static bool spin_partition(Model *model, int data, MdWriter *writer)
     return computed && writer->ok;
 }
 
+static bool two_fragment_energy_partition(Model *model, int data, MdWriter *writer)
+{
+    const MdJson *json=model->input;
+    Scalar initial,fraction,ratio,available,denominator,heavy,light;
+    const char *unit=NULL;
+    int fraction_order_zero,fraction_order_one,ratio_order_one;
+    if (!model_shape(model,data,MD_JSON_OBJECT,4u) ||
+        !photon_energy(model,md_json_get(json,data,"初期エネルギー"),&unit,&initial) ||
+        !model_number(model,md_json_get(json,data,"静止質量割合"),&fraction) ||
+        !model_number(model,md_json_get(json,data,"質量比"),&ratio)) return false;
+    if (!md_math_compare_literals(fraction.text,strlen(fraction.text),"0",1u,&fraction_order_zero) ||
+        !md_math_compare_literals(fraction.text,strlen(fraction.text),"1",1u,&fraction_order_one) ||
+        !md_math_compare_literals(ratio.text,strlen(ratio.text),"1",1u,&ratio_order_one))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    if (!model_domain(model,scalar_positive(&initial) && fraction_order_zero>=0 &&
+                      fraction_order_one<=0 && ratio_order_one>=0)) return false;
+    if (!scalar_op(&available,&one,&fraction,MD_MATH_SUBTRACT) ||
+        !scalar_op(&available,&initial,&available,MD_MATH_MULTIPLY) ||
+        !scalar_op(&denominator,&ratio,&one,MD_MATH_ADD) ||
+        !scalar_op(&heavy,&available,&denominator,MD_MATH_DIVIDE) ||
+        !scalar_op(&light,&available,&ratio,MD_MATH_MULTIPLY) ||
+        !scalar_op(&light,&light,&denominator,MD_MATH_DIVIDE))
+        return model_stop(model,"SCIENCE_RESOURCE_LIMIT");
+    md_write(writer,",\"放出可能運動エネルギー\":");
+    write_quantity(writer,&available,unit);
+    md_write(writer,",\"重い断片の運動エネルギー\":");
+    write_quantity(writer,&heavy,unit);
+    md_write(writer,",\"軽い断片の運動エネルギー\":");
+    write_quantity(writer,&light,unit);
+    md_write(writer,",\"式\":\"Q=E₀(1−f), K重=Q/(r+1), K軽=rQ/(r+1)\"");
+    return writer->ok;
+}
+
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, MdMathResult *result)
 {
     if (!input || !result) return MD_REJECTED;
@@ -1245,7 +1278,8 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object, Md
         {"分光連星質量比","二体ケプラー軌道の二重線分光連星。二系の離心率と軌道傾斜角が等しい。",spectroscopic_mass_ratio},
         {"完全中和","入力が示す当量数で完全に中和し、指定モル反応熱を使う。混合や希釈の熱は含めない。",neutralization},
         {"球面放射束","球面と放射状の場は同心で、場の大きさは指定されたべき則に従う。球面の法線は外向き。",spherical_flux},
-        {"イジング分配和","二値スピンの有限系。E=−Σ Jᵢⱼ sᵢsⱼ−Σ hᵢ sᵢ。指定された結合と外場を使う。",spin_partition}
+        {"イジング分配和","二値スピンの有限系。E=−Σ Jᵢⱼ sᵢsⱼ−Σ hᵢ sᵢ。指定された結合と外場を使う。",spin_partition},
+        {"二断片分裂エネルギー","非相対論的二体分裂。二片の運動量の大きさは等しく、質量比は重い断片/軽い断片。静止質量割合は初期エネルギーに対する割合。",two_fragment_energy_partition}
     };
     size_t at = 0;
     while (name && at < sizeof models/sizeof *models && strcmp(name,models[at].name)) ++at;
@@ -1622,14 +1656,59 @@ static void write_solution_model(MdWriter *data,const ChoiceNumber *values,unsig
 static const char *choice_quantitative_model(ScienceSpan question,MdWriter *data,ChoiceMeasure *measure,
                                              const ChoiceReference **reference,bool conditional)
 {
+    bool fission=choice_phrase(question,"fission") ||
+                 (choice_phrase(question,"split") && choice_phrase(question,"fragment"));
     bool neutral = choice_phrase(question,"enthalpy of neutralization") != NULL;
     bool photons = (choice_prefix(question,"for head-on ") || choice_prefix(question,"in a head-on ")) &&
                    (choice_phrase(question,"two-photon") || choice_phrase(question,"gamma-gamma")) &&
                    choice_phrase(question,"threshold");
-    if (neutral == photons) return NULL;
+    if ((unsigned)fission+(unsigned)neutral+(unsigned)photons!=1u) return NULL;
     ChoiceNumber values[SCIENCE_CHOICE_NUMBERS];
     size_t count=choice_observations(question,values);
     *measure=COMPARE_ENERGY;
+    if (fission) {
+        const char *mass_ratio=choice_phrase(question,"mass ratio");
+        const char *more_massive=choice_phrase(question,"more massive");
+        const char *rest_masses=choice_phrase(question,"rest masses");
+        const char *rest_masses_hyphenated=choice_phrase(question,"rest-masses");
+        const char *initial_energy=choice_phrase(question,"initial rest-mass energy");
+        if (!initial_energy) initial_energy=choice_phrase(question,"initial rest mass energy");
+        if (!initial_energy) initial_energy=choice_phrase(question,"initial energy");
+        if (count!=3u || (!mass_ratio && !more_massive) ||
+            (!rest_masses && !rest_masses_hyphenated) || !initial_energy) return NULL;
+        size_t ratio_index=0,percent_index=0,energy_index=0;
+        bool ratio_found=false,percent_found=false,energy_found=false;
+        for (size_t i=0;i<count;++i) {
+            if (values[i].dimension==CHOICE_NUMBER && !ratio_found) {
+                ratio_index=i;
+                ratio_found=true;
+            } else if (values[i].dimension==CHOICE_PERCENT && !percent_found) {
+                percent_index=i;
+                percent_found=true;
+            } else if (values[i].dimension==CHOICE_ENERGY && !energy_found) {
+                energy_index=i;
+                energy_found=true;
+            } else return NULL;
+        }
+        const char *ratio_anchor=mass_ratio ? mass_ratio : more_massive;
+        const char *rest_anchor=rest_masses ? rest_masses : rest_masses_hyphenated;
+        if (!ratio_found || !percent_found || !energy_found ||
+            (mass_ratio && values[ratio_index].begin<ratio_anchor) ||
+            (!mass_ratio && more_massive && values[ratio_index].end>more_massive) ||
+            values[percent_index].begin<rest_anchor || values[energy_index].begin<initial_energy)
+            return NULL;
+        static const Scalar hundred={"100"};
+        Scalar fraction;
+        if (!scalar_op(&fraction,&values[percent_index].value,&hundred,MD_MATH_DIVIDE)) return NULL;
+        md_write(data,"{\"モデル\":\"二断片分裂エネルギー\",\"初期エネルギー\":");
+        write_quantity(data,&values[energy_index].value,values[energy_index].unit);
+        md_write(data,",\"静止質量割合\":");
+        write_scalar(data,&fraction);
+        md_write(data,",\"質量比\":");
+        write_scalar(data,&values[ratio_index].value);
+        md_write(data,"}");
+        return "重い断片の運動エネルギー";
+    }
     if (photons) {
         const char *target=choice_phrase(question,"target photon energy");
         if (!target) target=choice_phrase(question,"background photon energy");
@@ -2794,7 +2873,8 @@ static MdStatus evaluate_science_choice(MdKnowledge *pack,const char *text,Scien
         return MD_OK;
     }
     size_t selected=0;
-    const char *problem=choice_match(options,count,measure,unit,&value,reference!=NULL,conditional,&selected);
+    const char *problem=choice_match(options,count,measure,unit,&value,
+                                     reference!=NULL || measure==COMPARE_ENERGY,conditional,&selected);
     if (problem) {
         result->reason=problem;
         return MD_OK;
