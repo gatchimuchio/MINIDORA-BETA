@@ -1205,6 +1205,28 @@ static bool quote_group(Slice text, Slice *out)
     return out->bytes!=0;
 }
 
+static CutStatus quote_prefix(Slice text,Slice *body,Slice *tail,size_t *tail_offset)
+{
+    static const struct { const char *open,*close; } pairs[]={
+        {"「","」"},{"『","』"},{"“","”"},{"\"","\""}
+    };
+    for (size_t p=0;p<sizeof pairs/sizeof *pairs;++p) {
+        size_t open=strlen(pairs[p].open), close=strlen(pairs[p].close);
+        if (!starts(text,pairs[p].open)) continue;
+        for (size_t at=open;at+close<=text.bytes;++at) {
+            if (memcmp(text.text+at,pairs[p].close,close)) continue;
+            *body=trim(section(text,open,at));
+            *tail=trim(section(text,at+close,text.bytes));
+            Cut ignored;
+            if (!body->bytes || cut_at(*body,NULL,0,&ignored)==BAD_GROUP) return BAD_GROUP;
+            *tail_offset=at+close;
+            return CUT_FOUND;
+        }
+        return BAD_GROUP;
+    }
+    return NO_CUT;
+}
+
 static Slice strip_sentence_mark(Slice text)
 {
     while (text.bytes && (text.text[text.bytes-1u]=='.' || text.text[text.bytes-1u]=='!' ||
@@ -1215,6 +1237,35 @@ static Slice strip_sentence_mark(Slice text)
 static CutStatus english_attribution_parts(Slice text,AttributionParts *out)
 {
     text=trim(text);
+    Slice quoted,tail;
+    size_t tail_offset=0;
+    CutStatus quoted_status=quote_prefix(text,&quoted,&tail,&tail_offset);
+    if (quoted_status==BAD_GROUP) return BAD_GROUP;
+    if (quoted_status==CUT_FOUND) {
+        while (tail.bytes && (tail.text[0]==',' || tail.text[0]==':' || tail.text[0]==';'))
+            tail=trim(section(tail,1u,tail.bytes));
+        for (size_t begin=0;begin<tail.bytes;) {
+            if (!ascii_letter(tail.text[begin])) { ++begin; continue; }
+            size_t end=begin+1u;
+            while (end<tail.bytes && ascii_letter(tail.text[end])) ++end;
+            MdLanguageContentKind content;
+            bool past;
+            if (!md_language_content_frame(tail.text+begin,end-begin,true,&content,&past)) {
+                begin=end;
+                continue;
+            }
+            Slice before=trim(section(tail,0,begin));
+            Slice after=strip_sentence_mark(trim(section(tail,end,tail.bytes)));
+            if (before.bytes && after.bytes) return BAD_GROUP;
+            Slice speaker=before.bytes ? before : after;
+            if (!speaker.bytes) return BAD_GROUP;
+            AttributionKind kind=content==MD_LANGUAGE_CONTENT_SPEECH ?
+                (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+                (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+            *out=(AttributionParts){speaker,quoted,section(text,tail_offset,text.bytes),kind};
+            return CUT_FOUND;
+        }
+    }
     if (!text.bytes || !ascii_letter(text.text[0])) return NO_CUT;
     for (size_t begin=0;begin<text.bytes;) {
         if (!ascii_letter(text.text[begin])) { ++begin; continue; }
