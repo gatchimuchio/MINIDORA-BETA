@@ -926,6 +926,11 @@ static unsigned unambiguous_subject(const GroundAtom *atoms, size_t count)
     return first;
 }
 
+enum { LOGICAL_OR_FIRST = 5u };
+static const char *const logical_joins[]={
+    "であり、","であり,","かつ","および","and","または","又は","あるいは","or"
+};
+
 static bool read_conjunction(const MdRelDocHeader *header, Slice formula, bool bare,
                               unsigned prior, bool implicit, unsigned depth,
                               GroundAtom *atoms, size_t capacity, size_t begin, size_t *used)
@@ -935,10 +940,9 @@ static bool read_conjunction(const MdRelDocHeader *header, Slice formula, bool b
     Slice inside;
     if (group_body(formula,&inside))
         return read_conjunction(header,inside,bare,prior,implicit,depth+1u,atoms,capacity,begin,used);
-    static const char *const joins[]={"であり、","であり,","かつ","および"};
     Cut cut;
-    CutStatus status=cut_at(formula,joins,sizeof joins/sizeof *joins,&cut);
-    if (status==BAD_GROUP) return false;
+    CutStatus status=cut_at(formula,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
+    if (status==BAD_GROUP || (status==CUT_FOUND && cut.tag>=LOGICAL_OR_FIRST)) return false;
     if (status==NO_CUT) {
         if (*used==capacity || !read_atom(header,NULL,formula,bare,prior,implicit,
                                           (Slice){0},NULL,0,&atoms[*used]))
@@ -1112,10 +1116,6 @@ static bool formula_append(GroundFormula *out, GroundNode *parent, int index)
     parent->children[parent->count++]=index;
     return true;
 }
-
-static const char *const logical_joins[]={
-    "であり、","であり,","かつ","および","and","または","又は","あるいは","or"
-};
 
 static bool quantifier_logic(GroundLogic logic)
 {
@@ -1496,7 +1496,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     status=cut_at(text,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
     if (status==BAD_GROUP) return -1;
     if (status==CUT_FOUND) {
-        bool disjunction=cut.tag>=5u;
+        bool disjunction=cut.tag>=LOGICAL_OR_FIRST;
         int index=formula_node(out,disjunction ? GROUND_OR : GROUND_AND);
         if (index<0) return -1;
         GroundNode *node=&out->nodes[index];
