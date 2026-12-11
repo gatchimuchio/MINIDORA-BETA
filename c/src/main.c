@@ -3,6 +3,7 @@
 #endif
 
 #include "../include/minidora.h"
+#include "internal.h"
 #include "input/web.h"
 #include "output/speech.h"
 #include "input/http_browser.h"
@@ -311,7 +312,7 @@ static MdStatus read_document(const char *path,char *text,size_t limit,size_t *s
 static bool usage(FILE *stream)
 {
     return put_line(stream, "Usage: minidora [--jsonl | --multiline] [--trace] [--actor ID] [--case ID] [--lang ja|en] [--output text|jsonl|FILE]") &&
-           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR | --effect-file FILE | --allow-write FILE] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
+           put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR | --effect-file FILE | --allow-write EXACT_PATH...] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document|--attach FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
            put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
@@ -333,7 +334,8 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora --preview [PORT] [--lang ja|en]") &&
            put_line(stream, "Read one UTF-8 request per line. Close input to exit.") &&
            put_line(stream, "--multiline reads standard input through EOF as one UTF-8 request.") &&
-           put_line(stream, "--jsonl reads structured records. --output changes the output format.") &&
+           put_line(stream, "--output text|jsonl selects a format; FILE must match a granted exact path.") &&
+           put_line(stream, "/output PATH selects a granted file for one request; /output off disables exact-file output.") &&
            put_line(stream, "--document and the legacy --attach option register local text, worksheet, PDF page, image, WASM or .bin data.") &&
            put_line(stream, "--source records the supplied attribution without fetching it.") &&
            put_line(stream, "--source-confidence records 0 to 1 with up to six decimal places for a plain-text document with --source.") &&
@@ -344,6 +346,28 @@ static bool usage(FILE *stream)
 static const char *diagnostic(const char *locale, const char *ja, const char *en)
 {
     return strcmp(locale, "ja") == 0 ? ja : en;
+}
+
+static const char *exact_path_grant(const char *path,const char *const *paths,size_t count)
+{
+    if (!path) return NULL;
+    for (size_t i=0;i<count;++i)
+        if (!strcmp(path,paths[i])) return paths[i];
+    return NULL;
+}
+
+static bool exact_path_granted(const char *path,const char *const *paths,size_t count)
+{
+    return exact_path_grant(path,paths,count)!=NULL;
+}
+
+static bool add_exact_path_grant(const char *path,const char **paths,size_t *count)
+{
+    if (!path || !*path) return false;
+    if (exact_path_granted(path,paths,*count)) return true;
+    if (*count==MD_WEB_GRANT_LIMIT) return false;
+    paths[(*count)++]=path;
+    return true;
 }
 
 static bool append_path_component(char *path,size_t capacity,const char *component,char separator)
@@ -678,7 +702,10 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     bool branch_info=false;
     const char *effect_outbox = NULL;
     const char *effect_file = NULL;
+    const char *explicit_effect_file = NULL;
     const char *output_path = NULL;
+    const char *allowed_effect_files[MD_WEB_GRANT_LIMIT]={0};
+    size_t allowed_effect_file_count=0;
     const char *web_hosts[MD_WEB_GRANT_LIMIT], *news_feeds[MD_WEB_GRANT_LIMIT];
     size_t web_host_count = 0, news_feed_count = 0;
     size_t web_bytes=0, web_starts=0;
@@ -821,8 +848,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             effect_outbox = argv[++i];
         } else if (i + 1 < argc && (!strcmp(arg,"--effect-file") || !strcmp(arg,"--allow-write"))) {
             const char *value=argv[++i];
-            if (effect_file && strcmp(effect_file,value)) return MD_REJECTED;
-            effect_file=value;
+            if (!add_exact_path_grant(value,allowed_effect_files,&allowed_effect_file_count))
+                return MD_REJECTED;
+            if (!strcmp(arg,"--effect-file")) {
+                if (explicit_effect_file && strcmp(explicit_effect_file,value)) return MD_REJECTED;
+                explicit_effect_file=value;
+            }
         } else if (i + 1 < argc && !ocr_assets && !strcmp(arg,"--ocr-assets")) {
             ocr_assets = argv[++i];
         } else if (i + 1 < argc && document_count < sizeof attachments/sizeof *attachments &&
@@ -854,6 +885,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             return MD_ERROR;
         }
     }
+    effect_file=output_path ? output_path : explicit_effect_file ? explicit_effect_file :
+                allowed_effect_file_count ? allowed_effect_files[0] : NULL;
     char bundled_knowledge[MD_KNOWLEDGE_PATH_LIMIT];
     if (!knowledge_dir) {
         if (!md_knowledge_default_directory(bundled_knowledge,sizeof bundled_knowledge,
@@ -871,19 +904,19 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         return MD_ERROR;
     }
 
-    if (effect_outbox && (effect_file || output_path)) {
+    if (effect_outbox && allowed_effect_file_count) {
         (void)put_line(stderr,diagnostic(locale,
             "作用の出力先はディレクトリか正確なファイルのどちらか一つを指定してください。",
             "Grant either an effect outbox or one exact effect file, not both."));
         return MD_REJECTED;
     }
-    if (output_path && (!effect_file || strcmp(output_path,effect_file))) {
+    if (output_path && !exact_path_granted(output_path,allowed_effect_files,allowed_effect_file_count)) {
         (void)put_line(stderr,diagnostic(locale,
             "--output の保存先は --effect-file または --allow-write で許可した同一パスを指定してください。",
-            "--output must match the exact path granted with --effect-file or --allow-write."));
+            "--output must match an exact path granted with --effect-file or --allow-write."));
         return MD_REJECTED;
     }
-    bool effect_requested=effect_outbox || effect_file;
+    bool effect_requested=effect_outbox || allowed_effect_file_count;
 
     if (preview_mode) {
         if (browser_mode || actor_explicit || conversation_explicit || state_path || actor_root ||
@@ -1231,6 +1264,9 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
 
     bool output_json = output_format ? !strcmp(output_format,"jsonl") : structured;
+    const char *selected_output_path=effect_file;
+    const char *default_output_path=effect_file;
+    bool output_unresolved=false,output_one_shot=false;
     if (keyed) {
         if (input_id && allow_wasm_next) {
             md_session_allow_wasm_once(session);
@@ -1337,6 +1373,72 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             continue;
         }
 
+        if (!strncmp(line,"/output",7) &&
+            (!line[7] || line[7]==' ' || line[7]=='\t')) {
+            char *path=line+7;
+            while (*path==' ' || *path=='\t') ++path;
+            size_t path_size=strlen(path);
+            while (path_size && (path[path_size-1u]==' ' || path[path_size-1u]=='\t'))
+                path[--path_size]='\0';
+            if (path_size && path[0]=='"') {
+                if (path_size<2u || path[path_size-1u]!='"') path_size=0;
+                else {
+                    memmove(path,path+1u,path_size-2u);
+                    path_size-=2u;
+                    path[path_size]='\0';
+                }
+            }
+            const char *granted_path=path_size ? exact_path_grant(path,allowed_effect_files,
+                                                                  allowed_effect_file_count) : NULL;
+            if (!path_size) {
+                if (output_unresolved)
+                    (void)put_line(stderr,diagnostic(locale,
+                        "保存先が未確定です。許可済みパスで /output PATH を再指定してください。",
+                        "The output path is unresolved. Select a granted path with /output PATH."));
+                else if (selected_output_path) {
+                    char message[MD_RECORD_LIMIT+1];
+                    int n=snprintf(message,sizeof message,"次の発話の保存先: %s",selected_output_path);
+                    if (n>0 && (size_t)n<sizeof message) (void)put_line(stderr,message);
+                } else
+                    (void)put_line(stderr,diagnostic(locale,"保存先を指定するには /output PATH と入力してください。",
+                                                      "Select a granted output path with /output PATH."));
+            } else if (!allowed_effect_file_count) {
+                (void)put_line(stderr,diagnostic(locale,
+                    "保存先を使うには起動時に --allow-write PATH を指定してください。",
+                    "Grant an exact output path at startup with --allow-write PATH."));
+            } else if (!strcmp(path,"off")) {
+                if (md_session_select_effect_file(session,NULL)) {
+                    selected_output_path=NULL;
+                    output_one_shot=false;
+                    default_output_path=NULL;
+                    output_unresolved=false;
+                    (void)put_line(stderr,diagnostic(locale,"次の発話の保存指定を解除しました。",
+                                                      "The next output selection was cleared."));
+                } else {
+                    output_unresolved=true;
+                    (void)put_line(stderr,diagnostic(locale,
+                        "作用結果が未確定です。照合する許可済みパスを /output PATH で選んでください。",
+                        "An effect is unresolved. Select its granted path with /output PATH to reconcile it."));
+                }
+            } else if (!granted_path) {
+                output_unresolved=true;
+                (void)put_line(stderr,diagnostic(locale,
+                    "WRITE_PERMISSION_MISSING: 起動時に --allow-write で許可した保存先を指定してください。",
+                    "WRITE_PERMISSION_MISSING: select an exact path granted at startup with --allow-write."));
+            } else {
+                bool selected=md_session_select_effect_file(session,granted_path);
+                selected_output_path=granted_path;
+                output_one_shot=true;
+                output_unresolved=!selected;
+                (void)put_line(stderr,selected ? diagnostic(locale,"次の発話の保存先を選択しました。",
+                                                            "Selected the output path for the next request.") :
+                                                 diagnostic(locale,
+                                                            "保存結果を照合できません。/output PATH で同じ許可先を再指定してください。",
+                                                            "An output is unresolved. Re-select its granted path with /output PATH."));
+            }
+            continue;
+        }
+
         if (!strcmp(line,"/allow-exec")) {
             allow_wasm_next=false;
             if (choice && choice->held) {
@@ -1351,7 +1453,6 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             }
             continue;
         }
-
         bool purpose_request=choice && !document_count && !part_count && !leading_source &&
                              md_purpose_request(line);
         if (choice && !purpose_request && !strncmp(line,"/profile",8) &&
@@ -1367,6 +1468,12 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             }
             continue;
         }
+        if (output_unresolved) {
+            (void)put_line(stderr,diagnostic(locale,"入力を送信していません。保存先を /output PATH で確定してください。",
+                                              "Input was not sent. Resolve the output selection with /output PATH."));
+            exit_status=MD_REJECTED;
+            continue;
+        }
         bool allow_wasm_turn=allow_wasm_next;
         allow_wasm_next=false;
         if (choice && (choice->held || (purpose_request && !choice->selected))) {
@@ -1375,13 +1482,26 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
         }
         MdResult result = {0};
         MdStatus status;
+        bool submitted=false;
         if (purpose_request && !md_session_use_documents(session,&choice->profile,choice->ids)) {
             status=MD_REJECTED;
         } else {
             if (allow_wasm_turn) md_session_allow_wasm_once(session);
+            submitted=true;
             status=purpose_request ?
                 md_session_run_purpose(session,&choice->profile,choice->ids,line,&result) :
                 md_session_step(session,line,length,structured,&result);
+        }
+        if (submitted && output_one_shot) {
+            output_one_shot=false;
+            const char *restore=default_output_path;
+            if (md_session_select_effect_file(session,restore)) selected_output_path=restore;
+            else {
+                output_unresolved=true;
+                (void)put_line(stderr,diagnostic(locale,
+                    "作用結果が未確定です。照合する許可済みパスを /output PATH で選んでください。",
+                    "An effect is unresolved. Select its granted path with /output PATH to reconcile it."));
+            }
         }
         bool written = report_result(&result,status,trace,output_json,locale);
         md_result_release(&result);

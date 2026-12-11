@@ -4931,6 +4931,24 @@ bool md_session_set_news_feed(MdSession *s, const char *url) {
     return append_news_feed(s,url);
 }
 
+static bool reconcile_effect_boundary(MdSession *s,MdEffectPort *port)
+{
+    const char *boundary=md_effect_boundary(port);
+    for (size_t i=0;i<s->effect_count;++i) {
+        MdEffectRecord *effect=&s->effects[i];
+        if (effect->status==MD_EFFECT_UNKNOWN && !strcmp(effect->boundary,boundary) &&
+            observe_effect(s,effect,EFFECT_RECOVERED,NULL)!=MD_OK) return false;
+    }
+    return true;
+}
+
+static bool effect_outcome_unknown(const MdSession *s)
+{
+    for (size_t i=0;i<s->effect_count;++i)
+        if (s->effects[i].status==MD_EFFECT_UNKNOWN) return true;
+    return false;
+}
+
 static bool grant_effect_port(MdSession *s,MdEffectPort *port)
 {
     if (!s || !s->journal || s->effect_port || !port) {
@@ -4941,17 +4959,34 @@ static bool grant_effect_port(MdSession *s,MdEffectPort *port)
     /* A duplicate keyed request may only read its old outcome. Explicit
        reconciliation remains available as a new, authorized request. */
     if (s->request_port) return true;
-    const char *boundary = md_effect_boundary(s->effect_port);
-    for (size_t i = 0; i < s->effect_count; ++i) {
-        MdEffectRecord *effect = &s->effects[i];
-        if (effect->status == MD_EFFECT_UNKNOWN && !strcmp(effect->boundary,boundary) &&
-            observe_effect(s,effect,EFFECT_RECOVERED,NULL) != MD_OK) {
-            md_effect_close(s->effect_port);
-            s->effect_port = NULL;
-            return false;
-        }
+    if (!reconcile_effect_boundary(s,port)) {
+        md_effect_close(s->effect_port);
+        s->effect_port=NULL;
+        return false;
     }
     return true;
+}
+
+bool md_session_select_effect_file(MdSession *s,const char *path)
+{
+    if (!s || !s->journal || s->request_port) return false;
+    if (!path) {
+        if (effect_outcome_unknown(s)) return false;
+        md_effect_close(s->effect_port);
+        s->effect_port=NULL;
+        return true;
+    }
+    MdEffectPort *port=md_effect_open_file(path);
+    if (!port) return false;
+    MdEffectPort *previous=s->effect_port;
+    s->effect_port=port;
+    if (!reconcile_effect_boundary(s,port)) {
+        s->effect_port=previous;
+        md_effect_close(port);
+        return false;
+    }
+    md_effect_close(previous);
+    return !effect_outcome_unknown(s);
 }
 
 bool md_session_grant_effect_outbox(MdSession *s, const char *path)

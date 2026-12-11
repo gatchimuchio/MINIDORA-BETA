@@ -78,6 +78,7 @@ static inline bool md_attachment_binary_only(MdAttachmentKind kind) {
 }
 
 bool md_document_text_valid(const char *text,size_t bytes,bool multiline);
+bool md_session_select_effect_file(MdSession *session,const char *utf8_exact_local_file);
 
 typedef struct {
     size_t turn;
