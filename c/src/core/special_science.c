@@ -5432,7 +5432,7 @@ static bool select_science_binding(ScienceBinding *selected,MdWriter *input,
     if (!selected->item) {
         *selected=candidate;
         md_write_n(input,trial->buf,trial->len);
-        return true;
+        return input->ok;
     }
     return selected->operation==candidate.operation && selected->reference==candidate.reference &&
            selected->measure==candidate.measure && !strcmp(selected->item,candidate.item) &&
@@ -5460,78 +5460,77 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
             return choice_partition_question(pack,text,question,options,count,result);
     }
     MdWriter input={workspace->document,0,sizeof workspace->document,true};
-    MdWriter data=input;
-    ChoiceMeasure measure=COMPARE_SCALAR;
-    const ChoiceReference *reference=NULL;
     ScienceBinding selected={0};
     /* Direct questions can claim the shared model only when their typed binding
        is unique. Choices and archived questions retain the original order. */
-#define TRY_BINDING(reset,probability,operation,expression) do { \
+#define TRY_BINDING(probability,operation,expression) do { \
     if (unique || !selected.item) { \
-        if (unique) { \
-            data=(MdWriter){workspace->candidate,0,sizeof workspace->candidate,true}; \
-            measure=COMPARE_SCALAR; \
-            reference=NULL; \
-        } else if (reset) data=input; \
+        MdWriter data={workspace->candidate,0,sizeof workspace->candidate,true}; \
+        ChoiceMeasure measure=COMPARE_SCALAR; \
+        const ChoiceReference *reference=NULL; \
+        (void)measure; \
+        (void)reference; \
         const char *item=(expression); \
+        if (!data.ok) { \
+            result->reason="SCIENCE_RESOURCE_LIMIT"; \
+            return MD_OK; \
+        } \
         if (item) { \
             ScienceBinding candidate={item,reference, \
                 (probability) ? COMPARE_PROBABILITY : measure,(int)(operation)}; \
-            if (!unique) selected=candidate; \
-            else if (!data.ok || !select_science_binding(&selected,&input,candidate,&data)) { \
-                result->reason=data.ok ? "SCIENCE_QUESTION_AMBIGUOUS" : "SCIENCE_RESOURCE_LIMIT"; \
-                if (answer_item && data.ok) *answer_item="科学モデル選択"; \
+            if (!select_science_binding(&selected,&input,candidate,&data)) { \
+                result->reason=input.ok ? "SCIENCE_QUESTION_AMBIGUOUS" : "SCIENCE_RESOURCE_LIMIT"; \
+                if (answer_item && input.ok) *answer_item="科学モデル選択"; \
                 return MD_OK; \
             } \
         } \
     } \
 } while (0)
-#define TRY_MODEL(reset,expression) TRY_BINDING(reset,false,SCIENCE_MODEL_BINDING,expression)
-    TRY_BINDING(false,false,MD_SCIENCE_QUANTUM_EXPECTATION,choice_pauli(question,&data) ? "期待値" : NULL);
-    TRY_BINDING(true,true,MD_SCIENCE_SPECTRAL_PROBABILITY,choice_spectral(question,&data) ? "確率" : NULL);
-    TRY_MODEL(true,choice_relativistic_formula(question,&data,&measure));
-    TRY_MODEL(false,choice_field_formula(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_magnetic_model(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_quantum_spin(question,&data,&measure));
-    TRY_MODEL(false,choice_quantum_wave(question,&data,&measure));
-    TRY_MODEL(false,choice_anisotropic_oscillator(question,&data,&measure));
-    TRY_MODEL(false,choice_quantum_linewidth(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_larmor_formula(question,&data,&measure));
-    TRY_MODEL(false,choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_blackbody(question,&data,&measure));
-    TRY_MODEL(false,choice_black_hole(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_spectral_redshift(question,&data,&measure,workspace->numbers,orbital_quantities));
-    TRY_MODEL(false,choice_orbit_scaling(question,&data,&measure,linked_observations,orbital_quantities));
-    TRY_MODEL(false,choice_orbit_transit(question,&data,&measure,orbital_quantities));
-    TRY_MODEL(false,choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations));
-    TRY_MODEL(true,choice_ising_parameters(question,&data) ? "式" : NULL);
-    TRY_MODEL(false,choice_complex_distribution(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_complex_formation(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_acid_base(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_hydroxide_dissolution(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_measurement_trend(question,&data,&measure,workspace->numbers));
-    TRY_MODEL(false,choice_mass_dimension(question,&data,&measure));
-    TRY_MODEL(false,choice_magnetic_source(question,&data,&measure));
-    TRY_MODEL(false,choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference));
-    TRY_MODEL(false,choice_loop_count(question,&data,workspace->numbers));
-    TRY_MODEL(false,choice_model(question,&data,&measure,conditional,grouped_binary));
-    TRY_MODEL(true,choice_probability_model(question,&data,&measure));
-    TRY_MODEL(false,choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,
-                                             conditional,workspace->numbers));
-    TRY_MODEL(true,choice_radial_flux(question,&data,&measure,conditional));
+#define TRY_MODEL(expression) TRY_BINDING(false,SCIENCE_MODEL_BINDING,expression)
+    TRY_BINDING(false,MD_SCIENCE_QUANTUM_EXPECTATION,choice_pauli(question,&data) ? "期待値" : NULL);
+    TRY_BINDING(true,MD_SCIENCE_SPECTRAL_PROBABILITY,choice_spectral(question,&data) ? "確率" : NULL);
+    TRY_MODEL(choice_relativistic_formula(question,&data,&measure));
+    TRY_MODEL(choice_field_formula(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_magnetic_model(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_quantum_spin(question,&data,&measure));
+    TRY_MODEL(choice_quantum_wave(question,&data,&measure));
+    TRY_MODEL(choice_anisotropic_oscillator(question,&data,&measure));
+    TRY_MODEL(choice_quantum_linewidth(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_larmor_formula(question,&data,&measure));
+    TRY_MODEL(choice_kinetic_uncertainty(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_blackbody(question,&data,&measure));
+    TRY_MODEL(choice_black_hole(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_spectral_redshift(question,&data,&measure,workspace->numbers,orbital_quantities));
+    TRY_MODEL(choice_orbit_scaling(question,&data,&measure,linked_observations,orbital_quantities));
+    TRY_MODEL(choice_orbit_transit(question,&data,&measure,orbital_quantities));
+    TRY_MODEL(choice_stellar_observation(question,&data,&measure,workspace->numbers,linked_observations));
+    TRY_MODEL(choice_ising_parameters(question,&data) ? "式" : NULL);
+    TRY_MODEL(choice_complex_distribution(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_complex_formation(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_acid_base(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_hydroxide_dissolution(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_measurement_trend(question,&data,&measure,workspace->numbers));
+    TRY_MODEL(choice_mass_dimension(question,&data,&measure));
+    TRY_MODEL(choice_magnetic_source(question,&data,&measure));
+    TRY_MODEL(choice_forward_scattering(question,&data,&measure,workspace->numbers,&reference));
+    TRY_MODEL(choice_loop_count(question,&data,workspace->numbers));
+    TRY_MODEL(choice_model(question,&data,&measure,conditional,grouped_binary));
+    TRY_MODEL(choice_probability_model(question,&data,&measure));
+    TRY_MODEL(choice_quantitative_model(question,&data,&measure,extended ? &reference : NULL,
+                                       conditional,workspace->numbers));
+    TRY_MODEL(choice_radial_flux(question,&data,&measure,conditional));
 #undef TRY_MODEL
 #undef TRY_BINDING
-    if (unique) data=input;
     const char *answer=selected.item;
-    if (!answer || !data.ok) {
+    if (!answer || !input.ok) {
         result->reason = "SCIENCE_CHOICE_MODEL_UNRESOLVED";
         return MD_OK;
     }
-    measure=selected.measure;
-    reference=selected.reference;
+    ChoiceMeasure measure=selected.measure;
+    const ChoiceReference *reference=selected.reference;
     MdJson *parsed=&workspace->parsed;
     MdMathResult *computed=&workspace->computed;
-    if (!md_json_parse_document(parsed,data.buf,data.len,NULL)) return MD_ERROR;
+    if (!md_json_parse_document(parsed,input.buf,input.len,NULL)) return MD_ERROR;
     MdStatus status=selected.operation==SCIENCE_MODEL_BINDING ?
         md_science_model(pack,parsed,0,observations,computed) :
         md_science_evaluate(parsed,0,(MdScienceOperation)selected.operation,computed);
