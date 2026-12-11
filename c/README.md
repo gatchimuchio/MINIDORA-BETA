@@ -138,7 +138,7 @@ Use `Read JSON pointer "/items/0/amount" from the document and multiply it by 2.
 
 The same CLI handles exact statistics over a JSON numeric array and finite distributions or linear systems from structured source data. `Generate a function from 「{"specification":{"name":"step","parameters":["x"],"expression":"x * 2 + 1"}}」.` generates a function with a bounded expression. `Evaluate the function judgment-1 with 「{"arguments":{"x":3}}」.` refers to that result. The C runtime reads and evaluates this subset of Python syntax locally. Generation reports verification as pending. Verification tests only the specified cases.
 
-Historical compatibility remains in progress. The default finite code grammar evaluates signed magnitudes up to 256 bits, typed collections, bounded statements, and function verification. Earlier saved conversations retain their recorded evaluation grammar.
+Historical compatibility remains in progress. The default finite code grammar evaluates signed magnitudes up to 544 bits (including 80-digit literals and their pairwise products), typed collections, bounded statements, and function verification. Earlier saved conversations retain their recorded evaluation grammar.
 
 
 ## Sources, documents and scientific models

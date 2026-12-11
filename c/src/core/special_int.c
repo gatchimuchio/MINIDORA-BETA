@@ -58,7 +58,7 @@ bool md_int_accumulate(MdCodeInteger *value, uint32_t base, uint32_t digit)
     return true;
 }
 
-/* Also works with one implicit borrow from a ninth word during division. */
+/* Also works with one implicit borrow beyond the stored magnitude during division. */
 static void subtract_magnitude(MdCodeInteger *left, const MdCodeInteger *right)
 {
     uint64_t borrow=0;

@@ -4,10 +4,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MD_CODE_INTEGER_WORDS 8
-#define MD_CODE_INTEGER_DECIMAL 80
+#define MD_CODE_INTEGER_WORDS 17
+#define MD_CODE_INTEGER_DECIMAL 166
 
-/* Signed integer with a 256-bit magnitude and a single representation for zero. */
+/* Signed 544-bit magnitude; 80-digit inputs and their product fit exactly. */
 typedef struct {
     uint32_t words[MD_CODE_INTEGER_WORDS];
     bool negative;
