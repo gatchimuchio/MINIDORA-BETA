@@ -120,6 +120,10 @@ static bool delimiter_at(Slice text,size_t offset,const char *word)
     bool english=true;
     for (size_t i=0;i<bytes;++i) {
         unsigned char expected=(unsigned char)word[i], actual=(unsigned char)text.text[offset+i];
+        if (expected==' ') {
+            if (actual!=' ') return false;
+            continue;
+        }
         if (!((expected>='a' && expected<='z') || (expected>='A' && expected<='Z'))) {
             english=false;
             break;
@@ -974,11 +978,37 @@ static const char *const conditional[]={
 
 typedef struct { Slice first, second; bool reverse, necessary; } ImplicationParts;
 
+static bool remove_english_word(Slice *text,const char *word);
+
 static CutStatus implication_parts(Slice formula, bool strict, ImplicationParts *out)
 {
-    static const char *const purpose[]={"ためには"};
+    static const char *const english_only[] = {"only if"};
     Cut cut;
-    CutStatus status=cut_at(formula,purpose,sizeof purpose/sizeof *purpose,&cut);
+    CutStatus status=cut_at(formula,english_only,sizeof english_only/sizeof *english_only,&cut);
+    if (status==BAD_GROUP) return status;
+    if (status==CUT_FOUND) {
+        Slice result=trim(section(formula,0,cut.offset));
+        Slice requirement=continuation(section(formula,cut.offset+cut.width,formula.bytes));
+        if (!result.bytes || !requirement.bytes) return BAD_GROUP;
+        *out=(ImplicationParts){result,requirement,true,true};
+        return CUT_FOUND;
+    }
+    Slice english_condition=formula;
+    if (remove_english_word(&english_condition,"if")) {
+        static const char *const then_word[] = {"then"};
+        status=cut_at(english_condition,then_word,sizeof then_word/sizeof *then_word,&cut);
+        if (status!=CUT_FOUND) return BAD_GROUP;
+        Slice condition=trim(section(english_condition,0,cut.offset));
+        (void)remove_suffix(&condition,",");
+        condition=trim(condition);
+        Slice conclusion=continuation(section(english_condition,cut.offset+cut.width,
+                                             english_condition.bytes));
+        if (!condition.bytes || !conclusion.bytes) return BAD_GROUP;
+        *out=(ImplicationParts){condition,conclusion,false,false};
+        return CUT_FOUND;
+    }
+    static const char *const purpose[]={"ためには"};
+    status=cut_at(formula,purpose,sizeof purpose/sizeof *purpose,&cut);
     if (status==BAD_GROUP) return status;
     if (status==CUT_FOUND) {
         static const char *const endings[]={"が必要である","は必要である","が必要です","は必要です","が必要","は必要"};
