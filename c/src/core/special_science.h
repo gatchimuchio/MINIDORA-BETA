@@ -40,7 +40,8 @@ MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
 /* Resolve a science question with consecutive A), B), ... choices.
    SCIENCE_CHOICE_CONDITIONAL supplies a result for presentation only. */
 MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, bool extended,
-                           bool conditional,MdScienceObservations observations,MdMathResult *result);
+                           bool conditional,MdScienceObservations observations,
+                           MdScienceInputProfile profile,MdMathResult *result);
 
 /* Bind a question to the same model used by choice evaluation.
    An answer item is set when the model and requested quantity were identified. */

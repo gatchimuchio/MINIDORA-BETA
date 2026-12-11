@@ -8748,7 +8748,8 @@ static MdStatus evaluate_science_choice_source(const RequestContext *ctx,const C
                                      source->end-source->begin,
                                      ctx->grammar>=MD_INPUT_C70_R10,
                                      ctx->grammar>=MD_INPUT_C70_R48,
-                                     science_observations(ctx->grammar),result);
+                                     science_observations(ctx->grammar),
+                                     science_input_profile(ctx->grammar),result);
     if (status==MD_REJECTED) {
         *reason="ANALYSIS_INPUT_INVALID";
         return MD_OK;

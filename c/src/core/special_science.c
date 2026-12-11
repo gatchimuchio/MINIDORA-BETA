@@ -5711,10 +5711,10 @@ static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bo
 }
 
 MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool extended,
-                           bool conditional,MdScienceObservations observations,MdMathResult *result)
+                           bool conditional,MdScienceObservations observations,
+                           MdScienceInputProfile profile,MdMathResult *result)
 {
-    return science_text(pack,text,length,extended,conditional,observations,
-                        MD_SCIENCE_INPUT_LEGACY,result,NULL);
+    return science_text(pack,text,length,extended,conditional,observations,profile,result,NULL);
 }
 
 MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
