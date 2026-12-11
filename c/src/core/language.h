@@ -55,10 +55,16 @@ typedef enum {
     MD_LANGUAGE_CONTENT_NONE, MD_LANGUAGE_CONTENT_SPEECH, MD_LANGUAGE_CONTENT_BELIEF
 } MdLanguageContentKind;
 
-/* Resolve a Japanese finite/progressive or English finite content verb through
-   the shared verb frames. The result classifies its frame, not its truth. */
+typedef struct {
+    MdLanguageContentKind kind;
+    bool past, negative;
+    size_t predicate_begin, predicate_end;
+} MdLanguageContentFrame;
+
+/* Resolve a Japanese content predicate or an English clause through the shared
+   verb frames. The result classifies its frame, not the quoted content's truth. */
 bool md_language_content_frame(const char *surface, size_t bytes, bool english,
-                               MdLanguageContentKind *kind, bool *past);
+                               MdLanguageContentFrame *frame);
 
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_GROUNDING_LIMIT MD_CHAT_RESULT_LIMIT

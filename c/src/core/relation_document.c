@@ -1169,7 +1169,7 @@ static uint32_t write_formula_node(MdWriter *w, const MdRelDocHeader *header, co
 
 typedef enum { ATTRIBUTION_SPEECH, ATTRIBUTION_PAST_SPEECH, ATTRIBUTION_BELIEF,
                ATTRIBUTION_PAST_BELIEF, ATTRIBUTION_HEARSAY } AttributionKind;
-typedef struct { Slice speaker, body, label; AttributionKind kind; } AttributionParts;
+typedef struct { Slice speaker, body, label; AttributionKind kind; bool negative; } AttributionParts;
 
 static const char *attribution_name(AttributionKind kind)
 {
@@ -1177,14 +1177,15 @@ static const char *attribution_name(AttributionKind kind)
     return (unsigned)kind<sizeof names/sizeof *names ? names[kind] : NULL;
 }
 
-static bool attribution_kind(Slice ending, AttributionKind *out)
+static bool attribution_kind(Slice ending, AttributionKind *out, bool *negative)
 {
     if (!remove_prefix(&ending,"と")) return false;
-    MdLanguageContentKind kind;
-    bool past;
-    if (!md_language_content_frame(ending.text,ending.bytes,false,&kind,&past)) return false;
-    *out=kind==MD_LANGUAGE_CONTENT_SPEECH ? (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
-                                            (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+    MdLanguageContentFrame frame;
+    if (!md_language_content_frame(ending.text,ending.bytes,false,&frame)) return false;
+    *out=frame.kind==MD_LANGUAGE_CONTENT_SPEECH ?
+        (frame.past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+        (frame.past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+    *negative=frame.negative;
     return true;
 }
 
@@ -1246,7 +1247,7 @@ static CutStatus english_source_attribution_parts(Slice text,AttributionParts *o
     Slice speaker=trim(section(source,0,separator.offset));
     Slice body=strip_sentence_mark(trim(section(source,separator.offset+separator.width,source.bytes)));
     if (!speaker.bytes || !body.bytes) return BAD_GROUP;
-    *out=(AttributionParts){speaker,body,text,ATTRIBUTION_HEARSAY};
+    *out=(AttributionParts){speaker,body,text,ATTRIBUTION_HEARSAY,false};
     return CUT_FOUND;
 }
 
@@ -1262,55 +1263,37 @@ static CutStatus english_attribution_parts(Slice text,AttributionParts *out)
     if (quoted_status==CUT_FOUND) {
         while (tail.bytes && (tail.text[0]==',' || tail.text[0]==':' || tail.text[0]==';'))
             tail=trim(section(tail,1u,tail.bytes));
-        for (size_t begin=0;begin<tail.bytes;) {
-            if (!ascii_letter(tail.text[begin])) { ++begin; continue; }
-            size_t end=begin+1u;
-            while (end<tail.bytes && ascii_letter(tail.text[end])) ++end;
-            MdLanguageContentKind content;
-            bool past;
-            if (!md_language_content_frame(tail.text+begin,end-begin,true,&content,&past)) {
-                begin=end;
-                continue;
-            }
-            Slice before=trim(section(tail,0,begin));
-            Slice after=strip_sentence_mark(trim(section(tail,end,tail.bytes)));
+        MdLanguageContentFrame frame;
+        if (tail.bytes && md_language_content_frame(tail.text,tail.bytes,true,&frame)) {
+            Slice before=trim(section(tail,0,frame.predicate_begin));
+            Slice after=strip_sentence_mark(trim(section(tail,frame.predicate_end,tail.bytes)));
             if (before.bytes && after.bytes) return BAD_GROUP;
             Slice speaker=before.bytes ? before : after;
             if (!speaker.bytes) return BAD_GROUP;
-            AttributionKind kind=content==MD_LANGUAGE_CONTENT_SPEECH ?
-                (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
-                (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
-            *out=(AttributionParts){speaker,quoted,section(text,tail_offset,text.bytes),kind};
+            AttributionKind kind=frame.kind==MD_LANGUAGE_CONTENT_SPEECH ?
+                (frame.past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+                (frame.past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+            *out=(AttributionParts){speaker,quoted,section(text,tail_offset,text.bytes),kind,frame.negative};
             return CUT_FOUND;
         }
     }
     if (!text.bytes || !ascii_letter(text.text[0])) return NO_CUT;
-    for (size_t begin=0;begin<text.bytes;) {
-        if (!ascii_letter(text.text[begin])) { ++begin; continue; }
-        size_t end=begin+1u;
-        while (end<text.bytes && ascii_letter(text.text[end])) ++end;
-        MdLanguageContentKind content;
-        bool past;
-        if (!md_language_content_frame(text.text+begin,end-begin,true,&content,&past)) {
-            begin=end;
-            continue;
-        }
-        Slice speaker=trim(section(text,0,begin));
-        Slice report=trim(section(text,end,text.bytes));
-        while (report.bytes && (report.text[0]==',' || report.text[0]==':' || report.text[0]==';'))
-            report=trim(section(report,1u,report.bytes));
-        (void)remove_english_word(&report,"that");
-        Slice body;
-        if (!quote_group(report,&body)) body=report;
-        body=strip_sentence_mark(body);
-        if (!speaker.bytes || !body.bytes) return BAD_GROUP;
-        AttributionKind kind=content==MD_LANGUAGE_CONTENT_SPEECH ?
-            (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
-            (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
-        *out=(AttributionParts){speaker,body,section(text,begin,text.bytes),kind};
-        return CUT_FOUND;
-    }
-    return NO_CUT;
+    MdLanguageContentFrame frame;
+    if (!md_language_content_frame(text.text,text.bytes,true,&frame)) return NO_CUT;
+    Slice speaker=trim(section(text,0,frame.predicate_begin));
+    Slice report=trim(section(text,frame.predicate_end,text.bytes));
+    while (report.bytes && (report.text[0]==',' || report.text[0]==':' || report.text[0]==';'))
+        report=trim(section(report,1u,report.bytes));
+    (void)remove_english_word(&report,"that");
+    Slice body;
+    if (!quote_group(report,&body)) body=report;
+    body=strip_sentence_mark(body);
+    if (!speaker.bytes || !body.bytes) return BAD_GROUP;
+    AttributionKind kind=frame.kind==MD_LANGUAGE_CONTENT_SPEECH ?
+        (frame.past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+        (frame.past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+    *out=(AttributionParts){speaker,body,section(text,frame.predicate_begin,text.bytes),kind,frame.negative};
+    return CUT_FOUND;
 }
 
 static CutStatus attribution_parts(Slice text, bool inherited_speaker, AttributionParts *out)
@@ -1327,17 +1310,19 @@ static CutStatus attribution_parts(Slice text, bool inherited_speaker, Attributi
         Slice report=trim(rest);
         if (!starts(report,"「") && !starts(report,"『")) continue;
         AttributionKind kind=ATTRIBUTION_HEARSAY;
+        bool negative=false;
         Slice quoted=report, body;
         if (marker.tag!=0) {
             static const char *const report_suffix[]={"と"};
             Cut ending;
             if (cut_at(report,report_suffix,1u,&ending)!=CUT_FOUND) return BAD_GROUP;
             quoted=trim(section(report,0,ending.offset));
-            if (!attribution_kind(trim(section(report,ending.offset,report.bytes)),&kind)) return BAD_GROUP;
+            if (!attribution_kind(trim(section(report,ending.offset,report.bytes)),&kind,&negative))
+                return BAD_GROUP;
         }
         if (!quote_group(quoted,&body)) return BAD_GROUP;
         *out=(AttributionParts){trim(section(text,0,speaker_end)),body,
-                               section(text,speaker_end,text.bytes),kind};
+                               section(text,speaker_end,text.bytes),kind,negative};
         return CUT_FOUND;
     }
     if (status==NO_CUT && inherited_speaker && (starts(text,"「") || starts(text,"『"))) {
@@ -1348,8 +1333,9 @@ static CutStatus attribution_parts(Slice text, bool inherited_speaker, Attributi
         Slice body, quoted=trim(section(text,0,ending.offset));
         Slice tail=trim(section(text,ending.offset,text.bytes));
         AttributionKind kind;
-        if (!quote_group(quoted,&body) || !attribution_kind(tail,&kind)) return BAD_GROUP;
-        *out=(AttributionParts){(Slice){0},body,tail,kind};
+        bool negative=false;
+        if (!quote_group(quoted,&body) || !attribution_kind(tail,&kind,&negative)) return BAD_GROUP;
+        *out=(AttributionParts){(Slice){0},body,tail,kind,negative};
         return CUT_FOUND;
     }
     return status;
@@ -1404,7 +1390,7 @@ static int read_attribution(const MdRelDocHeader *header, MdRelDocLocalNames *na
                     (void)formula_append(out,&out->nodes[root],clauses[i]);
         }
     }
-    GroundAtom claim={.count=1u,.has_subject=true};
+    GroundAtom claim={.count=1u,.negative=parts->negative,.has_subject=true};
     if (root>=0 && !attribution_key(header,out,root,parts,time,claim.relation)) {
         out->limited=true;
         root=-1;

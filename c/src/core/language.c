@@ -1653,15 +1653,18 @@ static bool exact_japanese_form(Slice surface, const char *form)
     return surface.bytes==bytes && !memcmp(surface.text,form,bytes);
 }
 
-static bool japanese_content_form(const Verb *verb, Slice surface, bool *past)
+static bool japanese_content_form(const Verb *verb, Slice surface, bool *past, bool *negative)
 {
     char form[128], te[128], auxiliary_form[128], compound[256];
     for (int tense=PRESENT;tense<=PAST;++tense) {
-        for (unsigned polite=0;polite<2u;++polite) {
-            japanese_finite(form,verb,(Tense)tense,false,polite!=0,STATEMENT);
-            if (exact_japanese_form(surface,form)) {
-                *past=tense==PAST;
-                return true;
+        for (unsigned neg=0;neg<2u;++neg) {
+            for (unsigned polite=0;polite<2u;++polite) {
+                japanese_finite(form,verb,(Tense)tense,neg!=0,polite!=0,STATEMENT);
+                if (exact_japanese_form(surface,form)) {
+                    *past=tense==PAST;
+                    *negative=neg!=0;
+                    return true;
+                }
             }
         }
     }
@@ -1679,27 +1682,31 @@ static bool japanese_content_form(const Verb *verb, Slice surface, bool *past)
 
     Verb auxiliary={.ja="いる",.conjugation=V_ICHIDAN};
     for (int tense=PRESENT;tense<=PAST;++tense) {
-        for (unsigned polite=0;polite<2u;++polite) {
-            japanese_finite(auxiliary_form,&auxiliary,(Tense)tense,false,polite!=0,STATEMENT);
-            int written=snprintf(compound,sizeof compound,"%s%s",te,auxiliary_form);
-            if (written<0 || (size_t)written>=sizeof compound || !exact_japanese_form(surface,compound)) continue;
-            *past=tense==PAST;
-            return true;
+        for (unsigned neg=0;neg<2u;++neg) {
+            for (unsigned polite=0;polite<2u;++polite) {
+                japanese_finite(auxiliary_form,&auxiliary,(Tense)tense,neg!=0,polite!=0,STATEMENT);
+                int written=snprintf(compound,sizeof compound,"%s%s",te,auxiliary_form);
+                if (written<0 || (size_t)written>=sizeof compound || !exact_japanese_form(surface,compound))
+                    continue;
+                *past=tense==PAST;
+                *negative=neg!=0;
+                return true;
+            }
         }
     }
     return false;
 }
 
 static bool english_content_frame(const char *surface,size_t bytes,
-                                  MdLanguageContentKind *kind,bool *past);
+                                  MdLanguageContentFrame *frame);
 
 bool md_language_content_frame(const char *surface,size_t bytes,bool english,
-                               MdLanguageContentKind *kind,bool *past)
+                               MdLanguageContentFrame *frame)
 {
-    if (!surface || !bytes || !kind || !past) return false;
-    if (english) return english_content_frame(surface,bytes,kind,past);
+    if (!surface || !bytes || !frame) return false;
+    if (english) return english_content_frame(surface,bytes,frame);
     Slice form={surface,bytes};
-    bool found=false, unique=true, selected_past=false;
+    bool found=false, unique=true, selected_past=false, selected_negative=false;
     MdLanguageContentKind selected=MD_LANGUAGE_CONTENT_NONE;
     for (size_t table=0;table<2u;++table) {
         const Verb *inventory=table ? contextual_verbs : verbs;
@@ -1708,21 +1715,22 @@ bool md_language_content_frame(const char *surface,size_t bytes,bool english,
         for (size_t i=0;i<count;++i) {
             const Verb *verb=&inventory[i];
             unsigned flags=verb->flags & (VB_CONTENT_SPEECH|VB_CONTENT_BELIEF);
-            bool candidate_past;
+            bool candidate_past, candidate_negative;
             if (!verb->ja || !flags || flags==(VB_CONTENT_SPEECH|VB_CONTENT_BELIEF) ||
-                !japanese_content_form(verb,form,&candidate_past)) continue;
+                !japanese_content_form(verb,form,&candidate_past,&candidate_negative)) continue;
             MdLanguageContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_LANGUAGE_CONTENT_SPEECH :
                                                                           MD_LANGUAGE_CONTENT_BELIEF;
             if (!found) {
                 selected=candidate;
                 selected_past=candidate_past;
+                selected_negative=candidate_negative;
                 found=true;
-            } else if (selected!=candidate || selected_past!=candidate_past) unique=false;
+            } else if (selected!=candidate || selected_past!=candidate_past ||
+                       selected_negative!=candidate_negative) unique=false;
         }
     }
     if (!found || !unique) return false;
-    *kind=selected;
-    *past=selected_past;
+    *frame=(MdLanguageContentFrame){selected,selected_past,selected_negative,0u,bytes};
     return true;
 }
 
@@ -5864,40 +5872,91 @@ static bool english_verb_inflection_matches(const Verb *verb, Slice form)
     return folded(form,progressive) || english_participle_matches(verb,form);
 }
 
-static bool english_content_frame(const char *surface,size_t bytes,
-                                  MdLanguageContentKind *kind,bool *past)
+static bool english_letter(char c)
 {
-    Slice form={surface,bytes};
-    MdLanguageContentKind selected=MD_LANGUAGE_CONTENT_NONE;
-    bool selected_past=false,found=false,unique=true;
-    for (size_t table=0;table<2u;++table) {
-        const Verb *inventory=table ? contextual_verbs : verbs;
-        size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
-                             sizeof verbs/sizeof *verbs;
-        for (size_t i=0;i<count;++i) {
-            const Verb *verb=&inventory[i];
-            unsigned flags=verb->flags & (VB_CONTENT_SPEECH|VB_CONTENT_BELIEF);
-            if (!verb->en || !verb->past || !flags || flags==(VB_CONTENT_SPEECH|VB_CONTENT_BELIEF) ||
-                (verb->flags & VB_JAPANESE_ONLY)) continue;
-            char present[32];
-            english_finite(present,verb,PRESENT,true);
-            bool present_form=folded(form,verb->en) || folded(form,present);
-            bool past_form=strcmp(verb->en,verb->past) && folded(form,verb->past);
-            if (!present_form && !past_form) continue;
-            MdLanguageContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_LANGUAGE_CONTENT_SPEECH :
-                                                                          MD_LANGUAGE_CONTENT_BELIEF;
-            bool candidate_past=!present_form && past_form;
-            if (!found) {
-                selected=candidate;
-                selected_past=candidate_past;
-                found=true;
-            } else if (selected!=candidate || selected_past!=candidate_past) unique=false;
+    return (c>='A' && c<='Z') || (c>='a' && c<='z');
+}
+
+static bool english_word_char(char c)
+{
+    return english_letter(c) || c=='\'';
+}
+
+static bool previous_english_word(const char *text,size_t before,size_t *begin,size_t *end)
+{
+    size_t at=before;
+    while (at && !english_letter(text[at-1u])) --at;
+    *end=at;
+    while (at && english_word_char(text[at-1u])) --at;
+    *begin=at;
+    return *begin<*end;
+}
+
+static bool english_content_frame(const char *surface,size_t bytes,
+                                 MdLanguageContentFrame *frame)
+{
+    for (size_t begin=0;begin<bytes;) {
+        if (!english_letter(surface[begin])) { ++begin; continue; }
+        size_t end=begin+1u;
+        while (end<bytes && english_word_char(surface[end])) ++end;
+        Slice form={surface+begin,end-begin};
+        MdLanguageContentKind selected=MD_LANGUAGE_CONTENT_NONE;
+        bool selected_past=false, found=false, unique=true;
+        for (size_t table=0;table<2u;++table) {
+            const Verb *inventory=table ? contextual_verbs : verbs;
+            size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
+                                 sizeof verbs/sizeof *verbs;
+            for (size_t i=0;i<count;++i) {
+                const Verb *verb=&inventory[i];
+                unsigned flags=verb->flags & (VB_CONTENT_SPEECH|VB_CONTENT_BELIEF);
+                if (!verb->en || !verb->past || !flags || flags==(VB_CONTENT_SPEECH|VB_CONTENT_BELIEF) ||
+                    (verb->flags & VB_JAPANESE_ONLY)) continue;
+                char present[32];
+                english_finite(present,verb,PRESENT,true);
+                bool present_form=folded(form,verb->en) || folded(form,present);
+                bool past_form=strcmp(verb->en,verb->past) && folded(form,verb->past);
+                if (!present_form && !past_form) continue;
+                MdLanguageContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_LANGUAGE_CONTENT_SPEECH :
+                                                                              MD_LANGUAGE_CONTENT_BELIEF;
+                bool candidate_past=!present_form && past_form;
+                if (!found) {
+                    selected=candidate;
+                    selected_past=candidate_past;
+                    found=true;
+                } else if (selected!=candidate || selected_past!=candidate_past) unique=false;
+            }
         }
+        if (!found) { begin=end; continue; }
+        if (!unique) return false;
+
+        size_t predicate_begin=begin, previous_begin=0u, previous_end=0u;
+        bool negative=false, past=selected_past;
+        if (previous_english_word(surface,begin,&previous_begin,&previous_end)) {
+            Slice previous={surface+previous_begin,previous_end-previous_begin};
+            size_t prior_begin=0u, prior_end=0u;
+            bool prior_exists=previous_english_word(surface,previous_begin,&prior_begin,&prior_end);
+            Slice prior=prior_exists ? (Slice){surface+prior_begin,prior_end-prior_begin} : (Slice){0};
+            if (folded(previous,"not")) {
+                if (folded(prior,"did")) {
+                    past=true; negative=true; predicate_begin=prior_begin;
+                } else if (folded(prior,"do") || folded(prior,"does")) {
+                    past=false; negative=true; predicate_begin=prior_begin;
+                }
+                else return false;
+            } else if (folded(previous,"didn't")) {
+                past=true; negative=true; predicate_begin=previous_begin;
+            } else if (folded(previous,"don't") || folded(previous,"doesn't")) {
+                past=false; negative=true; predicate_begin=previous_begin;
+            } else if (folded(previous,"did")) {
+                past=true; predicate_begin=previous_begin;
+            } else if (folded(previous,"do") || folded(previous,"does")) {
+                past=false; predicate_begin=previous_begin;
+            }
+        }
+        *frame=(MdLanguageContentFrame){selected,past,negative,predicate_begin,end};
+        return true;
     }
-    if (!found || !unique) return false;
-    *kind=selected;
-    *past=selected_past;
-    return true;
+    return false;
 }
 
 bool md_language_english_verb_frame(const char *surface, size_t bytes,
