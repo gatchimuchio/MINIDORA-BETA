@@ -7520,7 +7520,6 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         ReferenceUse used={.sentence_text=statement,.sentence_begin=span.begin};
         const Discourse *context=(discourse.count || discourse.saturated) ? &discourse : NULL;
         if (!parse_document_sentence(source,&grammar,context,&source_english,&used,&sentence)) {
-            reset_discourse(&discourse);
             continue;
         }
         Discourse candidate_context=discourse;
@@ -8781,19 +8780,16 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         if (!known && operation == MD_LANGUAGE_TRANSLATE)
             known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,sentence,piece);
         ++out->count;
-        if (options->discourse) {
-            if (known) {
-                piece->antecedent = used.previous;
-                piece->antecedent_clause = used.clause;
-                piece->tense_basis = used.tense_basis;
-                if (used.transition.bytes) {
-                    piece->leading_link = used.transition_link;
-                    piece->link_source = absolute_span(source,used.transition);
-                }
-                remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
-            } else {
-                reset_discourse(&discourse);
+        /* Only a resolved sentence can replace the accepted conversation context. */
+        if (options->discourse && known) {
+            piece->antecedent = used.previous;
+            piece->antecedent_clause = used.clause;
+            piece->tense_basis = used.tense_basis;
+            if (used.transition.bytes) {
+                piece->leading_link = used.transition_link;
+                piece->link_source = absolute_span(source,used.transition);
             }
+            remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
         }
         int source_language = known ? (int)english_parsed : language_hint(original);
         MdLanguageOptions presentation = *options;
