@@ -302,7 +302,7 @@ bool md_web_media_supported(const char *media_type)
 {
     static const char *const supported[] = {
         "text/plain", "application/json", "text/html", "application/atom+xml",
-        "application/rss+xml", "application/xml", "text/xml"
+        "application/rss+xml", "application/xml", "text/xml", "application/pdf"
     };
     if (media_type == NULL) return false;
     for (size_t i = 0; i < sizeof supported / sizeof supported[0]; ++i) {
@@ -340,8 +340,9 @@ bool md_web_public_ipv6(const unsigned char *p)
            !(p[0] == 0x3f && p[1] == 0xff && (p[2] & 0xf0) == 0);
 }
 
-bool md_web_entity_text(const char *body, size_t bytes, bool ascii_only, bool markup)
+bool md_web_entity_text(const char *media_type,const char *body,size_t bytes,bool ascii_only,bool markup)
 {
+    if (media_type && !strcmp(media_type,"application/pdf")) return body && bytes;
     if (!md_utf8_valid(body, bytes) ||
         (!markup && bytes >= 3 && memcmp(body, "\xef\xbb\xbf", 3) == 0)) return false;
     for (size_t i = 0; i < bytes; ++i) {
@@ -852,7 +853,7 @@ static MdWebStatus receive_body(HINTERNET request, WebAsync *async, ULONGLONG de
             if (count == 0) return MD_WEB_EMPTY;
             bool markup = strcmp(result->media_type, "text/plain") != 0 &&
                           strcmp(result->media_type, "application/json") != 0;
-            if (!md_web_entity_text(body, count, ascii_only, markup)) return MD_WEB_INVALID;
+            if (!md_web_entity_text(result->media_type,body,count,ascii_only,markup)) return MD_WEB_INVALID;
             if (!md_web_body_sha256(body, count, result->content_sha256)) {
                 return md_web_transport_failure(result, MD_WEB_INVALID, "digest", 0);
             }
@@ -971,7 +972,7 @@ static MdWebStatus fetch_https(const WebAddress *parsed, MdWebResult *result, un
         } else {
             connection = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
             if (connection != NULL) {
-                const wchar_t *accept[] = {L"text/plain", L"application/json", L"text/html",
+                const wchar_t *accept[] = {L"text/plain", L"application/json", L"text/html",L"application/pdf",
                                             L"application/atom+xml", L"application/rss+xml", NULL};
                 request = WinHttpOpenRequest(connection, L"GET", object, NULL,
                                              WINHTTP_NO_REFERER, accept,

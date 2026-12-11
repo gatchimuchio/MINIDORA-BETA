@@ -12,7 +12,7 @@
 
 bool md_web_public_ipv4(const unsigned char *address);
 bool md_web_public_ipv6(const unsigned char *address);
-bool md_web_entity_text(const char *body, size_t bytes, bool ascii_only, bool markup);
+bool md_web_entity_text(const char *media_type,const char *body,size_t bytes,bool ascii_only,bool markup);
 void md_web_capture_location(MdWebResult *result, const char *value, size_t size);
 MdWebStatus md_web_transport_failure(MdWebResult *result, MdWebStatus status,
                                       const char *stage, unsigned code);

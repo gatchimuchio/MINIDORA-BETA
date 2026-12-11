@@ -57,9 +57,12 @@ static bool result_fields(const MdWebResult *r) {
     if (!r->body_size || (r->byte_limit && r->body_size > r->byte_limit) || r->http_status != 200 || !r->final_url[0] || !r->retrieved_at[0] ||
         strlen(r->content_sha256) != 64) return false;
     if (!md_web_media_supported(r->media_type)) return false;
-    for (size_t i = 0; i < r->body_size; ++i)
-        if ((unsigned char)md_web_entity(r)[i] < 0x20u && md_web_entity(r)[i] != '\r' && md_web_entity(r)[i] != '\n' && md_web_entity(r)[i] != '\t')
-            return false;
+    if (strcmp(r->media_type,"application/pdf")) {
+        if (memchr(md_web_entity(r),'\0',r->body_size) || !md_utf8_valid(md_web_entity(r),r->body_size)) return false;
+        for (size_t i=0;i<r->body_size;++i)
+            if ((unsigned char)md_web_entity(r)[i]<0x20u && md_web_entity(r)[i]!='\r' &&
+                md_web_entity(r)[i]!='\n' && md_web_entity(r)[i]!='\t') return false;
+    }
     char digest[65];
     return md_web_body_sha256(md_web_entity(r),r->body_size,digest) && !strcmp(digest,r->content_sha256);
 }
@@ -107,9 +110,12 @@ void md_web_write_spans(MdWriter *w, const MdWebContent *c) {
     md_write(w,"[");
     for (size_t i = 0; i < c->span_count; ++i) {
         const MdWebSpan *s = &c->spans[i];
-        char numbers[192];
-        int n = snprintf(numbers,sizeof(numbers),"%s{\"開始\":%zu,\"終了\":%zu,\"本文開始\":%zu,\"本文終了\":%zu}",
-                         i ? "," : "",s->begin,s->end,s->text_begin,s->text_end);
+        char numbers[224];
+        int n=s->page_number ?
+            snprintf(numbers,sizeof numbers,"%s{\"開始\":%zu,\"終了\":%zu,\"本文開始\":%zu,\"本文終了\":%zu,\"PDFページ\":%zu}",
+                     i ? "," : "",s->begin,s->end,s->text_begin,s->text_end,s->page_number) :
+            snprintf(numbers,sizeof numbers,"%s{\"開始\":%zu,\"終了\":%zu,\"本文開始\":%zu,\"本文終了\":%zu}",
+                     i ? "," : "",s->begin,s->end,s->text_begin,s->text_end);
         if (n <= 0 || (size_t)n >= sizeof(numbers)) { w->ok = false; return; }
         md_write(w,numbers);
     }
@@ -309,8 +315,9 @@ static bool write_receipt(MdWriter *w,const MdScope *scope,size_t turn,const cha
         if (n <= 0 || (size_t)n >= sizeof(position)) return false;
         md_write(w,position);
         item(w,"内容SHA256",r->content_sha256);
-        if (r->body_size > MD_WEB_BODY_LIMIT) {
-            if (!policy->rich) return false;
+        bool pdf=!strcmp(r->media_type,"application/pdf");
+        if (r->body_size > MD_WEB_BODY_LIMIT || pdf) {
+            if (!policy->rich && !pdf) return false;
             md_write(w,",\"受領原文分割\":true");
         } else {
             md_write(w,policy->rich ? ",\"受領原文\":" : ",\"本文\":");
@@ -417,20 +424,27 @@ static bool restore_source_projection(const MdJson *j,int body,const MdWebResult
     int spans=md_json_get(j,body,"原典対応");
     if (!field_copy(j,body,"抽出本文",restored.text,sizeof restored.text,&restored.text_size) ||
         !restored.text_size || spans<0 || j->nodes[spans].kind!=MD_JSON_ARRAY) return false;
+    bool pdf=!strcmp(response->media_type,"application/pdf");
     for (int row=j->nodes[spans].child; row>=0; row=j->nodes[row].next) {
-        unsigned begin,end,text_begin,text_end;
+        unsigned begin,end,text_begin,text_end,page_number=0;
+        int page=md_json_get(j,row,"PDFページ");
         if (restored.span_count==MD_WEB_SPAN_LIMIT || j->nodes[row].kind!=MD_JSON_OBJECT ||
             !unsigned_field(j,md_json_get(j,row,"開始"),MD_WEB_ENTITY_LIMIT,&begin) ||
             !unsigned_field(j,md_json_get(j,row,"終了"),MD_WEB_ENTITY_LIMIT,&end) ||
             !unsigned_field(j,md_json_get(j,row,"本文開始"),MD_WEB_BODY_LIMIT,&text_begin) ||
             !unsigned_field(j,md_json_get(j,row,"本文終了"),MD_WEB_BODY_LIMIT,&text_end) ||
-            begin>=end || end>response->body_size || text_begin>=text_end || text_end>restored.text_size)
+            (page>=0 && !unsigned_field(j,page,MD_WEB_SPAN_LIMIT,&page_number)) ||
+            begin>=end || end>response->body_size || text_begin>=text_end || text_end>restored.text_size ||
+            (pdf ? (page_number!=restored.span_count+1u || begin!=0u || end!=response->body_size) :
+                   page_number!=0u))
             return false;
         if (restored.span_count) {
             const MdWebSpan *prior=&restored.spans[restored.span_count-1u];
-            if (begin<prior->end || text_begin<prior->text_end) return false;
+            if (text_begin<prior->text_end ||
+                (pdf ? (begin!=prior->begin || end!=prior->end || page_number!=prior->page_number+1u) :
+                       begin<prior->end)) return false;
         }
-        restored.spans[restored.span_count++]=(MdWebSpan){begin,end,text_begin,text_end};
+        restored.spans[restored.span_count++]=(MdWebSpan){begin,end,text_begin,text_end,page_number};
     }
     if (!restored.span_count) return false;
     *content=restored;
@@ -444,7 +458,8 @@ static bool same_source_projection(const MdWebContent *left,const MdWebContent *
     for (size_t i=0; i<left->span_count; ++i) {
         const MdWebSpan *a=&left->spans[i], *b=&right->spans[i];
         if (a->begin!=b->begin || a->end!=b->end ||
-            a->text_begin!=b->text_begin || a->text_end!=b->text_end) return false;
+            a->text_begin!=b->text_begin || a->text_end!=b->text_end ||
+            a->page_number!=b->page_number) return false;
     }
     return true;
 }
@@ -452,11 +467,12 @@ static bool same_source_projection(const MdWebContent *left,const MdWebContent *
 static bool identity_source_projection(const MdWebContent *content,const MdWebResult *response)
 {
     const char *raw=md_web_entity(response);
-    if (!raw || content->text_size!=response->body_size || content->span_count!=1u ||
+    if (!strcmp(response->media_type,"application/pdf") || !raw ||
+        content->text_size!=response->body_size || content->span_count!=1u ||
         memcmp(content->text,raw,content->text_size)) return false;
     const MdWebSpan *span=&content->spans[0];
     return span->begin==0u && span->end==response->body_size &&
-           span->text_begin==0u && span->text_end==content->text_size;
+           span->text_begin==0u && span->text_end==content->text_size && !span->page_number;
 }
 
 static bool read_retry(const MdJson *j, int at, MdWebResult *r)
@@ -498,7 +514,8 @@ static bool read_route(const MdJson *j, int at, const char *url,
 
 bool md_web_receipt_decode(const MdScope *scope,size_t turn,const char *id,
                             const char *url,const char *host,const char *wire,const MdJson *j,
-                            const MdWebReceiptPolicy *policy,const char *entity,MdWebObservation *o)
+                            const MdWebReceiptPolicy *policy,const char *entity,size_t entity_bytes,
+                            MdWebObservation *o)
 {
     *o = (MdWebObservation){0};
     MdWebResult *r = &o->response;
@@ -533,13 +550,16 @@ bool md_web_receipt_decode(const MdScope *scope,size_t turn,const char *id,
         !field_copy(j,md_json_get(j,body,"再取得判断"),"対象URL",
                     r->location,sizeof r->location,NULL)) return false;
     if (entity) {
+        bool pdf=!strcmp(r->media_type,"application/pdf");
         r->extended = (char *)entity;
-        r->body_size = strlen(entity);
-        if (!policy->rich || r->body_size <= MD_WEB_BODY_LIMIT || r->body_size > MD_WEB_ENTITY_LIMIT ||
+        r->body_size = entity_bytes;
+        if (!entity_bytes || r->body_size > MD_WEB_ENTITY_LIMIT ||
+            (!pdf && (!policy->rich || r->body_size <= MD_WEB_BODY_LIMIT ||
+                      strlen(entity)!=entity_bytes || memchr(entity,'\0',entity_bytes))) ||
             !field_copy(j,body,"内容SHA256",r->content_sha256,sizeof(r->content_sha256),NULL)) return false;
-    } else if (r->status == MD_WEB_OK &&
+    } else if (entity_bytes || (r->status == MD_WEB_OK &&
         (!field_copy(j,body,policy->rich ? "受領原文" : "本文",r->body,sizeof(r->body),&r->body_size) ||
-         !field_copy(j,body,"内容SHA256",r->content_sha256,sizeof(r->content_sha256),NULL))) return false;
+         !field_copy(j,body,"内容SHA256",r->content_sha256,sizeof(r->content_sha256),NULL)))) return false;
     r->bytes_read = r->body_size;
     int partial = md_json_get(j,body,"読取済バイト");
     if (partial >= 0) {

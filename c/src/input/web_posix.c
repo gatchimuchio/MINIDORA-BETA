@@ -386,7 +386,7 @@ done:
     if (!r->bytes_read) return MD_WEB_EMPTY;
     char *body=r->extended ? r->extended : r->body;
     bool markup=strcmp(r->media_type,"text/plain") && strcmp(r->media_type,"application/json");
-    if (!md_web_entity_text(body,r->bytes_read,t->ascii_only,markup) ||
+    if (!md_web_entity_text(r->media_type,body,r->bytes_read,t->ascii_only,markup) ||
         !md_web_body_sha256(body,r->bytes_read,r->content_sha256)) return MD_WEB_INVALID;
     if (!utc_stamp(r->retrieved_at)) return MD_WEB_INVALID;
     r->body_size=r->bytes_read; body[r->body_size]='\0';

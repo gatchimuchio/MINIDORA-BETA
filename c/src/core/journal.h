@@ -11,10 +11,11 @@ typedef struct { const void *data; size_t size; MdJournalBlobKind kind; } MdJour
 /* Each callback receives one full group. It must validate types, scope,
  * references and the terminal state delta before exposing recovered state.
  * An effect receipt is passed as decision with origin/request/delta null.
- * The strings belong to replay and are valid only during the callback. */
+ * Replay-owned data is valid only during the callback; delta may contain
+ * binary entity bytes, whose exact length is delta_bytes. */
 typedef bool (*MdJournalReplay)(void *context, const char *origin,
                                 const char *request, const char *decision,
-                                const char *delta, const MdJournalBlob *blob);
+                                const char *delta,size_t delta_bytes,const MdJournalBlob *blob);
 
 MdJournal *md_journal_open(const char *utf8_path);
 MdJournal *md_journal_open_existing(const char *utf8_path);
@@ -48,7 +49,7 @@ bool md_journal_append_blob(MdJournal *journal, const char *origin,
                             const char *delta, const MdJournalBlob *blob);
 
 /* Replay supplies the complete logical web receipt as decision. If the
- * entity is stored in segments, replay supplies its UTF-8 bytes in delta. */
+ * entity is stored in segments, replay supplies its exact bytes and length. */
 bool md_journal_append_web_receipt(MdJournal *journal, const char *receipt,
                                    const char *entity, size_t bytes);
 bool md_journal_append_receipt(MdJournal *journal, const char *receipt);

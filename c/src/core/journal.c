@@ -599,11 +599,12 @@ static bool replay_segmented_receipt(Reader *reader,char *line,MdJournalReplay c
 {
     char *entity=NULL, *receipt=NULL;
     const char *wire=line;
-    size_t bytes, start;
+    size_t bytes=0, entity_bytes=0, start;
     bool valid=false;
     if (!strncmp(line,segment_prefix,sizeof segment_prefix-1u)) {
         if (!read_segments(reader,line,segment_prefix,&entity,MD_WEB_ENTITY_LIMIT,&bytes,&start) ||
-            bytes<=MD_WEB_BODY_LIMIT || memchr(entity,0,bytes)) goto done;
+            !bytes) goto done;
+        entity_bytes=bytes;
         entity[bytes]='\0';
     }
     if (!strncmp(line,receipt_segment_prefix,sizeof receipt_segment_prefix-1u)) {
@@ -614,8 +615,11 @@ static bool replay_segmented_receipt(Reader *reader,char *line,MdJournalReplay c
             !seal_receipt(receipt,bytes,seal) || strcmp(line,seal)) goto done;
         receipt[bytes]='\0';
         wire=receipt;
-    } else if (!entity || strncmp(line,receipt_prefix,sizeof receipt_prefix-1u)) goto done;
-    valid=callback(context,NULL,NULL,wire,entity,NULL);
+    } else if (strncmp(line,receipt_prefix,sizeof receipt_prefix-1u)) goto done;
+    bool pdf=strstr(wire,"\"資料種別\":\"application/pdf\"")!=NULL &&
+             strstr(wire,"\"受領原文分割\":true")!=NULL;
+    if ((pdf && !entity) || (!pdf && entity && (entity_bytes<=MD_WEB_BODY_LIMIT || memchr(entity,0,entity_bytes)))) goto done;
+    valid=callback(context,NULL,NULL,wire,entity,entity_bytes,NULL);
 done:
     free(receipt);
     free(entity);
@@ -639,7 +643,7 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         if (first == LINE_EOF) return finish_replay(journal,reader.consumed);
         if (first != LINE_COMPLETE) return false;
         if (!strncmp(lines[0],admission_prefix,sizeof admission_prefix-1)) {
-            if (!callback(context,NULL,lines[0],NULL,NULL,NULL)) return false;
+            if (!callback(context,NULL,lines[0],NULL,NULL,0,NULL)) return false;
             if (journal->groups && strstr(lines[0],",\"結果SHA256\":"))
                 journal->ends[journal->groups-1]=reader.consumed;
             continue;
@@ -651,7 +655,7 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
             char hash[65];
             char *prefix=md_journal_prefix(journal,journal->groups,&size);
             bool valid=prefix && md_artifact_sha256(prefix,size,hash) &&
-                       callback(context,NULL,hash,lines[0],NULL,NULL);
+                       callback(context,NULL,hash,lines[0],NULL,0,NULL);
             free(prefix);
             if (!valid) return false;
             ++journal->forks;
@@ -668,7 +672,7 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         }
         if (!strncmp(lines[0],receipt_prefix,sizeof(receipt_prefix)-1)) {
             if (journal->receipts >= RECEIPT_LIMIT ||
-                !callback(context,NULL,NULL,lines[0],NULL,NULL)) return false;
+                !callback(context,NULL,NULL,lines[0],NULL,0,NULL)) return false;
             ++journal->receipts;
             if (journal->groups) journal->ends[journal->groups-1] = reader.consumed;
             continue;
@@ -691,7 +695,7 @@ bool md_journal_replay(MdJournal *journal, MdJournalReplay callback,
         for (size_t i=1; valid && i<RECORDS_PER_GROUP; ++i)
             valid = read_line(&reader,lines[i]) == LINE_COMPLETE;
         if (valid) valid = callback(context,lines[0],lines[1],lines[2],lines[3],
-                                    data ? &blob : NULL);
+                                    strlen(lines[3]),data ? &blob : NULL);
         free(data);
         if (!valid) return false;
         journal->starts[journal->groups] = begin;
@@ -850,14 +854,18 @@ bool md_journal_append_blob(MdJournal *j,const char *origin,const char *request,
 
 bool md_journal_append_web_receipt(MdJournal *j,const char *receipt,const char *entity,size_t bytes)
 {
+    bool pdf=receipt && strstr(receipt,"\"資料種別\":\"application/pdf\"")!=NULL &&
+             strstr(receipt,"\"受領原文分割\":true")!=NULL;
     if (!j || j->receipts>=RECEIPT_LIMIT || !receipt ||
         strncmp(receipt,receipt_prefix,sizeof receipt_prefix-1u) ||
-        bytes>MD_WEB_ENTITY_LIMIT || (bytes>MD_WEB_BODY_LIMIT && !entity)) return false;
+        bytes>MD_WEB_ENTITY_LIMIT || (bytes>MD_WEB_BODY_LIMIT && !entity) ||
+        (pdf && (!bytes || !entity)) ||
+        (bytes>MD_WEB_BODY_LIMIT && !pdf && memchr(entity,0,bytes))) return false;
     size_t receipt_bytes=strlen(receipt);
     if (receipt_bytes>MD_WEB_RECEIPT_LIMIT) return false;
     SegmentRun runs[2];
     size_t run_count=0, start;
-    if (bytes>MD_WEB_BODY_LIMIT) runs[run_count++]=(SegmentRun){segment_prefix,entity,bytes};
+    if (bytes>MD_WEB_BODY_LIMIT || pdf) runs[run_count++]=(SegmentRun){segment_prefix,entity,bytes};
     char seal[RECEIPT_SEAL_CAP];
     const char *terminal=receipt;
     if (receipt_bytes>MD_RECORD_LIMIT) {
@@ -900,8 +908,9 @@ bool md_journal_frame_digest(const char *a,const char *b,const char *c,const cha
 
 typedef struct {size_t count,turns;const char *const *digests;} FrameProbe;
 static bool probe_group(void *context,const char *a,const char *b,const char *c,const char *d,
-                        const MdJournalBlob *blob)
+                        size_t delta_bytes,const MdJournalBlob *blob)
 {
+    (void)delta_bytes;
     FrameProbe *p=context;
     if(!a || ++p->count>p->turns || !p->digests[p->count-1])return true;
     if (blob) return false;

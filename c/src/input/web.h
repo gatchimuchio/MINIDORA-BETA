@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define MD_WEB_URL_LIMIT 1024
 #define MD_WEB_HOST_LIMIT 253
@@ -84,8 +85,8 @@ bool md_web_redirect_status(unsigned status);
 const char *md_web_result_host(const MdWebResult *result, const char *const *hosts, size_t count);
 int64_t md_web_monotonic_ms(void);
 
-/* Only an OK result exposes complete UTF-8 entity bytes. Their range is
-   [0, body_size) in the HTTP entity, after transport framing. Redirects
+/* An OK result exposes complete supported entity bytes in [0, body_size),
+   after transport framing. Text media is UTF-8; PDF is binary. Redirects
    are not followed. If known, response metadata is retained on failure. */
 MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out);
 
@@ -94,7 +95,8 @@ MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdW
 MdWebStatus md_web_fetch_limited(const char *url,const char *allowed_host,MdWebResult *out,
                                  char *workspace,size_t byte_limit,unsigned remaining_ms);
 static inline const char *md_web_entity(const MdWebResult *r) {
-    return r->body_size > MD_WEB_BODY_LIMIT ? r->extended : r->body;
+    return r->extended && (r->body_size > MD_WEB_BODY_LIMIT ||
+           !strcmp(r->media_type,"application/pdf")) ? r->extended : r->body;
 }
 
 bool md_web_media_supported(const char *media_type);

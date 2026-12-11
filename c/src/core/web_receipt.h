@@ -37,6 +37,7 @@ char *md_web_receipt_encode(const MdScope *scope,size_t turn,const char *id,
 bool md_web_receipt_parse(MdJson *parsed,const char *wire,char **arena);
 bool md_web_receipt_decode(const MdScope *scope,size_t turn,const char *id,
                             const char *url,const char *host,const char *wire,const MdJson *parsed,
-                            const MdWebReceiptPolicy *policy,const char *entity,MdWebObservation *observation);
+                            const MdWebReceiptPolicy *policy,const char *entity,size_t entity_bytes,
+                            MdWebObservation *observation);
 
 #endif

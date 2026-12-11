@@ -1,6 +1,8 @@
 #include "web_content.h"
+#include "document_media.h"
 #include "../common/json.h"
 
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -502,7 +504,7 @@ static bool flush(MdWebContent *out, Text *block, Range *raw)
     if (text.size > 0 && !append(&text, "\n", 1)) return false;
     size_t first = text.size;
     if (!append(&text, block->bytes, block->size)) return false;
-    out->spans[out->span_count++] = (MdWebSpan){raw->begin, raw->end, first, text.size};
+    out->spans[out->span_count++] = (MdWebSpan){raw->begin, raw->end, first, text.size, 0};
     out->text_size = text.size;
     block->size = 0;
     block->gap = false;
@@ -799,6 +801,53 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
     return root && closed ? MD_WEB_OK : MD_WEB_INVALID;
 }
 
+static MdWebStatus pdf_content(const MdWebResult *response,MdWebContent *out)
+{
+    MdMediaDocument *pages=calloc(MD_DOCUMENT_PDF_PAGES,sizeof *pages);
+    char *text=malloc(MD_MEDIA_PDF_TEXT_LIMIT+MD_MEDIA_PART_LIMIT);
+    if (!pages || !text) { free(pages);free(text);return MD_WEB_UNAVAILABLE; }
+    size_t count=0;
+    MdMediaStatus status=md_document_media_read_parts("web.pdf",md_web_entity(response),
+        response->body_size,"all",NULL,pages,MD_DOCUMENT_PDF_PAGES,&count,text);
+    if (status!=MD_MEDIA_OK) {
+        free(pages);free(text);
+        if (status==MD_MEDIA_LIMIT || status==MD_MEDIA_WORK_LIMIT) return MD_WEB_LIMIT;
+        if (status==MD_MEDIA_UNAVAILABLE || status==MD_MEDIA_UNSUPPORTED) return MD_WEB_UNAVAILABLE;
+        return MD_WEB_MEDIA;
+    }
+    if (!count || count>MD_WEB_SPAN_LIMIT) { free(pages);free(text);return MD_WEB_LIMIT; }
+    for (size_t i=0;i<count;++i) {
+        const MdMediaDocument *page=&pages[i];
+        if (page->kind!=MD_MEDIA_PDF || page->page_status!=MD_MEDIA_OK ||
+            page->page_number!=i+1u || !page->bytes ||
+            strcmp(page->raw_sha256,response->content_sha256) ||
+            page->text_offset>MD_MEDIA_PDF_TEXT_LIMIT+MD_MEDIA_PART_LIMIT ||
+            page->bytes>MD_MEDIA_PDF_TEXT_LIMIT+MD_MEDIA_PART_LIMIT-page->text_offset) {
+            *out=(MdWebContent){0};free(pages);free(text);return MD_WEB_MEDIA;
+        }
+        if (i) {
+            if (out->text_size==MD_WEB_BODY_LIMIT) {
+                *out=(MdWebContent){0};free(pages);free(text);return MD_WEB_LIMIT;
+            }
+            out->text[out->text_size++]='\n';
+        }
+        if (page->bytes>MD_WEB_BODY_LIMIT-out->text_size) {
+            *out=(MdWebContent){0};free(pages);free(text);return MD_WEB_LIMIT;
+        }
+        const char *page_text=md_document_media_text(page,text);
+        if (!page_text || memchr(page_text,'\0',page->bytes) || !md_utf8_valid(page_text,page->bytes)) {
+            *out=(MdWebContent){0};free(pages);free(text);return MD_WEB_INVALID;
+        }
+        size_t begin=out->text_size;
+        memcpy(out->text+begin,page_text,page->bytes);
+        out->text_size+=page->bytes;
+        out->spans[out->span_count++]=(MdWebSpan){0,response->body_size,begin,out->text_size,page->page_number};
+    }
+    out->text[out->text_size]='\0';
+    free(pages);free(text);
+    return out->text_size ? MD_WEB_OK : MD_WEB_EMPTY;
+}
+
 MdWebStatus md_web_content(const MdWebResult *response, const char *allowed_host,
                             MdWebContent *out)
 {
@@ -809,9 +858,11 @@ MdWebStatus md_web_content(const MdWebResult *response, const char *allowed_host
     if (!md_web_url_allowed(response->final_url, allowed_host)) return MD_WEB_DENIED;
     const size_t size = response->body_size;
     if (size == 0) return MD_WEB_EMPTY;
-    if (size > MD_WEB_ENTITY_LIMIT || !md_web_entity(response) || memchr(md_web_entity(response), '\0', size) != NULL ||
-        !md_utf8_valid(md_web_entity(response), size)) return MD_WEB_INVALID;
     const char *media = response->media_type;
+    if (size > MD_WEB_ENTITY_LIMIT || !md_web_entity(response)) return MD_WEB_INVALID;
+    if (!strcmp(media,"application/pdf")) return pdf_content(response,out);
+    if (memchr(md_web_entity(response),'\0',size) || !md_utf8_valid(md_web_entity(response),size))
+        return MD_WEB_INVALID;
     size_t at = size >= 3 && memcmp(md_web_entity(response), "\xef\xbb\xbf", 3) == 0 ? 3u : 0u;
     MdWebStatus status;
     if (strcmp(media, "text/html") == 0) {
@@ -841,7 +892,7 @@ MdWebStatus md_web_content(const MdWebResult *response, const char *allowed_host
         while (bytes < size && ((unsigned char)md_web_entity(response)[bytes] & 0xc0u) == 0x80u) --bytes;
         memcpy(out->text,md_web_entity(response),bytes);
         out->text_size = bytes;
-        out->spans[out->span_count++] = (MdWebSpan){0,bytes,0,bytes};
+        out->spans[out->span_count++] = (MdWebSpan){0,bytes,0,bytes,0};
         status = MD_WEB_OK;
     } else {
         status = MD_WEB_MEDIA;

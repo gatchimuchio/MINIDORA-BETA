@@ -911,7 +911,7 @@ static bool replay_redirect_wait(const MdSession *s,size_t turn,const MdWebRecei
 }
 
 static bool replay_web_result(MdSession *s,const char *wire,const MdJson *parsed,
-                              const char *id,const char *entity) {
+                              const char *id,const char *entity,size_t entity_bytes) {
     for (size_t i = 0; i < s->accepted_turns; ++i) {
         MdWebAttempt *attempt = &s->web[i];
         if (!attempt->url || strcmp(attempt->id,id)) continue;
@@ -920,7 +920,7 @@ static bool replay_web_result(MdSession *s,const char *wire,const MdJson *parsed
         MdWebObservation observation;
         if (attempt->completed ||
             !md_web_receipt_decode(&s->scope,i+1,id,attempt->url,attempt->host,
-                                    wire,parsed,&policy,entity,&observation) ||
+                                    wire,parsed,&policy,entity,entity_bytes,&observation) ||
             !replay_redirect_wait(s,i+1,&policy,&observation))
             return false;
         char *material,*observed;
@@ -4382,7 +4382,8 @@ MdStatus md_session_run_purpose(MdSession *s,const MdPurpose *p,char ids[MD_PURP
 }
 
 static bool replay_records(MdSession *s,MdJson *j, const char *origin, const char *request,
-                         const char *decision, const char *delta,const MdJournalBlob *blob) {
+                         const char *decision, const char *delta,size_t delta_bytes,
+                         const MdJournalBlob *blob) {
     if (!origin) {
         if (blob) return false;
         size_t size=strlen(decision);
@@ -4404,7 +4405,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         }
         const char *method = text_field(j,b,"手段"), *id = text_field(j,b,"作用ID");
         bool valid=method && !strcmp(method,MD_WEB_METHOD)
-            ? id && replay_web_result(s,decision,j,id,delta)
+            ? id && replay_web_result(s,decision,j,id,delta,delta_bytes)
             : !arena && !delta && replay_receipt(s,decision);
         free(arena);
         return valid;
@@ -4627,7 +4628,7 @@ static bool replay_admission(MdSession *s,const char *wire) {
 }
 
 static bool replay_group(void *context,const char *origin,const char *request,const char *decision,
-                         const char *delta,const MdJournalBlob *blob) {
+                         const char *delta,size_t delta_bytes,const MdJournalBlob *blob) {
     MdSession *s=context;
     if (!decision) return !blob && request && replay_admission(s,request);
     /* The origin parser stays live during re-evaluation. Keep it outside the
@@ -4642,7 +4643,7 @@ static bool replay_group(void *context,const char *origin,const char *request,co
         valid=read_origin(parsed,origin,&text,&structured) && structured==s->pending->structured &&
               md_artifact_sha256(text->text,text->text_len,digest) && !strcmp(digest,s->pending->digest);
     }
-    if (valid) valid=replay_records(s,parsed,origin,request,decision,delta,blob);
+    if (valid) valid=replay_records(s,parsed,origin,request,decision,delta,delta_bytes,blob);
     free(parsed);
     if (!valid) return false;
     if (s->pending && (origin || !request)) {
@@ -4843,7 +4844,7 @@ bool md_session_fork(MdSession *s,const char *target,const char *path,const char
         preview->knowledge=s->knowledge;
         valid=md_journal_replay_prefix(prefix,bytes,replay_group,preview) &&
               !strcmp(preview->scope.conversation,source.conversation) &&
-              replay_group(preview,NULL,hash,marker,NULL,NULL);
+              replay_group(preview,NULL,hash,marker,NULL,0,NULL);
         preview->knowledge=NULL;
         md_session_close(preview);
     } else valid=false;

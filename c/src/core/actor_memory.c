@@ -262,7 +262,8 @@ static bool finalize(MdActorLease *l,bool committed,const char *stored) {
 }
 
 static bool read_entry(void *context,const char *a,const char *b,const char *c,const char *d,
-                       const MdJournalBlob *blob) {
+                       size_t delta_bytes,const MdJournalBlob *blob) {
+    (void)delta_bytes;
     if (blob) return false;
     MdActorLease *l=context;
     MdJson j,k;

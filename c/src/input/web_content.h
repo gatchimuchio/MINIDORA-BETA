@@ -3,12 +3,13 @@
 
 #include "web.h"
 
-#define MD_WEB_SPAN_LIMIT 32
+#define MD_WEB_SPAN_LIMIT 64
 #define MD_WEB_CANDIDATE_LIMIT 8
 
 typedef struct {
     size_t begin, end;
     size_t text_begin, text_end;
+    size_t page_number;
 } MdWebSpan;
 
 typedef struct {

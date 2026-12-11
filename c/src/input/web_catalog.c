@@ -331,6 +331,6 @@ MdWebStatus md_web_catalog_article_content(const MdWebResult *response,const cha
     memcpy(content->text,article.text,text_size+1u);
     content->text_size=text_size;
     content->span_count=1u;
-    content->spans[0]=(MdWebSpan){article.begin,article.end,0,text_size};
+    content->spans[0]=(MdWebSpan){article.begin,article.end,0,text_size,0};
     return MD_WEB_OK;
 }
