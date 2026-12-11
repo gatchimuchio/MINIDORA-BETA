@@ -7298,10 +7298,15 @@ static Slice contextual_question_body(Slice input) {
     return input;
 }
 
+static bool dialogue_clause_has_predicate(const Clause *clause) {
+    return clause && (clause->verb || clause->predicate || clause->quality || clause->state_word ||
+                      clause->predicative_sense || clause->place != PLACE_NONE);
+}
+
 static bool contextual_question_fragment(Slice input, bool english, const Clause *frame,
                                          Clause *out, unsigned *role) {
     Slice body=contextual_question_body(input);
-    if (!body.bytes || !frame || !frame->verb || !out || !role) return false;
+    if (!body.bytes || !dialogue_clause_has_predicate(frame) || !out || !role) return false;
     Clause base=*frame;
     base.mood=QUESTION;
     base.time_question=base.reason_question=base.manner_question=false;
@@ -7441,7 +7446,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         return false;
     const Clause *asked=parsed_followup && followup.sentence.nodes[0].mood==QUESTION ?
                         &followup.sentence.nodes[0].clause : NULL;
-    bool inherited_predicate=!asked || !asked->verb;
+    bool inherited_predicate=!dialogue_clause_has_predicate(asked);
     if (!asked && !followup.input.bytes) return false;
     unsigned role=0;
     bool time_question=false, reason_question=false, manner_question=false;
@@ -8595,11 +8600,13 @@ static bool role_edit_entity(Slice phrase, bool english, unsigned role, Clause *
 
 static bool role_edit_clause_matches(const Clause *candidate, const Clause *question, unsigned edited_role,
                                      const Discourse *discourse) {
-    if (!candidate->verb || candidate->verb!=question->verb || candidate->tense!=question->tense ||
+    if (!dialogue_clause_has_predicate(candidate) || candidate->verb!=question->verb ||
+        candidate->tense!=question->tense ||
         candidate->negative!=question->negative || candidate->progressive!=question->progressive ||
         candidate->perfect!=question->perfect || candidate->ability!=question->ability ||
         candidate->predicate!=question->predicate || candidate->quality!=question->quality ||
-        candidate->state_word!=question->state_word) return false;
+        candidate->state_word!=question->state_word ||
+        candidate->predicative_sense!=question->predicative_sense || candidate->place!=question->place) return false;
     for (size_t i=0;i<clause_entity_count(question);++i) {
         unsigned role=clause_entity_role(question,i);
         const Entity *asked=clause_entity_const(question,i);
