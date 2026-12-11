@@ -131,6 +131,9 @@ bool md_session_document_original(const MdSession *session,const char *evidence_
 /* Render a stored, currently adopted answer using the session output language.
    On success the caller frees text. An unavailable or stale ID is rejected. */
 MdStatus md_session_answer_text(const MdSession *session, const char *judgment_id, char resolved[65], char **text);
+/* Render UTF-8 Japanese or English text as local RIFF/WAV. The caller frees wave on success. */
+MdStatus md_speech_wave(const char *utf8_text,bool english,unsigned char **wave,size_t *bytes,
+                        char voice_id[256]);
 void md_result_release(MdResult *result);
 void md_session_close(MdSession *session);
 const char *md_version(void);
