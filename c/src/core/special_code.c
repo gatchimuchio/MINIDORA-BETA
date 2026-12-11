@@ -124,6 +124,7 @@ typedef struct {
 typedef struct {
     ValueItem items[CODE_VALUE_NODES];
     char strings[CODE_VALUE_TEXT];
+    MdCodeIntegerArena integers;
     size_t used, text_used;
     bool limited;
 } ValueStore;
@@ -595,7 +596,7 @@ static int integer_literal(Reader *r) {
     size_t digits=0;
     for (int next=digit_value(current(r)); next>=0 && (unsigned)next<base;
          next=digit_value(current(r))) {
-        if (!md_int_accumulate(&amount,base,(uint32_t)next) ||
+        if (!md_int_accumulate(NULL,&amount,base,(uint32_t)next) ||
             (!r->extended && md_int_compare(&amount,&legacy_max)>0) ||
             (r->extended && digits==80)) {
             r->limited=true;
@@ -1051,31 +1052,32 @@ static int read_function(Reader *r) {
     return r->at == r->bytes && (!r->extended || bindings_valid(r)) ? root : -1;
 }
 
-static const char *arithmetic(Expression kind, const MdCodeInteger *a,
+static const char *arithmetic(ValueStore *store, Expression kind, const MdCodeInteger *a,
                               const MdCodeInteger *b, bool extended, Scalar *result) {
+    MdCodeIntegerArena *arena=store ? &store->integers : NULL;
     MdCodeInteger value;
     switch (kind) {
         case ADD:
-            if (!md_int_add(a,b,&value)) return resource_limit;
+            if (!md_int_add(arena,a,b,&value)) return resource_limit;
             break;
         case SUBTRACT: {
             MdCodeInteger other=*b;
             md_int_negate(&other);
-            if (!md_int_add(a,&other,&value)) return resource_limit;
+            if (!md_int_add(arena,a,&other,&value)) return resource_limit;
             break;
         }
         case MULTIPLY:
-            if (!md_int_multiply(a,b,&value)) return resource_limit;
+            if (!md_int_multiply(arena,a,b,&value)) return resource_limit;
             break;
         case POWER:
             if (b->negative) return domain_error;
-            if (!md_int_power(a,b,&value)) return resource_limit;
+            if (!md_int_power(arena,a,b,&value)) return resource_limit;
             break;
         case FLOOR_DIVIDE:
         case MODULO: {
             if (md_int_is_zero(b)) return domain_error;
             MdCodeInteger quotient,remainder;
-            if (!md_int_floor_divmod(a,b,&quotient,&remainder)) return resource_limit;
+            if (!md_int_floor_divmod(arena,a,b,&quotient,&remainder)) return resource_limit;
             value=kind==FLOOR_DIVIDE ? quotient : remainder;
             break;
         }
@@ -1323,7 +1325,8 @@ static const char *element(ValueStore *store, const Scalar *value, const Scalar 
     MdCodeInteger offset=key->integer;
     if (offset.negative) {
         MdCodeInteger length=md_int_small((uint64_t)count);
-        if (!md_int_add(&offset,&length,&offset)) return domain_error;
+        if (!md_int_add(store ? &store->integers : NULL,&offset,&length,&offset))
+            return store && store->integers.limited ? resource_limit : domain_error;
     }
     if (!count || !bounded_size(&offset,count-1,&index)) return domain_error;
     *out=item_at(store,value,index);
@@ -1333,7 +1336,7 @@ static const char *element(ValueStore *store, const Scalar *value, const Scalar 
 static const char *aggregate_arithmetic(Runtime *run, Expression kind,
                                          const Scalar *a, const Scalar *b, Scalar *out) {
     if (numeric(a) && numeric(b))
-        return arithmetic(kind,&a->integer,&b->integer,run->reader->extended,out);
+        return arithmetic(run->store,kind,&a->integer,&b->integer,run->reader->extended,out);
     if (kind==ADD && a->kind==STRING_VALUE && b->kind==STRING_VALUE) {
         if (text_length(a)+text_length(b)>8192) return resource_limit;
         char *text=reserve_text(run->store,a->length+b->length,out);
@@ -1414,16 +1417,22 @@ static const char *make_range(Runtime *run, const Scalar *args, Scalar *out) {
     }
     if (md_int_is_zero(&increment)) return domain_error;
     size_t count=0;
+    size_t integer_checkpoint=run->store ? run->store->integers.used : 0u;
     MdCodeInteger next=start;
     while (range_item(&next,&stop,increment.negative)) {
         if (count==CODE_ITEMS || !step(run)) return resource_limit;
         ++count;
-        if (!md_int_add(&next,&increment,&next)) break;
+        if (!md_int_add(run->store ? &run->store->integers : NULL,&next,&increment,&next)) {
+            if (run->store && run->store->integers.limited) return resource_limit;
+            break;
+        }
     }
+    if (run->store) run->store->integers.used=integer_checkpoint;
     if (!reserve_items(run->store,RANGE_VALUE,count,out)) return resource_limit;
     for (size_t i=0; i<count; ++i) {
         run->store->items[out->first+i].value=(Scalar){ .integer=start };
-        if (i+1<count && !md_int_add(&start,&increment,&start)) return resource_limit;
+        if (i+1<count && !md_int_add(run->store ? &run->store->integers : NULL,
+                                     &start,&increment,&start)) return resource_limit;
     }
     return aggregate_limit(run->store,out) ? NULL : resource_limit;
 }
@@ -1466,7 +1475,7 @@ static const char *call_function(Runtime *run, const Node *n, Scalar *out) {
     if (operation==CALL_ABS) {
         if (args.length!=1 || !numeric(&first)) return domain_error;
         const MdCodeInteger zero={0};
-        return arithmetic(ABSOLUTE,&first.integer,&zero,true,out);
+        return arithmetic(run->store,ABSOLUTE,&first.integer,&zero,true,out);
     }
     if (operation==CALL_MIN || operation==CALL_MAX) {
         if (args.length>1) input=args;
@@ -1497,7 +1506,7 @@ static const char *call_function(Runtime *run, const Node *n, Scalar *out) {
         switch (operation) {
             case CALL_SUM:
                 if (!numeric(&element_value)) return domain_error;
-                reason=arithmetic(ADD,&result.integer,&element_value.integer,true,&result);
+                reason=arithmetic(run->store,ADD,&result.integer,&element_value.integer,true,&result);
                 if (reason) return reason;
                 break;
             case CALL_MIN:
@@ -1936,7 +1945,8 @@ static const char *generate_legacy(const MdJson *input, int spec, int constants,
     ValueStore *store=calloc(1,sizeof *store);
     if (!store) return resource_limit;
     Scalar validated;
-    bool valid=read_value(store,input,constants,0,&validated), limited=store->limited;
+    bool valid=read_value(store,input,constants,0,&validated),
+         limited=store->limited || store->integers.limited;
     free(store);
     if (!valid) return limited ? resource_limit : arguments_invalid;
     CodeEmitter emitter={.doc=input,.constants=constants,.output=w};
@@ -2008,7 +2018,8 @@ static const char *generate_source(const MdJson *input, int options, bool extend
     return NULL;
 }
 
-static bool scalar(const MdJsonNode *json, bool extended, Scalar *out) {
+static bool scalar(const MdJsonNode *json, ValueStore *store, Scalar *out) {
+    bool extended=store!=NULL;
     if (json->kind == MD_JSON_TRUE || json->kind == MD_JSON_FALSE) {
         *out=boolean(json->kind==MD_JSON_TRUE);
         return true;
@@ -2018,7 +2029,8 @@ static bool scalar(const MdJsonNode *json, bool extended, Scalar *out) {
     MdCodeInteger number={0};
     for (size_t i = negative ? 1u : 0u; i < json->text_len; ++i)
         if (!digit(json->text[i]) ||
-            !md_int_accumulate(&number,10,(uint32_t)(json->text[i]-'0'))) return false;
+            !md_int_accumulate(store ? &store->integers : NULL,&number,10,
+                               (uint32_t)(json->text[i]-'0'))) return false;
     if (negative) md_int_negate(&number);
     if (!extended && !md_int_fits_i64(&number)) return false;
     *out=(Scalar){ .integer=number };
@@ -2028,7 +2040,7 @@ static bool scalar(const MdJsonNode *json, bool extended, Scalar *out) {
 static bool read_value(ValueStore *store, const MdJson *input, int i, unsigned depth,
                        Scalar *out) {
     const MdJsonNode *value=&input->nodes[i];
-    if (scalar(value,store!=NULL,out)) return true;
+    if (scalar(value,store,out)) return true;
     if (!store) return false;
     if (value->kind==MD_JSON_NULL) {
         *out=(Scalar){ .kind=NULL_VALUE };
@@ -2137,9 +2149,10 @@ static void write_value(MdWriter *w, const ValueStore *store, const Scalar *valu
         case NULL_VALUE: md_write(w,"null"); return;
         case STRING_VALUE: md_quote_n(w,value->text,value->length); return;
         case INTEGER_VALUE: {
-            char number[MD_CODE_INTEGER_DECIMAL];
-            md_int_decimal(&value->integer,number);
+            char *number=md_int_decimal(&value->integer);
+            if (!number) { w->ok=false; return; }
             md_write(w,number);
+            free(number);
             return;
         }
         default: break;
@@ -2254,11 +2267,12 @@ static bool verify_cases(const Reader *reader,int root,const MdJson *input,int o
     size_t count=0,limit=0,agrees=0,stopped=0;
     const char *error=read_tests(reader,store,input,options,operation,tests,capacity,&count,&limit);
     if (error) {
-        *reason=store && store->limited ? resource_limit : error;
+        *reason=store && (store->limited || store->integers.limited) ? resource_limit : error;
         free(store); free(tests); return false;
     }
     size_t input_items=store ? store->used : 0u;
     size_t input_text=store ? store->text_used : 0u;
+    size_t input_integers=store ? store->integers.used : 0u;
     md_write(evidence,"[");
     for (size_t i=0;i<count;++i) {
         Test *test=&tests[i];
@@ -2270,6 +2284,7 @@ static bool verify_cases(const Reader *reader,int root,const MdJson *input,int o
         if (store) {
             store->used=input_items;
             store->text_used=input_text;
+            store->integers.used=input_integers;
         }
         if (!summary->ok || !evidence->ok) {
             *reason=resource_limit;
@@ -2399,7 +2414,8 @@ static bool repair_witnesses(const Reader *r,const ValueStore *store,const Test 
                              const RepairRun *before,const Boundary *g,size_t (*witnesses)[2]) {
     MdCodeInteger plus=md_int_small(1), minus=plus, lower,upper;
     md_int_negate(&minus);
-    if (!md_int_add(&g->threshold,&minus,&lower) || !md_int_add(&g->threshold,&plus,&upper)) return false;
+    if (!md_int_add(NULL,&g->threshold,&minus,&lower) ||
+        !md_int_add(NULL,&g->threshold,&plus,&upper)) return false;
     for (size_t i=0;i<count;++i) {
         const Scalar *arg=&tests[i].arguments[g->parameter];
         if (arg->kind!=INTEGER_VALUE) return false;
@@ -2416,6 +2432,7 @@ static bool repair_witnesses(const Reader *r,const ValueStore *store,const Test 
 static const char *repair_observe(const Reader *r,int root,ValueStore *store,Test *tests,size_t count,
                                   size_t limit,size_t *remaining,RepairRun *run,MdWriter *rows) {
     size_t items=store->used, bytes=store->text_used;
+    size_t integers=store->integers.used;
     repair_run_reset(run);
     md_write(rows,"[");
     for (size_t i=0;i<count;++i) {
@@ -2429,6 +2446,7 @@ static const char *repair_observe(const Reader *r,int root,ValueStore *store,Tes
         write_test(rows,r,store,t);
         store->used=items;
         store->text_used=bytes;
+        store->integers.used=integers;
     }
     md_write(rows,"]");
     return rows->ok ? NULL : resource_limit;
@@ -2453,7 +2471,7 @@ static const char *repair_function(const Reader *r,int root,const MdJson *data,i
         !repair_run_prepare(&before,capacity,r->statement_count) ||
         !repair_run_prepare(&after,capacity,r->statement_count)) goto cleanup;
     error=read_tests(r,store,data,options,MD_CODE_REPAIR,tests,capacity,&count,&limit);
-    if (error) {if (store->limited) error=resource_limit; goto cleanup;}
+    if (error) {if (store->limited || store->integers.limited) error=resource_limit; goto cleanup;}
     MdWriter before_writer={before_rows,0,MD_WIRE_CAP,true};
     error=repair_observe(r,root,store,tests,count,limit,&remaining,&before,&before_writer);
     if (error) goto cleanup;
@@ -2493,12 +2511,13 @@ static const char *repair_function(const Reader *r,int root,const MdJson *data,i
         if (!observed) continue;
         if (found) {error="CODE_REPAIR_AMBIGUOUS";goto cleanup;}
         found=true;
-        char old_hash[65],new_hash[65],threshold[MD_CODE_INTEGER_DECIMAL];
+        char old_hash[65],new_hash[65];
         if (!md_artifact_sha256(r->text,r->bytes,old_hash) || !md_artifact_sha256(corrected,n,new_hash)) {
             error=resource_limit;
             goto cleanup;
         }
-        md_int_decimal(&g.threshold,threshold);
+        char *threshold=md_int_decimal(&g.threshold);
+        if (!threshold) { error=resource_limit; goto cleanup; }
         MdWriter value={result->value,0,sizeof result->value,true},proof={result->evidence,0,sizeof result->evidence,true};
         md_write(&value,"{\"コード\":"); md_quote_n(&value,corrected,n);
         md_write(&value,",\"原コードSHA256\":"); md_quote_n(&value,old_hash,64);
@@ -2516,6 +2535,7 @@ static const char *repair_function(const Reader *r,int root,const MdJson *data,i
         Span arg=r->names[g.parameter];
         md_write(&value,",\"引数名\":"); md_quote_n(&value,r->text+arg.begin,arg.end-arg.begin);
         md_write(&value,",\"境界値\":"); md_write(&value,threshold); md_write(&value,"}");
+        free(threshold);
         md_write(&proof,"{\"修正前\":"); md_write(&proof,before_rows);
         md_write(&proof,",\"修正後\":"); md_write(&proof,after_rows);
         md_write(&proof,",\"境界試験列\":[");
@@ -2643,13 +2663,14 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
         }
         const char *error=read_tests(&reader,store,input,options,operation,tests,capacity,&count,&limit);
         if (error) {
-            result->reason=store && store->limited ? resource_limit : error;
+            result->reason=store && (store->limited || store->integers.limited) ? resource_limit : error;
             free(store);
             free(tests);
             reader_release(&reader);
             return MD_OK;
         }
         size_t inputs=store ? store->used : 0, input_text=store ? store->text_used : 0;
+        size_t input_integers=store ? store->integers.used : 0;
         md_write(&evidence,"{\"構造\":");
         write_signature(&evidence,&reader);
         if (!evidence.ok) {
@@ -2676,6 +2697,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
             if (store) {
                 store->used=inputs;
                 store->text_used=input_text;
+                store->integers.used=input_integers;
             }
             if (!value.ok || !evidence.ok) {
                 result->reason=resource_limit;
