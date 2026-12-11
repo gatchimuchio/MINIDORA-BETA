@@ -1460,7 +1460,7 @@ static const char *history_document(const RequestContext *ctx, const MdRecorded 
     return NULL;
 }
 
-static void write_history_knowledge(MdWriter *w, const MdJson *j, int query) {
+static void write_history_knowledge(MdWriter *w, const MdJson *j, int query, bool include_notes) {
     int generation = field(j,query,"知識世代"), candidates = field(j,query,"候補");
     if (!nonempty_string(j,generation) || !kind(j,candidates,MD_JSON_ARRAY)) return;
     md_write(w,",\"知識照会\":{\"知識世代\":");
@@ -1472,7 +1472,13 @@ static void write_history_knowledge(MdWriter *w, const MdJson *j, int query) {
         if (!str_is(j,field(j,i,"適用"),"適用") || !nonempty_string(j,id)) continue;
         md_write(w,first ? "{\"識別\":" : ",{\"識別\":");
         md_write_json(w,j,id);
-        md_write(w,",\"適用\":\"適用\"}");
+        md_write(w,",\"適用\":\"適用\"");
+        int note=field(j,i,"適用注記");
+        if (include_notes && nonempty_string(j,note)) {
+            md_write(w,",\"適用注記\":");
+            md_write_json(w,j,note);
+        }
+        md_write(w,"}");
         first = false;
     }
     md_write(w,"]}");
@@ -1639,7 +1645,7 @@ static MdStatus write_scoped_explanation_basis(MdWriter *w, const RequestContext
     if (kind(saved,value,MD_JSON_OBJECT) && kind(saved,grounding,MD_JSON_OBJECT)) {
         md_write(w,",{\"種別\":\"値\",\"値\":");
         md_write_json(w,saved,value);
-        write_history_knowledge(w,saved,grounding);
+        write_history_knowledge(w,saved,grounding,true);
         md_write(w,"}");
     }
     if (source) {
@@ -1793,14 +1799,13 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
         return MD_OK;
     }
     if (explain && !json && ctx->source && ctx->begin<=ctx->end && ctx->end<=ctx->source_len) {
-        const MdRecorded *context=prior,*source_context=NULL;
+        const MdRecorded *context=prior;
         size_t remaining=ctx->count+ctx->part_count+1u;
         for (size_t i=0;context && i<remaining;++i) {
             MdJson origin;
             const char *statement=NULL;
             size_t statement_bytes=0;
             if (chat_natural_source(ctx,context,&origin,&statement,&statement_bytes)) {
-                source_context=context;
                 char response[2048];
                 if (md_language_contextual_answer(statement,statement_bytes,
                                                   ctx->source+ctx->begin,ctx->end-ctx->begin,
@@ -1817,11 +1822,6 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                 }
             }
             context=chat_content_reference(ctx,context);
-        }
-        if (source_context) {
-            *reason="CHAT_TARGET_PARTIAL";
-            use_judgment(details,source_context->id);
-            return MD_OK;
         }
     }
     if ((ctx->grammar >= MD_INPUT_C70_R18) && detail && leaf==0) {
@@ -1872,7 +1872,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
             md_write(&w,"{\"種別\":\"値\",\"値\":");
             md_write_json(&w,&saved,result);
             if ((ctx->grammar >= MD_INPUT_C50_R6) && str_is(&saved,type,"定義"))
-                write_history_knowledge(&w,&saved,knowledge_query);
+                write_history_knowledge(&w,&saved,knowledge_query,explain);
             md_write(&w,"}");
         } else {
             int atom = field(&saved,body,"照会命題"), sign = field(&saved,result,"値");
@@ -14818,7 +14818,7 @@ static MdStatus redisplay_quantity(const RequestContext *ctx, const char *wanted
         md_write(&w,",\"計数対象\":");
         md_write_json(&w,&saved,title);
     }
-    if (counted_topic) write_history_knowledge(&w,&saved,grounding);
+    if (counted_topic) write_history_knowledge(&w,&saved,grounding,false);
     md_write(&w,"}");
     if (counted_topic) {
         write_history_sources(&w,&saved,grounding);
@@ -17060,7 +17060,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     if (chat && (context->grammar >= MD_INPUT_C50_R14) && kind(j,deps,MD_JSON_ARRAY)) {
         int named = field(j,field(j,op,"参照"),"識別");
         const char *id = identifier_node(j,named);
-        if (local_chat_result(context,id)) {
+        if (id && (local_chat_result(context,id) || latest_judgment(context,id))) {
             for (int i = j->nodes[deps].child; i >= 0; i = j->nodes[i].next) {
                 if (!str_is(j,field(j,i,"役割"),"判断") || !str_is(j,field(j,i,"対象ID"),id)) continue;
                 explicit_prior[explicit_count++] = id;

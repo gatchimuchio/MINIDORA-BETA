@@ -1384,10 +1384,37 @@ static const char *english_definition(const MdJson *j, int query, const char *or
     return selected;
 }
 
+static void write_knowledge_notes(MdWriter *w, const MdJson *j, int query, bool english) {
+    if (english) return;
+    int candidates=md_json_get(j,query,"候補");
+    if (!node_is(j,candidates,MD_JSON_ARRAY)) return;
+    for (int i=j->nodes[candidates].child;i>=0;i=j->nodes[i].next) {
+        const char *applies=string_field(j,i,"適用");
+        const char *note=string_field(j,i,"適用注記");
+        if (!applies || strcmp(applies,"適用") || !note || !*note) continue;
+        bool duplicate=false;
+        for (int p=j->nodes[candidates].child;p>=0 && p!=i;p=j->nodes[p].next) {
+            const char *prior_applies=string_field(j,p,"適用");
+            const char *prior_note=string_field(j,p,"適用注記");
+            if (prior_applies && !strcmp(prior_applies,"適用") && prior_note && !strcmp(prior_note,note)) {
+                duplicate=true;
+                break;
+            }
+        }
+        if (duplicate) continue;
+        md_write(w,"\n補足: ");
+        write_display(w,note,DISPLAY_PROSE,false);
+    }
+}
+
 static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int value,
                                    bool english) {
     const char *type = string_field(j,value,"種別");
-    if (!english || !type || strcmp(type,"定義")) return render_value(w,j,value);
+    if (!english || !type || strcmp(type,"定義")) {
+        if (!render_value(w,j,value)) return false;
+        write_knowledge_notes(w,j,query,english);
+        return w->ok;
+    }
     const char *original = string_field(j,value,"値");
     if (!original) return false;
     const char *localized = english_definition(j,query,original);

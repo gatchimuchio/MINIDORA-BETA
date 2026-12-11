@@ -182,6 +182,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R132] = MD_INPUT_VERSION_C70_R132,
     [MD_INPUT_C70_R133] = MD_INPUT_VERSION_C70_R133,
     [MD_INPUT_C70_R137] = MD_INPUT_VERSION_C70_R137,
+    [MD_INPUT_C70_R138] = MD_INPUT_VERSION_C70_R138,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {

@@ -2988,6 +2988,15 @@ static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
 {
     Cursor original = c;
+    if (interrogative && c.profile.c70_revision >= 138u && peek(&c) == ANAPHOR) {
+        Cursor reference = c;
+        (void)take(&reference,ANAPHOR);
+        (void)take(&reference,TOPIC);
+        TokenKind next = peek(&reference);
+        if (next == WHY || next == HOW || next == WHAT || next == WHAT_IS ||
+            next == WHO || next == WHICH || next == WHERE || next == WHEN)
+            c = reference;
+    }
     if (take(&c,WHY)) {
         out->operation = "理由";
         (void)take(&c,COPULA);
