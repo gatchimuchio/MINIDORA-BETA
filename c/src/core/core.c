@@ -17720,7 +17720,6 @@ static bool select_compound_parts(const RequestContext *context, const MdJson *j
                                   const MdBinaryOutput reports[MD_COMPOUND_LIMIT],
                                   size_t *adopted, char decision[MD_WIRE_CAP]) {
     CompoundCandidate candidates[MD_COMPOUND_LIMIT] = {0};
-    unsigned available_parts = 0;
     for (size_t i = 0; i < n; ++i) {
         MdJson response;
         const CompoundPart *part = &parts[i];
@@ -17732,7 +17731,6 @@ static bool select_compound_parts(const RequestContext *context, const MdJson *j
         candidate->useful = results[i].active || candidate->responded ||
                             str_is(&response,field(&response,body,"状態"),"部分確定") ||
                             str_is(&response,field(&response,body,"採否"),"不採用");
-        if (results[i].active || candidate->responded) available_parts |= candidate->bit;
         candidate->dependencies = compound_dependencies(j,field(j,part->node,"依存"),results,n,i) |
                                   compound_dependencies(&response,field(&response,0,"依存"),results,n,i);
         if (!stop_compound_part(context,part,results[i].id,&response,false,candidate->limited) ||
@@ -17746,7 +17744,7 @@ static bool select_compound_parts(const RequestContext *context, const MdJson *j
         bool closed = true;
         const char *wires[MD_COMPOUND_LIMIT];
         size_t kept = 0, useful = 0, accepted = 0, responded = 0;
-        unsigned excluded = available_parts & ~mask;
+        unsigned excluded = all & ~mask;
         for (size_t i = 0; i < n; ++i) {
             const CompoundCandidate *candidate = &candidates[i];
             bool unavailable = (candidate->dependencies & excluded) != 0u;

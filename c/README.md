@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-C50's shared cross-sentence omission resolver now uses a bounded subset DP over at most seven role slots (128 states), replacing recursive assignment enumeration. The Windows MSVC C17 construction build completed (exit 0); C50 and C60 remain open, and functional checks, QC, and QA remain NOT_RUN.
+C50's shared cross-sentence omission resolver now uses a bounded subset DP over at most seven role slots (128 states), replacing recursive assignment enumeration. When compound output is reduced to fit the result budget, dependency closure now retains unresolved prerequisite parts or stops their dependents instead of leaving a dangling partial result. The Windows MSVC C17 construction build for these changes completed (exit 0); C50 and C60 remain open, and functional checks, QC, and QA remain NOT_RUN.
 
 C60 treats a host grant as permission only; news retrieval requires an explicit `--news-feed` URL. A homepage used as an implicit feed spent the bounded budget without producing a dated article, while a normal-entry construction request using an explicit NHK feed returned three dated article excerpts and retained their source receipts. The correction's Windows MSVC C17 standard build passed (exit 0). C50 and C60 remain open; this is construction evidence, not QC or QA.
 
