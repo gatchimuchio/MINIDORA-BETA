@@ -926,9 +926,10 @@ static unsigned unambiguous_subject(const GroundAtom *atoms, size_t count)
     return first;
 }
 
-enum { LOGICAL_OR_FIRST = 5u };
+enum { LOGICAL_OR_FIRST = 7u };
 static const char *const logical_joins[]={
-    "であり、","であり,","かつ","および","and","または","又は","あるいは","or"
+    "であり、","であり,","かつ","および","and","∧","&&",
+    "または","又は","あるいは","or","∨","||"
 };
 
 static bool read_conjunction(const MdRelDocHeader *header, Slice formula, bool bare,
@@ -986,9 +987,19 @@ static bool remove_english_word(Slice *text,const char *word);
 
 static CutStatus implication_parts(Slice formula, bool strict, ImplicationParts *out)
 {
-    static const char *const english_only[] = {"only if"};
+    static const char *const arrows[]={"→","->"};
     Cut cut;
-    CutStatus status=cut_at(formula,english_only,sizeof english_only/sizeof *english_only,&cut);
+    CutStatus status=cut_at(formula,arrows,sizeof arrows/sizeof *arrows,&cut);
+    if (status==BAD_GROUP) return status;
+    if (status==CUT_FOUND) {
+        Slice condition=trim(section(formula,0,cut.offset));
+        Slice conclusion=continuation(section(formula,cut.offset+cut.width,formula.bytes));
+        if (!condition.bytes || !conclusion.bytes) return BAD_GROUP;
+        *out=(ImplicationParts){condition,conclusion,false,false};
+        return CUT_FOUND;
+    }
+    static const char *const english_only[] = {"only if"};
+    status=cut_at(formula,english_only,sizeof english_only/sizeof *english_only,&cut);
     if (status==BAD_GROUP) return status;
     if (status==CUT_FOUND) {
         Slice result=trim(section(formula,0,cut.offset));
@@ -1586,9 +1597,10 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
         return -1;
     }
     Slice negative=text;
-    bool japanese_negation=remove_prefix(&negative,"否定");
-    bool english_negation=!japanese_negation && remove_english_word(&negative,"not");
-    if (japanese_negation || english_negation) {
+    bool symbol_negation=remove_prefix(&negative,"¬") || remove_prefix(&negative,"!");
+    bool japanese_negation=!symbol_negation && remove_prefix(&negative,"否定");
+    bool english_negation=!symbol_negation && !japanese_negation && remove_english_word(&negative,"not");
+    if (symbol_negation || japanese_negation || english_negation) {
         Slice operand=trim(negative);
         if (japanese_negation) {
             if (!group_body(operand,&inner)) return -1;
