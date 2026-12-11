@@ -37,7 +37,7 @@ static bool choice_marker(const char *text, size_t length, size_t at,
                           unsigned *index, ChoiceMarkerStyle *style, size_t *after)
 {
     if (at>=length) return false;
-    if ((text[at]=='-' || text[at]=='*') && length-at>=2u &&
+    if ((text[at]=='-' || text[at]=='+' || text[at]=='*') && length-at>=2u &&
         (text[at+1u]==' ' || text[at+1u]=='\t') && choice_line_prefix(text,at)) {
         *index=0u;
         *style=CHOICE_BULLET;
