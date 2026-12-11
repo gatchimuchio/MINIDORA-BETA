@@ -1627,7 +1627,7 @@ _Static_assert(sizeof formula_slots / sizeof formula_slots[0] == MD_REL_DOCUMENT
 
 static bool scoped_quantifiers(const FormulaProgram *program)
 {
-    return program->quantifier_depth > 1u;
+    return program->quantifier_depth != 0u;
 }
 
 static size_t formula_symbol_limit(const FormulaProgram *program)
