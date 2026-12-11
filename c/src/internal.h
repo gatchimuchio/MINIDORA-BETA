@@ -223,6 +223,7 @@ static inline void md_quote_n(MdWriter *w, const char *s, size_t n) {
 
 void md_write_json(MdWriter *w, const MdJson *j, int node);
 
+bool md_core_write_capability_history(MdWriter *writer,const char *capability_id);
 bool md_identifier(const char *s, size_t n);
 bool md_session_can_fork(const MdSession *session);
 bool md_make_id(char out[MD_ID_LIMIT + 1], const char *prefix, size_t turn);

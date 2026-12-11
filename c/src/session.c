@@ -1981,11 +1981,20 @@ static bool voice_origin_write(MdInput *input,const MdVoiceOrigin *voice)
     if (end<2 || strcmp(input->origin+end-2,"}}")) return false;
     char *tail=input->origin+end-2;
     size_t room=sizeof input->origin-end+2;
-    int n=snprintf(tail,room,",\"音声入力\":{\"能力ID\":\"local-voice-input\",\"版\":\"1\","
-                   "\"履歴能力ID\":[\"RS-LOCAL-VOICE-INPUT\"],\"認識版\":\"" MD_ASR_MODEL "\",\"原音SHA256\":\"%s\","
-                   "\"標本化周波数\":16000,\"開始フレーム\":0,\"終了フレーム\":%u}}}",
-                   voice->sha256,voice->frames);
-    return n>0 && (size_t)n<room;
+    MdWriter writer={tail,0,room,true};
+    md_write(&writer,",\"音声入力\":{\"能力ID\":\"local-voice-input\",\"版\":\"1\",\"履歴能力ID\":");
+    if (!md_core_write_capability_history(&writer,"local-voice-input")) return false;
+    md_write(&writer,",\"認識版\":");
+    md_quote_n(&writer,MD_ASR_MODEL,strlen(MD_ASR_MODEL));
+    md_write(&writer,",\"原音SHA256\":");
+    md_quote_n(&writer,voice->sha256,64u);
+    md_write(&writer,",\"標本化周波数\":16000,\"開始フレーム\":0,\"終了フレーム\":");
+    char frames[16];
+    int n=snprintf(frames,sizeof frames,"%u",voice->frames);
+    if (n<=0 || (size_t)n>=sizeof frames) return false;
+    md_write(&writer,frames);
+    md_write(&writer,"}}}");
+    return writer.ok;
 }
 
 static bool executes_wasm(const MdJson *j,int op)

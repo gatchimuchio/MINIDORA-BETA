@@ -12276,6 +12276,7 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"local-document-search","PY-PDF-PAGE-PROVENANCE"},
     {"local-document-search","RS-ATTACH-PAGED"},
     {"local-document-search","RS-ATTACH-OCR"},
+    {"local-voice-input","RS-LOCAL-VOICE-INPUT"},
     {"purpose-document-review","RS-PURPOSE-PROFILE"},
     {"scoped-document-relations","PY-HDS-DOC-SCOPE"},
     {"scoped-document-relations","PY-PROPOSITION-CONSTRUCTIVE"},
@@ -12292,6 +12293,22 @@ static const CapabilityHistoryLink capability_history_links[] = {
     {"unit-conversion","RS-RATIONAL"},
     {"virtual-wasi-execution","RS-LOCAL-WASM"}
 };
+
+bool md_core_write_capability_history(MdWriter *w,const char *capability_id)
+{
+    if (!w || !capability_id) return false;
+    md_write(w,"[");
+    bool first=true;
+    for (size_t i=0;i<sizeof capability_history_links/sizeof *capability_history_links;++i) {
+        const CapabilityHistoryLink *link=&capability_history_links[i];
+        if (strcmp(link->capability_id,capability_id)) continue;
+        if (!first) md_write(w,",");
+        md_quote_n(w,link->history_id,strlen(link->history_id));
+        first=false;
+    }
+    md_write(w,"]");
+    return w->ok;
+}
 
 #define REGISTER_SPECIALIZED(op, target, id, fn, profile) \
     {op, target, "専門処理", id, "1", "core.specialized.operation-target.v1", &profile, #fn, NULL, fn}
@@ -12400,17 +12417,8 @@ static bool write_capability_contract(MdWriter *w,const SpecializedCapability *c
     md_quote_n(w,capability->contract->permission_scope,strlen(capability->contract->permission_scope));
     md_write(w,",\"呼出関数\":");
     md_quote_n(w,capability->invoker,strlen(capability->invoker));
-    md_write(w,",\"履歴能力ID\":[");
-    bool first_history=true;
-    for (size_t i=0;i<sizeof(capability_history_links)/sizeof(capability_history_links[0]);++i) {
-        const CapabilityHistoryLink *link=&capability_history_links[i];
-        if (strcmp(link->capability_id,capability->id)) continue;
-        if (!first_history) md_write(w,",");
-        md_quote_n(w,link->history_id,strlen(link->history_id));
-        first_history=false;
-    }
-    md_write(w,"]");
-    return w->ok;
+    md_write(w,",\"履歴能力ID\":");
+    return md_core_write_capability_history(w,capability->id);
 }
 
 static void write_specialized_capability(MdWriter *w,
