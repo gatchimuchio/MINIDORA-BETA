@@ -619,6 +619,15 @@ static Slice trim(Slice s) {
     return s;
 }
 
+static unsigned unanimous_role_types(MdSenseSet senses) {
+    if (!senses.count || senses.incomplete) return 0;
+    unsigned types = md_senses_role_types(&senses.items[0]);
+    if (!types) return 0;
+    for (size_t i = 1; i < senses.count; ++i)
+        if (md_senses_role_types(&senses.items[i]) != types) return 0;
+    return types;
+}
+
 unsigned md_language_known_noun_types(const char *text, size_t bytes) {
     if (!text || !bytes) return 0;
     Slice label = trim(slice(text,bytes));
@@ -629,7 +638,19 @@ unsigned md_language_known_noun_types(const char *text, size_t bytes) {
         if (types && types != noun->types) return 0;
         types = noun->types;
     }
-    return types;
+    if (types) return types;
+
+    MdSenseSet english = md_senses_lookup(true,label.text,label.bytes);
+    if (!english.count && !english.incomplete) {
+        const char *base = NULL;
+        if (md_senses_english_bases(label.text,label.bytes,&base) == 1u && base)
+            english = md_senses_lookup(true,base,strlen(base));
+    }
+    MdSenseSet japanese = md_senses_lookup(false,label.text,label.bytes);
+    unsigned english_types = unanimous_role_types(english);
+    unsigned japanese_types = unanimous_role_types(japanese);
+    if (english_types && japanese_types && english_types != japanese_types) return 0;
+    return english_types ? english_types : japanese_types;
 }
 
 const char *md_language_time_label(const char *text, size_t bytes, bool english) {
