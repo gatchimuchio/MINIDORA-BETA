@@ -13533,6 +13533,8 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
         .purpose = purpose, .audience = audience, .deadline = deadline,
         .keep_source_language = !locale, .deadline_kind = deadline_kind,
         .extended = (ctx->grammar >= MD_INPUT_C50_R3), .contextual = (ctx->grammar >= MD_INPUT_C50_R4),
+        .grammar_profile = ctx->grammar >= MD_INPUT_C50_R42 ?
+                           MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT : MD_LANGUAGE_GRAMMAR_STANDARD,
         .dictionary_modifiers = ((ctx->grammar >= MD_INPUT_C50_R37 && ctx->grammar < MD_INPUT_C70_R1) ||
                                  ctx->grammar >= MD_INPUT_C70_R76),
         .contextual_omissions = ((ctx->grammar >= MD_INPUT_C50_R38 && ctx->grammar < MD_INPUT_C70_R1) ||
