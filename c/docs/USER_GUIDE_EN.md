@@ -26,6 +26,8 @@ From the repository root:
 
 Exit with Ctrl+C or end standard input. Start the same command again with the same `--state` path to resume. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A supported legacy Rust SQLite file or state root containing `state.sqlite3` is opened read-only as inherited history. New C turns use an adjacent JSONL sidecar; the original database and blobs are not modified. Unsupported or damaged stores are refused without modification, and no in-place migration is performed.
 
+On the interactive Windows CLI, pass `--asr-assets DIR` at startup to enable `/listen WAV_PATH`. `/record [seconds]` captures 1–10 seconds (5 by default) from the default microphone and stages the buffer in memory; `/record send` passes it through the existing voice-recognition and conversation path, and `/record off` discards it.
+
 ## Local browser entry
 
 For one local user, start:

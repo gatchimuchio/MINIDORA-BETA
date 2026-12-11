@@ -580,6 +580,10 @@ Ask `Find lines containing "registration fee" in the attached documents.` The an
 
 On Windows, use a compatible installed speech voice. With `--state FILE` and either `--effect-outbox DIR` or `--effect-file PATH`, ask `Save judgment-N as WAV.` For a recorded Japanese follow-up, use the same session and the existing `--asr-assets DIR --listen WAV` input with `前の回答を音声ファイルにして。` The result identifies the spoken response and records a 48 kHz, 16-bit mono PCM WAV of up to 15 seconds. Local output requires the explicit effect grant. A recovered session checks recorded bytes without synthesizing or sending them again.
 
+### Interactive voice input on Windows
+
+Start the CLI with `--asr-assets DIR` to enable `/listen WAV_PATH` for a local WAV and `/record [seconds]` for a 1–10 second recording from the default microphone (5 seconds by default). The captured buffer stays in memory until `/record send` submits it through the existing voice-recognition and conversation path or `/record off` discards it.
+
 ### Scientific choices with incomplete premises
 
 Load the bundled local knowledge pack with `--knowledge data/knowledge`. For supported scientific models, a question can retain its observed values and conditions needed to compute a choice. Conditional candidates remain distinct from an adopted result. Exact expression comparison can distinguish a constant from a variable-dependent option within the supported polynomial and monomial-denominator scope.

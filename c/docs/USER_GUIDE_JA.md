@@ -26,6 +26,8 @@ c\package\windows\build.cmd
 
 Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付けて再起動すると会話を再開します。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。対応する旧Rust SQLiteファイルまたは `state.sqlite3` を含む状態ディレクトリは、継承履歴として読み取り専用で開きます。新しいCのターンは隣接する別JSONLへ保存し、元DBとblobは変更しません。未対応・破損状態は元を変更せず拒否し、インプレース移行はしません。
 
+Windowsの対話CLIでは、起動時に `--asr-assets DIR` を指定すると `/listen WAV_PATH` でWAVを送信できます。`/record [秒]` は既定のマイクから1～10秒（既定5秒）をメモリ上に録音し、`/record send` で既存の音声認識・会話経路へ送り、`/record off` で破棄します。
+
 ## ローカルブラウザー
 
 一人用のローカル入口:

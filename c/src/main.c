@@ -8,6 +8,7 @@
 #include "output/speech.h"
 #include "input/http_browser.h"
 #include "input/voice.h"
+#include "input/voice_record.h"
 #include "common/json.h"
 #include "core/document.h"
 #include "core/knowledge.h"
@@ -315,7 +316,7 @@ static bool usage(FILE *stream)
            put_line(stream, "                [--state FILE | --actor-memory DIR] [--knowledge DIR] [--effect-outbox DIR | --effect-file FILE | --allow-write EXACT_PATH...] [--allow-web HOST]... [--news-feed URL] [--web-max-bytes N] [--web-max-starts N]") &&
            put_line(stream, "                [--ocr-assets ABSOLUTE_DIR] [--document|--attach FILE [--document-sheet NAME | --document-page N|all]") &&
            put_line(stream, "                 [--source URI [--source-confidence NUMBER]]] ...") &&
-           put_line(stream, "                [--asr-assets DIR --listen WAV]") &&
+           put_line(stream, "                [--asr-assets DIR] [--listen WAV]") &&
            put_line(stream, "       minidora --state FILE --speak-result last|JUDGMENT_ID [--lang ja|en] [--trace] > answer.wav") &&
            put_line(stream, "       minidora --state FILE --read-binary-result last|JUDGMENT_ID > output.bin") &&
            put_line(stream, "       minidora --state FILE --read-document-original EVIDENCE_ID > original.pdf") &&
@@ -326,6 +327,8 @@ static bool usage(FILE *stream)
            put_line(stream, "       minidora [--allow-wasm-execution] [--jsonl | --multiline] [--state FILE]") &&
            put_line(stream, "       /profile save NAME summarize|find \"phrase\" [+save] [+web=HOST] [+wasm]") &&
            put_line(stream, "       /profile use NAME | /profile run | /profile off") &&
+           put_line(stream, "       /listen WAV sends a local recording; /record [seconds] stages a Windows microphone recording (1-10 seconds).") &&
+           put_line(stream, "       /record send submits the staged recording; /record off discards it. Requires --asr-assets DIR.") &&
            put_line(stream, "       /allow-exec permits WebAssembly execution for the next request only.") &&
            put_line(stream, "       --profile-wasm enables profile use; --allow-wasm-execution or /allow-exec grants one request.") &&
            put_line(stream, "       minidora --state FILE --case ID --fork-case NEW --fork-state NEWFILE [--at-result ID]") &&
@@ -681,6 +684,80 @@ static bool admission_argument(const char *text,unsigned *value) {
     *value=n;return true;
 }
 
+static bool command_line(const char *line,const char *command)
+{
+    size_t length=strlen(command);
+    return !strncmp(line,command,length) &&
+           (!line[length] || line[length]==' ' || line[length]=='\t');
+}
+
+static bool command_exact(const char *line,const char *command)
+{
+    size_t length=strlen(command);
+    if (strncmp(line,command,length)) return false;
+    line+=length;
+    while (*line==' ' || *line=='\t') ++line;
+    return !*line;
+}
+
+static bool voice_path_argument(char *line,char **path)
+{
+    char *value=line+strlen("/listen");
+    while (*value==' ' || *value=='\t') ++value;
+    size_t length=strlen(value);
+    while (length && (value[length-1u]==' ' || value[length-1u]=='\t')) value[--length]='\0';
+    if (!length) return false;
+    if (value[0]=='"') {
+        if (length<2u || value[length-1u]!='"') return false;
+        value[length-1u]='\0';
+        ++value;
+        if (!*value || strchr(value,'"')) return false;
+    }
+    *path=value;
+    return true;
+}
+
+static bool record_seconds_argument(char *line,unsigned *seconds)
+{
+    char *value=line+strlen("/record");
+    while (*value==' ' || *value=='\t') ++value;
+    size_t length=strlen(value);
+    while (length && (value[length-1u]==' ' || value[length-1u]=='\t')) value[--length]='\0';
+    if (!length) {
+        *seconds=5u;
+        return true;
+    }
+    if (length>2u || strspn(value,"0123456789")!=length) return false;
+    unsigned requested=(unsigned)strtoul(value,NULL,10);
+    if (requested<1u || requested>10u) return false;
+    *seconds=requested;
+    return true;
+}
+
+static MdStatus submit_voice_input(MdSession *session,const char *asr_assets,const char *wave_path,
+                                  const void *wave,size_t wave_bytes,bool *allow_wasm_next,
+                                  bool trace,bool output_json,const char *locale)
+{
+    if (!asr_assets || (!wave_path && (!wave || !wave_bytes))) return MD_REJECTED;
+    MdUtterance utterance={0};
+    MdStatus status=wave_path ? md_voice_recognize(asr_assets,wave_path,&utterance) :
+                               md_voice_recognize_bytes(asr_assets,wave,wave_bytes,&utterance);
+    if (status!=MD_OK) {
+        (void)put_line(stderr,diagnostic(locale,"WAVまたは固定認識資材を確認できず、音声入力を保留しました。",
+                                          "The WAV or pinned recognition assets could not produce an utterance."));
+        return status;
+    }
+    if (allow_wasm_next && *allow_wasm_next) {
+        md_session_allow_wasm_once(session);
+        *allow_wasm_next=false;
+    }
+    MdResult result={0};
+    status=md_session_submit_voice(session,&utterance,&result);
+    if (!report_result(&result,status,trace,output_json,locale)) status=MD_ERROR;
+    md_result_release(&result);
+    return status;
+}
+
 static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,void *owned_binary[8])
 {
     if (argc == 3 && !strcmp(argv[1],"--pdf-worker"))
@@ -1027,7 +1104,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                                           "Effects require a session journal."));
         return MD_ERROR;
     }
-    if ((!browser_mode && ((asr_assets==NULL)!=(wave_input==NULL))) ||
+    if ((!browser_mode && wave_input && !asr_assets) ||
         (browser_mode && wave_input) || (wave_input && (speech_id || structured))) {
         (void)usage(stderr);
         return MD_REJECTED;
@@ -1310,21 +1387,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
 
     if (wave_input) {
-        MdUtterance utterance;
-        MdResult result={0};
-        MdStatus status=md_voice_recognize(asr_assets,wave_input,&utterance);
-        if (status==MD_OK) {
-            if (allow_wasm_next) {
-                md_session_allow_wasm_once(session);
-                allow_wasm_next=false;
-            }
-            status=md_session_submit_voice(session,&utterance,&result);
-            if (!report_result(&result,status,trace,output_json,locale)) status=MD_ERROR;
-            md_result_release(&result);
-        } else {
-            (void)put_line(stderr,diagnostic(locale,"WAVまたは固定認識資材を確認できず、音声入力を保留しました。",
-                                              "The WAV or pinned recognition assets could not produce an utterance."));
-        }
+        MdStatus status=submit_voice_input(session,asr_assets,wave_input,NULL,0u,&allow_wasm_next,
+                                           trace,output_json,locale);
         if (status!=MD_OK) {md_session_close(session);return status;}
     }
 
@@ -1339,6 +1403,8 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     if (profiles && !choice) { md_session_close(session); return MD_ERROR; }
     if (choice) choice->allow_wasm=profile_wasm;
     int exit_status = MD_OK;
+    unsigned char *pending_voice=NULL;
+    size_t pending_voice_bytes=0;
     for (;;) {
         size_t length = initial_length;
         LineStatus read_status = multiline ? LINE_OK : read_request(line,&length,false);
@@ -1439,6 +1505,20 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
             continue;
         }
 
+        if (command_exact(line,"/record off")) {
+            if (pending_voice) {
+                md_memory_release(pending_voice);
+                pending_voice=NULL;
+                pending_voice_bytes=0;
+                (void)put_line(stderr,diagnostic(locale,"一時保持した音声を破棄しました。",
+                                                  "Discarded the staged voice recording."));
+            } else {
+                (void)put_line(stderr,diagnostic(locale,"破棄する一時音声はありません。",
+                                                  "There is no staged voice recording to discard."));
+            }
+            continue;
+        }
+
         if (!strcmp(line,"/allow-exec")) {
             allow_wasm_next=false;
             if (choice && choice->held) {
@@ -1451,6 +1531,106 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
                 (void)put_line(stderr,diagnostic(locale,"次の発話1件だけWASM実行を許可しました。",
                                                   "WASM execution is allowed for the next request only."));
             }
+            continue;
+        }
+
+        if (choice && choice->held &&
+            (command_line(line,"/listen") || command_line(line,"/record"))) {
+            (void)put_line(stderr,diagnostic(locale,"用途が未確定のため音声入力を送信できません。先に用途を確定してください。",
+                                              "Voice input is held until the unresolved profile is selected or cleared."));
+            exit_status=MD_REJECTED;
+            continue;
+        }
+
+        if (command_exact(line,"/record send")) {
+            if (!pending_voice) {
+                (void)put_line(stderr,diagnostic(locale,"送信する一時音声がありません。先に /record を実行してください。",
+                                                  "There is no staged voice recording. Start one with /record."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+            if (output_unresolved) {
+                (void)put_line(stderr,diagnostic(locale,"入力を送信していません。保存先を /output PATH で確定してください。",
+                                                  "Input was not sent. Resolve the output selection with /output PATH."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+            MdStatus status=submit_voice_input(session,asr_assets,NULL,pending_voice,pending_voice_bytes,
+                                               &allow_wasm_next,trace,output_json,locale);
+            md_memory_release(pending_voice);
+            pending_voice=NULL;
+            pending_voice_bytes=0;
+            if (status==MD_ERROR) { exit_status=MD_ERROR; break; }
+            if (status==MD_REJECTED) exit_status=MD_REJECTED;
+            continue;
+        }
+
+        if (pending_voice) {
+            (void)put_line(stderr,diagnostic(locale,"一時音声があります。/record send で送信するか /record off で破棄してください。",
+                                              "A voice recording is staged. Use /record send or /record off before another request."));
+            exit_status=MD_REJECTED;
+            continue;
+        }
+
+        if (command_line(line,"/listen")) {
+            char *path=NULL;
+            if (output_unresolved) {
+                (void)put_line(stderr,diagnostic(locale,"入力を送信していません。保存先を /output PATH で確定してください。",
+                                                  "Input was not sent. Resolve the output selection with /output PATH."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+            if (!voice_path_argument(line,&path) || !asr_assets) {
+                (void)put_line(stderr,diagnostic(locale,"使い方: --asr-assets DIR を付けて /listen WAV_PATH と入力してください。",
+                                                  "Use --asr-assets DIR at startup, then enter /listen WAV_PATH."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+            MdStatus status=submit_voice_input(session,asr_assets,path,NULL,0u,&allow_wasm_next,
+                                               trace,output_json,locale);
+            if (status==MD_ERROR) { exit_status=MD_ERROR; break; }
+            if (status==MD_REJECTED) exit_status=MD_REJECTED;
+            continue;
+        }
+
+        if (command_line(line,"/record")) {
+            unsigned seconds=0;
+            if (output_unresolved) {
+                (void)put_line(stderr,diagnostic(locale,"入力を送信していません。保存先を /output PATH で確定してください。",
+                                                  "Input was not sent. Resolve the output selection with /output PATH."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+            if (!record_seconds_argument(line,&seconds) || !asr_assets) {
+                (void)put_line(stderr,diagnostic(locale,"使い方: --asr-assets DIR を付けて /record [1-10秒] と入力してください。",
+                                                  "Use --asr-assets DIR at startup, then enter /record [1-10 seconds]."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+#ifdef _WIN32
+            if (!input_console) {
+                (void)put_line(stderr,diagnostic(locale,"マイク録音には対話コンソールが必要です。",
+                                                  "Microphone recording requires an interactive Windows console."));
+                exit_status=MD_REJECTED;
+                continue;
+            }
+#endif
+            (void)put_line(stderr,diagnostic(locale,"録音を開始します。","Recording started."));
+            unsigned char *recorded=NULL;
+            size_t recorded_bytes=0;
+            MdStatus status=md_voice_record_wav(seconds,&recorded,&recorded_bytes);
+            if (status!=MD_OK) {
+                md_memory_release(recorded);
+                (void)put_line(stderr,diagnostic(locale,"マイクから音声を録音できませんでした。",
+                                                  "The microphone recording could not be captured in this environment."));
+                if (status==MD_ERROR) { exit_status=MD_ERROR; break; }
+                exit_status=MD_REJECTED;
+                continue;
+            }
+            pending_voice=recorded;
+            pending_voice_bytes=recorded_bytes;
+            (void)put_line(stderr,diagnostic(locale,"録音をメモリに一時保持しました。/record send で送信してください。",
+                                              "Recording staged in memory. Use /record send to submit it."));
             continue;
         }
         bool purpose_request=choice && !document_count && !part_count && !leading_source &&
@@ -1516,6 +1696,7 @@ static int run_cli_owned(int argc, char **argv,MdMediaDocument **owned_media,voi
     }
 
     md_session_close(session);
+    md_memory_release(pending_voice);
     if (choice) md_purpose_release(&choice->profile);
     free(choice);
     return exit_status;
