@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The shared clause parser now gives fully specified direct operations precedence over generic specialized interpretation, preserving concrete roles before fallback. The Windows MSVC C17 construction build after this change completed (exit 0); C50 remains open, and runtime checks, QC and QA remain NOT_RUN.
+
 C50's shared cross-sentence omission resolver now uses a bounded subset DP over at most seven role slots (128 states), replacing recursive assignment enumeration. When compound output is reduced to fit the result budget, dependency closure now retains unresolved prerequisite parts or stops their dependents instead of leaving a dangling partial result. The Windows MSVC C17 construction build for these changes completed (exit 0); C50 and C60 remain open, and functional checks, QC, and QA remain NOT_RUN.
 
 C60 now discovers same-host RSS/Atom links from granted HTML sources, fetches the selected listing through the bounded web port, and uses its publication time when an article page omits one. A host grant remains permission only; a news request supplies the intent, `--news-feed` can pin a listing URL, and a grant without that option starts discovery at the host root. The implementation uses the existing candidate, receipt, byte-budget, and provenance paths. The Windows MSVC C17 construction build completed (exit 0). This closes the feed-discovery construction unit; C50 and C60 remain open pending their full engineering exits. CLI functional checks, QC and QA remain NOT_RUN.

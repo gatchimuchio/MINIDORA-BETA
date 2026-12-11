@@ -7436,10 +7436,11 @@ static bool clause(Cursor c, MdSurface *out)
     c = request_body(c);
     if (c.profile.c70_revision >= 3 && (web_dialogue_request(c,out) || saved_news_request(c,out) ||
                        article_followup_request(c,out))) return true;
-    if (c.profile.c70_revision >= 2 && specialized_request(c,out)) return true;
+    /* Prefer complete operation and target bindings over broad capability recognition. */
     if (c.profile.c70_revision && (explicit_web_source(c,out) || conversion_request(c,out) ||
                   (c.profile.c70_revision >= 4 && exact_reference(c,out)) || exact_calculation(c,out) ||
                   save_result_request(c,out) || csv_request(c,out))) return true;
+    if (c.profile.c70_revision >= 2 && specialized_request(c,out)) return true;
     if (dialogue_since(&c,30u) && quantity_relation_story(c,out)) return true;
     if (dialogue_since(&c,15u) && quantity_story(c,out)) return true;
     MdSurface trial = *out;
