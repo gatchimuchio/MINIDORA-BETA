@@ -44,7 +44,9 @@ Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付け
 
 ## C APIへの組込み
 
-先にビルドし、C17アプリケーションで `c\include\minidora.h` を読み込み、`c\build\minidora.lib` をリンクします。公開入口は `md_session_open`、`md_session_open_configured`、`md_session_step`、`md_session_history`、`md_session_cancel`、`md_result_release`、`md_session_close` です。入力はUTF-8です。各 `MdResult` は `md_result_release` で解放します。戻り文字列は入力バッファを借用しません。実行物と静的ライブラリは同じCソース集合から作られます。
+先にビルドし、C17アプリケーションで `c\include\minidora.h` を読み込み、`c\build\minidora.lib` をリンクします。主な公開入口は `md_session_open`、`md_session_open_configured`、`md_session_step`、`md_session_history`、`md_session_cancel`、`md_result_release`、`md_session_close` です。入力はUTF-8です。各 `MdResult` は `md_result_release` で解放します。戻り文字列は入力バッファを借用しません。実行物と静的ライブラリは同じCソース集合から作られます。
+
+音声入力には、固定したJulius資材のディレクトリとWAVパスを渡す `md_voice_recognize`、または呼出側が保持するWAVバイト列を渡す `md_voice_recognize_bytes` を使います。認識結果 `MdUtterance` は文字列・原音SHA-256・フレーム数を持ち、`md_session_submit_voice`／`md_session_submit_voice_keyed` がテキスト入力と同じ会話コアへ渡します。採用済み回答を音声化するときは、まず `md_session_answer_text` に判断IDを渡し、その返却テキストを `md_speech_wave` に渡します。返却テキストとWAVバイト列は、CRTをまたぐ解放の不整合を避けるため `md_memory_release` で解放します。これらのAPIはWAVファイルを書き出さず、Windowsではインストール済みのデスクトップ音声を使います。
 
 ## 通信とローカルデータ
 

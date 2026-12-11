@@ -5002,14 +5002,18 @@ bool md_session_grant_effect_file(MdSession *s,const char *path)
     return grant_effect_port(s,md_effect_open_file(path));
 }
 
+void md_memory_release(void *memory) {
+    free(memory);
+}
+
 void md_result_release(MdResult *r) {
     if (r) {
-        free(r->text);
-        free(r->wire);
-        free(r->input_wire);
-        free(r->origin_wire);
-        free(r->state_wire);
-        free(r->effect_wire);
+        md_memory_release(r->text);
+        md_memory_release(r->wire);
+        md_memory_release(r->input_wire);
+        md_memory_release(r->origin_wire);
+        md_memory_release(r->state_wire);
+        md_memory_release(r->effect_wire);
         *r = (MdResult){0};
     }
 }

@@ -44,7 +44,9 @@ Preview sessions use separate random HttpOnly cookies and separate temporary JSO
 
 ## Embed the C API
 
-Build first, then include `c\include\minidora.h` and link `c\build\minidora.lib` from a C17 application. The public entry points are `md_session_open`, `md_session_open_configured`, `md_session_step`, `md_session_history`, `md_session_cancel`, `md_result_release`, and `md_session_close`. Input text is UTF-8. Release each `MdResult` with `md_result_release`; result strings do not borrow the input buffer. The static library and executable are built from the same C source set.
+Build first, then include `c\include\minidora.h` and link `c\build\minidora.lib` from a C17 application. The main session entry points are `md_session_open`, `md_session_open_configured`, `md_session_step`, `md_session_history`, `md_session_cancel`, `md_result_release`, and `md_session_close`. Input text is UTF-8. Release each `MdResult` with `md_result_release`; result strings do not borrow the input buffer. The static library and executable are built from the same C source set.
+
+For voice input, pass a pinned Julius asset directory and a WAV path to `md_voice_recognize`, or caller-owned WAV bytes to `md_voice_recognize_bytes`. The returned `MdUtterance` contains the transcript, source SHA-256, and frame count. `md_session_submit_voice` and `md_session_submit_voice_keyed` send it through the same conversation core as text. To render an adopted answer, resolve its judgment ID with `md_session_answer_text`, then pass the returned text to `md_speech_wave`. Release both returned buffers with `md_memory_release`, which uses the library allocator. These APIs do not write WAV files; on Windows the local renderer uses an installed desktop voice.
 
 ## Network and local data
 
