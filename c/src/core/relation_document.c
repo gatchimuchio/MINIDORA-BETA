@@ -107,6 +107,33 @@ static bool contains_any(Slice text, const char *const *words, size_t count)
     return false;
 }
 
+static bool ascii_word_byte(unsigned char byte)
+{
+    return (byte>='a' && byte<='z') || (byte>='A' && byte<='Z') ||
+           (byte>='0' && byte<='9') || byte=='_';
+}
+
+static bool delimiter_at(Slice text,size_t offset,const char *word)
+{
+    size_t bytes=strlen(word);
+    if (offset>text.bytes || bytes>text.bytes-offset) return false;
+    bool english=true;
+    for (size_t i=0;i<bytes;++i) {
+        unsigned char expected=(unsigned char)word[i], actual=(unsigned char)text.text[offset+i];
+        if (!((expected>='a' && expected<='z') || (expected>='A' && expected<='Z'))) {
+            english=false;
+            break;
+        }
+        if (actual>='A' && actual<='Z') actual=(unsigned char)(actual-'A'+'a');
+        if (expected>='A' && expected<='Z') expected=(unsigned char)(expected-'A'+'a');
+        if (actual!=expected) return false;
+    }
+    if (!english) return starts(section(text,offset,text.bytes),word);
+    size_t end=offset+bytes;
+    return (!offset || !ascii_word_byte((unsigned char)text.text[offset-1u])) &&
+           (end==text.bytes || !ascii_word_byte((unsigned char)text.text[end]));
+}
+
 static bool label_valid(Slice text, bool subject, bool delimited)
 {
     if (!text.bytes) return false;
@@ -169,7 +196,7 @@ static CutStatus cut_at(Slice text, const char *const *words, size_t count, Cut 
         } else if (closing(cp)) {
             if (!depth || stack[--depth]!=cp) return BAD_GROUP;
         } else if (!depth) {
-            for (size_t i=0;i<count;++i) if (starts(section(text,here,text.bytes),words[i])) {
+            for (size_t i=0;i<count;++i) if (delimiter_at(text,here,words[i])) {
                 *out=(Cut){here,strlen(words[i]),(unsigned)i};
                 return CUT_FOUND;
             }
@@ -1057,7 +1084,7 @@ static bool formula_append(GroundFormula *out, GroundNode *parent, int index)
 }
 
 static const char *const logical_joins[]={
-    "であり、","であり,","かつ","および","または","又は","あるいは"
+    "であり、","であり,","かつ","および","and","または","又は","あるいは","or"
 };
 
 static bool quantifier_logic(GroundLogic logic)
@@ -1439,7 +1466,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     status=cut_at(text,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
     if (status==BAD_GROUP) return -1;
     if (status==CUT_FOUND) {
-        bool disjunction=cut.tag>=4u;
+        bool disjunction=cut.tag>=5u;
         int index=formula_node(out,disjunction ? GROUND_OR : GROUND_AND);
         if (index<0) return -1;
         GroundNode *node=&out->nodes[index];
