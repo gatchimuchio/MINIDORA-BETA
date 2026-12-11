@@ -1459,9 +1459,16 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
         return -1;
     }
     Slice negative=text;
-    if (remove_prefix(&negative,"否定")) {
-        if (!group_body(trim(negative),&inner)) return -1;
-        int child=read_formula_node(header,names,inner,bare,prior,implicit,time,bindings,depth+1u,out);
+    bool japanese_negation=remove_prefix(&negative,"否定");
+    bool english_negation=!japanese_negation && remove_english_word(&negative,"not");
+    if (japanese_negation || english_negation) {
+        Slice operand=trim(negative);
+        if (japanese_negation) {
+            if (!group_body(operand,&inner)) return -1;
+            operand=inner;
+        } else if (group_body(operand,&inner)) operand=inner;
+        if (!operand.bytes) return -1;
+        int child=read_formula_node(header,names,operand,bare,prior,implicit,time,bindings,depth+1u,out);
         int index=formula_node(out,GROUND_NOT);
         if (index<0 || !formula_append(out,&out->nodes[index],child)) return -1;
         return index;
