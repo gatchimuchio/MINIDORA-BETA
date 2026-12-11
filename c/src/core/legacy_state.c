@@ -37,20 +37,6 @@ struct MdLegacyState {
     size_t count;
 };
 
-static bool schema_supported(const char *schema)
-{
-    static const char *const supported[]={
-        "minidora-rust/0.7.0-alpha.11",
-        "minidora-rust/0.7.0-alpha.10",
-        "minidora-rust/0.7.0-alpha.9",
-        "minidora-rust/0.7.0-alpha.8",
-        "minidora-rust/0.7.0-alpha.7"
-    };
-    for (size_t i=0;i<sizeof supported/sizeof *supported;++i)
-        if (!strcmp(schema,supported[i])) return true;
-    return false;
-}
-
 static bool schema_supported_bytes(const char *schema,size_t size)
 {
     static const char *const supported[]={
@@ -151,10 +137,11 @@ static bool load_schema(sqlite3 *db,char schema[64])
     bool ok=sqlite3_step(statement)==SQLITE_ROW;
     const unsigned char *value=ok?sqlite3_column_text(statement,0):NULL;
     int length=ok?sqlite3_column_bytes(statement,0):0;
-    if (!value || length<=0 || length>=64) ok=false;
+    if (!value || length<=0 || length>=64 ||
+        !schema_supported_bytes((const char *)value,(size_t)length)) ok=false;
     if (ok) { memcpy(schema,value,(size_t)length);schema[length]='\0'; }
     sqlite3_finalize(statement);
-    return ok && schema_supported(schema);
+    return ok;
 }
 
 static int storage_node(const MdJsonStorage *storage,const char *path)
