@@ -975,10 +975,11 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
             return true;
         }
         if (grammar->opaque_nouns && determiner != DET_NONE && opaque_word(s,en,false)) {
-            *e = (Nominal){.opaque=true,.surface=s,.determiner=determiner,.plural=plural_hint};
+            *e = (Nominal){.opaque=true,.surface=s,.determiner=determiner,.plural=plural_hint,
+                           .japanese_source=!en};
             return true;
         }
-        if (readings.incomplete) return false;
+        if (readings.incomplete && !name_span(s)) return false;
     } else if (grammar->lexical_entities) {
         MdLexiconMatch match;
         const MdLexiconStatus status = md_lexicon_lookup(
@@ -995,7 +996,7 @@ static bool noun_value(Slice s, bool en, bool object, Determiner determiner,
         if (status != MD_LEXICON_UNKNOWN) return false;
     }
     if (determiner != DET_NONE || !name_span(s)) return false;
-    *e = (Nominal){.name=s};
+    *e = (Nominal){.name=s,.japanese_source=!en};
     return true;
 }
 
@@ -1119,12 +1120,12 @@ static bool japanese_nominal(Slice s, bool object, bool case_marked, const Claus
            (modifiers[count] = adjective_japanese(&s,grammar->dictionary_modifiers))) ++count;
     if (case_marked && grammar->mood==QUESTION && grammar->opaque_nouns &&
         dialogue_wh_nominal(s,false,grammar->grammar_profile)) {
-        *e = (Nominal){.opaque=true,.surface=s,.determiner=d,.plural=plural};
+        *e = (Nominal){.opaque=true,.surface=s,.determiner=d,.plural=plural,.japanese_source=true};
     } else if (!noun_value(s,false,object,d,grammar,plural,e)) {
         if (!case_marked || !grammar->mixed_script_nominals || !grammar->opaque_nouns ||
             !opaque_japanese_noun(s)) return false;
         /* The adjacent particle proves this syntactic slot; the token has no adopted meaning. */
-        *e = (Nominal){.opaque=true,.surface=s,.determiner=d};
+        *e = (Nominal){.opaque=true,.surface=s,.determiner=d,.japanese_source=true};
     }
     if ((plural && !e->candidates.count && (!e->noun || !e->noun->plural) &&
          !(grammar->mixed_script_nominals && e->opaque)) ||
@@ -1132,7 +1133,8 @@ static bool japanese_nominal(Slice s, bool object, bool case_marked, const Claus
     if (grammar->extended && e->name.bytes && !single_quoted_name(e->name)) {
         Slice bare = e->name;
         if (!grammar->semantic_roles ||
-            !(consume_suffix(&bare,"さん") || consume_suffix(&bare,"氏"))) return false;
+            !(japanese_katakana_name(e->name) || consume_suffix(&bare,"さん") ||
+              consume_suffix(&bare,"氏"))) return false;
     }
     e->possessor = possessor;
     e->expressed_determiner = d;
@@ -3442,6 +3444,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.extended = o->extended;
                 c.dictionary_modifiers = o->dictionary_modifiers;
                 c.contextual = o->contextual;
+                c.contextual_omissions = o->contextual_omissions;
                 c.lexical_entities = o->discourse;
                 c.semantic_roles = o->semantic_roles;
                 c.contextual_verb_selection = o->contextual_verb_selection;
@@ -5706,6 +5709,11 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
         const Referent *candidate = &discourse->items[i];
         /* A nominal attachment is not an unexpressed participant of another event. */
         if (candidate->anchor_only) continue;
+        /* A unique compatible participant is not enough to inherit a role.
+           In contextual mode, the preceding occurrence must have filled that
+           same role; otherwise a recipient can be mistaken for a new subject. */
+        if (search->prefer_roles && expected_roles[role] &&
+            !(candidate->roles & expected_roles[role])) continue;
         const Entity *entity = &candidate->entity;
         if (argument_match(entity,allowed[role]) == ROLE_EXCLUDED) continue;
         if (!role && !allowed[role].types && !candidate->subject && !participant_in_context(entity)) continue;

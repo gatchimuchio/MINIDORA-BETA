@@ -17,7 +17,7 @@ typedef enum {
     AND, TO, FROM, BY, OBJECT, TOPIC, CALCULATE,
     PLEASE, WHAT, WHO, WHICH, WHERE, WHEN, WHAT_IS, COPULA, NOT_COPULA, ARTICLE,
     NOT, DO, NOWANT, AUXILIARY, YOU, IF, UNLESS, THEN, UNIT,
-    QUERY, STOP, COMMA, NUMBER_WORD, ANAPHOR, LAST, RESULT, DEFINITE,
+    QUERY, STOP, COMMA, NUMBER_WORD, ANAPHOR, FOLLOWING, LAST, RESULT, DEFINITE,
     SEPARATOR, ALSO, FIRST, GUARD_END, TEMPORAL, QUOTE_VERB, NO_QUOTE_VERB, DOCUMENT,
     CHAT_ACTION, GREETING, GREETING_GOOD, WHY, HOW, MEAN, WORK, TERM_OF, FOCUS,
     MOD_IN, MOD_AS, MOD_WITH, MOD_LANGUAGE, MOD_FORMAT, MOD_STYLE, MOD_COUNT,
@@ -120,6 +120,7 @@ static const Lexeme english_c70_r103[] = {
 static const Lexeme english_extended[] = {
     {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
     {"these",ANAPHOR}, {"those",ANAPHOR}, {"the",DEFINITE},
+    {"following",FOLLOWING},
     {"previous",LAST}, {"last",LAST}, {"prior",LAST}, {"result",RESULT},
     {"also",ALSO}, {"next",THEN}, {"first",FIRST},
     {"today",TEMPORAL}, {"yesterday",TEMPORAL}, {"tomorrow",TEMPORAL}, {"now",TEMPORAL},
@@ -133,6 +134,7 @@ static const Lexeme english_extended[] = {
 
 static const Lexeme japanese_extended[] = {
     {"それ",ANAPHOR}, {"これ",ANAPHOR}, {"この",ANAPHOR}, {"その",ANAPHOR},
+    {"次",FOLLOWING}, {"以下",FOLLOWING},
     {"前の",LAST}, {"先ほどの",LAST}, {"直前の",LAST}, {"結果",RESULT},
     {"そして",THEN}, {"続いて",THEN}, {"次に",THEN}, {"それから",THEN},
     {"まず",FIRST}, {"さらに",ALSO}, {"また",ALSO},
@@ -1445,6 +1447,16 @@ static bool chat_target(Cursor c, MdSurfaceSpan *span, MdSurfaceTargetKind *kind
     }
     Cursor reference = c;
     (void)take(&reference,DEFINITE);
+    if (peek(&reference) == FOLLOWING) {
+        ++reference.at;
+        (void)take(&reference,TERM_OF);
+        if (reference.at < reference.end && reference.tokens[reference.at].kind == NAME) ++reference.at;
+        if (peek(&reference) == END) {
+            *span = (MdSurfaceSpan){first->extent.begin,c.tokens[c.end-1u].extent.end};
+            *kind = MD_SURFACE_TARGET_TEXT;
+            return true;
+        }
+    }
     if (reference.end-reference.at == 1 && id_prefixed(&reference,reference.tokens[reference.at].span,"judgment-")) {
         *span = reference.tokens[reference.at].span;
         *kind = MD_SURFACE_TARGET_JUDGMENT_ID;
@@ -8201,6 +8213,43 @@ static bool parse_chat_clause(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool following_source_marker(Cursor c, MdSurfaceSpan target)
+{
+    size_t at=c.at;
+    while (at<c.end && c.tokens[at].extent.end<=target.begin) ++at;
+    size_t end=at;
+    while (end<c.end && c.tokens[end].extent.begin<target.end) ++end;
+    if (at==end) return false;
+    if (c.tokens[at].kind==DEFINITE) ++at;
+    if (at==end || c.tokens[at++].kind!=FOLLOWING) return false;
+    if (at<end && c.tokens[at].kind==TERM_OF) ++at;
+    if (at<end && c.tokens[at].kind==NAME) ++at;
+    return at==end;
+}
+
+static bool leading_following_source(Cursor c,size_t bytes,MdSurfaceDocument *out)
+{
+    for (size_t i=c.at+1u;i+1u<c.end;++i) {
+        Boundary boundary;
+        if (!clause_boundary(&c,i,&boundary) || boundary.right_begin>=c.end) continue;
+        Cursor directive=c, source=c;
+        directive.end=boundary.left_end;
+        source.at=boundary.right_begin;
+        MdSurface clause={0};
+        if (!parse_chat_clause(directive,&clause) ||
+            !md_surface_chat_source_operation(clause.operation) ||
+            clause.object_kind!=MD_SURFACE_TARGET_TEXT ||
+            !following_source_marker(directive,clause.object)) continue;
+        clause.object=(MdSurfaceSpan){c.tokens[source.at].extent.begin,c.tokens[c.end-1u].extent.end};
+        clause.object_kind=MD_SURFACE_TARGET_TEXT;
+        clause.referenced_operation=NULL;
+        clause.span=(MdSurfaceSpan){c.tokens[c.at].extent.begin,bytes};
+        *out=(MdSurfaceDocument){.count=1,.clauses={clause}};
+        return true;
+    }
+    return false;
+}
+
 static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
 {
     if (!chat_action_start(c)) return false;
@@ -8268,6 +8317,7 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
             return true;
         }
     }
+    if (leading_following_source(input,bytes,out)) return true;
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
