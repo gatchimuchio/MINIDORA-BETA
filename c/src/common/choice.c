@@ -5,7 +5,9 @@
 typedef enum {
     CHOICE_ALPHA_PAREN,
     CHOICE_ALPHA_PERIOD,
-    CHOICE_ALPHA_GROUP
+    CHOICE_ALPHA_GROUP,
+    CHOICE_NUMBER_PAREN,
+    CHOICE_NUMBER_PERIOD
 } ChoiceMarkerStyle;
 
 static bool choice_space(char ch)
@@ -30,6 +32,25 @@ static bool choice_marker(const char *text, size_t length, size_t at,
         if (!choice_letter(text[at+1u],index)) return false;
         *style=CHOICE_ALPHA_GROUP;
         *after=at+3u;
+        return true;
+    }
+    if (letter>='0' && letter<='9') {
+        size_t end=at;
+        unsigned number=0;
+        while (end<length && text[end]>='0' && text[end]<='9') {
+            unsigned digit=(unsigned)(text[end]-'0');
+            if (number>MD_CHOICE_LIMIT/10u ||
+                (number==MD_CHOICE_LIMIT/10u && digit>MD_CHOICE_LIMIT%10u)) return false;
+            number=number*10u+digit;
+            ++end;
+        }
+        if (!number || number>MD_CHOICE_LIMIT || end+1u>=length || !choice_space(text[end+1u]))
+            return false;
+        if (text[end]==')') *style=CHOICE_NUMBER_PAREN;
+        else if (text[end]=='.') *style=CHOICE_NUMBER_PERIOD;
+        else return false;
+        *index=number-1u;
+        *after=end+1u;
         return true;
     }
     if (!choice_letter(letter,index) || length-at<3u || !choice_space(text[at+2u])) return false;
