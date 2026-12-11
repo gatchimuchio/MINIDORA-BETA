@@ -1687,9 +1687,10 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
             MdSurfaceDocument document = {0};
             if (grammar >= MD_INPUT_C50_R2 &&
                 md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&document)) {
-                if (grammar>=MD_INPUT_C70_R30 && budgeted_document(&document))
+                if (grammar>=MD_INPUT_C70_R30 && budgeted_document(&document)) {
                     document.clauses[0].output_locale=presentation_locale;
-                    return prepare_surface(scope,turn,source,n,&document,grammar,previous_judgment,input);
+                }
+                return prepare_surface(scope,turn,source,n,&document,grammar,previous_judgment,input);
             }
             if (grammar == MD_INPUT_C50_R1 &&
                 md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&document)) {
