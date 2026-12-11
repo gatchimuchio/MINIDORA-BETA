@@ -1506,10 +1506,7 @@ static char *render_knowledge(const MdJson *j, int body, bool english, const cha
                                        "資料に記載されている先行過程です。\n"));
         if (!render_knowledge_value(&w,j,detail_query,md_json_get(j,explanation,"成果"),english)) return NULL;
     } else {
-        md_write(&w,concept);
-        md_write(&w,english ? " / " : " ／ ");
-        md_write(&w,relation);
-        md_write(&w,english ? ": " : "：");
+        /* Concept and relation IDs select the result; they are not display text. */
         if (!render_knowledge_value(&w,j,query,md_json_get(j,body,"成果"),english)) return NULL;
     }
     if (!write_knowledge_sources(&w,j,sources,-1,english) ||
