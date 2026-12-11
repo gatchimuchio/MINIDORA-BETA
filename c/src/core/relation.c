@@ -2105,8 +2105,6 @@ struct QuantifiedDocument {
     bool required_scopes[FORMULA_SCOPES];
 };
 
-typedef struct { size_t goals[QUANTIFIED_TERMS], formula, count; unsigned depth; bool arbitrary; } QuantifiedQuery;
-
 static const Term arbitrary_terms[MD_REL_DOCUMENT_BINDERS] = {
     {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary"}},
     {.kind=TERM_DOCUMENT_ARBITRARY,.value={.id="arbitrary2"}},
@@ -2276,23 +2274,6 @@ static MdRelStatus collect_quantified_row(FormulaProgram *program, QuantifiedDoc
     return remember_document_row(program, &document->scoped[scope], index, source, trace, MD_REL_TRACE_NONE);
 }
 
-static MdRelStatus instantiate_universals(FormulaProgram *program, const FormulaRows *universal,
-                                          const Term *value, FormulaRows *results)
-{
-    DocumentBinding binding = {.values={value}};
-    for (size_t i = 0; i < universal->count; ++i) {
-        FormulaRow row = universal->rows[i];
-        size_t instantiated;
-        MdRelStatus status = ground_document_formula(program, program->formulas[row.formula].operands[0],
-                                                     &binding, &instantiated);
-        if (status != MD_REL_OK) return status;
-        status = remember_document_row(program, results, instantiated, row.source, row.trace,
-                                       MD_REL_TRACE_ALL_INSTANCE);
-        if (status != MD_REL_OK) return status;
-    }
-    return MD_REL_OK;
-}
-
 static int compare_document_terms(const void *a, const void *b)
 {
     const Term *left = a, *right = b;
@@ -2323,48 +2304,6 @@ static MdRelStatus prepare_quantified_document(FormulaProgram *program, const si
         if (status != MD_REL_OK) return status;
     }
     qsort(document->domain, document->terms, sizeof document->domain[0], compare_document_terms);
-    if (scoped_quantifiers(program)) return MD_REL_OK;
-    for (size_t i = 0; i < document->terms; ++i) {
-        MdRelStatus status = instantiate_universals(program, &document->universal,
-                                                     &document->domain[i], &document->scoped[0]);
-        if (status != MD_REL_OK) return status;
-    }
-    return MD_REL_OK;
-}
-
-static MdRelStatus prepare_quantified_query(FormulaProgram *program, QuantifiedDocument *document,
-                                            size_t index, QuantifiedQuery *query)
-{
-    const Formula formula = program->formulas[index];
-    query->formula = index;
-    if (formula.ground) {
-        query->goals[query->count++] = index;
-        return MD_REL_OK;
-    }
-    if (formula.kind != FORMULA_ALL && formula.kind != FORMULA_EXISTS) return MD_REL_INVALID;
-    MdRelStatus valid = validate_document_formula(program, index);
-    if (valid != MD_REL_OK) return valid;
-
-    query->depth = 1;
-    size_t body = formula.operands[0];
-    if (formula.kind == FORMULA_ALL) {
-        if (document->terms == QUANTIFIED_TERMS) return MD_REL_LIMIT;
-        DocumentBinding binding = {.values={&arbitrary_terms[0]}};
-        MdRelStatus status = instantiate_universals(program, &document->universal, &arbitrary_terms[0],
-                                                     &document->scoped[1]);
-        if (status != MD_REL_OK) return status;
-        query->arbitrary = true;
-        status = ground_document_formula(program, body, &binding, &query->goals[0]);
-        if (status == MD_REL_OK) query->count = 1;
-        return status;
-    }
-    for (size_t i = 0; i < document->terms; ++i) {
-        DocumentBinding binding = {.values={&document->domain[i]}};
-        MdRelStatus status = ground_document_formula(program, body, &binding,
-                                                     &query->goals[query->count]);
-        if (status != MD_REL_OK) return status;
-        ++query->count;
-    }
     return MD_REL_OK;
 }
 
@@ -2374,36 +2313,6 @@ static MdRelStatus seed_quantified_rows(Closure *c, const FormulaProgram *progra
         FormulaRow row = set->rows[i];
         MdRelStatus status = add_formula_fact(c, formula_key(program, row.formula, true), row.source, row.trace);
         if (status != MD_REL_OK) return status;
-    }
-    return MD_REL_OK;
-}
-
-static MdRelStatus prove_quantified_query(FormulaProgram *program, const Closure *closure,
-                                          const QuantifiedQuery *query, const QuantifiedDocument *document,
-                                          FormulaProof *out)
-{
-    *out = (FormulaProof){0};
-    if (query->arbitrary && document->scoped[1].count) {
-        /* Material using the fresh arbitrary individual is confined to this
-           sign's proof. It can never supply an existential witness. */
-        Closure branch;
-        MdRelStatus status = copy_formula_facts(closure, &branch);
-        if (status == MD_REL_OK) status = seed_quantified_rows(&branch, program, &document->scoped[1]);
-        if (status == MD_REL_OK) status = saturate_formula(program, &branch);
-        if (status == MD_REL_OK) status = prove_formula(program, &branch, query->goals[0], NULL, query->depth, out);
-        if (status == MD_REL_OK && out->found)
-            out->trace = trace_inference(closure, MD_REL_TRACE_ALL_INTRO, query->formula, NULL, &out->trace, 1);
-        free(branch.facts);
-        free(branch.ground_index);
-        return status;
-    }
-    for (size_t i = 0; i < query->count; ++i) {
-        MdRelStatus status = prove_formula(program, closure, query->goals[i], NULL, query->depth, out);
-        if (status == MD_REL_OK && out->found && query->depth) {
-            MdRelTraceOperation operation = query->arbitrary ? MD_REL_TRACE_ALL_INTRO : MD_REL_TRACE_EXISTS_INTRO;
-            out->trace = trace_inference(closure, operation, query->formula, NULL, &out->trace, 1);
-        }
-        if (status != MD_REL_OK || out->found) return status;
     }
     return MD_REL_OK;
 }
@@ -3037,25 +2946,21 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     }
 
     QuantifiedDocument *quantified = NULL;
-    QuantifiedQuery quantified_queries[2] = {0};
     const DocumentBinding empty = {0};
-    bool scoped = program.has_quantifiers && scoped_quantifiers(&program);
-    bool lazy = scoped && quantifier_depth > FORMULA_EAGER_BINDERS;
+    bool quantified_mode = program.has_quantifiers;
+    bool lazy = quantified_mode && quantifier_depth > FORMULA_EAGER_BINDERS;
     if (status == MD_REL_OK && program.has_quantifiers) {
         quantified = calloc(1, sizeof *quantified);
         status = quantified ? prepare_quantified_document(&program, material, count, quantified) : MD_REL_ERROR;
-        if (scoped) {
+        if (status == MD_REL_OK) {
             program.document = quantified;
             for (size_t i = 0; i < 2; ++i)
                 mark_quantifier_scopes(&program, quantified, query[i], 0u);
-            if (status == MD_REL_OK) status = prepare_scoped_universals(&program, quantified);
-            if (!lazy) {
-                for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
-                    status = plan_quantified_formula(&program, quantified, query[i], empty, 0u, &query[i]);
-            }
-        } else {
+            status = prepare_scoped_universals(&program, quantified);
+        }
+        if (!lazy) {
             for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i)
-                status = prepare_quantified_query(&program, quantified, query[i], &quantified_queries[i]);
+                status = plan_quantified_formula(&program, quantified, query[i], empty, 0u, &query[i]);
         }
     }
 
@@ -3064,7 +2969,7 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     size_t slots = (lazy ? formula_symbol_limit(&program) : program.count) * 2u;
     Closure closure = {
         .fact_limit=slots, .ground_slots=slots,
-        .ground_material_limit=scoped ? QUANTIFIED_FACTS : MD_REL_FACTS,.trace=program.trace
+        .ground_material_limit=quantified_mode ? QUANTIFIED_FACTS : MD_REL_FACTS,.trace=program.trace
     };
     if (status == MD_REL_OK) {
         closure.facts = calloc(closure.fact_limit, sizeof *closure.facts);
@@ -3083,9 +2988,7 @@ static MdRelStatus support_document_formula(const char *goal, size_t bytes,
     FormulaProof proof[2];
     if (status == MD_REL_OK) status = saturate_formula(&program, &closure);
     for (size_t i = 0; i < 2 && status == MD_REL_OK; ++i) {
-        status = quantified && !scoped ?
-            prove_quantified_query(&program, &closure, &quantified_queries[i], quantified, &proof[i]) :
-            prove_formula(&program, &closure, query[i], lazy ? &empty : NULL, 0, &proof[i]);
+        status = prove_formula(&program, &closure, query[i], lazy ? &empty : NULL, 0, &proof[i]);
     }
     if (status == MD_REL_OK) {
         out->truth = formula_truth(proof);
