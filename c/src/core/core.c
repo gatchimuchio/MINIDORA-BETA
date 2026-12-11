@@ -2049,15 +2049,13 @@ static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const M
                                                   bool allow_partial,const char **reason)
 {
     int body=field(record,0,"本体"),blocks=field(record,body,"成果ブロック");
-    int state_node=field(record,body,"状態"),reason_node=field(record,body,"理由");
+    int state_node=field(record,body,"状態");
     const char *state=nonempty_string(record,state_node) ? record->nodes[state_node].text : NULL;
-    const char *prior_reason=nonempty_string(record,reason_node) ? record->nodes[reason_node].text : NULL;
     bool complete=state && !strcmp(state,"回答確定");
     bool partial=str_is(record,field(record,body,"状態"),"部分確定") ||
                  str_is(record,field(record,body,"状態"),"保留") ||
                  str_is(record,field(record,body,"採否"),"保留") ||
-                 kind(record,field(record,body,"元成果未完了"),MD_JSON_TRUE) ||
-                 (prior_reason && (strstr(prior_reason,"PARTIAL") || strstr(prior_reason,"SUSPEND")));
+                 kind(record,field(record,body,"元成果未完了"),MD_JSON_TRUE);
     if (!complete && !allow_partial) {
         *reason="CHAT_TARGET_PARTIAL";
         return MD_OK;
