@@ -138,6 +138,8 @@ static bool delimiter_at(Slice text,size_t offset,const char *word)
            (end==text.bytes || !ascii_word_byte((unsigned char)text.text[end]));
 }
 
+static const char *const formula_equivalence_operators[]={"必要十分","if and only if","↔","<->"};
+
 static bool label_valid(Slice text, bool subject, bool delimited)
 {
     if (!text.bytes) return false;
@@ -153,10 +155,12 @@ static bool label_valid(Slice text, bool subject, bool delimited)
     static const char *const operators[] = {
         "なら","場合","とき","かつ","および","または","又は","あるいは","について",
         "可能性","義務として","わけでは","ただし","但し","例外","かもしれ","らしい",
-        "はず","予定","推定","おそらく","恐らく","必要十分","のみ","限り","除く","除き",
+        "はず","予定","推定","おそらく","恐らく","のみ","限り","除く","除き",
         "である","ではない","じゃない","じゃありません","すべての","全ての","一部の","任意の"
     };
-    if (contains_any(text,operators,sizeof operators/sizeof *operators)) return false;
+    if (contains_any(text,operators,sizeof operators/sizeof *operators) ||
+        contains_any(text,formula_equivalence_operators,
+                     sizeof formula_equivalence_operators/sizeof *formula_equivalence_operators)) return false;
     if (!subject) return true;
     static const char *const particles[] = {"と","が","は"};
     static const char *const pronouns[] = {"それ","これ","同装置","同対象","彼","彼女","同者",
@@ -982,8 +986,27 @@ static const char *const conditional[]={
 };
 
 typedef struct { Slice first, second; bool reverse, necessary; } ImplicationParts;
+typedef struct { Slice first, second; } EquivalenceParts;
 
 static bool remove_english_word(Slice *text,const char *word);
+
+static CutStatus equivalence_parts(Slice formula,EquivalenceParts *out)
+{
+    Cut cut,nested;
+    CutStatus status=cut_at(formula,formula_equivalence_operators,
+                            sizeof formula_equivalence_operators/sizeof *formula_equivalence_operators,&cut);
+    if (status!=CUT_FOUND) return status;
+    Slice first=trim(section(formula,0,cut.offset));
+    Slice second=continuation(section(formula,cut.offset+cut.width,formula.bytes));
+    if (!first.bytes || !second.bytes ||
+        cut_at(first,formula_equivalence_operators,
+               sizeof formula_equivalence_operators/sizeof *formula_equivalence_operators,&nested)!=NO_CUT ||
+        cut_at(second,formula_equivalence_operators,
+               sizeof formula_equivalence_operators/sizeof *formula_equivalence_operators,&nested)!=NO_CUT)
+        return BAD_GROUP;
+    *out=(EquivalenceParts){first,second};
+    return CUT_FOUND;
+}
 
 static CutStatus implication_parts(Slice formula, bool strict, ImplicationParts *out)
 {
@@ -1138,6 +1161,21 @@ static bool formula_append(GroundFormula *out, GroundNode *parent, int index)
     else if (parent->subject!=subject) parent->subject=UNBOUND_SUBJECT;
     parent->children[parent->count++]=index;
     return true;
+}
+
+static int formula_equivalence(GroundFormula *out,int left,int right)
+{
+    int forward=formula_node(out,GROUND_IF);
+    int reverse=formula_node(out,GROUND_IF);
+    int both=formula_node(out,GROUND_AND);
+    if (forward<0 || reverse<0 || both<0 ||
+        !formula_append(out,&out->nodes[forward],left) ||
+        !formula_append(out,&out->nodes[forward],right) ||
+        !formula_append(out,&out->nodes[reverse],right) ||
+        !formula_append(out,&out->nodes[reverse],left) ||
+        !formula_append(out,&out->nodes[both],forward) ||
+        !formula_append(out,&out->nodes[both],reverse)) return -1;
+    return both;
 }
 
 static bool quantifier_logic(GroundLogic logic)
@@ -1548,8 +1586,20 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
             return quantifier_node(out,quantifier.logic,slot,body);
         }
     }
+    EquivalenceParts equivalence;
+    CutStatus status=equivalence_parts(text,&equivalence);
+    if (status==BAD_GROUP) return -1;
+    if (status==CUT_FOUND) {
+        int left=read_formula_node(header,names,equivalence.first,true,prior,implicit,time,bindings,
+                                  depth+1u,out);
+        if (left<0) return -1;
+        int right=read_formula_node(header,names,equivalence.second,false,out->nodes[left].subject,true,
+                                    time,bindings,depth+1u,out);
+        if (right<0) return -1;
+        return formula_equivalence(out,left,right);
+    }
     ImplicationParts implication;
-    CutStatus status=implication_parts(text,true,&implication);
+    status=implication_parts(text,true,&implication);
     if (status==BAD_GROUP) return -1;
     if (status==CUT_FOUND) {
         /* Parse the syntactic order first so a local omission can inherit
