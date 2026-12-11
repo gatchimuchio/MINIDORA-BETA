@@ -1996,13 +1996,13 @@ typedef enum { CHAT_RESULT_TYPED_TEXT, CHAT_RESULT_JSON_TEXT } ChatResultKind;
 typedef bool (*ChatResultLeaf)(const MdJson *record,int node,int text,ChatResultKind kind,
                                bool *partial,void *context);
 
-static bool visit_chat_result(const MdJson *j,int node,bool *partial,
+static bool visit_chat_result(const MdJson *j,int node,bool *partial,bool include_semantic_values,
                               ChatResultLeaf visit,void *context)
 {
     if (node<0) return false;
     if (kind(j,node,MD_JSON_ARRAY)) {
         for (int child=j->nodes[node].child;child>=0;child=j->nodes[child].next)
-            if (!visit_chat_result(j,child,partial,visit,context)) return false;
+            if (!visit_chat_result(j,child,partial,include_semantic_values,visit,context)) return false;
         return true;
     }
     if (!kind(j,node,MD_JSON_OBJECT)) return true;
@@ -2020,11 +2020,15 @@ static bool visit_chat_result(const MdJson *j,int node,bool *partial,
         int text=field(j,value,"訳文");
         if (text<0) text=field(j,value,"本文");
         if (text>=0 && !visit(j,node,text,CHAT_RESULT_JSON_TEXT,partial,context)) return false;
-        return visit_chat_result(j,value,partial,visit,context);
+        return visit_chat_result(j,value,partial,include_semantic_values,visit,context);
+    }
+    int value=field(j,node,"値");
+    if (include_semantic_values && kind(j,type,MD_JSON_STRING) && kind(j,value,MD_JSON_STRING)) {
+        return visit(j,node,value,CHAT_RESULT_TYPED_TEXT,partial,context);
     }
     for (int child=j->nodes[node].child;child>=0;child=j->nodes[child].next)
         if ((kind(j,child,MD_JSON_ARRAY) || kind(j,child,MD_JSON_OBJECT)) &&
-            !visit_chat_result(j,child,partial,visit,context)) return false;
+            !visit_chat_result(j,child,partial,include_semantic_values,visit,context)) return false;
     return true;
 }
 
@@ -2040,10 +2044,11 @@ static bool append_chat_result_leaf(const MdJson *j,int node,int text_node,ChatR
     return append_chat_result_value(output->writer,j,text_node,output->count);
 }
 
-static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t *count,bool *partial)
+static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t *count,bool *partial,
+                                    bool include_semantic_values)
 {
     ChatResultText text={w,count};
-    return visit_chat_result(j,node,partial,append_chat_result_leaf,&text);
+    return visit_chat_result(j,node,partial,include_semantic_values,append_chat_result_leaf,&text);
 }
 
 /* The live session retains presented_wire; after journal replay, wire is the
@@ -2056,9 +2061,11 @@ static const char *presented_judgment_wire(const MdRecorded *record)
 
 static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const MdJson *record,
                                                   ChatSource *source,DecisionDetails *details,
-                                                  bool allow_partial,const char **reason)
+                                                  bool allow_partial,bool include_semantic_values,
+                                                  const char **reason)
 {
     int body=field(record,0,"本体"),blocks=field(record,body,"成果ブロック");
+    if (blocks<0) blocks=field(record,body,"成果");
     int state_node=field(record,body,"状態");
     const char *state=nonempty_string(record,state_node) ? record->nodes[state_node].text : NULL;
     bool complete=state && !strcmp(state,"回答確定");
@@ -2071,13 +2078,14 @@ static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const M
         return MD_OK;
     }
     if (!source->result_buffer || source->result_buffer_capacity<2u ||
-        !kind(record,blocks,MD_JSON_ARRAY)) {
+        (!kind(record,blocks,MD_JSON_ARRAY) && !kind(record,blocks,MD_JSON_OBJECT))) {
         *reason="CHAT_TARGET_UNSUPPORTED";
         return MD_OK;
     }
     MdWriter text={source->result_buffer,0,source->result_buffer_capacity,true};
     size_t count=0;
-    if (!append_chat_result_text(&text,record,blocks,&count,&partial) || !text.ok || !count) {
+    if (!append_chat_result_text(&text,record,blocks,&count,&partial,include_semantic_values) ||
+        !text.ok || !count) {
         *reason=text.ok ? "CHAT_TARGET_UNSUPPORTED" : "CHAT_RESOURCE_LIMIT";
         return MD_OK;
     }
@@ -2152,7 +2160,7 @@ static bool collect_chat_source_leaf(const MdJson *j,int node,int text_node,Chat
 static bool collect_chat_source_spans(ChatSource *source,const MdJson *record,int node,bool *partial)
 {
     ChatSourceSpanContext context={source};
-    return visit_chat_result(record,node,partial,collect_chat_source_leaf,&context);
+    return visit_chat_result(record,node,partial,false,collect_chat_source_leaf,&context);
 }
 
 typedef struct { const char **id; } ChatSourceIdContext;
@@ -2175,7 +2183,7 @@ static bool collect_chat_source_id(const MdJson *j,int node,int text_node,ChatRe
 static bool chat_result_source_id(const MdJson *record,int node,const char **id)
 {
     ChatSourceIdContext context={id};
-    return visit_chat_result(record,node,NULL,collect_chat_source_id,&context);
+    return visit_chat_result(record,node,NULL,false,collect_chat_source_id,&context);
 }
 
 static bool assign_original_chat_source_wire(const RequestContext *ctx,const char *wire,
@@ -2235,7 +2243,7 @@ static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded 
         MdJson result;
         if (!result_wire || !md_json_parse(&result,result_wire,strlen(result_wire)) ||
             !header(&result,"判断",source_id,ctx->scope)) return MD_ERROR;
-        MdStatus materialized=materialize_chat_judgment_result(judgment,&result,source,details,true,reason);
+        MdStatus materialized=materialize_chat_judgment_result(judgment,&result,source,details,true,false,reason);
         if (materialized!=MD_OK || !source->text) return materialized;
         if (source->partial_result) {
             details->partial_selection=true;
@@ -2445,7 +2453,8 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
             int body = field(record,0,"本体"), blocks = field(record,body,"成果ブロック");
             if (source->prefer_result) {
                 MdStatus materialized=materialize_chat_judgment_result(prior,record,source,d,
-                                                                        source->allow_partial_result,reason);
+                                                                        source->allow_partial_result,
+                                                                        ctx->grammar>=MD_INPUT_C70_R139,reason);
                 if (materialized!=MD_OK || !source->text) return materialized;
                 source->result_owner=prior;
                 if (source->partial_result) {

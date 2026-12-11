@@ -10937,9 +10937,21 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     bool contains_chat=false;
     if (parsed) for (size_t i=0;i<request.count;++i)
         contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;
+    MdSurfaceDocument legacy={0};
+    bool has_legacy=(contains_chat || multiline) && parse_c70_legacy(text,bytes,47u,&legacy);
+    bool legacy_context_free_event=has_legacy && legacy.count==1u &&
+        legacy.clauses[0].kind==MD_SURFACE_EVENT && !legacy.clauses[0].subject.end &&
+        !legacy.clauses[0].action.end && !legacy.clauses[0].focus.end &&
+        !legacy.clauses[0].question.end && !legacy.clauses[0].selection;
+    bool current_chat_target=parsed && request.count==1u && contains_chat &&
+        request.clauses[0].kind==MD_SURFACE_CHAT &&
+        request.clauses[0].object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT;
     /* Resolve registered legacy capabilities before a generic document fallback,
        including multiline inputs that the document parser accepted as clauses. */
-    if ((contains_chat || multiline) && parse_c70_legacy(text,bytes,47u,out)) return true;
+    if (has_legacy && !(legacy_context_free_event && current_chat_target)) {
+        *out=legacy;
+        return true;
+    }
     if (parsed && request.count == 1 && contains_chat) {
         *out=request;
         return true;
