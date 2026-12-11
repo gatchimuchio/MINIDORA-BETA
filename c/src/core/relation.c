@@ -1690,7 +1690,6 @@ static MdRelStatus read_formula_node(FormulaProgram *program, const MdJson *j, i
     int logic = md_json_get(j, i, "論理");
     if (logic < 0) {
         if (!read_atom_with_arity(j, i, bound->count != 0, program->allow_nullary, &formula.atom)) return MD_REL_INVALID;
-        if (program->quantifier_depth > FORMULA_EAGER_BINDERS && formula.atom.count > 4u) return MD_REL_INVALID;
         for (size_t k = 0; k < formula.atom.count; ++k) {
             Term *term = &formula.atom.roles[k].term;
             if (term->kind != TERM_VARIABLE) continue;
