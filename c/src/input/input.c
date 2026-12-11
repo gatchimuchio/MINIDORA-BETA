@@ -1242,10 +1242,16 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
             write_span(w,source,clause->object);
         }
     } else if (clause->kind == MD_SURFACE_CONVERSION) {
-        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"数量\",\"操作\":{\"演算\":\"単位換算\",\"数値位置\":");
-        span_json(w,clause->conversion_amount);
-        md_write(w,",\"元単位位置\":");
-        span_json(w,clause->conversion_from);
+        md_write(w,"\"目的\":\"専門処理\",\"対象\":\"数量\",\"操作\":{\"演算\":\"単位換算\"");
+        if (clause->conversion_source_quantity) {
+            md_write(w,",\"数量条件位置\":");
+            span_json(w,clause->conversion_selector);
+        } else {
+            md_write(w,",\"数値位置\":");
+            span_json(w,clause->conversion_amount);
+            md_write(w,",\"元単位位置\":");
+            span_json(w,clause->conversion_from);
+        }
         md_write(w,",\"換算先位置\":");
         span_json(w,clause->conversion_to);
         if (clause->object_kind != MD_SURFACE_TARGET_NONE) {

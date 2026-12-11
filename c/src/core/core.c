@@ -2700,32 +2700,153 @@ static const char *match_source_quantity(MdKnowledge *knowledge, const ChatSourc
     return matched ? NULL : "CONVERSION_SOURCE_NOT_FOUND";
 }
 
+static bool source_ascii_letter(uint32_t cp)
+{
+    return (cp>='a' && cp<='z') || (cp>='A' && cp<='Z');
+}
+
+static bool source_ascii_digit(uint32_t cp)
+{
+    return cp>='0' && cp<='9';
+}
+
+static size_t source_clause_break(const char *text,size_t at,size_t end)
+{
+    if (at>=end) return 0;
+    if (text[at]=='\r' || text[at]=='\n' || text[at]=='!' || text[at]=='?' || text[at]==';')
+        return 1u;
+    if (text[at]=='.')
+        return at+1u==end || text[at+1u]==' ' || text[at+1u]=='\t' ||
+               text[at+1u]=='\r' || text[at+1u]=='\n' ? 1u : 0u;
+    static const char *const delimiters[]={"。","！","？","；"};
+    for (size_t i=0;i<sizeof delimiters/sizeof *delimiters;++i) {
+        size_t n=strlen(delimiters[i]);
+        if (n<=end-at && !memcmp(text+at,delimiters[i],n)) return n;
+    }
+    return 0;
+}
+
+static bool source_clause_has_selector(const char *text,size_t begin,size_t end,
+                                       const char *selector,size_t selector_length)
+{
+    if (!text || !selector || !selector_length || selector_length>256u) return false;
+    if (selector_length>end-begin) return false;
+    for (size_t at=begin;at+selector_length<=end;++at) {
+        bool equal=true;
+        for (size_t k=0;k<selector_length;++k) {
+            unsigned char a=(unsigned char)text[at+k],b=(unsigned char)selector[k];
+            if (a>='A' && a<='Z') a=(unsigned char)(a+('a'-'A'));
+            if (b>='A' && b<='Z') b=(unsigned char)(b+('a'-'A'));
+            if (a!=b) { equal=false;break; }
+        }
+        if (!equal) continue;
+        bool ascii_start=(unsigned char)selector[0]<0x80u &&
+                         (source_ascii_letter((unsigned char)selector[0]) ||
+                          source_ascii_digit((unsigned char)selector[0]));
+        size_t selector_end=at+selector_length;
+        bool ascii_end=(unsigned char)selector[selector_length-1u]<0x80u &&
+                       (source_ascii_letter((unsigned char)selector[selector_length-1u]) ||
+                        source_ascii_digit((unsigned char)selector[selector_length-1u]));
+        if (ascii_start && at>begin &&
+            (source_ascii_letter((unsigned char)text[at-1u]) ||
+             source_ascii_digit((unsigned char)text[at-1u]))) continue;
+        if (ascii_end && selector_end<end &&
+            (source_ascii_letter((unsigned char)text[selector_end]) ||
+             source_ascii_digit((unsigned char)text[selector_end]))) continue;
+        return true;
+    }
+    return false;
+}
+
+static bool source_measure_unit_character(unsigned char c)
+{
+    return c>=0x80u || source_ascii_letter(c) || source_ascii_digit(c) || c=='-';
+}
+
+static const char *select_source_quantity(MdKnowledge *knowledge,const ChatSource *source,
+                                         const char *selector,size_t selector_length,
+                                         char amount[192],char from[64],size_t *begin,size_t *end)
+{
+    bool matched=false;
+    size_t clause_begin=source->begin;
+    while (clause_begin<source->end) {
+        size_t clause_end=clause_begin,delimiter=0;
+        while (clause_end<source->end && !(delimiter=source_clause_break(source->text,clause_end,source->end)))
+            ++clause_end;
+        if (source_clause_has_selector(source->text,clause_begin,clause_end,selector,selector_length)) {
+            for (size_t at=clause_begin;at<clause_end;) {
+                char number[192];size_t number_bytes=0;
+                if (!md_surface_number_prefix(source->text+at,clause_end-at,&number_bytes,number) ||
+                    !source_quantity_start(source->text,source->begin,at)) {
+                    ++at;
+                    continue;
+                }
+                size_t number_end=at+number_bytes,unit_begin=number_end;
+                while (unit_begin<clause_end &&
+                       (source->text[unit_begin]==' ' || source->text[unit_begin]=='\t')) ++unit_begin;
+                size_t scan=unit_begin,best_end=0;
+                char best_unit[64]={0};
+                bool separated=false;
+                while (scan<clause_end && scan-unit_begin<64u) {
+                    unsigned char c=(unsigned char)source->text[scan];
+                    if (c==' ' || c=='\t') {
+                        if (scan==unit_begin || separated) break;
+                        separated=true;
+                        ++scan;
+                        continue;
+                    }
+                    if (!source_measure_unit_character(c)) break;
+                    separated=false;
+                    ++scan;
+                    char normalized[64];
+                    if (md_knowledge_unit(knowledge,source->text+unit_begin,scan-unit_begin,normalized) &&
+                        source_quantity_end(knowledge,source->text,scan,source->end)) {
+                        best_end=scan;
+                        memcpy(best_unit,normalized,strlen(normalized)+1u);
+                    }
+                }
+                if (best_end) {
+                    if (matched) return "CONVERSION_SOURCE_AMBIGUOUS";
+                    memcpy(amount,number,strlen(number)+1u);
+                    memcpy(from,best_unit,strlen(best_unit)+1u);
+                    *begin=at;
+                    *end=best_end;
+                    matched=true;
+                }
+                at=number_end;
+            }
+        }
+        if (!delimiter) break;
+        clause_begin=clause_end+delimiter;
+    }
+    return matched ? NULL : "CONVERSION_SOURCE_NOT_FOUND";
+}
+
 static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson *j, int op,
                                          DecisionDetails *details, MdMathResult *result,
                                          const char **reason)
 {
-    int document = field(j,op,"参照");
+    int document = field(j,op,"参照"), selector=field(j,op,"数量条件位置");
+    bool source_quantity=selector>=0;
     size_t begin[3], end[3];
-    const char *const fields[] = {"数値位置","元単位位置","換算先位置"};
-    if (!object_size(j,op,document < 0 ? 4u : 5u)) return MD_REJECTED;
-    for (size_t i = 0; i < sizeof fields/sizeof *fields; ++i)
-        if (!span_value(j,field(j,op,fields[i]),ctx->source,ctx->source_len,&begin[i],&end[i]) ||
-            begin[i] < ctx->begin || end[i] > ctx->end || begin[i] == end[i] ||
-            (i && begin[i] < end[i-1u])) return MD_REJECTED;
+    if (source_quantity) {
+        if (document<0 || !object_size(j,op,4u) ||
+            !span_value(j,selector,ctx->source,ctx->source_len,&begin[0],&end[0]) ||
+            !span_value(j,field(j,op,"換算先位置"),ctx->source,ctx->source_len,&begin[1],&end[1]) ||
+            begin[0]<ctx->begin || end[0]>ctx->end || begin[0]==end[0] ||
+            begin[1]<ctx->begin || end[1]>ctx->end || begin[1]==end[1]) return MD_REJECTED;
+    } else {
+        const char *const fields[]={"数値位置","元単位位置","換算先位置"};
+        if (!object_size(j,op,document<0 ? 4u : 5u)) return MD_REJECTED;
+        for (size_t i=0;i<sizeof fields/sizeof *fields;++i)
+            if (!span_value(j,field(j,op,fields[i]),ctx->source,ctx->source_len,&begin[i],&end[i]) ||
+                begin[i]<ctx->begin || end[i]>ctx->end || begin[i]==end[i] ||
+                (i && begin[i]<end[i-1u])) return MD_REJECTED;
+    }
     char amount_text[192], amount_wire[256], from[64], to[64];
     MdJson amount;
-    if (!md_surface_number_text(ctx->source+begin[0],end[0]-begin[0],amount_text) ||
-        !md_math_amount_from_text(amount_text,strlen(amount_text),amount_wire)) {
-        *reason = "CONVERSION_NUMBER_UNAVAILABLE";
-        return MD_OK;
-    }
     if (!ctx->knowledge) {
         *reason = "KNOWLEDGE_NOT_CONFIGURED";
-        return MD_OK;
-    }
-    if (!md_knowledge_unit(ctx->knowledge,ctx->source+begin[1],end[1]-begin[1],from) ||
-        !md_knowledge_unit(ctx->knowledge,ctx->source+begin[2],end[2]-begin[2],to)) {
-        *reason = "CONVERSION_UNITS_UNSUPPORTED";
         return MD_OK;
     }
     ChatSource source = {0};
@@ -2735,8 +2856,34 @@ static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson
         if (!str_is(j,target_type,"資料") && !str_is(j,target_type,"原文")) return MD_REJECTED;
         MdStatus state = chat_source(ctx,j,document,&source,details,reason);
         if (state != MD_OK || !source.text) return state;
-        *reason = match_source_quantity(ctx->knowledge,&source,ctx->source+begin[0],end[1]-begin[0],&cited_begin,&cited_end);
+    }
+    if (source_quantity) {
+        *reason=select_source_quantity(ctx->knowledge,&source,ctx->source+begin[0],end[0]-begin[0],
+                                       amount_text,from,&cited_begin,&cited_end);
         if (*reason) return MD_OK;
+    } else {
+        if (!md_surface_number_text(ctx->source+begin[0],end[0]-begin[0],amount_text)) {
+            *reason="CONVERSION_NUMBER_UNAVAILABLE";
+            return MD_OK;
+        }
+        if (!md_knowledge_unit(ctx->knowledge,ctx->source+begin[1],end[1]-begin[1],from)) {
+            *reason="CONVERSION_UNITS_UNSUPPORTED";
+            return MD_OK;
+        }
+        if (source.text) {
+            *reason=match_source_quantity(ctx->knowledge,&source,ctx->source+begin[0],
+                                          end[1]-begin[0],&cited_begin,&cited_end);
+            if (*reason) return MD_OK;
+        }
+    }
+    if (!md_knowledge_unit(ctx->knowledge,ctx->source+begin[source_quantity ? 1u : 2u],
+                           end[source_quantity ? 1u : 2u]-begin[source_quantity ? 1u : 2u],to)) {
+        *reason="CONVERSION_UNITS_UNSUPPORTED";
+        return MD_OK;
+    }
+    if (!md_math_amount_from_text(amount_text,strlen(amount_text),amount_wire)) {
+        *reason="CONVERSION_NUMBER_UNAVAILABLE";
+        return MD_OK;
     }
     if (!md_json_parse(&amount,amount_wire,strlen(amount_wire))) return MD_ERROR;
     MdStatus state = md_math_convert(ctx->knowledge,&amount,0,from,to,result);

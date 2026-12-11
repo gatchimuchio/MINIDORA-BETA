@@ -124,7 +124,7 @@ static const Lexeme english_extended[] = {
     {"today",TEMPORAL}, {"yesterday",TEMPORAL}, {"tomorrow",TEMPORAL}, {"now",TEMPORAL},
     {"quote",QUOTE_VERB}, {"cite",QUOTE_VERB}, {"excerpt",QUOTE_VERB},
     {"read",QUOTE_VERB}, {"check",QUOTE_VERB}, {"review",QUOTE_VERB},
-    {"document",DOCUMENT}, {"attachment",DOCUMENT}, {"source",DOCUMENT},
+    {"document",DOCUMENT}, {"article",DOCUMENT}, {"attachment",DOCUMENT}, {"source",DOCUMENT},
     {"m",UNIT}, {"meter",UNIT}, {"metre",UNIT}, {"kilogram",UNIT}, {"kilograms",UNIT},
     {"minute",UNIT}, {"second",UNIT}, {"hour",UNIT}, {"hours",UNIT},
     {"dollar",UNIT}
@@ -143,7 +143,7 @@ static const Lexeme japanese_extended[] = {
     {"確認してください",QUOTE_VERB}, {"確認して",QUOTE_VERB}, {"確認する",QUOTE_VERB},
     {"読んでください",QUOTE_VERB}, {"読んで",QUOTE_VERB}, {"読む",QUOTE_VERB},
     {"調べてください",QUOTE_VERB}, {"調べて",QUOTE_VERB}, {"調べる",QUOTE_VERB},
-    {"資料",DOCUMENT}, {"文書",DOCUMENT}, {"添付資料",DOCUMENT}, {"添付",DOCUMENT},
+    {"資料",DOCUMENT}, {"文書",DOCUMENT}, {"記事",DOCUMENT}, {"添付資料",DOCUMENT}, {"添付",DOCUMENT},
     {"キログラム",UNIT}, {"グラム",UNIT}, {"キロメートル",UNIT}, {"センチメートル",UNIT},
     {"ミリメートル",UNIT}, {"ドル",UNIT}
 };
@@ -4791,6 +4791,60 @@ static bool conversion_document(Cursor c, MdSurface *out)
     return chat_target(c,&out->object,&out->object_kind,false) && document_operand(out->object_kind);
 }
 
+static bool english_source_quantity_conversion(Cursor c,MdSurface *out)
+{
+    for (size_t source_at=c.at+1u;source_at<c.end;++source_at) {
+        if (!token_is(&c,source_at,"in") && !token_is(&c,source_at,"from")) continue;
+        Cursor selector=c;
+        selector.end=source_at;
+        (void)take(&selector,ARTICLE);
+        (void)take(&selector,DEFINITE);
+        if (selector.at==selector.end) continue;
+        MdSurfaceSpan selected={selector.tokens[selector.at].extent.begin,
+                                selector.tokens[selector.end-1u].extent.end};
+        for (size_t target_at=source_at+1u;target_at<c.end;++target_at) {
+            if (!token_is(&c,target_at,"to")) continue;
+            Cursor document=c;
+            document.at=source_at+1u;
+            document.end=target_at;
+            MdSurface candidate=*out;
+            if (!conversion_document(document,&candidate)) continue;
+            Cursor target=c;
+            target.at=target_at+1u;
+            if (!unit_span(target,&candidate.conversion_to)) continue;
+            candidate.conversion_selector=selected;
+            candidate.conversion_source_quantity=true;
+            *out=candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool japanese_source_quantity_conversion(Cursor c,MdSurface *out)
+{
+    for (size_t source_at=c.at+1u;source_at<c.end;++source_at) {
+        if (!token_is(&c,source_at,"の")) continue;
+        size_t object_at=source_at+1u;
+        while (object_at<c.end && c.tokens[object_at].kind!=OBJECT) ++object_at;
+        if (object_at==c.end || object_at==source_at+1u) continue;
+        Cursor document=c;
+        document.end=source_at;
+        MdSurface candidate=*out;
+        if (!conversion_document(document,&candidate)) continue;
+        Cursor target=c;
+        target.at=object_at+1u;
+        while (target.end>target.at && target.tokens[target.end-1u].kind==TO) --target.end;
+        if (!unit_span(target,&candidate.conversion_to)) continue;
+        candidate.conversion_selector=(MdSurfaceSpan){c.tokens[source_at+1u].extent.begin,
+                                                       c.tokens[object_at-1u].extent.end};
+        candidate.conversion_source_quantity=true;
+        *out=candidate;
+        return true;
+    }
+    return false;
+}
+
 static bool conversion_action(const Cursor *c,size_t at)
 {
     if (at>=c->end) return false;
@@ -4844,7 +4898,8 @@ static bool english_conversion(Cursor c, MdSurface *out)
                    unit_span(to,&out->conversion_to);
         }
     }
-    if (!numeric_amount(&c,&out->conversion_amount,true)) return false;
+    if (!numeric_amount(&c,&out->conversion_amount,true))
+        return imperative && english_source_quantity_conversion(c,out);
     for (size_t i = c.at+1u; i+1u < c.end; ++i) {
         bool destination = token_is(&c,i,"to") ||
                            (c.profile.c70_revision >= 81u && c.tokens[i].kind == MOD_IN);
@@ -4876,6 +4931,10 @@ static bool japanese_conversion(Cursor c, MdSurface *out)
             --action.end;
             Cursor quantity=action;
             if (!numeric_amount(&quantity,&out->conversion_amount,true)) {
+                if (japanese_source_quantity_conversion(action,out)) {
+                    out->kind=MD_SURFACE_CONVERSION;
+                    return true;
+                }
                 size_t source=action.at;
                 while (source<action.end && !token_is(&action,source,"から") &&
                        !token_is(&action,source,"の")) ++source;
@@ -4988,6 +5047,41 @@ bool md_surface_number_text(const char *raw, size_t length, char out[192])
     }
     out[used] = '\0';
     return used != 0u;
+}
+
+bool md_surface_number_prefix(const char *raw,size_t length,size_t *prefix_bytes,char out[192])
+{
+    if (!raw || !length || !prefix_bytes || !out) return false;
+    size_t at=0;
+    uint32_t first=rune(raw,&at);
+    bool signed_number=first=='-' || first=='+' || first==U'－' || first==U'−' || first==U'＋';
+    if (signed_number) {
+        size_t next=at;
+        if (next>=length || !surface_quantity_rune(rune(raw,&next))) return false;
+    } else if (!surface_quantity_rune(first)) return false;
+    while (at<length) {
+        size_t next=at;
+        if (!surface_quantity_rune(rune(raw,&next))) break;
+        at=next;
+    }
+    if (at<length) {
+        size_t connector=at;
+        uint32_t cp=rune(raw,&connector);
+        if (cp=='.' || cp==U'．' || cp=='/' || cp==U'／') {
+            size_t digits=connector;
+            if (digits<length && surface_quantity_rune(rune(raw,&digits))) {
+                at=digits;
+                while (at<length) {
+                    size_t next=at;
+                    if (!surface_quantity_rune(rune(raw,&next))) break;
+                    at=next;
+                }
+            }
+        }
+    }
+    if (!md_surface_number_text(raw,at,out)) return false;
+    *prefix_bytes=at;
+    return true;
 }
 
 static bool exact_calculation_tail(Cursor c)

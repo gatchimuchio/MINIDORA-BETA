@@ -95,7 +95,8 @@ typedef struct {
     MdSurfaceQuantityRelation quantity_relation;
     MdSurfaceQuantityGoal unresolved_quantity_goal;
     MdSurfaceSpan unresolved_quantity_span, quantity_property, quantity_topic;
-    MdSurfaceSpan conversion_amount, conversion_from, conversion_to;
+    MdSurfaceSpan conversion_amount, conversion_from, conversion_to, conversion_selector;
+    bool conversion_source_quantity;
     MdSurfaceSpan exact_operands[MD_SURFACE_QUANTITY_LIMIT];
     size_t exact_count;
     bool persist_quantity_groups, quantity_story;
@@ -153,6 +154,7 @@ bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *o
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);
 bool md_surface_number_text(const char *raw, size_t length, char out[192]);
+bool md_surface_number_prefix(const char *raw,size_t length,size_t *prefix_bytes,char out[192]);
 
 enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 
