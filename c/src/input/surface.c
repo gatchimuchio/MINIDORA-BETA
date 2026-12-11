@@ -113,14 +113,21 @@ static const Lexeme japanese_c70_r131[] = {
     {"かつ",AND}
 };
 
+static const Lexeme japanese_c70_r140[] = {
+    {"次",FOLLOWING}, {"以下",FOLLOWING}
+};
+
 static const Lexeme english_c70_r103[] = {
     {"day",UNIT}, {"days",UNIT}, {"person",UNIT}, {"people",UNIT}
+};
+
+static const Lexeme english_c70_r140[] = {
+    {"following",FOLLOWING}
 };
 
 static const Lexeme english_extended[] = {
     {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
     {"these",ANAPHOR}, {"those",ANAPHOR}, {"the",DEFINITE},
-    {"following",FOLLOWING},
     {"previous",LAST}, {"last",LAST}, {"prior",LAST}, {"result",RESULT},
     {"also",ALSO}, {"next",THEN}, {"first",FIRST},
     {"today",TEMPORAL}, {"yesterday",TEMPORAL}, {"tomorrow",TEMPORAL}, {"now",TEMPORAL},
@@ -134,7 +141,6 @@ static const Lexeme english_extended[] = {
 
 static const Lexeme japanese_extended[] = {
     {"それ",ANAPHOR}, {"これ",ANAPHOR}, {"この",ANAPHOR}, {"その",ANAPHOR},
-    {"次",FOLLOWING}, {"以下",FOLLOWING},
     {"前の",LAST}, {"先ほどの",LAST}, {"直前の",LAST}, {"結果",RESULT},
     {"そして",THEN}, {"続いて",THEN}, {"次に",THEN}, {"それから",THEN},
     {"まず",FIRST}, {"さらに",ALSO}, {"また",ALSO},
@@ -484,6 +490,9 @@ static TokenKind english_word(const char *s, size_t n, bool enhanced, unsigned c
         if (c70_revision>=103u)
             for (size_t i=0;i<sizeof english_c70_r103/sizeof *english_c70_r103;++i)
                 if (same_word(s,n,english_c70_r103[i].spelling)) return english_c70_r103[i].kind;
+        if (c70_revision>=140u)
+            for (size_t i=0;i<sizeof english_c70_r140/sizeof *english_c70_r140;++i)
+                if (same_word(s,n,english_c70_r140[i].spelling)) return english_c70_r140[i].kind;
         uint64_t value;
         if (number_token(s,n,&value)) return NUMBER_WORD;
         EnglishForm forms[6]={0};
@@ -617,6 +626,9 @@ static TokenKind japanese_word(const char *s, size_t n, size_t *consumed, bool e
                       &best,&kind);
     if (c70_revision >= 131u)
         match_lexemes(s,n,japanese_c70_r131,sizeof japanese_c70_r131/sizeof *japanese_c70_r131,
+                      &best,&kind);
+    if (c70_revision >= 140u)
+        match_lexemes(s,n,japanese_c70_r140,sizeof japanese_c70_r140/sizeof *japanese_c70_r140,
                       &best,&kind);
     if (best) *consumed = best;
     return kind;
@@ -1435,6 +1447,16 @@ static bool document_request(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool following_text_target(Cursor c)
+{
+    (void)take(&c,DEFINITE);
+    if (!take(&c,FOLLOWING)) return false;
+    (void)take(&c,TERM_OF);
+    if (c.at<c.end && c.tokens[c.at].kind==NAME) ++c.at;
+    (void)take(&c,OBJECT);
+    return peek(&c)==END;
+}
+
 static bool chat_target(Cursor c, MdSurfaceSpan *span, MdSurfaceTargetKind *kind, bool topic)
 {
     if (c.at == c.end) return false;
@@ -1445,18 +1467,13 @@ static bool chat_target(Cursor c, MdSurfaceSpan *span, MdSurfaceTargetKind *kind
         *kind = topic ? MD_SURFACE_TARGET_TOPIC : MD_SURFACE_TARGET_TEXT;
         return true;
     }
+    if (following_text_target(c)) {
+        *span = (MdSurfaceSpan){first->extent.begin,c.tokens[c.end-1u].extent.end};
+        *kind = MD_SURFACE_TARGET_TEXT;
+        return true;
+    }
     Cursor reference = c;
     (void)take(&reference,DEFINITE);
-    if (peek(&reference) == FOLLOWING) {
-        ++reference.at;
-        (void)take(&reference,TERM_OF);
-        if (reference.at < reference.end && reference.tokens[reference.at].kind == NAME) ++reference.at;
-        if (peek(&reference) == END) {
-            *span = (MdSurfaceSpan){first->extent.begin,c.tokens[c.end-1u].extent.end};
-            *kind = MD_SURFACE_TARGET_TEXT;
-            return true;
-        }
-    }
     if (reference.end-reference.at == 1 && id_prefixed(&reference,reference.tokens[reference.at].span,"judgment-")) {
         *span = reference.tokens[reference.at].span;
         *kind = MD_SURFACE_TARGET_JUDGMENT_ID;
@@ -8220,11 +8237,10 @@ static bool following_source_marker(Cursor c, MdSurfaceSpan target)
     size_t end=at;
     while (end<c.end && c.tokens[end].extent.begin<target.end) ++end;
     if (at==end) return false;
-    if (c.tokens[at].kind==DEFINITE) ++at;
-    if (at==end || c.tokens[at++].kind!=FOLLOWING) return false;
-    if (at<end && c.tokens[at].kind==TERM_OF) ++at;
-    if (at<end && c.tokens[at].kind==NAME) ++at;
-    return at==end;
+    Cursor marker=c;
+    marker.at=at;
+    marker.end=end;
+    return following_text_target(marker);
 }
 
 static bool leading_following_source(Cursor c,size_t bytes,MdSurfaceDocument *out)
@@ -8317,7 +8333,7 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
             return true;
         }
     }
-    if (leading_following_source(input,bytes,out)) return true;
+    if (profile.c70_revision>=140u && leading_following_source(input,bytes,out)) return true;
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
@@ -10984,6 +11000,14 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
         *out=request;
         return true;
     }
+    bool bound_chat_source=parsed && request.count==1u &&
+        request.clauses[0].kind==MD_SURFACE_CHAT &&
+        request.clauses[0].object_kind==MD_SURFACE_TARGET_TEXT &&
+        md_surface_chat_source_operation(request.clauses[0].operation);
+    if (bound_chat_source) {
+        *out=request;
+        return true;
+    }
     bool contains_chat=false;
     if (parsed) for (size_t i=0;i<request.count;++i)
         contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;
@@ -10997,7 +11021,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
         request.clauses[0].kind==MD_SURFACE_CHAT &&
         request.clauses[0].object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT;
     /* Resolve registered legacy capabilities before a generic document fallback,
-       including multiline inputs that the document parser accepted as clauses. */
+       except when the current chat parser explicitly selected its prior target. */
     if (has_legacy && !(legacy_context_free_event && current_chat_target)) {
         *out=legacy;
         return true;
