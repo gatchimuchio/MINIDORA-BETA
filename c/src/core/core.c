@@ -5312,27 +5312,30 @@ static MdStatus evaluate_json_document_analysis(const RequestContext *ctx,const 
 
 typedef enum {
     JSON_TABLE_SELECT, JSON_TABLE_PROJECT, JSON_TABLE_FILTER,
-    JSON_TABLE_ASCENDING, JSON_TABLE_DESCENDING, JSON_TABLE_COUNT
+    JSON_TABLE_ASCENDING, JSON_TABLE_DESCENDING, JSON_TABLE_COUNT, JSON_TABLE_INNER_JOIN
 } JsonTableOperation;
 
 typedef struct {
-    const char *name, *capability, *success, *missing;
+    const char *name, *capability, *success, *missing, *report_operation;
     JsonTableOperation operation;
+    bool table_output;
 } JsonTableCapability;
 
 static const JsonTableCapability json_table_queries[]={
-    {"JSON表列選択","json-table-select","JSON_TABLE_SELECTED","JSON_TABLE_SELECT_COLUMN",JSON_TABLE_SELECT},
-    {"JSON表列抽出","json-table-project","JSON_TABLE_PROJECTED","JSON_TABLE_PROJECT_COLUMN",JSON_TABLE_PROJECT},
-    {"JSON表行選択","json-table-filter","JSON_TABLE_FILTERED","JSON_TABLE_FILTER_COLUMN",JSON_TABLE_FILTER},
-    {"JSON表昇順整列","json-table-sort-ascending","JSON_TABLE_SORTED","JSON_TABLE_SORT_COLUMN",JSON_TABLE_ASCENDING},
-    {"JSON表降順整列","json-table-sort-descending","JSON_TABLE_SORTED","JSON_TABLE_SORT_COLUMN",JSON_TABLE_DESCENDING},
-    {"JSON表件数集計","json-table-count-by","JSON_TABLE_COUNTED","JSON_TABLE_GROUP_COLUMN",JSON_TABLE_COUNT},
+    {"JSON表列選択","json-table-select","JSON_TABLE_SELECTED","JSON_TABLE_SELECT_COLUMN","JSON表列選択",JSON_TABLE_SELECT,false},
+    {"JSON表列抽出","json-table-project","JSON_TABLE_PROJECTED","JSON_TABLE_PROJECT_COLUMN","JSON表列抽出",JSON_TABLE_PROJECT,true},
+    {"JSON表行選択","json-table-filter","JSON_TABLE_FILTERED","JSON_TABLE_FILTER_COLUMN","JSON表行選択",JSON_TABLE_FILTER,true},
+    {"JSON表昇順整列","json-table-sort-ascending","JSON_TABLE_SORTED","JSON_TABLE_SORT_COLUMN","JSON表昇順整列",JSON_TABLE_ASCENDING,true},
+    {"JSON表降順整列","json-table-sort-descending","JSON_TABLE_SORTED","JSON_TABLE_SORT_COLUMN","JSON表降順整列",JSON_TABLE_DESCENDING,true},
+    {"JSON表件数集計","json-table-count-by","JSON_TABLE_COUNTED","JSON_TABLE_GROUP_COLUMN","JSON表件数集計",JSON_TABLE_COUNT,false},
+    {"JSON内部結合",table_join_capability,"JSON_TABLE_JOINED","JSON_TABLE_JOIN_COLUMN",NULL,JSON_TABLE_INNER_JOIN,true},
 };
 
 static const JsonTableCapability *json_table_query(const MdJson *j,int operation)
 {
     for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i)
-        if (str_is(j,operation,json_table_queries[i].name)) return &json_table_queries[i];
+        if (json_table_queries[i].report_operation &&
+            str_is(j,operation,json_table_queries[i].name)) return &json_table_queries[i];
     return NULL;
 }
 
@@ -5639,7 +5642,9 @@ static int open_table_report(const MdRecorded *prior,const MdJson *saved,int des
     int report=diff_storage_field(storage,0,"報告");
     if (!diff_storage_value(storage,diff_storage_field(storage,0,"版"),MD_JSON_NUMBER,"1") ||
         !diff_storage_value(storage,diff_storage_field(storage,0,"判断ID"),MD_JSON_STRING,prior->id) ||
-        !diff_storage_value(storage,diff_storage_field(storage,report,"処理"),MD_JSON_STRING,operation)) return -1;
+        !diff_storage_value(storage,report,MD_JSON_OBJECT,NULL) ||
+        (operation && !diff_storage_value(storage,diff_storage_field(storage,report,"処理"),
+                                          MD_JSON_STRING,operation))) return -1;
     return report;
 }
 
@@ -5746,16 +5751,21 @@ static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int r
     const JsonTableCapability *query=NULL;
     for (size_t i=0;i<sizeof json_table_queries/sizeof *json_table_queries;++i) {
         const JsonTableCapability *candidate=&json_table_queries[i];
-        if (candidate->operation!=JSON_TABLE_SELECT && candidate->operation!=JSON_TABLE_COUNT &&
-            str_is(saved,cap,candidate->capability)) { query=candidate; break; }
+        if (candidate->table_output && str_is(saved,cap,candidate->capability)) {
+            query=candidate;
+            break;
+        }
     }
     if (!query) return MD_OK;
     int value=field(saved,judgment_single_block(saved,body),"値");
-    if (!str_is(saved,field(saved,value,"処理"),query->name)) return MD_ERROR;
+    int operation=field(saved,value,"処理");
+    if ((query->report_operation && !str_is(saved,operation,query->report_operation)) ||
+        (!query->report_operation && operation>=0 && !str_is(saved,operation,query->name))) return MD_ERROR;
     int inline_table=field(saved,value,"表"), archive=field(saved,value,"記録出力");
     MdJsonSpan range;
     if (inline_table>=0 && archive<0 && kind(saved,inline_table,MD_JSON_OBJECT)) range=spans[inline_table];
-    else if (inline_table<0 && archive>=0 && archived_query_table(prior,saved,archive,query->name,&range)) {
+    else if (inline_table<0 && archive>=0 && archived_query_table(prior,saved,archive,
+                                                                  query->report_operation,&range)) {
         wire=prior->binary;
         size=prior->binary_size;
     } else return MD_ERROR;
@@ -6208,7 +6218,10 @@ static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j
     ChatSource left = {0}, right = {0};
     char raw[2][MD_ARTIFACT_LIMIT+1u];
     bool result_refs=ctx->csv_views && !json_table;
+    bool previous_json=json_table &&
+        (str_is(j,field(j,left_ref,"種別"),"判断") || str_is(j,field(j,left_ref,"種別"),"未確定"));
     MdStatus resolved=named_json ? named_table_source(ctx,j,left_ref,&left,details,reason) :
+                      previous_json ? prior_json_table(ctx,j,left_ref,details,&left,reason) :
                       result_refs ? csv_source(ctx,j,left_ref,&left,details,raw[0],reason) :
                                     chat_source(ctx,j,left_ref,&left,details,reason);
     if (resolved != MD_OK || !left.text) return resolved;

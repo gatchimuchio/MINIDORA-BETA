@@ -10252,7 +10252,7 @@ static bool md_surface_parse_c70_r24(const char *text,size_t bytes,MdSurfaceDocu
     } else {
         request.operation=json_table_group.operation;
         request.amount=2u;
-        if (!source_request(text,raw,&json_table_group,&request)) return false;
+        if (!source_request_mode(text,raw,&json_table_group,true,&request)) return false;
     }
     *out=(MdSurfaceDocument){.count=1,.clauses={request}};
     return true;
