@@ -154,6 +154,12 @@ static bool function_reference_type(uint8_t type)
     return type==TYPE_FUNCREF || type==TYPE_NONNULL_FUNCREF;
 }
 
+static uint8_t nonnull_reference_type(uint8_t type)
+{
+    return type==TYPE_FUNCREF ? TYPE_NONNULL_FUNCREF :
+           type==TYPE_EXTERNREF ? TYPE_NONNULL_EXTERNREF : type;
+}
+
 static uint8_t heap_reference_type(uint64_t heap,bool nullable)
 {
     if (heap==(uint64_t)(int64_t)-16) return nullable ? TYPE_FUNCREF : TYPE_NONNULL_FUNCREF;
@@ -848,6 +854,23 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             make_unreachable(v);
             return true;
         }
+        case 0xd5: case 0xd6: {
+            in->index=u32(src);
+            if (src->status!=MD_WASM_OK || in->index>=v->levels) return false;
+            const Control *target=&v->control[v->levels-1u-in->index];
+            uint8_t label=target->opcode==0x03 ? 0 : target->result;
+            uint8_t reference=0;
+            if (!check_pop(v,0,&reference) ||
+                (reference && !nullable_reference_type(reference))) return false;
+            uint8_t nonnull=nonnull_reference_type(reference);
+            if (in->opcode==0xd5) {
+                uint8_t prefix=0;
+                if (label && !check_pop(v,label,&prefix)) return false;
+                return (!label || check_push(v,prefix)) && check_push(v,nonnull);
+            }
+            return reference_type(label) &&
+                   type_compatible(label,reference ? nonnull : label);
+        }
         case 0x0e: {
             uint32_t count=u32(src);
             if (src->status!=MD_WASM_OK) return false;
@@ -1057,8 +1080,7 @@ static bool verify_instruction(Cursor *src, Program *p, Validation *v,
             uint8_t reference;
             if (!check_pop(v,0,&reference) ||
                 (reference && !nullable_reference_type(reference))) return false;
-            in->result=reference==TYPE_FUNCREF ? TYPE_NONNULL_FUNCREF :
-                       reference==TYPE_EXTERNREF ? TYPE_NONNULL_EXTERNREF : reference;
+            in->result=nonnull_reference_type(reference);
             return check_push(v,in->result);
         }
         case 0xd2:
@@ -1883,6 +1905,16 @@ static bool execute_instruction(Machine *m, Frame *f, const Instruction *in, uns
             return true;
         case 0x0c: case 0x0d: case 0x0f:
             if (in->opcode!=0x0d || f->stack[--f->depth]) branch(f,in->index);
+            return true;
+        case 0xd5:
+            if (f->stack[f->depth-1u]==UINT32_MAX) {
+                --f->depth;
+                branch(f,in->index);
+            }
+            return true;
+        case 0xd6:
+            if (f->stack[f->depth-1u]!=UINT32_MAX) branch(f,in->index);
+            else --f->depth;
             return true;
         case 0x0e: {
             uint32_t selector=(uint32_t)f->stack[--f->depth];
