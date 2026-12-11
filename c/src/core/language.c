@@ -6957,7 +6957,7 @@ typedef struct {
 
 static MdLanguageOptions dialogue_grammar(void) {
     return (MdLanguageOptions){
-        .extended=true,.contextual=true,.semantic_roles=true,.aspectual=true,
+        .extended=true,.contextual=true,.semantic_roles=true,.verb_argument_profiles=true,.aspectual=true,
         .reader_commas=true,.conditional_inflection=true,.composite_predicates=true,
         .nominal_relations=true,.nominal_relation_chains=true,.noun_morphology=true,
         .temporal_evidence=true,.opaque_nouns=true,
@@ -7401,7 +7401,6 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         !question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
         !safe_source(statement,statement_bytes) || !safe_source(question,question_bytes)) return false;
     MdLanguageOptions grammar=dialogue_grammar();
-    grammar.verb_argument_profiles=true;
     grammar.discourse=true;
     grammar.contextual_omissions=true;
     ParsedConversationStatement followup={0};
