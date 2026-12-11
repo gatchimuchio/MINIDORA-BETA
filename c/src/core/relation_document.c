@@ -1369,27 +1369,56 @@ static CutStatus attribution_parts(Slice text, bool inherited_speaker, Attributi
 {
     CutStatus english=english_attribution_parts(text,out);
     if (english!=NO_CUT) return english;
-    static const char *const markers[]={"によると","は","が"};
+    static const char *const markers[]={"によると","によれば","は","が"};
     Slice rest=text;
     Cut marker;
     CutStatus status;
     while ((status=cut_at(rest,markers,sizeof markers/sizeof *markers,&marker))==CUT_FOUND) {
         size_t speaker_end=text.bytes-rest.bytes+marker.offset;
         rest=section(rest,marker.offset+marker.width,rest.bytes);
-        Slice report=trim(rest);
-        if (!starts(report,"「") && !starts(report,"『")) continue;
+        Slice report=continuation(rest);
         AttributionKind kind=ATTRIBUTION_HEARSAY;
         bool negative=false;
-        Slice quoted=report, body;
-        if (marker.tag!=0) {
+        Slice body={0};
+        if (marker.tag<2u) {
+            if (starts(report,"「") || starts(report,"『")) {
+                if (!quote_group(report,&body)) return BAD_GROUP;
+            } else body=strip_sentence_mark(report);
+            if (!body.bytes) return BAD_GROUP;
+        } else if (starts(report,"「") || starts(report,"『")) {
             static const char *const report_suffix[]={"と"};
             Cut ending;
             if (cut_at(report,report_suffix,1u,&ending)!=CUT_FOUND) return BAD_GROUP;
-            quoted=trim(section(report,0,ending.offset));
+            Slice quoted=trim(section(report,0,ending.offset));
             if (!attribution_kind(trim(section(report,ending.offset,report.bytes)),&kind,&negative))
                 return BAD_GROUP;
+            if (!quote_group(quoted,&body)) return BAD_GROUP;
+        } else {
+            static const char *const report_suffix[]={"と"};
+            Slice remaining=report;
+            size_t prefix=0;
+            bool found=false;
+            Cut separator;
+            CutStatus separator_status;
+            while ((separator_status=cut_at(remaining,report_suffix,1u,&separator))==CUT_FOUND) {
+                Slice tail=section(remaining,separator.offset,remaining.bytes);
+                AttributionKind candidate_kind;
+                bool candidate_negative=false;
+                if (attribution_kind(tail,&candidate_kind,&candidate_negative)) {
+                    if (found) return BAD_GROUP;
+                    body=trim(section(report,0,prefix+separator.offset));
+                    kind=candidate_kind;
+                    negative=candidate_negative;
+                    found=true;
+                }
+                size_t advance=separator.offset+separator.width;
+                prefix+=advance;
+                remaining=section(remaining,advance,remaining.bytes);
+            }
+            if (separator_status==BAD_GROUP) return BAD_GROUP;
+            if (!found) continue;
+            if (!body.bytes) return BAD_GROUP;
         }
-        if (!quote_group(quoted,&body)) return BAD_GROUP;
         *out=(AttributionParts){trim(section(text,0,speaker_end)),body,
                                section(text,speaker_end,text.bytes),kind,negative};
         return CUT_FOUND;
