@@ -7229,15 +7229,43 @@ static bool contextual_question_marker(const Clause *frame, unsigned role, Slice
 }
 
 static bool contextual_question_wh_fits(Slice word, DialogueWhKind kind, unsigned role,
-                                        const Entity *entity) {
-    if (kind==DIALOGUE_WH_SITE)
-        return (role & (ARG_SITE|ARG_DESTINATION)) != 0u ||
-               ((role & ARG_RECIPIENT) != 0u && entity &&
-                (entity_types(&entity->head) & PLACE_TYPES) != 0u);
+                                        const Entity *entity, const Entity *description) {
+    if (!entity) return false;
+    if (kind==DIALOGUE_WH_SITE && !((role & (ARG_SITE|ARG_DESTINATION)) != 0u ||
+        ((role & ARG_RECIPIENT) != 0u && (entity_types(&entity->head) & PLACE_TYPES) != 0u)))
+        return false;
+    if (kind==DIALOGUE_WH_SITE) return true;
     if (kind!=DIALOGUE_WH_ENTITY) return false;
     bool person=folded(word,"who") || folded(word,"whom");
     bool thing=folded(word,"what");
-    return person ? participant_in_context(entity) : thing ? !participant_in_context(entity) : true;
+    if (person && !participant_in_context(entity)) return false;
+    if (thing && participant_in_context(entity)) return false;
+    if (description && has_noun(&description->head)) {
+        unsigned expected=entity_types(&description->head)&~MD_SEM_OTHER;
+        unsigned actual=entity_types(&entity->head)&~MD_SEM_OTHER;
+        if (!expected || !actual || !(expected&actual)) return false;
+    }
+    return true;
+}
+
+static bool contextual_question_english_phrase(const Clause *frame,unsigned role,
+                                                const Slice *tokens,size_t count,size_t wh,
+                                                Clause *grammar,Entity *description) {
+    Slice nominal[MAX_TOKENS];
+    size_t nominal_count=0u;
+    bool marked=false;
+    *description=(Entity){0};
+    for (size_t i=0;i<count;++i) {
+        if (i==wh) continue;
+        if (contextual_question_marker(frame,role,tokens[i])) {
+            if (marked) return false;
+            marked=true;
+        } else nominal[nominal_count++]=tokens[i];
+    }
+    if (!nominal_count) return true;
+    size_t cursor=0u;
+    return entity_prefix(nominal,nominal_count,&cursor,true,grammar,description) &&
+           cursor==nominal_count && has_noun(&description->head);
 }
 
 static void contextual_question_remove(Clause *clause, size_t index) {
@@ -7312,7 +7340,7 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
     Slice tokens[MAX_TOKENS];
     size_t count=english_tokens(body,tokens), wh_index=count;
     DialogueWhKind kind=DIALOGUE_WH_NONE;
-    if (!count || count>2u) return false;
+    if (!count) return false;
     for (size_t i=0;i<count;++i) {
         DialogueWhKind current=dialogue_wh_kind(tokens[i],true,MD_LANGUAGE_GRAMMAR_STANDARD);
         if (current==DIALOGUE_WH_NONE) continue;
@@ -7331,17 +7359,17 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
         return true;
     }
     if (kind!=DIALOGUE_WH_ENTITY && kind!=DIALOGUE_WH_SITE) return false;
-    Slice marker={0};
-    if (count==2u) marker=tokens[wh_index==0u ? 1u : 0u];
     bool found=false;
     Clause winner={0};
     unsigned winner_role=0u;
     for (size_t i=0;i<clause_entity_count(frame);++i) {
         const Entity *existing=clause_entity_const(frame,i);
         unsigned target=clause_entity_role(frame,i);
+        Entity description={0};
         if (!present(existing) || !target ||
-            (marker.bytes && !contextual_question_marker(frame,target,marker)) ||
-            !contextual_question_wh_fits(tokens[wh_index],kind,target,existing)) continue;
+            !contextual_question_english_phrase(frame,target,tokens,count,wh_index,&base,&description) ||
+            !contextual_question_wh_fits(tokens[wh_index],kind,target,existing,
+                                         present(&description) ? &description : NULL)) continue;
         Clause trial=base;
         Entity variable={.head={.opaque=true,.surface=tokens[wh_index]}};
         *clause_entity(&trial,i)=variable;
