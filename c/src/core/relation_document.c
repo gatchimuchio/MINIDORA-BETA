@@ -1516,6 +1516,27 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     Slice inner;
     if (group_body(text,&inner))
         return read_formula_node(header,names,inner,bare,prior,implicit,time,bindings,depth+1u,out);
+    if (out->binder_limit) {
+        QuantifierParts quantifier;
+        CutStatus status=quantifier_parts(text,out->binder_limit>1u,&quantifier);
+        if (status==BAD_GROUP) return -1;
+        if (status==CUT_FOUND) {
+            Bindings nested=bindings ? *bindings : (Bindings){0};
+            unsigned slot=nested.count;
+            Slice binding=quantifier.category.bytes ? quantifier.category : quantifier.variable;
+            if (!binding.bytes) return -1;
+            if (slot>=out->binder_limit) {
+                if (out->binder_limit>1u) out->limited=true;
+                return -1;
+            }
+            nested.names[nested.count++]=binding;
+            int body=quantifier.category.bytes ? categorical_body(header,&quantifier,time,names!=NULL,
+                                                                   names,&nested,slot,depth+1u,out) :
+                read_formula_node(header,names,quantifier.body,false,UNBOUND_SUBJECT,false,time,
+                                  &nested,depth+1u,out);
+            return quantifier_node(out,quantifier.logic,slot,body);
+        }
+    }
     ImplicationParts implication;
     CutStatus status=implication_parts(text,true,&implication);
     if (status==BAD_GROUP) return -1;
@@ -1585,27 +1606,6 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
     if (status==CUT_FOUND)
         return read_formula_node(header,names,inner,bare,names ? UNBOUND_SUBJECT : prior,
                                  !names && implicit,nested_time,bindings,depth+1u,out);
-    if (out->binder_limit) {
-        QuantifierParts quantifier;
-        status=quantifier_parts(text,out->binder_limit>1u,&quantifier);
-        if (status==BAD_GROUP) return -1;
-        if (status==CUT_FOUND) {
-            Bindings nested=bindings ? *bindings : (Bindings){0};
-            unsigned slot=nested.count;
-            Slice binding=quantifier.category.bytes ? quantifier.category : quantifier.variable;
-            if (!binding.bytes) return -1;
-            if (slot>=out->binder_limit) {
-                if (out->binder_limit>1u) out->limited=true;
-                return -1;
-            }
-            nested.names[nested.count++]=binding;
-            int body=quantifier.category.bytes ? categorical_body(header,&quantifier,time,names!=NULL,
-                                                                   names,&nested,slot,depth+1u,out) :
-                read_formula_node(header,names,quantifier.body,false,UNBOUND_SUBJECT,false,time,
-                                  &nested,depth+1u,out);
-            return quantifier_node(out,quantifier.logic,slot,body);
-        }
-    }
     if (header->attribution && names) {
         AttributionParts report;
         status=attribution_parts(text,implicit && prior!=UNBOUND_SUBJECT,&report);
