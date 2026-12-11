@@ -217,12 +217,18 @@ static bool catalog_row(const MdJson *json, int row, int type, MdWebCandidate *i
 
 MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *content)
 {
+    if (!response || !content) return MD_WEB_INVALID;
     *content = (MdWebContent){0};
     int type = provider(response->final_url);
     if (type < 0 || strcmp(response->media_type,"application/json")) return MD_WEB_MEDIA;
+    const char *raw=md_web_entity(response);
+    if (!response->body_size) return MD_WEB_EMPTY;
+    if (response->body_size>MD_JSON_LIMIT) return MD_WEB_LIMIT;
+    if (!raw || memchr(raw,'\0',response->body_size) || !md_utf8_valid(raw,response->body_size))
+        return MD_WEB_INVALID;
     MdJson json;
     MdJsonSpan locations[MD_JSON_NODES];
-    if (response->body_size > MD_WEB_BODY_LIMIT || !md_json_parse_document(&json,response->body,response->body_size,locations))
+    if (!md_json_parse_document(&json,raw,response->body_size,locations))
         return MD_WEB_INVALID;
     int rows = (type <= MD_CATALOG_WIKIPEDIA_JA || type >= MD_CATALOG_DEFINITION_EN) ? md_json_get(&json,0,"pages") :
                type == MD_CATALOG_CROSSREF ?
