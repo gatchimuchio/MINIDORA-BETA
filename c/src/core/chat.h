@@ -6,6 +6,7 @@
 
 #define MD_CHAT_RESULT_LIMIT 8
 #define MD_CHAT_PASSAGE_LIMIT 128
+enum { MD_CHAT_SEMANTIC_ROLE_LIMIT = 8 };
 
 typedef enum {
     MD_CHAT_SUMMARY,

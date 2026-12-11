@@ -1187,6 +1187,22 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
             if (clause->question.end) { md_write(w,",\"質問位置\":"); span_json(w,clause->question); }
             md_write(w,clause->negative_relation ? ",\"否定\":true" : ",\"否定\":false");
         }
+        if (clause->predicate_id) {
+            md_write(w,",\"述語ID\":");
+            md_quote_n(w,clause->predicate_id,strlen(clause->predicate_id));
+            md_write(w,",\"意味役割\":[");
+            for (size_t i=0;i<clause->semantic_role_count;++i) {
+                if (i) md_write(w,",");
+                md_write(w,"{\"役割\":");
+                md_quote_n(w,clause->semantic_roles[i].name,strlen(clause->semantic_roles[i].name));
+                md_write(w,",\"値\":");
+                write_span(w,source,clause->semantic_roles[i].source);
+                md_write(w,",\"位置\":");
+                span_json(w,clause->semantic_roles[i].source);
+                md_write(w,"}");
+            }
+            md_write(w,"]");
+        }
     } else if (clause->kind == MD_SURFACE_NEWS_ARTICLE) {
         char number[2] = {(char)('0'+clause->selection),'\0'};
         md_write(w,"\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":\"ニュース記事照会\",\"番号\":");

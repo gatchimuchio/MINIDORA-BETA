@@ -2,6 +2,7 @@
 #define MINIDORA_INPUT_SURFACE_H
 
 #include "../internal.h"
+#include "../core/chat.h"
 
 typedef struct { size_t begin, end; } MdSurfaceSpan;
 
@@ -65,6 +66,8 @@ typedef struct {
     bool negative;
 } MdSurfaceRuleAtom;
 
+typedef struct { const char *name; MdSurfaceSpan source; } MdSurfaceSemanticRole;
+
 typedef struct {
     MdSurfaceKind kind;
     const char *operation;
@@ -104,6 +107,9 @@ typedef struct {
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;
     MdSurfaceSpan message, action, correction_judgment, draft_meta;
+    const char *predicate_id;
+    MdSurfaceSemanticRole semantic_roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
+    size_t semantic_role_count;
     MdSurfaceSpan role_question, role_replacement;
     const char *draft_role;
     bool draft_reported, draft_literal_word, save_output;

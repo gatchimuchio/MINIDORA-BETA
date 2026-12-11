@@ -2285,12 +2285,28 @@ static MdStatus select_dialogue_topic(const RequestContext *ctx,const char *quer
         else if (!span_value(&request,field(&request,op,"発話位置"),original,original_bytes,&first,&last))
             return MD_ERROR;
         if (last-first>=sizeof selection->statement) continue;
+        int blocks=field(&judgment,body,"成果ブロック");
+        int block=kind(&judgment,blocks,MD_JSON_ARRAY) ? judgment.nodes[blocks].child : -1;
+        int discourse=field(&judgment,block,"会話記述");
+        int roles=field(&judgment,discourse,"意味役割");
+        bool role_match=false;
+        if (roles>=0) {
+            if (!kind(&judgment,roles,MD_JSON_ARRAY)) return MD_ERROR;
+            for (int item=judgment.nodes[roles].child;item>=0;item=judgment.nodes[item].next) {
+                int value=field(&judgment,item,"値");
+                if (!object_size(&judgment,item,3u) || !nonempty_string(&judgment,field(&judgment,item,"役割")) ||
+                    !nonempty_string(&judgment,value)) return MD_ERROR;
+                const MdJsonNode *name=&judgment.nodes[value];
+                if (dialogue_name_matches(query,query_bytes,name->text,name->text_len) ||
+                    dialogue_name_matches(name->text,name->text_len,query,query_bytes)) role_match=true;
+            }
+        }
         bool topic_match=dialogue_name_matches(query,query_bytes,original+a,b-a) ||
                          dialogue_name_matches(original+a,b-a,query,query_bytes);
         bool statement_match=!titled &&
             (dialogue_name_matches(query,query_bytes,original+first,last-first) ||
              dialogue_name_matches(original+first,last-first,query,query_bytes));
-        unsigned specificity=statement_match ? 2u : topic_match ? 1u : 0u;
+        unsigned specificity=statement_match ? 3u : role_match ? 2u : topic_match ? 1u : 0u;
         if (!specificity || (selection->record && specificity<selection->specificity)) continue;
         if (selection->record && specificity==selection->specificity) {
             selection->ambiguous=true;
@@ -8512,10 +8528,16 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     const char *topic=NULL, *focus=NULL, *statement=NULL;
     char topic_text[513], focus_text[513], source_text[801];
     bool negative=false;
+    int semantic_predicate=-1,semantic_roles=-1;
+    const MdJson *semantic_source=j;
     if (!pickup) {
         size_t start,end,first,last,pred_start,pred_end;
         int neg=field(j,op,"否定");
-        if (!object_size(j,op,refine ? 5u : advice ? 7u : 6u) ||
+        semantic_predicate=field(j,op,"述語ID");
+        semantic_roles=field(j,op,"意味役割");
+        bool has_semantic=semantic_predicate>=0 && semantic_roles>=0;
+        if ((semantic_predicate>=0)!=(semantic_roles>=0) ||
+            !object_size(j,op,(refine ? 5u : advice ? 7u : 6u)+(has_semantic ? 2u : 0u)) ||
             (!kind(j,neg,MD_JSON_TRUE) && !kind(j,neg,MD_JSON_FALSE)) ||
             !span_value(j,field(j,op,"焦点位置"),ctx->source,ctx->source_len,&start,&end) ||
             !span_value(j,field(j,op,"発話位置"),ctx->source,ctx->source_len,&first,&last) ||
@@ -8524,6 +8546,20 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
                           pred_start<first || pred_end>last))) return MD_REJECTED;
         if (advice && (!span_value(j,field(j,op,"質問位置"),ctx->source,ctx->source_len,&pred_start,&pred_end) ||
                        pred_start<last)) return MD_REJECTED;
+        if (has_semantic) {
+            if (!nonempty_string(j,semantic_predicate) || !kind(j,semantic_roles,MD_JSON_ARRAY) ||
+                children(j,semantic_roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
+            for (int item=j->nodes[semantic_roles].child;item>=0;item=j->nodes[item].next) {
+                int value=field(j,item,"値");
+                size_t role_begin,role_end;
+                if (!object_size(j,item,3u) || !nonempty_string(j,field(j,item,"役割")) ||
+                    !nonempty_string(j,value) ||
+                    !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,&role_begin,&role_end) ||
+                    role_begin<first || role_end>last || role_begin>=role_end ||
+                    j->nodes[value].text_len!=role_end-role_begin ||
+                    memcmp(j->nodes[value].text,ctx->source+role_begin,role_end-role_begin)) return MD_REJECTED;
+            }
+        }
         negative=kind(j,neg,MD_JSON_TRUE);
         if (negative && advice) { *reason="CONVERSATION_PREMISE_NEGATED"; return MD_OK; }
         memcpy(focus_text,ctx->source+start,end-start); focus_text[end-start]='\0';
@@ -8552,6 +8588,12 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
         }
         use_judgment(details,previous->id);
     }
+    if (previous && (pickup || refine) && semantic_predicate<0 && semantic_roles<0) {
+        semantic_source=&stored;
+        semantic_predicate=field(&stored,frame,"述語ID");
+        semantic_roles=field(&stored,frame,"意味役割");
+    }
+    if ((semantic_predicate>=0)!=(semantic_roles>=0)) return MD_ERROR;
     MdWriter w={details->quote,0,sizeof details->quote,true};
     md_write(&w,"{\"種別\":\"会話\",\"発話行為\":");
     md_quote_n(&w,j->nodes[act].text,j->nodes[act].text_len);
@@ -8564,6 +8606,10 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     }
     md_write(&w,",\"焦点\":"); md_quote_n(&w,focus,strlen(focus));
     md_write(&w,",\"発話\":"); md_quote_n(&w,statement,strlen(statement));
+    if (semantic_predicate>=0) {
+        md_write(&w,",\"述語ID\":"); md_write_json(&w,semantic_source,semantic_predicate);
+        md_write(&w,",\"意味役割\":"); md_write_json(&w,semantic_source,semantic_roles);
+    }
     md_write(&w,negative ? ",\"否定\":true}}" : ",\"否定\":false}}");
     return complete_specialized_block(ctx,details,result,&w,reason,pickup ? "DIALOGUE_EVENT_SELECTED" :
                                       refine ? "DIALOGUE_FOCUS_REFINED" : advice ? "DIALOGUE_ADVICE_OPENED" :

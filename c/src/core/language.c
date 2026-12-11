@@ -7893,6 +7893,44 @@ static bool next_step_question(Slice q)
            folded(words[1],"you") && folded(words[2],"help") && folded(words[3],"me");
 }
 
+static MdLanguageSemanticRole language_event_role(unsigned role)
+{
+    switch (role) {
+    case ARG_SUBJECT: return MD_LANGUAGE_ROLE_SUBJECT;
+    case ARG_DIRECT: return MD_LANGUAGE_ROLE_OBJECT;
+    case ARG_RECIPIENT: return MD_LANGUAGE_ROLE_RECIPIENT;
+    case ARG_DESTINATION: return MD_LANGUAGE_ROLE_DESTINATION;
+    case ARG_INTERLOCUTOR: return MD_LANGUAGE_ROLE_COUNTERPART;
+    case ARG_SOURCE: return MD_LANGUAGE_ROLE_SOURCE;
+    case ARG_SITE: return MD_LANGUAGE_ROLE_LOCATION;
+    case ARG_REASON: return MD_LANGUAGE_ROLE_REASON;
+    case ARG_TOPIC: return MD_LANGUAGE_ROLE_TOPIC;
+    case ARG_UNRESOLVED: return MD_LANGUAGE_ROLE_UNRESOLVED;
+    default: return MD_LANGUAGE_ROLE_UNRESOLVED;
+    }
+}
+
+const char *md_language_semantic_role_name(MdLanguageSemanticRole role)
+{
+    static const char *const names[]={
+        "主語","対象","受取先","到達先","相手","起点","場所","理由","話題","未確定"
+    };
+    return (unsigned)role<sizeof names/sizeof *names ? names[role] : NULL;
+}
+
+static void language_event_arguments(const char *source,const Clause *clause,MdDialogueEvent *out)
+{
+    if (clause->verb && clause->verb->en) out->predicate_id=clause->verb->en;
+    for (size_t i=0;i<clause_entity_count(clause) && out->role_count<MD_CHAT_SEMANTIC_ROLE_LIMIT;++i) {
+        const Entity *entity=clause_entity_const(clause,i);
+        unsigned role=clause_entity_role(clause,i);
+        if (!entity || !entity->head.surface.bytes || !role) continue;
+        MdChatSpan span=absolute_span(source,entity->head.surface);
+        if (span.end<=span.begin) continue;
+        out->roles[out->role_count++]=(MdLanguageEventRole){language_event_role(role),span};
+    }
+}
+
 bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
 {
     if (!out || !source || bytes>800u || !safe_source(source,bytes)) return false;
@@ -7908,6 +7946,7 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
             out->statement=absolute_span(source,direct.input);
             out->predicate=absolute_span(source,clause->finite_surface);
             out->focus=out->statement;
+            language_event_arguments(source,clause,out);
             out->negative=clause->negative;
             out->english=direct.english;
             out->act=MD_EVENT_ACTIVITY;
@@ -7948,6 +7987,7 @@ bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
             !clause->ability && !clause->explicit_hypothesis && clause->verb &&
             clause->finite_surface.bytes) {
             out->predicate=absolute_span(source,clause->finite_surface);
+            language_event_arguments(source,clause,out);
             out->focus=out->statement;
             out->negative=clause->negative;
             out->english=parsed.english;

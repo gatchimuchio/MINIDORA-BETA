@@ -8221,6 +8221,14 @@ static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocume
     clause->focus=(MdSurfaceSpan){event.focus.begin,event.focus.end};
     clause->action=(MdSurfaceSpan){event.predicate.begin,event.predicate.end};
     clause->question=(MdSurfaceSpan){event.question.begin,event.question.end};
+    clause->predicate_id=event.predicate_id;
+    for (size_t i=0;i<event.role_count && i<MD_CHAT_SEMANTIC_ROLE_LIMIT;++i) {
+        const char *name=md_language_semantic_role_name(event.roles[i].role);
+        if (!name) continue;
+        clause->semantic_roles[clause->semantic_role_count++]=(MdSurfaceSemanticRole){
+            .name=name,.source={event.roles[i].source.begin,event.roles[i].source.end}
+        };
+    }
     return true;
 }
 

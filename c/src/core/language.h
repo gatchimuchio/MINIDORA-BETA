@@ -201,12 +201,23 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
                           MdLanguageInteraction *out);
 
 typedef enum { MD_EVENT_ACTIVITY, MD_EVENT_ADVICE, MD_EVENT_FOCUS } MdDialogueAct;
+typedef enum {
+    MD_LANGUAGE_ROLE_SUBJECT, MD_LANGUAGE_ROLE_OBJECT, MD_LANGUAGE_ROLE_RECIPIENT,
+    MD_LANGUAGE_ROLE_DESTINATION, MD_LANGUAGE_ROLE_COUNTERPART, MD_LANGUAGE_ROLE_SOURCE,
+    MD_LANGUAGE_ROLE_LOCATION, MD_LANGUAGE_ROLE_REASON,
+    MD_LANGUAGE_ROLE_TOPIC, MD_LANGUAGE_ROLE_UNRESOLVED
+} MdLanguageSemanticRole;
+typedef struct { MdLanguageSemanticRole role; MdChatSpan source; } MdLanguageEventRole;
 typedef struct {
     MdDialogueAct act;
     MdChatSpan focus, predicate, statement, question;
+    const char *predicate_id;
+    MdLanguageEventRole roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
+    size_t role_count;
     bool negative, english;
 } MdDialogueEvent;
 
+const char *md_language_semantic_role_name(MdLanguageSemanticRole role);
 bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
 
 /* Recognize a final direct directive, optionally preceded by statements in
