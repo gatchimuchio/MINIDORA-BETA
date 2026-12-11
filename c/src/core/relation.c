@@ -1330,10 +1330,10 @@ static bool name_numbers_equal(const char *left,const char *right)
     return true;
 }
 
-/* A query label may be inside a longer same-script phrase. Keep partial
-   matching contiguous and use it only for direct evidence ranking. */
-static size_t name_common_run(NamePart wanted,NamePart available,bool compact_spaces,
-                              size_t *length)
+/* Match ordered characters across segmentation boundaries while keeping the
+   comparison bounded by the identifier length. */
+static size_t name_common_sequence(NamePart wanted,NamePart available,bool compact_spaces,
+                                   size_t *length)
 {
     const unsigned char *wanted_start=(const unsigned char *)wanted.text;
     const unsigned char *available_start=(const unsigned char *)available.text;
@@ -1355,10 +1355,13 @@ static size_t name_common_run(NamePart wanted,NamePart available,bool compact_sp
     unsigned char *previous=previous_storage,*current=current_storage;
     size_t best=0;
     for (size_t i=0;i<left_count;++i) {
-        memset(current,0,(right_count+1u)*sizeof *current);
-        for (size_t j=0;j<right_count;++j) if (left[i]==right[j]) {
-            current[j+1u]=(unsigned char)(previous[j]+1u);
-            if (current[j+1u]>best) best=current[j+1u];
+        current[0]=0;
+        for (size_t j=0;j<right_count;++j) {
+            unsigned char matched=current[j]>previous[j+1u] ? current[j] : previous[j+1u];
+            if (left[i]==right[j] && (unsigned char)(previous[j]+1u)>matched)
+                matched=(unsigned char)(previous[j]+1u);
+            current[j+1u]=matched;
+            if (matched>best) best=matched;
         }
         unsigned char *swap=previous;
         previous=current;
@@ -1368,15 +1371,15 @@ static size_t name_common_run(NamePart wanted,NamePart available,bool compact_sp
     return best;
 }
 
-static size_t name_part_common_run(NamePart wanted,NamePart available,size_t *length)
+static size_t name_part_common_sequence(NamePart wanted,NamePart available,size_t *length)
 {
-    return name_common_run(wanted,available,false,length);
+    return name_common_sequence(wanted,available,false,length);
 }
 
-static size_t name_compact_common_run(const char *wanted,const char *available,size_t *length)
+static size_t name_compact_common_sequence(const char *wanted,const char *available,size_t *length)
 {
     NamePart left={wanted,strlen(wanted)},right={available,strlen(available)};
-    return name_common_run(left,right,true,length);
+    return name_common_sequence(left,right,true,length);
 }
 
 static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
@@ -1398,7 +1401,7 @@ static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
             for (size_t candidate=0;candidate<m;++candidate) {
                 if ((used&(UINT64_C(1)<<candidate)) || name_part_has_number(available[candidate])) continue;
                 size_t length=0;
-                size_t overlap=name_part_common_run(wanted[i],available[candidate],&length);
+                size_t overlap=name_part_common_sequence(wanted[i],available[candidate],&length);
                 if (overlap>=2u && 5u*overlap>=3u*length && overlap>best) {
                     best=overlap;
                     best_index=candidate;
@@ -1416,7 +1419,7 @@ static bool term_overlap(const Term *goal,const Term *fact,bool split_scripts,
     if (n && 5u*matched>=3u*n) return true;
     if (!split_scripts) return false;
     size_t length=0;
-    size_t overlap=name_compact_common_run(goal->value.id,fact->value.id,&length);
+    size_t overlap=name_compact_common_sequence(goal->value.id,fact->value.id,&length);
     if (overlap<2u || !length || 5u*overlap<3u*length) return false;
     *hits=overlap;
     *total=length;
