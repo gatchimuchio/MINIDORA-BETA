@@ -8550,7 +8550,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
                                         &operand_english,&used,&sentence,piece) ||
                 operand_english != english || sentence.nodes[0].mood != part->mood) {
                 piece->term_count = 0;
-                reset_discourse(&working);
+                /* An unparsed clause cannot replace the last accepted context. */
                 continue;
             }
         }
