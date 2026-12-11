@@ -1505,17 +1505,25 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
         return index;
     }
     Cut cut;
-    status=cut_at(text,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
+    const char *const *joins=logical_joins;
+    size_t join_count=LOGICAL_OR_FIRST;
+    bool disjunction=false;
+    status=cut_at(text,logical_joins+LOGICAL_OR_FIRST,
+                  sizeof logical_joins/sizeof *logical_joins-LOGICAL_OR_FIRST,&cut);
     if (status==BAD_GROUP) return -1;
     if (status==CUT_FOUND) {
-        bool disjunction=cut.tag>=LOGICAL_OR_FIRST;
+        disjunction=true;
+        joins=logical_joins+LOGICAL_OR_FIRST;
+        join_count=sizeof logical_joins/sizeof *logical_joins-LOGICAL_OR_FIRST;
+    } else status=cut_at(text,joins,join_count,&cut);
+    if (status==BAD_GROUP) return -1;
+    if (status==CUT_FOUND) {
         int index=formula_node(out,disjunction ? GROUND_OR : GROUND_AND);
         if (index<0) return -1;
         GroundNode *node=&out->nodes[index];
         do {
-            if (status==CUT_FOUND && (cut.tag>=4u)!=disjunction) return -1;
             size_t end=status==CUT_FOUND ? cut.offset : text.bytes;
-            bool member_bare=bare || (status==CUT_FOUND && cut.tag<2u);
+            bool member_bare=bare || (!disjunction && status==CUT_FOUND && cut.tag<2u);
             int child=read_formula_node(header,names,section(text,0,end),member_bare,prior,implicit,
                                         time,bindings,depth+1u,out);
             if (!formula_append(out,node,child)) return -1;
@@ -1523,7 +1531,7 @@ static int read_formula_node(const MdRelDocHeader *header, MdRelDocLocalNames *n
             text=continuation(section(text,end+cut.width,text.bytes));
             prior=node->subject;
             implicit=true;
-            status=cut_at(text,logical_joins,sizeof logical_joins/sizeof *logical_joins,&cut);
+            status=cut_at(text,joins,join_count,&cut);
         } while (status!=BAD_GROUP);
         return -1;
     }
