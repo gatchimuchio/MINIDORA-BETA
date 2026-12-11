@@ -139,7 +139,7 @@ struct MdSession {
     char news_feeds[MD_WEB_GRANT_LIMIT][MD_DOCUMENT_SOURCE_LIMIT+1];
     size_t web_host_count, news_feed_count, web_byte_limit, news_request_limit;
     size_t web_start_limit;
-    bool custom_news_feeds, web_start_limited;
+    bool web_start_limited;
     MdWebAttempt web[MD_MAX_TURNS];
     MdPrivateTurn protected_turn[MD_MAX_TURNS];
 };
@@ -4904,9 +4904,7 @@ bool md_session_grant_web_host(MdSession *s, const char *host) {
     if (granted_web_host(s,probe)) return true;
     if (s->web_host_count >= MD_WEB_GRANT_LIMIT) return false;
     memcpy(s->web_hosts[s->web_host_count++],host,strlen(host)+1u);
-    /* A grant supplies a generic publisher index. An explicit feed replaces
-       these defaults through md_session_set_news_feed(). */
-    return s->custom_news_feeds || append_news_feed(s,probe);
+    return true;
 }
 
 bool md_session_set_web_budget(MdSession *s, size_t bytes) {
@@ -4925,10 +4923,6 @@ bool md_session_set_web_start_budget(MdSession *s,size_t starts) {
 bool md_session_set_news_feed(MdSession *s, const char *url) {
     if (!s || !s->journal || !url || !granted_web_host(s,url) || strlen(url) > MD_DOCUMENT_SOURCE_LIMIT)
         return false;
-    if (!s->custom_news_feeds) {
-        s->news_feed_count = 0;
-        s->custom_news_feeds = true;
-    }
     return append_news_feed(s,url);
 }
 
