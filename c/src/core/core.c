@@ -12752,7 +12752,8 @@ static void write_language_connector(MdWriter *w, const ChatSource *source,
         return;
     }
     const char *relation = piece->leading_link == MD_LANGUAGE_LINK_AND ? "並列" :
-                           piece->leading_link == MD_LANGUAGE_LINK_BUT ? "対比" : "順序";
+                           piece->leading_link == MD_LANGUAGE_LINK_BUT ? "対比" :
+                           piece->leading_link == MD_LANGUAGE_LINK_THEN ? "順序" : "選言";
     MdChatSpan position = piece->link_source;
     if (!language_local_span(source,&position)) { w->ok = false; return; }
     md_write(w,",\"接続\":{\"関係\":");
@@ -13546,6 +13547,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                    ctx->grammar >= MD_INPUT_C70_R79),
         .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
         .aspectual = (ctx->grammar >= MD_INPUT_C50_R7), .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8),
+        .partial_disjunctions = (ctx->grammar >= MD_INPUT_C70_R133),
         .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8), .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9),
         .mixed_script_nominals = (ctx->grammar >= MD_INPUT_C50_R9), .temporal_evidence = (ctx->grammar >= MD_INPUT_C50_R10),
         .reader_commas = (ctx->grammar >= MD_INPUT_C50_R10), .sense_alignment = (ctx->grammar >= MD_INPUT_C50_R10),

@@ -6676,11 +6676,17 @@ static MdLanguageLink independent_link(Join join) {
     }
 }
 
+static MdLanguageLink partial_translation_link(Join join, bool disjunctions) {
+    if (join == JOIN_OR) return disjunctions ? MD_LANGUAGE_LINK_OR : MD_LANGUAGE_LINK_NONE;
+    return independent_link(join);
+}
+
 const char *md_language_link_word(MdLanguageLink link, bool english) {
     switch (link) {
     case MD_LANGUAGE_LINK_AND: return english ? "And" : "そして";
     case MD_LANGUAGE_LINK_BUT: return english ? "But" : "しかし";
     case MD_LANGUAGE_LINK_THEN: return english ? "Then" : "それから";
+    case MD_LANGUAGE_LINK_OR: return english ? "Or" : "または";
     default: return NULL;
     }
 }
@@ -6690,7 +6696,8 @@ static void write_leading_link(MdWriter *writer, MdLanguageLink link, bool engli
     if (!word) return;
     if (english && lowercase) {
         word = link == MD_LANGUAGE_LINK_AND ? "and" :
-               link == MD_LANGUAGE_LINK_BUT ? "but" : "then";
+               link == MD_LANGUAGE_LINK_BUT ? "but" :
+               link == MD_LANGUAGE_LINK_THEN ? "then" : "or";
     }
     md_write(writer,word);
     if (!(english && lowercase)) md_write(writer,english ? " " : "、");
@@ -6706,14 +6713,15 @@ static bool separated_operands(const Sentence *sentence, const SentenceNode *nod
 }
 
 static bool collect_operands(const Sentence *sentence, size_t index, Join outer, bool english,
-                             Slice connector, MdLanguageLink leading, PartialOperand *parts,
+                             Slice connector, MdLanguageLink leading, MdLanguageLink continuation,
+                             PartialOperand *parts,
                              size_t *count, size_t capacity) {
     const SentenceNode *node = &sentence->nodes[index];
     if (!node->grouped && node->join == outer) {
         if (!separated_operands(sentence,node,english)) return false;
-        return collect_operands(sentence,node->first,outer,english,connector,leading,parts,count,capacity) &&
+        return collect_operands(sentence,node->first,outer,english,connector,leading,continuation,parts,count,capacity) &&
                collect_operands(sentence,node->second,outer,english,node->connector,
-                                independent_link(outer),parts,count,capacity);
+                                continuation,continuation,parts,count,capacity);
     }
     if (*count == capacity) return false;
     parts[(*count)++] = (PartialOperand){node->raw,connector,leading,node->mood};
@@ -8504,11 +8512,12 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
     structural.opaque_nouns = true;
     if (!parse_bilingual_sentence(original,&structural,&english,&sentence)) return false;
     const SentenceNode *root = &sentence.nodes[0];
-    if (root->grouped || independent_link(root->join) == MD_LANGUAGE_LINK_NONE) return false;
+    MdLanguageLink continuation=partial_translation_link(root->join,options->partial_disjunctions);
+    if (root->grouped || continuation == MD_LANGUAGE_LINK_NONE) return false;
 
     PartialOperand parts[MD_LANGUAGE_PIECE_LIMIT];
     size_t count = 0;
-    if (!collect_operands(&sentence,0,root->join,english,(Slice){0},MD_LANGUAGE_LINK_NONE,
+    if (!collect_operands(&sentence,0,root->join,english,(Slice){0},MD_LANGUAGE_LINK_NONE,continuation,
                           parts,&count,capacity)) return false;
 
     MdLanguageOptions presentation = *options;

@@ -101,6 +101,7 @@ typedef struct {
     bool verb_argument_profiles; /* Fill unspecified verb roles from the pinned shared frame projection. */
     bool aspectual; /* Enable R7 aspect and clause-local context. */
     bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
+    bool partial_disjunctions; /* Preserve OR alternatives in partial translation. */
     bool noun_morphology; /* Enable R8 WordNet nominal inflections. */
     bool opaque_nouns; /* Recognize nominal positions in a structural probe only. */
     bool grounded_references; /* Distinguish lexical descriptions from discourse identity. */
@@ -282,7 +283,8 @@ bool md_language_plural_base(const char *word, size_t bytes, char *out, size_t c
 bool md_language_is_third_person_pronoun(const char *text, size_t bytes);
 
 typedef enum {
-    MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN
+    MD_LANGUAGE_LINK_NONE, MD_LANGUAGE_LINK_AND, MD_LANGUAGE_LINK_BUT, MD_LANGUAGE_LINK_THEN,
+    MD_LANGUAGE_LINK_OR
 } MdLanguageLink;
 
 const char *md_language_link_word(MdLanguageLink link, bool english);

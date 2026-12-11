@@ -673,7 +673,8 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
     if (relation) {
         MdLanguageLink link = !strcmp(relation,"並列") ? MD_LANGUAGE_LINK_AND :
                               !strcmp(relation,"対比") ? MD_LANGUAGE_LINK_BUT :
-                              !strcmp(relation,"順序") ? MD_LANGUAGE_LINK_THEN : MD_LANGUAGE_LINK_NONE;
+                              !strcmp(relation,"順序") ? MD_LANGUAGE_LINK_THEN :
+                              !strcmp(relation,"選言") ? MD_LANGUAGE_LINK_OR : MD_LANGUAGE_LINK_NONE;
         const char *word = md_language_link_word(link,english);
         const char *body = string_field(j,block,"本文");
         bool body_has_link = false;
