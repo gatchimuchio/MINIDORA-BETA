@@ -9797,7 +9797,7 @@ typedef struct {
     const char *operation, *ja_inline, *ja_attachment, *ja_between, *ja_action, *en_command;
     const char *en_between, *en_action;
     size_t columns;
-    bool attachment_only;
+    bool attachment_only, allow_json_result;
     SourceArguments arguments;
 } SourceRequest;
 
@@ -9819,16 +9819,17 @@ static const SourceRequest json_table_compare={
 };
 static const SourceRequest json_structure_compare={
     .operation="JSON構造比較",.ja_inline="jsonを比較して",.ja_attachment="のjsonを比較して",
-    .en_command="json-compare"
+    .en_command="json-compare",.allow_json_result=true
 };
 static const SourceRequest json_object_project={
     .operation="JSONオブジェクト抽出",.ja_inline="jsonオブジェクトからフィールド",
     .ja_attachment="のjsonオブジェクトからフィールド",.ja_action="を抽出して",
-    .en_command="json-object-project",.arguments=SOURCE_JSON_KEYS
+    .en_command="json-object-project",.allow_json_result=true,.arguments=SOURCE_JSON_KEYS
 };
 static const SourceRequest json_array_statistics={
     .operation="JSON配列統計",.ja_inline="jsonの配列",.ja_attachment="のjsonの配列",
-    .ja_action="の統計量を計算して",.en_command="json-statistics",.arguments=SOURCE_JSON_POINTER
+    .ja_action="の統計量を計算して",.en_command="json-statistics",
+    .allow_json_result=true,.arguments=SOURCE_JSON_POINTER
 };
 static const SourceRequest json_table_transforms[]={
     {.operation="JSON表列選択",.ja_inline="json表の列",.ja_attachment="のjson表の列",
@@ -9986,6 +9987,13 @@ static bool table_judgment_reference(Cursor source,MdSurface *out)
     return true;
 }
 
+static bool json_result_reference(Cursor source,MdSurface *out,bool english_input)
+{
+    source.profile.c70_revision=124u;
+    source.profile.dialogue_revision=36u;
+    return specialized_result_target(source,out,english_input,false);
+}
+
 static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceRequest *shape,
                               bool ja_form,bool table_results,MdSurface *request)
 {
@@ -10043,20 +10051,30 @@ static bool source_attachment(const char *text,MdSurfaceSpan raw,const SourceReq
             }
         }
         if (!arguments.end) return false;
-        if ((!(table_results && table_judgment_reference(c,request)) && !conversion_document(c,request)) ||
+        if (!(shape->allow_json_result && json_result_reference(c,request,false)) &&
+            !(table_results && table_judgment_reference(c,request)) && !conversion_document(c,request))
+            return false;
+        if (
             !source_arguments(text,&arguments,shape,true,request,NULL) || arguments.begin!=arguments.end) return false;
     } else {
         Cursor attached=c;
         (void)take(&attached,DEFINITE);
         if (take_specialized_phrase(&attached,"attached document") && attached.at==attached.end)
             request->object_kind=MD_SURFACE_TARGET_LATEST_DOCUMENT;
-        else if (!(table_results && table_judgment_reference(c,request)) && !conversion_document(c,request)) return false;
+        else if (!(shape->allow_json_result && json_result_reference(c,request,true)) &&
+                 !(table_results && table_judgment_reference(c,request)) && !conversion_document(c,request))
+            return false;
     }
-    if (!request->table_result_reference && request->object_kind!=MD_SURFACE_TARGET_LATEST_DOCUMENT &&
+    if (!request->table_result_reference && !request->result_pointer.end &&
+        request->object_kind!=MD_SURFACE_TARGET_LATEST_DOCUMENT &&
         request->object_kind!=MD_SURFACE_TARGET_DOCUMENT_ID) return false;
     if (request->object.end) {
         request->object.begin+=raw.begin;
         request->object.end+=raw.begin;
+    }
+    if (request->result_pointer.end) {
+        request->result_pointer.begin+=raw.begin;
+        request->result_pointer.end+=raw.begin;
     }
     return true;
 }

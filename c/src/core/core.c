@@ -4979,11 +4979,21 @@ static MdStatus evaluate_structure_diff(const RequestContext *ctx,const MdJson *
 {
     int ref=field(j,op,"参照"), mode=field(j,op,"計算種別"), type=field(j,ref,"種別");
     bool named=str_is(j,mode,"資料名");
+    bool selected_result=ctx->grammar>=MD_INPUT_C70_R119 && str_is(j,type,"判断") &&
+                         field(j,ref,"ポインター")>=0;
     if (!(ctx->grammar >= MD_INPUT_C70_R32) || !object_size(j,op,2u+(size_t)named) || (mode>=0 && !named) ||
-        !(str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
+        !(str_is(j,type,"原文") || str_is(j,type,"資料") || selected_result)) return MD_REJECTED;
     ChatSource source={0};
-    MdStatus status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
-                            chat_source(ctx,j,ref,&source,details,reason);
+    MdStatus status;
+    if (selected_result) {
+        MdJson selected;
+        MdJsonSpan positions[MD_JSON_NODES];
+        int root=0;
+        status=analysis_json_source(ctx,j,ref,details,&source,&selected,&root,positions,reason);
+    } else {
+        status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+                       chat_source(ctx,j,ref,&source,details,reason);
+    }
     if (status!=MD_OK || !source.text) return status;
 
     char *changes=malloc(MD_JSON_DIFF_REPORT_LIMIT+1u);
@@ -5259,10 +5269,12 @@ static MdStatus evaluate_json_document_analysis(const RequestContext *ctx,const 
 {
     const int ref=field(j,op,"参照"), mode=field(j,op,"計算種別"), type=field(j,ref,"種別");
     const bool named=str_is(j,mode,"資料名"), project=str_is(j,field(j,op,"演算"),"JSONオブジェクト抽出");
+    const bool selected_result=ctx->grammar>=MD_INPUT_C70_R119 && str_is(j,type,"判断") &&
+                               field(j,ref,"ポインター")>=0;
     size_t count;
     MdChatSpan selector[1];
     if (!(ctx->grammar >= MD_INPUT_C70_R35) || !object_size(j,op,3u+(size_t)named) || (mode>=0 && !named) ||
-        !(str_is(j,type,"原文") || str_is(j,type,"資料")) ||
+        !(str_is(j,type,"原文") || str_is(j,type,"資料") || selected_result) ||
         !input_spans(ctx,j,op,selector,1u,&count) || selector[0].begin==selector[0].end) return MD_REJECTED;
     const char *selection=ctx->source+selector[0].begin;
     size_t bytes=selector[0].end-selector[0].begin;
@@ -5285,8 +5297,16 @@ static MdStatus evaluate_json_document_analysis(const RequestContext *ctx,const 
         bytes=argument.nodes[0].text_len;
     }
     ChatSource source={0};
-    MdStatus status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
-                            chat_source(ctx,j,ref,&source,details,reason);
+    MdStatus status;
+    if (selected_result) {
+        MdJson selected;
+        MdJsonSpan positions[MD_JSON_NODES];
+        int root=0;
+        status=analysis_json_source(ctx,j,ref,details,&source,&selected,&root,positions,reason);
+    } else {
+        status=named ? named_table_source(ctx,j,ref,&source,details,reason) :
+                       chat_source(ctx,j,ref,&source,details,reason);
+    }
     if (status!=MD_OK || !source.text) return status;
     const size_t source_bytes=source.end-source.begin;
     if (!source_bytes || source_bytes>MD_JSON_WIDE_BYTE_LIMIT) {
