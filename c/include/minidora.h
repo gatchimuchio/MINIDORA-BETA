@@ -18,6 +18,7 @@
 #define MD_WAVE_OUTPUT_LIMIT (44u + 2u * 48000u * 15u)
 #define MD_DOCUMENT_LABEL_LIMIT 255
 #define MD_DOCUMENT_SOURCE_LIMIT 512
+#define MD_VOICE_TEXT_LIMIT 1024u
 
 typedef struct MdSession MdSession;
 MdSession *md_session_open_actor_memory(const char *actor,const char *conversation,const char *locale,
@@ -60,6 +61,16 @@ typedef struct {
     char *effect_wire;
 } MdResult;
 
+typedef struct {
+    char sha256[65];
+    unsigned frames;
+} MdVoiceOrigin;
+
+typedef struct {
+    MdVoiceOrigin origin;
+    char text[MD_VOICE_TEXT_LIMIT+1u];
+} MdUtterance;
+
 /* Loads the bundled ../data/knowledge pack relative to the host executable. */
 MdSession *md_session_open(const char *actor, const char *conversation, const char *locale);
 /* Read-only legacy-store path check, including damaged state.sqlite3 files. */
@@ -95,6 +106,16 @@ MdSession *md_session_open_request(const char *actor,const char *conversation,co
 MdStatus md_session_step_keyed(MdSession *session,const char *id,unsigned version,size_t expected_turn,
                                const char *input,size_t n,bool structured,MdResult *result);
 MdStatus md_session_lookup_input(MdSession *session,const char *id,unsigned version,MdResult *result);
+/* Voice input uses the same session judgment path and retains its source digest and frame count.
+   Recognition assets and WAV input are read-only; md_session_submit_voice does not retain utterance. */
+MdStatus md_voice_recognize(const char *utf8_assets_directory,const char *utf8_wave_path,
+                            MdUtterance *utterance);
+MdStatus md_voice_recognize_bytes(const char *utf8_assets_directory,const void *wave,size_t bytes,
+                                 MdUtterance *utterance);
+MdStatus md_session_submit_voice(MdSession *session,const MdUtterance *utterance,MdResult *result);
+MdStatus md_session_submit_voice_keyed(MdSession *session,const MdUtterance *utterance,
+                                       const char *id,unsigned version,size_t expected_turn,
+                                       MdResult *result);
 MdStatus md_session_submit_document(MdSession *session, const char *label, const char *source,
                                     const char *text, size_t bytes, MdResult *result);
 MdStatus md_session_submit_binary(MdSession *session, const char *label, const char *source,
