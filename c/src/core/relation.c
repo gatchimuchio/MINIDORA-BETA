@@ -2814,7 +2814,7 @@ static void collect_document_routes(const FormulaProgram *program, size_t index,
             collect_document_routes(program, rule->operands[i], source, goal, routes);
         return;
     }
-    if (rule->kind != FORMULA_IF || !rule->ground || rule->operands[1] != goal) return;
+    if (rule->kind != FORMULA_IF || rule->operands[1] != goal) return;
     size_t antecedent = rule->operands[0];
     for (size_t i = 0; i < routes->count; ++i) {
         const DocumentRoute *previous = &routes->routes[i];
@@ -2824,32 +2824,73 @@ static void collect_document_routes(const FormulaProgram *program, size_t index,
     else routes->routes[routes->count++] = (DocumentRoute){.source=source,.antecedent=antecedent};
 }
 
-/* Declared grounded rule antecedents are flat Boolean formulas. Their other
-   sign uses the same De Morgan normalization as read_formula_node. */
+/* Build the logical complement in the shared formula representation. */
 static MdRelStatus opposite_document_condition(FormulaProgram *program, size_t index, size_t *out)
 {
-    Formula condition = program->formulas[index];
-    if (!condition.flat || !condition.ground) return MD_REL_INVALID;
-    if (condition.kind == FORMULA_ATOM) condition.atom.positive = !condition.atom.positive;
-    else {
-        condition.kind = condition.kind == FORMULA_AND ? FORMULA_OR : FORMULA_AND;
-        for (size_t i = 0; i < condition.count; ++i) {
-            MdRelStatus status = opposite_document_condition(program, condition.operands[i], &condition.operands[i]);
-            if (status != MD_REL_OK) return status;
-        }
+    const Formula condition = program->formulas[index];
+    Formula opposite = {.flat=true,.ground=true};
+    if (condition.kind == FORMULA_ATOM) {
+        opposite = condition;
+        opposite.atom.positive = !opposite.atom.positive;
+        return intern_formula(program, &opposite, out);
     }
-    return intern_formula(program, &condition, out);
+    if (condition.kind == FORMULA_AND || condition.kind == FORMULA_OR) {
+        opposite.kind = condition.kind == FORMULA_AND ? FORMULA_OR : FORMULA_AND;
+        for (size_t i = 0; i < condition.count; ++i) {
+            size_t operand;
+            MdRelStatus status = opposite_document_condition(program, condition.operands[i], &operand);
+            if (status != MD_REL_OK) return status;
+            formula_add_operand(program, &opposite, operand);
+        }
+    } else if (condition.kind == FORMULA_IF) {
+        opposite.kind = FORMULA_AND;
+        formula_add_operand(program, &opposite, condition.operands[0]);
+        size_t consequent;
+        MdRelStatus status = opposite_document_condition(program, condition.operands[1], &consequent);
+        if (status != MD_REL_OK) return status;
+        formula_add_operand(program, &opposite, consequent);
+    } else if (condition.kind == FORMULA_ALL || condition.kind == FORMULA_EXISTS) {
+        opposite.kind = condition.kind == FORMULA_ALL ? FORMULA_EXISTS : FORMULA_ALL;
+        opposite.binder = condition.binder;
+        opposite.flat = opposite.ground = false;
+        opposite.quantified = true;
+        size_t body;
+        MdRelStatus status = opposite_document_condition(program, condition.operands[0], &body);
+        if (status != MD_REL_OK) return status;
+        formula_add_operand(program, &opposite, body);
+        opposite.free_slots &= ~(1u << opposite.binder);
+    } else return MD_REL_INVALID;
+    return intern_formula(program, &opposite, out);
 }
 
 static void write_document_condition(MdWriter *writer, const FormulaProgram *program, size_t index)
 {
+    if (!writer->ok) return;
     const Formula *condition = &program->formulas[index];
     if (condition->kind == FORMULA_ATOM) {
         write_atom(writer, &condition->atom);
         return;
     }
-    md_write(writer, condition->kind == FORMULA_AND ? "{\"論理\":\"連言\",\"対象\":[" :
-                                                     "{\"論理\":\"選言\",\"対象\":[");
+    const char *logic;
+    switch (condition->kind) {
+    case FORMULA_AND: logic = "連言"; break;
+    case FORMULA_OR: logic = "選言"; break;
+    case FORMULA_IF: logic = "含意"; break;
+    case FORMULA_ALL: logic = "全称"; break;
+    case FORMULA_EXISTS: logic = "存在"; break;
+    default: writer->ok = false; return;
+    }
+    md_write(writer, "{\"論理\":");
+    md_quote_n(writer, logic, strlen(logic));
+    if (condition->kind == FORMULA_ALL || condition->kind == FORMULA_EXISTS) {
+        if (condition->binder >= sizeof formula_slots / sizeof *formula_slots) {
+            writer->ok = false;
+            return;
+        }
+        md_write(writer, ",\"変数\":");
+        md_quote_n(writer, formula_slots[condition->binder], strlen(formula_slots[condition->binder]));
+    }
+    md_write(writer, ",\"対象\":[");
     for (size_t i = 0; i < condition->count && writer->ok; ++i) {
         if (i) md_write(writer, ",");
         write_document_condition(writer, program, condition->operands[i]);
