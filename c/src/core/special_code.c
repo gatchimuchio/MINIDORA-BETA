@@ -1708,9 +1708,9 @@ static int member(const MdJson *input, int obj, const char *ja, const char *en) 
     return primary >= 0 ? primary : alternate;
 }
 
-static bool only_members(const MdJson *input, int obj, int first, int second, int third) {
+static bool only_members(const MdJson *input, int obj, int first, int second, int third, int fourth) {
     for (int i = input->nodes[obj].child; i >= 0; i = input->nodes[i].next)
-        if (i != first && i != second && i != third) return false;
+        if (i != first && i != second && i != third && i != fourth) return false;
     return true;
 }
 
@@ -1961,7 +1961,10 @@ static const char *generate_source(const MdJson *input, int options, bool extend
     if (!input || options < 0 || (size_t)options >= input->count ||
         input->nodes[options].kind != MD_JSON_OBJECT) return arguments_invalid;
     int spec = member(input,options,"仕様","specification");
+    int cases = member(input,options,"試験","tests");
+    int limit = member(input,options,"最大手数","max_steps");
     if (spec<0 || input->nodes[spec].kind!=MD_JSON_OBJECT) return arguments_invalid;
+    if (cases==-2 || limit==-2 || (limit>=0 && cases<0)) return arguments_invalid;
     int name = member(input,spec,"名前","name");
     int parameters = member(input,spec,"引数","parameters");
     int body = member(input,spec,"式","expression");
@@ -1970,17 +1973,17 @@ static const char *generate_source(const MdJson *input, int options, bool extend
     MdWriter w={ source,0,CODE_SOURCE_LIMIT+1,true };
     if (steps!=-1 || constants!=-1) {
         if (steps<0 || constants<0 || body!=-1 ||
-            !only_members(input,options,spec,constants,-1) ||
-            !only_members(input,spec,name,parameters,steps)) return arguments_invalid;
+            !only_members(input,options,spec,constants,cases,limit) ||
+            !only_members(input,spec,name,parameters,steps,-1)) return arguments_invalid;
         const char *error=generate_legacy(input,spec,constants,name,parameters,steps,&w);
         if (error) return error;
         *bytes=w.len;
         return NULL;
     }
-    if (!only_members(input,options,spec,-1,-1)) return arguments_invalid;
+    if (!only_members(input,options,spec,constants,cases,limit)) return arguments_invalid;
     if (name<0 || parameters<0 || body<0 || !specification_name(&input->nodes[name],extended) ||
         input->nodes[parameters].kind != MD_JSON_ARRAY) return arguments_invalid;
-    if (!only_members(input,spec,name,parameters,body)) return arguments_invalid;
+    if (!only_members(input,spec,name,parameters,body,-1)) return arguments_invalid;
     const MdJsonNode *formula = &input->nodes[body];
     if (formula->kind != MD_JSON_STRING || !formula->text_len) return arguments_invalid;
     for (size_t i = 0; i < formula->text_len; ++i)
@@ -2086,12 +2089,17 @@ static const char *read_tests(const Reader *r, ValueStore *store, const MdJson *
     if (operation == MD_CODE_EVALUATE) {
         *count = 1;
         int args = member(input,options,"引数","arguments");
-        return only_members(input,options,args,limit,-1) && arguments(r,store,input,args,tests) ?
+        return only_members(input,options,args,limit,-1,-1) && arguments(r,store,input,args,tests) ?
             NULL : arguments_invalid;
     }
     int cases = member(input,options,"試験","tests");
+    int allowed=operation==MD_CODE_REPAIR ? member(input,options,"情報源","source") : -1;
+    int spec=operation==MD_CODE_GENERATE ? member(input,options,"仕様","specification") : -1;
+    int constants=operation==MD_CODE_GENERATE ? member(input,options,"定数","constants") : -1;
     if (cases < 0 || input->nodes[cases].kind != MD_JSON_ARRAY ||
-        !only_members(input,options,cases,limit,operation==MD_CODE_REPAIR ? member(input,options,"情報源","source") : -1)) return arguments_invalid;
+        allowed==-2 || spec==-2 || constants==-2 ||
+        !only_members(input,options,cases,limit,operation==MD_CODE_GENERATE ? spec : allowed,
+                      operation==MD_CODE_GENERATE ? constants : -1)) return arguments_invalid;
     for (int i = input->nodes[cases].child; i >= 0; i = input->nodes[i].next) {
         if (*count == capacity) return resource_limit;
         if (input->nodes[i].kind != MD_JSON_OBJECT) return arguments_invalid;
@@ -2100,7 +2108,7 @@ static const char *read_tests(const Reader *r, ValueStore *store, const MdJson *
         if (args<0 || expected<0 || !arguments(r,store,input,args,&tests[*count]) ||
             !read_value(store,input,expected,0,&tests[*count].expected))
             return arguments_invalid;
-        if (!only_members(input,i,args,expected,-1)) return arguments_invalid;
+        if (!only_members(input,i,args,expected,-1,-1)) return arguments_invalid;
         ++*count;
     }
     return *count ? NULL : arguments_invalid;
@@ -2196,8 +2204,16 @@ static bool matched(const ValueStore *store, const Test *test) {
     return !test->reason && equals(store,&test->actual,&test->expected,true);
 }
 
-static void write_test(MdWriter *w, const ValueStore *store, const Test *test) {
-    md_write(w,"{\"期待値\":");
+static void write_test(MdWriter *w,const Reader *reader,const ValueStore *store,const Test *test) {
+    md_write(w,"{\"引数\":{");
+    for (size_t i=0;i<reader->parameters;++i) {
+        if (i) md_write(w,",");
+        Span name=reader->names[i];
+        md_quote_n(w,reader->text+name.begin,name.end-name.begin);
+        md_write(w,":");
+        write_value(w,store,&test->arguments[i]);
+    }
+    md_write(w,"},\"期待値\":");
     write_value(w,store,&test->expected);
     if (test->reason) {
         md_write(w,",\"停止\":");
@@ -2223,6 +2239,51 @@ static void write_totals(MdWriter *w, size_t count, size_t agrees, size_t stoppe
     md_write(w,",\"検算一致\":");
     md_write(w,count == agrees ? "true" : "false");
     md_write(w,",\"範囲\":\"指定事例のみ\"}");
+}
+
+static bool verify_cases(const Reader *reader,int root,const MdJson *input,int options,
+                         MdCodeOperation operation,MdWriter *summary,MdWriter *evidence,
+                         const char **reason) {
+    size_t capacity=test_capacity(input,options,operation);
+    if (!capacity) { *reason=arguments_invalid; return false; }
+    Test *tests=calloc(capacity,sizeof *tests);
+    ValueStore *store=reader->extended ? calloc(1,sizeof *store) : NULL;
+    if (!tests || (reader->extended && !store)) {
+        free(store); free(tests); *reason=resource_limit; return false;
+    }
+    size_t count=0,limit=0,agrees=0,stopped=0;
+    const char *error=read_tests(reader,store,input,options,operation,tests,capacity,&count,&limit);
+    if (error) {
+        *reason=store && store->limited ? resource_limit : error;
+        free(store); free(tests); return false;
+    }
+    size_t input_items=store ? store->used : 0u;
+    size_t input_text=store ? store->text_used : 0u;
+    md_write(evidence,"[");
+    for (size_t i=0;i<count;++i) {
+        Test *test=&tests[i];
+        test->reason=execute(reader,store,root,test,limit,NULL);
+        if (matched(store,test)) ++agrees;
+        if (test->reason) ++stopped;
+        if (i) md_write(evidence,",");
+        write_test(evidence,reader,store,test);
+        if (store) {
+            store->used=input_items;
+            store->text_used=input_text;
+        }
+        if (!summary->ok || !evidence->ok) {
+            *reason=resource_limit;
+            free(store); free(tests); return false;
+        }
+    }
+    md_write(evidence,"]");
+    write_totals(summary,count,agrees,stopped);
+    free(store);
+    free(tests);
+    if (!summary->ok || !evidence->ok) { *reason=resource_limit; return false; }
+    *reason=stopped ? "CODE_VERIFICATION_INCOMPLETE" :
+            agrees==count ? "CODE_VERIFIED" : "CODE_VERIFICATION_MISMATCH";
+    return true;
 }
 
 /* No host code runs. A change is admissible only at an observed integer
@@ -2365,7 +2426,7 @@ static const char *repair_observe(const Reader *r,int root,ValueStore *store,Tes
         run->match[i]=matched(store,t);
         run->matches+=(size_t)run->match[i];
         if (i) md_write(rows,",");
-        write_test(rows,store,t);
+        write_test(rows,r,store,t);
         store->used=items;
         store->text_used=bytes;
     }
@@ -2527,20 +2588,46 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
     MdWriter value = { result->value,0,sizeof result->value,true };
     MdWriter evidence = { result->evidence,0,sizeof result->evidence,true };
     if (operation == MD_CODE_GENERATE) {
+        int cases=member(input,options,"試験","tests");
         md_write(&value,"{\"コード\":");
         md_quote_n(&value,source,source_bytes);
-        md_write(&value,",\"検算\":\"未実施\"}");
         md_write(&evidence,"{\"構造\":");
         write_signature(&evidence,&reader);
+        if (cases>=0) {
+            const char *verification=NULL;
+            md_write(&value,",\"検算\":");
+            md_write(&evidence,",\"各試験\":");
+            if (!verify_cases(&reader,root,input,options,MD_CODE_GENERATE,&value,&evidence,&verification)) {
+                result->reason=verification;
+                reader_release(&reader);
+                return MD_OK;
+            }
+            md_write(&value,"}");
+            result->reason=verification;
+        } else {
+            md_write(&value,",\"検算\":\"未実施\"}");
+            result->reason="CODE_GENERATED";
+        }
         md_write(&evidence,"}");
-        result->reason = "CODE_GENERATED";
     } else if (operation == MD_CODE_INSPECT) {
         write_signature(&value,&reader);
         result->reason = "CODE_READ_READY";
-    } else if (operation == MD_CODE_EVALUATE || operation == MD_CODE_VERIFY) {
+    } else if (operation == MD_CODE_VERIFY) {
+        const char *verification=NULL;
+        md_write(&evidence,"{\"構造\":");
+        write_signature(&evidence,&reader);
+        md_write(&evidence,",\"各試験\":");
+        if (!verify_cases(&reader,root,input,options,MD_CODE_VERIFY,&value,&evidence,&verification)) {
+            result->reason=verification;
+            reader_release(&reader);
+            return MD_OK;
+        }
+        md_write(&evidence,"}");
+        result->reason=verification;
+    } else if (operation == MD_CODE_EVALUATE) {
         size_t capacity=test_capacity(input,options,operation);
         Test *tests=calloc(capacity ? capacity : 1u,sizeof *tests);
-        size_t count = 0, limit = 0, agrees = 0, stopped = 0;
+        size_t count = 0, limit = 0;
         ValueStore *store=reader.extended ? calloc(1,sizeof *store) : NULL;
         if (!tests) {
             result->reason=resource_limit;
@@ -2572,28 +2659,20 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
             reader_release(&reader);
             return MD_OK;
         }
-        if (operation == MD_CODE_VERIFY) md_write(&evidence,",\"各試験\":[");
         for (size_t i = 0; i < count; ++i) {
             Test *test = &tests[i];
             test->reason=execute(&reader,store,root,test,limit,NULL);
-            if (operation == MD_CODE_EVALUATE) {
-                if (test->reason) {
-                    result->evidence[0] = '\0';
-                    result->reason = test->reason;
-                    free(store);
-                    free(tests);
-                    reader_release(&reader);
-                    return MD_OK;
-                }
-                write_value(&value,store,&test->actual);
-                md_write(&evidence,",\"手数\":");
-                write_number(&evidence,test->steps);
-            } else {
-                if (matched(store,test)) ++agrees;
-                if (test->reason) ++stopped;
-                if (i) md_write(&evidence,",");
-                write_test(&evidence,store,test);
+            if (test->reason) {
+                result->evidence[0] = '\0';
+                result->reason = test->reason;
+                free(store);
+                free(tests);
+                reader_release(&reader);
+                return MD_OK;
             }
+            write_value(&value,store,&test->actual);
+            md_write(&evidence,",\"手数\":");
+            write_number(&evidence,test->steps);
             if (store) {
                 store->used=inputs;
                 store->text_used=input_text;
@@ -2608,13 +2687,7 @@ MdStatus md_code_run_version(const char *source, size_t source_bytes, const MdJs
         }
         free(store);
         free(tests);
-        if (operation == MD_CODE_EVALUATE) result->reason = "CODE_EVALUATED";
-        else {
-            md_write(&evidence,"]");
-            write_totals(&value,count,agrees,stopped);
-            result->reason = stopped ? "CODE_VERIFICATION_INCOMPLETE" :
-                agrees == count ? "CODE_VERIFIED" : "CODE_VERIFICATION_MISMATCH";
-        }
+        result->reason = "CODE_EVALUATED";
         md_write(&evidence,"}");
     } else {
         reader_release(&reader);
