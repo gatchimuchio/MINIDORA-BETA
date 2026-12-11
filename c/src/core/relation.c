@@ -32,6 +32,8 @@ typedef struct {
     DocumentBinding binding;
 } TraceStep;
 
+#define MD_REL_TRACE_CAPTURE_LIMIT ((size_t)MD_STRUCTURED_REPORT_LIMIT / sizeof(TraceStep))
+
 typedef struct {
     TraceStep *steps;
     size_t count, capacity;
@@ -43,12 +45,17 @@ static size_t trace_step(TraceArena *arena, const TraceStep *step)
     if (!arena || arena->limited) return 0;
     for (size_t i = 0; i < step->parent_count; ++i)
         if (!step->parents[i]) return 0;
-    if (arena->count == MD_REL_TRACE_CAPTURE_LIMIT) {
+    if (arena->count >= MD_REL_TRACE_CAPTURE_LIMIT) {
         arena->limited = true;
         return 0;
     }
     if (arena->count == arena->capacity) {
         size_t capacity = arena->capacity ? arena->capacity * 2u : 64u;
+        if (capacity>MD_REL_TRACE_CAPTURE_LIMIT) capacity=MD_REL_TRACE_CAPTURE_LIMIT;
+        if (capacity<=arena->capacity) {
+            arena->limited=true;
+            return 0;
+        }
         TraceStep *steps = realloc(arena->steps, capacity * sizeof *steps);
         if (!steps) {
             arena->limited = true;

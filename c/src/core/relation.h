@@ -166,8 +166,6 @@ typedef struct {
     bool limited;
 } MdRelDocumentTrace;
 
-enum { MD_REL_TRACE_CAPTURE_LIMIT=32768 };
-
 /* Only nodes reachable from the selected roots are returned. Row IDs are
    one-based and parents precede children. Zero means no root or scope.
    Document leaves use the original input index, with MD_REL_DOCUMENT_LIMIT
