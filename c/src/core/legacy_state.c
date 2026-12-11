@@ -453,6 +453,49 @@ static char *journal_path(const char *database,const char *actor,const char *con
     return path;
 }
 
+static bool legacy_digest_text(const unsigned char *value,int length)
+{
+    if (!value || length!=64) return false;
+    for (int i=0;i<length;++i)
+        if (!((value[i]>='0' && value[i]<='9') || (value[i]>='a' && value[i]<='f'))) return false;
+    return true;
+}
+
+static bool append_identity_bytes(char *buffer,size_t capacity,size_t *used,
+                                  const char *value,size_t length)
+{
+    if (!buffer || !used || !value || *used>=capacity || length>capacity-*used-1u) return false;
+    memcpy(buffer+*used,value,length);
+    *used+=length;
+    buffer[*used]='\0';
+    return true;
+}
+
+static bool revision_event_digest(const char *conversation,uint64_t revision,
+                                 bool parent_null,const unsigned char *parent_hash,int parent_bytes,
+                                 const unsigned char *state_hash,int state_bytes,char digest[65])
+{
+    static const char prefix[]="[\"utf8-sorted-json-v1\",[\"case-revision-event-v1\",";
+    char canonical[MD_ID_LIMIT*6u+512u],number[32];
+    size_t used=0;
+    int number_bytes=snprintf(number,sizeof number,"%llu",(unsigned long long)revision);
+    if (number_bytes<=0 || (size_t)number_bytes>=sizeof number ||
+        !legacy_digest_text(state_hash,state_bytes) ||
+        (!parent_null && !legacy_digest_text(parent_hash,parent_bytes)) ||
+        !append_identity_bytes(canonical,sizeof canonical,&used,prefix,sizeof prefix-1u) ||
+        !md_json_quote(canonical,sizeof canonical,&used,conversation,strlen(conversation)) ||
+        !append_identity_bytes(canonical,sizeof canonical,&used,",",1u) ||
+        !append_identity_bytes(canonical,sizeof canonical,&used,number,(size_t)number_bytes) ||
+        !append_identity_bytes(canonical,sizeof canonical,&used,",",1u)) return false;
+    if (parent_null) {
+        if (!append_identity_bytes(canonical,sizeof canonical,&used,"null",sizeof "null"-1u)) return false;
+    } else if (!md_json_quote(canonical,sizeof canonical,&used,(const char *)parent_hash,64u)) return false;
+    if (!append_identity_bytes(canonical,sizeof canonical,&used,",",1u) ||
+        !md_json_quote(canonical,sizeof canonical,&used,(const char *)state_hash,64u) ||
+        !append_identity_bytes(canonical,sizeof canonical,&used,"]]",2u)) return false;
+    return md_artifact_sha256(canonical,used,digest);
+}
+
 MdLegacyState *md_legacy_state_open(const char *source,const char *actor,
                                     const char *conversation,char **journal_path_out)
 {
@@ -472,21 +515,35 @@ MdLegacyState *md_legacy_state_open(const char *source,const char *actor,
     }
     sqlite3_stmt *rows=NULL;
     if (ok) ok=sqlite3_prepare_v2(state->db,
-        "SELECT revision,parent_revision,state_sha256,lifecycle FROM case_revision WHERE case_id=?1 ORDER BY revision",
+        "SELECT revision,parent_revision,state_sha256,parent_hash,event_hash,lifecycle FROM case_revision WHERE case_id=?1 ORDER BY revision",
         -1,&rows,NULL)==SQLITE_OK &&
         sqlite3_bind_text(rows,1,conversation,-1,SQLITE_TRANSIENT)==SQLITE_OK;
     uint64_t expected_revision=0;
+    char previous_event_hash[65]={0};
     int row_code=SQLITE_DONE;
     while (ok && (row_code=sqlite3_step(rows))==SQLITE_ROW) {
         sqlite3_int64 revision=sqlite3_column_int64(rows,0);
         bool parent_null=sqlite3_column_type(rows,1)==SQLITE_NULL;
         sqlite3_int64 parent=sqlite3_column_int64(rows,1);
-        const unsigned char *hash=sqlite3_column_text(rows,2),*life=sqlite3_column_text(rows,3);
-        int hash_bytes=sqlite3_column_bytes(rows,2),life_bytes=sqlite3_column_bytes(rows,3);
+        const unsigned char *hash=sqlite3_column_text(rows,2);
+        bool parent_hash_null=sqlite3_column_type(rows,3)==SQLITE_NULL;
+        const unsigned char *parent_hash=sqlite3_column_text(rows,3);
+        const unsigned char *event_hash=sqlite3_column_text(rows,4),*life=sqlite3_column_text(rows,5);
+        int hash_bytes=sqlite3_column_bytes(rows,2),parent_hash_bytes=sqlite3_column_bytes(rows,3);
+        int event_hash_bytes=sqlite3_column_bytes(rows,4),life_bytes=sqlite3_column_bytes(rows,5);
+        char calculated_event_hash[65];
         if (revision<0 || (uint64_t)revision!=expected_revision ||
             (expected_revision==0 ? !parent_null : parent_null || parent!=(sqlite3_int64)(expected_revision-1u)) ||
-            !hash || hash_bytes!=64 || !lifecycle_supported_bytes(life,life_bytes) ||
+            !legacy_digest_text(hash,hash_bytes) || !legacy_digest_text(event_hash,event_hash_bytes) ||
+            (expected_revision==0 ? !parent_hash_null : parent_hash_null ||
+             !legacy_digest_text(parent_hash,parent_hash_bytes) || parent_hash_bytes!=64 ||
+             memcmp(parent_hash,previous_event_hash,64u)) ||
+            !revision_event_digest(conversation,(uint64_t)revision,parent_hash_null,parent_hash,
+                                   parent_hash_bytes,hash,hash_bytes,calculated_event_hash) ||
+            memcmp(event_hash,calculated_event_hash,64u) ||
+            !lifecycle_supported_bytes(life,life_bytes) ||
             expected_revision==UINT64_MAX) { ok=false;break; }
+        memcpy(previous_event_hash,event_hash,64u);previous_event_hash[64]='\0';
         ++expected_revision;
         char *raw=NULL;size_t bytes=0;
         if (!read_blob(state->database_path,(const char *)hash,&raw,&bytes)) { ok=false;break; }
