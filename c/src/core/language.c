@@ -6957,7 +6957,8 @@ typedef struct {
 
 static MdLanguageOptions dialogue_grammar(void) {
     return (MdLanguageOptions){
-        .extended=true,.contextual=true,.semantic_roles=true,.verb_argument_profiles=true,.aspectual=true,
+        .extended=true,.contextual=true,.semantic_roles=true,.contextual_verb_selection=true,
+        .verb_argument_profiles=true,.aspectual=true,
         .reader_commas=true,.conditional_inflection=true,.composite_predicates=true,
         .nominal_relations=true,.nominal_relation_chains=true,.noun_morphology=true,
         .temporal_evidence=true,.opaque_nouns=true,
