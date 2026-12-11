@@ -4821,6 +4821,10 @@ static MdStatus publish_table_diff(const RequestContext *ctx,const TableDiffWrit
         view->json ? "JSON_TABLE_COMPARED" : "CSV_TABLE_COMPARED",details,result,reason);
 }
 
+static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int ref,
+                                 DecisionDetails *details,char *judgment_id,
+                                 ChatSource *source,const char **reason);
+
 static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,int op,
                                     DecisionDetails *details,MdMathResult *result,const char **reason)
 {
@@ -4839,14 +4843,21 @@ static MdStatus evaluate_table_diff(const RequestContext *ctx,const MdJson *j,in
 
     ChatSource sources[2]={0};
     char raw[2][MD_ARTIFACT_LIMIT+1u];
+    char prior_json_ids[2][MD_ID_LIMIT+1u]={{0}};
+    bool have_prior_json=false;
     for (size_t i=0;i<(wrapped ? 1u : 2u);++i) {
         int type=field(j,refs[i],"種別");
-        bool prior=ctx->csv_views && !json && !named && !wrapped && str_is(j,type,"判断");
-        if (!(prior || str_is(j,type,"原文") || str_is(j,type,"資料"))) return MD_REJECTED;
+        bool prior_json=json && !named && !wrapped && str_is(j,type,"判断");
+        bool prior_csv=ctx->csv_views && !json && !named && !wrapped && str_is(j,type,"判断");
+        if (!(prior_json || prior_csv || str_is(j,type,"原文") || str_is(j,type,"資料")))
+            return MD_REJECTED;
+        char *prior_id=have_prior_json ? prior_json_ids[i] : details->selected_judgment_id;
         MdStatus status=named ? named_table_source(ctx,j,refs[i],&sources[i],details,reason) :
-                         prior ? csv_source(ctx,j,refs[i],&sources[i],details,raw[i],reason) :
+                         prior_json ? prior_json_table(ctx,j,refs[i],details,prior_id,&sources[i],reason) :
+                         prior_csv ? csv_source(ctx,j,refs[i],&sources[i],details,raw[i],reason) :
                                  chat_source(ctx,j,refs[i],&sources[i],details,reason);
         if (status!=MD_OK || !sources[i].text) return status;
+        if (prior_json) have_prior_json=true;
         if (i && sources[i].literal) return MD_REJECTED;
     }
     if (!wrapped && sources[0].literal) return MD_REJECTED;
@@ -5546,9 +5557,6 @@ static MdStatus publish_json_table_query(const RequestContext *ctx,const ChatSou
     return publish_document_output(ctx,report,start,summary,"json-table-query.jsonl",query->success,details,result,reason);
 }
 
-static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int ref,
-                                 DecisionDetails *details,ChatSource *source,const char **reason);
-
 static MdStatus evaluate_json_table_query(const RequestContext *ctx,const MdJson *j,int op,
                                           DecisionDetails *details,MdMathResult *result,const char **reason)
 {
@@ -5580,7 +5588,7 @@ static MdStatus evaluate_json_table_query(const RequestContext *ctx,const MdJson
                (filter && !table_query_argument(ctx,args[1],&decoded_match,&match))) return MD_REJECTED;
 
     ChatSource source={0};
-    MdStatus status=previous ? prior_json_table(ctx,j,ref,details,&source,reason) :
+    MdStatus status=previous ? prior_json_table(ctx,j,ref,details,details->selected_judgment_id,&source,reason) :
                     named ? named_table_source(ctx,j,ref,&source,details,reason) :
                             chat_source(ctx,j,ref,&source,details,reason);
     if (status!=MD_OK || !source.text) return status;
@@ -5720,7 +5728,8 @@ static MdStatus convert_query_table(const RequestContext *ctx,const char *source
 }
 
 static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int ref,
-                                 DecisionDetails *details,ChatSource *source,const char **reason)
+                                 DecisionDetails *details,char *judgment_id,
+                                 ChatSource *source,const char **reason)
 {
     int id_node=field(j,ref,"識別"), type=field(j,ref,"種別");
     const char *id=identifier_node(j,id_node);
@@ -5772,10 +5781,11 @@ static MdStatus prior_json_table(const RequestContext *ctx,const MdJson *j,int r
 
     const char *used=identifier_node(saved,field(saved,leaf,"識別"));
     if (!used) return MD_ERROR;
-    memcpy(details->selected_judgment_id,used,strlen(used)+1u);
-    use_judgment(details,details->selected_judgment_id);
+    if (!judgment_id) return MD_ERROR;
+    memcpy(judgment_id,used,strlen(used)+1u);
+    use_judgment(details,judgment_id);
     static const MdJsonNode table_path={.kind=MD_JSON_STRING,.text="/表",.text_len=sizeof "/表"-1u};
-    source->id=details->selected_judgment_id;
+    source->id=judgment_id;
     source->text=wire;
     source->length=size;
     source->begin=range.begin;
@@ -5790,7 +5800,8 @@ static MdStatus evaluate_json_table_csv(const RequestContext *ctx,const MdJson *
 {
     if (ctx->grammar<MD_INPUT_C70_R36 || !object_size(j,op,2u)) return MD_REJECTED;
     ChatSource source={0};
-    MdStatus status=prior_json_table(ctx,j,field(j,op,"参照"),details,&source,reason);
+    MdStatus status=prior_json_table(ctx,j,field(j,op,"参照"),details,
+                                     details->selected_judgment_id,&source,reason);
     if (status!=MD_OK || !source.text) return status;
     MdCsvTable table;
     if (md_json_table_parse_wide(source.text,source.length,source.begin,source.end,&table)!=MD_CSV_OK)
@@ -6221,7 +6232,8 @@ static MdStatus evaluate_csv_extended(const RequestContext *ctx, const MdJson *j
     bool previous_json=json_table &&
         (str_is(j,field(j,left_ref,"種別"),"判断") || str_is(j,field(j,left_ref,"種別"),"未確定"));
     MdStatus resolved=named_json ? named_table_source(ctx,j,left_ref,&left,details,reason) :
-                      previous_json ? prior_json_table(ctx,j,left_ref,details,&left,reason) :
+                      previous_json ? prior_json_table(ctx,j,left_ref,details,
+                                                       details->selected_judgment_id,&left,reason) :
                       result_refs ? csv_source(ctx,j,left_ref,&left,details,raw[0],reason) :
                                     chat_source(ctx,j,left_ref,&left,details,reason);
     if (resolved != MD_OK || !left.text) return resolved;

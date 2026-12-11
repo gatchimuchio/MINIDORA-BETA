@@ -10126,7 +10126,7 @@ static bool table_compare_pair(const char *text,MdSurfaceSpan raw,bool result_re
     bool result=table_judgment(request->object_kind) || table_judgment(request->comparison_kind);
     if (c.at==c.end || (result_refs && !result)) return false;
     if (result) {
-        if (shape!=&csv_table_compare || request->object_kind==MD_SURFACE_TARGET_TEXT ||
+        if (request->object_kind==MD_SURFACE_TARGET_TEXT ||
             request->comparison_kind==MD_SURFACE_TARGET_TEXT) return false;
     } else if (request->object_kind!=request->comparison_kind) return false;
     MdSurfaceSpan tail={tokens[c.at].extent.begin,raw.end};
