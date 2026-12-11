@@ -275,6 +275,7 @@ typedef struct {
     char quote[MD_WIRE_CAP];
     bool blocks;
     bool partial_selection;
+    bool source_incomplete;
     bool language_partial, language_unresolved;
     const char *content_id, *locale, *language_data, *draft_basis;
     size_t observation_begin, observation_end;
@@ -460,6 +461,7 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,d->math->evidence);
     }
     if (d->partial_selection) md_write(w,",\"選択範囲\":\"一部\"");
+    if (d->source_incomplete) md_write(w,",\"元成果未完了\":true");
     if (d->quote[0]) {
         md_write(w,",\"成果ブロック\":[");
         md_write(w,d->quote);
@@ -2034,14 +2036,29 @@ static bool append_chat_result_text(MdWriter *w,const MdJson *j,int node,size_t 
     return visit_chat_result(j,node,partial,append_chat_result_leaf,&text);
 }
 
+/* The live session retains presented_wire; after journal replay, wire is the
+   original result committed only after rendering succeeded. Never substitute
+   a later reevaluation for the content the user actually received. */
+static const char *presented_judgment_wire(const MdRecorded *record)
+{
+    return record->presented_wire ? record->presented_wire : record->wire;
+}
+
 static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const MdJson *record,
                                                   ChatSource *source,DecisionDetails *details,
                                                   bool allow_partial,const char **reason)
 {
     int body=field(record,0,"本体"),blocks=field(record,body,"成果ブロック");
-    bool complete=str_is(record,field(record,body,"状態"),"回答確定");
-    bool partial=str_is(record,field(record,body,"状態"),"部分確定");
-    if (!complete && !(allow_partial && partial)) {
+    int state_node=field(record,body,"状態"),reason_node=field(record,body,"理由");
+    const char *state=nonempty_string(record,state_node) ? record->nodes[state_node].text : NULL;
+    const char *prior_reason=nonempty_string(record,reason_node) ? record->nodes[reason_node].text : NULL;
+    bool complete=state && !strcmp(state,"回答確定");
+    bool partial=str_is(record,field(record,body,"状態"),"部分確定") ||
+                 str_is(record,field(record,body,"状態"),"保留") ||
+                 str_is(record,field(record,body,"採否"),"保留") ||
+                 kind(record,field(record,body,"元成果未完了"),MD_JSON_TRUE) ||
+                 (prior_reason && (strstr(prior_reason,"PARTIAL") || strstr(prior_reason,"SUSPEND")));
+    if (!complete && !allow_partial) {
         *reason="CHAT_TARGET_PARTIAL";
         return MD_OK;
     }
@@ -2054,6 +2071,10 @@ static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const M
     size_t count=0;
     if (!append_chat_result_text(&text,record,blocks,&count,&partial) || !text.ok || !count) {
         *reason=text.ok ? "CHAT_TARGET_UNSUPPORTED" : "CHAT_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    if (!complete && !partial) {
+        *reason="CHAT_TARGET_PARTIAL";
         return MD_OK;
     }
     use_judgment(details,owner->id);
@@ -2184,7 +2205,7 @@ static bool assign_original_chat_source(const RequestContext *ctx,const MdRecord
 static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded *owner,
                                      ChatSource *source,DecisionDetails *details,const char **reason)
 {
-    const char *wire=md_record_wire(owner);
+    const char *wire=presented_judgment_wire(owner);
     MdJson prior;
     if (!wire || !md_json_parse(&prior,wire,strlen(wire)) ||
         !header(&prior,"判断",owner->id,ctx->scope)) return MD_ERROR;
@@ -2202,12 +2223,16 @@ static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded 
             *reason="CHAT_TARGET_UNSUPPORTED";
             return MD_OK;
         }
-        const char *result_wire=md_record_wire(judgment);
+        const char *result_wire=presented_judgment_wire(judgment);
         MdJson result;
         if (!result_wire || !md_json_parse(&result,result_wire,strlen(result_wire)) ||
             !header(&result,"判断",source_id,ctx->scope)) return MD_ERROR;
         MdStatus materialized=materialize_chat_judgment_result(judgment,&result,source,details,true,reason);
         if (materialized!=MD_OK || !source->text) return materialized;
+        if (source->partial_result) {
+            details->partial_selection=true;
+            details->source_incomplete=true;
+        }
     } else {
         const MdRecorded *selected=NULL;
         MdDocumentView doc={0};
@@ -2226,7 +2251,8 @@ static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded 
         }
     }
 
-    bool partial=source->partial_result || str_is(&prior,field(&prior,body,"状態"),"部分確定");
+    bool partial=source->partial_result || str_is(&prior,field(&prior,body,"状態"),"部分確定") ||
+                 kind(&prior,field(&prior,body,"元成果未完了"),MD_JSON_TRUE);
     if (!collect_chat_source_spans(source,&prior,blocks,&partial) || !source->accepted_source_count) {
         *reason = "CHAT_TARGET_UNSUPPORTED";
         return MD_OK;
@@ -2404,7 +2430,7 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
             return chat_judgment_source(ctx,prior,source,d,reason);
         }
         if (source->prefer_result || source->prefer_code) {
-            const char *wire = md_record_wire(prior);
+            const char *wire = source->prefer_result ? presented_judgment_wire(prior) : md_record_wire(prior);
             MdJson *record = &source->saved;
             if (!md_json_parse(record,wire,strlen(wire)) || !header(record,"判断",prior->id,ctx->scope))
                 return MD_ERROR;
@@ -2414,6 +2440,10 @@ static MdStatus chat_source(const RequestContext *ctx, const MdJson *j, int targ
                                                                         source->allow_partial_result,reason);
                 if (materialized!=MD_OK || !source->text) return materialized;
                 source->result_owner=prior;
+                if (source->partial_result) {
+                    d->partial_selection=true;
+                    d->source_incomplete=true;
+                }
                 return MD_OK;
             }
             bool complete = str_is(record,field(record,body,"状態"),"回答確定");
@@ -8809,22 +8839,55 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
 }
 
 static MdStatus latest_adopted_judgment(const RequestContext *ctx,MdJson *saved,
-                                        const MdRecorded **selected)
+                                        const MdRecorded **selected,const char **reason)
 {
     *selected=NULL;
+    *reason=NULL;
     size_t visible=chat_judgment_horizon(ctx,NULL);
     for (size_t i=visible;i;--i) {
         const MdRecorded *entry=&ctx->records[i-1u];
         if (entry->topic_break) break;
         if (entry->cancelled || entry->kind!=MD_SAVE_JUDGMENT) continue;
-        const char *wire=md_record_wire(entry);
+        const char *wire=presented_judgment_wire(entry);
         if (!wire || !md_json_parse(saved,wire,strlen(wire)) ||
             !header(saved,"判断",entry->id,ctx->scope)) return MD_ERROR;
         int body=field(saved,0,"本体");
         if (str_is(saved,field(saved,body,"理由"),"CONVERSATION_PREMISE_NEGATED")) break;
-        if (!entry->active || !str_is(saved,field(saved,body,"状態"),"回答確定") ||
-            !str_is(saved,field(saved,body,"採否"),"採用")) continue;
-        *selected=entry;
+        if (!entry->active) return MD_OK;
+        if (str_is(saved,field(saved,body,"状態"),"回答確定") &&
+            str_is(saved,field(saved,body,"採否"),"採用")) {
+            *selected=entry;
+            return MD_OK;
+        }
+
+        /* A held turn may name the confirmed result it was waiting on.
+           Follow that exact judgment dependency; never fall through to an
+           unrelated older result just because the held turn is unadopted. */
+        int dependencies=field(saved,0,"依存");
+        if (dependencies<0) return MD_OK;
+        if (!kind(saved,dependencies,MD_JSON_ARRAY)) return MD_ERROR;
+        const MdRecorded *referenced=NULL;
+        for (int item=saved->nodes[dependencies].child;item>=0;item=saved->nodes[item].next) {
+            if (!str_is(saved,field(saved,item,"役割"),"判断")) continue;
+            int target=field(saved,item,"対象ID");
+            if (!nonempty_string(saved,target)) return MD_ERROR;
+            const MdRecorded *candidate=record_by_id(ctx->records,ctx->count,saved->nodes[target].text);
+            if (!candidate || candidate>=entry || candidate->kind!=MD_SAVE_JUDGMENT ||
+                !candidate->active || candidate->cancelled) continue;
+            if (referenced && referenced!=candidate) {
+                *reason="CONTEXT_SELECTION_AMBIGUOUS";
+                return MD_OK;
+            }
+            referenced=candidate;
+        }
+        if (referenced) {
+            const char *referenced_wire=presented_judgment_wire(referenced);
+            if (!referenced_wire || !md_json_parse(saved,referenced_wire,strlen(referenced_wire)) ||
+                !header(saved,"判断",referenced->id,ctx->scope)) return MD_ERROR;
+            int referenced_body=field(saved,0,"本体");
+            if (referenced->active && str_is(saved,field(saved,referenced_body,"状態"),"回答確定") &&
+                str_is(saved,field(saved,referenced_body,"採否"),"採用")) *selected=referenced;
+        }
         return MD_OK;
     }
     return MD_OK;
@@ -8852,8 +8915,8 @@ static MdStatus evaluate_context_result_selection(const RequestContext *ctx,cons
 {
     MdJson saved;
     const MdRecorded *previous=NULL;
-    MdStatus status=latest_adopted_judgment(ctx,&saved,&previous);
-    if (status!=MD_OK) return status;
+    MdStatus status=latest_adopted_judgment(ctx,&saved,&previous,reason);
+    if (status!=MD_OK || *reason) return status;
     if (!previous) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
     int number=field(j,op,"番号");
     size_t ordinal=0;
@@ -12848,8 +12911,8 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
 {
     MdJson saved;
     const MdRecorded *previous=NULL;
-    MdStatus status=latest_adopted_judgment(ctx,&saved,&previous);
-    if (status!=MD_OK) return status;
+    MdStatus status=latest_adopted_judgment(ctx,&saved,&previous,reason);
+    if (status!=MD_OK || *reason) return status;
     if (!previous) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
     int body=field(&saved,0,"本体"), blocks=field(&saved,body,"成果ブロック");
     const SpecializedCapability *continuation=NULL;
@@ -13978,7 +14041,10 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
             *reason = "CHAT_DRAFT_MESSAGE_REQUIRED";
         return MD_OK;
     }
-    if (source.partial_result) d->partial_selection=true;
+    if (source.partial_result) {
+        d->partial_selection=true;
+        d->source_incomplete=true;
+    }
     if (locale) d->locale = locale;
     MdLanguageResult result = {0};
     MdLanguageStatus status = source.length > MD_TEXT_LIMIT ? MD_LANGUAGE_LIMIT :
@@ -14180,7 +14246,10 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
     }
     MdStatus resolved = chat_source(ctx,j,target,&source,d,reason);
     if (resolved != MD_OK || !source.text) return resolved;
-    if (source.partial_result) d->partial_selection=true;
+    if (source.partial_result) {
+        d->partial_selection=true;
+        d->source_incomplete=true;
+    }
 
     bool extractive_summary=false;
     if (operation == MD_CHAT_SUMMARY && !table && !json && ctx->grammar >= MD_INPUT_C50_R23) {

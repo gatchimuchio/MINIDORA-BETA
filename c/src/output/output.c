@@ -1290,6 +1290,11 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     const char *id = string_field(j,md_json_get(j,body,"専門能力"),"識別");
     int first=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
     int value=md_json_get(j,first,"値");
+    bool source_incomplete=node_is(j,md_json_get(j,body,"元成果未完了"),MD_JSON_TRUE);
+    if (source_incomplete)
+        md_write(&w,english ?
+            "The source result is incomplete. The following extraction uses only content shown in that result; unshown content remains unverified.\n\n" :
+            "元の結果は未完了です。以下はその結果で表示された範囲だけからの抽出で、未表示部分は未確認です。\n\n");
     int reference=md_json_get(j,value,"記録参照");
     const char *judgment=string_field(j,value,"元判断");
     if (reference<0) {
@@ -1335,7 +1340,7 @@ static char *render_blocks(const MdJson *j, int body, int blocks, const char *st
     int one = node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
     const char *type = string_field(j,one,"種別");
     bool json = type && !strcmp(type,"JSON") && j->nodes[one].next < 0;
-    if (!json && selection && !strcmp(selection,"一部"))
+    if (!source_incomplete && !json && selection && !strcmp(selection,"一部"))
         md_write(&w,english ? "\nSelected passages from the source." : "\n資料から選んだ箇所を示しています。");
     if (!w.ok || w.len > limit)
         return md_copy(english ? "The complete result does not fit the text limit." :
