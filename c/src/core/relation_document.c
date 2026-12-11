@@ -1011,6 +1011,18 @@ static CutStatus implication_parts(Slice formula, bool strict, ImplicationParts 
         *out=(ImplicationParts){condition,conclusion,false,false};
         return CUT_FOUND;
     }
+    static const char *const english_if[]={"if"};
+    status=cut_at(formula,english_if,sizeof english_if/sizeof *english_if,&cut);
+    if (status==BAD_GROUP) return status;
+    if (status==CUT_FOUND) {
+        Slice result=trim(section(formula,0,cut.offset));
+        (void)remove_suffix(&result,",");
+        result=trim(result);
+        Slice condition=continuation(section(formula,cut.offset+cut.width,formula.bytes));
+        if (!result.bytes || !condition.bytes) return BAD_GROUP;
+        *out=(ImplicationParts){condition,result,false,false};
+        return CUT_FOUND;
+    }
     static const char *const purpose[]={"ためには"};
     status=cut_at(formula,purpose,sizeof purpose/sizeof *purpose,&cut);
     if (status==BAD_GROUP) return status;
