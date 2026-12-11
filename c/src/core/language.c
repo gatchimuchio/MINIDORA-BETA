@@ -7231,7 +7231,9 @@ static bool contextual_question_marker(const Clause *frame, unsigned role, Slice
 static bool contextual_question_wh_fits(Slice word, DialogueWhKind kind, unsigned role,
                                         const Entity *entity) {
     if (kind==DIALOGUE_WH_SITE)
-        return role==ARG_SITE || (role & (ARG_DESTINATION|ARG_RECIPIENT)) != 0u;
+        return (role & (ARG_SITE|ARG_DESTINATION)) != 0u ||
+               ((role & ARG_RECIPIENT) != 0u && entity &&
+                (entity_types(&entity->head) & PLACE_TYPES) != 0u);
     if (kind!=DIALOGUE_WH_ENTITY) return false;
     bool person=folded(word,"who") || folded(word,"whom");
     bool thing=folded(word,"what");
