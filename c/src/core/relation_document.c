@@ -1234,9 +1234,27 @@ static Slice strip_sentence_mark(Slice text)
     return trim(text);
 }
 
+static CutStatus english_source_attribution_parts(Slice text,AttributionParts *out)
+{
+    Slice source=text;
+    if (!remove_english_word(&source,"according") || !remove_english_word(&source,"to"))
+        return NO_CUT;
+    static const char *const separators[]={",",":",";"};
+    Cut separator;
+    CutStatus status=cut_at(source,separators,sizeof separators/sizeof *separators,&separator);
+    if (status!=CUT_FOUND) return status;
+    Slice speaker=trim(section(source,0,separator.offset));
+    Slice body=strip_sentence_mark(trim(section(source,separator.offset+separator.width,source.bytes)));
+    if (!speaker.bytes || !body.bytes) return BAD_GROUP;
+    *out=(AttributionParts){speaker,body,text,ATTRIBUTION_HEARSAY};
+    return CUT_FOUND;
+}
+
 static CutStatus english_attribution_parts(Slice text,AttributionParts *out)
 {
     text=trim(text);
+    CutStatus source_status=english_source_attribution_parts(text,out);
+    if (source_status!=NO_CUT) return source_status;
     Slice quoted,tail;
     size_t tail_offset=0;
     CutStatus quoted_status=quote_prefix(text,&quoted,&tail,&tail_offset);
