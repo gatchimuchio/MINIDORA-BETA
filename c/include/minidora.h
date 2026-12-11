@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define MINIDORA_C_API_VERSION "minidora-c/v1"
 #define MD_RECORD_LIMIT 8192
@@ -22,6 +23,31 @@ typedef struct MdSession MdSession;
 MdSession *md_session_open_actor_memory(const char *actor,const char *conversation,const char *locale,
                                        const char *root,const char *knowledge_dir,bool existing,bool wait);
 typedef enum { MD_OK = 0, MD_REJECTED = 1, MD_ERROR = 2 } MdStatus;
+
+#define MD_WASM_BYTE_LIMIT 65536u
+#define MD_WASM_DEFAULT_FUEL UINT64_C(1000000)
+#define MD_WASM_MAX_FUEL UINT64_C(2000000)
+#define MD_WASM_ARGUMENT_LIMIT 16u
+
+typedef enum {
+    MD_WASM_OK, MD_WASM_INVALID, MD_WASM_UNSUPPORTED, MD_WASM_LIMIT,
+    MD_WASM_TRAP, MD_WASM_NO_MEMORY, MD_WASM_CSV_INVALID
+} MdWasmStatus;
+typedef enum {
+    MD_WASM_VOID, MD_WASM_I32, MD_WASM_I64, MD_WASM_F32, MD_WASM_F64,
+    MD_WASM_EXTERNREF
+} MdWasmType;
+/* Numeric values use their WASM bit pattern. For MD_WASM_EXTERNREF, bits is
+ * a pointer converted through uintptr_t. The evaluator treats it as opaque,
+ * never dereferences it, and never retains it. The caller owns its lifetime. */
+typedef struct { MdWasmType type; uint64_t bits; } MdWasmValue;
+
+/* Evaluate one export of an import-free module under a finite fuel limit.
+ * Fuel 0 selects MD_WASM_DEFAULT_FUEL. An externref argument or result is
+ * carried as an opaque pointer value in MdWasmValue.bits. */
+MdWasmStatus md_wasm_evaluate(const uint8_t *module,size_t bytes,const char *export_name,
+                              const MdWasmValue *arguments,size_t argument_count,uint64_t fuel,
+                              MdWasmValue *out,uint64_t *instructions);
 
 /* On every return the result may be passed to md_result_release. Non-null
  * fields are independent of the input and live until that call. */

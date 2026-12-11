@@ -1,23 +1,13 @@
 #ifndef MD_SPECIAL_WASM_H
 #define MD_SPECIAL_WASM_H
 
+#include "minidora.h"
 #include "special_csv.h"
 #include <stdint.h>
 
-#define MD_WASM_BYTE_LIMIT 65536u
 #define MD_WASM_FILE_LIMIT 4u
 #define MD_WASM_NAME_LIMIT 64u
-#define MD_WASM_DEFAULT_FUEL UINT64_C(1000000)
-#define MD_WASM_MAX_FUEL UINT64_C(2000000)
-#define MD_WASM_ARGUMENT_LIMIT 16u
 #define MD_WASM_CSV_FILE "summary.csv"
-
-typedef enum {
-    MD_WASM_OK, MD_WASM_INVALID, MD_WASM_UNSUPPORTED, MD_WASM_LIMIT,
-    MD_WASM_TRAP, MD_WASM_NO_MEMORY, MD_WASM_CSV_INVALID
-} MdWasmStatus;
-typedef enum { MD_WASM_VOID, MD_WASM_I32, MD_WASM_I64, MD_WASM_F32, MD_WASM_F64 } MdWasmType;
-typedef struct { MdWasmType type; uint64_t bits; } MdWasmValue;
 
 typedef struct {
     size_t types, functions, imports, exports;
