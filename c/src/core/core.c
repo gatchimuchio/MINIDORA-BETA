@@ -2856,8 +2856,18 @@ static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson
 {
     int document = field(j,op,"参照"), selector=field(j,op,"数量条件位置");
     bool source_quantity=selector>=0;
+    bool source_judgment=document>=0 && str_is(j,field(j,document,"種別"),"判断") &&
+                         selector<0 && field(j,op,"数値位置")<0;
     size_t begin[3], end[3];
-    if (source_quantity) {
+    if (source_judgment) {
+        if (!object_size(j,op,3u) || !object_size(j,document,1u) ||
+            !span_value(j,field(j,op,"換算先位置"),ctx->source,ctx->source_len,&begin[1],&end[1]) ||
+            begin[1]<ctx->begin || end[1]>ctx->end) return MD_REJECTED;
+        if (!ctx->prior_judgment) {
+            *reason="CONVERSION_SOURCE_NOT_FOUND";
+            return MD_OK;
+        }
+    } else if (source_quantity) {
         if (document<0 || !object_size(j,op,4u) ||
             !span_value(j,selector,ctx->source,ctx->source_len,&begin[0],&end[0]) ||
             !span_value(j,field(j,op,"換算先位置"),ctx->source,ctx->source_len,&begin[1],&end[1]) ||
@@ -2872,14 +2882,36 @@ static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson
                 (i && begin[i]<end[i-1u])) return MD_REJECTED;
     }
     char amount_text[192], amount_wire[256], from[64], to[64];
-    MdJson amount;
+    MdJson amount={0};
+    int amount_value=0;
     if (!ctx->knowledge) {
         *reason = "KNOWLEDGE_NOT_CONFIGURED";
         return MD_OK;
     }
     ChatSource source = {0};
     size_t cited_begin = 0, cited_end = 0;
-    if (document >= 0) {
+    const char *prior_id=NULL;
+    if (source_judgment) {
+        if (!md_json_parse(&amount,ctx->prior_judgment,strlen(ctx->prior_judgment))) {
+            *reason="CONVERSION_SOURCE_INVALID";
+            return MD_OK;
+        }
+        prior_id=identifier_node(&amount,field(&amount,0,"識別"));
+        if (!prior_id || !header(&amount,"判断",prior_id,ctx->scope)) {
+            *reason="CONVERSION_SOURCE_INVALID";
+            return MD_OK;
+        }
+        int body=field(&amount,0,"本体"), quantity=field(&amount,body,"成果");
+        int unit=field(&amount,quantity,"単位ID");
+        amount_value=field(&amount,quantity,"値");
+        if (!adopted_quantity(&amount,0) || !nonempty_string(&amount,unit) ||
+            (size_t)amount.nodes[unit].text_len>=sizeof from || amount_value<0) {
+            *reason="CONVERSION_SOURCE_NOT_ADOPTED_QUANTITY";
+            return MD_OK;
+        }
+        memcpy(from,amount.nodes[unit].text,amount.nodes[unit].text_len);
+        from[amount.nodes[unit].text_len]='\0';
+    } else if (document >= 0) {
         int target_type = field(j,document,"種別");
         if (!str_is(j,target_type,"資料") && !str_is(j,target_type,"原文")) return MD_REJECTED;
         MdStatus state = chat_source(ctx,j,document,&source,details,reason);
@@ -2889,7 +2921,7 @@ static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson
         *reason=select_source_quantity(ctx->knowledge,&source,ctx->source+begin[0],end[0]-begin[0],
                                        amount_text,from,&cited_begin,&cited_end);
         if (*reason) return MD_OK;
-    } else {
+    } else if (!source_judgment) {
         if (!md_surface_number_text(ctx->source+begin[0],end[0]-begin[0],amount_text)) {
             *reason="CONVERSION_NUMBER_UNAVAILABLE";
             return MD_OK;
@@ -2904,20 +2936,24 @@ static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson
             if (*reason) return MD_OK;
         }
     }
-    if (!md_knowledge_unit(ctx->knowledge,ctx->source+begin[source_quantity ? 1u : 2u],
-                           end[source_quantity ? 1u : 2u]-begin[source_quantity ? 1u : 2u],to)) {
+    size_t target_index=source_quantity || source_judgment ? 1u : 2u;
+    if (!md_knowledge_unit(ctx->knowledge,ctx->source+begin[target_index],
+                           end[target_index]-begin[target_index],to)) {
         *reason="CONVERSION_UNITS_UNSUPPORTED";
         return MD_OK;
     }
-    if (!md_math_amount_from_text(amount_text,strlen(amount_text),amount_wire)) {
-        *reason="CONVERSION_NUMBER_UNAVAILABLE";
-        return MD_OK;
+    if (!source_judgment) {
+        if (!md_math_amount_from_text(amount_text,strlen(amount_text),amount_wire)) {
+            *reason="CONVERSION_NUMBER_UNAVAILABLE";
+            return MD_OK;
+        }
+        if (!md_json_parse(&amount,amount_wire,strlen(amount_wire))) return MD_ERROR;
     }
-    if (!md_json_parse(&amount,amount_wire,strlen(amount_wire))) return MD_ERROR;
-    MdStatus state = md_math_convert(ctx->knowledge,&amount,0,from,to,result);
+    MdStatus state = md_math_convert(ctx->knowledge,&amount,amount_value,from,to,result);
     if (state != MD_OK) return state;
     *reason = result->reason;
     if (!result->adopted) return MD_OK;
+    if (source_judgment) use_judgment(details,prior_id);
 
     char proof_wire[sizeof result->evidence+20u];
     MdWriter envelope = {proof_wire,0,sizeof(proof_wire),true};

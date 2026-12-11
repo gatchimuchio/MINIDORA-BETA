@@ -1246,7 +1246,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         if (clause->conversion_source_quantity) {
             md_write(w,",\"数量条件位置\":");
             span_json(w,clause->conversion_selector);
-        } else {
+        } else if (!clause->conversion_source_judgment) {
             md_write(w,",\"数値位置\":");
             span_json(w,clause->conversion_amount);
             md_write(w,",\"元単位位置\":");

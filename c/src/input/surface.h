@@ -96,7 +96,7 @@ typedef struct {
     MdSurfaceQuantityGoal unresolved_quantity_goal;
     MdSurfaceSpan unresolved_quantity_span, quantity_property, quantity_topic;
     MdSurfaceSpan conversion_amount, conversion_from, conversion_to, conversion_selector;
-    bool conversion_source_quantity;
+    bool conversion_source_quantity, conversion_source_judgment;
     MdSurfaceSpan exact_operands[MD_SURFACE_QUANTITY_LIMIT];
     size_t exact_count;
     bool persist_quantity_groups, quantity_story;

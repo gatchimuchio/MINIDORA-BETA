@@ -4821,6 +4821,32 @@ static bool english_source_quantity_conversion(Cursor c,MdSurface *out)
     return false;
 }
 
+static bool judgment_quantity_conversion(Cursor c,bool japanese_mode,MdSurface *out)
+{
+    for (size_t at=c.at+1u;at<c.end;++at) {
+        Cursor source=c,destination=c;
+        if (japanese_mode) {
+            if (c.tokens[at].kind!=OBJECT) continue;
+            source.end=at;
+            destination.at=at+1u;
+            while (destination.end>destination.at &&
+                   destination.tokens[destination.end-1u].kind==TO) --destination.end;
+        } else {
+            if (c.tokens[at].kind!=TO && c.tokens[at].kind!=MOD_IN) continue;
+            source.end=at;
+            destination.at=at+1u;
+        }
+        MdSurface candidate=*out;
+        if (!chat_target(source,&candidate.object,&candidate.object_kind,false) ||
+            candidate.object_kind!=MD_SURFACE_TARGET_LATEST_JUDGMENT) continue;
+        if (!unit_span(destination,&candidate.conversion_to)) continue;
+        candidate.conversion_source_judgment=true;
+        *out=candidate;
+        return true;
+    }
+    return false;
+}
+
 static bool japanese_source_quantity_conversion(Cursor c,MdSurface *out)
 {
     for (size_t source_at=c.at+1u;source_at<c.end;++source_at) {
@@ -4899,7 +4925,8 @@ static bool english_conversion(Cursor c, MdSurface *out)
         }
     }
     if (!numeric_amount(&c,&out->conversion_amount,true))
-        return imperative && english_source_quantity_conversion(c,out);
+        return imperative && (english_source_quantity_conversion(c,out) ||
+                              judgment_quantity_conversion(c,false,out));
     for (size_t i = c.at+1u; i+1u < c.end; ++i) {
         bool destination = token_is(&c,i,"to") ||
                            (c.profile.c70_revision >= 81u && c.tokens[i].kind == MOD_IN);
@@ -4932,6 +4959,10 @@ static bool japanese_conversion(Cursor c, MdSurface *out)
             Cursor quantity=action;
             if (!numeric_amount(&quantity,&out->conversion_amount,true)) {
                 if (japanese_source_quantity_conversion(action,out)) {
+                    out->kind=MD_SURFACE_CONVERSION;
+                    return true;
+                }
+                if (judgment_quantity_conversion(action,true,out)) {
                     out->kind=MD_SURFACE_CONVERSION;
                     return true;
                 }
