@@ -183,6 +183,27 @@ static bool attribute(const char *raw, Token t, const char *key, Range *value)
     return false;
 }
 
+static bool attribute_has_token(const char *raw, Range value, const char *wanted)
+{
+    for (size_t at = value.begin; at < value.end;) {
+        while (at < value.end && space(raw[at])) ++at;
+        size_t begin = at;
+        while (at < value.end && !space(raw[at])) ++at;
+        if (begin < at && is_name(raw,(Range){begin,at},wanted)) return true;
+    }
+    return false;
+}
+
+static bool feed_media_type(const char *raw, Range value)
+{
+    value = trim(raw,value);
+    for (size_t at = value.begin; at < value.end; ++at) {
+        if (raw[at] == ';') { value.end = at; break; }
+    }
+    value = trim(raw,value);
+    return is_name(raw,value,"application/rss+xml") || is_name(raw,value,"application/atom+xml");
+}
+
 static size_t raw_close(const char *raw, size_t n, size_t at, Range name)
 {
     for (; at + 2 < n; ++at) {
@@ -379,19 +400,23 @@ static bool link_url(const MdWebResult *response, const char *host, Range source
            resolve(response->final_url, host, href, url);
 }
 
-static MdWebCandidate *candidate(MdWebContent *out, const char *host, const char *url, Range range)
+static MdWebCandidate *candidate(MdWebContent *out, const char *host, const char *url,
+                                 Range range, bool feed)
 {
     for (size_t i = 0; i < out->candidate_count; ++i) {
         if (md_web_same_resource(out->candidates[i].url, url, host)) return NULL;
     }
     if (out->candidate_count == MD_WEB_CANDIDATE_LIMIT) {
         out->candidate_limit = true;
+        if (feed) out->candidate_feed_limit = true;
         return NULL;
     }
     MdWebCandidate *item = &out->candidates[out->candidate_count++];
+    *item = (MdWebCandidate){0};
     memcpy(item->url, url, strlen(url) + 1);
     item->begin = range.begin;
     item->end = range.end;
+    item->feed = feed;
     return item;
 }
 
@@ -569,7 +594,7 @@ typedef struct {
 static void close_anchor(Anchor *a, MdWebContent *out, const char *host, size_t end)
 {
     if (!a->valid) return;
-    MdWebCandidate *link = candidate(out, host, a->url, (Range){a->begin, end});
+    MdWebCandidate *link = candidate(out, host, a->url, (Range){a->begin, end},false);
     if (link != NULL && !a->label_long && a->text.size > 0) {
         memcpy(link->label, a->label, a->text.size + 1);
     }
@@ -644,6 +669,17 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
             continue;
         }
         if (!t.closing) html_metadata(raw, t, out, &date_conflict, &version_conflict);
+        if (head && !t.closing && is_name(raw,t.name,"link")) {
+            Range rel, type, href;
+            if (attribute(raw,t,"rel",&rel) && attribute_has_token(raw,rel,"alternate") &&
+                attribute(raw,t,"type",&type) && feed_media_type(raw,type) &&
+                attribute(raw,t,"href",&href)) {
+                char url[MD_WEB_URL_LIMIT+1];
+                if (link_url(response,host,href,url)) {
+                    (void)candidate(out,host,url,t.source,true);
+                }
+            }
+        }
         if (head) continue;
         if (response->prioritize_articles) {
             unsigned *region = NULL;
@@ -673,9 +709,15 @@ static MdWebStatus html(const MdWebResult *response, const char *host, size_t at
                     if (region < best_link_region) continue;
                     if (region > best_link_region) {
                         best_link_region = region;
-                        out->candidate_count = 0;
-                        out->candidate_limit = false;
-                        memset(out->candidates,0,sizeof out->candidates);
+                        size_t feeds=0;
+                        for (size_t i=0;i<out->candidate_count;++i)
+                            if (out->candidates[i].feed) {
+                                if (feeds!=i) out->candidates[feeds]=out->candidates[i];
+                                ++feeds;
+                            }
+                        memset(out->candidates+feeds,0,(MD_WEB_CANDIDATE_LIMIT-feeds)*sizeof out->candidates[0]);
+                        out->candidate_count=feeds;
+                        out->candidate_limit=out->candidate_feed_limit;
                     }
                     anchor.valid = true;
                     anchor.label_long = false;
@@ -740,7 +782,7 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
                     if (field == FEED_TITLE && contents.size < sizeof label) {
                         memcpy(label, value, contents.size + 1);
                     } else if (field == FEED_URL && resolve(response->final_url, host, value, url)) {
-                        (void)candidate(out, host, url, (Range){link_begin, at});
+                        (void)candidate(out, host, url, (Range){link_begin, at},false);
                     } else if (field == FEED_ITEM_DATE && contents.size < sizeof published) {
                         memcpy(published,value,contents.size+1u);
                     } else if (field == FEED_DATE) {
@@ -767,7 +809,7 @@ static MdWebStatus feed(const MdWebResult *response, const char *host, size_t at
             Range rel, href;
             if ((!attribute(raw, t, "rel", &rel) || is_name(raw, trim(raw, rel), "alternate")) &&
                 attribute(raw, t, "href", &href) && link_url(response, host, href, url)) {
-                (void)candidate(out, host, url, t.source);
+                (void)candidate(out, host, url, t.source,false);
             }
         }
         if (t.empty) {

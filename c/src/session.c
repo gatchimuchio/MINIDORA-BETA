@@ -3358,6 +3358,7 @@ static bool news_window(const MdResult *result, int64_t *day, char clock[21])
 
 typedef struct {
     const MdWebAttempt *listing;
+    char source[MD_WEB_URL_LIMIT+1];
     size_t ordinal[MD_WEB_CANDIDATE_LIMIT], count;
 } NewsReview;
 
@@ -3368,7 +3369,9 @@ static bool covered_listing(const MdSession *s, const MdWebAttempt *listing, int
         const MdWebAttempt *article = &s->web[i-1u];
         int64_t published;
         if (!s->records[i-1u].active || article->mode != MD_WEB_SOURCE || !article->url ||
-            !md_web_publication_time(article->published,&published) || (published+32400)/86400 != day) continue;
+            (!md_web_publication_time(article->published,&published) &&
+             !md_web_publication_time(article->candidate_published,&published)) ||
+            (published+32400)/86400 != day) continue;
         for (size_t j = 0; j < listing->candidate_count; ++j)
             if (md_web_same_resource(article->url,listing->candidates[j].url,listing->host)) return true;
     }
@@ -3389,12 +3392,19 @@ static void order_news_candidates(NewsReview *review, int64_t day) {
     const MdWebAttempt *listing = review->listing;
     for (unsigned pass = 0; pass < 2u; ++pass) {
         for (size_t i = 0; i < listing->candidate_count; ++i) {
+            if (listing->candidates[i].feed) continue;
             int64_t offered;
             bool dated = md_web_feed_time(listing->candidates[i].published,&offered);
             if ((pass == 0u) == dated && (!dated || (offered+32400)/86400 == day))
                 review->ordinal[review->count++] = i+1u;
         }
     }
+}
+
+static size_t first_feed_candidate(const MdWebAttempt *listing) {
+    for (size_t i=0; i<listing->candidate_count; ++i)
+        if (listing->candidates[i].feed) return i+1u;
+    return 0;
 }
 
 /* A definition request can spend at most one catalog and one candidate
@@ -3579,22 +3589,50 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     int64_t target_day;
     char clock[21];
-    if (status != MD_OK || structured || !s->news_feed_count || !news_window(out,&target_day,clock))
+    if (status != MD_OK || structured || (!s->news_feed_count && !s->web_host_count) ||
+        !news_window(out,&target_day,clock))
         return status;
     size_t remaining = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
     NewsReview reviews[MD_WEB_GRANT_LIMIT] = {0};
-    for (size_t f = 0; f < s->news_feed_count && remaining; ++f) {
-        const char *feed = s->news_feeds[f], *host = granted_web_host(s,feed);
+    size_t source_count=s->news_feed_count ? s->news_feed_count : s->web_host_count;
+    for (size_t f = 0; f < source_count && remaining; ++f) {
+        char root[MD_WEB_URL_LIMIT+1];
+        const char *feed;
+        if (s->news_feed_count) feed=s->news_feeds[f];
+        else {
+            int root_length=snprintf(root,sizeof root,"https://%s/",s->web_hosts[f]);
+            if (root_length<=0 || (size_t)root_length>=sizeof root) continue;
+            feed=root;
+        }
+        const char *host = granted_web_host(s,feed);
         if (!host || !md_purpose_host(s->purpose,host)) continue;
+        memcpy(reviews[f].source,feed,strlen(feed)+1u);
         const MdWebAttempt *listing = latest_listing(s,feed,host);
-        if (listing && covered_listing(s,listing,target_day)) continue;
         if (!listing || !listing->candidate_count || !md_web_fresh(listing->retrieved_at,clock,900)) {
             if (s->accepted_turns+3u > MD_MAX_TURNS) break;
             size_t index = s->accepted_turns;
             status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining,NULL);
             if (status != MD_OK) return status;
-            listing = &s->web[index];
+            if (s->accepted_turns>index) listing = &s->web[index];
         }
+        if (!listing) continue;
+        size_t feed_ordinal=first_feed_candidate(listing);
+        if (feed_ordinal) {
+            const MdWebAttempt *page=listing;
+            const char *feed_url=page->candidates[feed_ordinal-1u].url;
+            const MdWebAttempt *feed_listing=latest_listing(s,feed_url,host);
+            if (!feed_listing || !feed_listing->candidate_count ||
+                !md_web_fresh(feed_listing->retrieved_at,clock,900)) {
+                if (s->accepted_turns+3u<=MD_MAX_TURNS && remaining) {
+                    size_t index=s->accepted_turns;
+                    status=acquire_public_source(s,feed,MD_WEB_DISCOVERY,page,feed_ordinal,&remaining,NULL);
+                    if (status!=MD_OK) return status;
+                    if (s->accepted_turns>index) feed_listing=&s->web[index];
+                }
+            }
+            if (feed_listing && feed_listing->candidate_count) listing=feed_listing;
+        }
+        if (covered_listing(s,listing,target_day)) continue;
         reviews[f].listing = listing;
         order_news_candidates(&reviews[f],target_day);
     }
@@ -3602,10 +3640,11 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     /* Visit each publisher once per round so one large source cannot consume
        all evidence bytes before another publisher's first article. */
     for (size_t rank = 0; rank < 4u && remaining; ++rank) {
-        for (size_t f = 0; f < s->news_feed_count && remaining; ++f) {
+        for (size_t f = 0; f < source_count && remaining; ++f) {
             if (rank >= reviews[f].count || s->accepted_turns+2u > MD_MAX_TURNS) continue;
             size_t index = s->accepted_turns;
-            status = acquire_public_source(s,s->news_feeds[f],MD_WEB_DISCOVERY,reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL);
+            status = acquire_public_source(s,reviews[f].source,MD_WEB_DISCOVERY,
+                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL);
             if (status != MD_OK) return status;
             if (s->accepted_turns>index && s->web[index].redirect_deferred) reviews[f].count=0;
             if (s->records[index].kind == MD_SAVE_EVIDENCE && s->records[index].active) acquired = true;

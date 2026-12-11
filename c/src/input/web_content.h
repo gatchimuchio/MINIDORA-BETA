@@ -16,6 +16,7 @@ typedef struct {
     char url[MD_WEB_URL_LIMIT + 1];
     char label[129], published[80];
     size_t begin, end;
+    bool feed;
 } MdWebCandidate;
 
 typedef struct {
@@ -25,7 +26,7 @@ typedef struct {
     size_t text_size, span_count, candidate_count;
     MdWebSpan spans[MD_WEB_SPAN_LIMIT];
     MdWebCandidate candidates[MD_WEB_CANDIDATE_LIMIT];
-    bool candidate_invalid, candidate_limit;
+    bool candidate_invalid, candidate_limit, candidate_feed_limit;
 } MdWebContent;
 
 /* A pure parser over a verified, complete entity. All source ranges use
