@@ -1298,17 +1298,22 @@ static const MdRecorded *local_chat_result(const RequestContext *ctx, const char
     return NULL;
 }
 
-static const MdRecorded *latest_judgment(const RequestContext *ctx, const char *id) {
+static const MdRecorded *latest_judgment_state(const RequestContext *ctx, const char *id, bool include_inactive) {
     const MdRecorded *local = local_chat_result(ctx,id);
-    if (local) return local->active && md_record_wire(local) ? local : NULL;
+    if (local) return (include_inactive ? !local->cancelled : local->active) && md_record_wire(local) ? local : NULL;
     size_t visible = chat_judgment_horizon(ctx,id);
     for (size_t i = visible; i != 0; --i) {
         if (i == ctx->turn) continue;
         const MdRecorded *r = &ctx->records[i-1];
         if (r->topic_break && !id && (ctx->grammar >= MD_INPUT_C50_R2)) break;
-        if (r->active && r->kind == MD_SAVE_JUDGMENT && (!id || !strcmp(r->id,id))) return r;
+        if ((include_inactive ? !r->cancelled : r->active) &&
+            r->kind == MD_SAVE_JUDGMENT && (!id || !strcmp(r->id,id))) return r;
     }
     return NULL;
+}
+
+static const MdRecorded *latest_judgment(const RequestContext *ctx, const char *id) {
+    return latest_judgment_state(ctx,id,false);
 }
 
 /* Select the nearest active result of the requested operation in this topic.
@@ -1494,17 +1499,18 @@ static const MdRecorded *explanation_record(const RequestContext *ctx, const cha
         size_t visible = chat_judgment_horizon(ctx,NULL);
         if (!visible) return NULL;
         const MdRecorded *prior = &ctx->records[visible-1];
-        return prior->active && !prior->topic_break && !prior->cancelled &&
+        return (prior->active || ctx->grammar >= MD_INPUT_C70_R137) &&
+               !prior->topic_break && !prior->cancelled &&
                prior->kind == MD_SAVE_JUDGMENT ? prior : NULL;
     }
-    const MdRecorded *prior = latest_judgment(ctx,id);
+    const MdRecorded *prior = latest_judgment_state(ctx,id,ctx->grammar >= MD_INPUT_C70_R137);
     if (prior) return !prior->cancelled ? prior : NULL;
     size_t size = parent_length(id);
     if (!id[size]) return NULL;
     char parent[MD_ID_LIMIT+1];
     memcpy(parent,id,size);
     parent[size] = '\0';
-    prior = latest_judgment(ctx,parent);
+    prior = latest_judgment_state(ctx,parent,ctx->grammar >= MD_INPUT_C70_R137);
     return prior && !prior->cancelled ? prior : NULL;
 }
 
@@ -1713,7 +1719,11 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                               bool explain, bool json, bool detail, DecisionDetails *details, const char **reason) {
     id = chat_recheck_target(ctx,id,details);
     bool known = !detail && preserve_chat_dependency(ctx,id,details);
-    const MdRecorded *prior = detail ? explanation_record(ctx,id) :
+    int body_node = field(request,0,"本体");
+    int operation = field(request,body_node,"操作");
+    int reference = field(request,operation,"参照");
+    bool unresolved_explanation = explain && str_is(request,field(request,reference,"種別"),"成果未確定");
+    const MdRecorded *prior = (detail || unresolved_explanation) ? explanation_record(ctx,id) :
                               id || !expected ? latest_judgment(ctx,id) : latest_typed_result(ctx,"会話",expected);
     if (!prior) {
         if (detail) known = preserve_chat_dependency(ctx,id,details);
@@ -15100,6 +15110,8 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     bool history_json=(ctx->grammar >= MD_INPUT_C50_R13) && (str_is(j,action,"形式変換") || ((ctx->grammar >= MD_INPUT_C70_R36) && redisplay)) &&
                       str_is(j,field(j,display,"形式"),"JSON");
     bool bound_judgment = ctx->bound_id && !ctx->bound_document;
+    if (ctx->grammar >= MD_INPUT_C70_R137 && explain && str_is(j,type,"成果未確定"))
+        return chat_history(ctx,j,bound_judgment ? ctx->bound_id : NULL,NULL,true,false,false,details,reason);
     bool missing_detail = detail && str_is(j,type,"成果未確定");
     if (missing_detail && !bound_judgment) { *reason = "CHAT_TARGET_MISSING"; return MD_OK; }
     if ((redisplay || explain || history_json) && (str_is(j,type,"判断") ||
