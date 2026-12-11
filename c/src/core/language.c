@@ -1690,13 +1690,17 @@ static bool japanese_content_form(const Verb *verb, Slice surface, bool *past)
     return false;
 }
 
-bool md_language_japanese_content_frame(const char *surface,size_t bytes,
-                                        MdJapaneseContentKind *kind,bool *past)
+static bool english_content_frame(const char *surface,size_t bytes,
+                                  MdLanguageContentKind *kind,bool *past);
+
+bool md_language_content_frame(const char *surface,size_t bytes,bool english,
+                               MdLanguageContentKind *kind,bool *past)
 {
     if (!surface || !bytes || !kind || !past) return false;
+    if (english) return english_content_frame(surface,bytes,kind,past);
     Slice form={surface,bytes};
     bool found=false, unique=true, selected_past=false;
-    MdJapaneseContentKind selected=MD_JAPANESE_CONTENT_NONE;
+    MdLanguageContentKind selected=MD_LANGUAGE_CONTENT_NONE;
     for (size_t table=0;table<2u;++table) {
         const Verb *inventory=table ? contextual_verbs : verbs;
         size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
@@ -1707,8 +1711,8 @@ bool md_language_japanese_content_frame(const char *surface,size_t bytes,
             bool candidate_past;
             if (!verb->ja || !flags || flags==(VB_CONTENT_SPEECH|VB_CONTENT_BELIEF) ||
                 !japanese_content_form(verb,form,&candidate_past)) continue;
-            MdJapaneseContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_JAPANESE_CONTENT_SPEECH :
-                                                                       MD_JAPANESE_CONTENT_BELIEF;
+            MdLanguageContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_LANGUAGE_CONTENT_SPEECH :
+                                                                          MD_LANGUAGE_CONTENT_BELIEF;
             if (!found) {
                 selected=candidate;
                 selected_past=candidate_past;
@@ -5858,6 +5862,42 @@ static bool english_verb_inflection_matches(const Verb *verb, Slice form)
         (strcmp(verb->en,verb->past) && folded(form,verb->past))) return true;
     english_progressive(progressive,verb);
     return folded(form,progressive) || english_participle_matches(verb,form);
+}
+
+static bool english_content_frame(const char *surface,size_t bytes,
+                                  MdLanguageContentKind *kind,bool *past)
+{
+    Slice form={surface,bytes};
+    MdLanguageContentKind selected=MD_LANGUAGE_CONTENT_NONE;
+    bool selected_past=false,found=false,unique=true;
+    for (size_t table=0;table<2u;++table) {
+        const Verb *inventory=table ? contextual_verbs : verbs;
+        size_t count=table ? sizeof contextual_verbs/sizeof *contextual_verbs :
+                             sizeof verbs/sizeof *verbs;
+        for (size_t i=0;i<count;++i) {
+            const Verb *verb=&inventory[i];
+            unsigned flags=verb->flags & (VB_CONTENT_SPEECH|VB_CONTENT_BELIEF);
+            if (!verb->en || !verb->past || !flags || flags==(VB_CONTENT_SPEECH|VB_CONTENT_BELIEF) ||
+                (verb->flags & VB_JAPANESE_ONLY)) continue;
+            char present[32];
+            english_finite(present,verb,PRESENT,true);
+            bool present_form=folded(form,verb->en) || folded(form,present);
+            bool past_form=strcmp(verb->en,verb->past) && folded(form,verb->past);
+            if (!present_form && !past_form) continue;
+            MdLanguageContentKind candidate=flags==VB_CONTENT_SPEECH ? MD_LANGUAGE_CONTENT_SPEECH :
+                                                                          MD_LANGUAGE_CONTENT_BELIEF;
+            bool candidate_past=!present_form && past_form;
+            if (!found) {
+                selected=candidate;
+                selected_past=candidate_past;
+                found=true;
+            } else if (selected!=candidate || selected_past!=candidate_past) unique=false;
+        }
+    }
+    if (!found || !unique) return false;
+    *kind=selected;
+    *past=selected_past;
+    return true;
 }
 
 bool md_language_english_verb_frame(const char *surface, size_t bytes,

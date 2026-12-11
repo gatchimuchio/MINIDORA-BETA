@@ -1180,11 +1180,11 @@ static const char *attribution_name(AttributionKind kind)
 static bool attribution_kind(Slice ending, AttributionKind *out)
 {
     if (!remove_prefix(&ending,"と")) return false;
-    MdJapaneseContentKind kind;
+    MdLanguageContentKind kind;
     bool past;
-    if (!md_language_japanese_content_frame(ending.text,ending.bytes,&kind,&past)) return false;
-    *out=kind==MD_JAPANESE_CONTENT_SPEECH ? (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
-                                             (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+    if (!md_language_content_frame(ending.text,ending.bytes,false,&kind,&past)) return false;
+    *out=kind==MD_LANGUAGE_CONTENT_SPEECH ? (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+                                            (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
     return true;
 }
 
@@ -1192,15 +1192,62 @@ static bool quote_group(Slice text, Slice *out)
 {
     if (remove_prefix(&text,"「")) {
         if (!remove_suffix(&text,"」")) return false;
-    } else if (!remove_prefix(&text,"『") || !remove_suffix(&text,"』")) return false;
+    } else if (remove_prefix(&text,"『")) {
+        if (!remove_suffix(&text,"』")) return false;
+    } else if (remove_prefix(&text,"“")) {
+        if (!remove_suffix(&text,"”")) return false;
+    } else if (remove_prefix(&text,"\"")) {
+        if (!remove_suffix(&text,"\"")) return false;
+    } else return false;
     Cut ignored;
     if (cut_at(text,NULL,0,&ignored)==BAD_GROUP) return false;
     *out=trim(text);
     return out->bytes!=0;
 }
 
+static Slice strip_sentence_mark(Slice text)
+{
+    while (text.bytes && (text.text[text.bytes-1u]=='.' || text.text[text.bytes-1u]=='!' ||
+                          text.text[text.bytes-1u]=='?')) --text.bytes;
+    return trim(text);
+}
+
+static CutStatus english_attribution_parts(Slice text,AttributionParts *out)
+{
+    text=trim(text);
+    if (!text.bytes || !ascii_letter(text.text[0])) return NO_CUT;
+    for (size_t begin=0;begin<text.bytes;) {
+        if (!ascii_letter(text.text[begin])) { ++begin; continue; }
+        size_t end=begin+1u;
+        while (end<text.bytes && ascii_letter(text.text[end])) ++end;
+        MdLanguageContentKind content;
+        bool past;
+        if (!md_language_content_frame(text.text+begin,end-begin,true,&content,&past)) {
+            begin=end;
+            continue;
+        }
+        Slice speaker=trim(section(text,0,begin));
+        Slice report=trim(section(text,end,text.bytes));
+        while (report.bytes && (report.text[0]==',' || report.text[0]==':' || report.text[0]==';'))
+            report=trim(section(report,1u,report.bytes));
+        (void)remove_english_word(&report,"that");
+        Slice body;
+        if (!quote_group(report,&body)) body=report;
+        body=strip_sentence_mark(body);
+        if (!speaker.bytes || !body.bytes) return BAD_GROUP;
+        AttributionKind kind=content==MD_LANGUAGE_CONTENT_SPEECH ?
+            (past ? ATTRIBUTION_PAST_SPEECH : ATTRIBUTION_SPEECH) :
+            (past ? ATTRIBUTION_PAST_BELIEF : ATTRIBUTION_BELIEF);
+        *out=(AttributionParts){speaker,body,section(text,begin,text.bytes),kind};
+        return CUT_FOUND;
+    }
+    return NO_CUT;
+}
+
 static CutStatus attribution_parts(Slice text, bool inherited_speaker, AttributionParts *out)
 {
+    CutStatus english=english_attribution_parts(text,out);
+    if (english!=NO_CUT) return english;
     static const char *const markers[]={"によると","は","が"};
     Slice rest=text;
     Cut marker;

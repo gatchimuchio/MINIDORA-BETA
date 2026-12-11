@@ -52,13 +52,13 @@ bool md_language_japanese_verb_frame(const char *surface, size_t bytes,
                                      size_t *matched_bytes);
 
 typedef enum {
-    MD_JAPANESE_CONTENT_NONE, MD_JAPANESE_CONTENT_SPEECH, MD_JAPANESE_CONTENT_BELIEF
-} MdJapaneseContentKind;
+    MD_LANGUAGE_CONTENT_NONE, MD_LANGUAGE_CONTENT_SPEECH, MD_LANGUAGE_CONTENT_BELIEF
+} MdLanguageContentKind;
 
-/* Resolve a complete finite or progressive Japanese content-verb form from
-   the shared verb frames. The result classifies the frame, not its truth. */
-bool md_language_japanese_content_frame(const char *surface, size_t bytes,
-                                        MdJapaneseContentKind *kind, bool *past);
+/* Resolve a Japanese finite/progressive or English finite content verb through
+   the shared verb frames. The result classifies its frame, not its truth. */
+bool md_language_content_frame(const char *surface, size_t bytes, bool english,
+                               MdLanguageContentKind *kind, bool *past);
 
 #define MD_LANGUAGE_PIECE_LIMIT MD_CHAT_RESULT_LIMIT
 #define MD_LANGUAGE_GROUNDING_LIMIT MD_CHAT_RESULT_LIMIT
