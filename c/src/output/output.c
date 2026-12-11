@@ -2024,13 +2024,69 @@ static char *format_document_text(const MdWriter *text,const char *format)
     return NULL;
 }
 
+static char *render_document_text(const DocumentNodes *j,int relation,bool english,const char *format)
+{
+    const size_t limit=MD_STRUCTURED_REPORT_LIMIT+1u;
+    size_t capacity=TEXT_CAP<limit ? TEXT_CAP : limit;
+    char *output=malloc(capacity);
+    if (!output) return NULL;
+    for (;;) {
+        output[0]='\0';
+        MdWriter text={output,0,capacity,true};
+        bool rendered=write_document_text(&text,j,relation,english,format);
+        if (rendered && text.ok) {
+            bool prefixed=format && (!strcmp(format,"箇条書き") || !strcmp(format,"引用"));
+            size_t needed=text.len+1u;
+            if (prefixed) {
+                size_t lines=0;
+                for (size_t i=0;i+1u<text.len;++i)
+                    if (text.buf[i]=='\n') ++lines;
+                if (text.len>limit-3u || lines>(limit-text.len-3u)/2u) {
+                    free(output);
+                    return NULL;
+                }
+                needed=text.len+3u+2u*lines;
+            }
+            if (needed>limit) {
+                free(output);
+                return NULL;
+            }
+            if (needed>capacity) {
+                char *larger=realloc(output,needed);
+                if (!larger) {
+                    free(output);
+                    return NULL;
+                }
+                output=larger;
+                capacity=needed;
+                text.buf=output;
+                text.cap=capacity;
+            }
+            if (!prefixed) return output;
+            char *formatted=format_document_text(&text,format);
+            free(output);
+            return formatted;
+        }
+        if (text.ok || capacity>=limit) {
+            free(output);
+            return NULL;
+        }
+        size_t next=capacity>limit/2u ? limit : capacity*2u;
+        char *larger=realloc(output,next);
+        if (!larger) {
+            free(output);
+            return NULL;
+        }
+        output=larger;
+        capacity=next;
+    }
+}
+
 char *md_output_document_relation(const MdJson *j,int relation,bool english,const char *format)
 {
     if (format && !strcmp(format,"JSON")) return render_document_relation_json(j,relation);
     DocumentNodes view={j->nodes,j->count};
-    char output[TEXT_CAP]="";
-    MdWriter text={output,0,sizeof output,true};
-    return write_document_text(&text,&view,relation,english,format) ? format_document_text(&text,format) : NULL;
+    return render_document_text(&view,relation,english,format);
 }
 
 static bool write_field_review_value(MdWriter *w,const DocumentNodes *j,int value,bool english)
