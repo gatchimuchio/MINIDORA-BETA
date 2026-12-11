@@ -17,6 +17,7 @@
 #include <sqlite3.h>
 #endif
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -287,12 +288,6 @@ static bool legacy_calculation(const MdJsonStorage *storage,const char *source,s
     if (!storage_raw_value(storage,source,source_size,calculation,&value,&length)) return false;
     *out=copy_bytes(value,length);
     return *out!=NULL;
-}
-
-static bool storage_equal(const MdJsonStorage *storage,const char *path,const char *expected)
-{
-    const MdJsonNode *node=storage_string(storage,path);
-    return node && node->text_len==strlen(expected) && !memcmp(node->text,expected,node->text_len);
 }
 
 static bool make_blob_path(const char *database,const char *hash,char **out)

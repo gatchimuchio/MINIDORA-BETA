@@ -2638,8 +2638,7 @@ static bool binary_total_mass_intent(ScienceSpan question)
 
 static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered[6],bool *claimed);
 
-static bool write_waiting_model(MdWriter *data,
-                                const ChoiceNumber numbers[SCIENCE_CHOICE_NUMBERS],size_t count)
+static bool write_waiting_model(MdWriter *data,const ChoiceNumber *numbers,size_t count)
 {
     static const Scalar hundred = {"100"};
     Scalar fraction;

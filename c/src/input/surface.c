@@ -54,7 +54,8 @@ static bool parse_c70_modern_capabilities(const char *text,size_t bytes,unsigned
 static MdSurfaceProfile surface_profile(bool chat, bool dialogue, unsigned dialogue_revision,
                                         unsigned c70_revision)
 {
-    return (MdSurfaceProfile){dialogue_revision,c70_revision,chat,dialogue};
+    return (MdSurfaceProfile){.dialogue_revision=dialogue_revision,.c50_revision=0u,
+                              .c70_revision=c70_revision,.chat=chat,.dialogue=dialogue};
 }
 
 enum { TOKEN_LIMIT = 128 };
@@ -6643,8 +6644,15 @@ static MdSurfaceSpan plan_label(Cursor c,size_t first,size_t last)
     if (first>=last) return (MdSurfaceSpan){0};
     MdSurfaceSpan span={c.tokens[first].extent.begin,c.tokens[last-1u].extent.end};
     while (span.begin<span.end && (c.source[span.begin]==' ' || c.source[span.begin]=='\t')) ++span.begin;
-    while (span.end>span.begin && (c.source[span.end-1u]==' ' || c.source[span.end-1u]=='\t' ||
-           c.source[span.end-1u]==':' || c.source[span.end-1u]=='：')) --span.end;
+    size_t trimmed_end=span.begin;
+    const unsigned char *cursor=(const unsigned char *)c.source+span.begin;
+    const unsigned char *limit=(const unsigned char *)c.source+span.end;
+    while (cursor<limit) {
+        uint32_t code=md_utf8_next(&cursor);
+        if (code!=' ' && code!='\t' && code!=':' && code!=0xff1au)
+            trimmed_end=(size_t)(cursor-(const unsigned char *)c.source);
+    }
+    span.end=trimmed_end;
     if (span.end-span.begin>96u) return (MdSurfaceSpan){0};
     return span;
 }

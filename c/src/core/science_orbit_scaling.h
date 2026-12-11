@@ -1002,7 +1002,7 @@ static bool choice_binary_observations(ScienceSpan question,ChoiceNumber ordered
             }
         }
         (void)orbit_binary_value_link(&tail);
-        ChoiceNumber value[2]={{0}};
+        ChoiceNumber value[2]={0};
         if (!orbit_binary_values(&tail,role,value,names,directed) || !label.begin || !directed) {
             invalid=true;
             continue;

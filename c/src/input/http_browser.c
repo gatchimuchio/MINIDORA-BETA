@@ -396,25 +396,6 @@ static bool required_id(const MdJson *json,int root,const char *key,const char *
     return true;
 }
 
-static bool positive_version(const MdJson *json,int root,unsigned *version)
-{
-    int node=md_json_get(json,root,"version");
-    if (node<0 || json->nodes[node].kind!=MD_JSON_NUMBER) return false;
-    const char *text=json->nodes[node].text;
-    size_t size=json->nodes[node].text_len;
-    size_t value=0;
-    if (!size) return false;
-    for (size_t i=0;i<size;++i) {
-        if (text[i]<'0' || text[i]>'9') return false;
-        size_t digit=(size_t)(text[i]-'0');
-        if (value>(2147483647u-digit)/10u) return false;
-        value=value*10u+digit;
-    }
-    if (!value) return false;
-    *version=(unsigned)value;
-    return true;
-}
-
 static bool positive_integer(const MdJson *json,int root,const char *key,unsigned *value)
 {
     int node=md_json_get(json,root,key);

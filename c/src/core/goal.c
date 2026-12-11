@@ -572,6 +572,7 @@ static MdStatus produce(Goal *g,GoalNode *q,int used[2],MdWriter *evidence,const
             memcpy(path,value_data(&g->storage,b),b->data_bytes);path[b->data_bytes]='\0';
             return g->reader(g->context,&g->storage,a->kind,id,path,&q->value,evidence,reason);
         }
+        break;
     case GOAL_SPECIALIZED:
         if (!b || a->kind!=MD_GOAL_TEXT || b->kind!=MD_GOAL_JSON ||
             !a->data_bytes || a->data_bytes>MD_ID_LIMIT ||

@@ -52,4 +52,4 @@ done
 "${CC:-cc}" $common_flags -c src/input/http_browser.c -o build/obj/http_browser.o
 "${AR:-ar}" rcs build/libminidora.a build/obj/*.o
 "${CC:-cc}" $common_flags -c src/main.c -o build/obj/main.o
-"${CC:-cc}" build/obj/main.o -Lbuild -lminidora $web_libs $jpeg_libs $icu_libs -lsqlite3 -o build/minidora
+"${CC:-cc}" build/obj/main.o -Lbuild -lminidora $web_libs $jpeg_libs $icu_libs -lsqlite3 -lm -o build/minidora

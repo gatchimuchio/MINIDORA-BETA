@@ -3,7 +3,7 @@ FROM ubuntu:24.04 AS build
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       build-essential ca-certificates libcurl4-openssl-dev libicu-dev libjpeg-dev pkg-config \
+       build-essential ca-certificates libcurl4-openssl-dev libicu-dev libjpeg-dev libsqlite3-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -15,7 +15,7 @@ FROM ubuntu:24.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive HOME=/tmp
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libcurl4t64 libicu74 libjpeg-turbo8 \
+    && apt-get install -y --no-install-recommends ca-certificates libcurl4t64 libicu74 libjpeg-turbo8 libsqlite3-0 \
     && useradd --system --uid 10001 --create-home --home-dir /nonexistent --shell /usr/sbin/nologin minidora \
     && rm -rf /var/lib/apt/lists/*
 
