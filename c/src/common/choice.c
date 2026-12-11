@@ -7,7 +7,8 @@ typedef enum {
     CHOICE_ALPHA_PERIOD,
     CHOICE_ALPHA_GROUP,
     CHOICE_NUMBER_PAREN,
-    CHOICE_NUMBER_PERIOD
+    CHOICE_NUMBER_PERIOD,
+    CHOICE_BULLET
 } ChoiceMarkerStyle;
 
 static bool choice_space(char ch)
@@ -23,10 +24,26 @@ static bool choice_letter(char ch, unsigned *index)
     return true;
 }
 
+static bool choice_line_prefix(const char *text, size_t at)
+{
+    while (at && text[at-1u]!='\n' && text[at-1u]!='\r') {
+        if (text[at-1u]!=' ' && text[at-1u]!='\t') return false;
+        --at;
+    }
+    return true;
+}
+
 static bool choice_marker(const char *text, size_t length, size_t at,
                           unsigned *index, ChoiceMarkerStyle *style, size_t *after)
 {
     if (at>=length) return false;
+    if ((text[at]=='-' || text[at]=='*') && length-at>=2u &&
+        (text[at+1u]==' ' || text[at+1u]=='\t') && choice_line_prefix(text,at)) {
+        *index=0u;
+        *style=CHOICE_BULLET;
+        *after=at+1u;
+        return true;
+    }
     char letter=text[at];
     if (letter=='(' && length-at>=4u && text[at+2u]==')' && choice_space(text[at+3u])) {
         if (!choice_letter(text[at+1u],index)) return false;
@@ -97,7 +114,8 @@ bool md_choice_text_parse(const char *text, size_t length, MdChoiceText *parsed)
                     parsed->count=1u;
                 }
             } else if (marker_style==style) {
-                if (label!=(unsigned)parsed->count || parsed->count==MD_CHOICE_LIMIT) return false;
+                if (parsed->count==MD_CHOICE_LIMIT ||
+                    (marker_style!=CHOICE_BULLET && label!=(unsigned)parsed->count)) return false;
                 parsed->options[parsed->count-1u].end=at;
                 parsed->options[parsed->count].begin=after;
                 ++parsed->count;
