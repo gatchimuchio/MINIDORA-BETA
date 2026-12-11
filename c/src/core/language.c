@@ -5666,6 +5666,7 @@ static bool bind_place_reference(const Sentence *sentence, size_t index, Clause 
 }
 
 enum { OMISSION_SLOT_LIMIT = 3 + CLAUSE_ARGUMENT_LIMIT };
+enum { OMISSION_ASSIGNMENT_LIMIT = 1u << OMISSION_SLOT_LIMIT };
 typedef struct {
     const Referent *current[OMISSION_SLOT_LIMIT], *result[OMISSION_SLOT_LIMIT];
     const Referent *consensus[OMISSION_SLOT_LIMIT];
@@ -5673,61 +5674,100 @@ typedef struct {
     bool found, prefer_roles;
 } OmissionSearch;
 
+typedef struct {
+    const Referent *consensus[OMISSION_SLOT_LIMIT];
+    unsigned matches, score, stable_roles;
+    bool found;
+} OmissionAssignmentState;
+
 static void search_omissions(const Discourse *discourse, Entity **roles, const RoleConstraint *allowed,
                              const unsigned expected_roles[OMISSION_SLOT_LIMIT], unsigned missing,
-                             size_t slot_count, size_t role,
-                             OmissionSearch *search) {
-    while (role < slot_count && !(missing & (1u << role))) ++role;
-    if (role == slot_count) {
-        if (!search->found || (search->prefer_roles && search->score > search->best_score)) {
-            search->found = true;
-            search->best_score = search->score;
-            search->matches = 0u;
-            if (search->prefer_roles) {
-                search->stable_roles = missing;
-                for (size_t i = 0; i < slot_count; ++i) search->consensus[i] = search->current[i];
-            }
-        }
-        if (!search->prefer_roles || search->score == search->best_score) {
-            if (search->prefer_roles) {
-                for (size_t i = 0; i < slot_count; ++i) {
-                    unsigned bit = 1u << i;
-                    if ((search->stable_roles & bit) && search->consensus[i] != search->current[i]) {
-                        search->stable_roles &= ~bit;
-                        search->consensus[i] = NULL;
-                    }
-                }
-            }
-            if (search->matches < 2u) {
-                for (size_t i = 0; i < slot_count; ++i) search->result[i] = search->current[i];
-                ++search->matches;
-            }
-        }
-        return;
-    }
-    for (size_t i = 0; i < discourse->count && (search->prefer_roles || search->matches < 2u); ++i) {
+                             size_t slot_count, OmissionSearch *search) {
+    OmissionSearch initial = *search;
+    OmissionAssignmentState states[OMISSION_ASSIGNMENT_LIMIT] = {0};
+    size_t state_count = (size_t)1u << slot_count;
+    states[0] = (OmissionAssignmentState){.matches=1u,.found=true};
+
+    for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
         /* A nominal attachment is not an unexpressed participant of another event. */
         if (candidate->anchor_only) continue;
-        /* A unique compatible participant is not enough to inherit a role.
-           In contextual mode, the preceding occurrence must have filled that
-           same role; otherwise a recipient can be mistaken for a new subject. */
-        if (search->prefer_roles && expected_roles[role] &&
-            !(candidate->roles & expected_roles[role])) continue;
         const Entity *entity = &candidate->entity;
-        if (argument_match(entity,allowed[role]) == ROLE_EXCLUDED) continue;
-        if (!role && !allowed[role].types && !candidate->subject && !participant_in_context(entity)) continue;
-        bool repeated = false;
-        for (size_t j = 0; j < slot_count; ++j) {
-            const Entity *other = search->current[j] ? &search->current[j]->entity : roles[j];
-            if (j != role && same_referent(entity,other,discourse->identity)) repeated = true;
+        unsigned eligible = 0u;
+        for (size_t role = 0; role < slot_count; ++role) {
+            unsigned bit = 1u << role;
+            if (!(missing & bit) ||
+                (initial.prefer_roles && expected_roles[role] &&
+                 !(candidate->roles & expected_roles[role])) ||
+                argument_match(entity,allowed[role]) == ROLE_EXCLUDED ||
+                (!role && !allowed[role].types && !candidate->subject &&
+                 !participant_in_context(entity))) continue;
+            bool repeated = false;
+            for (size_t j = 0; j < slot_count; ++j) {
+                const Entity *other = initial.current[j] ? &initial.current[j]->entity : roles[j];
+                if (j != role && same_referent(entity,other,discourse->identity)) {
+                    repeated = true;
+                    break;
+                }
+            }
+            if (!repeated) eligible |= bit;
         }
-        if (repeated) continue;
-        search->current[role] = candidate;
-        if (search->prefer_roles && (candidate->roles & expected_roles[role])) ++search->score;
-        search_omissions(discourse,roles,allowed,expected_roles,missing,slot_count,role+1,search);
-        if (search->prefer_roles && (candidate->roles & expected_roles[role])) --search->score;
-        search->current[role] = NULL;
+        if (!eligible) continue;
+
+        /* Each discourse referent is considered once, so an assignment cannot
+           consume it for two omitted roles. Descending masks keep this a 0/1
+           update instead of recursively enumerating every role permutation. */
+        for (size_t subset = state_count; subset-- > 0u;) {
+            OmissionAssignmentState source = states[subset];
+            if (!source.found) continue;
+            unsigned choices = eligible & missing & ~(unsigned)subset;
+            while (choices) {
+                unsigned bit = choices & (~choices + 1u);
+                choices &= ~bit;
+                size_t role = 0u;
+                while (!(bit & (1u << role))) ++role;
+                size_t combined = subset | bit;
+                OmissionAssignmentState *target = &states[combined];
+                unsigned score = source.score +
+                    (initial.prefer_roles && (candidate->roles & expected_roles[role]) ? 1u : 0u);
+                if (!target->found || (initial.prefer_roles && score > target->score)) {
+                    *target = source;
+                    target->found = true;
+                    target->matches = source.matches;
+                    target->score = score;
+                    target->stable_roles = source.stable_roles | bit;
+                    target->consensus[role] = candidate;
+                } else if (!initial.prefer_roles || score == target->score) {
+                    target->matches = target->matches + source.matches >= 2u ?
+                                      2u : target->matches + source.matches;
+                    if (initial.prefer_roles) {
+                        for (size_t j = 0; j < slot_count; ++j) {
+                            unsigned assigned = 1u << j;
+                            if (!(combined & assigned)) continue;
+                            const Referent *incoming = j == role ? candidate : source.consensus[j];
+                            bool incoming_stable = j == role || (source.stable_roles & assigned) != 0u;
+                            if (!(target->stable_roles & assigned) || !incoming_stable ||
+                                target->consensus[j] != incoming) {
+                                target->stable_roles &= ~assigned;
+                                target->consensus[j] = NULL;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    OmissionAssignmentState result = states[missing];
+    if (!result.found) return;
+    search->found = true;
+    search->matches = result.matches;
+    search->best_score = result.score;
+    search->stable_roles = result.stable_roles;
+    for (size_t role = 0; role < slot_count; ++role) {
+        const Referent *bound = initial.current[role];
+        search->result[role] = bound ? bound : result.consensus[role];
+        search->consensus[role] = bound ? bound : result.consensus[role];
     }
 }
 
@@ -5815,7 +5855,7 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         }
     }
     OmissionSearch search = seed;
-    search_omissions(discourse,slots,constraints,expected_roles,unresolved,slot_count,0,&search);
+    search_omissions(discourse,slots,constraints,expected_roles,unresolved,slot_count,&search);
     unsigned bind_roles = missing;
     if (search.matches != 1u) {
         if (!required) {
@@ -5825,7 +5865,7 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
             unsigned mandatory = required;
             OmissionSearch required_search = seed;
             if (required_search.current[0]) mandatory &= ~1u;
-            search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,0,&required_search);
+            search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,&required_search);
             if (required_search.matches != 1u) return false;
             search = required_search;
             bind_roles = mandatory;
