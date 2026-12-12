@@ -118,6 +118,7 @@ typedef struct {
     bool double_object;
     unsigned flags;
 } Verb;
+enum { ENGLISH_VERB_FORM_CAPACITY = 128 };
 typedef struct {
     const char *en, *link;
     unsigned roles, subject_types, object_types, link_types;
@@ -443,7 +444,7 @@ typedef struct {
     bool lexical_entities, semantic_roles, contextual_verb_selection;
     bool verb_argument_profiles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
-    bool composite_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
+    bool composite_predicates, multiword_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
     bool observations, nominal_relations, nominal_relation_chains;
     bool interaction_activity, dialogue_references, unbound_predicate_arguments;
@@ -534,11 +535,14 @@ static Slice token_span(const Slice *tokens, size_t first, size_t end) {
 static bool exact(Slice s, const char *key) {
     return key && s.bytes == strlen(key) && !memcmp(s.text,key,s.bytes);
 }
-static bool folded(Slice s, const char *key) {
-    if (!key || s.bytes != strlen(key)) return false;
-    for (size_t i = 0; i < s.bytes; ++i)
-        if (fold((unsigned char)s.text[i]) != fold((unsigned char)key[i])) return false;
+static bool folded_bytes(Slice s,const char *key,size_t bytes) {
+    if (!key || s.bytes!=bytes) return false;
+    for (size_t i=0;i<bytes;++i)
+        if (fold((unsigned char)s.text[i])!=fold((unsigned char)key[i])) return false;
     return true;
+}
+static bool folded(Slice s, const char *key) {
+    return key && folded_bytes(s,key,strlen(key));
 }
 typedef enum { DIALOGUE_WH_NONE, DIALOGUE_WH_ENTITY, DIALOGUE_WH_SITE,
                DIALOGUE_WH_TIME, DIALOGUE_WH_REASON, DIALOGUE_WH_MANNER,
@@ -1369,41 +1373,68 @@ static bool third_singular(const Entity *e) {
     return !e->head.plural && e->head.pronoun != &pronouns[P_I];
 }
 
-static void english_finite(char out[32], const Verb *verb, Tense tense, bool third) {
+static size_t english_lemma_head_length(const char *lemma) {
+    const char *space=lemma ? strchr(lemma,' ') : NULL;
+    return space ? (size_t)(space-lemma) : lemma ? strlen(lemma) : 0u;
+}
+
+static bool english_multiword_lemma(const char *lemma) {
+    return lemma && strchr(lemma,' ')!=NULL;
+}
+
+static bool folded_lemma_head(Slice word,const char *lemma) {
+    return lemma && folded_bytes(word,lemma,english_lemma_head_length(lemma));
+}
+
+static void english_finite(char out[ENGLISH_VERB_FORM_CAPACITY], const Verb *verb, Tense tense, bool third) {
+    if (!verb || !verb->en || !verb->past) { out[0]='\0'; return; }
     if (tense == PAST) {
         memcpy(out,verb->past,strlen(verb->past)+1);
         return;
     }
-    size_t n = strlen(verb->en);
-    memcpy(out,verb->en,n+1);
-    if (tense != PRESENT || !third) return;
+    size_t n=english_lemma_head_length(verb->en);
+    memcpy(out,verb->en,n);
+    out[n]='\0';
+    if (tense!=PRESENT || !third) {
+        memcpy(out+n,verb->en+n,strlen(verb->en+n)+1u);
+        return;
+    }
     char last = out[n-1], before = n > 1 ? out[n-2] : '\0';
     if (last == 'y' && !strchr("aeiou",before)) memcpy(out+n-1,"ies",4);
     else if (last == 'z' && (n < 2u || before != 'z')) memcpy(out+n,"zes",4);
     else if (last == 's' || last == 'x' || last == 'z' || last == 'o' ||
              (last == 'h' && (before == 'c' || before == 's'))) memcpy(out+n,"es",3);
     else memcpy(out+n,"s",2);
+    size_t inflected=strlen(out);
+    memcpy(out+inflected,verb->en+n,strlen(verb->en+n)+1u);
 }
 
-static void english_progressive(char out[32], const Verb *verb) {
+static void english_progressive(char out[ENGLISH_VERB_FORM_CAPACITY], const Verb *verb) {
+    if (!verb || !verb->en || !verb->past) { out[0]='\0'; return; }
     const char *base = verb->en;
-    size_t n = strlen(base);
+    size_t n=english_lemma_head_length(base);
     memcpy(out,base,n);
-    if (n >= 2 && base[n-2] == 'i' && base[n-1] == 'e') {
+    out[n]='\0';
+    bool ie_ending=n>=2 && base[n-2]=='i' && base[n-1]=='e';
+    if (ie_ending) {
         memcpy(out+n-2,"ying",5);
-        return;
-    }
-    if (n >= 2 && base[n-1] == 'e' && !strchr("eoy",base[n-2])) --n;
+        n+=2;
+    } else if (n >= 2 && base[n-1] == 'e' && !strchr("eoy",base[n-2])) --n;
     else if (n >= 3 && !strchr("aeiouwxy",base[n-1]) &&
              strchr("aeiou",base[n-2]) && !strchr("aeiou",base[n-3])) {
-        bool regular_double = strlen(verb->past) == n+3 && !memcmp(verb->past,base,n) &&
+        size_t past_head=english_lemma_head_length(verb->past);
+        bool same_tail=!strcmp(base+n,verb->past+past_head);
+        bool regular_double = same_tail && past_head == n+3 && !memcmp(verb->past,base,n) &&
                               verb->past[n] == base[n-1] && !strcmp(verb->past+n+1,"ed");
         size_t vowels = 0;
         for (size_t i = 0; i < n; ++i)
             if (strchr("aeiou",base[i]) && (!i || !strchr("aeiou",base[i-1]))) ++vowels;
         if (regular_double || vowels == 1) { out[n] = base[n-1]; ++n; }
     }
-    memcpy(out+n,"ing",4);
+    if (!ie_ending) memcpy(out+n,"ing",4);
+    size_t inflected=strlen(out);
+    size_t base_head=english_lemma_head_length(base);
+    memcpy(out+inflected,base+base_head,strlen(base+base_head)+1u);
 }
 
 static const struct { const char *ending, *a, *i, *ta, *te, *e; } japanese_forms[] = {
@@ -2313,6 +2344,7 @@ static bool verb_available(const Clause *clause, const Verb *verb, bool english)
     return (clause->aspectual || !(verb->flags & VB_NEW)) &&
            (clause->verbal_aspect || !(verb->flags & VB_VERBAL_NEW)) &&
            (clause->composite_predicates || !verb_parts_id(verb)) &&
+           (clause->multiword_predicates || !english_multiword_lemma(verb->en)) &&
            (!(verb->flags & (VB_ENTRY_ENCLOSED|VB_ENTRY_MOUNTED)) || (clause->transport_entry && english)) &&
            (!(verb->flags & VB_ENGLISH_ONLY) || english) && (!(verb->flags & VB_JAPANESE_ONLY) || !english);
 }
@@ -2491,7 +2523,38 @@ static bool predicate_words_match(const Slice *tokens, const char *const *words)
     return true;
 }
 
+static bool english_lexical_tail(const Slice *tokens,size_t n,size_t at,
+                                 const char *lemma,size_t *after) {
+    const char *word=lemma ? strchr(lemma,' ') : NULL;
+    if (!after) return false;
+    if (!word) { *after=at; return true; }
+    while (*word) {
+        while (*word==' ') ++word;
+        if (!*word) break;
+        const char *end=word;
+        while (*end && *end!=' ') ++end;
+        if (at>=n || !folded_bytes(tokens[at],word,(size_t)(end-word))) return false;
+        ++at;
+        word=end;
+    }
+    *after=at;
+    return true;
+}
+
 static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
+    if (!verb_parts_id(c->verb)) {
+        size_t arguments_at=at;
+        if (!english_lexical_tail(tokens,n,at,c->verb ? c->verb->en : NULL,&arguments_at)) return false;
+        if (c->extended && arguments_at<n) {
+            const Modifier *last=manner_english(tokens[n-1],c->dictionary_modifiers);
+            if (last) {
+                if (c->manner || c->negative) return false;
+                c->manner=last;
+                --n;
+            }
+        }
+        return english_argument_groups(tokens,n,arguments_at,NULL,c);
+    }
     if (c->extended && at < n) {
         const Modifier *last = manner_english(tokens[n-1],c->dictionary_modifiers);
         if (last) {
@@ -2500,7 +2563,6 @@ static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
             --n;
         }
     }
-    if (!verb_parts_id(c->verb)) return english_argument_groups(tokens,n,at,NULL,c);
     const PredicateParts *parts = verb_parts(c->verb);
     size_t before = predicate_word_count(parts->before), after = predicate_word_count(parts->after);
     if (after > n-at || !predicate_words_match(tokens+n-after,parts->after)) return false;
@@ -2880,6 +2942,7 @@ static bool english_state_aspect(Slice form, Slice word, bool auxiliary, Clause 
 
 static const char *english_participle(const Verb *verb);
 static bool english_participle_matches(const Verb *verb, Slice form);
+static bool english_participle_head_matches(const Verb *verb, Slice form);
 
 static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Clause *shared,
                                Clause *c) {
@@ -2942,19 +3005,20 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             (trial.ability || trial.subject.head.pronoun != &pronouns[P_IT])) continue;
         if (trial.progressive) {
             if (!(trial.verb->flags & VB_ACTIVITY)) continue;
-            char form_ing[32];
+            char form_ing[ENGLISH_VERB_FORM_CAPACITY];
             english_progressive(form_ing,trial.verb);
-            if (!folded(form,form_ing)) continue;
+            if (!folded_lemma_head(form,form_ing)) continue;
         } else if (trial.perfect) {
-            if (!english_participle_matches(trial.verb,form)) continue;
+            if (!english_participle_head_matches(trial.verb,form)) continue;
         } else if (has_aux) {
-            if (!folded(form,trial.verb->en)) continue;
+            if (!folded_lemma_head(form,trial.verb->en)) continue;
         } else {
-            char finite[32];
+            char finite[ENGLISH_VERB_FORM_CAPACITY];
             english_finite(finite,trial.verb,PRESENT,third_singular(&trial.subject));
-            bool present_form = folded(form,finite), past_form = folded(form,trial.verb->past);
+            bool present_form = folded_lemma_head(form,finite),
+                 past_form = folded_lemma_head(form,trial.verb->past);
             if (!(present_form || past_form)) continue;
-            if (shared && shared->verb && shared->negative && folded(form,trial.verb->en)) return false;
+            if (shared && shared->verb && shared->negative && folded_lemma_head(form,trial.verb->en)) return false;
             if (present_form && past_form) {
                 if (!trial.temporal_evidence && !trial.time) return false;
                 /* Today, this week and habitual periods can include the past
@@ -3001,7 +3065,7 @@ static bool parse_directive(Slice *tokens, size_t n, Clause *c) {
     const Verb *inventory = clause_verbs(c,&count);
     ClauseChoice choice = {0};
     for (size_t i = 0; i < count; ++i) {
-        if (!folded(form,inventory[i].en) || (inventory[i].flags & VB_AMBIENT) ||
+        if (!folded_lemma_head(form,inventory[i].en) || (inventory[i].flags & VB_AMBIENT) ||
             !verb_available(c,&inventory[i],true)) continue;
         Clause trial = *c;
         trial.verb = &inventory[i];
@@ -3059,6 +3123,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
                     .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
                     .strict_role_proof=o->strict_role_proof,
                     .composite_predicates=o->composite_predicates,
+                    .multiword_predicates=o->multiword_predicates,
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
                      .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
@@ -3454,6 +3519,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.argument_subtypes = o->argument_subtypes;
                 c.transport_entry = c.japanese_entry = o->transport_entry;
                 c.composite_predicates = o->composite_predicates;
+                c.multiword_predicates = o->multiword_predicates;
                 c.aspectual = o->aspectual;
                 c.verbal_aspect = o->verbal_aspect;
                 c.locative_references = o->locative_references;
@@ -4017,6 +4083,7 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .strict_role_proof=options->strict_role_proof,
                     .composite_predicates=options->composite_predicates,
+                    .multiword_predicates=options->multiword_predicates,
                      .nominal_relations=options->nominal_relations,
                      .nominal_relation_chains=options->nominal_relation_chains,
                      .interaction_activity=options->interaction_activity,
@@ -4765,7 +4832,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
             if (static_state) {
                 if (c->tense == FUTURE) word_space(w,"be");
             } else {
-                char finite[32];
+                char finite[ENGLISH_VERB_FORM_CAPACITY];
                 const Verb *verb = c->state_aspect == STATE_CHANGE ? &state_change : &state_persist;
                 english_finite(finite,verb,aux ? PRESENT : c->tense,!aux && third_singular(&c->subject));
                 word_space(w,finite);
@@ -4775,7 +4842,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
             if (c->tense == FUTURE) word_space(w,"be");
             word_space(w,verb_aspect(c->verb)->english_state);
         } else {
-            char finite[32];
+            char finite[ENGLISH_VERB_FORM_CAPACITY];
             if (perfect_event) {
                 if (c->tense == FUTURE) word_space(w,"have");
                 if (c->progressive) {
@@ -5915,11 +5982,12 @@ static const char *english_participle(const Verb *verb) {
             if (!strcmp(verb_participles[i].participle,verb->past)) return verb->past;
         return verb_participles[first].participle;
     }
-    size_t bytes = strlen(verb->past);
+    size_t bytes = english_lemma_head_length(verb->past);
     return bytes >= 2u && !strcmp(verb->past+bytes-2u,"ed") ? verb->past : NULL;
 }
 
 static bool english_participle_matches(const Verb *verb, Slice form) {
+    if (english_multiword_lemma(verb ? verb->en : NULL)) return false;
     size_t first, last;
     if (english_participle_range(verb,&first,&last)) {
         for (size_t i=first;i<last;++i)
@@ -5930,9 +5998,22 @@ static bool english_participle_matches(const Verb *verb, Slice form) {
     return participle && folded(form,participle);
 }
 
+static bool english_participle_head_matches(const Verb *verb,Slice form) {
+    if (!verb) return false;
+    size_t first,last;
+    if (english_participle_range(verb,&first,&last)) {
+        for (size_t i=first;i<last;++i)
+            if (folded_lemma_head(form,verb_participles[i].participle)) return true;
+        return false;
+    }
+    const char *participle=english_participle(verb);
+    return participle && folded_lemma_head(form,participle);
+}
+
 static bool english_verb_inflection_matches(const Verb *verb, Slice form)
 {
-    if (!verb->en || !verb->past || (verb->flags & VB_JAPANESE_ONLY)) return false;
+    if (!verb->en || !verb->past || english_multiword_lemma(verb->en) ||
+        (verb->flags & VB_JAPANESE_ONLY)) return false;
     char finite[32], progressive[32];
     english_finite(finite,verb,PRESENT,true);
     if (folded(form,finite) ||
@@ -6946,6 +7027,7 @@ static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const cha
                       .semantic_roles=options->semantic_roles,
                       .verb_argument_profiles=options->verb_argument_profiles,.aspectual=options->aspectual,
                       .composite_predicates=options->composite_predicates,
+                      .multiword_predicates=options->multiword_predicates,
                       .transport_entry=options->transport_entry,.verbal_aspect=options->verbal_aspect};
     size_t count = 0;
     const Verb *inventory = clause_verbs(&profile,&count), *found = NULL;

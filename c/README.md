@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r55 adds source-derived multiword English predicates to the shared bilingual grammar. It matches the inflected first word and the attested phrase tail as one predicate; C70.r156 enables the same path for current input, while older saved grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r54 resolves contextual quantity questions through the shared bilingual verb-role parser and the existing typed quantity projection. It answers only when one supported quantity maps uniquely to the requested role; ambiguous or absent values remain unresolved. C70.r155 enables this for current natural input while earlier input contracts keep their stored behavior. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C60 reuses valid previously acquired definition evidence through the same source reference returned for a new retrieval; the original request is reassessed against either result. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.

@@ -42,6 +42,8 @@ POS_CONJUGATION = {"V_U": "う", "V_KU": "く", "V_GU": "ぐ", "V_SU": "す",
                    "V_RU": "る", "V_ICHIDAN": "る", "V_SURU": "する",
                    "V_KURU": "来る", "V_IKU": "く"}
 ENGLISH_WORD = re.compile(r"[A-Za-z]+\Z")
+ENGLISH_PREDICATE = re.compile(r"[A-Za-z]+(?: [A-Za-z]+)*\Z")
+ENGLISH_VERB_FORM_CAPACITY = 128
 GRAMMAR_WORDS = {"be", "am", "is", "are", "was", "were", "do", "does", "did",
                  "have", "has", "had"}
 WORDNET_SOURCE = "https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz"
@@ -57,44 +59,70 @@ ROLE_TYPES = {
 
 
 def regular_past(word):
-    if word.endswith("e"):
-        return word + "d"
-    if len(word) > 2 and word.endswith("y") and word[-2] not in "aeiou":
-        return word[:-1] + "ied"
-    if word.endswith("c"):
+    head, separator, tail = word.partition(" ")
+    if head.endswith("e"):
+        past = head + "d"
+    elif len(head) > 2 and head.endswith("y") and head[-2] not in "aeiou":
+        past = head[:-1] + "ied"
+    elif head.endswith("c"):
         return None
-    if len(word) > 2 and word[-1] not in "aeiouwxy" and word[-2] in "aeiou" and word[-3] not in "aeiou":
+    elif len(head) > 2 and head[-1] not in "aeiouwxy" and head[-2] in "aeiou" and head[-3] not in "aeiou":
         return None
-    return word + "ed"
+    else:
+        past = head + "ed"
+    return check_english_verb_form(past + (separator + tail if separator else ""))
 
 
 def regular_third_person(word):
-    if word.endswith("y") and len(word) > 1 and word[-2] not in "aeiou":
-        return word[:-1] + "ies"
-    if word.endswith("z") and not word.endswith("zz"):
-        return word + "zes"
-    if word.endswith(("s", "x", "z", "o", "ch", "sh")):
-        return word + "es"
-    return word + "s"
+    head, separator, tail = word.partition(" ")
+    if head.endswith("y") and len(head) > 1 and head[-2] not in "aeiou":
+        present = head[:-1] + "ies"
+    elif head.endswith("z") and not head.endswith("zz"):
+        present = head + "zes"
+    elif head.endswith(("s", "x", "z", "o", "ch", "sh")):
+        present = head + "es"
+    else:
+        present = head + "s"
+    return present + (separator + tail if separator else "")
+
+
+def check_english_verb_form(word):
+    if len(word) + 4 >= ENGLISH_VERB_FORM_CAPACITY:
+        raise ValueError("English verb form exceeds the fixed C parser buffer")
+    return word
 
 
 def unambiguous_irregular_past(word, forms):
     # WordNet records surface-to-lemma links without tense labels. Remove the
     # productive present/progressive forms and the common -en participle form;
     # use an irregular surface only when one past-like candidate remains.
-    third_person = regular_third_person(word)
-    candidates = {form for form in forms.get(word, ())
-                  if form != word and form != third_person and
-                  not form.endswith("ing") and not form.endswith("en")}
+    head, separator, tail = word.partition(" ")
+    third_person = regular_third_person(head)
+    candidates = set()
+    for form in set(forms.get(word, ())) | set(forms.get(head, ())):
+        form_head, form_separator, form_tail = form.partition(" ")
+        if form_separator and (not separator or form_tail != tail):
+            continue
+        if form_head == head or form_head == third_person or form_head.endswith(("ing", "en")):
+            continue
+        candidates.add(form_head)
     if len(candidates) == 1:
-        return next(iter(candidates))
+        return check_english_verb_form(next(iter(candidates)) +
+                                       (separator + tail if separator else ""))
     return None
+
+
+def past_form(word, irregular, inflections):
+    head = word.partition(" ")[0]
+    if word in irregular or head in irregular:
+        return unambiguous_irregular_past(word, inflections)
+    return regular_past(word)
 
 
 def curated_forms(language_source, frame_source):
     source = language_source.read_text(encoding="utf-8")
     frames = frame_source.read_text(encoding="utf-8")
-    english, japanese, contextual_japanese_pairs = set(), set(), set()
+    english, japanese, contextual_japanese_pairs, curated_phrases = set(), set(), set(), set()
     pairs = set()
     for match in re.finditer(r'LEGACY_VERB\("([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', source):
         english.add(match.group(1).lower())
@@ -104,10 +132,25 @@ def curated_forms(language_source, frame_source):
     block = re.search(r"static const Verb contextual_verbs\[\]\s*=\s*\{(.*?)\n\};", frames, re.S)
     if not block:
         raise ValueError("contextual verb frame table was not found")
+    parts_block = re.search(r"static const PredicateParts predicate_parts\[\]\s*=\s*\{(.*?)\n\};", source, re.S)
+    if not parts_block:
+        raise ValueError("predicate part table was not found")
+    predicate_parts = {}
+    for line in parts_block.group(1).splitlines():
+        match = re.match(r"\s*\[(PARTS_[A-Z_]+)\]\s*=\s*\{\{([^}]*)\},\{([^}]*)\}", line)
+        if match:
+            before = re.findall(r'"([^"\\]+)"', match.group(2))
+            after = re.findall(r'"([^"\\]+)"', match.group(3))
+            predicate_parts[match.group(1)] = before + after
     for line in block.group(1).splitlines():
         match = re.match(r'\s*\{"([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', line)
         if not match:
             continue
+        parts_match = re.search(r"VERB_PARTS\((PARTS_[A-Z_]+)\)", line)
+        if parts_match and parts_match.group(1) in predicate_parts:
+            phrase = " ".join([match.group(1).lower(), *predicate_parts[parts_match.group(1)]])
+            if " " in phrase:
+                curated_phrases.add(phrase)
         flags = line.split("}", 1)[0]
         if "VB_JAPANESE_ONLY" not in flags:
             english.add(match.group(1).lower())
@@ -127,12 +170,18 @@ def curated_forms(language_source, frame_source):
                 pairs.add((english_match.group(1).lower(), past_match.group(1).lower()))
             if japanese_match:
                 japanese.add(japanese_match.group(1))
-    return english, japanese, pairs, contextual_japanese_pairs
+    return english, japanese, pairs, contextual_japanese_pairs, curated_phrases
 
 
 def english_verb_form_index(source, expected_sha, supported_pairs):
     source_sha = checked_digest(source, expected_sha)
     forms = defaultdict(set)
+    supported_heads = defaultdict(list)
+    for base, past in supported_pairs:
+        base_head, _, base_tail = base.partition(" ")
+        past_head, _, past_tail = past.partition(" ")
+        if base_tail == past_tail:
+            supported_heads[(base_head, past_head)].append((base, past, base_tail))
 
     def variants(value):
         return {part.strip().lower() for part in value.split("/")
@@ -150,9 +199,10 @@ def english_verb_form_index(source, expected_sha, supported_pairs):
             if not participles:
                 continue
             for past in variants(row["past_simple"] or ""):
-                key = (base, past)
-                if key in supported_pairs:
-                    forms[key].update(participles)
+                for full_base, full_past, tail in supported_heads.get((base, past), ()):
+                    suffix = " " + tail if tail else ""
+                    forms[(full_base, full_past)].update(
+                        check_english_verb_form(participle + suffix) for participle in participles)
     return source_sha, forms
 
 
@@ -197,9 +247,11 @@ def wordnet_verbs(wordnet_source):
             for line in stream:
                 parts = line.decode("ascii").split()
                 if len(parts) > 1:
+                    form = parts[0].replace("_", " ")
                     for lemma in parts[1:]:
+                        lemma = lemma.replace("_", " ")
                         irregular.add(lemma)
-                        inflections[lemma].add(parts[0])
+                        inflections[lemma].add(form)
         frame_text = {}
         with archive.extractfile(frames_file) as stream:
             for line in stream:
@@ -349,9 +401,7 @@ def contextual_japanese_candidates(pairs, by_japanese, profiles, irregular, infl
             profile = verb_argument_profile(profiles.get(english, []))
             if not any(profile[:2]) and profile[3:] == ("0", "0"):
                 break
-            past = regular_past(english)
-            if english in irregular:
-                past = unambiguous_irregular_past(english, inflections)
+            past = past_form(english,irregular,inflections)
             if not past:
                 break
             projected.append((key, transitive, profile, past))
@@ -402,9 +452,7 @@ def contextual_english_candidates(pairs, by_english, sense_glosses, sense_profil
             profile = verb_argument_profile(frames)
             if not frames or not (any(profile[:3]) or profile[3:] != ('0','0')):
                 break
-            past = regular_past(english)
-            if english in irregular:
-                past = unambiguous_irregular_past(english,inflections)
+            past = past_form(english,irregular,inflections)
             if not past:
                 break
             projected.append((key,pairs[key],profile,past))
@@ -437,7 +485,8 @@ def curated_role_profiles(curated_verbs, profiles):
     return projected
 
 
-def collect(source, english_verbs, irregular, inflections, curated_en, curated_ja):
+def collect(source, english_verbs, irregular, inflections, curated_en, curated_ja,
+            curated_phrases):
     pairs = defaultdict(int)
     sense_glosses = defaultdict(set)
     counters = defaultdict(int)
@@ -473,12 +522,15 @@ def collect(source, english_verbs, irregular, inflections, curated_en, curated_j
                            if node.get(XML_LANG, "eng") == "eng" and not node.get("g_type")}
                 verb_glosses = set()
                 for gloss in glosses:
+                    gloss = " ".join((gloss or "").split())
                     if gloss and gloss.startswith("to "):
                         gloss = gloss[3:]
-                    if not gloss or not ENGLISH_WORD.fullmatch(gloss):
+                    if not gloss or not ENGLISH_PREDICATE.fullmatch(gloss):
                         continue
                     english = gloss.lower()
-                    if english in GRAMMAR_WORDS or english not in english_verbs:
+                    check_english_verb_form(english)
+                    if (english.partition(" ")[0] in GRAMMAR_WORDS or english in curated_phrases or
+                            english not in english_verbs):
                         continue
                     verb_glosses.add(english)
                 gloss_context = frozenset(verb_glosses)
@@ -503,9 +555,7 @@ def collect(source, english_verbs, irregular, inflections, curated_en, curated_j
     for english, (japanese, conjugation) in english_unique.items():
         if english in curated_en:
             continue
-        past = regular_past(english)
-        if english in irregular:
-            past = unambiguous_irregular_past(english,inflections)
+        past = past_form(english,irregular,inflections)
         if not past:
             continue
         flags = "VB_ENGLISH_ONLY" if japanese not in japanese_unique or japanese in curated_ja else "0"
@@ -514,9 +564,7 @@ def collect(source, english_verbs, irregular, inflections, curated_en, curated_j
     for japanese, (english, conjugation) in japanese_unique.items():
         if japanese in curated_ja or english in curated_en:
             continue
-        past = regular_past(english)
-        if english in irregular:
-            past = unambiguous_irregular_past(english,inflections)
+        past = past_form(english,irregular,inflections)
         if not past:
             continue
         flags = "VB_JAPANESE_ONLY" if english not in english_unique or english in curated_en else "0"
@@ -556,11 +604,11 @@ def main():
     args = parser.parse_args()
     source_sha = checked_digest(args.source, args.sha256)
     wordnet_sha = checked_digest(args.wordnet, args.wordnet_sha256)
-    curated_en, curated_ja, curated_pairs, contextual_japanese_pairs = curated_forms(
+    curated_en, curated_ja, curated_pairs, contextual_japanese_pairs, curated_phrases = curated_forms(
         args.language_source, args.frame_source)
     english_verbs, irregular, inflections, profiles, sense_profiles, synset_lemmas = wordnet_verbs(args.wordnet)
     edition, pairs, by_english, by_japanese, rows, counters, sense_glosses = collect(
-        args.source, english_verbs, irregular, inflections, curated_en, curated_ja)
+        args.source, english_verbs, irregular, inflections, curated_en, curated_ja, curated_phrases)
     rows = apply_argument_profiles(rows, profiles)
     japanese_candidates, japanese_candidate_groups = contextual_japanese_candidates(
         pairs, by_japanese, profiles, irregular, inflections, contextual_japanese_pairs)
@@ -575,19 +623,20 @@ def main():
         args.english_forms, args.english_forms_sha256, supported_pairs)
     participle_data = args.output / "verb-participles.inc"
     emit_verb_participles(participle_data, participles)
-    identity = sha256(f"jmdict-verb-p8\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
+    identity = sha256(f"jmdict-verb-p9\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
                                separators=(",", ":")).encode())
     identity.update("\n".join(sorted(curated_en)).encode())
     identity.update("\n".join(sorted(curated_ja)).encode())
+    identity.update("\n".join(sorted(curated_phrases)).encode())
     identity.update(json.dumps(role_profiles, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key, value) for key, value in japanese_candidates.items()),
                                separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key, value) for key, value in english_candidates.items()),
                                separators=(",", ":")).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p8"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p9"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     role_data = args.output / "verb-role-profiles.inc"

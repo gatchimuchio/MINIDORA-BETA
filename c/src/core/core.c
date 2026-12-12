@@ -14148,6 +14148,8 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
         .reader_commas = (ctx->grammar >= MD_INPUT_C50_R10), .sense_alignment = (ctx->grammar >= MD_INPUT_C50_R10),
         .conditional_inflection = (ctx->grammar >= MD_INPUT_C50_R11), .argument_subtypes = (ctx->grammar >= MD_INPUT_C50_R12),
         .transport_entry = (ctx->grammar >= MD_INPUT_C50_R13), .composite_predicates = (ctx->grammar >= MD_INPUT_C50_R14),
+        .multiword_predicates = ((ctx->grammar >= MD_INPUT_C50_R55 && ctx->grammar < MD_INPUT_C70_R1) ||
+                                 ctx->grammar >= MD_INPUT_C70_R156),
         .equivalent_labels = (ctx->grammar >= MD_INPUT_C50_R14), .nominal_relations = (ctx->grammar >= MD_INPUT_C50_R16),
         .nominal_relation_chains = c50_compositional_completion || ctx->grammar >= MD_INPUT_C70_R98,
         .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19), .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25),
