@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C70 r164 preserves a typed multi-clause current document when a legacy parser yields only one clause. It requires each clause to have an ordered, non-overlapping source span and a resolved type; unresolved parts keep the existing fallback path. Single-clause and earlier grammar precedence remain unchanged. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C70 r163 keeps a fully typed current surface result ahead of the older generic-parser fallback. This preserves operation identity and bindings, including unit conversion, when a legacy recognizer would reinterpret an imperative as generic format conversion. Earlier grammar revisions retain their recorded precedence. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50 R69 and C70 R162 route source-taking follow-ups through one typed context path. The session selects the latest active judgment or evidence record within the current topic, and the request JSONL preserves the matching reference type and ID. Earlier grammar revisions retain judgment-only binding. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

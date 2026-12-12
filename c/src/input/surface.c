@@ -8429,6 +8429,19 @@ static bool parse_document(const char *text, size_t bytes, MdSurfaceProfile prof
     return parse_document_versioned(text,bytes,profile,out);
 }
 
+static bool typed_compound(const MdSurfaceDocument *document,size_t bytes)
+{
+    if (!document || document->count<2u || document->count>MD_SURFACE_CLAUSES) return false;
+    size_t previous_end=0u;
+    for (size_t i=0;i<document->count;++i) {
+        const MdSurface *clause=&document->clauses[i];
+        if (clause->kind==MD_SURFACE_NONE || clause->span.begin>=clause->span.end ||
+            clause->span.end>bytes || clause->span.begin<previous_end) return false;
+        previous_end=clause->span.end;
+    }
+    return true;
+}
+
 static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
 {
     const char *text=input.source;
@@ -11109,6 +11122,12 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     }
     MdSurfaceDocument legacy={0};
     bool has_legacy=(contains_chat || multiline) && parse_c70_legacy(text,bytes,47u,&legacy);
+    /* Keep every typed part when one legacy candidate can represent only one clause. */
+    if (revision>=164u && parsed && has_legacy && legacy.count==1u &&
+        typed_compound(&request,bytes)) {
+        *out=request;
+        return true;
+    }
     bool legacy_context_free_event=has_legacy && legacy.count==1u &&
         legacy.clauses[0].kind==MD_SURFACE_EVENT && !legacy.clauses[0].subject.end &&
         !legacy.clauses[0].action.end && !legacy.clauses[0].focus.end &&
