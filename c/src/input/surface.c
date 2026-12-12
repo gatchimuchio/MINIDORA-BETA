@@ -5428,12 +5428,13 @@ static bool explicit_web_source(Cursor c, MdSurface *out)
 {
     (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
+    bool direct_source=c.profile.c50_revision>=65u || c.profile.c70_revision>=49u;
     bool leading_verb = take_word(&c,"fetch") || take_word(&c,"retrieve") ||
-                        (c.profile.c70_revision >= 49 && take_phrase(&c,"取得"));
+                        (direct_source && take_phrase(&c,"取得"));
     MdSurfaceSpan span;
     if (peek(&c) == QUOTE) span = c.tokens[c.at++].span;
     else {
-        if (c.profile.c70_revision < 49 || !leading_verb || c.at == c.end) return false;
+        if (!direct_source || !leading_verb || c.at == c.end) return false;
         span = (MdSurfaceSpan){c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
         c.at = c.end;
     }
@@ -7478,9 +7479,12 @@ static bool clause(Cursor c, MdSurface *out)
     if (c.profile.c70_revision >= 3 && (web_dialogue_request(c,out) || saved_news_request(c,out) ||
                        article_followup_request(c,out))) return true;
     /* Prefer complete operation and target bindings over broad capability recognition. */
-    if (c.profile.c70_revision && (explicit_web_source(c,out) || conversion_request(c,out) ||
-                  (c.profile.c70_revision >= 4 && exact_reference(c,out)) || exact_calculation(c,out) ||
-                  save_result_request(c,out) || csv_request(c,out))) return true;
+    if ((c.profile.c50_revision >= 65u || c.profile.c70_revision) &&
+        explicit_web_source(c,out)) return true;
+    if (c.profile.c70_revision &&
+        (conversion_request(c,out) ||
+         (c.profile.c70_revision >= 4 && exact_reference(c,out)) || exact_calculation(c,out) ||
+         save_result_request(c,out) || csv_request(c,out))) return true;
     if (c.profile.c70_revision >= 2 && specialized_request(c,out)) return true;
     if (dialogue_since(&c,30u) && quantity_relation_story(c,out)) return true;
     if (dialogue_since(&c,15u) && quantity_story(c,out)) return true;

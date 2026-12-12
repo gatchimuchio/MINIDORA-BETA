@@ -728,7 +728,8 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     if (!md_web_url_allowed(requested,host)) return replay == NULL;
     access->host = host;
     access->url = requested;
-    bool routed=!replay || grammar>=MD_INPUT_C70_R52 || md_json_get(&stored,metadata,"転送許可")>=0;
+    bool routed=!replay || md_input_supports_routed_web_retrieval(grammar) ||
+                 md_json_get(&stored,metadata,"転送許可")>=0;
     if (routed &&
         !web_route_hosts(s,replay ? &stored : NULL,metadata,requested,access)) return false;
     for (size_t i = s->accepted_turns; i != 0; --i) {

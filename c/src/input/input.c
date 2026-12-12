@@ -75,6 +75,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R62] = MD_INPUT_VERSION_C50_R62,
     [MD_INPUT_C50_R63] = MD_INPUT_VERSION_C50_R63,
     [MD_INPUT_C50_R64] = MD_INPUT_VERSION_C50_R64,
+    [MD_INPUT_C50_R65] = MD_INPUT_VERSION_C50_R65,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1887,6 +1888,12 @@ bool md_input_supports_contextual_result_selection(MdInputGrammar grammar)
 {
     return (grammar >= MD_INPUT_C50_R61 && grammar < MD_INPUT_C70_R1) ||
            (grammar >= MD_INPUT_C70_R116 && grammar <= MD_INPUT_CURRENT);
+}
+
+bool md_input_supports_routed_web_retrieval(MdInputGrammar grammar)
+{
+    return (grammar >= MD_INPUT_C50_R65 && grammar < MD_INPUT_C70_R1) ||
+           grammar >= MD_INPUT_C70_R52;
 }
 
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
