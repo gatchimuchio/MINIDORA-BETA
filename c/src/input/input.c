@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
+static unsigned grammar_revision(MdInputGrammar grammar);
+
 static const char *const input_versions[] = {
     [MD_INPUT_C40_R1] = MD_INPUT_VERSION,
     [MD_INPUT_C40_R2] = MD_INPUT_VERSION_R2,
@@ -239,6 +241,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R164] = MD_INPUT_VERSION_C70_R164,
     [MD_INPUT_C70_R165] = MD_INPUT_VERSION_C70_R165,
     [MD_INPUT_C70_R166] = MD_INPUT_VERSION_C70_R166,
+    [MD_INPUT_C70_R167] = MD_INPUT_VERSION_C70_R167,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -566,8 +569,9 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     bool typed_context_source=md_input_supports_typed_context_source(grammar);
     bool legacy_context_source=(grammar >= MD_INPUT_C50_R68 && grammar < MD_INPUT_C70_R1) ||
                                grammar >= MD_INPUT_C70_R87;
+    unsigned c70_revision=grammar>=MD_INPUT_C70_R1 ? grammar_revision(grammar) : 0u;
     if ((typed_context_source || legacy_context_source) && clause->kind==MD_SURFACE_CHAT &&
-        !clause->referenced_operation && md_surface_chat_source_operation(clause->operation) &&
+        !clause->referenced_operation && md_surface_chat_source_operation(clause->operation,c70_revision) &&
         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
         bool explicit_result=clause->object.end>clause->object.begin;
         if (part && (explicit_result || clause->after_previous))

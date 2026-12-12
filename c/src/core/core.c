@@ -170,12 +170,14 @@ static bool meaning_collect_quantities(MdKnowledge *knowledge, const char *text,
 
 static bool contextual_answer_text(MdKnowledge *knowledge,const char *statement,size_t statement_bytes,
                                    const char *question,size_t question_bytes,unsigned features,
-                                   char *out,size_t capacity) {
+                                   char *out,size_t capacity,
+                                   MdLanguageContextualAnswer *answer_detail) {
     if (!out || !capacity) return false;
     out[0]='\0';
     MdLanguageContextualAnswer answer={0};
     if (!md_language_contextual_answer(statement,statement_bytes,question,question_bytes,
                                        features,out,capacity,&answer)) return false;
+    if (answer_detail) *answer_detail=answer;
     if (answer.kind!=MD_LANGUAGE_CONTEXTUAL_ANSWER_QUANTITY) return out[0]!='\0';
     if (!statement || answer.source_begin>=answer.source_end ||
         answer.source_end>statement_bytes) return false;
@@ -2071,7 +2073,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                 if (contextual_answer_text(ctx->knowledge,statement,statement_bytes,
                                            ctx->source+ctx->begin,ctx->end-ctx->begin,
                                            md_input_contextual_question_features(ctx->grammar),
-                                           response,sizeof response)) {
+                                           response,sizeof response,NULL)) {
                     MdWriter answer={details->quote,0,sizeof details->quote,true};
                     md_write(&answer,"{\"種別\":\"文\",\"本文\":");
                     md_quote_n(&answer,response,strlen(response));
@@ -2477,6 +2479,16 @@ static bool assign_original_chat_source(const RequestContext *ctx,const MdRecord
         if (assign_original_chat_source_wire(ctx,record->origin_wire,wanted,source)) return true;
     }
     return false;
+}
+
+static bool reusable_evidence_fresh(const RequestContext *ctx,const MdJson *saved)
+{
+    int body=field(saved,0,"本体");
+    if (!str_is(saved,field(saved,body,"情報源区分"),"外部取得")) return true;
+    int receipt=field(saved,body,"取得"), stamp=field(saved,receipt,"取得時点");
+    return ctx->reference_time && nonempty_string(saved,stamp) &&
+           md_web_fresh(saved->nodes[stamp].text,ctx->reference_time,
+                        MD_WEB_DEFAULT_FRESHNESS_SECONDS);
 }
 
 static MdStatus chat_judgment_source(const RequestContext *ctx,const MdRecorded *owner,
@@ -15392,17 +15404,60 @@ static MdStatus project_document_judgment(const RequestContext *ctx,const char *
     return MD_OK;
 }
 
+static MdStatus contextual_evidence_answer(const RequestContext *ctx,const MdJson *j,int target,
+                                           DecisionDetails *details,const char **reason)
+{
+    ChatSource source={0};
+    MdStatus selected=chat_source(ctx,j,target,&source,details,reason);
+    if (selected!=MD_OK || !source.text) return selected;
+    if (!reusable_evidence_fresh(ctx,&source.saved)) {
+        *reason="WEB_EVIDENCE_EXPIRED";
+        return MD_OK;
+    }
+    if (source.begin>=source.end || source.end>source.length) {
+        *reason="CHAT_CONTEXT_UNAVAILABLE";
+        return MD_OK;
+    }
+    const char *statement=source.text+source.begin;
+    size_t statement_bytes=source.end-source.begin;
+    char answer[MD_LANGUAGE_PIECE_CAP];
+    MdLanguageContextualAnswer detail={0};
+    if (!contextual_answer_text(ctx->knowledge,statement,statement_bytes,
+                                ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                md_input_contextual_question_features(ctx->grammar),
+                                answer,sizeof answer,&detail) ||
+        detail.source_begin>=detail.source_end || detail.source_end>statement_bytes) {
+        *reason="CHAT_CONTEXT_UNAVAILABLE";
+        return MD_OK;
+    }
+    MdWriter writer={details->quote,0,sizeof details->quote,true};
+    md_write(&writer,"{\"種別\":\"一覧\",\"項目\":[{\"種別\":\"文\",\"本文\":");
+    md_quote_n(&writer,answer,strlen(answer));
+    md_write(&writer,"},");
+    quote_block(&writer,statement,detail.source_begin,detail.source_end,
+                source.id,source.citation,false,&source.saved);
+    md_write(&writer,"]}");
+    if (!writer.ok) return MD_ERROR;
+    details->content_id=source.id;
+    *reason="CHAT_CONTEXTUAL_ANSWER";
+    return MD_OK;
+}
+
 static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *j, int op,
                                       DecisionDetails *details, const char **reason) {
     int target=field(j,op,"参照"), display=field(j,op,"表示");
+    bool judgment_target=str_is(j,field(j,target,"種別"),"判断");
+    bool evidence_target=str_is(j,field(j,target,"種別"),"資料") &&
+                         ctx->grammar>=MD_INPUT_C70_R167;
     if (!object_size(j,op,4u) || !object_size(j,target,1u) ||
-        !str_is(j,field(j,target,"種別"),"判断") || !object_size(j,display,0u))
+        (!judgment_target && !evidence_target) || !object_size(j,display,0u))
         return MD_REJECTED;
 
     if (!ctx->source || ctx->begin>=ctx->end || ctx->end>ctx->source_len) {
         *reason="CHAT_CONTEXT_UNAVAILABLE";
         return MD_OK;
     }
+    if (evidence_target) return contextual_evidence_answer(ctx,j,target,details,reason);
     bool contextual_conversation=ctx->natural_input && ctx->grammar>=MD_INPUT_C50_R60 &&
                                  ctx->grammar<MD_INPUT_C70_R1;
     bool polar_query=ctx->natural_input && ctx->grammar>=MD_INPUT_C50_R59 &&
@@ -15439,11 +15494,21 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
                                     origin.nodes[prior_text].text_len,
                                     ctx->source+ctx->begin,ctx->end-ctx->begin,
                                     md_input_contextual_question_features(ctx->grammar),
-                                    answer,sizeof answer)) continue;
+                                    answer,sizeof answer,NULL)) continue;
         prior=candidate;
         break;
     }
     if (!prior) {
+        if (ctx->grammar>=MD_INPUT_C70_R167) {
+            const char *source_reason=NULL;
+            MdStatus source_status=contextual_evidence_answer(ctx,j,target,details,&source_reason);
+            if (source_status!=MD_OK) return source_status;
+            if (source_reason && strcmp(source_reason,"CHAT_TARGET_MISSING") &&
+                strcmp(source_reason,"CHAT_TARGET_UNSUPPORTED")) {
+                *reason=source_reason;
+                return MD_OK;
+            }
+        }
         *reason="CHAT_CONTEXT_UNAVAILABLE";
         return MD_OK;
     }
@@ -15793,8 +15858,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
                    md_web_catalog_article(doc.source->text,doc.text->text,doc.text->text_len,&entry) &&
                    md_web_title_equal(entry.title,term);
         if (!found) continue;
-        if (!r->active || !md_web_fresh(saved.nodes[stamp].text,ctx->reference_time,
-                                       MD_WEB_DEFAULT_FRESHNESS_SECONDS)) break;
+        if (!r->active || !reusable_evidence_fresh(ctx,&saved)) break;
         char contextual_answer[MD_LANGUAGE_PIECE_CAP];
         bool contextual=false;
         unsigned contextual_feature=!strcmp(action,"理由") ? MD_LANGUAGE_CONTEXT_REASON_QUESTION :

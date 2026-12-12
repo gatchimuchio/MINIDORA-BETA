@@ -2878,6 +2878,9 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
     }
     if (!strcmp(reason,"WEB_SOURCE_UNAVAILABLE"))
         return md_copy(english ? "No usable source was acquired." : "使える原典を取得できませんでした。");
+    if (!strcmp(reason,"WEB_EVIDENCE_EXPIRED"))
+        return md_copy(english ? "The earlier web source is outside its reuse period. Name the subject to request a fresh source." :
+                                 "前に取得したWeb資料は再利用できる期間を過ぎています。新しい資料を取得するため、主題を指定してください。");
     if (!strcmp(reason,"CHAT_CONTEXT_UNAVAILABLE"))
         return md_copy(english ? "I couldn't link that question to a clear earlier topic. Please name the subject or statement you want to discuss." :
                                  "質問を前の話題に結び付けられませんでした。説明してほしい対象や発言を教えてください。");

@@ -7726,6 +7726,16 @@ bool md_language_polar_question(const char *source,size_t bytes)
            direct_polar_question_clause(&node->clause);
 }
 
+static bool contextual_answer_span(const char *statement,size_t bytes,const SentenceNode *node,
+                                   size_t *begin,size_t *end)
+{
+    size_t start=(size_t)(node->source.text-statement);
+    if (start>bytes || node->source.bytes>bytes-start) return false;
+    *begin=start;
+    *end=start+node->source.bytes;
+    return *end>*begin;
+}
+
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
                                   unsigned contextual_questions,
@@ -7867,6 +7877,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 answer_reason[0]=answer_manner[0]='\0';
             }
             if (polar_question) {
+                if (!found && !contextual_answer_span(statement,statement_bytes,node,
+                                                       &answer_source_begin,&answer_source_end)) return false;
                 bool supported=candidate->negative==current_asked->negative;
                 if (found && polar_supported!=supported) return false;
                 polar_supported=supported;
@@ -7877,6 +7889,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             if (current_time) {
                 if (candidate->time==TIME_NONE) continue;
                 if (found && answer_time!=candidate->time) return false;
+                if (!found && !contextual_answer_span(statement,statement_bytes,node,
+                                                       &answer_source_begin,&answer_source_end)) return false;
                 answer_time=candidate->time;
                 answer_source_english=source_english;
                 found=true;
@@ -7892,6 +7906,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 }
                 if (manner_missing) return false;
                 if (found && strcmp(answer_manner,phrase)) return false;
+                if (!found && !contextual_answer_span(statement,statement_bytes,node,
+                                                       &answer_source_begin,&answer_source_end)) return false;
                 if (!found) memcpy(answer_manner,phrase,strlen(phrase)+1u);
                 found=true;
                 continue;
@@ -7913,6 +7929,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 write_sentence(&rendered,&sentence,reason_node,&response_grammar,JOIN_NONE,true,true,false);
                 if (!rendered.ok || !rendered.len) return false;
                 if (found && strcmp(answer_reason,phrase)) return false;
+                if (!found && !contextual_answer_span(statement,statement_bytes,node,
+                                                       &answer_source_begin,&answer_source_end)) return false;
                 if (!found) memcpy(answer_reason,phrase,rendered.len+1u);
                 answer_source_english=source_english;
                 found=true;
@@ -7922,10 +7940,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 if (found) return false;
                 quantity_answer=true;
                 answer_role=0u;
-                answer_source_begin=(size_t)(node->source.text-statement);
-                if (answer_source_begin>statement_bytes ||
-                    node->source.bytes>statement_bytes-answer_source_begin) return false;
-                answer_source_end=answer_source_begin+node->source.bytes;
+                if (!contextual_answer_span(statement,statement_bytes,node,
+                                            &answer_source_begin,&answer_source_end)) return false;
                 found=true;
                 continue;
             }
@@ -7942,10 +7958,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             answer_source_english=source_english;
             quantity_answer=current_question_kind==DIALOGUE_WH_QUANTITY;
             answer_role=current_role;
-            answer_source_begin=(size_t)(node->source.text-statement);
-            if (answer_source_begin>statement_bytes ||
-                node->source.bytes>statement_bytes-answer_source_begin) return false;
-            answer_source_end=answer_source_begin+node->source.bytes;
+            if (!contextual_answer_span(statement,statement_bytes,node,
+                                        &answer_source_begin,&answer_source_end)) return false;
             found=true;
         }
         discourse=candidate_context;
@@ -7962,7 +7976,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     MdWriter writer={out,0,capacity,true};
     if (polar_question) {
         if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){
-            .kind=MD_LANGUAGE_CONTEXTUAL_ANSWER_POLAR,.supported=polar_supported
+            .kind=MD_LANGUAGE_CONTEXTUAL_ANSWER_POLAR,.source_begin=answer_source_begin,
+            .source_end=answer_source_end,.supported=polar_supported
         };
         if (followup.english) {
             md_write(&writer,polar_supported ?
@@ -7975,6 +7990,10 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         }
         return writer.ok && writer.len>0;
     }
+    if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){
+        .kind=MD_LANGUAGE_CONTEXTUAL_ANSWER_TEXT,.source_begin=answer_source_begin,
+        .source_end=answer_source_end
+    };
     if (reason_question) {
         md_write(&writer,followup.english ? "The stated reason is: " : "文脈に示された理由: ");
         md_write(&writer,answer_reason);

@@ -2719,9 +2719,10 @@ static bool requested_result(Cursor c, MdSurface *out) {
     return false;
 }
 
-bool md_surface_chat_source_operation(const char *operation)
+bool md_surface_chat_source_operation(const char *operation,unsigned c70_revision)
 {
     if (!operation) return false;
+    if (!strcmp(operation,"文脈回答")) return c70_revision>=167u;
     static const char *const source_operations[] = {
         "定義","説明","理由","要約","項目抽出","比較","整理",
         "形式変換","再表示","翻訳","推敲","書換え"
@@ -2750,7 +2751,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
         focused_chat_selection(c,out)) return true;
     if (c.profile.c70_revision < 68u && requested_result(c,out)) return true;
     if (c.at == c.end) {
-        if (md_surface_chat_source_operation(out->operation))
+        if (md_surface_chat_source_operation(out->operation,c.profile.c70_revision))
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
         return true;
     }
@@ -8322,7 +8323,7 @@ static bool leading_following_source(Cursor c,size_t bytes,MdSurfaceDocument *ou
         source.at=boundary.right_begin;
         MdSurface clause={0};
         if (!parse_chat_clause(directive,&clause) ||
-            !md_surface_chat_source_operation(clause.operation) ||
+            !md_surface_chat_source_operation(clause.operation,c.profile.c70_revision) ||
             clause.object_kind!=MD_SURFACE_TARGET_TEXT ||
             !following_source_marker(directive,clause.object)) continue;
         clause.object=(MdSurfaceSpan){c.tokens[source.at].extent.begin,c.tokens[c.end-1u].extent.end};
@@ -11117,7 +11118,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     bool bound_chat_source=parsed && request.count==1u &&
         request.clauses[0].kind==MD_SURFACE_CHAT &&
         request.clauses[0].object_kind==MD_SURFACE_TARGET_TEXT &&
-        md_surface_chat_source_operation(request.clauses[0].operation);
+        md_surface_chat_source_operation(request.clauses[0].operation,revision);
     if (bound_chat_source) {
         *out=request;
         return true;

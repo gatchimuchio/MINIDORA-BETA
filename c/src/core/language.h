@@ -304,7 +304,7 @@ typedef struct {
 
 /* Resolve a contextual question against its statement sequence.
    The mask gates versioned question forms; expressed roles constrain candidates.
-   Quantity answers return their role and source span for the core's typed value path. */
+   The selected source span supports citations; quantity answers also return their role. */
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
                                   unsigned contextual_questions,
