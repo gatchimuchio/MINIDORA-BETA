@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-C50.r43 enables contextual time, reason, and manner questions through one input-version capability mask shared by the surface parser and judgment core. Earlier input contracts retain their recorded behavior. The Windows MSVC C17 construction build completed (exit 0); C50 and C60 remain open, and functional checks, QC, and QA remain NOT_RUN.
+C50.r43 enables contextual time, reason, and manner questions through one input-version capability mask shared by the surface parser and judgment core. C50.r44 connects ordinary dialogue events, contextual result selection, and pending-message continuation through one shared conversation-state capability boundary; C70-only capabilities remain version-gated. Earlier input contracts retain their recorded behavior. The Windows MSVC C17 construction build completed (exit 0); C50 and C60 remain open, and functional checks, QC, and QA remain NOT_RUN.
 
 Contextual who/what/which/where questions now use the shared bilingual question parser before entering the existing contextual-answer path. Time, reason and manner forms follow their established input-version capabilities. This replaces separate input-layer question-word counting; functional checks, QC and QA remain NOT_RUN.
 

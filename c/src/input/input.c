@@ -54,6 +54,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R41] = MD_INPUT_VERSION_C50_R41,
     [MD_INPUT_C50_R42] = MD_INPUT_VERSION_C50_R42,
     [MD_INPUT_C50_R43] = MD_INPUT_VERSION_C50_R43,
+    [MD_INPUT_C50_R44] = MD_INPUT_VERSION_C50_R44,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1652,10 +1653,16 @@ unsigned md_input_contextual_question_features(MdInputGrammar grammar)
     return 0u;
 }
 
+bool md_input_supports_conversation_state(MdInputGrammar grammar)
+{
+    return (grammar >= MD_INPUT_C50_R44 && grammar < MD_INPUT_C70_R1) ||
+           (grammar >= MD_INPUT_C70_R5 && grammar <= MD_INPUT_CURRENT);
+}
+
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R43) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R44) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);

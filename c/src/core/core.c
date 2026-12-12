@@ -8774,7 +8774,8 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
         *reason="DIALOGUE_TOPIC_SELECTOR_INCOMPLETE";return MD_OK;
     }
     bool pickup=str_is(j,act,"選択"), refine=str_is(j,act,"焦点"), advice=str_is(j,act,"相談");
-    if (!(ctx->grammar >= MD_INPUT_C70_R5) || (!pickup && !refine && !advice && !str_is(j,act,"活動"))) return MD_REJECTED;
+    if (!md_input_supports_conversation_state(ctx->grammar) ||
+        (!pickup && !refine && !advice && !str_is(j,act,"活動"))) return MD_REJECTED;
     if (pickup) {
         MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,result,reason);
         if (selected!=MD_OK || !*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE")) return selected;
@@ -12818,13 +12819,15 @@ static void write_specialized_capability(MdWriter *w,
 }
 
 static const SpecializedCapability *select_specialized(const MdJson *j, int name,
-                                                        int purpose, int target, bool c70,
-                                                        bool *recognized)
+                                                        int purpose, int target,
+                                                        MdInputGrammar grammar, bool *recognized)
 {
     *recognized=false;
-    if (!c70) return NULL;
+    bool c70=grammar>=MD_INPUT_C70_R1;
+    if (!c70 && !md_input_supports_conversation_state(grammar)) return NULL;
     for (size_t i = 0; i < sizeof specialized_capabilities/sizeof *specialized_capabilities; ++i)
         if (str_is(j,name,specialized_capabilities[i].operation)) {
+            if (!c70 && specialized_capabilities[i].contract!=&capability_state) return NULL;
             *recognized=true;
             if (!str_is(j,purpose,specialized_capabilities[i].purpose) ||
                 !str_is(j,target,specialized_capabilities[i].target)) return NULL;
@@ -12922,7 +12925,7 @@ static MdStatus goal_execute_capability(void *context,MdGoalStorage *storage,con
         if (kind(&input,operation,MD_JSON_OBJECT)) {
             bool recognized=false;
             capability=select_specialized(&input,field(&input,operation,"演算"),
-                field(&input,0,"目的"),field(&input,0,"対象"),true,&recognized);
+                field(&input,0,"目的"),field(&input,0,"対象"),MD_INPUT_CURRENT,&recognized);
             if (capability && strcmp(capability->id,capability_id)) capability=NULL;
             if (capability && capability->contract && capability->evaluate) {
                 if (call->request->capability_depth>=MD_GOAL_STEP_LIMIT) {
@@ -16989,11 +16992,11 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool knowledge = str_is(j,op_name,"知識参照") && children(j,op) > 1;
     bool specialized_recognized=false;
     const SpecializedCapability *specialized = select_specialized(
-        j,op_name,purpose,target,(context->grammar >= MD_INPUT_C70_R1),&specialized_recognized);
+        j,op_name,purpose,target,context->grammar,&specialized_recognized);
     OpenQuestion pending_message={0};
     bool natural_message_reply=false;
     bool natural_message_ambiguous=false;
-    if (context->grammar>=MD_INPUT_C70_R140 && context->natural_input && !context->parts &&
+    if (md_input_supports_conversation_state(context->grammar) && context->natural_input && !context->parts &&
         specialized && specialized->evaluate==evaluate_discourse &&
         str_is(j,op_name,"会話文脈更新")) {
         size_t pending=find_questions(context,NULL,true,&pending_message,&details);
@@ -17550,7 +17553,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             details.capability_state=status;
         }
     }
-    if ((context->grammar >= MD_INPUT_C70_R5) && !strcmp(reason,"CONVERSATION_PREMISE_NEGATED"))
+    if (md_input_supports_conversation_state(context->grammar) && !strcmp(reason,"CONVERSATION_PREMISE_NEGATED"))
         change->track_judgment = true;
     bool no_quantity_update = kind(j,field(j,constraint,"操作否定"),MD_JSON_TRUE) &&
                               !kind(j,field(j,constraint,"数量前提否定"),MD_JSON_TRUE);
