@@ -4,6 +4,8 @@ C50.r62 routes Japanese and English chat verbs through the shared source-derived
 
 C50.r63 routes otherwise generic activity statements through the shared bilingual dialogue event parser, preserving source spans and semantic roles for the conversation-state core. Explicitly typed operations keep priority; earlier C50 grammar contracts remain versioned. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
+C70.r160 carries C50.r63's shared activity-event parsing into the current natural-input contract through the common surface profile. Both grammar families use the same activity-event capability; the parser preserves explicit operations, source spans, and semantic roles. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C60 now uses one shared 900-second policy constant for generated retrieval follow-ups and core-side reuse of definition evidence. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C60 reuses a cached web receipt only after a successful response and content interpretation. Failed, unsupported, empty or malformed acquisitions return through the existing bounded retry and Retry-After path. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC and QA remain NOT_RUN, and C50, C60 and C70 remain open.

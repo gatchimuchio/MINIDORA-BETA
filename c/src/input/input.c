@@ -226,6 +226,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R157] = MD_INPUT_VERSION_C70_R157,
     [MD_INPUT_C70_R158] = MD_INPUT_VERSION_C70_R158,
     [MD_INPUT_C70_R159] = MD_INPUT_VERSION_C70_R159,
+    [MD_INPUT_C70_R160] = MD_INPUT_VERSION_C70_R160,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1889,6 +1890,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
     if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_LAST) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
+        profile.activity_events=profile.c50_revision>=63u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
         if (grammar>=MD_INPUT_C50_R2) {
             profile.dialogue=true;
@@ -1900,6 +1902,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
         profile.dialogue=true;
         profile.dialogue_revision=c70_revision>=64u ? 36u : c70_revision>=63u ? 35u : 34u;
         profile.c70_revision=c70_revision;
+        profile.activity_events=c70_revision>=160u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
     }
     profile.normalized_dialogue=md_input_supports_normalized_dialogue(grammar);
