@@ -8542,8 +8542,8 @@ static bool contextual_selection_surface(const char *text,size_t bytes,unsigned 
                                          MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize(text,bytes,tokens,true,true,true,true,true,true);
-    Cursor c={.source=text,.tokens=tokens,.end=count,.profile=surface_profile(true,true,4u,0u)};
+    size_t count=tokenize_versioned(text,bytes,tokens,true,true,true,true,true,true,0u,revision);
+    Cursor c={.source=text,.tokens=tokens,.end=count,.profile=surface_profile(true,true,4u,revision)};
     if (!count) return false;
     (void)trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);

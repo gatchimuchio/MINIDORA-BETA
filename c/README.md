@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The contextual-result selector now tokenizes with the active C70 input revision, so its fast path shares the same versioned productive verb grammar as ordinary input. Historical revision calls keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 The shared surface parser now accepts colon-delimited action-prefix bodies in C50 profiles that enable free-text translation, preserving the body as an original-text span and reusing the existing translation path. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 The shared topic-knowledge path now routes missing local definitions, explanations, reasons, and mechanisms through one bounded exact-title source lookup. Definitions retain definition evidence; other topic actions return the matched article lead with provenance as a partial result, without presenting it as a synthesized causal answer. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
