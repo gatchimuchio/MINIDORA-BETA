@@ -2697,6 +2697,24 @@ static const char *latest_context_judgment(const MdSession *s)
     return NULL;
 }
 
+static bool latest_context_reference(const MdSession *s, MdInputContext *context)
+{
+    if (!s || !context) return false;
+    for (size_t i=s->accepted_turns;i;i--) {
+        const MdRecorded *record=&s->records[i-1u];
+        if ((record->kind==MD_SAVE_JUDGMENT || record->kind==MD_SAVE_EVIDENCE) &&
+            record->active && !record->cancelled && !record->replacement_turn &&
+            record->id[0] && md_record_wire(record)) {
+            context->id=record->id;
+            context->kind=record->kind==MD_SAVE_EVIDENCE ?
+                          MD_INPUT_CONTEXT_EVIDENCE : MD_INPUT_CONTEXT_JUDGMENT;
+            return true;
+        }
+        if (record->topic_break) return false;
+    }
+    return false;
+}
+
 static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, bool structured,
                              const char *replay_decision, MdInputGrammar grammar,
                              const DocumentInput *document, bool compact_replay, MdResult *out) {
@@ -2731,11 +2749,24 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         st=w.ok?MD_OK:MD_REJECTED;
     } else {
         const char *locale=replay_decision ? s->replay_presentation_locale : s->english ? "en" : "ja";
-        const char *previous_judgment=!replay_decision && !document && !structured ? latest_context_judgment(s) : NULL;
+        MdInputContext context={0};
+        const MdInputContext *previous_context=NULL;
+        if (!replay_decision && !document && !structured) {
+            if (md_input_supports_typed_context_source(grammar)) {
+                if (latest_context_reference(s,&context)) previous_context=&context;
+            } else {
+                const char *judgment=latest_context_judgment(s);
+                if (judgment) {
+                    context.id=judgment;
+                    context.kind=MD_INPUT_CONTEXT_JUDGMENT;
+                    previous_context=&context;
+                }
+            }
+        }
         st=document ? md_input_prepare_document_with_confidence(&s->scope,turn,document->label,
                          document->source,text,n,document->projection,document->confidence,grammar,&input) :
                       md_input_prepare_version_with_context(&s->scope,turn,text,n,structured,grammar,locale,
-                                                            previous_judgment,&input);
+                                                            previous_context,&input);
     }
     if (st==MD_OK && pdf && !seal_pdf_origin(&input,&s->attachment)) return MD_REJECTED;
     MdActorInput actor_input;

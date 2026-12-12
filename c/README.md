@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 R69 and C70 R162 route source-taking follow-ups through one typed context path. The session selects the latest active judgment or evidence record within the current topic, and the request JSONL preserves the matching reference type and ID. Earlier grammar revisions retain judgment-only binding. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50 R68 binds source-taking follow-up actions to the prior chat result through the shared dependency path; C70 R87 and later retain their versioned behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50 R67 routes explicit unit-conversion requests through the existing conversion parser and core before general chat interpretation; non-numeric text conversion continues through the general chat path. C60 topic lookup and additional research share one bounded catalog-to-article path with existing grant, freshness, candidate, receipt, byte-budget, and provenance handling; each caller keeps its own judgment and follow-up. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
