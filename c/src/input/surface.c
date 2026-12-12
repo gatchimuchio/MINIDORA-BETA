@@ -8374,6 +8374,7 @@ static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
 }
 
 static bool explicit_rule_clause(Cursor c,MdSurface *out);
+static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocument *out);
 
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
@@ -8399,9 +8400,19 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
+        if (profile.c50_revision>=63u && !multiline && result.count==1u &&
+            result.clauses[0].kind==MD_SURFACE_CHAT) {
+            MdSurfaceDocument event;
+            if (dialogue_event_surface(text,bytes,&event)) {
+                *out=event;
+                return true;
+            }
+        }
         *out = result;
         return true;
     }
+    if (profile.c50_revision>=63u && !multiline && dialogue_event_surface(text,bytes,out))
+        return true;
     return leading_chat_action(input,bytes,out);
 }
 
