@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-C60 topic lookup and additional research now share one bounded catalog-to-article path. It reuses the existing grant, freshness, candidate, receipt, byte-budget, and provenance handling; each caller keeps its own judgment and follow-up. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+C50 R67 routes explicit unit-conversion requests through the existing conversion parser and core before general chat interpretation; non-numeric text conversion continues through the general chat path. C60 topic lookup and additional research share one bounded catalog-to-article path with existing grant, freshness, candidate, receipt, byte-budget, and provenance handling; each caller keeps its own judgment and follow-up. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50 condition statements and quoted operands now use the active request grammar profile through the shared parser, while older saved inputs keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
