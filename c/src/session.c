@@ -3441,9 +3441,9 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdInputG
             selected=i+1u;
         }
     if (!selected || !remaining) return MD_OK;
-    size_t index=s->accepted_turns;
-    MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
-    if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
+    const MdRecorded *evidence=NULL;
+    MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,&evidence);
+    if (status!=MD_OK || !evidence) return status;
     MdResult answer={0};
     status=session_step(s,text,n,false,NULL,grammar,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
