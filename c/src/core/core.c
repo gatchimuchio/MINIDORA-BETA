@@ -13270,7 +13270,8 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
             }
         }
     }
-    if (continuation) {
+    bool c50_generic_selection=ctx->grammar>=MD_INPUT_C50_R61 && ctx->grammar<MD_INPUT_C70_R1;
+    if (continuation && !c50_generic_selection) {
         *reason=NULL;
         const MdJson *continuation_input=j;
         int continuation_op=op;
@@ -15550,7 +15551,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     if ((ctx->grammar >= MD_INPUT_C70_R8) && str_is(j,action,"形式変換") && str_is(j,field(j,display,"形式"),"引用") &&
         str_is(j,type,"判断") && object_size(j,target,1) && object_size(j,display,1))
         return cite_prior_answer(ctx,details,reason);
-    if ((ctx->grammar >= MD_INPUT_C70_R116) && str_is(j,action,"項目抽出") &&
+    if (md_input_supports_contextual_result_selection(ctx->grammar) && str_is(j,action,"項目抽出") &&
         str_is(j,type,"判断") && object_size(j,target,1u)) {
         MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,scratch,reason);
         if (selected!=MD_OK || !*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))
