@@ -14557,6 +14557,7 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
         bool best_text=false;
         bool incomparable=false;
         bool value_difference=false;
+        size_t value_difference_peer=selected->count;
         for (size_t k=0; k<i; ++k) {
             if (exact_text && equal_chat_span(source,span,source,selected->spans[k])) {
                 best=k;
@@ -14569,7 +14570,11 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
             ChatMeaningMatch match=chat_meaning_match(knowledge,&item->meaning,&items[k].meaning,
                                                        compare_quantities);
             if (match==CHAT_MEANING_INCOMPARABLE) { incomparable=true; continue; }
-            if (match==CHAT_MEANING_VALUE_DIFFERENT) { value_difference=true; continue; }
+            if (match==CHAT_MEANING_VALUE_DIFFERENT) {
+                value_difference=true;
+                if (value_difference_peer==selected->count) value_difference_peer=k;
+                continue;
+            }
             bool same_polarity=item->meaning.negative==items[k].meaning.negative;
             if (match!=CHAT_MEANING_DIFFERENT &&
                 (match>best_match || (match==best_match && same_polarity && !best_polarity))) {
@@ -14589,9 +14594,15 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
                 *partial=true;
             } else item->category=best_polarity ? "内容一致" : "肯否の違い";
         } else {
-            item->group=++groups;
-            if (incomparable) { item->category="比較不能"; *partial=true; }
-            else if (value_difference) item->category="値の違い";
+            if (incomparable) {
+                item->group=++groups;
+                item->category="比較不能";
+                *partial=true;
+            } else if (value_difference) {
+                item->group=items[value_difference_peer].group;
+                items[value_difference_peer].category="値の違い";
+                item->category="値の違い";
+            } else item->group=++groups;
         }
         if (!item->known) *partial=true;
     }
