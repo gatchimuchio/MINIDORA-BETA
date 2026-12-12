@@ -14322,9 +14322,11 @@ typedef struct {
     bool known;
 } ChatOrganizationItem;
 
+static bool equal_chat_span(const ChatSource *a, MdChatSpan x, const ChatSource *b, MdChatSpan y);
+
 static bool write_chat_organization(MdWriter *w, const ChatSource *source,
                                     const MdChatResult *selected, bool json,
-                                    bool *partial)
+                                    bool exact_text, bool *partial)
 {
     ChatOrganizationItem items[MD_CHAT_RESULT_LIMIT] = {0};
     size_t groups=0;
@@ -14337,8 +14339,16 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
         size_t best=selected->count;
         MdLanguageMeaningMatch best_match=MD_LANGUAGE_MEANING_DIFFERENT;
         bool best_polarity=false;
-        for (size_t k=0; item->known && k<i; ++k) {
-            if (!items[k].known) continue;
+        bool best_text=false;
+        for (size_t k=0; k<i; ++k) {
+            if (exact_text && equal_chat_span(source,span,source,selected->spans[k])) {
+                best=k;
+                best_match=MD_LANGUAGE_MEANING_EQUAL;
+                best_polarity=true;
+                best_text=true;
+                break;
+            }
+            if (!item->known || !items[k].known) continue;
             MdLanguageMeaningMatch match=md_language_match_meanings(&item->meaning,&items[k].meaning);
             bool same_polarity=item->meaning.negative==items[k].meaning.negative;
             if (match!=MD_LANGUAGE_MEANING_DIFFERENT &&
@@ -14346,11 +14356,13 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
                 best=k;
                 best_match=match;
                 best_polarity=same_polarity;
+                best_text=false;
             }
         }
         if (best<selected->count) {
             item->group=items[best].group;
-            if (best_match==MD_LANGUAGE_MEANING_QUALIFIED) {
+            if (best_text) item->category=item->known ? "内容一致" : "表記一致";
+            else if (best_match==MD_LANGUAGE_MEANING_QUALIFIED) {
                 item->category=best_polarity ?
                     "述語と役割は一致・一部条件は未確定" :
                     "肯否の違い・一部条件は未確定";
@@ -14499,7 +14511,9 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
     if (operation == MD_CHAT_ORGANIZE) {
         MdWriter organized={d->quote,0,sizeof d->quote,true};
         bool semantic_partial=false;
-        if (!write_chat_organization(&organized,&source,selected,json,&semantic_partial) ||
+        if (!write_chat_organization(&organized,&source,selected,json,
+                                     md_input_supports_exact_text_organization(ctx->grammar),
+                                     &semantic_partial) ||
             organized.len > MD_WIRE_CAP-1200) {
             d->quote[0]='\0';
             *reason="CHAT_RESOURCE_LIMIT";
