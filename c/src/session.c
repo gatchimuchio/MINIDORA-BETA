@@ -740,7 +740,9 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
             access->id = prior->id;
             return true;
         }
-        if (query.reuse && s->records[i-1].active && route_reusable(prior,access)) {
+        /* Only interpreted acquisitions are reusable evidence. Failed receipts
+           return through the existing retry and Retry-After policy. */
+        if (query.reuse && prior->interpreted && s->records[i-1].active && route_reusable(prior,access)) {
             if (!query.has_age || md_web_fresh(prior->retrieved_at,access->evaluated_at,query.maximum_age)) {
                 access->id = prior->id;
                 access->cached_document = s->records[i-1].id;

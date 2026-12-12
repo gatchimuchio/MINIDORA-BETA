@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C60 reuses a cached web receipt only after a successful response and content interpretation. Failed, unsupported, empty or malformed acquisitions return through the existing bounded retry and Retry-After path. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC and QA remain NOT_RUN, and C50, C60 and C70 remain open.
+
 C50.r61 routes unqualified item extraction from the latest judgment through the shared saved-result selector. It uses the same selector as later C70 input while keeping registered specialized continuations in C70. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r60 lets the shared contextual-answer path use prior same-conversation natural activity and observation utterances for supported Japanese and English contextual questions, alongside adopted judgments. It retains the originating judgment reference; earlier C50 grammars and C70 input behavior remain versioned. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
