@@ -7064,13 +7064,14 @@ static bool parse_conversation_statement(const char *source, size_t bytes,
     return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
 }
 
-static MdLanguageOptions meaning_grammar(bool strict_role_proof) {
+static MdLanguageOptions meaning_grammar(bool strict_role_proof,bool verb_argument_profiles) {
     MdLanguageOptions grammar = {
         .extended=true,.contextual=true,.discourse=true,.semantic_roles=true,.aspectual=true,
         .noun_morphology=true,.grounded_references=true,.temporal_evidence=true,.reader_commas=true,
         .sense_alignment=true,.conditional_inflection=true,.argument_subtypes=true,
         .transport_entry=true,.composite_predicates=true,.nominal_relations=true,
         .nominal_relation_chains=true,.predicative_aspect=true,
+        .verb_argument_profiles=verb_argument_profiles,
         .strict_role_proof=strict_role_proof
     };
     return grammar;
@@ -7210,10 +7211,11 @@ static bool meaning_anchors(MdLanguageMeaning *meaning, const Clause *clause,
     return true;
 }
 
-static bool language_meaning(const char *source, size_t bytes, bool comparison, MdLanguageMeaning *out) {
+static bool language_meaning(const char *source, size_t bytes, bool comparison,
+                             bool verb_argument_profiles, MdLanguageMeaning *out) {
     if (!out) return false;
     *out = (MdLanguageMeaning){0};
-    MdLanguageOptions grammar = meaning_grammar(comparison);
+    MdLanguageOptions grammar = meaning_grammar(comparison,verb_argument_profiles);
     ParsedConversationStatement parsed;
     if (!parse_conversation_statement(source,bytes,&grammar,&parsed)) return false;
     Slice input = parsed.input;
@@ -7280,7 +7282,7 @@ static bool language_meaning(const char *source, size_t bytes, bool comparison, 
 }
 
 bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
-    return language_meaning(source,bytes,false,out);
+    return language_meaning(source,bytes,false,false,out);
 }
 
 static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool english, bool first,
@@ -7739,7 +7741,12 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
 }
 
 bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
-    return language_meaning(source,bytes,true,out);
+    return language_meaning(source,bytes,true,false,out);
+}
+
+bool md_language_comparison_meaning_with_verb_roles(const char *source, size_t bytes,
+                                                    MdLanguageMeaning *out) {
+    return language_meaning(source,bytes,true,true,out);
 }
 
 MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right) {

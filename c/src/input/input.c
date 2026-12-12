@@ -63,6 +63,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R50] = MD_INPUT_VERSION_C50_R50,
     [MD_INPUT_C50_R51] = MD_INPUT_VERSION_C50_R51,
     [MD_INPUT_C50_R52] = MD_INPUT_VERSION_C50_R52,
+    [MD_INPUT_C50_R53] = MD_INPUT_VERSION_C50_R53,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -206,6 +207,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R148] = MD_INPUT_VERSION_C70_R148,
     [MD_INPUT_C70_R149] = MD_INPUT_VERSION_C70_R149,
     [MD_INPUT_C70_R150] = MD_INPUT_VERSION_C70_R150,
+    [MD_INPUT_C70_R151] = MD_INPUT_VERSION_C70_R151,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1679,13 +1681,13 @@ bool md_input_supports_conversation_state(MdInputGrammar grammar)
 
 bool md_input_supports_semantic_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R52) ||
+    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R53) ||
            grammar >= MD_INPUT_C70_R144;
 }
 
 bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R52) ||
+    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R53) ||
            grammar >= MD_INPUT_C70_R145;
 }
 
@@ -1695,10 +1697,16 @@ bool md_input_supports_typed_quantities(MdInputGrammar grammar)
            grammar >= MD_INPUT_C70_R146;
 }
 
+bool md_input_supports_verb_role_meaning(MdInputGrammar grammar)
+{
+    return (grammar >= MD_INPUT_C50_R53 && grammar < MD_INPUT_C70_R1) ||
+           grammar >= MD_INPUT_C70_R151;
+}
+
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R52) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R53) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);

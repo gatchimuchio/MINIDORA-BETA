@@ -14536,18 +14536,26 @@ typedef struct {
 
 static bool equal_chat_span(const ChatSource *a, MdChatSpan x, const ChatSource *b, MdChatSpan y);
 
+static bool comparison_meaning_for_grammar(const char *source,size_t bytes,
+                                           MdInputGrammar grammar,MdLanguageMeaning *out) {
+    return md_input_supports_verb_role_meaning(grammar) ?
+           md_language_comparison_meaning_with_verb_roles(source,bytes,out) :
+           md_language_comparison_meaning(source,bytes,out);
+}
+
 static bool write_chat_organization(MdWriter *w, const ChatSource *source,
                                     const MdChatResult *selected, bool json,
                                     bool exact_text, MdKnowledge *knowledge,
-                                    bool compare_quantities, bool *partial)
+                                    bool compare_quantities, MdInputGrammar grammar,
+                                    bool *partial)
 {
     ChatOrganizationItem items[MD_CHAT_RESULT_LIMIT] = {0};
     size_t groups=0;
     for (size_t i=0; i<selected->count; ++i) {
         MdChatSpan span=selected->spans[i];
         ChatOrganizationItem *item=&items[i];
-        item->known=md_language_comparison_meaning(source->text+span.begin,
-                                                    span.end-span.begin,&item->meaning);
+        item->known=comparison_meaning_for_grammar(source->text+span.begin,
+            span.end-span.begin,grammar,&item->meaning);
         if (item->known && compare_quantities)
             item->known=meaning_collect_quantities(knowledge,source->text+span.begin,
                                                    span.end-span.begin,&item->meaning);
@@ -14751,6 +14759,7 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
         if (!write_chat_organization(&organized,&source,selected,json,
                                      md_input_supports_exact_text_organization(ctx->grammar),
                                      ctx->knowledge,md_input_supports_typed_quantities(ctx->grammar),
+                                     ctx->grammar,
                                      &semantic_partial) ||
             organized.len > MD_WIRE_CAP-1200) {
             d->quote[0]='\0';
@@ -15847,6 +15856,7 @@ typedef struct {
 
 static bool comparison_passages(const ChatSource *source, bool qualified,
                                 MdKnowledge *knowledge, bool compare_quantities,
+                                MdInputGrammar grammar,
                                 ComparisonSide *side) {
     side->source = source;
     if (md_chat_select(MD_CHAT_EXTRACT,source->text,source->length,source->begin,source->end,
@@ -15854,7 +15864,8 @@ static bool comparison_passages(const ChatSource *source, bool qualified,
     for (size_t i = 0; i < side->passages.count; ++i) {
         MdChatSpan span = side->passages.spans[i];
         bool known = qualified ?
-            md_language_comparison_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]) :
+            comparison_meaning_for_grammar(source->text+span.begin,span.end-span.begin,
+                                           grammar,&side->meaning[i]) :
             md_language_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]);
         if (known && compare_quantities)
             known=meaning_collect_quantities(knowledge,source->text+span.begin,
@@ -16001,9 +16012,9 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     bool compare_quantities=md_input_supports_typed_quantities(ctx->grammar);
     bool semantic = (ctx->grammar >= MD_INPUT_C50_R22) &&
                     comparison_passages(&a,(ctx->grammar >= MD_INPUT_C50_R34),ctx->knowledge,
-                                        compare_quantities,&semantics[0]) &&
+                                        compare_quantities,ctx->grammar,&semantics[0]) &&
                     comparison_passages(&b,(ctx->grammar >= MD_INPUT_C50_R34),ctx->knowledge,
-                                        compare_quantities,&semantics[1]) &&
+                                        compare_quantities,ctx->grammar,&semantics[1]) &&
                     (semantics[0].known || semantics[1].known);
     MdChatResult x = {0}, y = {0};
     if (!semantic && (md_chat_select(MD_CHAT_LINES,a.text,a.length,a.begin,a.end,NULL,0,MD_CHAT_RESULT_LIMIT,&x) != MD_CHAT_FOUND ||

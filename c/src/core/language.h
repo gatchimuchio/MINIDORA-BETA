@@ -294,6 +294,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
 /* Comparison keeps unavailable nominal specifications separate from the
    proven proposition. Matching reports coverage without comparing polarity. */
 bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
+bool md_language_comparison_meaning_with_verb_roles(const char *source, size_t bytes,
+                                                    MdLanguageMeaning *out);
 MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right);
 
 /* Type mask for a whole built-in noun label. Unrecognized or conflicting
