@@ -14107,7 +14107,9 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
         .nominal_relation_chains = c50_compositional_completion || ctx->grammar >= MD_INPUT_C70_R98,
         .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19), .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25),
         .locative_references = (ctx->grammar >= MD_INPUT_C50_R26), .partial_nominals = (ctx->grammar >= MD_INPUT_C50_R28),
-        .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31), .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33)
+        .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31), .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33),
+        .structured_edits = ((ctx->grammar >= MD_INPUT_C50_R51 && ctx->grammar < MD_INPUT_C70_R1) ||
+                             ctx->grammar >= MD_INPUT_C70_R149)
     };
 }
 

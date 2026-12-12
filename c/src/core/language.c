@@ -8898,6 +8898,9 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         bool copy_edit = (operation == MD_LANGUAGE_POLISH ||
                           (operation == MD_LANGUAGE_DRAFT && contextual_draft)) &&
                          same_language && (!options->polite || known);
+        if (options->structured_edits)
+            copy_edit = operation == MD_LANGUAGE_DRAFT && contextual_draft && known && same_language &&
+                        !options->polite;
         bool can_generate = (known && operation != MD_LANGUAGE_DRAFT) || copy_edit ||
                             (known && operation == MD_LANGUAGE_DRAFT && contextual_draft);
         if (!can_generate) {

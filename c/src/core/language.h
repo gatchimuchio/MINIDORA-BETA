@@ -126,6 +126,7 @@ typedef struct {
     bool strict_role_proof; /* Check attested noun concepts against the required role types. */
     bool unexpressed_agent; /* Translate an established event whose Japanese agent is unstated. */
     bool compose_dialogue; /* Realize a typed action as a direct conversational message. */
+    bool structured_edits; /* Require parsed meaning before claiming a completed polish or contextual draft. */
     MdLanguageGrammarProfile grammar_profile;
 } MdLanguageOptions;
 

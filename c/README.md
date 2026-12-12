@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r51 regenerates supported polish and contextual-draft content from parsed meaning and leaves unparsed source unresolved instead of treating a copy as completed editing. C70.r149 enables the same contract for current input; earlier input contracts keep their prior behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r50 places semantically aligned value-difference passages in the same comparison group and marks both as different; incomparable quantities remain in separate groups. C70.r148 enables this organization for current input while preserving prior contracts. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r49 pairs passages whose shared semantic roles carry unequal typed values and reports them as a difference; missing or incompatible values remain incomparable. C70.r147 enables this distinction for current input while preserving earlier contracts. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
