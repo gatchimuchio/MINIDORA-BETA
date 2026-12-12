@@ -165,6 +165,7 @@ static bool meaning_collect_quantities(MdKnowledge *knowledge, const char *text,
 
 typedef enum {
     CHAT_MEANING_DIFFERENT,
+    CHAT_MEANING_VALUE_DIFFERENT,
     CHAT_MEANING_INCOMPARABLE,
     CHAT_MEANING_QUALIFIED,
     CHAT_MEANING_EQUAL
@@ -228,6 +229,7 @@ static ChatMeaningMatch chat_meaning_match(MdKnowledge *knowledge,
     if (!left->quantities_complete || !right->quantities_complete) return CHAT_MEANING_INCOMPARABLE;
     if (left->quantity_count!=right->quantity_count) return CHAT_MEANING_INCOMPARABLE;
     bool used[MD_LANGUAGE_MEANING_QUANTITIES]={0};
+    bool values_differ=false;
     for (size_t i=0;i<left->quantity_count;++i) {
         const MdLanguageMeaningQuantity *a=&left->quantities[i];
         size_t peer=right->quantity_count;
@@ -241,8 +243,9 @@ static ChatMeaningMatch chat_meaning_match(MdKnowledge *knowledge,
         int order=0;
         if (!meaning_quantity_order(knowledge,a,&right->quantities[peer],&order))
             return CHAT_MEANING_INCOMPARABLE;
-        if (order) return CHAT_MEANING_DIFFERENT;
+        values_differ|=order!=0;
     }
+    if (values_differ) return CHAT_MEANING_VALUE_DIFFERENT;
     return base==MD_LANGUAGE_MEANING_EQUAL ? CHAT_MEANING_EQUAL : CHAT_MEANING_QUALIFIED;
 }
 
@@ -14553,6 +14556,7 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
         bool best_polarity=false;
         bool best_text=false;
         bool incomparable=false;
+        bool value_difference=false;
         for (size_t k=0; k<i; ++k) {
             if (exact_text && equal_chat_span(source,span,source,selected->spans[k])) {
                 best=k;
@@ -14565,6 +14569,7 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
             ChatMeaningMatch match=chat_meaning_match(knowledge,&item->meaning,&items[k].meaning,
                                                        compare_quantities);
             if (match==CHAT_MEANING_INCOMPARABLE) { incomparable=true; continue; }
+            if (match==CHAT_MEANING_VALUE_DIFFERENT) { value_difference=true; continue; }
             bool same_polarity=item->meaning.negative==items[k].meaning.negative;
             if (match!=CHAT_MEANING_DIFFERENT &&
                 (match>best_match || (match==best_match && same_polarity && !best_polarity))) {
@@ -14586,6 +14591,7 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
         } else {
             item->group=++groups;
             if (incomparable) { item->category="比較不能"; *partial=true; }
+            else if (value_difference) item->category="値の違い";
         }
         if (!item->known) *partial=true;
     }
@@ -15848,7 +15854,8 @@ static bool comparison_passages(const ChatSource *source, bool qualified,
 }
 
 typedef enum {
-    COMPARE_NONE, COMPARE_INCOMPARABLE, COMPARE_QUALIFIED_POLARITY, COMPARE_QUALIFIED_CONTENT, COMPARE_TEXT,
+    COMPARE_NONE, COMPARE_INCOMPARABLE, COMPARE_DIFFERENCE,
+    COMPARE_QUALIFIED_POLARITY, COMPARE_QUALIFIED_CONTENT, COMPARE_TEXT,
     COMPARE_POLARITY, COMPARE_CONTENT
 } ComparisonMatch;
 
@@ -15861,6 +15868,7 @@ static ComparisonMatch compare_passages(const ComparisonSide *left, size_t a,
         if (qualified) meaning = chat_meaning_match(knowledge,l,r,compare_quantities);
         else if (!strcmp(l->key,r->key)) meaning = CHAT_MEANING_EQUAL;
     }
+    if (meaning == CHAT_MEANING_VALUE_DIFFERENT) return COMPARE_DIFFERENCE;
     if (meaning == CHAT_MEANING_INCOMPARABLE) {
         return equal_chat_span(left->source,left->passages.spans[a],
                                right->source,right->passages.spans[b]) ? COMPARE_TEXT : COMPARE_INCOMPARABLE;
@@ -15896,6 +15904,7 @@ static void write_meaning_row(MdWriter *w, bool *first, const char *category,
 
 static const char *meaning_category(ComparisonMatch match, bool unknown, const char *only) {
     if (match == COMPARE_INCOMPARABLE) return "比較不能";
+    if (match == COMPARE_DIFFERENCE) return "差異";
     if (match == COMPARE_CONTENT) return "内容一致";
     if (match == COMPARE_POLARITY) return "肯否の違い";
     if (match == COMPARE_QUALIFIED_CONTENT) return "述語と役割は一致・一部条件は未確定";
