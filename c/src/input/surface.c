@@ -11083,6 +11083,19 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
         *out=request;
         return true;
     }
+    if (revision>=163u && parsed && request.count) {
+        bool typed=true;
+        for (size_t i=0;i<request.count;++i)
+            if (request.clauses[i].kind==MD_SURFACE_NONE ||
+                request.clauses[i].kind==MD_SURFACE_CHAT) {
+                typed=false;
+                break;
+            }
+        if (typed) {
+            *out=request;
+            return true;
+        }
+    }
     bool contains_chat=false;
     if (parsed) for (size_t i=0;i<request.count;++i)
         contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;
