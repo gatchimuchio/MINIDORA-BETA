@@ -500,7 +500,8 @@ typedef struct {
     const char *capability_id, *capability_version;
     const SpecializedCapability *capability;
     const char *capability_state, *reference_time;
-    const char *definition_heading, *definition_language;
+    char definition_heading[MD_WIKI_TITLE_LIMIT+1u];
+    const char *definition_language;
     const char *effect_preflight, *research, *document_relation, *document_format, *math_evidence_key;
     size_t document_maximum;
     const char *source_ids[DOCUMENT_COLLECTION_LIMIT];
@@ -635,7 +636,7 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,",\"起草元参照\":");
         md_quote_n(w,d->draft_basis,strlen(d->draft_basis));
     }
-    if (d->definition_heading) {
+    if (d->definition_heading[0]) {
         md_write(w,",\"出典照会\":{\"見出し\":");
         md_quote_n(w,d->definition_heading,strlen(d->definition_heading));
         md_write(w,",\"言語\":");
@@ -15611,29 +15612,58 @@ static MdStatus ground_topic(MdKnowledge *knowledge, const char *concept, const 
     return result;
 }
 
-/* Publish only a standalone heading from the installed common-noun index.
-   User-supplied strings and the surrounding conversation are not query fields. */
-static const char *definition_heading(const char *words,size_t length,bool *english)
+/* Prefer an installed canonical heading. A newer natural-input contract may
+   use only its parsed target span when the local index has no match. */
+static bool definition_heading(const char *words,size_t length,bool allow_unindexed,
+                               char heading[MD_WIKI_TITLE_LIMIT+1u],bool *english)
 {
+    if (!length) return false;
+    if (allow_unindexed) {
+        while (length && (unsigned char)words[0]<=0x20u) { ++words;--length; }
+        while (length && (unsigned char)words[length-1u]<=0x20u) --length;
+        if (!length || !md_utf8_valid(words,length)) return false;
+        for (size_t i=0;i<length;++i)
+            if ((unsigned char)words[i]<0x20u || (unsigned char)words[i]==0x7fu) return false;
+    }
     const char *ja=md_senses_common_heading(false,words,length);
+    const char *query=words;
+    size_t query_length=length;
     const char *article[]={"a ","an ","the "};
     for (size_t i=0;i<3u;++i) {
         size_t n=strlen(article[i]);
-        if (length>n && !memcmp(words,article[i],n)) { words+=n; length-=n; break; }
+        if (length>n && !memcmp(words,article[i],n)) {
+            query=words+n;query_length=length-n;
+            while (query_length && *query==' ') { ++query;--query_length; }
+            break;
+        }
     }
-    const char *en=md_senses_common_heading(true,words,length);
-    if (!!en==!!ja) return NULL;
+    const char *en=md_senses_common_heading(true,query,query_length);
+    if (!!en==!!ja) {
+        if (en || ja || !allow_unindexed || !query_length || query_length>MD_WIKI_TITLE_LIMIT)
+            return false;
+        *english=(unsigned char)query[0]<0x80u;
+        memcpy(heading,query,query_length);
+        heading[query_length]='\0';
+        return true;
+    }
+    const char *canonical=en ? en : ja;
+    size_t canonical_length=strlen(canonical);
+    if (canonical_length>MD_WIKI_TITLE_LIMIT) return false;
     *english=en!=NULL;
-    return en ? en : ja;
+    memcpy(heading,canonical,canonical_length+1u);
+    return true;
 }
 
 static MdStatus sourced_definition(const RequestContext *ctx,const char *words,size_t length,
                                    DecisionDetails *details,const char **reason)
 {
+    char heading[MD_WIKI_TITLE_LIMIT+1u];
     bool english;
-    const char *term=definition_heading(words,length,&english);
-    if (!term || !ctx->reference_time || !strcmp(term,ctx->scope->actor) ||
-        !strcmp(term,ctx->scope->conversation)) return MD_OK;
+    bool allow_unindexed=ctx->grammar>=MD_INPUT_C70_R154;
+    if (!definition_heading(words,length,allow_unindexed,heading,&english) ||
+        !ctx->reference_time || !strcmp(heading,ctx->scope->actor) ||
+        !strcmp(heading,ctx->scope->conversation)) return MD_OK;
+    const char *term=heading;
     details->reference_time=ctx->reference_time;
     size_t visible=ctx->turn-1u<ctx->count ? ctx->turn-1u : ctx->count;
     for (size_t i=visible;i;--i) {
@@ -15674,7 +15704,7 @@ static MdStatus sourced_definition(const RequestContext *ctx,const char *words,s
         *reason="WEB_DISCLOSURE_WITHHELD";
         return MD_OK;
     }
-    details->definition_heading=term;
+    memcpy(details->definition_heading,term,strlen(term)+1u);
     details->definition_language=english ? "en" : "ja";
     *reason="DEFINITION_SOURCE_NEEDED";
     return MD_OK;
