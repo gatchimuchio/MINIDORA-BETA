@@ -72,6 +72,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R59] = MD_INPUT_VERSION_C50_R59,
     [MD_INPUT_C50_R60] = MD_INPUT_VERSION_C50_R60,
     [MD_INPUT_C50_R61] = MD_INPUT_VERSION_C50_R61,
+    [MD_INPUT_C50_R62] = MD_INPUT_VERSION_C50_R62,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -239,7 +240,7 @@ bool md_input_supports_normalized_dialogue(MdInputGrammar grammar) {
 }
 
 bool md_input_supports_normalized_greeting(MdInputGrammar grammar) {
-    return (grammar >= MD_INPUT_C50_R58 && grammar <= MD_INPUT_C50_R61) || grammar >= MD_INPUT_C70_R159;
+    return (grammar >= MD_INPUT_C50_R58 && grammar <= MD_INPUT_C50_R62) || grammar >= MD_INPUT_C70_R159;
 }
 
 static bool is_space(char c) { return c == ' ' || c == '\t'; }
@@ -1853,13 +1854,13 @@ bool md_input_supports_conversation_state(MdInputGrammar grammar)
 
 bool md_input_supports_semantic_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R61) ||
+    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R62) ||
            grammar >= MD_INPUT_C70_R144;
 }
 
 bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R61) ||
+    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R62) ||
            grammar >= MD_INPUT_C70_R145;
 }
 
@@ -1884,7 +1885,7 @@ bool md_input_supports_contextual_result_selection(MdInputGrammar grammar)
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R61) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R62) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
