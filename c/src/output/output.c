@@ -510,6 +510,7 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     const char *previous = string_field(j,frame,"前焦点");
     const char *statement = string_field(j,frame,"発話");
     const char *question = string_field(j,frame,"質問");
+    const char *response = string_field(j,frame,"応答");
     if (!act || !topic || !focus || !statement) return false;
     if (!strcmp(act,"話題復帰") || !strcmp(act,"話題開始")) {
         const char *remark=string_field(j,frame,"付記");
@@ -540,7 +541,24 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
                                        "と話してくれましたね。どのあたりをもう少し話したいですか？");
         }
     } else if (!strcmp(act,"相談")) {
-        if (question) {
+        if (response) {
+            if (english) {
+                md_write(w,"You asked ");
+                write_discourse_reference(w,question ? question : topic,english);
+                md_write(w," about ");
+                write_discourse_reference(w,topic,english);
+                md_write(w,". You described the situation as ");
+                write_discourse_reference(w,response,english);
+                md_write(w,". What would you most like to change?");
+            } else {
+                write_discourse_reference(w,question ? question : topic,english);
+                md_write(w,"という相談ですね。");
+                write_discourse_reference(w,topic,english);
+                md_write(w,"について、");
+                write_discourse_reference(w,response,english);
+                md_write(w,"という状況を受け取りました。まず何が変わるとよさそうですか？");
+            }
+        } else if (question) {
             if (english) {
                 md_write(w,"You asked ");
                 write_discourse_reference(w,question,english);
@@ -1670,6 +1688,7 @@ static char *render_dialogue_question(const MdJson *j, int question, bool englis
         md_write(&w,english ? "Which language should I translate into?" : "何語に翻訳しますか？");
     else if (!strcmp(type,"文章"))
         md_write(&w,english ? "What should this draft communicate?" : "この文書で何を伝えますか？");
+    else if (!strcmp(type,"相談")) md_write(&w,"");
     else md_write(&w,english ? "Which item are you referring to?" : "どの対象を指していますか？");
     md_write(&w,english ? "\nQuestion ID " : "\n質問ID ");
     write_display(&w,id,DISPLAY_INLINE,false);
