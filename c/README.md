@@ -2,6 +2,8 @@
 
 C50の共通会話引用は、257バイト以上の発話を丸ごと落とさず、UTF-8文字境界で省略記号付きの範囲表示を行う。Windows MSVC C17標準ビルド完了（exit 0）。機能確認・QC・QAはNOT_RUN。C50・C60・C70は未閉包。
 
+C70.r152 gives a complete shared-language chat parse precedence over legacy intent matching, so an older fallback cannot replace a parsed conversational request. C70.r151 and earlier keep their versioned behavior. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r53 connects semantic comparison to the same pinned verb-role profiles used by the common language path; C70.r151 enables it for current input while earlier contracts retain their behavior. The Windows MSVC C17 construction build is the construction step for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r52 extends the shared quantity parser to bounded English integer words, so written numbers and numeric figures reach the same amount span in ordinary requests; C70.r150 enables the contract for current input while earlier contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
