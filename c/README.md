@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C70 r165 preserves a multi-clause current parse ahead of a single-clause legacy fallback when at least one clause is typed and every source span is valid. Unresolved clauses stay in the shared compound request, allowing independent typed parts to reach the core while unresolved parts remain explicit. Earlier r164 parsing remains unchanged. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C70 r164 preserves a typed multi-clause current document when a legacy parser yields only one clause. It requires each clause to have an ordered, non-overlapping source span and a resolved type; unresolved parts keep the existing fallback path. Single-clause and earlier grammar precedence remain unchanged. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C70 r163 keeps a fully typed current surface result ahead of the older generic-parser fallback. This preserves operation identity and bindings, including unit conversion, when a legacy recognizer would reinterpret an imperative as generic format conversion. Earlier grammar revisions retain their recorded precedence. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

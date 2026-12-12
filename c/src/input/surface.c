@@ -8429,17 +8429,19 @@ static bool parse_document(const char *text, size_t bytes, MdSurfaceProfile prof
     return parse_document_versioned(text,bytes,profile,out);
 }
 
-static bool typed_compound(const MdSurfaceDocument *document,size_t bytes)
+static bool compound_with_known_parts(const MdSurfaceDocument *document,size_t bytes)
 {
     if (!document || document->count<2u || document->count>MD_SURFACE_CLAUSES) return false;
     size_t previous_end=0u;
+    size_t known=0u;
     for (size_t i=0;i<document->count;++i) {
         const MdSurface *clause=&document->clauses[i];
-        if (clause->kind==MD_SURFACE_NONE || clause->span.begin>=clause->span.end ||
+        if (clause->span.begin>=clause->span.end ||
             clause->span.end>bytes || clause->span.begin<previous_end) return false;
+        if (clause->kind!=MD_SURFACE_NONE) ++known;
         previous_end=clause->span.end;
     }
-    return true;
+    return known!=0u;
 }
 
 static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
@@ -11122,9 +11124,9 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     }
     MdSurfaceDocument legacy={0};
     bool has_legacy=(contains_chat || multiline) && parse_c70_legacy(text,bytes,47u,&legacy);
-    /* Keep every typed part when one legacy candidate can represent only one clause. */
-    if (revision>=164u && parsed && has_legacy && legacy.count==1u &&
-        typed_compound(&request,bytes)) {
+    /* Keep resolved clauses and explicit gaps when one legacy clause would discard them. */
+    if (revision>=165u && parsed && has_legacy && legacy.count==1u &&
+        compound_with_known_parts(&request,bytes)) {
         *out=request;
         return true;
     }
