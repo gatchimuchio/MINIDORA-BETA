@@ -16325,12 +16325,22 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
 }
 
 static void conversation_excerpt(char out[257], const char *source, size_t bytes) {
-    if (!bytes || bytes >= 257u) return;
-    if (source[bytes-1] == '.' || source[bytes-1] == '!') --bytes;
-    else if (bytes >= sizeof("。")-1u &&
-             !memcmp(source+bytes-(sizeof("。")-1u),"。",sizeof("。")-1u)) bytes -= sizeof("。")-1u;
-    memcpy(out,source,bytes);
-    out[bytes] = '\0';
+    if (!source || !bytes) return;
+    bool truncated = bytes > 256u;
+    size_t count = truncated ? 253u : bytes;
+    if (truncated)
+        while (count && ((unsigned char)source[count] & 0xc0u) == 0x80u) --count;
+    if (!truncated && source[count-1u] == '.') --count;
+    else if (!truncated && source[count-1u] == '!') --count;
+    else if (!truncated && count >= sizeof("。")-1u &&
+             !memcmp(source+count-(sizeof("。")-1u),"。",sizeof("。")-1u))
+        count -= sizeof("。")-1u;
+    memcpy(out,source,count);
+    if (truncated) {
+        memcpy(out+count,"…",sizeof("…")-1u);
+        count += sizeof("…")-1u;
+    }
+    out[count] = '\0';
 }
 
 typedef struct {
