@@ -2898,7 +2898,7 @@ static bool chat_body(Cursor c, MdSurface *out)
             }
         }
     }
-    if (c.profile.c70_revision >= 61u) {
+    if (c.profile.c70_revision >= 61u || supports_free_text_translation(&c)) {
         for (size_t i = c.at; i+1u < c.end; ++i) {
             if (!token_is(&c,i,":") && !token_is(&c,i,"：")) continue;
             Cursor prefix = c, content = c;

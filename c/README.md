@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The shared surface parser now accepts colon-delimited action-prefix bodies in C50 profiles that enable free-text translation, preserving the body as an original-text span and reusing the existing translation path. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 The shared topic-knowledge path now routes missing local definitions, explanations, reasons, and mechanisms through one bounded exact-title source lookup. Definitions retain definition evidence; other topic actions return the matched article lead with provenance as a partial result, without presenting it as a synthesized causal answer. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 The shared contextual-question grammar now handles a prior-discourse referent before a wh-question in both C50 and C70 profiles. C50.r64 adopts the existing C70.r138 behavior through the shared feature mask; older recorded grammar profiles retain their previous interpretation. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
