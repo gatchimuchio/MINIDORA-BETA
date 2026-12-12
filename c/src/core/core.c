@@ -13287,12 +13287,26 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
         }
     }
     bool c50_generic_selection=ctx->grammar>=MD_INPUT_C50_R61 && ctx->grammar<MD_INPUT_C70_R1;
+    bool extraction=ctx->grammar>=MD_INPUT_C70_R116 &&
+                    str_is(j,field(j,op,"機能"),"項目抽出");
+    const SpecializedCapability *generic=specialized_by_id("context-result-selection");
+    bool generic_attempted=false;
+    if (extraction && generic) {
+        *reason=NULL;
+        status=generic->evaluate(ctx,j,op,details,result,reason);
+        generic_attempted=true;
+        if (status!=MD_REJECTED &&
+            (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))) {
+            if (status==MD_OK) details->capability=generic;
+            return status;
+        }
+        *reason=NULL;
+    }
     if (continuation && !c50_generic_selection) {
         *reason=NULL;
         const MdJson *continuation_input=j;
         int continuation_op=op;
-        if (ctx->grammar >= MD_INPUT_C70_R116 &&
-            str_is(j,field(j,op,"機能"),"項目抽出")) {
+        if (extraction) {
             static const char selection[] =
                 "{\"操作\":{\"発話行為\":\"選択\",\"参照\":{\"種別\":\"判断\"}}}";
             if (!md_json_parse(&saved,selection,sizeof selection-1u)) return MD_ERROR;
@@ -13301,14 +13315,15 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
             if (continuation_op<0) return MD_ERROR;
         }
         status=continuation->evaluate(ctx,continuation_input,continuation_op,details,result,reason);
-        if (status!=MD_REJECTED) {
-            if (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))
-                details->capability=continuation;
+        if (status!=MD_REJECTED &&
+            (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))) {
+            if (status==MD_OK) details->capability=continuation;
             return status;
         }
+        *reason=NULL;
     }
-    const SpecializedCapability *generic=specialized_by_id("context-result-selection");
     if (!generic) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
+    if (generic_attempted) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
     *reason=NULL;
     status=generic->evaluate(ctx,j,op,details,result,reason);
     if (status==MD_OK && (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE")))

@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Contextual item extraction now tries the shared saved-result array selector before a registered specialist continuation; explicit result selection keeps its specialist path first. This preserves the difference between extracting result items and continuing a specialized operation. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 The contextual-result selector now tokenizes with the active C70 input revision, so its fast path shares the same versioned productive verb grammar as ordinary input. Historical revision calls keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 The shared surface parser now accepts colon-delimited action-prefix bodies in C50 profiles that enable free-text translation, preserving the body as an original-text span and reusing the existing translation path. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
