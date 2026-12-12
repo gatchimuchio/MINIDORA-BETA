@@ -3415,18 +3415,23 @@ static size_t first_feed_candidate(const MdWebAttempt *listing) {
     return 0;
 }
 
-/* A definition request can spend at most one catalog and one candidate
-   read. Authority is checked again by the regular port on both legs. */
-static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdInputGrammar grammar,MdResult *out)
+/* A topic request can spend at most one catalog and one exact-title read.
+   Authority is checked again by the regular port on both legs. */
+static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,MdInputGrammar grammar,MdResult *out)
 {
     MdJson decision;
     if (!out->wire || !md_json_parse(&decision,out->wire,strlen(out->wire))) return MD_ERROR;
     int body=md_json_get(&decision,0,"本体"), lookup=md_json_get(&decision,body,"出典照会");
     if (lookup<0) return MD_OK;
-    const char *term=text_field(&decision,lookup,"見出し"), *lang=text_field(&decision,lookup,"言語");
+    const char *term=text_field(&decision,lookup,"検索語"), *lang=text_field(&decision,lookup,"言語");
+    const char *kind=text_field(&decision,lookup,"種別");
     const char *clock=text_field(&decision,body,"日時基準");
-    if (!term || !lang || (strcmp(lang,"ja") && strcmp(lang,"en")) || !md_web_stamp_valid(clock)) return MD_ERROR;
-    MdWebCatalog catalog=!strcmp(lang,"ja") ? MD_CATALOG_DEFINITION_JA : MD_CATALOG_DEFINITION_EN;
+    if (!term || !lang || !kind || (strcmp(kind,"定義") && strcmp(kind,"記事")) ||
+        (strcmp(lang,"ja") && strcmp(lang,"en")) || !md_web_stamp_valid(clock)) return MD_ERROR;
+    bool definition=!strcmp(kind,"定義");
+    MdWebCatalog catalog=definition ?
+        (!strcmp(lang,"ja") ? MD_CATALOG_DEFINITION_JA : MD_CATALOG_DEFINITION_EN) :
+        (!strcmp(lang,"ja") ? MD_CATALOG_WIKIPEDIA_JA : MD_CATALOG_WIKIPEDIA_EN);
     char url[MD_WEB_URL_LIMIT+1];
     if (!md_web_catalog_request(catalog,term,strlen(term),url)) return MD_OK;
     const char *host=granted_web_host(s,url);
@@ -3584,7 +3589,7 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 
 typedef enum {
     SESSION_EVIDENCE_NONE,
-    SESSION_EVIDENCE_DEFINITION,
+    SESSION_EVIDENCE_TOPIC,
     SESSION_EVIDENCE_RESEARCH,
     SESSION_EVIDENCE_NEWS
 } SessionEvidenceRequest;
@@ -3597,16 +3602,16 @@ static SessionEvidenceRequest session_evidence_request(const MdResult *out)
     int body=md_json_get(&decision,0,"本体");
     const char *next=text_field(&decision,body,"次操作");
     if (!next || strcmp(next,"外部取得")) return SESSION_EVIDENCE_NONE;
-    int definition=md_json_get(&decision,body,"出典照会");
+    int topic_source=md_json_get(&decision,body,"出典照会");
     int research=md_json_get(&decision,body,"選択問題");
     int retrieval=md_json_get(&decision,body,"取得計画");
-    bool has_definition=definition>=0, has_research=research>=0, has_retrieval=retrieval>=0;
-    if ((has_definition && decision.nodes[definition].kind!=MD_JSON_OBJECT) ||
+    bool has_topic_source=topic_source>=0, has_research=research>=0, has_retrieval=retrieval>=0;
+    if ((has_topic_source && decision.nodes[topic_source].kind!=MD_JSON_OBJECT) ||
         (has_research && decision.nodes[research].kind!=MD_JSON_OBJECT) ||
         (has_retrieval && decision.nodes[retrieval].kind!=MD_JSON_OBJECT) ||
-        (unsigned)has_definition+(unsigned)has_research+(unsigned)has_retrieval!=1u)
+        (unsigned)has_topic_source+(unsigned)has_research+(unsigned)has_retrieval!=1u)
         return SESSION_EVIDENCE_NONE;
-    if (has_definition) return SESSION_EVIDENCE_DEFINITION;
+    if (has_topic_source) return SESSION_EVIDENCE_TOPIC;
     if (has_research) return SESSION_EVIDENCE_RESEARCH;
     const char *kind=text_field(&decision,retrieval,"種別");
     const char *target=text_field(&decision,retrieval,"対象日");
@@ -3628,8 +3633,8 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     SessionEvidenceRequest evidence_request=SESSION_EVIDENCE_NONE;
     if (status==MD_OK && !structured && out->wire) {
         evidence_request=session_evidence_request(out);
-        if (evidence_request==SESSION_EVIDENCE_DEFINITION && s->web_host_count)
-            return fetch_definition(s,text,n,grammar,out);
+        if (evidence_request==SESSION_EVIDENCE_TOPIC && s->web_host_count)
+            return fetch_topic_source(s,text,n,grammar,out);
         if (evidence_request==SESSION_EVIDENCE_RESEARCH && s->web_host_count)
             return fetch_research_evidence(s,text,n,out);
     }

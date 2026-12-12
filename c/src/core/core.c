@@ -544,7 +544,8 @@ typedef struct {
     const char *capability_id, *capability_version;
     const SpecializedCapability *capability;
     const char *capability_state, *reference_time;
-    char definition_heading[MD_WIKI_TITLE_LIMIT+1u];
+    char source_heading[MD_WIKI_TITLE_LIMIT+1u];
+    bool source_article;
     const char *retrieval_kind;
     int retrieval_target;
     const char *definition_language;
@@ -683,11 +684,12 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,",\"起草元参照\":");
         md_quote_n(w,d->draft_basis,strlen(d->draft_basis));
     }
-    if (d->definition_heading[0]) {
-        md_write(w,",\"出典照会\":{\"見出し\":");
-        md_quote_n(w,d->definition_heading,strlen(d->definition_heading));
+    if (d->source_heading[0]) {
+        md_write(w,",\"出典照会\":{\"検索語\":");
+        md_quote_n(w,d->source_heading,strlen(d->source_heading));
         md_write(w,",\"言語\":");
         md_quote_n(w,d->definition_language,strlen(d->definition_language));
+        md_write(w,d->source_article ? ",\"種別\":\"記事\"" : ",\"種別\":\"定義\"");
         md_write(w,"}");
     }
     if (d->retrieval_kind) {
@@ -15728,11 +15730,12 @@ static bool definition_heading(const char *words,size_t length,bool allow_uninde
     return true;
 }
 
-static MdStatus sourced_definition(const RequestContext *ctx,const char *words,size_t length,
-                                   DecisionDetails *details,const char **reason)
+static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t length,
+                              const char *action,DecisionDetails *details,const char **reason)
 {
     char heading[MD_WIKI_TITLE_LIMIT+1u];
     bool english;
+    bool definition=action && !strcmp(action,"定義");
     bool allow_unindexed=ctx->grammar>=MD_INPUT_C70_R154;
     if (!definition_heading(words,length,allow_unindexed,heading,&english) ||
         !ctx->reference_time || !strcmp(heading,ctx->scope->actor) ||
@@ -15755,34 +15758,50 @@ static MdStatus sourced_definition(const RequestContext *ctx,const char *words,s
             !md_document_read(&saved,&doc) || !doc.source || !doc.label ||
             strcmp(doc.label->text,english ? "en.wikipedia.org" : "ja.wikipedia.org")) continue;
         MdWikiDefinition entry;
-        if (!md_web_catalog_definition(doc.source->text,doc.text->text,doc.text->text_len,term,&entry)) continue;
+        bool found=definition ?
+                   md_web_catalog_definition(doc.source->text,doc.text->text,doc.text->text_len,term,&entry) :
+                   md_web_catalog_article(doc.source->text,doc.text->text,doc.text->text_len,&entry) &&
+                   md_web_title_equal(entry.title,term);
+        if (!found) continue;
         if (!r->active || !md_web_fresh(saved.nodes[stamp].text,ctx->reference_time,
                                        MD_WEB_DEFAULT_FRESHNESS_SECONDS)) break;
         char position[100];
         snprintf(position,sizeof position,",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",entry.begin,entry.end);
         MdWriter w={details->quote,0,sizeof details->quote,true};
-        md_write(&w,"{\"種別\":\"出典定義\",\"見出し\":");
-        md_quote_n(&w,entry.title,strlen(entry.title));
-        md_write(&w,",\"本文\":"); md_quote_n(&w,entry.text,strlen(entry.text));
-        md_write(&w,",\"資料ID\":"); md_quote_n(&w,r->id,strlen(r->id));
-        md_write(&w,",\"出所\":"); md_write_json(&w,&saved,field(&saved,field(&saved,body,"資料"),"出所"));
-        md_write(&w,",\"取得時点\":"); md_write_json(&w,&saved,stamp);
-        md_write(&w,",\"内容SHA256\":"); md_write_json(&w,&saved,sha);
-        md_write(&w,position);
-        md_write(&w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}");
+        if (definition) {
+            md_write(&w,"{\"種別\":\"出典定義\",\"見出し\":");
+            md_quote_n(&w,entry.title,strlen(entry.title));
+            md_write(&w,",\"本文\":"); md_quote_n(&w,entry.text,strlen(entry.text));
+            md_write(&w,",\"資料ID\":"); md_quote_n(&w,r->id,strlen(r->id));
+            md_write(&w,",\"出所\":"); md_write_json(&w,&saved,field(&saved,field(&saved,body,"資料"),"出所"));
+            md_write(&w,",\"取得時点\":"); md_write_json(&w,&saved,stamp);
+            md_write(&w,",\"内容SHA256\":"); md_write_json(&w,&saved,sha);
+            md_write(&w,position);
+            md_write(&w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}");
+        } else {
+            md_write(&w,"{\"種別\":\"出典引用\",\"採用箇所\":{\"種別\":\"引用\",\"本文\":");
+            md_quote_n(&w,entry.text,strlen(entry.text));
+            md_write(&w,",\"資料ID\":"); md_quote_n(&w,r->id,strlen(r->id));
+            md_write(&w,",\"出所\":"); md_write_json(&w,&saved,field(&saved,field(&saved,body,"資料"),"出所"));
+            md_write(&w,",\"取得時点\":"); md_write_json(&w,&saved,stamp);
+            md_write(&w,",\"内容SHA256\":"); md_write_json(&w,&saved,sha);
+            md_write(&w,position);
+            md_write(&w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}}");
+        }
         if (!w.ok) return MD_ERROR;
         details->document_id=r->id;
-        *reason="DEFINITION_FROM_SOURCE";
+        *reason=definition ? "DEFINITION_FROM_SOURCE" : "TOPIC_SOURCE_EXCERPT";
         return MD_OK;
     }
     if (!md_private_allows(ctx->web_disclosure,term,false)) {
         *reason="WEB_DISCLOSURE_WITHHELD";
         return MD_OK;
     }
-    memcpy(details->definition_heading,term,strlen(term)+1u);
+    memcpy(details->source_heading,term,strlen(term)+1u);
+    details->source_article=!definition;
     details->definition_language=english ? "en" : "ja";
     details->retrieval_pending=true;
-    *reason="DEFINITION_SOURCE_NEEDED";
+    *reason=definition ? "DEFINITION_SOURCE_NEEDED" : "TOPIC_SOURCE_NEEDED";
     return MD_OK;
 }
 
@@ -15815,19 +15834,19 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
     if (lang >= 0) details->locale = j->nodes[lang].text;
     if (!ctx->knowledge) {
         *reason = "KNOWLEDGE_NOT_CONFIGURED";
-        return (ctx->grammar >= MD_INPUT_C70_R8) && str_is(j,action,"定義") && !topic->length ?
-               sourced_definition(ctx,words,length,details,reason) : MD_OK;
+        return (ctx->grammar >= MD_INPUT_C70_R8) && !topic->length ?
+               sourced_topic(ctx,words,length,j->nodes[action].text,details,reason) : MD_OK;
     }
     if (!md_knowledge_topic(ctx->knowledge,words,length,j->nodes[action].text,(ctx->grammar >= MD_INPUT_C50_R13),concept,relation)) {
         *reason = "KNOWLEDGE_TOPIC_UNAVAILABLE";
-        return (ctx->grammar >= MD_INPUT_C70_R8) && str_is(j,action,"定義") && !topic->length ?
-               sourced_definition(ctx,words,length,details,reason) : MD_OK;
+        return (ctx->grammar >= MD_INPUT_C70_R8) && !topic->length ?
+               sourced_topic(ctx,words,length,j->nodes[action].text,details,reason) : MD_OK;
     }
     MdStatus st = ground_topic(ctx->knowledge,concept,relation,grounded);
     *reason = grounded->reason;
-    if (st==MD_OK && (ctx->grammar >= MD_INPUT_C70_R8) && !topic->length && str_is(j,action,"定義") &&
+    if (st==MD_OK && (ctx->grammar >= MD_INPUT_C70_R8) && !topic->length &&
         !grounded->adopted && !strcmp(*reason,"KNOWLEDGE_UNKNOWN")) {
-        st=sourced_definition(ctx,words,length,details,reason);
+        st=sourced_topic(ctx,words,length,j->nodes[action].text,details,reason);
         if (details->quote[0]) *grounded=(MdGrounding){0};
         return st;
     }
@@ -17923,7 +17942,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             }
             if ((context->grammar >= MD_INPUT_C50_R18) && (observation || activity)) change->track_judgment = true;
         } else if (grounded.adopted || (details.quote[0] && !details.language_unresolved)) {
-            status = details.language_partial ? "部分確定" : "回答確定";
+            status = (details.language_partial || !strcmp(reason,"TOPIC_SOURCE_EXCERPT")) ? "部分確定" : "回答確定";
             change->kind = MD_SAVE_JUDGMENT;
             memcpy(change->id,jid,strlen(jid)+1);
         } else if (details.language_unresolved || !strcmp(reason,"KNOWLEDGE_RESOURCE_LIMIT")) {

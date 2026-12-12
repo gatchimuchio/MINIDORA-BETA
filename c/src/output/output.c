@@ -1502,6 +1502,9 @@ static char *render_knowledge(const MdJson *j, int body, bool english, const cha
     if (!strcmp(reason,"DEFINITION_SOURCE_NEEDED"))
         return english ? "I have no verified source passage for that definition." :
                          "この語の定義を裏付ける本文はまだ確認できていません。";
+    if (!strcmp(reason,"TOPIC_SOURCE_NEEDED"))
+        return english ? "I have not obtained an exact-title source passage for this topic yet." :
+                         "この話題に一致する出典本文はまだ取得できていません。";
     if (!strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE"))
         return md_copy(english ? "The knowledge pack has no available entry for this topic and request." :
                                  "この話題と依頼に合う基盤知識の項目が見つかりません。");
