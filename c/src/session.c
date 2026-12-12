@@ -3449,12 +3449,8 @@ static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,MdInpu
     }
     if (listing->candidate_limit) return MD_OK;
     size_t selected=0;
-    for (size_t i=0;i<listing->candidate_count;++i)
-        if (md_web_title_equal(listing->candidates[i].label,term)) {
-            if (selected) return MD_OK;
-            selected=i+1u;
-        }
-    if (!selected || !remaining) return MD_OK;
+    if (!md_web_catalog_select_unique_title(listing->candidates,listing->candidate_count,
+                                            term,&selected) || !remaining) return MD_OK;
     const MdRecorded *evidence=NULL;
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,&evidence);
     if (status!=MD_OK || !evidence) return status;
@@ -3559,12 +3555,8 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
         if (listing->redirect_deferred) break;
         if (listing->candidate_limit || !remaining) continue;
         size_t selected=0;
-        for (size_t candidate=0;candidate<listing->candidate_count;++candidate) {
-            if (!md_web_title_equal(listing->candidates[candidate].label,anchor)) continue;
-            if (selected) { selected=0; break; }
-            selected=candidate+1u;
-        }
-        if (!selected) continue;
+        if (!md_web_catalog_select_unique_title(listing->candidates,listing->candidate_count,
+                                                anchor,&selected)) continue;
         const MdRecorded *record=NULL;
         size_t index=s->accepted_turns;
         MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,&record);

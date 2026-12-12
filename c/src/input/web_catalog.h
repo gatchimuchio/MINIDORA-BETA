@@ -17,6 +17,9 @@ typedef struct {
     size_t begin, end;
 } MdWikiDefinition;
 bool md_web_title_equal(const char *left, const char *right);
+/* Resolve only a unique candidate whose canonical title matches the request. */
+bool md_web_catalog_select_unique_title(const MdWebCandidate *candidates, size_t count,
+                                       const char *title, size_t *ordinal);
 /* Read one canonical article body and its original JSON string range. */
 bool md_web_catalog_article(const char *url, const char *json, size_t bytes,
                             MdWikiDefinition *entry);

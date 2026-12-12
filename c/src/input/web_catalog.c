@@ -272,6 +272,22 @@ bool md_web_title_equal(const char *left, const char *right)
     }
 }
 
+bool md_web_catalog_select_unique_title(const MdWebCandidate *candidates, size_t count,
+                                       const char *title, size_t *ordinal)
+{
+    if (ordinal) *ordinal=0;
+    if (!candidates || !title || !*title || !ordinal) return false;
+    size_t match=0;
+    for (size_t i=0; i<count; ++i) {
+        if (!md_web_title_equal(candidates[i].label,title)) continue;
+        if (match) return false;
+        match=i+1u;
+    }
+    if (!match) return false;
+    *ordinal=match;
+    return true;
+}
+
 static bool catalog_article(const char *url, const char *raw, size_t bytes,
                             const char *term, MdWikiDefinition *entry)
 {

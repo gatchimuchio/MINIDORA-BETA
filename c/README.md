@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C60 topic-source and research retrieval now use one catalog selector. It admits a single canonical-title match and leaves missing or ambiguous candidates unresolved, keeping the same evidence-selection rule across both paths. The Windows MSVC C17 construction build ran through all listed source compilations with no compiler diagnostics; the command session ended without retaining its final exit code, so build success is unconfirmed. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 Contextual item extraction now tries the shared saved-result array selector before a registered specialist continuation; explicit result selection keeps its specialist path first. This preserves the difference between extracting result items and continuing a specialized operation. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 The contextual-result selector now tokenizes with the active C70 input revision, so its fast path shares the same versioned productive verb grammar as ordinary input. Historical revision calls keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
