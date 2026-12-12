@@ -374,7 +374,8 @@ static MdChatStatus select_passages(MdChatOperation operation, const char *sourc
                                     MdChatResult *out, MdChatSummary *semantic) {
     if (!out) return MD_CHAT_INVALID;
     *out = (MdChatResult){0};
-    if (!(operation == MD_CHAT_SUMMARY || operation == MD_CHAT_EXTRACT || operation == MD_CHAT_LINES) ||
+    if (!(operation == MD_CHAT_SUMMARY || operation == MD_CHAT_EXTRACT || operation == MD_CHAT_LINES ||
+          operation == MD_CHAT_ORGANIZE) ||
         !source || length > MD_TEXT_LIMIT || !ranges || !range_count ||
         range_count > MD_CHAT_PASSAGE_LIMIT ||
         !md_utf8_valid(source,length) || memchr(source,'\0',length) ||

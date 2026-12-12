@@ -452,6 +452,7 @@ static const LocalLabel table_labels[] = {
     {"共通","Shared"}, {"左のみ","Left only"}, {"右のみ","Right only"},
     {"意味内容の比較","Meaning comparison"}, {"内容一致","Same content"},
     {"肯否の違い","Polarity differs"}, {"表記一致","Exact wording"}, {"比較不能","Cannot compare"},
+    {"整理区分","Grouping"}, {"群","Group"}, {"内容","Content"}, {"独立内容","Distinct content"},
     {"述語と役割は一致・一部条件は未確定","Predicate and roles match, some details are unspecified"},
     {"肯否の違い・一部条件は未確定","Polarity differs, some details are unspecified"}
 };

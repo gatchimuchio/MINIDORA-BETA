@@ -11,7 +11,8 @@ enum { MD_CHAT_SEMANTIC_ROLE_LIMIT = 8 };
 typedef enum {
     MD_CHAT_SUMMARY,
     MD_CHAT_EXTRACT,
-    MD_CHAT_LINES
+    MD_CHAT_LINES,
+    MD_CHAT_ORGANIZE
 } MdChatOperation;
 
 typedef enum {

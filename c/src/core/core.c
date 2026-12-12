@@ -14315,6 +14315,82 @@ static void quote_summary(MdWriter *w, const ChatSource *source, MdChatSpan sele
     md_write(w,"}");
 }
 
+typedef struct {
+    MdLanguageMeaning meaning;
+    const char *category;
+    size_t group;
+    bool known;
+} ChatOrganizationItem;
+
+static bool write_chat_organization(MdWriter *w, const ChatSource *source,
+                                    const MdChatResult *selected, bool json,
+                                    bool *partial)
+{
+    ChatOrganizationItem items[MD_CHAT_RESULT_LIMIT] = {0};
+    size_t groups=0;
+    for (size_t i=0; i<selected->count; ++i) {
+        MdChatSpan span=selected->spans[i];
+        ChatOrganizationItem *item=&items[i];
+        item->known=md_language_comparison_meaning(source->text+span.begin,
+                                                    span.end-span.begin,&item->meaning);
+        item->category=item->known ? "独立内容" : "比較不能";
+        size_t best=selected->count;
+        MdLanguageMeaningMatch best_match=MD_LANGUAGE_MEANING_DIFFERENT;
+        bool best_polarity=false;
+        for (size_t k=0; item->known && k<i; ++k) {
+            if (!items[k].known) continue;
+            MdLanguageMeaningMatch match=md_language_match_meanings(&item->meaning,&items[k].meaning);
+            bool same_polarity=item->meaning.negative==items[k].meaning.negative;
+            if (match!=MD_LANGUAGE_MEANING_DIFFERENT &&
+                (match>best_match || (match==best_match && same_polarity && !best_polarity))) {
+                best=k;
+                best_match=match;
+                best_polarity=same_polarity;
+            }
+        }
+        if (best<selected->count) {
+            item->group=items[best].group;
+            if (best_match==MD_LANGUAGE_MEANING_QUALIFIED) {
+                item->category=best_polarity ?
+                    "述語と役割は一致・一部条件は未確定" :
+                    "肯否の違い・一部条件は未確定";
+                *partial=true;
+            } else item->category=best_polarity ? "内容一致" : "肯否の違い";
+        } else item->group=++groups;
+        if (!item->known) *partial=true;
+    }
+
+    md_write(w,json ? "{\"種別\":\"JSON\",\"値\":{\"項目\":[" :
+                "{\"種別\":\"表\",\"見出し\":[\"整理区分\",\"群\",\"内容\"],\"行\":[");
+    for (size_t i=0; i<selected->count; ++i) {
+        if (i) md_write(w,",");
+        size_t group=items[i].group;
+        char number[24];
+        int n=snprintf(number,sizeof number,"%zu",group);
+        if (n<1 || (size_t)n>=sizeof number) { w->ok=false; return false; }
+        if (json) {
+            md_write(w,"{\"整理区分\":");
+            md_quote_n(w,items[i].category,strlen(items[i].category));
+            md_write(w,",\"群\":");
+            md_write(w,number);
+            md_write(w,",\"内容\":");
+        } else {
+            md_write(w,"[{\"種別\":\"ラベル\",\"値\":");
+            md_quote_n(w,items[i].category,strlen(items[i].category));
+            md_write(w,"},{\"種別\":\"ラベル\",\"値\":");
+            md_quote_n(w,number,strlen(number));
+            md_write(w,"},");
+        }
+        MdChatSpan span=selected->spans[i];
+        quote_block(w,source->text,span.begin,span.end,source->id,source->citation,
+                    source->literal,source->literal ? NULL : &source->saved);
+        md_write(w,json ? "}" : "]");
+    }
+    md_write(w,json ? "],\"未表示あり\":" : "]}");
+    if (json) md_write(w,selected->more ? "true}}" : "false}}");
+    return w->ok;
+}
+
 static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int target,
                               MdChatOperation operation, size_t limit, bool table, bool json,
                               const char *topic, size_t topic_length, DecisionDetails *d, const char **reason) {
@@ -14323,7 +14399,8 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
     int expected_node=field(j,target,"成果操作"), id_node=field(j,target,"識別");
     bool local_part=id_node>=0 && nonempty_string(j,id_node) &&
                     local_chat_result(ctx,j->nodes[id_node].text)!=NULL;
-    if (operation==MD_CHAT_SUMMARY && expected_node<0 && !local_part) source.prefer_source=true;
+    if ((operation==MD_CHAT_SUMMARY || operation==MD_CHAT_ORGANIZE) &&
+        expected_node<0 && !local_part) source.prefer_source=true;
     else {
         source.prefer_result=true;
         source.allow_partial_result=true;
@@ -14417,6 +14494,21 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
                               topic,topic_length,limit,selected);
     if (found != MD_CHAT_FOUND) {
         *reason = found == MD_CHAT_LIMIT ? "CHAT_RESOURCE_LIMIT" : "CHAT_NO_EXTRACT";
+        return MD_OK;
+    }
+    if (operation == MD_CHAT_ORGANIZE) {
+        MdWriter organized={d->quote,0,sizeof d->quote,true};
+        bool semantic_partial=false;
+        if (!write_chat_organization(&organized,&source,selected,json,&semantic_partial) ||
+            organized.len > MD_WIRE_CAP-1200) {
+            d->quote[0]='\0';
+            *reason="CHAT_RESOURCE_LIMIT";
+            return MD_OK;
+        }
+        d->content_id=source.id;
+        d->partial_selection=selected->more;
+        d->language_partial=semantic_partial || selected->more || source.partial_result;
+        *reason="CHAT_EXTRACTED";
         return MD_OK;
     }
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
@@ -15180,12 +15272,14 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
             *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
             return MD_OK;
         }
+        bool organize=str_is(j,action,"整理") && md_input_supports_semantic_organization(ctx->grammar);
         MdChatOperation task = str_is(j,action,"要約") ? MD_CHAT_SUMMARY :
-                               str_is(j,action,"項目抽出") ? MD_CHAT_EXTRACT : MD_CHAT_LINES;
+                               str_is(j,action,"項目抽出") ? MD_CHAT_EXTRACT :
+                               organize ? MD_CHAT_ORGANIZE : MD_CHAT_LINES;
         size_t begin = 0, end = 0;
         if (focus >= 0 && (!span_value(j,focus,ctx->source,ctx->source_len,&begin,&end) ||
             begin < ctx->begin || end > ctx->end || end == begin)) return MD_REJECTED;
-        return chat_extract(ctx,j,target,task,limit,str_is(j,format,"表"),json,
+        return chat_extract(ctx,j,target,task,limit,str_is(j,format,"表") || organize,json,
                             focus >= 0 ? ctx->source+begin : NULL,end-begin,details,reason);
     }
     *reason = "CHAT_OPERATION_UNAVAILABLE";
