@@ -227,6 +227,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R158] = MD_INPUT_VERSION_C70_R158,
     [MD_INPUT_C70_R159] = MD_INPUT_VERSION_C70_R159,
     [MD_INPUT_C70_R160] = MD_INPUT_VERSION_C70_R160,
+    [MD_INPUT_C70_R161] = MD_INPUT_VERSION_C70_R161,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1845,6 +1846,7 @@ unsigned md_input_contextual_question_features(MdInputGrammar grammar)
                       revision >= 110u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION | MD_LANGUAGE_CONTEXT_REASON_QUESTION :
                       revision >= 109u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION : 0u;
     if (revision >= 155u) features|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
+    if (revision >= 161u) features|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
     return features;
 }
 

@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C70.r161 carries C50's contextual yes/no answer capability into the current ordinary input through the shared feature mask; C70.r160 retains its recorded contract. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r62 routes Japanese and English chat verbs through the shared source-derived verb-frame and meaning path, including productive Japanese conjugations and ambiguity checks. It reuses the existing operation and meaning tables; earlier C50 grammar contracts remain versioned. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r63 routes otherwise generic activity statements through the shared bilingual dialogue event parser, preserving source spans and semantic roles for the conversation-state core. Explicitly typed operations keep priority; earlier C50 grammar contracts remain versioned. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
