@@ -13867,6 +13867,8 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                               const char *audience, const char *deadline,
                                               const char *deadline_kind) {
     bool c50_shared_language = ctx->grammar >= MD_INPUT_C50_R42 && ctx->grammar < MD_INPUT_C70_R1;
+    bool c50_compositional_completion = ctx->grammar >= MD_INPUT_C50_R45 &&
+                                        ctx->grammar < MD_INPUT_C70_R1;
     return (MdLanguageOptions){
         .english = locale && !strcmp(locale,"en"), .polite = polite, .concise = concise,
         .purpose = purpose, .audience = audience, .deadline = deadline,
@@ -13885,14 +13887,14 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                    ctx->grammar >= MD_INPUT_C70_R79),
         .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
         .aspectual = (ctx->grammar >= MD_INPUT_C50_R7), .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8),
-        .partial_disjunctions = (ctx->grammar >= MD_INPUT_C70_R133),
+        .partial_disjunctions = c50_compositional_completion || (ctx->grammar >= MD_INPUT_C70_R133),
         .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8), .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9),
         .mixed_script_nominals = (ctx->grammar >= MD_INPUT_C50_R9), .temporal_evidence = (ctx->grammar >= MD_INPUT_C50_R10),
         .reader_commas = (ctx->grammar >= MD_INPUT_C50_R10), .sense_alignment = (ctx->grammar >= MD_INPUT_C50_R10),
         .conditional_inflection = (ctx->grammar >= MD_INPUT_C50_R11), .argument_subtypes = (ctx->grammar >= MD_INPUT_C50_R12),
         .transport_entry = (ctx->grammar >= MD_INPUT_C50_R13), .composite_predicates = (ctx->grammar >= MD_INPUT_C50_R14),
         .equivalent_labels = (ctx->grammar >= MD_INPUT_C50_R14), .nominal_relations = (ctx->grammar >= MD_INPUT_C50_R16),
-        .nominal_relation_chains = ctx->grammar >= MD_INPUT_C70_R98,
+        .nominal_relation_chains = c50_compositional_completion || ctx->grammar >= MD_INPUT_C70_R98,
         .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19), .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25),
         .locative_references = (ctx->grammar >= MD_INPUT_C50_R26), .partial_nominals = (ctx->grammar >= MD_INPUT_C50_R28),
         .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31), .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33)
