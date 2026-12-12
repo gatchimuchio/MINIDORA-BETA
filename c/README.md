@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C60 marks automatic definition lookup and additional research evidence as a typed `外部取得` next action. The session routes the existing `出典照会` and `選択問題` payloads from that common action instead of inferring work from human-readable reason strings. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C70.r161 carries C50's contextual yes/no answer capability into the current ordinary input through the shared feature mask; C70.r160 retains its recorded contract. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r62 routes Japanese and English chat verbs through the shared source-derived verb-frame and meaning path, including productive Japanese conjugations and ambiguity checks. It reuses the existing operation and meaning tables; earlier C50 grammar contracts remain versioned. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.

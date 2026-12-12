@@ -3581,6 +3581,28 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
     return MD_OK;
 }
 
+typedef enum {
+    SESSION_EVIDENCE_NONE,
+    SESSION_EVIDENCE_DEFINITION,
+    SESSION_EVIDENCE_RESEARCH
+} SessionEvidenceRequest;
+
+static SessionEvidenceRequest session_evidence_request(const MdResult *out)
+{
+    if (!out || !out->wire) return SESSION_EVIDENCE_NONE;
+    MdJson decision;
+    if (!md_json_parse(&decision,out->wire,strlen(out->wire))) return SESSION_EVIDENCE_NONE;
+    int body=md_json_get(&decision,0,"本体");
+    const char *next=text_field(&decision,body,"次操作");
+    if (!next || strcmp(next,"外部取得")) return SESSION_EVIDENCE_NONE;
+    int definition=md_json_get(&decision,body,"出典照会");
+    int research=md_json_get(&decision,body,"選択問題");
+    bool definition_pending=definition>=0 && decision.nodes[definition].kind==MD_JSON_OBJECT;
+    bool research_pending=research>=0 && decision.nodes[research].kind==MD_JSON_OBJECT;
+    if (definition_pending==research_pending) return SESSION_EVIDENCE_NONE;
+    return definition_pending ? SESSION_EVIDENCE_DEFINITION : SESSION_EVIDENCE_RESEARCH;
+}
+
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
@@ -3594,8 +3616,9 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
             "複合依頼の結果を確定できませんでした。記録した履歴を確認してください。",status);
     }
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
-        if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,grammar,out);
-        if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
+        SessionEvidenceRequest request=session_evidence_request(out);
+        if (request==SESSION_EVIDENCE_DEFINITION) return fetch_definition(s,text,n,grammar,out);
+        if (request==SESSION_EVIDENCE_RESEARCH) return fetch_research_evidence(s,text,n,out);
     }
     int64_t target_day;
     char clock[21];

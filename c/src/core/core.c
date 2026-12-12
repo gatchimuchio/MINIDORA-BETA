@@ -562,6 +562,7 @@ typedef struct {
     const char *condition_owner;
     bool track_condition_dependencies;
     size_t comparison_slot;
+    bool retrieval_pending;
     char question[MD_ID_LIMIT+1], recheck_target[MD_ID_LIMIT+1], explanation_target[MD_ID_LIMIT+1];
 } DecisionDetails;
 
@@ -845,7 +846,7 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     md_quote_n(&w,oid,strlen(oid));
     md_write(&w,",\"原文位置\":");
     md_write(&w,span);
-    md_write(&w,change->fetch_web ? ",\"次操作\":\"外部取得\"" :
+    md_write(&w,(change->fetch_web || (details && details->retrieval_pending)) ? ",\"次操作\":\"外部取得\"" :
                 change->effect == MD_EFFECT_SEND ? ",\"次操作\":\"専門実行\"" :
                 change->effect == MD_EFFECT_LOOKUP ? ",\"次操作\":\"根拠参照\"" :
                 details && details->question_type ? ",\"次操作\":\"追問\"" :
@@ -11742,9 +11743,10 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     for (size_t i=0;i<total;++i) details->source_ids[i]=records[i]->id;
     if (scope_unresolved) *reason="RESEARCH_SCOPE_UNRESOLVED";
     else if (conflict || (!corroborate && supports>1u)) *reason="RESEARCH_EVIDENCE_CONFLICT";
-    else if (corroborate ? !corroborated : open && (!relation_selection || !supports))
+    else if (corroborate ? !corroborated : open && (!relation_selection || !supports)) {
+        details->retrieval_pending=true;
         *reason="RESEARCH_MORE_EVIDENCE";
-    else if (!supports) *reason="RESEARCH_NO_SUPPORTED_CHOICE";
+    } else if (!supports) *reason="RESEARCH_NO_SUPPORTED_CHOICE";
     else {
         char label=(char)('A'+selected);
         MdJsonSpan span=compiled->options[selected].span;
@@ -15767,6 +15769,7 @@ static MdStatus sourced_definition(const RequestContext *ctx,const char *words,s
     }
     memcpy(details->definition_heading,term,strlen(term)+1u);
     details->definition_language=english ? "en" : "ja";
+    details->retrieval_pending=true;
     *reason="DEFINITION_SOURCE_NEEDED";
     return MD_OK;
 }
