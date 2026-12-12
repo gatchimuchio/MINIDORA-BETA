@@ -4,6 +4,8 @@ C50.r62 routes Japanese and English chat verbs through the shared source-derived
 
 C50.r63 routes otherwise generic activity statements through the shared bilingual dialogue event parser, preserving source spans and semantic roles for the conversation-state core. Explicitly typed operations keep priority; earlier C50 grammar contracts remain versioned. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
+The shared dialogue event parser now uses the same 4096-byte input limit as the C surface parser, so longer ordinary statements keep the common semantic-role path instead of falling back at an unrelated 800-byte cap. No phrase-specific parsing was added. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN.
+
 C70.r160 carries C50.r63's shared activity-event parsing into the current natural-input contract through the common surface profile. Both grammar families use the same activity-event capability; the parser preserves explicit operations, source spans, and semantic roles. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C60 now uses one shared 900-second policy constant for generated retrieval follow-ups and core-side reuse of definition evidence. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.

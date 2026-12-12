@@ -8536,7 +8536,7 @@ static void language_event_arguments(const char *source,const Clause *clause,MdD
 
 bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
 {
-    if (!out || !source || bytes>800u || !safe_source(source,bytes)) return false;
+    if (!out || !source || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
     *out=(MdDialogueEvent){0};
     MdLanguageOptions grammar=dialogue_grammar();
     ParsedConversationStatement direct={0};
