@@ -2,7 +2,7 @@
 
 The C50 consultation path now keeps the user's actual question in the shared conversation state and uses it in the rendered follow-up, instead of discarding it after input validation. The Windows MSVC C17 construction build completed (exit 0). This extends the existing dialogue JSONL path; C50/C60 remain open, C70 acceptance remains open, and functional checks, QC and QA remain NOT_RUN.
 
-An ordinary activity reply now resumes the originating consultation when exactly one consultation question is open. It uses the shared question lookup and rerun path, preserves the reply's source range, and carries the supplied text back into the consultation state and response. The Windows MSVC C17 construction build is the construction step for this change; C50/C60 and C70 acceptance remain open, and functional checks, QC and QA remain NOT_RUN.
+Natural free-text discourse replies now resume the originating free-text question when exactly one is open. This uses the shared question lookup, rerun and draft-message paths for consultation and text questions, preserving the reply's source range and context. The Windows MSVC C17 construction build is the construction step for this change; C50/C60 and C70 acceptance remain open, and functional checks, QC and QA remain NOT_RUN.
 
 Ordinary C50 activity responses now use a core-selected semantic role as the follow-up focus; the output layer only renders that selection. This reuses the existing bilingual event and conversation JSONL path without verb-specific routing. If no resolved non-subject role is present, the existing general follow-up remains. The Windows MSVC C17 construction build completed (exit 0); C50/C60 remain open, and functional checks, QC and QA remain NOT_RUN.
 

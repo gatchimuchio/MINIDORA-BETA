@@ -15680,7 +15680,7 @@ typedef struct {
     char id[MD_ID_LIMIT+1], leaf[MD_ID_LIMIT+1];
     char choices[CONTEXT_CHOICES][MD_ID_LIMIT+1];
     size_t n, slot;
-    bool wants_document, wants_language, wants_condition, wants_message, wants_consultation;
+    bool wants_document, wants_language, wants_condition, wants_message;
 } OpenQuestion;
 
 static const char *identifier_node(const MdJson *j, int i) {
@@ -15718,8 +15718,7 @@ static bool question_read(const MdJson *j, int root, const MdRecorded *owner, Op
     out->slot = str_is(j,role,"比較元") ? 1u : str_is(j,role,"比較先") ? 2u : 0u;
     out->wants_document = str_is(j,type,"資料");
     out->wants_language = str_is(j,type,"言語");
-    out->wants_consultation = str_is(j,type,"相談");
-    out->wants_message = str_is(j,type,"文章") || out->wants_consultation;
+    out->wants_message = str_is(j,type,"文章") || str_is(j,type,"相談");
     for (int i = j->nodes[list].child; i >= 0; i = j->nodes[i].next) {
         const char *ref = identifier_node(j,i);
         if (!ref || out->n == CONTEXT_CHOICES) return false;
@@ -16241,10 +16240,10 @@ static MdStatus rerun_reference(const RequestContext *ctx, const OpenQuestion *r
     bool pure_guarded_action = (ctx->grammar >= MD_INPUT_C50_R4) && ref->wants_condition &&
         (str_is(&previous,name,"複合") || str_is(&previous,name,"関係照会") ||
          str_is(&previous,name,"知識参照"));
-    bool consultation_follow = ref->wants_consultation && str_is(&previous,name,"会話文脈更新");
+    bool message_follow = ref->wants_message && str_is(&previous,name,"会話文脈更新");
     if (!str_is(&previous,name,"会話") && !str_is(&previous,name,"加算") &&
         !str_is(&previous,name,"減算") && !str_is(&previous,name,"乗算") &&
-        !str_is(&previous,name,"引用") && !pure_guarded_action && !review_follow && !consultation_follow)
+        !str_is(&previous,name,"引用") && !pure_guarded_action && !review_follow && !message_follow)
         return MD_REJECTED;
     if (!span_value(&previous,field(&previous,branch,"原文位置"),rerun.source,rerun.source_len,
                     &rerun.begin,&rerun.end)) return MD_ERROR;
@@ -16313,9 +16312,9 @@ static MdStatus resume_question(const RequestContext *ctx, const MdJson *j, int 
     return st;
 }
 
-static MdStatus resume_natural_consultation(const RequestContext *ctx, const OpenQuestion *question,
-                                            char decision[MD_WIRE_CAP], MdChange *change) {
-    if (!question || !question->wants_consultation || !ctx->source ||
+static MdStatus resume_natural_message(const RequestContext *ctx, const OpenQuestion *question,
+                                       char decision[MD_WIRE_CAP], MdChange *change) {
+    if (!question || !question->wants_message || !ctx->source ||
         ctx->begin >= ctx->end || ctx->end > ctx->source_len) return MD_REJECTED;
     DraftMessage message = {.source=ctx->source,.origin_id=ctx->oid,.bytes=ctx->source_len,
                             .begin=ctx->begin,.end=ctx->end};
@@ -16998,14 +16997,14 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool specialized_recognized=false;
     const SpecializedCapability *specialized = select_specialized(
         j,op_name,purpose,target,(context->grammar >= MD_INPUT_C70_R1),&specialized_recognized);
-    OpenQuestion pending_consultation={0};
-    bool natural_consultation_reply=false;
+    OpenQuestion pending_message={0};
+    bool natural_message_reply=false;
     if (context->grammar>=MD_INPUT_C70_R140 && context->natural_input && !context->parts &&
         specialized && specialized->evaluate==evaluate_discourse &&
-        str_is(j,op_name,"会話文脈更新") && str_is(j,field(j,op,"発話行為"),"活動")) {
+        str_is(j,op_name,"会話文脈更新")) {
         DecisionDetails pending_details={0};
-        size_t pending=find_questions(context,NULL,&pending_consultation,&pending_details);
-        natural_consultation_reply=pending==1u && pending_consultation.wants_consultation;
+        size_t pending=find_questions(context,NULL,&pending_message,&pending_details);
+        natural_message_reply=pending==1u && pending_message.wants_message;
     }
     bool effect = str_is(j,op_name,"作用送出") || str_is(j,op_name,"作用照合");
     bool export = (context->grammar >= MD_INPUT_C70_R1) && str_is(j,op_name,"作用送出") && field(j,op,"保存成果") >= 0;
@@ -17367,8 +17366,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         return MD_REJECTED;
     } else if (specialized) {
         details.capability=specialized;
-        if (natural_consultation_reply)
-            return resume_natural_consultation(context,&pending_consultation,decision,change);
+        if (natural_message_reply)
+            return resume_natural_message(context,&pending_message,decision,change);
         MdStatus evaluated = specialized->evaluate(context,j,op,&details,&converted,&reason);
         if (evaluated != MD_OK) return evaluated;
         change->track_judgment = true;
