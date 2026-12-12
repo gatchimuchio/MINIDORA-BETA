@@ -114,6 +114,7 @@ typedef struct {
     bool transport_entry; /* Resolve a common boarding event before choosing its target-language form. */
     bool composite_predicates; /* Analyze lexical complements and inflection separately. */
     bool multiword_predicates; /* Resolve source-attested multiword English predicates through the shared grammar. */
+    bool separable_multiword_predicates; /* Allow a shared English particle construction around the direct object. */
     bool equivalent_labels; /* Preserve an attested ambiguity through a bilingual label. */
     bool observations; /* Parse the state lexicon only for an observation request. */
     bool nominal_relations; /* Enable explicit nominal attachments. */

@@ -444,7 +444,8 @@ typedef struct {
     bool lexical_entities, semantic_roles, contextual_verb_selection;
     bool verb_argument_profiles, aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
-    bool composite_predicates, multiword_predicates, site_topic, verbal_aspect, locative_references, strict_role_proof;
+    bool composite_predicates, multiword_predicates, separable_multiword_predicates;
+    bool site_topic, verbal_aspect, locative_references, strict_role_proof;
     bool stated_location, stated_site;
     bool observations, nominal_relations, nominal_relation_chains;
     bool interaction_activity, dialogue_references, unbound_predicate_arguments;
@@ -2541,19 +2542,57 @@ static bool english_lexical_tail(const Slice *tokens,size_t n,size_t at,
     return true;
 }
 
+static const char *english_separable_particle(const char *lemma) {
+    static const char *const particles[]={
+        "about","around","aside","away","back","down","in","off","on","out",
+        "over","together","up"
+    };
+    const char *space=lemma ? strchr(lemma,' ') : NULL;
+    if (!space || !space[1] || strchr(space+1,' ')) return NULL;
+    for (size_t i=0;i<sizeof particles/sizeof *particles;++i)
+        if (!strcmp(space+1,particles[i])) return space+1;
+    return NULL;
+}
+
 static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
     if (!verb_parts_id(c->verb)) {
-        size_t arguments_at=at;
-        if (!english_lexical_tail(tokens,n,at,c->verb ? c->verb->en : NULL,&arguments_at)) return false;
-        if (c->extended && arguments_at<n) {
-            const Modifier *last=manner_english(tokens[n-1],c->dictionary_modifiers);
+        Clause attached=*c;
+        size_t arguments_at=at, attached_end=n;
+        bool attached_phrase=english_lexical_tail(tokens,n,at,c->verb ? c->verb->en : NULL,&arguments_at);
+        if (attached_phrase && attached.extended && arguments_at<attached_end) {
+            const Modifier *last=manner_english(tokens[attached_end-1u],attached.dictionary_modifiers);
             if (last) {
-                if (c->manner || c->negative) return false;
-                c->manner=last;
-                --n;
+                if (attached.manner || attached.negative) attached_phrase=false;
+                else {
+                    attached.manner=last;
+                    --attached_end;
+                }
             }
         }
-        return english_argument_groups(tokens,n,arguments_at,NULL,c);
+        bool attached_ok=attached_phrase &&
+                         english_argument_groups(tokens,attached_end,arguments_at,NULL,&attached);
+        Clause separated=*c;
+        bool separated_ok=false;
+        const char *particle=english_separable_particle(c->verb ? c->verb->en : NULL);
+        if (c->multiword_predicates && c->separable_multiword_predicates && particle &&
+            (verb_argument_frame(c).roles&ARG_DIRECT)) {
+            size_t separated_end=n;
+            if (separated_end>at && !folded(tokens[separated_end-1u],particle) && c->extended) {
+                const Modifier *last=manner_english(tokens[separated_end-1u],c->dictionary_modifiers);
+                if (last) {
+                    if (separated.manner || separated.negative) separated_end=at;
+                    else {
+                        separated.manner=last;
+                        --separated_end;
+                    }
+                }
+            }
+            if (separated_end>at && folded(tokens[separated_end-1u],particle))
+                separated_ok=english_argument_groups(tokens,separated_end,at,particle,&separated);
+        }
+        if (attached_ok==separated_ok) return false;
+        *c=attached_ok ? attached : separated;
+        return true;
     }
     if (c->extended && at < n) {
         const Modifier *last = manner_english(tokens[n-1],c->dictionary_modifiers);
@@ -3124,6 +3163,7 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
                     .strict_role_proof=o->strict_role_proof,
                     .composite_predicates=o->composite_predicates,
                     .multiword_predicates=o->multiword_predicates,
+                    .separable_multiword_predicates=o->separable_multiword_predicates,
                     .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
                     .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
                      .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
@@ -3520,6 +3560,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 c.transport_entry = c.japanese_entry = o->transport_entry;
                 c.composite_predicates = o->composite_predicates;
                 c.multiword_predicates = o->multiword_predicates;
+                c.separable_multiword_predicates = o->separable_multiword_predicates;
                 c.aspectual = o->aspectual;
                 c.verbal_aspect = o->verbal_aspect;
                 c.locative_references = o->locative_references;
@@ -4084,6 +4125,7 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                     .strict_role_proof=options->strict_role_proof,
                     .composite_predicates=options->composite_predicates,
                     .multiword_predicates=options->multiword_predicates,
+                    .separable_multiword_predicates=options->separable_multiword_predicates,
                      .nominal_relations=options->nominal_relations,
                      .nominal_relation_chains=options->nominal_relation_chains,
                      .interaction_activity=options->interaction_activity,
@@ -7028,6 +7070,7 @@ static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const cha
                       .verb_argument_profiles=options->verb_argument_profiles,.aspectual=options->aspectual,
                       .composite_predicates=options->composite_predicates,
                       .multiword_predicates=options->multiword_predicates,
+                      .separable_multiword_predicates=options->separable_multiword_predicates,
                       .transport_entry=options->transport_entry,.verbal_aspect=options->verbal_aspect};
     size_t count = 0;
     const Verb *inventory = clause_verbs(&profile,&count), *found = NULL;
