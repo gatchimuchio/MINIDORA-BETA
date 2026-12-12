@@ -4786,6 +4786,14 @@ static bool quantity_total_followup(Cursor c, MdSurface *out)
 static bool numeric_amount(Cursor *c, MdSurfaceSpan *amount, bool fraction)
 {
     size_t begin = c->at;
+    if ((c->profile.c50_revision >= 52u || c->profile.c70_revision >= 150u) &&
+        peek(c) == NUMBER_WORD) {
+        char integer[22];
+        if (!english_integer(c,false,true,integer)) return false;
+        *amount = (MdSurfaceSpan){c->tokens[begin].extent.begin,
+                                  c->tokens[c->at-1u].extent.end};
+        return true;
+    }
     if (peek(c) == PLUS || peek(c) == MINUS || peek(c) == SIGN_PLUS || peek(c) == SIGN_MINUS) ++c->at;
     if (!take(c,NUMBER)) return false;
     if (c->at+1u < c->end && c->tokens[c->at-1u].extent.end == c->tokens[c->at].extent.begin &&
@@ -5101,11 +5109,20 @@ static bool conversion_request(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool english_integer_text(const char *raw,size_t length,char out[22])
+{
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(raw,length,tokens,true,false,false,false,false,false);
+    Cursor c={.source=raw,.tokens=tokens,.end=count};
+    return count && english_integer(&c,false,true,out) && c.at==c.end;
+}
+
 bool md_surface_number_text(const char *raw, size_t length, char out[192])
 {
     size_t at = 0, used = 0;
     if (!raw || !length || length >= 192u) return false;
     uint32_t first = rune(raw,&at);
+    if (letter(first)) return english_integer_text(raw,length,out);
     bool negative = first == '-' || first == U'－' || first == U'−';
     bool sign = negative || first == '+' || first == U'＋';
     size_t digits = sign ? at : 0;

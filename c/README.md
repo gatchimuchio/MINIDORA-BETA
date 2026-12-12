@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r52 extends the shared quantity parser to bounded English integer words, so written numbers and numeric figures reach the same amount span in ordinary requests; C70.r150 enables the contract for current input while earlier contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r51 regenerates recognized polish from parsed meaning and leaves unparsed polish unresolved; contextual drafts require a parsed source before they can be copied as complete. C70.r149 enables this contract for current input; earlier input contracts keep their prior behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r50 places semantically aligned value-difference passages in the same comparison group and marks both as different; incomparable quantities remain in separate groups. C70.r148 enables this organization for current input while preserving prior contracts. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
