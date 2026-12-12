@@ -3644,11 +3644,12 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
         for (size_t f = 0; f < source_count && remaining; ++f) {
             if (rank >= reviews[f].count || s->accepted_turns+2u > MD_MAX_TURNS) continue;
             size_t index = s->accepted_turns;
+            const MdRecorded *evidence=NULL;
             status = acquire_public_source(s,reviews[f].source,MD_WEB_DISCOVERY,
-                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL);
+                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,&evidence);
             if (status != MD_OK) return status;
             if (s->accepted_turns>index && s->web[index].redirect_deferred) reviews[f].count=0;
-            if (s->records[index].kind == MD_SAVE_EVIDENCE && s->records[index].active) acquired = true;
+            if (evidence) acquired = true;
         }
     }
     if (!acquired) return MD_OK;

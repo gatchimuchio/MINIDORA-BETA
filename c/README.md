@@ -2,6 +2,8 @@
 
 C60 reuses valid previously acquired definition evidence through the same source reference returned for a new retrieval; the original request is reassessed against either result. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
+C60 news retrieval also treats a valid cached article as acquired evidence and reassesses the original request through the same core path as a new article body. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C70.r154 connects ordinary definition requests for terms absent from the local common-noun index to the existing bounded source lookup. It forwards only the parsed target span through the existing privacy, host-grant, source-evidence, and core-reassessment path; older grammar revisions retain their recorded lookup scope. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50の共通会話引用は、257バイト以上の発話を丸ごと落とさず、UTF-8文字境界で省略記号付きの範囲表示を行う。Windows MSVC C17標準ビルド完了（exit 0）。機能確認・QC・QAはNOT_RUN。C50・C60・C70は未閉包。
