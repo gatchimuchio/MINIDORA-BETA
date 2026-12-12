@@ -32,12 +32,219 @@
 #include "special_wasm.h"
 
 #include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
 #define MD_DRAFT_ROLE_VALUE_CAP 256u
 
+static int field(const MdJson *j, int obj, const char *key);
+static bool str_is(const MdJson *j, int i, const char *s);
+static bool nonempty_string(const MdJson *j, int i);
+static bool source_quantity_start(const char *text, size_t begin, size_t offset);
+static bool source_quantity_end(MdKnowledge *knowledge, const char *text, size_t offset, size_t end);
+static bool source_measure_unit_character(unsigned char c);
+static bool metric_operator(const char *text, size_t available);
+
 typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
+
+static size_t meaning_quantity_unit_end(MdKnowledge *knowledge, const char *text,
+                                        size_t begin, size_t end, char unit[64]) {
+    size_t scan=begin,best_end=0;
+    char best[64]={0};
+    bool separated=false;
+    while (scan<end && scan-begin<64u) {
+        unsigned char c=(unsigned char)text[scan];
+        if (c==' ' || c=='\t') {
+            if (scan==begin || separated) break;
+            separated=true;
+            ++scan;
+            continue;
+        }
+        if (!source_measure_unit_character(c) && !metric_operator(text+scan,end-scan)) break;
+        separated=false;
+        ++scan;
+        char candidate[64];
+        if (md_knowledge_unit(knowledge,text+begin,scan-begin,candidate) &&
+            source_quantity_end(knowledge,text,scan,end)) {
+            best_end=scan;
+            memcpy(best,candidate,strlen(candidate)+1u);
+        }
+    }
+    if (!best_end) return 0;
+    memcpy(unit,best,strlen(best)+1u);
+    return best_end;
+}
+
+static size_t meaning_quantity_raw_unit_end(MdKnowledge *knowledge, const char *text,
+                                            size_t begin, size_t end, char label[64]) {
+    if (begin>=end || !source_measure_unit_character((unsigned char)text[begin])) return 0;
+    size_t at=begin,best_end=0;
+    while (at<end && at-begin<64u) {
+        size_t next=at+1u;
+        while (next<end && ((unsigned char)text[next]&0xc0u)==0x80u) ++next;
+        if (source_quantity_end(knowledge,text,next,end)) { best_end=next; break; }
+        at=next;
+    }
+    if (!best_end || best_end-begin>=64u) return 0;
+    memcpy(label,text+begin,best_end-begin);
+    label[best_end-begin]='\0';
+    return best_end;
+}
+
+static void meaning_quantity_slot(const MdLanguageMeaning *meaning, size_t begin, size_t end,
+                                  unsigned *role, unsigned *nominal) {
+    size_t best=SIZE_MAX;
+    bool tied=false;
+    *role=UINT_MAX;
+    *nominal=UINT_MAX;
+    for (size_t i=0;i<meaning->anchor_count;++i) {
+        const MdLanguageMeaningAnchor *anchor=&meaning->anchors[i];
+        size_t distance=end<=anchor->begin ? anchor->begin-end :
+                         begin>=anchor->end ? begin-anchor->end : 0u;
+        if (distance<best) {
+            best=distance;
+            tied=false;
+            *role=anchor->role;
+            *nominal=anchor->nominal;
+        } else if (distance==best && (anchor->role!=*role || anchor->nominal!=*nominal)) tied=true;
+    }
+    if (tied) { *role=UINT_MAX; *nominal=UINT_MAX; }
+}
+
+static bool meaning_collect_quantities(MdKnowledge *knowledge, const char *text, size_t bytes,
+                                       MdLanguageMeaning *meaning) {
+    if (!text || !meaning) return false;
+    meaning->quantity_count=0;
+    meaning->quantities_complete=true;
+    for (size_t at=0;at<bytes;) {
+        size_t number_bytes=0;
+        char amount[192];
+        if (!md_surface_number_prefix(text+at,bytes-at,&number_bytes,amount)) { ++at; continue; }
+        if (!source_quantity_start(text,0,at)) { at+=number_bytes; continue; }
+        size_t number_end=at+number_bytes;
+        if ((number_end<bytes && text[number_end]=='-' && number_end+1u<bytes &&
+             text[number_end+1u]>='0' && text[number_end+1u]<='9') ||
+            (memchr(amount,'/',strlen(amount)) && number_end<bytes && text[number_end]=='/')) return false;
+        char exact[256];
+        if (!md_math_amount_from_text(amount,strlen(amount),exact)) return false;
+
+        MdLanguageMeaningQuantity quantity={0};
+        memcpy(quantity.amount,amount,strlen(amount)+1u);
+        size_t unit_begin=number_end;
+        while (unit_begin<bytes && (text[unit_begin]==' ' || text[unit_begin]=='\t')) ++unit_begin;
+        char unit[64]={0};
+        size_t unit_end=unit_begin<bytes ?
+            meaning_quantity_unit_end(knowledge,text,unit_begin,bytes,unit) : 0u;
+        size_t value_end=number_end;
+        if (unit_end) {
+            quantity.has_unit=true;
+            quantity.unit_known=true;
+            memcpy(quantity.unit,unit,strlen(unit)+1u);
+            value_end=unit_end;
+        } else if (unit_begin<bytes) {
+            char label[64]={0};
+            size_t raw_end=meaning_quantity_raw_unit_end(knowledge,text,unit_begin,bytes,label);
+            if (raw_end) {
+                quantity.has_unit=true;
+                memcpy(quantity.unit_text,label,strlen(label)+1u);
+                value_end=raw_end;
+            }
+        }
+
+        meaning_quantity_slot(meaning,at,value_end,&quantity.role,&quantity.nominal);
+        for (size_t i=0;i<meaning->quantity_count;++i)
+            if (meaning->quantities[i].role==quantity.role &&
+                meaning->quantities[i].nominal==quantity.nominal) ++quantity.ordinal;
+        if (meaning->quantity_count==MD_LANGUAGE_MEANING_QUANTITIES) return false;
+        meaning->quantities[meaning->quantity_count++]=quantity;
+        at=value_end>at ? value_end : number_end;
+    }
+    return true;
+}
+
+typedef enum {
+    CHAT_MEANING_DIFFERENT,
+    CHAT_MEANING_INCOMPARABLE,
+    CHAT_MEANING_QUALIFIED,
+    CHAT_MEANING_EQUAL
+} ChatMeaningMatch;
+
+static bool meaning_term_literal(const MdJson *j, int node, char *out, size_t capacity) {
+    int type=field(j,node,"種別");
+    int value=field(j,node,"値");
+    if (str_is(j,type,"整数") || str_is(j,type,"有限十進")) {
+        if (!nonempty_string(j,value) || j->nodes[value].text_len>=capacity) return false;
+        memcpy(out,j->nodes[value].text,j->nodes[value].text_len);
+        out[j->nodes[value].text_len]='\0';
+        return true;
+    }
+    if (!str_is(j,type,"有理数")) return false;
+    int numerator=field(j,node,"分子"),denominator=field(j,node,"分母");
+    if (!nonempty_string(j,numerator) || !nonempty_string(j,denominator)) return false;
+    int n=snprintf(out,capacity,"%.*s/%.*s",(int)j->nodes[numerator].text_len,j->nodes[numerator].text,
+                   (int)j->nodes[denominator].text_len,j->nodes[denominator].text);
+    return n>0 && (size_t)n<capacity;
+}
+
+static bool meaning_quantity_order(MdKnowledge *knowledge,
+                                   const MdLanguageMeaningQuantity *left,
+                                   const MdLanguageMeaningQuantity *right, int *order) {
+    if (!left->has_unit && !right->has_unit)
+        return md_math_compare_literals(left->amount,strlen(left->amount),
+                                        right->amount,strlen(right->amount),order);
+    if (left->has_unit!=right->has_unit) return false;
+    if (!left->unit_known || !right->unit_known) {
+        if (left->unit_known || right->unit_known || strcmp(left->unit_text,right->unit_text)) return false;
+        return md_math_compare_literals(left->amount,strlen(left->amount),
+                                        right->amount,strlen(right->amount),order);
+    }
+    if (!strcmp(left->unit,right->unit))
+        return md_math_compare_literals(left->amount,strlen(left->amount),
+                                        right->amount,strlen(right->amount),order);
+    if (!knowledge) return false;
+    char term[256];
+    if (!md_math_amount_from_text(right->amount,strlen(right->amount),term)) return false;
+    MdJson input;
+    if (!md_json_parse(&input,term,strlen(term))) return false;
+    MdMathResult converted={0};
+    if (md_math_convert(knowledge,&input,0,right->unit,left->unit,&converted)!=MD_OK || !converted.adopted)
+        return false;
+    MdJson result;
+    if (!md_json_parse(&result,converted.value,strlen(converted.value))) return false;
+    int value=field(&result,0,"値");
+    char normalized[256];
+    if (!meaning_term_literal(&result,value,normalized,sizeof normalized)) return false;
+    return md_math_compare_literals(left->amount,strlen(left->amount),normalized,strlen(normalized),order);
+}
+
+static ChatMeaningMatch chat_meaning_match(MdKnowledge *knowledge,
+                                           const MdLanguageMeaning *left,
+                                           const MdLanguageMeaning *right,
+                                           bool compare_quantities) {
+    MdLanguageMeaningMatch base=md_language_match_meanings(left,right);
+    if (base==MD_LANGUAGE_MEANING_DIFFERENT) return CHAT_MEANING_DIFFERENT;
+    if (!compare_quantities) return base==MD_LANGUAGE_MEANING_EQUAL ? CHAT_MEANING_EQUAL : CHAT_MEANING_QUALIFIED;
+    if (!left->quantities_complete || !right->quantities_complete) return CHAT_MEANING_INCOMPARABLE;
+    if (left->quantity_count!=right->quantity_count) return CHAT_MEANING_INCOMPARABLE;
+    bool used[MD_LANGUAGE_MEANING_QUANTITIES]={0};
+    for (size_t i=0;i<left->quantity_count;++i) {
+        const MdLanguageMeaningQuantity *a=&left->quantities[i];
+        size_t peer=right->quantity_count;
+        for (size_t k=0;k<right->quantity_count;++k) {
+            const MdLanguageMeaningQuantity *candidate=&right->quantities[k];
+            if (!used[k] && a->role==candidate->role && a->nominal==candidate->nominal &&
+                a->ordinal==candidate->ordinal) { peer=k; break; }
+        }
+        if (peer==right->quantity_count) return CHAT_MEANING_DIFFERENT;
+        used[peer]=true;
+        int order=0;
+        if (!meaning_quantity_order(knowledge,a,&right->quantities[peer],&order))
+            return CHAT_MEANING_INCOMPARABLE;
+        if (order) return CHAT_MEANING_DIFFERENT;
+    }
+    return base==MD_LANGUAGE_MEANING_EQUAL ? CHAT_MEANING_EQUAL : CHAT_MEANING_QUALIFIED;
+}
 
 typedef struct {
     int atom;
@@ -14326,7 +14533,8 @@ static bool equal_chat_span(const ChatSource *a, MdChatSpan x, const ChatSource 
 
 static bool write_chat_organization(MdWriter *w, const ChatSource *source,
                                     const MdChatResult *selected, bool json,
-                                    bool exact_text, bool *partial)
+                                    bool exact_text, MdKnowledge *knowledge,
+                                    bool compare_quantities, bool *partial)
 {
     ChatOrganizationItem items[MD_CHAT_RESULT_LIMIT] = {0};
     size_t groups=0;
@@ -14335,23 +14543,30 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
         ChatOrganizationItem *item=&items[i];
         item->known=md_language_comparison_meaning(source->text+span.begin,
                                                     span.end-span.begin,&item->meaning);
+        if (item->known && compare_quantities)
+            item->known=meaning_collect_quantities(knowledge,source->text+span.begin,
+                                                   span.end-span.begin,&item->meaning);
+        if (!item->known) item->meaning=(MdLanguageMeaning){0};
         item->category=item->known ? "独立内容" : "比較不能";
         size_t best=selected->count;
-        MdLanguageMeaningMatch best_match=MD_LANGUAGE_MEANING_DIFFERENT;
+        ChatMeaningMatch best_match=CHAT_MEANING_DIFFERENT;
         bool best_polarity=false;
         bool best_text=false;
+        bool incomparable=false;
         for (size_t k=0; k<i; ++k) {
             if (exact_text && equal_chat_span(source,span,source,selected->spans[k])) {
                 best=k;
-                best_match=MD_LANGUAGE_MEANING_EQUAL;
+                best_match=CHAT_MEANING_EQUAL;
                 best_polarity=true;
                 best_text=true;
                 break;
             }
             if (!item->known || !items[k].known) continue;
-            MdLanguageMeaningMatch match=md_language_match_meanings(&item->meaning,&items[k].meaning);
+            ChatMeaningMatch match=chat_meaning_match(knowledge,&item->meaning,&items[k].meaning,
+                                                       compare_quantities);
+            if (match==CHAT_MEANING_INCOMPARABLE) { incomparable=true; continue; }
             bool same_polarity=item->meaning.negative==items[k].meaning.negative;
-            if (match!=MD_LANGUAGE_MEANING_DIFFERENT &&
+            if (match!=CHAT_MEANING_DIFFERENT &&
                 (match>best_match || (match==best_match && same_polarity && !best_polarity))) {
                 best=k;
                 best_match=match;
@@ -14362,13 +14577,16 @@ static bool write_chat_organization(MdWriter *w, const ChatSource *source,
         if (best<selected->count) {
             item->group=items[best].group;
             if (best_text) item->category=item->known ? "内容一致" : "表記一致";
-            else if (best_match==MD_LANGUAGE_MEANING_QUALIFIED) {
+            else if (best_match==CHAT_MEANING_QUALIFIED) {
                 item->category=best_polarity ?
                     "述語と役割は一致・一部条件は未確定" :
                     "肯否の違い・一部条件は未確定";
                 *partial=true;
             } else item->category=best_polarity ? "内容一致" : "肯否の違い";
-        } else item->group=++groups;
+        } else {
+            item->group=++groups;
+            if (incomparable) { item->category="比較不能"; *partial=true; }
+        }
         if (!item->known) *partial=true;
     }
 
@@ -14513,6 +14731,7 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
         bool semantic_partial=false;
         if (!write_chat_organization(&organized,&source,selected,json,
                                      md_input_supports_exact_text_organization(ctx->grammar),
+                                     ctx->knowledge,md_input_supports_typed_quantities(ctx->grammar),
                                      &semantic_partial) ||
             organized.len > MD_WIRE_CAP-1200) {
             d->quote[0]='\0';
@@ -15607,7 +15826,9 @@ typedef struct {
     bool known, unknown;
 } ComparisonSide;
 
-static bool comparison_passages(const ChatSource *source, bool qualified, ComparisonSide *side) {
+static bool comparison_passages(const ChatSource *source, bool qualified,
+                                MdKnowledge *knowledge, bool compare_quantities,
+                                ComparisonSide *side) {
     side->source = source;
     if (md_chat_select(MD_CHAT_EXTRACT,source->text,source->length,source->begin,source->end,
                        NULL,0,MD_CHAT_RESULT_LIMIT,&side->passages) != MD_CHAT_FOUND) return false;
@@ -15616,6 +15837,9 @@ static bool comparison_passages(const ChatSource *source, bool qualified, Compar
         bool known = qualified ?
             md_language_comparison_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]) :
             md_language_meaning(source->text+span.begin,span.end-span.begin,&side->meaning[i]);
+        if (known && compare_quantities)
+            known=meaning_collect_quantities(knowledge,source->text+span.begin,
+                                             span.end-span.begin,&side->meaning[i]);
         if (!known) side->meaning[i] = (MdLanguageMeaning){0};
         side->known |= known;
         side->unknown |= !known;
@@ -15624,21 +15848,26 @@ static bool comparison_passages(const ChatSource *source, bool qualified, Compar
 }
 
 typedef enum {
-    COMPARE_NONE, COMPARE_QUALIFIED_POLARITY, COMPARE_QUALIFIED_CONTENT, COMPARE_TEXT,
+    COMPARE_NONE, COMPARE_INCOMPARABLE, COMPARE_QUALIFIED_POLARITY, COMPARE_QUALIFIED_CONTENT, COMPARE_TEXT,
     COMPARE_POLARITY, COMPARE_CONTENT
 } ComparisonMatch;
 
 static ComparisonMatch compare_passages(const ComparisonSide *left, size_t a,
-                                          const ComparisonSide *right, size_t b, bool qualified) {
+                                          const ComparisonSide *right, size_t b, bool qualified,
+                                          MdKnowledge *knowledge, bool compare_quantities) {
     const MdLanguageMeaning *l = &left->meaning[a], *r = &right->meaning[b];
-    MdLanguageMeaningMatch meaning = MD_LANGUAGE_MEANING_DIFFERENT;
+    ChatMeaningMatch meaning = CHAT_MEANING_DIFFERENT;
     if (l->key[0] && r->key[0]) {
-        if (qualified) meaning = md_language_match_meanings(l,r);
-        else if (!strcmp(l->key,r->key)) meaning = MD_LANGUAGE_MEANING_EQUAL;
+        if (qualified) meaning = chat_meaning_match(knowledge,l,r,compare_quantities);
+        else if (!strcmp(l->key,r->key)) meaning = CHAT_MEANING_EQUAL;
     }
-    if (meaning == MD_LANGUAGE_MEANING_EQUAL)
+    if (meaning == CHAT_MEANING_INCOMPARABLE) {
+        return equal_chat_span(left->source,left->passages.spans[a],
+                               right->source,right->passages.spans[b]) ? COMPARE_TEXT : COMPARE_INCOMPARABLE;
+    }
+    if (meaning == CHAT_MEANING_EQUAL)
         return l->negative == r->negative ? COMPARE_CONTENT : COMPARE_POLARITY;
-    if (meaning == MD_LANGUAGE_MEANING_QUALIFIED)
+    if (meaning == CHAT_MEANING_QUALIFIED)
         return l->negative == r->negative ? COMPARE_QUALIFIED_CONTENT : COMPARE_QUALIFIED_POLARITY;
     return equal_chat_span(left->source,left->passages.spans[a],right->source,right->passages.spans[b]) ?
            COMPARE_TEXT : COMPARE_NONE;
@@ -15666,6 +15895,7 @@ static void write_meaning_row(MdWriter *w, bool *first, const char *category,
 }
 
 static const char *meaning_category(ComparisonMatch match, bool unknown, const char *only) {
+    if (match == COMPARE_INCOMPARABLE) return "比較不能";
     if (match == COMPARE_CONTENT) return "内容一致";
     if (match == COMPARE_POLARITY) return "肯否の違い";
     if (match == COMPARE_QUALIFIED_CONTENT) return "述語と役割は一致・一部条件は未確定";
@@ -15675,7 +15905,7 @@ static const char *meaning_category(ComparisonMatch match, bool unknown, const c
 }
 
 static bool compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const ComparisonSide *right,
-                                 bool qualified) {
+                                 bool qualified, MdKnowledge *knowledge, bool compare_quantities) {
     bool partial = false;
     bool used[MD_CHAT_RESULT_LIMIT] = {0};
     bool first = true;
@@ -15683,13 +15913,14 @@ static bool compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const 
         size_t peer = right->passages.count;
         ComparisonMatch best = COMPARE_NONE;
         for (size_t k = 0; k < right->passages.count; ++k) {
-            ComparisonMatch match = compare_passages(left,i,right,k,qualified);
+            ComparisonMatch match = compare_passages(left,i,right,k,qualified,knowledge,compare_quantities);
             if (match > best) { peer = k; best = match; }
             if (best == COMPARE_CONTENT) break;
         }
         const char *category = meaning_category(best,!left->meaning[i].key[0] || right->unknown,"左のみ");
         if (best != COMPARE_NONE) used[peer] = true;
-        partial |= best == COMPARE_QUALIFIED_CONTENT || best == COMPARE_QUALIFIED_POLARITY;
+        partial |= best == COMPARE_INCOMPARABLE || best == COMPARE_QUALIFIED_CONTENT ||
+                   best == COMPARE_QUALIFIED_POLARITY;
         write_meaning_row(w,&first,category,left,i,right,peer);
     }
     for (size_t k = 0; k < right->passages.count; ++k) {
@@ -15697,12 +15928,13 @@ static bool compare_meaning_rows(MdWriter *w, const ComparisonSide *left, const 
         size_t peer = left->passages.count;
         ComparisonMatch best = COMPARE_NONE;
         for (size_t i = 0; i < left->passages.count; ++i) {
-            ComparisonMatch match = compare_passages(left,i,right,k,qualified);
+            ComparisonMatch match = compare_passages(left,i,right,k,qualified,knowledge,compare_quantities);
             if (match > best) { peer = i; best = match; }
             if (best == COMPARE_CONTENT) break;
         }
         const char *category = meaning_category(best,!right->meaning[k].key[0] || left->unknown,"右のみ");
-        partial |= best == COMPARE_QUALIFIED_CONTENT || best == COMPARE_QUALIFIED_POLARITY;
+        partial |= best == COMPARE_INCOMPARABLE || best == COMPARE_QUALIFIED_CONTENT ||
+                   best == COMPARE_QUALIFIED_POLARITY;
         write_meaning_row(w,&first,category,left,peer,right,k);
     }
     return partial;
@@ -15744,8 +15976,12 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     d->document_id = left_id;
     if (st != MD_OK || !b.text) { d->comparison_slot = 2; return st; }
     ComparisonSide semantics[2] = {0};
-    bool semantic = (ctx->grammar >= MD_INPUT_C50_R22) && comparison_passages(&a,(ctx->grammar >= MD_INPUT_C50_R34),&semantics[0]) &&
-                    comparison_passages(&b,(ctx->grammar >= MD_INPUT_C50_R34),&semantics[1]) &&
+    bool compare_quantities=md_input_supports_typed_quantities(ctx->grammar);
+    bool semantic = (ctx->grammar >= MD_INPUT_C50_R22) &&
+                    comparison_passages(&a,(ctx->grammar >= MD_INPUT_C50_R34),ctx->knowledge,
+                                        compare_quantities,&semantics[0]) &&
+                    comparison_passages(&b,(ctx->grammar >= MD_INPUT_C50_R34),ctx->knowledge,
+                                        compare_quantities,&semantics[1]) &&
                     (semantics[0].known || semantics[1].known);
     MdChatResult x = {0}, y = {0};
     if (!semantic && (md_chat_select(MD_CHAT_LINES,a.text,a.length,a.begin,a.end,NULL,0,MD_CHAT_RESULT_LIMIT,&x) != MD_CHAT_FOUND ||
@@ -15762,7 +15998,8 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     bool qualified = false;
     if (semantic) {
         md_write(&w,"{\"種別\":\"表\",\"見出し\":[\"意味内容の比較\",\"左\",\"右\"],\"行\":[");
-        qualified = compare_meaning_rows(&w,&semantics[0],&semantics[1],(ctx->grammar >= MD_INPUT_C50_R34));
+        qualified = compare_meaning_rows(&w,&semantics[0],&semantics[1],(ctx->grammar >= MD_INPUT_C50_R34),
+                                         ctx->knowledge,compare_quantities);
     } else {
         md_write(&w,english ? "{\"種別\":\"表\",\"見出し\":[\"Exact line comparison\",\"Left\",\"Right\"],\"行\":[" :
                              "{\"種別\":\"表\",\"見出し\":[\"行の完全一致\",\"左\",\"右\"],\"行\":[");

@@ -7175,6 +7175,41 @@ static bool meaning_entity(MdWriter *writer, const Entity *entity, bool english,
     return writer->ok;
 }
 
+static bool meaning_anchor_nominal(MdLanguageMeaning *meaning, const Nominal *nominal,
+                                   unsigned role, unsigned index,
+                                   const char *source, size_t source_bytes) {
+    if (!nominal->surface.bytes) return true;
+    if (!nominal->surface.text || meaning->anchor_count == MD_LANGUAGE_MEANING_ANCHORS) return false;
+    ptrdiff_t offset = nominal->surface.text-source;
+    if (offset < 0 || (size_t)offset > source_bytes ||
+        nominal->surface.bytes > source_bytes-(size_t)offset) return false;
+    meaning->anchors[meaning->anchor_count++] = (MdLanguageMeaningAnchor){
+        .role=role,.nominal=index,.begin=(size_t)offset,
+        .end=(size_t)offset+nominal->surface.bytes
+    };
+    return true;
+}
+
+static bool meaning_anchor_entity(MdLanguageMeaning *meaning, const Entity *entity,
+                                  unsigned role, const char *source, size_t source_bytes) {
+    size_t count = entity_nominal_count(entity);
+    for (size_t i = 0; i < count; ++i)
+        if (!meaning_anchor_nominal(meaning,entity_nominal_const(entity,i),role,(unsigned)i,
+                                    source,source_bytes)) return false;
+    return true;
+}
+
+static bool meaning_anchors(MdLanguageMeaning *meaning, const Clause *clause,
+                            const char *source, size_t source_bytes) {
+    const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
+    for (size_t i = 0; i < sizeof roles/sizeof *roles; ++i)
+        if (!meaning_anchor_entity(meaning,roles[i],(unsigned)i,source,source_bytes)) return false;
+    for (size_t i = 0; i < clause->argument_count; ++i)
+        if (!meaning_anchor_entity(meaning,&clause->arguments[i].entity,
+                                   4u+clause->arguments[i].role,source,source_bytes)) return false;
+    return true;
+}
+
 static bool language_meaning(const char *source, size_t bytes, bool comparison, MdLanguageMeaning *out) {
     if (!out) return false;
     *out = (MdLanguageMeaning){0};
@@ -7239,7 +7274,7 @@ static bool language_meaning(const char *source, size_t bytes, bool comparison, 
         md_write(&writer,"]");
     }
     md_write(&writer,"]");
-    if (!writer.ok) return false;
+    if (!writer.ok || (comparison && !meaning_anchors(&result,clause,source,bytes))) return false;
     *out = result;
     return true;
 }

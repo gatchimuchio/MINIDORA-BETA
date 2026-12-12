@@ -58,6 +58,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R45] = MD_INPUT_VERSION_C50_R45,
     [MD_INPUT_C50_R46] = MD_INPUT_VERSION_C50_R46,
     [MD_INPUT_C50_R47] = MD_INPUT_VERSION_C50_R47,
+    [MD_INPUT_C50_R48] = MD_INPUT_VERSION_C50_R48,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -196,6 +197,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R143] = MD_INPUT_VERSION_C70_R143,
     [MD_INPUT_C70_R144] = MD_INPUT_VERSION_C70_R144,
     [MD_INPUT_C70_R145] = MD_INPUT_VERSION_C70_R145,
+    [MD_INPUT_C70_R146] = MD_INPUT_VERSION_C70_R146,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1669,19 +1671,25 @@ bool md_input_supports_conversation_state(MdInputGrammar grammar)
 
 bool md_input_supports_semantic_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R47) ||
+    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R48) ||
            grammar >= MD_INPUT_C70_R144;
 }
 
 bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
 {
-    return grammar == MD_INPUT_C50_R47 || grammar >= MD_INPUT_C70_R145;
+    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R48) ||
+           grammar >= MD_INPUT_C70_R145;
+}
+
+bool md_input_supports_typed_quantities(MdInputGrammar grammar)
+{
+    return grammar == MD_INPUT_C50_R48 || grammar >= MD_INPUT_C70_R146;
 }
 
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R47) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R48) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);

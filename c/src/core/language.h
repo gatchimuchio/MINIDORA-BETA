@@ -233,6 +233,20 @@ bool md_language_wh_question(const char *source, size_t bytes,
                              unsigned contextual_questions);
 
 #define MD_LANGUAGE_MEANING_NOMINALS 8
+#define MD_LANGUAGE_MEANING_ANCHORS 40
+#define MD_LANGUAGE_MEANING_QUANTITIES 12
+
+typedef struct {
+    unsigned role, nominal;
+    size_t begin, end;
+} MdLanguageMeaningAnchor;
+
+typedef struct {
+    char amount[192];
+    char unit[64], unit_text[64];
+    unsigned role, nominal, ordinal;
+    bool has_unit, unit_known;
+} MdLanguageMeaningQuantity;
 
 typedef struct {
     unsigned char determiner, number;
@@ -244,6 +258,10 @@ typedef struct {
     bool negative;
     size_t qualification_count;
     MdLanguageNominalQualification qualifications[MD_LANGUAGE_MEANING_NOMINALS];
+    size_t anchor_count, quantity_count;
+    MdLanguageMeaningAnchor anchors[MD_LANGUAGE_MEANING_ANCHORS];
+    MdLanguageMeaningQuantity quantities[MD_LANGUAGE_MEANING_QUANTITIES];
+    bool quantities_complete;
 } MdLanguageMeaning;
 
 typedef enum {
