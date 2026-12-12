@@ -76,6 +76,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R63] = MD_INPUT_VERSION_C50_R63,
     [MD_INPUT_C50_R64] = MD_INPUT_VERSION_C50_R64,
     [MD_INPUT_C50_R65] = MD_INPUT_VERSION_C50_R65,
+    [MD_INPUT_C50_R66] = MD_INPUT_VERSION_C50_R66,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1890,6 +1891,12 @@ bool md_input_supports_contextual_result_selection(MdInputGrammar grammar)
            (grammar >= MD_INPUT_C70_R116 && grammar <= MD_INPUT_CURRENT);
 }
 
+bool md_input_supports_explicit_web_request(MdInputGrammar grammar)
+{
+    return (grammar >= MD_INPUT_C50_R66 && grammar < MD_INPUT_C70_R1) ||
+           (grammar >= MD_INPUT_C70_R51 && grammar <= MD_INPUT_CURRENT);
+}
+
 bool md_input_supports_routed_web_retrieval(MdInputGrammar grammar)
 {
     return (grammar >= MD_INPUT_C50_R65 && grammar < MD_INPUT_C70_R1) ||
@@ -1936,9 +1943,9 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
         }
         if (grammar < MD_INPUT_C70_R74 &&
             (memchr(source,'\r',n) || memchr(source,'\n',n))) return MD_REJECTED;
-        if (grammar >= MD_INPUT_C70_R51) {
+        if (md_input_supports_explicit_web_request(grammar)) {
             MdSurfaceDocument web;
-            MdSurfaceWebStatus parsed=md_surface_web_request(source,n,&web);
+            MdSurfaceWebStatus parsed=md_surface_web_request(source,n,surface_profile_for_input(grammar),&web);
             if (parsed==MD_SURFACE_WEB_REQUEST)
                 return prepare_surface(scope,turn,source,n,&web,grammar,previous_judgment,input);
             if (parsed==MD_SURFACE_INVALID_WEB_REQUEST) return MD_REJECTED;

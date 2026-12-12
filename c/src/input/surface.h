@@ -170,7 +170,8 @@ bool md_surface_parse_chat(const char *text, size_t bytes, MdSurfaceDocument *ou
 bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_fiction(const char *text, size_t bytes, MdSurfaceDocument *out);
 typedef enum { MD_SURFACE_NO_WEB_REQUEST, MD_SURFACE_INVALID_WEB_REQUEST, MD_SURFACE_WEB_REQUEST } MdSurfaceWebStatus;
-MdSurfaceWebStatus md_surface_web_request(const char *text, size_t bytes, MdSurfaceDocument *out);
+MdSurfaceWebStatus md_surface_web_request(const char *text, size_t bytes, MdSurfaceProfile profile,
+                                          MdSurfaceDocument *out);
 bool md_surface_spanish_r10(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);

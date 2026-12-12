@@ -2,7 +2,7 @@
 
 C50 condition statements and quoted operands now use the active request grammar profile through the shared parser, while older saved inputs keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
-C50.r65 routes an explicitly requested HTTPS source through the existing typed web retrieval path, including the same host grants, redirect policy, receipt, provenance, and saved-state behavior used by C60. Older C50 grammar revisions keep their existing parsing contract. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+C50.r65 routes an explicitly requested HTTPS source through the existing typed web retrieval path. C50.r66 exposes the same bounded URL-sequence and pending-source continuation parser used by the later C70 web-entry grammar, preserving the request profile when malformed combined input returns to the parser. Both use the existing host grants, redirect policy, receipt, provenance, and saved-state path; older C50 grammar revisions retain their prior parsing contract. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C60 topic-source and research retrieval now use one catalog selector. Its shared title identity rule treats underscores and spaces alike, matching the existing MediaWiki URL decoder while preserving all other spelling and rejecting missing or ambiguous candidates. The Windows MSVC C17 construction build for this state completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 

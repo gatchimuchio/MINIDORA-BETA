@@ -11167,17 +11167,21 @@ static MdSurfaceWebStatus web_continuation(const char *text, size_t bytes, MdSur
 }
 
 /* Preserve existing independent clauses when a single direct source is followed by a full request. */
-static MdSurfaceWebStatus web_serial_malformed(const char *text,size_t bytes,size_t operands,MdSurfaceDocument *out)
+static MdSurfaceWebStatus web_serial_malformed(const char *text,size_t bytes,size_t operands,
+                                                MdSurfaceProfile profile,MdSurfaceDocument *out)
 {
-    if (operands!=1u || !md_surface_parse_c70_r49(text,bytes,out) ||
-        out->count<2u || out->clauses[0].kind!=MD_SURFACE_WEB_SOURCE)
+    if (operands!=1u) return MD_SURFACE_INVALID_WEB_REQUEST;
+    bool parsed=profile.c50_revision ? md_surface_parse_profile(text,bytes,profile,out) :
+                                      md_surface_parse_c70_r49(text,bytes,out);
+    if (!parsed || out->count<2u || out->clauses[0].kind!=MD_SURFACE_WEB_SOURCE)
         return MD_SURFACE_INVALID_WEB_REQUEST;
     for (size_t i=1; i<out->count; ++i)
         if (out->clauses[i].kind==MD_SURFACE_NONE) return MD_SURFACE_INVALID_WEB_REQUEST;
     return MD_SURFACE_WEB_REQUEST;
 }
 
-MdSurfaceWebStatus md_surface_web_request(const char *text,size_t bytes,MdSurfaceDocument *out)
+MdSurfaceWebStatus md_surface_web_request(const char *text,size_t bytes,MdSurfaceProfile profile,
+                                           MdSurfaceDocument *out)
 {
     MdSurfaceSpan args=algebra_trim(text,(MdSurfaceSpan){0,bytes});
     size_t verb_end=web_field_end(text,args.end,args.begin);
@@ -11217,12 +11221,12 @@ MdSurfaceWebStatus md_surface_web_request(const char *text,size_t bytes,MdSurfac
         if (!operands && at==args.end) return MD_SURFACE_NO_WEB_REQUEST;
         size_t length=url.end-url.begin;
         if (!length || length>MD_DOCUMENT_SOURCE_LIMIT)
-            return web_serial_malformed(text,bytes,operands,out);
+            return web_serial_malformed(text,bytes,operands,profile,out);
         char address[MD_DOCUMENT_SOURCE_LIMIT+1],key[MD_WEB_URL_LIMIT+1];
         memcpy(address,text+url.begin,length);
         address[length]='\0';
         if (!md_web_resource_key(address,key))
-            return web_serial_malformed(text,bytes,operands,out);
+            return web_serial_malformed(text,bytes,operands,profile,out);
         ++operands;
         bool duplicate=false;
         for (size_t i=0; i<out->count; ++i) {
@@ -11238,7 +11242,7 @@ MdSurfaceWebStatus md_surface_web_request(const char *text,size_t bytes,MdSurfac
         }
         if (at==args.end) break;
         size_t gap=algebra_gap(text,at,args.end);
-        if (!gap) return web_serial_malformed(text,bytes,operands,out);
+        if (!gap) return web_serial_malformed(text,bytes,operands,profile,out);
         do { at+=gap; } while ((gap=algebra_gap(text,at,args.end))!=0);
     }
     if (operands<2u) return MD_SURFACE_NO_WEB_REQUEST;
