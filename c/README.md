@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C60 topic lookup and additional research now share one bounded catalog-to-article path. It reuses the existing grant, freshness, candidate, receipt, byte-budget, and provenance handling; each caller keeps its own judgment and follow-up. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50 condition statements and quoted operands now use the active request grammar profile through the shared parser, while older saved inputs keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r65 routes an explicitly requested HTTPS source through the existing typed web retrieval path. C50.r66 exposes the same bounded URL-sequence and pending-source continuation parser used by the later C70 web-entry grammar, preserving the request profile when malformed combined input returns to the parser. Both use the existing host grants, redirect policy, receipt, provenance, and saved-state path; older C50 grammar revisions retain their prior parsing contract. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

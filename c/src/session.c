@@ -3416,6 +3416,42 @@ static size_t first_feed_candidate(const MdWebAttempt *listing) {
     return 0;
 }
 
+static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalog catalog,
+                                     const char *clock,size_t *remaining,
+                                     const MdRecorded **evidence,bool *redirect_deferred)
+{
+    if (evidence) *evidence=NULL;
+    if (redirect_deferred) *redirect_deferred=false;
+    if (!s || !title || !clock || !remaining || !md_web_stamp_valid(clock)) return MD_ERROR;
+    if (!s->journal || !s->web_host_count || !*remaining) return MD_OK;
+
+    char url[MD_WEB_URL_LIMIT+1];
+    if (!md_web_catalog_request(catalog,title,strlen(title),url)) return MD_OK;
+    const char *host=granted_web_host(s,url);
+    if (!host || !md_purpose_host(s->purpose,host)) return MD_OK;
+
+    const MdWebAttempt *listing=latest_listing(s,url,host);
+    if (listing && !listing->completed) return MD_OK;
+    if (!listing || !listing->interpreted ||
+        !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
+        size_t index=s->accepted_turns;
+        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,remaining,NULL);
+        if (status!=MD_OK) return status;
+        if (s->accepted_turns==index) return MD_OK;
+        listing=&s->web[index];
+    }
+    if (listing->redirect_deferred) {
+        if (redirect_deferred) *redirect_deferred=true;
+        return MD_OK;
+    }
+    if (listing->candidate_limit || !*remaining) return MD_OK;
+
+    size_t selected=0;
+    if (!md_web_catalog_select_unique_title(listing->candidates,listing->candidate_count,
+                                            title,&selected)) return MD_OK;
+    return acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,remaining,evidence);
+}
+
 /* A topic request can spend at most one catalog and one exact-title read.
    Authority is checked again by the regular port on both legs. */
 static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,MdInputGrammar grammar,MdResult *out)
@@ -3433,27 +3469,10 @@ static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,MdInpu
     MdWebCatalog catalog=definition ?
         (!strcmp(lang,"ja") ? MD_CATALOG_DEFINITION_JA : MD_CATALOG_DEFINITION_EN) :
         (!strcmp(lang,"ja") ? MD_CATALOG_WIKIPEDIA_JA : MD_CATALOG_WIKIPEDIA_EN);
-    char url[MD_WEB_URL_LIMIT+1];
-    if (!md_web_catalog_request(catalog,term,strlen(term),url)) return MD_OK;
-    const char *host=granted_web_host(s,url);
-    if (!host || !md_purpose_host(s->purpose,host) || !s->journal || s->accepted_turns+3u>MD_MAX_TURNS)
-        return MD_OK;
+    if (!s->journal || s->accepted_turns+3u>MD_MAX_TURNS) return MD_OK;
     size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
-    const MdWebAttempt *listing=latest_listing(s,url,host);
-    if (listing && !listing->completed) return MD_OK;
-    if (!listing || !listing->interpreted ||
-        !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
-        size_t index=s->accepted_turns;
-        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
-        if (status!=MD_OK) return status;
-        listing=&s->web[index];
-    }
-    if (listing->candidate_limit) return MD_OK;
-    size_t selected=0;
-    if (!md_web_catalog_select_unique_title(listing->candidates,listing->candidate_count,
-                                            term,&selected) || !remaining) return MD_OK;
     const MdRecorded *evidence=NULL;
-    MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,&evidence);
+    MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,&evidence,NULL);
     if (status!=MD_OK || !evidence) return status;
     MdResult answer={0};
     status=session_step(s,text,n,false,NULL,grammar,NULL,false,&answer);
@@ -3537,32 +3556,14 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
         MdWebCatalog catalog=catalogs[attempts[planned].next_catalog++];
         MdWebDisclosure consent={s->protected_turn,s->accepted_turns,false,false};
         if (!md_private_allows(&consent,anchor,false)) continue;
-        char url[MD_WEB_URL_LIMIT+1];
-        if (!md_web_catalog_request(catalog,anchor,strlen(anchor),url)) continue;
-        const char *host=granted_web_host(s,url);
-        if (!host || !md_purpose_host(s->purpose,host)) continue;
-        const MdWebAttempt *listing=latest_listing(s,url,host);
-        if (listing && !listing->completed) continue;
         char clock[21];
         if (!md_web_clock(clock)) return MD_ERROR;
-        if (!listing || !listing->interpreted ||
-            !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
-            size_t index=s->accepted_turns;
-            MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
-            if (status!=MD_OK) return status;
-            if (s->accepted_turns==index) continue;
-            listing=&s->web[index];
-        }
-        if (listing->redirect_deferred) break;
-        if (listing->candidate_limit || !remaining) continue;
-        size_t selected=0;
-        if (!md_web_catalog_select_unique_title(listing->candidates,listing->candidate_count,
-                                                anchor,&selected)) continue;
         const MdRecorded *record=NULL;
-        size_t index=s->accepted_turns;
-        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,&record);
+        bool redirect_deferred=false;
+        MdStatus status=fetch_catalog_article(s,anchor,catalog,clock,&remaining,
+                                              &record,&redirect_deferred);
         if (status!=MD_OK) return status;
-        if (s->accepted_turns>index && s->web[index].redirect_deferred) break;
+        if (redirect_deferred) break;
         if (!record) continue;
 
         bool duplicate=false;
