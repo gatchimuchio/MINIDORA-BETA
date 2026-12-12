@@ -15371,8 +15371,12 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         *reason="CHAT_CONTEXT_UNAVAILABLE";
         return MD_OK;
     }
+    bool contextual_conversation=ctx->natural_input && ctx->grammar>=MD_INPUT_C50_R60 &&
+                                 ctx->grammar<MD_INPUT_C70_R1;
     bool polar_query=ctx->natural_input && ctx->grammar>=MD_INPUT_C50_R59 &&
+                     !contextual_conversation &&
                      md_language_polar_question(ctx->source+ctx->begin,ctx->end-ctx->begin);
+    bool conversation_context=contextual_conversation || polar_query;
     const MdRecorded *prior=NULL;
     char answer[MD_LANGUAGE_PIECE_CAP];
     size_t visible=chat_judgment_horizon(ctx,NULL);
@@ -15385,7 +15389,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
             !header(&judgment,"判断",candidate->id,ctx->scope)) return MD_ERROR;
         int judgment_body=field(&judgment,0,"本体");
-        bool conversation_utterance=polar_query &&
+        bool conversation_utterance=conversation_context &&
             str_is(&judgment,field(&judgment,judgment_body,"状態"),"応答") &&
             (str_is(&judgment,field(&judgment,judgment_body,"理由"),"CHAT_ACTIVITY") ||
              str_is(&judgment,field(&judgment,judgment_body,"理由"),"CHAT_OBSERVATION"));
