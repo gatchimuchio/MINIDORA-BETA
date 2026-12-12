@@ -3289,10 +3289,15 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     field_string(&w,"演算",listing ? "ウェブ取得" :
                  index_mode==MD_WEB_CATALOG ? "書誌候補探索" : "ウェブ候補探索");
     if (listing) {
-        char number[16];
+        char number[16], freshness[16];
         int length = snprintf(number,sizeof number,"%zu",ordinal);
-        if (length <= 0 || (size_t)length >= sizeof number) return MD_ERROR;
-        md_write(&w,",\"既取得可\":true,\"鮮度秒\":900,\"候補選択\":{");
+        int freshness_length = snprintf(freshness,sizeof freshness,"%u",
+                                        MD_WEB_DEFAULT_FRESHNESS_SECONDS);
+        if (length <= 0 || (size_t)length >= sizeof number || freshness_length <= 0 ||
+            (size_t)freshness_length >= sizeof freshness) return MD_ERROR;
+        md_write(&w,",\"既取得可\":true,\"鮮度秒\":");
+        md_write_n(&w,freshness,(size_t)freshness_length);
+        md_write(&w,",\"候補選択\":{");
         field_string(&w,"作用ID",listing->id);
         md_write(&w,",\"番号\":"); md_write(&w,number); md_write(&w,"}");
     } else {

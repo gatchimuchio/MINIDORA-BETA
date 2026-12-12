@@ -15742,7 +15742,8 @@ static MdStatus sourced_definition(const RequestContext *ctx,const char *words,s
             strcmp(doc.label->text,english ? "en.wikipedia.org" : "ja.wikipedia.org")) continue;
         MdWikiDefinition entry;
         if (!md_web_catalog_definition(doc.source->text,doc.text->text,doc.text->text_len,term,&entry)) continue;
-        if (!r->active || !md_web_fresh(saved.nodes[stamp].text,ctx->reference_time,900u)) break;
+        if (!r->active || !md_web_fresh(saved.nodes[stamp].text,ctx->reference_time,
+                                       MD_WEB_DEFAULT_FRESHNESS_SECONDS)) break;
         char position[100];
         snprintf(position,sizeof position,",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",entry.begin,entry.end);
         MdWriter w={details->quote,0,sizeof details->quote,true};
