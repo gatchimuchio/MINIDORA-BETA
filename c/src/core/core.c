@@ -16267,11 +16267,132 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
 static bool conversation_source(const RequestContext *ctx, const MdJson *j, int op, int *lang,
                                 size_t *begin, size_t *end) {
     int target = field(j,op,"参照"), display = field(j,op,"表示");
+    int meaning = field(j,op,"意味");
     *lang = field(j,display,"言語");
-    return object_size(j,op,4) && object_size(j,target,2) &&
+    return object_size(j,op,4u+(size_t)(meaning>=0)) && object_size(j,target,2) &&
            str_is(j,field(j,target,"種別"),"原文") && object_size(j,display,1) &&
            span_value(j,field(j,target,"原文位置"),ctx->source,ctx->source_len,begin,end) &&
            *begin >= ctx->begin && *end == ctx->end;
+}
+
+static bool dialogue_tense_from_json(const MdJson *j, int node, MdLanguageObservationTense *out) {
+    if (str_is(j,node,"現在")) *out=MD_LANGUAGE_TENSE_PRESENT;
+    else if (str_is(j,node,"過去")) *out=MD_LANGUAGE_TENSE_PAST;
+    else if (str_is(j,node,"未来")) *out=MD_LANGUAGE_TENSE_FUTURE;
+    else return false;
+    return true;
+}
+
+static bool dialogue_subject_from_json(const MdJson *j, int node, MdLanguageObservationSubject *out) {
+    if (str_is(j,node,"未特定")) *out=MD_LANGUAGE_SUBJECT_UNSTATED;
+    else if (str_is(j,node,"話者")) *out=MD_LANGUAGE_SUBJECT_SPEAKER;
+    else if (str_is(j,node,"話者集団")) *out=MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+    else if (str_is(j,node,"聞き手")) *out=MD_LANGUAGE_SUBJECT_ADDRESSEE;
+    else return false;
+    return true;
+}
+
+static bool dialogue_span_from_json(const RequestContext *ctx, const MdJson *j, int meaning,
+                                    const char *key, size_t begin, size_t end, bool required,
+                                    MdChatSpan *out) {
+    int node=field(j,meaning,key);
+    if (node<0) {
+        *out=(MdChatSpan){0};
+        return !required;
+    }
+    size_t first,last;
+    if (!span_value(j,node,ctx->source,ctx->source_len,&first,&last) || first<begin ||
+        first>=last || last>end) return false;
+    *out=(MdChatSpan){first-begin,last-begin};
+    return true;
+}
+
+static bool dialogue_optional_text(const MdJson *j, int meaning, const char *key, const char **out) {
+    int node=field(j,meaning,key);
+    *out=node>=0 ? j->nodes[node].text : NULL;
+    return node<0 || (kind(j,node,MD_JSON_STRING) && nonempty_string(j,node));
+}
+
+static bool read_interaction_meaning(const RequestContext *ctx, const MdJson *j, int op, int lang,
+                                    size_t begin, size_t end, MdLanguageInteractionKind expected,
+                                    MdLanguageInteraction *out) {
+    int meaning=field(j,op,"意味");
+    int action=field(j,op,"機能"), kind_node=field(j,meaning,"意味種別");
+    int act_node=field(j,meaning,"行為"), subject_node=field(j,meaning,"主語");
+    int tense_node=field(j,meaning,"時制"), topic_node=field(j,meaning,"話題");
+    const char *expected_action=expected==MD_LANGUAGE_INTERACTION_CHECKIN ? "近況照会" :
+                                expected==MD_LANGUAGE_INTERACTION_LISTEN ? "会話継続" : "活動共有";
+    if (meaning<0 || !kind(j,meaning,MD_JSON_OBJECT) || !str_is(j,kind_node,"会話") ||
+        !str_is(j,act_node,expected_action) || !str_is(j,action,expected_action) ||
+        !nonempty_string(j,act_node) || !dialogue_subject_from_json(j,subject_node,&out->subject) ||
+        !dialogue_tense_from_json(j,tense_node,&out->tense) ||
+        !kind(j,topic_node,MD_JSON_STRING)) return false;
+    if (str_is(j,topic_node,"任意")) out->topic=MD_LANGUAGE_TOPIC_ANY;
+    else if (str_is(j,topic_node,"状態")) out->topic=MD_LANGUAGE_TOPIC_STATE;
+    else if (str_is(j,topic_node,"活動")) out->topic=MD_LANGUAGE_TOPIC_ACTIVITY;
+    else if (str_is(j,topic_node,"明示")) out->topic=MD_LANGUAGE_TOPIC_EXPLICIT;
+    else return false;
+    const char *time=NULL, *label=NULL, *label_english=NULL;
+    if (!dialogue_optional_text(j,meaning,"時点",&time) ||
+        !dialogue_optional_text(j,meaning,"ラベル",&label) ||
+        !dialogue_optional_text(j,meaning,"ラベル英語",&label_english)) return false;
+    size_t fields=5u;
+    const char *const text_keys[]={"時点","ラベル","ラベル英語"};
+    for (size_t i=0;i<sizeof text_keys/sizeof *text_keys;++i)
+        if (field(j,meaning,text_keys[i])>=0) ++fields;
+    const char *const span_keys[]={"主語位置","対象位置","相手位置","時点位置"};
+    for (size_t i=0;i<sizeof span_keys/sizeof *span_keys;++i)
+        if (field(j,meaning,span_keys[i])>=0) ++fields;
+    if (!object_size(j,meaning,fields) ||
+        !dialogue_span_from_json(ctx,j,meaning,"主語位置",begin,end,false,&out->subject_source) ||
+        !dialogue_span_from_json(ctx,j,meaning,"対象位置",begin,end,false,&out->term_source) ||
+        !dialogue_span_from_json(ctx,j,meaning,"相手位置",begin,end,false,&out->counterpart_source) ||
+        !dialogue_span_from_json(ctx,j,meaning,"時点位置",begin,end,false,&out->time_source) ||
+        (!str_is(j,lang,"en") && !str_is(j,lang,"ja"))) return false;
+    out->kind=expected;
+    out->source=(MdChatSpan){0,end-begin};
+    out->source_english=str_is(j,lang,"en");
+    out->time=time;
+    out->label=label;
+    out->label_english=label_english;
+    return true;
+}
+
+static bool read_observation_meaning(const RequestContext *ctx, const MdJson *j, int op, int lang,
+                                    size_t begin, size_t end, MdLanguageObservation *out) {
+    int meaning=field(j,op,"意味");
+    int action=field(j,op,"機能"), kind_node=field(j,meaning,"意味種別");
+    int action_node=field(j,meaning,"行為"), class_node=field(j,meaning,"分類");
+    int state_node=field(j,meaning,"状態"), english_node=field(j,meaning,"状態英語");
+    int subject_node=field(j,meaning,"主語"), tense_node=field(j,meaning,"時制");
+    int negative_node=field(j,meaning,"否定");
+    size_t fields=9u;
+    if (field(j,meaning,"時点")>=0) ++fields;
+    if (field(j,meaning,"主語位置")>=0) ++fields;
+    if (field(j,meaning,"時点位置")>=0) ++fields;
+    if (meaning<0 || !kind(j,meaning,MD_JSON_OBJECT) || !str_is(j,kind_node,"状態") ||
+        !str_is(j,action_node,"近況共有") || !str_is(j,action,"近況共有") ||
+        !dialogue_subject_from_json(j,subject_node,&out->subject) ||
+        !dialogue_tense_from_json(j,tense_node,&out->tense) ||
+        !nonempty_string(j,state_node) || !nonempty_string(j,english_node) ||
+        (!kind(j,negative_node,MD_JSON_TRUE) && !kind(j,negative_node,MD_JSON_FALSE)) ||
+        (!str_is(j,lang,"en") && !str_is(j,lang,"ja"))) return false;
+    if (str_is(j,class_node,"体調")) out->kind=MD_LANGUAGE_STATE_WELLBEING;
+    else if (str_is(j,class_node,"気分")) out->kind=MD_LANGUAGE_STATE_MOOD;
+    else if (str_is(j,class_node,"仕事量")) out->kind=MD_LANGUAGE_STATE_WORKLOAD;
+    else if (str_is(j,class_node,"準備")) out->kind=MD_LANGUAGE_STATE_READINESS;
+    else return false;
+    if (!object_size(j,meaning,fields) ||
+        !dialogue_span_from_json(ctx,j,meaning,"主語位置",begin,end,false,&out->subject_source) ||
+        !dialogue_span_from_json(ctx,j,meaning,"述語位置",begin,end,true,&out->predicate_source) ||
+        !dialogue_span_from_json(ctx,j,meaning,"時点位置",begin,end,false,&out->time_source) ||
+        !dialogue_optional_text(j,meaning,"時点",&out->time)) return false;
+    out->state=j->nodes[state_node].text;
+    out->state_english=j->nodes[english_node].text;
+    out->negative=kind(j,negative_node,MD_JSON_TRUE);
+    out->source=(MdChatSpan){0,end-begin};
+    out->source_english=str_is(j,lang,"en");
+    return true;
 }
 
 static bool write_conversation_origin(MdWriter *w, const char *origin, size_t begin, size_t end) {
@@ -16291,10 +16412,12 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
     size_t begin, end;
     if (!conversation_source(ctx,j,op,&lang,&begin,&end)) return MD_REJECTED;
 
-    MdLanguageObservation observation;
+    MdLanguageObservation observation={0};
     const char *source = ctx->source+begin;
-    bool recognized = (ctx->grammar >= MD_INPUT_C50_R18) ? md_language_observe_dialogue(source,end-begin,&observation) :
-                                        md_language_observe(source,end-begin,NULL,&observation);
+    bool recognized = ctx->natural_input && md_input_supports_normalized_dialogue(ctx->grammar) ?
+                      read_observation_meaning(ctx,j,op,lang,begin,end,&observation) :
+                      (ctx->grammar >= MD_INPUT_C50_R18 ? md_language_observe_dialogue(source,end-begin,&observation) :
+                                                         md_language_observe(source,end-begin,NULL,&observation));
     if (!recognized || !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
 
     char message[640] = "";
@@ -16558,9 +16681,11 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
                                  const char **reason) {
     int lang;
     size_t begin, end;
-    MdLanguageInteraction act;
+    MdLanguageInteraction act={0};
     if (!conversation_source(ctx,j,op,&lang,&begin,&end) ||
-        !md_language_interact(ctx->source+begin,end-begin,NULL,&act) || act.kind != expected ||
+        !(ctx->natural_input && md_input_supports_normalized_dialogue(ctx->grammar) ?
+          read_interaction_meaning(ctx,j,op,lang,begin,end,expected,&act) :
+          (md_language_interact(ctx->source+begin,end-begin,NULL,&act) && act.kind==expected)) ||
         !str_is(j,lang,act.source_english ? "en" : "ja")) return MD_REJECTED;
     const bool english = act.source_english;
     const bool has_counterpart = act.counterpart_source.begin < act.counterpart_source.end &&

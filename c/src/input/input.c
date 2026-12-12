@@ -67,6 +67,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R54] = MD_INPUT_VERSION_C50_R54,
     [MD_INPUT_C50_R55] = MD_INPUT_VERSION_C50_R55,
     [MD_INPUT_C50_R56] = MD_INPUT_VERSION_C50_R56,
+    [MD_INPUT_C50_R57] = MD_INPUT_VERSION_C50_R57,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -217,6 +218,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R155] = MD_INPUT_VERSION_C70_R155,
     [MD_INPUT_C70_R156] = MD_INPUT_VERSION_C70_R156,
     [MD_INPUT_C70_R157] = MD_INPUT_VERSION_C70_R157,
+    [MD_INPUT_C70_R158] = MD_INPUT_VERSION_C70_R158,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -224,6 +226,10 @@ MdInputGrammar md_input_grammar_from_version(const char *version) {
         for (size_t i = MD_INPUT_C40_R1; i < sizeof input_versions/sizeof *input_versions; ++i)
             if (input_versions[i] && !strcmp(version,input_versions[i])) return (MdInputGrammar)i;
     return MD_INPUT_LEGACY;
+}
+
+bool md_input_supports_normalized_dialogue(MdInputGrammar grammar) {
+    return grammar == MD_INPUT_C50_R57 || grammar >= MD_INPUT_C70_R158;
 }
 
 static bool is_space(char c) { return c == ' ' || c == '\t'; }
@@ -770,10 +776,119 @@ static void write_dialogue_op(MdWriter *w, const char *source, const MdSurface *
     }
 }
 
+static const char *dialogue_subject_name(MdLanguageObservationSubject subject) {
+    switch (subject) {
+        case MD_LANGUAGE_SUBJECT_UNSTATED: return "未特定";
+        case MD_LANGUAGE_SUBJECT_SPEAKER: return "話者";
+        case MD_LANGUAGE_SUBJECT_SPEAKER_GROUP: return "話者集団";
+        case MD_LANGUAGE_SUBJECT_ADDRESSEE: return "聞き手";
+    }
+    return NULL;
+}
+
+static const char *dialogue_tense_name(MdLanguageObservationTense tense) {
+    switch (tense) {
+        case MD_LANGUAGE_TENSE_PRESENT: return "現在";
+        case MD_LANGUAGE_TENSE_PAST: return "過去";
+        case MD_LANGUAGE_TENSE_FUTURE: return "未来";
+    }
+    return NULL;
+}
+
+static const char *dialogue_topic_name(MdLanguageInteractionTopic topic) {
+    switch (topic) {
+        case MD_LANGUAGE_TOPIC_ANY: return "任意";
+        case MD_LANGUAGE_TOPIC_STATE: return "状態";
+        case MD_LANGUAGE_TOPIC_ACTIVITY: return "活動";
+        case MD_LANGUAGE_TOPIC_EXPLICIT: return "明示";
+    }
+    return NULL;
+}
+
+static const char *dialogue_state_kind_name(MdLanguageObservationKind kind) {
+    switch (kind) {
+        case MD_LANGUAGE_STATE_WELLBEING: return "体調";
+        case MD_LANGUAGE_STATE_MOOD: return "気分";
+        case MD_LANGUAGE_STATE_WORKLOAD: return "仕事量";
+        case MD_LANGUAGE_STATE_READINESS: return "準備";
+    }
+    return NULL;
+}
+
+static void write_meaning_string(MdWriter *w, bool *first, const char *key, const char *value) {
+    if (!value) { w->ok=false; return; }
+    if (!*first) md_write(w,",");
+    *first=false;
+    md_quote_n(w,key,strlen(key));
+    md_write(w,":");
+    md_quote_n(w,value,strlen(value));
+}
+
+static void write_meaning_optional_string(MdWriter *w, bool *first, const char *key,
+                                          const char *value) {
+    if (value) write_meaning_string(w,first,key,value);
+}
+
+static void write_meaning_span(MdWriter *w, bool *first, const char *key, MdChatSpan span,
+                               size_t base, size_t available) {
+    if (span.begin==span.end) return;
+    if (span.begin>span.end || span.end>available) {
+        w->ok=false;
+        return;
+    }
+    if (!*first) md_write(w,",");
+    *first=false;
+    md_quote_n(w,key,strlen(key));
+    md_write(w,":");
+    span_json(w,(MdSurfaceSpan){base+span.begin,base+span.end});
+}
+
+static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause) {
+    if (!clause->has_interaction && !clause->has_observation) return;
+    if (clause->has_interaction==clause->has_observation ||
+        clause->object.begin>clause->object.end) { w->ok=false; return; }
+    size_t base=clause->object.begin, available=clause->object.end-base;
+    bool first=true;
+    md_write(w,",\"意味\":{");
+    if (clause->has_interaction) {
+        const MdLanguageInteraction *value=&clause->interaction;
+        write_meaning_string(w,&first,"意味種別","会話");
+        write_meaning_string(w,&first,"行為",clause->operation);
+        write_meaning_string(w,&first,"主語",dialogue_subject_name(value->subject));
+        write_meaning_string(w,&first,"時制",dialogue_tense_name(value->tense));
+        write_meaning_string(w,&first,"話題",dialogue_topic_name(value->topic));
+        write_meaning_optional_string(w,&first,"時点",value->time);
+        write_meaning_optional_string(w,&first,"ラベル",value->label);
+        write_meaning_optional_string(w,&first,"ラベル英語",value->label_english);
+        write_meaning_span(w,&first,"主語位置",value->subject_source,base,available);
+        write_meaning_span(w,&first,"対象位置",value->term_source,base,available);
+        write_meaning_span(w,&first,"相手位置",value->counterpart_source,base,available);
+        write_meaning_span(w,&first,"時点位置",value->time_source,base,available);
+    } else {
+        const MdLanguageObservation *value=&clause->observation;
+        write_meaning_string(w,&first,"意味種別","状態");
+        write_meaning_string(w,&first,"行為",clause->operation);
+        write_meaning_string(w,&first,"分類",dialogue_state_kind_name(value->kind));
+        write_meaning_string(w,&first,"状態",value->state);
+        write_meaning_string(w,&first,"状態英語",value->state_english);
+        write_meaning_string(w,&first,"主語",dialogue_subject_name(value->subject));
+        write_meaning_string(w,&first,"時制",dialogue_tense_name(value->tense));
+        if (!first) md_write(w,",");
+        first=false;
+        md_write(w,value->negative ? "\"否定\":true" : "\"否定\":false");
+        write_meaning_optional_string(w,&first,"時点",value->time);
+        write_meaning_span(w,&first,"主語位置",value->subject_source,base,available);
+        write_meaning_span(w,&first,"述語位置",value->predicate_source,base,available);
+        write_meaning_span(w,&first,"時点位置",value->time_source,base,available);
+    }
+    md_write(w,"}");
+}
+
 static void write_chat_operation(MdWriter *w, const char *source, const MdSurface *clause,
                                  const SurfaceDependencies *deps) {
     md_write(w,"\"目的\":\"会話応答\",\"対象\":\"意味対象\",\"操作\":{\"演算\":\"会話\",\"機能\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
+    write_dialogue_meaning(w,clause);
     md_write(w,",\"参照\":");
     if (deps->chat_result) {
         md_write(w,"{\"種別\":\"判断\",\"識別\":");
@@ -1693,13 +1808,13 @@ bool md_input_supports_conversation_state(MdInputGrammar grammar)
 
 bool md_input_supports_semantic_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R56) ||
+    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R57) ||
            grammar >= MD_INPUT_C70_R144;
 }
 
 bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R56) ||
+    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R57) ||
            grammar >= MD_INPUT_C70_R145;
 }
 
@@ -1718,7 +1833,7 @@ bool md_input_supports_verb_role_meaning(MdInputGrammar grammar)
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R56) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R57) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
@@ -1734,6 +1849,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
         profile.c70_revision=c70_revision;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
     }
+    profile.normalized_dialogue=md_input_supports_normalized_dialogue(grammar);
     return profile;
 }
 

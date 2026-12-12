@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r57 carries the input parser's typed interaction and self-state meaning, including source spans, in the common request JSONL. C70.r158 enables that contract for current natural input so the core consumes the parsed meaning without reparsing the same utterance; earlier saved grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r56 extends source-derived two-word English predicates with the shared object-before-particle construction when the verb frame admits a direct object. C70.r157 enables it for current natural input; older saved grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r55 adds source-derived multiword English predicates to the shared bilingual grammar. It matches the inflected first word and the attested phrase tail as one predicate; C70.r156 enables the same path for current input, while older saved grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.

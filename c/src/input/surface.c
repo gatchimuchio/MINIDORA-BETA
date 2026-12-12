@@ -7606,6 +7606,10 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
     bool interactive = dialogue_since(&c,18u) && md_language_interact(text,bytes,NULL,&interaction);
     if (interactive && (interaction.kind == MD_LANGUAGE_INTERACTION_CHECKIN ||
                         interaction.kind == MD_LANGUAGE_INTERACTION_LISTEN)) {
+        if (c.profile.normalized_dialogue) {
+            trial.interaction=interaction;
+            trial.has_interaction=true;
+        }
         trial.conversational_followup = interaction.kind == MD_LANGUAGE_INTERACTION_LISTEN;
         chat_source(&trial,interaction.kind == MD_LANGUAGE_INTERACTION_CHECKIN ?
                     "近況照会" : "会話継続",source,interaction.source_english);
@@ -7620,12 +7624,20 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
         bool observed = dialogue_since(&c,18u) ? md_language_observe_dialogue(text,bytes,&observation) :
                                         md_language_observe(text,bytes,NULL,&observation);
         if (observed) {
+            if (c.profile.normalized_dialogue) {
+                trial.observation=observation;
+                trial.has_observation=true;
+            }
             chat_source(&trial,"近況共有",source,observation.source_english);
             *out = trial;
             return true;
         }
     }
     if (interactive && interaction.kind == MD_LANGUAGE_INTERACTION_ACTIVITY) {
+        if (c.profile.normalized_dialogue) {
+            trial.interaction=interaction;
+            trial.has_interaction=true;
+        }
         chat_source(&trial,"活動共有",source,interaction.source_english);
         *out = trial;
         return true;
@@ -11019,11 +11031,13 @@ static bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocu
 }
 
 static bool parse_modern_document_versioned(const char *text,size_t bytes,unsigned revision,
-                                            bool dialogue_r35,bool dialogue_r36,MdSurfaceDocument *out)
+                                            bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
+                                            MdSurfaceDocument *out)
 {
     MdSurfaceDocument request;
     unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
     MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
+    profile.normalized_dialogue=normalized_dialogue;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
@@ -11087,7 +11101,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
 
 static bool parse_modern_document(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
-    return parse_modern_document_versioned(text,bytes,revision,false,false,out);
+    return parse_modern_document_versioned(text,bytes,revision,false,false,false,out);
 }
 
 static bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -11452,13 +11466,14 @@ bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile p
     if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT ||
         (profile.dialogue_revision && !profile.dialogue) ||
         (profile.c50_revision && (!profile.chat || profile.c70_revision)) ||
+        (profile.normalized_dialogue && (!profile.chat || !profile.dialogue)) ||
         (profile.c70_revision && (!profile.chat || !profile.dialogue || profile.dialogue_revision<34u)))
         return false;
     if (profile.c70_revision>=49u) {
         bool dialogue_r35=profile.dialogue_revision>=35u;
         bool dialogue_r36=profile.dialogue_revision>=36u;
         if (!parse_modern_document_versioned(text,bytes,profile.c70_revision,
-                                             dialogue_r35,dialogue_r36,out)) return false;
+                                             dialogue_r35,dialogue_r36,profile.normalized_dialogue,out)) return false;
         if (profile.c70_revision>=103u) merge_work_plan_definitions(text,out);
         return true;
     }
