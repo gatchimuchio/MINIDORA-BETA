@@ -15727,7 +15727,7 @@ static bool question_read(const MdJson *j, int root, const MdRecorded *owner, Op
     return true;
 }
 
-static size_t find_questions(const RequestContext *ctx, const char *wanted,
+static size_t find_questions(const RequestContext *ctx, const char *wanted, bool messages_only,
                               OpenQuestion *question, DecisionDetails *details) {
     size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
     size_t found = 0;
@@ -15742,7 +15742,8 @@ static size_t find_questions(const RequestContext *ctx, const char *wanted,
         for (;;) {
             int root = part < 0 ? 0 : field(&j,part,"判断");
             OpenQuestion q;
-            if (question_read(&j,root,owner,&q) && (!wanted || !strcmp(wanted,q.id)) &&
+            if (question_read(&j,root,owner,&q) && (!messages_only || q.wants_message) &&
+                (!wanted || !strcmp(wanted,q.id)) &&
                 !answered_before(ctx,visible,q.id)) {
                 if (!found) *question = q;
                 if (found < CONTEXT_CHOICES) {
@@ -15770,7 +15771,7 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
     bool english = str_is(j,lang,"en");
     d->locale = j->nodes[lang].text;
     OpenQuestion pending;
-    size_t count = find_questions(ctx,NULL,&pending,d);
+    size_t count = find_questions(ctx,NULL,false,&pending,d);
     d->choice_count = 0;
     MdWriter w = {d->quote,0,sizeof(d->quote),true};
     const MdRecorded *prior = feedback ? latest_judgment(ctx,NULL) : NULL;
@@ -16261,7 +16262,7 @@ static MdStatus resume_question(const RequestContext *ctx, const MdJson *j, int 
     if (!object_size(j,op,2u+(ref >= 0 ? 1u : 0u)+(numeric ? 1u : 0u)) ||
         (ref >= 0 && !wanted) || !kind(j,pick,MD_JSON_OBJECT)) return MD_REJECTED;
     OpenQuestion question;
-    size_t count = find_questions(ctx,wanted,&question,d);
+    size_t count = find_questions(ctx,wanted,false,&question,d);
     if (!count || count > 1) {
         *reason = count ? "DIALOGUE_MULTIPLE_QUESTIONS" : "DIALOGUE_QUESTION_MISSING";
         d->context_ambiguous = count > 1;
@@ -17003,8 +17004,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         specialized && specialized->evaluate==evaluate_discourse &&
         str_is(j,op_name,"会話文脈更新")) {
         DecisionDetails pending_details={0};
-        size_t pending=find_questions(context,NULL,&pending_message,&pending_details);
-        natural_message_reply=pending==1u && pending_message.wants_message;
+        size_t pending=find_questions(context,NULL,true,&pending_message,&pending_details);
+        natural_message_reply=pending==1u;
     }
     bool effect = str_is(j,op_name,"作用送出") || str_is(j,op_name,"作用照合");
     bool export = (context->grammar >= MD_INPUT_C70_R1) && str_is(j,op_name,"作用送出") && field(j,op,"保存成果") >= 0;
