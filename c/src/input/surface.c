@@ -3601,6 +3601,13 @@ static bool chat_request(Cursor c, MdSurface *out)
     if (peek(&c) == GREETING && c.end-c.at == 1 &&
         (greeting_time == (c.tokens[c.at].value != NULL))) {
         trial.operation = "挨拶";
+        if (c.profile.normalized_greeting) {
+            bool source_english=false;
+            if (!md_language_greeting(c.source+trial.span.begin,trial.span.end-trial.span.begin,
+                                      &trial.dialogue_meaning.value.greeting.kind,&source_english)) return false;
+            trial.dialogue_meaning.kind=MD_SURFACE_MEANING_GREETING;
+            trial.dialogue_meaning.value.greeting.source_english=source_english;
+        }
         if (c.profile.dialogue)
             trial.output_locale = (unsigned char)c.source[c.tokens[c.at].span.begin] < 0x80u ? "en" : "ja";
     } else if (greeting_time) return false;
@@ -7607,8 +7614,8 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
     if (interactive && (interaction.kind == MD_LANGUAGE_INTERACTION_CHECKIN ||
                         interaction.kind == MD_LANGUAGE_INTERACTION_LISTEN)) {
         if (c.profile.normalized_dialogue) {
-            trial.interaction=interaction;
-            trial.has_interaction=true;
+            trial.dialogue_meaning.kind=MD_SURFACE_MEANING_INTERACTION;
+            trial.dialogue_meaning.value.interaction=interaction;
         }
         trial.conversational_followup = interaction.kind == MD_LANGUAGE_INTERACTION_LISTEN;
         chat_source(&trial,interaction.kind == MD_LANGUAGE_INTERACTION_CHECKIN ?
@@ -7625,8 +7632,8 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
                                         md_language_observe(text,bytes,NULL,&observation);
         if (observed) {
             if (c.profile.normalized_dialogue) {
-                trial.observation=observation;
-                trial.has_observation=true;
+                trial.dialogue_meaning.kind=MD_SURFACE_MEANING_OBSERVATION;
+                trial.dialogue_meaning.value.observation=observation;
             }
             chat_source(&trial,"近況共有",source,observation.source_english);
             *out = trial;
@@ -7635,8 +7642,8 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
     }
     if (interactive && interaction.kind == MD_LANGUAGE_INTERACTION_ACTIVITY) {
         if (c.profile.normalized_dialogue) {
-            trial.interaction=interaction;
-            trial.has_interaction=true;
+            trial.dialogue_meaning.kind=MD_SURFACE_MEANING_INTERACTION;
+            trial.dialogue_meaning.value.interaction=interaction;
         }
         chat_source(&trial,"活動共有",source,interaction.source_english);
         *out = trial;
@@ -11032,12 +11039,13 @@ static bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocu
 
 static bool parse_modern_document_versioned(const char *text,size_t bytes,unsigned revision,
                                             bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
-                                            MdSurfaceDocument *out)
+                                            bool normalized_greeting,MdSurfaceDocument *out)
 {
     MdSurfaceDocument request;
     unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
     MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
     profile.normalized_dialogue=normalized_dialogue;
+    profile.normalized_greeting=normalized_greeting;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
@@ -11101,7 +11109,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
 
 static bool parse_modern_document(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
-    return parse_modern_document_versioned(text,bytes,revision,false,false,false,out);
+    return parse_modern_document_versioned(text,bytes,revision,false,false,false,false,out);
 }
 
 static bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -11467,13 +11475,15 @@ bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile p
         (profile.dialogue_revision && !profile.dialogue) ||
         (profile.c50_revision && (!profile.chat || profile.c70_revision)) ||
         (profile.normalized_dialogue && (!profile.chat || !profile.dialogue)) ||
+        (profile.normalized_greeting && (!profile.normalized_dialogue || !profile.chat || !profile.dialogue)) ||
         (profile.c70_revision && (!profile.chat || !profile.dialogue || profile.dialogue_revision<34u)))
         return false;
     if (profile.c70_revision>=49u) {
         bool dialogue_r35=profile.dialogue_revision>=35u;
         bool dialogue_r36=profile.dialogue_revision>=36u;
         if (!parse_modern_document_versioned(text,bytes,profile.c70_revision,
-                                             dialogue_r35,dialogue_r36,profile.normalized_dialogue,out)) return false;
+                                             dialogue_r35,dialogue_r36,profile.normalized_dialogue,
+                                             profile.normalized_greeting,out)) return false;
         if (profile.c70_revision>=103u) merge_work_plan_definitions(text,out);
         return true;
     }

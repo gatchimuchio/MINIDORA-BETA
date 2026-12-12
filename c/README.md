@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r58 carries the parsed greeting kind, source language, and original span in the common dialogue meaning JSONL. C70.r159 lets the core render that typed meaning for current natural input without reparsing the utterance; earlier grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C50.r57 carries the input parser's typed interaction and self-state meaning, including source spans, in the common request JSONL. C70.r158 enables that contract for current natural input so the core consumes the parsed meaning without reparsing the same utterance; earlier saved grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r56 extends source-derived two-word English predicates with the shared object-before-particle construction when the verb frame admits a direct object. C70.r157 enables it for current natural input; older saved grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.

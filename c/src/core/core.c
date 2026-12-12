@@ -16213,12 +16213,34 @@ static size_t find_questions(const RequestContext *ctx, const char *wanted, bool
     return found;
 }
 
+static bool dialogue_greeting_from_json(const RequestContext *ctx,const MdJson *j,int op,
+                                       MdLanguageGreeting *greeting,bool *source_english) {
+    int meaning=field(j,op,"意味"), kind_node=field(j,meaning,"意味種別");
+    int greeting_node=field(j,meaning,"挨拶種別"), language_node=field(j,meaning,"原文言語");
+    size_t begin,end;
+    if (meaning<0 || !kind(j,meaning,MD_JSON_OBJECT) || !object_size(j,meaning,4u) ||
+        !str_is(j,kind_node,"挨拶") || !str_is(j,field(j,op,"機能"),"挨拶") ||
+        !span_value(j,field(j,meaning,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
+        begin<ctx->begin || begin>=end || end>ctx->end) return false;
+    if (str_is(j,greeting_node,"中立")) *greeting=MD_LANGUAGE_GREETING_NEUTRAL;
+    else if (str_is(j,greeting_node,"朝")) *greeting=MD_LANGUAGE_GREETING_MORNING;
+    else if (str_is(j,greeting_node,"午後")) *greeting=MD_LANGUAGE_GREETING_AFTERNOON;
+    else if (str_is(j,greeting_node,"夜")) *greeting=MD_LANGUAGE_GREETING_EVENING;
+    else return false;
+    if (str_is(j,language_node,"en")) *source_english=true;
+    else if (str_is(j,language_node,"ja")) *source_english=false;
+    else return false;
+    return true;
+}
+
 static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op,
                               DecisionDetails *d, const char **reason) {
     int target = field(j,op,"参照"), display = field(j,op,"表示"), lang = field(j,display,"言語");
+    int meaning=field(j,op,"意味");
     bool thanks = (ctx->grammar >= MD_INPUT_C50_R13) && str_is(j,field(j,op,"機能"),"感謝");
     bool feedback = thanks && str_is(j,field(j,target,"種別"),"判断");
-    if (!object_size(j,op,4) || !object_size(j,target,1) ||
+    if (!object_size(j,op,4u+(size_t)(meaning>=0)) || !object_size(j,target,1) ||
+        (thanks && meaning>=0) ||
         (!feedback && !str_is(j,field(j,target,"種別"),"未確定")) || !object_size(j,display,1) ||
         (!str_is(j,lang,"ja") && !str_is(j,lang,"en"))) return MD_REJECTED;
     bool english = str_is(j,lang,"en");
@@ -16238,10 +16260,15 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
                                    "どういたしまして。次は何をしましょうか？");
     } else {
         const char *salutation=english ? "Hello." : "こんにちは。";
-        MdLanguageGreeting kind;
+        MdLanguageGreeting kind=MD_LANGUAGE_GREETING_NEUTRAL;
         bool source_english=false;
-        if (ctx->source && ctx->begin<=ctx->end &&
-            md_language_greeting(ctx->source+ctx->begin,ctx->end-ctx->begin,&kind,&source_english)) {
+        bool recognized=ctx->natural_input && md_input_supports_normalized_greeting(ctx->grammar) ?
+                        dialogue_greeting_from_json(ctx,j,op,&kind,&source_english) :
+                        ctx->source && ctx->begin<=ctx->end &&
+                        md_language_greeting(ctx->source+ctx->begin,ctx->end-ctx->begin,&kind,&source_english);
+        if (ctx->natural_input && md_input_supports_normalized_greeting(ctx->grammar) && !recognized)
+            return MD_REJECTED;
+        if (recognized) {
             const char *localized=md_language_greeting_text(kind,english);
             if (localized) salutation=localized;
         }

@@ -68,6 +68,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R55] = MD_INPUT_VERSION_C50_R55,
     [MD_INPUT_C50_R56] = MD_INPUT_VERSION_C50_R56,
     [MD_INPUT_C50_R57] = MD_INPUT_VERSION_C50_R57,
+    [MD_INPUT_C50_R58] = MD_INPUT_VERSION_C50_R58,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -219,6 +220,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R156] = MD_INPUT_VERSION_C70_R156,
     [MD_INPUT_C70_R157] = MD_INPUT_VERSION_C70_R157,
     [MD_INPUT_C70_R158] = MD_INPUT_VERSION_C70_R158,
+    [MD_INPUT_C70_R159] = MD_INPUT_VERSION_C70_R159,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -229,7 +231,12 @@ MdInputGrammar md_input_grammar_from_version(const char *version) {
 }
 
 bool md_input_supports_normalized_dialogue(MdInputGrammar grammar) {
-    return grammar == MD_INPUT_C50_R57 || grammar >= MD_INPUT_C70_R158;
+    return (grammar >= MD_INPUT_C50_R57 && grammar < MD_INPUT_C70_R1) ||
+           grammar >= MD_INPUT_C70_R158;
+}
+
+bool md_input_supports_normalized_greeting(MdInputGrammar grammar) {
+    return grammar == MD_INPUT_C50_R58 || grammar >= MD_INPUT_C70_R159;
 }
 
 static bool is_space(char c) { return c == ' ' || c == '\t'; }
@@ -815,6 +822,16 @@ static const char *dialogue_state_kind_name(MdLanguageObservationKind kind) {
     return NULL;
 }
 
+static const char *dialogue_greeting_name(MdLanguageGreeting greeting) {
+    switch (greeting) {
+        case MD_LANGUAGE_GREETING_NEUTRAL: return "中立";
+        case MD_LANGUAGE_GREETING_MORNING: return "朝";
+        case MD_LANGUAGE_GREETING_AFTERNOON: return "午後";
+        case MD_LANGUAGE_GREETING_EVENING: return "夜";
+    }
+    return NULL;
+}
+
 static void write_meaning_string(MdWriter *w, bool *first, const char *key, const char *value) {
     if (!value) { w->ok=false; return; }
     if (!*first) md_write(w,",");
@@ -844,14 +861,30 @@ static void write_meaning_span(MdWriter *w, bool *first, const char *key, MdChat
 }
 
 static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause) {
-    if (!clause->has_interaction && !clause->has_observation) return;
-    if (clause->has_interaction==clause->has_observation ||
-        clause->object.begin>clause->object.end) { w->ok=false; return; }
-    size_t base=clause->object.begin, available=clause->object.end-base;
+    MdSurfaceMeaningKind kind=clause->dialogue_meaning.kind;
+    if (kind==MD_SURFACE_MEANING_NONE) return;
+    if ((kind!=MD_SURFACE_MEANING_INTERACTION && kind!=MD_SURFACE_MEANING_OBSERVATION &&
+         kind!=MD_SURFACE_MEANING_GREETING) ||
+        (kind==MD_SURFACE_MEANING_GREETING ? clause->span.begin>=clause->span.end :
+                                             clause->object.begin>clause->object.end)) {
+        w->ok=false;
+        return;
+    }
+    size_t base=0, available=0;
+    if (kind!=MD_SURFACE_MEANING_GREETING) {
+        base=clause->object.begin;
+        available=clause->object.end-base;
+    }
     bool first=true;
     md_write(w,",\"意味\":{");
-    if (clause->has_interaction) {
-        const MdLanguageInteraction *value=&clause->interaction;
+    if (kind==MD_SURFACE_MEANING_GREETING) {
+        size_t source_bytes=clause->span.end-clause->span.begin;
+        write_meaning_string(w,&first,"意味種別","挨拶");
+        write_meaning_string(w,&first,"挨拶種別",dialogue_greeting_name(clause->dialogue_meaning.value.greeting.kind));
+        write_meaning_string(w,&first,"原文言語",clause->dialogue_meaning.value.greeting.source_english ? "en" : "ja");
+        write_meaning_span(w,&first,"原文位置",(MdChatSpan){0,source_bytes},clause->span.begin,source_bytes);
+    } else if (kind==MD_SURFACE_MEANING_INTERACTION) {
+        const MdLanguageInteraction *value=&clause->dialogue_meaning.value.interaction;
         write_meaning_string(w,&first,"意味種別","会話");
         write_meaning_string(w,&first,"行為",clause->operation);
         write_meaning_string(w,&first,"主語",dialogue_subject_name(value->subject));
@@ -865,7 +898,7 @@ static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause) {
         write_meaning_span(w,&first,"相手位置",value->counterpart_source,base,available);
         write_meaning_span(w,&first,"時点位置",value->time_source,base,available);
     } else {
-        const MdLanguageObservation *value=&clause->observation;
+        const MdLanguageObservation *value=&clause->dialogue_meaning.value.observation;
         write_meaning_string(w,&first,"意味種別","状態");
         write_meaning_string(w,&first,"行為",clause->operation);
         write_meaning_string(w,&first,"分類",dialogue_state_kind_name(value->kind));
@@ -1808,13 +1841,13 @@ bool md_input_supports_conversation_state(MdInputGrammar grammar)
 
 bool md_input_supports_semantic_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R57) ||
+    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R58) ||
            grammar >= MD_INPUT_C70_R144;
 }
 
 bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
 {
-    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R57) ||
+    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_R58) ||
            grammar >= MD_INPUT_C70_R145;
 }
 
@@ -1833,7 +1866,7 @@ bool md_input_supports_verb_role_meaning(MdInputGrammar grammar)
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R57) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R58) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
@@ -1850,6 +1883,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
         profile.contextual_question_features=md_input_contextual_question_features(grammar);
     }
     profile.normalized_dialogue=md_input_supports_normalized_dialogue(grammar);
+    profile.normalized_greeting=md_input_supports_normalized_greeting(grammar);
     return profile;
 }
 

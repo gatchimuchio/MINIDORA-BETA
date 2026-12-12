@@ -20,7 +20,7 @@ typedef struct {
     unsigned c50_revision;
     unsigned c70_revision;
     unsigned contextual_question_features;
-    bool chat, dialogue, normalized_dialogue;
+    bool chat, dialogue, normalized_dialogue, normalized_greeting;
 } MdSurfaceProfile;
 
 typedef enum {
@@ -69,6 +69,25 @@ typedef struct {
 
 typedef struct { const char *name; MdSurfaceSpan source; } MdSurfaceSemanticRole;
 
+typedef enum {
+    MD_SURFACE_MEANING_NONE, MD_SURFACE_MEANING_INTERACTION,
+    MD_SURFACE_MEANING_OBSERVATION, MD_SURFACE_MEANING_GREETING
+} MdSurfaceMeaningKind;
+
+typedef struct {
+    MdLanguageGreeting kind;
+    bool source_english;
+} MdSurfaceGreeting;
+
+typedef struct {
+    MdSurfaceMeaningKind kind;
+    union {
+        MdLanguageInteraction interaction;
+        MdLanguageObservation observation;
+        MdSurfaceGreeting greeting;
+    } value;
+} MdSurfaceDialogueMeaning;
+
 typedef struct {
     MdSurfaceKind kind;
     const char *operation;
@@ -109,9 +128,7 @@ typedef struct {
     size_t amount;
     MdSurfaceSpan question, audience, deadline, purpose, prohibition;
     MdSurfaceSpan message, action, correction_judgment, draft_meta;
-    bool has_interaction, has_observation;
-    MdLanguageInteraction interaction;
-    MdLanguageObservation observation;
+    MdSurfaceDialogueMeaning dialogue_meaning;
     const char *predicate_id;
     MdSurfaceSemanticRole semantic_roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
     size_t semantic_role_count;
