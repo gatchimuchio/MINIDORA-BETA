@@ -509,6 +509,7 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     const char *focus = string_field(j,frame,"焦点");
     const char *previous = string_field(j,frame,"前焦点");
     const char *statement = string_field(j,frame,"発話");
+    const char *question = string_field(j,frame,"質問");
     if (!act || !topic || !focus || !statement) return false;
     if (!strcmp(act,"話題復帰") || !strcmp(act,"話題開始")) {
         const char *remark=string_field(j,frame,"付記");
@@ -539,10 +540,25 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
                                        "と話してくれましたね。どのあたりをもう少し話したいですか？");
         }
     } else if (!strcmp(act,"相談")) {
-        if (english) md_write(w,"For ");
-        write_discourse_reference(w,topic,english);
-        md_write(w,english ? ", start with one recent situation. What happened, and what would you like to change?" :
-                            "について、最近の場面を一つ選んでみましょう。何が起きて、どう変わるとよさそうですか？");
+        if (question) {
+            if (english) {
+                md_write(w,"You asked ");
+                write_discourse_reference(w,question,english);
+                md_write(w," about ");
+                write_discourse_reference(w,topic,english);
+                md_write(w,". Useful advice depends on the situation. Tell me about one recent example: what happened, and what would you like to change?");
+            } else {
+                write_discourse_reference(w,question,english);
+                md_write(w,"という相談ですね。");
+                write_discourse_reference(w,topic,english);
+                md_write(w,"については状況によって答えが変わるので、最近の場面を一つ教えてください。何が起きて、どう変わるとよさそうですか？");
+            }
+        } else {
+            if (english) md_write(w,"For ");
+            write_discourse_reference(w,topic,english);
+            md_write(w,english ? ", start with one recent situation. What happened, and what would you like to change?" :
+                                "について、最近の場面を一つ選んでみましょう。何が起きて、どう変わるとよさそうですか？");
+        }
     } else if (!strcmp(act,"焦点") && previous) {
         if (english) md_write(w,"For ");
         write_discourse_reference(w,topic,english);

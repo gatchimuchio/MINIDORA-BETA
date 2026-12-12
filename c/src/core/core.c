@@ -8814,6 +8814,7 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     const char *topic=NULL, *focus=NULL, *statement=NULL;
     char topic_text[513], focus_text[513], source_text[801];
     bool negative=false;
+    size_t advice_start=0,advice_end=0;
     int semantic_predicate=-1,semantic_roles=-1;
     const MdJson *semantic_source=j;
     if (!pickup) {
@@ -8830,8 +8831,8 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
             start<first || end>last || end-start>=sizeof focus_text || last-first>=sizeof source_text ||
             (!refine && (!span_value(j,field(j,op,"述語位置"),ctx->source,ctx->source_len,&pred_start,&pred_end) ||
                           pred_start<first || pred_end>last))) return MD_REJECTED;
-        if (advice && (!span_value(j,field(j,op,"質問位置"),ctx->source,ctx->source_len,&pred_start,&pred_end) ||
-                       pred_start<last)) return MD_REJECTED;
+        if (advice && (!span_value(j,field(j,op,"質問位置"),ctx->source,ctx->source_len,&advice_start,&advice_end) ||
+                       advice_start<last)) return MD_REJECTED;
         if (has_semantic) {
             if (!nonempty_string(j,semantic_predicate) || !kind(j,semantic_roles,MD_JSON_ARRAY) ||
                 children(j,semantic_roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
@@ -8892,6 +8893,10 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     }
     md_write(&w,",\"焦点\":"); md_quote_n(&w,focus,strlen(focus));
     md_write(&w,",\"発話\":"); md_quote_n(&w,statement,strlen(statement));
+    if (advice) {
+        md_write(&w,",\"質問\":");
+        md_quote_n(&w,ctx->source+advice_start,advice_end-advice_start);
+    }
     if (semantic_predicate>=0) {
         md_write(&w,",\"述語ID\":"); md_write_json(&w,semantic_source,semantic_predicate);
         md_write(&w,",\"意味役割\":"); md_write_json(&w,semantic_source,semantic_roles);

@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The C50 consultation path now keeps the user's actual question in the shared conversation state and uses it in the rendered follow-up, instead of discarding it after input validation. The Windows MSVC C17 construction build completed (exit 0). This extends the existing dialogue JSONL path; C50/C60 remain open, C70 acceptance remains open, and functional checks, QC and QA remain NOT_RUN.
+
 Ordinary C50 activity responses now use a core-selected semantic role as the follow-up focus; the output layer only renders that selection. This reuses the existing bilingual event and conversation JSONL path without verb-specific routing. If no resolved non-subject role is present, the existing general follow-up remains. The Windows MSVC C17 construction build completed (exit 0); C50/C60 remain open, and functional checks, QC and QA remain NOT_RUN.
 
 The shared clause parser now gives fully specified direct operations precedence over generic specialized interpretation, preserving concrete roles before fallback. The Windows MSVC C17 construction build after this change completed (exit 0); C50 remains open, and runtime checks, QC and QA remain NOT_RUN.
