@@ -256,13 +256,15 @@ MdWebStatus md_web_catalog_content(const MdWebResult *response, MdWebContent *co
     return MD_WEB_OK;
 }
 
-/* MediaWiki titles preserve the spelling beyond the initial capitalization.
-   Reject a different title, including a disambiguating qualifier. */
+/* MediaWiki title comparison matches URL decoding: underscores are spaces;
+   preserve all other spelling beyond the initial ASCII capitalization. */
 bool md_web_title_equal(const char *left, const char *right)
 {
     if (!left || !right || !*left || !*right) return false;
     for (size_t i=0; ; ++i) {
         unsigned char a=(unsigned char)left[i], b=(unsigned char)right[i];
+        if (a=='_') a=' ';
+        if (b=='_') b=' ';
         if (!i) {
             if (a>='A' && a<='Z') a=(unsigned char)(a+32);
             if (b>='A' && b<='Z') b=(unsigned char)(b+32);

@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-C60 topic-source and research retrieval now use one catalog selector. It admits a single canonical-title match and leaves missing or ambiguous candidates unresolved, keeping the same evidence-selection rule across both paths. The Windows MSVC C17 construction build ran through all listed source compilations with no compiler diagnostics; the command session ended without retaining its final exit code, so build success is unconfirmed. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+C60 topic-source and research retrieval now use one catalog selector. Its shared title identity rule treats underscores and spaces alike, matching the existing MediaWiki URL decoder while preserving all other spelling and rejecting missing or ambiguous candidates. The Windows MSVC C17 construction build for this state completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Contextual item extraction now tries the shared saved-result array selector before a registered specialist continuation; explicit result selection keeps its specialist path first. This preserves the difference between extracting result items and continuing a specialized operation. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
