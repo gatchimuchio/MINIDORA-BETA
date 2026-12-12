@@ -3409,7 +3409,7 @@ static size_t first_feed_candidate(const MdWebAttempt *listing) {
 
 /* A definition request can spend at most one catalog and one candidate
    read. Authority is checked again by the regular port on both legs. */
-static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult *out)
+static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdInputGrammar grammar,MdResult *out)
 {
     MdJson decision;
     if (!out->wire || !md_json_parse(&decision,out->wire,strlen(out->wire))) return MD_ERROR;
@@ -3445,7 +3445,7 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdResult
     MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,&remaining,NULL);
     if (status!=MD_OK || s->records[index].kind!=MD_SAVE_EVIDENCE) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,MD_INPUT_C70_R48,NULL,false,&answer);
+    status=session_step(s,text,n,false,NULL,grammar,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -3575,7 +3575,8 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
 {
     size_t plan=s ? s->accepted_turns+1u : 0;
-    MdStatus status = session_step(s,text,n,structured,NULL,MD_INPUT_CURRENT,NULL,false,out);
+    MdInputGrammar grammar=MD_INPUT_CURRENT;
+    MdStatus status = session_step(s,text,n,structured,NULL,grammar,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
         status=finish_compound_sources(s,text,n,plan,out);
         if (status==MD_OK) return status;
@@ -3584,7 +3585,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
             "複合依頼の結果を確定できませんでした。記録した履歴を確認してください。",status);
     }
     if (status==MD_OK && !structured && s->web_host_count && out->wire) {
-        if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,out);
+        if (strstr(out->wire,"DEFINITION_SOURCE_NEEDED")) return fetch_definition(s,text,n,grammar,out);
         if (strstr(out->wire,"RESEARCH_MORE_EVIDENCE")) return fetch_research_evidence(s,text,n,out);
     }
     int64_t target_day;
