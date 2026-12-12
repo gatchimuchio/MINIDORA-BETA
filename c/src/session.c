@@ -3427,7 +3427,8 @@ static MdStatus fetch_definition(MdSession *s,const char *text,size_t n,MdInputG
     size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
     const MdWebAttempt *listing=latest_listing(s,url,host);
     if (listing && !listing->completed) return MD_OK;
-    if (!listing || !listing->interpreted || !md_web_fresh(listing->retrieved_at,clock,900)) {
+    if (!listing || !listing->interpreted ||
+        !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
         size_t index=s->accepted_turns;
         MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
         if (status!=MD_OK) return status;
@@ -3534,7 +3535,8 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
         if (listing && !listing->completed) continue;
         char clock[21];
         if (!md_web_clock(clock)) return MD_ERROR;
-        if (!listing || !listing->interpreted || !md_web_fresh(listing->retrieved_at,clock,900u)) {
+        if (!listing || !listing->interpreted ||
+            !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
             size_t index=s->accepted_turns;
             MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,&remaining,NULL);
             if (status!=MD_OK) return status;
@@ -3609,7 +3611,8 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
         if (!host || !md_purpose_host(s->purpose,host)) continue;
         memcpy(reviews[f].source,feed,strlen(feed)+1u);
         const MdWebAttempt *listing = latest_listing(s,feed,host);
-        if (!listing || !listing->candidate_count || !md_web_fresh(listing->retrieved_at,clock,900)) {
+        if (!listing || !listing->candidate_count ||
+            !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
             if (s->accepted_turns+3u > MD_MAX_TURNS) break;
             size_t index = s->accepted_turns;
             status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining,NULL);
@@ -3623,7 +3626,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
             const char *feed_url=page->candidates[feed_ordinal-1u].url;
             const MdWebAttempt *feed_listing=latest_listing(s,feed_url,host);
             if (!feed_listing || !feed_listing->candidate_count ||
-                !md_web_fresh(feed_listing->retrieved_at,clock,900)) {
+                !md_web_fresh(feed_listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
                 if (s->accepted_turns+3u<=MD_MAX_TURNS && remaining) {
                     size_t index=s->accepted_turns;
                     status=acquire_public_source(s,feed,MD_WEB_DISCOVERY,page,feed_ordinal,&remaining,NULL);

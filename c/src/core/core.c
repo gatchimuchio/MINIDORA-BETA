@@ -17647,7 +17647,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                     children(j,field(j,item,"条件参照")) || children(j,field(j,item,"制約")) ||
                     children(j,field(j,item,"依存")) || field(j,item,"順序") >= 0 ||
                     (!withheld && (!md_web_query_read(j,child,&source) || source.mode!=MD_WEB_SOURCE ||
-                                   !source.url || !object_size(j,child,2))))
+                                   !source.url)))
                     return MD_REJECTED;
             }
         }

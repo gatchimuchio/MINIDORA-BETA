@@ -74,8 +74,7 @@ bool md_web_query_read(const MdJson *j, int op, MdWebQuery *q) {
             (q->mode == MD_WEB_CATALOG && !md_web_catalog_url(q->url))) return false;
     }
     if (reuse >= 0) {
-        if (q->mode != MD_WEB_SOURCE ||
-            (j->nodes[reuse].kind != MD_JSON_TRUE && j->nodes[reuse].kind != MD_JSON_FALSE)) return false;
+        if (j->nodes[reuse].kind != MD_JSON_TRUE && j->nodes[reuse].kind != MD_JSON_FALSE) return false;
         q->reuse = j->nodes[reuse].kind == MD_JSON_TRUE;
     }
     q->has_age = age >= 0;

@@ -16,6 +16,7 @@
 #define MD_WEB_MEDIA_LIMIT 24
 #define MD_WEB_HOP_LIMIT 5u
 #define MD_WEB_TOTAL_MS 10000u
+#define MD_WEB_DEFAULT_FRESHNESS_SECONDS 900u
 
 typedef enum {
     MD_WEB_OK,

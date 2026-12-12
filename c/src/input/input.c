@@ -737,6 +737,11 @@ static bool write_count(MdWriter *w, size_t value) {
     return w->ok;
 }
 
+static void write_web_reuse_policy(MdWriter *w) {
+    md_write(w,",\"既取得可\":true,\"鮮度秒\":");
+    (void)write_count(w,MD_WEB_DEFAULT_FRESHNESS_SECONDS);
+}
+
 static void write_dialogue_op(MdWriter *w, const char *source, const MdSurface *clause) {
     md_write(w,"\"目的\":\"会話状態\",\"対象\":\"処理参照\",\"操作\":{\"演算\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
@@ -1049,7 +1054,7 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
 }
 
 static void write_clause(MdWriter *w, const char *source, const MdSurface *clause,
-                         const SurfaceDependencies *deps, bool serial_sources) {
+                         const SurfaceDependencies *deps) {
     const MdSurfaceOperand *operands[MD_SURFACE_QUANTITY_LIMIT] = {&clause->left,&clause->right};
     size_t terms = clause->quantity_count ? clause->quantity_count : 2u;
     if (terms < 2 || terms > MD_SURFACE_QUANTITY_LIMIT) { w->ok = false; return; }
@@ -1402,9 +1407,12 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                                     clause->object.end-clause->object.begin,url)) { w->ok = false; return; }
         md_write(w,"\"目的\":\"原典候補の探索\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"書誌候補探索\",\"URL\":");
         md_quote_n(w,url,strlen(url));
+        write_web_reuse_policy(w);
     } else if (clause->kind == MD_SURFACE_WEB_CANDIDATE) {
         char number[2] = {(char)('0'+clause->selection),'\0'};
-        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\",\"既取得可\":true,\"候補選択\":{");
+        md_write(w,"\"目的\":\"原典の取得\",\"対象\":\"公開資料\",\"操作\":{\"演算\":\"ウェブ取得\"");
+        write_web_reuse_policy(w);
+        md_write(w,",\"候補選択\":{");
         if (clause->object.end>clause->object.begin) {
             md_write(w,"\"作用ID\":");
             write_span(w,source,clause->object);
@@ -1421,7 +1429,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
                 write_span(w,source,clause->object);
             }
         } else {
-            if (!serial_sources) md_write(w,",\"既取得可\":true");
+            write_web_reuse_policy(w);
             md_write(w,",\"URL\":");
             write_span(w,source,clause->object);
         }
@@ -1725,7 +1733,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     md_quote_n(&w,scope->actor,strlen(scope->actor));
     md_write(&w,",");
     if (document->count == 1) {
-        write_clause(&w,source,&document->clauses[0],&deps[0],false);
+        write_clause(&w,source,&document->clauses[0],&deps[0]);
     } else {
         md_write(&w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\"");
         if (document->serial_sources) md_write(&w,",\"連続取得\":true");
@@ -1739,7 +1747,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
             md_write(&w,",\"依存\":");
             write_dependencies(&w,&document->clauses[i],&deps[i],NULL);
             md_write(&w,",");
-            write_clause(&w,source,&document->clauses[i],&deps[i],document->serial_sources);
+            write_clause(&w,source,&document->clauses[i],&deps[i]);
             if (document->clauses[i].after_previous) md_write(&w,",\"順序\":\"前の部分の後\"");
             md_write(&w,"}");
         }
