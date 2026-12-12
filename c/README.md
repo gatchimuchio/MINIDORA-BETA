@@ -4,7 +4,7 @@ C50の共通会話引用は、257バイト以上の発話を丸ごと落とさ�
 
 C60 keeps up to the existing 3072-byte source excerpt budget for long `text/plain` pages, with a UTF-8 boundary. Older saved 1500-byte plain-text excerpts remain reusable only when their bytes and source span match the content-hashed entity prefix. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
-C70.r152 gives a complete shared-language chat parse precedence over legacy intent matching, so an older fallback cannot replace a parsed conversational request. C70.r151 and earlier keep their versioned behavior. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+C70.r153 sends leading chat actions through the shared clause parser before accepting a generic chat result, so a structurally complete typed operation keeps its meaning. Earlier grammar revisions retain their versioned behavior. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r53 connects semantic comparison to the same pinned verb-role profiles used by the common language path; C70.r151 enables it for current input while earlier contracts retain their behavior. The Windows MSVC C17 construction build is the construction step for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 

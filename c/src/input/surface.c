@@ -8253,6 +8253,16 @@ static bool parse_chat_clause(Cursor c, MdSurface *out)
     return true;
 }
 
+static bool parse_leading_chat_clause(Cursor c, MdSurface *out)
+{
+    if (c.profile.c70_revision<153u) return parse_chat_clause(c,out);
+    MdSurface candidate={0};
+    if (!clause(c,&candidate)) return false;
+    candidate.span=(MdSurfaceSpan){c.tokens[c.at].extent.begin,c.tokens[c.end-1u].extent.end};
+    *out=candidate;
+    return true;
+}
+
 static bool following_source_marker(Cursor c, MdSurfaceSpan target)
 {
     size_t at=c.at;
@@ -8313,7 +8323,7 @@ static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
             Cursor left=current;
             left.end=boundary.left_end;
             MdSurface clause;
-            if (!parse_chat_clause(left,&clause)) continue;
+            if (!parse_leading_chat_clause(left,&clause)) continue;
             sequence.clauses[sequence.count++]=clause;
             current=right;
             split=true;
@@ -8322,7 +8332,7 @@ static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
         }
         if (found) continue;
         MdSurface clause;
-        if (!parse_chat_clause(current,&clause)) return false;
+        if (!parse_leading_chat_clause(current,&clause)) return false;
         if (split) clause.after_previous=true;
         sequence.clauses[sequence.count++]=clause;
         complete=true;
