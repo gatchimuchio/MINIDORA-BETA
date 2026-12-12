@@ -11079,10 +11079,6 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
     bool contains_chat=false;
     if (parsed) for (size_t i=0;i<request.count;++i)
         contains_chat|=request.clauses[i].kind==MD_SURFACE_CHAT;
-    if (revision>=152u && contains_chat) {
-        *out=request;
-        return true;
-    }
     bool bound_chat_source=parsed && request.count==1u &&
         request.clauses[0].kind==MD_SURFACE_CHAT &&
         request.clauses[0].object_kind==MD_SURFACE_TARGET_TEXT &&
