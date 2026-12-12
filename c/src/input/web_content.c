@@ -930,7 +930,7 @@ MdWebStatus md_web_content(const MdWebResult *response, const char *allowed_host
         status = recognized ? feed(response,allowed_host,at,out,atom) : MD_WEB_MEDIA;
     } else if (strcmp(media, "text/plain") == 0 || strcmp(media, "application/json") == 0) {
         if (size > MD_WEB_BODY_LIMIT && !strcmp(media,"application/json")) return MD_WEB_LIMIT;
-        size_t bytes = size > MD_WEB_BODY_LIMIT ? 1500u : size;
+        size_t bytes = size > MD_WEB_BODY_LIMIT ? MD_WEB_BODY_LIMIT : size;
         while (bytes < size && ((unsigned char)md_web_entity(response)[bytes] & 0xc0u) == 0x80u) --bytes;
         memcpy(out->text,md_web_entity(response),bytes);
         out->text_size = bytes;

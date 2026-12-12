@@ -467,12 +467,14 @@ static bool same_source_projection(const MdWebContent *left,const MdWebContent *
 static bool identity_source_projection(const MdWebContent *content,const MdWebResult *response)
 {
     const char *raw=md_web_entity(response);
-    if (!strcmp(response->media_type,"application/pdf") || !raw ||
-        content->text_size!=response->body_size || content->span_count!=1u ||
+    if (!strcmp(response->media_type,"application/pdf") || !raw || !content->text_size ||
+        content->text_size>response->body_size || content->span_count!=1u ||
         memcmp(content->text,raw,content->text_size)) return false;
     const MdWebSpan *span=&content->spans[0];
-    return span->begin==0u && span->end==response->body_size &&
-           span->text_begin==0u && span->text_end==content->text_size && !span->page_number;
+    if (span->begin!=0u || span->text_begin!=0u || span->text_end!=content->text_size ||
+        span->page_number) return false;
+    if (span->end==response->body_size) return content->text_size==response->body_size;
+    return !strcmp(response->media_type,"text/plain") && span->end==content->text_size;
 }
 
 static bool read_retry(const MdJson *j, int at, MdWebResult *r)
