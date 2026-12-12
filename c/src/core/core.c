@@ -17000,12 +17000,14 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         j,op_name,purpose,target,(context->grammar >= MD_INPUT_C70_R1),&specialized_recognized);
     OpenQuestion pending_message={0};
     bool natural_message_reply=false;
+    bool natural_message_ambiguous=false;
     if (context->grammar>=MD_INPUT_C70_R140 && context->natural_input && !context->parts &&
         specialized && specialized->evaluate==evaluate_discourse &&
         str_is(j,op_name,"会話文脈更新")) {
-        DecisionDetails pending_details={0};
-        size_t pending=find_questions(context,NULL,true,&pending_message,&pending_details);
+        size_t pending=find_questions(context,NULL,true,&pending_message,&details);
         natural_message_reply=pending==1u;
+        natural_message_ambiguous=pending>1u;
+        if (natural_message_ambiguous) details.context_ambiguous=true;
     }
     bool effect = str_is(j,op_name,"作用送出") || str_is(j,op_name,"作用照合");
     bool export = (context->grammar >= MD_INPUT_C70_R1) && str_is(j,op_name,"作用送出") && field(j,op,"保存成果") >= 0;
@@ -17367,34 +17369,40 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         return MD_REJECTED;
     } else if (specialized) {
         details.capability=specialized;
-        if (natural_message_reply)
+        if (natural_message_ambiguous) {
+            reason="DIALOGUE_MULTIPLE_QUESTIONS";
+            change->track_judgment=true;
+            details.capability_state=status;
+        } else if (natural_message_reply) {
             return resume_natural_message(context,&pending_message,decision,change);
-        MdStatus evaluated = specialized->evaluate(context,j,op,&details,&converted,&reason);
-        if (evaluated != MD_OK) return evaluated;
-        change->track_judgment = true;
-        if (converted.adopted) {
-            details.capability_id = specialized->id;
-            details.capability_version = specialized->version;
-            if (specialized->evaluate==evaluate_speech && kind(j,field(j,op,"保存"),MD_JSON_TRUE) &&
-                context->effect_access && context->binary_output->data) {
-                set_artifact_send(context,MD_ARTIFACT_WAV,context->binary_output->data,
-                                  context->binary_output->size,change);
-                change->effect_compound=true;
-            }
-            status = details.language_partial ? "部分確定" : "回答確定";
-            change->kind = MD_SAVE_JUDGMENT;
-            memcpy(change->id,jid,strlen(jid)+1);
-        } else if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT") ||
-                   !strcmp(reason,"CSV_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO") ||
-                   !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT") || !strcmp(reason,"CODE_RESOURCE_LIMIT") ||
-                   !strcmp(reason,"ALGEBRA_RESOURCE_LIMIT") || !strcmp(reason,"ALGEBRA_ZERO_DIVISOR") ||
-                   !strcmp(reason,"SPEECH_OUTPUT_LIMIT") || !strcmp(reason,"SPEECH_OUTPUT_UNAVAILABLE") ||
-                   !strcmp(reason,"SPEECH_SOURCE_CHANGED"))
-            status = "局所停止";
-        else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED") ||
-                 !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED") ||
-                 !strcmp(reason,"CODE_ASSERTION_FAILED")) status = "失敗";
-        details.capability_state=status;
+        } else {
+            MdStatus evaluated = specialized->evaluate(context,j,op,&details,&converted,&reason);
+            if (evaluated != MD_OK) return evaluated;
+            change->track_judgment = true;
+            if (converted.adopted) {
+                details.capability_id = specialized->id;
+                details.capability_version = specialized->version;
+                if (specialized->evaluate==evaluate_speech && kind(j,field(j,op,"保存"),MD_JSON_TRUE) &&
+                    context->effect_access && context->binary_output->data) {
+                    set_artifact_send(context,MD_ARTIFACT_WAV,context->binary_output->data,
+                                      context->binary_output->size,change);
+                    change->effect_compound=true;
+                }
+                status = details.language_partial ? "部分確定" : "回答確定";
+                change->kind = MD_SAVE_JUDGMENT;
+                memcpy(change->id,jid,strlen(jid)+1);
+            } else if (!strcmp(reason,"CONVERSION_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_RESOURCE_LIMIT") ||
+                       !strcmp(reason,"CSV_RESOURCE_LIMIT") || !strcmp(reason,"ARITHMETIC_DIVISION_BY_ZERO") ||
+                       !strcmp(reason,"SPECIALIZED_RESOURCE_LIMIT") || !strcmp(reason,"CODE_RESOURCE_LIMIT") ||
+                       !strcmp(reason,"ALGEBRA_RESOURCE_LIMIT") || !strcmp(reason,"ALGEBRA_ZERO_DIVISOR") ||
+                       !strcmp(reason,"SPEECH_OUTPUT_LIMIT") || !strcmp(reason,"SPEECH_OUTPUT_UNAVAILABLE") ||
+                       !strcmp(reason,"SPEECH_SOURCE_CHANGED"))
+                status = "局所停止";
+            else if (!strcmp(reason,"KNOWLEDGE_READ_FAILED") || !strcmp(reason,"CSV_READ_FAILED") ||
+                     !strcmp(reason,"ALGEBRA_VERIFICATION_FAILED") ||
+                     !strcmp(reason,"CODE_ASSERTION_FAILED")) status = "失敗";
+            details.capability_state=status;
+        }
     } else if (knowledge) {
         if (!str_is(j,purpose,"基盤知識の参照") || !str_is(j,target,"根拠")) return MD_REJECTED;
         MdStatus looked_up = md_ground_knowledge(context->knowledge,j,op,&grounded);
@@ -17564,7 +17572,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         details.quantity_goal_range = group;
         change->track_judgment = true;
     }
-    if ((context->grammar >= MD_INPUT_C50_R2) && !context->answer && !context->corrected_id && !reply && !topic && !correction) {
+    if ((context->grammar >= MD_INPUT_C50_R2) && !context->answer && !context->corrected_id && !reply && !topic &&
+        !correction && !natural_message_ambiguous) {
         if (details.context_missing || details.context_ambiguous) details.question_type = "判断";
         else if (!strcmp(reason,"DOCUMENT_NOT_AVAILABLE")) details.question_type = "資料";
         else if ((context->grammar >= MD_INPUT_C50_R4) && !strcmp(reason,"CHAT_DRAFT_MESSAGE_REQUIRED"))
