@@ -279,17 +279,31 @@ enum {
     MD_LANGUAGE_CONTEXT_REASON_QUESTION = 1u << 0,
     MD_LANGUAGE_CONTEXT_MANNER_QUESTION = 1u << 1,
     MD_LANGUAGE_CONTEXT_TIME_QUESTION = 1u << 2,
+    MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION = 1u << 3,
     MD_LANGUAGE_CONTEXT_QUESTION_ALL = MD_LANGUAGE_CONTEXT_REASON_QUESTION |
                                        MD_LANGUAGE_CONTEXT_MANNER_QUESTION |
                                        MD_LANGUAGE_CONTEXT_TIME_QUESTION
 };
 
+typedef enum {
+    MD_LANGUAGE_CONTEXTUAL_ANSWER_TEXT,
+    MD_LANGUAGE_CONTEXTUAL_ANSWER_QUANTITY
+} MdLanguageContextualAnswerKind;
+
+typedef struct {
+    MdLanguageContextualAnswerKind kind;
+    unsigned role;
+    size_t source_begin, source_end;
+} MdLanguageContextualAnswer;
+
 /* Resolve a contextual question against its statement sequence.
-   The mask gates versioned reason/manner forms; expressed roles constrain candidates. */
+   The mask gates versioned question forms; expressed roles constrain candidates.
+   Quantity answers return their role and source span for the core's typed value path. */
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
                                   unsigned contextual_questions,
-                                  char *out, size_t capacity);
+                                  char *out, size_t capacity,
+                                  MdLanguageContextualAnswer *answer);
 
 /* Comparison keeps unavailable nominal specifications separate from the
    proven proposition. Matching reports coverage without comparing polarity. */

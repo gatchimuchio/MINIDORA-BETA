@@ -7202,12 +7202,9 @@ static bool meaning_anchor_entity(MdLanguageMeaning *meaning, const Entity *enti
 
 static bool meaning_anchors(MdLanguageMeaning *meaning, const Clause *clause,
                             const char *source, size_t source_bytes) {
-    const Entity *roles[] = {&clause->subject,&clause->object,&clause->location,&clause->site};
-    for (size_t i = 0; i < sizeof roles/sizeof *roles; ++i)
-        if (!meaning_anchor_entity(meaning,roles[i],(unsigned)i,source,source_bytes)) return false;
-    for (size_t i = 0; i < clause->argument_count; ++i)
-        if (!meaning_anchor_entity(meaning,&clause->arguments[i].entity,
-                                   4u+clause->arguments[i].role,source,source_bytes)) return false;
+    for (size_t i = 0; i < clause_entity_count(clause); ++i)
+        if (!meaning_anchor_entity(meaning,clause_entity_const(clause,i),
+                                   clause_entity_role(clause,i),source,source_bytes)) return false;
     return true;
 }
 
@@ -7301,24 +7298,33 @@ static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool e
     return writer->ok;
 }
 
-static bool dialogue_question_variable(const Entity *entity,MdLanguageGrammarProfile profile) {
-    if (!present(entity) || !entity->head.opaque) return false;
-    return dialogue_wh_nominal(entity->head.surface,true,profile) ||
-           dialogue_wh_nominal(entity->head.surface,false,profile);
-}
-
-static bool dialogue_question_role(const Clause *clause,MdLanguageGrammarProfile profile,unsigned *role) {
+static bool dialogue_question_role_kind(const Clause *clause,MdLanguageGrammarProfile profile,
+                                        bool english,unsigned *role,DialogueWhKind *kind) {
     unsigned found=0;
+    DialogueWhKind found_kind=DIALOGUE_WH_NONE;
     for (size_t i=0;i<clause_entity_count(clause);++i) {
-        if (!dialogue_question_variable(clause_entity_const(clause,i),profile)) continue;
-        unsigned current=clause_entity_role(clause,i);
-        if (!current) return false;
-        if (found) return false;
-        found=current;
+        const Entity *entity=clause_entity_const(clause,i);
+        if (!present(entity) || !entity->head.opaque) continue;
+        DialogueWhKind current=dialogue_wh_kind(entity->head.surface,english,
+            profile>=MD_LANGUAGE_GRAMMAR_COMPOSITIONAL ? MD_LANGUAGE_GRAMMAR_STANDARD : profile);
+        if (current==DIALOGUE_WH_NONE && profile>=MD_LANGUAGE_GRAMMAR_COMPOSITIONAL &&
+            dialogue_wh_kind(entity->head.surface,english,MD_LANGUAGE_GRAMMAR_COMPOSITIONAL)==
+            DIALOGUE_WH_QUANTITY) current=DIALOGUE_WH_QUANTITY;
+        if (current!=DIALOGUE_WH_ENTITY && current!=DIALOGUE_WH_SITE &&
+            current!=DIALOGUE_WH_QUANTITY) continue;
+        unsigned current_role=clause_entity_role(clause,i);
+        if (!current_role || found) return false;
+        found=current_role;
+        found_kind=current;
     }
     if (!found) return false;
     *role=found;
+    if (kind) *kind=found_kind;
     return true;
+}
+
+static bool dialogue_question_role(const Clause *clause,MdLanguageGrammarProfile profile,unsigned *role) {
+    return dialogue_question_role_kind(clause,profile,!clause->japanese_entry,role,NULL);
 }
 
 static const Entity *dialogue_role_entity(const Clause *clause, unsigned role, RoleConstraint *allowed) {
@@ -7349,11 +7355,13 @@ static bool contextual_question_wh_fits(Slice word, DialogueWhKind kind, unsigne
         ((role & ARG_RECIPIENT) != 0u && (entity_types(&entity->head) & PLACE_TYPES) != 0u)))
         return false;
     if (kind==DIALOGUE_WH_SITE) return true;
-    if (kind!=DIALOGUE_WH_ENTITY) return false;
-    bool person=folded(word,"who") || folded(word,"whom");
-    bool thing=folded(word,"what");
-    if (person && !participant_in_context(entity)) return false;
-    if (thing && participant_in_context(entity)) return false;
+    if (kind!=DIALOGUE_WH_ENTITY && kind!=DIALOGUE_WH_QUANTITY) return false;
+    if (kind==DIALOGUE_WH_ENTITY) {
+        bool person=folded(word,"who") || folded(word,"whom");
+        bool thing=folded(word,"what");
+        if (person && !participant_in_context(entity)) return false;
+        if (thing && participant_in_context(entity)) return false;
+    }
     if (description && has_noun(&description->head)) {
         unsigned expected=entity_types(&description->head)&~MD_SEM_OTHER;
         unsigned actual=entity_types(&entity->head)&~MD_SEM_OTHER;
@@ -7363,14 +7371,14 @@ static bool contextual_question_wh_fits(Slice word, DialogueWhKind kind, unsigne
 }
 
 static bool contextual_question_english_phrase(const Clause *frame,unsigned role,
-                                                const Slice *tokens,size_t count,size_t wh,
+                                                const Slice *tokens,size_t count,size_t wh,size_t wh_width,
                                                 Clause *grammar,Entity *description) {
     Slice nominal[MAX_TOKENS];
     size_t nominal_count=0u;
     bool marked=false;
     *description=(Entity){0};
     for (size_t i=0;i<count;++i) {
-        if (i==wh) continue;
+        if (i>=wh && i-wh<wh_width) continue;
         if (contextual_question_marker(frame,role,tokens[i])) {
             if (marked) return false;
             marked=true;
@@ -7418,19 +7426,31 @@ static bool dialogue_clause_has_predicate(const Clause *clause) {
 }
 
 static bool contextual_question_fragment(Slice input, bool english, const Clause *frame,
-                                         Clause *out, unsigned *role) {
+                                         MdLanguageGrammarProfile profile,Clause *out,
+                                         unsigned *role,DialogueWhKind *wh_kind) {
     Slice body=contextual_question_body(input);
-    if (!body.bytes || !dialogue_clause_has_predicate(frame) || !out || !role) return false;
+    if (!body.bytes || !dialogue_clause_has_predicate(frame) || !out || !role || !wh_kind) return false;
+    *wh_kind=DIALOGUE_WH_NONE;
     Clause base=*frame;
     base.mood=QUESTION;
     base.time_question=base.reason_question=base.manner_question=false;
     base.japanese_entry=!english;
+    if ((!english && (exact(body,"いくら") || exact(body,"幾ら") ||
+                      exact(body,"いくつ") || exact(body,"幾つ"))) ||
+        (english && (folded(body,"how many") || folded(body,"how much")))) {
+        *out=base;
+        *role=0u;
+        *wh_kind=DIALOGUE_WH_QUANTITY;
+        return true;
+    }
     if (!english) {
         Clause special=base;
         if (japanese_arguments(body,&special) &&
             (special.time_question || special.reason_question || special.manner_question)) {
             *out=special;
             *role=0u;
+            *wh_kind=special.time_question ? DIALOGUE_WH_TIME :
+                     special.reason_question ? DIALOGUE_WH_REASON : DIALOGUE_WH_MANNER;
             return true;
         }
         bool found=false;
@@ -7442,12 +7462,15 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
             if (!present(existing) || !target) continue;
             Clause trial=base;
             contextual_question_remove(&trial,i);
+            DialogueWhKind parsed_kind=DIALOGUE_WH_NONE;
             if (!japanese_arguments(body,&trial) ||
-                !dialogue_question_role(&trial,MD_LANGUAGE_GRAMMAR_STANDARD,&parsed_role) ||
+                !dialogue_question_role_kind(&trial,profile,false,
+                                             &parsed_role,&parsed_kind) ||
                 parsed_role!=target) continue;
             if (found) return false;
             winner=trial;
             winner_role=parsed_role;
+            *wh_kind=parsed_kind;
             found=true;
         }
         if (!found) return false;
@@ -7457,14 +7480,21 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
     }
 
     Slice tokens[MAX_TOKENS];
-    size_t count=english_tokens(body,tokens), wh_index=count;
+    size_t count=english_tokens(body,tokens), wh_index=count, wh_width=0u;
     DialogueWhKind kind=DIALOGUE_WH_NONE;
     if (!count) return false;
     for (size_t i=0;i<count;++i) {
-        DialogueWhKind current=dialogue_wh_kind(tokens[i],true,MD_LANGUAGE_GRAMMAR_STANDARD);
+        size_t width=1u;
+        DialogueWhKind current;
+        if (i+1u<count && folded(tokens[i],"how") &&
+            (folded(tokens[i+1u],"many") || folded(tokens[i+1u],"much"))) {
+            current=DIALOGUE_WH_QUANTITY;
+            width=2u;
+        } else current=dialogue_wh_kind(tokens[i],true,MD_LANGUAGE_GRAMMAR_STANDARD);
         if (current==DIALOGUE_WH_NONE) continue;
         if (wh_index!=count) return false;
         wh_index=i;
+        wh_width=width;
         kind=current;
     }
     if (wh_index==count) return false;
@@ -7475,9 +7505,12 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
         base.manner_question=kind==DIALOGUE_WH_MANNER;
         *out=base;
         *role=0u;
+        *wh_kind=kind;
         return true;
     }
-    if (kind!=DIALOGUE_WH_ENTITY && kind!=DIALOGUE_WH_SITE) return false;
+    if (kind!=DIALOGUE_WH_ENTITY && kind!=DIALOGUE_WH_SITE && kind!=DIALOGUE_WH_QUANTITY)
+        return false;
+    Slice wh_word=token_span(tokens,wh_index,wh_index+wh_width);
     bool found=false;
     Clause winner={0};
     unsigned winner_role=0u;
@@ -7486,14 +7519,15 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
         unsigned target=clause_entity_role(frame,i);
         Entity description={0};
         if (!present(existing) || !target ||
-            !contextual_question_english_phrase(frame,target,tokens,count,wh_index,&base,&description) ||
-            !contextual_question_wh_fits(tokens[wh_index],kind,target,existing,
+            !contextual_question_english_phrase(frame,target,tokens,count,wh_index,wh_width,&base,&description) ||
+            !contextual_question_wh_fits(wh_word,kind,target,existing,
                                          present(&description) ? &description : NULL)) continue;
         Clause trial=base;
-        Entity variable={.head={.opaque=true,.surface=tokens[wh_index]}};
+        Entity variable={.head={.opaque=true,.surface=wh_word}};
         *clause_entity(&trial,i)=variable;
         unsigned parsed_role=0u;
-        if (!dialogue_question_role(&trial,MD_LANGUAGE_GRAMMAR_STANDARD,&parsed_role) ||
+        if (!dialogue_question_role_kind(&trial,profile,true,
+                                         &parsed_role,NULL) ||
             parsed_role!=target) continue;
         if (found) return false;
         winner=trial;
@@ -7503,6 +7537,7 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
     if (!found) return false;
     *out=winner;
     *role=winner_role;
+    *wh_kind=kind;
     return true;
 }
 
@@ -7545,12 +7580,17 @@ static bool sentence_reason_for(const Sentence *sentence, size_t root, size_t ta
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
                                   unsigned contextual_questions,
-                                  char *out, size_t capacity) {
+                                  char *out, size_t capacity,
+                                  MdLanguageContextualAnswer *answer_detail) {
     if (!out || !capacity) return false;
     out[0]='\0';
+    if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){0};
     if (!statement || !statement_bytes || statement_bytes>MD_TEXT_LIMIT ||
         !question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
         !safe_source(statement,statement_bytes) || !safe_source(question,question_bytes)) return false;
+    MdLanguageGrammarProfile contextual_profile=
+        contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION ?
+        MD_LANGUAGE_GRAMMAR_COMPOSITIONAL : MD_LANGUAGE_GRAMMAR_STANDARD;
     MdLanguageOptions grammar=dialogue_grammar();
     grammar.discourse=true;
     grammar.contextual_omissions=true;
@@ -7563,6 +7603,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     bool inherited_predicate=!dialogue_clause_has_predicate(asked);
     if (!asked && !followup.input.bytes) return false;
     unsigned role=0;
+    DialogueWhKind question_kind=DIALOGUE_WH_NONE;
     bool time_question=false, reason_question=false, manner_question=false;
     int followup_locale=md_language_locale_hint(followup.input.text,followup.input.bytes);
     if (followup_locale>=0) followup.english=followup_locale!=0;
@@ -7574,7 +7615,10 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             (reason_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
             (manner_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) return false;
         if (!time_question && !reason_question && !manner_question &&
-            !dialogue_question_role(asked,MD_LANGUAGE_GRAMMAR_STANDARD,&role)) return false;
+            !dialogue_question_role_kind(asked,contextual_profile,!asked->japanese_entry,
+                                         &role,&question_kind)) return false;
+        if (question_kind==DIALOGUE_WH_QUANTITY &&
+            !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION)) return false;
     }
 
     MdChatResult spans;
@@ -7586,6 +7630,9 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     Entity answer={0};
     RoleConstraint answer_allowed={0};
     bool found=false, answer_source_english=false;
+    bool quantity_answer=false;
+    unsigned answer_role=0u;
+    size_t answer_source_begin=0u, answer_source_end=0u;
     Time answer_time=TIME_NONE;
     bool reason_missing=false;
     bool manner_missing=false;
@@ -7618,18 +7665,22 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             Clause inherited_question={0};
             const Clause *current_asked=asked;
             unsigned current_role=role;
+            DialogueWhKind current_question_kind=question_kind;
             bool current_time=time_question, current_reason=reason_question, current_manner=manner_question;
             if (inherited_predicate) {
                 bool question_english=followup_locale>=0 ? followup.english : source_english;
                 if (!contextual_question_fragment(followup.input,question_english,candidate,
-                                                  &inherited_question,&current_role)) continue;
+                                                  contextual_profile,&inherited_question,&current_role,
+                                                  &current_question_kind)) continue;
                 current_asked=&inherited_question;
                 current_time=current_asked->time_question;
                 current_reason=current_asked->reason_question;
                 current_manner=current_asked->manner_question;
                 if ((current_time && !(contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
                     (current_reason && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
-                    (current_manner && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) continue;
+                    (current_manner && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION)) ||
+                    (current_question_kind==DIALOGUE_WH_QUANTITY &&
+                     !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION))) continue;
                 if (followup_locale<0) followup.english=question_english;
             }
             if (!current_asked || candidate->verb!=current_asked->verb ||
@@ -7645,6 +7696,9 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 answer=(Entity){0};
                 answer_allowed=(RoleConstraint){0};
                 answer_time=TIME_NONE;
+                quantity_answer=false;
+                answer_role=0u;
+                answer_source_begin=answer_source_end=0u;
                 reason_missing=manner_missing=false;
                 answer_reason[0]=answer_manner[0]='\0';
             }
@@ -7692,21 +7746,46 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 found=true;
                 continue;
             }
+            if (current_question_kind==DIALOGUE_WH_QUANTITY && !current_role) {
+                if (found) return false;
+                quantity_answer=true;
+                answer_role=0u;
+                answer_source_begin=(size_t)(node->source.text-statement);
+                if (answer_source_begin>statement_bytes ||
+                    node->source.bytes>statement_bytes-answer_source_begin) return false;
+                answer_source_end=answer_source_begin+node->source.bytes;
+                found=true;
+                continue;
+            }
             RoleConstraint allowed={0};
             const Entity *entity=dialogue_role_entity(candidate,current_role,&allowed);
             if (!entity) continue;
             if (found) {
+                if (current_question_kind==DIALOGUE_WH_QUANTITY) return false;
                 if (!same_referent(&answer,entity,candidate_context.identity)) return false;
                 continue;
             }
             answer=*entity;
             answer_allowed=allowed;
             answer_source_english=source_english;
+            quantity_answer=current_question_kind==DIALOGUE_WH_QUANTITY;
+            answer_role=current_role;
+            answer_source_begin=(size_t)(node->source.text-statement);
+            if (answer_source_begin>statement_bytes ||
+                node->source.bytes>statement_bytes-answer_source_begin) return false;
+            answer_source_end=answer_source_begin+node->source.bytes;
             found=true;
         }
         discourse=candidate_context;
     }
     if (!found) return false;
+    if (quantity_answer) {
+        if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){
+            .kind=MD_LANGUAGE_CONTEXTUAL_ANSWER_QUANTITY,.role=answer_role,
+            .source_begin=answer_source_begin,.source_end=answer_source_end
+        };
+        return answer_source_end>answer_source_begin;
+    }
 
     MdWriter writer={out,0,capacity,true};
     if (reason_question) {

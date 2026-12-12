@@ -141,6 +141,11 @@ static bool meaning_collect_quantities(MdKnowledge *knowledge, const char *text,
             quantity.has_unit=true;
             quantity.unit_known=true;
             memcpy(quantity.unit,unit,strlen(unit)+1u);
+            size_t label_bytes=unit_end-unit_begin;
+            if (label_bytes<sizeof quantity.unit_text) {
+                memcpy(quantity.unit_text,text+unit_begin,label_bytes);
+                quantity.unit_text[label_bytes]='\0';
+            }
             value_end=unit_end;
         } else if (unit_begin<bytes) {
             char label[64]={0};
@@ -161,6 +166,45 @@ static bool meaning_collect_quantities(MdKnowledge *knowledge, const char *text,
         at=value_end>at ? value_end : number_end;
     }
     return true;
+}
+
+static bool contextual_answer_text(MdKnowledge *knowledge,const char *statement,size_t statement_bytes,
+                                   const char *question,size_t question_bytes,unsigned features,
+                                   char *out,size_t capacity) {
+    if (!out || !capacity) return false;
+    out[0]='\0';
+    MdLanguageContextualAnswer answer={0};
+    if (!md_language_contextual_answer(statement,statement_bytes,question,question_bytes,
+                                       features,out,capacity,&answer)) return false;
+    if (answer.kind!=MD_LANGUAGE_CONTEXTUAL_ANSWER_QUANTITY) return out[0]!='\0';
+    if (!statement || answer.source_begin>=answer.source_end ||
+        answer.source_end>statement_bytes) return false;
+    const char *source=statement+answer.source_begin;
+    size_t source_bytes=answer.source_end-answer.source_begin;
+    MdLanguageMeaning meaning;
+    if (!md_language_comparison_meaning_with_verb_roles(source,source_bytes,&meaning) ||
+        !meaning_collect_quantities(knowledge,source,source_bytes,&meaning) ||
+        !meaning.quantities_complete) return false;
+    const MdLanguageMeaningQuantity *selected=NULL;
+    for (size_t i=0;i<meaning.quantity_count;++i) {
+        const MdLanguageMeaningQuantity *quantity=&meaning.quantities[i];
+        if (!quantity->role || quantity->role==UINT_MAX ||
+            (answer.role && quantity->role!=answer.role)) continue;
+        if (selected) return false;
+        selected=quantity;
+    }
+    if (!selected || !selected->amount[0]) return false;
+    MdWriter writer={out,0,capacity,true};
+    md_write(&writer,selected->amount);
+    if (selected->has_unit) {
+        const char *unit=selected->unit_text[0] ? selected->unit_text :
+                         selected->unit_known ? selected->unit : NULL;
+        if (unit && *unit) {
+            md_write(&writer," ");
+            md_write(&writer,unit);
+        }
+    }
+    return writer.ok && writer.len>0;
 }
 
 typedef enum {
@@ -2012,10 +2056,10 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
             size_t statement_bytes=0;
             if (chat_natural_source(ctx,context,&origin,&statement,&statement_bytes)) {
                 char response[2048];
-                if (md_language_contextual_answer(statement,statement_bytes,
-                                                  ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                                  md_input_contextual_question_features(ctx->grammar),
-                                                  response,sizeof response)) {
+                if (contextual_answer_text(ctx->knowledge,statement,statement_bytes,
+                                           ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                           md_input_contextual_question_features(ctx->grammar),
+                                           response,sizeof response)) {
                     MdWriter answer={details->quote,0,sizeof details->quote,true};
                     md_write(&answer,"{\"種別\":\"文\",\"本文\":");
                     md_quote_n(&answer,response,strlen(response));
@@ -15344,11 +15388,11 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         if (!str_is(&origin,field(&origin,origin_body,"入力種別"),"自然文") ||
             !str_is(&origin,field(&origin,origin_body,"主体"),ctx->scope->actor) ||
             !nonempty_string(&origin,prior_text)) continue;
-        if (!md_language_contextual_answer(origin.nodes[prior_text].text,
-                                           origin.nodes[prior_text].text_len,
-                                           ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                           md_input_contextual_question_features(ctx->grammar),
-                                           answer,sizeof answer)) continue;
+        if (!contextual_answer_text(ctx->knowledge,origin.nodes[prior_text].text,
+                                    origin.nodes[prior_text].text_len,
+                                    ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                    md_input_contextual_question_features(ctx->grammar),
+                                    answer,sizeof answer)) continue;
         prior=candidate;
         break;
     }
