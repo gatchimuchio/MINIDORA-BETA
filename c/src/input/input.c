@@ -1669,7 +1669,8 @@ bool md_input_supports_conversation_state(MdInputGrammar grammar)
 
 bool md_input_supports_semantic_organization(MdInputGrammar grammar)
 {
-    return grammar == MD_INPUT_C50_R46 || grammar >= MD_INPUT_C70_R144;
+    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_R47) ||
+           grammar >= MD_INPUT_C70_R144;
 }
 
 bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
