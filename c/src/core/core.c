@@ -545,6 +545,8 @@ typedef struct {
     const SpecializedCapability *capability;
     const char *capability_state, *reference_time;
     char definition_heading[MD_WIKI_TITLE_LIMIT+1u];
+    const char *retrieval_kind;
+    int retrieval_target;
     const char *definition_language;
     const char *effect_preflight, *research, *document_relation, *document_format, *math_evidence_key;
     size_t document_maximum;
@@ -687,6 +689,13 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
         md_write(w,",\"言語\":");
         md_quote_n(w,d->definition_language,strlen(d->definition_language));
         md_write(w,"}");
+    }
+    if (d->retrieval_kind) {
+        md_write(w,",\"取得計画\":{\"種別\":");
+        md_quote_n(w,d->retrieval_kind,strlen(d->retrieval_kind));
+        md_write(w,",\"目的\":\"対象日のニュース記事本文を取得\",\"対象日\":");
+        md_write_json(w,request,d->retrieval_target);
+        md_write(w,",\"基準地域\":\"日本時間\"}");
     }
     if (d->language_data) {
         md_write(w,",\"言語資材版\":");
@@ -8588,6 +8597,9 @@ static MdStatus evaluate_saved_news(const RequestContext *ctx, const MdJson *j, 
         *reason = "NEWS_DATE_INVALID";
         return MD_OK;
     }
+    details->retrieval_pending = true;
+    details->retrieval_kind = "ニュース記事一覧";
+    details->retrieval_target = date;
     SelectedArticle choices[NEWS_RESULT_LIMIT+1u] = {0};
     size_t count = 0;
     bool limited = false;

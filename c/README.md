@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-C60 marks automatic definition lookup and additional research evidence as a typed `外部取得` next action. The session routes the existing `出典照会` and `選択問題` payloads from that common action instead of inferring work from human-readable reason strings. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+C60 dispatches definition lookup, additional research evidence, and dated news retrieval through one typed `外部取得` action. News targets and research/definition payloads come from the judgment plan; the session no longer infers retrieval work from reason strings or reparses the original input. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C70.r161 carries C50's contextual yes/no answer capability into the current ordinary input through the shared feature mask; C70.r160 retains its recorded contract. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 

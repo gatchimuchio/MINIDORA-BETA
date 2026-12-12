@@ -3344,17 +3344,18 @@ static bool news_window(const MdResult *result, int64_t *day, char clock[21])
     MdJson j;
     if (!result->wire || !md_json_parse(&j,result->wire,strlen(result->wire))) return false;
     int body = md_json_get(&j,0,"本体");
-    const char *reason = text_field(&j,body,"理由");
-    if (!reason || (strcmp(reason,"NEWS_NO_VERIFIED_ARTICLE") && strcmp(reason,"NEWS_SAVED_ARTICLES"))) return false;
+    const char *next = text_field(&j,body,"次操作");
+    int plan = md_json_get(&j,body,"取得計画");
+    const char *kind = text_field(&j,plan,"種別");
+    if (!next || strcmp(next,"外部取得") || plan < 0 || j.nodes[plan].kind != MD_JSON_OBJECT ||
+        !kind || strcmp(kind,"ニュース記事一覧")) return false;
+    const char *period = text_field(&j,plan,"対象日");
+    if (!period) return false;
     const char *stamp = text_field(&j,body,"日時基準");
     int64_t now = 0;
     bool has_clock = md_web_stamp_valid(stamp) && md_web_publication_time(stamp,&now);
     if (has_clock) memcpy(clock,stamp,21);
     else if (!md_web_clock(clock)) return false;
-    if (!md_json_parse(&j,result->input_wire,strlen(result->input_wire))) return false;
-    int op = md_json_get(&j,md_json_get(&j,0,"本体"),"操作");
-    const char *period = text_field(&j,op,"対象日");
-    if (!period) return false;
     if (!strcmp(period,"当日") || !strcmp(period,"前日")) {
         if (!has_clock) return false;
         *day = (now+32400)/86400 - (!strcmp(period,"前日") ? 1 : 0);
@@ -3493,8 +3494,8 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
         MdJson saved;
         if (!out->wire || !md_json_parse(&saved,out->wire,strlen(out->wire))) return MD_ERROR;
         int body=md_json_get(&saved,0,"本体");
-        const char *reason=text_field(&saved,body,"理由");
-        if (!reason || strcmp(reason,"RESEARCH_MORE_EVIDENCE")) break;
+        const char *next=text_field(&saved,body,"次操作");
+        if (!next || strcmp(next,"外部取得")) break;
         int study=md_json_get(&saved,body,"選択問題");
         int choices=md_json_get(&saved,study,"候補");
         int carried=md_json_get(&saved,study,"追加資料");
@@ -3584,7 +3585,8 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
 typedef enum {
     SESSION_EVIDENCE_NONE,
     SESSION_EVIDENCE_DEFINITION,
-    SESSION_EVIDENCE_RESEARCH
+    SESSION_EVIDENCE_RESEARCH,
+    SESSION_EVIDENCE_NEWS
 } SessionEvidenceRequest;
 
 static SessionEvidenceRequest session_evidence_request(const MdResult *out)
@@ -3597,10 +3599,18 @@ static SessionEvidenceRequest session_evidence_request(const MdResult *out)
     if (!next || strcmp(next,"外部取得")) return SESSION_EVIDENCE_NONE;
     int definition=md_json_get(&decision,body,"出典照会");
     int research=md_json_get(&decision,body,"選択問題");
-    bool definition_pending=definition>=0 && decision.nodes[definition].kind==MD_JSON_OBJECT;
-    bool research_pending=research>=0 && decision.nodes[research].kind==MD_JSON_OBJECT;
-    if (definition_pending==research_pending) return SESSION_EVIDENCE_NONE;
-    return definition_pending ? SESSION_EVIDENCE_DEFINITION : SESSION_EVIDENCE_RESEARCH;
+    int retrieval=md_json_get(&decision,body,"取得計画");
+    bool has_definition=definition>=0, has_research=research>=0, has_retrieval=retrieval>=0;
+    if ((has_definition && decision.nodes[definition].kind!=MD_JSON_OBJECT) ||
+        (has_research && decision.nodes[research].kind!=MD_JSON_OBJECT) ||
+        (has_retrieval && decision.nodes[retrieval].kind!=MD_JSON_OBJECT) ||
+        (unsigned)has_definition+(unsigned)has_research+(unsigned)has_retrieval!=1u)
+        return SESSION_EVIDENCE_NONE;
+    if (has_definition) return SESSION_EVIDENCE_DEFINITION;
+    if (has_research) return SESSION_EVIDENCE_RESEARCH;
+    const char *kind=text_field(&decision,retrieval,"種別");
+    const char *target=text_field(&decision,retrieval,"対象日");
+    return kind && !strcmp(kind,"ニュース記事一覧") && target ? SESSION_EVIDENCE_NEWS : SESSION_EVIDENCE_NONE;
 }
 
 static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool structured, MdResult *out)
@@ -3615,14 +3625,18 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
         return line_error(out,s->english ? "The compound result could not be completed. Check the recorded history." :
             "複合依頼の結果を確定できませんでした。記録した履歴を確認してください。",status);
     }
-    if (status==MD_OK && !structured && s->web_host_count && out->wire) {
-        SessionEvidenceRequest request=session_evidence_request(out);
-        if (request==SESSION_EVIDENCE_DEFINITION) return fetch_definition(s,text,n,grammar,out);
-        if (request==SESSION_EVIDENCE_RESEARCH) return fetch_research_evidence(s,text,n,out);
+    SessionEvidenceRequest evidence_request=SESSION_EVIDENCE_NONE;
+    if (status==MD_OK && !structured && out->wire) {
+        evidence_request=session_evidence_request(out);
+        if (evidence_request==SESSION_EVIDENCE_DEFINITION && s->web_host_count)
+            return fetch_definition(s,text,n,grammar,out);
+        if (evidence_request==SESSION_EVIDENCE_RESEARCH && s->web_host_count)
+            return fetch_research_evidence(s,text,n,out);
     }
     int64_t target_day;
     char clock[21];
-    if (status != MD_OK || structured || (!s->news_feed_count && !s->web_host_count) ||
+    if (status != MD_OK || structured || evidence_request!=SESSION_EVIDENCE_NEWS ||
+        (!s->news_feed_count && !s->web_host_count) ||
         !news_window(out,&target_day,clock))
         return status;
     size_t remaining = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
