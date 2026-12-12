@@ -78,6 +78,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R65] = MD_INPUT_VERSION_C50_R65,
     [MD_INPUT_C50_R66] = MD_INPUT_VERSION_C50_R66,
     [MD_INPUT_C50_R67] = MD_INPUT_VERSION_C50_R67,
+    [MD_INPUT_C50_R68] = MD_INPUT_VERSION_C50_R68,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -554,7 +555,8 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         deps->missing_result = true;
         return true;
     }
-    if (grammar >= MD_INPUT_C70_R87 && clause->kind==MD_SURFACE_CHAT &&
+    if (((grammar >= MD_INPUT_C50_R68 && grammar < MD_INPUT_C70_R1) ||
+         grammar >= MD_INPUT_C70_R87) && clause->kind==MD_SURFACE_CHAT &&
         !clause->referenced_operation && md_surface_chat_source_operation(clause->operation) &&
         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
         bool explicit_result=clause->object.end>clause->object.begin;
