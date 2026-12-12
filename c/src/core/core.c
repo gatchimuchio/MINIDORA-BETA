@@ -15745,6 +15745,21 @@ static bool definition_heading(const char *words,size_t length,bool allow_uninde
     return true;
 }
 
+static void write_topic_article_quote(MdWriter *w,const MdJson *saved,int body,int stamp,int sha,
+                                     const MdRecorded *record,const MdWikiDefinition *entry)
+{
+    char position[100];
+    snprintf(position,sizeof position,",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",entry->begin,entry->end);
+    md_write(w,"{\"種別\":\"出典引用\",\"採用箇所\":{\"種別\":\"引用\",\"本文\":");
+    md_quote_n(w,entry->text,strlen(entry->text));
+    md_write(w,",\"資料ID\":"); md_quote_n(w,record->id,strlen(record->id));
+    md_write(w,",\"出所\":"); md_write_json(w,saved,field(saved,field(saved,body,"資料"),"出所"));
+    md_write(w,",\"取得時点\":"); md_write_json(w,saved,stamp);
+    md_write(w,",\"内容SHA256\":"); md_write_json(w,saved,sha);
+    md_write(w,position);
+    md_write(w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}}");
+}
+
 static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t length,
                               const char *action,DecisionDetails *details,const char **reason)
 {
@@ -15780,10 +15795,23 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
         if (!found) continue;
         if (!r->active || !md_web_fresh(saved.nodes[stamp].text,ctx->reference_time,
                                        MD_WEB_DEFAULT_FRESHNESS_SECONDS)) break;
+        char contextual_answer[MD_LANGUAGE_PIECE_CAP];
+        bool contextual=false;
+        unsigned contextual_feature=!strcmp(action,"理由") ? MD_LANGUAGE_CONTEXT_REASON_QUESTION :
+                                    !strcmp(action,"仕組み") ? MD_LANGUAGE_CONTEXT_MANNER_QUESTION : 0u;
+        if (!definition && contextual_feature && ctx->grammar>=MD_INPUT_C70_R166 &&
+            ctx->source && ctx->begin<ctx->end && ctx->end<=ctx->source_len &&
+            (md_input_contextual_question_features(ctx->grammar)&contextual_feature)) {
+            MdLanguageContextualAnswer answer={0};
+            contextual=md_language_contextual_answer(entry.text,strlen(entry.text),
+                ctx->source+ctx->begin,ctx->end-ctx->begin,contextual_feature,
+                contextual_answer,sizeof contextual_answer,&answer) &&
+                answer.kind==MD_LANGUAGE_CONTEXTUAL_ANSWER_TEXT;
+        }
         char position[100];
-        snprintf(position,sizeof position,",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",entry.begin,entry.end);
         MdWriter w={details->quote,0,sizeof details->quote,true};
         if (definition) {
+            snprintf(position,sizeof position,",\"原文位置\":{\"開始\":%zu,\"終了\":%zu}",entry.begin,entry.end);
             md_write(&w,"{\"種別\":\"出典定義\",\"見出し\":");
             md_quote_n(&w,entry.title,strlen(entry.title));
             md_write(&w,",\"本文\":"); md_quote_n(&w,entry.text,strlen(entry.text));
@@ -15794,18 +15822,23 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
             md_write(&w,position);
             md_write(&w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}");
         } else {
-            md_write(&w,"{\"種別\":\"出典引用\",\"採用箇所\":{\"種別\":\"引用\",\"本文\":");
-            md_quote_n(&w,entry.text,strlen(entry.text));
-            md_write(&w,",\"資料ID\":"); md_quote_n(&w,r->id,strlen(r->id));
-            md_write(&w,",\"出所\":"); md_write_json(&w,&saved,field(&saved,field(&saved,body,"資料"),"出所"));
-            md_write(&w,",\"取得時点\":"); md_write_json(&w,&saved,stamp);
-            md_write(&w,",\"内容SHA256\":"); md_write_json(&w,&saved,sha);
-            md_write(&w,position);
-            md_write(&w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}}");
+            if (contextual) {
+                md_write(&w,"{\"種別\":\"一覧\",\"項目\":[{\"種別\":\"文\",\"本文\":");
+                md_quote_n(&w,contextual_answer,strlen(contextual_answer));
+                md_write(&w,"},");
+            }
+            write_topic_article_quote(&w,&saved,body,stamp,sha,r,&entry);
+            if (contextual) md_write(&w,"]}");
+            if (!w.ok && contextual) {
+                contextual=false;
+                w=(MdWriter){details->quote,0,sizeof details->quote,true};
+                write_topic_article_quote(&w,&saved,body,stamp,sha,r,&entry);
+            }
         }
         if (!w.ok) return MD_ERROR;
         details->document_id=r->id;
-        *reason=definition ? "DEFINITION_FROM_SOURCE" : "TOPIC_SOURCE_EXCERPT";
+        *reason=definition ? "DEFINITION_FROM_SOURCE" :
+                contextual ? "TOPIC_SOURCE_CONTEXTUAL" : "TOPIC_SOURCE_EXCERPT";
         return MD_OK;
     }
     if (!md_private_allows(ctx->web_disclosure,term,false)) {
