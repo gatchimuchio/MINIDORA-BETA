@@ -1941,7 +1941,8 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
             const char *dialogue_version = input_versions[grammar];
             if (grammar >= MD_INPUT_C50_R5) {
                 MdSurfaceCondition expression;
-                MdSurfaceConditionStatus parsed = md_surface_condition(source,n,&expression);
+                MdSurfaceConditionStatus parsed = md_surface_condition_profile(
+                    source,n,surface_profile_for_input(grammar),&expression);
                 if (parsed == MD_SURFACE_CONDITION)
                     return prepare_condition(scope,turn,source,n,&expression,dialogue_version,input);
                 if (parsed == MD_SURFACE_INVALID_CONDITION) return MD_REJECTED;

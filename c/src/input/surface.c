@@ -11398,19 +11398,27 @@ static bool condition_intent(Cursor *c, MdSurfaceSpan *quoted)
            c->at == c->end;
 }
 
-MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, MdSurfaceCondition *out)
+MdSurfaceConditionStatus md_surface_condition_profile(const char *text, size_t bytes,
+                                                      MdSurfaceProfile profile,
+                                                      MdSurfaceCondition *out)
 {
     *out = (MdSurfaceCondition){0};
+    bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
+    bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
+    bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
     Token tokens[TOKEN_LIMIT];
-    size_t count = tokenize(text,bytes,tokens,true,true,true,true,true,false);
+    size_t count = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,
+                                      dialogue_r3,dialogue_r4,dialogue_r13,
+                                      profile.c50_revision,profile.c70_revision);
     if (!count) return MD_SURFACE_NO_CONDITION;
-    Cursor c={.source=text,.tokens=tokens,.end=count,.enhanced=true,
-              .profile={.dialogue_revision=4u,.chat=true,.dialogue=true}};
+    Cursor c={.source=text,.tokens=tokens,.end=count,.enhanced=true,.profile=profile};
     if (c.end && c.tokens[c.end-1].kind == STOP) --c.end;
     MdSurfaceSpan quoted = {0};
     if (!condition_intent(&c,&quoted)) return MD_SURFACE_NO_CONDITION;
     if (quoted.end) {
-        count = tokenize(text+quoted.begin,quoted.end-quoted.begin,tokens,true,true,true,true,true,false);
+        count=tokenize_versioned(text+quoted.begin,quoted.end-quoted.begin,tokens,true,
+                                 profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,dialogue_r13,
+                                 profile.c50_revision,profile.c70_revision);
         if (!count) return MD_SURFACE_INVALID_CONDITION;
         c.at = 0;
         c.end = count;
@@ -11425,6 +11433,11 @@ MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, Md
     if (!condition_logic(&parser,0,true,&out->root) || parser.cursor.at != parser.cursor.end)
         return MD_SURFACE_INVALID_CONDITION;
     return MD_SURFACE_CONDITION;
+}
+
+MdSurfaceConditionStatus md_surface_condition(const char *text,size_t bytes,MdSurfaceCondition *out)
+{
+    return md_surface_condition_profile(text,bytes,surface_profile(true,true,4u,0u),out);
 }
 
 typedef bool (*SurfaceCapabilityParser)(const char *, size_t, MdSurfaceDocument *);

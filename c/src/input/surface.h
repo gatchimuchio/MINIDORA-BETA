@@ -199,5 +199,8 @@ typedef struct {
 typedef enum { MD_SURFACE_NO_CONDITION, MD_SURFACE_INVALID_CONDITION, MD_SURFACE_CONDITION } MdSurfaceConditionStatus;
 
 MdSurfaceConditionStatus md_surface_condition(const char *text, size_t bytes, MdSurfaceCondition *out);
+MdSurfaceConditionStatus md_surface_condition_profile(const char *text, size_t bytes,
+                                                       MdSurfaceProfile profile,
+                                                       MdSurfaceCondition *out);
 
 #endif

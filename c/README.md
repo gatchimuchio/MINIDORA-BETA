@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 condition statements and quoted operands now use the active request grammar profile through the shared parser, while older saved inputs keep their own grammar revision. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C60 topic-source and research retrieval now use one catalog selector. Its shared title identity rule treats underscores and spaces alike, matching the existing MediaWiki URL decoder while preserving all other spelling and rejecting missing or ambiguous candidates. The Windows MSVC C17 construction build for this state completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Contextual item extraction now tries the shared saved-result array selector before a registered specialist continuation; explicit result selection keeps its specialist path first. This preserves the difference between extracting result items and continuing a specialized operation. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
