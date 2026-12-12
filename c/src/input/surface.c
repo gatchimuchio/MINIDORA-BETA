@@ -4973,10 +4973,18 @@ static bool english_conversion(Cursor c, MdSurface *out)
         size_t marker = c.at;
         while (marker < i && !token_is(&c,marker,"from")) ++marker;
         if (marker < i) {
-            Cursor document = from;
-            document.at = marker+1u;
-            if (!conversion_document(document,out)) return false;
-            from.end = marker;
+            Cursor source = from;
+            source.at = marker+1u;
+            MdSurface document_source = *out;
+            if (c.profile.c70_revision < 141u) {
+                if (!conversion_document(source,out)) return false;
+                from.end = marker;
+            } else if (conversion_document(source,&document_source)) {
+                *out = document_source;
+                from.end = marker;
+            } else {
+                from.at = marker+1u;
+            }
         }
         return unit_span(from,&out->conversion_from) && unit_span(to,&out->conversion_to);
     }
