@@ -74,6 +74,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R61] = MD_INPUT_VERSION_C50_R61,
     [MD_INPUT_C50_R62] = MD_INPUT_VERSION_C50_R62,
     [MD_INPUT_C50_R63] = MD_INPUT_VERSION_C50_R63,
+    [MD_INPUT_C50_R64] = MD_INPUT_VERSION_C50_R64,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1838,6 +1839,7 @@ unsigned md_input_contextual_question_features(MdInputGrammar grammar)
         unsigned features=MD_LANGUAGE_CONTEXT_QUESTION_ALL;
         if (grammar >= MD_INPUT_C50_R54) features|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
         if (grammar >= MD_INPUT_C50_R59) features|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
+        if (grammar >= MD_INPUT_C50_R64) features|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
         return features;
     }
     if (grammar < MD_INPUT_C70_R1 || grammar > MD_INPUT_CURRENT) return 0u;
@@ -1847,6 +1849,7 @@ unsigned md_input_contextual_question_features(MdInputGrammar grammar)
                       revision >= 109u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION : 0u;
     if (revision >= 155u) features|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
     if (revision >= 161u) features|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
+    if (revision >= 138u) features|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
     return features;
 }
 

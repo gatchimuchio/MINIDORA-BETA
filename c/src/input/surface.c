@@ -3023,7 +3023,9 @@ static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
 {
     Cursor original = c;
-    if (interrogative && c.profile.c70_revision >= 138u && peek(&c) == ANAPHOR) {
+    if (interrogative &&
+        (c.profile.contextual_question_features & MD_LANGUAGE_CONTEXT_ANAPHORIC_WH) &&
+        peek(&c) == ANAPHOR) {
         Cursor reference = c;
         (void)take(&reference,ANAPHOR);
         (void)take(&reference,TOPIC);
