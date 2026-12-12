@@ -3103,9 +3103,13 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         if (original.at<original.end) {
             size_t begin=original.tokens[original.at].extent.begin;
             size_t end=original.tokens[original.end-1u].extent.end;
-            if (end>begin && md_language_wh_question(original.source+begin,end-begin,
+            bool contextual=end>begin &&
+                (md_language_wh_question(original.source+begin,end-begin,
                     MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT,
-                    original.profile.contextual_question_features)) {
+                    original.profile.contextual_question_features) ||
+                 ((original.profile.contextual_question_features & MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&
+                  md_language_polar_question(original.source+begin,end-begin)));
+            if (contextual) {
                 out->operation = "文脈回答";
                 out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
                 return true;

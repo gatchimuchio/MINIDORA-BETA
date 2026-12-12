@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r59 routes direct Japanese and English yes/no questions through the shared verb-role contextual-answer path. It compares an unambiguous earlier natural-language utterance, including its polarity, and identifies the response as a comparison with what was said rather than independent fact verification. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
+
 C60 applies one 900-second freshness bound to reusable natural-language web receipts, including direct sources and catalog candidates. Same-resource results reuse the existing permission and provenance path; expired evidence is reacquired through the normal bounded port. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C50.r58 carries the parsed greeting kind, source language, and original span in the common dialogue meaning JSONL. C70.r159 lets the core render that typed meaning for current natural input without reparsing the utterance; earlier grammar contracts retain their behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.

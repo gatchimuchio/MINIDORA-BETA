@@ -7667,7 +7667,8 @@ static bool contextual_question_fragment(Slice input, bool english, const Clause
 }
 
 static bool role_edit_clause_matches(const Clause *candidate, const Clause *question,
-                                     unsigned edited_role, const Discourse *discourse);
+                                     unsigned edited_role, const Discourse *discourse,
+                                     bool match_polarity);
 
 static bool factual_clause_path(const Sentence *sentence, size_t index, size_t target) {
     const SentenceNode *node=&sentence->nodes[index];
@@ -7702,6 +7703,29 @@ static bool sentence_reason_for(const Sentence *sentence, size_t root, size_t ta
     return true;
 }
 
+static bool direct_polar_question_clause(const Clause *clause)
+{
+    unsigned role=0u;
+    DialogueWhKind kind=DIALOGUE_WH_NONE;
+    return clause && clause->mood==QUESTION && dialogue_clause_has_predicate(clause) &&
+           !clause->ambiguous_tense && !clause->ability && !clause->explicit_hypothesis &&
+           !clause->time_question && !clause->reason_question && !clause->manner_question &&
+           !dialogue_question_role_kind(clause,MD_LANGUAGE_GRAMMAR_STANDARD,
+                                        !clause->japanese_entry,&role,&kind);
+}
+
+bool md_language_polar_question(const char *source,size_t bytes)
+{
+    if (!source || !bytes || bytes>MD_LANGUAGE_PIECE_CAP || !safe_source(source,bytes)) return false;
+    MdLanguageOptions grammar=dialogue_grammar();
+    ParsedConversationStatement parsed={0};
+    if (!parse_conversation_statement(source,bytes,&grammar,&parsed) ||
+        parsed.sentence.count!=1u) return false;
+    const SentenceNode *node=&parsed.sentence.nodes[0];
+    return !node->grouped && !node->opaque && node->join==JOIN_NONE &&
+           direct_polar_question_clause(&node->clause);
+}
+
 bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
                                   const char *question, size_t question_bytes,
                                   unsigned contextual_questions,
@@ -7730,6 +7754,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     unsigned role=0;
     DialogueWhKind question_kind=DIALOGUE_WH_NONE;
     bool time_question=false, reason_question=false, manner_question=false;
+    bool polar_question=false;
     int followup_locale=md_language_locale_hint(followup.input.text,followup.input.bytes);
     if (followup_locale>=0) followup.english=followup_locale!=0;
     if (!inherited_predicate) {
@@ -7739,9 +7764,16 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         if ((time_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
             (reason_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
             (manner_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) return false;
-        if (!time_question && !reason_question && !manner_question &&
-            !dialogue_question_role_kind(asked,contextual_profile,!asked->japanese_entry,
-                                         &role,&question_kind)) return false;
+        if (!time_question && !reason_question && !manner_question) {
+            bool role_question=dialogue_question_role_kind(asked,contextual_profile,
+                                                           !asked->japanese_entry,
+                                                           &role,&question_kind);
+            if (!role_question) {
+                if (!(contextual_questions & MD_LANGUAGE_CONTEXT_POLAR_QUESTION) ||
+                    !direct_polar_question_clause(asked)) return false;
+                polar_question=true;
+            }
+        }
         if (question_kind==DIALOGUE_WH_QUANTITY &&
             !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION)) return false;
     }
@@ -7755,6 +7787,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     Entity answer={0};
     RoleConstraint answer_allowed={0};
     bool found=false, answer_source_english=false;
+    bool polar_supported=false;
     bool quantity_answer=false;
     unsigned answer_role=0u;
     size_t answer_source_begin=0u, answer_source_end=0u;
@@ -7811,7 +7844,13 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             if (!current_asked || candidate->verb!=current_asked->verb ||
                 !role_edit_clause_matches(candidate,current_asked,
                                           (current_time || current_reason || current_manner) ? 0u : current_role,
-                                          &candidate_context)) continue;
+                                          &candidate_context,!polar_question) ||
+                (polar_question && (candidate->time!=current_asked->time ||
+                                     candidate->adjunct!=current_asked->adjunct ||
+                                     candidate->site_topic!=current_asked->site_topic ||
+                                     candidate->progressive!=current_asked->progressive ||
+                                     candidate->perfect!=current_asked->perfect ||
+                                     candidate->state_aspect!=current_asked->state_aspect))) continue;
             if (inherited_predicate) {
                 size_t node_source_begin=(size_t)(node->source.text-statement);
                 if (inherited_source_found && node_source_begin<=inherited_source_begin) continue;
@@ -7826,6 +7865,14 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 answer_source_begin=answer_source_end=0u;
                 reason_missing=manner_missing=false;
                 answer_reason[0]=answer_manner[0]='\0';
+            }
+            if (polar_question) {
+                bool supported=candidate->negative==current_asked->negative;
+                if (found && polar_supported!=supported) return false;
+                polar_supported=supported;
+                answer_source_english=source_english;
+                found=true;
+                continue;
             }
             if (current_time) {
                 if (candidate->time==TIME_NONE) continue;
@@ -7913,6 +7960,21 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     }
 
     MdWriter writer={out,0,capacity,true};
+    if (polar_question) {
+        if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){
+            .kind=MD_LANGUAGE_CONTEXTUAL_ANSWER_POLAR,.supported=polar_supported
+        };
+        if (followup.english) {
+            md_write(&writer,polar_supported ?
+                     "Yes. The earlier statement matches the question; this checks the conversation, not the fact itself." :
+                     "No. The earlier statement does not match the question; this checks the conversation, not the fact itself.");
+        } else {
+            md_write(&writer,polar_supported ?
+                     "はい。会話内の先行発言と質問の内容は一致します。これは発言の照合で、事実の独立確認ではありません。" :
+                     "いいえ。会話内の先行発言と質問の内容は一致しません。これは発言の照合で、事実の独立確認ではありません。");
+        }
+        return writer.ok && writer.len>0;
+    }
     if (reason_question) {
         md_write(&writer,followup.english ? "The stated reason is: " : "文脈に示された理由: ");
         md_write(&writer,answer_reason);
@@ -8927,10 +8989,11 @@ static bool role_edit_entity(Slice phrase, bool english, unsigned role, Clause *
 }
 
 static bool role_edit_clause_matches(const Clause *candidate, const Clause *question, unsigned edited_role,
-                                     const Discourse *discourse) {
+                                     const Discourse *discourse,bool match_polarity) {
     if (!dialogue_clause_has_predicate(candidate) || candidate->verb!=question->verb ||
         candidate->tense!=question->tense ||
-        candidate->negative!=question->negative || candidate->progressive!=question->progressive ||
+        (match_polarity && candidate->negative!=question->negative) ||
+        candidate->progressive!=question->progressive ||
         candidate->perfect!=question->perfect || candidate->ability!=question->ability ||
         candidate->predicate!=question->predicate || candidate->quality!=question->quality ||
         candidate->state_word!=question->state_word ||
@@ -8968,7 +9031,7 @@ static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsig
     for (size_t i=0;i<sentence->count;++i) {
         SentenceNode *node=&sentence->nodes[i];
         if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped) continue;
-        if (!role_edit_clause_matches(&node->clause,question,role,discourse)) continue;
+        if (!role_edit_clause_matches(&node->clause,question,role,discourse,true)) continue;
         selected=i;
         if (++*matches>1u) return false;
     }

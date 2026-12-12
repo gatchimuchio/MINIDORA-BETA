@@ -282,6 +282,7 @@ enum {
     MD_LANGUAGE_CONTEXT_MANNER_QUESTION = 1u << 1,
     MD_LANGUAGE_CONTEXT_TIME_QUESTION = 1u << 2,
     MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION = 1u << 3,
+    MD_LANGUAGE_CONTEXT_POLAR_QUESTION = 1u << 4,
     MD_LANGUAGE_CONTEXT_QUESTION_ALL = MD_LANGUAGE_CONTEXT_REASON_QUESTION |
                                        MD_LANGUAGE_CONTEXT_MANNER_QUESTION |
                                        MD_LANGUAGE_CONTEXT_TIME_QUESTION
@@ -289,13 +290,15 @@ enum {
 
 typedef enum {
     MD_LANGUAGE_CONTEXTUAL_ANSWER_TEXT,
-    MD_LANGUAGE_CONTEXTUAL_ANSWER_QUANTITY
+    MD_LANGUAGE_CONTEXTUAL_ANSWER_QUANTITY,
+    MD_LANGUAGE_CONTEXTUAL_ANSWER_POLAR
 } MdLanguageContextualAnswerKind;
 
 typedef struct {
     MdLanguageContextualAnswerKind kind;
     unsigned role;
     size_t source_begin, source_end;
+    bool supported;
 } MdLanguageContextualAnswer;
 
 /* Resolve a contextual question against its statement sequence.
@@ -306,6 +309,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                                   unsigned contextual_questions,
                                   char *out, size_t capacity,
                                   MdLanguageContextualAnswer *answer);
+bool md_language_polar_question(const char *source, size_t bytes);
 
 /* Comparison keeps unavailable nominal specifications separate from the
    proven proposition. Matching reports coverage without comparing polarity. */
