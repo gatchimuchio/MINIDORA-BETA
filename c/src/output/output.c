@@ -2631,6 +2631,13 @@ static bool text_has_prefix(const char *text,const char *prefix)
     return text && prefix && strncmp(text,prefix,strlen(prefix))==0;
 }
 
+static const char *meaning_not_bound_text(bool english)
+{
+    return english ?
+        "I couldn't pin down the intent. Tell me the subject and what you'd like me to do, such as explain, translate, or summarize it." :
+        "入力の意図を一つに絞れません。説明・翻訳・要約など、対象と希望する処理を教えてください。";
+}
+
 static char *render_chat_history_status(const MdJson *j,int blocks,bool english)
 {
     int block=node_is(j,blocks,MD_JSON_ARRAY) ? j->nodes[blocks].child : -1;
@@ -2653,8 +2660,9 @@ static char *render_chat_history_status(const MdJson *j,int blocks,bool english)
     if (partial) {
         md_write(&w,english ? "Only part of the result was settled; the unresolved part remains unanswered." :
                               "一部だけが確定し、未確定部分は回答されていません。");
-    } else if (reason && (!strcmp(reason,"CAPABILITY_UNAVAILABLE") ||
-                          text_has_prefix(reason,"CHAT_LANGUAGE_UNSUPPORTED") ||
+    } else if (reason && !strcmp(reason,"CAPABILITY_UNAVAILABLE")) {
+        md_write(&w,meaning_not_bound_text(english));
+    } else if (reason && (text_has_prefix(reason,"CHAT_LANGUAGE_UNSUPPORTED") ||
                           text_has_prefix(reason,"CHAT_TARGET_UNSUPPORTED"))) {
         md_write(&w,english ? "The input could not be connected to a supported meaning and operation." :
                               "入力の意味を対応可能な処理に結び付けられませんでした。");
@@ -3284,8 +3292,7 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
         return md_copy(rendered);
     }
     if (!strcmp(reason,"MEANING_NOT_BOUND"))
-        return md_copy(english ? "I could not bind this input to a supported operation." :
-                                 "この入力を、現在使える意味操作に結び付けられませんでした。");
+        return md_copy(meaning_not_bound_text(english));
     if (!strcmp(reason,"CONDITIONS_OR_CONSTRAINTS_NOT_BOUND"))
         return md_copy(english ? "The required conditions or constraints are unresolved." :
                                  "条件または制約が未解決のため、結果を確定できません。");

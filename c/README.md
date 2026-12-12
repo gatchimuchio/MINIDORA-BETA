@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Ordinary input that cannot be connected to a supported operation now receives a direct clarification request for the intended task and subject. The shared unresolved path does not claim the input was understood or answered. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC and QA remain NOT_RUN; C50, C60 and C70 remain open.
+
 C60 dispatches definition lookup, additional research evidence, and dated news retrieval through one typed `外部取得` action. News targets and research/definition payloads come from the judgment plan; the session no longer infers retrieval work from reason strings or reparses the original input. Current C70 input now resolves registered typed capabilities before falling back to a generic chat parse, while explicitly bound chat sources and prior-result targets retain their parsed targets. This removes the revision-gated early return that discarded typed matches. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
 
 C70.r161 carries C50's contextual yes/no answer capability into the current ordinary input through the shared feature mask; C70.r160 retains its recorded contract. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN, and C50, C60, and C70 remain open.
