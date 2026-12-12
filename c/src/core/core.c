@@ -8759,6 +8759,17 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
                                              DecisionDetails *details,MdMathResult *result,
                                              const char **reason);
 
+static int discourse_reply_focus(const MdJson *j,int roles)
+{
+    if (!kind(j,roles,MD_JSON_ARRAY)) return -1;
+    for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
+        int role=field(j,item,"役割"), value=field(j,item,"値");
+        if (nonempty_string(j,value) && !str_is(j,role,"主語") && !str_is(j,role,"未確定"))
+            return value;
+    }
+    return -1;
+}
+
 static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int op,
                                    DecisionDetails *details,MdMathResult *result,const char **reason)
 {
@@ -8884,6 +8895,10 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     if (semantic_predicate>=0) {
         md_write(&w,",\"述語ID\":"); md_write_json(&w,semantic_source,semantic_predicate);
         md_write(&w,",\"意味役割\":"); md_write_json(&w,semantic_source,semantic_roles);
+        int reply_focus=discourse_reply_focus(semantic_source,semantic_roles);
+        if (reply_focus>=0) {
+            md_write(&w,",\"返信焦点\":"); md_write_json(&w,semantic_source,reply_focus);
+        }
     }
     md_write(&w,negative ? ",\"否定\":true}}" : ",\"否定\":false}}");
     return complete_specialized_block(ctx,details,result,&w,reason,pickup ? "DIALOGUE_EVENT_SELECTED" :

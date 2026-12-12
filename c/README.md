@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Ordinary C50 activity responses now use a core-selected semantic role as the follow-up focus; the output layer only renders that selection. This reuses the existing bilingual event and conversation JSONL path without verb-specific routing. If no resolved non-subject role is present, the existing general follow-up remains. The Windows MSVC C17 construction build completed (exit 0); C50/C60 remain open, and functional checks, QC and QA remain NOT_RUN.
+
 The shared clause parser now gives fully specified direct operations precedence over generic specialized interpretation, preserving concrete roles before fallback. The Windows MSVC C17 construction build after this change completed (exit 0); C50 remains open, and runtime checks, QC and QA remain NOT_RUN.
 
 C50's shared cross-sentence omission resolver now uses a bounded subset DP over at most seven role slots (128 states), replacing recursive assignment enumeration. When compound output is reduced to fit the result budget, dependency closure now retains unresolved prerequisite parts or stops their dependents instead of leaving a dangling partial result. The Windows MSVC C17 construction build for these changes completed (exit 0); C50 and C60 remain open, and functional checks, QC, and QA remain NOT_RUN.

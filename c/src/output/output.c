@@ -528,8 +528,16 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
         else if (selected) md_write(w,"先ほどの発言は");
         write_discourse_reference(w,statement,english);
         if (selected) md_write(w,english ? "." : "です。");
-        else md_write(w,english ? ". Which part would you like to discuss?" :
-                                "と話してくれましたね。どのあたりをもう少し話したいですか？");
+        else {
+            const char *detail=string_field(j,frame,"返信焦点");
+            if (detail) {
+                md_write(w,english ? ". What would you like to tell me about " :
+                                     "と話してくれましたね。");
+                write_discourse_reference(w,detail,english);
+                md_write(w,english ? "?" : "について、どんなことを話したいですか？");
+            } else md_write(w,english ? ". Which part would you like to discuss?" :
+                                       "と話してくれましたね。どのあたりをもう少し話したいですか？");
+        }
     } else if (!strcmp(act,"相談")) {
         if (english) md_write(w,"For ");
         write_discourse_reference(w,topic,english);
