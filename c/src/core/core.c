@@ -811,15 +811,6 @@ typedef struct {
     unsigned capability_depth;
 } RequestContext;
 
-static unsigned contextual_question_features(const RequestContext *ctx)
-{
-    unsigned features=0u;
-    if (ctx->grammar>=MD_INPUT_C70_R109) features|=MD_LANGUAGE_CONTEXT_TIME_QUESTION;
-    if (ctx->grammar>=MD_INPUT_C70_R110) features|=MD_LANGUAGE_CONTEXT_REASON_QUESTION;
-    if (ctx->grammar>=MD_INPUT_C70_R111) features|=MD_LANGUAGE_CONTEXT_MANNER_QUESTION;
-    return features;
-}
-
 static MdStatus evaluate_operation(const RequestContext *context, const MdJson *parsed,
                                    int purpose, int target, int conditions, int constraint, int op,
                                    int deps, char decision[MD_WIRE_CAP], MdChange *change);
@@ -1812,7 +1803,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                 char response[2048];
                 if (md_language_contextual_answer(statement,statement_bytes,
                                                   ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                                  contextual_question_features(ctx),
+                                                  md_input_contextual_question_features(ctx->grammar),
                                                   response,sizeof response)) {
                     MdWriter answer={details->quote,0,sizeof details->quote,true};
                     md_write(&answer,"{\"種別\":\"文\",\"本文\":");
@@ -14997,7 +14988,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         if (!md_language_contextual_answer(origin.nodes[prior_text].text,
                                            origin.nodes[prior_text].text_len,
                                            ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                           contextual_question_features(ctx),
+                                           md_input_contextual_question_features(ctx->grammar),
                                            answer,sizeof answer)) continue;
         prior=candidate;
         break;

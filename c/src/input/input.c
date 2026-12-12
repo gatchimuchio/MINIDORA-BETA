@@ -2,6 +2,7 @@
 #include "web_catalog.h"
 #include "surface.h"
 #include "../core/document.h"
+#include "../core/language.h"
 #include "../core/web_query.h"
 
 #include <stdio.h>
@@ -52,6 +53,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R40] = MD_INPUT_VERSION_C50_R40,
     [MD_INPUT_C50_R41] = MD_INPUT_VERSION_C50_R41,
     [MD_INPUT_C50_R42] = MD_INPUT_VERSION_C50_R42,
+    [MD_INPUT_C50_R43] = MD_INPUT_VERSION_C50_R43,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1637,12 +1639,26 @@ static unsigned grammar_revision(MdInputGrammar grammar)
     return revision;
 }
 
+unsigned md_input_contextual_question_features(MdInputGrammar grammar)
+{
+    if (grammar >= MD_INPUT_C50_R43 && grammar < MD_INPUT_C70_R1)
+        return MD_LANGUAGE_CONTEXT_QUESTION_ALL;
+    if (grammar < MD_INPUT_C70_R1 || grammar > MD_INPUT_CURRENT) return 0u;
+    unsigned revision=grammar_revision(grammar);
+    if (revision >= 111u) return MD_LANGUAGE_CONTEXT_QUESTION_ALL;
+    if (revision >= 110u)
+        return MD_LANGUAGE_CONTEXT_TIME_QUESTION | MD_LANGUAGE_CONTEXT_REASON_QUESTION;
+    if (revision >= 109u) return MD_LANGUAGE_CONTEXT_TIME_QUESTION;
+    return 0u;
+}
+
 static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
 {
     MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R42) {
+    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_R43) {
         profile.chat=true;
         profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
+        profile.contextual_question_features=md_input_contextual_question_features(grammar);
         if (grammar>=MD_INPUT_C50_R2) {
             profile.dialogue=true;
             profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
@@ -1653,6 +1669,7 @@ static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
         profile.dialogue=true;
         profile.dialogue_revision=c70_revision>=64u ? 36u : c70_revision>=63u ? 35u : 34u;
         profile.c70_revision=c70_revision;
+        profile.contextual_question_features=md_input_contextual_question_features(grammar);
     }
     return profile;
 }

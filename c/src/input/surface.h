@@ -19,6 +19,7 @@ typedef struct {
     unsigned dialogue_revision;
     unsigned c50_revision;
     unsigned c70_revision;
+    unsigned contextual_question_features;
     bool chat, dialogue;
 } MdSurfaceProfile;
 
