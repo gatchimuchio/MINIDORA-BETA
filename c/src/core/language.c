@@ -7533,7 +7533,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         time_question=asked->time_question;
         reason_question=asked->reason_question;
         manner_question=asked->manner_question;
-        if ((reason_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
+        if ((time_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
+            (reason_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
             (manner_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) return false;
         if (!time_question && !reason_question && !manner_question &&
             !dialogue_question_role(asked,MD_LANGUAGE_GRAMMAR_STANDARD,&role)) return false;
@@ -7589,7 +7590,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 current_time=current_asked->time_question;
                 current_reason=current_asked->reason_question;
                 current_manner=current_asked->manner_question;
-                if ((current_reason && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
+                if ((current_time && !(contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
+                    (current_reason && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
                     (current_manner && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) continue;
                 if (followup_locale<0) followup.english=question_english;
             }
@@ -8361,7 +8363,8 @@ bool md_language_directive(const char *source,size_t bytes,MdLanguageGrammarProf
     return true;
 }
 
-bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarProfile profile)
+bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarProfile profile,
+                             unsigned contextual_questions)
 {
     if (!source || !bytes || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
     Slice input=trim(slice(source,bytes));
@@ -8397,7 +8400,9 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
         const Clause *clause=node ? &node->clause : NULL;
         unsigned role=0;
         recognized=node && clause->verb &&
-            (clause->time_question || clause->reason_question || clause->manner_question ||
+            ((clause->time_question && (contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
+             (clause->reason_question && (contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
+             (clause->manner_question && (contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION)) ||
              dialogue_question_role(clause,profile,&role));
     }
     free(marked);

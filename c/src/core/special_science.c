@@ -5646,7 +5646,7 @@ static bool science_question_intent(ScienceSpan question,MdScienceInputProfile p
         if (question.end[-1]=='?' || (mark && mark+strlen("？")==question.end)) return true;
         if (shared_wh_questions &&
             md_language_wh_question(question.begin,(size_t)(question.end-question.begin),
-                                    grammar_profile)) return true;
+                                    grammar_profile,MD_LANGUAGE_CONTEXT_QUESTION_ALL)) return true;
 
         if (!shared_directives) {
             /* A command inside a quotation or premise is not a direct request. */

@@ -229,7 +229,8 @@ bool md_language_directive(const char *source, size_t bytes,
 /* Classify a direct wh-question through shared grammar. The contextual profile
    permits preceding statements. Unmarked input uses a temporary marker. */
 bool md_language_wh_question(const char *source, size_t bytes,
-                             MdLanguageGrammarProfile profile);
+                             MdLanguageGrammarProfile profile,
+                             unsigned contextual_questions);
 
 #define MD_LANGUAGE_MEANING_NOMINALS 8
 
@@ -257,7 +258,11 @@ bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *ou
 
 enum {
     MD_LANGUAGE_CONTEXT_REASON_QUESTION = 1u << 0,
-    MD_LANGUAGE_CONTEXT_MANNER_QUESTION = 1u << 1
+    MD_LANGUAGE_CONTEXT_MANNER_QUESTION = 1u << 1,
+    MD_LANGUAGE_CONTEXT_TIME_QUESTION = 1u << 2,
+    MD_LANGUAGE_CONTEXT_QUESTION_ALL = MD_LANGUAGE_CONTEXT_REASON_QUESTION |
+                                       MD_LANGUAGE_CONTEXT_MANNER_QUESTION |
+                                       MD_LANGUAGE_CONTEXT_TIME_QUESTION
 };
 
 /* Resolve a contextual question against its statement sequence.

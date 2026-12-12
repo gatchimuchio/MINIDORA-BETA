@@ -3100,19 +3100,22 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
     if (interrogative &&
         ((original.profile.c70_revision == 0u && dialogue_since(&original,41u)) ||
          original.profile.c70_revision >= 80u)) {
-        size_t variables = 0;
-        for (size_t i = original.at; i < original.end; ++i)
-            if (original.tokens[i].kind == WHO || original.tokens[i].kind == WHICH ||
-                original.tokens[i].kind == WHERE || original.tokens[i].kind == WHAT)
-                ++variables;
-        if (original.profile.c70_revision>=109u) {
-            for (size_t i=original.at;i<original.end;++i)
-                if (original.tokens[i].kind==WHEN) ++variables;
-        }
-        if (variables == 1u) {
-            out->operation = "文脈回答";
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
-            return true;
+        unsigned question_features=0u;
+        if (original.profile.c70_revision>=109u)
+            question_features|=MD_LANGUAGE_CONTEXT_TIME_QUESTION;
+        if (original.profile.c70_revision>=110u)
+            question_features|=MD_LANGUAGE_CONTEXT_REASON_QUESTION;
+        if (original.profile.c70_revision>=111u)
+            question_features|=MD_LANGUAGE_CONTEXT_MANNER_QUESTION;
+        if (original.at<original.end) {
+            size_t begin=original.tokens[original.at].extent.begin;
+            size_t end=original.tokens[original.end-1u].extent.end;
+            if (end>begin && md_language_wh_question(original.source+begin,end-begin,
+                    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT,question_features)) {
+                out->operation = "文脈回答";
+                out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                return true;
+            }
         }
     }
     return false;

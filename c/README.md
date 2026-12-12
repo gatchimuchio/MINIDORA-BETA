@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Contextual who/what/which/where questions now use the shared bilingual question parser before entering the existing contextual-answer path. Time, reason and manner forms follow their established input-version capabilities. This replaces separate input-layer question-word counting; functional checks, QC and QA remain NOT_RUN.
+
 The C50 consultation path now keeps the user's actual question in the shared conversation state and uses it in the rendered follow-up, instead of discarding it after input validation. The Windows MSVC C17 construction build completed (exit 0). This extends the existing dialogue JSONL path; C50/C60 remain open, C70 acceptance remains open, and functional checks, QC and QA remain NOT_RUN.
 
 Natural free-text discourse replies now resume the originating question when exactly one free-text question is open, even if unrelated typed questions remain pending. If multiple free-text questions are open, the shared path lists their IDs and asks which one the reply addresses. The shared question lookup, rerun and draft-message paths preserve the reply's source range and context. The Windows MSVC C17 construction build is the construction step for this change; C50/C60 and C70 acceptance remain open, and functional checks, QC and QA remain NOT_RUN.

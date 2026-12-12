@@ -814,6 +814,7 @@ typedef struct {
 static unsigned contextual_question_features(const RequestContext *ctx)
 {
     unsigned features=0u;
+    if (ctx->grammar>=MD_INPUT_C70_R109) features|=MD_LANGUAGE_CONTEXT_TIME_QUESTION;
     if (ctx->grammar>=MD_INPUT_C70_R110) features|=MD_LANGUAGE_CONTEXT_REASON_QUESTION;
     if (ctx->grammar>=MD_INPUT_C70_R111) features|=MD_LANGUAGE_CONTEXT_MANNER_QUESTION;
     return features;
