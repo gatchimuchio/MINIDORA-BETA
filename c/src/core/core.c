@@ -14594,7 +14594,10 @@ static bool equal_chat_span(const ChatSource *a, MdChatSpan x, const ChatSource 
 
 static bool comparison_meaning_for_grammar(const char *source,size_t bytes,
                                            MdInputGrammar grammar,MdLanguageMeaning *out) {
-    return md_input_profile(grammar).verb_role_meaning ?
+    MdInputProfile profile=md_input_profile(grammar);
+    if (profile.verb_profile_type_refinement)
+        return md_language_comparison_meaning_with_verb_profile_refinement(source,bytes,out);
+    return profile.verb_role_meaning ?
            md_language_comparison_meaning_with_verb_roles(source,bytes,out) :
            md_language_comparison_meaning(source,bytes,out);
 }

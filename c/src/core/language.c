@@ -442,7 +442,8 @@ typedef struct {
     bool negative;
     bool extended, dictionary_modifiers, contextual, contextual_omissions;
     bool lexical_entities, semantic_roles, contextual_verb_selection;
-    bool verb_argument_profiles, verb_profile_link_constraints, aspectual, noun_morphology, opaque_nouns;
+    bool verb_argument_profiles, verb_profile_link_constraints, verb_profile_type_refinement;
+    bool aspectual, noun_morphology, opaque_nouns;
     bool mixed_script_nominals, reader_commas, argument_subtypes, transport_entry, japanese_entry;
     bool composite_predicates, multiword_predicates, separable_multiword_predicates;
     bool site_topic, verbal_aspect, locative_references, strict_role_proof;
@@ -472,6 +473,7 @@ static Clause clause_from_language_options(const MdLanguageOptions *options) {
         .contextual_verb_selection=options->contextual_verb_selection,
         .verb_argument_profiles=options->verb_argument_profiles,
         .verb_profile_link_constraints=options->verb_profile_link_constraints,
+        .verb_profile_type_refinement=options->verb_profile_type_refinement,
         .aspectual=options->aspectual,
         .argument_subtypes=options->argument_subtypes,
         .transport_entry=options->transport_entry,
@@ -2048,7 +2050,15 @@ static Verb verb_argument_frame(const Clause *clause) {
     const VerbRoleProfile *profile = verb_role_profile(frame.en);
     if (!profile) return frame;
     if (!frame.subject_types) frame.subject_types = profile->subject_types;
+    else if (clause->verb_profile_type_refinement && profile->subject_types) {
+        unsigned overlap=frame.subject_types & profile->subject_types;
+        if (overlap) frame.subject_types=overlap;
+    }
     if (!frame.object_types) frame.object_types = profile->object_types;
+    else if (clause->verb_profile_type_refinement && profile->object_types) {
+        unsigned overlap=frame.object_types & profile->object_types;
+        if (overlap) frame.object_types=overlap;
+    }
     const unsigned linked = ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_INTERLOCUTOR|ARG_SOURCE;
     if (!(frame.roles & linked)) {
         frame.roles |= profile->roles;
@@ -2057,11 +2067,15 @@ static Verb verb_argument_frame(const Clause *clause) {
             frame.link_types = profile->link_types;
             frame.double_object = profile->double_object;
         }
-    } else if (clause->verb_profile_link_constraints &&
+    } else if ((clause->verb_profile_link_constraints || clause->verb_profile_type_refinement) &&
                (frame.roles & linked) == (profile->roles & linked) &&
                (frame.roles & linked) != 0u && frame.link && profile->link &&
-               !strcmp(frame.link,profile->link) && !frame.link_types) {
-        frame.link_types = profile->link_types;
+               !strcmp(frame.link,profile->link)) {
+        if (!frame.link_types) frame.link_types=profile->link_types;
+        else if (clause->verb_profile_type_refinement && profile->link_types) {
+            unsigned overlap=frame.link_types & profile->link_types;
+            if (overlap) frame.link_types=overlap;
+        }
     }
     return frame;
 }
@@ -4121,6 +4135,7 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                     .contextual_verb_selection=options->contextual_verb_selection,
                     .verb_argument_profiles=options->verb_argument_profiles,
                     .verb_profile_link_constraints=options->verb_profile_link_constraints,
+                    .verb_profile_type_refinement=options->verb_profile_type_refinement,
                     .noun_morphology=options->noun_morphology,
                     .argument_subtypes=options->argument_subtypes,.transport_entry=options->transport_entry,
                     .strict_role_proof=options->strict_role_proof,
@@ -7135,6 +7150,7 @@ static MdLanguageOptions dialogue_grammar(void) {
         .extended=true,.contextual=true,.semantic_roles=true,.common_role_resolution=true,
         .cross_sentence_role_resolution=true,.contextual_verb_selection=true,.verb_argument_profiles=true,
         .verb_profile_link_constraints=true,
+        .verb_profile_type_refinement=true,
         .aspectual=true,
         .reader_commas=true,.conditional_inflection=true,.composite_predicates=true,
         .nominal_relations=true,.nominal_relation_chains=true,.noun_morphology=true,
@@ -7163,7 +7179,8 @@ static bool parse_conversation_statement(const char *source, size_t bytes,
     return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
 }
 
-static MdLanguageOptions meaning_grammar(bool strict_role_proof,bool verb_argument_profiles) {
+static MdLanguageOptions meaning_grammar(bool strict_role_proof,bool verb_argument_profiles,
+                                         bool verb_profile_type_refinement) {
     MdLanguageOptions grammar = {
         .extended=true,.contextual=true,.discourse=true,.semantic_roles=true,.aspectual=true,
         .noun_morphology=true,.grounded_references=true,.temporal_evidence=true,.reader_commas=true,
@@ -7172,6 +7189,7 @@ static MdLanguageOptions meaning_grammar(bool strict_role_proof,bool verb_argume
         .nominal_relation_chains=true,.predicative_aspect=true,
         .verb_argument_profiles=verb_argument_profiles,
         .verb_profile_link_constraints=verb_argument_profiles,
+        .verb_profile_type_refinement=verb_profile_type_refinement,
         .strict_role_proof=strict_role_proof
     };
     return grammar;
@@ -7309,10 +7327,12 @@ static bool meaning_anchors(MdLanguageMeaning *meaning, const Clause *clause,
 }
 
 static bool language_meaning(const char *source, size_t bytes, bool comparison,
-                             bool verb_argument_profiles, MdLanguageMeaning *out) {
+                             bool verb_argument_profiles, bool verb_profile_type_refinement,
+                             MdLanguageMeaning *out) {
     if (!out) return false;
     *out = (MdLanguageMeaning){0};
-    MdLanguageOptions grammar = meaning_grammar(comparison,verb_argument_profiles);
+    MdLanguageOptions grammar = meaning_grammar(comparison,verb_argument_profiles,
+                                                verb_profile_type_refinement);
     ParsedConversationStatement parsed;
     if (!parse_conversation_statement(source,bytes,&grammar,&parsed)) return false;
     Slice input = parsed.input;
@@ -7379,7 +7399,7 @@ static bool language_meaning(const char *source, size_t bytes, bool comparison,
 }
 
 bool md_language_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
-    return language_meaning(source,bytes,false,false,out);
+    return language_meaning(source,bytes,false,false,false,out);
 }
 
 static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool english, bool first,
@@ -8001,12 +8021,17 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
 }
 
 bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
-    return language_meaning(source,bytes,true,false,out);
+    return language_meaning(source,bytes,true,false,false,out);
 }
 
 bool md_language_comparison_meaning_with_verb_roles(const char *source, size_t bytes,
                                                     MdLanguageMeaning *out) {
-    return language_meaning(source,bytes,true,true,out);
+    return language_meaning(source,bytes,true,true,false,out);
+}
+
+bool md_language_comparison_meaning_with_verb_profile_refinement(const char *source, size_t bytes,
+                                                                  MdLanguageMeaning *out) {
+    return language_meaning(source,bytes,true,true,true,out);
 }
 
 MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right) {
@@ -8326,11 +8351,13 @@ static bool english_interaction(Slice whole, const MdLanguageOptions *grammar, I
 }
 
 static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, bool verb_argument_profiles,
-                                        bool verb_profile_link_constraints, Interaction *out) {
+                                        bool verb_profile_link_constraints,
+                                        bool verb_profile_type_refinement, Interaction *out) {
     Clause c = {.verb=verb,.contextual=true,.semantic_roles=true,.aspectual=true,
                 .reader_commas=true,.interaction_activity=true,.dialogue_references=true,
                 .verb_argument_profiles=verb_argument_profiles,
-                .verb_profile_link_constraints=verb_profile_link_constraints};
+                .verb_profile_link_constraints=verb_profile_link_constraints,
+                .verb_profile_type_refinement=verb_profile_type_refinement};
     if (!japanese_participants(prefix,NULL,&c) || present(&c.site) || c.manner ||
         (present(&c.location) && c.adjunct != ARG_RECIPIENT))
         return false;
@@ -8373,7 +8400,8 @@ static bool dialogue_japanese_arguments(Slice prefix, const Verb *verb, bool ver
 }
 
 static bool japanese_checkin(Slice body, bool verb_argument_profiles,
-                             bool verb_profile_link_constraints, Interaction *out) {
+                             bool verb_profile_link_constraints,
+                             bool verb_profile_type_refinement, Interaction *out) {
     Tense tense = PRESENT;
     if (!consume_suffix(&body,"です") && !consume_suffix(&body,"だ")) {
         if (consume_suffix(&body,"でした") || consume_suffix(&body,"だった")) tense = PAST;
@@ -8383,7 +8411,8 @@ static bool japanese_checkin(Slice body, bool verb_argument_profiles,
     if (wellbeing) (void)consume_suffix(&prefix,"お");
     else if (!consume_suffix(&prefix,"どう")) return false;
     if (!dialogue_japanese_arguments(prefix,NULL,verb_argument_profiles,
-                                     verb_profile_link_constraints,out) ||
+                                     verb_profile_link_constraints,
+                                     verb_profile_type_refinement,out) ||
         (out->subject != MD_LANGUAGE_SUBJECT_UNSTATED && out->subject != MD_LANGUAGE_SUBJECT_ADDRESSEE) ||
         (!wellbeing && !out->actor.bytes && !out->time) ||
         future_time(out->time) || (past_time(out->time) && tense != PAST)) return false;
@@ -8397,7 +8426,8 @@ static bool japanese_checkin(Slice body, bool verb_argument_profiles,
 }
 
 static bool japanese_conversation(Slice body, bool question, bool verb_argument_profiles,
-                                  bool verb_profile_link_constraints, Interaction *out) {
+                                  bool verb_profile_link_constraints,
+                                  bool verb_profile_type_refinement, Interaction *out) {
     static const char *const benefactive[] = {"くれる","くれます"};
     static const char *const permission[] = {"いい","よい"};
     for (size_t i = 0; i < sizeof(contextual_verbs)/sizeof(*contextual_verbs); ++i) {
@@ -8446,7 +8476,8 @@ static bool japanese_conversation(Slice body, bool question, bool verb_argument_
         }
         Interaction trial = {0};
         if (!dialogue_japanese_arguments(prefix,verb,verb_argument_profiles,
-                                         verb_profile_link_constraints,&trial) || past_time(trial.time) ||
+                                         verb_profile_link_constraints,
+                                         verb_profile_type_refinement,&trial) || past_time(trial.time) ||
             future_time(trial.time) || (trial.subject != MD_LANGUAGE_SUBJECT_UNSTATED &&
             (listening ? trial.subject != MD_LANGUAGE_SUBJECT_ADDRESSEE : !is_speaker(trial.subject))) ||
             ((verb->flags & VB_DIALOGUE_CONTINUE) && !trial.term.bytes))
@@ -8463,7 +8494,8 @@ static bool japanese_conversation(Slice body, bool question, bool verb_argument_
 }
 
 static bool japanese_interaction(Slice text, bool verb_argument_profiles,
-                                 bool verb_profile_link_constraints, Interaction *out) {
+                                 bool verb_profile_link_constraints,
+                                 bool verb_profile_type_refinement, Interaction *out) {
     bool question = consume_suffix(&text,"？") || consume_suffix(&text,"?");
     if (!question) {
         if (!consume_suffix(&text,"。") && !consume_suffix(&text,"！"))
@@ -8472,9 +8504,11 @@ static bool japanese_interaction(Slice text, bool verb_argument_profiles,
     if (consume_suffix(&text,"か")) question = true;
     text = trim(text);
     return (question && japanese_checkin(text,verb_argument_profiles,
-                                         verb_profile_link_constraints,out)) ||
+                                         verb_profile_link_constraints,
+                                         verb_profile_type_refinement,out)) ||
            japanese_conversation(text,question,verb_argument_profiles,
-                                 verb_profile_link_constraints,out);
+                                 verb_profile_link_constraints,
+                                 verb_profile_type_refinement,out);
 }
 
 static bool next_step_question(Slice q)
@@ -8852,7 +8886,8 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
     if (!english) {
         result = (Interaction){0};
         if (!japanese_interaction(input,grammar.verb_argument_profiles,
-                                  grammar.verb_profile_link_constraints,&result) &&
+                                  grammar.verb_profile_link_constraints,
+                                  grammar.verb_profile_type_refinement,&result) &&
             !dialogue_activity(input,&grammar,&english,&result))
             return false;
     }

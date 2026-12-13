@@ -90,6 +90,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R73] = MD_INPUT_VERSION_C50_R73,
     [MD_INPUT_C50_R74] = MD_INPUT_VERSION_C50_R74,
     [MD_INPUT_C50_R75] = MD_INPUT_VERSION_C50_R75,
+    [MD_INPUT_C50_R76] = MD_INPUT_VERSION_C50_R76,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -255,6 +256,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R170] = MD_INPUT_VERSION_C70_R170,
     [MD_INPUT_C70_R171] = MD_INPUT_VERSION_C70_R171,
     [MD_INPUT_C70_R172] = MD_INPUT_VERSION_C70_R172,
+    [MD_INPUT_C70_R173] = MD_INPUT_VERSION_C70_R173,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1902,6 +1904,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .contextual_verb_selection=c50_shared_language || (c70 && c70_revision>=97u),
         .verb_argument_profiles=(c50 && grammar>=MD_INPUT_C50_R40) || (c70 && c70_revision>=79u),
         .verb_profile_link_constraints=(c50 && c50_revision>=75u) || (c70 && c70_revision>=172u),
+        .verb_profile_type_refinement=(c50 && c50_revision>=76u) || (c70 && c70_revision>=173u),
         .discourse=grammar>=MD_INPUT_C50_R5,
         .semantic_roles=grammar>=MD_INPUT_C50_R6,
         .opaque_nouns=shared_c50_unknown_nouns,
@@ -1953,6 +1956,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.exact_text_organization=(c50 && grammar>=MD_INPUT_C50_R47) || (c70 && c70_revision>=145u);
     profile.typed_quantities=(c50 && grammar>=MD_INPUT_C50_R48) || (c70 && c70_revision>=146u);
     profile.verb_role_meaning=(c50 && grammar>=MD_INPUT_C50_R53) || (c70 && c70_revision>=151u);
+    profile.verb_profile_type_refinement=(c50 && c50_revision>=76u) || (c70 && c70_revision>=173u);
     profile.contextual_result_selection=(c50 && grammar>=MD_INPUT_C50_R61) || (c70 && c70_revision>=116u);
     profile.explicit_web_request=(c50 && grammar>=MD_INPUT_C50_R66) || (c70 && c70_revision>=51u);
     profile.routed_web_retrieval=(c50 && grammar>=MD_INPUT_C50_R65) || (c70 && c70_revision>=52u);

@@ -100,6 +100,7 @@ typedef struct {
     bool contextual_verb_selection; /* Prefer verb frames supported by explicit semantic roles. */
     bool verb_argument_profiles; /* Fill unspecified verb roles from the pinned shared frame projection. */
     bool verb_profile_link_constraints; /* Fill missing link constraints when an explicit role and link match. */
+    bool verb_profile_type_refinement; /* Narrow explicit role types by an overlapping pinned profile. */
     bool aspectual; /* Enable R7 aspect and clause-local context. */
     bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
     bool partial_disjunctions; /* Preserve OR alternatives in partial translation. */
@@ -320,6 +321,8 @@ bool md_language_polar_question(const char *source, size_t bytes);
 bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out);
 bool md_language_comparison_meaning_with_verb_roles(const char *source, size_t bytes,
                                                     MdLanguageMeaning *out);
+bool md_language_comparison_meaning_with_verb_profile_refinement(const char *source, size_t bytes,
+                                                                  MdLanguageMeaning *out);
 MdLanguageMeaningMatch md_language_match_meanings(const MdLanguageMeaning *left, const MdLanguageMeaning *right);
 
 /* Type mask for a whole built-in noun label. Unrecognized or conflicting
