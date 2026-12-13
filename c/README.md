@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50/C70 input now preserves long colon-delimited free-text targets as one original span when the shared lexer reaches its 128-token budget; the header and target continue through the same versioned parser without phrase-specific routes. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C60 now shares one 10-second monotonic deadline across all web acquisitions started by a session request, including redirects and automatic topic, research, and news retrieval. No later network request starts after the deadline; the acquisition remains unresolved and independent local work can continue. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r76 and C70.r173 refine explicit subject, object, and linked-role type constraints with the overlapping types in the pinned shared verb profile. A disjoint profile keeps the explicit frame unchanged; earlier grammar versions keep their recorded constraints. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

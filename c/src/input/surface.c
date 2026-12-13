@@ -60,6 +60,11 @@ static MdSurfaceProfile surface_profile(bool chat, bool dialogue, unsigned dialo
 
 enum { TOKEN_LIMIT = 128 };
 
+static bool surface_space(uint32_t c)
+{
+    return c==' ' || c=='\t' || c=='\r' || c=='\n' || c==0x3000u || c==0x00a0u;
+}
+
 static const Lexeme english[] = {
     {"add",ADD}, {"plus",SIGN_PLUS}, {"subtract",SUBTRACT}, {"minus",SIGN_MINUS},
     {"multiply",MULTIPLY}, {"times",MULTIPLY}, {"multiplied",PRODUCT},
@@ -836,8 +841,7 @@ static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_L
     while (at < n) {
         size_t start = at;
         uint32_t c = rune(source,&at);
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' ||
-            c == 0x3000u || c == 0x00a0u) continue;
+        if (surface_space(c)) continue;
         if (count == TOKEN_LIMIT) return 0;
         TokenKind kind = punctuation(c);
         const ChatLexeme *chat_word = NULL;
@@ -8448,19 +8452,41 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out);
 static bool dialogue_event_surface(const char *text,size_t bytes,const MdLanguageOptions *options,
                                    MdSurfaceDocument *out);
 
-static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
-                                     MdSurfaceDocument *out)
+static MdSurfaceSpan trimmed_source_span(const char *text,size_t begin,size_t end)
 {
-    bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
-    bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
-    bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
-    Token tokens[TOKEN_LIMIT];
-    Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
+    while (begin<end) {
+        size_t next=begin;
+        if (!surface_space(rune(text,&next))) break;
+        begin=next;
+    }
+    size_t last=begin,at=begin;
+    while (at<end) {
+        size_t next=at;
+        uint32_t c=rune(text,&next);
+        if (!surface_space(c)) last=next;
+        at=next;
+    }
+    return (MdSurfaceSpan){begin,last};
+}
+
+static Token raw_source_token(const char *text,size_t bytes,MdSurfaceSpan source)
+{
+    size_t at=source.begin;
+    uint32_t close=closing_quote(rune(text,&at));
+    if (close) {
+        MdSurfaceSpan content;
+        size_t quote_end=at;
+        if (read_quote(text,bytes,&quote_end,close,QUOTE_FLAT,&content) &&
+            trimmed_source_span(text,quote_end,source.end).begin==source.end)
+            return (Token){QUOTE,content,{source.begin,quote_end},NULL};
+    }
+    return (Token){UNKNOWN,source,source,NULL};
+}
+
+static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProfile profile,
+                                     Cursor input,MdSurfaceDocument *out)
+{
     bool multiline=memchr(text,'\n',bytes)!=NULL;
-    if (profile.c70_revision>=49u && multiline && marked_list(input,bytes,out)) return true;
-    input.end = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,
-                                   dialogue_r4,dialogue_r13,profile.c50_revision,profile.c70_revision);
-    if (!input.end) return false;
     if (profile.c70_revision>=125u && !multiline) {
         MdSurface rule={.span={0,bytes}};
         if (qualified_clause_with(input,bytes,&rule,explicit_rule_clause)) {
@@ -8487,6 +8513,57 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
         dialogue_event_surface(text,bytes,profile.language_options,out))
         return true;
     return leading_chat_action(input,bytes,out);
+}
+
+static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile profile,
+                                  Token tokens[TOKEN_LIMIT+2u],MdSurfaceDocument *out)
+{
+    bool raw_chat=profile.chat &&
+        ((profile.dialogue && profile.dialogue_revision>=19u) ||
+         profile.c50_revision>=42u || profile.c70_revision>=61u);
+    if (!raw_chat) return false;
+    bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
+    bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
+    bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
+    size_t at=0;
+    while (at<bytes) {
+        size_t delimiter=at;
+        uint32_t c=rune(text,&at);
+        if (c!=':' && c!=0xff1au) continue;
+        size_t count=tokenize_versioned(text,delimiter,tokens,true,profile.chat,profile.dialogue,
+            dialogue_r3,dialogue_r4,dialogue_r13,profile.c50_revision,profile.c70_revision);
+        if (!count) continue;
+        MdSurfaceSpan source=trimmed_source_span(text,at,bytes);
+        if (source.begin>=source.end) continue;
+        tokens[count++]=(Token){COMMA,{delimiter,at},{delimiter,at},NULL};
+        tokens[count++]=raw_source_token(text,bytes,source);
+        Cursor input={.source=text,.tokens=tokens,.end=count,.enhanced=true,.profile=profile};
+        MdSurfaceDocument candidate={0};
+        if (!parse_tokenized_document(text,bytes,profile,input,&candidate) || !candidate.count) continue;
+        bool chat=true;
+        for (size_t i=0;i<candidate.count;++i)
+            if (candidate.clauses[i].kind!=MD_SURFACE_CHAT) { chat=false; break; }
+        if (!chat) continue;
+        *out=candidate;
+        return true;
+    }
+    return false;
+}
+
+static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
+                                     MdSurfaceDocument *out)
+{
+    bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
+    bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
+    bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
+    Token tokens[TOKEN_LIMIT+2u];
+    Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
+    bool multiline=memchr(text,'\n',bytes)!=NULL;
+    if (profile.c70_revision>=49u && multiline && marked_list(input,bytes,out)) return true;
+    input.end = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,
+                                   dialogue_r4,dialogue_r13,profile.c50_revision,profile.c70_revision);
+    if (!input.end) return parse_raw_chat_source(text,bytes,profile,tokens,out);
+    return parse_tokenized_document(text,bytes,profile,input,out);
 }
 
 static bool parse_document(const char *text, size_t bytes, MdSurfaceProfile profile,
