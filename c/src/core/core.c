@@ -9292,12 +9292,19 @@ static MdStatus evaluate_context_result_selection(const RequestContext *ctx,cons
         find_context_result_arrays(&saved,value,0u,&arrays);
     }
     if (!arrays.matches) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
-    use_judgment(details,previous->id);
     if (arrays.matches>1u) { *reason="CONTEXT_SELECTION_AMBIGUOUS"; return MD_OK; }
     size_t count=children(&saved,arrays.node);
     if (!count) { *reason="CONTEXT_SELECTION_EMPTY"; return MD_OK; }
     if (ordinal>count) { *reason="CONTEXT_SELECTION_ITEM_NOT_FOUND"; return MD_OK; }
-    if (!ordinal && count!=1u) { *reason="CONTEXT_SELECTION_ITEM_REQUIRED"; return MD_OK; }
+    if (!ordinal && count!=1u) {
+        if (ctx->input_profile->surface.c70_revision>=177u) {
+            *reason="CONTEXT_SELECTION_NOT_APPLICABLE";
+            return MD_OK;
+        }
+        *reason="CONTEXT_SELECTION_ITEM_REQUIRED";
+        return MD_OK;
+    }
+    use_judgment(details,previous->id);
     int item=saved.nodes[arrays.node].child;
     for (size_t i=1u;i<(ordinal ? ordinal : 1u);++i) item=saved.nodes[item].next;
     MdWriter w={details->quote,0,sizeof details->quote,true};
