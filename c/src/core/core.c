@@ -16844,6 +16844,52 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
     return MD_OK;
 }
 
+static bool write_conversation_activity(DecisionDetails *details,const char *kind,const char *topic,const char *focus,
+                                        const char *statement,const char *reply_focus,
+                                        const MdLanguageInteraction *meaning,const char *origin,
+                                        size_t begin,size_t end)
+{
+    if (!details || !kind || !*kind || !topic || !*topic || !focus || !*focus || !statement || !*statement ||
+        !origin || begin>=end) return false;
+    MdWriter w={details->quote,0,sizeof details->quote,true};
+    md_write(&w,"{\"種別\":\"会話\",\"発話行為\":\"活動\",\"会話記述\":{\"種類\":");
+    md_quote_n(&w,kind,strlen(kind));
+    md_write(&w,",\"話題\":");
+    md_quote_n(&w,topic,strlen(topic));
+    md_write(&w,",\"焦点\":");
+    md_quote_n(&w,focus,strlen(focus));
+    md_write(&w,",\"発話\":");
+    md_quote_n(&w,statement,strlen(statement));
+    if (reply_focus) {
+        md_write(&w,",\"返信焦点\":");
+        md_quote_n(&w,reply_focus,strlen(reply_focus));
+    }
+    if (meaning) {
+        const char *tense=meaning->tense==MD_LANGUAGE_TENSE_PAST ? "過去" :
+                          meaning->tense==MD_LANGUAGE_TENSE_FUTURE ? "未来" : "現在";
+        md_write(&w,",\"時制\":");
+        md_quote_n(&w,tense,strlen(tense));
+        md_write(&w,meaning->negative ? ",\"否定\":true" : ",\"否定\":false");
+        md_write(&w,meaning->ability ? ",\"能力\":true" : ",\"能力\":false");
+        if (meaning->time) {
+            md_write(&w,",\"時点\":");
+            md_quote_n(&w,meaning->time,strlen(meaning->time));
+        }
+        if (meaning->label) {
+            md_write(&w,",\"述語ラベル\":");
+            md_quote_n(&w,meaning->label,strlen(meaning->label));
+        }
+        if (meaning->label_english) {
+            md_write(&w,",\"述語ラベル英語\":");
+            md_quote_n(&w,meaning->label_english,strlen(meaning->label_english));
+        }
+    }
+    md_write(&w,"}");
+    if (!write_conversation_origin(&w,origin,begin,end)) return false;
+    md_write(&w,"}");
+    return w.ok;
+}
+
 static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int op,
                                  MdLanguageInteractionKind expected, DecisionDetails *d,
                                  const char **reason) {
@@ -16857,8 +16903,6 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
            act.kind==expected)) ||
         !str_is(j,lang,act.source_english ? "en" : "ja")) return MD_REJECTED;
     const bool english = act.source_english;
-    const bool has_counterpart = act.counterpart_source.begin < act.counterpart_source.end &&
-                                 act.counterpart_source.end <= end-begin;
     d->locale = j->nodes[lang].text;
     ConversationReport report = {0};
     if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN) {
@@ -16870,6 +16914,34 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
             report = (ConversationReport){.ambiguous = true};
     }
 
+    if (act.kind == MD_LANGUAGE_INTERACTION_ACTIVITY) {
+        char excerpt[257]={0},focus[257]={0},counterpart[257]={0};
+        const char *source=ctx->source+begin;
+        size_t source_bytes=end-begin;
+        conversation_excerpt(excerpt,source,source_bytes);
+        const char *topic=excerpt,*focus_text=excerpt,*reply_focus=NULL;
+        if (act.term_source.begin<act.term_source.end && act.term_source.end<=source_bytes) {
+            conversation_excerpt(focus,source+act.term_source.begin,act.term_source.end-act.term_source.begin);
+            if (focus[0]) topic=focus_text=focus;
+        } else if (act.label) topic=focus_text=act.label;
+        if (act.counterpart_source.begin<act.counterpart_source.end &&
+            act.counterpart_source.end<=source_bytes) {
+            conversation_excerpt(counterpart,source+act.counterpart_source.begin,
+                                 act.counterpart_source.end-act.counterpart_source.begin);
+            if (counterpart[0]) reply_focus=counterpart;
+        }
+        *reason="CHAT_ACTIVITY";
+        return write_conversation_activity(d,"活動",topic,focus_text,excerpt,reply_focus,&act,
+                                           ctx->oid,begin,end) ? MD_OK : MD_ERROR;
+    }
+    if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN && report.judgment) {
+        use_judgment(d,report.judgment);
+        *reason="CHAT_CONTINUED";
+        return write_conversation_activity(d,report.activity ? "活動" : "状態",
+                                           report.excerpt,report.excerpt,report.excerpt,NULL,NULL,
+                                           report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
+    }
+
     const char *prompt;
     char text[800] = {0};
     MdWriter message = {text,0,sizeof(text),true};
@@ -16877,52 +16949,6 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
         prompt = english ? "I’m here and ready to talk. How are things going for you?" :
                            "お話しできます。最近はいかがですか？";
         *reason = "CHAT_CHECKIN";
-    } else if (act.kind == MD_LANGUAGE_INTERACTION_ACTIVITY) {
-        char excerpt[257] = {0};
-        conversation_excerpt(excerpt,ctx->source+begin,end-begin);
-        if (excerpt[0]) {
-            md_write(&message,english ? "You mentioned “" : "「");
-            md_write(&message,excerpt);
-            md_write(&message,english ? "”. " : "」ということですね。");
-        }
-        if (act.negative || act.ability) {
-            prompt = english ? "What would you like to do next? Tell me what you’d like to discuss." :
-                               "これからどうしたいか、話したいところから聞かせてください。";
-        } else if (act.tense == MD_LANGUAGE_TENSE_FUTURE) {
-            prompt = english ? "What are you thinking about for it so far? I can listen if you’d like to talk." :
-                               "これからのことについて、考えていることを聞かせてください。";
-        } else if (has_counterpart) {
-            prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
-                (english ? "How did things go with them? Tell me what you’d like to talk about." :
-                           "その方とのことはどうでしたか？ 話したいところから聞かせてください。") :
-                (english ? "How are things with them? I can listen if you’d like to talk about it." :
-                           "その方とのことはどんな様子ですか？ 話したいことがあれば聞かせてください。");
-        } else {
-            prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
-                (english ? "How did it go? Tell me what you’d like to talk about." :
-                           "どうでしたか？ 話したいところから聞かせてください。") :
-                (english ? "How is it going? I can listen if you’d like to talk about it." :
-                           "どんな様子ですか？ 話したいことがあれば聞かせてください。");
-        }
-        *reason = "CHAT_ACTIVITY";
-    } else if (report.judgment) {
-        const char *label = english ? report.english_label : report.label;
-        if ((report.activity || report.negative) && report.excerpt[0]) {
-            md_write(&message,english ? "Earlier you said “" : "先ほどの「");
-            md_write(&message,report.excerpt);
-            md_write(&message,english ? "”. " : "」のお話ですね。");
-        } else if (!report.activity && !report.negative && label) {
-            md_write(&message,english ? "You mentioned feeling " : "先ほどの「");
-            md_write(&message,label);
-            md_write(&message,english ? ". " : "」のお話ですね。");
-        }
-        prompt = report.activity ?
-            (english ? "Which part would you like to talk about?" :
-                       "どのあたりから話しましょうか？") :
-            (english ? "What would you like to tell me about how you’ve been feeling?" :
-                       "そのときのこと、話せるところから聞かせてください。");
-        use_judgment(d,report.judgment);
-        *reason = "CHAT_CONTINUED";
     } else {
         prompt = report.ambiguous ?
             (english ? "Which earlier topic would you like to talk about?" :
@@ -16937,10 +16963,6 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
     MdWriter output = {d->quote,0,sizeof(d->quote),true};
     md_write(&output,"{\"種別\":\"文\",\"本文\":");
     md_quote_n(&output,text,message.len);
-    if (report.judgment && !write_conversation_origin(&output,report.origin,report.begin,report.end))
-        return MD_ERROR;
-    if (act.kind == MD_LANGUAGE_INTERACTION_ACTIVITY &&
-        !write_conversation_origin(&output,ctx->oid,begin,end)) return MD_ERROR;
     md_write(&output,"}");
     return output.ok ? MD_OK : MD_ERROR;
 }

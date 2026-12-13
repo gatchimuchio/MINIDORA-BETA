@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 activity and contextual follow-up now use the existing typed conversation result block. Core retains source references, tense, polarity, ability, time, and counterpart fields while leaving response rendering to the shared output path; activity-specific prompt branches were removed from Core. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r83 and C70.r220 rank shared surface candidates by source coverage before structural preference, preventing a fully typed partial parse from replacing a candidate that preserves more of the user's input. Earlier saved grammar versions retain their recorded ranking. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Session submission and saved-state restoration derive C50 and C70 behavior gates from `MdInputProfile` instead of comparing grammar enum values across the session path. C50.r82 and C70.r178 leave omitted Japanese compound-clause subjects unresolved during surface parsing so the existing discourse and verb-role resolver can select among prior participants; earlier grammar versions retain their recorded parse behavior. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
