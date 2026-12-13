@@ -11853,6 +11853,31 @@ static void surface_consider_parser(SurfaceCapabilityParser parse,const char *te
         surface_consider_candidate(&candidate,bytes,best,best_shape,found);
 }
 
+static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
+                                      MdSurfaceDocument *out)
+{
+    if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT) return false;
+    MdSurfaceDocument best={0},candidate={0};
+    SurfaceCandidate best_shape={0};
+    bool found=false;
+    if (parse_document_versioned(text,bytes,profile,&candidate))
+        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found);
+
+    static const struct { bool chat,dialogue; } earlier_profiles[]={
+        {false,false},{true,false},{true,true}
+    };
+    for (size_t i=0;i<sizeof earlier_profiles/sizeof *earlier_profiles;++i) {
+        MdSurfaceProfile earlier=surface_profile(earlier_profiles[i].chat,
+                                                 earlier_profiles[i].dialogue,0u,0u);
+        candidate=(MdSurfaceDocument){0};
+        if (parse_document_versioned(text,bytes,earlier,&candidate))
+            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found);
+    }
+    if (!found) return false;
+    *out=best;
+    return true;
+}
+
 static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
                                           MdSurfaceDocument *out)
 {
@@ -11934,6 +11959,8 @@ bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile p
     }
     if (profile.c70_revision>=5u)
         return parse_c70_legacy(text,bytes,profile.c70_revision,out);
+    if (profile.c50_revision>=81u)
+        return parse_c50_document_unified(text,bytes,profile,out);
     return parse_document(text,bytes,profile,out);
 }
 
