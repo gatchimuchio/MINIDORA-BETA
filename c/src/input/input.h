@@ -276,6 +276,7 @@ typedef struct {
 
 typedef struct {
     MdInputGrammar grammar;
+    unsigned core_c50_revision; /* C70 inherits the completed C50 core contract. */
     MdLanguageOptions language;
     MdSurfaceProfile surface;
     const char *language_data_version;

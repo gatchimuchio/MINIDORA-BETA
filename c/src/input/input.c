@@ -1863,6 +1863,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     bool c70=grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_CURRENT;
     unsigned c50_revision=c50 ? (unsigned)(grammar-MD_INPUT_C50_R1)+1u : 0u;
     unsigned c70_revision=c70 ? grammar_revision(grammar) : 0u;
+    profile.core_c50_revision=c50 ? c50_revision :
+                              c70 ? (unsigned)(MD_INPUT_C50_LAST-MD_INPUT_C50_R1)+1u : 0u;
     bool c50_shared_language=c50 && grammar>=MD_INPUT_C50_R42;
     bool c50_compositional_completion=c50 && grammar>=MD_INPUT_C50_R45;
     unsigned contextual_questions=0u;

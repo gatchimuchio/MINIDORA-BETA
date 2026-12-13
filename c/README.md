@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The core now reads version gates from `MdInputProfile`: C70 carries the C50 core baseline while retaining its own active revision, and source selection, saved-context restoration, and specialized processing use that same profile. This removes 338 direct C50/C70 enum comparisons from core logic while preserving their recorded thresholds. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 The active input profile now selects the chat language-data version together with its grammar, and the core consumes that shared value for language operations. This keeps saved input revisions bound to their recorded lexical and sense assets without a second revision switch. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r71 sends ordinary activity and observation parsing through the same versioned language profile as the request. Earlier C50 revisions and C70 keep their recorded grammar behavior. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
