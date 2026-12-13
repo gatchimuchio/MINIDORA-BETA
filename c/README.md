@@ -1,6 +1,8 @@
 # MINIDORA C17
 
-C70 r168 resolves current ordinary-input candidates with one structural rule: a complete typed parse wins, otherwise the parser preserves more recognized clauses and then the candidate with more bound meaning. This replaces per-operation precedence branches for current input; r1-r167 retain their recorded grammar behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+C50/C60/C70 r169 now rank ordinary chat, contextual selection, registered capabilities, and historical recognizers through one shared structural candidate rule. Previously saved inputs keep the r168 interpretation. The Windows MSVC C17 construction build completed with exit 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
+C70 r168 first added structural comparison between current and legacy surface parses, while registered capability parsers still returned before that comparison. r169 brings those parsers into the same candidate set; r1-r168 retain their recorded grammar behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C70 r167 routes contextual follow-up questions through the typed prior-source path when the latest context is retrieved evidence. The shared verb-role answer retains a citation to the matching source span and refuses expired external evidence; r166 and earlier keep their recorded behavior. The Windows MSVC C17 construction build completed (exit 0); functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
