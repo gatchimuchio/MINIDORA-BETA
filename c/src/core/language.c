@@ -7042,29 +7042,7 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
 }
 
 static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const char **lemma) {
-    if (!form.text || form.bytes < 4u || form.bytes >= 32u || !options) return false;
-    char candidates[3][32] = {{0}};
-    size_t candidate_count = 0;
-    if (form.bytes > 4u && folded(slice(form.text+form.bytes-4u,4u),"ying")) {
-        size_t stem = form.bytes-4u;
-        memcpy(candidates[candidate_count],form.text,stem);
-        memcpy(candidates[candidate_count]+stem,"ie",3u);
-        ++candidate_count;
-    } else if (folded(slice(form.text+form.bytes-3u,3u),"ing")) {
-        size_t stem = form.bytes-3u;
-        memcpy(candidates[candidate_count],form.text,stem);
-        candidates[candidate_count++][stem] = '\0';
-        if (stem+1u < sizeof(candidates[0])) {
-            memcpy(candidates[candidate_count],form.text,stem);
-            candidates[candidate_count][stem] = 'e';
-            candidates[candidate_count++][stem+1u] = '\0';
-        }
-        if (stem > 1u && form.text[stem-1u] == form.text[stem-2u]) {
-            memcpy(candidates[candidate_count],form.text,stem-1u);
-            candidates[candidate_count++][stem-1u] = '\0';
-        }
-    } else return false;
-
+    if (!form.text || !form.bytes || form.bytes >= ENGLISH_VERB_FORM_CAPACITY || !options) return false;
     Clause profile = {.extended=options->extended,.contextual=options->contextual,
                       .semantic_roles=options->semantic_roles,
                       .verb_argument_profiles=options->verb_argument_profiles,.aspectual=options->aspectual,
@@ -7075,12 +7053,12 @@ static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const cha
     size_t count = 0;
     const Verb *inventory = clause_verbs(&profile,&count), *found = NULL;
     for (size_t i = 0; i < count; ++i) {
-        if (!verb_available(&profile,&inventory[i],true)) continue;
-        for (size_t j = 0; j < candidate_count; ++j) {
-            if (!folded(slice(candidates[j],strlen(candidates[j])),inventory[i].en)) continue;
-            if (found && strcmp(found->en,inventory[i].en)) return false;
-            found = &inventory[i];
-        }
+        if (!verb_available(&profile,&inventory[i],true) || english_multiword_lemma(inventory[i].en)) continue;
+        char progressive[ENGLISH_VERB_FORM_CAPACITY];
+        english_progressive(progressive,&inventory[i]);
+        if (!progressive[0] || !folded(form,progressive)) continue;
+        if (found && strcmp(found->en,inventory[i].en)) return false;
+        found = &inventory[i];
     }
     if (!found) return false;
     *lemma = found->en;
