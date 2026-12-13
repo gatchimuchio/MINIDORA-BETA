@@ -11165,17 +11165,11 @@ static bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocu
     return true;
 }
 
-static bool parse_modern_document_current(const char *text,size_t bytes,unsigned revision,
-                                          bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
-                                          bool normalized_greeting,const MdLanguageOptions *language_options,
+static bool parse_modern_document_current(const char *text,size_t bytes,MdSurfaceProfile profile,
                                           MdSurfaceDocument *out)
 {
     MdSurfaceDocument current={0},legacy={0};
-    unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
-    MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
-    profile.normalized_dialogue=normalized_dialogue;
-    profile.normalized_greeting=normalized_greeting;
-    profile.language_options=language_options;
+    unsigned revision=profile.c70_revision;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
@@ -11216,28 +11210,18 @@ static bool parse_modern_document_current(const char *text,size_t bytes,unsigned
     return true;
 }
 
-static bool parse_modern_document_unified(const char *text,size_t bytes,unsigned revision,
-                                          bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
-                                          bool normalized_greeting,const MdLanguageOptions *language_options,
+static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
                                           MdSurfaceDocument *out);
 
-static bool parse_modern_document_versioned(const char *text,size_t bytes,unsigned revision,
-                                            bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
-                                            bool normalized_greeting,const MdLanguageOptions *language_options,
+static bool parse_modern_document_versioned(const char *text,size_t bytes,MdSurfaceProfile profile,
                                             MdSurfaceDocument *out)
 {
+    unsigned revision=profile.c70_revision;
     if (revision>=169u)
-        return parse_modern_document_unified(text,bytes,revision,dialogue_r35,dialogue_r36,
-                                             normalized_dialogue,normalized_greeting,language_options,out);
+        return parse_modern_document_unified(text,bytes,profile,out);
     if (revision>=168u)
-        return parse_modern_document_current(text,bytes,revision,dialogue_r35,dialogue_r36,
-                                             normalized_dialogue,normalized_greeting,language_options,out);
+        return parse_modern_document_current(text,bytes,profile,out);
     MdSurfaceDocument request;
-    unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
-    MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
-    profile.normalized_dialogue=normalized_dialogue;
-    profile.normalized_greeting=normalized_greeting;
-    profile.language_options=language_options;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
     if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
@@ -11316,7 +11300,8 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
 
 static bool parse_modern_document(const char *text,size_t bytes,unsigned revision,MdSurfaceDocument *out)
 {
-    return parse_modern_document_versioned(text,bytes,revision,false,false,false,false,NULL,out);
+    MdSurfaceProfile profile=surface_profile(true,true,34u,revision);
+    return parse_modern_document_versioned(text,bytes,profile,out);
 }
 
 static bool md_surface_parse_c70_r49(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -11684,20 +11669,13 @@ static void surface_consider_parser(SurfaceCapabilityParser parse,const char *te
         surface_consider_candidate(&candidate,bytes,best,best_shape,found);
 }
 
-static bool parse_modern_document_unified(const char *text,size_t bytes,unsigned revision,
-                                          bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
-                                          bool normalized_greeting,const MdLanguageOptions *language_options,
+static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
                                           MdSurfaceDocument *out)
 {
     if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT) return false;
+    unsigned revision=profile.c70_revision;
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
-
-    unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
-    MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
-    profile.normalized_dialogue=normalized_dialogue;
-    profile.normalized_greeting=normalized_greeting;
-    profile.language_options=language_options;
 
     MdSurfaceDocument best={0},candidate={0};
     SurfaceCandidate best_shape={0};
@@ -11766,11 +11744,7 @@ bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile p
         (profile.c70_revision && (!profile.chat || !profile.dialogue || profile.dialogue_revision<34u)))
         return false;
     if (profile.c70_revision>=49u) {
-        bool dialogue_r35=profile.dialogue_revision>=35u;
-        bool dialogue_r36=profile.dialogue_revision>=36u;
-        if (!parse_modern_document_versioned(text,bytes,profile.c70_revision,
-                                             dialogue_r35,dialogue_r36,profile.normalized_dialogue,
-                                             profile.normalized_greeting,profile.language_options,out)) return false;
+        if (!parse_modern_document_versioned(text,bytes,profile,out)) return false;
         if (profile.c70_revision>=103u) merge_work_plan_definitions(text,out);
         return true;
     }
