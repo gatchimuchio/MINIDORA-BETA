@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r73 sends imperative conversions with `in` or `into` through the existing typed quantity parser, so they reach the same exact conversion core as question-form requests. Earlier C50 and C70 grammar revisions keep their recorded behavior. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r72 lets multiline natural-text input enter the existing shared input path for discourse processing. Earlier C50 revisions keep their single-line contract; C70 behavior is unchanged. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C70.r171 carries the active C50 shared language options through the modern surface parser, so the normal input path uses the same unknown-noun and verb-role interaction settings as input preparation. Saved C70.r1-r170 inputs retain their recorded grammar. The Windows MSVC C17 construction build completed with exit 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

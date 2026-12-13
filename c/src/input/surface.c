@@ -4993,7 +4993,8 @@ static bool english_conversion(Cursor c, MdSurface *out)
                               judgment_quantity_conversion(c,false,out));
     for (size_t i = c.at+1u; i+1u < c.end; ++i) {
         bool destination = token_is(&c,i,"to") ||
-                           (c.profile.c70_revision >= 81u && c.tokens[i].kind == MOD_IN);
+                           ((c.profile.c50_revision >= 73u || c.profile.c70_revision >= 81u) &&
+                            c.tokens[i].kind == MOD_IN);
         if (!destination && (imperative || !token_is(&c,i,"in"))) continue;
         Cursor from = c, to = c;
         from.end = i;
