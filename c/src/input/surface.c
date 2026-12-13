@@ -8445,6 +8445,79 @@ static bool compound_with_known_parts(const MdSurfaceDocument *document,size_t b
     return known!=0u;
 }
 
+typedef struct {
+    size_t clauses, known, typed, detail, coverage;
+    bool complete_typed;
+} SurfaceCandidate;
+
+static bool surface_span_present(MdSurfaceSpan span)
+{
+    return span.begin<span.end;
+}
+
+static size_t surface_clause_detail(const MdSurface *clause)
+{
+    size_t detail=0u;
+    detail+=clause->operation!=NULL;
+    detail+=clause->object_kind!=MD_SURFACE_TARGET_NONE;
+    detail+=surface_span_present(clause->object);
+    detail+=clause->comparison_kind!=MD_SURFACE_TARGET_NONE;
+    detail+=surface_span_present(clause->comparison);
+    detail+=surface_span_present(clause->subject);
+    detail+=surface_span_present(clause->question);
+    detail+=surface_span_present(clause->purpose);
+    detail+=surface_span_present(clause->focus);
+    detail+=surface_span_present(clause->action);
+    detail+=surface_span_present(clause->message);
+    detail+=surface_span_present(clause->condition);
+    detail+=surface_span_present(clause->conversion_amount);
+    detail+=surface_span_present(clause->quantity_selector);
+    detail+=surface_span_present(clause->result_pointer);
+    detail+=clause->output_locale!=NULL;
+    detail+=clause->output_format!=NULL;
+    detail+=clause->selection!=0u;
+    detail+=clause->quantity_count;
+    detail+=clause->exact_count;
+    detail+=clause->semantic_role_count;
+    detail+=clause->dialogue_meaning.kind!=MD_SURFACE_MEANING_NONE;
+    return detail;
+}
+
+static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,SurfaceCandidate *out)
+{
+    if (!document || !out || !document->count || document->count>MD_SURFACE_CLAUSES) return false;
+    SurfaceCandidate candidate={.clauses=document->count};
+    size_t previous_end=0u;
+    for (size_t i=0;i<document->count;++i) {
+        const MdSurface *clause=&document->clauses[i];
+        if (!surface_span_present(clause->span) || clause->span.end>bytes ||
+            clause->span.begin<previous_end) return false;
+        if (clause->kind!=MD_SURFACE_NONE) {
+            ++candidate.known;
+            candidate.coverage+=clause->span.end-clause->span.begin;
+            candidate.detail+=surface_clause_detail(clause);
+            if (clause->kind!=MD_SURFACE_CHAT) ++candidate.typed;
+        }
+        previous_end=clause->span.end;
+    }
+    candidate.complete_typed=candidate.known==candidate.clauses &&
+                             candidate.typed==candidate.clauses;
+    *out=candidate;
+    return true;
+}
+
+static bool surface_candidate_prefers_current(const SurfaceCandidate *current,
+                                             const SurfaceCandidate *legacy)
+{
+    if (current->complete_typed!=legacy->complete_typed) return current->complete_typed;
+    if (current->clauses!=legacy->clauses) return current->clauses>legacy->clauses;
+    if (current->detail!=legacy->detail) return current->detail>legacy->detail;
+    if (current->typed!=legacy->typed) return current->typed>legacy->typed;
+    if (current->known!=legacy->known) return current->known>legacy->known;
+    if (current->coverage!=legacy->coverage) return current->coverage>legacy->coverage;
+    return true;
+}
+
 static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
 {
     const char *text=input.source;
@@ -11081,10 +11154,62 @@ static bool md_surface_parse_c70_r47(const char *text,size_t bytes,MdSurfaceDocu
     return true;
 }
 
+static bool parse_modern_document_current(const char *text,size_t bytes,unsigned revision,
+                                          bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
+                                          bool normalized_greeting,MdSurfaceDocument *out)
+{
+    MdSurfaceDocument current={0},legacy={0};
+    unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
+    MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
+    profile.normalized_dialogue=normalized_dialogue;
+    profile.normalized_greeting=normalized_greeting;
+    bool multiline=memchr(text,'\n',bytes)!=NULL;
+    if (!multiline && memchr(text,'\r',bytes)) return false;
+    if (revision>=5u && !multiline && contextual_selection_surface(text,bytes,revision,out)) return true;
+    if (!multiline && parse_c70_modern_capabilities(text,bytes,revision,out)) return true;
+
+    bool parsed=parse_document_versioned(text,bytes,profile,&current);
+    SurfaceCandidate current_shape={0};
+    bool current_valid=parsed && surface_candidate(&current,bytes,&current_shape);
+    if (!current_valid) return parse_c70_legacy(text,bytes,47u,out);
+    if (current_shape.complete_typed) {
+        *out=current;
+        return true;
+    }
+
+    bool has_legacy=parse_c70_legacy(text,bytes,47u,&legacy);
+    if (!current_shape.known) {
+        if (has_legacy) {
+            *out=legacy;
+            return true;
+        }
+        if (multiline) {
+            *out=current;
+            return true;
+        }
+        return false;
+    }
+    if (!has_legacy) {
+        *out=current;
+        return true;
+    }
+    SurfaceCandidate legacy_shape={0};
+    if (!surface_candidate(&legacy,bytes,&legacy_shape) || !legacy_shape.known ||
+        surface_candidate_prefers_current(&current_shape,&legacy_shape)) {
+        *out=current;
+        return true;
+    }
+    *out=legacy;
+    return true;
+}
+
 static bool parse_modern_document_versioned(const char *text,size_t bytes,unsigned revision,
                                             bool dialogue_r35,bool dialogue_r36,bool normalized_dialogue,
                                             bool normalized_greeting,MdSurfaceDocument *out)
 {
+    if (revision>=168u)
+        return parse_modern_document_current(text,bytes,revision,dialogue_r35,dialogue_r36,
+                                             normalized_dialogue,normalized_greeting,out);
     MdSurfaceDocument request;
     unsigned dialogue_revision=dialogue_r36 ? 36u : dialogue_r35 ? 35u : 34u;
     MdSurfaceProfile profile=surface_profile(true,true,dialogue_revision,revision);
