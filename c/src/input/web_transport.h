@@ -3,7 +3,6 @@
 
 #include "web.h"
 
-#define WEB_TOTAL_MS 10000
 #define WEB_DNS_MS 2000u
 #define WEB_CONNECT_MS 3000
 #define WEB_IDLE_MS 2500

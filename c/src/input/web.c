@@ -1034,7 +1034,7 @@ MdWebStatus md_web_fetch_limited(const char *url, const char *allowed_host, MdWe
     } else if (!remaining_ms) {
         status = md_web_transport_failure(out, MD_WEB_TIMEOUT, "deadline", 0);
     } else {
-        if (remaining_ms > WEB_TOTAL_MS) remaining_ms = WEB_TOTAL_MS;
+        if (remaining_ms > MD_WEB_TOTAL_MS) remaining_ms = MD_WEB_TOTAL_MS;
 #ifdef _WIN32
         status = fetch_https(&parsed, out, remaining_ms);
 #elif defined(MD_USE_LIBCURL)
@@ -1061,7 +1061,7 @@ MdWebStatus md_web_fetch_limited(const char *url, const char *allowed_host, MdWe
 MdWebStatus md_web_fetch_extended(const char *url, const char *allowed_host, MdWebResult *out,
                                   char *workspace, size_t byte_limit)
 {
-    return md_web_fetch_limited(url, allowed_host, out, workspace, byte_limit, WEB_TOTAL_MS);
+    return md_web_fetch_limited(url, allowed_host, out, workspace, byte_limit, MD_WEB_TOTAL_MS);
 }
 
 MdWebStatus md_web_fetch(const char *url, const char *allowed_host, MdWebResult *out)
