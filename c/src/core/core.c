@@ -13882,6 +13882,11 @@ static const char *project_language_blocks(LanguageProjection *p, const MdJson *
             md_write_json(p->wire,j,i);
             p->copied = true;
             if (str_is(j,type,"未変換") || str_is(j,type,"部分文") || str_is(j,type,"表")) ++p->unknown;
+            else if (p->restore_context &&
+                     p->restore_context->input_profile->core_c50_revision >= 84u &&
+                     p->restore_context->input_profile->surface.c70_revision < 1u &&
+                     str_is(j,type,"値") && field(j,i,"知識照会") >= 0 &&
+                     str_is(j,field(j,field(j,i,"値"),"種別"),"定義")) ++p->text_count;
         }
         if (failure) return failure;
     }
@@ -15506,6 +15511,12 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     int role_edit_node = field(j,op,"役割変更");
     MdLanguageOperation language_task = MD_LANGUAGE_TRANSLATE;
     bool language = (ctx->input_profile->core_c50_revision >= 2) && chat_language_operation(j,action,&language_task);
+    if (!language && ctx->input_profile->core_c50_revision >= 84u &&
+        ctx->input_profile->surface.c70_revision < 1u && str_is(j,action,"説明") &&
+        str_is(j,field(j,target,"種別"),"判断") && field(j,display,"言語") >= 0) {
+        language = true;
+        language_task = MD_LANGUAGE_TRANSLATE;
+    }
     bool focused_selection = focus >= 0 &&
         ((ctx->input_profile->core_c50_revision >= 13 && str_is(j,action,"項目抽出")) ||
          (ctx->input_profile->core_c50_revision >= 23 && str_is(j,action,"要約")));
