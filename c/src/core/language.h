@@ -103,7 +103,7 @@ typedef struct {
     bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
     bool partial_disjunctions; /* Preserve OR alternatives in partial translation. */
     bool noun_morphology; /* Enable R8 WordNet nominal inflections. */
-    bool opaque_nouns; /* Recognize nominal positions in a structural probe only. */
+    bool opaque_nouns; /* Preserve syntactically bounded unknown nouns without assigning meaning. */
     bool grounded_references; /* Distinguish lexical descriptions from discourse identity. */
     bool mixed_script_nominals; /* Mixed-script case-marked nominals in a structural probe. */
     bool temporal_evidence; /* Resolve ambiguous finite morphology from time and event relations. */
