@@ -457,6 +457,35 @@ typedef struct {
     MdLanguageGrammarProfile grammar_profile;
 } Clause;
 
+static Clause clause_from_language_options(const MdLanguageOptions *options) {
+    return (Clause){
+        .observations=options->observations,
+        .nominal_relations=options->nominal_relations,
+        .nominal_relation_chains=options->nominal_relation_chains,
+        .interaction_activity=options->interaction_activity,
+        .extended=options->extended,
+        .dictionary_modifiers=options->dictionary_modifiers,
+        .contextual=options->contextual,
+        .contextual_omissions=options->contextual_omissions,
+        .lexical_entities=options->discourse,
+        .semantic_roles=options->semantic_roles,
+        .contextual_verb_selection=options->contextual_verb_selection,
+        .verb_argument_profiles=options->verb_argument_profiles,
+        .aspectual=options->aspectual,
+        .argument_subtypes=options->argument_subtypes,
+        .transport_entry=options->transport_entry,
+        .strict_role_proof=options->strict_role_proof,
+        .composite_predicates=options->composite_predicates,
+        .multiword_predicates=options->multiword_predicates,
+        .separable_multiword_predicates=options->separable_multiword_predicates,
+        .noun_morphology=options->noun_morphology,
+        .opaque_nouns=options->opaque_nouns,
+        .verbal_aspect=options->verbal_aspect,
+        .locative_references=options->locative_references,
+        .grammar_profile=options->grammar_profile
+    };
+}
+
 static Verb verb_argument_frame(const Clause *clause);
 static const char *verb_link(const Clause *clause);
 
@@ -3150,25 +3179,13 @@ static bool parse_english(Slice s, const MdLanguageOptions *o, const Clause *sha
         fronted_time = true;
     }
     if (!n) return false;
-    Clause frame = {.time=time,.time_surface=time_surface,.observations=o->observations,
-                    .interaction_activity=o->interaction_activity,
-                    .nominal_relations=o->nominal_relations,
-                    .nominal_relation_chains=o->nominal_relation_chains,
-                    .extended=o->extended,.dictionary_modifiers=o->dictionary_modifiers,
-                    .contextual=o->contextual,.contextual_omissions=o->contextual_omissions,
-                    .lexical_entities=o->discourse,.semantic_roles=o->semantic_roles,
-                    .contextual_verb_selection=o->contextual_verb_selection,
-                    .verb_argument_profiles=o->verb_argument_profiles,.aspectual=o->aspectual,
-                    .argument_subtypes=o->argument_subtypes,.transport_entry=o->transport_entry,
-                    .strict_role_proof=o->strict_role_proof,
-                    .composite_predicates=o->composite_predicates,
-                    .multiword_predicates=o->multiword_predicates,
-                    .separable_multiword_predicates=o->separable_multiword_predicates,
-                    .noun_morphology=o->noun_morphology,.opaque_nouns=o->opaque_nouns,
-                    .fronted_time=fronted_time,.temporal_evidence=o->temporal_evidence,
-                     .predicative_aspect=o->predicative_aspect,.verbal_aspect=o->verbal_aspect,
-                     .locative_references=o->locative_references,.mood=question ? QUESTION : STATEMENT,
-                     .grammar_profile=o->grammar_profile};
+    Clause frame = clause_from_language_options(o);
+    frame.time = time;
+    frame.time_surface = time_surface;
+    frame.fronted_time = fronted_time;
+    frame.temporal_evidence = o->temporal_evidence;
+    frame.predicative_aspect = o->predicative_aspect;
+    frame.mood = question ? QUESTION : STATEMENT;
     if (o->locative_references && !question && n > 2u && folded(start[0],"there,")) {
         frame.locative = LOCATIVE_SITE;
         frame.site_link = "at";
@@ -3534,7 +3551,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 if ((form & 8u) && (question || form >= 10u)) continue;
                 if ((form & 16u) && (form & 2u)) continue;
                 if (inflected && ((form & 10u) || (dependent == FORM_BA && (form & 4u)))) continue;
-                Clause c = {0};
+                Clause c = clause_from_language_options(o);
                 c.explicit_hypothesis = hypothetical;
                 c.state_aspect = (PredicativeAspect)(candidate/n);
                 if (position) {
@@ -3542,31 +3559,8 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     c.placement_subject_types = entry ? POSITION_PHYSICAL : POSITION_ANIMATE;
                 }
                 c.time = time;
-                c.observations = o->observations;
-                c.interaction_activity = o->interaction_activity;
-                c.nominal_relations = o->nominal_relations;
-                c.nominal_relation_chains = o->nominal_relation_chains;
-                c.extended = o->extended;
-                c.dictionary_modifiers = o->dictionary_modifiers;
-                c.contextual = o->contextual;
-                c.contextual_omissions = o->contextual_omissions;
-                c.lexical_entities = o->discourse;
-                c.semantic_roles = o->semantic_roles;
-                c.contextual_verb_selection = o->contextual_verb_selection;
-                c.verb_argument_profiles = o->verb_argument_profiles;
                 c.compose_dialogue = o->compose_dialogue;
-                c.strict_role_proof = o->strict_role_proof;
-                c.argument_subtypes = o->argument_subtypes;
-                c.transport_entry = c.japanese_entry = o->transport_entry;
-                c.composite_predicates = o->composite_predicates;
-                c.multiword_predicates = o->multiword_predicates;
-                c.separable_multiword_predicates = o->separable_multiword_predicates;
-                c.aspectual = o->aspectual;
-                c.verbal_aspect = o->verbal_aspect;
-                c.locative_references = o->locative_references;
-                c.grammar_profile = o->grammar_profile;
-                c.noun_morphology = o->noun_morphology;
-                c.opaque_nouns = o->opaque_nouns;
+                c.japanese_entry = o->transport_entry;
                 c.mixed_script_nominals = o->mixed_script_nominals;
                 c.reader_commas = o->reader_commas;
                 c.tense = (form & 2u) ? PAST : PRESENT;
@@ -7043,13 +7037,7 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
 
 static bool gerund_lemma(Slice form, const MdLanguageOptions *options, const char **lemma) {
     if (!form.text || !form.bytes || form.bytes >= ENGLISH_VERB_FORM_CAPACITY || !options) return false;
-    Clause profile = {.extended=options->extended,.contextual=options->contextual,
-                      .semantic_roles=options->semantic_roles,
-                      .verb_argument_profiles=options->verb_argument_profiles,.aspectual=options->aspectual,
-                      .composite_predicates=options->composite_predicates,
-                      .multiword_predicates=options->multiword_predicates,
-                      .separable_multiword_predicates=options->separable_multiword_predicates,
-                      .transport_entry=options->transport_entry,.verbal_aspect=options->verbal_aspect};
+    Clause profile = clause_from_language_options(options);
     size_t count = 0;
     const Verb *inventory = clause_verbs(&profile,&count), *found = NULL;
     for (size_t i = 0; i < count; ++i) {
