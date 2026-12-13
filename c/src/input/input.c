@@ -86,6 +86,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R69] = MD_INPUT_VERSION_C50_R69,
     [MD_INPUT_C50_R70] = MD_INPUT_VERSION_C50_R70,
     [MD_INPUT_C50_R71] = MD_INPUT_VERSION_C50_R71,
+    [MD_INPUT_C50_R72] = MD_INPUT_VERSION_C50_R72,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1939,6 +1940,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .activity_events=(c50 && c50_revision>=63u) || (c70 && c70_revision>=160u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;
+    profile.multiline_natural_text=(c50 && c50_revision>=72u) || (c70 && c70_revision>=74u);
     profile.chat_result_references=grammar>=MD_INPUT_C50_R14;
     profile.conversation_state=(c50 && grammar>=MD_INPUT_C50_R44) || (c70 && c70_revision>=5u);
     profile.semantic_organization=(c50 && grammar>=MD_INPUT_C50_R46) || (c70 && c70_revision>=144u);
@@ -1971,14 +1973,13 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
         profile.surface.language_options=&profile.language;
     if (profile.natural_text && !structured && source && n && n <= MD_TEXT_LIMIT &&
         md_utf8_valid(source,n) && !memchr(source,'\0',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
-        if (profile.surface.c70_revision>=49u && memchr(source,'\n',n)) {
+        bool multiline=memchr(source,'\n',n)!=NULL || memchr(source,'\r',n)!=NULL;
+        if (profile.surface.c70_revision>=49u && multiline) {
             MdSurfaceDocument list;
             bool parsed=md_surface_parse_profile(source,n,profile.surface,&list);
             if (parsed) return prepare_surface(scope,turn,source,n,&list,&profile,previous_context,input);
-            if (profile.surface.c70_revision<74u) return MD_REJECTED;
         }
-        if (profile.surface.c70_revision<74u &&
-            (memchr(source,'\r',n) || memchr(source,'\n',n))) return MD_REJECTED;
+        if (!profile.multiline_natural_text && multiline) return MD_REJECTED;
         if (profile.explicit_web_request) {
             MdSurfaceDocument web;
             MdSurfaceWebStatus parsed=md_surface_web_request(source,n,profile.surface,&web);

@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r72 lets multiline natural-text input enter the existing shared input path for discourse processing. Earlier C50 revisions keep their single-line contract; C70 behavior is unchanged. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C70.r171 carries the active C50 shared language options through the modern surface parser, so the normal input path uses the same unknown-noun and verb-role interaction settings as input preparation. Saved C70.r1-r170 inputs retain their recorded grammar. The Windows MSVC C17 construction build completed with exit 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 The core now reads version gates from `MdInputProfile`: C70 carries the C50 core baseline while retaining its own active revision, and source selection, saved-context restoration, and specialized processing use that same profile. This removes 338 direct C50/C70 enum comparisons from core logic while preserving their recorded thresholds. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
