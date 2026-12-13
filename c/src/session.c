@@ -137,7 +137,7 @@ struct MdSession {
     size_t effect_count, receipt_count;
     char web_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];
     char news_feeds[MD_WEB_GRANT_LIMIT][MD_DOCUMENT_SOURCE_LIMIT+1];
-    size_t web_host_count, news_feed_count, web_byte_limit, news_request_limit;
+    size_t web_host_count, news_feed_count, web_byte_limit, web_request_limit;
     size_t web_start_limit;
     bool web_start_limited;
     MdWebAttempt web[MD_MAX_TURNS];
@@ -1040,7 +1040,7 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     MdWebReceiptPolicy policy = web_policy(s,turn,attempt,hosts);
     MdWebObservation observation = {0};
     size_t byte_limit = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
-    if (s->news_request_limit && s->news_request_limit < byte_limit) byte_limit = s->news_request_limit;
+    if (s->web_request_limit && s->web_request_limit < byte_limit) byte_limit = s->web_request_limit;
     char *entity = malloc(byte_limit+1u);
     if (!entity) return MD_ERROR;
     fetch_route(s,turn,&policy,&observation,entity,byte_limit);
@@ -3281,11 +3281,11 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
         }
         if (!finish_session_request(&writer,begin)) return MD_ERROR;
         MdResult source={0};
-        s->news_request_limit=progress.remaining;
+        s->web_request_limit=progress.remaining;
         s->compound=(MdCompoundFrame){plan,progress.next,budget};
         MdStatus status=session_step(s,wire,writer.len,true,NULL,MD_INPUT_C70_R72,NULL,false,&source);
         s->compound=(MdCompoundFrame){0};
-        s->news_request_limit=0;
+        s->web_request_limit=0;
         md_result_release(&source);
         if (status!=MD_OK) return status;
     }
@@ -3337,9 +3337,9 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
     }
     if (!finish_session_request(&w,begin)) return MD_ERROR;
     MdResult result = {0};
-    s->news_request_limit = *remaining < MD_NEWS_DOCUMENT_LIMIT ? *remaining : MD_NEWS_DOCUMENT_LIMIT;
+    s->web_request_limit = *remaining < MD_WEB_DOCUMENT_LIMIT ? *remaining : MD_WEB_DOCUMENT_LIMIT;
     MdStatus status = session_step(s,request,w.len,true,NULL,MD_INPUT_C70_R37,NULL,false,&result);
-    s->news_request_limit = 0;
+    s->web_request_limit = 0;
     if (s->accepted_turns == turn) {
         size_t used = s->web[turn-1u].entity_bytes;
         if (used > *remaining) status = MD_ERROR;
