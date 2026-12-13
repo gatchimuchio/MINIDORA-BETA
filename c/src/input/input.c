@@ -248,6 +248,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R167] = MD_INPUT_VERSION_C70_R167,
     [MD_INPUT_C70_R168] = MD_INPUT_VERSION_C70_R168,
     [MD_INPUT_C70_R169] = MD_INPUT_VERSION_C70_R169,
+    [MD_INPUT_C70_R170] = MD_INPUT_VERSION_C70_R170,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1863,6 +1864,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     bool c70=grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_CURRENT;
     unsigned c50_revision=c50 ? (unsigned)(grammar-MD_INPUT_C50_R1)+1u : 0u;
     unsigned c70_revision=c70 ? grammar_revision(grammar) : 0u;
+    bool shared_c50_unknown_nouns=(c50 && c50_revision>=70u) || (c70 && c70_revision>=170u);
+    bool shared_c50_interactions=(c50 && c50_revision>=71u) || (c70 && c70_revision>=170u);
     profile.core_c50_revision=c50 ? c50_revision :
                               c70 ? (unsigned)(MD_INPUT_C50_LAST-MD_INPUT_C50_R1)+1u : 0u;
     bool c50_shared_language=c50 && grammar>=MD_INPUT_C50_R42;
@@ -1894,8 +1897,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .verb_argument_profiles=(c50 && grammar>=MD_INPUT_C50_R40) || (c70 && c70_revision>=79u),
         .discourse=grammar>=MD_INPUT_C50_R5,
         .semantic_roles=grammar>=MD_INPUT_C50_R6,
-        .opaque_nouns=c50 && c50_revision>=70u,
-        .interaction_activity=c50 && c50_revision>=71u,
+        .opaque_nouns=shared_c50_unknown_nouns,
+        .interaction_activity=shared_c50_interactions,
         .aspectual=grammar>=MD_INPUT_C50_R7,
         .partial_clauses=grammar>=MD_INPUT_C50_R8,
         .partial_disjunctions=c50_compositional_completion || (c70 && c70_revision>=133u),
