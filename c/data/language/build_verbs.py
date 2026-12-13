@@ -123,10 +123,13 @@ def curated_forms(language_source, frame_source):
     source = language_source.read_text(encoding="utf-8")
     frames = frame_source.read_text(encoding="utf-8")
     english, japanese, contextual_japanese_pairs, curated_phrases = set(), set(), set(), set()
-    pairs = set()
-    for match in re.finditer(r'LEGACY_VERB\("([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', source):
+    pairs, translations = set(), set()
+    for match in re.finditer(
+            r'LEGACY_VERB\("([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"\s*,\s*(V_[A-Z_]+)',
+            source):
         english.add(match.group(1).lower())
         japanese.add(match.group(3))
+        translations.add((match.group(1).lower(),match.group(3),match.group(4)))
         if match.group(2):
             pairs.add((match.group(1).lower(), match.group(2).lower()))
     block = re.search(r"static const Verb contextual_verbs\[\]\s*=\s*\{(.*?)\n\};", frames, re.S)
@@ -143,9 +146,12 @@ def curated_forms(language_source, frame_source):
             after = re.findall(r'"([^"\\]+)"', match.group(3))
             predicate_parts[match.group(1)] = before + after
     for line in block.group(1).splitlines():
-        match = re.match(r'\s*\{"([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"', line)
+        match = re.match(
+            r'\s*\{"([^"\\]+)"\s*,\s*"([^"\\]*)"\s*,\s*"([^"\\]+)"\s*,\s*(V_[A-Z_]+)',
+            line)
         if not match:
             continue
+        translations.add((match.group(1).lower(),match.group(3),match.group(4)))
         parts_match = re.search(r"VERB_PARTS\((PARTS_[A-Z_]+)\)", line)
         if parts_match and parts_match.group(1) in predicate_parts:
             phrase = " ".join([match.group(1).lower(), *predicate_parts[parts_match.group(1)]])
@@ -164,13 +170,17 @@ def curated_forms(language_source, frame_source):
         english_match = re.search(r'\.en\s*=\s*"([^"\\]+)"', body)
         past_match = re.search(r'\.past\s*=\s*"([^"\\]+)"', body)
         japanese_match = re.search(r'\.ja\s*=\s*"([^"\\]+)"', body)
+        conjugation_match = re.search(r'\.conjugation\s*=\s*(V_[A-Z_]+)', body)
         if english_match:
             english.add(english_match.group(1).lower())
             if past_match and past_match.group(1):
                 pairs.add((english_match.group(1).lower(), past_match.group(1).lower()))
             if japanese_match:
                 japanese.add(japanese_match.group(1))
-    return english, japanese, pairs, contextual_japanese_pairs, curated_phrases
+                if conjugation_match:
+                    translations.add((english_match.group(1).lower(),japanese_match.group(1),
+                                      conjugation_match.group(1)))
+    return english, japanese, pairs, contextual_japanese_pairs, curated_phrases, translations
 
 
 def english_verb_form_index(source, expected_sha, supported_pairs):
@@ -359,6 +369,60 @@ def verb_argument_profile(senses):
     return recipient, interlocutor, double_object, type_profile("subject"), type_profile("object")
 
 
+def contextual_verb_argument_profile(senses):
+    if not senses or any(not frames for frames in senses):
+        return False, False, False, "0", "0"
+
+    _, _, _, subject_types, object_types = verb_argument_profile(senses)
+    linked_by_sense = []
+    double_by_sense = []
+    for frames in senses:
+        linked_roles = set()
+        has_double_object = False
+        for frame in frames:
+            match = re.search(r"----s\s*(.*)$", frame, re.IGNORECASE)
+            complement = match.group(1).strip().lower() if match else ""
+            double = re.match(r"^somebody\s+something(?:\s|$)", complement)
+            to_person = re.search(r"\bto\s+somebody(?:\s|$)", complement)
+            if double:
+                linked_roles.add("recipient")
+                has_double_object = True
+            elif to_person:
+                before_recipient = complement[:to_person.start()].strip()
+                linked_roles.add("recipient" if before_recipient else "interlocutor")
+        linked_by_sense.append(linked_roles)
+        double_by_sense.append(has_double_object)
+
+    recipient = all(roles == {"recipient"} for roles in linked_by_sense)
+    interlocutor = all(roles == {"interlocutor"} for roles in linked_by_sense)
+    double_object = recipient and all(double_by_sense)
+    return recipient, interlocutor, double_object, subject_types, object_types
+
+
+def mapped_contextual_verb_profile(english, key, sense_glosses, sense_profiles, synset_lemmas):
+    contexts = sense_glosses.get(key, ())
+    if not contexts:
+        return None
+    known = sense_profiles.get(english, {})
+    offsets = set()
+    for glosses in contexts:
+        siblings = glosses-{english}
+        if siblings:
+            matches = {offset for offset in known
+                       if siblings & synset_lemmas.get(offset,set())}
+        elif len(known) == 1:
+            matches = set(known)
+        else:
+            matches = set()
+        if not matches:
+            return None
+        offsets.update(matches)
+    frames = [known[offset] for offset in sorted(offsets)]
+    if not frames or any(not frame_set for frame_set in frames):
+        return None
+    return contextual_verb_argument_profile(frames)
+
+
 def apply_argument_profiles(rows, profiles, candidate_profiles=None):
     projected = {}
     for (english, japanese, conjugation, flags), (past, roles) in rows.items():
@@ -535,10 +599,10 @@ def collect(source, english_verbs, irregular, inflections, curated_en, curated_j
                     verb_glosses.add(english)
                 gloss_context = frozenset(verb_glosses)
                 for english in verb_glosses:
-                    role = 1 if "transitive verb" in inherited_pos else 0
                     key = (english,japanese,conjugation)
-                    pairs[key] |= role
                     sense_glosses[key].add(gloss_context)
+                    role = 1 if "transitive verb" in inherited_pos else 0
+                    pairs[key] |= role
                     counters["sense_pairs"] += 1
             entry.clear()
 
@@ -578,7 +642,7 @@ def emit(path, version, rows):
         out.write("/* Generated from pinned JMdict NG and WordNet 3.0; see README.md. */\n")
         for (english, japanese, conjugation, flags), values in sorted(rows.items()):
             past, roles, link, subject_types, object_types, link_types, double_object = values
-            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},{link},0,{subject_types},{object_types},{link_types},NULL,{str(double_object).lower()},{flags}}},\n')
+            out.write(f'    {{"{english}","{past}","{japanese}",{conjugation},{roles},{link},0,{subject_types},{object_types},{link_types},NULL,{str(double_object).lower()},{flags},true}},\n')
         out.write(f'/* {version} */\n')
 
 
@@ -588,6 +652,51 @@ def emit_role_profiles(path, version, rows):
         for english, link, roles, subject, object_, link_types, double_object in rows:
             out.write(f'    {{"{english}",{link},{roles},{subject},{object_},{link_types},{str(double_object).lower()}}},\n')
         out.write(f'/* {version} */\n')
+
+
+def emit_contextual_role_profiles(path, version, rows):
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("/* Generated from pinned JMdict NG and WordNet 3.0; see README.md. */\n")
+        for english, japanese, conjugation, link, roles, subject, object_, link_types, double_object in rows:
+            japanese_value = "NULL" if japanese is None else f'"{japanese}"'
+            out.write(f'    {{"{english}",{japanese_value},{conjugation},{link},{roles},{subject},{object_},{link_types},{str(double_object).lower()}}},\n')
+        out.write(f'/* {version} */\n')
+
+
+def contextual_role_profiles(supported_pairs, candidate_profiles, profiles):
+    rows = []
+    fallback_profiles = {}
+    english_keys = {english for english, _, _ in supported_pairs}
+    for english in sorted(english_keys):
+        profile = contextual_verb_argument_profile(profiles.get(english, []))
+        fallback_profiles[english] = profile
+        recipient, interlocutor, double_object, subject, object_ = profile
+        if recipient or interlocutor or subject != "0" or object_ != "0":
+            roles = []
+            if recipient:
+                roles.append("ARG_RECIPIENT")
+            if interlocutor:
+                roles.append("ARG_INTERLOCUTOR")
+            rows.append((english,None,"0",'"to"' if recipient else "NULL",
+                         " | ".join(roles) if roles else "0",subject,object_,
+                         "MD_SEM_PERSON | MD_SEM_ORGANIZATION" if recipient else "0",
+                         double_object))
+    for english, japanese, conjugation in sorted(supported_pairs):
+        profile = candidate_profiles.get((english,japanese,conjugation))
+        if profile is None or profile == fallback_profiles.get(english):
+            continue
+        recipient, interlocutor, double_object, subject, object_ = profile
+        roles = []
+        if recipient:
+            roles.append("ARG_RECIPIENT")
+        if interlocutor:
+            roles.append("ARG_INTERLOCUTOR")
+        rows.append((english,japanese,conjugation,'"to"' if recipient else "NULL",
+                     " | ".join(roles) if roles else "0",subject,object_,
+                     "MD_SEM_PERSON | MD_SEM_ORGANIZATION" if recipient else "0",
+                     double_object))
+    rows.sort(key=lambda row:(row[0],row[1] is not None,row[1] or "",row[2]))
+    return rows
 
 
 def main():
@@ -604,7 +713,7 @@ def main():
     args = parser.parse_args()
     source_sha = checked_digest(args.source, args.sha256)
     wordnet_sha = checked_digest(args.wordnet, args.wordnet_sha256)
-    curated_en, curated_ja, curated_pairs, contextual_japanese_pairs, curated_phrases = curated_forms(
+    curated_en, curated_ja, curated_pairs, contextual_japanese_pairs, curated_phrases, curated_translations = curated_forms(
         args.language_source, args.frame_source)
     english_verbs, irregular, inflections, profiles, sense_profiles, synset_lemmas = wordnet_verbs(args.wordnet)
     edition, pairs, by_english, by_japanese, rows, counters, sense_glosses = collect(
@@ -623,7 +732,7 @@ def main():
         args.english_forms, args.english_forms_sha256, supported_pairs)
     participle_data = args.output / "verb-participles.inc"
     emit_verb_participles(participle_data, participles)
-    identity = sha256(f"jmdict-verb-p9\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
+    identity = sha256(f"jmdict-verb-p10\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
@@ -636,7 +745,7 @@ def main():
                                separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key, value) for key, value in english_candidates.items()),
                                separators=(",", ":")).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p9"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p10"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     role_data = args.output / "verb-role-profiles.inc"
@@ -645,6 +754,27 @@ def main():
     emit(contextual_data, version, japanese_candidates)
     english_contextual_data = args.output / "verb-en-candidates.inc"
     emit(english_contextual_data, version, english_candidates)
+    candidate_profiles = {}
+    for key in sense_glosses:
+        profile = mapped_contextual_verb_profile(
+            key[0],key,sense_glosses,sense_profiles,synset_lemmas)
+        if profile is not None:
+            candidate_profiles[key] = profile
+    supported_role_pairs = {
+        (key[0],key[1],key[2]) for key in rows
+    } | {
+        (key[0],key[1],key[2]) for key in japanese_candidates
+    } | {
+        (key[0],key[1],key[2]) for key in english_candidates
+    } | curated_translations
+    contextual_profiles = contextual_role_profiles(supported_role_pairs,candidate_profiles,profiles)
+    contextual_identity = sha256(
+        f"jmdict-contextual-verb-role-p1\n{source_sha}\n{wordnet_sha}\n".encode())
+    contextual_identity.update(json.dumps(contextual_profiles,ensure_ascii=False,
+                                            separators=(",", ":")).encode())
+    contextual_version = f"jmdict-b-ng/{edition}/{contextual_identity.hexdigest()}/verb-role-p1"
+    contextual_role_data = args.output / "verb-contextual-role-profiles.inc"
+    emit_contextual_role_profiles(contextual_role_data,contextual_version,contextual_profiles)
     repo = Path(__file__).parents[2].resolve()
     manifest = {
         "projection": version, "source": SOURCE, "xml_version": "1.10",
@@ -690,6 +820,14 @@ def main():
         "argument_profile_index": {
             "path": role_data.name, "sha256": sha256(role_data.read_bytes()).hexdigest(),
             "bytes": role_data.stat().st_size,
+        },
+        "contextual_argument_profile_index": {
+            "projection": contextual_version,
+            "path": contextual_role_data.name,
+            "sha256": sha256(contextual_role_data.read_bytes()).hexdigest(),
+            "bytes": contextual_role_data.stat().st_size,
+            "profiles": len(contextual_profiles),
+            "candidate_profiles": sum(1 for row in contextual_profiles if row[1] is not None),
         },
         "contextual_japanese_candidates": {
             "path": contextual_data.name, "sha256": sha256(contextual_data.read_bytes()).hexdigest(),

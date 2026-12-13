@@ -1,5 +1,5 @@
 {
-  "projection": "jmdict-b-ng/2026-12-07/fd2ff33d55dcbef5fb6d7dda9f6a6ed157f60f478fe95d87f6114f07000ccc5e/verb-p9",
+  "projection": "jmdict-b-ng/2026-12-07/3d9fb517c02401c23b29ca978c6d3f976c2d1b8a454633b80bc4f38cd2eec8d2/verb-p10",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
@@ -57,21 +57,29 @@
     "japanese_curated": 152,
     "sense_pairs": 7554
   },
-  "index_sha256": "c93627a65f4e1f3ccfae3d36104849d41324b9a2afbecb056f9241d46463a446",
-  "index_bytes": 235470,
+  "index_sha256": "56eafecbea8811d10bec71e10474087f03e6307819b5f4065c03a6166122cb31",
+  "index_bytes": 242086,
   "argument_profile_index": {
     "path": "verb-role-profiles.inc",
-    "sha256": "5e051da9fa69187754be21bec20903cc39b7d0f853ed114a5b8491279cb36b06",
-    "bytes": 9753
+    "sha256": "e1bfdcffd7feb2d3c431d0d4a04b5d913fc87df7264bd1c905aae7c284f8e2d3",
+    "bytes": 9754
+  },
+  "contextual_argument_profile_index": {
+    "projection": "jmdict-b-ng/2026-12-07/82591b1328d71cc9a4ab5a27efcc0b1a293efd2e1c98601e60f81a522c4b6c51/verb-role-p1",
+    "path": "verb-contextual-role-profiles.inc",
+    "sha256": "f141aca15887352a6eab8de9f1b7dd657fad70a4778eb3c678f31bb56553f003",
+    "bytes": 224637,
+    "profiles": 1309,
+    "candidate_profiles": 235
   },
   "contextual_japanese_candidates": {
     "path": "verb-ja-candidates.inc",
-    "sha256": "e44cc0852248c4a75e242081ec8380370b9a7d9c422c93e350ede6f9649dbef4",
-    "bytes": 81965
+    "sha256": "cc588c3b3a68da26fcd881f278041bc878d2eed0f4e3901c74548182b434dbb0",
+    "bytes": 83851
   },
   "contextual_english_candidates": {
     "path": "verb-en-candidates.inc",
-    "sha256": "d56de0d0f422e4e46369bd98e44413bf2c66eb62e0c0865823a255a2cec5b564",
-    "bytes": 18762
+    "sha256": "d0bbf3e66ab020ebf0ae2a8f2f4e3c6146053fade1fc3032c34cdf42db83a00f",
+    "bytes": 19138
   }
 }

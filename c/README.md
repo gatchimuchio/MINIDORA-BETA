@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r78 and C70.r175 replace lemma-wide role guessing with one shared profile selected by the bilingual verb candidate and Japanese conjugation. JMdict gloss context maps candidates to WordNet frames; only constraints common to all senses remain as fallback. Older input revisions retain the earlier profile path. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r77 and C70.r174 keep the shared parser's inline 128-token buffer for ordinary input and expand it only after overflow, bounded by the existing 4,096-byte input limit. The expanded input returns through the same versioned parser; earlier grammar revisions retain their recorded limit. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50/C70 input now preserves long colon-delimited free-text targets as one original span when the shared lexer reaches its 128-token budget; the header and target continue through the same versioned parser without phrase-specific routes. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

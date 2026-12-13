@@ -92,6 +92,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R75] = MD_INPUT_VERSION_C50_R75,
     [MD_INPUT_C50_R76] = MD_INPUT_VERSION_C50_R76,
     [MD_INPUT_C50_R77] = MD_INPUT_VERSION_C50_R77,
+    [MD_INPUT_C50_R78] = MD_INPUT_VERSION_C50_R78,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -259,6 +260,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R172] = MD_INPUT_VERSION_C70_R172,
     [MD_INPUT_C70_R173] = MD_INPUT_VERSION_C70_R173,
     [MD_INPUT_C70_R174] = MD_INPUT_VERSION_C70_R174,
+    [MD_INPUT_C70_R175] = MD_INPUT_VERSION_C70_R175,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1907,6 +1909,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .verb_argument_profiles=(c50 && grammar>=MD_INPUT_C50_R40) || (c70 && c70_revision>=79u),
         .verb_profile_link_constraints=(c50 && c50_revision>=75u) || (c70 && c70_revision>=172u),
         .verb_profile_type_refinement=(c50 && c50_revision>=76u) || (c70 && c70_revision>=173u),
+        .contextual_verb_profiles=(c50 && c50_revision>=78u) || (c70 && c70_revision>=175u),
         .discourse=grammar>=MD_INPUT_C50_R5,
         .semantic_roles=grammar>=MD_INPUT_C50_R6,
         .opaque_nouns=shared_c50_unknown_nouns,

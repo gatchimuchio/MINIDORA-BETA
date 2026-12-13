@@ -101,6 +101,7 @@ typedef struct {
     bool verb_argument_profiles; /* Fill unspecified verb roles from the pinned shared frame projection. */
     bool verb_profile_link_constraints; /* Fill missing link constraints when an explicit role and link match. */
     bool verb_profile_type_refinement; /* Narrow explicit role types by an overlapping pinned profile. */
+    bool contextual_verb_profiles; /* Use the role profile mapped to the selected bilingual verb candidate. */
     bool aspectual; /* Enable R7 aspect and clause-local context. */
     bool partial_clauses; /* Enable R8 partial progress across independent clauses. */
     bool partial_disjunctions; /* Preserve OR alternatives in partial translation. */
