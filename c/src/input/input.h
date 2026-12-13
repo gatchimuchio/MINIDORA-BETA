@@ -297,7 +297,6 @@ typedef struct {
     bool exact_text_organization;
     bool typed_quantities;
     bool verb_role_meaning;
-    bool verb_profile_type_refinement;
     bool contextual_result_selection;
     bool explicit_web_request;
     bool routed_web_retrieval;

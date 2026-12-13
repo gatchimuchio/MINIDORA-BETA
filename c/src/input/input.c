@@ -1956,7 +1956,6 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.exact_text_organization=(c50 && grammar>=MD_INPUT_C50_R47) || (c70 && c70_revision>=145u);
     profile.typed_quantities=(c50 && grammar>=MD_INPUT_C50_R48) || (c70 && c70_revision>=146u);
     profile.verb_role_meaning=(c50 && grammar>=MD_INPUT_C50_R53) || (c70 && c70_revision>=151u);
-    profile.verb_profile_type_refinement=(c50 && c50_revision>=76u) || (c70 && c70_revision>=173u);
     profile.contextual_result_selection=(c50 && grammar>=MD_INPUT_C50_R61) || (c70 && c70_revision>=116u);
     profile.explicit_web_request=(c50 && grammar>=MD_INPUT_C50_R66) || (c70 && c70_revision>=51u);
     profile.routed_web_retrieval=(c50 && grammar>=MD_INPUT_C50_R65) || (c70 && c70_revision>=52u);
