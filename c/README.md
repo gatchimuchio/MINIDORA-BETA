@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r85 connects Japanese verbs to the existing shared chat operations through an unambiguous bilingual verb frame and its common Japanese meaning. Productive suru glosses normalize in the same action mapping, so synonym coverage comes from the pinned language data rather than another per-verb route. Earlier C50 grammars and current C70 retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r84 routes an explicitly language-constrained explanation of an accepted judgment through the shared language projection, carrying the requested locale and style while preserving source references. Typed knowledge definitions stay on the grounded renderer; earlier C50 grammars and C70 retain their prior route. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50 conversation continuation now restores prior judgments from their recorded kind and referenced UTF-8 source span instead of reparsing the prior utterance. Current judgments and archived observations share one source-span resolver; unused state labels and redundant language parsing were removed. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

@@ -550,9 +550,10 @@ static bool revision_action(TokenKind kind,const char *value)
 }
 
 static const ChatLexeme *english_chat_action_for_meaning(const char *meaning,
-                                                            unsigned c70_revision)
+                                                        unsigned c50_revision,unsigned c70_revision)
 {
     if (!meaning) return NULL;
+    bool suru_gloss=c50_revision>=85u;
     const ChatLexeme *action=NULL;
     size_t sets=c70_revision>=107u ? 2u : 1u;
     for (size_t set=0;set<sets;++set) {
@@ -564,7 +565,14 @@ static const ChatLexeme *english_chat_action_for_meaning(const char *meaning,
                               sizeof *japanese_chat_action_lemmas;
         for (size_t i=0;i<count;++i) {
             const ChatLexeme *candidate=&items[i].lexeme;
-            if (strcmp(meaning,candidate->spelling)) continue;
+            bool matches=!strcmp(meaning,candidate->spelling);
+            if (!matches && suru_gloss && items[i].conjugation==MD_JAPANESE_VERB_SURU) {
+                size_t stem=strlen(candidate->spelling), gloss=strlen(meaning);
+                static const char suffix[]="する";
+                matches=gloss==stem+(sizeof suffix-1u) && !memcmp(meaning,candidate->spelling,stem) &&
+                        !memcmp(meaning+stem,suffix,sizeof suffix-1u);
+            }
+            if (!matches) continue;
             if (action && strcmp(action->value,candidate->value)) return NULL;
             action=candidate;
         }
@@ -593,13 +601,13 @@ static const ChatLexeme *english_chat_word(const char *s,size_t n,bool dialogue,
                                                                 c70_revision);
             if (word && english_chat_verb(word->kind)) return word;
             if ((c50_revision>=62u || c70_revision>=95u) && meaning) {
-                const ChatLexeme *action=english_chat_action_for_meaning(meaning,c70_revision);
+                const ChatLexeme *action=english_chat_action_for_meaning(meaning,c50_revision,c70_revision);
                 if (action) return action;
             }
         }
         if ((c50_revision>=62u || c70_revision>=99u) && !has_frame &&
             md_language_english_verb_meaning(s,n,&meaning))
-            return english_chat_action_for_meaning(meaning,c70_revision);
+            return english_chat_action_for_meaning(meaning,c50_revision,c70_revision);
     }
     return NULL;
 }
@@ -669,8 +677,8 @@ static const ChatLexeme *longer_chat_word_without_actions(const char *s,size_t n
 }
 
 static const ChatLexeme *japanese_chat_action_word(const char *source,size_t bytes,size_t *consumed,
-                                                  MdJapaneseVerbMatchMode mode,
-                                                  bool require_consensus,unsigned c70_revision)
+                                                   MdJapaneseVerbMatchMode mode,
+                                                   bool require_consensus,unsigned c70_revision)
 {
     size_t best=*consumed;
     const JapaneseChatAction *selected=NULL;
@@ -752,6 +760,12 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
                 if (shared && english_chat_verb(shared->kind)) {
                     action=shared;
                     matched=frame_bytes;
+                } else if (c50_revision>=85u) {
+                    const char *meaning=NULL;
+                    if (md_language_english_verb_meaning(lemma,strlen(lemma),&meaning)) {
+                        action=english_chat_action_for_meaning(meaning,c50_revision,c70_revision);
+                        if (action) matched=frame_bytes;
+                    }
                 }
             }
         }
