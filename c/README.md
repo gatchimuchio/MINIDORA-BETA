@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 conversation continuation now restores prior judgments from their recorded kind and referenced UTF-8 source span instead of reparsing the prior utterance. Current judgments and archived observations share one source-span resolver; unused state labels and redundant language parsing were removed. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50 activity and contextual follow-up now use the existing typed conversation result block. Core retains source references, tense, polarity, ability, time, and counterpart fields while leaving response rendering to the shared output path; activity-specific prompt branches were removed from Core. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r83 and C70.r220 rank shared surface candidates by source coverage before structural preference, preventing a fully typed partial parse from replacing a candidate that preserves more of the user's input. Earlier saved grammar versions retain their recorded ranking. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

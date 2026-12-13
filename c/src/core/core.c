@@ -16712,11 +16712,27 @@ static void conversation_excerpt(char out[257], const char *source, size_t bytes
 }
 
 typedef struct {
-    const char *judgment, *label, *english_label;
+    const char *judgment;
     char origin[MD_ID_LIMIT+1], excerpt[257];
     size_t begin, end;
-    bool activity, negative, ambiguous;
+    bool activity, ambiguous;
 } ConversationReport;
+
+static bool conversation_report_from_source(ConversationReport *report,const char *source,size_t source_bytes,
+                                            size_t begin,size_t end,const char *origin,
+                                            const char *judgment,bool activity)
+{
+    if (!report || !source || begin>=end || end>source_bytes || !origin || !*origin ||
+        strlen(origin)>MD_ID_LIMIT || !judgment || !*judgment || strlen(judgment)>MD_ID_LIMIT ||
+        !md_utf8_valid(source+begin,end-begin) || memchr(source+begin,'\0',end-begin)) return false;
+    report->begin=begin;
+    report->end=end;
+    report->activity=activity;
+    report->judgment=judgment;
+    memcpy(report->origin,origin,strlen(origin)+1u);
+    conversation_excerpt(report->excerpt,source+begin,end-begin);
+    return true;
+}
 
 static bool is_conversation_report(const MdJson *j, int body) {
     int reason = field(j,body,"理由");
@@ -16739,60 +16755,33 @@ static int conversation_report_body(const MdJson *j) {
     return first;
 }
 
-static bool describe_report(const RequestContext *ctx, const MdJson *j, int body,
-                            const char *source, size_t bytes,
+static bool describe_report(const MdJson *j, int body, const char *source, size_t bytes,
                             const char *origin, const char *judgment, ConversationReport *report) {
     int blocks = field(j,body,"成果ブロック");
     if (!kind(j,blocks,MD_JSON_ARRAY) || children(j,blocks) != 1) return false;
     int block = j->nodes[blocks].child;
     bool legacy = field(j,block,"資料ID") < 0;
+    size_t begin,end;
     if (!origin || !str_is(j,field(j,legacy ? body : block,legacy ? "原文参照" : "資料ID"),origin) ||
         !span_value(j,field(j,legacy ? body : block,"原文位置"),source,bytes,
-                    &report->begin,&report->end)) return false;
-    const char *text = source+report->begin;
-    size_t length = report->end-report->begin;
-    report->activity = str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY");
-    if (report->activity) {
-        MdLanguageInteraction event;
-        if (!md_language_interact(text,length,&ctx->input_profile->language,&event) ||
-            event.kind != MD_LANGUAGE_INTERACTION_ACTIVITY) return false;
-    } else {
-        MdLanguageObservation state;
-        if (!md_language_observe_dialogue(text,length,NULL,&state)) return false;
-        report->label = state.state;
-        report->english_label = state.state_english;
-        report->negative = state.negative;
-    }
-    conversation_excerpt(report->excerpt,text,length);
-    memcpy(report->origin,origin,strlen(origin)+1);
-    report->judgment = judgment;
-    return true;
+                    &begin,&end)) return false;
+    return conversation_report_from_source(report,source,bytes,begin,end,origin,judgment,
+                                           str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY"));
 }
 
-static bool archived_observation_report(const RequestContext *ctx, const MdRecorded *record,
+static bool archived_observation_report(const MdScope *scope, const MdRecorded *record,
                                         ConversationReport *report) {
     MdJson origin;
     const char *wire = record->observation_origin;
     if (!md_json_parse(&origin,wire,strlen(wire))) return false;
     const char *id = identifier_node(&origin,field(&origin,0,"識別"));
     int raw = field(&origin,field(&origin,0,"本体"),"原文");
-    if (!id || !header(&origin,"原文",id,ctx->scope) || !nonempty_string(&origin,raw) ||
+    if (!id || !header(&origin,"原文",id,scope) || !nonempty_string(&origin,raw) ||
         record->observation_begin >= record->observation_end ||
         record->observation_end > origin.nodes[raw].text_len || !record->observation_id[0]) return false;
-    const char *text = origin.nodes[raw].text+record->observation_begin;
-    size_t length = record->observation_end-record->observation_begin;
-    MdLanguageObservation state;
-    if (!md_language_observe(text,length,NULL,&state)) return false;
-
-    report->judgment = record->observation_id;
-    memcpy(report->origin,id,strlen(id)+1);
-    report->begin = record->observation_begin;
-    report->end = record->observation_end;
-    report->label = state.state;
-    report->english_label = state.state_english;
-    report->negative = state.negative;
-    conversation_excerpt(report->excerpt,text,length);
-    return true;
+    return conversation_report_from_source(report,origin.nodes[raw].text,origin.nodes[raw].text_len,
+                                           record->observation_begin,record->observation_end,
+                                           id,record->observation_id,false);
 }
 
 static MdStatus recent_conversation_report(const RequestContext *ctx, ConversationReport *report) {
@@ -16807,7 +16796,7 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
         int body = conversation_report_body(&saved);
         if (body < 0) continue;
         ConversationReport candidate = {0};
-        if (!describe_report(ctx,&saved,body,ctx->source,ctx->source_len,ctx->oid,prior->id,&candidate))
+        if (!describe_report(&saved,body,ctx->source,ctx->source_len,ctx->oid,prior->id,&candidate))
             return MD_ERROR;
         if (candidate.end <= ctx->begin && candidate.end > nearest) {
             *report = candidate;
@@ -16821,7 +16810,7 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
         const MdRecorded *prior = &ctx->records[i-1];
         if (prior->topic_break) break;
         if (!prior->cancelled && prior->observation_origin)
-            return archived_observation_report(ctx,prior,report) ? MD_OK : MD_ERROR;
+            return archived_observation_report(ctx->scope,prior,report) ? MD_OK : MD_ERROR;
         const char *wire = md_record_wire(prior);
         if (prior->cancelled || prior->kind != MD_SAVE_JUDGMENT || !wire || !prior->origin_wire) continue;
         if (!md_json_parse(&saved,wire,strlen(wire)) ||
@@ -16837,7 +16826,7 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
         const char *id = identifier_node(&origin,field(&origin,0,"識別"));
         int raw = field(&origin,field(&origin,0,"本体"),"原文");
         if (!id || !header(&origin,"原文",id,ctx->scope) || !nonempty_string(&origin,raw)) return MD_ERROR;
-        if (!describe_report(ctx,&saved,body,origin.nodes[raw].text,origin.nodes[raw].text_len,id,prior->id,report))
+        if (!describe_report(&saved,body,origin.nodes[raw].text,origin.nodes[raw].text_len,id,prior->id,report))
             *report = (ConversationReport){0};
         return MD_OK;
     }
