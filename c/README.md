@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The active input profile now selects the chat language-data version together with its grammar, and the core consumes that shared value for language operations. This keeps saved input revisions bound to their recorded lexical and sense assets without a second revision switch. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r71 sends ordinary activity and observation parsing through the same versioned language profile as the request. Earlier C50 revisions and C70 keep their recorded grammar behavior. The Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r70 enables the shared language profile to preserve an unknown noun in a syntactically bounded slot without assigning it a lexical meaning. Older C50 input revisions keep their existing grammar; C70 r169 has not adopted this C50 change. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

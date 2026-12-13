@@ -278,6 +278,7 @@ typedef struct {
     MdInputGrammar grammar;
     MdLanguageOptions language;
     MdSurfaceProfile surface;
+    const char *language_data_version;
     bool natural_text;
     bool chat_result_references;
     bool conversation_state;

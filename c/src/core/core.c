@@ -14149,19 +14149,6 @@ static MdStatus compose_draft(const MdCompositionInput *input,
     return MD_OK;
 }
 
-static const char *chat_language_data_version(const RequestContext *ctx) {
-    if (ctx->grammar >= MD_INPUT_C50_R31) return md_senses_taxonomy_version();
-    if (ctx->grammar >= MD_INPUT_C50_R14) return md_senses_equivalence_version();
-    if (ctx->grammar >= MD_INPUT_C50_R13) return md_senses_entry_version();
-    if (ctx->grammar >= MD_INPUT_C50_R12) return md_senses_fine_version();
-    if (ctx->grammar >= MD_INPUT_C50_R10) return md_senses_alignment_version();
-    if (ctx->grammar >= MD_INPUT_C50_R8) return md_senses_morphology_version();
-    if (ctx->grammar >= MD_INPUT_C50_R7) return md_senses_role_version();
-    if (ctx->grammar >= MD_INPUT_C50_R6) return md_senses_version();
-    if (ctx->grammar >= MD_INPUT_C50_R5) return md_lexicon_version();
-    return NULL;
-}
-
 static MdLanguageOptions chat_language_options(const RequestContext *ctx, const char *locale,
                                               bool polite, bool concise, const char *purpose,
                                               const char *audience, const char *deadline,
@@ -14189,7 +14176,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     int style = field(j,display,"文体"), composition = field(j,op,"作文");
     int semantic_constraints = field(j,op,"意味制約");
     int result_part_node = field(j,op,"参照部分");
-    d->language_data = chat_language_data_version(ctx);
+    d->language_data = ctx->input_profile->language_data_version;
     size_t display_fields = (lang >= 0 ? 1u : 0u)+(count >= 0 ? 1u : 0u)+(unit >= 0 ? 1u : 0u)+
                             (format >= 0 ? 1u : 0u)+(style >= 0 ? 1u : 0u);
     if (!object_size(j,display,display_fields)) return MD_REJECTED;
@@ -14743,7 +14730,7 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
         }
         MdLanguageOptions options = chat_language_options(ctx,locale,false,true,NULL,NULL,NULL,NULL);
         MdLanguageResult composed = {0};
-        d->language_data = chat_language_data_version(ctx);
+        d->language_data = ctx->input_profile->language_data_version;
         MdLanguageStatus status = source.accepted_source_count
             ? md_language_summarize_ranges(source.text,source.length,source.accepted_source_spans,
                                            source.accepted_source_count,topic,topic_length,&options,&composed)
