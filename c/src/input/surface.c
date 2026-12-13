@@ -9,6 +9,7 @@
 #include "../core/lexicon.h"
 #include "../core/senses.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 typedef enum {
@@ -832,17 +833,21 @@ static TokenKind punctuation(uint32_t c)
     }
 }
 
-static size_t tokenize_quoted(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
+static size_t tokenize_quoted(const char *source, size_t n, Token *tokens, size_t token_limit,
                               bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
                               bool dialogue_r13, unsigned c50_revision, unsigned c70_revision,
-                              QuoteMode quotes)
+                              QuoteMode quotes,bool *overflow)
 {
+    if (overflow) *overflow=false;
     size_t count = 0, at = 0;
     while (at < n) {
         size_t start = at;
         uint32_t c = rune(source,&at);
         if (surface_space(c)) continue;
-        if (count == TOKEN_LIMIT) return 0;
+        if (count == token_limit) {
+            if (overflow) *overflow=true;
+            return 0;
+        }
         TokenKind kind = punctuation(c);
         const ChatLexeme *chat_word = NULL;
         if (enhanced && (c == ';' || c == 0xff1bu)) kind = SEPARATOR;
@@ -918,16 +923,25 @@ static size_t tokenize(const char *source, size_t n, Token tokens[TOKEN_LIMIT],
                        bool enhanced, bool chat, bool dialogue, bool dialogue_r3, bool dialogue_r4,
                        bool dialogue_r13)
 {
-    return tokenize_quoted(source,n,tokens,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,
-                           dialogue_r13,0u,0u,QUOTE_FLAT);
+    return tokenize_quoted(source,n,tokens,TOKEN_LIMIT,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,
+                           dialogue_r13,0u,0u,QUOTE_FLAT,NULL);
+}
+
+static size_t tokenize_versioned_sized(const char *source,size_t n,Token *tokens,size_t token_limit,
+                                       bool enhanced,bool chat,bool dialogue,bool dialogue_r3,bool dialogue_r4,
+                                       bool dialogue_r13,unsigned c50_revision,unsigned c70_revision,
+                                       bool *overflow)
+{
+    return tokenize_quoted(source,n,tokens,token_limit,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,
+                           dialogue_r13,c50_revision,c70_revision,QUOTE_FLAT,overflow);
 }
 
 static size_t tokenize_versioned(const char *source,size_t n,Token tokens[TOKEN_LIMIT],
                                  bool enhanced,bool chat,bool dialogue,bool dialogue_r3,bool dialogue_r4,
                                  bool dialogue_r13,unsigned c50_revision,unsigned c70_revision)
 {
-    return tokenize_quoted(source,n,tokens,enhanced,chat,dialogue,dialogue_r3,dialogue_r4,
-                           dialogue_r13,c50_revision,c70_revision,QUOTE_FLAT);
+    return tokenize_versioned_sized(source,n,tokens,TOKEN_LIMIT,enhanced,chat,dialogue,dialogue_r3,
+                                    dialogue_r4,dialogue_r13,c50_revision,c70_revision,NULL);
 }
 
 static TokenKind peek(const Cursor *c) { return c->at < c->end ? c->tokens[c->at].kind : END; }
@@ -8516,7 +8530,8 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
 }
 
 static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile profile,
-                                  Token tokens[TOKEN_LIMIT+2u],MdSurfaceDocument *out)
+                                  Token *tokens,size_t token_limit,size_t storage_capacity,
+                                  MdSurfaceDocument *out)
 {
     bool raw_chat=profile.chat &&
         ((profile.dialogue && profile.dialogue_revision>=19u) ||
@@ -8530,9 +8545,10 @@ static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile
         size_t delimiter=at;
         uint32_t c=rune(text,&at);
         if (c!=':' && c!=0xff1au) continue;
-        size_t count=tokenize_versioned(text,delimiter,tokens,true,profile.chat,profile.dialogue,
-            dialogue_r3,dialogue_r4,dialogue_r13,profile.c50_revision,profile.c70_revision);
-        if (!count) continue;
+        size_t count=tokenize_versioned_sized(text,delimiter,tokens,token_limit,true,profile.chat,
+            profile.dialogue,dialogue_r3,dialogue_r4,dialogue_r13,
+            profile.c50_revision,profile.c70_revision,NULL);
+        if (!count || count>storage_capacity-2u) continue;
         MdSurfaceSpan source=trimmed_source_span(text,at,bytes);
         if (source.begin>=source.end) continue;
         tokens[count++]=(Token){COMMA,{delimiter,at},{delimiter,at},NULL};
@@ -8553,17 +8569,47 @@ static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
 {
+    Token inline_tokens[TOKEN_LIMIT+2u];
+    Token *tokens=inline_tokens;
+    size_t token_limit=TOKEN_LIMIT, storage_capacity=TOKEN_LIMIT+2u;
+    bool can_expand=(profile.c50_revision>=77u || profile.c70_revision>=174u) &&
+                    bytes>TOKEN_LIMIT && bytes<=MD_TEXT_LIMIT;
+    bool allocated=false, overflow=false;
     bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
     bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
     bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
-    Token tokens[TOKEN_LIMIT+2u];
     Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (profile.c70_revision>=49u && multiline && marked_list(input,bytes,out)) return true;
-    input.end = tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,dialogue_r3,
-                                   dialogue_r4,dialogue_r13,profile.c50_revision,profile.c70_revision);
-    if (!input.end) return parse_raw_chat_source(text,bytes,profile,tokens,out);
-    return parse_tokenized_document(text,bytes,profile,input,out);
+    input.end=tokenize_versioned_sized(text,bytes,tokens,token_limit,true,profile.chat,profile.dialogue,
+                                       dialogue_r3,dialogue_r4,dialogue_r13,
+                                       profile.c50_revision,profile.c70_revision,&overflow);
+    if (overflow) {
+        if (parse_raw_chat_source(text,bytes,profile,tokens,token_limit,storage_capacity,out)) return true;
+        if (!can_expand) return false;
+        storage_capacity=bytes+2u;
+        token_limit=bytes;
+        tokens=malloc(storage_capacity*sizeof(*tokens));
+        if (!tokens) return false;
+        allocated=true;
+        input.tokens=tokens;
+        overflow=false;
+        input.end=tokenize_versioned_sized(text,bytes,tokens,token_limit,true,profile.chat,profile.dialogue,
+                                           dialogue_r3,dialogue_r4,dialogue_r13,
+                                           profile.c50_revision,profile.c70_revision,&overflow);
+        if (overflow) {
+            free(tokens);
+            return false;
+        }
+    }
+    if (!input.end) {
+        bool parsed=parse_raw_chat_source(text,bytes,profile,tokens,token_limit,storage_capacity,out);
+        if (allocated) free(tokens);
+        return parsed;
+    }
+    bool parsed=parse_tokenized_document(text,bytes,profile,input,out);
+    if (allocated) free(tokens);
+    return parsed;
 }
 
 static bool parse_document(const char *text, size_t bytes, MdSurfaceProfile profile,
@@ -9713,7 +9759,7 @@ static bool document_relation_request(const char *text,size_t bytes,bool single_
                                       bool named_independent,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,0u,0u,quotes);
+    size_t count=tokenize_quoted(text,bytes,tokens,TOKEN_LIMIT,true,true,true,true,true,true,0u,0u,quotes,NULL);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
@@ -9782,7 +9828,7 @@ static bool md_surface_parse_c70_r16(const char *text,size_t bytes,MdSurfaceDocu
 static bool registered_relation_request(const char *text,size_t bytes,QuoteMode quotes,MdSurfaceDocument *out)
 {
     Token tokens[TOKEN_LIMIT];
-    size_t count=tokenize_quoted(text,bytes,tokens,true,true,true,true,true,true,0u,0u,quotes);
+    size_t count=tokenize_quoted(text,bytes,tokens,TOKEN_LIMIT,true,true,true,true,true,true,0u,0u,quotes,NULL);
     if (!count) return false;
     if (tokens[count-1u].kind==STOP || tokens[count-1u].kind==QUERY) --count;
     Cursor c={.source=text,.tokens=tokens,.end=count};
