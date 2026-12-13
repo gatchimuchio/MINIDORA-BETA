@@ -16574,7 +16574,7 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
     const char *source = ctx->source+begin;
     bool recognized = ctx->natural_input && ctx->input_profile->surface.normalized_dialogue ?
                       read_observation_meaning(ctx,j,op,lang,begin,end,&observation) :
-                      (ctx->grammar >= MD_INPUT_C50_R18 ? md_language_observe_dialogue(source,end-begin,&observation) :
+                      (ctx->grammar >= MD_INPUT_C50_R18 ? md_language_observe_dialogue(source,end-begin,NULL,&observation) :
                                                          md_language_observe(source,end-begin,NULL,&observation));
     if (!recognized || !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
 
@@ -16748,7 +16748,7 @@ static bool describe_report(const MdJson *j, int body, const char *source, size_
             event.kind != MD_LANGUAGE_INTERACTION_ACTIVITY) return false;
     } else {
         MdLanguageObservation state;
-        if (!md_language_observe_dialogue(text,length,&state)) return false;
+        if (!md_language_observe_dialogue(text,length,NULL,&state)) return false;
         report->label = state.state;
         report->english_label = state.state_english;
         report->negative = state.negative;

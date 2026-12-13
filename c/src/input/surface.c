@@ -7628,7 +7628,8 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
         return true;
     }
     MdLanguageInteraction interaction = {0};
-    bool interactive = dialogue_since(&c,18u) && md_language_interact(text,bytes,NULL,&interaction);
+    bool interactive = dialogue_since(&c,18u) &&
+                       md_language_interact(text,bytes,c.profile.language_options,&interaction);
     if (interactive && (interaction.kind == MD_LANGUAGE_INTERACTION_CHECKIN ||
                         interaction.kind == MD_LANGUAGE_INTERACTION_LISTEN)) {
         if (c.profile.normalized_dialogue) {
@@ -7646,8 +7647,9 @@ static bool spanned_clause(Cursor c, bool ordered, MdSurface *out)
 
     if (dialogue_since(&c,15u)) {
         MdLanguageObservation observation;
-        bool observed = dialogue_since(&c,18u) ? md_language_observe_dialogue(text,bytes,&observation) :
-                                        md_language_observe(text,bytes,NULL,&observation);
+        bool observed = dialogue_since(&c,18u) ?
+                        md_language_observe_dialogue(text,bytes,c.profile.language_options,&observation) :
+                        md_language_observe(text,bytes,c.profile.language_options,&observation);
         if (observed) {
             if (c.profile.normalized_dialogue) {
                 trial.dialogue_meaning.kind=MD_SURFACE_MEANING_OBSERVATION;
@@ -8382,7 +8384,8 @@ static bool leading_chat_action(Cursor c,size_t bytes,MdSurfaceDocument *out)
 }
 
 static bool explicit_rule_clause(Cursor c,MdSurface *out);
-static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocument *out);
+static bool dialogue_event_surface(const char *text,size_t bytes,const MdLanguageOptions *options,
+                                   MdSurfaceDocument *out);
 
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
@@ -8411,7 +8414,7 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
         if (profile.activity_events && !multiline && result.count==1u &&
             result.clauses[0].kind==MD_SURFACE_CHAT) {
             MdSurfaceDocument event;
-            if (dialogue_event_surface(text,bytes,&event)) {
+            if (dialogue_event_surface(text,bytes,profile.language_options,&event)) {
                 *out=event;
                 return true;
             }
@@ -8419,7 +8422,8 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
         *out = result;
         return true;
     }
-    if (profile.activity_events && !multiline && dialogue_event_surface(text,bytes,out))
+    if (profile.activity_events && !multiline &&
+        dialogue_event_surface(text,bytes,profile.language_options,out))
         return true;
     return leading_chat_action(input,bytes,out);
 }
@@ -8589,10 +8593,11 @@ bool md_surface_parse_dialogue(const char *text, size_t bytes, MdSurfaceDocument
     return parse_document(text,bytes,surface_profile(true,true,0u,0u),out);
 }
 
-static bool dialogue_event_surface(const char *text,size_t bytes,MdSurfaceDocument *out)
+static bool dialogue_event_surface(const char *text,size_t bytes,const MdLanguageOptions *options,
+                                   MdSurfaceDocument *out)
 {
     MdDialogueEvent event={0};
-    if (!md_language_event(text,bytes,&event)) return false;
+    if (!md_language_event(text,bytes,options,&event)) return false;
     *out=(MdSurfaceDocument){0};
     out->count=1;
     MdSurface *clause=out->clauses;
@@ -8688,7 +8693,7 @@ static bool parse_recent(const char *text,size_t bytes,unsigned revision,MdSurfa
     if (contextual_selection_surface(text,bytes,revision,out)) return true;
     MdSurfaceProfile profile=surface_profile(true,true,34u,revision);
     if (parse_document(text,bytes,profile,out)) return true;
-    return dialogue_event_surface(text,bytes,out);
+    return dialogue_event_surface(text,bytes,NULL,out);
 }
 
 static bool md_surface_parse_c70_r5(const char *text,size_t bytes,MdSurfaceDocument *out)
@@ -11286,7 +11291,7 @@ static bool parse_modern_document_versioned(const char *text,size_t bytes,unsign
         *out=request;
         return true;
     }
-    if (!multiline && dialogue_event_surface(text,bytes,out)) return true;
+    if (!multiline && dialogue_event_surface(text,bytes,NULL,out)) return true;
     if (parsed) {
         if (multiline) { *out=request; return true; }
         for (size_t i=0;i<request.count;++i)

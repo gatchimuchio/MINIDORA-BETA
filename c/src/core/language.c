@@ -8065,8 +8065,9 @@ bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptio
     return true;
 }
 
-bool md_language_observe_dialogue(const char *source, size_t bytes, MdLanguageObservation *out) {
-    MdLanguageOptions grammar = observation_grammar;
+bool md_language_observe_dialogue(const char *source, size_t bytes, const MdLanguageOptions *options,
+                                  MdLanguageObservation *out) {
+    MdLanguageOptions grammar = options ? *options : observation_grammar;
     grammar.interaction_activity = true;
     return md_language_observe(source,bytes,&grammar,out);
 }
@@ -8519,11 +8520,12 @@ static void language_event_arguments(const char *source,const Clause *clause,MdD
     }
 }
 
-bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out)
+bool md_language_event(const char *source, size_t bytes, const MdLanguageOptions *options,
+                      MdDialogueEvent *out)
 {
     if (!out || !source || bytes>MD_TEXT_LIMIT || !safe_source(source,bytes)) return false;
     *out=(MdDialogueEvent){0};
-    MdLanguageOptions grammar=dialogue_grammar();
+    MdLanguageOptions grammar=options ? *options : dialogue_grammar();
     ParsedConversationStatement direct={0};
     if (parse_conversation_statement(source,bytes,&grammar,&direct)) {
         const SentenceNode *node=&direct.sentence.nodes[0];

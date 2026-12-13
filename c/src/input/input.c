@@ -83,6 +83,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R68] = MD_INPUT_VERSION_C50_R68,
     [MD_INPUT_C50_R69] = MD_INPUT_VERSION_C50_R69,
     [MD_INPUT_C50_R70] = MD_INPUT_VERSION_C50_R70,
+    [MD_INPUT_C50_R71] = MD_INPUT_VERSION_C50_R71,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1890,6 +1891,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .discourse=grammar>=MD_INPUT_C50_R5,
         .semantic_roles=grammar>=MD_INPUT_C50_R6,
         .opaque_nouns=c50 && c50_revision>=70u,
+        .interaction_activity=c50 && c50_revision>=71u,
         .aspectual=grammar>=MD_INPUT_C50_R7,
         .partial_clauses=grammar>=MD_INPUT_C50_R8,
         .partial_disjunctions=c50_compositional_completion || (c70 && c70_revision>=133u),
@@ -1948,6 +1950,8 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
                                                const char *presentation_locale,
                                                const MdInputContext *previous_context, MdInput *input) {
     MdInputProfile profile=md_input_profile(grammar);
+    if (profile.language.interaction_activity)
+        profile.surface.language_options=&profile.language;
     if (profile.natural_text && !structured && source && n && n <= MD_TEXT_LIMIT &&
         md_utf8_valid(source,n) && !memchr(source,'\0',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
         if (profile.surface.c70_revision>=49u && memchr(source,'\n',n)) {

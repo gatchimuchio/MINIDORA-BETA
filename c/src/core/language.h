@@ -176,7 +176,8 @@ typedef struct {
    All ranges index the source's UTF-8 bytes. */
 bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptions *options,
                          MdLanguageObservation *out);
-bool md_language_observe_dialogue(const char *source, size_t bytes, MdLanguageObservation *out);
+bool md_language_observe_dialogue(const char *source, size_t bytes, const MdLanguageOptions *options,
+                                  MdLanguageObservation *out);
 
 typedef enum {
     MD_LANGUAGE_INTERACTION_CHECKIN,
@@ -222,7 +223,8 @@ typedef struct {
 } MdDialogueEvent;
 
 const char *md_language_semantic_role_name(MdLanguageSemanticRole role);
-bool md_language_event(const char *source, size_t bytes, MdDialogueEvent *out);
+bool md_language_event(const char *source, size_t bytes, const MdLanguageOptions *options,
+                      MdDialogueEvent *out);
 
 /* Recognize a final direct directive, optionally preceded by statements in
    the contextual profile. This reports mood and polarity only. */
