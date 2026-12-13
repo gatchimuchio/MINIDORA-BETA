@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r75 and C70.r172 complete a shared verb frame's missing link type when its explicit linked role and preposition match the pinned profile. Explicit frame roles and links remain authoritative; prior grammar versions keep their recorded behavior. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r74 lets the shared bounded partitioner resolve recognized compound clauses before returning a recognized whole-span clause. Ordered follow-ups stay on the existing dependency path, and colon-delimited free-text sources remain intact; no phrase-specific parser was added. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r73 sends imperative conversions with `in` or `into` through the existing typed quantity parser, so they reach the same exact conversion core as question-form requests. Earlier C50 and C70 grammar revisions keep their recorded behavior. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
