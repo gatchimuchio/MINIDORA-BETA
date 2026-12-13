@@ -139,6 +139,7 @@ struct MdSession {
     char news_feeds[MD_WEB_GRANT_LIMIT][MD_DOCUMENT_SOURCE_LIMIT+1];
     size_t web_host_count, news_feed_count, web_byte_limit, web_request_limit;
     size_t web_start_limit;
+    int64_t web_deadline_ms;
     bool web_start_limited;
     MdWebAttempt web[MD_MAX_TURNS];
     MdPrivateTurn protected_turn[MD_MAX_TURNS];
@@ -983,19 +984,35 @@ static const char *route_stop(const MdSession *s,size_t turn,const MdWebReceiptP
     return response->hop_count>=policy->route_limit ? "redirect-limit" : NULL;
 }
 
+static unsigned web_remaining_ms(const MdSession *s)
+{
+    if (s->web_deadline_ms<0) return 0;
+    if (!s->web_deadline_ms) return MD_WEB_TOTAL_MS;
+    int64_t now=md_web_monotonic_ms();
+    if (now<0 || now>=s->web_deadline_ms) return 0;
+    int64_t remaining=s->web_deadline_ms-now;
+    return remaining>MD_WEB_TOTAL_MS ? MD_WEB_TOTAL_MS : (unsigned)remaining;
+}
+
 static void fetch_route(const MdSession *s,size_t turn,const MdWebReceiptPolicy *policy,
-                         MdWebObservation *observation,char *entity,size_t byte_limit)
+                        MdWebObservation *observation,char *entity,size_t byte_limit,
+                        unsigned remaining_ms)
 {
     MdWebResult *out=&observation->response;
     const MdWebAttempt *attempt=&s->web[turn-1u];
     if (!policy->route_limit) {
-        md_web_fetch_extended(attempt->url,attempt->host,out,entity,byte_limit);
+        md_web_fetch_limited(attempt->url,attempt->host,out,entity,byte_limit,remaining_ms);
         return;
     }
     int64_t start=md_web_monotonic_ms();
     if (start<0) {
         out->status=MD_WEB_UNAVAILABLE;
         memcpy(out->stage,"platform",sizeof "platform");
+        return;
+    }
+    if (!remaining_ms) {
+        out->status=MD_WEB_TIMEOUT;
+        memcpy(out->stage,"deadline",sizeof "deadline");
         return;
     }
     MdWebResult step;
@@ -1005,12 +1022,12 @@ static void fetch_route(const MdSession *s,size_t turn,const MdWebReceiptPolicy 
     const char *host=attempt->host;
     for (;;) {
         int64_t now=md_web_monotonic_ms(), elapsed=now-start;
-        if (now<0 || elapsed<0 || elapsed>=MD_WEB_TOTAL_MS) {
+        if (now<0 || elapsed<0 || elapsed>=remaining_ms) {
             out->status=MD_WEB_TIMEOUT;
             memcpy(out->stage,"redirect-time",sizeof "redirect-time");
             return;
         }
-        md_web_fetch_limited(current,host,&step,entity,byte_limit,MD_WEB_TOTAL_MS-(unsigned)elapsed);
+        md_web_fetch_limited(current,host,&step,entity,byte_limit,remaining_ms-(unsigned)elapsed);
         size_t count=out->hop_count;
         step.hops[count].status=step.http_status;
         if (!step.http_status) {
@@ -1043,7 +1060,12 @@ static MdStatus dispatch_web(MdSession *s, size_t turn, MdResult *out) {
     if (s->web_request_limit && s->web_request_limit < byte_limit) byte_limit = s->web_request_limit;
     char *entity = malloc(byte_limit+1u);
     if (!entity) return MD_ERROR;
-    fetch_route(s,turn,&policy,&observation,entity,byte_limit);
+    if (s->web_deadline_ms<0) {
+        observation.response.status=MD_WEB_UNAVAILABLE;
+        memcpy(observation.response.stage,"platform",sizeof "platform");
+    } else {
+        fetch_route(s,turn,&policy,&observation,entity,byte_limit,web_remaining_ms(s));
+    }
     observation.response.prioritize_articles = attempt->metered && attempt->mode == MD_WEB_DISCOVERY;
     const char *observed_host=md_web_result_host(&observation.response,hosts,policy.route_host_count);
     if (!observed_host) observed_host=attempt->host;
@@ -3306,6 +3328,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
                                       const MdRecorded **evidence)
 {
     if (evidence) *evidence=NULL;
+    if (!web_remaining_ms(s)) return MD_OK;
     MdWebDisclosure consent={s->protected_turn,s->accepted_turns,false,false};
     const char *resource=listing && ordinal && ordinal<=listing->candidate_count ?
                          listing->candidates[ordinal-1u].url : feed;
@@ -3753,6 +3776,12 @@ static void wasm_turn_leave(MdSession *s,bool previous)
 MdStatus md_session_step(MdSession *s,const char *text,size_t n,bool structured,MdResult *out)
 {
     if (!s) return session_step_user(s,text,n,structured,out);
+    int64_t previous_deadline=s->web_deadline_ms;
+    if (!previous_deadline) {
+        int64_t start=md_web_monotonic_ms();
+        s->web_deadline_ms=start>=0 && start<=INT64_MAX-(int64_t)MD_WEB_TOTAL_MS ?
+                           start+(int64_t)MD_WEB_TOTAL_MS : -1;
+    }
     bool previous=wasm_turn_enter(s);
     struct MdChoiceMemo memo={0};
     s->choice_memo=&memo;
@@ -3762,6 +3791,7 @@ MdStatus md_session_step(MdSession *s,const char *text,size_t n,bool structured,
     s->choice_memo=NULL;
     free(memo.question);
     wasm_turn_leave(s,previous);
+    s->web_deadline_ms=previous_deadline;
     return status;
 }
 

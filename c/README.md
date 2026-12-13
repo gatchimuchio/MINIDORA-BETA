@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C60 now shares one 10-second monotonic deadline across all web acquisitions started by a session request, including redirects and automatic topic, research, and news retrieval. No later network request starts after the deadline; the acquisition remains unresolved and independent local work can continue. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r76 and C70.r173 refine explicit subject, object, and linked-role type constraints with the overlapping types in the pinned shared verb profile. A disjoint profile keeps the explicit frame unchanged; earlier grammar versions keep their recorded constraints. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r75 and C70.r172 complete a shared verb frame's missing link type when its explicit linked role and preposition match the pinned profile. Explicit frame roles and links remain authoritative; prior grammar versions keep their recorded behavior. The Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
@@ -736,7 +738,7 @@ HTTP 429 and responses carrying Retry-After with HTTP 503 retain a typed observa
 
 ### Bounded HTTPS redirection
 
-Public HTTPS acquisition can follow 301, 302, 303, 307 and 308 within the same deadline and start budget. Each target requires its own current host grant and public TLS endpoint. The overall limit is five attempted requests. Receipts retain the ordered attempted URLs and HTTP status when redirection occurs. Sources are cited by their final observed URL. An unapproved destination, cycle or exhausted budget stops the acquisition. Reopening a saved receipt does not issue another request.
+Public HTTPS acquisition can follow 301, 302, 303, 307 and 308 within the same deadline and start budget. All web work spawned by one session request, including source discovery and article retrieval, shares a 10-second monotonic deadline. No later network request starts after that deadline; source-dependent work stays unresolved while independent local work can continue. Each redirect target requires its own current host grant and public TLS endpoint. The overall limit is five attempted requests. Receipts retain the ordered attempted URLs and HTTP status when redirection occurs. Sources are cited by their final observed URL. An unapproved destination, cycle or exhausted budget stops the acquisition. Reopening a saved receipt does not issue another request.
 
 ### Recorded redirect waits
 
