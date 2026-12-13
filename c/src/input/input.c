@@ -1858,6 +1858,57 @@ static unsigned grammar_revision(MdInputGrammar grammar)
     return revision;
 }
 
+MdLanguageOptions md_input_language_options(MdInputGrammar grammar)
+{
+    bool c50_shared_language=grammar>=MD_INPUT_C50_R42 && grammar<MD_INPUT_C70_R1;
+    bool c50_compositional_completion=grammar>=MD_INPUT_C50_R45 && grammar<MD_INPUT_C70_R1;
+    return (MdLanguageOptions){
+        .extended=grammar>=MD_INPUT_C50_R3,
+        .contextual=grammar>=MD_INPUT_C50_R4,
+        .grammar_profile=grammar>=MD_INPUT_C50_R42 ?
+                         MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT : MD_LANGUAGE_GRAMMAR_STANDARD,
+        .dictionary_modifiers=((grammar>=MD_INPUT_C50_R37 && grammar<MD_INPUT_C70_R1) ||
+                               grammar>=MD_INPUT_C70_R76),
+        .contextual_omissions=((grammar>=MD_INPUT_C50_R38 && grammar<MD_INPUT_C70_R1) ||
+                               grammar>=MD_INPUT_C70_R77),
+        .common_role_resolution=c50_shared_language || grammar>=MD_INPUT_C70_R88,
+        .cross_sentence_role_resolution=c50_shared_language || grammar>=MD_INPUT_C70_R113,
+        .contextual_verb_selection=c50_shared_language || grammar>=MD_INPUT_C70_R97,
+        .verb_argument_profiles=((grammar>=MD_INPUT_C50_R40 && grammar<MD_INPUT_C70_R1) ||
+                                 grammar>=MD_INPUT_C70_R79),
+        .discourse=grammar>=MD_INPUT_C50_R5,
+        .semantic_roles=grammar>=MD_INPUT_C50_R6,
+        .aspectual=grammar>=MD_INPUT_C50_R7,
+        .partial_clauses=grammar>=MD_INPUT_C50_R8,
+        .partial_disjunctions=c50_compositional_completion || grammar>=MD_INPUT_C70_R133,
+        .noun_morphology=grammar>=MD_INPUT_C50_R8,
+        .grounded_references=grammar>=MD_INPUT_C50_R9,
+        .mixed_script_nominals=grammar>=MD_INPUT_C50_R9,
+        .temporal_evidence=grammar>=MD_INPUT_C50_R10,
+        .reader_commas=grammar>=MD_INPUT_C50_R10,
+        .sense_alignment=grammar>=MD_INPUT_C50_R10,
+        .conditional_inflection=grammar>=MD_INPUT_C50_R11,
+        .argument_subtypes=grammar>=MD_INPUT_C50_R12,
+        .transport_entry=grammar>=MD_INPUT_C50_R13,
+        .composite_predicates=grammar>=MD_INPUT_C50_R14,
+        .multiword_predicates=((grammar>=MD_INPUT_C50_R55 && grammar<MD_INPUT_C70_R1) ||
+                               grammar>=MD_INPUT_C70_R156),
+        .separable_multiword_predicates=((grammar>=MD_INPUT_C50_R56 && grammar<MD_INPUT_C70_R1) ||
+                                         grammar>=MD_INPUT_C70_R157),
+        .equivalent_labels=grammar>=MD_INPUT_C50_R14,
+        .nominal_relations=grammar>=MD_INPUT_C50_R16,
+        .nominal_relation_chains=c50_compositional_completion || grammar>=MD_INPUT_C70_R98,
+        .predicative_aspect=grammar>=MD_INPUT_C50_R19,
+        .verbal_aspect=grammar>=MD_INPUT_C50_R25,
+        .locative_references=grammar>=MD_INPUT_C50_R26,
+        .partial_nominals=grammar>=MD_INPUT_C50_R28,
+        .strict_role_proof=grammar>=MD_INPUT_C50_R31,
+        .unexpressed_agent=grammar>=MD_INPUT_C50_R33,
+        .structured_edits=((grammar>=MD_INPUT_C50_R51 && grammar<MD_INPUT_C70_R1) ||
+                           grammar>=MD_INPUT_C70_R149)
+    };
+}
+
 unsigned md_input_contextual_question_features(MdInputGrammar grammar)
 {
     if (grammar >= MD_INPUT_C50_R43 && grammar < MD_INPUT_C70_R1) {

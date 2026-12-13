@@ -14165,45 +14165,16 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                               bool polite, bool concise, const char *purpose,
                                               const char *audience, const char *deadline,
                                               const char *deadline_kind) {
-    bool c50_shared_language = ctx->grammar >= MD_INPUT_C50_R42 && ctx->grammar < MD_INPUT_C70_R1;
-    bool c50_compositional_completion = ctx->grammar >= MD_INPUT_C50_R45 &&
-                                        ctx->grammar < MD_INPUT_C70_R1;
-    return (MdLanguageOptions){
-        .english = locale && !strcmp(locale,"en"), .polite = polite, .concise = concise,
-        .purpose = purpose, .audience = audience, .deadline = deadline,
-        .keep_source_language = !locale, .deadline_kind = deadline_kind,
-        .extended = (ctx->grammar >= MD_INPUT_C50_R3), .contextual = (ctx->grammar >= MD_INPUT_C50_R4),
-        .grammar_profile = ctx->grammar >= MD_INPUT_C50_R42 ?
-                           MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT : MD_LANGUAGE_GRAMMAR_STANDARD,
-        .dictionary_modifiers = ((ctx->grammar >= MD_INPUT_C50_R37 && ctx->grammar < MD_INPUT_C70_R1) ||
-                                 ctx->grammar >= MD_INPUT_C70_R76),
-        .contextual_omissions = ((ctx->grammar >= MD_INPUT_C50_R38 && ctx->grammar < MD_INPUT_C70_R1) ||
-                                 ctx->grammar >= MD_INPUT_C70_R77),
-        .common_role_resolution = c50_shared_language || ctx->grammar >= MD_INPUT_C70_R88,
-        .cross_sentence_role_resolution = c50_shared_language || ctx->grammar >= MD_INPUT_C70_R113,
-        .contextual_verb_selection = c50_shared_language || ctx->grammar >= MD_INPUT_C70_R97,
-        .verb_argument_profiles = ((ctx->grammar >= MD_INPUT_C50_R40 && ctx->grammar < MD_INPUT_C70_R1) ||
-                                   ctx->grammar >= MD_INPUT_C70_R79),
-        .discourse = (ctx->grammar >= MD_INPUT_C50_R5), .semantic_roles = (ctx->grammar >= MD_INPUT_C50_R6),
-        .aspectual = (ctx->grammar >= MD_INPUT_C50_R7), .partial_clauses = (ctx->grammar >= MD_INPUT_C50_R8),
-        .partial_disjunctions = c50_compositional_completion || (ctx->grammar >= MD_INPUT_C70_R133),
-        .noun_morphology = (ctx->grammar >= MD_INPUT_C50_R8), .grounded_references = (ctx->grammar >= MD_INPUT_C50_R9),
-        .mixed_script_nominals = (ctx->grammar >= MD_INPUT_C50_R9), .temporal_evidence = (ctx->grammar >= MD_INPUT_C50_R10),
-        .reader_commas = (ctx->grammar >= MD_INPUT_C50_R10), .sense_alignment = (ctx->grammar >= MD_INPUT_C50_R10),
-        .conditional_inflection = (ctx->grammar >= MD_INPUT_C50_R11), .argument_subtypes = (ctx->grammar >= MD_INPUT_C50_R12),
-        .transport_entry = (ctx->grammar >= MD_INPUT_C50_R13), .composite_predicates = (ctx->grammar >= MD_INPUT_C50_R14),
-        .multiword_predicates = ((ctx->grammar >= MD_INPUT_C50_R55 && ctx->grammar < MD_INPUT_C70_R1) ||
-                                 ctx->grammar >= MD_INPUT_C70_R156),
-        .separable_multiword_predicates = ((ctx->grammar >= MD_INPUT_C50_R56 && ctx->grammar < MD_INPUT_C70_R1) ||
-                                           ctx->grammar >= MD_INPUT_C70_R157),
-        .equivalent_labels = (ctx->grammar >= MD_INPUT_C50_R14), .nominal_relations = (ctx->grammar >= MD_INPUT_C50_R16),
-        .nominal_relation_chains = c50_compositional_completion || ctx->grammar >= MD_INPUT_C70_R98,
-        .predicative_aspect = (ctx->grammar >= MD_INPUT_C50_R19), .verbal_aspect = (ctx->grammar >= MD_INPUT_C50_R25),
-        .locative_references = (ctx->grammar >= MD_INPUT_C50_R26), .partial_nominals = (ctx->grammar >= MD_INPUT_C50_R28),
-        .strict_role_proof = (ctx->grammar >= MD_INPUT_C50_R31), .unexpressed_agent = (ctx->grammar >= MD_INPUT_C50_R33),
-        .structured_edits = ((ctx->grammar >= MD_INPUT_C50_R51 && ctx->grammar < MD_INPUT_C70_R1) ||
-                             ctx->grammar >= MD_INPUT_C70_R149)
-    };
+    MdLanguageOptions options=md_input_language_options(ctx->grammar);
+    options.english=locale && !strcmp(locale,"en");
+    options.polite=polite;
+    options.concise=concise;
+    options.purpose=purpose;
+    options.audience=audience;
+    options.deadline=deadline;
+    options.keep_source_language=!locale;
+    options.deadline_kind=deadline_kind;
+    return options;
 }
 
 static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op, int target,

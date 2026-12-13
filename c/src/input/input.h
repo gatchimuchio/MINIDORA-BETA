@@ -3,6 +3,7 @@
 
 #include "../internal.h"
 #include "../core/document.h"
+#include "../core/language.h"
 
 #define MD_INPUT_VERSION "0.1.0-dev.C40.r1"
 #define MD_INPUT_VERSION_R2 "0.1.0-dev.C40.r2"
@@ -273,6 +274,7 @@ typedef struct {
 #define MD_INPUT_CURRENT MD_INPUT_C70_R169
 
 MdInputGrammar md_input_grammar_from_version(const char *version);
+MdLanguageOptions md_input_language_options(MdInputGrammar grammar);
 bool md_input_supports_normalized_dialogue(MdInputGrammar grammar);
 bool md_input_supports_normalized_greeting(MdInputGrammar grammar);
 unsigned md_input_contextual_question_features(MdInputGrammar grammar);
