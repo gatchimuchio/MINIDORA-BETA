@@ -96,6 +96,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R79] = MD_INPUT_VERSION_C50_R79,
     [MD_INPUT_C50_R80] = MD_INPUT_VERSION_C50_R80,
     [MD_INPUT_C50_R81] = MD_INPUT_VERSION_C50_R81,
+    [MD_INPUT_C50_R82] = MD_INPUT_VERSION_C50_R82,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -266,6 +267,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R175] = MD_INPUT_VERSION_C70_R175,
     [MD_INPUT_C70_R176] = MD_INPUT_VERSION_C70_R176,
     [MD_INPUT_C70_R177] = MD_INPUT_VERSION_C70_R177,
+    [MD_INPUT_C70_R178] = MD_INPUT_VERSION_C70_R178,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1919,6 +1921,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .contextual_omissions=(c50 && grammar>=MD_INPUT_C50_R38) || (c70 && c70_revision>=77u),
         .common_role_resolution=c50_shared_language || (c70 && c70_revision>=88u),
         .cross_sentence_role_resolution=c50_shared_language || (c70 && c70_revision>=113u),
+        .resolve_compound_subject_by_roles=(c50 && c50_revision>=82u) || (c70 && c70_revision>=178u),
         .contextual_verb_selection=c50_shared_language || (c70 && c70_revision>=97u),
         .verb_argument_profiles=(c50 && grammar>=MD_INPUT_C50_R40) || (c70 && c70_revision>=79u),
         .verb_profile_link_constraints=(c50 && c50_revision>=75u) || (c70 && c70_revision>=172u),

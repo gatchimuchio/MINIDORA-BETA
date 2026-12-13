@@ -4038,14 +4038,14 @@ static bool participant_in_context(const Entity *entity) {
            (entity->head.noun && entity->head.noun->participant);
 }
 
-static const Clause *shared_predicate_subject(const SentenceNode *left, Join join, bool english) {
+static const Clause *shared_predicate_subject(const SentenceNode *left, Join join, bool english,
+                                              bool resolve_by_roles) {
     if (left->join || left->mood != STATEMENT || !present(&left->clause.subject) || join >= JOIN_IF)
         return NULL;
     const Clause *clause = &left->clause;
     if (english) return clause;
-    /* Additive and sequential coordination can inherit a sole local topic.
-       Other participant roles keep an omitted subject unresolved. */
-    if ((join != JOIN_AND && join != JOIN_THEN) || clause->subject.head.possessor ||
+    /* Keep omitted arguments open until discourse candidates meet the next verb's role frame. */
+    if (resolve_by_roles || (join != JOIN_AND && join != JOIN_THEN) || clause->subject.head.possessor ||
         participant_in_context(&clause->object) || participant_in_context(&clause->location))
         return NULL;
     return clause;
@@ -4473,7 +4473,8 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
     node->second = sentence->count;
     const SentenceNode *preceding = &sentence->nodes[node->first];
     shared = !o->draft_literal && !preceding->opaque && o->contextual && (english || !o->aspectual) ?
-             shared_predicate_subject(preceding,node->join,english) : NULL;
+             shared_predicate_subject(preceding,node->join,english,
+                                      o->resolve_compound_subject_by_roles) : NULL;
     if (!parse_sentence(second,english,o,dependent,shared,sentence_question,depth+1,child_opaque,boundaries,sentence))
         return false;
     if (node->condition_form) {
