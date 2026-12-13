@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Session submission and saved-state restoration now derive C50 and C70 behavior gates from `MdInputProfile` instead of comparing grammar enum values across the session path. Exact CSV, attributed-document, and other input-format identity checks remain intact. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r80 uses the shared input-profile capability for unnumbered extraction from multi-item prior results, returning to ordinary extraction instead of requiring an item number. C70.r177 keeps the same behavior; explicit ordinal selection is unchanged. Earlier C50 and C70 revisions retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C70.r177 lets unnumbered extraction from a multi-item prior result continue through the shared follow-up path instead of demanding an item number; explicit ordinals still use the shared selector. Earlier saved C70 revisions retain their prior behavior. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

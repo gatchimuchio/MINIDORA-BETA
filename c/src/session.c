@@ -2743,6 +2743,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (!out) return MD_ERROR;
     *out = (MdResult){0};
     if (!s) return MD_ERROR;
+    const MdInputProfile profile=md_input_profile(grammar);
     bool pdf=s->attachment_kind==MD_ATTACHMENT_PDF;
     if ((s->attachment.data && (!document || structured || pdf!=(document->projection!=NULL))) ||
         (document && document->projection && document->projection->external_text_bytes && !pdf) ||
@@ -2774,7 +2775,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         MdInputContext context={0};
         const MdInputContext *previous_context=NULL;
         if (!replay_decision && !document && !structured) {
-            if (md_input_profile(grammar).typed_context_source) {
+            if (profile.typed_context_source) {
                 if (latest_context_reference(s,&context)) previous_context=&context;
             } else {
                 const char *judgment=latest_context_judgment(s);
@@ -2792,13 +2793,13 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     }
     if (st==MD_OK && pdf && !seal_pdf_origin(&input,&s->attachment)) return MD_REJECTED;
     MdActorInput actor_input;
-    unsigned actor_input_revision=grammar>=MD_INPUT_C70_R85 ? 85u : 84u;
-    if (st==MD_OK && s->actor_lease && !document && !structured && grammar>=MD_INPUT_C70_R8 &&
+    unsigned actor_input_revision=profile.surface.c70_revision>=85u ? 85u : 84u;
+    if (st==MD_OK && s->actor_lease && !document && !structured && profile.surface.c70_revision>=8u &&
         md_surface_actor_input_versioned(text,n,actor_input_revision,&actor_input)) {
         if (!md_actor_exchange(s->actor_lease,turn,text,n,&actor_input,replay_decision!=NULL,s->actor_views[turn-1]) ||
             !actor_request(s,turn,n,&input)) return MD_REJECTED;
     } else if (s->actor_lease && !md_actor_turn_available(s->actor_lease,turn)) return MD_REJECTED;
-    else if (st==MD_OK && !document && !structured && grammar>=MD_INPUT_C70_R7)
+    else if (st==MD_OK && !document && !structured && profile.surface.c70_revision>=7u)
         st=md_core_bind_discourse(&s->scope,turn,s->records,&input);
     if (st==MD_OK && s->voice_origin && s->voice_turn==turn &&
         (document || structured || !voice_origin_write(&input,s->voice_origin))) return MD_REJECTED;
@@ -2824,13 +2825,13 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         disclosure.withheld=why && !strcmp(why,"WEB_DISCLOSURE_WITHHELD");
     }
     input.web_disclosure=&disclosure;
-    bool compound_sources=grammar>=MD_INPUT_C70_R49 && !structured && !document;
+    bool compound_sources=profile.surface.c70_revision>=49u && !structured && !document;
     MdCompoundFrame frame=s->compound;
     MdCompoundWeb compound_web={0};
-    if (frame.part && (st!=MD_OK || grammar<MD_INPUT_C70_R49 || !structured || document ||
+    if (frame.part && (st!=MD_OK || profile.surface.c70_revision<49u || !structured || document ||
         !frame.plan || frame.plan>=turn || frame.part>MD_COMPOUND_LIMIT ||
         !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
-    if (st==MD_OK && grammar>=MD_INPUT_C70_R8 &&
+    if (st==MD_OK && profile.surface.c70_revision>=8u &&
         !protect_web_request(s,&input,&disclosure,compound_sources)) return MD_ERROR;
     if (st==MD_OK && compound_sources && !frame.plan && !replay_decision && s->journal) {
         size_t sources=compound_source_count(input.request);
@@ -2841,13 +2842,14 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
     input.reference_time = NULL;
     char reference_time[21];
-    if (st==MD_OK && ((grammar>=MD_INPUT_C70_R3 && strstr(input.request,"ニュース本文選択")) ||
-                      (grammar>=MD_INPUT_C70_R8 && strstr(input.request,"定義")))) {
+    if (st==MD_OK && ((profile.surface.c70_revision>=3u && strstr(input.request,"ニュース本文選択")) ||
+                      (profile.surface.c70_revision>=8u && strstr(input.request,"定義")))) {
         MdJson request_record;
         if (!md_json_parse(&request_record,input.request,strlen(input.request))) return MD_ERROR;
         int op = md_json_get(&request_record,md_json_get(&request_record,0,"本体"),"操作");
         const char *action=text_field(&request_record,op,"機能");
-        if (relative_news(&request_record,op) || (grammar>=MD_INPUT_C70_R8 && action && !strcmp(action,"定義"))) {
+        if (relative_news(&request_record,op) ||
+            (profile.surface.c70_revision>=8u && action && !strcmp(action,"定義"))) {
             if (replay_decision) {
                 MdJson replay_record;
                 if (!md_json_parse(&replay_record,replay_decision,strlen(replay_decision))) return MD_REJECTED;
@@ -2867,7 +2869,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     MdEffectAccess access = {0};
     MdJson access_json;
     char fresh[MD_ID_LIMIT+1];
-    if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1) && (replay_decision || s->effect_port)) {
+    if (st == MD_OK && (structured || profile.surface.c70_revision>=1u) && (replay_decision || s->effect_port)) {
         if (!inspect_access(s,replay_decision ? replay_decision : input.request,&access,&access_json,fresh))
             return replay_decision ? MD_REJECTED : MD_ERROR;
         if (access.id || access.replay_preflight) input.effect_access = &access;
@@ -2875,7 +2877,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     MdWebAccess web_access = {0};
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
     char web_requested[MD_DOCUMENT_SOURCE_LIMIT+1];
-    if (st == MD_OK && (structured || grammar >= MD_INPUT_C70_R1)) {
+    if (st == MD_OK && (structured || profile.surface.c70_revision>=1u)) {
         if (!inspect_web_access(s,input.request,replay_decision,&disclosure,grammar,&web_access,
                                 web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;
@@ -2884,7 +2886,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     input.binary_output=&s->binary_output;
     SessionSpeech speech={s,replay_decision};
     const MdSpeechPort speech_port={&speech,render_speech,s->inherited_turns};
-    if (grammar>=MD_INPUT_C70_R47) input.speech_port=&speech_port;
+    if (profile.surface.c70_revision>=47u) input.speech_port=&speech_port;
     input.choice_memo=s->choice_memo;
     if (st == MD_OK)
         st = md_core_step(&s->scope,turn,&input,s->records,result,&change);
@@ -2900,7 +2902,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         (document_report.data && change.kind!=MD_SAVE_JUDGMENT && !change.track_judgment))
         return MD_ERROR;
     MdReportView part_reports[MD_COMPOUND_LIMIT]={0};
-    bool compound=grammar>=MD_INPUT_C70_R59 && md_judgment_parts(&judgment,0)>=0;
+    bool compound=profile.surface.c70_revision>=59u && md_judgment_parts(&judgment,0)>=0;
     if (compound) {
         if (!md_compound_reports(&judgment,0,s->binary_output.data,
                                  s->binary_output.size,part_reports)) return MD_ERROR;
@@ -2913,7 +2915,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (wave && !md_artifact_valid(MD_ARTIFACT_WAV,s->binary_output.data,s->binary_output.size)) return MD_ERROR;
     size_t output_limit=md_document_output_limit(&judgment,0,md_decision_binary_descriptor(&judgment,0));
     if (!compound && !wave && s->binary_output.size>MD_BINARY_OUTPUT_LIMIT &&
-        (grammar<MD_INPUT_C70_R57 || s->binary_output.size>output_limit)) return MD_ERROR;
+        (profile.surface.c70_revision<57u || s->binary_output.size>output_limit)) return MD_ERROR;
     if (!compound && !replay_binary_matches(s,wave)) return MD_ERROR;
     bool withdrawn=false;
     if(s->actor_lease && change.kind==MD_CANCEL_RECORD &&
@@ -2923,8 +2925,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                              change.replaces[0] ? change.replaces : NULL;
     if (deactivate && !dependency_invalidation(s,deactivate,invalid)) return MD_ERROR;
     if (!s->legacy_rechecks && (change.kind == MD_SAVE_EVIDENCE ||
-        (grammar >= MD_INPUT_C70_R124 && change.kind == MD_SAVE_CONDITION))) {
-        if (!mark_related_judgments(s,turn,&change,&input,grammar>=MD_INPUT_C70_R17,invalid) ||
+        (profile.surface.c70_revision>=124u && change.kind == MD_SAVE_CONDITION))) {
+        if (!mark_related_judgments(s,turn,&change,&input,profile.surface.c70_revision>=17u,invalid) ||
             !dependency_invalidation(s,NULL,invalid)) return MD_ERROR;
     }
     bool refresh = change.kind == MD_REVISE_JUDGMENT;
@@ -2932,7 +2934,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         for (size_t i = 0; i < s->accepted_turns && !refresh; ++i) refresh = invalid[i];
     MdRecheckPlan recheck_plan = {0};
     bool converged = false;
-    if ((grammar >= MD_INPUT_C50_R5 || s->dependency_replay) &&
+    if ((profile.core_c50_revision>=5u || s->dependency_replay) &&
         (change.kind == MD_REVISE_JUDGMENT ||
          (change.kind == MD_SAVE_JUDGMENT && change.effect == MD_EFFECT_NONE && !change.fetch_web))) {
         if (!converged_rechecks(s,turn,&input,&change,result,invalid,&recheck_plan)) {
@@ -2957,7 +2959,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                                  &recheck_plan,false,delta);
     if (serialized == DELTA_CAPACITY && (converged || prepared) && !recheck_plan.has_effect &&
         change.effect == MD_EFFECT_NONE &&
-        !change.fetch_web && (grammar >= MD_INPUT_C50_R32 || compact_replay))
+        !change.fetch_web && (profile.core_c50_revision>=32u || compact_replay))
         serialized = state_delta(s,turn,&change,&input,invalid,refresh,converged,
                                  &recheck_plan,true,delta);
     if (serialized != DELTA_READY) {
@@ -3002,7 +3004,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                 new_payload[payload_bytes]='\0';
             }
             effect = &s->effects[s->effect_count];
-            if(grammar>=MD_INPUT_C70_R8 && !bind_effect_premises(s,effect,result)) {
+            if(profile.surface.c70_revision>=8u && !bind_effect_premises(s,effect,result)) {
                 free(new_payload);release_rechecks(&recheck_plan);return MD_ERROR;
             }
         }
@@ -3177,7 +3179,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         memcpy(attempt->candidate_listing_action,web_access.candidate_listing_action,
                sizeof(attempt->candidate_listing_action));
         attempt->candidate_number=web_access.candidate_number;
-        attempt->metered = grammar >= MD_INPUT_C70_R6;
+        attempt->metered = profile.surface.c70_revision>=6u;
         if (!replay_decision) return dispatch_web(s,turn,out);
     }
     if (effect) {
@@ -4607,14 +4609,17 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         format=MD_ATTACHMENT_PDF;
     }
     bool csv=false;
+    const char *version=text_field(j,origin_body,"入力版");
     if (md_json_get(j,origin_body,"入力版") >= 0) {
-        const char *version = text_field(j,origin_body,"入力版");
         if (!version) return false;
         grammar = md_input_grammar_from_version(version);
+    }
+    const MdInputProfile profile=md_input_profile(grammar);
+    if (version) {
         csv=document && grammar==MD_INPUT_C70_R41 && md_document_csv_name(document);
         if (document && (projected>=0 || (manifest && format!=MD_ATTACHMENT_TEXT) ||
             (!manifest && grammar!=MD_INPUT_C70_R17 && grammar!=MD_INPUT_C70_R43 && !csv))) return false;
-        if (grammar == MD_INPUT_LEGACY || (structured && grammar < MD_INPUT_C70_R4)) return false;
+        if (grammar == MD_INPUT_LEGACY || (structured && profile.surface.c70_revision<4u)) return false;
     }
     bool attributed=document && grammar==MD_INPUT_C70_R43;
     if (attributed!=(confidence_node>=0) ||
@@ -4631,7 +4636,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     int compound=md_json_get(j,origin_body,"複合取得");
     if (compound>=0) {
         unsigned plan, part, bytes;
-        if (grammar<MD_INPUT_C70_R49 || document || j->nodes[compound].kind!=MD_JSON_OBJECT ||
+        if (profile.surface.c70_revision<49u || document || j->nodes[compound].kind!=MD_JSON_OBJECT ||
             !admission_number(j,compound,"計画",&plan) || !plan || plan>s->accepted_turns+1u ||
             !admission_number(j,compound,"部分",&part) || part>MD_COMPOUND_LIMIT ||
             !admission_number(j,compound,"予算",&bytes) || !bytes || bytes>MD_WEB_ENTITY_LIMIT)
@@ -4641,7 +4646,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     const char *presentation_locale=NULL;
     if (md_json_get(j,origin_body,"表示言語")>=0) {
         presentation_locale=text_field(j,origin_body,"表示言語");
-        if (grammar<MD_INPUT_C70_R30 || document || structured || !presentation_locale ||
+        if (profile.surface.c70_revision<30u || document || structured || !presentation_locale ||
             (strcmp(presentation_locale,"ja") && strcmp(presentation_locale,"en"))) return false;
     }
 
@@ -4652,7 +4657,7 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     bool compact = strstr(delta,",\"能力版\":\"" MD_COMPACT_RECHECK_VERSION "\",\"更新\":[") != NULL;
     /* Structured input and bare arithmetic can have no recorded input grammar. */
     bool compact_replay = compact && grammar == MD_INPUT_LEGACY && !document;
-    s->dependency_replay = (compact && (grammar >= MD_INPUT_C50_R32 || compact_replay)) ||
+    s->dependency_replay = (compact && (profile.core_c50_revision>=32u || compact_replay)) ||
         strstr(delta,",\"能力版\":\"" MD_DEPENDENCY_VERSION "\",\"更新\":[") != NULL;
     s->legacy_rechecks = !s->dependency_replay &&
                         strstr(delta,",\"能力版\":\"" MD_RECHECK_VERSION "\",\"更新\":[") == NULL;
