@@ -1058,6 +1058,7 @@ typedef struct {
     const char *source;
     size_t source_len;
     MdInputGrammar grammar;
+    const MdInputProfile *input_profile;
     const MdWebAccess *web_access;
     const MdCompoundWeb *compound_web;
     size_t compound_slot;
@@ -2072,7 +2073,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                 char response[2048];
                 if (contextual_answer_text(ctx->knowledge,statement,statement_bytes,
                                            ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                           md_input_contextual_question_features(ctx->grammar),
+                                           ctx->input_profile->surface.contextual_question_features,
                                            response,sizeof response,NULL)) {
                     MdWriter answer={details->quote,0,sizeof details->quote,true};
                     md_write(&answer,"{\"種別\":\"文\",\"本文\":");
@@ -9056,7 +9057,7 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
         *reason="DIALOGUE_TOPIC_SELECTOR_INCOMPLETE";return MD_OK;
     }
     bool pickup=str_is(j,act,"選択"), refine=str_is(j,act,"焦点"), advice=str_is(j,act,"相談");
-    if (!md_input_supports_conversation_state(ctx->grammar) ||
+    if (!ctx->input_profile->conversation_state ||
         (!pickup && !refine && !advice && !str_is(j,act,"活動"))) return MD_REJECTED;
     if (pickup) {
         MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,result,reason);
@@ -13107,7 +13108,7 @@ static const SpecializedCapability *select_specialized(const MdJson *j, int name
 {
     *recognized=false;
     bool c70=grammar>=MD_INPUT_C70_R1;
-    if (!c70 && !md_input_supports_conversation_state(grammar)) return NULL;
+    if (!c70 && !md_input_profile(grammar).conversation_state) return NULL;
     for (size_t i = 0; i < sizeof specialized_capabilities/sizeof *specialized_capabilities; ++i)
         if (str_is(j,name,specialized_capabilities[i].operation)) {
             if (!c70 && specialized_capabilities[i].contract!=&capability_state) return NULL;
@@ -14165,7 +14166,7 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
                                               bool polite, bool concise, const char *purpose,
                                               const char *audience, const char *deadline,
                                               const char *deadline_kind) {
-    MdLanguageOptions options=md_input_language_options(ctx->grammar);
+    MdLanguageOptions options=ctx->input_profile->language;
     options.english=locale && !strcmp(locale,"en");
     options.polite=polite;
     options.concise=concise;
@@ -14602,7 +14603,7 @@ static bool equal_chat_span(const ChatSource *a, MdChatSpan x, const ChatSource 
 
 static bool comparison_meaning_for_grammar(const char *source,size_t bytes,
                                            MdInputGrammar grammar,MdLanguageMeaning *out) {
-    return md_input_supports_verb_role_meaning(grammar) ?
+    return md_input_profile(grammar).verb_role_meaning ?
            md_language_comparison_meaning_with_verb_roles(source,bytes,out) :
            md_language_comparison_meaning(source,bytes,out);
 }
@@ -14821,8 +14822,8 @@ static MdStatus chat_extract(const RequestContext *ctx, const MdJson *j, int tar
         MdWriter organized={d->quote,0,sizeof d->quote,true};
         bool semantic_partial=false;
         if (!write_chat_organization(&organized,&source,selected,json,
-                                     md_input_supports_exact_text_organization(ctx->grammar),
-                                     ctx->knowledge,md_input_supports_typed_quantities(ctx->grammar),
+                                     ctx->input_profile->exact_text_organization,
+                                     ctx->knowledge,ctx->input_profile->typed_quantities,
                                      ctx->grammar,
                                      &semantic_partial) ||
             organized.len > MD_WIRE_CAP-1200) {
@@ -15395,7 +15396,7 @@ static MdStatus contextual_evidence_answer(const RequestContext *ctx,const MdJso
     MdLanguageContextualAnswer detail={0};
     if (!contextual_answer_text(ctx->knowledge,statement,statement_bytes,
                                 ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                md_input_contextual_question_features(ctx->grammar),
+                                ctx->input_profile->surface.contextual_question_features,
                                 answer,sizeof answer,&detail) ||
         detail.source_begin>=detail.source_end || detail.source_end>statement_bytes) {
         *reason="CHAT_CONTEXT_UNAVAILABLE";
@@ -15464,7 +15465,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         if (!contextual_answer_text(ctx->knowledge,origin.nodes[prior_text].text,
                                     origin.nodes[prior_text].text_len,
                                     ctx->source+ctx->begin,ctx->end-ctx->begin,
-                                    md_input_contextual_question_features(ctx->grammar),
+                                    ctx->input_profile->surface.contextual_question_features,
                                     answer,sizeof answer,NULL)) continue;
         prior=candidate;
         break;
@@ -15618,7 +15619,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     if ((ctx->grammar >= MD_INPUT_C70_R8) && str_is(j,action,"形式変換") && str_is(j,field(j,display,"形式"),"引用") &&
         str_is(j,type,"判断") && object_size(j,target,1) && object_size(j,display,1))
         return cite_prior_answer(ctx,details,reason);
-    if (md_input_supports_contextual_result_selection(ctx->grammar) && str_is(j,action,"項目抽出") &&
+    if (ctx->input_profile->contextual_result_selection && str_is(j,action,"項目抽出") &&
         str_is(j,type,"判断") && object_size(j,target,1u)) {
         MdStatus selected=evaluate_contextual_selection(ctx,j,op,details,scratch,reason);
         if (selected!=MD_OK || !*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))
@@ -15661,7 +15662,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
             *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
             return MD_OK;
         }
-        bool organize=str_is(j,action,"整理") && md_input_supports_semantic_organization(ctx->grammar);
+        bool organize=str_is(j,action,"整理") && ctx->input_profile->semantic_organization;
         MdChatOperation task = str_is(j,action,"要約") ? MD_CHAT_SUMMARY :
                                str_is(j,action,"項目抽出") ? MD_CHAT_EXTRACT :
                                organize ? MD_CHAT_ORGANIZE : MD_CHAT_LINES;
@@ -15836,7 +15837,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
                                     !strcmp(action,"仕組み") ? MD_LANGUAGE_CONTEXT_MANNER_QUESTION : 0u;
         if (!definition && contextual_feature && ctx->grammar>=MD_INPUT_C70_R166 &&
             ctx->source && ctx->begin<ctx->end && ctx->end<=ctx->source_len &&
-            (md_input_contextual_question_features(ctx->grammar)&contextual_feature)) {
+            (ctx->input_profile->surface.contextual_question_features&contextual_feature)) {
             MdLanguageContextualAnswer answer={0};
             contextual=md_language_contextual_answer(entry.text,strlen(entry.text),
                 ctx->source+ctx->begin,ctx->end-ctx->begin,contextual_feature,
@@ -16217,7 +16218,7 @@ static MdStatus evaluate_comparison(const RequestContext *ctx, const MdJson *j, 
     d->document_id = left_id;
     if (st != MD_OK || !b.text) { d->comparison_slot = 2; return st; }
     ComparisonSide semantics[2] = {0};
-    bool compare_quantities=md_input_supports_typed_quantities(ctx->grammar);
+    bool compare_quantities=ctx->input_profile->typed_quantities;
     bool semantic = (ctx->grammar >= MD_INPUT_C50_R22) &&
                     comparison_passages(&a,(ctx->grammar >= MD_INPUT_C50_R34),ctx->knowledge,
                                         compare_quantities,ctx->grammar,&semantics[0]) &&
@@ -16392,11 +16393,11 @@ static MdStatus chat_greeting(const RequestContext *ctx, const MdJson *j, int op
         const char *salutation=english ? "Hello." : "こんにちは。";
         MdLanguageGreeting kind=MD_LANGUAGE_GREETING_NEUTRAL;
         bool source_english=false;
-        bool recognized=ctx->natural_input && md_input_supports_normalized_greeting(ctx->grammar) ?
+        bool recognized=ctx->natural_input && ctx->input_profile->surface.normalized_greeting ?
                         dialogue_greeting_from_json(ctx,j,op,&kind,&source_english) :
                         ctx->source && ctx->begin<=ctx->end &&
                         md_language_greeting(ctx->source+ctx->begin,ctx->end-ctx->begin,&kind,&source_english);
-        if (ctx->natural_input && md_input_supports_normalized_greeting(ctx->grammar) && !recognized)
+        if (ctx->natural_input && ctx->input_profile->surface.normalized_greeting && !recognized)
             return MD_REJECTED;
         if (recognized) {
             const char *localized=md_language_greeting_text(kind,english);
@@ -16571,7 +16572,7 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
 
     MdLanguageObservation observation={0};
     const char *source = ctx->source+begin;
-    bool recognized = ctx->natural_input && md_input_supports_normalized_dialogue(ctx->grammar) ?
+    bool recognized = ctx->natural_input && ctx->input_profile->surface.normalized_dialogue ?
                       read_observation_meaning(ctx,j,op,lang,begin,end,&observation) :
                       (ctx->grammar >= MD_INPUT_C50_R18 ? md_language_observe_dialogue(source,end-begin,&observation) :
                                                          md_language_observe(source,end-begin,NULL,&observation));
@@ -16840,7 +16841,7 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
     size_t begin, end;
     MdLanguageInteraction act={0};
     if (!conversation_source(ctx,j,op,&lang,&begin,&end) ||
-        !(ctx->natural_input && md_input_supports_normalized_dialogue(ctx->grammar) ?
+        !(ctx->natural_input && ctx->input_profile->surface.normalized_dialogue ?
           read_interaction_meaning(ctx,j,op,lang,begin,end,expected,&act) :
           (md_language_interact(ctx->source+begin,end-begin,NULL,&act) && act.kind==expected)) ||
         !str_is(j,lang,act.source_english ? "en" : "ja")) return MD_REJECTED;
@@ -17624,6 +17625,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         return make_judgment(scope,jid,qid,pid,oid,NULL,"確認待ち","DISCOURSE_RELATION_SUBJECT_UNRESOLVED",
                              begin,end,NULL,change,&j,-1,MD_TRUTH_UNKNOWN,NULL,NULL,NULL,decision) ? MD_OK : MD_ERROR;
     ArchivedCsvViews csv_views={0};
+    MdInputProfile input_profile=md_input_profile(grammar);
     RequestContext context = {
         .scope = scope, .records = records, .count = count, .rechecking = input->rechecking,
         .effect_access = input->effect_access, .knowledge = input->knowledge,
@@ -17631,7 +17633,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .source = input->source, .source_len = source_len, .natural_input = natural_discourse,
         .web_access = input->web_access, .compound_web = input->compound_web,
         .web_disclosure = input->web_disclosure, .reference_time = input->reference_time,
-        .grammar = grammar, .speech_port = input->speech_port,
+        .grammar = grammar, .input_profile=&input_profile, .speech_port = input->speech_port,
         .csv_text = grammar >= MD_INPUT_C70_R41 ? MD_CSV_UTF8_TEXT : MD_CSV_LEGACY_TEXT,
         .csv_views = grammar >= MD_INPUT_C70_R42 ? &csv_views : NULL,
         .choice_memo=input->choice_memo,
@@ -17746,7 +17748,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     OpenQuestion pending_message={0};
     bool natural_message_reply=false;
     bool natural_message_ambiguous=false;
-    if (md_input_supports_conversation_state(context->grammar) && context->natural_input && !context->parts &&
+    if (context->input_profile->conversation_state && context->natural_input && !context->parts &&
         specialized && specialized->evaluate==evaluate_discourse &&
         str_is(j,op_name,"会話文脈更新")) {
         size_t pending=find_questions(context,NULL,true,&pending_message,&details);
@@ -18303,7 +18305,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             details.capability_state=status;
         }
     }
-    if (md_input_supports_conversation_state(context->grammar) && !strcmp(reason,"CONVERSATION_PREMISE_NEGATED"))
+    if (context->input_profile->conversation_state && !strcmp(reason,"CONVERSATION_PREMISE_NEGATED"))
         change->track_judgment = true;
     bool no_quantity_update = kind(j,field(j,constraint,"操作否定"),MD_JSON_TRUE) &&
                               !kind(j,field(j,constraint,"数量前提否定"),MD_JSON_TRUE);

@@ -253,15 +253,6 @@ MdInputGrammar md_input_grammar_from_version(const char *version) {
     return MD_INPUT_LEGACY;
 }
 
-bool md_input_supports_normalized_dialogue(MdInputGrammar grammar) {
-    return (grammar >= MD_INPUT_C50_R57 && grammar < MD_INPUT_C70_R1) ||
-           grammar >= MD_INPUT_C70_R158;
-}
-
-bool md_input_supports_normalized_greeting(MdInputGrammar grammar) {
-    return (grammar >= MD_INPUT_C50_R58 && grammar <= MD_INPUT_C50_LAST) || grammar >= MD_INPUT_C70_R159;
-}
-
 static bool is_space(char c) { return c == ' ' || c == '\t'; }
 static bool digit(char c) { return c >= '0' && c <= '9'; }
 
@@ -360,6 +351,7 @@ static void write_constraints(MdWriter *w, const char *source, const MdSurface *
 
 static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
                         bool structured, MdInputGrammar grammar, MdInput *input) {
+    MdInputProfile profile=md_input_profile(grammar);
     if (!source || n == 0 || n > (structured ? MD_RECORD_LIMIT : MD_TEXT_LIMIT) ||
         !md_utf8_valid(source, n) || memchr(source, '\0', n) ||
         (n >= 3 && memcmp(source, "\xef\xbb\xbf", 3) == 0)) return MD_REJECTED;
@@ -388,19 +380,19 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
                                    ",\"入力種別\":\"自然文\",\"原文\":");
     md_quote_n(&origin, source, n);
     if (extended) md_write(&origin, ",\"入力版\":\"" MD_INPUT_VERSION "\"");
-    if (structured && grammar >= MD_INPUT_C70_R4) {
+    if (structured && profile.surface.c70_revision>=4u) {
         MdJson request;
         if (!md_json_parse(&request,source,n)) return MD_REJECTED;
         int body = md_json_get(&request,0,"本体");
         int purpose = md_json_get(&request,body,"目的");
         int operation = md_json_get(&request,body,"操作");
         int name = md_json_get(&request,operation,"演算");
-        bool versioned_web = grammar >= MD_INPUT_C70_R6 && name >= 0 &&
+        bool versioned_web = profile.surface.c70_revision>=6u && name >= 0 &&
                              request.nodes[name].kind == MD_JSON_STRING && md_web_operation(request.nodes[name].text);
-        bool versioned_hypotheses=grammar>=MD_INPUT_C70_R11 && name>=0 &&
+        bool versioned_hypotheses=profile.surface.c70_revision>=11u && name>=0 &&
                                   request.nodes[name].kind==MD_JSON_STRING &&
                                   !strcmp(request.nodes[name].text,"仮説候補");
-        bool versioned_compound=grammar>=MD_INPUT_C70_R59 && purpose>=0 &&
+        bool versioned_compound=profile.surface.c70_revision>=59u && purpose>=0 &&
                                 request.nodes[purpose].kind==MD_JSON_STRING &&
                                 !strcmp(request.nodes[purpose].text,"複合依頼");
         if (operation >= 0 && request.nodes[operation].kind == MD_JSON_OBJECT &&
@@ -516,11 +508,12 @@ static bool bind_context_result(SurfaceDependencies *deps,const char *id,MdInput
 }
 
 static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
-                                  size_t part, MdInputGrammar grammar, const MdInputContext *previous_context,
+                                  size_t part, const MdInputProfile *profile,
+                                  const MdInputContext *previous_context,
                                   SurfaceDependencies *deps) {
     *deps = (SurfaceDependencies){0};
-    bool chat_results = grammar >= MD_INPUT_C50_R14;
-    bool typed_quantities = grammar >= MD_INPUT_C50_R30;
+    bool chat_results = profile->chat_result_references;
+    bool typed_quantities = profile->typed_quantities;
     const MdSurface *clause = &doc->clauses[part];
     if (clause->part_reference) {
         if (clause->part_reference > part) {
@@ -533,7 +526,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     if (part && clause->kind == MD_SURFACE_SPECIALIZED &&
         !strcmp(clause->operation,"JSON値選択") &&
         clause->object_kind == MD_SURFACE_TARGET_LATEST_DOCUMENT && clause->after_previous &&
-        doc->clauses[part-1u].kind == MD_SURFACE_WEB_SOURCE && grammar >= MD_INPUT_C70_R49) {
+        doc->clauses[part-1u].kind == MD_SURFACE_WEB_SOURCE && profile->surface.c70_revision >= 49u) {
         deps->chat_result = true;
         return result_part_id(deps,turn,part-1u);
     }
@@ -568,10 +561,9 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         deps->missing_result = true;
         return true;
     }
-    bool typed_context_source=md_input_supports_typed_context_source(grammar);
-    bool legacy_context_source=(grammar >= MD_INPUT_C50_R68 && grammar < MD_INPUT_C70_R1) ||
-                               grammar >= MD_INPUT_C70_R87;
-    unsigned c70_revision=grammar>=MD_INPUT_C70_R1 ? grammar_revision(grammar) : 0u;
+    bool typed_context_source=profile->typed_context_source;
+    bool legacy_context_source=profile->legacy_context_source;
+    unsigned c70_revision=profile->surface.c70_revision;
     if ((typed_context_source || legacy_context_source) && clause->kind==MD_SURFACE_CHAT &&
         !clause->referenced_operation && md_surface_chat_source_operation(clause->operation,c70_revision) &&
         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
@@ -586,10 +578,10 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         deps->missing_result=true;
         return true;
     }
-    bool consumes_chat_result = grammar >= MD_INPUT_C70_R68 ?
+    bool consumes_chat_result = c70_revision >= 68u ?
                                 clause->kind == MD_SURFACE_CHAT : chat_consumes_result(clause);
     bool names_chat_result = clause->object.end || details || clause->result_part ||
-                             (grammar >= MD_INPUT_C70_R68 && clause->after_previous);
+                             (c70_revision >= 68u && clause->after_previous);
     if (chat_results && part && consumes_chat_result &&
         clause->object_kind == MD_SURFACE_TARGET_LATEST_JUDGMENT && names_chat_result &&
         (clause->after_previous || clause->referenced_operation || details)) {
@@ -612,7 +604,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         return result_part_id(deps,turn,(size_t)selected);
     }
     if (clause->kind == MD_SURFACE_EXACT_CALCULATION ||
-        (grammar>=MD_INPUT_C70_R119 && clause->kind==MD_SURFACE_SPECIALIZED &&
+        (c70_revision>=119u && clause->kind==MD_SURFACE_SPECIALIZED &&
          (clause->result_pointer.end || clause->table_result_reference))) {
         if (clause->object_kind == MD_SURFACE_TARGET_JUDGMENT_ID) {
             size_t n = clause->object.end-clause->object.begin;
@@ -1719,12 +1711,13 @@ static bool budgeted_document(const MdSurfaceDocument *document)
 }
 
 static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                const MdSurfaceDocument *document, MdInputGrammar grammar,
+                                const MdSurfaceDocument *document, const MdInputProfile *profile,
                                 const MdInputContext *previous_context, MdInput *input) {
+    MdInputGrammar grammar=profile->grammar;
     const char *version = input_versions[grammar];
     if (document->count==1u && !document->save_complete && !document->serial_sources &&
         document->clauses[0].kind==MD_SURFACE_RELATION_RULE) {
-        if (grammar<MD_INPUT_C70_R125) return MD_REJECTED;
+        if (profile->surface.c70_revision<125u) return MD_REJECTED;
         return prepare_relation_rule(scope,turn,source,n,&document->clauses[0],version,input);
     }
     char oid[MD_ID_LIMIT+1], qid[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
@@ -1733,7 +1726,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
         return MD_ERROR;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
     for (size_t i = 0; i < document->count; ++i)
-        if (!surface_dependencies(document,source,turn,i,grammar,previous_context,&deps[i]))
+        if (!surface_dependencies(document,source,turn,i,profile,previous_context,&deps[i]))
             return MD_REJECTED;
     input->source = source;
     input->source_len = n;
@@ -1746,7 +1739,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     write_origin_text(&origin,scope,"自然文",source,n);
     md_write(&origin,",\"入力版\":");
     md_quote_n(&origin,version,strlen(version));
-    if (grammar>=MD_INPUT_C70_R30 && budgeted_document(document)) {
+    if (profile->surface.c70_revision>=30u && budgeted_document(document)) {
         const char *locale=document->clauses[0].output_locale;
         if (!locale) return MD_REJECTED;
         md_write(&origin,",\"表示言語\":");
@@ -1798,8 +1791,9 @@ MdStatus md_input_prepare_document_with_confidence(const MdScope *scope, size_t 
                                                    const MdDocumentProjection *projection,
                                                    const unsigned *confidence, MdInputGrammar grammar,
                                                    MdInput *input) {
-    bool attributed=grammar==MD_INPUT_C70_R43;
-    bool csv=grammar==MD_INPUT_C70_R41 || grammar==MD_INPUT_C70_R42;
+    unsigned c70_revision=md_input_profile(grammar).surface.c70_revision;
+    bool attributed=c70_revision==43u;
+    bool csv=c70_revision==41u || c70_revision==42u;
     if (attributed!=(confidence!=NULL) ||
         !md_document_encode_with_confidence(scope,turn,label,citation,source,n,projection,csv,
                                             confidence,input->request)) return MD_REJECTED;
@@ -1814,7 +1808,7 @@ MdStatus md_input_prepare_document_with_confidence(const MdScope *scope, size_t 
     MdWriter w = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&w,"原文",oid,scope);
     write_origin_text(&w,scope,"資料本文",source,n);
-    if (grammar==MD_INPUT_C70_R17 || grammar==MD_INPUT_C70_R33 || csv || attributed) {
+    if (c70_revision==17u || c70_revision==33u || csv || attributed) {
         const char *version=input_versions[grammar];
         md_write(&w,",\"入力版\":");
         md_quote_n(&w,version,strlen(version));
@@ -1858,29 +1852,45 @@ static unsigned grammar_revision(MdInputGrammar grammar)
     return revision;
 }
 
-MdLanguageOptions md_input_language_options(MdInputGrammar grammar)
+MdInputProfile md_input_profile(MdInputGrammar grammar)
 {
-    bool c50_shared_language=grammar>=MD_INPUT_C50_R42 && grammar<MD_INPUT_C70_R1;
-    bool c50_compositional_completion=grammar>=MD_INPUT_C50_R45 && grammar<MD_INPUT_C70_R1;
-    return (MdLanguageOptions){
+    MdInputProfile profile={.grammar=grammar};
+    bool c50=grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_LAST;
+    bool c70=grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_CURRENT;
+    unsigned c50_revision=c50 ? (unsigned)(grammar-MD_INPUT_C50_R1)+1u : 0u;
+    unsigned c70_revision=c70 ? grammar_revision(grammar) : 0u;
+    bool c50_shared_language=c50 && grammar>=MD_INPUT_C50_R42;
+    bool c50_compositional_completion=c50 && grammar>=MD_INPUT_C50_R45;
+    unsigned contextual_questions=0u;
+    if (c50 && grammar>=MD_INPUT_C50_R43) {
+        contextual_questions=MD_LANGUAGE_CONTEXT_QUESTION_ALL;
+        if (grammar>=MD_INPUT_C50_R54) contextual_questions|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
+        if (grammar>=MD_INPUT_C50_R59) contextual_questions|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
+        if (grammar>=MD_INPUT_C50_R64) contextual_questions|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
+    } else if (c70) {
+        contextual_questions=c70_revision>=111u ? MD_LANGUAGE_CONTEXT_QUESTION_ALL :
+                             c70_revision>=110u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION|MD_LANGUAGE_CONTEXT_REASON_QUESTION :
+                             c70_revision>=109u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION : 0u;
+        if (c70_revision>=155u) contextual_questions|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
+        if (c70_revision>=161u) contextual_questions|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
+        if (c70_revision>=138u) contextual_questions|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
+    }
+    profile.language=(MdLanguageOptions){
         .extended=grammar>=MD_INPUT_C50_R3,
         .contextual=grammar>=MD_INPUT_C50_R4,
         .grammar_profile=grammar>=MD_INPUT_C50_R42 ?
                          MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT : MD_LANGUAGE_GRAMMAR_STANDARD,
-        .dictionary_modifiers=((grammar>=MD_INPUT_C50_R37 && grammar<MD_INPUT_C70_R1) ||
-                               grammar>=MD_INPUT_C70_R76),
-        .contextual_omissions=((grammar>=MD_INPUT_C50_R38 && grammar<MD_INPUT_C70_R1) ||
-                               grammar>=MD_INPUT_C70_R77),
-        .common_role_resolution=c50_shared_language || grammar>=MD_INPUT_C70_R88,
-        .cross_sentence_role_resolution=c50_shared_language || grammar>=MD_INPUT_C70_R113,
-        .contextual_verb_selection=c50_shared_language || grammar>=MD_INPUT_C70_R97,
-        .verb_argument_profiles=((grammar>=MD_INPUT_C50_R40 && grammar<MD_INPUT_C70_R1) ||
-                                 grammar>=MD_INPUT_C70_R79),
+        .dictionary_modifiers=(c50 && grammar>=MD_INPUT_C50_R37) || (c70 && c70_revision>=76u),
+        .contextual_omissions=(c50 && grammar>=MD_INPUT_C50_R38) || (c70 && c70_revision>=77u),
+        .common_role_resolution=c50_shared_language || (c70 && c70_revision>=88u),
+        .cross_sentence_role_resolution=c50_shared_language || (c70 && c70_revision>=113u),
+        .contextual_verb_selection=c50_shared_language || (c70 && c70_revision>=97u),
+        .verb_argument_profiles=(c50 && grammar>=MD_INPUT_C50_R40) || (c70 && c70_revision>=79u),
         .discourse=grammar>=MD_INPUT_C50_R5,
         .semantic_roles=grammar>=MD_INPUT_C50_R6,
         .aspectual=grammar>=MD_INPUT_C50_R7,
         .partial_clauses=grammar>=MD_INPUT_C50_R8,
-        .partial_disjunctions=c50_compositional_completion || grammar>=MD_INPUT_C70_R133,
+        .partial_disjunctions=c50_compositional_completion || (c70 && c70_revision>=133u),
         .noun_morphology=grammar>=MD_INPUT_C50_R8,
         .grounded_references=grammar>=MD_INPUT_C50_R9,
         .mixed_script_nominals=grammar>=MD_INPUT_C50_R9,
@@ -1891,121 +1901,43 @@ MdLanguageOptions md_input_language_options(MdInputGrammar grammar)
         .argument_subtypes=grammar>=MD_INPUT_C50_R12,
         .transport_entry=grammar>=MD_INPUT_C50_R13,
         .composite_predicates=grammar>=MD_INPUT_C50_R14,
-        .multiword_predicates=((grammar>=MD_INPUT_C50_R55 && grammar<MD_INPUT_C70_R1) ||
-                               grammar>=MD_INPUT_C70_R156),
-        .separable_multiword_predicates=((grammar>=MD_INPUT_C50_R56 && grammar<MD_INPUT_C70_R1) ||
-                                         grammar>=MD_INPUT_C70_R157),
+        .multiword_predicates=(c50 && grammar>=MD_INPUT_C50_R55) || (c70 && c70_revision>=156u),
+        .separable_multiword_predicates=(c50 && grammar>=MD_INPUT_C50_R56) || (c70 && c70_revision>=157u),
         .equivalent_labels=grammar>=MD_INPUT_C50_R14,
         .nominal_relations=grammar>=MD_INPUT_C50_R16,
-        .nominal_relation_chains=c50_compositional_completion || grammar>=MD_INPUT_C70_R98,
+        .nominal_relation_chains=c50_compositional_completion || (c70 && c70_revision>=98u),
         .predicative_aspect=grammar>=MD_INPUT_C50_R19,
         .verbal_aspect=grammar>=MD_INPUT_C50_R25,
         .locative_references=grammar>=MD_INPUT_C50_R26,
         .partial_nominals=grammar>=MD_INPUT_C50_R28,
         .strict_role_proof=grammar>=MD_INPUT_C50_R31,
         .unexpressed_agent=grammar>=MD_INPUT_C50_R33,
-        .structured_edits=((grammar>=MD_INPUT_C50_R51 && grammar<MD_INPUT_C70_R1) ||
-                           grammar>=MD_INPUT_C70_R149)
+        .structured_edits=(c50 && grammar>=MD_INPUT_C50_R51) || (c70 && c70_revision>=149u)
     };
-}
-
-unsigned md_input_contextual_question_features(MdInputGrammar grammar)
-{
-    if (grammar >= MD_INPUT_C50_R43 && grammar < MD_INPUT_C70_R1) {
-        unsigned features=MD_LANGUAGE_CONTEXT_QUESTION_ALL;
-        if (grammar >= MD_INPUT_C50_R54) features|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
-        if (grammar >= MD_INPUT_C50_R59) features|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
-        if (grammar >= MD_INPUT_C50_R64) features|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
-        return features;
-    }
-    if (grammar < MD_INPUT_C70_R1 || grammar > MD_INPUT_CURRENT) return 0u;
-    unsigned revision=grammar_revision(grammar);
-    unsigned features=revision >= 111u ? MD_LANGUAGE_CONTEXT_QUESTION_ALL :
-                      revision >= 110u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION | MD_LANGUAGE_CONTEXT_REASON_QUESTION :
-                      revision >= 109u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION : 0u;
-    if (revision >= 155u) features|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
-    if (revision >= 161u) features|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
-    if (revision >= 138u) features|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
-    return features;
-}
-
-bool md_input_supports_conversation_state(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R44 && grammar < MD_INPUT_C70_R1) ||
-           (grammar >= MD_INPUT_C70_R5 && grammar <= MD_INPUT_CURRENT);
-}
-
-bool md_input_supports_semantic_organization(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R46 && grammar <= MD_INPUT_C50_LAST) ||
-           grammar >= MD_INPUT_C70_R144;
-}
-
-bool md_input_supports_exact_text_organization(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R47 && grammar <= MD_INPUT_C50_LAST) ||
-           grammar >= MD_INPUT_C70_R145;
-}
-
-bool md_input_supports_typed_quantities(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R48 && grammar < MD_INPUT_C70_R1) ||
-           grammar >= MD_INPUT_C70_R146;
-}
-
-bool md_input_supports_verb_role_meaning(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R53 && grammar < MD_INPUT_C70_R1) ||
-           grammar >= MD_INPUT_C70_R151;
-}
-
-bool md_input_supports_contextual_result_selection(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R61 && grammar < MD_INPUT_C70_R1) ||
-           (grammar >= MD_INPUT_C70_R116 && grammar <= MD_INPUT_CURRENT);
-}
-
-bool md_input_supports_explicit_web_request(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R66 && grammar < MD_INPUT_C70_R1) ||
-           (grammar >= MD_INPUT_C70_R51 && grammar <= MD_INPUT_CURRENT);
-}
-
-bool md_input_supports_routed_web_retrieval(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R65 && grammar < MD_INPUT_C70_R1) ||
-           grammar >= MD_INPUT_C70_R52;
-}
-
-bool md_input_supports_typed_context_source(MdInputGrammar grammar)
-{
-    return (grammar >= MD_INPUT_C50_R69 && grammar < MD_INPUT_C70_R1) ||
-           grammar >= MD_INPUT_C70_R162;
-}
-
-static MdSurfaceProfile surface_profile_for_input(MdInputGrammar grammar)
-{
-    MdSurfaceProfile profile={0};
-    if (grammar>=MD_INPUT_C50_R1 && grammar<=MD_INPUT_C50_LAST) {
-        profile.chat=true;
-        profile.c50_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
-        profile.activity_events=profile.c50_revision>=63u;
-        profile.contextual_question_features=md_input_contextual_question_features(grammar);
-        if (grammar>=MD_INPUT_C50_R2) {
-            profile.dialogue=true;
-            profile.dialogue_revision=(unsigned)(grammar-MD_INPUT_C50_R1)+1u;
-        }
-    } else if (grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_CURRENT) {
-        unsigned c70_revision=grammar_revision(grammar);
-        profile.chat=true;
-        profile.dialogue=true;
-        profile.dialogue_revision=c70_revision>=64u ? 36u : c70_revision>=63u ? 35u : 34u;
-        profile.c70_revision=c70_revision;
-        profile.activity_events=c70_revision>=160u;
-        profile.contextual_question_features=md_input_contextual_question_features(grammar);
-    }
-    profile.normalized_dialogue=md_input_supports_normalized_dialogue(grammar);
-    profile.normalized_greeting=md_input_supports_normalized_greeting(grammar);
+    profile.surface=(MdSurfaceProfile){
+        .dialogue_revision=c70 ? c70_revision>=64u ? 36u : c70_revision>=63u ? 35u : 34u :
+                           c50 && grammar>=MD_INPUT_C50_R2 ? c50_revision : 0u,
+        .c50_revision=c50_revision,
+        .c70_revision=c70_revision,
+        .contextual_question_features=contextual_questions,
+        .chat=c50 || c70,
+        .dialogue=c70 || (c50 && grammar>=MD_INPUT_C50_R2),
+        .normalized_dialogue=(c50 && grammar>=MD_INPUT_C50_R57) || (c70 && c70_revision>=158u),
+        .normalized_greeting=(c50 && grammar>=MD_INPUT_C50_R58) || (c70 && c70_revision>=159u),
+        .activity_events=(c50 && c50_revision>=63u) || (c70 && c70_revision>=160u)
+    };
+    profile.natural_text=grammar>=MD_INPUT_C40_R2;
+    profile.chat_result_references=grammar>=MD_INPUT_C50_R14;
+    profile.conversation_state=(c50 && grammar>=MD_INPUT_C50_R44) || (c70 && c70_revision>=5u);
+    profile.semantic_organization=(c50 && grammar>=MD_INPUT_C50_R46) || (c70 && c70_revision>=144u);
+    profile.exact_text_organization=(c50 && grammar>=MD_INPUT_C50_R47) || (c70 && c70_revision>=145u);
+    profile.typed_quantities=(c50 && grammar>=MD_INPUT_C50_R48) || (c70 && c70_revision>=146u);
+    profile.verb_role_meaning=(c50 && grammar>=MD_INPUT_C50_R53) || (c70 && c70_revision>=151u);
+    profile.contextual_result_selection=(c50 && grammar>=MD_INPUT_C50_R61) || (c70 && c70_revision>=116u);
+    profile.explicit_web_request=(c50 && grammar>=MD_INPUT_C50_R66) || (c70 && c70_revision>=51u);
+    profile.routed_web_retrieval=(c50 && grammar>=MD_INPUT_C50_R65) || (c70 && c70_revision>=52u);
+    profile.typed_context_source=(c50 && grammar>=MD_INPUT_C50_R69) || (c70 && c70_revision>=162u);
+    profile.legacy_context_source=(c50 && grammar>=MD_INPUT_C50_R68) || (c70 && c70_revision>=87u);
     return profile;
 }
 
@@ -2013,50 +1945,51 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
                                                bool structured, MdInputGrammar grammar,
                                                const char *presentation_locale,
                                                const MdInputContext *previous_context, MdInput *input) {
-    if (grammar >= MD_INPUT_C40_R2 && !structured && source && n && n <= MD_TEXT_LIMIT &&
+    MdInputProfile profile=md_input_profile(grammar);
+    if (profile.natural_text && !structured && source && n && n <= MD_TEXT_LIMIT &&
         md_utf8_valid(source,n) && !memchr(source,'\0',n) && !(n >= 3 && !memcmp(source,"\xef\xbb\xbf",3))) {
-        if (grammar >= MD_INPUT_C70_R49 && memchr(source,'\n',n)) {
+        if (profile.surface.c70_revision>=49u && memchr(source,'\n',n)) {
             MdSurfaceDocument list;
-            bool parsed=md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&list);
-            if (parsed) return prepare_surface(scope,turn,source,n,&list,grammar,previous_context,input);
-            if (grammar < MD_INPUT_C70_R74) return MD_REJECTED;
+            bool parsed=md_surface_parse_profile(source,n,profile.surface,&list);
+            if (parsed) return prepare_surface(scope,turn,source,n,&list,&profile,previous_context,input);
+            if (profile.surface.c70_revision<74u) return MD_REJECTED;
         }
-        if (grammar < MD_INPUT_C70_R74 &&
+        if (profile.surface.c70_revision<74u &&
             (memchr(source,'\r',n) || memchr(source,'\n',n))) return MD_REJECTED;
-        if (md_input_supports_explicit_web_request(grammar)) {
+        if (profile.explicit_web_request) {
             MdSurfaceDocument web;
-            MdSurfaceWebStatus parsed=md_surface_web_request(source,n,surface_profile_for_input(grammar),&web);
+            MdSurfaceWebStatus parsed=md_surface_web_request(source,n,profile.surface,&web);
             if (parsed==MD_SURFACE_WEB_REQUEST)
-                return prepare_surface(scope,turn,source,n,&web,grammar,previous_context,input);
+                return prepare_surface(scope,turn,source,n,&web,&profile,previous_context,input);
             if (parsed==MD_SURFACE_INVALID_WEB_REQUEST) return MD_REJECTED;
         }
         char left[22], right[22];
         if (!parse_expression(source,n,left,right)) {
             const char *dialogue_version = input_versions[grammar];
-            if (grammar >= MD_INPUT_C50_R5) {
+            if (profile.language.discourse) {
                 MdSurfaceCondition expression;
                 MdSurfaceConditionStatus parsed = md_surface_condition_profile(
-                    source,n,surface_profile_for_input(grammar),&expression);
+                    source,n,profile.surface,&expression);
                 if (parsed == MD_SURFACE_CONDITION)
                     return prepare_condition(scope,turn,source,n,&expression,dialogue_version,input);
                 if (parsed == MD_SURFACE_INVALID_CONDITION) return MD_REJECTED;
             }
             MdSurfaceDocument document = {0};
-            if (grammar >= MD_INPUT_C50_R2 &&
-                md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&document)) {
-                if (grammar>=MD_INPUT_C70_R30 && budgeted_document(&document)) {
+            if (profile.surface.dialogue &&
+                md_surface_parse_profile(source,n,profile.surface,&document)) {
+                if (profile.surface.c70_revision>=30u && budgeted_document(&document)) {
                     document.clauses[0].output_locale=presentation_locale;
                 }
-                return prepare_surface(scope,turn,source,n,&document,grammar,previous_context,input);
+                return prepare_surface(scope,turn,source,n,&document,&profile,previous_context,input);
             }
-            if (grammar == MD_INPUT_C50_R1 &&
-                md_surface_parse_profile(source,n,surface_profile_for_input(grammar),&document)) {
+            if (profile.surface.chat && !profile.surface.dialogue &&
+                md_surface_parse_profile(source,n,profile.surface,&document)) {
                 for (size_t i = 0; i < document.count; ++i)
                     if (document.clauses[i].kind == MD_SURFACE_CHAT)
-                        return prepare_surface(scope,turn,source,n,&document,grammar,previous_context,input);
+                        return prepare_surface(scope,turn,source,n,&document,&profile,previous_context,input);
             }
             if (md_surface_parse_document(source,n,&document))
-                return prepare_surface(scope,turn,source,n,&document,grammar,previous_context,input);
+                return prepare_surface(scope,turn,source,n,&document,&profile,previous_context,input);
         }
     }
     return prepare(scope,turn,source,n,structured,grammar,input);

@@ -728,7 +728,7 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     if (!md_web_url_allowed(requested,host)) return replay == NULL;
     access->host = host;
     access->url = requested;
-    bool routed=!replay || md_input_supports_routed_web_retrieval(grammar) ||
+    bool routed=!replay || md_input_profile(grammar).routed_web_retrieval ||
                  md_json_get(&stored,metadata,"転送許可")>=0;
     if (routed &&
         !web_route_hosts(s,replay ? &stored : NULL,metadata,requested,access)) return false;
@@ -2752,7 +2752,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         MdInputContext context={0};
         const MdInputContext *previous_context=NULL;
         if (!replay_decision && !document && !structured) {
-            if (md_input_supports_typed_context_source(grammar)) {
+            if (md_input_profile(grammar).typed_context_source) {
                 if (latest_context_reference(s,&context)) previous_context=&context;
             } else {
                 const char *judgment=latest_context_judgment(s);

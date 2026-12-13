@@ -4,6 +4,7 @@
 #include "../internal.h"
 #include "../core/document.h"
 #include "../core/language.h"
+#include "surface.h"
 
 #define MD_INPUT_VERSION "0.1.0-dev.C40.r1"
 #define MD_INPUT_VERSION_R2 "0.1.0-dev.C40.r2"
@@ -271,22 +272,28 @@ typedef struct {
     MdInputContextKind kind;
 } MdInputContext;
 
+typedef struct {
+    MdInputGrammar grammar;
+    MdLanguageOptions language;
+    MdSurfaceProfile surface;
+    bool natural_text;
+    bool chat_result_references;
+    bool conversation_state;
+    bool semantic_organization;
+    bool exact_text_organization;
+    bool typed_quantities;
+    bool verb_role_meaning;
+    bool contextual_result_selection;
+    bool explicit_web_request;
+    bool routed_web_retrieval;
+    bool typed_context_source;
+    bool legacy_context_source;
+} MdInputProfile;
+
 #define MD_INPUT_CURRENT MD_INPUT_C70_R169
 
 MdInputGrammar md_input_grammar_from_version(const char *version);
-MdLanguageOptions md_input_language_options(MdInputGrammar grammar);
-bool md_input_supports_normalized_dialogue(MdInputGrammar grammar);
-bool md_input_supports_normalized_greeting(MdInputGrammar grammar);
-unsigned md_input_contextual_question_features(MdInputGrammar grammar);
-bool md_input_supports_conversation_state(MdInputGrammar grammar);
-bool md_input_supports_semantic_organization(MdInputGrammar grammar);
-bool md_input_supports_exact_text_organization(MdInputGrammar grammar);
-bool md_input_supports_typed_quantities(MdInputGrammar grammar);
-bool md_input_supports_verb_role_meaning(MdInputGrammar grammar);
-bool md_input_supports_contextual_result_selection(MdInputGrammar grammar);
-bool md_input_supports_explicit_web_request(MdInputGrammar grammar);
-bool md_input_supports_routed_web_retrieval(MdInputGrammar grammar);
-bool md_input_supports_typed_context_source(MdInputGrammar grammar);
+MdInputProfile md_input_profile(MdInputGrammar grammar);
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
                                   bool structured, MdInputGrammar grammar, const char *presentation_locale, MdInput *input);

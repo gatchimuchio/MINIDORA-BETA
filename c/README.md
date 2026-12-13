@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-C50/C60/C70 now derive language-grammar options from the single `md_input_language_options` profile in the input layer. Existing C50/C70 revision thresholds and saved-input interpretation are preserved; the core adds only request-specific language and style. The Windows MSVC C17 construction build completed with exit 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+Versioned input-language and conversation capabilities now come from one `md_input_profile` shared by parsing, core decisions, and session handling. Existing C50/C70 revision thresholds and saved-input meanings are preserved; those capability gates no longer live in separate support functions. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50/C60/C70 r169 now rank ordinary chat, contextual selection, registered capabilities, and historical recognizers through one shared structural candidate rule. Previously saved inputs keep the r168 interpretation. The Windows MSVC C17 construction build completed with exit 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
