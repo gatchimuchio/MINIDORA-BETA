@@ -124,6 +124,7 @@ typedef struct {
     bool nominal_relation_chains; /* Keep up to five linked nominals in the shared grammar. */
     bool draft_literal; /* Internal syntax proof for same-language reporting. */
     bool interaction_activity; /* Keep raw clause positions for dialogue recognition. */
+    bool interaction_modalities; /* Preserve polarity, ability, and future in shared activity dialogue. */
     bool predicative_aspect; /* Interpret predicative change, persistence, and location. */
     bool verbal_aspect; /* Distinguish verbal activity, result states, and durative states. */
     bool locative_references; /* Bind case-marked places to an established antecedent. */
@@ -198,7 +199,7 @@ typedef struct {
     MdLanguageObservationSubject subject;
     MdLanguageObservationTense tense;
     const char *time, *label, *label_english;
-    bool source_english;
+    bool negative, ability, source_english;
     MdChatSpan source, subject_source, term_source, counterpart_source, time_source;
     MdLanguageInteractionTopic topic;
 } MdLanguageInteraction;

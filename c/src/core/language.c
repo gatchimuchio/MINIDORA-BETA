@@ -7208,7 +7208,7 @@ static MdLanguageOptions dialogue_grammar(void) {
         .reader_commas=true,.conditional_inflection=true,.composite_predicates=true,
         .nominal_relations=true,.nominal_relation_chains=true,.noun_morphology=true,
         .temporal_evidence=true,.opaque_nouns=true,
-        .mixed_script_nominals=true,.interaction_activity=true
+        .mixed_script_nominals=true,.interaction_activity=true,.interaction_modalities=true
     };
 }
 
@@ -8168,6 +8168,7 @@ typedef struct {
     Slice actor, term, counterpart, temporal;
     const char *label, *label_english;
     MdLanguageInteractionTopic topic;
+    bool negative, ability;
 } Interaction;
 
 static MdLanguageObservationSubject dialogue_subject(const Pronoun *pronoun) {
@@ -8901,17 +8902,21 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
     const SentenceNode *node = &sentence.nodes[0];
     const Clause *c = &node->clause;
     if (node->opaque && c->interaction_activity && c->finite_surface.bytes &&
-        c->mood == STATEMENT && !c->negative && c->tense != FUTURE) {
+        c->mood == STATEMENT && (grammar->interaction_modalities ||
+        (!c->negative && !c->ability && c->tense != FUTURE))) {
         Slice term = c->interaction_object.bytes ? c->interaction_object : c->finite_surface;
         *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,
-            .subject=dialogue_subject(c->subject.head.pronoun),.tense=c->tense,.time=c->time,
+            .subject=dialogue_subject(c->subject.head.pronoun),
+            .tense=grammar->interaction_modalities && future_time(c->time) ? FUTURE : c->tense,
+            .time=c->time,.negative=c->negative,.ability=c->ability,
             .actor=c->interaction_subject,.term=term,.counterpart=c->interaction_counterpart,
             .temporal=c->time_surface,.topic=MD_LANGUAGE_TOPIC_ACTIVITY};
         return true;
     }
     if (node->grouped || node->opaque || !c->verb || !c->finite_surface.bytes ||
-        c->mood != STATEMENT || c->negative || c->ability || c->ambiguous_tense ||
-        c->tense == FUTURE) return false;
+        c->mood != STATEMENT || c->ambiguous_tense ||
+        (!grammar->interaction_modalities &&
+         (c->negative || c->ability || c->tense == FUTURE))) return false;
     MdLanguageObservationSubject subject = dialogue_subject(c->subject.head.pronoun);
     const Entity *term = &c->object;
     bool event_subject = c->verb->subject_types != 0 &&
@@ -8930,7 +8935,9 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
         term->head.name.bytes) return false;
     Slice term_surface = event_subject ? c->interaction_subject : c->interaction_object;
     *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,.subject=subject,
-        .tense=c->tense,.time=c->time,.actor=event_subject ? (Slice){0} : c->interaction_subject,
+        .tense=grammar->interaction_modalities && future_time(c->time) ? FUTURE : c->tense,
+        .time=c->time,.negative=c->negative,.ability=c->ability,
+        .actor=event_subject ? (Slice){0} : c->interaction_subject,
         .term=term_surface.bytes ? term_surface : c->finite_surface,
         .counterpart=c->interaction_counterpart,.temporal=c->time_surface,
         .label=c->verb->ja,.label_english=c->verb->en};
@@ -8963,7 +8970,8 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
         .tense=result.tense == PAST ? MD_LANGUAGE_TENSE_PAST :
                result.tense == FUTURE ? MD_LANGUAGE_TENSE_FUTURE : MD_LANGUAGE_TENSE_PRESENT,
         .time=result.time ? times[result.time].ja : NULL,
-        .label=result.label,.label_english=result.label_english,.source_english=english,.source=span,
+        .label=result.label,.label_english=result.label_english,.negative=result.negative,
+        .ability=result.ability,.source_english=english,.source=span,
         .topic=result.topic};
     if (result.actor.bytes) out->subject_source = absolute_span(source,result.actor);
     if (result.term.bytes) out->term_source = absolute_span(source,result.term);

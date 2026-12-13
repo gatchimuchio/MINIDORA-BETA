@@ -16472,6 +16472,9 @@ static bool read_interaction_meaning(const RequestContext *ctx, const MdJson *j,
     int action=field(j,op,"機能"), kind_node=field(j,meaning,"意味種別");
     int act_node=field(j,meaning,"行為"), subject_node=field(j,meaning,"主語");
     int tense_node=field(j,meaning,"時制"), topic_node=field(j,meaning,"話題");
+    int negative_node=field(j,meaning,"否定"), ability_node=field(j,meaning,"能力");
+    bool modalities=expected==MD_LANGUAGE_INTERACTION_ACTIVITY &&
+                    ctx->input_profile->language.interaction_modalities;
     const char *expected_action=expected==MD_LANGUAGE_INTERACTION_CHECKIN ? "近況照会" :
                                 expected==MD_LANGUAGE_INTERACTION_LISTEN ? "会話継続" : "活動共有";
     if (meaning<0 || !kind(j,meaning,MD_JSON_OBJECT) || !str_is(j,kind_node,"会話") ||
@@ -16488,7 +16491,10 @@ static bool read_interaction_meaning(const RequestContext *ctx, const MdJson *j,
     if (!dialogue_optional_text(j,meaning,"時点",&time) ||
         !dialogue_optional_text(j,meaning,"ラベル",&label) ||
         !dialogue_optional_text(j,meaning,"ラベル英語",&label_english)) return false;
-    size_t fields=5u;
+    size_t fields=5u+(modalities ? 2u : 0u);
+    if (modalities &&
+        ((!kind(j,negative_node,MD_JSON_TRUE) && !kind(j,negative_node,MD_JSON_FALSE)) ||
+         (!kind(j,ability_node,MD_JSON_TRUE) && !kind(j,ability_node,MD_JSON_FALSE)))) return false;
     const char *const text_keys[]={"時点","ラベル","ラベル英語"};
     for (size_t i=0;i<sizeof text_keys/sizeof *text_keys;++i)
         if (field(j,meaning,text_keys[i])>=0) ++fields;
@@ -16504,6 +16510,8 @@ static bool read_interaction_meaning(const RequestContext *ctx, const MdJson *j,
     out->kind=expected;
     out->source=(MdChatSpan){0,end-begin};
     out->source_english=str_is(j,lang,"en");
+    out->negative=modalities && kind(j,negative_node,MD_JSON_TRUE);
+    out->ability=modalities && kind(j,ability_node,MD_JSON_TRUE);
     out->time=time;
     out->label=label;
     out->label_english=label_english;
@@ -16724,7 +16732,8 @@ static int conversation_report_body(const MdJson *j) {
     return first;
 }
 
-static bool describe_report(const MdJson *j, int body, const char *source, size_t bytes,
+static bool describe_report(const RequestContext *ctx, const MdJson *j, int body,
+                            const char *source, size_t bytes,
                             const char *origin, const char *judgment, ConversationReport *report) {
     int blocks = field(j,body,"成果ブロック");
     if (!kind(j,blocks,MD_JSON_ARRAY) || children(j,blocks) != 1) return false;
@@ -16738,7 +16747,7 @@ static bool describe_report(const MdJson *j, int body, const char *source, size_
     report->activity = str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY");
     if (report->activity) {
         MdLanguageInteraction event;
-        if (!md_language_interact(text,length,NULL,&event) ||
+        if (!md_language_interact(text,length,&ctx->input_profile->language,&event) ||
             event.kind != MD_LANGUAGE_INTERACTION_ACTIVITY) return false;
     } else {
         MdLanguageObservation state;
@@ -16791,7 +16800,7 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
         int body = conversation_report_body(&saved);
         if (body < 0) continue;
         ConversationReport candidate = {0};
-        if (!describe_report(&saved,body,ctx->source,ctx->source_len,ctx->oid,prior->id,&candidate))
+        if (!describe_report(ctx,&saved,body,ctx->source,ctx->source_len,ctx->oid,prior->id,&candidate))
             return MD_ERROR;
         if (candidate.end <= ctx->begin && candidate.end > nearest) {
             *report = candidate;
@@ -16821,7 +16830,7 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
         const char *id = identifier_node(&origin,field(&origin,0,"識別"));
         int raw = field(&origin,field(&origin,0,"本体"),"原文");
         if (!id || !header(&origin,"原文",id,ctx->scope) || !nonempty_string(&origin,raw)) return MD_ERROR;
-        if (!describe_report(&saved,body,origin.nodes[raw].text,origin.nodes[raw].text_len,id,prior->id,report))
+        if (!describe_report(ctx,&saved,body,origin.nodes[raw].text,origin.nodes[raw].text_len,id,prior->id,report))
             *report = (ConversationReport){0};
         return MD_OK;
     }
@@ -16837,7 +16846,8 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
     if (!conversation_source(ctx,j,op,&lang,&begin,&end) ||
         !(ctx->natural_input && ctx->input_profile->surface.normalized_dialogue ?
           read_interaction_meaning(ctx,j,op,lang,begin,end,expected,&act) :
-          (md_language_interact(ctx->source+begin,end-begin,NULL,&act) && act.kind==expected)) ||
+          (md_language_interact(ctx->source+begin,end-begin,&ctx->input_profile->language,&act) &&
+           act.kind==expected)) ||
         !str_is(j,lang,act.source_english ? "en" : "ja")) return MD_REJECTED;
     const bool english = act.source_english;
     const bool has_counterpart = act.counterpart_source.begin < act.counterpart_source.end &&
@@ -16868,7 +16878,13 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
             md_write(&message,excerpt);
             md_write(&message,english ? "”. " : "」ということですね。");
         }
-        if (has_counterpart) {
+        if (act.negative || act.ability) {
+            prompt = english ? "What would you like to do next? Tell me what you’d like to discuss." :
+                               "これからどうしたいか、話したいところから聞かせてください。";
+        } else if (act.tense == MD_LANGUAGE_TENSE_FUTURE) {
+            prompt = english ? "What are you thinking about for it so far? I can listen if you’d like to talk." :
+                               "これからのことについて、考えていることを聞かせてください。";
+        } else if (has_counterpart) {
             prompt = act.tense == MD_LANGUAGE_TENSE_PAST ?
                 (english ? "How did things go with them? Tell me what you’d like to talk about." :
                            "その方とのことはどうでしたか？ 話したいところから聞かせてください。") :

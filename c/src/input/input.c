@@ -93,6 +93,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R76] = MD_INPUT_VERSION_C50_R76,
     [MD_INPUT_C50_R77] = MD_INPUT_VERSION_C50_R77,
     [MD_INPUT_C50_R78] = MD_INPUT_VERSION_C50_R78,
+    [MD_INPUT_C50_R79] = MD_INPUT_VERSION_C50_R79,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -261,6 +262,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R173] = MD_INPUT_VERSION_C70_R173,
     [MD_INPUT_C70_R174] = MD_INPUT_VERSION_C70_R174,
     [MD_INPUT_C70_R175] = MD_INPUT_VERSION_C70_R175,
+    [MD_INPUT_C70_R176] = MD_INPUT_VERSION_C70_R176,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -907,7 +909,8 @@ static void write_meaning_span(MdWriter *w, bool *first, const char *key, MdChat
     span_json(w,(MdSurfaceSpan){base+span.begin,base+span.end});
 }
 
-static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause) {
+static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause,
+                                   bool interaction_modalities) {
     MdSurfaceMeaningKind kind=clause->dialogue_meaning.kind;
     if (kind==MD_SURFACE_MEANING_NONE) return;
     if ((kind!=MD_SURFACE_MEANING_INTERACTION && kind!=MD_SURFACE_MEANING_OBSERVATION &&
@@ -937,6 +940,13 @@ static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause) {
         write_meaning_string(w,&first,"主語",dialogue_subject_name(value->subject));
         write_meaning_string(w,&first,"時制",dialogue_tense_name(value->tense));
         write_meaning_string(w,&first,"話題",dialogue_topic_name(value->topic));
+        if (interaction_modalities && value->kind==MD_LANGUAGE_INTERACTION_ACTIVITY) {
+            if (!first) md_write(w,",");
+            first=false;
+            md_write(w,value->negative ? "\"否定\":true" : "\"否定\":false");
+            md_write(w,",");
+            md_write(w,value->ability ? "\"能力\":true" : "\"能力\":false");
+        }
         write_meaning_optional_string(w,&first,"時点",value->time);
         write_meaning_optional_string(w,&first,"ラベル",value->label);
         write_meaning_optional_string(w,&first,"ラベル英語",value->label_english);
@@ -965,10 +975,11 @@ static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause) {
 }
 
 static void write_chat_operation(MdWriter *w, const char *source, const MdSurface *clause,
-                                 const SurfaceDependencies *deps) {
+                                 const SurfaceDependencies *deps,
+                                 const MdInputProfile *profile) {
     md_write(w,"\"目的\":\"会話応答\",\"対象\":\"意味対象\",\"操作\":{\"演算\":\"会話\",\"機能\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
-    write_dialogue_meaning(w,clause);
+    write_dialogue_meaning(w,clause,profile->language.interaction_modalities);
     md_write(w,",\"参照\":");
     if (deps->chat_result) {
         md_write(w,deps->chat_evidence ? "{\"種別\":\"資料\",\"識別\":" : "{\"種別\":\"判断\",\"識別\":");
@@ -1096,7 +1107,7 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
 }
 
 static void write_clause(MdWriter *w, const char *source, const MdSurface *clause,
-                         const SurfaceDependencies *deps) {
+                         const SurfaceDependencies *deps, const MdInputProfile *profile) {
     const MdSurfaceOperand *operands[MD_SURFACE_QUANTITY_LIMIT] = {&clause->left,&clause->right};
     size_t terms = clause->quantity_count ? clause->quantity_count : 2u;
     if (terms < 2 || terms > MD_SURFACE_QUANTITY_LIMIT) { w->ok = false; return; }
@@ -1122,7 +1133,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_write(w,",\"命題\":");
         write_is_a(w,source,clause->subject,clause->object,clause->negative_relation,false);
     } else if (clause->kind == MD_SURFACE_CHAT) {
-        write_chat_operation(w,source,clause,deps);
+        write_chat_operation(w,source,clause,deps,profile);
     } else if (clause->kind == MD_SURFACE_DIALOGUE) {
         write_dialogue_op(w,source,clause);
     } else if (clause->kind == MD_SURFACE_EXACT_CALCULATION) {
@@ -1776,7 +1787,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     md_quote_n(&w,scope->actor,strlen(scope->actor));
     md_write(&w,",");
     if (document->count == 1) {
-        write_clause(&w,source,&document->clauses[0],&deps[0]);
+        write_clause(&w,source,&document->clauses[0],&deps[0],profile);
     } else {
         md_write(&w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\"");
         if (document->serial_sources) md_write(&w,",\"連続取得\":true");
@@ -1790,7 +1801,7 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
             md_write(&w,",\"依存\":");
             write_dependencies(&w,&document->clauses[i],&deps[i],NULL);
             md_write(&w,",");
-            write_clause(&w,source,&document->clauses[i],&deps[i]);
+            write_clause(&w,source,&document->clauses[i],&deps[i],profile);
             if (document->clauses[i].after_previous) md_write(&w,",\"順序\":\"前の部分の後\"");
             md_write(&w,"}");
         }
@@ -1914,6 +1925,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .semantic_roles=grammar>=MD_INPUT_C50_R6,
         .opaque_nouns=shared_c50_unknown_nouns,
         .interaction_activity=shared_c50_interactions,
+        .interaction_modalities=(c50 && c50_revision>=79u) || (c70 && c70_revision>=176u),
         .aspectual=grammar>=MD_INPUT_C50_R7,
         .partial_clauses=grammar>=MD_INPUT_C50_R8,
         .partial_disjunctions=c50_compositional_completion || (c70 && c70_revision>=133u),
