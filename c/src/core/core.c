@@ -9297,7 +9297,7 @@ static MdStatus evaluate_context_result_selection(const RequestContext *ctx,cons
     if (!count) { *reason="CONTEXT_SELECTION_EMPTY"; return MD_OK; }
     if (ordinal>count) { *reason="CONTEXT_SELECTION_ITEM_NOT_FOUND"; return MD_OK; }
     if (!ordinal && count!=1u) {
-        if (ctx->input_profile->surface.c70_revision>=177u) {
+        if (ctx->input_profile->unnumbered_contextual_extraction) {
             *reason="CONTEXT_SELECTION_NOT_APPLICABLE";
             return MD_OK;
         }

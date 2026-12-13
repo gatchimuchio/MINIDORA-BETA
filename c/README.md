@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r80 uses the shared input-profile capability for unnumbered extraction from multi-item prior results, returning to ordinary extraction instead of requiring an item number. C70.r177 keeps the same behavior; explicit ordinal selection is unchanged. Earlier C50 and C70 revisions retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C70.r177 lets unnumbered extraction from a multi-item prior result continue through the shared follow-up path instead of demanding an item number; explicit ordinals still use the shared selector. Earlier saved C70 revisions retain their prior behavior. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r79 and C70.r176 carry parsed activity polarity, ability, and future time through the versioned dialogue meaning to the ordinary response path. The response does not treat a negative or ability statement as a completed positive event, and explicit future activity receives a future-oriented prompt. Earlier input revisions retain their prior meaning contract. The standard Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
