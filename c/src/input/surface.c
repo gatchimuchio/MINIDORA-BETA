@@ -8194,6 +8194,59 @@ static bool unbound_quantity_follower(QuantityScope scope, const MdSurface *clau
 }
 
 static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
+                      QuantityScope quantity_scope, MdSurfaceDocument *out, size_t *budget);
+
+static bool partition_compound_clauses(Cursor c, bool ordered, QuantityScope quantity_scope,
+                                       const MdSurface *whole, MdSurfaceDocument *out,
+                                       size_t *budget)
+{
+    if (!c.profile.compound_clause_candidates || !whole || !out || !budget || !*budget ||
+        out->count>=MD_SURFACE_CLAUSES) return false;
+    size_t base=out->count;
+    for (size_t i=c.at+1u;i+1u<c.end;++i) {
+        Boundary boundary;
+        if (!clause_boundary(&c,i,&boundary)) continue;
+        Cursor left=c,right=c;
+        left.end=boundary.left_end;
+        right.at=boundary.right_begin;
+        if (right.at>=right.end) continue;
+        size_t split_begin=c.tokens[right.at].extent.begin;
+        if (whole->object_kind==MD_SURFACE_TARGET_TEXT && whole->object.begin<split_begin &&
+            split_begin<whole->object.end) {
+            size_t source_token=c.at;
+            while (source_token<c.end && c.tokens[source_token].extent.end<=whole->object.begin)
+                ++source_token;
+            bool explicit_body=source_token>c.at &&
+                (token_is(&c,source_token-1u,":") || token_is(&c,source_token-1u,"："));
+            if (explicit_body) continue;
+        }
+        MdSurface first={0};
+        if (!partition_clause(left,ordered,&first) || first.kind==MD_SURFACE_NONE ||
+            unbound_quantity_follower(quantity_scope,&first)) continue;
+        if (!boundary.closes_scope && (first.negative_request || first.condition.end ||
+            first.unresolved_condition.end || first.temporal.end)) continue;
+        MdSurfaceDocument candidate=*out;
+        candidate.clauses[candidate.count++]=first;
+        QuantityScope next_scope=quantity_scope;
+        if (dialogue_since(&c,21u) && first.quantity_story)
+            next_scope=QUANTITY_SCOPE_CLEAR;
+        if (!partition(right,boundary.ordered,true,!boundary.weak,next_scope,&candidate,budget) ||
+            candidate.count<base+2u) continue;
+        bool complete=true;
+        for (size_t j=base;j<candidate.count;++j)
+            if (candidate.clauses[j].kind==MD_SURFACE_NONE ||
+                candidate.clauses[j].span.begin>=candidate.clauses[j].span.end) {
+                complete=false;
+                break;
+            }
+        if (!complete) continue;
+        *out=candidate;
+        return true;
+    }
+    return false;
+}
+
+static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
                       QuantityScope quantity_scope, MdSurfaceDocument *out, size_t *budget)
 {
     if (!*budget || out->count == MD_SURFACE_CLAUSES) return false;
@@ -8201,6 +8254,13 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
     MdSurface part;
     size_t used = out->count;
     if (partition_clause(c,ordered,&part) && !unbound_quantity_follower(quantity_scope,&part)) {
+        if (c.profile.compound_clause_candidates) {
+            MdSurfaceDocument compound=*out;
+            if (partition_compound_clauses(c,ordered,quantity_scope,&part,&compound,budget)) {
+                *out=compound;
+                return true;
+            }
+        }
         out->clauses[out->count++] = part;
         return true;
     }

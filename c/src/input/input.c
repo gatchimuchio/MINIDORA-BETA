@@ -88,6 +88,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R71] = MD_INPUT_VERSION_C50_R71,
     [MD_INPUT_C50_R72] = MD_INPUT_VERSION_C50_R72,
     [MD_INPUT_C50_R73] = MD_INPUT_VERSION_C50_R73,
+    [MD_INPUT_C50_R74] = MD_INPUT_VERSION_C50_R74,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1938,7 +1939,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .dialogue=c70 || (c50 && grammar>=MD_INPUT_C50_R2),
         .normalized_dialogue=(c50 && grammar>=MD_INPUT_C50_R57) || (c70 && c70_revision>=158u),
         .normalized_greeting=(c50 && grammar>=MD_INPUT_C50_R58) || (c70 && c70_revision>=159u),
-        .activity_events=(c50 && c50_revision>=63u) || (c70 && c70_revision>=160u)
+        .activity_events=(c50 && c50_revision>=63u) || (c70 && c70_revision>=160u),
+        .compound_clause_candidates=(c50 && c50_revision>=74u) || (c70 && c70_revision>=172u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;
     profile.multiline_natural_text=(c50 && c50_revision>=72u) || (c70 && c70_revision>=74u);
