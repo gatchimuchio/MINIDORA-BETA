@@ -2356,7 +2356,7 @@ static MdStatus materialize_chat_judgment_result(const MdRecorded *owner,const M
         *reason="CHAT_TARGET_PARTIAL";
         return MD_OK;
     }
-    use_judgment(details,owner->id);
+    if (details) use_judgment(details,owner->id);
     source->text=text.buf;
     source->id=owner->id;
     source->length=source->end=text.len;
@@ -15470,7 +15470,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
     size_t cursor=visible;
     const MdRecorded *candidate;
     while ((candidate=previous_active_record_in_topic(ctx->records,&cursor))) {
-        if (candidate->kind!=MD_SAVE_JUDGMENT || !candidate->origin_wire) continue;
+        if (candidate->kind!=MD_SAVE_JUDGMENT) continue;
         const char *wire=md_record_wire(candidate);
         MdJson judgment, origin;
         if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
@@ -15483,6 +15483,26 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         if (!conversation_utterance &&
             (!str_is(&judgment,field(&judgment,judgment_body,"状態"),"回答確定") ||
              !str_is(&judgment,field(&judgment,judgment_body,"採否"),"採用"))) continue;
+        if (ctx->grammar>=MD_INPUT_C70_R168) {
+            const char *presented=presented_judgment_wire(candidate);
+            if (!presented || !md_json_parse(&origin,presented,strlen(presented)) ||
+                !header(&origin,"判断",candidate->id,ctx->scope)) return MD_ERROR;
+            char result_text[MD_TEXT_LIMIT+1u];
+            ChatSource result={.result_buffer=result_text,.result_buffer_capacity=sizeof result_text};
+            const char *result_reason=NULL;
+            MdStatus result_status=materialize_chat_judgment_result(candidate,&origin,&result,NULL,false,
+                                                                     ctx->grammar>=MD_INPUT_C70_R139,
+                                                                     &result_reason);
+            if (result_status!=MD_OK) return result_status;
+            if (result.text && contextual_answer_text(ctx->knowledge,result.text,result.length,
+                                                       ctx->source+ctx->begin,ctx->end-ctx->begin,
+                                                       md_input_contextual_question_features(ctx->grammar),
+                                                       answer,sizeof answer,NULL)) {
+                prior=candidate;
+                break;
+            }
+        }
+        if (!candidate->origin_wire) continue;
         const char *origin_id=identifier_node(&judgment,field(&judgment,judgment_body,"原文参照"));
         if (!origin_id || !md_json_parse(&origin,candidate->origin_wire,strlen(candidate->origin_wire)) ||
             !header(&origin,"原文",origin_id,ctx->scope)) return MD_ERROR;
