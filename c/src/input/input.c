@@ -249,6 +249,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R168] = MD_INPUT_VERSION_C70_R168,
     [MD_INPUT_C70_R169] = MD_INPUT_VERSION_C70_R169,
     [MD_INPUT_C70_R170] = MD_INPUT_VERSION_C70_R170,
+    [MD_INPUT_C70_R171] = MD_INPUT_VERSION_C70_R171,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1864,8 +1865,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     bool c70=grammar>=MD_INPUT_C70_R1 && grammar<=MD_INPUT_CURRENT;
     unsigned c50_revision=c50 ? (unsigned)(grammar-MD_INPUT_C50_R1)+1u : 0u;
     unsigned c70_revision=c70 ? grammar_revision(grammar) : 0u;
-    bool shared_c50_unknown_nouns=(c50 && c50_revision>=70u) || (c70 && c70_revision>=170u);
-    bool shared_c50_interactions=(c50 && c50_revision>=71u) || (c70 && c70_revision>=170u);
+    bool shared_c50_unknown_nouns=(c50 && c50_revision>=70u) || (c70 && c70_revision>=171u);
+    bool shared_c50_interactions=(c50 && c50_revision>=71u) || (c70 && c70_revision>=171u);
     profile.core_c50_revision=c50 ? c50_revision :
                               c70 ? (unsigned)(MD_INPUT_C50_LAST-MD_INPUT_C50_R1)+1u : 0u;
     bool c50_shared_language=c50 && grammar>=MD_INPUT_C50_R42;
