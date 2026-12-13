@@ -8515,6 +8515,9 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
                                      Cursor input,MdSurfaceDocument *out)
 {
     bool multiline=memchr(text,'\n',bytes)!=NULL;
+    if (profile.c50_revision>=86u && profile.activity_events && !multiline &&
+        dialogue_event_surface(text,bytes,profile.language_options,out))
+        return true;
     if (profile.c70_revision>=125u && !multiline) {
         MdSurface rule={.span={0,bytes}};
         if (qualified_clause_with(input,bytes,&rule,explicit_rule_clause)) {
@@ -8526,7 +8529,7 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
-        if (profile.activity_events && !multiline && result.count==1u &&
+        if (profile.c50_revision<86u && profile.activity_events && !multiline && result.count==1u &&
             result.clauses[0].kind==MD_SURFACE_CHAT) {
             MdSurfaceDocument event;
             if (dialogue_event_surface(text,bytes,profile.language_options,&event)) {
@@ -8537,7 +8540,7 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
         *out = result;
         return true;
     }
-    if (profile.activity_events && !multiline &&
+    if (profile.c50_revision<86u && profile.activity_events && !multiline &&
         dialogue_event_surface(text,bytes,profile.language_options,out))
         return true;
     return leading_chat_action(input,bytes,out);
