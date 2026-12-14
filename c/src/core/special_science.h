@@ -33,6 +33,14 @@ typedef enum {
     MD_SCIENCE_INPUT_CONTEXTUAL
 } MdScienceInputProfile;
 
+typedef struct {
+    char input[MD_WIRE_CAP];
+    size_t input_length;
+    char item[64];
+    MdScienceOperation operation;
+    bool model, recognized, selected;
+} MdScienceQuestion;
+
 /* Apply an explicitly selected scientific model to its typed observations. */
 MdStatus md_science_model(MdKnowledge *pack, const MdJson *input, int object,
                           MdScienceObservations observations,MdMathResult *result);
@@ -43,11 +51,10 @@ MdStatus md_science_choice(MdKnowledge *pack, const char *text, size_t length, b
                            bool conditional,MdScienceObservations observations,
                            MdScienceInputProfile profile,MdMathResult *result);
 
-/* Bind a question to the same model used by choice evaluation.
-   An answer item is set when the model and requested quantity were identified. */
-MdStatus md_science_question(MdKnowledge *pack, const char *text, size_t length,
-                             MdScienceObservations observations,MdScienceInputProfile profile,
-                             MdMathResult *result,const char **item);
+/* Bind free text to typed model input. The registered core capability executes it. */
+MdStatus md_science_question_prepare(MdKnowledge *pack, const char *text, size_t length,
+                                     MdScienceObservations observations,MdScienceInputProfile profile,
+                                     MdScienceQuestion *question,MdMathResult *result);
 
 
 enum { MD_SCIENCE_EVIDENCE_LIMIT = 8, MD_SCIENCE_EVIDENCE_TERM_CAP = 256,

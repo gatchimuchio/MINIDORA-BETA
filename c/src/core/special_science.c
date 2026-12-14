@@ -5441,8 +5441,8 @@ static bool select_science_binding(ScienceBinding *selected,MdWriter *input,
 static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,ScienceSpan question,
                                         const ScienceSpan *options,size_t count,bool extended,
                                         bool conditional,MdScienceObservations observations,bool unique,
-                                        MdMathResult *result,
-                                        const char **answer_item,ScienceChoiceWorkspace *workspace)
+                                        MdMathResult *result,MdScienceQuestion *prepared,
+                                        ScienceChoiceWorkspace *workspace)
 {
     bool linked_observations=observations>=MD_SCIENCE_OBSERVATIONS_LINKED;
     bool orbital_quantities=observations>=MD_SCIENCE_OBSERVATIONS_QUANTITIES;
@@ -5479,7 +5479,7 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
                 (probability) ? COMPARE_PROBABILITY : measure,(int)(operation)}; \
             if (!select_science_binding(&selected,&input,candidate,&data)) { \
                 result->reason=input.ok ? "SCIENCE_QUESTION_AMBIGUOUS" : "SCIENCE_RESOURCE_LIMIT"; \
-                if (answer_item && input.ok) *answer_item="科学モデル選択"; \
+                if (prepared && input.ok) prepared->recognized=true; \
                 return MD_OK; \
             } \
         } \
@@ -5526,6 +5526,27 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         return MD_OK;
     }
     ChoiceMeasure measure=selected.measure;
+    if (prepared) {
+        if (measure==COMPARE_GROUPED_FIT) {
+            result->reason="SCIENCE_CHOICE_MODEL_UNRESOLVED";
+            return MD_OK;
+        }
+        size_t item_bytes=strlen(answer);
+        if (input.len>=sizeof prepared->input || item_bytes>=sizeof prepared->item) {
+            result->reason="SCIENCE_RESOURCE_LIMIT";
+            return MD_OK;
+        }
+        memcpy(prepared->input,input.buf,input.len);
+        prepared->input[input.len]='\0';
+        prepared->input_length=input.len;
+        memcpy(prepared->item,answer,item_bytes+1u);
+        prepared->model=selected.operation==SCIENCE_MODEL_BINDING;
+        if (!prepared->model) prepared->operation=(MdScienceOperation)selected.operation;
+        prepared->recognized=true;
+        prepared->selected=true;
+        result->reason="SCIENCE_QUESTION_PREPARED";
+        return MD_OK;
+    }
     const ChoiceReference *reference=selected.reference;
     MdJson *parsed=&workspace->parsed;
     MdMathResult *computed=&workspace->computed;
@@ -5534,18 +5555,11 @@ static MdStatus evaluate_science_text(MdKnowledge *pack,const char *text,Science
         md_science_model(pack,parsed,0,observations,computed) :
         md_science_evaluate(parsed,0,(MdScienceOperation)selected.operation,computed);
     if (status != MD_OK) return status;
-    if (answer_item && !computed->adopted) *answer_item=answer;
     result->reason = computed->reason;
     if (!computed->adopted) return MD_OK;
     Scalar value;
     if (!md_json_parse_document(parsed,computed->value,strlen(computed->value),NULL)) return MD_ERROR;
     int result_node=md_json_get(parsed,0,answer);
-    if (answer_item) {
-        if (result_node<0 || measure==COMPARE_GROUPED_FIT) return MD_OK;
-        *answer_item=answer;
-        *result=*computed;
-        return MD_OK;
-    }
     const char *unit=NULL;
     const char *relation=NULL;
     bool minimum=measure==COMPARE_MINIMUM_ENERGY;
@@ -5687,24 +5701,24 @@ static bool science_question_intent(ScienceSpan question,MdScienceInputProfile p
 static MdStatus science_text(MdKnowledge *pack,const char *text,size_t length,bool extended,
                              bool conditional,MdScienceObservations observations,
                              MdScienceInputProfile profile,
-                             MdMathResult *result,const char **item)
+                             MdMathResult *result,MdScienceQuestion *prepared)
 {
     bool unique=profile>=MD_SCIENCE_INPUT_UNIQUE;
     if (!text || !result) return MD_REJECTED;
     *result=(MdMathResult){0};
     result->reason="SCIENCE_CHOICE_INPUT_INVALID";
-    if (item) *item=NULL;
+    if (prepared) *prepared=(MdScienceQuestion){0};
     if (!length || length>MD_TEXT_LIMIT || memchr(text,'\0',length)) return MD_OK;
     ScienceSpan input={text,text+length},question={0},options[SCIENCE_CHOICE_LIMIT];
     size_t count=choice_split(input,&question,options);
-    if (item) {
+    if (prepared) {
         if (count || !science_question_intent(input,profile)) return MD_OK;
         question=choice_trim(input);
     } else if (count<2u) return MD_OK;
     ScienceChoiceWorkspace *workspace=malloc(sizeof *workspace);
     if (!workspace) return MD_ERROR;
     MdStatus status=evaluate_science_text(pack,text,question,options,count,extended,conditional,
-                                          observations,unique,result,item,workspace);
+                                          observations,unique,result,prepared,workspace);
     free(workspace);
     return status;
 }
@@ -5716,12 +5730,12 @@ MdStatus md_science_choice(MdKnowledge *pack,const char *text,size_t length,bool
     return science_text(pack,text,length,extended,conditional,observations,profile,result,NULL);
 }
 
-MdStatus md_science_question(MdKnowledge *pack,const char *text,size_t length,
-                             MdScienceObservations observations,MdScienceInputProfile profile,
-                             MdMathResult *result,const char **item)
+MdStatus md_science_question_prepare(MdKnowledge *pack,const char *text,size_t length,
+                                     MdScienceObservations observations,MdScienceInputProfile profile,
+                                     MdScienceQuestion *question,MdMathResult *result)
 {
-    if (!item) return MD_REJECTED;
-    return science_text(pack,text,length,true,true,observations,profile,result,item);
+    if (!question) return MD_REJECTED;
+    return science_text(pack,text,length,true,true,observations,profile,result,question);
 }
 
 

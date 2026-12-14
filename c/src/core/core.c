@@ -2819,6 +2819,20 @@ static MdStatus analysis_json_source(const RequestContext *ctx,const MdJson *req
                                      DecisionDetails *details,ChatSource *source,
                                      MdJson *data,int *root,MdJsonSpan *positions,const char **reason)
 {
+    int source_type=field(request,reference,"種別");
+    if (str_is(request,source_type,"JSON")) {
+        int value=field(request,reference,"値");
+        if (!object_size(request,reference,2u) || !kind(request,value,MD_JSON_OBJECT)) return MD_REJECTED;
+        *data=*request;
+        *root=value;
+        source->text=ctx->source;
+        source->id=ctx->oid;
+        source->length=ctx->source_len;
+        source->begin=ctx->begin;
+        source->end=ctx->end;
+        source->literal=true;
+        return MD_OK;
+    }
     int pointer=field(request,reference,"ポインター");
     if (pointer<0 || ctx->input_profile->surface.c70_revision < 119) {
         MdStatus status=chat_source(ctx,request,reference,source,details,reason);
@@ -9456,7 +9470,9 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
         {"固有空間確率",MD_SCIENCE_SPECTRAL_PROBABILITY}
     };
     int name = field(j,op,"演算"), reference = field(j,op,"参照");
-    if (!object_size(j,op,2) || !kind(j,reference,MD_JSON_OBJECT)) return MD_REJECTED;
+    int item=field(j,op,"結果項目");
+    if (!object_size(j,op,item>=0 ? 3u : 2u) || !kind(j,reference,MD_JSON_OBJECT) ||
+        (item>=0 && !nonempty_string(j,item))) return MD_REJECTED;
     size_t mode = 0;
     while (mode < sizeof modes/sizeof *modes && !str_is(j,name,modes[mode].name)) ++mode;
     bool model = str_is(j,name,"科学モデル計算");
@@ -9482,8 +9498,14 @@ static MdStatus evaluate_specialized_science(const RequestContext *ctx, const Md
     if (status != MD_OK) return status;
     *reason = result->reason;
     if (!result->adopted) return MD_OK;
+    if (item>=0) {
+        size_t result_length=strlen(result->value);
+        if (!md_json_parse_document(&data,result->value,result_length,NULL)) return MD_ERROR;
+        if (field(&data,0,j->nodes[item].text)<0) return MD_OK;
+    }
     details->language_partial=(ctx->input_profile->surface.c70_revision >= 48) && !strcmp(result->reason,"SCIENCE_CHOICE_CONDITIONAL");
-    return complete_science_result(ctx,&source,details,result,reason,NULL);
+    return complete_science_result(ctx,&source,details,result,reason,
+                                   item>=0 ? j->nodes[item].text : NULL);
 }
 
 static MdStatus generate_function_expression(const RequestContext *ctx, const MdJson *j, int op,
@@ -13189,6 +13211,57 @@ static const SpecializedCapability *specialized_by_id(const char *id)
     for (size_t i=0;i<sizeof specialized_capabilities/sizeof *specialized_capabilities;++i)
         if (!strcmp(id,specialized_capabilities[i].id)) return &specialized_capabilities[i];
     return NULL;
+}
+
+static const char *science_question_operation(const MdScienceQuestion *question)
+{
+    if (question->model) return "科学モデル計算";
+    switch (question->operation) {
+    case MD_SCIENCE_MATRIX_CLASSIFY: return "複素行列判定";
+    case MD_SCIENCE_DENSITY_SIMILARITY: return "密度行列の変換保存";
+    case MD_SCIENCE_QUANTUM_EXPECTATION: return "量子期待値";
+    case MD_SCIENCE_PROJECTIVE_PROBABILITY: return "量子射影確率";
+    case MD_SCIENCE_SPECTRAL_PROBABILITY: return "固有空間確率";
+    }
+    return NULL;
+}
+
+static MdStatus evaluate_registered_science_question(const RequestContext *ctx,
+                                                       const MdScienceQuestion *question,
+                                                       DecisionDetails *details,
+                                                       MdMathResult *result,const char **reason)
+{
+    const char *operation=science_question_operation(question);
+    if (!operation || !question->selected || !question->input_length || !question->item[0])
+        return MD_REJECTED;
+    char wire[MD_WIRE_CAP];
+    MdWriter writer={wire,0,sizeof wire,true};
+    md_write(&writer,"{\"本体\":{\"目的\":\"専門処理\",\"対象\":\"資料\",\"操作\":{\"演算\":");
+    md_quote_n(&writer,operation,strlen(operation));
+    md_write(&writer,",\"参照\":{\"種別\":\"JSON\",\"値\":");
+    md_write_n(&writer,question->input,question->input_length);
+    md_write(&writer,"},\"結果項目\":");
+    md_quote_n(&writer,question->item,strlen(question->item));
+    md_write(&writer,"}}}");
+    if (!writer.ok) {
+        *reason="SPECIALIZED_RESOURCE_LIMIT";
+        result->reason=*reason;
+        return MD_OK;
+    }
+    MdJson request;
+    if (!md_json_parse(&request,wire,writer.len)) return MD_ERROR;
+    int body=field(&request,0,"本体"), op=field(&request,body,"操作");
+    bool recognized=false;
+    const SpecializedCapability *capability=select_specialized(&request,field(&request,op,"演算"),
+        field(&request,body,"目的"),field(&request,body,"対象"),ctx->input_profile,&recognized);
+    if (!capability || !recognized) return MD_ERROR;
+    details->capability=capability;
+    MdStatus status=capability->evaluate(ctx,&request,op,details,result,reason);
+    if (status==MD_REJECTED) {
+        *reason="ANALYSIS_INPUT_INVALID";
+        return MD_OK;
+    }
+    return status;
 }
 
 static bool write_goal_capability_value(MdGoalStorage *storage,const char *requested_id,
@@ -18613,20 +18686,16 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
          (chat && str_is(j,field(j,op,"機能"),"文脈回答") && !strcmp(reason,"CHAT_CONTEXT_UNAVAILABLE")) ||
          (chat && str_is(j,field(j,op,"機能"),"定義") && !strcmp(reason,"KNOWLEDGE_TOPIC_UNAVAILABLE"))));
     if (science_eligible) {
-        const char *item=NULL;
-        MdStatus evaluated=md_science_question(context->knowledge,context->source+begin,end-begin,
-                                               science_observations(context->input_profile->surface.c70_revision),
-                                               science_input_profile(context->input_profile->surface.c70_revision),
-                                               &converted,&item);
+        MdScienceQuestion question={0};
+        MdStatus evaluated=md_science_question_prepare(context->knowledge,context->source+begin,end-begin,
+            science_observations(context->input_profile->surface.c70_revision),
+            science_input_profile(context->input_profile->surface.c70_revision),&question,&converted);
         if (evaluated!=MD_OK) return evaluated;
-        if (item) {
+        if (question.recognized) {
             reason=converted.reason;
-            details.capability=specialized_by_id("exact-scientific-model");
             change->track_judgment=true;
-            if (converted.adopted) {
-                ChatSource source={.text=context->source,.id=oid,.begin=begin,.end=end,
-                                   .length=context->source_len,.literal=true};
-                evaluated=complete_science_result(context,&source,&details,&converted,&reason,item);
+            if (question.selected) {
+                evaluated=evaluate_registered_science_question(context,&question,&details,&converted,&reason);
                 if (evaluated!=MD_OK) return evaluated;
             }
             if (converted.adopted) {
