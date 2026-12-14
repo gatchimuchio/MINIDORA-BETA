@@ -313,6 +313,16 @@ typedef struct {
     bool supported;
 } MdLanguageContextualAnswer;
 
+typedef struct MdLanguageContextualQuestion MdLanguageContextualQuestion;
+
+MdLanguageContextualQuestion *md_language_contextual_question_open(
+    const char *question, size_t question_bytes, unsigned contextual_questions);
+void md_language_contextual_question_close(MdLanguageContextualQuestion *question);
+bool md_language_contextual_answer_with_question(
+    const MdLanguageContextualQuestion *question,
+    const char *statement, size_t statement_bytes,
+    char *out, size_t capacity, MdLanguageContextualAnswer *answer);
+
 /* Resolve a contextual question against its statement sequence.
    The mask gates versioned question forms; expressed roles constrain candidates.
    The selected source span supports citations; quantity answers also return their role. */

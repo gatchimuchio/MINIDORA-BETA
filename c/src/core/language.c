@@ -7289,6 +7289,18 @@ typedef struct {
     bool english;
 } ParsedConversationStatement;
 
+struct MdLanguageContextualQuestion {
+    ParsedConversationStatement followup;
+    MdLanguageOptions grammar;
+    MdLanguageGrammarProfile contextual_profile;
+    unsigned contextual_questions, role;
+    DialogueWhKind question_kind;
+    int followup_locale;
+    bool parsed_followup, inherited_predicate;
+    bool time_question, reason_question, manner_question, polar_question;
+    char *source;
+};
+
 static MdLanguageOptions dialogue_grammar(void) {
     return (MdLanguageOptions){
         .extended=true,.contextual=true,.semantic_roles=true,.common_role_resolution=true,
@@ -7855,6 +7867,81 @@ static bool direct_polar_question_clause(const Clause *clause)
                                         !clause->japanese_entry,&role,&kind);
 }
 
+MdLanguageContextualQuestion *md_language_contextual_question_open(
+    const char *question,size_t question_bytes,unsigned contextual_questions) {
+    if (!question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
+        !safe_source(question,question_bytes)) return NULL;
+    MdLanguageContextualQuestion *parsed=calloc(1u,sizeof *parsed+question_bytes+1u);
+    if (!parsed) return NULL;
+    parsed->source=(char *)(parsed+1);
+    memcpy(parsed->source,question,question_bytes);
+    parsed->source[question_bytes]='\0';
+    parsed->contextual_questions=contextual_questions;
+    parsed->contextual_profile=contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION ?
+                               MD_LANGUAGE_GRAMMAR_COMPOSITIONAL : MD_LANGUAGE_GRAMMAR_STANDARD;
+    parsed->grammar=dialogue_grammar();
+    parsed->grammar.discourse=true;
+    parsed->grammar.contextual_omissions=true;
+    parsed->parsed_followup=parse_conversation_statement(parsed->source,question_bytes,
+                                                          &parsed->grammar,&parsed->followup);
+    if (!parsed->parsed_followup &&
+        !conversation_utterance(parsed->source,question_bytes,
+                                &parsed->followup.input,&parsed->followup.span)) {
+        free(parsed);
+        return NULL;
+    }
+    const Clause *asked=parsed->parsed_followup &&
+        parsed->followup.sentence.nodes[0].mood==QUESTION ?
+        &parsed->followup.sentence.nodes[0].clause : NULL;
+    parsed->inherited_predicate=!dialogue_clause_has_predicate(asked);
+    if (!asked && !parsed->followup.input.bytes) {
+        free(parsed);
+        return NULL;
+    }
+    parsed->question_kind=DIALOGUE_WH_NONE;
+    parsed->followup_locale=md_language_locale_hint(parsed->followup.input.text,
+                                                     parsed->followup.input.bytes);
+    if (parsed->followup_locale>=0)
+        parsed->followup.english=parsed->followup_locale!=0;
+    if (!parsed->inherited_predicate) {
+        parsed->time_question=asked->time_question;
+        parsed->reason_question=asked->reason_question;
+        parsed->manner_question=asked->manner_question;
+        if ((parsed->time_question &&
+             !(contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
+            (parsed->reason_question &&
+             !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
+            (parsed->manner_question &&
+             !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) {
+            free(parsed);
+            return NULL;
+        }
+        if (!parsed->time_question && !parsed->reason_question && !parsed->manner_question) {
+            bool role_question=dialogue_question_role_kind(asked,parsed->contextual_profile,
+                                                           !asked->japanese_entry,
+                                                           &parsed->role,&parsed->question_kind);
+            if (!role_question) {
+                if (!(contextual_questions & MD_LANGUAGE_CONTEXT_POLAR_QUESTION) ||
+                    !direct_polar_question_clause(asked)) {
+                    free(parsed);
+                    return NULL;
+                }
+                parsed->polar_question=true;
+            }
+        }
+        if (parsed->question_kind==DIALOGUE_WH_QUANTITY &&
+            !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION)) {
+            free(parsed);
+            return NULL;
+        }
+    }
+    return parsed;
+}
+
+void md_language_contextual_question_close(MdLanguageContextualQuestion *question) {
+    free(question);
+}
+
 bool md_language_polar_question(const char *source,size_t bytes)
 {
     if (!source || !bytes || bytes>MD_LANGUAGE_PIECE_CAP || !safe_source(source,bytes)) return false;
@@ -7877,57 +7964,30 @@ static bool contextual_answer_span(const char *statement,size_t bytes,const Sent
     return *end>*begin;
 }
 
-bool md_language_contextual_answer(const char *statement, size_t statement_bytes,
-                                  const char *question, size_t question_bytes,
-                                  unsigned contextual_questions,
-                                  char *out, size_t capacity,
-                                  MdLanguageContextualAnswer *answer_detail) {
+bool md_language_contextual_answer_with_question(
+    const MdLanguageContextualQuestion *contextual_question,
+    const char *statement,size_t statement_bytes,char *out,size_t capacity,
+    MdLanguageContextualAnswer *answer_detail) {
     if (!out || !capacity) return false;
     out[0]='\0';
     if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){0};
     if (!statement || !statement_bytes || statement_bytes>MD_TEXT_LIMIT ||
-        !question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
-        !safe_source(statement,statement_bytes) || !safe_source(question,question_bytes)) return false;
-    MdLanguageGrammarProfile contextual_profile=
-        contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION ?
-        MD_LANGUAGE_GRAMMAR_COMPOSITIONAL : MD_LANGUAGE_GRAMMAR_STANDARD;
-    MdLanguageOptions grammar=dialogue_grammar();
-    grammar.discourse=true;
-    grammar.contextual_omissions=true;
-    ParsedConversationStatement followup={0};
-    bool parsed_followup=parse_conversation_statement(question,question_bytes,&grammar,&followup);
-    if (!parsed_followup && !conversation_utterance(question,question_bytes,&followup.input,&followup.span))
-        return false;
-    const Clause *asked=parsed_followup && followup.sentence.nodes[0].mood==QUESTION ?
-                        &followup.sentence.nodes[0].clause : NULL;
-    bool inherited_predicate=!dialogue_clause_has_predicate(asked);
-    if (!asked && !followup.input.bytes) return false;
-    unsigned role=0;
-    DialogueWhKind question_kind=DIALOGUE_WH_NONE;
-    bool time_question=false, reason_question=false, manner_question=false;
-    bool polar_question=false;
-    int followup_locale=md_language_locale_hint(followup.input.text,followup.input.bytes);
-    if (followup_locale>=0) followup.english=followup_locale!=0;
-    if (!inherited_predicate) {
-        time_question=asked->time_question;
-        reason_question=asked->reason_question;
-        manner_question=asked->manner_question;
-        if ((time_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
-            (reason_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
-            (manner_question && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION))) return false;
-        if (!time_question && !reason_question && !manner_question) {
-            bool role_question=dialogue_question_role_kind(asked,contextual_profile,
-                                                           !asked->japanese_entry,
-                                                           &role,&question_kind);
-            if (!role_question) {
-                if (!(contextual_questions & MD_LANGUAGE_CONTEXT_POLAR_QUESTION) ||
-                    !direct_polar_question_clause(asked)) return false;
-                polar_question=true;
-            }
-        }
-        if (question_kind==DIALOGUE_WH_QUANTITY &&
-            !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION)) return false;
-    }
+        !contextual_question || !safe_source(statement,statement_bytes)) return false;
+    MdLanguageOptions grammar=contextual_question->grammar;
+    const ParsedConversationStatement *followup=&contextual_question->followup;
+    const Clause *asked=contextual_question->parsed_followup &&
+        followup->sentence.nodes[0].mood==QUESTION ? &followup->sentence.nodes[0].clause : NULL;
+    MdLanguageGrammarProfile contextual_profile=contextual_question->contextual_profile;
+    unsigned contextual_questions=contextual_question->contextual_questions;
+    bool inherited_predicate=contextual_question->inherited_predicate;
+    unsigned role=contextual_question->role;
+    DialogueWhKind question_kind=contextual_question->question_kind;
+    bool time_question=contextual_question->time_question;
+    bool reason_question=contextual_question->reason_question;
+    bool manner_question=contextual_question->manner_question;
+    bool polar_question=contextual_question->polar_question;
+    int followup_locale=contextual_question->followup_locale;
+    bool followup_english=followup->english;
 
     MdChatResult spans;
     MdChatStatus selected=md_chat_select(MD_CHAT_EXTRACT,statement,statement_bytes,0,statement_bytes,
@@ -7977,8 +8037,8 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             DialogueWhKind current_question_kind=question_kind;
             bool current_time=time_question, current_reason=reason_question, current_manner=manner_question;
             if (inherited_predicate) {
-                bool question_english=followup_locale>=0 ? followup.english : source_english;
-                if (!contextual_question_fragment(followup.input,question_english,candidate,
+                bool question_english=followup_locale>=0 ? followup->english : source_english;
+                if (!contextual_question_fragment(followup->input,question_english,candidate,
                                                   contextual_profile,&inherited_question,&current_role,
                                                   &current_question_kind)) continue;
                 current_asked=&inherited_question;
@@ -7990,7 +8050,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                     (current_manner && !(contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION)) ||
                     (current_question_kind==DIALOGUE_WH_QUANTITY &&
                      !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION))) continue;
-                if (followup_locale<0) followup.english=question_english;
+                if (followup_locale<0) followup_english=question_english;
             }
             if (!current_asked || candidate->verb!=current_asked->verb ||
                 !role_edit_clause_matches(candidate,current_asked,
@@ -8039,7 +8099,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             }
             if (current_manner) {
                 const char *phrase=candidate->manner ?
-                    (followup.english ? candidate->manner->en : candidate->manner->ja) : NULL;
+                    (followup_english ? candidate->manner->en : candidate->manner->ja) : NULL;
                 if (!phrase || !*phrase) {
                     if (found) return false;
                     manner_missing=true;
@@ -8064,7 +8124,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
                 char phrase[MD_LANGUAGE_PIECE_CAP];
                 MdWriter rendered={phrase,0,sizeof phrase,true};
                 MdLanguageOptions response_grammar=grammar;
-                response_grammar.english=followup.english;
+                response_grammar.english=followup_english;
                 response_grammar.friendly=false;
                 response_grammar.polite=true;
                 write_sentence(&rendered,&sentence,reason_node,&response_grammar,JOIN_NONE,true,true,false);
@@ -8120,7 +8180,7 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
             .kind=MD_LANGUAGE_CONTEXTUAL_ANSWER_POLAR,.source_begin=answer_source_begin,
             .source_end=answer_source_end,.supported=polar_supported
         };
-        if (followup.english) {
+        if (followup_english) {
             md_write(&writer,polar_supported ?
                      "Yes. The earlier statement matches the question; this checks the conversation, not the fact itself." :
                      "No. The earlier statement does not match the question; this checks the conversation, not the fact itself.");
@@ -8136,12 +8196,12 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
         .source_end=answer_source_end
     };
     if (reason_question) {
-        md_write(&writer,followup.english ? "The stated reason is: " : "文脈に示された理由: ");
+        md_write(&writer,followup_english ? "The stated reason is: " : "文脈に示された理由: ");
         md_write(&writer,answer_reason);
         return writer.ok && writer.len>0;
     }
     if (manner_question) {
-        if (followup.english) {
+        if (followup_english) {
             md_write(&writer,"The stated manner is: ");
             md_write(&writer,answer_manner);
             md_write(&writer,".");
@@ -8154,16 +8214,34 @@ bool md_language_contextual_answer(const char *statement, size_t statement_bytes
     }
     if (time_question) {
         if (answer_time<=TIME_NONE || (size_t)answer_time>=sizeof times/sizeof *times) return false;
-        const char *label=followup.english ? times[answer_time].en : times[answer_time].ja;
+        const char *label=followup_english ? times[answer_time].en : times[answer_time].ja;
         if (!label) return false;
         md_write(&writer,label);
-        md_write(&writer,followup.english ? "." : "です。");
+        md_write(&writer,followup_english ? "." : "です。");
         return writer.ok && writer.len>0;
     }
-    if (!write_dialogue_entity(&writer,&answer,followup.english,true,
+    if (!write_dialogue_entity(&writer,&answer,followup_english,true,
                                answer_source_english,answer_allowed)) return false;
-    md_write(&writer,followup.english ? "." : "です。");
+    md_write(&writer,followup_english ? "." : "です。");
     return writer.ok && writer.len>0;
+}
+
+bool md_language_contextual_answer(const char *statement,size_t statement_bytes,
+                                  const char *question,size_t question_bytes,
+                                  unsigned contextual_questions,char *out,size_t capacity,
+                                  MdLanguageContextualAnswer *answer_detail) {
+    if (!out || !capacity) return false;
+    out[0]='\0';
+    if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){0};
+    if (!statement || !statement_bytes || statement_bytes>MD_TEXT_LIMIT ||
+        !safe_source(statement,statement_bytes)) return false;
+    MdLanguageContextualQuestion *parsed=md_language_contextual_question_open(
+        question,question_bytes,contextual_questions);
+    if (!parsed) return false;
+    bool answered=md_language_contextual_answer_with_question(parsed,statement,statement_bytes,
+                                                              out,capacity,answer_detail);
+    md_language_contextual_question_close(parsed);
+    return answered;
 }
 
 bool md_language_comparison_meaning(const char *source, size_t bytes, MdLanguageMeaning *out) {
