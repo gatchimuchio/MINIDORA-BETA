@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C70.r221 connects multiline natural activity statements on the standard C70 input profile to the shared bilingual event parser before lexical operation parsing. The resulting typed event enters the existing structural candidate resolver; C70.r1-r220 retain their recorded parse contract, and C50 keeps its own versioned route. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r88 routes multiline natural input through the existing shared bilingual event parser before lexical operation parsing. It uses the same context and role resolver as single-line input; earlier C50 profiles and current C70 retain their recorded route. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r87 routes natural-language web actions through the existing session permission, receipt, retry and bounded transport path using the input profile's `routed_web_retrieval` capability. Earlier C50 profiles and the existing C70 session route keep their prior behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
