@@ -24,6 +24,7 @@ typedef struct {
     bool chat, dialogue, normalized_dialogue, normalized_greeting, activity_events;
     bool compound_clause_candidates;
     bool draft_role_edits;
+    bool role_replacements;
 } MdSurfaceProfile;
 
 typedef enum {

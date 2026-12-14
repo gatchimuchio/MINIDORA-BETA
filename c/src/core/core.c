@@ -15555,7 +15555,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
             draft_role_edit.bytes=replacement_end-replacement_begin;
             draft_role_edit_ptr=&draft_role_edit;
         } else {
-            if (!(ctx->input_profile->surface.c70_revision >= 70) ||
+            if (!ctx->input_profile->surface.role_replacements ||
                 !span_value(j,question_node,ctx->source,ctx->source_len,&question_begin,&question_end) ||
                 question_begin<ctx->begin || question_begin>=question_end || question_end>ctx->end ||
                 replacement_begin<question_end ||

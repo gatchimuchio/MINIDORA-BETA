@@ -1744,7 +1744,7 @@ static bool dialogue_replacement(Cursor c, MdSurface *out)
 {
     bool verb = take(&c,REPLACE) || take(&c,SWITCH);
     bool suffix = c.at < c.end && (c.tokens[c.end-1].kind == REPLACE ||
-                                   (c.profile.c70_revision>=70u && c.tokens[c.end-1].kind == SWITCH));
+                                   (c.profile.role_replacements && c.tokens[c.end-1].kind == SWITCH));
     bool alternative = c.at < c.end && c.tokens[c.end-1].kind == INSTEAD;
     bool leading = take(&c,INSTEAD);
     if (suffix || alternative) --c.end;
@@ -1753,7 +1753,7 @@ static bool dialogue_replacement(Cursor c, MdSurface *out)
     bool role_question=c.at<c.end &&
         (c.tokens[c.at].kind==WHO || c.tokens[c.at].kind==WHAT ||
          c.tokens[c.at].kind==WHICH || c.tokens[c.at].kind==WHERE);
-    bool role_replacement=c.profile.c70_revision>=70u && role_question && (verb || suffix);
+    bool role_replacement=c.profile.role_replacements && role_question && (verb || suffix);
     size_t split_count=c.end-c.at>=3u ? c.end-c.at-2u : 0u;
     for (size_t offset=0; offset<split_count; ++offset) {
         size_t i=role_replacement ? c.end-2u-offset : c.at+1u+offset;
