@@ -9115,9 +9115,10 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
             if (!nonempty_string(j,semantic_predicate) || !kind(j,semantic_roles,MD_JSON_ARRAY) ||
                 children(j,semantic_roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
             for (int item=j->nodes[semantic_roles].child;item>=0;item=j->nodes[item].next) {
-                int value=field(j,item,"値");
+                int role=field(j,item,"役割"), value=field(j,item,"値");
                 size_t role_begin,role_end;
-                if (!object_size(j,item,3u) || !nonempty_string(j,field(j,item,"役割")) ||
+                if (!object_size(j,item,3u) || !nonempty_string(j,role) ||
+                    !md_language_semantic_role_valid(j->nodes[role].text,j->nodes[role].text_len) ||
                     !nonempty_string(j,value) ||
                     !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,&role_begin,&role_end) ||
                     role_begin<first || role_end>last || role_begin>=role_end ||

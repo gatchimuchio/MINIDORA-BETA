@@ -228,6 +228,7 @@ typedef struct {
 } MdDialogueEvent;
 
 const char *md_language_semantic_role_name(MdLanguageSemanticRole role);
+bool md_language_semantic_role_valid(const char *name, size_t bytes);
 bool md_language_event(const char *source, size_t bytes, const MdLanguageOptions *options,
                       MdDialogueEvent *out);
 

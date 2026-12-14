@@ -8648,6 +8648,17 @@ const char *md_language_semantic_role_name(MdLanguageSemanticRole role)
     return (unsigned)role<sizeof names/sizeof *names ? names[role] : NULL;
 }
 
+bool md_language_semantic_role_valid(const char *name,size_t bytes)
+{
+    if (!name || !bytes) return false;
+    for (MdLanguageSemanticRole role=MD_LANGUAGE_ROLE_SUBJECT;
+         role<=MD_LANGUAGE_ROLE_UNRESOLVED;role++) {
+        const char *canonical=md_language_semantic_role_name(role);
+        if (strlen(canonical)==bytes && !memcmp(name,canonical,bytes)) return true;
+    }
+    return false;
+}
+
 static void language_event_arguments(const char *source,const Clause *clause,MdDialogueEvent *out)
 {
     if (clause->verb && clause->verb->en) out->predicate_id=clause->verb->en;
