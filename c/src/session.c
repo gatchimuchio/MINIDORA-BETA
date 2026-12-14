@@ -3291,7 +3291,7 @@ MdStatus md_session_cancel(MdSession *s,const char *result_id,MdResult *out)
     return md_session_step(s,wire,w.len,true,out);
 }
 
-static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
+static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,bool structured,
                                         size_t plan,MdResult *out)
 {
     size_t budget=s->web[plan-1u].compound.bytes;
@@ -3329,7 +3329,7 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,
     if (s->accepted_turns==plan && !conclude_without_sources) return MD_OK;
     MdResult composed={0};
     s->compound=(MdCompoundFrame){plan,0,budget};
-    MdStatus status=session_step(s,text,n,false,NULL,MD_INPUT_CURRENT,NULL,false,&composed);
+    MdStatus status=session_step(s,text,n,structured,NULL,MD_INPUT_CURRENT,NULL,false,&composed);
     s->compound=(MdCompoundFrame){0};
     if (status==MD_OK) { md_result_release(out); *out=composed; }
     else md_result_release(&composed);
@@ -3523,7 +3523,8 @@ static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalo
 
 /* A topic request can spend at most one catalog and one exact-title read.
    Authority is checked again by the regular port on both legs. */
-static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,MdInputGrammar grammar,MdResult *out)
+static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,bool structured,
+                                  MdInputGrammar grammar,MdResult *out)
 {
     MdJson decision;
     if (!out->wire || !md_json_parse(&decision,out->wire,strlen(out->wire))) return MD_ERROR;
@@ -3544,7 +3545,7 @@ static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,MdInpu
     MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,&evidence,NULL);
     if (status!=MD_OK || !evidence) return status;
     MdResult answer={0};
-    status=session_step(s,text,n,false,NULL,grammar,NULL,false,&answer);
+    status=session_step(s,text,n,structured,NULL,grammar,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }
     else md_result_release(&answer);
     return status;
@@ -3687,23 +3688,23 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     MdInputGrammar grammar=MD_INPUT_CURRENT;
     MdStatus status = session_step(s,text,n,structured,NULL,grammar,NULL,false,out);
     if (status==MD_OK && s->web[plan-1u].compound.plan==plan) {
-        status=finish_compound_sources(s,text,n,plan,out);
+        status=finish_compound_sources(s,text,n,structured,plan,out);
         if (status==MD_OK) return status;
         md_result_release(out);
         return line_error(out,s->english ? "The compound result could not be completed. Check the recorded history." :
             "複合依頼の結果を確定できませんでした。記録した履歴を確認してください。",status);
     }
     SessionEvidenceRequest evidence_request=SESSION_EVIDENCE_NONE;
-    if (status==MD_OK && !structured && out->wire) {
+    if (status==MD_OK && out->wire) {
         evidence_request=session_evidence_request(out);
         if (evidence_request==SESSION_EVIDENCE_TOPIC && s->web_host_count)
-            return fetch_topic_source(s,text,n,grammar,out);
+            return fetch_topic_source(s,text,n,structured,grammar,out);
         if (evidence_request==SESSION_EVIDENCE_RESEARCH && s->web_host_count)
             return fetch_research_evidence(s,text,n,out);
     }
     int64_t target_day;
     char clock[21];
-    if (status != MD_OK || structured || evidence_request!=SESSION_EVIDENCE_NEWS ||
+    if (status != MD_OK || evidence_request!=SESSION_EVIDENCE_NEWS ||
         (!s->news_feed_count && !s->web_host_count) ||
         !news_window(out,&target_day,clock))
         return status;
@@ -3769,7 +3770,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (!acquired) return MD_OK;
     MdResult answer = {0};
-    status = session_step(s,text,n,false,NULL,MD_INPUT_CURRENT,NULL,false,&answer);
+    status = session_step(s,text,n,structured,NULL,MD_INPUT_CURRENT,NULL,false,&answer);
     if (status == MD_OK) { md_result_release(out); *out = answer; }
     else md_result_release(&answer);
     return status;
