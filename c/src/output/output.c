@@ -1740,6 +1740,8 @@ static char *render_dialogue_question(const MdJson *j, int question, bool englis
         md_write(&w,english ? "Which source document should I use?" : "どの資料を使いますか？");
     else if (!strcmp(type,"判断"))
         md_write(&w,english ? "Which earlier result should I use?" : "どの前の結果を使いますか？");
+    else if (!strcmp(type,"意味"))
+        md_write(&w,english ? "Which interpretation did you intend?" : "どの解釈を意図しましたか？");
     else if (!strcmp(type,"言語"))
         md_write(&w,english ? "Which language should I translate into?" : "何語に翻訳しますか？");
     else if (!strcmp(type,"文章"))
@@ -1748,6 +1750,8 @@ static char *render_dialogue_question(const MdJson *j, int question, bool englis
     else md_write(&w,english ? "Which item are you referring to?" : "どの対象を指していますか？");
     md_write(&w,english ? "\nQuestion ID " : "\n質問ID ");
     write_display(&w,id,DISPLAY_INLINE,false);
+    int labels=md_json_get(j,question,"候補表示");
+    int label=node_is(j,labels,MD_JSON_ARRAY) ? j->nodes[labels].child : -1;
     size_t number = 0;
     for (int i = j->nodes[choices].child; i >= 0; i = j->nodes[i].next) {
         const char *name = node_string(j,i);
@@ -1756,9 +1760,22 @@ static char *render_dialogue_question(const MdJson *j, int question, bool englis
         int length = snprintf(ordinal,sizeof(ordinal),"\n%zu. ",++number);
         if (length < 1 || (size_t)length >= sizeof(ordinal)) return NULL;
         md_write(&w,ordinal);
-        if (!strcmp(type,"言語") && (!strcmp(name,"ja") || !strcmp(name,"en")))
+        if (!strcmp(type,"意味")) {
+            if (!node_is(j,label,MD_JSON_OBJECT)) return NULL;
+            const char *purpose=string_field(j,label,"目的");
+            const char *target=string_field(j,label,"対象");
+            const char *operation=string_field(j,label,"処理");
+            if (!purpose || !target || !operation) return NULL;
+            md_write(&w,english ? "purpose: " : "目的: ");
+            write_display(&w,purpose,DISPLAY_INLINE,false);
+            md_write(&w,english ? "; target: " : "、対象: ");
+            write_display(&w,target,DISPLAY_INLINE,false);
+            md_write(&w,english ? "; operation: " : "、処理: ");
+            write_display(&w,operation,DISPLAY_INLINE,false);
+            label=j->nodes[label].next;
+        } else if (!strcmp(type,"言語") && (!strcmp(name,"ja") || !strcmp(name,"en")))
             name = !strcmp(name,"ja") ? (english ? "Japanese" : "日本語") : (english ? "English" : "英語");
-        write_display(&w,name,DISPLAY_INLINE,false);
+        if (strcmp(type,"意味")) write_display(&w,name,DISPLAY_INLINE,false);
     }
     return w.ok ? md_copy(text) : NULL;
 }

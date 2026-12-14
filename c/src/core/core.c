@@ -632,7 +632,30 @@ static void write_details(MdWriter *w, const DecisionDetails *d, const int64_t *
             if (i) md_write(w,",");
             md_quote_n(w,d->choices[i],strlen(d->choices[i]));
         }
-        md_write(w,"]}");
+        md_write(w,"]");
+        if (!strcmp(d->question_type,"意味")) {
+            int body=field(request,0,"本体"), operation=field(request,body,"操作");
+            int candidates=field(request,operation,"解釈候補");
+            md_write(w,",\"候補表示\":[");
+            for (size_t i=0;i<d->choice_count;++i) {
+                int candidate=kind(request,candidates,MD_JSON_ARRAY) ? request->nodes[candidates].child : -1;
+                while (candidate>=0 && !str_is(request,field(request,candidate,"識別"),d->choices[i]))
+                    candidate=request->nodes[candidate].next;
+                int candidate_operation=field(request,candidate,"操作");
+                if (candidate<0 || field(request,candidate,"目的")<0 || field(request,candidate,"対象")<0 ||
+                    field(request,candidate_operation,"演算")<0) { w->ok=false; break; }
+                if (i) md_write(w,",");
+                md_write(w,"{\"目的\":");
+                md_write_json(w,request,field(request,candidate,"目的"));
+                md_write(w,",\"対象\":");
+                md_write_json(w,request,field(request,candidate,"対象"));
+                md_write(w,",\"処理\":");
+                md_write_json(w,request,field(request,candidate_operation,"演算"));
+                md_write(w,"}");
+            }
+            md_write(w,"]");
+        }
+        md_write(w,"}");
     }
     if (d->answer) {
         md_write(w,",\"回答先\":");
@@ -1071,7 +1094,7 @@ typedef struct {
     ArchivedCsvViews *csv_views;
     struct MdChoiceMemo *choice_memo;
     const char *answer, *answer_origin, *bound_id;
-    bool bound_document;
+    bool bound_document, bound_meaning;
     size_t bound_slot;
     const char *replacement_from, *corrected_id, *bound_locale, *bound_condition;
     const char *condition_owner;
@@ -16282,7 +16305,7 @@ typedef struct {
     char id[MD_ID_LIMIT+1], leaf[MD_ID_LIMIT+1];
     char choices[CONTEXT_CHOICES][MD_ID_LIMIT+1];
     size_t n, slot;
-    bool wants_document, wants_language, wants_condition, wants_message;
+    bool wants_document, wants_language, wants_condition, wants_message, wants_meaning;
 } OpenQuestion;
 
 static const char *identifier_node(const MdJson *j, int i) {
@@ -16310,7 +16333,7 @@ static bool question_read(const MdJson *j, int root, const MdRecorded *owner, Op
     const char *leaf = identifier_node(j,field(j,root,"識別"));
     int type = field(j,q,"対象種別"), list = field(j,q,"候補");
     if (!id || !leaf || !kind(j,list,MD_JSON_ARRAY) ||
-        (!str_is(j,type,"資料") && !str_is(j,type,"判断") &&
+        (!str_is(j,type,"資料") && !str_is(j,type,"判断") && !str_is(j,type,"意味") &&
          !str_is(j,type,"言語") && !str_is(j,type,"文章") && !str_is(j,type,"相談"))) return false;
     *out = (OpenQuestion){0};
     memcpy(out->id,id,strlen(id)+1);
@@ -16320,6 +16343,7 @@ static bool question_read(const MdJson *j, int root, const MdRecorded *owner, Op
     out->slot = str_is(j,role,"比較元") ? 1u : str_is(j,role,"比較先") ? 2u : 0u;
     out->wants_document = str_is(j,type,"資料");
     out->wants_language = str_is(j,type,"言語");
+    out->wants_meaning = str_is(j,type,"意味");
     out->wants_message = str_is(j,type,"文章") || str_is(j,type,"相談");
     for (int i = j->nodes[list].child; i >= 0; i = j->nodes[i].next) {
         const char *ref = identifier_node(j,i);
@@ -17013,6 +17037,7 @@ static MdStatus rerun_reference(const RequestContext *ctx, const OpenQuestion *r
     rerun.replacement_from = replacement_from;
     rerun.corrected_id = replacement_from ? ref->leaf : NULL;
     rerun.bound_id = ref->wants_language || ref->wants_condition ? NULL : selected;
+    rerun.bound_meaning = ref->wants_meaning;
     rerun.bound_locale = ref->wants_language ? selected : NULL;
     rerun.bound_condition = ref->wants_condition ? selected : NULL;
     rerun.condition_owner = (ctx->input_profile->core_c50_revision >= 4) && ref->wants_condition ? ref->leaf : NULL;
@@ -17048,9 +17073,12 @@ static MdStatus rerun_reference(const RequestContext *ctx, const OpenQuestion *r
         (str_is(&previous,name,"複合") || str_is(&previous,name,"関係照会") ||
          str_is(&previous,name,"知識参照"));
     bool message_follow = ref->wants_message && str_is(&previous,name,"会話文脈更新");
+    bool meaning_follow = ref->wants_meaning && str_is(&previous,name,"未解決") &&
+                         field(&previous,action,"解釈候補")>=0;
     if (!str_is(&previous,name,"会話") && !str_is(&previous,name,"加算") &&
         !str_is(&previous,name,"減算") && !str_is(&previous,name,"乗算") &&
-        !str_is(&previous,name,"引用") && !pure_guarded_action && !review_follow && !message_follow)
+        !str_is(&previous,name,"引用") && !pure_guarded_action && !review_follow &&
+        !message_follow && !meaning_follow)
         return MD_REJECTED;
     if (!span_value(&previous,field(&previous,branch,"原文位置"),rerun.source,rerun.source_len,
                     &rerun.begin,&rerun.end)) return MD_ERROR;
@@ -17105,7 +17133,7 @@ static MdStatus resume_question(const RequestContext *ctx, const MdJson *j, int 
         if (question.wants_language && str_is(j,type,"言語") && object_size(j,pick,2))
             selected = identifier_node(j,field(j,pick,"値"));
         else if (!question.wants_language && object_size(j,pick,2) &&
-                 str_is(j,type,question.wants_document ? "資料" : "判断"))
+                 str_is(j,type,question.wants_meaning ? "意味" : question.wants_document ? "資料" : "判断"))
             selected = identifier_node(j,field(j,pick,"識別"));
         if (selected && question.n) {
             size_t i = 0;
@@ -17712,6 +17740,31 @@ static bool science_local_reference(const MdJson *j,int reference)
            str_is(j,type,"未確定");
 }
 
+static bool meaning_candidates_read(const MdJson *j,int operation,size_t *count,bool *truncated)
+{
+    int list=field(j,operation,"解釈候補"), overflow=field(j,operation,"候補超過");
+    *count=0;
+    *truncated=overflow>=0;
+    if (list<0) return overflow<0;
+    if ((overflow>=0 && !kind(j,overflow,MD_JSON_TRUE)) ||
+        !object_size(j,operation,2u+(size_t)(overflow>=0)) || !kind(j,list,MD_JSON_ARRAY)) return false;
+    for (int item=j->nodes[list].child;item>=0;item=j->nodes[item].next) {
+        const char *id=identifier_node(j,field(j,item,"識別"));
+        int candidate_operation=field(j,item,"操作");
+        if (!id || *count==CONTEXT_CHOICES || !nonempty_string(j,field(j,item,"目的")) ||
+            !nonempty_string(j,field(j,item,"対象")) || !kind(j,field(j,item,"依存"),MD_JSON_ARRAY) ||
+            !kind(j,candidate_operation,MD_JSON_OBJECT) ||
+            !nonempty_string(j,field(j,candidate_operation,"演算")) ||
+            !kind(j,field(j,item,"条件参照"),MD_JSON_ARRAY) ||
+            !kind(j,field(j,item,"制約"),MD_JSON_OBJECT) ||
+            !kind(j,field(j,item,"原文位置"),MD_JSON_OBJECT)) return false;
+        for (int earlier=j->nodes[list].child;earlier!=item;earlier=j->nodes[earlier].next)
+            if (str_is(j,field(j,earlier,"識別"),id)) return false;
+        ++*count;
+    }
+    return *count>=2u;
+}
+
 static MdStatus evaluate_operation(const RequestContext *context, const MdJson *j,
                                     int purpose, int target, int conditions, int constraint, int op,
                                     int deps, char decision[MD_WIRE_CAP], MdChange *change) {
@@ -17722,6 +17775,29 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     size_t begin = context->begin, end = context->end;
     int op_name = field(j,op,"演算");
     if (!nonempty_string(j,op_name)) return MD_REJECTED;
+    if (context->bound_meaning) {
+        size_t candidates=0;
+        bool truncated=false;
+        int list=field(j,op,"解釈候補");
+        if (!context->natural_input || !str_is(j,op_name,"未解決") || !context->bound_id ||
+            !meaning_candidates_read(j,op,&candidates,&truncated) || truncated) return MD_REJECTED;
+        int selected=-1;
+        for (int item=j->nodes[list].child;item>=0;item=j->nodes[item].next)
+            if (str_is(j,field(j,item,"識別"),context->bound_id)) { selected=item; break; }
+        if (selected<0) return MD_REJECTED;
+        size_t selected_begin,selected_end;
+        if (!span_value(j,field(j,selected,"原文位置"),context->source,context->source_len,
+                        &selected_begin,&selected_end) || selected_begin<begin || selected_end>end)
+            return MD_REJECTED;
+        RequestContext chosen=*context;
+        chosen.begin=selected_begin;
+        chosen.end=selected_end;
+        chosen.bound_id=NULL;
+        chosen.bound_meaning=false;
+        return evaluate_operation(&chosen,j,field(j,selected,"目的"),field(j,selected,"対象"),
+                                  field(j,selected,"条件参照"),field(j,selected,"制約"),
+                                  field(j,selected,"操作"),field(j,selected,"依存"),decision,change);
+    }
     Operation operation = OP_UNKNOWN;
     if (str_is(j,op_name,"加算")) operation = OP_ADD;
     else if (str_is(j,op_name,"減算")) operation = OP_SUBTRACT;
@@ -18306,6 +18382,25 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         science_candidate=true;
         reason = details.quantity_goal ? "QUANTITY_PREMISE_REQUIRED" :
                  str_is(j,op_name,"未解決") ? "MEANING_NOT_BOUND" : "OPERATION_NOT_AVAILABLE";
+        if (field(j,op,"解釈候補")>=0) {
+            size_t candidate_count=0;
+            bool truncated=false;
+            if (!context->natural_input || !str_is(j,op_name,"未解決") ||
+                !meaning_candidates_read(j,op,&candidate_count,&truncated)) return MD_REJECTED;
+            if (!truncated && !context->answer) {
+                details.question_type="意味";
+                details.choice_count=candidate_count;
+                int alternatives=field(j,op,"解釈候補");
+                int item=j->nodes[alternatives].child;
+                for (size_t i=0;i<candidate_count && item>=0;++i,item=j->nodes[item].next) {
+                    const char *id=identifier_node(j,field(j,item,"識別"));
+                    if (!id || strlen(id)>MD_ID_LIMIT) return MD_REJECTED;
+                    memcpy(details.choices[i],id,strlen(id)+1u);
+                }
+                status="確認待ち";
+                change->track_judgment=true;
+            }
+        }
         if (property_end) {
             MdStatus result = evaluate_counted_topic(context,scope_begin,scope_end,property_begin,property_end,
                                                      concept,relation_key,&grounded,&reason);
@@ -18329,7 +18424,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         memcpy(change->id,jid,strlen(jid)+1);
     }
     bool unique_science=context->input_profile->surface.c70_revision >= 125;
-    bool science_eligible=context->input_profile->surface.c70_revision >= 118 && context->natural_input &&
+    bool science_eligible=field(j,op,"解釈候補")<0 &&
+        context->input_profile->surface.c70_revision >= 118 && context->natural_input &&
         (unique_science ? science_candidate && !strcmp(status,"確認待ち") && !details.quote[0] && !grounded.adopted &&
         !details.context_missing && !details.context_ambiguous && !details.used_count &&
         !explicit_count && !count_conditions && object_size(j,constraint,0u) &&

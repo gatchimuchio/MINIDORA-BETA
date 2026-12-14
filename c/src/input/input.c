@@ -549,14 +549,16 @@ static bool bind_context_result(SurfaceDependencies *deps,const char *id,MdInput
     return true;
 }
 
-static bool surface_dependencies(const MdSurfaceDocument *doc, const char *source, size_t turn,
-                                  size_t part, const MdInputProfile *profile,
+static bool surface_dependencies(const MdSurface *clauses, size_t clause_count,
+                                  const char *source, size_t turn, size_t part,
+                                  const MdInputProfile *profile,
                                   const MdInputContext *previous_context,
                                   SurfaceDependencies *deps) {
     *deps = (SurfaceDependencies){0};
+    if (!clauses || !clause_count || part >= clause_count) return false;
     bool chat_results = profile->chat_result_references;
     bool typed_quantities = profile->typed_quantities;
-    const MdSurface *clause = &doc->clauses[part];
+    const MdSurface *clause = &clauses[part];
     if (clause->part_reference) {
         if (clause->part_reference > part) {
             deps->missing_result = true;
@@ -568,7 +570,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     if (part && clause->kind == MD_SURFACE_SPECIALIZED &&
         !strcmp(clause->operation,"JSON値選択") &&
         clause->object_kind == MD_SURFACE_TARGET_LATEST_DOCUMENT && clause->after_previous &&
-        doc->clauses[part-1u].kind == MD_SURFACE_WEB_SOURCE && profile->surface.c70_revision >= 49u) {
+        clauses[part-1u].kind == MD_SURFACE_WEB_SOURCE && profile->surface.c70_revision >= 49u) {
         deps->chat_result = true;
         return result_part_id(deps,turn,part-1u);
     }
@@ -576,7 +578,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         deps->typed_quantity = typed_quantities;
         size_t unresolved = part;
         for (size_t i = part; i; --i) {
-            const MdSurface *prior = &doc->clauses[i-1];
+            const MdSurface *prior = &clauses[i-1];
             if (prior->unresolved_quantity_goal != MD_SURFACE_QUANTITY_GOAL_NONE) {
                 deps->chat_result = true;
                 return result_part_id(deps,turn,i-1u);
@@ -631,7 +633,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
         if (clause->referenced_operation) {
             selected = -1;
             for (size_t i = 0; i < part; ++i) {
-                const MdSurface *prior = &doc->clauses[i];
+                const MdSurface *prior = &clauses[i];
                 if (prior->kind != MD_SURFACE_CHAT || !prior->operation ||
                     strcmp(prior->operation,clause->referenced_operation)) continue;
                 if (selected >= 0) { selected = -1; break; }
@@ -1761,13 +1763,105 @@ static bool budgeted_document(const MdSurfaceDocument *document)
            clause->operation && !strcmp(clause->operation,"資料関係照合");
 }
 
+static void write_surface_meaning(MdWriter *w,const char *source,size_t source_bytes,
+                                  const MdSurface *clauses,size_t count,bool serial_sources,
+                                  bool save_complete,const SurfaceDependencies *deps,
+                                  const MdInputProfile *profile)
+{
+    if (!clauses || !count || count>MD_SURFACE_CLAUSES) { w->ok=false; return; }
+    if (count==1u) {
+        write_clause(w,source,&clauses[0],&deps[0],profile);
+        return;
+    }
+    md_write(w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\"");
+    if (serial_sources) md_write(w,",\"連続取得\":true");
+    md_write(w,",\"部分\":[");
+    for (size_t i=0;i<count;++i) {
+        char part[24];
+        if (!part_name(part,i)) { w->ok=false; return; }
+        if (i) md_write(w,",");
+        md_write(w,"{\"部分ID\":");
+        md_quote_n(w,part,strlen(part));
+        md_write(w,",\"依存\":");
+        write_dependencies(w,&clauses[i],&deps[i],NULL);
+        md_write(w,",");
+        write_clause(w,source,&clauses[i],&deps[i],profile);
+        if (clauses[i].after_previous) md_write(w,",\"順序\":\"前の部分の後\"");
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+    if (save_complete) md_write(w,",\"全件保存\":true");
+    md_write(w,"},\"条件参照\":[],\"制約\":{},\"原文位置\":");
+    span_json(w,(MdSurfaceSpan){0,source_bytes});
+}
+
+static bool write_surface_interpretation(MdWriter *w,const MdSurfaceInterpretation *meaning,
+                                         size_t number,const char *source,size_t source_bytes,
+                                         size_t turn,const char *origin,
+                                         const MdInputProfile *profile,
+                                         const MdInputContext *previous_context)
+{
+    if (!meaning->count || meaning->count>MD_SURFACE_CLAUSES || number>MD_SURFACE_INTERPRETATIONS)
+        return false;
+    SurfaceDependencies deps[MD_SURFACE_CLAUSES];
+    for (size_t i=0;i<meaning->count;++i)
+        if (!surface_dependencies(meaning->clauses,meaning->count,source,turn,i,profile,
+                                  previous_context,&deps[i])) return false;
+    char id[32];
+    int written=snprintf(id,sizeof id,"meaning%zu",number);
+    if (written<1 || (size_t)written>=sizeof id) return false;
+    md_write(w,"{\"識別\":");
+    md_quote_n(w,id,(size_t)written);
+    md_write(w,",\"依存\":");
+    const SurfaceDependencies empty={0};
+    write_dependencies(w,&meaning->clauses[0],meaning->count==1u ? &deps[0] : &empty,origin);
+    md_write(w,",");
+    write_surface_meaning(w,source,source_bytes,meaning->clauses,meaning->count,
+                          meaning->serial_sources,meaning->save_complete,deps,profile);
+    md_write(w,"}");
+    return w->ok;
+}
+
+static MdStatus prepare_ambiguous_surface(const MdScope *scope,size_t turn,const char *source,size_t n,
+                                          MdInputGrammar grammar,const char *version,
+                                          const MdSurfaceDocument *document,
+                                          const MdInputProfile *profile,
+                                          const MdInputContext *previous_context,MdInput *input)
+{
+    MdStatus status=prepare(scope,turn,source,n,false,grammar,version,true,input);
+    if (status!=MD_OK || !document->interpretation_count ||
+        document->interpretation_count>MD_SURFACE_INTERPRETATIONS) return status;
+    char origin[MD_ID_LIMIT+1];
+    if (!md_make_id(origin,"origin",turn)) return MD_ERROR;
+    const char *marker=strstr(input->request,"},\"条件参照\":[");
+    if (!marker) return MD_ERROR;
+    size_t prefix=(size_t)(marker-input->request);
+    char request[sizeof input->request];
+    memcpy(request,input->request,prefix);
+    request[prefix]='\0';
+    MdWriter w={request,prefix,sizeof request,true};
+    md_write(&w,",\"解釈候補\":[");
+    for (size_t i=0;i<document->interpretation_count;++i) {
+        if (i) md_write(&w,",");
+        if (!write_surface_interpretation(&w,&document->interpretations[i],i+1u,source,n,turn,
+                                          origin,profile,previous_context)) return MD_REJECTED;
+    }
+    md_write(&w,"]");
+    if (document->interpretations_truncated) md_write(&w,",\"候補超過\":true");
+    md_write(&w,marker);
+    if (!w.ok) return MD_REJECTED;
+    memcpy(input->request,request,w.len+1u);
+    return MD_OK;
+}
+
 static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *source, size_t n,
                                 const MdSurfaceDocument *document, const MdInputProfile *profile,
                                 const MdInputContext *previous_context, MdInput *input) {
     MdInputGrammar grammar=profile->grammar;
     const char *version = input_versions[grammar];
     if (document->ambiguous)
-        return version ? prepare(scope,turn,source,n,false,grammar,version,true,input) : MD_REJECTED;
+        return version ? prepare_ambiguous_surface(scope,turn,source,n,grammar,version,document,
+                                                    profile,previous_context,input) : MD_REJECTED;
     if (document->count==1u && !document->save_complete && !document->serial_sources &&
         document->clauses[0].kind==MD_SURFACE_RELATION_RULE) {
         if (profile->surface.c70_revision<125u) return MD_REJECTED;
@@ -1779,7 +1873,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
         return MD_ERROR;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
     for (size_t i = 0; i < document->count; ++i)
-        if (!surface_dependencies(document,source,turn,i,profile,previous_context,&deps[i]))
+        if (!surface_dependencies(document->clauses,document->count,source,turn,i,profile,
+                                  previous_context,&deps[i]))
             return MD_REJECTED;
     input->source = source;
     input->source_len = n;
@@ -1811,30 +1906,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     md_write(&w,",\"主語\":");
     md_quote_n(&w,scope->actor,strlen(scope->actor));
     md_write(&w,",");
-    if (document->count == 1) {
-        write_clause(&w,source,&document->clauses[0],&deps[0],profile);
-    } else {
-        md_write(&w,"\"目的\":\"複合依頼\",\"対象\":\"処理集合\",\"操作\":{\"演算\":\"複合\"");
-        if (document->serial_sources) md_write(&w,",\"連続取得\":true");
-        md_write(&w,",\"部分\":[");
-        for (size_t i = 0; i < document->count; ++i) {
-            char part[24];
-            if (!part_name(part,i)) return MD_ERROR;
-            if (i) md_write(&w,",");
-            md_write(&w,"{\"部分ID\":");
-            md_quote_n(&w,part,strlen(part));
-            md_write(&w,",\"依存\":");
-            write_dependencies(&w,&document->clauses[i],&deps[i],NULL);
-            md_write(&w,",");
-            write_clause(&w,source,&document->clauses[i],&deps[i],profile);
-            if (document->clauses[i].after_previous) md_write(&w,",\"順序\":\"前の部分の後\"");
-            md_write(&w,"}");
-        }
-        md_write(&w,"]");
-        if (document->save_complete) md_write(&w,",\"全件保存\":true");
-        md_write(&w,"},\"条件参照\":[],\"制約\":{},\"原文位置\":");
-        span_json(&w,(MdSurfaceSpan){0,n});
-    }
+    write_surface_meaning(&w,source,n,document->clauses,document->count,document->serial_sources,
+                          document->save_complete,deps,profile);
     md_write(&w,"}}");
     return w.ok && origin.ok ? MD_OK : MD_REJECTED;
 }

@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Current C50.r91 and C70.r222 keep the existing candidate ranking; equally ranked surface parses with different meanings now reach the ordinary unresolved-input path instead of being selected by parser order. The Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+Current C50.r91 and C70.r222 preserve up to two equally ranked meanings in the common request JSONL. The judgment core now presents their purpose, target, and operation for clarification, then reevaluates the saved request from the selected meaning. Overflow remains unresolved rather than presenting a partial list. The Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 The shared input profile now carries the bilingual verb-action capability into English and Japanese parsing, including the C50.r85+ and C70.r99+ する gloss boundary. Ambiguous meanings remain unresolved; no grammar-version check is repeated inside the action resolver. The standard Windows MSVC C17 construction build exited 0 after correcting the two legacy tokenizer call sites found by that build. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 

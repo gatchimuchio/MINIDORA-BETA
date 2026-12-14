@@ -160,10 +160,19 @@ typedef struct {
 } MdSurface;
 
 #define MD_SURFACE_CLAUSES 4
+#define MD_SURFACE_INTERPRETATIONS 2
+typedef struct {
+    MdSurface clauses[MD_SURFACE_CLAUSES];
+    size_t count;
+    bool save_complete, serial_sources;
+} MdSurfaceInterpretation;
 typedef struct {
     MdSurface clauses[MD_SURFACE_CLAUSES];
     size_t count;
     bool save_complete, serial_sources, ambiguous;
+    size_t interpretation_count;
+    MdSurfaceInterpretation interpretations[MD_SURFACE_INTERPRETATIONS];
+    bool interpretations_truncated;
 } MdSurfaceDocument;
 
 /* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */
