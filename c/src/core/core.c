@@ -16584,6 +16584,13 @@ static bool write_conversation_origin(MdWriter *w, const char *origin, size_t be
 }
 
 
+static void conversation_excerpt(char out[257], const char *source, size_t bytes);
+static bool write_conversation_event(DecisionDetails *details,const char *act,const char *kind,
+                                    const char *topic,const char *focus,const char *statement,
+                                    const char *reply_focus,const MdLanguageInteraction *interaction,
+                                    const MdLanguageObservation *observation,const char *origin,
+                                    size_t begin,size_t end);
+
 static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int op,
                                  DecisionDetails *d, const char **reason) {
     int lang;
@@ -16598,43 +16605,23 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
                                                          md_language_observe(source,end-begin,NULL,&observation));
     if (!recognized || !str_is(j,lang,observation.source_english ? "en" : "ja")) return MD_REJECTED;
 
-    char message[640] = "";
-    MdWriter reply = {message,0,sizeof(message),true};
     bool english = observation.source_english;
-    if (ctx->input_profile->surface.c70_revision >= 102) {
-        if (!observation.state) return MD_ERROR;
-        if (english) {
-            if (!observation.state_english) return MD_ERROR;
-            if (observation.negative) {
-                md_write(&reply,"You said you ");
-                md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ? "didn't feel " :
-                               observation.tense == MD_LANGUAGE_TENSE_FUTURE ? "won't feel " : "don't feel ");
-                md_write(&reply,observation.state_english);
-                md_write(&reply,observation.tense == MD_LANGUAGE_TENSE_PAST ?
-                         ". Would you like to share more about what was happening then?" :
-                         ". Would you like to say more about what would help?");
-            } else if (observation.tense == MD_LANGUAGE_TENSE_PAST) {
-                md_write(&reply,"You said you felt ");
-                md_write(&reply,observation.state_english);
-                md_write(&reply,". Would you like to share more about that?");
-            } else if (observation.tense == MD_LANGUAGE_TENSE_FUTURE) {
-                md_write(&reply,"You expect to feel ");
-                md_write(&reply,observation.state_english);
-                md_write(&reply,". What are you hoping for?");
-            } else {
-                md_write(&reply,"You mentioned feeling ");
-                md_write(&reply,observation.state_english);
-                md_write(&reply,". Would you like to say more about it?");
-            }
-        } else {
-            size_t predicate_begin = observation.predicate_source.begin;
-            size_t predicate_end = observation.predicate_source.end;
-            if (predicate_begin >= predicate_end || predicate_end > end-begin) return MD_ERROR;
-            md_write(&reply,"「");
-            md_write_n(&reply,source+predicate_begin,predicate_end-predicate_begin);
-            md_write(&reply,"」なんですね。よければ、そのことについてもう少し聞かせてください。");
-        }
+    if (ctx->input_profile->surface.normalized_dialogue) {
+        char statement[257] = {0};
+        if (!observation.state || !observation.state_english) return MD_ERROR;
+        conversation_excerpt(statement,source,end-begin);
+        if (!statement[0] ||
+            !write_conversation_event(d,"近況","状態",observation.state,observation.state,
+                                      statement,NULL,NULL,&observation,ctx->oid,begin,end))
+            return MD_ERROR;
+        d->locale = j->nodes[lang].text;
+        d->observation_begin = begin;
+        d->observation_end = end;
+        *reason = "CHAT_OBSERVATION";
+        return MD_OK;
     } else {
+        char message[640] = "";
+        MdWriter reply = {message,0,sizeof(message),true};
         /* Keep the response contract of saved input versions. */
         static const struct {
             MdLanguageObservationKind kind;
@@ -16687,20 +16674,20 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
             opening = "よかったですね。どんなことがあったのか、よければ聞かせてください。";
         }
         md_write(&reply,opening);
-    }
-    if (!reply.ok) return MD_ERROR;
+        if (!reply.ok) return MD_ERROR;
 
-    d->locale = j->nodes[lang].text;
-    MdWriter w = {d->quote,0,sizeof(d->quote),true};
-    md_write(&w,"{\"種別\":\"文\",\"本文\":");
-    md_quote_n(&w,message,reply.len);
-    if ((ctx->input_profile->core_c50_revision >= 18) && !write_conversation_origin(&w,ctx->oid,begin,end)) return MD_ERROR;
-    d->observation_begin = begin;
-    d->observation_end = end;
-    md_write(&w,"}");
-    if (!w.ok) return MD_ERROR;
-    *reason = "CHAT_OBSERVATION";
-    return MD_OK;
+        d->locale = j->nodes[lang].text;
+        MdWriter w = {d->quote,0,sizeof(d->quote),true};
+        md_write(&w,"{\"種別\":\"文\",\"本文\":");
+        md_quote_n(&w,message,reply.len);
+        if ((ctx->input_profile->core_c50_revision >= 18) && !write_conversation_origin(&w,ctx->oid,begin,end)) return MD_ERROR;
+        d->observation_begin = begin;
+        d->observation_end = end;
+        md_write(&w,"}");
+        if (!w.ok) return MD_ERROR;
+        *reason = "CHAT_OBSERVATION";
+        return MD_OK;
+    }
 }
 
 static void conversation_excerpt(char out[257], const char *source, size_t bytes) {
@@ -16844,15 +16831,18 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
     return MD_OK;
 }
 
-static bool write_conversation_activity(DecisionDetails *details,const char *kind,const char *topic,const char *focus,
-                                        const char *statement,const char *reply_focus,
-                                        const MdLanguageInteraction *meaning,const char *origin,
-                                        size_t begin,size_t end)
+static bool write_conversation_event(DecisionDetails *details,const char *act,const char *kind,
+                                     const char *topic,const char *focus,const char *statement,
+                                     const char *reply_focus,const MdLanguageInteraction *interaction,
+                                     const MdLanguageObservation *observation,const char *origin,
+                                     size_t begin,size_t end)
 {
-    if (!details || !kind || !*kind || !topic || !*topic || !focus || !*focus || !statement || !*statement ||
-        !origin || begin>=end) return false;
+    if (!details || !act || !*act || !kind || !*kind || !topic || !*topic || !focus || !*focus ||
+        !statement || !*statement || !origin || begin>=end || (interaction && observation)) return false;
     MdWriter w={details->quote,0,sizeof details->quote,true};
-    md_write(&w,"{\"種別\":\"会話\",\"発話行為\":\"活動\",\"会話記述\":{\"種類\":");
+    md_write(&w,"{\"種別\":\"会話\",\"発話行為\":");
+    md_quote_n(&w,act,strlen(act));
+    md_write(&w,",\"会話記述\":{\"種類\":");
     md_quote_n(&w,kind,strlen(kind));
     md_write(&w,",\"話題\":");
     md_quote_n(&w,topic,strlen(topic));
@@ -16864,25 +16854,35 @@ static bool write_conversation_activity(DecisionDetails *details,const char *kin
         md_write(&w,",\"返信焦点\":");
         md_quote_n(&w,reply_focus,strlen(reply_focus));
     }
-    if (meaning) {
-        const char *tense=meaning->tense==MD_LANGUAGE_TENSE_PAST ? "過去" :
-                          meaning->tense==MD_LANGUAGE_TENSE_FUTURE ? "未来" : "現在";
+    if (interaction || observation) {
+        MdLanguageObservationTense tense = interaction ? interaction->tense : observation->tense;
+        const char *tense_text=tense==MD_LANGUAGE_TENSE_PAST ? "過去" :
+                               tense==MD_LANGUAGE_TENSE_FUTURE ? "未来" : "現在";
         md_write(&w,",\"時制\":");
-        md_quote_n(&w,tense,strlen(tense));
-        md_write(&w,meaning->negative ? ",\"否定\":true" : ",\"否定\":false");
-        md_write(&w,meaning->ability ? ",\"能力\":true" : ",\"能力\":false");
-        if (meaning->time) {
+        md_quote_n(&w,tense_text,strlen(tense_text));
+        bool negative = interaction ? interaction->negative : observation->negative;
+        md_write(&w,negative ? ",\"否定\":true" : ",\"否定\":false");
+    }
+    if (interaction) {
+        md_write(&w,interaction->ability ? ",\"能力\":true" : ",\"能力\":false");
+        if (interaction->time) {
             md_write(&w,",\"時点\":");
-            md_quote_n(&w,meaning->time,strlen(meaning->time));
+            md_quote_n(&w,interaction->time,strlen(interaction->time));
         }
-        if (meaning->label) {
+        if (interaction->label) {
             md_write(&w,",\"述語ラベル\":");
-            md_quote_n(&w,meaning->label,strlen(meaning->label));
+            md_quote_n(&w,interaction->label,strlen(interaction->label));
         }
-        if (meaning->label_english) {
+        if (interaction->label_english) {
             md_write(&w,",\"述語ラベル英語\":");
-            md_quote_n(&w,meaning->label_english,strlen(meaning->label_english));
+            md_quote_n(&w,interaction->label_english,strlen(interaction->label_english));
         }
+    } else if (observation) {
+        if (!observation->state || !observation->state_english) return false;
+        md_write(&w,",\"状態\":");
+        md_quote_n(&w,observation->state,strlen(observation->state));
+        md_write(&w,",\"状態英語\":");
+        md_quote_n(&w,observation->state_english,strlen(observation->state_english));
     }
     md_write(&w,"}");
     if (!write_conversation_origin(&w,origin,begin,end)) return false;
@@ -16931,15 +16931,15 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
             if (counterpart[0]) reply_focus=counterpart;
         }
         *reason="CHAT_ACTIVITY";
-        return write_conversation_activity(d,"活動",topic,focus_text,excerpt,reply_focus,&act,
-                                           ctx->oid,begin,end) ? MD_OK : MD_ERROR;
+        return write_conversation_event(d,"活動","活動",topic,focus_text,excerpt,reply_focus,
+                                        &act,NULL,ctx->oid,begin,end) ? MD_OK : MD_ERROR;
     }
     if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN && report.judgment) {
         use_judgment(d,report.judgment);
         *reason="CHAT_CONTINUED";
-        return write_conversation_activity(d,report.activity ? "活動" : "状態",
-                                           report.excerpt,report.excerpt,report.excerpt,NULL,NULL,
-                                           report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
+        return write_conversation_event(d,"活動",report.activity ? "活動" : "状態",
+                                        report.excerpt,report.excerpt,report.excerpt,NULL,NULL,NULL,
+                                        report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
     }
 
     const char *prompt;

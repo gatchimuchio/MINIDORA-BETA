@@ -513,7 +513,16 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     const char *question = string_field(j,frame,"質問");
     const char *response = string_field(j,frame,"応答");
     if (!act || !topic || !focus || !statement) return false;
-    if (!strcmp(act,"話題復帰") || !strcmp(act,"話題開始")) {
+    if (!strcmp(act,"近況")) {
+        if (english) {
+            md_write(w,"You said ");
+            write_discourse_reference(w,statement,english);
+            md_write(w,". What would be helpful to talk through?");
+        } else {
+            write_discourse_reference(w,statement,english);
+            md_write(w,"と話してくれたのですね。今、話したいことはありますか？");
+        }
+    } else if (!strcmp(act,"話題復帰") || !strcmp(act,"話題開始")) {
         const char *remark=string_field(j,frame,"付記");
         bool resumed=!strcmp(act,"話題復帰");
         if (english) md_write(w,resumed ? "Earlier you said " : "Let's talk about ");
