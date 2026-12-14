@@ -9065,19 +9065,38 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
                                              DecisionDetails *details,MdMathResult *result,
                                              const char **reason);
 
+/* The input grammar already binds these roles to the selected verb frame.
+   Prefer the event's conversational topic, then its core participant or
+   circumstance; an equally relevant conflict remains unresolved. */
+static unsigned discourse_reply_role_rank(const MdJson *j,int role)
+{
+    if (str_is(j,role,"話題")) return 0u;
+    if (str_is(j,role,"対象")) return 1u;
+    if (str_is(j,role,"相手") || str_is(j,role,"受取先") ||
+        str_is(j,role,"到達先")) return 2u;
+    if (str_is(j,role,"理由")) return 3u;
+    if (str_is(j,role,"場所") || str_is(j,role,"起点")) return 4u;
+    return UINT_MAX;
+}
+
 static int discourse_reply_focus(const MdJson *j,int roles)
 {
     if (!kind(j,roles,MD_JSON_ARRAY)) return -1;
     int focus=-1;
+    unsigned best=UINT_MAX;
     for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"), value=field(j,item,"値");
         if (!nonempty_string(j,value) || str_is(j,role,"主語") || str_is(j,role,"未確定")) continue;
-        if (focus<0) {
+        unsigned rank=discourse_reply_role_rank(j,role);
+        if (rank==UINT_MAX) continue;
+        if (rank<best) {
             focus=value;
-            continue;
+            best=rank;
+        } else if (rank==best &&
+                   (j->nodes[focus].text_len!=j->nodes[value].text_len ||
+                    memcmp(j->nodes[focus].text,j->nodes[value].text,j->nodes[value].text_len)!=0)) {
+            return -1;
         }
-        if (j->nodes[focus].text_len!=j->nodes[value].text_len ||
-            memcmp(j->nodes[focus].text,j->nodes[value].text,j->nodes[value].text_len)!=0) return -1;
     }
     return focus;
 }
