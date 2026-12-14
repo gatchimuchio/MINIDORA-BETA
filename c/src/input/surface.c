@@ -8522,8 +8522,9 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     bool c50_event_first=profile.c50_revision>=86u &&
                          (!multiline || profile.c50_revision>=88u);
-    bool c70_event_first=profile.c70_revision>=223u;
-    if ((c50_event_first || c70_event_first) && profile.activity_events &&
+    bool c70_multiline_event_first=profile.c70_revision>=221u &&
+                                   profile.c70_revision<223u && multiline;
+    if ((c50_event_first || c70_multiline_event_first) && profile.activity_events &&
         dialogue_event_surface(text,bytes,profile.language_options,out))
         return true;
     if (profile.c70_revision>=125u && !multiline) {
@@ -8594,6 +8595,8 @@ static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
 {
+    if (profile.c70_revision>=223u && profile.activity_events &&
+        dialogue_event_surface(text,bytes,profile.language_options,out)) return true;
     Token inline_tokens[TOKEN_LIMIT+2u];
     Token *tokens=inline_tokens;
     size_t token_limit=TOKEN_LIMIT, storage_capacity=TOKEN_LIMIT+2u;
