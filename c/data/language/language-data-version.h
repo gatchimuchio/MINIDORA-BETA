@@ -1,7 +1,7 @@
 #ifndef MD_LANGUAGE_DATA_VERSION_H
 #define MD_LANGUAGE_DATA_VERSION_H
 
-/* Generated from every tracked language data manifest. */
-#define MD_LANGUAGE_DATA_VERSION "sha256:e868f49c8b1ab8fc4782a852a8d94800bbfb6d380b3b47a58b283e3f1918e2c5"
+/* Generated from language manifests and compiled projections. */
+#define MD_LANGUAGE_DATA_VERSION "sha256:14b5d3ad3f9a703b261e36f1339268efcc0d53a61a0f1c007e0bc562c9830b70"
 
 #endif
