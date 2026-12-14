@@ -7601,6 +7601,27 @@ static bool dialogue_question_role_kind(const Clause *clause,MdLanguageGrammarPr
     return true;
 }
 
+static bool dialogue_inherited_role_question(const Clause *clause,
+                                             MdLanguageGrammarProfile profile,
+                                             bool english) {
+    if (!clause || clause->mood!=QUESTION) return false;
+    unsigned found=0u;
+    for (size_t i=0;i<clause_entity_count(clause);++i) {
+        const Entity *entity=clause_entity_const(clause,i);
+        if (!present(entity) || !entity->head.opaque) continue;
+        DialogueWhKind kind=dialogue_wh_kind(entity->head.surface,english,
+            profile>=MD_LANGUAGE_GRAMMAR_COMPOSITIONAL ? MD_LANGUAGE_GRAMMAR_STANDARD : profile);
+        if (kind==DIALOGUE_WH_NONE && profile>=MD_LANGUAGE_GRAMMAR_COMPOSITIONAL &&
+            dialogue_wh_kind(entity->head.surface,english,MD_LANGUAGE_GRAMMAR_COMPOSITIONAL)==
+            DIALOGUE_WH_QUANTITY) kind=DIALOGUE_WH_QUANTITY;
+        if (kind==DIALOGUE_WH_ENTITY || kind==DIALOGUE_WH_SITE) {
+            if (found) return false;
+            ++found;
+        } else if (kind!=DIALOGUE_WH_NONE) return false;
+    }
+    return found==1u;
+}
+
 static bool dialogue_question_role(const Clause *clause,MdLanguageGrammarProfile profile,unsigned *role) {
     return dialogue_question_role_kind(clause,profile,!clause->japanese_entry,role,NULL);
 }
@@ -8823,21 +8844,28 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
         &parsed->followup.sentence.nodes[0].clause : NULL;
     unsigned asked_role=0u;
     DialogueWhKind question_kind=DIALOGUE_WH_NONE;
-    bool supported=asked && !parsed->inherited_predicate && !parsed->polar_question &&
-        !parsed->time_question && !parsed->reason_question && !parsed->manner_question &&
-        asked->verb && asked->verb->en &&
-        dialogue_question_role_kind(asked,parsed->contextual_profile,!asked->japanese_entry,
-                                    &asked_role,&question_kind) && asked_role;
+    bool inherited=parsed->inherited_predicate;
+    bool role_question=inherited ?
+        (contextual_questions & MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION) &&
+            asked &&
+            dialogue_inherited_role_question(asked,parsed->contextual_profile,
+                parsed->followup_locale>=0 ? parsed->followup.english : !asked->japanese_entry) :
+        asked && asked->verb && asked->verb->en &&
+            dialogue_question_role_kind(asked,parsed->contextual_profile,!asked->japanese_entry,
+                                        &asked_role,&question_kind) && asked_role;
+    bool supported=asked && !parsed->polar_question && !parsed->time_question &&
+        !parsed->reason_question && !parsed->manner_question && role_question;
     if (!supported) {
         md_language_contextual_question_close(parsed);
         return false;
     }
     MdLanguageQuestionMeaning result={
-        .predicate_id=asked->verb->en,
-        .asked_role=language_event_role(asked_role),
+        .predicate_id=inherited ? NULL : asked->verb->en,
+        .inherited_predicate=inherited,
+        .asked_role=inherited ? MD_LANGUAGE_ROLE_UNRESOLVED : language_event_role(asked_role),
         .source=absolute_span(parsed->source,parsed->followup.input)
     };
-    for (size_t i=0;i<clause_entity_count(asked);++i) {
+    for (size_t i=0;!inherited && i<clause_entity_count(asked);++i) {
         unsigned role=clause_entity_role(asked,i);
         const Entity *entity=clause_entity_const(asked,i);
         if (!role || role==asked_role || !present(entity)) continue;
@@ -8856,7 +8884,7 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
         };
     }
     md_language_contextual_question_close(parsed);
-    if (!supported || !result.predicate_id || !result.source.end) return false;
+    if (!supported || (!inherited && !result.predicate_id) || !result.source.end) return false;
     *meaning=result;
     return true;
 }
@@ -9049,13 +9077,28 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
         const SentenceNode *node=final_direct_clause(&parsed,profile);
         const Clause *clause=node ? &node->clause : NULL;
         unsigned role=0;
-        recognized=node && clause->verb &&
+        recognized=node && ((clause->verb &&
             ((clause->time_question && (contextual_questions & MD_LANGUAGE_CONTEXT_TIME_QUESTION)) ||
              (clause->reason_question && (contextual_questions & MD_LANGUAGE_CONTEXT_REASON_QUESTION)) ||
              (clause->manner_question && (contextual_questions & MD_LANGUAGE_CONTEXT_MANNER_QUESTION)) ||
-             dialogue_question_role(clause,profile,&role));
+             dialogue_question_role(clause,profile,&role))) ||
+            ((contextual_questions & MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION) &&
+             !dialogue_clause_has_predicate(clause) &&
+             dialogue_inherited_role_question(clause,profile,!clause->japanese_entry)));
     }
     free(marked);
+    if (!recognized && (contextual_questions & MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION)) {
+        MdLanguageContextualQuestion *followup=md_language_contextual_question_open(source,bytes,
+                                                                                    contextual_questions);
+        const Clause *clause=followup && followup->parsed_followup &&
+            followup->followup.sentence.nodes[0].mood==QUESTION ?
+            &followup->followup.sentence.nodes[0].clause : NULL;
+        recognized=followup && followup->inherited_predicate &&
+            dialogue_inherited_role_question(clause,followup->contextual_profile,
+                followup->followup_locale>=0 ? followup->followup.english :
+                clause ? !clause->japanese_entry : false);
+        md_language_contextual_question_close(followup);
+    }
     return recognized;
 }
 

@@ -109,6 +109,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R92] = MD_INPUT_VERSION_C50_R92,
     [MD_INPUT_C50_R93] = MD_INPUT_VERSION_C50_R93,
     [MD_INPUT_C50_R94] = MD_INPUT_VERSION_C50_R94,
+    [MD_INPUT_C50_R95] = MD_INPUT_VERSION_C50_R95,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -286,6 +287,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R223] = MD_INPUT_VERSION_C70_R223,
     [MD_INPUT_C70_R224] = MD_INPUT_VERSION_C70_R224,
     [MD_INPUT_C70_R225] = MD_INPUT_VERSION_C70_R225,
+    [MD_INPUT_C70_R226] = MD_INPUT_VERSION_C70_R226,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -995,14 +997,22 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         const MdSurfaceQuestion *value=&clause->dialogue_meaning.value.question;
         const MdLanguageQuestionMeaning *question=&value->meaning;
         const char *role=md_language_semantic_role_name(question->asked_role);
-        if (!question->predicate_id || !role || question->source.begin>=question->source.end ||
+        if ((!question->inherited_predicate && (!question->predicate_id || !role)) ||
+            (question->inherited_predicate && question->predicate_id) ||
+            question->source.begin>=question->source.end ||
             question->constraint_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) {
             w->ok=false;
             return;
         }
         write_meaning_string(w,&first,"意味種別","質問");
-        write_meaning_string(w,&first,"述語ID",question->predicate_id);
-        write_meaning_string(w,&first,"質問役割",role);
+        if (question->inherited_predicate) {
+            if (!first) md_write(w,",");
+            first=false;
+            md_write(w,"\"述語継承\":true");
+        } else {
+            write_meaning_string(w,&first,"述語ID",question->predicate_id);
+            write_meaning_string(w,&first,"質問役割",role);
+        }
         write_meaning_span(w,&first,"質問位置",question->source,base,available);
         if (!first) md_write(w,",");
         first=false;
@@ -2043,6 +2053,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         if (grammar>=MD_INPUT_C50_R54) contextual_questions|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
         if (grammar>=MD_INPUT_C50_R59) contextual_questions|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
         if (grammar>=MD_INPUT_C50_R64) contextual_questions|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
+        if (c50_revision>=95u) contextual_questions|=MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION;
     } else if (c70) {
         contextual_questions=c70_revision>=111u ? MD_LANGUAGE_CONTEXT_QUESTION_ALL :
                              c70_revision>=110u ? MD_LANGUAGE_CONTEXT_TIME_QUESTION|MD_LANGUAGE_CONTEXT_REASON_QUESTION :
@@ -2050,6 +2061,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         if (c70_revision>=155u) contextual_questions|=MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION;
         if (c70_revision>=161u) contextual_questions|=MD_LANGUAGE_CONTEXT_POLAR_QUESTION;
         if (c70_revision>=138u) contextual_questions|=MD_LANGUAGE_CONTEXT_ANAPHORIC_WH;
+        if (c70_revision>=226u) contextual_questions|=MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION;
     }
     profile.language=(MdLanguageOptions){
         .extended=grammar>=MD_INPUT_C50_R3,
@@ -2115,7 +2127,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .role_replacements=(c50 && c50_revision>=90u) || (c70 && c70_revision>=70u),
         .contextual_source_answers=(c50 && c50_revision>=68u) || (c70 && c70_revision>=167u),
         .contextual_dialogue_answers=(c50 && c50_revision>=41u) || (c70 && c70_revision>=80u),
-        .typed_context_questions=(c50 && c50_revision>=94u) || (c70 && c70_revision>=225u),
+        .typed_context_questions=(c50 && c50_revision>=95u) || (c70 && c70_revision>=226u),
         .unresolved_candidate_ties=(c50 && c50_revision>=91u) || (c70 && c70_revision>=222u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;

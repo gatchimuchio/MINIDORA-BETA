@@ -295,6 +295,7 @@ enum {
     MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION = 1u << 3,
     MD_LANGUAGE_CONTEXT_POLAR_QUESTION = 1u << 4,
     MD_LANGUAGE_CONTEXT_ANAPHORIC_WH = 1u << 5,
+    MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION = 1u << 6,
     MD_LANGUAGE_CONTEXT_QUESTION_ALL = MD_LANGUAGE_CONTEXT_REASON_QUESTION |
                                        MD_LANGUAGE_CONTEXT_MANNER_QUESTION |
                                        MD_LANGUAGE_CONTEXT_TIME_QUESTION
@@ -320,6 +321,7 @@ typedef struct {
 
 typedef struct {
     const char *predicate_id;
+    bool inherited_predicate;
     MdLanguageSemanticRole asked_role;
     MdChatSpan source;
     MdLanguageQuestionRole constraints[MD_CHAT_SEMANTIC_ROLE_LIMIT];

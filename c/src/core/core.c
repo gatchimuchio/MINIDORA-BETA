@@ -15491,15 +15491,22 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
 {
     *handled=false;
     int predicate=field(j,meaning,"述語ID"), asked_role=field(j,meaning,"質問役割");
+    int inherited_node=field(j,meaning,"述語継承");
     int question_span=field(j,meaning,"質問位置"), constraints=field(j,meaning,"条件役割");
     size_t begin=0,end=0;
-    if (!object_size(j,meaning,5u) || !nonempty_string(j,predicate) ||
-        !nonempty_string(j,asked_role) ||
-        !md_language_semantic_role_valid(j->nodes[asked_role].text,j->nodes[asked_role].text_len) ||
+    bool inherited=kind(j,inherited_node,MD_JSON_TRUE);
+    if (inherited_node>=0 && !inherited) return MD_REJECTED;
+    if (!object_size(j,meaning,inherited ? 4u : 5u) ||
+        (inherited ? (predicate>=0 || asked_role>=0) :
+                     (!nonempty_string(j,predicate) || inherited_node>=0 ||
+                      !nonempty_string(j,asked_role) ||
+                      !md_language_semantic_role_valid(j->nodes[asked_role].text,
+                                                       j->nodes[asked_role].text_len))) ||
         !span_value(j,question_span,ctx->source,ctx->source_len,&begin,&end) ||
         begin<ctx->begin || begin>=end || end>ctx->end ||
         !kind(j,constraints,MD_JSON_ARRAY) ||
         children(j,constraints)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
+    if (inherited && children(j,constraints)) return MD_REJECTED;
     for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"),value=field(j,item,"値");
         size_t value_begin=0,value_end=0;
@@ -15531,7 +15538,8 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
         int stored_predicate=field(&judgment,frame,"述語ID");
         int roles=field(&judgment,frame,"意味役割");
         if (!kind(&judgment,frame,MD_JSON_OBJECT) ||
-            !json_string_equal(j,predicate,&judgment,stored_predicate) ||
+            !nonempty_string(&judgment,stored_predicate) ||
+            (!inherited && !json_string_equal(j,predicate,&judgment,stored_predicate)) ||
             !kind(&judgment,roles,MD_JSON_ARRAY) ||
             children(&judgment,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) continue;
         bool matches=true;
@@ -15553,13 +15561,15 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
         if (!matches) continue;
         int answer=-1;
         bool ambiguous=false;
-        for (int stored=j->nodes[roles].child;stored>=0;stored=j->nodes[stored].next) {
-            int stored_role=field(&judgment,stored,"役割"),stored_value=field(&judgment,stored,"値");
-            if (!json_string_equal(j,asked_role,&judgment,stored_role)) continue;
-            if (answer<0) answer=stored_value;
-            else if (!json_string_equal(&judgment,answer,&judgment,stored_value)) ambiguous=true;
+        if (!inherited) {
+            for (int stored=j->nodes[roles].child;stored>=0;stored=j->nodes[stored].next) {
+                int stored_role=field(&judgment,stored,"役割"),stored_value=field(&judgment,stored,"値");
+                if (!json_string_equal(j,asked_role,&judgment,stored_role)) continue;
+                if (answer<0) answer=stored_value;
+                else if (!json_string_equal(&judgment,answer,&judgment,stored_value)) ambiguous=true;
+            }
         }
-        if (answer<0 || ambiguous) continue;
+        if (!inherited && (answer<0 || ambiguous)) continue;
 
         const char *origin_id=identifier_node(&judgment,field(&judgment,body,"原文参照"));
         if (!origin_id || !md_json_parse(&origin,candidate->origin_wire,strlen(candidate->origin_wire)) ||
