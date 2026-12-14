@@ -3060,6 +3060,19 @@ static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
     return chat_body(c,out);
 }
 
+static void surface_attach_question_meaning(const char *source,size_t begin,size_t end,
+                                            size_t source_offset,unsigned features,bool enabled,
+                                            MdSurface *out)
+{
+    MdLanguageQuestionMeaning meaning={0};
+    if (!source || !out || !enabled || begin>=end || !features ||
+        !md_language_question_meaning(source+begin,end-begin,features,&meaning)) return;
+    out->dialogue_meaning.kind=MD_SURFACE_MEANING_QUESTION;
+    out->dialogue_meaning.value.question=(MdSurfaceQuestion){
+        .meaning=meaning,.source_offset=source_offset
+    };
+}
+
 static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
 {
     Cursor original = c;
@@ -3158,6 +3171,9 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             if (contextual) {
                 out->operation = "文脈回答";
                 out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                surface_attach_question_meaning(original.source,begin,end,begin,
+                                                original.profile.contextual_question_features,
+                                                original.profile.typed_context_questions,out);
                 return true;
             }
         }
@@ -12105,6 +12121,9 @@ static bool contextual_question_surface(const char *text,size_t bytes,
     if (!recognized) return false;
     *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_CHAT,.span={0,bytes},
         .operation="文脈回答",.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT}}};
+    surface_attach_question_meaning(text,0u,bytes,0u,
+                                   profile->contextual_question_features,
+                                   profile->typed_context_questions,out->clauses);
     return true;
 }
 

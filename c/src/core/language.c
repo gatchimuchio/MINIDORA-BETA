@@ -8809,6 +8809,58 @@ bool md_language_semantic_role_valid(const char *name,size_t bytes)
     return false;
 }
 
+bool md_language_question_meaning(const char *question,size_t question_bytes,
+                                  unsigned contextual_questions,
+                                  MdLanguageQuestionMeaning *meaning)
+{
+    if (!meaning) return false;
+    *meaning=(MdLanguageQuestionMeaning){0};
+    MdLanguageContextualQuestion *parsed=md_language_contextual_question_open(
+        question,question_bytes,contextual_questions);
+    if (!parsed) return false;
+    const Clause *asked=parsed->parsed_followup &&
+        parsed->followup.sentence.nodes[0].mood==QUESTION ?
+        &parsed->followup.sentence.nodes[0].clause : NULL;
+    unsigned asked_role=0u;
+    DialogueWhKind question_kind=DIALOGUE_WH_NONE;
+    bool supported=asked && !parsed->inherited_predicate && !parsed->polar_question &&
+        !parsed->time_question && !parsed->reason_question && !parsed->manner_question &&
+        asked->verb && asked->verb->en &&
+        dialogue_question_role_kind(asked,parsed->contextual_profile,!asked->japanese_entry,
+                                    &asked_role,&question_kind) && asked_role;
+    if (!supported) {
+        md_language_contextual_question_close(parsed);
+        return false;
+    }
+    MdLanguageQuestionMeaning result={
+        .predicate_id=asked->verb->en,
+        .asked_role=language_event_role(asked_role),
+        .source=absolute_span(parsed->source,parsed->followup.input)
+    };
+    for (size_t i=0;i<clause_entity_count(asked);++i) {
+        unsigned role=clause_entity_role(asked,i);
+        const Entity *entity=clause_entity_const(asked,i);
+        if (!role || role==asked_role || !present(entity)) continue;
+        Slice text=entity_source(entity);
+        if (!text.bytes || result.constraint_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) {
+            supported=false;
+            break;
+        }
+        MdChatSpan span=absolute_span(parsed->source,text);
+        if (span.begin>=span.end || span.end>question_bytes) {
+            supported=false;
+            break;
+        }
+        result.constraints[result.constraint_count++]=(MdLanguageQuestionRole){
+            .role=language_event_role(role),.source_begin=span.begin,.source_end=span.end
+        };
+    }
+    md_language_contextual_question_close(parsed);
+    if (!supported || !result.predicate_id || !result.source.end) return false;
+    *meaning=result;
+    return true;
+}
+
 static void language_event_arguments(const char *source,const Clause *clause,MdDialogueEvent *out)
 {
     if (clause->verb && clause->verb->en) out->predicate_id=clause->verb->en;

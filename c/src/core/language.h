@@ -313,10 +313,26 @@ typedef struct {
     bool supported;
 } MdLanguageContextualAnswer;
 
+typedef struct {
+    MdLanguageSemanticRole role;
+    size_t source_begin, source_end;
+} MdLanguageQuestionRole;
+
+typedef struct {
+    const char *predicate_id;
+    MdLanguageSemanticRole asked_role;
+    MdChatSpan source;
+    MdLanguageQuestionRole constraints[MD_CHAT_SEMANTIC_ROLE_LIMIT];
+    size_t constraint_count;
+} MdLanguageQuestionMeaning;
+
 typedef struct MdLanguageContextualQuestion MdLanguageContextualQuestion;
 
 MdLanguageContextualQuestion *md_language_contextual_question_open(
     const char *question, size_t question_bytes, unsigned contextual_questions);
+bool md_language_question_meaning(const char *question, size_t question_bytes,
+                                  unsigned contextual_questions,
+                                  MdLanguageQuestionMeaning *meaning);
 void md_language_contextual_question_close(MdLanguageContextualQuestion *question);
 bool md_language_contextual_answer_with_question(
     const MdLanguageContextualQuestion *question,

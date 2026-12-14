@@ -28,6 +28,7 @@ typedef struct {
     bool role_replacements;
     bool contextual_source_answers;
     bool contextual_dialogue_answers;
+    bool typed_context_questions;
     bool unresolved_candidate_ties;
 } MdSurfaceProfile;
 
@@ -79,7 +80,8 @@ typedef struct { const char *name; MdSurfaceSpan source; } MdSurfaceSemanticRole
 
 typedef enum {
     MD_SURFACE_MEANING_NONE, MD_SURFACE_MEANING_INTERACTION,
-    MD_SURFACE_MEANING_OBSERVATION, MD_SURFACE_MEANING_GREETING
+    MD_SURFACE_MEANING_OBSERVATION, MD_SURFACE_MEANING_GREETING,
+    MD_SURFACE_MEANING_QUESTION
 } MdSurfaceMeaningKind;
 
 typedef struct {
@@ -88,11 +90,17 @@ typedef struct {
 } MdSurfaceGreeting;
 
 typedef struct {
+    MdLanguageQuestionMeaning meaning;
+    size_t source_offset;
+} MdSurfaceQuestion;
+
+typedef struct {
     MdSurfaceMeaningKind kind;
     union {
         MdLanguageInteraction interaction;
         MdLanguageObservation observation;
         MdSurfaceGreeting greeting;
+        MdSurfaceQuestion question;
     } value;
 } MdSurfaceDialogueMeaning;
 

@@ -15477,13 +15477,132 @@ static MdStatus contextual_evidence_answer(const RequestContext *ctx,const MdJso
     return MD_OK;
 }
 
+static bool json_string_equal(const MdJson *left,int left_node,const MdJson *right,int right_node)
+{
+    return kind(left,left_node,MD_JSON_STRING) && kind(right,right_node,MD_JSON_STRING) &&
+           left->nodes[left_node].text_len==right->nodes[right_node].text_len &&
+           !memcmp(left->nodes[left_node].text,right->nodes[right_node].text,
+                   left->nodes[left_node].text_len);
+}
+
+static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJson *j,int meaning,
+                                             DecisionDetails *details,const char **reason,
+                                             bool *handled)
+{
+    *handled=false;
+    int predicate=field(j,meaning,"述語ID"), asked_role=field(j,meaning,"質問役割");
+    int question_span=field(j,meaning,"質問位置"), constraints=field(j,meaning,"条件役割");
+    size_t begin=0,end=0;
+    if (!object_size(j,meaning,5u) || !nonempty_string(j,predicate) ||
+        !nonempty_string(j,asked_role) ||
+        !md_language_semantic_role_valid(j->nodes[asked_role].text,j->nodes[asked_role].text_len) ||
+        !span_value(j,question_span,ctx->source,ctx->source_len,&begin,&end) ||
+        begin<ctx->begin || begin>=end || end>ctx->end ||
+        !kind(j,constraints,MD_JSON_ARRAY) ||
+        children(j,constraints)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
+    for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
+        int role=field(j,item,"役割"),value=field(j,item,"値");
+        size_t value_begin=0,value_end=0;
+        if (!object_size(j,item,3u) || !nonempty_string(j,role) || !nonempty_string(j,value) ||
+            !md_language_semantic_role_valid(j->nodes[role].text,j->nodes[role].text_len) ||
+            json_string_equal(j,role,j,asked_role) ||
+            !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,
+                        &value_begin,&value_end) ||
+            value_begin<begin || value_begin>=value_end || value_end>end ||
+            j->nodes[value].text_len!=value_end-value_begin ||
+            memcmp(j->nodes[value].text,ctx->source+value_begin,value_end-value_begin))
+            return MD_REJECTED;
+    }
+
+    size_t visible=chat_judgment_horizon(ctx,NULL),cursor=visible;
+    const MdRecorded *candidate;
+    while ((candidate=previous_active_record_in_topic(ctx->records,&cursor))) {
+        if (candidate->kind!=MD_SAVE_JUDGMENT || !candidate->origin_wire) continue;
+        const char *wire=md_record_wire(candidate);
+        MdJson judgment,origin;
+        if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
+            !header(&judgment,"判断",candidate->id,ctx->scope)) return MD_ERROR;
+        int body=field(&judgment,0,"本体");
+        if (!str_is(&judgment,field(&judgment,body,"状態"),"回答確定") ||
+            !str_is(&judgment,field(&judgment,body,"採否"),"採用")) continue;
+        int blocks=field(&judgment,body,"成果ブロック");
+        int block=kind(&judgment,blocks,MD_JSON_ARRAY) ? judgment.nodes[blocks].child : -1;
+        int frame=field(&judgment,block,"会話記述");
+        int stored_predicate=field(&judgment,frame,"述語ID");
+        int roles=field(&judgment,frame,"意味役割");
+        if (!kind(&judgment,frame,MD_JSON_OBJECT) ||
+            !json_string_equal(j,predicate,&judgment,stored_predicate) ||
+            !kind(&judgment,roles,MD_JSON_ARRAY) ||
+            children(&judgment,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) continue;
+        bool matches=true;
+        for (int condition=j->nodes[constraints].child;condition>=0;condition=j->nodes[condition].next) {
+            int condition_role=field(j,condition,"役割"),condition_value=field(j,condition,"値");
+            bool found=false;
+            for (int stored=j->nodes[roles].child;stored>=0;stored=j->nodes[stored].next) {
+                int stored_role=field(&judgment,stored,"役割"),stored_value=field(&judgment,stored,"値");
+                if (!object_size(&judgment,stored,3u) || !nonempty_string(&judgment,stored_role) ||
+                    !nonempty_string(&judgment,stored_value)) return MD_ERROR;
+                if (json_string_equal(j,condition_role,&judgment,stored_role) &&
+                    json_string_equal(j,condition_value,&judgment,stored_value)) {
+                    found=true;
+                    break;
+                }
+            }
+            if (!found) { matches=false; break; }
+        }
+        if (!matches) continue;
+        int answer=-1;
+        bool ambiguous=false;
+        for (int stored=j->nodes[roles].child;stored>=0;stored=j->nodes[stored].next) {
+            int stored_role=field(&judgment,stored,"役割"),stored_value=field(&judgment,stored,"値");
+            if (!json_string_equal(j,asked_role,&judgment,stored_role)) continue;
+            if (answer<0) answer=stored_value;
+            else if (!json_string_equal(&judgment,answer,&judgment,stored_value)) ambiguous=true;
+        }
+        if (answer<0 || ambiguous) continue;
+
+        const char *origin_id=identifier_node(&judgment,field(&judgment,body,"原文参照"));
+        if (!origin_id || !md_json_parse(&origin,candidate->origin_wire,strlen(candidate->origin_wire)) ||
+            !header(&origin,"原文",origin_id,ctx->scope)) return MD_ERROR;
+        int origin_body=field(&origin,0,"本体"),raw=field(&origin,origin_body,"原文");
+        if (!str_is(&origin,field(&origin,origin_body,"入力種別"),"自然文") ||
+            !str_is(&origin,field(&origin,origin_body,"主体"),ctx->scope->actor) ||
+            !nonempty_string(&origin,raw)) continue;
+        MdLanguageContextualQuestion *parsed=md_language_contextual_question_open(
+            ctx->source+ctx->begin,ctx->end-ctx->begin,
+            ctx->input_profile->surface.contextual_question_features);
+        if (!parsed) continue;
+        char answer_text[MD_LANGUAGE_PIECE_CAP];
+        bool rendered=contextual_answer_text(ctx->knowledge,origin.nodes[raw].text,
+            origin.nodes[raw].text_len,ctx->source+ctx->begin,ctx->end-ctx->begin,
+            ctx->input_profile->surface.contextual_question_features,parsed,
+            answer_text,sizeof answer_text,NULL);
+        md_language_contextual_question_close(parsed);
+        if (!rendered) continue;
+        MdWriter writer={details->quote,0,sizeof details->quote,true};
+        md_write(&writer,"{\"種別\":\"文\",\"本文\":");
+        md_quote_n(&writer,answer_text,strlen(answer_text));
+        md_write(&writer,"}");
+        if (!writer.ok) return MD_ERROR;
+        use_judgment(details,candidate->id);
+        details->content_id=candidate->id;
+        *reason="CHAT_CONTEXTUAL_ANSWER";
+        *handled=true;
+        return MD_OK;
+    }
+    return MD_OK;
+}
+
 static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *j, int op,
                                       DecisionDetails *details, const char **reason) {
     int target=field(j,op,"参照"), display=field(j,op,"表示");
+    int meaning=field(j,op,"意味");
+    int meaning_kind=field(j,meaning,"意味種別");
+    bool typed_question=str_is(j,meaning_kind,"質問");
     bool judgment_target=str_is(j,field(j,target,"種別"),"判断");
     bool evidence_target=str_is(j,field(j,target,"種別"),"資料") &&
                          ctx->input_profile->surface.c70_revision >= 167;
-    if (!object_size(j,op,4u) || !object_size(j,target,1u) ||
+    if (!object_size(j,op,4u+(meaning>=0 ? 1u : 0u)) || !object_size(j,target,1u) ||
         (!judgment_target && !evidence_target) || !object_size(j,display,0u))
         return MD_REJECTED;
 
@@ -15492,6 +15611,11 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         return MD_OK;
     }
     if (evidence_target) return contextual_evidence_answer(ctx,j,target,details,reason);
+    if (typed_question) {
+        bool handled=false;
+        MdStatus typed_status=contextual_typed_role_answer(ctx,j,meaning,details,reason,&handled);
+        if (typed_status!=MD_OK || handled) return typed_status;
+    }
     bool contextual_conversation=ctx->natural_input && ctx->input_profile->core_c50_revision >= 60 &&
                                  ctx->input_profile->surface.c70_revision < 1;
     bool polar_query=ctx->natural_input && ctx->input_profile->core_c50_revision >= 59 &&
@@ -15576,6 +15700,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
 static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op,
                               DecisionDetails *details,MdMathResult *scratch,const char **reason) {
     int action = field(j,op,"機能"), target = field(j,op,"参照"), display = field(j,op,"表示");
+    int meaning = field(j,op,"意味");
     int peer = field(j,op,"比較先"), composition = field(j,op,"作文"), focus = field(j,op,"抽出焦点");
     int unresolved = field(j,op,"未解決制約位置");
     int semantic_constraints = field(j,op,"意味制約");
@@ -15592,7 +15717,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
     bool focused_selection = focus >= 0 &&
         ((ctx->input_profile->core_c50_revision >= 13 && str_is(j,action,"項目抽出")) ||
          (ctx->input_profile->core_c50_revision >= 23 && str_is(j,action,"要約")));
-    if (!object_size(j,op,4u+(peer >= 0 ? 1u : 0u)+(composition >= 0 ? 1u : 0u)+
+    if (!object_size(j,op,4u+(meaning >= 0 ? 1u : 0u)+(peer >= 0 ? 1u : 0u)+(composition >= 0 ? 1u : 0u)+
                      (focus >= 0 ? 1u : 0u)+(unresolved >= 0 ? 1u : 0u)+
                      (semantic_constraints >= 0 ? 1u : 0u)+(result_part >= 0 ? 1u : 0u)+
                      (role_edit_node >= 0 ? 1u : 0u)) ||

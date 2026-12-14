@@ -108,6 +108,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R91] = MD_INPUT_VERSION_C50_R91,
     [MD_INPUT_C50_R92] = MD_INPUT_VERSION_C50_R92,
     [MD_INPUT_C50_R93] = MD_INPUT_VERSION_C50_R93,
+    [MD_INPUT_C50_R94] = MD_INPUT_VERSION_C50_R94,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -284,6 +285,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R222] = MD_INPUT_VERSION_C70_R222,
     [MD_INPUT_C70_R223] = MD_INPUT_VERSION_C70_R223,
     [MD_INPUT_C70_R224] = MD_INPUT_VERSION_C70_R224,
+    [MD_INPUT_C70_R225] = MD_INPUT_VERSION_C70_R225,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -939,19 +941,24 @@ static void write_meaning_span(MdWriter *w, bool *first, const char *key, MdChat
     span_json(w,(MdSurfaceSpan){base+span.begin,base+span.end});
 }
 
-static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause,
+static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurface *clause,
                                    bool interaction_modalities) {
     MdSurfaceMeaningKind kind=clause->dialogue_meaning.kind;
     if (kind==MD_SURFACE_MEANING_NONE) return;
     if ((kind!=MD_SURFACE_MEANING_INTERACTION && kind!=MD_SURFACE_MEANING_OBSERVATION &&
-         kind!=MD_SURFACE_MEANING_GREETING) ||
+         kind!=MD_SURFACE_MEANING_GREETING && kind!=MD_SURFACE_MEANING_QUESTION) ||
         (kind==MD_SURFACE_MEANING_GREETING ? clause->span.begin>=clause->span.end :
-                                             clause->object.begin>clause->object.end)) {
+         kind==MD_SURFACE_MEANING_QUESTION ?
+            clause->dialogue_meaning.value.question.source_offset>MD_TEXT_LIMIT :
+            clause->object.begin>clause->object.end)) {
         w->ok=false;
         return;
     }
     size_t base=0, available=0;
-    if (kind!=MD_SURFACE_MEANING_GREETING) {
+    if (kind==MD_SURFACE_MEANING_QUESTION) {
+        base=clause->dialogue_meaning.value.question.source_offset;
+        available=MD_TEXT_LIMIT-base;
+    } else if (kind!=MD_SURFACE_MEANING_GREETING) {
         base=clause->object.begin;
         available=clause->object.end-base;
     }
@@ -984,6 +991,40 @@ static void write_dialogue_meaning(MdWriter *w, const MdSurface *clause,
         write_meaning_span(w,&first,"対象位置",value->term_source,base,available);
         write_meaning_span(w,&first,"相手位置",value->counterpart_source,base,available);
         write_meaning_span(w,&first,"時点位置",value->time_source,base,available);
+    } else if (kind==MD_SURFACE_MEANING_QUESTION) {
+        const MdSurfaceQuestion *value=&clause->dialogue_meaning.value.question;
+        const MdLanguageQuestionMeaning *question=&value->meaning;
+        const char *role=md_language_semantic_role_name(question->asked_role);
+        if (!question->predicate_id || !role || question->source.begin>=question->source.end ||
+            question->constraint_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) {
+            w->ok=false;
+            return;
+        }
+        write_meaning_string(w,&first,"意味種別","質問");
+        write_meaning_string(w,&first,"述語ID",question->predicate_id);
+        write_meaning_string(w,&first,"質問役割",role);
+        write_meaning_span(w,&first,"質問位置",question->source,base,available);
+        if (!first) md_write(w,",");
+        first=false;
+        md_write(w,"\"条件役割\":[");
+        for (size_t i=0;i<question->constraint_count;++i) {
+            const MdLanguageQuestionRole *constraint=&question->constraints[i];
+            const char *constraint_role=md_language_semantic_role_name(constraint->role);
+            if (!constraint_role || constraint->source_begin>=constraint->source_end) {
+                w->ok=false;
+                return;
+            }
+            if (i) md_write(w,",");
+            md_write(w,"{\"役割\":");
+            md_quote_n(w,constraint_role,strlen(constraint_role));
+            md_write(w,",\"値\":");
+            write_span(w,source,(MdSurfaceSpan){base+constraint->source_begin,
+                                                base+constraint->source_end});
+            md_write(w,",\"位置\":");
+            span_json(w,(MdSurfaceSpan){base+constraint->source_begin,base+constraint->source_end});
+            md_write(w,"}");
+        }
+        md_write(w,"]");
     } else {
         const MdLanguageObservation *value=&clause->dialogue_meaning.value.observation;
         write_meaning_string(w,&first,"意味種別","状態");
@@ -1009,7 +1050,7 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
                                  const MdInputProfile *profile) {
     md_write(w,"\"目的\":\"会話応答\",\"対象\":\"意味対象\",\"操作\":{\"演算\":\"会話\",\"機能\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
-    write_dialogue_meaning(w,clause,profile->language.interaction_modalities);
+    write_dialogue_meaning(w,source,clause,profile->language.interaction_modalities);
     md_write(w,",\"参照\":");
     if (deps->chat_result) {
         md_write(w,deps->chat_evidence ? "{\"種別\":\"資料\",\"識別\":" : "{\"種別\":\"判断\",\"識別\":");
@@ -2074,6 +2115,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .role_replacements=(c50 && c50_revision>=90u) || (c70 && c70_revision>=70u),
         .contextual_source_answers=(c50 && c50_revision>=68u) || (c70 && c70_revision>=167u),
         .contextual_dialogue_answers=(c50 && c50_revision>=41u) || (c70 && c70_revision>=80u),
+        .typed_context_questions=(c50 && c50_revision>=94u) || (c70 && c70_revision>=225u),
         .unresolved_candidate_ties=(c50 && c50_revision>=91u) || (c70 && c70_revision>=222u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;
