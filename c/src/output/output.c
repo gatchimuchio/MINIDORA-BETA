@@ -515,12 +515,35 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     if (!act || !topic || !focus || !statement) return false;
     if (!strcmp(act,"近況")) {
         if (english) {
-            md_write(w,"You said ");
-            write_discourse_reference(w,statement,english);
-            md_write(w,". What would be helpful to talk through?");
+            const char *state=string_field(j,frame,"状態英語");
+            const char *tense=string_field(j,frame,"時制");
+            int negative=md_json_get(j,frame,"否定");
+            if (!state || !tense || negative<0 ||
+                (j->nodes[negative].kind!=MD_JSON_TRUE && j->nodes[negative].kind!=MD_JSON_FALSE))
+                return false;
+            bool negated=j->nodes[negative].kind==MD_JSON_TRUE;
+            if (negated) {
+                md_write(w,"You said you ");
+                md_write(w,!strcmp(tense,"過去") ? "didn't feel " :
+                           !strcmp(tense,"未来") ? "won't feel " : "don't feel ");
+                md_write(w,state);
+                md_write(w,". Would you like to say more about the situation?");
+            } else if (!strcmp(tense,"過去")) {
+                md_write(w,"You said you felt ");
+                md_write(w,state);
+                md_write(w,". Would you like to share more about that?");
+            } else if (!strcmp(tense,"未来")) {
+                md_write(w,"You expect to feel ");
+                md_write(w,state);
+                md_write(w,". What are you hoping for?");
+            } else if (!strcmp(tense,"現在")) {
+                md_write(w,"You mentioned feeling ");
+                md_write(w,state);
+                md_write(w,". Would you like to say more about it?");
+            } else return false;
         } else {
-            write_discourse_reference(w,statement,english);
-            md_write(w,"と話してくれたのですね。今、話したいことはありますか？");
+            write_discourse_reference(w,focus,english);
+            md_write(w,"なんですね。よければ、そのことについてもう少し聞かせてください。");
         }
     } else if (!strcmp(act,"話題復帰") || !strcmp(act,"話題開始")) {
         const char *remark=string_field(j,frame,"付記");

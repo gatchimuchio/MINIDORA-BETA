@@ -16607,11 +16607,15 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
 
     bool english = observation.source_english;
     if (ctx->input_profile->surface.normalized_dialogue) {
-        char statement[257] = {0};
+        char statement[257] = {0}, predicate[257] = {0};
         if (!observation.state || !observation.state_english) return MD_ERROR;
         conversation_excerpt(statement,source,end-begin);
-        if (!statement[0] ||
-            !write_conversation_event(d,"近況","状態",observation.state,observation.state,
+        if (observation.predicate_source.begin>=observation.predicate_source.end ||
+            observation.predicate_source.end>end-begin) return MD_ERROR;
+        conversation_excerpt(predicate,source+observation.predicate_source.begin,
+                             observation.predicate_source.end-observation.predicate_source.begin);
+        if (!statement[0] || !predicate[0] ||
+            !write_conversation_event(d,"近況","状態",observation.state,predicate,
                                       statement,NULL,NULL,&observation,ctx->oid,begin,end))
             return MD_ERROR;
         d->locale = j->nodes[lang].text;
