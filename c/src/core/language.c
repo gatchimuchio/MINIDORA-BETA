@@ -6497,7 +6497,7 @@ static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLangu
     MdLanguagePiece *piece = used->partial_nominals;
     Slice raw = nominal->surface;
     if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT ||
-        nominal->pronoun || nominal->name.bytes || nominal->ambiguous_reference || !raw.bytes ||
+        nominal->pronoun || nominal->ambiguous_reference || !raw.bytes ||
         nominal->expressed_determiner == DET_THIS || nominal->expressed_determiner == DET_THAT ||
         third_person_reference(nominal->possessor) ||
         raw.text < clause.text || raw.text+raw.bytes > clause.text+clause.bytes ||
