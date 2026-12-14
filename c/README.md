@@ -1,5 +1,6 @@
 # MINIDORA C17
 
+C50.r68 now routes contextual answers through the shared prior-source dependency path using an input-profile capability, matching its source-taking follow-up contract without relying on C70 revision numbers. C70.r167 retains its recorded behavior. The standard Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 C50.r90 and C70.r84+ now use the shared profile capability for audience, purpose, and deadline edits of prior drafts. C50.r90 and C70.r70+ route role-based rewrites through the same versioned chat edit path; earlier profiles retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50 current topic lookup and C70.r166+ now share a profile capability for answering reason and mechanism questions from acquired article text, using the existing contextual answer resolver. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

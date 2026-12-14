@@ -25,6 +25,7 @@ typedef struct {
     bool compound_clause_candidates;
     bool draft_role_edits;
     bool role_replacements;
+    bool contextual_source_answers;
 } MdSurfaceProfile;
 
 typedef enum {
@@ -164,7 +165,7 @@ typedef struct {
 
 /* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */
 bool md_surface_parse(const char *text, size_t bytes, MdSurface *out);
-bool md_surface_chat_source_operation(const char *operation, unsigned c70_revision);
+bool md_surface_chat_source_operation(const char *operation, const MdSurfaceProfile *profile);
 bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile profile,
                               MdSurfaceDocument *out);
 bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out);

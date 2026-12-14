@@ -599,7 +599,7 @@ static bool surface_dependencies(const MdSurfaceDocument *doc, const char *sourc
     bool legacy_context_source=profile->legacy_context_source;
     unsigned c70_revision=profile->surface.c70_revision;
     if ((typed_context_source || legacy_context_source) && clause->kind==MD_SURFACE_CHAT &&
-        !clause->referenced_operation && md_surface_chat_source_operation(clause->operation,c70_revision) &&
+        !clause->referenced_operation && md_surface_chat_source_operation(clause->operation,&profile->surface) &&
         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
         bool explicit_result=clause->object.end>clause->object.begin;
         if (part && (explicit_result || clause->after_previous))
@@ -1981,7 +1981,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .activity_events=(c50 && c50_revision>=63u) || (c70 && c70_revision>=160u),
         .compound_clause_candidates=(c50 && c50_revision>=74u) || (c70 && c70_revision>=172u),
         .draft_role_edits=(c50 && c50_revision>=90u) || (c70 && c70_revision>=84u),
-        .role_replacements=(c50 && c50_revision>=90u) || (c70 && c70_revision>=70u)
+        .role_replacements=(c50 && c50_revision>=90u) || (c70 && c70_revision>=70u),
+        .contextual_source_answers=(c50 && c50_revision>=68u) || (c70 && c70_revision>=167u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;
     profile.multiline_natural_text=(c50 && c50_revision>=72u) || (c70 && c70_revision>=74u);
