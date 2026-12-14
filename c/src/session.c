@@ -2846,7 +2846,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (frame.part && (st!=MD_OK || profile.surface.c70_revision<49u || !structured || document ||
         !frame.plan || frame.plan>=turn || frame.part>MD_COMPOUND_LIMIT ||
         !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
-    if (st==MD_OK && profile.surface.c70_revision>=8u &&
+    if (st==MD_OK && (profile.routed_web_retrieval || profile.topic_source_lookup) &&
         !protect_web_request(s,&input,&disclosure,compound_sources)) return MD_ERROR;
     if (st==MD_OK && compound_sources && !frame.plan && !replay_decision && s->journal) {
         size_t sources=compound_source_count(input.request);

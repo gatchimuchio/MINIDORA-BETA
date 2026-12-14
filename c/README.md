@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 natural Web retrieval now applies the existing disclosure check through `routed_web_retrieval` and `topic_source_lookup` capabilities, so the C50 path does not bypass the shared request-protection step. The standard Windows C17 construction build reached its final code-generation output without reported errors; the wrapper did not capture the process exit code. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50 source lookup now derives its reference-time requirement from the shared input capability and typed operation. Definition requests use the same bounded retrieval path as topic requests without a grammar-version or serialized-text substring gate. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r90 lets an ordinary topic question carry a missing local-knowledge need through the shared bounded source retrieval path. The same topic-source capability handles indexed and unindexed terms, with the selected core profile controlling when each capability is available. The standard Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
