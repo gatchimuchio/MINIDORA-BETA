@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r90 and C70.r84+ now use one versioned profile capability to route audience, purpose, and deadline edits of prior drafts through the existing shared draft recomposition path. Earlier profiles retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50 current topic lookup and C70.r166+ now share a profile capability for answering reason and mechanism questions from acquired article text, using the existing contextual answer resolver. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Structured JSONL and natural requests with source-retrieval capabilities now enter the same Web disclosure check before acquisition. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

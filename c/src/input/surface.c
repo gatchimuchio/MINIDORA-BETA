@@ -3504,7 +3504,7 @@ static bool set_draft_role_revision(Cursor c, MdSurface *out, const char *role,
 
 static bool draft_role_revision(Cursor c, MdSurface *out)
 {
-    if (c.profile.c70_revision < 84u || !dialogue_since(&c,35u) || c.at == c.end) return false;
+    if (!c.profile.draft_role_edits || !dialogue_since(&c,35u) || c.at == c.end) return false;
     bool action = false;
     if (draft_role_action(peek(&c),c.tokens[c.at].value)) {
         ++c.at;

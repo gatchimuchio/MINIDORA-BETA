@@ -1979,7 +1979,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .normalized_dialogue=(c50 && grammar>=MD_INPUT_C50_R57) || (c70 && c70_revision>=158u),
         .normalized_greeting=(c50 && grammar>=MD_INPUT_C50_R58) || (c70 && c70_revision>=159u),
         .activity_events=(c50 && c50_revision>=63u) || (c70 && c70_revision>=160u),
-        .compound_clause_candidates=(c50 && c50_revision>=74u) || (c70 && c70_revision>=172u)
+        .compound_clause_candidates=(c50 && c50_revision>=74u) || (c70 && c70_revision>=172u),
+        .draft_role_edits=(c50 && c50_revision>=90u) || (c70 && c70_revision>=84u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;
     profile.multiline_natural_text=(c50 && c50_revision>=72u) || (c70 && c70_revision>=74u);

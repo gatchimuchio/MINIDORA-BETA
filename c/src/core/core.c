@@ -15545,7 +15545,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
             replacement_begin<ctx->begin || replacement_begin>=replacement_end || replacement_end>ctx->end)
             return MD_REJECTED;
         if (composition_role_node>=0) {
-            if (!(ctx->input_profile->surface.c70_revision >= 84) || question_node>=0 ||
+            if (!ctx->input_profile->surface.draft_role_edits || question_node>=0 ||
                 replacement_end-replacement_begin>MD_DRAFT_ROLE_VALUE_CAP) return MD_REJECTED;
             if (str_is(j,composition_role_node,"読者")) draft_role_edit.role=DRAFT_ROLE_AUDIENCE;
             else if (str_is(j,composition_role_node,"目的")) draft_role_edit.role=DRAFT_ROLE_PURPOSE;
