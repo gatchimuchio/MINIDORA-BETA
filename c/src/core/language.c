@@ -356,6 +356,7 @@ typedef struct {
     NominalRelation outer_relations[ENTITY_NOMINAL_LIMIT-2];
     unsigned char outer_count;
     bool definite_reference;
+    Slice source;
 } Entity;
 
 static size_t entity_nominal_count(const Entity *entity) {
@@ -372,6 +373,11 @@ static const Nominal *entity_nominal_const(const Entity *entity, size_t index) {
     if (!index) return &entity->head;
     if (index == 1u) return &entity->related;
     return index-2u < ENTITY_NOMINAL_LIMIT-2u ? &entity->outer[index-2u] : NULL;
+}
+
+static Slice entity_source(const Entity *entity) {
+    if (entity && entity->source.text && entity->source.bytes) return entity->source;
+    return entity ? entity->head.surface : (Slice){0};
 }
 
 /* Link indices start at one: link 1 joins head to related; later links
@@ -1277,9 +1283,11 @@ static bool japanese_entity_chained(Slice s, bool object, bool case_marked, cons
 }
 
 static bool japanese_entity(Slice s, bool object, bool case_marked, const Clause *grammar, Entity *out) {
-    return grammar->nominal_relation_chains ?
+    bool parsed=grammar->nominal_relation_chains ?
         japanese_entity_chained(s,object,case_marked,grammar,out,0u) :
         japanese_entity_single(s,object,case_marked,grammar,out);
+    if (parsed) out->source=s;
+    return parsed;
 }
 
 static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
@@ -1430,9 +1438,18 @@ static bool entity_prefix_chained(Slice *terms, size_t count, size_t *cursor, bo
 
 static bool entity_prefix(Slice *terms, size_t count, size_t *cursor, bool object, const Clause *grammar,
                           Entity *out) {
-    return grammar->nominal_relation_chains ?
+    size_t begin=*cursor;
+    bool parsed=grammar->nominal_relation_chains ?
         entity_prefix_chained(terms,count,cursor,object,grammar,out,0u) :
         entity_prefix_single(terms,count,cursor,object,grammar,out);
+    if (parsed && *cursor>begin) {
+        const Slice first=terms[begin],last=terms[*cursor-1u];
+        if (first.text && last.text) {
+            const char *end=last.text+last.bytes;
+            out->source=(Slice){first.text,(size_t)(end-first.text)};
+        }
+    }
+    return parsed;
 }
 
 static bool third_singular(const Entity *e) {
@@ -8149,7 +8166,8 @@ bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptio
         out->state_english = state_words[i].adjective.en;
         break;
     }
-    if (c->subject.head.surface.bytes) out->subject_source = absolute_span(source,c->subject.head.surface);
+    Slice subject_source=entity_source(&c->subject);
+    if (subject_source.bytes) out->subject_source = absolute_span(source,subject_source);
     if (c->time_surface.bytes) out->time_source = absolute_span(source,c->time_surface);
     return true;
 }
@@ -8636,8 +8654,9 @@ static void language_event_arguments(const char *source,const Clause *clause,MdD
     for (size_t i=0;i<clause_entity_count(clause) && out->role_count<MD_CHAT_SEMANTIC_ROLE_LIMIT;++i) {
         const Entity *entity=clause_entity_const(clause,i);
         unsigned role=clause_entity_role(clause,i);
-        if (!entity || !entity->head.surface.bytes || !role) continue;
-        MdChatSpan span=absolute_span(source,entity->head.surface);
+        Slice entity_text=entity_source(entity);
+        if (!entity || !entity_text.bytes || !role) continue;
+        MdChatSpan span=absolute_span(source,entity_text);
         if (span.end<=span.begin) continue;
         out->roles[out->role_count++]=(MdLanguageEventRole){language_event_role(role),span};
     }
