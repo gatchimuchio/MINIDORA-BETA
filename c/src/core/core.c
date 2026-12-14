@@ -15815,7 +15815,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
     char heading[MD_WIKI_TITLE_LIMIT+1u];
     bool english;
     bool definition=action && !strcmp(action,"定義");
-    bool allow_unindexed=ctx->input_profile->surface.c70_revision >= 154;
+    bool allow_unindexed=ctx->input_profile->unindexed_topic_lookup;
     if (!definition_heading(words,length,allow_unindexed,heading,&english) ||
         !ctx->reference_time || !strcmp(heading,ctx->scope->actor) ||
         !strcmp(heading,ctx->scope->conversation)) return MD_OK;
@@ -15930,17 +15930,17 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
     if (lang >= 0) details->locale = j->nodes[lang].text;
     if (!ctx->knowledge) {
         *reason = "KNOWLEDGE_NOT_CONFIGURED";
-        return (ctx->input_profile->surface.c70_revision >= 8) && !topic->length ?
+        return ctx->input_profile->topic_source_lookup && !topic->length ?
                sourced_topic(ctx,words,length,j->nodes[action].text,details,reason) : MD_OK;
     }
     if (!md_knowledge_topic(ctx->knowledge,words,length,j->nodes[action].text,(ctx->input_profile->core_c50_revision >= 13),concept,relation)) {
         *reason = "KNOWLEDGE_TOPIC_UNAVAILABLE";
-        return (ctx->input_profile->surface.c70_revision >= 8) && !topic->length ?
+        return ctx->input_profile->topic_source_lookup && !topic->length ?
                sourced_topic(ctx,words,length,j->nodes[action].text,details,reason) : MD_OK;
     }
     MdStatus st = ground_topic(ctx->knowledge,concept,relation,grounded);
     *reason = grounded->reason;
-    if (st==MD_OK && (ctx->input_profile->surface.c70_revision >= 8) && !topic->length &&
+    if (st==MD_OK && ctx->input_profile->topic_source_lookup && !topic->length &&
         !grounded->adopted && !strcmp(*reason,"KNOWLEDGE_UNKNOWN")) {
         st=sourced_topic(ctx,words,length,j->nodes[action].text,details,reason);
         if (details->quote[0]) *grounded=(MdGrounding){0};
