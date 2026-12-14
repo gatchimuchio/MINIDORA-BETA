@@ -1322,4 +1322,4 @@
     {"yell","yelled","怒鳴る",V_RU,0,NULL,0,0,0,0,NULL,false,VB_JAPANESE_ONLY,true},
     {"yelp","yelped","吠える",V_ICHIDAN,0,NULL,0,MD_SEM_ANIMAL | MD_SEM_ARTIFACT | MD_SEM_LOCATION | MD_SEM_SUBSTANCE | MD_SEM_ABSTRACT | MD_SEM_ORGANIZATION | MD_SEM_FOOD | MD_SEM_EVENT | MD_SEM_BODY | MD_SEM_PLANT,0,0,NULL,false,VB_ENGLISH_ONLY,true},
     {"zigzag","zigzagged","曲がりくねる",V_RU,0,NULL,0,0,0,0,NULL,false,0,true},
-/* jmdict-b-ng/2026-12-07/3d9fb517c02401c23b29ca978c6d3f976c2d1b8a454633b80bc4f38cd2eec8d2/verb-p10 */
+/* jmdict-b-ng/2026-12-07/76f36fc4a3e4481ae8bde0b1da98d0fe82b7cb0f7439c156bd3fb60b2528b77c/verb-p11 */

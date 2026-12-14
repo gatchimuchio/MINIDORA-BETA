@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from hashlib import sha256
+from itertools import product
 from pathlib import Path
 import argparse
 import csv
@@ -185,7 +186,10 @@ def curated_forms(language_source, frame_source):
 
 def english_verb_form_index(source, expected_sha, supported_pairs):
     source_sha = checked_digest(source, expected_sha)
-    forms = defaultdict(set)
+    forms = defaultdict(lambda: {
+        "third_person": set(), "past_simple": set(),
+        "progressive": set(), "participle": set(),
+    })
     supported_heads = defaultdict(list)
     for base, past in supported_pairs:
         base_head, _, base_tail = base.partition(" ")
@@ -199,31 +203,41 @@ def english_verb_form_index(source, expected_sha, supported_pairs):
 
     with source.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        if not {"verb", "past_simple", "past_participle"}.issubset(reader.fieldnames or ()):
+        required = {"verb", "third_person", "past_simple", "past_participle", "ing_form"}
+        if not required.issubset(reader.fieldnames or ()):
             raise ValueError("English verb forms source has an unexpected header")
         for row in reader:
             base = row["verb"].strip().lower()
             if not ENGLISH_WORD.fullmatch(base):
                 continue
+            third_persons = variants(row["third_person"] or "")
+            progressives = variants(row["ing_form"] or "")
+            past_forms = variants(row["past_simple"] or "")
             participles = variants(row["past_participle"] or "")
-            if not participles:
+            if not third_persons or not progressives or not past_forms or not participles:
                 continue
-            for past in variants(row["past_simple"] or ""):
+            for past in past_forms:
                 for full_base, full_past, tail in supported_heads.get((base, past), ()):
                     suffix = " " + tail if tail else ""
-                    forms[(full_base, full_past)].update(
-                        check_english_verb_form(participle + suffix) for participle in participles)
+                    target = forms[(full_base, full_past)]
+                    for field, values in (
+                        ("third_person", third_persons), ("past_simple", past_forms),
+                        ("progressive", progressives), ("participle", participles),
+                    ):
+                        target[field].update(check_english_verb_form(value + suffix) for value in values)
     return source_sha, forms
 
 
-def emit_verb_participles(path, forms):
+def emit_verb_inflections(path, forms):
     with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write("/* Generated from the pinned EnglishCue verb-form dataset; see README.md. */\n")
-        for (base, past), participles in sorted(forms.items()):
-            if participles == {past} and past.endswith("ed"):
-                continue
-            for participle in sorted(participles):
-                out.write(f'    {{"{base}","{past}","{participle}"}},\n')
+        for (base, past), values in sorted(forms.items()):
+            fields = [sorted(values[name]) or [None] for name in
+                      ("third_person", "past_simple", "progressive", "participle")]
+            for third_person, past_simple, progressive, participle in product(*fields):
+                form = lambda value: "NULL" if value is None else f'"{value}"'
+                out.write(f'    {{"{base}","{past}",{form(third_person)},'
+                          f'{form(past_simple)},{form(progressive)},{form(participle)}}},\n')
 
 
 def wordnet_verbs(wordnet_source):
@@ -728,11 +742,11 @@ def main():
     supported_pairs = curated_pairs | {(key[0], values[0]) for key, values in rows.items()}
     supported_pairs |= {(key[0], values[0]) for key, values in japanese_candidates.items()}
     supported_pairs |= {(key[0], values[0]) for key, values in english_candidates.items()}
-    english_forms_sha, participles = english_verb_form_index(
+    english_forms_sha, inflections = english_verb_form_index(
         args.english_forms, args.english_forms_sha256, supported_pairs)
-    participle_data = args.output / "verb-participles.inc"
-    emit_verb_participles(participle_data, participles)
-    identity = sha256(f"jmdict-verb-p10\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
+    inflection_data = args.output / "verb-inflections.inc"
+    emit_verb_inflections(inflection_data, inflections)
+    identity = sha256(f"jmdict-verb-p11\n{source_sha}\n{wordnet_sha}\n{english_forms_sha}\n".encode())
     identity.update(json.dumps(sorted((key, value) for key, value in pairs.items()),
                                ensure_ascii=False, separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key,verb_argument_profile(value)) for key,value in profiles.items()),
@@ -745,7 +759,7 @@ def main():
                                separators=(",", ":")).encode())
     identity.update(json.dumps(sorted((key, value) for key, value in english_candidates.items()),
                                separators=(",", ":")).encode())
-    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p10"
+    version = f"jmdict-b-ng/{edition}/{identity.hexdigest()}/verb-p11"
     data = args.output / "verbs.inc"
     emit(data, version, rows)
     role_data = args.output / "verb-role-profiles.inc"
@@ -787,12 +801,19 @@ def main():
             "attribution": "EnglishCue (2026). English verb forms dataset.",
             "sha256": english_forms_sha,
             "path": args.english_forms.resolve().relative_to(repo).as_posix(),
-            "index_path": participle_data.name,
-            "index_sha256": sha256(participle_data.read_bytes()).hexdigest(),
-            "index_bytes": participle_data.stat().st_size,
+            "index_path": inflection_data.name,
+            "index_sha256": sha256(inflection_data.read_bytes()).hexdigest(),
+            "index_bytes": inflection_data.stat().st_size,
             "supported_pairs": len(supported_pairs),
-            "matched_pairs": len(participles),
-            "participle_forms": sum(len(forms) for forms in participles.values()),
+            "matched_pairs": len(inflections),
+            "index_rows": sum(
+                len(values["third_person"]) * len(values["past_simple"]) *
+                len(values["progressive"]) * len(values["participle"])
+                for values in inflections.values()),
+            "third_person_forms": sum(len(values["third_person"]) for values in inflections.values()),
+            "past_simple_forms": sum(len(values["past_simple"]) for values in inflections.values()),
+            "progressive_forms": sum(len(values["progressive"]) for values in inflections.values()),
+            "participle_forms": sum(len(values["participle"]) for values in inflections.values()),
         },
         "curated_sources": [args.language_source.resolve().relative_to(repo).as_posix(),
                              args.frame_source.resolve().relative_to(repo).as_posix()],

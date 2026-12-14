@@ -1,5 +1,5 @@
 {
-  "projection": "jmdict-b-ng/2026-12-07/3d9fb517c02401c23b29ca978c6d3f976c2d1b8a454633b80bc4f38cd2eec8d2/verb-p10",
+  "projection": "jmdict-b-ng/2026-12-07/76f36fc4a3e4481ae8bde0b1da98d0fe82b7cb0f7439c156bd3fb60b2528b77c/verb-p11",
   "source": "https://www.edrdg.org/pub/Nihongo/JMdict_b_NG.gz",
   "xml_version": "1.10",
   "compressed_sha256": "2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85",
@@ -21,11 +21,15 @@
     "attribution": "EnglishCue (2026). English verb forms dataset.",
     "sha256": "66dad6298c62274bb521206898e80fce77c152628b83f80b2d572499346aa547",
     "path": "data/language/sources/english-verb-forms-2026-12-08.csv",
-    "index_path": "verb-participles.inc",
-    "index_sha256": "183f97e3ee91884222437b1d220754d095f93cbbf53dadf1e08cb2fa26a71424",
-    "index_bytes": 16365,
+    "index_path": "verb-inflections.inc",
+    "index_sha256": "8fe9aa39f1c3338398773db6d37b1ceea271ac51ce9892bef4d8560170e3eac2",
+    "index_bytes": 57833,
     "supported_pairs": 1617,
     "matched_pairs": 731,
+    "index_rows": 769,
+    "third_person_forms": 731,
+    "past_simple_forms": 740,
+    "progressive_forms": 731,
     "participle_forms": 752
   },
   "curated_sources": [
@@ -57,11 +61,11 @@
     "japanese_curated": 152,
     "sense_pairs": 7554
   },
-  "index_sha256": "56eafecbea8811d10bec71e10474087f03e6307819b5f4065c03a6166122cb31",
+  "index_sha256": "fab1e643a87d71cc1b4f97feeca7ca889633ec14bc2489f830ec4040899e95af",
   "index_bytes": 242086,
   "argument_profile_index": {
     "path": "verb-role-profiles.inc",
-    "sha256": "e1bfdcffd7feb2d3c431d0d4a04b5d913fc87df7264bd1c905aae7c284f8e2d3",
+    "sha256": "f1ff3c2169163bbced527ebab4b3f626f67fb4b83181f8b2255d3acd257ec1fd",
     "bytes": 9754
   },
   "contextual_argument_profile_index": {
@@ -74,12 +78,12 @@
   },
   "contextual_japanese_candidates": {
     "path": "verb-ja-candidates.inc",
-    "sha256": "cc588c3b3a68da26fcd881f278041bc878d2eed0f4e3901c74548182b434dbb0",
+    "sha256": "fa90bd866a06f64a5665a890c0a4c6134521daa73c53b4da78c8466333c6c2db",
     "bytes": 83851
   },
   "contextual_english_candidates": {
     "path": "verb-en-candidates.inc",
-    "sha256": "d0bbf3e66ab020ebf0ae2a8f2f4e3c6146053fade1fc3032c34cdf42db83a00f",
+    "sha256": "fea0b63dec3aafc15b6f4225dda4656cc968a9e850ecf32a27fee4ec5b252f26",
     "bytes": 19138
   }
 }
