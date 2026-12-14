@@ -107,6 +107,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R90] = MD_INPUT_VERSION_C50_R90,
     [MD_INPUT_C50_R91] = MD_INPUT_VERSION_C50_R91,
     [MD_INPUT_C50_R92] = MD_INPUT_VERSION_C50_R92,
+    [MD_INPUT_C50_R93] = MD_INPUT_VERSION_C50_R93,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -2079,6 +2080,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.multiline_natural_text=(c50 && c50_revision>=72u) || (c70 && c70_revision>=74u);
     profile.chat_result_references=grammar>=MD_INPUT_C50_R14;
     profile.conversation_state=(c50 && grammar>=MD_INPUT_C50_R44) || (c70 && c70_revision>=5u);
+    profile.discourse_reference_binding=(c50 && c50_revision>=93u) || (c70 && c70_revision>=7u);
     profile.semantic_organization=(c50 && grammar>=MD_INPUT_C50_R46) || (c70 && c70_revision>=144u);
     profile.exact_text_organization=(c50 && grammar>=MD_INPUT_C50_R47) || (c70 && c70_revision>=145u);
     profile.typed_quantities=(c50 && grammar>=MD_INPUT_C50_R48) || (c70 && c70_revision>=146u);

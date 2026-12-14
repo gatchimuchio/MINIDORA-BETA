@@ -2814,7 +2814,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         if (!md_actor_exchange(s->actor_lease,turn,text,n,&actor_input,replay_decision!=NULL,s->actor_views[turn-1]) ||
             !actor_request(s,turn,n,&input)) return MD_REJECTED;
     } else if (s->actor_lease && !md_actor_turn_available(s->actor_lease,turn)) return MD_REJECTED;
-    else if (st==MD_OK && !document && !structured && profile.surface.c70_revision>=7u)
+    else if (st==MD_OK && !document && !structured && profile.discourse_reference_binding)
         st=md_core_bind_discourse(&s->scope,turn,s->records,&input);
     if (st==MD_OK && s->voice_origin && s->voice_turn==turn &&
         (document || structured || !voice_origin_write(&input,s->voice_origin))) return MD_REJECTED;

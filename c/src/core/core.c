@@ -17732,7 +17732,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         (end < source_len && ((unsigned char)input->source[end] & 0xc0u) == 0x80u))
         return MD_REJECTED;
 
-    if (natural_discourse && input_profile.surface.c70_revision>=7u &&
+    if (natural_discourse && input_profile.discourse_reference_binding &&
         (str_is(&j,field(&j,op,"演算"),"代名詞提示") || str_is(&j,field(&j,op,"演算"),"代名詞照会")))
         return make_judgment(scope,jid,qid,pid,oid,NULL,"確認待ち","DISCOURSE_RELATION_SUBJECT_UNRESOLVED",
                              begin,end,NULL,change,&j,-1,MD_TRUTH_UNKNOWN,NULL,NULL,NULL,decision) ? MD_OK : MD_ERROR;
