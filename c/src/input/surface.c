@@ -538,6 +538,11 @@ static bool english_chat_verb(TokenKind kind)
            kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH;
 }
 
+static bool shared_action_meaning_available(unsigned c50_revision,unsigned c70_revision)
+{
+    return c50_revision>=85u || c70_revision>=99u;
+}
+
 static bool text_revision_action(TokenKind kind,const char *value)
 {
     return kind==CHAT_ACTION && value &&
@@ -553,7 +558,7 @@ static const ChatLexeme *english_chat_action_for_meaning(const char *meaning,
                                                         unsigned c50_revision,unsigned c70_revision)
 {
     if (!meaning) return NULL;
-    bool suru_gloss=c50_revision>=85u;
+    bool suru_gloss=shared_action_meaning_available(c50_revision,c70_revision);
     const ChatLexeme *action=NULL;
     size_t sets=c70_revision>=107u ? 2u : 1u;
     for (size_t set=0;set<sets;++set) {
@@ -760,7 +765,7 @@ static const ChatLexeme *japanese_chat_word(const char *s, size_t n, size_t *con
                 if (shared && english_chat_verb(shared->kind)) {
                     action=shared;
                     matched=frame_bytes;
-                } else if (c50_revision>=85u) {
+                } else if (shared_action_meaning_available(c50_revision,c70_revision)) {
                     const char *meaning=NULL;
                     if (md_language_english_verb_meaning(lemma,strlen(lemma),&meaning)) {
                         action=english_chat_action_for_meaning(meaning,c50_revision,c70_revision);
