@@ -15847,7 +15847,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
         bool contextual=false;
         unsigned contextual_feature=!strcmp(action,"理由") ? MD_LANGUAGE_CONTEXT_REASON_QUESTION :
                                     !strcmp(action,"仕組み") ? MD_LANGUAGE_CONTEXT_MANNER_QUESTION : 0u;
-        if (!definition && contextual_feature && ctx->input_profile->surface.c70_revision >= 166 &&
+        if (!definition && contextual_feature && ctx->input_profile->contextual_topic_answers &&
             ctx->source && ctx->begin<ctx->end && ctx->end<=ctx->source_len &&
             (ctx->input_profile->surface.contextual_question_features&contextual_feature)) {
             MdLanguageContextualAnswer answer={0};

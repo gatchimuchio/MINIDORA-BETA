@@ -325,6 +325,7 @@ typedef struct {
     bool typed_context_source;
     bool legacy_context_source;
     bool topic_source_lookup;
+    bool contextual_topic_answers;
     bool unindexed_topic_lookup;
 } MdInputProfile;
 

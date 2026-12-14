@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 current topic lookup and C70.r166+ now share a profile capability for answering reason and mechanism questions from acquired article text, using the existing contextual answer resolver. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 Structured JSONL and natural requests with source-retrieval capabilities now enter the same Web disclosure check before acquisition. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50 natural Web retrieval now applies the existing disclosure check through `routed_web_retrieval` and `topic_source_lookup` capabilities, so the C50 path does not bypass the shared request-protection step. The standard Windows C17 construction build reached its final code-generation output without reported errors; the wrapper did not capture the process exit code. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
