@@ -4978,7 +4978,7 @@ static bool conversion_action(const Cursor *c,size_t at)
 static bool english_conversion(Cursor c, MdSurface *out)
 {
     bool imperative = take_word(&c,"convert");
-    if (!imperative && c.profile.c70_revision >= 81u) {
+    if (!imperative && (c.profile.c50_revision >= 67u || c.profile.c70_revision >= 81u)) {
         if (conversion_action(&c,c.at)) {
             ++c.at;
             imperative = true;

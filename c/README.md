@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r89 routes operation-classified English conversion requests into the existing typed quantity-conversion parser, so its numeric and unit targets reach the same exact conversion core as question-form requests. Non-quantity format actions continue through the shared chat parser; earlier C50 profiles retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C70.r221 connects multiline natural activity statements on the standard C70 input profile to the shared bilingual event parser before lexical operation parsing. The resulting typed event enters the existing structural candidate resolver; C70.r1-r220 retain their recorded parse contract, and C50 keeps its own versioned route. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r88 routes multiline natural input through the existing shared bilingual event parser before lexical operation parsing. It uses the same context and role resolver as single-line input; earlier C50 profiles and current C70 retain their recorded route. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
