@@ -1998,6 +1998,21 @@ static bool relative_news(const MdJson *request, int op)
     return false;
 }
 
+static bool source_reference_time_needed(const MdInputProfile *profile,const MdJson *request)
+{
+    int body=md_json_get(request,0,"本体");
+    int op=md_json_get(request,body,"操作");
+    const char *operation=text_field(request,op,"演算");
+    if (!operation) return false;
+    if (profile->surface.c70_revision>=3u && relative_news(request,op)) return true;
+    if (!profile->topic_source_lookup || strcmp(operation,"会話")) return false;
+    int target=md_json_get(request,op,"参照");
+    const char *target_kind=text_field(request,target,"種別");
+    const char *function=text_field(request,op,"機能");
+    return (target_kind && !strcmp(target_kind,"話題")) ||
+           (function && !strcmp(function,"定義"));
+}
+
 static bool voice_origin_write(MdInput *input,const MdVoiceOrigin *voice)
 {
     if (strlen(voice->sha256)!=64 || strspn(voice->sha256,"0123456789abcdef")!=64 ||
@@ -2842,24 +2857,11 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
     input.reference_time = NULL;
     char reference_time[21];
-    bool topic_source_candidate=profile.unindexed_topic_lookup && !structured &&
-        strstr(input.request,"話題");
-    if (st==MD_OK && ((profile.surface.c70_revision>=3u && strstr(input.request,"ニュース本文選択")) ||
-                      (profile.surface.c70_revision>=8u && strstr(input.request,"定義")) ||
-                      topic_source_candidate)) {
+    if (st==MD_OK && !structured &&
+        (profile.topic_source_lookup || profile.surface.c70_revision>=3u)) {
         MdJson request_record;
         if (!md_json_parse(&request_record,input.request,strlen(input.request))) return MD_ERROR;
-        int body=md_json_get(&request_record,0,"本体");
-        int op = md_json_get(&request_record,body,"操作");
-        const char *action=text_field(&request_record,op,"機能");
-        int target=md_json_get(&request_record,op,"参照");
-        const char *operation=text_field(&request_record,op,"演算");
-        const char *target_kind=text_field(&request_record,target,"種別");
-        bool topic_source_request=topic_source_candidate && operation && !strcmp(operation,"会話") &&
-                                  target_kind && !strcmp(target_kind,"話題");
-        bool definition_source_request=profile.surface.c70_revision>=8u && action &&
-                                       !strcmp(action,"定義");
-        if (relative_news(&request_record,op) || definition_source_request || topic_source_request) {
+        if (source_reference_time_needed(&profile,&request_record)) {
             if (replay_decision) {
                 MdJson replay_record;
                 if (!md_json_parse(&replay_record,replay_decision,strlen(replay_decision))) return MD_REJECTED;

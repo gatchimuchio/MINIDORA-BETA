@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50 source lookup now derives its reference-time requirement from the shared input capability and typed operation. Definition requests use the same bounded retrieval path as topic requests without a grammar-version or serialized-text substring gate. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r90 lets an ordinary topic question carry a missing local-knowledge need through the shared bounded source retrieval path. The same topic-source capability handles indexed and unindexed terms, with the selected core profile controlling when each capability is available. The standard Windows MSVC C17 construction build is required for this change; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r89 routes operation-classified English conversion requests into the existing typed quantity-conversion parser, so its numeric and unit targets reach the same exact conversion core as question-form requests. Non-quantity format actions continue through the shared chat parser; earlier C50 profiles retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
