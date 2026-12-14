@@ -28,6 +28,7 @@ typedef struct {
     bool role_replacements;
     bool contextual_source_answers;
     bool contextual_dialogue_answers;
+    bool unresolved_candidate_ties;
 } MdSurfaceProfile;
 
 typedef enum {
@@ -162,7 +163,7 @@ typedef struct {
 typedef struct {
     MdSurface clauses[MD_SURFACE_CLAUSES];
     size_t count;
-    bool save_complete, serial_sources;
+    bool save_complete, serial_sources, ambiguous;
 } MdSurfaceDocument;
 
 /* Input is a bounded, validated UTF-8 line. Spans use original byte offsets. */

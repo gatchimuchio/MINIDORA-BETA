@@ -8700,7 +8700,8 @@ static size_t surface_clause_detail(const MdSurface *clause)
 
 static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,SurfaceCandidate *out)
 {
-    if (!document || !out || !document->count || document->count>MD_SURFACE_CLAUSES) return false;
+    if (!document || document->ambiguous || !out || !document->count ||
+        document->count>MD_SURFACE_CLAUSES) return false;
     SurfaceCandidate candidate={.clauses=document->count};
     size_t previous_end=0u;
     for (size_t i=0;i<document->count;++i) {
@@ -8749,6 +8750,152 @@ static bool surface_candidate_prefers_current(const SurfaceCandidate *current,
                                              const MdSurfaceProfile *profile)
 {
     return surface_candidate_compare_profile(current,legacy,profile)>=0;
+}
+
+static bool surface_text_equal(const char *left,const char *right)
+{
+    return left==right || (left && right && !strcmp(left,right));
+}
+
+static bool surface_span_equal(MdSurfaceSpan left,MdSurfaceSpan right)
+{
+    return left.begin==right.begin && left.end==right.end;
+}
+
+static bool surface_chat_span_equal(MdChatSpan left,MdChatSpan right)
+{
+    return left.begin==right.begin && left.end==right.end;
+}
+
+static bool surface_operand_equal(const MdSurfaceOperand *left,const MdSurfaceOperand *right)
+{
+    return !strcmp(left->integer,right->integer) &&
+        surface_span_equal(left->reference,right->reference) &&
+        surface_span_equal(left->unit,right->unit) &&
+        surface_span_equal(left->quantity_span,right->quantity_span) &&
+        surface_span_equal(left->quantity_group,right->quantity_group) &&
+        left->reference_kind==right->reference_kind && surface_text_equal(left->unit_id,right->unit_id);
+}
+
+static bool surface_dialogue_equal(const MdSurfaceDialogueMeaning *left,
+                                   const MdSurfaceDialogueMeaning *right)
+{
+    if (left->kind!=right->kind) return false;
+    switch (left->kind) {
+        case MD_SURFACE_MEANING_NONE: return true;
+        case MD_SURFACE_MEANING_INTERACTION: {
+            const MdLanguageInteraction *a=&left->value.interaction,*b=&right->value.interaction;
+            return a->kind==b->kind && a->subject==b->subject && a->tense==b->tense &&
+                surface_text_equal(a->time,b->time) && surface_text_equal(a->label,b->label) &&
+                surface_text_equal(a->label_english,b->label_english) && a->negative==b->negative &&
+                a->ability==b->ability && a->source_english==b->source_english &&
+                surface_chat_span_equal(a->source,b->source) &&
+                surface_chat_span_equal(a->subject_source,b->subject_source) &&
+                surface_chat_span_equal(a->term_source,b->term_source) &&
+                surface_chat_span_equal(a->counterpart_source,b->counterpart_source) &&
+                surface_chat_span_equal(a->time_source,b->time_source) && a->topic==b->topic;
+        }
+        case MD_SURFACE_MEANING_OBSERVATION: {
+            const MdLanguageObservation *a=&left->value.observation,*b=&right->value.observation;
+            return a->subject==b->subject && a->kind==b->kind && a->tense==b->tense &&
+                surface_text_equal(a->state,b->state) && surface_text_equal(a->time,b->time) &&
+                surface_text_equal(a->state_english,b->state_english) && a->negative==b->negative &&
+                a->source_english==b->source_english && surface_chat_span_equal(a->source,b->source) &&
+                surface_chat_span_equal(a->subject_source,b->subject_source) &&
+                surface_chat_span_equal(a->predicate_source,b->predicate_source) &&
+                surface_chat_span_equal(a->time_source,b->time_source);
+        }
+        case MD_SURFACE_MEANING_GREETING:
+            return left->value.greeting.kind==right->value.greeting.kind &&
+                   left->value.greeting.source_english==right->value.greeting.source_english;
+        default: return false;
+    }
+}
+
+static bool surface_clause_same_meaning(const MdSurface *a,const MdSurface *b)
+{
+#define SAME_SPAN(name) if (!surface_span_equal(a->name,b->name)) return false
+#define SAME_TEXT(name) if (!surface_text_equal(a->name,b->name)) return false
+#define SAME_VALUE(name) if (a->name!=b->name) return false
+    if (a->kind!=b->kind) return false;
+    SAME_TEXT(operation);
+    if (!surface_operand_equal(&a->left,&b->left) || !surface_operand_equal(&a->right,&b->right) ||
+        a->quantity_count!=b->quantity_count || a->quantity_count>MD_SURFACE_QUANTITY_LIMIT) return false;
+    for (size_t i=2u;i<a->quantity_count;++i)
+        if (!surface_operand_equal(&a->quantity_more[i-2u],&b->quantity_more[i-2u])) return false;
+    SAME_SPAN(subject); SAME_SPAN(object); SAME_SPAN(rule_subject); SAME_SPAN(rule_object); SAME_SPAN(rule_variable);
+    if (a->rule_premise_count!=b->rule_premise_count ||
+        a->rule_premise_count>MD_SURFACE_RULE_PREMISE_LIMIT) return false;
+    for (size_t i=0;i<a->rule_premise_count;++i)
+        if (!surface_span_equal(a->rule_premises[i].subject,b->rule_premises[i].subject) ||
+            !surface_span_equal(a->rule_premises[i].object,b->rule_premises[i].object) ||
+            a->rule_premises[i].negative!=b->rule_premises[i].negative) return false;
+    SAME_VALUE(rule_negative); SAME_SPAN(condition); SAME_SPAN(unresolved_condition);
+    SAME_VALUE(negative_relation); SAME_VALUE(negative_request); SAME_VALUE(document_reference);
+    SAME_TEXT(document_media); SAME_VALUE(part_reference); SAME_VALUE(result_part);
+    SAME_VALUE(numeric_selection); SAME_VALUE(table_result_reference); SAME_SPAN(span); SAME_SPAN(temporal);
+    SAME_TEXT(time_kind); SAME_VALUE(after_previous); SAME_VALUE(condition_exception);
+    SAME_VALUE(conversational_followup); SAME_VALUE(object_kind); SAME_VALUE(comparison_kind);
+    SAME_SPAN(comparison); SAME_SPAN(focus); SAME_SPAN(result_pointer); SAME_SPAN(counted_target);
+    SAME_SPAN(quantity_selector); SAME_SPAN(quantity_relation_span); SAME_SPAN(quantity_scope);
+    SAME_VALUE(quantity_relation); SAME_VALUE(unresolved_quantity_goal);
+    SAME_SPAN(unresolved_quantity_span); SAME_SPAN(quantity_property); SAME_SPAN(quantity_topic);
+    SAME_SPAN(conversion_amount); SAME_SPAN(conversion_from); SAME_SPAN(conversion_to);
+    SAME_SPAN(conversion_selector); SAME_VALUE(conversion_source_quantity);
+    SAME_VALUE(conversion_source_judgment); SAME_VALUE(exact_count);
+    if (a->exact_count>MD_SURFACE_QUANTITY_LIMIT) return false;
+    for (size_t i=0;i<a->exact_count;++i)
+        if (!surface_span_equal(a->exact_operands[i],b->exact_operands[i])) return false;
+    SAME_VALUE(persist_quantity_groups); SAME_VALUE(quantity_story); SAME_TEXT(output_locale);
+    SAME_TEXT(output_format); SAME_TEXT(style); SAME_TEXT(amount_kind); SAME_TEXT(referenced_operation);
+    SAME_TEXT(display_issue); SAME_SPAN(unresolved_constraint); SAME_VALUE(preserve_names);
+    SAME_VALUE(preserve_tense); SAME_VALUE(display_limit); SAME_VALUE(amount); SAME_SPAN(question);
+    SAME_SPAN(audience); SAME_SPAN(deadline); SAME_SPAN(purpose); SAME_SPAN(prohibition);
+    SAME_SPAN(message); SAME_SPAN(action); SAME_SPAN(correction_judgment); SAME_SPAN(draft_meta);
+    if (!surface_dialogue_equal(&a->dialogue_meaning,&b->dialogue_meaning)) return false;
+    SAME_TEXT(predicate_id); SAME_VALUE(semantic_role_count);
+    if (a->semantic_role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+    for (size_t i=0;i<a->semantic_role_count;++i)
+        if (!surface_text_equal(a->semantic_roles[i].name,b->semantic_roles[i].name) ||
+            !surface_span_equal(a->semantic_roles[i].source,b->semantic_roles[i].source)) return false;
+    SAME_SPAN(role_question); SAME_SPAN(role_replacement); SAME_TEXT(draft_role);
+    SAME_VALUE(draft_reported); SAME_VALUE(draft_literal_word); SAME_VALUE(save_output);
+    SAME_TEXT(deadline_kind); SAME_TEXT(draft_format); SAME_VALUE(selection);
+    for (size_t i=0;i<sizeof a->fields/sizeof a->fields[0];++i)
+        if (!surface_span_equal(a->fields[i],b->fields[i])) return false;
+    SAME_VALUE(plan.count); SAME_VALUE(plan.deadline_minutes); SAME_VALUE(plan.people);
+    SAME_VALUE(plan.deadline_present); SAME_VALUE(plan.parallel); SAME_VALUE(plan.parallel_present);
+    SAME_VALUE(plan.revision);
+    if (a->plan.count>MD_SURFACE_PLAN_TASK_LIMIT) return false;
+    for (size_t i=0;i<a->plan.count;++i) {
+        const MdSurfacePlanTask *x=&a->plan.tasks[i],*y=&b->plan.tasks[i];
+        if (!surface_span_equal(x->name,y->name) || x->predecessor_count!=y->predecessor_count ||
+            x->predecessor_count>MD_SURFACE_PLAN_TASK_LIMIT || x->duration_minutes!=y->duration_minutes ||
+            x->people!=y->people || x->duration_present!=y->duration_present ||
+            x->people_present!=y->people_present) return false;
+        for (size_t p=0;p<x->predecessor_count;++p)
+            if (!surface_span_equal(x->predecessors[p],y->predecessors[p])) return false;
+    }
+    SAME_TEXT(fiction.genre); SAME_TEXT(fiction.tone); SAME_TEXT(fiction.audience);
+    SAME_TEXT(fiction.voice); SAME_TEXT(fiction.issue); SAME_SPAN(fiction.protagonist);
+    SAME_SPAN(fiction.setting); SAME_VALUE(fiction.prop_count); SAME_VALUE(fiction.sentences);
+    if (a->fiction.prop_count>sizeof a->fiction.props/sizeof a->fiction.props[0]) return false;
+    for (size_t i=0;i<a->fiction.prop_count;++i)
+        if (!surface_span_equal(a->fiction.props[i],b->fiction.props[i])) return false;
+#undef SAME_SPAN
+#undef SAME_TEXT
+#undef SAME_VALUE
+    return true;
+}
+
+static bool surface_document_same_meaning(const MdSurfaceDocument *left,
+                                          const MdSurfaceDocument *right)
+{
+    if (left->count!=right->count || left->save_complete!=right->save_complete ||
+        left->serial_sources!=right->serial_sources || left->count>MD_SURFACE_CLAUSES) return false;
+    for (size_t i=0;i<left->count;++i)
+        if (!surface_clause_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
+    return true;
 }
 
 static bool marked_list(Cursor input,size_t bytes,MdSurfaceDocument *out)
@@ -11567,7 +11714,7 @@ static MdSurfaceWebStatus web_serial_malformed(const char *text,size_t bytes,siz
     if (operands!=1u) return MD_SURFACE_INVALID_WEB_REQUEST;
     bool parsed=profile.c50_revision ? md_surface_parse_profile(text,bytes,profile,out) :
                                       md_surface_parse_c70_r49(text,bytes,out);
-    if (!parsed || out->count<2u || out->clauses[0].kind!=MD_SURFACE_WEB_SOURCE)
+    if (!parsed || out->ambiguous || out->count<2u || out->clauses[0].kind!=MD_SURFACE_WEB_SOURCE)
         return MD_SURFACE_INVALID_WEB_REQUEST;
     for (size_t i=1; i<out->count; ++i)
         if (out->clauses[i].kind==MD_SURFACE_NONE) return MD_SURFACE_INVALID_WEB_REQUEST;
@@ -11876,24 +12023,29 @@ static const SurfaceCapability c70_modern_capabilities[] = {
 
 static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t bytes,
                                        MdSurfaceDocument *best,SurfaceCandidate *best_shape,
-                                       bool *found,const MdSurfaceProfile *profile)
+                                       bool *found,bool *ambiguous,const MdSurfaceProfile *profile)
 {
     SurfaceCandidate shape={0};
     if (!surface_candidate(candidate,bytes,&shape)) return;
-    if (!*found || surface_candidate_compare_profile(&shape,best_shape,profile)>0) {
+    int order=*found ? surface_candidate_compare_profile(&shape,best_shape,profile) : 1;
+    if (!*found || order>0) {
         *best=*candidate;
         *best_shape=shape;
         *found=true;
+        *ambiguous=false;
+    } else if (order==0 && profile->unresolved_candidate_ties &&
+               !surface_document_same_meaning(best,candidate)) {
+        *ambiguous=true;
     }
 }
 
 static void surface_consider_parser(SurfaceCapabilityParser parse,const char *text,size_t bytes,
                                     MdSurfaceDocument *best,SurfaceCandidate *best_shape,
-                                    bool *found,const MdSurfaceProfile *profile)
+                                    bool *found,bool *ambiguous,const MdSurfaceProfile *profile)
 {
     MdSurfaceDocument candidate={0};
     if (parse(text,bytes,&candidate))
-        surface_consider_candidate(&candidate,bytes,best,best_shape,found,profile);
+        surface_consider_candidate(&candidate,bytes,best,best_shape,found,ambiguous,profile);
 }
 
 static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
@@ -11902,9 +12054,9 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
     if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT) return false;
     MdSurfaceDocument best={0},candidate={0};
     SurfaceCandidate best_shape={0};
-    bool found=false;
+    bool found=false,ambiguous=false;
     if (parse_document_versioned(text,bytes,profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&profile);
+        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ambiguous,&profile);
 
     static const struct { bool chat,dialogue; } earlier_profiles[]={
         {false,false},{true,false},{true,true}
@@ -11914,9 +12066,13 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
                                                  earlier_profiles[i].dialogue,0u,0u);
         candidate=(MdSurfaceDocument){0};
         if (parse_document_versioned(text,bytes,earlier,&candidate))
-            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&profile);
+            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ambiguous,&profile);
     }
     if (!found) return false;
+    if (ambiguous) {
+        *out=(MdSurfaceDocument){.ambiguous=true};
+        return true;
+    }
     *out=best;
     return true;
 }
@@ -11931,26 +12087,30 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
 
     MdSurfaceDocument best={0},candidate={0};
     SurfaceCandidate best_shape={0};
-    bool found=false;
+    bool found=false,ambiguous=false;
     if (parse_document_versioned(text,bytes,profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&profile);
+        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ambiguous,&profile);
 
     if (!multiline && revision>=5u) {
         candidate=(MdSurfaceDocument){0};
         if (contextual_selection_surface(text,bytes,revision,&candidate))
-            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&profile);
+            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ambiguous,&profile);
         for (size_t i=0;i<sizeof c70_modern_capabilities/sizeof *c70_modern_capabilities;++i)
             if (revision>=c70_modern_capabilities[i].revision)
                 surface_consider_parser(c70_modern_capabilities[i].parse,text,bytes,
-                                        &best,&best_shape,&found,&profile);
+                                        &best,&best_shape,&found,&ambiguous,&profile);
     }
 
     for (size_t i=0;i<sizeof c70_legacy_capabilities/sizeof *c70_legacy_capabilities;++i)
         if (revision>=c70_legacy_capabilities[i].revision)
             surface_consider_parser(c70_legacy_capabilities[i].parse,text,bytes,
-                                    &best,&best_shape,&found,&profile);
+                                    &best,&best_shape,&found,&ambiguous,&profile);
 
     if (!found) return false;
+    if (ambiguous) {
+        *out=(MdSurfaceDocument){.ambiguous=true};
+        return true;
+    }
     *out=best;
     return true;
 }

@@ -105,6 +105,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R88] = MD_INPUT_VERSION_C50_R88,
     [MD_INPUT_C50_R89] = MD_INPUT_VERSION_C50_R89,
     [MD_INPUT_C50_R90] = MD_INPUT_VERSION_C50_R90,
+    [MD_INPUT_C50_R91] = MD_INPUT_VERSION_C50_R91,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -278,6 +279,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R178] = MD_INPUT_VERSION_C70_R178,
     [MD_INPUT_C70_R220] = MD_INPUT_VERSION_C70_R220,
     [MD_INPUT_C70_R221] = MD_INPUT_VERSION_C70_R221,
+    [MD_INPUT_C70_R222] = MD_INPUT_VERSION_C70_R222,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -384,7 +386,8 @@ static void write_constraints(MdWriter *w, const char *source, const MdSurface *
 }
 
 static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, size_t n,
-                        bool structured, MdInputGrammar grammar, MdInput *input) {
+                        bool structured, MdInputGrammar grammar, const char *recorded_version,
+                        bool force_unresolved, MdInput *input) {
     MdInputProfile profile=md_input_profile(grammar);
     if (!source || n == 0 || n > (structured ? MD_RECORD_LIMIT : MD_TEXT_LIMIT) ||
         !md_utf8_valid(source, n) || memchr(source, '\0', n) ||
@@ -401,7 +404,8 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
 
     MdSurface surface = {0};
     bool extended = false;
-    if (!structured) {
+    if (!structured && force_unresolved) extended=true;
+    else if (!structured) {
         surface.operation = parse_expression(source,n,surface.left.integer,surface.right.integer);
         if (surface.operation) surface.kind = MD_SURFACE_ARITHMETIC;
         else if (grammar != MD_INPUT_LEGACY) extended = md_surface_parse(source,n,&surface);
@@ -413,7 +417,11 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
     md_write(&origin, structured ? ",\"入力種別\":\"構造入力\",\"原文\":" :
                                    ",\"入力種別\":\"自然文\",\"原文\":");
     md_quote_n(&origin, source, n);
-    if (extended) md_write(&origin, ",\"入力版\":\"" MD_INPUT_VERSION "\"");
+    if (extended) {
+        const char *version=recorded_version ? recorded_version : MD_INPUT_VERSION;
+        md_write(&origin,",\"入力版\":");
+        md_quote_n(&origin,version,strlen(version));
+    }
     if (structured && profile.surface.c70_revision>=4u) {
         MdJson request;
         if (!md_json_parse(&request,source,n)) return MD_REJECTED;
@@ -1758,6 +1766,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                                 const MdInputContext *previous_context, MdInput *input) {
     MdInputGrammar grammar=profile->grammar;
     const char *version = input_versions[grammar];
+    if (document->ambiguous)
+        return version ? prepare(scope,turn,source,n,false,grammar,version,true,input) : MD_REJECTED;
     if (document->count==1u && !document->save_complete && !document->serial_sources &&
         document->clauses[0].kind==MD_SURFACE_RELATION_RULE) {
         if (profile->surface.c70_revision<125u) return MD_REJECTED;
@@ -1985,7 +1995,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .draft_role_edits=(c50 && c50_revision>=90u) || (c70 && c70_revision>=84u),
         .role_replacements=(c50 && c50_revision>=90u) || (c70 && c70_revision>=70u),
         .contextual_source_answers=(c50 && c50_revision>=68u) || (c70 && c70_revision>=167u),
-        .contextual_dialogue_answers=(c50 && c50_revision>=41u) || (c70 && c70_revision>=80u)
+        .contextual_dialogue_answers=(c50 && c50_revision>=41u) || (c70 && c70_revision>=80u),
+        .unresolved_candidate_ties=(c50 && c50_revision>=91u) || (c70 && c70_revision>=222u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;
     profile.multiline_natural_text=(c50 && c50_revision>=72u) || (c70 && c70_revision>=74u);
@@ -2060,7 +2071,7 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
                 return prepare_surface(scope,turn,source,n,&document,&profile,previous_context,input);
         }
     }
-    return prepare(scope,turn,source,n,structured,grammar,input);
+    return prepare(scope,turn,source,n,structured,grammar,NULL,false,input);
 }
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
