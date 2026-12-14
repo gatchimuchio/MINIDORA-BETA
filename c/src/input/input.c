@@ -409,7 +409,8 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
     else if (!structured) {
         surface.operation = parse_expression(source,n,surface.left.integer,surface.right.integer);
         if (surface.operation) surface.kind = MD_SURFACE_ARITHMETIC;
-        else if (grammar != MD_INPUT_LEGACY) extended = md_surface_parse(source,n,&surface);
+        else if (grammar != MD_INPUT_LEGACY && !profile.surface.chat && !profile.surface.dialogue)
+            extended = md_surface_parse(source,n,&surface);
     }
     MdWriter origin = {input->origin, 0, sizeof(input->origin), true};
     md_record_start(&origin, "原文", oid, scope);
@@ -2141,7 +2142,8 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
                     if (document.clauses[i].kind == MD_SURFACE_CHAT)
                         return prepare_surface(scope,turn,source,n,&document,&profile,previous_context,input);
             }
-            if (md_surface_parse_document(source,n,&document))
+            if (!profile.surface.chat && !profile.surface.dialogue &&
+                md_surface_parse_document(source,n,&document))
                 return prepare_surface(scope,turn,source,n,&document,&profile,previous_context,input);
         }
     }
