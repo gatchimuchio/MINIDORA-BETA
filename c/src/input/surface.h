@@ -19,6 +19,7 @@ typedef struct {
     unsigned dialogue_revision;
     unsigned c50_revision;
     unsigned c70_revision;
+    bool shared_action_meanings;
     unsigned contextual_question_features;
     const MdLanguageOptions *language_options; /* Borrowed during the active parse. */
     bool chat, dialogue, normalized_dialogue, normalized_greeting, activity_events;

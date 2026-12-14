@@ -1973,6 +1973,8 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
                            c50 && grammar>=MD_INPUT_C50_R2 ? c50_revision : 0u,
         .c50_revision=c50_revision,
         .c70_revision=c70_revision,
+        .shared_action_meanings=(c50 && grammar>=MD_INPUT_C50_R85) ||
+                                (c70 && c70_revision>=99u),
         .contextual_question_features=contextual_questions,
         .chat=c50 || c70,
         .dialogue=c70 || (c50 && grammar>=MD_INPUT_C50_R2),
