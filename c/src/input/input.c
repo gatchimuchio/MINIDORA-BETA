@@ -2148,6 +2148,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.unindexed_topic_lookup=(c50 && grammar>=MD_INPUT_C50_R90) || (c70 && c70_revision>=154u);
     profile.typed_context_source=(c50 && grammar>=MD_INPUT_C50_R69) || (c70 && c70_revision>=162u);
     profile.legacy_context_source=(c50 && grammar>=MD_INPUT_C50_R68) || (c70 && c70_revision>=87u);
+    profile.surface.topic_source_lookup=profile.topic_source_lookup;
     profile.language_data_version=grammar>=MD_INPUT_C50_R5 ? md_language_data_version() : NULL;
     return profile;
 }

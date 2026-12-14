@@ -3204,9 +3204,7 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             }
         }
     }
-    bool topic_source_available=original.profile.c50_revision>=90u ||
-                                original.profile.c70_revision>=161u;
-    if (topic_source_available && !polar_question &&
+    if (original.profile.topic_source_lookup && !polar_question &&
         (!inherited_question || !original.profile.contextual_dialogue_answers) &&
         chat_question_topic(original,out)) return true;
     return false;
