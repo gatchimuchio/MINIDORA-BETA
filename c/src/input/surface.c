@@ -8522,8 +8522,8 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     bool c50_event_first=profile.c50_revision>=86u &&
                          (!multiline || profile.c50_revision>=88u);
-    bool c70_multiline_event_first=profile.c70_revision>=221u && multiline;
-    if ((c50_event_first || c70_multiline_event_first) && profile.activity_events &&
+    bool c70_event_first=profile.c70_revision>=223u;
+    if ((c50_event_first || c70_event_first) && profile.activity_events &&
         dialogue_event_surface(text,bytes,profile.language_options,out))
         return true;
     if (profile.c70_revision>=125u && !multiline) {
