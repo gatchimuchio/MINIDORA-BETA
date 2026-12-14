@@ -2,11 +2,16 @@
 #include "lexicon.h"
 #include "senses.h"
 #include "../internal.h"
+#include "../../data/language/language-data-version.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static bool blank(unsigned char ch);
+
+const char *md_language_data_version(void) {
+    return MD_LANGUAGE_DATA_VERSION;
+}
 
 /* Lexical entries denote roles shared by the two grammars. Inflection,
    argument placement, polarity and temporal qualification are compositional. */

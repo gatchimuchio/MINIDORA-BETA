@@ -32,7 +32,7 @@ C50.r78とC70.r175では、`verb-contextual-role-profiles.inc` が英語見出�
 python data/language/build_modifiers.py data/language/sources/JMdict_b_NG-2026-12-07.gz --sha256 2e1d37f9a6832a2b3e0542c761d1bb568dd89ce598fe8957634408264cc3ea85 --output data/language
 ```
 
-索引はビルド時に組み込み、通常実行と保存再生はローカルのC17資材で完結します。各能力版が参照する索引は固定します。
+索引はビルド時に組み込み、通常実行と保存再生はローカルのC17資材で完結します。判断記録の言語データ版は、全ての言語索引マニフェストから生成した単一IDで固定します。いずれかの索引マニフェストを更新した後は `python data/language/build_language_data_version.py` を実行し、`language-data-version.h` も更新します。実行時にマニフェストやPythonを読み込みません。
 
 ## 更新手順
 

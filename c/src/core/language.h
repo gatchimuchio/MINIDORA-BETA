@@ -6,6 +6,9 @@
 
 bool md_language_letter_or_number(uint32_t codepoint);
 
+/* Stable identity for every compiled input-language data projection. */
+const char *md_language_data_version(void);
+
 /* Return the dictionary lemma only when one registered English verb frame
    uniquely supports the inflected surface form. This is lexical input
    normalization; it does not select a sense or make a core judgment. */

@@ -2002,15 +2002,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.unindexed_topic_lookup=(c50 && grammar>=MD_INPUT_C50_R90) || (c70 && c70_revision>=154u);
     profile.typed_context_source=(c50 && grammar>=MD_INPUT_C50_R69) || (c70 && c70_revision>=162u);
     profile.legacy_context_source=(c50 && grammar>=MD_INPUT_C50_R68) || (c70 && c70_revision>=87u);
-    profile.language_data_version=grammar>=MD_INPUT_C50_R31 ? md_senses_taxonomy_version() :
-                                  grammar>=MD_INPUT_C50_R14 ? md_senses_equivalence_version() :
-                                  grammar>=MD_INPUT_C50_R13 ? md_senses_entry_version() :
-                                  grammar>=MD_INPUT_C50_R12 ? md_senses_fine_version() :
-                                  grammar>=MD_INPUT_C50_R10 ? md_senses_alignment_version() :
-                                  grammar>=MD_INPUT_C50_R8 ? md_senses_morphology_version() :
-                                  grammar>=MD_INPUT_C50_R7 ? md_senses_role_version() :
-                                  grammar>=MD_INPUT_C50_R6 ? md_senses_version() :
-                                  grammar>=MD_INPUT_C50_R5 ? md_lexicon_version() : NULL;
+    profile.language_data_version=grammar>=MD_INPUT_C50_R5 ? md_language_data_version() : NULL;
     return profile;
 }
 
