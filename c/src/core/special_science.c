@@ -5659,8 +5659,9 @@ static bool science_question_intent(ScienceSpan question,MdScienceInputProfile p
         const char *mark=choice_phrase(question,"？");
         if (question.end[-1]=='?' || (mark && mark+strlen("？")==question.end)) return true;
         if (shared_wh_questions &&
-            md_language_wh_question(question.begin,(size_t)(question.end-question.begin),
-                                    grammar_profile,MD_LANGUAGE_CONTEXT_QUESTION_ALL)) return true;
+            (md_language_wh_question(question.begin,(size_t)(question.end-question.begin),
+                                     grammar_profile,MD_LANGUAGE_CONTEXT_QUESTION_ALL) ||
+             md_language_polar_question(question.begin,(size_t)(question.end-question.begin)))) return true;
 
         if (!shared_directives) {
             /* A command inside a quotation or premise is not a direct request. */
