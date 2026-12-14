@@ -512,8 +512,11 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     const char *statement = string_field(j,frame,"発話");
     const char *question = string_field(j,frame,"質問");
     const char *response = string_field(j,frame,"応答");
+    const char *time = string_field(j,frame,"時点");
     if (!act || !topic || !focus || !statement) return false;
     if (!strcmp(act,"近況")) {
+        const char *time_label = time ? md_language_time_label(time,strlen(time),english) : NULL;
+        if (time && !time_label) return false;
         if (english) {
             const char *state=string_field(j,frame,"状態英語");
             const char *tense=string_field(j,frame,"時制");
@@ -527,21 +530,29 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
                 md_write(w,!strcmp(tense,"過去") ? "didn't feel " :
                            !strcmp(tense,"未来") ? "won't feel " : "don't feel ");
                 md_write(w,state);
+                if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". Would you like to say more about the situation?");
             } else if (!strcmp(tense,"過去")) {
                 md_write(w,"You said you felt ");
                 md_write(w,state);
+                if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". Would you like to share more about that?");
             } else if (!strcmp(tense,"未来")) {
                 md_write(w,"You expect to feel ");
                 md_write(w,state);
+                if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". What are you hoping for?");
             } else if (!strcmp(tense,"現在")) {
                 md_write(w,"You mentioned feeling ");
                 md_write(w,state);
+                if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". Would you like to say more about it?");
             } else return false;
         } else {
+            if (time_label) {
+                write_display(w,time_label,DISPLAY_INLINE,false);
+                md_write(w,"、");
+            }
             write_discourse_reference(w,focus,english);
             md_write(w,"なんですね。よければ、そのことについてもう少し聞かせてください。");
         }

@@ -16883,6 +16883,10 @@ static bool write_conversation_event(DecisionDetails *details,const char *act,co
         }
     } else if (observation) {
         if (!observation->state || !observation->state_english) return false;
+        if (observation->time) {
+            md_write(&w,",\"時点\":");
+            md_quote_n(&w,observation->time,strlen(observation->time));
+        }
         md_write(&w,",\"状態\":");
         md_quote_n(&w,observation->state,strlen(observation->state));
         md_write(&w,",\"状態英語\":");
