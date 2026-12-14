@@ -5052,7 +5052,7 @@ static bool english_conversion(Cursor c, MdSurface *out)
 
 static bool japanese_conversion(Cursor c, MdSurface *out)
 {
-    if (c.profile.c70_revision>=82u) {
+    if (c.profile.c50_revision>=85u || c.profile.c70_revision>=82u) {
         Cursor action=c;
         while (action.end>action.at &&
                (action.tokens[action.end-1u].kind==STOP || action.tokens[action.end-1u].kind==QUERY ||
