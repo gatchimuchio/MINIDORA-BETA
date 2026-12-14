@@ -12093,6 +12093,21 @@ static void surface_consider_parser(SurfaceCapabilityParser parse,const char *te
         surface_consider_candidate(&candidate,bytes,best,best_shape,found,ties,profile);
 }
 
+static bool contextual_question_surface(const char *text,size_t bytes,
+                                        const MdSurfaceProfile *profile,MdSurfaceDocument *out)
+{
+    if (!profile || !out || !profile->contextual_dialogue_answers ||
+        !profile->contextual_question_features) return false;
+    bool recognized=md_language_wh_question(text,bytes,MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT,
+                                             profile->contextual_question_features) ||
+        ((profile->contextual_question_features&MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&
+         md_language_polar_question(text,bytes));
+    if (!recognized) return false;
+    *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_CHAT,.span={0,bytes},
+        .operation="文脈回答",.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT}}};
+    return true;
+}
+
 static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
                                       MdSurfaceDocument *out)
 {
@@ -12102,6 +12117,8 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
     bool found=false;
     SurfaceTies ties={0};
     if (parse_document_versioned(text,bytes,profile,&candidate))
+        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+    if (profile.c50_revision>=92u && contextual_question_surface(text,bytes,&profile,&candidate))
         surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
 
     static const struct { bool chat,dialogue; } earlier_profiles[]={
@@ -12136,6 +12153,8 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
     bool found=false;
     SurfaceTies ties={0};
     if (parse_document_versioned(text,bytes,profile,&candidate))
+        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+    if (revision>=224u && contextual_question_surface(text,bytes,&profile,&candidate))
         surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
 
     if (!multiline && revision>=5u) {
