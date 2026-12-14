@@ -8515,7 +8515,9 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
                                      Cursor input,MdSurfaceDocument *out)
 {
     bool multiline=memchr(text,'\n',bytes)!=NULL;
-    if (profile.c50_revision>=86u && profile.activity_events && !multiline &&
+    bool c50_event_first=profile.c50_revision>=86u &&
+                         (!multiline || profile.c50_revision>=88u);
+    if (c50_event_first && profile.activity_events &&
         dialogue_event_surface(text,bytes,profile.language_options,out))
         return true;
     if (profile.c70_revision>=125u && !multiline) {
