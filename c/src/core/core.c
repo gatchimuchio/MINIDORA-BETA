@@ -16883,6 +16883,13 @@ static bool write_conversation_event(DecisionDetails *details,const char *act,co
         }
     } else if (observation) {
         if (!observation->state || !observation->state_english) return false;
+        const char *subject=observation->subject==MD_LANGUAGE_SUBJECT_SPEAKER ? "話者" :
+                            observation->subject==MD_LANGUAGE_SUBJECT_SPEAKER_GROUP ? "話者集団" :
+                            observation->subject==MD_LANGUAGE_SUBJECT_ADDRESSEE ? "聞き手" :
+                            observation->subject==MD_LANGUAGE_SUBJECT_UNSTATED ? "未特定" : NULL;
+        if (!subject) return false;
+        md_write(&w,",\"主語\":");
+        md_quote_n(&w,subject,strlen(subject));
         if (observation->time) {
             md_write(&w,",\"時点\":");
             md_quote_n(&w,observation->time,strlen(observation->time));

@@ -513,8 +513,11 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
     const char *question = string_field(j,frame,"質問");
     const char *response = string_field(j,frame,"応答");
     const char *time = string_field(j,frame,"時点");
+    const char *subject = string_field(j,frame,"主語");
     if (!act || !topic || !focus || !statement) return false;
     if (!strcmp(act,"近況")) {
+        if (subject && strcmp(subject,"未特定") && strcmp(subject,"話者") &&
+            strcmp(subject,"話者集団") && strcmp(subject,"聞き手")) return false;
         const char *time_label = time ? md_language_time_label(time,strlen(time),english) : NULL;
         if (time && !time_label) return false;
         if (english) {
@@ -525,25 +528,29 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
                 (j->nodes[negative].kind!=MD_JSON_TRUE && j->nodes[negative].kind!=MD_JSON_FALSE))
                 return false;
             bool negated=j->nodes[negative].kind==MD_JSON_TRUE;
+            bool group=subject && !strcmp(subject,"話者集団");
+            bool addressee=subject && !strcmp(subject,"聞き手");
+            md_write(w,"You said ");
+            md_write(w,group ? "your group " : addressee ? "I " : "you ");
             if (negated) {
-                md_write(w,"You said you ");
                 md_write(w,!strcmp(tense,"過去") ? "didn't feel " :
-                           !strcmp(tense,"未来") ? "won't feel " : "don't feel ");
+                           !strcmp(tense,"未来") ? "won't feel " :
+                           group ? "doesn't feel " : "don't feel ");
                 md_write(w,state);
                 if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". Would you like to say more about the situation?");
             } else if (!strcmp(tense,"過去")) {
-                md_write(w,"You said you felt ");
+                md_write(w,"felt ");
                 md_write(w,state);
                 if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". Would you like to share more about that?");
             } else if (!strcmp(tense,"未来")) {
-                md_write(w,"You expect to feel ");
+                md_write(w,"will feel ");
                 md_write(w,state);
                 if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". What are you hoping for?");
             } else if (!strcmp(tense,"現在")) {
-                md_write(w,"You mentioned feeling ");
+                md_write(w,group ? "feels " : "feel ");
                 md_write(w,state);
                 if (time_label) { md_write(w," "); md_write(w,time_label); }
                 md_write(w,". Would you like to say more about it?");
@@ -553,6 +560,8 @@ static bool write_discourse(MdWriter *w, const MdJson *j, int block, bool englis
                 write_display(w,time_label,DISPLAY_INLINE,false);
                 md_write(w,"、");
             }
+            if (subject && !strcmp(subject,"話者集団")) md_write(w,"皆さんは");
+            else if (subject && !strcmp(subject,"聞き手")) md_write(w,"私は");
             write_discourse_reference(w,focus,english);
             md_write(w,"なんですね。よければ、そのことについてもう少し聞かせてください。");
         }

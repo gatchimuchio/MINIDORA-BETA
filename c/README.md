@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The ordinary dialogue path now preserves the parsed subject of a shared state through the saved conversation event and renders speaker, group, and addressee perspectives accordingly. Standard construction build is required; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 The shared input profile now carries the bilingual verb-action capability into English and Japanese parsing, including the C50.r85+ and C70.r99+ する gloss boundary. Ambiguous meanings remain unresolved; no grammar-version check is repeated inside the action resolver. The standard Windows MSVC C17 construction build exited 0 after correcting the two legacy tokenizer call sites found by that build. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 The shared verb-frame resolver now uses the specificity of typed subject, object, and recipient evidence to break otherwise-equal contextual candidates. Missing or tied evidence remains unresolved. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
