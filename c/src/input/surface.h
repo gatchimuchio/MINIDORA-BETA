@@ -26,6 +26,7 @@ typedef struct {
     bool draft_role_edits;
     bool role_replacements;
     bool contextual_source_answers;
+    bool contextual_dialogue_answers;
 } MdSurfaceProfile;
 
 typedef enum {

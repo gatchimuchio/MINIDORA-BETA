@@ -15603,8 +15603,7 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
     int type = field(j,target,"種別");
-    if (str_is(j,action,"文脈回答") &&
-        ((ctx->input_profile->core_c50_revision >= 41 && ctx->input_profile->surface.c70_revision < 1) || ctx->input_profile->surface.c70_revision >= 80))
+    if (str_is(j,action,"文脈回答") && ctx->input_profile->surface.contextual_dialogue_answers)
         return contextual_role_answer(ctx,j,op,details,reason);
     if ((ctx->input_profile->surface.c70_revision >= 31) && str_is(j,field(j,display,"形式"),"差分JSON")) {
         if (ctx->parts || !str_is(j,action,"再表示") || !str_is(j,type,"判断") ||
