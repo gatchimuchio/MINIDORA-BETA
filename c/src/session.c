@@ -2009,8 +2009,12 @@ static bool source_reference_time_needed(const MdInputProfile *profile,const MdJ
     int target=md_json_get(request,op,"参照");
     const char *target_kind=text_field(request,target,"種別");
     const char *function=text_field(request,op,"機能");
+    int meaning=md_json_get(request,op,"意味");
+    const char *meaning_kind=text_field(request,meaning,"意味種別");
+    bool typed_question=profile->typed_question_source_lookup && meaning_kind &&
+                        !strcmp(meaning_kind,"質問");
     return (target_kind && !strcmp(target_kind,"話題")) ||
-           (function && !strcmp(function,"定義"));
+           (function && !strcmp(function,"定義")) || typed_question;
 }
 
 static bool voice_origin_write(MdInput *input,const MdVoiceOrigin *voice)

@@ -15558,6 +15558,38 @@ static bool json_string_equal(const MdJson *left,int left_node,const MdJson *rig
                    left->nodes[left_node].text_len);
 }
 
+static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t length,
+                              const char *action,DecisionDetails *details,const char **reason);
+
+static bool typed_question_source_anchor(const RequestContext *ctx,const MdJson *j,int meaning,
+                                        const char **words,size_t *length)
+{
+    int asked=field(j,meaning,"質問役割"), constraints=field(j,meaning,"条件役割");
+    if (!nonempty_string(j,asked) || !kind(j,constraints,MD_JSON_ARRAY)) return false;
+    const char *preferred=str_is(j,asked,"主語") ? "対象" : "主語";
+    int selected=-1, topical=-1;
+    size_t matches=0, topical_matches=0;
+    for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
+        int role=field(j,item,"役割"), value=field(j,item,"値");
+        size_t begin=0,end=0;
+        if (!object_size(j,item,3u) || !nonempty_string(j,role) || !nonempty_string(j,value) ||
+            !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,&begin,&end) ||
+            begin<ctx->begin || begin>=end || end>ctx->end ||
+            j->nodes[value].text_len!=end-begin ||
+            memcmp(j->nodes[value].text,ctx->source+begin,end-begin)) return false;
+        if (str_is(j,role,preferred)) { selected=item; ++matches; }
+        else if (str_is(j,role,"話題")) { topical=item; ++topical_matches; }
+    }
+    if (matches>1u || (!matches && topical_matches!=1u)) return false;
+    if (!matches) selected=topical;
+    int span=field(j,selected,"位置");
+    size_t begin=0,end=0;
+    if (!span_value(j,span,ctx->source,ctx->source_len,&begin,&end)) return false;
+    *words=ctx->source+begin;
+    *length=end-begin;
+    return true;
+}
+
 static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJson *j,int meaning,
                                              DecisionDetails *details,const char **reason,
                                              bool *handled)
@@ -15766,6 +15798,14 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
                 return MD_OK;
             }
         }
+        if (ctx->input_profile->typed_question_source_lookup && typed_question) {
+            const char *anchor=NULL;
+            size_t anchor_length=0;
+            if (typed_question_source_anchor(ctx,j,meaning,&anchor,&anchor_length)) {
+                *reason="CHAT_CONTEXT_UNAVAILABLE";
+                return sourced_topic(ctx,anchor,anchor_length,"質問",details,reason);
+            }
+        }
         *reason="CHAT_CONTEXT_UNAVAILABLE";
         return MD_OK;
     }
@@ -15883,7 +15923,10 @@ static MdStatus evaluate_chat(const RequestContext *ctx, const MdJson *j, int op
         return MD_OK;
     }
     int type = field(j,target,"種別");
-    if (str_is(j,action,"文脈回答") && ctx->input_profile->surface.contextual_dialogue_answers)
+    if (str_is(j,action,"文脈回答") &&
+        (ctx->input_profile->surface.contextual_dialogue_answers ||
+         (ctx->input_profile->typed_question_source_lookup &&
+          str_is(j,field(j,meaning,"意味種別"),"質問"))))
         return contextual_role_answer(ctx,j,op,details,reason);
     if ((ctx->input_profile->surface.c70_revision >= 31) && str_is(j,field(j,display,"形式"),"差分JSON")) {
         if (ctx->parts || !str_is(j,action,"再表示") || !str_is(j,type,"判断") ||
@@ -16099,6 +16142,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
         !ctx->reference_time || !strcmp(heading,ctx->scope->actor) ||
         !strcmp(heading,ctx->scope->conversation)) return MD_OK;
     const char *term=heading;
+    bool role_question=action && !strcmp(action,"質問");
     details->reference_time=ctx->reference_time;
     size_t visible=ctx->turn-1u<ctx->count ? ctx->turn-1u : ctx->count;
     for (size_t i=visible;i;--i) {
@@ -16123,17 +16167,26 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
         if (!found) continue;
         if (!r->active || !reusable_evidence_fresh(ctx,&saved)) break;
         char contextual_answer[MD_LANGUAGE_PIECE_CAP];
+        MdLanguageContextualAnswer contextual_detail={0};
         bool contextual=false;
-        unsigned contextual_feature=!strcmp(action,"理由") ? MD_LANGUAGE_CONTEXT_REASON_QUESTION :
-                                    !strcmp(action,"仕組み") ? MD_LANGUAGE_CONTEXT_MANNER_QUESTION : 0u;
-        if (!definition && contextual_feature && ctx->input_profile->contextual_topic_answers &&
-            ctx->source && ctx->begin<ctx->end && ctx->end<=ctx->source_len &&
-            (ctx->input_profile->surface.contextual_question_features&contextual_feature)) {
-            MdLanguageContextualAnswer answer={0};
-            contextual=md_language_contextual_answer(entry.text,strlen(entry.text),
-                ctx->source+ctx->begin,ctx->end-ctx->begin,contextual_feature,
-                contextual_answer,sizeof contextual_answer,&answer) &&
-                answer.kind==MD_LANGUAGE_CONTEXTUAL_ANSWER_TEXT;
+        if (!definition && role_question && ctx->source && ctx->begin<ctx->end &&
+            ctx->end<=ctx->source_len) {
+            contextual=contextual_answer_text(ctx->knowledge,entry.text,strlen(entry.text),
+                ctx->source+ctx->begin,ctx->end-ctx->begin,
+                ctx->input_profile->surface.contextual_question_features,NULL,
+                contextual_answer,sizeof contextual_answer,&contextual_detail) &&
+                contextual_detail.source_begin<contextual_detail.source_end &&
+                contextual_detail.source_end<=strlen(entry.text);
+        } else {
+            unsigned contextual_feature=!strcmp(action,"理由") ? MD_LANGUAGE_CONTEXT_REASON_QUESTION :
+                                        !strcmp(action,"仕組み") ? MD_LANGUAGE_CONTEXT_MANNER_QUESTION : 0u;
+            if (!definition && contextual_feature && ctx->input_profile->contextual_topic_answers &&
+                ctx->source && ctx->begin<ctx->end && ctx->end<=ctx->source_len &&
+                (ctx->input_profile->surface.contextual_question_features&contextual_feature)) {
+                contextual=contextual_answer_text(ctx->knowledge,entry.text,strlen(entry.text),
+                    ctx->source+ctx->begin,ctx->end-ctx->begin,contextual_feature,NULL,
+                    contextual_answer,sizeof contextual_answer,NULL);
+            }
         }
         char position[100];
         MdWriter w={details->quote,0,sizeof details->quote,true};
@@ -16149,7 +16202,14 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
             md_write(&w,position);
             md_write(&w,",\"原典符号化\":\"JSON文字列\",\"認識種別\":\"資料記載\"}");
         } else {
-            if (contextual) {
+            if (contextual && role_question) {
+                md_write(&w,"{\"種別\":\"一覧\",\"項目\":[{\"種別\":\"文\",\"本文\":");
+                md_quote_n(&w,contextual_answer,strlen(contextual_answer));
+                md_write(&w,"},");
+                quote_block(&w,entry.text,contextual_detail.source_begin,
+                    contextual_detail.source_end,r->id,doc.source->text,false,&saved);
+                md_write(&w,"]}");
+            } else if (contextual) {
                 md_write(&w,"{\"種別\":\"一覧\",\"項目\":[{\"種別\":\"文\",\"本文\":");
                 md_quote_n(&w,contextual_answer,strlen(contextual_answer));
                 md_write(&w,"},");
@@ -16164,7 +16224,9 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
         }
         if (!w.ok) return MD_ERROR;
         details->document_id=r->id;
+        if (role_question && contextual) details->content_id=r->id;
         *reason=definition ? "DEFINITION_FROM_SOURCE" :
+                role_question && contextual ? "CHAT_CONTEXTUAL_ANSWER" :
                 contextual ? "TOPIC_SOURCE_CONTEXTUAL" : "TOPIC_SOURCE_EXCERPT";
         return MD_OK;
     }

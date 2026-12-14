@@ -31,6 +31,7 @@ typedef struct {
     bool typed_context_questions;
     bool unresolved_candidate_ties;
     bool topic_source_lookup;
+    bool typed_question_source_lookup;
 } MdSurfaceProfile;
 
 typedef enum {

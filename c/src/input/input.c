@@ -110,6 +110,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R93] = MD_INPUT_VERSION_C50_R93,
     [MD_INPUT_C50_R94] = MD_INPUT_VERSION_C50_R94,
     [MD_INPUT_C50_R95] = MD_INPUT_VERSION_C50_R95,
+    [MD_INPUT_C50_R96] = MD_INPUT_VERSION_C50_R96,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -2144,11 +2145,13 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.explicit_web_request=(c50 && grammar>=MD_INPUT_C50_R66) || (c70 && c70_revision>=51u);
     profile.routed_web_retrieval=(c50 && grammar>=MD_INPUT_C50_R87) || (c70 && c70_revision>=52u);
     profile.topic_source_lookup=(c50 && grammar>=MD_INPUT_C50_R90) || (c70 && c70_revision>=8u);
+    profile.typed_question_source_lookup=c50 && grammar>=MD_INPUT_C50_R96;
     profile.contextual_topic_answers=(c50 && c50_revision>=90u) || (c70 && c70_revision>=166u);
     profile.unindexed_topic_lookup=(c50 && grammar>=MD_INPUT_C50_R90) || (c70 && c70_revision>=154u);
     profile.typed_context_source=(c50 && grammar>=MD_INPUT_C50_R69) || (c70 && c70_revision>=162u);
     profile.legacy_context_source=(c50 && grammar>=MD_INPUT_C50_R68) || (c70 && c70_revision>=87u);
     profile.surface.topic_source_lookup=profile.topic_source_lookup;
+    profile.surface.typed_question_source_lookup=profile.typed_question_source_lookup;
     profile.language_data_version=grammar>=MD_INPUT_C50_R5 ? md_language_data_version() : NULL;
     return profile;
 }
