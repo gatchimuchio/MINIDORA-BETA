@@ -9039,12 +9039,18 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
 static int discourse_reply_focus(const MdJson *j,int roles)
 {
     if (!kind(j,roles,MD_JSON_ARRAY)) return -1;
+    int focus=-1;
     for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"), value=field(j,item,"値");
-        if (nonempty_string(j,value) && !str_is(j,role,"主語") && !str_is(j,role,"未確定"))
-            return value;
+        if (!nonempty_string(j,value) || str_is(j,role,"主語") || str_is(j,role,"未確定")) continue;
+        if (focus<0) {
+            focus=value;
+            continue;
+        }
+        if (j->nodes[focus].text_len!=j->nodes[value].text_len ||
+            memcmp(j->nodes[focus].text,j->nodes[value].text,j->nodes[value].text_len)!=0) return -1;
     }
-    return -1;
+    return focus;
 }
 
 static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int op,
