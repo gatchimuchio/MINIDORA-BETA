@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+C50.r87 routes natural-language web actions through the existing session permission, receipt, retry and bounded transport path using the input profile's `routed_web_retrieval` capability. Earlier C50 profiles and the existing C70 session route keep their prior behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 C50.r86 sends single-line input through the shared bilingual event parser before lexical operation parsing. A contextually resolved statement reaches the common meaning and role path before an action-shaped verb can claim it; older C50 grammars and current C70 retain their recorded route. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 C50.r85 connects Japanese verbs to the existing shared chat operations through an unambiguous bilingual verb frame and its common Japanese meaning. Productive suru glosses normalize in the same action mapping, so synonym coverage comes from the pinned language data rather than another per-verb route. Earlier C50 grammars and current C70 retain their recorded behavior. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

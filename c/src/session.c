@@ -2877,7 +2877,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     MdWebAccess web_access = {0};
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
     char web_requested[MD_DOCUMENT_SOURCE_LIMIT+1];
-    if (st == MD_OK && (structured || profile.surface.c70_revision>=1u)) {
+    if (st == MD_OK && (structured || profile.routed_web_retrieval ||
+                        profile.surface.c70_revision>=1u)) {
         if (!inspect_web_access(s,input.request,replay_decision,&disclosure,grammar,&web_access,
                                 web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;

@@ -101,6 +101,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R84] = MD_INPUT_VERSION_C50_R84,
     [MD_INPUT_C50_R85] = MD_INPUT_VERSION_C50_R85,
     [MD_INPUT_C50_R86] = MD_INPUT_VERSION_C50_R86,
+    [MD_INPUT_C50_R87] = MD_INPUT_VERSION_C50_R87,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -1987,7 +1988,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.contextual_result_selection=(c50 && grammar>=MD_INPUT_C50_R61) || (c70 && c70_revision>=116u);
     profile.unnumbered_contextual_extraction=(c50 && c50_revision>=80u) || (c70 && c70_revision>=177u);
     profile.explicit_web_request=(c50 && grammar>=MD_INPUT_C50_R66) || (c70 && c70_revision>=51u);
-    profile.routed_web_retrieval=(c50 && grammar>=MD_INPUT_C50_R65) || (c70 && c70_revision>=52u);
+    profile.routed_web_retrieval=(c50 && grammar>=MD_INPUT_C50_R87) || (c70 && c70_revision>=52u);
     profile.typed_context_source=(c50 && grammar>=MD_INPUT_C50_R69) || (c70 && c70_revision>=162u);
     profile.legacy_context_source=(c50 && grammar>=MD_INPUT_C50_R68) || (c70 && c70_revision>=87u);
     profile.language_data_version=grammar>=MD_INPUT_C50_R31 ? md_senses_taxonomy_version() :
