@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+The shared verb-frame resolver now uses the specificity of typed subject, object, and recipient evidence to break otherwise-equal contextual candidates. Missing or tied evidence remains unresolved. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 The C50 dialogue JSONL boundary now accepts only semantic role names from the language layer's canonical enum, keeping emitted and consumed role vocabulary aligned. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Shared language events now carry each parsed participant's complete source span, preserving modifiers and linked nominals for downstream roles; observation subjects use the same span contract. The standard Windows MSVC C17 construction build exited 0. Functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

@@ -2353,7 +2353,7 @@ static unsigned missing_roles(const Clause *c) {
 }
 
 typedef struct {
-    unsigned roles, excluded_readings;
+    unsigned roles, excluded_readings, role_specificity;
 } ClauseEvidence;
 
 typedef struct {
@@ -2367,6 +2367,14 @@ static unsigned clause_choice_missing(const Clause *clause) {
     unsigned absent = missing_roles(clause);
     return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(&clause->subject) ? 1u : 0u) +
            ((absent & ARG_DIRECT) ? 1u : 0u) + ((absent & ~ARG_DIRECT) ? 1u : 0u);
+}
+
+static unsigned clause_role_specificity(RoleConstraint allowed)
+{
+    if (!allowed.types || (allowed.types&MD_SEM_OTHER)) return 0u;
+    unsigned types=allowed.types, count=0u;
+    while (types) { types&=types-1u; ++count; }
+    return count<11u ? 11u-count : 0u;
 }
 
 static void clause_evidence_add(ClauseEvidence *evidence,const Entity *entity,RoleConstraint allowed)
@@ -2391,12 +2399,15 @@ static void clause_evidence_add(ClauseEvidence *evidence,const Entity *entity,Ro
         if (compatible) {
             ++evidence->roles;
             evidence->excluded_readings+=excluded;
+            evidence->role_specificity+=clause_role_specificity(allowed);
         }
         return;
     }
     unsigned types=entity_types(nominal);
-    if ((types & allowed.types & ~MD_SEM_OTHER) && argument_match(entity,allowed)==ROLE_MATCH)
+    if ((types & allowed.types & ~MD_SEM_OTHER) && argument_match(entity,allowed)==ROLE_MATCH) {
         ++evidence->roles;
+        evidence->role_specificity+=clause_role_specificity(allowed);
+    }
 }
 
 static ClauseEvidence clause_choice_evidence(const Clause *clause)
@@ -2416,6 +2427,8 @@ static int clause_evidence_compare(ClauseEvidence left,ClauseEvidence right)
     if (left.roles!=right.roles) return left.roles>right.roles ? 1 : -1;
     if (left.excluded_readings!=right.excluded_readings)
         return left.excluded_readings>right.excluded_readings ? 1 : -1;
+    if (left.role_specificity!=right.role_specificity)
+        return left.role_specificity>right.role_specificity ? 1 : -1;
     return 0;
 }
 
