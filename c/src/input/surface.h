@@ -111,6 +111,7 @@ typedef struct {
 typedef struct {
     MdSurfaceKind kind;
     const char *operation;
+    const char *relation_id;
     MdSurfaceOperand left, right;
     MdSurfaceOperand quantity_more[MD_SURFACE_QUANTITY_LIMIT-2];
     size_t quantity_count;

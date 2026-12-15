@@ -830,7 +830,8 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         return w->ok;
     }
     if (!strcmp(type,"文") || !strcmp(type,"部分文")) {
-        const char *text = string_field(j,block,"本文");
+        const char *text = english ? string_field(j,block,"英語本文") : NULL;
+        if (!text) text = string_field(j,block,"本文");
         if (!text) return false;
         if (!strcmp(type,"部分文")) md_write(w,english ? "[Partial translation] " : "［部分訳］ ");
         write_display(w,text,DISPLAY_PROSE,false);
@@ -1505,6 +1506,12 @@ static void write_knowledge_notes(MdWriter *w, const MdJson *j, int query, bool 
 static bool render_knowledge_value(MdWriter *w, const MdJson *j, int query, int value,
                                    bool english) {
     const char *type = string_field(j,value,"種別");
+    if (type && !strcmp(type,"一覧")) {
+        const char *relation=string_field(j,query,"関係ID");
+        if (relation && !strcmp(relation,"part-of"))
+            md_write(w,english ? "The documented components are:\n" : "資料に基づく構成要素は次のとおりです。\n");
+        return write_sequence(w,j,md_json_get(j,value,"項目"),english,true,0);
+    }
     if (!english || !type || strcmp(type,"定義")) {
         if (!render_value(w,j,value)) return false;
         write_knowledge_notes(w,j,query,english);
@@ -1529,6 +1536,14 @@ static bool write_knowledge_sources(MdWriter *w, const MdJson *j, int sources, i
         if (!url) return false;
         bool duplicate = false;
         for (int p = shown < 0 ? -1 : j->nodes[shown].child; p >= 0; p = j->nodes[p].next) {
+            const char *status = string_field(j,p,"適用");
+            int earlier = md_json_get(j,p,"出所");
+            const char *prior_url = string_field(j,earlier,"URL"), *prior_location = string_field(j,earlier,"箇所");
+            if (status && !strcmp(status,"適用") && prior_url && !strcmp(url,prior_url) &&
+                ((!location && !prior_location) || (location && prior_location && !strcmp(location,prior_location))))
+                duplicate = true;
+        }
+        for (int p = j->nodes[sources].child; p >= 0 && p != i; p = j->nodes[p].next) {
             const char *status = string_field(j,p,"適用");
             int earlier = md_json_get(j,p,"出所");
             const char *prior_url = string_field(j,earlier,"URL"), *prior_location = string_field(j,earlier,"箇所");

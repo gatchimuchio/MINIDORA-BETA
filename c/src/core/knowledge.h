@@ -41,6 +41,9 @@ const char *md_knowledge_generation(const MdKnowledge *knowledge);
 bool md_knowledge_topic(MdKnowledge *knowledge, const char *topic, size_t length,
                         const char *purpose, bool strict_mechanism,
                         char concept[64], char relation[64]);
+/* Resolve a display alias from the same generation-bound vocabulary. */
+bool md_knowledge_concept_alias(MdKnowledge *knowledge, const char *concept, bool english,
+                                char *out, size_t capacity);
 
 /* Resolve an exact scope and counted property to a unique indexed relation.
    An empty unit means scalar cardinality. A nonempty unit must agree with
@@ -65,6 +68,11 @@ MdKnowledgeStatus md_knowledge_lookup(
 MdKnowledgeStatus md_knowledge_lookup_id(
     MdKnowledge *knowledge, const char *id, const char *generation,
     const char *as_of, const char *domain,
+    MdKnowledgeVisit visit, void *context);
+/* Find records whose relation value points to the requested concept. */
+MdKnowledgeStatus md_knowledge_lookup_inverse(
+    MdKnowledge *knowledge, const char *concept, const char *relation,
+    const char *generation, const char *as_of, const char *domain,
     MdKnowledgeVisit visit, void *context);
 
 #endif

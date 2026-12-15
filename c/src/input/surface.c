@@ -132,7 +132,8 @@ static const Lexeme english_c70_r140[] = {
 };
 
 static const Lexeme english_extended[] = {
-    {"it",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
+    {"it",ANAPHOR}, {"its",ANAPHOR}, {"this",ANAPHOR}, {"that",ANAPHOR},
+    {"their",ANAPHOR}, {"his",ANAPHOR}, {"her",ANAPHOR},
     {"these",ANAPHOR}, {"those",ANAPHOR}, {"the",DEFINITE},
     {"previous",LAST}, {"last",LAST}, {"prior",LAST}, {"result",RESULT},
     {"also",ALSO}, {"next",THEN}, {"first",FIRST},
@@ -3055,6 +3056,57 @@ static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
     return chat_body(c,out);
 }
 
+static const char *question_relation_word(Cursor c, size_t at)
+{
+    static const struct { const char *word, *relation; } heads[] = {
+        {"stage","part-of"}, {"step","part-of"}, {"phase","part-of"},
+        {"part","part-of"}, {"component","part-of"}, {"element","part-of"},
+        {"cause","contributing-cause"}, {"reason","contributing-cause"},
+        {"process","prior-process"}, {"mechanism","prior-process"},
+        {"opposite","opposite"},
+        {"段階","part-of"}, {"手順","part-of"}, {"部分","part-of"},
+        {"構成要素","part-of"}, {"要素","part-of"},
+        {"原因","contributing-cause"}, {"理由","contributing-cause"},
+        {"過程","prior-process"}, {"仕組み","prior-process"}
+    };
+    if (at>=c.end) return NULL;
+    MdSurfaceSpan first=c.tokens[at].span;
+    char text[32];
+    size_t length=0u, end=first.begin;
+    for (size_t i=at;i<c.end && i-at<12u;++i) {
+        MdSurfaceSpan span=c.tokens[i].span;
+        if ((i>at && span.begin!=end) || span.end<span.begin ||
+            span.end-span.begin>=sizeof text-length) break;
+        size_t added=span.end-span.begin;
+        memcpy(text+length,c.source+span.begin,added);
+        length+=added;
+        end=span.end;
+        for (size_t h=0;h<sizeof heads/sizeof *heads;++h)
+            if (same_word(text,length,heads[h].word)) return heads[h].relation;
+    }
+    if (length>2u && (same_word(text+length-1u,1u,"s") ||
+                      (length>4u && same_word(text+length-2u,2u,"es")))) {
+        size_t base=same_word(text+length-1u,1u,"s") ? length-1u : length-2u;
+        for (size_t h=0;h<sizeof heads/sizeof *heads;++h)
+            if ((unsigned char)text[0]<0x80u && (unsigned char)heads[h].word[0]<0x80u &&
+                same_word(text,base,heads[h].word)) return heads[h].relation;
+    }
+    return NULL;
+}
+
+static const char *anaphoric_question_relation(Cursor c)
+{
+    if (c.at>=c.end || c.tokens[c.at].kind!=ANAPHOR) return NULL;
+    const char *relation=NULL;
+    for (size_t i=c.at+1u;i<c.end;++i) {
+        const char *candidate=question_relation_word(c,i);
+        if (!candidate) continue;
+        if (relation && strcmp(relation,candidate)) return NULL;
+        relation=candidate;
+    }
+    return relation;
+}
+
 static void surface_attach_question_meaning(const char *source,size_t begin,size_t end,
                                             size_t source_offset,unsigned features,bool enabled,
                                             MdSurface *out)
@@ -3074,7 +3126,13 @@ static bool chat_question_topic(Cursor c,MdSurface *out)
     if (topic.end>topic.at && topic.tokens[topic.end-1u].kind==TOPIC) --topic.end;
     MdSurface candidate=*out;
     candidate.operation="説明";
-    if (!chat_body(topic,&candidate) || candidate.object_kind!=MD_SURFACE_TARGET_TOPIC) return false;
+    candidate.relation_id=NULL;
+    const char *relation=anaphoric_question_relation(topic);
+    if (!chat_body(topic,&candidate)) return false;
+    if (candidate.object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
+        if (!relation) return false;
+        candidate.relation_id=relation;
+    } else if (candidate.object_kind!=MD_SURFACE_TARGET_TOPIC) return false;
     *out=candidate;
     return true;
 }
@@ -3117,6 +3175,27 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
     if (c.profile.dialogue && what && take(&c,CAUSE)) {
         out->operation = "理由";
         return chat_question_body(c,interrogative,out);
+    }
+    if (what && c.at<c.end && token_is(&c,c.at,"are")) {
+        Cursor relation_target=c;
+        ++relation_target.at;
+        const char *relation=anaphoric_question_relation(relation_target);
+        if (relation) {
+            out->operation="説明";
+            out->relation_id=relation;
+            out->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            return true;
+        }
+    }
+    if (interrogative && original.at<original.end &&
+        original.tokens[original.at].kind==ANAPHOR) {
+        const char *relation=anaphoric_question_relation(original);
+        if (relation) {
+            out->operation="説明";
+            out->relation_id=relation;
+            out->object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            return true;
+        }
     }
     if (take(&c,WHAT_IS) || (what && take(&c,COPULA))) {
         out->operation = "定義";
@@ -8940,6 +9019,7 @@ bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
 #define SAME_VALUE(name) if (a->name!=b->name) return false
     if (a->kind!=b->kind) return false;
     SAME_TEXT(operation);
+    SAME_TEXT(relation_id);
     if (!surface_operand_equal(&a->left,&b->left) || !surface_operand_equal(&a->right,&b->right) ||
         a->quantity_count!=b->quantity_count || a->quantity_count>MD_SURFACE_QUANTITY_LIMIT) return false;
     for (size_t i=2u;i<a->quantity_count;++i)
@@ -12258,6 +12338,25 @@ static bool contextual_question_surface(const char *text,size_t bytes,
 {
     if (!profile || !out || !profile->contextual_dialogue_answers ||
         !profile->contextual_question_features) return false;
+    Token tokens[TOKEN_LIMIT];
+    bool dialogue_r3=profile->dialogue && profile->dialogue_revision>=3u;
+    bool dialogue_r4=profile->dialogue && profile->dialogue_revision>=4u;
+    bool dialogue_r13=profile->dialogue && profile->dialogue_revision>=13u;
+    size_t count=tokenize_versioned(text,bytes,tokens,true,profile->chat,profile->dialogue,
+                                    dialogue_r3,dialogue_r4,dialogue_r13,
+                                    profile->c50_revision,profile->c70_revision,
+                                    profile->shared_action_meanings);
+    if (count && tokens[0].kind==ANAPHOR && tokens[count-1u].kind==QUERY) {
+        Cursor cursor={.source=text,.tokens=tokens,.end=count,.enhanced=true,.profile=*profile};
+        --cursor.end;
+        const char *relation=anaphoric_question_relation(cursor);
+        if (relation) {
+            *out=(MdSurfaceDocument){.count=1,.clauses={{.kind=MD_SURFACE_CHAT,.span={0,bytes},
+                .operation="説明",.relation_id=relation,
+                .object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT}}};
+            return true;
+        }
+    }
     bool recognized=md_language_wh_question(text,bytes,MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT,
                                              profile->contextual_question_features) ||
         ((profile->contextual_question_features&MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&

@@ -16016,7 +16016,28 @@ typedef struct {
     const char *judgment_id;
 } TopicAnchor;
 
-static MdStatus context_topic(const RequestContext *ctx, TopicAnchor *topic) {
+static MdStatus context_topic_record(const MdRecorded *entry, TopicAnchor *topic) {
+    if (!entry || entry->kind!=MD_SAVE_JUDGMENT || !topic) return MD_OK;
+    const char *wire=md_record_wire(entry);
+    MdJson record;
+    if (!wire || !md_json_parse(&record,wire,strlen(wire))) return MD_ERROR;
+    topic->judgment_id=entry->id;
+    int grounding=field(&record,field(&record,0,"本体"),"知識照会");
+    int concept=field(&record,grounding,"概念ID");
+    if (!nonempty_string(&record,concept)) return MD_OK;
+    size_t length=record.nodes[concept].text_len;
+    if (length>=sizeof topic->text) return MD_OK;
+    memcpy(topic->text,record.nodes[concept].text,length);
+    topic->text[length]='\0';
+    topic->length=length;
+    return MD_OK;
+}
+
+static MdStatus context_topic(const RequestContext *ctx, const char *id, TopicAnchor *topic) {
+    if (id) {
+        const MdRecorded *entry=latest_judgment(ctx,id);
+        return entry ? context_topic_record(entry,topic) : MD_REJECTED;
+    }
     size_t visible = ctx->count < ctx->turn ? ctx->count : ctx->turn-1;
     for (size_t i = visible; i; --i) {
         const MdRecorded *entry = &ctx->records[i-1];
@@ -16248,7 +16269,8 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
                                DecisionDetails *details, const char **reason) {
     int target = field(j,op,"参照"), display = field(j,op,"表示");
     int action = field(j,op,"機能"), lang = field(j,display,"言語");
-    if (!object_size(j,op,4) || !kind(j,display,MD_JSON_OBJECT) ||
+    int relation_field=field(j,op,"関係ID");
+    if (!object_size(j,op,4u+(size_t)(relation_field>=0)) || !kind(j,display,MD_JSON_OBJECT) ||
         (lang >= 0 && !str_is(j,lang,"ja") && !str_is(j,lang,"en"))) return MD_REJECTED;
     if (!object_size(j,display,lang >= 0 ? 1u : 0u)) {
         if (!(ctx->input_profile->core_c50_revision >= 3)) return MD_REJECTED;
@@ -16258,8 +16280,23 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
     const char *words = topic->text;
     size_t length = topic->length;
     if (topic->length) {
-        if (!object_size(j,target,1)) return MD_REJECTED;
+        int reference_id=field(j,target,"識別");
+        bool unnamed=object_size(j,target,1) && str_is(j,field(j,target,"種別"),"判断");
+        bool named=object_size(j,target,2) && str_is(j,field(j,target,"種別"),"判断") &&
+                   topic->judgment_id && nonempty_string(j,reference_id) &&
+                   !strcmp(j->nodes[reference_id].text,topic->judgment_id);
+        if (!unnamed && !named) return MD_REJECTED;
         use_judgment(details,topic->judgment_id);
+    } else if (relation_field>=0) {
+        int reference_id=field(j,target,"識別");
+        bool unnamed=object_size(j,target,1) && str_is(j,field(j,target,"種別"),"判断");
+        bool named=object_size(j,target,2) && str_is(j,field(j,target,"種別"),"判断") &&
+                   topic->judgment_id && nonempty_string(j,reference_id) &&
+                   !strcmp(j->nodes[reference_id].text,topic->judgment_id);
+        if (!unnamed && !named) return MD_REJECTED;
+        if (topic->judgment_id) use_judgment(details,topic->judgment_id);
+        *reason=ctx->knowledge ? "KNOWLEDGE_TOPIC_UNAVAILABLE" : "KNOWLEDGE_NOT_CONFIGURED";
+        return MD_OK;
     } else {
         size_t begin, end;
         if (!object_size(j,target,2) ||
@@ -16274,12 +16311,28 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         return ctx->input_profile->topic_source_lookup && !topic->length ?
                sourced_topic(ctx,words,length,j->nodes[action].text,details,reason) : MD_OK;
     }
-    if (!md_knowledge_topic(ctx->knowledge,words,length,j->nodes[action].text,(ctx->input_profile->core_c50_revision >= 13),concept,relation)) {
+    bool inverse_relation=false;
+    if (relation_field>=0) {
+        const MdJsonNode *requested_node=&j->nodes[relation_field];
+        const char *requested=requested_node->text;
+        size_t requested_length=requested_node->text_len;
+        if (requested_node->kind!=MD_JSON_STRING || !topic->length || !requested ||
+            memchr(requested,'\0',requested_length) || length>=64u || requested_length>=64u ||
+            !md_identifier(words,length) || !md_identifier(requested,requested_length)) return MD_REJECTED;
+        memcpy(concept,words,length);
+        concept[length]='\0';
+        memcpy(relation,requested,requested_length);
+        relation[requested_length]='\0';
+        inverse_relation=!strcmp(requested,"part-of");
+    } else if (!md_knowledge_topic(ctx->knowledge,words,length,j->nodes[action].text,
+                                   (ctx->input_profile->core_c50_revision >= 13),concept,relation)) {
         *reason = "KNOWLEDGE_TOPIC_UNAVAILABLE";
         return ctx->input_profile->topic_source_lookup && !topic->length ?
                sourced_topic(ctx,words,length,j->nodes[action].text,details,reason) : MD_OK;
     }
-    MdStatus st = ground_topic(ctx->knowledge,concept,relation,grounded);
+    MdStatus st = inverse_relation ? md_ground_knowledge_inverse(ctx->knowledge,concept,relation,
+                                      NULL,NULL,NULL,grounded) :
+                                    ground_topic(ctx->knowledge,concept,relation,grounded);
     *reason = grounded->reason;
     if (st==MD_OK && ctx->input_profile->topic_source_lookup && !topic->length &&
         !grounded->adopted && !strcmp(*reason,"KNOWLEDGE_UNKNOWN")) {
@@ -18456,6 +18509,10 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         int verb = field(j,op,"機能"), ref = field(j,op,"参照");
         bool topic_action = str_is(j,verb,"定義") || str_is(j,verb,"説明") ||
                             str_is(j,verb,"理由") || str_is(j,verb,"仕組み");
+        int ref_id=field(j,ref,"識別");
+        bool relation_followup=field(j,op,"関係ID")>=0 &&
+                               str_is(j,field(j,ref,"種別"),"判断") &&
+                               (ref_id<0 || nonempty_string(j,ref_id));
         if (context->input_profile->surface.c70_revision >= 125) {
             int peer=field(j,op,"比較先");
             /* The generic question parser uses an unnamed history slot. */
@@ -18470,12 +18527,16 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         bool explanation_followup = (context->input_profile->core_c50_revision >= 20) && str_is(j,verb,"説明") &&
                                     str_is(j,field(j,field(j,op,"表示"),"文体"),"詳細");
         TopicAnchor anchor = {0};
+        bool contextual_reference=str_is(j,field(j,ref,"種別"),"判断") &&
+                                  (ref_id<0 || relation_followup);
         if (!explanation_followup && (context->input_profile->core_c50_revision >= 3) && topic_action && !context->bound_id && !context->changed_judgments &&
-            str_is(j,field(j,ref,"種別"),"判断") && field(j,ref,"識別") < 0) {
-            MdStatus looked_up = context_topic(context,&anchor);
+            contextual_reference) {
+            const char *named_id=relation_followup && ref_id>=0 ? j->nodes[ref_id].text : NULL;
+            MdStatus looked_up = context_topic(context,named_id,&anchor);
             if (looked_up != MD_OK) return looked_up;
         }
-        bool topical = anchor.length || ((context->input_profile->core_c50_revision >= 2) && topic_action &&
+        bool topical = anchor.length || (relation_followup && topic_action) ||
+                       ((context->input_profile->core_c50_revision >= 2) && topic_action &&
                                          (str_is(j,field(j,ref,"種別"),"話題") ||
                                           ((context->input_profile->surface.c70_revision >= 89) &&
                                            str_is(j,field(j,ref,"種別"),"原文"))));

@@ -635,6 +635,48 @@ static bool exact_topic(MdKnowledge *knowledge, const char *topic, size_t length
     return true;
 }
 
+bool md_knowledge_concept_alias(MdKnowledge *knowledge, const char *concept, bool english,
+                                char *out, size_t capacity)
+{
+    if (!knowledge || !key_valid(concept) || !out || capacity<2u) return false;
+    out[0]='\0';
+    long length;
+    if (!alias_header(knowledge->aliases,"minidora-topic-alias-v1",knowledge->generation,&length))
+        return false;
+    char best[ALIAS_TEXT_LIMIT+1]={0};
+    char line[ALIAS_LINE_LIMIT];
+    size_t rows=0;
+    while (fgets(line,sizeof line,knowledge->aliases)) {
+        if (++rows>ALIAS_ROWS_LIMIT || !complete_alias_line(line)) return false;
+        char *label=strchr(line,'\t');
+        if (!label) return false;
+        *label++='\0';
+        char *id=strchr(label,'\t');
+        if (!id) return false;
+        *id++='\0';
+        if (!key_valid(id)) return false;
+        if (!strcmp(line,"role")) {
+            if (!legacy_topic_role(label)) return false;
+            continue;
+        }
+        if (strcmp(line,"alias")) return false;
+        char normalized[ALIAS_TEXT_LIMIT+1];
+        if (!topic_key(label,strlen(label),normalized) || strcmp(normalized,label)) return false;
+        if (strcmp(id,concept)) continue;
+        bool non_ascii=false;
+        for (const unsigned char *p=(const unsigned char *)label;*p;++p)
+            if (*p>=0x80u) { non_ascii=true; break; }
+        if (english==non_ascii) continue;
+        size_t label_size=strlen(label), best_size=strlen(best);
+        if (label_size>best_size || (label_size==best_size && strcmp(label,best)<0))
+            memcpy(best,label,label_size+1u);
+    }
+    if (!feof(knowledge->aliases) || ferror(knowledge->aliases) ||
+        ftell(knowledge->aliases)!=length || !*best || strlen(best)>=capacity) return false;
+    memcpy(out,best,strlen(best)+1u);
+    return true;
+}
+
 /* Spellings missing from the topic pack's ordinary definition aliases.
  * They only identify a unit; an applicable ratio still has to be proved. */
 typedef struct { const char *id, *symbol, *alternate, *ja, *en, *plural; } UnitName;
@@ -886,6 +928,61 @@ static MdKnowledgeStatus lookup(MdKnowledge *knowledge, const char *concept,
     return result;
 }
 
+typedef struct {
+    const char *concept;
+    MdKnowledgeVisit visit;
+    void *context;
+    bool matched;
+} InverseVisit;
+
+static bool visit_inverse_row(void *opaque, const char *bytes, size_t offset, size_t length,
+                              MdKnowledgeStatus applicability)
+{
+    InverseVisit *inverse=opaque;
+    MdJson json;
+    if (!md_json_parse(&json,bytes,length)) return false;
+    int body=field_object(&json,0,"本体");
+    int value=field_object(&json,body,"値");
+    if (!field_is(&json,value,"種別","概念") ||
+        !field_is(&json,value,"識別",inverse->concept)) return true;
+    inverse->matched=true;
+    return inverse->visit(inverse->context,bytes,offset,length,applicability);
+}
+
+static MdKnowledgeStatus lookup_inverse(MdKnowledge *knowledge,const char *concept,
+                                        const char *relation,const char *generation,
+                                        const char *as_of,const char *domain,
+                                        MdKnowledgeVisit visit,void *context)
+{
+    if (!knowledge) return MD_KNOW_IO;
+    if (!key_valid(concept) || !key_valid(relation) || !visit ||
+        (generation && !key_valid(generation)) || (as_of && !valid_date(as_of)) ||
+        (domain && !key_valid(domain))) return MD_KNOW_INVALID;
+    if (generation && strcmp(knowledge->generation,generation)) return MD_KNOW_OUT_OF_SCOPE;
+    if (!domain) domain="general";
+    MdKnowledgeStatus result=MD_KNOW_UNKNOWN;
+    size_t matches=0;
+    for (size_t at=0;at<knowledge->evidence_count;++at) {
+        IndexRow row;
+        MdKnowledgeStatus read=read_index(knowledge,at,&row);
+        if (read!=MD_KNOW_OK) return read;
+        if (strcmp(row.relation,relation)) continue;
+        InverseVisit inverse={concept,visit,context,false};
+        MdKnowledgeStatus status=visit_row(knowledge,&row,as_of,domain,visit_inverse_row,&inverse);
+        if (!inverse.matched) {
+            if (status==MD_KNOW_IO || status==MD_KNOW_INVALID || status==MD_KNOW_LIMIT) return status;
+            continue;
+        }
+        if (matches==MATCH_LIMIT) return MD_KNOW_LIMIT;
+        ++matches;
+        if (status!=MD_KNOW_OK && status!=MD_KNOW_EXPIRED && status!=MD_KNOW_OUT_OF_SCOPE)
+            return status;
+        if (result==MD_KNOW_UNKNOWN || status==MD_KNOW_OK ||
+            (result==MD_KNOW_EXPIRED && status==MD_KNOW_OUT_OF_SCOPE)) result=status;
+    }
+    return result;
+}
+
 MdKnowledgeStatus md_knowledge_lookup(
     MdKnowledge *knowledge, const char *concept, const char *relation,
     const char *generation, const char *as_of, const char *domain,
@@ -901,4 +998,12 @@ MdKnowledgeStatus md_knowledge_lookup_id(
 {
     if (!key_valid(id)) return MD_KNOW_INVALID;
     return lookup(knowledge, NULL, NULL, id, generation, as_of, domain, visit, context);
+}
+
+MdKnowledgeStatus md_knowledge_lookup_inverse(
+    MdKnowledge *knowledge,const char *concept,const char *relation,
+    const char *generation,const char *as_of,const char *domain,
+    MdKnowledgeVisit visit,void *context)
+{
+    return lookup_inverse(knowledge,concept,relation,generation,as_of,domain,visit,context);
 }

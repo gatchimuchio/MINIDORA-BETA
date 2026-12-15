@@ -231,6 +231,114 @@ MdStatus md_ground_knowledge(MdKnowledge *pack, const MdJson *request, int opera
     return MD_OK;
 }
 
+typedef struct {
+    Candidates evidence;
+    MdWriter items;
+    char identifiers[16][64];
+    size_t count;
+    bool label_missing;
+} InverseItems;
+
+static bool collect_inverse_item(void *opaque,const char *wire,size_t offset,size_t length,
+                                 MdKnowledgeStatus applicability)
+{
+    InverseItems *inverse=opaque;
+    MdJson json;
+    if (!md_json_parse(&json,wire,length)) {
+        inverse->evidence.invalid=true;
+        return false;
+    }
+    int body=md_json_get(&json,0,"本体");
+    const char *concept=named(&json,body,"概念ID");
+    if (!concept || !md_identifier(concept,strlen(concept))) {
+        inverse->evidence.invalid=true;
+        return false;
+    }
+    size_t matches=inverse->evidence.matches;
+    if (!collect(&inverse->evidence,wire,offset,length,applicability)) return false;
+    if (inverse->evidence.matches==matches) return true;
+    for (size_t i=0;i<inverse->count;++i)
+        if (!strcmp(inverse->identifiers[i],concept)) return true;
+    if (inverse->count==sizeof inverse->identifiers/sizeof *inverse->identifiers) return false;
+    char japanese[201],english[201];
+    if (!md_knowledge_concept_alias(inverse->evidence.pack,concept,false,japanese,sizeof japanese) ||
+        !md_knowledge_concept_alias(inverse->evidence.pack,concept,true,english,sizeof english)) {
+        inverse->label_missing=true;
+        return false;
+    }
+    if (inverse->count) md_write(&inverse->items,",");
+    md_write(&inverse->items,"{\"種別\":\"文\",\"本文\":");
+    md_quote_n(&inverse->items,japanese,strlen(japanese));
+    md_write(&inverse->items,",\"英語本文\":");
+    md_quote_n(&inverse->items,english,strlen(english));
+    md_write(&inverse->items,"}");
+    if (!inverse->items.ok) return false;
+    memcpy(inverse->identifiers[inverse->count],concept,strlen(concept)+1u);
+    ++inverse->count;
+    return true;
+}
+
+MdStatus md_ground_knowledge_inverse(MdKnowledge *pack,const char *concept,const char *relation,
+                                     const char *generation,const char *as_of,const char *domain,
+                                     MdGrounding *grounding)
+{
+    if (!grounding || !concept || !relation || !md_identifier(concept,strlen(concept)) ||
+        !md_identifier(relation,strlen(relation))) return MD_REJECTED;
+    grounding->concept=concept;
+    grounding->relation=relation;
+    grounding->generation=generation ? generation : (pack ? md_knowledge_generation(pack) : NULL);
+    grounding->adopted=false;
+    grounding->conditions_unresolved=false;
+    grounding->value[0]='\0';
+    InverseItems inverse={0};
+    inverse.evidence.grounding=grounding;
+    inverse.evidence.pack=pack;
+    inverse.evidence.date=as_of;
+    inverse.evidence.domain=domain;
+    inverse.evidence.sources=(MdWriter){grounding->sources,0,sizeof grounding->sources,true};
+    md_write(&inverse.evidence.sources,"[");
+    char value[sizeof grounding->value];
+    MdWriter items={value,0,sizeof value,true};
+    md_write(&items,"{\"種別\":\"一覧\",\"項目\":[");
+    inverse.items=items;
+    MdKnowledgeStatus status;
+    if (!pack) {
+        grounding->reason="KNOWLEDGE_NOT_CONFIGURED";
+        md_write(&inverse.evidence.sources,"]");
+        return MD_OK;
+    }
+    if (!grounding->generation || strcmp(grounding->generation,md_knowledge_generation(pack))) {
+        status=MD_KNOW_OUT_OF_SCOPE;
+    } else {
+        status=md_knowledge_lookup_inverse(pack,concept,relation,grounding->generation,
+                                           as_of,domain,collect_inverse_item,&inverse);
+    }
+    if (inverse.label_missing || inverse.evidence.invalid) status=MD_KNOW_INVALID;
+    if (status==MD_KNOW_OK && !inverse.evidence.matches) status=MD_KNOW_OUT_OF_SCOPE;
+    if (status==MD_KNOW_OK && inverse.count) {
+        md_write(&inverse.items,"]}");
+        if (inverse.items.ok) memcpy(grounding->value,value,inverse.items.len+1u);
+        else status=MD_KNOW_LIMIT;
+    }
+    if (status==MD_KNOW_IO || status==MD_KNOW_INVALID || status==MD_KNOW_LIMIT) {
+        inverse.evidence.sources=(MdWriter){grounding->sources,0,sizeof grounding->sources,true};
+        md_write(&inverse.evidence.sources,"[");
+        grounding->value[0]='\0';
+    }
+    md_write(&inverse.evidence.sources,"]");
+    if (!inverse.evidence.sources.ok) {
+        memcpy(grounding->sources,"[]",3);
+        grounding->value[0]='\0';
+        grounding->reason="KNOWLEDGE_RESOURCE_LIMIT";
+        return MD_OK;
+    }
+    grounding->reason=status==MD_KNOW_OUT_OF_SCOPE && inverse.evidence.condition_unknown ?
+                       "KNOWLEDGE_CONDITIONS_UNRESOLVED" : reason(status);
+    grounding->adopted=status==MD_KNOW_OK && !inverse.evidence.conflict && inverse.evidence.matches!=0;
+    grounding->conditions_unresolved=inverse.evidence.condition_unknown;
+    return MD_OK;
+}
+
 void md_write_grounding(MdWriter *w, const MdGrounding *grounding) {
     md_write(w,",\"知識照会\":{\"概念ID\":");
     md_quote_n(w,grounding->concept,strlen(grounding->concept));

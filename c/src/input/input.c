@@ -1067,6 +1067,10 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
                                  const MdInputProfile *profile) {
     md_write(w,"\"目的\":\"会話応答\",\"対象\":\"意味対象\",\"操作\":{\"演算\":\"会話\",\"機能\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
+    if (clause->relation_id) {
+        md_write(w,",\"関係ID\":");
+        md_quote_n(w,clause->relation_id,strlen(clause->relation_id));
+    }
     write_dialogue_meaning(w,source,clause,profile->language.interaction_modalities);
     md_write(w,",\"参照\":");
     if (deps->chat_result) {
