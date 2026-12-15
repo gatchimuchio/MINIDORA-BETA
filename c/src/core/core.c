@@ -16309,7 +16309,7 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
                    !strcmp(j->nodes[reference_id].text,topic->judgment_id);
         if (!unnamed && !named) return MD_REJECTED;
         use_judgment(details,topic->judgment_id);
-    } else if (relation_field>=0) {
+    } else if (relation_field>=0 && str_is(j,field(j,target,"種別"),"判断")) {
         int reference_id=field(j,target,"識別");
         bool unnamed=object_size(j,target,1) && str_is(j,field(j,target,"種別"),"判断");
         bool named=object_size(j,target,2) && str_is(j,field(j,target,"種別"),"判断") &&
@@ -16321,7 +16321,10 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         return MD_OK;
     } else {
         size_t begin, end;
+        bool topic_reference=str_is(j,field(j,target,"種別"),"話題") ||
+                             str_is(j,field(j,target,"種別"),"原文");
         if (!object_size(j,target,2) ||
+            (relation_field>=0 && !topic_reference) ||
             !span_value(j,field(j,target,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
             begin < ctx->begin || end > ctx->end) return MD_REJECTED;
         words = ctx->source+begin;
@@ -16338,11 +16341,20 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         const MdJsonNode *requested_node=&j->nodes[relation_field];
         const char *requested=requested_node->text;
         size_t requested_length=requested_node->text_len;
-        if (requested_node->kind!=MD_JSON_STRING || !topic->length || !requested ||
+        if (requested_node->kind!=MD_JSON_STRING || !requested ||
             memchr(requested,'\0',requested_length) || length>=64u || requested_length>=64u ||
-            !md_identifier(words,length) || !md_identifier(requested,requested_length)) return MD_REJECTED;
-        memcpy(concept,words,length);
-        concept[length]='\0';
+            !md_identifier(requested,requested_length)) return MD_REJECTED;
+        if (topic->length) {
+            if (!md_identifier(words,length)) return MD_REJECTED;
+            memcpy(concept,words,length);
+            concept[length]='\0';
+        } else {
+            char alias_relation[64];
+            if (!md_knowledge_topic(ctx->knowledge,words,length,"説明",false,concept,alias_relation)) {
+                *reason="KNOWLEDGE_TOPIC_UNAVAILABLE";
+                return MD_OK;
+            }
+        }
         memcpy(relation,requested,requested_length);
         relation[requested_length]='\0';
         inverse_relation=!strcmp(requested,"part-of");

@@ -3056,7 +3056,7 @@ static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
     return chat_body(c,out);
 }
 
-static const char *question_relation_word(Cursor c, size_t at)
+static const char *question_relation_word(Cursor c,size_t at,size_t *past,MdSurfaceSpan *match)
 {
     static const struct { const char *word, *relation; } heads[] = {
         {"stage","part-of"}, {"step","part-of"}, {"phase","part-of"},
@@ -3064,15 +3064,28 @@ static const char *question_relation_word(Cursor c, size_t at)
         {"cause","contributing-cause"}, {"reason","contributing-cause"},
         {"process","prior-process"}, {"mechanism","prior-process"},
         {"opposite","opposite"},
-        {"段階","part-of"}, {"手順","part-of"}, {"部分","part-of"},
+        {"段階","part-of"}, {"手順","part-of"}, {"部分","part-of"}, {"一部","part-of"},
         {"構成要素","part-of"}, {"要素","part-of"},
         {"原因","contributing-cause"}, {"理由","contributing-cause"},
         {"過程","prior-process"}, {"仕組み","prior-process"}
     };
     if (at>=c.end) return NULL;
     MdSurfaceSpan first=c.tokens[at].span;
+    if (first.end>=first.begin) {
+        size_t first_length=first.end-first.begin;
+        for (size_t h=0;h<sizeof heads/sizeof *heads;++h) {
+            size_t head_length=strlen(heads[h].word);
+            if ((unsigned char)heads[h].word[0]>=0x80u && first_length>=head_length &&
+                !memcmp(c.source+first.end-head_length,heads[h].word,head_length)) {
+                if (past) *past=at+1u;
+                if (match) *match=(MdSurfaceSpan){first.end-head_length,first.end};
+                return heads[h].relation;
+            }
+        }
+    }
     char text[32];
     size_t length=0u, end=first.begin;
+    size_t matched_end=at;
     for (size_t i=at;i<c.end && i-at<12u;++i) {
         MdSurfaceSpan span=c.tokens[i].span;
         if ((i>at && span.begin!=end) || span.end<span.begin ||
@@ -3081,15 +3094,32 @@ static const char *question_relation_word(Cursor c, size_t at)
         memcpy(text+length,c.source+span.begin,added);
         length+=added;
         end=span.end;
-        for (size_t h=0;h<sizeof heads/sizeof *heads;++h)
-            if (same_word(text,length,heads[h].word)) return heads[h].relation;
+        matched_end=i+1u;
+        for (size_t h=0;h<sizeof heads/sizeof *heads;++h) {
+            if (same_word(text,length,heads[h].word)) {
+                if (past) *past=matched_end;
+                if (match) *match=(MdSurfaceSpan){end-length,end};
+                return heads[h].relation;
+            }
+            size_t head_length=strlen(heads[h].word);
+            if ((unsigned char)heads[h].word[0]>=0x80u && length>head_length &&
+                !memcmp(text+length-head_length,heads[h].word,head_length)) {
+                if (past) *past=matched_end;
+                if (match) *match=(MdSurfaceSpan){end-head_length,end};
+                return heads[h].relation;
+            }
+        }
     }
     if (length>2u && (same_word(text+length-1u,1u,"s") ||
                       (length>4u && same_word(text+length-2u,2u,"es")))) {
         size_t base=same_word(text+length-1u,1u,"s") ? length-1u : length-2u;
         for (size_t h=0;h<sizeof heads/sizeof *heads;++h)
             if ((unsigned char)text[0]<0x80u && (unsigned char)heads[h].word[0]<0x80u &&
-                same_word(text,base,heads[h].word)) return heads[h].relation;
+                same_word(text,base,heads[h].word)) {
+                if (past) *past=matched_end;
+                if (match) *match=(MdSurfaceSpan){end-length,end};
+                return heads[h].relation;
+            }
     }
     return NULL;
 }
@@ -3099,12 +3129,81 @@ static const char *anaphoric_question_relation(Cursor c)
     if (c.at>=c.end || c.tokens[c.at].kind!=ANAPHOR) return NULL;
     const char *relation=NULL;
     for (size_t i=c.at+1u;i<c.end;++i) {
-        const char *candidate=question_relation_word(c,i);
+        const char *candidate=question_relation_word(c,i,NULL,NULL);
         if (!candidate) continue;
         if (relation && strcmp(relation,candidate)) return NULL;
         relation=candidate;
     }
     return relation;
+}
+
+static bool chat_relation_question_topic(Cursor c,MdSurface *out)
+{
+    const char *relation=NULL;
+    MdSurfaceSpan marker={0};
+    for (size_t i=c.at;i<c.end;++i) {
+        size_t past=i;
+        MdSurfaceSpan found={0};
+        const char *candidate=question_relation_word(c,i,&past,&found);
+        if (!candidate) continue;
+        if (relation) return false;
+        relation=candidate;
+        marker=found;
+        i=past-1u;
+    }
+    if (!relation) return false;
+    size_t begin=c.tokens[c.at].extent.begin;
+    size_t end=c.tokens[c.end-1u].extent.end;
+    if (marker.begin<begin || marker.end>end) return false;
+    bool prefix=true;
+    for (size_t i=c.at;i<c.end;++i) {
+        if (c.tokens[i].extent.begin<marker.begin && c.tokens[i].extent.end>marker.begin) {
+            prefix=false;
+            break;
+        }
+        if (c.tokens[i].extent.end>marker.begin) break;
+        TokenKind kind=c.tokens[i].kind;
+        if (kind!=ARTICLE && kind!=DEFINITE && kind!=WHAT && kind!=WHICH) { prefix=false; break; }
+    }
+    size_t topic_begin=begin,topic_end=end;
+    if (prefix) {
+        topic_begin=marker.end;
+        while (topic_begin<topic_end && (c.source[topic_begin]==' ' || c.source[topic_begin]=='\t')) ++topic_begin;
+        static const char *const links[]={"of","in","の"};
+        for (size_t i=0;i<sizeof links/sizeof *links;++i) {
+            size_t length=strlen(links[i]);
+            if (topic_end-topic_begin>=length && !memcmp(c.source+topic_begin,links[i],length)) {
+                topic_begin+=length;
+                break;
+            }
+        }
+        while (topic_begin<topic_end && (c.source[topic_begin]==' ' || c.source[topic_begin]=='\t')) ++topic_begin;
+        static const char *const articles[]={"the","an","a"};
+        for (size_t i=0;i<sizeof articles/sizeof *articles;++i) {
+            size_t length=strlen(articles[i]);
+            if (topic_end-topic_begin>length && !memcmp(c.source+topic_begin,articles[i],length) &&
+                (c.source[topic_begin+length]==' ' || c.source[topic_begin+length]=='\t')) {
+                topic_begin+=length;
+                while (topic_begin<topic_end && (c.source[topic_begin]==' ' || c.source[topic_begin]=='\t')) ++topic_begin;
+                break;
+            }
+        }
+    } else if (marker.end==end) {
+        topic_end=marker.begin;
+        while (topic_end>topic_begin && (c.source[topic_end-1u]==' ' || c.source[topic_end-1u]=='\t')) --topic_end;
+        if (topic_end-topic_begin>=3u && !memcmp(c.source+topic_end-3u,"の",3u)) topic_end-=3u;
+        for (size_t i=c.at;i<c.end && c.tokens[i].extent.end<=topic_begin;++i)
+            if (c.tokens[i].kind==ARTICLE || c.tokens[i].kind==DEFINITE) topic_begin=c.tokens[i].extent.end;
+        while (topic_begin<topic_end && (c.source[topic_begin]==' ' || c.source[topic_begin]=='\t')) ++topic_begin;
+    } else return false;
+    if (topic_begin>=topic_end) return false;
+    MdSurface candidate=*out;
+    candidate.operation="説明";
+    candidate.relation_id=relation;
+    candidate.object=(MdSurfaceSpan){topic_begin,topic_end};
+    candidate.object_kind=MD_SURFACE_TARGET_TOPIC;
+    *out=candidate;
+    return true;
 }
 
 static void surface_attach_question_meaning(const char *source,size_t begin,size_t end,
@@ -3205,6 +3304,7 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
             return true;
         }
+        if (chat_relation_question_topic(c,out)) return true;
         return chat_body(c,out);
     }
     if (what && take(&c,DO) &&
@@ -3221,6 +3321,7 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             return true;
         }
         out->operation = "定義";
+        if (chat_relation_question_topic(c,out)) return true;
         return c.at < c.end && chat_body(c,out);
     }
     size_t question_begin=original.at<original.end ? original.tokens[original.at].extent.begin : 0u;
@@ -3256,6 +3357,7 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         c.end -= 2;
         if (c.tokens[c.end-1].kind == TERM_OF || c.tokens[c.end-1].kind == TOPIC) --c.end;
         out->operation = "定義";
+        if (chat_relation_question_topic(c,out)) return true;
         return c.at < c.end && chat_body(c,out);
     }
     if (original.profile.contextual_dialogue_answers ||
@@ -3282,8 +3384,9 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
     }
     if (original.profile.topic_source_lookup &&
         (!original.profile.typed_question_source_lookup || !typed_question) &&
-        !polar_question && (!inherited_question || !original.profile.contextual_dialogue_answers) &&
-        chat_question_topic(original,out)) return true;
+        !polar_question && (!inherited_question || !original.profile.contextual_dialogue_answers)) {
+        if (chat_relation_question_topic(c,out) || chat_question_topic(original,out)) return true;
+    }
     return false;
 }
 
@@ -8926,7 +9029,8 @@ static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,Sur
                               strcmp(clause->operation,"説明");
             size_t meaning=(clause->dialogue_meaning.kind!=MD_SURFACE_MEANING_NONE)+
                            (clause->predicate_id!=NULL)+(clause->semantic_role_count!=0u)+
-                           surface_span_present(clause->question)+focused_chat;
+                           surface_span_present(clause->question)+focused_chat+
+                           2u*(clause->relation_id!=NULL);
             if (meaning>candidate.semantic_evidence) candidate.semantic_evidence=meaning;
         }
         previous_end=clause->span.end;
@@ -9861,6 +9965,15 @@ bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument
             for (size_t at=line.begin;at<line.end;++at)
                 if (text[at]=='\n' || text[at]=='?' || (line.end-at>=3u &&
                     (!memcmp(text+at,"。",3u) || !memcmp(text+at,"？",3u)))) return false;
+            Token relation_token={.kind=NAME,.span=line,.extent=line};
+            Cursor relation_topic={.source=text,.tokens=&relation_token,.end=1u};
+            MdSurface relation_clause={0};
+            if (chat_relation_question_topic(relation_topic,&relation_clause)) {
+                relation_clause.kind=MD_SURFACE_CHAT;
+                relation_clause.span=(MdSurfaceSpan){0,bytes};
+                *out=(MdSurfaceDocument){.count=1,.clauses={relation_clause}};
+                return true;
+            }
             *out=(MdSurfaceDocument){0};out->count=1;
             out->clauses[0]=(MdSurface){.kind=MD_SURFACE_CHAT,.span={0,bytes},.operation="定義",
                 .object_kind=MD_SURFACE_TARGET_TOPIC,.object=line};
