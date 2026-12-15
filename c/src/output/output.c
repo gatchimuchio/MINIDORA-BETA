@@ -2383,7 +2383,7 @@ static char *render_wide_document(const char *json,size_t size,bool envelope,boo
     } else {
         /* A large sealed result can expand into repeated citations and visible
            control escapes. Keep its output capacity independent of wire size. */
-        size_t output_cap=6u*size+TEXT_CAP;
+        size_t output_cap=MD_STRUCTURED_DISPLAY_EXPANSION*size+TEXT_CAP;
         if (output_cap<=MD_BINARY_OUTPUT_LIMIT) output_cap=MD_BINARY_OUTPUT_LIMIT+1u;
         char *output=malloc(output_cap);
         if (!output) goto release;

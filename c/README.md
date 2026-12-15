@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Structured-proof display requests now use the shared renderer's finite report budget instead of a separate 24,000-character ceiling. The serialized report remains bounded by `MD_STRUCTURED_REPORT_LIMIT`, and rendered output remains bounded by the renderer allocation. The Windows MSVC C17 construction build exited 0 and produced `minidora.lib` and `minidora.exe`. CLI display, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 Free-text translation activation is now represented once in the shared surface input profile for C50.r42 and C70.r114, and the ordinary parser consumes that capability at each translation entry. The translator and cross-sentence role resolver remain the common downstream path. The Windows MSVC C17 construction build exited 0; functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 An ordinary request that follows a generic unresolved-intent clarification now records that question as answered at the shared judgment-save boundary, including direct and nested evaluation paths. This closes the state link only; C50, C60, and C70 remain OPEN. The standard Windows MSVC C17 construction build is required; functional checks, QC, and QA remain NOT_RUN.

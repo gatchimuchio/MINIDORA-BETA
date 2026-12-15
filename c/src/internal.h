@@ -16,6 +16,11 @@
 #define MD_QUANTITY_TERM_LIMIT 8
 #define MD_REL_DOCUMENT_PREMISES 8
 #define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
+/* Wide-document display can expand a report up to sixfold, plus the fixed
+   workspace used by the renderer. Keep requested character budgets in range. */
+#define MD_STRUCTURED_DISPLAY_EXPANSION 6u
+#define MD_STRUCTURED_DISPLAY_LIMIT \
+    (MD_STRUCTURED_REPORT_LIMIT * MD_STRUCTURED_DISPLAY_EXPANSION + 2u * MD_WIRE_CAP - 1u)
 #define MD_DOCUMENT_FIELD_REPORT "document-fields.jsonl"
 #define MD_CHECKSUM64_INITIAL UINT64_C(14695981039346656037)
 

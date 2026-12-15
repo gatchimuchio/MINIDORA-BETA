@@ -12631,7 +12631,7 @@ static MdStatus evaluate_scoped_relation(const RequestContext *ctx,const MdJson 
             return MD_REJECTED;
         if (limit>=0) {
             size_t maximum;
-            if (!nonnegative_index(j,limit,24000u,&maximum) || maximum<100u) return MD_REJECTED;
+            if (!nonnegative_index(j,limit,MD_STRUCTURED_DISPLAY_LIMIT,&maximum) || maximum<100u) return MD_REJECTED;
             if (!(ctx->input_profile->surface.c70_revision >= 30)) {
                 *reason="RELATION_DOCUMENT_DISPLAY_BUDGET_UNAVAILABLE";
                 return MD_OK;
