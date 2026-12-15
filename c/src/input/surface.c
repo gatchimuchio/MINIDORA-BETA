@@ -12125,8 +12125,8 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
         candidate->clauses[0].span.begin==selection->best.clauses[0].span.begin &&
         candidate->clauses[candidate->count-1u].span.end==
             selection->best.clauses[selection->best.count-1u].span.end;
-    bool same_scope=same_input_range && shape.clauses==selection->best_shape.clauses &&
-        shape.known==selection->best_shape.known && shape.typed==selection->best_shape.typed;
+    /* Segmentation and detail scores are not evidence for choosing between meanings. */
+    bool same_scope=same_input_range;
     if (same_scope && profile->unresolved_candidate_ties) {
         if (selection->ties.count>1u || selection->ties.truncated) {
             surface_ties_add(&selection->ties,candidate);
