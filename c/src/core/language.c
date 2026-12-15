@@ -7359,6 +7359,7 @@ typedef struct {
 
 struct MdLanguageContextualQuestion {
     ParsedConversationStatement followup;
+    const SentenceNode *asked_node;
     MdLanguageOptions grammar;
     MdLanguageGrammarProfile contextual_profile;
     unsigned contextual_questions, role;
@@ -7403,6 +7404,49 @@ static bool parse_conversation_statement(const char *source, size_t bytes,
                 (particle_at(out->input,at,language_groups[i].open) ||
                  particle_at(out->input,at,language_groups[i].close))) return false;
     return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
+}
+
+static const SentenceNode *conversation_question_node(const ParsedConversationStatement *parsed,
+                                                      const char *source,
+                                                      size_t source_bytes,
+                                                      MdChatSpan *condition,
+                                                      bool *unsupported_condition)
+{
+    if (condition) *condition=(MdChatSpan){0};
+    if (unsupported_condition) *unsupported_condition=false;
+    if (!parsed || !source || !parsed->sentence.count) return NULL;
+    size_t index=0u;
+    bool conditioned=false;
+    for (size_t depth=0u;depth<LANGUAGE_GROUP_LIMIT;++depth) {
+        if (index>=parsed->sentence.count) return NULL;
+        const SentenceNode *node=&parsed->sentence.nodes[index];
+        if (node->join>=JOIN_IF) {
+            if (conditioned || node->first>=parsed->sentence.count ||
+                node->second>=parsed->sentence.count) {
+                if (unsupported_condition) *unsupported_condition=true;
+                return NULL;
+            }
+            const SentenceNode *qualifier=&parsed->sentence.nodes[node->first];
+            if (!qualifier->source.text || !qualifier->source.bytes) {
+                if (unsupported_condition) *unsupported_condition=true;
+                return NULL;
+            }
+            if (condition) {
+                *condition=absolute_span(source,qualifier->source);
+                if (condition->begin>=condition->end || condition->end>source_bytes) {
+                    if (unsupported_condition) *unsupported_condition=true;
+                    return NULL;
+                }
+            }
+            conditioned=true;
+            index=node->second;
+            continue;
+        }
+        if (node->join!=JOIN_NONE || node->mood!=QUESTION || node->opaque) return NULL;
+        return node;
+    }
+    if (unsupported_condition) *unsupported_condition=conditioned;
+    return NULL;
 }
 
 static MdLanguageOptions meaning_grammar(bool strict_role_proof,bool verb_argument_profiles,
@@ -8088,9 +8132,18 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
         free(parsed);
         return NULL;
     }
-    const Clause *asked=parsed->parsed_followup &&
-        parsed->followup.sentence.nodes[0].mood==QUESTION ?
-        &parsed->followup.sentence.nodes[0].clause : NULL;
+    MdChatSpan structural_condition={0};
+    bool unsupported_condition=false;
+    parsed->asked_node=parsed->parsed_followup ?
+        conversation_question_node(&parsed->followup,parsed->parse_source,parse_bytes,
+                                   &structural_condition,&unsupported_condition) : NULL;
+    if (unsupported_condition) {
+        free(parsed);
+        return NULL;
+    }
+    if (parsed->condition.begin==parsed->condition.end)
+        parsed->condition=structural_condition;
+    const Clause *asked=parsed->asked_node ? &parsed->asked_node->clause : NULL;
     parsed->inherited_predicate=!dialogue_clause_has_predicate(asked);
     if (!asked && !parsed->followup.input.bytes) {
         free(parsed);
@@ -8163,9 +8216,11 @@ bool md_language_polar_question(const char *source,size_t bytes)
         clause[clause_bytes+1u]='\0';
         complete=parse_conversation_statement(clause,clause_bytes+1u,&grammar,&parsed);
     }
-    if (!complete || parsed.sentence.count!=1u) return false;
-    const SentenceNode *node=&parsed.sentence.nodes[0];
-    return !node->grouped && !node->opaque && node->join==JOIN_NONE &&
+    if (!complete) return false;
+    bool unsupported_condition=false;
+    const SentenceNode *node=conversation_question_node(&parsed,source,bytes,NULL,
+                                                         &unsupported_condition);
+    return node && !unsupported_condition && !node->grouped && !node->opaque &&
            direct_polar_question_clause(&node->clause);
 }
 
@@ -8190,8 +8245,8 @@ bool md_language_contextual_answer_with_question(
         !contextual_question || !safe_source(statement,statement_bytes)) return false;
     MdLanguageOptions grammar=contextual_question->grammar;
     const ParsedConversationStatement *followup=&contextual_question->followup;
-    const Clause *asked=contextual_question->parsed_followup &&
-        followup->sentence.nodes[0].mood==QUESTION ? &followup->sentence.nodes[0].clause : NULL;
+    const Clause *asked=contextual_question->asked_node ?
+        &contextual_question->asked_node->clause : NULL;
     MdLanguageGrammarProfile contextual_profile=contextual_question->contextual_profile;
     unsigned contextual_questions=contextual_question->contextual_questions;
     bool inherited_predicate=contextual_question->inherited_predicate;
@@ -9068,9 +9123,7 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
     MdLanguageContextualQuestion *parsed=md_language_contextual_question_open(
         question,question_bytes,contextual_questions);
     if (!parsed) return false;
-    const Clause *asked=parsed->parsed_followup &&
-        parsed->followup.sentence.nodes[0].mood==QUESTION ?
-        &parsed->followup.sentence.nodes[0].clause : NULL;
+    const Clause *asked=parsed->asked_node ? &parsed->asked_node->clause : NULL;
     if (parsed->polar_question && asked && asked->verb && asked->verb->en &&
         (contextual_questions & MD_LANGUAGE_CONTEXT_POLAR_QUESTION)) {
         MdLanguageQuestionMeaning result={
@@ -9456,9 +9509,8 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
     if (!recognized && (contextual_questions & MD_LANGUAGE_CONTEXT_INHERITED_ROLE_QUESTION)) {
         MdLanguageContextualQuestion *followup=md_language_contextual_question_open(source,bytes,
                                                                                     contextual_questions);
-        const Clause *clause=followup && followup->parsed_followup &&
-            followup->followup.sentence.nodes[0].mood==QUESTION ?
-            &followup->followup.sentence.nodes[0].clause : NULL;
+        const Clause *clause=followup && followup->asked_node ?
+            &followup->asked_node->clause : NULL;
         recognized=followup && (followup->utterance_content ||
             (followup->inherited_predicate &&
              dialogue_inherited_role_question(clause,followup->contextual_profile,
