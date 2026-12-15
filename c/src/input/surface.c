@@ -12121,6 +12121,20 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
 {
     SurfaceCandidate shape={0};
     if (!surface_candidate(candidate,bytes,&shape)) return;
+    bool same_scope=selection->found && shape.clauses==selection->best_shape.clauses &&
+        shape.known==selection->best_shape.known && shape.typed==selection->best_shape.typed &&
+        shape.coverage==selection->best_shape.coverage;
+    if (same_scope && profile->unresolved_candidate_ties) {
+        if (selection->ties.count>1u || selection->ties.truncated) {
+            surface_ties_add(&selection->ties,candidate);
+            return;
+        }
+        if (!surface_document_same_meaning(&selection->best,candidate)) {
+            surface_ties_add(&selection->ties,&selection->best);
+            surface_ties_add(&selection->ties,candidate);
+            return;
+        }
+    }
     int order=selection->found ?
         surface_candidate_compare_profile(&shape,&selection->best_shape,profile) : 1;
     if (!selection->found || order>0) {
