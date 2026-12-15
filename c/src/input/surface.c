@@ -12112,32 +12112,51 @@ static const SurfaceCapability c70_modern_capabilities[] = {
     {126u,md_surface_parse_c70_r126}
 };
 
+typedef struct {
+    MdSurfaceDocument best;
+    SurfaceCandidate best_shape;
+    SurfaceTies ties;
+    bool found;
+} SurfaceSelection;
+
 static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t bytes,
-                                       MdSurfaceDocument *best,SurfaceCandidate *best_shape,
-                                       bool *found,SurfaceTies *ties,const MdSurfaceProfile *profile)
+                                       SurfaceSelection *selection,
+                                       const MdSurfaceProfile *profile)
 {
     SurfaceCandidate shape={0};
     if (!surface_candidate(candidate,bytes,&shape)) return;
-    int order=*found ? surface_candidate_compare_profile(&shape,best_shape,profile) : 1;
-    if (!*found || order>0) {
-        *best=*candidate;
-        *best_shape=shape;
-        *found=true;
-        *ties=(SurfaceTies){0};
+    int order=selection->found ?
+        surface_candidate_compare_profile(&shape,&selection->best_shape,profile) : 1;
+    if (!selection->found || order>0) {
+        selection->best=*candidate;
+        selection->best_shape=shape;
+        selection->found=true;
+        selection->ties=(SurfaceTies){0};
     } else if (order==0 && profile->unresolved_candidate_ties &&
-               !surface_document_same_meaning(best,candidate)) {
-        surface_ties_add(ties,best);
-        surface_ties_add(ties,candidate);
+               !surface_document_same_meaning(&selection->best,candidate)) {
+        surface_ties_add(&selection->ties,&selection->best);
+        surface_ties_add(&selection->ties,candidate);
     }
 }
 
 static void surface_consider_parser(SurfaceCapabilityParser parse,const char *text,size_t bytes,
-                                    MdSurfaceDocument *best,SurfaceCandidate *best_shape,
-                                    bool *found,SurfaceTies *ties,const MdSurfaceProfile *profile)
+                                    SurfaceSelection *selection,
+                                    const MdSurfaceProfile *profile)
 {
     MdSurfaceDocument candidate={0};
     if (parse(text,bytes,&candidate))
-        surface_consider_candidate(&candidate,bytes,best,best_shape,found,ties,profile);
+        surface_consider_candidate(&candidate,bytes,selection,profile);
+}
+
+static bool surface_selection_finish(MdSurfaceDocument *out,const SurfaceSelection *selection)
+{
+    if (!selection->found) return false;
+    if (selection->ties.count>1u || selection->ties.truncated) {
+        surface_ties_result(out,&selection->ties);
+        return true;
+    }
+    *out=selection->best;
+    return true;
 }
 
 static bool contextual_question_surface(const char *text,size_t bytes,
@@ -12162,14 +12181,12 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
                                       MdSurfaceDocument *out)
 {
     if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT) return false;
-    MdSurfaceDocument best={0},candidate={0};
-    SurfaceCandidate best_shape={0};
-    bool found=false;
-    SurfaceTies ties={0};
+    MdSurfaceDocument candidate={0};
+    SurfaceSelection selection={0};
     if (parse_document_versioned(text,bytes,profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+        surface_consider_candidate(&candidate,bytes,&selection,&profile);
     if (profile.c50_revision>=92u && contextual_question_surface(text,bytes,&profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+        surface_consider_candidate(&candidate,bytes,&selection,&profile);
 
     static const struct { bool chat,dialogue; } earlier_profiles[]={
         {false,false},{true,false},{true,true}
@@ -12179,15 +12196,9 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
                                                  earlier_profiles[i].dialogue,0u,0u);
         candidate=(MdSurfaceDocument){0};
         if (parse_document_versioned(text,bytes,earlier,&candidate))
-            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+            surface_consider_candidate(&candidate,bytes,&selection,&profile);
     }
-    if (!found) return false;
-    if (ties.count>1u || ties.truncated) {
-        surface_ties_result(out,&ties);
-        return true;
-    }
-    *out=best;
-    return true;
+    return surface_selection_finish(out,&selection);
 }
 
 static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
@@ -12198,37 +12209,28 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
 
-    MdSurfaceDocument best={0},candidate={0};
-    SurfaceCandidate best_shape={0};
-    bool found=false;
-    SurfaceTies ties={0};
+    MdSurfaceDocument candidate={0};
+    SurfaceSelection selection={0};
     if (parse_document_versioned(text,bytes,profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+        surface_consider_candidate(&candidate,bytes,&selection,&profile);
     if (revision>=224u && contextual_question_surface(text,bytes,&profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+        surface_consider_candidate(&candidate,bytes,&selection,&profile);
 
     if (!multiline && revision>=5u) {
         candidate=(MdSurfaceDocument){0};
         if (contextual_selection_surface(text,bytes,revision,&candidate))
-            surface_consider_candidate(&candidate,bytes,&best,&best_shape,&found,&ties,&profile);
+            surface_consider_candidate(&candidate,bytes,&selection,&profile);
         for (size_t i=0;i<sizeof c70_modern_capabilities/sizeof *c70_modern_capabilities;++i)
             if (revision>=c70_modern_capabilities[i].revision)
                 surface_consider_parser(c70_modern_capabilities[i].parse,text,bytes,
-                                        &best,&best_shape,&found,&ties,&profile);
+                                        &selection,&profile);
     }
 
     for (size_t i=0;i<sizeof c70_legacy_capabilities/sizeof *c70_legacy_capabilities;++i)
         if (revision>=c70_legacy_capabilities[i].revision)
             surface_consider_parser(c70_legacy_capabilities[i].parse,text,bytes,
-                                    &best,&best_shape,&found,&ties,&profile);
-
-    if (!found) return false;
-    if (ties.count>1u || ties.truncated) {
-        surface_ties_result(out,&ties);
-        return true;
-    }
-    *out=best;
-    return true;
+                                    &selection,&profile);
+    return surface_selection_finish(out,&selection);
 }
 
 static bool parse_c70_capabilities(const SurfaceCapability *capabilities,size_t count,
