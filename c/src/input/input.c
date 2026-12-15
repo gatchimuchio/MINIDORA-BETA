@@ -1823,10 +1823,10 @@ static bool budgeted_document(const MdSurfaceDocument *document)
            clause->operation && !strcmp(clause->operation,"資料関係照合");
 }
 
-static void write_surface_meaning(MdWriter *w,const char *source,size_t source_bytes,
+static void write_surface_meaning(MdWriter *w,const char *source,
                                   const MdSurface *clauses,size_t count,bool serial_sources,
                                   bool save_complete,const SurfaceDependencies *deps,
-                                  const MdInputProfile *profile)
+                                  const MdInputProfile *profile,MdSurfaceSpan span)
 {
     if (!clauses || !count || count>MD_SURFACE_CLAUSES) { w->ok=false; return; }
     if (count==1u) {
@@ -1852,7 +1852,30 @@ static void write_surface_meaning(MdWriter *w,const char *source,size_t source_b
     md_write(w,"]");
     if (save_complete) md_write(w,",\"全件保存\":true");
     md_write(w,"},\"条件参照\":[],\"制約\":{},\"原文位置\":");
-    span_json(w,(MdSurfaceSpan){0,source_bytes});
+    span_json(w,span);
+}
+
+static bool write_surface_interpretation_parts(MdWriter *w,const MdSurface *clauses,size_t count,
+                                               bool serial_sources,bool save_complete,
+                                               const SurfaceDependencies *deps,size_t number,
+                                               const char *source,MdSurfaceSpan span,const char *origin,
+                                               const MdInputProfile *profile)
+{
+    if (!clauses || !count || count>MD_SURFACE_CLAUSES || !deps ||
+        number>MD_SURFACE_INTERPRETATIONS)
+        return false;
+    char id[32];
+    int written=snprintf(id,sizeof id,"meaning%zu",number);
+    if (written<1 || (size_t)written>=sizeof id) return false;
+    md_write(w,"{\"識別\":");
+    md_quote_n(w,id,(size_t)written);
+    md_write(w,",\"依存\":");
+    const SurfaceDependencies empty={0};
+    write_dependencies(w,&clauses[0],count==1u ? &deps[0] : &empty,origin);
+    md_write(w,",");
+    write_surface_meaning(w,source,clauses,count,serial_sources,save_complete,deps,profile,span);
+    md_write(w,"}");
+    return w->ok;
 }
 
 static bool write_surface_interpretation(MdWriter *w,const MdSurfaceInterpretation *meaning,
@@ -1861,25 +1884,15 @@ static bool write_surface_interpretation(MdWriter *w,const MdSurfaceInterpretati
                                          const MdInputProfile *profile,
                                          const MdInputContext *previous_context)
 {
-    if (!meaning->count || meaning->count>MD_SURFACE_CLAUSES || number>MD_SURFACE_INTERPRETATIONS)
-        return false;
+    if (!meaning || !meaning->count || meaning->count>MD_SURFACE_CLAUSES) return false;
     SurfaceDependencies deps[MD_SURFACE_CLAUSES];
     for (size_t i=0;i<meaning->count;++i)
         if (!surface_dependencies(meaning->clauses,meaning->count,source,turn,i,profile,
                                   previous_context,&deps[i])) return false;
-    char id[32];
-    int written=snprintf(id,sizeof id,"meaning%zu",number);
-    if (written<1 || (size_t)written>=sizeof id) return false;
-    md_write(w,"{\"識別\":");
-    md_quote_n(w,id,(size_t)written);
-    md_write(w,",\"依存\":");
-    const SurfaceDependencies empty={0};
-    write_dependencies(w,&meaning->clauses[0],meaning->count==1u ? &deps[0] : &empty,origin);
-    md_write(w,",");
-    write_surface_meaning(w,source,source_bytes,meaning->clauses,meaning->count,
-                          meaning->serial_sources,meaning->save_complete,deps,profile);
-    md_write(w,"}");
-    return w->ok;
+    return write_surface_interpretation_parts(w,meaning->clauses,meaning->count,
+                                               meaning->serial_sources,meaning->save_complete,
+                                               deps,number,source,(MdSurfaceSpan){0,source_bytes},origin,
+                                               profile);
 }
 
 static bool same_surface_dependencies(const MdSurface *clause,const SurfaceDependencies *left,
@@ -1905,18 +1918,18 @@ static bool dependency_is_part(const char *id,size_t turn,size_t part)
     return n>0 && (size_t)n<sizeof expected && !strcmp(id,expected);
 }
 
-static bool dependency_targets_prefix(const MdSurface *clause,const SurfaceDependencies *deps,
-                                      size_t turn,size_t common)
+static bool dependency_targets_turn_part(const MdSurface *clause,const SurfaceDependencies *deps,
+                                         size_t turn)
 {
     if (deps->previous[0])
-        for (size_t i=0;i<common;++i)
+        for (size_t i=0;i<MD_SURFACE_CLAUSES;++i)
             if (dependency_is_part(deps->previous,turn,i)) return true;
     for (size_t i=0;i<2u;++i) {
         const char *id=deps->inline_id[i];
         if (!id) continue;
         size_t length=reference_length(i ? &clause->right : &clause->left,id);
         char expected[MD_ID_LIMIT+1];
-        for (size_t part=0;part<common;++part) {
+        for (size_t part=0;part<MD_SURFACE_CLAUSES;++part) {
             int n=snprintf(expected,sizeof expected,"judgment-%zu.part-%zu",turn,part+1u);
             if (n>0 && (size_t)n==length && !memcmp(id,expected,length)) return true;
         }
@@ -1924,57 +1937,109 @@ static bool dependency_targets_prefix(const MdSurface *clause,const SurfaceDepen
     return false;
 }
 
-static size_t independent_shared_prefix(const MdSurfaceDocument *document,const char *source,
+static bool independent_surface_regions(const MdSurfaceDocument *document,const char *source,
                                         size_t turn,const MdInputProfile *profile,
-                                        const MdInputContext *previous_context)
+                                        const MdInputContext *previous_context,
+                                        size_t *prefix_out,size_t *suffix_out)
 {
+    if (prefix_out) *prefix_out=0;
+    if (suffix_out) *suffix_out=0;
     if (!document || !profile->surface.compound_clause_candidates ||
         !profile->surface.unresolved_candidate_ties || document->interpretations_truncated ||
         document->interpretation_count<2u || document->interpretation_count>MD_SURFACE_INTERPRETATIONS)
-        return 0;
+        return false;
     const MdSurfaceInterpretation *first=&document->interpretations[0];
-    if (!first->count || first->count>MD_SURFACE_CLAUSES) return 0;
+    if (!first->count || first->count>MD_SURFACE_CLAUSES || first->serial_sources) return false;
+    size_t minimum=first->count;
+    for (size_t candidate=1;candidate<document->interpretation_count;++candidate) {
+        const MdSurfaceInterpretation *meaning=&document->interpretations[candidate];
+        if (!meaning->count || meaning->count>MD_SURFACE_CLAUSES ||
+            meaning->save_complete!=first->save_complete ||
+            meaning->serial_sources!=first->serial_sources) return false;
+        if (meaning->count<minimum) minimum=meaning->count;
+    }
     size_t common=0;
-    while (common<first->count) {
+    while (common<minimum) {
         const MdSurface *clause=&first->clauses[common];
         bool shared=true;
         for (size_t candidate=1;candidate<document->interpretation_count;++candidate) {
             const MdSurfaceInterpretation *meaning=&document->interpretations[candidate];
-            if (meaning->count!=first->count || meaning->save_complete!=first->save_complete ||
-                meaning->serial_sources!=first->serial_sources ||
-                !md_surface_same_meaning(clause,&meaning->clauses[common])) { shared=false; break; }
+            if (!md_surface_same_meaning(clause,&meaning->clauses[common])) { shared=false; break; }
         }
         if (!shared) break;
         ++common;
     }
-    if (!common || common>=first->count || first->count-common!=1u) return 0;
+    size_t suffix=0;
+    while (common+suffix<minimum) {
+        const MdSurface *clause=&first->clauses[first->count-1u-suffix];
+        bool shared=true;
+        for (size_t candidate=1;candidate<document->interpretation_count;++candidate) {
+            const MdSurfaceInterpretation *meaning=&document->interpretations[candidate];
+            if (!md_surface_same_meaning(clause,&meaning->clauses[meaning->count-1u-suffix])) {
+                shared=false;
+                break;
+            }
+        }
+        if (!shared) break;
+        ++suffix;
+    }
+    if (!common && !suffix) return false;
+    for (size_t candidate=0;candidate<document->interpretation_count;++candidate)
+        if (document->interpretations[candidate].count<=common+suffix) return false;
     SurfaceDependencies shared_dependencies[MD_SURFACE_CLAUSES];
     for (size_t i=0;i<common;++i) {
         if (!surface_dependencies(first->clauses,first->count,source,turn,i,profile,
-                                  previous_context,&shared_dependencies[i])) return 0;
+                                  previous_context,&shared_dependencies[i]) ||
+            shared_dependencies[i].missing_result) return false;
         for (size_t candidate=1;candidate<document->interpretation_count;++candidate) {
             SurfaceDependencies other;
             if (!surface_dependencies(document->interpretations[candidate].clauses,
                                       document->interpretations[candidate].count,source,turn,i,
                                       profile,previous_context,&other) ||
-                !same_surface_dependencies(&first->clauses[i],&shared_dependencies[i],&other)) return 0;
+                other.missing_result ||
+                !same_surface_dependencies(&first->clauses[i],&shared_dependencies[i],&other))
+                return false;
         }
     }
     for (size_t candidate=0;candidate<document->interpretation_count;++candidate) {
         const MdSurfaceInterpretation *meaning=&document->interpretations[candidate];
-        const MdSurface *remaining=&meaning->clauses[common];
-        SurfaceDependencies deps;
-        if (remaining->part_reference ||
-            !surface_dependencies(meaning->clauses,meaning->count,source,turn,common,profile,
-                                  previous_context,&deps) || deps.missing_result ||
-            dependency_targets_prefix(remaining,&deps,turn,common)) return 0;
+        size_t end=meaning->count-suffix;
+        for (size_t i=common;i<end;++i) {
+            const MdSurface *remaining=&meaning->clauses[i];
+            SurfaceDependencies deps;
+            if (remaining->part_reference || remaining->after_previous ||
+                !surface_dependencies(meaning->clauses,meaning->count,source,turn,i,profile,
+                                      previous_context,&deps) || deps.missing_result ||
+                dependency_targets_turn_part(remaining,&deps,turn)) return false;
+        }
     }
-    return common;
+    for (size_t i=0;i<suffix;++i) {
+        size_t first_index=first->count-suffix+i;
+        const MdSurface *clause=&first->clauses[first_index];
+        if (clause->part_reference || clause->after_previous ||
+            !surface_dependencies(first->clauses,first->count,source,turn,first_index,profile,
+                                  previous_context,&shared_dependencies[i]) ||
+            shared_dependencies[i].missing_result ||
+            dependency_targets_turn_part(clause,&shared_dependencies[i],turn)) return false;
+        for (size_t candidate=1;candidate<document->interpretation_count;++candidate) {
+            const MdSurfaceInterpretation *meaning=&document->interpretations[candidate];
+            size_t index=meaning->count-suffix+i;
+            SurfaceDependencies other;
+            if (meaning->clauses[index].part_reference || meaning->clauses[index].after_previous ||
+                !surface_dependencies(meaning->clauses,meaning->count,source,turn,index,profile,
+                                      previous_context,&other) || other.missing_result ||
+                dependency_targets_turn_part(&meaning->clauses[index],&other,turn) ||
+                !same_surface_dependencies(clause,&shared_dependencies[i],&other)) return false;
+        }
+    }
+    if (prefix_out) *prefix_out=common;
+    if (suffix_out) *suffix_out=suffix;
+    return true;
 }
 
 static MdStatus prepare_factored_ambiguity(const MdScope *scope,size_t turn,const char *source,size_t n,
                                            const char *version,
-                                           const MdSurfaceDocument *document,size_t common,
+                                           const MdSurfaceDocument *document,size_t common,size_t suffix,
                                            const MdInputProfile *profile,
                                            const MdInputContext *previous_context,MdInput *input)
 {
@@ -2030,10 +2095,14 @@ static MdStatus prepare_factored_ambiguity(const MdScope *scope,size_t turn,cons
     if (!part_name(unresolved_part,common)) return MD_ERROR;
     size_t begin=n,end=0;
     for (size_t i=0;i<document->interpretation_count;++i) {
-        const MdSurfaceSpan span=document->interpretations[i].clauses[common].span;
-        if (span.begin>=span.end || span.end>n) return MD_REJECTED;
-        if (span.begin<begin) begin=span.begin;
-        if (span.end>end) end=span.end;
+        const MdSurfaceInterpretation *meaning=&document->interpretations[i];
+        size_t residual_end=meaning->count-suffix;
+        for (size_t clause=common;clause<residual_end;++clause) {
+            const MdSurfaceSpan span=meaning->clauses[clause].span;
+            if (span.begin>=span.end || span.end>n) return MD_REJECTED;
+            if (span.begin<begin) begin=span.begin;
+            if (span.end>end) end=span.end;
+        }
     }
     if (begin>=end) return MD_REJECTED;
     if (common) md_write(&w,",");
@@ -2041,16 +2110,41 @@ static MdStatus prepare_factored_ambiguity(const MdScope *scope,size_t turn,cons
     md_quote_n(&w,unresolved_part,strlen(unresolved_part));
     md_write(&w,",\"依存\":[],\"目的\":\"意味の確定\",\"対象\":\"未確定\",\"操作\":{\"演算\":\"未解決\",\"解釈候補\":[");
     for (size_t i=0;i<document->interpretation_count;++i) {
-        MdSurfaceInterpretation residual=document->interpretations[i];
-        residual.count=1u;
-        residual.clauses[0]=document->interpretations[i].clauses[common];
+        const MdSurfaceInterpretation *meaning=&document->interpretations[i];
+        size_t residual_end=meaning->count-suffix;
+        size_t residual_count=residual_end-common;
+        SurfaceDependencies residual_dependencies[MD_SURFACE_CLAUSES];
+        for (size_t clause=common;clause<residual_end;++clause)
+            if (!surface_dependencies(meaning->clauses,meaning->count,source,turn,clause,profile,
+                                      previous_context,&residual_dependencies[clause-common]))
+                return MD_REJECTED;
         if (i) md_write(&w,",");
-        if (!write_surface_interpretation(&w,&residual,i+1u,source,n,turn,oid,profile,previous_context))
+        if (!write_surface_interpretation_parts(&w,&meaning->clauses[common],residual_count,
+                                                meaning->serial_sources,meaning->save_complete,
+                                                residual_dependencies,i+1u,source,
+                                                (MdSurfaceSpan){meaning->clauses[common].span.begin,
+                                                                meaning->clauses[residual_end-1u].span.end},
+                                                oid,profile))
             return MD_REJECTED;
     }
     md_write(&w,"]},\"条件参照\":[],\"制約\":{},\"原文位置\":");
     span_json(&w,(MdSurfaceSpan){begin,end});
     md_write(&w,"}");
+    for (size_t i=0;i<suffix;++i) {
+        size_t clause=first->count-suffix+i;
+        SurfaceDependencies suffix_dependencies;
+        if (!surface_dependencies(first->clauses,first->count,source,turn,clause,profile,
+                                  previous_context,&suffix_dependencies)) return MD_REJECTED;
+        char part[24];
+        if (!part_name(part,common+1u+i)) return MD_ERROR;
+        md_write(&w,",{\"部分ID\":");
+        md_quote_n(&w,part,strlen(part));
+        md_write(&w,",\"依存\":");
+        write_dependencies(&w,&first->clauses[clause],&suffix_dependencies,NULL);
+        md_write(&w,",");
+        write_clause(&w,source,&first->clauses[clause],&suffix_dependencies,profile);
+        md_write(&w,"}");
+    }
     if (first->save_complete) md_write(&w,",\"全件保存\":true");
     md_write(&w,"},\"条件参照\":[],\"制約\":{},\"原文位置\":");
     span_json(&w,(MdSurfaceSpan){0,n});
@@ -2064,9 +2158,9 @@ static MdStatus prepare_ambiguous_surface(const MdScope *scope,size_t turn,const
                                           const MdInputProfile *profile,
                                           const MdInputContext *previous_context,MdInput *input)
 {
-    size_t common=independent_shared_prefix(document,source,turn,profile,previous_context);
-    if (common)
-        return prepare_factored_ambiguity(scope,turn,source,n,version,document,common,
+    size_t common=0,suffix=0;
+    if (independent_surface_regions(document,source,turn,profile,previous_context,&common,&suffix))
+        return prepare_factored_ambiguity(scope,turn,source,n,version,document,common,suffix,
                                           profile,previous_context,input);
     MdStatus status=prepare(scope,turn,source,n,false,grammar,version,true,input);
     if (status!=MD_OK || !document->interpretation_count ||
@@ -2146,8 +2240,8 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
     md_write(&w,",\"主語\":");
     md_quote_n(&w,scope->actor,strlen(scope->actor));
     md_write(&w,",");
-    write_surface_meaning(&w,source,n,document->clauses,document->count,document->serial_sources,
-                          document->save_complete,deps,profile);
+    write_surface_meaning(&w,source,document->clauses,document->count,document->serial_sources,
+                          document->save_complete,deps,profile,(MdSurfaceSpan){0,n});
     md_write(&w,"}}");
     return w.ok && origin.ok ? MD_OK : MD_REJECTED;
 }
