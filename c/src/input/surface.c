@@ -8649,6 +8649,16 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
     bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
     bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
     bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
+    if (profile.free_text_translation) {
+        MdSurfaceDocument source={0};
+        if (parse_raw_chat_source(text,bytes,profile,tokens,token_limit,storage_capacity,&source) &&
+            source.count==1u && source.clauses[0].kind==MD_SURFACE_CHAT &&
+            source.clauses[0].operation && !strcmp(source.clauses[0].operation,"翻訳") &&
+            source.clauses[0].object_kind==MD_SURFACE_TARGET_TEXT) {
+            *out=source;
+            return true;
+        }
+    }
     Cursor input={.source=text,.tokens=tokens,.enhanced=true,.profile=profile};
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (profile.c70_revision>=49u && multiline && marked_list(input,bytes,out)) return true;
@@ -8707,7 +8717,7 @@ static bool compound_with_known_parts(const MdSurfaceDocument *document,size_t b
 }
 
 typedef struct {
-    size_t clauses, known, typed, detail, coverage;
+    size_t clauses, known, typed, detail, coverage, source_coverage, semantic_evidence;
     bool complete_typed;
 } SurfaceCandidate;
 
@@ -8744,6 +8754,50 @@ static size_t surface_clause_detail(const MdSurface *clause)
     return detail;
 }
 
+static size_t surface_candidate_source_coverage(const MdSurfaceDocument *document,size_t bytes)
+{
+    MdSurfaceSpan spans[MD_SURFACE_CLAUSES*2u];
+    size_t count=0u;
+    for (size_t i=0;i<document->count;++i) {
+        const MdSurface *clause=&document->clauses[i];
+        MdSurfaceSpan candidates[2]={
+            clause->object_kind==MD_SURFACE_TARGET_TEXT ? clause->object : (MdSurfaceSpan){0},
+            clause->comparison_kind==MD_SURFACE_TARGET_TEXT ? clause->comparison : (MdSurfaceSpan){0}
+        };
+        for (size_t j=0;j<2u;++j) {
+            MdSurfaceSpan span=candidates[j];
+            if (surface_span_present(span) && span.end<=bytes && count<MD_SURFACE_CLAUSES*2u)
+                spans[count++]=span;
+        }
+    }
+    for (size_t i=1u;i<count;++i) {
+        MdSurfaceSpan span=spans[i];
+        size_t at=i;
+        while (at && spans[at-1u].begin>span.begin) {
+            spans[at]=spans[at-1u];
+            --at;
+        }
+        spans[at]=span;
+    }
+    size_t covered=0u,end=0u;
+    for (size_t i=0;i<count;++i) {
+        size_t begin=spans[i].begin> end ? spans[i].begin : end;
+        if (spans[i].end>begin) covered+=spans[i].end-begin;
+        if (spans[i].end>end) end=spans[i].end;
+    }
+    return covered;
+}
+
+static int surface_candidate_evidence_compare(const SurfaceCandidate *left,
+                                               const SurfaceCandidate *right)
+{
+    if (left->source_coverage!=right->source_coverage)
+        return left->source_coverage>right->source_coverage ? 1 : -1;
+    if (left->semantic_evidence!=right->semantic_evidence)
+        return left->semantic_evidence>right->semantic_evidence ? 1 : -1;
+    return 0;
+}
+
 static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,SurfaceCandidate *out)
 {
     if (!document || document->ambiguous || !out || !document->count ||
@@ -8759,11 +8813,16 @@ static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,Sur
             candidate.coverage+=clause->span.end-clause->span.begin;
             candidate.detail+=surface_clause_detail(clause);
             if (clause->kind!=MD_SURFACE_CHAT) ++candidate.typed;
+            size_t meaning=(clause->dialogue_meaning.kind!=MD_SURFACE_MEANING_NONE)+
+                           (clause->predicate_id!=NULL)+(clause->semantic_role_count!=0u)+
+                           surface_span_present(clause->question);
+            if (meaning>candidate.semantic_evidence) candidate.semantic_evidence=meaning;
         }
         previous_end=clause->span.end;
     }
     candidate.complete_typed=candidate.known==candidate.clauses &&
                              candidate.typed==candidate.clauses;
+    candidate.source_coverage=surface_candidate_source_coverage(document,bytes);
     *out=candidate;
     return true;
 }
@@ -12125,14 +12184,20 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
         candidate->clauses[0].span.begin==selection->best.clauses[0].span.begin &&
         candidate->clauses[candidate->count-1u].span.end==
             selection->best.clauses[selection->best.count-1u].span.end;
-    /* Segmentation and detail scores are not evidence for choosing between meanings. */
+    /* Same-scope meanings need source binding or typed interpretation evidence, not segmentation. */
     bool same_scope=same_input_range;
     if (same_scope && profile->unresolved_candidate_ties) {
-        if (selection->ties.count>1u || selection->ties.truncated) {
-            surface_ties_add(&selection->ties,candidate);
+        int evidence=surface_candidate_evidence_compare(&shape,&selection->best_shape);
+        if (evidence>0) {
+            selection->best=*candidate;
+            selection->best_shape=shape;
+            selection->found=true;
+            selection->ties=(SurfaceTies){0};
             return;
         }
-        if (!surface_document_same_meaning(&selection->best,candidate)) {
+        if (evidence<0) return;
+        if (selection->ties.count>1u || selection->ties.truncated ||
+            !surface_document_same_meaning(&selection->best,candidate)) {
             surface_ties_add(&selection->ties,&selection->best);
             surface_ties_add(&selection->ties,candidate);
             return;

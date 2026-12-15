@@ -18327,7 +18327,12 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
             item = j->nodes[item].next;
         }
     } else if (!knowledge && !quote && !web && !chat && !reply && !topic && !correction && !specialized &&
-               pending_quantity < 0 && !object_size(j,op,1)) return MD_REJECTED;
+               pending_quantity < 0) {
+        int candidates=field(j,op,"解釈候補"), overflow=field(j,op,"候補超過");
+        size_t fields=1u+(size_t)(candidates>=0)+(size_t)(overflow>=0);
+        /* A shared unresolved-meaning request carries its candidates in this same operation. */
+        if ((overflow>=0 && candidates<0) || !object_size(j,op,fields)) return MD_REJECTED;
+    }
 
     if (specialized && (context->input_profile->surface.c70_revision >= 4) && str_is(j,op_name,"厳密計算")) {
         const char *id = identifier_node(j,field(j,field(j,op,"数値参照"),"識別"));
