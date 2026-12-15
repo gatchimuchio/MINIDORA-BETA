@@ -15622,6 +15622,7 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
     int question_form=field(j,meaning,"質問形式");
     bool polar=str_is(j,question_form,"真偽");
     int negative=field(j,meaning,"否定"), referential=field(j,meaning,"主語参照");
+    bool referential_subject=polar && kind(j,referential,MD_JSON_TRUE);
     int condition_span=field(j,meaning,"条件位置");
     int question_span=field(j,meaning,"質問位置");
     int constraints=field(j,meaning,polar ? "意味役割" : "条件役割");
@@ -15707,8 +15708,9 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
                 int stored_role=field(&judgment,stored,"役割"),stored_value=field(&judgment,stored,"値");
                 if (!object_size(&judgment,stored,3u) || !nonempty_string(&judgment,stored_role) ||
                     !nonempty_string(&judgment,stored_value)) return MD_ERROR;
+                bool unresolved_subject=referential_subject && str_is(j,condition_role,"主語");
                 if (json_string_equal(j,condition_role,&judgment,stored_role) &&
-                    json_string_equal(j,condition_value,&judgment,stored_value)) {
+                    (unresolved_subject || json_string_equal(j,condition_value,&judgment,stored_value))) {
                     found=true;
                     break;
                 }
