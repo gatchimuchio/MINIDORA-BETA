@@ -15720,6 +15720,43 @@ typedef struct {
 
 typedef struct { size_t bytes, passages; } ContextualHistoryMeasure;
 
+static bool contextual_history_append(ContextualHistoryMeasure *measure,
+                                      char *history,size_t *used,size_t group_start,
+                                      const char *value,size_t bytes)
+{
+    while (bytes && (value[bytes-1u]=='\r' || value[bytes-1u]=='\n')) --bytes;
+    if (!bytes) return true;
+    size_t separator=measure->passages ? 1u : 0u;
+    if (memchr(value,'\0',bytes) || measure->bytes>MD_TEXT_LIMIT ||
+        separator>MD_TEXT_LIMIT-measure->bytes ||
+        bytes>MD_TEXT_LIMIT-measure->bytes-separator ||
+        measure->passages>=MD_CHAT_PASSAGE_LIMIT) return false;
+    if (history) {
+        if (!used || *used<group_start || *used>MD_TEXT_LIMIT ||
+            separator>MD_TEXT_LIMIT-*used || bytes>MD_TEXT_LIMIT-*used-separator) return false;
+        if (separator) history[(*used)++]='\n';
+        memcpy(history+*used,value,bytes);
+        *used+=bytes;
+    }
+    measure->bytes+=separator+bytes;
+    ++measure->passages;
+    return true;
+}
+
+static bool contextual_history_integer(const MdJson *j,int block,
+                                       ContextualHistoryMeasure *measure,
+                                       char *history,size_t *used,size_t group_start)
+{
+    int value=field(j,block,"値");
+    if (str_is(j,field(j,value,"種別"),"数量")) value=field(j,value,"値");
+    if (!str_is(j,field(j,value,"種別"),"整数")) return true;
+    int64_t parsed;
+    int text=field(j,value,"値");
+    if (!md_integer_term(j,value,&parsed) || !kind(j,text,MD_JSON_STRING)) return true;
+    return contextual_history_append(measure,history,used,group_start,
+                                     j->nodes[text].text,j->nodes[text].text_len);
+}
+
 static bool contextual_history_result_blocks(const MdJson *j,int blocks,
                                              ContextualHistoryMeasure *measure,
                                              char *history,size_t *used,
@@ -15733,27 +15770,15 @@ static bool contextual_history_result_blocks(const MdJson *j,int blocks,
                                                   history,used,group_start,depth+1u)) return false;
             continue;
         }
+        if (str_is(j,type,"値")) {
+            if (!contextual_history_integer(j,block,measure,history,used,group_start)) return false;
+            continue;
+        }
         if (!str_is(j,type,"文") && !str_is(j,type,"引用")) continue;
         int text=field(j,block,"本文");
-        if (!kind(j,text,MD_JSON_STRING)) continue;
-        size_t bytes=j->nodes[text].text_len;
-        const char *value=j->nodes[text].text;
-        while (bytes && (value[bytes-1u]=='\r' || value[bytes-1u]=='\n')) --bytes;
-        if (!bytes) continue;
-        size_t separator=measure->passages ? 1u : 0u;
-        if (memchr(value,'\0',bytes) || measure->bytes>MD_TEXT_LIMIT ||
-            separator>MD_TEXT_LIMIT-measure->bytes ||
-            bytes>MD_TEXT_LIMIT-measure->bytes-separator ||
-            measure->passages>=MD_CHAT_PASSAGE_LIMIT) return false;
-        if (history) {
-            if (!used || *used<group_start || *used>MD_TEXT_LIMIT ||
-                separator>MD_TEXT_LIMIT-*used || bytes>MD_TEXT_LIMIT-*used-separator) return false;
-            if (separator) history[(*used)++]='\n';
-            memcpy(history+*used,value,bytes);
-            *used+=bytes;
-        }
-        measure->bytes+=separator+bytes;
-        ++measure->passages;
+        if (kind(j,text,MD_JSON_STRING) &&
+            !contextual_history_append(measure,history,used,group_start,
+                                       j->nodes[text].text,j->nodes[text].text_len)) return false;
     }
     return true;
 }
