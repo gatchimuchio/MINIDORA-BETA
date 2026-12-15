@@ -15689,7 +15689,7 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
         !kind(j,constraints,MD_JSON_ARRAY) ||
         children(j,constraints)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
     if (inherited && children(j,constraints)) return MD_REJECTED;
-    if (!polar || !typed_question_condition(ctx,j,meaning,begin,end,&question_condition))
+    if (polar && !typed_question_condition(ctx,j,meaning,begin,end,&question_condition))
         return MD_REJECTED;
     bool subject=false;
     for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
