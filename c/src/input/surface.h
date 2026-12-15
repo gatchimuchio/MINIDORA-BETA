@@ -28,6 +28,7 @@ typedef struct {
     bool role_replacements;
     bool contextual_source_answers;
     bool contextual_dialogue_answers;
+    bool contextual_surface_questions;
     bool typed_context_questions;
     bool unresolved_candidate_ties;
     bool topic_source_lookup;

@@ -12185,7 +12185,8 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
     SurfaceSelection selection={0};
     if (parse_document_versioned(text,bytes,profile,&candidate))
         surface_consider_candidate(&candidate,bytes,&selection,&profile);
-    if (profile.c50_revision>=92u && contextual_question_surface(text,bytes,&profile,&candidate))
+    if (profile.contextual_surface_questions &&
+        contextual_question_surface(text,bytes,&profile,&candidate))
         surface_consider_candidate(&candidate,bytes,&selection,&profile);
 
     static const struct { bool chat,dialogue; } earlier_profiles[]={
@@ -12213,7 +12214,8 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
     SurfaceSelection selection={0};
     if (parse_document_versioned(text,bytes,profile,&candidate))
         surface_consider_candidate(&candidate,bytes,&selection,&profile);
-    if (revision>=224u && contextual_question_surface(text,bytes,&profile,&candidate))
+    if (profile.contextual_surface_questions &&
+        contextual_question_surface(text,bytes,&profile,&candidate))
         surface_consider_candidate(&candidate,bytes,&selection,&profile);
 
     if (!multiline && revision>=5u) {
