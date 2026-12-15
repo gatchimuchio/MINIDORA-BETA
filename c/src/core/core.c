@@ -15825,13 +15825,13 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
     char condition_concept[64],condition_relation[64];
     if (!md_knowledge_topic(ctx->knowledge,condition,condition_bytes,"説明",false,
                             condition_concept,condition_relation)) return MD_OK;
-    (void)condition_relation;
+    if (!condition_relation[0]) return MD_OK;
 
     size_t cursor=chat_judgment_horizon(ctx,NULL);
     const MdRecorded *prior=NULL;
     MdJson saved;
     char prior_concept[64]={0};
-    int value=-1;
+    int result_node=-1;
     bool prior_universal=false;
     const MdRecorded *record;
     while ((record=previous_active_record_in_topic(ctx->records,&cursor))) {
@@ -15849,11 +15849,9 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
             saved.nodes[concept].text_len>=sizeof prior_concept) continue;
         int candidates=field(&saved,query,"候補");
         if (!kind(&saved,candidates,MD_JSON_ARRAY) || !children(&saved,candidates)) continue;
-        int result=field(&saved,body,"成果"),candidate_value=field(&saved,result,"値");
-        int64_t integer;
-        if (!object_size(&saved,result,2u) || !str_is(&saved,field(&saved,result,"種別"),"整数") ||
-            !nonempty_string(&saved,candidate_value) ||
-            !md_integer_term(&saved,result,&integer)) continue;
+        int result=field(&saved,body,"成果");
+        if (!kind(&saved,result,MD_JSON_OBJECT) ||
+            !nonempty_string(&saved,field(&saved,result,"種別"))) continue;
         bool universal=true;
         for (int item=saved.nodes[candidates].child;item>=0;item=saved.nodes[item].next) {
             int conditions=field(&saved,item,"適用条件");
@@ -15866,23 +15864,20 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
         prior=record;
         memcpy(prior_concept,saved.nodes[concept].text,saved.nodes[concept].text_len);
         prior_concept[saved.nodes[concept].text_len]='\0';
-        value=candidate_value;
+        result_node=result;
         prior_universal=universal;
         break;
     }
-    if (!prior || !prior_universal || value<0 || strcmp(prior_concept,condition_concept)) return MD_OK;
+    if (!prior || !prior_universal || result_node<0 ||
+        strcmp(prior_concept,condition_concept)) return MD_OK;
 
     char answer[MD_LANGUAGE_PIECE_CAP];
     MdWriter sentence={answer,0,sizeof answer,true};
     bool english=md_language_locale_hint(ctx->source+ctx->begin,ctx->end-ctx->begin)>0;
     if (english) {
-        md_write(&sentence,"The value remains ");
-        md_write(&sentence,saved.nodes[value].text);
-        md_write(&sentence,".");
+        md_write(&sentence,"No, it does not change.");
     } else {
-        md_write(&sentence,"数は");
-        md_write(&sentence,saved.nodes[value].text);
-        md_write(&sentence,"のままです。");
+        md_write(&sentence,"いいえ、変わりません。");
     }
     if (!sentence.ok || !sentence.len) return MD_ERROR;
     MdWriter writer={details->quote,0,sizeof details->quote,true};
