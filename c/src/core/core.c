@@ -13559,24 +13559,43 @@ static void write_language_terms(MdWriter *w, const ChatSource *source, const Md
                                  const char *text) {
     if (!piece->term_count) return;
     if (piece->term_count > MD_LANGUAGE_TERM_LIMIT) { w->ok = false; return; }
-    md_write(w,",\"未変換語\":[");
-    for (size_t i = 0; i < piece->term_count; ++i) {
-        MdChatSpan range = piece->terms[i].source;
-        const char *role = language_term_role(piece->terms[i].role);
-        if (!role || range.begin >= range.end || range.begin < piece->source.begin ||
-            range.end > piece->source.end || !language_local_span(source,&range)) {
-            w->ok = false;
-            return;
+    static const struct {
+        MdLanguageTermState state;
+        const char *field;
+    } groups[] = {
+        {MD_LANGUAGE_TERM_UNTRANSLATED,"未変換語"},
+        {MD_LANGUAGE_TERM_SENSE_UNRESOLVED,"語義未確定"}
+    };
+    for (size_t group = 0; group < sizeof groups / sizeof *groups; ++group) {
+        size_t count = 0;
+        for (size_t i = 0; i < piece->term_count; ++i)
+            if (piece->terms[i].state == groups[group].state) ++count;
+        if (!count) continue;
+        md_write(w,",\"");
+        md_write(w,groups[group].field);
+        md_write(w,"\":[");
+        bool first = true;
+        for (size_t i = 0; i < piece->term_count; ++i) {
+            const MdLanguageTerm *term = &piece->terms[i];
+            if (term->state != groups[group].state) continue;
+            MdChatSpan range = term->source;
+            const char *role = language_term_role(term->role);
+            if (!role || range.begin >= range.end || range.begin < piece->source.begin ||
+                range.end > piece->source.end || !language_local_span(source,&range)) {
+                w->ok = false;
+                return;
+            }
+            if (!first) md_write(w,",");
+            first = false;
+            md_write(w,"{\"役割\":");
+            md_quote_n(w,role,strlen(role));
+            md_write(w,",\"原語\":");
+            md_quote_n(w,text+range.begin,range.end-range.begin);
+            write_language_span(w,"原文位置",range);
+            md_write(w,"}");
         }
-        if (i) md_write(w,",");
-        md_write(w,"{\"役割\":");
-        md_quote_n(w,role,strlen(role));
-        md_write(w,",\"原語\":");
-        md_quote_n(w,text+range.begin,range.end-range.begin);
-        write_language_span(w,"原文位置",range);
-        md_write(w,"}");
+        md_write(w,"]");
     }
-    md_write(w,"]");
 }
 
 static void language_block(MdWriter *w, const ChatSource *source, const MdLanguagePiece *piece,

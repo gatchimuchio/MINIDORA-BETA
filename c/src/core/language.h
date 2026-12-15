@@ -384,9 +384,14 @@ typedef enum {
     MD_LANGUAGE_TERM_SOURCE
 } MdLanguageTermRole;
 
+typedef enum {
+    MD_LANGUAGE_TERM_UNTRANSLATED, MD_LANGUAGE_TERM_SENSE_UNRESOLVED
+} MdLanguageTermState;
+
 typedef struct {
     MdChatSpan source;
     MdLanguageTermRole role;
+    MdLanguageTermState state;
 } MdLanguageTerm;
 
 typedef struct {

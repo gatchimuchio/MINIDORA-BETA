@@ -835,6 +835,25 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         if (!text) return false;
         if (!strcmp(type,"部分文")) md_write(w,english ? "[Partial translation] " : "［部分訳］ ");
         write_display(w,text,DISPLAY_PROSE,false);
+        int uncertain = md_json_get(j,block,"語義未確定");
+        if (uncertain >= 0) {
+            if (j->nodes[uncertain].kind != MD_JSON_ARRAY) return false;
+            int item = j->nodes[uncertain].child;
+            if (item >= 0) {
+                md_write(w,english ? " (meaning unresolved: " : "（語義未確定：");
+                bool first = true;
+                for (; item >= 0; item = j->nodes[item].next) {
+                    const char *term = string_field(j,item,"原語");
+                    if (!term) return false;
+                    if (!first) md_write(w,english ? ", " : "、");
+                    first = false;
+                    md_write(w,english ? "\"" : "「");
+                    write_display(w,term,DISPLAY_INLINE,false);
+                    md_write(w,english ? "\"" : "」");
+                }
+                md_write(w,english ? ")" : "）");
+            }
+        }
         return w->ok;
     }
     if (!strcmp(type,"ラベル")) {

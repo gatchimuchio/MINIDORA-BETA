@@ -6561,7 +6561,8 @@ static bool record_nominal_term(Nominal *nominal, RoleConstraint allowed, MdLang
         raw.text < clause.text || raw.text+raw.bytes > clause.text+clause.bytes ||
         (!nominal->opaque && !term_role_evidence(nominal,allowed))) return false;
     size_t begin = used->sentence_begin + (size_t)(raw.text-used->sentence_text);
-    MdLanguageTerm term = {{begin,begin+raw.bytes},role};
+    MdLanguageTerm term = {{begin,begin+raw.bytes},role,
+                           hold ? MD_LANGUAGE_TERM_UNTRANSLATED : MD_LANGUAGE_TERM_SENSE_UNRESOLVED};
     size_t at = piece->term_count++;
     while (at && piece->terms[at-1u].source.begin > begin) {
         piece->terms[at] = piece->terms[at-1u];
