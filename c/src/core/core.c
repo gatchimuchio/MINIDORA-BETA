@@ -1098,7 +1098,7 @@ typedef struct {
     MdCsvTextMode csv_text;
     ArchivedCsvViews *csv_views;
     struct MdChoiceMemo *choice_memo;
-    const char *answer, *answer_origin, *bound_id;
+    const char *answer, *answer_origin, *resolves_question, *bound_id;
     bool bound_document, bound_meaning;
     size_t bound_slot;
     const char *replacement_from, *corrected_id, *bound_locale, *bound_condition;
@@ -16698,6 +16698,25 @@ static size_t find_questions(const RequestContext *ctx, const char *wanted, bool
     return found;
 }
 
+/* A complete natural request can answer the immediately preceding open
+   clarification about an otherwise unbound intent. Keep that relation in the
+   judgment state instead of treating the clarification as unrelated text. */
+static void bind_pending_intent_answer(RequestContext *ctx,const MdJson *j,int op)
+{
+    if (!ctx || !ctx->natural_input || !ctx->records || !ctx->count || ctx->count>=ctx->turn ||
+        !j || op<0) return;
+    int operation=field(j,op,"演算"), function=field(j,op,"機能");
+    if (str_is(j,operation,"未解決") || str_is(j,operation,"話題転換") ||
+        str_is(j,operation,"確認回答") || field(j,op,"解釈候補")>=0 ||
+        str_is(j,function,"挨拶") || str_is(j,function,"感謝")) return;
+
+    OpenQuestion pending={0};
+    DecisionDetails ignored={0};
+    if (find_questions(ctx,NULL,false,&pending,&ignored)!=1u || !pending.wants_meaning || pending.n ||
+        pending.owner!=&ctx->records[ctx->count-1u]) return;
+    ctx->resolves_question=pending.id;
+}
+
 static bool dialogue_greeting_from_json(const RequestContext *ctx,const MdJson *j,int op,
                                        MdLanguageGreeting *greeting,bool *source_english) {
     int meaning=field(j,op,"意味"), kind_node=field(j,meaning,"意味種別");
@@ -18040,7 +18059,13 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
     };
+    bind_pending_intent_answer(&context,&j,op);
     MdStatus status=evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
+    if (status==MD_OK && context.resolves_question && change->kind==MD_SAVE_JUDGMENT &&
+        !change->answer_count) {
+        change->answer_count=1;
+        memcpy(change->answers[0],context.resolves_question,strlen(context.resolves_question)+1);
+    }
     for (size_t i=0;i<csv_views.count;++i) free(csv_views.rows[i].arena);
     return status;
 }
@@ -18154,7 +18179,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         details.quantity_operation = j->nodes[op_name].text;
         change->track_judgment = true;
     }
-    details.answer = context->answer;
+    details.answer = context->answer ? context->answer : context->resolves_question;
     details.answer_origin = context->answer_origin;
     details.corrected_id = context->corrected_id;
     details.condition_to = context->bound_condition;
@@ -18787,6 +18812,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         !correction && !natural_message_ambiguous) {
         if (details.context_missing || details.context_ambiguous) details.question_type = "判断";
         else if (!strcmp(reason,"DOCUMENT_NOT_AVAILABLE")) details.question_type = "資料";
+        else if (context->natural_input && context->input_profile->core_c50_revision >= 2 &&
+                 str_is(j,op_name,"未解決") && field(j,op,"解釈候補")<0 &&
+                 !strcmp(reason,"MEANING_NOT_BOUND")) details.question_type = "意味";
         else if ((context->input_profile->core_c50_revision >= 4) && !strcmp(reason,"CHAT_DRAFT_MESSAGE_REQUIRED"))
             details.question_type = "文章";
         else if (!strcmp(reason,"CHAT_LANGUAGE_REQUIRED")) {
