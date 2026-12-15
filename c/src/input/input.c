@@ -2157,7 +2157,31 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
     profile.surface.topic_source_lookup=profile.topic_source_lookup;
     profile.surface.typed_question_source_lookup=profile.typed_question_source_lookup;
     profile.language_data_version=grammar>=MD_INPUT_C50_R5 ? md_language_data_version() : NULL;
+    profile.session_features=
+        (c70 && c70_revision>=3u ? MD_INPUT_SESSION_RELATIVE_NEWS_TIME : 0u) |
+        (c70 && c70_revision>=8u ? MD_INPUT_SESSION_ACTOR_MEMORY : 0u) |
+        (c70 && c70_revision>=85u ? MD_INPUT_SESSION_ACTOR_INPUT_V85 : 0u) |
+        (c70 && c70_revision>=49u ? MD_INPUT_SESSION_COMPOUND_WEB_SOURCES : 0u) |
+        (c70 && c70_revision>=1u ? MD_INPUT_SESSION_EFFECT_ACCESS : 0u) |
+        (c70 && c70_revision>=1u ? MD_INPUT_SESSION_WEB_ACCESS : 0u) |
+        (c70 && c70_revision>=47u ? MD_INPUT_SESSION_SPEECH_OUTPUT : 0u) |
+        (c70 && c70_revision>=59u ? MD_INPUT_SESSION_COMPOUND_RESULTS : 0u) |
+        (c70 && c70_revision>=57u ? MD_INPUT_SESSION_LARGE_BINARY_RESULTS : 0u) |
+        (c70 && c70_revision>=124u ? MD_INPUT_SESSION_CONDITION_RECHECKS : 0u) |
+        (c70 && c70_revision>=17u ? MD_INPUT_SESSION_RELATED_JUDGMENT_RECHECKS : 0u) |
+        (profile.core_c50_revision>=5u ? MD_INPUT_SESSION_CONVERGED_RECHECKS : 0u) |
+        (profile.core_c50_revision>=32u ? MD_INPUT_SESSION_COMPACT_RECHECKS : 0u) |
+        (c70 && c70_revision>=8u ? MD_INPUT_SESSION_EFFECT_PREMISES : 0u) |
+        (c70 && c70_revision>=6u ? MD_INPUT_SESSION_METERED_WEB : 0u) |
+        (c70 && c70_revision>=4u ? MD_INPUT_SESSION_TYPED_STRUCTURED_REPLAY : 0u) |
+        (c70 && c70_revision>=49u ? MD_INPUT_SESSION_COMPOUND_REPLAY : 0u) |
+        (c70 && c70_revision>=30u ? MD_INPUT_SESSION_LOCALE_REPLAY : 0u);
     return profile;
+}
+
+bool md_input_has_session_feature(const MdInputProfile *profile, MdInputSessionFeature feature)
+{
+    return profile && (profile->session_features & (unsigned)feature) == (unsigned)feature;
 }
 
 MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn, const char *source, size_t n,

@@ -316,9 +316,31 @@ typedef struct {
     MdInputContextKind kind;
 } MdInputContext;
 
+typedef enum {
+    MD_INPUT_SESSION_RELATIVE_NEWS_TIME = 1u << 0,
+    MD_INPUT_SESSION_ACTOR_MEMORY = 1u << 1,
+    MD_INPUT_SESSION_ACTOR_INPUT_V85 = 1u << 2,
+    MD_INPUT_SESSION_COMPOUND_WEB_SOURCES = 1u << 3,
+    MD_INPUT_SESSION_EFFECT_ACCESS = 1u << 4,
+    MD_INPUT_SESSION_WEB_ACCESS = 1u << 5,
+    MD_INPUT_SESSION_SPEECH_OUTPUT = 1u << 6,
+    MD_INPUT_SESSION_COMPOUND_RESULTS = 1u << 7,
+    MD_INPUT_SESSION_LARGE_BINARY_RESULTS = 1u << 8,
+    MD_INPUT_SESSION_CONDITION_RECHECKS = 1u << 9,
+    MD_INPUT_SESSION_RELATED_JUDGMENT_RECHECKS = 1u << 10,
+    MD_INPUT_SESSION_CONVERGED_RECHECKS = 1u << 11,
+    MD_INPUT_SESSION_COMPACT_RECHECKS = 1u << 12,
+    MD_INPUT_SESSION_EFFECT_PREMISES = 1u << 13,
+    MD_INPUT_SESSION_METERED_WEB = 1u << 14,
+    MD_INPUT_SESSION_TYPED_STRUCTURED_REPLAY = 1u << 15,
+    MD_INPUT_SESSION_COMPOUND_REPLAY = 1u << 16,
+    MD_INPUT_SESSION_LOCALE_REPLAY = 1u << 17
+} MdInputSessionFeature;
+
 typedef struct {
     MdInputGrammar grammar;
     unsigned core_c50_revision; /* Shared C50 core baseline; parser options stay versioned. */
+    unsigned session_features;
     MdLanguageOptions language;
     MdSurfaceProfile surface;
     const char *language_data_version;
@@ -347,6 +369,7 @@ typedef struct {
 
 MdInputGrammar md_input_grammar_from_version(const char *version);
 MdInputProfile md_input_profile(MdInputGrammar grammar);
+bool md_input_has_session_feature(const MdInputProfile *profile, MdInputSessionFeature feature);
 
 MdStatus md_input_prepare_version(const MdScope *scope, size_t turn, const char *source, size_t n,
                                   bool structured, MdInputGrammar grammar, const char *presentation_locale, MdInput *input);

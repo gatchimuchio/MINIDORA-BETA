@@ -2004,7 +2004,8 @@ static bool source_reference_time_needed(const MdInputProfile *profile,const MdJ
     int op=md_json_get(request,body,"操作");
     const char *operation=text_field(request,op,"演算");
     if (!operation) return false;
-    if (profile->surface.c70_revision>=3u && relative_news(request,op)) return true;
+    if (md_input_has_session_feature(profile,MD_INPUT_SESSION_RELATIVE_NEWS_TIME) &&
+        relative_news(request,op)) return true;
     if (!profile->topic_source_lookup || strcmp(operation,"会話")) return false;
     int target=md_json_get(request,op,"参照");
     const char *target_kind=text_field(request,target,"種別");
@@ -2812,8 +2813,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     }
     if (st==MD_OK && pdf && !seal_pdf_origin(&input,&s->attachment)) return MD_REJECTED;
     MdActorInput actor_input;
-    unsigned actor_input_revision=profile.surface.c70_revision>=85u ? 85u : 84u;
-    if (st==MD_OK && s->actor_lease && !document && !structured && profile.surface.c70_revision>=8u &&
+    unsigned actor_input_revision=md_input_has_session_feature(&profile,MD_INPUT_SESSION_ACTOR_INPUT_V85) ? 85u : 84u;
+    if (st==MD_OK && s->actor_lease && !document && !structured &&
+        md_input_has_session_feature(&profile,MD_INPUT_SESSION_ACTOR_MEMORY) &&
         md_surface_actor_input_versioned(text,n,actor_input_revision,&actor_input)) {
         if (!md_actor_exchange(s->actor_lease,turn,text,n,&actor_input,replay_decision!=NULL,s->actor_views[turn-1]) ||
             !actor_request(s,turn,n,&input)) return MD_REJECTED;
@@ -2844,10 +2846,12 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         disclosure.withheld=why && !strcmp(why,"WEB_DISCLOSURE_WITHHELD");
     }
     input.web_disclosure=&disclosure;
-    bool compound_sources=profile.surface.c70_revision>=49u && !structured && !document;
+    bool compound_sources=md_input_has_session_feature(&profile,MD_INPUT_SESSION_COMPOUND_WEB_SOURCES) &&
+                          !structured && !document;
     MdCompoundFrame frame=s->compound;
     MdCompoundWeb compound_web={0};
-    if (frame.part && (st!=MD_OK || profile.surface.c70_revision<49u || !structured || document ||
+    if (frame.part && (st!=MD_OK ||
+        !md_input_has_session_feature(&profile,MD_INPUT_SESSION_COMPOUND_WEB_SOURCES) || !structured || document ||
         !frame.plan || frame.plan>=turn || frame.part>MD_COMPOUND_LIMIT ||
         !prepare_compound_web(s,turn,&frame,&input,&compound_web))) return MD_REJECTED;
     if (st==MD_OK && (structured || profile.routed_web_retrieval || profile.topic_source_lookup) &&
@@ -2862,7 +2866,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     input.reference_time = NULL;
     char reference_time[21];
     if (st==MD_OK && !structured &&
-        (profile.topic_source_lookup || profile.surface.c70_revision>=3u)) {
+        (profile.topic_source_lookup ||
+         md_input_has_session_feature(&profile,MD_INPUT_SESSION_RELATIVE_NEWS_TIME))) {
         MdJson request_record;
         if (!md_json_parse(&request_record,input.request,strlen(input.request))) return MD_ERROR;
         if (source_reference_time_needed(&profile,&request_record)) {
@@ -2885,7 +2890,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     MdEffectAccess access = {0};
     MdJson access_json;
     char fresh[MD_ID_LIMIT+1];
-    if (st == MD_OK && (structured || profile.surface.c70_revision>=1u) && (replay_decision || s->effect_port)) {
+    if (st == MD_OK && (structured ||
+        md_input_has_session_feature(&profile,MD_INPUT_SESSION_EFFECT_ACCESS)) &&
+        (replay_decision || s->effect_port)) {
         if (!inspect_access(s,replay_decision ? replay_decision : input.request,&access,&access_json,fresh))
             return replay_decision ? MD_REJECTED : MD_ERROR;
         if (access.id || access.replay_preflight) input.effect_access = &access;
@@ -2894,7 +2901,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     char web_fresh[MD_ID_LIMIT+1], web_id[MD_ID_LIMIT+1], web_host[MD_WEB_HOST_LIMIT+1];
     char web_requested[MD_DOCUMENT_SOURCE_LIMIT+1];
     if (st == MD_OK && (structured || profile.routed_web_retrieval ||
-                        profile.surface.c70_revision>=1u)) {
+                        md_input_has_session_feature(&profile,MD_INPUT_SESSION_WEB_ACCESS))) {
         if (!inspect_web_access(s,input.request,replay_decision,&disclosure,grammar,&web_access,
                                 web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;
@@ -2903,7 +2910,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     input.binary_output=&s->binary_output;
     SessionSpeech speech={s,replay_decision};
     const MdSpeechPort speech_port={&speech,render_speech,s->inherited_turns};
-    if (profile.surface.c70_revision>=47u) input.speech_port=&speech_port;
+    if (md_input_has_session_feature(&profile,MD_INPUT_SESSION_SPEECH_OUTPUT))
+        input.speech_port=&speech_port;
     input.choice_memo=s->choice_memo;
     if (st == MD_OK)
         st = md_core_step(&s->scope,turn,&input,s->records,result,&change);
@@ -2919,7 +2927,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         (document_report.data && change.kind!=MD_SAVE_JUDGMENT && !change.track_judgment))
         return MD_ERROR;
     MdReportView part_reports[MD_COMPOUND_LIMIT]={0};
-    bool compound=profile.surface.c70_revision>=59u && md_judgment_parts(&judgment,0)>=0;
+    bool compound=md_input_has_session_feature(&profile,MD_INPUT_SESSION_COMPOUND_RESULTS) &&
+                  md_judgment_parts(&judgment,0)>=0;
     if (compound) {
         if (!md_compound_reports(&judgment,0,s->binary_output.data,
                                  s->binary_output.size,part_reports)) return MD_ERROR;
@@ -2932,7 +2941,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     if (wave && !md_artifact_valid(MD_ARTIFACT_WAV,s->binary_output.data,s->binary_output.size)) return MD_ERROR;
     size_t output_limit=md_document_output_limit(&judgment,0,md_decision_binary_descriptor(&judgment,0));
     if (!compound && !wave && s->binary_output.size>MD_BINARY_OUTPUT_LIMIT &&
-        (profile.surface.c70_revision<57u || s->binary_output.size>output_limit)) return MD_ERROR;
+        (!md_input_has_session_feature(&profile,MD_INPUT_SESSION_LARGE_BINARY_RESULTS) ||
+         s->binary_output.size>output_limit)) return MD_ERROR;
     if (!compound && !replay_binary_matches(s,wave)) return MD_ERROR;
     bool withdrawn=false;
     if(s->actor_lease && change.kind==MD_CANCEL_RECORD &&
@@ -2942,8 +2952,10 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                              change.replaces[0] ? change.replaces : NULL;
     if (deactivate && !dependency_invalidation(s,deactivate,invalid)) return MD_ERROR;
     if (!s->legacy_rechecks && (change.kind == MD_SAVE_EVIDENCE ||
-        (profile.surface.c70_revision>=124u && change.kind == MD_SAVE_CONDITION))) {
-        if (!mark_related_judgments(s,turn,&change,&input,profile.surface.c70_revision>=17u,invalid) ||
+        (md_input_has_session_feature(&profile,MD_INPUT_SESSION_CONDITION_RECHECKS) &&
+         change.kind == MD_SAVE_CONDITION))) {
+        if (!mark_related_judgments(s,turn,&change,&input,
+                md_input_has_session_feature(&profile,MD_INPUT_SESSION_RELATED_JUDGMENT_RECHECKS),invalid) ||
             !dependency_invalidation(s,NULL,invalid)) return MD_ERROR;
     }
     bool refresh = change.kind == MD_REVISE_JUDGMENT;
@@ -2951,7 +2963,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         for (size_t i = 0; i < s->accepted_turns && !refresh; ++i) refresh = invalid[i];
     MdRecheckPlan recheck_plan = {0};
     bool converged = false;
-    if ((profile.core_c50_revision>=5u || s->dependency_replay) &&
+    if ((md_input_has_session_feature(&profile,MD_INPUT_SESSION_CONVERGED_RECHECKS) || s->dependency_replay) &&
         (change.kind == MD_REVISE_JUDGMENT ||
          (change.kind == MD_SAVE_JUDGMENT && change.effect == MD_EFFECT_NONE && !change.fetch_web))) {
         if (!converged_rechecks(s,turn,&input,&change,result,invalid,&recheck_plan)) {
@@ -2976,7 +2988,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                                  &recheck_plan,false,delta);
     if (serialized == DELTA_CAPACITY && (converged || prepared) && !recheck_plan.has_effect &&
         change.effect == MD_EFFECT_NONE &&
-        !change.fetch_web && (profile.core_c50_revision>=32u || compact_replay))
+        !change.fetch_web &&
+        (md_input_has_session_feature(&profile,MD_INPUT_SESSION_COMPACT_RECHECKS) || compact_replay))
         serialized = state_delta(s,turn,&change,&input,invalid,refresh,converged,
                                  &recheck_plan,true,delta);
     if (serialized != DELTA_READY) {
@@ -3021,7 +3034,8 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
                 new_payload[payload_bytes]='\0';
             }
             effect = &s->effects[s->effect_count];
-            if(profile.surface.c70_revision>=8u && !bind_effect_premises(s,effect,result)) {
+            if(md_input_has_session_feature(&profile,MD_INPUT_SESSION_EFFECT_PREMISES) &&
+               !bind_effect_premises(s,effect,result)) {
                 free(new_payload);release_rechecks(&recheck_plan);return MD_ERROR;
             }
         }
@@ -3196,7 +3210,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         memcpy(attempt->candidate_listing_action,web_access.candidate_listing_action,
                sizeof(attempt->candidate_listing_action));
         attempt->candidate_number=web_access.candidate_number;
-        attempt->metered = profile.surface.c70_revision>=6u;
+        attempt->metered = md_input_has_session_feature(&profile,MD_INPUT_SESSION_METERED_WEB);
         if (!replay_decision) return dispatch_web(s,turn,out);
     }
     if (effect) {
@@ -4637,7 +4651,9 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
         csv=document && grammar==MD_INPUT_C70_R41 && md_document_csv_name(document);
         if (document && (projected>=0 || (manifest && format!=MD_ATTACHMENT_TEXT) ||
             (!manifest && grammar!=MD_INPUT_C70_R17 && grammar!=MD_INPUT_C70_R43 && !csv))) return false;
-        if (grammar == MD_INPUT_LEGACY || (structured && profile.surface.c70_revision<4u)) return false;
+        if (grammar == MD_INPUT_LEGACY ||
+            (structured && !md_input_has_session_feature(&profile,MD_INPUT_SESSION_TYPED_STRUCTURED_REPLAY)))
+            return false;
     }
     bool attributed=document && grammar==MD_INPUT_C70_R43;
     if (attributed!=(confidence_node>=0) ||
@@ -4654,7 +4670,8 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     int compound=md_json_get(j,origin_body,"複合取得");
     if (compound>=0) {
         unsigned plan, part, bytes;
-        if (profile.surface.c70_revision<49u || document || j->nodes[compound].kind!=MD_JSON_OBJECT ||
+        if (!md_input_has_session_feature(&profile,MD_INPUT_SESSION_COMPOUND_REPLAY) || document ||
+            j->nodes[compound].kind!=MD_JSON_OBJECT ||
             !admission_number(j,compound,"計画",&plan) || !plan || plan>s->accepted_turns+1u ||
             !admission_number(j,compound,"部分",&part) || part>MD_COMPOUND_LIMIT ||
             !admission_number(j,compound,"予算",&bytes) || !bytes || bytes>MD_WEB_ENTITY_LIMIT)
@@ -4664,7 +4681,8 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     const char *presentation_locale=NULL;
     if (md_json_get(j,origin_body,"表示言語")>=0) {
         presentation_locale=text_field(j,origin_body,"表示言語");
-        if (profile.surface.c70_revision<30u || document || structured || !presentation_locale ||
+        if (!md_input_has_session_feature(&profile,MD_INPUT_SESSION_LOCALE_REPLAY) || document ||
+            structured || !presentation_locale ||
             (strcmp(presentation_locale,"ja") && strcmp(presentation_locale,"en"))) return false;
     }
 
@@ -4675,7 +4693,8 @@ static bool replay_records(MdSession *s,MdJson *j, const char *origin, const cha
     bool compact = strstr(delta,",\"能力版\":\"" MD_COMPACT_RECHECK_VERSION "\",\"更新\":[") != NULL;
     /* Structured input and bare arithmetic can have no recorded input grammar. */
     bool compact_replay = compact && grammar == MD_INPUT_LEGACY && !document;
-    s->dependency_replay = (compact && (profile.core_c50_revision>=32u || compact_replay)) ||
+    s->dependency_replay = (compact &&
+        (md_input_has_session_feature(&profile,MD_INPUT_SESSION_COMPACT_RECHECKS) || compact_replay)) ||
         strstr(delta,",\"能力版\":\"" MD_DEPENDENCY_VERSION "\",\"更新\":[") != NULL;
     s->legacy_rechecks = !s->dependency_replay &&
                         strstr(delta,",\"能力版\":\"" MD_RECHECK_VERSION "\",\"更新\":[") == NULL;
