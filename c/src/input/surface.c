@@ -8851,7 +8851,7 @@ static size_t surface_clause_detail(const MdSurface *clause)
 
 static size_t surface_candidate_source_coverage(const MdSurfaceDocument *document,size_t bytes)
 {
-    MdSurfaceSpan spans[MD_SURFACE_CLAUSES*2u];
+    MdSurfaceSpan spans[MD_SURFACE_CLAUSES*(MD_CHAT_SEMANTIC_ROLE_LIMIT+10u)];
     size_t count=0u;
     for (size_t i=0;i<document->count;++i) {
         const MdSurface *clause=&document->clauses[i];
@@ -8862,6 +8862,20 @@ static size_t surface_candidate_source_coverage(const MdSurfaceDocument *documen
         for (size_t j=0;j<2u;++j) {
             MdSurfaceSpan span=candidates[j];
             if (surface_span_present(span) && span.end<=bytes && count<MD_SURFACE_CLAUSES*2u)
+                spans[count++]=span;
+        }
+        MdSurfaceSpan grounded[]={clause->subject,clause->question,clause->purpose,clause->focus,
+                                  clause->action,clause->message,clause->condition,clause->temporal};
+        for (size_t j=0;j<sizeof grounded/sizeof *grounded;++j) {
+            MdSurfaceSpan span=grounded[j];
+            if (surface_span_present(span) && span.end<=bytes && count<sizeof spans/sizeof *spans)
+                spans[count++]=span;
+        }
+        size_t role_count=clause->semantic_role_count<MD_CHAT_SEMANTIC_ROLE_LIMIT ?
+                          clause->semantic_role_count : MD_CHAT_SEMANTIC_ROLE_LIMIT;
+        for (size_t j=0;j<role_count;++j) {
+            MdSurfaceSpan span=clause->semantic_roles[j].source;
+            if (surface_span_present(span) && span.end<=bytes && count<sizeof spans/sizeof *spans)
                 spans[count++]=span;
         }
     }
