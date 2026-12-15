@@ -621,8 +621,11 @@ static bool surface_dependencies(const MdSurface *clauses, size_t clause_count,
     bool typed_context_source=profile->typed_context_source;
     bool legacy_context_source=profile->legacy_context_source;
     unsigned c70_revision=profile->surface.c70_revision;
+    bool contextual_answer=clause->kind==MD_SURFACE_CHAT && clause->operation &&
+                           !strcmp(clause->operation,"文脈回答");
     if ((typed_context_source || legacy_context_source) && clause->kind==MD_SURFACE_CHAT &&
-        !clause->referenced_operation && md_surface_chat_source_operation(clause->operation,&profile->surface) &&
+        !contextual_answer && !clause->referenced_operation &&
+        md_surface_chat_source_operation(clause->operation,&profile->surface) &&
         clause->object_kind==MD_SURFACE_TARGET_LATEST_JUDGMENT) {
         bool explicit_result=clause->object.end>clause->object.begin;
         if (part && (explicit_result || clause->after_previous))
