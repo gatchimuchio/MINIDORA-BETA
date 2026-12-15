@@ -1586,11 +1586,6 @@ static bool chat_translation_target(Cursor c, MdSurface *out)
     return true;
 }
 
-static bool supports_free_text_translation(const Cursor *c)
-{
-    return c->profile.c50_revision >= 42u || c->profile.c70_revision >= 114u;
-}
-
 static bool chat_amount(Cursor *c, size_t *out);
 
 static bool numbered_id(const Cursor *c, size_t at, const char *prefix, bool part)
@@ -2825,7 +2820,7 @@ static bool chat_targets(Cursor c, MdSurface *out)
             c = focus;
         }
     }
-    if (supports_free_text_translation(&c) && !strcmp(out->operation,"翻訳"))
+    if (c.profile.free_text_translation && !strcmp(out->operation,"翻訳"))
         return chat_translation_target(c,out);
     return chat_target(c,&out->object,&out->object_kind,topic_action(out->operation));
 }
@@ -2938,7 +2933,7 @@ static bool chat_body(Cursor c, MdSurface *out)
             }
         }
     }
-    if (c.profile.c70_revision >= 61u || supports_free_text_translation(&c)) {
+    if (c.profile.c70_revision >= 61u || c.profile.free_text_translation) {
         for (size_t i = c.at; i+1u < c.end; ++i) {
             if (!token_is(&c,i,":") && !token_is(&c,i,"：")) continue;
             Cursor prefix = c, content = c;
@@ -2999,7 +2994,7 @@ static bool chat_action_body(Cursor c, MdSurface *out)
 
 static bool object_and_modifiers(Cursor c, MdSurface *out, bool require_modifiers)
 {
-    bool translation = supports_free_text_translation(&c) && out->operation &&
+    bool translation = c.profile.free_text_translation && out->operation &&
                        !strcmp(out->operation,"翻訳");
     size_t count = c.end-c.at;
     for (size_t step = 0; step < count; ++step) {

@@ -2130,6 +2130,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .contextual_source_answers=(c50 && c50_revision>=68u) || (c70 && c70_revision>=167u),
         .contextual_dialogue_answers=(c50 && c50_revision>=41u) || (c70 && c70_revision>=80u),
         .contextual_surface_questions=(c50 && c50_revision>=92u) || (c70 && c70_revision>=224u),
+        .free_text_translation=(c50 && c50_revision>=42u) || (c70 && c70_revision>=114u),
         .typed_context_questions=(c50 && c50_revision>=95u) || (c70 && c70_revision>=226u),
         .unresolved_candidate_ties=(c50 && c50_revision>=91u) || (c70 && c70_revision>=222u)
     };
