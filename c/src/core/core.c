@@ -15730,6 +15730,87 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
     return MD_OK;
 }
 
+static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,
+                                                  DecisionDetails *details,
+                                                  const char **reason,bool *handled)
+{
+    *handled=false;
+    if (!ctx->natural_input || !ctx->knowledge || !ctx->source ||
+        ctx->begin>=ctx->end || ctx->end>ctx->source_len) return MD_OK;
+    MdLanguageQuestionMeaning meaning={0};
+    if (!md_language_question_meaning(ctx->source+ctx->begin,ctx->end-ctx->begin,
+            ctx->input_profile->surface.contextual_question_features,&meaning) ||
+        !meaning.polar_question || !meaning.referential_subject ||
+        !meaning.predicate_id || strcmp(meaning.predicate_id,"change") ||
+        meaning.condition.begin>=meaning.condition.end ||
+        meaning.condition.end>ctx->end-ctx->begin) return MD_OK;
+
+    const char *condition=ctx->source+ctx->begin+meaning.condition.begin;
+    size_t condition_bytes=meaning.condition.end-meaning.condition.begin;
+    char condition_concept[64],condition_relation[64];
+    if (!md_knowledge_topic(ctx->knowledge,condition,condition_bytes,"説明",false,
+                            condition_concept,condition_relation)) return MD_OK;
+    (void)condition_relation;
+
+    size_t cursor=chat_judgment_horizon(ctx,NULL);
+    const MdRecorded *prior=NULL;
+    const MdRecorded *record;
+    while ((record=previous_active_record_in_topic(ctx->records,&cursor))) {
+        if (record->kind==MD_SAVE_JUDGMENT) { prior=record; break; }
+    }
+    if (!prior) return MD_OK;
+
+    MdJson saved;
+    const char *wire=md_record_wire(prior);
+    if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
+        !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
+    int body=field(&saved,0,"本体"),query=field(&saved,body,"知識照会");
+    if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
+        !str_is(&saved,field(&saved,body,"採否"),"採用") ||
+        !str_is(&saved,field(&saved,body,"理由"),"KNOWLEDGE_SELECTED") ||
+        !object_size(&saved,query,4u)) return MD_OK;
+    int concept=field(&saved,query,"概念ID"),relation=field(&saved,query,"関係ID");
+    if (!nonempty_string(&saved,concept) || !nonempty_string(&saved,relation) ||
+        strcmp(saved.nodes[concept].text,condition_concept)) return MD_OK;
+
+    int candidates=field(&saved,query,"候補");
+    if (!kind(&saved,candidates,MD_JSON_ARRAY) || !children(&saved,candidates)) return MD_OK;
+    for (int item=saved.nodes[candidates].child;item>=0;item=saved.nodes[item].next) {
+        int conditions=field(&saved,item,"適用条件");
+        if (!str_is(&saved,field(&saved,item,"適用"),"適用") ||
+            !kind(&saved,conditions,MD_JSON_ARRAY) || children(&saved,conditions)) return MD_OK;
+    }
+    int result=field(&saved,body,"成果"),value=field(&saved,result,"値");
+    int64_t integer;
+    if (!object_size(&saved,result,2u) || !str_is(&saved,field(&saved,result,"種別"),"整数") ||
+        !nonempty_string(&saved,value) || !md_integer_term(&saved,result,&integer)) return MD_OK;
+    (void)integer;
+
+    char answer[MD_LANGUAGE_PIECE_CAP];
+    MdWriter sentence={answer,0,sizeof answer,true};
+    bool english=md_language_locale_hint(ctx->source+ctx->begin,ctx->end-ctx->begin)>0;
+    if (english) {
+        md_write(&sentence,"No. The value remains ");
+        md_write(&sentence,saved.nodes[value].text);
+        md_write(&sentence,".");
+    } else {
+        md_write(&sentence,"いいえ。数は");
+        md_write(&sentence,saved.nodes[value].text);
+        md_write(&sentence,"のままです。");
+    }
+    if (!sentence.ok || !sentence.len) return MD_ERROR;
+    MdWriter writer={details->quote,0,sizeof details->quote,true};
+    md_write(&writer,"{\"種別\":\"文\",\"本文\":");
+    md_quote_n(&writer,answer,sentence.len);
+    md_write(&writer,"}");
+    if (!writer.ok || !writer.len) return MD_ERROR;
+    use_judgment(details,prior->id);
+    details->content_id=prior->id;
+    *reason="CHAT_CONTEXTUAL_ANSWER";
+    *handled=true;
+    return MD_OK;
+}
+
 static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *j, int op,
                                       DecisionDetails *details, const char **reason) {
     int target=field(j,op,"参照"), display=field(j,op,"表示");
@@ -15758,6 +15839,11 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
     bool polar_query=ctx->natural_input && ctx->input_profile->core_c50_revision >= 59 &&
                      !contextual_conversation &&
                      md_language_polar_question(ctx->source+ctx->begin,ctx->end-ctx->begin);
+    if (polar_query) {
+        bool handled=false;
+        MdStatus change_status=contextual_knowledge_change_answer(ctx,details,reason,&handled);
+        if (change_status!=MD_OK || handled) return change_status;
+    }
     bool conversation_context=contextual_conversation || polar_query;
     const MdRecorded *prior=NULL;
     char answer[MD_LANGUAGE_PIECE_CAP];

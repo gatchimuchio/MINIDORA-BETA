@@ -3213,6 +3213,7 @@ static void surface_attach_question_meaning(const char *source,size_t begin,size
     MdLanguageQuestionMeaning meaning={0};
     if (!source || !out || !enabled || begin>=end || !features ||
         !md_language_question_meaning(source+begin,end-begin,features,&meaning)) return;
+    if (meaning.polar_question) return;
     out->dialogue_meaning.kind=MD_SURFACE_MEANING_QUESTION;
     out->dialogue_meaning.value.question=(MdSurfaceQuestion){
         .meaning=meaning,.source_offset=source_offset

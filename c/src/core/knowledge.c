@@ -535,6 +535,25 @@ static const char *bare_topic(const char *topic)
     return topic;
 }
 
+static bool topic_matches_alias(const char *topic,const char *label)
+{
+    if (!strcmp(topic,label) || !strcmp(bare_topic(topic),label)) return true;
+    const char *bare=bare_topic(topic),*last=strrchr(bare,' ');
+    last=last ? last+1u : bare;
+    size_t prefix=(size_t)(last-bare),word=strlen(last),stem=word;
+    if (word>=3u && !strcmp(last+word-3u,"ies")) stem=word-3u+1u;
+    else if ((word>=4u && (!strcmp(last+word-4u,"ches") || !strcmp(last+word-4u,"shes"))) ||
+             (word>=3u && (!strcmp(last+word-3u,"xes") || !strcmp(last+word-3u,"zes"))) ||
+             (word>=4u && !strcmp(last+word-4u,"sses"))) stem=word-2u;
+    else if (word>3u && last[word-1u]=='s' && last[word-2u]!='s') stem=word-1u;
+    if (stem==word || prefix+stem>=ALIAS_TEXT_LIMIT+1u) return false;
+    char singular[ALIAS_TEXT_LIMIT+1u];
+    memcpy(singular,bare,prefix);
+    memcpy(singular+prefix,last,stem);
+    singular[prefix+stem]='\0';
+    return !strcmp(singular,label);
+}
+
 static const char *legacy_topic_role(const char *purpose)
 {
     if (!purpose) return NULL;
@@ -575,7 +594,7 @@ static bool match_topic_alias(const char *topic, const char *label, const char *
 {
     char normalized[ALIAS_TEXT_LIMIT + 1];
     if (!topic_key(label,strlen(label),normalized) || strcmp(normalized,label)) return false;
-    if (!strcmp(topic,label) || !strcmp(bare_topic(topic),label)) {
+    if (topic_matches_alias(topic,label)) {
         if (resolved[0] && strcmp(resolved,id)) return false;
         memcpy(resolved,id,strlen(id)+1);
     }

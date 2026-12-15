@@ -7366,7 +7366,8 @@ struct MdLanguageContextualQuestion {
     int followup_locale;
     bool parsed_followup, inherited_predicate;
     bool time_question, reason_question, manner_question, polar_question, utterance_content;
-    char *source;
+    char *source, *parse_source;
+    MdChatSpan condition;
 };
 
 static MdLanguageOptions dialogue_grammar(void) {
@@ -8004,25 +8005,85 @@ static bool direct_polar_question_clause(const Clause *clause)
                                         !clause->japanese_entry,&role,&kind);
 }
 
+/* A trailing temporal or conditional phrase is outside the verb's argument
+   frame. Keep it as a source span while parsing the polar clause itself. */
+static bool question_condition_suffix(const char *source,size_t bytes,
+                                      size_t *clause_bytes,MdChatSpan *condition)
+{
+    static const char *const connectors[]={"during","in","on","at"};
+    if (!source || !bytes || !clause_bytes || !condition) return false;
+    size_t end=bytes;
+    while (end && (source[end-1u]==' ' || source[end-1u]=='\t' || source[end-1u]=='\r' ||
+                   source[end-1u]=='\n')) --end;
+    if (end && (source[end-1u]=='?' || source[end-1u]=='!' || source[end-1u]=='.')) --end;
+    while (end && (source[end-1u]==' ' || source[end-1u]=='\t')) --end;
+    for (size_t at=end;at>0u;--at) {
+        size_t start=at-1u;
+        if (source[start]!=' ' && source[start]!='\t') continue;
+        size_t word=start+1u, word_end=word;
+        while (word_end<end && ((source[word_end]>='A' && source[word_end]<='Z') ||
+               (source[word_end]>='a' && source[word_end]<='z'))) ++word_end;
+        if (word_end==word || word_end>=end || (source[word_end]!=' ' && source[word_end]!='\t')) continue;
+        size_t length=word_end-word;
+        bool connector=false;
+        Slice candidate={source+word,length};
+        for (size_t i=0;i<sizeof connectors/sizeof *connectors;++i)
+            if (strlen(connectors[i])==length && folded(candidate,connectors[i])) {
+                connector=true;
+                break;
+            }
+        if (!connector) continue;
+        size_t condition_begin=word_end;
+        while (condition_begin<end && (source[condition_begin]==' ' || source[condition_begin]=='\t'))
+            ++condition_begin;
+        if (condition_begin>=end) continue;
+        size_t prefix_end=start;
+        while (prefix_end && (source[prefix_end-1u]==' ' || source[prefix_end-1u]=='\t')) --prefix_end;
+        if (!prefix_end) continue;
+        *clause_bytes=prefix_end;
+        *condition=(MdChatSpan){condition_begin,end};
+        return true;
+    }
+    return false;
+}
+
 MdLanguageContextualQuestion *md_language_contextual_question_open(
     const char *question,size_t question_bytes,unsigned contextual_questions) {
     if (!question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
         !safe_source(question,question_bytes)) return NULL;
-    MdLanguageContextualQuestion *parsed=calloc(1u,sizeof *parsed+question_bytes+1u);
+    size_t allocation=sizeof(MdLanguageContextualQuestion)+2u*(question_bytes+1u);
+    MdLanguageContextualQuestion *parsed=calloc(1u,allocation);
     if (!parsed) return NULL;
     parsed->source=(char *)(parsed+1);
     memcpy(parsed->source,question,question_bytes);
     parsed->source[question_bytes]='\0';
+    parsed->parse_source=parsed->source+question_bytes+1u;
+    memcpy(parsed->parse_source,question,question_bytes+1u);
     parsed->contextual_questions=contextual_questions;
     parsed->contextual_profile=contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION ?
                                MD_LANGUAGE_GRAMMAR_COMPOSITIONAL : MD_LANGUAGE_GRAMMAR_STANDARD;
     parsed->grammar=dialogue_grammar();
     parsed->grammar.discourse=true;
     parsed->grammar.contextual_omissions=true;
-    parsed->parsed_followup=parse_conversation_statement(parsed->source,question_bytes,
+    size_t parse_bytes=question_bytes;
+    parsed->parsed_followup=parse_conversation_statement(parsed->parse_source,parse_bytes,
                                                           &parsed->grammar,&parsed->followup);
+    if (!parsed->parsed_followup) {
+        size_t clause_bytes=0u;
+        MdChatSpan condition={0};
+        if (question_condition_suffix(parsed->source,question_bytes,&clause_bytes,&condition) &&
+            clause_bytes+1u<question_bytes && clause_bytes+2u<=question_bytes+1u) {
+            memcpy(parsed->parse_source,parsed->source,clause_bytes);
+            parsed->parse_source[clause_bytes]='?';
+            parsed->parse_source[clause_bytes+1u]='\0';
+            parse_bytes=clause_bytes+1u;
+            parsed->parsed_followup=parse_conversation_statement(parsed->parse_source,parse_bytes,
+                                                                  &parsed->grammar,&parsed->followup);
+            if (parsed->parsed_followup) parsed->condition=condition;
+        }
+    }
     if (!parsed->parsed_followup &&
-        !conversation_utterance(parsed->source,question_bytes,
+        !conversation_utterance(parsed->parse_source,parse_bytes,
                                 &parsed->followup.input,&parsed->followup.span)) {
         free(parsed);
         return NULL;
@@ -8040,7 +8101,7 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
                                                      parsed->followup.input.bytes);
     if (parsed->followup_locale>=0)
         parsed->followup.english=parsed->followup_locale!=0;
-    parsed->utterance_content=utterance_content_question(parsed->source,question_bytes,
+    parsed->utterance_content=utterance_content_question(parsed->parse_source,parse_bytes,
         contextual_questions,parsed->followup.english);
     if (parsed->utterance_content) {
         parsed->inherited_predicate=true;
@@ -8090,8 +8151,19 @@ bool md_language_polar_question(const char *source,size_t bytes)
     if (!source || !bytes || bytes>MD_LANGUAGE_PIECE_CAP || !safe_source(source,bytes)) return false;
     MdLanguageOptions grammar=dialogue_grammar();
     ParsedConversationStatement parsed={0};
-    if (!parse_conversation_statement(source,bytes,&grammar,&parsed) ||
-        parsed.sentence.count!=1u) return false;
+    bool complete=parse_conversation_statement(source,bytes,&grammar,&parsed);
+    if (!complete) {
+        size_t clause_bytes=0u;
+        MdChatSpan condition={0};
+        if (!question_condition_suffix(source,bytes,&clause_bytes,&condition) ||
+            clause_bytes+2u>MD_LANGUAGE_PIECE_CAP) return false;
+        char clause[MD_LANGUAGE_PIECE_CAP];
+        memcpy(clause,source,clause_bytes);
+        clause[clause_bytes]='?';
+        clause[clause_bytes+1u]='\0';
+        complete=parse_conversation_statement(clause,clause_bytes+1u,&grammar,&parsed);
+    }
+    if (!complete || parsed.sentence.count!=1u) return false;
     const SentenceNode *node=&parsed.sentence.nodes[0];
     return !node->grouped && !node->opaque && node->join==JOIN_NONE &&
            direct_polar_question_clause(&node->clause);
@@ -8999,6 +9071,22 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
     const Clause *asked=parsed->parsed_followup &&
         parsed->followup.sentence.nodes[0].mood==QUESTION ?
         &parsed->followup.sentence.nodes[0].clause : NULL;
+    if (parsed->polar_question && asked && asked->verb && asked->verb->en &&
+        (contextual_questions & MD_LANGUAGE_CONTEXT_POLAR_QUESTION)) {
+        MdLanguageQuestionMeaning result={
+            .predicate_id=asked->verb->en,.polar_question=true,
+            .source=absolute_span(parsed->parse_source,parsed->followup.input),
+            .condition=parsed->condition
+        };
+        const Entity *subject=&asked->subject;
+        result.referential_subject=subject->head.pronoun || subject->definite_reference ||
+                                   subject->head.determiner==DET_DEFINITE ||
+                                   subject->head.determiner==DET_THIS ||
+                                   subject->head.determiner==DET_THAT;
+        md_language_contextual_question_close(parsed);
+        *meaning=result;
+        return true;
+    }
     unsigned asked_role=0u;
     DialogueWhKind question_kind=DIALOGUE_WH_NONE;
     bool inherited=parsed->inherited_predicate;
@@ -9020,7 +9108,8 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
         .predicate_id=inherited ? NULL : asked->verb->en,
         .inherited_predicate=inherited,
         .asked_role=inherited ? MD_LANGUAGE_ROLE_UNRESOLVED : language_event_role(asked_role),
-        .source=absolute_span(parsed->source,parsed->followup.input)
+        .source=absolute_span(parsed->parse_source,parsed->followup.input),
+        .condition=parsed->condition
     };
     for (size_t i=0;!inherited && i<clause_entity_count(asked);++i) {
         unsigned role=clause_entity_role(asked,i);

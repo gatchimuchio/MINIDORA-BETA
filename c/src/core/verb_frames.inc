@@ -190,7 +190,12 @@ static const Verb contextual_verbs[] = {
     {"thunder","thundered","雷が鳴る",V_RU,0,NULL,0,0,0,0,NULL,false,VB_NEW|VB_ACTIVITY|VB_AMBIENT},
     {"swim","swam","泳ぐ",V_GU,ARG_SITE,"at",0,FRAME_ANIMATE,0,FRAME_PLACE,NULL,false,VB_NEW|VB_ACTIVITY},
     {"laugh","laughed","笑う",V_U,0,NULL,0,MD_SEM_PERSON,0,0,NULL,false,VB_NEW|VB_ACTIVITY},
-    {"practice","practiced","練習する",V_SURU,ARG_DIRECT,NULL,0,MD_SEM_PERSON,FRAME_ACTIVITY,0,NULL,false,VB_NEW|VB_ACTIVITY}
+    {"practice","practiced","練習する",V_SURU,ARG_DIRECT,NULL,0,MD_SEM_PERSON,FRAME_ACTIVITY,0,NULL,false,VB_NEW|VB_ACTIVITY},
+
+    /* A predicate may describe an uncaused state transition or an applied
+       transition. Keep both valencies in the shared frame inventory. */
+    {"change","changed","変わる",V_RU,0,NULL,0,0,0,0,NULL,false,0},
+    {"change","changed","変える",V_ICHIDAN,ARG_DIRECT,NULL,ARG_DIRECT,0,0,0,NULL,false,0}
 };
 
 #undef FRAME_ANIMATE

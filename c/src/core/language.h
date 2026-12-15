@@ -322,8 +322,11 @@ typedef struct {
 typedef struct {
     const char *predicate_id;
     bool inherited_predicate;
+    bool polar_question;
+    bool referential_subject;
     MdLanguageSemanticRole asked_role;
     MdChatSpan source;
+    MdChatSpan condition;
     MdLanguageQuestionRole constraints[MD_CHAT_SEMANTIC_ROLE_LIMIT];
     size_t constraint_count;
 } MdLanguageQuestionMeaning;
