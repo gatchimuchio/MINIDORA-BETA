@@ -1010,6 +1010,10 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
     if (details && details->math && adopted) {
         md_write(&w,",\"成果\":");
         md_write(&w,details->math->value);
+    } else if (relation && adopted) {
+        md_write(&w,relation->result.truth == MD_TRUTH_TRUE ?
+                     ",\"成果\":{\"種別\":\"命題支持\",\"値\":\"真\"}" :
+                     ",\"成果\":{\"種別\":\"命題支持\",\"値\":\"偽\"}");
     } else if (grounded && adopted) {
         md_write(&w,",\"成果\":");
         md_write(&w,grounded->value);
@@ -1018,10 +1022,6 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
         if (decimal_size < 0 || (size_t)decimal_size >= sizeof(decimal)) return false;
         md_write(&w,",\"成果\":");
         write_exact_value(&w,details,decimal,(size_t)decimal_size);
-    } else if (relation && adopted) {
-        md_write(&w,relation->result.truth == MD_TRUTH_TRUE ?
-                     ",\"成果\":{\"種別\":\"命題支持\",\"値\":\"真\"}" :
-                     ",\"成果\":{\"種別\":\"命題支持\",\"値\":\"偽\"}");
     } else if (adopted) {
         md_write(&w,details && details->content_id ? ",\"成果\":{\"種別\":\"会話成果\",\"識別\":" :
                     details && details->quote[0] ? ",\"成果\":{\"種別\":\"資料引用\",\"識別\":" :
@@ -16404,6 +16404,53 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
     return MD_OK;
 }
 
+static MdStatus grounded_relation_evidence(const RequestContext *ctx,const MdJson *j,int atom,
+                                           bool retain_unresolved,MdGrounding *grounded,
+                                           MdTruth *truth,const char **reason)
+{
+    *truth=MD_TRUTH_UNKNOWN;
+    *reason=NULL;
+    if (!ctx->knowledge) return MD_OK;
+    int roles=field(j,atom,"役割"),subject=field(j,roles,"subject"),object=field(j,roles,"object");
+    int subject_name=field(j,subject,"識別"),object_name=field(j,object,"識別");
+    int relation_node=field(j,atom,"関係");
+    if (!nonempty_string(j,subject_name) || !nonempty_string(j,object_name) ||
+        !nonempty_string(j,relation_node)) return MD_OK;
+    const MdJsonNode *subject_text=&j->nodes[subject_name],*object_text=&j->nodes[object_name];
+    char concept[64],subject_relation[64],object_concept[64],object_relation[64];
+    if (!md_knowledge_topic(ctx->knowledge,subject_text->text,subject_text->text_len,
+                            "説明",false,concept,subject_relation) ||
+        !md_knowledge_topic(ctx->knowledge,object_text->text,object_text->text_len,
+                            "説明",false,object_concept,object_relation)) return MD_OK;
+    char wire[256];
+    MdWriter w={wire,0,sizeof wire,true};
+    md_write(&w,"{\"演算\":\"知識参照\",\"概念ID\":");
+    md_quote_n(&w,concept,strlen(concept));
+    md_write(&w,",\"関係ID\":");
+    md_quote_n(&w,j->nodes[relation_node].text,j->nodes[relation_node].text_len);
+    md_write(&w,"}");
+    MdJson request;
+    if (!w.ok || !md_json_parse(&request,wire,w.len)) return MD_ERROR;
+    MdGrounding candidate={0};
+    MdStatus status=md_ground_knowledge(ctx->knowledge,&request,0,&candidate);
+    if (status!=MD_OK) return status;
+    if (!candidate.adopted) {
+        if (retain_unresolved) {
+            *grounded=candidate;
+            *reason=candidate.reason;
+        }
+        return MD_OK;
+    }
+    MdJson value;
+    if (!candidate.value[0] || !md_json_parse(&value,candidate.value,strlen(candidate.value))) return MD_ERROR;
+    int value_id=field(&value,0,"識別");
+    if (!str_is(&value,field(&value,0,"種別"),"概念") || !nonempty_string(&value,value_id) ||
+        strcmp(value.nodes[value_id].text,object_concept)) return MD_OK;
+    *grounded=candidate;
+    *truth=str_is(j,field(j,atom,"極性"),"否定") ? MD_TRUTH_FALSE : MD_TRUTH_TRUE;
+    return MD_OK;
+}
+
 static MdStatus evaluate_counted_topic(const RequestContext *ctx,
                                        size_t scope_begin, size_t scope_end,
                                        size_t property_begin, size_t property_end,
@@ -18802,11 +18849,21 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                                                     scoped_claim_conditions,&domain,&relation.result);
         if (matched == MD_REL_INVALID) return MD_REJECTED;
         if (matched == MD_REL_ERROR) return MD_ERROR;
+        const char *knowledge_reason=NULL;
+        if (matched==MD_REL_OK) {
+            MdTruth knowledge_truth=MD_TRUTH_UNKNOWN;
+            MdStatus knowledge_status=grounded_relation_evidence(context,j,relation.atom,
+                relation.result.truth==MD_TRUTH_UNKNOWN,&grounded,&knowledge_truth,&knowledge_reason);
+            if (knowledge_status!=MD_OK) return knowledge_status;
+            relation.result.truth=(MdTruth)(relation.result.truth|knowledge_truth);
+        }
         if (matched == MD_REL_LIMIT) {
             status = "局所停止";
             reason = "RELATION_RESOURCE_LIMIT";
         } else if (relation.result.truth == MD_TRUTH_UNKNOWN) {
-            reason = "RELATION_UNKNOWN";
+            reason = knowledge_reason ? knowledge_reason : "RELATION_UNKNOWN";
+            if (!strcmp(reason,"KNOWLEDGE_READ_FAILED")) status="失敗";
+            if (!strcmp(reason,"KNOWLEDGE_RESOURCE_LIMIT")) status="局所停止";
         } else if (relation.result.truth == MD_TRUTH_CONFLICT) {
             reason = "RELATION_CONFLICT";
         } else {

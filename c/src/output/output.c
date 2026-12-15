@@ -1668,6 +1668,37 @@ static char *render_relation(const MdJson *j, int body, bool english, bool suppo
         md_write(&w,english ? "." : member ? "に該当します。" : "に該当しません。");
         return w.ok ? md_copy(text) : NULL;
     }
+    static const struct {
+        const char *id,*en_positive,*en_negative,*ja_particle,*ja_positive,*ja_negative;
+    } binary_relations[]={
+        {"part-of"," is part of "," is not part of ","は","の一部です。","の一部ではありません。"},
+        {"contributing-cause"," is a contributing cause of "," is not a contributing cause of ",
+         "は","の一因です。","の一因ではありません。"},
+        {"prior-process"," is a prior process to "," is not a prior process to ",
+         "は","に先行する過程です。","に先行する過程ではありません。"},
+        {"opposite"," is opposite to "," is not opposite to ","は","の反対です。","の反対ではありません。"}
+    };
+    for (size_t i=0;i<sizeof binary_relations/sizeof *binary_relations;++i) {
+        if (strcmp(predicate,binary_relations[i].id) || !subject || !concept) continue;
+        bool relation_holds=supported==!strcmp(polarity,"肯定");
+        int knowledge=md_json_get(j,body,"知識照会");
+        int sources=md_json_get(j,knowledge,"候補");
+        bool sourced=node_is(j,sources,MD_JSON_ARRAY) && j->nodes[sources].child>=0;
+        if (sourced) md_write(&w,english ? "The source supports that " : "資料の記載に基づくと、");
+        else md_write(&w,english ? "Under the conversation's assumptions, " : "この会話の仮定では、");
+        write_display(&w,subject,DISPLAY_INLINE,false);
+        if (english) {
+            md_write(&w,relation_holds ? binary_relations[i].en_positive : binary_relations[i].en_negative);
+            write_display(&w,concept,DISPLAY_INLINE,false);
+            md_write(&w,".");
+        } else {
+            md_write(&w,binary_relations[i].ja_particle);
+            write_display(&w,concept,DISPLAY_INLINE,false);
+            md_write(&w,relation_holds ? binary_relations[i].ja_positive : binary_relations[i].ja_negative);
+        }
+        if (sourced && !write_knowledge_sources(&w,j,sources,-1,english)) return NULL;
+        return w.ok ? md_copy(text) : NULL;
+    }
     md_write(&w,english ? "The conversation's assumptions support " : "この会話の仮定は、");
     if (english && !supported) md_write(&w,"the opposite of ");
     if (strcmp(polarity,"肯定")) md_write(&w,english ? "not " : "否定 ");

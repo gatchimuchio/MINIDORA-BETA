@@ -9483,6 +9483,49 @@ static bool class_japanese_terms(const char *text,MdSurfaceSpan clause,bool nomi
     return false;
 }
 
+static const char *discourse_relation_phrase(const char *text,MdSurfaceSpan phrase,
+                                             MdSurfaceSpan *target)
+{
+    Token whole={.kind=NAME,.span=phrase,.extent=phrase};
+    Cursor raw={.source=text,.tokens=&whole,.end=1u};
+    MdSurfaceSpan marker={0};
+    const char *relation=question_relation_word(raw,0u,NULL,&marker);
+    if (relation && marker.end==phrase.end) {
+        size_t end=marker.begin;
+        while (end>phrase.begin && (text[end-1u]==' ' || text[end-1u]=='\t')) --end;
+        if (end>=phrase.begin+3u && !memcmp(text+end-3u,"の",3u)) {
+            end-=3u;
+            while (end>phrase.begin && (text[end-1u]==' ' || text[end-1u]=='\t')) --end;
+            if (end>phrase.begin) {
+                *target=(MdSurfaceSpan){phrase.begin,end};
+                return relation;
+            }
+        }
+    }
+
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize(text+phrase.begin,phrase.end-phrase.begin,tokens,
+                          true,true,true,true,true,true);
+    if (!count) return NULL;
+    for (size_t i=0;i<count;++i) {
+        tokens[i].span.begin+=phrase.begin;
+        tokens[i].span.end+=phrase.begin;
+        tokens[i].extent.begin+=phrase.begin;
+        tokens[i].extent.end+=phrase.begin;
+    }
+    Cursor c={.source=text,.tokens=tokens,.end=count};
+    size_t at=0u;
+    while (at<c.end && (c.tokens[at].kind==ARTICLE || c.tokens[at].kind==DEFINITE)) ++at;
+    size_t past=at;
+    relation=question_relation_word(c,at,&past,&marker);
+    if (!relation || past>=c.end || !token_is(&c,past,"of")) return NULL;
+    at=past+1u;
+    while (at<c.end && (c.tokens[at].kind==ARTICLE || c.tokens[at].kind==DEFINITE)) ++at;
+    if (at>=c.end) return NULL;
+    *target=(MdSurfaceSpan){c.tokens[at].extent.begin,c.tokens[c.end-1u].extent.end};
+    return relation;
+}
+
 /* A definite class statement from the speaker is a premise. Restrict this
  * grammar to explicit nominal terms; an event, advice or a compound clause
  * belongs to its own grammar. */
@@ -9527,13 +9570,17 @@ static bool discourse_class_atom(const char *s,MdSurfaceSpan line,bool contextua
             if (subject.end) break;
         }
     }
+    const char *relation=NULL;
+    MdSurfaceSpan relation_target={0};
+    if (object.end && (relation=discourse_relation_phrase(s,object,&relation_target)))
+        object=relation_target;
     if (!class_term(s,subject) || !class_term(s,object)) return false;
     bool pronoun=contextual_pronouns ?
         md_language_is_third_person_pronoun(s+subject.begin,subject.end-subject.begin) :
         phrase_is(s+subject.begin,subject.end-subject.begin,"それ") ||
         phrase_is(s+subject.begin,subject.end-subject.begin,"it");
     *out=(MdSurface){.kind=MD_SURFACE_RELATION,.span=original,.subject=subject,.object=object,
-        .negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
+        .relation_id=relation,.negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
                                                      (pronoun ? "代名詞提示" : "前提提示")};
     return true;
 }

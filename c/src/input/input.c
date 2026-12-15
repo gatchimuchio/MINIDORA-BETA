@@ -364,7 +364,10 @@ static void write_operand(MdWriter *w, const char *source, const MdSurfaceOperan
 }
 
 static void write_relation(MdWriter *w, const char *source, const MdSurface *surface) {
-    md_write(w, ",\"命題\":{\"関係\":\"is-a\",\"役割\":{\"subject\":{\"種別\":\"対象\",\"識別\":");
+    const char *relation=surface->relation_id ? surface->relation_id : "is-a";
+    md_write(w, ",\"命題\":{\"関係\":");
+    md_quote_n(w,relation,strlen(relation));
+    md_write(w, ",\"役割\":{\"subject\":{\"種別\":\"対象\",\"識別\":");
     write_span(w, source, surface->subject);
     md_write(w, "},\"object\":{\"種別\":\"概念\",\"識別\":");
     write_span(w, source, surface->object);
