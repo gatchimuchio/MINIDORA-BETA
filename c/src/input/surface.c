@@ -8922,9 +8922,11 @@ static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,Sur
             candidate.coverage+=clause->span.end-clause->span.begin;
             candidate.detail+=surface_clause_detail(clause);
             if (clause->kind!=MD_SURFACE_CHAT) ++candidate.typed;
+            bool focused_chat=clause->kind==MD_SURFACE_CHAT && clause->operation &&
+                              strcmp(clause->operation,"説明");
             size_t meaning=(clause->dialogue_meaning.kind!=MD_SURFACE_MEANING_NONE)+
                            (clause->predicate_id!=NULL)+(clause->semantic_role_count!=0u)+
-                           surface_span_present(clause->question);
+                           surface_span_present(clause->question)+focused_chat;
             if (meaning>candidate.semantic_evidence) candidate.semantic_evidence=meaning;
         }
         previous_end=clause->span.end;
