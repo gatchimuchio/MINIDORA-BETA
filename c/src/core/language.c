@@ -32,6 +32,7 @@ static const Noun nouns[] = {
     {"contract","contracts","契約書",false,false,MD_SEM_ARTIFACT,6520944},{"ticket","tickets","切符",false,false,MD_SEM_ARTIFACT,6518719},{"information",NULL,"情報",false,false,MD_SEM_ABSTRACT,0},
     {"problem","problems","問題",false,false,MD_SEM_ABSTRACT,0},{"question","questions","質問",false,false,MD_SEM_ABSTRACT,0},{"answer","answers","答え",false,false,MD_SEM_ABSTRACT,0},
     {"device","devices","装置",true,false,MD_SEM_ARTIFACT,0},{"data",NULL,"データ",false,false,MD_SEM_ABSTRACT,0},{"station","stations","駅",false,false,MD_SEM_LOCATION,0},
+    {"library","libraries","図書館",true,false,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0},
     {"team","teams","チーム",true,false,MD_SEM_ORGANIZATION,0},{"person","people","人",true,true,MD_SEM_PERSON,0},{"friend","friends","友人",true,true,MD_SEM_PERSON,0},
     {"colleague","colleagues","同僚",true,true,MD_SEM_PERSON,0},
     {"teacher","teachers","先生",true,true,MD_SEM_PERSON,0},{"student","students","学生",true,true,MD_SEM_PERSON,0},{"doctor","doctors","医師",true,true,MD_SEM_PERSON,0},
