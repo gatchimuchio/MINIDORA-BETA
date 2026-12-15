@@ -8858,7 +8858,7 @@ static bool surface_dialogue_equal(const MdSurfaceDialogueMeaning *left,
     }
 }
 
-static bool surface_clause_same_meaning(const MdSurface *a,const MdSurface *b)
+bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
 {
 #define SAME_SPAN(name) if (!surface_span_equal(a->name,b->name)) return false
 #define SAME_TEXT(name) if (!surface_text_equal(a->name,b->name)) return false
@@ -8940,7 +8940,7 @@ static bool surface_document_same_meaning(const MdSurfaceDocument *left,
     if (left->count!=right->count || left->save_complete!=right->save_complete ||
         left->serial_sources!=right->serial_sources || left->count>MD_SURFACE_CLAUSES) return false;
     for (size_t i=0;i<left->count;++i)
-        if (!surface_clause_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
+        if (!md_surface_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
     return true;
 }
 
@@ -8963,7 +8963,7 @@ static bool surface_tie_same_meaning(const MdSurfaceInterpretation *left,
     if (left->count!=right->count || left->save_complete!=right->save_complete ||
         left->serial_sources!=right->serial_sources || left->count>MD_SURFACE_CLAUSES) return false;
     for (size_t i=0;i<left->count;++i)
-        if (!surface_clause_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
+        if (!md_surface_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
     return true;
 }
 

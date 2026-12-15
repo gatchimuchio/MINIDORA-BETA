@@ -192,6 +192,7 @@ bool md_surface_parse(const char *text, size_t bytes, MdSurface *out);
 bool md_surface_chat_source_operation(const char *operation, const MdSurfaceProfile *profile);
 bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile profile,
                               MdSurfaceDocument *out);
+bool md_surface_same_meaning(const MdSurface *left, const MdSurface *right);
 bool md_surface_spanish(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_named_return(const char *text, size_t bytes, MdSurfaceDocument *out);
 bool md_surface_parse_document(const char *text, size_t bytes, MdSurfaceDocument *out);
