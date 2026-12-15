@@ -62,6 +62,7 @@ typedef struct {
     char *url, *host, *route_hosts, *observed_urls;
     bool completed, rich, metered, interpreted, candidate_limit, wait_evidence, redirect_deferred;
     MdWebMode mode;
+    MdWebStatus status, interpreted_status;
     char hash[65], retrieved_at[21];
     MdWebCandidate *candidates;
     size_t candidate_count, entity_bytes;
@@ -772,6 +773,24 @@ static bool inspect_web_access(const MdSession *s, const char *request, const ch
     return true;
 }
 
+static void inspect_invocation_web_outcome(const MdSession *s,MdWebAccess *access)
+{
+    if (!s || !access || !s->invocation_turn) return;
+    for (size_t i=s->accepted_turns;i;--i) {
+        const MdWebAttempt *attempt=&s->web[i-1u];
+        const MdRecorded *record=&s->records[i-1u];
+        if (!attempt->completed || !attempt->url || attempt->invocation!=s->invocation_turn ||
+            !md_identifier(record->id,strlen(record->id))) continue;
+        access->outcome_record_id=record->id;
+        access->outcome_url=attempt->url;
+        access->outcome_mode=attempt->mode;
+        access->outcome_status=attempt->status;
+        access->outcome_interpreted=attempt->interpreted_status;
+        access->outcome_complete=true;
+        return;
+    }
+}
+
 static MdWebReceiptPolicy web_policy(const MdSession *s,size_t turn,const MdWebAttempt *attempt,
                                     const char *hosts[MD_WEB_GRANT_LIMIT]) {
     const char *host=attempt->route_hosts;
@@ -849,6 +868,8 @@ static void accept_web_result(MdSession *s, size_t turn, const MdWebObservation 
                               MdWebCandidate *candidates,size_t count,char *observed) {
     MdWebAttempt *attempt = &s->web[turn-1];
     attempt->completed = true;
+    attempt->status=o->response.status;
+    attempt->interpreted_status=o->interpreted;
     attempt->interpreted = o->interpreted==MD_WEB_OK && o->response.status==MD_WEB_OK;
     attempt->candidate_limit = o->content.candidate_limit;
     attempt->candidates = candidates;
@@ -2905,7 +2926,9 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         if (!inspect_web_access(s,input.request,replay_decision,&disclosure,grammar,&web_access,
                                 web_fresh,web_host,web_id,web_requested))
             return MD_REJECTED;
-        if (web_access.id || web_access.next.plan || web_access.next.reason) input.web_access = &web_access;
+        inspect_invocation_web_outcome(s,&web_access);
+        if (web_access.id || web_access.next.plan || web_access.next.reason || web_access.outcome_complete)
+            input.web_access = &web_access;
     }
     input.binary_output=&s->binary_output;
     SessionSpeech speech={s,replay_decision};
@@ -3559,9 +3582,9 @@ static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,bool s
         (!strcmp(lang,"ja") ? MD_CATALOG_WIKIPEDIA_JA : MD_CATALOG_WIKIPEDIA_EN);
     if (!s->journal || s->accepted_turns+3u>MD_MAX_TURNS) return MD_OK;
     size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
-    const MdRecorded *evidence=NULL;
-    MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,&evidence,NULL);
-    if (status!=MD_OK || !evidence) return status;
+    size_t before=s->accepted_turns;
+    MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,NULL,NULL);
+    if (status!=MD_OK || s->accepted_turns==before) return status;
     MdResult answer={0};
     status=session_step(s,text,n,structured,NULL,grammar,NULL,false,&answer);
     if (status==MD_OK) { md_result_release(out); *out=answer; }

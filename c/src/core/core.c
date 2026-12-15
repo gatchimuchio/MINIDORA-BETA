@@ -16460,6 +16460,26 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
                 contextual ? "TOPIC_SOURCE_CONTEXTUAL" : "TOPIC_SOURCE_EXCERPT";
         return MD_OK;
     }
+    const MdWebAccess *outcome=ctx->web_access;
+    if (outcome && outcome->outcome_complete && outcome->outcome_record_id && outcome->outcome_url) {
+        MdWebCatalog catalog=definition ?
+            (english ? MD_CATALOG_DEFINITION_EN : MD_CATALOG_DEFINITION_JA) :
+            (english ? MD_CATALOG_WIKIPEDIA_EN : MD_CATALOG_WIKIPEDIA_JA);
+        char requested[MD_WEB_URL_LIMIT+1];
+        bool same_catalog=md_web_catalog_request(catalog,heading,strlen(heading),requested) &&
+                          !strcmp(outcome->outcome_url,requested);
+        if ((outcome->outcome_mode==MD_WEB_CATALOG && same_catalog) ||
+            outcome->outcome_mode==MD_WEB_SOURCE) {
+            use_judgment(details,outcome->outcome_record_id);
+            *reason=outcome->outcome_status==MD_WEB_DENIED ? "WEB_NOT_ALLOWED" :
+                    outcome->outcome_status==MD_WEB_LIMIT || outcome->outcome_interpreted==MD_WEB_LIMIT ?
+                    "WEB_RESOURCE_LIMIT" :
+                    outcome->outcome_mode==MD_WEB_CATALOG && outcome->outcome_status==MD_WEB_OK &&
+                    outcome->outcome_interpreted==MD_WEB_OK ? "WEB_SELECTION_UNAVAILABLE" :
+                    "WEB_SOURCE_UNAVAILABLE";
+            return MD_OK;
+        }
+    }
     if (!md_private_allows(ctx->web_disclosure,term,false)) {
         *reason="WEB_DISCLOSURE_WITHHELD";
         return MD_OK;

@@ -98,14 +98,17 @@ typedef struct {
 
 typedef struct {
     const char *id, *host, *cached_document, *url;
+    const char *outcome_record_id, *outcome_url;
     char evaluated_at[21];
     char candidate_published[21], candidate_listing_action[MD_ID_LIMIT+1];
     size_t invocation, candidate_number;
+    MdWebMode outcome_mode;
+    MdWebStatus outcome_status, outcome_interpreted;
     MdWebRetryReference retry;
     MdWebNext next;
     char route_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];
     size_t starts, route_host_count, route_limit;
-    bool pending, deferred, rich, start_limited, start_exhausted, wait_evidence;
+    bool pending, deferred, rich, start_limited, start_exhausted, wait_evidence, outcome_complete;
 } MdWebAccess;
 
 typedef struct {
