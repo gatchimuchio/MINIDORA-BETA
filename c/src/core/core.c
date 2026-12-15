@@ -15830,7 +15830,9 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
     size_t cursor=chat_judgment_horizon(ctx,NULL);
     const MdRecorded *prior=NULL;
     MdJson saved;
+    char prior_concept[64]={0};
     int value=-1;
+    bool prior_universal=false;
     const MdRecorded *record;
     while ((record=previous_active_record_in_topic(ctx->records,&cursor))) {
         if (record->kind!=MD_SAVE_JUDGMENT) continue;
@@ -15844,9 +15846,14 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
             !object_size(&saved,query,4u)) continue;
         int concept=field(&saved,query,"概念ID"),relation=field(&saved,query,"関係ID");
         if (!nonempty_string(&saved,concept) || !nonempty_string(&saved,relation) ||
-            strcmp(saved.nodes[concept].text,condition_concept)) continue;
+            saved.nodes[concept].text_len>=sizeof prior_concept) continue;
         int candidates=field(&saved,query,"候補");
         if (!kind(&saved,candidates,MD_JSON_ARRAY) || !children(&saved,candidates)) continue;
+        int result=field(&saved,body,"成果"),candidate_value=field(&saved,result,"値");
+        int64_t integer;
+        if (!object_size(&saved,result,2u) || !str_is(&saved,field(&saved,result,"種別"),"整数") ||
+            !nonempty_string(&saved,candidate_value) ||
+            !md_integer_term(&saved,result,&integer)) continue;
         bool universal=true;
         for (int item=saved.nodes[candidates].child;item>=0;item=saved.nodes[item].next) {
             int conditions=field(&saved,item,"適用条件");
@@ -15856,17 +15863,14 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
                 break;
             }
         }
-        if (!universal) continue;
-        int result=field(&saved,body,"成果"),candidate_value=field(&saved,result,"値");
-        int64_t integer;
-        if (!object_size(&saved,result,2u) || !str_is(&saved,field(&saved,result,"種別"),"整数") ||
-            !nonempty_string(&saved,candidate_value) ||
-            !md_integer_term(&saved,result,&integer)) continue;
         prior=record;
+        memcpy(prior_concept,saved.nodes[concept].text,saved.nodes[concept].text_len);
+        prior_concept[saved.nodes[concept].text_len]='\0';
         value=candidate_value;
+        prior_universal=universal;
         break;
     }
-    if (!prior || value<0) return MD_OK;
+    if (!prior || !prior_universal || value<0 || strcmp(prior_concept,condition_concept)) return MD_OK;
 
     char answer[MD_LANGUAGE_PIECE_CAP];
     MdWriter sentence={answer,0,sizeof answer,true};
