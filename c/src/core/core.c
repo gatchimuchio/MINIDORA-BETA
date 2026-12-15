@@ -15714,9 +15714,49 @@ static MdStatus contextual_typed_question_validate(const RequestContext *ctx,con
 
 typedef struct {
     const MdRecorded *record;
-    const char *text, *origin_id;
-    size_t bytes, begin, end;
+    char origin_id[MD_ID_LIMIT+1u];
+    size_t origin_bytes, result_bytes, result_passages, begin, end;
 } ContextualHistorySource;
+
+typedef struct { size_t bytes, passages; } ContextualHistoryMeasure;
+
+static bool contextual_history_result_blocks(const MdJson *j,int blocks,
+                                             ContextualHistoryMeasure *measure,
+                                             char *history,size_t *used,
+                                             size_t group_start,unsigned depth)
+{
+    if (!kind(j,blocks,MD_JSON_ARRAY) || depth>3u) return false;
+    for (int block=j->nodes[blocks].child;block>=0;block=j->nodes[block].next) {
+        int type=field(j,block,"種別");
+        if (str_is(j,type,"一覧")) {
+            if (!contextual_history_result_blocks(j,field(j,block,"項目"),measure,
+                                                  history,used,group_start,depth+1u)) return false;
+            continue;
+        }
+        if (!str_is(j,type,"文") && !str_is(j,type,"引用")) continue;
+        int text=field(j,block,"本文");
+        if (!kind(j,text,MD_JSON_STRING)) continue;
+        size_t bytes=j->nodes[text].text_len;
+        const char *value=j->nodes[text].text;
+        while (bytes && (value[bytes-1u]=='\r' || value[bytes-1u]=='\n')) --bytes;
+        if (!bytes) continue;
+        size_t separator=measure->passages ? 1u : 0u;
+        if (memchr(value,'\0',bytes) || measure->bytes>MD_TEXT_LIMIT ||
+            separator>MD_TEXT_LIMIT-measure->bytes ||
+            bytes>MD_TEXT_LIMIT-measure->bytes-separator ||
+            measure->passages>=MD_CHAT_PASSAGE_LIMIT) return false;
+        if (history) {
+            if (!used || *used<group_start || *used>MD_TEXT_LIMIT ||
+                separator>MD_TEXT_LIMIT-*used || bytes>MD_TEXT_LIMIT-*used-separator) return false;
+            if (separator) history[(*used)++]='\n';
+            memcpy(history+*used,value,bytes);
+            *used+=bytes;
+        }
+        measure->bytes+=separator+bytes;
+        ++measure->passages;
+    }
+    return true;
+}
 
 static MdStatus contextual_history_answer(const RequestContext *ctx,bool include_utterances,
                                           char *answer,size_t capacity,
@@ -15726,7 +15766,8 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
     if (!answer || !capacity) return MD_ERROR;
     answer[0]='\0';
     ContextualHistorySource sources[MD_CHAT_PASSAGE_LIMIT]={0};
-    size_t source_count=0u,total_bytes=0u,cursor=chat_judgment_horizon(ctx,NULL);
+    size_t source_count=0u,total_bytes=0u,total_passages=0u;
+    size_t cursor=chat_judgment_horizon(ctx,NULL);
     const MdRecorded *record;
     while ((record=previous_active_record_in_topic(ctx->records,&cursor))) {
         if (record->kind!=MD_SAVE_JUDGMENT || !record->origin_wire) continue;
@@ -15743,28 +15784,48 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
              str_is(&judgment,field(&judgment,body,"理由"),"CHAT_OBSERVATION"));
         if (!accepted && !utterance) continue;
         const char *origin_id=identifier_node(&judgment,field(&judgment,body,"原文参照"));
-        if (!origin_id || !md_json_parse(&origin,record->origin_wire,strlen(record->origin_wire)) ||
+        if (!origin_id) return MD_ERROR;
+        bool duplicate=false;
+        for (size_t i=0;i<source_count;++i)
+            if (!strcmp(sources[i].origin_id,origin_id)) { duplicate=true; break; }
+        if (duplicate) continue;
+        if (!md_json_parse(&origin,record->origin_wire,strlen(record->origin_wire)) ||
             !header(&origin,"原文",origin_id,ctx->scope)) return MD_ERROR;
         int origin_body=field(&origin,0,"本体"),raw=field(&origin,origin_body,"原文");
         if (!str_is(&origin,field(&origin,origin_body,"入力種別"),"自然文") ||
             !str_is(&origin,field(&origin,origin_body,"主体"),ctx->scope->actor) ||
             !nonempty_string(&origin,raw)) continue;
-        bool duplicate=false;
-        for (size_t i=0;i<source_count;++i)
-            if (!strcmp(sources[i].origin_id,origin_id)) { duplicate=true; break; }
-        if (duplicate) continue;
-        size_t bytes=origin.nodes[raw].text_len;
-        while (bytes && (origin.nodes[raw].text[bytes-1u]=='\r' ||
-                         origin.nodes[raw].text[bytes-1u]=='\n')) --bytes;
-        if (!bytes) continue;
+        size_t origin_bytes=origin.nodes[raw].text_len;
+        while (origin_bytes && (origin.nodes[raw].text[origin_bytes-1u]=='\r' ||
+                                origin.nodes[raw].text[origin_bytes-1u]=='\n')) --origin_bytes;
+        if (!origin_bytes || origin_bytes>MD_TEXT_LIMIT ||
+            memchr(origin.nodes[raw].text,'\0',origin_bytes)) continue;
+        int blocks=field(&judgment,body,"成果ブロック");
+        ContextualHistoryMeasure result={0};
+        if (kind(&judgment,blocks,MD_JSON_ARRAY) &&
+            !contextual_history_result_blocks(&judgment,blocks,&result,NULL,NULL,0u,0u)) break;
+        size_t entry_bytes=origin_bytes;
+        if (result.passages) {
+            if (entry_bytes>=MD_TEXT_LIMIT || result.bytes>MD_TEXT_LIMIT-entry_bytes-1u) break;
+            entry_bytes+=1u+result.bytes;
+        }
+        size_t entry_passages=1u+result.passages;
+        if (source_count==MD_CHAT_PASSAGE_LIMIT || entry_passages>MD_CHAT_PASSAGE_LIMIT-total_passages)
+            break;
         size_t separator=source_count ? 1u : 0u;
-        if (separator>MD_TEXT_LIMIT-total_bytes ||
-            bytes>MD_TEXT_LIMIT-total_bytes-separator ||
-            source_count==MD_CHAT_PASSAGE_LIMIT) break;
-        sources[source_count++]=(ContextualHistorySource){
-            .record=record,.text=origin.nodes[raw].text,.origin_id=origin_id,.bytes=bytes
-        };
-        total_bytes+=separator+bytes;
+        if (separator>MD_TEXT_LIMIT-total_bytes || entry_bytes>MD_TEXT_LIMIT-total_bytes-separator)
+            break;
+        size_t origin_id_bytes=strlen(origin_id);
+        if (!origin_id_bytes || origin_id_bytes>MD_ID_LIMIT) return MD_ERROR;
+        ContextualHistorySource *source=&sources[source_count++];
+        source->record=record;
+        memcpy(source->origin_id,origin_id,origin_id_bytes);
+        source->origin_id[origin_id_bytes]='\0';
+        source->origin_bytes=origin_bytes;
+        source->result_bytes=result.bytes;
+        source->result_passages=result.passages;
+        total_bytes+=separator+entry_bytes;
+        total_passages+=entry_passages;
     }
     if (!source_count) return MD_OK;
 
@@ -15772,10 +15833,43 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
     size_t history_bytes=0u;
     for (size_t i=source_count;i>0u;--i) {
         ContextualHistorySource *source=&sources[i-1u];
-        if (history_bytes) history[history_bytes++]='\n';
+        if (history_bytes) {
+            if (history_bytes>=MD_TEXT_LIMIT) return MD_ERROR;
+            history[history_bytes++]='\n';
+        }
         source->begin=history_bytes;
-        memcpy(history+history_bytes,source->text,source->bytes);
-        history_bytes+=source->bytes;
+        MdJson saved_origin;
+        const char *origin_wire=source->record->origin_wire;
+        if (!origin_wire || !md_json_parse(&saved_origin,origin_wire,strlen(origin_wire)) ||
+            !header(&saved_origin,"原文",source->origin_id,ctx->scope)) return MD_ERROR;
+        int saved_origin_body=field(&saved_origin,0,"本体");
+        int saved_raw=field(&saved_origin,saved_origin_body,"原文");
+        if (!str_is(&saved_origin,field(&saved_origin,saved_origin_body,"入力種別"),"自然文") ||
+            !str_is(&saved_origin,field(&saved_origin,saved_origin_body,"主体"),ctx->scope->actor) ||
+            !nonempty_string(&saved_origin,saved_raw)) return MD_ERROR;
+        size_t origin_bytes=saved_origin.nodes[saved_raw].text_len;
+        while (origin_bytes && (saved_origin.nodes[saved_raw].text[origin_bytes-1u]=='\r' ||
+                                saved_origin.nodes[saved_raw].text[origin_bytes-1u]=='\n')) --origin_bytes;
+        if (origin_bytes!=source->origin_bytes || memchr(saved_origin.nodes[saved_raw].text,'\0',origin_bytes) ||
+            origin_bytes>MD_TEXT_LIMIT-history_bytes) return MD_ERROR;
+        memcpy(history+history_bytes,saved_origin.nodes[saved_raw].text,origin_bytes);
+        history_bytes+=origin_bytes;
+        if (source->result_passages) {
+            if (history_bytes>=MD_TEXT_LIMIT) return MD_ERROR;
+            history[history_bytes++]='\n';
+            size_t result_begin=history_bytes;
+            const char *wire=md_record_wire(source->record);
+            MdJson saved;
+            if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
+                !header(&saved,"判断",source->record->id,ctx->scope)) return MD_ERROR;
+            int saved_body=field(&saved,0,"本体");
+            int saved_blocks=field(&saved,saved_body,"成果ブロック");
+            ContextualHistoryMeasure appended={0};
+            if (!contextual_history_result_blocks(&saved,saved_blocks,&appended,history,
+                                                  &history_bytes,result_begin,0u) ||
+                appended.bytes!=source->result_bytes ||
+                appended.passages!=source->result_passages) return MD_ERROR;
+        }
         source->end=history_bytes;
     }
     history[history_bytes]='\0';
