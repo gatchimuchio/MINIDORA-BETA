@@ -9075,6 +9075,8 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
         (contextual_questions & MD_LANGUAGE_CONTEXT_POLAR_QUESTION)) {
         MdLanguageQuestionMeaning result={
             .predicate_id=asked->verb->en,.polar_question=true,
+            .negative=asked->negative,
+            .asked_role=MD_LANGUAGE_ROLE_UNRESOLVED,
             .source=absolute_span(parsed->parse_source,parsed->followup.input),
             .condition=parsed->condition
         };
@@ -9083,7 +9085,27 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
                                    subject->head.determiner==DET_DEFINITE ||
                                    subject->head.determiner==DET_THIS ||
                                    subject->head.determiner==DET_THAT;
+        bool supported=true;
+        for (size_t i=0;i<clause_entity_count(asked);++i) {
+            unsigned role=clause_entity_role(asked,i);
+            const Entity *entity=clause_entity_const(asked,i);
+            if (!role || !present(entity)) continue;
+            Slice text=entity_source(entity);
+            if (!text.bytes || result.constraint_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) {
+                supported=false;
+                break;
+            }
+            MdChatSpan span=absolute_span(parsed->source,text);
+            if (span.begin>=span.end || span.end>question_bytes) {
+                supported=false;
+                break;
+            }
+            result.constraints[result.constraint_count++]=(MdLanguageQuestionRole){
+                .role=language_event_role(role),.source_begin=span.begin,.source_end=span.end
+            };
+        }
         md_language_contextual_question_close(parsed);
+        if (!supported) return false;
         *meaning=result;
         return true;
     }

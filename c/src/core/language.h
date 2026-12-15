@@ -323,6 +323,7 @@ typedef struct {
     const char *predicate_id;
     bool inherited_predicate;
     bool polar_question;
+    bool negative;
     bool referential_subject;
     MdLanguageSemanticRole asked_role;
     MdChatSpan source;

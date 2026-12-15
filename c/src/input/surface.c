@@ -3213,7 +3213,6 @@ static void surface_attach_question_meaning(const char *source,size_t begin,size
     MdLanguageQuestionMeaning meaning={0};
     if (!source || !out || !enabled || begin>=end || !features ||
         !md_language_question_meaning(source+begin,end-begin,features,&meaning)) return;
-    if (meaning.polar_question) return;
     out->dialogue_meaning.kind=MD_SURFACE_MEANING_QUESTION;
     out->dialogue_meaning.value.question=(MdSurfaceQuestion){
         .meaning=meaning,.source_offset=source_offset
@@ -3332,7 +3331,8 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
     if (interrogative && question_end>question_begin) {
         const char *question=original.source+question_begin;
         size_t question_bytes=question_end-question_begin;
-        typed_question=original.profile.typed_context_questions &&
+        typed_question=(original.profile.typed_context_questions ||
+                        original.profile.typed_polar_questions) &&
             md_language_question_meaning(question,question_bytes,
                 original.profile.contextual_question_features,&question_meaning);
         inherited_question=typed_question && question_meaning.inherited_predicate;
@@ -3378,7 +3378,8 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
                 out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
                 surface_attach_question_meaning(original.source,begin,end,begin,
                                                 original.profile.contextual_question_features,
-                                                original.profile.typed_context_questions,out);
+                                                original.profile.typed_context_questions ||
+                                                original.profile.typed_polar_questions,out);
                 return true;
             }
         }
@@ -9129,6 +9130,25 @@ static bool surface_dialogue_equal(const MdSurfaceDialogueMeaning *left,
         case MD_SURFACE_MEANING_GREETING:
             return left->value.greeting.kind==right->value.greeting.kind &&
                    left->value.greeting.source_english==right->value.greeting.source_english;
+        case MD_SURFACE_MEANING_QUESTION: {
+            const MdSurfaceQuestion *a=&left->value.question,*b=&right->value.question;
+            const MdLanguageQuestionMeaning *x=&a->meaning,*y=&b->meaning;
+            if (a->source_offset!=b->source_offset ||
+                !surface_text_equal(x->predicate_id,y->predicate_id) ||
+                x->inherited_predicate!=y->inherited_predicate ||
+                x->polar_question!=y->polar_question || x->negative!=y->negative ||
+                x->referential_subject!=y->referential_subject ||
+                x->asked_role!=y->asked_role ||
+                !surface_chat_span_equal(x->source,y->source) ||
+                !surface_chat_span_equal(x->condition,y->condition) ||
+                x->constraint_count!=y->constraint_count ||
+                x->constraint_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+            for (size_t i=0;i<x->constraint_count;++i)
+                if (x->constraints[i].role!=y->constraints[i].role ||
+                    x->constraints[i].source_begin!=y->constraints[i].source_begin ||
+                    x->constraints[i].source_end!=y->constraints[i].source_end) return false;
+            return true;
+        }
         default: return false;
     }
 }
@@ -12543,7 +12563,8 @@ static bool contextual_question_surface(const char *text,size_t bytes,
         .operation="文脈回答",.object_kind=MD_SURFACE_TARGET_LATEST_JUDGMENT}}};
     surface_attach_question_meaning(text,0u,bytes,0u,
                                    profile->contextual_question_features,
-                                   profile->typed_context_questions,out->clauses);
+                                   profile->typed_context_questions ||
+                                   profile->typed_polar_questions,out->clauses);
     return true;
 }
 

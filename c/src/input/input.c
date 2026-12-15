@@ -112,6 +112,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C50_R95] = MD_INPUT_VERSION_C50_R95,
     [MD_INPUT_C50_R96] = MD_INPUT_VERSION_C50_R96,
     [MD_INPUT_C50_R97] = MD_INPUT_VERSION_C50_R97,
+    [MD_INPUT_C50_R98] = MD_INPUT_VERSION_C50_R98,
     [MD_INPUT_C70_R1] = MD_INPUT_VERSION_C70_R1,
     [MD_INPUT_C70_R2] = MD_INPUT_VERSION_C70_R2,
     [MD_INPUT_C70_R3] = MD_INPUT_VERSION_C70_R3,
@@ -292,6 +293,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R226] = MD_INPUT_VERSION_C70_R226,
     [MD_INPUT_C70_R227] = MD_INPUT_VERSION_C70_R227,
     [MD_INPUT_C70_R228] = MD_INPUT_VERSION_C70_R228,
+    [MD_INPUT_C70_R229] = MD_INPUT_VERSION_C70_R229,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1007,7 +1009,11 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         const MdSurfaceQuestion *value=&clause->dialogue_meaning.value.question;
         const MdLanguageQuestionMeaning *question=&value->meaning;
         const char *role=md_language_semantic_role_name(question->asked_role);
-        if ((!question->inherited_predicate && (!question->predicate_id || !role)) ||
+        if ((question->polar_question &&
+             (!question->predicate_id || question->inherited_predicate ||
+              question->asked_role!=MD_LANGUAGE_ROLE_UNRESOLVED)) ||
+            (!question->polar_question && !question->inherited_predicate &&
+             (!question->predicate_id || !role)) ||
             (question->inherited_predicate && question->predicate_id) ||
             question->source.begin>=question->source.end ||
             question->constraint_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) {
@@ -1015,7 +1021,18 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
             return;
         }
         write_meaning_string(w,&first,"意味種別","質問");
-        if (question->inherited_predicate) {
+        if (question->polar_question) {
+            write_meaning_string(w,&first,"述語ID",question->predicate_id);
+            write_meaning_string(w,&first,"質問形式","真偽");
+            if (!first) md_write(w,",");
+            first=false;
+            md_write(w,question->negative ? "\"否定\":true" : "\"否定\":false");
+            if (!first) md_write(w,",");
+            first=false;
+            md_write(w,question->referential_subject ? "\"主語参照\":true" :
+                                                     "\"主語参照\":false");
+            write_meaning_span(w,&first,"条件位置",question->condition,base,available);
+        } else if (question->inherited_predicate) {
             if (!first) md_write(w,",");
             first=false;
             md_write(w,"\"述語継承\":true");
@@ -1026,7 +1043,7 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         write_meaning_span(w,&first,"質問位置",question->source,base,available);
         if (!first) md_write(w,",");
         first=false;
-        md_write(w,"\"条件役割\":[");
+        md_write(w,question->polar_question ? "\"意味役割\":[" : "\"条件役割\":[");
         for (size_t i=0;i<question->constraint_count;++i) {
             const MdLanguageQuestionRole *constraint=&question->constraints[i];
             const char *constraint_role=md_language_semantic_role_name(constraint->role);
@@ -2418,6 +2435,7 @@ MdInputProfile md_input_profile(MdInputGrammar grammar)
         .contextual_surface_questions=(c50 && c50_revision>=92u) || (c70 && c70_revision>=224u),
         .free_text_translation=(c50 && c50_revision>=42u) || (c70 && c70_revision>=114u),
         .typed_context_questions=(c50 && c50_revision>=95u) || (c70 && c70_revision>=226u),
+        .typed_polar_questions=(c50 && c50_revision>=98u) || (c70 && c70_revision>=229u),
         .unresolved_candidate_ties=(c50 && c50_revision>=91u) || (c70 && c70_revision>=222u)
     };
     profile.natural_text=grammar>=MD_INPUT_C40_R2;

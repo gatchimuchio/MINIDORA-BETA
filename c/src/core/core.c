@@ -15730,23 +15730,66 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
     return MD_OK;
 }
 
-static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,
-                                                  DecisionDetails *details,
+static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,const MdJson *j,
+                                                  int meaning_node,DecisionDetails *details,
                                                   const char **reason,bool *handled)
 {
     *handled=false;
     if (!ctx->natural_input || !ctx->knowledge || !ctx->source ||
         ctx->begin>=ctx->end || ctx->end>ctx->source_len) return MD_OK;
-    MdLanguageQuestionMeaning meaning={0};
-    if (!md_language_question_meaning(ctx->source+ctx->begin,ctx->end-ctx->begin,
-            ctx->input_profile->surface.contextual_question_features,&meaning) ||
-        !meaning.polar_question || !meaning.referential_subject ||
-        !meaning.predicate_id || strcmp(meaning.predicate_id,"change") ||
-        meaning.condition.begin>=meaning.condition.end ||
-        meaning.condition.end>ctx->end-ctx->begin) return MD_OK;
+    MdLanguageQuestionMeaning legacy_meaning={0};
+    const char *predicate=NULL,*condition=NULL;
+    size_t condition_bytes=0u;
+    if (meaning_node>=0) {
+        int predicate_node=field(j,meaning_node,"述語ID");
+        int form=field(j,meaning_node,"質問形式"),negative=field(j,meaning_node,"否定");
+        int referential=field(j,meaning_node,"主語参照"),question_span=field(j,meaning_node,"質問位置");
+        int condition_span=field(j,meaning_node,"条件位置"),roles=field(j,meaning_node,"意味役割");
+        size_t question_begin=0,question_end=0,condition_begin=0,condition_end=0;
+        if (!object_size(j,meaning_node,8u) || !nonempty_string(j,predicate_node) ||
+            !str_is(j,form,"真偽") || (kind(j,negative,MD_JSON_TRUE)==false &&
+                                      kind(j,negative,MD_JSON_FALSE)==false) ||
+            !kind(j,referential,MD_JSON_TRUE) ||
+            !span_value(j,question_span,ctx->source,ctx->source_len,&question_begin,&question_end) ||
+            question_begin<ctx->begin || question_begin>=question_end || question_end>ctx->end ||
+            !span_value(j,condition_span,ctx->source,ctx->source_len,&condition_begin,&condition_end) ||
+            condition_begin<question_begin || condition_begin>=condition_end ||
+            condition_end>question_end || !kind(j,roles,MD_JSON_ARRAY) ||
+            !children(j,roles) || children(j,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_OK;
+        bool subject=false;
+        for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
+            int role=field(j,item,"役割"),value=field(j,item,"値"),position=field(j,item,"位置");
+            size_t value_begin=0,value_end=0;
+            if (!object_size(j,item,3u) || !nonempty_string(j,role) ||
+                !nonempty_string(j,value) ||
+                !md_language_semantic_role_valid(j->nodes[role].text,j->nodes[role].text_len) ||
+                !span_value(j,position,ctx->source,ctx->source_len,&value_begin,&value_end) ||
+                value_begin<question_begin || value_begin>=value_end || value_end>question_end ||
+                j->nodes[value].text_len!=value_end-value_begin ||
+                memcmp(j->nodes[value].text,ctx->source+value_begin,value_end-value_begin))
+                return MD_OK;
+            if (j->nodes[role].text_len==strlen("主語") &&
+                !memcmp(j->nodes[role].text,"主語",strlen("主語"))) {
+                if (subject) return MD_OK;
+                subject=true;
+            }
+        }
+        if (!subject) return MD_OK;
+        predicate=j->nodes[predicate_node].text;
+        condition=ctx->source+condition_begin;
+        condition_bytes=condition_end-condition_begin;
+    } else {
+        if (!md_language_question_meaning(ctx->source+ctx->begin,ctx->end-ctx->begin,
+                ctx->input_profile->surface.contextual_question_features,&legacy_meaning) ||
+            !legacy_meaning.polar_question || !legacy_meaning.referential_subject ||
+            !legacy_meaning.predicate_id || legacy_meaning.condition.begin>=legacy_meaning.condition.end ||
+            legacy_meaning.condition.end>ctx->end-ctx->begin) return MD_OK;
+        predicate=legacy_meaning.predicate_id;
+        condition=ctx->source+ctx->begin+legacy_meaning.condition.begin;
+        condition_bytes=legacy_meaning.condition.end-legacy_meaning.condition.begin;
+    }
+    if (!predicate || strcmp(predicate,"change") || !condition || !condition_bytes) return MD_OK;
 
-    const char *condition=ctx->source+ctx->begin+meaning.condition.begin;
-    size_t condition_bytes=meaning.condition.end-meaning.condition.begin;
     char condition_concept[64],condition_relation[64];
     if (!md_knowledge_topic(ctx->knowledge,condition,condition_bytes,"説明",false,
                             condition_concept,condition_relation)) return MD_OK;
@@ -15754,47 +15797,54 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,
 
     size_t cursor=chat_judgment_horizon(ctx,NULL);
     const MdRecorded *prior=NULL;
+    MdJson saved;
+    int value=-1;
     const MdRecorded *record;
     while ((record=previous_active_record_in_topic(ctx->records,&cursor))) {
-        if (record->kind==MD_SAVE_JUDGMENT) { prior=record; break; }
+        if (record->kind!=MD_SAVE_JUDGMENT) continue;
+        const char *wire=md_record_wire(record);
+        if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
+            !header(&saved,"判断",record->id,ctx->scope)) return MD_ERROR;
+        int body=field(&saved,0,"本体"),query=field(&saved,body,"知識照会");
+        if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
+            !str_is(&saved,field(&saved,body,"採否"),"採用") ||
+            !str_is(&saved,field(&saved,body,"理由"),"KNOWLEDGE_SELECTED") ||
+            !object_size(&saved,query,4u)) continue;
+        int concept=field(&saved,query,"概念ID"),relation=field(&saved,query,"関係ID");
+        if (!nonempty_string(&saved,concept) || !nonempty_string(&saved,relation) ||
+            strcmp(saved.nodes[concept].text,condition_concept)) continue;
+        int candidates=field(&saved,query,"候補");
+        if (!kind(&saved,candidates,MD_JSON_ARRAY) || !children(&saved,candidates)) continue;
+        bool universal=true;
+        for (int item=saved.nodes[candidates].child;item>=0;item=saved.nodes[item].next) {
+            int conditions=field(&saved,item,"適用条件");
+            if (!str_is(&saved,field(&saved,item,"適用"),"適用") ||
+                !kind(&saved,conditions,MD_JSON_ARRAY) || children(&saved,conditions)) {
+                universal=false;
+                break;
+            }
+        }
+        if (!universal) continue;
+        int result=field(&saved,body,"成果"),candidate_value=field(&saved,result,"値");
+        int64_t integer;
+        if (!object_size(&saved,result,2u) || !str_is(&saved,field(&saved,result,"種別"),"整数") ||
+            !nonempty_string(&saved,candidate_value) ||
+            !md_integer_term(&saved,result,&integer)) continue;
+        prior=record;
+        value=candidate_value;
+        break;
     }
-    if (!prior) return MD_OK;
-
-    MdJson saved;
-    const char *wire=md_record_wire(prior);
-    if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
-        !header(&saved,"判断",prior->id,ctx->scope)) return MD_ERROR;
-    int body=field(&saved,0,"本体"),query=field(&saved,body,"知識照会");
-    if (!str_is(&saved,field(&saved,body,"状態"),"回答確定") ||
-        !str_is(&saved,field(&saved,body,"採否"),"採用") ||
-        !str_is(&saved,field(&saved,body,"理由"),"KNOWLEDGE_SELECTED") ||
-        !object_size(&saved,query,4u)) return MD_OK;
-    int concept=field(&saved,query,"概念ID"),relation=field(&saved,query,"関係ID");
-    if (!nonempty_string(&saved,concept) || !nonempty_string(&saved,relation) ||
-        strcmp(saved.nodes[concept].text,condition_concept)) return MD_OK;
-
-    int candidates=field(&saved,query,"候補");
-    if (!kind(&saved,candidates,MD_JSON_ARRAY) || !children(&saved,candidates)) return MD_OK;
-    for (int item=saved.nodes[candidates].child;item>=0;item=saved.nodes[item].next) {
-        int conditions=field(&saved,item,"適用条件");
-        if (!str_is(&saved,field(&saved,item,"適用"),"適用") ||
-            !kind(&saved,conditions,MD_JSON_ARRAY) || children(&saved,conditions)) return MD_OK;
-    }
-    int result=field(&saved,body,"成果"),value=field(&saved,result,"値");
-    int64_t integer;
-    if (!object_size(&saved,result,2u) || !str_is(&saved,field(&saved,result,"種別"),"整数") ||
-        !nonempty_string(&saved,value) || !md_integer_term(&saved,result,&integer)) return MD_OK;
-    (void)integer;
+    if (!prior || value<0) return MD_OK;
 
     char answer[MD_LANGUAGE_PIECE_CAP];
     MdWriter sentence={answer,0,sizeof answer,true};
     bool english=md_language_locale_hint(ctx->source+ctx->begin,ctx->end-ctx->begin)>0;
     if (english) {
-        md_write(&sentence,"No. The value remains ");
+        md_write(&sentence,"The value remains ");
         md_write(&sentence,saved.nodes[value].text);
         md_write(&sentence,".");
     } else {
-        md_write(&sentence,"いいえ。数は");
+        md_write(&sentence,"数は");
         md_write(&sentence,saved.nodes[value].text);
         md_write(&sentence,"のままです。");
     }
@@ -15817,6 +15867,8 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
     int meaning=field(j,op,"意味");
     int meaning_kind=field(j,meaning,"意味種別");
     bool typed_question=str_is(j,meaning_kind,"質問");
+    bool typed_polar_question=typed_question &&
+                              str_is(j,field(j,meaning,"質問形式"),"真偽");
     bool judgment_target=str_is(j,field(j,target,"種別"),"判断");
     bool evidence_target=str_is(j,field(j,target,"種別"),"資料") &&
                          ctx->input_profile->surface.c70_revision >= 167;
@@ -15829,19 +15881,22 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         return MD_OK;
     }
     if (evidence_target) return contextual_evidence_answer(ctx,j,target,details,reason);
-    if (typed_question) {
+    if (typed_question && !typed_polar_question) {
         bool handled=false;
         MdStatus typed_status=contextual_typed_role_answer(ctx,j,meaning,details,reason,&handled);
         if (typed_status!=MD_OK || handled) return typed_status;
     }
     bool contextual_conversation=ctx->natural_input && ctx->input_profile->core_c50_revision >= 60 &&
                                  ctx->input_profile->surface.c70_revision < 1;
-    bool polar_query=ctx->natural_input && ctx->input_profile->core_c50_revision >= 59 &&
-                     !contextual_conversation &&
-                     md_language_polar_question(ctx->source+ctx->begin,ctx->end-ctx->begin);
+    bool polar_query=typed_polar_question;
+    if (!typed_question)
+        polar_query=ctx->natural_input && ctx->input_profile->core_c50_revision >= 59 &&
+                    !contextual_conversation &&
+                    md_language_polar_question(ctx->source+ctx->begin,ctx->end-ctx->begin);
     if (polar_query) {
         bool handled=false;
-        MdStatus change_status=contextual_knowledge_change_answer(ctx,details,reason,&handled);
+        MdStatus change_status=contextual_knowledge_change_answer(
+            ctx,j,typed_polar_question ? meaning : -1,details,reason,&handled);
         if (change_status!=MD_OK || handled) return change_status;
     }
     bool conversation_context=contextual_conversation || polar_query;
