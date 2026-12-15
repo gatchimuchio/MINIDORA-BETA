@@ -3581,6 +3581,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
                     clause_has_argument(c,role))) continue;
         for (size_t at = 1; at < s.bytes; ++at) {
             Entity argument = {0};
+            bool ambiguous_initial_site = false;
             if (!p->japanese || !particle_at(s,at,p->japanese)) continue;
             Slice raw = trim(slice(s.text,at));
             size_t after = at+strlen(p->japanese);
@@ -3590,9 +3591,10 @@ static bool japanese_arguments(Slice s, Clause *c) {
             if (c->locative_references && exact(raw,"そこ")) {
                 if (c->locative || (role != ARG_SITE && role != ARG_DESTINATION) || !linked_place(c,role) ||
                     (c->place && i == 0)) continue;
-                /* Clause-initial そこで also introduces a consequence. */
-                if (role == ARG_SITE && !present(&c->subject) && !present(&c->object) &&
-                    !c->adjunct && !c->time && !c->manner) continue;
+                /* Decide whether clause-initial そこで is locative after the
+                   following arguments have been parsed. */
+                ambiguous_initial_site = role == ARG_SITE && !present(&c->subject) &&
+                    !present(&c->object) && !c->adjunct && !c->time && !c->manner;
                 trial.locative = site ? LOCATIVE_SITE : LOCATIVE_LOCATION;
             } else if (c->dialogue_references && role == ARG_DIRECT && japanese_dialogue_reference(raw,NULL)) {
                 argument = (Entity){.head={.opaque=true,.surface=raw}};
@@ -3622,6 +3624,8 @@ static bool japanese_arguments(Slice s, Clause *c) {
             }
             Slice rest = after_japanese_constituent(slice(s.text+after,s.bytes-after),&trial);
             if (japanese_arguments(rest,&trial)) {
+                if (ambiguous_initial_site && !present(&trial.subject) && !present(&trial.object) &&
+                    !trial.adjunct && !trial.time && !trial.manner) continue;
                 *c = trial;
                 return true;
             }
