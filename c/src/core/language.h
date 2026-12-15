@@ -218,7 +218,7 @@ typedef enum {
     MD_LANGUAGE_ROLE_SUBJECT, MD_LANGUAGE_ROLE_OBJECT, MD_LANGUAGE_ROLE_RECIPIENT,
     MD_LANGUAGE_ROLE_DESTINATION, MD_LANGUAGE_ROLE_COUNTERPART, MD_LANGUAGE_ROLE_SOURCE,
     MD_LANGUAGE_ROLE_LOCATION, MD_LANGUAGE_ROLE_REASON,
-    MD_LANGUAGE_ROLE_TOPIC, MD_LANGUAGE_ROLE_UNRESOLVED
+    MD_LANGUAGE_ROLE_TOPIC, MD_LANGUAGE_ROLE_UNRESOLVED, MD_LANGUAGE_ROLE_TIME
 } MdLanguageSemanticRole;
 typedef struct { MdLanguageSemanticRole role; MdChatSpan source; } MdLanguageEventRole;
 typedef struct {
@@ -320,6 +320,14 @@ typedef struct {
 } MdLanguageQuestionRole;
 
 typedef struct {
+    const char *relation_id, *predicate_id;
+    bool negative;
+    MdChatSpan source;
+    MdLanguageQuestionRole roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
+    size_t role_count;
+} MdLanguageQuestionConditionMeaning;
+
+typedef struct {
     const char *predicate_id;
     bool inherited_predicate;
     bool polar_question;
@@ -328,6 +336,7 @@ typedef struct {
     MdLanguageSemanticRole asked_role;
     MdChatSpan source;
     MdChatSpan condition;
+    MdLanguageQuestionConditionMeaning condition_meaning;
     MdLanguageQuestionRole constraints[MD_CHAT_SEMANTIC_ROLE_LIMIT];
     size_t constraint_count;
 } MdLanguageQuestionMeaning;

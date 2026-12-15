@@ -15612,6 +15612,49 @@ static bool typed_question_source_anchor(const RequestContext *ctx,const MdJson 
     return true;
 }
 
+typedef struct {
+    int node, relation, predicate, roles;
+    size_t begin, end;
+    bool negative;
+} TypedQuestionCondition;
+
+static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,int meaning,
+                                     size_t question_begin,size_t question_end,
+                                     TypedQuestionCondition *condition)
+{
+    *condition=(TypedQuestionCondition){.node=-1,.relation=-1,.predicate=-1,.roles=-1};
+    int node=field(j,meaning,"条件意味");
+    if (node<0) return true;
+    int relation=field(j,node,"関係ID"),predicate=field(j,node,"述語ID");
+    int negative=field(j,node,"否定"),roles=field(j,node,"意味役割");
+    size_t begin=0,end=0;
+    if (!kind(j,node,MD_JSON_OBJECT) || !nonempty_string(j,relation) ||
+        (predicate>=0 && !nonempty_string(j,predicate)) ||
+        (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
+        !span_value(j,field(j,node,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
+        begin<question_begin || begin>=end || end>question_end ||
+        !kind(j,roles,MD_JSON_ARRAY) || !children(j,roles) ||
+        children(j,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT ||
+        !object_size(j,node,4u+(size_t)(predicate>=0))) return false;
+    for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
+        int role=field(j,item,"役割"),value=field(j,item,"値");
+        size_t role_begin=0,role_end=0;
+        if (!object_size(j,item,3u) || !nonempty_string(j,role) || !nonempty_string(j,value) ||
+            !md_language_semantic_role_valid(j->nodes[role].text,j->nodes[role].text_len) ||
+            !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,&role_begin,&role_end) ||
+            role_begin<begin || role_begin>=role_end || role_end>end ||
+            j->nodes[value].text_len!=role_end-role_begin ||
+            memcmp(j->nodes[value].text,ctx->source+role_begin,role_end-role_begin)) return false;
+        for (int earlier=j->nodes[roles].child;earlier!=item;earlier=j->nodes[earlier].next)
+            if (json_string_equal(j,role,j,field(j,earlier,"役割"))) return false;
+    }
+    *condition=(TypedQuestionCondition){
+        .node=node,.relation=relation,.predicate=predicate,.roles=roles,
+        .begin=begin,.end=end,.negative=kind(j,negative,MD_JSON_TRUE)
+    };
+    return true;
+}
+
 static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJson *j,int meaning,
                                              DecisionDetails *details,const char **reason,
                                              bool *handled)
@@ -15623,11 +15666,12 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
     bool polar=str_is(j,question_form,"真偽");
     int negative=field(j,meaning,"否定"), referential=field(j,meaning,"主語参照");
     bool referential_subject=polar && kind(j,referential,MD_JSON_TRUE);
-    int condition_span=field(j,meaning,"条件位置");
+    int condition_node=field(j,meaning,"条件意味");
     int question_span=field(j,meaning,"質問位置");
     int constraints=field(j,meaning,polar ? "意味役割" : "条件役割");
     size_t begin=0,end=0;
-    size_t expected=polar ? 7u+(size_t)(condition_span>=0) : 0u;
+    size_t expected=polar ? 7u+(size_t)(condition_node>=0) : 0u;
+    TypedQuestionCondition question_condition={0};
     bool inherited=kind(j,inherited_node,MD_JSON_TRUE);
     if (inherited_node>=0 && !inherited) return MD_REJECTED;
     if ((polar && (!expected || !object_size(j,meaning,expected) ||
@@ -15645,13 +15689,8 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
         !kind(j,constraints,MD_JSON_ARRAY) ||
         children(j,constraints)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
     if (inherited && children(j,constraints)) return MD_REJECTED;
-    if (condition_span>=0) {
-        size_t condition_begin=0,condition_end=0;
-        if (!polar || !span_value(j,condition_span,ctx->source,ctx->source_len,
-                                  &condition_begin,&condition_end) ||
-            condition_begin<begin || condition_begin>=condition_end || condition_end>end)
-            return MD_REJECTED;
-    }
+    if (!polar || !typed_question_condition(ctx,j,meaning,begin,end,&question_condition))
+        return MD_REJECTED;
     bool subject=false;
     for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"),value=field(j,item,"値");
@@ -15776,18 +15815,27 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
         int predicate_node=field(j,meaning_node,"述語ID");
         int form=field(j,meaning_node,"質問形式"),negative=field(j,meaning_node,"否定");
         int referential=field(j,meaning_node,"主語参照"),question_span=field(j,meaning_node,"質問位置");
-        int condition_span=field(j,meaning_node,"条件位置"),roles=field(j,meaning_node,"意味役割");
-        size_t question_begin=0,question_end=0,condition_begin=0,condition_end=0;
+        int roles=field(j,meaning_node,"意味役割");
+        size_t question_begin=0,question_end=0;
+        TypedQuestionCondition typed_condition;
         if (!object_size(j,meaning_node,8u) || !nonempty_string(j,predicate_node) ||
             !str_is(j,form,"真偽") || (kind(j,negative,MD_JSON_TRUE)==false &&
                                       kind(j,negative,MD_JSON_FALSE)==false) ||
             !kind(j,referential,MD_JSON_TRUE) ||
             !span_value(j,question_span,ctx->source,ctx->source_len,&question_begin,&question_end) ||
             question_begin<ctx->begin || question_begin>=question_end || question_end>ctx->end ||
-            !span_value(j,condition_span,ctx->source,ctx->source_len,&condition_begin,&condition_end) ||
-            condition_begin<question_begin || condition_begin>=condition_end ||
-            condition_end>question_end || !kind(j,roles,MD_JSON_ARRAY) ||
+            !typed_question_condition(ctx,j,meaning_node,question_begin,question_end,&typed_condition) ||
+            typed_condition.node<0 || typed_condition.relation<0 || typed_condition.predicate>=0 ||
+            typed_condition.negative || !kind(j,typed_condition.roles,MD_JSON_ARRAY) ||
+            children(j,typed_condition.roles)!=1u || !kind(j,roles,MD_JSON_ARRAY) ||
             !children(j,roles) || children(j,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_OK;
+        int time_role=j->nodes[typed_condition.roles].child;
+        size_t condition_begin=0,condition_end=0;
+        if (time_role<0 || !str_is(j,field(j,time_role,"役割"),"時点") ||
+            !span_value(j,field(j,time_role,"位置"),ctx->source,ctx->source_len,
+                        &condition_begin,&condition_end) ||
+            condition_begin<typed_condition.begin || condition_begin>=condition_end ||
+            condition_end>typed_condition.end) return MD_OK;
         bool subject=false;
         for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
             int role=field(j,item,"役割"),value=field(j,item,"値"),position=field(j,item,"位置");
@@ -15814,11 +15862,23 @@ static MdStatus contextual_knowledge_change_answer(const RequestContext *ctx,con
         if (!md_language_question_meaning(ctx->source+ctx->begin,ctx->end-ctx->begin,
                 ctx->input_profile->surface.contextual_question_features,&legacy_meaning) ||
             !legacy_meaning.polar_question || !legacy_meaning.referential_subject ||
-            !legacy_meaning.predicate_id || legacy_meaning.condition.begin>=legacy_meaning.condition.end ||
-            legacy_meaning.condition.end>ctx->end-ctx->begin) return MD_OK;
+            !legacy_meaning.predicate_id || !legacy_meaning.condition_meaning.relation_id ||
+            legacy_meaning.condition_meaning.predicate_id ||
+            legacy_meaning.condition_meaning.negative ||
+            legacy_meaning.condition_meaning.role_count!=1u ||
+            legacy_meaning.condition_meaning.roles[0].role!=MD_LANGUAGE_ROLE_TIME ||
+            legacy_meaning.condition_meaning.roles[0].source_begin<legacy_meaning.condition.begin ||
+            legacy_meaning.condition_meaning.roles[0].source_begin>=
+                legacy_meaning.condition_meaning.roles[0].source_end ||
+            legacy_meaning.condition_meaning.roles[0].source_end>legacy_meaning.condition.end ||
+            legacy_meaning.condition_meaning.source.begin!=legacy_meaning.condition.begin ||
+            legacy_meaning.condition_meaning.source.end!=legacy_meaning.condition.end ||
+            legacy_meaning.condition_meaning.roles[0].source_end>ctx->end-ctx->begin)
+            return MD_OK;
         predicate=legacy_meaning.predicate_id;
-        condition=ctx->source+ctx->begin+legacy_meaning.condition.begin;
-        condition_bytes=legacy_meaning.condition.end-legacy_meaning.condition.begin;
+        condition=ctx->source+ctx->begin+legacy_meaning.condition_meaning.roles[0].source_begin;
+        condition_bytes=legacy_meaning.condition_meaning.roles[0].source_end-
+                        legacy_meaning.condition_meaning.roles[0].source_begin;
     }
     if (!predicate || strcmp(predicate,"change") || !condition || !condition_bytes) return MD_OK;
 

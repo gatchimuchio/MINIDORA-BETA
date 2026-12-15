@@ -955,6 +955,29 @@ static void write_meaning_span(MdWriter *w, bool *first, const char *key, MdChat
     span_json(w,(MdSurfaceSpan){base+span.begin,base+span.end});
 }
 
+static void write_question_role_array(MdWriter *w,const char *source,
+                                      const MdLanguageQuestionRole *roles,size_t count,
+                                      size_t base,size_t available) {
+    md_write(w,"[");
+    for (size_t i=0;i<count;++i) {
+        const MdLanguageQuestionRole *role=&roles[i];
+        const char *name=md_language_semantic_role_name(role->role);
+        if (!name || role->source_begin>=role->source_end || role->source_end>available) {
+            w->ok=false;
+            return;
+        }
+        if (i) md_write(w,",");
+        md_write(w,"{\"役割\":");
+        md_quote_n(w,name,strlen(name));
+        md_write(w,",\"値\":");
+        write_span(w,source,(MdSurfaceSpan){base+role->source_begin,base+role->source_end});
+        md_write(w,",\"位置\":");
+        span_json(w,(MdSurfaceSpan){base+role->source_begin,base+role->source_end});
+        md_write(w,"}");
+    }
+    md_write(w,"]");
+}
+
 static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurface *clause,
                                    bool interaction_modalities) {
     MdSurfaceMeaningKind kind=clause->dialogue_meaning.kind;
@@ -1008,10 +1031,16 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
     } else if (kind==MD_SURFACE_MEANING_QUESTION) {
         const MdSurfaceQuestion *value=&clause->dialogue_meaning.value.question;
         const MdLanguageQuestionMeaning *question=&value->meaning;
+        const MdLanguageQuestionConditionMeaning *condition=&question->condition_meaning;
         const char *role=md_language_semantic_role_name(question->asked_role);
+        bool has_condition=question->condition.begin<question->condition.end;
         if ((question->polar_question &&
              (!question->predicate_id || question->inherited_predicate ||
-              question->asked_role!=MD_LANGUAGE_ROLE_UNRESOLVED)) ||
+              question->asked_role!=MD_LANGUAGE_ROLE_UNRESOLVED ||
+              (has_condition && (!condition->relation_id || !condition->role_count ||
+               condition->source.begin!=question->condition.begin ||
+               condition->source.end!=question->condition.end)) ||
+              (!has_condition && condition->relation_id))) ||
             (!question->polar_question && !question->inherited_predicate &&
              (!question->predicate_id || !role)) ||
             (question->inherited_predicate && question->predicate_id) ||
@@ -1031,7 +1060,21 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
             first=false;
             md_write(w,question->referential_subject ? "\"主語参照\":true" :
                                                      "\"主語参照\":false");
-            write_meaning_span(w,&first,"条件位置",question->condition,base,available);
+            if (has_condition) {
+                md_write(w,",\"条件意味\":{");
+                bool condition_first=true;
+                write_meaning_string(w,&condition_first,"関係ID",condition->relation_id);
+                write_meaning_optional_string(w,&condition_first,"述語ID",condition->predicate_id);
+                if (!condition_first) md_write(w,",");
+                condition_first=false;
+                md_write(w,condition->negative ? "\"否定\":true" : "\"否定\":false");
+                write_meaning_span(w,&condition_first,"原文位置",condition->source,base,available);
+                if (!condition_first) md_write(w,",");
+                md_write(w,"\"意味役割\":");
+                write_question_role_array(w,source,condition->roles,condition->role_count,
+                                          base,available);
+                md_write(w,"}");
+            }
         } else if (question->inherited_predicate) {
             if (!first) md_write(w,",");
             first=false;
@@ -1043,25 +1086,9 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         write_meaning_span(w,&first,"質問位置",question->source,base,available);
         if (!first) md_write(w,",");
         first=false;
-        md_write(w,question->polar_question ? "\"意味役割\":[" : "\"条件役割\":[");
-        for (size_t i=0;i<question->constraint_count;++i) {
-            const MdLanguageQuestionRole *constraint=&question->constraints[i];
-            const char *constraint_role=md_language_semantic_role_name(constraint->role);
-            if (!constraint_role || constraint->source_begin>=constraint->source_end) {
-                w->ok=false;
-                return;
-            }
-            if (i) md_write(w,",");
-            md_write(w,"{\"役割\":");
-            md_quote_n(w,constraint_role,strlen(constraint_role));
-            md_write(w,",\"値\":");
-            write_span(w,source,(MdSurfaceSpan){base+constraint->source_begin,
-                                                base+constraint->source_end});
-            md_write(w,",\"位置\":");
-            span_json(w,(MdSurfaceSpan){base+constraint->source_begin,base+constraint->source_end});
-            md_write(w,"}");
-        }
-        md_write(w,"]");
+        md_write(w,question->polar_question ? "\"意味役割\":" : "\"条件役割\":");
+        write_question_role_array(w,source,question->constraints,question->constraint_count,
+                                  base,available);
     } else {
         const MdLanguageObservation *value=&clause->dialogue_meaning.value.observation;
         write_meaning_string(w,&first,"意味種別","状態");

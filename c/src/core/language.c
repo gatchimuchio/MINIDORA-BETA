@@ -7369,6 +7369,8 @@ struct MdLanguageContextualQuestion {
     bool time_question, reason_question, manner_question, polar_question, utterance_content;
     char *source, *parse_source;
     MdChatSpan condition;
+    const SentenceNode *condition_node;
+    const char *condition_relation_id;
 };
 
 static MdLanguageOptions dialogue_grammar(void) {
@@ -7406,13 +7408,24 @@ static bool parse_conversation_statement(const char *source, size_t bytes,
     return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
 }
 
+static const char *condition_relation_for_node(const SentenceNode *node)
+{
+    if (!node) return NULL;
+    if (node->condition_form==FORM_TARA || node->condition_form==FORM_BA) return "if";
+    return node->join>=JOIN_IF && node->join<=JOIN_WHILE ? join_words[node->join].en : NULL;
+}
+
 static const SentenceNode *conversation_question_node(const ParsedConversationStatement *parsed,
                                                       const char *source,
                                                       size_t source_bytes,
                                                       MdChatSpan *condition,
+                                                      const SentenceNode **condition_node,
+                                                      const char **condition_relation_id,
                                                       bool *unsupported_condition)
 {
     if (condition) *condition=(MdChatSpan){0};
+    if (condition_node) *condition_node=NULL;
+    if (condition_relation_id) *condition_relation_id=NULL;
     if (unsupported_condition) *unsupported_condition=false;
     if (!parsed || !source || !parsed->sentence.count) return NULL;
     size_t index=0u;
@@ -7431,6 +7444,11 @@ static const SentenceNode *conversation_question_node(const ParsedConversationSt
                 if (unsupported_condition) *unsupported_condition=true;
                 return NULL;
             }
+            const char *relation=condition_relation_for_node(node);
+            if (!relation) {
+                if (unsupported_condition) *unsupported_condition=true;
+                return NULL;
+            }
             if (condition) {
                 *condition=absolute_span(source,qualifier->source);
                 if (condition->begin>=condition->end || condition->end>source_bytes) {
@@ -7438,6 +7456,8 @@ static const SentenceNode *conversation_question_node(const ParsedConversationSt
                     return NULL;
                 }
             }
+            if (condition_node) *condition_node=qualifier;
+            if (condition_relation_id) *condition_relation_id=relation;
             conditioned=true;
             index=node->second;
             continue;
@@ -8052,10 +8072,11 @@ static bool direct_polar_question_clause(const Clause *clause)
 /* A trailing temporal or conditional phrase is outside the verb's argument
    frame. Keep it as a source span while parsing the polar clause itself. */
 static bool question_condition_suffix(const char *source,size_t bytes,
-                                      size_t *clause_bytes,MdChatSpan *condition)
+                                      size_t *clause_bytes,MdChatSpan *condition,
+                                      const char **condition_relation_id)
 {
     static const char *const connectors[]={"during","in","on","at"};
-    if (!source || !bytes || !clause_bytes || !condition) return false;
+    if (!source || !bytes || !clause_bytes || !condition || !condition_relation_id) return false;
     size_t end=bytes;
     while (end && (source[end-1u]==' ' || source[end-1u]=='\t' || source[end-1u]=='\r' ||
                    source[end-1u]=='\n')) --end;
@@ -8074,6 +8095,7 @@ static bool question_condition_suffix(const char *source,size_t bytes,
         for (size_t i=0;i<sizeof connectors/sizeof *connectors;++i)
             if (strlen(connectors[i])==length && folded(candidate,connectors[i])) {
                 connector=true;
+                *condition_relation_id=connectors[i];
                 break;
             }
         if (!connector) continue;
@@ -8115,7 +8137,9 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
     if (!parsed->parsed_followup) {
         size_t clause_bytes=0u;
         MdChatSpan condition={0};
-        if (question_condition_suffix(parsed->source,question_bytes,&clause_bytes,&condition) &&
+        const char *condition_relation=NULL;
+        if (question_condition_suffix(parsed->source,question_bytes,&clause_bytes,&condition,
+                                      &condition_relation) &&
             clause_bytes+1u<question_bytes && clause_bytes+2u<=question_bytes+1u) {
             memcpy(parsed->parse_source,parsed->source,clause_bytes);
             parsed->parse_source[clause_bytes]='?';
@@ -8123,7 +8147,10 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
             parse_bytes=clause_bytes+1u;
             parsed->parsed_followup=parse_conversation_statement(parsed->parse_source,parse_bytes,
                                                                   &parsed->grammar,&parsed->followup);
-            if (parsed->parsed_followup) parsed->condition=condition;
+            if (parsed->parsed_followup) {
+                parsed->condition=condition;
+                parsed->condition_relation_id=condition_relation;
+            }
         }
     }
     if (!parsed->parsed_followup &&
@@ -8133,16 +8160,22 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
         return NULL;
     }
     MdChatSpan structural_condition={0};
+    const SentenceNode *structural_condition_node=NULL;
+    const char *structural_condition_relation=NULL;
     bool unsupported_condition=false;
     parsed->asked_node=parsed->parsed_followup ?
         conversation_question_node(&parsed->followup,parsed->parse_source,parse_bytes,
-                                   &structural_condition,&unsupported_condition) : NULL;
+                                   &structural_condition,&structural_condition_node,
+                                   &structural_condition_relation,&unsupported_condition) : NULL;
     if (unsupported_condition) {
         free(parsed);
         return NULL;
     }
-    if (parsed->condition.begin==parsed->condition.end)
+    if (parsed->condition.begin==parsed->condition.end) {
         parsed->condition=structural_condition;
+        parsed->condition_node=structural_condition_node;
+        parsed->condition_relation_id=structural_condition_relation;
+    }
     const Clause *asked=parsed->asked_node ? &parsed->asked_node->clause : NULL;
     parsed->inherited_predicate=!dialogue_clause_has_predicate(asked);
     if (!asked && !parsed->followup.input.bytes) {
@@ -8208,7 +8241,8 @@ bool md_language_polar_question(const char *source,size_t bytes)
     if (!complete) {
         size_t clause_bytes=0u;
         MdChatSpan condition={0};
-        if (!question_condition_suffix(source,bytes,&clause_bytes,&condition) ||
+        const char *condition_relation=NULL;
+        if (!question_condition_suffix(source,bytes,&clause_bytes,&condition,&condition_relation) ||
             clause_bytes+2u>MD_LANGUAGE_PIECE_CAP) return false;
         char clause[MD_LANGUAGE_PIECE_CAP];
         memcpy(clause,source,clause_bytes);
@@ -8218,7 +8252,7 @@ bool md_language_polar_question(const char *source,size_t bytes)
     }
     if (!complete) return false;
     bool unsupported_condition=false;
-    const SentenceNode *node=conversation_question_node(&parsed,source,bytes,NULL,
+    const SentenceNode *node=conversation_question_node(&parsed,source,bytes,NULL,NULL,NULL,
                                                          &unsupported_condition);
     return node && !unsupported_condition && !node->grouped && !node->opaque &&
            direct_polar_question_clause(&node->clause);
@@ -9098,7 +9132,7 @@ static MdLanguageSemanticRole language_event_role(unsigned role)
 const char *md_language_semantic_role_name(MdLanguageSemanticRole role)
 {
     static const char *const names[]={
-        "主語","対象","受取先","到達先","相手","起点","場所","理由","話題","未確定"
+        "主語","対象","受取先","到達先","相手","起点","場所","理由","話題","未確定","時点"
     };
     return (unsigned)role<sizeof names/sizeof *names ? names[role] : NULL;
 }
@@ -9107,11 +9141,60 @@ bool md_language_semantic_role_valid(const char *name,size_t bytes)
 {
     if (!name || !bytes) return false;
     for (MdLanguageSemanticRole role=MD_LANGUAGE_ROLE_SUBJECT;
-         role<=MD_LANGUAGE_ROLE_UNRESOLVED;role++) {
+         role<=MD_LANGUAGE_ROLE_TIME;role++) {
         const char *canonical=md_language_semantic_role_name(role);
         if (strlen(canonical)==bytes && !memcmp(name,canonical,bytes)) return true;
     }
     return false;
+}
+
+static bool language_question_condition_meaning(
+    const MdLanguageContextualQuestion *parsed,size_t question_bytes,
+    MdLanguageQuestionConditionMeaning *meaning)
+{
+    *meaning=(MdLanguageQuestionConditionMeaning){0};
+    if (!parsed || parsed->condition.begin==parsed->condition.end) return true;
+    if (!parsed->condition_relation_id || parsed->condition.begin>parsed->condition.end ||
+        parsed->condition.end>question_bytes) return false;
+    meaning->relation_id=parsed->condition_relation_id;
+    meaning->source=parsed->condition;
+    const SentenceNode *condition=parsed->condition_node;
+    if (!condition) {
+        meaning->roles[0]=(MdLanguageQuestionRole){
+            .role=MD_LANGUAGE_ROLE_TIME,
+            .source_begin=parsed->condition.begin,
+            .source_end=parsed->condition.end
+        };
+        meaning->role_count=1u;
+        return true;
+    }
+    const Clause *clause=&condition->clause;
+    meaning->predicate_id=clause->verb && clause->verb->en ? clause->verb->en :
+                          clause->predicate && clause->predicate->en ? clause->predicate->en : NULL;
+    meaning->negative=clause->negative;
+    for (size_t i=0;i<clause_entity_count(clause);++i) {
+        const Entity *entity=clause_entity_const(clause,i);
+        unsigned role=clause_entity_role(clause,i);
+        if (!role || !present(entity)) continue;
+        Slice text=entity_source(entity);
+        if (!text.bytes || meaning->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+        MdChatSpan span=absolute_span(parsed->source,text);
+        if (span.begin<meaning->source.begin || span.begin>=span.end ||
+            span.end>meaning->source.end || span.end>question_bytes) return false;
+        meaning->roles[meaning->role_count++]=(MdLanguageQuestionRole){
+            .role=language_event_role(role),.source_begin=span.begin,.source_end=span.end
+        };
+    }
+    if (clause->time_surface.bytes) {
+        MdChatSpan span=absolute_span(parsed->source,clause->time_surface);
+        if (meaning->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT ||
+            span.begin<meaning->source.begin || span.begin>=span.end ||
+            span.end>meaning->source.end || span.end>question_bytes) return false;
+        meaning->roles[meaning->role_count++]=(MdLanguageQuestionRole){
+            .role=MD_LANGUAGE_ROLE_TIME,.source_begin=span.begin,.source_end=span.end
+        };
+    }
+    return meaning->predicate_id || meaning->role_count;
 }
 
 bool md_language_question_meaning(const char *question,size_t question_bytes,
@@ -9133,6 +9216,11 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
             .source=absolute_span(parsed->parse_source,parsed->followup.input),
             .condition=parsed->condition
         };
+        if (!language_question_condition_meaning(parsed,question_bytes,
+                                                  &result.condition_meaning)) {
+            md_language_contextual_question_close(parsed);
+            return false;
+        }
         const Entity *subject=&asked->subject;
         result.referential_subject=subject->head.pronoun || subject->definite_reference ||
                                    subject->head.determiner==DET_DEFINITE ||
@@ -9186,6 +9274,11 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
         .source=absolute_span(parsed->parse_source,parsed->followup.input),
         .condition=parsed->condition
     };
+    if (!language_question_condition_meaning(parsed,question_bytes,
+                                              &result.condition_meaning)) {
+        md_language_contextual_question_close(parsed);
+        return false;
+    }
     for (size_t i=0;!inherited && i<clause_entity_count(asked);++i) {
         unsigned role=clause_entity_role(asked,i);
         const Entity *entity=clause_entity_const(asked,i);
