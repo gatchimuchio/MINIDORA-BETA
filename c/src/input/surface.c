@@ -8620,6 +8620,22 @@ static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile
         if (!count || count>storage_capacity-2u) continue;
         MdSurfaceSpan source=trimmed_source_span(text,at,bytes);
         if (source.begin>=source.end) continue;
+        if (profile.free_text_translation) {
+            Cursor directive={.source=text,.tokens=tokens,.end=count,.enhanced=true,.profile=profile};
+            MdSurface translation={0};
+            Token body=raw_source_token(text,bytes,source);
+            if (parse_chat_clause(directive,&translation) &&
+                translation.operation && !strcmp(translation.operation,"翻訳") &&
+                translation.output_locale && !translation.object.end &&
+                body.span.begin<body.span.end) {
+                translation.object=body.span;
+                translation.object_kind=MD_SURFACE_TARGET_TEXT;
+                translation.referenced_operation=NULL;
+                translation.span=(MdSurfaceSpan){0,bytes};
+                *out=(MdSurfaceDocument){.count=1u,.clauses={translation}};
+                return true;
+            }
+        }
         tokens[count++]=(Token){COMMA,{delimiter,at},{delimiter,at},NULL};
         tokens[count++]=raw_source_token(text,bytes,source);
         Cursor input={.source=text,.tokens=tokens,.end=count,.enhanced=true,.profile=profile};

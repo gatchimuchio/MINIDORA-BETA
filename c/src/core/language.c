@@ -3269,10 +3269,9 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             if (!(present_form || past_form)) continue;
             if (shared && shared->verb && shared->negative && folded_lemma_head(form,trial.verb->en)) return false;
             if (present_form && past_form) {
-                if (!trial.temporal_evidence && !trial.time) return false;
                 /* Today, this week and habitual periods can include the past
-                   and the present. They do not determine this finite form. */
-                trial.ambiguous_tense = trial.temporal_evidence && trial.time != TIME_NOW &&
+                   and the present. The written verb form alone does not resolve either. */
+                trial.ambiguous_tense = trial.time != TIME_NOW &&
                                         !past_time(trial.time) && !future_time(trial.time);
             }
             trial.tense = past_form && (!present_form || past_time(trial.time)) ? PAST : PRESENT;
@@ -5175,10 +5174,21 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     } else {
         Tense tense = temporal ? japanese_relative_tense(dependent) :
                       c->perfect && c->tense == PRESENT && !japanese_teiru(c) ? PAST : c->tense;
-        if (japanese_teiru(c)) japanese_progressive(finite,c->verb,tense,c->negative,polite);
-        else if (c->ability) japanese_ability(finite,c->verb,c->negative,polite);
-        else japanese_finite(finite,c->verb,tense,c->negative,polite,c->mood);
-        md_write(w,finite);
+        if (c->ambiguous_tense && !temporal && !c->ability) {
+            const Tense alternatives[]={PRESENT,PAST};
+            for (size_t i=0;i<sizeof alternatives/sizeof *alternatives;++i) {
+                if (i) md_write(w,"／");
+                if (japanese_teiru(c))
+                    japanese_progressive(finite,c->verb,alternatives[i],c->negative,polite);
+                else japanese_finite(finite,c->verb,alternatives[i],c->negative,polite,c->mood);
+                md_write(w,finite);
+            }
+        } else {
+            if (japanese_teiru(c)) japanese_progressive(finite,c->verb,tense,c->negative,polite);
+            else if (c->ability) japanese_ability(finite,c->verb,c->negative,polite);
+            else japanese_finite(finite,c->verb,tense,c->negative,polite,c->mood);
+            md_write(w,finite);
+        }
     }
 }
 
@@ -5490,7 +5500,8 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
     const SentenceNode *node = &sentence->nodes[index];
     const Clause *c = &node->clause;
     if (node->join == JOIN_NONE)
-        return node->mood == STATEMENT && !c->negative && c->tense != FUTURE && !c->ability &&
+        return node->mood == STATEMENT && !c->ambiguous_tense && !c->negative &&
+               c->tense != FUTURE && !c->ability &&
                !c->passive_participle;
     return factual_relation(sentence,node) && asserted_branch(sentence,node->first) &&
            asserted_branch(sentence,node->second);
@@ -6532,7 +6543,6 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
                            bool source_english, bool factual, ReferenceUse *used) {
     SentenceNode *node = &sentence->nodes[index];
     Clause *c = &node->clause;
-    if (c->ambiguous_tense) return false;
     if (c->locative_references) {
         c->stated_location = place_argument(c,2) && present(&c->location) && !c->location.head.pronoun;
         c->stated_site = present(&c->site) && !c->site.head.pronoun;
