@@ -27,7 +27,7 @@ typedef enum {
     REPLY, CHOOSE, REPLACE, SWITCH, TOPIC_NAME, NEW_TOPIC, INSTEAD,
     ORDINAL, ORDINAL_END, TELL, ME, ABOUT, AUDIENCE, FOR, DEADLINE, PROHIBITION,
     SUFFIX_AUDIENCE, SUFFIX_DEADLINE, SUFFIX_PROHIBITION, CALENDAR, CAUSE, CONDITION_NAME,
-    SUFFIX_MESSAGE, SUFFIX_ACTION, GRATITUDE, HELPFUL
+    SUFFIX_MESSAGE, SUFFIX_ACTION, GRATITUDE, HELPFUL, SOURCE_FRESHNESS
 } TokenKind;
 
 typedef struct { const char *spelling; TokenKind kind; } Lexeme;
@@ -138,6 +138,8 @@ static const Lexeme english_extended[] = {
     {"previous",LAST}, {"last",LAST}, {"prior",LAST}, {"result",RESULT},
     {"also",ALSO}, {"next",THEN}, {"first",FIRST},
     {"today",TEMPORAL}, {"yesterday",TEMPORAL}, {"tomorrow",TEMPORAL}, {"now",TEMPORAL},
+    {"latest",SOURCE_FRESHNESS}, {"newest",SOURCE_FRESHNESS},
+    {"current",SOURCE_FRESHNESS}, {"recent",SOURCE_FRESHNESS},
     {"quote",QUOTE_VERB}, {"cite",QUOTE_VERB}, {"excerpt",QUOTE_VERB},
     {"read",QUOTE_VERB}, {"check",QUOTE_VERB}, {"review",QUOTE_VERB},
     {"document",DOCUMENT}, {"article",DOCUMENT}, {"attachment",DOCUMENT}, {"source",DOCUMENT},
@@ -153,6 +155,8 @@ static const Lexeme japanese_extended[] = {
     {"まず",FIRST}, {"さらに",ALSO}, {"また",ALSO},
     {"なら",GUARD_END}, {"の場合",GUARD_END},
     {"今日",TEMPORAL}, {"明日",TEMPORAL}, {"昨日",TEMPORAL}, {"現在",TEMPORAL}, {"今",TEMPORAL},
+    {"最新の",SOURCE_FRESHNESS}, {"最新",SOURCE_FRESHNESS}, {"直近の",SOURCE_FRESHNESS},
+    {"最近の",SOURCE_FRESHNESS}, {"現在の",SOURCE_FRESHNESS},
     {"引用してください",QUOTE_VERB}, {"引用して",QUOTE_VERB}, {"引用する",QUOTE_VERB},
     {"引用しないで",NO_QUOTE_VERB}, {"抜粋しないで",NO_QUOTE_VERB},
     {"抜粋して",QUOTE_VERB}, {"引用",QUOTE_VERB}, {"抜粋",QUOTE_VERB},
@@ -2785,6 +2789,15 @@ static bool chat_targets(Cursor c, MdSurface *out)
         (!strcmp(out->operation,"項目抽出") || !strcmp(out->operation,"要約")) &&
         focused_chat_selection(c,out)) return true;
     if (c.profile.c70_revision < 68u && requested_result(c,out)) return true;
+    if (c.profile.c70_revision>=230u && topic_action(out->operation)) {
+        Cursor target=c;
+        (void)take(&target,DEFINITE);
+        (void)take_word(&target,"most");
+        if (take(&target,SOURCE_FRESHNESS) && target.at<target.end) {
+            c=target;
+            out->source_freshness=true;
+        }
+    }
     if (c.at == c.end) {
         if (md_surface_chat_source_operation(out->operation,&c.profile))
             out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
@@ -9176,7 +9189,7 @@ bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
     SAME_VALUE(negative_relation); SAME_VALUE(negative_request); SAME_VALUE(document_reference);
     SAME_TEXT(document_media); SAME_VALUE(part_reference); SAME_VALUE(result_part);
     SAME_VALUE(numeric_selection); SAME_VALUE(table_result_reference); SAME_SPAN(span); SAME_SPAN(temporal);
-    SAME_TEXT(time_kind); SAME_VALUE(after_previous); SAME_VALUE(condition_exception);
+    SAME_TEXT(time_kind); SAME_VALUE(source_freshness); SAME_VALUE(after_previous); SAME_VALUE(condition_exception);
     SAME_VALUE(conversational_followup); SAME_VALUE(object_kind); SAME_VALUE(comparison_kind);
     SAME_SPAN(comparison); SAME_SPAN(focus); SAME_SPAN(result_pointer); SAME_SPAN(counted_target);
     SAME_SPAN(quantity_selector); SAME_SPAN(quantity_relation_span); SAME_SPAN(quantity_scope);

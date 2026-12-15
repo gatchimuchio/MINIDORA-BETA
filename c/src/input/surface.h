@@ -128,6 +128,7 @@ typedef struct {
     size_t part_reference, result_part;
     bool numeric_selection, table_result_reference;
     MdSurfaceSpan span, temporal;
+    bool source_freshness;
     const char *time_kind;
     bool after_previous, condition_exception, conversational_followup;
     MdSurfaceTargetKind object_kind, comparison_kind;

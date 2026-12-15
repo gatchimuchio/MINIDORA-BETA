@@ -16499,8 +16499,14 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
     int target = field(j,op,"参照"), display = field(j,op,"表示");
     int action = field(j,op,"機能"), lang = field(j,display,"言語");
     int relation_field=field(j,op,"関係ID");
-    if (!object_size(j,op,4u+(size_t)(relation_field>=0)) || !kind(j,display,MD_JSON_OBJECT) ||
+    int freshness=field(j,op,"鮮度要求");
+    bool requires_fresh_source=freshness>=0;
+    if (!object_size(j,op,4u+(size_t)(relation_field>=0)+(size_t)requires_fresh_source) ||
+        !kind(j,display,MD_JSON_OBJECT) ||
         (lang >= 0 && !str_is(j,lang,"ja") && !str_is(j,lang,"en"))) return MD_REJECTED;
+    if (requires_fresh_source && (ctx->input_profile->surface.c70_revision<230u ||
+        !str_is(j,freshness,"最新") || !str_is(j,field(j,target,"種別"),"話題") ||
+        relation_field>=0)) return MD_REJECTED;
     if (!object_size(j,display,lang >= 0 ? 1u : 0u)) {
         if (!(ctx->input_profile->core_c50_revision >= 3)) return MD_REJECTED;
         *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
@@ -16537,6 +16543,8 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         words = ctx->source+begin;
         length = end-begin;
     }
+    if (requires_fresh_source)
+        return sourced_topic(ctx,words,length,j->nodes[action].text,details,reason);
     if (lang >= 0) details->locale = j->nodes[lang].text;
     if (!ctx->knowledge) {
         *reason = "KNOWLEDGE_NOT_CONFIGURED";

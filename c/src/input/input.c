@@ -294,6 +294,7 @@ static const char *const input_versions[] = {
     [MD_INPUT_C70_R227] = MD_INPUT_VERSION_C70_R227,
     [MD_INPUT_C70_R228] = MD_INPUT_VERSION_C70_R228,
     [MD_INPUT_C70_R229] = MD_INPUT_VERSION_C70_R229,
+    [MD_INPUT_C70_R230] = MD_INPUT_VERSION_C70_R230,
 };
 
 MdInputGrammar md_input_grammar_from_version(const char *version) {
@@ -1118,6 +1119,8 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
         md_write(w,",\"関係ID\":");
         md_quote_n(w,clause->relation_id,strlen(clause->relation_id));
     }
+    if (profile->surface.c70_revision>=230u && clause->source_freshness)
+        md_write(w,",\"鮮度要求\":\"最新\"");
     write_dialogue_meaning(w,source,clause,profile->language.interaction_modalities);
     md_write(w,",\"参照\":");
     if (deps->chat_result) {
