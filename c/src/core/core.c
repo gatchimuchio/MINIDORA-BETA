@@ -16543,9 +16543,9 @@ static MdStatus evaluate_topic(const RequestContext *ctx, const MdJson *j, int o
         words = ctx->source+begin;
         length = end-begin;
     }
+    if (lang >= 0) details->locale = j->nodes[lang].text;
     if (requires_fresh_source)
         return sourced_topic(ctx,words,length,j->nodes[action].text,details,reason);
-    if (lang >= 0) details->locale = j->nodes[lang].text;
     if (!ctx->knowledge) {
         *reason = "KNOWLEDGE_NOT_CONFIGURED";
         return ctx->input_profile->topic_source_lookup && !topic->length ?
