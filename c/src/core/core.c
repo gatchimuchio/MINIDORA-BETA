@@ -15619,34 +15619,59 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
     *handled=false;
     int predicate=field(j,meaning,"述語ID"), asked_role=field(j,meaning,"質問役割");
     int inherited_node=field(j,meaning,"述語継承");
-    int question_span=field(j,meaning,"質問位置"), constraints=field(j,meaning,"条件役割");
+    int question_form=field(j,meaning,"質問形式");
+    bool polar=str_is(j,question_form,"真偽");
+    int negative=field(j,meaning,"否定"), referential=field(j,meaning,"主語参照");
+    int condition_span=field(j,meaning,"条件位置");
+    int question_span=field(j,meaning,"質問位置");
+    int constraints=field(j,meaning,polar ? "意味役割" : "条件役割");
     size_t begin=0,end=0;
+    size_t expected=polar ? 7u+(size_t)(condition_span>=0) : 0u;
     bool inherited=kind(j,inherited_node,MD_JSON_TRUE);
     if (inherited_node>=0 && !inherited) return MD_REJECTED;
-    if (!object_size(j,meaning,inherited ? 4u : 5u) ||
-        (inherited ? (predicate>=0 || asked_role>=0) :
-                     (!nonempty_string(j,predicate) || inherited_node>=0 ||
-                      !nonempty_string(j,asked_role) ||
-                      !md_language_semantic_role_valid(j->nodes[asked_role].text,
-                                                       j->nodes[asked_role].text_len))) ||
+    if ((polar && (!expected || !object_size(j,meaning,expected) ||
+                   !nonempty_string(j,predicate) || inherited_node>=0 || asked_role>=0 ||
+                   (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
+                   (!kind(j,referential,MD_JSON_TRUE) && !kind(j,referential,MD_JSON_FALSE)))) ||
+        (!polar && (!object_size(j,meaning,inherited ? 4u : 5u) ||
+                    (inherited ? (predicate>=0 || asked_role>=0) :
+                                 (!nonempty_string(j,predicate) || inherited_node>=0 ||
+                                  !nonempty_string(j,asked_role) ||
+                                  !md_language_semantic_role_valid(j->nodes[asked_role].text,
+                                                                   j->nodes[asked_role].text_len))))) ||
         !span_value(j,question_span,ctx->source,ctx->source_len,&begin,&end) ||
         begin<ctx->begin || begin>=end || end>ctx->end ||
         !kind(j,constraints,MD_JSON_ARRAY) ||
         children(j,constraints)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
     if (inherited && children(j,constraints)) return MD_REJECTED;
+    if (condition_span>=0) {
+        size_t condition_begin=0,condition_end=0;
+        if (!polar || !span_value(j,condition_span,ctx->source,ctx->source_len,
+                                  &condition_begin,&condition_end) ||
+            condition_begin<begin || condition_begin>=condition_end || condition_end>end)
+            return MD_REJECTED;
+    }
+    bool subject=false;
     for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"),value=field(j,item,"値");
         size_t value_begin=0,value_end=0;
         if (!object_size(j,item,3u) || !nonempty_string(j,role) || !nonempty_string(j,value) ||
             !md_language_semantic_role_valid(j->nodes[role].text,j->nodes[role].text_len) ||
-            json_string_equal(j,role,j,asked_role) ||
+            (!polar && json_string_equal(j,role,j,asked_role)) ||
             !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,
                         &value_begin,&value_end) ||
             value_begin<begin || value_begin>=value_end || value_end>end ||
             j->nodes[value].text_len!=value_end-value_begin ||
             memcmp(j->nodes[value].text,ctx->source+value_begin,value_end-value_begin))
             return MD_REJECTED;
+        if (polar) {
+            if (str_is(j,role,"主語") && subject) return MD_REJECTED;
+            if (str_is(j,role,"主語")) subject=true;
+            for (int earlier=j->nodes[constraints].child;earlier!=item;earlier=j->nodes[earlier].next)
+                if (json_string_equal(j,role,j,field(j,earlier,"役割"))) return MD_REJECTED;
+        }
     }
+    if (polar && !subject) return MD_REJECTED;
 
     size_t visible=chat_judgment_horizon(ctx,NULL),cursor=visible;
     const MdRecorded *candidate;
@@ -15657,8 +15682,13 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
         if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
             !header(&judgment,"判断",candidate->id,ctx->scope)) return MD_ERROR;
         int body=field(&judgment,0,"本体");
-        if (!str_is(&judgment,field(&judgment,body,"状態"),"回答確定") ||
-            !str_is(&judgment,field(&judgment,body,"採否"),"採用")) continue;
+        bool conversation_utterance=polar &&
+            str_is(&judgment,field(&judgment,body,"状態"),"応答") &&
+            (str_is(&judgment,field(&judgment,body,"理由"),"CHAT_ACTIVITY") ||
+             str_is(&judgment,field(&judgment,body,"理由"),"CHAT_OBSERVATION"));
+        if (!conversation_utterance &&
+            (!str_is(&judgment,field(&judgment,body,"状態"),"回答確定") ||
+             !str_is(&judgment,field(&judgment,body,"採否"),"採用"))) continue;
         int blocks=field(&judgment,body,"成果ブロック");
         int block=kind(&judgment,blocks,MD_JSON_ARRAY) ? judgment.nodes[blocks].child : -1;
         int frame=field(&judgment,block,"会話記述");
@@ -15688,7 +15718,7 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
         if (!matches) continue;
         int answer=-1;
         bool ambiguous=false;
-        if (!inherited) {
+        if (!polar && !inherited) {
             for (int stored=j->nodes[roles].child;stored>=0;stored=j->nodes[stored].next) {
                 int stored_role=field(&judgment,stored,"役割"),stored_value=field(&judgment,stored,"値");
                 if (!json_string_equal(j,asked_role,&judgment,stored_role)) continue;
@@ -15696,7 +15726,7 @@ static MdStatus contextual_typed_role_answer(const RequestContext *ctx,const MdJ
                 else if (!json_string_equal(&judgment,answer,&judgment,stored_value)) ambiguous=true;
             }
         }
-        if (!inherited && (answer<0 || ambiguous)) continue;
+        if (!polar && !inherited && (answer<0 || ambiguous)) continue;
 
         const char *origin_id=identifier_node(&judgment,field(&judgment,body,"原文参照"));
         if (!origin_id || !md_json_parse(&origin,candidate->origin_wire,strlen(candidate->origin_wire)) ||
@@ -15881,7 +15911,7 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         return MD_OK;
     }
     if (evidence_target) return contextual_evidence_answer(ctx,j,target,details,reason);
-    if (typed_question && !typed_polar_question) {
+    if (typed_question) {
         bool handled=false;
         MdStatus typed_status=contextual_typed_role_answer(ctx,j,meaning,details,reason,&handled);
         if (typed_status!=MD_OK || handled) return typed_status;
