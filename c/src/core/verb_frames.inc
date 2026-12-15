@@ -106,8 +106,10 @@ static const Verb contextual_verbs[] = {
     /* 形状や状態の変化 */
     {"open","opened","開ける",V_ICHIDAN,ARG_DIRECT,NULL,ARG_DIRECT,MD_SEM_PERSON|MD_SEM_ARTIFACT,MD_SEM_ARTIFACT,0,NULL,false,0},
     {"open","opened","開く",V_KU,0,NULL,0,MD_SEM_ARTIFACT,0,0,NULL,false,VERB_ASPECT(VERBAL_FRAME_OPEN)},
+    {"open","opened","開く",V_KU,0,NULL,0,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0,0,NULL,false,VERB_ASPECT(VERBAL_FRAME_OPEN)},
     {"close","closed","閉める",V_ICHIDAN,ARG_DIRECT,NULL,ARG_DIRECT,MD_SEM_PERSON|MD_SEM_ARTIFACT,MD_SEM_ARTIFACT,0,NULL,false,0},
     {"close","closed","閉まる",V_RU,0,NULL,0,MD_SEM_ARTIFACT,0,0,NULL,false,VERB_ASPECT(VERBAL_FRAME_CLOSED)},
+    {"close","closed","閉まる",V_RU,0,NULL,0,MD_SEM_LOCATION|MD_SEM_ORGANIZATION,0,0,NULL,false,VERB_ASPECT(VERBAL_FRAME_CLOSED)},
     {"start","started","始める",V_ICHIDAN,ARG_DIRECT,NULL,ARG_DIRECT,MD_SEM_PERSON,FRAME_ACTIVITY,0,NULL,false,0},
     {"start","started","始まる",V_RU,0,NULL,0,FRAME_ACTIVITY,0,0,NULL,false,0},
     {"finish","finished","終える",V_ICHIDAN,ARG_DIRECT,NULL,0,MD_SEM_PERSON,FRAME_ACTIVITY,0,NULL,false,0},

@@ -486,6 +486,7 @@ typedef struct {
     bool negative;
     bool extended, dictionary_modifiers, contextual, contextual_omissions;
     bool lexical_entities, semantic_roles, contextual_verb_selection;
+    bool provisional_role_selection;
     bool verb_argument_profiles, verb_profile_link_constraints, verb_profile_type_refinement;
     bool contextual_verb_profiles;
     bool aspectual, noun_morphology, opaque_nouns;
@@ -2436,12 +2437,14 @@ static unsigned missing_roles(const Clause *c) {
 
 typedef struct {
     unsigned roles, excluded_readings, role_specificity;
+    bool incomplete;
 } ClauseEvidence;
 
 typedef struct {
     Clause best;
     unsigned missing;
     ClauseEvidence evidence;
+    bool provisional_role_selection;
     bool found, ambiguous;
 } ClauseChoice;
 
@@ -2466,13 +2469,18 @@ static void clause_evidence_add(ClauseEvidence *evidence,const Entity *entity,Ro
     if (nominal->candidates.count) {
         const MdSenseSet *candidates=&nominal->candidates;
         if (candidates->incomplete && (!candidates->incomplete_types ||
-            (candidates->incomplete_types & (allowed.types|MD_SEM_OTHER)))) return;
+            (candidates->incomplete_types & (allowed.types|MD_SEM_OTHER)))) evidence->incomplete=true;
         unsigned compatible=0u, excluded=0u;
         for (size_t i=0;i<candidates->count;++i) {
             const MdSense *reading=&candidates->items[i];
             RoleMatch match=reading_match(reading,allowed);
-            if (match==ROLE_UNPROVED) return;
+            if (match==ROLE_UNPROVED) { evidence->incomplete=true; continue; }
             if (match==ROLE_EXCLUDED) { ++excluded; continue; }
+            if ((reading->types&MD_SEM_OTHER) && !(reading->types&allowed.types)) {
+                evidence->incomplete=true;
+                if (reading->types&~MD_SEM_OTHER) ++excluded;
+                continue;
+            }
             uint32_t taxonomy=allowed.strict ? md_senses_reading_taxonomy(reading) : 0u;
             unsigned types=md_senses_reconcile_role_types(reading->types,taxonomy);
             if (!(types & allowed.types)) return;
@@ -2511,6 +2519,7 @@ static int clause_evidence_compare(ClauseEvidence left,ClauseEvidence right)
         return left.excluded_readings>right.excluded_readings ? 1 : -1;
     if (left.role_specificity!=right.role_specificity)
         return left.role_specificity>right.role_specificity ? 1 : -1;
+    if (left.incomplete!=right.incomplete) return left.incomplete ? -1 : 1;
     return 0;
 }
 
@@ -2533,6 +2542,7 @@ static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate
         choice->best = *candidate;
         choice->missing = missing;
         choice->evidence=evidence;
+        choice->provisional_role_selection=evidence.incomplete && evidence.excluded_readings>0u;
         choice->found = true;
         choice->ambiguous = false;
     } else if (missing==choice->missing && evidence_order==0 &&
@@ -2544,6 +2554,7 @@ static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate
 static bool clause_choice_result(const ClauseChoice *choice, Clause *out) {
     if (!choice->found || choice->ambiguous) return false;
     *out = choice->best;
+    out->provisional_role_selection=choice->provisional_role_selection;
     return true;
 }
 
@@ -5648,6 +5659,7 @@ typedef struct {
     const char *sentence_text;
     size_t sentence_begin;
     bool scoped, grounded, sense_alignment, equivalent_labels, unexpressed_agent, subject_inherited;
+    bool allow_provisional_nominals;
     MdLanguagePiece *partial_nominals;
 } ReferenceUse;
 
@@ -5725,7 +5737,9 @@ static unsigned entry_concept_types(uint32_t concept, RoleConstraint allowed) {
 }
 
 static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool role_evidence, bool alignment,
-                         bool preserve_role_types,bool contextual_verb_selection) {
+                         bool preserve_role_types,bool contextual_verb_selection,bool allow_provisional,
+                         bool *provisional) {
+    if (provisional) *provisional=false;
     if (e->opaque) return false;
     const MdSenseSet *readings = &e->candidates;
     if (e->sense || !readings->count) {
@@ -5737,25 +5751,42 @@ static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool 
         return match == ROLE_MATCH || (match == ROLE_UNPROVED &&
                                       (literal_name || third_person_reference(e->pronoun)));
     }
-    if (readings->incomplete &&
+    bool incomplete_role_set=readings->incomplete &&
         (!allowed.types || !readings->incomplete_types ||
          (readings->incomplete_types & (allowed.types|MD_SEM_OTHER)) ||
-         (allowed.strict && md_senses_role_needs_taxonomy(readings->incomplete_types,allowed.types)))) return false;
+         (allowed.strict && md_senses_role_needs_taxonomy(readings->incomplete_types,allowed.types)));
+    if (incomplete_role_set && !(allow_provisional && contextual_verb_selection)) return false;
     const MdSense *first = NULL, *proved = NULL, *aligned = NULL, *reversible = NULL;
+    const MdSense *provisional_reading=NULL;
+    unsigned provisional_types=0u;
     bool same_output = true, same_concept = true, has_role_evidence = !allowed.types;
     unsigned surviving=0u, excluded=0u;
+    bool unknown_reading=incomplete_role_set;
     uint32_t first_concept = 0;
     unsigned types = 0;
     for (size_t i = 0; i < readings->count; ++i) {
         const MdSense *reading = &readings->items[i];
         RoleMatch match = reading_match(reading,allowed);
         if (match == ROLE_EXCLUDED) { ++excluded; continue; }
-        if (match == ROLE_UNPROVED) return false;
+        if (match == ROLE_UNPROVED) {
+            if (allow_provisional && contextual_verb_selection) { unknown_reading=true; continue; }
+            return false;
+        }
+        if ((reading->types&MD_SEM_OTHER) && !(reading->types&allowed.types) &&
+            allow_provisional && contextual_verb_selection) {
+            unknown_reading=true;
+            if (reading->types&~MD_SEM_OTHER) ++excluded;
+            continue;
+        }
         ++surviving;
         uint32_t concept = role_concept(reading,allowed);
         bool conditioned = concept && !reading->synset;
         unsigned taxonomy = allowed.strict ? md_senses_reading_taxonomy(reading) : 0u;
         unsigned reading_types = md_senses_reconcile_role_types(reading->types,taxonomy);
+        if (!provisional_reading && match==ROLE_MATCH && (reading_types&allowed.types)) {
+            provisional_reading=reading;
+            provisional_types=reading_types&allowed.types;
+        }
         if (allowed.subtypes & (MD_FINE_ENTERABLE|MD_FINE_MOUNTABLE)) has_role_evidence = true;
         if (reading_types & allowed.types) {
             unsigned proved_types = role_evidence ? md_senses_role_types(reading) : 0u;
@@ -5780,6 +5811,14 @@ static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool 
             aligned = reading;
         types |= reading_types;
         if (allowed.strict && !taxonomy && (reading_types & MD_SEM_ANIMAL)) types |= MD_SEM_BODY;
+    }
+    if (allow_provisional && contextual_verb_selection && unknown_reading && excluded &&
+        provisional_reading && provisional_types) {
+        e->sense=provisional_reading;
+        e->sense_established=false;
+        e->sense_types=provisional_types;
+        if (provisional) *provisional=true;
+        return true;
     }
     /* Independent translation evidence can choose a rendering for one
        surviving concept. It cannot eliminate a competing concept. */
@@ -6443,10 +6482,13 @@ static bool choose_entry_rendering(Clause *clause) {
 }
 
 static bool resolve_nominal_label(Nominal *nominal, RoleConstraint allowed, bool english,
-                                  const Clause *clause, const ReferenceUse *used) {
+                                  const Clause *clause, const ReferenceUse *used,bool *provisional) {
+    if (provisional) *provisional=false;
     if (!clause->semantic_roles || select_sense(nominal,allowed,english,clause->aspectual,
                                                 used->sense_alignment,clause->composite_predicates,
-                                                clause->contextual_verb_selection)) return true;
+                                                clause->contextual_verb_selection,
+                                                used->allow_provisional_nominals && clause->provisional_role_selection,
+                                                provisional)) return true;
     if (!used->equivalent_labels || nominal->opaque || nominal->sense || allowed.subtypes) return false;
     uint32_t types;
     const MdSense *label = md_senses_equivalent_label(nominal->candidates,english,allowed.types,allowed.strict,&types);
@@ -6484,6 +6526,7 @@ static bool term_role_evidence(const Nominal *nominal, RoleConstraint allowed) {
     for (size_t i = 0; i < nominal->candidates.count; ++i) {
         const MdSense *reading = &nominal->candidates.items[i];
         if (reading_match(reading,allowed) != ROLE_MATCH) continue;
+        if (reading->types & types) return true;
         unsigned lexical = md_senses_role_types(reading) & ~MD_SEM_OTHER;
         unsigned taxonomic = md_senses_alignment_role_types(reading) & ~MD_SEM_OTHER;
         if (!types && (lexical | taxonomic)) return true;
@@ -6507,8 +6550,8 @@ static MdLanguageTermRole term_role(const Clause *c, size_t index) {
     return role == ARG_RECIPIENT ? MD_LANGUAGE_TERM_RECIPIENT : MD_LANGUAGE_TERM_DESTINATION;
 }
 
-static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLanguageTermRole role,
-                               Slice clause, ReferenceUse *used) {
+static bool record_nominal_term(Nominal *nominal, RoleConstraint allowed, MdLanguageTermRole role,
+                                Slice clause, ReferenceUse *used,bool hold) {
     MdLanguagePiece *piece = used->partial_nominals;
     Slice raw = nominal->surface;
     if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT ||
@@ -6525,8 +6568,13 @@ static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLangu
         --at;
     }
     piece->terms[at] = term;
-    nominal->held_label = true;
+    nominal->held_label = hold;
     return true;
+}
+
+static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLanguageTermRole role,
+                               Slice clause, ReferenceUse *used) {
+    return record_nominal_term(nominal,allowed,role,clause,used,true);
 }
 
 static bool result_subject_proved(const Clause *clause) {
@@ -6568,14 +6616,18 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         for (size_t term = nominal_count; term-- > 1u;) {
             Entity anchor = entity_suffix(entity,term);
             RoleConstraint association = {0};
-            bool known = resolve_nominal_label(&anchor.head,association,source_english,c,used);
+            bool known = resolve_nominal_label(&anchor.head,association,source_english,c,used,NULL);
             if (!ground_description(&anchor,discourse,source_english,association,known,used) &&
                 !hold_nominal_label(&anchor.head,association,MD_LANGUAGE_TERM_ATTACHMENT,node->raw,used))
                 return false;
             entity_replace_suffix(entity,term,&anchor);
         }
-        bool selected = resolve_nominal_label(&entity->head,allowed[role],source_english,c,used);
-        if (used->grounded) {
+        bool provisional=false;
+        bool selected = resolve_nominal_label(&entity->head,allowed[role],source_english,c,used,&provisional);
+        if (provisional) {
+            if (!record_nominal_term(&entity->head,allowed[role],term_role(c,role),node->raw,used,false))
+                return false;
+        } else if (used->grounded) {
             if (!ground_description(entity,discourse,source_english,allowed[role],selected,used) &&
                 !hold_nominal_label(&entity->head,allowed[role],term_role(c,role),node->raw,used))
                 return false;
@@ -7579,12 +7631,12 @@ static bool write_dialogue_entity(MdWriter *writer, const Entity *entity, bool e
     if (!present(entity)) return false;
     Entity resolved=*entity;
     if (source_english!=english && resolved.head.candidates.count && !resolved.head.sense)
-        (void)select_sense(&resolved.head,allowed,source_english,true,true,false,false);
+        (void)select_sense(&resolved.head,allowed,source_english,true,true,false,false,false,NULL);
     if (source_english!=english)
         for (size_t term = 1; term < entity_nominal_count(&resolved); ++term) {
             Nominal *owner = entity_nominal(&resolved,term);
             if (owner->candidates.count && !owner->sense)
-                (void)select_sense(owner,(RoleConstraint){0},source_english,true,true,false,false);
+                (void)select_sense(owner,(RoleConstraint){0},source_english,true,true,false,false,false,NULL);
         }
     write_entity(writer,&resolved,english,true,first,false);
     return writer->ok;
@@ -9714,7 +9766,9 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
                              .scoped=options->aspectual,.grounded=options->grounded_references,
                              .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
                              .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
-                                                  options->english && !options->keep_source_language};
+                                                  options->english && !options->keep_source_language,
+                             .allow_provisional_nominals=operation == MD_LANGUAGE_TRANSLATE,
+                             .partial_nominals=operation == MD_LANGUAGE_TRANSLATE ? piece : NULL};
         bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
         if (known && role_edit && !role_edit_sentence(sentence,&role_question.sentence.nodes[0].clause,
                                                        edited_role,role_edit,role_question.english,
@@ -9732,6 +9786,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         if (known && !sentence_number_supported(sentence,
                                                 options->keep_source_language ? english_parsed : options->english))
             known = false;
+        if (!known) piece->term_count=0u;
         if (!known && operation == MD_LANGUAGE_TRANSLATE && options->partial_clauses &&
             translate_partial(source,original,options,&discourse,sentences.count-i-1,out,&total)) {
             continue;
@@ -9740,7 +9795,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,sentence,piece);
         ++out->count;
         /* Only a resolved sentence can replace the accepted conversation context. */
-        if (options->discourse && known) {
+        if (options->discourse && known && !piece->term_count) {
             piece->antecedent = used.previous;
             piece->antecedent_clause = used.clause;
             piece->tense_basis = used.tense_basis;
