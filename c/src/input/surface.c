@@ -12293,6 +12293,50 @@ static bool take_folded_phrase(Cursor *c, const char *phrase)
     return false;
 }
 
+static bool condition_decimal(Cursor *c,MdSurfaceOperand *out)
+{
+    size_t first=c->at,used=0;
+    bool negative=take(c,MINUS) || take(c,SIGN_MINUS);
+    if (!negative) (void)(take(c,PLUS) || take(c,SIGN_PLUS));
+    if (peek(c)!=NUMBER) goto invalid;
+    const Token *token=&c->tokens[c->at];
+    size_t length=token->span.end-token->span.begin;
+    char raw[sizeof out->integer];
+    if (negative) raw[used++]='-';
+    if (!length || used+length>=sizeof raw) goto invalid;
+    memcpy(raw+used,c->source+token->span.begin,length);
+    used+=length;
+    char number[192];
+    if (!md_surface_number_text(raw,used,number) || !strchr(number,'.') ||
+        strchr(number,'/')) goto invalid;
+    size_t number_length=strlen(number);
+    size_t number_begin=number[0]=='-' ? 1u : 0u;
+    bool has_digit=false;
+    for (size_t i=number_begin;i<number_length;++i) {
+        if (number[i]>='0' && number[i]<='9') has_digit=true;
+        else if (number[i]!='.') goto invalid;
+    }
+    if (!has_digit) goto invalid;
+    char *decimal=strchr(number,'.');
+    if (decimal==number+number_begin) {
+        memmove(decimal+1u,decimal,number_length-(size_t)(decimal-number)+1u);
+        *decimal='0';
+        ++number_length;
+        ++decimal;
+    }
+    if (decimal==number+number_length-1u) number[number_length++]='0';
+    for (size_t i=number_begin;i<number_length;++i)
+        if (number[i]!='.' && (number[i]<'0' || number[i]>'9')) goto invalid;
+    if (number_length>=sizeof out->integer ||
+        (c->at+1u<c->end && c->tokens[c->at+1u].kind==UNIT)) goto invalid;
+    memcpy(out->integer,number,number_length+1u);
+    ++c->at;
+    return true;
+invalid:
+    c->at=first;
+    return false;
+}
+
 static bool condition_term(Cursor *c, MdSurfaceOperand *out)
 {
     if (c->at < c->end && c->tokens[c->at].kind != QUOTE &&
@@ -12300,7 +12344,17 @@ static bool condition_term(Cursor *c, MdSurfaceOperand *out)
         out->reference = c->tokens[c->at++].span;
         return true;
     }
-    return operand(c,out,false) && !out->reference.end && !out->unit.end;
+    size_t first=c->at;
+    MdSurfaceOperand candidate={0};
+    if (operand(c,&candidate,false) && !candidate.reference.end && !candidate.unit.end) {
+        *out=candidate;
+        return true;
+    }
+    c->at=first;
+    candidate=(MdSurfaceOperand){0};
+    if (!condition_decimal(c,&candidate)) return false;
+    *out=candidate;
+    return true;
 }
 
 static bool condition_compare(Cursor *c, MdSurfacePredicate *pred, bool *negated, bool trailing)

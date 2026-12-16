@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-自然文の条件式を、登録指示がなくても通常入力として受け付け、共通JSONL要求から既存の判断コアの条件評価器へ接続。対応する日英の比較・存在・論理式を同じ構文木と4値評価で扱う。根拠参照は存在と整数値解決を分け、整数以外の値を持つ参照も存在条件に使い、未解決参照は未知を保つ。評価状態は出力層で表す。条件登録の経路は維持。製品機能実行、機能試験、QC、QAはNOT_RUN。C50、C60、C70はOPEN。
+自然文の条件式を、登録指示がなくても通常入力として受け付け、共通JSONL要求から既存の判断コアの条件評価器へ接続。対応する日英の整数・有限十進の等値／大小比較、存在・論理式を同じ構文木と4値評価で扱う。有限十進は浮動小数へ変換せず十進桁列で厳密比較する。根拠参照は存在と整数値解決を分け、整数以外の値を持つ参照も存在条件に使い、未解決参照は未知を保つ。単位付き数値と有理数の比較は未実装。評価状態は出力層で表す。条件登録の経路は維持。製品機能実行、機能試験、QC、QAはNOT_RUN。C50、C60、C70はOPEN。
 
 Ordinary condition expressions can now be submitted without registration wording. Supported Japanese and English comparison, existence, and logical forms use the existing bounded tree and common JSONL request to reach the single core evaluator. Evidence presence is independent of integer-value resolution, so a present non-integer evidence value can satisfy existence while an unresolved reference remains unknown. The output layer preserves its truth state. Condition registration remains on its existing path. The standard Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 

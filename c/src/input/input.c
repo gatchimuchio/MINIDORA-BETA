@@ -1868,7 +1868,9 @@ static void write_condition_term(MdWriter *w, const char *source, const MdSurfac
         md_write(w,"{\"種別\":\"根拠参照\",\"識別\":");
         write_span(w,source,term->reference);
     } else {
-        md_write(w,"{\"種別\":\"整数\",\"値\":");
+        md_write(w,strchr(term->integer,'.') ?
+                 "{\"種別\":\"有限十進\",\"値\":" :
+                 "{\"種別\":\"整数\",\"値\":");
         md_quote_n(w,term->integer,strlen(term->integer));
     }
     md_write(w,"}");
