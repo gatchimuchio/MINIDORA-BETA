@@ -9030,6 +9030,9 @@ static size_t surface_candidate_source_coverage(const MdSurfaceDocument *documen
 static int surface_candidate_evidence_compare(const SurfaceCandidate *left,
                                                const SurfaceCandidate *right)
 {
+    /* A complete typed reading is stronger than a broad untyped text binding. */
+    if (left->complete_typed!=right->complete_typed)
+        return left->complete_typed ? 1 : -1;
     if (left->source_coverage!=right->source_coverage)
         return left->source_coverage>right->source_coverage ? 1 : -1;
     if (left->semantic_evidence!=right->semantic_evidence)
