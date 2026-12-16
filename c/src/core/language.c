@@ -3061,13 +3061,12 @@ static int64_t calendar_key(const MdNoticeTime *date) {
     return (int64_t)date->year*10000+(int64_t)date->month*100+date->day;
 }
 
-static bool calendar_range_read(Slice source,const char *relation,
-                                MdNoticeTime *lower,MdNoticeTime *upper) {
+static bool calendar_range_parse(Slice source,const char *relation,
+                                 MdNoticeTime *lower,MdNoticeTime *upper,
+                                 size_t *consumed) {
     if (!source.text || !source.bytes || source.bytes>=MD_LANGUAGE_PIECE_CAP || !relation ||
-        !lower || !upper) return false;
-    char text[MD_LANGUAGE_PIECE_CAP];
-    memcpy(text,source.text,source.bytes);
-    text[source.bytes]='\0';
+        !lower || !upper || !consumed) return false;
+    const char *text=source.text;
     size_t bytes=source.bytes,at=0u;
     bool japanese=!strcmp(relation,"calendar-range");
     Locale locale=japanese ? JA : EN;
@@ -3093,13 +3092,22 @@ static bool calendar_range_read(Slice source,const char *relation,
         if (bytes-at<6u || memcmp(text+at,"まで",6u)) return false;
         at+=6u;
     }
-    at=calendar_skip_space(text,bytes,at);
-    while (at<bytes && (text[at]==',' || text[at]=='.' || text[at]=='?' || text[at]=='!')) ++at;
-    if (at!=bytes || ((first.year==0)!=(second.year==0)) ||
+    if (((first.year==0)!=(second.year==0)) ||
         (first.year && calendar_key(&first)>calendar_key(&second))) return false;
     *lower=first;
     *upper=second;
+    *consumed=at;
     return true;
+}
+
+static bool calendar_range_read(Slice source,const char *relation,
+                                MdNoticeTime *lower,MdNoticeTime *upper) {
+    size_t consumed=0u;
+    if (!calendar_range_parse(source,relation,lower,upper,&consumed)) return false;
+    size_t at=calendar_skip_space(source.text,source.bytes,consumed);
+    while (at<source.bytes && (source.text[at]==',' || source.text[at]=='.' ||
+           source.text[at]=='?' || source.text[at]=='!')) ++at;
+    return at==source.bytes;
 }
 
 static bool calendar_range_contains(Slice range,const char *relation,Slice value) {
@@ -7748,7 +7756,7 @@ struct MdLanguageContextualQuestion {
     MdChatSpan condition;
     ContextualConditionScope condition_scopes[MD_LANGUAGE_CONDITION_NODE_LIMIT];
     size_t condition_scope_count;
-    bool temporal_suffix;
+    bool temporal_condition;
 };
 
 static MdLanguageOptions dialogue_grammar(void) {
@@ -7784,6 +7792,14 @@ static bool parse_conversation_statement(const char *source, size_t bytes,
                 (particle_at(out->input,at,language_groups[i].open) ||
                  particle_at(out->input,at,language_groups[i].close))) return false;
     return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
+}
+
+static MdChatSpan contextual_question_span(const MdLanguageContextualQuestion *parsed,
+                                           Slice part,size_t source_bytes) {
+    if (!parsed || !parsed->parse_source || !part.text || !part.bytes) return (MdChatSpan){0};
+    size_t begin=(size_t)(part.text-parsed->parse_source);
+    if (begin>source_bytes || part.bytes>source_bytes-begin) return (MdChatSpan){0};
+    return (MdChatSpan){begin,begin+part.bytes};
 }
 
 static const char *condition_relation_for_node(const SentenceNode *node)
@@ -8609,7 +8625,7 @@ static bool contextual_condition_relation_matches(const Sentence *asked_sentence
 }
 
 static Slice contextual_question_time_source(const MdLanguageContextualQuestion *question) {
-    if (!question || !question->temporal_suffix || question->condition_scope_count!=1u ||
+    if (!question || !question->temporal_condition || question->condition_scope_count!=1u ||
         !question->source) return (Slice){0};
     const ContextualConditionScope *scope=&question->condition_scopes[0];
     if (!scope->relation_id || scope->source.begin>=scope->source.end ||
@@ -8642,7 +8658,7 @@ static bool contextual_condition_matches(const MdLanguageContextualQuestion *que
                                          const FactualClauseContext *context,
                                          const Clause *candidate,const Discourse *discourse) {
     if (!question || !context) return false;
-    if (question->temporal_suffix) {
+    if (question->temporal_condition) {
         Time asked_time=contextual_question_time(question);
         if (context->condition_count || !candidate) return false;
         if (asked_time!=TIME_NONE) return candidate->time==asked_time;
@@ -8729,78 +8745,135 @@ static bool direct_polar_question_clause(const Clause *clause)
                                         !clause->japanese_entry,&role,&kind);
 }
 
-/* A trailing temporal or conditional phrase is outside the verb's argument
-   frame. Keep it as a source span while parsing the polar clause itself. */
-static bool question_condition_suffix(const char *source,size_t bytes,
-                                      size_t *clause_bytes,MdChatSpan *condition,
-                                      const char **condition_relation_id)
-{
-    if (!source || !bytes || !clause_bytes || !condition || !condition_relation_id) return false;
-    size_t end=bytes;
-    while (end && (source[end-1u]==' ' || source[end-1u]=='\t' || source[end-1u]=='\r' ||
-                   source[end-1u]=='\n')) --end;
-    if (end && (source[end-1u]=='?' || source[end-1u]=='!' || source[end-1u]=='.')) --end;
-    while (end && (source[end-1u]==' ' || source[end-1u]=='\t')) --end;
-    for (size_t at=end;at>0u;--at) {
-        size_t start=at-1u;
-        if (source[start]!=' ' && source[start]!='\t') continue;
-        size_t word=start+1u, word_end=word;
-        while (word_end<end && ((source[word_end]>='A' && source[word_end]<='Z') ||
-               (source[word_end]>='a' && source[word_end]<='z'))) ++word_end;
-        if (word_end==word || word_end>=end || (source[word_end]!=' ' && source[word_end]!='\t')) continue;
-        size_t length=word_end-word;
-        const char *connector_id=NULL;
-        Slice candidate={source+word,length};
-        for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
-            if (strlen(question_time_connectors[i])==length &&
-                folded(candidate,question_time_connectors[i])) {
-                connector_id=question_time_connectors[i];
-                break;
+typedef struct {
+    MdChatSpan removed,source;
+    const char *relation_id;
+} QuestionConditionCandidate;
+
+static bool question_ascii_letter(char value) {
+    return (value>='A' && value<='Z') || (value>='a' && value<='z');
+}
+
+static void question_condition_delimiters(const char *source,size_t bytes,
+                                          QuestionConditionCandidate *candidate) {
+    size_t before=candidate->removed.begin;
+    while (before && calendar_ascii_space(source[before-1u])) --before;
+    if (before && source[before-1u]==',') candidate->removed.begin=before-1u;
+    size_t after=candidate->removed.end;
+    while (after<bytes && calendar_ascii_space(source[after])) ++after;
+    if (after<bytes && source[after]==',') candidate->removed.end=after+1u;
+}
+
+static bool question_condition_find(const char *source,size_t bytes,size_t search_from,
+                                    QuestionConditionCandidate *candidate) {
+    if (!source || !bytes || search_from>=bytes || !candidate) return false;
+    for (size_t at=search_from;at<bytes;++at) {
+        if (source[at]>='0' && source[at]<='9') {
+            if (at && source[at-1u]>='0' && source[at-1u]<='9') continue;
+            MdNoticeTime lower={0},upper={0};
+            size_t consumed=0u;
+            if (calendar_range_parse((Slice){source+at,bytes-at},"calendar-range",
+                                     &lower,&upper,&consumed)) {
+                *candidate=(QuestionConditionCandidate){
+                    .removed={at,at+consumed},.source={at,at+consumed},
+                    .relation_id="calendar-range"
+                };
+                question_condition_delimiters(source,bytes,candidate);
+                return true;
             }
-        if (!connector_id || !strcmp(connector_id,"calendar-range")) continue;
-        size_t condition_begin=word_end;
-        while (condition_begin<end && (source[condition_begin]==' ' || source[condition_begin]=='\t'))
-            ++condition_begin;
-        if (condition_begin>=end) continue;
-        MdNoticeTime lower={0},upper={0};
-        Slice condition_source={source+condition_begin,end-condition_begin};
-        if ((!strcmp(connector_id,"from") || !strcmp(connector_id,"between")) &&
-            !calendar_range_read(condition_source,connector_id,&lower,&upper)) continue;
-        size_t prefix_end=start;
-        while (prefix_end && (source[prefix_end-1u]==' ' || source[prefix_end-1u]=='\t')) --prefix_end;
-        if (!prefix_end) continue;
-        *clause_bytes=prefix_end;
-        *condition=(MdChatSpan){condition_begin,end};
-        *condition_relation_id=connector_id;
-        return true;
-    }
-    for (size_t begin=0u;begin<end;++begin) {
-        if (source[begin]<'0' || source[begin]>'9') continue;
-        MdNoticeTime lower={0},upper={0};
-        Slice condition_source={source+begin,end-begin};
-        if (!calendar_range_read(condition_source,"calendar-range",&lower,&upper)) continue;
-        size_t prefix_end=begin;
-        while (prefix_end && calendar_ascii_space(source[prefix_end-1u])) --prefix_end;
-        bool trimmed=true;
-        while (prefix_end && trimmed) {
-            trimmed=false;
-            char last=source[prefix_end-1u];
-            if (last=='?' || last=='!' || last=='.' || last==',' || calendar_ascii_space(last)) {
-                --prefix_end;
-                trimmed=true;
-            } else if (prefix_end>=3u &&
-                       (!memcmp(source+prefix_end-3u,"？",3u) ||
-                        !memcmp(source+prefix_end-3u,"！",3u) ||
-                        !memcmp(source+prefix_end-3u,"。",3u))) {
-                prefix_end-=3u;
-                trimmed=true;
+            MdNoticeTime date={0};
+            size_t date_end=at;
+            if (calendar_endpoint(source,bytes,at,JA,&date,&date_end) ||
+                calendar_endpoint(source,bytes,at,EN,&date,&date_end)) {
+                if (date_end>at) {
+                    at=date_end-1u;
+                    continue;
+                }
             }
         }
-        if (!prefix_end) continue;
-        *clause_bytes=prefix_end;
-        *condition=(MdChatSpan){begin,end};
-        *condition_relation_id="calendar-range";
+        if (!question_ascii_letter(source[at]) ||
+            (at && question_ascii_letter(source[at-1u]))) continue;
+        size_t word_end=at;
+        while (word_end<bytes && question_ascii_letter(source[word_end])) ++word_end;
+        if (word_end==bytes || !calendar_ascii_space(source[word_end])) continue;
+        const char *relation=NULL;
+        Slice word={source+at,word_end-at};
+        for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
+            if (strcmp(question_time_connectors[i],"calendar-range") &&
+                strlen(question_time_connectors[i])==word.bytes &&
+                folded(word,question_time_connectors[i])) {
+                relation=question_time_connectors[i];
+                break;
+            }
+        if (!relation) continue;
+        size_t value_begin=calendar_skip_space(source,bytes,word_end);
+        if (value_begin>=bytes) continue;
+        size_t consumed=0u;
+        MdNoticeTime lower={0},upper={0},date={0};
+        bool range=!strcmp(relation,"from") || !strcmp(relation,"between");
+        if (range) {
+            if (!calendar_range_parse((Slice){source+value_begin,bytes-value_begin},relation,
+                                      &lower,&upper,&consumed)) continue;
+        } else {
+            if (!calendar_endpoint(source,bytes,value_begin,EN,&date,&consumed)) continue;
+        }
+        size_t condition_end=value_begin+consumed;
+        if (condition_end<=value_begin) continue;
+        *candidate=(QuestionConditionCandidate){
+            .removed={at,condition_end},.source={value_begin,condition_end},
+            .relation_id=relation
+        };
+        question_condition_delimiters(source,bytes,candidate);
         return true;
+    }
+    return false;
+}
+
+static size_t question_condition_parse_punctuation(char *source,size_t bytes) {
+    size_t end=bytes;
+    while (end && calendar_ascii_space(source[end-1u])) --end;
+    if (end>=3u && !memcmp(source+end-3u,"？",3u)) return bytes;
+    if (end>=3u && (!memcmp(source+end-3u,"！",3u) ||
+                    !memcmp(source+end-3u,"。",3u))) {
+        memcpy(source+end-3u,"？",3u);
+        return bytes;
+    }
+    if (end && (source[end-1u]=='?' || source[end-1u]=='!')) {
+        if (source[end-1u]=='!') source[end-1u]='?';
+        return bytes;
+    }
+    if (end && source[end-1u]=='.') {
+        source[end-1u]='?';
+        return bytes;
+    }
+    source[bytes]='?';
+    source[bytes+1u]='\0';
+    return bytes+1u;
+}
+
+static bool question_condition_parse(const char *source,size_t bytes,char *parse_source,
+                                     size_t parse_capacity,const MdLanguageOptions *grammar,
+                                     ParsedConversationStatement *parsed,
+                                     size_t *parsed_bytes,MdChatSpan *condition,
+                                     const char **relation_id) {
+    if (!source || !bytes || !parse_source || bytes+2u>parse_capacity || !grammar ||
+        !parsed || !parsed_bytes || !condition || !relation_id) return false;
+    size_t search_from=0u;
+    QuestionConditionCandidate candidate={0};
+    while (question_condition_find(source,bytes,search_from,&candidate)) {
+        memcpy(parse_source,source,bytes);
+        memset(parse_source+candidate.removed.begin,' ',
+               candidate.removed.end-candidate.removed.begin);
+        parse_source[bytes]='\0';
+        size_t parse_bytes=question_condition_parse_punctuation(parse_source,bytes);
+        if (parse_conversation_statement(parse_source,parse_bytes,grammar,parsed)) {
+            *parsed_bytes=parse_bytes;
+            *condition=candidate.source;
+            *relation_id=candidate.relation_id;
+            return true;
+        }
+        if (candidate.removed.end>=bytes) break;
+        search_from=candidate.removed.end;
     }
     return false;
 }
@@ -8809,7 +8882,7 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
     const char *question,size_t question_bytes,unsigned contextual_questions) {
     if (!question || !question_bytes || question_bytes>=MD_LANGUAGE_PIECE_CAP ||
         !safe_source(question,question_bytes)) return NULL;
-    size_t allocation=sizeof(MdLanguageContextualQuestion)+2u*(question_bytes+1u);
+    size_t allocation=sizeof(MdLanguageContextualQuestion)+2u*(question_bytes+1u)+1u;
     MdLanguageContextualQuestion *parsed=calloc(1u,allocation);
     if (!parsed) return NULL;
     parsed->source=(char *)(parsed+1);
@@ -8824,30 +8897,20 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
     parsed->grammar.discourse=true;
     parsed->grammar.contextual_omissions=true;
     size_t parse_bytes=question_bytes;
-    parsed->parsed_followup=parse_conversation_statement(parsed->parse_source,parse_bytes,
-                                                          &parsed->grammar,&parsed->followup);
-    if (!parsed->parsed_followup) {
-        size_t clause_bytes=0u;
-        MdChatSpan condition={0};
-        const char *condition_relation=NULL;
-        if (question_condition_suffix(parsed->source,question_bytes,&clause_bytes,&condition,
-                                      &condition_relation) &&
-            clause_bytes+1u<question_bytes && clause_bytes+2u<=question_bytes+1u) {
-            memcpy(parsed->parse_source,parsed->source,clause_bytes);
-            parsed->parse_source[clause_bytes]='?';
-            parsed->parse_source[clause_bytes+1u]='\0';
-            parse_bytes=clause_bytes+1u;
-            parsed->parsed_followup=parse_conversation_statement(parsed->parse_source,parse_bytes,
-                                                                  &parsed->grammar,&parsed->followup);
-            if (parsed->parsed_followup) {
-                parsed->condition=condition;
-                parsed->condition_scopes[0]=(ContextualConditionScope){
-                    .source=condition,.relation_id=condition_relation
-                };
-                parsed->condition_scope_count=1u;
-                parsed->temporal_suffix=true;
-            }
-        }
+    const char *condition_relation=NULL;
+    parsed->parsed_followup=question_condition_parse(parsed->source,question_bytes,
+        parsed->parse_source,question_bytes+2u,&parsed->grammar,&parsed->followup,
+        &parse_bytes,&parsed->condition,&condition_relation);
+    if (parsed->parsed_followup) {
+        parsed->condition_scopes[0]=(ContextualConditionScope){
+            .source=parsed->condition,.relation_id=condition_relation
+        };
+        parsed->condition_scope_count=1u;
+        parsed->temporal_condition=true;
+    } else {
+        memcpy(parsed->parse_source,parsed->source,question_bytes+1u);
+        parsed->parsed_followup=parse_conversation_statement(parsed->parse_source,parse_bytes,
+                                                              &parsed->grammar,&parsed->followup);
     }
     if (!parsed->parsed_followup &&
         !conversation_utterance(parsed->parse_source,parse_bytes,
@@ -8934,23 +8997,17 @@ bool md_language_polar_question(const char *source,size_t bytes)
     if (!source || !bytes || bytes>MD_LANGUAGE_PIECE_CAP || !safe_source(source,bytes)) return false;
     MdLanguageOptions grammar=dialogue_grammar();
     ParsedConversationStatement parsed={0};
-    bool complete=parse_conversation_statement(source,bytes,&grammar,&parsed);
-    if (!complete) {
-        size_t clause_bytes=0u;
-        MdChatSpan condition={0};
-        const char *condition_relation=NULL;
-        if (!question_condition_suffix(source,bytes,&clause_bytes,&condition,&condition_relation) ||
-            clause_bytes+2u>MD_LANGUAGE_PIECE_CAP) return false;
-        char clause[MD_LANGUAGE_PIECE_CAP];
-        memcpy(clause,source,clause_bytes);
-        clause[clause_bytes]='?';
-        clause[clause_bytes+1u]='\0';
-        complete=parse_conversation_statement(clause,clause_bytes+1u,&grammar,&parsed);
-    }
+    size_t parse_bytes=0u;
+    MdChatSpan condition={0};
+    const char *condition_relation=NULL;
+    char clause[MD_LANGUAGE_PIECE_CAP+2u];
+    bool complete=question_condition_parse(source,bytes,clause,sizeof clause,&grammar,&parsed,
+                                            &parse_bytes,&condition,&condition_relation);
+    if (!complete) complete=parse_conversation_statement(source,bytes,&grammar,&parsed);
     if (!complete) return false;
     bool unsupported_condition=false;
-    const SentenceNode *node=conversation_question_node(&parsed,source,bytes,NULL,NULL,NULL,
-                                                         &unsupported_condition);
+    const SentenceNode *node=conversation_question_node(&parsed,parsed.input.text,
+        parsed.input.bytes,NULL,NULL,NULL,&unsupported_condition);
     return node && !unsupported_condition && !node->grouped && !node->opaque &&
            direct_polar_question_clause(&node->clause);
 }
@@ -9867,7 +9924,7 @@ static bool language_question_condition_append(
         depth>=MD_LANGUAGE_CONDITION_NODE_LIMIT ||
         meaning->node_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
     const SentenceNode *source_node=&sentence->nodes[node_index];
-    MdChatSpan source=absolute_span(parsed->source,source_node->source);
+    MdChatSpan source=contextual_question_span(parsed,source_node->source,question_bytes);
     if (source.begin>=source.end || source.end>question_bytes ||
         source.begin<scope_source.begin || source.end>scope_source.end) return false;
     size_t index=meaning->node_count++;
@@ -9900,14 +9957,14 @@ static bool language_question_condition_append(
         if (!role || !present(entity)) continue;
         Slice text=entity_source(entity);
         if (!text.bytes || node->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
-        MdChatSpan span=absolute_span(parsed->source,text);
+        MdChatSpan span=contextual_question_span(parsed,text,question_bytes);
         if (span.begin<source.begin || span.begin>=span.end || span.end>source.end) return false;
         node->roles[node->role_count++]=(MdLanguageQuestionRole){
             .role=language_event_role(role),.source_begin=span.begin,.source_end=span.end
         };
     }
     if (clause->time_surface.bytes) {
-        MdChatSpan span=absolute_span(parsed->source,clause->time_surface);
+        MdChatSpan span=contextual_question_span(parsed,clause->time_surface,question_bytes);
         if (node->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT ||
             span.begin<source.begin || span.begin>=span.end || span.end>source.end) return false;
         node->roles[node->role_count++]=(MdLanguageQuestionRole){
@@ -9933,7 +9990,7 @@ static bool language_question_condition_meaning(
         scope->relation_id=source_scope->relation_id;
         scope->source=source_scope->source;
         if (!source_scope->node) {
-            if (!parsed->temporal_suffix || parsed->condition_scope_count!=1u ||
+            if (!parsed->temporal_condition || parsed->condition_scope_count!=1u ||
                 meaning->node_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
             scope->root=meaning->node_count;
             meaning->nodes[meaning->node_count++]=(MdLanguageQuestionConditionNode){
@@ -10024,7 +10081,7 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
                 supported=false;
                 break;
             }
-            MdChatSpan span=absolute_span(parsed->source,text);
+            MdChatSpan span=contextual_question_span(parsed,text,question_bytes);
             if (span.begin>=span.end || span.end>question_bytes) {
                 supported=false;
                 break;
@@ -10076,7 +10133,7 @@ bool md_language_question_meaning(const char *question,size_t question_bytes,
             supported=false;
             break;
         }
-        MdChatSpan span=absolute_span(parsed->source,text);
+        MdChatSpan span=contextual_question_span(parsed,text,question_bytes);
         if (span.begin>=span.end || span.end>question_bytes) {
             supported=false;
             break;
