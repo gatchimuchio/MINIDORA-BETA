@@ -2934,7 +2934,7 @@ static size_t english_front_site(Slice *tokens, size_t n, Clause *c) {
     return 0;
 }
 
-static bool absolute_calendar_date(Slice source,MdNoticeTime *out) {
+static bool parsed_calendar_date(Slice source,MdNoticeTime *out) {
     char text[96];
     if (!source.text || !source.bytes || source.bytes>=sizeof text) return false;
     size_t bytes=source.bytes;
@@ -2962,7 +2962,7 @@ static bool absolute_calendar_date(Slice source,MdNoticeTime *out) {
     for (size_t i=0;i<sizeof locales/sizeof *locales;++i) {
         MdNoticeTime value={0};
         if (md_notice_time_read(text,locales[i],&value)==bytes &&
-            value.date==MD_DATE_CALENDAR && value.year>0) {
+            value.date==MD_DATE_CALENDAR && value.month>0 && value.day>0) {
             if (out) *out=value;
             return true;
         }
@@ -2970,9 +2970,9 @@ static bool absolute_calendar_date(Slice source,MdNoticeTime *out) {
     return false;
 }
 
-static bool same_absolute_calendar_date(Slice left,Slice right) {
+static bool same_calendar_date(Slice left,Slice right) {
     MdNoticeTime a={0},b={0};
-    return absolute_calendar_date(left,&a) && absolute_calendar_date(right,&b) &&
+    return parsed_calendar_date(left,&a) && parsed_calendar_date(right,&b) &&
            a.year==b.year && a.month==b.month && a.day==b.day;
 }
 
@@ -2983,7 +2983,7 @@ static bool token_calendar_date(Slice *tokens,size_t n,bool leading,size_t *used
         Slice begin=tokens[first],end=tokens[first+width-1u];
         if (!begin.text || !end.text || end.text+end.bytes<begin.text) continue;
         Slice span={begin.text,(size_t)((end.text+end.bytes)-begin.text)};
-        if (!absolute_calendar_date(span,NULL)) continue;
+        if (!parsed_calendar_date(span,NULL)) continue;
         *used=width;
         return true;
     }
@@ -8430,7 +8430,7 @@ static bool contextual_clause_time_matches(const Clause *actual,const Clause *as
     if (actual->time!=TIME_NONE) return true;
     if (!actual->time_surface.bytes && !asked->time_surface.bytes) return true;
     return actual->time_surface.bytes && asked->time_surface.bytes &&
-           same_absolute_calendar_date(actual->time_surface,asked->time_surface);
+           same_calendar_date(actual->time_surface,asked->time_surface);
 }
 
 static bool contextual_condition_matches(const MdLanguageContextualQuestion *question,
@@ -8443,7 +8443,7 @@ static bool contextual_condition_matches(const MdLanguageContextualQuestion *que
         if (asked_time!=TIME_NONE) return candidate->time==asked_time;
         Slice asked_source=contextual_question_time_source(question);
         return candidate->time==TIME_NONE && candidate->time_surface.bytes &&
-               same_absolute_calendar_date(asked_source,candidate->time_surface);
+               same_calendar_date(asked_source,candidate->time_surface);
     }
     if (!question->condition_scope_count) return context->condition_count==0u;
     if (!context->sentence || question->condition_scope_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||
