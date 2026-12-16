@@ -9836,7 +9836,8 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         piece->antecedent = used.previous;
         piece->antecedent_clause = used.clause;
         piece->tense_basis = used.tense_basis;
-        if (options->discourse && !piece->term_count)
+        /* Keep the resolved parts; remember_referent rejects every unresolved nominal. */
+        if (options->discourse)
             remember_sentence(&working,&sentence,piece->source,operand_english,reference_identity(&used));
     }
     if (!unresolved || !generated) return false;
