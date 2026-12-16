@@ -18181,12 +18181,19 @@ static bool received_claim(const MdScope *scope, const MdRecorded *records, size
            md_rel_web_claim_matches(j,body,ref,view.text->text,view.text->text_len);
 }
 
+static bool core_turn_valid(size_t turn) {
+    return turn > 0 && turn <= MD_MAX_TURNS;
+}
+
 MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *input,
                             const MdRecorded *records, size_t count, const char *prior,
                             const MdChangedJudgments *changed, char decision[MD_WIRE_CAP],
                             MdChange *change) {
     char oid[MD_ID_LIMIT + 1], qid[MD_ID_LIMIT + 1], pid[MD_ID_LIMIT + 1], jid[MD_ID_LIMIT + 1];
+    if (!scope || !input || !decision || !change) return MD_ERROR;
     *change = (MdChange){0};
+    decision[0] = '\0';
+    if (!core_turn_valid(turn) || count > MD_MAX_TURNS || (count && !records)) return MD_REJECTED;
     if (!md_make_id(oid,"origin",turn) || !md_make_id(qid,"request",turn) ||
         !md_make_id(pid,"process",turn) || !md_make_id(jid,"judgment",turn)) return MD_ERROR;
     MdJson j;
@@ -19832,5 +19839,6 @@ MdStatus md_core_evaluate(const MdScope *scope, size_t turn, const MdInput *inpu
 
 MdStatus md_core_step(const MdScope *scope, size_t turn, const MdInput *input,
                       const MdRecorded *records, char decision[MD_WIRE_CAP], MdChange *change) {
+    if (!core_turn_valid(turn)) return MD_REJECTED;
     return md_core_evaluate(scope,turn,input,records,turn-1,decision,change);
 }
