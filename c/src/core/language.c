@@ -498,6 +498,7 @@ typedef struct {
     bool observations, nominal_relations, nominal_relation_chains;
     bool interaction_activity, dialogue_references, unbound_predicate_arguments;
     bool compose_dialogue;
+    const MdLanguageDiscourse *discourse_context;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
     bool time_question, reason_question, manner_question;
@@ -518,6 +519,7 @@ static Clause clause_from_language_options(const MdLanguageOptions *options) {
         .lexical_entities=options->discourse,
         .semantic_roles=options->semantic_roles,
         .contextual_verb_selection=options->contextual_verb_selection,
+        .discourse_context=options->discourse_context,
         .verb_argument_profiles=options->verb_argument_profiles,
         .verb_profile_link_constraints=options->verb_profile_link_constraints,
         .verb_profile_type_refinement=options->verb_profile_type_refinement,
@@ -2463,6 +2465,7 @@ static unsigned missing_roles(const Clause *c) {
 
 typedef struct {
     unsigned roles, excluded_readings, role_specificity;
+    unsigned contextual_roles;
     bool incomplete;
 } ClauseEvidence;
 
@@ -2473,6 +2476,8 @@ typedef struct {
     bool provisional_role_selection;
     bool found, ambiguous;
 } ClauseChoice;
+
+static bool contextual_role_supported(const Clause *clause, size_t role);
 
 static unsigned clause_choice_missing(const Clause *clause) {
     unsigned absent = missing_roles(clause);
@@ -2535,12 +2540,16 @@ static ClauseEvidence clause_choice_evidence(const Clause *clause)
         clause_evidence_add(&evidence,fixed[role],clause_argument(clause,role));
     for (size_t i=0;i<clause->argument_count;++i)
         clause_evidence_add(&evidence,&clause->arguments[i].entity,clause_argument(clause,4u+i));
+    for (size_t role=0;role<clause_entity_count(clause);++role)
+        if (contextual_role_supported(clause,role)) ++evidence.contextual_roles;
     return evidence;
 }
 
 static int clause_evidence_compare(ClauseEvidence left,ClauseEvidence right)
 {
     if (left.roles!=right.roles) return left.roles>right.roles ? 1 : -1;
+    if (left.contextual_roles!=right.contextual_roles)
+        return left.contextual_roles>right.contextual_roles ? 1 : -1;
     if (left.excluded_readings!=right.excluded_readings)
         return left.excluded_readings>right.excluded_readings ? 1 : -1;
     if (left.role_specificity!=right.role_specificity)
@@ -5296,13 +5305,18 @@ static bool safe_source(const char *s, size_t n) {
 
 static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *options,
                                     bool *english, Sentence *sentence) {
+    bool parsed;
     sentence->count = 0;
     int language = md_language_locale_hint(source.text,source.bytes);
     *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence);
-    if (*english) return true;
-    sentence->count = 0;
-    if (language == 1) return false;
-    return parse_japanese_sentence(source,options,sentence);
+    parsed = *english;
+    if (!parsed) {
+        sentence->count = 0;
+        if (language != 1) parsed = parse_japanese_sentence(source,options,sentence);
+    }
+    for (size_t i=0;i<sizeof sentence->nodes/sizeof *sentence->nodes;++i)
+        sentence->nodes[i].clause.discourse_context=NULL;
+    return parsed;
 }
 
 enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
@@ -5312,7 +5326,7 @@ typedef struct {
     unsigned roles;
     bool subject, anchor_only, place_description_matches;
 } Referent;
-typedef struct {
+struct MdLanguageDiscourse {
     Referent items[REFERENT_LIMIT];
     size_t count;
     MdChatSpan source;
@@ -5321,7 +5335,8 @@ typedef struct {
     Tense event_tense;
     Time event_time;
     ReferentIdentity identity;
-} Discourse;
+};
+typedef MdLanguageDiscourse Discourse;
 
 static unsigned referent_kind(const Entity *entity) {
     const Pronoun *p = entity->head.anaphoric_surface ? entity->head.anaphoric_surface : entity->head.pronoun;
@@ -5671,6 +5686,17 @@ static const Referent *compatible_referent(const Discourse *discourse, const Ent
     if (matched && (argument_match(&matched->entity,allowed) != ROLE_MATCH ||
         (reference->head.pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
     return matched;
+}
+
+static bool contextual_role_supported(const Clause *clause, size_t role) {
+    const Discourse *discourse = clause ? clause->discourse_context : NULL;
+    if (!discourse || !discourse->count || discourse->saturated || !clause->semantic_roles ||
+        role >= clause_entity_count(clause)) return false;
+    const Entity *reference = clause_entity_const(clause,role);
+    if (!reference || !third_person_reference(reference->head.pronoun)) return false;
+    const Entity *exclude = role ? clause_entity_const(clause,0u) : NULL;
+    return compatible_referent(discourse,reference,exclude,clause_argument(clause,role),
+                               clause_entity_role(clause,role)) != NULL;
 }
 
 static void include_reference(MdChatSpan *reference, MdChatSpan source) {
@@ -6782,17 +6808,19 @@ static bool parse_topic_continuation(Slice source, const MdLanguageOptions *opti
     Clause shared = {.subject=*topic};
     if (english) {
         sentence->count = 0;
-        if (!parse_sentence(source,true,options,JOIN_NONE,&shared,false,0,false,NULL,sentence) ||
-            sentence->count != 1u || sentence->nodes[0].join != JOIN_NONE ||
-            sentence->nodes[0].mood != STATEMENT ||
-            !same_referent(&sentence->nodes[0].clause.subject,topic,reference_identity(used)))
-            return false;
-        return true;
+        bool parsed=parse_sentence(source,true,options,JOIN_NONE,&shared,false,0,false,NULL,sentence);
+        bool valid=parsed && sentence->count==1u && sentence->nodes[0].join==JOIN_NONE &&
+                   sentence->nodes[0].mood==STATEMENT &&
+                   same_referent(&sentence->nodes[0].clause.subject,topic,reference_identity(used));
+        for (size_t i=0;i<sizeof sentence->nodes/sizeof *sentence->nodes;++i)
+            sentence->nodes[i].clause.discourse_context=NULL;
+        return valid;
     }
 
     Clause clause;
     if (!parse_japanese(source,options,JOIN_NONE,&shared,&clause) ||
         !same_referent(&clause.subject,topic,reference_identity(used))) return false;
+    clause.discourse_context=NULL;
     if (replace_existing) {
         sentence->nodes[0].clause = clause;
         sentence->nodes[0].mood = clause.mood;
@@ -6806,6 +6834,10 @@ static bool parse_topic_continuation(Slice source, const MdLanguageOptions *opti
 static bool parse_document_sentence(Slice source, const MdLanguageOptions *options,
                                     const Discourse *discourse, bool *english, ReferenceUse *used,
                                     Sentence *sentence) {
+    if (!options) return false;
+    MdLanguageOptions contextual_options = *options;
+    contextual_options.discourse_context = options->discourse ? discourse : NULL;
+    options = &contextual_options;
     bool parsed = parse_bilingual_sentence(source,options,english,sentence);
     size_t marker = 0;
     Slice trimmed = trim(source);

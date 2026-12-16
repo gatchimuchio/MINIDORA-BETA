@@ -4,6 +4,8 @@
 #include "chat.h"
 #include <stdint.h>
 
+typedef struct MdLanguageDiscourse MdLanguageDiscourse;
+
 bool md_language_letter_or_number(uint32_t codepoint);
 
 /* Stable identity for every compiled input-language data projection. */
@@ -138,6 +140,7 @@ typedef struct {
     bool compose_dialogue; /* Realize a typed action as a direct conversational message. */
     bool structured_edits; /* Require parsed meaning before claiming a completed polish or contextual draft. */
     MdLanguageGrammarProfile grammar_profile;
+    const MdLanguageDiscourse *discourse_context; /* Borrowed for one parse; ranks contextual role candidates only. */
 } MdLanguageOptions;
 
 typedef enum {
