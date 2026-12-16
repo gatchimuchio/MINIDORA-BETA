@@ -8942,7 +8942,7 @@ static bool compound_with_known_parts(const MdSurfaceDocument *document,size_t b
 }
 
 typedef struct {
-    size_t clauses, known, typed, detail, coverage, source_coverage, semantic_evidence;
+    size_t clauses, known, typed, typed_coverage, detail, coverage, source_coverage, semantic_evidence;
     bool complete_typed;
 } SurfaceCandidate;
 
@@ -9033,6 +9033,8 @@ static int surface_candidate_evidence_compare(const SurfaceCandidate *left,
     /* A complete typed reading is stronger than a broad untyped text binding. */
     if (left->complete_typed!=right->complete_typed)
         return left->complete_typed ? 1 : -1;
+    if (left->typed_coverage!=right->typed_coverage)
+        return left->typed_coverage>right->typed_coverage ? 1 : -1;
     if (left->source_coverage!=right->source_coverage)
         return left->source_coverage>right->source_coverage ? 1 : -1;
     if (left->semantic_evidence!=right->semantic_evidence)
@@ -9054,7 +9056,10 @@ static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,Sur
             ++candidate.known;
             candidate.coverage+=clause->span.end-clause->span.begin;
             candidate.detail+=surface_clause_detail(clause);
-            if (clause->kind!=MD_SURFACE_CHAT) ++candidate.typed;
+            if (clause->kind!=MD_SURFACE_CHAT) {
+                ++candidate.typed;
+                candidate.typed_coverage+=clause->span.end-clause->span.begin;
+            }
             bool focused_chat=clause->kind==MD_SURFACE_CHAT && clause->operation &&
                               strcmp(clause->operation,"説明");
             size_t meaning=(clause->dialogue_meaning.kind!=MD_SURFACE_MEANING_NONE)+
@@ -9076,6 +9081,8 @@ static int surface_candidate_compare(const SurfaceCandidate *left,
                                     const SurfaceCandidate *right)
 {
     if (left->complete_typed!=right->complete_typed) return left->complete_typed ? 1 : -1;
+    if (left->typed_coverage!=right->typed_coverage)
+        return left->typed_coverage>right->typed_coverage ? 1 : -1;
     if (left->clauses!=right->clauses) return left->clauses>right->clauses ? 1 : -1;
     if (left->detail!=right->detail) return left->detail>right->detail ? 1 : -1;
     if (left->typed!=right->typed) return left->typed>right->typed ? 1 : -1;
@@ -9090,9 +9097,12 @@ static int surface_candidate_compare_profile(const SurfaceCandidate *left,
 {
     bool full_source_rank=profile &&
         (profile->c50_revision>=83u || profile->c70_revision>=220u);
-    if (full_source_rank && left->complete_typed==right->complete_typed &&
-        left->coverage!=right->coverage)
-        return left->coverage>right->coverage ? 1 : -1;
+    if (full_source_rank && left->complete_typed==right->complete_typed) {
+        if (left->typed_coverage!=right->typed_coverage)
+            return left->typed_coverage>right->typed_coverage ? 1 : -1;
+        if (left->coverage!=right->coverage)
+            return left->coverage>right->coverage ? 1 : -1;
+    }
     return surface_candidate_compare(left,right);
 }
 
