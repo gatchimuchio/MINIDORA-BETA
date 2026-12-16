@@ -54,10 +54,9 @@ typedef struct {
 } SharedCondition;
 
 static bool date_term(void *opaque, const char *type, const char *id, size_t length,
-                      MdTruth *presence, bool *known, int64_t *value) {
+                      MdConditionValue *value) {
     const SharedCondition *condition = opaque;
-    *presence = MD_TRUTH_UNKNOWN;
-    *known = false;
+    *value=(MdConditionValue){.presence=MD_TRUTH_UNKNOWN};
     if (strcmp(type,"束縛変数") || length != 14 || memcmp(id,"knowledge.date",length)) return true;
     if (!condition->date || strlen(condition->date) != 10) return true;
     int64_t number = 0;
@@ -67,10 +66,7 @@ static bool date_term(void *opaque, const char *type, const char *id, size_t len
         if (digit < '0' || digit > '9') return true;
         number = number * 10 + (int64_t)(digit - '0');
     }
-    *value = number;
-    *presence = MD_TRUTH_TRUE;
-    *known = true;
-    return true;
+    return md_condition_value_from_integer(number,value);
 }
 
 static bool check_condition(void *opaque, const char *wire, size_t offset, size_t length,

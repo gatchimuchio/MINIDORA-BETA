@@ -5,7 +5,6 @@
 #include <string.h>
 
 #define MD_CONDITION_DEPTH 32
-#define MD_CONDITION_NUMBER_LIMIT 22u
 
 typedef enum {
     OP_INVALID, OP_NOT, OP_AND, OP_OR, OP_EQUAL, OP_LESS, OP_AT_MOST,
@@ -20,14 +19,7 @@ typedef struct Evaluation {
     size_t remaining;
 } Evaluation;
 
-typedef struct Term {
-    MdTruth presence;
-    bool known;
-    bool has_unit;
-    size_t value_length;
-    char value[MD_CONDITION_NUMBER_LIMIT];
-    char unit[MD_ID_LIMIT+1];
-} Term;
+typedef MdConditionValue Term;
 
 static bool condition_integer_text(const MdJson *j,int index,bool negative_allowed,
                                   char out[MD_CONDITION_NUMBER_LIMIT],size_t *length)
@@ -171,13 +163,12 @@ bool md_integer_term(const MdJson *j, int term, int64_t *out)
     return true;
 }
 
-static bool read_term(const Evaluation *e, int index, Term *out)
+static bool read_numeric_value(const MdJson *j, int index, bool allow_quantity, Term *out)
 {
-    const MdJson *j = e->json;
     int type = md_json_get(j, index, "種別");
     Term term = {.presence=MD_TRUTH_UNKNOWN};
     if (string_is(j,type,"数量")) {
-        if (!object_size(j,index,3)) return false;
+        if (!allow_quantity || !object_size(j,index,3)) return false;
         int value=md_json_get(j,index,"値"), unit=md_json_get(j,index,"単位ID");
         if (!kind_is(j,unit,MD_JSON_STRING) || !kind_is(j,value,MD_JSON_OBJECT)) return false;
         const MdJsonNode *unit_node=&j->nodes[unit];
@@ -188,7 +179,7 @@ static bool read_term(const Evaluation *e, int index, Term *out)
         if (!string_is(j,numeric_type,"整数") && !string_is(j,numeric_type,"有限十進") &&
             !string_is(j,numeric_type,"有理数")) return false;
         Term scalar;
-        if (!read_term(e,value,&scalar) || scalar.has_unit) return false;
+        if (!read_numeric_value(j,value,false,&scalar) || scalar.has_unit) return false;
         term=scalar;
         memcpy(term.unit,unit_node->text,unit_node->text_len);
         term.unit[unit_node->text_len]='\0';
@@ -227,28 +218,64 @@ static bool read_term(const Evaluation *e, int index, Term *out)
         term.presence=MD_TRUTH_TRUE;
         term.known=true;
     } else {
-        if (!object_size(j,index,2)) return false;
-        if (!string_is(j, type, "根拠参照") && !string_is(j, type, "束縛変数")) {
-            return false;
-        }
-        int id = md_json_get(j, index, "識別");
-        if (!kind_is(j, id, MD_JSON_STRING)) {
-            return false;
-        }
-        const MdJsonNode *id_node = &j->nodes[id];
-        if (!md_identifier(id_node->text, id_node->text_len)) {
-            return false;
-        }
-        if (e->resolve != NULL) {
-            int64_t resolved_value=0;
-            if (!e->resolve(e->context,j->nodes[type].text,id_node->text,id_node->text_len,
-                            &term.presence,&term.known,&resolved_value) ||
-                term.presence<MD_TRUTH_UNKNOWN || term.presence>MD_TRUTH_CONFLICT ||
-                (term.known && term.presence!=MD_TRUTH_TRUE)) return false;
-            if (term.known && !condition_int64_text(resolved_value,term.value,&term.value_length)) return false;
-        }
+        return false;
     }
     *out = term;
+    return true;
+}
+
+bool md_condition_value_from_json(const MdJson *j,int index,MdConditionValue *out)
+{
+    if (!j || j->count>MD_JSON_NODES || !out) return false;
+    Term term;
+    if (!read_numeric_value(j,index,true,&term)) return false;
+    *out=term;
+    return true;
+}
+
+bool md_condition_value_from_integer(int64_t integer,MdConditionValue *out)
+{
+    if (!out) return false;
+    Term term={.presence=MD_TRUTH_TRUE,.known=true};
+    if (!condition_int64_text(integer,term.value,&term.value_length)) return false;
+    *out=term;
+    return true;
+}
+
+static bool resolved_term_valid(const Term *term)
+{
+    if (term->presence<MD_TRUTH_UNKNOWN || term->presence>MD_TRUTH_CONFLICT ||
+        (term->known && term->presence!=MD_TRUTH_TRUE)) return false;
+    if (!term->known) return !term->has_unit && term->value_length==0;
+    if (!term->value_length || term->value_length>=sizeof term->value ||
+        term->value[term->value_length]!='\0') return false;
+    int order;
+    if (!md_math_compare_literals(term->value,term->value_length,
+                                  term->value,term->value_length,&order)) return false;
+    if (!term->has_unit) return term->unit[0]=='\0';
+    const char *end=memchr(term->unit,'\0',sizeof term->unit);
+    size_t length=end ? (size_t)(end-term->unit) : sizeof term->unit;
+    return end && length>=6u && !memcmp(term->unit,"unit.",5) &&
+           md_identifier(term->unit,length);
+}
+
+static bool read_term(const Evaluation *e, int index, Term *out)
+{
+    const MdJson *j=e->json;
+    int type=md_json_get(j,index,"種別");
+    if (!string_is(j,type,"根拠参照") && !string_is(j,type,"束縛変数"))
+        return md_condition_value_from_json(j,index,out);
+    if (!object_size(j,index,2)) return false;
+    int id=md_json_get(j,index,"識別");
+    if (!kind_is(j,id,MD_JSON_STRING)) return false;
+    const MdJsonNode *node=&j->nodes[id];
+    if (!md_identifier(node->text,node->text_len)) return false;
+    Term term={.presence=MD_TRUTH_UNKNOWN};
+    if (e->resolve &&
+        !e->resolve(e->context,j->nodes[type].text,node->text,node->text_len,&term))
+        return false;
+    if (!resolved_term_valid(&term)) return false;
+    *out=term;
     return true;
 }
 

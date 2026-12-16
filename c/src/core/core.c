@@ -235,17 +235,15 @@ typedef struct {
 } Evaluation;
 
 static bool local_term(void *ctx, const char *type, const char *id, size_t n,
-                       MdTruth *presence, bool *known, int64_t *value) {
+                       MdConditionValue *value) {
     Evaluation *domain = ctx;
-    *presence = MD_TRUTH_UNKNOWN;
-    *known = false;
+    *value=(MdConditionValue){.presence=MD_TRUTH_UNKNOWN};
     if (!strcmp(type,"束縛変数")) {
         if (!domain->operands) return true;
-        if (n == 4 && !memcmp(id,"left",4)) {
-            *value = domain->operands[0]; *known = true; *presence = MD_TRUTH_TRUE;
-        } else if (n == 5 && !memcmp(id,"right",5)) {
-            *value = domain->operands[1]; *known = true; *presence = MD_TRUTH_TRUE;
-        }
+        if (n == 4 && !memcmp(id,"left",4))
+            return md_condition_value_from_integer(domain->operands[0],value);
+        if (n == 5 && !memcmp(id,"right",5))
+            return md_condition_value_from_integer(domain->operands[1],value);
         return true;
     }
     if (strcmp(type,"根拠参照") || n > MD_ID_LIMIT) return false;
@@ -265,7 +263,7 @@ static bool local_term(void *ctx, const char *type, const char *id, size_t n,
         }
     }
     if (!r || r->kind != MD_SAVE_EVIDENCE) return true;
-    *presence=MD_TRUTH_TRUE;
+    value->presence=MD_TRUTH_TRUE;
     domain->used[(size_t)(r-domain->records)] = true;
     if (!r->wire) return true;
     MdJson j;
@@ -273,8 +271,10 @@ static bool local_term(void *ctx, const char *type, const char *id, size_t n,
         return false;
     int scalar = field(&j,field(&j,0,"本体"),"値");
     if (scalar < 0) return true;
-    if (!md_integer_term(&j,scalar,value)) return true;
-    *known = true;
+    MdConditionValue resolved;
+    if (!md_condition_value_from_json(&j,scalar,&resolved)) return true;
+    resolved.presence=MD_TRUTH_TRUE;
+    *value=resolved;
     return true;
 }
 

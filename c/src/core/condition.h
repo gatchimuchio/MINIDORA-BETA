@@ -3,7 +3,12 @@
 
 #include "../common/json.h"
 #include "knowledge.h"
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#define MD_CONDITION_NUMBER_LIMIT 22u
+#define MD_CONDITION_UNIT_ID_LIMIT 64u
 
 typedef enum {
     MD_TRUTH_UNKNOWN = 0,
@@ -12,14 +17,23 @@ typedef enum {
     MD_TRUTH_CONFLICT = 3
 } MdTruth;
 
-/* Presence and numeric value are independent. A successful lookup may find a
-   term without resolving it as an integer. UNKNOWN presence is not absence.
-   A false callback result means the lookup itself failed. */
+typedef struct {
+    MdTruth presence;
+    bool known;
+    bool has_unit;
+    size_t value_length;
+    char value[MD_CONDITION_NUMBER_LIMIT];
+    char unit[MD_CONDITION_UNIT_ID_LIMIT + 1u];
+} MdConditionValue;
+
+/* Presence and typed numeric value are independent. UNKNOWN presence is not
+   absence. A false callback result means the lookup itself failed. */
 typedef bool (*MdConditionResolve)(void *context, const char *type, const char *id,
-                                  size_t id_len, MdTruth *presence,
-                                  bool *known, int64_t *value);
+                                  size_t id_len, MdConditionValue *value);
 
 bool md_integer_term(const MdJson *j, int term, int64_t *out);
+bool md_condition_value_from_json(const MdJson *j, int term, MdConditionValue *out);
+bool md_condition_value_from_integer(int64_t integer, MdConditionValue *out);
 
 /* Null resolve validates expression shape with references left unresolved.
    A false return signifies an invalid expression or a lookup failure. */
