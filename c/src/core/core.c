@@ -47,6 +47,7 @@ typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operatio
 static bool contextual_answer_text(MdKnowledge *knowledge,const char *statement,size_t statement_bytes,
                                    const char *question,size_t question_bytes,unsigned features,
                                    const MdLanguageContextualQuestion *parsed_question,
+                                   const MdLanguageQuestionConditionMeaning *condition_meaning,
                                    char *out,size_t capacity,
                                    MdLanguageContextualAnswer *answer_detail) {
     if (!out || !capacity) return false;
@@ -54,7 +55,7 @@ static bool contextual_answer_text(MdKnowledge *knowledge,const char *statement,
     MdLanguageContextualAnswer answer={0};
     bool answered=parsed_question ?
         md_language_contextual_answer_with_question(parsed_question,statement,statement_bytes,
-                                                    out,capacity,&answer) :
+                                                    condition_meaning,out,capacity,&answer) :
         md_language_contextual_answer(statement,statement_bytes,question,question_bytes,
                                       features,out,capacity,&answer);
     if (!answered) return false;
@@ -1978,7 +1979,7 @@ static MdStatus chat_history(const RequestContext *ctx, const MdJson *request, c
                 if (contextual_answer_text(ctx->knowledge,statement,statement_bytes,
                                            ctx->source+ctx->begin,ctx->end-ctx->begin,
                                            ctx->input_profile->surface.contextual_question_features,
-                                           NULL,
+                                           NULL,NULL,
                                            response,sizeof response,NULL)) {
                     MdWriter answer={details->quote,0,sizeof details->quote,true};
                     md_write(&answer,"{\"種別\":\"文\",\"本文\":");
@@ -15346,7 +15347,7 @@ static MdStatus contextual_evidence_answer(const RequestContext *ctx,const MdJso
     if (!contextual_answer_text(ctx->knowledge,statement,statement_bytes,
                                 ctx->source+ctx->begin,ctx->end-ctx->begin,
                                 ctx->input_profile->surface.contextual_question_features,
-                                NULL,
+                                NULL,NULL,
                                 answer,sizeof answer,&detail) ||
         detail.source_begin>=detail.source_end || detail.source_end>statement_bytes) {
         *reason="CHAT_CONTEXT_UNAVAILABLE";
@@ -15405,17 +15406,10 @@ static bool typed_question_source_anchor(const RequestContext *ctx,const MdJson 
     return true;
 }
 
-typedef struct {
-    int node, relation, predicate, roles;
-    size_t begin, end;
-    bool negative;
-} TypedQuestionCondition;
-
 static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,int meaning,
-                                     size_t question_begin,size_t question_end,
-                                     TypedQuestionCondition *condition)
+                                     MdLanguageQuestionConditionMeaning *condition)
 {
-    *condition=(TypedQuestionCondition){.node=-1,.relation=-1,.predicate=-1,.roles=-1};
+    *condition=(MdLanguageQuestionConditionMeaning){0};
     int node=field(j,meaning,"条件意味");
     if (node<0) return true;
     int relation=field(j,node,"関係ID"),predicate=field(j,node,"述語ID");
@@ -15425,10 +15419,16 @@ static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,i
         (predicate>=0 && !nonempty_string(j,predicate)) ||
         (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
         !span_value(j,field(j,node,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
-        begin<question_begin || begin>=end || end>question_end ||
+        begin<ctx->begin || begin>=end || end>ctx->end ||
         !kind(j,roles,MD_JSON_ARRAY) || !children(j,roles) ||
         children(j,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT ||
         !object_size(j,node,4u+(size_t)(predicate>=0))) return false;
+    MdLanguageQuestionConditionMeaning typed={
+        .relation_id=j->nodes[relation].text,
+        .predicate_id=predicate>=0 ? j->nodes[predicate].text : NULL,
+        .negative=kind(j,negative,MD_JSON_TRUE),
+        .source={begin-ctx->begin,end-ctx->begin}
+    };
     for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"),value=field(j,item,"値");
         size_t role_begin=0,role_end=0;
@@ -15438,19 +15438,37 @@ static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,i
             role_begin<begin || role_begin>=role_end || role_end>end ||
             j->nodes[value].text_len!=role_end-role_begin ||
             memcmp(j->nodes[value].text,ctx->source+role_begin,role_end-role_begin)) return false;
+        MdLanguageSemanticRole semantic_role=MD_LANGUAGE_ROLE_UNRESOLVED;
+        bool role_found=false;
+        for (MdLanguageSemanticRole candidate=MD_LANGUAGE_ROLE_SUBJECT;
+             candidate<=MD_LANGUAGE_ROLE_TIME;candidate++) {
+            const char *name=md_language_semantic_role_name(candidate);
+            if (name && strlen(name)==j->nodes[role].text_len &&
+                !memcmp(name,j->nodes[role].text,j->nodes[role].text_len)) {
+                semantic_role=candidate;
+                role_found=true;
+                break;
+            }
+        }
+        if (!role_found || typed.role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+        typed.roles[typed.role_count++]=(MdLanguageQuestionRole){
+            .role=semantic_role,
+            .source_begin=role_begin-ctx->begin,
+            .source_end=role_end-ctx->begin
+        };
         for (int earlier=j->nodes[roles].child;earlier!=item;earlier=j->nodes[earlier].next)
             if (json_string_equal(j,role,j,field(j,earlier,"役割"))) return false;
     }
-    *condition=(TypedQuestionCondition){
-        .node=node,.relation=relation,.predicate=predicate,.roles=roles,
-        .begin=begin,.end=end,.negative=kind(j,negative,MD_JSON_TRUE)
-    };
+    *condition=typed;
     return true;
 }
 
 static MdStatus contextual_typed_question_validate(const RequestContext *ctx,const MdJson *j,
-                                                    int meaning)
+                                                    int meaning,
+                                                    MdLanguageQuestionConditionMeaning *condition_meaning)
 {
+    if (!condition_meaning) return MD_ERROR;
+    *condition_meaning=(MdLanguageQuestionConditionMeaning){0};
     int predicate=field(j,meaning,"述語ID"), asked_role=field(j,meaning,"質問役割");
     int inherited_node=field(j,meaning,"述語継承");
     int question_form=field(j,meaning,"質問形式");
@@ -15460,15 +15478,16 @@ static MdStatus contextual_typed_question_validate(const RequestContext *ctx,con
     int question_span=field(j,meaning,"質問位置");
     int constraints=field(j,meaning,polar ? "意味役割" : "条件役割");
     size_t begin=0,end=0;
-    size_t expected=polar ? 7u+(size_t)(condition_node>=0) : 0u;
-    TypedQuestionCondition question_condition={0};
+    size_t expected=(polar ? 7u : (kind(j,inherited_node,MD_JSON_TRUE) ? 4u : 5u))+
+                    (size_t)(condition_node>=0);
+    MdLanguageQuestionConditionMeaning question_condition={0};
     bool inherited=kind(j,inherited_node,MD_JSON_TRUE);
     if (inherited_node>=0 && !inherited) return MD_REJECTED;
     if ((polar && (!expected || !object_size(j,meaning,expected) ||
                    !nonempty_string(j,predicate) || inherited_node>=0 || asked_role>=0 ||
                    (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
                    (!kind(j,referential,MD_JSON_TRUE) && !kind(j,referential,MD_JSON_FALSE)))) ||
-        (!polar && (!object_size(j,meaning,inherited ? 4u : 5u) ||
+        (!polar && (!object_size(j,meaning,expected) ||
                     (inherited ? (predicate>=0 || asked_role>=0) :
                                  (!nonempty_string(j,predicate) || inherited_node>=0 ||
                                   !nonempty_string(j,asked_role) ||
@@ -15479,7 +15498,7 @@ static MdStatus contextual_typed_question_validate(const RequestContext *ctx,con
         !kind(j,constraints,MD_JSON_ARRAY) ||
         children(j,constraints)>MD_CHAT_SEMANTIC_ROLE_LIMIT) return MD_REJECTED;
     if (inherited && children(j,constraints)) return MD_REJECTED;
-    if (polar && !typed_question_condition(ctx,j,meaning,begin,end,&question_condition))
+    if (!typed_question_condition(ctx,j,meaning,&question_condition))
         return MD_REJECTED;
     bool subject=false;
     for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
@@ -15502,6 +15521,7 @@ static MdStatus contextual_typed_question_validate(const RequestContext *ctx,con
         }
     }
     if (polar && !subject) return MD_REJECTED;
+    *condition_meaning=question_condition;
     return MD_OK;
 }
 
@@ -15671,6 +15691,7 @@ static bool contextual_history_result_judgment(const MdJson *j,int judgment,
 }
 
 static MdStatus contextual_history_answer(const RequestContext *ctx,bool include_utterances,
+                                          const MdLanguageQuestionConditionMeaning *condition_meaning,
                                           char *answer,size_t capacity,
                                           const MdRecorded **prior)
 {
@@ -15790,7 +15811,7 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
     bool rendered=contextual_answer_text(ctx->knowledge,history,history_bytes,
         ctx->source+ctx->begin,ctx->end-ctx->begin,
         ctx->input_profile->surface.contextual_question_features,question,
-        answer,capacity,&detail);
+        condition_meaning,answer,capacity,&detail);
     md_language_contextual_question_close(question);
     if (!rendered || detail.source_begin>=detail.source_end || detail.source_end>history_bytes) {
         answer[0]='\0';
@@ -15826,8 +15847,9 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
         return MD_OK;
     }
     if (evidence_target) return contextual_evidence_answer(ctx,j,target,details,reason);
+    MdLanguageQuestionConditionMeaning condition_meaning={0};
     if (typed_question) {
-        MdStatus typed_status=contextual_typed_question_validate(ctx,j,meaning);
+        MdStatus typed_status=contextual_typed_question_validate(ctx,j,meaning,&condition_meaning);
         if (typed_status!=MD_OK) return typed_status;
     }
     bool contextual_conversation=ctx->natural_input && ctx->input_profile->core_c50_revision >= 60 &&
@@ -15840,7 +15862,8 @@ static MdStatus contextual_role_answer(const RequestContext *ctx, const MdJson *
     bool conversation_context=typed_question || contextual_conversation || polar_query;
     const MdRecorded *prior=NULL;
     char answer[MD_LANGUAGE_PIECE_CAP];
-    MdStatus history_status=contextual_history_answer(ctx,conversation_context,answer,sizeof answer,&prior);
+    MdStatus history_status=contextual_history_answer(ctx,conversation_context,
+        typed_question ? &condition_meaning : NULL,answer,sizeof answer,&prior);
     if (history_status!=MD_OK) return history_status;
     if (!prior) {
         if (ctx->input_profile->surface.c70_revision >= 167) {
@@ -16249,7 +16272,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
             ctx->end<=ctx->source_len) {
             contextual=contextual_answer_text(ctx->knowledge,entry.text,strlen(entry.text),
                 ctx->source+ctx->begin,ctx->end-ctx->begin,
-                ctx->input_profile->surface.contextual_question_features,NULL,
+                ctx->input_profile->surface.contextual_question_features,NULL,NULL,
                 contextual_answer,sizeof contextual_answer,&contextual_detail) &&
                 contextual_detail.source_begin<contextual_detail.source_end &&
                 contextual_detail.source_end<=strlen(entry.text);
@@ -16260,7 +16283,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
                 ctx->source && ctx->begin<ctx->end && ctx->end<=ctx->source_len &&
                 (ctx->input_profile->surface.contextual_question_features&contextual_feature)) {
                 contextual=contextual_answer_text(ctx->knowledge,entry.text,strlen(entry.text),
-                    ctx->source+ctx->begin,ctx->end-ctx->begin,contextual_feature,NULL,
+                    ctx->source+ctx->begin,ctx->end-ctx->begin,contextual_feature,NULL,NULL,
                     contextual_answer,sizeof contextual_answer,NULL);
             }
         }

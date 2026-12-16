@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Typed questions now carry one shared conditional meaning from input JSONL through core validation into saved-dialogue matching. The core retains relation, predicate, polarity, role, and source-span data, and the contextual selector uses a candidate only when that meaning agrees with the parsed condition. The standard Windows MSVC C17 construction build exited 0. Product execution, QC, and QA remain NOT_RUN. Multiple or nested question conditions remain unsupported. C50, C60, and C70 remain OPEN.
+
 Natural topic-source acquisition now returns unsuccessful catalog or article attempts to the same core evaluation. The result is linked to the acquisition judgment, and only a usable body can become cited evidence. The standard Windows MSVC C17 construction build exited 0. Functional execution, QC, and QA remain NOT_RUN. C60 and its dependent stages remain OPEN.
 
 Typed polar questions in C50.r98 and C70.r229 now pass their predicate and explicit semantic roles to the shared saved-dialogue selector. Matching activity and observation records can reach the common contextual answer path. The standard Windows MSVC C17 construction build exited 0. Runtime observation, QC, and QA remain NOT_RUN. This does not close condition-bearing knowledge questions or either stage. C50, C60, and C70 remain OPEN.

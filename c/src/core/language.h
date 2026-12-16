@@ -356,6 +356,7 @@ void md_language_contextual_question_close(MdLanguageContextualQuestion *questio
 bool md_language_contextual_answer_with_question(
     const MdLanguageContextualQuestion *question,
     const char *statement, size_t statement_bytes,
+    const MdLanguageQuestionConditionMeaning *condition_meaning,
     char *out, size_t capacity, MdLanguageContextualAnswer *answer);
 
 /* Resolve a contextual question against its statement sequence.

@@ -8431,15 +8431,24 @@ static bool contextual_answer_span(const char *statement,size_t bytes,const Sent
     return *end>*begin;
 }
 
+static bool contextual_question_condition_meaning_matches(
+    const MdLanguageContextualQuestion *question,
+    const MdLanguageQuestionConditionMeaning *expected);
+
 bool md_language_contextual_answer_with_question(
     const MdLanguageContextualQuestion *contextual_question,
-    const char *statement,size_t statement_bytes,char *out,size_t capacity,
+    const char *statement,size_t statement_bytes,
+    const MdLanguageQuestionConditionMeaning *condition_meaning,
+    char *out,size_t capacity,
     MdLanguageContextualAnswer *answer_detail) {
     if (!out || !capacity) return false;
     out[0]='\0';
     if (answer_detail) *answer_detail=(MdLanguageContextualAnswer){0};
     if (!statement || !statement_bytes || statement_bytes>MD_TEXT_LIMIT ||
         !contextual_question || !safe_source(statement,statement_bytes)) return false;
+    if (condition_meaning &&
+        !contextual_question_condition_meaning_matches(contextual_question,condition_meaning))
+        return false;
     MdLanguageOptions grammar=contextual_question->grammar;
     const ParsedConversationStatement *followup=&contextual_question->followup;
     const Clause *asked=contextual_question->asked_node ?
@@ -8744,7 +8753,7 @@ bool md_language_contextual_answer(const char *statement,size_t statement_bytes,
         question,question_bytes,contextual_questions);
     if (!parsed) return false;
     bool answered=md_language_contextual_answer_with_question(parsed,statement,statement_bytes,
-                                                              out,capacity,answer_detail);
+                                                              NULL,out,capacity,answer_detail);
     md_language_contextual_question_close(parsed);
     return answered;
 }
@@ -9361,6 +9370,28 @@ static bool language_question_condition_meaning(
         };
     }
     return meaning->predicate_id || meaning->role_count;
+}
+
+static bool contextual_question_condition_meaning_matches(
+    const MdLanguageContextualQuestion *question,
+    const MdLanguageQuestionConditionMeaning *expected)
+{
+    if (!question || !expected || !question->source) return false;
+    MdLanguageQuestionConditionMeaning actual;
+    if (!language_question_condition_meaning(question,strlen(question->source),&actual) ||
+        ((actual.relation_id==NULL)!=(expected->relation_id==NULL)) ||
+        (actual.relation_id && strcmp(actual.relation_id,expected->relation_id)) ||
+        ((actual.predicate_id==NULL)!=(expected->predicate_id==NULL)) ||
+        (actual.predicate_id && strcmp(actual.predicate_id,expected->predicate_id)) ||
+        actual.negative!=expected->negative ||
+        actual.source.begin!=expected->source.begin || actual.source.end!=expected->source.end ||
+        actual.role_count!=expected->role_count ||
+        expected->role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+    for (size_t i=0;i<actual.role_count;++i)
+        if (actual.roles[i].role!=expected->roles[i].role ||
+            actual.roles[i].source_begin!=expected->roles[i].source_begin ||
+            actual.roles[i].source_end!=expected->roles[i].source_end) return false;
+    return true;
 }
 
 bool md_language_question_meaning(const char *question,size_t question_bytes,

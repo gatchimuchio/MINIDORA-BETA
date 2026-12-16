@@ -1037,11 +1037,11 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         bool has_condition=question->condition.begin<question->condition.end;
         if ((question->polar_question &&
              (!question->predicate_id || question->inherited_predicate ||
-              question->asked_role!=MD_LANGUAGE_ROLE_UNRESOLVED ||
-              (has_condition && (!condition->relation_id || !condition->role_count ||
-               condition->source.begin!=question->condition.begin ||
-               condition->source.end!=question->condition.end)) ||
-              (!has_condition && condition->relation_id))) ||
+              question->asked_role!=MD_LANGUAGE_ROLE_UNRESOLVED)) ||
+            (has_condition && (!condition->relation_id || !condition->role_count ||
+             condition->source.begin!=question->condition.begin ||
+             condition->source.end!=question->condition.end)) ||
+            (!has_condition && condition->relation_id) ||
             (!question->polar_question && !question->inherited_predicate &&
              (!question->predicate_id || !role)) ||
             (question->inherited_predicate && question->predicate_id) ||
@@ -1061,21 +1061,6 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
             first=false;
             md_write(w,question->referential_subject ? "\"主語参照\":true" :
                                                      "\"主語参照\":false");
-            if (has_condition) {
-                md_write(w,",\"条件意味\":{");
-                bool condition_first=true;
-                write_meaning_string(w,&condition_first,"関係ID",condition->relation_id);
-                write_meaning_optional_string(w,&condition_first,"述語ID",condition->predicate_id);
-                if (!condition_first) md_write(w,",");
-                condition_first=false;
-                md_write(w,condition->negative ? "\"否定\":true" : "\"否定\":false");
-                write_meaning_span(w,&condition_first,"原文位置",condition->source,base,available);
-                if (!condition_first) md_write(w,",");
-                md_write(w,"\"意味役割\":");
-                write_question_role_array(w,source,condition->roles,condition->role_count,
-                                          base,available);
-                md_write(w,"}");
-            }
         } else if (question->inherited_predicate) {
             if (!first) md_write(w,",");
             first=false;
@@ -1083,6 +1068,21 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         } else {
             write_meaning_string(w,&first,"述語ID",question->predicate_id);
             write_meaning_string(w,&first,"質問役割",role);
+        }
+        if (has_condition) {
+            md_write(w,",\"条件意味\":{");
+            bool condition_first=true;
+            write_meaning_string(w,&condition_first,"関係ID",condition->relation_id);
+            write_meaning_optional_string(w,&condition_first,"述語ID",condition->predicate_id);
+            if (!condition_first) md_write(w,",");
+            condition_first=false;
+            md_write(w,condition->negative ? "\"否定\":true" : "\"否定\":false");
+            write_meaning_span(w,&condition_first,"原文位置",condition->source,base,available);
+            if (!condition_first) md_write(w,",");
+            md_write(w,"\"意味役割\":");
+            write_question_role_array(w,source,condition->roles,condition->role_count,
+                                      base,available);
+            md_write(w,"}");
         }
         write_meaning_span(w,&first,"質問位置",question->source,base,available);
         if (!first) md_write(w,",");
