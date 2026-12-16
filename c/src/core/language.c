@@ -6706,12 +6706,13 @@ static bool record_nominal_term(Nominal *nominal, RoleConstraint allowed, MdLang
                                 Slice clause, ReferenceUse *used,bool hold) {
     MdLanguagePiece *piece = used->partial_nominals;
     Slice raw = nominal->surface;
+    /* A held source term carries its parsed slot, not an adopted semantic type. */
     if (!piece || piece->term_count == MD_LANGUAGE_TERM_LIMIT ||
         nominal->pronoun || nominal->ambiguous_reference || !raw.bytes ||
         nominal->expressed_determiner == DET_THIS || nominal->expressed_determiner == DET_THAT ||
         third_person_reference(nominal->possessor) ||
         raw.text < clause.text || raw.text+raw.bytes > clause.text+clause.bytes ||
-        (!nominal->opaque && !term_role_evidence(nominal,allowed))) return false;
+        (!hold && !nominal->opaque && !term_role_evidence(nominal,allowed))) return false;
     size_t begin = used->sentence_begin + (size_t)(raw.text-used->sentence_text);
     MdLanguageTerm term = {{begin,begin+raw.bytes},role,
                            hold ? MD_LANGUAGE_TERM_UNTRANSLATED : MD_LANGUAGE_TERM_SENSE_UNRESOLVED};
