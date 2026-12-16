@@ -30,7 +30,29 @@ foreach ($directory in @('src','include')) {
 New-Item -ItemType Directory -Path (Join-Path $target 'c\data\knowledge') -Force | Out-Null
 Copy-Item -Path (Join-Path $cRoot 'data\knowledge\*') -Destination (Join-Path $target 'c\data\knowledge') -Recurse
 New-Item -ItemType Directory -Path (Join-Path $target 'c\data\language') -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $cRoot 'data\language\language-data-version.h') -Destination (Join-Path $target 'c\data\language\language-data-version.h')
+foreach ($file in @(
+    'language-data-version.h',
+    'code-identifiers.inc',
+    'lexicon.inc',
+    'modifiers.inc',
+    'senses.inc',
+    'senses-alignment.inc',
+    'senses-entry-roles.inc',
+    'senses-equivalence.inc',
+    'senses-fine-roles.inc',
+    'senses-morphology.inc',
+    'senses-roles.inc',
+    'senses-taxonomy.inc',
+    'verb-contextual-role-profiles.inc',
+    'verb-en-candidates.inc',
+    'verb-inflections.inc',
+    'verb-ja-candidates.inc',
+    'verb-role-profiles.inc',
+    'verbs.inc',
+    'word-characters.inc'
+)) {
+    Copy-Item -LiteralPath (Join-Path $cRoot "data\language\$file") -Destination (Join-Path $target "c\data\language\$file")
+}
 New-Item -ItemType Directory -Path (Join-Path $target 'c\docs') | Out-Null
 foreach ($file in @('USER_GUIDE_EN.md','USER_GUIDE_JA.md')) {
     Copy-Item -LiteralPath (Join-Path $cRoot "docs\$file") -Destination (Join-Path $target "c\docs\$file")
