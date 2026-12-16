@@ -809,6 +809,20 @@ static bool name_span(Slice s) {
     return true;
 }
 
+/* Group adjacent title-case name components without assigning them a semantic type. */
+static size_t english_name_width(const Slice *terms, size_t count, size_t cursor) {
+    if (cursor >= count || !terms[cursor].bytes ||
+        terms[cursor].text[0] < 'A' || terms[cursor].text[0] > 'Z' ||
+        !name_span(terms[cursor])) return 0;
+    size_t width = 1;
+    while (cursor+width < count) {
+        Slice word = terms[cursor+width];
+        if (!word.bytes || word.text[0] < 'A' || word.text[0] > 'Z' || !name_span(word)) break;
+        ++width;
+    }
+    return width;
+}
+
 enum { NOUN_KEY_CAP = 128 };
 typedef enum { NUMBER_UNSPECIFIED, NUMBER_SINGULAR, NUMBER_PLURAL } NounNumber;
 
@@ -1312,6 +1326,17 @@ static bool english_nominal(Slice *terms, size_t count, size_t *cursor, bool obj
     if (possessor || d != DET_NONE) {
         if (++*cursor >= count) return false;
         s = terms[*cursor];
+    }
+    if (grammar->semantic_roles && d == DET_NONE && !possessor) {
+        size_t name_width = english_name_width(terms,count,*cursor);
+        if (name_width > 1u) {
+            Slice last = terms[*cursor+name_width-1u];
+            size_t name_bytes = (size_t)(last.text-s.text)+last.bytes;
+            Slice name = slice(s.text,name_bytes);
+            *out = (Nominal){.surface=name,.name=name};
+            *cursor += name_width;
+            return true;
+        }
     }
     const Modifier *modifiers[ADJECTIVE_LIMIT];
     size_t used = 0;
