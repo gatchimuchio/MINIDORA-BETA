@@ -8192,6 +8192,44 @@ static bool contextual_condition_clause_matches(const Clause *actual,const Claus
 
 static bool contextual_condition_expression_matches(const Sentence *asked_sentence,size_t asked_index,
                                                     const Sentence *actual_sentence,size_t actual_index,
+                                                    const Discourse *discourse,size_t depth);
+
+static bool condition_expression_collect(const Sentence *sentence,size_t index,Join operation,
+                                         size_t *terms,size_t *count,size_t depth) {
+    if (!sentence || index>=sentence->count || !terms || !count ||
+        *count==LANGUAGE_NODE_LIMIT || depth>=LANGUAGE_NODE_LIMIT) return false;
+    const SentenceNode *node=&sentence->nodes[index];
+    if (node->join!=operation) {
+        terms[(*count)++]=index;
+        return true;
+    }
+    if ((operation!=JOIN_AND && operation!=JOIN_OR) || node->mood!=STATEMENT || node->opaque ||
+        node->first>=sentence->count || node->second>=sentence->count || node->first==node->second)
+        return false;
+    return condition_expression_collect(sentence,node->first,operation,terms,count,depth+1u) &&
+           condition_expression_collect(sentence,node->second,operation,terms,count,depth+1u);
+}
+
+static bool condition_expression_assign(size_t asked_index,size_t asked_count,size_t actual_count,
+                                        const bool possible[LANGUAGE_NODE_LIMIT][LANGUAGE_NODE_LIMIT],
+                                        size_t assigned[LANGUAGE_NODE_LIMIT],bool seen[LANGUAGE_NODE_LIMIT],
+                                        size_t depth) {
+    if (asked_index>=asked_count || depth>=LANGUAGE_NODE_LIMIT) return false;
+    for (size_t actual_index=0;actual_index<actual_count;++actual_index) {
+        if (!possible[asked_index][actual_index] || seen[actual_index]) continue;
+        seen[actual_index]=true;
+        if (assigned[actual_index]==LANGUAGE_NODE_LIMIT ||
+            condition_expression_assign(assigned[actual_index],asked_count,actual_count,
+                                        possible,assigned,seen,depth+1u)) {
+            assigned[actual_index]=asked_index;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool contextual_condition_expression_matches(const Sentence *asked_sentence,size_t asked_index,
+                                                    const Sentence *actual_sentence,size_t actual_index,
                                                     const Discourse *discourse,size_t depth) {
     if (!asked_sentence || !actual_sentence || depth>=LANGUAGE_NODE_LIMIT ||
         asked_index>=asked_sentence->count || actual_index>=actual_sentence->count) return false;
@@ -8204,17 +8242,27 @@ static bool contextual_condition_expression_matches(const Sentence *asked_senten
                contextual_condition_clause_matches(&actual->clause,&asked->clause,discourse);
     if ((asked->join!=JOIN_AND && asked->join!=JOIN_OR) || actual->join!=asked->join ||
         asked->first>=asked_sentence->count || asked->second>=asked_sentence->count ||
-        actual->first>=actual_sentence->count || actual->second>=actual_sentence->count)
-        return false;
-    bool direct=contextual_condition_expression_matches(asked_sentence,asked->first,
-        actual_sentence,actual->first,discourse,depth+1u) &&
-        contextual_condition_expression_matches(asked_sentence,asked->second,
-        actual_sentence,actual->second,discourse,depth+1u);
-    if (direct) return true;
-    return contextual_condition_expression_matches(asked_sentence,asked->first,
-        actual_sentence,actual->second,discourse,depth+1u) &&
-        contextual_condition_expression_matches(asked_sentence,asked->second,
-        actual_sentence,actual->first,discourse,depth+1u);
+        actual->first>=actual_sentence->count || actual->second>=actual_sentence->count) return false;
+    size_t asked_terms[LANGUAGE_NODE_LIMIT],actual_terms[LANGUAGE_NODE_LIMIT];
+    size_t asked_count=0u,actual_count=0u;
+    if (!condition_expression_collect(asked_sentence,asked_index,asked->join,
+                                      asked_terms,&asked_count,0u) ||
+        !condition_expression_collect(actual_sentence,actual_index,actual->join,
+                                      actual_terms,&actual_count,0u) ||
+        asked_count<2u || asked_count!=actual_count) return false;
+    bool possible[LANGUAGE_NODE_LIMIT][LANGUAGE_NODE_LIMIT]={{false}};
+    for (size_t i=0;i<asked_count;++i)
+        for (size_t j=0;j<actual_count;++j)
+            possible[i][j]=contextual_condition_expression_matches(asked_sentence,asked_terms[i],
+                actual_sentence,actual_terms[j],discourse,depth+1u);
+    size_t assigned[LANGUAGE_NODE_LIMIT];
+    for (size_t i=0;i<LANGUAGE_NODE_LIMIT;++i) assigned[i]=LANGUAGE_NODE_LIMIT;
+    for (size_t i=0;i<asked_count;++i) {
+        bool seen[LANGUAGE_NODE_LIMIT]={false};
+        if (!condition_expression_assign(i,asked_count,actual_count,possible,assigned,seen,0u))
+            return false;
+    }
+    return true;
 }
 
 static Time contextual_question_time(const MdLanguageContextualQuestion *question) {
