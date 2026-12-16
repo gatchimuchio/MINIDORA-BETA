@@ -255,7 +255,7 @@ static const TimeWord times[] = {
     {"next week","来週",TIME_WEEK,1},{"yet","まだ",TIME_UNBOUNDED,0},
     {"recently","最近",TIME_UNBOUNDED,0},{"lately","最近",TIME_UNBOUNDED,0}
 };
-static const char *const question_time_connectors[]={"during","in","on","at"};
+static const char *const question_time_connectors[]={"during","in","on","at","from","between","calendar-range"};
 
 typedef struct { const char *en, *ja; } Modifier;
 typedef struct {
@@ -2974,6 +2974,91 @@ static bool same_calendar_date(Slice left,Slice right) {
     MdNoticeTime a={0},b={0};
     return parsed_calendar_date(left,&a) && parsed_calendar_date(right,&b) &&
            a.year==b.year && a.month==b.month && a.day==b.day;
+}
+
+static bool calendar_ascii_space(char c) {
+    return c==' ' || c=='\t' || c=='\r' || c=='\n';
+}
+
+static size_t calendar_skip_space(const char *text,size_t bytes,size_t at) {
+    while (at<bytes && calendar_ascii_space(text[at])) ++at;
+    return at;
+}
+
+static bool calendar_endpoint(const char *text,size_t bytes,size_t at,Locale locale,
+                              MdNoticeTime *date,size_t *end) {
+    if (!text || !date || !end || at>=bytes) return false;
+    char part[96];
+    size_t length=bytes-at;
+    if (length>=sizeof part) length=sizeof part-1u;
+    memcpy(part,text+at,length);
+    part[length]='\0';
+    MdNoticeTime parsed={0};
+    size_t consumed=md_notice_time_read(part,locale,&parsed);
+    if (!consumed || parsed.date!=MD_DATE_CALENDAR || parsed.time!=MD_TIME_NONE ||
+        parsed.month<1 || parsed.month>12 || parsed.day<1 || parsed.day>31) return false;
+    *date=parsed;
+    *end=at+consumed;
+    return true;
+}
+
+static int64_t calendar_key(const MdNoticeTime *date) {
+    return (int64_t)date->year*10000+(int64_t)date->month*100+date->day;
+}
+
+static bool calendar_range_read(Slice source,const char *relation,
+                                MdNoticeTime *lower,MdNoticeTime *upper) {
+    if (!source.text || !source.bytes || source.bytes>=MD_LANGUAGE_PIECE_CAP || !relation ||
+        !lower || !upper) return false;
+    char text[MD_LANGUAGE_PIECE_CAP];
+    memcpy(text,source.text,source.bytes);
+    text[source.bytes]='\0';
+    size_t bytes=source.bytes,at=0u;
+    bool japanese=!strcmp(relation,"calendar-range");
+    Locale locale=japanese ? JA : EN;
+    MdNoticeTime first={0},second={0};
+    if (!calendar_endpoint(text,bytes,at,locale,&first,&at)) return false;
+    at=calendar_skip_space(text,bytes,at);
+    if (japanese) {
+        if (bytes-at<6u || memcmp(text+at,"から",6u)) return false;
+        at+=6u;
+    } else {
+        const char *separator=!strcmp(relation,"from") ? "to" :
+                              !strcmp(relation,"between") ? "and" : NULL;
+        if (!separator) return false;
+        size_t length=strlen(separator);
+        if (bytes-at<length || !folded((Slice){text+at,length},separator) ||
+            (at+length<bytes && !calendar_ascii_space(text[at+length]))) return false;
+        at+=length;
+    }
+    at=calendar_skip_space(text,bytes,at);
+    if (!calendar_endpoint(text,bytes,at,locale,&second,&at)) return false;
+    at=calendar_skip_space(text,bytes,at);
+    if (japanese) {
+        if (bytes-at<6u || memcmp(text+at,"まで",6u)) return false;
+        at+=6u;
+    }
+    at=calendar_skip_space(text,bytes,at);
+    while (at<bytes && (text[at]==',' || text[at]=='.' || text[at]=='?' || text[at]=='!')) ++at;
+    if (at!=bytes || ((first.year==0)!=(second.year==0)) ||
+        (first.year && calendar_key(&first)>calendar_key(&second))) return false;
+    *lower=first;
+    *upper=second;
+    return true;
+}
+
+static bool calendar_range_contains(Slice range,const char *relation,Slice value) {
+    MdNoticeTime lower={0},upper={0},date={0};
+    if (!calendar_range_read(range,relation,&lower,&upper) ||
+        !parsed_calendar_date(value,&date)) return false;
+    int64_t candidate=calendar_key(&date),first=calendar_key(&lower),last=calendar_key(&upper);
+    if (!lower.year) {
+        if (date.year) return false;
+        if (first>last) return candidate>=first || candidate<=last;
+        return candidate>=first && candidate<=last;
+    }
+    if (!date.year) return false;
+    return candidate>=first && candidate<=last;
 }
 
 static bool token_calendar_date(Slice *tokens,size_t n,bool leading,size_t *used) {
@@ -8442,8 +8527,13 @@ static bool contextual_condition_matches(const MdLanguageContextualQuestion *que
         if (context->condition_count || !candidate) return false;
         if (asked_time!=TIME_NONE) return candidate->time==asked_time;
         Slice asked_source=contextual_question_time_source(question);
-        return candidate->time==TIME_NONE && candidate->time_surface.bytes &&
-               same_calendar_date(asked_source,candidate->time_surface);
+        if (candidate->time!=TIME_NONE || !candidate->time_surface.bytes) return false;
+        const char *relation=question->condition_scopes[0].relation_id;
+        if (!relation) return false;
+        if (!strcmp(relation,"from") || !strcmp(relation,"between") ||
+            !strcmp(relation,"calendar-range"))
+            return calendar_range_contains(asked_source,relation,candidate->time_surface);
+        return same_calendar_date(asked_source,candidate->time_surface);
     }
     if (!question->condition_scope_count) return context->condition_count==0u;
     if (!context->sentence || question->condition_scope_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||
@@ -8539,25 +8629,57 @@ static bool question_condition_suffix(const char *source,size_t bytes,
                (source[word_end]>='a' && source[word_end]<='z'))) ++word_end;
         if (word_end==word || word_end>=end || (source[word_end]!=' ' && source[word_end]!='\t')) continue;
         size_t length=word_end-word;
-        bool connector=false;
+        const char *connector_id=NULL;
         Slice candidate={source+word,length};
         for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
             if (strlen(question_time_connectors[i])==length &&
                 folded(candidate,question_time_connectors[i])) {
-                connector=true;
-                *condition_relation_id=question_time_connectors[i];
+                connector_id=question_time_connectors[i];
                 break;
             }
-        if (!connector) continue;
+        if (!connector_id || !strcmp(connector_id,"calendar-range")) continue;
         size_t condition_begin=word_end;
         while (condition_begin<end && (source[condition_begin]==' ' || source[condition_begin]=='\t'))
             ++condition_begin;
         if (condition_begin>=end) continue;
+        MdNoticeTime lower={0},upper={0};
+        Slice condition_source={source+condition_begin,end-condition_begin};
+        if ((!strcmp(connector_id,"from") || !strcmp(connector_id,"between")) &&
+            !calendar_range_read(condition_source,connector_id,&lower,&upper)) continue;
         size_t prefix_end=start;
         while (prefix_end && (source[prefix_end-1u]==' ' || source[prefix_end-1u]=='\t')) --prefix_end;
         if (!prefix_end) continue;
         *clause_bytes=prefix_end;
         *condition=(MdChatSpan){condition_begin,end};
+        *condition_relation_id=connector_id;
+        return true;
+    }
+    for (size_t begin=0u;begin<end;++begin) {
+        if (source[begin]<'0' || source[begin]>'9') continue;
+        MdNoticeTime lower={0},upper={0};
+        Slice condition_source={source+begin,end-begin};
+        if (!calendar_range_read(condition_source,"calendar-range",&lower,&upper)) continue;
+        size_t prefix_end=begin;
+        while (prefix_end && calendar_ascii_space(source[prefix_end-1u])) --prefix_end;
+        bool trimmed=true;
+        while (prefix_end && trimmed) {
+            trimmed=false;
+            char last=source[prefix_end-1u];
+            if (last=='?' || last=='!' || last=='.' || last==',' || calendar_ascii_space(last)) {
+                --prefix_end;
+                trimmed=true;
+            } else if (prefix_end>=3u &&
+                       (!memcmp(source+prefix_end-3u,"？",3u) ||
+                        !memcmp(source+prefix_end-3u,"！",3u) ||
+                        !memcmp(source+prefix_end-3u,"。",3u))) {
+                prefix_end-=3u;
+                trimmed=true;
+            }
+        }
+        if (!prefix_end) continue;
+        *clause_bytes=prefix_end;
+        *condition=(MdChatSpan){begin,end};
+        *condition_relation_id="calendar-range";
         return true;
     }
     return false;
