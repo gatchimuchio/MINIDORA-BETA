@@ -7420,6 +7420,27 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
     return (MdChatSpan){start,start+part.bytes};
 }
 
+static void advance_document_piece(const MdLanguageOptions *options, Discourse *discourse,
+                                  Sentence *sentence, const char *document, MdChatSpan source,
+                                  bool english, bool resolved, const Entity *prior_topic,
+                                  ReferenceUse *used, MdLanguagePiece *piece) {
+    if (!resolved) {
+        if (options && options->discourse) reset_discourse(discourse);
+        return;
+    }
+    restore_inherited_subject(sentence,used,prior_topic);
+    if (used->transition.bytes) {
+        piece->leading_link=used->transition_link;
+        piece->link_source=absolute_span(document,used->transition);
+    }
+    piece->antecedent=used->previous;
+    piece->antecedent_clause=used->clause;
+    piece->tense_basis=used->tense_basis;
+    if (options && options->discourse)
+        remember_sentence(discourse,sentence,source,english,reference_identity(used),
+                          options->cross_sentence_role_resolution);
+}
+
 static bool draft_has_local_time(const Sentence *sentence, size_t index) {
     const SentenceNode *node = &sentence->nodes[index];
     if (node->join == JOIN_NONE) return node->clause.time != TIME_NONE;
@@ -10519,16 +10540,14 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
                                         &operand_english,&used,&sentence,piece) ||
                 operand_english != english || sentence.nodes[0].mood != part->mood) {
                 piece->term_count = 0;
-                reset_discourse(&working);
+                advance_document_piece(options,&working,&sentence,source,piece->source,english,false,
+                                       &prior_topic_copy,&used,piece);
                 /* Later clauses cannot reuse context across this unresolved clause. */
                 continue;
             }
         }
-        restore_inherited_subject(&sentence,&used,&prior_topic_copy);
-        if (used.transition.bytes) {
-            piece->leading_link = used.transition_link;
-            piece->link_source = absolute_span(source,used.transition);
-        }
+        advance_document_piece(options,&working,&sentence,source,piece->source,operand_english,true,
+                               &prior_topic_copy,&used,piece);
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
         write_leading_link(&writer,piece->leading_link,presentation.english,false);
         bool omit_subject = !presentation.english && used.subject_inherited;
@@ -10541,13 +10560,6 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
         piece->analysis_complete = exact && !piece->term_count;
         piece->has_proper_name = sentence_has_proper_name(&sentence);
         piece->unexpressed_agent = sentence_unexpressed_agent(&sentence);
-        piece->antecedent = used.previous;
-        piece->antecedent_clause = used.clause;
-        piece->tense_basis = used.tense_basis;
-        /* Keep the resolved parts; remember_referent rejects every unresolved nominal. */
-        if (options->discourse)
-            remember_sentence(&working,&sentence,piece->source,operand_english,reference_identity(&used),
-                              options->cross_sentence_role_resolution);
     }
     if (!generated) return false;
     for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
@@ -10760,23 +10772,10 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         if (!known && (operation == MD_LANGUAGE_TRANSLATE || operation == MD_LANGUAGE_REWRITE))
             known = parse_partial_nominals(operation,original,options,&discourse,
                                            &english_parsed,&used,sentence,piece);
-        /* An unresolved sentence cannot safely carry old antecedents forward. */
-        if (options->discourse && !known) reset_discourse(&discourse);
-        if (known) restore_inherited_subject(sentence,&used,&prior_topic_copy);
+        advance_document_piece(options,&discourse,sentence,source,piece->source,
+                               known ? english_parsed : false,known,
+                               &prior_topic_copy,&used,piece);
         ++out->count;
-        /* Partial transformations advance only resolved roles; unresolved nominals are
-           tagged by record_nominal_term and filtered in remember_referent. */
-        if (options->discourse && known) {
-            piece->antecedent = used.previous;
-            piece->antecedent_clause = used.clause;
-            piece->tense_basis = used.tense_basis;
-            if (used.transition.bytes) {
-                piece->leading_link = used.transition_link;
-                piece->link_source = absolute_span(source,used.transition);
-            }
-            remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used),
-                              options->cross_sentence_role_resolution);
-        }
         int source_language = known ? (int)english_parsed : language_hint(original);
         MdLanguageOptions presentation = *options;
         if (options->keep_source_language && source_language >= 0) presentation.english = source_language != 0;
