@@ -2548,6 +2548,29 @@ static ClauseEvidence clause_choice_evidence(const Clause *clause)
     return evidence;
 }
 
+static bool same_slice_occurrence(Slice left,Slice right)
+{
+    return left.text==right.text && left.bytes==right.bytes;
+}
+
+static bool same_optional_text(const char *left,const char *right)
+{
+    return left==right || (left && right && !strcmp(left,right));
+}
+
+static bool same_entity_candidate(const Entity *left,const Entity *right)
+{
+    if (present(left)!=present(right)) return false;
+    if (!present(left)) return true;
+    size_t count=entity_nominal_count(left);
+    if (count!=entity_nominal_count(right) || left->relation!=right->relation ||
+        left->outer_count!=right->outer_count || left->definite_reference!=right->definite_reference ||
+        !same_slice_occurrence(entity_source(left),entity_source(right))) return false;
+    for (size_t i=0;i<count;++i)
+        if (entity_relation(left,i) != entity_relation(right,i)) return false;
+    return true;
+}
+
 static int clause_evidence_compare(ClauseEvidence left,ClauseEvidence right)
 {
     if (left.roles!=right.roles) return left.roles>right.roles ? 1 : -1;
@@ -2562,12 +2585,40 @@ static int clause_evidence_compare(ClauseEvidence left,ClauseEvidence right)
 }
 
 static bool same_clause_candidate(const Clause *a, const Clause *b) {
-    return a->verb == b->verb && a->predicate == b->predicate && a->quality == b->quality &&
+    if (a->verb != b->verb || a->predicate != b->predicate || a->quality != b->quality ||
+        a->state_word != b->state_word || a->predicative_sense != b->predicative_sense ||
+        !same_entity_candidate(&a->subject,&b->subject) || !same_entity_candidate(&a->object,&b->object) ||
+        !same_entity_candidate(&a->location,&b->location) || !same_entity_candidate(&a->site,&b->site) ||
+        a->argument_count != b->argument_count) return false;
+    for (size_t i=0;i<a->argument_count;++i) {
+        size_t j=0;
+        while (j<b->argument_count && b->arguments[j].role!=a->arguments[i].role) ++j;
+        if (j==b->argument_count ||
+            !same_entity_candidate(&a->arguments[i].entity,&b->arguments[j].entity)) return false;
+    }
+    return same_optional_text(a->site_link,b->site_link) &&
+           same_optional_text(a->passive_participle,b->passive_participle) &&
+           same_optional_text(a->topic_location_particle,b->topic_location_particle) &&
+           same_optional_text(a->location_marker,b->location_marker) &&
+           same_slice_occurrence(a->finite_surface,b->finite_surface) &&
+           same_slice_occurrence(a->time_surface,b->time_surface) &&
+           same_slice_occurrence(a->interaction_subject,b->interaction_subject) &&
+           same_slice_occurrence(a->interaction_object,b->interaction_object) &&
+           same_slice_occurrence(a->interaction_counterpart,b->interaction_counterpart) &&
            a->state_aspect == b->state_aspect && a->place == b->place &&
-           a->placement_subject_types == b->placement_subject_types && a->tense == b->tense &&
-           a->negative == b->negative && a->mood == b->mood && a->ability == b->ability &&
-           a->progressive == b->progressive && a->perfect == b->perfect &&
-           a->verbal_kind == b->verbal_kind;
+           a->locative == b->locative && a->placement_subject_types == b->placement_subject_types &&
+           a->time == b->time && a->tense == b->tense && a->mood == b->mood &&
+           a->adjunct == b->adjunct && a->negative == b->negative &&
+           a->site_topic == b->site_topic && a->verbal_kind == b->verbal_kind &&
+           a->stated_location == b->stated_location && a->stated_site == b->stated_site &&
+           a->ability == b->ability && a->progressive == b->progressive && a->perfect == b->perfect &&
+           a->future_auxiliary == b->future_auxiliary && a->fronted_time == b->fronted_time &&
+           a->fronted_site == b->fronted_site && a->temporal_evidence == b->temporal_evidence &&
+           a->ambiguous_tense == b->ambiguous_tense && a->explicit_hypothesis == b->explicit_hypothesis &&
+           a->time_question == b->time_question && a->reason_question == b->reason_question &&
+           a->manner_question == b->manner_question && a->manner == b->manner &&
+           a->predicative_aspect == b->predicative_aspect &&
+           a->predicative_unbound == b->predicative_unbound;
 }
 
 static bool same_verb_predicate(const Verb *left,const Verb *right) {
@@ -3677,7 +3728,7 @@ static unsigned unbound_japanese_argument_role(const ArgumentRelation *relation)
     return relation->role;
 }
 
-static bool japanese_arguments(Slice s, Clause *c) {
+static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, bool ambiguous_initial_site) {
     s = trim(s);
     if (c->interaction_activity && c->mood==QUESTION && !c->time_question &&
         !c->reason_question && !c->manner_question) {
@@ -3688,10 +3739,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
             trial.time_question=question==DIALOGUE_WH_TIME;
             trial.reason_question=question==DIALOGUE_WH_REASON;
             trial.manner_question=question==DIALOGUE_WH_MANNER;
-            if (japanese_arguments(rest,&trial)) {
-                *c=trial;
-                return true;
-            }
+            if (japanese_arguments_search(rest,&trial,choice,ambiguous_initial_site)) return true;
         }
     }
     if (!s.bytes) {
@@ -3701,7 +3749,11 @@ static bool japanese_arguments(Slice s, Clause *c) {
             if (!japanese_entity(slice(speaker,sizeof(speaker)-1u),false,true,c,&inferred)) return false;
             c->subject = inferred;
         }
-        return clause_roles_match(c);
+        if (!clause_roles_match(c) ||
+            (ambiguous_initial_site && !present(&c->subject) && !present(&c->object) &&
+             !c->adjunct && !c->time && !c->manner)) return false;
+        clause_choice_consider(choice,c);
+        return true;
     }
     if (!c->verb && !c->semantic_roles) return false;
     if (c->aspectual && !c->time) {
@@ -3712,6 +3764,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
                 if (width > longest && particle_at(s,0,times[i].ja)) longest = width;
             }
         }
+        bool found = false;
         for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
             Slice rest = s;
             size_t width = strlen(times[i].ja);
@@ -3722,10 +3775,9 @@ static bool japanese_arguments(Slice s, Clause *c) {
             Clause trial = *c;
             trial.time = (Time)i;
             if (c->observations || c->interaction_activity) trial.time_surface = slice(s.text,width);
-            if (!japanese_arguments(rest,&trial)) continue;
-            *c = trial;
-            return true;
+            if (japanese_arguments_search(rest,&trial,choice,ambiguous_initial_site)) found = true;
         }
+        if (found) return true;
     }
     if (c->observations && !c->negative && c->finite_surface.bytes) {
         static const struct { const char *text; bool dialogue; } degree[] = {
@@ -3735,7 +3787,11 @@ static bool japanese_arguments(Slice s, Clause *c) {
         for (size_t i = 0; i < sizeof(degree)/sizeof(*degree); ++i) {
             if ((degree[i].dialogue && !c->interaction_activity) || !exact(s,degree[i].text)) continue;
             c->finite_surface = slice(s.text,(size_t)(c->finite_surface.text-s.text)+c->finite_surface.bytes);
-            return clause_roles_match(c);
+            if (!clause_roles_match(c) ||
+                (ambiguous_initial_site && !present(&c->subject) && !present(&c->object) &&
+                 !c->adjunct && !c->time && !c->manner)) return false;
+            clause_choice_consider(choice,c);
+            return true;
         }
     }
     if (c->extended && !c->manner && !c->negative) {
@@ -3746,10 +3802,8 @@ static bool japanese_arguments(Slice s, Clause *c) {
         if (manner) {
             Clause trial = *c;
             trial.manner = manner;
-            if (japanese_arguments(after_japanese_constituent(rest,&trial),&trial)) {
-                *c = trial;
-                return true;
-            }
+            if (japanese_arguments_search(after_japanese_constituent(rest,&trial),&trial,choice,
+                                          ambiguous_initial_site)) return true;
         }
     }
     static const ArgumentRelation position_particles[] = {
@@ -3760,6 +3814,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
     size_t count = c->place ? sizeof(position_particles)/sizeof(*position_particles) :
                              sizeof(argument_relations)/sizeof(*argument_relations);
     Verb frame = verb_argument_frame(c);
+    bool found = false;
     for (size_t i = 0; i < count; ++i) {
         const ArgumentRelation *p = &particles[i];
         unsigned role = c->unbound_predicate_arguments ? unbound_japanese_argument_role(p) :
@@ -3783,7 +3838,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
                     clause_has_argument(c,role))) continue;
         for (size_t at = 1; at < s.bytes; ++at) {
             Entity argument = {0};
-            bool ambiguous_initial_site = false;
+            bool ambiguous_site = false;
             if (!p->japanese || !particle_at(s,at,p->japanese)) continue;
             Slice raw = trim(slice(s.text,at));
             size_t after = at+strlen(p->japanese);
@@ -3795,7 +3850,7 @@ static bool japanese_arguments(Slice s, Clause *c) {
                     (c->place && i == 0)) continue;
                 /* Decide whether clause-initial そこで is locative after the
                    following arguments have been parsed. */
-                ambiguous_initial_site = role == ARG_SITE && !present(&c->subject) &&
+                ambiguous_site = role == ARG_SITE && !present(&c->subject) &&
                     !present(&c->object) && !c->adjunct && !c->time && !c->manner;
                 trial.locative = site ? LOCATIVE_SITE : LOCATIVE_LOCATION;
             } else if (c->dialogue_references && role == ARG_DIRECT && japanese_dialogue_reference(raw,NULL)) {
@@ -3825,15 +3880,17 @@ static bool japanese_arguments(Slice s, Clause *c) {
                 after += strlen("は");
             }
             Slice rest = after_japanese_constituent(slice(s.text+after,s.bytes-after),&trial);
-            if (japanese_arguments(rest,&trial)) {
-                if (ambiguous_initial_site && !present(&trial.subject) && !present(&trial.object) &&
-                    !trial.adjunct && !trial.time && !trial.manner) continue;
-                *c = trial;
-                return true;
-            }
+            if (japanese_arguments_search(rest,&trial,choice,
+                                          ambiguous_initial_site || ambiguous_site)) found = true;
         }
     }
-    return false;
+    return found;
+}
+
+static bool japanese_arguments(Slice s, Clause *c) {
+    ClauseChoice choice = {0};
+    if (!japanese_arguments_search(s,c,&choice,false)) return false;
+    return clause_choice_result(&choice,c);
 }
 
 static bool japanese_participants(Slice s, const Clause *shared, Clause *c) {
