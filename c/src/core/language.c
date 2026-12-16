@@ -5338,6 +5338,14 @@ struct MdLanguageDiscourse {
 };
 typedef MdLanguageDiscourse Discourse;
 
+static bool parse_bilingual_in_context(Slice source, const MdLanguageOptions *options,
+                                      const Discourse *discourse, bool *english, Sentence *sentence) {
+    if (!options) return false;
+    MdLanguageOptions contextual = *options;
+    contextual.discourse_context = options->discourse ? discourse : NULL;
+    return parse_bilingual_sentence(source,&contextual,english,sentence);
+}
+
 static unsigned referent_kind(const Entity *entity) {
     const Pronoun *p = entity->head.anaphoric_surface ? entity->head.anaphoric_surface : entity->head.pronoun;
     if (p && p != &pronouns[P_IT] && p != &pronouns[P_THEY]) return REFERENT_PERSON;
@@ -6842,10 +6850,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                                     const Discourse *discourse, bool *english, ReferenceUse *used,
                                     Sentence *sentence) {
     if (!options) return false;
-    MdLanguageOptions contextual_options = *options;
-    contextual_options.discourse_context = options->discourse ? discourse : NULL;
-    options = &contextual_options;
-    bool parsed = parse_bilingual_sentence(source,options,english,sentence);
+    bool parsed = parse_bilingual_in_context(source,options,discourse,english,sentence);
     size_t marker = 0;
     Slice trimmed = trim(source);
     int source_hint = md_language_locale_hint(trimmed.text,trimmed.bytes);
@@ -6863,7 +6868,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         if (link != MD_LANGUAGE_LINK_NONE) {
             bool trial_english = false;
             sentence->count = 0;
-            if (parse_bilingual_sentence(parse_source,options,&trial_english,sentence) &&
+            if (parse_bilingual_in_context(parse_source,options,discourse,&trial_english,sentence) &&
                 trial_english == source_english) {
                 *english = trial_english;
                 used->transition = slice(source.text,marker);
@@ -9856,7 +9861,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
     Sentence sentence;
     MdLanguageOptions structural = *options;
     structural.opaque_nouns = true;
-    if (!parse_bilingual_sentence(original,&structural,&english,&sentence)) return false;
+    if (!parse_bilingual_in_context(original,&structural,discourse,&english,&sentence)) return false;
     const SentenceNode *root = &sentence.nodes[0];
     MdLanguageLink continuation=partial_translation_link(root->join,options->partial_disjunctions);
     if (root->grouped || continuation == MD_LANGUAGE_LINK_NONE) return false;
