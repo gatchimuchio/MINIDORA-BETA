@@ -149,6 +149,46 @@ static void write_label(MdWriter *w, const char *value, bool english, const Loca
     write_display(w,localized_label(value,english,labels,length),DISPLAY_INLINE,false);
 }
 
+static const LocalLabel language_term_roles[] = {
+    {"主体","subject"}, {"対象","object"}, {"相手","recipient"}, {"着点","destination"},
+    {"活動場所","activity location"}, {"所在","location"}, {"連体参照","adnominal reference"},
+    {"話題","topic"}, {"会話相手","interlocutor"}, {"情報源","source"}
+};
+
+static bool write_language_term_groups(MdWriter *w, const MdJson *j, int block, bool english) {
+    static const struct { const char *field, *ja, *en; } groups[] = {
+        {"未変換語","未変換語","untranslated terms"},
+        {"語義未確定","語義未確定","unresolved senses"}
+    };
+    bool opened = false;
+    for (size_t group = 0; group < sizeof groups / sizeof *groups; ++group) {
+        int terms = md_json_get(j,block,groups[group].field);
+        if (terms < 0) continue;
+        if (!node_is(j,terms,MD_JSON_ARRAY)) return false;
+        int item = j->nodes[terms].child;
+        if (item < 0) continue;
+        md_write(w,opened ? (english ? ", " : "、") : (english ? " (" : "（"));
+        write_display(w,english ? groups[group].en : groups[group].ja,DISPLAY_INLINE,false);
+        md_write(w,english ? ": " : "：");
+        bool first = true;
+        for (; item >= 0; item = j->nodes[item].next) {
+            const char *role = string_field(j,item,"役割");
+            const char *term = string_field(j,item,"原語");
+            if (!role || !term || !*term) return false;
+            if (!first) md_write(w,english ? ", " : "、");
+            first = false;
+            write_label(w,role,english,language_term_roles,
+                        sizeof language_term_roles / sizeof *language_term_roles);
+            md_write(w,english ? " \"" : "「");
+            write_display(w,term,DISPLAY_INLINE,false);
+            md_write(w,english ? "\"" : "」");
+        }
+        opened = true;
+    }
+    if (opened) md_write(w,english ? ")" : "）");
+    return w->ok;
+}
+
 static const LocalLabel evidence_labels[] = {
     {"観測","observed"}, {"資料記載","stated in source"}, {"導出","derived"}, {"推定","estimated"},
     {"仮定","assumed"}, {"未知","unknown"}, {"確定","confirmed"}, {"未確認","unverified"}
@@ -835,25 +875,7 @@ static bool write_block(MdWriter *w, const MdJson *j, int block, bool english, u
         if (!text) return false;
         if (!strcmp(type,"部分文")) md_write(w,english ? "[Partial translation] " : "［部分訳］ ");
         write_display(w,text,DISPLAY_PROSE,false);
-        int uncertain = md_json_get(j,block,"語義未確定");
-        if (uncertain >= 0) {
-            if (j->nodes[uncertain].kind != MD_JSON_ARRAY) return false;
-            int item = j->nodes[uncertain].child;
-            if (item >= 0) {
-                md_write(w,english ? " (meaning unresolved: " : "（語義未確定：");
-                bool first = true;
-                for (; item >= 0; item = j->nodes[item].next) {
-                    const char *term = string_field(j,item,"原語");
-                    if (!term) return false;
-                    if (!first) md_write(w,english ? ", " : "、");
-                    first = false;
-                    md_write(w,english ? "\"" : "「");
-                    write_display(w,term,DISPLAY_INLINE,false);
-                    md_write(w,english ? "\"" : "」");
-                }
-                md_write(w,english ? ")" : "）");
-            }
-        }
+        if (!write_language_term_groups(w,j,block,english)) return false;
         return w->ok;
     }
     if (!strcmp(type,"ラベル")) {
