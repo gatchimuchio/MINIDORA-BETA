@@ -248,7 +248,7 @@ bool md_language_wh_question(const char *source, size_t bytes,
 
 #define MD_LANGUAGE_MEANING_NOMINALS 8
 #define MD_LANGUAGE_MEANING_ANCHORS 40
-#define MD_LANGUAGE_MEANING_QUANTITIES 12
+#define MD_LANGUAGE_MEANING_QUANTITIES 16
 
 typedef struct {
     unsigned role, nominal;
@@ -258,6 +258,7 @@ typedef struct {
 typedef struct {
     char amount[192];
     char unit[64], unit_text[64];
+    size_t source_begin, source_end;
     unsigned role, nominal, ordinal;
     bool has_unit, unit_known;
 } MdLanguageMeaningQuantity;

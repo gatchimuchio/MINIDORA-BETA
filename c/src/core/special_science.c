@@ -1,5 +1,6 @@
 #include "special_science.h"
 #include "chat.h"
+#include "meaning_quantity.h"
 #include "relation.h"
 #include "science_formula.h"
 #include "senses.h"
@@ -2102,6 +2103,7 @@ typedef struct {
     ChoiceDimension dimension;
     const char *unit;
     const char *begin, *value_end, *end;
+    unsigned role, nominal, ordinal;
 } ChoiceNumber;
 
 typedef struct {
@@ -2565,7 +2567,29 @@ static size_t choice_observations_bounded(ScienceSpan question,ChoiceNumber *num
 
 static size_t choice_observations(ScienceSpan question,ChoiceNumber *numbers)
 {
-    return choice_observations_bounded(question,numbers,SCIENCE_CHOICE_NUMBERS,false);
+    size_t bytes=(size_t)(question.end-question.begin);
+    MdLanguageMeaning meaning={0},parsed={0};
+    if (md_language_comparison_meaning_with_verb_roles(question.begin,bytes,&parsed)) meaning=parsed;
+    if (!md_meaning_collect_quantities(NULL,question.begin,bytes,&meaning) ||
+        !meaning.quantities_complete) return 0;
+    for (size_t i=0;i<meaning.quantity_count;++i) {
+        if (i==SCIENCE_CHOICE_NUMBERS) return 0;
+        const MdLanguageMeaningQuantity *quantity=&meaning.quantities[i];
+        if (quantity->source_begin>=bytes || quantity->source_end>bytes ||
+            quantity->source_begin>=quantity->source_end) return 0;
+        ScienceSpan source={question.begin+quantity->source_begin,question.end};
+        ChoiceNumber number={0};
+        if (!choice_number(&source,&number,false)) return 0;
+        int same=0;
+        if (!md_math_compare_literals(number.value.text,strlen(number.value.text),
+                                      quantity->amount,strlen(quantity->amount),&same) || same!=0)
+            return 0;
+        number.role=quantity->role;
+        number.nominal=quantity->nominal;
+        number.ordinal=quantity->ordinal;
+        numbers[i]=number;
+    }
+    return meaning.quantity_count;
 }
 
 static bool assume_exponential_waiting(ScienceSpan question)
