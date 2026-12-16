@@ -13000,6 +13000,17 @@ static const SpecializedCapability *select_specialized(const MdJson *j, int name
     return NULL;
 }
 
+static MdStatus evaluate_registered_capability(const SpecializedCapability *capability,
+                                                const RequestContext *ctx,const MdJson *j,int op,
+                                                DecisionDetails *details,MdMathResult *result,
+                                                const char **reason)
+{
+    if (!capability || !capability->contract || !capability->evaluate || !ctx ||
+        !ctx->input_profile || !j || op<0 || !details || !result || !reason)
+        return MD_REJECTED;
+    return capability->evaluate(ctx,j,op,details,result,reason);
+}
+
 static const SpecializedCapability *specialized_by_id(const char *id)
 {
     if (!id) return NULL;
@@ -13051,7 +13062,7 @@ static MdStatus evaluate_registered_science_question(const RequestContext *ctx,
         field(&request,body,"目的"),field(&request,body,"対象"),ctx->input_profile,&recognized);
     if (!capability || !recognized) return MD_ERROR;
     details->capability=capability;
-    MdStatus status=capability->evaluate(ctx,&request,op,details,result,reason);
+    MdStatus status=evaluate_registered_capability(capability,ctx,&request,op,details,result,reason);
     if (status==MD_REJECTED) {
         *reason="ANALYSIS_INPUT_INVALID";
         return MD_OK;
@@ -13156,7 +13167,8 @@ static MdStatus goal_execute_capability(void *context,MdGoalStorage *storage,con
                     nested.answer=nested_request.answer;
                     nested.answer_origin=nested_request.answer_origin;
                     const char *nested_reason=NULL;
-                    MdStatus status=capability->evaluate(&nested_request,&input,operation,&nested,&answer,&nested_reason);
+                    MdStatus status=evaluate_registered_capability(capability,&nested_request,&input,operation,
+                                                                    &nested,&answer,&nested_reason);
                     if (status==MD_REJECTED) {
                         state="適用外";failure="GOAL_CAPABILITY_INAPPLICABLE";
                     } else if (status!=MD_OK) return status;
@@ -13238,7 +13250,7 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
     bool generic_attempted=false;
     if (extraction && generic) {
         *reason=NULL;
-        status=generic->evaluate(ctx,j,op,details,result,reason);
+        status=evaluate_registered_capability(generic,ctx,j,op,details,result,reason);
         generic_attempted=true;
         if (status!=MD_REJECTED &&
             (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))) {
@@ -13259,7 +13271,8 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
             continuation_op=field(&saved,0,"操作");
             if (continuation_op<0) return MD_ERROR;
         }
-        status=continuation->evaluate(ctx,continuation_input,continuation_op,details,result,reason);
+        status=evaluate_registered_capability(continuation,ctx,continuation_input,continuation_op,
+                                              details,result,reason);
         if (status!=MD_REJECTED &&
             (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE"))) {
             if (status==MD_OK) details->capability=continuation;
@@ -13270,7 +13283,7 @@ static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const Md
     if (!generic) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
     if (generic_attempted) { *reason="CONTEXT_SELECTION_NOT_APPLICABLE"; return MD_OK; }
     *reason=NULL;
-    status=generic->evaluate(ctx,j,op,details,result,reason);
+    status=evaluate_registered_capability(generic,ctx,j,op,details,result,reason);
     if (status==MD_OK && (!*reason || strcmp(*reason,"CONTEXT_SELECTION_NOT_APPLICABLE")))
         details->capability=generic;
     return status;
@@ -18814,7 +18827,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         } else if (natural_message_reply) {
             return resume_natural_message(context,&pending_message,decision,change);
         } else {
-            MdStatus evaluated = specialized->evaluate(context,j,op,&details,&converted,&reason);
+            MdStatus evaluated = evaluate_registered_capability(specialized,context,j,op,
+                                                                 &details,&converted,&reason);
             if (evaluated != MD_OK) return evaluated;
             change->track_judgment = true;
             if (converted.adopted) {
