@@ -8120,14 +8120,6 @@ static bool role_edit_clause_matches(const Clause *candidate, const Clause *ques
                                      unsigned edited_role, const Discourse *discourse,
                                      bool match_polarity);
 
-static bool factual_clause_path(const Sentence *sentence, size_t index, size_t target) {
-    const SentenceNode *node=&sentence->nodes[index];
-    if (node->join==JOIN_NONE) return index==target && node->mood==STATEMENT;
-    if (!factual_relation(sentence,node)) return false;
-    return factual_clause_path(sentence,node->first,target) ||
-           factual_clause_path(sentence,node->second,target);
-}
-
 static bool sentence_contains_node(const Sentence *sentence, size_t root, size_t target) {
     if (root>=sentence->count || target>=sentence->count) return false;
     if (root==target) return true;
@@ -8135,6 +8127,61 @@ static bool sentence_contains_node(const Sentence *sentence, size_t root, size_t
     return node->join!=JOIN_NONE &&
            (sentence_contains_node(sentence,node->first,target) ||
             sentence_contains_node(sentence,node->second,target));
+}
+
+typedef struct {
+    const SentenceNode *condition;
+    const char *relation_id;
+} FactualClauseContext;
+
+static bool factual_clause_context(const Sentence *sentence,size_t index,size_t target,
+                                   FactualClauseContext *context) {
+    if (!sentence || !context || index>=sentence->count || target>=sentence->count) return false;
+    const SentenceNode *node=&sentence->nodes[index];
+    if (node->join==JOIN_NONE) return index==target && node->mood==STATEMENT;
+    if (node->first>=sentence->count || node->second>=sentence->count) return false;
+    bool in_first=sentence_contains_node(sentence,node->first,target);
+    bool in_second=sentence_contains_node(sentence,node->second,target);
+    if (in_first==in_second) return false;
+    if (node->join==JOIN_IF) {
+        const SentenceNode *condition=&sentence->nodes[node->first];
+        const char *relation=condition_relation_for_node(node);
+        if (node->mood!=STATEMENT || in_first || context->condition || !relation ||
+            condition->join!=JOIN_NONE || condition->mood!=STATEMENT ||
+            condition->opaque || condition->grouped) return false;
+        context->condition=condition;
+        context->relation_id=relation;
+        return factual_clause_context(sentence,node->second,target,context);
+    }
+    if (!factual_relation(sentence,node)) return false;
+    return factual_clause_context(sentence,in_first ? node->first : node->second,target,context);
+}
+
+static bool contextual_condition_matches(const MdLanguageContextualQuestion *question,
+                                         const FactualClauseContext *context,
+                                         const Discourse *discourse) {
+    if (!question || !context) return false;
+    if (!question->condition_relation_id) return !context->condition;
+    if (!question->condition_node || !context->condition || !context->relation_id ||
+        strcmp(question->condition_relation_id,context->relation_id)!=0) return false;
+    const SentenceNode *asked_node=question->condition_node;
+    const SentenceNode *actual_node=context->condition;
+    if (asked_node->join!=JOIN_NONE || asked_node->mood!=STATEMENT || asked_node->opaque ||
+        asked_node->grouped || actual_node->join!=JOIN_NONE || actual_node->mood!=STATEMENT ||
+        actual_node->opaque || actual_node->grouped) return false;
+    const Clause *asked=&asked_node->clause;
+    const Clause *actual=&actual_node->clause;
+    size_t asked_roles=0u, actual_roles=0u;
+    for (size_t i=0;i<clause_entity_count(asked);++i)
+        if (clause_entity_role(asked,i) && present(clause_entity_const(asked,i))) ++asked_roles;
+    for (size_t i=0;i<clause_entity_count(actual);++i)
+        if (clause_entity_role(actual,i) && present(clause_entity_const(actual,i))) ++actual_roles;
+    return !asked->ambiguous_tense && !actual->ambiguous_tense && asked_roles==actual_roles &&
+           actual->time==asked->time && actual->adjunct==asked->adjunct &&
+           actual->manner==asked->manner && actual->site_topic==asked->site_topic &&
+           actual->state_aspect==asked->state_aspect && actual->verbal_kind==asked->verbal_kind &&
+           actual->locative==asked->locative &&
+           role_edit_clause_matches(actual,asked,0u,discourse,true);
 }
 
 /* Causal trees keep the reason in the qualifier branch and the described
@@ -8462,8 +8509,11 @@ bool md_language_contextual_answer_with_question(
         remember_sentence(&candidate_context,&sentence,span,source_english,reference_identity(&used));
         for (size_t node_index=0;node_index<sentence.count;++node_index) {
             const SentenceNode *node=&sentence.nodes[node_index];
+            FactualClauseContext factual_context={0};
             if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped ||
-                !factual_clause_path(&sentence,0,node_index)) continue;
+                !factual_clause_context(&sentence,0,node_index,&factual_context) ||
+                !contextual_condition_matches(contextual_question,&factual_context,
+                                              &candidate_context)) continue;
             const Clause *candidate=&node->clause;
             Clause inherited_question={0};
             const Clause *current_asked=asked;
