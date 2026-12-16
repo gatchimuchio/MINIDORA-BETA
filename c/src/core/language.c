@@ -9838,8 +9838,8 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         bool parsed = parse_document_sentence(part->raw,options,context,&operand_english,&used,&sentence) &&
                       operand_english == english && sentence.nodes[0].mood == part->mood;
         bool exact = parsed && sentence_number_supported(&sentence,presentation.english);
+        if (!exact || piece->term_count) ++unresolved;
         if (!exact) {
-            ++unresolved;
             Discourse isolated = {0};
             if (!parse_partial_nominals(part->raw,options,context ? context : &isolated,
                                         &operand_english,&used,&sentence,piece) ||
@@ -9862,7 +9862,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         written += writer.len;
         ++generated;
         piece->resolved = true;
-        piece->analysis_complete = exact;
+        piece->analysis_complete = exact && !piece->term_count;
         piece->has_proper_name = sentence_has_proper_name(&sentence);
         piece->unexpressed_agent = sentence_unexpressed_agent(&sentence);
         piece->antecedent = used.previous;
