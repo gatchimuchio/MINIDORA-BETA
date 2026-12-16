@@ -5697,7 +5697,7 @@ static const Referent *compatible_referent(const Discourse *discourse, const Ent
 }
 
 static const Referent *stated_referent(const Entity *entity, const Discourse *discourse,
-                                       bool english, RoleConstraint allowed);
+                                       bool english, RoleConstraint allowed, unsigned role);
 
 static bool contextual_role_supported(const Clause *clause, size_t role) {
     const Discourse *discourse = clause ? clause->discourse_context : NULL;
@@ -5711,7 +5711,8 @@ static bool contextual_role_supported(const Clause *clause, size_t role) {
         return compatible_referent(discourse,reference,exclude,allowed,
                                    clause_entity_role(clause,role)) != NULL;
     }
-    return stated_referent(reference,discourse,!reference->head.japanese_source,allowed) != NULL;
+    return stated_referent(reference,discourse,!reference->head.japanese_source,allowed,
+                           clause_entity_role(clause,role)) != NULL;
 }
 
 static void include_reference(MdChatSpan *reference, MdChatSpan source) {
@@ -5919,11 +5920,12 @@ static bool select_sense(Nominal *e, RoleConstraint allowed, bool english, bool 
 }
 
 static const Referent *stated_referent(const Entity *e, const Discourse *discourse,
-                                       bool english, RoleConstraint allowed) {
+                                       bool english, RoleConstraint allowed, unsigned role) {
     if (!discourse || !e->head.candidates.count || e->head.possessor ||
         (e->head.determiner != DET_DEFINITE && e->head.determiner != DET_THIS && e->head.determiner != DET_THAT))
         return NULL;
     const Referent *match = NULL;
+    bool matched_role = false;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *prior = &discourse->items[i];
         const MdSense *sense = prior->entity.head.sense;
@@ -5938,8 +5940,11 @@ static const Referent *stated_referent(const Entity *e, const Discourse *discour
             if (english ? fold(a) != fold(b) : a != b) break;
         }
         if (pos != raw.bytes) continue;
-        if (match) return NULL;
-        match = prior;
+        bool same_role = role && !(role&(role-1u)) && (prior->roles&role);
+        if (!match || (same_role && !matched_role)) {
+            match = prior;
+            matched_role = same_role;
+        } else if (same_role == matched_role) return NULL;
     }
     return match;
 }
@@ -6712,7 +6717,8 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
                 !hold_nominal_label(&entity->head,allowed[role],term_role(c,role),node->raw,used))
                 return false;
         } else if (!selected) {
-            const Referent *known = stated_referent(entity,discourse,source_english,allowed[role]);
+            const Referent *known = stated_referent(entity,discourse,source_english,allowed[role],
+                                                     clause_entity_role(c,role));
             if (!known) return false;
             entity->head.sense = known->entity.head.sense;
             entity->head.sense_established = true;
