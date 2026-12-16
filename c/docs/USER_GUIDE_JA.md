@@ -10,7 +10,7 @@ Visual Studio 2022 Build ToolsとWindows SDKで実行物をビルドし、NSIS 3
 c\package\windows\build.cmd
 ```
 
-インストーラは `c\dist\MINIDORA-C-0.1.0-dev.C90-<SOURCE_SHORT>-Setup.exe` に生成されます。`SOURCE_SHORT` はコミット済みソースSHAの先頭12桁です。実行物は `bin`、同梱の知識JSONLと索引は `data\knowledge` に入り、利用案内と出典表示も同梱されます。スタートメニューのショートカットが通常の起動口です。会話は `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` に保存され、次回も同じファイルから再開します。
+インストーラは `c\dist\MINIDORA-C-0.1.0-dev.C90-<SOURCE_SHORT>-Setup.exe` に生成されます。`SOURCE_SHORT` はコミット済みソースSHAの先頭12桁です。実行物は `bin`、同梱の知識JSONLと索引は `data\knowledge` に入り、利用案内と出典表示も同梱されます。スタートメニューのショートカットが通常の起動口です。既定の主体・会話では `%LOCALAPPDATA%\MINIDORA-C-BETA\state\local\default.jsonl` に保存され、ショートカットとコマンドラインの既定起動で同じ会話を再開します。
 
 インストール完了画面から、その保存先を使ってCLIを起動できます。
 
@@ -21,10 +21,10 @@ c\package\windows\build.cmd
 リポジトリ直下から:
 
 ```powershell
-.\c\build\minidora.exe --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
+.\c\build\minidora.exe
 ```
 
-Ctrl+Cまたは標準入力の終了で閉じます。同じ `--state` を付けて再起動すると会話を再開します。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。対応する旧Rust SQLiteファイルまたは `state.sqlite3` を含む状態ディレクトリは、継承履歴として読み取り専用で開きます。新しいCのターンは隣接する別JSONLへ保存し、元DBとblobは変更しません。未対応・破損状態は元を変更せず拒否し、インプレース移行はしません。
+Ctrl+Cまたは標準入力の終了で閉じます。既定の会話は `%LOCALAPPDATA%\MINIDORA-C-BETA\state\local\default.jsonl` に保存され、同じコマンドで再起動すると再開します。明示的に保存先を選ぶ場合は `--state` を指定してください。英語出力は `--lang en`、日本語出力は `--lang ja` です。`--help` に利用可能な入口を表示します。対応する旧Rust SQLiteファイルまたは `state.sqlite3` を含む状態ディレクトリは、継承履歴として読み取り専用で開きます。新しいCのターンは隣接する別JSONLへ保存し、元DBとblobは変更しません。未対応・破損状態は元を変更せず拒否し、インプレース移行はしません。
 
 Windowsの対話CLIでは、起動時に `--asr-assets DIR` を指定すると `/listen WAV_PATH` でWAVを送信できます。`/record [秒]` は既定のマイクから1～10秒（既定5秒）をメモリ上に録音し、`/record send` で既存の音声認識・会話経路へ送り、`/record off` で破棄します。
 
@@ -33,7 +33,7 @@ Windowsの対話CLIでは、起動時に `--asr-assets DIR` を指定すると `
 一人用のローカル入口:
 
 ```powershell
-.\c\build\minidora.exe --browser --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
+.\c\build\minidora.exe --browser --state "$env:LOCALAPPDATA\MINIDORA-C-BETA\state\local\default.jsonl"
 ```
 
 表示されたloopback URLを開きます。CLIと同じ保存会話を使い、プロセス終了で待受を停止します。画面からUTF-8テキスト、CSV、PDF、XLSX、PNG、JPEGを最大8件・合計2 MiBまで添付できます。添付はCLIと同じC文書読取器・会話コアに渡します。画像OCRには起動時の `--ocr-assets` 指定が必要です。ホスト型プレビューでは添付を受け付けません。リモート接続も提供しません。

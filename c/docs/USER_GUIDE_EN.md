@@ -10,7 +10,7 @@ Build the installer from a Windows developer prompt with Visual Studio 2022 Buil
 c\package\windows\build.cmd
 ```
 
-The installer is written to `c\dist\MINIDORA-C-0.1.0-dev.C90-<SOURCE_SHORT>-Setup.exe`, where `SOURCE_SHORT` is the first 12 characters of the committed source SHA. It installs the executable under `bin`, the bundled knowledge JSONL and index under `data\knowledge`, the source notices, and these guides. Its Start-menu shortcut is the normal entry point. The shortcut stores the conversation in `%LOCALAPPDATA%\MINIDORA\conversation.jsonl` and resumes that file on the next launch.
+The installer is written to `c\dist\MINIDORA-C-0.1.0-dev.C90-<SOURCE_SHORT>-Setup.exe`, where `SOURCE_SHORT` is the first 12 characters of the committed source SHA. It installs the executable under `bin`, the bundled knowledge JSONL and index under `data\knowledge`, the source notices, and these guides. Its Start-menu shortcut is the normal entry point. The default actor and conversation use `%LOCALAPPDATA%\MINIDORA-C-BETA\state\local\default.jsonl`; the shortcut and a default command-line launch resume the same conversation.
 
 The finish page can start the CLI with that same state file immediately after installation.
 
@@ -21,10 +21,10 @@ For a source build, install Visual Studio 2022 Build Tools with the C++ workload
 From the repository root:
 
 ```powershell
-.\c\build\minidora.exe --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
+.\c\build\minidora.exe
 ```
 
-Exit with Ctrl+C or end standard input. Start the same command again with the same `--state` path to resume. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A supported legacy Rust SQLite file or state root containing `state.sqlite3` is opened read-only as inherited history. New C turns use an adjacent JSONL sidecar; the original database and blobs are not modified. Unsupported or damaged stores are refused without modification, and no in-place migration is performed.
+Exit with Ctrl+C or end standard input. The default conversation is stored at `%LOCALAPPDATA%\MINIDORA-C-BETA\state\local\default.jsonl` and resumes when you run the same command again. Pass `--state` to choose a different path. Use `--lang en` for English output or `--lang ja` for Japanese output. `--help` lists supported entry options. A supported legacy Rust SQLite file or state root containing `state.sqlite3` is opened read-only as inherited history. New C turns use an adjacent JSONL sidecar; the original database and blobs are not modified. Unsupported or damaged stores are refused without modification, and no in-place migration is performed.
 
 On the interactive Windows CLI, pass `--asr-assets DIR` at startup to enable `/listen WAV_PATH`. `/record [seconds]` captures 1–10 seconds (5 by default) from the default microphone and stages the buffer in memory; `/record send` passes it through the existing voice-recognition and conversation path, and `/record off` discards it.
 
@@ -33,7 +33,7 @@ On the interactive Windows CLI, pass `--asr-assets DIR` at startup to enable `/l
 For one local user, start:
 
 ```powershell
-.\c\build\minidora.exe --browser --state "$env:LOCALAPPDATA\MINIDORA\conversation.jsonl"
+.\c\build\minidora.exe --browser --state "$env:LOCALAPPDATA\MINIDORA-C-BETA\state\local\default.jsonl"
 ```
 
 Open the printed loopback URL. This mode binds only to `127.0.0.1`, uses the same saved conversation as the CLI, and stops with the process. The page accepts up to eight UTF-8 text, CSV, PDF, XLSX, PNG, or JPEG attachments with 2 MiB total raw input. Attachments use the same C document reader and session core as the CLI. Image OCR requires `--ocr-assets` at startup. Hosted preview does not accept attachments, and remote connections are not provided.
