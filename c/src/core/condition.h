@@ -26,7 +26,7 @@ typedef struct {
     char unit[MD_CONDITION_UNIT_ID_LIMIT + 1u];
 } MdConditionValue;
 
-/* Presence and typed numeric value are independent. UNKNOWN presence is not
+/* Presence and numeric comparability are independent. UNKNOWN presence is not
    absence. A false callback result means the lookup itself failed. */
 typedef bool (*MdConditionResolve)(void *context, const char *type, const char *id,
                                   size_t id_len, MdConditionValue *value);

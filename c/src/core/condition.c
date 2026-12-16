@@ -228,8 +228,25 @@ bool md_condition_value_from_json(const MdJson *j,int index,MdConditionValue *ou
 {
     if (!j || j->count>MD_JSON_NODES || !out) return false;
     Term term;
-    if (!read_numeric_value(j,index,true,&term)) return false;
-    *out=term;
+    if (read_numeric_value(j,index,true,&term)) {
+        *out=term;
+        return true;
+    }
+    int type=md_json_get(j,index,"種別");
+    if (string_is(j,type,"概念")) {
+        if (!object_size(j,index,2)) return false;
+        int id=md_json_get(j,index,"識別");
+        if (!kind_is(j,id,MD_JSON_STRING) ||
+            !md_identifier(j->nodes[id].text,j->nodes[id].text_len)) return false;
+    } else if (string_is(j,type,"定義")) {
+        if (!object_size(j,index,2)) return false;
+        int definition=md_json_get(j,index,"値");
+        if (!kind_is(j,definition,MD_JSON_STRING) || !j->nodes[definition].text_len ||
+            memchr(j->nodes[definition].text,'\0',j->nodes[definition].text_len)) return false;
+    } else {
+        return false;
+    }
+    *out=(Term){.presence=MD_TRUTH_TRUE};
     return true;
 }
 
