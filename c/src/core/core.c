@@ -15654,7 +15654,7 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
     const MdRecorded *record;
     while ((record=previous_active_record_in_topic(ctx->records,&cursor))) {
         if (record->kind!=MD_SAVE_JUDGMENT || !record->origin_wire) continue;
-        const char *wire=md_record_wire(record);
+        const char *wire=presented_judgment_wire(record);
         MdJson judgment,origin;
         if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
             !header(&judgment,"判断",record->id,ctx->scope)) return MD_ERROR;
@@ -15741,7 +15741,7 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
             if (history_bytes>=MD_TEXT_LIMIT) return MD_ERROR;
             history[history_bytes++]='\n';
             size_t result_begin=history_bytes;
-            const char *wire=md_record_wire(source->record);
+            const char *wire=presented_judgment_wire(source->record);
             MdJson saved;
             if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
                 !header(&saved,"判断",source->record->id,ctx->scope)) return MD_ERROR;
