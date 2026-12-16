@@ -18560,7 +18560,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool natural_message_ambiguous=false;
     if (context->input_profile->conversation_state && context->natural_input && !context->parts &&
         specialized && specialized->evaluate==evaluate_discourse &&
-        str_is(j,op_name,"会話文脈更新")) {
+        str_is(j,op_name,"会話文脈更新") &&
+        str_is(j,field(j,op,"発話行為"),"活動")) {
         size_t pending=find_questions(context,NULL,true,&pending_message,&details);
         natural_message_reply=pending==1u;
         natural_message_ambiguous=pending>1u;
