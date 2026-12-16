@@ -12342,6 +12342,7 @@ static bool condition_atom(ConditionParser *p, unsigned depth, size_t *out)
     bool jp_group = take_folded_phrase(c,"（");
     if (jp_group || take_folded_phrase(c,"("))
         return condition_logic(p,depth+1,true,out) && take_folded_phrase(c,jp_group ? "）" : ")");
+    (void)take_folded_phrase(c,"is");
     MdSurfaceConditionNode leaf = {0};
     if (take_folded_phrase(c,"exists")) {
         leaf.kind = MD_PREDICATE_EXISTS;
@@ -12377,6 +12378,12 @@ static bool condition_logic(ConditionParser *p, unsigned depth, bool disjunction
             !condition_append(p,(MdSurfaceConditionNode){.kind=disjunction ? MD_PREDICATE_OR : MD_PREDICATE_AND,
                                                          .left=*out,.right=right},out)) return false;
     }
+}
+
+static bool condition_question_suffix(Cursor *c)
+{
+    return take_folded_phrase(c,"でしょうか") || take_folded_phrase(c,"ですか") ||
+           take_folded_phrase(c,"か");
 }
 
 static bool condition_intent(Cursor *c, MdSurfaceSpan *quoted)
@@ -12416,8 +12423,9 @@ MdSurfaceConditionStatus md_surface_condition_profile(const char *text, size_t b
     Cursor c={.source=text,.tokens=tokens,.end=count,.enhanced=true,.profile=profile};
     if (c.end && c.tokens[c.end-1].kind == STOP) --c.end;
     MdSurfaceSpan quoted = {0};
-    if (!condition_intent(&c,&quoted)) return MD_SURFACE_NO_CONDITION;
-    if (quoted.end) {
+    bool registering=condition_intent(&c,&quoted);
+    if (!registering) c.at=0;
+    if (registering && quoted.end) {
         count=tokenize_versioned(text+quoted.begin,quoted.end-quoted.begin,tokens,true,
                                  profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,dialogue_r13,
                                  profile.c50_revision,profile.c70_revision,
@@ -12433,8 +12441,12 @@ MdSurfaceConditionStatus md_surface_condition_profile(const char *text, size_t b
         }
     }
     ConditionParser parser = {c,out};
-    if (!condition_logic(&parser,0,true,&out->root) || parser.cursor.at != parser.cursor.end)
-        return MD_SURFACE_INVALID_CONDITION;
+    if (!condition_logic(&parser,0,true,&out->root))
+        return registering ? MD_SURFACE_INVALID_CONDITION : MD_SURFACE_NO_CONDITION;
+    if (parser.cursor.at != parser.cursor.end &&
+        (!condition_question_suffix(&parser.cursor) || parser.cursor.at != parser.cursor.end))
+        return registering ? MD_SURFACE_INVALID_CONDITION : MD_SURFACE_NO_CONDITION;
+    out->register_condition=registering;
     return MD_SURFACE_CONDITION;
 }
 

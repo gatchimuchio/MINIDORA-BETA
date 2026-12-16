@@ -226,6 +226,7 @@ typedef struct {
 } MdSurfaceConditionNode;
 
 typedef struct {
+    bool register_condition;
     size_t count, root;
     MdSurfaceConditionNode nodes[MD_SURFACE_CONDITION_LIMIT];
 } MdSurfaceCondition;

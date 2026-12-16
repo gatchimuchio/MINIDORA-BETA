@@ -3443,6 +3443,16 @@ static char *render_body_with_report(const MdJson *j,int root,bool english,const
         return md_copy(english ? "Evidence for the condition is missing." : "条件の根拠が不足しているため保留しました。");
     if (!strcmp(reason,"CONDITION_CONFLICT"))
         return md_copy(english ? "Conflicting evidence prevents a decision." : "条件の根拠が競合しているため保留しました。");
+    if (!strcmp(reason,"CONDITION_EVALUATION_TRUE"))
+        return md_copy(english ? "Yes. The condition is satisfied." : "はい。条件は成立します。");
+    if (!strcmp(reason,"CONDITION_EVALUATION_FALSE"))
+        return md_copy(english ? "No. The condition is not satisfied." : "いいえ。条件は成立しません。");
+    if (!strcmp(reason,"CONDITION_EVALUATION_UNKNOWN"))
+        return md_copy(english ? "The evidence needed to evaluate the condition is missing." :
+                                 "条件を判断するための根拠が不足しています。");
+    if (!strcmp(reason,"CONDITION_EVALUATION_CONFLICT"))
+        return md_copy(english ? "Conflicting evidence prevents evaluating the condition." :
+                                 "条件に関する根拠が競合しています。");
     if (!strcmp(state,"回答確定")) {
         int result = md_json_get(j,body,"成果");
         const char *type = string_field(j,result,"種別");

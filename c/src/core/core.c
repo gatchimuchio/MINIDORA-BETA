@@ -18516,6 +18516,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool explicit_wait = false, invalid_wait = false;
     bool cancel = str_is(j,op_name,"取消");
     bool query = str_is(j,op_name,"関係照会");
+    bool condition_query = str_is(j,op_name,"条件評価");
+    int condition_expression = field(j,op,"式");
     bool hypotheses=(context->input_profile->surface.c70_revision >= 11) && str_is(j,op_name,"仮説候補");
     bool reply = str_is(j,op_name,"確認回答") && children(j,op) > 1;
     bool correction = str_is(j,op_name,"訂正") && children(j,op) > 1;
@@ -18580,6 +18582,12 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         relation.atom = field(j,op,"命題");
         if (!object_size(j,op,2) || !str_is(j,purpose,"関係の判断") ||
             !str_is(j,target,"命題") || !md_rel_goal_valid(j,relation.atom)) return MD_REJECTED;
+    } else if (condition_query) {
+        if (context->parts || !object_size(j,op,2) ||
+            !str_is(j,purpose,"条件評価") || !str_is(j,target,"条件式") ||
+            condition_expression<0 || children(j,conditions) || children(j,constraint))
+            return MD_REJECTED;
+        change->track_judgment=true;
     } else if (cancel) {
         if (context->parts) return MD_REJECTED;
         int id = field(j,op,"対象ID");
@@ -18696,6 +18704,8 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     for (size_t i = 0; i < explicit_count; ++i) if (!seen_prior[i]) return MD_REJECTED;
     MdTruth truth = MD_TRUTH_TRUE;
     Evaluation domain = {scope,records,count,operation != OP_UNKNOWN && have_bound ? args : NULL,{false}};
+    if (condition_query && !md_condition_eval(j,condition_expression,local_term,&domain,&truth))
+        return MD_REJECTED;
     size_t count_conditions = 0;
     bool replaced_condition = false;
     for (int i = j->nodes[conditions].child; i >= 0; i = j->nodes[i].next) {
@@ -18730,7 +18740,15 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     bool science_candidate=false;
     int64_t value;
     const int64_t *adopted_value = NULL;
-    if (!have_bound) {
+    if (condition_query) {
+        status = truth == MD_TRUTH_TRUE || truth == MD_TRUTH_FALSE ? "回答確定" : "確認待ち";
+        reason = truth == MD_TRUTH_TRUE ? "CONDITION_EVALUATION_TRUE" :
+                 truth == MD_TRUTH_FALSE ? "CONDITION_EVALUATION_FALSE" :
+                 truth == MD_TRUTH_CONFLICT ? "CONDITION_EVALUATION_CONFLICT" :
+                 "CONDITION_EVALUATION_UNKNOWN";
+        change->kind=MD_SAVE_JUDGMENT;
+        memcpy(change->id,jid,strlen(jid)+1);
+    } else if (!have_bound) {
         reason = details.context_ambiguous ? "CONTEXT_REFERENCE_AMBIGUOUS" :
                  details.context_missing ? "CONTEXT_REFERENCE_UNAVAILABLE" : "DEPENDENCY_UNAVAILABLE";
     } else if (truth == MD_TRUTH_FALSE) {

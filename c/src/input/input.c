@@ -1908,8 +1908,11 @@ static void write_condition_expression(MdWriter *w, const char *source,
 
 static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char *source, size_t n,
                                    const MdSurfaceCondition *condition, const char *version, MdInput *input) {
-    char oid[MD_ID_LIMIT+1], cid[MD_ID_LIMIT+1];
-    if (!md_make_id(oid,"origin",turn) || !md_make_id(cid,"condition",turn)) return MD_ERROR;
+    char oid[MD_ID_LIMIT+1], id[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
+    const char *record_kind=condition->register_condition ? "条件" : "要求";
+    if (!md_make_id(oid,"origin",turn) ||
+        !md_make_id(id,condition->register_condition ? "condition" : "request",turn) ||
+        (!condition->register_condition && !md_make_id(pid,"process",turn))) return MD_ERROR;
     *input = (MdInput){.source=source,.source_len=n};
     MdWriter origin = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&origin,"原文",oid,scope);
@@ -1919,10 +1922,29 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
     md_write(&origin,"}}");
 
     MdWriter record = {input->request,0,sizeof(input->request),true};
-    md_record_start(&record,"条件",cid,scope);
-    md_write(&record,"\"本体\":{\"式\":");
-    write_condition_expression(&record,source,condition,condition->root);
-    md_write(&record,"}}");
+    md_record_start(&record,record_kind,id,scope);
+    if (condition->register_condition) {
+        md_write(&record,"\"本体\":{\"式\":");
+        write_condition_expression(&record,source,condition,condition->root);
+        md_write(&record,"}}");
+    } else {
+        char end[32];
+        int length=snprintf(end,sizeof end,"%zu",n);
+        if (length<1 || (size_t)length>=sizeof end) return MD_ERROR;
+        md_write(&record,"\"依存\":[{\"役割\":\"原文\",\"対象ID\":");
+        md_quote_n(&record,oid,strlen(oid));
+        md_write(&record,"}],\"本体\":{\"処理ID\":");
+        md_quote_n(&record,pid,strlen(pid));
+        md_write(&record,",\"原文参照\":");
+        md_quote_n(&record,oid,strlen(oid));
+        md_write(&record,",\"主語\":");
+        md_quote_n(&record,scope->actor,strlen(scope->actor));
+        md_write(&record,",\"目的\":\"条件評価\",\"対象\":\"条件式\",\"操作\":{\"演算\":\"条件評価\",\"式\":");
+        write_condition_expression(&record,source,condition,condition->root);
+        md_write(&record,"},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":0,\"終了\":");
+        md_write(&record,end);
+        md_write(&record,"}}}");
+    }
     return origin.ok && record.ok ? MD_OK : MD_REJECTED;
 }
 

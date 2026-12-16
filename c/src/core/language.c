@@ -5657,7 +5657,8 @@ static const SentenceNode *sequence_tail(const Sentence *sentence, size_t index)
 }
 
 static void remember_sentence(Discourse *discourse, const Sentence *sentence,
-                              MdChatSpan source, bool english, ReferentIdentity identity) {
+                              MdChatSpan source, bool english, ReferentIdentity identity,
+                              bool retain_role_history) {
     if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
     bool asserted = asserted_branch(sentence,0);
     const SentenceNode *event = asserted && english ? sequence_tail(sentence,0) : NULL;
@@ -5671,8 +5672,9 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     discourse->event_tense = past_event ? PAST : PRESENT;
     discourse->event_time = discourse->sequence_event && past_event ? event->clause.time : TIME_NONE;
     discourse->identity = identity;
+    /* Keep participant-role evidence for the whole discourse; topic salience stays local. */
     for (size_t i = 0; i < discourse->count; ++i) {
-        discourse->items[i].roles = 0u;
+        if (!retain_role_history) discourse->items[i].roles = 0u;
         discourse->items[i].subject = false;
     }
     for (size_t i = 0; i < sentence->count; ++i) {
@@ -7426,7 +7428,8 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
         if (!draft_body_node(source,&sentence,0,english,options,&used,literal,&extra,&result))
             return MD_LANGUAGE_LIMIT;
         if (!literal && options->discourse)
-            remember_sentence(&discourse,&sentence,span,english,reference_identity(&used));
+            remember_sentence(&discourse,&sentence,span,english,reference_identity(&used),
+                              options->cross_sentence_role_resolution);
     }
     if (sentences && (extra || result.count != sentences)) return MD_LANGUAGE_CONSTRAINT;
     *out = result;
@@ -8824,7 +8827,8 @@ bool md_language_contextual_answer_with_question(
             continue;
         }
         Discourse candidate_context=discourse;
-        remember_sentence(&candidate_context,&sentence,span,source_english,reference_identity(&used));
+        remember_sentence(&candidate_context,&sentence,span,source_english,reference_identity(&used),
+                          grammar.cross_sentence_role_resolution);
         for (size_t node_index=0;node_index<sentence.count;++node_index) {
             const SentenceNode *node=&sentence.nodes[node_index];
             FactualClauseContext factual_context={0};
@@ -10382,7 +10386,8 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
         piece->tense_basis = used.tense_basis;
         /* Keep the resolved parts; remember_referent rejects every unresolved nominal. */
         if (options->discourse)
-            remember_sentence(&working,&sentence,piece->source,operand_english,reference_identity(&used));
+            remember_sentence(&working,&sentence,piece->source,operand_english,reference_identity(&used),
+                              options->cross_sentence_role_resolution);
     }
     if (!generated) return false;
     for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
@@ -10607,7 +10612,8 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
                 piece->leading_link = used.transition_link;
                 piece->link_source = absolute_span(source,used.transition);
             }
-            remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used));
+            remember_sentence(&discourse,sentence,piece->source,english_parsed,reference_identity(&used),
+                              options->cross_sentence_role_resolution);
         }
         int source_language = known ? (int)english_parsed : language_hint(original);
         MdLanguageOptions presentation = *options;
@@ -10845,7 +10851,8 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
             has_output = true;
         }
         if (options->discourse)
-            remember_sentence(&discourse,&sentence,span,source_english,reference_identity(&used));
+            remember_sentence(&discourse,&sentence,span,source_english,reference_identity(&used),
+                              options->cross_sentence_role_resolution);
     }
     if (!has_output || first_source >= last_source) return MD_LANGUAGE_UNSUPPORTED;
     md_write(&writer,presentation.english ? "." : "。");

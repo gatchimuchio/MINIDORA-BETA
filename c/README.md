@@ -1,5 +1,13 @@
 # MINIDORA C17
 
+自然文の条件式を、登録指示がなくても通常入力として受け付け、共通JSONL要求から既存の判断コアの条件評価器へ接続。対応する日英の比較・存在・論理式を同じ構文木と4値評価で扱い、評価状態を出力層で表す。条件登録の経路は維持。Windows MSVC C17標準構築は終了コード0。製品機能実行、機能試験、QC、QAはNOT_RUN。C50、C60、C70はOPEN。
+
+Ordinary condition expressions can now be submitted without registration wording. Supported Japanese and English comparison, existence, and logical forms use the existing bounded tree and common JSONL request to reach the single core evaluator. The output layer preserves its truth state. Condition registration remains on its existing path. The standard Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
+C50の通常翻訳談話では、文が変わっても主語・対象・相手の役割証拠を共通履歴に保持する。既存の動詞役割制約と一意性判定でのみ省略箇所を結び、主題としての主語優先は直前文に限定する。この処理は既存のcross-sentence capabilityで版制御し、別解析器や文面別経路を設けない。製品機能実行、機能試験、QC、QAはNOT_RUN。C50、C60、C70はOPEN。
+
+Ordinary C50 translation discourse now retains subject, object, and recipient role evidence across sentences in the shared history. The existing verb-role constraints and unique-assignment rule still govern omitted-role binding, while subject-topic salience remains local to the preceding sentence. The existing cross-sentence capability gates this behavior by input version. No alternate parser or phrase-specific route is added. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 Saved-dialogue condition matching now resolves the English `exist` projection against the canonical predicate identifier shared with Japanese `居る`. The existing typed condition matcher handles both projections without another parser or phrase-specific branch. The shared verb inventory also retains the prior Japanese mapping 改まる alongside 変わる and 変える for the predicate change after projection regeneration. General numeric/equality comparisons, broader existence-operator coverage, and free date ranges remain open. The Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Saved-dialogue temporal matching now parses explicit year-month-day dates through the shared notice-time parser. The same date is compared across factual event spans and temporal follow-up conditions, gated by the existing temporal-evidence capability. Relative dates without a fixed anchor and date ranges remain unresolved. The Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
