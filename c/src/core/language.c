@@ -7172,7 +7172,7 @@ static MdLanguageLink independent_link(Join join) {
     }
 }
 
-static MdLanguageLink partial_translation_link(Join join, bool disjunctions) {
+static MdLanguageLink partial_language_link(Join join, bool disjunctions) {
     if (join == JOIN_OR) return disjunctions ? MD_LANGUAGE_LINK_OR : MD_LANGUAGE_LINK_NONE;
     return independent_link(join);
 }
@@ -9863,9 +9863,10 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
     return true;
 }
 
-static bool translate_partial(const char *source, Slice original, const MdLanguageOptions *options,
-                              Discourse *discourse, size_t reserved, MdLanguageResult *out,
-                              size_t *total) {
+static bool transform_partial(MdLanguageOperation operation, const char *source, Slice original,
+                              const MdLanguageOptions *options, Discourse *discourse,
+                              size_t reserved, MdLanguageResult *out, size_t *total) {
+    if (operation != MD_LANGUAGE_TRANSLATE && operation != MD_LANGUAGE_REWRITE) return false;
     size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
     if (capacity < 2) return false;
     bool english;
@@ -9874,7 +9875,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
     structural.opaque_nouns = true;
     if (!parse_bilingual_in_context(original,&structural,discourse,&english,&sentence)) return false;
     const SentenceNode *root = &sentence.nodes[0];
-    MdLanguageLink continuation=partial_translation_link(root->join,options->partial_disjunctions);
+    MdLanguageLink continuation=partial_language_link(root->join,options->partial_disjunctions);
     if (root->grouped || continuation == MD_LANGUAGE_LINK_NONE) return false;
 
     PartialOperand parts[MD_LANGUAGE_PIECE_LIMIT];
@@ -9905,7 +9906,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         if (!exact || piece->term_count) ++unresolved;
         if (!exact) {
             Discourse isolated = {0};
-            if (!parse_partial_nominals(MD_LANGUAGE_TRANSLATE,part->raw,options,context ? context : &isolated,
+            if (!parse_partial_nominals(operation,part->raw,options,context ? context : &isolated,
                                         &operand_english,&used,&sentence,piece) ||
                 operand_english != english || sentence.nodes[0].mood != part->mood) {
                 piece->term_count = 0;
@@ -10139,8 +10140,9 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
                                                 options->keep_source_language ? english_parsed : options->english))
             known = false;
         if (!known) piece->term_count=0u;
-        if (!known && operation == MD_LANGUAGE_TRANSLATE && options->partial_clauses &&
-            translate_partial(source,original,options,&discourse,sentences.count-i-1,out,&total)) {
+        if (!known && options->partial_clauses &&
+            transform_partial(operation,source,original,options,&discourse,
+                              sentences.count-i-1,out,&total)) {
             continue;
         }
         if (!known && (operation == MD_LANGUAGE_TRANSLATE || operation == MD_LANGUAGE_REWRITE))
