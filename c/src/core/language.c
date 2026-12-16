@@ -254,6 +254,7 @@ static const TimeWord times[] = {
     {"next week","来週",TIME_WEEK,1},{"yet","まだ",TIME_UNBOUNDED,0},
     {"recently","最近",TIME_UNBOUNDED,0},{"lately","最近",TIME_UNBOUNDED,0}
 };
+static const char *const question_time_connectors[]={"during","in","on","at"};
 
 typedef struct { const char *en, *ja; } Modifier;
 typedef struct {
@@ -8157,12 +8158,32 @@ static bool factual_clause_context(const Sentence *sentence,size_t index,size_t 
     return factual_clause_context(sentence,in_first ? node->first : node->second,target,context);
 }
 
+static Time contextual_question_time(const MdLanguageContextualQuestion *question) {
+    if (!question || !question->condition_relation_id || !question->source ||
+        question->condition.begin>=question->condition.end ||
+        question->condition.end>strlen(question->source)) return TIME_NONE;
+    bool relation=false;
+    for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
+        if (!strcmp(question->condition_relation_id,question_time_connectors[i])) relation=true;
+    if (!relation) return TIME_NONE;
+    Slice label=trim(slice(question->source+question->condition.begin,
+                           question->condition.end-question->condition.begin));
+    for (size_t i=1u;i<sizeof times/sizeof *times;++i)
+        if (folded(label,times[i].en) || exact(label,times[i].ja)) return (Time)i;
+    return TIME_NONE;
+}
+
 static bool contextual_condition_matches(const MdLanguageContextualQuestion *question,
                                          const FactualClauseContext *context,
-                                         const Discourse *discourse) {
+                                         const Clause *candidate,const Discourse *discourse) {
     if (!question || !context) return false;
     if (!question->condition_relation_id) return !context->condition;
-    if (!question->condition_node || !context->condition || !context->relation_id ||
+    if (!question->condition_node) {
+        Time asked_time=contextual_question_time(question);
+        return !context->condition && candidate && asked_time!=TIME_NONE &&
+               candidate->time==asked_time;
+    }
+    if (!context->condition || !context->relation_id ||
         strcmp(question->condition_relation_id,context->relation_id)!=0) return false;
     const SentenceNode *asked_node=question->condition_node;
     const SentenceNode *actual_node=context->condition;
@@ -8217,7 +8238,6 @@ static bool question_condition_suffix(const char *source,size_t bytes,
                                       size_t *clause_bytes,MdChatSpan *condition,
                                       const char **condition_relation_id)
 {
-    static const char *const connectors[]={"during","in","on","at"};
     if (!source || !bytes || !clause_bytes || !condition || !condition_relation_id) return false;
     size_t end=bytes;
     while (end && (source[end-1u]==' ' || source[end-1u]=='\t' || source[end-1u]=='\r' ||
@@ -8234,10 +8254,11 @@ static bool question_condition_suffix(const char *source,size_t bytes,
         size_t length=word_end-word;
         bool connector=false;
         Slice candidate={source+word,length};
-        for (size_t i=0;i<sizeof connectors/sizeof *connectors;++i)
-            if (strlen(connectors[i])==length && folded(candidate,connectors[i])) {
+        for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
+            if (strlen(question_time_connectors[i])==length &&
+                folded(candidate,question_time_connectors[i])) {
                 connector=true;
-                *condition_relation_id=connectors[i];
+                *condition_relation_id=question_time_connectors[i];
                 break;
             }
         if (!connector) continue;
@@ -8513,7 +8534,7 @@ bool md_language_contextual_answer_with_question(
             if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped ||
                 !factual_clause_context(&sentence,0,node_index,&factual_context) ||
                 !contextual_condition_matches(contextual_question,&factual_context,
-                                              &candidate_context)) continue;
+                                              &node->clause,&candidate_context)) continue;
             const Clause *candidate=&node->clause;
             Clause inherited_question={0};
             const Clause *current_asked=asked;
