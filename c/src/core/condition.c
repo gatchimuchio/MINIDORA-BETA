@@ -1,5 +1,6 @@
 #include "condition.h"
 #include "../internal.h"
+#include "special_math.h"
 
 #include <string.h>
 
@@ -18,89 +19,79 @@ typedef struct Evaluation {
     size_t remaining;
 } Evaluation;
 
-typedef struct ConditionNumber {
-    bool negative;
-    size_t integer_length, fraction_length;
-    char integer[MD_CONDITION_NUMBER_LIMIT];
-    char fraction[MD_CONDITION_NUMBER_LIMIT];
-} ConditionNumber;
-
 typedef struct Term {
     MdTruth presence;
     bool known;
-    ConditionNumber value;
+    size_t value_length;
+    char value[MD_CONDITION_NUMBER_LIMIT];
 } Term;
 
-static bool condition_number_parse(const char *text,size_t length,ConditionNumber *out)
+static bool condition_integer_text(const MdJson *j,int index,bool negative_allowed,
+                                  char out[MD_CONDITION_NUMBER_LIMIT],size_t *length)
 {
-    if (!text || !length || length>=MD_CONDITION_NUMBER_LIMIT || !out) return false;
-    size_t at=0;
-    bool negative=text[at]=='-';
-    if (negative || text[at]=='+') ++at;
-    size_t integer_begin=at,dot=length;
-    for (;at<length;++at) {
-        if (text[at]=='.') {
-            if (dot!=length) return false;
-            dot=at;
-        } else if (text[at]<'0' || text[at]>'9') return false;
-    }
-    size_t integer_end=dot;
-    size_t fraction_begin=dot<length ? dot+1u : length;
-    if (integer_begin==integer_end || (dot<length && fraction_begin==length)) return false;
-    ConditionNumber number={.negative=negative};
-    number.integer_length=integer_end-integer_begin;
-    number.fraction_length=length-fraction_begin;
-    if (number.integer_length>=sizeof number.integer ||
-        number.fraction_length>=sizeof number.fraction) return false;
-    memcpy(number.integer,text+integer_begin,number.integer_length);
-    if (number.fraction_length)
-        memcpy(number.fraction,text+fraction_begin,number.fraction_length);
-    while (number.integer_length>1u && number.integer[0]=='0') {
-        memmove(number.integer,number.integer+1u,--number.integer_length);
-    }
-    while (number.fraction_length && number.fraction[number.fraction_length-1u]=='0')
-        --number.fraction_length;
-    bool zero=number.integer_length==1u && number.integer[0]=='0' && !number.fraction_length;
-    if (zero) number.negative=false;
-    *out=number;
+    if (!j || index<0 || (size_t)index>=j->count || j->nodes[index].kind!=MD_JSON_STRING ||
+        !out || !length) return false;
+    const MdJsonNode *node=&j->nodes[index];
+    const char *text=node->text;
+    size_t used=node->text_len,at=0;
+    bool negative=used && text[0]=='-';
+    if (negative) ++at;
+    if (!used || used>=MD_CONDITION_NUMBER_LIMIT || (negative && !negative_allowed) ||
+        at==used || (text[at]=='0' && (negative || at+1u<used))) return false;
+    for (size_t i=at;i<used;++i)
+        if (text[i]<'0' || text[i]>'9') return false;
+    if (negative && used==2u && text[1]=='0') return false;
+    memcpy(out,text,used);
+    out[used]='\0';
+    *length=used;
     return true;
 }
 
-static bool condition_number_from_int64(int64_t value,ConditionNumber *out)
+static bool condition_int64_text(int64_t value,char out[MD_CONDITION_NUMBER_LIMIT],size_t *length)
 {
-    char reversed[20],text[MD_CONDITION_NUMBER_LIMIT];
+    char reversed[20];
     uint64_t magnitude=value<0 ? (uint64_t)(-(value+1))+1u : (uint64_t)value;
     size_t count=0,used=0;
     do {
         reversed[count++]=(char)('0'+magnitude%10u);
         magnitude/=10u;
     } while (magnitude);
-    if (value<0) text[used++]='-';
-    while (count) text[used++]=reversed[--count];
-    return condition_number_parse(text,used,out);
+    if (value<0) out[used++]='-';
+    while (count) out[used++]=reversed[--count];
+    out[used]='\0';
+    *length=used;
+    return used<MD_CONDITION_NUMBER_LIMIT;
 }
 
-static int condition_number_abs_compare(const ConditionNumber *left,const ConditionNumber *right)
+static bool condition_term_compare(const Term *left,const Term *right,int *order)
 {
-    if (left->integer_length!=right->integer_length)
-        return left->integer_length<right->integer_length ? -1 : 1;
-    int integer=memcmp(left->integer,right->integer,left->integer_length);
-    if (integer) return integer<0 ? -1 : 1;
-    size_t length=left->fraction_length>right->fraction_length ?
-                  left->fraction_length : right->fraction_length;
-    for (size_t i=0;i<length;++i) {
-        char a=i<left->fraction_length ? left->fraction[i] : '0';
-        char b=i<right->fraction_length ? right->fraction[i] : '0';
-        if (a!=b) return a<b ? -1 : 1;
+    return md_math_compare_literals(left->value,left->value_length,
+                                    right->value,right->value_length,order);
+}
+
+static bool kind_is(const MdJson *j,int index,MdJsonKind kind);
+
+static bool condition_decimal_text(const MdJson *j,int index,Term *term)
+{
+    if (!kind_is(j,index,MD_JSON_STRING)) return false;
+    const MdJsonNode *node=&j->nodes[index];
+    if (!node->text_len || node->text_len>=sizeof term->value) return false;
+    size_t at=node->text[0]=='-' || node->text[0]=='+' ? 1u : 0u;
+    size_t dot=node->text_len;
+    for (size_t i=at;i<node->text_len;++i) {
+        if (node->text[i]=='.') {
+            if (dot!=node->text_len) return false;
+            dot=i;
+        } else if (node->text[i]<'0' || node->text[i]>'9') return false;
     }
-    return 0;
-}
-
-static int condition_number_compare(const ConditionNumber *left,const ConditionNumber *right)
-{
-    if (left->negative!=right->negative) return left->negative ? -1 : 1;
-    int magnitude=condition_number_abs_compare(left,right);
-    return left->negative ? -magnitude : magnitude;
+    if (at==dot || dot+1u==node->text_len) return false;
+    int order;
+    if (!md_math_compare_literals(node->text,node->text_len,node->text,node->text_len,&order))
+        return false;
+    memcpy(term->value,node->text,node->text_len);
+    term->value[node->text_len]='\0';
+    term->value_length=node->text_len;
+    return true;
 }
 
 static bool kind_is(const MdJson *j, int index, MdJsonKind kind)
@@ -178,28 +169,43 @@ bool md_integer_term(const MdJson *j, int term, int64_t *out)
 static bool read_term(const Evaluation *e, int index, Term *out)
 {
     const MdJson *j = e->json;
-    if (!object_size(j, index, 2)) {
-        return false;
-    }
     int type = md_json_get(j, index, "種別");
     Term term = {.presence=MD_TRUTH_UNKNOWN};
     if (string_is(j, type, "整数")) {
         int64_t integer;
-        if (!md_integer_term(j, index, &integer) ||
-            !condition_number_from_int64(integer,&term.value)) {
+        int value=md_json_get(j,index,"値");
+        if (!object_size(j,index,2) || !md_integer_term(j,index,&integer) ||
+            !condition_integer_text(j,value,true,term.value,&term.value_length)) {
             return false;
         }
         term.presence = MD_TRUTH_TRUE;
         term.known = true;
     } else if (string_is(j,type,"有限十進")) {
+        if (!object_size(j,index,2)) return false;
         int value=md_json_get(j,index,"値");
-        if (!kind_is(j,value,MD_JSON_STRING)) return false;
-        const MdJsonNode *node=&j->nodes[value];
-        if (!memchr(node->text,'.',node->text_len) ||
-            !condition_number_parse(node->text,node->text_len,&term.value)) return false;
+        if (!condition_decimal_text(j,value,&term)) return false;
+        term.presence=MD_TRUTH_TRUE;
+        term.known=true;
+    } else if (string_is(j,type,"有理数")) {
+        if (!object_size(j,index,3)) return false;
+        int numerator=md_json_get(j,index,"分子"), denominator=md_json_get(j,index,"分母");
+        char top[MD_CONDITION_NUMBER_LIMIT],bottom[MD_CONDITION_NUMBER_LIMIT];
+        size_t top_length,bottom_length;
+        if (!condition_integer_text(j,numerator,true,top,&top_length) ||
+            !condition_integer_text(j,denominator,false,bottom,&bottom_length) ||
+            (bottom_length==1u && bottom[0]=='0') ||
+            top_length+1u+bottom_length>=sizeof term.value) return false;
+        memcpy(term.value,top,top_length);
+        term.value[top_length]='/';
+        memcpy(term.value+top_length+1u,bottom,bottom_length+1u);
+        term.value_length=top_length+1u+bottom_length;
+        int order;
+        if (!md_math_compare_literals(term.value,term.value_length,
+                                      term.value,term.value_length,&order)) return false;
         term.presence=MD_TRUTH_TRUE;
         term.known=true;
     } else {
+        if (!object_size(j,index,2)) return false;
         if (!string_is(j, type, "根拠参照") && !string_is(j, type, "束縛変数")) {
             return false;
         }
@@ -217,7 +223,7 @@ static bool read_term(const Evaluation *e, int index, Term *out)
                             &term.presence,&term.known,&resolved_value) ||
                 term.presence<MD_TRUTH_UNKNOWN || term.presence>MD_TRUTH_CONFLICT ||
                 (term.known && term.presence!=MD_TRUTH_TRUE)) return false;
-            if (term.known && !condition_number_from_int64(resolved_value,&term.value)) return false;
+            if (term.known && !condition_int64_text(resolved_value,term.value,&term.value_length)) return false;
         }
     }
     *out = term;
@@ -324,16 +330,18 @@ static bool evaluate(Evaluation *e, int expression, unsigned depth, MdTruth *out
         Term value, lower, upper;
         if (!object_size(j, expression, 4) || !read_term(e, member, &value) ||
             !read_term(e, md_json_get(j, expression, "下限"), &lower) ||
-            !read_term(e, md_json_get(j, expression, "上限"), &upper) ||
-            (lower.known && upper.known &&
-             condition_number_compare(&lower.value,&upper.value)>0)) {
+            !read_term(e, md_json_get(j, expression, "上限"), &upper)) {
             return false;
         }
+        int bounds_order=0;
+        if (lower.known && upper.known &&
+            (!condition_term_compare(&lower,&upper,&bounds_order) || bounds_order>0)) return false;
         if (!value.known || !lower.known || !upper.known) {
             *out = MD_TRUTH_UNKNOWN;
         } else {
-            int lower_comparison=condition_number_compare(&value.value,&lower.value);
-            int upper_comparison=condition_number_compare(&value.value,&upper.value);
+            int lower_comparison,upper_comparison;
+            if (!condition_term_compare(&value,&lower,&lower_comparison) ||
+                !condition_term_compare(&value,&upper,&upper_comparison)) return false;
             bool within_upper=op==OP_TIME ? upper_comparison<0 : upper_comparison<=0;
             *out=lower_comparison>=0 && within_upper ? MD_TRUTH_TRUE : MD_TRUTH_FALSE;
         }
@@ -351,7 +359,8 @@ static bool evaluate(Evaluation *e, int expression, unsigned depth, MdTruth *out
         return true;
     }
 
-    int comparison=condition_number_compare(&left.value,&right.value);
+    int comparison;
+    if (!condition_term_compare(&left,&right,&comparison)) return false;
     bool match;
     switch (op) {
     case OP_EQUAL:    match = comparison==0; break;

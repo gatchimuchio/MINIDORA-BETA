@@ -1,4 +1,5 @@
 #include "input.h"
+#include "../core/special_math.h"
 #include "web_catalog.h"
 #include "surface.h"
 #include "../core/document.h"
@@ -1867,6 +1868,14 @@ static void write_condition_term(MdWriter *w, const char *source, const MdSurfac
     if (term->reference.end) {
         md_write(w,"{\"種別\":\"根拠参照\",\"識別\":");
         write_span(w,source,term->reference);
+    } else if (strchr(term->integer,'/')) {
+        char exact[256];
+        if (!md_math_canonicalize_text(term->integer,strlen(term->integer),exact,sizeof exact)) {
+            w->ok=false;
+            return;
+        }
+        md_write(w,exact);
+        return;
     } else {
         md_write(w,strchr(term->integer,'.') ?
                  "{\"種別\":\"有限十進\",\"値\":" :

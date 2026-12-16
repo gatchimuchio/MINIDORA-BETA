@@ -12347,6 +12347,24 @@ static bool condition_term(Cursor *c, MdSurfaceOperand *out)
     size_t first=c->at;
     MdSurfaceOperand candidate={0};
     if (operand(c,&candidate,false) && !candidate.reference.end && !candidate.unit.end) {
+        size_t fraction_at=c->at;
+        if (take_word(c,"/") || take_word(c,"／")) {
+            MdSurfaceOperand denominator={0};
+            size_t numerator_length=strlen(candidate.integer);
+            if (!numerator_length || strchr(candidate.integer,'.') || strchr(candidate.integer,'/') ||
+                !operand(c,&denominator,false) || denominator.reference.end || denominator.unit.end ||
+                denominator.integer[0]=='-' || !strcmp(denominator.integer,"0")) {
+                c->at=fraction_at;
+            } else {
+                size_t denominator_length=strlen(denominator.integer);
+                if (!denominator_length || numerator_length+1u+denominator_length>=sizeof candidate.integer) {
+                    c->at=fraction_at;
+                } else {
+                    candidate.integer[numerator_length]='/';
+                    memcpy(candidate.integer+numerator_length+1u,denominator.integer,denominator_length+1u);
+                }
+            }
+        }
         *out=candidate;
         return true;
     }
