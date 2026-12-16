@@ -2569,6 +2569,10 @@ static bool same_clause_candidate(const Clause *a, const Clause *b) {
            a->verbal_kind == b->verbal_kind;
 }
 
+static bool same_verb_predicate(const Verb *left,const Verb *right) {
+    return left==right || (left && right && left->en && right->en && !strcmp(left->en,right->en));
+}
+
 static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
     unsigned missing = clause_choice_missing(candidate);
     ClauseEvidence evidence=clause_choice_evidence(candidate);
@@ -8850,7 +8854,7 @@ bool md_language_contextual_answer_with_question(
                      !(contextual_questions & MD_LANGUAGE_CONTEXT_QUANTITY_QUESTION))) continue;
                 if (followup_locale<0) followup_english=question_english;
             }
-            if (!current_asked || candidate->verb!=current_asked->verb ||
+            if (!current_asked || !same_verb_predicate(candidate->verb,current_asked->verb) ||
                 !role_edit_clause_matches(candidate,current_asked,
                                           (current_time || current_reason || current_manner) ? 0u : current_role,
                                           &candidate_context,!polar_question) ||
@@ -10439,7 +10443,8 @@ static bool role_edit_entity(Slice phrase, bool english, unsigned role, Clause *
 
 static bool role_edit_clause_matches(const Clause *candidate, const Clause *question, unsigned edited_role,
                                      const Discourse *discourse,bool match_polarity) {
-    if (!dialogue_clause_has_predicate(candidate) || candidate->verb!=question->verb ||
+    if (!dialogue_clause_has_predicate(candidate) ||
+        !same_verb_predicate(candidate->verb,question->verb) ||
         candidate->tense!=question->tense ||
         (match_polarity && candidate->negative!=question->negative) ||
         candidate->progressive!=question->progressive ||
