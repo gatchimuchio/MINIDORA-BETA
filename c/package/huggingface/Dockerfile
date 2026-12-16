@@ -7,7 +7,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
-COPY c/ /src/c/
+COPY c/build.sh /src/c/build.sh
+COPY c/include/ /src/c/include/
+COPY c/src/ /src/c/src/
+COPY c/data/knowledge/ /src/c/data/knowledge/
+COPY c/data/language/language-data-version.h /src/c/data/language/language-data-version.h
 WORKDIR /src/c
 RUN sh build.sh
 

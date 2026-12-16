@@ -24,9 +24,13 @@ if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) {
 
 New-Item -ItemType Directory -Path $target | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $target 'c') | Out-Null
-foreach ($directory in @('src','include','data')) {
+foreach ($directory in @('src','include')) {
     Copy-Item -LiteralPath (Join-Path $cRoot $directory) -Destination (Join-Path $target "c\$directory") -Recurse
 }
+New-Item -ItemType Directory -Path (Join-Path $target 'c\data\knowledge') -Force | Out-Null
+Copy-Item -Path (Join-Path $cRoot 'data\knowledge\*') -Destination (Join-Path $target 'c\data\knowledge') -Recurse
+New-Item -ItemType Directory -Path (Join-Path $target 'c\data\language') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $cRoot 'data\language\language-data-version.h') -Destination (Join-Path $target 'c\data\language\language-data-version.h')
 New-Item -ItemType Directory -Path (Join-Path $target 'c\docs') | Out-Null
 foreach ($file in @('USER_GUIDE_EN.md','USER_GUIDE_JA.md')) {
     Copy-Item -LiteralPath (Join-Path $cRoot "docs\$file") -Destination (Join-Path $target "c\docs\$file")
