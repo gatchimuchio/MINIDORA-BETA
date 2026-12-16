@@ -266,13 +266,17 @@ typedef struct {
 } Evaluation;
 
 static bool local_term(void *ctx, const char *type, const char *id, size_t n,
-                       bool *known, int64_t *value) {
+                       MdTruth *presence, bool *known, int64_t *value) {
     Evaluation *domain = ctx;
+    *presence = MD_TRUTH_UNKNOWN;
     *known = false;
     if (!strcmp(type,"束縛変数")) {
         if (!domain->operands) return true;
-        if (n == 4 && !memcmp(id,"left",4)) { *value = domain->operands[0]; *known = true; }
-        else if (n == 5 && !memcmp(id,"right",5)) { *value = domain->operands[1]; *known = true; }
+        if (n == 4 && !memcmp(id,"left",4)) {
+            *value = domain->operands[0]; *known = true; *presence = MD_TRUTH_TRUE;
+        } else if (n == 5 && !memcmp(id,"right",5)) {
+            *value = domain->operands[1]; *known = true; *presence = MD_TRUTH_TRUE;
+        }
         return true;
     }
     if (strcmp(type,"根拠参照") || n > MD_ID_LIMIT) return false;
@@ -292,13 +296,15 @@ static bool local_term(void *ctx, const char *type, const char *id, size_t n,
         }
     }
     if (!r || r->kind != MD_SAVE_EVIDENCE) return true;
+    *presence=MD_TRUTH_TRUE;
+    domain->used[(size_t)(r-domain->records)] = true;
+    if (!r->wire) return true;
     MdJson j;
     if (!md_json_parse(&j,r->wire,strlen(r->wire)) || !header(&j,"根拠",r->id,domain->scope))
         return false;
     int scalar = field(&j,field(&j,0,"本体"),"値");
     if (scalar < 0) return true;
-    if (!md_integer_term(&j,scalar,value)) return false;
-    domain->used[(size_t)(r-domain->records)] = true;
+    if (!md_integer_term(&j,scalar,value)) return true;
     *known = true;
     return true;
 }

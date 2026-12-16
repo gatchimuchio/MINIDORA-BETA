@@ -11,10 +11,12 @@ typedef enum {
     MD_TRUTH_CONFLICT = 3
 } MdTruth;
 
-/* A successful lookup may leave the reference unresolved (known=false).
+/* Presence and numeric value are independent. A successful lookup may find a
+   term without resolving it as an integer. UNKNOWN presence is not absence.
    A false callback result means the lookup itself failed. */
 typedef bool (*MdConditionResolve)(void *context, const char *type, const char *id,
-                                  size_t id_len, bool *known, int64_t *value);
+                                  size_t id_len, MdTruth *presence,
+                                  bool *known, int64_t *value);
 
 bool md_integer_term(const MdJson *j, int term, int64_t *out);
 

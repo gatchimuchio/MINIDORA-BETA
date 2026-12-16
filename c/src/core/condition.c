@@ -18,6 +18,7 @@ typedef struct Evaluation {
 } Evaluation;
 
 typedef struct Term {
+    MdTruth presence;
     bool known;
     int64_t value;
 } Term;
@@ -101,11 +102,12 @@ static bool read_term(const Evaluation *e, int index, Term *out)
         return false;
     }
     int type = md_json_get(j, index, "種別");
-    Term term = { false, 0 };
+    Term term = {.presence=MD_TRUTH_UNKNOWN};
     if (string_is(j, type, "整数")) {
         if (!md_integer_term(j, index, &term.value)) {
             return false;
         }
+        term.presence = MD_TRUTH_TRUE;
         term.known = true;
     } else {
         if (!string_is(j, type, "根拠参照") && !string_is(j, type, "束縛変数")) {
@@ -119,10 +121,11 @@ static bool read_term(const Evaluation *e, int index, Term *out)
         if (!md_identifier(id_node->text, id_node->text_len)) {
             return false;
         }
-        if (e->resolve != NULL &&
-            !e->resolve(e->context, j->nodes[type].text, id_node->text,
-                        id_node->text_len, &term.known, &term.value)) {
-            return false;
+        if (e->resolve != NULL) {
+            if (!e->resolve(e->context,j->nodes[type].text,id_node->text,id_node->text_len,
+                            &term.presence,&term.known,&term.value) ||
+                term.presence<MD_TRUTH_UNKNOWN || term.presence>MD_TRUTH_CONFLICT ||
+                (term.known && term.presence!=MD_TRUTH_TRUE)) return false;
         }
     }
     *out = term;
@@ -222,7 +225,7 @@ static bool evaluate(Evaluation *e, int expression, unsigned depth, MdTruth *out
         if (!object_size(j, expression, 2) || !read_term(e, member, &term)) {
             return false;
         }
-        *out = term.known ? MD_TRUTH_TRUE : MD_TRUTH_UNKNOWN;
+        *out = term.presence;
         return true;
     }
     if (op == OP_RANGE || op == OP_TIME) {
