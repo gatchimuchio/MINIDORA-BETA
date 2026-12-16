@@ -4645,6 +4645,11 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         {"く",PRESENT,false},{"す",PRESENT,false}
     };
     if (!consume_suffix(&raw,"。") && !consume_suffix(&raw,"！")) (void)consume_suffix(&raw,".");
+    if (options->interaction_activity) {
+        Slice state = raw;
+        if (consume_suffix(&state,"かった") || consume_suffix(&state,"だった") ||
+            consume_suffix(&state,"でした")) return false;
+    }
     for (size_t at = 0; at < raw.bytes; ++at) {
         if (((unsigned char)raw.text[at] & 0xc0u) == 0x80u) continue;
         Slice prefix = slice(raw.text,at);
@@ -4671,10 +4676,11 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
             clause.tense=finite[form].tense;
             clause.negative=finite[form].negative;
         }
-        if (!prefix.bytes || !japanese_arguments(prefix,&clause)) continue;
+        if ((!prefix.bytes && (!options->interaction_activity || directive)) ||
+            !japanese_arguments(prefix,&clause)) continue;
         if (!directive && !present(&clause.subject) &&
             !(options->interaction_activity &&
-              (present(&clause.object) || present(&clause.location) || present(&clause.site) ||
+              (!prefix.bytes || present(&clause.object) || present(&clause.location) || present(&clause.site) ||
                clause.argument_count))) continue;
         if (directive && !present(&clause.object)) continue;
         clause.verb = NULL;
@@ -10399,74 +10405,16 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
 static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
     Sentence sentence;
     if (!parse_language_sentence(input,grammar,english,&sentence)) {
-        static const char *const te_forms[] = {"て","で"};
-        static const struct { const char *ending; Tense tense; } auxiliaries[] = {
-            {"いました",PAST},{"います",PRESENT},{"いた",PAST},{"いる",PRESENT},
-            {"ました",PAST},{"ます",PRESENT},{"た",PAST},{"る",PRESENT}
-        };
-        static const struct { const char *ending; Tense tense; } finite_forms[] = {
-            {"しました",PAST},{"します",PRESENT},{"ました",PAST},{"ます",PRESENT},
-            {"った",PAST},{"んだ",PAST},{"いた",PAST},{"いだ",PAST},
-            {"した",PAST},{"する",PRESENT},{"た",PAST}
-        };
-        Slice body = trim(input);
-        if ((body.bytes && body.text[body.bytes-1u] == '?') ||
-            (body.bytes >= strlen("？") && !memcmp(body.text+body.bytes-strlen("？"),"？",strlen("？"))))
-            return false;
-        (void)consume_suffix(&body,"。");
-        (void)consume_suffix(&body,"！");
-        (void)consume_suffix(&body,".");
-        body = trim(body);
-        Slice adjectival = body;
-        if (consume_suffix(&adjectival,"かった") || consume_suffix(&adjectival,"だった") ||
-            consume_suffix(&adjectival,"でした")) return false;
-        Slice stem = body;
-        Tense tense = PRESENT;
-        size_t matched = 0u;
-        for (size_t i=0;i<sizeof te_forms/sizeof *te_forms;++i) {
-            for (size_t j=0;j<sizeof auxiliaries/sizeof *auxiliaries;++j) {
-                Slice candidate = body;
-                if (!consume_suffix(&candidate,auxiliaries[j].ending) ||
-                    !consume_suffix(&candidate,te_forms[i]) || !candidate.bytes) continue;
-                size_t width = body.bytes-candidate.bytes;
-                if (width <= matched) continue;
-                matched = width;
-                stem = candidate;
-                tense = auxiliaries[j].tense;
-            }
-        }
-        for (size_t i=0;i<sizeof finite_forms/sizeof *finite_forms;++i) {
-            Slice candidate = body;
-            if (!consume_suffix(&candidate,finite_forms[i].ending) || !candidate.bytes) continue;
-            size_t width = body.bytes-candidate.bytes;
-            if (width <= matched) continue;
-            matched = width;
-            stem = candidate;
-            tense = finite_forms[i].tense;
-        }
-        if (!matched || !stem.bytes) return false;
-        stem = trim(stem);
-        Slice actor = {0};
-        Slice term = body;
-        MdLanguageObservationSubject subject = MD_LANGUAGE_SUBJECT_UNSTATED;
-        Clause entity_grammar = {.extended=true,.contextual=true,.semantic_roles=true,
-                                 .nominal_relations=true,.nominal_relation_chains=true};
-        for (size_t at=1u;at<stem.bytes;++at) {
-            const char *particle = particle_at(stem,at,"は") ? "は" :
-                                   particle_at(stem,at,"が") ? "が" : NULL;
-            if (!particle) continue;
-            Slice actor_candidate = trim(slice(stem.text,at));
-            Entity parsed = {0};
-            if (!actor_candidate.bytes || !japanese_entity(actor_candidate,false,true,&entity_grammar,&parsed)) continue;
-            actor = actor_candidate;
-            subject = dialogue_subject(parsed.head.pronoun);
-            size_t after = at+strlen(particle);
-            term = trim(slice(body.text+after,body.bytes-after));
-            break;
-        }
-        if (!term.bytes) return false;
-        *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,.subject=subject,
-            .tense=tense,.actor=actor,.term=term,.topic=MD_LANGUAGE_TOPIC_ACTIVITY};
+        Clause clause = {0};
+        if (*english || !opaque_japanese_clause(input,grammar,&clause) ||
+            clause.mood != STATEMENT || !clause.finite_surface.bytes) return false;
+        Slice term = clause.interaction_object.bytes ? clause.interaction_object : clause.finite_surface;
+        *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,
+            .subject=dialogue_subject(clause.subject.head.pronoun),.tense=clause.tense,
+            .time=clause.time,.negative=clause.negative,.ability=clause.ability,
+            .actor=clause.interaction_subject,.term=term,
+            .counterpart=clause.interaction_counterpart,.temporal=clause.time_surface,
+            .topic=MD_LANGUAGE_TOPIC_ACTIVITY};
         return true;
     }
     const SentenceNode *node = &sentence.nodes[0];
