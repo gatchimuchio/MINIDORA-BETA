@@ -14374,10 +14374,7 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     if (status == MD_LANGUAGE_LIMIT) { *reason = "CHAT_RESOURCE_LIMIT"; return MD_OK; }
     if (status == MD_LANGUAGE_INVALID) { *reason = "CHAT_LANGUAGE_INPUT_INVALID"; return MD_OK; }
     if (status == MD_LANGUAGE_CONSTRAINT) { *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED"; return MD_OK; }
-    bool common_translation_output=false;
-    for (size_t i=0;i<result.count;++i)
-        if (result.pieces[i].resolved) { common_translation_output=true; break; }
-    if (!common_translation_output && (ctx->input_profile->surface.c70_revision >= 10) && operation == MD_LANGUAGE_TRANSLATE &&
+    if ((ctx->input_profile->surface.c70_revision >= 10) && operation == MD_LANGUAGE_TRANSLATE &&
         (status == MD_LANGUAGE_UNSUPPORTED || status == MD_LANGUAGE_PARTIAL) &&
         source.literal && locale && display_fields == 1u && composition < 0) {
         const char *from = !strcmp(locale,"en") ? "ja" : "en";
