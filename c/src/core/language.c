@@ -5664,6 +5664,17 @@ typedef struct {
     MdLanguagePiece *partial_nominals;
 } ReferenceUse;
 
+static ReferenceUse reference_use(Slice source, size_t begin, const MdLanguageOptions *options,
+                                  bool translation, MdLanguagePiece *piece) {
+    return (ReferenceUse){.sentence_text=source.text,.sentence_begin=begin,
+        .scoped=options->aspectual,.grounded=options->grounded_references,
+        .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
+        .unexpressed_agent=translation && options->unexpressed_agent && options->english &&
+                           !options->keep_source_language,
+        .allow_provisional_nominals=translation,
+        .partial_nominals=translation ? piece : NULL};
+}
+
 static ReferentIdentity reference_identity(const ReferenceUse *used) {
     return used->grounded ? IDENTITY_DESCRIPTION : used->scoped ? IDENTITY_OCCURRENCE : IDENTITY_LEGACY;
 }
@@ -6854,11 +6865,7 @@ static bool parse_partial_nominals(Slice source, const MdLanguageOptions *option
                                    bool *english, ReferenceUse *used, Sentence *sentence, MdLanguagePiece *piece) {
     if (!options->partial_nominals || options->keep_source_language || !options->grounded_references ||
         options->opaque_nouns || options->draft_literal) return false;
-    ReferenceUse partial = {.sentence_text=source.text,.sentence_begin=piece->source.begin,
-        .scoped=options->aspectual,.grounded=options->grounded_references,
-        .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
-        .unexpressed_agent=options->unexpressed_agent && options->english,
-        .partial_nominals=piece};
+    ReferenceUse partial = reference_use(source,piece->source.begin,options,true,piece);
     MdLanguageOptions partial_options=*options;
     partial_options.opaque_nouns=true;
     if (!parse_document_sentence(source,&partial_options,discourse,english,&partial,sentence) ||
@@ -9800,11 +9807,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         piece->source = absolute_span(source,part->raw);
         piece->leading_link = part->leading_link;
         if (part->connector.bytes) piece->link_source = absolute_span(source,part->connector);
-        ReferenceUse used = {.sentence_text=part->raw.text,.sentence_begin=piece->source.begin,
-                             .scoped=options->aspectual,.grounded=options->grounded_references,
-                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
-                             .unexpressed_agent=options->unexpressed_agent && options->english &&
-                                                  !options->keep_source_language};
+        ReferenceUse used = reference_use(part->raw,piece->source.begin,options,true,piece);
         bool parsed = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
                       operand_english == english && sentence.nodes[0].mood == part->mood;
         const Discourse *context = options->discourse && (working.count || working.saturated) ?
@@ -10022,13 +10025,8 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             continue;
         }
         bool english_parsed;
-        ReferenceUse used = {.sentence_text=original.text,.sentence_begin=piece->source.begin,
-                             .scoped=options->aspectual,.grounded=options->grounded_references,
-                             .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels,
-                             .unexpressed_agent=operation == MD_LANGUAGE_TRANSLATE && options->unexpressed_agent &&
-                                                  options->english && !options->keep_source_language,
-                             .allow_provisional_nominals=operation == MD_LANGUAGE_TRANSLATE,
-                             .partial_nominals=operation == MD_LANGUAGE_TRANSLATE ? piece : NULL};
+        ReferenceUse used = reference_use(original,piece->source.begin,options,
+                                          operation == MD_LANGUAGE_TRANSLATE,piece);
         bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
         if (known && role_edit && !role_edit_sentence(sentence,&role_question.sentence.nodes[0].clause,
                                                        edited_role,role_edit,role_question.english,
