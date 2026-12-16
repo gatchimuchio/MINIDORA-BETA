@@ -196,6 +196,7 @@ static const Verb contextual_verbs[] = {
 
     /* A predicate may describe an uncaused state transition or an applied
        transition. Keep both valencies in the shared frame inventory. */
+    {"change","changed","改まる",V_RU,0,NULL,0,0,0,0,NULL,false,0,false},
     {"change","changed","変わる",V_RU,0,NULL,0,0,0,0,NULL,false,0,false},
     {"change","changed","変える",V_ICHIDAN,ARG_DIRECT,NULL,ARG_DIRECT,0,0,0,NULL,false,0,false}
 };
