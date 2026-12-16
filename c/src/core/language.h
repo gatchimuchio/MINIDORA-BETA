@@ -344,8 +344,13 @@ typedef struct {
 typedef struct {
     const char *relation_id;
     MdChatSpan source;
+    size_t root;
+} MdLanguageQuestionConditionScope;
+
+typedef struct {
+    MdLanguageQuestionConditionScope scopes[MD_LANGUAGE_CONDITION_NODE_LIMIT];
     MdLanguageQuestionConditionNode nodes[MD_LANGUAGE_CONDITION_NODE_LIMIT];
-    size_t node_count, root;
+    size_t scope_count, node_count;
 } MdLanguageQuestionConditionMeaning;
 
 typedef struct {

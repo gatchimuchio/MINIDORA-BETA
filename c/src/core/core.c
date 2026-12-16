@@ -15508,33 +15508,50 @@ static bool typed_question_condition_expression(const RequestContext *ctx,const 
     return true;
 }
 
+static bool typed_question_condition_scope(const RequestContext *ctx,const MdJson *j,int object,
+                                           bool allow_legacy_atom,
+                                           MdLanguageQuestionConditionMeaning *meaning)
+{
+    if (!kind(j,object,MD_JSON_OBJECT) || !meaning ||
+        meaning->scope_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    int relation=field(j,object,"関係ID"),expression=field(j,object,"条件式");
+    size_t begin=0,end=0;
+    if (!nonempty_string(j,relation) ||
+        !span_value(j,field(j,object,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
+        begin<ctx->begin || begin>=end || end>ctx->end) return false;
+    MdLanguageQuestionConditionScope *scope=&meaning->scopes[meaning->scope_count];
+    scope->relation_id=j->nodes[relation].text;
+    scope->source=(MdChatSpan){begin-ctx->begin,end-ctx->begin};
+    if (expression<0) {
+        if (!allow_legacy_atom ||
+            !object_size(j,object,4u+(size_t)(field(j,object,"述語ID")>=0)) ||
+            meaning->node_count==MD_LANGUAGE_CONDITION_NODE_LIMIT ||
+            !typed_question_condition_atom(ctx,j,object,begin,end,1u,
+                &meaning->nodes[meaning->node_count])) return false;
+        scope->root=meaning->node_count++;
+    } else {
+        if (!object_size(j,object,3u) ||
+            !typed_question_condition_expression(ctx,j,expression,begin,end,meaning,0u,
+                                                  &scope->root)) return false;
+    }
+    if (scope->root>=meaning->node_count) return false;
+    ++meaning->scope_count;
+    return true;
+}
+
 static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,int meaning,
                                      MdLanguageQuestionConditionMeaning *condition)
 {
     *condition=(MdLanguageQuestionConditionMeaning){0};
-    int object=field(j,meaning,"条件意味");
-    if (object<0) return true;
-    int relation=field(j,object,"関係ID"),expression=field(j,object,"条件式");
-    size_t begin=0,end=0;
-    if (!kind(j,object,MD_JSON_OBJECT) || !nonempty_string(j,relation) ||
-        !span_value(j,field(j,object,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
-        begin<ctx->begin || begin>=end || end>ctx->end) return false;
-    MdLanguageQuestionConditionMeaning typed={
-        .relation_id=j->nodes[relation].text,.source={begin-ctx->begin,end-ctx->begin}
-    };
-    if (expression<0) {
-        if (!object_size(j,object,4u+(size_t)(field(j,object,"述語ID")>=0)) ||
-            !typed_question_condition_atom(ctx,j,object,begin,end,1u,&typed.nodes[0])) return false;
-        typed.node_count=1u;
-        typed.root=0u;
-    } else {
-        if (!object_size(j,object,3u) ||
-            !typed_question_condition_expression(ctx,j,expression,begin,end,&typed,0u,&typed.root))
-            return false;
-    }
-    if (!typed.node_count || typed.root>=typed.node_count) return false;
-    *condition=typed;
-    return true;
+    int value=field(j,meaning,"条件意味");
+    if (value<0) return true;
+    if (kind(j,value,MD_JSON_OBJECT))
+        return typed_question_condition_scope(ctx,j,value,true,condition);
+    if (!kind(j,value,MD_JSON_ARRAY) || children(j,value)<2u ||
+        children(j,value)>MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    for (int item=j->nodes[value].child;item>=0;item=j->nodes[item].next)
+        if (!typed_question_condition_scope(ctx,j,item,false,condition)) return false;
+    return condition->scope_count>=2u;
 }
 
 static MdStatus contextual_typed_question_validate(const RequestContext *ctx,const MdJson *j,
@@ -15574,6 +15591,12 @@ static MdStatus contextual_typed_question_validate(const RequestContext *ctx,con
     if (inherited && children(j,constraints)) return MD_REJECTED;
     if (!typed_question_condition(ctx,j,meaning,&question_condition))
         return MD_REJECTED;
+    for (size_t i=0;i<question_condition.scope_count;++i) {
+        const MdLanguageQuestionConditionScope *scope=&question_condition.scopes[i];
+        size_t scope_begin=ctx->begin+scope->source.begin;
+        size_t scope_end=ctx->begin+scope->source.end;
+        if (scope_begin<begin || scope_begin>=scope_end || scope_end>end) return MD_REJECTED;
+    }
     bool subject=false;
     for (int item=j->nodes[constraints].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"),value=field(j,item,"値");

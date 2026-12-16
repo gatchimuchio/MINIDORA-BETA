@@ -7453,6 +7453,12 @@ typedef struct {
     bool english;
 } ParsedConversationStatement;
 
+typedef struct {
+    MdChatSpan source;
+    const SentenceNode *node;
+    const char *relation_id;
+} ContextualConditionScope;
+
 struct MdLanguageContextualQuestion {
     ParsedConversationStatement followup;
     const SentenceNode *asked_node;
@@ -7465,8 +7471,9 @@ struct MdLanguageContextualQuestion {
     bool time_question, reason_question, manner_question, polar_question, utterance_content;
     char *source, *parse_source;
     MdChatSpan condition;
-    const SentenceNode *condition_node;
-    const char *condition_relation_id;
+    ContextualConditionScope condition_scopes[MD_LANGUAGE_CONDITION_NODE_LIMIT];
+    size_t condition_scope_count;
+    bool temporal_suffix;
 };
 
 static MdLanguageOptions dialogue_grammar(void) {
@@ -7528,23 +7535,21 @@ static const SentenceNode *conversation_question_node(const ParsedConversationSt
                                                       const char *source,
                                                       size_t source_bytes,
                                                       MdChatSpan *condition,
-                                                      const SentenceNode **condition_node,
-                                                      const char **condition_relation_id,
+                                                      ContextualConditionScope *conditions,
+                                                      size_t *condition_count,
                                                       bool *unsupported_condition)
 {
     if (condition) *condition=(MdChatSpan){0};
-    if (condition_node) *condition_node=NULL;
-    if (condition_relation_id) *condition_relation_id=NULL;
+    if (condition_count) *condition_count=0u;
     if (unsupported_condition) *unsupported_condition=false;
     if (!parsed || !source || !parsed->sentence.count) return NULL;
     size_t index=0u;
-    bool conditioned=false;
     for (size_t depth=0u;depth<LANGUAGE_GROUP_LIMIT;++depth) {
         if (index>=parsed->sentence.count) return NULL;
         const SentenceNode *node=&parsed->sentence.nodes[index];
         if (node->join>=JOIN_IF) {
-            if (conditioned || node->first>=parsed->sentence.count ||
-                node->second>=parsed->sentence.count) {
+            if (node->first>=parsed->sentence.count || node->second>=parsed->sentence.count ||
+                (condition_count && *condition_count==MD_LANGUAGE_CONDITION_NODE_LIMIT)) {
                 if (unsupported_condition) *unsupported_condition=true;
                 return NULL;
             }
@@ -7559,23 +7564,27 @@ static const SentenceNode *conversation_question_node(const ParsedConversationSt
                 if (unsupported_condition) *unsupported_condition=true;
                 return NULL;
             }
-            if (condition) {
-                *condition=absolute_span(source,qualifier->source);
-                if (condition->begin>=condition->end || condition->end>source_bytes) {
+            MdChatSpan span=absolute_span(source,qualifier->source);
+            if (span.begin>=span.end || span.end>source_bytes) {
                     if (unsupported_condition) *unsupported_condition=true;
                     return NULL;
-                }
             }
-            if (condition_node) *condition_node=qualifier;
-            if (condition_relation_id) *condition_relation_id=relation;
-            conditioned=true;
+            size_t count=condition_count ? *condition_count : 0u;
+            if (conditions) conditions[count]=(ContextualConditionScope){
+                .source=span,.node=qualifier,.relation_id=relation
+            };
+            if (condition_count) *condition_count=count+1u;
+            if (condition) {
+                if (!condition->end || span.begin<condition->begin) condition->begin=span.begin;
+                if (span.end>condition->end) condition->end=span.end;
+            }
             index=node->second;
             continue;
         }
         if (node->join!=JOIN_NONE || node->mood!=QUESTION || node->opaque) return NULL;
         return node;
     }
-    if (unsupported_condition) *unsupported_condition=conditioned;
+    if (unsupported_condition) *unsupported_condition=condition_count && *condition_count>0u;
     return NULL;
 }
 
@@ -8146,8 +8155,8 @@ static bool sentence_contains_node(const Sentence *sentence, size_t root, size_t
 
 typedef struct {
     const Sentence *sentence;
-    const SentenceNode *condition;
-    const char *relation_id;
+    ContextualConditionScope conditions[MD_LANGUAGE_CONDITION_NODE_LIMIT];
+    size_t condition_count;
 } FactualClauseContext;
 
 static bool factual_clause_context(const Sentence *sentence,size_t index,size_t target,
@@ -8164,10 +8173,12 @@ static bool factual_clause_context(const Sentence *sentence,size_t index,size_t 
     if (node->join==JOIN_IF) {
         const SentenceNode *condition=&sentence->nodes[node->first];
         const char *relation=condition_relation_for_node(node);
-        if (node->mood!=STATEMENT || in_first || context->condition || !relation ||
+        if (node->mood!=STATEMENT || in_first || !in_second || !relation ||
+            context->condition_count==MD_LANGUAGE_CONDITION_NODE_LIMIT ||
             !condition_expression_supported(sentence,node->first,0u)) return false;
-        context->condition=condition;
-        context->relation_id=relation;
+        context->conditions[context->condition_count++]=(ContextualConditionScope){
+            .node=condition,.relation_id=relation
+        };
         return factual_clause_context(sentence,node->second,target,context);
     }
     if (!factual_relation(sentence,node)) return false;
@@ -8265,16 +8276,72 @@ static bool contextual_condition_expression_matches(const Sentence *asked_senten
     return true;
 }
 
+static bool contextual_condition_relation_matches(const Sentence *asked_sentence,
+                                                   const ContextualConditionScope *asked_scopes,
+                                                   size_t asked_scope_count,
+                                                   const Sentence *actual_sentence,
+                                                   const ContextualConditionScope *actual_scopes,
+                                                   size_t actual_scope_count,
+                                                   const char *relation,
+                                                   const Discourse *discourse) {
+    size_t asked_terms[LANGUAGE_NODE_LIMIT],actual_terms[LANGUAGE_NODE_LIMIT];
+    size_t asked_count=0u,actual_count=0u;
+    if (!asked_sentence || !actual_sentence || !asked_scopes || !actual_scopes || !relation)
+        return false;
+    for (size_t i=0;i<asked_scope_count;++i) {
+        const ContextualConditionScope *scope=&asked_scopes[i];
+        if (!scope->node || !scope->relation_id || strcmp(scope->relation_id,relation)) continue;
+        size_t index=(size_t)(scope->node-asked_sentence->nodes);
+        if (!condition_expression_supported(asked_sentence,index,0u)) return false;
+        if (scope->node->join==JOIN_AND) {
+            if (!condition_expression_collect(asked_sentence,index,JOIN_AND,
+                                              asked_terms,&asked_count,0u)) return false;
+        } else {
+            if (asked_count==LANGUAGE_NODE_LIMIT) return false;
+            asked_terms[asked_count++]=index;
+        }
+    }
+    for (size_t i=0;i<actual_scope_count;++i) {
+        const ContextualConditionScope *scope=&actual_scopes[i];
+        if (!scope->node || !scope->relation_id || strcmp(scope->relation_id,relation)) continue;
+        size_t index=(size_t)(scope->node-actual_sentence->nodes);
+        if (!condition_expression_supported(actual_sentence,index,0u)) return false;
+        if (scope->node->join==JOIN_AND) {
+            if (!condition_expression_collect(actual_sentence,index,JOIN_AND,
+                                              actual_terms,&actual_count,0u)) return false;
+        } else {
+            if (actual_count==LANGUAGE_NODE_LIMIT) return false;
+            actual_terms[actual_count++]=index;
+        }
+    }
+    if (!asked_count || asked_count!=actual_count) return false;
+    bool possible[LANGUAGE_NODE_LIMIT][LANGUAGE_NODE_LIMIT]={{false}};
+    for (size_t i=0;i<asked_count;++i)
+        for (size_t j=0;j<actual_count;++j)
+            possible[i][j]=contextual_condition_expression_matches(
+                asked_sentence,asked_terms[i],actual_sentence,actual_terms[j],discourse,0u);
+    size_t assigned[LANGUAGE_NODE_LIMIT];
+    for (size_t i=0;i<LANGUAGE_NODE_LIMIT;++i) assigned[i]=LANGUAGE_NODE_LIMIT;
+    for (size_t i=0;i<asked_count;++i) {
+        bool seen[LANGUAGE_NODE_LIMIT]={false};
+        if (!condition_expression_assign(i,asked_count,actual_count,possible,assigned,seen,0u))
+            return false;
+    }
+    return true;
+}
+
 static Time contextual_question_time(const MdLanguageContextualQuestion *question) {
-    if (!question || !question->condition_relation_id || !question->source ||
-        question->condition.begin>=question->condition.end ||
-        question->condition.end>strlen(question->source)) return TIME_NONE;
+    if (!question || !question->temporal_suffix || question->condition_scope_count!=1u ||
+        !question->source) return TIME_NONE;
+    const ContextualConditionScope *scope=&question->condition_scopes[0];
+    if (!scope->relation_id || scope->source.begin>=scope->source.end ||
+        scope->source.end>strlen(question->source)) return TIME_NONE;
     bool relation=false;
     for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
-        if (!strcmp(question->condition_relation_id,question_time_connectors[i])) relation=true;
+        if (!strcmp(scope->relation_id,question_time_connectors[i])) relation=true;
     if (!relation) return TIME_NONE;
-    Slice label=trim(slice(question->source+question->condition.begin,
-                           question->condition.end-question->condition.begin));
+    Slice label=trim(slice(question->source+scope->source.begin,
+                           scope->source.end-scope->source.begin));
     for (size_t i=1u;i<sizeof times/sizeof *times;++i)
         if (folded(label,times[i].en) || exact(label,times[i].ja)) return (Time)i;
     return TIME_NONE;
@@ -8284,24 +8351,56 @@ static bool contextual_condition_matches(const MdLanguageContextualQuestion *que
                                          const FactualClauseContext *context,
                                          const Clause *candidate,const Discourse *discourse) {
     if (!question || !context) return false;
-    if (!question->condition_relation_id) return !context->condition;
-    if (!question->condition_node) {
+    if (question->temporal_suffix) {
         Time asked_time=contextual_question_time(question);
-        return !context->condition && candidate && asked_time!=TIME_NONE &&
+        return !context->condition_count && candidate && asked_time!=TIME_NONE &&
                candidate->time==asked_time;
     }
-    if (!context->condition || !context->relation_id ||
-        strcmp(question->condition_relation_id,context->relation_id)!=0) return false;
-    const SentenceNode *asked_node=question->condition_node;
-    const SentenceNode *actual_node=context->condition;
-    if (!asked_node || !actual_node || !context->sentence ||
-        !condition_expression_supported(&question->followup.sentence,
-            (size_t)(asked_node-question->followup.sentence.nodes),0u) ||
-        !condition_expression_supported(context->sentence,
-            (size_t)(actual_node-context->sentence->nodes),0u)) return false;
-    return contextual_condition_expression_matches(&question->followup.sentence,
-        (size_t)(asked_node-question->followup.sentence.nodes),context->sentence,
-        (size_t)(actual_node-context->sentence->nodes),discourse,0u);
+    if (!question->condition_scope_count) return context->condition_count==0u;
+    if (!context->sentence || question->condition_scope_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||
+        context->condition_count>MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    size_t asked_groups[MD_LANGUAGE_CONDITION_NODE_LIMIT];
+    size_t actual_groups[MD_LANGUAGE_CONDITION_NODE_LIMIT];
+    size_t asked_group_count=0u,actual_group_count=0u;
+    for (size_t i=0;i<question->condition_scope_count;++i) {
+        const ContextualConditionScope *scope=&question->condition_scopes[i];
+        if (!scope->node || !scope->relation_id) return false;
+        bool exists=false;
+        for (size_t j=0;j<asked_group_count;++j)
+            if (!strcmp(scope->relation_id,question->condition_scopes[asked_groups[j]].relation_id))
+                exists=true;
+        if (!exists) asked_groups[asked_group_count++]=i;
+    }
+    for (size_t i=0;i<context->condition_count;++i) {
+        const ContextualConditionScope *scope=&context->conditions[i];
+        if (!scope->node || !scope->relation_id) return false;
+        bool exists=false;
+        for (size_t j=0;j<actual_group_count;++j)
+            if (!strcmp(scope->relation_id,context->conditions[actual_groups[j]].relation_id))
+                exists=true;
+        if (!exists) actual_groups[actual_group_count++]=i;
+    }
+    if (asked_group_count!=actual_group_count) return false;
+    bool possible[MD_LANGUAGE_CONDITION_NODE_LIMIT][MD_LANGUAGE_CONDITION_NODE_LIMIT]={{false}};
+    for (size_t i=0;i<asked_group_count;++i)
+        for (size_t j=0;j<actual_group_count;++j) {
+            const char *relation=question->condition_scopes[asked_groups[i]].relation_id;
+            if (strcmp(relation,context->conditions[actual_groups[j]].relation_id)) continue;
+            possible[i][j]=contextual_condition_relation_matches(
+                &question->followup.sentence,question->condition_scopes,
+                question->condition_scope_count,context->sentence,context->conditions,
+                context->condition_count,relation,discourse);
+        }
+    size_t assigned[MD_LANGUAGE_CONDITION_NODE_LIMIT];
+    for (size_t i=0;i<MD_LANGUAGE_CONDITION_NODE_LIMIT;++i)
+        assigned[i]=MD_LANGUAGE_CONDITION_NODE_LIMIT;
+    for (size_t i=0;i<asked_group_count;++i) {
+        bool seen[MD_LANGUAGE_CONDITION_NODE_LIMIT]={false};
+        if (!condition_expression_assign(i,asked_group_count,actual_group_count,
+                                         possible,assigned,seen,0u))
+            return false;
+    }
+    return true;
 }
 
 /* Causal trees keep the reason in the qualifier branch and the described
@@ -8411,7 +8510,11 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
                                                                   &parsed->grammar,&parsed->followup);
             if (parsed->parsed_followup) {
                 parsed->condition=condition;
-                parsed->condition_relation_id=condition_relation;
+                parsed->condition_scopes[0]=(ContextualConditionScope){
+                    .source=condition,.relation_id=condition_relation
+                };
+                parsed->condition_scope_count=1u;
+                parsed->temporal_suffix=true;
             }
         }
     }
@@ -8422,21 +8525,22 @@ MdLanguageContextualQuestion *md_language_contextual_question_open(
         return NULL;
     }
     MdChatSpan structural_condition={0};
-    const SentenceNode *structural_condition_node=NULL;
-    const char *structural_condition_relation=NULL;
+    ContextualConditionScope structural_scopes[MD_LANGUAGE_CONDITION_NODE_LIMIT]={0};
+    size_t structural_scope_count=0u;
     bool unsupported_condition=false;
     parsed->asked_node=parsed->parsed_followup ?
         conversation_question_node(&parsed->followup,parsed->parse_source,parse_bytes,
-                                   &structural_condition,&structural_condition_node,
-                                   &structural_condition_relation,&unsupported_condition) : NULL;
+                                   &structural_condition,structural_scopes,
+                                   &structural_scope_count,&unsupported_condition) : NULL;
     if (unsupported_condition) {
         free(parsed);
         return NULL;
     }
     if (parsed->condition.begin==parsed->condition.end) {
         parsed->condition=structural_condition;
-        parsed->condition_node=structural_condition_node;
-        parsed->condition_relation_id=structural_condition_relation;
+        memcpy(parsed->condition_scopes,structural_scopes,
+               structural_scope_count*sizeof *structural_scopes);
+        parsed->condition_scope_count=structural_scope_count;
     }
     const Clause *asked=parsed->asked_node ? &parsed->asked_node->clause : NULL;
     parsed->inherited_predicate=!dialogue_clause_has_predicate(asked);
@@ -9424,7 +9528,8 @@ bool md_language_semantic_role_valid(const char *name,size_t bytes)
 
 static bool language_question_condition_append(
     const MdLanguageContextualQuestion *parsed,const Sentence *sentence,size_t node_index,
-    size_t question_bytes,MdLanguageQuestionConditionMeaning *meaning,size_t depth,size_t *result)
+    size_t question_bytes,MdChatSpan scope_source,MdLanguageQuestionConditionMeaning *meaning,
+    size_t depth,size_t *result)
 {
     if (!parsed || !sentence || node_index>=sentence->count || !meaning || !result ||
         depth>=MD_LANGUAGE_CONDITION_NODE_LIMIT ||
@@ -9432,7 +9537,7 @@ static bool language_question_condition_append(
     const SentenceNode *source_node=&sentence->nodes[node_index];
     MdChatSpan source=absolute_span(parsed->source,source_node->source);
     if (source.begin>=source.end || source.end>question_bytes ||
-        source.begin<meaning->source.begin || source.end>meaning->source.end) return false;
+        source.begin<scope_source.begin || source.end>scope_source.end) return false;
     size_t index=meaning->node_count++;
     MdLanguageQuestionConditionNode *node=&meaning->nodes[index];
     *node=(MdLanguageQuestionConditionNode){.kind=MD_LANGUAGE_CONDITION_ATOM,.source=source};
@@ -9442,9 +9547,9 @@ static bool language_question_condition_append(
         node->kind=source_node->join==JOIN_AND ? MD_LANGUAGE_CONDITION_AND : MD_LANGUAGE_CONDITION_OR;
         size_t left=0u,right=0u;
         if (!language_question_condition_append(parsed,sentence,source_node->first,question_bytes,
-                                                meaning,depth+1u,&left) ||
+                                                scope_source,meaning,depth+1u,&left) ||
             !language_question_condition_append(parsed,sentence,source_node->second,question_bytes,
-                                                meaning,depth+1u,&right)) return false;
+                                                scope_source,meaning,depth+1u,&right)) return false;
         node=&meaning->nodes[index];
         node->left=left;
         node->right=right;
@@ -9486,26 +9591,33 @@ static bool language_question_condition_meaning(
     MdLanguageQuestionConditionMeaning *meaning)
 {
     *meaning=(MdLanguageQuestionConditionMeaning){0};
-    if (!parsed || parsed->condition.begin==parsed->condition.end) return true;
-    if (!parsed->condition_relation_id || parsed->condition.begin>parsed->condition.end ||
-        parsed->condition.end>question_bytes) return false;
-    meaning->relation_id=parsed->condition_relation_id;
-    meaning->source=parsed->condition;
-    if (!parsed->condition_node) {
-        meaning->nodes[0]=(MdLanguageQuestionConditionNode){
-            .kind=MD_LANGUAGE_CONDITION_ATOM,.source=parsed->condition,
-            .roles={{.role=MD_LANGUAGE_ROLE_TIME,
-                     .source_begin=parsed->condition.begin,.source_end=parsed->condition.end}},
-            .role_count=1u
-        };
-        meaning->node_count=1u;
-        return true;
+    if (!parsed || parsed->condition_scope_count>MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    for (size_t i=0;i<parsed->condition_scope_count;++i) {
+        const ContextualConditionScope *source_scope=&parsed->condition_scopes[i];
+        if (!source_scope->relation_id || source_scope->source.begin>=source_scope->source.end ||
+            source_scope->source.end>question_bytes ||
+            meaning->scope_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+        MdLanguageQuestionConditionScope *scope=&meaning->scopes[meaning->scope_count++];
+        scope->relation_id=source_scope->relation_id;
+        scope->source=source_scope->source;
+        if (!source_scope->node) {
+            if (!parsed->temporal_suffix || parsed->condition_scope_count!=1u ||
+                meaning->node_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+            scope->root=meaning->node_count;
+            meaning->nodes[meaning->node_count++]=(MdLanguageQuestionConditionNode){
+                .kind=MD_LANGUAGE_CONDITION_ATOM,.source=source_scope->source,
+                .roles={{.role=MD_LANGUAGE_ROLE_TIME,
+                         .source_begin=source_scope->source.begin,
+                         .source_end=source_scope->source.end}},
+                .role_count=1u
+            };
+            continue;
+        }
+        size_t root=(size_t)(source_scope->node-parsed->followup.sentence.nodes);
+        if (!condition_expression_supported(&parsed->followup.sentence,root,0u) ||
+            !language_question_condition_append(parsed,&parsed->followup.sentence,root,
+                question_bytes,source_scope->source,meaning,0u,&scope->root)) return false;
     }
-    if (!condition_expression_supported(&parsed->followup.sentence,
-        (size_t)(parsed->condition_node-parsed->followup.sentence.nodes),0u) ||
-        !language_question_condition_append(parsed,&parsed->followup.sentence,
-            (size_t)(parsed->condition_node-parsed->followup.sentence.nodes),question_bytes,
-            meaning,0u,&meaning->root)) return false;
     return true;
 }
 
@@ -9516,11 +9628,15 @@ static bool contextual_question_condition_meaning_matches(
     if (!question || !expected || !question->source) return false;
     MdLanguageQuestionConditionMeaning actual;
     if (!language_question_condition_meaning(question,strlen(question->source),&actual) ||
-        ((actual.relation_id==NULL)!=(expected->relation_id==NULL)) ||
-        (actual.relation_id && strcmp(actual.relation_id,expected->relation_id)) ||
-        actual.source.begin!=expected->source.begin || actual.source.end!=expected->source.end ||
-        actual.node_count!=expected->node_count || actual.root!=expected->root ||
+        actual.scope_count!=expected->scope_count || actual.node_count!=expected->node_count ||
+        expected->scope_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||
         expected->node_count>MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    for (size_t i=0;i<actual.scope_count;++i) {
+        const MdLanguageQuestionConditionScope *a=&actual.scopes[i],*e=&expected->scopes[i];
+        if (!a->relation_id || !e->relation_id || strcmp(a->relation_id,e->relation_id) ||
+            a->source.begin!=e->source.begin || a->source.end!=e->source.end || a->root!=e->root)
+            return false;
+    }
     for (size_t i=0;i<actual.node_count;++i) {
         const MdLanguageQuestionConditionNode *a=&actual.nodes[i],*e=&expected->nodes[i];
         if (a->kind!=e->kind || a->left!=e->left || a->right!=e->right ||
