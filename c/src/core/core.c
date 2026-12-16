@@ -14374,23 +14374,6 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     if (status == MD_LANGUAGE_LIMIT) { *reason = "CHAT_RESOURCE_LIMIT"; return MD_OK; }
     if (status == MD_LANGUAGE_INVALID) { *reason = "CHAT_LANGUAGE_INPUT_INVALID"; return MD_OK; }
     if (status == MD_LANGUAGE_CONSTRAINT) { *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED"; return MD_OK; }
-    if ((ctx->input_profile->surface.c70_revision >= 10) && operation == MD_LANGUAGE_TRANSLATE &&
-        (status == MD_LANGUAGE_UNSUPPORTED || status == MD_LANGUAGE_PARTIAL) &&
-        source.literal && locale && display_fields == 1u && composition < 0) {
-        const char *from = !strcmp(locale,"en") ? "ja" : "en";
-        MdWriter alternate = {d->quote,0,sizeof d->quote,true};
-        if (write_short_translation(ctx,from,locale,"preserve",source.id,source.text+source.begin,
-                                    source.begin,source.end,&alternate)) {
-            MdMathResult checked = {0};
-            MdStatus completed = complete_specialized_block(ctx,d,&checked,&alternate,reason,"SHORT_NOTICE_TRANSLATED");
-            if (checked.adopted) {
-                d->capability_id = "short-notice-translation";
-                d->capability_version = "1";
-                return completed;
-            }
-        }
-        d->quote[0] = '\0';
-    }
     if (limit && (!characters ? result.count > limit : result.unresolved != 0)) {
         *reason = "CHAT_CONSTRAINT_UNAVAILABLE";
         return MD_OK;
