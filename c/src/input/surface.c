@@ -1747,6 +1747,14 @@ static bool dialogue_topic(Cursor c, MdSurface *out)
     return true;
 }
 
+static MdSurfaceTargetKind correction_reference_kind(MdSurfaceTargetKind kind)
+{
+    if (kind == MD_SURFACE_TARGET_DOCUMENT_ID) return MD_SURFACE_TARGET_DOCUMENT_ID;
+    if (kind == MD_SURFACE_TARGET_JUDGMENT_ID || kind == MD_SURFACE_TARGET_LATEST_JUDGMENT)
+        return MD_SURFACE_TARGET_JUDGMENT_ID;
+    return MD_SURFACE_TARGET_NONE;
+}
+
 static bool dialogue_replacement(Cursor c, MdSurface *out)
 {
     bool verb = take(&c,REPLACE) || take(&c,SWITCH);
@@ -1794,11 +1802,15 @@ static bool dialogue_replacement(Cursor c, MdSurface *out)
                 *out=trial;
                 return true;
             }
-            /* Reference correction requires both concrete IDs of the same kind.
-               An unbound expression stays local to this clause. */
-            if (dialogue_since(&c,34u) && (trial.comparison_kind != trial.object_kind ||
-                (trial.object_kind != MD_SURFACE_TARGET_DOCUMENT_ID &&
-                 trial.object_kind != MD_SURFACE_TARGET_JUDGMENT_ID))) continue;
+            /* A correction may name the prior judgment by its stable ID or
+               by the shared latest-judgment reference. The replacement stays
+               explicit so the core can preserve the original source and basis. */
+            MdSurfaceTargetKind old_target_kind=correction_reference_kind(trial.comparison_kind);
+            MdSurfaceTargetKind new_target_kind=correction_reference_kind(trial.object_kind);
+            if (dialogue_since(&c,34u) &&
+                (old_target_kind == MD_SURFACE_TARGET_NONE || old_target_kind != new_target_kind ||
+                 (trial.object_kind != MD_SURFACE_TARGET_DOCUMENT_ID &&
+                  trial.object_kind != MD_SURFACE_TARGET_JUDGMENT_ID))) continue;
             trial.operation = "訂正";
             *out = trial;
             return true;

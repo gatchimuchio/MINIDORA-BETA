@@ -17891,11 +17891,22 @@ static MdStatus correct_reference(const RequestContext *ctx, const MdJson *j, in
     if (str_is(j,field(j,from,"種別"),"条件"))
         return correct_condition(ctx,j,op,from,to,reason,decision,change,completed);
     bool document = str_is(j,field(j,from,"種別"),"資料");
-    const char *type = document ? "資料" : "判断";
-    const char *old = identifier_node(j,field(j,from,"識別"));
+    bool judgment = str_is(j,field(j,from,"種別"),"判断");
+    int old_node = field(j,from,"識別");
+    const char *old = identifier_node(j,old_node);
     const char *replacement = identifier_node(j,field(j,to,"識別"));
-    if (!object_size(j,op,3) || !object_size(j,from,2) || !object_size(j,to,2) || !old || !replacement ||
-        !str_is(j,field(j,from,"種別"),type) || !str_is(j,field(j,to,"種別"),type)) return MD_REJECTED;
+    if (!object_size(j,op,3) || !object_size(j,to,2) || !replacement ||
+        (!document && !judgment) ||
+        (document && !str_is(j,field(j,to,"種別"),"資料")) ||
+        (judgment && !str_is(j,field(j,to,"種別"),"判断"))) return MD_REJECTED;
+    if (old_node >= 0) {
+        if (!object_size(j,from,2) || !old) return MD_REJECTED;
+    } else {
+        if (!object_size(j,from,1) || !judgment) return MD_REJECTED;
+        const MdRecorded *prior = latest_judgment(ctx,NULL);
+        old = prior ? prior->id : NULL;
+        if (!old) { *reason = "DIALOGUE_CORRECTION_TARGET_MISSING"; return MD_OK; }
+    }
     if (!strcmp(old,replacement)) { *reason = "DIALOGUE_CORRECTION_UNCHANGED"; return MD_OK; }
     if (document) {
         MdJson saved;

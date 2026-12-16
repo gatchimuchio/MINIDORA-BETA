@@ -408,11 +408,11 @@ Optional Windows x64 PDF support requires the file `runtimes/win-x64/native/pdfi
 
 Windowsで今日のニュースを聞くには、`build\minidora.exe --state news.jsonl --allow-web news.web.nhk --news-feed https://news.web.nhk/n-data/conf/na/rss/cat0.xml` を起動し、`今日のニュースは？` と入力します。標準RSS/Atomリンクを公開している許可ホストは、`--news-feed` を省略してホームページから一覧を探せます。フィードと記事は許可ホスト内で取得し、掲載日時、根拠範囲、出典URLを保持します。同じ会話を開き直し、`記事1を選んで` と入力すると、保存した記事を参照できます。
 
-日常会話では活動の対象と肯否、相談の話題と焦点を保存します。たとえば仕事の相談を始め、何について困っているかを短く答えた後、同じ `--actor`、`--case`、`--state` で続きを話せます。会話履歴は `--history own`、特定の結果は `--result judgment-N` で確認できます。
+日常会話では活動の対象と肯否、相談の話題と焦点を保存します。たとえば仕事の相談を始め、何について困っているかを短く答えた後、同じ `--actor`、`--case`、`--state` で続きを話せます。会話履歴は `--history own`、特定の結果は `--result judgment-N` で確認できます。訂正対象は同じ会話の直近判断として文脈参照でき、置換先は判断IDで指定できます。コアは保存した元依頼と根拠を使って影響箇所を再評価します。
 
 ## Conversation history and profiles
 
-`--state FILE --case parent --fork-case child --fork-state NEWFILE --at-result judgment-3` starts a branch at a confirmed result. Open the new file with `--case child`. Use `--history own`, `--history inherited` or `--branch-info` to inspect it. File and web grants belong to the current session.
+`--state FILE --case parent --fork-case child --fork-state NEWFILE --at-result judgment-3` starts a branch at a confirmed result. Open the new file with `--case child`. Use `--history own`, `--history inherited` or `--branch-info` to inspect it. Within a conversation, a correction can refer to the latest judgment and select an explicit judgment ID as its replacement. The core reuses the saved original request and evidence to reevaluate the affected result. File and web grants belong to the current session.
 
 Start with `--profiles EXISTING_DIRECTORY --document FILE`. In the chat, `/profile save review find "deadline"` saves the current document snapshot and search task for this actor. Select it using `/profile use review`, run it using `/profile run`, then leave the profile using `/profile off`. Profile resource limits apply together with the grants supplied at startup.
 
