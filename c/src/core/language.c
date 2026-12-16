@@ -9833,12 +9833,11 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         piece->leading_link = part->leading_link;
         if (part->connector.bytes) piece->link_source = absolute_span(source,part->connector);
         ReferenceUse used = reference_use(part->raw,piece->source.begin,options,true,piece);
-        bool parsed = parse_bilingual_sentence(part->raw,options,&operand_english,&sentence) &&
-                      operand_english == english && sentence.nodes[0].mood == part->mood;
         const Discourse *context = options->discourse && (working.count || working.saturated) ?
                                    &working : NULL;
-        bool exact = parsed && resolve_discourse(&sentence,context,operand_english,&used) &&
-                     sentence_number_supported(&sentence,presentation.english);
+        bool parsed = parse_document_sentence(part->raw,options,context,&operand_english,&used,&sentence) &&
+                      operand_english == english && sentence.nodes[0].mood == part->mood;
+        bool exact = parsed && sentence_number_supported(&sentence,presentation.english);
         if (!exact) {
             ++unresolved;
             Discourse isolated = {0};
@@ -9850,10 +9849,15 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
                 continue;
             }
         }
+        if (used.transition.bytes) {
+            piece->leading_link = used.transition_link;
+            piece->link_source = absolute_span(source,used.transition);
+        }
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
         write_leading_link(&writer,piece->leading_link,presentation.english,false);
+        bool omit_subject = !presentation.english && used.subject_inherited;
         write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,
-                       piece->leading_link==MD_LANGUAGE_LINK_NONE,true,false);
+                       piece->leading_link==MD_LANGUAGE_LINK_NONE,true,omit_subject);
         if (!writer.ok || writer.len > 4096-*total-written) return false;
         written += writer.len;
         ++generated;
