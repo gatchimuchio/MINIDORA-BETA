@@ -352,7 +352,7 @@ typedef struct {
     size_t adjective_count;
     size_t discourse_identity;
     const char *antecedent_identity;
-    bool ambiguous_reference, held_label;
+    bool ambiguous_reference, held_label, unresolved_term;
 } Nominal;
 
 typedef enum { NOMINAL_SIMPLE, NOMINAL_GENITIVE, NOMINAL_OF } NominalRelation;
@@ -5430,7 +5430,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
     if (!present(entity) || discourse->saturated) return;
     for (size_t term = 0; term < entity_nominal_count(entity); ++term) {
         const Nominal *nominal = entity_nominal_const(entity,term);
-        if (nominal->opaque || nominal->held_label) return;
+        if (nominal->opaque || nominal->held_label || nominal->unresolved_term) return;
     }
     if (entity->head.ambiguous_reference) {
         if (place) discourse->ambiguous_place = true;
@@ -6571,6 +6571,7 @@ static bool record_nominal_term(Nominal *nominal, RoleConstraint allowed, MdLang
     }
     piece->terms[at] = term;
     nominal->held_label = hold;
+    nominal->unresolved_term = true;
     return true;
 }
 
@@ -10052,8 +10053,9 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         if (!known && operation == MD_LANGUAGE_TRANSLATE)
             known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,sentence,piece);
         ++out->count;
-        /* Only a resolved sentence can replace the accepted conversation context. */
-        if (options->discourse && known && !piece->term_count) {
+        /* Partial translation advances only resolved roles; unresolved source nominals
+           are tagged by record_nominal_term and filtered in remember_referent. */
+        if (options->discourse && known) {
             piece->antecedent = used.previous;
             piece->antecedent_clause = used.clause;
             piece->tense_basis = used.tense_basis;
