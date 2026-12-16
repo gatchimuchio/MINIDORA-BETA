@@ -3958,7 +3958,7 @@ static Join read_join_alias(Slice source, size_t at, bool english, size_t last, 
     return JOIN_NONE;
 }
 
-enum { LANGUAGE_NODE_LIMIT = 15, LANGUAGE_GROUP_LIMIT = 8 };
+enum { LANGUAGE_NODE_LIMIT = MD_LANGUAGE_CONDITION_NODE_LIMIT, LANGUAGE_GROUP_LIMIT = 8 };
 typedef struct {
     Clause clause;
     Slice source, raw, connector, tense_basis;
@@ -7511,6 +7511,19 @@ static const char *condition_relation_for_node(const SentenceNode *node)
     return node->join>=JOIN_IF && node->join<=JOIN_WHILE ? join_words[node->join].en : NULL;
 }
 
+static bool condition_expression_supported(const Sentence *sentence,size_t index,size_t depth)
+{
+    if (!sentence || index>=sentence->count || depth>=LANGUAGE_NODE_LIMIT) return false;
+    const SentenceNode *node=&sentence->nodes[index];
+    if (node->mood!=STATEMENT || node->opaque) return false;
+    if (node->join==JOIN_NONE) return true;
+    return (node->join==JOIN_AND || node->join==JOIN_OR) &&
+           node->first<sentence->count && node->second<sentence->count &&
+           node->first!=node->second &&
+           condition_expression_supported(sentence,node->first,depth+1u) &&
+           condition_expression_supported(sentence,node->second,depth+1u);
+}
+
 static const SentenceNode *conversation_question_node(const ParsedConversationStatement *parsed,
                                                       const char *source,
                                                       size_t source_bytes,
@@ -7536,7 +7549,8 @@ static const SentenceNode *conversation_question_node(const ParsedConversationSt
                 return NULL;
             }
             const SentenceNode *qualifier=&parsed->sentence.nodes[node->first];
-            if (!qualifier->source.text || !qualifier->source.bytes) {
+            if (!qualifier->source.text || !qualifier->source.bytes ||
+                !condition_expression_supported(&parsed->sentence,node->first,0u)) {
                 if (unsupported_condition) *unsupported_condition=true;
                 return NULL;
             }
@@ -8131,6 +8145,7 @@ static bool sentence_contains_node(const Sentence *sentence, size_t root, size_t
 }
 
 typedef struct {
+    const Sentence *sentence;
     const SentenceNode *condition;
     const char *relation_id;
 } FactualClauseContext;
@@ -8138,6 +8153,8 @@ typedef struct {
 static bool factual_clause_context(const Sentence *sentence,size_t index,size_t target,
                                    FactualClauseContext *context) {
     if (!sentence || !context || index>=sentence->count || target>=sentence->count) return false;
+    if (context->sentence && context->sentence!=sentence) return false;
+    context->sentence=sentence;
     const SentenceNode *node=&sentence->nodes[index];
     if (node->join==JOIN_NONE) return index==target && node->mood==STATEMENT;
     if (node->first>=sentence->count || node->second>=sentence->count) return false;
@@ -8148,14 +8165,56 @@ static bool factual_clause_context(const Sentence *sentence,size_t index,size_t 
         const SentenceNode *condition=&sentence->nodes[node->first];
         const char *relation=condition_relation_for_node(node);
         if (node->mood!=STATEMENT || in_first || context->condition || !relation ||
-            condition->join!=JOIN_NONE || condition->mood!=STATEMENT ||
-            condition->opaque || condition->grouped) return false;
+            !condition_expression_supported(sentence,node->first,0u)) return false;
         context->condition=condition;
         context->relation_id=relation;
         return factual_clause_context(sentence,node->second,target,context);
     }
     if (!factual_relation(sentence,node)) return false;
     return factual_clause_context(sentence,in_first ? node->first : node->second,target,context);
+}
+
+static bool contextual_condition_clause_matches(const Clause *actual,const Clause *asked,
+                                                const Discourse *discourse) {
+    size_t asked_roles=0u,actual_roles=0u;
+    if (!actual || !asked) return false;
+    for (size_t i=0;i<clause_entity_count(asked);++i)
+        if (clause_entity_role(asked,i) && present(clause_entity_const(asked,i))) ++asked_roles;
+    for (size_t i=0;i<clause_entity_count(actual);++i)
+        if (clause_entity_role(actual,i) && present(clause_entity_const(actual,i))) ++actual_roles;
+    return !asked->ambiguous_tense && !actual->ambiguous_tense && asked_roles==actual_roles &&
+           actual->time==asked->time && actual->adjunct==asked->adjunct &&
+           actual->manner==asked->manner && actual->site_topic==asked->site_topic &&
+           actual->state_aspect==asked->state_aspect && actual->verbal_kind==asked->verbal_kind &&
+           actual->locative==asked->locative &&
+           role_edit_clause_matches(actual,asked,0u,discourse,true);
+}
+
+static bool contextual_condition_expression_matches(const Sentence *asked_sentence,size_t asked_index,
+                                                    const Sentence *actual_sentence,size_t actual_index,
+                                                    const Discourse *discourse,size_t depth) {
+    if (!asked_sentence || !actual_sentence || depth>=LANGUAGE_NODE_LIMIT ||
+        asked_index>=asked_sentence->count || actual_index>=actual_sentence->count) return false;
+    const SentenceNode *asked=&asked_sentence->nodes[asked_index];
+    const SentenceNode *actual=&actual_sentence->nodes[actual_index];
+    if (asked->mood!=STATEMENT || actual->mood!=STATEMENT || asked->opaque || actual->opaque)
+        return false;
+    if (asked->join==JOIN_NONE || actual->join==JOIN_NONE)
+        return asked->join==JOIN_NONE && actual->join==JOIN_NONE &&
+               contextual_condition_clause_matches(&actual->clause,&asked->clause,discourse);
+    if ((asked->join!=JOIN_AND && asked->join!=JOIN_OR) || actual->join!=asked->join ||
+        asked->first>=asked_sentence->count || asked->second>=asked_sentence->count ||
+        actual->first>=actual_sentence->count || actual->second>=actual_sentence->count)
+        return false;
+    bool direct=contextual_condition_expression_matches(asked_sentence,asked->first,
+        actual_sentence,actual->first,discourse,depth+1u) &&
+        contextual_condition_expression_matches(asked_sentence,asked->second,
+        actual_sentence,actual->second,discourse,depth+1u);
+    if (direct) return true;
+    return contextual_condition_expression_matches(asked_sentence,asked->first,
+        actual_sentence,actual->second,discourse,depth+1u) &&
+        contextual_condition_expression_matches(asked_sentence,asked->second,
+        actual_sentence,actual->first,discourse,depth+1u);
 }
 
 static Time contextual_question_time(const MdLanguageContextualQuestion *question) {
@@ -8187,22 +8246,14 @@ static bool contextual_condition_matches(const MdLanguageContextualQuestion *que
         strcmp(question->condition_relation_id,context->relation_id)!=0) return false;
     const SentenceNode *asked_node=question->condition_node;
     const SentenceNode *actual_node=context->condition;
-    if (asked_node->join!=JOIN_NONE || asked_node->mood!=STATEMENT || asked_node->opaque ||
-        asked_node->grouped || actual_node->join!=JOIN_NONE || actual_node->mood!=STATEMENT ||
-        actual_node->opaque || actual_node->grouped) return false;
-    const Clause *asked=&asked_node->clause;
-    const Clause *actual=&actual_node->clause;
-    size_t asked_roles=0u, actual_roles=0u;
-    for (size_t i=0;i<clause_entity_count(asked);++i)
-        if (clause_entity_role(asked,i) && present(clause_entity_const(asked,i))) ++asked_roles;
-    for (size_t i=0;i<clause_entity_count(actual);++i)
-        if (clause_entity_role(actual,i) && present(clause_entity_const(actual,i))) ++actual_roles;
-    return !asked->ambiguous_tense && !actual->ambiguous_tense && asked_roles==actual_roles &&
-           actual->time==asked->time && actual->adjunct==asked->adjunct &&
-           actual->manner==asked->manner && actual->site_topic==asked->site_topic &&
-           actual->state_aspect==asked->state_aspect && actual->verbal_kind==asked->verbal_kind &&
-           actual->locative==asked->locative &&
-           role_edit_clause_matches(actual,asked,0u,discourse,true);
+    if (!asked_node || !actual_node || !context->sentence ||
+        !condition_expression_supported(&question->followup.sentence,
+            (size_t)(asked_node-question->followup.sentence.nodes),0u) ||
+        !condition_expression_supported(context->sentence,
+            (size_t)(actual_node-context->sentence->nodes),0u)) return false;
+    return contextual_condition_expression_matches(&question->followup.sentence,
+        (size_t)(asked_node-question->followup.sentence.nodes),context->sentence,
+        (size_t)(actual_node-context->sentence->nodes),discourse,0u);
 }
 
 /* Causal trees keep the reason in the qualifier branch and the described
@@ -9323,6 +9374,65 @@ bool md_language_semantic_role_valid(const char *name,size_t bytes)
     return false;
 }
 
+static bool language_question_condition_append(
+    const MdLanguageContextualQuestion *parsed,const Sentence *sentence,size_t node_index,
+    size_t question_bytes,MdLanguageQuestionConditionMeaning *meaning,size_t depth,size_t *result)
+{
+    if (!parsed || !sentence || node_index>=sentence->count || !meaning || !result ||
+        depth>=MD_LANGUAGE_CONDITION_NODE_LIMIT ||
+        meaning->node_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    const SentenceNode *source_node=&sentence->nodes[node_index];
+    MdChatSpan source=absolute_span(parsed->source,source_node->source);
+    if (source.begin>=source.end || source.end>question_bytes ||
+        source.begin<meaning->source.begin || source.end>meaning->source.end) return false;
+    size_t index=meaning->node_count++;
+    MdLanguageQuestionConditionNode *node=&meaning->nodes[index];
+    *node=(MdLanguageQuestionConditionNode){.kind=MD_LANGUAGE_CONDITION_ATOM,.source=source};
+    if (source_node->join==JOIN_AND || source_node->join==JOIN_OR) {
+        if (!condition_expression_supported(sentence,node_index,depth) ||
+            source_node->first>=sentence->count || source_node->second>=sentence->count) return false;
+        node->kind=source_node->join==JOIN_AND ? MD_LANGUAGE_CONDITION_AND : MD_LANGUAGE_CONDITION_OR;
+        size_t left=0u,right=0u;
+        if (!language_question_condition_append(parsed,sentence,source_node->first,question_bytes,
+                                                meaning,depth+1u,&left) ||
+            !language_question_condition_append(parsed,sentence,source_node->second,question_bytes,
+                                                meaning,depth+1u,&right)) return false;
+        node=&meaning->nodes[index];
+        node->left=left;
+        node->right=right;
+        *result=index;
+        return true;
+    }
+    if (source_node->join!=JOIN_NONE || source_node->mood!=STATEMENT || source_node->opaque)
+        return false;
+    const Clause *clause=&source_node->clause;
+    node->predicate_id=clause->verb && clause->verb->en ? clause->verb->en :
+                       clause->predicate && clause->predicate->en ? clause->predicate->en : NULL;
+    node->negative=clause->negative;
+    for (size_t i=0;i<clause_entity_count(clause);++i) {
+        const Entity *entity=clause_entity_const(clause,i);
+        unsigned role=clause_entity_role(clause,i);
+        if (!role || !present(entity)) continue;
+        Slice text=entity_source(entity);
+        if (!text.bytes || node->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+        MdChatSpan span=absolute_span(parsed->source,text);
+        if (span.begin<source.begin || span.begin>=span.end || span.end>source.end) return false;
+        node->roles[node->role_count++]=(MdLanguageQuestionRole){
+            .role=language_event_role(role),.source_begin=span.begin,.source_end=span.end
+        };
+    }
+    if (clause->time_surface.bytes) {
+        MdChatSpan span=absolute_span(parsed->source,clause->time_surface);
+        if (node->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT ||
+            span.begin<source.begin || span.begin>=span.end || span.end>source.end) return false;
+        node->roles[node->role_count++]=(MdLanguageQuestionRole){
+            .role=MD_LANGUAGE_ROLE_TIME,.source_begin=span.begin,.source_end=span.end
+        };
+    }
+    *result=index;
+    return node->predicate_id || node->role_count;
+}
+
 static bool language_question_condition_meaning(
     const MdLanguageContextualQuestion *parsed,size_t question_bytes,
     MdLanguageQuestionConditionMeaning *meaning)
@@ -9333,43 +9443,22 @@ static bool language_question_condition_meaning(
         parsed->condition.end>question_bytes) return false;
     meaning->relation_id=parsed->condition_relation_id;
     meaning->source=parsed->condition;
-    const SentenceNode *condition=parsed->condition_node;
-    if (!condition) {
-        meaning->roles[0]=(MdLanguageQuestionRole){
-            .role=MD_LANGUAGE_ROLE_TIME,
-            .source_begin=parsed->condition.begin,
-            .source_end=parsed->condition.end
+    if (!parsed->condition_node) {
+        meaning->nodes[0]=(MdLanguageQuestionConditionNode){
+            .kind=MD_LANGUAGE_CONDITION_ATOM,.source=parsed->condition,
+            .roles={{.role=MD_LANGUAGE_ROLE_TIME,
+                     .source_begin=parsed->condition.begin,.source_end=parsed->condition.end}},
+            .role_count=1u
         };
-        meaning->role_count=1u;
+        meaning->node_count=1u;
         return true;
     }
-    const Clause *clause=&condition->clause;
-    meaning->predicate_id=clause->verb && clause->verb->en ? clause->verb->en :
-                          clause->predicate && clause->predicate->en ? clause->predicate->en : NULL;
-    meaning->negative=clause->negative;
-    for (size_t i=0;i<clause_entity_count(clause);++i) {
-        const Entity *entity=clause_entity_const(clause,i);
-        unsigned role=clause_entity_role(clause,i);
-        if (!role || !present(entity)) continue;
-        Slice text=entity_source(entity);
-        if (!text.bytes || meaning->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
-        MdChatSpan span=absolute_span(parsed->source,text);
-        if (span.begin<meaning->source.begin || span.begin>=span.end ||
-            span.end>meaning->source.end || span.end>question_bytes) return false;
-        meaning->roles[meaning->role_count++]=(MdLanguageQuestionRole){
-            .role=language_event_role(role),.source_begin=span.begin,.source_end=span.end
-        };
-    }
-    if (clause->time_surface.bytes) {
-        MdChatSpan span=absolute_span(parsed->source,clause->time_surface);
-        if (meaning->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT ||
-            span.begin<meaning->source.begin || span.begin>=span.end ||
-            span.end>meaning->source.end || span.end>question_bytes) return false;
-        meaning->roles[meaning->role_count++]=(MdLanguageQuestionRole){
-            .role=MD_LANGUAGE_ROLE_TIME,.source_begin=span.begin,.source_end=span.end
-        };
-    }
-    return meaning->predicate_id || meaning->role_count;
+    if (!condition_expression_supported(&parsed->followup.sentence,
+        (size_t)(parsed->condition_node-parsed->followup.sentence.nodes),0u) ||
+        !language_question_condition_append(parsed,&parsed->followup.sentence,
+            (size_t)(parsed->condition_node-parsed->followup.sentence.nodes),question_bytes,
+            meaning,0u,&meaning->root)) return false;
+    return true;
 }
 
 static bool contextual_question_condition_meaning_matches(
@@ -9381,16 +9470,22 @@ static bool contextual_question_condition_meaning_matches(
     if (!language_question_condition_meaning(question,strlen(question->source),&actual) ||
         ((actual.relation_id==NULL)!=(expected->relation_id==NULL)) ||
         (actual.relation_id && strcmp(actual.relation_id,expected->relation_id)) ||
-        ((actual.predicate_id==NULL)!=(expected->predicate_id==NULL)) ||
-        (actual.predicate_id && strcmp(actual.predicate_id,expected->predicate_id)) ||
-        actual.negative!=expected->negative ||
         actual.source.begin!=expected->source.begin || actual.source.end!=expected->source.end ||
-        actual.role_count!=expected->role_count ||
-        expected->role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
-    for (size_t i=0;i<actual.role_count;++i)
-        if (actual.roles[i].role!=expected->roles[i].role ||
-            actual.roles[i].source_begin!=expected->roles[i].source_begin ||
-            actual.roles[i].source_end!=expected->roles[i].source_end) return false;
+        actual.node_count!=expected->node_count || actual.root!=expected->root ||
+        expected->node_count>MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    for (size_t i=0;i<actual.node_count;++i) {
+        const MdLanguageQuestionConditionNode *a=&actual.nodes[i],*e=&expected->nodes[i];
+        if (a->kind!=e->kind || a->left!=e->left || a->right!=e->right ||
+            ((a->predicate_id==NULL)!=(e->predicate_id==NULL)) ||
+            (a->predicate_id && strcmp(a->predicate_id,e->predicate_id)) ||
+            a->negative!=e->negative || a->source.begin!=e->source.begin ||
+            a->source.end!=e->source.end || a->role_count!=e->role_count ||
+            e->role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+        for (size_t role=0;role<a->role_count;++role)
+            if (a->roles[role].role!=e->roles[role].role ||
+                a->roles[role].source_begin!=e->roles[role].source_begin ||
+                a->roles[role].source_end!=e->roles[role].source_end) return false;
+    }
     return true;
 }
 

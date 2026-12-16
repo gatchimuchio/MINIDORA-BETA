@@ -15406,59 +15406,133 @@ static bool typed_question_source_anchor(const RequestContext *ctx,const MdJson 
     return true;
 }
 
-static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,int meaning,
-                                     MdLanguageQuestionConditionMeaning *condition)
+static bool typed_question_condition_roles(const RequestContext *ctx,const MdJson *j,int roles,
+                                           size_t source_begin,size_t source_end,
+                                           MdLanguageQuestionConditionNode *node)
 {
-    *condition=(MdLanguageQuestionConditionMeaning){0};
-    int node=field(j,meaning,"条件意味");
-    if (node<0) return true;
-    int relation=field(j,node,"関係ID"),predicate=field(j,node,"述語ID");
-    int negative=field(j,node,"否定"),roles=field(j,node,"意味役割");
-    size_t begin=0,end=0;
-    if (!kind(j,node,MD_JSON_OBJECT) || !nonempty_string(j,relation) ||
-        (predicate>=0 && !nonempty_string(j,predicate)) ||
-        (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
-        !span_value(j,field(j,node,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
-        begin<ctx->begin || begin>=end || end>ctx->end ||
-        !kind(j,roles,MD_JSON_ARRAY) || !children(j,roles) ||
-        children(j,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT ||
-        !object_size(j,node,4u+(size_t)(predicate>=0))) return false;
-    MdLanguageQuestionConditionMeaning typed={
-        .relation_id=j->nodes[relation].text,
-        .predicate_id=predicate>=0 ? j->nodes[predicate].text : NULL,
-        .negative=kind(j,negative,MD_JSON_TRUE),
-        .source={begin-ctx->begin,end-ctx->begin}
-    };
+    if (!kind(j,roles,MD_JSON_ARRAY) || children(j,roles)>MD_CHAT_SEMANTIC_ROLE_LIMIT)
+        return false;
     for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
         int role=field(j,item,"役割"),value=field(j,item,"値");
-        size_t role_begin=0,role_end=0;
+        size_t begin=0,end=0;
         if (!object_size(j,item,3u) || !nonempty_string(j,role) || !nonempty_string(j,value) ||
             !md_language_semantic_role_valid(j->nodes[role].text,j->nodes[role].text_len) ||
-            !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,&role_begin,&role_end) ||
-            role_begin<begin || role_begin>=role_end || role_end>end ||
-            j->nodes[value].text_len!=role_end-role_begin ||
-            memcmp(j->nodes[value].text,ctx->source+role_begin,role_end-role_begin)) return false;
+            !span_value(j,field(j,item,"位置"),ctx->source,ctx->source_len,&begin,&end) ||
+            begin<source_begin || begin>=end || end>source_end ||
+            j->nodes[value].text_len!=end-begin ||
+            memcmp(j->nodes[value].text,ctx->source+begin,end-begin)) return false;
         MdLanguageSemanticRole semantic_role=MD_LANGUAGE_ROLE_UNRESOLVED;
-        bool role_found=false;
         for (MdLanguageSemanticRole candidate=MD_LANGUAGE_ROLE_SUBJECT;
              candidate<=MD_LANGUAGE_ROLE_TIME;candidate++) {
             const char *name=md_language_semantic_role_name(candidate);
             if (name && strlen(name)==j->nodes[role].text_len &&
                 !memcmp(name,j->nodes[role].text,j->nodes[role].text_len)) {
                 semantic_role=candidate;
-                role_found=true;
                 break;
             }
         }
-        if (!role_found || typed.role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
-        typed.roles[typed.role_count++]=(MdLanguageQuestionRole){
-            .role=semantic_role,
-            .source_begin=role_begin-ctx->begin,
-            .source_end=role_end-ctx->begin
+        if (semantic_role==MD_LANGUAGE_ROLE_UNRESOLVED ||
+            node->role_count==MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+        node->roles[node->role_count++]=(MdLanguageQuestionRole){
+            .role=semantic_role,.source_begin=begin-ctx->begin,.source_end=end-ctx->begin
         };
         for (int earlier=j->nodes[roles].child;earlier!=item;earlier=j->nodes[earlier].next)
             if (json_string_equal(j,role,j,field(j,earlier,"役割"))) return false;
     }
+    return true;
+}
+
+static bool typed_question_condition_atom(const RequestContext *ctx,const MdJson *j,int atom,
+                                          size_t condition_begin,size_t condition_end,
+                                          size_t extra_members,
+                                          MdLanguageQuestionConditionNode *typed)
+{
+    int predicate=field(j,atom,"述語ID"),negative=field(j,atom,"否定");
+    int roles=field(j,atom,"意味役割");
+    size_t begin=0,end=0;
+    if (!kind(j,atom,MD_JSON_OBJECT) ||
+        (predicate>=0 && !nonempty_string(j,predicate)) ||
+        (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
+        !span_value(j,field(j,atom,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
+        begin<condition_begin || begin>=end || end>condition_end ||
+        !object_size(j,atom,3u+extra_members+(size_t)(predicate>=0))) return false;
+    MdLanguageQuestionConditionNode value={
+        .kind=MD_LANGUAGE_CONDITION_ATOM,
+        .predicate_id=predicate>=0 ? j->nodes[predicate].text : NULL,
+        .negative=kind(j,negative,MD_JSON_TRUE),
+        .source={begin-ctx->begin,end-ctx->begin}
+    };
+    if (!typed_question_condition_roles(ctx,j,roles,begin,end,&value) ||
+        (!value.predicate_id && !value.role_count)) return false;
+    *typed=value;
+    return true;
+}
+
+static bool typed_question_condition_expression(const RequestContext *ctx,const MdJson *j,int expression,
+                                                size_t condition_begin,size_t condition_end,
+                                                MdLanguageQuestionConditionMeaning *meaning,
+                                                size_t depth,size_t *result)
+{
+    if (!kind(j,expression,MD_JSON_OBJECT) || !meaning || !result ||
+        depth>=MD_LANGUAGE_CONDITION_NODE_LIMIT ||
+        meaning->node_count==MD_LANGUAGE_CONDITION_NODE_LIMIT) return false;
+    size_t index=meaning->node_count++;
+    *result=index;
+    int operation=field(j,expression,"演算");
+    if (operation<0) {
+        return typed_question_condition_atom(ctx,j,expression,condition_begin,condition_end,0u,
+                                             &meaning->nodes[index]);
+    }
+    int span=field(j,expression,"原文位置"),terms=field(j,expression,"項");
+    size_t begin=0,end=0;
+    if (!nonempty_string(j,operation) ||
+        (!str_is(j,operation,"論理積") && !str_is(j,operation,"論理和")) ||
+        !object_size(j,expression,3u) ||
+        !span_value(j,span,ctx->source,ctx->source_len,&begin,&end) ||
+        begin<condition_begin || begin>=end || end>condition_end ||
+        !kind(j,terms,MD_JSON_ARRAY) || children(j,terms)!=2u) return false;
+    meaning->nodes[index]=(MdLanguageQuestionConditionNode){
+        .kind=str_is(j,operation,"論理積") ? MD_LANGUAGE_CONDITION_AND : MD_LANGUAGE_CONDITION_OR,
+        .source={begin-ctx->begin,end-ctx->begin}
+    };
+    int left=j->nodes[terms].child;
+    int right=left>=0 ? j->nodes[left].next : -1;
+    size_t left_index=0u,right_index=0u;
+    if (left<0 || right<0 ||
+        !typed_question_condition_expression(ctx,j,left,condition_begin,condition_end,
+                                             meaning,depth+1u,&left_index) ||
+        !typed_question_condition_expression(ctx,j,right,condition_begin,condition_end,
+                                             meaning,depth+1u,&right_index)) return false;
+    meaning->nodes[index].left=left_index;
+    meaning->nodes[index].right=right_index;
+    return true;
+}
+
+static bool typed_question_condition(const RequestContext *ctx,const MdJson *j,int meaning,
+                                     MdLanguageQuestionConditionMeaning *condition)
+{
+    *condition=(MdLanguageQuestionConditionMeaning){0};
+    int object=field(j,meaning,"条件意味");
+    if (object<0) return true;
+    int relation=field(j,object,"関係ID"),expression=field(j,object,"条件式");
+    size_t begin=0,end=0;
+    if (!kind(j,object,MD_JSON_OBJECT) || !nonempty_string(j,relation) ||
+        !span_value(j,field(j,object,"原文位置"),ctx->source,ctx->source_len,&begin,&end) ||
+        begin<ctx->begin || begin>=end || end>ctx->end) return false;
+    MdLanguageQuestionConditionMeaning typed={
+        .relation_id=j->nodes[relation].text,.source={begin-ctx->begin,end-ctx->begin}
+    };
+    if (expression<0) {
+        if (!object_size(j,object,4u+(size_t)(field(j,object,"述語ID")>=0)) ||
+            !typed_question_condition_atom(ctx,j,object,begin,end,1u,&typed.nodes[0])) return false;
+        typed.node_count=1u;
+        typed.root=0u;
+    } else {
+        if (!object_size(j,object,3u) ||
+            !typed_question_condition_expression(ctx,j,expression,begin,end,&typed,0u,&typed.root))
+            return false;
+    }
+    if (!typed.node_count || typed.root>=typed.node_count) return false;
     *condition=typed;
     return true;
 }

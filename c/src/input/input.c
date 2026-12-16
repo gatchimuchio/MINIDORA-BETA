@@ -979,6 +979,57 @@ static void write_question_role_array(MdWriter *w,const char *source,
     md_write(w,"]");
 }
 
+static void write_question_condition_node(MdWriter *w,const char *source,
+                                          const MdLanguageQuestionConditionMeaning *condition,
+                                          size_t index,size_t base,size_t available,size_t depth) {
+    if (!condition || index>=condition->node_count ||
+        condition->node_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||
+        depth>=MD_LANGUAGE_CONDITION_NODE_LIMIT) {
+        w->ok=false;
+        return;
+    }
+    const MdLanguageQuestionConditionNode *node=&condition->nodes[index];
+    if (node->source.begin>=node->source.end || node->source.end>available) {
+        w->ok=false;
+        return;
+    }
+    if (node->kind==MD_LANGUAGE_CONDITION_AND || node->kind==MD_LANGUAGE_CONDITION_OR) {
+        const char *operation=node->kind==MD_LANGUAGE_CONDITION_AND ? "論理積" : "論理和";
+        if (node->left>=condition->node_count || node->right>=condition->node_count ||
+            node->left==node->right || node->left==index || node->right==index) {
+            w->ok=false;
+            return;
+        }
+        md_write(w,"{\"演算\":");
+        md_quote_n(w,operation,strlen(operation));
+        md_write(w,",\"原文位置\":");
+        span_json(w,(MdSurfaceSpan){base+node->source.begin,base+node->source.end});
+        md_write(w,",\"項\":[");
+        write_question_condition_node(w,source,condition,node->left,base,available,depth+1u);
+        md_write(w,",");
+        write_question_condition_node(w,source,condition,node->right,base,available,depth+1u);
+        md_write(w,"]}");
+        return;
+    }
+    if (node->kind!=MD_LANGUAGE_CONDITION_ATOM ||
+        node->role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT ||
+        (!node->predicate_id && !node->role_count)) {
+        w->ok=false;
+        return;
+    }
+    md_write(w,"{");
+    bool first=true;
+    write_meaning_optional_string(w,&first,"述語ID",node->predicate_id);
+    if (!first) md_write(w,",");
+    first=false;
+    md_write(w,node->negative ? "\"否定\":true" : "\"否定\":false");
+    write_meaning_span(w,&first,"原文位置",node->source,base,available);
+    if (!first) md_write(w,",");
+    md_write(w,"\"意味役割\":");
+    write_question_role_array(w,source,node->roles,node->role_count,base,available);
+    md_write(w,"}");
+}
+
 static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurface *clause,
                                    bool interaction_modalities) {
     MdSurfaceMeaningKind kind=clause->dialogue_meaning.kind;
@@ -1038,10 +1089,12 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
         if ((question->polar_question &&
              (!question->predicate_id || question->inherited_predicate ||
               question->asked_role!=MD_LANGUAGE_ROLE_UNRESOLVED)) ||
-            (has_condition && (!condition->relation_id || !condition->role_count ||
+            (has_condition && (!condition->relation_id || !condition->node_count ||
+             condition->node_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||
+             condition->root>=condition->node_count ||
              condition->source.begin!=question->condition.begin ||
              condition->source.end!=question->condition.end)) ||
-            (!has_condition && condition->relation_id) ||
+            (!has_condition && (condition->relation_id || condition->node_count)) ||
             (!question->polar_question && !question->inherited_predicate &&
              (!question->predicate_id || !role)) ||
             (question->inherited_predicate && question->predicate_id) ||
@@ -1073,15 +1126,24 @@ static void write_dialogue_meaning(MdWriter *w, const char *source,const MdSurfa
             md_write(w,",\"条件意味\":{");
             bool condition_first=true;
             write_meaning_string(w,&condition_first,"関係ID",condition->relation_id);
-            write_meaning_optional_string(w,&condition_first,"述語ID",condition->predicate_id);
-            if (!condition_first) md_write(w,",");
-            condition_first=false;
-            md_write(w,condition->negative ? "\"否定\":true" : "\"否定\":false");
             write_meaning_span(w,&condition_first,"原文位置",condition->source,base,available);
-            if (!condition_first) md_write(w,",");
-            md_write(w,"\"意味役割\":");
-            write_question_role_array(w,source,condition->roles,condition->role_count,
-                                      base,available);
+            if (condition->node_count==1u && condition->root==0u &&
+                condition->nodes[0].kind==MD_LANGUAGE_CONDITION_ATOM &&
+                condition->nodes[0].source.begin==condition->source.begin &&
+                condition->nodes[0].source.end==condition->source.end) {
+                const MdLanguageQuestionConditionNode *atom=&condition->nodes[0];
+                write_meaning_optional_string(w,&condition_first,"述語ID",atom->predicate_id);
+                if (!condition_first) md_write(w,",");
+                condition_first=false;
+                md_write(w,atom->negative ? "\"否定\":true" : "\"否定\":false");
+                if (!condition_first) md_write(w,",");
+                md_write(w,"\"意味役割\":");
+                write_question_role_array(w,source,atom->roles,atom->role_count,base,available);
+            } else {
+                if (!condition_first) md_write(w,",");
+                md_write(w,"\"条件式\":");
+                write_question_condition_node(w,source,condition,condition->root,base,available,0u);
+            }
             md_write(w,"}");
         }
         write_meaning_span(w,&first,"質問位置",question->source,base,available);

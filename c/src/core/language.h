@@ -323,12 +323,29 @@ typedef struct {
     size_t source_begin, source_end;
 } MdLanguageQuestionRole;
 
+#define MD_LANGUAGE_CONDITION_NODE_LIMIT 15u
+
+typedef enum {
+    MD_LANGUAGE_CONDITION_ATOM,
+    MD_LANGUAGE_CONDITION_AND,
+    MD_LANGUAGE_CONDITION_OR
+} MdLanguageQuestionConditionKind;
+
 typedef struct {
-    const char *relation_id, *predicate_id;
+    MdLanguageQuestionConditionKind kind;
+    size_t left, right;
+    const char *predicate_id;
     bool negative;
     MdChatSpan source;
     MdLanguageQuestionRole roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
     size_t role_count;
+} MdLanguageQuestionConditionNode;
+
+typedef struct {
+    const char *relation_id;
+    MdChatSpan source;
+    MdLanguageQuestionConditionNode nodes[MD_LANGUAGE_CONDITION_NODE_LIMIT];
+    size_t node_count, root;
 } MdLanguageQuestionConditionMeaning;
 
 typedef struct {

@@ -1,6 +1,6 @@
 # MINIDORA C17
 
-Typed questions now carry one shared conditional meaning from input JSONL through core validation into saved-dialogue matching. The core retains relation, predicate, polarity, role, and source-span data, and the contextual selector uses a candidate only when that meaning agrees with the parsed condition. The standard Windows MSVC C17 construction build exited 0. Product execution, QC, and QA remain NOT_RUN. Multiple or nested question conditions remain unsupported. C50, C60, and C70 remain OPEN.
+Typed questions now carry bounded conjunction and disjunction trees from the existing clause parser through one JSONL meaning into core validation and saved-dialogue matching. The core checks each operator, predicate, polarity, typed role, and source span before the contextual selector compares the same condition structure against a candidate. The existing single-atom JSONL shape remains accepted. Chained outer conditions, general equality/comparison/existence operators, and free date ranges remain unsupported. The standard Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Natural topic-source acquisition now returns unsuccessful catalog or article attempts to the same core evaluation. The result is linked to the acquisition judgment, and only a usable body can become cited evidence. The standard Windows MSVC C17 construction build exited 0. Functional execution, QC, and QA remain NOT_RUN. C60 and its dependent stages remain OPEN.
 
