@@ -9090,7 +9090,8 @@ static int surface_candidate_compare_profile(const SurfaceCandidate *left,
 {
     bool full_source_rank=profile &&
         (profile->c50_revision>=83u || profile->c70_revision>=220u);
-    if (full_source_rank && left->coverage!=right->coverage)
+    if (full_source_rank && left->complete_typed==right->complete_typed &&
+        left->coverage!=right->coverage)
         return left->coverage>right->coverage ? 1 : -1;
     return surface_candidate_compare(left,right);
 }
