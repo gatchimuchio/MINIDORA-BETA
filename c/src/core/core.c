@@ -15603,26 +15603,42 @@ static bool contextual_history_value(const MdJson *j,int block,
 static bool contextual_history_result_blocks(const MdJson *j,int blocks,
                                              ContextualHistoryMeasure *measure,
                                              char *history,size_t *used,
+                                             size_t group_start,unsigned depth);
+
+static bool contextual_history_result_block(const MdJson *j,int block,
+                                            ContextualHistoryMeasure *measure,
+                                            char *history,size_t *used,
+                                            size_t group_start,unsigned depth)
+{
+    if (depth>3u) return false;
+    int type=field(j,block,"種別");
+    if (str_is(j,type,"一覧"))
+        return contextual_history_result_blocks(j,field(j,block,"項目"),measure,
+                                                history,used,group_start,depth+1u);
+    if (str_is(j,type,"値"))
+        return contextual_history_value(j,block,measure,history,used,group_start);
+
+    /* Evidence wrappers expose only the adopted passage to conversation history.
+       Search candidates and the rest of a fetched document never become context. */
+    int adopted=field(j,block,"採用箇所");
+    if (adopted>=0)
+        return contextual_history_result_block(j,adopted,measure,history,used,group_start,depth+1u);
+
+    if (!str_is(j,type,"文") && !str_is(j,type,"部分文") && !str_is(j,type,"引用")) return true;
+    int text=field(j,block,"本文");
+    return !kind(j,text,MD_JSON_STRING) ||
+           contextual_history_append(measure,history,used,group_start,
+                                     j->nodes[text].text,j->nodes[text].text_len);
+}
+
+static bool contextual_history_result_blocks(const MdJson *j,int blocks,
+                                             ContextualHistoryMeasure *measure,
+                                             char *history,size_t *used,
                                              size_t group_start,unsigned depth)
 {
     if (!kind(j,blocks,MD_JSON_ARRAY) || depth>3u) return false;
-    for (int block=j->nodes[blocks].child;block>=0;block=j->nodes[block].next) {
-        int type=field(j,block,"種別");
-        if (str_is(j,type,"一覧")) {
-            if (!contextual_history_result_blocks(j,field(j,block,"項目"),measure,
-                                                  history,used,group_start,depth+1u)) return false;
-            continue;
-        }
-        if (str_is(j,type,"値")) {
-            if (!contextual_history_value(j,block,measure,history,used,group_start)) return false;
-            continue;
-        }
-        if (!str_is(j,type,"文") && !str_is(j,type,"部分文") && !str_is(j,type,"引用")) continue;
-        int text=field(j,block,"本文");
-        if (kind(j,text,MD_JSON_STRING) &&
-            !contextual_history_append(measure,history,used,group_start,
-                                       j->nodes[text].text,j->nodes[text].text_len)) return false;
-    }
+    for (int block=j->nodes[blocks].child;block>=0;block=j->nodes[block].next)
+        if (!contextual_history_result_block(j,block,measure,history,used,group_start,depth)) return false;
     return true;
 }
 
