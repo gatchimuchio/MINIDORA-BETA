@@ -15604,6 +15604,10 @@ static bool contextual_history_result_blocks(const MdJson *j,int blocks,
                                              ContextualHistoryMeasure *measure,
                                              char *history,size_t *used,
                                              size_t group_start,unsigned depth);
+static bool contextual_history_result_judgment(const MdJson *j,int judgment,
+                                               ContextualHistoryMeasure *measure,
+                                               char *history,size_t *used,size_t group_start,
+                                               unsigned depth,bool include_utterances);
 
 static bool contextual_history_result_block(const MdJson *j,int block,
                                             ContextualHistoryMeasure *measure,
@@ -15641,6 +15645,38 @@ static bool contextual_history_result_blocks(const MdJson *j,int blocks,
     return true;
 }
 
+static bool contextual_history_result_judgment(const MdJson *j,int judgment,
+                                               ContextualHistoryMeasure *measure,
+                                               char *history,size_t *used,size_t group_start,
+                                               unsigned depth,bool include_utterances)
+{
+    if (depth>3u) return false;
+    int body=field(j,judgment,"本体");
+    if (!kind(j,body,MD_JSON_OBJECT)) return false;
+    int state=field(j,body,"状態"),adoption=field(j,body,"採否");
+    bool adopted=(str_is(j,state,"回答確定") && str_is(j,adoption,"採用")) ||
+                 (str_is(j,state,"部分確定") && str_is(j,adoption,"条件付き"));
+    bool utterance=include_utterances && str_is(j,state,"応答") &&
+        (str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY") ||
+         str_is(j,field(j,body,"理由"),"CHAT_OBSERVATION"));
+    if (!adopted && !utterance) return true;
+
+    int blocks=field(j,body,"成果ブロック");
+    if (kind(j,blocks,MD_JSON_ARRAY))
+        return contextual_history_result_blocks(j,blocks,measure,history,used,group_start,depth);
+    int result=field(j,body,"成果");
+    if (!str_is(j,field(j,result,"種別"),"複合結果")) return true;
+    int parts=field(j,result,"部分");
+    if (!kind(j,parts,MD_JSON_ARRAY)) return false;
+    for (int part=j->nodes[parts].child;part>=0;part=j->nodes[part].next) {
+        int child=field(j,part,"判断");
+        if (!kind(j,part,MD_JSON_OBJECT) || !kind(j,child,MD_JSON_OBJECT) ||
+            !contextual_history_result_judgment(j,child,measure,history,used,
+                                                 group_start,depth+1u,include_utterances)) return false;
+    }
+    return true;
+}
+
 static MdStatus contextual_history_answer(const RequestContext *ctx,bool include_utterances,
                                           char *answer,size_t capacity,
                                           const MdRecorded **prior)
@@ -15659,8 +15695,9 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
         if (!wire || !md_json_parse(&judgment,wire,strlen(wire)) ||
             !header(&judgment,"判断",record->id,ctx->scope)) return MD_ERROR;
         int body=field(&judgment,0,"本体");
-        bool accepted=str_is(&judgment,field(&judgment,body,"状態"),"回答確定") &&
-                      str_is(&judgment,field(&judgment,body,"採否"),"採用");
+        int state=field(&judgment,body,"状態"),adoption=field(&judgment,body,"採否");
+        bool accepted=(str_is(&judgment,state,"回答確定") && str_is(&judgment,adoption,"採用")) ||
+                      (str_is(&judgment,state,"部分確定") && str_is(&judgment,adoption,"条件付き"));
         bool utterance=include_utterances &&
             str_is(&judgment,field(&judgment,body,"状態"),"応答") &&
             (str_is(&judgment,field(&judgment,body,"理由"),"CHAT_ACTIVITY") ||
@@ -15683,10 +15720,8 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
                                 origin.nodes[raw].text[origin_bytes-1u]=='\n')) --origin_bytes;
         if (!origin_bytes || origin_bytes>MD_TEXT_LIMIT ||
             memchr(origin.nodes[raw].text,'\0',origin_bytes)) continue;
-        int blocks=field(&judgment,body,"成果ブロック");
         ContextualHistoryMeasure result={0};
-        if (kind(&judgment,blocks,MD_JSON_ARRAY) &&
-            !contextual_history_result_blocks(&judgment,blocks,&result,NULL,NULL,0u,0u)) break;
+        if (!contextual_history_result_judgment(&judgment,0,&result,NULL,NULL,0u,0u,include_utterances)) break;
         size_t entry_bytes=origin_bytes;
         if (result.passages) {
             if (entry_bytes>=MD_TEXT_LIMIT || result.bytes>MD_TEXT_LIMIT-entry_bytes-1u) break;
@@ -15745,11 +15780,9 @@ static MdStatus contextual_history_answer(const RequestContext *ctx,bool include
             MdJson saved;
             if (!wire || !md_json_parse(&saved,wire,strlen(wire)) ||
                 !header(&saved,"判断",source->record->id,ctx->scope)) return MD_ERROR;
-            int saved_body=field(&saved,0,"本体");
-            int saved_blocks=field(&saved,saved_body,"成果ブロック");
             ContextualHistoryMeasure appended={0};
-            if (!contextual_history_result_blocks(&saved,saved_blocks,&appended,history,
-                                                  &history_bytes,result_begin,0u) ||
+            if (!contextual_history_result_judgment(&saved,0,&appended,history,
+                                                    &history_bytes,result_begin,0u,include_utterances) ||
                 appended.bytes!=source->result_bytes ||
                 appended.passages!=source->result_passages) return MD_ERROR;
         }
