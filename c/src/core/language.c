@@ -4579,7 +4579,8 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                      .interaction_activity=options->interaction_activity,
                      .unbound_predicate_arguments=options->interaction_activity,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
-                    .reader_commas=options->reader_commas};
+                    .reader_commas=options->reader_commas,
+                    .discourse_context=options->discourse_context};
 }
 
 static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
@@ -7198,6 +7199,26 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     return true;
 }
 
+static bool parse_opaque_translation_clause(Slice source, const MdLanguageOptions *options,
+                                            const Discourse *discourse, bool *english,
+                                            Sentence *sentence) {
+    if (!options || !english || !sentence) return false;
+    Slice trimmed=trim(source);
+    int hint=md_language_locale_hint(trimmed.text,trimmed.bytes);
+    bool source_english=hint>=0 ? hint!=0 : discourse ? discourse->english : options->english;
+    MdLanguageOptions structural=*options;
+    structural.discourse_context=options->discourse ? discourse : NULL;
+    Clause clause={0};
+    bool parsed=source_english ? opaque_english_clause(trimmed,&structural,&clause) :
+                                 opaque_japanese_clause(trimmed,&structural,&clause);
+    if (!parsed || clause.mood!=STATEMENT || !present(&clause.subject)) return false;
+    *sentence=(Sentence){.count=1u};
+    sentence->nodes[0]=(SentenceNode){.source=trimmed,.raw=source,.clause=clause,
+                                      .mood=clause.mood,.opaque=true};
+    *english=source_english;
+    return true;
+}
+
 static void restore_inherited_subject(Sentence *sentence, const ReferenceUse *used, const Entity *topic) {
     if (!sentence || sentence->count != 1u || sentence->nodes[0].join != JOIN_NONE ||
         !used || !used->subject_inherited || !topic || !present(topic) ||
@@ -7214,8 +7235,14 @@ static bool parse_partial_nominals(MdLanguageOperation operation, Slice source,
     ReferenceUse partial = reference_use(source,piece->source.begin,options,true,piece);
     MdLanguageOptions partial_options=*options;
     partial_options.opaque_nouns=true;
-    if (!parse_document_sentence(source,&partial_options,discourse,english,&partial,sentence) ||
-        (operation == MD_LANGUAGE_TRANSLATE &&
+    if (!parse_document_sentence(source,&partial_options,discourse,english,&partial,sentence)) {
+        piece->term_count=0;
+        *sentence=(Sentence){0};
+        if (operation==MD_LANGUAGE_TRANSLATE)
+            (void)parse_opaque_translation_clause(source,&partial_options,discourse,english,sentence);
+        return false;
+    }
+    if ((operation == MD_LANGUAGE_TRANSLATE &&
          (options->keep_source_language || *english == options->english)) ||
         (operation == MD_LANGUAGE_REWRITE && !options->keep_source_language &&
          *english != options->english) || !piece->term_count ||
@@ -7491,12 +7518,30 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
     return (MdChatSpan){start,start+part.bytes};
 }
 
+static void remember_opaque_translation_subject(Discourse *discourse,const Sentence *sentence,
+                                                MdChatSpan source,bool english,
+                                                ReferentIdentity identity) {
+    if (!discourse || !sentence || sentence->count!=1u || !sentence->nodes[0].opaque ||
+        !present(&sentence->nodes[0].clause.subject)) return;
+    reset_discourse(discourse);
+    discourse->source=source;
+    discourse->english=english;
+    discourse->identity=identity;
+    remember_referent(discourse,&sentence->nodes[0].clause.subject,ARG_SUBJECT,false,false);
+}
+
 static void advance_document_piece(const MdLanguageOptions *options, Discourse *discourse,
                                   Sentence *sentence, const char *document, MdChatSpan source,
                                   bool english, bool resolved, const Entity *prior_topic,
                                   ReferenceUse *used, MdLanguagePiece *piece) {
     if (!resolved) {
-        if (options && options->discourse) reset_discourse(discourse);
+        if (options && options->discourse) {
+            if (sentence && sentence->count==1u && sentence->nodes[0].opaque) {
+                /* Retain the explicit subject so later sentences can resolve references. */
+                remember_opaque_translation_subject(discourse,sentence,source,english,
+                                                    reference_identity(used));
+            } else reset_discourse(discourse);
+        }
         return;
     }
     restore_inherited_subject(sentence,used,prior_topic);
@@ -10835,7 +10880,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             known = parse_partial_nominals(operation,original,options,&discourse,
                                            &english_parsed,&used,sentence,piece);
         advance_document_piece(options,&discourse,sentence,source,piece->source,
-                               known ? english_parsed : false,known,
+                               english_parsed,known,
                                &prior_topic_copy,&used,piece);
         ++out->count;
         int source_language = known ? (int)english_parsed : language_hint(original);
