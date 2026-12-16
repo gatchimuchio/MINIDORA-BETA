@@ -10601,6 +10601,8 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         if (!known && (operation == MD_LANGUAGE_TRANSLATE || operation == MD_LANGUAGE_REWRITE))
             known = parse_partial_nominals(operation,original,options,&discourse,
                                            &english_parsed,&used,sentence,piece);
+        /* An unresolved sentence cannot safely carry old antecedents forward. */
+        if (options->discourse && !known) reset_discourse(&discourse);
         if (known) restore_inherited_subject(sentence,&used,&prior_topic_copy);
         ++out->count;
         /* Partial transformations advance only resolved roles; unresolved nominals are
