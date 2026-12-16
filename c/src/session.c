@@ -3384,7 +3384,11 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
                                       const MdRecorded **evidence)
 {
     if (evidence) *evidence=NULL;
-    if (!web_remaining_ms(s)) return MD_OK;
+    if (!web_remaining_ms(s)) {
+        MdWebAccess prior={0};
+        inspect_invocation_web_outcome(s,&prior);
+        if (prior.outcome_complete && prior.outcome_status==MD_WEB_TIMEOUT) return MD_OK;
+    }
     MdWebDisclosure consent={s->protected_turn,s->accepted_turns,false,false};
     const char *resource=listing && ordinal && ordinal<=listing->candidate_count ?
                          listing->candidates[ordinal-1u].url : feed;
@@ -3562,6 +3566,16 @@ static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalo
     return acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,remaining,evidence);
 }
 
+static MdStatus recheck_user_request(MdSession *s,const char *text,size_t size,bool structured,
+                                     MdInputGrammar grammar,MdResult *out)
+{
+    MdResult answer={0};
+    MdStatus status=session_step(s,text,size,structured,NULL,grammar,NULL,false,&answer);
+    if (status==MD_OK) { md_result_release(out); *out=answer; }
+    else md_result_release(&answer);
+    return status;
+}
+
 /* A topic request can spend at most one catalog and one exact-title read.
    Authority is checked again by the regular port on both legs. */
 static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,bool structured,
@@ -3585,11 +3599,7 @@ static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,bool s
     size_t before=s->accepted_turns;
     MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,NULL,NULL);
     if (status!=MD_OK || s->accepted_turns==before) return status;
-    MdResult answer={0};
-    status=session_step(s,text,n,structured,NULL,grammar,NULL,false,&answer);
-    if (status==MD_OK) { md_result_release(out); *out=answer; }
-    else md_result_release(&answer);
-    return status;
+    return recheck_user_request(s,text,n,structured,grammar,out);
 }
 
 
@@ -3611,7 +3621,8 @@ static MdStatus recheck_research(MdSession *s, const char *prior, const char *ev
 
 /* The decision identifies which exact spans of the original input may be
  * searched. Each catalog is tried once for an eligible term in this turn. */
-static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t size, MdResult *out)
+static MdStatus fetch_research_evidence(MdSession *s,const char *text,size_t size,bool structured,
+                                        MdInputGrammar grammar,MdResult *out)
 {
     if (!s->journal || !s->web_host_count) return MD_OK;
     static const MdWebCatalog catalogs[]={MD_CATALOG_DEFINITION_EN,MD_CATALOG_DEFINITION_JA};
@@ -3671,9 +3682,14 @@ static MdStatus fetch_research_evidence(MdSession *s, const char *text, size_t s
         if (!md_web_clock(clock)) return MD_ERROR;
         const MdRecorded *record=NULL;
         bool redirect_deferred=false;
+        size_t attempt_turn=s->accepted_turns;
         MdStatus status=fetch_catalog_article(s,anchor,catalog,clock,&remaining,
                                               &record,&redirect_deferred);
         if (status!=MD_OK) return status;
+        if (s->accepted_turns>attempt_turn && (redirect_deferred || !record)) {
+            status=recheck_user_request(s,text,size,structured,grammar,out);
+            if (status!=MD_OK) return status;
+        }
         if (redirect_deferred) break;
         if (!record) continue;
 
@@ -3741,7 +3757,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
         if (evidence_request==SESSION_EVIDENCE_TOPIC && s->web_host_count)
             return fetch_topic_source(s,text,n,structured,grammar,out);
         if (evidence_request==SESSION_EVIDENCE_RESEARCH && s->web_host_count)
-            return fetch_research_evidence(s,text,n,out);
+            return fetch_research_evidence(s,text,n,structured,grammar,out);
     }
     int64_t target_day;
     char clock[21];
@@ -3751,6 +3767,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
         return status;
     size_t remaining = s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
     NewsReview reviews[MD_WEB_GRANT_LIMIT] = {0};
+    bool attempted=false;
     size_t source_count=s->news_feed_count ? s->news_feed_count : s->web_host_count;
     for (size_t f = 0; f < source_count && remaining; ++f) {
         char root[MD_WEB_URL_LIMIT+1];
@@ -3771,6 +3788,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
             size_t index = s->accepted_turns;
             status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining,NULL);
             if (status != MD_OK) return status;
+            if (s->accepted_turns>index) attempted=true;
             if (s->accepted_turns>index) listing = &s->web[index];
         }
         if (!listing) continue;
@@ -3785,6 +3803,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
                     size_t index=s->accepted_turns;
                     status=acquire_public_source(s,feed,MD_WEB_DISCOVERY,page,feed_ordinal,&remaining,NULL);
                     if (status!=MD_OK) return status;
+                    if (s->accepted_turns>index) attempted=true;
                     if (s->accepted_turns>index) feed_listing=&s->web[index];
                 }
             }
@@ -3794,27 +3813,23 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
         reviews[f].listing = listing;
         order_news_candidates(&reviews[f],target_day);
     }
-    bool acquired = false;
     /* Visit each publisher once per round so one large source cannot consume
        all evidence bytes before another publisher's first article. */
     for (size_t rank = 0; rank < 4u && remaining; ++rank) {
         for (size_t f = 0; f < source_count && remaining; ++f) {
             if (rank >= reviews[f].count || s->accepted_turns+2u > MD_MAX_TURNS) continue;
             size_t index = s->accepted_turns;
-            const MdRecorded *evidence=NULL;
             status = acquire_public_source(s,reviews[f].source,MD_WEB_DISCOVERY,
-                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,&evidence);
+                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL);
             if (status != MD_OK) return status;
-            if (s->accepted_turns>index && s->web[index].redirect_deferred) reviews[f].count=0;
-            if (evidence) acquired = true;
+            if (s->accepted_turns>index) {
+                attempted=true;
+                if (s->web[index].redirect_deferred) reviews[f].count=0;
+            }
         }
     }
-    if (!acquired) return MD_OK;
-    MdResult answer = {0};
-    status = session_step(s,text,n,structured,NULL,MD_INPUT_CURRENT,NULL,false,&answer);
-    if (status == MD_OK) { md_result_release(out); *out = answer; }
-    else md_result_release(&answer);
-    return status;
+    if (!attempted) return MD_OK;
+    return recheck_user_request(s,text,n,structured,MD_INPUT_CURRENT,out);
 }
 
 static bool wasm_turn_enter(MdSession *s)
