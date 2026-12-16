@@ -13614,7 +13614,8 @@ static void language_block(MdWriter *w, const ChatSource *source, const MdLangua
         md_write(w,"}");
         return;
     }
-    md_write(w,piece->term_count ? "{\"種別\":\"部分文\",\"本文\":" : "{\"種別\":\"文\",\"本文\":");
+    bool partial=piece->term_count || source->partial_result;
+    md_write(w,partial ? "{\"種別\":\"部分文\",\"本文\":" : "{\"種別\":\"文\",\"本文\":");
     md_quote_n(w,piece->text,strlen(piece->text));
     if (piece->shared_subject) md_write(w,",\"共通主語\":true");
     md_write(w,",\"資料ID\":");
@@ -13707,6 +13708,7 @@ static const char *project_language_text(LanguageProjection *p, const MdJson *j,
     int connector = p->options->partial_clauses ? field(j,block,"接続") : -1;
     ChatSource source = {0};
     source.derived = true;
+    source.partial_result = str_is(j,field(j,block,"種別"),"部分文");
     source.id = p->source_id;
     source.text = text->text;
     source.length = source.end = text->text_len;
@@ -13753,7 +13755,8 @@ typedef struct {
 
 static int language_block_origin(const MdJson *j,int block,bool source_mode) {
     int type=field(j,block,"種別");
-    if (!(str_is(j,type,"文") || (source_mode && str_is(j,type,"引用"))) ||
+    if (!(str_is(j,type,"文") || (!source_mode && str_is(j,type,"部分文")) ||
+          (source_mode && str_is(j,type,"引用"))) ||
         !nonempty_string(j,field(j,block,"本文"))) return -1;
     int translated = field(j,block,"変換元");
     if (translated < 0) return block;
@@ -13963,6 +13966,7 @@ static const char *project_language_run(LanguageProjection *p,const MdJson *j,in
     } else for (size_t i=0;i<result.count;++i) {
         size_t index=indices[i];
         ChatSource source={.text=run.text,.id=p->source_id,.length=run.bytes,.end=run.bytes,.derived=true,
+            .partial_result=str_is(j,field(j,run.blocks[index],"種別"),"部分文"),
             .shared_result=p->shared_result,.result_path=run.map[index].path,.origin_record=j,
             .origin_block=run.blocks[index],.language_sources=run.map,
             .language_source_count=run.count,.language_source_index=index};
@@ -14020,7 +14024,8 @@ static const char *project_language_blocks(LanguageProjection *p, const MdJson *
         if (!projection_path(path,parent,key,ordinal)) return "CHAT_RESOURCE_LIMIT";
         int text = field(j,i,"本文");
         const char *failure = NULL;
-        if ((str_is(j,type,"文") || str_is(j,type,"引用")) && nonempty_string(j,text)) {
+        if ((str_is(j,type,"文") || str_is(j,type,"部分文") || str_is(j,type,"引用")) &&
+            nonempty_string(j,text)) {
             failure = project_language_text(p,j,i,text,path);
         } else if (str_is(j,type,"一覧")) {
             failure = project_language_blocks(p,j,field(j,i,"項目"),path,"項目",depth+1u);
