@@ -6943,16 +6943,21 @@ static void restore_inherited_subject(Sentence *sentence, const ReferenceUse *us
     sentence->nodes[0].clause.subject = *topic;
 }
 
-static bool parse_partial_nominals(Slice source, const MdLanguageOptions *options, const Discourse *discourse,
+static bool parse_partial_nominals(MdLanguageOperation operation, Slice source,
+                                   const MdLanguageOptions *options, const Discourse *discourse,
                                    bool *english, ReferenceUse *used, Sentence *sentence, MdLanguagePiece *piece) {
-    if (!options->partial_nominals || options->keep_source_language || !options->grounded_references ||
+    if ((operation != MD_LANGUAGE_TRANSLATE && operation != MD_LANGUAGE_REWRITE) ||
+        !options->partial_nominals || !options->grounded_references ||
         options->opaque_nouns || options->draft_literal) return false;
     ReferenceUse partial = reference_use(source,piece->source.begin,options,true,piece);
     MdLanguageOptions partial_options=*options;
     partial_options.opaque_nouns=true;
     if (!parse_document_sentence(source,&partial_options,discourse,english,&partial,sentence) ||
-        *english == options->english || !piece->term_count ||
-        !sentence_number_supported(sentence,options->english)) {
+        (operation == MD_LANGUAGE_TRANSLATE &&
+         (options->keep_source_language || *english == options->english)) ||
+        (operation == MD_LANGUAGE_REWRITE && !options->keep_source_language &&
+         *english != options->english) || !piece->term_count ||
+        !sentence_number_supported(sentence,options->keep_source_language ? *english : options->english)) {
         piece->term_count = 0;
         return false;
     }
@@ -9900,7 +9905,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         if (!exact || piece->term_count) ++unresolved;
         if (!exact) {
             Discourse isolated = {0};
-            if (!parse_partial_nominals(part->raw,options,context ? context : &isolated,
+            if (!parse_partial_nominals(MD_LANGUAGE_TRANSLATE,part->raw,options,context ? context : &isolated,
                                         &operand_english,&used,&sentence,piece) ||
                 operand_english != english || sentence.nodes[0].mood != part->mood) {
                 piece->term_count = 0;
@@ -10138,12 +10143,13 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             translate_partial(source,original,options,&discourse,sentences.count-i-1,out,&total)) {
             continue;
         }
-        if (!known && operation == MD_LANGUAGE_TRANSLATE)
-            known = parse_partial_nominals(original,options,&discourse,&english_parsed,&used,sentence,piece);
+        if (!known && (operation == MD_LANGUAGE_TRANSLATE || operation == MD_LANGUAGE_REWRITE))
+            known = parse_partial_nominals(operation,original,options,&discourse,
+                                           &english_parsed,&used,sentence,piece);
         if (known) restore_inherited_subject(sentence,&used,&prior_topic_copy);
         ++out->count;
-        /* Partial translation advances only resolved roles; unresolved source nominals
-           are tagged by record_nominal_term and filtered in remember_referent. */
+        /* Partial transformations advance only resolved roles; unresolved nominals are
+           tagged by record_nominal_term and filtered in remember_referent. */
         if (options->discourse && known) {
             piece->antecedent = used.previous;
             piece->antecedent_clause = used.clause;
