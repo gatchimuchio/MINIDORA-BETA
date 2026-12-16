@@ -2480,6 +2480,7 @@ typedef struct {
 } ClauseChoice;
 
 static bool contextual_role_supported(const Clause *clause, size_t role);
+static unsigned contextual_omission_evidence(const Clause *clause, unsigned *missing);
 
 static unsigned clause_choice_missing(const Clause *clause) {
     unsigned absent = missing_roles(clause);
@@ -2576,6 +2577,9 @@ static bool same_verb_predicate(const Verb *left,const Verb *right) {
 static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
     unsigned missing = clause_choice_missing(candidate);
     ClauseEvidence evidence=clause_choice_evidence(candidate);
+    unsigned contextual_missing=missing;
+    evidence.contextual_roles+=contextual_omission_evidence(candidate,&contextual_missing);
+    if (contextual_missing<missing) missing=contextual_missing;
     int evidence_order=choice->found && missing==choice->missing ?
                        clause_evidence_compare(evidence,choice->evidence) : 0;
     if (!choice->found || missing < choice->missing ||
@@ -6467,6 +6471,41 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     return true;
 }
 
+static size_t clause_role_bindings(Clause *clause, Entity **roles,
+                                   RoleConstraint *allowed) {
+    size_t count=clause_entity_count(clause);
+    for (size_t role=0;role<count;++role) {
+        roles[role]=clause_entity(clause,role);
+        allowed[role]=clause_argument(clause,role);
+    }
+    return count;
+}
+
+static unsigned contextual_omission_evidence(const Clause *clause, unsigned *missing) {
+    if (!clause) return 0u;
+    if (missing) *missing=clause_choice_missing(clause);
+    if (!clause->contextual_verb_selection || !clause->semantic_roles ||
+        !clause->contextual_omissions || !clause->discourse_context ||
+        !clause->discourse_context->count || clause->discourse_context->saturated) return 0u;
+
+    Clause resolved=*clause;
+    const size_t original_count=clause_entity_count(clause);
+    Entity *roles[4u+CLAUSE_ARGUMENT_LIMIT]={0};
+    RoleConstraint allowed[4u+CLAUSE_ARGUMENT_LIMIT];
+    (void)clause_role_bindings(&resolved,roles,allowed);
+    ReferenceUse used={0};
+    if (!bind_omissions(&resolved,roles,allowed,clause->discourse_context,&used)) return 0u;
+
+    if (missing) *missing=clause_choice_missing(&resolved);
+    unsigned supplied=0u;
+    for (size_t role=0;role<clause_entity_count(&resolved);++role) {
+        const Entity *before=role<original_count ? clause_entity_const(clause,role) : NULL;
+        const Entity *after=clause_entity_const(&resolved,role);
+        if ((!before || !present(before)) && present(after)) ++supplied;
+    }
+    return supplied;
+}
+
 static const char *english_participle(const Verb *verb) {
     size_t first, last;
     if (english_inflection_range(verb,&first,&last)) {
@@ -6844,12 +6883,9 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         include_reference(&used->tense_basis,(MdChatSpan){begin,begin+node->tense_basis.bytes});
     }
     Entity *roles[4u+CLAUSE_ARGUMENT_LIMIT] = {0};
-    size_t role_count = clause_entity_count(c);
-    for (size_t role = 0; role < role_count; ++role) roles[role] = clause_entity(c,role);
-    const Entity *subject = roles[0];
     RoleConstraint allowed[4u+CLAUSE_ARGUMENT_LIMIT];
-    for (size_t role = 0; role < role_count; ++role)
-        allowed[role] = clause_argument(c,role);
+    size_t role_count = clause_role_bindings(c,roles,allowed);
+    const Entity *subject = roles[0];
     for (size_t role = 0; role < role_count; ++role) {
         Entity *entity = roles[role];
         const size_t nominal_count = entity_nominal_count(entity);
