@@ -151,7 +151,7 @@ static const ContextualVerbRoleProfile contextual_verb_role_profiles[] = {
 #include "../../data/language/verb-contextual-role-profiles.inc"
 };
 #define LEGACY_VERB(en, past, ja, conjugation, roles, link) \
-    {en,past,ja,conjugation,roles,link,0,0,0,0,NULL,false,0}
+    {en,past,ja,conjugation,roles,link,0,0,0,0,NULL,false,0,false}
 
 static const Verb verbs[] = {
     LEGACY_VERB("read","read","読む",V_MU,ARG_DIRECT,NULL),LEGACY_VERB("write","wrote","書く",V_KU,ARG_DIRECT,NULL),
@@ -3080,7 +3080,7 @@ static bool english_state(Slice *tokens, size_t n, Clause *c) {
         }
     } else {
         static const Verb feel = {.en="feel",.past="felt"};
-        char finite[32];
+        char finite[ENGLISH_VERB_FORM_CAPACITY];
         english_finite(finite,&feel,PRESENT,third_singular(&c->subject));
         if (folded(tokens[at],feel.past)) c->tense = PAST;
         else if (!folded(tokens[at],finite)) return false;
@@ -3209,7 +3209,7 @@ static bool english_state_aspect(Slice form, Slice word, bool auxiliary, Clause 
     if (!c->predicative_aspect || c->manner || c->progressive || c->ability) return false;
     for (size_t i = 0; i < sizeof(carriers)/sizeof(*carriers); ++i) {
         const Verb *carrier = carriers[i];
-        char finite[32];
+        char finite[ENGLISH_VERB_FORM_CAPACITY];
         english_finite(finite,carrier,PRESENT,third_singular(&c->subject));
         bool past = !auxiliary && folded(form,carrier->past);
         if (!past && !folded(form,auxiliary ? carrier->en : finite)) continue;

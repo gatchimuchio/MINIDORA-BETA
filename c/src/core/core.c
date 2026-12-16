@@ -16903,10 +16903,11 @@ static size_t find_questions(const RequestContext *ctx, const char *wanted, bool
 /* A complete natural request can answer the immediately preceding open
    clarification about an otherwise unbound intent. Keep that relation in the
    judgment state instead of treating the clarification as unrelated text. */
-static void bind_pending_intent_answer(RequestContext *ctx,const MdJson *j,int op)
+static void bind_pending_intent_answer(RequestContext *ctx,const MdJson *j,int op,
+                                      char answer_id[MD_ID_LIMIT+1])
 {
     if (!ctx || !ctx->natural_input || !ctx->records || !ctx->count || ctx->count>=ctx->turn ||
-        !j || op<0) return;
+        !j || op<0 || !answer_id) return;
     int operation=field(j,op,"演算"), function=field(j,op,"機能");
     if (str_is(j,operation,"未解決") || str_is(j,operation,"話題転換") ||
         str_is(j,operation,"確認回答") || field(j,op,"解釈候補")>=0 ||
@@ -16916,7 +16917,8 @@ static void bind_pending_intent_answer(RequestContext *ctx,const MdJson *j,int o
     DecisionDetails ignored={0};
     if (find_questions(ctx,NULL,false,&pending,&ignored)!=1u || !pending.wants_meaning || pending.n ||
         pending.owner!=&ctx->records[ctx->count-1u]) return;
-    ctx->resolves_question=pending.id;
+    memcpy(answer_id,pending.id,strlen(pending.id)+1u);
+    ctx->resolves_question=answer_id;
 }
 
 static bool dialogue_greeting_from_json(const RequestContext *ctx,const MdJson *j,int op,
@@ -18247,6 +18249,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         return make_judgment(scope,jid,qid,pid,oid,NULL,"確認待ち","DISCOURSE_RELATION_SUBJECT_UNRESOLVED",
                              begin,end,NULL,change,&j,-1,MD_TRUTH_UNKNOWN,NULL,NULL,NULL,decision) ? MD_OK : MD_ERROR;
     ArchivedCsvViews csv_views={0};
+    char resolved_question[MD_ID_LIMIT+1]={0};
     RequestContext context = {
         .scope = scope, .records = records, .count = count, .rechecking = input->rechecking,
         .effect_access = input->effect_access, .knowledge = input->knowledge,
@@ -18261,7 +18264,7 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         .prior_judgment = prior, .changed_judgments = changed, .actor_view=input->actor_view,
         .binary_output=input->binary_output
     };
-    bind_pending_intent_answer(&context,&j,op);
+    bind_pending_intent_answer(&context,&j,op,resolved_question);
     MdStatus status=evaluate_operation(&context,&j,purpose,target,conditions,constraint,op,deps,decision,change);
     if (status==MD_OK && context.resolves_question && change->kind==MD_SAVE_JUDGMENT &&
         !change->answer_count) {
