@@ -15743,18 +15743,61 @@ static bool contextual_history_append(ContextualHistoryMeasure *measure,
     return true;
 }
 
-static bool contextual_history_integer(const MdJson *j,int block,
-                                       ContextualHistoryMeasure *measure,
-                                       char *history,size_t *used,size_t group_start)
+static bool contextual_history_number(const MdJson *j,int number,char out[256])
+{
+    int type=field(j,number,"種別"),value=field(j,number,"値");
+    char source[256],normalized_wire[256];
+    size_t source_bytes=0u;
+    if (str_is(j,type,"整数") || str_is(j,type,"有限十進")) {
+        if (!object_size(j,number,2u) || !kind(j,value,MD_JSON_STRING) ||
+            !j->nodes[value].text_len || j->nodes[value].text_len>=sizeof source) return false;
+        source_bytes=j->nodes[value].text_len;
+        memcpy(source,j->nodes[value].text,source_bytes);
+        bool fraction=memchr(source,'/',source_bytes)!=NULL;
+        bool decimal=memchr(source,'.',source_bytes)!=NULL;
+        if ((str_is(j,type,"整数") && (fraction || decimal)) ||
+            (str_is(j,type,"有限十進") && (fraction || !decimal))) return false;
+    } else if (str_is(j,type,"有理数")) {
+        int numerator=field(j,number,"分子"),denominator=field(j,number,"分母");
+        if (!object_size(j,number,3u) || !kind(j,numerator,MD_JSON_STRING) ||
+            !kind(j,denominator,MD_JSON_STRING) || !j->nodes[numerator].text_len ||
+            !j->nodes[denominator].text_len) return false;
+        int written=snprintf(source,sizeof source,"%.*s/%.*s",
+            (int)j->nodes[numerator].text_len,j->nodes[numerator].text,
+            (int)j->nodes[denominator].text_len,j->nodes[denominator].text);
+        if (written<1 || (size_t)written>=sizeof source) return false;
+        source_bytes=(size_t)written;
+    } else return false;
+
+    if (!md_math_amount_from_text(source,source_bytes,normalized_wire)) return false;
+    memcpy(out,source,source_bytes);
+    out[source_bytes]='\0';
+    return true;
+}
+
+static bool contextual_history_value(const MdJson *j,int block,
+                                     ContextualHistoryMeasure *measure,
+                                     char *history,size_t *used,size_t group_start)
 {
     int value=field(j,block,"値");
-    if (str_is(j,field(j,value,"種別"),"数量")) value=field(j,value,"値");
-    if (!str_is(j,field(j,value,"種別"),"整数")) return true;
-    int64_t parsed;
-    int text=field(j,value,"値");
-    if (!md_integer_term(j,value,&parsed) || !kind(j,text,MD_JSON_STRING)) return true;
-    return contextual_history_append(measure,history,used,group_start,
-                                     j->nodes[text].text,j->nodes[text].text_len);
+    const char *unit=NULL;
+    if (str_is(j,field(j,value,"種別"),"数量")) {
+        int unit_node=field(j,value,"単位ID");
+        if (!object_size(j,value,3u) || !kind(j,unit_node,MD_JSON_STRING) ||
+            !j->nodes[unit_node].text_len) return true;
+        unit=j->nodes[unit_node].text;
+        value=field(j,value,"値");
+    }
+    char amount[256],rendered[384];
+    if (!contextual_history_number(j,value,amount)) return true;
+    const char *symbol=unit ? md_knowledge_unit_symbol(unit) : NULL;
+    if (symbol && strcmp(symbol,unit)) {
+        int written=snprintf(rendered,sizeof rendered,"%s %s",amount,symbol);
+        if (written<1 || (size_t)written>=sizeof rendered) return false;
+        return contextual_history_append(measure,history,used,group_start,
+                                         rendered,(size_t)written);
+    }
+    return contextual_history_append(measure,history,used,group_start,amount,strlen(amount));
 }
 
 static bool contextual_history_result_blocks(const MdJson *j,int blocks,
@@ -15771,7 +15814,7 @@ static bool contextual_history_result_blocks(const MdJson *j,int blocks,
             continue;
         }
         if (str_is(j,type,"値")) {
-            if (!contextual_history_integer(j,block,measure,history,used,group_start)) return false;
+            if (!contextual_history_value(j,block,measure,history,used,group_start)) return false;
             continue;
         }
         if (!str_is(j,type,"文") && !str_is(j,type,"引用")) continue;
