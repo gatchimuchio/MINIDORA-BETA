@@ -9882,7 +9882,7 @@ static bool translate_partial(const char *source, Slice original, const MdLangua
         if (options->discourse)
             remember_sentence(&working,&sentence,piece->source,operand_english,reference_identity(&used));
     }
-    if (!unresolved || !generated) return false;
+    if (!generated) return false;
     for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
     out->unresolved += unresolved;
     *total += written;
