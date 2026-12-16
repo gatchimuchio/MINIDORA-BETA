@@ -5688,15 +5688,22 @@ static const Referent *compatible_referent(const Discourse *discourse, const Ent
     return matched;
 }
 
+static const Referent *stated_referent(const Entity *entity, const Discourse *discourse,
+                                       bool english, RoleConstraint allowed);
+
 static bool contextual_role_supported(const Clause *clause, size_t role) {
     const Discourse *discourse = clause ? clause->discourse_context : NULL;
     if (!discourse || !discourse->count || discourse->saturated || !clause->semantic_roles ||
         role >= clause_entity_count(clause)) return false;
     const Entity *reference = clause_entity_const(clause,role);
-    if (!reference || !third_person_reference(reference->head.pronoun)) return false;
-    const Entity *exclude = role ? clause_entity_const(clause,0u) : NULL;
-    return compatible_referent(discourse,reference,exclude,clause_argument(clause,role),
-                               clause_entity_role(clause,role)) != NULL;
+    if (!reference) return false;
+    RoleConstraint allowed=clause_argument(clause,role);
+    if (third_person_reference(reference->head.pronoun)) {
+        const Entity *exclude = role ? clause_entity_const(clause,0u) : NULL;
+        return compatible_referent(discourse,reference,exclude,allowed,
+                                   clause_entity_role(clause,role)) != NULL;
+    }
+    return stated_referent(reference,discourse,!reference->head.japanese_source,allowed) != NULL;
 }
 
 static void include_reference(MdChatSpan *reference, MdChatSpan source) {
