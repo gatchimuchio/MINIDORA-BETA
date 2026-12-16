@@ -10170,8 +10170,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             piece->shared_subject = true;
         }
         bool same_language = (int)presentation.english == source_language;
-        bool copy_edit = (operation == MD_LANGUAGE_POLISH ||
-                          (operation == MD_LANGUAGE_DRAFT && contextual_draft)) &&
+        bool copy_edit = (operation == MD_LANGUAGE_DRAFT && contextual_draft) &&
                          same_language && (!options->polite || known);
         if (options->structured_edits)
             copy_edit = operation == MD_LANGUAGE_DRAFT && contextual_draft && known && same_language &&
