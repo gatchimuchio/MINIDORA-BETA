@@ -15817,7 +15817,7 @@ static bool contextual_history_result_blocks(const MdJson *j,int blocks,
             if (!contextual_history_value(j,block,measure,history,used,group_start)) return false;
             continue;
         }
-        if (!str_is(j,type,"文") && !str_is(j,type,"引用")) continue;
+        if (!str_is(j,type,"文") && !str_is(j,type,"部分文") && !str_is(j,type,"引用")) continue;
         int text=field(j,block,"本文");
         if (kind(j,text,MD_JSON_STRING) &&
             !contextual_history_append(measure,history,used,group_start,
