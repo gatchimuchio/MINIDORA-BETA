@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Saved-dialogue matching now carries the parsed relation for factual subordinate clauses into the same bounded condition-scope matcher used by follow-up questions. It keeps `if` contexts and also connects established factual `because`, `when`, `before`, `after`, and `while` relations through their existing relation IDs; non-factual clauses are not promoted. This remains a C50 construction unit, not full condition or conversation closure. The Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 Nested C50 conditional scopes now flow through the typed JSONL meaning and core validation into saved-dialogue matching. Same-relation nested scopes use bounded conjunctive matching, while distinct relations remain separate. A single condition retains its existing JSONL object shape. The standard Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Saved-dialogue condition matching now treats bounded same-operator AND/OR groups as associative and order-independent. One bounded matcher compares the contained semantic clauses while retaining precedence across mixed operators, polarity, typed roles, and the existing 15-node limit. No alternate condition parser or phrase-specific route was added. The standard Windows MSVC C17 construction build exited 0. Functional execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.

@@ -8170,10 +8170,11 @@ static bool factual_clause_context(const Sentence *sentence,size_t index,size_t 
     bool in_first=sentence_contains_node(sentence,node->first,target);
     bool in_second=sentence_contains_node(sentence,node->second,target);
     if (in_first==in_second) return false;
-    if (node->join==JOIN_IF) {
+    if (node->join>=JOIN_IF && in_second) {
         const SentenceNode *condition=&sentence->nodes[node->first];
         const char *relation=condition_relation_for_node(node);
-        if (node->mood!=STATEMENT || in_first || !in_second || !relation ||
+        if (node->mood!=STATEMENT || !relation ||
+            (node->join!=JOIN_IF && !factual_relation(sentence,node)) ||
             context->condition_count==MD_LANGUAGE_CONDITION_NODE_LIMIT ||
             !condition_expression_supported(sentence,node->first,0u)) return false;
         context->conditions[context->condition_count++]=(ContextualConditionScope){
