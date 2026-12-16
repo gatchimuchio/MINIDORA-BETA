@@ -1,5 +1,6 @@
 #include "language.h"
 #include "lexicon.h"
+#include "notice_time.h"
 #include "senses.h"
 #include "../internal.h"
 #include "../../data/language/language-data-version.h"
@@ -2929,6 +2930,62 @@ static size_t english_front_site(Slice *tokens, size_t n, Clause *c) {
     return 0;
 }
 
+static bool absolute_calendar_date(Slice source,MdNoticeTime *out) {
+    char text[96];
+    if (!source.text || !source.bytes || source.bytes>=sizeof text) return false;
+    size_t bytes=source.bytes;
+    for (;;) {
+        if (!bytes) return false;
+        unsigned char last=(unsigned char)source.text[bytes-1u];
+        if (last==' ' || last=='\t' || last=='\r' || last=='\n' || last==',' ||
+            last=='.' || last=='?' || last=='!') {
+            --bytes;
+            continue;
+        }
+        if (bytes>=3u && (!memcmp(source.text+bytes-3u,"、",3u) ||
+                          !memcmp(source.text+bytes-3u,"。",3u) ||
+                          !memcmp(source.text+bytes-3u,"？",3u) ||
+                          !memcmp(source.text+bytes-3u,"！",3u))) {
+            bytes-=3u;
+            continue;
+        }
+        break;
+    }
+    if (!bytes || bytes>=sizeof text) return false;
+    memcpy(text,source.text,bytes);
+    text[bytes]='\0';
+    const Locale locales[]={JA,EN};
+    for (size_t i=0;i<sizeof locales/sizeof *locales;++i) {
+        MdNoticeTime value={0};
+        if (md_notice_time_read(text,locales[i],&value)==bytes &&
+            value.date==MD_DATE_CALENDAR && value.year>0) {
+            if (out) *out=value;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool same_absolute_calendar_date(Slice left,Slice right) {
+    MdNoticeTime a={0},b={0};
+    return absolute_calendar_date(left,&a) && absolute_calendar_date(right,&b) &&
+           a.year==b.year && a.month==b.month && a.day==b.day;
+}
+
+static bool token_calendar_date(Slice *tokens,size_t n,bool leading,size_t *used) {
+    if (!tokens || n<2u || !used) return false;
+    for (size_t width=1u;width<n;++width) {
+        size_t first=leading ? 0u : n-width;
+        Slice begin=tokens[first],end=tokens[first+width-1u];
+        if (!begin.text || !end.text || end.text+end.bytes<begin.text) continue;
+        Slice span={begin.text,(size_t)((end.text+end.bytes)-begin.text)};
+        if (!absolute_calendar_date(span,NULL)) continue;
+        *used=width;
+        return true;
+    }
+    return false;
+}
+
 static bool token_time(Slice *tokens, size_t n, bool leading, const MdLanguageOptions *options,
                        size_t *used, Time *time) {
     for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
@@ -2953,6 +3010,11 @@ static bool token_time(Slice *tokens, size_t n, bool leading, const MdLanguageOp
             *time = (Time)i;
             return true;
         }
+    }
+    if (options->temporal_evidence && (options->observations || options->interaction_activity) &&
+        token_calendar_date(tokens,n,leading,used)) {
+        *time=TIME_NONE;
+        return true;
     }
     return false;
 }
@@ -8186,6 +8248,8 @@ static bool factual_clause_context(const Sentence *sentence,size_t index,size_t 
     return factual_clause_context(sentence,in_first ? node->first : node->second,target,context);
 }
 
+static bool contextual_clause_time_matches(const Clause *actual,const Clause *asked);
+
 static bool contextual_condition_clause_matches(const Clause *actual,const Clause *asked,
                                                 const Discourse *discourse) {
     size_t asked_roles=0u,actual_roles=0u;
@@ -8195,7 +8259,7 @@ static bool contextual_condition_clause_matches(const Clause *actual,const Claus
     for (size_t i=0;i<clause_entity_count(actual);++i)
         if (clause_entity_role(actual,i) && present(clause_entity_const(actual,i))) ++actual_roles;
     return !asked->ambiguous_tense && !actual->ambiguous_tense && asked_roles==actual_roles &&
-           actual->time==asked->time && actual->adjunct==asked->adjunct &&
+           contextual_clause_time_matches(actual,asked) && actual->adjunct==asked->adjunct &&
            actual->manner==asked->manner && actual->site_topic==asked->site_topic &&
            actual->state_aspect==asked->state_aspect && actual->verbal_kind==asked->verbal_kind &&
            actual->locative==asked->locative &&
@@ -8331,21 +8395,34 @@ static bool contextual_condition_relation_matches(const Sentence *asked_sentence
     return true;
 }
 
-static Time contextual_question_time(const MdLanguageContextualQuestion *question) {
+static Slice contextual_question_time_source(const MdLanguageContextualQuestion *question) {
     if (!question || !question->temporal_suffix || question->condition_scope_count!=1u ||
-        !question->source) return TIME_NONE;
+        !question->source) return (Slice){0};
     const ContextualConditionScope *scope=&question->condition_scopes[0];
     if (!scope->relation_id || scope->source.begin>=scope->source.end ||
-        scope->source.end>strlen(question->source)) return TIME_NONE;
+        scope->source.end>strlen(question->source)) return (Slice){0};
     bool relation=false;
     for (size_t i=0;i<sizeof question_time_connectors/sizeof *question_time_connectors;++i)
         if (!strcmp(scope->relation_id,question_time_connectors[i])) relation=true;
-    if (!relation) return TIME_NONE;
-    Slice label=trim(slice(question->source+scope->source.begin,
-                           scope->source.end-scope->source.begin));
+    if (!relation) return (Slice){0};
+    return trim(slice(question->source+scope->source.begin,
+                      scope->source.end-scope->source.begin));
+}
+
+static Time contextual_question_time(const MdLanguageContextualQuestion *question) {
+    Slice label=contextual_question_time_source(question);
+    if (!label.text || !label.bytes) return TIME_NONE;
     for (size_t i=1u;i<sizeof times/sizeof *times;++i)
         if (folded(label,times[i].en) || exact(label,times[i].ja)) return (Time)i;
     return TIME_NONE;
+}
+
+static bool contextual_clause_time_matches(const Clause *actual,const Clause *asked) {
+    if (!actual || !asked || actual->time!=asked->time) return false;
+    if (actual->time!=TIME_NONE) return true;
+    if (!actual->time_surface.bytes && !asked->time_surface.bytes) return true;
+    return actual->time_surface.bytes && asked->time_surface.bytes &&
+           same_absolute_calendar_date(actual->time_surface,asked->time_surface);
 }
 
 static bool contextual_condition_matches(const MdLanguageContextualQuestion *question,
@@ -8354,8 +8431,11 @@ static bool contextual_condition_matches(const MdLanguageContextualQuestion *que
     if (!question || !context) return false;
     if (question->temporal_suffix) {
         Time asked_time=contextual_question_time(question);
-        return !context->condition_count && candidate && asked_time!=TIME_NONE &&
-               candidate->time==asked_time;
+        if (context->condition_count || !candidate) return false;
+        if (asked_time!=TIME_NONE) return candidate->time==asked_time;
+        Slice asked_source=contextual_question_time_source(question);
+        return candidate->time==TIME_NONE && candidate->time_surface.bytes &&
+               same_absolute_calendar_date(asked_source,candidate->time_surface);
     }
     if (!question->condition_scope_count) return context->condition_count==0u;
     if (!context->sentence || question->condition_scope_count>MD_LANGUAGE_CONDITION_NODE_LIMIT ||

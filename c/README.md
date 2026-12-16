@@ -1,5 +1,7 @@
 # MINIDORA C17
 
+Saved-dialogue temporal matching now parses explicit year-month-day dates through the shared notice-time parser. The same date is compared across factual event spans and temporal follow-up conditions, gated by the existing temporal-evidence capability. Relative dates without a fixed anchor and date ranges remain unresolved. The Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
+
 Saved-dialogue matching now carries the parsed relation for factual subordinate clauses into the same bounded condition-scope matcher used by follow-up questions. It keeps `if` contexts and also connects established factual `because`, `when`, `before`, `after`, and `while` relations through their existing relation IDs; non-factual clauses are not promoted. This remains a C50 construction unit, not full condition or conversation closure. The Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
 
 Nested C50 conditional scopes now flow through the typed JSONL meaning and core validation into saved-dialogue matching. Same-relation nested scopes use bounded conjunctive matching, while distinct relations remain separate. A single condition retains its existing JSONL object shape. The standard Windows MSVC C17 construction build exited 0. Product execution, functional checks, QC, and QA remain NOT_RUN. C50, C60, and C70 remain OPEN.
