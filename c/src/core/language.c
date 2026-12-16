@@ -10361,7 +10361,8 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
                                         &operand_english,&used,&sentence,piece) ||
                 operand_english != english || sentence.nodes[0].mood != part->mood) {
                 piece->term_count = 0;
-                /* An unparsed clause cannot replace the last accepted context. */
+                reset_discourse(&working);
+                /* Later clauses cannot reuse context across this unresolved clause. */
                 continue;
             }
         }
