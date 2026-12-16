@@ -12327,10 +12327,15 @@ static bool condition_decimal(Cursor *c,MdSurfaceOperand *out)
     if (decimal==number+number_length-1u) number[number_length++]='0';
     for (size_t i=number_begin;i<number_length;++i)
         if (number[i]!='.' && (number[i]<'0' || number[i]>'9')) goto invalid;
-    if (number_length>=sizeof out->integer ||
-        (c->at+1u<c->end && c->tokens[c->at+1u].kind==UNIT)) goto invalid;
+    if (number_length>=sizeof out->integer) goto invalid;
     memcpy(out->integer,number,number_length+1u);
     ++c->at;
+    if (peek(c)==UNIT) {
+        out->unit=c->tokens[c->at].span;
+        out->unit_id=unit_id(c,c->at);
+        if (!out->unit_id) goto invalid;
+        ++c->at;
+    }
     return true;
 invalid:
     c->at=first;
@@ -12346,13 +12351,15 @@ static bool condition_term(Cursor *c, MdSurfaceOperand *out)
     }
     size_t first=c->at;
     MdSurfaceOperand candidate={0};
-    if (operand(c,&candidate,false) && !candidate.reference.end && !candidate.unit.end) {
+    if (operand(c,&candidate,false) && !candidate.reference.end &&
+        (!candidate.unit.end || candidate.unit_id)) {
         size_t fraction_at=c->at;
         if (take_word(c,"/") || take_word(c,"／")) {
             MdSurfaceOperand denominator={0};
             size_t numerator_length=strlen(candidate.integer);
-            if (!numerator_length || strchr(candidate.integer,'.') || strchr(candidate.integer,'/') ||
-                !operand(c,&denominator,false) || denominator.reference.end || denominator.unit.end ||
+            if (!numerator_length || candidate.unit.end || strchr(candidate.integer,'.') ||
+                strchr(candidate.integer,'/') || !operand(c,&denominator,false) ||
+                denominator.reference.end || (denominator.unit.end && !denominator.unit_id) ||
                 denominator.integer[0]=='-' || !strcmp(denominator.integer,"0")) {
                 c->at=fraction_at;
             } else {
@@ -12362,6 +12369,8 @@ static bool condition_term(Cursor *c, MdSurfaceOperand *out)
                 } else {
                     candidate.integer[numerator_length]='/';
                     memcpy(candidate.integer+numerator_length+1u,denominator.integer,denominator_length+1u);
+                    candidate.unit=denominator.unit;
+                    candidate.unit_id=denominator.unit_id;
                 }
             }
         }

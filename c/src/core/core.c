@@ -99,23 +99,6 @@ typedef enum {
     CHAT_MEANING_EQUAL
 } ChatMeaningMatch;
 
-static bool meaning_term_literal(const MdJson *j, int node, char *out, size_t capacity) {
-    int type=field(j,node,"種別");
-    int value=field(j,node,"値");
-    if (str_is(j,type,"整数") || str_is(j,type,"有限十進")) {
-        if (!nonempty_string(j,value) || j->nodes[value].text_len>=capacity) return false;
-        memcpy(out,j->nodes[value].text,j->nodes[value].text_len);
-        out[j->nodes[value].text_len]='\0';
-        return true;
-    }
-    if (!str_is(j,type,"有理数")) return false;
-    int numerator=field(j,node,"分子"),denominator=field(j,node,"分母");
-    if (!nonempty_string(j,numerator) || !nonempty_string(j,denominator)) return false;
-    int n=snprintf(out,capacity,"%.*s/%.*s",(int)j->nodes[numerator].text_len,j->nodes[numerator].text,
-                   (int)j->nodes[denominator].text_len,j->nodes[denominator].text);
-    return n>0 && (size_t)n<capacity;
-}
-
 static bool meaning_quantity_order(MdKnowledge *knowledge,
                                    const MdLanguageMeaningQuantity *left,
                                    const MdLanguageMeaningQuantity *right, int *order) {
@@ -128,23 +111,8 @@ static bool meaning_quantity_order(MdKnowledge *knowledge,
         return md_math_compare_literals(left->amount,strlen(left->amount),
                                         right->amount,strlen(right->amount),order);
     }
-    if (!strcmp(left->unit,right->unit))
-        return md_math_compare_literals(left->amount,strlen(left->amount),
-                                        right->amount,strlen(right->amount),order);
-    if (!knowledge) return false;
-    char term[256];
-    if (!md_math_amount_from_text(right->amount,strlen(right->amount),term)) return false;
-    MdJson input;
-    if (!md_json_parse(&input,term,strlen(term))) return false;
-    MdMathResult converted={0};
-    if (md_math_convert(knowledge,&input,0,right->unit,left->unit,&converted)!=MD_OK || !converted.adopted)
-        return false;
-    MdJson result;
-    if (!md_json_parse(&result,converted.value,strlen(converted.value))) return false;
-    int value=field(&result,0,"値");
-    char normalized[256];
-    if (!meaning_term_literal(&result,value,normalized,sizeof normalized)) return false;
-    return md_math_compare_literals(left->amount,strlen(left->amount),normalized,strlen(normalized),order);
+    return md_math_compare_quantities(knowledge,left->amount,strlen(left->amount),left->unit,
+                                      right->amount,strlen(right->amount),right->unit,order);
 }
 
 static ChatMeaningMatch chat_meaning_match(MdKnowledge *knowledge,
@@ -263,6 +231,7 @@ typedef struct {
     size_t count;
     const int64_t *operands;
     bool used[MD_MAX_TURNS];
+    MdKnowledge *knowledge;
 } Evaluation;
 
 static bool local_term(void *ctx, const char *type, const char *id, size_t n,
@@ -318,13 +287,15 @@ static bool evaluate_condition(Evaluation *domain, const char *id, MdTruth *trut
     MdJson j;
     if (!md_json_parse(&j,record->wire,strlen(record->wire)) || !header(&j,"条件",id,domain->scope))
         return false;
-    return md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),local_term,domain,truth);
+    return md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),local_term,
+                             domain,domain->knowledge,truth);
 }
 
 static bool scoped_claim_conditions(void *opaque, const MdJson *claim, int condition_ids,
                                     bool *applies, bool used[MD_MAX_TURNS]) {
     const Evaluation *basis = opaque;
-    Evaluation check = {.scope=basis->scope,.records=basis->records,.count=basis->count};
+    Evaluation check = {.scope=basis->scope,.records=basis->records,.count=basis->count,
+                        .knowledge=basis->knowledge};
     MdTruth truth = MD_TRUTH_TRUE;
     for (int i = claim->nodes[condition_ids].child; i >= 0; i = claim->nodes[i].next) {
         const char *id = claim->nodes[i].text;
@@ -11074,7 +11045,8 @@ static MdRelStatus research_relation_support(const RequestContext *ctx,
 {
     if (!count || !relations->count) return MD_REL_OK;
     MdRelSourceResult result[MD_REL_SOURCE_QUERY_LIMIT];
-    Evaluation domain={.scope=ctx->scope,.records=ctx->records,.count=ctx->count};
+    Evaluation domain={.scope=ctx->scope,.records=ctx->records,.count=ctx->count,
+                       .knowledge=ctx->knowledge};
     MdRelStatus status=md_rel_support_sources(queries,count,relations->facts,relations->count,
                             ctx->records,ctx->count,scoped_claim_conditions,&domain,result,direct);
     if (status!=MD_REL_OK) return status;
@@ -18238,7 +18210,8 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
         MdTruth validation;
         if (!header(&j,"条件",cid,scope) || !object_size(&j,0,5) ||
             !object_size(&j,field(&j,0,"本体"),1) ||
-            !md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),NULL,NULL,&validation))
+            !md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),NULL,NULL,
+                               input->knowledge,&validation))
             return MD_REJECTED;
         change->kind = MD_SAVE_CONDITION;
         memcpy(change->id,cid,strlen(cid)+1);
@@ -18719,8 +18692,11 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     }
     for (size_t i = 0; i < explicit_count; ++i) if (!seen_prior[i]) return MD_REJECTED;
     MdTruth truth = MD_TRUTH_TRUE;
-    Evaluation domain = {scope,records,count,operation != OP_UNKNOWN && have_bound ? args : NULL,{false}};
-    if (condition_query && !md_condition_eval(j,condition_expression,local_term,&domain,&truth))
+    Evaluation domain = {.scope=scope,.records=records,.count=count,
+                         .operands=operation != OP_UNKNOWN && have_bound ? args : NULL,
+                         .knowledge=context->knowledge};
+    if (condition_query && !md_condition_eval(j,condition_expression,local_term,&domain,
+                                              context->knowledge,&truth))
         return MD_REJECTED;
     size_t count_conditions = 0;
     bool replaced_condition = false;

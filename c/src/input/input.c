@@ -1868,6 +1868,18 @@ static void write_condition_term(MdWriter *w, const char *source, const MdSurfac
     if (term->reference.end) {
         md_write(w,"{\"種別\":\"根拠参照\",\"識別\":");
         write_span(w,source,term->reference);
+    } else if (term->unit_id) {
+        char exact[256];
+        if (!md_math_canonicalize_text(term->integer,strlen(term->integer),exact,sizeof exact)) {
+            w->ok=false;
+            return;
+        }
+        md_write(w,"{\"種別\":\"数量\",\"値\":");
+        md_write(w,exact);
+        md_write(w,",\"単位ID\":");
+        md_quote_n(w,term->unit_id,strlen(term->unit_id));
+        md_write(w,"}");
+        return;
     } else if (strchr(term->integer,'/')) {
         char exact[256];
         if (!md_math_canonicalize_text(term->integer,strlen(term->integer),exact,sizeof exact)) {

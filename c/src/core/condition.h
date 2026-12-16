@@ -2,6 +2,7 @@
 #define MINIDORA_CORE_CONDITION_H
 
 #include "../common/json.h"
+#include "knowledge.h"
 #include <stdint.h>
 
 typedef enum {
@@ -23,7 +24,7 @@ bool md_integer_term(const MdJson *j, int term, int64_t *out);
 /* Null resolve validates expression shape with references left unresolved.
    A false return signifies an invalid expression or a lookup failure. */
 bool md_condition_eval(const MdJson *j, int expression, MdConditionResolve resolve,
-                       void *context, MdTruth *out);
+                       void *context, MdKnowledge *knowledge, MdTruth *out);
 
 MdTruth md_truth_and(MdTruth a, MdTruth b);
 

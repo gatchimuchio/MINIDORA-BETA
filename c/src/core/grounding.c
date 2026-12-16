@@ -83,7 +83,7 @@ static bool check_condition(void *opaque, const char *wire, size_t offset, size_
     const char *type = named(&j,0,"種別");
     int body = md_json_get(&j,0,"本体");
     if (!type || strcmp(type,"条件") ||
-        !md_condition_eval(&j,md_json_get(&j,body,"式"),date_term,condition,&condition->truth))
+        !md_condition_eval(&j,md_json_get(&j,body,"式"),date_term,condition,NULL,&condition->truth))
         return false;
     condition->valid = true;
     return true;

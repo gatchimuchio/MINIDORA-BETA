@@ -16,14 +16,17 @@ typedef struct Evaluation {
     const MdJson *json;
     MdConditionResolve resolve;
     void *context;
+    MdKnowledge *knowledge;
     size_t remaining;
 } Evaluation;
 
 typedef struct Term {
     MdTruth presence;
     bool known;
+    bool has_unit;
     size_t value_length;
     char value[MD_CONDITION_NUMBER_LIMIT];
+    char unit[MD_ID_LIMIT+1];
 } Term;
 
 static bool condition_integer_text(const MdJson *j,int index,bool negative_allowed,
@@ -63,10 +66,12 @@ static bool condition_int64_text(int64_t value,char out[MD_CONDITION_NUMBER_LIMI
     return used<MD_CONDITION_NUMBER_LIMIT;
 }
 
-static bool condition_term_compare(const Term *left,const Term *right,int *order)
+static bool condition_term_compare(MdKnowledge *knowledge,const Term *left,const Term *right,int *order)
 {
-    return md_math_compare_literals(left->value,left->value_length,
-                                    right->value,right->value_length,order);
+    return md_math_compare_quantities(knowledge,left->value,left->value_length,
+                                      left->has_unit ? left->unit : NULL,
+                                      right->value,right->value_length,
+                                      right->has_unit ? right->unit : NULL,order);
 }
 
 static bool kind_is(const MdJson *j,int index,MdJsonKind kind);
@@ -171,7 +176,24 @@ static bool read_term(const Evaluation *e, int index, Term *out)
     const MdJson *j = e->json;
     int type = md_json_get(j, index, "種別");
     Term term = {.presence=MD_TRUTH_UNKNOWN};
-    if (string_is(j, type, "整数")) {
+    if (string_is(j,type,"数量")) {
+        if (!object_size(j,index,3)) return false;
+        int value=md_json_get(j,index,"値"), unit=md_json_get(j,index,"単位ID");
+        if (!kind_is(j,unit,MD_JSON_STRING) || !kind_is(j,value,MD_JSON_OBJECT)) return false;
+        const MdJsonNode *unit_node=&j->nodes[unit];
+        if (unit_node->text_len>=sizeof term.unit || unit_node->text_len<6u ||
+            memcmp(unit_node->text,"unit.",5) ||
+            !md_identifier(unit_node->text,unit_node->text_len)) return false;
+        int numeric_type=md_json_get(j,value,"種別");
+        if (!string_is(j,numeric_type,"整数") && !string_is(j,numeric_type,"有限十進") &&
+            !string_is(j,numeric_type,"有理数")) return false;
+        Term scalar;
+        if (!read_term(e,value,&scalar) || scalar.has_unit) return false;
+        term=scalar;
+        memcpy(term.unit,unit_node->text,unit_node->text_len);
+        term.unit[unit_node->text_len]='\0';
+        term.has_unit=true;
+    } else if (string_is(j, type, "整数")) {
         int64_t integer;
         int value=md_json_get(j,index,"値");
         if (!object_size(j,index,2) || !md_integer_term(j,index,&integer) ||
@@ -334,14 +356,22 @@ static bool evaluate(Evaluation *e, int expression, unsigned depth, MdTruth *out
             return false;
         }
         int bounds_order=0;
-        if (lower.known && upper.known &&
-            (!condition_term_compare(&lower,&upper,&bounds_order) || bounds_order>0)) return false;
+        if (lower.known && upper.known) {
+            if (!condition_term_compare(e->knowledge,&lower,&upper,&bounds_order)) {
+                *out=MD_TRUTH_UNKNOWN;
+                return true;
+            }
+            if (bounds_order>0) return false;
+        }
         if (!value.known || !lower.known || !upper.known) {
             *out = MD_TRUTH_UNKNOWN;
         } else {
             int lower_comparison,upper_comparison;
-            if (!condition_term_compare(&value,&lower,&lower_comparison) ||
-                !condition_term_compare(&value,&upper,&upper_comparison)) return false;
+            if (!condition_term_compare(e->knowledge,&value,&lower,&lower_comparison) ||
+                !condition_term_compare(e->knowledge,&value,&upper,&upper_comparison)) {
+                *out=MD_TRUTH_UNKNOWN;
+                return true;
+            }
             bool within_upper=op==OP_TIME ? upper_comparison<0 : upper_comparison<=0;
             *out=lower_comparison>=0 && within_upper ? MD_TRUTH_TRUE : MD_TRUTH_FALSE;
         }
@@ -360,7 +390,10 @@ static bool evaluate(Evaluation *e, int expression, unsigned depth, MdTruth *out
     }
 
     int comparison;
-    if (!condition_term_compare(&left,&right,&comparison)) return false;
+    if (!condition_term_compare(e->knowledge,&left,&right,&comparison)) {
+        *out=MD_TRUTH_UNKNOWN;
+        return true;
+    }
     bool match;
     switch (op) {
     case OP_EQUAL:    match = comparison==0; break;
@@ -375,11 +408,11 @@ static bool evaluate(Evaluation *e, int expression, unsigned depth, MdTruth *out
 }
 
 bool md_condition_eval(const MdJson *j, int expression, MdConditionResolve resolve,
-                       void *context, MdTruth *out)
+                       void *context, MdKnowledge *knowledge, MdTruth *out)
 {
     if (j == NULL || j->count > MD_JSON_NODES || out == NULL) {
         return false;
     }
-    Evaluation e = { j, resolve, context, j->count };
+    Evaluation e = { j, resolve, context, knowledge, j->count };
     return evaluate(&e, expression, 0, out);
 }

@@ -816,6 +816,49 @@ bool md_math_compare_values(const MdJson *source,int left,int right,int *order)
     return true;
 }
 
+static bool math_term_literal(const MdJson *j,int term,char *out,size_t capacity)
+{
+    const char *kind=text_field(j,term,"種別");
+    if (!kind || !out || !capacity) return false;
+    if (!strcmp(kind,"整数") || !strcmp(kind,"有限十進")) {
+        const char *value=text_field(j,term,"値");
+        if (!value || !*value || strlen(value)>=capacity) return false;
+        memcpy(out,value,strlen(value)+1u);
+        return true;
+    }
+    if (strcmp(kind,"有理数")) return false;
+    const char *numerator=text_field(j,term,"分子"), *denominator=text_field(j,term,"分母");
+    if (!numerator || !*numerator || !denominator || !*denominator) return false;
+    int n=snprintf(out,capacity,"%s/%s",numerator,denominator);
+    return n>0 && (size_t)n<capacity;
+}
+
+bool md_math_compare_quantities(MdKnowledge *knowledge,const char *left,size_t left_bytes,
+                                const char *left_unit,const char *right,size_t right_bytes,
+                                const char *right_unit,int *order)
+{
+    if (!left || !left_bytes || !right || !right_bytes || !order) return false;
+    bool has_left=left_unit && *left_unit, has_right=right_unit && *right_unit;
+    if (has_left!=has_right) return false;
+    if (!has_left || !strcmp(left_unit,right_unit))
+        return md_math_compare_literals(left,left_bytes,right,right_bytes,order);
+    if (!knowledge || !unit_id(left_unit) || !unit_id(right_unit)) return false;
+
+    char amount[256];
+    if (!md_math_amount_from_text(right,right_bytes,amount)) return false;
+    MdJson request;
+    if (!md_json_parse(&request,amount,strlen(amount))) return false;
+    MdMathResult converted={0};
+    if (md_math_convert(knowledge,&request,0,right_unit,left_unit,&converted)!=MD_OK ||
+        !converted.adopted) return false;
+    MdJson quantity;
+    if (!md_json_parse(&quantity,converted.value,strlen(converted.value))) return false;
+    char normalized[1536];
+    int value=md_json_get(&quantity,0,"値");
+    if (!math_term_literal(&quantity,value,normalized,sizeof normalized)) return false;
+    return md_math_compare_literals(left,left_bytes,normalized,strlen(normalized),order);
+}
+
 MdStatus md_math_percent_change(const char *old_amount,size_t old_bytes,
                                  const char *new_amount,size_t new_bytes,
                                  bool whole,MdMathResult *result)
