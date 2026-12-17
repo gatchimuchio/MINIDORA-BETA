@@ -4612,15 +4612,25 @@ static bool opaque_english_predicate(Slice word) {
     return true;
 }
 
-static bool opaque_english_past_form(Slice word) {
-    bool found = false;
+static bool opaque_english_subjectless_tense(Slice word, Tense *tense) {
+    if (!tense) return false;
+    bool past = false, present = false;
     for (size_t i = 0; i < sizeof verb_inflections/sizeof *verb_inflections; ++i) {
         const VerbInflection *form = &verb_inflections[i];
-        if (!form->past_simple || !folded(word,form->past_simple)) continue;
         if (form->base && folded(word,form->base)) return false;
-        found = true;
+        past |= form->past_simple && folded(word,form->past_simple);
+        present |= form->third_person && folded(word,form->third_person);
     }
-    return found;
+    if (past == present) return false;
+    if (present) {
+        for (size_t i = 0; i < sizeof(nouns)/sizeof(*nouns); ++i)
+            if (nouns[i].plural && folded(word,nouns[i].plural)) return false;
+        bool plural = false;
+        MdSenseSet nominal = noun_readings(word,true,true,NUMBER_UNSPECIFIED,&plural);
+        if (nominal.count || nominal.incomplete) return false;
+        *tense = PRESENT;
+    } else *tense = PAST;
+    return true;
 }
 
 static Clause opaque_grammar(const MdLanguageOptions *options) {
@@ -4671,7 +4681,9 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
         }
         if (at < n && opaque_english_predicate(tokens[at])) {
             Slice verb = tokens[at++];
-            bool past = folded_ending(verb,"ed") || opaque_english_past_form(verb);
+            Tense indexed_tense = PRESENT;
+            bool past = folded_ending(verb,"ed") ||
+                        (opaque_english_subjectless_tense(verb,&indexed_tense) && indexed_tense==PAST);
             bool finite = past || (third_singular(&clause.subject) && folded_ending(verb,"s"));
             if ((aux && (!clause.progressive || folded_ending(verb,"ing"))) || (!aux && finite)) {
                 if (!aux && past) clause.tense = PAST;
@@ -4698,14 +4710,15 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
 
     clause = opaque_grammar(options);
     at = 0;
+    Tense subjectless_tense = PRESENT;
     if (clause.unbound_predicate_arguments && n && opaque_english_predicate(tokens[at]) &&
-        opaque_english_past_form(tokens[at])) {
+        opaque_english_subjectless_tense(tokens[at],&subjectless_tense)) {
         Clause probe = clause;
         bool third, present_form;
         const char *be = NULL;
         if (!clause_auxiliary(tokens[at],&probe,&third,&present_form,&be)) {
             Slice verb = tokens[at++];
-            clause.tense = PAST;
+            clause.tense = subjectless_tense;
             clause.finite_surface = verb;
             if (at < n) {
                 size_t object_begin = at;
