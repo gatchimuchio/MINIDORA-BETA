@@ -1528,6 +1528,14 @@ typedef enum {
     ENGLISH_FORM_PAST_SIMPLE,
     ENGLISH_FORM_PROGRESSIVE
 } EnglishFormKind;
+enum {
+    ENGLISH_INFLECTION_BASE = 1u << 0,
+    ENGLISH_INFLECTION_THIRD_PERSON = 1u << 1,
+    ENGLISH_INFLECTION_PAST_SIMPLE = 1u << 2,
+    ENGLISH_INFLECTION_PROGRESSIVE = 1u << 3,
+    ENGLISH_INFLECTION_PARTICIPLE = 1u << 4,
+    ENGLISH_INFLECTION_ALL = (1u << 5) - 1u
+};
 
 static bool english_inflection_range(const Verb *verb, size_t *first, size_t *last) {
     size_t low=0u, high=sizeof verb_inflections/sizeof *verb_inflections;
@@ -1547,6 +1555,26 @@ static bool english_inflection_range(const Verb *verb, size_t *first, size_t *la
     *first=low;
     *last=end;
     return true;
+}
+
+static unsigned english_inflection_matches(Slice word,size_t first,size_t last,bool head,
+                                           unsigned requested,unsigned *available) {
+    unsigned matched=0u, present_forms=0u;
+    for(size_t i=first;i<last;++i) {
+        const VerbInflection *form=&verb_inflections[i];
+        const char *values[]={form->base,form->third_person,form->past_simple,
+                              form->progressive,form->participle};
+        for(size_t kind=0;kind<5u;++kind) {
+            unsigned bit=1u<<kind;
+            if(!(requested&bit)) continue;
+            const char *value=values[kind];
+            if(!value) continue;
+            present_forms|=bit;
+            if(head ? folded_lemma_head(word,value) : folded(word,value)) matched|=bit;
+        }
+    }
+    if(available) *available=present_forms;
+    return matched;
 }
 
 static const char *english_inflection_value(const VerbInflection *form, EnglishFormKind kind) {
@@ -1630,16 +1658,14 @@ static void english_progressive(char out[ENGLISH_VERB_FORM_CAPACITY], const Verb
 
 static bool english_form_matches(const Verb *verb, Slice form, EnglishFormKind kind, bool head) {
     size_t first,last;
-    bool indexed=false;
     if (english_inflection_range(verb,&first,&last)) {
-        for (size_t i=first;i<last;++i) {
-            const char *candidate=english_inflection_value(&verb_inflections[i],kind);
-            if (!candidate) continue;
-            indexed=true;
-            if (head ? folded_lemma_head(form,candidate) : folded(form,candidate)) return true;
-        }
+        unsigned bit=kind==ENGLISH_FORM_THIRD_PERSON ? ENGLISH_INFLECTION_THIRD_PERSON :
+                     kind==ENGLISH_FORM_PAST_SIMPLE ? ENGLISH_INFLECTION_PAST_SIMPLE :
+                     ENGLISH_INFLECTION_PROGRESSIVE;
+        unsigned available=0u;
+        if(english_inflection_matches(form,first,last,head,bit,&available)&bit) return true;
+        if(available&bit) return false;
     }
-    if (indexed) return false;
     if (!verb || !verb->en || !verb->past) return false;
     if (kind==ENGLISH_FORM_PAST_SIMPLE)
         return head ? folded_lemma_head(form,verb->past) : folded(form,verb->past);
@@ -4684,33 +4710,17 @@ static bool opaque_english_predicate(Slice word) {
     return true;
 }
 
-enum {
-    OPAQUE_ENGLISH_BASE = 1u,
-    OPAQUE_ENGLISH_THIRD_PERSON = 2u,
-    OPAQUE_ENGLISH_PAST_SIMPLE = 4u,
-    OPAQUE_ENGLISH_PROGRESSIVE = 8u,
-    OPAQUE_ENGLISH_PARTICIPLE = 16u
-};
-
 static unsigned opaque_english_verb_forms(Slice word) {
-    unsigned forms = 0;
-    for (size_t i = 0; i < sizeof verb_inflections/sizeof *verb_inflections; ++i) {
-        const VerbInflection *form = &verb_inflections[i];
-        if (form->base && folded(word,form->base)) forms |= OPAQUE_ENGLISH_BASE;
-        if (form->third_person && folded(word,form->third_person)) forms |= OPAQUE_ENGLISH_THIRD_PERSON;
-        if (form->past_simple && folded(word,form->past_simple)) forms |= OPAQUE_ENGLISH_PAST_SIMPLE;
-        if (form->progressive && folded(word,form->progressive)) forms |= OPAQUE_ENGLISH_PROGRESSIVE;
-        if (form->participle && folded(word,form->participle)) forms |= OPAQUE_ENGLISH_PARTICIPLE;
-    }
-    return forms;
+    return english_inflection_matches(word,0u,sizeof verb_inflections/sizeof *verb_inflections,
+                                      false,ENGLISH_INFLECTION_ALL,NULL);
 }
 
 static bool opaque_english_finite_tense(Slice word, const Entity *subject, Tense *tense) {
     if (!tense) return false;
     unsigned forms = opaque_english_verb_forms(word);
-    bool base = (forms & OPAQUE_ENGLISH_BASE) != 0;
-    bool past = (forms & OPAQUE_ENGLISH_PAST_SIMPLE) != 0;
-    bool present = (forms & OPAQUE_ENGLISH_THIRD_PERSON) != 0;
+    bool base = (forms & ENGLISH_INFLECTION_BASE) != 0;
+    bool past = (forms & ENGLISH_INFLECTION_PAST_SIMPLE) != 0;
+    bool present = (forms & ENGLISH_INFLECTION_THIRD_PERSON) != 0;
     if (!subject && base) return false;
     if (past == present) return false;
     if (present) {
@@ -4730,8 +4740,8 @@ static bool opaque_english_finite_tense(Slice word, const Entity *subject, Tense
 
 static bool opaque_english_auxiliary_form(Slice word, const Clause *clause, const char *be) {
     unsigned forms = opaque_english_verb_forms(word);
-    unsigned required = be ? OPAQUE_ENGLISH_PROGRESSIVE :
-                        clause->perfect ? OPAQUE_ENGLISH_PARTICIPLE : OPAQUE_ENGLISH_BASE;
+    unsigned required = be ? ENGLISH_INFLECTION_PROGRESSIVE :
+                        clause->perfect ? ENGLISH_INFLECTION_PARTICIPLE : ENGLISH_INFLECTION_BASE;
     return (forms & required) != 0;
 }
 
@@ -6975,9 +6985,8 @@ static bool english_participle_matches(const Verb *verb, Slice form) {
     if (english_multiword_lemma(verb ? verb->en : NULL)) return false;
     size_t first, last;
     if (english_inflection_range(verb,&first,&last)) {
-        for (size_t i=first;i<last;++i)
-            if (verb_inflections[i].participle && folded(form,verb_inflections[i].participle)) return true;
-        return false;
+        return (english_inflection_matches(form,first,last,false,ENGLISH_INFLECTION_PARTICIPLE,NULL)&
+                ENGLISH_INFLECTION_PARTICIPLE)!=0u;
     }
     const char *participle=english_participle(verb);
     return participle && folded(form,participle);
@@ -6987,10 +6996,8 @@ static bool english_participle_head_matches(const Verb *verb,Slice form) {
     if (!verb) return false;
     size_t first,last;
     if (english_inflection_range(verb,&first,&last)) {
-        for (size_t i=first;i<last;++i)
-            if (verb_inflections[i].participle &&
-                folded_lemma_head(form,verb_inflections[i].participle)) return true;
-        return false;
+        return (english_inflection_matches(form,first,last,true,ENGLISH_INFLECTION_PARTICIPLE,NULL)&
+                ENGLISH_INFLECTION_PARTICIPLE)!=0u;
     }
     const char *participle=english_participle(verb);
     return participle && folded_lemma_head(form,participle);
