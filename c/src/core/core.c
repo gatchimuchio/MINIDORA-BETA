@@ -14161,8 +14161,6 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
     *out=NULL;
     if (!source || !source->text || source->begin>=source->end || source->end>source->length)
         return MD_OK;
-    int source_language=md_language_locale_hint(source->text+source->begin,source->end-source->begin);
-    if (source_language<0) return MD_OK;
     MdLanguageDiscourse *discourse=md_language_discourse_open();
     if (!discourse) return MD_ERROR;
     size_t visible=ctx->count<ctx->turn ? ctx->count : ctx->turn ? ctx->turn-1u : 0u;
