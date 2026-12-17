@@ -2944,6 +2944,24 @@ static bool chat_quoted_target(Cursor c, MdSurface *out)
     return false;
 }
 
+static bool chat_prefixed_target(Cursor c, MdSurface *out)
+{
+    if (c.at == c.end || !display_start(peek(&c))) return false;
+    for (size_t split = c.at+1u; split < c.end; ++split) {
+        Cursor modifiers = c, target = c;
+        modifiers.end = split;
+        target.at = split;
+        MdSurface trial = *out;
+        if (!chat_modifiers(modifiers,&trial) || trial.unresolved_constraint.end ||
+            !(trial.output_locale || trial.output_format || trial.style || trial.amount ||
+              trial.preserve_names || trial.preserve_tense) ||
+            !chat_targets(target,&trial)) continue;
+        *out = trial;
+        return true;
+    }
+    return false;
+}
+
 static bool chat_body(Cursor c, MdSurface *out)
 {
     if (dialogue_since(&c,17u) && !strcmp(out->operation,"起草") && delimited_draft(c,out)) return true;
@@ -2994,6 +3012,7 @@ static bool chat_body(Cursor c, MdSurface *out)
             }
         }
     }
+    if (chat_prefixed_target(c,out)) return true;
     if (chat_quoted_target(c,out)) return true;
     if (dialogue_since(&c,17u) && !strcmp(out->operation,"起草") && english_draft(c,out)) return true;
     for (size_t i = c.at; i < c.end; ++i) {
