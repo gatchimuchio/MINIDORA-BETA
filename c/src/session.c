@@ -140,6 +140,7 @@ struct MdSession {
     char news_feeds[MD_WEB_GRANT_LIMIT][MD_DOCUMENT_SOURCE_LIMIT+1];
     size_t web_host_count, news_feed_count, web_byte_limit, web_request_limit;
     MdWebGate web_gate_feedback;
+    MdWebRetryReference web_retry_feedback;
     size_t web_start_limit;
     int64_t web_deadline_ms;
     bool web_start_limited;
@@ -2940,8 +2941,12 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         web_access.gate=s->web_gate_feedback;
     else if (st==MD_OK && !structured && !replay_decision)
         web_access.gate=session_web_gate(s);
+    if (s->web_retry_feedback.turn) {
+        web_access.deferred=true;
+        web_access.retry=s->web_retry_feedback;
+    }
     if (web_access.id || web_access.next.plan || web_access.next.reason ||
-        web_access.outcome_complete || web_access.gate!=MD_WEB_GATE_NONE)
+        web_access.outcome_complete || web_access.deferred || web_access.gate!=MD_WEB_GATE_NONE)
         input.web_access=&web_access;
     input.binary_output=&s->binary_output;
     SessionSpeech speech={s,replay_decision};
@@ -3394,9 +3399,11 @@ static MdStatus finish_compound_sources(MdSession *s,const char *text,size_t n,b
  * path as a user-selected source. The listing identifies each candidate. */
 static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode index_mode,
                                       const MdWebAttempt *listing, size_t ordinal, size_t *remaining,
-                                      const MdRecorded **evidence,MdWebGate *gate)
+                                      const MdRecorded **evidence,MdWebRetryReference *retry,
+                                      MdWebGate *gate)
 {
     if (evidence) *evidence=NULL;
+    if (retry) *retry=(MdWebRetryReference){0};
     if (gate) *gate=MD_WEB_GATE_NONE;
     if (!web_remaining_ms(s)) {
         MdWebAccess prior={0};
@@ -3464,7 +3471,7 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
             }
         }
     }
-    if (status==MD_OK && gate && s->accepted_turns!=turn && result.wire) {
+    if (status==MD_OK && gate && result.wire) {
         MdJson decision;
         if (md_json_parse(&decision,result.wire,strlen(result.wire))) {
             int body=md_json_get(&decision,0,"本体");
@@ -3473,7 +3480,11 @@ static MdStatus acquire_public_source(MdSession *s, const char *feed, MdWebMode 
             else if (reason && !strcmp(reason,"WEB_DISCLOSURE_WITHHELD")) *gate=MD_WEB_GATE_DISCLOSURE_WITHHELD;
             else if (reason && (!strcmp(reason,"WEB_START_LIMIT") || !strcmp(reason,"WEB_RESOURCE_LIMIT")))
                 *gate=MD_WEB_GATE_RESOURCE_LIMIT;
-            else if (reason && !strcmp(reason,"WEB_RETRY_DEFERRED")) *gate=MD_WEB_GATE_RETRY_DEFERRED;
+            else if (reason && !strcmp(reason,"WEB_RETRY_DEFERRED")) {
+                *gate=MD_WEB_GATE_RETRY_DEFERRED;
+                if (retry && !md_web_read_retry_reference(&decision,body,retry)) status=MD_ERROR;
+                if (retry && status==MD_OK && !retry->turn) status=MD_ERROR;
+            }
             else if (reason && !strcmp(reason,"WEB_SELECTION_UNAVAILABLE")) *gate=MD_WEB_GATE_NO_SELECTION;
         }
     }
@@ -3560,10 +3571,12 @@ static size_t first_feed_candidate(const MdWebAttempt *listing) {
 static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalog catalog,
                                      const char *clock,size_t *remaining,
                                       const MdRecorded **evidence,bool *redirect_deferred,
+                                      MdWebRetryReference *retry,
                                       MdWebGate *gate)
 {
     if (evidence) *evidence=NULL;
     if (redirect_deferred) *redirect_deferred=false;
+    if (retry) *retry=(MdWebRetryReference){0};
     if (gate) *gate=MD_WEB_GATE_NONE;
     if (!s || !title || !clock || !remaining || !md_web_stamp_valid(clock)) return MD_ERROR;
     if (!s->journal) {
@@ -3598,8 +3611,9 @@ static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalo
     if (!listing || !listing->interpreted ||
         !md_web_fresh(listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
         size_t index=s->accepted_turns;
-        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,remaining,NULL,gate);
+        MdStatus status=acquire_public_source(s,url,MD_WEB_CATALOG,NULL,0,remaining,NULL,retry,gate);
         if (status!=MD_OK) return status;
+        if (gate && *gate!=MD_WEB_GATE_NONE) return MD_OK;
         if (s->accepted_turns==index) {
             if (gate && *gate==MD_WEB_GATE_NONE) *gate=MD_WEB_GATE_NO_SELECTION;
             return MD_OK;
@@ -3608,6 +3622,9 @@ static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalo
     }
     if (listing->redirect_deferred) {
         if (redirect_deferred) *redirect_deferred=true;
+        if (retry) *retry=listing->retry;
+        if (gate) *gate=MD_WEB_GATE_RETRY_DEFERRED;
+        if (!listing->retry.turn) return MD_ERROR;
         return MD_OK;
     }
     if (listing->candidate_limit || !*remaining) {
@@ -3621,7 +3638,7 @@ static MdStatus fetch_catalog_article(MdSession *s,const char *title,MdWebCatalo
         if (gate) *gate=MD_WEB_GATE_NO_SELECTION;
         return MD_OK;
     }
-    return acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,remaining,evidence,gate);
+    return acquire_public_source(s,url,MD_WEB_CATALOG,listing,selected,remaining,evidence,retry,gate);
 }
 
 static MdStatus recheck_user_request_with_gate(MdSession *s,const char *text,size_t size,bool structured,
@@ -3641,6 +3658,18 @@ static MdStatus recheck_user_request(MdSession *s,const char *text,size_t size,b
                                      MdInputGrammar grammar,MdResult *out)
 {
     return recheck_user_request_with_gate(s,text,size,structured,grammar,MD_WEB_GATE_NONE,out);
+}
+
+static MdStatus recheck_user_request_with_retry(MdSession *s,const char *text,size_t size,bool structured,
+                                                MdInputGrammar grammar,const MdWebRetryReference *retry,
+                                                MdResult *out)
+{
+    if (!retry || !retry->turn) return MD_ERROR;
+    MdWebRetryReference previous=s->web_retry_feedback;
+    s->web_retry_feedback=*retry;
+    MdStatus status=recheck_user_request(s,text,size,structured,grammar,out);
+    s->web_retry_feedback=previous;
+    return status;
 }
 
 /* A topic request can spend at most one catalog and one exact-title read.
@@ -3669,9 +3698,12 @@ static MdStatus fetch_topic_source(MdSession *s,const char *text,size_t n,bool s
                                               MD_WEB_GATE_RESOURCE_LIMIT,out);
     size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
     size_t before=s->accepted_turns;
+    MdWebRetryReference retry={0};
     MdWebGate gate=MD_WEB_GATE_NONE;
-    MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,NULL,NULL,&gate);
+    MdStatus status=fetch_catalog_article(s,term,catalog,clock,&remaining,NULL,NULL,&retry,&gate);
     if (status!=MD_OK) return status;
+    if (gate==MD_WEB_GATE_RETRY_DEFERRED && retry.turn)
+        return recheck_user_request_with_retry(s,text,n,structured,grammar,&retry,out);
     if (gate!=MD_WEB_GATE_NONE)
         return recheck_user_request_with_gate(s,text,n,structured,grammar,gate,out);
     if (s->accepted_turns==before) return MD_OK;
@@ -3714,6 +3746,7 @@ static MdStatus fetch_research_evidence(MdSession *s,const char *text,size_t siz
     } attempts[MD_SCIENCE_EVIDENCE_LIMIT];
     size_t attempt_count=0;
     MdWebGate blocked=MD_WEB_GATE_NONE;
+    MdWebRetryReference blocked_retry={0};
     size_t remaining=s->web_byte_limit ? s->web_byte_limit : MD_WEB_ENTITY_LIMIT;
     while (remaining && s->accepted_turns+3u<=MD_MAX_TURNS) {
         MdJson saved;
@@ -3770,13 +3803,15 @@ static MdStatus fetch_research_evidence(MdSession *s,const char *text,size_t siz
         if (!md_web_clock(clock)) return MD_ERROR;
         const MdRecorded *record=NULL;
         bool redirect_deferred=false;
+        MdWebRetryReference retry={0};
         MdWebGate gate=MD_WEB_GATE_NONE;
         size_t attempt_turn=s->accepted_turns;
         MdStatus status=fetch_catalog_article(s,anchor,catalog,clock,&remaining,
-                                              &record,&redirect_deferred,&gate);
+                                              &record,&redirect_deferred,&retry,&gate);
         if (status!=MD_OK) return status;
         if (gate!=MD_WEB_GATE_NONE) {
             blocked=gate;
+            blocked_retry=gate==MD_WEB_GATE_RETRY_DEFERRED ? retry : (MdWebRetryReference){0};
             if (gate==MD_WEB_GATE_RESOURCE_LIMIT || gate==MD_WEB_GATE_RETRY_DEFERRED) break;
             continue;
         }
@@ -3802,6 +3837,8 @@ static MdStatus fetch_research_evidence(MdSession *s,const char *text,size_t siz
     if (blocked==MD_WEB_GATE_NONE && !remaining) blocked=MD_WEB_GATE_RESOURCE_LIMIT;
     if (blocked==MD_WEB_GATE_NONE && s->accepted_turns+3u>MD_MAX_TURNS)
         blocked=MD_WEB_GATE_RESOURCE_LIMIT;
+    if (blocked==MD_WEB_GATE_RETRY_DEFERRED && blocked_retry.turn)
+        return recheck_user_request_with_retry(s,text,size,structured,grammar,&blocked_retry,out);
     if (blocked!=MD_WEB_GATE_NONE)
         return recheck_user_request_with_gate(s,text,size,structured,grammar,blocked,out);
     return MD_OK;
@@ -3868,6 +3905,7 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     NewsReview reviews[MD_WEB_GRANT_LIMIT] = {0};
     bool attempted=false;
     MdWebGate blocked=MD_WEB_GATE_NONE;
+    MdWebRetryReference blocked_retry={0};
     size_t source_count=s->news_feed_count ? s->news_feed_count : s->web_host_count;
     for (size_t f = 0; f < source_count && remaining; ++f) {
         char root[MD_WEB_URL_LIMIT+1];
@@ -3892,10 +3930,14 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
                 break;
             }
             size_t index = s->accepted_turns;
+            MdWebRetryReference retry={0};
             MdWebGate gate=MD_WEB_GATE_NONE;
-            status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining,NULL,&gate);
+            status = acquire_public_source(s,feed,MD_WEB_DISCOVERY,NULL,0,&remaining,NULL,&retry,&gate);
             if (status != MD_OK) return status;
-            if (gate!=MD_WEB_GATE_NONE) blocked=gate;
+            if (gate!=MD_WEB_GATE_NONE) {
+                blocked=gate;
+                blocked_retry=gate==MD_WEB_GATE_RETRY_DEFERRED ? retry : (MdWebRetryReference){0};
+            }
             if (s->accepted_turns>index) attempted=true;
             if (s->accepted_turns>index) listing = &s->web[index];
         }
@@ -3909,10 +3951,14 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
                 !md_web_fresh(feed_listing->retrieved_at,clock,MD_WEB_DEFAULT_FRESHNESS_SECONDS)) {
                 if (s->accepted_turns+3u<=MD_MAX_TURNS && remaining) {
                     size_t index=s->accepted_turns;
+                    MdWebRetryReference retry={0};
                     MdWebGate gate=MD_WEB_GATE_NONE;
-                    status=acquire_public_source(s,feed,MD_WEB_DISCOVERY,page,feed_ordinal,&remaining,NULL,&gate);
+                    status=acquire_public_source(s,feed,MD_WEB_DISCOVERY,page,feed_ordinal,&remaining,NULL,&retry,&gate);
                     if (status!=MD_OK) return status;
-                    if (gate!=MD_WEB_GATE_NONE) blocked=gate;
+                    if (gate!=MD_WEB_GATE_NONE) {
+                        blocked=gate;
+                        blocked_retry=gate==MD_WEB_GATE_RETRY_DEFERRED ? retry : (MdWebRetryReference){0};
+                    }
                     if (s->accepted_turns>index) attempted=true;
                     if (s->accepted_turns>index) feed_listing=&s->web[index];
                 } else blocked=MD_WEB_GATE_RESOURCE_LIMIT;
@@ -3933,11 +3979,15 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
                 continue;
             }
             size_t index = s->accepted_turns;
+            MdWebRetryReference retry={0};
             MdWebGate gate=MD_WEB_GATE_NONE;
             status = acquire_public_source(s,reviews[f].source,MD_WEB_DISCOVERY,
-                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL,&gate);
+                                           reviews[f].listing,reviews[f].ordinal[rank],&remaining,NULL,&retry,&gate);
             if (status != MD_OK) return status;
-            if (gate!=MD_WEB_GATE_NONE) blocked=gate;
+            if (gate!=MD_WEB_GATE_NONE) {
+                blocked=gate;
+                blocked_retry=gate==MD_WEB_GATE_RETRY_DEFERRED ? retry : (MdWebRetryReference){0};
+            }
             if (s->accepted_turns>index) {
                 attempted=true;
                 if (s->web[index].redirect_deferred) reviews[f].count=0;
@@ -3946,6 +3996,8 @@ static MdStatus session_step_user(MdSession *s, const char *text, size_t n, bool
     }
     if (blocked==MD_WEB_GATE_NONE && !remaining) blocked=MD_WEB_GATE_RESOURCE_LIMIT;
     if (!attempted && blocked==MD_WEB_GATE_NONE) blocked=MD_WEB_GATE_NO_SELECTION;
+    if (blocked==MD_WEB_GATE_RETRY_DEFERRED && blocked_retry.turn)
+        return recheck_user_request_with_retry(s,text,n,structured,MD_INPUT_CURRENT,&blocked_retry,out);
     return recheck_user_request_with_gate(s,text,n,structured,MD_INPUT_CURRENT,blocked,out);
 }
 

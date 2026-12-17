@@ -972,8 +972,12 @@ typedef struct {
     unsigned capability_depth;
 } RequestContext;
 
-static const char *web_gate_reason(const RequestContext *ctx) {
+static const char *web_gate_reason(const RequestContext *ctx,DecisionDetails *details) {
     if (!ctx || !ctx->web_access) return NULL;
+    if (ctx->web_access->deferred && ctx->web_access->retry.turn) {
+        if (details) details->web_retry=&ctx->web_access->retry;
+        return "WEB_RETRY_DEFERRED";
+    }
     switch (ctx->web_access->gate) {
     case MD_WEB_GATE_DENIED: return "WEB_NOT_ALLOWED";
     case MD_WEB_GATE_STORAGE_UNAVAILABLE: return "WEB_STORAGE_UNAVAILABLE";
@@ -8450,7 +8454,7 @@ static MdStatus evaluate_saved_news(const RequestContext *ctx, const MdJson *j, 
         *reason = "NEWS_DATE_INVALID";
         return MD_OK;
     }
-    const char *gate_reason=web_gate_reason(ctx);
+    const char *gate_reason=web_gate_reason(ctx,details);
     details->retrieval_pending = gate_reason==NULL;
     if (!gate_reason) {
         details->retrieval_kind = "ニュース記事一覧";
@@ -11655,7 +11659,7 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     if (scope_unresolved) *reason="RESEARCH_SCOPE_UNRESOLVED";
     else if (conflict || (!corroborate && supports>1u)) *reason="RESEARCH_EVIDENCE_CONFLICT";
     else if (corroborate ? !corroborated : open && (!relation_selection || !supports)) {
-        const char *gate_reason=web_gate_reason(ctx);
+        const char *gate_reason=web_gate_reason(ctx,details);
         if (gate_reason) *reason=gate_reason;
         else {
             details->retrieval_pending=true;
@@ -16565,7 +16569,7 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
         *reason="WEB_DISCLOSURE_WITHHELD";
         return MD_OK;
     }
-    const char *gate_reason=web_gate_reason(ctx);
+    const char *gate_reason=web_gate_reason(ctx,details);
     if (gate_reason) {
         *reason=gate_reason;
         return MD_OK;
