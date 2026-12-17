@@ -6351,9 +6351,14 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
         unsigned eligible = 0u;
         for (size_t role = 0; role < slot_count; ++role) {
             unsigned bit = 1u << role;
+            bool explicit_role = expected_roles[role] &&
+                                 (candidate->roles & expected_roles[role]) != 0u;
+            bool typed_unresolved_role = expected_roles[role] &&
+                (candidate->roles & ARG_UNRESOLVED) &&
+                (allowed[role].types || allowed[role].subtypes);
             if (!(missing & bit) ||
                 (initial.prefer_roles && expected_roles[role] &&
-                 !(candidate->roles & expected_roles[role])) ||
+                 !explicit_role && !typed_unresolved_role) ||
                 argument_match(entity,allowed[role]) == ROLE_EXCLUDED ||
                 (!role && !allowed[role].types && !candidate->subject &&
                  !participant_in_context(entity))) continue;
@@ -6384,7 +6389,8 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
                 size_t combined = subset | bit;
                 OmissionAssignmentState *target = &states[combined];
                 unsigned score = source.score +
-                    (initial.prefer_roles && (candidate->roles & expected_roles[role]) ? 1u : 0u);
+                    (initial.prefer_roles && expected_roles[role] &&
+                     (candidate->roles & expected_roles[role]) ? 1u : 0u);
                 if (!target->found || (initial.prefer_roles && score > target->score)) {
                     *target = source;
                     target->found = true;
