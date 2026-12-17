@@ -43,6 +43,7 @@ static int field(const MdJson *j, int obj, const char *key);
 static bool str_is(const MdJson *j, int i, const char *s);
 static bool nonempty_string(const MdJson *j, int i);
 static int conversation_report_body(const MdJson *j);
+static int conversation_event_block(const MdJson *j,int body);
 typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
 
 static bool contextual_answer_text(MdKnowledge *knowledge,const char *statement,size_t statement_bytes,
@@ -14178,7 +14179,8 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         }
         int body=conversation_report_body(&saved);
         if (body==-2) break;
-        if (body<0 || !str_is(&saved,field(&saved,body,"理由"),"CHAT_ACTIVITY")) continue;
+        int event=body>=0 ? conversation_event_block(&saved,body) : -1;
+        if (event<0 || !str_is(&saved,field(&saved,field(&saved,event,"会話記述"),"種類"),"活動")) continue;
         MdJson origin;
         const char *prior_source=NULL;
         size_t prior_bytes=0;
@@ -14186,10 +14188,6 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         int prior_language=md_language_locale_hint(prior_source,prior_bytes);
         if (prior_language<0) continue;
         bool prior_english=prior_language!=0;
-        int blocks=field(&saved,body,"成果ブロック");
-        if (!kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) continue;
-        int event=saved.nodes[blocks].child;
-        if (!str_is(&saved,field(&saved,event,"種別"),"会話")) continue;
         int description=field(&saved,event,"会話記述");
         int roles=field(&saved,description,"意味役割");
         if (!kind(&saved,roles,MD_JSON_ARRAY) || saved.nodes[roles].child<0) continue;
@@ -17554,6 +17552,23 @@ static bool conversation_report_details(const MdJson *j,int block,ConversationRe
     return true;
 }
 
+static int conversation_event_block(const MdJson *j,int body) {
+    int state=field(j,body,"状態"), adoption=field(j,body,"採否");
+    bool response=str_is(j,state,"応答");
+    bool adopted=str_is(j,state,"回答確定") && str_is(j,adoption,"採用");
+    if (!response && !adopted) return -1;
+    int blocks=field(j,body,"成果ブロック");
+    if (!kind(j,blocks,MD_JSON_ARRAY) || children(j,blocks)!=1u) return -1;
+    int block=j->nodes[blocks].child;
+    if (!str_is(j,field(j,block,"種別"),"会話")) return -1;
+    int frame=field(j,block,"会話記述");
+    if (!kind(j,frame,MD_JSON_OBJECT)) return -1;
+    int event_kind=field(j,frame,"種類"), act=field(j,block,"発話行為");
+    if (str_is(j,event_kind,"活動") && str_is(j,act,"活動")) return block;
+    if (response && str_is(j,event_kind,"状態") && str_is(j,act,"近況")) return block;
+    return -1;
+}
+
 static bool conversation_report_from_source(ConversationReport *report,const char *source,size_t source_bytes,
                                             size_t begin,size_t end,const char *origin,
                                             const char *judgment,bool activity)
@@ -17571,9 +17586,7 @@ static bool conversation_report_from_source(ConversationReport *report,const cha
 }
 
 static bool is_conversation_report(const MdJson *j, int body) {
-    int reason = field(j,body,"理由");
-    return str_is(j,field(j,body,"状態"),"応答") &&
-           (str_is(j,reason,"CHAT_OBSERVATION") || str_is(j,reason,"CHAT_ACTIVITY"));
+    return conversation_event_block(j,body)>=0;
 }
 
 static int conversation_report_body(const MdJson *j) {
@@ -17601,8 +17614,9 @@ static bool describe_report(const MdJson *j, int body, const char *source, size_
     if (!origin || !str_is(j,field(j,legacy ? body : block,legacy ? "原文参照" : "資料ID"),origin) ||
         !span_value(j,field(j,legacy ? body : block,"原文位置"),source,bytes,
                     &begin,&end)) return false;
+    int frame=field(j,block,"会話記述");
     return conversation_report_from_source(report,source,bytes,begin,end,origin,judgment,
-                                           str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY")) &&
+                                           str_is(j,field(j,frame,"種類"),"活動")) &&
            conversation_report_details(j,block,report);
 }
 
