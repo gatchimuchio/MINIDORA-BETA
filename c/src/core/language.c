@@ -5030,6 +5030,9 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
         } else if (!found && opaque_scope && !sentence_question && !inflected_condition(dependent)) {
             found = english ? opaque_english_clause(s,o,&node->clause) :
                               opaque_japanese_clause(s,o,&node->clause);
+            if (found && shared && node->clause.mood==STATEMENT &&
+                !present(&node->clause.subject) && present(&shared->subject))
+                node->clause.subject=shared->subject;
             node->opaque = found;
         }
         node->mood = node->clause.mood;
@@ -5113,7 +5116,8 @@ static bool parse_sentence(Slice s, bool english, const MdLanguageOptions *o, Jo
 }
 
 static bool explore_boundaries(Slice source, const MdLanguageOptions *options,
-                               LanguageBoundaries *boundaries, Sentence *trial, Sentence *winner) {
+                               bool opaque_scope, LanguageBoundaries *boundaries,
+                               Sentence *trial, Sentence *winner) {
     if (boundaries->count == READER_COMMA_LIMIT) return false;
     BoundaryChoice *choice = &boundaries->choices[boundaries->count++];
     *choice = boundaries->pending;
@@ -5123,11 +5127,12 @@ static bool explore_boundaries(Slice source, const MdLanguageOptions *options,
         choice->contained = candidate != 0;
         boundaries->pending = (BoundaryChoice){0};
         trial->count = 0;
-        if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,boundaries,trial)) {
+        if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,opaque_scope,boundaries,trial)) {
             if (winner->count) { unique = false; break; }
             winner->count = trial->count;
             memcpy(winner->nodes,trial->nodes,trial->count*sizeof(*trial->nodes));
-        } else if (boundaries->pending.surface.text && !explore_boundaries(source,options,boundaries,trial,winner)) {
+        } else if (boundaries->pending.surface.text &&
+                   !explore_boundaries(source,options,opaque_scope,boundaries,trial,winner)) {
             unique = false;
             break;
         }
@@ -5137,14 +5142,14 @@ static bool explore_boundaries(Slice source, const MdLanguageOptions *options,
 }
 
 static bool parse_japanese_sentence(Slice source, const MdLanguageOptions *options,
-                                    Sentence *sentence) {
+                                    bool opaque_scope, Sentence *sentence) {
     LanguageBoundaries boundaries = {0};
-    if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,false,
+    if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,opaque_scope,
                        options->reader_commas || options->composite_predicates ? &boundaries : NULL,sentence)) return true;
     if (!boundaries.pending.surface.text) return false;
     Sentence trial;
     sentence->count = 0;
-    return explore_boundaries(source,options,&boundaries,&trial,sentence) && sentence->count != 0;
+    return explore_boundaries(source,options,opaque_scope,&boundaries,&trial,sentence) && sentence->count != 0;
 }
 
 static bool nominal_has_proper_name(const Nominal *e) {
@@ -5847,15 +5852,15 @@ static bool safe_source(const char *s, size_t n) {
 }
 
 static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *options,
-                                    bool *english, Sentence *sentence) {
+                                    bool opaque_scope, bool *english, Sentence *sentence) {
     bool parsed;
     sentence->count = 0;
     int language = md_language_locale_hint(source.text,source.bytes);
-    *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,false,NULL,sentence);
+    *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,opaque_scope,NULL,sentence);
     parsed = *english;
     if (!parsed) {
         sentence->count = 0;
-        if (language != 1) parsed = parse_japanese_sentence(source,options,sentence);
+        if (language != 1) parsed = parse_japanese_sentence(source,options,opaque_scope,sentence);
     }
     for (size_t i=0;i<sizeof sentence->nodes/sizeof *sentence->nodes;++i)
         sentence->nodes[i].clause.discourse_context=NULL;
@@ -5882,11 +5887,12 @@ struct MdLanguageDiscourse {
 typedef MdLanguageDiscourse Discourse;
 
 static bool parse_bilingual_in_context(Slice source, const MdLanguageOptions *options,
-                                      const Discourse *discourse, bool *english, Sentence *sentence) {
+                                      const Discourse *discourse, bool opaque_scope,
+                                      bool *english, Sentence *sentence) {
     if (!options) return false;
     MdLanguageOptions contextual = *options;
     contextual.discourse_context = options->discourse ? discourse : NULL;
-    return parse_bilingual_sentence(source,&contextual,english,sentence);
+    return parse_bilingual_sentence(source,&contextual,opaque_scope,english,sentence);
 }
 
 static unsigned referent_kind(const Entity *entity) {
@@ -7456,10 +7462,10 @@ static bool parse_topic_continuation(Slice source, const MdLanguageOptions *opti
 }
 
 static bool parse_document_sentence(Slice source, const MdLanguageOptions *options,
-                                    const Discourse *discourse, bool *english, ReferenceUse *used,
-                                    Sentence *sentence) {
+                                    const Discourse *discourse, bool opaque_scope,
+                                    bool *english, ReferenceUse *used, Sentence *sentence) {
     if (!options) return false;
-    bool parsed = parse_bilingual_in_context(source,options,discourse,english,sentence);
+    bool parsed = parse_bilingual_in_context(source,options,discourse,opaque_scope,english,sentence);
     size_t marker = 0;
     Slice trimmed = trim(source);
     int source_hint = md_language_locale_hint(trimmed.text,trimmed.bytes);
@@ -7477,7 +7483,7 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         if (link != MD_LANGUAGE_LINK_NONE) {
             bool trial_english = false;
             sentence->count = 0;
-            if (parse_bilingual_in_context(parse_source,options,discourse,&trial_english,sentence) &&
+            if (parse_bilingual_in_context(parse_source,options,discourse,opaque_scope,&trial_english,sentence) &&
                 trial_english == source_english) {
                 *english = trial_english;
                 used->transition = slice(source.text,marker);
@@ -7530,6 +7536,19 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
         } else if (english_subject_missing) sentence->count = 0;
     }
     if (!parsed) return false;
+    if (opaque_scope && has_discourse && topic) {
+        SentenceNode *first=NULL;
+        for (size_t i=0;i<sentence->count;++i)
+            if (sentence->nodes[i].join==JOIN_NONE &&
+                (!first || sentence->nodes[i].source.text<first->source.text))
+                first=&sentence->nodes[i];
+        if (first && first->opaque && first->mood==STATEMENT &&
+            !present(&first->clause.subject)) {
+            first->clause.subject=*topic;
+            used->subject_inherited=true;
+            use_reference(used,discourse->source);
+        }
+    }
     const Discourse *context = options->discourse ? discourse : NULL;
     bool omitted_japanese_subject = options->common_role_resolution && !*english && sentence->count == 1u &&
         sentence->nodes[0].join == JOIN_NONE && !present(&sentence->nodes[0].clause.subject);
@@ -7539,44 +7558,35 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     return true;
 }
 
-static bool parse_opaque_translation_clause(Slice source, const MdLanguageOptions *options,
-                                            const Discourse *discourse, bool *english,
-                                            ReferenceUse *used,
-                                            Sentence *sentence) {
-    if (!options || !english || !used || !sentence) return false;
-    Slice trimmed=trim(source);
-    int hint=md_language_locale_hint(trimmed.text,trimmed.bytes);
-    bool source_english=hint>=0 ? hint!=0 : discourse ? discourse->english : options->english;
-    if (options->keep_source_language || source_english==options->english) return false;
-    MdLanguageOptions structural=*options;
-    structural.discourse_context=options->discourse ? discourse : NULL;
-    Clause clause={0};
-    bool parsed=source_english ? opaque_english_clause(trimmed,&structural,&clause) :
-                                 opaque_japanese_clause(trimmed,&structural,&clause);
-    if (!parsed || (clause.mood!=STATEMENT && clause.mood!=DIRECTIVE) ||
-        !clause.opaque_predicate.bytes) return false;
-    clause.japanese_entry=!source_english;
-    if (!present(&clause.subject)) {
-        if (clause.mood==STATEMENT) {
-            const Entity *topic = discourse ? previous_topic(discourse,options->contextual_omissions) : NULL;
-            if (!topic || !present(topic)) return false;
-            clause.subject = *topic;
-            used->subject_inherited=true;
-            use_reference(used,discourse->source);
-        }
-    }
-    *sentence=(Sentence){.count=1u};
-    sentence->nodes[0]=(SentenceNode){.source=trimmed,.raw=source,.clause=clause,
-                                      .mood=clause.mood,.opaque=true};
-    *english=source_english;
-    return true;
-}
-
 static void restore_inherited_subject(Sentence *sentence, const ReferenceUse *used, const Entity *topic) {
     if (!sentence || sentence->count != 1u || sentence->nodes[0].join != JOIN_NONE ||
         !used || !used->subject_inherited || !topic || !present(topic) ||
         present(&sentence->nodes[0].clause.subject)) return;
     sentence->nodes[0].clause.subject = *topic;
+}
+
+static bool record_opaque_predicate_terms(const Sentence *sentence, Slice source,
+                                          size_t source_begin, MdLanguagePiece *piece) {
+    if (!sentence || !source.text || !piece) return false;
+    for (size_t i=0;i<sentence->count;++i) {
+        const SentenceNode *node=&sentence->nodes[i];
+        if (node->join!=JOIN_NONE || !node->opaque) continue;
+        Slice predicate=node->clause.opaque_predicate;
+        if (!predicate.bytes || !predicate.text || predicate.text<source.text ||
+            piece->term_count==MD_LANGUAGE_TERM_LIMIT) return false;
+        size_t offset=(size_t)(predicate.text-source.text);
+        if (offset>source.bytes || predicate.bytes>source.bytes-offset) return false;
+        MdLanguageTerm term={.source={source_begin+offset,source_begin+offset+predicate.bytes},
+                             .role=MD_LANGUAGE_TERM_PREDICATE,
+                             .state=MD_LANGUAGE_TERM_UNTRANSLATED};
+        size_t at=piece->term_count++;
+        while (at && piece->terms[at-1u].source.begin>term.source.begin) {
+            piece->terms[at]=piece->terms[at-1u];
+            --at;
+        }
+        piece->terms[at]=term;
+    }
+    return true;
 }
 
 static bool parse_partial_nominals(MdLanguageOperation operation, Slice source,
@@ -7588,29 +7598,16 @@ static bool parse_partial_nominals(MdLanguageOperation operation, Slice source,
     ReferenceUse partial = reference_use(source,piece->source.begin,options,true,piece);
     MdLanguageOptions partial_options=*options;
     partial_options.opaque_nouns=true;
-    if (!parse_document_sentence(source,&partial_options,discourse,english,&partial,sentence)) {
+    Slice trimmed=trim(source);
+    int hint=md_language_locale_hint(trimmed.text,trimmed.bytes);
+    bool source_english=hint>=0 ? hint!=0 : discourse ? discourse->english : options->english;
+    bool opaque_scope=operation==MD_LANGUAGE_TRANSLATE && !options->keep_source_language &&
+                      source_english!=options->english;
+    if (!parse_document_sentence(source,&partial_options,discourse,opaque_scope,
+                                 english,&partial,sentence) ||
+        !record_opaque_predicate_terms(sentence,source,piece->source.begin,piece)) {
         piece->term_count=0;
         *sentence=(Sentence){0};
-        if (operation==MD_LANGUAGE_TRANSLATE &&
-            parse_opaque_translation_clause(source,&partial_options,discourse,english,&partial,sentence)) {
-            Slice predicate=sentence->nodes[0].clause.opaque_predicate;
-            if (!predicate.bytes || !predicate.text || predicate.text<source.text) {
-                *sentence=(Sentence){0};
-                return false;
-            }
-            size_t offset=(size_t)(predicate.text-source.text);
-            if (offset>source.bytes || predicate.bytes>source.bytes-offset ||
-                piece->term_count==MD_LANGUAGE_TERM_LIMIT) {
-                *sentence=(Sentence){0};
-                return false;
-            }
-            size_t begin=piece->source.begin+offset;
-            piece->terms[piece->term_count++]=(MdLanguageTerm){
-                .source={begin,begin+predicate.bytes},.role=MD_LANGUAGE_TERM_PREDICATE,
-                .state=MD_LANGUAGE_TERM_UNTRANSLATED};
-            *used=partial;
-            return true;
-        }
         return false;
     }
     if ((operation == MD_LANGUAGE_TRANSLATE &&
@@ -7619,6 +7616,7 @@ static bool parse_partial_nominals(MdLanguageOperation operation, Slice source,
          *english != options->english) || !piece->term_count ||
         !sentence_number_supported(sentence,options->keep_source_language ? *english : options->english)) {
         piece->term_count = 0;
+        *sentence=(Sentence){0};
         return false;
     }
     *used = partial;
@@ -7684,7 +7682,7 @@ bool md_language_check_names(const char *field, size_t bytes, bool message, bool
         Sentence sentence;
         bool english;
         if (parse_bilingual_sentence(slice(field+span.begin,span.end-span.begin),&grammar,
-                                     &english,&sentence)) {
+                                     false,&english,&sentence)) {
             *has_name = *has_name || sentence_has_proper_name(&sentence);
         } else {
             complete = false;
@@ -8044,14 +8042,14 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
                              .scoped=options->aspectual,.grounded=options->grounded_references,
                              .sense_alignment=options->sense_alignment,.equivalent_labels=options->equivalent_labels};
         bool literal = false;
-        if (!parse_document_sentence(text,options,&discourse,&english,&used,&sentence) ||
+        if (!parse_document_sentence(text,options,&discourse,false,&english,&used,&sentence) ||
             sentence.nodes[0].mood != STATEMENT || !sentence_number_supported(&sentence,options->english)) {
             MdLanguageOptions shape = *options;
             shape.draft_literal = shape.opaque_nouns = true;
             sentence.count = 0;
             english = options->english;
             bool proved = english ? parse_sentence(text,true,&shape,JOIN_NONE,NULL,false,0,false,NULL,&sentence) :
-                                      parse_japanese_sentence(text,&shape,&sentence);
+                                      parse_japanese_sentence(text,&shape,false,&sentence);
             if (!proved || sentence.nodes[0].mood != STATEMENT) return MD_LANGUAGE_UNSUPPORTED;
             /* Only the authored text is realized. The shape pass cannot
                establish an identity, sense, or antecedent. */
@@ -8197,7 +8195,7 @@ static MdLanguageOptions dialogue_grammar(void) {
 static bool parse_language_sentence(Slice input, const MdLanguageOptions *grammar,
                                    bool *english, Sentence *sentence) {
     return grammar && english && sentence &&
-           parse_bilingual_sentence(input,grammar,english,sentence) && sentence->count == 1u;
+           parse_bilingual_sentence(input,grammar,false,english,sentence) && sentence->count == 1u;
 }
 
 static bool parse_conversation_statement(const char *source, size_t bytes,
@@ -9543,7 +9541,7 @@ bool md_language_contextual_answer_with_question(
         bool source_english=false;
         ReferenceUse used={.sentence_text=statement,.sentence_begin=span.begin};
         const Discourse *context=(discourse.count || discourse.saturated) ? &discourse : NULL;
-        if (!parse_document_sentence(source,&grammar,context,&source_english,&used,&sentence)) {
+        if (!parse_document_sentence(source,&grammar,context,false,&source_english,&used,&sentence)) {
             continue;
         }
         Discourse candidate_context=discourse;
@@ -9820,7 +9818,7 @@ bool md_language_observe(const char *source, size_t bytes, const MdLanguageOptio
     grammar.opaque_nouns = false;
     Sentence sentence;
     bool english;
-    if (!parse_bilingual_sentence(input,&grammar,&english,&sentence) || sentence.count != 1) return false;
+    if (!parse_bilingual_sentence(input,&grammar,false,&english,&sentence) || sentence.count != 1) return false;
     const SentenceNode *node = &sentence.nodes[0];
     const Clause *c = &node->clause;
     if (node->grouped || node->opaque || c->mood != STATEMENT || c->ability ||
@@ -10985,7 +10983,7 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
     Sentence sentence;
     MdLanguageOptions structural = *options;
     structural.opaque_nouns = true;
-    if (!parse_bilingual_in_context(original,&structural,discourse,&english,&sentence)) return false;
+    if (!parse_bilingual_in_context(original,&structural,discourse,false,&english,&sentence)) return false;
     const SentenceNode *root = &sentence.nodes[0];
     MdLanguageLink continuation=partial_language_link(root->join,options->partial_disjunctions);
     if (root->grouped || continuation == MD_LANGUAGE_LINK_NONE) return false;
@@ -11012,7 +11010,7 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
                                    &working : NULL;
         const Entity *prior_topic = context ? previous_topic(context,options->contextual_omissions) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
-        bool parsed = parse_document_sentence(part->raw,options,context,&operand_english,&used,&sentence) &&
+        bool parsed = parse_document_sentence(part->raw,options,context,false,&operand_english,&used,&sentence) &&
                       operand_english == english && sentence.nodes[0].mood == part->mood;
         bool exact = parsed && sentence_number_supported(&sentence,presentation.english);
         if (!exact || piece->term_count) ++unresolved;
@@ -11228,7 +11226,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         bool english_parsed;
         ReferenceUse used = reference_use(original,piece->source.begin,options,
                                           operation == MD_LANGUAGE_TRANSLATE,piece);
-        bool known = parse_document_sentence(original,options,&discourse,&english_parsed,&used,sentence);
+        bool known = parse_document_sentence(original,options,&discourse,false,&english_parsed,&used,sentence);
         if (known && role_edit && !role_edit_sentence(sentence,&role_question.sentence.nodes[0].clause,
                                                        edited_role,role_edit,role_question.english,
                                                        &discourse,&role_edit_matches)) {
@@ -11462,7 +11460,7 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
                              .scoped=options->aspectual,.grounded=options->grounded_references,
                              .sense_alignment=options->sense_alignment,
                              .equivalent_labels=options->equivalent_labels};
-        if (!parse_document_sentence(text,options,&discourse,&source_english,&used,&sentence) ||
+        if (!parse_document_sentence(text,options,&discourse,false,&source_english,&used,&sentence) ||
             sentence.nodes[0].mood != STATEMENT) {
             if (topic_length && !include) {
                 reset_discourse(&discourse);

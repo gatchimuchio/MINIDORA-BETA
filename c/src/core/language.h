@@ -134,7 +134,7 @@ typedef struct {
     bool predicative_aspect; /* Interpret predicative change, persistence, and location. */
     bool verbal_aspect; /* Distinguish verbal activity, result states, and durative states. */
     bool locative_references; /* Bind case-marked places to an established antecedent. */
-    bool partial_nominals; /* Quote a case-bound noun whose translation is unresolved. */
+    bool partial_nominals; /* Preserve structurally bounded unresolved terms in translation. */
     bool strict_role_proof; /* Check attested noun concepts against the required role types. */
     bool unexpressed_agent; /* Translate an established event whose Japanese agent is unstated. */
     bool compose_dialogue; /* Realize a typed action as a direct conversational message. */
