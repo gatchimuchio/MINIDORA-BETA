@@ -4577,7 +4577,7 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                      .nominal_relations=options->nominal_relations,
                      .nominal_relation_chains=options->nominal_relation_chains,
                      .interaction_activity=options->interaction_activity,
-                     .unbound_predicate_arguments=options->interaction_activity,
+                     .unbound_predicate_arguments=options->interaction_activity || options->semantic_roles,
                     .opaque_nouns=true,.mixed_script_nominals=options->mixed_script_nominals,
                     .reader_commas=options->reader_commas,
                     .discourse_context=options->discourse_context};
@@ -4688,7 +4688,7 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         if ((!prefix.bytes && (!options->interaction_activity || directive)) ||
             !japanese_arguments(prefix,&clause)) continue;
         if (!directive && !present(&clause.subject) &&
-            !(options->interaction_activity &&
+            !((options->interaction_activity || options->semantic_roles) &&
               (!prefix.bytes || present(&clause.object) || present(&clause.location) || present(&clause.site) ||
                clause.argument_count))) continue;
         if (directive && !present(&clause.object)) continue;
@@ -7211,7 +7211,12 @@ static bool parse_opaque_translation_clause(Slice source, const MdLanguageOption
     Clause clause={0};
     bool parsed=source_english ? opaque_english_clause(trimmed,&structural,&clause) :
                                  opaque_japanese_clause(trimmed,&structural,&clause);
-    if (!parsed || clause.mood!=STATEMENT || !present(&clause.subject)) return false;
+    if (!parsed || clause.mood!=STATEMENT) return false;
+    if (!present(&clause.subject)) {
+        const Entity *topic = source_english || !discourse ? NULL : previous_topic(discourse,false);
+        if (!topic || !present(topic)) return false;
+        clause.subject = *topic;
+    }
     *sentence=(Sentence){.count=1u};
     sentence->nodes[0]=(SentenceNode){.source=trimmed,.raw=source,.clause=clause,
                                       .mood=clause.mood,.opaque=true};
