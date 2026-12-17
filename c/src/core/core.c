@@ -17504,9 +17504,52 @@ static void conversation_excerpt(char out[257], const char *source, size_t bytes
 typedef struct {
     const char *judgment;
     char origin[MD_ID_LIMIT+1], excerpt[257];
+    char state[257], state_english[257], time[64];
+    MdLanguageObservationSubject subject;
+    MdLanguageObservationTense tense;
     size_t begin, end;
-    bool activity, ambiguous;
+    bool activity, has_observation, observation_negative, ambiguous;
 } ConversationReport;
+
+static bool conversation_report_copy_text(const MdJson *j,int object,const char *key,
+                                          char *out,size_t capacity,bool required) {
+    if (!out || !capacity) return false;
+    out[0]='\0';
+    int value=field(j,object,key);
+    if (value<0) return !required;
+    if (j->nodes[value].kind!=MD_JSON_STRING || !j->nodes[value].text ||
+        j->nodes[value].text_len>=capacity ||
+        memchr(j->nodes[value].text,'\0',j->nodes[value].text_len) ||
+        (required && !j->nodes[value].text_len)) return false;
+    memcpy(out,j->nodes[value].text,j->nodes[value].text_len);
+    out[j->nodes[value].text_len]='\0';
+    return true;
+}
+
+static bool conversation_report_observation(const MdJson *j,int block,ConversationReport *report) {
+    int frame=field(j,block,"会話記述");
+    if (!str_is(j,field(j,block,"発話行為"),"近況") ||
+        !str_is(j,field(j,frame,"種類"),"状態")) return true;
+    int subject=field(j,frame,"主語"), tense=field(j,frame,"時制"), negative=field(j,frame,"否定");
+    if (subject<0 || tense<0 || negative<0 ||
+        (!kind(j,negative,MD_JSON_TRUE) && !kind(j,negative,MD_JSON_FALSE)) ||
+        !conversation_report_copy_text(j,frame,"状態",report->state,sizeof report->state,true) ||
+        !conversation_report_copy_text(j,frame,"状態英語",report->state_english,
+                                       sizeof report->state_english,true) ||
+        !conversation_report_copy_text(j,frame,"時点",report->time,sizeof report->time,false)) return false;
+    if (str_is(j,subject,"話者")) report->subject=MD_LANGUAGE_SUBJECT_SPEAKER;
+    else if (str_is(j,subject,"話者集団")) report->subject=MD_LANGUAGE_SUBJECT_SPEAKER_GROUP;
+    else if (str_is(j,subject,"聞き手")) report->subject=MD_LANGUAGE_SUBJECT_ADDRESSEE;
+    else if (str_is(j,subject,"未特定")) report->subject=MD_LANGUAGE_SUBJECT_UNSTATED;
+    else return false;
+    if (str_is(j,tense,"過去")) report->tense=MD_LANGUAGE_TENSE_PAST;
+    else if (str_is(j,tense,"未来")) report->tense=MD_LANGUAGE_TENSE_FUTURE;
+    else if (str_is(j,tense,"現在")) report->tense=MD_LANGUAGE_TENSE_PRESENT;
+    else return false;
+    report->observation_negative=kind(j,negative,MD_JSON_TRUE);
+    report->has_observation=true;
+    return true;
+}
 
 static bool conversation_report_from_source(ConversationReport *report,const char *source,size_t source_bytes,
                                             size_t begin,size_t end,const char *origin,
@@ -17556,7 +17599,8 @@ static bool describe_report(const MdJson *j, int body, const char *source, size_
         !span_value(j,field(j,legacy ? body : block,"原文位置"),source,bytes,
                     &begin,&end)) return false;
     return conversation_report_from_source(report,source,bytes,begin,end,origin,judgment,
-                                           str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY"));
+                                           str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY")) &&
+           conversation_report_observation(j,block,report);
 }
 
 static bool archived_observation_report(const MdScope *scope, const MdRecorded *record,
@@ -17765,6 +17809,17 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
     if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN && report.judgment) {
         use_judgment(d,report.judgment);
         *reason="CHAT_CONTINUED";
+        if (!report.activity && report.has_observation) {
+            MdLanguageObservation observation={
+                .subject=report.subject,.tense=report.tense,.state=report.state,
+                .time=report.time[0] ? report.time : NULL,
+                .state_english=report.state_english,.negative=report.observation_negative
+            };
+            const char *focus=english ? report.state_english : report.state;
+            return write_conversation_event(d,"近況","状態",report.state,focus,
+                                            report.excerpt,NULL,NULL,&observation,NULL,0u,
+                                            report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
+        }
         return write_conversation_event(d,"活動",report.activity ? "活動" : "状態",
                                         report.excerpt,report.excerpt,report.excerpt,NULL,NULL,NULL,
                                         NULL,0u,report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
