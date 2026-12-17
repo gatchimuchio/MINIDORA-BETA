@@ -480,6 +480,7 @@ typedef struct {
     const char *passive_participle;
     const char *topic_location_particle, *location_marker;
     Slice finite_surface;
+    Slice lexical_verb_surface;
     Slice opaque_predicate;
     Slice time_surface;
     Slice interaction_subject, interaction_object, interaction_counterpart;
@@ -509,7 +510,7 @@ typedef struct {
     bool stated_location, stated_site;
     bool observations, nominal_relations, nominal_relation_chains;
     bool interaction_activity, dialogue_references, unbound_predicate_arguments;
-    bool compose_dialogue;
+    bool compose_dialogue, source_english;
     const MdLanguageDiscourse *discourse_context;
     bool future_auxiliary, fronted_time, fronted_site, ability, progressive, perfect;
     bool temporal_evidence, ambiguous_tense, explicit_hypothesis, predicative_aspect, predicative_unbound;
@@ -4790,6 +4791,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     if (!n) return false;
 
     Clause clause = opaque_grammar(options);
+    clause.source_english = true;
     if (entity_prefix(tokens,n,&at,false,&clause,&clause.subject) && at < n) {
         size_t subject_end = at;
         size_t predicate_begin = at;
@@ -4808,6 +4810,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
             bool finite = !aux && opaque_english_finite_tense(verb,&clause.subject,&predicate_tense);
             if ((aux && opaque_english_auxiliary_form(verb,&clause,be)) || (!aux && finite)) {
                 clause.opaque_predicate = token_span(tokens,predicate_begin,at);
+                clause.lexical_verb_surface = verb;
                 if (!aux) clause.tense = predicate_tense;
                 else if (clause.tense == FUTURE) clause.future_auxiliary = true;
                 if (options->interaction_activity) {
@@ -4832,6 +4835,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     }
 
     clause = opaque_grammar(options);
+    clause.source_english = true;
     at = 0;
     Tense subjectless_tense = PRESENT;
     if (clause.unbound_predicate_arguments && n && opaque_english_predicate(tokens[at]) &&
@@ -4842,6 +4846,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
         if (!clause_auxiliary(tokens[at],&probe,&third,&present_form,&be)) {
             Slice verb = tokens[at++];
             clause.tense = subjectless_tense;
+            clause.lexical_verb_surface = verb;
             clause.finite_surface = verb;
             clause.opaque_predicate = token_span(tokens,0u,at);
             if (at < n) {
@@ -4858,6 +4863,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     }
 
     clause = opaque_grammar(options);
+    clause.source_english = true;
     clause.mood = DIRECTIVE;
     at = folded(tokens[0],"please") ? 1u : 0u;
     size_t predicate_begin = at;
@@ -4871,6 +4877,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     }
     if (at == n || !opaque_english_predicate(tokens[at++])) return false;
     clause.opaque_predicate = token_span(tokens,predicate_begin,at);
+    clause.lexical_verb_surface = tokens[at-1u];
     if (at < n) {
         size_t object_begin = at;
         if (clause.unbound_predicate_arguments) {
@@ -4923,9 +4930,11 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         if (!directive && !framed) continue;
 
         Clause clause = opaque_grammar(options);
+        clause.source_english = false;
         clause.verb = &slots;
         clause.mood = directive ? DIRECTIVE : STATEMENT;
         clause.opaque_predicate=verb;
+        clause.lexical_verb_surface=verb;
         if (framed) {
             clause.finite_surface=verb;
             clause.tense=finite[form].tense;
@@ -5806,21 +5815,141 @@ static const char *opaque_argument_marker(unsigned roles, bool english) {
     return marker;
 }
 
+static bool opaque_text_equal(const char *left, const char *right) {
+    return (!left && !right) || (left && right && !strcmp(left,right));
+}
+
+static bool opaque_same_verb_frame(const Verb *left, const Verb *right) {
+    return left && right && opaque_text_equal(left->en,right->en) &&
+           opaque_text_equal(left->past,right->past) && opaque_text_equal(left->ja,right->ja) &&
+           left->conjugation==right->conjugation && left->roles==right->roles &&
+           opaque_text_equal(left->link,right->link) && left->required==right->required &&
+           left->subject_types==right->subject_types && left->object_types==right->object_types &&
+           left->link_types==right->link_types && opaque_text_equal(left->object_link,right->object_link) &&
+           left->double_object==right->double_object && left->flags==right->flags &&
+           left->generated_argument_profile==right->generated_argument_profile;
+}
+
+static bool opaque_verb_matches(const Clause *clause, const Verb *verb) {
+    Slice surface=clause->lexical_verb_surface;
+    if (!surface.bytes || !verb || !verb->en || !verb->past || !verb->ja) return false;
+    if (clause->source_english)
+        return folded(surface,verb->en) ||
+               english_form_matches(verb,surface,ENGLISH_FORM_THIRD_PERSON,false) ||
+               (strcmp(verb->en,verb->past) &&
+                english_form_matches(verb,surface,ENGLISH_FORM_PAST_SIMPLE,false)) ||
+               english_form_matches(verb,surface,ENGLISH_FORM_PROGRESSIVE,false) ||
+               english_participle_matches(verb,surface);
+    return md_language_japanese_verb_prefix(surface.text,surface.bytes,verb->ja,
+              verb->conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE)==surface.bytes;
+}
+
+static bool opaque_candidate_clause(const Clause *source, const Verb *verb, Clause *out) {
+    Clause trial=*source;
+    trial.verb=verb;
+    Verb frame=verb_argument_frame(&trial);
+    if (present(&trial.object) && !(frame.roles&ARG_DIRECT)) return false;
+    if (present(&trial.site) && !(frame.roles&ARG_SITE)) return false;
+    if (present(&trial.location)) {
+        unsigned linked=frame.roles&(ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_INTERLOCUTOR|ARG_SOURCE);
+        if (trial.adjunct) linked&=trial.adjunct;
+        if (!linked || (linked&(linked-1u))) return false;
+        trial.adjunct=linked;
+    } else if (trial.adjunct) {
+        unsigned linked=frame.roles&trial.adjunct;
+        if (!linked || (linked&(linked-1u))) return false;
+        trial.adjunct=linked;
+    }
+    for (size_t i=0;i<trial.argument_count;++i) {
+        ClauseArgument *argument=&trial.arguments[i];
+        unsigned possible=argument->possible_roles ? argument->possible_roles : argument->role;
+        possible&=frame.roles;
+        if (!possible) return false;
+        argument->role=(possible&(possible-1u)) ? ARG_UNRESOLVED : possible;
+        argument->possible_roles=argument->role==ARG_UNRESOLVED ? possible : 0u;
+    }
+    if (missing_roles(&trial) || !clause_roles_match(&trial)) return false;
+    *out=trial;
+    return true;
+}
+
+static bool opaque_translation_clause(const Clause *source, bool target_english, Clause *out) {
+    if (!source || source->source_english==target_english || !source->lexical_verb_surface.bytes)
+        return false;
+    size_t count=0u;
+    const Verb *inventory=clause_verbs(source,&count);
+    Clause winner={0};
+    bool found=false;
+    for (size_t i=0;i<count;++i) {
+        const Verb *verb=&inventory[i];
+        if (!verb_available(source,verb,source->source_english) || !opaque_verb_matches(source,verb))
+            continue;
+        Clause trial;
+        if (!opaque_candidate_clause(source,verb,&trial)) continue;
+        if (found) {
+            Verb winner_frame=verb_argument_frame(&winner);
+            Verb trial_frame=verb_argument_frame(&trial);
+            if (!opaque_same_verb_frame(&winner_frame,&trial_frame)) return false;
+        } else winner=trial;
+        found=true;
+    }
+    if (!found) return false;
+    *out=winner;
+    return true;
+}
+
+static void write_opaque_translated_predicate(MdWriter *w, const Clause *clause,
+                                               const MdLanguageOptions *options,
+                                               Join dependent, bool first) {
+    Clause predicate=*clause;
+    predicate.object=(Entity){0};
+    predicate.location=(Entity){0};
+    predicate.site=(Entity){0};
+    predicate.argument_count=0u;
+    predicate.adjunct=0u;
+    predicate.manner=NULL;
+    predicate.time=TIME_NONE;
+    predicate.place=PLACE_NONE;
+    predicate.locative=LOCATIVE_NONE;
+    predicate.fronted_time=false;
+    predicate.fronted_site=false;
+    predicate.site_topic=false;
+    predicate.topic_location_particle=NULL;
+    predicate.location_marker=NULL;
+    predicate.explicit_hypothesis=false;
+    predicate.compose_dialogue=false;
+    if (options->english) write_english(w,&predicate,options,first,present(&predicate.subject));
+    else {
+        if (predicate.tense==FUTURE) predicate.tense=PRESENT;
+        write_japanese(w,&predicate,options,dependent,true);
+    }
+}
+
 static void write_opaque_translation(MdWriter *w, const Clause *c,
                                      const MdLanguageOptions *o, Join dependent,
-                                     bool omit_subject) {
+                                     bool first, bool omit_subject) {
     bool english=o->english, first_field=true;
+    Clause translated={0};
+    bool has_translation=opaque_translation_clause(c,english,&translated);
+    if (has_translation && english && !present(&translated.subject) &&
+        translated.mood!=DIRECTIVE && !ambient_clause(&translated)) has_translation=false;
+    const Clause *output=has_translation ? &translated : c;
     Slice predicate=c->opaque_predicate.bytes ? c->opaque_predicate : c->finite_surface;
     if (!predicate.bytes) { w->ok=false; return; }
     if (english) {
         if (present(&c->subject) && !omit_subject) {
-            write_opaque_entity(w,&c->subject,true,false,true,o->concise);
+            write_opaque_entity(w,&c->subject,true,false,first,o->concise);
             md_write(w," ");
         }
-        md_write(w,c->mood == DIRECTIVE ? "[untranslated command: “" :
-                                             "[untranslated predicate: “");
-        write_slice(w,predicate);
-        md_write(w,"”]");
+        if (has_translation) {
+            bool predicate_first=first && (!present(&c->subject) || omit_subject);
+            write_opaque_translated_predicate(w,output,o,dependent,predicate_first);
+        } else {
+            md_write(w,c->mood == DIRECTIVE ? "[untranslated command: “" :
+                                                 "[untranslated predicate: “");
+            write_slice(w,predicate);
+            md_write(w,"”]");
+        }
         if (present(&c->object)) {
             md_write(w," ");
             write_opaque_entity(w,&c->object,true,true,false,o->concise);
@@ -5828,8 +5957,15 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
         if (c->manner) word_space(w,c->manner->en);
         first_field=false;
     } else {
+        if (has_translation && c->source_english && c->tense==FUTURE && !future_time(c->time)) {
+            md_write(w,"今後");
+            if (c->time) md_write(w,"は");
+        }
         if (c->time) {
             md_write(w,times[c->time].ja);
+            md_write(w,"、");
+            first_field=false;
+        } else if (has_translation && c->source_english && c->tense==FUTURE) {
             md_write(w,"、");
             first_field=false;
         }
@@ -5845,7 +5981,7 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
             first_field=false;
         }
         if (present(&c->location)) {
-            write_japanese_linked_argument(w,c);
+            write_japanese_linked_argument(w,output);
             first_field=false;
         }
         if (present(&c->object)) {
@@ -5863,7 +5999,7 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
         write_opaque_entity(w,&c->site,true,true,false,o->concise);
     }
     for (size_t i=0;i<c->argument_count;++i) {
-        const ClauseArgument *argument=&c->arguments[i];
+        const ClauseArgument *argument=&output->arguments[i];
         unsigned roles=argument->possible_roles ? argument->possible_roles : argument->role;
         const char *marker=opaque_argument_marker(roles,english);
         if (marker) {
@@ -5888,7 +6024,9 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
         opaque_field_prefix(w,true,&first_field,"time","時点");
         md_write(w,times[c->time].en);
     }
-    if (!english) {
+    if (!english && has_translation) {
+        write_opaque_translated_predicate(w,output,o,dependent,false);
+    } else if (!english) {
         md_write(w,c->mood == DIRECTIVE ? "（未訳の命令：「" :
                                              "（未訳の述語：「");
         write_slice(w,predicate);
@@ -5901,7 +6039,7 @@ static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
                            bool root, bool omit_subject) {
     const SentenceNode *node = &s->nodes[index];
     if (node->join == JOIN_NONE) {
-        if (node->opaque) write_opaque_translation(w,&node->clause,o,dependent,omit_subject);
+        if (node->opaque) write_opaque_translation(w,&node->clause,o,dependent,first,omit_subject);
         else if (o->english) write_english(w,&node->clause,o,first,omit_subject);
         else write_japanese(w,&node->clause,o,dependent,omit_subject);
     } else {
