@@ -11012,15 +11012,15 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
     grammar.opaque_nouns = false;
     grammar.interaction_activity = true;
     Interaction result = {0};
-    bool english = english_interaction(input,&grammar,&result);
-    if (!english) {
+    bool english = false;
+    bool recognized = dialogue_activity(input,&grammar,&english,&result);
+    if (!recognized) {
         result = (Interaction){0};
-        if (!japanese_interaction(input,grammar.verb_argument_profiles,
-                                  grammar.verb_profile_link_constraints,
-                                  grammar.verb_profile_type_refinement,
-                                  grammar.contextual_verb_profiles,&result) &&
-            !dialogue_activity(input,&grammar,&english,&result))
-            return false;
+        english = english_interaction(input,&grammar,&result);
+        if (!english && !japanese_interaction(input,grammar.verb_argument_profiles,
+                                               grammar.verb_profile_link_constraints,
+                                               grammar.verb_profile_type_refinement,
+                                               grammar.contextual_verb_profiles,&result)) return false;
     }
     *out = (MdLanguageInteraction){.kind=result.kind,.subject=result.subject,
         .tense=result.tense == PAST ? MD_LANGUAGE_TENSE_PAST :
