@@ -17503,7 +17503,7 @@ static void conversation_excerpt(char out[257], const char *source, size_t bytes
 
 typedef struct {
     const char *judgment;
-    char origin[MD_ID_LIMIT+1], excerpt[257];
+    char origin[MD_ID_LIMIT+1], excerpt[257], reply_focus[257];
     char state[257], state_english[257], time[64];
     MdLanguageObservationSubject subject;
     MdLanguageObservationTense tense;
@@ -17526,8 +17526,11 @@ static bool conversation_report_copy_text(const MdJson *j,int object,const char 
     return true;
 }
 
-static bool conversation_report_observation(const MdJson *j,int block,ConversationReport *report) {
+static bool conversation_report_details(const MdJson *j,int block,ConversationReport *report) {
     int frame=field(j,block,"会話記述");
+    if (report->activity &&
+        !conversation_report_copy_text(j,frame,"返信焦点",report->reply_focus,
+                                       sizeof report->reply_focus,false)) return false;
     if (!str_is(j,field(j,block,"発話行為"),"近況") ||
         !str_is(j,field(j,frame,"種類"),"状態")) return true;
     int subject=field(j,frame,"主語"), tense=field(j,frame,"時制"), negative=field(j,frame,"否定");
@@ -17600,7 +17603,7 @@ static bool describe_report(const MdJson *j, int body, const char *source, size_
                     &begin,&end)) return false;
     return conversation_report_from_source(report,source,bytes,begin,end,origin,judgment,
                                            str_is(j,field(j,body,"理由"),"CHAT_ACTIVITY")) &&
-           conversation_report_observation(j,block,report);
+           conversation_report_details(j,block,report);
 }
 
 static bool archived_observation_report(const MdScope *scope, const MdRecorded *record,
@@ -17821,7 +17824,8 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
                                             report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
         }
         return write_conversation_event(d,"活動",report.activity ? "活動" : "状態",
-                                        report.excerpt,report.excerpt,report.excerpt,NULL,NULL,NULL,
+                                        report.excerpt,report.excerpt,report.excerpt,
+                                        report.reply_focus[0] ? report.reply_focus : NULL,NULL,NULL,
                                         NULL,0u,report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
     }
 
