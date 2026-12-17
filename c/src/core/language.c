@@ -2491,7 +2491,8 @@ static unsigned contextual_omission_evidence(const Clause *clause, unsigned *mis
 
 static unsigned clause_choice_missing(const Clause *clause) {
     unsigned absent = missing_roles(clause);
-    return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(&clause->subject) ? 1u : 0u) +
+    return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !clause->passive_participle &&
+            !present(&clause->subject) ? 1u : 0u) +
            ((absent & ARG_DIRECT) ? 1u : 0u) + ((absent & ~ARG_DIRECT) ? 1u : 0u);
 }
 
@@ -2731,7 +2732,7 @@ static bool english_arguments_base_parse(Slice *tokens, size_t n, size_t at,
             if (parsed > 0) { *c = trial; return true; }
         }
     }
-    if (at < n && (v->roles & ARG_DIRECT) &&
+    if (at < n && !present(&c->object) && (v->roles & ARG_DIRECT) &&
         !(v->link && *v->link && folded(tokens[at],v->link))) {
         if (v->object_link && !folded(tokens[at++],v->object_link)) return false;
         size_t begin = at;
@@ -2980,6 +2981,24 @@ static bool english_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
     bool split = english_argument_groups(tokens,n,at,parts->before[0],&separated);
     if (adjacent == split) return false;
     *c = adjacent ? attached : separated;
+    return true;
+}
+
+static bool english_passive_tail(Slice *tokens, size_t n, size_t at, Clause *c) {
+    size_t by = n;
+    for (size_t i = at; i < n; ++i) {
+        if (!folded(tokens[i],"by")) continue;
+        if (by != n) return false;
+        by = i;
+    }
+    if (by == n) return english_tail(tokens,n,at,c);
+    if (by == at || by+1u == n || present(&c->subject)) return false;
+    Clause trial = *c;
+    size_t agent_at = by+1u;
+    if (!entity_prefix(tokens,n,&agent_at,true,&trial,&trial.subject) || agent_at != n) return false;
+    if (trial.interaction_activity) trial.interaction_subject = token_span(tokens,by+1u,agent_at);
+    if (!english_tail(tokens,by,at,&trial)) return false;
+    *c = trial;
     return true;
 }
 
@@ -3503,6 +3522,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
     size_t at = 0;
     Slice form;
     bool has_aux = false, aux_third = false, simple = false;
+    bool passive_progressive = false;
     const char *be = NULL;
     if (question) {
         if (!clause_auxiliary(tokens[at++],c,&aux_third,&simple,&be) ||
@@ -3546,6 +3566,17 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
             form = tokens[at++];
             continue;
         }
+        if ((c->future_auxiliary || c->ability) && !c->perfect && folded(form,"be")) {
+            c->progressive = true;
+            form = tokens[at++];
+            continue;
+        }
+        if ((be || c->future_auxiliary || c->perfect || c->ability) && folded(form,"being")) {
+            passive_progressive = true;
+            c->progressive = true;
+            form = tokens[at++];
+            continue;
+        }
         break;
     }
     size_t count;
@@ -3555,16 +3586,29 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
         Clause trial = *c;
         trial.verb = &inventory[i];
         if (!verb_available(&trial,trial.verb,true)) continue;
-        if (ambient_clause(&trial) &&
-            (trial.ability || trial.subject.head.pronoun != &pronouns[P_IT])) continue;
-        if (trial.progressive) {
+        bool passive = english_participle_matches(trial.verb,form) &&
+                       (be || (trial.progressive &&
+                               (trial.future_auxiliary || trial.perfect || trial.ability)));
+        if (passive) {
+            Verb frame = verb_argument_frame(&trial);
+            const char *participle = english_participle(trial.verb);
+            if (!(frame.roles & ARG_DIRECT) || frame.object_link || !present(&trial.subject) ||
+                present(&trial.object) || !participle) continue;
+            trial.object = trial.subject;
+            trial.subject = (Entity){0};
+            trial.passive_participle = participle;
+            if (!passive_progressive) trial.progressive = false;
+            if (trial.interaction_activity) trial.interaction_subject = (Slice){0};
+        } else if (ambient_clause(&trial) &&
+                   (trial.ability || trial.subject.head.pronoun != &pronouns[P_IT])) continue;
+        if (!passive && trial.progressive) {
             if (!(trial.verb->flags & VB_ACTIVITY)) continue;
             if (!english_form_matches(trial.verb,form,ENGLISH_FORM_PROGRESSIVE,true)) continue;
-        } else if (trial.perfect) {
+        } else if (!passive && trial.perfect) {
             if (!english_participle_head_matches(trial.verb,form)) continue;
-        } else if (has_aux) {
+        } else if (!passive && has_aux) {
             if (!folded_lemma_head(form,trial.verb->en)) continue;
-        } else {
+        } else if (!passive) {
             bool third=third_singular(&trial.subject);
             bool present_form = third ? english_form_matches(trial.verb,form,ENGLISH_FORM_THIRD_PERSON,true) :
                                         folded_lemma_head(form,trial.verb->en),
@@ -3581,11 +3625,15 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
         }
         if (!trial.semantic_roles) {
             *c = trial;
-            return english_tail(tokens,n,at,c);
+            return passive ? english_passive_tail(tokens,n,at,c) : english_tail(tokens,n,at,c);
         }
-        if (ambient_clause(&trial)) trial.subject = (Entity){0};
-        if (!english_tail(tokens,n,at,&trial)) continue;
-        if (trial.verbal_aspect) {
+        if (!passive && ambient_clause(&trial)) trial.subject = (Entity){0};
+        if (!(passive ? english_passive_tail(tokens,n,at,&trial) : english_tail(tokens,n,at,&trial)))
+            continue;
+        if (passive && !passive_progressive) {
+            trial.progressive = false;
+            trial.verbal_kind = VERBAL_SIMPLE;
+        } else if (trial.verbal_aspect) {
             if (trial.progressive) trial.verbal_kind = VERBAL_ACTIVITY;
             else if (!trial.ability && verb_aspect(trial.verb)->aspect == VERBAL_DURATIVE_STATE) {
                 trial.verbal_kind = VERBAL_DURATIVE_STATE;
@@ -4512,6 +4560,10 @@ static bool simple_asserted_event(const SentenceNode *node, Tense tense) {
            !event->negative && !event->ability && !event->progressive && event->verbal_kind == VERBAL_SIMPLE;
 }
 
+static const Entity *clause_topic(const Clause *clause) {
+    return clause->passive_participle && present(&clause->object) ? &clause->object : &clause->subject;
+}
+
 /* Only a completed past event establishes past sequence tense. */
 static bool historical_event(const SentenceNode *node) {
     return simple_asserted_event(node,PAST);
@@ -5435,10 +5487,34 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         english_word(w,c->verb->en,first_verb);
         english_arguments(w,c,o->concise);
     } else if (c->passive_participle) {
-        write_passive_patient(w,&c->object,first,o->concise);
-        word_space(w,copula(&c->object,c->tense));
+        bool question = c->mood == QUESTION;
+        const char *aux = c->ability ? "can" : c->future_auxiliary ? "will" :
+                          c->perfect ? c->tense == PAST ? "had" :
+                              third_singular(&c->object) ? "has" : "have" :
+                          copula(&c->object,c->tense);
+        if (question) {
+            english_word(w,aux,first);
+            md_write(w," ");
+        }
+        if (!omit_subject) write_passive_patient(w,&c->object,first && !question,o->concise);
+        if (!question) word_space(w,aux);
+        if (c->negative) word_space(w,"not");
+        if ((c->future_auxiliary || c->ability) && c->perfect) {
+            word_space(w,"have");
+            word_space(w,"been");
+        } else if (c->perfect) {
+            word_space(w,"been");
+        } else if (c->future_auxiliary || c->ability) {
+            word_space(w,"be");
+        }
+        if (c->progressive) word_space(w,"being");
         word_space(w,c->passive_participle);
         english_arguments(w,c,o->concise);
+        if (present(&c->subject)) {
+            word_space(w,"by");
+            md_write(w," ");
+            write_entity(w,&c->subject,true,false,false,o->concise);
+        }
     } else {
         bool question = c->mood == QUESTION;
         bool static_state = c->state_aspect == STATE_STATIC && (c->predicate || c->quality || c->place);
@@ -5915,6 +5991,16 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
             }
         }
     }
+    if (clause->passive_participle && present(&clause->object)) {
+        for (size_t i = 0; i < discourse->count; ++i) {
+            Referent *referent = &discourse->items[i];
+            if (same_referent(&referent->entity,&clause->object,discourse->identity))
+                referent->subject = true;
+            else if (present(&clause->subject) &&
+                     same_referent(&referent->entity,&clause->subject,discourse->identity))
+                referent->subject = false;
+        }
+    }
 }
 
 static bool asserted_join(Join join) {
@@ -5943,7 +6029,7 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
     if (node->join == JOIN_NONE)
         return node->mood == STATEMENT && !c->ambiguous_tense && !c->negative &&
                c->tense != FUTURE && !c->ability &&
-               !c->passive_participle;
+               (!c->passive_participle || present(&c->object));
     return factual_relation(sentence,node) && asserted_branch(sentence,node->first) &&
            asserted_branch(sentence,node->second);
 }
@@ -5972,11 +6058,12 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
     bool asserted = asserted_branch(sentence,0);
     const SentenceNode *event = asserted && english ? sequence_tail(sentence,0) : NULL;
+    const Entity *topic = event ? clause_topic(&event->clause) : NULL;
     discourse->source = source;
     discourse->english = english;
     bool past_event = event && historical_event(event);
     bool present_event = event && simple_asserted_event(event,PRESENT);
-    discourse->sequence_event = event && present(&event->clause.subject) &&
+    discourse->sequence_event = event && present(topic) &&
                                 (past_event || present_event);
     discourse->sequence_subject_valid = false;
     discourse->event_tense = past_event ? PAST : PRESENT;
@@ -5996,7 +6083,7 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     }
     if (discourse->sequence_event && !discourse->saturated) {
         for (size_t i = 0; i < discourse->count; ++i) {
-            if (!same_referent(&discourse->items[i].entity,&event->clause.subject,identity)) continue;
+            if (!same_referent(&discourse->items[i].entity,topic,identity)) continue;
             discourse->sequence_subject = i;
             discourse->sequence_subject_valid = true;
             break;
@@ -6596,7 +6683,8 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     unsigned link = linked_role(clause);
     size_t slot_count = 3u, omitted_count = 0u;
     unsigned missing = 0u, required = 0u;
-    if (clause->mood != DIRECTIVE && !ambient_clause(clause) && !present(slots[0])) {
+    if (clause->mood != DIRECTIVE && !ambient_clause(clause) && !clause->passive_participle &&
+        !present(slots[0])) {
         missing |= 1u;
         required |= 1u;
     }
@@ -7118,6 +7206,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     const Entity *subject = roles[0];
     for (size_t role = 0; role < role_count; ++role) {
         Entity *entity = roles[role];
+        if (role == 0u && c->passive_participle && !present(entity)) continue;
         const size_t nominal_count = entity_nominal_count(entity);
         for (size_t term = nominal_count; term-- > 1u;) {
             Entity anchor = entity_suffix(entity,term);
