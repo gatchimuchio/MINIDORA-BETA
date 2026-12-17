@@ -4612,6 +4612,17 @@ static bool opaque_english_predicate(Slice word) {
     return true;
 }
 
+static bool opaque_english_past_form(Slice word) {
+    bool found = false;
+    for (size_t i = 0; i < sizeof verb_inflections/sizeof *verb_inflections; ++i) {
+        const VerbInflection *form = &verb_inflections[i];
+        if (!form->past_simple || !folded(word,form->past_simple)) continue;
+        if (form->base && folded(word,form->base)) return false;
+        found = true;
+    }
+    return found;
+}
+
 static Clause opaque_grammar(const MdLanguageOptions *options) {
     return (Clause){.extended=options->extended,.dictionary_modifiers=options->dictionary_modifiers,
                     .contextual=options->contextual,.contextual_omissions=options->contextual_omissions,
@@ -4660,7 +4671,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
         }
         if (at < n && opaque_english_predicate(tokens[at])) {
             Slice verb = tokens[at++];
-            bool past = folded_ending(verb,"ed");
+            bool past = folded_ending(verb,"ed") || opaque_english_past_form(verb);
             bool finite = past || (third_singular(&clause.subject) && folded_ending(verb,"s"));
             if ((aux && (!clause.progressive || folded_ending(verb,"ing"))) || (!aux && finite)) {
                 if (!aux && past) clause.tense = PAST;
@@ -4682,6 +4693,30 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
                 *out = clause;
                 return true;
             }
+        }
+    }
+
+    clause = opaque_grammar(options);
+    at = 0;
+    if (clause.unbound_predicate_arguments && n && opaque_english_predicate(tokens[at]) &&
+        opaque_english_past_form(tokens[at])) {
+        Clause probe = clause;
+        bool third, present_form;
+        const char *be = NULL;
+        if (!clause_auxiliary(tokens[at],&probe,&third,&present_form,&be)) {
+            Slice verb = tokens[at++];
+            clause.tense = PAST;
+            clause.finite_surface = verb;
+            if (at < n) {
+                size_t object_begin = at;
+                clause.verb = &unbound_slots;
+                if (!english_argument_groups(tokens,n,at,NULL,&clause)) return false;
+                clause.verb = NULL;
+                if (options->interaction_activity)
+                    clause.interaction_object = token_span(tokens,object_begin,n);
+            }
+            *out = clause;
+            return true;
         }
     }
 
@@ -7294,7 +7329,7 @@ static bool parse_opaque_translation_clause(Slice source, const MdLanguageOption
                                  opaque_japanese_clause(trimmed,&structural,&clause);
     if (!parsed || clause.mood!=STATEMENT) return false;
     if (!present(&clause.subject)) {
-        const Entity *topic = source_english || !discourse ? NULL : previous_topic(discourse,false);
+        const Entity *topic = discourse ? previous_topic(discourse,false) : NULL;
         if (!topic || !present(topic)) return false;
         clause.subject = *topic;
     }
