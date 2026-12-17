@@ -2765,6 +2765,7 @@ static bool latest_context_reference(const MdSession *s, MdInputContext *context
     if (!s || !context) return false;
     for (size_t i=s->accepted_turns;i;i--) {
         const MdRecorded *record=&s->records[i-1u];
+        if (record->topic_break) return false;
         if ((record->kind==MD_SAVE_JUDGMENT || record->kind==MD_SAVE_EVIDENCE) &&
             record->active && !record->cancelled && !record->replacement_turn &&
             record->id[0] && md_record_wire(record)) {
@@ -2773,7 +2774,6 @@ static bool latest_context_reference(const MdSession *s, MdInputContext *context
                           MD_INPUT_CONTEXT_EVIDENCE : MD_INPUT_CONTEXT_JUDGMENT;
             return true;
         }
-        if (record->topic_break) return false;
     }
     return false;
 }
