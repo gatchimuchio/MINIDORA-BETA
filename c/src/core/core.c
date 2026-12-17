@@ -14447,12 +14447,8 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     MdLanguageResult result = {0};
     MdLanguageDiscourse *history_discourse=NULL;
     MdLanguageOptions generation=options;
-    int source_language=md_language_locale_hint(source.text+source.begin,source.end-source.begin);
-    bool history_output_language=options.keep_source_language ||
-        (source_language>=0 && options.english==(source_language==1));
     bool current_natural_source=ctx->natural_input && ctx->oid && source.id &&
         !strcmp(source.id,ctx->oid) && options.discourse && options.cross_sentence_role_resolution &&
-        history_output_language &&
         (operation==MD_LANGUAGE_TRANSLATE || operation==MD_LANGUAGE_REWRITE);
     if (current_natural_source) {
         MdStatus history_status=chat_language_history_discourse(ctx,&source,d,&history_discourse);
