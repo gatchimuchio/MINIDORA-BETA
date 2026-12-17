@@ -6188,9 +6188,38 @@ static const SentenceNode *sequence_tail(const Sentence *sentence, size_t index)
     }
 }
 
-static void remember_sentence(Discourse *discourse, const Sentence *sentence,
+static void advance_discourse(Discourse *discourse, const Sentence *sentence,
                               MdChatSpan source, bool english, ReferentIdentity identity,
-                              bool retain_role_history) {
+                              bool resolved, bool retain_role_history) {
+    if (!discourse) return;
+    if (!sentence || !sentence->count) {
+        if (!resolved) reset_discourse(discourse);
+        return;
+    }
+    bool opaque=false,has_participant=false;
+    for (size_t node_index=0;node_index<sentence->count;++node_index) {
+        const SentenceNode *node=&sentence->nodes[node_index];
+        if (node->join!=JOIN_NONE) continue;
+        opaque=opaque || node->opaque;
+        for (size_t i=0;i<clause_entity_count(&node->clause);++i)
+            if (present(clause_entity_const(&node->clause,i))) has_participant=true;
+    }
+    if (opaque) {
+        if (!has_participant) return;
+        reset_discourse(discourse);
+        discourse->source=source;
+        discourse->english=english;
+        discourse->identity=identity;
+        for (size_t node_index=0;node_index<sentence->count;++node_index) {
+            const SentenceNode *node=&sentence->nodes[node_index];
+            if (node->join==JOIN_NONE) remember_clause(discourse,&node->clause);
+        }
+        return;
+    }
+    if (!resolved) {
+        reset_discourse(discourse);
+        return;
+    }
     if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
     bool asserted = asserted_branch(sentence,0);
     const SentenceNode *event = asserted && english ? sequence_tail(sentence,0) : NULL;
@@ -7941,43 +7970,13 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
     return (MdChatSpan){start,start+part.bytes};
 }
 
-static bool remember_opaque_translation_participants(Discourse *discourse,const Sentence *sentence,
-                                                     MdChatSpan source,bool english,
-                                                     ReferentIdentity identity) {
-    if (!discourse || !sentence) return false;
-    bool opaque=false,has_participant=false;
-    for (size_t node_index=0;node_index<sentence->count;++node_index) {
-        const SentenceNode *node=&sentence->nodes[node_index];
-        if (node->join!=JOIN_NONE) continue;
-        opaque=opaque || node->opaque;
-        const Clause *clause=&node->clause;
-        for (size_t i=0;i<clause_entity_count(clause);++i)
-            if (present(clause_entity_const(clause,i))) has_participant=true;
-    }
-    if (!opaque) return false;
-    if (!has_participant) return true;
-    reset_discourse(discourse);
-    discourse->source=source;
-    discourse->english=english;
-    discourse->identity=identity;
-    for (size_t node_index=0;node_index<sentence->count;++node_index) {
-        const SentenceNode *node=&sentence->nodes[node_index];
-        if (node->join==JOIN_NONE) remember_clause(discourse,&node->clause);
-    }
-    return true;
-}
-
 static void advance_document_piece(const MdLanguageOptions *options, Discourse *discourse,
                                   Sentence *sentence, const char *document, MdChatSpan source,
                                   bool english, bool resolved, const Entity *prior_topic,
                                   ReferenceUse *used, MdLanguagePiece *piece) {
     if (!resolved) {
-        if (options && options->discourse) {
-            /* Keep clause roles from partial opaque trees without asserting their meaning. */
-            if (!remember_opaque_translation_participants(discourse,sentence,source,english,
-                                                          reference_identity(used)))
-                reset_discourse(discourse);
-        }
+        if (options && options->discourse)
+            advance_discourse(discourse,sentence,source,english,reference_identity(used),false,false);
         return;
     }
     restore_inherited_subject(sentence,used,prior_topic);
@@ -7988,12 +7987,9 @@ static void advance_document_piece(const MdLanguageOptions *options, Discourse *
     piece->antecedent=used->previous;
     piece->antecedent_clause=used->clause;
     piece->tense_basis=used->tense_basis;
-    if (options && options->discourse) {
-        if (!remember_opaque_translation_participants(discourse,sentence,source,english,
-                                                      reference_identity(used)))
-            remember_sentence(discourse,sentence,source,english,reference_identity(used),
-                              options->cross_sentence_role_resolution);
-    }
+    if (options && options->discourse)
+        advance_discourse(discourse,sentence,source,english,reference_identity(used),true,
+                          options->cross_sentence_role_resolution);
 }
 
 static bool draft_has_local_time(const Sentence *sentence, size_t index) {
@@ -8126,7 +8122,7 @@ MdLanguageStatus md_language_draft_body(const char *source, size_t bytes, size_t
         if (!draft_body_node(source,&sentence,0,english,options,&used,literal,&extra,&result))
             return MD_LANGUAGE_LIMIT;
         if (!literal && options->discourse)
-            remember_sentence(&discourse,&sentence,span,english,reference_identity(&used),
+            advance_discourse(&discourse,&sentence,span,english,reference_identity(&used),true,
                               options->cross_sentence_role_resolution);
     }
     if (sentences && (extra || result.count != sentences)) return MD_LANGUAGE_CONSTRAINT;
@@ -9611,7 +9607,7 @@ bool md_language_contextual_answer_with_question(
             continue;
         }
         Discourse candidate_context=discourse;
-        remember_sentence(&candidate_context,&sentence,span,source_english,reference_identity(&used),
+        advance_discourse(&candidate_context,&sentence,span,source_english,reference_identity(&used),true,
                           grammar.cross_sentence_role_resolution);
         for (size_t node_index=0;node_index<sentence.count;++node_index) {
             const SentenceNode *node=&sentence.nodes[node_index];
@@ -11583,7 +11579,7 @@ MdLanguageStatus md_language_summarize_ranges(const char *source, size_t length,
             has_output = true;
         }
         if (options->discourse)
-            remember_sentence(&discourse,&sentence,span,source_english,reference_identity(&used),
+            advance_discourse(&discourse,&sentence,span,source_english,reference_identity(&used),true,
                               options->cross_sentence_role_resolution);
     }
     if (!has_output || first_source >= last_source) return MD_LANGUAGE_UNSUPPORTED;
