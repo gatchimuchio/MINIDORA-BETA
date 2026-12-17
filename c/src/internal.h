@@ -75,6 +75,15 @@ typedef struct {
 } MdSpeechPort;
 
 typedef enum { MD_WEB_SOURCE, MD_WEB_DISCOVERY, MD_WEB_CATALOG } MdWebMode;
+typedef enum {
+    MD_WEB_GATE_NONE,
+    MD_WEB_GATE_DENIED,
+    MD_WEB_GATE_STORAGE_UNAVAILABLE,
+    MD_WEB_GATE_DISCLOSURE_WITHHELD,
+    MD_WEB_GATE_RESOURCE_LIMIT,
+    MD_WEB_GATE_RETRY_DEFERRED,
+    MD_WEB_GATE_NO_SELECTION
+} MdWebGate;
 typedef enum { MD_ATTACHMENT_NONE, MD_ATTACHMENT_BIN, MD_ATTACHMENT_WASM,
                MD_ATTACHMENT_TEXT, MD_ATTACHMENT_PDF } MdAttachmentKind;
 
@@ -104,6 +113,7 @@ typedef struct {
     size_t invocation, candidate_number;
     MdWebMode outcome_mode;
     MdWebStatus outcome_status, outcome_interpreted;
+    MdWebGate gate;
     MdWebRetryReference retry;
     MdWebNext next;
     char route_hosts[MD_WEB_GRANT_LIMIT][MD_WEB_HOST_LIMIT+1];

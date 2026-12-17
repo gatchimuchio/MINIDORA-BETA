@@ -964,6 +964,19 @@ typedef struct {
     unsigned capability_depth;
 } RequestContext;
 
+static const char *web_gate_reason(const RequestContext *ctx) {
+    if (!ctx || !ctx->web_access) return NULL;
+    switch (ctx->web_access->gate) {
+    case MD_WEB_GATE_DENIED: return "WEB_NOT_ALLOWED";
+    case MD_WEB_GATE_STORAGE_UNAVAILABLE: return "WEB_STORAGE_UNAVAILABLE";
+    case MD_WEB_GATE_DISCLOSURE_WITHHELD: return "WEB_DISCLOSURE_WITHHELD";
+    case MD_WEB_GATE_RESOURCE_LIMIT: return "WEB_RESOURCE_LIMIT";
+    case MD_WEB_GATE_RETRY_DEFERRED: return "WEB_RETRY_DEFERRED";
+    case MD_WEB_GATE_NO_SELECTION: return "WEB_SELECTION_UNAVAILABLE";
+    default: return NULL;
+    }
+}
+
 static MdStatus evaluate_operation(const RequestContext *context, const MdJson *parsed,
                                    int purpose, int target, int conditions, int constraint, int op,
                                    int deps, char decision[MD_WIRE_CAP], MdChange *change);
@@ -8429,9 +8442,12 @@ static MdStatus evaluate_saved_news(const RequestContext *ctx, const MdJson *j, 
         *reason = "NEWS_DATE_INVALID";
         return MD_OK;
     }
-    details->retrieval_pending = true;
-    details->retrieval_kind = "ニュース記事一覧";
-    details->retrieval_target = date;
+    const char *gate_reason=web_gate_reason(ctx);
+    details->retrieval_pending = gate_reason==NULL;
+    if (!gate_reason) {
+        details->retrieval_kind = "ニュース記事一覧";
+        details->retrieval_target = date;
+    }
     SelectedArticle choices[NEWS_RESULT_LIMIT+1u] = {0};
     size_t count = 0;
     bool limited = false;
@@ -8474,7 +8490,7 @@ static MdStatus evaluate_saved_news(const RequestContext *ctx, const MdJson *j, 
         }
     }
     if (!count) {
-        *reason = "NEWS_NO_VERIFIED_ARTICLE";
+        *reason = gate_reason ? gate_reason : "NEWS_NO_VERIFIED_ARTICLE";
         return MD_OK;
     }
     MdWriter w = {details->quote,0,sizeof details->quote,true};
@@ -11631,8 +11647,12 @@ static MdStatus evaluate_research(const RequestContext *ctx,const MdJson *j,int 
     if (scope_unresolved) *reason="RESEARCH_SCOPE_UNRESOLVED";
     else if (conflict || (!corroborate && supports>1u)) *reason="RESEARCH_EVIDENCE_CONFLICT";
     else if (corroborate ? !corroborated : open && (!relation_selection || !supports)) {
-        details->retrieval_pending=true;
-        *reason="RESEARCH_MORE_EVIDENCE";
+        const char *gate_reason=web_gate_reason(ctx);
+        if (gate_reason) *reason=gate_reason;
+        else {
+            details->retrieval_pending=true;
+            *reason="RESEARCH_MORE_EVIDENCE";
+        }
     } else if (!supports) *reason="RESEARCH_NO_SUPPORTED_CHOICE";
     else {
         char label=(char)('A'+selected);
@@ -16534,6 +16554,11 @@ static MdStatus sourced_topic(const RequestContext *ctx,const char *words,size_t
     }
     if (!md_private_allows(ctx->web_disclosure,term,false)) {
         *reason="WEB_DISCLOSURE_WITHHELD";
+        return MD_OK;
+    }
+    const char *gate_reason=web_gate_reason(ctx);
+    if (gate_reason) {
+        *reason=gate_reason;
         return MD_OK;
     }
     memcpy(details->source_heading,term,strlen(term)+1u);
