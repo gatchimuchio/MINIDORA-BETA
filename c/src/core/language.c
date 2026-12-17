@@ -7941,20 +7941,30 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
     return (MdChatSpan){start,start+part.bytes};
 }
 
-static void remember_opaque_translation_participants(Discourse *discourse,const Sentence *sentence,
+static bool remember_opaque_translation_participants(Discourse *discourse,const Sentence *sentence,
                                                      MdChatSpan source,bool english,
                                                      ReferentIdentity identity) {
-    if (!discourse || !sentence || sentence->count!=1u || !sentence->nodes[0].opaque) return;
-    const Clause *clause=&sentence->nodes[0].clause;
-    bool has_participant=false;
-    for (size_t i=0;i<clause_entity_count(clause);++i)
-        if (present(clause_entity_const(clause,i))) { has_participant=true; break; }
-    if (!has_participant) return;
+    if (!discourse || !sentence) return false;
+    bool opaque=false,has_participant=false;
+    for (size_t node_index=0;node_index<sentence->count;++node_index) {
+        const SentenceNode *node=&sentence->nodes[node_index];
+        if (node->join!=JOIN_NONE) continue;
+        opaque=opaque || node->opaque;
+        const Clause *clause=&node->clause;
+        for (size_t i=0;i<clause_entity_count(clause);++i)
+            if (present(clause_entity_const(clause,i))) has_participant=true;
+    }
+    if (!opaque) return false;
+    if (!has_participant) return true;
     reset_discourse(discourse);
     discourse->source=source;
     discourse->english=english;
     discourse->identity=identity;
-    remember_clause(discourse,clause);
+    for (size_t node_index=0;node_index<sentence->count;++node_index) {
+        const SentenceNode *node=&sentence->nodes[node_index];
+        if (node->join==JOIN_NONE) remember_clause(discourse,&node->clause);
+    }
+    return true;
 }
 
 static void advance_document_piece(const MdLanguageOptions *options, Discourse *discourse,
@@ -7963,11 +7973,10 @@ static void advance_document_piece(const MdLanguageOptions *options, Discourse *
                                   ReferenceUse *used, MdLanguagePiece *piece) {
     if (!resolved) {
         if (options && options->discourse) {
-            if (sentence && sentence->count==1u && sentence->nodes[0].opaque) {
-                /* Retain explicit participant roles for later cross-sentence resolution. */
-                remember_opaque_translation_participants(discourse,sentence,source,english,
-                                                         reference_identity(used));
-            } else reset_discourse(discourse);
+            /* Keep clause roles from partial opaque trees without asserting their meaning. */
+            if (!remember_opaque_translation_participants(discourse,sentence,source,english,
+                                                          reference_identity(used)))
+                reset_discourse(discourse);
         }
         return;
     }
@@ -7980,11 +7989,10 @@ static void advance_document_piece(const MdLanguageOptions *options, Discourse *
     piece->antecedent_clause=used->clause;
     piece->tense_basis=used->tense_basis;
     if (options && options->discourse) {
-        if (sentence->count==1u && sentence->nodes[0].opaque)
-            remember_opaque_translation_participants(discourse,sentence,source,english,
-                                                     reference_identity(used));
-        else remember_sentence(discourse,sentence,source,english,reference_identity(used),
-                               options->cross_sentence_role_resolution);
+        if (!remember_opaque_translation_participants(discourse,sentence,source,english,
+                                                      reference_identity(used)))
+            remember_sentence(discourse,sentence,source,english,reference_identity(used),
+                              options->cross_sentence_role_resolution);
     }
 }
 
