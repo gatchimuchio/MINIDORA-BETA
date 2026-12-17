@@ -2771,6 +2771,34 @@ static bool english_arguments_parse(Slice *tokens, size_t n, size_t at,
     Clause winner = {0};
     bool found = false;
     for (size_t boundary = at; boundary < n; ++boundary) {
+        if (c->unbound_predicate_arguments) {
+            unsigned possible_roles = 0u;
+            for (size_t r = 0; r < sizeof(argument_relations)/sizeof(*argument_relations); ++r) {
+                const ArgumentRelation *relation = &argument_relations[r];
+                if (relation->english && folded(tokens[boundary],relation->english) &&
+                    (frame.roles & relation->role))
+                    possible_roles |= relation->role & frame.roles;
+            }
+            if (!possible_roles) continue;
+            unsigned role = possible_roles && !(possible_roles & (possible_roles-1u)) ?
+                            possible_roles : ARG_UNRESOLVED;
+            Clause trial = *c;
+            bool added = role == ARG_UNRESOLVED ?
+                         clause_add_argument_options(&trial,(Entity){0},possible_roles) :
+                         clause_add_argument(&trial,role,(Entity){0});
+            if (!added) continue;
+            Entity *argument = &trial.arguments[trial.argument_count-1u].entity;
+            size_t tail = boundary+1u;
+            if (!entity_prefix(tokens,n,&tail,true,&trial,argument) || tail != n ||
+                !english_arguments_parse(tokens,boundary,at,displaced_particle,&trial) ||
+                !clause_roles_match(&trial)) continue;
+            if (trial.interaction_activity && role == ARG_INTERLOCUTOR)
+                trial.interaction_counterpart = token_span(tokens,boundary+1u,tail);
+            if (found) return false;
+            winner = trial;
+            found = true;
+            continue;
+        }
         for (size_t r = 0; r < sizeof(argument_relations)/sizeof(*argument_relations); ++r) {
             unsigned role = argument_relations[r].role;
             if (!argument_relations[r].english || !folded(tokens[boundary],argument_relations[r].english) ||
@@ -4610,6 +4638,9 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
 }
 
 static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
+    static const Verb unbound_slots = {
+        .roles=ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_REASON|ARG_TOPIC|ARG_INTERLOCUTOR|ARG_SOURCE
+    };
     if (!consume_suffix(&raw,".")) (void)consume_suffix(&raw,"!");
     Slice tokens[MAX_TOKENS];
     size_t n = english_tokens(raw,tokens), at = 0;
@@ -4639,10 +4670,14 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
                 }
                 if (at < n) {
                     size_t object_begin = at;
-                    if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n)
+                    if (clause.unbound_predicate_arguments) {
+                        clause.verb = &unbound_slots;
+                        if (!english_argument_groups(tokens,n,at,NULL,&clause)) return false;
+                        clause.verb = NULL;
+                    } else if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) {
                         return false;
-                    if (options->interaction_activity)
-                        clause.interaction_object = token_span(tokens,object_begin,at);
+                    }
+                    if (options->interaction_activity) clause.interaction_object = token_span(tokens,object_begin,n);
                 }
                 *out = clause;
                 return true;
@@ -4663,8 +4698,16 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     }
     if (at == n || !opaque_english_predicate(tokens[at++])) return false;
     if (at < n) {
-        if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) return false;
-        if (!marked && !clause.negative &&
+        size_t object_begin = at;
+        if (clause.unbound_predicate_arguments) {
+            clause.verb = &unbound_slots;
+            if (!english_argument_groups(tokens,n,at,NULL,&clause)) return false;
+            clause.verb = NULL;
+        } else if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) {
+            return false;
+        }
+        if (options->interaction_activity) clause.interaction_object = token_span(tokens,object_begin,n);
+        if (!marked && !clause.negative && present(&clause.object) &&
             clause.object.head.determiner == DET_NONE && !clause.object.head.possessor) return false;
     } else if (!marked && !clause.negative) return false;
     *out = clause;
