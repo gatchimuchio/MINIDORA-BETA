@@ -5013,36 +5013,43 @@ static bool opaque_japanese_progressive(Slice surface, Tense *tense, bool *negat
 }
 
 static bool opaque_japanese_finite(Slice surface, Tense *tense, bool *negative) {
-    static const struct { unsigned row; const char *tail; Tense tense; bool negative; } patterns[]={
-        {0u,"",PRESENT,false},{3u,"",PAST,false},
-        {1u,"ない",PRESENT,true},{1u,"なかった",PAST,true},
-        {2u,"ます",PRESENT,false},{2u,"ました",PAST,false},
-        {2u,"ません",PRESENT,true},{2u,"ませんでした",PAST,true}
-    };
     if (!tense || !negative) return false;
     size_t best=0u;
     Tense best_tense=PRESENT;
     bool best_negative=false,found=false,ambiguous=false;
-    for (size_t i=0u;i<sizeof japanese_forms/sizeof *japanese_forms;++i) {
-        const char *rows[]={japanese_forms[i].ending,japanese_forms[i].a,
-                            japanese_forms[i].i,japanese_forms[i].ta};
-        for (size_t j=0u;j<sizeof patterns/sizeof *patterns;++j) {
-            char suffix[128];
-            japanese_join_form(suffix,rows[patterns[j].row],patterns[j].tail);
-            Slice stem=surface;
-            if (!consume_suffix(&stem,suffix)) continue;
-            size_t matched=surface.bytes-stem.bytes;
-            if (matched>best) {
-                best=matched;
-                best_tense=patterns[j].tense;
-                best_negative=patterns[j].negative;
-                found=true;
-                ambiguous=false;
-            } else if (matched==best && found &&
-                       (best_tense!=patterns[j].tense || best_negative!=patterns[j].negative)) {
-                ambiguous=true;
-            }
-        }
+    for (size_t conjugation=0u;conjugation<sizeof japanese_forms/sizeof *japanese_forms;
+         ++conjugation) {
+        char base[128];
+        const char *ending=japanese_forms[conjugation].ending;
+        size_t ending_bytes=strlen(ending);
+        if (ending_bytes+1u>=sizeof base) continue;
+        base[0]='x';
+        memcpy(base+1u,ending,ending_bytes+1u);
+        Verb verb={.ja=base,.conjugation=(MdJapaneseVerbClass)conjugation};
+        for (unsigned time=0u;time<2u;++time)
+            for (unsigned polarity=0u;polarity<2u;++polarity)
+                for (unsigned politeness=0u;politeness<2u;++politeness) {
+                    char form[96];
+                    japanese_finite(form,&verb,time ? PAST : PRESENT,polarity!=0u,
+                                    politeness!=0u,STATEMENT);
+                    size_t form_bytes=strlen(form);
+                    if (form_bytes<=1u || form[0]!='x') continue;
+                    const char *suffix=form+1u;
+                    size_t matched=form_bytes-1u;
+                    if (matched>surface.bytes ||
+                        memcmp(surface.text+surface.bytes-matched,suffix,matched)) continue;
+                    if (matched>best) {
+                        best=matched;
+                        best_tense=time ? PAST : PRESENT;
+                        best_negative=polarity!=0u;
+                        found=true;
+                        ambiguous=false;
+                    } else if (matched==best && found &&
+                               (best_tense!=(time ? PAST : PRESENT) ||
+                                best_negative!=(polarity!=0u))) {
+                        ambiguous=true;
+                    }
+                }
     }
     if (!found || ambiguous) return false;
     *tense=best_tense;
