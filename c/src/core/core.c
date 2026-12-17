@@ -46,9 +46,9 @@ typedef struct {
     const MdJson *json;
     int next_part, root_body;
     bool root_pending;
-} ConversationEventIterator;
-static void conversation_event_iterator_init(ConversationEventIterator *iterator,const MdJson *j);
-static int conversation_event_iterator_next(ConversationEventIterator *iterator);
+} ConversationReportIterator;
+static void conversation_report_iterator_init(ConversationReportIterator *iterator,const MdJson *j);
+static int conversation_report_iterator_next_body(ConversationReportIterator *iterator);
 static int conversation_report_body(const MdJson *j);
 static int conversation_event_block(const MdJson *j,int body);
 typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
@@ -14184,10 +14184,10 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
             md_language_discourse_close(discourse);
             return MD_ERROR;
         }
-        ConversationEventIterator events;
-        conversation_event_iterator_init(&events,&saved);
-        int event=conversation_event_iterator_next(&events);
-        if (event<0) continue;
+        ConversationReportIterator reports;
+        conversation_report_iterator_init(&reports,&saved);
+        int report_body=conversation_report_iterator_next_body(&reports);
+        if (report_body<0) continue;
         MdJson origin;
         const char *prior_source=NULL;
         size_t prior_bytes=0;
@@ -14196,10 +14196,11 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         if (prior_language<0) continue;
         bool prior_english=prior_language!=0;
         bool used_record=false;
-        while (event>=0 && !full) {
-            int current=event;
-            event=conversation_event_iterator_next(&events);
-            if (!str_is(&saved,field(&saved,current,"発話行為"),"活動") ||
+        while (report_body>=0 && !full) {
+            int current_body=report_body;
+            report_body=conversation_report_iterator_next_body(&reports);
+            int current=conversation_event_block(&saved,current_body);
+            if (current<0 || !str_is(&saved,field(&saved,current,"発話行為"),"活動") ||
                 !str_is(&saved,field(&saved,field(&saved,current,"会話記述"),"種類"),"活動")) continue;
             int roles=field(&saved,field(&saved,current,"会話記述"),"意味役割");
             if (!kind(&saved,roles,MD_JSON_ARRAY) || saved.nodes[roles].child<0) continue;
@@ -17601,9 +17602,9 @@ static bool is_conversation_report(const MdJson *j, int body) {
     return conversation_event_block(j,body)>=0;
 }
 
-static void conversation_event_iterator_init(ConversationEventIterator *iterator,const MdJson *j) {
+static void conversation_report_iterator_init(ConversationReportIterator *iterator,const MdJson *j) {
     if (!iterator) return;
-    *iterator=(ConversationEventIterator){.json=j,.next_part=-1,.root_body=-1};
+    *iterator=(ConversationReportIterator){.json=j,.next_part=-1,.root_body=-1};
     if (!j) return;
     int body=field(j,0,"本体");
     if (is_conversation_report(j,body)) {
@@ -17615,7 +17616,7 @@ static void conversation_event_iterator_init(ConversationEventIterator *iterator
     if (parts>=0) iterator->next_part=j->nodes[parts].child;
 }
 
-static int conversation_event_iterator_next(ConversationEventIterator *iterator) {
+static int conversation_report_iterator_next_body(ConversationReportIterator *iterator) {
     if (!iterator || !iterator->json) return -1;
     if (iterator->root_pending) {
         iterator->root_pending=false;
@@ -17631,11 +17632,11 @@ static int conversation_event_iterator_next(ConversationEventIterator *iterator)
 }
 
 static int conversation_report_body(const MdJson *j) {
-    ConversationEventIterator iterator;
-    conversation_event_iterator_init(&iterator,j);
-    int first=conversation_event_iterator_next(&iterator);
+    ConversationReportIterator iterator;
+    conversation_report_iterator_init(&iterator,j);
+    int first=conversation_report_iterator_next_body(&iterator);
     if (first<0) return -1;
-    return conversation_event_iterator_next(&iterator)<0 ? first : -2;
+    return conversation_report_iterator_next_body(&iterator)<0 ? first : -2;
 }
 
 static bool describe_report(const MdJson *j, int body, const char *source, size_t bytes,
