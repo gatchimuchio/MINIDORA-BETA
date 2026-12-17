@@ -197,6 +197,14 @@ typedef enum {
 } MdLanguageInteractionKind;
 
 typedef enum {
+    MD_LANGUAGE_ROLE_SUBJECT, MD_LANGUAGE_ROLE_OBJECT, MD_LANGUAGE_ROLE_RECIPIENT,
+    MD_LANGUAGE_ROLE_DESTINATION, MD_LANGUAGE_ROLE_COUNTERPART, MD_LANGUAGE_ROLE_SOURCE,
+    MD_LANGUAGE_ROLE_LOCATION, MD_LANGUAGE_ROLE_REASON,
+    MD_LANGUAGE_ROLE_TOPIC, MD_LANGUAGE_ROLE_UNRESOLVED, MD_LANGUAGE_ROLE_TIME
+} MdLanguageSemanticRole;
+typedef struct { MdLanguageSemanticRole role; MdChatSpan source; } MdLanguageEventRole;
+
+typedef enum {
     MD_LANGUAGE_TOPIC_ANY, MD_LANGUAGE_TOPIC_STATE, MD_LANGUAGE_TOPIC_ACTIVITY,
     MD_LANGUAGE_TOPIC_EXPLICIT
 } MdLanguageInteractionTopic;
@@ -207,8 +215,11 @@ typedef struct {
     MdLanguageObservationTense tense;
     const char *time, *label, *label_english;
     bool negative, ability, source_english;
+    const char *predicate_id;
     MdChatSpan source, subject_source, term_source, counterpart_source, time_source;
     MdLanguageInteractionTopic topic;
+    size_t role_count;
+    MdLanguageEventRole roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
 } MdLanguageInteraction;
 
 /* Recognize one direct dialogue act. Unexpressed source spans are empty.
@@ -217,13 +228,6 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
                           MdLanguageInteraction *out);
 
 typedef enum { MD_EVENT_ACTIVITY, MD_EVENT_ADVICE, MD_EVENT_FOCUS } MdDialogueAct;
-typedef enum {
-    MD_LANGUAGE_ROLE_SUBJECT, MD_LANGUAGE_ROLE_OBJECT, MD_LANGUAGE_ROLE_RECIPIENT,
-    MD_LANGUAGE_ROLE_DESTINATION, MD_LANGUAGE_ROLE_COUNTERPART, MD_LANGUAGE_ROLE_SOURCE,
-    MD_LANGUAGE_ROLE_LOCATION, MD_LANGUAGE_ROLE_REASON,
-    MD_LANGUAGE_ROLE_TOPIC, MD_LANGUAGE_ROLE_UNRESOLVED, MD_LANGUAGE_ROLE_TIME
-} MdLanguageSemanticRole;
-typedef struct { MdLanguageSemanticRole role; MdChatSpan source; } MdLanguageEventRole;
 typedef struct {
     MdDialogueAct act;
     MdChatSpan focus, predicate, statement, question;

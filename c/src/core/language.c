@@ -9937,7 +9937,10 @@ typedef struct {
     Time time;
     Slice actor, term, counterpart, temporal;
     const char *label, *label_english;
+    const char *predicate_id;
     MdLanguageInteractionTopic topic;
+    size_t role_count;
+    MdLanguageEventRole roles[MD_CHAT_SEMANTIC_ROLE_LIMIT];
     bool negative, ability;
 } Interaction;
 
@@ -10952,7 +10955,17 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
     return recognized;
 }
 
-static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
+static void interaction_semantic_roles(const char *source,const Clause *clause,Interaction *out)
+{
+    MdDialogueEvent event={0};
+    language_event_arguments(source,clause,&event);
+    out->predicate_id=event.predicate_id;
+    out->role_count=event.role_count;
+    memcpy(out->roles,event.roles,event.role_count*sizeof event.roles[0]);
+}
+
+static bool dialogue_activity(const char *source,Slice input,const MdLanguageOptions *grammar,
+                              bool *english,Interaction *out) {
     Sentence sentence;
     if (!parse_language_sentence(input,grammar,true,english,&sentence)) return false;
     const SentenceNode *node = &sentence.nodes[0];
@@ -10967,6 +10980,7 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
             .time=c->time,.negative=c->negative,.ability=c->ability,
             .actor=c->interaction_subject,.term=term,.counterpart=c->interaction_counterpart,
             .temporal=c->time_surface,.topic=MD_LANGUAGE_TOPIC_ACTIVITY};
+        interaction_semantic_roles(source,c,out);
         return true;
     }
     if (node->grouped || node->opaque || !c->verb || !c->finite_surface.bytes ||
@@ -10997,6 +11011,7 @@ static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, boo
         .term=term_surface.bytes ? term_surface : c->finite_surface,
         .counterpart=c->interaction_counterpart,.temporal=c->time_surface,
         .label=c->verb->ja,.label_english=c->verb->en};
+    interaction_semantic_roles(source,c,out);
     return true;
 }
 
@@ -11013,7 +11028,7 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
     grammar.interaction_activity = true;
     Interaction result = {0};
     bool english = false;
-    bool recognized = dialogue_activity(input,&grammar,&english,&result);
+    bool recognized = dialogue_activity(source,input,&grammar,&english,&result);
     if (!recognized) {
         result = (Interaction){0};
         english = english_interaction(input,&grammar,&result);
@@ -11027,8 +11042,10 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
                result.tense == FUTURE ? MD_LANGUAGE_TENSE_FUTURE : MD_LANGUAGE_TENSE_PRESENT,
         .time=result.time ? times[result.time].ja : NULL,
         .label=result.label,.label_english=result.label_english,.negative=result.negative,
-        .ability=result.ability,.source_english=english,.source=span,
-        .topic=result.topic};
+        .ability=result.ability,.source_english=english,.predicate_id=result.predicate_id,
+        .source=span,.topic=result.topic,.role_count=result.role_count};
+    if (result.role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) { *out=(MdLanguageInteraction){0}; return false; }
+    memcpy(out->roles,result.roles,result.role_count*sizeof result.roles[0]);
     if (result.actor.bytes) out->subject_source = absolute_span(source,result.actor);
     if (result.term.bytes) out->term_source = absolute_span(source,result.term);
     if (result.counterpart.bytes) out->counterpart_source = absolute_span(source,result.counterpart);

@@ -17245,8 +17245,9 @@ static void conversation_excerpt(char out[257], const char *source, size_t bytes
 static bool write_conversation_event(DecisionDetails *details,const char *act,const char *kind,
                                     const char *topic,const char *focus,const char *statement,
                                     const char *reply_focus,const MdLanguageInteraction *interaction,
-                                    const MdLanguageObservation *observation,const char *origin,
-                                    size_t begin,size_t end);
+                                    const MdLanguageObservation *observation,
+                                    const char *role_source,size_t role_source_bytes,
+                                    const char *origin,size_t begin,size_t end);
 
 static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int op,
                                  DecisionDetails *d, const char **reason) {
@@ -17273,7 +17274,7 @@ static MdStatus chat_observation(const RequestContext *ctx, const MdJson *j, int
                              observation.predicate_source.end-observation.predicate_source.begin);
         if (!statement[0] || !predicate[0] ||
             !write_conversation_event(d,"近況","状態",observation.state,predicate,
-                                      statement,NULL,NULL,&observation,ctx->oid,begin,end))
+                                      statement,NULL,NULL,&observation,NULL,0u,ctx->oid,begin,end))
             return MD_ERROR;
         d->locale = j->nodes[lang].text;
         d->observation_begin = begin;
@@ -17495,11 +17496,14 @@ static MdStatus recent_conversation_report(const RequestContext *ctx, Conversati
 static bool write_conversation_event(DecisionDetails *details,const char *act,const char *kind,
                                      const char *topic,const char *focus,const char *statement,
                                      const char *reply_focus,const MdLanguageInteraction *interaction,
-                                     const MdLanguageObservation *observation,const char *origin,
-                                     size_t begin,size_t end)
+                                     const MdLanguageObservation *observation,
+                                     const char *role_source,size_t role_source_bytes,
+                                     const char *origin,size_t begin,size_t end)
 {
     if (!details || !act || !*act || !kind || !*kind || !topic || !*topic || !focus || !*focus ||
-        !statement || !*statement || !origin || begin>=end || (interaction && observation)) return false;
+        !statement || !*statement || !origin || begin>=end || (interaction && observation) ||
+        (interaction && interaction->role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) ||
+        (interaction && interaction->role_count && (!role_source || !role_source_bytes))) return false;
     MdWriter w={details->quote,0,sizeof details->quote,true};
     md_write(&w,"{\"種別\":\"会話\",\"発話行為\":");
     md_quote_n(&w,act,strlen(act));
@@ -17525,6 +17529,28 @@ static bool write_conversation_event(DecisionDetails *details,const char *act,co
         md_write(&w,negative ? ",\"否定\":true" : ",\"否定\":false");
     }
     if (interaction) {
+        if (interaction->predicate_id && interaction->role_count) {
+            md_write(&w,",\"述語ID\":");
+            md_quote_n(&w,interaction->predicate_id,strlen(interaction->predicate_id));
+        }
+        if (interaction->role_count) {
+            md_write(&w,",\"意味役割\":[");
+            for (size_t i=0;i<interaction->role_count;++i) {
+                const MdLanguageEventRole *role=&interaction->roles[i];
+                const char *name=md_language_semantic_role_name(role->role);
+                if (!name || role->source.begin>=role->source.end ||
+                    role->source.end>role_source_bytes) return false;
+                if (i) md_write(&w,",");
+                md_write(&w,"{\"役割\":");
+                md_quote_n(&w,name,strlen(name));
+                md_write(&w,",\"値\":");
+                md_quote_n(&w,role_source+role->source.begin,role->source.end-role->source.begin);
+                md_write(&w,",\"位置\":");
+                dialogue_position(&w,role->source.begin,role->source.end);
+                md_write(&w,"}");
+            }
+            md_write(&w,"]");
+        }
         md_write(&w,interaction->ability ? ",\"能力\":true" : ",\"能力\":false");
         if (interaction->time) {
             md_write(&w,",\"時点\":");
@@ -17604,14 +17630,14 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
         }
         *reason="CHAT_ACTIVITY";
         return write_conversation_event(d,"活動","活動",topic,focus_text,excerpt,reply_focus,
-                                        &act,NULL,ctx->oid,begin,end) ? MD_OK : MD_ERROR;
+                                        &act,NULL,source,source_bytes,ctx->oid,begin,end) ? MD_OK : MD_ERROR;
     }
     if (act.kind == MD_LANGUAGE_INTERACTION_LISTEN && report.judgment) {
         use_judgment(d,report.judgment);
         *reason="CHAT_CONTINUED";
         return write_conversation_event(d,"活動",report.activity ? "活動" : "状態",
                                         report.excerpt,report.excerpt,report.excerpt,NULL,NULL,NULL,
-                                        report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
+                                        NULL,0u,report.origin,report.begin,report.end) ? MD_OK : MD_ERROR;
     }
 
     const char *prompt;
