@@ -2660,8 +2660,10 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
                                                const char *presentation_locale,
                                                const MdInputContext *previous_context, MdInput *input) {
     MdInputProfile profile=md_input_profile(grammar);
-    if (profile.natural_text && !structured && !previous_context)
+    if (profile.natural_text && !structured && !previous_context) {
         profile.surface.contextual_dialogue_answers=false;
+        profile.surface.contextual_surface_questions=false;
+    }
     if (profile.language.interaction_activity)
         profile.surface.language_options=&profile.language;
     if (profile.natural_text && !structured && source && n && n <= MD_TEXT_LIMIT &&

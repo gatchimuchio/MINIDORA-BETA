@@ -12709,8 +12709,9 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
                                       MdSurfaceDocument *out)
 {
     if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT) return false;
-    if (profile.contextual_surface_questions &&
-        contextual_question_surface(text,bytes,&profile,out)) return true;
+    MdSurfaceDocument contextual={0};
+    bool has_contextual=profile.contextual_surface_questions &&
+        contextual_question_surface(text,bytes,&profile,&contextual);
     SurfaceWorkspace *workspace=calloc(1,sizeof *workspace);
     if (!workspace) return false;
     MdSurfaceDocument *candidate=&workspace->candidate;
@@ -12729,6 +12730,10 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
             surface_consider_candidate(candidate,bytes,selection,&profile);
     }
     bool selected=surface_selection_finish(out,selection);
+    if (!selected && has_contextual) {
+        *out=contextual;
+        selected=true;
+    }
     free(workspace);
     return selected;
 }
@@ -12741,8 +12746,9 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
 
-    if (profile.contextual_surface_questions &&
-        contextual_question_surface(text,bytes,&profile,out)) return true;
+    MdSurfaceDocument contextual={0};
+    bool has_contextual=profile.contextual_surface_questions &&
+        contextual_question_surface(text,bytes,&profile,&contextual);
     SurfaceWorkspace *workspace=calloc(1,sizeof *workspace);
     if (!workspace) return false;
     MdSurfaceDocument *candidate=&workspace->candidate;
@@ -12765,6 +12771,10 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
             surface_consider_parser(c70_legacy_capabilities[i].parse,text,bytes,
                                     selection,&profile);
     bool selected=surface_selection_finish(out,selection);
+    if (!selected && has_contextual) {
+        *out=contextual;
+        selected=true;
+    }
     free(workspace);
     return selected;
 }
