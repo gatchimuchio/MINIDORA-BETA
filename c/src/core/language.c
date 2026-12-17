@@ -4711,8 +4711,18 @@ static bool opaque_english_predicate(Slice word) {
 }
 
 static unsigned opaque_english_verb_forms(Slice word) {
-    return english_inflection_matches(word,0u,sizeof verb_inflections/sizeof *verb_inflections,
-                                      false,ENGLISH_INFLECTION_ALL,NULL);
+    unsigned forms=english_inflection_matches(word,0u,sizeof verb_inflections/sizeof *verb_inflections,
+                                               false,ENGLISH_INFLECTION_ALL,NULL);
+    if (forms) return forms;
+    bool plural=false;
+    MdSenseSet nominal=noun_readings(word,true,true,NUMBER_UNSPECIFIED,&plural);
+    if (nominal.count || nominal.incomplete) return 0u;
+    if (folded_ending(word,"ied") || folded_ending(word,"ed"))
+        return ENGLISH_INFLECTION_PAST_SIMPLE|ENGLISH_INFLECTION_PARTICIPLE;
+    if (folded_ending(word,"ing")) return ENGLISH_INFLECTION_PROGRESSIVE;
+    if (folded_ending(word,"ies") || folded_ending(word,"es") || folded_ending(word,"s"))
+        return ENGLISH_INFLECTION_THIRD_PERSON;
+    return ENGLISH_INFLECTION_BASE;
 }
 
 static bool opaque_english_finite_tense(Slice word, const Entity *subject, Tense *tense) {
