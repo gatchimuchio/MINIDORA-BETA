@@ -479,6 +479,7 @@ typedef struct {
     const Verb *verb;
     const char *site_link;
     const char *passive_participle;
+    bool passive_voice;
     const char *topic_location_particle, *location_marker;
     Slice finite_surface;
     Slice lexical_verb_surface;
@@ -2585,7 +2586,7 @@ static unsigned contextual_omission_evidence(const Clause *clause, unsigned *mis
 
 static unsigned clause_choice_missing(const Clause *clause) {
     unsigned absent = missing_roles(clause);
-    return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !clause->passive_participle &&
+    return (clause->mood != DIRECTIVE && !ambient_clause(clause) && !clause->passive_voice &&
             !present(&clause->subject) ? 1u : 0u) +
            ((absent & ARG_DIRECT) ? 1u : 0u) + ((absent & ~ARG_DIRECT) ? 1u : 0u);
 }
@@ -2705,7 +2706,8 @@ static bool same_clause_candidate(const Clause *a, const Clause *b) {
         }
         if (!found) return false;
     }
-    return same_optional_text(a->site_link,b->site_link) &&
+    return a->passive_voice == b->passive_voice &&
+           same_optional_text(a->site_link,b->site_link) &&
            same_optional_text(a->passive_participle,b->passive_participle) &&
            same_optional_text(a->topic_location_particle,b->topic_location_particle) &&
            same_optional_text(a->location_marker,b->location_marker) &&
@@ -3701,6 +3703,7 @@ static bool parse_english_verb(Slice *tokens, size_t n, bool question, const Cla
                 present(&trial.object) || !participle) continue;
             trial.object = trial.subject;
             trial.subject = (Entity){0};
+            trial.passive_voice = true;
             trial.passive_participle = participle;
             if (!passive_progressive) trial.progressive = false;
             if (trial.interaction_activity) trial.interaction_subject = (Slice){0};
@@ -4031,7 +4034,7 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
                                   unbound_japanese_argument_options(particles,count,p) : p->role;
         unsigned role = c->unbound_predicate_arguments ? unbound_japanese_argument_role(possible_roles) :
                         (c->place ? ARG_DESTINATION : frame.roles) & p->role;
-        if (c->passive_participle && p->japanese) {
+        if (c->passive_voice && p->japanese) {
             if (!strcmp(p->japanese,"を")) continue;
             if (!strcmp(p->japanese,"によって")) role = ARG_SUBJECT;
             else if (!strcmp(p->japanese,"に")) {
@@ -4122,13 +4125,13 @@ static bool japanese_arguments(Slice s, Clause *c) {
 static bool japanese_participants(Slice s, const Clause *shared, Clause *c) {
     static const char *const markers[] = {"は","が"};
     s = trim(s);
-    if (c->passive_participle) {
+    if (c->passive_voice) {
         if (!japanese_arguments(s,c)) return false;
         return present(&c->object) && clause_roles_match(c) && locative_uncontested(c);
     }
     if (c->semantic_roles) {
         if (!japanese_arguments(s,c)) return false;
-        if (shared && c->mood == STATEMENT && !c->passive_participle && !present(&c->subject))
+        if (shared && c->mood == STATEMENT && !c->passive_voice && !present(&c->subject))
             c->subject = shared->subject;
         return clause_roles_match(c) && locative_uncontested(c);
     }
@@ -4265,6 +4268,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     if (passive_voice) {
                         if (c.ability || c.mood == DIRECTIVE ||
                             !japanese_passive_verb(&passive_verb,passive_lemma,c.verb)) continue;
+                        c.passive_voice = true;
                         c.passive_participle = english_participle(c.verb);
                         if (!c.passive_participle) continue;
                     }
@@ -4354,7 +4358,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     c.perfect = true;
                     c.progressive = false;
                 }
-                if (!c.passive_participle && c.verb && c.progressive && c.verbal_kind == VERBAL_SIMPLE &&
+                if (!c.passive_voice && c.verb && c.progressive && c.verbal_kind == VERBAL_SIMPLE &&
                     !(c.verb->flags & VB_ACTIVITY)) continue;
                 if ((c.time == TIME_YET && !c.negative) ||
                     (c.progressive && c.negative && c.verbal_kind != VERBAL_RESULT_STATE &&
@@ -4703,7 +4707,7 @@ static bool simple_asserted_event(const SentenceNode *node, Tense tense) {
 }
 
 static const Entity *clause_topic(const Clause *clause) {
-    return clause->passive_participle && present(&clause->object) ? &clause->object : &clause->subject;
+    return clause->passive_voice && present(&clause->object) ? &clause->object : &clause->subject;
 }
 
 /* Only a completed past event establishes past sequence tense. */
@@ -5008,6 +5012,53 @@ static bool opaque_japanese_progressive(Slice surface, Tense *tense, bool *negat
     return false;
 }
 
+static bool opaque_same_verb_frame(const Verb *left, const Verb *right);
+
+static bool opaque_japanese_passive_form(Slice surface, const MdLanguageOptions *options,
+                                         const Verb **matched, bool *ambiguous) {
+    Clause grammar=opaque_grammar(options);
+    size_t count=0u;
+    const Verb *inventory=clause_verbs(&grammar,&count);
+    bool active=false, passive=false;
+    const Verb *winner=NULL;
+    Verb winner_frame={0};
+    *matched=NULL;
+    *ambiguous=false;
+    for (size_t i=0u;i<count;++i) {
+        const Verb *verb=&inventory[i];
+        if (!verb_available(&grammar,verb,false)) continue;
+        size_t active_match=md_language_japanese_verb_prefix(surface.text,surface.bytes,verb->ja,
+                                    verb->conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE);
+        if (active_match==surface.bytes) active=true;
+        Clause candidate=grammar;
+        candidate.verb=verb;
+        if (!(verb_argument_frame(&candidate).roles&ARG_DIRECT)) continue;
+        Verb inflected={0};
+        char lemma[128];
+        if (!japanese_passive_verb(&inflected,lemma,verb) ||
+            md_language_japanese_verb_prefix(surface.text,surface.bytes,inflected.ja,
+                inflected.conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE)!=surface.bytes) continue;
+        if (verb->conjugation==V_ICHIDAN || verb->conjugation==V_KURU) {
+            *ambiguous=true;
+            return false;
+        }
+        Verb frame=verb_argument_frame(&candidate);
+        if (winner) {
+            if (!opaque_same_verb_frame(&winner_frame,&frame)) {
+                *ambiguous=true;
+                return false;
+            }
+        } else {
+            winner=verb;
+            winner_frame=frame;
+        }
+        passive=true;
+    }
+    if (active && passive) *ambiguous=true;
+    if (passive && !*ambiguous) *matched=winner;
+    return passive && !*ambiguous;
+}
+
 static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
     static const Verb slots = {.roles=ARG_DIRECT};
     static const struct { const char *ending; Tense tense; bool negative; } finite[] = {
@@ -5048,7 +5099,11 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
 
         Clause clause = opaque_grammar(options);
         clause.source_english = false;
-        clause.verb = &slots;
+        bool ambiguous_voice=false;
+        const Verb *passive_frame=NULL;
+        clause.passive_voice=opaque_japanese_passive_form(verb,options,&passive_frame,&ambiguous_voice);
+        if (ambiguous_voice) return false;
+        clause.verb = clause.passive_voice ? passive_frame : &slots;
         clause.mood = directive ? DIRECTIVE : STATEMENT;
         clause.opaque_predicate=verb;
         clause.lexical_verb_surface=verb;
@@ -5061,7 +5116,7 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         if ((!prefix.bytes && !options->semantic_roles &&
              (!options->interaction_activity || directive)) ||
             !japanese_arguments(prefix,&clause)) continue;
-        if (!directive && !present(&clause.subject) &&
+        if (!directive && !present(&clause.subject) && !clause.passive_voice &&
             !((options->interaction_activity || options->semantic_roles) &&
               (!prefix.bytes || present(&clause.object) || present(&clause.location) || present(&clause.site) ||
                clause.argument_count))) continue;
@@ -5363,7 +5418,7 @@ static bool sentence_tense_unambiguous(const Sentence *sentence, size_t index) {
 
 static bool sentence_unexpressed_agent(const Sentence *sentence) {
     for (size_t i = 0; i < sentence->count; ++i)
-        if (sentence->nodes[i].clause.passive_participle) return true;
+        if (sentence->nodes[i].clause.passive_voice) return true;
     return false;
 }
 
@@ -5581,7 +5636,7 @@ static bool topic_strands_link(const Clause *c) {
 static void english_arguments(MdWriter *w,const Clause *c,bool concise) {
     Verb frame = verb_argument_frame(c);
     const PredicateParts *parts = verb_parts(c->verb);
-    bool after_verb = !c->passive_participle && present(&c->object);
+    bool after_verb = !c->passive_voice && present(&c->object);
     bool separate = parts->separable && after_verb && c->object.head.pronoun != NULL;
     if (!separate)
         for (size_t i = 0; parts->before[i]; ++i) word_space(w,parts->before[i]);
@@ -5673,7 +5728,7 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
         if (c->negative) md_write(w,first && !o->polite ? "Do not " : "do not ");
         english_word(w,c->verb->en,first_verb);
         english_arguments(w,c,o->concise);
-    } else if (c->passive_participle) {
+    } else if (c->passive_voice) {
         bool question = c->mood == QUESTION;
         const char *aux = c->ability ? "can" : c->future_auxiliary ? "will" :
                           c->perfect ? c->tense == PAST ? "had" :
@@ -5806,7 +5861,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     Verb passive_verb = {0};
     char passive_lemma[128] = {0};
     const Verb *output_verb = c->verb;
-    if (c->passive_participle) {
+    if (c->passive_voice) {
         if (!c->verb || !present(&c->object) ||
             !japanese_passive_verb(&passive_verb,passive_lemma,c->verb)) {
             w->ok = false;
@@ -5822,7 +5877,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     }
     if (c->time) md_write(w,times[c->time].ja);
     if (c->time || (!temporal && c->tense == FUTURE)) md_write(w,"、");
-    if (c->passive_participle) {
+    if (c->passive_voice) {
         write_entity(w,&c->object,false,false,false,false);
         md_write(w,dependent_clause ? "が" : "は");
         if (present(&c->subject)) {
@@ -5843,7 +5898,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         linked_role(c) == ARG_DESTINATION && (frame.link_types & MD_SEM_ABSTRACT) &&
         !(frame.link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT));
     if (!abstract_destination) write_japanese_linked_argument(w,c);
-    if (present(&c->object) && !c->passive_participle) {
+    if (present(&c->object) && !c->passive_voice) {
         write_entity(w,&c->object,false,true,false,false);
         md_write(w,"を");
     }
@@ -5860,7 +5915,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     bool polite = o->polite && dependent < JOIN_IF;
     if (inflected_condition(dependent)) {
         Clause finite_clause = *c;
-        if (c->passive_participle) finite_clause.verb = output_verb;
+        if (c->passive_voice) finite_clause.verb = output_verb;
         if (!japanese_conditional(finite,&finite_clause,dependent,false)) w->ok = false;
         else md_write(w,finite);
     } else if (c->place) {
@@ -5891,7 +5946,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
                 md_write(w,finite);
             }
         } else {
-            if (c->passive_participle && c->ability) {
+            if (c->passive_voice && c->ability) {
                 if (!japanese_passive_ability(finite,c->verb,tense,c->negative,polite)) {
                     w->ok = false;
                     return;
@@ -5984,13 +6039,23 @@ static bool opaque_verb_matches(const Clause *clause, const Verb *verb) {
                 english_form_matches(verb,surface,ENGLISH_FORM_PAST_SIMPLE,false)) ||
                english_form_matches(verb,surface,ENGLISH_FORM_PROGRESSIVE,false) ||
                english_participle_matches(verb,surface);
-    return md_language_japanese_verb_prefix(surface.text,surface.bytes,verb->ja,
-              verb->conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE)==surface.bytes;
+    if (!clause->passive_voice)
+        return md_language_japanese_verb_prefix(surface.text,surface.bytes,verb->ja,
+                  verb->conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE)==surface.bytes;
+    Verb passive={0};
+    char lemma[128];
+    return japanese_passive_verb(&passive,lemma,verb) &&
+           md_language_japanese_verb_prefix(surface.text,surface.bytes,passive.ja,
+                  passive.conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE)==surface.bytes;
 }
 
 static bool opaque_candidate_clause(const Clause *source, const Verb *verb, Clause *out) {
     Clause trial=*source;
     trial.verb=verb;
+    if (trial.passive_voice) {
+        trial.passive_participle=english_participle(verb);
+        if (!trial.passive_participle) return false;
+    }
     Verb frame=verb_argument_frame(&trial);
     if (present(&trial.object) && !(frame.roles&ARG_DIRECT)) return false;
     if (present(&trial.site) && !(frame.roles&ARG_SITE)) return false;
@@ -6044,9 +6109,9 @@ static bool opaque_translation_clause(const Clause *source, bool target_english,
 
 static void write_opaque_translated_predicate(MdWriter *w, const Clause *clause,
                                                const MdLanguageOptions *options,
-                                               Join dependent, bool first) {
+                                               Join dependent, bool first, bool omit_subject) {
     Clause predicate=*clause;
-    predicate.object=(Entity){0};
+    if (!predicate.passive_voice) predicate.object=(Entity){0};
     predicate.location=(Entity){0};
     predicate.site=(Entity){0};
     predicate.argument_count=0u;
@@ -6062,10 +6127,12 @@ static void write_opaque_translated_predicate(MdWriter *w, const Clause *clause,
     predicate.location_marker=NULL;
     predicate.explicit_hypothesis=false;
     predicate.compose_dialogue=false;
-    if (options->english) write_english(w,&predicate,options,first,present(&predicate.subject));
+    if (options->english)
+        write_english(w,&predicate,options,first,
+                      predicate.passive_voice ? omit_subject : present(&predicate.subject));
     else {
         if (predicate.tense==FUTURE) predicate.tense=PRESENT;
-        write_japanese(w,&predicate,options,dependent,true);
+        write_japanese(w,&predicate,options,dependent,!predicate.passive_voice);
     }
 }
 
@@ -6078,23 +6145,39 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
     if (has_translation && english && !present(&translated.subject) &&
         translated.mood!=DIRECTIVE && !ambient_clause(&translated)) has_translation=false;
     const Clause *output=has_translation ? &translated : c;
+    bool passive=output->passive_voice;
     Slice predicate=c->opaque_predicate.bytes ? c->opaque_predicate : c->finite_surface;
     if (!predicate.bytes) { w->ok=false; return; }
     if (english) {
-        if (present(&c->subject) && !omit_subject) {
+        if (!passive && present(&c->subject) && !omit_subject) {
             write_opaque_entity(w,&c->subject,true,false,first,o->concise,mark_untranslated);
             md_write(w," ");
         }
         if (has_translation) {
-            bool predicate_first=first && (!present(&c->subject) || omit_subject);
-            write_opaque_translated_predicate(w,output,o,dependent,predicate_first);
+            bool predicate_first=passive || !present(&c->subject) || omit_subject ? first : false;
+            write_opaque_translated_predicate(w,output,o,dependent,predicate_first,omit_subject);
+        } else if (passive) {
+            if (present(&c->object)) {
+                write_opaque_entity(w,&c->object,true,false,first,o->concise,mark_untranslated);
+                md_write(w," ");
+            }
+            if (mark_untranslated) {
+                md_write(w,"[untranslated predicate: “");
+                write_slice(w,predicate);
+                md_write(w,"”]");
+            } else write_slice(w,predicate);
+            if (present(&c->subject)) {
+                word_space(w,"by");
+                md_write(w," ");
+                write_opaque_entity(w,&c->subject,true,true,false,o->concise,mark_untranslated);
+            }
         } else if (mark_untranslated) {
             md_write(w,c->mood == DIRECTIVE ? "[untranslated command: “" :
                                                  "[untranslated predicate: “");
             write_slice(w,predicate);
             md_write(w,"”]");
         } else write_slice(w,predicate);
-        if (present(&c->object)) {
+        if (present(&c->object) && !passive) {
             md_write(w," ");
             write_opaque_entity(w,&c->object,true,true,false,o->concise,mark_untranslated);
         }
@@ -6113,10 +6196,22 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
             md_write(w,"、");
             first_field=false;
         }
-        if (present(&c->subject) && !omit_subject) {
+        if (!passive && present(&c->subject) && !omit_subject) {
             write_opaque_entity(w,&c->subject,false,false,false,o->concise,mark_untranslated);
             md_write(w,dependent >= JOIN_IF ? "が" : "は");
             first_field=false;
+        }
+        if (passive && !has_translation) {
+            if (present(&c->object)) {
+                write_opaque_entity(w,&c->object,false,false,false,o->concise,mark_untranslated);
+                md_write(w,dependent >= JOIN_IF ? "が" : "は");
+                first_field=false;
+            }
+            if (present(&c->subject)) {
+                write_opaque_entity(w,&c->subject,false,false,false,o->concise,mark_untranslated);
+                md_write(w,"によって");
+                first_field=false;
+            }
         }
         if (present(&c->site)) {
             if (c->locative == LOCATIVE_SITE) md_write(w,"そこ");
@@ -6128,7 +6223,7 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
             write_japanese_linked_argument(w,output);
             first_field=false;
         }
-        if (present(&c->object)) {
+        if (present(&c->object) && !passive) {
             write_opaque_entity(w,&c->object,false,true,false,o->concise,mark_untranslated);
             md_write(w,"を");
             first_field=false;
@@ -6169,7 +6264,7 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
         md_write(w,times[c->time].en);
     }
     if (!english && has_translation) {
-        write_opaque_translated_predicate(w,output,o,dependent,false);
+        write_opaque_translated_predicate(w,output,o,dependent,false,omit_subject);
     } else if (!english && mark_untranslated) {
         md_write(w,c->mood == DIRECTIVE ? "（未訳の命令：「" :
                                              "（未訳の述語：「");
@@ -6484,7 +6579,7 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
             }
         }
     }
-    if (clause->passive_participle && present(&clause->object)) {
+    if (clause->passive_voice && present(&clause->object)) {
         for (size_t i = 0; i < discourse->count; ++i) {
             Referent *referent = &discourse->items[i];
             if (same_referent(&referent->entity,&clause->object,discourse->identity))
@@ -6594,7 +6689,7 @@ static bool asserted_branch(const Sentence *sentence, size_t index) {
     if (node->join == JOIN_NONE)
         return node->mood == STATEMENT && !c->ambiguous_tense && !c->negative &&
                c->tense != FUTURE && !c->ability &&
-               (!c->passive_participle || present(&c->object));
+               (!c->passive_voice || present(&c->object));
     return factual_relation(sentence,node) && asserted_branch(sentence,node->first) &&
            asserted_branch(sentence,node->second);
 }
@@ -7302,7 +7397,7 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     unsigned link = linked_role(clause);
     size_t slot_count = 3u, omitted_count = 0u;
     unsigned missing = 0u, required = 0u;
-    if (clause->mood != DIRECTIVE && !ambient_clause(clause) && !clause->passive_participle &&
+    if (clause->mood != DIRECTIVE && !ambient_clause(clause) && !clause->passive_voice &&
         !present(slots[0])) {
         missing |= 1u;
         required |= 1u;
@@ -7675,6 +7770,7 @@ static bool choose_unexpressed_agent(SentenceNode *node, Entity **roles, const R
     for (size_t i = 0; i < sizeof(verb_aspects)/sizeof(*verb_aspects); ++i)
         if (verb_aspects[i].english_state && !strcmp(verb_aspects[i].english_state,participle))
             return false;
+    node->clause.passive_voice = true;
     node->clause.passive_participle = participle;
     return true;
 }
@@ -7830,7 +7926,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     const Entity *subject = roles[0];
     for (size_t role = 0; role < role_count; ++role) {
         Entity *entity = roles[role];
-        if (role == 0u && c->passive_participle && !present(entity)) continue;
+        if (role == 0u && c->passive_voice && !present(entity)) continue;
         const size_t nominal_count = entity_nominal_count(entity);
         for (size_t term = nominal_count; term-- > 1u;) {
             Entity anchor = entity_suffix(entity,term);
@@ -11771,7 +11867,7 @@ static MdLanguageStatus language_generate_validated(MdLanguageOperation operatio
             (!options->keep_source_language || prior_english) &&
             (piece->leading_link == MD_LANGUAGE_LINK_AND || piece->leading_link == MD_LANGUAGE_LINK_THEN) &&
             root->join == JOIN_NONE && prior_topic && present(&root->clause.subject) &&
-            root->mood == STATEMENT && !root->clause.passive_participle &&
+            root->mood == STATEMENT && !root->clause.passive_voice &&
             !root->clause.fronted_site && !root->clause.site_topic && !english_fronted_link(&root->clause) &&
             same_referent(&prior_topic_copy,&root->clause.subject,reference_identity(&used))) {
             omit_subject = true;
