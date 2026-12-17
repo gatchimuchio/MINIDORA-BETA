@@ -5972,7 +5972,8 @@ static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *opti
     return parsed;
 }
 
-enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
+enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32,
+       REFERENT_LABEL_BYTES = 256 };
 typedef struct {
     Entity entity;
     MdChatSpan source, place_source;
@@ -5981,6 +5982,7 @@ typedef struct {
 } Referent;
 struct MdLanguageDiscourse {
     Referent items[REFERENT_LIMIT];
+    char external_labels[REFERENT_LIMIT][REFERENT_LABEL_BYTES];
     size_t count;
     MdChatSpan source;
     bool english, saturated, sequence_event, sequence_subject_valid, ambiguous_place;
@@ -6208,6 +6210,67 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
                 referent->subject = false;
         }
     }
+}
+
+static unsigned discourse_role_argument(MdLanguageSemanticRole role) {
+    switch (role) {
+    case MD_LANGUAGE_ROLE_SUBJECT: return ARG_SUBJECT;
+    case MD_LANGUAGE_ROLE_OBJECT: return ARG_DIRECT;
+    case MD_LANGUAGE_ROLE_RECIPIENT: return ARG_RECIPIENT;
+    case MD_LANGUAGE_ROLE_DESTINATION: return ARG_DESTINATION;
+    case MD_LANGUAGE_ROLE_COUNTERPART: return ARG_INTERLOCUTOR;
+    case MD_LANGUAGE_ROLE_SOURCE: return ARG_SOURCE;
+    case MD_LANGUAGE_ROLE_LOCATION: return ARG_SITE;
+    case MD_LANGUAGE_ROLE_REASON: return ARG_REASON;
+    case MD_LANGUAGE_ROLE_TOPIC: return ARG_TOPIC;
+    case MD_LANGUAGE_ROLE_UNRESOLVED:
+    case MD_LANGUAGE_ROLE_TIME: return 0u;
+    }
+    return 0u;
+}
+
+MdLanguageDiscourse *md_language_discourse_open(void) {
+    Discourse *discourse=calloc(1u,sizeof *discourse);
+    if (discourse) discourse->identity=IDENTITY_DESCRIPTION;
+    return discourse;
+}
+
+void md_language_discourse_close(MdLanguageDiscourse *discourse) {
+    free(discourse);
+}
+
+bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
+                                         const char *value,size_t bytes,
+                                         MdLanguageSemanticRole role) {
+    if (!discourse || !value || !bytes || bytes>=REFERENT_LABEL_BYTES ||
+        memchr(value,'\0',bytes) || !md_utf8_valid(value,bytes))
+        return false;
+    unsigned argument=discourse_role_argument(role);
+    if (!argument) return false;
+    Entity entity={.head={.surface=slice(value,bytes),.name=slice(value,bytes),.opaque=true,.held_label=true,
+                          .unresolved_term=true},.source=slice(value,bytes)};
+    bool existing=false;
+    for (size_t i=0;i<discourse->count;++i) {
+        if (same_referent(&discourse->items[i].entity,&entity,discourse->identity)) {
+            existing=true;
+            break;
+        }
+    }
+    if (!existing && discourse->count>=REFERENT_LIMIT) return false;
+    if (!existing) {
+        char *label=discourse->external_labels[discourse->count];
+        memcpy(label,value,bytes);
+        label[bytes]='\0';
+        entity.head.surface=slice(label,bytes);
+        entity.head.name=slice(label,bytes);
+        entity.source=slice(label,bytes);
+    }
+    remember_referent(discourse,&entity,argument,0u,false,false);
+    return !discourse->saturated;
+}
+
+void md_language_discourse_anchor(MdLanguageDiscourse *discourse,size_t source_begin) {
+    if (discourse) discourse->source=(MdChatSpan){source_begin,source_begin};
 }
 
 static bool asserted_join(Join join) {
@@ -11338,7 +11401,7 @@ static MdLanguageStatus language_generate_validated(MdLanguageOperation operatio
     size_t total = 0;
     size_t role_edit_matches=0;
     bool heading = false;
-    Discourse discourse = {0};
+    Discourse discourse = options->discourse_context ? *options->discourse_context : (Discourse){0};
     for (size_t i = 0; i < sentences.count; ++i) {
         MdLanguagePiece *piece = &out->pieces[out->count];
         piece->source = sentences.spans[i];

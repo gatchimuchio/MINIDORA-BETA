@@ -42,6 +42,7 @@
 static int field(const MdJson *j, int obj, const char *key);
 static bool str_is(const MdJson *j, int i, const char *s);
 static bool nonempty_string(const MdJson *j, int i);
+static int conversation_report_body(const MdJson *j);
 typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
 
 static bool contextual_answer_text(MdKnowledge *knowledge,const char *statement,size_t statement_bytes,
@@ -14119,6 +14120,96 @@ static MdLanguageOptions chat_language_options(const RequestContext *ctx, const 
     return options;
 }
 
+static bool stored_semantic_role(const MdJson *j,int node,MdLanguageSemanticRole *out) {
+    if (!nonempty_string(j,node) || !out) return false;
+    const char *name=j->nodes[node].text;
+    size_t bytes=j->nodes[node].text_len;
+    for (MdLanguageSemanticRole role=MD_LANGUAGE_ROLE_SUBJECT;
+         role<=MD_LANGUAGE_ROLE_TIME;role++) {
+        const char *canonical=md_language_semantic_role_name(role);
+        if (canonical && strlen(canonical)==bytes && !memcmp(name,canonical,bytes)) {
+            *out=role;
+            return true;
+        }
+    }
+    return false;
+}
+
+static MdStatus chat_language_history_discourse(const RequestContext *ctx,const ChatSource *source,
+                                                DecisionDetails *details,
+                                                MdLanguageDiscourse **out) {
+    *out=NULL;
+    if (!source || !source->text || source->begin>=source->end || source->end>source->length)
+        return MD_OK;
+    int source_language=md_language_locale_hint(source->text+source->begin,source->end-source->begin);
+    if (source_language<0) return MD_OK;
+    const char *locale=source_language ? "en" : "ja";
+    MdLanguageDiscourse *discourse=md_language_discourse_open();
+    if (!discourse) return MD_ERROR;
+    size_t visible=ctx->count<ctx->turn ? ctx->count : ctx->turn ? ctx->turn-1u : 0u;
+    bool populated=false, full=false;
+    for (size_t at=visible;at>0u && !full;--at) {
+        const MdRecorded *record=&ctx->records[at-1u];
+        if (record->topic_break) break;
+        if (!record->active || record->cancelled || record->kind!=MD_SAVE_JUDGMENT) continue;
+        const char *wire=presented_judgment_wire(record);
+        if (!wire) continue;
+        MdJson saved;
+        if (!md_json_parse(&saved,wire,strlen(wire)) || !header(&saved,"判断",record->id,ctx->scope)) {
+            md_language_discourse_close(discourse);
+            return MD_ERROR;
+        }
+        int body=conversation_report_body(&saved);
+        if (body==-2) break;
+        if (body<0 || !str_is(&saved,field(&saved,body,"理由"),"CHAT_ACTIVITY")) continue;
+        int display=field(&saved,body,"表示制約");
+        if (!str_is(&saved,field(&saved,display,"言語"),locale)) continue;
+        int blocks=field(&saved,body,"成果ブロック");
+        if (!kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) continue;
+        int event=saved.nodes[blocks].child;
+        if (!str_is(&saved,field(&saved,event,"種別"),"会話")) continue;
+        int description=field(&saved,event,"会話記述");
+        int roles=field(&saved,description,"意味役割");
+        if (!kind(&saved,roles,MD_JSON_ARRAY) || saved.nodes[roles].child<0) continue;
+
+        bool valid=true;
+        for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
+            MdLanguageSemanticRole role;
+            if (!kind(&saved,item,MD_JSON_OBJECT) ||
+                !stored_semantic_role(&saved,field(&saved,item,"役割"),&role) ||
+                !nonempty_string(&saved,field(&saved,item,"値"))) {
+                valid=false;
+                break;
+            }
+        }
+        if (!valid) continue;
+
+        bool used_record=false;
+        for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
+            MdLanguageSemanticRole role;
+            (void)stored_semantic_role(&saved,field(&saved,item,"役割"),&role);
+            if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
+            const MdJsonNode *value=&saved.nodes[field(&saved,item,"値")];
+            if (!md_language_discourse_remember_role(discourse,value->text,value->text_len,role)) {
+                full=true;
+                break;
+            }
+            used_record=true;
+        }
+        if (used_record) {
+            use_judgment(details,record->id);
+            populated=true;
+        }
+    }
+    if (!populated) {
+        md_language_discourse_close(discourse);
+        return MD_OK;
+    }
+    md_language_discourse_anchor(discourse,source->begin);
+    *out=discourse;
+    return MD_OK;
+}
+
 static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op, int target,
                                int display, MdLanguageOperation operation,
                                const MdLanguageRoleEdit *role_edit,
@@ -14349,8 +14440,23 @@ static MdStatus chat_language(const RequestContext *ctx, const MdJson *j, int op
     }
     if (locale) d->locale = locale;
     MdLanguageResult result = {0};
+    MdLanguageDiscourse *history_discourse=NULL;
+    MdLanguageOptions generation=options;
+    int source_language=md_language_locale_hint(source.text+source.begin,source.end-source.begin);
+    bool history_output_language=options.keep_source_language ||
+        (source_language>=0 && options.english==(source_language==1));
+    bool current_natural_source=ctx->natural_input && ctx->oid && source.id &&
+        !strcmp(source.id,ctx->oid) && options.discourse && options.cross_sentence_role_resolution &&
+        history_output_language &&
+        (operation==MD_LANGUAGE_TRANSLATE || operation==MD_LANGUAGE_REWRITE);
+    if (current_natural_source) {
+        MdStatus history_status=chat_language_history_discourse(ctx,&source,d,&history_discourse);
+        if (history_status!=MD_OK) return history_status;
+        if (history_discourse) generation.discourse_context=history_discourse;
+    }
     MdLanguageStatus status = source.length > MD_TEXT_LIMIT ? MD_LANGUAGE_LIMIT :
-        md_language_generate(operation,source.text,source.length,source.begin,source.end,&options,&result);
+        md_language_generate(operation,source.text,source.length,source.begin,source.end,&generation,&result);
+    md_language_discourse_close(history_discourse);
     if (status == MD_LANGUAGE_LIMIT) { *reason = "CHAT_RESOURCE_LIMIT"; return MD_OK; }
     if (status == MD_LANGUAGE_INVALID) { *reason = "CHAT_LANGUAGE_INPUT_INVALID"; return MD_OK; }
     if (status == MD_LANGUAGE_CONSTRAINT) { *reason = "CHAT_INPUT_CONSTRAINT_UNRESOLVED"; return MD_OK; }
