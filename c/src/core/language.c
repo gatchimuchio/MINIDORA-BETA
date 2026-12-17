@@ -463,6 +463,7 @@ static const ArgumentRelation argument_relations[] = {
     {ARG_INTERLOCUTOR,"with","と",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
     {ARG_INTERLOCUTOR,NULL,"に",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
     {ARG_SOURCE,"to","から",MD_SEM_PERSON|MD_SEM_ORGANIZATION},
+    {ARG_SOURCE,NULL,"によって",0},
     {ARG_DIRECT,NULL,"を",0},
     {ARG_DESTINATION|ARG_RECIPIENT,NULL,"に",0},
     {ARG_DESTINATION,NULL,"へ",0},
@@ -1687,6 +1688,42 @@ static const struct { const char *ending, *a, *i, *ta, *te, *e; } japanese_forms
     {"く","か","き","った","って","け"}
 };
 
+static bool japanese_passive_verb(Verb *out, char lemma[128], const Verb *verb) {
+    if (!out || !lemma || !verb || !verb->ja ||
+        (unsigned)verb->conjugation >= sizeof japanese_forms / sizeof *japanese_forms)
+        return false;
+    const char *ending = japanese_forms[verb->conjugation].ending;
+    const char *passive = "れる";
+    size_t verb_bytes = strlen(verb->ja), ending_bytes = strlen(ending);
+    if (verb->conjugation == V_SURU) {
+        ending = "する";
+        ending_bytes = strlen(ending);
+        passive = "される";
+    } else if (verb->conjugation == V_KURU) {
+        ending = "来る";
+        ending_bytes = strlen(ending);
+        passive = "来られる";
+    } else if (verb->conjugation == V_ICHIDAN) {
+        passive = "られる";
+    } else {
+        passive = NULL;
+    }
+    if (ending_bytes > verb_bytes ||
+        memcmp(verb->ja + verb_bytes - ending_bytes, ending, ending_bytes)) return false;
+    size_t stem_bytes = verb_bytes - ending_bytes;
+    const char *row = passive ? "" : japanese_forms[verb->conjugation].a;
+    size_t row_bytes = strlen(row), passive_bytes = passive ? strlen(passive) : strlen("れる");
+    if (stem_bytes + row_bytes + passive_bytes >= 128u) return false;
+    memcpy(lemma,verb->ja,stem_bytes);
+    memcpy(lemma + stem_bytes,row,row_bytes);
+    memcpy(lemma + stem_bytes + row_bytes,passive ? passive : "れる",passive_bytes);
+    lemma[stem_bytes + row_bytes + passive_bytes] = '\0';
+    *out = *verb;
+    out->ja = lemma;
+    out->conjugation = V_ICHIDAN;
+    return true;
+}
+
 static void japanese_finite(char out[96], const Verb *verb, Tense tense, bool neg, bool polite, Mood mood) {
     MdWriter w = {out,0,96,true};
     const char *ending = japanese_forms[verb->conjugation].ending;
@@ -2185,6 +2222,19 @@ static void japanese_ability(char out[96], const Verb *verb, bool neg, bool poli
     MdWriter writer = {out,base.bytes,96,true};
     if (!compound) md_write(&writer,"ことが");
     md_write(&writer,neg ? polite ? "できません" : "できない" : polite ? "できます" : "できる");
+}
+
+static bool japanese_passive_ability(char out[96], const Verb *verb, Tense tense,
+                                     bool neg, bool polite) {
+    Verb passive = {0}, ability = {.ja="できる",.conjugation=V_ICHIDAN};
+    char lemma[128], ending[96];
+    if (!japanese_passive_verb(&passive,lemma,verb)) return false;
+    japanese_finite(ending,&ability,tense,neg,polite,STATEMENT);
+    MdWriter writer = {out,0,96,true};
+    md_write(&writer,passive.ja);
+    md_write(&writer,"ことが");
+    md_write(&writer,ending);
+    return writer.ok;
 }
 
 static bool inflected_condition(Join form) { return form == FORM_TARA || form == FORM_BA; }
@@ -3981,6 +4031,17 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
                                   unbound_japanese_argument_options(particles,count,p) : p->role;
         unsigned role = c->unbound_predicate_arguments ? unbound_japanese_argument_role(possible_roles) :
                         (c->place ? ARG_DESTINATION : frame.roles) & p->role;
+        if (c->passive_participle && p->japanese) {
+            if (!strcmp(p->japanese,"を")) continue;
+            if (!strcmp(p->japanese,"によって")) role = ARG_SUBJECT;
+            else if (!strcmp(p->japanese,"に")) {
+                if (frame.roles & (ARG_DESTINATION|ARG_RECIPIENT|ARG_INTERLOCUTOR)) continue;
+                role = ARG_SUBJECT;
+            } else if ((p->role & ARG_SUBJECT) &&
+                       (!strcmp(p->japanese,"は") || !strcmp(p->japanese,"が"))) {
+                role = ARG_DIRECT;
+            }
+        }
         if (p->japanese && !strcmp(p->japanese,"へ") && c->verb &&
             (frame.roles & ARG_RECIPIENT) && !(frame.roles & ARG_DESTINATION))
             role = ARG_RECIPIENT;
@@ -3989,7 +4050,7 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
         if (site) {
             if (present(&c->site) || c->locative == LOCATIVE_SITE) continue;
             role = ARG_SITE;
-        } else if (c->semantic_roles && p->role == ARG_SUBJECT) {
+        } else if (c->semantic_roles && p->role == ARG_SUBJECT && role == ARG_SUBJECT) {
             if (present(&c->subject) || c->mood == DIRECTIVE) continue;
             role = ARG_SUBJECT;
         } else if (!role ||
@@ -4061,9 +4122,14 @@ static bool japanese_arguments(Slice s, Clause *c) {
 static bool japanese_participants(Slice s, const Clause *shared, Clause *c) {
     static const char *const markers[] = {"は","が"};
     s = trim(s);
+    if (c->passive_participle) {
+        if (!japanese_arguments(s,c)) return false;
+        return present(&c->object) && clause_roles_match(c) && locative_uncontested(c);
+    }
     if (c->semantic_roles) {
         if (!japanese_arguments(s,c)) return false;
-        if (shared && c->mood == STATEMENT && !present(&c->subject)) c->subject = shared->subject;
+        if (shared && c->mood == STATEMENT && !c->passive_participle && !present(&c->subject))
+            c->subject = shared->subject;
         return clause_roles_match(c) && locative_uncontested(c);
     }
     if (c->mood == DIRECTIVE) return japanese_arguments(s,c);
@@ -4154,12 +4220,23 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 !state_word(slice(predicates[entry].en,strlen(predicates[entry].en)))) continue;
             unsigned forms = verb && o->aspectual ? 40u :
                              verb && o->semantic_roles ? 24u : verb && !question ? 10u : 8u;
+            unsigned voices = 1u;
+            if (verb) {
+                Clause probe = clause_from_language_options(o);
+                probe.verb = verb;
+                if ((verb_argument_frame(&probe).roles & ARG_DIRECT) && english_participle(verb))
+                    voices = 2u;
+            }
             for (unsigned form = 0; form < forms; ++form) {
                 if (form >= 24u && form < 32u) continue;
                 if ((form & 8u) && (question || form >= 10u)) continue;
                 if ((form & 16u) && (form & 2u)) continue;
                 if (inflected && ((form & 10u) || (dependent == FORM_BA && (form & 4u)))) continue;
+                for (unsigned voice = 0; voice < voices; ++voice) {
                 Clause c = clause_from_language_options(o);
+                Verb passive_verb = {0};
+                char passive_lemma[128] = {0};
+                bool passive_voice = voice != 0u;
                 c.explicit_hypothesis = hypothetical;
                 c.state_aspect = (PredicativeAspect)(candidate/n);
                 if (position) {
@@ -4185,6 +4262,12 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     if (!verb_available(&c,c.verb,false) ||
                         (ambient_clause(&c) && (c.mood == DIRECTIVE || c.ability)) ||
                         ((verb->flags & VB_VERBAL_NEW) && !c.progressive)) continue;
+                    if (passive_voice) {
+                        if (c.ability || c.mood == DIRECTIVE ||
+                            !japanese_passive_verb(&passive_verb,passive_lemma,c.verb)) continue;
+                        c.passive_participle = english_participle(c.verb);
+                        if (!c.passive_participle) continue;
+                    }
                     if (c.verbal_aspect && c.mood != DIRECTIVE && !c.ability) {
                         VerbalAspect lexical = verb_aspect(verb)->aspect;
                         if (c.progressive || lexical == VERBAL_DURATIVE_STATE)
@@ -4205,12 +4288,15 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                 }
 
                 if (inflected) {
-                    if (c.mood != STATEMENT || !japanese_conditional(finite,&c,dependent,polite)) continue;
+                    Clause finite_clause = c;
+                    if (passive_voice) finite_clause.verb = &passive_verb;
+                    if (c.mood != STATEMENT || !japanese_conditional(finite,&finite_clause,dependent,polite)) continue;
                     ending = finite;
                 } else if (c.verb) {
-                    if (c.progressive) japanese_progressive(finite,c.verb,c.tense,c.negative,polite);
-                    else if (c.ability) japanese_ability(finite,c.verb,c.negative,polite);
-                    else japanese_finite(finite,c.verb,c.tense,c.negative,polite,c.mood);
+                    const Verb *form_verb = passive_voice ? &passive_verb : c.verb;
+                    if (c.progressive) japanese_progressive(finite,form_verb,c.tense,c.negative,polite);
+                    else if (c.ability) japanese_ability(finite,form_verb,c.negative,polite);
+                    else japanese_finite(finite,form_verb,c.tense,c.negative,polite,c.mood);
                     ending = finite;
                 } else if (c.place) {
                     japanese_position(finite,&c,c.tense,polite);
@@ -4268,7 +4354,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     c.perfect = true;
                     c.progressive = false;
                 }
-                if (c.verb && c.progressive && c.verbal_kind == VERBAL_SIMPLE &&
+                if (!c.passive_participle && c.verb && c.progressive && c.verbal_kind == VERBAL_SIMPLE &&
                     !(c.verb->flags & VB_ACTIVITY)) continue;
                 if ((c.time == TIME_YET && !c.negative) ||
                     (c.progressive && c.negative && c.verbal_kind != VERBAL_RESULT_STATE &&
@@ -4292,6 +4378,7 @@ static bool parse_japanese(Slice input, const MdLanguageOptions *o, Join depende
                     return true;
                 }
                 clause_choice_consider(&choice,&c);
+                }
             }
         }
     }
@@ -5716,6 +5803,17 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         md_write(w,o->polite || o->friendly ? "ありがとうございます" : "ありがとう");
         return;
     }
+    Verb passive_verb = {0};
+    char passive_lemma[128] = {0};
+    const Verb *output_verb = c->verb;
+    if (c->passive_participle) {
+        if (!c->verb || !present(&c->object) ||
+            !japanese_passive_verb(&passive_verb,passive_lemma,c->verb)) {
+            w->ok = false;
+            return;
+        }
+        output_verb = &passive_verb;
+    }
     bool temporal = ordered_time(dependent), dependent_clause = dependent >= JOIN_IF;
     if (c->explicit_hypothesis) md_write(w,"もし、");
     if (!temporal && c->tense == FUTURE && !future_time(c->time)) {
@@ -5724,7 +5822,14 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     }
     if (c->time) md_write(w,times[c->time].ja);
     if (c->time || (!temporal && c->tense == FUTURE)) md_write(w,"、");
-    if (present(&c->subject) && !omit_subject) {
+    if (c->passive_participle) {
+        write_entity(w,&c->object,false,false,false,false);
+        md_write(w,dependent_clause ? "が" : "は");
+        if (present(&c->subject)) {
+            write_entity(w,&c->subject,false,false,false,false);
+            md_write(w,"によって");
+        }
+    } else if (present(&c->subject) && !omit_subject) {
         write_entity(w,&c->subject,false,false,false,false);
         md_write(w,dependent_clause ? "が" : "は");
     }
@@ -5738,7 +5843,7 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
         linked_role(c) == ARG_DESTINATION && (frame.link_types & MD_SEM_ABSTRACT) &&
         !(frame.link_types & (MD_SEM_LOCATION|MD_SEM_ARTIFACT));
     if (!abstract_destination) write_japanese_linked_argument(w,c);
-    if (present(&c->object)) {
+    if (present(&c->object) && !c->passive_participle) {
         write_entity(w,&c->object,false,true,false,false);
         md_write(w,"を");
     }
@@ -5754,7 +5859,9 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
     char finite[96];
     bool polite = o->polite && dependent < JOIN_IF;
     if (inflected_condition(dependent)) {
-        if (!japanese_conditional(finite,c,dependent,false)) w->ok = false;
+        Clause finite_clause = *c;
+        if (c->passive_participle) finite_clause.verb = output_verb;
+        if (!japanese_conditional(finite,&finite_clause,dependent,false)) w->ok = false;
         else md_write(w,finite);
     } else if (c->place) {
         japanese_position(finite,c,c->tense,polite);
@@ -5779,14 +5886,19 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
             for (size_t i=0;i<sizeof alternatives/sizeof *alternatives;++i) {
                 if (i) md_write(w,"／");
                 if (japanese_teiru(c))
-                    japanese_progressive(finite,c->verb,alternatives[i],c->negative,polite);
-                else japanese_finite(finite,c->verb,alternatives[i],c->negative,polite,c->mood);
+                    japanese_progressive(finite,output_verb,alternatives[i],c->negative,polite);
+                else japanese_finite(finite,output_verb,alternatives[i],c->negative,polite,c->mood);
                 md_write(w,finite);
             }
         } else {
-            if (japanese_teiru(c)) japanese_progressive(finite,c->verb,tense,c->negative,polite);
+            if (c->passive_participle && c->ability) {
+                if (!japanese_passive_ability(finite,c->verb,tense,c->negative,polite)) {
+                    w->ok = false;
+                    return;
+                }
+            } else if (japanese_teiru(c)) japanese_progressive(finite,output_verb,tense,c->negative,polite);
             else if (c->ability) japanese_ability(finite,c->verb,c->negative,polite);
-            else japanese_finite(finite,c->verb,tense,c->negative,polite,c->mood);
+            else japanese_finite(finite,output_verb,tense,c->negative,polite,c->mood);
             md_write(w,finite);
         }
     }
