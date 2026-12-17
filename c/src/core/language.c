@@ -6206,7 +6206,20 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
     }
     if (opaque) {
         if (!has_participant) return;
-        reset_discourse(discourse);
+        if (discourse->saturated || discourse->identity != identity) {
+            reset_discourse(discourse);
+        } else {
+            discourse->sequence_event = false;
+            discourse->sequence_subject_valid = false;
+            discourse->event_time = TIME_NONE;
+            for (size_t i = 0; i < discourse->count; ++i) {
+                if (!retain_role_history) {
+                    discourse->items[i].roles = 0u;
+                    discourse->items[i].possible_roles = 0u;
+                }
+                discourse->items[i].subject = false;
+            }
+        }
         discourse->source=source;
         discourse->english=english;
         discourse->identity=identity;
