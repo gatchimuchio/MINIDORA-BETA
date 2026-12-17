@@ -5750,17 +5750,21 @@ static void write_japanese(MdWriter *w, const Clause *c, const MdLanguageOptions
 }
 
 /* Preserve parsed roles while marking any predicate or noun that remains untranslated. */
+static void opaque_field_separator(MdWriter *w, bool english, bool *first) {
+    if (!*first) md_write(w,english ? "; " : "、");
+    *first=false;
+}
+
 static void opaque_field_prefix(MdWriter *w, bool english, bool *first,
                                 const char *english_label, const char *japanese_label) {
-    if (!*first) md_write(w,english ? "; " : "、");
+    opaque_field_separator(w,english,first);
     if (english) {
-        english_word(w,english_label,*first);
+        english_word(w,english_label,false);
         md_write(w,": ");
     } else {
         md_write(w,japanese_label);
         md_write(w,"：");
     }
-    *first=false;
 }
 
 static void write_opaque_entity(MdWriter *w, const Entity *entity, bool english,
@@ -5784,17 +5788,33 @@ static const char *opaque_argument_label(unsigned role, bool english) {
     return english ? "argument" : "関係項";
 }
 
+static const char *opaque_argument_marker(unsigned roles, bool english) {
+    const ArgumentRelation *combined=argument_relation(roles);
+    const char *marker=combined ? english ? combined->english : combined->japanese : NULL;
+    if (marker && *marker) return marker;
+    if (!roles) return NULL;
+    marker=NULL;
+    for (unsigned bit=1u;bit;bit<<=1u) {
+        if (!(roles&bit)) continue;
+        const ArgumentRelation *relation=argument_relation(bit);
+        const char *candidate=relation ? english ? relation->english : relation->japanese : NULL;
+        if (!candidate || !*candidate || (marker && strcmp(marker,candidate))) return NULL;
+        marker=candidate;
+    }
+    return marker;
+}
+
 static void write_opaque_translation(MdWriter *w, const Clause *c,
                                      const MdLanguageOptions *o, Join dependent,
                                      bool omit_subject) {
-    bool english=o->english;
+    bool english=o->english, first_field=true;
     Slice predicate=c->opaque_predicate.bytes ? c->opaque_predicate : c->finite_surface;
     if (!predicate.bytes) { w->ok=false; return; }
-    if (present(&c->subject) && !omit_subject) {
-        write_opaque_entity(w,&c->subject,english,false,english,o->concise);
-        md_write(w,english ? " " : dependent >= JOIN_IF ? "が" : "は");
-    }
     if (english) {
+        if (present(&c->subject) && !omit_subject) {
+            write_opaque_entity(w,&c->subject,true,false,true,o->concise);
+            md_write(w," ");
+        }
         md_write(w,c->mood == DIRECTIVE ? "[untranslated command: “" :
                                              "[untranslated predicate: “");
         write_slice(w,predicate);
@@ -5803,34 +5823,74 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
             md_write(w," ");
             write_opaque_entity(w,&c->object,true,true,false,o->concise);
         }
+        if (c->manner) word_space(w,c->manner->en);
+        first_field=false;
     } else {
+        if (c->time) {
+            md_write(w,times[c->time].ja);
+            md_write(w,"、");
+            first_field=false;
+        }
+        if (present(&c->subject) && !omit_subject) {
+            write_opaque_entity(w,&c->subject,false,false,false,o->concise);
+            md_write(w,dependent >= JOIN_IF ? "が" : "は");
+            first_field=false;
+        }
+        if (present(&c->site)) {
+            if (c->locative == LOCATIVE_SITE) md_write(w,"そこ");
+            else write_opaque_entity(w,&c->site,false,true,false,o->concise);
+            md_write(w,c->site_topic ? "では" : "で");
+            first_field=false;
+        }
+        if (present(&c->location)) {
+            write_japanese_linked_argument(w,c);
+            first_field=false;
+        }
         if (present(&c->object)) {
             write_opaque_entity(w,&c->object,false,true,false,o->concise);
             md_write(w,"を");
+            first_field=false;
         }
+    }
+    if (present(&c->location) && english) {
+        opaque_field_prefix(w,true,&first_field,"location","場所");
+        write_opaque_entity(w,&c->location,true,true,false,o->concise);
+    }
+    if (present(&c->site) && english) {
+        opaque_field_prefix(w,true,&first_field,"site","場面");
+        write_opaque_entity(w,&c->site,true,true,false,o->concise);
+    }
+    for (size_t i=0;i<c->argument_count;++i) {
+        const ClauseArgument *argument=&c->arguments[i];
+        unsigned roles=argument->possible_roles ? argument->possible_roles : argument->role;
+        const char *marker=opaque_argument_marker(roles,english);
+        if (marker) {
+            if (english) {
+                opaque_field_separator(w,true,&first_field);
+                md_write(w,marker);
+                md_write(w," ");
+                write_opaque_entity(w,&argument->entity,true,true,false,o->concise);
+            } else {
+                write_opaque_entity(w,&argument->entity,false,true,false,o->concise);
+                md_write(w,marker);
+                first_field=false;
+            }
+        } else {
+            const char *label=opaque_argument_label(argument->possible_roles ? 0u : argument->role,english);
+            opaque_field_prefix(w,english,&first_field,label,label);
+            write_opaque_entity(w,&argument->entity,english,true,false,o->concise);
+        }
+    }
+    if (c->manner && !english) md_write(w,c->manner->ja);
+    if (c->time && english) {
+        opaque_field_prefix(w,true,&first_field,"time","時点");
+        md_write(w,times[c->time].en);
+    }
+    if (!english) {
         md_write(w,c->mood == DIRECTIVE ? "（未訳の命令：「" :
                                              "（未訳の述語：「");
         write_slice(w,predicate);
         md_write(w,"」）");
-    }
-    bool first_field=false;
-    if (present(&c->location)) {
-        opaque_field_prefix(w,english,&first_field,"location","場所");
-        write_opaque_entity(w,&c->location,english,true,false,o->concise);
-    }
-    if (present(&c->site)) {
-        opaque_field_prefix(w,english,&first_field,"site","場面");
-        write_opaque_entity(w,&c->site,english,true,false,o->concise);
-    }
-    for (size_t i=0;i<c->argument_count;++i) {
-        const ClauseArgument *argument=&c->arguments[i];
-        const char *label=opaque_argument_label(argument->possible_roles ? 0u : argument->role,english);
-        opaque_field_prefix(w,english,&first_field,label,label);
-        write_opaque_entity(w,&argument->entity,english,true,false,o->concise);
-    }
-    if (c->time) {
-        opaque_field_prefix(w,english,&first_field,"time","時点");
-        md_write(w,english ? times[c->time].en : times[c->time].ja);
     }
 }
 
