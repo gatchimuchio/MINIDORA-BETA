@@ -8268,9 +8268,9 @@ static MdLanguageOptions dialogue_grammar(void) {
 }
 
 static bool parse_language_sentence(Slice input, const MdLanguageOptions *grammar,
-                                   bool *english, Sentence *sentence) {
+                                   bool opaque_scope, bool *english, Sentence *sentence) {
     return grammar && english && sentence &&
-           parse_bilingual_sentence(input,grammar,false,english,sentence) && sentence->count == 1u;
+           parse_bilingual_sentence(input,grammar,opaque_scope,english,sentence) && sentence->count == 1u;
 }
 
 static bool parse_conversation_statement(const char *source, size_t bytes,
@@ -8284,7 +8284,7 @@ static bool parse_conversation_statement(const char *source, size_t bytes,
             if (language_groups[i].quote &&
                 (particle_at(out->input,at,language_groups[i].open) ||
                  particle_at(out->input,at,language_groups[i].close))) return false;
-    return parse_language_sentence(out->input,grammar,&out->english,&out->sentence);
+    return parse_language_sentence(out->input,grammar,false,&out->english,&out->sentence);
 }
 
 static MdChatSpan contextual_question_span(const MdLanguageContextualQuestion *parsed,
@@ -10954,19 +10954,7 @@ bool md_language_wh_question(const char *source,size_t bytes,MdLanguageGrammarPr
 
 static bool dialogue_activity(Slice input, const MdLanguageOptions *grammar, bool *english, Interaction *out) {
     Sentence sentence;
-    if (!parse_language_sentence(input,grammar,english,&sentence)) {
-        Clause clause = {0};
-        if (*english || !opaque_japanese_clause(input,grammar,&clause) ||
-            clause.mood != STATEMENT || !clause.finite_surface.bytes) return false;
-        Slice term = clause.interaction_object.bytes ? clause.interaction_object : clause.finite_surface;
-        *out = (Interaction){.kind=MD_LANGUAGE_INTERACTION_ACTIVITY,
-            .subject=dialogue_subject(clause.subject.head.pronoun),.tense=clause.tense,
-            .time=clause.time,.negative=clause.negative,.ability=clause.ability,
-            .actor=clause.interaction_subject,.term=term,
-            .counterpart=clause.interaction_counterpart,.temporal=clause.time_surface,
-            .topic=MD_LANGUAGE_TOPIC_ACTIVITY};
-        return true;
-    }
+    if (!parse_language_sentence(input,grammar,true,english,&sentence)) return false;
     const SentenceNode *node = &sentence.nodes[0];
     const Clause *c = &node->clause;
     if (node->opaque && c->interaction_activity && c->finite_surface.bytes &&
