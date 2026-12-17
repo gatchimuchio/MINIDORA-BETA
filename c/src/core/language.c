@@ -440,6 +440,7 @@ enum { CLAUSE_ARGUMENT_LIMIT = 4 };
 typedef struct {
     unsigned role;
     Entity entity;
+    unsigned possible_roles;
 } ClauseArgument;
 
 typedef struct {
@@ -548,8 +549,14 @@ static bool clause_add_argument(Clause *clause, unsigned role, Entity entity) {
     if (!clause || !role || (role & (role-1u)) || clause->argument_count == CLAUSE_ARGUMENT_LIMIT)
         return false;
     for (size_t i = 0; i < clause->argument_count; ++i)
-        if (clause->arguments[i].role == role) return false;
+        if (role != ARG_UNRESOLVED && clause->arguments[i].role == role) return false;
     clause->arguments[clause->argument_count++] = (ClauseArgument){.role=role,.entity=entity};
+    return true;
+}
+
+static bool clause_add_argument_options(Clause *clause, Entity entity, unsigned possible_roles) {
+    if (!clause_add_argument(clause,ARG_UNRESOLVED,entity)) return false;
+    clause->arguments[clause->argument_count-1u].possible_roles = possible_roles;
     return true;
 }
 
@@ -2590,11 +2597,18 @@ static bool same_clause_candidate(const Clause *a, const Clause *b) {
         !same_entity_candidate(&a->subject,&b->subject) || !same_entity_candidate(&a->object,&b->object) ||
         !same_entity_candidate(&a->location,&b->location) || !same_entity_candidate(&a->site,&b->site) ||
         a->argument_count != b->argument_count) return false;
+    bool matched[CLAUSE_ARGUMENT_LIMIT] = {false};
     for (size_t i=0;i<a->argument_count;++i) {
-        size_t j=0;
-        while (j<b->argument_count && b->arguments[j].role!=a->arguments[i].role) ++j;
-        if (j==b->argument_count ||
-            !same_entity_candidate(&a->arguments[i].entity,&b->arguments[j].entity)) return false;
+        bool found=false;
+        for (size_t j=0;j<b->argument_count;++j) {
+            if (matched[j] || b->arguments[j].role!=a->arguments[i].role ||
+                b->arguments[j].possible_roles!=a->arguments[i].possible_roles ||
+                !same_entity_candidate(&a->arguments[i].entity,&b->arguments[j].entity)) continue;
+            matched[j]=true;
+            found=true;
+            break;
+        }
+        if (!found) return false;
     }
     return same_optional_text(a->site_link,b->site_link) &&
            same_optional_text(a->passive_participle,b->passive_participle) &&
@@ -3729,11 +3743,18 @@ static Slice after_japanese_constituent(Slice rest, const Clause *c) {
 
 static bool japanese_dialogue_reference(Slice term, MdLanguageInteractionTopic *topic);
 
-static unsigned unbound_japanese_argument_role(const ArgumentRelation *relation) {
-    if (!relation) return 0u;
-    if ((relation->japanese && !strcmp(relation->japanese,"に")) ||
-        (relation->japanese && !strcmp(relation->japanese,"について"))) return ARG_UNRESOLVED;
-    return relation->role;
+static unsigned unbound_japanese_argument_options(const ArgumentRelation *particles, size_t count,
+                                                  const ArgumentRelation *relation) {
+    if (!relation || !relation->japanese) return 0u;
+    unsigned roles=0u;
+    for (size_t i=0;i<count;++i)
+        if (particles[i].japanese && !strcmp(particles[i].japanese,relation->japanese))
+            roles |= particles[i].role;
+    return roles;
+}
+
+static unsigned unbound_japanese_argument_role(unsigned possible_roles) {
+    return possible_roles && !(possible_roles & (possible_roles-1u)) ? possible_roles : ARG_UNRESOLVED;
 }
 
 static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, bool ambiguous_initial_site) {
@@ -3825,7 +3846,9 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
     bool found = false;
     for (size_t i = 0; i < count; ++i) {
         const ArgumentRelation *p = &particles[i];
-        unsigned role = c->unbound_predicate_arguments ? unbound_japanese_argument_role(p) :
+        unsigned possible_roles = c->unbound_predicate_arguments ?
+                                  unbound_japanese_argument_options(particles,count,p) : p->role;
+        unsigned role = c->unbound_predicate_arguments ? unbound_japanese_argument_role(possible_roles) :
                         (c->place ? ARG_DESTINATION : frame.roles) & p->role;
         if (p->japanese && !strcmp(p->japanese,"へ") && c->verb &&
             (frame.roles & ARG_RECIPIENT) && !(frame.roles & ARG_DESTINATION))
@@ -3842,7 +3865,8 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
                    (role == ARG_DIRECT && present(&c->object)) ||
                    ((role & (ARG_DESTINATION|ARG_RECIPIENT)) && c->adjunct != 0) ||
                    (role == ARG_SITE && present(&c->site)) ||
-                   (!(role & (ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_SUBJECT)) &&
+                    (role != ARG_UNRESOLVED &&
+                     !(role & (ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_SUBJECT)) &&
                     clause_has_argument(c,role))) continue;
         for (size_t at = 1; at < s.bytes; ++at) {
             Entity argument = {0};
@@ -3878,7 +3902,9 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
                 if (c->interaction_activity && role == ARG_RECIPIENT)
                     trial.interaction_counterpart = raw;
                 if (c->place) trial.place = i == 0 ? PLACE_WITHIN : PLACE_AT;
-            } else if (!clause_add_argument(&trial,role,argument)) continue;
+            } else if (role == ARG_UNRESOLVED ?
+                       !clause_add_argument_options(&trial,argument,possible_roles) :
+                       !clause_add_argument(&trial,role,argument)) continue;
             if (c->interaction_activity && role == ARG_INTERLOCUTOR)
                 trial.interaction_counterpart = raw;
             if (!c->place && c->composite_predicates && (role & (ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE)) &&
@@ -5551,7 +5577,7 @@ enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32 };
 typedef struct {
     Entity entity;
     MdChatSpan source, place_source;
-    unsigned roles;
+    unsigned roles, possible_roles;
     bool subject, anchor_only, place_description_matches;
 } Referent;
 struct MdLanguageDiscourse {
@@ -5701,8 +5727,8 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
     referent->place_source = discourse->source;
 }
 
-static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role, bool anchor_only,
-                              bool place) {
+static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role,
+                              unsigned possible_roles, bool anchor_only, bool place) {
     if (!present(entity) || discourse->saturated) return;
     for (size_t term = 0; term < entity_nominal_count(entity); ++term) {
         const Nominal *nominal = entity_nominal_const(entity,term);
@@ -5716,6 +5742,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
         Referent *known = &discourse->items[i];
         if (!same_referent(&known->entity,entity,discourse->identity)) continue;
         known->roles |= role;
+        known->possible_roles = (known->possible_roles | possible_roles) & ~known->roles;
         known->subject = known->subject || (role == ARG_SUBJECT);
         known->anchor_only = known->anchor_only && anchor_only;
         if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
@@ -5731,6 +5758,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
     }
     Referent *added = &discourse->items[discourse->count++];
     *added = (Referent){.entity=*entity,.source=discourse->source,.roles=role,
+                        .possible_roles=possible_roles & ~role,
                         .subject=role == ARG_SUBJECT,.anchor_only=anchor_only};
     if (place) remember_place(discourse,added,entity);
     added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
@@ -5752,17 +5780,18 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
     for (size_t i = 0; i < clause_entity_count(clause); ++i) {
         const Entity *entity = clause_entity_const(clause,i);
         bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
-        remember_referent(discourse,entity,clause_entity_role(clause,i),false,stated_place);
+        unsigned possible_roles = i >= 4u ? clause->arguments[i-4u].possible_roles : 0u;
+        remember_referent(discourse,entity,clause_entity_role(clause,i),possible_roles,false,stated_place);
         const size_t nominal_count = entity_nominal_count(entity);
         for (size_t term = 0; term < nominal_count; ++term) {
             const Pronoun *possessor = entity_nominal_const(entity,term)->possessor;
             if (possessor) {
                 Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
-                remember_referent(discourse,&owner,0u,false,false);
+                remember_referent(discourse,&owner,0u,0u,false,false);
             }
             if (term) {
                 Entity anchor = entity_suffix(entity,term);
-                remember_referent(discourse,&anchor,0u,true,false);
+                remember_referent(discourse,&anchor,0u,0u,true,false);
             }
         }
     }
@@ -5835,7 +5864,10 @@ static void remember_sentence(Discourse *discourse, const Sentence *sentence,
     discourse->identity = identity;
     /* Keep participant-role evidence for the whole discourse; topic salience stays local. */
     for (size_t i = 0; i < discourse->count; ++i) {
-        if (!retain_role_history) discourse->items[i].roles = 0u;
+        if (!retain_role_history) {
+            discourse->items[i].roles = 0u;
+            discourse->items[i].possible_roles = 0u;
+        }
         discourse->items[i].subject = false;
     }
     for (size_t i = 0; i < sentence->count; ++i) {
@@ -6354,7 +6386,7 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
             bool explicit_role = expected_roles[role] &&
                                  (candidate->roles & expected_roles[role]) != 0u;
             bool typed_unresolved_role = expected_roles[role] &&
-                (candidate->roles & ARG_UNRESOLVED) &&
+                (candidate->possible_roles & expected_roles[role]) &&
                 (allowed[role].types || allowed[role].subtypes);
             if (!(missing & bit) ||
                 (initial.prefer_roles && expected_roles[role] &&
