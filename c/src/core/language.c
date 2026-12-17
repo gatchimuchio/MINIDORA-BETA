@@ -7518,16 +7518,16 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
     return (MdChatSpan){start,start+part.bytes};
 }
 
-static void remember_opaque_translation_subject(Discourse *discourse,const Sentence *sentence,
-                                                MdChatSpan source,bool english,
-                                                ReferentIdentity identity) {
+static void remember_opaque_translation_participants(Discourse *discourse,const Sentence *sentence,
+                                                     MdChatSpan source,bool english,
+                                                     ReferentIdentity identity) {
     if (!discourse || !sentence || sentence->count!=1u || !sentence->nodes[0].opaque ||
         !present(&sentence->nodes[0].clause.subject)) return;
     reset_discourse(discourse);
     discourse->source=source;
     discourse->english=english;
     discourse->identity=identity;
-    remember_referent(discourse,&sentence->nodes[0].clause.subject,ARG_SUBJECT,false,false);
+    remember_clause(discourse,&sentence->nodes[0].clause);
 }
 
 static void advance_document_piece(const MdLanguageOptions *options, Discourse *discourse,
@@ -7537,9 +7537,9 @@ static void advance_document_piece(const MdLanguageOptions *options, Discourse *
     if (!resolved) {
         if (options && options->discourse) {
             if (sentence && sentence->count==1u && sentence->nodes[0].opaque) {
-                /* Retain the explicit subject so later sentences can resolve references. */
-                remember_opaque_translation_subject(discourse,sentence,source,english,
-                                                    reference_identity(used));
+                /* Retain explicit participant roles for later cross-sentence resolution. */
+                remember_opaque_translation_participants(discourse,sentence,source,english,
+                                                         reference_identity(used));
             } else reset_discourse(discourse);
         }
         return;
