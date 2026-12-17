@@ -2993,12 +2993,22 @@ static bool english_passive_tail(Slice *tokens, size_t n, size_t at, Clause *c) 
     }
     if (by == n) return english_tail(tokens,n,at,c);
     if (by == at || by+1u == n || present(&c->subject)) return false;
-    Clause trial = *c;
-    size_t agent_at = by+1u;
-    if (!entity_prefix(tokens,n,&agent_at,true,&trial,&trial.subject) || agent_at != n) return false;
-    if (trial.interaction_activity) trial.interaction_subject = token_span(tokens,by+1u,agent_at);
-    if (!english_tail(tokens,by,at,&trial)) return false;
-    *c = trial;
+    Clause winner = {0};
+    bool found = false;
+    for (size_t agent_end = by+2u; agent_end <= n; ++agent_end) {
+        Clause trial = *c;
+        size_t agent_at = by+1u;
+        if (!entity_prefix(tokens,agent_end,&agent_at,true,&trial,&trial.subject) || agent_at != agent_end)
+            continue;
+        if (trial.interaction_activity) trial.interaction_subject = token_span(tokens,by+1u,agent_at);
+        if (!english_tail(tokens,by,at,&trial)) continue;
+        if (agent_end < n && !english_tail(tokens,n,agent_end,&trial)) continue;
+        if (found) return false;
+        winner = trial;
+        found = true;
+    }
+    if (!found) return false;
+    *c = winner;
     return true;
 }
 
