@@ -7944,13 +7944,17 @@ static MdChatSpan absolute_span(const char *source, Slice part) {
 static void remember_opaque_translation_participants(Discourse *discourse,const Sentence *sentence,
                                                      MdChatSpan source,bool english,
                                                      ReferentIdentity identity) {
-    if (!discourse || !sentence || sentence->count!=1u || !sentence->nodes[0].opaque ||
-        !present(&sentence->nodes[0].clause.subject)) return;
+    if (!discourse || !sentence || sentence->count!=1u || !sentence->nodes[0].opaque) return;
+    const Clause *clause=&sentence->nodes[0].clause;
+    bool has_participant=false;
+    for (size_t i=0;i<clause_entity_count(clause);++i)
+        if (present(clause_entity_const(clause,i))) { has_participant=true; break; }
+    if (!has_participant) return;
     reset_discourse(discourse);
     discourse->source=source;
     discourse->english=english;
     discourse->identity=identity;
-    remember_clause(discourse,&sentence->nodes[0].clause);
+    remember_clause(discourse,clause);
 }
 
 static void advance_document_piece(const MdLanguageOptions *options, Discourse *discourse,
