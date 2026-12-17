@@ -3810,9 +3810,19 @@ static MdStatus fetch_research_evidence(MdSession *s,const char *text,size_t siz
                                               &record,&redirect_deferred,&retry,&gate);
         if (status!=MD_OK) return status;
         if (gate!=MD_WEB_GATE_NONE) {
-            blocked=gate;
-            blocked_retry=gate==MD_WEB_GATE_RETRY_DEFERRED ? retry : (MdWebRetryReference){0};
-            if (gate==MD_WEB_GATE_RESOURCE_LIMIT || gate==MD_WEB_GATE_RETRY_DEFERRED) break;
+            if (gate==MD_WEB_GATE_RESOURCE_LIMIT) {
+                blocked=gate;
+                blocked_retry=(MdWebRetryReference){0};
+                break;
+            }
+            if (gate==MD_WEB_GATE_RETRY_DEFERRED) {
+                if (blocked!=MD_WEB_GATE_RETRY_DEFERRED) {
+                    blocked=gate;
+                    blocked_retry=retry;
+                }
+                continue;
+            }
+            if (blocked==MD_WEB_GATE_NONE) blocked=gate;
             continue;
         }
         if (s->accepted_turns>attempt_turn && (redirect_deferred || !record)) {
