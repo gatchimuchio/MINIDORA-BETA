@@ -5779,8 +5779,8 @@ static void opaque_field_prefix(MdWriter *w, bool english, bool *first,
 }
 
 static void write_opaque_entity(MdWriter *w, const Entity *entity, bool english,
-                                bool object, bool first, bool concise) {
-    if (entity->head.opaque) {
+                                bool object, bool first, bool concise, bool mark_untranslated) {
+    if (mark_untranslated && entity->head.opaque) {
         md_write(w,english ? "[untranslated noun: " : "（未訳の名詞：");
         write_entity(w,entity,english,object,first,concise);
         md_write(w,english ? "]" : "）");
@@ -5928,7 +5928,7 @@ static void write_opaque_translated_predicate(MdWriter *w, const Clause *clause,
 static void write_opaque_translation(MdWriter *w, const Clause *c,
                                      const MdLanguageOptions *o, Join dependent,
                                      bool first, bool omit_subject) {
-    bool english=o->english, first_field=true;
+    bool english=o->english, mark_untranslated=c->source_english!=english, first_field=true;
     Clause translated={0};
     bool has_translation=opaque_translation_clause(c,english,&translated);
     if (has_translation && english && !present(&translated.subject) &&
@@ -5938,21 +5938,21 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
     if (!predicate.bytes) { w->ok=false; return; }
     if (english) {
         if (present(&c->subject) && !omit_subject) {
-            write_opaque_entity(w,&c->subject,true,false,first,o->concise);
+            write_opaque_entity(w,&c->subject,true,false,first,o->concise,mark_untranslated);
             md_write(w," ");
         }
         if (has_translation) {
             bool predicate_first=first && (!present(&c->subject) || omit_subject);
             write_opaque_translated_predicate(w,output,o,dependent,predicate_first);
-        } else {
+        } else if (mark_untranslated) {
             md_write(w,c->mood == DIRECTIVE ? "[untranslated command: “" :
                                                  "[untranslated predicate: “");
             write_slice(w,predicate);
             md_write(w,"”]");
-        }
+        } else write_slice(w,predicate);
         if (present(&c->object)) {
             md_write(w," ");
-            write_opaque_entity(w,&c->object,true,true,false,o->concise);
+            write_opaque_entity(w,&c->object,true,true,false,o->concise,mark_untranslated);
         }
         if (c->manner) word_space(w,c->manner->en);
         first_field=false;
@@ -5970,13 +5970,13 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
             first_field=false;
         }
         if (present(&c->subject) && !omit_subject) {
-            write_opaque_entity(w,&c->subject,false,false,false,o->concise);
+            write_opaque_entity(w,&c->subject,false,false,false,o->concise,mark_untranslated);
             md_write(w,dependent >= JOIN_IF ? "が" : "は");
             first_field=false;
         }
         if (present(&c->site)) {
             if (c->locative == LOCATIVE_SITE) md_write(w,"そこ");
-            else write_opaque_entity(w,&c->site,false,true,false,o->concise);
+            else write_opaque_entity(w,&c->site,false,true,false,o->concise,mark_untranslated);
             md_write(w,c->site_topic ? "では" : "で");
             first_field=false;
         }
@@ -5985,18 +5985,18 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
             first_field=false;
         }
         if (present(&c->object)) {
-            write_opaque_entity(w,&c->object,false,true,false,o->concise);
+            write_opaque_entity(w,&c->object,false,true,false,o->concise,mark_untranslated);
             md_write(w,"を");
             first_field=false;
         }
     }
     if (present(&c->location) && english) {
         opaque_field_prefix(w,true,&first_field,"location","場所");
-        write_opaque_entity(w,&c->location,true,true,false,o->concise);
+        write_opaque_entity(w,&c->location,true,true,false,o->concise,mark_untranslated);
     }
     if (present(&c->site) && english) {
         opaque_field_prefix(w,true,&first_field,"site","場面");
-        write_opaque_entity(w,&c->site,true,true,false,o->concise);
+        write_opaque_entity(w,&c->site,true,true,false,o->concise,mark_untranslated);
     }
     for (size_t i=0;i<c->argument_count;++i) {
         const ClauseArgument *argument=&output->arguments[i];
@@ -6007,16 +6007,16 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
                 opaque_field_separator(w,true,&first_field);
                 md_write(w,marker);
                 md_write(w," ");
-                write_opaque_entity(w,&argument->entity,true,true,false,o->concise);
+                write_opaque_entity(w,&argument->entity,true,true,false,o->concise,mark_untranslated);
             } else {
-                write_opaque_entity(w,&argument->entity,false,true,false,o->concise);
+                write_opaque_entity(w,&argument->entity,false,true,false,o->concise,mark_untranslated);
                 md_write(w,marker);
                 first_field=false;
             }
         } else {
             const char *label=opaque_argument_label(argument->possible_roles ? 0u : argument->role,english);
             opaque_field_prefix(w,english,&first_field,label,label);
-            write_opaque_entity(w,&argument->entity,english,true,false,o->concise);
+            write_opaque_entity(w,&argument->entity,english,true,false,o->concise,mark_untranslated);
         }
     }
     if (c->manner && !english) md_write(w,c->manner->ja);
@@ -6026,12 +6026,12 @@ static void write_opaque_translation(MdWriter *w, const Clause *c,
     }
     if (!english && has_translation) {
         write_opaque_translated_predicate(w,output,o,dependent,false);
-    } else if (!english) {
+    } else if (!english && mark_untranslated) {
         md_write(w,c->mood == DIRECTIVE ? "（未訳の命令：「" :
                                              "（未訳の述語：「");
         write_slice(w,predicate);
         md_write(w,"」）");
-    }
+    } else if (!english) write_slice(w,predicate);
 }
 
 static void write_sentence(MdWriter *w, const Sentence *s, size_t index,
