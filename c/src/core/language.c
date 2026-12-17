@@ -554,6 +554,7 @@ static Clause clause_from_language_options(const MdLanguageOptions *options) {
 
 static Verb verb_argument_frame(const Clause *clause);
 static const char *verb_link(const Clause *clause);
+static void japanese_progressive(char out[96], const Verb *verb, Tense tense, bool neg, bool polite);
 
 static bool clause_add_argument(Clause *clause, unsigned role, Entity entity) {
     if (!clause || !role || (role & (role-1u)) || clause->argument_count == CLAUSE_ARGUMENT_LIMIT)
@@ -1884,6 +1885,13 @@ size_t md_language_japanese_verb_prefix(const char *source,size_t bytes,
             if (complement_best) best=te_length+complement_best;
         }
     }
+
+    for (unsigned past=0u;past<2u;++past)
+        for (unsigned negative=0u;negative<2u;++negative)
+            for (unsigned polite=0u;polite<2u;++polite) {
+                japanese_progressive(form,&verb,past ? PAST : PRESENT,negative!=0u,polite!=0u);
+                best=japanese_prefix_length(source,bytes,form,best);
+            }
 
     const char *volitional=NULL;
     if (conjugation==V_SURU) volitional="しよう";
