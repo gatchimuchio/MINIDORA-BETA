@@ -6106,7 +6106,8 @@ static bool opaque_verb_matches(const Clause *clause, const Verb *verb) {
                   passive.conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE)==surface.bytes;
 }
 
-static bool opaque_candidate_clause(const Clause *source, const Verb *verb, Clause *out) {
+static bool opaque_candidate_clause(const Clause *source, const Verb *verb,
+                                   bool allow_missing_required, Clause *out) {
     Clause trial=*source;
     trial.verb=verb;
     if (trial.passive_voice) {
@@ -6134,7 +6135,7 @@ static bool opaque_candidate_clause(const Clause *source, const Verb *verb, Clau
         argument->role=(possible&(possible-1u)) ? ARG_UNRESOLVED : possible;
         argument->possible_roles=argument->role==ARG_UNRESOLVED ? possible : 0u;
     }
-    if (missing_roles(&trial) || !clause_roles_match(&trial)) return false;
+    if ((!allow_missing_required && missing_roles(&trial)) || !clause_roles_match(&trial)) return false;
     *out=trial;
     return true;
 }
@@ -6142,6 +6143,11 @@ static bool opaque_candidate_clause(const Clause *source, const Verb *verb, Clau
 static bool opaque_translation_clause(const Clause *source, bool target_english, Clause *out) {
     if (!source || source->source_english==target_english || !source->lexical_verb_surface.bytes)
         return false;
+    if (source->verb && source->verb->en && source->verb->past && source->verb->ja) {
+        if (!opaque_verb_matches(source,source->verb) ||
+            !opaque_candidate_clause(source,source->verb,false,out)) return false;
+        return true;
+    }
     size_t count=0u;
     const Verb *inventory=clause_verbs(source,&count);
     Clause winner={0};
@@ -6151,7 +6157,7 @@ static bool opaque_translation_clause(const Clause *source, bool target_english,
         if (!verb_available(source,verb,source->source_english) || !opaque_verb_matches(source,verb))
             continue;
         Clause trial;
-        if (!opaque_candidate_clause(source,verb,&trial)) continue;
+        if (!opaque_candidate_clause(source,verb,false,&trial)) continue;
         if (found) {
             Verb winner_frame=verb_argument_frame(&winner);
             Verb trial_frame=verb_argument_frame(&trial);
@@ -6956,7 +6962,7 @@ typedef struct {
     const char *sentence_text;
     size_t sentence_begin;
     bool scoped, grounded, sense_alignment, equivalent_labels, unexpressed_agent, subject_inherited;
-    bool allow_provisional_nominals;
+    bool allow_provisional_nominals, opaque_translation, translation_target_english;
     MdLanguagePiece *partial_nominals;
 } ReferenceUse;
 
@@ -7945,6 +7951,83 @@ static bool record_nominal_term(Nominal *nominal, RoleConstraint allowed, MdLang
     return true;
 }
 
+static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *discourse,
+                           bool source_english, bool factual, ReferenceUse *used);
+
+static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t index,
+                                                   const Discourse *discourse,
+                                                   bool source_english, bool factual,
+                                                   ReferenceUse *used) {
+    if (!sentence || index>=sentence->count || !used || !used->partial_nominals) return false;
+    MdLanguagePiece *original_piece=used->partial_nominals;
+    const Clause *source=&sentence->nodes[index].clause;
+    size_t count=0u;
+    const Verb *inventory=clause_verbs(source,&count);
+    Sentence *trial_sentence=malloc(sizeof *trial_sentence);
+    MdLanguagePiece *trial_piece=malloc(sizeof *trial_piece);
+    MdLanguagePiece *winner_piece=malloc(sizeof *winner_piece);
+    if (!trial_sentence || !trial_piece || !winner_piece) {
+        free(trial_sentence);
+        free(trial_piece);
+        free(winner_piece);
+        return false;
+    }
+
+    Clause winner={0};
+    ReferenceUse winner_used={0};
+    size_t matches=0u;
+    bool ambiguous=false;
+    for (size_t i=0;i<count;++i) {
+        const Verb *verb=&inventory[i];
+        if (!verb_available(source,verb,source->source_english) ||
+            !opaque_verb_matches(source,verb)) continue;
+        Clause candidate={0};
+        if (!opaque_candidate_clause(source,verb,true,&candidate)) continue;
+
+        *trial_sentence=*sentence;
+        trial_sentence->nodes[index].clause=candidate;
+        *trial_piece=*original_piece;
+        ReferenceUse trial_used=*used;
+        trial_used.partial_nominals=trial_piece;
+        if (!resolve_clause(trial_sentence,index,discourse,source_english,factual,&trial_used))
+            continue;
+
+        Clause resolved=trial_sentence->nodes[index].clause;
+        if (matches) {
+            if (!opaque_same_verb_frame(winner.verb,resolved.verb)) {
+                ambiguous=true;
+                break;
+            }
+            Clause comparable=resolved;
+            comparable.verb=winner.verb;
+            if (!same_clause_candidate(&winner,&comparable)) {
+                ambiguous=true;
+                break;
+            }
+        } else {
+            winner=resolved;
+            winner_used=trial_used;
+            *winner_piece=*trial_piece;
+            ++matches;
+        }
+    }
+
+    if (matches==1u && !ambiguous) {
+        sentence->nodes[index].clause=winner;
+        *used=winner_used;
+        *original_piece=*winner_piece;
+        used->partial_nominals=original_piece;
+        free(trial_sentence);
+        free(trial_piece);
+        free(winner_piece);
+        return true;
+    }
+    free(trial_sentence);
+    free(trial_piece);
+    free(winner_piece);
+    return false;
+}
+
 static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLanguageTermRole role,
                                Slice clause, ReferenceUse *used) {
     return record_nominal_term(nominal,allowed,role,clause,used,true);
@@ -7969,6 +8052,11 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
                            bool source_english, bool factual, ReferenceUse *used) {
     SentenceNode *node = &sentence->nodes[index];
     Clause *c = &node->clause;
+    if (used && used->opaque_translation && node->opaque &&
+        c->source_english!=used->translation_target_english &&
+        c->lexical_verb_surface.bytes && (!c->verb || !c->verb->en) &&
+        resolve_opaque_translation_candidates(sentence,index,discourse,source_english,factual,used))
+        return true;
     if (c->locative_references) {
         c->stated_location = place_argument(c,2) && present(&c->location) && !c->location.head.pronoun;
         c->stated_site = present(&c->site) && !c->site.head.pronoun;
@@ -8143,6 +8231,10 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
                                     const Discourse *discourse, bool opaque_scope,
                                     bool *english, ReferenceUse *used, Sentence *sentence) {
     if (!options) return false;
+    if (used) {
+        used->opaque_translation=opaque_scope;
+        used->translation_target_english=options->english;
+    }
     bool parsed = parse_bilingual_in_context(source,options,discourse,opaque_scope,english,sentence);
     size_t marker = 0;
     Slice trimmed = trim(source);
