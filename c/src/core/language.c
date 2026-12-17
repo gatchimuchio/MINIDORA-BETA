@@ -385,6 +385,14 @@ static const Nominal *entity_nominal_const(const Entity *entity, size_t index) {
     return index-2u < ENTITY_NOMINAL_LIMIT-2u ? &entity->outer[index-2u] : NULL;
 }
 
+static bool entity_surface_only(const Entity *entity) {
+    for (size_t term=0;term<entity_nominal_count(entity);++term) {
+        const Nominal *nominal=entity_nominal_const(entity,term);
+        if (nominal->opaque || nominal->held_label || nominal->unresolved_term) return true;
+    }
+    return false;
+}
+
 static Slice entity_source(const Entity *entity) {
     if (entity && entity->source.text && entity->source.bytes) return entity->source;
     return entity ? entity->head.surface : (Slice){0};
@@ -5147,9 +5155,13 @@ static bool parse_japanese_sentence(Slice source, const MdLanguageOptions *optio
     if (parse_sentence(source,false,options,JOIN_NONE,NULL,false,0,opaque_scope,
                        options->reader_commas || options->composite_predicates ? &boundaries : NULL,sentence)) return true;
     if (!boundaries.pending.surface.text) return false;
-    Sentence trial;
+    Sentence *trial=malloc(sizeof *trial);
+    if (!trial) return false;
+    trial->count=0;
     sentence->count = 0;
-    return explore_boundaries(source,options,opaque_scope,&boundaries,&trial,sentence) && sentence->count != 0;
+    bool parsed=explore_boundaries(source,options,opaque_scope,&boundaries,trial,sentence) && sentence->count != 0;
+    free(trial);
+    return parsed;
 }
 
 static bool nominal_has_proper_name(const Nominal *e) {
@@ -5872,7 +5884,7 @@ typedef struct {
     Entity entity;
     MdChatSpan source, place_source;
     unsigned roles, possible_roles;
-    bool subject, anchor_only, place_description_matches;
+    bool subject, anchor_only, place_description_matches, surface_only;
 } Referent;
 struct MdLanguageDiscourse {
     Referent items[REFERENT_LIMIT];
@@ -5969,7 +5981,7 @@ static void compact_repeated_referents(Sentence *sentence, const Discourse *disc
             const Referent *match = NULL;
             for (size_t prior = 0; prior < discourse->count; ++prior) {
                 const Referent *candidate = &discourse->items[prior];
-                if (referent_kind(&candidate->entity) != REFERENT_THING ||
+                if (candidate->surface_only || referent_kind(&candidate->entity) != REFERENT_THING ||
                     !same_referent(entity,&candidate->entity,discourse->identity)) continue;
                 if (match && !same_referent(&match->entity,&candidate->entity,discourse->identity)) {
                     match = NULL;
@@ -6025,10 +6037,10 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
 static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role,
                               unsigned possible_roles, bool anchor_only, bool place) {
     if (!present(entity) || discourse->saturated) return;
-    for (size_t term = 0; term < entity_nominal_count(entity); ++term) {
-        const Nominal *nominal = entity_nominal_const(entity,term);
-        if (nominal->opaque || nominal->held_label || nominal->unresolved_term) return;
-    }
+    bool surface_only=entity_surface_only(entity);
+    /* An unresolved label can preserve a stated role and discourse identity,
+       but it cannot prove a concept, type, or factual relation. */
+    if (surface_only && !role) return;
     if (entity->head.ambiguous_reference) {
         if (place) discourse->ambiguous_place = true;
         return;
@@ -6040,8 +6052,10 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
         known->possible_roles = (known->possible_roles | possible_roles) & ~known->roles;
         known->subject = known->subject || (role == ARG_SUBJECT);
         known->anchor_only = known->anchor_only && anchor_only;
+        if (known->surface_only && !surface_only) known->entity=*entity;
+        known->surface_only = known->surface_only && surface_only;
         if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
-        if (place) remember_place(discourse,known,entity);
+        if (place && !known->surface_only) remember_place(discourse,known,entity);
         const Pronoun *surface = entity->head.anaphoric_surface;
         if (surface) known->entity.head.anaphoric_surface = surface;
         return;
@@ -6054,8 +6068,9 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
     Referent *added = &discourse->items[discourse->count++];
     *added = (Referent){.entity=*entity,.source=discourse->source,.roles=role,
                         .possible_roles=possible_roles & ~role,
-                        .subject=role == ARG_SUBJECT,.anchor_only=anchor_only};
-    if (place) remember_place(discourse,added,entity);
+                        .subject=role == ARG_SUBJECT,.anchor_only=anchor_only,
+                        .surface_only=surface_only};
+    if (place && !surface_only) remember_place(discourse,added,entity);
     added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
 }
 
@@ -6251,7 +6266,8 @@ static const Referent *compatible_referent(const Discourse *discourse, const Ent
     bool matched_role = false;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
-        if (!referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
+        if (candidate->surface_only ||
+            !referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
             argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
         bool same_role = role && (candidate->roles & role);
         if (!matched || (same_role && !matched_role)) {
@@ -6497,7 +6513,7 @@ static const Referent *stated_referent(const Entity *e, const Discourse *discour
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *prior = &discourse->items[i];
         const MdSense *sense = prior->entity.head.sense;
-        if (!sense || !prior->entity.head.sense_established ||
+        if (prior->surface_only || !sense || !prior->entity.head.sense_established ||
             prior->entity.head.plural != e->head.plural || !same_attachment(e,&prior->entity) ||
             argument_match(&prior->entity,allowed) != ROLE_MATCH) continue;
         Slice raw = prior->entity.head.surface;
@@ -6575,7 +6591,7 @@ static bool ground_description(Entity *entity, const Discourse *discourse, bool 
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
         const MdSense *reading = NULL;
-        if (argument_match(&candidate->entity,allowed) != ROLE_MATCH ||
+        if (candidate->surface_only || argument_match(&candidate->entity,allowed) != ROLE_MATCH ||
             !matching_description(entity,&candidate->entity,english,allowed,used->sense_alignment,&reading) ||
             (!selected && !reading)) continue;
         if (match) {
@@ -6627,7 +6643,7 @@ static bool bind_place_reference(const Sentence *sentence, size_t index, Clause 
     const Referent *match = NULL;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
-        if (candidate->anchor_only || !candidate->place_source.end ||
+        if (candidate->surface_only || candidate->anchor_only || !candidate->place_source.end ||
             argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
         if (match) return false;
         match = candidate;
@@ -6673,9 +6689,17 @@ typedef struct {
     bool found;
 } OmissionAssignmentState;
 
+static bool referent_supports_omitted_role(const Referent *referent, RoleConstraint allowed,
+                                           unsigned expected_role, bool allow_surface_only) {
+    RoleMatch match=argument_match(&referent->entity,allowed);
+    return match==ROLE_MATCH ||
+           (match==ROLE_UNPROVED && allow_surface_only && referent->surface_only &&
+            expected_role && (referent->roles&expected_role));
+}
+
 static void search_omissions(const Discourse *discourse, Entity **roles, const RoleConstraint *allowed,
                              const unsigned expected_roles[OMISSION_SLOT_LIMIT], unsigned missing,
-                             size_t slot_count, OmissionSearch *search) {
+                             size_t slot_count, bool allow_surface_only, OmissionSearch *search) {
     OmissionSearch initial = *search;
     OmissionAssignmentState states[OMISSION_ASSIGNMENT_LIMIT] = {0};
     size_t state_count = (size_t)1u << slot_count;
@@ -6698,6 +6722,9 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
                 (initial.prefer_roles && expected_roles[role] &&
                  !explicit_role && !typed_unresolved_role) ||
                 argument_match(entity,allowed[role]) == ROLE_EXCLUDED ||
+                (candidate->surface_only &&
+                 !(allow_surface_only && explicit_role &&
+                   argument_match(entity,allowed[role]) == ROLE_UNPROVED)) ||
                 (!role && !allowed[role].types && !candidate->subject &&
                  !participant_in_context(entity))) continue;
             bool repeated = false;
@@ -6836,13 +6863,17 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     if (!discourse || discourse->saturated) return required == 0u;
     OmissionSearch seed = {.prefer_roles=clause->contextual_omissions};
     unsigned unresolved = missing;
+    bool allow_surface_only=used && used->partial_nominals;
     if (missing & 1u) {
         const Referent *topic = NULL;
         bool ambiguous_topic = false;
         for (size_t i = 0; i < discourse->count; ++i) {
             const Referent *candidate = &discourse->items[i];
+            bool surface_topic=allow_surface_only && candidate->surface_only &&
+                (candidate->roles&ARG_SUBJECT) &&
+                argument_match(&candidate->entity,allowed[0])==ROLE_UNPROVED;
             if (!candidate->subject || candidate->anchor_only ||
-                argument_match(&candidate->entity,allowed[0]) != ROLE_MATCH) continue;
+                (argument_match(&candidate->entity,allowed[0]) != ROLE_MATCH && !surface_topic)) continue;
             if (topic && !same_referent(&topic->entity,&candidate->entity,discourse->identity)) {
                 ambiguous_topic = true;
                 break;
@@ -6855,7 +6886,8 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
         }
     }
     OmissionSearch search = seed;
-    search_omissions(discourse,slots,constraints,expected_roles,unresolved,slot_count,&search);
+    search_omissions(discourse,slots,constraints,expected_roles,unresolved,slot_count,
+                     allow_surface_only,&search);
     unsigned bind_roles = missing;
     if (search.matches != 1u) {
         if (!required) {
@@ -6865,7 +6897,8 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
             unsigned mandatory = required;
             OmissionSearch required_search = seed;
             if (required_search.current[0]) mandatory &= ~1u;
-            search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,&required_search);
+            search_omissions(discourse,slots,constraints,expected_roles,mandatory,slot_count,
+                             allow_surface_only,&required_search);
             if (required_search.matches != 1u) return false;
             search = required_search;
             bind_roles = mandatory;
@@ -6877,7 +6910,8 @@ static bool bind_omissions(Clause *clause, Entity **roles, const RoleConstraint 
     /* Bind only roles shared by the best assignments, with proof for each role. */
     for (size_t i = 0; i < slot_count; ++i)
         if (search.result[i] && (bind_roles & (1u << i)) &&
-            argument_match(&search.result[i]->entity,constraints[i]) != ROLE_MATCH) return false;
+            !referent_supports_omitted_role(search.result[i],constraints[i],expected_roles[i],
+                                            allow_surface_only)) return false;
     for (size_t i = 0; i < slot_count; ++i) {
         if (!search.result[i] || !(bind_roles & (1u << i))) continue;
         bind_referent(slots[i],search.result[i],used);
@@ -7273,10 +7307,11 @@ static bool hold_nominal_label(Nominal *nominal, RoleConstraint allowed, MdLangu
     return record_nominal_term(nominal,allowed,role,clause,used,true);
 }
 
-static bool result_subject_proved(const Clause *clause) {
+static bool result_subject_proved(const Clause *clause, bool preserve_unresolved_surface) {
     if (clause->verbal_kind != VERBAL_RESULT_STATE) return true;
     const Entity *subject = &clause->subject;
     const Nominal *head = &subject->head;
+    if (preserve_unresolved_surface && entity_surface_only(subject)) return true;
     unsigned char initial = head->surface.bytes ? (unsigned char)head->surface.text[0] : 0u;
     /* A bare capitalized dictionary candidate can still denote a proper name. */
     if (!head->noun && head->candidates.count && head->expressed_determiner == DET_NONE &&
@@ -7360,7 +7395,7 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
         !(used->unexpressed_agent && !source_english && factual &&
           choose_unexpressed_agent(node,roles,allowed,discourse)))
         return false;
-    if (!result_subject_proved(c)) return false;
+    if (!result_subject_proved(c,used->partial_nominals!=NULL)) return false;
     if (c->place) {
         unsigned types = entity_types(&c->subject.head);
         if (types & MD_SEM_LOCATION) types &= ~MD_SEM_ORGANIZATION;
@@ -10974,28 +11009,28 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
 }
 
 static bool transform_partial(MdLanguageOperation operation, const char *source, Slice original,
-                              const MdLanguageOptions *options, Discourse *discourse,
+                              const MdLanguageOptions *options, Discourse *discourse, Sentence *sentence,
                               size_t reserved, MdLanguageResult *out, size_t *total) {
-    if (operation != MD_LANGUAGE_TRANSLATE && operation != MD_LANGUAGE_REWRITE) return false;
+    if ((operation != MD_LANGUAGE_TRANSLATE && operation != MD_LANGUAGE_REWRITE) || !sentence) return false;
     size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
     if (capacity < 2) return false;
     bool english;
-    Sentence sentence;
     MdLanguageOptions structural = *options;
     structural.opaque_nouns = true;
-    if (!parse_bilingual_in_context(original,&structural,discourse,false,&english,&sentence)) return false;
-    const SentenceNode *root = &sentence.nodes[0];
+    if (!parse_bilingual_in_context(original,&structural,discourse,false,&english,sentence)) return false;
+    const SentenceNode *root = &sentence->nodes[0];
     MdLanguageLink continuation=partial_language_link(root->join,options->partial_disjunctions);
     if (root->grouped || continuation == MD_LANGUAGE_LINK_NONE) return false;
 
     PartialOperand parts[MD_LANGUAGE_PIECE_LIMIT];
     size_t count = 0;
-    if (!collect_operands(&sentence,0,root->join,english,(Slice){0},MD_LANGUAGE_LINK_NONE,continuation,
+    if (!collect_operands(sentence,0,root->join,english,(Slice){0},MD_LANGUAGE_LINK_NONE,continuation,
                           parts,&count,capacity)) return false;
 
     MdLanguageOptions presentation = *options;
     if (options->keep_source_language) presentation.english = english;
-    MdLanguagePiece staged[MD_LANGUAGE_PIECE_LIMIT] = {0};
+    MdLanguagePiece *staged=calloc(MD_LANGUAGE_PIECE_LIMIT,sizeof *staged);
+    if (!staged) return false;
     Discourse working = *discourse;
     size_t written = 0, unresolved = 0, generated = 0;
     for (size_t i = 0; i < count; ++i) {
@@ -11010,42 +11045,43 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
                                    &working : NULL;
         const Entity *prior_topic = context ? previous_topic(context,options->contextual_omissions) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
-        bool parsed = parse_document_sentence(part->raw,options,context,false,&operand_english,&used,&sentence) &&
-                      operand_english == english && sentence.nodes[0].mood == part->mood;
-        bool exact = parsed && sentence_number_supported(&sentence,presentation.english);
+        bool parsed = parse_document_sentence(part->raw,options,context,false,&operand_english,&used,sentence) &&
+                      operand_english == english && sentence->nodes[0].mood == part->mood;
+        bool exact = parsed && sentence_number_supported(sentence,presentation.english);
         if (!exact || piece->term_count) ++unresolved;
         if (!exact) {
             Discourse isolated = {0};
             if (!parse_partial_nominals(operation,part->raw,options,context ? context : &isolated,
-                                        &operand_english,&used,&sentence,piece) ||
-                operand_english != english || sentence.nodes[0].mood != part->mood) {
+                                        &operand_english,&used,sentence,piece) ||
+                operand_english != english || sentence->nodes[0].mood != part->mood) {
                 piece->term_count = 0;
-                advance_document_piece(options,&working,&sentence,source,piece->source,english,false,
+                advance_document_piece(options,&working,sentence,source,piece->source,english,false,
                                        &prior_topic_copy,&used,piece);
                 /* Later clauses cannot reuse context across this unresolved clause. */
                 continue;
             }
         }
-        advance_document_piece(options,&working,&sentence,source,piece->source,operand_english,true,
+        advance_document_piece(options,&working,sentence,source,piece->source,operand_english,true,
                                &prior_topic_copy,&used,piece);
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
         write_leading_link(&writer,piece->leading_link,presentation.english,false);
         bool omit_subject = !presentation.english && used.subject_inherited;
-        write_sentence(&writer,&sentence,0,&presentation,JOIN_NONE,
+        write_sentence(&writer,sentence,0,&presentation,JOIN_NONE,
                        piece->leading_link==MD_LANGUAGE_LINK_NONE,true,omit_subject);
-        if (!writer.ok || writer.len > 4096-*total-written) return false;
+        if (!writer.ok || writer.len > 4096-*total-written) { free(staged); return false; }
         written += writer.len;
         ++generated;
         piece->resolved = true;
         piece->analysis_complete = exact && !piece->term_count;
-        piece->has_proper_name = sentence_has_proper_name(&sentence);
-        piece->unexpressed_agent = sentence_unexpressed_agent(&sentence);
+        piece->has_proper_name = sentence_has_proper_name(sentence);
+        piece->unexpressed_agent = sentence_unexpressed_agent(sentence);
     }
-    if (!generated) return false;
+    if (!generated) { free(staged); return false; }
     for (size_t i = 0; i < count; ++i) out->pieces[out->count++] = staged[i];
     out->unresolved += unresolved;
     *total += written;
     if (options->discourse) *discourse = working;
+    free(staged);
     return true;
 }
 
@@ -11164,20 +11200,16 @@ static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsig
     return true;
 }
 
-static MdLanguageStatus language_generate_internal(MdLanguageOperation operation, const char *source, size_t length,
-                                                    size_t begin, size_t end, const MdLanguageOptions *options,
-                                                    const MdLanguageRoleEdit *role_edit, MdLanguageResult *out) {
-    if (!out) return MD_LANGUAGE_INVALID;
-    *out = (MdLanguageResult){0};
-    if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options || options->observations ||
-        options->draft_literal ||
-        !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
-        !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+typedef struct {
     char question_text[MD_LANGUAGE_PIECE_CAP];
-    ParsedConversationStatement role_question={0};
-    unsigned edited_role=0;
-    if (role_edit && (operation!=MD_LANGUAGE_TRANSLATE ||
-        !parse_role_edit(role_edit,question_text,&role_question,&edited_role))) return MD_LANGUAGE_UNSUPPORTED;
+    ParsedConversationStatement question;
+} LanguageRoleEditWorkspace;
+
+static MdLanguageStatus language_generate_validated(MdLanguageOperation operation, const char *source, size_t length,
+                                                     size_t begin, size_t end, const MdLanguageOptions *options,
+                                                     const MdLanguageRoleEdit *role_edit,
+                                                     const ParsedConversationStatement *role_question,
+                                                     unsigned edited_role, MdLanguageResult *out) {
     bool contextual_draft = options->audience || options->purpose || options->deadline;
     MdChatResult sentences;
     MdChatStatus selected = md_chat_select(MD_CHAT_EXTRACT,source,length,begin,end,NULL,0,
@@ -11227,9 +11259,9 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         ReferenceUse used = reference_use(original,piece->source.begin,options,
                                           operation == MD_LANGUAGE_TRANSLATE,piece);
         bool known = parse_document_sentence(original,options,&discourse,false,&english_parsed,&used,sentence);
-        if (known && role_edit && !role_edit_sentence(sentence,&role_question.sentence.nodes[0].clause,
-                                                       edited_role,role_edit,role_question.english,
-                                                       &discourse,&role_edit_matches)) {
+        if (known && role_edit && (!role_question || !role_edit_sentence(sentence,&role_question->sentence.nodes[0].clause,
+                                                        edited_role,role_edit,role_question->english,
+                                                       &discourse,&role_edit_matches))) {
             free(sentence);
             *out=(MdLanguageResult){0};
             return MD_LANGUAGE_UNSUPPORTED;
@@ -11245,7 +11277,7 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
             known = false;
         if (!known) piece->term_count=0u;
         if (!known && options->partial_clauses &&
-            transform_partial(operation,source,original,options,&discourse,
+            transform_partial(operation,source,original,options,&discourse,sentence,
                               sentences.count-i-1,out,&total)) {
             continue;
         }
@@ -11324,6 +11356,33 @@ static MdLanguageStatus language_generate_internal(MdLanguageOperation operation
         return MD_LANGUAGE_CONSTRAINT;
     }
     return result_status;
+}
+
+static MdLanguageStatus language_generate_internal(MdLanguageOperation operation, const char *source, size_t length,
+                                                    size_t begin, size_t end, const MdLanguageOptions *options,
+                                                    const MdLanguageRoleEdit *role_edit, MdLanguageResult *out) {
+    if (!out) return MD_LANGUAGE_INVALID;
+    *out = (MdLanguageResult){0};
+    if (operation < MD_LANGUAGE_TRANSLATE || operation > MD_LANGUAGE_REWRITE || !options || options->observations ||
+        options->draft_literal ||
+        !safe_label(options->purpose) || !safe_label(options->audience) || !safe_label(options->deadline) ||
+        !source || length > MD_TEXT_LIMIT || !safe_source(source,length)) return MD_LANGUAGE_INVALID;
+    LanguageRoleEditWorkspace *workspace=NULL;
+    unsigned edited_role=0;
+    if (role_edit) {
+        if (operation!=MD_LANGUAGE_TRANSLATE) return MD_LANGUAGE_UNSUPPORTED;
+        workspace=malloc(sizeof *workspace);
+        if (!workspace) return MD_LANGUAGE_LIMIT;
+        if (!parse_role_edit(role_edit,workspace->question_text,&workspace->question,&edited_role)) {
+            free(workspace);
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
+    }
+    MdLanguageStatus status=language_generate_validated(operation,source,length,begin,end,options,role_edit,
+                                                        workspace ? &workspace->question : NULL,
+                                                        edited_role,out);
+    free(workspace);
+    return status;
 }
 
 MdLanguageStatus md_language_generate(MdLanguageOperation operation, const char *source, size_t length,
