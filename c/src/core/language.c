@@ -4963,7 +4963,8 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
             clause.tense=progressive ? progressive_tense : finite[form].tense;
             clause.negative=progressive ? progressive_negative : finite[form].negative;
         }
-        if ((!prefix.bytes && (!options->interaction_activity || directive)) ||
+        if ((!prefix.bytes && !options->semantic_roles &&
+             (!options->interaction_activity || directive)) ||
             !japanese_arguments(prefix,&clause)) continue;
         if (!directive && !present(&clause.subject) &&
             !((options->interaction_activity || options->semantic_roles) &&
