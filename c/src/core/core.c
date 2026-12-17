@@ -13330,6 +13330,7 @@ static const char *language_term_role(MdLanguageTermRole role) {
     switch (role) {
     case MD_LANGUAGE_TERM_SUBJECT: return "主体";
     case MD_LANGUAGE_TERM_OBJECT: return "対象";
+    case MD_LANGUAGE_TERM_PREDICATE: return "述語";
     case MD_LANGUAGE_TERM_RECIPIENT: return "相手";
     case MD_LANGUAGE_TERM_DESTINATION: return "着点";
     case MD_LANGUAGE_TERM_SITE: return "活動場所";
