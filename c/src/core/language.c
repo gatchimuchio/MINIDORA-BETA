@@ -4994,8 +4994,21 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     return true;
 }
 
+static size_t opaque_japanese_te_suffix_length(Slice surface) {
+    size_t best=0u;
+    for (size_t i=0u;i<sizeof japanese_forms/sizeof *japanese_forms;++i) {
+        size_t bytes=strlen(japanese_forms[i].te);
+        if (bytes>best && bytes<=surface.bytes &&
+            !memcmp(surface.text+surface.bytes-bytes,japanese_forms[i].te,bytes)) best=bytes;
+    }
+    return best;
+}
+
 static bool opaque_japanese_progressive(Slice surface, Tense *tense, bool *negative) {
     if (!tense || !negative) return false;
+    size_t best=0u;
+    Tense best_tense=PRESENT;
+    bool best_negative=false,found=false,ambiguous=false;
     for (unsigned time=0u;time<2u;++time)
         for (unsigned polarity=0u;polarity<2u;++polarity)
             for (unsigned politeness=0u;politeness<2u;++politeness) {
@@ -5004,12 +5017,25 @@ static bool opaque_japanese_progressive(Slice surface, Tense *tense, bool *negat
                 const char *suffix=japanese_progressive_suffix(candidate_tense,candidate_negative,
                                                                 politeness!=0u);
                 Slice stem=surface;
-                if (!consume_suffix(&stem,suffix) || !stem.bytes) continue;
-                *tense=candidate_tense;
-                *negative=candidate_negative;
-                return true;
+                if (!consume_suffix(&stem,suffix)) continue;
+                size_t te=opaque_japanese_te_suffix_length(stem);
+                if (!te) continue;
+                size_t matched=strlen(suffix)+te;
+                if (matched>best) {
+                    best=matched;
+                    best_tense=candidate_tense;
+                    best_negative=candidate_negative;
+                    found=true;
+                    ambiguous=false;
+                } else if (matched==best && found &&
+                           (best_tense!=candidate_tense || best_negative!=candidate_negative)) {
+                    ambiguous=true;
+                }
             }
-    return false;
+    if (!found || ambiguous) return false;
+    *tense=best_tense;
+    *negative=best_negative;
+    return true;
 }
 
 static bool opaque_japanese_finite(Slice surface, Tense *tense, bool *negative) {
