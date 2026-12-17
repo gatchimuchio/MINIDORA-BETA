@@ -42,6 +42,13 @@
 static int field(const MdJson *j, int obj, const char *key);
 static bool str_is(const MdJson *j, int i, const char *s);
 static bool nonempty_string(const MdJson *j, int i);
+typedef struct {
+    const MdJson *json;
+    int next_part, root_body;
+    bool root_pending;
+} ConversationEventIterator;
+static void conversation_event_iterator_init(ConversationEventIterator *iterator,const MdJson *j);
+static int conversation_event_iterator_next(ConversationEventIterator *iterator);
 static int conversation_report_body(const MdJson *j);
 static int conversation_event_block(const MdJson *j,int body);
 typedef enum { OP_UNKNOWN, OP_ADD, OP_SUBTRACT, OP_MULTIPLY, OP_WHOLE } Operation;
@@ -14177,10 +14184,10 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
             md_language_discourse_close(discourse);
             return MD_ERROR;
         }
-        int body=conversation_report_body(&saved);
-        if (body==-2) break;
-        int event=body>=0 ? conversation_event_block(&saved,body) : -1;
-        if (event<0 || !str_is(&saved,field(&saved,field(&saved,event,"会話記述"),"種類"),"活動")) continue;
+        ConversationEventIterator events;
+        conversation_event_iterator_init(&events,&saved);
+        int event=conversation_event_iterator_next(&events);
+        if (event<0) continue;
         MdJson origin;
         const char *prior_source=NULL;
         size_t prior_bytes=0;
@@ -14188,34 +14195,39 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         int prior_language=md_language_locale_hint(prior_source,prior_bytes);
         if (prior_language<0) continue;
         bool prior_english=prior_language!=0;
-        int description=field(&saved,event,"会話記述");
-        int roles=field(&saved,description,"意味役割");
-        if (!kind(&saved,roles,MD_JSON_ARRAY) || saved.nodes[roles].child<0) continue;
-
-        bool valid=true;
-        for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
-            MdLanguageSemanticRole role;
-            if (!kind(&saved,item,MD_JSON_OBJECT) ||
-                !stored_semantic_role(&saved,field(&saved,item,"役割"),&role) ||
-                !nonempty_string(&saved,field(&saved,item,"値"))) {
-                valid=false;
-                break;
-            }
-        }
-        if (!valid) continue;
-
         bool used_record=false;
-        for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
-            MdLanguageSemanticRole role;
-            (void)stored_semantic_role(&saved,field(&saved,item,"役割"),&role);
-            if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
-            const MdJsonNode *value=&saved.nodes[field(&saved,item,"値")];
-            if (!md_language_discourse_remember_role(discourse,value->text,value->text_len,
-                                                      prior_english,role)) {
-                full=true;
-                break;
+        while (event>=0 && !full) {
+            int current=event;
+            event=conversation_event_iterator_next(&events);
+            if (!str_is(&saved,field(&saved,current,"発話行為"),"活動") ||
+                !str_is(&saved,field(&saved,field(&saved,current,"会話記述"),"種類"),"活動")) continue;
+            int roles=field(&saved,field(&saved,current,"会話記述"),"意味役割");
+            if (!kind(&saved,roles,MD_JSON_ARRAY) || saved.nodes[roles].child<0) continue;
+
+            bool valid=true;
+            for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
+                MdLanguageSemanticRole role;
+                if (!kind(&saved,item,MD_JSON_OBJECT) ||
+                    !stored_semantic_role(&saved,field(&saved,item,"役割"),&role) ||
+                    !nonempty_string(&saved,field(&saved,item,"値"))) {
+                    valid=false;
+                    break;
+                }
             }
-            used_record=true;
+            if (!valid) continue;
+
+            for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
+                MdLanguageSemanticRole role;
+                (void)stored_semantic_role(&saved,field(&saved,item,"役割"),&role);
+                if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
+                const MdJsonNode *value=&saved.nodes[field(&saved,item,"値")];
+                if (!md_language_discourse_remember_role(discourse,value->text,value->text_len,
+                                                          prior_english,role)) {
+                    full=true;
+                    break;
+                }
+                used_record=true;
+            }
         }
         if (used_record) {
             use_judgment(details,record->id);
@@ -17589,19 +17601,41 @@ static bool is_conversation_report(const MdJson *j, int body) {
     return conversation_event_block(j,body)>=0;
 }
 
-static int conversation_report_body(const MdJson *j) {
-    int body = field(j,0,"本体");
-    if (is_conversation_report(j,body)) return body;
-    int parts = md_judgment_parts(j,0);
-    if (parts < 0) return -1;
-    int first = -1;
-    for (int p = j->nodes[parts].child; p >= 0; p = j->nodes[p].next) {
-        int candidate = field(j,field(j,p,"判断"),"本体");
-        if (!is_conversation_report(j,candidate)) continue;
-        if (first >= 0) return -2;
-        first = candidate;
+static void conversation_event_iterator_init(ConversationEventIterator *iterator,const MdJson *j) {
+    if (!iterator) return;
+    *iterator=(ConversationEventIterator){.json=j,.next_part=-1,.root_body=-1};
+    if (!j) return;
+    int body=field(j,0,"本体");
+    if (is_conversation_report(j,body)) {
+        iterator->root_body=body;
+        iterator->root_pending=true;
+        return;
     }
-    return first;
+    int parts=md_judgment_parts(j,0);
+    if (parts>=0) iterator->next_part=j->nodes[parts].child;
+}
+
+static int conversation_event_iterator_next(ConversationEventIterator *iterator) {
+    if (!iterator || !iterator->json) return -1;
+    if (iterator->root_pending) {
+        iterator->root_pending=false;
+        return iterator->root_body;
+    }
+    while (iterator->next_part>=0) {
+        int part=iterator->next_part;
+        iterator->next_part=iterator->json->nodes[part].next;
+        int candidate=field(iterator->json,field(iterator->json,part,"判断"),"本体");
+        if (is_conversation_report(iterator->json,candidate)) return candidate;
+    }
+    return -1;
+}
+
+static int conversation_report_body(const MdJson *j) {
+    ConversationEventIterator iterator;
+    conversation_event_iterator_init(&iterator,j);
+    int first=conversation_event_iterator_next(&iterator);
+    if (first<0) return -1;
+    return conversation_event_iterator_next(&iterator)<0 ? first : -2;
 }
 
 static bool describe_report(const MdJson *j, int body, const char *source, size_t bytes,
