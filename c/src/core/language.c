@@ -4895,6 +4895,24 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     return true;
 }
 
+static bool opaque_japanese_progressive(Slice surface, Tense *tense, bool *negative) {
+    if (!tense || !negative) return false;
+    for (unsigned time=0u;time<2u;++time)
+        for (unsigned polarity=0u;polarity<2u;++polarity)
+            for (unsigned politeness=0u;politeness<2u;++politeness) {
+                Tense candidate_tense=time ? PAST : PRESENT;
+                bool candidate_negative=polarity!=0u;
+                const char *suffix=japanese_progressive_suffix(candidate_tense,candidate_negative,
+                                                                politeness!=0u);
+                Slice stem=surface;
+                if (!consume_suffix(&stem,suffix) || !stem.bytes) continue;
+                *tense=candidate_tense;
+                *negative=candidate_negative;
+                return true;
+            }
+    return false;
+}
+
 static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
     static const Verb slots = {.roles=ARG_DIRECT};
     static const struct { const char *ending; Tense tense; bool negative; } finite[] = {
@@ -4919,15 +4937,19 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         Slice ending = verb;
         bool directive = (consume_suffix(&ending,"てください") || consume_suffix(&ending,"でください")) &&
                          ending.bytes != 0;
+        Tense progressive_tense=PRESENT;
+        bool progressive_negative=false;
+        bool progressive=!directive && opaque_japanese_progressive(verb,&progressive_tense,
+                                                                    &progressive_negative);
         const size_t form_count=sizeof(finite)/sizeof(*finite);
         size_t form=form_count;
         bool framed = false;
-        for (size_t i = 0; !directive && !framed && i < form_count; ++i) {
+        for (size_t i = 0; !directive && !progressive && !framed && i < form_count; ++i) {
             ending = verb;
             framed = consume_suffix(&ending,finite[i].ending) && ending.bytes != 0;
             if (framed) form=i;
         }
-        if (!directive && !framed) continue;
+        if (!directive && !progressive && !framed) continue;
 
         Clause clause = opaque_grammar(options);
         clause.source_english = false;
@@ -4935,10 +4957,11 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         clause.mood = directive ? DIRECTIVE : STATEMENT;
         clause.opaque_predicate=verb;
         clause.lexical_verb_surface=verb;
-        if (framed) {
+        clause.progressive=progressive;
+        if (progressive || framed) {
             clause.finite_surface=verb;
-            clause.tense=finite[form].tense;
-            clause.negative=finite[form].negative;
+            clause.tense=progressive ? progressive_tense : finite[form].tense;
+            clause.negative=progressive ? progressive_negative : finite[form].negative;
         }
         if ((!prefix.bytes && (!options->interaction_activity || directive)) ||
             !japanese_arguments(prefix,&clause)) continue;
