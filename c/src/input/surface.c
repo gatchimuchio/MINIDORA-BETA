@@ -12599,6 +12599,11 @@ typedef struct {
     bool found;
 } SurfaceSelection;
 
+typedef struct {
+    MdSurfaceDocument candidate;
+    SurfaceSelection selection;
+} SurfaceWorkspace;
+
 static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t bytes,
                                        SurfaceSelection *selection,
                                        const MdSurfaceProfile *profile)
@@ -12704,15 +12709,14 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
                                       MdSurfaceDocument *out)
 {
     if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT) return false;
-    MdSurfaceDocument candidate={0};
     if (profile.contextual_surface_questions &&
-        contextual_question_surface(text,bytes,&profile,&candidate)) {
-        *out=candidate;
-        return true;
-    }
-    SurfaceSelection selection={0};
-    if (parse_document_versioned(text,bytes,profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&selection,&profile);
+        contextual_question_surface(text,bytes,&profile,out)) return true;
+    SurfaceWorkspace *workspace=calloc(1,sizeof *workspace);
+    if (!workspace) return false;
+    MdSurfaceDocument *candidate=&workspace->candidate;
+    SurfaceSelection *selection=&workspace->selection;
+    if (parse_document_versioned(text,bytes,profile,candidate))
+        surface_consider_candidate(candidate,bytes,selection,&profile);
 
     static const struct { bool chat,dialogue; } earlier_profiles[]={
         {false,false},{true,false},{true,true}
@@ -12720,11 +12724,13 @@ static bool parse_c50_document_unified(const char *text,size_t bytes,MdSurfacePr
     for (size_t i=0;i<sizeof earlier_profiles/sizeof *earlier_profiles;++i) {
         MdSurfaceProfile earlier=surface_profile(earlier_profiles[i].chat,
                                                  earlier_profiles[i].dialogue,0u,0u);
-        candidate=(MdSurfaceDocument){0};
-        if (parse_document_versioned(text,bytes,earlier,&candidate))
-            surface_consider_candidate(&candidate,bytes,&selection,&profile);
+        *candidate=(MdSurfaceDocument){0};
+        if (parse_document_versioned(text,bytes,earlier,candidate))
+            surface_consider_candidate(candidate,bytes,selection,&profile);
     }
-    return surface_selection_finish(out,&selection);
+    bool selected=surface_selection_finish(out,selection);
+    free(workspace);
+    return selected;
 }
 
 static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfaceProfile profile,
@@ -12735,31 +12741,32 @@ static bool parse_modern_document_unified(const char *text,size_t bytes,MdSurfac
     bool multiline=memchr(text,'\n',bytes)!=NULL;
     if (!multiline && memchr(text,'\r',bytes)) return false;
 
-    MdSurfaceDocument candidate={0};
     if (profile.contextual_surface_questions &&
-        contextual_question_surface(text,bytes,&profile,&candidate)) {
-        *out=candidate;
-        return true;
-    }
-    SurfaceSelection selection={0};
-    if (parse_document_versioned(text,bytes,profile,&candidate))
-        surface_consider_candidate(&candidate,bytes,&selection,&profile);
+        contextual_question_surface(text,bytes,&profile,out)) return true;
+    SurfaceWorkspace *workspace=calloc(1,sizeof *workspace);
+    if (!workspace) return false;
+    MdSurfaceDocument *candidate=&workspace->candidate;
+    SurfaceSelection *selection=&workspace->selection;
+    if (parse_document_versioned(text,bytes,profile,candidate))
+        surface_consider_candidate(candidate,bytes,selection,&profile);
 
     if (!multiline && revision>=5u) {
-        candidate=(MdSurfaceDocument){0};
-        if (contextual_selection_surface(text,bytes,revision,&candidate))
-            surface_consider_candidate(&candidate,bytes,&selection,&profile);
+        *candidate=(MdSurfaceDocument){0};
+        if (contextual_selection_surface(text,bytes,revision,candidate))
+            surface_consider_candidate(candidate,bytes,selection,&profile);
         for (size_t i=0;i<sizeof c70_modern_capabilities/sizeof *c70_modern_capabilities;++i)
             if (revision>=c70_modern_capabilities[i].revision)
                 surface_consider_parser(c70_modern_capabilities[i].parse,text,bytes,
-                                        &selection,&profile);
+                                        selection,&profile);
     }
 
     for (size_t i=0;i<sizeof c70_legacy_capabilities/sizeof *c70_legacy_capabilities;++i)
         if (revision>=c70_legacy_capabilities[i].revision)
             surface_consider_parser(c70_legacy_capabilities[i].parse,text,bytes,
-                                    &selection,&profile);
-    return surface_selection_finish(out,&selection);
+                                    selection,&profile);
+    bool selected=surface_selection_finish(out,selection);
+    free(workspace);
+    return selected;
 }
 
 static bool parse_c70_capabilities(const SurfaceCapability *capabilities,size_t count,
