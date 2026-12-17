@@ -4612,17 +4612,33 @@ static bool opaque_english_predicate(Slice word) {
     return true;
 }
 
-static bool opaque_english_finite_tense(Slice word, const Entity *subject, Tense *tense) {
-    if (!tense) return false;
-    bool base = false, past = false, present = false;
+enum {
+    OPAQUE_ENGLISH_BASE = 1u,
+    OPAQUE_ENGLISH_THIRD_PERSON = 2u,
+    OPAQUE_ENGLISH_PAST_SIMPLE = 4u,
+    OPAQUE_ENGLISH_PROGRESSIVE = 8u,
+    OPAQUE_ENGLISH_PARTICIPLE = 16u
+};
+
+static unsigned opaque_english_verb_forms(Slice word) {
+    unsigned forms = 0;
     for (size_t i = 0; i < sizeof verb_inflections/sizeof *verb_inflections; ++i) {
         const VerbInflection *form = &verb_inflections[i];
-        base |= form->base && folded(word,form->base);
-        past |= form->past_simple && folded(word,form->past_simple);
-        present |= form->third_person && folded(word,form->third_person);
+        if (form->base && folded(word,form->base)) forms |= OPAQUE_ENGLISH_BASE;
+        if (form->third_person && folded(word,form->third_person)) forms |= OPAQUE_ENGLISH_THIRD_PERSON;
+        if (form->past_simple && folded(word,form->past_simple)) forms |= OPAQUE_ENGLISH_PAST_SIMPLE;
+        if (form->progressive && folded(word,form->progressive)) forms |= OPAQUE_ENGLISH_PROGRESSIVE;
+        if (form->participle && folded(word,form->participle)) forms |= OPAQUE_ENGLISH_PARTICIPLE;
     }
-    past |= folded_ending(word,"ed");
-    present |= folded_ending(word,"s");
+    return forms;
+}
+
+static bool opaque_english_finite_tense(Slice word, const Entity *subject, Tense *tense) {
+    if (!tense) return false;
+    unsigned forms = opaque_english_verb_forms(word);
+    bool base = (forms & OPAQUE_ENGLISH_BASE) != 0;
+    bool past = (forms & OPAQUE_ENGLISH_PAST_SIMPLE) != 0;
+    bool present = (forms & OPAQUE_ENGLISH_THIRD_PERSON) != 0;
     if (!subject && base) return false;
     if (past == present) return false;
     if (present) {
@@ -4638,6 +4654,13 @@ static bool opaque_english_finite_tense(Slice word, const Entity *subject, Tense
         *tense = PRESENT;
     } else *tense = PAST;
     return true;
+}
+
+static bool opaque_english_auxiliary_form(Slice word, const Clause *clause, const char *be) {
+    unsigned forms = opaque_english_verb_forms(word);
+    unsigned required = be ? OPAQUE_ENGLISH_PROGRESSIVE :
+                        clause->perfect ? OPAQUE_ENGLISH_PARTICIPLE : OPAQUE_ENGLISH_BASE;
+    return (forms & required) != 0;
 }
 
 static Clause opaque_grammar(const MdLanguageOptions *options) {
@@ -4690,8 +4713,9 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
             Slice verb = tokens[at++];
             Tense predicate_tense = PRESENT;
             bool finite = !aux && opaque_english_finite_tense(verb,&clause.subject,&predicate_tense);
-            if ((aux && (!clause.progressive || folded_ending(verb,"ing"))) || (!aux && finite)) {
+            if ((aux && opaque_english_auxiliary_form(verb,&clause,be)) || (!aux && finite)) {
                 if (!aux) clause.tense = predicate_tense;
+                else if (clause.tense == FUTURE) clause.future_auxiliary = true;
                 if (options->interaction_activity) {
                     clause.finite_surface = verb;
                     clause.interaction_subject = token_span(tokens,0,subject_end);
