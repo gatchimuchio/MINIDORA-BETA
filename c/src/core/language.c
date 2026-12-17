@@ -4883,8 +4883,10 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
     static const struct { const char *ending; Tense tense; bool negative; } finite[] = {
         {"ました",PAST,false},{"ません",PRESENT,true},{"した",PAST,false},{"なかった",PAST,true},
         {"ます",PRESENT,false},{"ない",PRESENT,true},{"った",PAST,false},{"いた",PAST,false},
-        {"んだ",PAST,false},{"いだ",PAST,false},{"た",PAST,false},{"る",PRESENT,false},
-        {"く",PRESENT,false},{"す",PRESENT,false}
+        {"んだ",PAST,false},{"いだ",PAST,false},{"た",PAST,false},
+        {"う",PRESENT,false},{"く",PRESENT,false},{"ぐ",PRESENT,false},{"す",PRESENT,false},
+        {"つ",PRESENT,false},{"ぬ",PRESENT,false},{"ぶ",PRESENT,false},{"む",PRESENT,false},
+        {"る",PRESENT,false}
     };
     if (!consume_suffix(&raw,"。") && !consume_suffix(&raw,"！")) (void)consume_suffix(&raw,".");
     if (options->interaction_activity) {
