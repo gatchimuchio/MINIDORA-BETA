@@ -11727,10 +11727,17 @@ bool md_language_interact(const char *source, size_t bytes, const MdLanguageOpti
     return true;
 }
 
+static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsigned role,
+                               const MdLanguageRoleEdit *edit, bool english,
+                               const Discourse *discourse, size_t *matches);
+
 static bool transform_partial(MdLanguageOperation operation, const char *source, Slice original,
                               const MdLanguageOptions *options, Discourse *discourse, Sentence *sentence,
-                              size_t reserved, MdLanguageResult *out, size_t *total) {
+                              const MdLanguageRoleEdit *role_edit,
+                              const ParsedConversationStatement *role_question, unsigned edited_role,
+                              size_t *role_edit_matches, size_t reserved, MdLanguageResult *out, size_t *total) {
     if ((operation != MD_LANGUAGE_TRANSLATE && operation != MD_LANGUAGE_REWRITE) || !sentence) return false;
+    if (role_edit && (!role_question || !role_edit_matches)) return false;
     size_t capacity = MD_LANGUAGE_PIECE_LIMIT-out->count-reserved;
     if (capacity < 2) return false;
     bool english;
@@ -11751,6 +11758,7 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
     MdLanguagePiece *staged=calloc(MD_LANGUAGE_PIECE_LIMIT,sizeof *staged);
     if (!staged) return false;
     Discourse working = *discourse;
+    size_t staged_role_edit_matches=role_edit_matches ? *role_edit_matches : 0u;
     size_t written = 0, unresolved = 0, generated = 0;
     for (size_t i = 0; i < count; ++i) {
         const PartialOperand *part = &parts[i];
@@ -11780,6 +11788,12 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
                 continue;
             }
         }
+        if (role_edit && !role_edit_sentence(sentence,&role_question->sentence.nodes[0].clause,
+                                             edited_role,role_edit,role_question->english,
+                                             &working,&staged_role_edit_matches)) {
+            free(staged);
+            return false;
+        }
         advance_document_piece(options,&working,sentence,source,piece->source,operand_english,true,
                                &prior_topic_copy,&used,piece);
         MdWriter writer = {piece->text,0,sizeof(piece->text),true};
@@ -11800,6 +11814,7 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
     out->unresolved += unresolved;
     *total += written;
     if (options->discourse) *discourse = working;
+    if (role_edit_matches) *role_edit_matches=staged_role_edit_matches;
     free(staged);
     return true;
 }
@@ -11896,7 +11911,9 @@ static bool role_edit_sentence(Sentence *sentence, const Clause *question, unsig
     size_t selected=sentence->count;
     for (size_t i=0;i<sentence->count;++i) {
         SentenceNode *node=&sentence->nodes[i];
-        if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->opaque || node->grouped) continue;
+        /* A partial translation can retain this flag after selecting a concrete verb frame. */
+        if (node->join!=JOIN_NONE || node->mood!=STATEMENT || node->grouped ||
+            (node->opaque && (!node->clause.verb || !question->verb))) continue;
         if (!role_edit_clause_matches(&node->clause,question,role,discourse,true)) continue;
         selected=i;
         if (++*matches>1u) return false;
@@ -11978,13 +11995,6 @@ static MdLanguageStatus language_generate_validated(MdLanguageOperation operatio
         ReferenceUse used = reference_use(original,piece->source.begin,options,
                                           operation == MD_LANGUAGE_TRANSLATE,piece);
         bool known = parse_document_sentence(original,options,&discourse,false,&english_parsed,&used,sentence);
-        if (known && role_edit && (!role_question || !role_edit_sentence(sentence,&role_question->sentence.nodes[0].clause,
-                                                        edited_role,role_edit,role_question->english,
-                                                       &discourse,&role_edit_matches))) {
-            free(sentence);
-            *out=(MdLanguageResult){0};
-            return MD_LANGUAGE_UNSUPPORTED;
-        }
         if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_tense &&
             (!known || !sentence_tense_unambiguous(sentence,0))) {
             free(sentence);
@@ -11997,12 +12007,20 @@ static MdLanguageStatus language_generate_validated(MdLanguageOperation operatio
         if (!known) piece->term_count=0u;
         if (!known && options->partial_clauses &&
             transform_partial(operation,source,original,options,&discourse,sentence,
+                              role_edit,role_question,edited_role,&role_edit_matches,
                               sentences.count-i-1,out,&total)) {
             continue;
         }
         if (!known && (operation == MD_LANGUAGE_TRANSLATE || operation == MD_LANGUAGE_REWRITE))
             known = parse_partial_nominals(operation,original,options,&discourse,
                                            &english_parsed,&used,sentence,piece);
+        if (known && role_edit && (!role_question || !role_edit_sentence(sentence,&role_question->sentence.nodes[0].clause,
+                                                         edited_role,role_edit,role_question->english,
+                                                         &discourse,&role_edit_matches))) {
+            free(sentence);
+            *out=(MdLanguageResult){0};
+            return MD_LANGUAGE_UNSUPPORTED;
+        }
         advance_document_piece(options,&discourse,sentence,source,piece->source,
                                english_parsed,known,
                                &prior_topic_copy,&used,piece);
