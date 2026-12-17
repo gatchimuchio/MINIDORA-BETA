@@ -14143,7 +14143,6 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         return MD_OK;
     int source_language=md_language_locale_hint(source->text+source->begin,source->end-source->begin);
     if (source_language<0) return MD_OK;
-    const char *locale=source_language ? "en" : "ja";
     MdLanguageDiscourse *discourse=md_language_discourse_open();
     if (!discourse) return MD_ERROR;
     size_t visible=ctx->count<ctx->turn ? ctx->count : ctx->turn ? ctx->turn-1u : 0u;
@@ -14162,8 +14161,13 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         int body=conversation_report_body(&saved);
         if (body==-2) break;
         if (body<0 || !str_is(&saved,field(&saved,body,"理由"),"CHAT_ACTIVITY")) continue;
-        int display=field(&saved,body,"表示制約");
-        if (!str_is(&saved,field(&saved,display,"言語"),locale)) continue;
+        MdJson origin;
+        const char *prior_source=NULL;
+        size_t prior_bytes=0;
+        if (!chat_natural_source(ctx,record,&origin,&prior_source,&prior_bytes)) continue;
+        int prior_language=md_language_locale_hint(prior_source,prior_bytes);
+        if (prior_language<0) continue;
+        bool prior_english=prior_language!=0;
         int blocks=field(&saved,body,"成果ブロック");
         if (!kind(&saved,blocks,MD_JSON_ARRAY) || children(&saved,blocks)!=1u) continue;
         int event=saved.nodes[blocks].child;
@@ -14190,7 +14194,8 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
             (void)stored_semantic_role(&saved,field(&saved,item,"役割"),&role);
             if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
             const MdJsonNode *value=&saved.nodes[field(&saved,item,"値")];
-            if (!md_language_discourse_remember_role(discourse,value->text,value->text_len,role)) {
+            if (!md_language_discourse_remember_role(discourse,value->text,value->text_len,
+                                                      prior_english,role)) {
                 full=true;
                 break;
             }

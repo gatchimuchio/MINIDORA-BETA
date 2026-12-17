@@ -343,7 +343,7 @@ typedef struct {
     const Noun *noun;
     MdLexiconMatch lexical;
     MdSenseSet candidates;
-    const MdSense *sense;
+    const MdSense *sense, *render_sense;
     Slice surface;
     const Pronoun *pronoun, *possessor, *anaphoric_surface;
     Slice name;
@@ -807,7 +807,7 @@ static DialogueWhKind dialogue_question_prefix(Slice *surface) {
 static bool time_available(Time time, bool observations) {
     return observations || time < TIME_RECENTLY;
 }
-static bool has_noun(const Nominal *e) { return e->noun || e->lexical.entry || e->sense || e->candidates.count || e->opaque; }
+static bool has_noun(const Nominal *e) { return e->noun || e->lexical.entry || e->sense || e->render_sense || e->candidates.count || e->opaque; }
 static bool present(const Entity *e) { return has_noun(&e->head) || e->head.pronoun || e->head.name.bytes; }
 
 /* Novel names are preserved at explicitly quoted name slots or when they
@@ -5287,17 +5287,18 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
         else md_write(w,pronoun->ja);
         return;
     }
-    if (e->name.bytes) {
+    if (e->name.bytes && !e->render_sense) {
         write_slice(w,e->name);
         return;
     }
     if (!has_noun(e)) return;
     if (en) {
-        const char *word = e->held_label ? NULL : e->sense ? md_senses_label(e->sense, true) :
+        const MdSense *label_sense=e->sense ? e->sense : e->render_sense;
+        const char *word = e->held_label ? NULL : label_sense ? md_senses_label(label_sense, true) :
                            e->lexical.entry ? e->lexical.english : e->noun ?
                            e->plural && e->noun->plural ? e->noun->plural : e->noun->en : NULL;
         char plural[NOUN_KEY_CAP];
-        if (!e->held_label && e->sense && e->plural) {
+        if (!e->held_label && label_sense && e->plural) {
             const char *inflected = NULL;
             if (e->noun_morphology && !e->japanese_source && e->surface.bytes &&
                 e->surface.bytes < sizeof(plural)) {
@@ -5369,7 +5370,8 @@ static void write_nominal(MdWriter *w, const Nominal *e, bool en, bool object, b
             md_write(w,"「");
             write_slice(w,e->surface);
             md_write(w,"」");
-        } else if (e->sense) md_write(w,md_senses_label(e->sense,false));
+        } else if (e->sense || e->render_sense)
+            md_write(w,md_senses_label(e->sense ? e->sense : e->render_sense,false));
         else if (e->lexical.entry) md_write(w,e->lexical.japanese);
         else if (e->noun) md_write(w,e->noun->ja);
         else write_slice(w,e->surface);
@@ -6241,13 +6243,24 @@ void md_language_discourse_close(MdLanguageDiscourse *discourse) {
 
 bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
                                          const char *value,size_t bytes,
+                                         bool source_english,
                                          MdLanguageSemanticRole role) {
     if (!discourse || !value || !bytes || bytes>=REFERENT_LABEL_BYTES ||
         memchr(value,'\0',bytes) || !md_utf8_valid(value,bytes))
         return false;
     unsigned argument=discourse_role_argument(role);
     if (!argument) return false;
-    Entity entity={.head={.surface=slice(value,bytes),.name=slice(value,bytes),.opaque=true,.held_label=true,
+    bool plural=false;
+    MdSenseSet readings=noun_readings(slice(value,bytes),source_english,true,
+                                      NUMBER_UNSPECIFIED,&plural);
+    uint32_t concept=unanimous_concept(readings);
+    const MdSense *render_sense=concept ? &readings.items[0] : NULL;
+    Entity entity={.head={.surface=slice(value,bytes),.name=slice(value,bytes),
+                          .render_sense=render_sense,.determiner=render_sense ? DET_DEFINITE : DET_NONE,
+                          .expressed_determiner=render_sense ? DET_DEFINITE : DET_NONE,
+                          .plural=plural,.japanese_source=!source_english,
+                          .noun_morphology=source_english,.opaque=render_sense==NULL,
+                          .held_label=render_sense==NULL,
                           .unresolved_term=true},.source=slice(value,bytes)};
     bool existing=false;
     for (size_t i=0;i<discourse->count;++i) {

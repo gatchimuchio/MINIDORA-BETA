@@ -205,11 +205,13 @@ typedef enum {
 typedef struct { MdLanguageSemanticRole role; MdChatSpan source; } MdLanguageEventRole;
 
 /* A bounded discourse seed assembled from committed conversation roles.
-   Surface labels cannot establish a fact or entity type. */
+   Surface labels never establish facts or entity types. A unique bilingual
+   noun sense may be used only to render the label in the requested language. */
 MdLanguageDiscourse *md_language_discourse_open(void);
 void md_language_discourse_close(MdLanguageDiscourse *discourse);
 bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
                                          const char *value, size_t bytes,
+                                         bool source_english,
                                          MdLanguageSemanticRole role);
 void md_language_discourse_anchor(MdLanguageDiscourse *discourse, size_t source_begin);
 
