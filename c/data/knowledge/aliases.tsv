@@ -1,4 +1,4 @@
-minidora-topic-alias-v1	base-20261210-v2
+minidora-topic-alias-v1	base-20261218-v3
 role	定義	definition
 role	定義	ratio
 role	定義	factor
@@ -224,3 +224,27 @@ alias	降雨	cycle.water.liquid-precipitation
 alias	雨	cycle.water.liquid-precipitation
 alias	雲の形成	cycle.water.cloud-formation
 alias	雲の生成	cycle.water.cloud-formation
+role	説明	duration
+role	定義	duration
+alias	earth	earth
+alias	地球	earth
+alias	earth rotation	earth.rotation
+alias	earth's rotation	earth.rotation
+alias	rotation of Earth	earth.rotation
+alias	地球の自転	earth.rotation
+alias	day and night	earth.day-night
+alias	day-night cycle	earth.day-night
+alias	昼と夜	earth.day-night
+alias	昼夜	earth.day-night
+alias	earth orbit	earth.orbit
+alias	earth's orbit	earth.orbit
+alias	orbit of Earth	earth.orbit
+alias	地球の公転	earth.orbit
+alias	earth axial tilt	earth.axial-tilt
+alias	earth's axial tilt	earth.axial-tilt
+alias	地軸の傾き	earth.axial-tilt
+alias	地球の自転軸の傾き	earth.axial-tilt
+alias	earth seasons	earth.seasons
+alias	seasons on Earth	earth.seasons
+alias	地球の季節変化	earth.seasons
+alias	地球の季節	earth.seasons
