@@ -14272,6 +14272,37 @@ static bool stored_semantic_role(const MdJson *j,int node,MdLanguageSemanticRole
     return false;
 }
 
+static int stored_activity_roles(const MdJson *j,int body) {
+    int event=conversation_event_block(j,body);
+    if (event<0 || !str_is(j,field(j,event,"発話行為"),"活動") ||
+        !str_is(j,field(j,field(j,event,"会話記述"),"種類"),"活動")) return -1;
+    int roles=field(j,field(j,event,"会話記述"),"意味役割");
+    if (!kind(j,roles,MD_JSON_ARRAY) || j->nodes[roles].child<0) return -1;
+    bool referent=false;
+    for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
+        MdLanguageSemanticRole role;
+        if (!kind(j,item,MD_JSON_OBJECT) ||
+            !stored_semantic_role(j,field(j,item,"役割"),&role) ||
+            !nonempty_string(j,field(j,item,"値"))) return -1;
+        if (role!=MD_LANGUAGE_ROLE_UNRESOLVED && role!=MD_LANGUAGE_ROLE_TIME) referent=true;
+    }
+    return referent ? roles : -1;
+}
+
+static bool remember_stored_activity_roles(MdLanguageDiscourse *discourse,const MdJson *j,int roles,
+                                           bool source_english,bool current_focus,bool *used) {
+    for (int item=j->nodes[roles].child;item>=0;item=j->nodes[item].next) {
+        MdLanguageSemanticRole role;
+        (void)stored_semantic_role(j,field(j,item,"役割"),&role);
+        if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
+        const MdJsonNode *value=&j->nodes[field(j,item,"値")];
+        if (!md_language_discourse_remember_role_at_focus(discourse,value->text,value->text_len,
+                                                          source_english,role,current_focus)) return false;
+        *used=true;
+    }
+    return true;
+}
+
 static MdStatus chat_language_history_discourse(const RequestContext *ctx,const ChatSource *source,
                                                 DecisionDetails *details,
                                                 MdLanguageDiscourse **out) {
@@ -14293,10 +14324,13 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
             md_language_discourse_close(discourse);
             return MD_ERROR;
         }
-        ConversationReportIterator reports;
-        conversation_report_iterator_init(&reports,&saved);
-        int report_body=conversation_report_iterator_next_body(&reports);
-        if (report_body<0) continue;
+        ConversationReportIterator latest_reports;
+        conversation_report_iterator_init(&latest_reports,&saved);
+        int latest_focus_body=-1;
+        for (int candidate=conversation_report_iterator_next_body(&latest_reports);
+             candidate>=0;candidate=conversation_report_iterator_next_body(&latest_reports))
+            if (stored_activity_roles(&saved,candidate)>=0) latest_focus_body=candidate;
+        if (latest_focus_body<0) continue;
         MdJson origin;
         const char *prior_source=NULL;
         size_t prior_bytes=0;
@@ -14305,40 +14339,18 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
         if (prior_language<0) continue;
         bool prior_english=prior_language!=0;
         bool used_record=false;
-        while (report_body>=0 && !full) {
-            int current_body=report_body;
-            report_body=conversation_report_iterator_next_body(&reports);
-            int current=conversation_event_block(&saved,current_body);
-            if (current<0 || !str_is(&saved,field(&saved,current,"発話行為"),"活動") ||
-                !str_is(&saved,field(&saved,field(&saved,current,"会話記述"),"種類"),"活動")) continue;
-            int roles=field(&saved,field(&saved,current,"会話記述"),"意味役割");
-            if (!kind(&saved,roles,MD_JSON_ARRAY) || saved.nodes[roles].child<0) continue;
-
-            bool valid=true;
-            for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
-                MdLanguageSemanticRole role;
-                if (!kind(&saved,item,MD_JSON_OBJECT) ||
-                    !stored_semantic_role(&saved,field(&saved,item,"役割"),&role) ||
-                    !nonempty_string(&saved,field(&saved,item,"値"))) {
-                    valid=false;
-                    break;
-                }
-            }
-            if (!valid) continue;
-
-            bool current_focus=!populated;
-            for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
-                MdLanguageSemanticRole role;
-                (void)stored_semantic_role(&saved,field(&saved,item,"役割"),&role);
-                if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
-                const MdJsonNode *value=&saved.nodes[field(&saved,item,"値")];
-                if (!md_language_discourse_remember_role_at_focus(discourse,value->text,value->text_len,
-                                                                  prior_english,role,current_focus)) {
-                    full=true;
-                    break;
-                }
-                used_record=true;
-            }
+        int focus_roles=stored_activity_roles(&saved,latest_focus_body);
+        if (focus_roles>=0 && !remember_stored_activity_roles(discourse,&saved,focus_roles,
+                                                               prior_english,!populated,&used_record))
+            full=true;
+        ConversationReportIterator reports;
+        conversation_report_iterator_init(&reports,&saved);
+        for (int body=conversation_report_iterator_next_body(&reports);
+             body>=0 && !full;body=conversation_report_iterator_next_body(&reports)) {
+            if (body==latest_focus_body) continue;
+            int roles=stored_activity_roles(&saved,body);
+            if (roles>=0 && !remember_stored_activity_roles(discourse,&saved,roles,
+                                                            prior_english,false,&used_record)) full=true;
         }
         if (used_record) {
             use_judgment(details,record->id);
