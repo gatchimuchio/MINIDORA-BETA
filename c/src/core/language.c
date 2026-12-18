@@ -7990,7 +7990,8 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
 static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t index,
                                                    const Discourse *discourse,
                                                    bool source_english, bool factual,
-                                                   ReferenceUse *used) {
+                                                   ReferenceUse *used, bool *ambiguous_out) {
+    if (ambiguous_out) *ambiguous_out=false;
     if (!sentence || index>=sentence->count || !used || !used->partial_nominals) return false;
     MdLanguagePiece *original_piece=used->partial_nominals;
     const Clause *source=&sentence->nodes[index].clause;
@@ -8022,23 +8023,27 @@ static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t ind
         *trial_piece=*original_piece;
         ReferenceUse trial_used=*used;
         trial_used.partial_nominals=trial_piece;
-        if (!resolve_clause(trial_sentence,index,discourse,source_english,factual,&trial_used))
+        bool translation=trial_used.opaque_translation;
+        trial_used.opaque_translation=false;
+        bool candidate_resolved=resolve_clause(trial_sentence,index,discourse,source_english,factual,&trial_used);
+        trial_used.opaque_translation=translation;
+        if (!candidate_resolved)
             continue;
 
-        Clause resolved=trial_sentence->nodes[index].clause;
+        Clause resolved_clause=trial_sentence->nodes[index].clause;
         if (matches) {
-            if (!opaque_same_verb_frame(winner.verb,resolved.verb)) {
+            if (!opaque_same_verb_frame(winner.verb,resolved_clause.verb)) {
                 ambiguous=true;
                 break;
             }
-            Clause comparable=resolved;
+            Clause comparable=resolved_clause;
             comparable.verb=winner.verb;
             if (!same_clause_candidate(&winner,&comparable)) {
                 ambiguous=true;
                 break;
             }
         } else {
-            winner=resolved;
+            winner=resolved_clause;
             winner_used=trial_used;
             *winner_piece=*trial_piece;
             ++matches;
@@ -8055,6 +8060,7 @@ static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t ind
         free(winner_piece);
         return true;
     }
+    if (ambiguous_out) *ambiguous_out=ambiguous;
     free(trial_sentence);
     free(trial_piece);
     free(winner_piece);
@@ -8087,9 +8093,12 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     Clause *c = &node->clause;
     if (used && used->opaque_translation && node->opaque &&
         c->source_english!=used->translation_target_english &&
-        c->lexical_verb_surface.bytes && (!c->verb || !c->verb->en) &&
-        resolve_opaque_translation_candidates(sentence,index,discourse,source_english,factual,used))
-        return true;
+        c->lexical_verb_surface.bytes) {
+        bool ambiguous=false;
+        if (resolve_opaque_translation_candidates(sentence,index,discourse,source_english,factual,
+                                                   used,&ambiguous)) return true;
+        if (ambiguous) return false;
+    }
     if (c->locative_references) {
         c->stated_location = place_argument(c,2) && present(&c->location) && !c->location.head.pronoun;
         c->stated_site = present(&c->site) && !c->site.head.pronoun;
@@ -8374,6 +8383,16 @@ static bool parse_document_sentence(Slice source, const MdLanguageOptions *optio
     return true;
 }
 
+static bool opaque_translation_scope(MdLanguageOperation operation, Slice source,
+                                     const MdLanguageOptions *options,
+                                     const Discourse *discourse) {
+    if (operation!=MD_LANGUAGE_TRANSLATE || !options || options->keep_source_language) return false;
+    Slice trimmed=trim(source);
+    int hint=md_language_locale_hint(trimmed.text,trimmed.bytes);
+    bool source_english=hint>=0 ? hint!=0 : discourse ? discourse->english : options->english;
+    return source_english!=options->english;
+}
+
 static void restore_inherited_subject(Sentence *sentence, const ReferenceUse *used, const Entity *topic) {
     if (!sentence || sentence->count != 1u || sentence->nodes[0].join != JOIN_NONE ||
         !used || !used->subject_inherited || !topic || !present(topic) ||
@@ -8414,11 +8433,7 @@ static bool parse_partial_nominals(MdLanguageOperation operation, Slice source,
     ReferenceUse partial = reference_use(source,piece->source.begin,options,true,piece);
     MdLanguageOptions partial_options=*options;
     partial_options.opaque_nouns=true;
-    Slice trimmed=trim(source);
-    int hint=md_language_locale_hint(trimmed.text,trimmed.bytes);
-    bool source_english=hint>=0 ? hint!=0 : discourse ? discourse->english : options->english;
-    bool opaque_scope=operation==MD_LANGUAGE_TRANSLATE && !options->keep_source_language &&
-                      source_english!=options->english;
+    bool opaque_scope=opaque_translation_scope(operation,source,options,discourse);
     if (!parse_document_sentence(source,&partial_options,discourse,opaque_scope,
                                  english,&partial,sentence) ||
         !record_opaque_predicate_terms(sentence,source,piece->source.begin,piece)) {
@@ -11818,7 +11833,8 @@ static bool transform_partial(MdLanguageOperation operation, const char *source,
                                    &working : NULL;
         const Entity *prior_topic = context ? previous_topic(context,options->contextual_omissions) : NULL;
         Entity prior_topic_copy = prior_topic ? *prior_topic : (Entity){0};
-        bool parsed = parse_document_sentence(part->raw,options,context,false,&operand_english,&used,sentence) &&
+        bool opaque_scope=opaque_translation_scope(operation,part->raw,options,context);
+        bool parsed = parse_document_sentence(part->raw,options,context,opaque_scope,&operand_english,&used,sentence) &&
                       operand_english == english && sentence->nodes[0].mood == part->mood;
         bool exact = parsed && sentence_number_supported(sentence,presentation.english);
         if (!exact || piece->term_count) ++unresolved;
@@ -12040,7 +12056,9 @@ static MdLanguageStatus language_generate_validated(MdLanguageOperation operatio
         bool english_parsed;
         ReferenceUse used = reference_use(original,piece->source.begin,options,
                                           operation == MD_LANGUAGE_TRANSLATE,piece);
-        bool known = parse_document_sentence(original,options,&discourse,false,&english_parsed,&used,sentence);
+        bool opaque_scope=opaque_translation_scope(operation,original,options,&discourse);
+        bool known = parse_document_sentence(original,options,&discourse,opaque_scope,
+                                             &english_parsed,&used,sentence);
         if (operation == MD_LANGUAGE_TRANSLATE && options->preserve_tense &&
             (!known || !sentence_tense_unambiguous(sentence,0))) {
             free(sentence);
