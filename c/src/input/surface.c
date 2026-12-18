@@ -10297,8 +10297,7 @@ static bool parse_c70_r8(const char *text,size_t bytes,unsigned revision,MdSurfa
            md_surface_named_return(text,bytes,out) ||
            (revision>=10u && md_surface_spanish_r10(text,bytes,out)) ||
            (revision>=9u && md_surface_spanish_r9(text,bytes,out)) ||
-           md_surface_spanish(text,bytes,out) || md_surface_fiction(text,bytes,out) ||
-           parse_c70_r6(text,bytes,revision>=9u ? revision : 6u,out);
+           md_surface_spanish(text,bytes,out) || md_surface_fiction(text,bytes,out);
 }
 
 static bool md_surface_parse_c70_r8(const char *text,size_t bytes,MdSurfaceDocument *out)
