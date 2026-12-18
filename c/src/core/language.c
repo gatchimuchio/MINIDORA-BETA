@@ -242,17 +242,25 @@ static const Predicate predicates[] = {
 };
 
 typedef enum { TIME_NONE, TIME_NOW, TIME_TODAY, TIME_YESTERDAY, TIME_TOMORROW,
-               TIME_EVERY_DAY, TIME_LAST_WEEK, TIME_THIS_WEEK, TIME_NEXT_WEEK, TIME_YET,
+               TIME_PREVIOUS_DAY, TIME_FOLLOWING_DAY, TIME_EVERY_DAY,
+               TIME_LAST_WEEK, TIME_THIS_WEEK, TIME_NEXT_WEEK,
+               TIME_LAST_MONTH, TIME_THIS_MONTH, TIME_NEXT_MONTH,
+               TIME_LAST_YEAR, TIME_THIS_YEAR, TIME_NEXT_YEAR, TIME_YET,
                TIME_RECENTLY, TIME_LATELY } Time;
-typedef enum { TIME_UNBOUNDED, TIME_DAY, TIME_WEEK } TimeUnit;
+typedef enum { TIME_UNBOUNDED, TIME_DAY, TIME_WEEK, TIME_MONTH, TIME_YEAR } TimeUnit;
 typedef struct { const char *en, *ja; TimeUnit unit; int displacement; } TimeWord;
 static const TimeWord times[] = {
     {NULL,NULL,TIME_UNBOUNDED,0},
     {"now","今",TIME_DAY,0},{"today","今日",TIME_DAY,0},
     {"yesterday","昨日",TIME_DAY,-1},{"tomorrow","明日",TIME_DAY,1},
+    {"the previous day","前日",TIME_DAY,-1},{"the following day","翌日",TIME_DAY,1},
     {"every day","毎日",TIME_UNBOUNDED,0},
     {"last week","先週",TIME_WEEK,-1},{"this week","今週",TIME_WEEK,0},
-    {"next week","来週",TIME_WEEK,1},{"yet","まだ",TIME_UNBOUNDED,0},
+    {"next week","来週",TIME_WEEK,1},
+    {"last month","先月",TIME_MONTH,-1},{"this month","今月",TIME_MONTH,0},
+    {"next month","来月",TIME_MONTH,1},
+    {"last year","昨年",TIME_YEAR,-1},{"this year","今年",TIME_YEAR,0},
+    {"next year","来年",TIME_YEAR,1},{"yet","まだ",TIME_UNBOUNDED,0},
     {"recently","最近",TIME_UNBOUNDED,0},{"lately","最近",TIME_UNBOUNDED,0}
 };
 static const char *const question_time_connectors[]={"during","in","on","at","from","between","calendar-range"};
@@ -3310,26 +3318,40 @@ static bool token_calendar_date(Slice *tokens,size_t n,bool leading,size_t *used
     return false;
 }
 
+static size_t time_phrase_width(const char *phrase) {
+    size_t width = phrase && *phrase ? 1u : 0u;
+    for (const char *p = phrase; p && *p; ++p) if (*p == ' ') ++width;
+    return width;
+}
+
+static bool time_phrase_matches(Slice *tokens, size_t at, size_t width,
+                                const char *phrase, bool leading) {
+    const char *word = phrase;
+    for (size_t i = 0; i < width; ++i) {
+        while (*word == ' ') ++word;
+        const char *end = word;
+        while (*end && *end != ' ') ++end;
+        Slice token = tokens[at+i];
+        if (leading && i+1u == width) (void)consume_suffix(&token,",");
+        if (token.bytes != (size_t)(end-word)) return false;
+        for (size_t j = 0; j < token.bytes; ++j)
+            if (fold((unsigned char)token.text[j]) != (unsigned char)word[j]) return false;
+        word = end;
+    }
+    while (*word == ' ') ++word;
+    return !*word;
+}
+
 static bool token_time(Slice *tokens, size_t n, bool leading, const MdLanguageOptions *options,
                        size_t *used, Time *time) {
     for (size_t i = 1; i < sizeof(times)/sizeof(*times); ++i) {
         if (!time_available((Time)i,options->observations || options->interaction_activity) ||
             (i == TIME_YET && (!options->semantic_roles || leading))) continue;
-        const char *t = times[i].en, *split = strchr(t,' ');
-        size_t width = split ? 2u : 1u;
+        const char *t = times[i].en;
+        size_t width = time_phrase_width(t);
         if (width >= n) continue;
         size_t at = leading ? 0 : n-width;
-        Slice a = tokens[at], b = tokens[at+width-1];
-        if (leading) {
-            (void)consume_suffix(&b,",");
-            a = width == 1 ? b : a;
-        }
-        Slice first = slice(t,split ? (size_t)(split-t) : strlen(t));
-        if (a.bytes != first.bytes) continue;
-        bool same = true;
-        for (size_t x = 0; x < first.bytes; ++x)
-            if (fold((unsigned char)a.text[x]) != (unsigned char)first.text[x]) same = false;
-        if (same && (width == 1 || folded(b,split+1))) {
+        if (time_phrase_matches(tokens,at,width,t,leading)) {
             *used = width;
             *time = (Time)i;
             return true;
@@ -3343,14 +3365,22 @@ static bool token_time(Slice *tokens, size_t n, bool leading, const MdLanguageOp
     return false;
 }
 
-static bool past_time(Time time) { return time == TIME_YESTERDAY || time == TIME_LAST_WEEK; }
-static bool future_time(Time time) { return time == TIME_TOMORROW || time == TIME_NEXT_WEEK; }
+static bool past_time(Time time) {
+    return time > TIME_NONE && times[time].unit != TIME_UNBOUNDED && times[time].displacement < 0;
+}
+static bool future_time(Time time) {
+    return time > TIME_NONE && times[time].unit != TIME_UNBOUNDED && times[time].displacement > 0;
+}
 
-/* Compare relative date intervals without consulting today's date. It is
-   contradictory only if no weekday and no day within either interval fit. */
+/* Compare relative date intervals without consulting today's date. */
 static bool ordered_intervals(Time earlier, Time later) {
     const TimeWord *first = &times[earlier], *second = &times[later];
     if (first->unit == TIME_UNBOUNDED || second->unit == TIME_UNBOUNDED) return true;
+    if (first->unit == TIME_MONTH || first->unit == TIME_YEAR ||
+        second->unit == TIME_MONTH || second->unit == TIME_YEAR) {
+        if (first->unit != second->unit) return true;
+        return first->displacement <= second->displacement;
+    }
     for (int weekday = 0; weekday < 7; ++weekday) {
         int earliest = first->unit == TIME_DAY ? first->displacement : 7*first->displacement-weekday;
         int latest = second->unit == TIME_DAY ? second->displacement : 7*second->displacement-weekday+6;
