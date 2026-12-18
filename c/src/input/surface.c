@@ -978,6 +978,13 @@ static bool take(Cursor *c, TokenKind kind)
     ++c->at;
     return true;
 }
+static bool consume_addressed_auxiliary(Cursor *c)
+{
+    Cursor trial=*c;
+    if (!take(&trial,AUXILIARY) || !take(&trial,YOU)) return false;
+    *c=trial;
+    return true;
+}
 
 static bool take_what_is(Cursor *c, bool accept_contraction)
 {
@@ -1273,7 +1280,7 @@ static bool prefix_arithmetic(Cursor c, MdSurface *out, bool allow_and)
 static bool arithmetic(Cursor c, MdSurface *out)
 {
     (void)take(&c,PLEASE);
-    if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
+    (void)consume_addressed_auxiliary(&c);
     if (take(&c,DO)) {
         if (!take(&c,NOT)) return false;
         out->negative_request = true;
@@ -1472,7 +1479,7 @@ static bool document_object(Cursor *c, MdSurface *out)
 static bool document_request(Cursor c, MdSurface *out)
 {
     (void)take(&c,PLEASE);
-    if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
+    (void)consume_addressed_auxiliary(&c);
     if (take(&c,DO)) {
         if (!take(&c,NOT)) return false;
         out->negative_request = true;
@@ -2358,7 +2365,7 @@ static bool english_composed_draft(Cursor c, MdSurface *out)
 static bool report_directive(Cursor c)
 {
     (void)take(&c,PLEASE);
-    if (take(&c,AUXILIARY)) (void)take(&c,YOU);
+    (void)consume_addressed_auxiliary(&c);
     (void)take(&c,PLEASE);
     TokenKind kind = peek(&c);
     if (kind == CHAT_ACTION || kind == CALCULATE || kind == NOWANT || kind == WHAT ||
@@ -3908,14 +3915,6 @@ static bool trim_request_suffix(Cursor *c,bool *polite)
         --c->end;
     }
     return interrogative;
-}
-
-static bool consume_addressed_auxiliary(Cursor *c)
-{
-    Cursor trial=*c;
-    if (!take(&trial,AUXILIARY) || !take(&trial,YOU)) return false;
-    *c=trial;
-    return true;
 }
 
 static bool chat_request(Cursor c, MdSurface *out)
