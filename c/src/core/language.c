@@ -2737,7 +2737,7 @@ static bool same_verb_predicate(const Verb *left,const Verb *right) {
     return left==right || (left && right && left->en && right->en && !strcmp(left->en,right->en));
 }
 
-static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
+static bool clause_choice_consider(ClauseChoice *choice, const Clause *candidate) {
     unsigned missing = clause_choice_missing(candidate);
     ClauseEvidence evidence=clause_choice_evidence(candidate);
     unsigned contextual_missing=missing;
@@ -2753,10 +2753,12 @@ static void clause_choice_consider(ClauseChoice *choice, const Clause *candidate
         choice->provisional_role_selection=evidence.incomplete && evidence.excluded_readings>0u;
         choice->found = true;
         choice->ambiguous = false;
+        return true;
     } else if (missing==choice->missing && evidence_order==0 &&
                !same_clause_candidate(&choice->best,candidate)) {
         choice->ambiguous = true;
     }
+    return false;
 }
 
 static bool clause_choice_result(const ClauseChoice *choice, Clause *out) {
@@ -6150,24 +6152,16 @@ static bool opaque_translation_clause(const Clause *source, bool target_english,
     }
     size_t count=0u;
     const Verb *inventory=clause_verbs(source,&count);
-    Clause winner={0};
-    bool found=false;
+    ClauseChoice choice={0};
     for (size_t i=0;i<count;++i) {
         const Verb *verb=&inventory[i];
         if (!verb_available(source,verb,source->source_english) || !opaque_verb_matches(source,verb))
             continue;
         Clause trial;
         if (!opaque_candidate_clause(source,verb,false,&trial)) continue;
-        if (found) {
-            Verb winner_frame=verb_argument_frame(&winner);
-            Verb trial_frame=verb_argument_frame(&trial);
-            if (!opaque_same_verb_frame(&winner_frame,&trial_frame)) return false;
-        } else winner=trial;
-        found=true;
+        (void)clause_choice_consider(&choice,&trial);
     }
-    if (!found) return false;
-    *out=winner;
-    return true;
+    return clause_choice_result(&choice,out);
 }
 
 static void write_opaque_translated_predicate(MdWriter *w, const Clause *clause,
@@ -8008,9 +8002,8 @@ static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t ind
     }
 
     Clause winner={0};
+    ClauseChoice choice={0};
     ReferenceUse winner_used={0};
-    size_t matches=0u;
-    bool ambiguous=false;
     for (size_t i=0;i<count;++i) {
         const Verb *verb=&inventory[i];
         if (!verb_available(source,verb,source->source_english) ||
@@ -8031,26 +8024,13 @@ static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t ind
             continue;
 
         Clause resolved_clause=trial_sentence->nodes[index].clause;
-        if (matches) {
-            if (!opaque_same_verb_frame(winner.verb,resolved_clause.verb)) {
-                ambiguous=true;
-                break;
-            }
-            Clause comparable=resolved_clause;
-            comparable.verb=winner.verb;
-            if (!same_clause_candidate(&winner,&comparable)) {
-                ambiguous=true;
-                break;
-            }
-        } else {
-            winner=resolved_clause;
+        if (clause_choice_consider(&choice,&resolved_clause)) {
             winner_used=trial_used;
             *winner_piece=*trial_piece;
-            ++matches;
         }
     }
 
-    if (matches==1u && !ambiguous) {
+    if (clause_choice_result(&choice,&winner)) {
         sentence->nodes[index].clause=winner;
         *used=winner_used;
         *original_piece=*winner_piece;
@@ -8060,7 +8040,7 @@ static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t ind
         free(winner_piece);
         return true;
     }
-    if (ambiguous_out) *ambiguous_out=ambiguous;
+    if (ambiguous_out) *ambiguous_out=choice.ambiguous;
     free(trial_sentence);
     free(trial_piece);
     free(winner_piece);
