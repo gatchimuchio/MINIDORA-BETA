@@ -844,6 +844,12 @@ static void write_web_reuse_policy(MdWriter *w) {
 }
 
 static void write_dialogue_op(MdWriter *w, const char *source, const MdSurface *clause) {
+    if (clause->operation && !strcmp(clause->operation,"取消") &&
+        clause->object_kind==MD_SURFACE_TARGET_RECORD_ID && clause->object.end>clause->object.begin) {
+        md_write(w,"\"目的\":\"会話状態\",\"対象\":\"記録\",\"操作\":{\"演算\":\"取消\",\"対象ID\":");
+        write_span(w,source,clause->object);
+        return;
+    }
     md_write(w,"\"目的\":\"会話状態\",\"対象\":\"処理参照\",\"操作\":{\"演算\":");
     md_quote_n(w,clause->operation,strlen(clause->operation));
     if (clause->question.end) {

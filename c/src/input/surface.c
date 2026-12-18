@@ -24,7 +24,7 @@ typedef enum {
     MOD_IN, MOD_AS, MOD_WITH, MOD_LANGUAGE, MOD_FORMAT, MOD_STYLE, MOD_COUNT,
     MOD_PRESERVE, MOD_PRESERVE_NAMES, MOD_PRESERVE_TENSE,
     MOD_BULLET, AGAIN, ACTION_PARTICLE,
-    REPLY, CHOOSE, REPLACE, SWITCH, TOPIC_NAME, NEW_TOPIC, INSTEAD,
+    REPLY, CHOOSE, REPLACE, SWITCH, CANCEL, TOPIC_NAME, NEW_TOPIC, INSTEAD,
     ORDINAL, ORDINAL_END, TELL, ME, ABOUT, AUDIENCE, FOR, DEADLINE, PROHIBITION,
     SUFFIX_AUDIENCE, SUFFIX_DEADLINE, SUFFIX_PROHIBITION, CALENDAR, CAUSE, CONDITION_NAME,
     SUFFIX_MESSAGE, SUFFIX_ACTION, GRATITUDE, HELPFUL, SOURCE_FRESHNESS
@@ -330,6 +330,7 @@ static const ChatLexeme english_dialogue[] = {
     GRAMMAR("reply",REPLY), GRAMMAR("respond",REPLY), GRAMMAR("choose",CHOOSE),
     GRAMMAR("select",CHOOSE), GRAMMAR("use",CHOOSE), GRAMMAR("replace",REPLACE),
     GRAMMAR("correct",REPLACE), GRAMMAR("switch",SWITCH), GRAMMAR("change",SWITCH),
+    GRAMMAR("cancel",CANCEL),
     GRAMMAR("topic",TOPIC_NAME), GRAMMAR("subject",TOPIC_NAME), GRAMMAR("new",NEW_TOPIC),
     GRAMMAR("instead",INSTEAD), {"third",ORDINAL,"3"},
     {"fourth",ORDINAL,"4"}, {"fifth",ORDINAL,"5"}, {"sixth",ORDINAL,"6"},
@@ -352,6 +353,8 @@ static const ChatLexeme japanese_dialogue[] = {
     GRAMMAR("訂正して",REPLACE), GRAMMAR("訂正",REPLACE), GRAMMAR("差し替えて",REPLACE),
     GRAMMAR("差し替え",REPLACE), GRAMMAR("話題",TOPIC_NAME),
     GRAMMAR("変えて",SWITCH), GRAMMAR("変更して",SWITCH), GRAMMAR("切り替えて",SWITCH),
+    GRAMMAR("取り消してください",CANCEL), GRAMMAR("取り消して",CANCEL),
+    GRAMMAR("取り消す",CANCEL), GRAMMAR("取り消し",CANCEL),
     GRAMMAR("別の",NEW_TOPIC), GRAMMAR("新しい",NEW_TOPIC), GRAMMAR("話題転換",NEW_TOPIC),
     GRAMMAR("に代えて",INSTEAD), GRAMMAR("代わりに",INSTEAD),
     GRAMMAR("番目",ORDINAL_END), GRAMMAR("番",ORDINAL_END), GRAMMAR("候補",ORDINAL_END),
@@ -540,7 +543,7 @@ static const ChatLexeme *english_chat_word_exact(const char *s, size_t n, bool d
 static bool english_chat_verb(TokenKind kind)
 {
     return kind==CHAT_ACTION || kind==WORK || kind==CAUSE || kind==MEAN ||
-           kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH;
+           kind==REPLY || kind==CHOOSE || kind==REPLACE || kind==SWITCH || kind==CANCEL;
 }
 
 static bool text_revision_action(TokenKind kind,const char *value)
@@ -1635,6 +1638,28 @@ static bool take_condition_id(Cursor *c, MdSurfaceSpan *out)
     return take_numbered_id(c,"condition-",false,out);
 }
 
+static bool record_id(const Cursor *c,size_t at)
+{
+    if (at>=c->end) return false;
+    MdSurfaceSpan span=c->tokens[at].span;
+    size_t dash=span.begin;
+    while (dash<span.end && c->source[dash]!='-') ++dash;
+    if (dash==span.begin || dash+1u>=span.end || c->source[dash+1u]=='0') return false;
+    for (size_t i=span.begin;i<dash;++i)
+        if (!((c->source[i]>='a' && c->source[i]<='z') ||
+              (c->source[i]>='0' && c->source[i]<='9') || c->source[i]=='_')) return false;
+    for (size_t i=dash+1u;i<span.end;++i)
+        if (c->source[i]<'0' || c->source[i]>'9') return false;
+    return md_identifier(c->source+span.begin,span.end-span.begin);
+}
+
+static bool take_record_id(Cursor *c,MdSurfaceSpan *out)
+{
+    if (!record_id(c,c->at)) return false;
+    *out=c->tokens[c->at++].span;
+    return true;
+}
+
 static bool natural_condition_replacement(Cursor c, MdSurface *out)
 {
     Cursor expression=c;
@@ -1683,6 +1708,24 @@ static bool dialogue_condition_replacement(Cursor c, MdSurface *out)
     if (peek(&c) != END) return false;
     out->operation = "訂正";
     out->comparison_kind = out->object_kind = MD_SURFACE_TARGET_CONDITION_ID;
+    return true;
+}
+
+static bool dialogue_cancel(Cursor c,MdSurface *out)
+{
+    bool verb_first=take(&c,CANCEL);
+    if (verb_first) {
+        (void)take(&c,DEFINITE);
+        (void)take(&c,CONDITION_NAME);
+        if (!take_record_id(&c,&out->object)) return false;
+    } else {
+        if (!take_record_id(&c,&out->object)) return false;
+        (void)take(&c,OBJECT);
+        if (!take(&c,CANCEL)) return false;
+    }
+    if (c.at!=c.end) return false;
+    out->operation="取消";
+    out->object_kind=MD_SURFACE_TARGET_RECORD_ID;
     return true;
 }
 
@@ -1876,6 +1919,12 @@ static bool dialogue_request(Cursor c, MdSurface *out)
     (void)take(&c,PLEASE);
     if (c.at == c.end || interrogative) return false;
     MdSurface trial = *out;
+    if (dialogue_cancel(c,&trial)) {
+        trial.kind=MD_SURFACE_DIALOGUE;
+        *out=trial;
+        return true;
+    }
+    trial = *out;
     if (dialogue_since(&c,3u) && dialogue_condition_replacement(c,&trial)) {
         trial.kind = MD_SURFACE_DIALOGUE;
         *out = trial;
