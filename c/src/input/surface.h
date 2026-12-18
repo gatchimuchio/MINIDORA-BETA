@@ -75,6 +75,7 @@ typedef enum {
 #define MD_SURFACE_QUANTITY_LIMIT MD_QUANTITY_TERM_LIMIT
 
 enum { MD_SURFACE_RULE_PREMISE_LIMIT = MD_REL_DOCUMENT_PREMISES };
+enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 
 typedef struct {
     MdSurfaceSpan subject, object;
@@ -122,6 +123,8 @@ typedef struct {
     size_t rule_premise_count;
     bool rule_negative;
     MdSurfaceSpan condition, unresolved_condition;
+    MdSurfaceSpan condition_references[MD_SURFACE_CONDITION_LIMIT];
+    size_t condition_reference_count;
     bool negative_relation, negative_request;
     MdSurfaceReference document_reference;
     const char *document_media;
@@ -211,8 +214,6 @@ bool md_surface_spanish_r9(const char *text, size_t bytes, MdSurfaceDocument *ou
 bool md_surface_evidence_request(const char *text,size_t bytes,MdSurfaceDocument *out);
 bool md_surface_number_text(const char *raw, size_t length, char out[192]);
 bool md_surface_number_prefix(const char *raw,size_t length,size_t *prefix_bytes,char out[192]);
-
-enum { MD_SURFACE_CONDITION_LIMIT = 24 };
 
 typedef enum {
     MD_PREDICATE_EQUAL, MD_PREDICATE_LESS, MD_PREDICATE_AT_MOST,

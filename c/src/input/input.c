@@ -1782,7 +1782,20 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     }
     md_write(w,"},\"条件参照\":[");
     bool have_condition=false;
-    if (clause->condition.end) {
+    if (clause->condition_reference_count>MD_SURFACE_CONDITION_LIMIT ||
+        (clause->condition_exception && clause->condition_reference_count>1u)) {
+        w->ok=false;
+        return;
+    }
+    if (clause->condition_reference_count) {
+        for (size_t i=0;i<clause->condition_reference_count;++i) {
+            if (have_condition) md_write(w,",");
+            if (clause->condition_exception) md_write(w,"{\"識別\":");
+            write_span(w,source,clause->condition_references[i]);
+            if (clause->condition_exception) md_write(w,",\"否定\":true}");
+            have_condition=true;
+        }
+    } else if (clause->condition.end && !clause->condition_revision_request) {
         if (clause->condition_exception) md_write(w,"{\"識別\":");
         write_span(w,source,clause->condition);
         if (clause->condition_exception) md_write(w,",\"否定\":true}");

@@ -7953,15 +7953,30 @@ static bool clause(Cursor c, MdSurface *out)
     return relation(c,out);
 }
 
+static bool condition_reference_list(Cursor c,MdSurface *out)
+{
+    MdSurfaceSpan references[MD_SURFACE_CONDITION_LIMIT];
+    size_t count=0u;
+    do {
+        if (count==MD_SURFACE_CONDITION_LIMIT || !take_condition_id(&c,&references[count])) return false;
+        ++count;
+        if (c.at==c.end) break;
+        if (!take(&c,AND)) return false;
+    } while (c.at<c.end);
+    if (!count || c.at!=c.end || (out->condition_exception && count>1u)) return false;
+    memcpy(out->condition_references,references,count*sizeof references[0]);
+    out->condition_reference_count=count;
+    out->condition=references[0];
+    return true;
+}
+
 static bool qualify(Cursor c, MdSurfaceSpan raw, MdSurface *out)
 {
     if (c.at == c.end) return false;
     TokenKind mode = c.tokens[c.at++].kind;
     if (c.enhanced) out->condition_exception = mode == UNLESS;
-    if ((mode == IF || (c.enhanced && mode == UNLESS)) && c.end-c.at == 1 &&
-        id_prefixed(&c,c.tokens[c.at].span,"condition-")) {
-        out->condition = c.tokens[c.at].span;
-    } else out->unresolved_condition = raw;
+    if ((mode == IF || (c.enhanced && mode == UNLESS)) && !condition_reference_list(c,out))
+        out->unresolved_condition = raw;
     return true;
 }
 
@@ -7991,9 +8006,9 @@ static bool qualified_clause_with(Cursor input,size_t byte_end,MdSurface *out,
                 body.at = i+1;
                 (void)take(&body,COMMA);
                 trial = *out;
-                if (i == input.at+1 && id_prefixed(&input,tokens[input.at].span,"condition-")) {
-                    trial.condition = tokens[input.at].span;
-                } else {
+                Cursor guard=input;
+                guard.end=i;
+                if (!condition_reference_list(guard,&trial)) {
                     trial.unresolved_condition = (MdSurfaceSpan){tokens[input.at].extent.begin,
                                                                tokens[i].extent.end};
                 }
@@ -9165,7 +9180,8 @@ static size_t surface_clause_detail(const MdSurface *clause)
     detail+=surface_span_present(clause->focus);
     detail+=surface_span_present(clause->action);
     detail+=surface_span_present(clause->message);
-    detail+=surface_span_present(clause->condition);
+    detail+=clause->condition_reference_count ? clause->condition_reference_count :
+            surface_span_present(clause->condition);
     detail+=surface_span_present(clause->conversion_amount);
     detail+=surface_span_present(clause->quantity_selector);
     detail+=surface_span_present(clause->result_pointer);
@@ -9195,9 +9211,18 @@ static size_t surface_candidate_source_coverage(const MdSurfaceDocument *documen
                 spans[count++]=span;
         }
         MdSurfaceSpan grounded[]={clause->subject,clause->question,clause->purpose,clause->focus,
-                                  clause->action,clause->message,clause->condition,clause->temporal};
+                                  clause->action,clause->message,
+                                  clause->condition_reference_count ? (MdSurfaceSpan){0} : clause->condition,
+                                  clause->temporal};
         for (size_t j=0;j<sizeof grounded/sizeof *grounded;++j) {
             MdSurfaceSpan span=grounded[j];
+            if (surface_span_present(span) && span.end<=bytes && count<sizeof spans/sizeof *spans)
+                spans[count++]=span;
+        }
+        size_t condition_count=clause->condition_reference_count<MD_SURFACE_CONDITION_LIMIT ?
+                               clause->condition_reference_count : MD_SURFACE_CONDITION_LIMIT;
+        for (size_t j=0;j<condition_count;++j) {
+            MdSurfaceSpan span=clause->condition_references[j];
             if (surface_span_present(span) && span.end<=bytes && count<sizeof spans/sizeof *spans)
                 spans[count++]=span;
         }
@@ -9415,6 +9440,10 @@ bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
             !surface_span_equal(a->rule_premises[i].object,b->rule_premises[i].object) ||
             a->rule_premises[i].negative!=b->rule_premises[i].negative) return false;
     SAME_VALUE(rule_negative); SAME_SPAN(condition); SAME_SPAN(unresolved_condition);
+    SAME_VALUE(condition_reference_count);
+    if (a->condition_reference_count>MD_SURFACE_CONDITION_LIMIT) return false;
+    for (size_t i=0;i<a->condition_reference_count;++i)
+        if (!surface_span_equal(a->condition_references[i],b->condition_references[i])) return false;
     SAME_VALUE(negative_relation); SAME_VALUE(negative_request); SAME_VALUE(document_reference);
     SAME_TEXT(document_media); SAME_VALUE(part_reference); SAME_VALUE(result_part);
     SAME_VALUE(numeric_selection); SAME_VALUE(table_result_reference); SAME_SPAN(span); SAME_SPAN(temporal);
