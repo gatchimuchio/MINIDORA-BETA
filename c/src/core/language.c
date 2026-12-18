@@ -6560,6 +6560,11 @@ static bool explicit_place_identity(const Entity *entity) {
            nominal_has_proper_name(&entity->head);
 }
 
+static bool source_at_or_after(MdChatSpan source, MdChatSpan prior) {
+    return source.begin > prior.begin ||
+           (source.begin == prior.begin && source.end >= prior.end);
+}
+
 static void remember_place(Discourse *discourse, Referent *referent, const Entity *stated) {
     bool same_description = same_place_description(&referent->entity,stated);
     if (referent->place_source.end && (!referent->place_description_matches ||
@@ -6568,7 +6573,8 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
         return;
     }
     referent->place_description_matches = same_description;
-    referent->place_source = discourse->source;
+    if (!referent->place_source.end || source_at_or_after(discourse->source,referent->place_source))
+        referent->place_source = discourse->source;
 }
 
 static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role,
@@ -6593,7 +6599,9 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
         known->anchor_only = known->anchor_only && anchor_only;
         if (known->surface_only && !surface_only) known->entity=*entity;
         known->surface_only = known->surface_only && surface_only;
-        if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
+        if (discourse->identity != IDENTITY_DESCRIPTION &&
+            source_at_or_after(discourse->source,known->source))
+            known->source = discourse->source;
         if (place && !known->surface_only) remember_place(discourse,known,entity);
         const Pronoun *surface = entity->head.anaphoric_surface;
         if (surface) known->entity.head.anaphoric_surface = surface;
@@ -6626,27 +6634,27 @@ static bool place_argument(const Clause *clause, size_t role) {
     return role == 3 || (role == 2 && linked_place(clause,clause->adjunct));
 }
 
-static void remember_clause(Discourse *discourse, const Clause *clause) {
+static void remember_clause(Discourse *discourse, const Clause *clause, bool current_focus) {
     for (size_t i = 0; i < clause_entity_count(clause); ++i) {
         const Entity *entity = clause_entity_const(clause,i);
         bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
         unsigned possible_roles = i >= 4u ? clause->arguments[i-4u].possible_roles : 0u;
         remember_referent(discourse,entity,clause_entity_role(clause,i),possible_roles,
-                          false,stated_place,true);
+                          false,stated_place,current_focus);
         const size_t nominal_count = entity_nominal_count(entity);
         for (size_t term = 0; term < nominal_count; ++term) {
             const Pronoun *possessor = entity_nominal_const(entity,term)->possessor;
             if (possessor) {
                 Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
-                remember_referent(discourse,&owner,0u,0u,false,false,true);
+                remember_referent(discourse,&owner,0u,0u,false,false,current_focus);
             }
             if (term) {
                 Entity anchor = entity_suffix(entity,term);
-                remember_referent(discourse,&anchor,0u,0u,true,false,true);
+                remember_referent(discourse,&anchor,0u,0u,true,false,current_focus);
             }
         }
     }
-    if (clause->passive_voice && present(&clause->object)) {
+    if (current_focus && clause->passive_voice && present(&clause->object)) {
         for (size_t i = 0; i < discourse->count; ++i) {
             Referent *referent = &discourse->items[i];
             if (same_referent(&referent->entity,&clause->object,discourse->identity))
@@ -6788,6 +6796,24 @@ static const SentenceNode *sequence_tail(const Sentence *sentence, size_t index)
     }
 }
 
+static const SentenceNode *latest_clause_in_branch(const Sentence *sentence, size_t index) {
+    const SentenceNode *node=&sentence->nodes[index];
+    if (node->join==JOIN_NONE) return node;
+    const SentenceNode *first=latest_clause_in_branch(sentence,node->first);
+    const SentenceNode *second=latest_clause_in_branch(sentence,node->second);
+    return first->source.text < second->source.text ? second : first;
+}
+
+static void remember_sentence_roles(Discourse *discourse, const Sentence *sentence,
+                                    const SentenceNode *focus) {
+    if (focus) remember_clause(discourse,&focus->clause,true);
+    for (size_t i=0;i<sentence->count;++i) {
+        const SentenceNode *node=&sentence->nodes[i];
+        if (node->join==JOIN_NONE && node!=focus)
+            remember_clause(discourse,&node->clause,false);
+    }
+}
+
 static void advance_discourse(Discourse *discourse, const Sentence *sentence,
                               MdChatSpan source, bool english, ReferentIdentity identity,
                               bool resolved, bool retain_role_history) {
@@ -6824,10 +6850,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
         discourse->source=source;
         discourse->english=english;
         discourse->identity=identity;
-        for (size_t node_index=0;node_index<sentence->count;++node_index) {
-            const SentenceNode *node=&sentence->nodes[node_index];
-            if (node->join==JOIN_NONE) remember_clause(discourse,&node->clause);
-        }
+        remember_sentence_roles(discourse,sentence,latest_clause_in_branch(sentence,0u));
         return;
     }
     if (!resolved) {
@@ -6857,10 +6880,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
         discourse->items[i].focus_roles = 0u;
         discourse->items[i].subject = false;
     }
-    for (size_t i = 0; i < sentence->count; ++i) {
-        const SentenceNode *node = &sentence->nodes[i];
-        if (node->join == JOIN_NONE) remember_clause(discourse,&node->clause);
-    }
+    remember_sentence_roles(discourse,sentence,latest_clause_in_branch(sentence,0u));
     if (discourse->sequence_event && !discourse->saturated) {
         for (size_t i = 0; i < discourse->count; ++i) {
             if (!same_referent(&discourse->items[i].entity,topic,identity)) continue;
@@ -8158,17 +8178,28 @@ static bool resolve_clause(Sentence *sentence, size_t index, const Discourse *di
     return resolve_predicative_sense(c,source_english) && choose_entry_rendering(c);
 }
 
-static void remember_branch(Discourse *discourse, const Sentence *sentence, size_t index,
-                            const ReferenceUse *used) {
+static void remember_branch_history(Discourse *discourse, const Sentence *sentence, size_t index,
+                                   const SentenceNode *focus, const ReferenceUse *used) {
     const SentenceNode *node = &sentence->nodes[index];
     if (node->join != JOIN_NONE) {
-        remember_branch(discourse,sentence,node->first,used);
-        remember_branch(discourse,sentence,node->second,used);
+        remember_branch_history(discourse,sentence,node->first,focus,used);
+        remember_branch_history(discourse,sentence,node->second,focus,used);
         return;
     }
+    if (node==focus) return;
     size_t begin = used->sentence_begin + (size_t)(node->source.text-used->sentence_text);
     discourse->source = (MdChatSpan){begin,begin+node->source.bytes};
-    remember_clause(discourse,&node->clause);
+    remember_clause(discourse,&node->clause,false);
+}
+
+static void remember_branch(Discourse *discourse, const Sentence *sentence, size_t index,
+                            const ReferenceUse *used) {
+    const SentenceNode *focus=latest_clause_in_branch(sentence,index);
+    size_t begin=used->sentence_begin+(size_t)(focus->source.text-used->sentence_text);
+    discourse->source=(MdChatSpan){begin,begin+focus->source.bytes};
+    remember_clause(discourse,&focus->clause,true);
+    remember_branch_history(discourse,sentence,index,focus,used);
+    discourse->source=(MdChatSpan){begin,begin+focus->source.bytes};
 }
 
 static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
