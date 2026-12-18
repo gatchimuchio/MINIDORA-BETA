@@ -6611,11 +6611,16 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
     added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
 }
 
+static void clear_sequence_context(Discourse *discourse) {
+    discourse->sequence_event = false;
+    discourse->sequence_subject_valid = false;
+    discourse->event_time = TIME_NONE;
+}
+
 static void reset_discourse(Discourse *discourse) {
     discourse->count = 0;
     discourse->saturated = false;
-    discourse->sequence_event = false;
-    discourse->sequence_subject_valid = false;
+    clear_sequence_context(discourse);
     discourse->ambiguous_place = false;
 }
 
@@ -6809,7 +6814,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
                               bool resolved, bool retain_role_history) {
     if (!discourse) return;
     if (!sentence || !sentence->count) {
-        if (!resolved) reset_discourse(discourse);
+        if (!resolved) clear_sequence_context(discourse);
         return;
     }
     bool opaque=false,has_participant=false;
@@ -6825,9 +6830,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
         if (discourse->saturated || discourse->identity != identity) {
             reset_discourse(discourse);
         } else {
-            discourse->sequence_event = false;
-            discourse->sequence_subject_valid = false;
-            discourse->event_time = TIME_NONE;
+            clear_sequence_context(discourse);
             for (size_t i = 0; i < discourse->count; ++i) {
                 if (!retain_role_history) {
                     discourse->items[i].roles = 0u;
@@ -6844,7 +6847,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
         return;
     }
     if (!resolved) {
-        reset_discourse(discourse);
+        clear_sequence_context(discourse);
         return;
     }
     if (discourse->count && discourse->identity != identity) reset_discourse(discourse);
