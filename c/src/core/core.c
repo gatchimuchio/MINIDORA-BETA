@@ -19288,7 +19288,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
                          compound_web->plan_turn == context->turn ? "WEB_SOURCE_REQUIRED" : "WEB_NOT_ALLOWED";
             }
         } else if (context->parts || !access || !md_web_url_allowed(access->url,access->host)) {
-            reason = (query_action.index_id || query_action.latest_catalog) ?
+            const char *gate_reason=query_action.url ? web_gate_reason(context,&details) : NULL;
+            reason = gate_reason ? gate_reason :
+                     (query_action.index_id || query_action.latest_catalog) ?
                      "WEB_SELECTION_UNAVAILABLE" : "WEB_NOT_ALLOWED";
             status = "局所停止";
         } else {

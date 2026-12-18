@@ -2939,7 +2939,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
     }
     if (st==MD_OK && s->web_gate_feedback!=MD_WEB_GATE_NONE)
         web_access.gate=s->web_gate_feedback;
-    else if (st==MD_OK && !structured && !replay_decision)
+    else if (st==MD_OK && !replay_decision)
         web_access.gate=session_web_gate(s);
     if (s->web_retry_feedback.turn) {
         web_access.deferred=true;
