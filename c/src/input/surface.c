@@ -9335,6 +9335,7 @@ bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
     SAME_TEXT(document_media); SAME_VALUE(part_reference); SAME_VALUE(result_part);
     SAME_VALUE(numeric_selection); SAME_VALUE(table_result_reference); SAME_SPAN(span); SAME_SPAN(temporal);
     SAME_TEXT(time_kind); SAME_VALUE(source_freshness); SAME_VALUE(after_previous); SAME_VALUE(condition_exception);
+    SAME_VALUE(condition_reference);
     SAME_VALUE(conversational_followup); SAME_VALUE(object_kind); SAME_VALUE(comparison_kind);
     SAME_SPAN(comparison); SAME_SPAN(focus); SAME_SPAN(result_pointer); SAME_SPAN(counted_target);
     SAME_SPAN(quantity_selector); SAME_SPAN(quantity_relation_span); SAME_SPAN(quantity_scope);
@@ -12967,6 +12968,38 @@ static bool parse_c70_modern_capabilities(const char *text,size_t bytes,unsigned
         text,bytes,revision,out);
 }
 
+static bool condition_anaphora_span(const Token *tokens,size_t count,MdSurfaceSpan span)
+{
+    size_t at=0;
+    while (at<count && tokens[at].extent.end<=span.begin) ++at;
+    if (at<count && (tokens[at].kind==IF || tokens[at].kind==UNLESS)) ++at;
+    if (at+1u>=count || tokens[at].kind!=ANAPHOR || tokens[at+1u].kind!=CONDITION_NAME)
+        return false;
+    at+=2u;
+    if (at<count && tokens[at].extent.begin<span.end && tokens[at].kind==GUARD_END) ++at;
+    return at==count || tokens[at].extent.begin>=span.end;
+}
+
+static void mark_condition_references(const char *text,size_t bytes,MdSurfaceProfile profile,
+                                      MdSurfaceDocument *document)
+{
+    if (!text || !document || !document->count) return;
+    bool dialogue_r3=profile.dialogue && profile.dialogue_revision>=3u;
+    bool dialogue_r4=profile.dialogue && profile.dialogue_revision>=4u;
+    bool dialogue_r13=profile.dialogue && profile.dialogue_revision>=13u;
+    Token tokens[TOKEN_LIMIT];
+    size_t count=tokenize_versioned(text,bytes,tokens,true,profile.chat,profile.dialogue,
+                                    dialogue_r3,dialogue_r4,dialogue_r13,
+                                    profile.c50_revision,profile.c70_revision,
+                                    profile.shared_action_meanings);
+    for (size_t i=0;i<document->count;++i) {
+        MdSurface *clause=&document->clauses[i];
+        if (!clause->condition_reference && clause->unresolved_condition.end &&
+            condition_anaphora_span(tokens,count,clause->unresolved_condition))
+            clause->condition_reference=true;
+    }
+}
+
 bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile profile,
                               MdSurfaceDocument *out)
 {
@@ -12980,12 +13013,14 @@ bool md_surface_parse_profile(const char *text, size_t bytes, MdSurfaceProfile p
     if (profile.c70_revision>=49u) {
         if (!parse_modern_document_versioned(text,bytes,profile,out)) return false;
         if (profile.c70_revision>=103u) merge_work_plan_definitions(text,out);
+        mark_condition_references(text,bytes,profile,out);
         return true;
     }
-    if (profile.c70_revision>=5u)
-        return parse_c70_legacy(text,bytes,profile.c70_revision,out);
-    if (profile.c50_revision>=81u)
-        return parse_c50_document_unified(text,bytes,profile,out);
-    return parse_document(text,bytes,profile,out);
+    bool parsed=profile.c70_revision>=5u ?
+                parse_c70_legacy(text,bytes,profile.c70_revision,out) :
+                profile.c50_revision>=81u ? parse_c50_document_unified(text,bytes,profile,out) :
+                parse_document(text,bytes,profile,out);
+    if (parsed) mark_condition_references(text,bytes,profile,out);
+    return parsed;
 }
 

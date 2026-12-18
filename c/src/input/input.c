@@ -525,6 +525,7 @@ static MdStatus prepare(const MdScope *scope, size_t turn, const char *source, s
 typedef struct {
     const char *inline_id[2];
     char previous[MD_ID_LIMIT+1];
+    char condition[MD_ID_LIMIT+1];
     bool chat_result, chat_evidence, missing_result, typed_quantity;
 } SurfaceDependencies;
 
@@ -640,10 +641,18 @@ static bool surface_dependencies(const MdSurface *clauses, size_t clause_count,
         if (previous_context) {
             MdInputContextKind kind=typed_context_source ? previous_context->kind :
                                    MD_INPUT_CONTEXT_JUDGMENT;
-            return bind_context_result(deps,previous_context->id,kind);
+            if (previous_context->id)
+                return bind_context_result(deps,previous_context->id,kind);
+            deps->missing_result=true;
+            return true;
         }
         deps->missing_result=true;
         return true;
+    }
+    if (clause->condition_reference && previous_context && previous_context->condition_id) {
+        size_t n=strlen(previous_context->condition_id);
+        if (n && n<=MD_ID_LIMIT && md_identifier(previous_context->condition_id,n))
+            memcpy(deps->condition,previous_context->condition_id,n+1u);
     }
     bool consumes_chat_result = c70_revision >= 68u ?
                                 clause->kind == MD_SURFACE_CHAT : chat_consumes_result(clause);
@@ -1766,10 +1775,16 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         }
     }
     md_write(w,"},\"条件参照\":[");
+    bool have_condition=false;
     if (clause->condition.end) {
         if (clause->condition_exception) md_write(w,"{\"識別\":");
         write_span(w,source,clause->condition);
         if (clause->condition_exception) md_write(w,",\"否定\":true}");
+        have_condition=true;
+    }
+    if (deps->condition[0]) {
+        if (have_condition) md_write(w,",");
+        md_quote_n(w,deps->condition,strlen(deps->condition));
     }
     md_write(w,"],\"制約\":{");
     bool first = true;
@@ -1782,7 +1797,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
         md_write(w,"\"数量前提否定\":true");
         first = false;
     }
-    if (clause->unresolved_condition.end) {
+    if (clause->unresolved_condition.end && !deps->condition[0]) {
         if (!first) md_write(w,",");
         md_write(w,clause->condition_exception ? "\"未解決例外\":" : "\"未解決条件\":");
         write_span(w,source,clause->unresolved_condition);
@@ -2094,7 +2109,7 @@ static bool same_surface_dependencies(const MdSurface *clause,const SurfaceDepen
 {
     if (left->chat_result!=right->chat_result || left->chat_evidence!=right->chat_evidence ||
         left->missing_result!=right->missing_result || left->typed_quantity!=right->typed_quantity ||
-        strcmp(left->previous,right->previous)) return false;
+        strcmp(left->previous,right->previous) || strcmp(left->condition,right->condition)) return false;
     for (size_t i=0;i<2u;++i) {
         const char *a=left->inline_id[i],*b=right->inline_id[i];
         if (!a || !b) { if (a!=b) return false; continue; }

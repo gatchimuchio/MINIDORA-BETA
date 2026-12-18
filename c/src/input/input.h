@@ -319,6 +319,7 @@ typedef enum {
 typedef struct {
     const char *id;
     MdInputContextKind kind;
+    const char *condition_id;
 } MdInputContext;
 
 typedef enum {

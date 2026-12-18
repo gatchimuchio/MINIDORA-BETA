@@ -130,7 +130,7 @@ typedef struct {
     MdSurfaceSpan span, temporal;
     bool source_freshness;
     const char *time_kind;
-    bool after_previous, condition_exception, conversational_followup;
+    bool after_previous, condition_exception, condition_reference, conversational_followup;
     MdSurfaceTargetKind object_kind, comparison_kind;
     MdSurfaceSpan comparison, focus, result_pointer;
     MdSurfaceSpan counted_target;

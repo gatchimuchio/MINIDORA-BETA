@@ -2774,17 +2774,20 @@ static bool latest_context_reference(const MdSession *s, MdInputContext *context
     if (!s || !context) return false;
     for (size_t i=s->accepted_turns;i;i--) {
         const MdRecorded *record=&s->records[i-1u];
-        if (record->topic_break) return false;
+        if (record->topic_break) break;
+        if (!context->condition_id && record->kind==MD_SAVE_CONDITION && record->active &&
+            !record->cancelled && !record->replacement_turn && record->id[0])
+            context->condition_id=record->id;
         if ((record->kind==MD_SAVE_JUDGMENT || record->kind==MD_SAVE_EVIDENCE) &&
             record->active && !record->cancelled && !record->replacement_turn &&
-            record->id[0] && md_record_wire(record)) {
+            record->id[0] && md_record_wire(record) && !context->id) {
             context->id=record->id;
             context->kind=record->kind==MD_SAVE_EVIDENCE ?
                           MD_INPUT_CONTEXT_EVIDENCE : MD_INPUT_CONTEXT_JUDGMENT;
-            return true;
         }
+        if (context->condition_id && context->id) break;
     }
-    return false;
+    return context->condition_id || context->id;
 }
 
 static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, bool structured,
@@ -2824,7 +2827,7 @@ static MdStatus session_step_inner(MdSession *s, const char *text, size_t n, boo
         const char *locale=replay_decision ? s->replay_presentation_locale : s->english ? "en" : "ja";
         MdInputContext context={0};
         const MdInputContext *previous_context=NULL;
-        if (!replay_decision && !document && !structured) {
+        if (!document && !structured) {
             if (profile.typed_context_source) {
                 if (latest_context_reference(s,&context)) previous_context=&context;
             } else {
