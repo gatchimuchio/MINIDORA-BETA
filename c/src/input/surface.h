@@ -62,6 +62,7 @@ typedef struct {
     MdSurfaceSpan quantity_group;
     MdSurfaceReference reference_kind;
     const char *unit_id;
+    bool condition_reference;
 } MdSurfaceOperand;
 
 typedef enum {
@@ -75,7 +76,7 @@ typedef enum {
 #define MD_SURFACE_QUANTITY_LIMIT MD_QUANTITY_TERM_LIMIT
 
 enum { MD_SURFACE_RULE_PREMISE_LIMIT = MD_REL_DOCUMENT_PREMISES };
-enum { MD_CONDITION_REFERENCE_LIMIT = 16, MD_SURFACE_CONDITION_LIMIT = 24 };
+enum { MD_SURFACE_CONDITION_LIMIT = MD_CONDITION_EXPRESSION_LIMIT };
 
 typedef struct {
     MdSurfaceSpan subject, object;

@@ -1356,8 +1356,22 @@ static void write_chat_operation(MdWriter *w, const char *source, const MdSurfac
     md_write(w,"}");
 }
 
+static void write_condition_expression(MdWriter *w, const char *source,
+                                       const MdSurfaceCondition *condition, size_t index);
+
 static void write_clause(MdWriter *w, const char *source, const MdSurface *clause,
                          const SurfaceDependencies *deps, const MdInputProfile *profile) {
+    MdSurfaceCondition guard_expression={0};
+    const char *guard_source=NULL;
+    bool has_guard_expression=false;
+    if (clause->unresolved_condition.end>clause->unresolved_condition.begin &&
+        clause->unresolved_condition.end<=MD_TEXT_LIMIT) {
+        guard_source=source+clause->unresolved_condition.begin;
+        MdSurfaceConditionStatus parsed=md_surface_condition_profile(
+            guard_source,clause->unresolved_condition.end-clause->unresolved_condition.begin,
+            profile->surface,&guard_expression);
+        has_guard_expression=parsed==MD_SURFACE_CONDITION && !guard_expression.register_condition;
+    }
     const MdSurfaceOperand *operands[MD_SURFACE_QUANTITY_LIMIT] = {&clause->left,&clause->right};
     size_t terms = clause->quantity_count ? clause->quantity_count : 2u;
     if (terms < 2 || terms > MD_SURFACE_QUANTITY_LIMIT) { w->ok = false; return; }
@@ -1818,8 +1832,13 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     }
     if (clause->unresolved_condition.end && !deps->condition[0]) {
         if (!first) md_write(w,",");
-        md_write(w,clause->condition_exception ? "\"未解決例外\":" : "\"未解決条件\":");
-        write_span(w,source,clause->unresolved_condition);
+        if (has_guard_expression) {
+            md_write(w,"\"条件式\":");
+            write_condition_expression(w,guard_source,&guard_expression,guard_expression.root);
+        } else {
+            md_write(w,clause->condition_exception ? "\"未解決例外\":" : "\"未解決条件\":");
+            write_span(w,source,clause->unresolved_condition);
+        }
         first = false;
     }
     bool related_quantity = clause->quantity_relation != MD_SURFACE_QUANTITY_NONE;
@@ -1899,7 +1918,10 @@ static void write_origin_text(MdWriter *w, const MdScope *scope, const char *mod
 }
 
 static void write_condition_term(MdWriter *w, const char *source, const MdSurfaceOperand *term) {
-    if (term->reference.end) {
+    if (term->condition_reference) {
+        md_write(w,"{\"種別\":\"条件参照\",\"識別\":");
+        write_span(w,source,term->reference);
+    } else if (term->reference.end) {
         md_write(w,"{\"種別\":\"根拠参照\",\"識別\":");
         write_span(w,source,term->reference);
     } else if (term->unit_id) {

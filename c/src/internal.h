@@ -16,6 +16,8 @@
 #define MD_QUANTITY_TERM_LIMIT 8
 #define MD_REL_DOCUMENT_PREMISES 8
 #define MD_WIRE_CAP (MD_RECORD_LIMIT + 1)
+#define MD_CONDITION_REFERENCE_LIMIT 16u
+#define MD_CONDITION_EXPRESSION_LIMIT 24u
 /* Wide-document display can expand a report up to sixfold, plus the fixed
    workspace used by the renderer. Keep requested character budgets in range. */
 #define MD_STRUCTURED_DISPLAY_EXPANSION 6u

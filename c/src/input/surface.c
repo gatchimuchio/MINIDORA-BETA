@@ -12714,6 +12714,15 @@ static bool condition_atom(ConditionParser *p, unsigned depth, size_t *out)
     bool jp_group = take_folded_phrase(c,"（");
     if (jp_group || take_folded_phrase(c,"("))
         return condition_logic(p,depth+1,true,out) && take_folded_phrase(c,jp_group ? "）" : ")");
+    size_t reference_at=c->at;
+    MdSurfaceSpan condition_reference={0};
+    if (take_condition_id(c,&condition_reference)) {
+        MdSurfaceConditionNode reference={.kind=MD_PREDICATE_EXISTS};
+        reference.first.reference=condition_reference;
+        reference.first.condition_reference=true;
+        return condition_append(p,reference,out);
+    }
+    c->at=reference_at;
     (void)take_folded_phrase(c,"is");
     MdSurfaceConditionNode leaf = {0};
     if (take_folded_phrase(c,"exists")) {
@@ -12797,6 +12806,10 @@ MdSurfaceConditionStatus md_surface_condition_profile(const char *text, size_t b
     MdSurfaceSpan quoted = {0};
     bool registering=condition_intent(&c,&quoted);
     if (!registering) c.at=0;
+    bool negated_guard=false;
+    if (!registering) {
+        if (!take(&c,IF)) negated_guard=take(&c,UNLESS);
+    }
     if (registering && quoted.end) {
         count=tokenize_versioned(text+quoted.begin,quoted.end-quoted.begin,tokens,true,
                                  profile.chat,profile.dialogue,dialogue_r3,dialogue_r4,dialogue_r13,
@@ -12818,6 +12831,9 @@ MdSurfaceConditionStatus md_surface_condition_profile(const char *text, size_t b
     if (parser.cursor.at != parser.cursor.end &&
         (!condition_question_suffix(&parser.cursor) || parser.cursor.at != parser.cursor.end))
         return registering ? MD_SURFACE_INVALID_CONDITION : MD_SURFACE_NO_CONDITION;
+    if (negated_guard && !condition_append(&parser,
+        (MdSurfaceConditionNode){.kind=MD_PREDICATE_NOT,.left=out->root},&out->root))
+        return MD_SURFACE_INVALID_CONDITION;
     out->register_condition=registering;
     return MD_SURFACE_CONDITION;
 }

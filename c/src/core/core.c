@@ -254,8 +254,25 @@ typedef struct {
     size_t count;
     const int64_t *operands;
     bool used[MD_MAX_TURNS];
+    bool condition_evaluating[MD_MAX_TURNS];
+    char condition_refs[MD_CONDITION_EXPRESSION_LIMIT][MD_ID_LIMIT+1];
+    size_t condition_ref_count;
     MdKnowledge *knowledge;
 } Evaluation;
+
+static bool evaluate_condition(Evaluation *domain, const char *id, MdTruth *truth);
+
+static bool remember_condition_reference(Evaluation *domain,const char *id,size_t bytes)
+{
+    if (!domain || !id || !bytes || bytes>MD_ID_LIMIT || !md_identifier(id,bytes)) return false;
+    for (size_t i=0;i<domain->condition_ref_count;++i)
+        if (strlen(domain->condition_refs[i])==bytes && !memcmp(domain->condition_refs[i],id,bytes)) return true;
+    if (domain->condition_ref_count==MD_CONDITION_EXPRESSION_LIMIT) return false;
+    memcpy(domain->condition_refs[domain->condition_ref_count],id,bytes);
+    domain->condition_refs[domain->condition_ref_count][bytes]='\0';
+    ++domain->condition_ref_count;
+    return true;
+}
 
 static bool local_term(void *ctx, const char *type, const char *id, size_t n,
                        MdConditionValue *value) {
@@ -267,6 +284,16 @@ static bool local_term(void *ctx, const char *type, const char *id, size_t n,
             return md_condition_value_from_integer(domain->operands[0],value);
         if (n == 5 && !memcmp(id,"right",5))
             return md_condition_value_from_integer(domain->operands[1],value);
+        return true;
+    }
+    if (!strcmp(type,"条件参照")) {
+        if (!remember_condition_reference(domain,id,n)) return false;
+        char name[MD_ID_LIMIT+1];
+        memcpy(name,id,n);
+        name[n]='\0';
+        MdTruth truth;
+        if (!evaluate_condition(domain,name,&truth)) return false;
+        value->presence=truth;
         return true;
     }
     if (strcmp(type,"根拠参照") || n > MD_ID_LIMIT) return false;
@@ -307,11 +334,16 @@ static bool evaluate_condition(Evaluation *domain, const char *id, MdTruth *trut
         *truth = MD_TRUTH_UNKNOWN;
         return true;
     }
+    size_t index=(size_t)(record-domain->records);
+    if (index>=domain->count || domain->condition_evaluating[index]) return false;
     MdJson j;
     if (!md_json_parse(&j,record->wire,strlen(record->wire)) || !header(&j,"条件",record->id,domain->scope))
         return false;
-    return md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),local_term,
-                             domain,domain->knowledge,truth);
+    domain->condition_evaluating[index]=true;
+    bool valid=md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),local_term,
+                                 domain,domain->knowledge,truth);
+    domain->condition_evaluating[index]=false;
+    return valid;
 }
 
 static bool scoped_claim_conditions(void *opaque, const MdJson *claim, int condition_ids,
@@ -739,6 +771,19 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
             dependency(&w,"条件",effective_condition(details,request,ci,&negated));
         }
     if (domain)
+        for (size_t ri=0;ri<domain->condition_ref_count;++ri) {
+            bool duplicate=false;
+            if (conditions>=0 && kind(request,conditions,MD_JSON_ARRAY))
+                for (int ci=request->nodes[conditions].child;ci>=0;ci=request->nodes[ci].next) {
+                    bool negated;
+                    const char *prior=effective_condition(details,request,ci,&negated);
+                    if (prior && !strcmp(prior,domain->condition_refs[ri])) { duplicate=true; break; }
+                }
+            if (duplicate) continue;
+            md_write(&w,",");
+            dependency(&w,"条件",domain->condition_refs[ri]);
+        }
+    if (domain)
         for (size_t i = 0; i < domain->count; ++i)
             if (domain->used[i] || (relation && relation->result.used[i])) {
                 md_write(&w,",");
@@ -773,26 +818,52 @@ static bool make_judgment(const MdScope *scope, const char *id, const char *qid,
         md_write(&w,",\"日時基準\":");
         md_quote_n(&w,details->reference_time,strlen(details->reference_time));
     }
-    if (conditions >= 0 && children(request,conditions) != 0) {
+    int request_body=field(request,0,"本体");
+    int request_operation=field(request,request_body,"操作");
+    int request_constraints=field(request,request_body,"制約");
+    int condition_expression=field(request,request_operation,"式");
+    if (condition_expression<0) condition_expression=field(request,request_constraints,"条件式");
+    if ((conditions >= 0 && children(request,conditions) != 0) || condition_expression>=0 ||
+        (domain && domain->condition_ref_count)) {
         const char *truth_text = truth == MD_TRUTH_TRUE ? "真" : truth == MD_TRUTH_FALSE ? "偽" :
                                  truth == MD_TRUTH_CONFLICT ? "矛盾" : "未知";
         md_write(&w,",\"条件評価\":{\"結果\":");
         md_quote_n(&w,truth_text,strlen(truth_text));
         md_write(&w,",\"対象\":[");
         bool first = true;
-        for (int ci = request->nodes[conditions].child; ci >= 0; ci = request->nodes[ci].next) {
-            if (!first) md_write(&w,",");
-            first = false;
-            if (details && (details->condition_to || details->track_condition_dependencies)) {
-                bool negated;
-                const char *resolved = effective_condition(details,request,ci,&negated);
-                if (!resolved) return false;
-                if (negated) md_write(&w,"{\"識別\":");
-                md_quote_n(&w,resolved,strlen(resolved));
-                if (negated) md_write(&w,",\"否定\":true}");
-            } else md_write_json(&w,request,ci);
+        if (conditions>=0 && kind(request,conditions,MD_JSON_ARRAY))
+            for (int ci = request->nodes[conditions].child; ci >= 0; ci = request->nodes[ci].next) {
+                if (!first) md_write(&w,",");
+                first = false;
+                if (details && (details->condition_to || details->track_condition_dependencies)) {
+                    bool negated;
+                    const char *resolved = effective_condition(details,request,ci,&negated);
+                    if (!resolved) return false;
+                    if (negated) md_write(&w,"{\"識別\":");
+                    md_quote_n(&w,resolved,strlen(resolved));
+                    if (negated) md_write(&w,",\"否定\":true}");
+                } else md_write_json(&w,request,ci);
+            }
+        if (domain)
+            for (size_t ri=0;ri<domain->condition_ref_count;++ri) {
+                bool duplicate=false;
+                if (conditions>=0 && kind(request,conditions,MD_JSON_ARRAY))
+                    for (int ci=request->nodes[conditions].child;ci>=0;ci=request->nodes[ci].next) {
+                        bool negated;
+                        const char *prior=effective_condition(details,request,ci,&negated);
+                        if (prior && !strcmp(prior,domain->condition_refs[ri])) { duplicate=true; break; }
+                    }
+                if (duplicate) continue;
+                if (!first) md_write(&w,",");
+                first=false;
+                md_quote_n(&w,domain->condition_refs[ri],strlen(domain->condition_refs[ri]));
+            }
+        md_write(&w,"]");
+        if (condition_expression>=0) {
+            md_write(&w,",\"式\":");
+            md_write_json(&w,request,condition_expression);
         }
-        md_write(&w,"]}");
+        md_write(&w,"}");
     }
     if (details && details->condition_to) {
         md_write(&w,",\"条件差替え\":{\"元条件ID\":");
@@ -1211,9 +1282,11 @@ static bool bind_quantity(const RequestContext *ctx, const MdJson *j, int constr
     int units = field(j,constraint,"数量単位"), ranges = field(j,constraint,"数量根拠");
     int subject = field(j,constraint,"計数対象");
     int groups = field(j,constraint,"数量群"), relation = field(j,constraint,"数量関係");
+    int condition_expression=field(j,constraint,"条件式");
     if ((derived && arity != 2u) || (relation >= 0 && (!derived || subject < 0)) ||
         (operation == OP_WHOLE && relation < 0)) return false;
-    if (!object_size(j,constraint,2u+(subject >= 0 ? 1u : 0u)+(groups >= 0 ? 1u : 0u)+(relation >= 0 ? 1u : 0u)) ||
+    if (!object_size(j,constraint,2u+(subject >= 0 ? 1u : 0u)+(groups >= 0 ? 1u : 0u)+
+                     (relation >= 0 ? 1u : 0u)+(condition_expression >= 0 ? 1u : 0u)) ||
         !kind(j,units,MD_JSON_ARRAY) || !kind(j,ranges,MD_JSON_ARRAY) ||
         children(j,units) != arity || children(j,ranges) != arity ||
         (arity > 2u && (subject < 0 || groups < 0)) ||
@@ -19138,6 +19211,13 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         if (negated) found = (MdTruth)(((found & MD_TRUTH_TRUE) << 1) | ((found & MD_TRUTH_FALSE) >> 1));
         truth = md_truth_and(truth,found);
     }
+    int guard_expression=field(j,constraint,"条件式");
+    if (guard_expression>=0) {
+        MdTruth found;
+        if (!md_condition_eval(j,guard_expression,local_term,&domain,context->knowledge,&found))
+            return MD_REJECTED;
+        truth=md_truth_and(truth,found);
+    }
     if (details.condition_to && !replaced_condition) return MD_REJECTED;
     if ((context->input_profile->core_c50_revision >= 3) && count_conditions && (operation != OP_UNKNOWN || chat || quote ||
         ((context->input_profile->core_c50_revision >= 4) && (query || knowledge || specialized))))
@@ -19171,7 +19251,9 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
         reason = "CONDITION_FALSE";
     } else if (truth != MD_TRUTH_TRUE) {
         reason = truth == MD_TRUTH_CONFLICT ? "CONDITION_CONFLICT" : "CONDITION_UNKNOWN";
-    } else if ((children(j,constraint) != 0 || arity > 2u || operation == OP_WHOLE) &&
+    } else if ((field(j,constraint,"数量単位")>=0 || field(j,constraint,"数量根拠")>=0 ||
+                field(j,constraint,"数量群")>=0 || field(j,constraint,"数量関係")>=0 ||
+                field(j,constraint,"計数対象")>=0 || arity > 2u || operation == OP_WHOLE) &&
                !bind_quantity(context,j,constraint,operation,operands,args,arity,&details)) {
         reason = "CONDITIONS_OR_CONSTRAINTS_NOT_BOUND";
     } else if (details.quantity_conflict) {

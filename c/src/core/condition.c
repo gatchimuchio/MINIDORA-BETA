@@ -280,7 +280,8 @@ static bool read_term(const Evaluation *e, int index, Term *out)
 {
     const MdJson *j=e->json;
     int type=md_json_get(j,index,"種別");
-    if (!string_is(j,type,"根拠参照") && !string_is(j,type,"束縛変数"))
+    if (!string_is(j,type,"根拠参照") && !string_is(j,type,"束縛変数") &&
+        !string_is(j,type,"条件参照"))
         return md_condition_value_from_json(j,index,out);
     if (!object_size(j,index,2)) return false;
     int id=md_json_get(j,index,"識別");
