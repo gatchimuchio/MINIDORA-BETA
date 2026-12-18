@@ -6419,7 +6419,7 @@ enum { REFERENT_PERSON = 1, REFERENT_THING = 2, REFERENT_LIMIT = 32,
 typedef struct {
     Entity entity;
     MdChatSpan source, place_source;
-    unsigned roles, possible_roles;
+    unsigned roles, possible_roles, focus_roles;
     bool subject, anchor_only, place_description_matches, surface_only;
 } Referent;
 struct MdLanguageDiscourse {
@@ -6588,6 +6588,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
         if (!same_referent(&known->entity,entity,discourse->identity)) continue;
         known->roles |= role;
         known->possible_roles = (known->possible_roles | possible_roles) & ~known->roles;
+        if (current_focus) known->focus_roles |= role;
         known->subject = known->subject || (current_focus && role == ARG_SUBJECT);
         known->anchor_only = known->anchor_only && anchor_only;
         if (known->surface_only && !surface_only) known->entity=*entity;
@@ -6606,6 +6607,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
     Referent *added = &discourse->items[discourse->count++];
     *added = (Referent){.entity=*entity,.source=discourse->source,.roles=role,
                         .possible_roles=possible_roles & ~role,
+                        .focus_roles=current_focus ? role : 0u,
                         .subject=current_focus && role == ARG_SUBJECT,.anchor_only=anchor_only,
                         .surface_only=surface_only};
     if (place && !surface_only) remember_place(discourse,added,entity);
@@ -6815,6 +6817,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
                     discourse->items[i].roles = 0u;
                     discourse->items[i].possible_roles = 0u;
                 }
+                discourse->items[i].focus_roles = 0u;
                 discourse->items[i].subject = false;
             }
         }
@@ -6851,6 +6854,7 @@ static void advance_discourse(Discourse *discourse, const Sentence *sentence,
             discourse->items[i].roles = 0u;
             discourse->items[i].possible_roles = 0u;
         }
+        discourse->items[i].focus_roles = 0u;
         discourse->items[i].subject = false;
     }
     for (size_t i = 0; i < sentence->count; ++i) {
@@ -6932,7 +6936,7 @@ static const Referent *compatible_referent(const Discourse *discourse, const Ent
             !referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
             argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
         bool same_role = role && (candidate->roles & role);
-        bool current_focus = role == ARG_SUBJECT && candidate->subject;
+        bool current_focus = role && (candidate->focus_roles & role);
         if (!matched || (same_role && !matched_role) ||
             (same_role == matched_role && current_focus && !matched_focus)) {
             matched = candidate;
@@ -7420,7 +7424,9 @@ static void search_omissions(const Discourse *discourse, Entity **roles, const R
                 OmissionAssignmentState *target = &states[combined];
                 unsigned score = source.score +
                     (initial.prefer_roles && expected_roles[role] &&
-                     (candidate->roles & expected_roles[role]) ? 1u : 0u);
+                     (candidate->roles & expected_roles[role]) ? 2u : 0u) +
+                    (initial.prefer_roles && expected_roles[role] &&
+                     (candidate->focus_roles & expected_roles[role]) ? 1u : 0u);
                 if (!target->found || (initial.prefer_roles && score > target->score)) {
                     *target = source;
                     target->found = true;
@@ -8176,6 +8182,7 @@ static bool resolve_after_assertion(Sentence *sentence, size_t preceding, size_t
     context.identity = reference_identity(used);
     for (size_t i = 0; i < context.count; ++i) {
         context.items[i].roles = 0u;
+        context.items[i].focus_roles = 0u;
         context.items[i].subject = false;
     }
     remember_branch(&context,sentence,preceding,used);
