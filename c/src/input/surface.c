@@ -8563,7 +8563,7 @@ typedef struct {
 } SurfaceTies;
 
 typedef struct {
-    MdSurfaceDocument best;
+    MdSurfaceInterpretation best;
     SurfaceCandidate best_shape;
     SurfaceTies ties;
     bool found, candidate_search_truncated;
@@ -9405,25 +9405,49 @@ static void surface_tie_copy(MdSurfaceInterpretation *out,const MdSurfaceDocumen
     memcpy(out->clauses,source->clauses,source->count*sizeof *out->clauses);
 }
 
-static bool surface_tie_same_meaning(const MdSurfaceInterpretation *left,
-                                     const MdSurfaceDocument *right)
+static bool surface_meaning_equal(size_t left_count,bool left_save_complete,bool left_serial_sources,
+                                  const MdSurface *left_clauses,size_t right_count,
+                                  bool right_save_complete,bool right_serial_sources,
+                                  const MdSurface *right_clauses)
 {
-    if (left->count!=right->count || left->save_complete!=right->save_complete ||
-        left->serial_sources!=right->serial_sources || left->count>MD_SURFACE_CLAUSES) return false;
-    for (size_t i=0;i<left->count;++i)
-        if (!md_surface_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
+    if (left_count!=right_count || left_save_complete!=right_save_complete ||
+        left_serial_sources!=right_serial_sources || left_count>MD_SURFACE_CLAUSES) return false;
+    for (size_t i=0;i<left_count;++i)
+        if (!md_surface_same_meaning(&left_clauses[i],&right_clauses[i])) return false;
     return true;
 }
 
-static void surface_ties_add(SurfaceTies *ties,const MdSurfaceDocument *candidate)
+static bool surface_interpretation_same_meaning(const MdSurfaceInterpretation *left,
+                                                const MdSurfaceInterpretation *right)
+{
+    return surface_meaning_equal(left->count,left->save_complete,left->serial_sources,left->clauses,
+                                 right->count,right->save_complete,right->serial_sources,right->clauses);
+}
+
+static bool surface_tie_same_meaning(const MdSurfaceInterpretation *left,
+                                     const MdSurfaceDocument *right)
+{
+    return surface_meaning_equal(left->count,left->save_complete,left->serial_sources,left->clauses,
+                                 right->count,right->save_complete,right->serial_sources,right->clauses);
+}
+
+static void surface_ties_add_interpretation(SurfaceTies *ties,
+                                            const MdSurfaceInterpretation *candidate)
 {
     for (size_t i=0;i<ties->count;++i)
-        if (surface_tie_same_meaning(&ties->items[i],candidate)) return;
+        if (surface_interpretation_same_meaning(&ties->items[i],candidate)) return;
     if (ties->count==MD_SURFACE_INTERPRETATIONS) {
         ties->truncated=true;
         return;
     }
-    surface_tie_copy(&ties->items[ties->count++],candidate);
+    ties->items[ties->count++]=*candidate;
+}
+
+static void surface_ties_add(SurfaceTies *ties,const MdSurfaceDocument *candidate)
+{
+    MdSurfaceInterpretation interpretation;
+    surface_tie_copy(&interpretation,candidate);
+    surface_ties_add_interpretation(ties,&interpretation);
 }
 
 static void surface_ties_result(MdSurfaceDocument *out,const SurfaceTies *ties)
@@ -12742,7 +12766,7 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
     if (same_scope && profile->unresolved_candidate_ties) {
         int evidence=surface_candidate_evidence_compare(&shape,&selection->best_shape);
         if (evidence>0) {
-            selection->best=*candidate;
+            surface_tie_copy(&selection->best,candidate);
             selection->best_shape=shape;
             selection->found=true;
             selection->ties=(SurfaceTies){0};
@@ -12750,8 +12774,8 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
         }
         if (evidence<0) return;
         if (selection->ties.count>1u || selection->ties.truncated ||
-            !surface_document_same_meaning(&selection->best,candidate)) {
-            surface_ties_add(&selection->ties,&selection->best);
+            !surface_tie_same_meaning(&selection->best,candidate)) {
+            surface_ties_add_interpretation(&selection->ties,&selection->best);
             surface_ties_add(&selection->ties,candidate);
             return;
         }
@@ -12759,13 +12783,13 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
     int order=selection->found ?
         surface_candidate_compare_profile(&shape,&selection->best_shape,profile) : 1;
     if (!selection->found || order>0) {
-        selection->best=*candidate;
+        surface_tie_copy(&selection->best,candidate);
         selection->best_shape=shape;
         selection->found=true;
         selection->ties=(SurfaceTies){0};
     } else if (order==0 && profile->unresolved_candidate_ties &&
-               !surface_document_same_meaning(&selection->best,candidate)) {
-        surface_ties_add(&selection->ties,&selection->best);
+               !surface_tie_same_meaning(&selection->best,candidate)) {
+        surface_ties_add_interpretation(&selection->ties,&selection->best);
         surface_ties_add(&selection->ties,candidate);
     }
 }
@@ -12784,7 +12808,7 @@ static bool surface_selection_finish(MdSurfaceDocument *out,const SurfaceSelecti
     if (!selection->found) return false;
     if (selection->candidate_search_truncated) {
         SurfaceTies ties=selection->ties;
-        surface_ties_add(&ties,&selection->best);
+        surface_ties_add_interpretation(&ties,&selection->best);
         ties.truncated=true;
         surface_ties_result(out,&ties);
         return true;
@@ -12793,7 +12817,11 @@ static bool surface_selection_finish(MdSurfaceDocument *out,const SurfaceSelecti
         surface_ties_result(out,&selection->ties);
         return true;
     }
-    *out=selection->best;
+    *out=(MdSurfaceDocument){.count=selection->best.count,
+                             .save_complete=selection->best.save_complete,
+                             .serial_sources=selection->best.serial_sources};
+    memcpy(out->clauses,selection->best.clauses,
+           selection->best.count*sizeof *out->clauses);
     return true;
 }
 
