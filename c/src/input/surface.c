@@ -1729,6 +1729,14 @@ static bool dialogue_cancel(Cursor c,MdSurface *out)
     return true;
 }
 
+static bool dialogue_cancel_request(Cursor c,MdSurface *out)
+{
+    bool interrogative=trim_request_suffix(&c,NULL);
+    (void)take(&c,PLEASE);
+    if (c.at==c.end || interrogative) return false;
+    return dialogue_cancel(c,out);
+}
+
 static bool candidate_ordinal(Cursor c, bool allow_number, size_t *out)
 {
     (void)take(&c,DEFINITE);
@@ -1915,15 +1923,15 @@ static bool dialogue_replacement(Cursor c, MdSurface *out)
 
 static bool dialogue_request(Cursor c, MdSurface *out)
 {
-    bool interrogative=trim_request_suffix(&c,NULL);
-    (void)take(&c,PLEASE);
-    if (c.at == c.end || interrogative) return false;
     MdSurface trial = *out;
-    if (dialogue_cancel(c,&trial)) {
+    if (dialogue_cancel_request(c,&trial)) {
         trial.kind=MD_SURFACE_DIALOGUE;
         *out=trial;
         return true;
     }
+    bool interrogative=trim_request_suffix(&c,NULL);
+    (void)take(&c,PLEASE);
+    if (c.at == c.end || interrogative) return false;
     trial = *out;
     if (dialogue_since(&c,3u) && dialogue_condition_replacement(c,&trial)) {
         trial.kind = MD_SURFACE_DIALOGUE;
@@ -7919,6 +7927,14 @@ static bool specialized_request(Cursor c, MdSurface *out)
 static bool clause(Cursor c, MdSurface *out)
 {
     c = request_body(c);
+    if (c.profile.dialogue) {
+        MdSurface trial=*out;
+        if (dialogue_cancel_request(c,&trial)) {
+            trial.kind=MD_SURFACE_DIALOGUE;
+            *out=trial;
+            return true;
+        }
+    }
     if (c.profile.c70_revision >= 3 && (web_dialogue_request(c,out) || saved_news_request(c,out) ||
                        article_followup_request(c,out))) return true;
     /* Prefer complete operation and target bindings over broad capability recognition. */
