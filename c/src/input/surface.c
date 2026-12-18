@@ -3943,7 +3943,7 @@ static bool chat_request(Cursor c, MdSurface *out)
         *out = trial;
         return true;
     }
-    bool action_before_quote=false;
+    const char *action_before_quote_operation=NULL;
     if (dialogue_since(&c,36u)) {
         for (size_t i=c.at; i+1u<c.end; ++i) {
             if ((!token_is(&c,i,":") && !token_is(&c,i,"：")) || c.end-i!=2u ||
@@ -3951,8 +3951,7 @@ static bool chat_request(Cursor c, MdSurface *out)
             size_t end=i;
             while (end>c.at && c.tokens[end-1u].kind==PLEASE) --end;
             if (end>c.at && c.tokens[end-1u].kind==CHAT_ACTION) {
-                action_before_quote=true;
-                trial.operation=c.tokens[end-1u].value;
+                action_before_quote_operation=c.tokens[end-1u].value;
                 break;
             }
         }
@@ -3976,30 +3975,37 @@ static bool chat_request(Cursor c, MdSurface *out)
         if (c.profile.dialogue)
             trial.output_locale = (unsigned char)c.source[c.tokens[c.at].span.begin] < 0x80u ? "en" : "ja";
     } else if (greeting_time) return false;
-    else if (c.profile.dialogue && take(&c,TELL)) {
-        (void)take(&c,ME);
-        (void)take(&c,ABOUT);
-        trial.operation = "説明";
-        if (!chat_body(c,&trial)) return false;
-    } else if (action_before_quote) {
-        if (!chat_body(c,&trial)) return false;
-    }
-    else if (peek(&c) == CHAT_ACTION) {
-        trial.operation = c.tokens[c.at++].value;
-        if (!strcmp(trial.operation,"項目抽出")) (void)take(&c,ACTION_PARTICLE);
-        (void)take(&c,PLEASE);
-        if (!chat_action_body(c,&trial)) return false;
-    } else if (!chat_suffix(c,&trial)) {
-        trial = *out;
-        if (!chat_question(c,interrogative,&trial)) {
+    else {
+        Cursor candidate_cursor=c;
+        MdSurface candidate=trial;
+        bool candidate_parsed=false;
+        if (c.profile.dialogue && take(&candidate_cursor,TELL)) {
+            (void)take(&candidate_cursor,ME);
+            (void)take(&candidate_cursor,ABOUT);
+            candidate.operation="説明";
+            candidate_parsed=chat_body(candidate_cursor,&candidate);
+        } else if (action_before_quote_operation) {
+            candidate.operation=action_before_quote_operation;
+            candidate_parsed=chat_body(candidate_cursor,&candidate);
+        } else if (peek(&candidate_cursor)==CHAT_ACTION) {
+            candidate.operation=candidate_cursor.tokens[candidate_cursor.at++].value;
+            if (!strcmp(candidate.operation,"項目抽出")) (void)take(&candidate_cursor,ACTION_PARTICLE);
+            (void)take(&candidate_cursor,PLEASE);
+            candidate_parsed=chat_action_body(candidate_cursor,&candidate);
+        }
+        if (candidate_parsed) trial=candidate;
+        else if (!chat_suffix(c,&trial)) {
             trial = *out;
-            trial.operation = "再表示";
-            if (!object_and_modifiers(c,&trial,true) || trial.unresolved_constraint.end) {
+            if (!chat_question(c,interrogative,&trial)) {
                 trial = *out;
-                if (c.at == c.end || !chat_modifiers(c,&trial) || trial.unresolved_constraint.end ||
-                    (peek(&c) != AGAIN && !trial.output_locale && !trial.output_format && !trial.style)) return false;
                 trial.operation = "再表示";
-                trial.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                if (!object_and_modifiers(c,&trial,true) || trial.unresolved_constraint.end) {
+                    trial = *out;
+                    if (c.at == c.end || !chat_modifiers(c,&trial) || trial.unresolved_constraint.end ||
+                        (peek(&c) != AGAIN && !trial.output_locale && !trial.output_format && !trial.style)) return false;
+                    trial.operation = "再表示";
+                    trial.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                }
             }
         }
     }
