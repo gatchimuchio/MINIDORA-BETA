@@ -8756,6 +8756,17 @@ static bool explicit_rule_clause(Cursor c,MdSurface *out);
 static bool dialogue_event_surface(const char *text,size_t bytes,const MdLanguageOptions *options,
                                    MdSurfaceDocument *out);
 
+static bool prefer_dialogue_event(const MdSurfaceProfile *profile,const char *text,size_t bytes,
+                                  const MdSurfaceDocument *parsed,MdSurfaceDocument *out)
+{
+    if (!profile->activity_events) return false;
+    bool activity_share=parsed && parsed->count==1u &&
+        parsed->clauses[0].kind==MD_SURFACE_CHAT && parsed->clauses[0].operation &&
+        !strcmp(parsed->clauses[0].operation,"活動共有");
+    if (parsed && parsed->count && !activity_share) return false;
+    return dialogue_event_surface(text,bytes,profile->language_options,out);
+}
+
 static MdSurfaceSpan trimmed_source_span(const char *text,size_t begin,size_t end)
 {
     while (begin<end) {
@@ -8791,13 +8802,6 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
                                      Cursor input,MdSurfaceDocument *out)
 {
     bool multiline=memchr(text,'\n',bytes)!=NULL;
-    bool c50_event_first=profile.c50_revision>=86u &&
-                         (!multiline || profile.c50_revision>=88u);
-    bool c70_multiline_event_first=profile.c70_revision>=221u &&
-                                   profile.c70_revision<223u && multiline;
-    if ((c50_event_first || c70_multiline_event_first) && profile.activity_events &&
-        dialogue_event_surface(text,bytes,profile.language_options,out))
-        return true;
     if (profile.c70_revision>=125u && !multiline) {
         MdSurface rule={.span={0,bytes}};
         if (qualified_clause_with(input,bytes,&rule,explicit_rule_clause)) {
@@ -8809,21 +8813,12 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
     MdSurfaceDocument result = {0};
     size_t budget = 384;
     if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
-        if (profile.c50_revision<86u && profile.activity_events && !multiline && result.count==1u &&
-            result.clauses[0].kind==MD_SURFACE_CHAT) {
-            MdSurfaceDocument event;
-            if (dialogue_event_surface(text,bytes,profile.language_options,&event)) {
-                *out=event;
-                return true;
-            }
-        }
+        if (prefer_dialogue_event(&profile,text,bytes,&result,out)) return true;
         *out = result;
         return true;
     }
-    if (profile.c50_revision<86u && profile.activity_events && !multiline &&
-        dialogue_event_surface(text,bytes,profile.language_options,out))
-        return true;
-    return leading_chat_action(input,bytes,out);
+    if (leading_chat_action(input,bytes,out)) return true;
+    return prefer_dialogue_event(&profile,text,bytes,NULL,out);
 }
 
 static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile profile,
@@ -8882,8 +8877,6 @@ static bool parse_raw_chat_source(const char *text,size_t bytes,MdSurfaceProfile
 static bool parse_document_versioned(const char *text, size_t bytes, MdSurfaceProfile profile,
                                      MdSurfaceDocument *out)
 {
-    if (profile.c70_revision>=223u && profile.activity_events &&
-        dialogue_event_surface(text,bytes,profile.language_options,out)) return true;
     Token inline_tokens[TOKEN_LIMIT+2u];
     Token *tokens=inline_tokens;
     size_t token_limit=TOKEN_LIMIT, storage_capacity=TOKEN_LIMIT+2u;
@@ -8912,7 +8905,7 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
                                        profile.shared_action_meanings,&overflow);
     if (overflow) {
         if (parse_raw_chat_source(text,bytes,profile,tokens,token_limit,storage_capacity,out)) return true;
-        if (!can_expand) return false;
+        if (!can_expand) return prefer_dialogue_event(&profile,text,bytes,NULL,out);
         storage_capacity=bytes+2u;
         token_limit=bytes;
         tokens=malloc(storage_capacity*sizeof(*tokens));
@@ -8926,11 +8919,12 @@ static bool parse_document_versioned(const char *text, size_t bytes, MdSurfacePr
                                            profile.shared_action_meanings,&overflow);
         if (overflow) {
             free(tokens);
-            return false;
+            return prefer_dialogue_event(&profile,text,bytes,NULL,out);
         }
     }
     if (!input.end) {
         bool parsed=parse_raw_chat_source(text,bytes,profile,tokens,token_limit,storage_capacity,out);
+        if (!parsed) parsed=prefer_dialogue_event(&profile,text,bytes,NULL,out);
         if (allocated) free(tokens);
         return parsed;
     }
