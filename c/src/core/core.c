@@ -219,6 +219,20 @@ static const MdRecorded *record_by_id(const MdRecorded *records, size_t count, c
     return NULL;
 }
 
+static const MdRecorded *condition_by_id(const MdRecorded *records, size_t count, const char *id) {
+    for (size_t i = 0; i < count; ++i) {
+        if (strcmp(records[i].id,id)) continue;
+        size_t at=i;
+        while (records[at].replacement_turn>at+1u && records[at].replacement_turn<=count) {
+            size_t next=records[at].replacement_turn-1u;
+            if (records[next].kind!=MD_SAVE_CONDITION) return NULL;
+            at=next;
+        }
+        return records[at].active && records[at].kind==MD_SAVE_CONDITION ? &records[at] : NULL;
+    }
+    return NULL;
+}
+
 static bool numeric_material(const MdJson *j, int body) {
     int64_t value;
     size_t size = field(j,body,"訂正対象") >= 0 ? 4u : 3u;
@@ -288,13 +302,13 @@ static bool local_term(void *ctx, const char *type, const char *id, size_t n,
 }
 
 static bool evaluate_condition(Evaluation *domain, const char *id, MdTruth *truth) {
-    const MdRecorded *record = record_by_id(domain->records,domain->count,id);
-    if (!record || record->kind != MD_SAVE_CONDITION) {
+    const MdRecorded *record = condition_by_id(domain->records,domain->count,id);
+    if (!record) {
         *truth = MD_TRUTH_UNKNOWN;
         return true;
     }
     MdJson j;
-    if (!md_json_parse(&j,record->wire,strlen(record->wire)) || !header(&j,"条件",id,domain->scope))
+    if (!md_json_parse(&j,record->wire,strlen(record->wire)) || !header(&j,"条件",record->id,domain->scope))
         return false;
     return md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),local_term,
                              domain,domain->knowledge,truth);
@@ -18615,6 +18629,13 @@ MdStatus md_core_reevaluate(const MdScope *scope, size_t turn, const MdInput *in
             !md_condition_eval(&j,field(&j,field(&j,0,"本体"),"式"),NULL,NULL,
                                input->knowledge,&validation))
             return MD_REJECTED;
+        if (input->condition_replaces) {
+            size_t length=strlen(input->condition_replaces);
+            const MdRecorded *old=record_by_id(records,count,input->condition_replaces);
+            if (!md_identifier(input->condition_replaces,length) || !old ||
+                old->kind!=MD_SAVE_CONDITION) return MD_REJECTED;
+            memcpy(change->replaces,input->condition_replaces,length+1u);
+        }
         change->kind = MD_SAVE_CONDITION;
         memcpy(change->id,cid,strlen(cid)+1);
         return make_judgment(scope,jid,cid,pid,oid,NULL,"回答確定","CONDITION_REGISTERED",

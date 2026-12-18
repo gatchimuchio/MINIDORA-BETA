@@ -1945,13 +1945,15 @@ static void write_condition_expression(MdWriter *w, const char *source,
 }
 
 static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char *source, size_t n,
-                                   const MdSurfaceCondition *condition, const char *version, MdInput *input) {
+                                   const char *condition_source,
+                                   const MdSurfaceCondition *condition, const char *version,
+                                   const char *replaces, MdInput *input) {
     char oid[MD_ID_LIMIT+1], id[MD_ID_LIMIT+1], pid[MD_ID_LIMIT+1];
     const char *record_kind=condition->register_condition ? "条件" : "要求";
     if (!md_make_id(oid,"origin",turn) ||
         !md_make_id(id,condition->register_condition ? "condition" : "request",turn) ||
         (!condition->register_condition && !md_make_id(pid,"process",turn))) return MD_ERROR;
-    *input = (MdInput){.source=source,.source_len=n};
+    *input = (MdInput){.source=source,.source_len=n,.condition_replaces=replaces};
     MdWriter origin = {input->origin,0,sizeof(input->origin),true};
     md_record_start(&origin,"原文",oid,scope);
     write_origin_text(&origin,scope,"自然文",source,n);
@@ -1963,7 +1965,7 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
     md_record_start(&record,record_kind,id,scope);
     if (condition->register_condition) {
         md_write(&record,"\"本体\":{\"式\":");
-        write_condition_expression(&record,source,condition,condition->root);
+        write_condition_expression(&record,condition_source,condition,condition->root);
         md_write(&record,"}}");
     } else {
         char end[32];
@@ -1978,7 +1980,7 @@ static MdStatus prepare_condition(const MdScope *scope, size_t turn, const char 
         md_write(&record,",\"主語\":");
         md_quote_n(&record,scope->actor,strlen(scope->actor));
         md_write(&record,",\"目的\":\"条件評価\",\"対象\":\"条件式\",\"操作\":{\"演算\":\"条件評価\",\"式\":");
-        write_condition_expression(&record,source,condition,condition->root);
+        write_condition_expression(&record,condition_source,condition,condition->root);
         md_write(&record,"},\"条件参照\":[],\"制約\":{},\"原文位置\":{\"開始\":0,\"終了\":");
         md_write(&record,end);
         md_write(&record,"}}}");
@@ -2402,6 +2404,19 @@ static MdStatus prepare_surface(const MdScope *scope, size_t turn, const char *s
                                 const MdInputContext *previous_context, MdInput *input) {
     MdInputGrammar grammar=profile->grammar;
     const char *version = input_versions[grammar];
+    if (document->count==1u && document->clauses[0].condition_revision_request) {
+        MdSurfaceSpan expression=document->clauses[0].condition;
+        if (document->ambiguous || !previous_context || !previous_context->condition_id ||
+            !expression.end || expression.begin>=expression.end || expression.end>n)
+            return MD_REJECTED;
+        MdSurfaceCondition condition;
+        MdSurfaceConditionStatus parsed=md_surface_condition_profile(
+            source+expression.begin,expression.end-expression.begin,profile->surface,&condition);
+        if (parsed!=MD_SURFACE_CONDITION) return MD_REJECTED;
+        condition.register_condition=true;
+        return prepare_condition(scope,turn,source,n,source+expression.begin,&condition,version,
+                                 previous_context->condition_id,input);
+    }
     if (document->ambiguous)
         return version ? prepare_ambiguous_surface(scope,turn,source,n,grammar,version,document,
                                                     profile,previous_context,input) : MD_REJECTED;
@@ -2705,7 +2720,8 @@ MdStatus md_input_prepare_version_with_context(const MdScope *scope, size_t turn
                 MdSurfaceConditionStatus parsed = md_surface_condition_profile(
                     source,n,profile.surface,&expression);
                 if (parsed == MD_SURFACE_CONDITION)
-                    return prepare_condition(scope,turn,source,n,&expression,dialogue_version,input);
+                    return prepare_condition(scope,turn,source,n,source,&expression,dialogue_version,
+                                             NULL,input);
                 if (parsed == MD_SURFACE_INVALID_CONDITION) return MD_REJECTED;
             }
             MdSurfaceDocument document = {0};

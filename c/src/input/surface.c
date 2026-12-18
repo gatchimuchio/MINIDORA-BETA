@@ -1635,8 +1635,40 @@ static bool take_condition_id(Cursor *c, MdSurfaceSpan *out)
     return take_numbered_id(c,"condition-",false,out);
 }
 
+static bool natural_condition_replacement(Cursor c, MdSurface *out)
+{
+    Cursor expression=c;
+    size_t first=0,last=0;
+    bool action_first=take(&expression,REPLACE) || take(&expression,SWITCH);
+    if (action_first) {
+        (void)take(&expression,ANAPHOR);
+        (void)take(&expression,DEFINITE);
+        if (!take(&expression,CONDITION_NAME) ||
+            (!take(&expression,MOD_WITH) && !take(&expression,TO))) return false;
+        first=expression.at;
+        last=expression.end;
+    } else {
+        if (!take(&expression,ANAPHOR)) (void)take(&expression,DEFINITE);
+        if (!take(&expression,CONDITION_NAME) || !take(&expression,OBJECT)) return false;
+        first=expression.at;
+        if (expression.end < first+2u) return false;
+        TokenKind action=expression.tokens[expression.end-1u].kind;
+        if ((action!=REPLACE && action!=SWITCH) ||
+            expression.tokens[expression.end-2u].kind!=TO) return false;
+        last=expression.end-2u;
+    }
+    if (first>=last) return false;
+    out->condition=(MdSurfaceSpan){expression.tokens[first].extent.begin,
+                                   expression.tokens[last-1u].extent.end};
+    out->condition_revision_request=true;
+    out->operation="訂正";
+    out->comparison_kind=MD_SURFACE_TARGET_CONDITION_ID;
+    return true;
+}
+
 static bool dialogue_condition_replacement(Cursor c, MdSurface *out)
 {
+    if (natural_condition_replacement(c,out)) return true;
     if (take(&c,REPLACE) || take(&c,SWITCH)) {
         if (!take_condition_id(&c,&out->comparison) || (!take(&c,MOD_WITH) && !take(&c,TO)) ||
             !take_condition_id(&c,&out->object) ||
@@ -9335,7 +9367,7 @@ bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
     SAME_TEXT(document_media); SAME_VALUE(part_reference); SAME_VALUE(result_part);
     SAME_VALUE(numeric_selection); SAME_VALUE(table_result_reference); SAME_SPAN(span); SAME_SPAN(temporal);
     SAME_TEXT(time_kind); SAME_VALUE(source_freshness); SAME_VALUE(after_previous); SAME_VALUE(condition_exception);
-    SAME_VALUE(condition_reference);
+    SAME_VALUE(condition_reference); SAME_VALUE(condition_revision_request);
     SAME_VALUE(conversational_followup); SAME_VALUE(object_kind); SAME_VALUE(comparison_kind);
     SAME_SPAN(comparison); SAME_SPAN(focus); SAME_SPAN(result_pointer); SAME_SPAN(counted_target);
     SAME_SPAN(quantity_selector); SAME_SPAN(quantity_relation_span); SAME_SPAN(quantity_scope);

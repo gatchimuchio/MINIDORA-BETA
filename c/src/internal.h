@@ -136,6 +136,7 @@ typedef struct {
     char origin[MD_WIRE_CAP];
     char request[MD_WIRE_CAP];
     const char *source;
+    const char *condition_replaces;
     size_t source_len;
     bool rechecking;
     const MdEffectAccess *effect_access;

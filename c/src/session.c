@@ -1484,7 +1484,8 @@ static bool affected_material_conditions(const MdSession *s, const MdChange *cha
     for (int i = material->nodes[conditions].child; i >= 0; i = material->nodes[i].next) {
         const char *id = material->nodes[i].text;
         if (change->kind == MD_SAVE_CONDITION) {
-            if (!strcmp(change->id,id)) {
+            if (!strcmp(change->id,id) ||
+                (change->replaces[0] && scalar_changes_reference(s,change,id))) {
                 *affected = true;
                 return true;
             }
