@@ -6560,11 +6560,6 @@ static bool explicit_place_identity(const Entity *entity) {
            nominal_has_proper_name(&entity->head);
 }
 
-static bool source_at_or_after(MdChatSpan source, MdChatSpan prior) {
-    return source.begin > prior.begin ||
-           (source.begin == prior.begin && source.end >= prior.end);
-}
-
 static void remember_place(Discourse *discourse, Referent *referent, const Entity *stated) {
     bool same_description = same_place_description(&referent->entity,stated);
     if (referent->place_source.end && (!referent->place_description_matches ||
@@ -6573,8 +6568,7 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
         return;
     }
     referent->place_description_matches = same_description;
-    if (!referent->place_source.end || source_at_or_after(discourse->source,referent->place_source))
-        referent->place_source = discourse->source;
+    referent->place_source = discourse->source;
 }
 
 static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role,
@@ -6599,9 +6593,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
         known->anchor_only = known->anchor_only && anchor_only;
         if (known->surface_only && !surface_only) known->entity=*entity;
         known->surface_only = known->surface_only && surface_only;
-        if (discourse->identity != IDENTITY_DESCRIPTION &&
-            source_at_or_after(discourse->source,known->source))
-            known->source = discourse->source;
+        if (discourse->identity != IDENTITY_DESCRIPTION) known->source = discourse->source;
         if (place && !known->surface_only) remember_place(discourse,known,entity);
         const Pronoun *surface = entity->head.anaphoric_surface;
         if (surface) known->entity.head.anaphoric_surface = surface;
@@ -6812,6 +6804,7 @@ static void remember_sentence_roles(Discourse *discourse, const Sentence *senten
         if (node->join==JOIN_NONE && node!=focus)
             remember_clause(discourse,&node->clause,false);
     }
+    if (focus) remember_clause(discourse,&focus->clause,true);
 }
 
 static void advance_discourse(Discourse *discourse, const Sentence *sentence,
@@ -8200,6 +8193,7 @@ static void remember_branch(Discourse *discourse, const Sentence *sentence, size
     remember_clause(discourse,&focus->clause,true);
     remember_branch_history(discourse,sentence,index,focus,used);
     discourse->source=(MdChatSpan){begin,begin+focus->source.bytes};
+    remember_clause(discourse,&focus->clause,true);
 }
 
 static bool resolve_tree(Sentence *sentence, size_t index, const Discourse *discourse,
