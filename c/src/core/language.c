@@ -5087,17 +5087,14 @@ static bool opaque_japanese_finite(Slice surface, Tense *tense, bool *negative) 
     return true;
 }
 
-static bool opaque_same_verb_frame(const Verb *left, const Verb *right);
-
-static bool opaque_japanese_passive_form(Slice surface, const MdLanguageOptions *options,
-                                         const Verb **matched, bool *ambiguous) {
-    Clause grammar=opaque_grammar(options);
+static bool opaque_japanese_passive_form(Slice surface, Slice arguments, Clause *clause,
+                                         bool *ambiguous) {
+    Clause grammar=*clause;
     size_t count=0u;
     const Verb *inventory=clause_verbs(&grammar,&count);
     bool active=false, passive=false;
-    const Verb *winner=NULL;
-    Verb winner_frame={0};
-    *matched=NULL;
+    ClauseChoice choice={0};
+    Clause winner={0};
     *ambiguous=false;
     for (size_t i=0u;i<count;++i) {
         const Verb *verb=&inventory[i];
@@ -5117,21 +5114,21 @@ static bool opaque_japanese_passive_form(Slice surface, const MdLanguageOptions 
             *ambiguous=true;
             return false;
         }
-        Verb frame=verb_argument_frame(&candidate);
-        if (winner) {
-            if (!opaque_same_verb_frame(&winner_frame,&frame)) {
-                *ambiguous=true;
-                return false;
-            }
-        } else {
-            winner=verb;
-            winner_frame=frame;
-        }
         passive=true;
+        candidate.passive_voice=true;
+        if (japanese_arguments(arguments,&candidate))
+            (void)clause_choice_consider(&choice,&candidate);
     }
     if (active && passive) *ambiguous=true;
-    if (passive && !*ambiguous) *matched=winner;
-    return passive && !*ambiguous;
+    if (passive && !*ambiguous) {
+        if (!clause_choice_result(&choice,&winner)) {
+            *ambiguous=true;
+            return false;
+        }
+        *clause=winner;
+        return true;
+    }
+    return false;
 }
 
 static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
@@ -5159,11 +5156,6 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
 
         Clause clause = opaque_grammar(options);
         clause.source_english = false;
-        bool ambiguous_voice=false;
-        const Verb *passive_frame=NULL;
-        clause.passive_voice=opaque_japanese_passive_form(verb,options,&passive_frame,&ambiguous_voice);
-        if (ambiguous_voice) return false;
-        clause.verb = clause.passive_voice ? passive_frame : &opaque_unbound_argument_frame;
         clause.mood = directive ? DIRECTIVE : STATEMENT;
         clause.opaque_predicate=verb;
         clause.lexical_verb_surface=verb;
@@ -5173,9 +5165,15 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
             clause.tense=progressive ? progressive_tense : finite_tense;
             clause.negative=progressive ? progressive_negative : finite_negative;
         }
+        bool ambiguous_voice=false;
+        bool passive=opaque_japanese_passive_form(verb,prefix,&clause,&ambiguous_voice);
+        if (ambiguous_voice) return false;
+        if (!passive) {
+            clause.verb = &opaque_unbound_argument_frame;
+            if (!japanese_arguments(prefix,&clause)) continue;
+        }
         if ((!prefix.bytes && !options->semantic_roles &&
-             (!options->interaction_activity || directive)) ||
-            !japanese_arguments(prefix,&clause)) continue;
+             (!options->interaction_activity || directive))) continue;
         if (!directive && !present(&clause.subject) && !clause.passive_voice &&
             !((options->interaction_activity || options->semantic_roles) &&
               (!prefix.bytes || present(&clause.object) || present(&clause.location) || present(&clause.site) ||
@@ -6071,21 +6069,6 @@ static const char *opaque_argument_marker(unsigned roles, bool english) {
         marker=candidate;
     }
     return marker;
-}
-
-static bool opaque_text_equal(const char *left, const char *right) {
-    return (!left && !right) || (left && right && !strcmp(left,right));
-}
-
-static bool opaque_same_verb_frame(const Verb *left, const Verb *right) {
-    return left && right && opaque_text_equal(left->en,right->en) &&
-           opaque_text_equal(left->past,right->past) && opaque_text_equal(left->ja,right->ja) &&
-           left->conjugation==right->conjugation && left->roles==right->roles &&
-           opaque_text_equal(left->link,right->link) && left->required==right->required &&
-           left->subject_types==right->subject_types && left->object_types==right->object_types &&
-           left->link_types==right->link_types && opaque_text_equal(left->object_link,right->object_link) &&
-           left->double_object==right->double_object && left->flags==right->flags &&
-           left->generated_argument_profile==right->generated_argument_profile;
 }
 
 static bool opaque_verb_matches(const Clause *clause, const Verb *verb) {
