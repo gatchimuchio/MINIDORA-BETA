@@ -4057,7 +4057,7 @@ static bool japanese_arguments_search(Slice s, Clause *c, ClauseChoice *choice, 
         if (site) {
             if (present(&c->site) || c->locative == LOCATIVE_SITE) continue;
             role = ARG_SITE;
-        } else if (c->semantic_roles && p->role == ARG_SUBJECT && role == ARG_SUBJECT) {
+        } else if (c->semantic_roles && !c->passive_voice && p->role == ARG_SUBJECT) {
             if (present(&c->subject) || c->mood == DIRECTIVE) continue;
             role = ARG_SUBJECT;
         } else if (!role ||
