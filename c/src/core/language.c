@@ -6430,11 +6430,18 @@ static bool parse_bilingual_sentence(Slice source, const MdLanguageOptions *opti
     bool parsed;
     sentence->count = 0;
     int language = md_language_locale_hint(source.text,source.bytes);
-    *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,opaque_scope,NULL,sentence);
-    parsed = *english;
+    parsed = language == 0 &&
+             parse_japanese_sentence(source,options,opaque_scope,sentence);
+    if (parsed) *english = false;
     if (!parsed) {
         sentence->count = 0;
-        if (language != 1) parsed = parse_japanese_sentence(source,options,opaque_scope,sentence);
+        *english = parse_sentence(source,true,options,JOIN_NONE,NULL,false,0,opaque_scope,NULL,sentence);
+        parsed = *english;
+    }
+    if (!parsed && language < 0) {
+        sentence->count = 0;
+        parsed = parse_japanese_sentence(source,options,opaque_scope,sentence);
+        if (parsed) *english = false;
     }
     for (size_t i=0;i<sizeof sentence->nodes/sizeof *sentence->nodes;++i)
         sentence->nodes[i].clause.discourse_context=NULL;
