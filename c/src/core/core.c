@@ -8880,19 +8880,31 @@ static MdStatus evaluate_named_topic(const RequestContext *ctx,const MdJson *j,i
 static MdStatus evaluate_contextual_selection(const RequestContext *ctx,const MdJson *j,int op,
                                              DecisionDetails *details,MdMathResult *result,
                                              const char **reason);
+static MdStatus chat_language_history_discourse(const RequestContext *ctx,const ChatSource *source,
+                                                DecisionDetails *details,
+                                                MdLanguageDiscourse **out);
 
 /* The input grammar already binds these roles to the selected verb frame.
    Prefer the event's conversational topic, then its core participant or
    circumstance; an equally relevant conflict remains unresolved. */
+static unsigned discourse_reply_role_rank_name(const char *name,size_t bytes)
+{
+    if (!name) return UINT_MAX;
+    if (bytes==strlen("話題") && !memcmp(name,"話題",bytes)) return 0u;
+    if (bytes==strlen("対象") && !memcmp(name,"対象",bytes)) return 1u;
+    if ((bytes==strlen("相手") && !memcmp(name,"相手",bytes)) ||
+        (bytes==strlen("受取先") && !memcmp(name,"受取先",bytes)) ||
+        (bytes==strlen("到達先") && !memcmp(name,"到達先",bytes))) return 2u;
+    if (bytes==strlen("理由") && !memcmp(name,"理由",bytes)) return 3u;
+    if ((bytes==strlen("場所") && !memcmp(name,"場所",bytes)) ||
+        (bytes==strlen("起点") && !memcmp(name,"起点",bytes))) return 4u;
+    return UINT_MAX;
+}
+
 static unsigned discourse_reply_role_rank(const MdJson *j,int role)
 {
-    if (str_is(j,role,"話題")) return 0u;
-    if (str_is(j,role,"対象")) return 1u;
-    if (str_is(j,role,"相手") || str_is(j,role,"受取先") ||
-        str_is(j,role,"到達先")) return 2u;
-    if (str_is(j,role,"理由")) return 3u;
-    if (str_is(j,role,"場所") || str_is(j,role,"起点")) return 4u;
-    return UINT_MAX;
+    return nonempty_string(j,role) ? discourse_reply_role_rank_name(j->nodes[role].text,
+                                                                      j->nodes[role].text_len) : UINT_MAX;
 }
 
 static int discourse_reply_focus(const MdJson *j,int roles)
@@ -8912,6 +8924,43 @@ static int discourse_reply_focus(const MdJson *j,int roles)
                    (j->nodes[focus].text_len!=j->nodes[value].text_len ||
                     memcmp(j->nodes[focus].text,j->nodes[value].text,j->nodes[value].text_len)!=0)) {
             return -1;
+        }
+    }
+    return focus;
+}
+
+static bool dialogue_event_semantics_valid(const MdDialogueEvent *event,size_t bytes)
+{
+    if (!event || event->act!=MD_EVENT_ACTIVITY || !event->predicate_id || !event->predicate_id[0] ||
+        !event->role_count || event->role_count>MD_CHAT_SEMANTIC_ROLE_LIMIT) return false;
+    for (size_t i=0;i<event->role_count;++i) {
+        const MdLanguageEventRole *role=&event->roles[i];
+        const char *name=md_language_semantic_role_name(role->role);
+        if (!name || !md_language_semantic_role_valid(name,strlen(name)) ||
+            role->source.begin>=role->source.end || role->source.end>bytes) return false;
+    }
+    return true;
+}
+
+static int discourse_reply_event_focus(const MdDialogueEvent *event,const char *source,size_t bytes)
+{
+    if (!event || !source) return -1;
+    int focus=-1;
+    unsigned best=UINT_MAX;
+    for (size_t i=0;i<event->role_count;++i) {
+        const MdLanguageEventRole *role=&event->roles[i];
+        unsigned rank=discourse_reply_role_rank_name(md_language_semantic_role_name(role->role),
+                                                       strlen(md_language_semantic_role_name(role->role)));
+        size_t begin=role->source.begin,end=role->source.end;
+        if (rank==UINT_MAX || begin>=end || end>bytes) continue;
+        if (rank<best) {
+            focus=(int)i;
+            best=rank;
+        } else if (rank==best) {
+            const MdChatSpan *prior=&event->roles[focus].source;
+            size_t prior_bytes=prior->end-prior->begin;
+            size_t current_bytes=end-begin;
+            if (prior_bytes!=current_bytes || memcmp(source+prior->begin,source+begin,current_bytes)) return -1;
         }
     }
     return focus;
@@ -8963,8 +9012,12 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
     char topic_text[513], focus_text[513], source_text[801];
     bool negative=false;
     size_t advice_start=0,advice_end=0;
+    size_t activity_first=0,activity_last=0;
+    bool have_activity_span=false;
     int semantic_predicate=-1,semantic_roles=-1;
     const MdJson *semantic_source=j;
+    MdDialogueEvent contextual_event={0};
+    bool use_contextual_event=false;
     if (!pickup) {
         size_t start,end,first,last,pred_start,pred_end;
         int neg=field(j,op,"否定");
@@ -8979,6 +9032,9 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
             start<first || end>last || end-start>=sizeof focus_text || last-first>=sizeof source_text ||
             (!refine && (!span_value(j,field(j,op,"述語位置"),ctx->source,ctx->source_len,&pred_start,&pred_end) ||
                           pred_start<first || pred_end>last))) return MD_REJECTED;
+        activity_first=first;
+        activity_last=last;
+        have_activity_span=true;
         if (advice && (!span_value(j,field(j,op,"質問位置"),ctx->source,ctx->source_len,&advice_start,&advice_end) ||
                        advice_start<last)) return MD_REJECTED;
         if (has_semantic) {
@@ -9030,6 +9086,31 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
         semantic_roles=field(&stored,frame,"意味役割");
     }
     if ((semantic_predicate>=0)!=(semantic_roles>=0)) return MD_ERROR;
+    if (have_activity_span && !pickup && str_is(j,act,"活動") && ctx->natural_input) {
+        ChatSource source={.text=ctx->source,.length=ctx->source_len,
+                           .begin=activity_first,.end=activity_last};
+        size_t used_before=details->used_count;
+        MdLanguageDiscourse *history=NULL;
+        MdStatus history_status=chat_language_history_discourse(ctx,&source,details,&history);
+        if (history_status!=MD_OK) {
+            details->used_count=used_before;
+            md_language_discourse_close(history);
+            return history_status;
+        }
+        if (history) {
+            MdLanguageOptions options=ctx->input_profile->language;
+            options.discourse=true;
+            options.discourse_context=history;
+            size_t event_bytes=activity_last-activity_first;
+            if (md_language_event(ctx->source+activity_first,event_bytes,&options,&contextual_event) &&
+                dialogue_event_semantics_valid(&contextual_event,event_bytes)) {
+                use_contextual_event=true;
+            } else {
+                details->used_count=used_before;
+            }
+        }
+        md_language_discourse_close(history);
+    }
     MdWriter w={details->quote,0,sizeof details->quote,true};
     md_write(&w,"{\"種別\":\"会話\",\"発話行為\":");
     md_quote_n(&w,j->nodes[act].text,j->nodes[act].text_len);
@@ -9057,7 +9138,31 @@ static MdStatus evaluate_discourse(const RequestContext *ctx,const MdJson *j,int
         md_write(&w,",\"応答原文位置\":");
         dialogue_position(&w,message->begin,message->end);
     }
-    if (semantic_predicate>=0) {
+    if (use_contextual_event) {
+        size_t event_bytes=activity_last-activity_first;
+        md_write(&w,",\"述語ID\":");
+        md_quote_n(&w,contextual_event.predicate_id,strlen(contextual_event.predicate_id));
+        md_write(&w,",\"意味役割\":[");
+        for (size_t i=0;i<contextual_event.role_count;++i) {
+            const MdLanguageEventRole *role=&contextual_event.roles[i];
+            const char *name=md_language_semantic_role_name(role->role);
+            if (i) md_write(&w,",");
+            md_write(&w,"{\"役割\":");
+            md_quote_n(&w,name,strlen(name));
+            md_write(&w,",\"値\":");
+            md_quote_n(&w,ctx->source+activity_first+role->source.begin,role->source.end-role->source.begin);
+            md_write(&w,",\"位置\":");
+            dialogue_position(&w,activity_first+role->source.begin,activity_first+role->source.end);
+            md_write(&w,"}");
+        }
+        md_write(&w,"]");
+        int reply_focus=discourse_reply_event_focus(&contextual_event,ctx->source+activity_first,event_bytes);
+        if (reply_focus>=0) {
+            const MdChatSpan span=contextual_event.roles[reply_focus].source;
+            md_write(&w,",\"返信焦点\":");
+            md_quote_n(&w,ctx->source+activity_first+span.begin,span.end-span.begin);
+        }
+    } else if (semantic_predicate>=0) {
         md_write(&w,",\"述語ID\":"); md_write_json(&w,semantic_source,semantic_predicate);
         md_write(&w,",\"意味役割\":"); md_write_json(&w,semantic_source,semantic_roles);
         int reply_focus=discourse_reply_focus(semantic_source,semantic_roles);
