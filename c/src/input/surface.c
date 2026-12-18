@@ -12303,8 +12303,7 @@ static MdSurfaceWebStatus web_serial_malformed(const char *text,size_t bytes,siz
                                                 MdSurfaceProfile profile,MdSurfaceDocument *out)
 {
     if (operands!=1u) return MD_SURFACE_INVALID_WEB_REQUEST;
-    bool parsed=profile.c50_revision ? md_surface_parse_profile(text,bytes,profile,out) :
-                                      md_surface_parse_c70_r49(text,bytes,out);
+    bool parsed=md_surface_parse_profile(text,bytes,profile,out);
     if (!parsed || out->ambiguous || out->count<2u || out->clauses[0].kind!=MD_SURFACE_WEB_SOURCE)
         return MD_SURFACE_INVALID_WEB_REQUEST;
     for (size_t i=1; i<out->count; ++i)
