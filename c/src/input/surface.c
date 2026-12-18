@@ -8501,17 +8501,63 @@ static bool unbound_quantity_follower(QuantityScope scope, const MdSurface *clau
             !strcmp(clause->referenced_operation,"数量合計"));
 }
 
+typedef struct {
+    size_t clauses, known, typed, typed_coverage, detail, coverage, source_coverage, semantic_evidence;
+    bool complete_typed;
+} SurfaceCandidate;
+
+typedef struct {
+    size_t count;
+    MdSurfaceInterpretation items[MD_SURFACE_INTERPRETATIONS];
+    bool truncated;
+} SurfaceTies;
+
+typedef struct {
+    MdSurfaceDocument best;
+    SurfaceCandidate best_shape;
+    SurfaceTies ties;
+    bool found, candidate_search_truncated;
+} SurfaceSelection;
+
+static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t bytes,
+                                       SurfaceSelection *selection,
+                                       const MdSurfaceProfile *profile);
+static bool surface_selection_finish(MdSurfaceDocument *out,const SurfaceSelection *selection);
+
 static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
-                      QuantityScope quantity_scope, MdSurfaceDocument *out, size_t *budget);
+                      QuantityScope quantity_scope, MdSurfaceDocument *out, size_t *budget,
+                      size_t source_bytes);
 
 static bool partition_compound_clauses(Cursor c, bool ordered, QuantityScope quantity_scope,
                                        const MdSurface *whole, MdSurfaceDocument *out,
-                                       size_t *budget)
+                                       size_t *budget,size_t source_bytes)
 {
-    if (!c.profile.compound_clause_candidates || !whole || !out || !budget || !*budget ||
+    if (!c.profile.compound_clause_candidates || !whole || !out || !budget ||
         out->count>=MD_SURFACE_CLAUSES) return false;
     size_t base=out->count;
+    bool rank_candidates=c.profile.unresolved_candidate_ties;
+    SurfaceSelection *selection=rank_candidates ? calloc(1,sizeof *selection) : NULL;
+    if (rank_candidates && !selection) {
+        out->ambiguous=true;
+        out->interpretations_truncated=true;
+        return true;
+    }
+    if (rank_candidates) {
+        MdSurfaceDocument direct=*out;
+        direct.clauses[direct.count++]=*whole;
+        surface_consider_candidate(&direct,source_bytes,selection,&c.profile);
+        if (!*budget && c.end>c.at+2u) {
+            selection->candidate_search_truncated=true;
+            bool selected=surface_selection_finish(out,selection);
+            free(selection);
+            return selected;
+        }
+    } else if (!*budget) return false;
     for (size_t i=c.at+1u;i+1u<c.end;++i) {
+        if (rank_candidates && !*budget) {
+            selection->candidate_search_truncated=true;
+            break;
+        }
         Boundary boundary;
         if (!clause_boundary(&c,i,&boundary)) continue;
         Cursor left=c,right=c;
@@ -8538,8 +8584,12 @@ static bool partition_compound_clauses(Cursor c, bool ordered, QuantityScope qua
         QuantityScope next_scope=quantity_scope;
         if (dialogue_since(&c,21u) && first.quantity_story)
             next_scope=QUANTITY_SCOPE_CLEAR;
-        if (!partition(right,boundary.ordered,true,!boundary.weak,next_scope,&candidate,budget) ||
-            candidate.count<base+2u) continue;
+        if (!partition(right,boundary.ordered,true,!boundary.weak,next_scope,&candidate,budget,source_bytes) ||
+            (!candidate.ambiguous && candidate.count<base+2u)) continue;
+        if (candidate.ambiguous) {
+            if (rank_candidates) surface_consider_candidate(&candidate,source_bytes,selection,&c.profile);
+            continue;
+        }
         bool complete=true;
         for (size_t j=base;j<candidate.count;++j)
             if (candidate.clauses[j].kind==MD_SURFACE_NONE ||
@@ -8548,14 +8598,24 @@ static bool partition_compound_clauses(Cursor c, bool ordered, QuantityScope qua
                 break;
             }
         if (!complete) continue;
+        if (rank_candidates) {
+            surface_consider_candidate(&candidate,source_bytes,selection,&c.profile);
+            continue;
+        }
         *out=candidate;
         return true;
+    }
+    if (rank_candidates) {
+        bool selected=surface_selection_finish(out,selection);
+        free(selection);
+        return selected;
     }
     return false;
 }
 
 static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
-                      QuantityScope quantity_scope, MdSurfaceDocument *out, size_t *budget)
+                      QuantityScope quantity_scope, MdSurfaceDocument *out, size_t *budget,
+                      size_t source_bytes)
 {
     if (!*budget || out->count == MD_SURFACE_CLAUSES) return false;
     --*budget;
@@ -8564,7 +8624,7 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
     if (partition_clause(c,ordered,&part) && !unbound_quantity_follower(quantity_scope,&part)) {
         if (c.profile.compound_clause_candidates) {
             MdSurfaceDocument compound=*out;
-            if (partition_compound_clauses(c,ordered,quantity_scope,&part,&compound,budget)) {
+            if (partition_compound_clauses(c,ordered,quantity_scope,&part,&compound,budget,source_bytes)) {
                 *out=compound;
                 return true;
             }
@@ -8622,7 +8682,7 @@ static bool partition(Cursor c, bool ordered, bool known, bool allow_unknown,
                 if (boundary.closes_scope && next_scope == QUANTITY_SCOPE_UNBOUND_LIST)
                     next_scope = QUANTITY_SCOPE_UNBOUND_TOTAL;
             }
-            if (partition(right,boundary.ordered,known || recognized,!boundary.weak,next_scope,out,budget) &&
+            if (partition(right,boundary.ordered,known || recognized,!boundary.weak,next_scope,out,budget,source_bytes) &&
                 (!inferred_boundary || independent_follower(&out->clauses[used+1])) &&
                 (!detailed || !unbound_locale_fragment(right,&out->clauses[used+1])))
                 return true;
@@ -8760,6 +8820,7 @@ static bool prefer_dialogue_event(const MdSurfaceProfile *profile,const char *te
                                   const MdSurfaceDocument *parsed,MdSurfaceDocument *out)
 {
     if (!profile->activity_events) return false;
+    if (parsed && parsed->ambiguous) return false;
     bool activity_share=parsed && parsed->count==1u &&
         parsed->clauses[0].kind==MD_SURFACE_CHAT && parsed->clauses[0].operation &&
         !strcmp(parsed->clauses[0].operation,"活動共有");
@@ -8812,7 +8873,7 @@ static bool parse_tokenized_document(const char *text,size_t bytes,MdSurfaceProf
     if (profile.c70_revision>=140u && leading_following_source(input,bytes,out)) return true;
     MdSurfaceDocument result = {0};
     size_t budget = 384;
-    if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget)) {
+    if (partition(input,false,false,true,QUANTITY_SCOPE_CLEAR,&result,&budget,bytes)) {
         if (prefer_dialogue_event(&profile,text,bytes,&result,out)) return true;
         *out = result;
         return true;
@@ -8953,11 +9014,6 @@ static bool compound_with_known_parts(const MdSurfaceDocument *document,size_t b
     }
     return known!=0u;
 }
-
-typedef struct {
-    size_t clauses, known, typed, typed_coverage, detail, coverage, source_coverage, semantic_evidence;
-    bool complete_typed;
-} SurfaceCandidate;
 
 static bool surface_span_present(MdSurfaceSpan span)
 {
@@ -9291,12 +9347,6 @@ static bool surface_document_same_meaning(const MdSurfaceDocument *left,
         if (!md_surface_same_meaning(&left->clauses[i],&right->clauses[i])) return false;
     return true;
 }
-
-typedef struct {
-    size_t count;
-    MdSurfaceInterpretation items[MD_SURFACE_INTERPRETATIONS];
-    bool truncated;
-} SurfaceTies;
 
 static void surface_tie_copy(MdSurfaceInterpretation *out,const MdSurfaceDocument *source)
 {
@@ -12606,13 +12656,6 @@ static const SurfaceCapability c70_modern_capabilities[] = {
 };
 
 typedef struct {
-    MdSurfaceDocument best;
-    SurfaceCandidate best_shape;
-    SurfaceTies ties;
-    bool found;
-} SurfaceSelection;
-
-typedef struct {
     MdSurfaceDocument candidate;
     SurfaceSelection selection;
 } SurfaceWorkspace;
@@ -12621,6 +12664,24 @@ static void surface_consider_candidate(const MdSurfaceDocument *candidate,size_t
                                        SurfaceSelection *selection,
                                        const MdSurfaceProfile *profile)
 {
+    if (candidate && candidate->ambiguous) {
+        size_t count=candidate->interpretation_count<MD_SURFACE_INTERPRETATIONS ?
+                     candidate->interpretation_count : MD_SURFACE_INTERPRETATIONS;
+        for (size_t i=0;i<count;++i) {
+            const MdSurfaceInterpretation *item=&candidate->interpretations[i];
+            if (item->count>MD_SURFACE_CLAUSES) {
+                selection->candidate_search_truncated=true;
+                continue;
+            }
+            MdSurfaceDocument interpretation={.count=item->count,.save_complete=item->save_complete,
+                                              .serial_sources=item->serial_sources};
+            memcpy(interpretation.clauses,item->clauses,item->count*sizeof *item->clauses);
+            surface_consider_candidate(&interpretation,bytes,selection,profile);
+        }
+        if (candidate->interpretations_truncated || count<candidate->interpretation_count)
+            selection->candidate_search_truncated=true;
+        return;
+    }
     SurfaceCandidate shape={0};
     if (!surface_candidate(candidate,bytes,&shape)) return;
     bool same_input_range=selection->found &&
@@ -12672,6 +12733,13 @@ static void surface_consider_parser(SurfaceCapabilityParser parse,const char *te
 static bool surface_selection_finish(MdSurfaceDocument *out,const SurfaceSelection *selection)
 {
     if (!selection->found) return false;
+    if (selection->candidate_search_truncated) {
+        SurfaceTies ties=selection->ties;
+        surface_ties_add(&ties,&selection->best);
+        ties.truncated=true;
+        surface_ties_result(out,&ties);
+        return true;
+    }
     if (selection->ties.count>1u || selection->ties.truncated) {
         surface_ties_result(out,&selection->ties);
         return true;
