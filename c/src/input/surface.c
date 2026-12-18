@@ -3914,7 +3914,9 @@ static bool chat_request(Cursor c, MdSurface *out)
 {
     bool interrogative=trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
-    if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
+    Cursor addressed_request=c;
+    if (take(&addressed_request,AUXILIARY) && take(&addressed_request,YOU))
+        c=addressed_request;
     if (peek(&c) == DO && c.at+1 < c.end && c.tokens[c.at+1].kind == NOT) {
         c.at += 2;
         out->negative_request = true;
