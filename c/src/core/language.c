@@ -2562,7 +2562,9 @@ static bool clause_roles_match(Clause *clause) {
 }
 
 static unsigned missing_roles(const Clause *c) {
-    unsigned supplied = (present(&c->object) ? ARG_DIRECT : 0u) | c->adjunct;
+    unsigned adjunct = c->adjunct;
+    if (adjunct & (adjunct - 1u)) adjunct = 0u;
+    unsigned supplied = (present(&c->object) ? ARG_DIRECT : 0u) | adjunct;
     for (size_t i = 0; i < c->argument_count; ++i) supplied |= c->arguments[i].role;
     return c->verb ? c->verb->required & ~supplied : 0;
 }
@@ -5909,14 +5911,17 @@ static void write_english(MdWriter *w, const Clause *c, const MdLanguageOptions 
     if (c->time) word_space(w,times[c->time].en);
 }
 
+static const char *opaque_argument_marker(unsigned roles, bool english);
+
 static void write_japanese_linked_argument(MdWriter *w, const Clause *c) {
     if (!present(&c->location)) return;
     if (c->locative == LOCATIVE_LOCATION) md_write(w,"そこ");
     else write_entity(w,&c->location,false,true,false,false);
     bool directional_reference = c->locative == LOCATIVE_LOCATION && c->location_marker &&
                                  !strcmp(c->location_marker,"へ");
+    const char *marker=opaque_argument_marker(c->adjunct,false);
     md_write(w,c->place == PLACE_WITHIN ? "の中に" : c->topic_location_particle ? c->topic_location_particle :
-               c->adjunct == ARG_SITE ? "で" : directional_reference ? "へ" : "に");
+               marker ? marker : directional_reference ? "へ" : "に");
     if (c->topic_location_particle) md_write(w,"は");
 }
 
@@ -6105,7 +6110,7 @@ static bool opaque_verb_matches(const Clause *clause, const Verb *verb) {
 }
 
 static bool opaque_candidate_clause(const Clause *source, const Verb *verb,
-                                   bool allow_missing_required, Clause *out) {
+                                   bool allow_missing_required, bool target_english, Clause *out) {
     Clause trial=*source;
     trial.verb=verb;
     if (trial.passive_voice) {
@@ -6118,11 +6123,13 @@ static bool opaque_candidate_clause(const Clause *source, const Verb *verb,
     if (present(&trial.location)) {
         unsigned linked=frame.roles&(ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_INTERLOCUTOR|ARG_SOURCE);
         if (trial.adjunct) linked&=trial.adjunct;
-        if (!linked || (linked&(linked-1u))) return false;
+        if (!linked || ((linked & (linked - 1u)) &&
+                        !opaque_argument_marker(linked,target_english))) return false;
         trial.adjunct=linked;
     } else if (trial.adjunct) {
         unsigned linked=frame.roles&trial.adjunct;
-        if (!linked || (linked&(linked-1u))) return false;
+        if (!linked || ((linked & (linked - 1u)) &&
+                        !opaque_argument_marker(linked,target_english))) return false;
         trial.adjunct=linked;
     }
     for (size_t i=0;i<trial.argument_count;++i) {
@@ -6143,7 +6150,7 @@ static bool opaque_translation_clause(const Clause *source, bool target_english,
         return false;
     if (source->verb && source->verb->en && source->verb->past && source->verb->ja) {
         if (!opaque_verb_matches(source,source->verb) ||
-            !opaque_candidate_clause(source,source->verb,false,out)) return false;
+            !opaque_candidate_clause(source,source->verb,false,target_english,out)) return false;
         return true;
     }
     size_t count=0u;
@@ -6154,7 +6161,7 @@ static bool opaque_translation_clause(const Clause *source, bool target_english,
         if (!verb_available(source,verb,source->source_english) || !opaque_verb_matches(source,verb))
             continue;
         Clause trial;
-        if (!opaque_candidate_clause(source,verb,false,&trial)) continue;
+        if (!opaque_candidate_clause(source,verb,false,target_english,&trial)) continue;
         (void)clause_choice_consider(&choice,&trial);
     }
     return clause_choice_result(&choice,out);
@@ -8005,7 +8012,7 @@ static bool resolve_opaque_translation_candidates(Sentence *sentence, size_t ind
         if (!verb_available(source,verb,source->source_english) ||
             !opaque_verb_matches(source,verb)) continue;
         Clause candidate={0};
-        if (!opaque_candidate_clause(source,verb,true,&candidate)) continue;
+        if (!opaque_candidate_clause(source,verb,true,used->translation_target_english,&candidate)) continue;
 
         *trial_sentence=*sentence;
         trial_sentence->nodes[index].clause=candidate;
