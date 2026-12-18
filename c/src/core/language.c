@@ -6925,17 +6925,20 @@ static bool referent_compatible(const Entity *candidate, const Entity *reference
 static const Referent *compatible_referent(const Discourse *discourse, const Entity *reference,
                                            const Entity *exclude, RoleConstraint allowed, unsigned role) {
     const Referent *matched = NULL;
-    bool matched_role = false;
+    bool matched_role = false, matched_focus = false;
     for (size_t i = 0; i < discourse->count; ++i) {
         const Referent *candidate = &discourse->items[i];
         if (candidate->surface_only ||
             !referent_compatible(&candidate->entity,reference,exclude,discourse->identity) ||
             argument_match(&candidate->entity,allowed) == ROLE_EXCLUDED) continue;
         bool same_role = role && (candidate->roles & role);
-        if (!matched || (same_role && !matched_role)) {
+        bool current_focus = role == ARG_SUBJECT && candidate->subject;
+        if (!matched || (same_role && !matched_role) ||
+            (same_role == matched_role && current_focus && !matched_focus)) {
             matched = candidate;
             matched_role = same_role;
-        } else if (same_role == matched_role) return NULL;
+            matched_focus = current_focus;
+        } else if (same_role == matched_role && current_focus == matched_focus) return NULL;
     }
     if (matched && (argument_match(&matched->entity,allowed) != ROLE_MATCH ||
         (reference->head.pronoun == &pronouns[P_IT] && referent_kind(&matched->entity) != REFERENT_THING))) return NULL;
