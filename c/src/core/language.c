@@ -6572,7 +6572,8 @@ static void remember_place(Discourse *discourse, Referent *referent, const Entit
 }
 
 static void remember_referent(Discourse *discourse, const Entity *entity, unsigned role,
-                              unsigned possible_roles, bool anchor_only, bool place) {
+                              unsigned possible_roles, bool anchor_only, bool place,
+                              bool current_focus) {
     if (!present(entity) || discourse->saturated) return;
     bool surface_only=entity_surface_only(entity);
     /* An unresolved label can preserve a stated role and discourse identity,
@@ -6587,7 +6588,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
         if (!same_referent(&known->entity,entity,discourse->identity)) continue;
         known->roles |= role;
         known->possible_roles = (known->possible_roles | possible_roles) & ~known->roles;
-        known->subject = known->subject || (role == ARG_SUBJECT);
+        known->subject = known->subject || (current_focus && role == ARG_SUBJECT);
         known->anchor_only = known->anchor_only && anchor_only;
         if (known->surface_only && !surface_only) known->entity=*entity;
         known->surface_only = known->surface_only && surface_only;
@@ -6605,7 +6606,7 @@ static void remember_referent(Discourse *discourse, const Entity *entity, unsign
     Referent *added = &discourse->items[discourse->count++];
     *added = (Referent){.entity=*entity,.source=discourse->source,.roles=role,
                         .possible_roles=possible_roles & ~role,
-                        .subject=role == ARG_SUBJECT,.anchor_only=anchor_only,
+                        .subject=current_focus && role == ARG_SUBJECT,.anchor_only=anchor_only,
                         .surface_only=surface_only};
     if (place && !surface_only) remember_place(discourse,added,entity);
     added->entity.head.discourse_identity = discourse->identity == IDENTITY_LEGACY ? discourse->count : 0u;
@@ -6628,17 +6629,18 @@ static void remember_clause(Discourse *discourse, const Clause *clause) {
         const Entity *entity = clause_entity_const(clause,i);
         bool stated_place = i == 2 ? clause->stated_location : i == 3 && clause->stated_site;
         unsigned possible_roles = i >= 4u ? clause->arguments[i-4u].possible_roles : 0u;
-        remember_referent(discourse,entity,clause_entity_role(clause,i),possible_roles,false,stated_place);
+        remember_referent(discourse,entity,clause_entity_role(clause,i),possible_roles,
+                          false,stated_place,true);
         const size_t nominal_count = entity_nominal_count(entity);
         for (size_t term = 0; term < nominal_count; ++term) {
             const Pronoun *possessor = entity_nominal_const(entity,term)->possessor;
             if (possessor) {
                 Entity owner = {.head={.pronoun=possessor,.plural=possessor->plural}};
-                remember_referent(discourse,&owner,0u,0u,false,false);
+                remember_referent(discourse,&owner,0u,0u,false,false,true);
             }
             if (term) {
                 Entity anchor = entity_suffix(entity,term);
-                remember_referent(discourse,&anchor,0u,0u,true,false);
+                remember_referent(discourse,&anchor,0u,0u,true,false,true);
             }
         }
     }
@@ -6681,10 +6683,11 @@ void md_language_discourse_close(MdLanguageDiscourse *discourse) {
     free(discourse);
 }
 
-bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
-                                         const char *value,size_t bytes,
-                                         bool source_english,
-                                         MdLanguageSemanticRole role) {
+bool md_language_discourse_remember_role_at_focus(MdLanguageDiscourse *discourse,
+                                                  const char *value,size_t bytes,
+                                                  bool source_english,
+                                                  MdLanguageSemanticRole role,
+                                                  bool current_focus) {
     if (!discourse || !value || !bytes || bytes>=REFERENT_LABEL_BYTES ||
         memchr(value,'\0',bytes) || !md_utf8_valid(value,bytes))
         return false;
@@ -6718,8 +6721,16 @@ bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
         entity.head.name=slice(label,bytes);
         entity.source=slice(label,bytes);
     }
-    remember_referent(discourse,&entity,argument,0u,false,false);
+    remember_referent(discourse,&entity,argument,0u,false,false,current_focus);
     return !discourse->saturated;
+}
+
+bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
+                                         const char *value,size_t bytes,
+                                         bool source_english,
+                                         MdLanguageSemanticRole role) {
+    return md_language_discourse_remember_role_at_focus(discourse,value,bytes,
+                                                        source_english,role,true);
 }
 
 void md_language_discourse_anchor(MdLanguageDiscourse *discourse,size_t source_begin) {

@@ -213,6 +213,11 @@ bool md_language_discourse_remember_role(MdLanguageDiscourse *discourse,
                                          const char *value, size_t bytes,
                                          bool source_english,
                                          MdLanguageSemanticRole role);
+bool md_language_discourse_remember_role_at_focus(MdLanguageDiscourse *discourse,
+                                                  const char *value, size_t bytes,
+                                                  bool source_english,
+                                                  MdLanguageSemanticRole role,
+                                                  bool current_focus);
 void md_language_discourse_anchor(MdLanguageDiscourse *discourse, size_t source_begin);
 
 typedef enum {

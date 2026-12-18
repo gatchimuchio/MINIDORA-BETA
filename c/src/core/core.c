@@ -14326,13 +14326,14 @@ static MdStatus chat_language_history_discourse(const RequestContext *ctx,const 
             }
             if (!valid) continue;
 
+            bool current_focus=!populated;
             for (int item=saved.nodes[roles].child;item>=0;item=saved.nodes[item].next) {
                 MdLanguageSemanticRole role;
                 (void)stored_semantic_role(&saved,field(&saved,item,"役割"),&role);
                 if (role==MD_LANGUAGE_ROLE_UNRESOLVED || role==MD_LANGUAGE_ROLE_TIME) continue;
                 const MdJsonNode *value=&saved.nodes[field(&saved,item,"値")];
-                if (!md_language_discourse_remember_role(discourse,value->text,value->text_len,
-                                                          prior_english,role)) {
+                if (!md_language_discourse_remember_role_at_focus(discourse,value->text,value->text_len,
+                                                                  prior_english,role,current_focus)) {
                     full=true;
                     break;
                 }
