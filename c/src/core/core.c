@@ -17956,8 +17956,14 @@ static MdStatus chat_interaction(const RequestContext *ctx, const MdJson *j, int
         const char *topic=excerpt,*focus_text=excerpt,*reply_focus=NULL;
         if (act.term_source.begin<act.term_source.end && act.term_source.end<=source_bytes) {
             conversation_excerpt(focus,source+act.term_source.begin,act.term_source.end-act.term_source.begin);
-            if (focus[0]) topic=focus_text=focus;
-        } else if (act.label) topic=focus_text=act.label;
+            if (focus[0]) {
+                topic=focus_text=focus;
+                reply_focus=focus_text;
+            }
+        } else if (act.label) {
+            topic=focus_text=act.label;
+            reply_focus=focus_text;
+        }
         if (act.counterpart_source.begin<act.counterpart_source.end &&
             act.counterpart_source.end<=source_bytes) {
             conversation_excerpt(counterpart,source+act.counterpart_source.begin,
