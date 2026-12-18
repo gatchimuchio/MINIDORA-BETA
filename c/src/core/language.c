@@ -4880,10 +4880,12 @@ static Clause opaque_grammar(const MdLanguageOptions *options) {
                     .discourse_context=options->discourse_context};
 }
 
+static const Verb opaque_unbound_argument_frame = {
+    .roles=ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_REASON|ARG_TOPIC|
+           ARG_INTERLOCUTOR|ARG_SOURCE
+};
+
 static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
-    static const Verb unbound_slots = {
-        .roles=ARG_DIRECT|ARG_DESTINATION|ARG_RECIPIENT|ARG_SITE|ARG_REASON|ARG_TOPIC|ARG_INTERLOCUTOR|ARG_SOURCE
-    };
     if (!consume_suffix(&raw,".")) (void)consume_suffix(&raw,"!");
     Slice tokens[MAX_TOKENS];
     size_t n = english_tokens(raw,tokens), at = 0;
@@ -4919,7 +4921,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
                 if (at < n) {
                     size_t object_begin = at;
                     if (clause.unbound_predicate_arguments) {
-                        clause.verb = &unbound_slots;
+                        clause.verb = &opaque_unbound_argument_frame;
                         if (!english_argument_groups(tokens,n,at,NULL,&clause)) return false;
                         clause.verb = NULL;
                     } else if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) {
@@ -4950,7 +4952,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
             clause.opaque_predicate = token_span(tokens,0u,at);
             if (at < n) {
                 size_t object_begin = at;
-                clause.verb = &unbound_slots;
+                clause.verb = &opaque_unbound_argument_frame;
                 if (!english_argument_groups(tokens,n,at,NULL,&clause)) return false;
                 clause.verb = NULL;
                 if (options->interaction_activity)
@@ -4980,7 +4982,7 @@ static bool opaque_english_clause(Slice raw, const MdLanguageOptions *options, C
     if (at < n) {
         size_t object_begin = at;
         if (clause.unbound_predicate_arguments) {
-            clause.verb = &unbound_slots;
+            clause.verb = &opaque_unbound_argument_frame;
             if (!english_argument_groups(tokens,n,at,NULL,&clause)) return false;
             clause.verb = NULL;
         } else if (!entity_prefix(tokens,n,&at,true,&clause,&clause.object) || at != n) {
@@ -5131,7 +5133,6 @@ static bool opaque_japanese_passive_form(Slice surface, const MdLanguageOptions 
 }
 
 static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, Clause *out) {
-    static const Verb slots = {.roles=ARG_DIRECT};
     if (!consume_suffix(&raw,"。") && !consume_suffix(&raw,"！")) (void)consume_suffix(&raw,".");
     if (options->interaction_activity) {
         Slice state = raw;
@@ -5160,7 +5161,7 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
         const Verb *passive_frame=NULL;
         clause.passive_voice=opaque_japanese_passive_form(verb,options,&passive_frame,&ambiguous_voice);
         if (ambiguous_voice) return false;
-        clause.verb = clause.passive_voice ? passive_frame : &slots;
+        clause.verb = clause.passive_voice ? passive_frame : &opaque_unbound_argument_frame;
         clause.mood = directive ? DIRECTIVE : STATEMENT;
         clause.opaque_predicate=verb;
         clause.lexical_verb_surface=verb;
@@ -5177,7 +5178,6 @@ static bool opaque_japanese_clause(Slice raw, const MdLanguageOptions *options, 
             !((options->interaction_activity || options->semantic_roles) &&
               (!prefix.bytes || present(&clause.object) || present(&clause.location) || present(&clause.site) ||
                clause.argument_count))) continue;
-        if (directive && !present(&clause.object)) continue;
         clause.verb = NULL;
         *out = clause;
         return true;
