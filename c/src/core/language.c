@@ -5101,7 +5101,13 @@ static bool opaque_japanese_passive_form(Slice surface, Slice arguments, Clause 
         if (!verb_available(&grammar,verb,false)) continue;
         size_t active_match=md_language_japanese_verb_prefix(surface.text,surface.bytes,verb->ja,
                                     verb->conjugation,MD_JAPANESE_VERB_MATCH_PRODUCTIVE);
-        if (active_match==surface.bytes) active=true;
+        if (active_match==surface.bytes) {
+            active=true;
+            Clause active_candidate=grammar;
+            active_candidate.verb=verb;
+            if (japanese_arguments(arguments,&active_candidate))
+                (void)clause_choice_consider(&choice,&active_candidate);
+        }
         Clause candidate=grammar;
         candidate.verb=verb;
         if (!(verb_argument_frame(&candidate).roles&ARG_DIRECT)) continue;
@@ -5119,8 +5125,15 @@ static bool opaque_japanese_passive_form(Slice surface, Slice arguments, Clause 
         if (japanese_arguments(arguments,&candidate))
             (void)clause_choice_consider(&choice,&candidate);
     }
-    if (active && passive) *ambiguous=true;
-    if (passive && !*ambiguous) {
+    if (active && passive) {
+        if (!clause_choice_result(&choice,&winner)) {
+            *ambiguous=true;
+            return false;
+        }
+        *clause=winner;
+        return true;
+    }
+    if (passive) {
         if (!clause_choice_result(&choice,&winner)) {
             *ambiguous=true;
             return false;
