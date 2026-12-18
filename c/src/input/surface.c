@@ -3100,6 +3100,93 @@ static bool chat_question_body(Cursor c, bool interrogative, MdSurface *out)
     return chat_body(c,out);
 }
 
+static bool chat_relation_question_topic(Cursor c,MdSurface *out);
+static bool chat_question_topic(Cursor c,MdSurface *out);
+static void surface_attach_question_meaning(const char *source,size_t begin,size_t end,
+                                           size_t source_offset,unsigned features,bool enabled,
+                                           MdSurface *out);
+
+static bool chat_question_fallback(Cursor original, Cursor c, bool interrogative, MdSurface *out)
+{
+    MdSurface candidate=*out;
+    size_t question_begin=original.at<original.end ? original.tokens[original.at].extent.begin : 0u;
+    size_t question_end=original.at<original.end ? original.tokens[original.end-1u].extent.end : 0u;
+    bool typed_question=false, inherited_question=false, polar_question=false;
+    MdLanguageQuestionMeaning question_meaning={0};
+    if (interrogative && question_end>question_begin) {
+        const char *question=original.source+question_begin;
+        size_t question_bytes=question_end-question_begin;
+        typed_question=(original.profile.typed_context_questions ||
+                        original.profile.typed_polar_questions) &&
+            md_language_question_meaning(question,question_bytes,
+                original.profile.contextual_question_features,&question_meaning);
+        inherited_question=typed_question && question_meaning.inherited_predicate;
+        polar_question=(original.profile.contextual_question_features &
+                        MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&
+            md_language_polar_question(question,question_bytes);
+    }
+    if (!interrogative) return false;
+    if (c.at == c.end) {
+        candidate.operation = "説明";
+        candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        *out=candidate;
+        return true;
+    }
+    Cursor focus = c;
+    if (take(&focus,ANAPHOR) && peek(&focus) == FOCUS && focus.tokens[focus.at].value) {
+        candidate.operation = focus.tokens[focus.at++].value;
+        (void)take(&focus,TOPIC);
+        if (focus.at != focus.end) return false;
+        candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+        *out=candidate;
+        return true;
+    }
+    if (c.end-c.at >= 3 && c.tokens[c.end-1].kind == COPULA && c.tokens[c.end-2].kind == WHAT) {
+        c.end -= 2;
+        if (c.tokens[c.end-1].kind == TERM_OF || c.tokens[c.end-1].kind == TOPIC) --c.end;
+        candidate.operation = "定義";
+        if (chat_relation_question_topic(c,&candidate) ||
+            (c.at < c.end && chat_body(c,&candidate))) {
+            *out=candidate;
+            return true;
+        }
+        return false;
+    }
+    if (original.profile.contextual_dialogue_answers ||
+        (original.profile.typed_question_source_lookup && typed_question && !inherited_question)) {
+        if (original.at<original.end) {
+            size_t begin=original.tokens[original.at].extent.begin;
+            size_t end=original.tokens[original.end-1u].extent.end;
+            bool contextual=end>begin &&
+                (md_language_wh_question(original.source+begin,end-begin,
+                    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT,
+                    original.profile.contextual_question_features) ||
+                 ((original.profile.contextual_question_features & MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&
+                  md_language_polar_question(original.source+begin,end-begin)));
+            if (contextual && (!(typed_question && !inherited_question) ||
+                               original.profile.typed_question_source_lookup)) {
+                candidate.operation = "文脈回答";
+                candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+                surface_attach_question_meaning(original.source,begin,end,begin,
+                                                original.profile.contextual_question_features,
+                                                original.profile.typed_context_questions ||
+                                                original.profile.typed_polar_questions,&candidate);
+                *out=candidate;
+                return true;
+            }
+        }
+    }
+    if (original.profile.topic_source_lookup &&
+        (!original.profile.typed_question_source_lookup || !typed_question) &&
+        !polar_question && (!inherited_question || !original.profile.contextual_dialogue_answers)) {
+        if (chat_relation_question_topic(c,&candidate) || chat_question_topic(original,&candidate)) {
+            *out=candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
 static const char *question_relation_word(Cursor c,size_t at,size_t *past,MdSurfaceSpan *match)
 {
     static const struct { const char *word, *relation; } heads[] = {
@@ -3294,30 +3381,38 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
             next == WHO || next == WHICH || next == WHERE || next == WHEN)
             c = reference;
     }
+    Cursor fallback=c;
     if (take(&c,WHY)) {
-        out->operation = "理由";
+        MdSurface candidate=*out;
+        candidate.operation = "理由";
         (void)take(&c,COPULA);
         if (c.profile.dialogue) {
             (void)take(&c,DO);
             if (c.at < c.end && c.tokens[c.end-1].kind == WORK) --c.end;
         }
-        return chat_question_body(c,interrogative,out);
+        if (chat_question_body(c,interrogative,&candidate)) { *out=candidate; return true; }
+        return chat_question_fallback(original,fallback,interrogative,out);
     }
     if (take(&c,HOW)) {
-        out->operation = "仕組み";
+        MdSurface candidate=*out;
+        candidate.operation = "仕組み";
         if (take(&c,MEAN) && (take(&c,COPULA) || peek(&c) == END) && peek(&c) == END) {
-            out->operation = "説明";
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            candidate.operation = "説明";
+            candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            *out=candidate;
             return true;
         }
         (void)take(&c,DO);
         if (c.at < c.end && c.tokens[c.end-1].kind == WORK) --c.end;
-        return chat_question_body(c,interrogative,out);
+        if (chat_question_body(c,interrogative,&candidate)) { *out=candidate; return true; }
+        return chat_question_fallback(original,fallback,interrogative,out);
     }
     bool what = take(&c,WHAT);
     if (c.profile.dialogue && what && take(&c,CAUSE)) {
-        out->operation = "理由";
-        return chat_question_body(c,interrogative,out);
+        MdSurface candidate=*out;
+        candidate.operation = "理由";
+        if (chat_question_body(c,interrogative,&candidate)) { *out=candidate; return true; }
+        return chat_question_fallback(original,fallback,interrogative,out);
     }
     if (what && c.at<c.end && token_is(&c,c.at,"are")) {
         Cursor relation_target=c;
@@ -3341,99 +3436,48 @@ static bool chat_question(Cursor c, bool interrogative, MdSurface *out)
         }
     }
     if (take(&c,WHAT_IS) || (what && take(&c,COPULA))) {
-        out->operation = "定義";
+        MdSurface candidate=*out;
+        candidate.operation = "定義";
         if (c.at == c.end) {
             if (!interrogative) return false;
-            out->operation = "説明";
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            candidate.operation = "説明";
+            candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            *out=candidate;
             return true;
         }
-        if (chat_relation_question_topic(c,out)) return true;
-        return chat_body(c,out);
+        if (chat_relation_question_topic(c,&candidate) || chat_body(c,&candidate)) {
+            *out=candidate;
+            return true;
+        }
+        return chat_question_fallback(original,fallback,interrogative,out);
     }
     if (what && take(&c,DO) &&
         c.at < c.end && c.tokens[c.end-1].kind == MEAN) {
         --c.end;
         if (take(&c,YOU) && c.at == c.end) {
-            out->operation = "説明";
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            MdSurface candidate=*out;
+            candidate.operation = "説明";
+            candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            *out=candidate;
             return true;
         }
         if (c.at+1u==c.end && c.tokens[c.at].kind==ANAPHOR) {
-            out->operation = "説明";
-            out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            MdSurface candidate=*out;
+            candidate.operation = "説明";
+            candidate.object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
+            *out=candidate;
             return true;
         }
-        out->operation = "定義";
-        if (chat_relation_question_topic(c,out)) return true;
-        return c.at < c.end && chat_body(c,out);
-    }
-    size_t question_begin=original.at<original.end ? original.tokens[original.at].extent.begin : 0u;
-    size_t question_end=original.at<original.end ? original.tokens[original.end-1u].extent.end : 0u;
-    bool typed_question=false, inherited_question=false, polar_question=false;
-    MdLanguageQuestionMeaning question_meaning={0};
-    if (interrogative && question_end>question_begin) {
-        const char *question=original.source+question_begin;
-        size_t question_bytes=question_end-question_begin;
-        typed_question=(original.profile.typed_context_questions ||
-                        original.profile.typed_polar_questions) &&
-            md_language_question_meaning(question,question_bytes,
-                original.profile.contextual_question_features,&question_meaning);
-        inherited_question=typed_question && question_meaning.inherited_predicate;
-        polar_question=(original.profile.contextual_question_features &
-                        MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&
-            md_language_polar_question(question,question_bytes);
-    }
-    if (!interrogative) return false;
-    if (c.at == c.end) {
-        out->operation = "説明";
-        out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
-        return true;
-    }
-    Cursor focus = c;
-    if (take(&focus,ANAPHOR) && peek(&focus) == FOCUS && focus.tokens[focus.at].value) {
-        out->operation = focus.tokens[focus.at++].value;
-        (void)take(&focus,TOPIC);
-        if (focus.at != focus.end) return false;
-        out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
-        return true;
-    }
-    if (c.end-c.at >= 3 && c.tokens[c.end-1].kind == COPULA && c.tokens[c.end-2].kind == WHAT) {
-        c.end -= 2;
-        if (c.tokens[c.end-1].kind == TERM_OF || c.tokens[c.end-1].kind == TOPIC) --c.end;
-        out->operation = "定義";
-        if (chat_relation_question_topic(c,out)) return true;
-        return c.at < c.end && chat_body(c,out);
-    }
-    if (original.profile.contextual_dialogue_answers ||
-        (original.profile.typed_question_source_lookup && typed_question && !inherited_question)) {
-        if (original.at<original.end) {
-            size_t begin=original.tokens[original.at].extent.begin;
-            size_t end=original.tokens[original.end-1u].extent.end;
-            bool contextual=end>begin &&
-                (md_language_wh_question(original.source+begin,end-begin,
-                    MD_LANGUAGE_GRAMMAR_COMPOSITIONAL_CONTEXT,
-                    original.profile.contextual_question_features) ||
-                 ((original.profile.contextual_question_features & MD_LANGUAGE_CONTEXT_POLAR_QUESTION) &&
-                  md_language_polar_question(original.source+begin,end-begin)));
-            if (contextual && (!(typed_question && !inherited_question) ||
-                               original.profile.typed_question_source_lookup)) {
-                out->operation = "文脈回答";
-                out->object_kind = MD_SURFACE_TARGET_LATEST_JUDGMENT;
-                surface_attach_question_meaning(original.source,begin,end,begin,
-                                                original.profile.contextual_question_features,
-                                                original.profile.typed_context_questions ||
-                                                original.profile.typed_polar_questions,out);
-                return true;
-            }
+        MdSurface candidate=*out;
+        candidate.operation = "定義";
+        if (chat_relation_question_topic(c,&candidate) ||
+            (c.at < c.end && chat_body(c,&candidate))) {
+            *out=candidate;
+            return true;
         }
+        return chat_question_fallback(original,fallback,interrogative,out);
     }
-    if (original.profile.topic_source_lookup &&
-        (!original.profile.typed_question_source_lookup || !typed_question) &&
-        !polar_question && (!inherited_question || !original.profile.contextual_dialogue_answers)) {
-        if (chat_relation_question_topic(c,out) || chat_question_topic(original,out)) return true;
-    }
-    return false;
+    return chat_question_fallback(original,c,interrogative,out);
 }
 
 static bool gratitude(Cursor c, MdSurface *out) {
