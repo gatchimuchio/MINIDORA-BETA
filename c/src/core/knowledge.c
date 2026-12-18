@@ -472,6 +472,16 @@ static int compare(const IndexRow *row, const char *concept, const char *relatio
     return cmp == 0 ? strcmp(row->relation, relation) : cmp;
 }
 
+static MdKnowledgeStatus merge_applicability(MdKnowledgeStatus current,
+                                              MdKnowledgeStatus candidate)
+{
+    if (current == MD_KNOW_OK || candidate == MD_KNOW_OK) return MD_KNOW_OK;
+    if (current == MD_KNOW_EXPIRED || candidate == MD_KNOW_EXPIRED) return MD_KNOW_EXPIRED;
+    if (current == MD_KNOW_OUT_OF_SCOPE || candidate == MD_KNOW_OUT_OF_SCOPE)
+        return MD_KNOW_OUT_OF_SCOPE;
+    return MD_KNOW_UNKNOWN;
+}
+
 static MdKnowledgeStatus lower_bound(MdKnowledge *knowledge, size_t *left, size_t right,
                                      const char *concept, const char *relation, const char *id)
 {
@@ -941,8 +951,7 @@ static MdKnowledgeStatus lookup(MdKnowledge *knowledge, const char *concept,
         MdKnowledgeStatus status = visit_row(knowledge, &row, as_of, domain, visit, context);
         if (status != MD_KNOW_OK && status != MD_KNOW_EXPIRED &&
             status != MD_KNOW_OUT_OF_SCOPE) return status;
-        if (result == MD_KNOW_UNKNOWN || status == MD_KNOW_OK ||
-            (result == MD_KNOW_EXPIRED && status == MD_KNOW_OUT_OF_SCOPE)) result = status;
+        result = merge_applicability(result,status);
     }
     return result;
 }
@@ -996,8 +1005,7 @@ static MdKnowledgeStatus lookup_inverse(MdKnowledge *knowledge,const char *conce
         ++matches;
         if (status!=MD_KNOW_OK && status!=MD_KNOW_EXPIRED && status!=MD_KNOW_OUT_OF_SCOPE)
             return status;
-        if (result==MD_KNOW_UNKNOWN || status==MD_KNOW_OK ||
-            (result==MD_KNOW_EXPIRED && status==MD_KNOW_OUT_OF_SCOPE)) result=status;
+        result=merge_applicability(result,status);
     }
     return result;
 }
