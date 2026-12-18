@@ -3910,13 +3910,19 @@ static bool trim_request_suffix(Cursor *c,bool *polite)
     return interrogative;
 }
 
+static bool consume_addressed_auxiliary(Cursor *c)
+{
+    Cursor trial=*c;
+    if (!take(&trial,AUXILIARY) || !take(&trial,YOU)) return false;
+    *c=trial;
+    return true;
+}
+
 static bool chat_request(Cursor c, MdSurface *out)
 {
     bool interrogative=trim_request_suffix(&c,NULL);
     (void)take(&c,PLEASE);
-    Cursor addressed_request=c;
-    if (take(&addressed_request,AUXILIARY) && take(&addressed_request,YOU))
-        c=addressed_request;
+    (void)consume_addressed_auxiliary(&c);
     if (peek(&c) == DO && c.at+1 < c.end && c.tokens[c.at+1].kind == NOT) {
         c.at += 2;
         out->negative_request = true;
@@ -7828,7 +7834,7 @@ static Cursor request_body(Cursor c)
 {
     (void)take(&c,PLEASE);
     Cursor request = c;
-    if (take(&request,AUXILIARY) && take(&request,YOU)) {
+    if (consume_addressed_auxiliary(&request)) {
         (void)take(&request,PLEASE);
         return request;
     }
@@ -8758,7 +8764,7 @@ static bool compound_save_modifier(Cursor tail)
 static bool chat_action_start(Cursor c)
 {
     (void)take(&c,PLEASE);
-    if (take(&c,AUXILIARY) && !take(&c,YOU)) return false;
+    (void)consume_addressed_auxiliary(&c);
     (void)take(&c,PLEASE);
     return peek(&c)==CHAT_ACTION;
 }
