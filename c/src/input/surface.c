@@ -9181,15 +9181,15 @@ static size_t surface_candidate_source_coverage(const MdSurfaceDocument *documen
 static int surface_candidate_evidence_compare(const SurfaceCandidate *left,
                                                const SurfaceCandidate *right)
 {
-    /* A complete typed reading is stronger than a broad untyped text binding. */
+    /* Typed roles establish meaning before lexical coverage ranks candidates. */
     if (left->complete_typed!=right->complete_typed)
         return left->complete_typed ? 1 : -1;
     if (left->typed_coverage!=right->typed_coverage)
         return left->typed_coverage>right->typed_coverage ? 1 : -1;
-    if (left->source_coverage!=right->source_coverage)
-        return left->source_coverage>right->source_coverage ? 1 : -1;
     if (left->semantic_evidence!=right->semantic_evidence)
         return left->semantic_evidence>right->semantic_evidence ? 1 : -1;
+    if (left->source_coverage!=right->source_coverage)
+        return left->source_coverage>right->source_coverage ? 1 : -1;
     return 0;
 }
 
@@ -9216,7 +9216,10 @@ static bool surface_candidate(const MdSurfaceDocument *document,size_t bytes,Sur
             size_t meaning=(clause->dialogue_meaning.kind!=MD_SURFACE_MEANING_NONE)+
                            (clause->predicate_id!=NULL)+(clause->semantic_role_count!=0u)+
                            surface_span_present(clause->question)+focused_chat+
-                           2u*(clause->relation_id!=NULL);
+                           2u*(clause->relation_id!=NULL)+
+                           (clause->kind==MD_SURFACE_RELATION ?
+                            (size_t)surface_span_present(clause->subject)+
+                            (size_t)surface_span_present(clause->object) : 0u);
             if (meaning>candidate.semantic_evidence) candidate.semantic_evidence=meaning;
         }
         previous_end=clause->span.end;
@@ -9701,6 +9704,14 @@ static bool class_term(const char *s,MdSurfaceSpan span)
     return true;
 }
 
+static MdSurfaceSpan class_subject_phrase(const char *text,MdSurfaceSpan phrase)
+{
+    static const char *const articles[]={"a ","an ","the "};
+    size_t prefix=dialogue_prefix(text,phrase,articles,sizeof articles/sizeof *articles);
+    if (prefix) phrase.begin+=prefix;
+    return dialogue_trim(text,phrase);
+}
+
 static bool class_japanese_terms(const char *text,MdSurfaceSpan clause,bool nominative,
                                  MdSurfaceSpan *subject,MdSurfaceSpan *object)
 {
@@ -9804,13 +9815,14 @@ static bool discourse_class_atom(const char *s,MdSurfaceSpan line,bool contextua
     MdSurfaceSpan relation_target={0};
     if (object.end && (relation=discourse_relation_phrase(s,object,&relation_target)))
         object=relation_target;
+    subject=class_subject_phrase(s,subject);
     if (!class_term(s,subject) || !class_term(s,object)) return false;
     bool pronoun=contextual_pronouns ?
         md_language_is_third_person_pronoun(s+subject.begin,subject.end-subject.begin) :
         phrase_is(s+subject.begin,subject.end-subject.begin,"それ") ||
         phrase_is(s+subject.begin,subject.end-subject.begin,"it");
     *out=(MdSurface){.kind=MD_SURFACE_RELATION,.span=original,.subject=subject,.object=object,
-        .relation_id=relation,.negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
+        .relation_id=relation ? relation : "is-a",.negative_relation=negative,.operation=query ? (pronoun ? "代名詞照会" : "関係照会") :
                                                      (pronoun ? "代名詞提示" : "前提提示")};
     return true;
 }
@@ -9821,6 +9833,13 @@ static bool discourse_class(const char *s,MdSurfaceSpan line,bool contextual_pro
     if (!discourse_class_atom(s,line,contextual_pronouns,&atom)) return false;
     *out=(MdSurfaceDocument){.count=1,.clauses={atom}};
     return true;
+}
+
+static bool discourse_class_candidate(const char *text,size_t bytes,MdSurfaceDocument *out)
+{
+    if (!text || !out || !bytes || bytes>MD_TEXT_LIMIT || memchr(text,'\0',bytes) ||
+        !md_utf8_valid(text,bytes)) return false;
+    return discourse_class(text,(MdSurfaceSpan){0,bytes},true,out);
 }
 
 static bool rule_same_term(const char *text,MdSurfaceSpan left,MdSurfaceSpan right)
@@ -12757,7 +12776,8 @@ static const SurfaceCapability c70_modern_capabilities[] = {
     {66u,md_surface_fiction},
     {67u,md_surface_named_return_explicit},
     {124u,md_surface_parse_c70_r124},
-    {126u,md_surface_parse_c70_r126}
+    {126u,md_surface_parse_c70_r126},
+    {169u,discourse_class_candidate}
 };
 
 typedef struct {
