@@ -3013,8 +3013,10 @@ static MdStatus evaluate_unit_conversion(const RequestContext *ctx, const MdJson
         if (!object_size(j,op,document<0 ? 4u : 5u)) return MD_REJECTED;
         for (size_t i=0;i<sizeof fields/sizeof *fields;++i)
             if (!span_value(j,field(j,op,fields[i]),ctx->source,ctx->source_len,&begin[i],&end[i]) ||
-                begin[i]<ctx->begin || end[i]>ctx->end || begin[i]==end[i] ||
-                (i && begin[i]<end[i-1u])) return MD_REJECTED;
+                begin[i]<ctx->begin || end[i]>ctx->end || begin[i]==end[i]) return MD_REJECTED;
+        for (size_t i=0;i<sizeof fields/sizeof *fields;++i)
+            for (size_t previous=0;previous<i;++previous)
+                if (begin[i]<end[previous] && begin[previous]<end[i]) return MD_REJECTED;
     }
     char amount_text[192], amount_wire[256], from[64], to[64];
     MdJson amount={0};
