@@ -7955,10 +7955,10 @@ static bool clause(Cursor c, MdSurface *out)
 
 static bool condition_reference_list(Cursor c,MdSurface *out)
 {
-    MdSurfaceSpan references[MD_SURFACE_CONDITION_LIMIT];
+    MdSurfaceSpan references[MD_CONDITION_REFERENCE_LIMIT];
     size_t count=0u;
     do {
-        if (count==MD_SURFACE_CONDITION_LIMIT || !take_condition_id(&c,&references[count])) return false;
+        if (count==MD_CONDITION_REFERENCE_LIMIT || !take_condition_id(&c,&references[count])) return false;
         ++count;
         if (c.at==c.end) break;
         if (!take(&c,AND)) return false;
@@ -9219,8 +9219,8 @@ static size_t surface_candidate_source_coverage(const MdSurfaceDocument *documen
             if (surface_span_present(span) && span.end<=bytes && count<sizeof spans/sizeof *spans)
                 spans[count++]=span;
         }
-        size_t condition_count=clause->condition_reference_count<MD_SURFACE_CONDITION_LIMIT ?
-                               clause->condition_reference_count : MD_SURFACE_CONDITION_LIMIT;
+        size_t condition_count=clause->condition_reference_count<MD_CONDITION_REFERENCE_LIMIT ?
+                               clause->condition_reference_count : MD_CONDITION_REFERENCE_LIMIT;
         for (size_t j=0;j<condition_count;++j) {
             MdSurfaceSpan span=clause->condition_references[j];
             if (surface_span_present(span) && span.end<=bytes && count<sizeof spans/sizeof *spans)
@@ -9441,7 +9441,7 @@ bool md_surface_same_meaning(const MdSurface *a,const MdSurface *b)
             a->rule_premises[i].negative!=b->rule_premises[i].negative) return false;
     SAME_VALUE(rule_negative); SAME_SPAN(condition); SAME_SPAN(unresolved_condition);
     SAME_VALUE(condition_reference_count);
-    if (a->condition_reference_count>MD_SURFACE_CONDITION_LIMIT) return false;
+    if (a->condition_reference_count>MD_CONDITION_REFERENCE_LIMIT) return false;
     for (size_t i=0;i<a->condition_reference_count;++i)
         if (!surface_span_equal(a->condition_references[i],b->condition_references[i])) return false;
     SAME_VALUE(negative_relation); SAME_VALUE(negative_request); SAME_VALUE(document_reference);

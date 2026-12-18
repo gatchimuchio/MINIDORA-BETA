@@ -19126,7 +19126,7 @@ static MdStatus evaluate_operation(const RequestContext *context, const MdJson *
     for (int i = j->nodes[conditions].child; i >= 0; i = j->nodes[i].next) {
         bool negated;
         const char *id = effective_condition(&details,j,i,&negated);
-        if (!id || ++count_conditions > 16) return MD_REJECTED;
+        if (!id || ++count_conditions > MD_CONDITION_REFERENCE_LIMIT) return MD_REJECTED;
         if (details.condition_to && id == details.condition_to) replaced_condition = true;
         for (int k = j->nodes[conditions].child; k != i; k = j->nodes[k].next) {
             bool prior_negated;

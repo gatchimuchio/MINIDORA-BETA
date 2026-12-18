@@ -1782,7 +1782,7 @@ static void write_clause(MdWriter *w, const char *source, const MdSurface *claus
     }
     md_write(w,"},\"条件参照\":[");
     bool have_condition=false;
-    if (clause->condition_reference_count>MD_SURFACE_CONDITION_LIMIT ||
+    if (clause->condition_reference_count>MD_CONDITION_REFERENCE_LIMIT ||
         (clause->condition_exception && clause->condition_reference_count>1u)) {
         w->ok=false;
         return;

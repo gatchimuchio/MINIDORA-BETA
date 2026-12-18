@@ -75,7 +75,7 @@ typedef enum {
 #define MD_SURFACE_QUANTITY_LIMIT MD_QUANTITY_TERM_LIMIT
 
 enum { MD_SURFACE_RULE_PREMISE_LIMIT = MD_REL_DOCUMENT_PREMISES };
-enum { MD_SURFACE_CONDITION_LIMIT = 24 };
+enum { MD_CONDITION_REFERENCE_LIMIT = 16, MD_SURFACE_CONDITION_LIMIT = 24 };
 
 typedef struct {
     MdSurfaceSpan subject, object;
@@ -123,7 +123,7 @@ typedef struct {
     size_t rule_premise_count;
     bool rule_negative;
     MdSurfaceSpan condition, unresolved_condition;
-    MdSurfaceSpan condition_references[MD_SURFACE_CONDITION_LIMIT];
+    MdSurfaceSpan condition_references[MD_CONDITION_REFERENCE_LIMIT];
     size_t condition_reference_count;
     bool negative_relation, negative_request;
     MdSurfaceReference document_reference;
