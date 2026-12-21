@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "状態.h"
+#include "駆動.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8,9 +8,34 @@
 #define F(n,v) {TEXT(n),&(v),true}
 #define STRUCT(n,fs) {.type=MD_STRUCTURE,.as.structure={TEXT(n),fs,sizeof(fs)/sizeof(*fs)}}
 #define SEQ(t,vs) {.type=t,.as.sequence={vs,sizeof(vs)/sizeof(*vs)}}
+/* Trust-boundary callbacks used only by native tests. */
+typedef struct {const MdValue *op,*result;bool mutate;} CallbackContext;
+static MdStatus observe(const MdValue *s,const MdValue *target,void *ctx,const MdValue **out){
+    (void)target;CallbackContext *c=ctx;
+    if(c->mutate){MdValue *v=(MdValue *)s;v->type=MD_NULL;}
+    *out=c->op;return MD_OK;
+}
+static MdStatus execute(const MdValue *s,const MdValue *target,void *ctx,const MdValue **out){
+    (void)s;(void)target;*out=((CallbackContext *)ctx)->result;return MD_OK;
+}
+static MdStatus verify(const MdValue *s,const MdValue *target,void *ctx,const MdValue **out){
+    (void)s;(void)target;*out=ctx;return MD_OK;
+}
+static const MdValue *field(const MdValue *v,const char *name){
+    assert(v&&v->type==MD_STRUCTURE);
+    size_t n=strlen(name);
+    for(size_t i=0;i<v->as.structure.count;i++){
+        MdField f=v->as.structure.fields[i];
+        if(f.name.size==n&&!memcmp(f.name.data,name,n))return f.value;
+    }
+    return NULL;
+}
+static MdStatus supply(const MdValue *s,void *context,const MdNativeAction **out,size_t *count){
+    (void)s;*out=context;*count=1;return MD_OK;
+}
 int main(void){
     MdValue empty={.type=MD_TUPLE}, set={.type=MD_SET}, nil={.type=MD_NULL},
-        zero={.type=MD_INT,.as.text=TEXT("0")}, yes={.type=MD_BOOL,.as.boolean=true},
+        zero={.type=MD_INT,.as.text=TEXT("0")}, yes={.type=MD_BOOL,.as.boolean=true}, no={.type=MD_BOOL,.as.boolean=false},
         done={.type=MD_STRING,.as.text=TEXT("done")}, res={.type=MD_STRING,.as.text=TEXT("r")};
     const MdValue *ds[]={&done},*rs[]={&res};
     MdValue required=SEQ(MD_SET,ds),residual=SEQ(MD_SET,rs);
@@ -27,7 +52,7 @@ int main(void){
     MdField af[]={F("状態",status),F("追加状態",required),F("削除状態",set),F("解消残差",residual),
         F("追加残差",set),F("成果",empty),F("主体状態差分",empty),F("認識更新",empty),F("認識削除",set),
         F("依存追加",empty),F("依存削除",empty),F("仮説更新",empty),F("観測要求追加",empty),F("記憶更新",nil),
-        F("枝更新",empty),F("草案更新",empty),F("形成更新",empty),F("成果削除",set),F("検証依存",empty),F("検証票追加",empty)};
+        F("枝更新",empty),F("草案更新",empty),F("形成更新",empty),F("成果削除",set),F("検証依存",empty),F("検証票追加",empty),F("理由",empty),F("停止要求",no),F("阻害",nil),F("診断",nil)};
     MdValue operation=STRUCT("minidora.HDS実行主体.HDS作用結果",af);
     bool closed=true;char before_hash[65],after_hash[65],same_hash[65];
     assert(md_state_signature(&before,before_hash)==MD_OK);
@@ -48,11 +73,14 @@ int main(void){
     af[18].value=&empty;
     MdValue aid={.type=MD_STRING,.as.text=TEXT("a")},bid={.type=MD_STRING,.as.text=TEXT("b")},
         input={.type=MD_STRING,.as.text=TEXT("input")};
-    MdField ef[]={F("追加状態",set),F("解消残差",set)};
+    MdField ef[]={F("追加状態",set),F("削除状態",set),F("解消残差",set),F("追加残差",set),F("根拠経験数",zero)};
     MdValue effect=STRUCT("minidora.コア.効果.期待効果",ef);
+    MdValue normal={.type=MD_STRING,.as.text=TEXT("通常")};
     MdField oa[]={F("作用ID",aid),F("作用定義ID",aid),F("作用入力署名",input),
         F("状態変更可能",yes),F("入力状態",set),F("出力状態",required),F("解消対象",residual),
-        F("識別対象",empty),F("期待",effect),F("優先度",zero),F("資源負荷",zero)};
+        F("識別対象",empty),F("期待",effect),F("優先度",zero),F("資源負荷",zero),
+        F("読取認識",empty),F("未確定読取",empty),F("読取成果",empty),F("読取ノード",empty),F("目的依存",empty),
+        F("契約版",input),F("意味入力署名",input),F("種別",normal),F("生成ノード",empty),F("根拠",empty),F("必要権限",empty)};
     MdField ob[sizeof(oa)/sizeof(*oa)];memcpy(ob,oa,sizeof(oa));ob[0].value=&bid;ob[1].value=&bid;
     MdValue a=STRUCT("minidora.HDS実行主体.HDS作用機会",oa),
         b=STRUCT("minidora.HDS実行主体.HDS作用機会",ob);
@@ -64,6 +92,71 @@ int main(void){
     const MdValue *hs[]={&hist};MdValue history=SEQ(MD_TUPLE,hs);
     assert(md_state_select(&before,&opportunities,&history,&empty,&selected)==MD_OK&&selected==0);
     assert(md_state_select(&before,&empty,&empty,&empty,&selected)==MD_OK&&selected==SIZE_MAX);
+    /* 実行と状態帰還の分離、提供者の重複・容量・変異拒否。 */
+    CallbackContext ctx={&a,&operation,false};
+    MdNativeAction native={"a",NULL,observe,execute,&ctx},native2={"b",NULL,observe,execute,&ctx};
+    MdOwnedValue opportunity={0},acted={0},recorded={0},goal={0};
+    assert(md_acquire_opportunity(&before,&native,&opportunity)==MD_OK);
+    assert(md_execute_action(&before,&native,opportunity.value,&acted)==MD_OK);
+    assert(md_purpose_observe(&before,&nil,&empty,&goal)==MD_OK);
+    assert(md_purpose_contract_signature(&before,same_hash)==MD_OK);
+    MdValue contract={.type=MD_STRING,.as.text={(const unsigned char*)same_hash,64}},
+        one={.type=MD_INT,.as.text=TEXT("1")};
+    const MdValue *sc[]={&one,&one,&one};MdValue scale=SEQ(MD_TUPLE,sc);
+    assert(md_action_record(&before,opportunity.value,acted.value,&nil,&contract,&empty,&scale,&set,&empty,&empty,&nil,1,&recorded)==MD_OK);
+    assert(md_state_closed(recorded.value->as.sequence.items[0],&closed)==MD_OK&&closed);
+    assert(md_state_closed(&before,&closed)==MD_OK&&!closed);
+    MdOwnedValue experiences={0};
+    assert(md_experience_record(&empty,4,opportunity.value,acted.value,recorded.value->as.sequence.items[1],&before,&experiences)==MD_OK);
+    assert(experiences.value->as.sequence.count==1);
+    md_owned_value_free(&experiences);md_owned_value_free(&goal);md_owned_value_free(&recorded);
+    md_owned_value_free(&acted);md_owned_value_free(&opportunity);
+    ctx.mutate=true;
+    assert(md_acquire_opportunity(&before,&native,&opportunity)==MD_INVALID&&!opportunity.owner);
+    assert(md_state_signature(&before,same_hash)==MD_OK&&!strcmp(before_hash,same_hash));
+    ctx.mutate=false;
+    MdNativeSupplier supplier={"s","v1",supply,&native2};MdNativeActions actions={0};
+    assert(md_acquire_actions(&before,&native,1,&supplier,1,1,&actions)==MD_OK&&actions.count==2);
+    md_native_actions_free(&actions);
+    assert(md_acquire_actions(&before,&native,1,&supplier,1,0,&actions)==MD_OK&&actions.capacity_exhausted);
+    md_native_actions_free(&actions);
+    supplier.context=&native;
+    assert(md_acquire_actions(&before,&native,1,&supplier,1,1,&actions)==MD_INVALID&&!actions.actions);
+    MdNativeVerifier verifiers[]={{"v1","v",verify,&yes},{"v2","v",verify,&no}};
+    MdOwnedValue rejected={0};
+    assert(md_verify_group(&before,&nil,verifiers,2,&rejected)==MD_OK&&rejected.value->as.sequence.count==1);
+    md_owned_value_free(&rejected);
+    /* 通常循環: native action→計画→選択→実行→射影→帰還→終端。 */
+    MdField specf[]={F("作用ID",aid),F("入力状態",set),F("追加状態",required),
+        F("削除状態",set),F("解消残差",residual),F("追加残差",set),F("読取認識",empty),
+        F("必要権限",empty),F("資源負荷",zero),F("版",input),F("純粋",yes),
+        F("読取成果",empty),F("生成成果",empty),F("読取ノード",empty),F("生成ノード",empty),
+        F("目的依存",empty),F("契約完全",yes),F("探索",nil),F("指示対応",nil),F("観測入力",empty),F("観測専用",no)};
+    MdValue spec=STRUCT("minidora.統合駆動_v2.計画.HDS作用仕様",specf),
+        eight={.type=MD_INT,.as.text=TEXT("8")},sixtyfour={.type=MD_INT,.as.text=TEXT("64")};
+    MdField policyf[]={F("自動形成",no),F("初期作用予算",eight),F("予算増分",eight),
+        F("最大資源",sixtyfour),F("最大内部生成",eight),F("最大機会検討",sixtyfour),
+        F("探索深さ",eight),F("最大探索状態",sixtyfour),F("禁止作用",empty),F("許可権限",empty)};
+    MdValue policy=STRUCT("minidora.統合駆動_v2.政策.HDS運用政策",policyf);
+    native.spec=&spec;
+    MdOwnedValue run={0};
+    assert(md_run_cycle(&before,&native,1,NULL,0,&policy,&empty,&empty,&empty,4,8,NULL,NULL,&run)==MD_OK);
+    const MdValue *result=run.value->as.sequence.items[0],*terminus=field(result,"終端");
+    assert(terminus&&terminus->type==MD_ENUM&&terminus->as.named.value->as.text.size==6&&
+        !memcmp(terminus->as.named.value->as.text.data,"COMMIT",6));
+    assert(field(result,"履歴")->as.sequence.count==1);
+    assert(md_state_closed(field(result,"状態"),&closed)==MD_OK&&closed);
+    assert(run.value->as.sequence.items[1]->as.sequence.count==1);
+    assert(md_state_closed(&before,&closed)==MD_OK&&!closed);
+    md_owned_value_free(&run);
+    policyf[0].value=&yes;
+    assert(md_run_cycle(&before,&native,1,NULL,0,&policy,&empty,&empty,&empty,4,8,NULL,NULL,&run)==MD_UNSUPPORTED&&!run.owner);
+    policyf[0].value=&no;
+    MdValue unsupported={.type=MD_STRING,.as.text=TEXT("装置の状態が不明")};
+    const MdValue *ur[]={&unsupported};MdValue shortage=SEQ(MD_SET,ur);
+    sf[3].value=&shortage;
+    assert(md_run_cycle(&before,&native,1,NULL,0,&policy,&empty,&empty,&empty,4,8,NULL,NULL,&run)==MD_UNSUPPORTED&&!run.owner);
+    sf[3].value=&residual;
     /* 指示閉包: 元の要求達成だけでは採用不可。実ノードと期待値を検査する。 */
     MdValue cid={.type=MD_STRING,.as.text=TEXT("c")},coordid={.type=MD_STRING,.as.text=TEXT("coord")},
         criterion={.type=MD_STRING,.as.text=TEXT("一致")},stage={.type=MD_STRING,.as.text=TEXT("達成")},
@@ -88,5 +181,5 @@ int main(void){
     coordinate_state.as.named.value=&blockedstatus;
     assert(md_state_closed(&before,&closed)==MD_OK&&!closed);
     assert(md_purpose_node_valid(&before,"指示条件:c",&closed)==MD_OK&&!closed);
-    puts("C17 state update, evidence, goal, directive and selection tests passed");
+    puts("C17 state update, evidence, goal, directive, selection and native cycle tests passed");
 }

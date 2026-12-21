@@ -23,7 +23,7 @@ GPT-4-level text dialogue. This is an acceptance target, not an observed score.
 The number and boundaries of modules may change in response to measured gaps.
 No fixed prompt-answer mappings or benchmark answer embedding.
 
-## Current work: P01–P05, partial Python-to-C port
+## Current work: P01–P13, partial Python-to-C port
 
 The actual C17 implementation in `src/移植.c` ports local contracts from the
 pinned source: dependency reachability, authority gate, recognition validity
@@ -39,11 +39,35 @@ experiences. P05 connects explicit instruction closure and purpose contract
 and node signatures/validity to the state boundary. These are tested against
 the pinned Python implementations, not the old C version.
 
-The complete execution actor, action providers, execution/observation/
-verification cycle, instruction admission/dispatch/return, recording/adaptation
-of experience, public input route, decision-module packaging, and natural-language
-interpretation/generation remain unported. These local contracts are not a
-claimed chatbot or GPT-4-level result.
+P06–P10 port goal observation and the distinct-progress ledger,
+instruction admission/maintenance/dispatch/return, the projection and feedback of
+action results, future audits, opportunity/specification reconciliation, and
+adaptive local and path experience. P11 implements native callback acquisition,
+execution, supply and verification boundaries; P12 connects typed route/plan
+contracts and full successful-action records. P13 joins these operations into
+an executable C normal cycle (`md_run_cycle` in `include/駆動.h`).
+
+The currently supported cycle is deliberately bounded: trusted registered pure
+actions, state/residual/result nodes, no active instruction or recognition,
+no active source-document memory, no automatic formation, no exploration,
+no internal actions except the provably empty shortage probe, and successful
+action results. It includes purpose-route construction, bounded planning,
+authority and resource limits, selection, observed state changes, progress
+ledger, and adaptive experience. A dynamic supplier can register native actions.
+Possibly applicable shortage-construction residuals (containing the mandatory
+Japanese marker の) are conservatively rejected pending the recognizer port.
+Unsupported execution paths return `MD_UNSUPPORTED` instead of a fabricated
+actor result. Duration counters are currently zero; the other fields are
+compared against the pinned actor on the supported input sets.
+
+P13: 55 runs of the ordinary Python actor and the C cycle with corresponding
+typed native callbacks, 108 full action records; full normalized result and
+both experience sequences matched except the five elapsed-time fields.
+This is not full actor equivalence. Internal recognition/observation,
+hypothesis/branch construction, final verification, failure/repair and resume,
+formation and replay, persistence, the public natural-language input route,
+decision-module packaging and language interpretation/generation remain to
+be completed.
 
 No chatbot executable is claimed by this checkpoint. No fixed source or test
 result from the legacy C implementation is used as proof of equivalence.
@@ -71,11 +95,13 @@ PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_values.py /tm
 PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_state.py /tmp/minidora-port.so
 PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_selection.py /tmp/minidora-port.so
 PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_instruction.py /tmp/minidora-port.so
+PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_cycle_parts.py /tmp/minidora-port.so
+PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_native_cycle.py /tmp/minidora-port.so
 ```
 
 Borrowed strings in the C interfaces must remain alive through result use;
-call the matching free function for owned arrays. All state used by this
-checkpoint is caller-supplied; it does not yet implement persistent state. State updates own a separate arena; release with `md_state_update_free`. State and opportunities must be valid projections of the pinned types; this API is not a parser or untrusted-input validator. NUL-free IDs and revision/path/resource integers within unsigned long long are required. Purpose originals use explicit sequence projections. Value normalization accepts explicit typed
+call the matching free function for owned arrays. Initial state and experience are caller-supplied; the cycle returns the updated
+state and experience but does not yet implement persistent storage. State updates own a separate arena; release with `md_state_update_free`. State and opportunities must be valid projections of the pinned types; this API is not a parser or untrusted-input validator. NUL-free IDs and revision/path/resource integers within unsigned long long are required. Purpose originals use explicit sequence projections. Value normalization accepts explicit typed
 representations, not arbitrary Python runtime objects. C callers must supply valid
 set/mapping projections. Current resource boundary: 512 recursive value levels and
 IEEE 754 binary64 for real values; these are port-specific constraints, not newly

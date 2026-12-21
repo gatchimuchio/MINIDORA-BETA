@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-typedef enum { MD_OK, MD_INVALID, MD_NOMEM } MdStatus;
+typedef enum { MD_OK, MD_INVALID, MD_NOMEM, MD_UNSUPPORTED } MdStatus;
 typedef struct { const char *const *items; size_t count; } MdStrings;
 typedef struct { const char *parent, *child; } MdEdge;
 typedef struct { const char **items; size_t count; } MdSet;

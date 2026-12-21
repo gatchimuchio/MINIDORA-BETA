@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "状態.h"
+#include "駆動.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -382,15 +382,16 @@ static bool instruction_closed(Arena *a,V *s){
     }
     return a->status==MD_OK;
 }
+static bool state_closed(Arena *a,V *s){
+    Vec requested=group(a,s,"要求状態"),established=group(a,s,"成立状態"),recognized=group(a,s,"要求認識"),goals={0};
+    if(setdiff(a,requested,established).n||group(a,s,"残差").n)return false;
+    for(size_t i=0;i<requested.n;i++)add(a,&goals,node(a,"状態",requested.items[i]));
+    for(size_t i=0;i<recognized.n;i++)add(a,&goals,node(a,"認識",recognized.items[i]));
+    return dependency_closed(a,s,goals)&&instruction_closed(a,s);
+}
 MdStatus md_state_closed(V *s,bool *closed){
     if(!closed)return MD_INVALID;
-    *closed=false;Arena a={0};
-    Vec requested=group(&a,s,"要求状態"),established=group(&a,s,"成立状態"),recognized=group(&a,s,"要求認識"),goals={0};
-    if(setdiff(&a,requested,established).n||group(&a,s,"残差").n)goto end;
-    for(size_t i=0;i<requested.n;i++)add(&a,&goals,node(&a,"状態",requested.items[i]));
-    for(size_t i=0;i<recognized.n;i++)add(&a,&goals,node(&a,"認識",recognized.items[i]));
-    *closed=dependency_closed(&a,s,goals)&&instruction_closed(&a,s);
-end:;MdStatus result=a.status;clear(&a);return result;
+    Arena a={0};*closed=state_closed(&a,s);MdStatus result=a.status;clear(&a);return result;
 }
 MdStatus md_purpose_node_valid(V *s,const char *n,bool *valid){
     if(!n||!valid)return MD_INVALID;
@@ -406,14 +407,17 @@ static V *subject_value(Arena *a,V *s,const char *key){
 static V *result_value(Arena *a,V *s,const char *key){
     V *p=get_item(a,s,"成果",string(a,key),true);return p?at(a,p,1):nullv(a);
 }
+static V *purpose_contract(Arena *a,V *s){
+    V *entry=get_item(a,s,"主体状態",string(a,"HDS目的正本"),true);
+    V *original=entry?sequence(a,MD_TUPLE,vec(a,at(a,entry,1))):sequence(a,MD_TUPLE,(Vec){0});
+    V *d=instruction(a,s),*contract=NULL;
+    if(d&&d->type==MD_NULL)contract=TUP(a,get(a,s,"目的"),get(a,s,"要求状態"),get(a,s,"要求認識"),original);
+    else contract=TUP(a,get(a,s,"目的"),get(a,s,"要求状態"),get(a,s,"要求認識"),original,d,
+        result_value(a,s,"HDSコア入力"),subject_value(a,s,"HDSコア入力署名"),subject_value(a,s,"HDS入力案件"));
+    return sig(a,contract);
+}
 MdStatus md_purpose_contract_signature(V *s,char h[65]){
-    Arena a={0};V *entry=get_item(&a,s,"主体状態",string(&a,"HDS目的正本"),true);
-    V *original=entry?sequence(&a,MD_TUPLE,vec(&a,at(&a,entry,1))):sequence(&a,MD_TUPLE,(Vec){0});
-    V *d=instruction(&a,s),*contract=NULL;
-    if(d&&d->type==MD_NULL)contract=TUP(&a,get(&a,s,"目的"),get(&a,s,"要求状態"),get(&a,s,"要求認識"),original);
-    else contract=TUP(&a,get(&a,s,"目的"),get(&a,s,"要求状態"),get(&a,s,"要求認識"),original,d,
-        result_value(&a,s,"HDSコア入力"),subject_value(&a,s,"HDSコア入力署名"),subject_value(&a,s,"HDS入力案件"));
-    V *v=sig(&a,contract);MdStatus e=copy_signature(&a,v,h);clear(&a);return e;
+    Arena a={0};V *v=purpose_contract(&a,s);MdStatus e=copy_signature(&a,v,h);clear(&a);return e;
 }
 static Vec ids(Arena *a,Vec g,bool pair){Vec r={0};for(size_t i=0;i<g.n;i++){V *id=id_of(a,g.items[i],pair);if(!id||id->type!=MD_STRING){bad(a);break;}add(a,&r,id);}return r;}
 static Vec changed(Arena *a,Vec old,Vec newv,bool pair,bool draft){
@@ -694,4 +698,1253 @@ MdStatus md_state_select(V *state,V *opportunities,V *history,V *path_experience
     MdStatus status=a.status;clear(&a);
     if(status==MD_OK)*selected=index;
     return status;
+}
+
+/* P06: 目的観測と同一目的下の有限な進展台帳。 */
+static Arena *new_arena(void){return calloc(1,sizeof(Arena));}
+static MdStatus release_arena(Arena *a){
+    MdStatus e=a->status;clear(a);free(a);return e;
+}
+void md_owned_value_free(MdOwnedValue *v){
+    if(v){if(v->owner)release_arena(v->owner);*v=(MdOwnedValue){0};}
+}
+static MdStatus own_value(Arena *a,V *v,MdOwnedValue *out){
+    if(a->status==MD_OK&&v){
+        V *copy=clone(a,v,0);
+        if(a->status==MD_OK&&copy){out->value=copy;out->owner=a;return MD_OK;}
+    }
+    if(a->status==MD_OK)bad(a);
+    return release_arena(a);
+}
+static Vec instruction_targets(Arena *a,V *s){
+    Vec out={0};V *d=instruction(a,s);if(!d||d->type==MD_NULL)return out;
+    Vec cs=group(a,d,"条件"),rs=group(a,d,"帰還先");
+    for(size_t i=0;i<cs.n;i++){
+        V *c=cs.items[i],*stage=get(a,c,"段階");
+        if(str_eq(stage,"達成")||str_eq(stage,"返却"))add(a,&out,node(a,"指示条件",get(a,c,"ID")));
+    }
+    for(size_t i=0;i<rs.n;i++)add(a,&out,get(a,rs.items[i],"ノード"));
+    return out;
+}
+static Vec unsatisfied_recognition(Arena *a,V *s,Vec required){
+    Vec out={0};
+    for(size_t i=0;i<required.n;i++)if(!rec_valid(a,s,required.items[i],false))add(a,&out,required.items[i]);
+    return out;
+}
+static V *purpose_observe(Arena *a,V *s,V *contract,Vec necessary){
+    V *current=purpose_contract(a,s);
+    if(contract&&contract->type!=MD_NULL&&!streqv(contract,current)){bad(a);return NULL;}
+    necessary=setunion(a,necessary,instruction_targets(a,s));
+    Vec fulfilled={0};
+    for(size_t i=0;i<necessary.n;i++)if(purpose_valid(a,s,necessary.items[i]))add(a,&fulfilled,necessary.items[i]);
+    const char *keys[]={"契約署名","未達状態","未達認識","残差","閉包済み","必要ノード","充足ノード"};
+    return record(a,"minidora.統合駆動_v2.目的保持.HDS目的観測",7,keys,(V*[]){
+        current,strings(a,setdiff(a,group(a,s,"要求状態"),group(a,s,"成立状態")),MD_SET),
+        strings(a,unsatisfied_recognition(a,s,group(a,s,"要求認識")),MD_SET),get(a,s,"残差"),
+        boolean(a,state_closed(a,s)),strings(a,necessary,MD_SET),strings(a,fulfilled,MD_SET)});
+}
+MdStatus md_purpose_observe(V *s,V *contract,V *necessary,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *v=purpose_observe(a,s,contract,vec(a,necessary));return own_value(a,v,out);
+}
+static Vec unsatisfied_nodes(Arena *a,V *s,Vec required_rec,Vec repair_state,Vec repair_rec,Vec necessary){
+    Vec req=setunion(a,setunion(a,group(a,s,"要求認識"),required_rec),repair_rec);
+    Vec states=setunion(a,group(a,s,"要求状態"),repair_state),
+        out=qualified(a,"状態",setdiff(a,states,group(a,s,"成立状態")));
+    out=setunion(a,out,qualified(a,"残差",group(a,s,"残差")));
+    out=setunion(a,out,qualified(a,"認識",unsatisfied_recognition(a,s,req)));
+    for(size_t i=0;i<necessary.n;i++)if(!purpose_valid(a,s,necessary.items[i]))add(a,&out,necessary.items[i]);
+    return out;
+}
+MdStatus md_purpose_unsatisfied(V *s,V *required_rec,V *repair_state,V *repair_rec,V *necessary,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec v=unsatisfied_nodes(a,s,vec(a,required_rec),vec(a,repair_state),vec(a,repair_rec),vec(a,necessary));
+    return own_value(a,strings(a,v,MD_SET),out);
+}
+static Vec spec_output(Arena *a,V *spec){
+    Vec v=qualified(a,"状態",group(a,spec,"追加状態"));
+    v=setunion(a,v,qualified(a,"残差",group(a,spec,"解消残差")));
+    v=setunion(a,v,qualified(a,"成果",group(a,spec,"生成成果")));
+    return setunion(a,v,group(a,spec,"生成ノード"));
+}
+static Vec spec_input(Arena *a,V *spec){
+    Vec v=qualified(a,"状態",group(a,spec,"入力状態"));
+    v=setunion(a,v,qualified(a,"認識",group(a,spec,"読取認識")));
+    v=setunion(a,v,qualified(a,"成果",group(a,spec,"読取成果")));
+    return setunion(a,setunion(a,v,group(a,spec,"読取ノード")),group(a,spec,"観測入力"));
+}
+MdStatus md_purpose_action_related(V *s,V *op,V *spec,V *related,V *required_rec,V *repair_state,V *repair_rec,V *necessary,bool *result){
+    if(!result)return MD_INVALID;
+    *result=false;Arena a={0};
+    Vec nodes=unsatisfied_nodes(&a,s,vec(&a,required_rec),vec(&a,repair_state),vec(&a,repair_rec),vec(&a,necessary));
+    if(nodes.n){
+        if(contains(vec(&a,related),get(&a,op,"作用ID")))*result=true;
+        else{
+            Vec outputs={0};
+            if(spec&&spec->type!=MD_NULL)outputs=spec_output(&a,spec);
+            else{
+                outputs=qualified(&a,"状態",group(&a,op,"出力状態"));
+                outputs=setunion(&a,outputs,qualified(&a,"残差",group(&a,op,"解消対象")));
+                outputs=setunion(&a,outputs,group(&a,op,"生成ノード"));
+            }
+            outputs=setunion(&a,outputs,qualified(&a,"認識",group(&a,op,"識別対象")));
+            outputs=setunion(&a,outputs,group(&a,op,"目的依存"));
+            *result=intersection(&a,outputs,nodes).n!=0;
+        }
+    }
+    MdStatus e=a.status;clear(&a);return e;
+}
+MdStatus md_purpose_effect_observed(V *delta,V *spec,bool *result){
+    if(!result)return MD_INVALID;
+    *result=false;Arena a={0};
+    if(spec&&spec->type!=MD_NULL){
+        *result=intersection(&a,group(&a,delta,"追加状態"),group(&a,spec,"追加状態")).n||
+            intersection(&a,group(&a,delta,"解消残差"),group(&a,spec,"解消残差")).n||
+            intersection(&a,group(&a,delta,"変更成果"),group(&a,spec,"生成成果")).n;
+    }
+    MdStatus e=a.status;clear(&a);return e;
+}
+static Vec progress_nodes(Arena *a,V *before,V *after){
+    Vec nodes={0};
+    if(!streqv(get(a,before,"契約署名"),get(a,after,"契約署名"))){bad(a);return nodes;}
+    const char *fields[][2]={{"未達状態","状態"},{"未達認識","認識"},{"残差","残差"}};
+    for(size_t i=0;i<3;i++)nodes=setunion(a,nodes,qualified(a,fields[i][1],
+        setdiff(a,group(a,before,fields[i][0]),group(a,after,fields[i][0]))));
+    nodes=setunion(a,nodes,intersection(a,setdiff(a,group(a,after,"充足ノード"),group(a,before,"充足ノード")),group(a,before,"必要ノード")));
+    if(truth(a,get(a,after,"閉包済み"))&&!truth(a,get(a,before,"閉包済み")))add(a,&nodes,string(a,"目的:閉包"));
+    return nodes;
+}
+static V *direct_measure(Arena *a,V *o){
+    return TUP(a,uintv(a,truth(a,get(a,o,"閉包済み"))?0:1),
+        uintv(a,group(a,o,"未達状態").n+group(a,o,"未達認識").n),uintv(a,group(a,o,"残差").n));
+}
+MdStatus md_purpose_unfulfilled_signature(V *o,char h[65]){
+    Arena a={0};V *v=sig(&a,TUP(&a,get(&a,o,"未達状態"),get(&a,o,"未達認識"),get(&a,o,"残差"),
+        strings(&a,setdiff(&a,group(&a,o,"必要ノード"),group(&a,o,"充足ノード")),MD_SET)));
+    MdStatus e=copy_signature(&a,v,h);clear(&a);return e;
+}
+static bool scale_lt(Arena *a,V *l,V *r){
+    for(size_t i=0;i<3;i++){unsigned long long x=uintread(a,at(a,l,i)),y=uintread(a,at(a,r,i));if(x!=y)return x<y;}
+    return false;
+}
+/* 返回 (新規進展有無,最良直接尺度,新規進展ノード,更新台帳)。
+ * 台帳は入力変更せず、循環の所有者が帰還として受け取る。 */
+MdStatus md_purpose_progress(V *before,V *after,V *best,V *ledger,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec progress=progress_nodes(a,before,after),existing=vec(a,ledger),fresh=setdiff(a,progress,existing);
+    V *scale=direct_measure(a,after);V *chosen=scale_lt(a,scale,best)?scale:best;
+    return own_value(a,TUP(a,boolean(a,fresh.n!=0),chosen,strings(a,fresh,MD_SET),
+        strings(a,setunion(a,existing,fresh),MD_SET)),out);
+}
+
+/* P07: 指示観測・開始/適用/維持・作用対応・契約と帰還。 */
+static V *join_strings(Arena *a,V *left,const char *separator,V *right){
+    if(!left||!right||left->type!=MD_STRING||right->type!=MD_STRING){bad(a);return NULL;}
+    size_t x=left->as.text.size,y=right->as.text.size,k=strlen(separator);
+    if(x>SIZE_MAX-k||y>SIZE_MAX-x-k){a->status=MD_NOMEM;return NULL;}
+    size_t n=x+k+y;unsigned char *p=alloc(a,n,1);if(!p&&n)return NULL;
+    if(x)memcpy(p,left->as.text.data,x);
+    if(k)memcpy(p+x,separator,k);
+    if(y)memcpy(p+x+k,right->as.text.data,y);
+    return stringt(a,(MdText){p,n});
+}
+static Vec instruction_missing(Arena *a,V *d){
+    Vec conditions=group(a,d,"条件"),recipients=group(a,d,"帰還先"),needed=group(a,d,"要接続座標"),
+        connected={0},ops=group(a,d,"作用対応"),missing={0};
+    for(size_t i=0;i<conditions.n;i++){
+        V *c=conditions.items[i];add(a,&connected,get(a,c,"座標ID"));
+        connected=setunion(a,connected,group(a,c,"参照座標"));
+    }
+    for(size_t i=0;i<recipients.n;i++)add(a,&connected,get(a,recipients.items[i],"座標ID"));
+    for(size_t i=0;i<ops.n;i++){
+        connected=setunion(a,connected,group(a,ops.items[i],"対象座標"));add(a,&connected,get(a,ops.items[i],"作用座標"));
+    }
+    for(size_t i=0;i<needed.n;i++)if(!contains(connected,needed.items[i]))push(a,&missing,needed.items[i]);
+    return missing;
+}
+static Vec instruction_conditions(Arena *a,V *s,const char *stage){
+    Vec out={0};V *d=instruction(a,s);if(!d||d->type==MD_NULL)return out;
+    Vec cs=group(a,d,"条件");
+    for(size_t i=0;i<cs.n;i++){
+        V *c=cs.items[i];if(!str_eq(get(a,c,"段階"),stage))continue;
+        V *status=get(a,condition_observation(a,s,c),"判定");
+        if(!str_eq(status,"成立"))push(a,&out,join_strings(a,get(a,c,"ID"),":",status));
+    }
+    return out;
+}
+static V *instruction_observe(Arena *a,V *s){
+    V *d=instruction(a,s);if(!d||d->type==MD_NULL)return nullv(a);
+    Vec cs=group(a,d,"条件"),rs=group(a,d,"帰還先"),nodes={0},rows={0},conditions={0};
+    for(size_t i=0;i<cs.n;i++){add(a,&nodes,get(a,cs.items[i],"ノード"));push(a,&conditions,condition_observation(a,s,cs.items[i]));}
+    for(size_t i=0;i<rs.n;i++)add(a,&nodes,get(a,rs.items[i],"ノード"));
+    sort_strings(&nodes);
+    for(size_t i=0;i<nodes.n;i++)push(a,&rows,TUP(a,nodes.items[i],purpose_signature(a,s,nodes.items[i])));
+    const char *keys[]={"指示署名","状態署名","状態版","条件","現在状態"};
+    return record(a,"minidora.統合駆動_v2.指示接続.HDS指示観測",5,keys,(V*[]){
+        sig(a,d),state_signature(a,s),get(a,s,"版"),sequence(a,MD_TUPLE,conditions),sequence(a,MD_TUPLE,rows)});
+}
+MdStatus md_instruction_observe(V *s,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,instruction_observe(a,s),out);
+}
+MdStatus md_instruction_targets(V *s,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,strings(a,instruction_targets(a,s),MD_SET),out);
+}
+MdStatus md_instruction_start(V *s,V *verifier_contracts,bool start_conditions,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec problems={0};V *d=instruction(a,s);
+    if(d&&d->type!=MD_NULL){
+        Vec cs=group(a,d,"条件");bool achievement=false;
+        for(size_t i=0;i<cs.n;i++)if(str_eq(get(a,cs.items[i],"段階"),"達成"))achievement=true;
+        if(!achievement)push(a,&problems,string(a,"目的の到達状態と評価規則が実行へ未接続"));
+        else{
+            Vec missing=instruction_missing(a,d);
+            if(missing.n)for(size_t i=0;i<missing.n;i++)
+                push(a,&problems,join_strings(a,string(a,"原入力の実行接続が不足"),":",missing.items[i]));
+            else{
+                Vec actual=vec(a,verifier_contracts),required=group(a,d,"検証契約");
+                for(size_t i=0;i<required.n;i++){
+                    bool found=false;for(size_t j=0;j<actual.n;j++)if(equal(a,required.items[i],actual.items[j])){found=true;break;}
+                    if(!found)bad(a);
+                }
+                V *input=result_value(a,s,"HDSコア入力"),*signed_input=get(a,d,"原入力署名");
+                if(input&&input->type!=MD_NULL&&signed_input&&signed_input->type==MD_STRING&&signed_input->as.text.size&&
+                    !streqv(sig(a,input),signed_input))bad(a);
+                if(start_conditions)problems=instruction_conditions(a,s,"開始");
+            }
+        }
+    }
+    return own_value(a,sequence(a,MD_TUPLE,problems),out);
+}
+MdStatus md_instruction_maintain(V *s,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,sequence(a,MD_TUPLE,instruction_conditions(a,s,"維持")),out);
+}
+static V *by_action(Arena *a,Vec v,V *id){
+    for(size_t i=0;i<v.n;i++)if(streqv(get(a,v.items[i],"作用ID"),id))return v.items[i];
+    return NULL;
+}
+static V *instruction_correspondence(Arena *a,V *s,V *id,V *spec){
+    V *d=instruction(a,s);if(!d||d->type==MD_NULL)return nullv(a);
+    V *fixed=by_action(a,group(a,d,"作用対応"),id),*supplied=spec&&spec->type!=MD_NULL?get(a,spec,"指示対応"):NULL;
+    if(supplied&&supplied->type==MD_NULL)supplied=NULL;
+    if(fixed&&supplied&&!equal(a,fixed,supplied)){bad(a);return NULL;}
+    V *m=fixed?fixed:supplied;if(!m)return nullv(a);
+    if(!typed(m,"minidora.コア.指示関係.HDS作用対応")||!streqv(get(a,m,"作用ID"),id)){bad(a);return NULL;}
+    Vec coords=group(a,d,"座標"),conds=group(a,d,"条件"),refs=group(a,m,"対象座標"),cids=group(a,m,"条件ID");
+    push(a,&refs,get(a,m,"作用座標"));
+    for(size_t i=0;i<refs.n;i++)if(!find(a,coords,refs.items[i],false))bad(a);
+    for(size_t i=0;i<cids.n;i++){
+        V *c=find(a,conds,cids.items[i],false);
+        if(!c||!str_eq(get(a,c,"段階"),"適用"))bad(a);
+    }
+    return m;
+}
+MdStatus md_instruction_correspondence(V *s,V *id,V *spec,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,instruction_correspondence(a,s,id,spec),out);
+}
+MdStatus md_instruction_action(V *s,V *id,V *spec,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec problems={0};V *d=instruction(a,s);
+    if(d&&d->type!=MD_NULL){
+        V *m=instruction_correspondence(a,s,id,spec);
+        if(m&&m->type==MD_NULL)push(a,&problems,string(a,"対象・作用への対応が未構成"));
+        else if(a->status==MD_OK){
+            Vec coords=group(a,d,"座標"),refs=group(a,m,"対象座標");push(a,&refs,get(a,m,"作用座標"));
+            for(size_t i=0;i<refs.n;i++){
+                V *coord=find(a,coords,refs.items[i],false),*value=get(a,coord,"内容"),*status=get(a,coord,"状態");
+                if(!value||value->type==MD_NULL||enum_eq(status,"矛盾")||enum_eq(status,"留保")||enum_eq(status,"未観測"))
+                    push(a,&problems,join_strings(a,string(a,"座標の適用が未確定"),":",refs.items[i]));
+            }
+            if(!problems.n){
+                Vec cs=group(a,d,"条件"),keys=group(a,m,"条件ID");
+                for(size_t i=0;i<keys.n;i++){
+                    V *c=find(a,cs,keys.items[i],false),*status=get(a,condition_observation(a,s,c),"判定");
+                    if(!str_eq(status,"成立"))push(a,&problems,join_strings(a,keys.items[i],":",status));
+                }
+            }
+        }
+    }
+    return own_value(a,sequence(a,MD_TUPLE,problems),out);
+}
+static V *instruction_spec(Arena *a,V *s,V *spec){
+    V *d=instruction(a,s);if(!d||d->type==MD_NULL)return spec;
+    V *m=instruction_correspondence(a,s,get(a,spec,"作用ID"),spec);
+    Vec inputs=group(a,spec,"読取ノード"),outputs=group(a,spec,"生成ノード"),cs=group(a,d,"条件"),
+        declared=spec_output(a,spec);
+    if(m&&m->type!=MD_NULL)inputs=setunion(a,inputs,qualified(a,"指示条件",group(a,m,"条件ID")));
+    for(size_t i=0;i<cs.n;i++)if(contains(declared,get(a,cs.items[i],"ノード")))add(a,&outputs,node(a,"指示条件",get(a,cs.items[i],"ID")));
+    V *v=replace(a,spec,"読取ノード",strings(a,inputs,MD_TUPLE));
+    return replace(a,v,"生成ノード",strings(a,outputs,MD_TUPLE));
+}
+MdStatus md_instruction_connect_spec(V *s,V *spec,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,instruction_spec(a,s,spec),out);
+}
+static Vec condition_sources(Arena *a,V *s,Vec nodes){
+    Vec out={0};V *d=instruction(a,s);if(!d||d->type==MD_NULL)return out;
+    Vec ids0={0},cs=group(a,d,"条件");
+    for(size_t i=0;i<nodes.n;i++){V *id=NULL;if(prefix(a,nodes.items[i],"指示条件",&id))add(a,&ids0,id);}
+    for(size_t i=0;i<cs.n;i++)if(contains(ids0,get(a,cs.items[i],"ID")))add(a,&out,get(a,cs.items[i],"ノード"));
+    return out;
+}
+MdStatus md_instruction_condition_sources(V *s,V *nodes,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,strings(a,condition_sources(a,s,vec(a,nodes)),MD_SET),out);
+}
+static V *instruction_feedback(Arena *a,V *s,bool accepted,V *maintenance){
+    V *d=instruction(a,s);if(!d||d->type==MD_NULL)return nullv(a);
+    Vec rows={0},rs=group(a,d,"帰還先");
+    if(accepted){
+        if(!instruction_closed(a,s)){bad(a);return NULL;}
+        for(size_t i=0;i<rs.n;i++){
+            V *r=rs.items[i],*n=get(a,r,"ノード");bool valid=false;
+            V *v=instruction_value(a,s,n,&valid);
+            if(!valid){bad(a);return NULL;}push(a,&rows,TUP(a,get(a,r,"利用先"),n,v));
+        }
+    }
+    const char *keys[]={"指示","観測","内容","保守待ち"};
+    return record(a,"minidora.統合駆動_v2.指示接続.HDS指示帰還",4,keys,(V*[]){
+        d,instruction_observe(a,s),sequence(a,MD_TUPLE,rows),maintenance});
+}
+MdStatus md_instruction_feedback(V *s,bool accepted,V *maintenance,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,instruction_feedback(a,s,accepted,maintenance),out);
+}
+MdStatus md_instruction_read_feedback(V *result,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *f=get(a,result,"指示帰還"),*s=get(a,result,"状態");
+    if(!enum_eq(get(a,result,"終端"),"COMMIT")||!f||f->type==MD_NULL||!state_closed(a,s)){bad(a);return release_arena(a);}
+    V *expected=instruction_feedback(a,s,true,get(a,f,"保守待ち"));
+    if(!equal(a,expected,f)){bad(a);return release_arena(a);}
+    return own_value(a,f,out);
+}
+
+/* P08: 取得した作用結果の射影と、通常循環の記録境界。 */
+static V *project_action(Arena *a,V *before,V *result,Vec reads,Vec products){
+    Vec proof=group(a,result,"検証依存"),edges=group(a,result,"依存追加");
+    for(size_t i=0;i<reads.n;i++){
+        V *key=reads.items[i],*current=node_signature(a,before,key),*old=find(a,proof,key,true);
+        if(old&&!streqv(at(a,old,1),current)){bad(a);return NULL;}
+        if(!old)push(a,&proof,TUP(a,key,current));
+    }
+    if(enum_eq(get(a,result,"状態"),"成立")){
+        Vec parents=setdiff(a,reads,products);
+        for(size_t i=0;i<parents.n;i++)for(size_t j=0;j<products.n;j++)
+            if(!streqv(parents.items[i],products.items[j]))edgeadd(a,&edges,edge(a,parents.items[i],products.items[j]));
+    }
+    sort_group(a,&proof,true);sort_edges(a,&edges);
+    V *out=replace(a,result,"依存追加",sequence(a,MD_TUPLE,edges));
+    out=replace(a,out,"検証依存",sequence(a,MD_TUPLE,proof));
+    Vec deletes=group(a,out,"依存削除");
+    for(size_t i=0;i<edges.n;i++)if(edgehas(a,deletes,edges.items[i])){bad(a);return NULL;}
+    return out;
+}
+static V *project(Arena *a,V *before,V *action,Vec reads,Vec products){
+    V *result=project_action(a,before,action,reads,products);
+    if(a->status!=MD_OK)return NULL;
+    MdStateUpdate update={0};MdStatus e=md_state_update(before,result,&update);
+    if(e!=MD_OK){a->status=e;return NULL;}
+    V *state=clone(a,update.state,0),*delta=clone(a,update.difference,0);
+    md_state_update_free(&update);
+    return TUP(a,state,delta,result);
+}
+MdStatus md_action_project(V *before,V *action,V *read,V *produced,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *v=project(a,before,action,vec(a,read),vec(a,produced));
+    return own_value(a,v,out);
+}
+static bool observation_gate(Arena *a,V *n,bool directive){
+    V *id=NULL;
+    return prefix(a,n,"残差",&id)||prefix(a,n,"認識座標",&id)||prefix(a,n,"観測要求",&id)||
+        (directive&&prefix(a,n,"指示条件",&id));
+}
+static Vec action_reads(Arena *a,V *before,V *op){
+    Vec reads=qualified(a,"認識",setunion(a,group(a,op,"読取認識"),group(a,op,"未確定読取")));
+    reads=setunion(a,reads,qualified(a,"成果",group(a,op,"読取成果")));
+    reads=setunion(a,reads,qualified(a,"状態",group(a,op,"入力状態")));
+    Vec explicit=group(a,op,"読取ノード"),sources=condition_sources(a,before,explicit);
+    for(size_t i=0;i<explicit.n;i++)if(!observation_gate(a,explicit.items[i],true))add(a,&reads,explicit.items[i]);
+    for(size_t i=0;i<sources.n;i++)if(!observation_gate(a,sources.items[i],false))add(a,&reads,sources.items[i]);
+    return reads;
+}
+static Vec action_products(Arena *a,V *r){
+    Vec out=qualified(a,"状態",group(a,r,"追加状態"));
+    const char *fields[][2]={{"認識更新","認識"},{"仮説更新","仮説"},{"成果","成果"},
+        {"枝更新","枝"},{"草案更新","草案"},{"形成更新","形成"}};
+    for(size_t i=0;i<6;i++)out=setunion(a,out,qualified(a,fields[i][1],ids(a,group(a,r,fields[i][0]),i==2)));
+    return out;
+}
+/* 通常循環の記録に先立つ実際の帰還・維持・目的進展を一括受理。
+ * 失敗は状態変更なし。呼出元の通常循環が失敗記録を所有する。 */
+MdStatus md_action_feedback(V *before,V *op,V *action,V *contract,V *necessary,V *best,V *ledger,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec nodes=vec(a,necessary),reads=action_reads(a,before,op),products=action_products(a,action);
+    V *pre=purpose_observe(a,before,contract,nodes);
+    V *tr=project(a,before,action,reads,products);
+    if(a->status!=MD_OK)return release_arena(a);
+    V *after=at(a,tr,0);
+    if(instruction_conditions(a,after,"維持").n){bad(a);return release_arena(a);}
+    V *post=purpose_observe(a,after,contract,nodes);
+    Vec existing=vec(a,ledger),fresh=setdiff(a,progress_nodes(a,pre,post),existing);
+    V *scale=direct_measure(a,post),*chosen=scale_lt(a,scale,best)?scale:best;
+    V *progress=TUP(a,boolean(a,fresh.n!=0),chosen,strings(a,fresh,MD_SET),
+        strings(a,setunion(a,existing,fresh),MD_SET));
+    return own_value(a,TUP(a,at(a,tr,0),at(a,tr,1),at(a,tr,2),pre,post,progress,strings(a,reads,MD_SET),strings(a,products,MD_SET)),out);
+}
+/* P08: 条件付き未来効果の監査。予測を確定認識へ昇格させない。 */
+static bool future_violation(Arena *a,V *constraint,Vec states){
+    if(setdiff(a,group(a,constraint,"維持状態"),states).n)return true;
+    Vec forbidden=group(a,constraint,"同時禁止");
+    for(size_t i=0;i<forbidden.n;i++)if(!setdiff(a,vec(a,forbidden.items[i]),states).n)return true;
+    return false;
+}
+MdStatus md_future_trace(V *established,V *residual,V *actions,V *specs,V *constraints,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec states=vec(a,established),res=vec(a,residual),steps=vec(a,actions),definitions=vec(a,specs),rules=vec(a,constraints),rows={0};
+    for(size_t i=0;i<steps.n&&a->status==MD_OK;i++){
+        V *id=steps.items[i],*spec=by_action(a,definitions,id);
+        if(!spec||setdiff(a,group(a,spec,"入力状態"),states).n){bad(a);break;}
+        states=setunion(a,setdiff(a,states,group(a,spec,"削除状態")),group(a,spec,"追加状態"));
+        res=setunion(a,setdiff(a,res,group(a,spec,"解消残差")),group(a,spec,"追加残差"));
+        Vec violations={0};
+        for(size_t j=0;j<rules.n;j++)if(future_violation(a,rules.items[j],states))push(a,&violations,get(a,rules.items[j],"ID"));
+        const char *keys[]={"作用ID","成立状態","残差","契約版","制約違反","区分"};
+        push(a,&rows,record(a,"minidora.統合駆動_v2.未来.HDS未来状態",6,keys,(V*[]){
+            id,strings(a,states,MD_SET),strings(a,res,MD_SET),get(a,spec,"版"),sequence(a,MD_TUPLE,violations),string(a,"条件付き予測")}));
+    }
+    return own_value(a,sequence(a,MD_TUPLE,rows),out);
+}
+
+/* P09: 作用契約と機会の合成、入力条件および実行署名。 */
+static V *default_spec(Arena *a,V *id,V *version){
+    const char *keys[]={"作用ID","入力状態","追加状態","削除状態","解消残差","追加残差",
+        "読取認識","必要権限","資源負荷","版","純粋","読取成果","生成成果","読取ノード","生成ノード","目的依存",
+        "契約完全","探索","指示対応","観測入力","観測専用"};
+    V *empty=sequence(a,MD_TUPLE,(Vec){0}),*set=sequence(a,MD_SET,(Vec){0}),*no=boolean(a,false),*nil=nullv(a);
+    return record(a,"minidora.統合駆動_v2.計画.HDS作用仕様",21,keys,(V*[]){id,set,set,set,set,set,empty,empty,
+        uintv(a,1),version,no,empty,empty,empty,empty,empty,no,nil,nil,empty,no});
+}
+static V *merge_field(Arena *a,V *spec,V *op,const char *target,const char *source,MdValueType type){
+    Vec v=setunion(a,group(a,spec,target),group(a,op,source));
+    return replace(a,spec,target,strings(a,v,type));
+}
+static V *opportunity_spec(Arena *a,V *original,V *op){
+    V *spec=original&&typed(original,"minidora.統合駆動_v2.計画.HDS作用仕様")?original:default_spec(a,get(a,op,"作用ID"),get(a,op,"契約版"));
+    const char *sets[][2]={{"入力状態","入力状態"},{"追加状態","出力状態"},{"解消残差","解消対象"}};
+    for(size_t i=0;i<3;i++)spec=merge_field(a,spec,op,sets[i][0],sets[i][1],MD_SET);
+    const char *tuples[]={"読取認識","読取成果","読取ノード","生成ノード","目的依存","必要権限"};
+    for(size_t i=0;i<6;i++)spec=merge_field(a,spec,op,tuples[i],tuples[i],MD_TUPLE);
+    Vec generated=group(a,spec,"生成ノード");
+    generated=setunion(a,generated,qualified(a,"認識",group(a,op,"識別対象")));
+    spec=replace(a,spec,"生成ノード",strings(a,generated,MD_TUPLE));
+    unsigned long long cost=uintread(a,get(a,spec,"資源負荷")),opcost=uintread(a,get(a,op,"資源負荷"));
+    spec=replace(a,spec,"資源負荷",uintv(a,cost>opcost?cost:opcost));
+    if(intersection(a,group(a,spec,"追加状態"),group(a,spec,"削除状態")).n||
+        intersection(a,group(a,spec,"解消残差"),group(a,spec,"追加残差")).n)bad(a);
+    return spec;
+}
+MdStatus md_opportunity_spec(V *original,V *op,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,opportunity_spec(a,original,op),out);
+}
+MdStatus md_spec_nodes(V *spec,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,TUP(a,strings(a,spec_input(a,spec),MD_SET),strings(a,spec_output(a,spec),MD_SET)),out);
+}
+MdStatus md_expected_spec(V *spec,V *op,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *expect=get(a,op,"期待"),*v=spec;
+    const char *reads[]={"入力状態","読取認識","読取成果","読取ノード","必要権限"};
+    for(size_t i=0;i<5;i++)v=replace(a,v,reads[i],get(a,op,reads[i]));
+    const char *effects[][2]={{"追加状態","削除状態"},{"削除状態","追加状態"},{"解消残差","追加残差"},{"追加残差","解消残差"}};
+    for(size_t i=0;i<4;i++){
+        const char *field=effects[i][0],*opposite=effects[i][1];
+        Vec effect=setdiff(a,setunion(a,group(a,spec,field),group(a,expect,field)),group(a,spec,opposite));
+        v=replace(a,v,field,strings(a,effect,MD_SET));
+    }
+    if(intersection(a,group(a,v,"追加状態"),group(a,v,"削除状態")).n||
+        intersection(a,group(a,v,"解消残差"),group(a,v,"追加残差")).n)bad(a);
+    return own_value(a,v,out);
+}
+static V *signature_rows(Arena *a,V *state,Vec keys,const char *kind){
+    Vec rows={0};
+    for(size_t i=0;i<keys.n;i++){
+        V *n=kind?node(a,kind,keys.items[i]):keys.items[i];
+        V *v=kind?node_signature(a,state,n):purpose_signature(a,state,n);
+        push(a,&rows,TUP(a,keys.items[i],v));
+    }
+    return sequence(a,MD_TUPLE,rows);
+}
+static bool prepared_nodes(Arena *a,V *s,Vec nodes){
+    for(size_t i=0;i<nodes.n;i++)if(!purpose_valid(a,s,nodes.items[i]))return false;
+    return a->status==MD_OK;
+}
+/* 通常循環が元機会と仕様・失敗修復契約を重ねて生成する入力署名。
+ * callbackによる意味入力署名は信頼された作用からの取得結果を渡す。
+ * 戻りは (補完機会,準備済み)。経験による補正は別の元版境界。 */
+MdStatus md_opportunity_prepare(V *s,V *op,V *spec,V *repair_states,V *repair_rec,V *semantic_sig,V *exploration_count,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    bool has_spec=spec&&spec->type!=MD_NULL;
+    Vec repair=vec(a,repair_states),rr=vec(a,repair_rec),
+        rights=setunion(a,group(a,op,"必要権限"),has_spec?group(a,spec,"必要権限"):(Vec){0}),
+        rec=setunion(a,setunion(a,group(a,op,"読取認識"),rr),has_spec?group(a,spec,"読取認識"):(Vec){0}),
+        inputs=setunion(a,setunion(a,group(a,op,"入力状態"),repair),has_spec?group(a,spec,"入力状態"):(Vec){0}),
+        results=setunion(a,group(a,op,"読取成果"),has_spec?group(a,spec,"読取成果"):(Vec){0}),
+        nodes=setunion(a,group(a,op,"読取ノード"),has_spec?group(a,spec,"読取ノード"):(Vec){0}),
+        obs=has_spec?group(a,spec,"観測入力"):(Vec){0};
+    sort_strings(&rights);sort_strings(&rec);sort_strings(&inputs);sort_strings(&results);sort_strings(&nodes);
+    V *input=get(a,op,"作用入力署名"),*exploration=has_spec?get(a,spec,"探索"):NULL;
+    if(exploration&&exploration->type!=MD_NULL){
+        if(!exploration_count||exploration_count->type!=MD_INT){bad(a);return release_arena(a);}
+        input=sig(a,TUP(a,input,get(a,exploration,"ID"),exploration_count));
+    }
+    Vec allrec={0};
+    for(size_t i=0;i<rec.n;i++)push(a,&allrec,rec.items[i]);
+    Vec uncertain=group(a,op,"未確定読取");
+    for(size_t i=0;i<uncertain.n;i++)push(a,&allrec,uncertain.items[i]);
+    V *input_signature=sig(a,TUP(a,input,get(a,op,"契約版"),
+        signature_rows(a,s,allrec,"認識"),signature_rows(a,s,results,"成果"),
+        signature_rows(a,s,nodes,NULL),signature_rows(a,s,obs,NULL),signature_rows(a,s,inputs,"状態")));
+    bool ready=!setdiff(a,inputs,group(a,s,"成立状態")).n&&!unsatisfied_recognition(a,s,rec).n&&
+        prepared_nodes(a,s,qualified(a,"成果",results))&&prepared_nodes(a,s,nodes)&&prepared_nodes(a,s,obs);
+    V *meaning=get(a,op,"意味入力署名");
+    if(ready){
+        if(semantic_sig&&semantic_sig->type!=MD_NULL)meaning=semantic_sig;
+        if(repair.n||rr.n){
+            Vec rec_sigs={0},state_sigs={0};sort_strings(&repair);
+            for(size_t i=0;i<rr.n;i++)push(a,&rec_sigs,node_signature(a,s,node(a,"認識",rr.items[i])));
+            for(size_t i=0;i<repair.n;i++)push(a,&state_sigs,node_signature(a,s,node(a,"状態",repair.items[i])));
+            meaning=sig(a,TUP(a,meaning,sequence(a,MD_TUPLE,rec_sigs),sequence(a,MD_TUPLE,state_sigs)));
+        }
+    }
+    V *v=replace(a,op,"作用入力署名",input_signature);
+    v=replace(a,v,"意味入力署名",meaning);
+    v=replace(a,v,"必要権限",strings(a,rights,MD_TUPLE));
+    v=replace(a,v,"読取認識",strings(a,rec,MD_TUPLE));
+    v=replace(a,v,"読取成果",strings(a,results,MD_TUPLE));
+    v=replace(a,v,"読取ノード",strings(a,nodes,MD_TUPLE));
+    v=replace(a,v,"入力状態",strings(a,inputs,MD_SET));
+    return own_value(a,TUP(a,v,boolean(a,ready)),out);
+}
+/* HDS関数作用.意味入力を署名 の既定契約分岐。明示callbackがある場合はその戻りを受領する。 */
+MdStatus md_function_meaning_signature(V *s,V *spec,V *definition,V *version,V *explicit_meaning,V *explicit_input,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec observations=group(a,spec,"観測入力"),read_rec=group(a,spec,"読取認識"),
+        read_results=group(a,spec,"読取成果"),read_nodes=group(a,spec,"読取ノード"),inputs=group(a,spec,"入力状態");
+    V *v=NULL;
+    if(observations.n&&!prepared_nodes(a,s,observations)){
+        v=sig(a,TUP(a,definition,version,string(a,"観測入力準備待ち"),signature_rows(a,s,observations,NULL)));
+    }else if(explicit_meaning&&explicit_meaning->type!=MD_NULL)v=explicit_meaning;
+    else if(explicit_input&&explicit_input->type!=MD_NULL)v=explicit_input;
+    else if(read_rec.n||read_results.n||read_nodes.n||inputs.n||observations.n){
+        Vec rows[3]={{0},{0},{0}};sort_strings(&inputs);
+        Vec keys[3]={read_rec,read_results,inputs};const char *kinds[]={"認識","成果","状態"};
+        for(size_t j=0;j<3;j++)for(size_t i=0;i<keys[j].n;i++)
+            push(a,&rows[j],TUP(a,keys[j].items[i],sig(a,node_value(a,s,node(a,kinds[j],keys[j].items[i])))));
+        Vec combined={0};
+        for(size_t i=0;i<read_nodes.n;i++)push(a,&combined,read_nodes.items[i]);
+        for(size_t i=0;i<observations.n;i++)push(a,&combined,observations.items[i]);
+        v=sig(a,TUP(a,definition,version,sequence(a,MD_TUPLE,rows[0]),sequence(a,MD_TUPLE,rows[1]),
+            sequence(a,MD_TUPLE,rows[2]),signature_rows(a,s,combined,NULL)));
+    }else v=sig(a,TUP(a,definition,version,string(a,"明示意味入力なし")));
+    return own_value(a,v,out);
+}
+
+/* P10: 適応記憶の正本。経験列(作用差)と経路経験列を混同しない。 */
+static bool is_internal(V *id){
+    const char *p="内的/";size_t n=strlen(p);
+    return id&&id->type==MD_STRING&&id->as.text.size>=n&&!memcmp(id->as.text.data,p,n);
+}
+static V *action_context(Arena *a,V *op){
+    V *id=get(a,op,"作用ID"),*def=get(a,op,"作用定義ID"),*meaning=get(a,op,"意味入力署名");
+    if(!nonempty_string(def))def=id;
+    if(!nonempty_string(meaning))meaning=get(a,op,"作用入力署名");
+    if(!nonempty_string(meaning))meaning=sig(a,TUP(a,def,strings(a,setvec(a,get(a,op,"入力状態")),MD_TUPLE),
+        get(a,op,"読取認識"),get(a,op,"読取成果")));
+    const char *keys[]={"作用定義ID","意味入力署名","種別","契約版"};
+    return record(a,"minidora.統合駆動_v2.適応記憶._作用文脈",4,keys,(V*[]){def,meaning,get(a,op,"種別"),get(a,op,"契約版")});
+}
+static void append_bounded(Arena *a,Vec *v,V *item,size_t capacity){
+    if(v->n>=capacity){size_t remove=v->n-capacity+1;memmove(v->items,v->items+remove,(v->n-remove)*sizeof(*v->items));v->n-=remove;}
+    push(a,v,item);
+}
+static bool valid_capacity(Arena *a,size_t capacity,Vec items){
+    if(!capacity||capacity>4096||items.n>capacity){bad(a);return false;}
+    return true;
+}
+static bool changed_state(Arena *a,V *difference){
+    return !streqv(get(a,difference,"前状態署名"),get(a,difference,"後状態署名"));
+}
+MdStatus md_experience_record(V *experiences,size_t capacity,V *op,V *result,V *delta,V *before,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec rows=vec(a,experiences);if(!valid_capacity(a,capacity,rows))return release_arena(a);
+    if(!is_internal(get(a,op,"作用ID"))){
+        bool success=enum_eq(get(a,result,"状態"),"成立"),change=changed_state(a,delta),already=false;
+        if(before&&before->type!=MD_NULL)already=!setdiff(a,group(a,op,"出力状態"),group(a,before,"成立状態")).n&&
+            !intersection(a,group(a,op,"解消対象"),group(a,before,"残差")).n;
+        bool refuted=!success||(success&&!change&&!already);
+        const char *keys[]={"文脈","成立","変化有無","追加状態","削除状態","解消残差","追加残差","反証"};
+        V *row=record(a,"minidora.統合駆動_v2.適応記憶._経験",8,keys,(V*[]){
+            action_context(a,op),boolean(a,success),boolean(a,change),
+            strings(a,group(a,delta,"追加状態"),MD_SET),strings(a,group(a,delta,"削除状態"),MD_SET),
+            strings(a,group(a,delta,"解消残差"),MD_SET),strings(a,group(a,delta,"追加残差"),MD_SET),boolean(a,refuted)});
+        append_bounded(a,&rows,row,capacity);
+    }
+    return own_value(a,sequence(a,MD_TUPLE,rows),out);
+}
+static V *stable_effect(Arena *a,V *op,Vec experiences){
+    V *context=action_context(a,op);Vec valid={0};
+    for(size_t i=0;i<experiences.n;i++){
+        V *x=experiences.items[i];if(!equal(a,context,get(a,x,"文脈")))continue;
+        if(truth(a,get(a,x,"反証")))valid.n=0;
+        else if(truth(a,get(a,x,"成立"))&&truth(a,get(a,x,"変化有無")))push(a,&valid,x);
+    }
+    const char *keys[]={"追加状態","削除状態","解消残差","追加残差","根拠経験数"};
+    V *values[5]={0};
+    for(size_t i=0;i<4;i++){
+        Vec effects=valid.n?group(a,valid.items[0],keys[i]):(Vec){0};
+        for(size_t j=1;j<valid.n;j++)effects=intersection(a,effects,group(a,valid.items[j],keys[i]));
+        values[i]=strings(a,effects,MD_SET);
+    }
+    values[4]=uintv(a,valid.n);
+    return record(a,"minidora.コア.効果.期待効果",5,keys,values);
+}
+MdStatus md_experience_correct(V *experiences,V *op,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *v=op;
+    if(!is_internal(get(a,op,"作用ID"))){
+        V *effect=stable_effect(a,op,vec(a,experiences));
+        if(group(a,effect,"追加状態").n||group(a,effect,"削除状態").n||
+            group(a,effect,"解消残差").n||group(a,effect,"追加残差").n)v=replace(a,op,"期待",effect);
+    }
+    return own_value(a,v,out);
+}
+MdStatus md_experience_record_run(V *experiences,size_t capacity,V *run,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec rows=vec(a,experiences);if(!valid_capacity(a,capacity,rows))return release_arena(a);
+    Vec history=group(a,run,"履歴"),existing={0};
+    bool overall=enum_eq(get(a,run,"終端"),"COMMIT")&&state_closed(a,get(a,run,"状態"));
+    V *signature=history.n?get(a,history.items[0],"前状態署名"):NULL;
+    if(nonempty_string(signature)){
+        size_t length=0;
+        for(size_t i=0;i<rows.n;i++)push(a,&existing,rows.items[i]);
+        for(size_t i=0;i<history.n;i++)if(!is_internal(get(a,history.items[i],"作用ID")))length++;
+        for(size_t i=0;i<history.n;i++){
+            V *h=history.items[i],*id=get(a,h,"作用ID"),*def=get(a,h,"作用定義ID");
+            if(!nonempty_string(id)||is_internal(id))continue;
+            if(!nonempty_string(def))def=id;
+            Vec res=group(a,h,"対象残差"),undone=group(a,h,"対象未達状態");
+            if(!res.n&&!undone.n)continue;
+            bool success=enum_eq(get(a,h,"作用状態"),"成立"),
+                progress=truth(a,get(a,h,"目的進展"))||group(a,h,"進展根拠").n||changed_state(a,get(a,h,"状態差"));
+            bool support=overall&&success&&progress;
+            if(!support&&overall&&success)continue;
+            const char *keys[]={"作用定義ID","対象残差","対象未達状態","経験署名","支持","経路長"};
+            V *row=record(a,"minidora.統合駆動_v2.適応記憶._経路経験",6,keys,(V*[]){
+                def,strings(a,res,MD_TUPLE),strings(a,undone,MD_TUPLE),signature,boolean(a,support),uintv(a,length?length:1)});
+            bool seen=false;
+            for(size_t j=0;j<existing.n;j++)if(equal(a,row,existing.items[j])){seen=true;break;}
+            if(!seen){append_bounded(a,&rows,row,capacity);push(a,&existing,row);}
+        }
+    }
+    return own_value(a,sequence(a,MD_TUPLE,rows),out);
+}
+MdStatus md_experience_signature(V *local,V *paths,char out[65]){
+    Arena a={0};V *v=sig(&a,TUP(&a,local,paths));MdStatus e=copy_signature(&a,v,out);clear(&a);return e;
+}
+MdStatus md_experience_path_evaluate(V *s,V *op,V *paths,int64_t *score,unsigned long long *length){
+    if(!score||!length)return MD_INVALID;
+    Arena a={0};SelectionRank rank={0};
+    V *effect=get(&a,op,"期待");Vec res=intersection(&a,group(&a,s,"残差"),
+        setunion(&a,group(&a,op,"解消対象"),group(&a,effect,"解消残差")));
+    Vec undone=setdiff(&a,group(&a,s,"要求状態"),group(&a,s,"成立状態"));
+    undone=intersection(&a,undone,setunion(&a,group(&a,op,"出力状態"),group(&a,effect,"追加状態")));
+    experience_rank(&a,op,res,undone,vec(&a,paths),&rank);
+    *score=rank.experience;*length=rank.length;MdStatus e=a.status;clear(&a);return e;
+}
+
+/* P11: 元版の取得/変換/検証器の read-only callback 境界をCへ置換。
+ * 元のC状態は callbackへ渡さない。署名を再照合して返却値を受領する。 */
+static bool native_id(const char *id){return id&&*id;}
+static bool native_action_valid(const MdNativeAction *p){
+    return p&&native_id(p->id)&&strncmp(p->id,"内的/",strlen("内的/"))&&p->opportunity&&p->execute;
+}
+void md_native_actions_free(MdNativeActions *out){
+    if(out){free(out->actions);*out=(MdNativeActions){0};}
+}
+static MdStatus supply_append(MdNativeActions *out,const MdNativeAction *items,size_t n){
+    if(n&&!items)return MD_INVALID;
+    for(size_t i=0;i<n;i++){
+        if(!native_action_valid(&items[i]))return MD_INVALID;
+        for(size_t j=0;j<out->count;j++)if(!strcmp(items[i].id,out->actions[j].id))return MD_INVALID;
+        if(out->count==SIZE_MAX/sizeof(*items))return MD_NOMEM;
+        MdNativeAction *p=realloc(out->actions,(out->count+1)*sizeof(*p));if(!p)return MD_NOMEM;
+        out->actions=p;out->actions[out->count++]=items[i];
+    }
+    return MD_OK;
+}
+MdStatus md_acquire_actions(V *s,const MdNativeAction *base,size_t base_count,const MdNativeSupplier *suppliers,size_t count,size_t capacity,MdNativeActions *out){
+    if(!out||(count&&!suppliers))return MD_INVALID;
+    *out=(MdNativeActions){0};MdStatus e=supply_append(out,base,base_count);if(e!=MD_OK)goto fail;
+    size_t supplied=0;
+    for(size_t i=0;i<count;i++){
+        const MdNativeSupplier *p=&suppliers[i];
+        if(!native_id(p->id)||!native_id(p->version)||!p->supply){e=MD_INVALID;goto fail;}
+        for(size_t j=0;j<i;j++)if(!strcmp(p->id,suppliers[j].id)){e=MD_INVALID;goto fail;}
+        Arena a={0};V *copy=clone(&a,s,0),*before=state_signature(&a,copy);
+        const MdNativeAction *items=NULL;size_t n=0;
+        if(a.status==MD_OK)e=p->supply(copy,p->context,&items,&n);else e=a.status;
+        V *after=state_signature(&a,copy);
+        if(e==MD_OK&&!streqv(before,after))e=MD_INVALID;
+        if(e==MD_OK)e=a.status;
+        if(e==MD_OK&&n>capacity-supplied){
+            clear(&a);md_native_actions_free(out);out->capacity_exhausted=true;return MD_OK;
+        }
+        if(e==MD_OK){e=supply_append(out,items,n);supplied+=n;}
+        clear(&a);if(e!=MD_OK)goto fail;
+    }
+    return MD_OK;
+fail:md_native_actions_free(out);return e;
+}
+MdStatus md_acquire_opportunity(V *s,const MdNativeAction *action,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};
+    if(!action||!native_id(action->id)||!action->opportunity)return MD_INVALID;
+    Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *copy=clone(a,s,0),*before=state_signature(a,copy),*result=NULL;
+    if(a->status==MD_OK)a->status=action->opportunity(copy,NULL,action->context,&result);
+    if(!streqv(before,state_signature(a,copy)))bad(a);
+    if(!result)result=nullv(a);
+    if(result&&result->type!=MD_NULL&&(!typed(result,"minidora.HDS実行主体.HDS作用機会")||
+        !str_eq(get(a,result,"作用ID"),action->id)))bad(a);
+    return own_value(a,result,out);
+}
+static V *failed_action(Arena *a,V *blocker){
+    bool repair=truth(a,get(a,blocker,"修復可能"));
+    V *empty=sequence(a,MD_TUPLE,(Vec){0}),*set=sequence(a,MD_SET,(Vec){0}),*nil=nullv(a);
+    const char *keys[]={"状態","追加状態","削除状態","解消残差","追加残差","成果","主体状態差分","理由","停止要求",
+        "認識更新","認識削除","依存追加","依存削除","仮説更新","観測要求追加","記憶更新","枝更新","草案更新",
+        "形成更新","成果削除","検証依存","検証票追加","阻害","診断"};
+    return record(a,"minidora.HDS実行主体.HDS作用結果",24,keys,(V*[]){
+        enumv(a,"minidora.HDS実行主体.HDS作用状態",repair?"保留":"失敗"),set,set,set,set,empty,empty,
+        TUP(a,get(a,blocker,"詳細")),boolean(a,!repair),empty,set,empty,empty,empty,empty,nil,empty,empty,empty,set,empty,empty,blocker,nil});
+}
+MdStatus md_execute_action(V *s,const MdNativeAction *action,V *selected,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};
+    if(!action||!native_id(action->id)||!action->execute)return MD_INVALID;
+    Arena *a=new_arena();if(!a)return MD_NOMEM;
+    if(!str_eq(get(a,selected,"作用ID"),action->id)){bad(a);return release_arena(a);}
+    V *copy=clone(a,s,0),*before=state_signature(a,copy),*result=NULL,*target=clone(a,selected,0);
+    if(a->status==MD_OK)a->status=action->execute(copy,target,action->context,&result);
+    if(!streqv(before,state_signature(a,copy)))bad(a);
+    if(typed(result,"minidora.統合駆動_v2.政策.HDS阻害"))result=failed_action(a,result);
+    if(!typed(result,"minidora.HDS実行主体.HDS作用結果"))bad(a);
+    return own_value(a,result,out);
+}
+MdStatus md_verify_group(V *s,V *target,const MdNativeVerifier *ps,size_t n,MdOwnedValue *out){
+    if(!out||(n&&!ps))return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec rejected={0};
+    for(size_t i=0;i<n&&a->status==MD_OK;i++){
+        const MdNativeVerifier *p=&ps[i];
+        if(!native_id(p->id)||!native_id(p->version)||!p->verify){bad(a);break;}
+        V *sc=clone(a,s,0),*tc=clone(a,target,0),*before=sig(a,sc),*target_before=sig(a,tc),*result=NULL;
+        if(a->status==MD_OK)a->status=p->verify(sc,tc,p->context,&result);
+        if(!streqv(before,sig(a,sc))||!streqv(target_before,sig(a,tc)))bad(a);
+        if(!truth(a,result))push(a,&rejected,string(a,p->id));
+    }
+    return own_value(a,sequence(a,MD_TUPLE,rejected),out);
+}
+
+/* P12: 通常循環のHDS作用記録生成（射影成功経路）。
+ * 選択・予算・阻害再選択や例外時の終端は上位の通常循環が所有する。 */
+MdStatus md_action_record(V *before,V *op,V *action,V *original_spec,V *contract,V *necessary,V *best,V *ledger,
+    V *planned,V *future,V *exploration,size_t number,MdOwnedValue *out){
+    if(!out||!number)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    MdOwnedValue feedback={0};
+    MdStatus e=md_action_feedback(before,op,action,contract,necessary,best,ledger,&feedback);
+    if(e!=MD_OK){a->status=e;return release_arena(a);}
+    V *bundle=clone(a,feedback.value,0);md_owned_value_free(&feedback);
+    V *after=at(a,bundle,0),*delta=at(a,bundle,1),*result=at(a,bundle,2),*progress=at(a,bundle,5);
+    V *id=get(a,op,"作用ID"),*correspondence=instruction_correspondence(a,before,id,original_spec);
+    Vec coords={0};
+    if(correspondence&&correspondence->type!=MD_NULL){
+        coords=group(a,correspondence,"対象座標");push(a,&coords,get(a,correspondence,"作用座標"));
+    }
+    V *definition=get(a,op,"作用定義ID");if(!nonempty_string(definition))definition=id;
+    V *version=original_spec&&original_spec->type!=MD_NULL?get(a,original_spec,"版"):get(a,op,"契約版");
+    V *ex_id=string(a,""),*ex_sig=string(a,"");
+    if(exploration&&exploration->type!=MD_NULL){ex_id=get(a,exploration,"ID");ex_sig=sig(a,exploration);}
+    const char *keys[]={"番号","作用ID","作用入力署名","作用状態","前状態署名","後状態署名","状態差","対象残差","対象未達状態",
+        "理由","消費認識","消費資源","阻害","計画由来","未来状態","診断","目的進展","目的契約","目的依存","必要ノード","進展根拠",
+        "探索契約ID","探索契約署名","指示前観測","指示後観測","対応座標","作用対応","対応契約版","作用定義ID"};
+    V *row=record(a,"minidora.HDS実行主体.HDS作用記録",29,keys,(V*[]){
+        uintv(a,number),id,get(a,op,"作用入力署名"),get(a,result,"状態"),state_signature(a,before),state_signature(a,after),delta,
+        strings(a,intersection(a,group(a,before,"残差"),group(a,op,"解消対象")),MD_TUPLE),
+        strings(a,intersection(a,setdiff(a,group(a,before,"要求状態"),group(a,before,"成立状態")),group(a,op,"出力状態")),MD_TUPLE),
+        get(a,result,"理由"),strings(a,setunion(a,group(a,op,"読取認識"),group(a,op,"未確定読取")),MD_TUPLE),get(a,op,"資源負荷"),
+        get(a,result,"阻害"),planned,future,get(a,result,"診断"),at(a,progress,0),contract,get(a,op,"目的依存"),
+        strings(a,vec(a,necessary),MD_TUPLE),strings(a,vec(a,at(a,progress,2)),MD_TUPLE),ex_id,ex_sig,
+        instruction_observe(a,before),instruction_observe(a,after),sequence(a,MD_TUPLE,coords),correspondence,version,definition});
+    return own_value(a,TUP(a,after,delta,row,at(a,progress,1),at(a,progress,3),result),out);
+}
+
+/* P12: 型付き作用仕様をP01の経路・有界計画に接続する。 */
+static MdActionSpec *project_specs(Arena *a,Vec specs,Vec explicit_deps){
+    MdActionSpec *rows=alloc(a,specs.n,sizeof(*rows));if(!rows&&specs.n)return NULL;
+    for(size_t i=0;i<specs.n&&a->status==MD_OK;i++){
+        V *s=specs.items[i],*id=get(a,s,"作用ID"),*exp=get(a,s,"探索");
+        Vec deps={0},targets={0},acquires={0};
+        for(size_t j=0;j<explicit_deps.n;j++)if(streqv(at(a,explicit_deps.items[j],0),id))deps=vec(a,at(a,explicit_deps.items[j],1));
+        bool exploration=exp&&exp->type!=MD_NULL;
+        if(exploration){targets=group(a,exp,"利用先");acquires=group(a,exp,"取得ノード");}
+        unsigned long long cost=uintread(a,get(a,s,"資源負荷"));
+        if(cost>SIZE_MAX){bad(a);break;}
+        rows[i]=(MdActionSpec){
+            cstr(a,id),cstrings(a,spec_input(a,s)),cstrings(a,spec_output(a,s)),cstrings(a,group(a,s,"目的依存")),
+            cstrings(a,deps),cstrings(a,targets),cstrings(a,acquires),
+            cstrings(a,qualified(a,"状態",group(a,s,"削除状態"))),cstrings(a,qualified(a,"残差",group(a,s,"追加残差"))),
+            truth(a,get(a,s,"契約完全")),exploration,(size_t)cost};
+    }
+    return rows;
+}
+static Vec set_from_c(Arena *a,MdSet set){
+    Vec out={0};for(size_t i=0;i<set.count;i++)push(a,&out,string(a,set.items[i]));return out;
+}
+static int tuple_order(const void *x,const void *y){
+    V *a=*(V*const*)x,*b=*(V*const*)y;
+    for(size_t i=0;i<3;i++){
+        int r=tcmp(a->as.sequence.items[i]->as.text,b->as.sequence.items[i]->as.text);if(r)return r;
+    }
+    return 0;
+}
+static V *typed_route(Arena *a,Vec roots,Vec specs,Vec explicit_deps){
+    MdActionSpec *rows=project_specs(a,specs,explicit_deps);
+    MdStrings goal=cstrings(a,roots);if(a->status!=MD_OK)return NULL;
+    MdPurposeRoute route={0};MdStatus e=md_purpose_route(goal,rows,specs.n,&route);
+    if(e!=MD_OK){a->status=e;return NULL;}
+    Vec related={0},connections={0};
+    for(size_t i=0;i<route.related.count;i++){
+        V *v=by_action(a,specs,string(a,route.related.items[i]));push(a,&related,v);
+    }
+    const char *kinds[]={"生成","消費","前処理","探索先","取得予定"};
+    for(size_t i=0;i<route.connection_count;i++){
+        MdConnection x=route.connections[i];push(a,&connections,TUP(a,string(a,x.action),string(a,x.node),string(a,kinds[x.kind])));
+    }
+    if(connections.n>1&&a->status==MD_OK)qsort(connections.items,connections.n,sizeof(*connections.items),tuple_order);
+    const char *keys[]={"根","必要ノード","仕様群","接続","未構成作用","無関係作用"};
+    V *out=record(a,"minidora.統合駆動_v2.計画.HDS目的経路",6,keys,(V*[]){
+        strings(a,roots,MD_SET),strings(a,set_from_c(a,route.necessary),MD_SET),sequence(a,MD_TUPLE,related),
+        sequence(a,MD_TUPLE,connections),strings(a,set_from_c(a,route.unconstructed),MD_TUPLE),strings(a,set_from_c(a,route.unrelated),MD_TUPLE)});
+    md_purpose_route_free(&route);return out;
+}
+MdStatus md_route_specs(V *roots,V *specs,V *explicit_deps,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    return own_value(a,typed_route(a,vec(a,roots),vec(a,specs),vec(a,explicit_deps)),out);
+}
+typedef struct {Arena *arena;Vec constraints;} FutureContext;
+static bool future_constraint_adapter(MdStrings qualified_states,void *context){
+    FutureContext *ctx=context;Arena local={0};Vec states={0};
+    for(size_t i=0;i<qualified_states.count;i++){
+        V *id=NULL;if(prefix(&local,string(&local,qualified_states.items[i]),"状態",&id))push(&local,&states,id);
+        else bad(&local);
+    }
+    bool violation=false;
+    for(size_t i=0;i<ctx->constraints.n;i++)if(future_violation(&local,ctx->constraints.items[i],states)){violation=true;break;}
+    if(local.status!=MD_OK){ctx->arena->status=local.status;violation=true;}
+    clear(&local);return violation;
+}
+MdStatus md_plan_specs(V *states,V *residual,V *required,V *available,V *required_nodes,V *specs,V *constraints,
+        size_t max_depth,size_t max_states,size_t max_cost,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec group0=vec(a,specs);MdActionSpec *rows=project_specs(a,group0,(Vec){0});
+    MdStrings s=cstrings(a,qualified(a,"状態",vec(a,states))),r=cstrings(a,qualified(a,"残差",vec(a,residual))),
+        req=cstrings(a,qualified(a,"状態",vec(a,required))),av=cstrings(a,vec(a,available)),rn=cstrings(a,vec(a,required_nodes));
+    FutureContext ctx={a,vec(a,constraints)};
+    if(a->status!=MD_OK)return release_arena(a);
+    MdPlan plan={0};MdStatus e=md_plan(s,r,req,av,rn,rows,group0.n,max_depth,max_states,max_cost,
+        ctx.constraints.n?future_constraint_adapter:NULL,&ctx,&plan);
+    if(e!=MD_OK){a->status=e;md_plan_free(&plan);return release_arena(a);}
+    const char *keys[]={"作用列","探索状態数","打切り","予定資源"};
+    V *result=record(a,"minidora.統合駆動_v2.計画.HDS構成計画",4,keys,(V*[]){
+        sequence(a,MD_TUPLE,set_from_c(a,plan.actions)),uintv(a,plan.explored),boolean(a,plan.truncated),uintv(a,plan.cost)});
+    md_plan_free(&plan);return own_value(a,result,out);
+}
+
+/* P13: 通常循環の移植済み領域を単一のC主体として実行する。
+ * 未移植機能を入力された場合、COMMIT/SUSPENDの偽装ではなくMD_UNSUPPORTED。
+ * 内部観測・意味形成・草案検証・再開・最終検証は次の接続対象。 */
+typedef struct {
+ size_t executed,changes,downstream,invalidated,plans,learned,extensions,resources,explored,excluded,
+    positive,negative,supplies,opportunities,preexcluded,unrelated,repeat_excluded,future_audits;
+} CycleCounters;
+static V *cycle_stats(Arena *a,CycleCounters c){
+    const char *keys[]={"作用実行数","状態差発生数","後続消費数","依存失効数","観測実行数","動的計画数","学習計画補正数",
+        "修復選択数","大域再照合数","予算拡張数","検証失敗数","消費資源","探索状態数","制約除外数","生成件数",
+        "形成再利用数","外部入力数","自動形成数","形成再検証数","再現作用数","意味構成数","仮説生成数","枝生成数","圧縮数",
+        "未来監査数","失敗診断数","目的進展数","目的無進展数","供給検討数","供給時間ns","探索実行数","探索予算拡張数",
+        "探索上限除外数","機会検討数","機会時間ns","構成前除外数","目的関連除外数","無進展再試行除外数",
+        "計画時間ns","作用時間ns","射影時間ns"};
+    size_t values[]={c.executed,c.changes,c.downstream,c.invalidated,0,c.plans,c.learned,0,0,c.extensions,0,c.resources,c.explored,
+        c.excluded,0,0,0,0,0,0,0,0,0,0,c.future_audits,0,c.positive,c.negative,c.supplies,0,0,0,0,c.opportunities,0,
+        c.preexcluded,c.unrelated,c.repeat_excluded,0,0,0};
+    V *vs[sizeof(keys)/sizeof(*keys)];
+    for(size_t i=0;i<sizeof(keys)/sizeof(*keys);i++)vs[i]=uintv(a,values[i]);
+    return record(a,"minidora.統合駆動_v2.政策.HDS計装",sizeof(keys)/sizeof(*keys),keys,vs);
+}
+static bool cycle_supported(Arena *a,V *s){
+    const char *fields[]={"認識","要求認識","仮説","観測要求","枝","草案","形成関係"};
+    for(size_t i=0;i<7;i++)if(group(a,s,fields[i]).n)return false;
+    /* Both reference shortage-expression recognizers require a literal の.
+     * Conservatively reject possible matches until their internal action is ported.
+     * Other residuals provably yield no shortage-construction opportunity. */
+    Vec residuals=group(a,s,"残差");
+    for(size_t i=0;i<residuals.n;i++){
+        const char *r=cstr(a,residuals.items[i]);
+        if(a->status!=MD_OK||strstr(r,"の"))return false;
+    }
+    V *d=instruction(a,s),*m=get(a,s,"記憶");
+    return d&&d->type==MD_NULL&&!group(a,m,"正本").n&&!group(a,m,"旧版").n&&!group(a,m,"圧縮").n;
+}
+static bool plain_nodes(Arena *a,Vec nodes){
+    for(size_t i=0;i<nodes.n;i++){
+        const char *n=cstr(a,nodes.items[i]);
+        if(a->status!=MD_OK||(strncmp(n,"状態:",strlen("状態:"))&&strncmp(n,"残差:",strlen("残差:"))&&strncmp(n,"成果:",strlen("成果:"))))return false;
+    }
+    return true;
+}
+static bool op_supported(Arena *a,V *op){
+    if(!plain_nodes(a,setunion(a,setunion(a,group(a,op,"読取ノード"),group(a,op,"生成ノード")),group(a,op,"目的依存"))))return false;
+    return !group(a,op,"読取認識").n&&!group(a,op,"未確定読取").n&&!group(a,op,"識別対象").n&&str_eq(get(a,op,"種別"),"通常");
+}
+static bool spec_supported(Arena *a,V *spec){
+    V *exp=get(a,spec,"探索"),*cor=get(a,spec,"指示対応");
+    if(!plain_nodes(a,setunion(a,setunion(a,spec_input(a,spec),spec_output(a,spec)),group(a,spec,"目的依存"))))return false;
+    return exp&&exp->type==MD_NULL&&cor&&cor->type==MD_NULL&&!group(a,spec,"読取認識").n&&!truth(a,get(a,spec,"観測専用"))&&truth(a,get(a,spec,"純粋"));
+}
+static V *owned_take(Arena *a,MdOwnedValue *v,MdStatus status){
+    if(status!=MD_OK){a->status=status;md_owned_value_free(v);return NULL;}
+    V *copy=clone(a,v->value,0);md_owned_value_free(v);return copy;
+}
+static size_t sizefield(Arena *a,V *v,const char *key){
+    unsigned long long n=uintread(a,get(a,v,key));if(n>SIZE_MAX){bad(a);return 0;}return (size_t)n;
+}
+static bool used_input(Arena *a,Vec history,V *op){
+    for(size_t i=0;i<history.n;i++)if(streqv(get(a,history.items[i],"作用ID"),get(a,op,"作用ID"))&&
+        streqv(get(a,history.items[i],"作用入力署名"),get(a,op,"作用入力署名")))return true;
+    return false;
+}
+static V *node_input_signature(Arena *a,V *s,Vec needed){
+    sort_strings(&needed);return sig(a,signature_rows(a,s,needed,NULL));
+}
+static V *cycle_result(Arena *a,V *state,Vec history,Vec blockers,V *route,CycleCounters counts,
+    const char *terminal,const char *reason,const char *message,V *extra_reasons){
+    Vec reasons={0};push(a,&reasons,string(a,message));
+    if(extra_reasons){Vec extra=vec(a,extra_reasons);for(size_t i=0;i<extra.n;i++)add(a,&reasons,extra.items[i]);}
+    const char *keys[]={"終端","状態","履歴","理由","停止種別","計装","観測待ち","阻害履歴","入力履歴",
+        "目的経路","指示帰還","指示除外","指示開始署名"};
+    V *empty=sequence(a,MD_TUPLE,(Vec){0});
+    return record(a,"minidora.HDS実行主体.HDS実行結果",13,keys,(V*[]){
+        enumv(a,"minidora.HDS実行主体.HDS終端",terminal),state,sequence(a,MD_TUPLE,history),sequence(a,MD_TUPLE,reasons),
+        enumv(a,"minidora.統合駆動_v2.政策.停止理由",reason),cycle_stats(a,counts),empty,sequence(a,MD_TUPLE,blockers),empty,
+        route?route:nullv(a),nullv(a),empty,string(a,"")});
+}
+static const MdNativeAction *action_by_id(Arena *a,const MdNativeActions *actions,V *id){
+    const char *name=cstr(a,id);if(a->status!=MD_OK)return NULL;
+    for(size_t i=0;i<actions->count;i++)if(!strcmp(actions->actions[i].id,name))return &actions->actions[i];
+    bad(a);return NULL;
+}
+static Vec cycle_roots(Arena *a,V *s){
+    return setunion(a,qualified(a,"状態",group(a,s,"要求状態")),qualified(a,"残差",group(a,s,"残差")));
+}
+static V *replace_spec_group(Arena *a,Vec *group0,V *spec){
+    V *id=get(a,spec,"作用ID");
+    for(size_t i=0;i<group0->n;i++)if(streqv(get(a,group0->items[i],"作用ID"),id)){group0->items[i]=spec;return spec;}
+    push(a,group0,spec);return spec;
+}
+static MdPermission cycle_permission(Arena *a,V *policy,V *op){
+    return md_permission(cstr(a,get(a,op,"作用ID")),cstrings(a,group(a,policy,"禁止作用")),
+        cstrings(a,group(a,op,"必要権限")),cstrings(a,group(a,policy,"許可権限")));
+}
+static bool constraint_violated(Arena *a,Vec constraints,Vec established){
+    for(size_t i=0;i<constraints.n;i++)if(future_violation(a,constraints.items[i],established))return true;
+    return false;
+}
+MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,const MdNativeSupplier *suppliers,size_t supplier_count,
+    V *policy,V *future_constraints,V *local_experiences,V *path_experiences,size_t experience_capacity,size_t max_actions,
+    MdStopCall stop,void *stop_context,MdOwnedValue *out){
+    if(!out||!max_actions||max_actions>4096)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    V *state=clone(a,initial,0),*local=clone(a,local_experiences,0),*paths=clone(a,path_experiences,0),*empty=sequence(a,MD_TUPLE,(Vec){0}),
+        *nil=nullv(a),*contract=purpose_contract(a,state),*route=NULL,*final=NULL,*extra=NULL;
+    if(!valid_capacity(a,experience_capacity,vec(a,local))||!valid_capacity(a,experience_capacity,vec(a,paths)))return release_arena(a);
+    if(truth(a,get(a,policy,"自動形成"))||!cycle_supported(a,state)){a->status=MD_UNSUPPORTED;return release_arena(a);}
+    size_t soft=sizefield(a,policy,"初期作用予算"),increment0=sizefield(a,policy,"予算増分"),resources=sizefield(a,policy,"最大資源"),
+        cap=sizefield(a,policy,"最大内部生成"),max_op=sizefield(a,policy,"最大機会検討"),
+        depth=sizefield(a,policy,"探索深さ"),max_search=sizefield(a,policy,"最大探索状態");
+    if(!soft||!increment0||!resources||!cap||!max_op||!depth||!max_search){bad(a);return release_arena(a);}
+    if(soft>max_actions)soft=max_actions;
+    Vec history={0},blockers={0},ledger={0},seen_plans={0},constraints=vec(a,future_constraints);
+    Vec nonprogress_ids={0},nonprogress_signatures={0};
+    CycleCounters stats={0};
+    V *best=direct_measure(a,purpose_observe(a,state,contract,(Vec){0}));
+    const char *terminal="SUSPEND",*reason="作用不足",*message="HDS_NO_PRODUCTIVE_ACTION";
+    MdNativeActions registry={0};
+    while(a->status==MD_OK){
+        md_native_actions_free(&registry);
+        if(stop&&stop(stop_context)){reason="明示停止";message="HDS_USER_CANCELLED";break;}
+        if(constraint_violated(a,constraints,group(a,state,"成立状態"))){
+            /* 原版の契約違反阻害を保持する。 */
+            const char *keys[]={"種別","対象","詳細","修復可能","必要状態","必要認識"};
+            push(a,&blockers,record(a,"minidora.統合駆動_v2.政策.HDS阻害",6,keys,(V*[]){
+                enumv(a,"minidora.統合駆動_v2.政策.停止理由","契約違反"),string(a,"状態制約"),
+                string(a,"現在状態が明示不変条件に違反"),boolean(a,false),empty,empty}));
+            terminal="FAIL";reason="契約違反";message="HDS_STATE_INVARIANT_VIOLATION";break;
+        }
+        if(state_closed(a,state)){terminal="COMMIT";reason="目的達成";message="HDS_GOAL_CLOSED";break;}
+        if(history.n>=max_actions||stats.resources>=resources){reason="予算枯渇";message="HDS_ACTION_BUDGET_EXHAUSTED";break;}
+        bool soft_hold=false;
+        if(history.n>=soft){
+            bool progress=false;size_t begin=history.n>increment0?history.n-increment0:0;
+            for(size_t i=begin;i<history.n;i++)if(truth(a,get(a,history.items[i],"目的進展")))progress=true;
+            if(progress){soft=increment0>=max_actions-soft?max_actions:soft+increment0;stats.extensions++;}
+            else soft_hold=true;
+        }
+        stats.supplies+=supplier_count;
+        MdStatus e=md_acquire_actions(state,base,base_count,suppliers,supplier_count,cap,&registry);
+        if(e!=MD_OK){a->status=e;break;}
+        if(registry.capacity_exhausted){reason="予算枯渇";message="HDS_SUPPLY_CAPACITY_EXHAUSTED";break;}
+        Vec declared={0},roots=cycle_roots(a,state);
+        for(size_t i=0;i<registry.count;i++){
+            V *spec=registry.actions[i].spec;
+            if(!typed(spec,"minidora.統合駆動_v2.計画.HDS作用仕様")||!spec_supported(a,spec)){a->status=MD_UNSUPPORTED;break;}
+            if(!str_eq(get(a,spec,"作用ID"),registry.actions[i].id)){bad(a);break;}
+            if(!strncmp(registry.actions[i].id,"内的/",strlen("内的/"))){a->status=MD_UNSUPPORTED;break;}
+            push(a,&declared,spec);
+        }
+        if(a->status!=MD_OK)break;
+        route=typed_route(a,roots,declared,(Vec){0});Vec necessary=group(a,route,"必要ノード"),
+            merged={0},allops={0},eligible={0};
+        for(size_t i=0;i<declared.n;i++)push(a,&merged,declared.items[i]);
+        bool resource_excluded=false,dependency_excluded=false,static_rebuilt=false,op_budget=false;
+        const char *exclusion_reason=NULL;size_t exclusions=0;
+        /* Python stable sort: incomplete contracts first, then complete.
+         * A complete action with a proven unrelated contract is not constructed. */
+        for(size_t pass=0;pass<2&&a->status==MD_OK;pass++){
+            for(size_t i=0;i<registry.count&&a->status==MD_OK;i++){
+                V *spec=registry.actions[i].spec;bool complete=truth(a,get(a,spec,"契約完全"));
+                if((size_t)complete!=pass)continue;
+                if(complete){
+                    if(!static_rebuilt){route=typed_route(a,roots,merged,(Vec){0});static_rebuilt=true;}
+                    if(contains(group(a,route,"無関係作用"),get(a,spec,"作用ID"))){stats.preexcluded++;continue;}
+                }
+                if(stats.opportunities>=max_op){op_budget=true;break;}
+                stats.opportunities++;MdOwnedValue temp={0};
+                e=md_acquire_opportunity(state,&registry.actions[i],&temp);V *raw=owned_take(a,&temp,e);
+                if(a->status!=MD_OK)break;
+                if(raw->type==MD_NULL)continue;
+                if(!op_supported(a,raw)){a->status=MD_UNSUPPORTED;break;}
+                e=md_opportunity_prepare(state,raw,spec,empty,empty,nil,nil,&temp);
+                V *prepared=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
+                V *op=at(a,prepared,0);bool ready=truth(a,at(a,prepared,1));
+                if(ready){e=md_experience_correct(local,op,&temp);op=owned_take(a,&temp,e);}
+                push(a,&allops,op);replace_spec_group(a,&merged,opportunity_spec(a,spec,op));
+                MdPermission permission=cycle_permission(a,policy,op);
+                if(permission!=MD_ALLOWED){exclusions++;if(!exclusion_reason)exclusion_reason=permission==MD_POLICY_RESTRICTION?"方針制約":"権限制約";continue;}
+                if(!truth(a,get(a,op,"状態変更可能"))||used_input(a,history,op))continue;
+                if(!ready){dependency_excluded=true;continue;}
+                if(sizefield(a,op,"資源負荷")>resources-stats.resources){resource_excluded=true;continue;}
+                if(constraints.n){
+                    e=md_expected_spec(spec,op,&temp);V *expected=owned_take(a,&temp,e);
+                    if(constraint_violated(a,constraints,setunion(a,setdiff(a,group(a,state,"成立状態"),group(a,expected,"削除状態")),group(a,expected,"追加状態")))){
+                        exclusions++;if(!exclusion_reason)exclusion_reason="検証不成立";continue;
+                    }
+                }
+                push(a,&eligible,op);
+            }
+            if(op_budget)break;
+            /* The original probes the incomplete internal shortage action
+             * after all external incomplete actions. cycle_supported has
+             * proved that its recognizers cannot match this residual domain. */
+            if(pass==0&&a->status==MD_OK){
+                if(stats.opportunities>=max_op){op_budget=true;break;}
+                stats.opportunities++;
+            }
+        }
+        if(a->status!=MD_OK)break;
+        if(op_budget){reason="予算枯渇";message="HDS_OPPORTUNITY_BUDGET_EXHAUSTED";break;}
+        stats.excluded+=exclusions;
+        route=typed_route(a,roots,merged,(Vec){0});necessary=setunion(a,necessary,group(a,route,"必要ノード"));
+        Vec related_specs=group(a,route,"仕様群"),related_ids={0};
+        for(size_t i=0;i<related_specs.n;i++)add(a,&related_ids,get(a,related_specs.items[i],"作用ID"));
+        Vec possible={0};V *progress_signature=node_input_signature(a,state,necessary);
+        for(size_t i=0;i<eligible.n;i++){
+            V *op=eligible.items[i],*id=get(a,op,"作用ID"),*spec=by_action(a,merged,id);bool related=false;
+            e=md_purpose_action_related(state,op,spec,strings(a,related_ids,MD_SET),empty,empty,empty,strings(a,necessary,MD_SET),&related);
+            if(e!=MD_OK){a->status=e;break;}
+            if(!related){stats.unrelated++;continue;}
+            bool duplicate=false;for(size_t j=0;j<nonprogress_ids.n;j++)if(streqv(nonprogress_ids.items[j],id)&&streqv(nonprogress_signatures.items[j],progress_signature))duplicate=true;
+            if(duplicate){
+                V *previous=history.n?history.items[history.n-1]:NULL;size_t previous_count=0;
+                for(size_t j=0;j<history.n;j++)if(streqv(get(a,history.items[j],"作用ID"),id)&&!truth(a,get(a,history.items[j],"目的進展")))previous_count++;
+                bool staged=previous&&streqv(get(a,previous,"作用ID"),id)&&!truth(a,get(a,previous,"目的進展"))&&!soft_hold&&
+                    intersection(a,group(a,get(a,previous,"状態差"),"追加状態"),group(a,op,"出力状態")).n&&
+                    intersection(a,group(a,op,"出力状態"),group(a,state,"要求状態")).n&&previous_count==1;
+                if(!staged){stats.repeat_excluded++;continue;}
+            }
+            if(!soft_hold)push(a,&possible,op);
+        }
+        if(a->status!=MD_OK)break;
+        V *plan=NULL;Vec plan_specs={0};
+        if(related_specs.n&&stats.explored<max_search){
+            for(size_t i=0;i<related_specs.n;i++){
+                V *spec=related_specs.items[i],*op=by_action(a,allops,get(a,spec,"作用ID"));
+                if(!op||used_input(a,history,op)||cycle_permission(a,policy,spec)!=MD_ALLOWED||cycle_permission(a,policy,op)!=MD_ALLOWED)continue;
+                MdOwnedValue temp={0};e=md_expected_spec(spec,op,&temp);push(a,&plan_specs,owned_take(a,&temp,e));
+            }
+            Vec available={0};
+            for(size_t i=0;i<plan_specs.n;i++){
+                Vec inputs=spec_input(a,plan_specs.items[i]);for(size_t j=0;j<inputs.n;j++)if(purpose_valid(a,state,inputs.items[j]))add(a,&available,inputs.items[j]);
+            }
+            MdOwnedValue temp={0};
+            e=md_plan_specs(get(a,state,"成立状態"),get(a,state,"残差"),get(a,state,"要求状態"),strings(a,available,MD_SET),
+                strings(a,(Vec){0},MD_SET),sequence(a,MD_TUPLE,plan_specs),future_constraints,depth,max_search-stats.explored,resources-stats.resources,&temp);
+            plan=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
+            stats.explored+=sizefield(a,plan,"探索状態数");
+            if(group(a,plan,"作用列").n){
+                V *key=sig(a,TUP(a,state_signature(a,state),get(a,plan,"作用列")));
+                if(!contains(seen_plans,key)){add(a,&seen_plans,key);stats.plans++;}
+            }
+        }
+        size_t selected=SIZE_MAX;
+        e=md_state_select(state,sequence(a,MD_TUPLE,possible),sequence(a,MD_TUPLE,history),paths,&selected);
+        if(e!=MD_OK){a->status=e;break;}
+        V *chosen=selected!=SIZE_MAX?possible.items[selected]:NULL;
+        Vec plan_actions=plan?group(a,plan,"作用列"):(Vec){0};
+        if(plan_actions.n){
+            V *first=by_action(a,possible,plan_actions.items[0]);
+            if(first){
+                int64_t first_score=0,other_score=0;unsigned long long len=0;
+                if(chosen){e=md_experience_path_evaluate(state,chosen,paths,&other_score,&len);if(e!=MD_OK){a->status=e;break;}}
+                e=md_experience_path_evaluate(state,first,paths,&first_score,&len);if(e!=MD_OK){a->status=e;break;}
+                if(chosen&&other_score>first_score)stats.learned++;else chosen=first;
+            }
+        }
+        if(!chosen){
+            if(soft_hold){reason="無進展";message="HDS_NO_GOAL_PROGRESS_FOR_EFFORT_INCREASE";}
+            else if(resource_excluded)reason="予算枯渇";
+            else if(exclusion_reason)reason=exclusion_reason;
+            else if(dependency_excluded||group(a,state,"再評価待ち").n)reason="依存未閉包";
+            else if(plan&&truth(a,get(a,plan,"打切り")))reason="予算枯渇";
+            break;
+        }
+        V *id=get(a,chosen,"作用ID"),*planned=plan_actions.n&&streqv(id,plan_actions.items[0])?get(a,plan,"作用列"):empty;
+        V *future=empty;MdOwnedValue temp={0};
+        if(vec(a,planned).n){
+            e=md_future_trace(get(a,state,"成立状態"),get(a,state,"残差"),planned,sequence(a,MD_TUPLE,plan_specs),future_constraints,&temp);
+            future=owned_take(a,&temp,e);
+        }
+        const MdNativeAction *native=action_by_id(a,&registry,id);
+        if(a->status!=MD_OK)break;
+        e=md_execute_action(state,native,chosen,&temp);V *result=owned_take(a,&temp,e);
+        if(a->status!=MD_OK)break;
+        /* 修復・診断・内部作用は未移植。明示停止要求以外の阻害は次の工程。 */
+        V *blocker=get(a,result,"阻害"),*diagnosis=get(a,result,"診断");
+        if(!enum_eq(get(a,result,"状態"),"成立")||(blocker&&blocker->type!=MD_NULL)||(diagnosis&&diagnosis->type!=MD_NULL)){
+            a->status=MD_UNSUPPORTED;break;
+        }
+        e=md_action_record(state,chosen,result,native->spec,contract,strings(a,necessary,MD_SET),best,strings(a,ledger,MD_SET),
+            planned,future,nil,history.n+1,&temp);
+        V *recorded=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
+        V *after=at(a,recorded,0),*delta=at(a,recorded,1),*row=at(a,recorded,2);
+        best=at(a,recorded,3);ledger=vec(a,at(a,recorded,4));
+        if(!cycle_supported(a,after)){a->status=MD_UNSUPPORTED;break;}
+        e=md_experience_record(local,experience_capacity,chosen,at(a,recorded,5),delta,state,&temp);
+        local=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
+        if(history.n)stats.downstream+=intersection(a,group(a,get(a,history.items[history.n-1],"状態差"),"影響対象"),action_reads(a,state,chosen)).n;
+        push(a,&history,row);
+        state=after;stats.executed++;stats.resources+=sizefield(a,chosen,"資源負荷");stats.changes+=changed_state(a,delta);
+        stats.invalidated+=group(a,delta,"失効対象").n;
+        if(vec(a,future).n)stats.future_audits++;
+        bool progressed=truth(a,get(a,row,"目的進展"));
+        if(progressed)stats.positive++;else stats.negative++;
+        /* 同IDの無進展署名を置換する。進展が成立した場合削除。 */
+        size_t position=nonprogress_ids.n;
+        for(size_t j=0;j<nonprogress_ids.n;j++)if(streqv(nonprogress_ids.items[j],id)){position=j;break;}
+        if(position<nonprogress_ids.n){if(progressed){
+            memmove(nonprogress_ids.items+position,nonprogress_ids.items+position+1,(nonprogress_ids.n-position-1)*sizeof(*nonprogress_ids.items));
+            memmove(nonprogress_signatures.items+position,nonprogress_signatures.items+position+1,(nonprogress_signatures.n-position-1)*sizeof(*nonprogress_signatures.items));
+            nonprogress_ids.n--;nonprogress_signatures.n--;
+        }else nonprogress_signatures.items[position]=node_input_signature(a,state,necessary);}
+        else if(!progressed){push(a,&nonprogress_ids,id);push(a,&nonprogress_signatures,node_input_signature(a,state,necessary));}
+        if(truth(a,get(a,result,"停止要求"))){
+            terminal=enum_eq(get(a,result,"状態"),"失敗")?"FAIL":"SUSPEND";reason="明示停止";message="HDS_ACTION_REQUESTED_STOP";extra=get(a,result,"理由");break;
+        }
+    }
+    md_native_actions_free(&registry);
+    if(a->status!=MD_OK)return release_arena(a);
+    final=cycle_result(a,state,history,blockers,route,stats,terminal,reason,message,extra);
+    MdOwnedValue learned={0};MdStatus e=md_experience_record_run(paths,experience_capacity,final,&learned);
+    paths=owned_take(a,&learned,e);
+    return own_value(a,TUP(a,final,local,paths),out);
+}
+
+/* HDS関数作用.機会 の固定契約分岐。テンプレートは登録時の宣言。
+ * predicate/入力署名/意味署名は準備済み時だけ評価されたcallbackの戻り値。 */
+MdStatus md_function_opportunity(V *state,V *spec,V *declared,bool predicate,V *explicit_input,V *explicit_meaning,MdOwnedValue *out){
+    if(!out)return MD_INVALID;
+    *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
+    Vec inputs=spec_input(a,spec),rr=group(a,spec,"読取認識"),rf=group(a,spec,"読取成果"),rn=group(a,spec,"読取ノード"),
+        in_states=group(a,spec,"入力状態");sort_strings(&in_states);
+    bool ready=prepared_nodes(a,state,inputs);
+    if(ready&&!predicate)return own_value(a,nullv(a),out);
+    V *id=get(a,declared,"作用ID"),*version=get(a,declared,"契約版"),*definition=get(a,declared,"作用定義ID"),*input=NULL,*meaning=NULL;
+    if(!ready){
+        sort_strings(&inputs);input=sig(a,TUP(a,id,version,string(a,"入力準備待ち"),signature_rows(a,state,inputs,NULL)));
+        meaning=input;
+    }else{
+        if(explicit_input&&explicit_input->type!=MD_NULL)input=explicit_input;
+        else if(rr.n||rf.n)input=sig(a,TUP(a,version,signature_rows(a,state,rr,"認識"),
+            signature_rows(a,state,rf,"成果"),signature_rows(a,state,in_states,"状態")));
+        else input=state_signature(a,state);
+        MdOwnedValue temp={0};MdStatus e=md_function_meaning_signature(state,spec,definition,version,explicit_meaning,explicit_input,&temp);
+        meaning=owned_take(a,&temp,e);
+    }
+    V *v=replace(a,declared,"作用入力署名",input);v=replace(a,v,"意味入力署名",meaning);
+    v=replace(a,v,"入力状態",get(a,spec,"入力状態"));v=replace(a,v,"読取認識",get(a,spec,"読取認識"));
+    v=replace(a,v,"読取成果",get(a,spec,"読取成果"));v=replace(a,v,"読取ノード",strings(a,rn,MD_TUPLE));
+    v=replace(a,v,"必要権限",get(a,spec,"必要権限"));v=replace(a,v,"資源負荷",get(a,spec,"資源負荷"));
+    v=replace(a,v,"生成ノード",strings(a,setunion(a,group(a,spec,"生成ノード"),qualified(a,"成果",group(a,spec,"生成成果"))),MD_TUPLE));
+    return own_value(a,v,out);
 }
