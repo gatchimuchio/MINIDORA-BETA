@@ -1605,9 +1605,12 @@ MdStatus md_plan_specs(V *states,V *residual,V *required,V *available,V *require
 /* P13: 通常循環の移植済み領域を単一のC主体として実行する。
  * 未移植機能を入力された場合、COMMIT/SUSPENDの偽装ではなくMD_UNSUPPORTED。
  * 内部観測・意味形成・草案検証・再開・最終検証は次の接続対象。 */
+#include "観測施工.inc"
+
 typedef struct {
  size_t executed,changes,downstream,invalidated,plans,learned,extensions,resources,explored,excluded,
-    positive,negative,supplies,opportunities,preexcluded,unrelated,repeat_excluded,future_audits;
+    positive,negative,supplies,opportunities,preexcluded,unrelated,repeat_excluded,future_audits,
+    observations,generated,meaning,compression,repair,verification_failures,diagnoses;
 } CycleCounters;
 static V *cycle_stats(Arena *a,CycleCounters c){
     const char *keys[]={"作用実行数","状態差発生数","後続消費数","依存失効数","観測実行数","動的計画数","学習計画補正数",
@@ -1616,42 +1619,36 @@ static V *cycle_stats(Arena *a,CycleCounters c){
         "未来監査数","失敗診断数","目的進展数","目的無進展数","供給検討数","供給時間ns","探索実行数","探索予算拡張数",
         "探索上限除外数","機会検討数","機会時間ns","構成前除外数","目的関連除外数","無進展再試行除外数",
         "計画時間ns","作用時間ns","射影時間ns"};
-    size_t values[]={c.executed,c.changes,c.downstream,c.invalidated,0,c.plans,c.learned,0,0,c.extensions,0,c.resources,c.explored,
-        c.excluded,0,0,0,0,0,0,0,0,0,0,c.future_audits,0,c.positive,c.negative,c.supplies,0,0,0,0,c.opportunities,0,
+    size_t values[]={c.executed,c.changes,c.downstream,c.invalidated,c.observations,c.plans,c.learned,c.repair,0,c.extensions,c.verification_failures,c.resources,c.explored,
+        c.excluded,c.generated,0,0,0,0,0,c.meaning,0,0,c.compression,c.future_audits,c.diagnoses,c.positive,c.negative,c.supplies,0,0,0,0,c.opportunities,0,
         c.preexcluded,c.unrelated,c.repeat_excluded,0,0,0};
     V *vs[sizeof(keys)/sizeof(*keys)];
     for(size_t i=0;i<sizeof(keys)/sizeof(*keys);i++)vs[i]=uintv(a,values[i]);
     return record(a,"minidora.統合駆動_v2.政策.HDS計装",sizeof(keys)/sizeof(*keys),keys,vs);
 }
 static bool cycle_supported(Arena *a,V *s){
-    const char *fields[]={"認識","要求認識","仮説","観測要求","枝","草案","形成関係"};
-    for(size_t i=0;i<7;i++)if(group(a,s,fields[i]).n)return false;
-    /* Both reference shortage-expression recognizers require a literal の.
-     * Conservatively reject possible matches until their internal action is ported.
-     * Other residuals provably yield no shortage-construction opportunity. */
-    Vec residuals=group(a,s,"残差");
-    for(size_t i=0;i<residuals.n;i++){
-        const char *r=cstr(a,residuals.items[i]);
-        if(a->status!=MD_OK||strstr(r,"の"))return false;
-    }
-    V *d=instruction(a,s),*m=get(a,s,"記憶");
-    return d&&d->type==MD_NULL&&!group(a,m,"正本").n&&!group(a,m,"旧版").n&&!group(a,m,"圧縮").n;
+    const char *fields[]={"仮説","枝","形成関係"};
+    for(size_t i=0;i<3;i++)if(group(a,s,fields[i]).n)return false;
+    V *d=instruction(a,s);return d&&d->type==MD_NULL;
 }
 static bool plain_nodes(Arena *a,Vec nodes){
+    const char *prefixes[]={"状態:","残差:","成果:","認識:","認識座標:","観測要求:","資料:","草案:","主体:"};
     for(size_t i=0;i<nodes.n;i++){
         const char *n=cstr(a,nodes.items[i]);
-        if(a->status!=MD_OK||(strncmp(n,"状態:",strlen("状態:"))&&strncmp(n,"残差:",strlen("残差:"))&&strncmp(n,"成果:",strlen("成果:"))))return false;
+        if(a->status!=MD_OK)return false;
+        bool supported=false;
+        for(size_t j=0;j<sizeof(prefixes)/sizeof(*prefixes);j++)if(!strncmp(n,prefixes[j],strlen(prefixes[j])))supported=true;
+        if(!supported)return false;
     }
     return true;
 }
 static bool op_supported(Arena *a,V *op){
-    if(!plain_nodes(a,setunion(a,setunion(a,group(a,op,"読取ノード"),group(a,op,"生成ノード")),group(a,op,"目的依存"))))return false;
-    return !group(a,op,"読取認識").n&&!group(a,op,"未確定読取").n&&!group(a,op,"識別対象").n&&str_eq(get(a,op,"種別"),"通常");
+    return plain_nodes(a,setunion(a,setunion(a,group(a,op,"読取ノード"),group(a,op,"生成ノード")),group(a,op,"目的依存")))&&str_eq(get(a,op,"種別"),"通常");
 }
 static bool spec_supported(Arena *a,V *spec){
     V *exp=get(a,spec,"探索"),*cor=get(a,spec,"指示対応");
     if(!plain_nodes(a,setunion(a,setunion(a,spec_input(a,spec),spec_output(a,spec)),group(a,spec,"目的依存"))))return false;
-    return exp&&exp->type==MD_NULL&&cor&&cor->type==MD_NULL&&!group(a,spec,"読取認識").n&&!truth(a,get(a,spec,"観測専用"))&&truth(a,get(a,spec,"純粋"));
+    return exp&&exp->type==MD_NULL&&cor&&cor->type==MD_NULL&&!truth(a,get(a,spec,"観測専用"))&&truth(a,get(a,spec,"純粋"));
 }
 static V *owned_take(Arena *a,MdOwnedValue *v,MdStatus status){
     if(status!=MD_OK){a->status=status;md_owned_value_free(v);return NULL;}
@@ -1669,7 +1666,7 @@ static V *node_input_signature(Arena *a,V *s,Vec needed){
     sort_strings(&needed);return sig(a,signature_rows(a,s,needed,NULL));
 }
 static V *cycle_result(Arena *a,V *state,Vec history,Vec blockers,V *route,CycleCounters counts,
-    const char *terminal,const char *reason,const char *message,V *extra_reasons){
+    const char *terminal,const char *reason,const char *message,V *extra_reasons,V *waiting){
     Vec reasons={0};push(a,&reasons,string(a,message));
     if(extra_reasons){Vec extra=vec(a,extra_reasons);for(size_t i=0;i<extra.n;i++)add(a,&reasons,extra.items[i]);}
     const char *keys[]={"終端","状態","履歴","理由","停止種別","計装","観測待ち","阻害履歴","入力履歴",
@@ -1677,7 +1674,7 @@ static V *cycle_result(Arena *a,V *state,Vec history,Vec blockers,V *route,Cycle
     V *empty=sequence(a,MD_TUPLE,(Vec){0});
     return record(a,"minidora.HDS実行主体.HDS実行結果",13,keys,(V*[]){
         enumv(a,"minidora.HDS実行主体.HDS終端",terminal),state,sequence(a,MD_TUPLE,history),sequence(a,MD_TUPLE,reasons),
-        enumv(a,"minidora.統合駆動_v2.政策.停止理由",reason),cycle_stats(a,counts),empty,sequence(a,MD_TUPLE,blockers),empty,
+        enumv(a,"minidora.統合駆動_v2.政策.停止理由",reason),cycle_stats(a,counts),waiting?waiting:empty,sequence(a,MD_TUPLE,blockers),empty,
         route?route:nullv(a),nullv(a),empty,string(a,"")});
 }
 static const MdNativeAction *action_by_id(Arena *a,const MdNativeActions *actions,V *id){
@@ -1686,7 +1683,7 @@ static const MdNativeAction *action_by_id(Arena *a,const MdNativeActions *action
     bad(a);return NULL;
 }
 static Vec cycle_roots(Arena *a,V *s){
-    return setunion(a,qualified(a,"状態",group(a,s,"要求状態")),qualified(a,"残差",group(a,s,"残差")));
+    return setunion(a,setunion(a,qualified(a,"状態",group(a,s,"要求状態")),qualified(a,"残差",group(a,s,"残差"))),qualified(a,"認識",group(a,s,"要求認識")));
 }
 static V *replace_spec_group(Arena *a,Vec *group0,V *spec){
     V *id=get(a,spec,"作用ID");
@@ -1701,9 +1698,88 @@ static bool constraint_violated(Arena *a,Vec constraints,Vec established){
     for(size_t i=0;i<constraints.n;i++)if(future_violation(a,constraints.items[i],established))return true;
     return false;
 }
-MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,const MdNativeSupplier *suppliers,size_t supplier_count,
+/* Internal actions are constructed inside the same cycle, not supplied by
+ * external callbacks. A blank probe is a real absence proof in the restricted
+ * no-hypothesis/no-branch domain. */
+typedef enum { IN_SHORTAGE,IN_OBSERVE,IN_DRAFT,IN_EMPTY } InternalKind;
+typedef struct {InternalKind kind;V *id,*target;const MdNativeObserver *observer;} InternalAction;
+static Vec rec_ids_from_nodes(Arena *a,Vec nodes){
+    Vec out={0};for(size_t i=0;i<nodes.n;i++){
+        const char *n=cstr(a,nodes.items[i]);if(a->status!=MD_OK)return out;
+        const char *prefix="認識:";if(!strncmp(n,prefix,strlen(prefix)))add(a,&out,string(a,n+strlen(prefix)));
+    }return out;
+}
+static Vec required_recognitions(Arena *a,V *s,Vec necessary,Vec repair){
+    Vec needed=setunion(a,setunion(a,group(a,s,"要求認識"),rec_ids_from_nodes(a,necessary)),repair);
+    Vec rec=group(a,s,"認識");
+    for(size_t i=0;i<needed.n;i++){
+        V *r=find(a,rec,needed.items[i],false);if(!r)continue;
+        Vec deps=group(a,r,"依存");for(size_t j=0;j<deps.n;j++)add(a,&needed,deps.items[j]);
+    }return needed;
+}
+static Vec failure_needs(Arena *a,Vec failed,const char *key){
+    Vec out={0};for(size_t i=0;i<failed.n;i++){
+        V *b=at(a,failed.items[i],1);if(truth(a,get(a,b,"修復可能")))out=setunion(a,out,group(a,b,key));
+    }return out;
+}
+static void failure_update(Arena *a,Vec *failed,V *id,V *result){
+    V *blocker=get(a,result,"阻害");size_t pos=failed->n;
+    for(size_t i=0;i<failed->n;i++)if(streqv(at(a,failed->items[i],0),id)){pos=i;break;}
+    if(blocker&&blocker->type!=MD_NULL){
+        V *entry=TUP(a,id,blocker);if(pos<failed->n)failed->items[pos]=entry;else push(a,failed,entry);
+    }else if(pos<failed->n&&enum_eq(get(a,result,"状態"),"成立")){
+        memmove(failed->items+pos,failed->items+pos+1,(failed->n-pos-1)*sizeof(*failed->items));failed->n--;
+    }
+}
+static bool conflict_needed(Arena *a,V *s,Vec needed){
+    Vec rec=group(a,s,"認識");for(size_t i=0;i<rec.n;i++)if(contains(needed,get(a,rec.items[i],"ID"))&&enum_eq(get(a,rec.items[i],"区分"),"競合"))return true;
+    return false;
+}
+static bool draft_stale(Arena *a,V *s){
+    Vec drafts=group(a,s,"草案");
+    for(size_t i=0;i<drafts.n;i++){
+        V *d=drafts.items[i];if(!str_eq(get(a,d,"区分"),"未検証")&&!str_eq(get(a,d,"区分"),"失効"))continue;
+        Vec deps=group(a,d,"依存署名");for(size_t j=0;j<deps.n;j++)if(!streqv(node_signature(a,s,at(a,deps.items[j],0)),at(a,deps.items[j],1)))return true;
+    }return false;
+}
+static bool cycle_record(Arena *a,V **state,V **local,V *chosen,V *result,V *spec,V *contract,Vec necessary,V **best,Vec *ledger,
+    V *planned,V *future,size_t capacity,Vec *history,Vec *blockers,Vec *failed,Vec *nonprogress_ids,Vec *nonprogress_signatures,CycleCounters *stats){
+    MdOwnedValue temp={0};V *id=get(a,chosen,"作用ID");
+    MdStatus e=md_action_record(*state,chosen,result,spec,contract,strings(a,necessary,MD_SET),*best,strings(a,*ledger,MD_SET),
+        planned,future,nullv(a),history->n+1,&temp);
+    V *recorded=owned_take(a,&temp,e);if(a->status!=MD_OK)return false;
+    V *after=at(a,recorded,0),*delta=at(a,recorded,1),*row=at(a,recorded,2);
+    *best=at(a,recorded,3);*ledger=vec(a,at(a,recorded,4));
+    if(!cycle_supported(a,after)){a->status=MD_UNSUPPORTED;return false;}
+    e=md_experience_record(*local,capacity,chosen,at(a,recorded,5),delta,*state,&temp);
+    *local=owned_take(a,&temp,e);if(a->status!=MD_OK)return false;
+    if(history->n)stats->downstream+=intersection(a,group(a,get(a,history->items[history->n-1],"状態差"),"影響対象"),action_reads(a,*state,chosen)).n;
+    push(a,history,row);*state=after;stats->executed++;stats->resources+=sizefield(a,chosen,"資源負荷");stats->changes+=changed_state(a,delta);
+    stats->invalidated+=group(a,delta,"失効対象").n;
+    if(vec(a,future).n)stats->future_audits++;
+    V *kind0=get(a,chosen,"種別");
+    if(str_eq(kind0,"観測"))stats->observations++;
+    if(str_eq(kind0,"意味構成"))stats->meaning++;
+    if(str_eq(kind0,"記憶圧縮"))stats->compression++;
+    V *blocker=get(a,result,"阻害"),*diag=get(a,result,"診断");
+    if(diag&&diag->type!=MD_NULL)stats->diagnoses++;
+    if(blocker&&blocker->type!=MD_NULL){push(a,blockers,blocker);if(enum_eq(get(a,blocker,"種別"),"検証不成立"))stats->verification_failures++;}
+    failure_update(a,failed,id,result);
+    bool progressed=truth(a,get(a,row,"目的進展"));if(progressed)stats->positive++;else stats->negative++;
+    size_t pos=nonprogress_ids->n;
+    for(size_t j=0;j<nonprogress_ids->n;j++)if(streqv(nonprogress_ids->items[j],id)){pos=j;break;}
+    if(pos<nonprogress_ids->n){
+        if(progressed){
+            memmove(nonprogress_ids->items+pos,nonprogress_ids->items+pos+1,(nonprogress_ids->n-pos-1)*sizeof(*nonprogress_ids->items));
+            memmove(nonprogress_signatures->items+pos,nonprogress_signatures->items+pos+1,(nonprogress_signatures->n-pos-1)*sizeof(*nonprogress_signatures->items));
+            nonprogress_ids->n--;nonprogress_signatures->n--;
+        }else nonprogress_signatures->items[pos]=node_input_signature(a,*state,necessary);
+    }else if(!progressed){push(a,nonprogress_ids,id);push(a,nonprogress_signatures,node_input_signature(a,*state,necessary));}
+    return a->status==MD_OK;
+}
+MdStatus md_run_cycle_ex(V *initial,const MdNativeAction *base,size_t base_count,const MdNativeSupplier *suppliers,size_t supplier_count,
     V *policy,V *future_constraints,V *local_experiences,V *path_experiences,size_t experience_capacity,size_t max_actions,
-    MdStopCall stop,void *stop_context,MdOwnedValue *out){
+    MdStopCall stop,void *stop_context,const MdCycleExtensions *extensions,MdOwnedValue *out){
     if(!out||!max_actions||max_actions>4096)return MD_INVALID;
     *out=(MdOwnedValue){0};Arena *a=new_arena();if(!a)return MD_NOMEM;
     V *state=clone(a,initial,0),*local=clone(a,local_experiences,0),*paths=clone(a,path_experiences,0),*empty=sequence(a,MD_TUPLE,(Vec){0}),
@@ -1714,9 +1790,25 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
         cap=sizefield(a,policy,"最大内部生成"),max_op=sizefield(a,policy,"最大機会検討"),
         depth=sizefield(a,policy,"探索深さ"),max_search=sizefield(a,policy,"最大探索状態");
     if(!soft||!increment0||!resources||!cap||!max_op||!depth||!max_search){bad(a);return release_arena(a);}
+    size_t obs_cap=sizefield(a,policy,"最大観測要求"),reuse=sizefield(a,policy,"参照再利用回数"),
+        global_interval=sizefield(a,policy,"大域間隔"),compress_threshold=sizefield(a,policy,"圧縮開始文字数"),compress_max=sizefield(a,policy,"圧縮最大文字数");
+    MdCycleExtensions ext=extensions?*extensions:(MdCycleExtensions){0};
+    if(!obs_cap||!reuse||!global_interval||!compress_threshold||compress_max<32||compress_max>1000000||
+       (ext.observer_count&&!ext.observers)||!verifiers_valid(a,ext.draft_verifiers,ext.draft_verifier_count)||
+       !verifiers_valid(a,ext.final_verifiers,ext.final_verifier_count)){bad(a);return release_arena(a);}
+    for(size_t i=0;i<ext.draft_verifier_count;i++)for(size_t j=0;j<i;j++)
+        if(!strcmp(ext.draft_verifiers[i].id,ext.draft_verifiers[j].id))bad(a);
+    for(size_t i=0;i<ext.final_verifier_count;i++)for(size_t j=0;j<i;j++)
+        if(!strcmp(ext.final_verifiers[i].id,ext.final_verifiers[j].id))bad(a);
+    for(size_t i=0;i<ext.observer_count;i++){
+        observation_meta(a,&ext.observers[i]);if(a->status!=MD_OK)break;
+        for(size_t j=0;j<i;j++)if(!strcmp(ext.observers[i].id,ext.observers[j].id))bad(a);
+    }
+    if(a->status!=MD_OK)return release_arena(a);
     if(soft>max_actions)soft=max_actions;
     Vec history={0},blockers={0},ledger={0},seen_plans={0},constraints=vec(a,future_constraints);
-    Vec nonprogress_ids={0},nonprogress_signatures={0};
+    Vec nonprogress_ids={0},nonprogress_signatures={0},failed={0},generated={0},validated={0},necessary={0};
+    V *waiting=empty;
     CycleCounters stats={0};
     V *best=direct_measure(a,purpose_observe(a,state,contract,(Vec){0}));
     const char *terminal="SUSPEND",*reason="作用不足",*message="HDS_NO_PRODUCTIVE_ACTION";
@@ -1732,7 +1824,28 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
                 string(a,"現在状態が明示不変条件に違反"),boolean(a,false),empty,empty}));
             terminal="FAIL";reason="契約違反";message="HDS_STATE_INVARIANT_VIOLATION";break;
         }
-        if(state_closed(a,state)){terminal="COMMIT";reason="目的達成";message="HDS_GOAL_CLOSED";break;}
+        if(state_closed(a,state)){
+            if(ext.final_verifier_count&&!contains(validated,state_signature(a,state))){
+                if(history.n>=max_actions||stats.resources>=resources){reason="予算枯渇";message="HDS_FINAL_VALIDATION_BUDGET_EXHAUSTED";break;}
+                V *op=final_validation_op(a,state,ext.final_verifiers,ext.final_verifier_count);
+                if(used_input(a,history,op)){reason="検証不成立";message="HDS_FINAL_VALIDATION_REPEATED";break;}
+                V *result=final_validation_execute(a,state,ext.final_verifiers,ext.final_verifier_count);
+                if(a->status!=MD_OK||!result)break;
+                bool failure=get(a,result,"阻害")->type!=MD_NULL;
+                if(!cycle_record(a,&state,&local,op,result,nil,contract,necessary,&best,&ledger,empty,empty,experience_capacity,
+                    &history,&blockers,&failed,&nonprogress_ids,&nonprogress_signatures,&stats))break;
+                if(failure)continue;
+                add(a,&validated,state_signature(a,state));
+            }
+            V *op=compression_action(a,state,compress_threshold,compress_max,false);
+            if(a->status!=MD_OK||!op)break;
+            if(op->type!=MD_NULL&&!used_input(a,history,op)&&history.n<max_actions&&sizefield(a,op,"資源負荷")<=resources-stats.resources){
+                V *result=compression_action(a,state,compress_threshold,compress_max,true);
+                if(a->status!=MD_OK||!cycle_record(a,&state,&local,op,result,nil,contract,necessary,&best,&ledger,empty,empty,experience_capacity,
+                    &history,&blockers,&failed,&nonprogress_ids,&nonprogress_signatures,&stats))break;
+            }
+            terminal="COMMIT";reason="目的達成";message="HDS_GOAL_CLOSED";break;
+        }
         if(history.n>=max_actions||stats.resources>=resources){reason="予算枯渇";message="HDS_ACTION_BUDGET_EXHAUSTED";break;}
         bool soft_hold=false;
         if(history.n>=soft){
@@ -1745,7 +1858,8 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
         MdStatus e=md_acquire_actions(state,base,base_count,suppliers,supplier_count,cap,&registry);
         if(e!=MD_OK){a->status=e;break;}
         if(registry.capacity_exhausted){reason="予算枯渇";message="HDS_SUPPLY_CAPACITY_EXHAUSTED";break;}
-        Vec declared={0},roots=cycle_roots(a,state);
+        Vec repair_states=failure_needs(a,failed,"必要状態"),repair_rec=failure_needs(a,failed,"必要認識");
+        Vec declared={0},roots=setunion(a,cycle_roots(a,state),qualified(a,"状態",repair_states));
         for(size_t i=0;i<registry.count;i++){
             V *spec=registry.actions[i].spec;
             if(!typed(spec,"minidora.統合駆動_v2.計画.HDS作用仕様")||!spec_supported(a,spec)){a->status=MD_UNSUPPORTED;break;}
@@ -1754,16 +1868,55 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
             push(a,&declared,spec);
         }
         if(a->status!=MD_OK)break;
-        route=typed_route(a,roots,declared,(Vec){0});Vec necessary=group(a,route,"必要ノード"),
-            merged={0},allops={0},eligible={0};
+        route=typed_route(a,roots,declared,(Vec){0});necessary=group(a,route,"必要ノード");
+        Vec needed_rec=required_recognitions(a,state,necessary,repair_rec);
+        necessary=setunion(a,setunion(a,necessary,qualified(a,"認識",needed_rec)),qualified(a,"認識座標",needed_rec));
+        Vec observation_rec=group(a,state,"認識");
+        for(size_t i=0;i<observation_rec.n;i++){
+            V *x=observation_rec.items[i];
+            if(enum_eq(get(a,x,"区分"),"確定")&&!rec_valid(a,state,get(a,x,"ID"),false))
+                observation_rec.items[i]=replace(a,x,"区分",enumv(a,"minidora.統合駆動_v2.認識.認識区分","失効"));
+        }
+        bool exhausted=false;V *requests=observation_requests(a,observation_rec,needed_rec,(Vec){0},group(a,state,"観測要求"),obs_cap,&exhausted);
+        if(a->status!=MD_OK)break;
+        if(exhausted){
+            push(a,&blockers,blocker_value(a,"予算枯渇",string(a,"観測構成"),string(a,"観測要求数が政策上限を超えた。切捨ては行わない"),false));
+            reason="予算枯渇";message="HDS_OBSERVATION_CAPACITY_EXHAUSTED";break;
+        }
+        waiting=requests;Vec reqs=vec(a,requests),drafts=group(a,state,"草案");
+        if(reqs.n&&ext.observer_count>(SIZE_MAX-drafts.n-5)/reqs.n){bad(a);break;}
+        InternalAction *internals=alloc(a,reqs.n*ext.observer_count+drafts.n+5,sizeof(*internals));size_t internal_count=0;
+        if(a->status!=MD_OK)break;
+        for(size_t i=0;i<reqs.n;i++)for(size_t j=0;j<ext.observer_count;j++)if(contains(group(a,reqs.items[i],"手段"),string(a,ext.observers[j].method))){
+            internals[internal_count++]=(InternalAction){IN_OBSERVE,observation_id(a,reqs.items[i],&ext.observers[j]),reqs.items[i],&ext.observers[j]};
+        }
+        internals[internal_count++]=(InternalAction){IN_SHORTAGE,string(a,"内的/不足意味構成"),NULL,NULL};
+        if(needed_rec.n){
+            /* No hypotheses/branches are admitted by cycle_supported; their
+             * original default branch generation and merge probes are empty. */
+            internals[internal_count++]=(InternalAction){IN_EMPTY,string(a,"内的/自動分岐"),NULL,NULL};
+            internals[internal_count++]=(InternalAction){IN_EMPTY,string(a,"内的/作業枝合流"),NULL,NULL};
+        }
+        for(size_t i=0;i<drafts.n;i++)if(str_eq(get(a,drafts.items[i],"区分"),"未検証")||str_eq(get(a,drafts.items[i],"区分"),"失効")){
+            V *id=get(a,drafts.items[i],"ID");internals[internal_count++]=(InternalAction){IN_DRAFT,join_strings(a,string(a,"内的/草案検証"),"/",id),id,NULL};
+        }
+        bool changed_deps=history.n&&(group(a,get(a,history.items[history.n-1],"状態差"),"認識差").n||group(a,get(a,history.items[history.n-1],"状態差"),"変更依存").n);
+        if(needed_rec.n&&(history.n%global_interval==0||changed_deps||conflict_needed(a,state,needed_rec)))
+            internals[internal_count++]=(InternalAction){IN_EMPTY,string(a,"内的/仮説再照合"),NULL,NULL};
+        for(size_t i=0;i<internal_count;i++)for(size_t j=0;j<i;j++)
+            if(streqv(internals[i].id,internals[j].id))bad(a);
+        if(a->status!=MD_OK)break;
+        Vec merged={0},allops={0},eligible={0};
         for(size_t i=0;i<declared.n;i++)push(a,&merged,declared.items[i]);
         bool resource_excluded=false,dependency_excluded=false,static_rebuilt=false,op_budget=false;
         const char *exclusion_reason=NULL;size_t exclusions=0;
         /* Python stable sort: incomplete contracts first, then complete.
          * A complete action with a proven unrelated contract is not constructed. */
         for(size_t pass=0;pass<2&&a->status==MD_OK;pass++){
-            for(size_t i=0;i<registry.count&&a->status==MD_OK;i++){
-                V *spec=registry.actions[i].spec;bool complete=truth(a,get(a,spec,"契約完全"));
+            for(size_t i=0;i<registry.count+internal_count&&a->status==MD_OK;i++){
+                bool is_internal=i>=registry.count;
+                InternalAction *internal=is_internal?&internals[i-registry.count]:NULL;
+                V *spec=is_internal?nil:registry.actions[i].spec;bool complete=!is_internal&&truth(a,get(a,spec,"契約完全"));
                 if((size_t)complete!=pass)continue;
                 if(complete){
                     if(!static_rebuilt){route=typed_route(a,roots,merged,(Vec){0});static_rebuilt=true;}
@@ -1771,21 +1924,34 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
                 }
                 if(stats.opportunities>=max_op){op_budget=true;break;}
                 stats.opportunities++;MdOwnedValue temp={0};
-                e=md_acquire_opportunity(state,&registry.actions[i],&temp);V *raw=owned_take(a,&temp,e);
-                if(a->status!=MD_OK)break;
+                V *raw=NULL;
+                if(!is_internal){e=md_acquire_opportunity(state,&registry.actions[i],&temp);raw=owned_take(a,&temp,e);}
+                else if(internal->kind==IN_OBSERVE)raw=observation_op(a,state,internal->target,internal->observer);
+                else if(internal->kind==IN_SHORTAGE)raw=shortage_opportunity(a,state);
+                else if(internal->kind==IN_DRAFT)raw=draft_opportunity(a,state,internal->target,ext.draft_verifiers,ext.draft_verifier_count);
+                else raw=nullv(a);
+                if(a->status!=MD_OK||!raw)break;
                 if(raw->type==MD_NULL)continue;
-                if(!op_supported(a,raw)){a->status=MD_UNSUPPORTED;break;}
-                e=md_opportunity_prepare(state,raw,spec,empty,empty,nil,nil,&temp);
+                if(!is_internal&&!op_supported(a,raw)){a->status=MD_UNSUPPORTED;break;}
+                Vec fix_states={0},fix_rec={0};V *action_id=get(a,raw,"作用ID");
+                for(size_t j=0;j<failed.n;j++)if(streqv(at(a,failed.items[j],0),action_id)){
+                    V *f=at(a,failed.items[j],1);if(truth(a,get(a,f,"修復可能"))){fix_states=group(a,f,"必要状態");fix_rec=group(a,f,"必要認識");}break;
+                }
+                e=md_opportunity_prepare(state,raw,spec,sequence(a,MD_TUPLE,fix_states),sequence(a,MD_TUPLE,fix_rec),nil,nil,&temp);
                 V *prepared=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
                 V *op=at(a,prepared,0);bool ready=truth(a,at(a,prepared,1));
                 if(ready){e=md_experience_correct(local,op,&temp);op=owned_take(a,&temp,e);}
                 push(a,&allops,op);replace_spec_group(a,&merged,opportunity_spec(a,spec,op));
+                if(is_internal){
+                    V *key=sig(a,TUP(a,get(a,op,"作用ID"),get(a,op,"作用入力署名")));
+                    if(!contains(generated,key)){add(a,&generated,key);stats.generated++;}
+                }
                 MdPermission permission=cycle_permission(a,policy,op);
                 if(permission!=MD_ALLOWED){exclusions++;if(!exclusion_reason)exclusion_reason=permission==MD_POLICY_RESTRICTION?"方針制約":"権限制約";continue;}
                 if(!truth(a,get(a,op,"状態変更可能"))||used_input(a,history,op))continue;
                 if(!ready){dependency_excluded=true;continue;}
                 if(sizefield(a,op,"資源負荷")>resources-stats.resources){resource_excluded=true;continue;}
-                if(constraints.n){
+                if(constraints.n&&spec->type!=MD_NULL){
                     e=md_expected_spec(spec,op,&temp);V *expected=owned_take(a,&temp,e);
                     if(constraint_violated(a,constraints,setunion(a,setdiff(a,group(a,state,"成立状態"),group(a,expected,"削除状態")),group(a,expected,"追加状態")))){
                         exclusions++;if(!exclusion_reason)exclusion_reason="検証不成立";continue;
@@ -1794,24 +1960,19 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
                 push(a,&eligible,op);
             }
             if(op_budget)break;
-            /* The original probes the incomplete internal shortage action
-             * after all external incomplete actions. cycle_supported has
-             * proved that its recognizers cannot match this residual domain. */
-            if(pass==0&&a->status==MD_OK){
-                if(stats.opportunities>=max_op){op_budget=true;break;}
-                stats.opportunities++;
-            }
         }
         if(a->status!=MD_OK)break;
         if(op_budget){reason="予算枯渇";message="HDS_OPPORTUNITY_BUDGET_EXHAUSTED";break;}
         stats.excluded+=exclusions;
         route=typed_route(a,roots,merged,(Vec){0});necessary=setunion(a,necessary,group(a,route,"必要ノード"));
+        needed_rec=setunion(a,needed_rec,rec_ids_from_nodes(a,necessary));
+        necessary=setunion(a,necessary,qualified(a,"認識座標",needed_rec));
         Vec related_specs=group(a,route,"仕様群"),related_ids={0};
         for(size_t i=0;i<related_specs.n;i++)add(a,&related_ids,get(a,related_specs.items[i],"作用ID"));
         Vec possible={0};V *progress_signature=node_input_signature(a,state,necessary);
         for(size_t i=0;i<eligible.n;i++){
             V *op=eligible.items[i],*id=get(a,op,"作用ID"),*spec=by_action(a,merged,id);bool related=false;
-            e=md_purpose_action_related(state,op,spec,strings(a,related_ids,MD_SET),empty,empty,empty,strings(a,necessary,MD_SET),&related);
+            e=md_purpose_action_related(state,op,spec,strings(a,related_ids,MD_SET),strings(a,needed_rec,MD_SET),strings(a,repair_states,MD_SET),empty,strings(a,necessary,MD_SET),&related);
             if(e!=MD_OK){a->status=e;break;}
             if(!related){stats.unrelated++;continue;}
             bool duplicate=false;for(size_t j=0;j<nonprogress_ids.n;j++)if(streqv(nonprogress_ids.items[j],id)&&streqv(nonprogress_signatures.items[j],progress_signature))duplicate=true;
@@ -1826,6 +1987,7 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
             if(!soft_hold)push(a,&possible,op);
         }
         if(a->status!=MD_OK)break;
+        if(generated.n>cap){reason="予算枯渇";message="HDS_INTERNAL_CONSTRUCTION_BUDGET_EXHAUSTED";break;}
         V *plan=NULL;Vec plan_specs={0};
         if(related_specs.n&&stats.explored<max_search){
             for(size_t i=0;i<related_specs.n;i++){
@@ -1838,8 +2000,8 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
                 Vec inputs=spec_input(a,plan_specs.items[i]);for(size_t j=0;j<inputs.n;j++)if(purpose_valid(a,state,inputs.items[j]))add(a,&available,inputs.items[j]);
             }
             MdOwnedValue temp={0};
-            e=md_plan_specs(get(a,state,"成立状態"),get(a,state,"残差"),get(a,state,"要求状態"),strings(a,available,MD_SET),
-                strings(a,(Vec){0},MD_SET),sequence(a,MD_TUPLE,plan_specs),future_constraints,depth,max_search-stats.explored,resources-stats.resources,&temp);
+            e=md_plan_specs(get(a,state,"成立状態"),get(a,state,"残差"),strings(a,setunion(a,group(a,state,"要求状態"),repair_states),MD_SET),strings(a,available,MD_SET),
+                strings(a,qualified(a,"認識",group(a,state,"要求認識")),MD_SET),sequence(a,MD_TUPLE,plan_specs),future_constraints,depth,max_search-stats.explored,resources-stats.resources,&temp);
             plan=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
             stats.explored+=sizefield(a,plan,"探索状態数");
             if(group(a,plan,"作用列").n){
@@ -1865,7 +2027,11 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
             if(soft_hold){reason="無進展";message="HDS_NO_GOAL_PROGRESS_FOR_EFFORT_INCREASE";}
             else if(resource_excluded)reason="予算枯渇";
             else if(exclusion_reason)reason=exclusion_reason;
-            else if(dependency_excluded||group(a,state,"再評価待ち").n)reason="依存未閉包";
+            else if(conflict_needed(a,state,needed_rec))reason="証拠競合";
+            else if(vec(a,waiting).n)reason="観測不足";
+            else if(draft_stale(a,state))reason="依存未閉包";
+            else if(dependency_excluded||group(a,state,"再評価待ち").n||needed_rec.n)reason="依存未閉包";
+            else if(failed.n){V *r=get(a,at(a,failed.items[failed.n-1],1),"種別");reason=cstr(a,r->as.named.value);}
             else if(plan&&truth(a,get(a,plan,"打切り")))reason="予算枯渇";
             break;
         }
@@ -1875,49 +2041,41 @@ MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,co
             e=md_future_trace(get(a,state,"成立状態"),get(a,state,"残差"),planned,sequence(a,MD_TUPLE,plan_specs),future_constraints,&temp);
             future=owned_take(a,&temp,e);
         }
-        const MdNativeAction *native=action_by_id(a,&registry,id);
-        if(a->status!=MD_OK)break;
-        e=md_execute_action(state,native,chosen,&temp);V *result=owned_take(a,&temp,e);
-        if(a->status!=MD_OK)break;
-        /* 修復・診断・内部作用は未移植。明示停止要求以外の阻害は次の工程。 */
-        V *blocker=get(a,result,"阻害"),*diagnosis=get(a,result,"診断");
-        if(!enum_eq(get(a,result,"状態"),"成立")||(blocker&&blocker->type!=MD_NULL)||(diagnosis&&diagnosis->type!=MD_NULL)){
-            a->status=MD_UNSUPPORTED;break;
+        InternalAction *internal=NULL;
+        for(size_t i=0;i<internal_count;i++)if(streqv(id,internals[i].id)){internal=&internals[i];break;}
+        V *result=NULL,*original_spec=nil;
+        bool repaired=false;for(size_t i=0;i<failed.n;i++)if(streqv(at(a,failed.items[i],0),id))repaired=true;
+        if(failed.n&&(!repaired||group(a,chosen,"入力状態").n||group(a,chosen,"読取認識").n))stats.repair++;
+        if(internal){
+            if(internal->kind==IN_OBSERVE)result=observation_execute(a,state,internal->target,internal->observer,reuse);
+            else if(internal->kind==IN_SHORTAGE)result=shortage_execute(a,state);
+            else if(internal->kind==IN_DRAFT)result=draft_execute(a,state,internal->target,ext.draft_verifiers,ext.draft_verifier_count);
+            else{bad(a);break;}
+        }else{
+            const MdNativeAction *native=action_by_id(a,&registry,id);
+            if(a->status!=MD_OK)break;
+            original_spec=native->spec;e=md_execute_action(state,native,chosen,&temp);result=owned_take(a,&temp,e);
         }
-        e=md_action_record(state,chosen,result,native->spec,contract,strings(a,necessary,MD_SET),best,strings(a,ledger,MD_SET),
-            planned,future,nil,history.n+1,&temp);
-        V *recorded=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
-        V *after=at(a,recorded,0),*delta=at(a,recorded,1),*row=at(a,recorded,2);
-        best=at(a,recorded,3);ledger=vec(a,at(a,recorded,4));
-        if(!cycle_supported(a,after)){a->status=MD_UNSUPPORTED;break;}
-        e=md_experience_record(local,experience_capacity,chosen,at(a,recorded,5),delta,state,&temp);
-        local=owned_take(a,&temp,e);if(a->status!=MD_OK)break;
-        if(history.n)stats.downstream+=intersection(a,group(a,get(a,history.items[history.n-1],"状態差"),"影響対象"),action_reads(a,state,chosen)).n;
-        push(a,&history,row);
-        state=after;stats.executed++;stats.resources+=sizefield(a,chosen,"資源負荷");stats.changes+=changed_state(a,delta);
-        stats.invalidated+=group(a,delta,"失効対象").n;
-        if(vec(a,future).n)stats.future_audits++;
-        bool progressed=truth(a,get(a,row,"目的進展"));
-        if(progressed)stats.positive++;else stats.negative++;
-        /* 同IDの無進展署名を置換する。進展が成立した場合削除。 */
-        size_t position=nonprogress_ids.n;
-        for(size_t j=0;j<nonprogress_ids.n;j++)if(streqv(nonprogress_ids.items[j],id)){position=j;break;}
-        if(position<nonprogress_ids.n){if(progressed){
-            memmove(nonprogress_ids.items+position,nonprogress_ids.items+position+1,(nonprogress_ids.n-position-1)*sizeof(*nonprogress_ids.items));
-            memmove(nonprogress_signatures.items+position,nonprogress_signatures.items+position+1,(nonprogress_signatures.n-position-1)*sizeof(*nonprogress_signatures.items));
-            nonprogress_ids.n--;nonprogress_signatures.n--;
-        }else nonprogress_signatures.items[position]=node_input_signature(a,state,necessary);}
-        else if(!progressed){push(a,&nonprogress_ids,id);push(a,&nonprogress_signatures,node_input_signature(a,state,necessary));}
+        if(a->status!=MD_OK||!result)break;
+        if(!cycle_record(a,&state,&local,chosen,result,original_spec,contract,necessary,&best,&ledger,planned,future,experience_capacity,
+            &history,&blockers,&failed,&nonprogress_ids,&nonprogress_signatures,&stats))break;
         if(truth(a,get(a,result,"停止要求"))){
-            terminal=enum_eq(get(a,result,"状態"),"失敗")?"FAIL":"SUSPEND";reason="明示停止";message="HDS_ACTION_REQUESTED_STOP";extra=get(a,result,"理由");break;
+            terminal=enum_eq(get(a,result,"状態"),"失敗")?"FAIL":"SUSPEND";reason="明示停止";V *blocker=get(a,result,"阻害");if(blocker&&blocker->type!=MD_NULL){V *r=get(a,blocker,"種別");reason=cstr(a,r->as.named.value);}message="HDS_ACTION_REQUESTED_STOP";extra=get(a,result,"理由");break;
         }
     }
     md_native_actions_free(&registry);
     if(a->status!=MD_OK)return release_arena(a);
-    final=cycle_result(a,state,history,blockers,route,stats,terminal,reason,message,extra);
+    final=cycle_result(a,state,history,blockers,route,stats,terminal,reason,message,extra,waiting);
     MdOwnedValue learned={0};MdStatus e=md_experience_record_run(paths,experience_capacity,final,&learned);
     paths=owned_take(a,&learned,e);
     return own_value(a,TUP(a,final,local,paths),out);
+}
+
+MdStatus md_run_cycle(V *initial,const MdNativeAction *base,size_t base_count,const MdNativeSupplier *suppliers,size_t supplier_count,
+    V *policy,V *future_constraints,V *local_experiences,V *path_experiences,size_t experience_capacity,size_t max_actions,
+    MdStopCall stop,void *stop_context,MdOwnedValue *out){
+    return md_run_cycle_ex(initial,base,base_count,suppliers,supplier_count,policy,future_constraints,local_experiences,path_experiences,
+        experience_capacity,max_actions,stop,stop_context,NULL,out);
 }
 
 /* HDS関数作用.機会 の固定契約分岐。テンプレートは登録時の宣言。

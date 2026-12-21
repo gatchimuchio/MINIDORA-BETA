@@ -23,7 +23,7 @@ GPT-4-level text dialogue. This is an acceptance target, not an observed score.
 The number and boundaries of modules may change in response to measured gaps.
 No fixed prompt-answer mappings or benchmark answer embedding.
 
-## Current work: P01–P13, partial Python-to-C port
+## Current work: P01–P17, partial Python-to-C port
 
 The actual C17 implementation in `src/移植.c` ports local contracts from the
 pinned source: dependency reachability, authority gate, recognition validity
@@ -47,27 +47,45 @@ execution, supply and verification boundaries; P12 connects typed route/plan
 contracts and full successful-action records. P13 joins these operations into
 an executable C normal cycle (`md_run_cycle` in `include/駆動.h`).
 
-The currently supported cycle is deliberately bounded: trusted registered pure
-actions, state/residual/result nodes, no active instruction or recognition,
-no active source-document memory, no automatic formation, no exploration,
-no internal actions except the provably empty shortage probe, and successful
-action results. It includes purpose-route construction, bounded planning,
-authority and resource limits, selection, observed state changes, progress
-ledger, and adaptive experience. A dynamic supplier can register native actions.
-Possibly applicable shortage-construction residuals (containing the mandatory
-Japanese marker の) are conservatively rejected pending the recognizer port.
-Unsupported execution paths return `MD_UNSUPPORTED` instead of a fabricated
-actor result. Duration counters are currently zero; the other fields are
-compared against the pinned actor on the supported input sets.
+P14 ports the finite shortage-expression recognizer and construction of
+observation requests, including distinct Unicode code-point ranges, existing
+semantic coordinates, scope and time. P15 adds source-document revision
+management, case-folded vocabulary lookup and bounded reference-plan reuse,
+native observation callbacks, independent validation, source verification,
+and separation of competing values. Unicode full-fold mappings are the
+1530 C/F entries from Unicode 15.1, all independently checked against the
+Python 3.12 Unicode 15.0 runtime; see [Unicode data notice](UNICODE_DATA_NOTICE.txt).
+P16 ports draft validation, evidence tickets and dependencies, final
+validation, and extractive memory compression with explicit omitted ranges.
 
-P13: 55 runs of the ordinary Python actor and the C cycle with corresponding
-typed native callbacks, 108 full action records; full normalized result and
-both experience sequences matched except the five elapsed-time fields.
-This is not full actor equivalence. Internal recognition/observation,
-hypothesis/branch construction, final verification, failure/repair and resume,
-formation and replay, persistence, the public natural-language input route,
-decision-module packaging and language interpretation/generation remain to
-be completed.
+P17 connects those contracts to the C normal cycle (`md_run_cycle_ex`,
+`md_run_cycle` remains a wrapper without registered observers/verifiers).
+It also incorporates structured blocker feedback and repair-state/read
+requirements in the same route and selection cycle. Native observers and
+verifiers provide typed values/booleans; adoption and state change remain
+owned by the C cycle. Tests use fixed fixture callbacks, not learned models
+or external LLMs.
+
+The supported cycle now includes trusted registered pure actions, recognition/
+observation, original documents, draft/final validation, and memory
+compression, alongside state/residual/result goals, budget, authority,
+planning, selection, evidence and experience. It is not full actor equivalence:
+hypothesis and branch construction, relation rules, automatic formation/replay,
+instructions in the actual cycle, finite exploration, resume, persistent
+storage and exception/diagnostic construction remain unported or unintegrated.
+Unsupported features are rejected rather than silently accepted.
+The five elapsed-time fields are zero. Native C callbacks are trusted code,
+not an OS sandbox.
+
+P13: 55 runs and 108 full records on the earlier pure-action profile.
+P17: 115 runs and 150 full records on recognition/observation, draft/final
+validation, rejection, evidence conflict, extraction/compression, and repair
+profiles. Full normalized result and both experience sequences matched the
+pinned Python actor excluding elapsed-time fields. These comparisons cover
+only the tested inputs, not the complete Python actor.
+
+The public natural-language input route, decision-module packaging, language
+interpretation/generation and GPT-4-level chat quality are not established.
 
 No chatbot executable is claimed by this checkpoint. No fixed source or test
 result from the legacy C implementation is used as proof of equivalence.
@@ -97,6 +115,8 @@ PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_selection.py 
 PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_instruction.py /tmp/minidora-port.so
 PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_cycle_parts.py /tmp/minidora-port.so
 PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_native_cycle.py /tmp/minidora-port.so
+PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_observation.py /tmp/minidora-port.so
+PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_extended_cycle.py /tmp/minidora-port.so
 ```
 
 Borrowed strings in the C interfaces must remain alive through result use;

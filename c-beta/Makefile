@@ -9,7 +9,7 @@ build/port.o: src/移植.c include/移植.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/value.o: src/値.c include/値.h include/移植.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
-build/state.o: src/状態.c include/駆動.h include/状態.h include/値.h include/移植.h | build
+build/state.o: src/状態.c src/観測施工.inc src/Unicode15-casefold.inc include/駆動.h include/状態.h include/値.h include/移植.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-port.a: build/port.o build/value.o build/state.o
 	$(AR) rcs $@ $^

@@ -10,6 +10,13 @@
 #define SEQ(t,vs) {.type=t,.as.sequence={vs,sizeof(vs)/sizeof(*vs)}}
 /* Trust-boundary callbacks used only by native tests. */
 typedef struct {const MdValue *op,*result;bool mutate;} CallbackContext;
+typedef struct {const MdValue *value,*accepted;size_t acquisitions,verifications;} ObservationContext;
+static MdStatus observe_value(const MdValue *s,const MdValue *q,void *ctx,const MdValue **out){
+    (void)s;(void)q;ObservationContext *c=ctx;c->acquisitions++;*out=c->value;return MD_OK;
+}
+static MdStatus verify_value(const MdValue *q,const MdValue *v,void *ctx,const MdValue **out){
+    (void)q;(void)v;ObservationContext *c=ctx;c->verifications++;*out=c->accepted;return MD_OK;
+}
 static MdStatus observe(const MdValue *s,const MdValue *target,void *ctx,const MdValue **out){
     (void)target;CallbackContext *c=ctx;
     if(c->mutate){MdValue *v=(MdValue *)s;v->type=MD_NULL;}
@@ -136,7 +143,8 @@ int main(void){
         eight={.type=MD_INT,.as.text=TEXT("8")},sixtyfour={.type=MD_INT,.as.text=TEXT("64")};
     MdField policyf[]={F("自動形成",no),F("初期作用予算",eight),F("予算増分",eight),
         F("最大資源",sixtyfour),F("最大内部生成",eight),F("最大機会検討",sixtyfour),
-        F("探索深さ",eight),F("最大探索状態",sixtyfour),F("禁止作用",empty),F("許可権限",empty)};
+        F("探索深さ",eight),F("最大探索状態",sixtyfour),F("禁止作用",empty),F("許可権限",empty),
+        F("最大観測要求",eight),F("参照再利用回数",eight),F("大域間隔",eight),F("圧縮開始文字数",sixtyfour),F("圧縮最大文字数",sixtyfour)};
     MdValue policy=STRUCT("minidora.統合駆動_v2.政策.HDS運用政策",policyf);
     native.spec=&spec;
     MdOwnedValue run={0};
@@ -152,11 +160,40 @@ int main(void){
     policyf[0].value=&yes;
     assert(md_run_cycle(&before,&native,1,NULL,0,&policy,&empty,&empty,&empty,4,8,NULL,NULL,&run)==MD_UNSUPPORTED&&!run.owner);
     policyf[0].value=&no;
-    MdValue unsupported={.type=MD_STRING,.as.text=TEXT("装置の状態が不明")};
-    const MdValue *ur[]={&unsupported};MdValue shortage=SEQ(MD_SET,ur);
-    sf[3].value=&shortage;
-    assert(md_run_cycle(&before,&native,1,NULL,0,&policy,&empty,&empty,&empty,4,8,NULL,NULL,&run)==MD_UNSUPPORTED&&!run.owner);
-    sf[3].value=&residual;
+    /* C-only natural residual -> observation request -> source acquisition ->
+     * confirmed recognition -> final validation. No Python callbacks. */
+    MdValue shortage_text={.type=MD_STRING,.as.text=TEXT("装置の状態が不明")};
+    const MdValue *ur[]={&shortage_text};MdValue shortage=SEQ(MD_SET,ur);
+    sf[1].value=&set;sf[3].value=&shortage;
+    MdValue sourceid={.type=MD_STRING,.as.text=TEXT("source")},v1={.type=MD_STRING,.as.text=TEXT("v1")},
+        body={.type=MD_STRING,.as.text=TEXT("装置の状態: 検査済み")},source_name={.type=MD_STRING,.as.text=TEXT("inspection")},
+        unspecified={.type=MD_STRING,.as.text=TEXT("未指定")},all={.type=MD_STRING,.as.text=TEXT("全体")},
+        sourcekind={.type=MD_STRING,.as.text=TEXT("外部資料")},target={.type=MD_STRING,.as.text=TEXT("装置")},
+        relation={.type=MD_STRING,.as.text=TEXT("状態")};
+    char digest[65];assert(md_sha256(body.as.text.data,body.as.text.size,digest)==MD_OK);
+    MdValue content_sig={.type=MD_STRING,.as.text={(const unsigned char*)digest,64}};
+    MdField docf[]={F("ID",sourceid),F("版",v1),F("本文",body),F("出所",source_name),F("時点",unspecified),F("語彙",empty)};
+    MdValue doc=STRUCT("minidora.統合駆動_v2.記憶.HDS資料",docf);
+    MdField srcf[]={F("資料ID",sourceid),F("版",v1),F("内容署名",content_sig),F("範囲",all),F("取得時点",unspecified),F("種別",sourcekind)};
+    MdValue source=STRUCT("minidora.統合駆動_v2.認識.HDS出典",srcf);
+    const MdValue *docv[]={&doc},*srcv[]={&source};MdValue dt=SEQ(MD_TUPLE,docv),st=SEQ(MD_TUPLE,srcv);
+    MdField obsf[]={F("値",yes),F("出典群",st),F("対象",target),F("関係",relation),F("範囲",unspecified),F("時点",unspecified),F("資料群",dt)};
+    MdValue obs=STRUCT("minidora.統合駆動_v2.観測.HDS観測値",obsf);
+    ObservationContext oc={&obs,&yes,0,0};
+    MdNativeObserver observer={"inspection","v1","v1","計算",1,NULL,0,observe_value,verify_value,&oc};
+    MdNativeVerifier final_verifier={"final","v1",verify,&yes};
+    MdCycleExtensions extensions={&observer,1,NULL,0,&final_verifier,1};
+    assert(md_run_cycle_ex(&before,NULL,0,NULL,0,&policy,&empty,&empty,&empty,4,8,NULL,NULL,&extensions,&run)==MD_OK);
+    assert(oc.acquisitions==1&&oc.verifications==1);
+    result=run.value->as.sequence.items[0];terminus=field(result,"終端");
+    assert(terminus->as.named.value->as.text.size==6&&!memcmp(terminus->as.named.value->as.text.data,"COMMIT",6));
+    assert(field(result,"履歴")->as.sequence.count==3);
+    assert(field(field(result,"状態"),"認識")->as.sequence.count==1);
+    assert(field(field(field(result,"状態"),"記憶"),"正本")->as.sequence.count==1);
+    assert(md_state_closed(field(result,"状態"),&closed)==MD_OK&&closed);
+    assert(md_state_closed(&before,&closed)==MD_OK&&!closed);
+    md_owned_value_free(&run);
+    sf[1].value=&required;sf[3].value=&residual;
     /* 指示閉包: 元の要求達成だけでは採用不可。実ノードと期待値を検査する。 */
     MdValue cid={.type=MD_STRING,.as.text=TEXT("c")},coordid={.type=MD_STRING,.as.text=TEXT("coord")},
         criterion={.type=MD_STRING,.as.text=TEXT("一致")},stage={.type=MD_STRING,.as.text=TEXT("達成")},
