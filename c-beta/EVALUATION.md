@@ -122,7 +122,7 @@ With the upstream grader and data at the exact blob versions below:
 ```sh
 make -C c-beta
 python3 c-beta/tests/ifeval_compare.py /path/to/instruction_following_eval \
-  c-beta/build/minidora-chat /tmp/minidora-ifeval
+  c-beta/build/minidora-chat /tmp/minidora-ifeval --mode subset
 ```
 
 Python here is an independent test harness only. The dialogue executable
@@ -139,3 +139,47 @@ accuracy remain outstanding.
 | instructions.py | 0007359bd37c7b9c1d9557f8937cb6586d2788a7 |
 | instructions_registry.py | 6b42adcc4c8cc827810ab3efa8a06f02bb48c397 |
 | evaluation_lib.py | c87422822f9e1565ca7574ac0b3cee5389c9f44e |
+
+
+## Full-checker evaluation environment
+
+The previous observations above remain fixed historical records. Full scoring
+now uses the unmodified upstream imports instead of the dependency-independent
+loader; it does not change the C executable or the historic scores.
+
+The [full IFEval workflow](../.github/workflows/minidora-c-beta-ifeval.yml)
+checks out Google Research at commit
+`49a903f099d140bc4793760b115ded6cc2845e2b`, verifies the six Git blobs
+listed above, installs the evaluation-only dependencies and both NLTK
+Punkt resources, and executes all input prompts independently using the
+offline C17 executable. `langdetect.DetectorFactory.seed=0`,
+`PYTHONHASHSEED=0`, and the exact installed dependency versions are recorded
+or specified for repeatability. Missing dependencies/data fail the run; no
+checker is replaced or silently bypassed.
+
+The full mode scores all **541 C responses**, including all 25 upstream
+checker types represented in the data. The direct historical GPT-4 comparison
+uses **540 exact prompt matches**; key 2785 remains excluded only from that
+paired comparison because the published prompt differs. The 344-prompt
+historic subset remains available explicitly with `--mode subset`.
+The workflow uploads per-prompt judgments, C responses, runtime traces,
+aggregate results, and the installed Python environment as run artifacts.
+These are evaluation records, not runtime dependencies or product data.
+
+Reproduce the full evaluation with the pinned upstream directory:
+
+```sh
+python3 -m venv /tmp/minidora-ifeval-venv
+. /tmp/minidora-ifeval-venv/bin/activate
+python -m pip install -r c-beta/tests/ifeval_requirements.txt
+export NLTK_DATA=/tmp/minidora-nltk
+python -m nltk.downloader -d "$NLTK_DATA" punkt punkt_tab
+make -C c-beta WEB=0
+PYTHONHASHSEED=0 PYTHONUTF8=1 python c-beta/tests/ifeval_compare.py \
+  /path/to/instruction_following_eval c-beta/build/minidora-chat \
+  /tmp/minidora-ifeval-full --mode full
+```
+
+The full-checker workflow must finish successfully before full scores can
+be reported. Instruction compliance remains only one dimension of the
+unmodified GPT-4-level acceptance target.

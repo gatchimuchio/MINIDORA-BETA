@@ -1,5 +1,9 @@
 # MINIDORA-BETA — HDS-Driven Execution Engine
 
+**Active development: [new C BETA](c-beta/README.md) — modular C17 natural-language chat AI, without neural networks or external LLMs. GPT-4-level quality is the target, not an established result.**
+
+[English entry and quick start](README.en.md)
+
 **Independent implementations**
 
 | Implementation | Version and entry point |
@@ -23,6 +27,7 @@ The Python Beta 1 distribution was derived from the public implementation of [NO
 
 | If you want to… | Read |
 |---|---|
+| Build and run the active C BETA | [C17 quickstart](c-beta/README.md#run) · [Evaluation](c-beta/EVALUATION.md) · [English entry](README.en.md) |
 | Start the frozen Rust build | [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) · [日本語の Windows 手順](#windows-で-rust-版を起動) · [Native API](rust/README.md#標準api) |
 | Install the original Python Beta 1 | [Python installation and examples](#install-and-run) |
 | Explore the **R2 logical successor design, rejected R1 audit and remaining source/evidence gates** | [Whole-system redesign register](docs/redesign/README.md) |

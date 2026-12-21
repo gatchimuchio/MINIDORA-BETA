@@ -26,3 +26,29 @@ jobs:
         run: cmake --build c-beta/build-ci --config Release
       - name: Run native regression suite
         run: ctest --test-dir c-beta/build-ci -C Release --output-on-failure
+  sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      LSAN_OPTIONS: exitcode=23:report_objects=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Instrument every C translation unit and test executable
+        run: |
+          make -C c-beta WEB=0 CFLAGS="-O1 -g -std=c17 -Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all" test
+      - name: Check sanitizer activation (intentional leak must fail)
+        shell: bash
+        run: |
+          printf '#include <stdlib.h>\nint main(void) { volatile char *p = malloc(123); if (!p) return 2; p[0] = 1; return 0; }\n' > "$RUNNER_TEMP/leak-probe.c"
+          cc -O0 -g -fsanitize=address "$RUNNER_TEMP/leak-probe.c" -o "$RUNNER_TEMP/leak-probe"
+          set +e
+          "$RUNNER_TEMP/leak-probe" > "$RUNNER_TEMP/leak-probe.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/leak-probe.log"
+          test "$status" -ne 0
+          grep -q 'LeakSanitizer: detected memory leaks' "$RUNNER_TEMP/leak-probe.log"

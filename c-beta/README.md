@@ -134,8 +134,7 @@ error. Use `/exit` to leave an interactive session.
 
 For optional search, build with `make -C c-beta clean` then
 `make -C c-beta WEB=1` (libcurl development package and pkg-config required).
-The offline build uses `WEB=0`. An unverified CMake build definition is supplied for a C17 toolchain, including
-Windows with UTF-8-capable C compiler:
+The offline build uses `WEB=0`. Linux/GCC and Windows/MSVC offline C17 builds and tests have passed in [GitHub Actions run 50884324249](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50884324249) at commit `2ec16b99307d9ba859e151cb50c18f3c7d8977c1`. Use CMake with a UTF-8-capable compiler:
 ```sh
 cmake -S c-beta -B c-beta/build-cmake -DMD_WEB=OFF
 cmake --build c-beta/build-cmake --config Release

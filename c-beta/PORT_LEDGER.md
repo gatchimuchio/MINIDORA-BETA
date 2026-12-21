@@ -321,3 +321,19 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
   形式スコアの改善は観測されていない。一般的出力制約・自由文章生成・知識・推論は未達。
 - 新Cベータ専用のLinux/WindowsオフラインCI定義を追加。実行結果はGitHub Actions別途確認が必要。
   BETA_COMPLETE=false。
+
+
+## 継続検証環境の更新（2026-12-22 JST）
+
+- 前工程の未検証記載は当時の記録。commit
+  `2ec16b99307d9ba859e151cb50c18f3c7d8977c1` の
+  [GitHub Actions run 50884324249](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50884324249)
+  で Linux/GCC・Windows/MSVC のオフラインビルドおよび全 C 試験が合格。
+  Windows/MSVC のアリーナアラインメント互換性修正後の結果。実ネット検索の検証ではない。
+- C17全翻訳単位（判断ライブラリを含む）と試験実行ファイルを
+  ASan/UBSanで計装し、LSan有効のLinux CIを追加。意図的なリークを持つ独立した
+  小試験がLSanによって検知されることも確認する。検査実行の成否はActions記録を正本とする。
+- IFEvalは6種の除外なしで実行する独立評価環境を追加。541問のC単独評価と
+  公開GPT-4との540問完全一致比較を分け、既存344問の観測値を保持する。
+  評価のためのPython/NLTKは製品の実行依存ではない。詳細は[EVALUATION.md](EVALUATION.md)。
+- BETA_COMPLETE=false。完成条件、判断モジュール、自由言語処理の要求は変更しない。

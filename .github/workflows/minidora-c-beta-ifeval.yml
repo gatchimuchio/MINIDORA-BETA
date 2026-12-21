@@ -1,0 +1,49 @@
+name: MiniDora new C beta full IFEval
+on:
+  push:
+    paths:
+      - 'c-beta/**'
+      - '.github/workflows/minidora-c-beta-ifeval.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full-ifeval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONHASHSEED: '0'
+      PYTHONUTF8: '1'
+      NLTK_DATA: ${{ runner.temp }}/minidora-nltk-data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: google-research/google-research
+          ref: 49a903f099d140bc4793760b115ded6cc2845e2b
+          sparse-checkout: instruction_following_eval
+          path: upstream-ifeval
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install independent evaluator dependencies
+        run: |
+          python -m pip install -r c-beta/tests/ifeval_requirements.txt
+          python -m nltk.downloader -d "$NLTK_DATA" punkt punkt_tab
+          python -m pip freeze > "$RUNNER_TEMP/ifeval-environment.txt"
+      - name: Compile offline C17 dialogue executable
+        run: make -C c-beta WEB=0
+      - name: Score all 541 C prompts and 540 exact-matched GPT-4 prompts
+        run: |
+          python c-beta/tests/ifeval_compare.py upstream-ifeval/instruction_following_eval c-beta/build/minidora-chat "$RUNNER_TEMP/ifeval-results" --mode full
+          cp "$RUNNER_TEMP/ifeval-environment.txt" "$RUNNER_TEMP/ifeval-results/environment.txt"
+      - name: Upload evaluator outputs and per-instruction judgments
+        uses: actions/upload-artifact@v4
+        with:
+          name: ifeval-full-${{ github.sha }}
+          path: ${{ runner.temp }}/ifeval-results/
+          if-no-files-found: error
+          retention-days: 30
