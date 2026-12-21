@@ -62,7 +62,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -88,10 +88,95 @@ static void history_add(MdChat *c,const char *input,const char *answer){
     if(c->turn_count==32){free(c->history[0].input);free(c->history[0].answer);memmove(c->history,c->history+1,31*sizeof(Turn));c->turn_count--;}
     c->history[c->turn_count++]=(Turn){chat_dup(input),chat_dup(answer)};
 }
-bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
+/* Each semantic frame has its own coordinate. Repeated coordinates share
+ * the same decision result, rather than creating contradictory requests. */
+static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply *reply,const PassageTask *passage,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};size_t map[SEM_MAX]={0};bool ok=true,retrieval=false;
+    const Knowledge *source=passage?&passage->facts:&c->knowledge;
+    if(passage)cb_fmt(&b,plan->english?"Read from supplied text only (%zu explicit relations, %zu unparsed sentences):\n":"提示資料の明示関係に限定（抽出%zu件・未解析%zu文）:\n",passage->parsed,passage->skipped);
+    for(size_t i=0;i<plan->count&&ok;i++){
+        const SemFrame *f=&plan->frames[i];size_t j;
+        if(f->op==SEM_REVERSE){
+            /* Inverse relations carry their value and category in the
+               coordinate identity, not just a generic retrieval ID. */
+            char key[40];snprintf(key,sizeof(key),"逆引き%zu",i+1);
+            map[i]=w.n;Evidence *e=coordinate(&w,key,"条件一致");ok=e&&sem_reverse(source,f,plan->english,e);
+            continue;
+        }
+        for(j=0;j<w.n;j++)if(chat_equal(w.subjects[j],f->subject)&&chat_equal(w.relations[j],f->relation))break;
+        map[i]=j;if(j==w.n)ok=fact(&w,source,f->subject,f->relation,plan->english);
+    }
+    if(ok&&!w.n)ok=coordinate(&w,"利用者要求","意味座標の確定")!=NULL;
+    if(ok&&!passage&&w.n==1&&plan->count==1&&plan->frames[0].op==SEM_LOOKUP&&!w.evidence[0].n&&!plan->ambiguous&&c->web_enabled&&!chat_equal(plan->frames[0].subject,"私")&&!chat_equal(plan->frames[0].relation,"memory")&&!chat_contains(input,"私の")){
+        work_free(&w);w=(Work){0};retrieval=true;ok=search_work(c,&w,input,plan->english,&b);
+    }
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->resolved=d.closed&&!plan->ambiguous&&!retrieval&&(!passage||!passage->skipped);reply->decision_actions=d.actions;
+        if(retrieval)ok=render(&b,&c->knowledge,&w,&d,plan->english,true);
+        else ok=sem_render(&b,&c->knowledge,plan,&d,map);
+        if(passage&&passage->skipped)cb_add(&b,plan->english?"\nSome source sentences remain unparsed; full resolution is withheld.":"\n未解析の記述があるため、資料全体としての確定は保留します。");
+    }
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
+    if(ok){
+        const char *focus[SEM_MAX]={0};size_t n=0;const char *rel=NULL;bool homogeneous=true;
+        for(size_t i=0;i<plan->count;i++)if(plan->frames[i].op!=SEM_REVERSE){
+            const SemFrame *f=&plan->frames[i];focus[n++]=f->subject;
+            if(!rel)rel=f->relation;else if(!chat_equal(rel,f->relation))homogeneous=false;
+        }
+        if(n&&!plan->ambiguous&&!passage){if(plan->contextual)sem_focus_select(&c->focus,focus,n,homogeneous?rel:NULL);else sem_focus_set(&c->focus,focus,n,homogeneous?rel:NULL);chat_text(&c->last_topic,focus[0]);chat_text(&c->last_relation,homogeneous?rel:"definition");}
+        if(record)history_add(c,input,reply->text);
+    }else md_chat_reply_free(reply);
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
+static bool logic_turn(MdChat *c,LogicTask *task,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"提示前提","命題の導出");
+    bool ok=e&&logic_evidence(task,e)&&decide(c,&w,&d);
+    if(ok){reply->resolved=d.closed&&task->valid;reply->decision_actions=d.actions;ok=logic_render(&b,task,e,&d.items[0]);}
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
+    if(ok){if(record)history_add(c,input,reply->text);}else md_chat_reply_free(reply);
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
+static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
+    Work translation={0};MdDecisionResult td={0};bool handled=false;
+    Evidence *te=coordinate(&translation,"原文","意味座標の対訳");
+    bool trans_ok=te&&sem_translate(&c->knowledge,&c->focus,input,&handled,te);
+    if(handled&&trans_ok){
+        trans_ok=decide(c,&translation,&td);
+        if(trans_ok){ChatBuf tb={0};trans_ok=render(&tb,&c->knowledge,&translation,&td,false,false);
+            if(!td.closed)cb_add(&tb,"\n対応する語彙または質問文構造が不足しています。");
+            reply->text=cb_take(&tb);reply->resolved=td.closed;reply->decision_actions=td.actions;trans_ok=trans_ok&&reply->text!=NULL;
+            if(trans_ok&&record)history_add(c,input,reply->text);
+        }
+    }
+    work_free(&translation);md_decision_result_free(&td);
+    if(!trans_ok){md_chat_reply_free(reply);return false;}
+    if(handled)return true;
+    PassageTask passage={0};
+    if(!passage_parse(&c->knowledge,input,&passage))return false;
+    if(passage.handled){
+        SemPlan plan={0};bool ok=true;
+        if(passage.question&&*passage.question)ok=sem_parse(&c->knowledge,passage.question,&c->focus,&plan);
+        if(ok){if(!plan.handled){plan.handled=true;plan.ambiguous=true;}ok=semantic_turn(c,&plan,input,reply,&passage,record);}
+        sem_plan_free(&plan);passage_free(&passage);return ok;
+    }
+    passage_free(&passage);
     ChatQuery q={0};if(!language_parse(&c->knowledge,input,c->last_topic,c->last_relation,&q))return false;
+    bool payload=q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET||q.intent==CHAT_SUMMARIZE||q.intent==CHAT_SEARCH;
+    if(!payload){
+        LogicTask task={0};if(!logic_parse(&c->knowledge,input,&c->premise_context,&task)){query_free(&q);return false;}
+        if(task.handled){bool ok=logic_turn(c,&task,input,reply,record);
+            if(ok&&task.valid){logic_free(&c->premise_context);c->premise_context=task;task=(LogicTask){0};}
+            logic_free(&task);query_free(&q);return ok;}
+        logic_free(&task);
+    }
+    if(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY){
+        SemPlan plan={0};if(!sem_parse(&c->knowledge,input,&c->focus,&plan)){query_free(&q);return false;}
+        if(plan.handled){bool ok=semantic_turn(c,&plan,input,reply,NULL,record);sem_plan_free(&plan);query_free(&q);return ok;}
+        sem_plan_free(&plan);
+    }
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,en=q.english,retrieval=false;Evidence *e=NULL;
     switch(q.intent){
     case CHAT_FACT:
@@ -132,14 +217,51 @@ bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
                     }
                 }
             }
-            if(q.intent==CHAT_PROVE&&confirmed)cb_add(&b,tr(en,"\n以上の分類関係から成立します。","\nThe classification follows from this chain."));
+            if(q.intent==CHAT_PROVE&&confirmed){
+                bool neg=chat_contains(input,"ではない")||chat_contains(input,"でない")||chat_contains(input,"ではありません")||chat_contains(input," not ");
+                cb_add(&b,neg?tr(en,"\nこの肯定分類の根拠は提示された否定命題とは一致しません。","\nThis positive classification does not match the proposed negation."):tr(en,"\n以上の分類関係から成立します。","\nThe classification follows from this chain."));
+            }
         }
     }
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}
     else free(b.s);
     if(ok){
-        if(q.subject&&(q.intent==CHAT_FACT||q.intent==CHAT_PROVE||q.intent==CHAT_COMPARE)){chat_text(&c->last_topic,q.subject);chat_text(&c->last_relation,q.relation);}
-        history_add(c,input,reply->text);
+        if(q.subject&&(q.intent==CHAT_FACT||q.intent==CHAT_PROVE||q.intent==CHAT_COMPARE)){
+            const char *subjects[]={q.subject,q.other};
+            sem_focus_set(&c->focus,subjects,q.other&&q.intent!=CHAT_PROVE?2:1,q.relation);
+            chat_text(&c->last_topic,q.subject);chat_text(&c->last_relation,q.relation);
+        }
+        if(record)history_add(c,input,reply->text);
     }else md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);query_free(&q);return ok;
+}
+
+bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
+    if(!reply)return false;
+    *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
+    char *clauses[SEM_MAX]={0};size_t n=lang_sentences(input,clauses,SEM_MAX);
+    bool split=n>1,mixed=false;ChatIntent first=CHAT_FACT;
+    /* Only independent interrogatives may split. A passage, translation,
+       premise, quotation, or explicit command remains one input. */
+    if(chat_contains(input,":")||chat_contains(input,"：")||chat_contains(input,"「")||chat_contains(input,"『")||chat_contains(input,"\""))split=false;
+    for(size_t i=0;i<n&&split;i++){
+        size_t len=strlen(clauses[i]);bool q=len&&(clauses[i][len-1]=='?'||(len>=3&&!strcmp(clauses[i]+len-3,"？")));
+        ChatQuery cq={0};
+        if(!q||!language_parse(&c->knowledge,clauses[i],c->last_topic,c->last_relation,&cq)){split=false;query_free(&cq);break;}
+        if(cq.intent!=CHAT_FACT&&cq.intent!=CHAT_COMPARE&&cq.intent!=CHAT_CALCULATE&&cq.intent!=CHAT_PROVE&&cq.intent!=CHAT_CLARIFY)split=false;
+        if(i==0)first=cq.intent;else if(cq.intent!=first)mixed=true;
+        query_free(&cq);
+    }
+    if(!split||!mixed){for(size_t i=0;i<n;i++)free(clauses[i]);return turn_one(c,input,reply,true);}
+    ChatBuf b={0};bool ok=true,resolved=true;size_t actions=0;
+    for(size_t i=0;i<n&&ok;i++){
+        MdChatReply part={0};ok=turn_one(c,clauses[i],&part,false);
+        if(ok){if(i)cb_add(&b,"\n\n");cb_fmt(&b,"%s\n%s",clauses[i],part.text);resolved&=part.resolved;actions+=part.decision_actions;}
+        md_chat_reply_free(&part);
+    }
+    for(size_t i=0;i<n;i++)free(clauses[i]);
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;reply->resolved=resolved;reply->decision_actions=actions;}
+    else free(b.s);
+    if(ok)history_add(c,input,reply->text);else md_chat_reply_free(reply);
+    return ok;
 }

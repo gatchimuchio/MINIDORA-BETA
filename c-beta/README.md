@@ -107,7 +107,7 @@ The dialogue package connects:
 - response construction from actual decision results, evidence origins and
   explicit conflict/unknown output.
 
-The initial editable TSV files have 343 typed facts and 293 vocabulary/alias
+The initial editable TSV files have 343 typed facts and 308 vocabulary/alias
 records. These are a limited manually edited seed, not an adequate world
 knowledge corpus. Additional facts and aliases may be loaded without
 changing the C code. Persistent memory uses only explicit remember/forget
@@ -142,14 +142,56 @@ cmake --build c-beta/build-cmake --config Release
 ctest --test-dir c-beta/build-cmake -C Release --output-on-failure
 ```
 
-The supplied C test covers 30 natural-language turns, including persistence,
-unknown results and conflict, plus two search response formats. These
-are integration tests, not a GPT-4-level benchmark. Windows and live public search have not been verified here. The present language
-parser is bounded, the response generator is structured rather than unrestricted
-prose generation, and retrieved excerpts are not synthesized into an answer to
-arbitrary questions. Open-ended discourse, multi-hop reasoning beyond the
-implemented classification/calculation operations, broad knowledge, and
-same-condition general dialogue quality evaluation remain necessary.
+### Language expansion
+
+The language front end now produces typed operation/subject/relation/value
+frames rather than reducing every request to a single matched keyword.
+The existing HDS decision module owns recognition closure, conflict and unknown
+states. Five independent C modules extend the dialogue path:
+
+| Module | Responsibility |
+|---|---|
+| `chat_semantic.c` | Protected UTF-8 lexical spans, relation binding, coordinated subject/property sets, Japanese/English constructions, value verification, reverse lookup and scoped discourse references |
+| `chat_surface.c` | Natural sentences, per-coordinate evidence, conflict output, brief/bullet/table forms |
+| `chat_logic.c` | Explicit premises, positive/negative unary predicates, bounded quantified implication chains, contradictory premises, explicit same-premise follow-up |
+| `chat_passage.c` | Extract explicit property statements from supplied text; preserve source sentences and scope; never replace world knowledge or write persistent memory |
+| `chat_translate.c` | Bilingual realization of parsed relation questions using shared vocabulary; abstain on unsupported structures or vocabulary |
+
+Independent mixed read-only questions are dispatched separately in one
+conversation turn, without splitting quoted text, source passages or memory
+commands. The ordered prior subject group and selected focus are distinct,
+so selecting the latter does not destroy access to the former.
+
+Examples:
+- `発電機の入力と出力を教えて`, `日本の首都とフランスの首都を教えて`, `後者は？`, `前者の首都は？`
+- `首都がパリの国は？`, `日本の首都は東京ですか？`, `日本とフランスの首都、表で答えて`
+- `What are the input and output of the generator?`, `Which country has Paris as its capital?`
+- `前提: すべてのゾルはミルである。すべてのミルはラルである。個体Xはゾルである。個体Xはラルですか？`
+- `同じ前提で、個体Xはミルですか？` (session-only premises)
+- `資料: 物品Aの色は紫です。物品Aの重さは12kgです。質問: 物品Aの色と重さは何？`
+- `英訳: 日本の首都は何？`, `和訳: What is the capital of France?`
+- `日本の首都は？ 3+4は何？`
+
+The supplied C test covers **98 natural-language turns** (including 32
+generated cases with fresh symbols) and two search response formats, including
+the previous 30-turn suite. Strict C17 build and the three prior native tests
+pass. An offline build of the dialogue modules with AddressSanitizer and
+UndefinedBehaviorSanitizer also completed the 98-turn suite (the previously
+built decision archive was not instrumented in this run; leak detection was
+disabled). These are integration tests, not GPT-4-level evaluation.
+
+Limits: the semantic grammar and vocabulary remain finite; at most eight
+coordinates per semantic frame group, 32 explicit premises, and 64 passage
+sentences. The premise calculus is unary, does not implement arbitrary
+first-order logic, and does not derive a negative from the absence of a proof.
+Passage reading handles explicit property statements, not arbitrary implicit
+meaning; unparsed sentences cause full resolution to be withheld. Translation
+is restricted to supported relation questions with known labels, not universal
+translation. Live public search and Windows execution remain unverified.
+Open-ended discourse, unrestricted generation, broader knowledge, reasoning,
+retrieved-document synthesis and independent general dialogue assessment remain
+necessary. **BETA_COMPLETE=false; GPT-4-level quality has not been reached or
+demonstrated.**
 The Python dependency is the comparison oracle only; earlier missing Python
 actor features remain missing in this checkpoint.
 
