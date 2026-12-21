@@ -245,3 +245,17 @@ turns (281 total), including multiple propositions, implicit reference with
 explicit pronouns, restatement, stop/switch, and conversational particles. A new
 external run is needed for that revision. These tests continue to measure
 specific functional conformance, not general text quality.
+
+The conversational-context revision (`7ec94b9d6bee2aa5d81d63d20a7147fcf5449f23`)
+completed [full IFEval run 50927142429](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50927142429):
+
+| All 541 prompts, 834 instructions | Earlier measured baseline | Context revision |
+|---|---:|---:|
+| Strict prompt | 63/541 | 62/541 |
+| Strict instruction | 184/834 | 182/834 |
+| Loose prompt | 65/541 | 64/541 |
+| Loose instruction | 190/834 | 189/834 |
+
+The new conversation behavior adds tested capabilities but causes a small
+external instruction-following regression; no GPT-4-level acceptance or
+general free-text quality claim follows.

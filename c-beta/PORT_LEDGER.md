@@ -420,3 +420,11 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
 - 追加20対話を含む281対話（旧187＋94）、WEB=1の既存3試験・ローカルHTTP、
   日本語/英語の連続対話、主体・意味関係・非通信フラグを検証。
   長期の意味保持、曖昧性解消、任意の知識を用いた自由な文章生成は残課題である。
+
+- 文脈拡充版 `7ec94b9d6bee2aa5d81d63d20a7147fcf5449f23` の独立CI:
+  [Linux・Windows・ASan/UBSan/LeakSanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50927142417)、
+  [Linux・Windows実WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50927142437)、
+  [全541問IFEval](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50927142429) の各ジョブに合格。
+  CIではリーク検出を有効にした281対話の実行と意図的リークの検出確認が成功。
+  IFEval厳密62/541、緩和64/541で従前63/541・65/541から各1問低下。
+  合格とはビルド・試験・評価の完走を指し、品質目標への適合を意味しない。
