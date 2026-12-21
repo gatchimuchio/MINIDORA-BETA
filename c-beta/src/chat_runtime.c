@@ -287,7 +287,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     }
     passage_free(&passage);
     ChatQuery q={0};if(!language_parse(&c->knowledge,input,c->last_topic,c->last_relation,&q))return false;
-    bool payload=q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET||q.intent==CHAT_SUMMARIZE||q.intent==CHAT_SEARCH;
+    bool payload=q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET||q.intent==CHAT_SUMMARIZE||q.intent==CHAT_SEARCH||q.intent==CHAT_RECALL||q.intent==CHAT_SOCIAL;
     if(!payload){
         RelTask rt={0};
         if(!relation_parse(&c->knowledge,input,&c->relation_context,&rt)){query_free(&q);return false;}
@@ -375,7 +375,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&w);md_decision_result_free(&d);query_free(&q);return ok;
 }
 
-bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
+static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
     char *clauses[SEM_MAX]={0};size_t n=lang_sentences(input,clauses,SEM_MAX);
@@ -403,4 +403,29 @@ bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
     else free(b.s);
     if(ok)history_add(c,input,reply->text);else md_chat_reply_free(reply);
     return ok;
+}
+
+bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
+    if(!reply)return false;
+    *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
+    OutContract contract={0};if(!contract_parse(input,&contract))return false;
+    if(!contract.handled){contract_free(&contract);return chat_turn_core(c,input,reply);}
+    bool ok=chat_turn_core(c,contract.request,reply);
+    if(ok&&reply->resolved){
+        char *candidate=NULL,*observation=NULL;bool fulfilled=false;
+        ok=contract_realize(&contract,reply->text,&candidate,&fulfilled,&observation);
+        Work w={0};MdDecisionResult d={0};Evidence *e=coordinate(&w,"利用者要求","出力制約の検証");
+        if(ok)ok=e&&(!fulfilled||evidence_add(e,"適合","出力条件の実測",observation,"output-contract-v1"))&&decide(c,&w,&d);
+        if(ok){reply->decision_actions+=d.actions;reply->resolved=d.closed&&fulfilled;
+            free(reply->text);reply->text=candidate;candidate=NULL;
+            if(!reply->resolved){ChatBuf b={0};cb_add(&b,reply->text);cb_fmt(&b,contract.english?"\n\nOutput constraints not fully satisfied: %s":"\n\n指定した出力条件には未適合です: %s",observation);
+                free(reply->text);reply->text=cb_take(&b);ok=reply->text!=NULL;}
+        }
+        free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);
+    }
+    if(ok){
+        ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
+        if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
+    }
+    contract_free(&contract);if(!ok)md_chat_reply_free(reply);return ok;
 }

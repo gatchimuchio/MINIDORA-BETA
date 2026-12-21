@@ -69,6 +69,7 @@ bool web_search(const char *query,const char *endpoint,SearchResults *r);
 #include "chat_relation.h"
 #include "chat_narrative.h"
 #include "chat_retrieve.h"
+#include "chat_contract.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;

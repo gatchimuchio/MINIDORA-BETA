@@ -165,6 +165,7 @@ states. Independent C modules extend the dialogue path:
 | `chat_plan.c` | Domain-independent finite state transition search with explicit action preconditions/effects and verified plan trace |
 | `chat_narrative.c` | Explicit fictional goal planning and role-based sentence generation, with isolated fictional state |
 | `chat_retrieve.c` | Source-scoped extraction of explicit relations from search snippets, candidate conflict preservation and relevance-ranked excerpts |
+| `chat_contract.c` | Separate recognized output constraints from content requests, compose layout/JSON/literal boundaries, measure counts and lexical conditions, and independently judge fulfillment |
 
 Independent mixed read-only questions are dispatched separately in one
 conversation turn, without splitting quoted text, source passages or memory
@@ -200,7 +201,7 @@ Examples of relation and generation paths:
 - `Write a story about a girl named Lily who wants to repair a clock.`
 - `ドラゴンが古い鍵を探す物語を書いて`
 
-The supplied C integration tests cover **177 natural-language turns**
+The supplied C integration tests cover **187 natural-language turns**
 (including 60 generated fresh-symbol cases), two search response formats
 and three prior native tests. The prior 98-turn suite remains passing.
 These tests demonstrate bounded paths, not unrestricted language ability.
@@ -209,9 +210,8 @@ executes 541 public IFEval prompts and compares 344 whole prompts under
 the same dependency-independent official scoring procedure. Strict
 prompt passes: current C BETA 43/344 versus published GPT-4 282/344.
 Processing errors on 541 prompts: 11 at the first checkpoint, 0 in the
-latest observation; loose prompt score is 45/344. The relational and narrative
-checkpoint retains the same strict and loose instruction-following scores as
-the previous checkpoint.
+latest observation; loose prompt score is 45/344. The relational, narrative and output-contract checkpoints retain the same
+strict and loose instruction-following scores as the previous checkpoint.
 The evaluation is partial; formal instruction compliance is not semantic
 correctness.
 
@@ -230,7 +230,12 @@ dialogue, plot complexity and vocabulary remain limited. Fiction is never
 written to factual memory. Search extraction covers explicit property
 relations only; source claims remain unverified and live retrieval is
 not verified in this environment.
-Output constraints remain incomplete. Live search and Windows execution remain
+Output constraints remain incomplete: standalone or explicitly delimited
+length/format clauses are supported within a bounded grammar, output
+measurement is approximate for some Unicode punctuation and English word
+forms, and unmet constraints are not closed. Japanese word segmentation is
+not implemented. A content response is never padded just to meet a count.
+The original request and final answer remain in dialogue history. Live search and Windows execution remain
 unverified. Full public instruction-following, independent general
 dialogue assessment, open-ended discourse, wider knowledge, reasoning
 and retrieved-document synthesis remain necessary.

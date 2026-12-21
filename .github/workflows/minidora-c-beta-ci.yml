@@ -1,0 +1,28 @@
+name: MiniDora new C beta C17 verification
+on:
+  push:
+    paths:
+      - 'c-beta/**'
+      - '.github/workflows/minidora-c-beta-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: C17 offline build and native integration tests
+        run: make -C c-beta WEB=0 test
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure native C17
+        run: cmake -S c-beta -B c-beta/build-ci -DMD_WEB=OFF
+      - name: Compile native runtime
+        run: cmake --build c-beta/build-ci --config Release
+      - name: Run native regression suite
+        run: ctest --test-dir c-beta/build-ci -C Release --output-on-failure

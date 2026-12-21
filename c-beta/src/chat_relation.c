@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+_Static_assert(REL_ARGS==EV_ROLES,"role dimensions must agree");
 /* The parser produces scoped propositions. The solver has no dependency on
  * text, name, relation vocabulary, or a benchmark. Rules are range restricted
  * and explicit negation is independent of positive evidence. */
@@ -127,7 +128,7 @@ static bool event_atom(const Knowledge *k,RelProgram *p,const char *raw,ParseMod
 }
 static bool parse_atom(const Knowledge *k,RelProgram *p,const char *raw,ParseMode mode,bool en,RelAtom *a){
     *a=(RelAtom){0};char *s=chat_trim(raw);if(!s)return false;clean(s);
-    if(at(s,"all ")||at(s,"no ")||at(s,"すべての")||at(s,"全ての")||at(s,"どの")){free(s);return false;}
+    if(at(s,"all ")||at(s,"no ")||at(s,"すべての")||at(s,"全ての")||at(s,"どの")||find(s," must ")||find(s," should ")||find(s," might ")||strstr(s,"なければならない")){free(s);return false;}
     bool ok=false;
     if(en){
         if(mode==P_QUERY&&at(s,"where is ")&&s[9])ok=binary(k,p,a,rel_pred(k,p,"inside",true),s+9,"where",mode,true);
@@ -192,6 +193,7 @@ static bool parse_rule(const Knowledge *k,RelProgram *p,const char *raw,bool en)
         else{trim_in(clause);ok=parse_atom(k,p,clause,P_RULE,en,&r.body[r.n]);if(ok)r.n++;}
         free(clause);if(!split)break;part=split+z;
     }
+    if(ok&&(find(sep+width," and ")||strstr(sep+width,"かつ")))ok=false;
     if(ok)ok=parse_atom(k,p,sep+width,P_RULE,en,&r.head)&&add_rule(p,&r,raw);
     free(body);free(s);return ok;
 bad:free(s);return false;

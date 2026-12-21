@@ -91,6 +91,30 @@ These are not an independent general conversation acceptance test.
 The new modules did **not improve IFEval format-compliance scores**. The
 evidence does not establish GPT-4-level natural language quality.
 
+## Fourth observation: independent output-contract integration
+
+Baseline: `ae3297860a289ac2614df25db09a2568911fbebd`.
+Added explicit output constraint extraction, bounded surface transformation,
+measured validation, and a second HDS judgment of fulfillment without
+changing the original content request or history. Re-executed the same
+541 prompts under identical offline configuration and exact-matched
+344-prompt subset.
+
+| Metric | Previous C | Current C | Published GPT-4 |
+|---|---:|---:|---:|
+| Strict prompt | 43/344 | 43/344 (12.50%) | 282/344 |
+| Strict instruction | 94/473 | 94/473 (19.87%) | 407/473 |
+| Loose prompt | 45/344 | 45/344 (13.08%) | 289/344 |
+| Loose instruction | 99/473 | 99/473 (20.93%) | 416/473 |
+
+Runtime errors 0/541; internal closure 27/541. The new integration
+tests demonstrate supported output predicates, conflicting conditions,
+JSON encoding, explicit boundary text, and unmet length/lexical
+constraints. They are not broad external quality evidence.
+**No IFEval improvement is observed; GPT-4-level acceptance remains unmet.**
+The same dependency exclusions, prompt mismatch and evaluation scope
+limitations above apply.
+
 ## Reproduce
 
 With the upstream grader and data at the exact blob versions below:

@@ -115,7 +115,7 @@ int main(void){
     check(c,"Generate a summary of the following passage: Dogs can run. Cats can sleep. Birds fly. Dogs are animals.","Dogs can run.",true);
     check(c,"Rewrite the following: Alice gave Bob a book. Bob bought an apple.","Alice gave Bob a book",true);
     check(c,"Write a story about a dragon.","dragon",true);
-    check(c,"Write an overview of the generator in exactly 400 words.","output constraints",false);
+    check(c,"Write an overview of the generator in exactly 400 words.","constraints not fully satisfied",false);
     check(c,"What’s the capital of France?","Paris",true);
     /* General rule application, multi-variable joins, explicit negation,
        query projection, scope isolation, dynamic predicates. */
@@ -150,12 +150,24 @@ int main(void){
     check(c,"Write a story about a fox who wants to explore a forest.","recorded",true);
     check(c,"Write a story about a keeper who wants to protect a vase.","protected",true);
     check(c,"ドラゴンが古い鍵を探す物語を書いて","古い鍵",true);
-    check(c,"Write a story about a dragon in exactly 500 words.","output constraints",false);
+    check(c,"Write a story about a dragon in exactly 500 words.","constraints not fully satisfied",false);
     /* Independent state planner with novel state masks, not narrative-specific. */
     MdPlanAction actions[]={{1,0,2,0,41},{2,0,4,1,42},{4,0,8,2,43}};MdPlanPath path={0};
     assert(plan_solve(1,8,1,actions,3,&path)&&path.found&&path.count==3);
     assert(path.actions[0]==41&&path.actions[2]==43&&path.states[3]==12);
     assert(plan_solve(0,8,0,actions,3,&path)&&!path.found&&!path.exhausted);
+    /* Independent output contract: content first, formatting second and
+       separate actual judgment of constraints. */
+    check(c,"Write a story about an owl. Use exactly two paragraphs.","owl",true);
+    check(c,"Write a short story about a dragon in exactly 3 sentences.","dragon",true);
+    check(c,"Write a short story about a dragon in exactly 7 sentences.","constraints not fully satisfied",false);
+    check(c,"What is the capital of France? Respond in JSON.","\"answer\"",true);
+    check(c,"What is the capital of France? End with \"Done.\".","Done.",true);
+    check(c,"What is the capital of France? Include the word \"Saturn\".","constraints not fully satisfied",false);
+    check(c,"Write a story about an owl. Use exactly 2 paragraphs. Use exactly 3 paragraphs.","contradictory",false);
+    check(c,"What is the capital of France? Use exactly 0 words.","constraints not fully satisfied",false);
+    check(c,"What is the capital of France? Respond in JSON. Do not use any commas.","\"answer\"",true);
+    check(c,"さっき何を聞いた？","Respond in JSON. Do not use any commas.",true);
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);
