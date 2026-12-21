@@ -7,7 +7,7 @@
 | Rust BETA · frozen 2026-11-29 JST | [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29) · workspace `0.7.0-alpha.11` · [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) |
 | Python Beta 1 · original frozen distribution | `minidora-notnn==0.6.0b1` · [install and run](#install-and-run) · [release manifest](RELEASE_MANIFEST.json) |
 | Legacy C17 BETA · frozen 2026-12-21 JST | [Fixed implementation snapshot](https://github.com/gatchimuchio/MINIDORA-BETA/tree/cc40186146366d5724699817dda61dc4a0a582ab/c) · [legacy C17 documentation](c/README.md) |
-| New C BETA · under development | [C port source and progress](c-beta/README.md) · Python Beta 1 at the exact nano-dora dependency commit `fe5822de63644bdaea9208a98046f71684dffae2`. P01–P02 partial port measured against Python; target GPT-4-level natural-language chat not achieved or measured. |
+| New C BETA · under development | [C port source and progress](c-beta/README.md) · Python Beta 1 at the exact nano-dora dependency commit `fe5822de63644bdaea9208a98046f71684dffae2`. P01–P05 partial port measured against Python; target GPT-4-level natural-language chat not achieved or measured. |
 
 The owner froze the legacy C17 construction on 2026-12-21 JST with incomplete stages and no overall beta acceptance. The existing `c/` tree is retained without implementation changes; its fixed recovery point is `cc40186146366d5724699817dda61dc4a0a582ab`. The successor uses a separate `c-beta/` path and does not inherit the legacy C17 acceptance status.
 

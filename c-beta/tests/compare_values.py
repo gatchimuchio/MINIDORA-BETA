@@ -84,20 +84,24 @@ def value(depth=0):
     if k==3:return {scalar():value(depth+1) for _ in range(rng.randrange(5))}
     if k==4:return Sample(value(depth+1),value(depth+1),rng.randrange(1000))
     return Contract()
-checks=0
-for v in [None,True,False,0,-0.0,0.0,5e-324,-5e-324,1.0,2.0,1.7976931348623157e308,'\0','\u2028',Choice.A,Sample(1,'語'),Contract()]+[value() for _ in range(2500)]:
-    c=cv(v);out=C.c_void_p();h=C.create_string_buffer(65)
-    assert lib.md_normalize_value(C.byref(c),C.byref(out))==0
-    actual=C.string_at(out).decode();c_free(out)
-    expected=json.dumps(正規化(v),ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
-    assert actual==expected,(v,actual,expected)
-    assert lib.md_value_signature(C.byref(c),h)==0 and h.value.decode()==署名(v)
-    try: 不変値(v);immutable=True
-    except TypeError: immutable=False
-    assert lib.md_immutable_value(C.byref(c))==immutable
-    checks+=1
-print('canonical value / signature / immutable differential:',checks,'each')
-for n in [0,1,55,56,63,64,65,127,128,129]+[rng.randrange(4096) for _ in range(300)]:
-    b=rng.randbytes(n);a=(C.c_ubyte*n)(*b);h=C.create_string_buffer(65)
-    assert lib.md_sha256(a,n,h)==0 and h.value.decode()==hashlib.sha256(b).hexdigest()
-print('SHA-256 differential: 310')
+def run_value_tests():
+    checks=0
+    for v in [None,True,False,0,-0.0,0.0,5e-324,-5e-324,1.0,2.0,1.7976931348623157e308,'\0','\u2028',Choice.A,Sample(1,'語'),Contract()]+[value() for _ in range(2500)]:
+        c=cv(v);out=C.c_void_p();h=C.create_string_buffer(65)
+        assert lib.md_normalize_value(C.byref(c),C.byref(out))==0
+        actual=C.string_at(out).decode();c_free(out)
+        expected=json.dumps(正規化(v),ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
+        assert actual==expected,(v,actual,expected)
+        assert lib.md_value_signature(C.byref(c),h)==0 and h.value.decode()==署名(v)
+        try: 不変値(v);immutable=True
+        except TypeError: immutable=False
+        assert lib.md_immutable_value(C.byref(c))==immutable
+        checks+=1
+    print('canonical value / signature / immutable differential:',checks,'each')
+    for n in [0,1,55,56,63,64,65,127,128,129]+[rng.randrange(4096) for _ in range(300)]:
+        b=rng.randbytes(n);a=(C.c_ubyte*n)(*b);h=C.create_string_buffer(65)
+        assert lib.md_sha256(a,n,h)==0 and h.value.decode()==hashlib.sha256(b).hexdigest()
+    print('SHA-256 differential: 310')
+
+if __name__ == "__main__":
+    run_value_tests()
