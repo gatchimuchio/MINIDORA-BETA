@@ -68,6 +68,29 @@ instruction following. Further work must address the content and
 instruction-composition mechanisms rather than optimizing these format
 checker scores. No independent broad semantic acceptance exists.
 
+## Third observation: relational reasoning, state planning and retrieval
+
+Baseline before this round: `6e826a7b3af9a6a81fcc9572923f5fd76739b871`.
+Added scoped multi-relation inference, grounded proof realization,
+fictional state-plan generation and source-relation extraction, then
+re-executed all 541 unchanged prompts using the same offline configuration
+and the same dependency-independent 344-prompt subset.
+
+| Metric | Previous C | Current C | Published GPT-4 |
+|---|---:|---:|---:|
+| Strict prompt | 43/344 | 43/344 (12.50%) | 282/344 |
+| Strict instruction | 94/473 | 94/473 (19.87%) | 407/473 |
+| Loose prompt | 45/344 | 45/344 (13.08%) | 289/344 |
+| Loose instruction | 99/473 | 99/473 (20.93%) | 416/473 |
+
+Runtime errors: 0/541; internal closure 27/541 (previous 26/541).
+The integration suite passed 177 dialogue turns, including novel relation
+names, conjunctive rules, false joins, conflict, scope and narrative
+goal plans, plus independent state-planner and retrieval-source fixtures.
+These are not an independent general conversation acceptance test.
+The new modules did **not improve IFEval format-compliance scores**. The
+evidence does not establish GPT-4-level natural language quality.
+
 ## Reproduce
 
 With the upstream grader and data at the exact blob versions below:

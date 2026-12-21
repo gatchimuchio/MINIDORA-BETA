@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "../src/chat_internal.h"
 #include <assert.h>
+#include "../src/chat_plan.h"
 static int cases;
 static void check(MdChat *c,const char *input,const char *expected,bool resolved){
     MdChatReply r={0};
@@ -113,9 +114,48 @@ int main(void){
     check(c,"Write an article about the unknown concept Q with generator notes.","specific topic",false);
     check(c,"Generate a summary of the following passage: Dogs can run. Cats can sleep. Birds fly. Dogs are animals.","Dogs can run.",true);
     check(c,"Rewrite the following: Alice gave Bob a book. Bob bought an apple.","Alice gave Bob a book",true);
-    check(c,"Write a story about a dragon.","cannot yet generate",false);
+    check(c,"Write a story about a dragon.","dragon",true);
     check(c,"Write an overview of the generator in exactly 400 words.","output constraints",false);
     check(c,"What’s the capital of France?","Paris",true);
+    /* General rule application, multi-variable joins, explicit negation,
+       query projection, scope isolation, dynamic predicates. */
+    check(c,"Premises: Alice owns Box. Box is a fragile object. If X owns Y and Y is a fragile object, then X checks Y. Does Alice check Box?","Alice checks Box.",true);
+    check(c,"Under the same premises, Who checks Box?","Alice",true);
+    check(c,"Under the same premises, Does Alice check Crate?","Lack of proof",false);
+    check(c,"Premises: Rhea owns Box. Box is a fragile object. If someone owns something and that thing is a fragile object, then that person checks that object.","retained",true);
+    check(c,"Under the same premises, Does Rhea check Box?","Rhea checks Box.",true);
+    check(c,"Under the same premises, Does Alice check Box?","Lack of proof",false);
+    check(c,"Alice owns Box. Box is a fragile object. If X owns Y and Y is a fragile object, then X checks Y. Does Alice check Box?","Alice checks Box.",true);
+    check(c,"前提: 太郎は花子の親である。花子は健の親である。もしXはYの親であるかつYはZの親であるなら、XはZの祖父母である。太郎は健の祖父母ですか？","太郎は健の祖父母である",true);
+    check(c,"Premises: Key is inside Bag. Bag is inside Room. Is Key inside Room?","Key is inside Room.",true);
+    check(c,"Under the same premises, Where is Key?","Room",true);
+    check(c,"Under the same premises, Is Room inside Key?","Lack of proof",false);
+    check(c,"前提: 鍵は箱の中にある。箱は棚の中にある。鍵は棚の中にありますか？","鍵は棚の中にある",true);
+    check(c,"Premises: A is the owner of B. B is the owner of C. Is A the owner of C?","Lack of proof",false);
+    check(c,"Premises: Alpha is the guardian of Beta. Alpha is not the guardian of Beta. Is Alpha the guardian of Beta?","premises conflict",false);
+    check(c,"Under the same premises, Who is the guardian of Beta?","conflicting",false);
+    check(c,"Premises: Alpha is not the guardian of Beta. Is Alpha the guardian of Beta?","Alpha is not the guardian of Beta.",true);
+    check(c,"Premises: A owns B. If X owns Y, then Z checks Y. Does A check B?","could not bind",false);
+    check(c,"Premises: A owns B. If X owns Y or X checks Y, then X repairs Y. Does A repair B?","could not bind",false);
+    check(c,"Premises: A owns B. C is a fragile object. If X owns Y and Y is a fragile object, then X checks Y. Does A check B?","Lack of proof",false);
+    for(int i=0;i<16;i++){
+        char q[1024],expect[128];
+        snprintf(q,sizeof(q),"Premises: Entity%d is the relation%d of Entity%d. Entity%d is the relation%d of Entity%d. If X is the relation%d of Y and Y is the relation%d of Z, then X is the result%d of Z. Is Entity%d the result%d of Entity%d?",i*3,i,i*3+1,i*3+1,i,i*3+2,i,i,i,i*3,i,i*3+2);
+        snprintf(expect,sizeof(expect),"Entity%d is the result%d of Entity%d.",i*3,i,i*3+2);
+        check(c,q,expect,true);
+    }
+    check(c,"Write a story about a girl named Lily who wants to repair a clock.","Lily repaired",true);
+    check(c,"Write a story about a traveler who wants to deliver a letter to Mira.","delivered",true);
+    check(c,"Write a short story about a student who wants to learn pottery.","learned",true);
+    check(c,"Write a story about a fox who wants to explore a forest.","recorded",true);
+    check(c,"Write a story about a keeper who wants to protect a vase.","protected",true);
+    check(c,"ドラゴンが古い鍵を探す物語を書いて","古い鍵",true);
+    check(c,"Write a story about a dragon in exactly 500 words.","output constraints",false);
+    /* Independent state planner with novel state masks, not narrative-specific. */
+    MdPlanAction actions[]={{1,0,2,0,41},{2,0,4,1,42},{4,0,8,2,43}};MdPlanPath path={0};
+    assert(plan_solve(1,8,1,actions,3,&path)&&path.found&&path.count==3);
+    assert(path.actions[0]==41&&path.actions[2]==43&&path.states[3]==12);
+    assert(plan_solve(0,8,0,actions,3,&path)&&!path.found&&!path.exhausted);
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);
@@ -126,6 +166,30 @@ int main(void){
     assert(r.count==1&&!strcmp(r.hits[0].title,"水")&&!strcmp(r.hits[0].snippet,"水 & 氷")&&!strcmp(r.hits[0].url,"https://ja.wikipedia.org/?curid=42"));search_results_free(&r);
     assert(web_parse_response("{\"results\":[{\"title\":\"A\",\"url\":\"https://example.org/a\",\"content\":\"B\"}]}",false,true,&r));
     assert(r.count==1&&!strcmp(r.hits[0].snippet,"B"));search_results_free(&r);
+    /* Retrieval semantics: source identity, independent conflict, partial
+       source rejection, relevance extraction and no persistence. */
+    Knowledge vocab={0};assert(kb_open(&vocab,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+    SearchResults hits={0};
+    hits.count=4;
+    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("ObjectQ's color is amber. Unrelated text.")};
+    hits.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("ObjectQ's color is cyan.")};
+    hits.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/c"),chat_dup("ObjectQ's color is green? ObjectQ's color is red...")};
+    hits.hits[3]=(SearchHit){chat_dup("D"),chat_dup("https://example.org/d"),chat_dup("ObjectZ's color is black. ObjectQ's mass is 12 kg.")};
+    RetrievalCorpus corpus={0};assert(retrieval_corpus(&vocab,&hits,&corpus)&&corpus.documents==4);
+    SemFrame f={SEM_LOOKUP,"ObjectQ","色",NULL,false};Evidence ev={0};
+    /* Color aliases come from the existing standard vocabulary. */
+    f.relation=(char*)kb_alias(&vocab,"relation","color");
+    assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==2);
+    assert(!strcmp(ev.e[0].origin,"https://example.org/a")&&!strcmp(ev.e[1].value,"cyan"));
+    MdDecisionSession ds={0};MdDecisionResult dr={0};
+    MdDecisionQuery rq={"ObjectQ",f.relation,"retrieved fixture","current",ev.e,ev.n};
+    assert(md_decide(&ds,&rq,1,&dr)==MD_OK&&!dr.closed&&dr.items[0].kind==MD_DECISION_CONFLICT);
+    md_decision_result_free(&dr);md_decision_session_free(&ds);evidence_free(&ev);
+    f.relation=(char*)kb_alias(&vocab,"relation","mass");
+    assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&strstr(ev.e[0].value,"12 kg"));
+    evidence_free(&ev);
+    assert(retrieval_excerpt(&vocab,&hits.hits[3],"What is the mass of ObjectQ?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"12 kg"));
+    evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
     printf("Chat E2E: %d dialogue turns passed; 2 search response formats passed.\n",cases);
     return 0;
 }

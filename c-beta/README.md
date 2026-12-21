@@ -107,7 +107,7 @@ The dialogue package connects:
 - response construction from actual decision results, evidence origins and
   explicit conflict/unknown output.
 
-The initial editable TSV files have 343 typed facts and 594 vocabulary/alias
+The initial editable TSV files have 343 typed facts and 609 vocabulary/alias
 records. These are a limited manually edited seed, not an adequate world
 knowledge corpus. Additional facts and aliases may be loaded without
 changing the C code. Persistent memory uses only explicit remember/forget
@@ -161,6 +161,10 @@ states. Independent C modules extend the dialogue path:
 | `chat_explain.c` | Coordinate-based explanation plan and evidence-controlled grouping, contrast and formatting |
 | `chat_compose.c` | Explicit email, report and prose requests: rhetorical slots from user-supplied content and bounded surface generation |
 | `chat_request.c` | Independently interpret explicit document, summary and source-reconstruction requests, separate instructions from payload, verify known topic, select layout and withhold closure for recognized unsupported constraints |
+| `chat_relation.c` | Interned, scoped relations and rule variables; multi-premise unification, range-restricted derivation, positive/negative evidence, query projection and grounded proof realization |
+| `chat_plan.c` | Domain-independent finite state transition search with explicit action preconditions/effects and verified plan trace |
+| `chat_narrative.c` | Explicit fictional goal planning and role-based sentence generation, with isolated fictional state |
+| `chat_retrieve.c` | Source-scoped extraction of explicit relations from search snippets, candidate conflict preservation and relevance-ranked excerpts |
 
 Independent mixed read-only questions are dispatched separately in one
 conversation turn, without splitting quoted text, source passages or memory
@@ -188,16 +192,26 @@ Explanatory requests plan evidence coordinates from the actual knowledge
 schema. Draft requests with a text payload construct a document from its
 rhetorical roles, without sending it or inventing factual content.
 
-The supplied C integration tests cover **135 natural-language turns**
-(including 44 generated fresh-symbol cases), two search response formats
+Examples of relation and generation paths:
+
+- `Premises: Alice owns Box. Box is a fragile object. If X owns Y and Y is a fragile object, then X checks Y. Does Alice check Box?`
+- `Under the same premises, Who checks Box?`
+- `前提: 鍵は箱の中にある。箱は棚の中にある。鍵は棚の中にありますか？`
+- `Write a story about a girl named Lily who wants to repair a clock.`
+- `ドラゴンが古い鍵を探す物語を書いて`
+
+The supplied C integration tests cover **177 natural-language turns**
+(including 60 generated fresh-symbol cases), two search response formats
 and three prior native tests. The prior 98-turn suite remains passing.
 These tests demonstrate bounded paths, not unrestricted language ability.
 The separate external evaluation recorded in [EVALUATION.md](EVALUATION.md)
 executes 541 public IFEval prompts and compares 344 whole prompts under
 the same dependency-independent official scoring procedure. Strict
 prompt passes: current C BETA 43/344 versus published GPT-4 282/344.
-Processing errors on 541 prompts: 11 at the prior checkpoint, 0 in the
-latest observation; loose prompt score decreased from 49/344 to 45/344.
+Processing errors on 541 prompts: 11 at the first checkpoint, 0 in the
+latest observation; loose prompt score is 45/344. The relational and narrative
+checkpoint retains the same strict and loose instruction-following scores as
+the previous checkpoint.
 The evaluation is partial; formal instruction compliance is not semantic
 correctness.
 
@@ -208,6 +222,14 @@ constructions, and no universal translation or unrestricted generation
 is implemented. Text drafting is limited to supplied content and
 supported rhetorical roles; topic-based documents use known entities only.
 Source rewriting is bounded and mainly structural, not general paraphrasing.
+Relational deduction supports explicit conjunctive range-restricted rules
+(up to four antecedents, 32 rules, 256 facts, bounded search); no arbitrary
+modal, temporal or disjunctive logic. The six fictional goal classes use
+a deterministic state planner rather than stored completed stories; style,
+dialogue, plot complexity and vocabulary remain limited. Fiction is never
+written to factual memory. Search extraction covers explicit property
+relations only; source claims remain unverified and live retrieval is
+not verified in this environment.
 Output constraints remain incomplete. Live search and Windows execution remain
 unverified. Full public instruction-following, independent general
 dialogue assessment, open-ended discourse, wider knowledge, reasoning

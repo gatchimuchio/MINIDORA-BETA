@@ -36,6 +36,7 @@ bool logic_render(ChatBuf *b,const LogicTask *t,const Evidence *e,const MdDecisi
 typedef struct {Knowledge facts;char *question;size_t parsed,skipped;bool handled;} PassageTask;
 bool passage_parse(const Knowledge *vocabulary,const char *input,PassageTask *task);
 void passage_free(PassageTask *task);
+bool passage_fact(const Knowledge *vocabulary,Knowledge *out,const char *raw);
 /* Quotation-aware sentence separation. Caller must not split text payloads. */
 size_t lang_sentences(const char *text,char **parts,size_t cap);
 #endif

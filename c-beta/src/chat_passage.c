@@ -7,7 +7,7 @@ static const char *find_ci(const char *s,const char *p){for(;*s;s++)if(at(s,p))r
 static bool suffix(char *s,const char *p){size_t n=strlen(s),m=strlen(p);if(n<m||!at(s+n-m,p))return false;s[n-m]=0;return true;}
 static void trim(char *s){char *t=chat_trim(s);if(t){memmove(s,t,strlen(t)+1);free(t);}}
 static void strip_article(char *s){if(at(s,"the ")){memmove(s,s+4,strlen(s+4)+1);trim(s);}}
-static bool parse_fact(const Knowledge *k,Knowledge *out,const char *raw){
+bool passage_fact(const Knowledge *k,Knowledge *out,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;
     const char *const punct[]={"。","！",".","!"};for(size_t i=0;i<4;i++)if(suffix(s,punct[i]))break;
     char *a=NULL,*r=NULL,*v=NULL;
@@ -58,7 +58,7 @@ bool passage_parse(const Knowledge *k,const char *input,PassageTask *t){
     if(!body||!t->question){free(body);passage_free(t);return false;}
     char *parts[64]={0};size_t n=lang_sentences(body,parts,64);if(!n&&*body)t->skipped=1;free(body);
     for(size_t i=0;i<n;i++){
-        if(parse_fact(k,&t->facts,parts[i]))t->parsed++;else t->skipped++;
+        if(passage_fact(k,&t->facts,parts[i]))t->parsed++;else t->skipped++;
         free(parts[i]);
     }
     return true;

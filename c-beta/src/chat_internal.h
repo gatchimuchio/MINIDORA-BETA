@@ -66,12 +66,16 @@ bool web_search(const char *query,const char *endpoint,SearchResults *r);
 #include "chat_event.h"
 #include "chat_discourse.h"
 #include "chat_request.h"
+#include "chat_relation.h"
+#include "chat_narrative.h"
+#include "chat_retrieve.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;
     MdDecisionSession decision;
     SemFocus focus;
     LogicTask premise_context;
+    RelTask relation_context;
     EventGraph events;
     char *last_topic,*last_relation,*last_input,*last_answer;
     bool web_enabled;

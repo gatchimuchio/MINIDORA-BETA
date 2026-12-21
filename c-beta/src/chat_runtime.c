@@ -39,14 +39,33 @@ static bool search_work(MdChat *c,Work *w,const char *text,bool en,ChatBuf *noti
     if(c->web_enabled){
         SearchResults results={0};
         if(web_search(text,c->search_endpoint,&results)){
-            for(size_t i=0;i<results.count;i++){
-                char key[40];snprintf(key,sizeof(key),"検索資料%zu",i+1);Evidence *e=coordinate(w,key,"検索抜粋");
-                ChatBuf b={0};cb_fmt(&b,"%s: %s",results.hits[i].title,results.hits[i].snippet);char *doc=cb_take(&b);
-                bool ok=e&&doc&&evidence_add(e,doc,results.hits[i].url,doc,"retrieved-v1");free(doc);
-                if(!ok){search_results_free(&results);return false;}
+            RetrievalCorpus corpus={0};SemPlan plan={0};SemFocus empty={0};
+            bool ok=retrieval_corpus(&c->knowledge,&results,&corpus)&&sem_parse(&c->knowledge,text,&empty,&plan);
+            bool matched=false;
+            if(ok&&plan.handled&&!plan.ambiguous){
+                for(size_t i=0;i<plan.count&&ok;i++){
+                    const SemFrame *f=&plan.frames[i];if(f->op==SEM_REVERSE)continue;
+                    bool duplicate=false;for(size_t j=0;j<w->n;j++)if(chat_equal(w->subjects[j],f->subject)&&chat_equal(w->relations[j],f->relation))duplicate=true;
+                    if(duplicate)continue;
+                    Evidence *e=coordinate(w,f->subject,f->relation);
+                    ok=e&&retrieval_claims(&corpus,f,e);
+                    if(ok&&e->n)matched=true;
+                }
+            }
+            sem_plan_free(&plan);retrieval_free(&corpus);
+            if(ok&&!matched){
+                work_free(w);*w=(Work){0};
+                for(size_t i=0;i<results.count&&ok;i++){
+                    char key[40];snprintf(key,sizeof(key),"検索資料%zu",i+1);Evidence *e=coordinate(w,key,"関連抜粋");
+                    ok=e&&retrieval_excerpt(&c->knowledge,&results.hits[i],text,e);
+                }
             }
             search_results_free(&results);
-            if(w->n){cb_add(notice,tr(en,"検索で取得した資料（内容の真偽は未確定）:\n","Retrieved sources (claims not independently verified):\n"));return true;}
+            if(!ok)return false;
+            if(w->n){
+                cb_add(notice,matched?tr(en,"検索で取得した明示関係（資料の主張・外部真偽は未確定）:\n","Explicit relations extracted from sources (source claims; truth not independently verified):\n"):tr(en,"検索資料の関連抜粋（要求された関係は直接確認できません）:\n","Relevant excerpts (the requested relation was not directly established):\n"));
+                return true;
+            }
         }else{cb_fmt(notice,"%s %s\n",tr(en,"ネット検索失敗:","Network search failed:"),results.error);}
         search_results_free(&results);
     }else cb_add(notice,tr(en,"ネット検索は無効です。\n","Web search is disabled.\n"));
@@ -62,7 +81,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);event_graph_free(&c->events);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -133,6 +152,14 @@ static bool logic_turn(MdChat *c,LogicTask *task,const char *input,MdChatReply *
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"提示前提","命題の導出");
     bool ok=e&&logic_evidence(task,e)&&decide(c,&w,&d);
     if(ok){reply->resolved=d.closed&&task->valid;reply->decision_actions=d.actions;ok=logic_render(&b,task,e,&d.items[0]);}
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
+    if(ok){if(record)history_add(c,input,reply->text);}else md_chat_reply_free(reply);
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
+static bool relation_turn(MdChat *c,RelTask *t,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"提示前提","関係条件の導出");
+    bool ok=e&&relation_evidence(t,e)&&decide(c,&w,&d);
+    if(ok){reply->resolved=d.closed&&t->valid&&!t->exhausted&&!t->answer_conflict;reply->decision_actions=d.actions;ok=relation_render(&b,&c->knowledge,t,e,&d.items[0]);}
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
     if(ok){if(record)history_add(c,input,reply->text);}else md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);return ok;
@@ -215,6 +242,22 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&translation);md_decision_result_free(&td);
     if(!trans_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
+    Work story={0};MdDecisionResult sd={0};bool unsupported_story=false;
+    Evidence *se=coordinate(&story,"利用者要求","創作の状態計画");
+    bool story_ok=se&&narrative_text(&c->knowledge,input,&handled,&unsupported_story,se);
+    if(handled&&story_ok){
+        story_ok=decide(c,&story,&sd);
+        if(story_ok){ChatBuf sb={0};
+            if(sd.closed&&sd.items[0].value_count)cb_add(&sb,sd.items[0].values[0]);
+            else if(unsupported_story)cb_add(&sb,chat_is_english(input)?"That story's goal or output constraints are not yet fully supported.":"指定の創作目的または出力条件にはまだ完全対応していません。");
+            else cb_add(&sb,chat_is_english(input)?"Please specify a story protagonist or theme.":"物語の主人公または主題を指定してください。");
+            reply->text=cb_take(&sb);reply->resolved=sd.closed;reply->decision_actions=sd.actions;story_ok=reply->text!=NULL;
+            if(story_ok&&record)history_add(c,input,reply->text);
+        }
+    }
+    work_free(&story);md_decision_result_free(&sd);
+    if(!story_ok){md_chat_reply_free(reply);return false;}
+    if(handled)return true;
     Work drafting={0};MdDecisionResult dd={0};
     Evidence *de=coordinate(&drafting,"利用者要求","文面構成");
     bool draft_ok=de&&compose_text(&c->knowledge,input,c->last_answer,&handled,de);
@@ -246,9 +289,16 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     ChatQuery q={0};if(!language_parse(&c->knowledge,input,c->last_topic,c->last_relation,&q))return false;
     bool payload=q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET||q.intent==CHAT_SUMMARIZE||q.intent==CHAT_SEARCH;
     if(!payload){
+        RelTask rt={0};
+        if(!relation_parse(&c->knowledge,input,&c->relation_context,&rt)){query_free(&q);return false;}
+        if(rt.handled){bool ok=relation_turn(c,&rt,input,reply,record);
+            if(ok&&rt.valid&&!rt.exhausted){relation_free(&c->relation_context);logic_free(&c->premise_context);c->relation_context=rt;rt=(RelTask){0};}
+            else if(ok&&!rt.continuation){relation_free(&c->relation_context);logic_free(&c->premise_context);}
+            relation_free(&rt);query_free(&q);return ok;}
+        relation_free(&rt);
         LogicTask task={0};if(!logic_parse(&c->knowledge,input,&c->premise_context,&task)){query_free(&q);return false;}
         if(task.handled){bool ok=logic_turn(c,&task,input,reply,record);
-            if(ok&&task.valid){logic_free(&c->premise_context);c->premise_context=task;task=(LogicTask){0};}
+            if(ok&&task.valid){logic_free(&c->premise_context);relation_free(&c->relation_context);c->premise_context=task;task=(LogicTask){0};}
             logic_free(&task);query_free(&q);return ok;}
         logic_free(&task);
         EventPlan event={0};

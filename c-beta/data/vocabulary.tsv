@@ -594,3 +594,19 @@ entity	リンゴ	りんご
 entity	わたし	私
 entity	僕	私
 entity	あたし	私
+# Independent relation vocabulary; entity names remain open, not answer keys.
+rel-term-en	parent	parent
+rel-term-ja	親	parent
+rel-term-en	grandparent	grandparent
+rel-term-ja	祖父母	grandparent
+rel-term-en	guardian	guardian
+rel-term-ja	保護者	guardian
+rel-term-en	owner	owner
+rel-term-ja	所有者	owner
+rel-term-en	manager	manager
+rel-term-ja	管理者	manager
+rel-term-en	dependency	dependency
+rel-term-ja	依存先	dependency
+verb-ja-v5	守る	protect
+verb-en	protect	protect
+verb-en-past	protected	protect
