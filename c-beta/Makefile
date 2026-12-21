@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS ?= -O2 -std=c17 -Wall -Wextra -Wpedantic -Werror
 CPPFLAGS ?= -Iinclude
-WEB ?= $(shell pkg-config --exists libcurl 2>/dev/null && echo 1 || echo 0)
+WEB ?= 1
 ifeq ($(WEB),1)
 CPPFLAGS += -DMD_WITH_CURL $(shell pkg-config --cflags libcurl)
 WEBLIBS = $(shell pkg-config --libs libcurl)

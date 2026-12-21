@@ -102,8 +102,9 @@ The dialogue package connects:
 - arithmetic with operator precedence and dimension-checked unit conversion;
 - extractive summarization, previous-turn context, explicitly registered
   session or persistent memory, user-requested memory deletion;
-- optional HTTPS search (Wikipedia search API by default or a configured
-  SearXNG JSON endpoint); source excerpts remain retrieved statements;
+- standard HTTPS retrieval for missing public factual coordinates (Wikipedia
+  full introduction extracts by default, or a configured SearXNG general web
+  search JSON endpoint); source passages remain retrieved statements;
 - response construction from actual decision results, evidence origins and
   explicit conflict/unknown output.
 
@@ -111,8 +112,13 @@ The initial editable TSV files have 343 typed facts and 609 vocabulary/alias
 records. These are a limited manually edited seed, not an adequate world
 knowledge corpus. Additional facts and aliases may be loaded without
 changing the C code. Persistent memory uses only explicit remember/forget
-instructions. `--web` opts into transmitting search text to the configured
-provider; no LLM, pretrained neural model, or Python runtime is used.
+instructions. Network-enabled CLI builds retrieve public factual coordinates by
+default when local evidence is missing or freshness is requested. Only the
+current query/coordinate is sent to the configured provider; history and memory
+values are not appended. Private markers and user-memory subjects suppress
+automatic retrieval, but this heuristic is not a general confidential-data
+classifier. Use `--offline` for confidential work. No LLM, pretrained neural model,
+or Python runtime is used.
 
 ### Run
 
@@ -121,7 +127,10 @@ make -C c-beta
 ./c-beta/build/minidora-chat --trace
 ./c-beta/build/minidora-chat --once '発電機と電動機の違いは？'
 ./c-beta/build/minidora-chat --memory ./my-memory.tsv
-./c-beta/build/minidora-chat --web --once '検索: 光合成'
+./c-beta/build/minidora-chat --trace --once 'アイスランドの首都は？'
+./c-beta/build/minidora-chat --offline --once 'アイスランドの首都は？'
+# General web search, using your own configured SearXNG HTTPS JSON endpoint:
+MINIDORA_SEARCH_ENDPOINT=https://your-search-host.example/search ./c-beta/build/minidora-chat --trace
 ```
 
 Examples of natural input (not fixed test-answer keys):
@@ -129,12 +138,27 @@ Examples of natural input (not fixed test-answer keys):
 `3kmは何m？`, `覚えて: 私の好きな色は青`,
 `私の好きな色は何？`, `忘れて: 私の好きな色`.
 `--plain` reads one message per line from standard input, and emits responses
-to standard output. `--trace` writes decision closure/action counts to standard
-error. Use `/exit` to leave an interactive session.
+to standard output. `--trace` writes decision closure/action counts and per-turn web
+request/source/failure counts to standard error. Use `/exit` to leave an interactive session.
 
-For optional search, build with `make -C c-beta clean` then
-`make -C c-beta WEB=1` (libcurl development package and pkg-config required).
-The offline build uses `WEB=0`. Linux/GCC and Windows/MSVC offline C17 builds and tests have passed in [GitHub Actions run 50884324249](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50884324249) at commit `2ec16b99307d9ba859e151cb50c18f3c7d8977c1`. Use CMake with a UTF-8-capable compiler:
+The default build `make -C c-beta` uses `WEB=1` (libcurl development package
+and pkg-config required); CMake defaults to `MD_WEB=ON`. Use `WEB=0` or
+`MD_WEB=OFF` for an offline-only binary; the network-enabled binary also accepts
+`--offline`. `--web` remains available for explicit enabling.
+Set `MINIDORA_SEARCH_ENDPOINT` or `--search-endpoint HTTPS_URL` for SearXNG
+with JSON enabled. The built-in provider is encyclopedic, not a general web
+index; SearXNG's configured engines supply broader searches. The Wikimedia path
+retrieves article introductions rather than just result snippets; SearXNG
+supplies its returned excerpts. Missing, conflicting, failed, or insufficient
+sources must not become verified facts. Freshness-sensitive requests are held
+unresolved unless the needed temporal evidence is established (currently no
+general timestamp verification). Up to four automatic searches per turn, five
+sources per search, bounded HTTPS and TLS verification. No arbitrary automatic
+following of external URLs.
+The independent online verification workflow checks real HTTPS retrieval and
+ordinary natural-language routing. The published IFEval comparison stays
+explicitly offline so scores remain comparable.
+ Linux/GCC and Windows/MSVC offline C17 builds and tests have passed in [GitHub Actions run 50884324249](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50884324249) at commit `2ec16b99307d9ba859e151cb50c18f3c7d8977c1`. Use CMake with a UTF-8-capable compiler:
 ```sh
 cmake -S c-beta -B c-beta/build-cmake -DMD_WEB=OFF
 cmake --build c-beta/build-cmake --config Release

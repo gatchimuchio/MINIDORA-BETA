@@ -48,29 +48,32 @@ static bool field(Json *j,const char *name,Json *out){
     }while(eat(j,','));return false;
 }
 static char *get_str(Json j,const char *name){Json v;if(!field(&j,name,&v))return NULL;return json_string(&v);}
-static char *clean_html(const char *s){
+static char *clean_text(const char *s,bool html){
     ChatBuf b={0};bool tag=false;for(size_t i=0;s[i];i++){
-        if(s[i]=='<'){tag=true;continue;}if(tag){if(s[i]=='>')tag=false;continue;}
-        if(s[i]=='&'){const char *es[]={"&amp;","&lt;","&gt;","&quot;","&#39;","&nbsp;"};const char *vs[]={"&","<",">","\"","'"," "};bool done=false;
+        if(html&&s[i]=='<'){tag=true;continue;}if(tag){if(s[i]=='>')tag=false;continue;}
+        if(html&&s[i]=='&'){const char *es[]={"&amp;","&lt;","&gt;","&quot;","&#39;","&nbsp;"};const char *vs[]={"&","<",">","\"","'"," "};bool done=false;
             for(size_t z=0;z<6;z++)if(!strncmp(s+i,es[z],strlen(es[z]))){cb_add(&b,vs[z]);i+=strlen(es[z])-1;done=true;break;}
             if(done)continue;
         }unsigned char c=(unsigned char)s[i];char x=(c<32||c==127)?' ':(char)c;cb_addn(&b,&x,1);
-        if(b.n>=1500){while(b.n&&((unsigned char)b.s[b.n-1]&0xc0)==0x80)b.n--;if(b.n&&(unsigned char)b.s[b.n-1]>=0xc0)b.n--;b.s[b.n]=0;break;}
+        if(b.n>=12000){while(b.n&&((unsigned char)b.s[b.n-1]&0xc0)==0x80)b.n--;if(b.n&&(unsigned char)b.s[b.n-1]>=0xc0)b.n--;b.s[b.n]=0;cb_add(&b," …");break;}
     }return cb_take(&b);
 }
 void search_results_free(SearchResults *r){for(size_t i=0;i<r->count;i++){free(r->hits[i].title);free(r->hits[i].snippet);free(r->hits[i].url);}*r=(SearchResults){0};}
 bool web_parse_response(const char *body,bool wiki,bool eng,SearchResults *r){
     Json root={body,body+strlen(body),0},list,tmp;
-    if(wiki){if(!field(&root,"query",&tmp)||!field(&tmp,"search",&list))return false;}
+    bool passage=false;
+    if(wiki){Json check=root;if(!field(&check,"query",&tmp)){Json done;return field(&root,"batchcomplete",&done);}
+        Json q=tmp;passage=field(&q,"pages",&list);
+        if(!passage&&!field(&tmp,"search",&list))return false;}
     else if(!field(&root,"results",&list))return false;
     if(!eat(&list,'['))return false;
     ws(&list);if(eat(&list,']'))return true;
     do{
-        Json item=list;char *title=get_str(item,"title"),*snippet=get_str(item,wiki?"snippet":"content"),*url=NULL;
+        Json item=list;char *title=get_str(item,"title"),*snippet=get_str(item,passage?"extract":wiki?"snippet":"content"),*url=NULL;
         if(wiki){Json id;if(field(&item,"pageid",&id)){ws(&id);const char *p=id.p;while(id.p<id.end&&isdigit((unsigned char)*id.p))id.p++;if(id.p>p&&id.p-p<20){ChatBuf b={0};cb_fmt(&b,"https://%s.wikipedia.org/?curid=",eng?"en":"ja");cb_addn(&b,p,(size_t)(id.p-p));url=cb_take(&b);}}}
         else url=get_str(item,"url");
         if(title&&snippet&&url&&(!strncmp(url,"https://",8)||!strncmp(url,"http://",7))&&strlen(url)<2048&&strlen(title)<1024&&!strpbrk(url,"\r\n\t")){
-            char *clean=clean_html(snippet),*ct=clean_html(title);
+            char *clean=clean_text(snippet,!passage),*ct=clean_text(title,!passage);
             if(clean&&ct&&*clean&&*ct){r->hits[r->count++]=(SearchHit){ct,url,clean};url=NULL;}else{free(clean);free(ct);}
         }free(title);free(snippet);free(url);
         if(!skip_value(&list))return false;
@@ -93,13 +96,14 @@ bool web_search(const char *query,const char *endpoint,SearchResults *r){
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK)return false;
     CURL *c=curl_easy_init();if(!c){curl_global_cleanup();return false;}
     char *encoded=curl_easy_escape(c,query,0);ChatBuf u={0},b={0};bool eng=chat_is_english(query),wiki=!endpoint;
-    if(encoded){if(wiki)cb_fmt(&u,"https://%s.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=%s",eng?"en":"ja",encoded);
+    if(encoded){if(wiki)cb_fmt(&u,"https://%s.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=5&prop=extracts&exintro=1&explaintext=1&exlimit=5&format=json&formatversion=2&gsrsearch=%s",eng?"en":"ja",encoded);
         else cb_fmt(&u,"%s%cformat=json&q=%s",endpoint,strchr(endpoint,'?')?'&':'?',encoded);}
     curl_free(encoded);char *url=cb_take(&u);bool ok=false;long status=0;
     if(url&&*url){
         curl_easy_setopt(c,CURLOPT_URL,url);curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,receive);curl_easy_setopt(c,CURLOPT_WRITEDATA,&b);
-        curl_easy_setopt(c,CURLOPT_USERAGENT,"MiniDora-C-Beta/0.1 (explicit user search)");curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,5L);curl_easy_setopt(c,CURLOPT_TIMEOUT,15L);
+        curl_easy_setopt(c,CURLOPT_USERAGENT,"MiniDora-C-Beta/0.2 (https://github.com/gatchimuchio/MINIDORA-BETA)");curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,5L);curl_easy_setopt(c,CURLOPT_TIMEOUT,15L);
         curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,0L);
+        curl_easy_setopt(c,CURLOPT_SSL_VERIFYPEER,1L);curl_easy_setopt(c,CURLOPT_SSL_VERIFYHOST,2L);
 #if LIBCURL_VERSION_NUM >= 0x075500
         curl_easy_setopt(c,CURLOPT_PROTOCOLS_STR,"https");
 #else
@@ -107,7 +111,15 @@ bool web_search(const char *query,const char *endpoint,SearchResults *r){
 #endif
         CURLcode rc=curl_easy_perform(c);curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);
         if(rc==CURLE_OK&&status==200&&b.s)ok=web_parse_response(b.s,wiki,eng,r);
-        if(!ok){search_results_free(r);snprintf(r->error,sizeof(r->error),"HTTP %ld; %s",status,curl_easy_strerror(rc));}
+        if(!ok){search_results_free(r);snprintf(r->error,sizeof(r->error),"HTTP %ld; %s",status,rc==CURLE_OK&&status==200?"invalid search response":curl_easy_strerror(rc));}
     }free(url);free(b.s);curl_easy_cleanup(c);curl_global_cleanup();return ok;
+#endif
+}
+
+bool web_available(void){
+#ifdef MD_WITH_CURL
+    return true;
+#else
+    return false;
 #endif
 }

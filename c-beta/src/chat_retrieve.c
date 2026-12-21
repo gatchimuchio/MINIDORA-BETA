@@ -5,9 +5,29 @@ static bool truncated(const char *s){
     return chat_contains(s,"...")||chat_contains(s,"…")||chat_contains(s,"[...]")||chat_contains(s,"［…］");
 }
 static bool uncertain(const char *s){
-    const char *const marks[]={"?","？"," if ","if ","unless "," may ","might ","probably ","allegedly ","もし","なら","かもしれ","とされる","と仮定","ではない"};
+    const char *const marks[]={"?","？"," if ","if ","unless "," may ","might ","probably ","allegedly "," not "," never "," no longer ","もし","なら","かもしれ","とされる","と仮定","ではない"};
     for(size_t i=0;i<sizeof(marks)/sizeof(*marks);i++)if(chat_contains(s,marks[i]))return true;
     return false;
+}
+/* Article title is an explicit document topic, but not a license to
+ * resolve arbitrary pronouns. Extract only a directly named subject and
+ * copular definition; parenthetical name glosses may intervene. */
+static bool titled_definition(const Knowledge *k,Knowledge *out,const SearchHit *h,const char *sentence){
+    if(!h->title||!*h->title||strlen(h->title)>256)return false;
+    size_t n=strlen(h->title);if(strlen(sentence)<=n||strncmp(sentence,h->title,n))return false;
+    const char *p=sentence+n,*value=NULL;
+    while(*p==' ')p++;
+    if(*p=='('){
+        unsigned depth=0;do{if(*p=='(')depth++;else if(*p==')')depth--;p++;}while(*p&&depth);
+        if(depth)return false;
+        while(*p==' ')p++;
+    }
+    if(!strncmp(p,"is ",3))value=p+3;
+    else if(!strncmp(p,"was ",4))return false; /* do not convert historical states to present */
+    else if(!strncmp(p,"は",3))value=p+3;
+    if(!value||!*value||uncertain(value)||truncated(value))return false;
+    if(chat_is_english(value)&&strncmp(value,"a ",2)&&strncmp(value,"an ",3)&&strncmp(value,"the ",4))return false;
+    return kb_add(out,kb_alias(k,"entity",h->title),"definition",value,false,h->url,sentence);
 }
 bool retrieval_corpus(const Knowledge *k,const SearchResults *hits,RetrievalCorpus *out){
     *out=(RetrievalCorpus){0};
@@ -20,7 +40,7 @@ bool retrieval_corpus(const Knowledge *k,const SearchResults *hits,RetrievalCorp
             Knowledge temporary={0};
             /* Search excerpts with omissions are incomplete observations,
                not full affirmative propositions. */
-            if(!truncated(sentences[j])&&!uncertain(sentences[j])&&passage_fact(k,&temporary,sentences[j])){
+            if(!truncated(sentences[j])&&!uncertain(sentences[j])&&(passage_fact(k,&temporary,sentences[j])||titled_definition(k,&temporary,h,sentences[j]))){
                 for(size_t f=0;f<temporary.count;f++){
                     const Fact *x=&temporary.facts[f];
                     if(!kb_add(&out->facts,x->subject,x->relation,x->value,false,h->url,sentences[j])){

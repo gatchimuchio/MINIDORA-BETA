@@ -1,0 +1,67 @@
+name: MiniDora C beta live WebRun
+on:
+  push:
+    paths:
+      - 'c-beta/**'
+      - '.github/workflows/minidora-c-beta-web.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build network-enabled C17 runtime and native regressions
+        run: |
+          pkg-config --exists libcurl || (sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev pkg-config)
+          make -C c-beta WEB=1 -j2 test
+      - name: Ordinary factual question retrieves external source
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p web-evidence
+          cli=./c-beta/build/minidora-chat
+          unset MINIDORA_SEARCH_ENDPOINT
+          "$cli" --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/ordinary-en.log
+          grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/ordinary-en.log
+          grep -F 'https://en.wikipedia.org/?curid=' web-evidence/ordinary-en.log
+          grep -Eiq 'Reykjav[ií]k' web-evidence/ordinary-en.log
+          "$cli" --trace --once 'アイスランドの首都は？' 2>&1 | tee web-evidence/ordinary-ja.log
+          grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/ordinary-ja.log
+          grep -F 'https://ja.wikipedia.org/?curid=' web-evidence/ordinary-ja.log
+      - name: Explicit query, network failure and isolation controls
+        shell: bash
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p web-evidence
+          cli=./c-beta/build/minidora-chat
+          unset MINIDORA_SEARCH_ENDPOINT
+          "$cli" --trace --once 'search for Ada Lovelace' 2>&1 | tee web-evidence/search.log
+          grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/search.log
+          grep -F 'https://en.wikipedia.org/?curid=' web-evidence/search.log
+          "$cli" --offline --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/offline.log
+          grep -F 'web_searches=0 web_sources=0 web_failures=0' web-evidence/offline.log
+          "$cli" --trace --once 'What is my password?' 2>&1 | tee web-evidence/private.log
+          grep -F 'web_searches=0 web_sources=0 web_failures=0' web-evidence/private.log
+          "$cli" --search-endpoint https://127.0.0.1:1/search --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/failure.log
+          grep -Eq 'resolved=false .*web_searches=1 web_sources=0 web_failures=1' web-evidence/failure.log
+      - name: Configured general web search (when endpoint is supplied)
+        if: vars.MINIDORA_SEARCH_ENDPOINT != ''
+        env:
+          MINIDORA_SEARCH_ENDPOINT: ${{ vars.MINIDORA_SEARCH_ENDPOINT }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p web-evidence
+          ./c-beta/build/minidora-chat --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/general-web.log
+          grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/general-web.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-WebRun-evidence
+          path: web-evidence/

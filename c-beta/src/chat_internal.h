@@ -62,6 +62,7 @@ typedef struct {SearchHit hits[5];size_t count;char error[160];} SearchResults;
 void search_results_free(SearchResults *r);
 bool web_parse_response(const char *body,bool wiki,bool eng,SearchResults *r);
 bool web_search(const char *query,const char *endpoint,SearchResults *r);
+bool web_available(void);
 #include "chat_semantic.h"
 #include "chat_event.h"
 #include "chat_discourse.h"
@@ -80,6 +81,7 @@ struct MdChat {
     EventGraph events;
     char *last_topic,*last_relation,*last_input,*last_answer;
     bool web_enabled;
+    size_t web_searches,web_sources,web_failures;
     char *search_endpoint;
     Turn history[32];size_t turn_count;
 };

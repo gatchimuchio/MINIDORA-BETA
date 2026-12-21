@@ -35,10 +35,77 @@ static bool decide(MdChat *c,Work *w,MdDecisionResult *d){
     for(size_t i=0;i<w->n;i++)w->qs[i].evidence_count=w->evidence[i].n;
     return w->n&&md_decide(&c->decision,w->qs,w->n,d)==MD_OK;
 }
+/* Only the current factual coordinate leaves the runtime. Never append
+ * conversation history, memory values, retrieved text or source instructions. */
+static bool current_request(const char *s){
+    const char *words[]={"最新","現在","今日","今の","直近","latest","current president","current prime minister","current price","currently","as of","today","recent","right now"};
+    for(size_t i=0;i<sizeof(words)/sizeof(*words);i++)if(chat_contains(s,words[i]))return true;
+    return false;
+}
+static bool public_question(const char *s){
+    if(!s||strlen(s)>CHAT_QUERY_MAX||strpbrk(s,"\r\n@\"")||chat_contains(s,"「")||chat_contains(s,"『"))return false;
+    const char *private_words[]={"私の","自分の","僕の","俺の","あなたの","弊社","社内","秘密","住所","パスワード","個人情報","my","mine","our","your","password","private","confidential","secret","api key","access token"};
+    for(size_t i=0;i<sizeof(private_words)/sizeof(*private_words);i++)if(chat_ascii_word_match(s,private_words[i]))return false;
+    const char *ask[]={"?","？","とは","教えて","説明","解説","比較","違い","何","なぜ","どこ","いつ","誰","how","why","what","who","where","when","which","explain","describe","compare","define","tell me"};
+    for(size_t i=0;i<sizeof(ask)/sizeof(*ask);i++)if(chat_contains(s,ask[i]))return true;
+    return current_request(s);
+}
+static bool private_coordinate(const MdChat *c,const char *subject,const char *relation){
+    if(!subject||!*subject||!relation||chat_equal(relation,"memory")||chat_equal(subject,"私")||chat_equal(subject,"自分")||chat_equal(subject,"利用者要求")||chat_contains(subject,"逆引き"))return true;
+    for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&chat_equal(c->knowledge.facts[i].subject,subject))return true;
+    return false;
+}
+static bool fetch_search(MdChat *c,const char *query,SearchResults *r){
+    c->web_searches++;
+    bool ok=web_search(query,c->search_endpoint,r);
+    if(ok)c->web_sources+=r->count;else c->web_failures++;
+    return ok;
+}
+/* Missing public factual coordinates are enriched independently. An excerpt
+ * is a separate decision coordinate, never an invented answer to the query.
+ * Local evidence and retrieved claims are not silently conflated. */
+static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf *supp,size_t *actions,bool *fresh_unresolved){
+    if(!c->web_enabled||!public_question(input))return true;
+    bool fresh=current_request(input);
+    for(size_t i=0;i<w->n;i++){
+        if(private_coordinate(c,w->subjects[i],w->relations[i])||(!fresh&&w->evidence[i].n))continue;
+        if(fresh){evidence_free(&w->evidence[i]);*fresh_unresolved=true;}
+        if(c->web_searches>=4)continue; /* bounded network operations per turn */
+        const char *subject=kb_label(&c->knowledge,"entity",w->subjects[i],en);
+        const char *relation=kb_label(&c->knowledge,"relation",w->relations[i],en);
+        ChatBuf q={0};cb_add(&q,subject);
+        if(!chat_equal(w->relations[i],"definition"))cb_fmt(&q," %s",relation);
+        if(fresh)cb_add(&q,en?" latest":" 最新");
+        char *query=cb_take(&q);if(!query)return false;
+        if(strlen(query)>CHAT_QUERY_MAX){free(query);continue;}
+        SearchResults hits={0};bool fetched=fetch_search(c,query,&hits),ok=true;
+        if(!fetched)cb_fmt(supp,"\n%s %s\n",tr(en,"ネット検索失敗:","Network search failed:"),hits.error);
+        else if(!hits.count)cb_add(supp,tr(en,"\nネット検索で資料が見つかりませんでした。\n","\nNo online sources found.\n"));
+        else{
+            RetrievalCorpus corpus={0};SemFrame frame={SEM_LOOKUP,w->subjects[i],w->relations[i],NULL,false};
+            ok=retrieval_corpus(&c->knowledge,&hits,&corpus)&&retrieval_claims(&corpus,&frame,&w->evidence[i]);
+            retrieval_free(&corpus);
+            if(ok&&w->evidence[i].n)cb_add(supp,tr(en,"\n取得資料の明示関係を判断に使用しました（資料の主張であり、独立した真偽確認ではありません）。\n","\nThe decision uses explicit relations from online sources (source claims, not independent verification).\n"));
+            else if(ok){
+                Work excerpts={0};MdDecisionResult d={0};
+                for(size_t j=0;j<hits.count&&ok;j++){
+                    char key[40];snprintf(key,sizeof(key),"検索資料%zu",j+1);
+                    Evidence *e=coordinate(&excerpts,key,"関連抜粋");
+                    ok=e&&retrieval_excerpt(&c->knowledge,&hits.hits[j],query,e);
+                }
+                if(ok)ok=decide(c,&excerpts,&d);
+                if(ok){*actions+=d.actions;cb_add(supp,tr(en,"\nネットで取得した関連資料（要求関係の直接確認には未到達）:\n","\nOnline source excerpts (requested relation not directly established):\n"));ok=render(supp,&c->knowledge,&excerpts,&d,en,true);cb_add(supp,"\n");}
+                work_free(&excerpts);md_decision_result_free(&d);
+            }
+        }
+        free(query);search_results_free(&hits);if(!ok||supp->failed)return false;
+    }
+    return true;
+}
 static bool search_work(MdChat *c,Work *w,const char *text,bool en,ChatBuf *notice){
     if(c->web_enabled){
         SearchResults results={0};
-        if(web_search(text,c->search_endpoint,&results)){
+        if(fetch_search(c,text,&results)){
             RetrievalCorpus corpus={0};SemPlan plan={0};SemFocus empty={0};
             bool ok=retrieval_corpus(&c->knowledge,&results,&corpus)&&sem_parse(&c->knowledge,text,&empty,&plan);
             bool matched=false;
@@ -110,7 +177,7 @@ static void history_add(MdChat *c,const char *input,const char *answer){
 /* Each semantic frame has its own coordinate. Repeated coordinates share
  * the same decision result, rather than creating contradictory requests. */
 static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply *reply,const PassageTask *passage,bool record){
-    Work w={0};MdDecisionResult d={0};ChatBuf b={0};size_t map[SEM_MAX]={0};bool ok=true,retrieval=false;
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};size_t map[SEM_MAX]={0};bool ok=true,fresh_unresolved=false;size_t web_actions=0;ChatBuf supp={0};
     const Knowledge *source=passage?&passage->facts:&c->knowledge;
     if(passage)cb_fmt(&b,plan->english?"Read from supplied text only (%zu explicit relations, %zu unparsed sentences):\n":"提示資料の明示関係に限定（抽出%zu件・未解析%zu文）:\n",passage->parsed,passage->skipped);
     for(size_t i=0;i<plan->count&&ok;i++){
@@ -126,14 +193,12 @@ static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply 
         map[i]=j;if(j==w.n)ok=fact(&w,source,f->subject,f->relation,plan->english);
     }
     if(ok&&!w.n)ok=coordinate(&w,"利用者要求","意味座標の確定")!=NULL;
-    if(ok&&!passage&&w.n==1&&plan->count==1&&plan->frames[0].op==SEM_LOOKUP&&!w.evidence[0].n&&!plan->ambiguous&&c->web_enabled&&!chat_equal(plan->frames[0].subject,"私")&&!chat_equal(plan->frames[0].relation,"memory")&&!chat_contains(input,"私の")){
-        work_free(&w);w=(Work){0};retrieval=true;ok=search_work(c,&w,input,plan->english,&b);
-    }
+    if(ok&&!passage&&!plan->ambiguous&&!plan->contextual)ok=retrieve_missing(c,&w,input,plan->english,&supp,&web_actions,&fresh_unresolved);
     if(ok)ok=decide(c,&w,&d);
     if(ok){
-        reply->resolved=d.closed&&!plan->ambiguous&&!retrieval&&(!passage||!passage->skipped);reply->decision_actions=d.actions;
-        if(retrieval)ok=render(&b,&c->knowledge,&w,&d,plan->english,true);
-        else ok=sem_render(&b,&c->knowledge,plan,&d,map);
+        reply->resolved=d.closed&&!plan->ambiguous&&!fresh_unresolved&&(!passage||!passage->skipped);reply->decision_actions=d.actions+web_actions;
+        ok=sem_render(&b,&c->knowledge,plan,&d,map);
+        if(supp.s)ok=ok&&cb_add(&b,supp.s);
         if(passage&&passage->skipped)cb_add(&b,plan->english?"\nSome source sentences remain unparsed; full resolution is withheld.":"\n未解析の記述があるため、資料全体としての確定は保留します。");
     }
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
@@ -146,7 +211,7 @@ static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply 
         if(n&&!plan->ambiguous&&!passage){if(plan->contextual)sem_focus_select(&c->focus,focus,n,homogeneous?rel:NULL);else sem_focus_set(&c->focus,focus,n,homogeneous?rel:NULL);chat_text(&c->last_topic,focus[0]);chat_text(&c->last_relation,homogeneous?rel:"definition");}
         if(record)history_add(c,input,reply->text);
     }else md_chat_reply_free(reply);
-    work_free(&w);md_decision_result_free(&d);return ok;
+    free(supp.s);work_free(&w);md_decision_result_free(&d);return ok;
 }
 static bool logic_turn(MdChat *c,LogicTask *task,const char *input,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"提示前提","命題の導出");
@@ -189,8 +254,12 @@ static bool event_turn(MdChat *c,EventPlan *plan,const char *input,MdChatReply *
 static bool explain_turn(MdChat *c,ExplainPlan *p,const char *input,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true;
     for(size_t i=0;i<p->count&&ok;i++)ok=fact(&w,&c->knowledge,p->subject[i],p->relation[i],p->english);
+    ChatBuf supp={0};size_t web_actions=0;bool fresh_unresolved=false,explicit_subjects=true;
+    for(size_t i=0;i<p->count;i++)if(!chat_contains(input,kb_label(&c->knowledge,"entity",p->subject[i],p->english)))explicit_subjects=false;
+    if(ok&&explicit_subjects)ok=retrieve_missing(c,&w,input,p->english,&supp,&web_actions,&fresh_unresolved);
     if(ok)ok=decide(c,&w,&d);
-    if(ok){reply->resolved=d.closed;reply->decision_actions=d.actions;ok=explain_render(&b,&c->knowledge,p,&d);}
+    if(ok){reply->resolved=d.closed&&!fresh_unresolved;reply->decision_actions=d.actions+web_actions;ok=explain_render(&b,&c->knowledge,p,&d);if(supp.s)ok=ok&&cb_add(&b,supp.s);}
+    free(supp.s);
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
     if(ok){const char *subjects[8]={0};size_t n=0;for(size_t i=0;i<p->count;i++){bool seen=false;for(size_t j=0;j<n;j++)if(chat_equal(subjects[j],p->subject[i]))seen=true;if(!seen)subjects[n++]=p->subject[i];}
         if(n){sem_focus_set(&c->focus,subjects,n,"definition");chat_text(&c->last_topic,subjects[0]);chat_text(&c->last_relation,"definition");}
@@ -316,14 +385,14 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
         if(plan.handled){bool ok=semantic_turn(c,&plan,input,reply,NULL,record);sem_plan_free(&plan);query_free(&q);return ok;}
         sem_plan_free(&plan);
     }
-    Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,en=q.english,retrieval=false;Evidence *e=NULL;
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,en=q.english,fresh_unresolved=false;Evidence *e=NULL;size_t web_actions=0;ChatBuf supp={0};
     switch(q.intent){
     case CHAT_FACT:
         ok=fact(&w,&c->knowledge,q.subject,q.relation,en);
         if(ok&&q.other&&!chat_equal(q.subject,q.other))ok=fact(&w,&c->knowledge,q.other,q.relation,en);
-        if(ok&&w.n==1&&!w.evidence[0].n&&c->web_enabled&&!chat_equal(q.subject,"私")&&!chat_equal(q.relation,"memory")){work_free(&w);w=(Work){0};retrieval=true;ok=search_work(c,&w,q.text,en,&b);}
+        if(ok&&q.subject&&chat_contains(input,q.subject))ok=retrieve_missing(c,&w,input,en,&supp,&web_actions,&fresh_unresolved);
         break;
-    case CHAT_COMPARE:ok=compare_work(c,&w,&q);break;
+    case CHAT_COMPARE:ok=compare_work(c,&w,&q);if(ok&&q.subject&&q.other&&chat_contains(input,q.subject)&&chat_contains(input,q.other))ok=retrieve_missing(c,&w,input,en,&supp,&web_actions,&fresh_unresolved);break;
     case CHAT_CALCULATE:e=coordinate(&w,"数式","計算結果");ok=e!=NULL;if(e)calculation(q.text,e);break;
     case CHAT_SUMMARIZE:e=coordinate(&w,"原文","要点抽出");ok=e!=NULL;if(e)summarize(*q.text?q.text:c->last_answer,e);break;
     case CHAT_PROVE:e=coordinate(&w,q.subject,"分類証明");ok=e&&kb_is_a(&c->knowledge,q.subject,q.other,e);break;
@@ -335,7 +404,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
-        reply->decision_actions=d.actions;reply->resolved=d.closed&&!retrieval&&!(q.intent==CHAT_SEARCH&&c->web_enabled&&b.n&&chat_contains(b.s,"検索失敗"))&&!(q.intent==CHAT_SEARCH&&c->web_enabled&&b.n&&chat_contains(b.s,"Network search failed"));
+        reply->decision_actions=d.actions+web_actions;reply->resolved=d.closed&&!fresh_unresolved&&!(q.intent==CHAT_SEARCH&&c->web_enabled&&(c->web_failures||!c->web_sources));
         bool confirmed=d.items[0].kind==MD_DECISION_CONFIRMED;
         if((q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET)&&confirmed&&d.closed){
             if(q.intent==CHAT_REMEMBER){
@@ -348,7 +417,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
         }else if(q.intent==CHAT_SOCIAL&&confirmed){cb_add(&b,(chat_contains(input,"ありがとう")||chat_contains(input,"thank"))?tr(en,"どういたしまして。","You're welcome."):tr(en,"こんにちは。質問や相談をどうぞ。","Hello. How can I help?"));}
         else if(q.intent==CHAT_CLARIFY){cb_add(&b,tr(en,"対象と知りたいことをもう少し具体的に教えてください。","Please specify the subject and what you'd like to know."));}
         else{
-            ok=render(&b,&c->knowledge,&w,&d,en,q.intent==CHAT_COMPARE||q.intent==CHAT_SEARCH||retrieval||w.n>1);
+            ok=render(&b,&c->knowledge,&w,&d,en,q.intent==CHAT_COMPARE||q.intent==CHAT_SEARCH||w.n>1);
             if(q.intent==CHAT_COMPARE&&d.count>=4){
                 for(size_t i=2;i+1<d.count;i+=2){
                     const MdDecisionItem *a=&d.items[i],*z=&d.items[i+1];if(a->kind==MD_DECISION_CONFIRMED&&z->kind==MD_DECISION_CONFIRMED&&a->value_count&&z->value_count){
@@ -362,6 +431,8 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
             }
         }
     }
+    if(ok&&supp.s)ok=cb_add(&b,supp.s);
+    free(supp.s);
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}
     else free(b.s);
     if(ok){
@@ -405,7 +476,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     return ok;
 }
 
-bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
+static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
     OutContract contract={0};if(!contract_parse(input,&contract))return false;
@@ -428,4 +499,11 @@ bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
     }
     contract_free(&contract);if(!ok)md_chat_reply_free(reply);return ok;
+}
+
+bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
+    if(c)c->web_searches=c->web_sources=c->web_failures=0;
+    bool ok=chat_turn_with_contract(c,input,reply);
+    if(ok){reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;}
+    return ok;
 }

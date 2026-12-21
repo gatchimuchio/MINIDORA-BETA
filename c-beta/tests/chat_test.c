@@ -178,6 +178,18 @@ int main(void){
     assert(r.count==1&&!strcmp(r.hits[0].title,"水")&&!strcmp(r.hits[0].snippet,"水 & 氷")&&!strcmp(r.hits[0].url,"https://ja.wikipedia.org/?curid=42"));search_results_free(&r);
     assert(web_parse_response("{\"results\":[{\"title\":\"A\",\"url\":\"https://example.org/a\",\"content\":\"B\"}]}",false,true,&r));
     assert(r.count==1&&!strcmp(r.hits[0].snippet,"B"));search_results_free(&r);
+    assert(web_parse_response("{\"batchcomplete\":true,\"query\":{\"pages\":[{\"pageid\":42,\"title\":\"ObjectQ\",\"extract\":\"ObjectQ is a synthetic material. ObjectQ's mass is 12 kg.\"}]}}",true,true,&r));
+    assert(r.count==1&&strstr(r.hits[0].snippet,"ObjectQ's mass")&&!strcmp(r.hits[0].url,"https://en.wikipedia.org/?curid=42"));
+    search_results_free(&r);
+    assert(web_parse_response("{\"batchcomplete\":true}",true,true,&r)&&r.count==0);
+    assert(!web_parse_response("{\"error\":{\"code\":\"badvalue\"}}",true,true,&r));search_results_free(&r);
+    /* Network-enabled API must not export memory, arithmetic or private queries. */
+    config.web_enabled=true;config.memory_path=NULL;c=md_chat_open(&config);assert(c);
+    MdChatReply private_reply={0};
+    assert(md_chat_turn(c,"What is my password?",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"3kmは何m？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"覚えて: 私の名前はテスト",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"私の名前は何？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);md_chat_close(c);
     /* Retrieval semantics: source identity, independent conflict, partial
        source rejection, relevance extraction and no persistence. */
     Knowledge vocab={0};assert(kb_open(&vocab,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
@@ -202,6 +214,6 @@ int main(void){
     evidence_free(&ev);
     assert(retrieval_excerpt(&vocab,&hits.hits[3],"What is the mass of ObjectQ?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"12 kg"));
     evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
-    printf("Chat E2E: %d dialogue turns passed; 2 search response formats passed.\n",cases);
+    printf("Chat E2E: %d dialogue turns passed; 3 search response formats and private-query routing passed.\n",cases);
     return 0;
 }

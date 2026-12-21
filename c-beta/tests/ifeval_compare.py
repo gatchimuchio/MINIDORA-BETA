@@ -144,7 +144,7 @@ def main():
             trace = ""
             try:
                 run = subprocess.run(
-                    [str(cli), "--plain", "--trace", "--once", sample.prompt],
+                    [str(cli), "--offline", "--plain", "--trace", "--once", sample.prompt],
                     cwd=pathlib.Path(__file__).resolve().parents[1],
                     capture_output=True, text=True, encoding="utf-8", timeout=10,
                 )
