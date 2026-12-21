@@ -6,11 +6,11 @@
    works with previously unseen subject, predicate, and argument strings. */
 typedef enum {
     CV_REPORT,CV_ATTITUDE,CV_REASON,CV_CONTRAST,CV_CONDITION,CV_PURPOSE,
-    CV_PRIORITY,CV_DISTINCTION,CV_PREFERENCE,CV_INTENTION,CV_TOPIC,CV_FEELING,CV_CONDITION_APPLIED,CV_CONDITION_CHAIN,CV_REASON_CHAIN,CV_SCOPE
+    CV_PRIORITY,CV_DISTINCTION,CV_PREFERENCE,CV_INTENTION,CV_TOPIC,CV_FEELING,CV_CONDITION_APPLIED,CV_CONDITION_CHAIN,CV_REASON_CHAIN,CV_SCOPE,CV_RESTATE,CV_NORM,CV_SEQUENCE,CV_REFERENCE
 } ConvRelation;
 typedef enum {
     CV_RESPOND,CV_EVALUATE,CV_UNDERSTAND,CV_CORRECT,CV_AGREE,CV_CONTINUE,
-    CV_ASK_REASON,CV_LIMIT
+    CV_ASK_REASON,CV_LIMIT,CV_STOP,CV_INVITE,CV_SWITCH,CV_ASK_PRIORITY,CV_REACTION
 } ConvAct;
 typedef struct {
     char *subject,*left,*right,*document;
@@ -26,6 +26,8 @@ typedef struct {
 } ConvPlan;
 typedef struct {
     ConvFrame focus;
+    ConvFrame preceding[CONV_MAX-1];
+    size_t preceding_count;
     bool valid,disputed;
 } ConvContext;
 void conv_free(ConvPlan *p);

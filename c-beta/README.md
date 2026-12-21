@@ -135,10 +135,13 @@ or Python runtime is used.
 The objective is free natural-language input and context-appropriate generated
 text, rather than building independent feature demonstrations. The ordinary
 runtime now separates a conversational statement from a public factual question.
-The new C module `src/chat_converse.c` collects arbitrary proposition spans
+The C module `src/chat_converse.c` collects arbitrary proposition spans
 together with their stated semantic relations and conversational acts. It preserves
-the speaker's own claims, and uses the previous conversational focus for explicit
-continuation, reason requests, correction, and scope limitation. A correction with
+the speaker's own claims, and uses the preceding turn's bounded set of propositions and foreground focus for
+explicit continuation, reason requests, correction, scope limitation, deictic
+reference, restatement, and priority questions. Conversational particles and
+common dialogue-management acts (listening, stopping and changing topics) are
+interpreted separately from the user's proposition text. A correction with
 no replacement invalidates the prior interpretation rather than inventing a
 replacement. Exact matching of explicit premises can form a conditional
 conclusion or a condition chain. Explanatory chains are presented as the
@@ -156,7 +159,7 @@ condition. The same operations accept arbitrary new subject and argument spans.
 
 This is a bounded operator/grammar-based first expansion, not unrestricted
 semantic understanding or unrestricted prose generation: paraphrase matching,
-multi-topic context, implicit relationships, novel concepts, ambiguous syntax,
+extended multi-topic context, implicit relationships, novel concepts, ambiguous syntax,
 nuance, and independent reasoning across general topics are still limited.
 `resolved` in this route indicates closure of the interpreted conversational
 relation, not correctness of a world claim or human-level reply quality.

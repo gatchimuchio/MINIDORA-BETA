@@ -234,3 +234,14 @@ These are **local conformance/regression tests**, not a representative open-doma
 quality benchmark, human preference score, or evidence of GPT-4 parity.
 The published external scores above apply to the earlier measured implementation;
 the new commit requires an independent IFEval run.
+
+
+The first expansion (`ef8111b`) completed the full independent IFEval run
+([50926179334](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50926179334)).
+The strict prompt result remained 63/541; strict instruction pass count was
+183/834 (previously 184/834). This is not an external-score improvement.
+A subsequent conversational-context revision adds 20 further local dialogue
+turns (281 total), including multiple propositions, implicit reference with
+explicit pronouns, restatement, stop/switch, and conversational particles. A new
+external run is needed for that revision. These tests continue to measure
+specific functional conformance, not general text quality.

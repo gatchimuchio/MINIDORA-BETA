@@ -328,7 +328,7 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,complete=!p->ambiguous;
     if(!p->count){
         Evidence *e=coordinate(&w,"利用者発話","応答行為");
-        ok=e&&(p->act!=CV_AGREE||evidence_add(e,conv_act_name(p->act),"利用者発話",input,"conversation-v1"));
+        ok=e&&(p->ambiguous||evidence_add(e,conv_act_name(p->act),"利用者発話",input,"conversation-v1"));
     }
     for(size_t i=0;i<p->count&&ok;i++){
         char key[48];snprintf(key,sizeof(key),"発話命題%zu",i+1);
@@ -337,6 +337,7 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
         if(f->relation==CV_TOPIC)complete=false;
     }
     if(p->contextual&&p->act==CV_CORRECT)complete=false;
+    if(p->contextual&&p->act==CV_ASK_PRIORITY&&p->count&&p->frames[0].relation!=CV_PRIORITY&&p->frames[0].relation!=CV_SCOPE&&p->frames[0].relation!=CV_RESTATE)complete=false;
     if(p->contextual&&p->act==CV_ASK_REASON&&p->count&&p->frames[0].relation!=CV_REASON&&p->frames[0].relation!=CV_REASON_CHAIN&&p->frames[0].relation!=CV_CONDITION_APPLIED)complete=false;
     if(ok)ok=decide(c,&w,&d)&&conv_render(&b,p,&d);
     if(ok){
@@ -344,7 +345,7 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
         ok=reply->text!=NULL;
         if(ok&&d.closed&&!p->ambiguous)ok=conv_context_set(&c->conversation,p);
         if(ok){c->conversation_used=true;
-            if(!p->contextual){sem_focus_free(&c->focus);free(c->last_topic);c->last_topic=NULL;free(c->last_relation);c->last_relation=NULL;}
+            if(!p->contextual||p->act==CV_STOP||p->act==CV_SWITCH){sem_focus_free(&c->focus);free(c->last_topic);c->last_topic=NULL;free(c->last_relation);c->last_relation=NULL;}
             if(record)history_add(c,input,reply->text);
         }
     }else free(b.s);

@@ -28,7 +28,7 @@ static bool exact(const char *s,const char *const *words,size_t n){for(size_t i=
 static char *span(const char *a,const char *z){char *s=chat_slice(a,z?(size_t)(z-a):strlen(a));if(s)clean(s);return s;}
 static void frame_free(ConvFrame *f){free(f->subject);free(f->left);free(f->right);free(f->document);*f=(ConvFrame){0};}
 void conv_free(ConvPlan *p){for(size_t i=0;i<p->count;i++)frame_free(&p->frames[i]);*p=(ConvPlan){0};}
-void conv_context_free(ConvContext *c){frame_free(&c->focus);c->valid=false;c->disputed=false;}
+void conv_context_free(ConvContext *c){frame_free(&c->focus);for(size_t i=0;i<c->preceding_count;i++)frame_free(&c->preceding[i]);c->preceding_count=0;c->valid=false;c->disputed=false;}
 static bool frame_copy(ConvFrame *dst,const ConvFrame *src){
     *dst=(ConvFrame){0};dst->relation=src->relation;dst->english=src->english;dst->negative=src->negative;
     dst->subject=chat_dup(src->subject);dst->left=chat_dup(src->left);dst->right=chat_dup(src->right);dst->document=chat_dup(src->document);
@@ -36,17 +36,23 @@ static bool frame_copy(ConvFrame *dst,const ConvFrame *src){
     return true;
 }
 bool conv_context_set(ConvContext *c,const ConvPlan *p){
+    if(p->act==CV_STOP||(p->act==CV_SWITCH&&!p->count)){conv_context_free(c);return true;}
     if(p->contextual){if(p->act==CV_CORRECT)c->disputed=true;return true;}
     if(!p->count)return true;
-    ConvFrame f={0};if(!frame_copy(&f,&p->frames[p->count-1]))return false;
-    conv_context_free(c);c->focus=f;c->valid=true;return true;
+    ConvContext next={0};
+    for(size_t i=0;i+1<p->count;i++){
+        if(!frame_copy(&next.preceding[i],&p->frames[i])){conv_context_free(&next);return false;}
+        next.preceding_count++;
+    }
+    if(!frame_copy(&next.focus,&p->frames[p->count-1])){conv_context_free(&next);return false;}
+    next.valid=true;conv_context_free(c);*c=next;return true;
 }
 const char *conv_relation_name(ConvRelation r){
-    static const char *const names[]={"叙述","立場","理由関係","対比","条件","目的手段","優先順位","区別","嗜好","意図","話題","感情・経験","条件適用","条件連結","理由連結","範囲限定"};
+    static const char *const names[]={"叙述","立場","理由関係","対比","条件","目的手段","優先順位","区別","嗜好","意図","話題","感情・経験","条件適用","条件連結","理由連結","範囲限定","再整理","規範・要求","事象経過","文脈指示"};
     return (unsigned)r<sizeof(names)/sizeof(*names)?names[r]:"不明";
 }
 const char *conv_act_name(ConvAct a){
-    static const char *const names[]={"応答","評価","理解確認","訂正","同意確認","継続","理由の検討","範囲の限定"};
+    static const char *const names[]={"応答","評価","理解確認","訂正","同意確認","継続","理由の検討","範囲の限定","会話停止","発話受け入れ","話題転換","優先事項確認","受け止め"};
     return (unsigned)a<sizeof(names)/sizeof(*names)?names[a]:"不明";
 }
 static bool set_pair(ConvFrame *f,ConvRelation r,char *a,char *b){
@@ -73,7 +79,9 @@ static const char *skip_person(const char *s){
  * particles out of arbitrary proper nouns in an unparsed statement. */
 static bool distinction_ja(ConvFrame *f,const char *s){
     const char *op=loc(s,"ではなく"),*wa=NULL;char *a=NULL,*b=NULL,*topic=NULL;
-    if(op){wa=loc(s,"は");if(wa&&wa<op&&wa>s){topic=span(s,wa);a=span(wa+3,op);}else a=span(s,op);b=span(op+strlen("ではなく"),NULL);}
+    if(!op&&end(s,"と同じではない")&&(wa=loc(s,"は"))&&wa>s&&(op=loc(wa+3,"と同じではない"))){
+        a=span(s,wa);b=span(wa+3,op);f->negative=true;
+    }else if(op){wa=loc(s,"は");if(wa&&wa<op&&wa>s){topic=span(s,wa);a=span(wa+3,op);}else a=span(s,op);b=span(op+strlen("ではなく"),NULL);}
     else if((op=loc(s,"であって"))&&(end(s,"ではない")||end(s,"ではありません"))){
         wa=loc(s,"は");if(wa&&wa<op&&wa>s){topic=span(s,wa);b=span(wa+3,op);}else b=span(s,op);
         a=span(op+strlen("であって"),NULL);if(a){cut(a,"ではない");cut(a,"ではありません");}
@@ -109,13 +117,18 @@ static bool priority_en(ConvFrame *f,const char *s){
     for(size_t i=0;i<sizeof(ops)/sizeof(*ops);i++){const char *p=loc(s,ops[i]);if(p)return set_pair(f,CV_PRIORITY,span(p+strlen(ops[i]),NULL),span(s,p));}
     return false;
 }
-static bool act_phrase(const char *s,ConvAct *a){
+static bool act_exact(const char *s,ConvAct *a){
     const char *eval[]={"どう思う","どう思いますか","どう思うの","どう考える","どう考えますか","君はどう思う","what do you think","what's your take","what is your take","your thoughts"};
     const char *under[]={"意味わかる","意味分かる","意味がわかる","言ってる意味わかる","言っている意味わかる","わかる","分かる","理解できる","伝わる","do you understand","do you see what i mean","does that make sense"};
     const char *correct[]={"違う","違います","そうじゃない","そうではない","そこじゃない","いや違う","no","that's not what i meant","that is not what i meant","not quite"};
     const char *agree[]={"そう","そうそう","その通り","そのとおり","なるほど","うん","確かに","わかった","わかりました","right","exactly","i see","yes","agreed","okay","ok"};
     const char *cont[]={"続けて","もっと聞かせて","もう少し","それで","続きは","go on","continue","tell me more","and then"};
     const char *why[]={"なぜ","なんで","どうして","それはなぜ","why","how so","why is that"};
+    const char *stop[]={"もういい","もういいよ","この話は終わり","ここまで","終わりにしよう","stop","let's stop","never mind","enough"};
+    const char *invite[]={"ちょっと聞いてほしい","聞いてほしい","話を聞いてほしい","話を聞いて","聞いてくれる","話してもいい","相談したい","can i talk to you","can you listen","i need to talk","hear me out"};
+    const char *change[]={"別の話をしよう","話を変えよう","話題を変えよう","違う話をしよう","let us talk about something else","let's talk about something else","change the subject"};
+    const char *reaction[]={"仕方がない","仕方ない","しょうがない","残念だ","残念","that's unfortunate","too bad","it is what it is"};
+    const char *priority[]={"何を優先すべきだと思う","何を優先すべき","何を優先したらいい","どちらを優先すべき","どっちを優先する","what should we prioritize","what should i prioritize","which should come first"};
     const char *limit[]={"それだけ","それだけでいい","それでいい","それだけでいいと言ってる","それだけでいいと言っている","that is all","that's all","only that","just that"};
     if(exact(s,eval,sizeof(eval)/sizeof(*eval)))*a=CV_EVALUATE;
     else if(exact(s,under,sizeof(under)/sizeof(*under)))*a=CV_UNDERSTAND;
@@ -124,8 +137,29 @@ static bool act_phrase(const char *s,ConvAct *a){
     else if(exact(s,cont,sizeof(cont)/sizeof(*cont)))*a=CV_CONTINUE;
     else if(exact(s,why,sizeof(why)/sizeof(*why)))*a=CV_ASK_REASON;
     else if(exact(s,limit,sizeof(limit)/sizeof(*limit)))*a=CV_LIMIT;
+    else if(exact(s,stop,sizeof(stop)/sizeof(*stop)))*a=CV_STOP;
+    else if(exact(s,invite,sizeof(invite)/sizeof(*invite)))*a=CV_INVITE;
+    else if(exact(s,change,sizeof(change)/sizeof(*change)))*a=CV_SWITCH;
+    else if(exact(s,priority,sizeof(priority)/sizeof(*priority)))*a=CV_ASK_PRIORITY;
+    else if(exact(s,reaction,sizeof(reaction)/sizeof(*reaction)))*a=CV_REACTION;
     else return false;
     return true;
+}
+static bool act_phrase(const char *s,ConvAct *a){
+    if(act_exact(s,a))return true;
+    /* Sentence-final modality and conversational particles are not part of
+       the speech act's target. Normalize them only for exact act recognition. */
+    char *v=chat_dup(s);if(!v)return false;
+    const char *const heads[]={"じゃあ","では","まあ","まぁ","ええと","あの","そう、","そうだね、"};
+    const char *const tails[]={"んだけど","んですけど","ってこと","っていうこと","んだよ","んだね","んだ","ですよ","ですね","だよね","だよ","だね","よね","かな","けど","よ","ね"};
+    for(size_t i=0;i<sizeof(heads)/sizeof(*heads);i++)if(at(v,heads[i])){memmove(v,v+strlen(heads[i]),strlen(v+strlen(heads[i]))+1);while(at(v,"、"))memmove(v,v+3,strlen(v+3)+1);trim(v);break;}
+    bool known=act_exact(v,a);
+    for(size_t pass=0;pass<3&&!known;pass++){
+        bool removed=false;for(size_t i=0;i<sizeof(tails)/sizeof(*tails);i++)if(strlen(v)>strlen(tails[i])&&cut(v,tails[i])){trim(v);removed=true;break;}
+        if(!removed)break;
+        known=act_exact(v,a);
+    }
+    free(v);return known;
 }
 static bool question(const char *raw,const char *s,bool en){
     if(end(raw,"?")||end(raw,"？"))return true;
@@ -163,6 +197,31 @@ static bool reason_ja(ConvFrame *f,const char *s){
     bool predicate=false;for(size_t i=0;i<sizeof(endings)/sizeof(*endings);i++)if(end(head,endings[i]))predicate=true;
     free(head);return predicate&&pair_at(f,s,"から",CV_REASON,false);
 }
+static bool normative(ConvFrame *f,const char *s,bool en){
+    if(en){
+        const char *p=loc(s," should not "),*tail=NULL;size_t n=12;bool neg=p!=NULL;
+        if(!p){p=loc(s," should ");n=8;}
+        if(!p){p=loc(s," must not ");n=10;neg=p!=NULL;}
+        if(!p){p=loc(s," must ");n=6;}
+        if(!p||p==s)return false;
+        tail=p+n;if(!*tail)return false;
+        const char *alternative=!neg?loc(tail,", not "):NULL;
+        char *who=span(s,p),*action=span(tail,alternative),*reject=alternative?span(alternative+6,NULL):NULL;
+        if(!who||!action||!*who||!*action||(alternative&&(!reject||!*reject))){free(who);free(action);free(reject);return false;}
+        f->subject=who;f->left=action;f->right=reject;f->negative=neg;f->relation=CV_NORM;return true;
+    }
+    const char *const modal[]={"必要はない","必要がない","必要ない","べきではない","してはいけない","必要がある","必要だ","必要です","べきだ","べきです","べき"};
+    for(size_t i=0;i<sizeof(modal)/sizeof(*modal);i++)if(end(s,modal[i])&&strlen(s)>strlen(modal[i])){
+        const char *start=skip_person(s),*stop=s+strlen(s)-strlen(modal[i]);if(start>=stop)return false;
+        char *a=span(start,stop);if(!a||!*a){free(a);return false;}
+        if(i<3||(i>=5&&i<=7)){
+            cut(a,"が");cut(a,"は");trim(a);
+            if(!*a){free(a);return false;}
+        }
+        f->left=a;f->relation=CV_NORM;f->negative=i<5;return true;
+    }
+    return false;
+}
 static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en,ConvFrame *f){
     f->english=en;f->document=chat_dup(raw);if(!f->document)return false;
     const char *p=s;bool pair=false;
@@ -192,7 +251,11 @@ static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en
             if(pair_at(f,condition,"なら、",CV_CONDITION,false)||pair_at(f,condition,"ならば、",CV_CONDITION,false)||pair_at(f,condition,"場合、",CV_CONDITION,false)||pair_at(f,condition,"ならば",CV_CONDITION,false)||pair_at(f,condition,"なら",CV_CONDITION,false))pair=true;
             else if(pair_at(f,s,"ために、",CV_PURPOSE,false)||pair_at(f,s,"のために",CV_PURPOSE,false))pair=true;
             else if(pair_at(f,s,"ので、",CV_REASON,false)||pair_at(f,s,"から、",CV_REASON,false)||pair_at(f,s,"だから、",CV_REASON,false)||pair_at(f,s,"が理由で",CV_REASON,false)||pair_at(f,s,"ので",CV_REASON,false)||reason_ja(f,s))pair=true;
-            else if(pair_at(f,s,"けれども",CV_CONTRAST,false)||pair_at(f,s,"けれど",CV_CONTRAST,false)||pair_at(f,s,"けど",CV_CONTRAST,false)||pair_at(f,s,"しかし、",CV_CONTRAST,false)||pair_at(f,s,"一方で、",CV_CONTRAST,false)||pair_at(f,s,"なのに",CV_CONTRAST,false))pair=true;
+            else if(pair_at(f,s,"であって、",CV_CONTRAST,false)||pair_at(f,s,"けれども",CV_CONTRAST,false)||pair_at(f,s,"けれど",CV_CONTRAST,false)||pair_at(f,s,"けど",CV_CONTRAST,false)||pair_at(f,s,"しかし、",CV_CONTRAST,false)||pair_at(f,s,"一方で、",CV_CONTRAST,false)||pair_at(f,s,"なのに",CV_CONTRAST,false)||pair_at(f,s,"のに、",CV_CONTRAST,false))pair=true;
+            else if(loc(condition,"たら")){const char *z=loc(condition,"たら")+strlen("た");
+                char *a=span(condition,z),*b=span(z+3,NULL);if(b&&at(b,"、"))memmove(b,b+3,strlen(b+3)+1);
+                pair=set_pair(f,!at(s,"もし")&&b&&(end(b,"た")||end(b,"だった")||end(b,"でした")||end(b,"ました"))?CV_SEQUENCE:CV_CONDITION,a,b);}
+            else{const char *z=loc(s,"のに");if(z){char *h=span(s,z);if(h){if(end(h,"ている")||end(h,"ていた")||end(h,"ない")||end(h,"た"))pair=pair_at(f,s,"のに",CV_CONTRAST,false);free(h);}}}
         }
         if(!pair){
             const char *q=skip_person(s);
@@ -219,6 +282,7 @@ static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en
             }
         }
     }
+    if(!pair&&!f->left&&f->relation==CV_REPORT)normative(f,s,en);
     if(!pair&&!f->left&&f->relation==CV_REPORT){
         const char *const enfeel[]={"i'm tired","i am tired","i feel tired","i'm exhausted","i am exhausted","i feel happy","i'm happy","i am happy","i'm sad","i am sad","i feel sad","i'm worried","i am worried","i feel anxious","i'm relieved","i am relieved"};
         const char *const jafeel[]={"疲れた","疲れている","疲れてる","嬉しい","楽しい","悲しい","寂しい","つらい","辛い","しんどい","不安だ","ほっとした","イライラする","落ち込んでいる"};
@@ -234,10 +298,12 @@ static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en
 static bool append_connected(ConvPlan *p,const char *s,const char *raw){
     if(!p->count)return false;
     const char *const causes[]={"なぜなら","because "},*const results[]={"だから","従って","したがって","therefore ","so "},*const conflicts[]={"しかし","でも","ただし","but ","however "};
+    const char *const restatements[]={"つまり","要するに","すなわち","in other words ","to put it another way "};
     const char *tail=NULL;ConvRelation rel=CV_REASON;bool reverse=false;
     for(size_t i=0;i<sizeof(causes)/sizeof(*causes);i++)if(at(s,causes[i])){tail=s+strlen(causes[i]);reverse=true;break;}
     if(!tail)for(size_t i=0;i<sizeof(results)/sizeof(*results);i++)if(at(s,results[i])){tail=s+strlen(results[i]);break;}
     if(!tail)for(size_t i=0;i<sizeof(conflicts)/sizeof(*conflicts);i++)if(at(s,conflicts[i])){tail=s+strlen(conflicts[i]);rel=CV_CONTRAST;break;}
+    if(!tail)for(size_t i=0;i<sizeof(restatements)/sizeof(*restatements);i++)if(at(s,restatements[i])){tail=s+strlen(restatements[i]);rel=CV_RESTATE;break;}
     if(!tail)return false;
     while(at(tail,"、")||*tail==','||*tail==' ')tail+=at(tail,"、")?3:1;
     if(!*tail)return false;
@@ -248,6 +314,19 @@ static bool append_connected(ConvPlan *p,const char *s,const char *raw){
     char *a=span(prev->right?prev->document:prev->left,NULL),*b=span(tail,NULL);if(!a||!b||!*a||!*b){free(a);free(b);return false;}
     ChatBuf doc={0};cb_fmt(&doc,"%s\n%s",prev->document,raw);char *d=cb_take(&doc);if(!d){free(a);free(b);return false;}
     free(prev->left);free(prev->right);free(prev->subject);free(prev->document);prev->subject=NULL;prev->negative=false;prev->left=reverse?b:a;prev->right=reverse?a:b;prev->document=d;prev->relation=rel;return true;
+}
+static bool reference_frame(const ConvFrame *prior,ConvFrame *f){
+    if(!prior||f->relation!=CV_REPORT||f->english!=prior->english)return true;
+    const char *const ja[]={"それこそが","それ自体が","それは","それが","それを","その点は","その点が","そのことは","そのことが"};
+    const char *const en[]={"that is ","that seems ","that was ","this is ","this seems ","this was "};
+    const char *predicate=NULL;
+    if(f->english){for(size_t i=0;i<sizeof(en)/sizeof(*en);i++)if(at(f->left,en[i])){predicate=f->left+strlen(en[i]);break;}}
+    else for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(at(f->left,ja[i])){predicate=f->left+strlen(ja[i]);break;}
+    if(!predicate||!*predicate||strlen(prior->document)+strlen(f->document)+1>CHAT_TEXT_MAX)return true;
+    char *topic=chat_dup(prior->relation==CV_RESTATE?prior->right:prior->relation==CV_REFERENCE?prior->left:prior->document),*attribute=chat_dup(predicate);
+    ChatBuf b={0};cb_fmt(&b,"%s\n%s",prior->document,f->document);char *doc=cb_take(&b);
+    if(!topic||!attribute||!doc){free(topic);free(attribute);free(doc);return false;}
+    free(f->left);free(f->document);f->left=topic;f->right=attribute;f->document=doc;f->relation=CV_REFERENCE;return true;
 }
 /* Compose only explicitly matching operands. A causal chain records the
  * speaker's link sequence; it does not assert a direct cause. A conditional
@@ -300,7 +379,7 @@ bool conv_parse(const Knowledge *k,const char *input,const ConvContext *prior,Co
         if(!p->count&&prior&&prior->valid&&!prior->disputed&&prior->focus.english==p->english){
             /* Only explicitly connective clauses can refer to the preceding
                turn this way; a fresh topic never inherits its predecessor. */
-            if(at(s,"だから")||at(s,"なぜなら")||at(s,"従って")||at(s,"したがって")||at(s,"しかし")||at(s,"でも")||at(s,"ただし")||at(s,"because ")||at(s,"therefore ")||at(s,"so ")||at(s,"but ")||at(s,"however ")){
+            if(at(s,"だから")||at(s,"なぜなら")||at(s,"従って")||at(s,"したがって")||at(s,"しかし")||at(s,"でも")||at(s,"ただし")||at(s,"because ")||at(s,"therefore ")||at(s,"so ")||at(s,"but ")||at(s,"however ")||at(s,"つまり")||at(s,"要するに")||at(s,"すなわち")||at(s,"in other words ")||at(s,"to put it another way ")){
                 ok=frame_copy(&p->frames[0],&prior->focus);
                 if(ok){p->count=1;connected=append_connected(p,s,parts[i]);if(!connected){frame_free(&p->frames[0]);p->count=0;}}
                 else{free(s);break;}
@@ -308,7 +387,10 @@ bool conv_parse(const Knowledge *k,const char *input,const ConvContext *prior,Co
         }
         if(!connected&&!append_connected(p,s,parts[i])){
             if(p->count==CONV_MAX){eligible=false;free(s);break;}
-            ok=frame_build(k,s,parts[i],p->english,&p->frames[p->count]);if(ok)p->count++;else frame_free(&p->frames[p->count]);
+            ok=frame_build(k,s,parts[i],p->english,&p->frames[p->count]);
+            const ConvFrame *antecedent=p->count?&p->frames[p->count-1]:prior&&prior->valid&&!prior->disputed?&prior->focus:NULL;
+            if(ok)ok=reference_frame(antecedent,&p->frames[p->count]);
+            if(ok)p->count++;else frame_free(&p->frames[p->count]);
         }
         free(s);
     }
@@ -316,13 +398,18 @@ bool conv_parse(const Knowledge *k,const char *input,const ConvContext *prior,Co
     if(!ok||!eligible){conv_free(p);return ok;}
     if(!p->count&&p->act!=CV_RESPOND){
         p->handled=true;p->contextual=true;
-        if(prior&&prior->valid&&!prior->disputed){ok=frame_copy(&p->frames[0],&prior->focus);if(ok)p->count=1;}else p->ambiguous=p->act!=CV_AGREE;
+        if(prior&&prior->valid&&!prior->disputed&&p->act!=CV_STOP&&p->act!=CV_SWITCH&&p->act!=CV_INVITE&&p->act!=CV_REACTION){
+            if(p->act==CV_UNDERSTAND||p->act==CV_CONTINUE||p->act==CV_EVALUATE){
+                for(size_t i=0;i<prior->preceding_count&&ok;i++){ok=frame_copy(&p->frames[p->count],&prior->preceding[i]);if(ok)p->count++;}
+            }
+            if(ok){ok=frame_copy(&p->frames[p->count],&prior->focus);if(ok)p->count++;}
+        }else p->ambiguous=p->act!=CV_AGREE&&p->act!=CV_STOP&&p->act!=CV_SWITCH&&p->act!=CV_INVITE&&p->act!=CV_REACTION;
     }else if(p->count){
-        p->handled=true;
+        p->handled=true;if(p->act==CV_STOP)p->act=CV_SWITCH;
         /* Keep the spoken premises in the plan; append a separately judged
            interpretation of any exact matching chain. */
         size_t observed=p->count;
-        const ConvFrame *previous=prior&&prior->valid&&!prior->disputed?&prior->focus:NULL;
+        const ConvFrame *previous=p->act!=CV_SWITCH&&prior&&prior->valid&&!prior->disputed?&prior->focus:NULL;
         for(size_t i=0;i<observed&&ok&&p->count<CONV_MAX;i++){
             if(previous){
                 bool made=false;ok=derive_frame(previous,&p->frames[i],&p->frames[p->count],&made);
@@ -392,8 +479,28 @@ static bool render_relation(ChatBuf *b,const ConvFrame *f,ConvAct act,bool en){
         }else{
             if(act==CV_UNDERSTAND||act==CV_CORRECT)cb_fmt(b,"要点は「%s」ということですね。そこに別の要求や解釈を付け足さないようにします。",a);
             else if(evaluate)cb_fmt(b,"「%s」という点について、起きたことと、その理由・評価は分けて考えられます。どの部分を一番問題にしていますか？",a);
-            else cb_fmt(b,"「%s」ということなんですね。そこからどんなことを感じたのか、もう少し聞いてみたいです。",a);
+            else cb_fmt(b,"そうなんですね。「%s」という話、もう少し聞かせてください。",a);
         }
+        break;
+    case CV_REFERENCE:
+        if(en)cb_fmt(b,"By that, you are referring to the earlier point \"%s\" and describing it as \"%s\".",a,z);
+        else cb_fmt(b,"先ほどの「%s」を指して、「%s」という評価をしているわけですね。",a,z);
+        break;
+    case CV_RESTATE:
+        if(en)cb_fmt(b,"That narrows the earlier point to %s. The rest of the discussion needs to be interpreted in light of that main point.",z);
+        else cb_fmt(b,"つまり、話の中心は「%s」ということですね。前の説明はこの要点を補うものとして捉えればよいわけです。",z);
+        break;
+    case CV_NORM:
+        if(en){
+            if(z)cb_fmt(b,"The stated requirement is to %s, not to %s. Those are different criteria: judge the result by whether it does the first, not merely the second.",a,z);
+            else if(f->negative)cb_fmt(b,"Your position is that %s should not have to %s. Any exception would need its own reason.",s?s:"the subject",a);
+            else cb_fmt(b,"The requirement you are proposing for %s is to %s. Whether it is met should depend on the result, not on a claim that it was done.",s?s:"the subject",a);
+        }else if(f->negative)cb_fmt(b,"「%s」を必須とはしない、という判断ですね。必要性を示せないなら省いてよいことになります。",a);
+        else cb_fmt(b,"「%s」を必要とする立場ですね。実際にその条件が満たされたかを結果で判断するのがよさそうです。",a);
+        break;
+    case CV_SEQUENCE:
+        if(en)cb_fmt(b,"You described these events in order: %s, then %s. That order tells us what happened, without automatically establishing a cause.",a,z);
+        else cb_fmt(b,"「%s」の後に「%s」という経過だったのですね。予定していたことと実際に起きたことは分けて考えられます。",a,z);
         break;
     case CV_SCOPE:
         if(en)cb_fmt(b,"The requirement is only %s. Other capabilities are not additional requirements unless they are necessary for that purpose.",a);
@@ -413,7 +520,7 @@ static bool render_relation(ChatBuf *b,const ConvFrame *f,ConvAct act,bool en){
         break;
     case CV_FEELING:
         if(en)cb_fmt(b,f->negative?"That sounds difficult. You said \"%s\". Do you want to talk about what happened, or would you rather leave it there for now?":"I'm glad to hear that. You said \"%s\". What happened?",a);
-        else cb_fmt(b,f->negative?"「%s」と感じているんですね。無理に理由を決めつけずに話を聞きます。何かあったんですか？":"「%s」と感じているんですね。何がそう感じさせたんですか？",a);
+        else cb_fmt(b,f->negative?"%sんですね。何かあったんですか？":"%sんですね。どんなことがあったんですか？",skip_person(a));
         break;
     case CV_TOPIC:
         if(en)cb_fmt(b,"We can talk about %s. Which aspect interests you most?",a);
@@ -424,6 +531,10 @@ static bool render_relation(ChatBuf *b,const ConvFrame *f,ConvAct act,bool en){
 }
 bool conv_render(ChatBuf *b,const ConvPlan *p,const MdDecisionResult *d){
     bool en=p->english;
+    if(p->act==CV_STOP)return cb_add(b,en?"All right. We can stop here.":"わかりました。この話はここまでにします。");
+    if(p->act==CV_SWITCH&&!p->count)return cb_add(b,en?"Sure. What would you like to talk about next?":"では、別の話にしましょう。何について話したいですか？");
+    if(p->act==CV_INVITE&&!p->count)return cb_add(b,en?"Of course. Go ahead; I'm listening.":"もちろんです。どうぞ、話を聞きます。");
+    if(p->act==CV_REACTION&&!p->count)return cb_add(b,en?"I understand. It sounds like you are accepting what happened.":"そう受け止めているんですね。無理に結論を変える必要はありません。");
     if(!p->count){
         if(p->act==CV_AGREE)return cb_add(b,en?"All right.":"はい。");
         if(p->act==CV_CORRECT)return cb_add(b,en?"I see that my interpretation was wrong. Which part should I correct?":"解釈が違ったのですね。どの部分を訂正すべきか教えてください。");
@@ -431,6 +542,15 @@ bool conv_render(ChatBuf *b,const ConvPlan *p,const MdDecisionResult *d){
     }
     if(p->contextual&&p->act==CV_CORRECT)return cb_add(b,en?"Understood: my previous interpretation was not right. I won't guess your intended correction. What should change?":"先ほどの解釈が違ったのですね。訂正内容を勝手に推定せず、どの点が違ったのか確認します。");
     if(p->contextual&&p->act==CV_AGREE)return cb_add(b,en?"Understood. I'll keep that point in mind as we continue.":"了解です。その認識のまま話を続けます。");
+    if(p->contextual&&p->act==CV_ASK_PRIORITY){
+        const ConvFrame *f=&p->frames[0];const char *focus=f->relation==CV_PRIORITY?f->right:f->relation==CV_SCOPE?f->left:f->relation==CV_RESTATE?f->right:NULL;
+        if(focus){
+            char *v=chat_dup(focus);if(!v)return false;
+            if(!en&&f->relation==CV_RESTATE){const char *const tails[]={"が大事だ","が大事","が重要だ","が重要","が必要だ","が必要"};for(size_t j=0;j<sizeof(tails)/sizeof(*tails);j++)if(cut(v,tails[j]))break;}
+            bool ok=cb_fmt(b,en?"Based on your stated requirement, the first priority is %s. Other choices should be evaluated against that objective.":"これまでの話から、優先すべきなのは「%s」です。他の手段や選択肢も、それに寄与するかで判断するのが筋です。",v);free(v);return ok;
+        }
+        return cb_fmt(b,en?"The previous point was \"%s\", but the choices and priority criterion are not yet specified.":"先ほどの発言は「%s」ですが、比較する選択肢と判断基準がまだ明確ではありません。",f->document);
+    }
     if(p->contextual&&p->act==CV_LIMIT){
         const ConvFrame *f=&p->frames[0];
         if(f->relation==CV_DISTINCTION&&!f->negative){

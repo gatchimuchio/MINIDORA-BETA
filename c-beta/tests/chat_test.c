@@ -208,6 +208,28 @@ int main(void){
     check(c,"暑いから窓を開けた","暑い」を理由として「窓を開けた",true);
     check(c,"I only need a text response.","only a text response",true);
     check(c,"The goal is not publicity but reliability.","publicity and reliability in the context of The goal",true);
+    /* Multi-proposition context, conversational particles, speech acts and
+       deictic reference all use the same public turn API. */
+    check(c,"観測は評価と同じではない。観測は事実であって、評価は判断だと思う。","観測と評価を同一視しない",true);
+    check(c,"意味わかる？","観測と評価を同一視しない",true);
+    check(c,"そう。それだけでいいんだよ。","発言の範囲に限定",true);
+    check(c,"それこそが本質だろ","先ほどの「観測は事実",true);
+    check(c,"つまり前提を保つことが大事","話の中心は「前提を保つことが大事」",true);
+    check(c,"では何を優先すべきだと思う？","優先すべきなのは「前提を保つこと」",true);
+    check(c,"坂を登ったら入口が閉まっていた。","「坂を登った」の後に「入口が閉まっていた」",true);
+    check(c,"まあ仕方がないよね","そう受け止めている",true);
+    check(c,"もし水が溢れたら、流入を止める","条件",true);
+    check(c,"水が溢れた","条件文からは「流入を止める」が導かれます",true);
+    check(c,"雲が広がっているのに影は濃い","影は濃い",true);
+    check(c,"ちょっと聞いてほしいんだけど","どうぞ、話を聞きます",true);
+    check(c,"無意味な確認を繰り返す必要はない","を必須とはしない",true);
+    check(c,"もういいよ","この話はここまで",true);
+    check(c,"意味わかる？","対象をもう少し",false);
+    check(c,"It should explain the actual design, not list features.","explain the actual design, not to list features",true);
+    check(c,"In other words the design matters.","the design matters",true);
+    check(c,"That is the priority.","design matters",true);
+    check(c,"Let us talk about something else.","next",true);
+    check(c,"What do you think?","need the point",false);
     for(int i=0;i<12;i++){
         char q[256],expect[128];
         snprintf(q,sizeof(q),"資材Q%dより部品Z%dが重要だ",i,i+13);
