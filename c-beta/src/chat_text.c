@@ -105,7 +105,14 @@ static wchar_t *wide_path(const char *s){
 FILE *chat_fopen(const char *path,const char *mode){
 #ifdef _WIN32
     wchar_t *w=wide_path(path),*m=wide_path(mode);FILE *f=NULL;
-    if(w&&m)f=_wfopen(w,m);else errno=EINVAL;free(w);free(m);return f;
+    if(w&&m){
+#ifdef _MSC_VER
+        if(_wfopen_s(&f,w,m)!=0)f=NULL;
+#else
+        f=_wfopen(w,m);
+#endif
+    }else errno=EINVAL;
+    free(w);free(m);return f;
 #else
     return fopen(path,mode);
 #endif

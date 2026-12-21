@@ -81,6 +81,8 @@ jobs:
           ctest --test-dir c-beta/build-web-win -C Release --output-on-failure
           cmake --install c-beta/build-web-win --config Release --prefix minidora-local
       - name: Local provider, UTF-8, private controls and portable execution
+        env:
+          PYTHONUTF8: "1"
         run: python c-beta/tests/web_loopback.py minidora-local/minidora-chat.exe --portable
       - name: WinHTTP real HTTPS from local Windows host
         shell: pwsh
@@ -89,6 +91,14 @@ jobs:
           [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $env:PYTHONUTF8 = "1"
           python c-beta/tests/web_windows_live.py minidora-local/minidora-chat.exe | Tee-Object -FilePath web-evidence-win/live.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Windows general-index live availability (independent of build)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $env:PYTHONUTF8 = "1"
+          python c-beta/tests/web_windows_live.py minidora-local/minidora-chat.exe --general | Tee-Object -FilePath web-evidence-win/general.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:

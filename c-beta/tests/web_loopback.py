@@ -5,12 +5,15 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 import threading
 import tempfile
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 p = argparse.ArgumentParser()
 p.add_argument("cli", type=pathlib.Path)
 p.add_argument("--portable", action="store_true")

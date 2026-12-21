@@ -386,3 +386,8 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
   一般検索制限/応答形式変更時は未取得を保持し、アクセス制御を回避しない。
 - 187対話、検索4形式、接続先境界、乱数主体のループバック日英通信・判断・失敗/非通信制御は
   Linuxローカルで合格。Windows実行・外部一般検索は独立CIで検証。GPT-4水準達成は未宣言。
+- 第1回ローカル対応版CI [50909433161](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50909433161):
+  Linux HTTPS、一般インデックス独立実通信（Microsoft LearnのURLを含む5資料、検索1・失敗0、
+  Wikipedia代替なし）、既存CI/IFEval成功。Windows C17ビルドと4試験、英語ループバック実通信成功。
+  日本語ログのPython stdout CP1252エンコードエラーで後続Windows試験が停止したため、
+  試験器をUTF-8明示に補正し再検証する。Windows一般インデックス実通信も別枠で観測する。
