@@ -107,7 +107,7 @@ The dialogue package connects:
 - response construction from actual decision results, evidence origins and
   explicit conflict/unknown output.
 
-The initial editable TSV files have 343 typed facts and 308 vocabulary/alias
+The initial editable TSV files have 343 typed facts and 594 vocabulary/alias
 records. These are a limited manually edited seed, not an adequate world
 knowledge corpus. Additional facts and aliases may be loaded without
 changing the C code. Persistent memory uses only explicit remember/forget
@@ -147,7 +147,7 @@ ctest --test-dir c-beta/build-cmake -C Release --output-on-failure
 The language front end now produces typed operation/subject/relation/value
 frames rather than reducing every request to a single matched keyword.
 The existing HDS decision module owns recognition closure, conflict and unknown
-states. Five independent C modules extend the dialogue path:
+states. Independent C modules extend the dialogue path:
 
 | Module | Responsibility |
 |---|---|
@@ -155,7 +155,11 @@ states. Five independent C modules extend the dialogue path:
 | `chat_surface.c` | Natural sentences, per-coordinate evidence, conflict output, brief/bullet/table forms |
 | `chat_logic.c` | Explicit premises, positive/negative unary predicates, bounded quantified implication chains, contradictory premises, explicit same-premise follow-up |
 | `chat_passage.c` | Extract explicit property statements from supplied text; preserve source sentences and scope; never replace world knowledge or write persistent memory |
-| `chat_translate.c` | Bilingual realization of parsed relation questions using shared vocabulary; abstain on unsupported structures or vocabulary |
+| `chat_translate.c` | Bilingual realization of parsed relation questions and supported event statements using shared vocabulary |
+| `chat_morph.c` | Data-driven verb classes, Japanese and English inflection, tense and negation |
+| `chat_event.c` | Event roles, inverse transfer/receive, evidence-scoped dialogue graph, role questions, polarity and bounded event realization |
+| `chat_explain.c` | Coordinate-based explanation plan and evidence-controlled grouping, contrast and formatting |
+| `chat_compose.c` | Explicit email, report and prose requests: rhetorical slots from user-supplied content and bounded surface generation |
 
 Independent mixed read-only questions are dispatched separately in one
 conversation turn, without splitting quoted text, source passages or memory
@@ -172,28 +176,40 @@ Examples:
 - `英訳: 日本の首都は何？`, `和訳: What is the capital of France?`
 - `日本の首都は？ 3+4は何？`
 
-The supplied C test covers **98 natural-language turns** (including 32
-generated cases with fresh symbols) and two search response formats, including
-the previous 30-turn suite. Strict C17 build and the three prior native tests
-pass. An offline build of the dialogue modules with AddressSanitizer and
-UndefinedBehaviorSanitizer also completed the 98-turn suite (the previously
-built decision archive was not instrumented in this run; leak detection was
-disabled). These are integration tests, not GPT-4-level evaluation.
+The same dialogue API now reads ordinary supported event statements and
+answers questions about them across turns, including inverse roles:
+`太郎は花子に本を渡した。花子は誰から本を受け取った？`.
+It does not import conversation assertions into world knowledge or the
+persistent memory store. Explicit hypothetical events are not matched as
+actual events. Supported event statements are realized using morphology,
+for instance `英訳: 太郎は本を買った。`.
+Explanatory requests plan evidence coordinates from the actual knowledge
+schema. Draft requests with a text payload construct a document from its
+rhetorical roles, without sending it or inventing factual content.
 
-Limits: the semantic grammar and vocabulary remain finite; at most eight
-coordinates per semantic frame group, 32 explicit premises, and 64 passage
-sentences. The premise calculus is unary, does not implement arbitrary
-first-order logic, and does not derive a negative from the absence of a proof.
-Passage reading handles explicit property statements, not arbitrary implicit
-meaning; unparsed sentences cause full resolution to be withheld. Translation
-is restricted to supported relation questions with known labels, not universal
-translation. Live public search and Windows execution remain unverified.
-Open-ended discourse, unrestricted generation, broader knowledge, reasoning,
-retrieved-document synthesis and independent general dialogue assessment remain
-necessary. **BETA_COMPLETE=false; GPT-4-level quality has not been reached or
-demonstrated.**
-The Python dependency is the comparison oracle only; earlier missing Python
-actor features remain missing in this checkpoint.
+The supplied C integration tests cover **126 natural-language turns**
+(including 44 generated fresh-symbol cases), two search response formats
+and three prior native tests. The prior 98-turn suite remains passing.
+These tests demonstrate bounded paths, not unrestricted language ability.
+The separate external evaluation recorded in [EVALUATION.md](EVALUATION.md)
+executes 541 public IFEval prompts and compares 344 whole prompts under
+the same dependency-independent official scoring procedure. Strict
+prompt passes: C BETA 41/344 versus published GPT-4 282/344.
+The evaluation is partial; formal instruction compliance is not semantic
+correctness.
+
+Limits: grammar and vocabulary remain finite; eight coordinates per
+semantic group, 32 explicit premises, 64 passage sentences and 128
+session events. Event extraction and morphology do not cover all
+constructions, and no universal translation or unrestricted generation
+is implemented. Text drafting is limited to supplied content and
+supported rhetorical roles. Live search and Windows execution remain
+unverified. Full public instruction-following, independent general
+dialogue assessment, open-ended discourse, wider knowledge, reasoning
+and retrieved-document synthesis remain necessary.
+**BETA_COMPLETE=false; GPT-4-level quality has not been reached.**
+The Python dependency is the comparison oracle only; earlier missing
+Python actor features remain missing in this checkpoint.
 
 ## Build / test
 

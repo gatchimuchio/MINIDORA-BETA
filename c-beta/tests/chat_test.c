@@ -84,6 +84,28 @@ int main(void){
         snprintf(q,sizeof(q),"前提: すべての類%dは級%dである。個体%dは類%dである。個体%dは級%dですか？",i,i,i,i,i,i);
         check(c,q,"結論が成立",true);
     }
+    /* Compositional event reading, inverse roles, temporal and local scope. */
+    check(c,"太郎は花子に本を渡した。花子は誰から本を受け取った？","太郎",true);
+    check(c,"花子は何を受け取った？","本",true);
+    check(c,"昨日、佐藤は東京から大阪へ移動した。佐藤はどこへ移動した？","大阪",true);
+    check(c,"佐藤はどこから移動した？","東京",true);
+    check(c,"佐藤はいつ移動した？","昨日",true);
+    check(c,"美咲は駅でりんごを買った。美咲はどこで買った？","駅",true);
+    check(c,"Alice gave Bob a book. What did Alice give Bob?","book",true);
+    check(c,"Who gave the book to Bob?","Alice",true);
+    check(c,"What did Bob receive from Alice?","book",true);
+    check(c,"Ken went to Osaka yesterday. When did Ken go to Osaka?","yesterday",true);
+    check(c,"英訳: 太郎は本を買った。","bought a book",true);
+    check(c,"発電機を詳しく説明して","電磁誘導",true);
+    check(c,"メールを書いて: 宛先は山田。目的は会議日程。理由は設備点検。お願いは来週への変更。","来週への変更",true);
+    check(c,"Write an email asking Alice to reschedule the meeting.","Could you reschedule the meeting?",true);
+    check(c,"報告文にして: 経緯は点検。結果は異常なし。次の対応は復旧。","異常なし",true);
+    check(c,"メールを書いて","内容や目的",false);
+    for(int i=0;i<12;i++){
+        char q[512],expected[40];snprintf(expected,sizeof(expected),"人物A%d",i+70);
+        snprintf(q,sizeof(q),"%sは人物B%dに本を渡した。人物B%dは誰から本を受け取った？",expected,i+70,i+70);
+        check(c,q,expected,true);
+    }
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);

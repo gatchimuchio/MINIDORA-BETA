@@ -21,7 +21,7 @@ bool sem_translate(const Knowledge *k,const SemFocus *focus,const char *input,bo
     *handled=true;
     char *text=chat_trim(s);if(!text)return false;
     SemPlan p={0};bool ok=sem_parse(k,text,focus,&p);
-    if(!ok||!p.handled||!p.count||p.ambiguous){sem_plan_free(&p);free(text);return ok;}
+    if(!ok||!p.handled||!p.count||p.ambiguous){sem_plan_free(&p);if(ok)ok=event_translate(k,text,en,e);free(text);return ok;}
     /* Only translate explicit relation questions, not arbitrary statements
        that happen to contain a recognized concept name. */
     bool question=chat_contains(text,"?")||chat_contains(text,"？")||chat_contains(text,"教えて")||chat_contains(text,"what ")||chat_contains(text,"which ");
@@ -44,6 +44,6 @@ bool sem_translate(const Knowledge *k,const SemFocus *focus,const char *input,bo
         }
     }
     if(question){char *v=cb_take(&b);ok=v&&evidence_add(e,v,"明示意味座標と対訳語彙からの質問文生成",text,"relation-translation-v1");free(v);}
-    else free(b.s);
+    else{free(b.s);ok=event_translate(k,text,en,e);}
     sem_plan_free(&p);free(text);return ok;
 }

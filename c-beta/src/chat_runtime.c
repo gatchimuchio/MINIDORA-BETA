@@ -62,7 +62,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);event_graph_free(&c->events);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -137,6 +137,40 @@ static bool logic_turn(MdChat *c,LogicTask *task,const char *input,MdChatReply *
     if(ok){if(record)history_add(c,input,reply->text);}else md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);return ok;
 }
+static bool event_turn(MdChat *c,EventPlan *plan,const char *input,MdChatReply *reply,bool record){
+    ChatBuf b={0};bool ok=true,resolved=!plan->ambiguous,has_question=false;size_t actions=0;
+    for(size_t i=0;i<plan->count;i++)if(plan->frames[i].ask!=-2)has_question=true;
+    for(size_t i=0;i<plan->count&&ok;i++){
+        EventFrame *f=&plan->frames[i];Work w={0};MdDecisionResult d={0};
+        Evidence *e=coordinate(&w,"会話事象",f->ask==-2?"発話内容の登録":"条件に一致する意味役割");
+        ok=e&&event_query(&c->knowledge,&c->events,f,e)&&decide(c,&w,&d);
+        if(ok){
+            resolved&=d.closed;actions+=d.actions;
+            if(f->ask==-2&&d.closed&&d.items[0].kind==MD_DECISION_CONFIRMED)ok=event_store(&c->events,f);
+            if(ok&&(!has_question||f->ask!=-2)){
+                if(b.n)cb_add(&b,"\n");
+                ok=event_reply(&b,&c->knowledge,f,&d.items[0],e);
+            }
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }
+    if(ok&&plan->ambiguous)cb_add(&b,"\n一部の文を事象として構成できないため、全体の確定は保留します。");
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;reply->resolved=resolved;reply->decision_actions=actions;}else free(b.s);
+    if(ok){if(record)history_add(c,input,reply->text);}else md_chat_reply_free(reply);
+    return ok;
+}
+static bool explain_turn(MdChat *c,ExplainPlan *p,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true;
+    for(size_t i=0;i<p->count&&ok;i++)ok=fact(&w,&c->knowledge,p->subject[i],p->relation[i],p->english);
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){reply->resolved=d.closed;reply->decision_actions=d.actions;ok=explain_render(&b,&c->knowledge,p,&d);}
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
+    if(ok){const char *subjects[8]={0};size_t n=0;for(size_t i=0;i<p->count;i++){bool seen=false;for(size_t j=0;j<n;j++)if(chat_equal(subjects[j],p->subject[i]))seen=true;if(!seen)subjects[n++]=p->subject[i];}
+        if(n){sem_focus_set(&c->focus,subjects,n,"definition");chat_text(&c->last_topic,subjects[0]);chat_text(&c->last_relation,"definition");}
+        if(record)history_add(c,input,reply->text);
+    }else md_chat_reply_free(reply);
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
@@ -153,6 +187,21 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     }
     work_free(&translation);md_decision_result_free(&td);
     if(!trans_ok){md_chat_reply_free(reply);return false;}
+    if(handled)return true;
+    Work drafting={0};MdDecisionResult dd={0};
+    Evidence *de=coordinate(&drafting,"利用者要求","文面構成");
+    bool draft_ok=de&&compose_text(&c->knowledge,input,c->last_answer,&handled,de);
+    if(handled&&draft_ok){
+        draft_ok=decide(c,&drafting,&dd);
+        if(draft_ok){ChatBuf db={0};
+            if(dd.closed&&dd.items[0].value_count)cb_add(&db,dd.items[0].values[0]);
+            else cb_add(&db,chat_is_english(input)?"Please provide the content or purpose of the draft.":"文面に含める内容や目的を教えてください。");
+            reply->text=cb_take(&db);reply->resolved=dd.closed;reply->decision_actions=dd.actions;draft_ok=reply->text!=NULL;
+            if(draft_ok&&record)history_add(c,input,reply->text);
+        }
+    }
+    work_free(&drafting);md_decision_result_free(&dd);
+    if(!draft_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
     PassageTask passage={0};
     if(!passage_parse(&c->knowledge,input,&passage))return false;
@@ -171,6 +220,15 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
             if(ok&&task.valid){logic_free(&c->premise_context);c->premise_context=task;task=(LogicTask){0};}
             logic_free(&task);query_free(&q);return ok;}
         logic_free(&task);
+        EventPlan event={0};
+        if(!event_plan(&c->knowledge,input,&c->events,&event)){query_free(&q);return false;}
+        if(event.handled){bool ok=event_turn(c,&event,input,reply,record);event_plan_free(&event);query_free(&q);return ok;}
+        event_plan_free(&event);
+    }
+    if(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY||q.intent==CHAT_COMPARE){
+        ExplainPlan ep={0};if(!explain_plan(&c->knowledge,&c->focus,input,&ep)){query_free(&q);return false;}
+        if(ep.handled){bool ok=explain_turn(c,&ep,input,reply,record);explain_free(&ep);query_free(&q);return ok;}
+        explain_free(&ep);
     }
     if(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY){
         SemPlan plan={0};if(!sem_parse(&c->knowledge,input,&c->focus,&plan)){query_free(&q);return false;}

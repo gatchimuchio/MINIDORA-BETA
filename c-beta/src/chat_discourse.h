@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef MD_CHAT_DISCOURSE_H
+#define MD_CHAT_DISCOURSE_H
+/* A rhetorical plan references evidence coordinates; it contains no
+ * predetermined answer. Generation happens after HDS recognition. */
+typedef struct {
+    char *subject[8],*relation[8];
+    size_t count;
+    bool handled,english,brief,accessible,compare,bullet;
+} ExplainPlan;
+void explain_free(ExplainPlan *p);
+bool explain_plan(const Knowledge *k,const SemFocus *focus,const char *input,ExplainPlan *p);
+bool explain_render(ChatBuf *b,const Knowledge *k,const ExplainPlan *p,const MdDecisionResult *d);
+/* Explicitly requested text realization. The input supplies the content
+ * or rhetorical roles; this module does not send messages or invent facts. */
+bool compose_text(const Knowledge *k,const char *input,const char *previous,bool *handled,Evidence *e);
+#endif

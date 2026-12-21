@@ -63,12 +63,15 @@ void search_results_free(SearchResults *r);
 bool web_parse_response(const char *body,bool wiki,bool eng,SearchResults *r);
 bool web_search(const char *query,const char *endpoint,SearchResults *r);
 #include "chat_semantic.h"
+#include "chat_event.h"
+#include "chat_discourse.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;
     MdDecisionSession decision;
     SemFocus focus;
     LogicTask premise_context;
+    EventGraph events;
     char *last_topic,*last_relation,*last_input,*last_answer;
     bool web_enabled;
     char *search_endpoint;

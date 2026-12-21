@@ -1,0 +1,69 @@
+# External instruction-following observation — 2026-12-22 JST
+
+**BETA_COMPLETE=false.** This is a negative acceptance result, not a
+GPT-4-equivalence claim.
+
+## Conditions and method
+
+- Public [Google Research IFEval](https://github.com/google-research/google-research/tree/master/instruction_following_eval)
+  original 541-prompt file and the published GPT-4 response file.
+- Fresh C CLI session per unchanged prompt, CPU, no web, no persisted
+  memory, no external model. Runtime did not receive reference responses,
+  checker metadata or benchmark answers. The data and GPT-4 responses
+  are not shipped with this product.
+- Executed all 541 prompts. Compared **344 exact-matched whole prompts**
+  (473 instructions). One published GPT-4 response has different prompt
+  wording (key 2785); it was excluded from direct comparison.
+- Official strict and loose checker bodies are unmodified. This host could
+  not install the official dependencies (absl, langdetect, nltk,
+  immutabledict). Before scoring, the harness excluded all whole prompts
+  containing any of six dependency-requiring checker types: response
+  language, sentence count, word count, uppercase English, lowercase
+  English, capital word frequency. Only unavailable imports and unused
+  language maps are omitted when loading source. Not the official full
+  IFEval score.
+- C output is passed to the same original checkers as the published GPT-4
+  output. Nonzero runtime return codes receive an empty response. No
+  post-hoc response or prompt repair. The strict and loose procedures
+  are exactly the upstream functions for the included types.
+
+| Metric | C BETA | Published GPT-4 |
+|---|---:|---:|
+| Strict prompt | 41/344 (11.92%) | 282/344 (81.98%) |
+| Strict instruction | 92/473 (19.45%) | 407/473 (86.05%) |
+| Loose prompt | 49/344 (14.24%) | 289/344 (84.01%) |
+| Loose instruction | 106/473 (22.41%) | 416/473 (87.95%) |
+
+23/541 turns reported `resolved=true` (internal decision closure,
+**not** accuracy); 11 returned a processing error. The other successful
+process exits did not represent full task resolution. Valid but unsupported
+requests still cause errors in some paths; this is a product defect.
+A refusal or insufficient-evidence reply can accidentally pass a format
+constraint, so these instruction scores do not measure general language
+understanding, factuality or helpfulness. The comparison is with the
+published historical GPT-4 responses, not a new run of ChatGPT.
+
+## Reproduce
+
+With the upstream grader and data at the exact blob versions below:
+
+```sh
+make -C c-beta
+python3 c-beta/tests/ifeval_compare.py /path/to/instruction_following_eval \
+  c-beta/build/minidora-chat /tmp/minidora-ifeval
+```
+
+Python here is an independent test harness only. The dialogue executable
+remains C17. The harness writes raw outputs, traces and the aggregate
+report outside the product tree. Full official scoring, blinded general
+conversation/semantic evaluation, multilingual fluency and factual
+accuracy remain outstanding.
+
+| Upstream file | Git blob SHA-1 |
+|---|---|
+| data/input_data.jsonl | cbe52f6eecf3986fdac745b4acba4da1408eb146 |
+| data/input_response_data_gpt4_20231107_145030.jsonl | 37d46df28198b4eab133bda869d97f51dd727238 |
+| instructions_util.py | d50702400738df4378fe286c0090a416f9a172fa |
+| instructions.py | 0007359bd37c7b9c1d9557f8937cb6586d2788a7 |
+| instructions_registry.py | 6b42adcc4c8cc827810ab3efa8a06f02bb48c397 |
+| evaluation_lib.py | c87422822f9e1565ca7574ac0b3cee5389c9f44e |
