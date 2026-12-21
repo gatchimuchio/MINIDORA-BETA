@@ -337,3 +337,19 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
   公開GPT-4との540問完全一致比較を分け、既存344問の観測値を保持する。
   評価のためのPython/NLTKは製品の実行依存ではない。詳細は[EVALUATION.md](EVALUATION.md)。
 - BETA_COMPLETE=false。完成条件、判断モジュール、自由言語処理の要求は変更しない。
+
+### CI実行結果（確定）
+
+- [run 50885500310](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50885500310)、
+  commit `cf2d9a7942c6e8080d6b4505f0d4e342412e6b8d`：
+  Linux、Windows、sanitizersの3ジョブ合格。全コード計装・リーク検査有効の状態で
+  従来3試験、対話187ターン、検索応答2形式を通過。独立した意図的リーク123バイトも
+  LSanが検出し、検査が有効であることを確認。全入力のリーク不存在の証明ではない。
+- 全IFEval初回ワークフローはジョブ開始前に失敗。ランナー固有のデータディレクトリ設定を
+  ステップで行うよう修正し、[run 50885602093](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50885602093)、
+  commit `e5d5a3035076f46d380a2be9ee380a6320704545` で成功。
+- 541問全入力・全25種採点器：C厳格63/541、緩和65/541、処理エラー0。
+  直接比較540問：C厳格63/540、公開GPT-4厳格417/540。評価範囲の変更であり
+  性能改善ではない。既存344問の再測定は厳格43/344、緩和45/344と不変。
+  [集計結果](evidence/ifeval-full-e5d5a30.json) と [評価記録](EVALUATION.md) を参照。
+- 以上は検証環境の改善。製品実装・凍結木は変更せず、BETA_COMPLETE=false。

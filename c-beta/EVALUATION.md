@@ -180,6 +180,43 @@ PYTHONHASHSEED=0 PYTHONUTF8=1 python c-beta/tests/ifeval_compare.py \
   /tmp/minidora-ifeval-full --mode full
 ```
 
-The full-checker workflow must finish successfully before full scores can
-be reported. Instruction compliance remains only one dimension of the
-unmodified GPT-4-level acceptance target.
+The full-checker workflow completed successfully as recorded below.
+Instruction compliance remains only one dimension of the unmodified
+GPT-4-level acceptance target.
+
+## Fifth observation: all 25 IFEval checker types
+
+[GitHub Actions run 50885602093](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50885602093)
+at commit `e5d5a3035076f46d380a2be9ee380a6320704545` completed with
+the original upstream checker modules and all dependencies installed:
+Python 3.12.16, absl-py 2.2.2, langdetect 1.0.9, NLTK 3.9.2 and
+immutabledict 4.2.1. All six source/data blobs matched, no checker types
+were excluded, all 541 C prompts ran with zero runtime errors. Internal
+closure: 27/541 (not accuracy). The [aggregate JSON](evidence/ifeval-full-e5d5a30.json)
+is transcribed from the successful job's printed report; the downloadable
+run artifact includes the original response and judgment records.
+
+| Metric | C BETA (all 541) | C BETA (540 matched) | Published GPT-4 (540 matched) |
+|---|---:|---:|---:|
+| Strict prompt | 63/541 (11.65%) | 63/540 (11.67%) | 417/540 (77.22%) |
+| Strict instruction | 184/834 (22.06%) | 184/832 (22.12%) | 697/832 (83.77%) |
+| Loose prompt | 65/541 (12.01%) | 65/540 (12.04%) | 431/540 (79.81%) |
+| Loose instruction | 190/834 (22.78%) | 190/832 (22.84%) | 713/832 (85.70%) |
+
+Newly measured six checker types (strict, exact-matched instructions):
+
+| Checker | C BETA | Published GPT-4 |
+|---|---:|---:|
+| Response language | 0/31 | 30/31 |
+| Sentence count | 29/52 | 35/52 |
+| Word count | 18/52 | 37/52 |
+| English uppercase | 0/25 | 19/25 |
+| English lowercase | 0/39 | 36/39 |
+| Capital word frequency | 11/25 | 17/25 |
+
+The old 344-prompt subset was reproduced with exactly the previous scores:
+43/344 strict and 45/344 loose for C, 282/344 and 289/344 for
+published GPT-4. The full-denominator result is **not a performance
+improvement** relative to the subset. Language and case constraints remain
+major gaps. No product source or answer-selection behavior was changed
+for this evaluation; GPT-4-level acceptance remains unmet.

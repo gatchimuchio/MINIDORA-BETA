@@ -205,14 +205,17 @@ The supplied C integration tests cover **187 natural-language turns**
 and three prior native tests. The prior 98-turn suite remains passing.
 These tests demonstrate bounded paths, not unrestricted language ability.
 The separate external evaluation recorded in [EVALUATION.md](EVALUATION.md)
-executes 541 public IFEval prompts and compares 344 whole prompts under
-the same dependency-independent official scoring procedure. Strict
-prompt passes: current C BETA 43/344 versus published GPT-4 282/344.
-Processing errors on 541 prompts: 11 at the first checkpoint, 0 in the
-latest observation; loose prompt score is 45/344. The relational, narrative and output-contract checkpoints retain the same
-strict and loose instruction-following scores as the previous checkpoint.
-The evaluation is partial; formal instruction compliance is not semantic
-correctness.
+now runs all 541 public IFEval prompts with all 25 upstream checker types
+on GitHub Actions. The C executable passes 63/541 strict and 65/541 loose
+prompts, with 0 runtime errors. On the 540 exact-matched historical GPT-4
+prompts, strict C 63/540 (11.67%) versus published GPT-4 417/540
+(77.22%); loose C 65/540 versus GPT-4 431/540. One mismatched published
+prompt is kept out of direct comparison. The prior 344-prompt subset
+remains unchanged at 43/344 strict and 45/344 loose. The full evaluation
+covers formal instruction compliance, not semantic correctness.
+Linux/GCC, Windows/MSVC and Linux full-code ASan/UBSan/LeakSanitizer
+regression jobs all passed in [run 50885500310](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50885500310);
+the separate intentional-leak probe confirmed active leak detection.
 
 Limits: grammar and vocabulary remain finite; eight coordinates per
 semantic group, 32 explicit premises, 64 passage sentences and 128
