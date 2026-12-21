@@ -27,11 +27,11 @@ jobs:
           cli=./c-beta/build/minidora-chat
           unset MINIDORA_SEARCH_ENDPOINT
           "$cli" --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/ordinary-en.log
-          grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/ordinary-en.log
+          grep -Eq 'resolved=true .*web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/ordinary-en.log
           grep -F 'https://en.wikipedia.org/?curid=' web-evidence/ordinary-en.log
           grep -Eiq 'Reykjav[ií]k' web-evidence/ordinary-en.log
           "$cli" --trace --once 'アイスランドの首都は？' 2>&1 | tee web-evidence/ordinary-ja.log
-          grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/ordinary-ja.log
+          grep -Eq 'resolved=true .*web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/ordinary-ja.log
           grep -F 'https://ja.wikipedia.org/?curid=' web-evidence/ordinary-ja.log
       - name: Explicit query, network failure and isolation controls
         shell: bash

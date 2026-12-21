@@ -9,25 +9,79 @@ static bool uncertain(const char *s){
     for(size_t i=0;i<sizeof(marks)/sizeof(*marks);i++)if(chat_contains(s,marks[i]))return true;
     return false;
 }
-/* Article title is an explicit document topic, but not a license to
- * resolve arbitrary pronouns. Extract only a directly named subject and
- * copular definition; parenthetical name glosses may intervene. */
-static bool titled_definition(const Knowledge *k,Knowledge *out,const SearchHit *h,const char *sentence){
-    if(!h->title||!*h->title||strlen(h->title)>256)return false;
-    size_t n=strlen(h->title);if(strlen(sentence)<=n||strncmp(sentence,h->title,n))return false;
-    const char *p=sentence+n,*value=NULL;
+/* Match the explicitly named source subject, allowing only intervening
+ * balanced name glosses. No arbitrary pronoun or inferred topic binding. */
+static const char *named_predicate(const SearchHit *h,const char *sentence,bool *english){
+    if(!h->title||!*h->title||strlen(h->title)>256)return NULL;
+    size_t n=strlen(h->title);if(strlen(sentence)<=n||strncmp(sentence,h->title,n))return NULL;
+    const char *p=sentence+n;
     while(*p==' ')p++;
-    if(*p=='('){
-        unsigned depth=0;do{if(*p=='(')depth++;else if(*p==')')depth--;p++;}while(*p&&depth);
-        if(depth)return false;
+    if(*p=='('||!strncmp(p,"（",3)){
+        unsigned depth=0;
+        do{
+            if(*p=='('){depth++;p++;}
+            else if(!strncmp(p,"（",3)){depth++;p+=3;}
+            else if(*p==')'){depth--;p++;}
+            else if(!strncmp(p,"）",3)){depth--;p+=3;}
+            else p++;
+        }while(*p&&depth);
+        if(depth)return NULL;
         while(*p==' ')p++;
     }
-    if(!strncmp(p,"is ",3))value=p+3;
-    else if(!strncmp(p,"was ",4))return false; /* do not convert historical states to present */
-    else if(!strncmp(p,"は",3))value=p+3;
+    if(!strncmp(p,"is ",3)){*english=true;return p+3;}
+    if(!strncmp(p,"は",3)){*english=false;p+=3;while(*p==' ')p++;if(!strncmp(p,"、",3))p+=3;return p;}
+    return NULL;
+}
+static bool titled_definition(const Knowledge *k,Knowledge *out,const SearchHit *h,const char *sentence){
+    bool en=false;const char *value=named_predicate(h,sentence,&en);
     if(!value||!*value||uncertain(value)||truncated(value))return false;
-    if(chat_is_english(value)&&strncmp(value,"a ",2)&&strncmp(value,"an ",3)&&strncmp(value,"the ",4))return false;
+    if(en&&strncmp(value,"a ",2)&&strncmp(value,"an ",3)&&strncmp(value,"the ",4))return false;
     return kb_add(out,kb_alias(k,"entity",h->title),"definition",value,false,h->url,sentence);
+}
+static void strip_tail(char *s){
+    const char *ends[]={"。",".","である","です"};
+    for(size_t pass=0;pass<2;pass++)for(size_t i=0;i<4;i++){
+        size_t n=strlen(s),m=strlen(ends[i]);if(n>=m&&!strcmp(s+n-m,ends[i]))s[n-m]=0;
+    }
+}
+static const char *known_property(const Knowledge *k,const char *text){
+    for(size_t i=0;i<k->alias_count;i++){
+        const Alias *a=&k->aliases[i];
+        if(!strncmp(a->kind,"relation",8)&&(chat_equal(a->alias,text)||chat_equal(a->canonical,text)))return a->canonical;
+    }
+    return NULL;
+}
+/* Normalize a nominal property assertion, not a transitive inference:
+ * "A is the R of B" and "A は B の R" both explicitly assert B.R=A.
+ * Recognize vocabulary properties only, reject qualified complements,
+ * and preserve the exact originating sentence for the decision module. */
+static bool titled_relation(const Knowledge *k,Knowledge *out,const SearchHit *h,const char *sentence){
+    bool en=false;const char *v=named_predicate(h,sentence,&en);if(!v||!*v)return false;
+    char *subject=NULL,*properties=NULL;
+    if(en){
+        if(strncmp(v,"the ",4))return false;
+        v+=4;const char *of=strstr(v," of ");if(!of)return false;
+        properties=chat_slice(v,(size_t)(of-v));subject=chat_trim(of+4);
+    }else{
+        const char *of=strstr(v,"の");if(!of)return false;
+        /* Use final possessive separator; the complete left side is the subject. */
+        for(const char *next=strstr(of+3,"の");next;next=strstr(next+3,"の"))of=next;
+        subject=chat_slice(v,(size_t)(of-v));properties=chat_trim(of+3);
+    }
+    bool parsed=false;
+    if(!subject||!properties)goto end;
+    strip_tail(subject);strip_tail(properties);
+    if(!*subject||!*properties||strlen(subject)>256||strpbrk(subject,",;:!?()")||chat_contains(subject,"、")||chat_contains(subject,"（")||chat_contains(subject," which ")||chat_contains(subject," and ")||chat_contains(subject," or "))goto end;
+    /* A conjunction of properties shares the explicit complement.
+       Unknown conjuncts are not converted to a property. */
+    for(char *p=properties;p&&*p;){
+        char *next=en?strstr(p," and "):NULL;if(next){*next=0;next+=5;}
+        char *r=chat_trim(p);const char *canonical=r?known_property(k,r):NULL;
+        if(canonical&&kb_add(out,kb_alias(k,"entity",subject),canonical,kb_alias(k,"entity",h->title),false,h->url,sentence))parsed=true;
+        free(r);p=next;
+    }
+end:
+    free(subject);free(properties);return parsed;
 }
 bool retrieval_corpus(const Knowledge *k,const SearchResults *hits,RetrievalCorpus *out){
     *out=(RetrievalCorpus){0};
@@ -40,7 +94,13 @@ bool retrieval_corpus(const Knowledge *k,const SearchResults *hits,RetrievalCorp
             Knowledge temporary={0};
             /* Search excerpts with omissions are incomplete observations,
                not full affirmative propositions. */
-            if(!truncated(sentences[j])&&!uncertain(sentences[j])&&(passage_fact(k,&temporary,sentences[j])||titled_definition(k,&temporary,h,sentences[j]))){
+            bool parsed=false;
+            if(!truncated(sentences[j])&&!uncertain(sentences[j])){
+                parsed=passage_fact(k,&temporary,sentences[j]);
+                parsed=titled_definition(k,&temporary,h,sentences[j])||parsed;
+                parsed=titled_relation(k,&temporary,h,sentences[j])||parsed;
+            }
+            if(parsed){
                 for(size_t f=0;f<temporary.count;f++){
                     const Fact *x=&temporary.facts[f];
                     if(!kb_add(&out->facts,x->subject,x->relation,x->value,false,h->url,sentences[j])){

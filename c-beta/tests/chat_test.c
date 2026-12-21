@@ -213,6 +213,16 @@ int main(void){
     assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&strstr(ev.e[0].value,"12 kg"));
     evidence_free(&ev);
     assert(retrieval_excerpt(&vocab,&hits.hits[3],"What is the mass of ObjectQ?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"12 kg"));
+    evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);
+    hits.count=3;
+    hits.hits[0]=(SearchHit){chat_dup("PlaceQ"),chat_dup("https://example.org/place"),chat_dup("PlaceQ is the capital and largest city of RegionZ.")};
+    hits.hits[1]=(SearchHit){chat_dup("都市Q"),chat_dup("https://example.org/ja"),chat_dup("都市Q（別称: Q）は、地域Zの首都。")};
+    hits.hits[2]=(SearchHit){chat_dup("PlaceR"),chat_dup("https://example.org/neg"),chat_dup("PlaceR is not the capital of RegionZ.")};
+    assert(retrieval_corpus(&vocab,&hits,&corpus));
+    f=(SemFrame){SEM_LOOKUP,"RegionZ","capital",NULL,false};
+    assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&!strcmp(ev.e[0].value,"PlaceQ"));
+    evidence_free(&ev);f.subject="地域Z";
+    assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&!strcmp(ev.e[0].value,"都市Q"));
     evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
     printf("Chat E2E: %d dialogue turns passed; 3 search response formats and private-query routing passed.\n",cases);
     return 0;
