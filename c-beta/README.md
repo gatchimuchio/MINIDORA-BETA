@@ -1,0 +1,66 @@
+# MINIDORA — new C BETA
+
+**Status: active port in progress; not a completed beta or chatbot.**
+
+The owner froze the previous C17 construction on 2026-12-21 JST.
+This independent successor starts from the original Python Beta 1 at
+[`fe5822de63644bdaea9208a98046f71684dffae2`](https://github.com/gatchimuchio/MINIDORA-BETA/tree/fe5822de63644bdaea9208a98046f71684dffae2),
+the exact dependency declared by nano-dora. The legacy `c/`, Python, and Rust
+implementations remain unchanged.
+
+## Requirement
+
+Build a general-purpose, natural-language-only conversational AI in C,
+without a neural model, pretrained model or external LLM. Target quality:
+GPT-4-level text dialogue. This is an acceptance target, not an observed score.
+
+1. Port the Python baseline and establish behavioral equivalence where applicable.
+2. Repackage the ported decision machinery as a module after equivalence.
+3. Implement and integrate necessary capabilities. Language processing, vocabulary,
+   memory, knowledge and web retrieval are candidates, not a fixed exhaustive list.
+4. Evaluate the ordinary text-chat entry end to end against the requested quality.
+
+The number and boundaries of modules may change in response to measured gaps.
+No fixed prompt-answer mappings or benchmark answer embedding.
+
+## Current work: P01, partial Python-to-C port
+
+The actual C17 implementation in `src/移植.c` ports local contracts from the
+pinned source: dependency reachability, authority gate, recognition validity
+against versioned evidence, non-regression and superior-evidence envelopes,
+purpose-route construction, and bounded action planning. Recognitions, actions and
+results currently enter through typed C structures. The projected planning API
+accepts already-qualified node names. Full Python value/serialization, state
+updates, action execution, instruction integration, selection/inference,
+natural-language interpretation, generation, and conversational operation are
+not yet ported. A graph or planner test does not establish those capabilities.
+
+No chatbot executable is claimed by this checkpoint. No fixed source or test
+result from the legacy C implementation is used as proof of equivalence.
+The existing Python dependency is the comparison oracle only.
+
+## Build / test
+
+On Linux with a C17 compiler and make:
+
+```sh
+make -C c-beta
+make -C c-beta test
+```
+
+The static port library and native C tests have no Python/LLM dependencies.
+For the optional differential harness only, use the pinned Python source
+in a separate checkout/path. The comparison imports the original modules
+directly and uses generated test cases, not saved answers:
+
+```sh
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -fPIC -shared \
+   -I c-beta/include c-beta/src/移植.c -o /tmp/minidora-port.so
+PYTHONPATH=/path/to/pinned/python/src python3 c-beta/tests/compare_reference.py /tmp/minidora-port.so
+```
+
+Borrowed strings in the C interfaces must remain alive through result use;
+call the matching free function for owned arrays. All state used by this
+checkpoint is caller-supplied; it does not yet implement persistent state.
+
+See [port ledger](PORT_LEDGER.md) for provenance, scope and verification.
