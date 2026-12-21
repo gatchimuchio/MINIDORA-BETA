@@ -1,0 +1,344 @@
+# subject	relation	value	origin
+地球	definition	太陽系の第3惑星。液体の海洋と大気を持つ岩石惑星。	内蔵一般知識（編集版）
+地球	definition_en	The third planet from the Sun, a rocky planet with oceans and an atmosphere.	内蔵一般知識（編集版）
+地球	is_a	惑星	内蔵一般知識（編集版）
+太陽	definition	太陽系の中心にある恒星。核融合によってエネルギーを放出する。	内蔵一般知識（編集版）
+太陽	definition_en	The star at the center of the Solar System, powered by nuclear fusion.	内蔵一般知識（編集版）
+太陽	is_a	恒星	内蔵一般知識（編集版）
+月	definition	地球の天然衛星。地球を公転し、太陽光を反射する。	内蔵一般知識（編集版）
+月	definition_en	Earth's natural satellite, orbiting Earth and reflecting sunlight.	内蔵一般知識（編集版）
+月	is_a	衛星	内蔵一般知識（編集版）
+火星	definition	太陽系の岩石惑星で、地表に酸化鉄が多い。	内蔵一般知識（編集版）
+火星	definition_en	A rocky planet in the Solar System with iron oxides on its surface.	内蔵一般知識（編集版）
+火星	is_a	惑星	内蔵一般知識（編集版）
+木星	definition	太陽系最大の惑星で、主に水素とヘリウムからなる。	内蔵一般知識（編集版）
+木星	definition_en	The largest planet in the Solar System, mainly hydrogen and helium.	内蔵一般知識（編集版）
+木星	is_a	惑星	内蔵一般知識（編集版）
+惑星	definition	恒星の周囲を公転する天体の一種。太陽系の惑星は軌道周辺で支配的な質量を持つ。	内蔵一般知識（編集版）
+惑星	definition_en	A class of celestial body orbiting a star; Solar System planets dominate their orbital neighborhoods.	内蔵一般知識（編集版）
+惑星	is_a	天体	内蔵一般知識（編集版）
+恒星	definition	重力でまとまった高温のプラズマからなる天体で、活動期には核融合によって輝く。	内蔵一般知識（編集版）
+恒星	definition_en	A gravitationally bound hot plasma body that shines by nuclear fusion during active phases.	内蔵一般知識（編集版）
+恒星	is_a	天体	内蔵一般知識（編集版）
+衛星	definition	惑星などの天体を公転する天体または人工物。	内蔵一般知識（編集版）
+衛星	definition_en	A natural or artificial object orbiting a celestial body.	内蔵一般知識（編集版）
+衛星	is_a	天体	内蔵一般知識（編集版）
+天体	definition	宇宙に存在する自然の物体。惑星や恒星などを含む。	内蔵一般知識（編集版）
+天体	definition_en	A natural object in space such as a planet or star.	内蔵一般知識（編集版）
+重力	definition	質量やエネルギーに関係する相互作用。日常的には物体を地表へ引き寄せる力として観測される。	内蔵一般知識（編集版）
+重力	definition_en	The interaction associated with mass and energy, observed in everyday life as attraction toward Earth.	内蔵一般知識（編集版）
+運動エネルギー	definition	物体の運動に伴うエネルギー。古典力学では質量m、速さvに対しmv²/2で表す。	内蔵一般知識（編集版）
+運動エネルギー	definition_en	Energy associated with motion; in classical mechanics, one half mass times speed squared.	内蔵一般知識（編集版）
+運動エネルギー	is_a	エネルギー	内蔵一般知識（編集版）
+エネルギー	definition	物理系の状態を記述する保存量。仕事や熱として系の間を移動することがある。	内蔵一般知識（編集版）
+エネルギー	definition_en	A conserved physical quantity that can transfer between systems as work or heat.	内蔵一般知識（編集版）
+温度	definition	熱的状態を示す物理量。熱平衡では熱の流れる向きに関係する。	内蔵一般知識（編集版）
+温度	definition_en	A physical quantity describing thermal state and the direction of heat transfer at equilibrium.	内蔵一般知識（編集版）
+圧力	definition	単位面積あたりに作用する垂直方向の力。SI単位はPa。	内蔵一般知識（編集版）
+圧力	definition_en	Normal force per unit area, measured in pascals.	内蔵一般知識（編集版）
+電流	definition	単位時間あたりに断面を通過する電荷量。SI単位はA。	内蔵一般知識（編集版）
+電流	definition_en	Electric charge passing through a cross-section per unit time, measured in amperes.	内蔵一般知識（編集版）
+電圧	definition	2点間の電位差。単位電荷あたりのエネルギー差を表し、単位はV。	内蔵一般知識（編集版）
+電圧	definition_en	Electric potential difference, energy difference per unit charge, measured in volts.	内蔵一般知識（編集版）
+抵抗	definition	電流の流れに対する電気的抵抗。オーム性素子では電圧を電流で割った値。	内蔵一般知識（編集版）
+抵抗	definition_en	Opposition to electric current; for an ohmic element, voltage divided by current.	内蔵一般知識（編集版）
+オームの法則	definition	一定の物理条件を満たすオーム性導体では、電圧Vと電流IがV=RIを満たす。	内蔵一般知識（編集版）
+オームの法則	definition_en	For an ohmic conductor under constant physical conditions, V = RI.	内蔵一般知識（編集版）
+発電機	definition	機械エネルギーなどを電気エネルギーへ変換する機械。回転型では電磁誘導が使われる。	内蔵一般知識（編集版）
+発電機	definition_en	A machine converting mechanical or other energy to electrical energy, often by electromagnetic induction.	内蔵一般知識（編集版）
+発電機	is_a	電気機器	内蔵一般知識（編集版）
+電動機	definition	電気エネルギーを機械エネルギーへ変換する機械。	内蔵一般知識（編集版）
+電動機	definition_en	A machine converting electrical energy to mechanical energy.	内蔵一般知識（編集版）
+電動機	is_a	電気機器	内蔵一般知識（編集版）
+変圧器	definition	電磁誘導により交流の電圧・電流を変換する電気機器。	内蔵一般知識（編集版）
+変圧器	definition_en	An electrical device changing AC voltage and current through electromagnetic induction.	内蔵一般知識（編集版）
+変圧器	is_a	電気機器	内蔵一般知識（編集版）
+電気機器	definition	電気エネルギーまたは電気信号を利用する機器。	内蔵一般知識（編集版）
+電気機器	definition_en	Equipment using electrical energy or signals.	内蔵一般知識（編集版）
+ポンプ	definition	流体にエネルギーを与え、流量や圧力を変化させる機械。	内蔵一般知識（編集版）
+ポンプ	definition_en	A machine adding energy to a fluid to change flow or pressure.	内蔵一般知識（編集版）
+ポンプ	is_a	機械	内蔵一般知識（編集版）
+タービン	definition	流体のエネルギーを回転軸の機械エネルギーへ変換する機械。	内蔵一般知識（編集版）
+タービン	definition_en	A machine converting fluid energy into rotating shaft power.	内蔵一般知識（編集版）
+タービン	is_a	機械	内蔵一般知識（編集版）
+熱交換器	definition	流体間で熱を移動させる装置。	内蔵一般知識（編集版）
+熱交換器	definition_en	Equipment transferring heat between fluids.	内蔵一般知識（編集版）
+熱交換器	is_a	機械	内蔵一般知識（編集版）
+機械	definition	力やエネルギーを伝達・変換して所定の作用を実現する人工物。	内蔵一般知識（編集版）
+機械	definition_en	An artifact transmitting or transforming forces or energy to perform a function.	内蔵一般知識（編集版）
+水	definition	水素と酸素からなる化合物H₂O。通常の地上条件では液体として存在する。	内蔵一般知識（編集版）
+水	definition_en	The compound H₂O, composed of hydrogen and oxygen; commonly liquid at ordinary terrestrial conditions.	内蔵一般知識（編集版）
+水	is_a	化合物	内蔵一般知識（編集版）
+酸素	definition	原子番号8の元素。単体の酸素分子O₂は通常の空気の主要成分の一つ。	内蔵一般知識（編集版）
+酸素	definition_en	Element 8; molecular oxygen O₂ is a major component of ordinary air.	内蔵一般知識（編集版）
+酸素	is_a	元素	内蔵一般知識（編集版）
+水素	definition	原子番号1の最も軽い元素。通常の単体は二原子分子H₂。	内蔵一般知識（編集版）
+水素	definition_en	Element 1, the lightest element; its ordinary molecular form is H₂.	内蔵一般知識（編集版）
+水素	is_a	元素	内蔵一般知識（編集版）
+炭素	definition	原子番号6の元素。有機化合物の骨格を構成する主要元素。	内蔵一般知識（編集版）
+炭素	definition_en	Element 6, a principal structural element of organic compounds.	内蔵一般知識（編集版）
+炭素	is_a	元素	内蔵一般知識（編集版）
+二酸化炭素	definition	炭素と酸素からなる化合物CO₂。温室効果を持つ気体。	内蔵一般知識（編集版）
+二酸化炭素	definition_en	The compound CO₂, a greenhouse gas.	内蔵一般知識（編集版）
+二酸化炭素	is_a	化合物	内蔵一般知識（編集版）
+塩化ナトリウム	definition	ナトリウムイオンと塩化物イオンからなるイオン性化合物NaCl。	内蔵一般知識（編集版）
+塩化ナトリウム	definition_en	The ionic compound NaCl, made of sodium and chloride ions.	内蔵一般知識（編集版）
+塩化ナトリウム	is_a	化合物	内蔵一般知識（編集版）
+元素	definition	原子核の陽子数によって区別される原子の種類。	内蔵一般知識（編集版）
+元素	definition_en	A type of atom distinguished by the number of protons in its nucleus.	内蔵一般知識（編集版）
+化合物	definition	異なる元素が化学結合して形成する物質。	内蔵一般知識（編集版）
+化合物	definition_en	A substance composed of different elements chemically bonded together.	内蔵一般知識（編集版）
+原子	definition	原子核と電子からなる、元素の化学的性質を担う基本単位。	内蔵一般知識（編集版）
+原子	definition_en	The basic unit of an element, consisting of a nucleus and electrons.	内蔵一般知識（編集版）
+分子	definition	原子が化学結合して形成する電気的に中性な粒子。	内蔵一般知識（編集版）
+分子	definition_en	An electrically neutral particle formed by chemically bonded atoms.	内蔵一般知識（編集版）
+細胞	definition	生物の構造・機能の基本単位。	内蔵一般知識（編集版）
+細胞	definition_en	The basic structural and functional unit of living organisms.	内蔵一般知識（編集版）
+DNA	definition	デオキシリボ核酸。多くの生物の遺伝情報を担う核酸。	内蔵一般知識（編集版）
+DNA	definition_en	Deoxyribonucleic acid, a nucleic acid carrying hereditary information in most organisms.	内蔵一般知識（編集版）
+DNA	is_a	核酸	内蔵一般知識（編集版）
+RNA	definition	リボ核酸。遺伝情報の発現や調節などに関与する核酸。	内蔵一般知識（編集版）
+RNA	definition_en	Ribonucleic acid, involved in gene expression and regulation.	内蔵一般知識（編集版）
+RNA	is_a	核酸	内蔵一般知識（編集版）
+核酸	definition	ヌクレオチドが連結した生体高分子。DNAやRNAを含む。	内蔵一般知識（編集版）
+核酸	definition_en	A biopolymer of nucleotides, including DNA and RNA.	内蔵一般知識（編集版）
+光合成	definition	光エネルギーを用いて化学エネルギーを蓄える過程。酸素発生型では水と二酸化炭素を利用し酸素を放出する。	内蔵一般知識（編集版）
+光合成	definition_en	A process storing light energy as chemical energy; oxygenic photosynthesis releases oxygen.	内蔵一般知識（編集版）
+哺乳類	definition	子に乳を与える脊椎動物の分類群。	内蔵一般知識（編集版）
+哺乳類	definition_en	A vertebrate class characterized by mammary glands.	内蔵一般知識（編集版）
+哺乳類	is_a	脊椎動物	内蔵一般知識（編集版）
+鳥類	definition	羽毛を持ち、卵を産む脊椎動物の分類群。	内蔵一般知識（編集版）
+鳥類	definition_en	A vertebrate class characterized by feathers and egg laying.	内蔵一般知識（編集版）
+鳥類	is_a	脊椎動物	内蔵一般知識（編集版）
+脊椎動物	definition	脊椎またはそれに対応する構造を特徴とする動物の分類群。	内蔵一般知識（編集版）
+脊椎動物	definition_en	A group of animals characterized by vertebral structures.	内蔵一般知識（編集版）
+脊椎動物	is_a	動物	内蔵一般知識（編集版）
+動物	definition	一般に多細胞で他の生物由来の有機物を利用する真核生物の分類群。	内蔵一般知識（編集版）
+動物	definition_en	A group of generally multicellular eukaryotes consuming organic matter.	内蔵一般知識（編集版）
+動物	is_a	生物	内蔵一般知識（編集版）
+生物	definition	代謝など生命活動を営む存在。	内蔵一般知識（編集版）
+生物	definition_en	An entity exhibiting biological life processes, such as metabolism.	内蔵一般知識（編集版）
+犬	definition	家畜化されたイヌ科の哺乳類。	内蔵一般知識（編集版）
+犬	definition_en	A domesticated canid mammal.	内蔵一般知識（編集版）
+犬	is_a	哺乳類	内蔵一般知識（編集版）
+猫	definition	家畜化されたネコ科の哺乳類。	内蔵一般知識（編集版）
+猫	definition_en	A domesticated felid mammal.	内蔵一般知識（編集版）
+猫	is_a	哺乳類	内蔵一般知識（編集版）
+クジラ	definition	水中生活に適応した鯨類の哺乳類。	内蔵一般知識（編集版）
+クジラ	definition_en	An aquatic cetacean mammal.	内蔵一般知識（編集版）
+クジラ	is_a	哺乳類	内蔵一般知識（編集版）
+ペンギン	definition	飛翔よりも水中遊泳に適応した鳥類。	内蔵一般知識（編集版）
+ペンギン	definition_en	A group of birds adapted to swimming rather than flight.	内蔵一般知識（編集版）
+ペンギン	is_a	鳥類	内蔵一般知識（編集版）
+植物	definition	光合成を行う種が多数を占める真核生物の分類群。	内蔵一般知識（編集版）
+植物	definition_en	A group of eukaryotes, most of which photosynthesize.	内蔵一般知識（編集版）
+植物	is_a	生物	内蔵一般知識（編集版）
+酸塩基	definition	酸と塩基はプロトンの授受や電子対の授受によって定義される化学概念。	内蔵一般知識（編集版）
+酸塩基	definition_en	Acids and bases are chemical concepts defined by proton or electron-pair transfer.	内蔵一般知識（編集版）
+アルゴリズム	definition	問題を解くための明確な操作手順。	内蔵一般知識（編集版）
+アルゴリズム	definition_en	A well-defined procedure for solving a problem.	内蔵一般知識（編集版）
+データベース	definition	データを体系的に保存し、検索・更新できるようにした仕組み。	内蔵一般知識（編集版）
+データベース	definition_en	An organized collection of data supporting retrieval and updates.	内蔵一般知識（編集版）
+コンパイラ	definition	あるプログラム表現を別の表現へ変換するソフトウェア。	内蔵一般知識（編集版）
+コンパイラ	definition_en	Software translating a program representation into another representation.	内蔵一般知識（編集版）
+コンパイラ	is_a	ソフトウェア	内蔵一般知識（編集版）
+インタプリタ	definition	プログラムの記述を解釈し実行するソフトウェア。	内蔵一般知識（編集版）
+インタプリタ	definition_en	Software interpreting and executing a program representation.	内蔵一般知識（編集版）
+インタプリタ	is_a	ソフトウェア	内蔵一般知識（編集版）
+ソフトウェア	definition	コンピュータで処理を実現するプログラムや関連データ。	内蔵一般知識（編集版）
+ソフトウェア	definition_en	Programs and related data that implement computation.	内蔵一般知識（編集版）
+CPU	definition	中央処理装置。命令を取り出して解釈・実行する計算機の構成要素。	内蔵一般知識（編集版）
+CPU	definition_en	Central processing unit, which fetches, decodes and executes instructions.	内蔵一般知識（編集版）
+CPU	is_a	計算機部品	内蔵一般知識（編集版）
+GPU	definition	並列的な演算を得意とする計算機の構成要素。画像処理などに広く利用される。	内蔵一般知識（編集版）
+GPU	definition_en	Graphics processing unit, designed for parallel computation, widely used for graphics.	内蔵一般知識（編集版）
+GPU	is_a	計算機部品	内蔵一般知識（編集版）
+計算機部品	definition	計算機を構成するハードウェア部品。	内蔵一般知識（編集版）
+計算機部品	definition_en	A hardware component of a computer.	内蔵一般知識（編集版）
+C言語	definition	手続き型プログラミング言語。メモリの直接的な操作や移植可能なシステム実装に用いられる。	内蔵一般知識（編集版）
+C言語	definition_en	A procedural programming language used for system programming and explicit memory manipulation.	内蔵一般知識（編集版）
+C言語	is_a	プログラミング言語	内蔵一般知識（編集版）
+Python	definition	動的型付けの高水準プログラミング言語。	内蔵一般知識（編集版）
+Python	definition_en	A high-level dynamically typed programming language.	内蔵一般知識（編集版）
+Python	is_a	プログラミング言語	内蔵一般知識（編集版）
+Java	definition	クラスベースで静的型付けのプログラミング言語。一般に仮想機械上で実行される。	内蔵一般知識（編集版）
+Java	definition_en	A statically typed class-based language commonly executed on a virtual machine.	内蔵一般知識（編集版）
+Java	is_a	プログラミング言語	内蔵一般知識（編集版）
+プログラミング言語	definition	計算機に対する処理の記述を形式的に表現する言語。	内蔵一般知識（編集版）
+プログラミング言語	definition_en	A formal language for expressing computation.	内蔵一般知識（編集版）
+HTTP	definition	ウェブでリソースを要求・応答するためのアプリケーション層の通信規約。	内蔵一般知識（編集版）
+HTTP	definition_en	An application-level request-response protocol for web resources.	内蔵一般知識（編集版）
+HTTP	is_a	通信規約	内蔵一般知識（編集版）
+HTTPS	definition	TLSによって通信経路を保護したHTTP。	内蔵一般知識（編集版）
+HTTPS	definition_en	HTTP secured in transit by TLS.	内蔵一般知識（編集版）
+HTTPS	is_a	通信規約	内蔵一般知識（編集版）
+DNS	definition	主としてドメイン名をIPアドレスなどの資源レコードに対応付ける分散型システム。	内蔵一般知識（編集版）
+DNS	definition_en	A distributed system mapping domain names to resource records, including IP addresses.	内蔵一般知識（編集版）
+通信規約	definition	複数の主体がデータを交換するための取り決め。	内蔵一般知識（編集版）
+通信規約	definition_en	Rules governing data exchange between participants.	内蔵一般知識（編集版）
+暗号化	definition	平文を鍵などに基づいて暗号文へ変換し内容を保護する処理。	内蔵一般知識（編集版）
+暗号化	definition_en	Transforming plaintext into ciphertext using a key to protect its content.	内蔵一般知識（編集版）
+ハッシュ	definition	入力を通常固定長の値に写像する処理。暗号学的ハッシュは衝突耐性などを目標とする。	内蔵一般知識（編集版）
+ハッシュ	definition_en	A mapping from input to a typically fixed-size value; cryptographic hashes aim for properties such as collision resistance.	内蔵一般知識（編集版）
+決定論	definition	定められた初期状態と規則のもとで後続状態が一意に決まるという考え方。	内蔵一般知識（編集版）
+決定論	definition_en	The view that a specified initial state and rules uniquely determine subsequent states.	内蔵一般知識（編集版）
+推論	definition	前提や観測から結論を導く操作。	内蔵一般知識（編集版）
+推論	definition_en	Deriving conclusions from premises or observations.	内蔵一般知識（編集版）
+演繹	definition	前提が真なら規則に従って結論も真となる形式の推論。	内蔵一般知識（編集版）
+演繹	definition_en	Inference where true premises entail a true conclusion under valid rules.	内蔵一般知識（編集版）
+演繹	is_a	推論	内蔵一般知識（編集版）
+帰納	definition	個別の観測から一般的傾向や仮説を導く推論。	内蔵一般知識（編集版）
+帰納	definition_en	Inference from particular observations toward general patterns or hypotheses.	内蔵一般知識（編集版）
+帰納	is_a	推論	内蔵一般知識（編集版）
+背理法	definition	結論の否定を仮定し、前提と矛盾することを示すことによって結論を証明する方法。	内蔵一般知識（編集版）
+背理法	definition_en	A proof method assuming the negation of the conclusion and deriving a contradiction.	内蔵一般知識（編集版）
+背理法	is_a	演繹	内蔵一般知識（編集版）
+相関	definition	変数間の統計的な関連。相関だけで因果関係は確定しない。	内蔵一般知識（編集版）
+相関	definition_en	Statistical association between variables; correlation alone does not establish causation.	内蔵一般知識（編集版）
+因果	definition	ある事象や状態が別の事象や状態の生成に関与する関係。	内蔵一般知識（編集版）
+因果	definition_en	A relationship in which an event or state contributes to producing another.	内蔵一般知識（編集版）
+平均	definition	算術平均は値の合計を個数で割った値。	内蔵一般知識（編集版）
+平均	definition_en	The arithmetic mean is the sum of values divided by their count.	内蔵一般知識（編集版）
+中央値	definition	順序付けしたデータの中央の値。偶数個の場合、通常は中央2値の平均。	内蔵一般知識（編集版）
+中央値	definition_en	The middle of ordered data, conventionally the mean of the two middle values for an even count.	内蔵一般知識（編集版）
+確率	definition	不確実な事象の生起を0から1の尺度で表す量。	内蔵一般知識（編集版）
+確率	definition_en	A measure from zero to one of an uncertain event's occurrence.	内蔵一般知識（編集版）
+素数	definition	1より大きく、正の約数が1と自分自身のみの整数。	内蔵一般知識（編集版）
+素数	definition_en	An integer greater than one whose only positive divisors are one and itself.	内蔵一般知識（編集版）
+素数	is_a	整数	内蔵一般知識（編集版）
+整数	definition	負の整数、0、正の整数を含む数の集合の要素。	内蔵一般知識（編集版）
+整数	definition_en	A number in the set of negative whole numbers, zero, and positive whole numbers.	内蔵一般知識（編集版）
+三角形	definition	3本の辺と3個の頂点を持つ多角形。	内蔵一般知識（編集版）
+三角形	definition_en	A polygon with three sides and three vertices.	内蔵一般知識（編集版）
+三角形	is_a	多角形	内蔵一般知識（編集版）
+四角形	definition	4本の辺と4個の頂点を持つ多角形。	内蔵一般知識（編集版）
+四角形	definition_en	A polygon with four sides and four vertices.	内蔵一般知識（編集版）
+四角形	is_a	多角形	内蔵一般知識（編集版）
+多角形	definition	平面で線分により囲まれた図形。	内蔵一般知識（編集版）
+多角形	definition_en	A plane figure bounded by straight line segments.	内蔵一般知識（編集版）
+日本	definition	東アジアの島国。	内蔵一般知識（編集版）
+日本	definition_en	An island country in East Asia.	内蔵一般知識（編集版）
+日本	is_a	国家	内蔵一般知識（編集版）
+フランス	definition	西ヨーロッパを中心に領土を持つ国家。	内蔵一般知識（編集版）
+フランス	definition_en	A country with its main territory in Western Europe.	内蔵一般知識（編集版）
+フランス	is_a	国家	内蔵一般知識（編集版）
+ドイツ	definition	中央ヨーロッパの国家。	内蔵一般知識（編集版）
+ドイツ	definition_en	A country in Central Europe.	内蔵一般知識（編集版）
+ドイツ	is_a	国家	内蔵一般知識（編集版）
+イタリア	definition	南ヨーロッパの国家。	内蔵一般知識（編集版）
+イタリア	definition_en	A country in Southern Europe.	内蔵一般知識（編集版）
+イタリア	is_a	国家	内蔵一般知識（編集版）
+カナダ	definition	北アメリカの国家。	内蔵一般知識（編集版）
+カナダ	definition_en	A country in North America.	内蔵一般知識（編集版）
+カナダ	is_a	国家	内蔵一般知識（編集版）
+オーストラリア	definition	オーストラリア大陸を主体とする国家。	内蔵一般知識（編集版）
+オーストラリア	definition_en	A country primarily comprising the Australian continent.	内蔵一般知識（編集版）
+オーストラリア	is_a	国家	内蔵一般知識（編集版）
+国家	definition	一定の領域・住民・統治機構を持つ政治的単位。	内蔵一般知識（編集版）
+国家	definition_en	A political entity with territory, population and governing institutions.	内蔵一般知識（編集版）
+地中海	definition	ヨーロッパ、アフリカ、アジアの間に位置する海。	内蔵一般知識（編集版）
+地中海	definition_en	A sea between Europe, Africa and Asia.	内蔵一般知識（編集版）
+地中海	is_a	海	内蔵一般知識（編集版）
+太平洋	definition	アジア・オセアニアとアメリカ大陸の間に広がる世界最大の海洋。	内蔵一般知識（編集版）
+太平洋	definition_en	The largest ocean, between Asia/Oceania and the Americas.	内蔵一般知識（編集版）
+太平洋	is_a	海	内蔵一般知識（編集版）
+海	definition	塩水が広く分布する水域。	内蔵一般知識（編集版）
+海	definition_en	A large body of salt water.	内蔵一般知識（編集版）
+民主主義	definition	人民が政治的意思決定に関与する統治原理。	内蔵一般知識（編集版）
+民主主義	definition_en	A principle of government in which the people participate in political decision-making.	内蔵一般知識（編集版）
+三権分立	definition	立法・行政・司法の権能を分け、相互に抑制する統治構造。	内蔵一般知識（編集版）
+三権分立	definition_en	A structure separating legislative, executive and judicial powers to provide checks.	内蔵一般知識（編集版）
+産業革命	definition	機械化や動力の利用により生産と社会の構造が大きく変化した歴史的過程。	内蔵一般知識（編集版）
+産業革命	definition_en	A historical transformation of production and society through mechanization and new power sources.	内蔵一般知識（編集版）
+ルネサンス	definition	主に14世紀以降のヨーロッパで古典文化や芸術・学問が再興した文化的動向。	内蔵一般知識（編集版）
+ルネサンス	definition_en	A European cultural movement reviving classical arts and scholarship, particularly from the fourteenth century.	内蔵一般知識（編集版）
+物語	definition	出来事や人物の関係を時間的・因果的に構成して伝える表現。	内蔵一般知識（編集版）
+物語	definition_en	An account arranging events and characters in temporal or causal relationships.	内蔵一般知識（編集版）
+比喩	definition	ある対象を別の対象の性質を用いて表現する言語的技法。	内蔵一般知識（編集版）
+比喩	definition_en	A figure of speech describing one thing in terms of another.	内蔵一般知識（編集版）
+合意	definition	複数の主体がある内容について意思を一致させた状態。	内蔵一般知識（編集版）
+合意	definition_en	A state in which parties align their intentions about a matter.	内蔵一般知識（編集版）
+仕様	definition	対象が満たすべき機能・条件・境界などを規定したもの。	内蔵一般知識（編集版）
+仕様	definition_en	A statement of the functions, conditions and boundaries an object must satisfy.	内蔵一般知識（編集版）
+検証	definition	対象が定められた条件や要求に合致しているかを確かめる操作。	内蔵一般知識（編集版）
+検証	definition_en	Checking whether an object meets specified conditions or requirements.	内蔵一般知識（編集版）
+監査	definition	対象の状態・記録・手続きが規定や目的に整合するかを根拠に基づいて評価する活動。	内蔵一般知識（編集版）
+監査	definition_en	An evidence-based assessment of whether states, records and procedures align with requirements or objectives.	内蔵一般知識（編集版）
+日本	capital	東京	内蔵一般知識（編集版）
+日本	capital_en	Tokyo	内蔵一般知識（編集版）
+フランス	capital	パリ	内蔵一般知識（編集版）
+フランス	capital_en	Paris	内蔵一般知識（編集版）
+ドイツ	capital	ベルリン	内蔵一般知識（編集版）
+ドイツ	capital_en	Berlin	内蔵一般知識（編集版）
+イタリア	capital	ローマ	内蔵一般知識（編集版）
+イタリア	capital_en	Rome	内蔵一般知識（編集版）
+カナダ	capital	オタワ	内蔵一般知識（編集版）
+カナダ	capital_en	Ottawa	内蔵一般知識（編集版）
+オーストラリア	capital	キャンベラ	内蔵一般知識（編集版）
+オーストラリア	capital_en	Canberra	内蔵一般知識（編集版）
+電圧	unit	V（ボルト）	内蔵一般知識（編集版）
+電圧	unit_en	V (volt)	内蔵一般知識（編集版）
+電流	unit	A（アンペア）	内蔵一般知識（編集版）
+電流	unit_en	A (ampere)	内蔵一般知識（編集版）
+抵抗	unit	Ω（オーム）	内蔵一般知識（編集版）
+抵抗	unit_en	Ω (ohm)	内蔵一般知識（編集版）
+圧力	unit	Pa（パスカル）	内蔵一般知識（編集版）
+圧力	unit_en	Pa (pascal)	内蔵一般知識（編集版）
+温度	unit	K（ケルビン）	内蔵一般知識（編集版）
+温度	unit_en	K (kelvin)	内蔵一般知識（編集版）
+エネルギー	unit	J（ジュール）	内蔵一般知識（編集版）
+エネルギー	unit_en	J (joule)	内蔵一般知識（編集版）
+圧力	formula	p = F / A	内蔵一般知識（編集版）
+圧力	formula_en	p = F / A	内蔵一般知識（編集版）
+オームの法則	formula	V = I × R	内蔵一般知識（編集版）
+オームの法則	formula_en	V = I × R	内蔵一般知識（編集版）
+運動エネルギー	formula	E = m v² / 2	内蔵一般知識（編集版）
+運動エネルギー	formula_en	E = m v² / 2	内蔵一般知識（編集版）
+電流	formula	I = dQ/dt	内蔵一般知識（編集版）
+電流	formula_en	I = dQ/dt	内蔵一般知識（編集版）
+発電機	input	機械エネルギー	内蔵一般知識（編集版）
+発電機	input_en	mechanical energy	内蔵一般知識（編集版）
+発電機	output	電気エネルギー	内蔵一般知識（編集版）
+発電機	output_en	electrical energy	内蔵一般知識（編集版）
+電動機	input	電気エネルギー	内蔵一般知識（編集版）
+電動機	input_en	electrical energy	内蔵一般知識（編集版）
+電動機	output	機械エネルギー	内蔵一般知識（編集版）
+電動機	output_en	mechanical energy	内蔵一般知識（編集版）
+発電機	principle	電磁誘導（回転型）	内蔵一般知識（編集版）
+発電機	principle_en	electromagnetic induction (rotating type)	内蔵一般知識（編集版）
+変圧器	principle	電磁誘導	内蔵一般知識（編集版）
+変圧器	principle_en	electromagnetic induction	内蔵一般知識（編集版）
+ポンプ	use	流体の移送・昇圧・循環	内蔵一般知識（編集版）
+ポンプ	use_en	transport, pressurization and circulation of fluid	内蔵一般知識（編集版）
+タービン	use	流体から軸動力を得る	内蔵一般知識（編集版）
+タービン	use_en	extracting shaft power from fluid	内蔵一般知識（編集版）
+水	composition	H₂O	内蔵一般知識（編集版）
+水	composition_en	H₂O	内蔵一般知識（編集版）
+二酸化炭素	composition	CO₂	内蔵一般知識（編集版）
+二酸化炭素	composition_en	CO₂	内蔵一般知識（編集版）
+塩化ナトリウム	composition	NaCl	内蔵一般知識（編集版）
+塩化ナトリウム	composition_en	NaCl	内蔵一般知識（編集版）
+DNA	composition	デオキシリボヌクレオチド	内蔵一般知識（編集版）
+DNA	composition_en	deoxyribonucleotides	内蔵一般知識（編集版）
+RNA	composition	リボヌクレオチド	内蔵一般知識（編集版）
+RNA	composition_en	ribonucleotides	内蔵一般知識（編集版）
+太陽	principle	核融合	内蔵一般知識（編集版）
+太陽	principle_en	nuclear fusion	内蔵一般知識（編集版）
+月	principle	太陽光の反射	内蔵一般知識（編集版）
+月	principle_en	reflection of sunlight	内蔵一般知識（編集版）
+光合成	input	光エネルギー。酸素発生型では水と二酸化炭素。	内蔵一般知識（編集版）
+光合成	input_en	light energy; water and carbon dioxide in oxygenic photosynthesis	内蔵一般知識（編集版）
+光合成	output	化学エネルギー。酸素発生型では酸素も放出する。	内蔵一般知識（編集版）
+光合成	output_en	chemical energy; oxygen is also released in oxygenic photosynthesis	内蔵一般知識（編集版）
+CPU	use	汎用の命令実行	内蔵一般知識（編集版）
+CPU	use_en	general-purpose instruction execution	内蔵一般知識（編集版）
+GPU	use	大量の並列演算	内蔵一般知識（編集版）
+GPU	use_en	massively parallel computations	内蔵一般知識（編集版）
+コンパイラ	input	ソースプログラム	内蔵一般知識（編集版）
+コンパイラ	input_en	source program	内蔵一般知識（編集版）
+コンパイラ	output	変換後のプログラム表現	内蔵一般知識（編集版）
+コンパイラ	output_en	translated program representation	内蔵一般知識（編集版）
+インタプリタ	input	プログラムの記述	内蔵一般知識（編集版）
+インタプリタ	input_en	program representation	内蔵一般知識（編集版）
+インタプリタ	output	プログラム実行の結果	内蔵一般知識（編集版）
+インタプリタ	output_en	result of program execution	内蔵一般知識（編集版）

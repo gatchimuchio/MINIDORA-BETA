@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef MD_CHAT_INTERNAL_H
+#define MD_CHAT_INTERNAL_H
+#include "対話.h"
+#include "判断.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdarg.h>
+#include <ctype.h>
+#include <math.h>
+#define CHAT_TEXT_MAX 8192
+#define CHAT_QUERY_MAX 1024
+#define CHAT_FACT_MAX 100000
+#define CHAT_EVIDENCE_MAX 16
+typedef struct {char *s;size_t n,cap;bool failed;} ChatBuf;
+bool cb_addn(ChatBuf *b,const char *s,size_t n);
+bool cb_add(ChatBuf *b,const char *s);
+bool cb_fmt(ChatBuf *b,const char *fmt,...);
+char *cb_take(ChatBuf *b);
+char *chat_dup(const char *s);
+char *chat_slice(const char *s,size_t n);
+char *chat_trim(const char *s);
+char *chat_replace(const char *s,const char *from,const char *to);
+bool chat_utf8(const char *s);
+bool chat_contains(const char *s,const char *part);
+bool chat_equal(const char *a,const char *b);
+bool chat_ascii_word_match(const char *hay,const char *needle);
+bool chat_is_english(const char *s);
+bool chat_text(char **out,const char *s);
+typedef struct {char *subject,*relation,*value,*origin,*document;bool user;} Fact;
+typedef struct {char *kind,*alias,*canonical;} Alias;
+typedef struct {Fact *facts;size_t count,capacity;Alias *aliases;size_t alias_count,alias_capacity;char *memory_path;} Knowledge;
+bool kb_open(Knowledge *k,const char *facts,const char *vocab,const char *memory);
+void kb_close(Knowledge *k);
+bool kb_add(Knowledge *k,const char *s,const char *r,const char *v,bool user,const char *origin,const char *document);
+bool kb_remember(Knowledge *k,const char *s,const char *r,const char *v);
+bool kb_forget(Knowledge *k,const char *s,const char *r,size_t *removed);
+const char *kb_alias(const Knowledge *k,const char *kind,const char *text);
+const char *kb_label(const Knowledge *k,const char *kind,const char *canonical,bool english);
+size_t kb_entities(const Knowledge *k,const char *text,char **out,size_t cap);
+const char *kb_relation(const Knowledge *k,const char *text);
+typedef struct {MdDecisionEvidence e[CHAT_EVIDENCE_MAX];size_t n;char *owned[CHAT_EVIDENCE_MAX*4];size_t allocated;} Evidence;
+bool evidence_add(Evidence *ev,const char *val,const char *source,const char *doc,const char *version);
+void evidence_free(Evidence *ev);
+bool kb_collect(const Knowledge *k,const char *subject,const char *relation,Evidence *e);
+bool kb_is_a(const Knowledge *k,const char *subject,const char *class_name,Evidence *e);
+bool kb_related(const Knowledge *k,const char *query,Evidence *ev); /* lexical retrieval, not truth */
+bool kb_properties(const Knowledge *k,const char *subject,char **out,size_t max);
+typedef enum {
+    CHAT_FACT,CHAT_COMPARE,CHAT_CALCULATE,CHAT_SUMMARIZE,CHAT_REMEMBER,CHAT_FORGET,CHAT_SEARCH,
+    CHAT_PROVE,CHAT_RECALL,CHAT_SOCIAL,CHAT_CLARIFY
+} ChatIntent;
+typedef struct {ChatIntent intent;char *subject,*other,*relation,*text,*value;bool english;} ChatQuery;
+void query_free(ChatQuery *q);
+bool language_parse(const Knowledge *k,const char *input,const char *last_topic,const char *last_relation,ChatQuery *out);
+bool calculation(const char *text,Evidence *ev);
+bool summarize(const char *text,Evidence *ev);
+typedef struct {char *title,*url,*snippet;} SearchHit;
+typedef struct {SearchHit hits[5];size_t count;char error[160];} SearchResults;
+void search_results_free(SearchResults *r);
+bool web_parse_response(const char *body,bool wiki,bool eng,SearchResults *r);
+bool web_search(const char *query,const char *endpoint,SearchResults *r);
+typedef struct {char *input,*answer;} Turn;
+struct MdChat {
+    Knowledge knowledge;
+    MdDecisionSession decision;
+    char *last_topic,*last_relation,*last_input,*last_answer;
+    bool web_enabled;
+    char *search_endpoint;
+    Turn history[32];size_t turn_count;
+};
+#endif

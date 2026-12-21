@@ -1,6 +1,6 @@
 # MINIDORA — new C BETA
 
-**Status: active port in progress; not a completed beta or chatbot.**
+**Status: executable integrated natural-language C chat under development; BETA_COMPLETE=false. GPT-4-level quality is not established.**
 
 The owner froze the previous C17 construction on 2026-12-21 JST.
 This independent successor starts from the original Python Beta 1 at
@@ -84,12 +84,74 @@ profiles. Full normalized result and both experience sequences matched the
 pinned Python actor excluding elapsed-time fields. These comparisons cover
 only the tested inputs, not the complete Python actor.
 
-The public natural-language input route, decision-module packaging, language
-interpretation/generation and GPT-4-level chat quality are not established.
+## Integrated natural-language executable
 
-No chatbot executable is claimed by this checkpoint. No fixed source or test
-result from the legacy C implementation is used as proof of equivalence.
-The existing Python dependency is the comparison oracle only.
+The actual C dialogue runtime is now callable using `include/対話.h` and
+`build/minidora-chat`. The independent decision package
+(`include/判断.h`, `build/libminidora-decision.a`) submits requested
+semantic coordinates and versioned provider evidence to the ported
+`md_run_cycle_ex` normal cycle. It returns confirmed, conflicting or
+unknown recognitions and the actual action count. The adapter verifies
+document association and supplied candidate identity; this does not establish
+the external truth of a source. It does not replace the Python-derived actor
+with a prompt/answer table.
+
+The dialogue package connects:
+- Japanese/English input parsing and vocabulary/alias normalization;
+- bounded typed knowledge lookup, comparison and transitive classification;
+- arithmetic with operator precedence and dimension-checked unit conversion;
+- extractive summarization, previous-turn context, explicitly registered
+  session or persistent memory, user-requested memory deletion;
+- optional HTTPS search (Wikipedia search API by default or a configured
+  SearXNG JSON endpoint); source excerpts remain retrieved statements;
+- response construction from actual decision results, evidence origins and
+  explicit conflict/unknown output.
+
+The initial editable TSV files have 343 typed facts and 293 vocabulary/alias
+records. These are a limited manually edited seed, not an adequate world
+knowledge corpus. Additional facts and aliases may be loaded without
+changing the C code. Persistent memory uses only explicit remember/forget
+instructions. `--web` opts into transmitting search text to the configured
+provider; no LLM, pretrained neural model, or Python runtime is used.
+
+### Run
+
+```sh
+make -C c-beta
+./c-beta/build/minidora-chat --trace
+./c-beta/build/minidora-chat --once '発電機と電動機の違いは？'
+./c-beta/build/minidora-chat --memory ./my-memory.tsv
+./c-beta/build/minidora-chat --web --once '検索: 光合成'
+```
+
+Examples of natural input (not fixed test-answer keys):
+`日本の首都は？`, `その所在地は？`, `犬は動物の一種ですか？`,
+`3kmは何m？`, `覚えて: 私の好きな色は青`,
+`私の好きな色は何？`, `忘れて: 私の好きな色`.
+`--plain` reads one message per line from standard input, and emits responses
+to standard output. `--trace` writes decision closure/action counts to standard
+error. Use `/exit` to leave an interactive session.
+
+For optional search, build with `make -C c-beta clean` then
+`make -C c-beta WEB=1` (libcurl development package and pkg-config required).
+The offline build uses `WEB=0`. An unverified CMake build definition is supplied for a C17 toolchain, including
+Windows with UTF-8-capable C compiler:
+```sh
+cmake -S c-beta -B c-beta/build-cmake -DMD_WEB=OFF
+cmake --build c-beta/build-cmake --config Release
+ctest --test-dir c-beta/build-cmake -C Release --output-on-failure
+```
+
+The supplied C test covers 30 natural-language turns, including persistence,
+unknown results and conflict, plus two search response formats. These
+are integration tests, not a GPT-4-level benchmark. Windows and live public search have not been verified here. The present language
+parser is bounded, the response generator is structured rather than unrestricted
+prose generation, and retrieved excerpts are not synthesized into an answer to
+arbitrary questions. Open-ended discourse, multi-hop reasoning beyond the
+implemented classification/calculation operations, broad knowledge, and
+same-condition general dialogue quality evaluation remain necessary.
+The Python dependency is the comparison oracle only; earlier missing Python
+actor features remain missing in this checkpoint.
 
 ## Build / test
 

@@ -1,0 +1,294 @@
+# kind	alias	canonical
+entity-ja	地球	地球
+entity-en	Earth	地球
+entity-ja	太陽	太陽
+entity-en	Sun	太陽
+entity-ja	月	月
+entity-en	Moon	月
+entity-ja	火星	火星
+entity-en	Mars	火星
+entity-ja	木星	木星
+entity-en	Jupiter	木星
+entity-ja	惑星	惑星
+entity-en	planet	惑星
+entity-ja	恒星	恒星
+entity-en	star	恒星
+entity-ja	衛星	衛星
+entity-en	satellite	衛星
+entity-ja	天体	天体
+entity-en	celestial body	天体
+entity-ja	重力	重力
+entity-en	gravity	重力
+entity-ja	運動エネルギー	運動エネルギー
+entity-en	kinetic energy	運動エネルギー
+entity-ja	エネルギー	エネルギー
+entity-en	energy	エネルギー
+entity-ja	温度	温度
+entity-en	temperature	温度
+entity-ja	圧力	圧力
+entity-en	pressure	圧力
+entity-ja	電流	電流
+entity-en	electric current	電流
+entity-ja	電圧	電圧
+entity-en	voltage	電圧
+entity-ja	抵抗	抵抗
+entity-en	resistance	抵抗
+entity-ja	オームの法則	オームの法則
+entity-en	Ohm's law	オームの法則
+entity-ja	発電機	発電機
+entity-en	generator	発電機
+entity-ja	電動機	電動機
+entity-en	electric motor	電動機
+entity-ja	変圧器	変圧器
+entity-en	transformer	変圧器
+entity-ja	電気機器	電気機器
+entity-en	electrical equipment	電気機器
+entity-ja	ポンプ	ポンプ
+entity-en	pump	ポンプ
+entity-ja	タービン	タービン
+entity-en	turbine	タービン
+entity-ja	熱交換器	熱交換器
+entity-en	heat exchanger	熱交換器
+entity-ja	機械	機械
+entity-en	machine	機械
+entity-ja	水	水
+entity-en	water	水
+entity-ja	酸素	酸素
+entity-en	oxygen	酸素
+entity-ja	水素	水素
+entity-en	hydrogen	水素
+entity-ja	炭素	炭素
+entity-en	carbon	炭素
+entity-ja	二酸化炭素	二酸化炭素
+entity-en	carbon dioxide	二酸化炭素
+entity-ja	塩化ナトリウム	塩化ナトリウム
+entity-en	sodium chloride	塩化ナトリウム
+entity-ja	元素	元素
+entity-en	element	元素
+entity-ja	化合物	化合物
+entity-en	compound	化合物
+entity-ja	原子	原子
+entity-en	atom	原子
+entity-ja	分子	分子
+entity-en	molecule	分子
+entity-ja	細胞	細胞
+entity-en	cell	細胞
+entity-ja	DNA	DNA
+entity-en	DNA	DNA
+entity-ja	RNA	RNA
+entity-en	RNA	RNA
+entity-ja	核酸	核酸
+entity-en	nucleic acid	核酸
+entity-ja	光合成	光合成
+entity-en	photosynthesis	光合成
+entity-ja	哺乳類	哺乳類
+entity-en	mammal	哺乳類
+entity-ja	鳥類	鳥類
+entity-en	bird	鳥類
+entity-ja	脊椎動物	脊椎動物
+entity-en	vertebrate	脊椎動物
+entity-ja	動物	動物
+entity-en	animal	動物
+entity-ja	生物	生物
+entity-en	organism	生物
+entity-ja	犬	犬
+entity-en	dog	犬
+entity-ja	猫	猫
+entity-en	cat	猫
+entity-ja	クジラ	クジラ
+entity-en	whale	クジラ
+entity-ja	ペンギン	ペンギン
+entity-en	penguin	ペンギン
+entity-ja	植物	植物
+entity-en	plant	植物
+entity-ja	酸塩基	酸塩基
+entity-en	acid and base	酸塩基
+entity-ja	アルゴリズム	アルゴリズム
+entity-en	algorithm	アルゴリズム
+entity-ja	データベース	データベース
+entity-en	database	データベース
+entity-ja	コンパイラ	コンパイラ
+entity-en	compiler	コンパイラ
+entity-ja	インタプリタ	インタプリタ
+entity-en	interpreter	インタプリタ
+entity-ja	ソフトウェア	ソフトウェア
+entity-en	software	ソフトウェア
+entity-ja	CPU	CPU
+entity-en	CPU	CPU
+entity-ja	GPU	GPU
+entity-en	GPU	GPU
+entity-ja	計算機部品	計算機部品
+entity-en	computer component	計算機部品
+entity-ja	C言語	C言語
+entity-en	C programming language	C言語
+entity-ja	Python	Python
+entity-en	Python	Python
+entity-ja	Java	Java
+entity-en	Java	Java
+entity-ja	プログラミング言語	プログラミング言語
+entity-en	programming language	プログラミング言語
+entity-ja	HTTP	HTTP
+entity-en	HTTP	HTTP
+entity-ja	HTTPS	HTTPS
+entity-en	HTTPS	HTTPS
+entity-ja	DNS	DNS
+entity-en	DNS	DNS
+entity-ja	通信規約	通信規約
+entity-en	protocol	通信規約
+entity-ja	暗号化	暗号化
+entity-en	encryption	暗号化
+entity-ja	ハッシュ	ハッシュ
+entity-en	hash	ハッシュ
+entity-ja	決定論	決定論
+entity-en	determinism	決定論
+entity-ja	推論	推論
+entity-en	inference	推論
+entity-ja	演繹	演繹
+entity-en	deduction	演繹
+entity-ja	帰納	帰納
+entity-en	induction	帰納
+entity-ja	背理法	背理法
+entity-en	proof by contradiction	背理法
+entity-ja	相関	相関
+entity-en	correlation	相関
+entity-ja	因果	因果
+entity-en	causation	因果
+entity-ja	平均	平均
+entity-en	mean	平均
+entity-ja	中央値	中央値
+entity-en	median	中央値
+entity-ja	確率	確率
+entity-en	probability	確率
+entity-ja	素数	素数
+entity-en	prime number	素数
+entity-ja	整数	整数
+entity-en	integer	整数
+entity-ja	三角形	三角形
+entity-en	triangle	三角形
+entity-ja	四角形	四角形
+entity-en	quadrilateral	四角形
+entity-ja	多角形	多角形
+entity-en	polygon	多角形
+entity-ja	日本	日本
+entity-en	Japan	日本
+entity-ja	フランス	フランス
+entity-en	France	フランス
+entity-ja	ドイツ	ドイツ
+entity-en	Germany	ドイツ
+entity-ja	イタリア	イタリア
+entity-en	Italy	イタリア
+entity-ja	カナダ	カナダ
+entity-en	Canada	カナダ
+entity-ja	オーストラリア	オーストラリア
+entity-en	Australia	オーストラリア
+entity-ja	国家	国家
+entity-en	country	国家
+entity-ja	地中海	地中海
+entity-en	Mediterranean Sea	地中海
+entity-ja	太平洋	太平洋
+entity-en	Pacific Ocean	太平洋
+entity-ja	海	海
+entity-en	sea	海
+entity-ja	民主主義	民主主義
+entity-en	democracy	民主主義
+entity-ja	三権分立	三権分立
+entity-en	separation of powers	三権分立
+entity-ja	産業革命	産業革命
+entity-en	Industrial Revolution	産業革命
+entity-ja	ルネサンス	ルネサンス
+entity-en	Renaissance	ルネサンス
+entity-ja	物語	物語
+entity-en	story	物語
+entity-ja	比喩	比喩
+entity-en	metaphor	比喩
+entity-ja	合意	合意
+entity-en	agreement	合意
+entity-ja	仕様	仕様
+entity-en	specification	仕様
+entity-ja	検証	検証
+entity-en	verification	検証
+entity-ja	監査	監査
+entity-en	audit	監査
+relation-ja	定義	definition
+relation-en	definition	definition
+relation	とは	definition
+relation	意味	definition
+relation	what is	definition
+relation	explain	definition
+relation-ja	分類	is_a
+relation-en	classification	is_a
+relation	種類	is_a
+relation	何の仲間	is_a
+relation	category	is_a
+relation	class	is_a
+relation-ja	首都	capital
+relation-en	capital	capital
+relation	capital city	capital
+relation-ja	単位	unit
+relation-en	unit	unit
+relation	SI単位	unit
+relation	units	unit
+relation-ja	式	formula
+relation-en	formula	formula
+relation	公式	formula
+relation	計算式	formula
+relation	equation	formula
+relation-ja	原因	cause
+relation-en	cause	cause
+relation	なぜ	cause
+relation	理由	cause
+relation	why	cause
+relation-ja	用途	use
+relation-en	use	use
+relation	目的	use
+relation	何に使	use
+relation	purpose	use
+relation	used for	use
+relation-ja	原理	principle
+relation-en	principle	principle
+relation	仕組み	principle
+relation	働き	principle
+relation	how does	principle
+relation-ja	入力	input
+relation-en	input	input
+relation-ja	出力	output
+relation-en	output	output
+relation-ja	記憶	memory
+relation-en	memory	memory
+relation-ja	好きな色	好きな色
+relation-en	favorite color	好きな色
+relation	favourite color	好きな色
+relation-ja	名前	name
+relation-en	name	name
+relation	氏名	name
+relation-ja	所在地	location
+relation-en	location	location
+relation	どこ	location
+relation	where	location
+relation-ja	時期	period
+relation-en	period	period
+relation	いつ	period
+relation	when	period
+relation-ja	構成	composition
+relation-en	composition	composition
+relation	成分	composition
+relation	組成	composition
+relation	made of	composition
+entity	イヌ	犬
+entity	ネコ	猫
+entity	鯨	クジラ
+entity	哺乳動物	哺乳類
+entity	mammals	哺乳類
+entity	whales	クジラ
+entity	cats	猫
+entity	dogs	犬
+entity	birds	鳥類
+entity	animals	動物
+entity	モーター	電動機
+entity	motor	電動機
+entity	CO2	二酸化炭素
+entity	H2O	水
+entity	NaCl	塩化ナトリウム
+entity	私	私
+entity	my	私
+entity	I	私

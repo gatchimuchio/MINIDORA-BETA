@@ -2106,3 +2106,5 @@ MdStatus md_function_opportunity(V *state,V *spec,V *declared,bool predicate,V *
     v=replace(a,v,"生成ノード",strings(a,setunion(a,group(a,spec,"生成ノード"),qualified(a,"成果",group(a,spec,"生成成果"))),MD_TUPLE));
     return own_value(a,v,out);
 }
+
+#include "判断包装.inc"

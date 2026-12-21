@@ -1,0 +1,142 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_internal.h"
+#include <errno.h>
+typedef struct {const char *p;bool error;size_t depth,operations;} Expr;
+static void skip(Expr *e){while(isspace((unsigned char)*e->p))e->p++;}
+static long double expression(Expr *e);
+static long double guarded(Expr *e,long double x){if(!isfinite(x)||fabsl(x)>1e300L)e->error=true;return x;}
+static bool consume(Expr *e,char c){skip(e);if(*e->p==c){e->p++;return true;}return false;}
+static long double primary(Expr *e){
+    if(e->error||e->depth>=64||e->operations++>=2048){e->error=true;return 0;}e->depth++;
+    skip(e);long double v=0;
+    if(consume(e,'(')){v=expression(e);if(!consume(e,')'))e->error=true;}
+    else if(!strncmp(e->p,"sqrt",4)){e->p+=4;if(!consume(e,'('))e->error=true;v=expression(e);if(!consume(e,')')||v<0)e->error=true;v=sqrtl(v);}
+    else if(!strncmp(e->p,"abs",3)){e->p+=3;if(!consume(e,'('))e->error=true;v=expression(e);if(!consume(e,')'))e->error=true;v=fabsl(v);}
+    else if(!strncmp(e->p,"pi",2)){e->p+=2;v=acosl(-1);}
+    else{char *end=NULL;errno=0;v=strtold(e->p,&end);if(end==e->p||errno==ERANGE)e->error=true;else e->p=end;}
+    e->depth--;return guarded(e,v);
+}
+static long double unary(Expr *e);
+static long double power(Expr *e){
+    long double a=primary(e);if(consume(e,'^')){if(e->error||e->depth>=64){e->error=true;return 0;}e->depth++;long double b=unary(e);e->depth--;a=guarded(e,powl(a,b));}return a;
+}
+static long double unary(Expr *e){
+    if(e->depth>=64){e->error=true;return 0;}
+    if(consume(e,'+')){e->depth++;long double x=unary(e);e->depth--;return x;}
+    if(consume(e,'-')){e->depth++;long double x=-unary(e);e->depth--;return x;}
+    long double v=power(e);if(consume(e,'%'))v/=100.0L;return v;
+}
+static long double term(Expr *e){
+    long double a=unary(e);for(;;){if(consume(e,'*'))a=guarded(e,a*unary(e));else if(consume(e,'/')){long double b=unary(e);if(b==0){e->error=true;return 0;}a=guarded(e,a/b);}else return a;if(e->error)return 0;}
+}
+static long double expression(Expr *e){
+    long double a=term(e);for(;;){if(consume(e,'+'))a=guarded(e,a+term(e));else if(consume(e,'-'))a=guarded(e,a-term(e));else return a;if(e->error)return 0;}
+}
+typedef struct {const char *name;const char *dimension;long double scale,offset;} Unit;
+static const Unit units[]={
+    {"mm","length",.001L,0},{"cm","length",.01L,0},{"m","length",1,0},{"km","length",1000,0},
+    {"in","length",.0254L,0},{"ft","length",.3048L,0},{"mile","length",1609.344L,0},
+    {"g","mass",.001L,0},{"kg","mass",1,0},{"t","mass",1000,0},{"lb","mass",.45359237L,0},
+    {"ml","volume",.001L,0},{"l","volume",1,0},{"L","volume",1,0},{"m3","volume",1000,0},
+    {"s","time",1,0},{"min","time",60,0},{"h","time",3600,0},{"day","time",86400,0},
+    {"Pa","pressure",1,0},{"kPa","pressure",1000,0},{"MPa","pressure",1000000,0},{"bar","pressure",100000,0},
+    {"W","power",1,0},{"kW","power",1000,0},{"MW","power",1000000,0},
+    {"J","energy",1,0},{"kJ","energy",1000,0},{"Wh","energy",3600,0},{"kWh","energy",3600000,0},
+    {"C","temperature",1,273.15L},{"K","temperature",1,0},{"F","temperature",5.0L/9.0L,255.372222222222222222L},
+    {"m/s","speed",1,0},{"km/h","speed",1.0L/3.6L,0}};
+static const Unit *find_unit(const char *s){for(size_t i=0;i<sizeof(units)/sizeof(*units);i++)if(!strcmp(s,units[i].name))return &units[i];return NULL;}
+static bool replace_owned(char **s,const char *a,const char *b){char *n=chat_replace(*s,a,b);if(!n)return false;free(*s);*s=n;return true;}
+static char *normalize(const char *text){
+    char *s=chat_dup(text);if(!s)return NULL;
+    const char *pairs[][2]={{"０","0"},{"１","1"},{"２","2"},{"３","3"},{"４","4"},{"５","5"},{"６","6"},{"７","7"},{"８","8"},{"９","9"},
+      {"＋","+"},{"－","-"},{"−","-"},{"×","*"},{"÷","/"},{"＊","*"},{"／","/"},{"％","%"},{"（","("},{"）",")"},{"．","."},
+      {"足す","+"},{"プラス","+"},{"引く","-"},{"マイナス","-"},{"かける","*"},{"掛ける","*"},{"割る","/"},{"の何パーセント","%"},
+      {"キロメートル","km"},{"センチメートル","cm"},{"ミリメートル","mm"},{"メートル","m"},{"キログラム","kg"},{"グラム","g"},
+      {"ミリリットル","ml"},{"リットル","l"},{"時間","h"},{"分","min"},{"秒","s"},{"℃","C"},{"℉","F"},{"ケルビン","K"},
+      {"を計算してください",""},{"を計算して",""},{"計算して",""},{"計算：",""},{"計算:",""},{"calculate ",""},{"Calculate ",""},
+      {"は何","は"},{"はいくつ",""},{"になる",""},{"ですか",""},{"いくつ",""},{"？",""},{"?",""},{"。",""},{"　"," "}};
+    for(size_t i=0;i<sizeof(pairs)/sizeof(*pairs);i++)if(!replace_owned(&s,pairs[i][0],pairs[i][1])){free(s);return NULL;}
+    char *r=chat_trim(s);free(s);return r;
+}
+static bool conversion(char *s,Evidence *ev){
+    char *p=s;while(isspace((unsigned char)*p))p++;
+    if(!strncmp(p,"convert ",8))p+=8;
+    char *end=NULL;long double value=strtold(p,&end);if(end==p||!isfinite(value))return false;
+    while(isspace((unsigned char)*end))end++;
+    const char *seps[]={" to "," in ","を","から"," → ","->","は"};char *sep=NULL;size_t w=0;
+    for(size_t i=0;i<7;i++)if((sep=strstr(end,seps[i]))){w=strlen(seps[i]);break;}
+    if(!sep)return false;
+    char *x0=chat_slice(end,(size_t)(sep-end)),*x=x0?chat_trim(x0):NULL,*y=chat_trim(sep+w);free(x0);
+    if(!x||!y){free(x);free(y);return false;}
+    const char *tails[]={"に換算して","に換算","に変換して","に変換","に","で","換算"};
+    for(size_t i=0;i<7;i++){char *t=strstr(y,tails[i]);if(t)*t=0;}
+    if(!strncmp(y,"何",3))memmove(y,y+3,strlen(y+3)+1);
+    const Unit *a=find_unit(x),*b=find_unit(y);bool ok=false;
+    if(a&&b&&!strcmp(a->dimension,b->dimension)){
+        long double z=(value*a->scale+a->offset-b->offset)/b->scale;
+        if(isfinite(z)){
+            char answer[160];snprintf(answer,sizeof(answer),"%.15Lg %s",z,b->name);
+            ChatBuf trace={0};cb_fmt(&trace,"%.15Lg %s; base = value × %.15Lg + %.15Lg; target = (base - %.15Lg) / %.15Lg = %s",
+                value,a->name,a->scale,a->offset,b->offset,b->scale,answer);
+            char *doc=cb_take(&trace);ok=doc&&evidence_add(ev,answer,"単位換算（次元・係数）",doc,"SI-v1");free(doc);
+        }
+    }free(x);free(y);return ok;
+}
+bool calculation(const char *text,Evidence *ev){
+    char *s=normalize(text);if(!s)return false;
+    if(conversion(s,ev)){free(s);return true;}
+    size_t sl=strlen(s);if(sl>=3&&!strcmp(s+sl-3,"は"))s[sl-3]=0;
+    /* Recognize numeric percent-of in Japanese rather than treating の as a
+     * general multiplication operator. */
+    char *p=strstr(s,"の"),*percent=strchr(s,'%');
+    if(p&&percent&&p<percent){char *left=chat_slice(s,(size_t)(p-s)),*right=chat_trim(p+3);if(left&&right){ChatBuf b={0};cb_fmt(&b,"(%s)*(%s)",left,right);char *z=cb_take(&b);if(z){free(s);s=z;}}free(left);free(right);}
+    /* trailing = is a question delimiter; not an equality assertion */
+    size_t n=strlen(s);if(n&&s[n-1]=='=')s[n-1]=0;
+    Expr expr={s,false,0,0};long double result=expression(&expr);skip(&expr);
+    bool ok=!expr.error&&!*expr.p&&isfinite(result);
+    if(ok){
+        if(result==0)result=0;
+        char val[160];snprintf(val,sizeof(val),"%.15Lg",result);
+        ChatBuf b={0};cb_fmt(&b,"%s = %s (finite arithmetic; precedence and parentheses applied)",s,val);char *doc=cb_take(&b);
+        ok=doc&&evidence_add(ev,val,"数式評価（C計算）",doc,"arithmetic-v1");free(doc);
+    }free(s);return ok;
+}
+typedef struct {const char *begin;size_t bytes,index,score;} Sentence;
+static size_t char_len(const char *p){unsigned char c=(unsigned char)*p;return c<128?1:c<224?2:c<240?3:4;}
+static bool stop_sentence(const char *p,size_t *n){
+    if(*p=='\n'||*p=='.'||*p=='!'||*p=='?'){*n=1;return true;}
+    for(size_t i=0;i<3;i++){const char *x=i==0?"。":i==1?"！":"？";if(!strncmp(p,x,3)){*n=3;return true;}}
+    return false;
+}
+static int rank_sentence(const void *a,const void *b){const Sentence *x=a,*y=b;if(x->score!=y->score)return x->score>y->score?-1:1;return (x->index>y->index)-(x->index<y->index);}
+static int order_sentence(const void *a,const void *b){const Sentence *x=a,*y=b;return (x->index>y->index)-(x->index<y->index);}
+bool summarize(const char *text,Evidence *ev){
+    if(!text||!*text||!chat_utf8(text))return false;
+    Sentence s[128];size_t n=0;
+    const char *p=text,*start=p;
+    while(*p&&n<128){
+        size_t step=0;if(stop_sentence(p,&step)){p+=step;if(p>start)s[n]=(Sentence){start,(size_t)(p-start),n,0},n++;start=p;}else p+=char_len(p);
+    }
+    if(*p)return false;
+    if(p>start&&n<128)s[n]=(Sentence){start,(size_t)(p-start),n,0},n++;
+    if(!n)return false;
+    /* Rank by repeated lexical chunks (ASCII words and UTF-8 bigrams),
+     * with a small preference for early sentence. Return only original spans. */
+    for(size_t i=0;i<n;i++){
+        char *line=chat_slice(s[i].begin,s[i].bytes);if(!line)return false;
+        size_t score=0;
+        for(size_t j=0;line[j];){
+            size_t len=0;
+            if(isalnum((unsigned char)line[j])&&(unsigned char)line[j]<128){while(line[j+len]&&(unsigned char)line[j+len]<128&&isalnum((unsigned char)line[j+len]))len++;}
+            else if((unsigned char)line[j]>=128){len=char_len(line+j);if(line[j+len]&&(unsigned char)line[j+len]>=128)len+=char_len(line+j+len);}
+            else{j++;continue;}
+            if(len>=3){char *token=chat_slice(line+j,len);if(!token){free(line);return false;}
+                for(size_t k=0;k<n;k++)if(k!=i){char *other=chat_slice(s[k].begin,s[k].bytes);if(!other){free(token);free(line);return false;}if(chat_contains(other,token))score++;free(other);}
+                free(token);}
+            j+=len?len:1;
+        }free(line);s[i].score=score+(i==0?2:0);
+    }
+    qsort(s,n,sizeof(*s),rank_sentence);size_t keep=n<3?n:3;qsort(s,keep,sizeof(*s),order_sentence);
+    ChatBuf b={0};for(size_t i=0;i<keep;i++){if(i)cb_add(&b,"\n");cb_addn(&b,s[i].begin,s[i].bytes);}
+    char *summary=cb_take(&b);bool ok=summary&&evidence_add(ev,summary,"提示原文からの抽出",text,"extract-v1");free(summary);return ok;
+}
