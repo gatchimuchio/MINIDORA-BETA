@@ -107,6 +107,14 @@ The dialogue package connects:
   article extracts and a keyless general-search HTML adapter, or a configured
   SearXNG JSON endpoint (including a user's local loopback service);
   source passages remain retrieved statements;
+- open-vocabulary dialogue composition from a speaker's statements,
+  distinctions, priorities, conditions, causal explanations, preferences,
+  goals, corrections and limits; the conversational meaning is passed through
+  the decision interface before realization, separately from factual queries;
+- immediate dialogue context, including explicit connective follow-ups,
+  exact matching of supplied conditional premises to new statements, and
+  chaining supplied conditions or explanations without asserting them as
+  independently verified facts;
 - response construction from actual decision results, evidence origins and
   explicit conflict/unknown output.
 
@@ -121,6 +129,39 @@ values are not appended. Private markers and user-memory subjects suppress
 automatic retrieval, but this heuristic is not a general confidential-data
 classifier. Use `--offline` for confidential work. No LLM, pretrained neural model,
 or Python runtime is used.
+
+### Ordinary conversation
+
+The objective is free natural-language input and context-appropriate generated
+text, rather than building independent feature demonstrations. The ordinary
+runtime now separates a conversational statement from a public factual question.
+The new C module `src/chat_converse.c` collects arbitrary proposition spans
+together with their stated semantic relations and conversational acts. It preserves
+the speaker's own claims, and uses the previous conversational focus for explicit
+continuation, reason requests, correction, and scope limitation. A correction with
+no replacement invalidates the prior interpretation rather than inventing a
+replacement. Exact matching of explicit premises can form a conditional
+conclusion or a condition chain. Explanatory chains are presented as the
+speaker's explanations, not established causality. This route does not request
+WebRun or register statements as permanent factual knowledge.
+
+For example, enter the following as consecutive turns:
+- `効率より安全が大事だ。意味わかる？`
+- `だから確認を省かない`
+- `なぜ？`
+
+Another sequence is `もし風が強いなら、帆を畳む` followed by
+`風が強い`. The response derives the consequent within the supplied
+condition. The same operations accept arbitrary new subject and argument spans.
+
+This is a bounded operator/grammar-based first expansion, not unrestricted
+semantic understanding or unrestricted prose generation: paraphrase matching,
+multi-topic context, implicit relationships, novel concepts, ambiguous syntax,
+nuance, and independent reasoning across general topics are still limited.
+`resolved` in this route indicates closure of the interpreted conversational
+relation, not correctness of a world claim or human-level reply quality.
+Questions requiring factual evidence retain the existing retrieval and decision
+paths. No external model is used, and BETA_COMPLETE remains false.
 
 ### Run
 

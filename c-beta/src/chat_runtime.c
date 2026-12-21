@@ -176,7 +176,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -322,6 +322,35 @@ static bool request_turn(MdChat *c,RequestPlan *p,const char *input,MdChatReply 
     if(!ok)md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);return ok;
 }
+/* Confirm interpretation of the user's speech, not the truth of its contents.
+   No conversational claim is inserted into factual memory or sent to WebRun. */
+static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,complete=!p->ambiguous;
+    if(!p->count){
+        Evidence *e=coordinate(&w,"利用者発話","応答行為");
+        ok=e&&(p->act!=CV_AGREE||evidence_add(e,conv_act_name(p->act),"利用者発話",input,"conversation-v1"));
+    }
+    for(size_t i=0;i<p->count&&ok;i++){
+        char key[48];snprintf(key,sizeof(key),"発話命題%zu",i+1);
+        Evidence *e=coordinate(&w,key,conv_act_name(p->act));const ConvFrame *f=&p->frames[i];
+        ok=e&&evidence_add(e,conv_relation_name(f->relation),"利用者発話内の関係",f->document,"conversation-v1");
+        if(f->relation==CV_TOPIC)complete=false;
+    }
+    if(p->contextual&&p->act==CV_CORRECT)complete=false;
+    if(p->contextual&&p->act==CV_ASK_REASON&&p->count&&p->frames[0].relation!=CV_REASON&&p->frames[0].relation!=CV_REASON_CHAIN&&p->frames[0].relation!=CV_CONDITION_APPLIED)complete=false;
+    if(ok)ok=decide(c,&w,&d)&&conv_render(&b,p,&d);
+    if(ok){
+        reply->text=cb_take(&b);reply->resolved=d.closed&&complete;reply->decision_actions=d.actions;
+        ok=reply->text!=NULL;
+        if(ok&&d.closed&&!p->ambiguous)ok=conv_context_set(&c->conversation,p);
+        if(ok){c->conversation_used=true;
+            if(!p->contextual){sem_focus_free(&c->focus);free(c->last_topic);c->last_topic=NULL;free(c->last_relation);c->last_relation=NULL;}
+            if(record)history_add(c,input,reply->text);
+        }
+    }else free(b.s);
+    if(!ok)md_chat_reply_free(reply);
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
@@ -398,10 +427,25 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
             if(ok&&task.valid){logic_free(&c->premise_context);relation_free(&c->relation_context);c->premise_context=task;task=(LogicTask){0};}
             logic_free(&task);query_free(&q);return ok;}
         logic_free(&task);
+        ConvPlan conversation={0};bool candidate=q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY||q.intent==CHAT_COMPARE;
+        if(candidate&&!conv_parse(&c->knowledge,input,&c->conversation,&conversation)){query_free(&q);return false;}
+        if(conversation.handled&&conversation.count==1&&conversation.act==CV_RESPOND&&conversation.frames[0].relation==CV_TOPIC&&q.subject&&kb_relation(&c->knowledge,input))conv_free(&conversation);
+        bool direct=conversation.handled&&conversation.act!=CV_RESPOND;
+        for(size_t i=0;i<conversation.count;i++)if(conversation.frames[i].relation!=CV_REPORT&&conversation.frames[i].relation!=CV_TOPIC)direct=true;
+        if(direct){bool ok=conversation_turn(c,&conversation,input,reply,record);conv_free(&conversation);query_free(&q);return ok;}
         EventPlan event={0};
-        if(!event_plan(&c->knowledge,input,&c->events,&event)){query_free(&q);return false;}
-        if(event.handled){bool ok=event_turn(c,&event,input,reply,record);event_plan_free(&event);query_free(&q);return ok;}
+        if(!event_plan(&c->knowledge,input,&c->events,&event)){conv_free(&conversation);query_free(&q);return false;}
+        if(event.handled){
+            bool ok=event_turn(c,&event,input,reply,record&&!conversation.handled);
+            if(ok&&conversation.handled){
+                size_t actions=reply->decision_actions;md_chat_reply_free(reply);
+                ok=conversation_turn(c,&conversation,input,reply,record);if(ok)reply->decision_actions+=actions;
+            }
+            event_plan_free(&event);conv_free(&conversation);query_free(&q);return ok;
+        }
         event_plan_free(&event);
+        if(conversation.handled){bool ok=conversation_turn(c,&conversation,input,reply,record);conv_free(&conversation);query_free(&q);return ok;}
+        conv_free(&conversation);
     }
     if(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY||q.intent==CHAT_COMPARE){
         ExplainPlan ep={0};if(!explain_plan(&c->knowledge,&c->focus,input,&ep)){query_free(&q);return false;}
@@ -530,8 +574,8 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
 }
 
 bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
-    if(c)c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;
+    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;}
     bool ok=chat_turn_with_contract(c,input,reply);
-    if(ok){reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
+    if(ok){if(!c->conversation_used)conv_context_free(&c->conversation);reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
     return ok;
 }

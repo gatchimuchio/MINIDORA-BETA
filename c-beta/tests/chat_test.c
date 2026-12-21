@@ -168,6 +168,57 @@ int main(void){
     check(c,"What is the capital of France? Use exactly 0 words.","constraints not fully satisfied",false);
     check(c,"What is the capital of France? Respond in JSON. Do not use any commas.","\"answer\"",true);
     check(c,"さっき何を聞いた？","Respond in JSON. Do not use any commas.",true);
+    /* Open-vocabulary dialogue: the response derives from the speaker's
+       relations and discourse acts, not a list of known conversation topics. */
+    check(c,"効率より安全が大事だ。意味わかる？","効率よりも安全を優先",true);
+    check(c,"そうそう","了解",true);
+    check(c,"だから確認を省かない","効率より安全が大事だ",true);
+    check(c,"なぜ？","確認を省かない」の理由は「効率より安全が大事だ",true);
+    check(c,"違う","訂正内容を勝手に推定せず",false);
+    check(c,"意味わかる？","対象をもう少し",false);
+    check(c,"知識は目的ではなく手段だ","知識について、目的ではなく手段",true);
+    check(c,"それだけでいい","知識は目的ではなく手段という意味に限定",true);
+    check(c,"今日仕事で疲れた","疲れた",true);
+    check(c,"私は古い地図が好きだ","古い地図がお好き",true);
+    check(c,"妹は石の標本が好きだ","妹は石の標本が好き",true);
+    check(c,"海辺を歩きたい","海辺を歩きたい",true);
+    check(c,"港が閉まったので、遠回りした","港が閉まった」を理由として「遠回りした",true);
+    check(c,"でも景色は良かった","景色は良かった",true);
+    check(c,"もし風が強いなら、帆を畳む","条件",true);
+    check(c,"風が強い","条件文からは「帆を畳む」が導かれます",true);
+    check(c,"もし雨が降るなら、屋根を閉める","屋根を閉める",true);
+    check(c,"もし屋根を閉めるなら、明かりをつける","両方の前提が成立する範囲では「雨が降る」なら「明かりをつける」",true);
+    check(c,"雨が降る","条件文からは「明かりをつける」が導かれます",true);
+    check(c,"路面が濡れたので、速度を落とした。速度を落としたので、到着が遅れた。","理由の連鎖は「路面が濡れた」から「速度を落とした」、そして「到着が遅れた」",true);
+    check(c,"I missed the last train because the schedule changed.","the schedule changed",true);
+    check(c,"Why?","reason stated earlier for \"I missed the last train\" was \"the schedule changed\"",true);
+    check(c,"I am tired today.","That sounds difficult",true);
+    check(c,"I like reading old maps.","You enjoy reading old maps",true);
+    check(c,"My sister is tired.","You mentioned \"My sister is tired\"",true);
+    check(c,"I prefer clean interfaces to flashy decoration.","clean interfaces ahead of flashy decoration",true);
+    check(c,"If Sensor Q is warm, Valve R is closed.","If Sensor Q is warm",true);
+    check(c,"Sensor Q is warm.","Your premise therefore yields Valve R is closed",true);
+    check(c,"I think we need reusable interfaces.","we need reusable interfaces",true);
+    check(c,"Why?","did not specify a reason",false);
+    check(c,"日本の首都は何？","東京",true);
+    check(c,"意味わかる？","対象をもう少し",false);
+    check(c,"対話文章生成だけでいい","必要なのは「対話文章生成」だけ",true);
+    check(c,"それだけでいい","対話文章生成」だけに限定",true);
+    check(c,"違う、速度より精度が重要だ","訂正を受け取りました",true);
+    check(c,"暑いから窓を開けた","暑い」を理由として「窓を開けた",true);
+    check(c,"I only need a text response.","only a text response",true);
+    check(c,"The goal is not publicity but reliability.","publicity and reliability in the context of The goal",true);
+    for(int i=0;i<12;i++){
+        char q[256],expect[128];
+        snprintf(q,sizeof(q),"資材Q%dより部品Z%dが重要だ",i,i+13);
+        snprintf(expect,sizeof(expect),"資材Q%dよりも部品Z%dを優先",i,i+13);
+        check(c,q,expect,true);
+        snprintf(q,sizeof(q),"If Device Q%d is active, Device Z%d is ready.",i,i+13);
+        check(c,q,"proposed consequence",true);
+        snprintf(q,sizeof(q),"Device Q%d is active.",i);
+        snprintf(expect,sizeof(expect),"Your premise therefore yields Device Z%d is ready",i+13);
+        check(c,q,expect,true);
+    }
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);
@@ -190,6 +241,10 @@ int main(void){
     assert(md_chat_turn(c,"3kmは何m？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
     assert(md_chat_turn(c,"覚えて: 私の名前はテスト",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
     assert(md_chat_turn(c,"私の名前は何？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);md_chat_close(c);
+    c=md_chat_open(&config);assert(c);
+    assert(md_chat_turn(c,"私の社内の計画は機密なので、まだ話せない。",&private_reply)&&private_reply.web_searches==0&&private_reply.resolved);md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"意味わかる？",&private_reply)&&private_reply.web_searches==0&&private_reply.resolved);md_chat_reply_free(&private_reply);
+    md_chat_close(c);
     assert(web_endpoint_valid("http://127.0.0.1:8123/search"));
     assert(!web_endpoint_valid("http://localhost:8123/search"));
     assert(!web_endpoint_valid("http://127.0.0.1.evil.example:8123/search"));

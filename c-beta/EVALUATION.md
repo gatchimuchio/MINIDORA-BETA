@@ -220,3 +220,17 @@ published GPT-4. The full-denominator result is **not a performance
 improvement** relative to the subset. Language and case constraints remain
 major gaps. No product source or answer-selection behavior was changed
 for this evaluation; GPT-4-level acceptance remains unmet.
+
+
+## Ordinary conversation regression (2026-12-22)
+
+The product objective is natural-language response generation. The new
+conversation path adds 74 end-to-end turns to the 187-turn regression suite
+(261 total, tested locally with WEB=1), plus private conversation routing checks.
+The inputs vary arbitrary noun/argument strings and exercise conversational
+correction, scope limitation, reasons, conditional application and chaining,
+and continued Japanese/English dialogue using the same actual public chat API.
+These are **local conformance/regression tests**, not a representative open-domain
+quality benchmark, human preference score, or evidence of GPT-4 parity.
+The published external scores above apply to the earlier measured implementation;
+the new commit requires an independent IFEval run.

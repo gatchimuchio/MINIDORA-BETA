@@ -10,15 +10,15 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 - [Linux, Windows and sanitizer CI](.github/workflows/minidora-c-beta-ci.yml)
 - [Full IFEval workflow](.github/workflows/minidora-c-beta-ifeval.yml)
 
-### Quick start (Linux, offline)
+### Quick start (Linux, local PC with network access)
 
 ```sh
-make -C c-beta WEB=0
+make -C c-beta
 cd c-beta
 ./build/minidora-chat --trace
 ```
 
-For Windows (MSVC and CMake) see the [native build instructions](c-beta/README.md#run).
+Use `--offline` to disable network requests. For Windows (MSVC and CMake) see the [native local-PC build instructions](c-beta/README.md#local-pc-build-and-webrun). The [ordinary conversation module](c-beta/README.md#ordinary-conversation) handles explicit discourse relationships and context-dependent responses, not just knowledge queries. Its language coverage remains limited.
 
 ## Preserved historical implementations
 

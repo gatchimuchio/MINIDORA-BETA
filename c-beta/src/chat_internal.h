@@ -78,6 +78,7 @@ bool web_available(void);
 #include "chat_narrative.h"
 #include "chat_retrieve.h"
 #include "chat_contract.h"
+#include "chat_converse.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;
@@ -86,6 +87,8 @@ struct MdChat {
     LogicTask premise_context;
     RelTask relation_context;
     EventGraph events;
+    ConvContext conversation;
+    bool conversation_used;
     char *last_topic,*last_relation,*last_input,*last_answer;
     bool web_enabled;
     MdWebProvider web_provider;
