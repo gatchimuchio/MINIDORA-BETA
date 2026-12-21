@@ -14,7 +14,6 @@ jobs:
     env:
       PYTHONHASHSEED: '0'
       PYTHONUTF8: '1'
-      NLTK_DATA: ${{ runner.temp }}/minidora-nltk-data
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Configure evaluator data directory
+        run: echo "NLTK_DATA=$RUNNER_TEMP/minidora-nltk-data" >> "$GITHUB_ENV"
       - name: Install independent evaluator dependencies
         run: |
           python -m pip install -r c-beta/tests/ifeval_requirements.txt
