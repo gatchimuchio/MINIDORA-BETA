@@ -95,7 +95,7 @@ void sem_plan_free(SemPlan *p){
     *p=(SemPlan){0};
 }
 static bool add(SemPlan *p,SemOperation op,const char *s,const char *r,const char *expected,bool negative){
-    if(!s||!*s||!r||!*r||strlen(s)>CHAT_QUERY_MAX||strlen(r)>CHAT_QUERY_MAX||(expected&&strlen(expected)>CHAT_QUERY_MAX))return false;
+    if(!s||!*s||!r||!*r||strlen(s)>CHAT_QUERY_MAX||strlen(r)>CHAT_QUERY_MAX||(expected&&strlen(expected)>CHAT_QUERY_MAX)){p->handled=true;p->ambiguous=true;return true;}
     for(size_t i=0;i<p->count;i++){SemFrame *f=&p->frames[i];if(f->op==op&&f->negative==negative&&chat_equal(f->subject,s)&&chat_equal(f->relation,r)&&((!expected&&!f->expected)||(expected&&f->expected&&chat_equal(expected,f->expected))))return true;}
     if(p->count==SEM_MAX){p->ambiguous=true;p->handled=true;return true;}
     SemFrame x={op,chat_dup(s),chat_dup(r),chat_dup(expected),negative};
@@ -103,7 +103,7 @@ static bool add(SemPlan *p,SemOperation op,const char *s,const char *r,const cha
     p->frames[p->count++]=x;p->handled=true;return true;
 }
 static const char *const joins[]={"および","及び","ならびに","並びに","それぞれ"," and ","、",",","・","と"};
-typedef struct {char *v[SEM_MAX];size_t n;} Words;
+typedef struct {char *v[SEM_MAX];size_t n;bool invalid;} Words;
 static void words_free(Words *w){for(size_t i=0;i<w->n;i++)free(w->v[i]);*w=(Words){0};}
 static bool word_add(Words *w,const char *s){
     if(!s||!*s||w->n==SEM_MAX)return false;
@@ -113,12 +113,12 @@ static bool words_split(const Knowledge *k,const char *s,Words *w,bool relations
     while(*s){
         size_t z=0;const char *e=separator(k,s,joins,sizeof(joins)/sizeof(*joins),relations,&z);
         char *x=e?chat_slice(s,(size_t)(e-s)):chat_dup(s);if(!x)return false;trim_inplace(x);
-        if(!*x){free(x);return false;}
+        if(!*x||w->n==SEM_MAX){free(x);w->invalid=true;return true;}
         const char *v=kb_alias(k,relations?"relation":"entity",x);
         if(!word_add(w,v)){free(x);return false;}free(x);
         if(!e)break;
         s=e+z;
-    }return w->n>0;
+    }if(!w->n)w->invalid=true;return true;
 }
 static bool known_entity(const Knowledge *k,const char *s){
     for(size_t i=0;i<k->alias_count;i++)if(!strncmp(k->aliases[i].kind,"entity",6)&&chat_equal(k->aliases[i].alias,s))return true;
@@ -153,6 +153,7 @@ static bool subject_words(const Knowledge *k,const SemFocus *focus,const char *t
     bool ok=words_split(k,raw,w,false);free(raw);return ok;
 }
 static bool cross(SemPlan *p,const Words *subjects,const Words *relations,const char *expected,bool neg){
+    if(subjects->invalid||relations->invalid||!subjects->n||!relations->n){p->ambiguous=true;p->handled=true;return true;}
     for(size_t i=0;i<subjects->n;i++)for(size_t j=0;j<relations->n;j++)
         if(!add(p,expected?SEM_VERIFY:SEM_LOOKUP,subjects->v[i],relations->v[j],expected,neg))return false;
     return true;
@@ -263,7 +264,7 @@ done:
 static bool en_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,unsigned depth){
     if(depth>SEM_MAX){p->ambiguous=true;p->handled=true;return true;}
     clean_end(s);trim_inplace(s);
-    static const char *const prefix[]={"what are ","what is ","what's ","tell me ","explain ","give me ","show me ","list ","and ","what about "};
+    static const char *const prefix[]={"what are ","what is ","what's ","what’s ","tell me ","explain ","give me ","show me ","list ","and ","what about "};
     bool verify=at(s,"is ")||at(s,"are ");
     if(verify){size_t n=at(s,"is ")?3:4;memmove(s,s+n,strlen(s+n)+1);}
     else for(size_t i=0;i<sizeof(prefix)/sizeof(*prefix);i++)if(at(s,prefix[i])){size_t n=strlen(prefix[i]);memmove(s,s+n,strlen(s+n)+1);break;}

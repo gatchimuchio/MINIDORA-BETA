@@ -106,6 +106,16 @@ int main(void){
         snprintf(q,sizeof(q),"%sは人物B%dに本を渡した。人物B%dは誰から本を受け取った？",expected,i+70,i+70);
         check(c,q,expected,true);
     }
+    /* Separate artifact requests from quoted source, premises and facts. */
+    check(c,"Write an article about the generator in bullet points.","electrical energy",true);
+    check(c,"発電機について記事を書いて","電磁誘導",true);
+    check(c,"Could you write an overview of the generator?","electrical energy",true);
+    check(c,"Write an article about the unknown concept Q with generator notes.","specific topic",false);
+    check(c,"Generate a summary of the following passage: Dogs can run. Cats can sleep. Birds fly. Dogs are animals.","Dogs can run.",true);
+    check(c,"Rewrite the following: Alice gave Bob a book. Bob bought an apple.","Alice gave Bob a book",true);
+    check(c,"Write a story about a dragon.","cannot yet generate",false);
+    check(c,"Write an overview of the generator in exactly 400 words.","output constraints",false);
+    check(c,"What’s the capital of France?","Paris",true);
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);

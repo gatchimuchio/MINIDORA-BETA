@@ -133,8 +133,8 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
         if(!rel&&last_relation&&strcmp(last_relation,"definition"))chat_text(&q->relation,last_relation);
     }
     if(!q->subject){
-        const char *enprefix[]={"what is ","what are ","who is ","tell me about ","define ","explain ","why is ","what's "};
-        for(size_t i=0;i<8&&!q->subject;i++)if(starts(s,enprefix[i])){char *t=after_prefix(s,enprefix[i]);if(t){take_subject(q,k,t);free(t);}}
+        const char *enprefix[]={"what is ","what are ","who is ","tell me about ","define ","explain ","why is ","what's ","what’s "};
+        for(size_t i=0;i<sizeof(enprefix)/sizeof(*enprefix)&&!q->subject;i++)if(starts(s,enprefix[i])){char *t=after_prefix(s,enprefix[i]);if(t){take_subject(q,k,t);free(t);}}
         const char *jasuffix[]={"について教えてください","について教えて","について説明して","とは何ですか","とは何","って何","とは","は何ですか","は何","を教えてください","を教えて"};
         for(size_t i=0;i<11&&!q->subject;i++)if(ends(s,jasuffix[i])){
             char *t=chat_slice(s,strlen(s)-strlen(jasuffix[i]));if(t){split_property(k,t,q);free(t);}

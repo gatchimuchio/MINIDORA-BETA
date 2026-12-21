@@ -1,0 +1,122 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_internal.h"
+static bool at(const char *s,const char *p){while(*p){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*p++))return false;}return true;}
+static const char *find_ci(const char *s,const char *p){for(;*s;s++)if(at(s,p))return s;return NULL;}
+static bool ends(const char *s,const char *p){size_t a=strlen(s),b=strlen(p);return a>=b&&at(s+a-b,p);}
+static void trim_end(char *s){
+    size_t n=strlen(s);while(n&&(isspace((unsigned char)s[n-1])||s[n-1]=='.'||s[n-1]=='!'||s[n-1]=='?'))s[--n]=0;
+    if(n>=3&&(!strcmp(s+n-3,"。")||!strcmp(s+n-3,"！")||!strcmp(s+n-3,"？")))s[n-3]=0;
+}
+void request_free(RequestPlan *p){free(p->topic);free(p->source);*p=(RequestPlan){0};}
+static const char *body_start(const char *s){
+    const char *a=strchr(s,':'),*b=strstr(s,"："),*c=strstr(s,"\n\n");
+    const char *v=a;size_t w=1;
+    if(b&&(!v||b<v)){v=b;w=3;}
+    if(c&&(!v||c<v)){v=c;w=2;}
+    return v?v+w:NULL;
+}
+static bool has_any(const char *s,const char *const *w,size_t n){for(size_t i=0;i<n;i++)if(chat_contains(s,w[i]))return true;return false;}
+static char *topic_after(const char *s,const char *const *markers,size_t n){
+    const char *a=NULL;size_t width=0;
+    for(size_t i=0;i<n;i++){const char *x=find_ci(s,markers[i]);if(x&&(!a||x<a)){a=x;width=strlen(markers[i]);}}
+    if(!a)return NULL;
+    a+=width;
+    const char *end=a+strlen(a);const char *const tails[]={" in bullet"," as a table"," for beginners"," for children"," in simple"," in plain"," in detail"," briefly","。","、","\n",";","."};
+    for(size_t i=0;i<sizeof(tails)/sizeof(*tails);i++){const char *x=find_ci(a,tails[i]);if(x&&x<end)end=x;}
+    char *raw=chat_slice(a,(size_t)(end-a)),*v=raw?chat_trim(raw):NULL;free(raw);if(v)trim_end(v);
+    return v;
+}
+static char *topic_before(const char *s,const char *const *markers,size_t n){
+    const char *a=NULL;
+    for(size_t i=0;i<n;i++){const char *x=strstr(s,markers[i]);if(x&&(!a||x<a))a=x;}
+    if(!a)return NULL;
+    char *raw=chat_slice(s,(size_t)(a-s)),*v=raw?chat_trim(raw):NULL;free(raw);if(v)trim_end(v);return v;
+}
+static bool explicit_request(const char *s){
+    const char *const head[]={"write ","draft ","compose ","create ","generate ","prepare ","rewrite ","summarize ","produce ","turn ","make ","give me a ","give me an "};
+    for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(s,head[i]))return true;
+    const char *const tail[]={"を書いて","を作って","を作成して","に書き直して","にまとめて","をまとめて","を生成して","を執筆して"};
+    for(size_t i=0;i<sizeof(tail)/sizeof(*tail);i++)if(chat_contains(s,tail[i]))return true;
+    return false;
+}
+bool request_parse(const Knowledge *k,const char *input,RequestPlan *p){
+    *p=(RequestPlan){0};p->english=chat_is_english(input);p->kind=R_UNSUPPORTED;
+    char *trimmed=chat_trim(input);if(!trimmed)return false;
+    char *s=trimmed;
+    if(at(s,"please "))s+=7;
+    if(at(s,"could you "))s+=10;
+    else if(at(s,"can you "))s+=8;
+    if(at(s,"please "))s+=7;
+    if(!explicit_request(s)){free(trimmed);return true;}
+    p->handled=true;
+    const char *body=body_start(s);
+    /* The delimiter separates control text from supplied content. Quoted
+       source and the rest of a colon-delimited source remain literal. */
+    size_t h=body?(size_t)(body-s):strlen(s);
+    char *head=chat_slice(s,h);if(!head){free(trimmed);return false;}
+    const char *const bulletin[]={"箇条書き","bullet points","bullet list","bulleted list"};
+    const char *const tables[]={"表形式","表にして","as a table","in a table","table format"};
+    const char *const brief[]={"簡潔","短く","brief","concise","short"};
+    p->layout=has_any(head,tables,5)?R_TABLE:has_any(head,bulletin,4)?R_BULLETS:R_PARAGRAPHS;
+    p->brief=has_any(head,brief,5);
+    const char *const summary[]={"summary","summarize","要約","まとめて"};
+    const char *const rewrite[]={"rewrite","rephrase","書き直","言い換え","文章にして","文章を整え"};
+    const char *const exposition[]={"article","overview","report","briefing","explanation","introduction","essay","記事","概要","解説","説明文","紹介文","報告文","報告書"};
+    if(body&&has_any(head,summary,4))p->kind=R_SOURCE_SUMMARY;
+    else if(body&&(has_any(head,rewrite,6)||has_any(head,exposition,sizeof(exposition)/sizeof(*exposition))))p->kind=R_SOURCE_REWRITE;
+    else if(!body&&has_any(head,exposition,sizeof(exposition)/sizeof(*exposition)))p->kind=R_EXPOSITION;
+    else if(!body&&has_any(head,summary,4)){
+        /* A summary of an unsupplied document cannot be replaced with a
+         * world-knowledge lookup. */
+        p->kind=R_SOURCE_SUMMARY;p->missing=true;
+    }
+    if(p->kind==R_SOURCE_SUMMARY||p->kind==R_SOURCE_REWRITE){
+        if(body)p->source=chat_trim(body);
+        if(!p->source||!*p->source)p->missing=true;
+    }else if(p->kind==R_EXPOSITION){
+        const char *const en_markers[]={" about "," on "," of "," explaining "};
+        const char *const ja_markers[]={"について","に関する","の概要","の解説","の紹介","の説明文","の記事","の報告"};
+        p->topic=p->english?topic_after(head,en_markers,4):topic_before(head,ja_markers,8);
+        if(!p->topic||!*p->topic)p->missing=true;
+        else{
+            char *subject=p->topic;
+            if(p->english&&at(subject,"the "))subject+=4;
+            const char *canonical=kb_alias(k,"entity",subject);bool known=false;
+            for(size_t i=0;i<k->count;i++)if(chat_equal(k->facts[i].subject,canonical))known=true;
+            if(!known)p->missing=true;
+            else if(!chat_text(&p->topic,canonical)){free(head);free(trimmed);request_free(p);return false;}
+        }
+    }
+    /* Do not declare arbitrary compound requests fulfilled. These are
+       recognized as conditions, not silently dropped formatting wishes. */
+    const char *const strict[]={"exactly ","at least ","less than ","more than ","no more than ","without using ","do not use ","must contain"," must include","以内","以上","以下","文字で","語で","必ず","禁止","含めて"};
+    p->unsupported_constraint=has_any(head,strict,sizeof(strict)/sizeof(*strict));
+    free(head);free(trimmed);return true;
+}
+static bool rewrite_source(const Knowledge *k,const RequestPlan *p,ChatBuf *out){
+    char *parts[64]={0};size_t n=lang_sentences(p->source,parts,64);bool ok=n>0;
+    if(n==64)ok=false; /* A bounded source cannot be silently truncated. */
+    for(size_t i=0;i<n;i++){
+        if(ok){
+            if(i)cb_add(out,p->layout==R_BULLETS?"\n":p->english?" ":"");
+            if(p->layout==R_BULLETS)cb_add(out,"- ");
+            EventFrame f={0};bool parsed=event_parse(k,parts[i],&f);
+            if(parsed&&f.ask==-2&&!f.modal){
+                /* Only realize in source language, preserving roles. */
+                ok=event_realize(out,k,&f,p->english);
+            }else{
+                cb_add(out,parts[i]);
+                if(!ends(parts[i],".")&&!ends(parts[i],"。")&&!ends(parts[i],"?")&&!ends(parts[i],"？")&&!ends(parts[i],"!")&&!ends(parts[i],"！"))cb_add(out,p->english?".":"。");
+            }
+            if(parsed)event_frame_free(&f);
+        }
+        free(parts[i]);
+    }return ok&&!out->failed;
+}
+bool request_evidence(const Knowledge *k,const RequestPlan *p,const char *input,Evidence *e){
+    if(p->missing||p->kind==R_UNSUPPORTED||p->kind==R_EXPOSITION||p->unsupported_constraint)return true;
+    if(p->kind==R_SOURCE_SUMMARY)return summarize(p->source,e);
+    if(p->layout==R_TABLE)return true; /* No invented columns. */
+    ChatBuf b={0};if(!rewrite_source(k,p,&b)){free(b.s);return true;}
+    char *value=cb_take(&b);bool ok=value&&*value&&evidence_add(e,value,"提示原文からの再構成",input,"request-discourse-v1");free(value);return ok;
+}

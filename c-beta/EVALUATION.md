@@ -43,6 +43,31 @@ constraint, so these instruction scores do not measure general language
 understanding, factuality or helpfulness. The comparison is with the
 published historical GPT-4 responses, not a new run of ChatGPT.
 
+## Second observation: request-structure integration
+
+The first observation above is fixed at commit
+`f0f4a7eb7e2398adf48dfcdc37fe9aa1d0987ef1`. The subsequent request
+module separates explicit writing requests, topic and supplied document
+from statement/question interpretation; it also improves punctuation
+handling in the Latin script and rejects invalid semantic segments as
+ambiguity. Re-executed all 541 inputs under exactly the same conditions and
+checker subset, without changing the evaluation harness or data:
+
+| Metric | First C observation | Subsequent C observation | Published GPT-4 |
+|---|---:|---:|---:|
+| Strict prompt | 41/344 | 43/344 (12.50%) | 282/344 |
+| Strict instruction | 92/473 | 94/473 (19.87%) | 407/473 |
+| Loose prompt | 49/344 | 45/344 (13.08%) | 289/344 |
+| Loose instruction | 106/473 | 99/473 (20.93%) | 416/473 |
+
+Runtime processing errors: 11 → 0; internal closure: 23 → 26 of 541.
+The strict score improved slightly; the loose score regressed. Neither
+is an acceptance result. A large portion of the requests remains
+unsupported; zero execution errors does not mean zero mistakes or full
+instruction following. Further work must address the content and
+instruction-composition mechanisms rather than optimizing these format
+checker scores. No independent broad semantic acceptance exists.
+
 ## Reproduce
 
 With the upstream grader and data at the exact blob versions below:

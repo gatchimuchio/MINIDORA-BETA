@@ -160,6 +160,7 @@ states. Independent C modules extend the dialogue path:
 | `chat_event.c` | Event roles, inverse transfer/receive, evidence-scoped dialogue graph, role questions, polarity and bounded event realization |
 | `chat_explain.c` | Coordinate-based explanation plan and evidence-controlled grouping, contrast and formatting |
 | `chat_compose.c` | Explicit email, report and prose requests: rhetorical slots from user-supplied content and bounded surface generation |
+| `chat_request.c` | Independently interpret explicit document, summary and source-reconstruction requests, separate instructions from payload, verify known topic, select layout and withhold closure for recognized unsupported constraints |
 
 Independent mixed read-only questions are dispatched separately in one
 conversation turn, without splitting quoted text, source passages or memory
@@ -187,14 +188,16 @@ Explanatory requests plan evidence coordinates from the actual knowledge
 schema. Draft requests with a text payload construct a document from its
 rhetorical roles, without sending it or inventing factual content.
 
-The supplied C integration tests cover **126 natural-language turns**
+The supplied C integration tests cover **135 natural-language turns**
 (including 44 generated fresh-symbol cases), two search response formats
 and three prior native tests. The prior 98-turn suite remains passing.
 These tests demonstrate bounded paths, not unrestricted language ability.
 The separate external evaluation recorded in [EVALUATION.md](EVALUATION.md)
 executes 541 public IFEval prompts and compares 344 whole prompts under
 the same dependency-independent official scoring procedure. Strict
-prompt passes: C BETA 41/344 versus published GPT-4 282/344.
+prompt passes: current C BETA 43/344 versus published GPT-4 282/344.
+Processing errors on 541 prompts: 11 at the prior checkpoint, 0 in the
+latest observation; loose prompt score decreased from 49/344 to 45/344.
 The evaluation is partial; formal instruction compliance is not semantic
 correctness.
 
@@ -203,7 +206,9 @@ semantic group, 32 explicit premises, 64 passage sentences and 128
 session events. Event extraction and morphology do not cover all
 constructions, and no universal translation or unrestricted generation
 is implemented. Text drafting is limited to supplied content and
-supported rhetorical roles. Live search and Windows execution remain
+supported rhetorical roles; topic-based documents use known entities only.
+Source rewriting is bounded and mainly structural, not general paraphrasing.
+Output constraints remain incomplete. Live search and Windows execution remain
 unverified. Full public instruction-following, independent general
 dialogue assessment, open-ended discourse, wider knowledge, reasoning
 and retrieved-document synthesis remain necessary.

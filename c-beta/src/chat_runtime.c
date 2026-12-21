@@ -171,6 +171,33 @@ static bool explain_turn(MdChat *c,ExplainPlan *p,const char *input,MdChatReply 
     }else md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);return ok;
 }
+static bool request_turn(MdChat *c,RequestPlan *p,const char *input,MdChatReply *reply,bool record){
+    if(p->kind==R_EXPOSITION&&!p->missing&&!p->unsupported_constraint&&p->layout!=R_TABLE){
+        /* Produce a content plan from the user-selected topic, separately
+           from format, so request instructions are not treated as facts. */
+        ChatBuf b={0};cb_fmt(&b,p->english?"explain %s in detail":"%sを詳しく説明して",kb_label(&c->knowledge,"entity",p->topic,p->english));
+        if(p->brief)cb_add(&b,p->english?" briefly":" 簡潔に");
+        if(p->layout==R_BULLETS)cb_add(&b,p->english?" bullet":" 箇条書き");
+        char *prompt=cb_take(&b);if(!prompt)return false;
+        ExplainPlan ep={0};SemFocus empty={0};bool ok=explain_plan(&c->knowledge,&empty,prompt,&ep);free(prompt);
+        if(!ok)return false;
+        if(ep.handled){ok=explain_turn(c,&ep,input,reply,record);explain_free(&ep);return ok;}
+        explain_free(&ep);
+    }
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"利用者要求","文書生成");
+    bool ok=e&&request_evidence(&c->knowledge,p,input,e)&&decide(c,&w,&d);
+    if(ok){
+        reply->resolved=d.closed;reply->decision_actions=d.actions;
+        if(d.closed&&d.items[0].value_count)cb_add(&b,d.items[0].values[0]);
+        else if(p->unsupported_constraint)cb_add(&b,p->english?"I cannot yet fulfill all of the requested output constraints.":"指定された出力条件をすべて満たす生成にはまだ対応していません。");
+        else if(p->missing)cb_add(&b,p->english?"Please provide the source text or specific topic.":"処理対象となる文章または具体的な主題を提示してください。");
+        else cb_add(&b,p->english?"I cannot yet generate that document from the available content.":"利用できる内容から要求された文書を生成できません。");
+        reply->text=cb_take(&b);ok=reply->text!=NULL;
+        if(ok&&record)history_add(c,input,reply->text);
+    }else free(b.s);
+    if(!ok)md_chat_reply_free(reply);
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
@@ -203,6 +230,10 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&drafting);md_decision_result_free(&dd);
     if(!draft_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
+    RequestPlan requested={0};
+    if(!request_parse(&c->knowledge,input,&requested))return false;
+    if(requested.handled){bool ok=request_turn(c,&requested,input,reply,record);request_free(&requested);return ok;}
+    request_free(&requested);
     PassageTask passage={0};
     if(!passage_parse(&c->knowledge,input,&passage))return false;
     if(passage.handled){

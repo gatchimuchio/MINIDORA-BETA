@@ -61,7 +61,24 @@ bool chat_ascii_word_match(const char *s,const char *needle){
     for(size_t i=0;s[i];i++)if((!i||!word_char((unsigned char)s[i-1]))&&prefix_eq(s+i,needle)&&!word_char((unsigned char)s[i+n]))return true;
     return false;
 }
-bool chat_is_english(const char *s){size_t ascii=0,other=0;for(const unsigned char *p=(const unsigned char*)s;*p;p++){if(isalpha(*p)&&*p<128)ascii++;else if((*p&0xc0)==0xc0)other++;}return ascii&&other==0;}
+bool chat_is_english(const char *s){
+    /* Script selection, not full language identification: typographic
+     * apostrophes, quotation marks and dashes do not turn English into JA. */
+    size_t latin=0,east=0,other=0;const unsigned char *p=(const unsigned char*)s;
+    while(*p){
+        uint32_t c=*p++;unsigned n=0;
+        if(c<128){if(isalpha((unsigned char)c))latin++;continue;}
+        if(c>=0xc2&&c<=0xdf){n=1;c&=31u;}
+        else if(c>=0xe0&&c<=0xef){n=2;c&=15u;}
+        else if(c>=0xf0&&c<=0xf4){n=3;c&=7u;}
+        else return false;
+        for(unsigned i=0;i<n;i++){if(!*p||(*p&0xc0)!=0x80)return false;c=(c<<6)|(*p++&63);}
+        if((c>=0x3040&&c<=0x30ff)||(c>=0x3400&&c<=0x9fff)||(c>=0xff66&&c<=0xff9f))east++;
+        else if((c>=0xc0&&c<=0x24f))latin++;
+        else if((c>=0x370&&c<=0x1fff)||(c>=0xac00&&c<=0xd7af))other++;
+    }
+    return latin>0&&east==0&&other==0;
+}
 bool chat_text(char **out,const char *s){char *p=chat_dup(s);if(!p)return false;free(*out);*out=p;return true;}
 bool evidence_add(Evidence *ev,const char *val,const char *source,const char *doc,const char *version){
     if(!val||!*val||!source||!*source||!doc||!*doc||!version||!*version||ev->n>=CHAT_EVIDENCE_MAX)return false;
