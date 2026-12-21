@@ -11,6 +11,9 @@ CHAT = build/chat_text.o build/chat_knowledge.o build/chat_language.o build/chat
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:
 	mkdir -p build
+build/.web-$(WEB): | build
+	rm -f build/.web-0 build/.web-1
+	touch $@
 build/port.o: src/移植.c include/移植.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/value.o: src/値.c include/値.h include/移植.h | build
@@ -19,7 +22,7 @@ build/state.o: src/状態.c src/観測施工.inc src/判断包装.inc src/Unicod
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-port.a build/libminidora-decision.a: build/port.o build/value.o build/state.o
 	$(AR) rcs $@ $^
-build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_semantic.h src/chat_event.h src/chat_discourse.h src/chat_request.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_retrieve.h src/chat_contract.h include/対話.h include/判断.h | build
+build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_semantic.h src/chat_event.h src/chat_discourse.h src/chat_request.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_retrieve.h src/chat_contract.h include/対話.h include/判断.h build/.web-$(WEB) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-chat.a: $(CHAT)
 	$(AR) rcs $@ $^

@@ -8,7 +8,14 @@
 #include <math.h>
 #include <limits.h>
 
-typedef struct Block { struct Block *next; max_align_t align; } Block;
+/* MSVC's C runtime headers lack max_align_t; allocate with the maximum
+ * alignment of the fundamental types used by this arena on that target. */
+#if defined(_MSC_VER) && !defined(__clang__)
+typedef union { long double real; long long integer; void *pointer; } MdArenaAlignment;
+#else
+typedef max_align_t MdArenaAlignment;
+#endif
+typedef struct Block { struct Block *next; MdArenaAlignment align; } Block;
 typedef struct { Block *blocks;MdStatus status; } Arena;
 typedef const MdValue V;
 typedef struct { V **items;size_t n,cap; } Vec;
