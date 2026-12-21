@@ -6,7 +6,7 @@ ifeq ($(WEB),1)
 CPPFLAGS += -DMD_WITH_CURL $(shell pkg-config --cflags libcurl)
 WEBLIBS = $(shell pkg-config --libs libcurl)
 endif
-CHAT = build/chat_text.o build/chat_knowledge.o build/chat_language.o build/chat_semantic.o build/chat_surface.o build/chat_translate.o build/chat_morph.o build/chat_event.o build/chat_explain.o build/chat_compose.o build/chat_request.o build/chat_logic.o build/chat_relation.o build/chat_plan.o build/chat_narrative.o build/chat_passage.o build/chat_compute.o build/chat_web.o build/chat_retrieve.o build/chat_contract.o build/chat_runtime.o
+CHAT = build/chat_text.o build/chat_knowledge.o build/chat_language.o build/chat_semantic.o build/chat_surface.o build/chat_translate.o build/chat_morph.o build/chat_event.o build/chat_explain.o build/chat_compose.o build/chat_request.o build/chat_logic.o build/chat_relation.o build/chat_plan.o build/chat_narrative.o build/chat_passage.o build/chat_compute.o build/chat_web.o build/chat_http.o build/chat_retrieve.o build/chat_contract.o build/chat_runtime.o
 .PHONY: all test clean
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:

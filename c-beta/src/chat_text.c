@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include <errno.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 bool cb_addn(ChatBuf *b,const char *s,size_t n){
     if(b->failed||!s||n>SIZE_MAX-b->n-1){b->failed=true;return false;}
     size_t need=b->n+n+1;
@@ -89,3 +93,35 @@ bool evidence_add(Evidence *ev,const char *val,const char *source,const char *do
     ev->e[ev->n++]=(MdDecisionEvidence){copies[0],copies[1],copies[2],copies[3]};return true;
 }
 void evidence_free(Evidence *ev){for(size_t i=0;i<ev->allocated;i++)free(ev->owned[i]);*ev=(Evidence){0};}
+
+#ifdef _WIN32
+static wchar_t *wide_path(const char *s){
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,NULL,0);
+    wchar_t *w=n>0?malloc((size_t)n*sizeof(*w)):NULL;
+    if(!w||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,w,n)){free(w);return NULL;}
+    return w;
+}
+#endif
+FILE *chat_fopen(const char *path,const char *mode){
+#ifdef _WIN32
+    wchar_t *w=wide_path(path),*m=wide_path(mode);FILE *f=NULL;
+    if(w&&m)f=_wfopen(w,m);else errno=EINVAL;free(w);free(m);return f;
+#else
+    return fopen(path,mode);
+#endif
+}
+bool chat_replace_file(const char *from,const char *to){
+#ifdef _WIN32
+    wchar_t *a=wide_path(from),*b=wide_path(to);bool ok=a&&b&&MoveFileExW(a,b,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+    free(a);free(b);return ok;
+#else
+    return rename(from,to)==0;
+#endif
+}
+void chat_remove_file(const char *path){
+#ifdef _WIN32
+    wchar_t *w=wide_path(path);if(w){_wremove(w);free(w);}
+#else
+    remove(path);
+#endif
+}

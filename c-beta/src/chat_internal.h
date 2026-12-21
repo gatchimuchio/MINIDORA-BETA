@@ -29,6 +29,9 @@ bool chat_equal(const char *a,const char *b);
 bool chat_ascii_word_match(const char *hay,const char *needle);
 bool chat_is_english(const char *s);
 bool chat_text(char **out,const char *s);
+FILE *chat_fopen(const char *path,const char *mode);
+bool chat_replace_file(const char *from,const char *to);
+void chat_remove_file(const char *path);
 typedef struct {char *subject,*relation,*value,*origin,*document;bool user;} Fact;
 typedef struct {char *kind,*alias,*canonical;} Alias;
 typedef struct {Fact *facts;size_t count,capacity;Alias *aliases;size_t alias_count,alias_capacity;char *memory_path;} Knowledge;
@@ -61,7 +64,11 @@ typedef struct {char *title,*url,*snippet;} SearchHit;
 typedef struct {SearchHit hits[5];size_t count;char error[160];} SearchResults;
 void search_results_free(SearchResults *r);
 bool web_parse_response(const char *body,bool wiki,bool eng,SearchResults *r);
-bool web_search(const char *query,const char *endpoint,SearchResults *r);
+bool web_search(const char *query,const char *endpoint,MdWebProvider provider,SearchResults *r);
+bool web_parse_general_html(const char *body,SearchResults *r);
+bool web_endpoint_valid(const char *endpoint);
+bool web_http_get(const char *url,ChatBuf *body,long *status,char *error,size_t error_cap);
+const char *web_transport(void);
 bool web_available(void);
 #include "chat_semantic.h"
 #include "chat_event.h"
@@ -81,7 +88,8 @@ struct MdChat {
     EventGraph events;
     char *last_topic,*last_relation,*last_input,*last_answer;
     bool web_enabled;
-    size_t web_searches,web_sources,web_failures;
+    MdWebProvider web_provider;
+    size_t web_searches,web_sources,web_failures,web_general,web_wikipedia,web_configured;
     char *search_endpoint;
     Turn history[32];size_t turn_count;
 };

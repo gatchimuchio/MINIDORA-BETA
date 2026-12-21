@@ -1,8 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
-#ifdef MD_WITH_CURL
-#include <curl/curl.h>
-#endif
 typedef struct {const char *p,*end;size_t depth;} Json;
 static void ws(Json *j){while(j->p<j->end&&isspace((unsigned char)*j->p))j->p++;}
 static bool eat(Json *j,char c){ws(j);if(j->p<j->end&&*j->p==c){j->p++;return true;}return false;}
@@ -80,46 +77,111 @@ bool web_parse_response(const char *body,bool wiki,bool eng,SearchResults *r){
         if(r->count==5)return true;
     }while(eat(&list,','));return eat(&list,']');
 }
-#ifdef MD_WITH_CURL
-static size_t receive(char *ptr,size_t size,size_t nmemb,void *ctx){
-    ChatBuf *b=ctx;if(size&&nmemb>SIZE_MAX/size)return 0;size_t n=size*nmemb;
-    if(n>524288-b->n||!cb_addn(b,ptr,n))return 0;
-    return n;
+/* Non-JavaScript general search adapter. Only result title/snippet pairs
+ * and their destination URLs are admitted; no scripts, cookies, navigation
+ * or challenge handling. A changed/blocked HTML response fails closed. */
+static const char *tag_end(const char *p){
+    char quote=0;for(;*p;p++){if(quote){if(*p==quote)quote=0;}else if(*p=='\''||*p=='"')quote=*p;else if(*p=='>')return p;}return NULL;
 }
-#endif
-bool web_search(const char *query,const char *endpoint,SearchResults *r){
-    *r=(SearchResults){0};
-#ifndef MD_WITH_CURL
-    (void)query;(void)endpoint;snprintf(r->error,sizeof(r->error),"libcurl support is not built");return false;
-#else
-    if(endpoint&&strncmp(endpoint,"https://",8)){snprintf(r->error,sizeof(r->error),"HTTPS endpoint required");return false;}
-    if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK)return false;
-    CURL *c=curl_easy_init();if(!c){curl_global_cleanup();return false;}
-    char *encoded=curl_easy_escape(c,query,0);ChatBuf u={0},b={0};bool eng=chat_is_english(query),wiki=!endpoint;
-    if(encoded){if(wiki)cb_fmt(&u,"https://%s.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=5&prop=extracts&exintro=1&explaintext=1&exlimit=5&format=json&formatversion=2&gsrsearch=%s",eng?"en":"ja",encoded);
-        else cb_fmt(&u,"%s%cformat=json&q=%s",endpoint,strchr(endpoint,'?')?'&':'?',encoded);}
-    curl_free(encoded);char *url=cb_take(&u);bool ok=false;long status=0;
-    if(url&&*url){
-        curl_easy_setopt(c,CURLOPT_URL,url);curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,receive);curl_easy_setopt(c,CURLOPT_WRITEDATA,&b);
-        curl_easy_setopt(c,CURLOPT_USERAGENT,"MiniDora-C-Beta/0.2 (https://github.com/gatchimuchio/MINIDORA-BETA)");curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,5L);curl_easy_setopt(c,CURLOPT_TIMEOUT,15L);
-        curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,0L);
-        curl_easy_setopt(c,CURLOPT_SSL_VERIFYPEER,1L);curl_easy_setopt(c,CURLOPT_SSL_VERIFYHOST,2L);
-#if LIBCURL_VERSION_NUM >= 0x075500
-        curl_easy_setopt(c,CURLOPT_PROTOCOLS_STR,"https");
-#else
-        curl_easy_setopt(c,CURLOPT_PROTOCOLS,(long)CURLPROTO_HTTPS);
-#endif
-        CURLcode rc=curl_easy_perform(c);curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);
-        if(rc==CURLE_OK&&status==200&&b.s)ok=web_parse_response(b.s,wiki,eng,r);
-        if(!ok){search_results_free(r);snprintf(r->error,sizeof(r->error),"HTTP %ld; %s",status,rc==CURLE_OK&&status==200?"invalid search response":curl_easy_strerror(rc));}
-    }free(url);free(b.s);curl_easy_cleanup(c);curl_global_cleanup();return ok;
-#endif
+static char *attribute(const char *p,const char *end,const char *name){
+    while(p<end&&!isspace((unsigned char)*p))p++;
+    while(p<end){
+        while(p<end&&isspace((unsigned char)*p))p++;
+        const char *start=p;while(p<end&&!isspace((unsigned char)*p)&&*p!='=')p++;
+        size_t n=(size_t)(p-start);while(p<end&&isspace((unsigned char)*p))p++;
+        if(p==end)break;
+        if(!n){p++;continue;}
+        if(*p!='=')continue;
+        p++;while(p<end&&isspace((unsigned char)*p))p++;
+        if(p==end)break;
+        char quote=(*p=='\''||*p=='"')?*p++:0;const char *value=p;
+        while(p<end&&(quote?*p!=quote:!isspace((unsigned char)*p)))p++;
+        if(strlen(name)==n&&!memcmp(start,name,n))return chat_slice(value,(size_t)(p-value));
+        if(quote&&p<end)p++;
+    }
+    return NULL;
 }
-
-bool web_available(void){
-#ifdef MD_WITH_CURL
-    return true;
-#else
+static bool class_has(const char *cls,const char *name){
+    if(!cls)return false;
+    size_t n=strlen(name);const char *p=cls;
+    while((p=strstr(p,name))){if((p==cls||isspace((unsigned char)p[-1]))&&(!p[n]||isspace((unsigned char)p[n])))return true;p+=n;}
     return false;
-#endif
+}
+static int hex_digit(unsigned char c){
+    if(c>='0'&&c<='9')return c-'0';
+    if(c>='a'&&c<='f')return c-'a'+10;
+    if(c>='A'&&c<='F')return c-'A'+10;
+    return -1;
+}
+static char *destination(const char *raw){
+    char *clean=raw?clean_text(raw,true):NULL;if(!clean)return NULL;
+    const char *p=clean;
+    if(!strncmp(p,"//duckduckgo.com/l/?",sizeof("//duckduckgo.com/l/?")-1)||!strncmp(p,"https://duckduckgo.com/l/?",sizeof("https://duckduckgo.com/l/?")-1)||!strncmp(p,"/l/?",4)){
+        const char *u=strstr(p,"uddg=");if(!u){free(clean);return NULL;}u+=5;
+        ChatBuf b={0};
+        while(*u&&*u!='&'){
+            unsigned char ch=(unsigned char)*u++;
+            if(ch=='%'){if(!u[0]||!u[1]){free(clean);free(b.s);return NULL;}int a=hex_digit((unsigned char)u[0]),z=hex_digit((unsigned char)u[1]);if(a<0||z<0){free(clean);free(b.s);return NULL;}ch=(unsigned char)(16*a+z);u+=2;}
+            if(!ch||ch<32||ch==127){free(clean);free(b.s);return NULL;}
+            char c=(char)ch;cb_addn(&b,&c,1);
+        }
+        free(clean);clean=cb_take(&b);if(!clean)return NULL;
+    }
+    if(strlen(clean)>=2048||(strncmp(clean,"https://",8)&&strncmp(clean,"http://",7))||strpbrk(clean,"\r\n\t <>\\\"")||!chat_utf8(clean)){free(clean);return NULL;}
+    return clean;
+}
+bool web_parse_general_html(const char *body,SearchResults *r){
+    if(!body||!chat_utf8(body))return false;
+    char *title=NULL,*url=NULL;
+    for(const char *p=body;(p=strchr(p,'<'))!=NULL&&r->count<5;){
+        const char *end=tag_end(p+1);if(!end)break;
+        const char *t=p+1;bool a=t[0]=='a'&&isspace((unsigned char)t[1]),div=!strncmp(t,"div",3)&&isspace((unsigned char)t[3]);
+        if(a||div){
+            char *cls=attribute(t,end,"class");
+            bool heading=a&&class_has(cls,"result__a"),snippet=class_has(cls,"result__snippet");free(cls);
+            if(heading||snippet){
+                const char *close=strstr(end+1,a?"</a>":"</div>");if(!close)break;
+                char *raw=chat_slice(end+1,(size_t)(close-end-1));char *value=raw?clean_text(raw,true):NULL;free(raw);
+                if(heading){free(title);free(url);title=value;char *h=attribute(t,end,"href");url=destination(h);free(h);}
+                else{
+                    if(title&&*title&&url&&value&&*value){r->hits[r->count++]=(SearchHit){title,url,value};title=url=NULL;value=NULL;}
+                    free(value);
+                }
+                p=close+(a?4:6);continue;
+            }
+        }
+        p=end+1;
+    }
+    free(title);free(url);
+    /* Empty/challenge/markup drift is not a successful web search. */
+    return r->count>0;
+}
+static char *query_escape(const char *query){
+    static const char digits[]="0123456789ABCDEF";ChatBuf b={0};
+    for(const unsigned char *p=(const unsigned char*)query;*p;p++){
+        unsigned char c=*p;
+        if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||strchr("-._~",(int)c))cb_addn(&b,(const char*)p,1);
+        else{char enc[3]={'%',digits[c>>4],digits[c&15]};cb_addn(&b,enc,3);}
+    }
+    return cb_take(&b);
+}
+bool web_search(const char *query,const char *endpoint,MdWebProvider provider,SearchResults *r){
+    *r=(SearchResults){0};
+    if(!web_endpoint_valid(endpoint)){snprintf(r->error,sizeof(r->error),"invalid search endpoint");return false;}
+    if(!web_available()){snprintf(r->error,sizeof(r->error),"network support is not built");return false;}
+    if(!query||!*query||strlen(query)>CHAT_QUERY_MAX){snprintf(r->error,sizeof(r->error),"invalid query length");return false;}
+    char *encoded=query_escape(query);ChatBuf u={0},body={0};
+    bool eng=chat_is_english(query),general=!endpoint&&provider==MD_WEB_GENERAL,wiki=!endpoint&&!general;
+    if(encoded){
+        if(wiki)cb_fmt(&u,"https://%s.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=5&prop=extracts&exintro=1&explaintext=1&exlimit=5&format=json&formatversion=2&gsrsearch=%s",eng?"en":"ja",encoded);
+        else if(general)cb_fmt(&u,"https://html.duckduckgo.com/html/?q=%s",encoded);
+        else cb_fmt(&u,"%s%cformat=json&q=%s",endpoint,strchr(endpoint,'?')?'&':'?',encoded);
+    }
+    free(encoded);char *url=cb_take(&u);bool ok=false;long status=0;char error[160]="could not construct request";
+    if(url&&*url&&web_http_get(url,&body,&status,error,sizeof(error))){
+        ok=body.s&&(general?web_parse_general_html(body.s,r):web_parse_response(body.s,wiki,eng,r));
+        if(!ok)snprintf(error,sizeof(error),"HTTP %ld; %s",status,general?"general search response unavailable or unsupported":"invalid search response");
+    }
+    if(!ok){search_results_free(r);snprintf(r->error,sizeof(r->error),"%s",error);}
+    free(url);free(body.s);return ok;
 }

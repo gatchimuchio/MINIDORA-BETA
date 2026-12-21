@@ -19,6 +19,7 @@ jobs:
         run: |
           pkg-config --exists libcurl || (sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev pkg-config)
           make -C c-beta WEB=1 -j2 test
+          python3 c-beta/tests/web_loopback.py c-beta/build/minidora-chat
       - name: Ordinary factual question retrieves external source
         shell: bash
         run: |
@@ -41,7 +42,7 @@ jobs:
           mkdir -p web-evidence
           cli=./c-beta/build/minidora-chat
           unset MINIDORA_SEARCH_ENDPOINT
-          "$cli" --trace --once 'search for Ada Lovelace' 2>&1 | tee web-evidence/search.log
+          "$cli" --search-provider wiki --trace --once 'search for Ada Lovelace' 2>&1 | tee web-evidence/search.log
           grep -Eq 'web_searches=[1-9][0-9]* web_sources=[1-9][0-9]* web_failures=0' web-evidence/search.log
           grep -F 'https://en.wikipedia.org/?curid=' web-evidence/search.log
           "$cli" --offline --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/offline.log
@@ -65,3 +66,70 @@ jobs:
         with:
           name: live-WebRun-evidence
           path: web-evidence/
+
+  windows-local:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native Windows C17 build (OS WinHTTP; no libcurl package)
+        run: |
+          cmake -S c-beta -B c-beta/build-web-win -DMD_WEB=ON
+          cmake --build c-beta/build-web-win --config Release
+          ctest --test-dir c-beta/build-web-win -C Release --output-on-failure
+          cmake --install c-beta/build-web-win --config Release --prefix minidora-local
+      - name: Local provider, UTF-8, private controls and portable execution
+        run: python c-beta/tests/web_loopback.py minidora-local/minidora-chat.exe --portable
+      - name: WinHTTP real HTTPS from local Windows host
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force web-evidence-win | Out-Null
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $env:PYTHONUTF8 = "1"
+          python c-beta/tests/web_windows_live.py minidora-local/minidora-chat.exe | Tee-Object -FilePath web-evidence-win/live.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minidora-c-beta-windows-local
+          path: minidora-local/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-local-web-evidence
+          path: web-evidence-win/
+  general-index-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build native local transport
+        run: |
+          pkg-config --exists libcurl || (sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev pkg-config)
+          make -C c-beta WEB=1 -j2
+      - name: Real keyless general-index request (no fallback)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p web-general-evidence
+          unset MINIDORA_SEARCH_ENDPOINT
+          ./c-beta/build/minidora-chat --search-provider general --trace --once 'search for WinHttpOpen Microsoft Learn' 2>&1 | tee web-general-evidence/direct.log
+          grep -Eq 'web_searches=1 web_sources=[1-9][0-9]* web_failures=0 web_general=1 web_wikipedia=0' web-general-evidence/direct.log
+          grep -F 'learn.microsoft.com' web-general-evidence/direct.log
+      - name: Auto route remains functional if general index is unavailable
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p web-general-evidence
+          unset MINIDORA_SEARCH_ENDPOINT
+          ./c-beta/build/minidora-chat --trace --once 'search for Ada Lovelace' 2>&1 | tee web-general-evidence/auto.log
+          grep -Eq 'web_sources=[1-9][0-9]* .*web_general=1' web-general-evidence/auto.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: general-index-evidence
+          path: web-general-evidence/

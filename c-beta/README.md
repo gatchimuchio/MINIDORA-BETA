@@ -102,9 +102,11 @@ The dialogue package connects:
 - arithmetic with operator precedence and dimension-checked unit conversion;
 - extractive summarization, previous-turn context, explicitly registered
   session or persistent memory, user-requested memory deletion;
-- standard HTTPS retrieval for missing public factual coordinates (Wikipedia
-  full introduction extracts by default, or a configured SearXNG general web
-  search JSON endpoint); source passages remain retrieved statements;
+- local-host WebRun for missing public factual coordinates: native WinHTTP
+  on Windows, libcurl on Linux; automatic provider routing across Wikimedia
+  article extracts and a keyless general-search HTML adapter, or a configured
+  SearXNG JSON endpoint (including a user's local loopback service);
+  source passages remain retrieved statements;
 - response construction from actual decision results, evidence origins and
   explicit conflict/unknown output.
 
@@ -129,8 +131,10 @@ make -C c-beta
 ./c-beta/build/minidora-chat --memory ./my-memory.tsv
 ./c-beta/build/minidora-chat --trace --once 'アイスランドの首都は？'
 ./c-beta/build/minidora-chat --offline --once 'アイスランドの首都は？'
-# General web search, using your own configured SearXNG HTTPS JSON endpoint:
-MINIDORA_SEARCH_ENDPOINT=https://your-search-host.example/search ./c-beta/build/minidora-chat --trace
+# Force a general web index instead of encyclopedia lookup:
+./c-beta/build/minidora-chat --search-provider general --trace --once 'search for WinHTTP documentation'
+# Optional locally running SearXNG search API (JSON enabled):
+MINIDORA_SEARCH_ENDPOINT=http://127.0.0.1:8080/search ./c-beta/build/minidora-chat --trace
 ```
 
 Examples of natural input (not fixed test-answer keys):
@@ -141,29 +145,55 @@ Examples of natural input (not fixed test-answer keys):
 to standard output. `--trace` writes decision closure/action counts and per-turn web
 request/source/failure counts to standard error. Use `/exit` to leave an interactive session.
 
-The default build `make -C c-beta` uses `WEB=1` (libcurl development package
-and pkg-config required); CMake defaults to `MD_WEB=ON`. Use `WEB=0` or
-`MD_WEB=OFF` for an offline-only binary; the network-enabled binary also accepts
-`--offline`. `--web` remains available for explicit enabling.
-Set `MINIDORA_SEARCH_ENDPOINT` or `--search-endpoint HTTPS_URL` for SearXNG
-with JSON enabled. The built-in provider is encyclopedic, not a general web
-index; SearXNG's configured engines supply broader searches. The Wikimedia path
-retrieves article introductions rather than just result snippets; SearXNG
-supplies its returned excerpts. Missing, conflicting, failed, or insufficient
-sources must not become verified facts. Freshness-sensitive requests are held
-unresolved unless the needed temporal evidence is established (currently no
-general timestamp verification). Up to four automatic searches per turn, five
-sources per search, bounded HTTPS and TLS verification. No arbitrary automatic
-following of external URLs.
-The independent online verification workflow checks real HTTPS retrieval and
-ordinary natural-language routing. The published IFEval comparison stays
-explicitly offline so scores remain comparable.
- Linux/GCC and Windows/MSVC offline C17 builds and tests have passed in [GitHub Actions run 50884324249](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50884324249) at commit `2ec16b99307d9ba859e151cb50c18f3c7d8977c1`. Use CMake with a UTF-8-capable compiler:
-```sh
-cmake -S c-beta -B c-beta/build-cmake -DMD_WEB=OFF
-cmake --build c-beta/build-cmake --config Release
-ctest --test-dir c-beta/build-cmake -C Release --output-on-failure
+### Local PC build and WebRun
+
+Windows 10/11 with Visual Studio CMake/MSVC: the default network-enabled build
+uses the OS WinHTTP stack (system automatic proxy and certificate validation).
+It does **not** require libcurl, Python, a hosted MiniDora server, browser
+automation, ChatGPT, or an LLM API. The executable and two TSV data files are
+the portable runtime:
+
+```powershell
+cmake -S c-beta -B c-beta/build-local -DMD_WEB=ON
+cmake --build c-beta/build-local --config Release
+cmake --install c-beta/build-local --config Release --prefix minidora-local
+.\minidora-local\minidora-chat.exe --trace
 ```
+
+The installed executable finds its data next to itself when invoked by path
+and accepts UTF-8 natural language and UTF-8 file paths on MSVC/Windows.
+The Linux Make build uses `WEB=1` with local libcurl and its proxy/TLS settings.
+Use `WEB=0` or `MD_WEB=OFF` for an offline-only binary; network-enabled binaries
+also accept `--offline`.
+
+Provider selection:
+- `auto` (default): Wikimedia article extracts for stable factual coordinates;
+  general search if the requested relation remains unsupported. Explicit
+  search and freshness requests prefer the general index, with Wikimedia
+  fallback when the provider fails or returns nothing.
+- `wiki`: Wikimedia only.
+- `general`: keyless DuckDuckGo non-JavaScript HTML result excerpts only.
+  This public HTML adapter is not a guaranteed API: rate limits, challenges,
+  or markup changes may make the provider unavailable. No challenge bypass,
+  sign-in/cookie reuse, or invented search results.
+- `--search-endpoint URL` or `MINIDORA_SEARCH_ENDPOINT`: an explicitly chosen
+  SearXNG JSON search endpoint overrides provider selection. HTTPS is required
+  except exact `http://127.0.0.1:PORT/path` for a local service; local HTTP
+  never uses an external proxy. This service is optional, not an inference
+  dependency. Do not enter sensitive queries; automatic private-marker checks
+  are limited. Use `--offline` for confidential inputs.
+
+Up to four network operations per turn, five sources per search, bounded
+responses, timeout controls, TLS verification, no browser cookies, no
+automatic redirects or arbitrary following of external source URLs. Source
+claims are distinguished from independently verified facts. Freshness-sensitive
+claims remain unresolved without adequate temporal evidence. `--trace` also
+reports native transport and per-provider request counts.
+
+CI checks the local loopback boundary and real HTTPS using the installed
+Windows executable, plus the Linux C17 regressions. Real general-index
+availability is reported separately from the deterministic parser and local
+endpoint tests. The published IFEval comparison stays explicitly offline.
 
 ### Language expansion
 

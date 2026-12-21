@@ -27,7 +27,7 @@ static size_t split(char *s,char **fields,size_t max){
 }
 static bool load_facts(Knowledge *k,const char *path,bool user,bool optional){
     if(!path)return optional;
-    FILE *f=fopen(path,"rb");if(!f)return optional&&errno==ENOENT;
+    FILE *f=chat_fopen(path,"rb");if(!f)return optional&&errno==ENOENT;
     bool ok=true;char *line;
     while((line=read_line(f))){
         if(*line&&*line!='#'){
@@ -40,7 +40,7 @@ static bool load_facts(Knowledge *k,const char *path,bool user,bool optional){
     }if(ferror(f)||(!feof(f)&&ok))ok=false;fclose(f);return ok;
 }
 static bool load_aliases(Knowledge *k,const char *path){
-    FILE *f=fopen(path,"rb");if(!f)return false;
+    FILE *f=chat_fopen(path,"rb");if(!f)return false;
     bool ok=true;char *line;
     while((line=read_line(f))){
         if(*line&&*line!='#'){
@@ -75,18 +75,12 @@ const char *kb_label(const Knowledge *k,const char *kind,const char *canonical,b
 static bool memory_save(const Knowledge *k){
     if(!k->memory_path)return true;
     ChatBuf b={0};cb_fmt(&b,"%s.tmp",k->memory_path);char *temp=cb_take(&b);if(!temp)return false;
-    FILE *f=fopen(temp,"wb");if(!f){free(temp);return false;}
+    FILE *f=chat_fopen(temp,"wb");if(!f){free(temp);return false;}
     bool ok=true;for(size_t i=0;i<k->count;i++)if(k->facts[i].user){
         const Fact *x=&k->facts[i];if(fprintf(f,"%s\t%s\t%s\n",x->subject,x->relation,x->value)<0)ok=false;
     }if(fclose(f)!=0)ok=false;
-    /* POSIX rename atomically replaces. On Windows an existing target may fail;
-     * preserve prior file rather than delete it on failure. */
-    #ifdef _WIN32
-    if(ok&&!MoveFileExA(temp,k->memory_path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))ok=false;
-#else
-    if(ok&&rename(temp,k->memory_path)!=0)ok=false;
-#endif
-    if(!ok)remove(temp);
+    if(ok&&!chat_replace_file(temp,k->memory_path))ok=false;
+    if(!ok)chat_remove_file(temp);
     free(temp);return ok;
 }
 bool kb_remember(Knowledge *k,const char *s,const char *r,const char *v){

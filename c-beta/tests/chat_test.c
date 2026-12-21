@@ -12,7 +12,7 @@ static void check(MdChat *c,const char *input,const char *expected,bool resolved
     md_chat_reply_free(&r);cases++;
 }
 int main(void){
-    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL};
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
     check(c,"日本の首都は何？","東京",true);
     check(c,"What is the capital of France?","Paris",true);
@@ -190,6 +190,14 @@ int main(void){
     assert(md_chat_turn(c,"3kmは何m？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
     assert(md_chat_turn(c,"覚えて: 私の名前はテスト",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
     assert(md_chat_turn(c,"私の名前は何？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);md_chat_close(c);
+    assert(web_endpoint_valid("http://127.0.0.1:8123/search"));
+    assert(!web_endpoint_valid("http://localhost:8123/search"));
+    assert(!web_endpoint_valid("http://127.0.0.1.evil.example:8123/search"));
+    assert(!web_endpoint_valid("https://user:password@search.example/search"));
+    assert(web_parse_general_html("<div><a class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpage%3Fa%3D2&amp;rut=x\">A <b>source</b></a><a class=\"result__snippet\">A public fact.</a></div><a href=\"https://example.org/other\" class=\"result__a\">Other</a><div class=\"result__snippet\">Second fact.</div>",&r));
+    assert(r.count==2&&!strcmp(r.hits[0].url,"https://example.org/page?a=2")&&!strcmp(r.hits[0].title,"A source")&&!strcmp(r.hits[1].snippet,"Second fact."));search_results_free(&r);
+    assert(!web_parse_general_html("<html><form id=\"challenge-form\">Please verify</form></html>",&r));
+    search_results_free(&r);
     /* Retrieval semantics: source identity, independent conflict, partial
        source rejection, relevance extraction and no persistence. */
     Knowledge vocab={0};assert(kb_open(&vocab,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
@@ -224,6 +232,6 @@ int main(void){
     evidence_free(&ev);f.subject="地域Z";
     assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&!strcmp(ev.e[0].value,"都市Q"));
     evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
-    printf("Chat E2E: %d dialogue turns passed; 3 search response formats and private-query routing passed.\n",cases);
+    printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
 }

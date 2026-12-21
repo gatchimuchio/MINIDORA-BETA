@@ -55,11 +55,21 @@ static bool private_coordinate(const MdChat *c,const char *subject,const char *r
     for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&chat_equal(c->knowledge.facts[i].subject,subject))return true;
     return false;
 }
-static bool fetch_search(MdChat *c,const char *query,SearchResults *r){
+static bool fetch_one(MdChat *c,const char *query,MdWebProvider provider,SearchResults *r){
+    if(c->web_searches>=4){snprintf(r->error,sizeof(r->error),"per-turn network limit reached");return false;}
     c->web_searches++;
-    bool ok=web_search(query,c->search_endpoint,r);
+    if(c->search_endpoint)c->web_configured++;else if(provider==MD_WEB_GENERAL)c->web_general++;else c->web_wikipedia++;
+    bool ok=web_search(query,c->search_endpoint,provider,r);
     if(ok)c->web_sources+=r->count;else c->web_failures++;
     return ok;
+}
+static bool fetch_search(MdChat *c,const char *query,bool prefer_general,SearchResults *r){
+    if(c->search_endpoint||c->web_provider!=MD_WEB_AUTO)return fetch_one(c,query,c->web_provider,r);
+    MdWebProvider first=prefer_general?MD_WEB_GENERAL:MD_WEB_WIKIPEDIA;
+    bool ok=fetch_one(c,query,first,r);
+    if((ok&&r->count)||c->web_searches>=4)return ok;
+    search_results_free(r);
+    return fetch_one(c,query,first==MD_WEB_GENERAL?MD_WEB_WIKIPEDIA:MD_WEB_GENERAL,r);
 }
 /* Missing public factual coordinates are enriched independently. An excerpt
  * is a separate decision coordinate, never an invented answer to the query.
@@ -78,13 +88,28 @@ static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf
         if(fresh)cb_add(&q,en?" latest":" 最新");
         char *query=cb_take(&q);if(!query)return false;
         if(strlen(query)>CHAT_QUERY_MAX){free(query);continue;}
-        SearchResults hits={0};bool fetched=fetch_search(c,query,&hits),ok=true;
+        size_t general_before=c->web_general,failures_before=c->web_failures;
+        SearchResults hits={0};bool fetched=fetch_search(c,query,fresh,&hits),ok=true;
         if(!fetched)cb_fmt(supp,"\n%s %s\n",tr(en,"ネット検索失敗:","Network search failed:"),hits.error);
         else if(!hits.count)cb_add(supp,tr(en,"\nネット検索で資料が見つかりませんでした。\n","\nNo online sources found.\n"));
         else{
             RetrievalCorpus corpus={0};SemFrame frame={SEM_LOOKUP,w->subjects[i],w->relations[i],NULL,false};
             ok=retrieval_corpus(&c->knowledge,&hits,&corpus)&&retrieval_claims(&corpus,&frame,&w->evidence[i]);
             retrieval_free(&corpus);
+            /* An encyclopedia result is not sufficient merely because it is
+             * nonempty. Enrich from the general index if the explicit
+             * coordinate is still missing, without discarding the first
+             * provider's observed source on failure. */
+            if(ok&&!w->evidence[i].n&&!c->search_endpoint&&c->web_provider==MD_WEB_AUTO&&c->web_general==general_before&&c->web_searches<4){
+                SearchResults general={0};
+                if(fetch_one(c,query,MD_WEB_GENERAL,&general)&&general.count){
+                    RetrievalCorpus more={0};
+                    ok=retrieval_corpus(&c->knowledge,&general,&more)&&retrieval_claims(&more,&frame,&w->evidence[i]);
+                    retrieval_free(&more);
+                    if(ok){search_results_free(&hits);hits=general;general=(SearchResults){0};}
+                }
+                search_results_free(&general);
+            }
             if(ok&&w->evidence[i].n)cb_add(supp,tr(en,"\n取得資料の明示関係を判断に使用しました（資料の主張であり、独立した真偽確認ではありません）。\n","\nThe decision uses explicit relations from online sources (source claims, not independent verification).\n"));
             else if(ok){
                 Work excerpts={0};MdDecisionResult d={0};
@@ -98,6 +123,7 @@ static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf
                 work_free(&excerpts);md_decision_result_free(&d);
             }
         }
+        if(fetched&&c->web_failures>failures_before)cb_add(supp,tr(en,"\n一部の検索先は利用できませんでした。取得できた資料のみを使用しています。\n","\nA search provider was unavailable; only retrieved sources are used.\n"));
         free(query);search_results_free(&hits);if(!ok||supp->failed)return false;
     }
     return true;
@@ -105,7 +131,9 @@ static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf
 static bool search_work(MdChat *c,Work *w,const char *text,bool en,ChatBuf *notice){
     if(c->web_enabled){
         SearchResults results={0};
-        if(fetch_search(c,text,&results)){
+        size_t failures_before=c->web_failures;
+        if(fetch_search(c,text,true,&results)){
+            if(c->web_failures>failures_before)cb_add(notice,tr(en,"一般検索先が利用できないため代替資料を使用します。\n","One search provider was unavailable; using fallback sources.\n"));
             RetrievalCorpus corpus={0};SemPlan plan={0};SemFocus empty={0};
             bool ok=retrieval_corpus(&c->knowledge,&results,&corpus)&&sem_parse(&c->knowledge,text,&empty,&plan);
             bool matched=false;
@@ -140,9 +168,9 @@ static bool search_work(MdChat *c,Work *w,const char *text,bool en,ChatBuf *noti
     return e&&kb_related(&c->knowledge,text,e);
 }
 MdChat *md_chat_open(const MdChatConfig *config){
-    if(!config||!config->knowledge_path||!config->vocabulary_path||(config->search_endpoint&&strncmp(config->search_endpoint,"https://",8)))return NULL;
+    if(!config||!config->knowledge_path||!config->vocabulary_path||!web_endpoint_valid(config->search_endpoint)||config->web_provider>MD_WEB_GENERAL||config->web_provider<MD_WEB_AUTO)return NULL;
     MdChat *c=calloc(1,sizeof(*c));if(!c)return NULL;
-    c->web_enabled=config->web_enabled;c->search_endpoint=chat_dup(config->search_endpoint);
+    c->web_enabled=config->web_enabled;c->web_provider=config->web_provider;c->search_endpoint=chat_dup(config->search_endpoint);
     if((config->search_endpoint&&!c->search_endpoint)||!kb_open(&c->knowledge,config->knowledge_path,config->vocabulary_path,config->memory_path)){md_chat_close(c);return NULL;}
     return c;
 }
@@ -404,7 +432,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
-        reply->decision_actions=d.actions+web_actions;reply->resolved=d.closed&&!fresh_unresolved&&!(q.intent==CHAT_SEARCH&&c->web_enabled&&(c->web_failures||!c->web_sources));
+        reply->decision_actions=d.actions+web_actions;reply->resolved=d.closed&&!fresh_unresolved&&!(q.intent==CHAT_SEARCH&&c->web_enabled&&(!c->web_sources));
         bool confirmed=d.items[0].kind==MD_DECISION_CONFIRMED;
         if((q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET)&&confirmed&&d.closed){
             if(q.intent==CHAT_REMEMBER){
@@ -502,8 +530,8 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
 }
 
 bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
-    if(c)c->web_searches=c->web_sources=c->web_failures=0;
+    if(c)c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;
     bool ok=chat_turn_with_contract(c,input,reply);
-    if(ok){reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;}
+    if(ok){reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
     return ok;
 }
